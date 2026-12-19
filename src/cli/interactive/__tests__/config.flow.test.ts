@@ -13,6 +13,7 @@ import { parseConfigValue } from '../../../modules/config/config-value-parser';
 import { BACK } from '../../../modules/interactive/wizard';
 import { nodeLocalFiles } from '../../../services/files/local-files';
 import { noticePanel, stripAnsi } from '../../../ui';
+import { ResentSignalError } from '../../interruption';
 import { runCertificateMenu, runGenerateCertificate } from '../certificate.flow';
 import { runConfigMenu, runGuidedSetup } from '../config.flow';
 import { askTextStep, chooseOne, chooseStep, confirm } from '../prompts';
@@ -725,8 +726,11 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
       }
 
       expect(confirm).toHaveBeenCalledWith('¿Lo desinstalamos?', 'Sí, desinstalar', 'No, dejarlo', undefined, {
+        compactTop: true,
         defaultAnswer: false,
       });
+      expect(printed()).toContain('DESINSTALAR EL PLUGIN DE PDF');
+      expect(printed()).toContain('Se borra el plugin de esta computadora.');
       expect(uninstall).toHaveBeenCalledOnce();
       expect(install).not.toHaveBeenCalled();
       expect(printed()).toContain('Plugin de PDF desinstalado.');
@@ -747,6 +751,8 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
 
       expect(confirm).toHaveBeenCalledOnce();
       expect(uninstall).not.toHaveBeenCalled();
+      expect(printed()).toContain('DESINSTALAR EL PLUGIN DE PDF');
+      expect(printed()).toContain('No se desinstaló nada: el plugin sigue instalado.');
       expect(printed()).not.toContain('Plugin de PDF desinstalado.');
     });
 
@@ -849,6 +855,17 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
 
     expect(stripAnsi(stderr.mock.calls.map(([chunk]) => String(chunk)).join(''))).toContain('roto');
     expect(chooseOne).toHaveBeenCalledTimes(2);
+  });
+
+  it('con la segunda señal sale sin escribir nada ni volver a preguntar', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+    vi.mocked(chooseOne).mockResolvedValueOnce('pdf');
+    chooseStepMock.mockRejectedValueOnce(new ResentSignalError('SIGINT'));
+
+    await expect(runConfigMenu()).rejects.toBeInstanceOf(ResentSignalError);
+    expect(stderr).not.toHaveBeenCalled();
+    expect(chooseOne).toHaveBeenCalledOnce();
   });
 
   it('Ctrl+C adentro de una opción sale de Configuración, como siempre', async () => {

@@ -5,6 +5,7 @@ import { CertificateExpiredError, type CertificateExpiryNotice } from '../../../
 import { listMissingSetupKeys } from '../../../modules/interactive/config-fields';
 import { type ArcaHealth, checkArcaHealth } from '../../../modules/parameters/health';
 import { checkForUpdate, type UpdateCheckResult } from '../../../modules/update-check/update-check.service';
+import { ResentSignalError } from '../../interruption';
 import { runConfigMenu, runGuidedSetup } from '../config.flow';
 import { runInteractiveMode } from '../interactive-mode';
 import { runInvoiceFlow } from '../invoice.flow';
@@ -563,6 +564,18 @@ describe('volver de Configuración (TUI-49)', () => {
     health[1]?.resolve('funcionando');
     await seen('ARCA FUNCIONANDO');
     expect(count(/ TESTING /g)).toBe(2);
+  });
+});
+
+describe('volver de Configuración con la segunda señal', () => {
+  it('no rearma la barra ni los puntos de venta: el proceso está por terminar', async () => {
+    vi.mocked(runConfigMenu).mockRejectedValueOnce(new ResentSignalError('SIGINT'));
+    start();
+    await seen(PENDING);
+    await press(...down(CONFIG_ROW), ENTER);
+    await expect(run).rejects.toBeInstanceOf(ResentSignalError);
+    expect(health).toHaveLength(1);
+    expect(createAssistantSalesPoints).toHaveBeenCalledOnce();
   });
 });
 

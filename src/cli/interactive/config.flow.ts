@@ -42,7 +42,7 @@ import { BACK, type Back, runWizard, type WizardStep } from '../../modules/inter
 import { formatPdfPluginStatusAsText } from '../../modules/pdf/pdf.presenter';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { PdfPlugin } from '../../services/pdf/pdf-plugin';
-import { bold, noticePanel, productionBanner, uiSymbol, withIcon, writeTerminalOutput } from '../../ui';
+import { attentionPanel, bold, noticePanel, productionBanner, uiSymbol, withIcon, writeTerminalOutput } from '../../ui';
 import { buildRuntimeChecks } from '../commands/config.command';
 import { type Synchronous, withConfigService } from '../config-service';
 import { ResentSignalError } from '../interruption';
@@ -501,7 +501,21 @@ async function runPdfPluginMenu(): Promise<void> {
 
   if (action === 'desinstalar') {
     // Volver a bajarlo son ~160 MB, o ~360 MB con el navegador: arranca en "No", como las otras que borran.
-    if (!(await confirm('¿Lo desinstalamos?', 'Sí, desinstalar', 'No, dejarlo', undefined, { defaultAnswer: false }))) {
+    writeTerminalOutput(
+      attentionPanel(
+        'Desinstalar el plugin de PDF',
+        `Se borra el plugin de esta computadora${status.browserSource === 'descargado' ? ', con el navegador que descargó' : ''}. Para volver a generar PDF hay que instalarlo de nuevo (~160 MB, o ~360 MB si no tenés Chrome).`,
+      ),
+    );
+
+    if (
+      !(await confirm('¿Lo desinstalamos?', 'Sí, desinstalar', 'No, dejarlo', undefined, {
+        compactTop: true,
+        defaultAnswer: false,
+      }))
+    ) {
+      writeTerminalOutput(noticePanel('No se desinstaló nada: el plugin sigue instalado.', 'muted'));
+
       return;
     }
 
