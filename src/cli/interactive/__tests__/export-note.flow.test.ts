@@ -17,7 +17,7 @@ import { serializeCliError } from '../../error-output';
 import { exportNoteSteps, runExportNoteFlow } from '../export-note.flow';
 import type { InteractiveSession } from '../session';
 
-import { createScript, editing, noteExportItem, rejecting, singleExportItem } from './script';
+import { createScript, editing, KEEP, noteExportItem, rejecting, singleExportItem } from './script';
 
 let script = createScript([]);
 
@@ -218,7 +218,7 @@ describe('runExportNoteFlow', () => {
       [/En qué moneda va la nota/, 'En USD'],
       [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
       [/Descripción del ítem 1/, rejecting('Descuento', ['a'.repeat(4001), /más de 4\.000 caracteres.*error 1770/])],
-      [/Cantidad/, ''],
+      [/Cantidad/, KEEP],
       [/Unidad/, ''],
       [/^(?:Importe|Precio unitario)/, '500'],
       [/Importe total/, 'Confirmar'],
@@ -261,14 +261,14 @@ describe('runExportNoteFlow', () => {
       [/En qué moneda va la nota/, 'En USD'],
       // Sin "Monto de la nota" ni "Detalle": el renglón de la factura, para modificar (NAV-10).
       [ITEMS, editing({ edit: ['Según detalle'] })],
-      [/Descripción del ítem 1/, ''],
-      [/Cantidad/, ''],
+      [/Descripción del ítem 1/, KEEP],
+      [/Cantidad/, KEEP],
       [/Unidad/, ''],
       [/^Importe en USD/, '2000'],
       [/Importe total de la nota de crédito de exportación E: 2\.000 USD/, 'Modificar los ítems'],
       [ITEMS, editing({ edit: ['Según detalle'] })],
-      [/Descripción del ítem 1/, ''],
-      [/Cantidad/, ''],
+      [/Descripción del ítem 1/, KEEP],
+      [/Cantidad/, KEEP],
       [/Unidad/, ''],
       [/^Importe en USD/, '1.000'],
       [/Importe total de la nota de crédito de exportación E: 1\.000 USD/, 'Confirmar'],

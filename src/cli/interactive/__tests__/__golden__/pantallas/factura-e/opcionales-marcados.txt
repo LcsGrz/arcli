@@ -61,7 +61,7 @@
 
 ? [texto] Cantidad:
   por defecto: "1"
-  = ""
+  = "1"
 
 ? [lista con filtro] Unidad:
   arranca en: unidades

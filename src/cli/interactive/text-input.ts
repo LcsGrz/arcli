@@ -13,7 +13,7 @@ import {
 import { colorize, shouldUseColor, usesAsciiBorders } from '../../ui';
 
 export interface TextInputConfig {
-  /** Se acepta con Enter sin escribir nada (o se escribe con Tab) y se ve como "enter: …"; Backspace lo descarta. */
+  /** Se acepta con Enter con el campo vacio (o se escribe con Tab) y se ve como "enter: …"; Backspace lo descarta. */
   readonly default?: string;
   /** Una linea atenuada debajo del campo, como "[esc] para volver". */
   readonly help?: string;
@@ -23,8 +23,11 @@ export interface TextInputConfig {
    * parentesis. Desaparece al escribir, no se muestra con un valor por defecto y Enter no lo acepta: no es un valor.
    */
   readonly placeholder?: string;
-  /** `editable`: el valor por defecto arranca escrito (una respuesta anterior); `tab`, se escribe con Tab. */
-  readonly prefill?: 'editable' | 'tab';
+  /**
+   * Una respuesta anterior: arranca escrita para editarla, y lo que quede en el campo es la respuesta. Borrada entera, el
+   * campo queda vacio (o con `default`, si hay), nunca vuelve sola.
+   */
+  readonly initial?: string;
   readonly theme: {
     readonly icon?: { readonly cursor: string };
     readonly prefix?: { readonly done: string; readonly idle: string };
@@ -52,8 +55,8 @@ function placeholderText(placeholder: string): string {
 
 /**
  * Pregunta de texto con placeholder. @inquirer/input no tiene placeholder: su `default` es un valor que Enter acepta.
- * Se arma sobre @inquirer/core, como `filterList`, con lo mismo de @inquirer/input (valor por defecto, Tab, `prefill`
- * y la validacion con el error debajo) y el placeholder. Limite: el cursor queda despues del placeholder, porque
+ * Se arma sobre @inquirer/core, como `filterList`, con lo mismo de @inquirer/input (valor por defecto, Tab y la
+ * validacion con el error debajo) y el placeholder. Limite: el cursor queda despues del placeholder, porque
  * @inquirer/core lo deja al final de la linea dibujada; al escribir el placeholder desaparece y el cursor queda en su
  * lugar. Otro limite: la validacion es sincrona, sin el estado "cargando" de @inquirer/input; una validacion async
  * habria que sumarla con ese estado y con el `rl.clearLine` de las teclas que llegan mientras valida.
@@ -101,11 +104,12 @@ export const textInput = createPrompt((config: TextInputConfig, done: (value: st
     }
   });
 
-  // Una respuesta anterior arranca escrita, para editarla.
+  // Una respuesta anterior arranca escrita, para editarla. A diferencia del `prefill: 'editable'` de @inquirer/input, no
+  // es el valor por defecto: borrarla entera no la devuelve con Enter.
   useEffect((rl) => {
-    if (config.prefill === 'editable' && defaultValue) {
-      rl.write(defaultValue);
-      setValue(defaultValue);
+    if (config.initial) {
+      rl.write(config.initial);
+      setValue(config.initial);
     }
   }, []);
 

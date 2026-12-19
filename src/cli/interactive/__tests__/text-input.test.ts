@@ -146,10 +146,72 @@ describe('textInput', () => {
   it('una respuesta anterior arranca escrita y editable, sin la ayuda', async () => {
     withColor();
 
-    const { answer, frames } = await run([BACKSPACE, '5', ENTER], { default: '3-1234', prefill: 'editable' });
+    const { answer, frames } = await run([BACKSPACE, '5', ENTER], { initial: '3-1234' });
 
     expect(frames[0]?.[0]).toBe('? Punto de venta y número: 3-1234');
     expect(answer).toBe('3-1235');
+  });
+
+  it('borrar entera la respuesta anterior y dar Enter deja el campo vacio, no la devuelve', async () => {
+    withColor();
+
+    const { answer, frames } = await run([BACKSPACE, BACKSPACE, BACKSPACE, ENTER], {
+      initial: 'abc',
+    });
+
+    // Borrada, vuelve la ayuda del campo vacio y no un "enter: abc".
+    expect(frames[3]?.[0]).toBe(`? Punto de venta y número: ${PLACEHOLDER}`);
+    expect(answer).toBe('');
+  });
+
+  it('en una pregunta obligatoria, borrar entera la respuesta anterior y dar Enter muestra el error de vacio', async () => {
+    withColor();
+
+    const validate = vi.fn((value: string) => (value ? true : 'Escribí el punto de venta y el número.'));
+    const { answer, frames } = await run([BACKSPACE, BACKSPACE, ENTER, '7', ENTER], {
+      initial: '3-',
+      validate,
+    });
+
+    expect(validate).toHaveBeenNthCalledWith(1, '');
+    expect(frames[3]).toEqual([
+      `? Punto de venta y número: ${PLACEHOLDER}`,
+      '> Escribí el punto de venta y el número.',
+      '[esc] para volver',
+    ]);
+    expect(answer).toBe('7');
+  });
+
+  it('con una respuesta anterior y un valor por defecto, borrar la respuesta deja ver el valor por defecto', async () => {
+    withColor();
+
+    const { answer, frames } = await run([BACKSPACE, ENTER], {
+      default: '4',
+      initial: '7',
+      message: 'Punto de venta:',
+    });
+
+    expect(frames[0]?.[0]).toBe('? Punto de venta: 7');
+    expect(frames[1]?.[0]).toBe('? Punto de venta: enter: 4');
+    expect(answer).toBe('4');
+
+    // Otro Backspace descarta el valor por defecto, como la primera vez.
+    expect((await run([BACKSPACE, BACKSPACE, ENTER], { default: '4', initial: '7' })).answer).toBe('');
+  });
+
+  it('sin ayuda de Esc (askText), la pregunta es una sola linea y la respuesta anterior se borra igual', async () => {
+    withColor();
+
+    const { answer, frames } = await run([BACKSPACE, BACKSPACE, ENTER], {
+      help: undefined,
+      initial: 'ab',
+      message: 'Descripción del comprobante:',
+      placeholder: undefined,
+    });
+
+    expect(frames[0]).toEqual(['? Descripción del comprobante: ab']);
+    expect(frames[2]).toEqual(['? Descripción del comprobante:']);
+    expect(answer).toBe('');
   });
 
   it('Tab escribe el valor por defecto; Backspace lo descarta y vuelve la ayuda', async () => {

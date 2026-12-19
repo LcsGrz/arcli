@@ -1,5 +1,4 @@
 import { Separator } from '@inquirer/core';
-import input from '@inquirer/input';
 import { emitKeypressEvents } from 'node:readline';
 
 import type { RowEdits } from '../../modules/interactive/row-marks';
@@ -204,11 +203,11 @@ export async function askText(
 ): Promise<string> {
   const previousAnswer = options.previousAnswer?.trim() || undefined;
   const answer = await openPrompt((signal) =>
-    input(
+    textInput(
       {
-        default: previousAnswer ?? options.defaultValue,
+        default: options.defaultValue,
+        initial: previousAnswer,
         message: withHint(message, options.hint),
-        ...(previousAnswer === undefined ? {} : { prefill: 'editable' as const }),
         theme: TEXT_THEME,
         validate: options.validate,
       },
@@ -500,8 +499,9 @@ export interface TextStepOptions {
   /** Aclaracion que se ve solo mientras se responde, como `SKIP_HINT`; la respuesta queda con `message` solo. */
   readonly hint?: string;
   /**
-   * Lo que se habia escrito, al volver a la pregunta: arranca escrito y se puede editar o borrar (con un
-   * `defaultValue`, borrarlo no lo deja vacio). Vacio, la pregunta arranca como la primera vez.
+   * Lo que se habia escrito, al volver a la pregunta: arranca escrito y se puede editar o borrar. Borrado entero, el
+   * campo queda vacio, o con `defaultValue` como la primera vez si hay (Backspace lo descarta). Vacio, la pregunta
+   * arranca como la primera vez.
    */
   readonly previousAnswer?: string;
   readonly validate?: (value: string) => string | true;
@@ -524,11 +524,11 @@ export async function askTextStep(message: string, options: TextStepOptions = {}
     (context) =>
       textInput(
         {
-          default: previousAnswer ?? options.defaultValue,
+          default: options.defaultValue,
           help: ESCAPE_HELP,
+          initial: previousAnswer,
           message: withHint(message, options.hint),
           placeholder: options.inputHelp,
-          prefill: previousAnswer === undefined ? 'tab' : 'editable',
           theme: TEXT_THEME,
           validate: (value) => (value.trim() === BACK_TEXT ? true : (options.validate?.(value) ?? true)),
         },

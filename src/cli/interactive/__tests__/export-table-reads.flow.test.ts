@@ -21,7 +21,7 @@ import {
   EXPORT_SERVICES_INVOICE,
   NOW,
 } from './screens.fixtures';
-import { createScript, editing, type ScriptedAnswer, singleExportItem } from './script';
+import { createScript, editing, KEEP, type ScriptedAnswer, singleExportItem } from './script';
 
 /**
  * Cuántas veces consulta el asistente cada cosa de WSFEX en un comprobante E (ARQ8-6): preguntar, vista previa, volver,
@@ -207,8 +207,8 @@ const NOTE: Steps = [
   [/^Número:/, '7'],
   [/En qué moneda va la nota/, 'En USD'],
   [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
-  [/Descripción del ítem 1/, ''],
-  [/Cantidad/, ''],
+  [/Descripción del ítem 1/, KEEP],
+  [/Cantidad/, KEEP],
   [/Unidad/, 'unidades'],
   [/^(?:Importe|Precio unitario) en USD/, '500'],
   [/Importe total/, 'Confirmar'],

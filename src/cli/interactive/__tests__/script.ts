@@ -37,6 +37,12 @@ export function rejecting(answer: string, ...rejected: ReadonlyArray<readonly [s
 }
 
 /**
+ * Enter sin tocar una pregunta de texto: la respuesta es lo que arranco escrito (`previousAnswer`) o, si no hay, el
+ * valor por defecto, como el prompt real. `''` es el campo vacio: lo escrito antes borrado.
+ */
+export const KEEP = '\u0000enter sin tocar';
+
+/**
  * Lo que se marca en la lista con acciones por fila (el editor de items de la E), por el comienzo o una parte del
  * nombre de cada fila: para modificar (espacio), para borrar (Backspace) y si se agrega una.
  */
@@ -262,7 +268,8 @@ export function createScript(steps: ReadonlyArray<readonly [RegExp, ScriptedAnsw
         return BACK;
       }
 
-      const answer = typeof scripted === 'string' ? scripted : scripted.answer;
+      const typed = typeof scripted === 'string' ? scripted : scripted.answer;
+      const answer = typed === KEEP ? options.previousAnswer?.trim() || options.defaultValue || '' : typed;
 
       for (const [value, error] of typeof scripted === 'string' ? [] : scripted.rejected) {
         const result = options.validate?.(value) ?? true;
@@ -414,7 +421,7 @@ export function createScript(steps: ReadonlyArray<readonly [RegExp, ScriptedAnsw
 export function singleExportItem(price: string, description = ''): ReadonlyArray<readonly [RegExp, ScriptedAnswer]> {
   return [
     [/^Descripción del ítem 1:/, description],
-    [/^Cantidad:/, ''],
+    [/^Cantidad:/, KEEP],
     [/^Unidad:/, 'unidades'],
     [/^(?:Importe|Precio unitario)/, price],
     [/^Descripción del ítem 2 \(Enter para terminar\):/, ''],
@@ -432,11 +439,11 @@ export const KEEP_EXPORT_ITEMS: ReadonlyArray<readonly [RegExp, ScriptedAnswer]>
  * La nota E arranca en el editor con los ítems del asociado (NAV-10): modifica el primero con otro precio (y, si se da,
  * otra descripción), con la cantidad y la unidad que tenía, y confirma el total. Es lo que antes era el monto y el detalle.
  */
-export function noteExportItem(price: string, description = ''): ReadonlyArray<readonly [RegExp, ScriptedAnswer]> {
+export function noteExportItem(price: string, description = KEEP): ReadonlyArray<readonly [RegExp, ScriptedAnswer]> {
   return [
     [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: [''] })],
     [/^Descripción del ítem 1:/, description],
-    [/^Cantidad:/, ''],
+    [/^Cantidad:/, KEEP],
     [/^Unidad:/, ''],
     [/^(?:Importe|Precio unitario)/, price],
     [/^Importe total/, 'Confirmar'],
