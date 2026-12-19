@@ -1,4 +1,4 @@
-<!-- Generado por `yarn docs:comprobantes` desde scripts/docs/comprobantes.ts: se edita allá, no acá. -->
+<!-- Generado por `bun run docs:comprobantes` desde scripts/docs/comprobantes.ts: se edita allá, no acá. -->
 
 [← Comprobantes](README.md)
 

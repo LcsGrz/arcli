@@ -16,7 +16,7 @@ export function assertArcaTestingReady(): void {
   }
 
   if (!existsSync(ARCA_CLI)) {
-    throw new Error('No está dist/cli/index.js: corré `yarn build` antes de `yarn test:arca`.');
+    throw new Error('No está dist/cli/index.js: corré `bun run build` antes de `bun run test:arca`.');
   }
 
   const result = spawnSync(process.execPath, [ARCA_CLI, 'config', '--json'], {

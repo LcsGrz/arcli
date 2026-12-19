@@ -207,7 +207,7 @@ export default defineConfig([
   // =========================
   {
     files: ['**/*.js', '**/*.jsx', '**/*.mjs', '**/*.mts', '**/*.ts', '**/*.tsx'],
-    // El formato lo controla Prettier por su lado (`yarn lint:prettier` y lint-staged): eslint-config-prettier solo
+    // El formato lo controla Prettier por su lado (`bun run lint:prettier` y lint-staged): eslint-config-prettier solo
     // apaga las reglas de ESLint que chocan con él.
     extends: [eslintJS.configs.recommended, eslintTS.configs.recommended, eslintConfigPrettier],
     languageOptions: {

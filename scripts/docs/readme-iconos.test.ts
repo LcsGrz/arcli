@@ -15,7 +15,7 @@ import {
 } from './readme-iconos';
 
 /**
- * Los íconos del README son los dibujos de `site/src/icons.ts`. Si falla: `yarn docs:readme-iconos` (o con
+ * Los íconos del README son los dibujos de `site/src/icons.ts`. Si falla: `bun run docs:readme-iconos` (o con
  * `--ref <rama>` mientras el PR apunta a su rama).
  */
 const root = new URL('../../', import.meta.url);

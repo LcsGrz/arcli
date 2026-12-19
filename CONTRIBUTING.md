@@ -8,13 +8,13 @@ Participar en el proyecto implica respetar el [código de conducta](CODE_OF_COND
 
 ## Empezar
 
-Requiere Node.js 22.22.1 o superior y Yarn. El setup, los scripts y los tests están en la [guía de desarrollo](docs/development.md); el mapa del código, en [Arquitectura](docs/architecture.md).
+Requiere Node.js 22.22.1 o superior y Bun 1.5. El setup, los scripts y los tests están en la [guía de desarrollo](docs/development.md); el mapa del código, en [Arquitectura](docs/architecture.md).
 
 ```bash
 git clone https://github.com/LcsGrz/arcli.git
 cd arcli
-yarn install
-yarn dev --ayuda
+bun run install
+bun run dev --ayuda
 ```
 
 ## Contrato del CLI
@@ -45,7 +45,7 @@ Actualizá la documentación que describe lo que cambiaste:
 | Si cambia                                    | Revisá                                                                                                 |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | Comandos o flags                             | [referencia del CLI](docs/cli-reference.md), `llms.txt` y `README.md` si sale en sus ejemplos          |
-| Opciones de un comprobante                   | `scripts/docs/comprobantes.ts` y `yarn docs:comprobantes` (escribe `docs/comprobantes/`)               |
+| Opciones de un comprobante                   | `scripts/docs/comprobantes.ts` y `bun run docs:comprobantes` (escribe `docs/comprobantes/`)               |
 | Claves de config o variables de entorno      | [configuración](docs/configuration.md), `llms.txt`                                                     |
 | JSON de entrada o salida, códigos de error   | [entrada y salida](docs/input-output.md), `llms.txt`                                                   |
 | Validaciones                                 | [reglas de validación](docs/validation-rules.md), `llms.txt`                                           |
@@ -64,12 +64,12 @@ Los cambios van siempre en `docs/`, nunca en `site/`: el sitio de documentación
 
 Si el cambio le afecta a quien usa el CLI, sumá una entrada en "Sin publicar" de [CHANGELOG.md](CHANGELOG.md): una línea `- **Área:** qué cambia (#N).` en su sección (Agregado, Cambiado, Corregido…) y, si hace falta, el detalle en el `<details>` de esa sección, como las demás. Si el cambio puede afectar scripts (cambia un código de error, rechaza algo que antes pasaba, cambia o saca un campo de `--json`, un flag, un comando o una clave de config, o cambia un default), sumalo también al aviso "Puede afectar scripts". El formato completo está en [la skill `changelog`](.claude/skills/changelog/SKILL.md).
 
-`docs-sync.test.ts` falla si un comando, flag o clave de config falta en sus docs o en `llms.txt`, y `examples-valid.test.ts` pasa por el parser real los ejemplos de facturación y los JSON de `--cargar` (el resto de los ejemplos, probalos con `yarn dev`). Con Claude Code, la skill `sincronizar-docs` recorre esta tabla por vos.
+`docs-sync.test.ts` falla si un comando, flag o clave de config falta en sus docs o en `llms.txt`, y `examples-valid.test.ts` pasa por el parser real los ejemplos de facturación y los JSON de `--cargar` (el resto de los ejemplos, probalos con `bun run dev`). Con Claude Code, la skill `sincronizar-docs` recorre esta tabla por vos.
 
 ## Checklist del PR
 
-- [ ] `yarn typecheck`
-- [ ] `yarn lint`
-- [ ] `yarn test`
-- [ ] `yarn build` y `yarn pack:check` (o `yarn open-source:check`, que corre lo mismo que el CI)
+- [ ] `bun run typecheck`
+- [ ] `bun run lint`
+- [ ] `bun run test`
+- [ ] `bun run build` y `bun run pack:check` (o `bun run open-source:check`, que corre lo mismo que el CI)
 - [ ] Documentación y `CHANGELOG.md` al día

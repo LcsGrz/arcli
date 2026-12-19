@@ -9,7 +9,7 @@ import { copyVoucherBackup, createClientsAt, localDataPathsFor, saveVouchersAt }
 
 /**
  * Bases locales de verdad (SQLite) con copias de nombre conocido, para los tests de DATOS-1 por los comandos y por el
- * asistente. Se arman con src/testing/local-data-seed.ts (la misma siembra que `yarn datos:ejemplo`):
+ * asistente. Se arman con src/testing/local-data-seed.ts (la misma siembra que `bun run datos:ejemplo`):
  *
  * - comprobantes (testing, o el entorno que se pida): el 1 en `comprobantes-2026-11-26-120000.db`, el 2 una hora
  *   después, el 3 en `comprobantes-2026-11-27-120000.db` y el 4 una hora después. La base tiene los 4.

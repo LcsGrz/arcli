@@ -15,7 +15,7 @@ import type { ScriptedAnswer } from './script';
  * Golden de pantallas de Configuración > Datos locales (DATOS-1), con el mecanismo de `screens.golden.test.ts`: cada
  * pregunta y los paneles de `arcli datos`, `datos copias` y `datos restaurar`, sobre bases de SQLite de verdad (las de
  * local-data-seed.fixture.ts) y la hora fija (el nombre de la apartada la lleva). El último, a 40 columnas, sin color y
- * con `ARCLI_ASCII=1`. Para regenerarlos a propósito, `yarn test <archivo> -u` y revisar el diff.
+ * con `ARCLI_ASCII=1`. Para regenerarlos a propósito, `bun run test <archivo> -u` y revisar el diff.
  */
 
 const originalTimeZone = process.env.TZ;

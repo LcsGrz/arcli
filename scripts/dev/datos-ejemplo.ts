@@ -1,11 +1,11 @@
 /**
- * `yarn datos:ejemplo` (TEST-26): siembra datos de ejemplo para mirar ARCLI con datos, en la carpeta de datos de la
+ * `bun run datos:ejemplo` (TEST-26): siembra datos de ejemplo para mirar ARCLI con datos, en la carpeta de datos de la
  * config que se use: la de ARCLI_CONFIG_DIR si está, y si no la real de quien lo corre. Para el CUIT de la config:
  * clientes de prueba (alias y razón social con `t-`) y comprobantes de testing a su documento, con copias diarias y una
  * de antes de migrar. Nunca toca producción. Volver a correrlo no duplica nada. Solo desarrollo: no se publica.
  *
- *   ARCLI_CONFIG_DIR=$(mktemp -d) yarn dev config establecer cuit 20111111112
- *   ARCLI_CONFIG_DIR=<la misma> yarn datos:ejemplo
+ *   ARCLI_CONFIG_DIR=$(mktemp -d) bun run dev config establecer cuit 20111111112
+ *   ARCLI_CONFIG_DIR=<la misma> bun run datos:ejemplo
  *
  * Los datos salen de src/testing/example-data.ts, sobre la misma siembra que usan los tests.
  */
@@ -23,7 +23,7 @@ const cuit = typeof saved === 'string' ? parseCuit(saved) : undefined;
 if (!cuit?.ok) {
   console.error(
     `${cuit ? `El CUIT de la config no es válido: ${cuit.reason}.` : 'La config no tiene CUIT.'} Carpeta: ${directory}\n` +
-      'Configuralo con `yarn dev config establecer cuit <CUIT>` (con el mismo ARCLI_CONFIG_DIR) y volvé a correr.',
+      'Configuralo con `bun run dev config establecer cuit <CUIT>` (con el mismo ARCLI_CONFIG_DIR) y volvé a correr.',
   );
   process.exit(1);
 }

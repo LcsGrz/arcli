@@ -27,7 +27,7 @@ const storeRecord = (numero: number) => voucherRecord({ cae: String(76_000_000_0
 
 /**
  * Los datos locales con procesos reales sobre el adaptador compilado (ARQ-12 PR 4a): varios ARCLI a la vez, uno que
- * muere en medio de una escritura, el aviso de Node 22. Corre con `yarn build && yarn test:e2e`, en Linux, macOS y
+ * muere en medio de una escritura, el aviso de Node 22. Corre con `bun run build && bun run test:e2e`, en Linux, macOS y
  * Windows. Lo que lanza está en fixtures/data-child.mjs; cada proceso tiene su carpeta de config temporal.
  */
 const DIST = resolve('dist');

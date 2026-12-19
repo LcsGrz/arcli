@@ -1,5 +1,5 @@
 # Contrato público de ARCLI: comandos, flags (incluidos los alias ocultos) y claves de config.
-# Lo genera `yarn contrato:actualizar` desde commander y el esquema de config; no se edita a mano.
+# Lo genera `bun run contrato:actualizar` desde commander y el esquema de config; no se edita a mano.
 # Una línea que se va es un cambio que rompe: ver "Contrato público" en AGENTS.md.
 clave aliasCbu
 clave alicuota

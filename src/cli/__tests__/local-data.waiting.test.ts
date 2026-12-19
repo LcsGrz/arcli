@@ -69,7 +69,7 @@ async function run(...args: readonly string[]): Promise<number> {
     }),
   );
 
-  process.exitCode = undefined;
+  process.exitCode = 0;
 
   try {
     await createProgram().parseAsync(argv);

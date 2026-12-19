@@ -8,6 +8,8 @@ describe('guard-bash', () => {
       'npx stryker run',
       'npx @stryker-mutator/core run stryker.config.mjs',
       'yarn stryker run',
+      'bun run stryker run',
+      'bun x stryker run',
       'cd /tmp && HOME=/tmp/x npx stryker run',
       'node_modules/.cache/arcli-stryker/node_modules/.bin/stryker run reports/stryker/stryker.config.json',
     ])('bloquea la corrida directa: %s', (command) => {
@@ -53,6 +55,9 @@ describe('guard-bash', () => {
     it.each([
       'arcli fe factura c --entorno produccion',
       'yarn dev config set entorno produccion',
+      'bun run dev config set entorno produccion',
+      'bun run --silent dev ultimo --entorno=produccion',
+      'bun dev fc -m 1000 --produccion',
       'yarn -s dev ultimo --entorno=produccion',
       'ARCLI_CONFIG_DIR=/tmp/x node dist/cli/index.js estado --entorno producción',
       'npx arcli padron 20111111112 --entorno produccion',
@@ -62,18 +67,24 @@ describe('guard-bash', () => {
       expect(decide(command)?.decision).toBe('ask');
     });
 
-    it.each(['yarn dev:prod', 'yarn -s dev:prod config revisar', 'cd /x && yarn dev:prod fc -m 1000'])(
-      'pregunta antes de usar la config real: %s',
-      (command) => {
-        expect(decide(command)?.decision).toBe('ask');
-      },
-    );
+    it.each([
+      'yarn dev:prod',
+      'yarn -s dev:prod config revisar',
+      'cd /x && yarn dev:prod fc -m 1000',
+      'bun run dev:prod',
+      'bun run --silent dev:prod config revisar',
+      'bun dev:prod fc -m 1000',
+    ])('pregunta antes de usar la config real: %s', (command) => {
+      expect(decide(command)?.decision).toBe('ask');
+    });
 
-    it.each(['arcli fe factura c --entorno testing', 'grep -rn "produccion" docs', 'yarn test src/modules/config'])(
-      'deja pasar: %s',
-      (command) => {
-        expect(decide(command)).toBeUndefined();
-      },
-    );
+    it.each([
+      'arcli fe factura c --entorno testing',
+      'grep -rn "produccion" docs',
+      'yarn test src/modules/config',
+      'bun run test src/modules/config',
+    ])('deja pasar: %s', (command) => {
+      expect(decide(command)).toBeUndefined();
+    });
   });
 });

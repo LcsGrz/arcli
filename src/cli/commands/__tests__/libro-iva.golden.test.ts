@@ -23,7 +23,7 @@ import {
  * Salida dorada de `arcli libro-iva` (contrato del `--json` y de cada error, y la salida en texto a 40 columnas, sin
  * color y en ASCII), como `json-golden.test.ts`: exit code, stdout y stderr, byte a byte con su archivo en
  * `src/cli/__tests__/__golden__/`. La carpeta de salida del test se ve como `<carpeta>`. Para regenerarlos a propósito:
- * `yarn test src/cli/commands/__tests__/libro-iva.golden.test.ts -u`, y revisar el diff.
+ * `bun run test src/cli/commands/__tests__/libro-iva.golden.test.ts -u`, y revisar el diff.
  */
 
 vi.mock('../../../services/arca/arca-client.factory', () => ({

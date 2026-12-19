@@ -9,7 +9,7 @@ import { openSqliteClientStore, openSqliteVoucherRecordStore } from '../services
 
 /**
  * Siembra de bases locales de verdad (SQLite) con un reloj fijo, para que las copias diarias salgan con nombre conocido.
- * La usan los tests de DATOS-1 (src/cli/__tests__/local-data-seed.fixture.ts) y `yarn datos:ejemplo`
+ * La usan los tests de DATOS-1 (src/cli/__tests__/local-data-seed.fixture.ts) y `bun run datos:ejemplo`
  * (scripts/dev/datos-ejemplo.ts, TEST-26): una sola fuente, al día con el esquema.
  */
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// `yarn dev` y `yarn dev:prod`: corren el CLI desde src/ con tsx. Solo desarrollo; el CLI publicado no pasa por acá.
+// `bun run dev` y `bun run dev:prod`: corren el CLI desde src/ con tsx. Solo desarrollo; el CLI publicado no pasa por acá.
 //
-// `yarn dev` usa una carpeta de datos propia (la del sistema con el nombre `arcli-dev`) salvo que ARCLI_CONFIG_DIR
+// `bun run dev` usa una carpeta de datos propia (la del sistema con el nombre `arcli-dev`) salvo que ARCLI_CONFIG_DIR
 // ya venga definida, y es solo testing: si la carpeta tiene el entorno en producción o un certificado de producción,
-// o el comando pide producción, frena antes de correr. `yarn dev:prod` usa la carpeta real, a propósito, y lo avisa.
+// o el comando pide producción, frena antes de correr. `bun run dev:prod` usa la carpeta real, a propósito, y lo avisa.
 // Detalle: docs/development.md#config-de-desarrollo.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -70,24 +70,24 @@ function asksForProduction(args) {
 }
 
 /**
- * Por qué `yarn dev` no puede correr este comando, o `undefined` si puede. Frena si el comando pide producción
+ * Por qué `bun run dev` no puede correr este comando, o `undefined` si puede. Frena si el comando pide producción
  * (`--produccion`, `config establecer entorno produccion`, `cert.produccion`) o si la carpeta tiene el entorno en
  * producción o un certificado de producción; `config` y `storybook` pasan igual, para poder revisarla y arreglarla.
  */
 export function productionBlock({ args, config }) {
   if (asksForProduction(args)) {
-    return 'yarn dev es solo testing: este comando usa producción.';
+    return 'bun run dev es solo testing: este comando usa producción.';
   }
 
   if (SAFE_COMMANDS.has(args[0])) return undefined;
 
   if (config.entornoPorDefecto === 'produccion') {
-    return 'yarn dev es solo testing y la carpeta de desarrollo tiene `entorno produccion`. Volvé a testing con `yarn dev config establecer entorno testing`.';
+    return 'bun run dev es solo testing y la carpeta de desarrollo tiene `entorno produccion`. Volvé a testing con `bun run dev config establecer entorno testing`.';
   }
 
   const credential = PRODUCTION_CREDENTIALS.find((path) => valueAt(config, path));
   if (credential) {
-    return `yarn dev es solo testing y la carpeta de desarrollo tiene \`${credential.join('.')}\`. Sacalo con \`yarn dev config eliminar ${credential.join('.')}\`.`;
+    return `bun run dev es solo testing y la carpeta de desarrollo tiene \`${credential.join('.')}\`. Sacalo con \`bun run dev config eliminar ${credential.join('.')}\`.`;
   }
 
   return undefined;
@@ -96,12 +96,12 @@ export function productionBlock({ args, config }) {
 /** Los avisos del wrapper, para `writeNotice`: el uso, la carpeta real con `prod` y el frenado de `dev`. */
 export const NOTICES = {
   blocked: (reason, directory) => ({
-    lines: [reason, '', `Carpeta: ${directory}`, 'Para usar tu configuración real, a propósito: `yarn dev:prod`.'],
+    lines: [reason, '', `Carpeta: ${directory}`, 'Para usar tu configuración real, a propósito: `bun run dev:prod`.'],
     title: 'Solo testing',
     tone: 'danger',
   }),
   prod: {
-    lines: ['`yarn dev:prod` usa tu configuración real de ARCLI.'],
+    lines: ['`bun run dev:prod` usa tu configuración real de ARCLI.'],
     title: 'Configuración real',
     tone: 'warning',
   },

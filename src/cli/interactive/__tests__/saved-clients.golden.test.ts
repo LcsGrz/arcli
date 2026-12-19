@@ -31,7 +31,7 @@ import type { ScriptedAnswer } from './script';
  * `screens.golden.test.ts`: el menú Clientes (buscar, la ficha, agregar, editar, eliminar) y "Cliente guardado" en la
  * factura, con el comando equivalente con `--cliente`. La base de clientes es de SQLite de verdad, en una carpeta
  * temporal, sin color y con la hora fija. Los últimos, a 72 y a 40 columnas (este, en ASCII). Para regenerarlos a
- * propósito, `yarn test <archivo> -u` y revisar el diff.
+ * propósito, `bun run test <archivo> -u` y revisar el diff.
  */
 
 const originalTimeZone = process.env.TZ;

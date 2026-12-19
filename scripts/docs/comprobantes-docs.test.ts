@@ -12,7 +12,7 @@ import { renderAll } from './comprobantes-md';
 
 /**
  * `docs/comprobantes/` se genera desde `scripts/docs/comprobantes.ts`, la única fuente de las opciones de cada
- * comprobante. Si falla: `yarn docs:comprobantes`, o sumá a `comprobantes.ts` el flag que falta.
+ * comprobante. Si falla: `bun run docs:comprobantes`, o sumá a `comprobantes.ts` el flag que falta.
  */
 const dir = new URL('../../docs/comprobantes/', import.meta.url);
 

@@ -15,7 +15,7 @@ import {
 } from './local-data-seed';
 
 /**
- * Los datos de ejemplo de `yarn datos:ejemplo` (scripts/dev/datos-ejemplo.ts, TEST-26): clientes de prueba con alias y
+ * Los datos de ejemplo de `bun run datos:ejemplo` (scripts/dev/datos-ejemplo.ts, TEST-26): clientes de prueba con alias y
  * razón social con prefijo `t-` y comprobantes de testing a su documento. Las copias salen del mecanismo real (la
  * primera escritura de cada día argentino deja la diaria), así `arcli datos copias` las lista y `restaurar` anda:
  * comprobantes del 26, 27 y 28/11 (con 1, 3 y 5 de los 6: cada una tiene menos que la siguiente) y una de antes de

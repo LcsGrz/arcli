@@ -19,7 +19,7 @@ function result(status: BillingExecutionResult['response']['status'], dryRun = f
 }
 
 afterEach(() => {
-  process.exitCode = undefined;
+  process.exitCode = 0;
   vi.clearAllMocks();
 });
 
@@ -33,13 +33,13 @@ describe('setExitCodeForResults', () => {
   it('deja el exit code en 0 si todos se aprobaron, aunque tengan observaciones', () => {
     setExitCodeForResults([result('aprobado'), result('observado')]);
 
-    expect(process.exitCode).toBeUndefined();
+    expect(process.exitCode ?? 0).toBe(0);
   });
 
   it('ignora las previsualizaciones', () => {
     setExitCodeForResults([result('rechazado', true)]);
 
-    expect(process.exitCode).toBeUndefined();
+    expect(process.exitCode ?? 0).toBe(0);
   });
 });
 

@@ -33,7 +33,7 @@ Va antes de ejecutar nada, porque correr el PR es correr código ajeno en una m�
 gh pr diff <N> > <scratchpad>/pr-<N>.diff
 ```
 
-Leé el diff completo. Buscá cambios en lo que se ejecuta solo: `package.json` (scripts, dependencias), `yarn.lock`, `scripts/`, `.github/`, `.claude/`, `.husky/`, `.vscode/` y configs de vitest, eslint o tsc. En tests y código, buscá lecturas de archivos fuera del repo, de variables de entorno o del home, y llamadas de red.
+Leé el diff completo. Buscá cambios en lo que se ejecuta solo: `package.json` (scripts, dependencias), `bun.lock`, `scripts/`, `.github/`, `.claude/`, `.husky/`, `.vscode/` y configs de vitest, eslint o tsc. En tests y código, buscá lecturas de archivos fuera del repo, de variables de entorno o del home, y llamadas de red.
 
 Si algo de eso aparece y no se explica por lo que dice el PR, frená y mostráselo a la persona antes de seguir. Si el CI del fork está en `action_required`, aprobarlo también corre su código: pedí el ok después de este paso, no antes.
 
@@ -45,11 +45,11 @@ Si algo de eso aparece y no se explica por lo que dice el PR, frená y mostráse
 git fetch origin dev pull/<N>/head:revision/pr-<N>
 git worktree add .claude/worktrees/pr-<N> revision/pr-<N>
 cd .claude/worktrees/pr-<N>
-yarn install --frozen-lockfile --ignore-scripts
+bun run install --frozen-lockfile --ignore-scripts
 git merge-tree --write-tree --name-only origin/dev HEAD
 ```
 
-Anotá los conflictos contra `dev`. Todo lo que corras del PR en los pasos siguientes va en este worktree, con un `HOME` temporal (`HOME=$(mktemp -d) yarn …`; para el CLI, también `ARCLI_CONFIG_DIR=$(mktemp -d)`), así no alcanza la config ni los certificados reales.
+Anotá los conflictos contra `dev`. Todo lo que corras del PR en los pasos siguientes va en este worktree, con un `HOME` temporal (`HOME=$(mktemp -d) bun run …`; para el CLI, también `ARCLI_CONFIG_DIR=$(mktemp -d)`), así no alcanza la config ni los certificados reales.
 
 **Listo cuando:** el worktree está instalado y sabés qué conflictos hay, o que no hay ninguno.
 
@@ -67,10 +67,10 @@ Hacelo en este orden, para que las dos lecturas sean independientes:
 
 En el worktree, con `HOME` temporal:
 
-- `yarn lint` y `yarn open-source:check` (typecheck, tests, build, e2e y `pack:check`, lo mismo que el CI).
+- `bun run lint` y `bun run open-source:check` (typecheck, tests, build, e2e y `pack:check`, lo mismo que el CI).
 - **El test detecta el bug:** revertí el arreglo sin tocar el test (`git checkout origin/dev -- <archivos de src sin tests>`, y al terminar `git checkout HEAD -- <los mismos>`) y confirmá que falla. Un test que pasa igual no cuenta como cobertura.
-- **El problema se reproduce:** corré el flujo real con `yarn dev`, antes y después del cambio, en lo que se pueda sin credenciales.
-- **Contra ARCA:** si el cambio habla con ARCA y la prueba necesita credenciales, pedí el ok: es la única excepción al `HOME` temporal. Decí exactamente qué comando vas a correr y en qué entorno; la suite contra ARCA testing es `yarn build && yarn test:arca` ([docs/development.md](../../../docs/development.md#contra-arca-testing)). Emitir en testing necesita un ok por separado. En producción, solo lectura y solo si la persona lo pide. Si no se puede probar, el informe lo dice.
+- **El problema se reproduce:** corré el flujo real con `bun run dev`, antes y después del cambio, en lo que se pueda sin credenciales.
+- **Contra ARCA:** si el cambio habla con ARCA y la prueba necesita credenciales, pedí el ok: es la única excepción al `HOME` temporal. Decí exactamente qué comando vas a correr y en qué entorno; la suite contra ARCA testing es `bun run build && bun run test:arca` ([docs/development.md](../../../docs/development.md#contra-arca-testing)). Emitir en testing necesita un ok por separado. En producción, solo lectura y solo si la persona lo pide. Si no se puede probar, el informe lo dice.
 
 **Listo cuando:** cada chequeo tiene un resultado o una razón para no haberse hecho, y sabés cuáles pasaron de verdad y cuáles los afirma solo el PR.
 

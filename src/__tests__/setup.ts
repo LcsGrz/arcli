@@ -7,8 +7,8 @@ import { assertConfigIsolated } from './config-isolation';
 import { JOURNAL_ON_DISK_MARK, withoutDiskFlush } from './sqlite-without-disk-flush';
 
 // Ningun test toca la config real ni depende de la terminal de quien corre la suite: con FORCE_COLOR, TERM=dumb o
-// ARCLI_ASCII en el entorno, las salidas esperadas cambian. Tampoco del gestor con que se corre (`yarn test` define
-// npm_config_user_agent y el comando para actualizar saldria con yarn).
+// ARCLI_ASCII en el entorno, las salidas esperadas cambian. Tampoco del gestor con que se corre (`bun run test` define
+// npm_config_user_agent y el comando para actualizar saldria con bun).
 const home = mkdtempSync(join(tmpdir(), 'arcli-test-'));
 
 process.env.HOME = home;

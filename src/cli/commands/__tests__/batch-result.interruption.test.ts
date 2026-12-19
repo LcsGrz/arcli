@@ -128,7 +128,10 @@ describe('una señal con la pregunta del PDF abierta, antes de que se escriba lo
     process.kill(process.pid, signal);
   };
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    // Que termine el eco de la señal de un test anterior: si no, se toma como del runner y se repone (en bun, que
+    // devuelve la función sin el envoltorio del `once`, queda puesto para siempre).
+    await pause(REPEATED_SIGNAL_MS + 20);
     runnerListeners = process.rawListeners('SIGTERM') as NodeJS.SignalsListener[];
     atKill = undefined;
     vi.mocked(process.kill).mockImplementation(() => {

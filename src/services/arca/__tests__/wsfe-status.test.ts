@@ -58,7 +58,8 @@ describe('fetchWsfeServerStatus', () => {
       ] as const) {
         tls.DEFAULT_CIPHERS = 'DEFAULT';
         await fetchWsfeServerStatus(environment, new AbortController().signal, answering(ANSWER) as never);
-        expect(tls.DEFAULT_CIPHERS).toBe(expected);
+        // Bun antepone los de TLS 1.3 (`TLS_…:`) a lo que se asigna; Node lo deja como está.
+        expect(tls.DEFAULT_CIPHERS.replace(/^(TLS_\w+:)+/, '')).toBe(expected);
       }
     } finally {
       tls.DEFAULT_CIPHERS = ciphers;

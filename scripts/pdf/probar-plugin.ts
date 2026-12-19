@@ -2,7 +2,7 @@
 // config vacía y un PDF de ejemplo con lo instalado. Después, como si no hubiera navegador en el sistema, descarga
 // chrome-headless-shell verificando su SHA-256 y genera otro PDF con él. Corre en el CI de Windows (`npm.cmd`, Chrome
 // del runner) y sirve para probar a mano un lockfile nuevo:
-//   yarn build && node --import tsx scripts/pdf/probar-plugin.ts
+//   bun run build && node --import tsx scripts/pdf/probar-plugin.ts
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

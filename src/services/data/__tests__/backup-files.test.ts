@@ -1,8 +1,9 @@
-import { chmodSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { listBackupFiles, pruneMigrationBackups } from '../backup-files';
+import { listBackupFiles, pruneMigrationBackups, vacuumInto } from '../backup-files';
+import { openSqliteConnection, type SqliteConnection } from '../sqlite-driver';
 
 import {
   backupNames,
@@ -113,5 +114,74 @@ describe('la carpeta de copias (ARQ-12 PR 4b)', () => {
 
     expect(permissions(folder)).toBe(0o700);
     expect(backupNames(dataDirectory)).toEqual(['comprobantes-2026-11-26-120000.db']);
+  });
+});
+
+/**
+ * `VACUUM INTO` a un archivo vacío ya creado: el SQLite de Node lo acepta y el de bun contesta "output file already
+ * exists". Ahí se borra el vacío, se copia de nuevo y queda solo para el dueño.
+ */
+describe('vacuumInto con un SQLite que no acepta el destino ya creado', () => {
+  async function source(): Promise<SqliteConnection> {
+    const connection = await openSqliteConnection(join(temporaryDataDirectory(), 'base.db'), { timeoutMs: 1000 });
+
+    connection.exec("CREATE TABLE t (x); INSERT INTO t VALUES ('uno')");
+
+    return connection;
+  }
+
+  /** La conexión, con el primer `VACUUM INTO` fallando como el de bun. */
+  function likeBun(connection: SqliteConnection, error = new Error('output file already exists')): SqliteConnection {
+    let first = true;
+
+    return {
+      ...connection,
+      run: (sql, parameters) => {
+        if (first && sql.startsWith('VACUUM INTO')) {
+          first = false;
+          throw error;
+        }
+
+        return connection.run(sql, parameters);
+      },
+    };
+  }
+
+  it('la copia queda entera y solo para el dueño', async () => {
+    const connection = await source();
+    const copy = join(temporaryDataDirectory(), 'copia.db');
+
+    writeFileSync(copy, '', { mode: 0o600 });
+    vacuumInto(likeBun(connection), copy);
+    connection.close();
+
+    const copied = await openSqliteConnection(copy, { readOnly: true, timeoutMs: 1000 });
+
+    expect(copied.all('SELECT x FROM t')).toEqual([{ x: 'uno' }]);
+    copied.close();
+    expect(statSync(copy).size).toBeGreaterThan(0);
+    if (process.platform !== 'win32') expect(permissions(copy)).toBe(0o600);
+  });
+
+  it('un destino con algo adentro no se borra', async () => {
+    const connection = await source();
+    const copy = join(temporaryDataDirectory(), 'copia.db');
+
+    writeFileSync(copy, 'x', { mode: 0o600 });
+
+    expect(() => vacuumInto(likeBun(connection), copy)).toThrow('output file already exists');
+    expect(statSync(copy).size).toBe(1);
+    connection.close();
+  });
+
+  it('otro error no se reintenta', async () => {
+    const connection = await source();
+    const copy = join(temporaryDataDirectory(), 'copia.db');
+
+    writeFileSync(copy, '', { mode: 0o600 });
+
+    expect(() => vacuumInto(likeBun(connection, new Error('disk I/O error')), copy)).toThrow('disk I/O error');
+    expect(statSync(copy).size).toBe(0);
+    connection.close();
   });
 });

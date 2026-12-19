@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Falla si una dependencia de producción (lo que se instala con `arcli`) tiene una licencia que no está en la lista
 // permitida: GPL, AGPL, LGPL, SSPL, sin licencia declarada, UNLICENSED o cualquier otra que no esté abajo. Cuenta
-// también las dependencias de las dependencias. Corre en `yarn lint` (guardarraíles): en el CI, en el release y antes
+// también las dependencias de las dependencias. Corre en `bun run lint` (guardarraíles): en el CI, en el release y antes
 // de cada push. Con `--sbom <archivo>` guarda además el SBOM CycloneDX de ese mismo árbol (el que se adjunta a cada
 // release).
 //
@@ -10,16 +10,16 @@
 // opcional no cuenta: @inquirer/* declaran así @types/node, que solo instala desarrollo). La licencia que se
 // controla es la del package.json instalado (npm sbom la lee distinto según la versión: npm 10 deja el viejo
 // `licenses` sin declarar). El SBOM sale de `npm sbom` completo, recortado a ese árbol. No se usa `npm sbom --omit dev` ni el grafo de npm: sobre el
-// árbol que instala yarn, `--omit dev` deja afuera dependencias de producción que también usa una de desarrollo
+// árbol hoisted que instalaba yarn (y ahora bun), `--omit dev` deja afuera dependencias de producción que también usa una de desarrollo
 // (commander, zod, semver y otras 8 el 30/11/2026), el grafo cuenta los peer opcionales instalados y una copia
 // repetida del mismo nombre@versión aparece una sola vez, con las dependencias de una de las copias. Se le pasa
-// `--include` para que `NODE_ENV=production` o `npm_config_omit=dev` (yarn los pasa) no recorten nada.
+// `--include` para que `NODE_ENV=production` o `npm_config_omit=dev` (los gestores los pasan) no recorten nada.
 //
 // Si el árbol no se puede armar, falla en vez de dar todo por permitido: `npm sbom` con error, un SBOM sin componentes
 // o sin alguno del árbol, o una dependencia que no está instalada. Una `optionalDependencies` directa que no se instala
 // en una plataforma también hace fallar el control (falla cerrado): si se agrega una, revisá este caso. Con "npm error code ESBOMPROBLEMS", npm encontró el árbol
 // instalado incompleto o inconsistente (una dependencia o un peer faltante o con versión inválida, que lista abajo):
-// corré `yarn install --frozen-lockfile` y, si sigue, revisá esa dependencia en yarn.lock; no lo saltees.
+// corré `bun run install --frozen-lockfile` y, si sigue, revisá esa dependencia en bun.lock; no lo saltees.
 //
 // Uso: node scripts/licenses/check-licenses.mjs [--sbom archivo.cdx.json] [carpeta del proyecto]
 import { spawnSync } from 'node:child_process';
@@ -241,7 +241,7 @@ const ETIQUETAS_DE_NPM = new Set(['cdx:npm:package:development', 'cdx:npm:packag
 /**
  * Recorta el SBOM CycloneDX completo de `npm sbom` al árbol de producción: cada componente una vez, con el scope del
  * árbol (`required`, u `optional` si solo se llega por `optionalDependencies`), sin las etiquetas de desarrollo que
- * npm pone mal sobre el árbol de yarn, y con el grafo del árbol. Falla si no tiene la forma esperada, si no trae
+ * npm pone mal sobre un árbol hoisted, y con el grafo del árbol. Falla si no tiene la forma esperada, si no trae
  * componentes o si le falta alguno del árbol.
  */
 export function sbomDeProduccion(sbom, arbol) {
@@ -292,7 +292,7 @@ export function sbomDeProduccion(sbom, arbol) {
 
 /** Corre `npm sbom` sobre todo lo instalado en `carpeta` y devuelve el SBOM CycloneDX. */
 function sbomCompleto(carpeta) {
-  // --include: que NODE_ENV=production o npm_config_omit (yarn los pasa) no recorten el SBOM sin avisar.
+  // --include: que NODE_ENV=production o npm_config_omit (los gestores los pasan) no recorten el SBOM sin avisar.
   const [comando, args] = npm([
     'sbom',
     '--sbom-format',

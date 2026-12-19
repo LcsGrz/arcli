@@ -1,6 +1,6 @@
 /**
  * Escribe `docs/comprobantes/*.md` desde `comprobantes.ts`:
- *   yarn docs:comprobantes
+ *   bun run docs:comprobantes
  * `scripts/docs/comprobantes-docs.test.ts` falla si quedaron desactualizados.
  */
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';

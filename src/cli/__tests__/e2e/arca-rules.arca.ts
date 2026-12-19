@@ -29,7 +29,7 @@ import { assertArcaTestingReady } from './arca-guard';
  *    test falla con el CAE de lo que se emitió.
  *
  * Solo testing: el contexto se arma con `testing` y el test se niega si da producción. Puede emitir comprobantes de
- * prueba (los que ARCA aprueba), sin validez fiscal. Como `arca-testing.arca.ts`, necesita `yarn build` antes.
+ * prueba (los que ARCA aprueba), sin validez fiscal. Como `arca-testing.arca.ts`, necesita `bun run build` antes.
  */
 const CLI = resolve('dist/cli/index.js');
 

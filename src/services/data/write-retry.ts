@@ -64,7 +64,8 @@ export interface WriteRetryOptions {
  *
  * Una base que otro movió después de abrirla (SQLITE_READONLY_DBMOVED, `isSqliteDatabaseMoved`: restaurar apartó la
  * que esta tenía abierta) también se vuelve a correr, enseguida y sin contar el presupuesto, hasta `MOVED_ATTEMPTS`
- * veces en total: el intento siguiente abre la que quedó (ARQ-37). Después sale como vino (`read-only`).
+ * veces en total: el intento siguiente abre la que quedó (ARQ-37). Después sale como vino: `read-only`, o `unavailable`
+ * con el 6922 (SQLITE_IOERR_VNODE) del SQLite de Apple, que usa bun en macOS.
  */
 export async function withWriteRetry<T>(
   unit: () => Promise<T> | T,

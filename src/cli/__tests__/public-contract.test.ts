@@ -12,16 +12,16 @@ import { createProgram } from '../program';
  * los compara con la lista commiteada en `public-contract.txt`: docs-sync.test.ts revisa que lo del código esté en
  * los docs, y este, que lo que ya se publicó no desaparezca del código sin que se note.
  *
- * Para actualizar la lista después de agregar algo: `yarn contrato:actualizar`.
+ * Para actualizar la lista después de agregar algo: `bun run contrato:actualizar`.
  */
 const CONTRACT_FILE = new URL('public-contract.txt', import.meta.url);
 const UPDATE = process.env.ARCLI_ACTUALIZAR_CONTRATO === '1';
 
-const UPDATE_COMMAND = '`yarn contrato:actualizar`';
+const UPDATE_COMMAND = '`bun run contrato:actualizar`';
 
 const HEADER = [
   '# Contrato público de ARCLI: comandos, flags (incluidos los alias ocultos) y claves de config.',
-  '# Lo genera `yarn contrato:actualizar` desde commander y el esquema de config; no se edita a mano.',
+  '# Lo genera `bun run contrato:actualizar` desde commander y el esquema de config; no se edita a mano.',
   '# Una línea que se va es un cambio que rompe: ver "Contrato público" en AGENTS.md.',
 ];
 
