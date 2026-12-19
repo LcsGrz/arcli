@@ -10,7 +10,6 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### 🐛 Corregido
 
-- **Asistente:** repetir una respuesta que el control final rechazó, como alícuotas que no suman el monto, muestra solo su aviso, sin el error del CLI (#480).
 - **Certificados:** volver a importar el certificado activo ya no pisa el respaldo `.anterior` con el actual (#470).
 - **Certificados:** un certificado que vence mañana dice "vence mañana" en todas las pantallas; antes "Certificados de ARCA" decía "vence hoy" y `config revisar`, "1 días" (#471).
 - **Datos locales:** un `-journal` viejo al lado de `clientes.db` se aparta al crearla, como en `comprobantes.db`, en vez de dejarla rota (#472).
@@ -19,8 +18,6 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Consultas:** un corte mientras se guarda el ticket de ARCA ya no lo deja roto: se escribe aparte y se reemplaza de una vez (#474).
 
 <details><summary>Detalle</summary>
-
-**Una respuesta rechazada que se repite.** Si el control final del asistente rechazaba una respuesta (por ejemplo, varias alícuotas que suman más o menos que lo gravado del monto total) y respondías lo mismo, como "No, seguir" en "¿Agregamos otra alícuota?", se veían tres avisos: el error del CLI con `--monto`, `--alicuota`, `--exento` y `--nogravado`, "No se emitió nada" y recién después el aviso del asistente. Ahora vuelve a esa pregunta solo con el aviso del asistente, sin el panel de error del CLI ni "No se emitió nada", hasta que la corrijas o vuelvas con Esc. Vale para facturas, recibos, FCE, notas, la `E` y Repetir. Con flags no cambia nada.
 
 **Respaldo del certificado anterior.** `arcli certificado importar` movía siempre el certificado activo a `.anterior.crt`, aunque se importara el mismo: el respaldo del que de verdad era el anterior se perdía. Ahora, si el certificado importado es el que ya está activo (aunque cambien los saltos de línea o los espacios), el archivo no se mueve ni se reescribe. Importar uno distinto sigue guardando el activo como `.anterior.crt`.
 
