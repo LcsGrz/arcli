@@ -14,6 +14,18 @@ const OWNER_BITS = 0o700;
  * no lo soporta, sigue.
  */
 export function restrictFolderToOwner(path: string): void {
+  restrictToOwner(path);
+}
+
+/**
+ * Lo mismo con un archivo: 0644 → 0600. Para el config.json de una version vieja (CUIT y cuentas bancarias), sin
+ * reescribirlo. Si no existe, no es nuestro o el sistema no tiene permisos POSIX (Windows), sigue.
+ */
+export function restrictFileToOwner(path: string): void {
+  restrictToOwner(path);
+}
+
+function restrictToOwner(path: string): void {
   if (process.platform === 'win32' || !existsSync(path)) {
     return;
   }
@@ -26,6 +38,6 @@ export function restrictFolderToOwner(path: string): void {
       chmodSync(path, ownerOnly);
     }
   } catch {
-    // Carpeta de otro usuario o sistema de archivos sin permisos POSIX: no es motivo para frenar el comando.
+    // Carpeta o archivo de otro usuario o sistema de archivos sin permisos POSIX: no es motivo para frenar el comando.
   }
 }
