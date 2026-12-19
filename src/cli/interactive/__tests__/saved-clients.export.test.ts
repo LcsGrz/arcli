@@ -9,6 +9,7 @@ import type { CliArcaRuntime } from '../../arca-runtime';
 import { resetEmittedInThisRun } from '../../emitted-vouchers';
 import { runClientsMenu } from '../clients.flow';
 import { runExportFlow } from '../export.flow';
+import { writeSavedClientUseNotices } from '../saved-clients';
 import type { InteractiveSession } from '../session';
 
 import {
@@ -78,6 +79,26 @@ const gateway: ExportGateway = {
   getUnits: async () => [{ id: 7, name: 'unidades' }],
   getVoucher: async () => null,
 };
+
+/** Lo que pasa alrededor de la emisión, en orden: el spinner que para y los avisos del cliente guardado. */
+const events: string[] = [];
+
+vi.mock('../../spinner', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../spinner')>()),
+  startSpinner: () => ({ stop: () => events.push('spinner:stop'), text: '' }),
+}));
+
+vi.mock('../saved-clients', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../saved-clients')>();
+
+  return {
+    ...actual,
+    writeSavedClientUseNotices: vi.fn((...args: Parameters<typeof actual.writeSavedClientUseNotices>) => {
+      events.push(printed().includes(CAE) ? 'avisos:con-resultado' : 'avisos:sin-resultado');
+      actual.writeSavedClientUseNotices(...args);
+    }),
+  };
+});
 
 vi.mock('../../../lib/shell/shell-argument', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../lib/shell/shell-argument')>();
@@ -215,6 +236,18 @@ describe('la E con un cliente del exterior guardado (CLIENTES-1 PR 4)', () => {
     expect(printed()).not.toMatch(/--receptor-nombre|--receptor-domicilio|--pais-destino|--id-impositivo/);
     expect((await emittedRecord(CAE))?.clienteId).toBe(client?.id);
     expect(client?.lastUsedAt).toBeDefined();
+  });
+
+  it('los avisos del cliente guardado salen con el spinner parado y después del resultado, como en A, B y C', async () => {
+    await seedClients(ACME_US);
+    events.length = 0;
+    script = createScript([[/cliente del exterior/, 'ACME LLC'], ...SERVICES_IN_DOLLARS]);
+
+    await runExportFlow(createSession());
+
+    expect(writeSavedClientUseNotices).toHaveBeenCalledTimes(1);
+    expect(events).toEqual(['spinner:stop', 'avisos:con-resultado', 'spinner:stop']);
+    expect(events).not.toContain('avisos:sin-resultado');
   });
 
   it('"Usar lo escrito" sigue a mano, sin el cliente', async () => {
