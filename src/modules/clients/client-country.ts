@@ -121,8 +121,8 @@ function bothOrEither(
  *   domicilio puede ser otra empresa con el mismo nombre).
  *
  * Da lo mismo en los dos sentidos: el guardado sin CUIT del país es el mismo que el receptor con él, y al revés
- * (decidido el 17/12; antes solo valía en uno y guardar con `--cuit-pais` duplicaba al guardado sin él). Regla propia
- * de ARCLI.
+ * (decidido el 17/12; antes solo valía en uno y guardar con `--cuit-pais` duplicaba al guardado sin él). Si varios
+ * sirven, el que coincide en más datos. Regla propia de ARCLI.
  */
 export function findSameForeignClient<C extends ClientData>(
   clients: readonly C[],
@@ -143,14 +143,30 @@ export function findSameForeignClient<C extends ClientData>(
     return undefined;
   }
 
-  return candidates.find(
+  const sameCuit = (saved: string, given: string) => saved === given;
+  const sameAddress = (saved: string, given: string) => textKey(saved) === textKey(given);
+  const matches = candidates.filter(
     (client) =>
       !client.idImpositivo?.trim() &&
       client.nombre !== undefined &&
       textKey(client.nombre) === name &&
-      bothOrEither(client.cuitPais, receiver.cuitPais, (saved, given) => saved === given) &&
-      bothOrEither(client.domicilio, receiver.domicilio, (saved, given) => textKey(saved) === textKey(given)),
+      bothOrEither(client.cuitPais, receiver.cuitPais, sameCuit) &&
+      bothOrEither(client.domicilio, receiver.domicilio, sameAddress),
   );
+  // Con el duplicado que dejaba la regla vieja (uno sin CUIT del país y otro con él), gana el que coincide en lo que
+  // tiene: primero el mismo CUIT del país, después el mismo domicilio; entre iguales, el orden recibido (último uso).
+  const score = (client: C) =>
+    (bothHave(client.cuitPais, receiver.cuitPais) ? 2 : 0) + (bothHave(client.domicilio, receiver.domicilio) ? 1 : 0);
+
+  return matches.reduce<C | undefined>(
+    (best, client) => (best && score(best) >= score(client) ? best : client),
+    undefined,
+  );
+}
+
+/** Si los dos tienen el dato (entre los que ya coinciden, es que es el mismo). */
+function bothHave(saved: string | undefined, given: string | undefined): boolean {
+  return saved !== undefined && given !== undefined;
 }
 
 /**

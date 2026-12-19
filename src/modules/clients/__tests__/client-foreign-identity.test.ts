@@ -41,6 +41,16 @@ describe('findSameForeignClient: el CUIT del país en los dos sentidos', () => {
     expect(findSameForeignClient([withCuit], receiver)).toBe(withCuit);
   });
 
+  it('con el duplicado de antes (uno sin CUIT del país y otro con él), gana el del mismo CUIT del país', () => {
+    const withoutCuit = stored(WITHOUT_CUIT, 'a');
+    const withCuit = stored({ ...WITHOUT_CUIT, cuitPais: COUNTRY_CUIT }, 'b');
+
+    expect(
+      findSameForeignClient([withoutCuit, withCuit], { cuitPais: COUNTRY_CUIT, nombre: 'Globex Corp.', pais: 212 }),
+    ).toBe(withCuit);
+    expect(findSameForeignClient([withoutCuit, withCuit], { nombre: 'Globex Corp.', pais: 212 })).toBe(withoutCuit);
+  });
+
   it('con CUIT del país distinto en los dos, no es el mismo', () => {
     const withCuit = stored({ ...WITHOUT_CUIT, cuitPais: COUNTRY_CUIT }, 'b');
 

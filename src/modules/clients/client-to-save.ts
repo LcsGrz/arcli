@@ -488,6 +488,22 @@ export async function lookupClientToOffer(
 }
 
 /**
+ * El asistente, después de emitir, con el receptor ya guardado (`lookupClientToOffer`): no se ofrece guardarlo, pero
+ * si es del exterior sin CUIT del país y lo emitido lo trae, se le suma, como con `--guardar-cliente`
+ * (`completeCountryCuit`). Lo que pasó, para avisarlo con `describeEmittedClientSave`, o nada si no había qué sumar o
+ * la base no lo dejó. Nunca tira.
+ */
+export async function completeRecognizedClient(
+  store: Pick<ClientStore, 'update'>,
+  saved: StoredClient,
+  data: ClientData,
+): Promise<EmittedClientSave | undefined> {
+  const result = await completeCountryCuit(store, saved, data);
+
+  return result.kind === 'already-saved' && result.countryCuitAdded ? { result } : undefined;
+}
+
+/**
  * "Sí, guardarlo" del asistente (CLIENTES-1 PR 5, criterio 12): lo mismo que `--guardar-cliente` (`createClientSaver`)
  * con lo emitido, que ya se guardó antes del PDF: guarda el receptor (`data`, con el alias y el nombre que se eligieron),
  * lo vincula por el CAE y anota el último uso. Nunca tira.
