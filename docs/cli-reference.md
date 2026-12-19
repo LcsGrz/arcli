@@ -999,7 +999,7 @@ Antes de usar lo leído, ARCLI lo controla: 11 filas de la A a la K, topes que c
 | La página cambió y no pasa el control                   | "La página de ARCA cambió y ARCLI no pudo leer la tabla. Se usa la guardada el …. Si sigue, avisanos en GitHub: …"    |
 | Ya pasó el 1/2 o el 1/8 y la tabla rige desde antes     | "ARCA actualiza las categorías en febrero y agosto. La tabla guardada es del … y puede haber una nueva. Actualizala…" |
 
-**Tu categoría.** Sale del padrón (`ws_sr_constancia_inscripcion`) con el CUIT y el certificado de la config, en el entorno activo. Se consulta una vez y se guarda junto con la tabla; `--actualizar` la vuelve a leer. Sin certificado, sin el servicio autorizado o si el CUIT no es monotributista, no se marca ninguna fila y el comando sigue igual. En testing el padrón tiene datos ficticios, así que tu CUIT real no aparece.
+**Tu categoría.** Sale del padrón (`ws_sr_constancia_inscripcion`) con el CUIT y el certificado de la config, en el entorno activo. Se consulta una vez y se guarda junto con la tabla; se vuelve a leer después de cada corte de febrero y agosto (la recategorización es en enero y julio) o con `--actualizar`. Sin certificado, sin el servicio autorizado o si el CUIT no es monotributista, no se marca ninguna fila y el comando sigue igual. En testing el padrón tiene datos ficticios, así que tu CUIT real no aparece.
 
 **Tu tope.** Con `monotributo.tope` en la config (ver [Configuración](configuration.md)), la tabla lo muestra debajo, junto a la fuente.
 

@@ -109,6 +109,25 @@ describe('parseMonotributoPage', () => {
     expect(result.ok && result.table.validFrom).toBe('20260801');
   });
 
+  // Un numero fuera de Unicode no puede tirar la consulta: la entidad queda como texto y el control de la tabla decide.
+  it.each(['&#99999999;', '&#xFFFFFFF;', '&#x110000;', '&#55296;'])(
+    'una entidad fuera de Unicode no tira: %s',
+    (entity) => {
+      const result = parseMonotributoPage(PAGE.replace('desde el 1/08/2026', `desde el 1/08/2026 ${entity}`));
+
+      expect(result.ok && result.table.validFrom).toBe('20260801');
+    },
+  );
+
+  it.each(['&#99999999;', '&#55296;'])(
+    'una entidad inválida en un importe descarta la página en vez de tirar: %s',
+    (entity) => {
+      const result = parseMonotributoPage(PAGE.replace('$2.792.886,15', `$2.792.886,15${entity}`));
+
+      expect(result.ok).toBe(false);
+    },
+  );
+
   it('lee la vigencia con el día de dos cifras y el mes de una', () => {
     const result = parseMonotributoPage(PAGE.replace('desde el 1/08/2026', 'desde el 15/8/2026'));
 
