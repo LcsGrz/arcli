@@ -10,10 +10,10 @@ import {
   unlinkSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { setTimeout as pause } from 'node:timers/promises';
 
 import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-data/local-data-error';
 import { parseSetAsideName, setAsideFileName, type SetAsideReason } from '../../modules/local-data/set-aside-name';
+import { renameWithRetry } from '../files/rename-with-retry';
 
 import { argentineStamp, argentineStampToIso } from './backup-files';
 import { toLocalDataError } from './database-file';
@@ -128,26 +128,18 @@ export function dropPlaceholders({ placeholders }: Reservation): void {
 
 /** Mueve `from` a su reserva `to`. Si está abierto por otro (Windows), `LocalDataError(busyReason)` sin moverlo. */
 export async function moveToReserved(from: string, to: string, busyReason: LocalDataErrorReason): Promise<void> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      renameSync(from, to);
+  const busy = ({ code = '' }: NodeJS.ErrnoException) => BUSY_CODES.has(code);
 
-      return;
-    } catch (error) {
-      const { code = '' } = error as NodeJS.ErrnoException;
-
-      if (!BUSY_CODES.has(code)) {
-        throw toLocalDataError(error);
-      }
-
-      if (attempt >= MOVE_ATTEMPTS) {
-        throw new LocalDataError(busyReason, `${from} está abierta por otro programa: no se pudo mover.`, {
-          cause: error,
-        });
-      }
+  try {
+    await renameWithRetry(from, to, { attempts: MOVE_ATTEMPTS, pauseMs: MOVE_PAUSE_MS, retries: busy });
+  } catch (error) {
+    if (!busy(error as NodeJS.ErrnoException)) {
+      throw toLocalDataError(error);
     }
 
-    await pause(MOVE_PAUSE_MS);
+    throw new LocalDataError(busyReason, `${from} está abierta por otro programa: no se pudo mover.`, {
+      cause: error,
+    });
   }
 }
 

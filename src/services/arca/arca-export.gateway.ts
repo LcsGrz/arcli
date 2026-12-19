@@ -209,8 +209,6 @@ export class ArcaExportGateway implements ExportGateway {
   public constructor(
     private readonly arca: Arca,
     private readonly authenticate?: WsfexAuthenticator,
-    /** Deja un ticket valido donde lo busca el SDK, con un solo login en vuelo. Sin el, cada llamada hace el suyo. */
-    private readonly ensureTicket?: () => Promise<unknown>,
   ) {}
 
   /** Todas las llamadas autentican en WSAA: si el certificado no esta autorizado a wsfex, el error lo dice. */
@@ -229,13 +227,12 @@ export class ArcaExportGateway implements ExportGateway {
     }
   }
 
-  /** Una lectura. Las que van a la vez esperan el mismo login: el SDK haria uno por llamada. `authorize` no pasa por aca. */
+  /**
+   * Una lectura. Las que van a la vez esperan el mismo login (`installSharedLogin`, en la fabrica). `authorize` no pasa
+   * por aca.
+   */
   private read<T>(request: (service: Arca['wsfexService']) => Promise<T>): Promise<T> {
-    return this.call(async (service) => {
-      await this.ensureTicket?.();
-
-      return request(service);
-    });
+    return this.call(request);
   }
 
   /**
