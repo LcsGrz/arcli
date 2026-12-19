@@ -109,6 +109,15 @@ describe('describeJsonError con los mensajes de JavaScriptCore', () => {
 });
 
 describe('findJsonErrorPosition', () => {
+  it.each([
+    ['un escape \\u válido', '"\\u00e1"', undefined],
+    ['tabulador y retorno como espacios', '\t{}\r\n', undefined],
+    ['una coma de más', '[1,]', 3],
+    ['un anidamiento que acaba la pila', '['.repeat(1_000_000), undefined],
+  ])('%s', (_, text, position) => {
+    expect(findJsonErrorPosition(text)).toBe(position);
+  });
+
   const v8Position = (message: string) => {
     const match = / JSON at position (\d+)/.exec(message);
 

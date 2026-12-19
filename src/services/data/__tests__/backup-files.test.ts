@@ -163,6 +163,17 @@ describe('vacuumInto con un SQLite que no acepta el destino ya creado', () => {
     if (process.platform !== 'win32') expect(permissions(copy)).toBe(0o600);
   });
 
+  it('un destino con algo adentro no se borra', async () => {
+    const connection = await source();
+    const copy = join(temporaryDataDirectory(), 'copia.db');
+
+    writeFileSync(copy, 'x', { mode: 0o600 });
+
+    expect(() => vacuumInto(likeBun(connection), copy)).toThrow('output file already exists');
+    expect(statSync(copy).size).toBe(1);
+    connection.close();
+  });
+
   it('otro error no se reintenta', async () => {
     const connection = await source();
     const copy = join(temporaryDataDirectory(), 'copia.db');

@@ -204,7 +204,8 @@ export function vacuumInto(connection: SqliteConnection, emptyFile: string): voi
   try {
     connection.run('VACUUM INTO :destino', { destino: emptyFile });
   } catch (error) {
-    if (!OUTPUT_FILE_EXISTS.test(String((error as Error).message))) {
+    // Solo el destino vacío que se creó para esto: con algo adentro no se borra.
+    if (!OUTPUT_FILE_EXISTS.test(String((error as Error).message)) || statSync(emptyFile).size !== 0) {
       throw error;
     }
 

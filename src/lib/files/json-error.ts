@@ -26,7 +26,7 @@ const JAVASCRIPTCORE = /^JSON Parse error: /;
  */
 export function findJsonErrorPosition(content: string): number | undefined {
   let index = 0;
-  const at = (offset = 0): string => content.charAt(index + offset);
+  const at = (): string => content.charAt(index);
   const fail = (): never => {
     throw new JsonStop(index);
   };
@@ -133,6 +133,8 @@ export function findJsonErrorPosition(content: string): number | undefined {
     return undefined;
   } catch (error) {
     if (error instanceof JsonStop) return error.position;
+    // Un anidamiento tan hondo que se acaba la pila (JavaScriptCore lo lee igual): sin posición, como en V8.
+    if (error instanceof RangeError) return undefined;
     throw error;
   }
 }
