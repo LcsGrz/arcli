@@ -1,4 +1,14 @@
-import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, statSync } from 'node:fs';
+import {
+  chmodSync,
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { basename, join } from 'node:path';
 
 import { restrictFolderToOwner } from '../files/restrict-to-owner';
@@ -191,9 +201,29 @@ function syncFile(path: string): void {
  * y a disco. `VACUUM INTO` lee en su propia transacción: es una foto entera aunque otro proceso escriba en el medio.
  */
 export function vacuumInto(connection: SqliteConnection, emptyFile: string): void {
-  connection.run('VACUUM INTO :destino', { destino: emptyFile });
+  try {
+    connection.run('VACUUM INTO :destino', { destino: emptyFile });
+  } catch (error) {
+    // Solo el destino vacío que se creó para esto: con algo adentro no se borra.
+    if (!OUTPUT_FILE_EXISTS.test(String((error as Error).message)) || statSync(emptyFile).size !== 0) {
+      throw error;
+    }
+
+    // El SQLite de Bun no acepta un destino ya creado aunque esté vacío: lo crea él, con el umask, y se lo deja solo
+    // para el dueño. Hasta el chmod lo protege la carpeta, que ya es solo del dueño (la de copias y la de cada base).
+    rmSync(emptyFile);
+    connection.run('VACUUM INTO :destino', { destino: emptyFile });
+
+    if (process.platform !== 'win32') {
+      chmodSync(emptyFile, 0o600);
+    }
+  }
+
   syncFile(emptyFile);
 }
+
+/** El error de `VACUUM INTO` cuando el destino ya existe (el SQLite de Bun, aunque el archivo esté vacío). */
+const OUTPUT_FILE_EXISTS = /output file already exists/i;
 
 /**
  * Hace una copia de la base de `connection` en la carpeta de copias (que se crea solo para el dueño) y aplica la

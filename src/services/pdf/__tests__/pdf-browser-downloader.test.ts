@@ -1,11 +1,12 @@
 // El script que descarga el navegador (assets/plugin-pdf/descargar-navegador.mjs), corrido con node de verdad contra un
 // @puppeteer/browsers y un puppeteer-core falsos en la carpeta del plugin: lo que recibe install() y como sale.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { removeFolder } from '../../../testing/remove-folder';
 import {
   BROWSER_DOWNLOAD_EXIT,
   PDF_BROWSER_DOWNLOADER,
@@ -18,9 +19,9 @@ const HASHES = { linux: 'a'.repeat(64), mac_arm: 'b'.repeat(64), win64: 'c'.repe
 
 const temporaryDirectories: string[] = [];
 
-afterEach(() => {
+afterEach(async () => {
   for (const directory of temporaryDirectories.splice(0)) {
-    rmSync(directory, { force: true, maxRetries: 10, recursive: true, retryDelay: 100 });
+    await removeFolder(directory);
   }
 });
 

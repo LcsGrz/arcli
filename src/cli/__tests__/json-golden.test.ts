@@ -19,7 +19,7 @@ import { createProgram } from '../program';
  * compara byte a byte con su archivo en `__golden__/`: exit code, stdout y stderr.
  *
  * Un cambio en esos archivos es un cambio de contrato (ver "Contrato público" en AGENTS.md). Para regenerarlos a
- * propósito: `yarn test src/cli/__tests__/json-golden.test.ts -u`, y revisar el diff.
+ * propósito: `bun run test src/cli/__tests__/json-golden.test.ts -u`, y revisar el diff.
  *
  * Lo no determinista sale de aca: el reloj fijo (`NOW`), el CAE y los numeros del SDK falso y la carpeta de config,
  * que en los archivos se ve como `<config>`, y el CSR, como `<csr>`.
@@ -621,7 +621,7 @@ beforeEach(() => {
   configDir = join(mkdtempSync(join(tmpdir(), 'arcli-golden-')), 'config');
   mkdirSync(configDir);
   vi.stubEnv('ARCLI_CONFIG_DIR', configDir);
-  process.exitCode = undefined;
+  process.exitCode = 0;
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   resetSdk();
@@ -633,7 +633,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   // Vuelve al ARCLI_CONFIG_DIR temporal del setup, no a la carpeta real.
   vi.unstubAllEnvs();
-  process.exitCode = undefined;
+  process.exitCode = 0;
   rmSync(dirname(configDir), { force: true, recursive: true });
 });
 
@@ -1189,7 +1189,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
 
     expect(text).toMatchObject({ code, stderr: '' });
     expect(text.stdout).toContain(cae);
-    process.exitCode = undefined;
+    process.exitCode = 0;
 
     const json = await runCli([...args, '--emitir', '--json']);
 
@@ -1506,7 +1506,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
     it.each(ZEROS)('un CAE %j es "sin CAE": incierta si está aprobada, rechazada si es R', async (zero) => {
       const reject = async (args: string[]) => {
         prepareConfig({});
-        process.exitCode = undefined;
+        process.exitCode = 0;
 
         const rejected = await runCli([...args, '--emitir', '--json']);
 
@@ -1538,7 +1538,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
 
       for (const args of [FC, FE_APPROVABLE]) {
         prepareConfig({});
-        process.exitCode = undefined;
+        process.exitCode = 0;
 
         const rejected = await runCli([...args, '--emitir', '--json']);
 
@@ -1993,7 +1993,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
       sdk.wsfe.createVoucher.mockImplementation(
         approvedWith({ Errors: { Err: [VALIDATION] } }, { Observaciones: { Obs: [obs] } }),
       );
-      process.exitCode = undefined;
+      process.exitCode = 0;
       expect((await showsCae(FC, CAE)).sugerencias).toEqual([EMITTED_HINT]);
     });
 
@@ -2188,7 +2188,7 @@ describe('el certificado sin autorizar, en las consultas (ERR-7)', () => {
     sdk.wsfe.getSalesPoints.mockRejectedValue(NOT_AUTHORIZED);
 
     await golden('error-ultimos-fe-sin-autorizar', ['ultimos', 'fe', '--json']);
-    process.exitCode = undefined;
+    process.exitCode = 0;
     await golden('error-parametros-sin-autorizar', ['parametros', 'puntos-venta', '--json']);
   });
 
@@ -2366,7 +2366,7 @@ describe('un dato local inválido corta antes de ARCA (ERR-11)', () => {
   it('fb y fe: el error entero', async () => {
     breakNetwork();
     await golden('error-cuit-antes-de-arca', ['fb', ...receiver(), '--json']);
-    process.exitCode = undefined;
+    process.exitCode = 0;
     await golden('error-fe-punto-venta-antes-de-arca', [...FE_PREVIEW, '--pv', '0', '--json']);
     expectNoArcaCalls();
   });
@@ -2823,7 +2823,7 @@ describe('otros comandos que van a ARCA', () => {
           codigo: 'ARCA_EXPORT_ERROR',
           detalles: { errores: [{ codigo: 1510, mensaje: 'Punto de venta' }] },
         });
-        process.exitCode = undefined;
+        process.exitCode = 0;
       }
     });
 
@@ -3131,7 +3131,7 @@ describe('otros comandos que van a ARCA', () => {
         codigo: 'INPUT_VALIDATION_ERROR',
         error: expect.stringContaining('Falta el punto de venta del comprobante asociado'),
       });
-      process.exitCode = undefined;
+      process.exitCode = 0;
       expect(await load(CUIT)).toMatchObject({ code: 0 });
     },
   );
@@ -3224,7 +3224,7 @@ describe('otros comandos que van a ARCA', () => {
 
     async function failure(args: readonly string[]): Promise<Record<string, unknown>> {
       prepareConfig({});
-      process.exitCode = undefined;
+      process.exitCode = 0;
 
       const result = await runCli([...args, '--json']);
 
@@ -3502,7 +3502,7 @@ describe('certificado (CERTIFICATE_*)', () => {
   it('CERTIFICATE_REQUEST_PENDING', async () => {
     prepareConfig({});
     await runCli(['certificado', 'generar', '--testing', '--json']);
-    process.exitCode = undefined;
+    process.exitCode = 0;
 
     await golden('error-certificado-pedido-pendiente', ['certificado', 'generar', '--testing', '--json']);
   });
@@ -4270,7 +4270,7 @@ describe('los mismos datos en los errores de todas las familias (REV-58)', () =>
       const content = { comprobanteAsociado: { numero: '1' }, montototal: 1000, puntoVenta: '4' };
       const fc = await load(['fc'], content);
 
-      process.exitCode = undefined;
+      process.exitCode = 0;
 
       expect(await load(['fe'], content)).toEqual(fc);
     });
@@ -4309,7 +4309,7 @@ describe('los mismos datos en los errores de todas las familias (REV-58)', () =>
         'ARCA no informó la cotización de DOL para el 16/11/2026. Informá la cotización con `--cotizacion-moneda`.';
 
       expect(await failure(FE)).toMatchObject({ codigo: 'ARCA_QUOTATION_ERROR', error, sugerencia: null });
-      process.exitCode = undefined;
+      process.exitCode = 0;
 
       const shown = await panel(FE);
 

@@ -353,7 +353,7 @@ const EXPORT_INVOICE = [
 
 beforeAll(() => {
   if (!existsSync(CLI)) {
-    throw new Error('No está dist/cli/index.js: corré `yarn build` antes de `yarn test:e2e`.');
+    throw new Error('No está dist/cli/index.js: corré `bun run build` antes de `bun run test:e2e`.');
   }
 
   [EXPIRING_DAYS, HEALTHY_DAYS].forEach(createSelfSignedCertificate);

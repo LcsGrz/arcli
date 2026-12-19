@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * Cargar node:sqlite (ARQ-12): el filtro del aviso de Node 22 y lo que pasa si la carga falla. Cada test carga el
+ * Cargar node:sqlite (ARQ-12): el filtro del aviso de Node 22 (lo que pasa si la carga falla está en
+ * sqlite-driver.load-failure.test.ts). Cada test carga el
  * driver de cero (`vi.resetModules`): la carga se guarda por proceso.
  */
 async function freshDriver() {
@@ -51,24 +52,5 @@ describe('loadSqliteDriver (ARQ-12)', () => {
     await loadSqliteDriver();
 
     expect(process.emitWarning).toBe(original);
-  });
-
-  // Sin node:sqlite (un Node viejo, o compilado sin SQLite) falla ese intento, y el siguiente vuelve a probar.
-  it('si la carga falla, lo dice y el siguiente intento vuelve a cargar', async () => {
-    const original = process.emitWarning;
-
-    vi.doMock('node:sqlite', () => {
-      throw new Error('sin sqlite');
-    });
-
-    const { loadSqliteDriver } = await freshDriver();
-
-    // vitest envuelve el error del mock con el suyo: alcanza con que falle.
-    await expect(loadSqliteDriver()).rejects.toThrow();
-    expect(process.emitWarning).toBe(original);
-
-    vi.doUnmock('node:sqlite');
-
-    await expect(loadSqliteDriver()).resolves.toMatchObject({ open: expect.any(Function) });
   });
 });

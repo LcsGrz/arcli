@@ -727,7 +727,7 @@ arcli acceso-directo ~/Documentos
 ### El ícono dice "No se encontró ARCLI instalado"
 
 - **Síntoma:** al abrir el ícono aparece "No se encontró ARCLI instalado".
-- **Causa:** no hay un `arcli` instalado que el acceso directo pueda abrir. Pasa si lo creaste desde el código fuente (`yarn dev acceso-directo`) sin tener ARCLI instalado, o si cambiaste de versión de Node (por ejemplo con nvm) y ARCLI quedó instalado en la anterior.
+- **Causa:** no hay un `arcli` instalado que el acceso directo pueda abrir. Pasa si lo creaste desde el código fuente (`bun run dev acceso-directo`) sin tener ARCLI instalado, o si cambiaste de versión de Node (por ejemplo con nvm) y ARCLI quedó instalado en la anterior.
 - **Solución:** instalalo con `npm install -g arcli` y volvé a abrir el ícono. No hace falta recrear el acceso directo.
 - **Documentación relacionada:** [Acceso directo](cli-reference.md#acceso-directo)
 

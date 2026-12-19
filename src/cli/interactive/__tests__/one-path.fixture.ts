@@ -78,7 +78,7 @@ async function record(execute: () => Promise<unknown>, { onAsk, prepare, steps }
 
   prepare?.();
   resetEmittedInThisRun();
-  process.exitCode = undefined;
+  process.exitCode = 0;
 
   const write = vi.mocked(process.stdout.write);
   const start = write.mock.calls.length;

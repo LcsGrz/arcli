@@ -53,7 +53,7 @@ async function run(...args: readonly string[]): Promise<Run> {
   const [outStart, errStart] = [profile.stdout.length, profile.stderr.length];
   let error: unknown;
 
-  process.exitCode = undefined;
+  process.exitCode = 0;
 
   try {
     await createProgram().parseAsync(argv);

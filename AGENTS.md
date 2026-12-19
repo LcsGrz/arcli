@@ -27,12 +27,12 @@ El núcleo (`modules` y `lib`) no sabe quién lo llama y devuelve datos, no text
 
 ## Comandos
 
-Gestor de paquetes: `yarn` (no mezclar lockfiles).
+Gestor de paquetes: `bun` (no mezclar lockfiles). El CLI y los tests corren con Node: `bun run test` es vitest, no `bun test`.
 
-- `yarn dev <comando>`: correr el CLI desde `src/`, con una carpeta de datos propia (`arcli-dev`, solo testing) y no la real; `yarn dev:prod` usa la real. `yarn dev storybook` muestra la UI sin llamar a ARCA. Detalle en [docs/development.md](docs/development.md#config-de-desarrollo).
-- `yarn open-source:check`: lo mismo que el CI. Los scripts están en `package.json` y [docs/development.md](docs/development.md#scripts).
+- `bun run dev <comando>`: correr el CLI desde `src/`, con una carpeta de datos propia (`arcli-dev`, solo testing) y no la real; `bun run dev:prod` usa la real. `bun run dev storybook` muestra la UI sin llamar a ARCA. Detalle en [docs/development.md](docs/development.md#config-de-desarrollo).
+- `bun run open-source:check`: lo mismo que el CI. Los scripts están en `package.json` y [docs/development.md](docs/development.md#scripts).
 
-Antes de dar por terminado un cambio: `yarn typecheck`, `yarn lint` y `yarn test`. En Claude Code, un hook al terminar cada respuesta ya corre typecheck, ESLint y los tests relacionados si cambió `src/`, así que no hace falta correrlos a mano después de cada edición. Antes de abrir un PR: `yarn lint` y `yarn open-source:check` (incluye build y e2e). Detalle en [docs/development.md](docs/development.md#trabajar-con-agentes).
+Antes de dar por terminado un cambio: `bun run typecheck`, `bun run lint` y `bun run test`. En Claude Code, un hook al terminar cada respuesta ya corre typecheck, ESLint y los tests relacionados si cambió `src/`, así que no hace falta correrlos a mano después de cada edición. Antes de abrir un PR: `bun run lint` y `bun run open-source:check` (incluye build y e2e). Detalle en [docs/development.md](docs/development.md#trabajar-con-agentes).
 
 - Editá archivos con la herramienta de edición del agente. `sed` o scripts solo para reemplazos mecánicos en muchos archivos: fallan sin aviso y no se ven en el diff hasta el final.
 - Para esperar el CI de un PR, `gh pr checks <N> --watch` en segundo plano, no `sleep` en loop.
@@ -63,7 +63,7 @@ Comandos, flags, claves de config y formatos JSON son contrato público y no cam
 
 - Si un cambio saca o renombra un comando, flag, clave de config o campo de `--json`, o cambia lo que hace un comando existente (también un default), frená y planteale a la persona el tradeoff y la transición antes de implementarlo: hay usuarios externos, y lo viejo queda deprecado hasta la próxima versión mayor.
 - La salida humana no es contrato; `--json` sí.
-- Un cambio visible actualiza las filas que le tocan de la tabla de [CONTRIBUTING.md](CONTRIBUTING.md#documentación) (en Claude Code, skill `sincronizar-docs`) y, si afecta a quien usa el CLI, [CHANGELOG.md](CHANGELOG.md). `docs-sync.test.ts` controla que cada comando, flag y clave aparezca en `docs/` y `llms.txt`, y `examples-valid.test.ts` pasa por el parser real los ejemplos de facturación y los JSON de `--cargar`; el resto de los ejemplos se prueban con `yarn dev`. Si Prettier falla por tablas desalineadas, `yarn lint:prettier:fix`.
+- Un cambio visible actualiza las filas que le tocan de la tabla de [CONTRIBUTING.md](CONTRIBUTING.md#documentación) (en Claude Code, skill `sincronizar-docs`) y, si afecta a quien usa el CLI, [CHANGELOG.md](CHANGELOG.md). `docs-sync.test.ts` controla que cada comando, flag y clave aparezca en `docs/` y `llms.txt`, y `examples-valid.test.ts` pasa por el parser real los ejemplos de facturación y los JSON de `--cargar`; el resto de los ejemplos se prueban con `bun run dev`. Si Prettier falla por tablas desalineadas, `bun run lint:prettier:fix`.
 - Las decisiones de arquitectura se registran en [docs/architecture.md](docs/architecture.md).
 
 ## Seguridad

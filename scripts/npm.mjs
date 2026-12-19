@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 
 const isWindows = process.platform === 'win32';
 
-// El npm que viene con este Node, corrido con node: bajo `yarn` en Windows, `npm.cmd` puede resolver a otra copia, y
+// El npm que viene con este Node, corrido con node: bajo un gestor de paquetes en Windows, `npm.cmd` puede resolver a otra copia, y
 // llamarlo con `shell: true` y argumentos da el aviso DEP0190 desde Node 24.
 const npmCli = [
   join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js'),

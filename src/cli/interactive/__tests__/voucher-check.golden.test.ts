@@ -11,7 +11,7 @@ import { rejecting, type ScriptedAnswer } from './script';
 /**
  * Golden de pantallas de "Constatar un comprobante recibido" (SDK-10, PR 2), con el mecanismo de
  * `screens.golden.test.ts`: cada pregunta, lo rechazado, el pedido a WSCDC y la ficha. Para regenerarlos a proposito,
- * `yarn test <archivo> -u` y revisar el diff.
+ * `bun run test <archivo> -u` y revisar el diff.
  */
 
 // Las fechas se calculan en hora local: la de Argentina, para que el golden sea el mismo en cualquier equipo o CI.

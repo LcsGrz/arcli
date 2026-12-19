@@ -166,7 +166,7 @@ afterEach(() => {
   [process.stdin.isTTY, process.stdout.isTTY] = originalTty;
   vi.mocked(listSelect).mockReset();
   vi.restoreAllMocks();
-  process.exitCode = undefined;
+  process.exitCode = 0;
   rmSync(directory, { force: true, recursive: true });
 });
 

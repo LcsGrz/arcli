@@ -77,7 +77,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  process.exitCode = undefined;
+  process.exitCode = 0;
 });
 
 describe('lotes validos de ejemplos/', () => {
@@ -91,7 +91,7 @@ describe('lotes validos de ejemplos/', () => {
     expect(results.map((result) => result.indice)).toEqual(Array.from({ length: total }, (_, index) => index + 1));
     expect(results.every((result) => result.atajo === 'fc' && result.estado === 'previsualizacion')).toBe(true);
     expect(used.billing.createVoucher).not.toHaveBeenCalled();
-    expect(process.exitCode).toBeUndefined();
+    expect(process.exitCode ?? 0).toBe(0);
   });
 });
 

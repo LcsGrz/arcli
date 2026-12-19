@@ -35,7 +35,10 @@ const DUE = '20261121';
 const VALIDATION = { Code: 10016, Msg: 'El número no es el próximo a autorizar' };
 const INTERNAL = { Code: 501, Msg: 'Error interno de base de datos' };
 const NO_DETAIL = 'ARCA no informó el detalle.';
-const UNEXPECTED = /^hubo un error inesperado al emitir \(Cannot read properties of (undefined|null)/;
+// El texto es del motor: V8 (Node) dice "Cannot read properties of undefined"; JavaScriptCore (bun), "undefined is not
+// an object".
+const UNEXPECTED =
+  /^hubo un error inesperado al emitir \((Cannot read properties of (undefined|null)|(undefined|null) is not an object)/;
 const BAD_CAE = 'el CAE de la respuesta no es un texto ni un número';
 const EMPTY = 'ARCA contestó sin CAE, sin resultado y sin errores';
 

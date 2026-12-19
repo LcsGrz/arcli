@@ -144,7 +144,7 @@ Los `### …` hasta el próximo `##`, como pestañas (`pestanas.css`, `lib/docs/
 
 ### `opciones`
 
-Cada `### opción` con su tabla Largo | Corto | Qué es, como tarjeta (`opciones.css`): `req` con barra celeste (obligatorio), `opt` lavanda (opcional) y `run` gris (de la corrida). Lo genera `yarn docs:comprobantes`; no se escribe a mano.
+Cada `### opción` con su tabla Largo | Corto | Qué es, como tarjeta (`opciones.css`): `req` con barra celeste (obligatorio), `opt` lavanda (opcional) y `run` gris (de la corrida). Lo genera `bun run docs:comprobantes`; no se escribe a mano.
 
 ```markdown
 <!-- arcli: opciones=req -->
@@ -152,7 +152,7 @@ Cada `### opción` con su tabla Largo | Corto | Qué es, como tarjeta (`opciones
 
 ### `familia`
 
-En las páginas de `docs/comprobantes/`: la familia arriba del título (un `Chip` con el color de la letra), el ícono y el lugar en el menú. También la genera `yarn docs:comprobantes`.
+En las páginas de `docs/comprobantes/`: la familia arriba del título (un `Chip` con el color de la letra), el ícono y el lugar en el menú. También la genera `bun run docs:comprobantes`.
 
 ```markdown
 <!-- arcli: familia="Monotributo · C" icono="factura" orden="1" -->

@@ -21,9 +21,9 @@ La base es `dev`. Solo para un hotfix (un arreglo que ya se mergeó a `main`, ve
 - `main` es ancestro de `origin/dev` (`git merge-base --is-ancestor origin/main origin/dev`). Si no lo es, falta volver a llevar a `dev` la release o el hotfix anterior: hacé el paso 7 antes de seguir.
 - `## [Sin publicar]` en [CHANGELOG.md](../../../CHANGELOG.md) de `<base>` tiene entradas. Si está vacío, revisá `git log --no-merges vANTERIOR..origin/<base>`: si hay cambios que afectan a quien usa el CLI y les falta entrada, avisá y frená. Si no hay nada que publicar, frená.
 
-- `yarn build && ARCLI_ARCA_PV_E=<pv de la E> yarn test:arca` pasa contra ARCA testing, desde `<base>` actualizada (ver [Contra ARCA testing](../../../docs/development.md#contra-arca-testing)). Usa el certificado de testing de la config y nunca producción; puede emitir comprobantes de prueba. Si falla, frená y mostrale al usuario qué caso falló: un "ARCA aprobó" es una regla local más estricta que ARCA y un código distinto es un manual que cambió, y en los dos casos decide el usuario antes de la release.
+- `bun run build && ARCLI_ARCA_PV_E=<pv de la E> bun run test:arca` pasa contra ARCA testing, desde `<base>` actualizada (ver [Contra ARCA testing](../../../docs/development.md#contra-arca-testing)). Usa el certificado de testing de la config y nunca producción; puede emitir comprobantes de prueba. Si falla, frená y mostrale al usuario qué caso falló: un "ARCA aprobó" es una regla local más estricta que ARCA y un código distinto es un manual que cambió, y en los dos casos decide el usuario antes de la release.
 
-**Listo cuando:** sabés qué PRs entran (los `#N` de `git log --oneline --no-merges vANTERIOR..origin/<base>`), tenés las entradas de "Sin publicar" y `yarn test:arca` está en verde.
+**Listo cuando:** sabés qué PRs entran (los `#N` de `git log --oneline --no-merges vANTERIOR..origin/<base>`), tenés las entradas de "Sin publicar" y `bun run test:arca` está en verde.
 
 ## 2. Versión
 
@@ -42,7 +42,7 @@ Creá `release/vX.Y.Z` desde `origin/<base>` y tocá exactamente tres archivos:
 - `package.json`: `"version"`.
 - `src/cli/version.ts`: `CLI_VERSION`. Un test verifica que coincida con `package.json`.
 
-Después corré `yarn lint && yarn open-source:check` (lo mismo que el CI: typecheck, tests, build, e2e y `pack:check`), y `node dist/cli/index.js --version` tiene que imprimir `X.Y.Z`. Anotá cuántos tests pasaron.
+Después corré `bun run lint && bun run open-source:check` (lo mismo que el CI: typecheck, tests, build, e2e y `pack:check`), y `node dist/cli/index.js --version` tiene que imprimir `X.Y.Z`. Anotá cuántos tests pasaron.
 
 **Mutation testing (minor y major, no en los parches):** `node scripts/agent/stryker.mjs` muta lo cambiado en `src/` desde el último tag, con la config real aislada. Nunca `npx stryker` directo. Tarda horas (la de la 2.7, solo sobre lo nuevo: más de 6.000 mutantes): corrélo en segundo plano y apenas empieza la release; usa 8 procesos por defecto (`--concurrencia <n>` para cambiarlo). No bloquea la release: mostrale al usuario el puntaje de lo cambiado y los mutantes que sobrevivieron en lógica (no en textos ni en vista previa), y que decida si se arreglan antes o quedan como ticket. Si el script sale con 3, la config real cambió: frená y avisá.
 
@@ -65,7 +65,7 @@ Qué cambia del contrato y qué no.
 
 ### Verificación
 
-- `yarn lint` y `yarn open-source:check` (N tests) pasan.
+- `bun run lint` y `bun run open-source:check` (N tests) pasan.
 - `arcli --version` devuelve `X.Y.Z`.
 ```
 

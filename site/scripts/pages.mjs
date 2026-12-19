@@ -18,7 +18,7 @@ export const SECTIONS = [
 ];
 
 /**
- * Las paginas de `docs/comprobantes/` (las genera `yarn docs:comprobantes`): primero "¿Cuál me toca?" y despues una por
+ * Las paginas de `docs/comprobantes/` (las genera `bun run docs:comprobantes`): primero "¿Cuál me toca?" y despues una por
  * comprobante, agrupadas por familia en el orden del comentario `<!-- arcli: familia=... orden=... -->`.
  */
 function voucherPages() {

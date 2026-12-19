@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { toWebp } from '../lib/images.mjs';
 import { repoDir, siteDir } from '../lib/paths.mjs';
 
-/** Los WebP ya hechos, por el hash del original: `yarn dev` no los vuelve a generar si la imagen no cambio. */
+/** Los WebP ya hechos, por el hash del original: `bun run dev` no los vuelve a generar si la imagen no cambio. */
 const cacheDir = join(siteDir, 'node_modules/.cache/arcli-webp');
 
 /**

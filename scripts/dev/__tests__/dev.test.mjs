@@ -12,7 +12,7 @@ const SCRIPT = fileURLToPath(new URL('../dev.mjs', import.meta.url));
 const devDirectory = () => '/sistema/arcli-dev';
 
 describe('resolveDevEnvironment', () => {
-  it('sin ARCLI_CONFIG_DIR, yarn dev usa la carpeta arcli-dev', () => {
+  it('sin ARCLI_CONFIG_DIR, bun run dev usa la carpeta arcli-dev', () => {
     const { directory, env } = resolveDevEnvironment({ devDirectory, env: { PATH: '/bin' }, mode: 'dev' });
 
     expect(directory).toBe('/sistema/arcli-dev');
@@ -38,7 +38,7 @@ describe('resolveDevEnvironment', () => {
     );
   });
 
-  it('yarn dev:prod saca ARCLI_CONFIG_DIR aunque venga heredada y no toca el entorno original', () => {
+  it('bun run dev:prod saca ARCLI_CONFIG_DIR aunque venga heredada y no toca el entorno original', () => {
     const original = { ARCLI_CONFIG_DIR: '/sistema/arcli-dev', PATH: '/bin' };
     const { directory, env } = resolveDevEnvironment({ devDirectory, env: original, mode: 'prod' });
 
@@ -79,7 +79,7 @@ describe('productionBlock', () => {
     const reason = productionBlock({ args: ['fc', '-m', '1000'], config: { entornoPorDefecto: 'produccion' } });
 
     expect(reason).toContain('`entorno produccion`');
-    expect(reason).toContain('`yarn dev config establecer entorno testing`');
+    expect(reason).toContain('`bun run dev config establecer entorno testing`');
     expect(productionBlock({ args: [], config: { entornoPorDefecto: 'produccion' } })).toBeDefined();
   });
 
@@ -89,7 +89,7 @@ describe('productionBlock', () => {
     [{ exportacion: { cert: { produccion: '/e.crt' } } }, 'exportacion.cert.produccion'],
     [{ exportacion: { key: { produccion: '/e.key' } } }, 'exportacion.key.produccion'],
   ])('frena con un certificado de producción en la carpeta: %j', (config, key) => {
-    expect(productionBlock({ args: ['consultar', 'ultimo'], config })).toContain(`yarn dev config eliminar ${key}`);
+    expect(productionBlock({ args: ['consultar', 'ultimo'], config })).toContain(`bun run dev config eliminar ${key}`);
   });
 
   it('config y storybook andan con la carpeta en producción, para revisarla y arreglarla', () => {
@@ -126,22 +126,22 @@ describe('los avisos', () => {
     return output;
   }
 
-  // `yarn dev:prod` corre con la config real: se prueba el aviso, no el script.
-  it('yarn dev:prod avisa en la caja de advertencia, con color solo en una terminal', () => {
+  // `bun run dev:prod` corre con la config real: se prueba el aviso, no el script.
+  it('bun run dev:prod avisa en la caja de advertencia, con color solo en una terminal', () => {
     const plain = written(NOTICES.prod);
 
     expect(plain).toMatch(/^╭─+ CONFIGURACIÓN REAL ─+╮\n/);
-    expect(plain).toMatch(/\n╏ {2}`yarn dev:prod` usa tu configuración real de ARCLI\. +│\n/);
+    expect(plain).toMatch(/\n╏ {2}`bun run dev:prod` usa tu configuración real de ARCLI\. +│\n/);
     expect(plain).not.toContain('\u001B');
     expect(written(NOTICES.prod, {}, true)).toContain('\u001B[33m\u001B[1mCONFIGURACIÓN REAL');
   });
 
   it('el frenado dice el motivo, la carpeta y cómo usar la real', () => {
-    const box = written(NOTICES.blocked('yarn dev es solo testing.', '/sistema/arcli-dev'));
+    const box = written(NOTICES.blocked('bun run dev es solo testing.', '/sistema/arcli-dev'));
 
-    expect(box).toContain('┃  yarn dev es solo testing.');
+    expect(box).toContain('┃  bun run dev es solo testing.');
     expect(box).toContain('┃  Carpeta: /sistema/arcli-dev');
-    expect(box).toContain('┃  Para usar tu configuración real, a propósito: `yarn dev:prod`.');
+    expect(box).toContain('┃  Para usar tu configuración real, a propósito: `bun run dev:prod`.');
   });
 });
 
@@ -178,14 +178,14 @@ describe('el script', () => {
     expect(result.stdout).toBe('');
     expect(result.stderr).toContain('solo testing');
     expect(result.stderr).toContain(directory);
-    expect(result.stderr).toContain('`yarn dev:prod`');
+    expect(result.stderr).toContain('`bun run dev:prod`');
   });
 
   it('el frenado sale en la caja de error y, sin terminal, sin códigos de color', () => {
     const rows = run(['dev', '--produccion'], { entornoPorDefecto: 'testing' }).stderr.trimEnd().split('\n');
 
     expect(rows[0]).toMatch(/^╭─+ SOLO TESTING ─+╮$/);
-    expect(rows.find((row) => row.includes('solo testing'))).toMatch(/^┃ {2}yarn dev es solo testing/);
+    expect(rows.find((row) => row.includes('solo testing'))).toMatch(/^┃ {2}bun run dev es solo testing/);
     expect(rows.at(-1)).toMatch(/^╰─+╯$/);
     expect(rows.join('\n')).not.toContain('\u001B');
   });

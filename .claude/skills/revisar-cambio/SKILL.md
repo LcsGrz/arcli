@@ -28,7 +28,7 @@ Lanzá el agente `revisor` en **modo propio** con:
 El revisor puede equivocarse con la misma seguridad con la que acierta. Por cada hallazgo:
 
 - Leé el código en `archivo:línea`.
-- Si dice cómo comprobarlo, comprobalo (un test, `yarn dev` con `ARCLI_CONFIG_DIR=$(mktemp -d)`).
+- Si dice cómo comprobarlo, comprobalo (un test, `bun run dev` con `ARCLI_CONFIG_DIR=$(mktemp -d)`).
 - Clasificalo: **confirmado**, **descartado** (con el motivo), **decisión de la persona** (contrato o producto) o **anotado, sin hacer**.
 - Antes de devolver un confirmado, estimá cuántas personas lo verían y qué les pasa. Un caso raro con efecto leve (un centavo en pantalla, un mensaje confuso, una carrera que pide suspender el proceso en el momento justo) va como **anotado, sin hacer**, con la estimación, y no vuelve al especialista ni se vuelve ticket: no sumamos código por las dudas. Lo raro con efecto grave (perder datos, emitir mal en ARCA, dejar trabada una operación) se arregla igual.
 

@@ -1,7 +1,7 @@
 /**
  * Las docs reales pasan por lo que valida el build del sitio (DOCS-12): una marca rota (una severidad "rara" en
  * Problemas frecuentes, una página sin título o sin descripción, un comprobante sin su comentario) rompía recién el
- * deploy del sitio. Acá corren en `yarn test` con las mismas funciones que `sync-docs.mjs`, sin escribir nada ni usar
+ * deploy del sitio. Acá corren en `bun run test` con las mismas funciones que `sync-docs.mjs`, sin escribir nada ni usar
  * la red.
  */
 import { readFileSync } from 'node:fs';

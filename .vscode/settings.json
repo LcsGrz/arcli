@@ -31,7 +31,7 @@
   "explorer.fileNesting.enabled": true,
   "explorer.fileNesting.expand": false,
   "explorer.fileNesting.patterns": {
-    "package.json": "yarn.lock, tsconfig*.json, eslint.config.mjs, .prettierrc.cjs, vitest.config.ts, .gitignore",
+    "package.json": "bun.lock, bunfig.toml, tsconfig*.json, eslint.config.mjs, .prettierrc.cjs, vitest.config.ts, .gitignore",
     "README.md": "AGENTS.md, CLAUDE.md, CONTRIBUTING.md, SECURITY.md, CHANGELOG.md, LICENSE, llms.txt"
   },
   // Generados que no se tocan nunca.
@@ -46,6 +46,6 @@
   "search.exclude": {
     "dist/**": true,
     "coverage/**": true,
-    "yarn.lock": true
+    "bun.lock": true
   }
 }

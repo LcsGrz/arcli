@@ -2,10 +2,10 @@
 // plugin para instalarlo con `npm ci`, y chrome-headless-shell.json, el SHA-256 del navegador que fija ese Puppeteer
 // para cada plataforma, con el que `arcli pdf instalar` verifica lo que descarga. Correlo despues de subir
 // PDF_PLUGIN_VERSION en src/services/pdf/pdf-plugin.ts, o para tomar arreglos de seguridad de sus dependencias:
-//   yarn pdf:lockfile
+//   bun run pdf:lockfile
 // Baja el navegador de cada plataforma (unos 600 MB en total) para calcular los hashes. Con --solo-hashes recalcula
 // chrome-headless-shell.json para el lockfile que ya esta, sin tocarlo:
-//   yarn pdf:lockfile --solo-hashes
+//   bun run pdf:lockfile --solo-hashes
 // Revisa el diff antes de commitearlo: cada version nueva entra al proceso que lee la clave privada.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -100,7 +100,7 @@ async function browserChecksums(work, lock) {
   return { buildId, puppeteerCore: { integrity: core.integrity, version: core.version }, sha256 };
 }
 
-// Afuera del repo, para que no lo afecten su .npmrc ni el yarn.lock.
+// Afuera del repo, para que no lo afecten su .npmrc ni el bun.lock.
 const work = mkdtempSync(join(tmpdir(), 'arcli-plugin-pdf-'));
 
 const onlyChecksums = process.argv.includes('--solo-hashes');

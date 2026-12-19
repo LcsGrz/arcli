@@ -469,7 +469,7 @@ describe('mientras se entrega', () => {
     });
     exit.mockImplementation(() => {
       exitCode = process.exitCode;
-      process.exitCode = undefined;
+      process.exitCode = 0;
     });
 
     try {
@@ -511,7 +511,7 @@ describe('mientras se entrega', () => {
       expect(process.listeners('SIGTERM')).toContain(added);
       await vi.waitFor(() => expect(exitCodes).toEqual([143, 143]));
     } finally {
-      process.exitCode = undefined;
+      process.exitCode = 0;
       process.off('SIGTERM', added);
     }
   });
@@ -526,7 +526,7 @@ describe('mientras se entrega', () => {
 
     expect(process.kill).toHaveBeenCalledExactlyOnceWith(process.pid, 'SIGTERM');
     expect(exit).not.toHaveBeenCalled();
-    expect(process.exitCode).toBeUndefined();
+    expect(process.exitCode ?? 0).toBe(0);
   });
 
   it('sin nada enviado (una vista previa) no se ataja nada', async () => {

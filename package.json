@@ -48,22 +48,23 @@
     "dev": "node scripts/dev/dev.mjs dev",
     "dev:prod": "node scripts/dev/dev.mjs prod",
     "datos:ejemplo": "tsx scripts/dev/datos-ejemplo.ts",
-    "lint": "yarn lint:eslint && yarn lint:prettier && yarn lint:guardrails",
-    "lint:eslint": "eslint 'src/**/*.{js,jsx,ts,tsx,json}' 'site/scripts/**/*.mjs' 'site/src/**/*.ts' 'scripts/**/*.{ts,mts,mjs}'",
-    "lint:eslint:fix": "eslint --fix 'src/**/*.{js,jsx,ts,tsx,json}' 'site/scripts/**/*.mjs' 'site/src/**/*.ts' 'scripts/**/*.{ts,mts,mjs}'",
-    "lint:prettier": "prettier --check 'src/**/*.{js,jsx,ts,tsx,json,md}' 'docs/**/*.md' 'scripts/**/*.{ts,mts,mjs}' site/astro.config.mjs AGENTS.md README.md package.json",
-    "lint:prettier:fix": "prettier --write 'src/**/*.{js,jsx,ts,tsx,json,md}' 'docs/**/*.md' 'scripts/**/*.{ts,mts,mjs}' site/astro.config.mjs AGENTS.md README.md package.json",
-    "lint:guardrails": "knip --no-progress && knip --no-progress --production --include exports,types --tags=-internal && jscpd --silent && depcruise src --validate --output-type err && lockfile-lint --path yarn.lock --type yarn --allowed-hosts npm yarn --validate-https && lockfile-lint --path assets/plugin-pdf/package-lock.json --type npm --allowed-hosts npm --validate-https --validate-integrity --validate-package-names && node ./scripts/licenses/check-licenses.mjs",
-    "open-source:check": "yarn typecheck && yarn test:coverage && yarn build && publint --strict --pack npm && yarn test:e2e && yarn pack:check",
-    "prepack": "yarn build",
+    "lint": "bun run lint:eslint && bun run lint:prettier && bun run lint:guardrails",
+    "lint:eslint": "bun lint --no-script --type-aware --tsconfig tsconfig.typecheck.json 'src/**/*.{js,jsx,ts,tsx,json}' 'site/scripts/**/*.mjs' 'site/src/**/*.ts' 'scripts/**/*.{ts,mts,mjs}'",
+    "lint:eslint:fix": "bun lint --no-script --type-aware --tsconfig tsconfig.typecheck.json --fix 'src/**/*.{js,jsx,ts,tsx,json}' 'site/scripts/**/*.mjs' 'site/src/**/*.ts' 'scripts/**/*.{ts,mts,mjs}'",
+    "lint:prettier": "bun fmt --no-script --check 'src/**/*.{js,jsx,ts,tsx,json,md}' 'docs/**/*.md' 'scripts/**/*.{ts,mts,mjs}' site/astro.config.mjs AGENTS.md README.md package.json",
+    "lint:prettier:fix": "bun fmt --no-script 'src/**/*.{js,jsx,ts,tsx,json,md}' 'docs/**/*.md' 'scripts/**/*.{ts,mts,mjs}' site/astro.config.mjs AGENTS.md README.md package.json",
+    "lint:guardrails": "knip --no-progress && knip --no-progress --production --include exports,types --tags=-internal && jscpd --silent && depcruise src --validate --output-type err && node ./scripts/lint/check-bun-lock.mjs bun.lock site/bun.lock && lockfile-lint --path assets/plugin-pdf/package-lock.json --type npm --allowed-hosts npm --validate-https --validate-integrity --validate-package-names && node ./scripts/licenses/check-licenses.mjs",
+    "open-source:check": "bun run typecheck && bun run test:coverage && bun run build && publint --strict --pack npm && bun run test:e2e && bun run pack:check",
+    "prepack": "bun run build",
     "pack:check": "node ./scripts/check-package.mjs",
     "prepare": "husky",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
-    "typecheck": "tsc --project tsconfig.typecheck.json",
+    "typecheck": "bun check --no-script -p tsconfig.typecheck.json",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "test:arca": "vitest run --config vitest.arca.config.ts",
+    "test:bun": "bun test --parallel",
     "docs:comprobantes": "tsx scripts/docs/generar-comprobantes.ts",
     "docs:readme-iconos": "tsx scripts/docs/generar-readme-iconos.ts",
     "contrato:actualizar": "node ./scripts/update-contract.mjs",
@@ -73,14 +74,14 @@
   },
   "lint-staged": {
     "src/**/*.{ts,tsx}": [
-      "tsc-files --noEmit"
+      "bun check --no-script --no-follow-imports -p tsconfig.typecheck.json"
     ],
     "src/**/*.{js,jsx,ts,tsx,json}": [
-      "eslint --fix",
-      "prettier --write"
+      "bun lint --no-script --type-aware --tsconfig tsconfig.typecheck.json --fix",
+      "bun fmt --no-script"
     ],
     "{src/**/*.md,docs/**/*.md,scripts/**/*.{ts,mts,mjs},site/astro.config.mjs,AGENTS.md,README.md,package.json}": [
-      "prettier --write"
+      "bun fmt --no-script"
     ],
     "src/**/*.{js,jsx,ts,tsx}": [
       "vitest related --config vitest.related.config.ts --silent --passWithNoTests --run"
@@ -118,7 +119,6 @@
     "lockfile-lint": "5.1.1",
     "prettier": "3.10.1",
     "publint": "0.3.25",
-    "tsc-files": "1.1.4",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
@@ -131,5 +131,5 @@
   "publishConfig": {
     "access": "public"
   },
-  "packageManager": "yarn@1.22.22+sha256.c17d3797fb9a9115bf375e31bfd30058cac6bc9c3b8807a3d8cb2094794b51ca"
+  "packageManager": "bun@1.5.0"
 }

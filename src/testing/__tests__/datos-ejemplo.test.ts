@@ -11,7 +11,7 @@ import { openSqliteClientStore, openSqliteVoucherRecordStore } from '../../servi
 import { localDataPathsFor, movableClock, SEED_VERSION } from '../local-data-seed';
 
 /**
- * TEST-26: `yarn datos:ejemplo` (scripts/dev/datos-ejemplo.ts) sobre una carpeta temporal, como lo corre quien
+ * TEST-26: `bun run datos:ejemplo` (scripts/dev/datos-ejemplo.ts) sobre una carpeta temporal, como lo corre quien
  * desarrolla. Vive acá y no al lado del script porque fuera de src/ solo src/cli/data-directory.ts nombra ARCLI_CONFIG_DIR.
  */
 
@@ -30,8 +30,12 @@ function dataFolder(config?: Record<string, unknown>): string {
   return folder;
 }
 
+// Los scripts corren con Node, como en el CI y en la máquina de quien los usa. Con `bun test`, process.execPath es
+// bun, que en Windows no corre estos scripts igual (`--import tsx`, el npm que viene con Node).
+const NODE = process.versions.bun ? 'node' : process.execPath;
+
 function run(folder: string, args: readonly string[]) {
-  const result = spawnSync(process.execPath, ['--import', import.meta.resolve('tsx'), ...args], {
+  const result = spawnSync(NODE, ['--import', import.meta.resolve('tsx'), ...args], {
     encoding: 'utf8',
     env: { ...process.env, ARCLI_CONFIG_DIR: folder },
   });
@@ -90,7 +94,7 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { force: true, recursive: true });
 });
 
-describe('yarn datos:ejemplo', () => {
+describe('bun run datos:ejemplo', () => {
   it('siembra clientes t- y comprobantes de testing a su documento, con copias, y nunca producción', async () => {
     const folder = dataFolder({ cuit: CUIT });
     const run = seed(folder);

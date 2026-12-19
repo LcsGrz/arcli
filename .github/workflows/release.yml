@@ -26,7 +26,7 @@ jobs:
           ref: ${{ github.event.release.tag_name }}
           fetch-depth: 0
 
-      # Sin cache de yarn: una cache envenenada por otro workflow entraria al paquete publicado.
+      # Sin cache: una cache envenenada por otro workflow entraria al paquete publicado.
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -47,24 +47,27 @@ jobs:
             exit 1
           fi
 
-      - name: Enable Corepack
-        run: corepack enable
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
 
       # --ignore-scripts: ningun postinstall de una dependencia corre en el job que arma el paquete.
       - name: Install dependencies
-        run: yarn install --frozen-lockfile --ignore-scripts
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Lint
-        run: yarn lint
+        run: bun run lint
 
       - name: Typecheck
-        run: yarn typecheck
+        run: bun run typecheck
 
       - name: Test
-        run: yarn test
+        run: bun run test
 
       - name: Build
-        run: yarn build
+        run: bun run build
 
       - name: Pack
         run: npm pack --ignore-scripts
@@ -80,9 +83,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # SBOM CycloneDX de las dependencias de producción con las versiones de yarn.lock, con las que se probó el
+      # SBOM CycloneDX de las dependencias de producción con las versiones de bun.lock, con las que se probó el
       # paquete (quien instala puede recibir otra dentro de los rangos de package.json). Lo arma el mismo script que
-      # controla las licencias en `yarn lint`, sobre el mismo árbol (no `npm sbom --omit dev`: ver el script).
+      # controla las licencias en `bun run lint`, sobre el mismo árbol (no `npm sbom --omit dev`: ver el script).
       - name: SBOM de las dependencias de producción
         run: node scripts/licenses/check-licenses.mjs --sbom arcli-sbom.cdx.json
 

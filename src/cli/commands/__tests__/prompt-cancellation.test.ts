@@ -243,7 +243,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
-  process.exitCode = undefined;
+  process.exitCode = 0;
   [process.stdin.isTTY, process.stdout.isTTY] = originalTty;
   rmSync(directory, { force: true, recursive: true });
 });
@@ -300,7 +300,7 @@ describe('Ctrl+C con el comprobante ya emitido: no dice que no se emitió nada y
     expect(printed()).toContain('75123456789012');
     expect(printed()).not.toContain('No se emitió nada');
     expect(printed()).not.toContain('User force closed');
-    expect(process.exitCode).toBeUndefined();
+    expect(process.exitCode ?? 0).toBe(0);
   }
 
   it.each(QUESTIONS)('A, B y C: %s', async (_name, config) => {

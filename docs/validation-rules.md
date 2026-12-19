@@ -17,7 +17,7 @@ Muchas reglas de negocio copian un control de ARCA para cortar antes de llamar a
 - **Propia:** formato, combinación de flags o decisión de ARCLI. ARCA no la define y no hay que revisarla cuando sale un manual nuevo.
 - **ARCA `código`:** copiada de un control de ARCA, con su código de error. Los `10xxx` son del manual del desarrollador de WSFEv1 (facturas, notas y recibos A, B y C, y FCE) y los de cuatro dígitos (`1xxx`, `2xxx`), del de WSFEX (la `E`).
 - **Consulta:** ARCLI no copia la regla, le pregunta a ARCA antes de la vista previa (ver [Arquitectura](architecture.md#decisiones-de-diseño)).
-- **Sin confirmar:** ARCLI la aplica como si fuera de ARCA, pero el manual no tiene un código que la respalde y `yarn test:arca` no la prueba.
+- **Sin confirmar:** ARCLI la aplica como si fuera de ARCA, pero el manual no tiene un código que la respalde y `bun run test:arca` no la prueba.
 
 Cuando ARCA testing acepta lo que ARCLI bloquea, la regla figura como propia y dice "ARCA testing lo acepta": queda para decidir si se afloja.
 
@@ -30,7 +30,7 @@ Cuando ARCA testing acepta lo que ARCLI bloquea, la regla figura como propia y d
 
 Las reglas que cruzan dos datos (el orden de las fechas, el vencimiento contra la fecha del comprobante, el exento y el no gravado contra el total, el período y el asociado contra la fecha de la nota, el receptor contra el CUIT emisor, el tope de consumidor final, la fecha y la cotización de la `E`) están una sola vez, en dos listas: `BILLING_RULES` (`src/modules/billing/billing.rules.ts`) para A, B, C, FCE y recibos, y `EXPORT_RULES` (`src/modules/export/export.rules.ts`) para la `E`. Las usan los flags, `--cargar` y el [modo interactivo](modo-interactivo.md#opcionales), que las controla al preguntar cada dato: los tres rechazan lo mismo. En el asistente el mensaje nombra la pregunta en lugar del flag. La excepción es el tope de consumidor final: necesita la cotización ya resuelta, que el asistente no sabe al preguntar el monto, así que ahí no corre; el documento lo pide el asistente como paso propio cuando el total en pesos llega al tope (antes de los opcionales si ya se sabe, o después).
 
-En el código, cada regla copiada lleva un comentario con el código y el manual (`WSFEv1 v4.7` o `WSFEX v3.1.0`): cuando sale un manual nuevo, `grep -rn "WSFEv1 v4.7" src` lista lo que hay que revisar. `yarn test:arca` manda a ARCA testing el caso límite de cada regla copiada sin pasar por la validación de ARCLI y comprueba que ARCA lo rechaza con ese código (ver [Desarrollo](development.md#contra-arca-testing)).
+En el código, cada regla copiada lleva un comentario con el código y el manual (`WSFEv1 v4.7` o `WSFEX v3.1.0`): cuando sale un manual nuevo, `grep -rn "WSFEv1 v4.7" src` lista lo que hay que revisar. `bun run test:arca` manda a ARCA testing el caso límite de cada regla copiada sin pasar por la validación de ARCLI y comprueba que ARCA lo rechaza con ese código (ver [Desarrollo](development.md#contra-arca-testing)).
 
 ## 1. Validaciones del CLI
 
@@ -225,7 +225,7 @@ ARCLI exige una única fuente de IVA receptor:
 - `--consumidor-final`, que implica `consumidor-final`
 - o un default configurado
 
-Eso es propio. Además, la condición tiene que ser válida para la letra del comprobante. ARCLI aplica la tabla del manual (p. 203), la misma que devuelve `FEParamGetCondicionIvaReceptor` (ARCA 10243); `yarn test:arca` la compara con la que devuelve ARCA testing. Una diferencia conocida, de testing: su respuesta marca consumidor final solo para `C` y `49`, pero la tabla del manual lo marca en `B`, `C` y `49`, y ARCA aprueba la factura `B` a consumidor final:
+Eso es propio. Además, la condición tiene que ser válida para la letra del comprobante. ARCLI aplica la tabla del manual (p. 203), la misma que devuelve `FEParamGetCondicionIvaReceptor` (ARCA 10243); `bun run test:arca` la compara con la que devuelve ARCA testing. Una diferencia conocida, de testing: su respuesta marca consumidor final solo para `C` y `49`, pero la tabla del manual lo marca en `B`, `C` y `49`, y ARCA aprueba la factura `B` a consumidor final:
 
 | Letra | IVA receptor admitido                                                                                                                               |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -375,7 +375,7 @@ ImpTotal = ImpTotConc (--nogravado) + ImpOpEx (--exento) + ImpNeto + ImpIVA
 - Con neto mayor a cero siempre se envía el array `Iva`, también al 0% (10070).
 - En letra `C`, `--alicuota`, `--exento` y `--nogravado` dan error, porque ARCA exige que esos importes sean cero.
 
-Los ids son los de `FEParamGetTiposIva`; `yarn test:arca` los compara con los de ARCA testing.
+Los ids son los de `FEParamGetTiposIva`; `bun run test:arca` los compara con los de ARCA testing.
 
 | Alias          | Número | Id ARCA |
 | -------------- | ------ | ------- |

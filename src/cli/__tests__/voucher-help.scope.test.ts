@@ -8,7 +8,7 @@ import { familyScope } from '../voucher-scope';
 /**
  * Lo que la ayuda de cada comprobante decide por su alcance (letras, nota, FCE): las opciones que muestra, las que
  * oculta y sus reglas (ARQ8-15). No es contrato: no va en `__golden__/`. Para regenerarlo a propósito:
- * `yarn test src/cli/__tests__/voucher-help.scope.test.ts -u`, y revisar el diff.
+ * `bun run test src/cli/__tests__/voucher-help.scope.test.ts -u`, y revisar el diff.
  */
 
 /** Los comandos que emiten, tal como están registrados: uno de más o de menos cambia el archivo. */

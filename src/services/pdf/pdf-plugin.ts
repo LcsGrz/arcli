@@ -23,7 +23,7 @@ export const PDF_PLUGIN_VERSION = '0.2.1';
  * `package.json` y `package-lock.json` del plugin, que viajan en el paquete de arcli (`assets` en `files`). Se copian a
  * la carpeta del plugin y se instala con `npm ci`: las dependencias de `@arcasdk/pdf` (puppeteer, jsdom, handlebars)
  * usan caret, y sin el lockfile cada instalacion podria traer versiones nuevas al proceso que lee la clave privada.
- * Al subir `PDF_PLUGIN_VERSION`, `yarn pdf:lockfile` los regenera.
+ * Al subir `PDF_PLUGIN_VERSION`, `bun run pdf:lockfile` los regenera.
  *
  * @internal Exportado para los tests.
  */
@@ -32,7 +32,7 @@ export const PDF_PLUGIN_LOCK_FOLDER = fileURLToPath(new URL('../../../assets/plu
 export const PDF_PLUGIN_LOCK_FILES = ['package.json', 'package-lock.json'] as const;
 /**
  * SHA-256 del zip de chrome-headless-shell por plataforma, del build que fija el Puppeteer del lockfile. Lo regenera
- * `yarn pdf:lockfile` junto con el lockfile.
+ * `bun run pdf:lockfile` junto con el lockfile.
  *
  * @internal Exportado para los tests.
  */
