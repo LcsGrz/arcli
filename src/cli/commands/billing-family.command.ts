@@ -30,6 +30,10 @@ function formatLetters(letters: readonly string[]): string {
   return letters.length === 1 ? (letters[0] ?? '') : `${letters.slice(0, -1).join(', ')} o ${letters.at(-1)}`;
 }
 
+/** Las letras como argumento, entre backticks: se escriben en minúscula (`` `a`, `b` o `c` ``). */
+const formatLetterArguments = (letters: readonly string[]): string =>
+  formatLetters(letters.map((letter) => `\`${letter}\``));
+
 export function registerBillingFamilyCommands(program: Command): void {
   for (const family of VOUCHER_FAMILIES) {
     const definitions = Object.values(VOUCHER_KIND_MAP).filter((definition) => definition.family === family);
@@ -72,7 +76,7 @@ export function registerBillingFamilyCommands(program: Command): void {
       }
 
       if (!letters.includes(letter)) {
-        throw new InputValidationError(`La letra "${letter}" no es válida. Usá ${formatLetters(letters)}.`);
+        throw new InputValidationError(`La letra "${letter}" no es válida. Usá ${formatLetterArguments(letters)}.`);
       }
 
       const definition = getVoucherKindByFamilyAndLetter(family, letter as VoucherLetter);

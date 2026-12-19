@@ -324,7 +324,10 @@ describe('una base que falta con copias o una apartada al lado (ARQ-12 PR 4b)', 
 
     const outcome = await openStore(dataDirectory, { backups: OFF }).save(NEXT);
 
-    expect(outcome).toEqual({ kind: 'saved', recovered: { restoredFrom: expect.stringMatching(/copias/) } });
+    expect(outcome).toEqual({
+      kind: 'saved',
+      recovered: { missing: true, restoredFrom: expect.stringMatching(/copias/) },
+    });
     expect(caes(file)).toEqual([cae(1), NEXT.cae]);
   });
 

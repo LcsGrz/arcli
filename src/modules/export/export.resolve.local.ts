@@ -48,7 +48,7 @@ export function assertExportLocalFields(input: ExportVoucherInput, kind: ExportV
   assertExportTextLengths(input);
   assertExportItemTexts(input.items);
   assertExportItemValuesBeforeTables(input.items);
-  assertExportItemsTotal(input.items, input.amount);
+  assertExportItemsTotal(input.items, input.amount, input.currencyCode);
 }
 
 /**

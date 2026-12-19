@@ -139,6 +139,16 @@ describe('voucher-history.presenter', () => {
     ).toMatch(/Cotización\s+1\.200,50[\s\S]*Importe total\s+[\d.,]+ USD/);
   });
 
+  // Sin cotización (ARCA no informa `MonCotiz` o lo guardado no la tiene), la fila no va: no se inventa "Cotización 1".
+  it('una A, B o C en dólares sin cotización no muestra la fila', () => {
+    const text = stripAnsi(
+      formatVoucherDetailAsText({ ...base, voucher: { ...voucher, currency: 'DOL', exchangeRate: undefined } }),
+    );
+
+    expect(text).toContain('Moneda');
+    expect(text).not.toContain('Cotización');
+  });
+
   // Galería de la 2.7: consultar desde lo guardado no decía a quién; ARCA no lo informa, lo guardado sí.
   it('con la razón social guardada, el receptor por su nombre y el documento debajo', () => {
     const company = { ...voucher, documentNumber: 30711111111, documentTypeCode: 80 };

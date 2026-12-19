@@ -296,9 +296,16 @@ export const EXPORT_ITEMS_TOTAL_RULE: ExportRule = {
   id: 'export-items-total',
 };
 
-/** Se valida antes de consultar ARCA: un total que no cierra no tiene por que autenticar en WSAA. */
-export function assertExportItemsTotal(inputs: readonly ExportItemInput[] | undefined, amount: number): void {
-  assertRules([EXPORT_ITEMS_TOTAL_RULE], { amount, items: inputs }, {});
+/**
+ * Se valida antes de consultar ARCA: un total que no cierra no tiene por que autenticar en WSAA. Con `currencyCode`
+ * (`--moneda`), el error nombra esa moneda; sin ella, la de la E por defecto.
+ */
+export function assertExportItemsTotal(
+  inputs: readonly ExportItemInput[] | undefined,
+  amount: number,
+  currencyCode?: string,
+): void {
+  assertRules([EXPORT_ITEMS_TOTAL_RULE], { amount, currencyCode, items: inputs }, {});
 }
 
 /** La unidad del item si ya es un codigo; un nombre (`"bonificacion"`) se resuelve con la tabla de WSFEX. */

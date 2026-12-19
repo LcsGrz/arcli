@@ -119,7 +119,7 @@ export function formatParameterRows(
   return hasDetail
     ? formatTableRows(
         [idTitle, descriptionTitle, detailTitle],
-        entries.map((entry) => [entry.id, entry.description, entry.detail ?? '']),
+        entries.map((entry) => [entry.id, entry.description, entry.detailText ?? entry.detail ?? '']),
       )
     : formatTableRows(
         [idTitle, descriptionTitle],
