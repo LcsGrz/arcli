@@ -110,7 +110,7 @@ export async function run(args: readonly string[], { columns = 0 }: { readonly c
 
   process.stdout.columns = columns;
   process.stderr.columns = columns;
-  process.exitCode = undefined;
+  process.exitCode = 0;
 
   try {
     await createProgram().parseAsync(argv);

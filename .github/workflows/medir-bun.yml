@@ -64,3 +64,29 @@ jobs:
 
       - name: Medir
         run: node .github/medir-bun/medir.mjs herramientas
+
+  # Las dos suites en Windows, donde cambian el spawn, las rutas y los permisos.
+  tests-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: yarn
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install Bun
+        run: npm install --global bun@1.5.0 && bun --version
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile --ignore-scripts
+
+      - name: Medir
+        run: node .github/medir-bun/medir.mjs tests
+

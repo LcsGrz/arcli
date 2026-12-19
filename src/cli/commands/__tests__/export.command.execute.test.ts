@@ -210,7 +210,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  process.exitCode = undefined;
+  process.exitCode = 0;
   process.stdin.isTTY = originalStdinIsTty;
   process.stdout.isTTY = originalStdoutIsTty;
 });
@@ -293,7 +293,7 @@ describe('executeExportCommand: la decision de emitir', () => {
     expect(JSON.parse(stdout)).toMatchObject({ estado: 'previsualizacion', previsualizacion: true });
     expect(used.authorize).not.toHaveBeenCalled();
     expect(chooseOne).not.toHaveBeenCalled();
-    expect(process.exitCode).toBeUndefined();
+    expect(process.exitCode ?? 0).toBe(0);
   });
 
   it('con emitir true en la config emite sin flags', async () => {
@@ -405,7 +405,7 @@ describe('executeExportCommand: codigo de salida', () => {
   it('aprobado: exit 0', async () => {
     await run([...BASE, '--emitir']);
 
-    expect(process.exitCode).toBeUndefined();
+    expect(process.exitCode ?? 0).toBe(0);
   });
 
   it('detiene el spinner si la emision falla', async () => {

@@ -52,6 +52,7 @@ if (mode === 'instalar') {
   measure('prettier --check', 3, 'yarn -s lint:prettier');
   measure('tsc', 3, 'yarn -s typecheck');
   measure('vitest run', 2, 'yarn -s test');
+  measure('bun test --parallel', 2, 'bun test --parallel', config);
   measure('build', 1, 'yarn -s build');
   measure('arcli ayuda con node', 10, 'node dist/cli/index.js ayuda', config);
   measure('TS directo con tsx', 5, 'node --import tsx src/cli/index.ts --version', config);
@@ -60,6 +61,10 @@ if (mode === 'instalar') {
   measure('bun check', 5, 'bun check --no-script -p tsconfig.typecheck.json');
   measure('arcli ayuda con bun', 10, 'bun dist/cli/index.js ayuda', config);
   measure('TS directo con bun', 5, 'bun src/cli/index.ts --version', config);
+} else if (mode === 'tests') {
+  const config = { env: { ARCLI_CONFIG_DIR: mkdtempSync(join(tmpdir(), 'arcli-')) } };
+  measure('vitest run', 1, 'yarn -s test --testTimeout=30000 --hookTimeout=30000');
+  measure('bun test --parallel', 1, 'bun test --parallel --timeout=30000', config);
 } else {
   throw new Error(`Modo desconocido: ${mode}`);
 }

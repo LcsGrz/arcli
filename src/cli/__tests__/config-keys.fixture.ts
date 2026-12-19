@@ -177,7 +177,7 @@ export function useConfigKeysFixture(): void {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
-    process.exitCode = undefined;
+    process.exitCode = 0;
     rmSync(dirname(directory), { force: true, recursive: true });
   });
 }
@@ -203,7 +203,7 @@ export async function runCli(...args: readonly string[]): Promise<{ code: number
 
   process.stdout.columns = 0;
   process.stderr.columns = 0;
-  process.exitCode = undefined;
+  process.exitCode = 0;
 
   try {
     await createProgram().parseAsync(argv);

@@ -471,7 +471,7 @@ describe('lo que contesta ARCA', () => {
     expect(assistant.after).toEqual(command.after);
     expect([assistant.emitted, command.emitted]).toEqual([[], []]);
     // El asistente sigue abierto: el codigo de salida es solo del comando.
-    expect([assistant.exitCode, command.exitCode]).toEqual([undefined, 2]);
+    expect([assistant.exitCode ?? 0, command.exitCode]).toEqual([0, 2]);
   });
 });
 

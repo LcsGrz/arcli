@@ -330,7 +330,7 @@ beforeEach(() => {
   configDir = join(mkdtempSync(join(tmpdir(), 'arcli-constatar-')), 'config');
   mkdirSync(configDir);
   vi.stubEnv('ARCLI_CONFIG_DIR', configDir);
-  process.exitCode = undefined;
+  process.exitCode = 0;
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   fake.requests.length = 0;
@@ -344,7 +344,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
-  process.exitCode = undefined;
+  process.exitCode = 0;
   rmSync(dirname(configDir), { force: true, recursive: true });
 });
 

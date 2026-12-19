@@ -496,7 +496,7 @@ export async function runSequence(execute: () => Promise<unknown>, options: RunO
   onEvent = options.onEvent;
   pending = undefined;
   recorded = '';
-  process.exitCode = undefined;
+  process.exitCode = 0;
   process.stdin.isTTY = stdinTty;
   process.stdout.isTTY = stdoutTty;
   resetEmittedInThisRun();
@@ -636,7 +636,7 @@ export function useEmissionSequence(): void {
     vi.mocked(listSelect).mockReset();
     onBatchResult(undefined);
     resetEmittedInThisRun();
-    process.exitCode = undefined;
+    process.exitCode = 0;
     [process.stdin.isTTY, process.stdout.isTTY] = originalTty;
     rmSync(directory, { force: true, recursive: true });
   });

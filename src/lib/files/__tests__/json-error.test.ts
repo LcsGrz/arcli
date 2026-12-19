@@ -1,6 +1,7 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { describeJsonError } from '../json-error';
+import { describeJsonError, findJsonErrorPosition } from '../json-error';
 
 /** Los textos de V8 cambian con la version de Node: de ellos solo se toma la posicion. */
 describe('describeJsonError', () => {
@@ -30,7 +31,7 @@ describe('describeJsonError', () => {
 
   it.each([
     ['Node 22', `Unexpected token 'h', "hola" is not valid JSON`],
-    ['Node 26, un texto que no conocemos', 'JSON Parse error: hola'],
+    ['un texto que no conocemos', 'Algo salió mal con hola'],
     // El trozo del archivo no puede hacerse pasar por la posicion.
     ['la posición en el contenido', `Unexpected token 'h', "hola in JSON at position 1" is not valid JSON`],
     ['una posición que no está en el archivo', 'Bad in JSON at position 900'],
@@ -72,5 +73,92 @@ describe('describeJsonError', () => {
         expect(describeJsonError(error, content)).not.toContain('hola');
       }
     }
+  });
+});
+
+/** JavaScriptCore (bun) no dice dónde está el error: la posición sale de `findJsonErrorPosition`, igual que en V8. */
+describe('describeJsonError con los mensajes de JavaScriptCore', () => {
+  it.each([
+    [
+      'clave PEM',
+      'JSON Parse error: Invalid number',
+      '-----BEGIN PRIVATE KEY-----\nsk',
+      'el JSON está mal escrito en la línea 1, columna 2',
+    ],
+    [
+      'coma de más',
+      'JSON Parse error: Property name must be a string literal',
+      '{\n  "monto": 1,\n}',
+      'el JSON está mal escrito en la línea 3, columna 1',
+    ],
+    [
+      'cortado',
+      "JSON Parse error: Expected '}'",
+      '{"monto": 1',
+      'el JSON se corta en la línea 1, columna 12: falta el final',
+    ],
+    [
+      'cortado en un texto',
+      'JSON Parse error: Unterminated string',
+      '{"monto": "secreto',
+      'el JSON se corta en la línea 1, columna 19: falta el final',
+    ],
+  ])('%s: lo mismo que con V8', (_name, message, content, expected) => {
+    expect(describeJsonError(new SyntaxError(message), content)).toBe(expected);
+  });
+});
+
+describe('findJsonErrorPosition', () => {
+  const v8Position = (message: string) => {
+    const match = / JSON at position (\d+)/.exec(message);
+
+    return match ? Number(match[1]) : undefined;
+  };
+
+  // Un JSON con un carácter de menos, de más o cortado. Con V8 (Node), la posición tiene que ser la suya; con
+  // JavaScriptCore no hay con qué comparar, y alcanza con que haya una para cada texto roto y ninguna para uno sano.
+  it('da la misma posición que V8, y ninguna para un JSON válido', () => {
+    fc.assert(
+      fc.property(
+        fc.json(),
+        fc.nat(),
+        fc.constantFrom('borrar', 'agregar', 'cortar'),
+        fc.constantFrom(...'{}[]:,"\\-0123.eE tfnux\n'),
+        (json, at, change, character) => {
+          const cut = json.length === 0 ? 0 : at % json.length;
+          const text =
+            change === 'borrar'
+              ? json.slice(0, cut) + json.slice(cut + 1)
+              : change === 'agregar'
+                ? json.slice(0, cut) + character + json.slice(cut)
+                : json.slice(0, cut);
+          let message: string | undefined;
+
+          try {
+            JSON.parse(text);
+          } catch (error) {
+            message = (error as Error).message;
+          }
+
+          const position = findJsonErrorPosition(text);
+
+          if (message === undefined) {
+            expect(position).toBeUndefined();
+
+            return;
+          }
+
+          expect(position).toBeTypeOf('number');
+
+          const expected = v8Position(message);
+          const end = text.trimEnd().length;
+
+          if (expected !== undefined && !(expected >= end && (position ?? 0) >= end)) {
+            expect(position).toBe(expected);
+          }
+        },
+      ),
+      { numRuns: 2000 },
+    );
   });
 });

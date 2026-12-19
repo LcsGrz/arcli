@@ -1,3 +1,6 @@
-# Prueba de Bun 1.5: equivalente de vitest.config.ts para `bun test` (no lee los vitest.config.*).
+# `bun test`: lo mismo que vitest.config.ts, que bun no lee.
 [test]
+# El setup de vitest: HOME y la config en un temporal, y el control de que ningún test toque la config real.
 preload = ["./src/__tests__/setup.ts"]
+# Los worktrees de revisión y los sandbox de Stryker viven adentro del repo y traen su propia copia de los tests.
+pathIgnorePatterns = [".claude/worktrees/**", ".stryker-tmp/**"]

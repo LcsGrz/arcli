@@ -31,7 +31,10 @@ export const CLOCK_CONFIG = {
  */
 export const CLOCK_ASSISTANT_CONFIG = { ...CLOCK_CONFIG, asistente: { ofrecerGuardarCliente: false } };
 
-// Prueba de Bun: bun carga dos copias de este módulo (la de vi.mock y la del test); comparten el sdk por globalThis.
+/**
+ * Uno solo por proceso, en `globalThis`: bun carga dos copias de este archivo (la que importa la fábrica de
+ * `vi.mock('@arcasdk/core')` y la que importa el test), y sin esto el mock usaría un `sdk` y el test configuraría otro.
+ */
 const sdkInstance = {
   generic: { call: vi.fn() },
   padron: { getTaxpayerDetails: vi.fn() },
