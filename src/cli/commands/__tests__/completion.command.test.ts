@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { currentCompletionEnvironment, resolveCompletionPath } from '../../../modules/completion/installer';
@@ -188,6 +189,60 @@ describe('arcli __completar sin candidatos', () => {
   it('completa monedas, alícuotas y comprobantes asociados', async () => {
     expect(await complete('fc', '--moneda', 'US')).toContain('USD');
     expect(await complete('fa', '--alicuota', '10')).toContain('10.5');
-    expect(await complete('nca', '--ac', 'fc')).toContain('fc');
+    expect(await complete('ncc', '--ac', 'fc')).toEqual(['fc']);
+  });
+});
+
+describe('arcli __completar: las E y el comprobante asociado', () => {
+  it('ultimos, consultar y constatar ofrecen fe, nde y nce', async () => {
+    expect(await complete('ultimos', 'fe')).toEqual(['fe']);
+    expect(await complete('ultimos', 'n')).toEqual(expect.arrayContaining(['nca', 'nde', 'nce']));
+    expect(await complete('consultar', 'nc')).toContain('nce');
+    expect(await complete('constatar', 'nd')).toContain('nde');
+  });
+
+  it.each([[['nce']], [['nde']], [['nota-credito', 'e']], [['nota-debito', 'e']]])(
+    '%j --ac ofrece solo comprobantes E',
+    async (command) => {
+      expect(await complete(...command, '--ac', '')).toEqual(['fe', 'nde', 'nce']);
+    },
+  );
+
+  it('una nota de A, B o C ofrece los de su letra que acepta ARCA', async () => {
+    expect(await complete('nca', '--ac', '')).toEqual(['fa', 'nca', 'nda', 'ra']);
+    expect(await complete('nota-debito', 'b', '--ac', '')).toEqual(['fb', 'ncb', 'ndb', 'rb']);
+  });
+
+  it('una nota FCE ofrece la factura FCE y la nota que permite la anulación', async () => {
+    expect(await complete('ncea', '--ac', '')).toEqual(['fcea', 'ndea']);
+    expect(await complete('ndec', '--ac', '')).toEqual(['fcec', 'ncec']);
+  });
+
+  it('sin la letra de la familia, ofrece todos', async () => {
+    expect(await complete('nota-credito', '--ac', '')).toEqual(expect.arrayContaining(['fa', 'fcea', 'fe']));
+  });
+});
+
+describe('arcli completado con la config rota', () => {
+  const configPath = join(process.env.ARCLI_CONFIG_DIR ?? '', 'config.json');
+
+  afterEach(() => {
+    rmSync(configPath, { force: true });
+  });
+
+  it('instala igual: el autocompletado no necesita la config', async () => {
+    mkdirSync(process.env.ARCLI_CONFIG_DIR ?? '', { recursive: true });
+    writeFileSync(configPath, '{roto');
+
+    const rc = resolveCompletionPath('bash', currentCompletionEnvironment());
+    const installed = await run(['completado', 'instalar', 'bash']);
+
+    expect(installed.error).toBeUndefined();
+    expect(readFileSync(rc, 'utf8')).toContain('arcli completado bash');
+
+    const removed = await run(['completado', 'desinstalar', 'bash', '--json']);
+
+    expect(removed.error).toBeUndefined();
+    expect(JSON.parse(removed.stdout)).toMatchObject({ cambio: true, instalado: false });
   });
 });
