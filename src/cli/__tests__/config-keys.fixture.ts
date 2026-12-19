@@ -219,14 +219,17 @@ export async function runCli(...args: readonly string[]): Promise<{ code: number
 
 /**
  * La salida igual en cualquier equipo: la carpeta del test es `<config>`; la del usuario, `<home>`, y la actual,
- * `<cwd>`, con `/` (en Windows, `\`, o `\\` dentro de un JSON).
+ * `<cwd>`, con `/` (en Windows, `\`, o `\\` dentro de un JSON). La más larga va primero: en el CI el repo está
+ * adentro de la carpeta del usuario (`/home/runner/work/...`), y `<home>` no puede comerse el principio de `<cwd>`.
  */
 export function normalize(text: string): string {
-  const folders = [
-    ['<config>', directory],
-    ['<home>', homedir()],
-    ['<cwd>', process.cwd()],
-  ] as const;
+  const folders = (
+    [
+      ['<config>', directory],
+      ['<home>', homedir()],
+      ['<cwd>', process.cwd()],
+    ] as const
+  ).toSorted(([, a], [, b]) => b.length - a.length);
 
   // `x` como ruta, ya enmascarada, queda con el nombre de la carpeta actual. Solo esa: el repo puede llamarse `arcli`,
   // como la carpeta de los PDF (`.../arcli/comprobantes`).
