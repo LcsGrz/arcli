@@ -16,18 +16,22 @@ import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 
 import { waitForArca } from './arca-wait';
+import { correctClientInput } from './client-correct';
 import { askNewHabitual } from './client-habitual';
 import {
+  clientErrorField,
   type ClientsContext,
   type ClientsOutcome,
   type ClientsRuntime,
   countriesOf,
+  isCorrectableClientError,
   ivaConditionChoices,
   LOCAL_DATA_WARNINGS,
   PADRON_WARNINGS,
   padronOptions,
   splitEmails,
   validateEmails,
+  writeClientSaveError,
   writeClientWarnings,
 } from './clients-shared';
 import { askTextStep, chooseManyStep, chooseStep, confirm, isPromptCancellation } from './prompts';
@@ -429,16 +433,40 @@ export async function addClientFlow(
     }
   }
 
-  const result = await addClient(store, input, {
-    bankAccounts: listBankAccounts(runtime.config).accounts,
-    countries: countriesOf(context),
-    // Con el padrón ya consultado, `addClient` lo reusa en producción (anota cuándo se consultó) y no avisa en testing.
-    padron: padronOptions(
-      context,
-      lookup,
-      lookup?.taxpayer ? runtime.environment === 'produccion' : isPadronLookupEnabled(runtime.config),
-    ),
-  });
+  let result: Awaited<ReturnType<typeof addClient>>;
+
+  // Un error que se arregla cambiando un dato (un país que no existe, un alias que otro ARCLI tomó en el medio) se
+  // avisa y abre "¿Qué querés corregir?" con lo cargado, en vez de perderlo.
+  for (;;) {
+    try {
+      result = await addClient(store, input, {
+        bankAccounts: listBankAccounts(runtime.config).accounts,
+        countries: countriesOf(context),
+        // Con el padrón ya consultado, `addClient` lo reusa en producción (anota cuándo se consultó) y no avisa en
+        // testing.
+        padron: padronOptions(
+          context,
+          lookup,
+          lookup?.taxpayer ? runtime.environment === 'produccion' : isPadronLookupEnabled(runtime.config),
+        ),
+      });
+      break;
+    } catch (error) {
+      if (!isCorrectableClientError(error)) {
+        throw error;
+      }
+
+      writeClientSaveError(error);
+
+      const corrected = await correctClientInput(input, clientErrorField(error), document.kind === 'exterior');
+
+      if (corrected === BACK) {
+        return 'seguir';
+      }
+
+      input = corrected;
+    }
+  }
 
   writeTerminalOutput(
     formatClientAsText(result.client, { bankAccounts: listBankAccounts(runtime.config).accounts, saved: true }),
