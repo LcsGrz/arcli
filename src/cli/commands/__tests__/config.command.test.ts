@@ -44,9 +44,6 @@ vi.mock('../../../modules/config/config.service', async (importOriginal) => ({
     public getConfig(): ArcliConfig {
       return storedConfig;
     }
-    public getPath(): string {
-      return '/arcli-test/config-que-no-existe.json';
-    }
     public getPluginsPath(): string {
       return '/arcli-test/plugins-que-no-existen';
     }

@@ -172,7 +172,6 @@ export function registerConfigCommand(program: Command): void {
           nodeLocalFiles,
           buildRuntimeChecks(config),
           pdfPlugin,
-          service.getPath(),
         );
         spinner?.stop();
         printConfigResult(formatConfigDoctorAsText(report), serializeConfigDoctor(report), useJson);

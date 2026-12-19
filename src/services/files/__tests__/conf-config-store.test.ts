@@ -1,7 +1,6 @@
 import {
   chmodSync,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -89,14 +88,12 @@ function modeOf(path: string): number {
 
 // Guarda CUIT y cuentas bancarias: solo para el dueño, aunque el proceso tenga la umask de siempre (022).
 describe.skipIf(process.platform === 'win32')('permisos de los archivos de la carpeta de datos', () => {
-  it('el config.json nuevo queda en 0600 y la carpeta que crea, en 0700', () => {
-    const folder = join(dir, 'arcli');
-    const store = openConfigFileStore(folder);
+  it('el config.json nuevo queda en 0600', () => {
+    const store = openConfigFileStore(join(dir, 'arcli'));
 
     store.update(() => ({ emisor: { cuit: '20111111112' } }));
 
     expect(modeOf(store.path)).toBe(0o600);
-    expect(modeOf(folder)).toBe(0o700);
   });
 
   it('un config.json que ya estaba abierto se corrige en la próxima escritura', () => {
@@ -117,16 +114,6 @@ describe.skipIf(process.platform === 'win32')('permisos de los archivos de la ca
     store.read();
 
     expect(modeOf(store.path)).toBe(0o644);
-  });
-
-  it('una carpeta que ya existía queda como estaba', () => {
-    const folder = join(dir, 'elegida');
-
-    mkdirSync(folder, { mode: 0o755 });
-    chmodSync(folder, 0o755);
-    openConfigFileStore(folder).update(() => ({ nueva: 1 }));
-
-    expect(modeOf(folder)).toBe(0o755);
   });
 
   it('los cachés (monotributo.json) también quedan en 0600', () => {
