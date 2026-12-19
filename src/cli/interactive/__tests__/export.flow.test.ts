@@ -15,7 +15,7 @@ import { runExportFlow } from '../export.flow';
 import { withOutputGuard } from '../output-guard';
 import type { InteractiveSession } from '../session';
 
-import { createScript, editing, onlyChoices, rejecting, type ScriptedAnswer, singleExportItem } from './script';
+import { createScript, editing, KEEP, onlyChoices, rejecting, type ScriptedAnswer, singleExportItem } from './script';
 
 let script = createScript([]);
 const savedConfig = vi.fn();
@@ -303,7 +303,7 @@ describe('runExportFlow', () => {
       [/Cantidad/, '1'],
       [/Unidad/, 'unidades'],
       [/^(?:Importe|Precio unitario)/, '500'],
-      [/Descripción del ítem 3/, ''],
+      [/Descripción del ítem 3/, KEEP],
       [/Importe total de la factura de exportación E: 1\.500 USD \(2 ítems\)/, 'Confirmar'],
       [/Incoterm/, 'FOB'],
       [/Permisos de embarque/, ''],

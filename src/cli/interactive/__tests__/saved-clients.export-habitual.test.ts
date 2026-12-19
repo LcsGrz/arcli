@@ -23,7 +23,7 @@ import type { InteractiveSession } from '../session';
 
 import { captured, parseWithProgram } from './equivalent-command.parse';
 import { ACME_US, ISSUER_CUIT, removeLocalData, savedClient, seedClients } from './saved-clients.fixture';
-import { createScript, KEEP_EXPORT_ITEMS, type ScriptedAnswer, singleExportItem } from './script';
+import { createScript, KEEP, KEEP_EXPORT_ITEMS, type ScriptedAnswer, singleExportItem } from './script';
 
 /*
  * Los valores habituales de la E de un cliente del exterior guardado: la moneda, el tipo, el incoterm y la forma de
@@ -199,7 +199,7 @@ const CIF_OTHERS: ClientData = { ...GLOBEX, valoresPorDefecto: { e: { incoterm: 
 /** Dos ítems en la moneda del comprobante. */
 const TWO_ITEMS: ReadonlyArray<readonly [RegExp, ScriptedAnswer]> = [
   [/^Descripción del ítem 1:/, 'Consultoría'],
-  [/^Cantidad:/, ''],
+  [/^Cantidad:/, KEEP],
   [/^Unidad:/, 'unidades'],
   [/^(?:Importe|Precio unitario)/, '1.000'],
   [/^Descripción del ítem 2 \(Enter para terminar\):/, 'Soporte'],

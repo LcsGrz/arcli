@@ -16,7 +16,7 @@ import { exportRepeatSteps, runExportRepeatFlow } from '../export-repeat.flow';
 import type { Choice } from '../prompts';
 import type { InteractiveSession } from '../session';
 
-import { createScript, editing, KEEP_EXPORT_ITEMS, rejecting } from './script';
+import { createScript, editing, KEEP, KEEP_EXPORT_ITEMS, rejecting } from './script';
 
 let script = createScript([]);
 
@@ -464,8 +464,8 @@ describe('runExportRepeatFlow', () => {
     script = createScript([
       [/Cuál repetimos/, '00004-00000001'],
       [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Flete'] })],
-      [/^Descripción del ítem 2:/, ''],
-      [/Cantidad/, ''],
+      [/^Descripción del ítem 2:/, KEEP],
+      [/Cantidad/, KEEP],
       [/Unidad/, 'unidades'],
       [/^(?:Importe|Precio unitario) en USD/, '1.000'],
       [/Importe total de la factura de exportación E: 2\.000 USD \(2 ítems\)/, 'Confirmar'],
