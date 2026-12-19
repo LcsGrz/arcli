@@ -42,7 +42,8 @@ Todas las de esta sección son **propias**: formato de los datos y combinaciones
 - `--emitir` y `--previsualizar`
 - `--revisar` y cualquiera de `--emitir`, `--previsualizar`, `--exportar-pdf` / `--pdf` y `--guardar-cliente`, que solo sirven al emitir
 - `--concepto` y cualquiera de `--cs`, `--cp`, `--csp`
-- `--iva-receptor`, `--ir` y cualquier `--ir-*`
+- `--iva-receptor` o `--ir` y cualquier `--ir-*`
+- un alias y su flag largo con valores distintos (`--pv 3 --punto-venta 4`, `--ir cf --iva-receptor ri`); con el mismo valor, valen
 - `--ac` y `--at`
 - `--misma-moneda` y `--cotizacion-moneda` / `--cm`
 - `--condicion-venta` / `--cv` y `--sin-condicion-venta`
