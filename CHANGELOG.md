@@ -16,6 +16,17 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Asistente:** agregar o editar un cliente que no se puede guardar ya no pierde lo cargado: lo dice y deja corregir el dato (#473).
 - **Consultas:** dos consultas a la vez sin ticket de ARCA (como al abrir el asistente) piden un solo login, y la segunda ya no falla (#474).
 - **Consultas:** un corte mientras se guarda el ticket de ARCA ya no lo deja roto: se escribe aparte y se reemplaza de una vez (#474).
+- **Certificados:** con la clave del pedido pendiente sin permiso, "Certificados de ARCA" abre y dice qué archivo no puede leer (#475).
+- **Asistente:** ve el mismo pedido pendiente que `arcli certificado generar` y, sin certificado, ya no dice que seguís usando el actual (#475).
+- **Facturas:** un lote en moneda extranjera pide la cotización oficial una vez por moneda, no una por comprobante, y tarda menos (#477).
+- **Monotributo:** después de recategorizarte, `arcli monotributo` marca tu categoría nueva; antes seguía marcando la vieja hasta usar `--actualizar` (#478).
+- **Monotributo:** un carácter raro en la página de categorías de ARCA ya no corta el comando: usa la tabla guardada o la incluida (#478).
+- **Asistente:** al volver a una pregunta, borrar entera la respuesta anterior y dar Enter deja el campo vacío; antes volvía la respuesta borrada (#479).
+- **Asistente:** insistir con una respuesta rechazada, como alícuotas que no suman el monto, muestra solo su aviso, sin el error del CLI (#480).
+- **Config:** en macOS y Linux, un `config.json` que otros usuarios podían leer queda solo para vos al emitir, guardar o correr `config revisar` (#481).
+- **Factura E:** con el CUIT del país, el cliente guardado sin él ya no se duplica: `--guardar-cliente` y el asistente se lo suman (#482).
+- **Datos locales:** cambiar el país de un cliente del exterior sin `--cuit-pais` borra el CUIT del país anterior, con un aviso (#482).
+- **Asistente:** la lista de clientes muestra el país de uno del exterior igual que `arcli clientes`: `Exterior · Estados Unidos (212)` (#482).
 
 <details><summary>Detalle</summary>
 
@@ -26,6 +37,22 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Un login por servicio.** ARCA rechaza un segundo login mientras el primero está vigente ("El CEE ya posee un TA valido"). Ahora las consultas que van a la vez al mismo servicio (facturación, padrón, constatación o exportación) esperan el mismo login, como ya pasaba en las tablas de la factura E; si falla, fallan con el mismo error y la siguiente lo vuelve a pedir.
 
 **Tickets que no quedan a medias.** El ticket se escribe en un archivo temporal de la misma carpeta, solo para vos, y después reemplaza al anterior. Los tickets ya guardados siguen sirviendo.
+
+**Pedido pendiente.** Con la clave del pedido pendiente (`<entorno>.nueva.key`) sin permiso de lectura, "Certificados de ARCA" se cerraba con un error de permisos; ahora abre y, debajo del pedido, dice qué clave no se pudo leer y por qué. `arcli certificado importar` y "Cargar el certificado (.crt)" dan `CERTIFICATE_KEY_MISMATCH` con esa clave en vez del error crudo del sistema (`UNEXPECTED_ERROR` en `--json`), y volver a importar el certificado de la clave activa sigue andando. `arcli certificado generar` sin `--reemplazar` da `CERTIFICATE_REQUEST_PENDING` nombrando esa clave, antes `UNEXPECTED_ERROR`, y el asistente muestra el mismo error. El asistente tomaba como pedido pendiente el CSR y `generar`, la clave: ahora los dos miran la clave. Un CSR sin su clave ya no ofrece "Ver el CSR de nuevo" (no sirve para importar) y una clave sin su CSR ofrece solo descartarlo. "Hasta entonces seguís usando el certificado actual", en el asistente y en la caja de `generar`, sale solo si hay un certificado que se pueda usar en ese entorno: configurado, legible, sin vencer y con su clave.
+
+**Cotización en un lote.** Con `--cargar` y `--revisar` (y en "Cargar un archivo" del asistente), cada comprobante en dólares o en otra moneda sin `--cotizacion-moneda` pedía la cotización oficial a ARCA, y uno con `--cotizacion-moneda` la volvía a pedir para compararla: 50 comprobantes eran 50 consultas iguales. Ahora se consulta una vez por moneda en cada vista previa (con `--misma-moneda`, una por moneda y fecha). Si una consulta falla, el comprobante siguiente vuelve a consultar, como antes.
+
+**Tu categoría del monotributo después de recategorizarte.** La categoría que sale del padrón se guardaba una sola vez y no se volvía a consultar salvo con `--actualizar`, así que después de una recategorización (en enero y en julio) la fila marcada seguía siendo la anterior, también en `tuCategoria` del `--json` y en el asistente. Ahora la guardada vence en cada corte de febrero y agosto, igual que el aviso de tabla vieja: la primera vez que se usa el comando después del corte se vuelve a consultar el padrón. Vale también para quien estaba guardado como no monotributista y después se adhirió.
+
+**Borrar una respuesta anterior.** Al volver a una pregunta de texto del asistente, la respuesta anterior arranca escrita para editarla. Si se borraba entera y se daba Enter, volvía la respuesta borrada: no había forma de dejar vacío un dato opcional como la parte exenta, la no gravada o la descripción del PDF. Ahora lo que queda en el campo es la respuesta: vacío en una pregunta opcional saca el dato, y en una obligatoria muestra el error de vacío. Si la pregunta tiene un valor propuesto (el punto de venta de la config, el nombre automático de una cuenta), al borrar la respuesta anterior vuelve a verse como la primera vez, `enter: …`, y Backspace lo descarta.
+
+**Una respuesta rechazada que se repite.** Si el control final del asistente rechazaba una respuesta (por ejemplo, varias alícuotas que suman más o menos que lo gravado del monto total) y respondías lo mismo, como "No, seguir" en "¿Agregamos otra alícuota?", se veían tres avisos: el error del CLI con `--monto`, `--alicuota`, `--exento` y `--nogravado`, "No se emitió nada" y recién después el aviso del asistente. Ahora vuelve a esa pregunta solo con el aviso del asistente, sin el panel de error del CLI ni "No se emitió nada", hasta que la corrijas o vuelvas con Esc. Vale para facturas, recibos, FCE, notas, la `E` y Repetir. Con flags no cambia nada.
+
+**Permisos de la config.** `config.json` guarda tu CUIT y tus cuentas bancarias. ARCLI lo crea solo para vos desde la 2.0.0, pero uno de antes o copiado de otra computadora podía quedar legible por otros usuarios (permisos `644`). Ahora pasa a `600` cada vez que ARCLI lo guarda y también al emitir o correr `arcli config revisar`, sin reescribirlo; la carpeta de datos ya quedaba en `700` en esos mismos momentos. No hay aviso nuevo ni cambia `--json`. En Windows no cambia nada.
+
+**Clientes del exterior con y sin CUIT del país.** Un cliente del exterior guardado sin CUIT del país y el mismo receptor emitido con él se reconocían en un solo sentido, y `--guardar-cliente` creaba otro cliente. Ahora el CUIT del país, como el domicilio, solo distingue si los dos lo tienen: es el mismo cliente y se le suma el CUIT que no tenía, con `--guardar-cliente` o, en el asistente, sin preguntar, porque ya está guardado. El aviso lo dice ("se le sumó el CUIT del país"). Si quedaron dos clientes por el error anterior, gana el del mismo CUIT del país. Si los dos tienen CUIT del país y es distinto, siguen siendo dos clientes.
+
+**Cambiar el país de un cliente.** El CUIT del país es de cada país: `arcli clientes editar --pais-destino` (y Editar en el asistente) dejaba el del país anterior. Ahora, si no se pasa `--cuit-pais` con el país nuevo, se borra y sale en `avisos`; en `--json`, `exterior.cuitPais` queda en `null`. Con el mismo país, por código o por nombre, no se borra nada, y el ID impositivo no cambia.
 
 </details>
 
