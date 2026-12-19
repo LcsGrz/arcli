@@ -12,16 +12,16 @@ vi.mock('ora', async () => (await import('./fake-ora')).fakeOra());
  * de otra espera no se abre un segundo spinner.
  */
 
-const original = { columns: process.stdout.columns, isTTY: process.stdout.isTTY };
+const original = { columns: process.stderr.columns, isTTY: process.stderr.isTTY };
 
 beforeEach(() => {
   resetSpinners();
-  // El spinner solo se muestra en una terminal con ancho conocido.
-  Object.assign(process.stdout, { columns: 80, isTTY: true });
+  // El spinner solo se muestra si stderr, donde escribe, es una terminal con ancho conocido.
+  Object.assign(process.stderr, { columns: 80, isTTY: true });
 });
 
 afterEach(() => {
-  Object.assign(process.stdout, original);
+  Object.assign(process.stderr, original);
 });
 
 describe('waitForArca', () => {
@@ -34,7 +34,7 @@ describe('waitForArca', () => {
   });
 
   it('sin terminal no hay spinner, y cambiarle el texto no hace nada', async () => {
-    Object.assign(process.stdout, { isTTY: false });
+    Object.assign(process.stderr, { isTTY: false });
 
     await expect(
       waitForArca('Buscando la factura E en ARCA...', async (_signal, setText) => {

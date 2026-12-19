@@ -4,13 +4,14 @@ import { asQuery } from '../lib/errors/query-error';
 import { usesAsciiBorders } from '../ui';
 
 /**
- * Spinner compartido por los comandos y el modo interactivo.
+ * Spinner compartido por los comandos y el modo interactivo. Ora escribe en stderr, así que se mira stderr: con
+ * `| jq` el spinner sigue en la terminal, y con `2> archivo` no ensucia el archivo.
  * - `discardStdin: false`: por defecto ora toma stdin para descartar teclas y choca con los prompts de @inquirer.
  * - Sin ancho de terminal conocido no se muestra: con 0 columnas ora calcula infinitas lineas para borrar,
  *   escribe sin parar y bloquea el event loop.
  */
 export function startSpinner(text: string): Ora | null {
-  if (!process.stdout.isTTY || !process.stdout.columns) {
+  if (!process.stderr.isTTY || !process.stderr.columns) {
     return null;
   }
 

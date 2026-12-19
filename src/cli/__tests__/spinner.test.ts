@@ -8,17 +8,21 @@ const start = vi.fn(() => ({ stop }));
 
 vi.mock('ora', () => ({ default: vi.fn(() => ({ start })) }));
 
-const original = { columns: process.stdout.columns, isTTY: process.stdout.isTTY };
+const original = {
+  stderr: { columns: process.stderr.columns, isTTY: process.stderr.isTTY },
+  stdout: { columns: process.stdout.columns, isTTY: process.stdout.isTTY },
+};
 
 beforeEach(() => {
   stop.mockReset();
   start.mockClear();
-  // El spinner solo se muestra en una terminal con ancho conocido.
-  Object.assign(process.stdout, { columns: 80, isTTY: true });
+  // El spinner solo se muestra si stderr, donde escribe ora, es una terminal con ancho conocido.
+  Object.assign(process.stderr, { columns: 80, isTTY: true });
 });
 
 afterEach(() => {
-  Object.assign(process.stdout, original);
+  Object.assign(process.stderr, original.stderr);
+  Object.assign(process.stdout, original.stdout);
 });
 
 describe('withSpinner', () => {
@@ -35,6 +39,19 @@ describe('withSpinner', () => {
       }),
     ).rejects.toThrow('socket hang up');
     expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it('mira stderr, donde escribe: con stdout redirigido (`| jq`) igual se muestra', async () => {
+    Object.assign(process.stdout, { columns: 0, isTTY: false });
+    await withSpinner('Consultando ARCA...', async () => undefined);
+    expect(start).toHaveBeenCalledOnce();
+  });
+
+  it('con stderr redirigido no se muestra, aunque stdout sea una terminal', async () => {
+    Object.assign(process.stdout, { columns: 80, isTTY: true });
+    Object.assign(process.stderr, { columns: 0, isTTY: false });
+    await withSpinner('Consultando ARCA...', async () => undefined);
+    expect(start).not.toHaveBeenCalled();
   });
 
   it('sin texto no hay spinner', async () => {

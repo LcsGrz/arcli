@@ -417,7 +417,8 @@ describe.each(QUERIES)('$name: el punto de venta', ({ args, first, shortcut }) =
     ['el de la config', [], 3],
     ['--pv sobre la config', ['--pv', '5'], 5],
     ['--punto-venta sobre la config', ['--punto-venta', '7'], 7],
-    ['--pv sobre --punto-venta', ['--punto-venta', '7', '--pv', '5'], 5],
+    // Con valores distintos es un error de entrada (option-aliases.test.ts).
+    ['--pv y --punto-venta con el mismo valor', ['--punto-venta', '5', '--pv', '5'], 5],
   ])('%s', async (_name, flags, expected) => {
     const { stdout } = await run([...args, ...flags, '--json']);
 
@@ -489,7 +490,12 @@ describe('spinner y salidas en una terminal', () => {
 
   /** Corre en una terminal y anota las salidas en la misma secuencia; lo que se escribe seguido es una sola. */
   async function runInTerminal(args: readonly string[]): Promise<Run> {
-    const original = [process.stdout.isTTY, process.stdout.columns] as const;
+    const original = [
+      process.stdout.isTTY,
+      process.stdout.columns,
+      process.stderr.isTTY,
+      process.stderr.columns,
+    ] as const;
 
     for (const name of ['stdout', 'stderr'] as const) {
       const write = vi.mocked(process[name].write);
@@ -504,12 +510,18 @@ describe('spinner y salidas en una terminal', () => {
       });
     }
 
-    [process.stdout.isTTY, process.stdout.columns] = [true, 100];
+    // El spinner mira stderr, donde escribe.
+    [process.stdout.isTTY, process.stdout.columns, process.stderr.isTTY, process.stderr.columns] = [
+      true,
+      100,
+      true,
+      100,
+    ];
 
     try {
       return await run(args);
     } finally {
-      [process.stdout.isTTY, process.stdout.columns] = original;
+      [process.stdout.isTTY, process.stdout.columns, process.stderr.isTTY, process.stderr.columns] = original;
     }
   }
 

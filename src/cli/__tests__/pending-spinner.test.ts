@@ -5,16 +5,16 @@ import { withPendingSpinner } from '../pending-spinner';
 
 vi.mock('ora', async () => (await import('../interactive/__tests__/fake-ora')).fakeOra());
 
-const original = { columns: process.stdout.columns, isTTY: process.stdout.isTTY };
+const original = { columns: process.stderr.columns, isTTY: process.stderr.isTTY };
 
 beforeEach(() => {
   resetSpinners();
-  // El spinner solo se muestra en una terminal con ancho conocido.
-  Object.assign(process.stdout, { columns: 80, isTTY: true });
+  // El spinner solo se muestra si stderr, donde escribe, es una terminal con ancho conocido.
+  Object.assign(process.stderr, { columns: 80, isTTY: true });
 });
 
 afterEach(() => {
-  Object.assign(process.stdout, original);
+  Object.assign(process.stderr, original);
 });
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
