@@ -114,7 +114,8 @@ interface PickVoucherOptions<T> {
   /**
    * Por que el elegido no sirve para lo que se arma (la nota, "Repetir"), o `undefined` si sirve. Si no sirve, el motivo
    * sale en un aviso y la lista vuelve a mostrarse con lo cargado, sin consultar ARCA de nuevo. No aplica a un
-   * comprobante que no existe y la fuente acepta igual (`describeMissing`).
+   * comprobante que no existe y la fuente acepta igual (`describeMissing`). Se llama una vez por cada eleccion, antes
+   * de devolverla, y puede escribir en pantalla lo que se muestra del elegido (la nota E, a quien y por cuanto fue).
    */
   readonly accept?: (picked: PickedVoucher<T>) => string | undefined;
   /** Sin mirar lo guardado en esta computadora, tambien en produccion: el asociado de la nota E (LIBRO-1 PR 3b). */

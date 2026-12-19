@@ -25,7 +25,7 @@ import { habitualConcept, habitualIvaRate, savedClientPdfOf } from '../../module
 import {
   copyInvoiceAmounts,
   copyInvoiceReceiver,
-  UNSUPPORTED_DOCUMENT_TYPE_NOTICE,
+  unsupportedDocumentNotice,
 } from '../../modules/interactive/invoice-copy';
 import { defaultIvaRate } from '../../modules/interactive/iva-rate';
 import { canChooseNoteCurrency, noteCurrencyChoices } from '../../modules/interactive/note-currency';
@@ -397,7 +397,7 @@ export function noteSteps(
         const previousNumber = previous?.invoice?.number ?? previous?.otherSystemInvoice?.number;
         const picked = await pickNoteInvoice(withChosenPointOfSale(session, state.pointOfSale), {
           // Con un documento que ARCLI no maneja no se puede copiar el receptor: el selector lo dice y se elige otra.
-          accept: ({ invoice }) => (copyInvoiceReceiver(invoice) ? undefined : UNSUPPORTED_DOCUMENT_TYPE_NOTICE),
+          accept: ({ invoice }) => unsupportedDocumentNotice(invoice),
           message: `¿Sobre qué ${formatVoucherLabel(invoiceKind)}?`,
           pointOfSale: pointOfSaleOf(state),
           previous:
@@ -755,8 +755,10 @@ function redoWithArca(
   pointOfSale: number,
   context?: EmissionContext<BillingPreviewItem>,
 ): Back | { readonly edit: readonly string[] } {
-  if (!copyInvoiceReceiver(arca)) {
-    writeTerminalOutput(noticePanel(UNSUPPORTED_DOCUMENT_TYPE_NOTICE, 'warning'));
+  const unsupported = unsupportedDocumentNotice(arca);
+
+  if (unsupported !== undefined) {
+    writeTerminalOutput(noticePanel(unsupported, 'warning'));
 
     return BACK;
   }
