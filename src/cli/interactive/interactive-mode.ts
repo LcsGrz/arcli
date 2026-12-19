@@ -272,14 +272,31 @@ async function runAssistant(
   // Configuracion, como la barra: con otro entorno o certificado, la lista de antes ya no vale.
   let salesPoints = createAssistantSalesPoints(options);
 
-  // Con lo que se haga ahi puede cambiar el entorno: la consulta de antes ya no vale y la barra se arma de nuevo, para
-  // no seguir diciendo TESTING cuando la proxima factura ya sale en produccion.
-  const runAndReopenHeader = async (run: () => Promise<void>): Promise<void> => {
-    header.cancel();
-    await run();
+  // La barra y los puntos de venta de nuevo, para lo que siga.
+  const reopen = (): void => {
     salesPoints = createAssistantSalesPoints(options);
     header = openHeader('\n');
     menuUnderHeader = true;
+  };
+
+  // Con lo que se haga ahi puede cambiar el entorno: la consulta de antes ya no vale y la barra se arma de nuevo, para
+  // no seguir diciendo TESTING cuando la proxima factura ya sale en produccion. Tambien con Ctrl+C o un error adentro:
+  // lo guardado antes de cortar ya vale. Con la segunda señal no, porque el proceso esta por terminar.
+  const runAndReopenHeader = async (run: () => Promise<void>): Promise<void> => {
+    header.cancel();
+
+    try {
+      await run();
+    } catch (error) {
+      if (error instanceof ResentSignalError) {
+        throw error;
+      }
+
+      reopen();
+      throw error;
+    }
+
+    reopen();
     await nextTurn();
   };
 

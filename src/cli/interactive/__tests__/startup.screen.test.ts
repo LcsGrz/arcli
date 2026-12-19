@@ -9,6 +9,7 @@ import { runConfigMenu, runGuidedSetup } from '../config.flow';
 import { runInteractiveMode } from '../interactive-mode';
 import { runInvoiceFlow } from '../invoice.flow';
 import { withOutputGuard } from '../output-guard';
+import { createAssistantSalesPoints } from '../point-of-sale';
 import { runQueriesMenu } from '../queries.flow';
 import { createInteractiveSession } from '../session';
 import { runStatusFlow } from '../status.flow';
@@ -36,6 +37,12 @@ vi.mock('../../../modules/config/config.service', async (importOriginal) => ({
   },
 }));
 vi.mock('../config.flow', () => ({ runConfigMenu: vi.fn(), runGuidedSetup: vi.fn() }));
+// La de verdad, para contar cuántas veces se arman los puntos de venta.
+vi.mock('../point-of-sale', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../point-of-sale')>();
+
+  return { ...original, createAssistantSalesPoints: vi.fn(original.createAssistantSalesPoints) };
+});
 vi.mock('../repeat.flow', () => ({ runRepeatFlow: vi.fn() }));
 vi.mock('../status.flow', () => ({ runStatusFlow: vi.fn() }));
 vi.mock('../invoice.flow', () => ({ runInvoiceFlow: vi.fn() }));
@@ -93,6 +100,7 @@ function deferred<T>(): Deferred<T> {
   return { promise, reject, resolve };
 }
 
+const salesPointsActual = await vi.importActual<typeof import('../point-of-sale')>('../point-of-sale');
 const pause = (ms = 15) => new Promise((resolve) => setTimeout(resolve, ms));
 const unhandled = vi.fn();
 
@@ -189,6 +197,7 @@ beforeEach(() => {
     onStatusShown?.();
   });
   vi.mocked(createInteractiveSession).mockImplementation(() => ({ arca: {}, runtime }) as never);
+  vi.mocked(createAssistantSalesPoints).mockImplementation(salesPointsActual.createAssistantSalesPoints);
   vi.mocked(listMissingSetupKeys).mockImplementation(() => []);
   vi.mocked(checkForUpdate).mockImplementation(() => update.promise);
   vi.mocked(checkArcaHealth).mockImplementation(() => {
@@ -540,6 +549,20 @@ describe('volver de Configuración (TUI-49)', () => {
     health[0]?.resolve('sin-respuesta');
     await pause();
     expect(text()).not.toMatch(/ARCA sin respuesta/i);
+  });
+
+  it('con Ctrl+C adentro, la barra y los puntos de venta se rearman como al volver', async () => {
+    vi.mocked(runConfigMenu).mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'ExitPromptError' }));
+    start();
+    await seen(PENDING);
+    expect(createAssistantSalesPoints).toHaveBeenCalledTimes(1);
+    await openConfig();
+    await seen('Cancelado');
+    await vi.waitFor(() => expect(health).toHaveLength(2));
+    expect(createAssistantSalesPoints).toHaveBeenCalledTimes(2);
+    health[1]?.resolve('funcionando');
+    await seen('ARCA FUNCIONANDO');
+    expect(count(/ TESTING /g)).toBe(2);
   });
 });
 
