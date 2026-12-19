@@ -1,0 +1,66 @@
+# Prueba de Bun 1.5: tiempos de instalar y de las herramientas, Node contra Bun. Solo en la rama experimento/bun.
+name: Medir Bun
+
+on:
+  push:
+    branches:
+      - experimento/bun
+
+permissions:
+  contents: read
+
+jobs:
+  instalar:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Sin caché de setup-node: la medición sin caché tiene que bajar todo.
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install Bun
+        run: npm install --global bun@1.5.0 && bun --version
+
+      - name: Medir
+        run: node .github/medir-bun/medir.mjs instalar
+
+  herramientas:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24, 26]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: yarn
+
+      # Node 25 en adelante ya no trae corepack; ahi se usa el Yarn 1 que viene en los runners.
+      - name: Enable Corepack
+        if: matrix.node-version < 25
+        run: corepack enable
+
+      - name: Install Bun
+        run: npm install --global bun@1.5.0 && bun --version
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile --ignore-scripts
+
+      - name: Medir
+        run: node .github/medir-bun/medir.mjs herramientas
