@@ -27,6 +27,8 @@ import { configureCommandExits, configureUsageErrors, matchVersionByLongFlagOnly
 import { registerGlobalOptions } from './global-options';
 import { configureSpanishHelp, createProgramHeader, createProgramHelp } from './help';
 import { warnAboutIgnoredGlobalOptions } from './ignored-global-options';
+import { enableJsonHelp } from './json-help';
+import { rejectConflictingAliases } from './option-aliases';
 import { CLI_VERSION } from './version';
 
 export function createProgram(): Command {
@@ -49,6 +51,7 @@ export function createProgram(): Command {
   configureSpanishHelp(program);
   registerGlobalOptions(program);
   warnAboutIgnoredGlobalOptions(program);
+  rejectConflictingAliases(program);
 
   registerBillingShortcutCommands(program);
   registerBillingFamilyCommands(program);
@@ -71,6 +74,7 @@ export function createProgram(): Command {
   registerVoucherCheckCommand(program);
   registerStorybookCommand(program);
   configureCommandExits(program);
+  enableJsonHelp(program);
 
   program.addHelpText('beforeAll', ({ command }) => (command === program ? createProgramHeader() : ''));
   program.addHelpText('afterAll', ({ command }) => (command === program ? createProgramHelp() : ''));

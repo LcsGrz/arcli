@@ -622,8 +622,8 @@ describe('billing.command.parser', () => {
       /^Usá `--concepto` o un flag corto de concepto \(`--cs`, `--cp`, `--csp`\), pero no ambos\.$/,
     ],
     [
-      ['--iva-receptor', 'consumidor-final', '--ir', 'consumidor-final'],
-      /^Usá `--iva-receptor` o `--ir` para indicar IVA receptor, pero no ambos\.$/,
+      ['--iva-receptor', 'consumidor-final', '--ir', 'exento'],
+      /^`--iva-receptor` y `--ir` son el mismo dato y llegaron con valores distintos \("consumidor-final" y "exento"\): dejá uno\.$/,
     ],
     [
       ['--ir', 'consumidor-final', '--ir-cf'],
