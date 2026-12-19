@@ -14,9 +14,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Certificados:** un certificado que vence mañana dice "vence mañana" en todas las pantallas; antes "Certificados de ARCA" decía "vence hoy" y `config revisar`, "1 días" (#471).
 - **Datos locales:** un `-journal` viejo al lado de `clientes.db` se aparta al crearla, como en `comprobantes.db`, en vez de dejarla rota (#472).
 - **Asistente:** agregar o editar un cliente que no se puede guardar ya no pierde lo cargado: lo dice y deja corregir el dato (#473).
-- **Factura E:** `--guardar-cliente` con el CUIT del país ya no duplica al cliente guardado sin él: le suma el CUIT a ese (#482).
-- **Datos locales:** cambiar el país de un cliente del exterior sin `--cuit-pais` borra el CUIT del país anterior, con un aviso (#482).
-- **Asistente:** la lista de clientes muestra el país de uno del exterior igual que `arcli clientes`: `Exterior · Estados Unidos (212)` (#482).
+- **Consultas:** dos consultas a la vez sin ticket de ARCA (como al abrir el asistente) piden un solo login, y la segunda ya no falla (#474).
+- **Consultas:** un corte mientras se guarda el ticket de ARCA ya no lo deja roto: se escribe aparte y se reemplaza de una vez (#474).
 
 <details><summary>Detalle</summary>
 
@@ -24,9 +23,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 **Agregar o editar un cliente que falla.** Con un alias de otro cliente, un país o un CUIT del país que no valen, o el padrón que no responde, el asistente mostraba el error y volvía al menú Clientes, y había que cargar todo de nuevo. Ahora Editar vuelve a la lista con lo cambiado y el cursor en ese dato, y Agregar abre "¿Qué querés corregir?" con lo cargado. El error nombra el dato como se ve en pantalla ("el CUIT del país"), no el flag. `arcli clientes agregar` y `editar` no cambian.
 
-**Clientes del exterior con y sin CUIT del país.** Un cliente del exterior guardado sin CUIT del país y el mismo receptor emitido con `--cuit-pais` se reconocían en un solo sentido, y `--guardar-cliente` creaba otro cliente. Ahora el CUIT del país, como el domicilio, solo distingue si los dos lo tienen: es el mismo cliente, se le suma el CUIT que no tenía y el aviso lo dice. El asistente tampoco ofrece guardarlo de nuevo. Si los dos tienen CUIT del país y es distinto, siguen siendo dos clientes.
+**Un login por servicio.** ARCA rechaza un segundo login mientras el primero está vigente ("El CEE ya posee un TA valido"). Ahora las consultas que van a la vez al mismo servicio (facturación, padrón, constatación o exportación) esperan el mismo login, como ya pasaba en las tablas de la factura E; si falla, fallan con el mismo error y la siguiente lo vuelve a pedir.
 
-**Cambiar el país de un cliente.** El CUIT del país es de cada país: `arcli clientes editar --pais-destino` (y el asistente) dejaba el del país anterior. Ahora, si no se pasa `--cuit-pais` con el país nuevo, se borra y sale en `avisos`; en `--json`, `exterior.cuitPais` queda en `null`. Con el mismo país, por código o por nombre, no se borra nada, y el ID impositivo no cambia.
+**Tickets que no quedan a medias.** El ticket se escribe en un archivo temporal de la misma carpeta, solo para vos, y después reemplaza al anterior. Los tickets ya guardados siguen sirviendo.
 
 </details>
 

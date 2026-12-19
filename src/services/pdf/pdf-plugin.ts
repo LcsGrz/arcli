@@ -1,13 +1,13 @@
 import { spawn } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join, resolve, sep } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { errorText, withFilePath } from '../../lib/files/file-error';
 import { PDF_INSTALL_SUGGESTION, PdfError } from '../../modules/pdf/pdf.errors';
 import type { InvoicePdfData, InvoicePdfOptions } from '../../modules/pdf/pdf.types';
+import { renameWithRetry } from '../files/rename-with-retry';
 
 import { findDownloadedBrowser, findSystemBrowser } from './pdf-browser';
 
@@ -242,21 +242,7 @@ function describeDownloadFailure(result: ProcessResult): string {
 }
 
 /** En Windows, un antivirus que revisa lo recien instalado puede tenerlo tomado un momento (EPERM, EBUSY). */
-async function renameWithRetry(from: string, to: string, attempts = 10): Promise<void> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      renameSync(from, to);
-
-      return;
-    } catch (error) {
-      if (attempt >= attempts) {
-        throw error;
-      }
-
-      await delay(200);
-    }
-  }
-}
+const PLUGIN_RENAME = { attempts: 10, pauseMs: 200 } as const;
 
 export class PdfPlugin {
   private readonly env: NodeJS.ProcessEnv;
@@ -525,12 +511,12 @@ export class PdfPlugin {
     try {
       await new PdfPlugin({ ...this.options, path: this.stagingPath }).install(onStep, signal);
       this.removeFolder(this.previousPath);
-      await renameWithRetry(path, this.previousPath);
+      await renameWithRetry(path, this.previousPath, PLUGIN_RENAME);
 
       try {
-        await renameWithRetry(this.stagingPath, path);
+        await renameWithRetry(this.stagingPath, path, PLUGIN_RENAME);
       } catch (error) {
-        await renameWithRetry(this.previousPath, path);
+        await renameWithRetry(this.previousPath, path, PLUGIN_RENAME);
 
         throw error;
       }

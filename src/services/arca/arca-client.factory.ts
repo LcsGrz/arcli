@@ -4,7 +4,6 @@ import {
   ArcaServiceNames,
   AuthRepository,
   type Context,
-  FileSystemTicketStorage,
   type ITicketStoragePort,
   MemoryTicketStorage,
 } from '@arcasdk/core';
@@ -21,6 +20,8 @@ import { nodeLocalFiles } from '../files/local-files';
 import { systemClock } from '../time/system-clock';
 
 import { ArcaExportGateway, type WsfexAuthenticator } from './arca-export.gateway';
+import { fileTicketStorage } from './file-ticket-storage';
+import { installSharedLogin } from './shared-login';
 import { installSoapDeadlines } from './soap-deadline';
 import { avoidWeakDhe } from './tls';
 import { ArcaVoucherCheckGateway, WSCDC_SERVICE, type WscdcAuthenticator } from './wscdc/arca-voucher-check.gateway';
@@ -31,6 +32,7 @@ export type ArcaClient = Arca;
 function createArcaClient(context: Context): ArcaClient {
   avoidWeakDhe(context.production === true);
   installSoapDeadlines();
+  installSharedLogin();
 
   return new Arca(context);
 }
@@ -41,12 +43,13 @@ function createArcaClient(context: Context): ArcaClient {
  */
 function createAuthRepository(context: Context): AuthRepository {
   installSoapDeadlines();
+  installSharedLogin();
 
   const production = context.production ?? false;
   const ticketStorage =
     context.ticketStorage ??
     (context.ticketPath
-      ? new FileSystemTicketStorage({ cuit: context.cuit, production, ticketPath: context.ticketPath })
+      ? fileTicketStorage({ cuit: context.cuit, production, ticketPath: context.ticketPath })
       : new MemoryTicketStorage({ cuit: context.cuit, production }));
 
   return new AuthRepository({
@@ -76,27 +79,6 @@ function createWscdcAuthenticator(context: Context): WscdcAuthenticator {
   const auth = createAuthRepository(context);
 
   return async () => auth.getAuthParams(await auth.login(WSCDC_SERVICE as ArcaServiceName), context.cuit).Auth;
-}
-
-/** Los pedidos simultaneos comparten el login. Ni el ticket ni un error quedan guardados aca: el ticket, en su storage. */
-function shareLogin(authenticate: WsfexAuthenticator): WsfexAuthenticator {
-  let pending: ReturnType<WsfexAuthenticator> | undefined;
-
-  return () => {
-    pending ??= authenticate().finally(() => {
-      pending = undefined;
-    });
-
-    return pending;
-  };
-}
-
-/**
- * Si el cliente del SDK encuentra el ticket que pide el autenticador. Con `handleTicket` nadie lo guarda, y sin
- * `ticketPath` ni storage el SDK usa una carpeta propia: ahi el login previo de las lecturas seria uno de mas.
- */
-function sharesTicket(context: Context): boolean {
-  return !context.handleTicket && Boolean(context.ticketStorage ?? context.ticketPath);
 }
 
 export interface ArcaClientFactoryOptions {
@@ -150,13 +132,8 @@ export class ArcaClientFactory {
   ): ArcaExportGateway {
     const context = this.resolveExportContext(runtime);
 
-    const authenticate = shareLogin(createWsfexAuthenticator(context));
-
-    return new ArcaExportGateway(
-      createArcaClient(context),
-      authenticate,
-      sharesTicket(context) ? authenticate : undefined,
-    );
+    // El cliente y el autenticador guardan en el mismo almacenamiento: los logins a la vez de los dos son uno.
+    return new ArcaExportGateway(createArcaClient(context), createWsfexAuthenticator(context));
   }
 
   /**
@@ -196,7 +173,23 @@ export class ArcaClientFactory {
     });
   }
 
+  /**
+   * El almacenamiento de la fabrica, o el del perfil. Sin ninguno, los tickets van al `ticketPath` con
+   * `fileTicketStorage`, que no los deja a medias y es el mismo para todo cliente del perfil. Con `handleTicket` nadie
+   * los guarda: queda como estaba.
+   */
   private withTicketStorage(context: Context): Context {
-    return this.ticketStorage ? { ...context, ticketStorage: this.ticketStorage } : context;
+    const ticketStorage =
+      this.ticketStorage ??
+      context.ticketStorage ??
+      (context.ticketPath && !context.handleTicket
+        ? fileTicketStorage({
+            cuit: context.cuit,
+            production: context.production ?? false,
+            ticketPath: context.ticketPath,
+          })
+        : undefined);
+
+    return ticketStorage ? { ...context, ticketStorage } : context;
   }
 }
