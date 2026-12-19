@@ -75,7 +75,7 @@ export function scopedRuleValidator<I, C>(
 /**
  * `finalize` del asistente con las reglas: corre todas sobre la entrada final (`draft`; `undefined` si no hay entrada,
  * por ejemplo si se eligio la E) y, si una falla, vuelve al paso que escribe uno de sus campos con el texto de la
- * pregunta, tambien si se repite la respuesta (`blocking`): la vista previa la rechazaria con el texto del CLI.
+ * pregunta.
  */
 export function rulesFinalize<S, I, C>(options: {
   readonly rules: ReadonlyArray<Rule<I, C>>;
@@ -92,10 +92,7 @@ export function rulesFinalize<S, I, C>(options: {
     try {
       const found = findRuleFailure(options.rules, input, options.context(state));
 
-      // La vista previa corre las mismas reglas: lo que falla aca no se puede emitir, aunque se repita la respuesta.
-      return found
-        ? { blocking: true, field: found.rule.fields, message: found.failure.question ?? found.failure.message }
-        : undefined;
+      return found ? { field: found.rule.fields, message: found.failure.question ?? found.failure.message } : undefined;
     } catch (error) {
       // Un dato mal escrito no es de una regla: queda para la vista previa, con el texto del CLI.
       if (error instanceof InputValidationError) {

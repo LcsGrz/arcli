@@ -68,7 +68,6 @@ describe('A, B y C', () => {
 
     expect(finalize(invoice)).toBeUndefined();
     expect(finalize({ ...invoice, advanced: { ...PESOS, exemptAmount: 800, untaxedAmount: 300 } })).toEqual({
-      blocking: true,
       field: ['exemptAmount', 'untaxedAmount', 'totalAmount'],
       message: 'El importe exento más el no gravado no puede superar el monto total.',
     });
@@ -158,7 +157,6 @@ describe('notas', () => {
 
     expect(finalize({ ...periodNote, periodTo: '18/11/2026' })).toBeUndefined();
     expect(finalize(late)).toEqual({
-      blocking: true,
       field: ['billingDate', 'associatedPeriod.hasta'],
       message: expect.stringContaining('"Fecha del comprobante" de los opcionales'),
     });
@@ -180,7 +178,6 @@ describe('la E', () => {
       voucherDate: '16/11/2026',
     });
     expect(exportFinalize(() => EXPORT_ENV)(invoice)).toEqual({
-      blocking: true,
       field: ['paymentDate', 'voucherDate'],
       message:
         'La fecha de pago no puede ser anterior a la del comprobante (hoy): ARCA la rechaza (error 1674). Escribí una desde el 18/11/2026, o volvé y elegí una fecha del comprobante anterior en los opcionales.',
@@ -233,7 +230,6 @@ describe('la E', () => {
       today: TODAY,
     });
     expect(exportNoteFinalize(() => env)(note)).toEqual({
-      blocking: true,
       field: ['voucherDate'],
       message:
         'La fecha de la nota de crédito de exportación E (16/11/2026) no puede ser anterior a la de la factura de exportación E 00004-00000007 (17/11/2026).',
