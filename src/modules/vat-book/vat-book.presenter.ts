@@ -155,7 +155,7 @@ export function vatBookWarnings(summary: VatBookSummary): string[] {
       : []),
     ...summary.cambiados.map(
       ({ escrito, numero, original, puntoVenta, tipo }) =>
-        `En ${voucherLabel(tipo, puntoVenta, numero)}, el nombre del receptor se escribió "${escrito.trimEnd()}" (está guardado como "${original}").`,
+        `En ${voucherLabel(tipo, puntoVenta, numero)}, el nombre del receptor se escribió "${escrito}" (está guardado como "${original}").`,
     ),
   ];
 }

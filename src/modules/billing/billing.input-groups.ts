@@ -329,11 +329,9 @@ export function resolveFceFields(layers: BillingInputLayers) {
   const account =
     fceDefaults && accountRef !== undefined ? chosenBankAccount(accountRef, defaults.bankAccounts ?? []) : undefined;
   const writtenCbu = account ? undefined : written(layers, 'cbu');
-  // El alias del archivo es del CBU que trae, si trae uno.
+  // El alias del archivo es del CBU que trae, si trae uno. Con `file.cbu`, `writtenCbu` está (o la cuenta).
   const fileAlias =
-    file.cbu === undefined || isSameCbu(file.cbu, account?.cbu ?? writtenCbu ?? fceDefaults?.defaultCbu)
-      ? file.aliasCbu
-      : undefined;
+    file.cbu === undefined || isSameCbu(file.cbu, account?.cbu ?? writtenCbu) ? file.aliasCbu : undefined;
   const { habitualAccount } = layers;
   const choice = {
     alias: flags.aliasCbu ?? fileAlias,

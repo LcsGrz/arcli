@@ -58,6 +58,7 @@ export type VatBookUnrepresentableReason =
 /** Un texto que se escribió distinto de como está guardado: un carácter fuera de Latin-1, o cortado a 30. */
 interface VatBookNotice {
   readonly campo: 'nombre';
+  /** Como quedó escrito, sin espacios al final: el presentador lo muestra tal cual. */
   readonly escrito: string;
   readonly original: string;
 }
@@ -333,12 +334,13 @@ export function vatBookAmounts(record: StoredVoucherRecord): {
 
 /**
  * Campo 9: "deberá ser igual a la suma de todos los importes que componen el comprobante". Se suma lo que se escribe:
- * el neto y el impuesto de las filas de alícuotas, el no gravado, el exento y los tributos.
+ * el neto y el impuesto de las filas de alícuotas, el no gravado y el exento. Uno con tributos no llega acá
+ * (`con-tributos`).
  */
 function totalAddsUp(record: StoredVoucherRecord, rows: readonly AliquotRow[]): boolean {
   const parts = rows.reduce(
     (sum, row) => sum + row.baseCentavos + row.importeCentavos,
-    (record.noGravadoCentavos ?? 0) + (record.exentoCentavos ?? 0) + (record.tributosCentavos ?? 0),
+    (record.noGravadoCentavos ?? 0) + (record.exentoCentavos ?? 0),
   );
 
   return parts === record.totalCentavos;

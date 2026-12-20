@@ -101,6 +101,17 @@ describe('una tabla hija que falta en la base de comprobantes', () => {
     await expect(findSavedByCae(records(), SECOND.cae)).resolves.toMatchObject({ permisos: SECOND.permisos });
   });
 
+  // Si la primera escritura es la de una consulta, también avisa: si no, nadie se entera de que esa tabla se perdió.
+  it('consultar con la base sin la tabla la repone al guardar lo de ARCA y avisa cuál', async () => {
+    await without('permisos');
+
+    const { result } = await lookupFirst(firstFromArca());
+
+    expect(result.origin).toEqual({ kind: 'arca' });
+    expect(result.local).toMatchObject({ restoredTables: ['permisos'] });
+    await expect(findSavedByCae(records(), FIRST.cae)).resolves.toMatchObject({ permisos: FIRST.permisos });
+  });
+
   // Sin reponer el detalle, la consulta contestaba desde la base con la lista vacía, como si no tuviera.
   it('después, consultar uno guardado antes va a ARCA en vez de contestar sin sus permisos', async () => {
     await without('permisos');

@@ -354,6 +354,31 @@ describe('arcli libro-iva: la carpeta', () => {
   });
 });
 
+describe('arcli libro-iva: el orden de porTipo', () => {
+  it('por punto de venta y tipo, aunque la base los dé por tipo primero', async () => {
+    const series = [
+      { desde: 201, hasta: 201, puntoVenta: 3, tipo: 6 },
+      { desde: 50, hasta: 50, puntoVenta: 5, tipo: 1 },
+      { desde: 101, hasta: 101, puntoVenta: 3, tipo: 1 },
+    ];
+
+    await seed(
+      series.flatMap((serie) => [
+        voucher({ fecha: '2026-11-10', numero: serie.desde, puntoVenta: serie.puntoVenta, tipo: serie.tipo }),
+        ...neighbors(serie),
+      ]),
+    );
+
+    const book = json<VatBookJson>(await libroIva('--periodo', '11/2026', '--json'));
+
+    expect(book.comprobantes.porTipo.map(({ puntoVenta, tipo }) => [puntoVenta, tipo])).toEqual([
+      [3, 1],
+      [3, 6],
+      [5, 1],
+    ]);
+  });
+});
+
 describe('arcli libro-iva: para quién', () => {
   it('monotributo (emisor.condicionIva): VAT_BOOK_NOT_APPLICABLE, con la RG 4597 y arcli monotributo, sin escribir', async () => {
     await seedCompleteNovember();
@@ -365,6 +390,17 @@ describe('arcli libro-iva: para quién', () => {
     expect(error.codigo).toBe('VAT_BOOK_NOT_APPLICABLE');
     expect(`${error.error} ${error.sugerencia}`).toContain('RG 4597');
     expect(`${error.error} ${error.sugerencia}`).toContain('arcli monotributo');
+    expect(writtenEntries()).toEqual([]);
+  });
+
+  it('sujeto exento: VAT_BOOK_NOT_APPLICABLE, con la sugerencia de traerlos desde ARCA en el Portal IVA', async () => {
+    await seedCompleteNovember();
+    expect((await runCli('config', 'establecer', 'emisor.condicionIva', 'sujeto-exento')).code).toBe(0);
+
+    const error = jsonError(await libroIva('--periodo', '11/2026', '--json'));
+
+    expect(error.codigo).toBe('VAT_BOOK_NOT_APPLICABLE');
+    expect(error.sugerencia).toContain('Importar desde ARCA');
     expect(writtenEntries()).toEqual([]);
   });
 

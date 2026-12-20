@@ -1165,10 +1165,13 @@ describe('billing.service', () => {
       ]);
     });
 
+    // Sin cuentas guardadas, el error lleva a `--cbu` o a guardar una, no a "ninguna de las cuentas guardadas".
     it('requires the CBU on FCE invoices', () => {
       expect(() =>
         new BillingService({ clock: systemClock }).buildVoucherPayload(fceInvoice({ cbu: undefined }), createRuntime()),
-      ).toThrow(/requiere el CBU del emisor/);
+      ).toThrow(
+        'requiere el CBU del emisor. Usá `--cbu` o configuralo con `arcli config establecer cuenta <CBU> [ALIAS]`.',
+      );
     });
 
     it('rejects --anulacion on FCE invoices', () => {

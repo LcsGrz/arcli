@@ -7,7 +7,13 @@ import {
 import { LONGEST_BILLING_DAYS_BEFORE } from '../billing/billing.rules';
 import { EXPORT_DATE_WINDOW_DAYS } from '../export/export.dates';
 import { fetchRangeCommand } from '../vouchers/voucher-fetch-command';
-import type { LastNumber, PeriodBoundary, VoucherNumber, VoucherPeriod } from '../vouchers/voucher-record-store';
+import type {
+  LastNumber,
+  PeriodBoundary,
+  PeriodNeighbor,
+  VoucherNumber,
+  VoucherPeriod,
+} from '../vouchers/voucher-record-store';
 
 import {
   chainCandidates,
@@ -190,7 +196,7 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
       tipo,
     }));
   const revisado = series.map(({ puntoVenta, tipo }) => ({ puntoVenta, tipo }));
-  const outOfOrder = series.flatMap(outOfOrderExample);
+  const outOfOrder = series.flatMap((facts) => outOfOrderExample(facts, input.periodo));
   const desordenadas = outOfOrder.length > 0 ? { desordenadas: outOfOrder } : {};
 
   if (huecos.length === 0 && bordes.length === 0 && sinDetalle.length === 0 && sinRevisar.length === 0) {
@@ -256,8 +262,12 @@ export function exportLookups(
       const numeros = [
         ...new Set([
           ...gaps,
-          ...(chains.back ? chainLookup(chains.back, 'back', facts.searched) : []),
-          ...(chains.forward ? chainLookup(chains.forward, 'forward', facts.searched, latest) : []),
+          ...(chains
+            ? [
+                ...chainLookup(chains.back, 'back', facts.searched),
+                ...chainLookup(chains.forward, 'forward', facts.searched, latest),
+              ]
+            : []),
         ]),
       ];
 
@@ -269,11 +279,12 @@ export function exportLookups(
 /**
  * Las dos cadenas de una E: hacia atrás desde el anterior al primero del mes y hacia adelante desde el siguiente al
  * último. Sin comprobantes en el mes, desde el último guardado antes del mes (o, sin ese, desde el primero después).
+ * Sin nada de eso, ninguna.
  */
 function exportChains(
   facts: SeriesFacts,
   reach: ExportReach,
-): { readonly back?: ChainEnd; readonly forward?: ChainEnd } {
+): { readonly back: ChainEnd; readonly forward: ChainEnd } | undefined {
   const first = facts.numbers[0];
   const last = facts.numbers.at(-1);
   const { next, previous } = facts.boundary ?? {};
@@ -291,30 +302,30 @@ function exportChains(
 
   return next
     ? { back: walkBack(facts.stored, next.numero - 1, reach), forward: walkForward(facts.stored, next.numero, reach) }
-    : {};
+    : undefined;
 }
 
-/** Un par que muestra que la numeración no sigue las fechas; nada si la sigue. */
-function outOfOrderExample(facts: SeriesFacts): OutOfOrderSeries[] {
-  if (!isOutOfOrder(facts)) {
+/**
+ * Un par que muestra que la numeración no sigue las fechas; nada si la sigue. El de afuera con fecha antes del mes va
+ * con el mayor del mes que no lo supera; con fecha después, con el menor que no queda debajo.
+ */
+function outOfOrderExample(facts: SeriesFacts, { hasta }: VatBookPeriod): OutOfOrderSeries[] {
+  const crossing = crossingNeighbor(facts);
+
+  if (!crossing) {
     return [];
   }
 
   const first = facts.numbers[0] ?? 0;
   const last = facts.numbers.at(-1) ?? 0;
-  const { next, previous } = facts.boundary ?? {};
   const filled = [...facts.outside.entries()]
     .filter(([numero]) => facts.fillers.has(numero) && numero > first && numero < last)
     .map(([numero, fecha]) => ({ fecha, numero }));
-  const fuera =
-    filled[0] ?? (previous && previous.numero >= first ? previous : next && next.numero <= last ? next : undefined);
-
-  if (!fuera) {
-    return [];
-  }
-
-  const below = facts.numbers.filter((numero) => numero < fuera.numero).at(-1);
-  const near = below ?? facts.numbers.find((numero) => numero > fuera.numero) ?? first;
+  const fuera = filled[0] ?? crossing;
+  const near =
+    fuera.fecha > hasta
+      ? (facts.numbers.find((numero) => numero >= fuera.numero) ?? last)
+      : (facts.numbers.findLast((numero) => numero <= fuera.numero) ?? first);
 
   return [
     {
@@ -331,18 +342,24 @@ function outOfOrderExample(facts: SeriesFacts): OutOfOrderSeries[] {
  * siguiente, uno menor o igual al último. Pasa cuando ARCA reinicia la homologación en testing (los números vuelven a
  * empezar) y en WSFEX, que deja fechar unos días antes que el anterior (error 1500).
  */
-function isOutOfOrder({ boundary, numbers }: SeriesFacts): boolean {
+function isOutOfOrder(facts: SeriesFacts): boolean {
+  return crossingNeighbor(facts) !== undefined;
+}
+
+/** El vecino del mes que cruza la numeración: el anterior si su número no es menor al primero, si no el siguiente. */
+function crossingNeighbor({ boundary, numbers }: SeriesFacts): PeriodNeighbor | undefined {
   const first = numbers[0];
   const last = numbers.at(-1);
 
   if (first === undefined || last === undefined) {
-    return false;
+    return undefined;
   }
 
-  return (
-    (boundary?.previous !== undefined && boundary.previous.numero >= first) ||
-    (boundary?.next !== undefined && boundary.next.numero <= last)
-  );
+  if (boundary?.previous !== undefined && boundary.previous.numero >= first) {
+    return boundary.previous;
+  }
+
+  return boundary?.next !== undefined && boundary.next.numero <= last ? boundary.next : undefined;
 }
 
 /** Cada tipo y punto de venta conocido, por punto de venta y tipo, con sus números del mes ordenados y sin repetir. */
@@ -503,14 +520,14 @@ function exportEdgesOf(
   const hasMonth = numbers.length > 0;
   const latest = lastNumber !== undefined && isAfterLastEmission(lastNumber) ? lastNumber.numero : undefined;
 
-  if (!chains.back && !chains.forward) {
+  if (!chains) {
     // Solo un último de ARCA: confirma un mes sin comprobantes si dice que no hubo ninguno.
     return latest === 0 ? [] : [{ ...series, comando: recentCommand(series), lado: 'mes' }];
   }
 
   const edges: VatBookEdge[] = [];
 
-  if (chains.back?.kind === 'missing') {
+  if (chains.back.kind === 'missing') {
     edges.push({
       ...series,
       comando: consultCommand(tipo, chains.back.numero, puntoVenta),
@@ -521,19 +538,21 @@ function exportEdgesOf(
   const forward = chains.forward;
   const lado = hasMonth ? 'fin' : 'mes';
 
-  // Lo guardado llega hasta forward.numero - 1: ARCA tiene que decir justo ese. Uno menor (una homologación reiniciada
-  // en testing) no confirma nada, y sin uno, hay que preguntarlo.
-  if (forward?.kind === 'missing' && (latest === undefined || latest < forward.numero - 1)) {
-    edges.push({ ...series, comando: recentCommand(series), lado });
-  } else if (forward?.kind === 'missing' && latest !== undefined && latest >= forward.numero) {
-    // ARCA dijo un último más allá de lo guardado: hay que traer de ahí en adelante.
-    const shortcut = vatBookShortcut(tipo);
+  if (forward.kind === 'missing') {
+    // Lo guardado llega hasta forward.numero - 1: ARCA tiene que decir justo ese. Uno menor (una homologación
+    // reiniciada en testing) no confirma nada, y sin uno, hay que preguntarlo.
+    if (latest === undefined || latest < forward.numero - 1) {
+      edges.push({ ...series, comando: recentCommand(series), lado });
+    } else if (latest >= forward.numero) {
+      // ARCA dijo un último más allá de lo guardado: hay que traer de ahí en adelante.
+      const shortcut = vatBookShortcut(tipo);
 
-    edges.push({
-      ...series,
-      comando: fetchRangeCommand({ from: forward.numero, latest, pointOfSale: puntoVenta, shortcut }),
-      lado,
-    });
+      edges.push({
+        ...series,
+        comando: fetchRangeCommand({ from: forward.numero, latest, pointOfSale: puntoVenta, shortcut }),
+        lado,
+      });
+    }
   }
 
   return edges;

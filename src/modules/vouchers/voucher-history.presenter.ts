@@ -153,11 +153,18 @@ interface PickerLayout {
   readonly total: number;
 }
 
+/** Sin CAE ni fecha: la que queda si ninguna entra. */
+const NARROWEST_LAYOUT: PickerLayout = {
+  cells: (column) => [column.number, column.receiver, column.total],
+  receiver: 1,
+  total: 2,
+};
+
 /** De la más completa a la más angosta: primero sale el CAE y después la fecha; el número y el total quedan siempre. */
 const PICKER_LAYOUTS: readonly PickerLayout[] = [
   { cells: (column) => [column.number, column.date, column.receiver, column.total, column.cae], receiver: 2, total: 3 },
   { cells: (column) => [column.number, column.date, column.receiver, column.total], receiver: 2, total: 3 },
-  { cells: (column) => [column.number, column.receiver, column.total], receiver: 1, total: 2 },
+  NARROWEST_LAYOUT,
 ];
 
 /** Si en `width` el receptor entra entero o con al menos `MIN_PICKER_RECEIVER_WIDTH` columnas. */
@@ -187,12 +194,7 @@ export function alignVoucherPickerRows(
   const layout =
     PICKER_LAYOUTS.find(
       ({ cells, receiver }) => width === undefined || receiverFits(columns.map(cells), receiver, separator, width),
-    ) ?? PICKER_LAYOUTS[PICKER_LAYOUTS.length - 1];
-
-  if (!layout) {
-    return [];
-  }
-
+    ) ?? NARROWEST_LAYOUT;
   const align = Array.from({ length: 5 }, (_, column) => (column === layout.total ? 'end' : 'start'));
 
   return alignCells(columns.map(layout.cells), {
