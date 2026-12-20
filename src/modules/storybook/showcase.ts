@@ -1043,7 +1043,6 @@ export interface StorybookAppScenes {
   readonly comprobantes?: readonly string[];
 }
 
-/** El storybook completo o una escena; `version`, la de arcli, va debajo del logo como en la ayuda. */
 /** El orden de las escenas en la salida completa y en la vista de a una de `arcli storybook`. */
 export const STORYBOOK_SCENE_ORDER: readonly StorybookScene[] = [
   'colores',
@@ -1060,6 +1059,7 @@ export const STORYBOOK_SCENE_ORDER: readonly StorybookScene[] = [
   'errores',
 ];
 
+/** El storybook completo o una escena; `version`, la de arcli, va debajo del logo como en la ayuda. */
 export function renderStorybookShowcase(
   scene?: StorybookScene,
   version?: string,

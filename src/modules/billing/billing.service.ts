@@ -84,10 +84,6 @@ export class BillingService {
   }
 
   /**
-   * Completa la cotizacion oficial en moneda extranjera sin --cm: con --misma-moneda es obligatoria y sin ella es el
-   * default. Se resuelve antes de la vista previa para que el preview muestre el valor que se va a enviar.
-   */
-  /**
    * Una moneda que ARCLI no conoce se busca en la tabla de WSFEv1 antes de pedir su cotizacion: si no esta, es error
    * de entrada (10037). Las de `ARCA_CURRENCIES` no se consultan. Si la tabla no se puede leer, sigue: decide ARCA.
    */

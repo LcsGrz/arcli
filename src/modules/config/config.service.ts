@@ -54,10 +54,6 @@ import { configFilePath, type ConfigStore, type StoredConfig } from './config-st
 import { withUnknownKeys } from './config-unknown-keys';
 import { parseConfigValue } from './config-value-parser';
 
-/**
- * Claves guardadas que se borran al cambiar o borrar la clave publica: la deprecada no puede quedar en el archivo
- * con otro valor, porque se seguiria leyendo si se borra la nueva.
- */
 /** Las claves con la ruta de una clave privada: al guardarlas se avisa si otros usuarios la pueden leer. */
 const PRIVATE_KEY_PATH_KEYS: ReadonlySet<CanonicalConfigKey> = new Set([
   'exportacion.key.produccion',
@@ -66,6 +62,10 @@ const PRIVATE_KEY_PATH_KEYS: ReadonlySet<CanonicalConfigKey> = new Set([
   'key.testing',
 ]);
 
+/**
+ * Claves guardadas que se borran al cambiar o borrar la clave publica: la deprecada no puede quedar en el archivo
+ * con otro valor, porque se seguiria leyendo si se borra la nueva.
+ */
 const LEGACY_STORED_KEYS: Partial<Record<AccountStoredKey | ConfigPublicKey, readonly string[]>> = {
   filasPorLista: ['comprobantesPorLista'],
 };

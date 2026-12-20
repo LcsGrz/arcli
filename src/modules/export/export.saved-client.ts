@@ -157,7 +157,6 @@ function writtenReceiver(
   return { address: flagAddress ?? fileAddress, name: flagName ?? fileName, warnings };
 }
 
-/** Lo del receptor que el comprobante de `--cargar` puede traer por su cuenta. */
 /**
  * Un cliente guardado y un nombre propio en `--cargar` (`receptorNombre`, o `cliente` como nombre con `--cliente` en la
  * línea) son dos receptores, como el documento en A, B y C. El domicilio y el ID impositivo del archivo, en cambio,

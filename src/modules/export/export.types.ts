@@ -373,7 +373,6 @@ export interface ExportAssociatedVoucherInput {
   readonly shortcut?: string;
 }
 
-/** Lo que llega de los flags o del JSON de `--cargar`; sin defaults de config todavia. */
 /** El país del cliente guardado y qué datos de ese país salieron de él (no se escribieron). */
 export interface ExportSavedClientCountry {
   readonly code: number;
@@ -400,6 +399,7 @@ export function withoutOtherCountryData(input: ExportVoucherInput, destinationCo
   };
 }
 
+/** Lo que llega de los flags o del JSON de `--cargar`; sin defaults de config todavia. */
 export interface ExportVoucherInput {
   /** Codigo de la tabla de actividades de WSFEX; sin flag sale de `exportacion.actividad`. */
   readonly activity?: number;

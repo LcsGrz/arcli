@@ -37,8 +37,11 @@ const scalar = (field: keyof VoucherRecord, column: string, kind: ColumnKind, ow
   owner,
 });
 
-/** Las columnas de `comprobantes` que se completan; las de identidad (CAE, número, servicio, fuente) no cambian. */
-/** @internal Exportada para voucher-record-read.ts. */
+/**
+ * Las columnas de `comprobantes` que se completan; las de identidad (CAE, número, servicio, fuente) no cambian.
+ *
+ * @internal Exportada para voucher-record-read.ts.
+ */
 export const SCALAR_COLUMNS: readonly ScalarColumn[] = [
   scalar('fecha', 'fecha', 'text'),
   scalar('totalCentavos', 'total_centavos', 'int'),
@@ -256,8 +259,11 @@ export function decode(row: Readonly<Record<string, unknown>>, column: string, k
   return value;
 }
 
-/** Solo las claves con valor: lo que no se sabe no aparece (ni en `undefined`). */
-/** @internal Exportada para voucher-record-read.ts. */
+/**
+ * Solo las claves con valor: lo que no se sabe no aparece (ni en `undefined`).
+ *
+ * @internal Exportada para voucher-record-read.ts.
+ */
 export function compact(entries: ReadonlyArray<readonly [string, unknown]>): Record<string, unknown> {
   return Object.fromEntries(entries.filter(([, value]) => value !== undefined));
 }

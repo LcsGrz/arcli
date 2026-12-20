@@ -144,8 +144,10 @@ export function listBackupFiles(target: BackupTarget): BackupFile[] {
     .map(({ createdAt, day, kind, path, sizeBytes }) => ({ createdAt, day, kind, path, sizeBytes }));
 }
 
-/** Borra sin fallar: la retención nunca hace fallar un guardado. */
-/** Deja las `KEPT_BACKUPS[kind]` más nuevas de ese tipo; las del otro tipo no se tocan. */
+/**
+ * Deja las `KEPT_BACKUPS[kind]` más nuevas de ese tipo; las del otro tipo no se tocan. Borra sin fallar: la retención
+ * nunca hace fallar un guardado.
+ */
 function pruneBackups(
   target: BackupTarget,
   kind: BackupKind,

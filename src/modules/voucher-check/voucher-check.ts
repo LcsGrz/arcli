@@ -382,7 +382,6 @@ export function assertTotalFormat(total: number): void {
   }
 }
 
-/** El QR ya trae todo; acá van los límites de WSCDC que su especificación no pone, y el receptor que pide el tipo. */
 /** Qué hacer si al QR le falta el receptor: el comando nombra los flags (`message`) y la pregunta del asistente no. */
 const QR_WITHOUT_RECEIVER_NEXT = {
   message:
