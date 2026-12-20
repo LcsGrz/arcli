@@ -4,6 +4,13 @@
     "noEmit": true,
     "rootDir": "."
   },
-  "include": ["src/**/*", "scripts/**/*.ts", "scripts/**/*.mts"],
-  "exclude": ["node_modules"]
+  "include": [
+    "src/**/*",
+    "scripts/**/*.ts",
+    "scripts/**/*.mts",
+    "packages/*/src/**/*"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
 }

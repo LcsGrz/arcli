@@ -19,11 +19,11 @@
     "README.md"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
-    "build": "tsc --project tsconfig.json",
-    "test": "tsc --project tsconfig.json && node --test test/*.prueba.mjs",
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.json",
+    "test": "vitest run --root ../.. packages/pdf",
     "ejemplo": "tsc --project tsconfig.json && node scripts/ejemplo.mjs"
   },
   "dependencies": {
@@ -31,7 +31,7 @@
     "qrcode-generator": "2.0.4"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
+    "@types/node": "22.20.7",
     "@types/pdfkit": "0.17.7",
     "typescript": "6.0.3"
   }

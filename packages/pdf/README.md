@@ -21,10 +21,11 @@ const pdf = await generateInvoicePdf(data, { copies: ['ORIGINAL', 'DUPLICADO'], 
 
 ## Desarrollo
 
-Paquete aislado: tiene sus dependencias y su `package-lock.json`, y no es un workspace de la raíz.
+Es un workspace de bun del repo de ARCLI: `bun install` en la raíz instala sus dependencias, `bun run typecheck`,
+`bun run lint` y `bun run test` lo incluyen, y `bun run build` lo compila antes que ARCLI.
 
 ```sh
-npm ci
-npm test                                   # compila y corre test/*.prueba.mjs con node:test
-node scripts/ejemplo.mjs salida.pdf        # una factura C de ejemplo, con tiempos
+bun run build                              # dist/ con los tipos
+bun run test                               # sus pruebas, con el vitest de la raíz
+bun run ejemplo salida.pdf                 # una factura C de ejemplo, con tiempos
 ```

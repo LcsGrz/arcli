@@ -54,7 +54,19 @@ export const LICENCIAS_PERMITIDAS = new Set([
  *
  * node-forge ("(BSD-3-Clause OR GPL-2.0)") no necesita excepción: se usa bajo BSD-3-Clause y el OR ya lo acepta.
  */
-export const EXCEPCIONES = new Map();
+export const EXCEPCIONES = new Map([
+  [
+    '@expo-google-fonts/arimo',
+    {
+      // El código del paquete es MIT; los TTF de Arimo, OFL-1.1. Trae la fuente completa (latin-ext incluido) en un
+      // archivo por estilo, que es lo que necesita PDFKit para incrustarla.
+      licencia: 'MIT AND OFL-1.1',
+      fecha: '2026-12-20',
+      motivo:
+        'La fuente Arimo, que @arcli/pdf incrusta en los PDF. La OFL permite redistribuirla y embeberla en documentos; solo prohíbe venderla sola y usar su nombre en una versión modificada.',
+    },
+  ],
+]);
 
 /** Separa una expresión SPDX en identificadores, operadores y paréntesis. */
 function tokens(expresion) {

@@ -157,6 +157,12 @@ describe('licenciasRechazadas', () => {
     expect(licenciasRechazadas([componente('raro', 'GPL-3.0-only')], excepciones)).toHaveLength(1);
     expect(licenciasRechazadas([componente('otro', 'LGPL-3.0-only')], excepciones)).toHaveLength(1);
   });
+
+  it('la OFL-1.1 se acepta solo en la fuente Arimo de @arcli/pdf', () => {
+    expect(licenciasRechazadas([componente('@expo-google-fonts/arimo', 'MIT AND OFL-1.1')])).toEqual([]);
+    expect(licenciasRechazadas([componente('@expo-google-fonts/arimo', 'OFL-1.1')])).toHaveLength(1);
+    expect(licenciasRechazadas([componente('@expo-google-fonts/otra', 'MIT AND OFL-1.1')])).toHaveLength(1);
+  });
 });
 
 describe('sbomDeProduccion', () => {

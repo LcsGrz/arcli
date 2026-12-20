@@ -57,7 +57,7 @@ export function formatDocument(number: string): string {
 }
 
 /** 1234567.891 -> "1.234.567,89" */
-export function formatNumber(value: number): string {
+function formatNumber(value: number): string {
   const [integer = '0', decimals = '00'] = value.toFixed(2).split('.');
 
   return `${integer.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${decimals}`;

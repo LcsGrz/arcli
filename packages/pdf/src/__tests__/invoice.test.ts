@@ -1,13 +1,12 @@
-// Pruebas del paquete con node:test, sobre dist/ (`npm test` compila antes). No se llaman *.test.* para que el vitest
-// de la raíz no las tome: este paquete tiene sus propias dependencias.
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 
-import { buildArcaQrUrl, generateInvoicePdf } from '../dist/index.js';
-import { amountToWords, formatMoney } from '../dist/format.js';
-import { qrMatrix } from '../dist/qr.js';
+import { amountToWords, formatMoney } from '../format.js';
+import { buildArcaQrUrl, generateInvoicePdf } from '../index.js';
+import { qrMatrix } from '../qr.js';
+import type { InvoicePdfData } from '../types.js';
 
-const FACTURA_C = {
+const FACTURA_C: InvoicePdfData = {
   cae: '86451064378488',
   caeFechaVencimiento: '20261118',
   cbteDesde: 118,
@@ -38,11 +37,11 @@ const FACTURA_C = {
   },
 };
 
-function qrJson(url) {
+function qrJson(url: string): Record<string, unknown> {
   return JSON.parse(Buffer.from(new URL(url).searchParams.get('p') ?? '', 'base64').toString('utf8'));
 }
 
-function pageCount(pdf) {
+function pageCount(pdf: Buffer): number {
   return pdf.toString('latin1').match(/\/Type \/Page\b/g)?.length ?? 0;
 }
 
@@ -83,8 +82,8 @@ describe('QR', () => {
   it('arma una matriz cuadrada con los patrones de posición', () => {
     const matrix = qrMatrix(buildArcaQrUrl(FACTURA_C));
 
-    assert.equal(matrix.length, matrix[0].length);
-    assert.deepEqual(matrix[0].slice(0, 7), Array(7).fill(true));
+    assert.equal(matrix.length, matrix[0]?.length);
+    assert.deepEqual(matrix[0]?.slice(0, 7), Array(7).fill(true));
   });
 });
 
