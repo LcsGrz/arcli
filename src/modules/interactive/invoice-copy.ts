@@ -2,6 +2,7 @@ import Big from 'big.js';
 
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { conceptFromCode, ivaRateFromId } from '../billing/arca-codes';
+import { isForeignCurrency } from '../billing/billing.currency';
 import { FCE_OPTIONAL_IDS } from '../billing/billing.fce';
 import type {
   BillingConcept,
@@ -61,7 +62,7 @@ function copyIvaRateAmounts(invoice: IssuedVoucher): IvaRateAmounts | undefined 
  */
 export function copyInvoiceAmounts(invoice: IssuedVoucher, letter: VoucherKindDefinition['letter']): InvoiceCopy {
   const currencyCode = invoice.currency ?? ARCA_LOCAL_CURRENCY_CODE;
-  const foreign = currencyCode !== ARCA_LOCAL_CURRENCY_CODE;
+  const foreign = isForeignCurrency({ currencyCode });
   const withIva = discriminatesIva(letter);
   // Con varias alicuotas en el detalle, las suyas: neto/IVA puede parecer otra tasa (1.000 al 21% y 1.000 al 0% dan
   // 10,5%). La deduccion queda para una sola.
@@ -179,7 +180,7 @@ export function copiedInvoiceNotice(invoice: IssuedVoucher, voucherKind: Voucher
     ...(ivaRate ? ['la alícuota'] : ivaRateAmounts ? ['las alícuotas'] : []),
     ...(limitation ? [] : exemptLabels(exemptAmount, untaxedAmount)),
   ];
-  const renewed = currencyCode === ARCA_LOCAL_CURRENCY_CODE ? 'Las fechas' : 'Las fechas y la cotización';
+  const renewed = isForeignCurrency({ currencyCode }) ? 'Las fechas y la cotización' : 'Las fechas';
 
   return `Se copian ${joinWithAnd(copied)}. ${renewed} son nuevas.`;
 }

@@ -1,3 +1,5 @@
+import { dayMonthYearToArcaDate } from '../../lib/dates/arca-date';
+
 import {
   checkMonotributoTable,
   type MonotributoCategory,
@@ -90,7 +92,7 @@ function readValidFrom(text: string): string | undefined {
   // Los tres grupos son obligatorios en la regex: los defaults '' nunca se usan, solo le dicen al tipo que hay string.
   const [, day = '', month = '', year = ''] = match;
 
-  return `${year}${month.padStart(2, '0')}${day.padStart(2, '0')}`;
+  return dayMonthYearToArcaDate(day, month, year);
 }
 
 function readCategory(cells: readonly string[]): MonotributoCategory | string {

@@ -19,6 +19,7 @@ import { openConfigService } from '../config-service';
 import { confirmOrThrow } from '../confirm-below';
 import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp } from '../help';
+import { isInteractiveTerminal } from '../interactive-terminal';
 
 interface CertificateCommandOptions {
   readonly alias?: string;
@@ -119,7 +120,7 @@ export function registerCertificateCommand(program: Command): void {
         const imported = await importWithConfirmation(
           service,
           { content, environment: requestedEnvironment(command), replace: options.reemplazar === true },
-          !json && Boolean(process.stdin.isTTY && process.stdout.isTTY),
+          !json && isInteractiveTerminal(),
         );
 
         writeCommandOutput(json, {

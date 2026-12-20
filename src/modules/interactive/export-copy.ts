@@ -1,4 +1,4 @@
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
+import { isForeignCurrency } from '../billing/billing.currency';
 import { isAmountOnlyUnit, sumExportItems } from '../export/export.items';
 import {
   DEFAULT_EXPORT_LANGUAGE,
@@ -98,7 +98,7 @@ export function copyExportItems(voucher: Pick<ExportIssuedVoucher, 'items' | 'to
  */
 export function copyExportInvoice(original: ExportIssuedVoucher, defaultCountryCuit?: number): ExportInvoiceCopy {
   const { limitation } = copyExportItems(original);
-  const inPesos = original.currencyCode.trim().toUpperCase() === ARCA_LOCAL_CURRENCY_CODE;
+  const inPesos = !isForeignCurrency(original);
 
   return {
     input: {

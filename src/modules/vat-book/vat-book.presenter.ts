@@ -7,6 +7,7 @@ import {
 import { MONTH_NAMES } from '../../lib/dates/periods';
 import { AppError } from '../../lib/errors/app-error';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
+import { joinWithAnd } from '../../lib/text/join-with-and';
 import { attentionPanel } from '../../ui/components';
 import { formatVoucherLabel, formatVoucherPlural } from '../billing/voucher-names';
 import type { ArcliEnvironment } from '../config/config.schemas';
@@ -86,10 +87,6 @@ function seriesList(series: readonly VatBookSeries[]): string {
     ),
     ', y ',
   );
-}
-
-function joinWithAnd(items: readonly string[], lastSeparator = ' y '): string {
-  return items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')}${lastSeparator}${items.at(-1) ?? ''}`;
 }
 
 // --- Avisos -----------------------------------------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 import { AppError } from '../../lib/errors/app-error';
+import { lowerFirst } from '../../lib/text/title-case';
 import { toLocalDataAppError } from '../local-data/local-data-app-errors';
 import { describeBackupFailure, type LocalSaveNotice, recoveryText } from '../local-data/local-save.presenter';
 
@@ -148,10 +149,6 @@ export function hasSavedClientProblem(outcome: SavedClientOutcome): boolean {
 /** `fc 43: ` en un aviso de un comprobante del lote; sin número, nada. */
 function voucherPrefix({ voucherKind, voucherNumber }: SavedClientOutcome): string {
   return voucherKind && voucherNumber !== undefined ? `${voucherKind.shortcut} ${voucherNumber}: ` : '';
-}
-
-function lowerFirst(text: string): string {
-  return `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
 }
 
 /**

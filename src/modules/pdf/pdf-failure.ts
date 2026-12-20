@@ -1,5 +1,5 @@
 import { AppError } from '../../lib/errors/app-error';
-import { describeFileError } from '../../lib/files/file-error';
+import { describeFileError, errorText } from '../../lib/files/file-error';
 
 import { PdfError } from './pdf.errors';
 import type { PdfOutcome } from './pdf.types';
@@ -19,7 +19,5 @@ export function toPdfFailure(error: unknown): Extract<PdfOutcome, { error: unkno
     return { error: { code: 'PDF_GENERATION_ERROR', ...fileError } };
   }
 
-  return {
-    error: { code: 'PDF_GENERATION_ERROR', message: error instanceof Error ? error.message : String(error) },
-  };
+  return { error: { code: 'PDF_GENERATION_ERROR', message: errorText(error) } };
 }

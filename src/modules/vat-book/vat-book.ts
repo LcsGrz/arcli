@@ -1,6 +1,6 @@
 import { AppError } from '../../lib/errors/app-error';
 import { centsInPesos, partsInPesos } from '../../lib/numbers/pesos';
-import { isMonotributoIvaCondition } from '../billing/arca-codes';
+import { documentTypeFromCode, isMonotributoIvaCondition } from '../billing/arca-codes';
 import type { BillingIvaCondition } from '../billing/billing.schemas';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import type { ArcliEnvironment } from '../config/config.schemas';
@@ -307,13 +307,6 @@ async function withClientName(
 /** Lo que hay que reemplazar en los comandos sugeridos: el nombre no lo sabe ARCLI. */
 const NAME_PLACEHOLDER = '"<nombre>"';
 
-/** El flag de `arcli clientes agregar` para cada tipo de documento (códigos de WSFE: 80 CUIT, 86 CUIL, 96 DNI). */
-const CLIENT_DOCUMENT_FLAGS: ReadonlyMap<number, string> = new Map([
-  [80, '--cuit'],
-  [86, '--cuil'],
-  [96, '--dni'],
-]);
-
 /** Un no representable con su comando, si hay uno que lo arregle. */
 function unrepresentableEntry(
   entry: VoucherNumber & { readonly motivo: VatBookUnrepresentableReason },
@@ -325,7 +318,9 @@ function unrepresentableEntry(
     ({ numero, puntoVenta, tipo }) => numero === entry.numero && puntoVenta === entry.puntoVenta && tipo === entry.tipo,
   );
   const document = record?.receptorNumeroDocumento;
-  const flag = CLIENT_DOCUMENT_FLAGS.get(record?.receptorTipoDocumento ?? 0);
+  // El flag de `arcli clientes agregar` para el documento: `--cuit`, `--cuil` o `--dni`.
+  const documentType = documentTypeFromCode(record?.receptorTipoDocumento ?? 0);
+  const flag = documentType && documentType !== 'consumidor-final' ? `--${documentType}` : undefined;
 
   // clientes.db es la misma para los dos entornos: los comandos de clientes no llevan `--testing`. Sin `--nombre`,
   // `clientes agregar` lo guardaría sin nombre (fuera de producción no lo completa del padrón) y el libro lo volvería

@@ -1,5 +1,5 @@
 import { InputValidationError } from '../../lib/errors/app-error';
-import { lowerFirst } from '../../lib/text/title-case';
+import { lowerFirst, upperFirst } from '../../lib/text/title-case';
 import {
   type BillingHabitual,
   billingHabitualFor,
@@ -108,7 +108,7 @@ function assertOneReceiver(layers: Pick<BillingInputLayers, 'file' | 'flags'>, r
     const flag = DOCUMENT_FLAGS[flags.tipoDocumento?.trim().toLowerCase() ?? ''] ?? 'el documento de los flags';
 
     throw new InputValidationError(
-      `${capitalize(refText(ref))} y ${flag} son dos receptores: el cliente guardado ya trae su documento.`,
+      `${upperFirst(refText(ref))} y ${flag} son dos receptores: el cliente guardado ya trae su documento.`,
       { campo: 'cliente' },
       `Dejá uno: ${refText(ref)} o ${flag}.`,
     );
@@ -121,10 +121,6 @@ function assertOneReceiver(layers: Pick<BillingInputLayers, 'file' | 'flags'>, r
       `Dejá uno: el documento del archivo o ${refText(ref)}.`,
     );
   }
-}
-
-function capitalize(text: string): string {
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }
 
 /**

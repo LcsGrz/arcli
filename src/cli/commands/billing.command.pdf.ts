@@ -1,3 +1,5 @@
+import { joinWithAnd } from '../../lib/text/join-with-and';
+import { upperFirst } from '../../lib/text/title-case';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
@@ -131,10 +133,6 @@ function pdfOnlyFields(input: BillingCommandInput | undefined): PdfOnlyField[] {
   });
 }
 
-function joinWithAnd(parts: readonly string[]): string {
-  return parts.length <= 1 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}`;
-}
-
 /**
  * El aviso de los datos que solo van en el PDF cuando no se generó ninguno. Con flags es el de siempre; si alguno
  * vino del JSON de `--cargar`, nombra esas claves y no los flags.
@@ -162,7 +160,7 @@ export function pdfOnlyDataWarning(input: BillingCommandInput | undefined): stri
 
   const verb = fields.length === 1 ? 'se usa' : 'se usan';
 
-  return `${subject[0]?.toUpperCase() ?? ''}${subject.slice(1)} solo ${verb} en el PDF; no se generó ninguno.`;
+  return `${upperFirst(subject)} solo ${verb} en el PDF; no se generó ninguno.`;
 }
 
 /** La pregunta del PDF, una sola para todos los que hay que preguntar. */

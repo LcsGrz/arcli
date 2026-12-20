@@ -2,6 +2,7 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { parseCuit } from '../../lib/identity/cuit';
 import { parseDni } from '../../lib/identity/dni';
 import { parseDocumentNumber } from '../../lib/numbers/strict-integer';
+import { defined } from '../../lib/objects/defined';
 import { documentTypeCode, ivaConditionCode } from '../billing/arca-codes';
 import { billingIvaConditionSchema } from '../billing/billing.schemas';
 import { ARGENTINA_COUNTRY_CODE, resolveExportDestinationCountry } from '../export/export.catalogs';
@@ -305,7 +306,7 @@ function parseClientFields(input: ClientInput): ClientData {
     telefono: requiredText('telefono', input.telefono),
   };
 
-  return Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) as ClientData;
+  return defined(data) as ClientData;
 }
 
 /**

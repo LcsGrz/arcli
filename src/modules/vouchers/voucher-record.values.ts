@@ -10,11 +10,6 @@ import type { RecordDocument } from './voucher-record-store';
  * fechas de ARCA e ISO, lo vacío como "no se sabe" y los crudos sin credenciales.
  */
 
-/** Sin las claves en `undefined`: lo que no se sabe no aparece. */
-export function defined<T extends object>(value: T): T {
-  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
-}
-
 /** Pesos a centavos exactos: `4.35 * 100` en double da 434.99999999999994. */
 export const toCents = (amount: number) => new Big(amount).times(100).round(0, Big.roundHalfUp).toNumber();
 export const optionalCents = (amount: number | undefined) => (amount === undefined ? undefined : toCents(amount));

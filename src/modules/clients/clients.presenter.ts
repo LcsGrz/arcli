@@ -19,7 +19,6 @@ import {
 import {
   conceptCode,
   conceptLabel,
-  documentTypeFromCode,
   documentTypeLabel,
   ivaConditionFromCode,
   ivaConditionLabel,
@@ -49,14 +48,12 @@ import {
 } from './client-habitual';
 import { clientDisplayName, formatClientDocument, formatClientDocumentNumber } from './client-rules';
 import type { ClientData, StoredClient } from './client-store';
+import { clientDocumentType } from './saved-client';
 
 /**
  * Cómo se ven los clientes guardados (CLIENTES-1 PR 2): el `Cliente` del `--json` y los textos de `arcli clientes`,
  * `clientes ver`, `agregar`, `editar` y `eliminar`. Devuelve datos y texto, sin saber quién lo llama.
  */
-
-/** El documento en el `--json`: `cuit`, `cuil` o `dni`. */
-type ClientDocumentKind = 'cuil' | 'cuit' | 'dni';
 
 /**
  * Un comprobante de `ultimosComprobantes` en `clientes ver --json`.
@@ -85,12 +82,6 @@ interface ClientVouchersView {
 /** Lo vacío en `null`: el `Cliente` tiene forma fija. */
 const orNull = <T>(value: T | undefined): T | null => value ?? null;
 
-function documentKindOf(client: StoredClient): ClientDocumentKind | undefined {
-  const kind = client.tipoDocumento === undefined ? undefined : documentTypeFromCode(client.tipoDocumento);
-
-  return kind === 'cuit' || kind === 'cuil' || kind === 'dni' ? kind : undefined;
-}
-
 /** Una familia de los valores habituales: sus claves de `--cargar`, o `null` sin ninguna. */
 const habitualOrNull = (values: BillingHabitual | ExportHabitual) =>
   Object.keys(values).length === 0 ? null : { ...values };
@@ -102,7 +93,8 @@ const habitualOrNull = (values: BillingHabitual | ExportHabitual) =>
  * @internal Exportado para los tests.
  */
 export function serializeClient(client: StoredClient) {
-  const kind = documentKindOf(client);
+  // El documento en el `--json`: `cuit`, `cuil` o `dni`.
+  const kind = clientDocumentType(client);
 
   return {
     actualizadoEl: client.updatedAt,

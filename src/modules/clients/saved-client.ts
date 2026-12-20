@@ -42,7 +42,7 @@ export function serializeSavedClientLink(link: SavedClientLink): {
 }
 
 /** El documento argentino del cliente como lo escriben los flags (`cuit`, `cuil`, `dni`); sin documento, nada. */
-export function clientDocumentType(client: StoredClient): 'cuil' | 'cuit' | 'dni' | undefined {
+export function clientDocumentType(client: Pick<ClientData, 'tipoDocumento'>): 'cuil' | 'cuit' | 'dni' | undefined {
   const type = client.tipoDocumento === undefined ? undefined : documentTypeFromCode(client.tipoDocumento);
 
   return type === 'cuit' || type === 'cuil' || type === 'dni' ? type : undefined;

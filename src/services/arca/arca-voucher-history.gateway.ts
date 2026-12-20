@@ -1,3 +1,4 @@
+import { asArray } from '../../lib/arrays/as-array';
 import { isValidArcaDate } from '../../lib/dates/arca-date';
 import { readRejectedCae } from '../../modules/billing/emission-response';
 import type {
@@ -209,11 +210,5 @@ function readSameCurrency(value: unknown): boolean | undefined {
 
 /** El XML de ARCA trae un solo elemento donde el WSDL promete un array, y los arrays vienen envueltos. */
 function readRows(value: unknown, key: string): Row[] {
-  const rows = (value as Row | null | undefined)?.[key] as Row | Row[] | null | undefined;
-
-  if (rows === undefined || rows === null) {
-    return [];
-  }
-
-  return Array.isArray(rows) ? rows : [rows];
+  return asArray((value as Row | null | undefined)?.[key] as Row | Row[] | null | undefined);
 }

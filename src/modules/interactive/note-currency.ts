@@ -1,3 +1,4 @@
+import { isForeignCurrency } from '../billing/billing.currency';
 import { ARCA_LOCAL_CURRENCY_CODE, toIsoCurrencyCode } from '../billing/currency-codes';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
 
@@ -13,9 +14,7 @@ export type NoteCurrency = 'asociado' | 'pesos';
 
 /** Si la nota deja elegir la moneda: solo si el asociado no esta en pesos. */
 export function canChooseNoteCurrency(invoice: Pick<IssuedVoucher, 'currency'> | undefined): boolean {
-  const currency = invoice?.currency?.trim().toUpperCase();
-
-  return Boolean(currency && currency !== ARCA_LOCAL_CURRENCY_CODE);
+  return Boolean(invoice?.currency?.trim()) && isForeignCurrency({ currencyCode: invoice?.currency });
 }
 
 /**

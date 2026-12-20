@@ -1,4 +1,5 @@
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import { upperFirst } from '../../lib/text/title-case';
 import { LocalDataError } from '../local-data/local-data-error';
 import { isLasting, type LocalSaveReport } from '../vouchers/voucher-record-saving';
 import type { SaveSideEffects, VoucherRecordStore } from '../vouchers/voucher-record-store';
@@ -104,7 +105,7 @@ export function isSaveClientRequested(flag: SaveClientFlag | undefined, source: 
 /** Guardar el receptor junto con un cliente guardado: ya es uno. */
 function withSavedClientError(from: SaveClientSource): InputValidationError {
   return new InputValidationError(
-    `${capitalize(SAVE_CLIENT_NAMES[from])} y \`--cliente\` juntos no: el cliente de \`--cliente\` ya está guardado.`,
+    `${upperFirst(SAVE_CLIENT_NAMES[from])} y \`--cliente\` juntos no: el cliente de \`--cliente\` ya está guardado.`,
     { campo: 'guardarCliente' },
     'Dejá `--cliente` para facturarle al guardado, o sacalo y escribí el receptor para guardarlo.',
   );
@@ -528,8 +529,4 @@ export async function saveEmittedClient(
   cae: string,
 ): Promise<EmittedClientSave> {
   return createClientSaver(ports)(() => data, cae);
-}
-
-function capitalize(text: string): string {
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }

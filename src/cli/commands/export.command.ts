@@ -19,6 +19,7 @@ import { formatEmissionQuestion } from '../emission-texts';
 import { recordExportEmission, recordFailedExportPdf } from '../emitted-vouchers';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import { getGlobalOptions } from '../global-options';
+import { isInteractiveTerminal } from '../interactive-terminal';
 import { guardEmission } from '../interruption';
 import { savedClientsAccess, writeSavedClientNotices } from '../local-clients';
 import {
@@ -183,7 +184,7 @@ export async function executeExportCommand(
       savedClients.list,
     );
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
-    const interactive = !runtime.outputJson && Boolean(process.stdin.isTTY && process.stdout.isTTY);
+    const interactive = !runtime.outputJson && isInteractiveTerminal();
     const gateway = dependencies.createGateway(runtime);
 
     spinner = runtime.outputJson ? null : startSpinner('Consultando WSFEX...');

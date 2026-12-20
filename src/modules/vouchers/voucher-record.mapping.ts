@@ -1,6 +1,7 @@
 import Big from 'big.js';
 
 import { arcaDateToIsoDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
+import { defined } from '../../lib/objects/defined';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import {
   DEFAULT_EXPORT_TYPE,
@@ -15,7 +16,6 @@ import {
 import type { IssuedVoucher } from './voucher-history';
 import {
   arcaDate,
-  defined,
   emissionDocuments,
   fromCents,
   fromDecimalText,

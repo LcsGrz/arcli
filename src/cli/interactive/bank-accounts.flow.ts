@@ -1,4 +1,5 @@
 import { AppError } from '../../lib/errors/app-error';
+import { joinWithAnd } from '../../lib/text/join-with-and';
 import { clientsWithHabitualAccount } from '../../modules/clients/client-habitual';
 import { clientDisplayName } from '../../modules/clients/client-rules';
 import {
@@ -108,7 +109,7 @@ async function habitualOwnersNotice(account: BankAccount): Promise<string[]> {
   }
 
   const one = owners.length === 1;
-  const names = one ? owners[0] : `${owners.slice(0, -1).join(', ')} y ${owners.at(-1)}`;
+  const names = joinWithAnd(owners);
   const last = listBankAccounts(config).accounts.length <= 1;
   const fix = last ? 'se la saques' : `${one ? 'le' : 'les'} elijas otra o se la saques`;
 
