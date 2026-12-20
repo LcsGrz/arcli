@@ -67,7 +67,7 @@ export interface SettledBatch<R> {
  */
 export async function settleBatch<T, R>(options: {
   readonly inputs: readonly T[];
-  readonly onError?: (index: number, error: unknown) => void;
+  readonly onError: (index: number, error: unknown) => void;
   readonly plan: BatchPlan;
   readonly resolve: (input: T, index: number) => Promise<R>;
 }): Promise<SettledBatch<R>> {
@@ -87,7 +87,7 @@ export async function settleBatch<T, R>(options: {
     try {
       resolved.push(await resolve(input, index));
     } catch (error) {
-      onError?.(index, error);
+      onError(index, error);
       errors.push(toBatchItemError(index, error));
     }
   }
