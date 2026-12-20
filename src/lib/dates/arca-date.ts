@@ -26,6 +26,15 @@ export function toArgentineCalendarDate(value: Date): CalendarDate {
   return { day: Number(parts.day), month: Number(parts.month), year: Number(parts.year) };
 }
 
+/**
+ * El día, el mes y el año de un `d/m/aaaa` que escribe ARCA (la cotización de WSFEX, la página del monotributo) como
+ * fecha ARCA: `1`, `08`, `2026` dan `20260801`. No controla que la fecha exista: para lo que escribe una persona va
+ * `parseFullArgentineDateAsArcaDate`.
+ */
+export function dayMonthYearToArcaDate(day: string, month: string, year: string): string {
+  return `${year}${month.padStart(2, '0')}${day.padStart(2, '0')}`;
+}
+
 export function calendarDateToArcaDate(value: CalendarDate): string {
   return `${value.year}${String(value.month).padStart(2, '0')}${String(value.day).padStart(2, '0')}`;
 }

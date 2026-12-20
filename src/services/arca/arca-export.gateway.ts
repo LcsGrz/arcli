@@ -1,5 +1,5 @@
 import { asArray } from '../../lib/arrays/as-array';
-import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
+import { dayMonthYearToArcaDate, formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { AppError } from '../../lib/errors/app-error';
 import { lastNumberErrorSuggestion, type LastNumberPurpose } from '../../lib/errors/query-error';
 import type { AuthorizationAnswer } from '../../modules/billing/authorization-answer';
@@ -75,7 +75,7 @@ function parseWsfexQuotationDate(value: string): string | undefined {
   // Los tres grupos son obligatorios en la regex: los defaults '' nunca se usan, solo le dicen al tipo que hay string.
   const [, day = '', month = '', year = ''] = match;
 
-  return `${year}${month.padStart(2, '0')}${day.padStart(2, '0')}`;
+  return dayMonthYearToArcaDate(day, month, year);
 }
 
 /** Los arrays de `FEXGetCMP` vienen envueltos (`Actividades.Actividad`, `Cmps_asoc.Cmp_asoc`). */
