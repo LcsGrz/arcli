@@ -1,0 +1,38 @@
+{
+  "name": "@arcli/pdf",
+  "version": "0.0.0",
+  "private": true,
+  "description": "PDF de los comprobantes electrónicos de ARCA, sin navegador.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "test": "tsc --project tsconfig.json && node --test test/*.prueba.mjs",
+    "ejemplo": "tsc --project tsconfig.json && node scripts/ejemplo.mjs"
+  },
+  "dependencies": {
+    "pdfkit": "0.21.0",
+    "qrcode-generator": "2.0.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/pdfkit": "0.17.7",
+    "typescript": "6.0.3"
+  }
+}
