@@ -32,7 +32,6 @@ vi.mock('../prompts', () => ({
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public changeValues = changeValues;
   },
 }));

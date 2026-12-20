@@ -43,7 +43,6 @@ vi.mock('../../../modules/desktop-shortcut/installer', () => ({
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public getConfig() {
       return {
         alicuotaPorDefecto: store.alicuota,

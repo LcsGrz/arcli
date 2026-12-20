@@ -26,7 +26,6 @@ vi.mock('../../../modules/config/config.service', () => ({
     public changeValues({ set }: { readonly set: ReadonlyArray<readonly [string, string]> }) {
       set.forEach(([key, value]) => this.setValue(key, value));
     }
-    public close() {}
     public getCertificatesPath() {
       return join(state.root, 'certificados');
     }

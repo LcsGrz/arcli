@@ -78,7 +78,6 @@ vi.mock('../../../services/data', async (original) =>
 );
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public setValue() {}
   },
 }));

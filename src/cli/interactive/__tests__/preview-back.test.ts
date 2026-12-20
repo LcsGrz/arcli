@@ -85,7 +85,6 @@ vi.mock('../../../services/arca/arca-client.factory', () => ({
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public setValue() {}
   },
 }));

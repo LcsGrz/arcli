@@ -73,7 +73,6 @@ vi.mock('../session', async (importOriginal) => ({
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public changeValues() {}
     public getConfig() {
       return (session.current as ReturnType<typeof approvingSession>).runtime.config;

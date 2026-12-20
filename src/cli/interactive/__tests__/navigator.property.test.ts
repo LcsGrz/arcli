@@ -292,7 +292,6 @@ const NAV_CLIENTS: readonly ClientData[] = [
 ];
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public setValue() {}
   },
 }));

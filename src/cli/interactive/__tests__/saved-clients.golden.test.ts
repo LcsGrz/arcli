@@ -90,7 +90,6 @@ const configOverrides = vi.hoisted(() => ({ value: {} as Record<string, unknown>
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public changeValues() {}
     public getConfig() {
       return createBillingSession(configOverrides.value).runtime.config;
