@@ -16,8 +16,9 @@ import {
 
 /**
  * El `arcli` compilado con ARCA y npm que aceptan la conexion y no contestan (TUI-49). Sin red externa: un preload
- * manda cualquier conexion a un servidor local que se queda callado, y hace creer que hay una terminal. Los topes de
- * las consultas se llevan a un minuto: si algo las espera, el test no termina.
+ * manda cualquier conexion a un servidor local que se queda callado, y hace creer que hay una terminal: stdout y
+ * stderr con su ancho, como una de verdad (el spinner mira stderr, donde escribe). Los topes de las consultas se llevan
+ * a un minuto: si algo las espera, el test no termina.
  */
 const CLI = resolve('dist/cli/index.js');
 /** Lo que tarda el equipo en arrancar, de sobra, y bastante menos que los topes. */
@@ -48,7 +49,7 @@ function preload(registry: string): string {
      syncBuiltinESMExports();
      const { setTimeout } = globalThis;
      globalThis.setTimeout = (run, ms, ...args) => setTimeout(run, ms === 1500 || ms === 5000 ? 60_000 : ms, ...args);
-     for (const [stream, size] of [[process.stdin, {}], [process.stdout, { columns: 100, rows: 45 }], [process.stderr, {}]]) {
+     for (const [stream, size] of [[process.stdin, {}], [process.stdout, { columns: 100, rows: 45 }], [process.stderr, { columns: 100, rows: 45 }]]) {
        Object.assign(stream, { isTTY: true, ...size });
      }
      process.stdin.setRawMode = () => process.stdin;
