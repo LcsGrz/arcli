@@ -538,19 +538,21 @@ function exportEdgesOf(
   const forward = chains.forward;
   const lado = hasMonth ? 'fin' : 'mes';
 
-  // Lo guardado llega hasta forward.numero - 1: ARCA tiene que decir justo ese. Uno menor (una homologación reiniciada
-  // en testing) no confirma nada, y sin uno, hay que preguntarlo.
-  if (forward.kind === 'missing' && (latest === undefined || latest < forward.numero - 1)) {
-    edges.push({ ...series, comando: recentCommand(series), lado });
-  } else if (forward.kind === 'missing' && latest !== undefined && latest >= forward.numero) {
-    // ARCA dijo un último más allá de lo guardado: hay que traer de ahí en adelante.
-    const shortcut = vatBookShortcut(tipo);
+  if (forward.kind === 'missing') {
+    // Lo guardado llega hasta forward.numero - 1: ARCA tiene que decir justo ese. Uno menor (una homologación
+    // reiniciada en testing) no confirma nada, y sin uno, hay que preguntarlo.
+    if (latest === undefined || latest < forward.numero - 1) {
+      edges.push({ ...series, comando: recentCommand(series), lado });
+    } else if (latest >= forward.numero) {
+      // ARCA dijo un último más allá de lo guardado: hay que traer de ahí en adelante.
+      const shortcut = vatBookShortcut(tipo);
 
-    edges.push({
-      ...series,
-      comando: fetchRangeCommand({ from: forward.numero, latest, pointOfSale: puntoVenta, shortcut }),
-      lado,
-    });
+      edges.push({
+        ...series,
+        comando: fetchRangeCommand({ from: forward.numero, latest, pointOfSale: puntoVenta, shortcut }),
+        lado,
+      });
+    }
   }
 
   return edges;
