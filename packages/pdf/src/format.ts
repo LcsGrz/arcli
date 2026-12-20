@@ -2,6 +2,9 @@
 
 const VOUCHER_TYPE_NAMES: Readonly<Record<number, string>> = {
   1: 'FACTURA',
+  4: 'RECIBO',
+  9: 'RECIBO',
+  15: 'RECIBO',
   2: 'NOTA DE DÉBITO',
   3: 'NOTA DE CRÉDITO',
   6: 'FACTURA',
@@ -29,9 +32,17 @@ const CURRENCY_NAMES: Readonly<Record<string, string>> = {
   DOL: 'DÓLARES ESTADOUNIDENSES (USD)',
   PES: 'PESOS ARGENTINOS (ARS)',
 };
+const CURRENCY_ISO: Readonly<Record<string, string>> = { DOL: 'USD', PES: 'ARS' };
 
 export function voucherTitle(type: number, description?: string): string {
   return description || VOUCHER_TYPE_NAMES[type] || 'COMPROBANTE';
+}
+
+/** El título con la letra ("FACTURA C"); la E de ARCA lo muestra sin letra ("FACTURA DE EXPORTACIÓN"). */
+export function voucherHeading(data: { cbteDescripcion?: string; cbteLetra: string; cbteTipo: number }): string {
+  const title = voucherTitle(data.cbteTipo, data.cbteDescripcion);
+
+  return data.cbteLetra === 'E' ? title : `${title} ${data.cbteLetra}`;
 }
 
 /** yyyymmdd (o yyyy-mm-dd) -> dd/mm/yyyy; cualquier otra cosa sale tal cual. */
@@ -68,7 +79,17 @@ export function formatMoney(value: number, currency?: string): string {
 }
 
 export function currencyName(currency?: string): string {
-  return (currency && CURRENCY_NAMES[currency]) || 'PESOS ARGENTINOS (ARS)';
+  return (currency && CURRENCY_NAMES[currency]) || (currency ? currency : 'PESOS ARGENTINOS (ARS)');
+}
+
+/** El código ISO de la moneda de ARCA, o el código de ARCA si no se conoce. */
+export function currencyIso(currency?: string): string {
+  return (currency && CURRENCY_ISO[currency]) || currency || 'ARS';
+}
+
+/** Un número con coma decimal, sin separador de miles y con `digits` decimales: "1515,500000", como la E de ARCA. */
+export function formatDecimal(value: number, digits: number): string {
+  return value.toFixed(digits).replace('.', ',');
 }
 
 const UNITS = [

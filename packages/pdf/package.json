@@ -27,6 +27,7 @@
     "ejemplo": "tsc --project tsconfig.json && node scripts/ejemplo.mjs"
   },
   "dependencies": {
+    "@expo-google-fonts/arimo": "0.4.3",
     "pdfkit": "0.21.0",
     "qrcode-generator": "2.0.4"
   },

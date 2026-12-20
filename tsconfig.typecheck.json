@@ -2,7 +2,12 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
-    "rootDir": "."
+    "rootDir": ".",
+    "paths": {
+      "@arcli/pdf": [
+        "./packages/pdf/src/index.ts"
+      ]
+    }
   },
   "include": [
     "src/**/*",

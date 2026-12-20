@@ -1,7 +1,8 @@
+import type { PdfThemeOverrides } from './theme.js';
+
 /**
- * Datos de entrada del PDF. Tienen la misma forma que los de `@arcasdk/pdf` 0.2.x (los que arma ARCLI en
- * `InvoicePdfData`), para que cambiar de generador no cambie el mapper. Fechas en `yyyymmdd`, importes en la moneda
- * del comprobante.
+ * Los datos del comprobante que se dibuja. Tienen la forma de los de `@arcasdk/pdf` 0.2.x, más lo que ese paquete no
+ * traía (tributos y datos de la FCE). Fechas en `yyyymmdd`, importes en la moneda del comprobante.
  */
 export interface InvoicePdfIssuer {
   readonly condicionIva: string;
@@ -28,10 +29,13 @@ export interface InvoicePdfReceiver {
 
 export interface InvoicePdfItem {
   readonly alicuotaIva?: number;
+  /** Porcentaje de bonificación. */
   readonly bonificacion?: number;
   readonly cantidad: number;
+  /** Código del producto; la letra E lo imprime en el detalle. */
   readonly codigo?: string;
   readonly descripcion: string;
+  /** Importe bonificado; sin esto se calcula con el porcentaje. */
   readonly importeBonificacion?: number;
   readonly precioUnitario: number;
   readonly subtotal: number;
@@ -40,8 +44,17 @@ export interface InvoicePdfItem {
 
 export interface InvoicePdfIva {
   readonly baseImponible: number;
+  /** La alícuota como texto con punto: "21%", "10.5%". */
   readonly descripcion: string;
   readonly id: number;
+  readonly importe: number;
+}
+
+export interface InvoicePdfTax {
+  readonly alicuota?: number;
+  /** Uno de los renglones de "Otros Tributos" del tema ("Impuestos Internos", "Per./Ret. de IVA"). */
+  readonly descripcion: string;
+  readonly detalle?: string;
   readonly importe: number;
 }
 
@@ -51,6 +64,16 @@ export interface InvoicePdfAssociatedVoucher {
   readonly numero: number;
   readonly puntoVenta: number;
   readonly tipo: number;
+}
+
+/** Datos de la Factura de Crédito Electrónica MiPyME (los `Opcionales` de WSFEv1). */
+export interface InvoicePdfFce {
+  /** Solo en las notas de crédito y débito FCE. */
+  readonly anulacion?: boolean;
+  readonly cbu?: string;
+  readonly cbuAlias?: string;
+  /** "SCA - Sistema de Circulación Abierta" o "ADC - Agente de Depósito Colectivo". */
+  readonly transferencia?: string;
 }
 
 export interface InvoicePdfData {
@@ -66,13 +89,21 @@ export interface InvoicePdfData {
   readonly cbteLetra: string;
   readonly cbteTipo: number;
   readonly cbtesAsociados?: readonly InvoicePdfAssociatedVoucher[];
+  /** 1 productos, 2 servicios, 3 los dos. Con 2 o 3 se muestra el período facturado. */
   readonly concepto: number;
+  /** Leyenda de IVA de la E, debajo de la condición del emisor. */
   readonly condicionIvaExportacion?: string;
+  /** Condición de venta impresa ("Contado", "Cuenta Corriente"). Solo A, B y C. */
   readonly condicionVenta?: string;
   readonly cotizacion?: number;
+  /** País de destino de la E. */
   readonly destinoComprobante?: string;
+  /** Moneda de la E con su código ISO y su nombre: "USD - Dólar Estadounidense". */
   readonly divisa?: string;
   readonly emisor: InvoicePdfIssuer;
+  /** Solo en los comprobantes de crédito electrónica (tipos 201 a 213). */
+  readonly fce?: InvoicePdfFce;
+  /** yyyymmdd. Solo E: forma, fecha de pago e incoterm van juntos en una tabla. */
   readonly fechaPago?: string;
   readonly fechaServicioDesde?: string;
   readonly fechaServicioHasta?: string;
@@ -80,34 +111,30 @@ export interface InvoicePdfData {
   readonly formaPago?: string;
   readonly importeExento?: number;
   readonly importeIva: number;
+  /** En la A, el neto gravado; en la B, el subtotal con IVA; en la C, el subtotal. */
   readonly importeNetoGravado: number;
   readonly importeNetoNoGravado?: number;
   readonly importeTotal: number;
+  readonly importeTributos?: number;
   readonly incoterms?: string;
   readonly items: readonly InvoicePdfItem[];
   readonly iva?: readonly InvoicePdfIva[];
   /** Código de moneda de ARCA (`PES`, `DOL`). */
   readonly moneda?: string;
-  /** Texto libre debajo del CAE (las leyendas que pide la normativa van acá). */
+  /** Debajo del CAE: las leyendas que exige la normativa y las observaciones. */
   readonly observaciones?: string;
   readonly puntoVenta: number;
   readonly receptor: InvoicePdfReceiver;
+  readonly tributos?: readonly InvoicePdfTax[];
 }
 
 export interface InvoicePdfOptions {
-  /** Una tanda de páginas por copia ("ORIGINAL", "DUPLICADO"); sin esto, solo "ORIGINAL". */
+  /** Una tanda de páginas por copia ("ORIGINAL", "DUPLICADO"); sin esto, una sola con `theme.texts.copy`. */
   readonly copies?: readonly string[];
-  /**
-   * Fuentes TrueType u OpenType (ruta o contenido) para incrustar en el PDF. Sin esto se usan las estándar del PDF
-   * (Helvetica), que no se incrustan: pesan menos, pero cada visor las reemplaza por la suya y solo cubren Latin-1.
-   */
-  readonly fonts?: {
-    readonly bold: Buffer | string;
-    readonly italic: Buffer | string;
-    readonly regular: Buffer | string;
-  };
   /** Texto a la izquierda del pie de cada página. */
   readonly footerText?: string;
   /** Data URL de una imagen PNG o JPEG. */
   readonly logo?: string;
+  /** Cambios al tema por defecto: fuentes, colores, medidas y textos. Lo obligatorio de ARCA no cambia. */
+  readonly theme?: PdfThemeOverrides;
 }

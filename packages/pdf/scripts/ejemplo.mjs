@@ -66,8 +66,8 @@ const data = input ? JSON.parse(readFileSync(input, 'utf8')) : sample;
 const [regular, bold, italic] = values.fuentes?.split(',') ?? [];
 const options = {
   copies: values.copias?.split(','),
-  fonts: regular && bold && italic ? { bold, italic, regular } : undefined,
   footerText: values.pie,
+  theme: regular && bold && italic ? { fonts: { bold, italic, regular } } : undefined,
 };
 
 const first = await generateInvoicePdf(data, options);

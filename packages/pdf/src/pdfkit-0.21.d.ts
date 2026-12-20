@@ -2,7 +2,7 @@
 declare namespace PDFKit.Mixins {
   interface CellStyle {
     /** Fuente de la celda: una de las estándar ("Helvetica-Bold") o una registrada. */
-    font?: { family?: string; size?: number; src?: string };
+    font?: { family?: string; size?: number; src?: Buffer | string };
   }
 
   interface TableOptions {
