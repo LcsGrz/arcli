@@ -230,8 +230,9 @@ Cada dato tiene su helper. Antes de escribir un formato, buscá si ya existe.
 | ----------------------------------- | ------------------------------ | ----------------------------------- |
 | Pesos                               | `$ 1.500`, `$ 1.500,50`        | `formatMoneyLabel`                  |
 | Moneda extranjera                   | `1.500,50 USD`                 | `formatMoneyLabel`                  |
+| Importe en una leyenda del PDF      | `$ 1.500,00`, siempre centavos | `formatArgentineAmountWithCents`    |
 | Cotización                          | `1.250,50`, hasta 6 decimales  | `formatExchangeRate`                |
-| Porcentaje                          | `21%`, `10,5%`                 | `resolveIvaRateLabel`               |
+| Porcentaje                          | `21%`, `10,5%`                 | `formatArgentinePercentage`         |
 | CUIT o CUIL                         | `20-33333333-4`                | `formatCuit`                        |
 | DNI                                 | `12.345.678`                   | `formatNumericLabel`                |
 | Comprobante                         | `00001-00001234`               | `formatVoucherNumber`               |
