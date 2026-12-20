@@ -413,7 +413,7 @@ export function formatBankAccountSheet(account: BankAccount, isDefault: boolean)
       [
         [
           ['CBU', account.cbu],
-          ['Alias', account.alias ?? 'sin alias'],
+          ['Alias', account.alias ?? colorize('sin alias', 'muted')],
           ['Predeterminada', isDefault ? 'Sí, va en las FCE si no elegís otra' : 'No'],
         ],
       ],
