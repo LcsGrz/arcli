@@ -2,6 +2,7 @@ import { AppError } from '../../lib/errors/app-error';
 import { isPromptCancellation } from '../../lib/errors/prompt-cancellation';
 import { isQueryCancelled } from '../../lib/errors/query-cancelled';
 import { formatCuit } from '../../lib/identity/format-cuit';
+import { defined } from '../../lib/objects/defined';
 import type { Clock } from '../../lib/time/clock';
 import { documentTypeCode, ivaConditionCode } from '../billing/arca-codes';
 import type { ArcliEnvironment } from '../config/config.schemas';
@@ -49,10 +50,6 @@ function fieldsOf(taxpayer: Taxpayer, now: Date): PadronFields {
     nombre: taxpayer.name ?? undefined,
     padronConsultadoEl: now.toISOString(),
   });
-}
-
-function defined<T extends object>(value: T): T {
-  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
 }
 
 /** El certificado no tiene el servicio del padrón: cómo dejar de consultarlo, como al facturar. */

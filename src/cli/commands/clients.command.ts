@@ -3,6 +3,7 @@ import type { Ora } from 'ora';
 
 import { onceUntilFailure } from '../../lib/concurrency/once';
 import { InputValidationError } from '../../lib/errors/app-error';
+import { defined } from '../../lib/objects/defined';
 import { upperFirst } from '../../lib/text/title-case';
 import {
   addClient,
@@ -261,7 +262,7 @@ function readClientInput(options: OptionValues): ClientInput {
     habitual: readHabitual(options),
   };
 
-  return Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) as ClientInput;
+  return defined(input) as ClientInput;
 }
 
 function readClientEditInput(options: OptionValues): ClientEditInput {
