@@ -43,12 +43,13 @@ export function issuerExtras(emisor: IssuerConfig | undefined): Record<string, S
 }
 
 /** La validación de la config, para que lo guardado valga lo mismo que lo configurado; el logo no se lee. */
-const issuerSchema = arcliConfigSchema.shape.emisor.unwrap().omit({ logo: true });
+const ISSUER_FIELDS = arcliConfigSchema.shape.emisor.unwrap().omit({ logo: true }).shape;
 
 /**
  * El emisor guardado con un comprobante, con la forma de la config (inicio de actividades en `yyyymmdd`), para
- * `resolvePdfIssuer` como si fuera la config de ese momento. Sin emisor guardado (lo de la 2.8, lo traído de ARCA) o
- * con uno que no pasa la validación de la config (`extras` es JSON libre), `undefined`: quien rehace el PDF usa la
+ * `resolvePdfIssuer` como si fuera la config de ese momento. Cada dato se valida solo, con la validación de la config
+ * de hoy (`extras` es JSON libre, y otra versión pudo cambiar lo que acepta): el que no pasa no está, y los demás sí.
+ * Sin ninguno válido (lo de la 2.8, lo traído de ARCA), `undefined`. Lo que falte, quien rehace el PDF lo saca de la
  * config de hoy.
  *
  * @internal Exportada para los tests: la va a usar el PDF de un comprobante ya emitido, que todavía no existe. Está acá,
@@ -61,15 +62,17 @@ export function savedIssuerOf(record: Pick<VoucherRecord, 'extras'>): SavedIssue
     return undefined;
   }
 
-  const { inicioActividades } = saved as { readonly inicioActividades?: unknown };
-  const parsed = issuerSchema.safeParse({
-    ...saved,
-    ...(typeof inicioActividades === 'string' ? { inicioActividades: isoDateToArcaDate(inicioActividades) } : {}),
-  });
+  const values = saved as Readonly<Record<string, unknown>>;
+  const issuer = Object.fromEntries(
+    Object.entries(ISSUER_FIELDS).flatMap(([field, schema]) => {
+      const value = values[field];
+      const parsed = schema.safeParse(
+        field === 'inicioActividades' && typeof value === 'string' ? isoDateToArcaDate(value) : value,
+      );
 
-  if (!parsed.success) {
-    return undefined;
-  }
+      return parsed.success && parsed.data !== undefined ? [[field, parsed.data]] : [];
+    }),
+  ) as SavedIssuer;
 
-  return Object.keys(parsed.data).length === 0 ? undefined : parsed.data;
+  return Object.keys(issuer).length === 0 ? undefined : issuer;
 }

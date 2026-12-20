@@ -3,15 +3,21 @@ import type { BillingCommandInput } from '../../modules/billing/billing.schemas'
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import { DEFAULT_PDF_DESCRIPTION } from '../../modules/billing/pdf-description';
 import {
+  resolveSaleCondition,
   SALE_CONDITION_KEYS,
   SALE_CONDITION_LABELS,
   type SaleConditionKey,
 } from '../../modules/billing/sale-condition';
-import type { ArcliConfig } from '../../modules/config/config.schemas';
+import { isVoucherLinkable } from '../../modules/clients/client-to-save';
+import type { ArcliConfig, ArcliEnvironment } from '../../modules/config/config.schemas';
 import { parseConfigValue } from '../../modules/config/config-value-parser';
 import { BACK, type Back } from '../../modules/interactive/wizard';
+import { describeRecordCorrection } from '../../modules/local-data/local-save.presenter';
 import { decidePdfs } from '../../modules/pdf/pdf-decision';
 import { listMissingIssuerKeys } from '../../modules/pdf/pdf-issuer';
+import { billingPdfCorrection, correctSavedRecord } from '../../modules/vouchers/voucher-record-correction';
+import type { LocalSaveReport } from '../../modules/vouchers/voucher-record-saving';
+import type { ArcliDataCorrection, VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { isOutputLost } from '../closed-output';
@@ -20,6 +26,7 @@ import { attachPdfs, interruptiblePdfSteps } from '../commands/billing.command.p
 import { withConfigService } from '../config-service';
 import { recordFailedPdfs, recordMissingPdf } from '../emitted-vouchers';
 import type { DeliveryInterruption } from '../interruption';
+import { writeLocalDataNotices } from '../local-records';
 
 import type { WrittenReceiver } from './emission-closing';
 import { askText, chooseOrTypeStep, confirm, isPromptCancellation } from './prompts';
@@ -116,6 +123,34 @@ export async function completeIssuer(config: ArcliConfig): Promise<ArcliConfig> 
 
 const PDF_NOT_GENERATED = 'El comprobante ya quedó emitido; no se generó el PDF.';
 
+/** Abre la base de comprobantes recién al corregir: lo emitido ya se guardó antes del PDF. */
+export type CorrectableRecords = () => Pick<VoucherRecordStore, 'correctArcliData'>;
+
+/** El comprobante emitido cuyo PDF se generó: su CAE, cómo quedó guardado y su entorno. */
+interface PdfGenerated {
+  readonly cae: string | null;
+  readonly environment: ArcliEnvironment;
+  readonly localRecord?: LocalSaveReport;
+}
+
+/**
+ * Con el PDF generado, corrige lo guardado del comprobante con lo que quedó impreso (las preguntas del PDF van después
+ * del CAE). Solo si el comprobante quedó guardado; si corregir falla, un aviso en el panel de datos locales.
+ */
+export async function correctRecordAfterPdf(
+  records: CorrectableRecords | undefined,
+  voucher: PdfGenerated,
+  correction: ArcliDataCorrection,
+): Promise<void> {
+  if (!records || !voucher.cae || !isVoucherLinkable(voucher.localRecord)) {
+    return;
+  }
+
+  const report = await correctSavedRecord(records(), voucher.cae, correction);
+
+  writeLocalDataNotices(describeRecordCorrection(report, voucher.environment).map((text) => ({ text })));
+}
+
 /** Lo que va en el PDF ademas del comprobante: los datos que solo van ahi y los del emisor que faltaban. */
 interface PdfAnswers {
   readonly config: ArcliConfig;
@@ -156,9 +191,7 @@ async function askPdfAnswers(
 
   onWritten({ address: receiverAddress || undefined, name: receiverName || undefined });
 
-  const currentSaleCondition =
-    input.saleCondition === null ? undefined : (input.saleCondition ?? config.condicionVenta);
-  const saleCondition = await askSaleCondition(currentSaleCondition);
+  const saleCondition = await askSaleCondition(resolveSaleCondition(input, config));
 
   if (saleCondition === BACK) {
     return BACK;
@@ -189,6 +222,7 @@ export async function offerPdf(
   input: BillingCommandInput,
   result: BillingExecutionResult,
   delivery: DeliveryInterruption,
+  records?: CorrectableRecords,
 ): Promise<WrittenReceiver | undefined> {
   const [decision] = decidePdfs({ interactive: true, mode: config.pdf, vouchers: [{ flag: input.pdf, result }] });
 
@@ -225,6 +259,14 @@ export async function offerPdf(
 
     recordFailedPdfs(withPdf);
     writePdfOutcomes([result], withPdf);
+
+    if (withPdf[0]?.pdf && 'path' in withPdf[0].pdf) {
+      await correctRecordAfterPdf(
+        records,
+        { cae: result.response.cae, environment: result.environment, localRecord: result.localRecord },
+        billingPdfCorrection(pdf.input, pdf.config),
+      );
+    }
   } catch (error) {
     if (!isPromptCancellation(error)) {
       throw error;

@@ -67,4 +67,16 @@ describe('savedIssuerOf: el emisor guardado, para rehacer el PDF', () => {
     expect(savedIssuerOf({ extras: { 'arcli.emisor': { inicioActividades: '1/03/2020' } } })).toBeUndefined();
     expect(savedIssuerOf({ extras: { 'arcli.emisor': { condicionIva: 'otra' } } })).toBeUndefined();
   });
+
+  // Una versión nueva puede cambiar lo que acepta la config (una condición de IVA que ya no existe): lo que sigue
+  // valiendo se usa igual, y lo que no, sale de la config de hoy.
+  it('un campo que no pasa la validación de hoy no se lleva al resto', () => {
+    expect(
+      savedIssuerOf({
+        extras: {
+          'arcli.emisor': { condicionIva: 'valor-viejo', inicioActividades: '2020-03-01', razonSocial: 'Empresa SA' },
+        },
+      }),
+    ).toEqual({ inicioActividades: '20200301', razonSocial: 'Empresa SA' });
+  });
 });

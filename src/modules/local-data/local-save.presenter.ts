@@ -9,6 +9,7 @@ import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.
 import type { ExportExecutionResult } from '../export/export.types';
 import type { LocalLookupReport } from '../vouchers/voucher-lookup';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
+import type { RecordCorrectionReport } from '../vouchers/voucher-record-correction';
 import { isLasting, type LocalSaveFailureReason, type LocalSaveReport } from '../vouchers/voucher-record-saving';
 import type { LocalDataRecovery } from '../vouchers/voucher-record-store';
 
@@ -122,13 +123,17 @@ const unsaved = (report: LocalSaveReport): LocalSaveFailureReason | undefined =>
 
 /** Por qué no se guardó, para seguir a "no se pudo guardar en esta computadora: ". Con un CUIT inválido, cómo corregirlo. */
 function failureText(reason: LocalSaveFailureReason, subjects: readonly LocalSaveSubject[]): string {
-  if (reason !== 'invalid-cuit') {
-    return FAILURE_TEXTS[reason];
-  }
+  return reasonText(
+    reason,
+    subjects.map(({ report }) => (report.kind === 'failed' ? report.cuit : undefined)).find(Boolean),
+  );
+}
 
-  const cuit = subjects.map(({ report }) => (report.kind === 'failed' ? report.cuit : undefined)).find(Boolean);
-
-  return `el CUIT de la configuración${cuit ? ` (${cuit})` : ''} no es válido. Corregilo con \`arcli config establecer cuit <CUIT>\``;
+/** Lo de `failureText` con el CUIT inválido ya sabido. */
+function reasonText(reason: LocalSaveFailureReason, cuit: string | undefined): string {
+  return reason === 'invalid-cuit'
+    ? `el CUIT de la configuración${cuit ? ` (${cuit})` : ''} no es válido. Corregilo con \`arcli config establecer cuit <CUIT>\``
+    : FAILURE_TEXTS[reason];
 }
 
 const consultCommand = (subject: LocalSaveSubject, number: number | string): string =>
@@ -252,6 +257,26 @@ export function describeLocalSave(subject: LocalSaveSubject): string[] {
   const reason = unsaved(subject.report);
 
   return reason ? [failureNotice(subject, reason)] : sideNotices(subject);
+}
+
+/**
+ * Los avisos de corregir lo guardado con lo que se escribió para el PDF (el asistente, después del CAE): si no se pudo,
+ * qué quedó guardado; si se pudo, lo que pasó además en la base. Sin nada que avisar, vacío.
+ */
+export function describeRecordCorrection(report: RecordCorrectionReport, environment: ArcliEnvironment): string[] {
+  if (report.kind === 'failed') {
+    return [
+      `El PDF está generado, pero lo que escribiste para él no se pudo guardar en esta computadora: ${reasonText(report.reason, report.cuit)}. Lo guardado del comprobante tiene lo de antes del PDF.`,
+    ];
+  }
+
+  return [
+    ...(report.recovered ? [recoveryText(report.recovered)] : []),
+    ...(report.restoredTables
+      ? [restoredTablesText(report.restoredTables, { base: 'comprobantes', environment })]
+      : []),
+    ...(report.backupFailed ? [describeBackupFailure(report.backupFailed.reason)] : []),
+  ];
 }
 
 /** `42, 43 y 44`, en orden. */

@@ -1,6 +1,7 @@
 import { LocalDataError, type LocalDataErrorReason } from '../modules/local-data/local-data-error';
 import { newestVoucherFirst, RECEIVER_DOCUMENT_TYPES } from '../modules/vouchers/voucher-receivers';
 import type {
+  ArcliDataCorrection,
   LastNumber,
   PeriodBoundary,
   ReceiverVoucher,
@@ -17,6 +18,8 @@ import type {
  */
 
 export interface FakeVoucherRecordStore extends VoucherRecordStore {
+  /** Lo que recibió `correctArcliData`, en orden. */
+  readonly corrections: Array<{ readonly cae: string; readonly correction: ArcliDataCorrection }>;
   /** Los vínculos de `linkClient` (`--guardar-cliente`, CLIENTES-1 PR 5), por CAE. */
   readonly links: Map<string, string>;
   /** Lo que recibió `save`, en orden, aunque haya fallado. */
@@ -33,8 +36,16 @@ export function fakeVoucherRecordStore(
 ): FakeVoucherRecordStore {
   const saved: VoucherRecord[] = [];
   const links = new Map<string, string>();
+  const corrections: FakeVoucherRecordStore['corrections'] = [];
 
   return {
+    // Anota lo que llega; corrige si ese CAE se mandó a guardar.
+    async correctArcliData(cae, correction) {
+      corrections.push({ cae, correction });
+
+      return { corrected: saved.some((record) => record.cae === cae) };
+    },
+    corrections,
     findByCae: notWhileEmitting,
     findByNumber: notWhileEmitting,
     findByNumbers: notWhileEmitting,
@@ -102,6 +113,9 @@ export function memoryVoucherRecordStore(
 
   return {
     calls,
+    // Lo corregido no se anota: lo que ve cada test es `calls`.
+    correctArcliData: (cae) =>
+      run('correctArcliData', () => ({ corrected: [...records, ...saved].some((record) => record.cae === cae) })),
     findByCae: (value) => run('findByCae', () => records.find((record) => record.cae === value)),
     findByNumber: (number) =>
       run('findByNumber', () =>

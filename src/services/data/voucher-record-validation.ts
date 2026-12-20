@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { VoucherRecord } from '../../modules/vouchers/voucher-record-store';
+import type { ArcliDataCorrection, VoucherRecord } from '../../modules/vouchers/voucher-record-store';
 
 import { parseAtBoundary } from './boundary-validation';
 
@@ -165,4 +165,22 @@ const clientLinkSchema = z.object({
 /** `linkClient` (CLIENTES-1 PR 5): un CAE de dígitos y el id del cliente no vacío. Devuelve el id como se guarda. */
 export function validateClientLink(cae: string, clienteId: string): string {
   return parseAtBoundary(clientLinkSchema, { cae, clienteId }, 'El vínculo con el cliente').clienteId.toLowerCase();
+}
+
+const correctionText = nonEmpty.nullable().optional();
+
+const correctionSchema = z.object({
+  cae: digits,
+  correction: z.strictObject({
+    condicionVenta: correctionText,
+    descripcion: correctionText,
+    extras: z.record(z.string(), z.unknown()).optional(),
+    receptorDomicilio: correctionText,
+    receptorNombre: correctionText,
+  }),
+});
+
+/** `correctArcliData`: un CAE de dígitos y textos no vacíos (`null` vacía el dato). */
+export function validateArcliCorrection(cae: string, correction: ArcliDataCorrection): void {
+  parseAtBoundary(correctionSchema, { cae, correction }, 'La corrección de lo guardado');
 }
