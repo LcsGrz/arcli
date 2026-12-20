@@ -101,7 +101,7 @@ async function emit(
   input: ExportVoucherInput,
   result: 'A' | 'incierta' | 'R',
   records?: VoucherRecordStore,
-  extra: Partial<Pick<EmitExportOptions, 'abandoned' | 'onSaving'>> = {},
+  extra: Partial<Pick<EmitExportOptions, 'abandoned' | 'onSaving' | 'runtime'>> = {},
 ) {
   const gateway = gatewayWith(result);
   const { resolved, warnings } = await previewExport({ clock, gateway: readsOnly(gateway), input, runtime });
@@ -136,6 +136,26 @@ describe('emitExport guarda lo emitido (LIBRO-1 PR 2)', () => {
       }),
     ]);
     expect(localRecordOf(outcome.results[0])).toMatchObject({ kind: 'saved' });
+  });
+
+  // El emisor de la config de ese momento va en el PDF y ARCA no lo tiene: queda guardado con la E y sus notas.
+  it.each(FAMILIES)('%s: guarda el emisor de la config', async (_name, input) => {
+    const records = fakeVoucherRecordStore();
+    const config = arcliConfigSchema.parse({
+      cuit: '20111111112',
+      emisor: { domicilio: 'Calle 123, Ciudad', inicioActividades: '20200301', razonSocial: 'Empresa de Prueba SA' },
+      puntoVentaPorDefecto: 3,
+    });
+
+    await emit(input, 'A', records, { runtime: { ...runtime, config } });
+
+    expect(records.saved[0]?.extras).toMatchObject({
+      'arcli.emisor': {
+        domicilio: 'Calle 123, Ciudad',
+        inicioActividades: '2020-03-01',
+        razonSocial: 'Empresa de Prueba SA',
+      },
+    });
   });
 
   it('el rechazo y el incierto no se guardan; el aprobado sí', async () => {

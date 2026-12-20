@@ -112,6 +112,11 @@ export interface VoucherRecord extends VoucherNumber {
   readonly asociados?: readonly RecordAssociated[];
   readonly caeVencimiento?: string;
   readonly concepto?: number;
+  /**
+   * La que va en el PDF (una clave de `SALE_CONDITION_LABELS` o texto libre, como se escribió). Solo la tiene ARCLI: ARCA
+   * nunca la pisa.
+   */
+  readonly condicionVenta?: string;
   readonly cotizacion?: string;
   readonly cotizacionFecha?: string;
   /** Solo la tiene ARCLI: ARCA nunca la pisa. */
@@ -125,7 +130,10 @@ export interface VoucherRecord extends VoucherNumber {
   readonly documentos?: readonly RecordDocument[];
   readonly exentoCentavos?: number;
   readonly exportacion?: RecordExport;
-  /** Lo que no tiene columna, con espacio de nombres (`{ "wsfex": { "fechaPago": "2026-11-30" } }`). */
+  /**
+   * Lo que no tiene columna, con espacio de nombres (`{ "wsfex": { "fechaPago": "2026-11-30" } }`). El emisor de la
+   * config al emitir va en `arcli.emisor` (voucher-record-issuer.ts).
+   */
   readonly extras?: Readonly<Record<string, unknown>>;
   readonly items?: readonly RecordItem[];
   readonly ivaCentavos?: number;

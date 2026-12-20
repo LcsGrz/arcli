@@ -25,7 +25,12 @@ import type { BillingExecutionResult } from '../billing.types.internal';
 
 const localRecordOf = (result: BillingExecutionResult | undefined) => result?.localRecord;
 
-const runtime = { config: { verificarFce: false }, cuit: 20111111112, environment: 'testing' as const, pointOfSale: 3 };
+const runtime = {
+  config: { emisor: {}, verificarFce: false },
+  cuit: 20111111112,
+  environment: 'testing' as const,
+  pointOfSale: 3,
+};
 const clock = { now: () => new Date('2026-11-18T15:00:00.000Z') };
 
 /** Cómo contesta ARCA a cada uno: con CAE, rechazado o sin respuesta (incierto). */
@@ -35,6 +40,8 @@ interface Entry {
   readonly answer?: Answer;
   /** Queda en vista previa: no se emite. */
   readonly preview?: boolean;
+  /** `--condicion-venta`; `null` es "sin condición" (`--sin-condicion-venta`). */
+  readonly saleCondition?: string | null;
 }
 
 /** El CAE del número `n`: distinto en cada comprobante del lote. */
@@ -45,16 +52,20 @@ async function emit(
   entries: readonly Entry[],
   options: Partial<Pick<EmitBillingOptions, 'abandoned'>> & {
     readonly calls?: string[];
+    /** Lo de la config que se suma a la de `runtime`. */
+    readonly config?: Partial<EmitBillingOptions['runtime']['config']>;
     readonly records?: VoucherRecordStore;
   } = {},
 ) {
-  const { calls = [], records, ...interruption } = options;
-  const inputs = entries.map(({ preview = false }, position) =>
+  const { calls = [], config, records, ...interruption } = options;
+  const runtimeWith = { ...runtime, config: { ...runtime.config, ...config } };
+  const inputs = entries.map(({ preview = false, saleCondition }, position) =>
     billingCommandSchema.parse({
       concept: 'servicios',
       documentType: 'consumidor-final',
       emit: !preview,
       ivaCondition: 'consumidor-final',
+      saleCondition,
       shortcut: 'fc',
       totalAmount: 1000 * (position + 1),
     }),
@@ -76,7 +87,7 @@ async function emit(
       padron: { getTaxpayer: vi.fn() },
     },
     plan,
-    runtime,
+    runtime: runtimeWith,
   });
   const answers = entries.filter(({ preview }) => !preview).map(({ answer = 'A' }) => answer);
   let next = 42;
@@ -107,7 +118,7 @@ async function emit(
     }),
     items: planBillingEmission(items),
     records,
-    runtime,
+    runtime: runtimeWith,
     scope: plan,
     ...interruption,
   };
@@ -159,6 +170,29 @@ describe('emitBilling guarda lo emitido (LIBRO-1 PR 2)', () => {
     expect(records.saved.map(({ cae }) => cae)).toEqual([caeOf(42), caeOf(43)]);
     expect(outcome.results.map((result) => result.dryRun)).toEqual([false, true, false, false]);
     expect('error' in outcome && outcome.error).toBeInstanceOf(BatchEmissionError);
+  });
+
+  // Lo que va en el PDF y ARCA no tiene: el emisor de la config de ese momento (una mudanza después no cambia lo
+  // guardado) y la condición de venta, la de la entrada o la de la config. En un lote, cada uno.
+  it('guarda con cada uno el emisor de la config y la condición de venta, también en un lote', async () => {
+    const records = fakeVoucherRecordStore();
+    const emisor = {
+      condicionIva: 'responsable-monotributo' as const,
+      domicilio: 'Calle 123, Ciudad',
+      iibb: '901-123456-7',
+      inicioActividades: '20200301',
+      razonSocial: 'Empresa de Prueba SA',
+    };
+
+    await emit([{ saleCondition: 'transferencia' }, {}, { saleCondition: null }], {
+      config: { condicionVenta: 'contado', emisor },
+      records,
+    });
+
+    expect(records.saved.map(({ extras }) => extras)).toEqual(
+      Array.from({ length: 3 }, () => ({ 'arcli.emisor': { ...emisor, inicioActividades: '2020-03-01' } })),
+    );
+    expect(records.saved.map(({ condicionVenta }) => condicionVenta)).toEqual(['transferencia', 'contado', undefined]);
   });
 
   // El `lote_id` lo fija el test del comando (local-records.command.test.ts): el diseño no dice si lo arma el núcleo

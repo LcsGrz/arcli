@@ -41,6 +41,7 @@ const recordSchema = z.object({
   cae: digits,
   caeVencimiento: isoDate.optional(),
   concepto: z.number().int().optional(),
+  condicionVenta: nonEmpty.optional(),
   cotizacion: sixDecimals.optional(),
   cotizacionFecha: isoDate.optional(),
   descripcion: nonEmpty.optional(),

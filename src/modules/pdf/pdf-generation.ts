@@ -1,5 +1,6 @@
 import type { BillingCommandInput } from '../billing/billing.schemas';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
+import { resolveSaleCondition } from '../billing/sale-condition';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { ExportExecutionResult } from '../export/export.types';
 
@@ -24,10 +25,6 @@ type BillingPdfInput = Pick<
   BillingCommandInput,
   'pdfDescription' | 'receiverAddress' | 'receiverName' | 'saleCondition'
 >;
-
-function resolveSaleCondition(input: BillingPdfInput, config: Pick<ArcliConfig, 'condicionVenta'>): string | undefined {
-  return input.saleCondition === null ? undefined : (input.saleCondition ?? config.condicionVenta);
-}
 
 /** Un comprobante A, B, C o FCE con los datos del PDF de su entrada; la condicion de venta puede salir de la config. */
 export function billingPdfVoucher(
