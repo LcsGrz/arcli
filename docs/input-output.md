@@ -1398,6 +1398,38 @@ Los errores son `CLIENT_NOT_FOUND`, `CLIENT_ALREADY_EXISTS` (con `detalles.campo
 | `ruta`      | `string`  | Archivo de inicio del shell (`~/.zshrc`, `~/.bashrc`…)                            |
 | `shell`     | `string`  | `bash`, `zsh` o `fish`                                                            |
 
+## Ayuda en JSON
+
+`arcli <comando> --json --ayuda` (o `--json ayuda`) devuelve la ayuda del comando en stdout, con exit `0`. Sin `--json` sale en texto; la clave `json` de la config no la cambia. La ayuda que acompaña un error de uso no cambia: el error ya sale en JSON por su lado. Para `arcli fc --json --ayuda` (recortado):
+
+```json
+{
+  "argumentos": [],
+  "comando": "arcli fc",
+  "comandos": [],
+  "descripcion": "Factura C por atajo, con ayuda guiada para previsualizar o emitir",
+  "detalle": "Comprobante\n  - Factura C, tipo ARCA 11. Es lo mismo que arcli factura c.\n…",
+  "opciones": [
+    { "descripcion": "usar entorno de testing en esta ejecución", "flags": "--testing" },
+    {
+      "descripcion": "importe total del comprobante, por ejemplo 15000 o \"1.500,50\"",
+      "flags": "-m, --monto <numero>"
+    }
+  ],
+  "uso": "arcli fc [opciones]"
+}
+```
+
+| Campo         | Tipo             | Descripción                                                                                        |
+| ------------- | ---------------- | -------------------------------------------------------------------------------------------------- |
+| `argumentos`  | `array`          | Argumentos posicionales: `nombre`, `descripcion` y `obligatorio`                                   |
+| `comando`     | `string`         | El comando completo, desde `arcli`                                                                 |
+| `comandos`    | `array`          | Subcomandos visibles: `nombre` y `descripcion`. Vacío si no tiene                                  |
+| `descripcion` | `string`         | Qué hace el comando                                                                                |
+| `detalle`     | `string \| null` | Lo que la ayuda en texto muestra después de las opciones (reglas, ejemplos), sin colores; o `null` |
+| `opciones`    | `array`          | Opciones visibles (sin los alias ocultos): `flags` y `descripcion`                                 |
+| `uso`         | `string`         | La línea de uso                                                                                    |
+
 ## Formato de errores
 
 Los errores salen en JSON con `--json` o, sin el flag, si la config tiene `json=true`. Van a stderr y el proceso termina con exit code `1`.

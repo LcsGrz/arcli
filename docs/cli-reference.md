@@ -158,9 +158,15 @@ Así, `--produccion --emitir` emite en producción sin preguntar, y también lo 
 | `--json`       | ninguno | `boolean` | `config.json` (`false` por defecto)  | Devuelve salida estructurada                  |
 | `--bruto`      | ninguno | `boolean` | `config.bruto` (`false` por defecto) | Agrega respuesta cruda de ARCA cuando exista  |
 
+`arcli --testing` o `arcli --produccion` sin comando hacen lo mismo que `arcli` solo, en ese entorno: en una terminal abren el [modo interactivo](modo-interactivo.md) y, sin terminal, muestran la ayuda.
+
 Si pasás una de estas opciones a un comando que no la usa (por ejemplo `arcli padron 20201797064 --bruto`), el comando corre igual y en stderr aparece una caja `AVISOS` que dice `` `--bruto` no aplica a `arcli padron`, se ignora. ``
 
 Todos los comandos con `--json` lo resuelven igual: el flag o, si no está, la clave de config `json`. También los errores de uso (opción desconocida, valor faltante, comando que no existe): con `--json` o `json=true` salen como `INPUT_VALIDATION_ERROR` en el [formato de error JSON](input-output.md#errores-json-de-uso); sin JSON, en el mismo panel que el resto de los errores. La sugerencia manda a la ayuda; si la opción desconocida tiene un solo guion y el comando lleva argumentos (`arcli padron 20333333334 -j`), además muestra el comando con `--` antes de los valores, por si era un valor (ver [Errores JSON de uso](input-output.md#errores-json-de-uso)).
+
+La ayuda también: `arcli fc --json --ayuda` (o `arcli fc --json ayuda`) la devuelve en JSON por stdout, con el formato de [Ayuda en JSON](input-output.md#ayuda-en-json). Acá cuenta solo el flag, no la clave `json`: la ayuda que pedís en la terminal sigue en texto.
+
+Un alias y su flag largo (`--pv` y `--punto-venta`, `--ir` y `--iva-receptor`, `--mda` y `--moneda`…) son el mismo dato: juntos valen si traen el mismo valor, aunque esté escrito de otra forma (`usd` y `USD`, `hoy` y la fecha de hoy); con valores distintos, en cualquier comando, es `INPUT_VALIDATION_ERROR` y el mensaje nombra los dos.
 
 ## Flags de comprobantes
 
@@ -1037,7 +1043,7 @@ arcli libro-iva --testing --json
 
 ## Autocompletado
 
-Completa con Tab comandos, flags y valores en bash, zsh y fish: atajos (`arcli ultimos nc<Tab>`), flags (`arcli fc --ir-<Tab>`), valores de `--iva-receptor`, `--concepto`, `--alicuota`, `--moneda`, `--transferencia` y `--ac`, claves de config y sus valores (`arcli config establecer entorno <Tab>`), tablas de `parametros` y letras de las familias. Donde va una ruta (`--cargar`), completa archivos.
+Completa con Tab comandos, flags y valores en bash, zsh y fish: atajos (`arcli ultimos nc<Tab>`, también `fe`, `nde` y `nce`), flags (`arcli fc --ir-<Tab>`), valores de `--iva-receptor`, `--concepto`, `--alicuota`, `--moneda`, `--transferencia` y `--ac` (solo los comprobantes que esa nota puede asociar: en `nce` y `nde`, `fe`, `nde` y `nce`), claves de config y sus valores (`arcli config establecer entorno <Tab>`), tablas de `parametros` y letras de las familias. Donde va una ruta (`--cargar`), completa archivos.
 
 ```bash
 arcli completado instalar        # con el shell de $SHELL; o: arcli completado instalar zsh
@@ -1053,7 +1059,7 @@ arcli completado desinstalar
 | bash  | `~/.bashrc`; en macOS, el primero que exista de `~/.bash_profile`, `~/.bash_login` y `~/.profile`                                                   |
 | fish  | `~/.config/fish/completions/arcli.fish`, o `$XDG_CONFIG_HOME/fish/completions/arcli.fish` si está definida (archivo propio; `desinstalar` lo borra) |
 
-Pedir el comando ya es la confirmación: no vuelve a preguntar, como `arcli pdf instalar`. Con `--json` devuelve `{ "cambio", "instalado", "ruta", "shell" }`. Si no se puede saber el shell, da `INPUT_VALIDATION_ERROR` y hay que indicarlo. Un programa no puede cambiar la terminal que ya está abierta: después de instalar, abrí una nueva.
+Pedir el comando ya es la confirmación: no vuelve a preguntar, como `arcli pdf instalar`. Con `--json` devuelve `{ "cambio", "instalado", "ruta", "shell" }`. Si no se puede saber el shell, da `INPUT_VALIDATION_ERROR` y hay que indicarlo. No necesita la config: con la config rota instala igual (y, sin `--json`, sale en texto). Un programa no puede cambiar la terminal que ya está abierta: después de instalar, abrí una nueva.
 
 `arcli completado <bash|zsh|fish>` solo imprime el script, para instalarlo a mano. Cada Tab le pregunta a la versión instalada qué sigue, así que después de actualizar ARCLI no hay que reinstalar nada. En el modo interactivo está en Configuración → Autocompletado.
 

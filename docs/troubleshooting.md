@@ -237,6 +237,14 @@ arcli fc ayuda
 - **Solución:** dejar una sola fuente.
 - **Documentación relacionada:** [Reglas de validación](validation-rules.md)
 
+### Un alias y su flag largo llegaron con valores distintos
+
+- **Severidad:** ocasional
+- **Síntoma:** `` `--punto-venta` y `--pv` son el mismo dato y llegaron con valores distintos (3 y 4): dejá uno. `` (`INPUT_VALIDATION_ERROR`).
+- **Causa:** se pasó un flag y su alias (`--pv` y `--punto-venta`, `--ir` y `--iva-receptor`, `--mda` y `--moneda`, `--vto` y `--vencimiento`…) con datos distintos. Con el mismo dato valen, aunque esté escrito de otra forma (`usd` y `USD`, `hoy` y la fecha de hoy).
+- **Solución:** dejar uno de los dos, típicamente el que agregó un script o un alias del shell.
+- **Documentación relacionada:** [Flags globales](cli-reference.md#flags-globales)
+
 ### Falta la cotización en moneda extranjera
 
 - **Severidad:** frecuente

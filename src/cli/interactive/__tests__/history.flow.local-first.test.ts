@@ -413,16 +413,16 @@ describe('la base no hace fallar Mis comprobantes (LIBRO-1 PR 3b)', () => {
   );
 
   describe('con spinner', () => {
-    const tty = { columns: process.stdout.columns, isTTY: process.stdout.isTTY };
+    const tty = { columns: process.stderr.columns, isTTY: process.stderr.isTTY };
 
     beforeEach(() => {
       resetSpinners();
-      // El spinner sale solo en una terminal con ancho conocido.
-      Object.assign(process.stdout, { columns: 100, isTTY: true });
+      // El spinner sale solo si stderr, donde escribe, es una terminal con ancho conocido.
+      Object.assign(process.stderr, { columns: 100, isTTY: true });
     });
 
     afterEach(() => {
-      Object.assign(process.stdout, tty);
+      Object.assign(process.stderr, tty);
     });
 
     /** ARCA que tarda un poco en dar el último número: el spinner llega a aparecer. */
@@ -621,15 +621,15 @@ describe('"Cargar más" no espera el guardado de lo traído', () => {
 
   /** Corre `run` en una terminal con ancho conocido, donde sale el spinner. */
   async function withSpinners<T>(run: () => Promise<T>): Promise<T> {
-    const tty = { columns: process.stdout.columns, isTTY: process.stdout.isTTY };
+    const tty = { columns: process.stderr.columns, isTTY: process.stderr.isTTY };
 
     resetSpinners();
-    Object.assign(process.stdout, { columns: 100, isTTY: true });
+    Object.assign(process.stderr, { columns: 100, isTTY: true });
 
     try {
       return await run();
     } finally {
-      Object.assign(process.stdout, tty);
+      Object.assign(process.stderr, tty);
     }
   }
 
