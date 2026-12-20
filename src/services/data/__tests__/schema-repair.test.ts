@@ -140,6 +140,21 @@ describe('comprobantes.db: una tabla hija que falta se repone al guardar', () =>
     await expect(openStore(dataDirectory).findByCae(abc.cae)).resolves.toMatchObject({ detalleCompleto: true });
   });
 
+  // Una hija de todos los servicios (asociados) junto con una solo de la E: la de todos manda.
+  it('sin asociados y sin permisos, todos quedan sin el detalle completo', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+    const abc = detailedRecord();
+
+    await openStore(dataDirectory).save(abc);
+    await openStore(dataDirectory).save(FIRST);
+    inspect(file, (database) => database.exec('DROP TABLE asociados; DROP TABLE permisos'));
+    await openStore(dataDirectory).save(SECOND);
+
+    expect((await openStore(dataDirectory).findByCae(abc.cae))?.detalleCompleto).toBeUndefined();
+    expect((await openStore(dataDirectory).findByCae(FIRST.cae))?.detalleCompleto).toBeUndefined();
+  });
+
   it('una tabla que no es hija (eventos) no cambia el detalle de ninguno', async () => {
     const dataDirectory = temporaryDataDirectory();
     const file = vouchersFile(dataDirectory);
