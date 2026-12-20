@@ -105,6 +105,29 @@ export function formatArgentineAmount(value: number): string {
   return AMOUNT_FORMATTER.format(value).replace(/,00$/, '');
 }
 
+/**
+ * Importe con centavos siempre, `,00` incluido: `1500` pasa a `1.500,00`. Para un documento fiscal, como las leyendas
+ * del PDF, donde el importe va con dos decimales como en los comprobantes de ARCA.
+ */
+export function formatArgentineAmountWithCents(value: number): string {
+  return AMOUNT_FORMATTER.format(value);
+}
+
+const NUMBER_FORMATTER = new Intl.NumberFormat('es-AR');
+
+/**
+ * Un numero que no es un importe (un documento, una cantidad), con punto para los miles: `20123456` pasa a
+ * `20.123.456`. Con decimales, hasta 3 y redondeados, como `Intl.NumberFormat('es-AR')` por defecto.
+ */
+export function formatArgentineNumber(value: number): string {
+  return NUMBER_FORMATTER.format(value);
+}
+
+/** Un porcentaje como se lee, con coma para los decimales: `10.5` pasa a `10,5%` y `21` a `21%`. */
+export function formatArgentinePercentage(rate: number | string): string {
+  return `${String(rate).replace('.', ',')}%`;
+}
+
 const EXCHANGE_RATE_FORMATTER = new Intl.NumberFormat('es-AR', {
   maximumFractionDigits: EXCHANGE_RATE_DECIMALS,
   minimumFractionDigits: AMOUNT_DECIMALS,

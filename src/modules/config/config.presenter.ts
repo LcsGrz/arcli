@@ -1,7 +1,7 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { deleteAtPath } from '../../lib/json/object-path';
-import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
+import { formatArgentinePercentage, formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { maskPath } from '../../lib/paths/mask-path';
 import { attentionNoticesPanel, checklistPanel, sheetPanel } from '../../ui/components';
 import {
@@ -243,7 +243,6 @@ type SavedConfigText = (config: PublicConfigSnapshot, raw: ArcliConfig) => numbe
 const yesNo = (value: boolean): string => (value ? 'sí' : 'no');
 const optionalYesNo = (value: boolean | undefined): string | undefined =>
   value === undefined ? undefined : yesNo(value);
-const formatIvaRate = (rate: string): string => `${rate.replace('.', ',')}%`;
 const ivaCondition = (value: ArcliConfig['ivaReceptorPorDefecto']): string | undefined =>
   value && ivaConditionLabel(ivaConditionCode(value));
 const saleCondition = (value: string | undefined): string | undefined =>
@@ -251,7 +250,7 @@ const saleCondition = (value: string | undefined): string | undefined =>
 
 /** Como se muestra cada dato guardado, en `arcli config` y en "Modificar configuración" del asistente. */
 const SAVED_TEXTS: Record<ConfigPublicKey, SavedConfigText> = {
-  alicuota: (c) => c.alicuota && formatIvaRate(c.alicuota),
+  alicuota: (c) => c.alicuota && formatArgentinePercentage(c.alicuota),
   // El snapshot trae el valor resuelto: si está guardado lo dice la config.
   'asistente.comandoEquivalente': (_c, raw) => optionalYesNo(raw.asistente?.comandoEquivalente),
   'asistente.ofrecerGuardarCliente': (_c, raw) => optionalYesNo(raw.asistente?.ofrecerGuardarCliente),
@@ -309,7 +308,7 @@ const unmarked = (text: string): ConfigDefault => ({ marked: false, text: () => 
 
 /** Lo que vale un dato sin nada guardado. Un dato que no está acá queda "sin configurar". */
 const DEFAULT_TEXTS: Partial<Record<ConfigPublicKey, ConfigDefault>> = {
-  alicuota: marked(() => formatIvaRate(DEFAULT_IVA_RATE)),
+  alicuota: marked(() => formatArgentinePercentage(DEFAULT_IVA_RATE)),
   'asistente.comandoEquivalente': marked(() => yesNo(isEquivalentCommandShown({}))),
   'asistente.ofrecerGuardarCliente': marked(() => yesNo(isSaveClientOffered({}))),
   consultarPadron: marked(() => yesNo(isPadronLookupEnabled({}))),

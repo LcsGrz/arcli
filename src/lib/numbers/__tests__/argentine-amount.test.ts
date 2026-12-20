@@ -4,7 +4,10 @@ import {
   EXCHANGE_RATE_DECIMALS,
   formatArgentineAmount,
   formatArgentineAmountInput,
+  formatArgentineAmountWithCents,
   formatArgentineMoney,
+  formatArgentineNumber,
+  formatArgentinePercentage,
   formatExchangeRate,
   hasAtMostDecimals,
   parseArgentineAmount,
@@ -130,6 +133,45 @@ describe('formatArgentineAmount', () => {
 
   it('se puede volver a leer con parseArgentineAmount', () => {
     expect(parseArgentineAmount(formatArgentineMoney(123456.5))).toEqual({ ok: true, value: 123456.5 });
+  });
+});
+
+describe('formatArgentineAmountWithCents', () => {
+  it.each([
+    [0, '0,00'],
+    [21, '21,00'],
+    [1500, '1.500,00'],
+    [1735.54, '1.735,54'],
+    [1500000.5, '1.500.000,50'],
+    [1499.999, '1.500,00'],
+  ])('escribe %s como %s', (value, expected) => {
+    expect(formatArgentineAmountWithCents(value)).toBe(expected);
+  });
+});
+
+describe('formatArgentineNumber', () => {
+  it.each([
+    [0, '0'],
+    [7, '7'],
+    [1234, '1.234'],
+    [20123456, '20.123.456'],
+    [1.5, '1,5'],
+    [1.23456, '1,235'],
+  ])('escribe %s como %s', (value, expected) => {
+    expect(formatArgentineNumber(value)).toBe(expected);
+  });
+});
+
+describe('formatArgentinePercentage', () => {
+  it.each([
+    ['21', '21%'],
+    ['10.5', '10,5%'],
+    ['2.5', '2,5%'],
+    ['0', '0%'],
+    [10.5, '10,5%'],
+    [27, '27%'],
+  ])('escribe %s como %s', (rate, expected) => {
+    expect(formatArgentinePercentage(rate)).toBe(expected);
   });
 });
 

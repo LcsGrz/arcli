@@ -1,6 +1,7 @@
 import Big from 'big.js';
 
 import { InputValidationError } from '../../lib/errors/app-error';
+import { formatArgentinePercentage } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
 
 import { ivaRateFactor, ivaRateFromId, ivaRateId } from './arca-codes';
@@ -29,7 +30,7 @@ type TaxAmountsInput = Pick<
 export function resolveIvaRateLabel(aliquotId: number): string | undefined {
   const rate = ivaRateFromId(aliquotId);
 
-  return rate ? `${rate.replace('.', ',')}%` : undefined;
+  return rate ? formatArgentinePercentage(rate) : undefined;
 }
 
 function validateLetterCAmounts(input: TaxAmountsInput, voucherKind: VoucherKindDefinition): void {
