@@ -1,10 +1,10 @@
 import PDFDocument from 'pdfkit';
 
 import { type Ctx, FONT, line, MM, pageBox, PX, useFont } from './context.js';
-import { drawItems } from './detail.js';
-import { formatVoucherNumber, voucherHeading } from './format.js';
+import { drawItems, drawReceipt } from './detail.js';
+import { formatVoucherNumber, isReceipt, voucherHeading } from './format.js';
 import { drawBanner, drawHeader } from './header.js';
-import { drawAssociated, drawReceiver } from './receiver.js';
+import { drawAssociated, drawExportReceiver, drawFce, drawReceiver } from './receiver.js';
 import { drawSummary } from './summary.js';
 import { resolveTheme } from './theme.js';
 import type { InvoicePdfData, InvoicePdfOptions } from './types.js';
@@ -62,14 +62,15 @@ function drawCopy(ctx: Ctx, data: InvoicePdfData, options: InvoicePdfOptions, co
   let y = drawBanner(ctx, copy, ctx.page.top);
 
   y = drawHeader(ctx, data, options.logo, y);
-  y = drawReceiver(ctx, data, y);
+  y = data.cbteLetra === 'E' ? drawExportReceiver(ctx, data, y) : drawReceiver(ctx, data, y);
+  y = drawFce(ctx, data, y);
   y = drawAssociated(ctx, data, y);
-  y = drawItems(ctx, data, y);
+  y = isReceipt(data.cbteTipo) ? drawReceipt(ctx, data, y) : drawItems(ctx, data, y);
   placeSummary(ctx, data, y);
 }
 
-/** Letras que esta versión sabe dibujar. */
-const SUPPORTED_LETTERS: ReadonlySet<string> = new Set(['C']);
+/** Letras que sabe dibujar: las de WSFEv1 (A, B y C, con sus notas, recibos y FCE) y la E de WSFEX. */
+const SUPPORTED_LETTERS: ReadonlySet<string> = new Set(['A', 'B', 'C', 'E']);
 
 /**
  * Dibuja el PDF de un comprobante y devuelve sus bytes. No usa navegador ni red: el QR se arma con los datos del
@@ -78,7 +79,7 @@ const SUPPORTED_LETTERS: ReadonlySet<string> = new Set(['C']);
  */
 export async function generateInvoicePdf(data: InvoicePdfData, options: InvoicePdfOptions = {}): Promise<Buffer> {
   if (!SUPPORTED_LETTERS.has(data.cbteLetra)) {
-    throw new Error(`Esta versión de @arcli/pdf solo dibuja comprobantes C (llegó la letra ${data.cbteLetra}).`);
+    throw new Error(`@arcli/pdf dibuja comprobantes A, B, C y E: no conoce la letra ${data.cbteLetra}.`);
   }
 
   const theme = resolveTheme(options.theme);

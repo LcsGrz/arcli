@@ -27,6 +27,19 @@ const VOUCHER_TYPE_NAMES: Readonly<Record<number, string>> = {
   213: 'NOTA DE CRÉDITO ELECTRÓNICA MiPyME',
 };
 
+/** La letra de cada código de comprobante, para nombrar los asociados ("FACTURA C 00003-00000118"). */
+const VOUCHER_LETTERS: readonly (readonly [string, readonly number[]])[] = [
+  ['A', [1, 2, 3, 4, 201, 202, 203]],
+  ['B', [6, 7, 8, 9, 206, 207, 208]],
+  ['C', [11, 12, 13, 15, 211, 212, 213]],
+  ['E', [19, 20, 21]],
+];
+
+/** Recibos A, B y C: en vez del detalle llevan "Recibí(mos) la suma de…". */
+const RECEIPT_TYPES: ReadonlySet<number> = new Set([4, 9, 15]);
+/** Facturas y notas de crédito electrónica MiPyME. */
+const FCE_TYPES: ReadonlySet<number> = new Set([201, 202, 203, 206, 207, 208, 211, 212, 213]);
+
 const CURRENCY_SYMBOLS: Readonly<Record<string, string>> = { DOL: 'US$', PES: '$' };
 const CURRENCY_NAMES: Readonly<Record<string, string>> = {
   DOL: 'DÓLARES ESTADOUNIDENSES (USD)',
@@ -34,7 +47,15 @@ const CURRENCY_NAMES: Readonly<Record<string, string>> = {
 };
 const CURRENCY_ISO: Readonly<Record<string, string>> = { DOL: 'USD', PES: 'ARS' };
 
-export function voucherTitle(type: number, description?: string): string {
+export function isReceipt(type: number): boolean {
+  return RECEIPT_TYPES.has(type);
+}
+
+export function isFce(type: number): boolean {
+  return FCE_TYPES.has(type);
+}
+
+function voucherTitle(type: number, description?: string): string {
   return description || VOUCHER_TYPE_NAMES[type] || 'COMPROBANTE';
 }
 
@@ -43,6 +64,13 @@ export function voucherHeading(data: { cbteDescripcion?: string; cbteLetra: stri
   const title = voucherTitle(data.cbteTipo, data.cbteDescripcion);
 
   return data.cbteLetra === 'E' ? title : `${title} ${data.cbteLetra}`;
+}
+
+/** El nombre de un comprobante asociado, con su letra si se conoce el código. */
+export function associatedTitle(type: number): string {
+  const letter = VOUCHER_LETTERS.find(([, types]) => types.includes(type))?.[0];
+
+  return letter ? `${voucherTitle(type)} ${letter}` : voucherTitle(type);
 }
 
 /** yyyymmdd (o yyyy-mm-dd) -> dd/mm/yyyy; cualquier otra cosa sale tal cual. */
@@ -80,6 +108,11 @@ export function formatMoney(value: number, currency?: string): string {
 
 export function currencyName(currency?: string): string {
   return (currency && CURRENCY_NAMES[currency]) || (currency ? currency : 'PESOS ARGENTINOS (ARS)');
+}
+
+/** "DÓLARES ESTADOUNIDENSES" (sin el código), para "Moneda:". */
+export function currencyShortName(currency?: string): string {
+  return currencyName(currency).split(' (')[0] ?? '';
 }
 
 /** El código ISO de la moneda de ARCA, o el código de ARCA si no se conoce. */

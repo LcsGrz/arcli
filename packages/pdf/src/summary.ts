@@ -1,75 +1,9 @@
 import { ARCA_MARKS } from './arca.js';
-import { BOLD, box, type Ctx, FONT, ITALIC, lineHeight, PX, useFont, write, writeSegments } from './context.js';
-import { amountToWords, currencyName, formatDate, formatMoney } from './format.js';
+import { BOLD, type Ctx, FONT, ITALIC, PX, useFont, write, writeSegments } from './context.js';
+import { formatDate } from './format.js';
 import { buildArcaQrUrl, qrMatrix } from './qr.js';
+import { drawTotals } from './totals.js';
 import type { InvoicePdfData } from './types.js';
-
-/** Un renglón de totales: la etiqueta y el importe, alineados a la derecha. */
-function totalsRow(ctx: Ctx, label: string, amount: string, x: number, width: number, y: number): number {
-  const { totals } = ctx.theme.sizes;
-  const labelWidth = width * 0.6;
-
-  write(ctx, label, x, y, { align: 'right', size: totals, width: labelWidth - 8 * PX });
-  write(ctx, amount, x + labelWidth, y, { align: 'right', size: totals, width: width * 0.4 });
-
-  return lineHeight(ctx, totals) + PX;
-}
-
-/** "Importe Total" en su recuadro y, debajo, el importe en letras. */
-function totalBox(ctx: Ctx, data: InvoicePdfData, x: number, width: number, y: number, label: string): number {
-  const { sizes } = ctx.theme;
-  const labelWidth = width * 0.6;
-  const height = lineHeight(ctx, sizes.total) + 8 * PX;
-  let cursor = y + 4 * PX;
-
-  box(ctx, x, cursor, width, height);
-  write(ctx, label, x + 6 * PX, cursor + 4 * PX, {
-    align: 'right',
-    font: BOLD,
-    size: sizes.total,
-    width: labelWidth - 14 * PX,
-  });
-  write(ctx, formatMoney(data.importeTotal, data.moneda), x + labelWidth, cursor + 4 * PX, {
-    align: 'right',
-    font: BOLD,
-    size: sizes.total,
-    width: width * 0.4 - 6 * PX,
-  });
-  cursor += height + 4 * PX;
-
-  return cursor - y;
-}
-
-function amountInWords(ctx: Ctx, data: InvoicePdfData): string {
-  return `${ctx.theme.texts.amountInWords} ${currencyName(data.moneda)} ${amountToWords(data.importeTotal)}`;
-}
-
-function wordsRow(ctx: Ctx, data: InvoicePdfData, x: number, width: number, y: number): number {
-  return (
-    2 * PX + write(ctx, amountInWords(ctx, data), x, y + 2 * PX, { align: 'right', size: ctx.theme.sizes.words, width })
-  );
-}
-
-/** Los totales de la C (y de las letras sin un bloque propio). */
-function drawPlainTotals(ctx: Ctx, data: InvoicePdfData, y: number): number {
-  const { page, theme } = ctx;
-  const width = page.inner * 0.52;
-  const x = page.right - width;
-  let cursor = y;
-
-  cursor += totalsRow(
-    ctx,
-    theme.texts.totals.netTaxed,
-    formatMoney(data.importeNetoGravado, data.moneda),
-    x,
-    width,
-    cursor,
-  );
-  cursor += totalBox(ctx, data, x, width, cursor, theme.texts.totals.total);
-  cursor += wordsRow(ctx, data, x, width, cursor);
-
-  return cursor;
-}
 
 function drawQr(ctx: Ctx, data: InvoicePdfData, x: number, y: number): void {
   if (ctx.dry) {
@@ -162,5 +96,5 @@ function drawAuthorization(ctx: Ctx, data: InvoicePdfData, y: number): number {
 
 /** Totales, QR, CAE y leyendas, desde `y`. Devuelve dónde termina; con `ctx.dry`, solo mide. */
 export function drawSummary(ctx: Ctx, data: InvoicePdfData, y: number): number {
-  return drawAuthorization(ctx, data, drawPlainTotals(ctx, data, y));
+  return drawAuthorization(ctx, data, drawTotals(ctx, data, y));
 }

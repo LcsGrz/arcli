@@ -1,0 +1,70 @@
+páginas: 1
+1 | ORIGINAL
+1 | Razón social:
+1 | Taller Ñandú S.R.L.
+1 | Domicilio:
+1 | Av. Corrientes 1234, piso 5, CABA
+1 | FACTURA DE EXPORTACIÓN
+1 | Nro.:00003-00000009
+1 | Fecha: 08/11/2026
+1 | E
+1 | COD.19
+1 | Condición frente al IVA: 
+1 | IVA Responsable Inscripto
+1 | IVA EXENTO OPERACIÓN DE EXPORTACIÓN
+1 | CUIT:  
+1 | 30-71111111-7
+1 | Ingresos Brutos:  
+1 | 901-123456-7
+1 | Fecha de Inicio de Actividades:  
+1 | 15/03/2018
+1 | Señor(es): 
+1 | Żółć Spółka z o.o.    
+1 | Domicilio: 
+1 | ul. Świętokrzyska 12, Łódź
+1 | CUIT País: 
+1 | 55000004242 (POLONIA - Persona Jurídica)
+1 | ID Impositivo: 
+1 | PL5260250995
+1 | Divisa: 
+1 | USD - Dólar Estadounidense
+1 | Destino del Comprobante: 
+1 | POLONIA
+1 | Forma de Pago: 
+1 | Transferencia bancaria
+1 | Fecha de Pago: 
+1 | 08/12/2026
+1 | Incoterms: 
+1 | FOB - Free On Board
+1 | Ítem
+1 | Descripción
+1 | Cantidad
+1 | U. Medida
+1 | Precio unit (USD)
+1 | Total por ítem (USD)
+1 | SRV1
+1 | Consultoría en sistemas de facturación
+1 | 1,000000
+1 | unidad
+1 | 4000,000000
+1 | US$ 4.000,00
+1 | 0002
+1 | Soporte mensual
+1 | 1,000000
+1 | unidad
+1 | 250,000000
+1 | US$ 250,00
+1 | Tipo de Cambio: 
+1 | 1515,500000
+1 | Divisa: 
+1 | USD - Dólar Estadounidense
+1 | Importe Total: USD
+1 | US$ 4.250,00
+1 | ARCA
+1 | AGENCIA DE RECAUDACIÓN
+1 | Y CONTROL ADUANERO
+1 | Comprobante Autorizado
+1 | Esta Administración Federal no se responsabiliza por los datos ingresados en el detalle de la operación.
+1 | CAE N°: 86451064378488    Fecha de Vto. de CAE: 18/11/2026
+1 | Observaciones: Pago a 30 días.
+1 | Pág. 1/1

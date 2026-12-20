@@ -122,6 +122,15 @@ export function measureSegments(ctx: Ctx, segments: readonly Segment[], size: nu
 }
 
 /** Un renglón (o varios, si no entra) con partes en distintas fuentes. Devuelve su alto. */
+function segmentsWidth(ctx: Ctx, segments: readonly Segment[], size: number): number {
+  return segments.reduce((sum, [font, text]) => sum + useFont(ctx, font).fontSize(size).widthOfString(text), 0);
+}
+
+/**
+ * Un renglón con partes en distintas fuentes. Alineado a la izquierda, corta en varios renglones si no entra; centrado
+ * o a la derecha, va en uno solo si entra (PDFKit alinea cada parte por separado, así que se arma a mano) y si no,
+ * vuelve a la izquierda. Devuelve su alto.
+ */
 export function writeSegments(
   ctx: Ctx,
   segments: readonly Segment[],
@@ -130,8 +139,9 @@ export function writeSegments(
   style: Omit<TextStyle, 'font'>,
 ): number {
   const { doc } = ctx;
-  const height =
-    style.align === 'right' ? lineHeight(ctx, style.size) : measureSegments(ctx, segments, style.size, style.width);
+  const total = style.align && style.align !== 'left' ? segmentsWidth(ctx, segments, style.size) : Infinity;
+  const oneLine = total <= style.width;
+  const height = oneLine ? lineHeight(ctx, style.size) : measureSegments(ctx, segments, style.size, style.width);
 
   if (ctx.dry) {
     return height;
@@ -142,13 +152,14 @@ export function writeSegments(
 
   const { gap, offset } = lineMetrics(ctx, style.size);
 
-  if (style.align === 'right') {
-    // PDFKit alinea cada parte por separado: un renglón alineado a la derecha se arma de derecha a izquierda.
-    let right = x + style.width;
+  if (oneLine) {
+    let cursor = x + (style.width - total) * (style.align === 'center' ? 0.5 : 1);
 
-    for (const [font, text] of [...segments].reverse()) {
-      right -= useFont(ctx, font).widthOfString(text);
-      doc.text(text, right, y + offset, { lineBreak: false });
+    for (const [font, text] of segments) {
+      const width = useFont(ctx, font).widthOfString(text);
+
+      doc.text(text, cursor, y + offset, { lineBreak: false });
+      cursor += width;
     }
 
     return height;

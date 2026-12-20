@@ -1,0 +1,294 @@
+import { BOLD, box, type Ctx, FONT, ITALIC, line, lineHeight, measure, PX, write, writeSegments } from './context.js';
+import { amountToWords, currencyIso, currencyName, currencyShortName, formatDecimal, formatMoney } from './format.js';
+import type { InvoicePdfData } from './types.js';
+
+/** Las alícuotas de IVA de la A, en el orden de la plantilla; `descripcion` de `InvoicePdfIva` usa estos textos. */
+const IVA_RATES = ['27%', '21%', '10.5%', '5%', '2.5%', '0%'] as const;
+const LOCAL_CURRENCY = 'PES';
+
+interface Column {
+  readonly width: number;
+  readonly x: number;
+}
+
+/** Un renglón de totales: la etiqueta y el importe, alineados a la derecha. */
+function totalsRow(ctx: Ctx, label: string, amount: string, column: Column, y: number): number {
+  const { totals } = ctx.theme.sizes;
+  const labelWidth = column.width * 0.6;
+
+  write(ctx, label, column.x, y, { align: 'right', size: totals, width: labelWidth - 8 * PX });
+  write(ctx, amount, column.x + labelWidth, y, { align: 'right', size: totals, width: column.width * 0.4 });
+
+  return lineHeight(ctx, totals) + PX;
+}
+
+/** "Importe Total" en su recuadro. */
+function totalBox(ctx: Ctx, data: InvoicePdfData, label: string, column: Column, y: number): number {
+  const { sizes } = ctx.theme;
+  const labelWidth = column.width * 0.6;
+  const height = lineHeight(ctx, sizes.total) + 8 * PX;
+  const top = y + 4 * PX;
+  const style = { align: 'right' as const, font: BOLD, size: sizes.total };
+
+  box(ctx, column.x, top, column.width, height);
+  write(ctx, label, column.x + 6 * PX, top + 4 * PX, { ...style, width: labelWidth - 14 * PX });
+  write(ctx, formatMoney(data.importeTotal, data.moneda), column.x + labelWidth, top + 4 * PX, {
+    ...style,
+    width: column.width * 0.4 - 6 * PX,
+  });
+
+  return height + 8 * PX;
+}
+
+/** "Son PESOS ARGENTINOS (ARS) QUINCE MIL CON 00/100". */
+function amountInWords(ctx: Ctx, data: InvoicePdfData): string {
+  return `${ctx.theme.texts.amountInWords} ${currencyName(data.moneda)} ${amountToWords(data.importeTotal)}`;
+}
+
+function wordsRow(ctx: Ctx, data: InvoicePdfData, column: Column, y: number): number {
+  const style = { align: 'right' as const, size: ctx.theme.sizes.words, width: column.width };
+
+  return 2 * PX + write(ctx, amountInWords(ctx, data), column.x, y + 2 * PX, style);
+}
+
+function taxAmount(data: InvoicePdfData, description: string): number {
+  return data.tributos?.find((tax) => tax.descripcion === description)?.importe ?? 0;
+}
+
+/** El cuadro "Otros Tributos" de la A y la B, con un renglón por cada tributo del tema. */
+function drawTaxesTable(ctx: Ctx, data: InvoicePdfData, column: Column, y: number): number {
+  const { colors, sizes, texts } = ctx.theme;
+  const size = sizes.small;
+  const pad = { x: 5 * PX, y: 3 * PX };
+  const widths = [0.38, 0.19, 0.17, 0.26].map((fraction) => fraction * column.width);
+  const xs = widths.map((_, index) => column.x + widths.slice(0, index).reduce((sum, width) => sum + width, 0));
+  const money = (value: number) => formatMoney(value, data.moneda);
+  const rows: { readonly bold?: boolean; readonly cells: readonly string[] }[] = [
+    { bold: true, cells: [texts.taxes.description, texts.taxes.detail, texts.taxes.rate, texts.taxes.amount] },
+    ...texts.taxes.rows.map((description) => {
+      const tax = data.tributos?.find((entry) => entry.descripcion === description);
+
+      return {
+        cells: [
+          description,
+          tax?.detalle ?? '',
+          tax?.alicuota === undefined ? '' : formatDecimal(tax.alicuota, 2),
+          money(taxAmount(data, description)),
+        ],
+      };
+    }),
+  ];
+  let cursor = y;
+  const titleHeight = lineHeight(ctx, size) + 2 * pad.y;
+
+  box(ctx, column.x, cursor, column.width, titleHeight, colors.tableHeader);
+  write(ctx, texts.taxes.title, column.x + pad.x, cursor + pad.y, { font: BOLD, size, width: column.width });
+  cursor += titleHeight;
+
+  for (const row of rows) {
+    const font = row.bold ? BOLD : FONT;
+    const height =
+      Math.max(
+        ...row.cells.map((cell, index) => measure(ctx, cell, { font, size, width: (widths[index] ?? 0) - 2 * pad.x })),
+      ) +
+      2 * pad.y;
+
+    row.cells.forEach((cell, index) => {
+      write(ctx, cell, (xs[index] ?? 0) + pad.x, cursor + pad.y, {
+        align: index >= 2 ? 'right' : 'left',
+        font,
+        size,
+        width: (widths[index] ?? 0) - 2 * pad.x,
+      });
+    });
+
+    if (row.bold) {
+      line(ctx, column.x, cursor + height, column.x + column.width, cursor + height, ctx.theme.lines.rowDivider);
+    }
+
+    cursor += height;
+  }
+
+  const totalHeight = lineHeight(ctx, size) + 2 * pad.y;
+  const otherTaxes = `${texts.totals.otherTaxes}${data.moneda && data.moneda !== LOCAL_CURRENCY ? ` ${currencyIso(data.moneda)}` : ''}`;
+
+  line(ctx, column.x, cursor, column.x + column.width, cursor);
+  write(ctx, otherTaxes, column.x + pad.x, cursor + pad.y, {
+    align: 'right',
+    font: BOLD,
+    size,
+    width: (xs[3] ?? 0) - column.x - 2 * pad.x,
+  });
+  write(ctx, money(data.importeTributos ?? 0), (xs[3] ?? 0) + pad.x, cursor + pad.y, {
+    align: 'right',
+    font: BOLD,
+    size,
+    width: (widths[3] ?? 0) - 2 * pad.x,
+  });
+  cursor += totalHeight;
+  box(ctx, column.x, y, column.width, cursor - y);
+
+  return cursor - y;
+}
+
+/** Los importes de la derecha de la A: neto, IVA por alícuota, no gravado, exento y tributos. */
+function letterATotals(ctx: Ctx, data: InvoicePdfData, column: Column, y: number): number {
+  const { totals } = ctx.theme.texts;
+  const money = (value: number) => formatMoney(value, data.moneda);
+  let cursor = y;
+
+  if (data.moneda && data.moneda !== LOCAL_CURRENCY) {
+    cursor += 4 * PX;
+    cursor += write(ctx, `${totals.currency} ${currencyShortName(data.moneda)}`, column.x, cursor, {
+      align: 'right',
+      font: BOLD,
+      size: ctx.theme.sizes.totals,
+      width: column.width,
+    });
+  }
+
+  cursor += totalsRow(ctx, totals.netTaxed, money(data.importeNetoGravado), column, cursor);
+
+  for (const rate of IVA_RATES) {
+    const amount = data.iva?.find((entry) => entry.descripcion === rate)?.importe ?? 0;
+
+    cursor += totalsRow(ctx, `${totals.iva} ${rate}:`, money(amount), column, cursor);
+  }
+
+  // La plantilla original no los mostraba; los comprobantes de ARCA sí, cuando hay.
+  if (data.importeNetoNoGravado) {
+    cursor += totalsRow(ctx, totals.notTaxed, money(data.importeNetoNoGravado), column, cursor);
+  }
+
+  if (data.importeExento) {
+    cursor += totalsRow(ctx, totals.exempt, money(data.importeExento), column, cursor);
+  }
+
+  return cursor - y + totalsRow(ctx, totals.otherTaxes, money(data.importeTributos ?? 0), column, cursor);
+}
+
+/** A y B: "Otros Tributos" a la izquierda y los importes a la derecha. */
+function drawTaxedTotals(ctx: Ctx, data: InvoicePdfData, y: number): number {
+  const { page, theme } = ctx;
+  const left = { width: page.inner * 0.42, x: page.left };
+  const right = { width: page.inner * 0.52, x: page.right - page.inner * 0.52 };
+  const money = (value: number) => formatMoney(value, data.moneda);
+  const taxesHeight = drawTaxesTable(ctx, data, left, y);
+  let cursor = y;
+
+  if (data.cbteLetra === 'A') {
+    cursor += letterATotals(ctx, data, right, cursor);
+  } else {
+    cursor += totalsRow(ctx, theme.texts.totals.subtotal, money(data.importeNetoGravado), right, cursor);
+    cursor += totalsRow(ctx, theme.texts.totals.otherTaxes, money(data.importeTributos ?? 0), right, cursor);
+  }
+
+  cursor += totalBox(ctx, data, theme.texts.totals.total, right, cursor);
+  cursor += wordsRow(ctx, data, right, cursor);
+
+  return Math.max(cursor, y + taxesHeight) + 6 * PX;
+}
+
+/** La C: neto (o subtotal), el total y el importe en letras. */
+function drawPlainTotals(ctx: Ctx, data: InvoicePdfData, y: number): number {
+  const { page, theme } = ctx;
+  const column = { width: page.inner * 0.52, x: page.right - page.inner * 0.52 };
+  let cursor = y;
+
+  cursor += totalsRow(
+    ctx,
+    theme.texts.totals.netTaxed,
+    formatMoney(data.importeNetoGravado, data.moneda),
+    column,
+    cursor,
+  );
+  cursor += totalBox(ctx, data, theme.texts.totals.total, column, cursor);
+
+  return cursor + wordsRow(ctx, data, column, cursor);
+}
+
+/** La E: tipo de cambio y divisa en un renglón, y el total en la moneda del comprobante. */
+function drawExportTotals(ctx: Ctx, data: InvoicePdfData, y: number): number {
+  const { page, theme } = ctx;
+  const size = theme.sizes.small;
+  let cursor = y;
+
+  if (data.cotizacion) {
+    const height = lineHeight(ctx, size) + 8 * PX;
+    const half = page.inner / 2 - 8 * PX;
+
+    box(ctx, page.left, cursor, page.inner, height);
+    writeSegments(
+      ctx,
+      [
+        [BOLD, `${theme.texts.export.exchangeRate} `],
+        [FONT, formatDecimal(data.cotizacion, 6)],
+      ],
+      page.left + 8 * PX,
+      cursor + 4 * PX,
+      { size, width: half },
+    );
+
+    if (data.divisa) {
+      writeSegments(
+        ctx,
+        [
+          [BOLD, `${theme.texts.export.currency} `],
+          [ITALIC, data.divisa],
+        ],
+        page.left + page.inner / 2,
+        cursor + 4 * PX,
+        { align: 'right', size, width: half },
+      );
+    }
+
+    cursor += height + 4 * PX;
+  }
+
+  const column = { width: page.inner * 0.52, x: page.right - page.inner * 0.52 };
+
+  return cursor + totalBox(ctx, data, `${theme.texts.totals.total} ${currencyIso(data.moneda)}`, column, cursor);
+}
+
+/**
+ * En moneda extranjera (A, B y C), el total convertido a pesos con la cotización informada, como en los comprobantes
+ * de ARCA.
+ */
+function drawConversion(ctx: Ctx, data: InvoicePdfData, y: number): number {
+  if (data.cbteLetra === 'E' || !data.moneda || data.moneda === LOCAL_CURRENCY || !data.cotizacion) {
+    return y;
+  }
+
+  const { page, theme } = ctx;
+  const size = theme.sizes.small;
+  const text = theme.texts.conversion.replace('{cotizacion}', formatDecimal(data.cotizacion, 3));
+  const segments = [
+    [FONT, `${text} `],
+    [BOLD, formatMoney(Math.round(data.importeTotal * data.cotizacion * 100) / 100)],
+  ] as const;
+  const width = page.inner - 16 * PX;
+  const height = measure(ctx, `${text} ${formatMoney(data.importeTotal * data.cotizacion)}`, {
+    font: BOLD,
+    size,
+    width,
+  });
+  const top = y + 6 * PX;
+
+  box(ctx, page.left, top, page.inner, height + 10 * PX);
+  writeSegments(ctx, segments, page.left + 8 * PX, top + 5 * PX, { align: 'center', size, width });
+
+  return top + height + 10 * PX;
+}
+
+/** Los totales de cada letra (y la conversión a pesos, si va), desde `y`. Devuelve dónde terminan. */
+export function drawTotals(ctx: Ctx, data: InvoicePdfData, y: number): number {
+  switch (data.cbteLetra) {
+    case 'A':
+    case 'B':
+      return drawConversion(ctx, data, drawTaxedTotals(ctx, data, y));
+    case 'E':
+      return drawExportTotals(ctx, data, y);
+    default:
+      return drawConversion(ctx, data, drawPlainTotals(ctx, data, y));
+  }
+}

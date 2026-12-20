@@ -1,5 +1,5 @@
-import { BOLD, type Ctx, FONT, line, PX, type Segment, writeSegments } from './context.js';
-import { formatDate, formatDocument, voucherTitle } from './format.js';
+import { BOLD, box, type Ctx, FONT, line, measureSegments, PX, type Segment, writeSegments } from './context.js';
+import { associatedTitle, formatDate, formatDocument, isFce } from './format.js';
 import type { InvoicePdfData } from './types.js';
 
 const GAP = '    ';
@@ -59,6 +59,139 @@ export function drawReceiver(ctx: Ctx, data: InvoicePdfData, y: number): number 
   return cursor + 8 * PX;
 }
 
+/** El cliente del exterior de la E: nombre, domicilio, CUIT del país, ID impositivo, divisa y destino. */
+export function drawExportReceiver(ctx: Ctx, data: InvoicePdfData, y: number): number {
+  const { page, theme } = ctx;
+  const { export: texts } = theme.texts;
+  const { receptor } = data;
+  const x = page.left + 8 * PX;
+  const width = page.inner - 16 * PX;
+  const optional = (label: string, value: string | undefined): Segment[][] =>
+    value
+      ? [
+          [
+            [BOLD, `${label} `],
+            [FONT, value],
+          ],
+        ]
+      : [];
+  const rows: Segment[][] = [
+    [
+      [BOLD, `${texts.receiver} `],
+      [FONT, `${receptor.razonSocial}${GAP}`],
+      [BOLD, `${theme.texts.address} `],
+      [FONT, receptor.domicilio || '- -'],
+    ],
+    ...optional(texts.countryCuit, receptor.cuitPais),
+    ...optional(texts.taxId, receptor.idImpositivo),
+    ...optional(texts.currency, data.divisa),
+    ...optional(texts.destination, data.destinoComprobante),
+  ];
+  let cursor = y + 6 * PX;
+
+  for (const segments of rows) {
+    cursor += writeSegments(ctx, segments, x, cursor, { size: theme.sizes.receiver, width }) + 3 * PX;
+  }
+
+  cursor += PX;
+  line(ctx, x, cursor, x + width, cursor);
+  cursor += 8 * PX;
+
+  return data.formaPago ? drawExportPayment(ctx, data, cursor) : cursor;
+}
+
+/** Forma de pago, fecha de pago e incoterms de la E, en una fila de tres celdas. */
+function drawExportPayment(ctx: Ctx, data: InvoicePdfData, y: number): number {
+  const { page, theme } = ctx;
+  const { export: texts } = theme.texts;
+  const size = theme.sizes.small;
+  const cells: Segment[][] = [
+    [
+      [BOLD, `${texts.paymentMethod} `],
+      [FONT, data.formaPago ?? ''],
+    ],
+    [
+      [BOLD, `${texts.paymentDate} `],
+      [FONT, data.fechaPago ? formatDate(data.fechaPago) : ''],
+    ],
+    [
+      [BOLD, `${texts.incoterms} `],
+      [FONT, data.incoterms ?? ''],
+    ],
+  ];
+  const cellWidth = page.inner / cells.length;
+  const inner = cellWidth - 16 * PX;
+  const height = Math.max(...cells.map((segments) => measureSegments(ctx, segments, size, inner))) + 10 * PX;
+
+  box(ctx, page.left, y, page.inner, height);
+  cells.forEach((segments, index) => {
+    const cellX = page.left + index * cellWidth;
+
+    writeSegments(ctx, segments, cellX + 8 * PX, y + 5 * PX, { size, width: inner });
+
+    if (index > 0) {
+      line(ctx, cellX, y, cellX, y + height);
+    }
+  });
+
+  return y + height + 6 * PX;
+}
+
+/** Los datos de la Factura de Crédito Electrónica MiPyME: CBU, alias y transferencia, o la anulación en las notas. */
+export function drawFce(ctx: Ctx, data: InvoicePdfData, y: number): number {
+  const { fce } = data;
+
+  if (!fce || !isFce(data.cbteTipo)) {
+    return y;
+  }
+
+  const { page, theme } = ctx;
+  const { fce: texts } = theme.texts;
+  const size = theme.sizes.small;
+  const x = page.left + 8 * PX;
+  const width = page.inner - 16 * PX;
+  const account: Segment[] = [];
+
+  if (fce.cbu) {
+    account.push([BOLD, `${texts.cbu} `], [FONT, fce.cbu]);
+  }
+
+  if (fce.cbuAlias) {
+    account.push([FONT, account.length > 0 ? GAP : ''], [BOLD, `${texts.alias} `], [FONT, fce.cbuAlias]);
+  }
+
+  const rows: Segment[][] = [
+    [[BOLD, texts.title]],
+    ...(account.length > 0 ? [account] : []),
+    ...(fce.transferencia
+      ? [
+          [
+            [BOLD, `${texts.transfer} `],
+            [FONT, fce.transferencia],
+          ] as Segment[],
+        ]
+      : []),
+    ...(fce.anulacion === undefined
+      ? []
+      : [
+          [
+            [BOLD, `${texts.cancellation} `],
+            [FONT, fce.anulacion ? 'Sí' : 'No'],
+          ] as Segment[],
+        ]),
+  ];
+  let cursor = y + 2 * PX;
+
+  for (const segments of rows) {
+    cursor += writeSegments(ctx, segments, x, cursor, { size, width }) + 2 * PX;
+  }
+
+  cursor += PX;
+  line(ctx, x, cursor, x + width, cursor);
+
+  return cursor + 6 * PX;
+}
+
 /** "Comprobantes asociados: FACTURA 00003-00000118 (08/11/2026), …", para las notas. */
 export function drawAssociated(ctx: Ctx, data: InvoicePdfData, y: number): number {
   const vouchers = data.cbtesAsociados ?? [];
@@ -73,7 +206,7 @@ export function drawAssociated(ctx: Ctx, data: InvoicePdfData, y: number): numbe
       const number = `${String(voucher.puntoVenta).padStart(5, '0')}-${String(voucher.numero).padStart(8, '0')}`;
       const date = voucher.fecha ? ` (${formatDate(voucher.fecha)})` : '';
 
-      return `${voucherTitle(voucher.tipo)} ${number}${date}`;
+      return `${associatedTitle(voucher.tipo)} ${number}${date}`;
     })
     .join(', ');
   const height = writeSegments(

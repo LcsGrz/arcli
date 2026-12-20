@@ -78,6 +78,7 @@ export interface PdfThemeTexts {
     readonly currency: string;
     readonly destination: string;
     readonly exchangeRate: string;
+    readonly incoterms: string;
     readonly paymentDate: string;
     readonly paymentMethod: string;
     readonly receiver: string;
@@ -175,7 +176,7 @@ export const DEFAULT_THEME: PdfTheme = {
       subtotal: 'Subtotal',
       subtotalWithoutIva: 'Subtotal s/IVA',
       total: 'Total por ítem',
-      unit: 'U. Medida:',
+      unit: 'U. Medida',
       unitPrice: 'Precio unit',
     },
     conversion:
@@ -188,6 +189,7 @@ export const DEFAULT_THEME: PdfTheme = {
       currency: 'Divisa:',
       destination: 'Destino del Comprobante:',
       exchangeRate: 'Tipo de Cambio:',
+      incoterms: 'Incoterms:',
       paymentDate: 'Fecha de Pago:',
       paymentMethod: 'Forma de Pago:',
       receiver: 'Señor(es):',

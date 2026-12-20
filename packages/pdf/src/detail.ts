@@ -1,5 +1,5 @@
-import { type Align, type Ctx, FONT, PX, useFont } from './context.js';
-import { currencyIso, formatDecimal, formatMoney } from './format.js';
+import { type Align, BOLD, type Ctx, FONT, PX, useFont, writeSegments } from './context.js';
+import { amountToWords, currencyIso, currencyName, formatDecimal, formatMoney } from './format.js';
 import type { PdfThemeTexts } from './theme.js';
 import type { InvoicePdfData, InvoicePdfItem } from './types.js';
 
@@ -34,7 +34,7 @@ function columnsFor(data: InvoicePdfData, texts: PdfThemeTexts['columns']): read
       return [
         quantity,
         { align: 'left', label: texts.product, value: (item) => item.descripcion, width: 0.25 },
-        { align: 'right', label: texts.unitPrice, value: (item) => formatMoney(item.precioUnitario), width: 0.13 },
+        { align: 'right', label: texts.unitPrice, value: (item) => money(item.precioUnitario), width: 0.13 },
         ...bonus(0.08, 0.1),
         {
           align: 'right',
@@ -55,27 +55,24 @@ function columnsFor(data: InvoicePdfData, texts: PdfThemeTexts['columns']): read
           value: (item, index) => (item.codigo ?? String(index + 1)).padStart(4, '0'),
           width: 0.07,
         },
-        {
-          align: 'left',
-          label: texts.description,
-          value: (item) => `${item.descripcion}${item.unidadMedida ? `\n${texts.unit} ${item.unidadMedida}` : ''}`,
-          width: 0.43,
-        },
-        { align: 'right', label: texts.quantity, value: (item) => formatDecimal(item.cantidad, 6), width: 0.15 },
+        // La unidad va en su columna: PDFKit 0.21 mide mal una celda con saltos de línea y la corta.
+        { align: 'left', label: texts.description, value: (item) => item.descripcion, width: 0.33 },
+        { align: 'right', label: texts.quantity, value: (item) => formatDecimal(item.cantidad, 6), width: 0.12 },
+        { align: 'left', label: texts.unit, value: (item) => item.unidadMedida, width: 0.1 },
         {
           align: 'right',
           label: `${texts.unitPrice} (${iso})`,
           value: (item) => formatDecimal(item.precioUnitario, 6),
-          width: 0.17,
+          width: 0.18,
         },
-        { align: 'right', label: `${texts.total} (${iso})`, value: (item) => money(item.subtotal), width: 0.18 },
+        { align: 'right', label: `${texts.total} (${iso})`, value: (item) => money(item.subtotal), width: 0.2 },
       ];
     }
     case 'C':
       return [
         quantity,
         { align: 'left', label: texts.product, value: (item) => item.descripcion, width: 0.3 },
-        { align: 'right', label: texts.unitPrice, value: (item) => formatMoney(item.precioUnitario), width: 0.13 },
+        { align: 'right', label: texts.unitPrice, value: (item) => money(item.precioUnitario), width: 0.13 },
         ...bonus(0.08, 0.1),
         { align: 'right', label: texts.subtotal, value: (item) => money(item.subtotal), width: 0.29 },
       ];
@@ -83,7 +80,7 @@ function columnsFor(data: InvoicePdfData, texts: PdfThemeTexts['columns']): read
       return [
         { ...quantity, width: 0.11 },
         { align: 'left', label: texts.product, value: (item) => item.descripcion, width: 0.29 },
-        { align: 'right', label: texts.unitPrice, value: (item) => formatMoney(item.precioUnitario), width: 0.15 },
+        { align: 'right', label: texts.unitPrice, value: (item) => money(item.precioUnitario), width: 0.15 },
         ...bonus(0.09, 0.12),
         { align: 'right', label: texts.subtotal, value: (item) => money(item.subtotal), width: 0.24 },
       ];
@@ -127,4 +124,42 @@ export function drawItems(ctx: Ctx, data: InvoicePdfData, y: number): number {
   });
 
   return doc.y + 4 * PX;
+}
+
+/**
+ * El recibo no lleva tabla: "Recibí(mos) la suma de PESOS … (importe) en concepto de: …", como los recibos de
+ * Comprobantes en línea. El concepto son las descripciones del detalle.
+ */
+export function drawReceipt(ctx: Ctx, data: InvoicePdfData, y: number): number {
+  const { page, theme } = ctx;
+  const { receipt } = theme.texts;
+  const x = page.left + 8 * PX;
+  const width = page.inner - 16 * PX;
+  const style = { size: theme.sizes.receiver, width };
+  const amount = `${currencyName(data.moneda)} ${amountToWords(data.importeTotal)} (${formatMoney(data.importeTotal, data.moneda)})`;
+  let cursor = y + 4 * PX;
+
+  cursor += writeSegments(
+    ctx,
+    [
+      [FONT, `${receipt.received} `],
+      [BOLD, amount],
+    ],
+    x,
+    cursor,
+    style,
+  );
+  cursor += 4 * PX;
+  cursor += writeSegments(
+    ctx,
+    [
+      [FONT, `${receipt.concept} `],
+      [BOLD, data.items.map((item) => item.descripcion).join('; ')],
+    ],
+    x,
+    cursor,
+    style,
+  );
+
+  return cursor + 10 * PX;
 }
