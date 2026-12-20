@@ -35,8 +35,9 @@ import { runExportFlow } from './export.flow';
 import { runInvoiceFlow } from './invoice.flow';
 import { markIfNew } from './new-mark';
 import { createAssistantSalesPoints } from './point-of-sale';
-import { BACK_CHOICE, chooseFromFilterList, chooseOne, chooseStep, confirm, isPromptCancellation } from './prompts';
+import { chooseStep, confirm, isPromptCancellation } from './prompts';
 import { isUnreadableClients, writeUnreadableClients } from './saved-clients';
+import { browseSavedList, runOptionMenu } from './saved-list-menu';
 import { createInteractiveSession, type InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
 
@@ -230,39 +231,20 @@ async function editSavedClient(context: ClientsContext, client: StoredClient): P
  * de nuevo (con lo que haya cambiado). Sin clientes, lo dice y ofrece agregar uno.
  */
 async function searchClients(context: ClientsContext): Promise<ClientsOutcome> {
-  let marked: string | undefined;
+  const outcome = await browseSavedList<StoredClient, ClientsOutcome>({
+    add: () => addClientFlow(context, (client) => editSavedClient(context, client)),
+    addLabel: 'un cliente',
+    emptyNotice: 'Todavía no guardaste clientes.',
+    help: SAVED_CLIENTS_HELP,
+    keyOf: (client) => client.id,
+    load: () => context.clients.store.list(),
+    // 'menu' corta la lista (se emitió); 'seguir' vuelve a ella.
+    open: async (client) => ((await clientSheet(context, client)) === 'menu' ? 'menu' : undefined),
+    question: '¿Qué cliente?',
+    rows: savedClientRows,
+  });
 
-  for (;;) {
-    const clients = await context.clients.store.list();
-
-    if (clients.length === 0) {
-      if (marked !== undefined) {
-        return 'seguir';
-      }
-
-      writeTerminalOutput(noticePanel('Todavía no guardaste clientes.', 'muted'));
-
-      return (await confirm('¿Agregás uno ahora?', 'Sí, agregar un cliente', 'No, volver'))
-        ? addClientFlow(context, (client) => editSavedClient(context, client))
-        : 'seguir';
-    }
-
-    const rows = savedClientRows(clients);
-    const chosen = await chooseFromFilterList('¿Qué cliente?', rows, {
-      defaultValue: clients.find((client) => client.id === marked),
-      help: SAVED_CLIENTS_HELP,
-    });
-
-    if (chosen === BACK) {
-      return 'seguir';
-    }
-
-    marked = chosen.id;
-
-    if ((await clientSheet(context, chosen)) === 'menu') {
-      return 'menu';
-    }
-  }
+  return outcome ?? 'seguir';
 }
 
 /**
@@ -348,50 +330,37 @@ export async function runClientsMenu(
     runtime,
     session: () => (session ??= createInteractiveSession(options, salesPoints)),
   };
-  let last: ClientsOption | undefined;
-
-  for (;;) {
-    const option = await chooseOne<Back | ClientsOption>(
-      '¿Qué querés hacer con tus clientes?',
-      [
+  await runOptionMenu<ClientsOption>(
+    '¿Qué querés hacer con tus clientes?',
+    [
+      {
+        description: 'Por nombre, alias, documento o email; los más usados arriba',
+        name: 'Buscar un cliente',
+        value: 'buscar',
+      },
+      { description: 'Con su CUIT, DNI o CUIL, o uno del exterior', name: 'Agregar un cliente', value: 'agregar' },
+      markIfNew(
         {
-          description: 'Por nombre, alias, documento o email; los más usados arriba',
-          name: 'Buscar un cliente',
-          value: 'buscar',
+          description: 'A quienes ya les emitiste y todavía no guardaste',
+          name: 'Agregar desde tus comprobantes',
+          value: 'desde-comprobantes',
         },
-        { description: 'Con su CUIT, DNI o CUIL, o uno del exterior', name: 'Agregar un cliente', value: 'agregar' },
-        markIfNew(
-          {
-            description: 'A quienes ya les emitiste y todavía no guardaste',
-            name: 'Agregar desde tus comprobantes',
-            value: 'desde-comprobantes',
-          },
-          'clientes-desde-comprobantes',
-        ),
-      ],
-      last,
-      { back: { label: BACK_CHOICE.name, value: BACK }, escapeValue: BACK },
-    );
+        'clientes-desde-comprobantes',
+      ),
+    ],
+    async (option) => {
+      try {
+        return (await withReadableBase(() => runClientsOption(context, option))) === 'menu';
+      } catch (error) {
+        // Con la segunda señal emitiendo, el proceso está por terminar: no se escribe nada más.
+        if (isPromptCancellation(error) || error instanceof ResentSignalError) {
+          throw error;
+        }
 
-    if (option === BACK) {
-      return;
-    }
+        await showAssistantError(error);
 
-    last = option;
-
-    try {
-      const outcome = await withReadableBase(() => runClientsOption(context, option));
-
-      if (outcome === 'menu') {
-        return;
+        return false;
       }
-    } catch (error) {
-      // Con la segunda señal emitiendo, el proceso está por terminar: no se escribe nada más.
-      if (isPromptCancellation(error) || error instanceof ResentSignalError) {
-        throw error;
-      }
-
-      await showAssistantError(error);
-    }
-  }
+    },
+  );
 }

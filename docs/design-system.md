@@ -97,7 +97,7 @@ Cada tipo de dato se muestra con un solo componente, igual en el comando y en el
 - **`clientes`:** su lista va armada a mano, con dos líneas por cliente y sin encabezado, porque no es una tabla. Sigue en `listingPanel`.
 - **PDF:** sigue su plantilla, no la terminal: imprime siempre `$ 1.500,00` y no usa paneles ni tonos.
 - **Validaciones sin moneda:** un mensaje que compara importes sin conocer la moneda (la suma de las alícuotas contra lo gravado, el máximo de 13 enteros de ARCA, el importe de `constatar`) muestra el número solo, sin inventar un `$`.
-- **Lo guardado en la config desde el asistente** (Modificar configuración, Configuración guiada, Cuentas bancarias, el CBU y el receptor que se guardan después del CAE): `noticePanel` en `success`, no la ficha con `GUARDADO`. Se vuelve a la lista, que ya muestra el valor, y la config entera taparía la pantalla.
+- **Lo guardado en la config desde el asistente** (Modificar configuración, Configuración guiada, Cuentas bancarias, el CBU y el receptor que se guardan después del CAE): `noticePanel` en `success`, no la ficha con `GUARDADO`. Se vuelve a la lista (o, en Cuentas bancarias, a la ficha de la cuenta, que ya muestra el valor), y la config entera taparía la pantalla.
 - **Menús del asistente:** los grupos de opciones llevan un título en negrita dentro de la lista, no `sectionHeading`: ordenan lo que se elige, no son una sección de la salida.
 
 ## Layout

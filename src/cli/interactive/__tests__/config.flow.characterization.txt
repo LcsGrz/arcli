@@ -147,6 +147,9 @@ Preguntas
     escribe: Cotización (deprecada) (solo para moneda extranjera, "-" para volver al de por defecto):
       propone "1"
   cuenta
+    elige: ¿Qué querés hacer con tus cuentas?
+      Elegir una cuenta
+      Agregar una cuenta
   verificarFce
     elige: Verificar régimen FCE del receptor:
       "si" Sí
@@ -385,8 +388,8 @@ Preguntas
     escribe: Cotización (deprecada) (solo para moneda extranjera, "-" para volver al de por defecto):
       propone "1350,50"
   cuenta
-    elige: Cuentas bancarias
-      cuenta-5678: 0110599520000012345678 (mi.alias.cbu) • predeterminada
+    elige: ¿Qué querés hacer con tus cuentas?
+      Elegir una cuenta
       Agregar una cuenta
   verificarFce
     elige: Verificar régimen FCE del receptor:
