@@ -1,4 +1,5 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
+import { errorText } from '../../lib/files/file-error';
 import { parseStrictInteger } from '../../lib/numbers/strict-integer';
 import { exportDestinationCountryChoices, resolveExportDestinationCountry } from '../../modules/export/export.catalogs';
 import {
@@ -80,10 +81,6 @@ export function validateExportPaymentDate(
   };
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function validateCountry(countries: readonly ExportCountry[]): (value: string) => string | true {
   return (value) => {
     try {
@@ -91,7 +88,7 @@ function validateCountry(countries: readonly ExportCountry[]): (value: string) =
 
       return true;
     } catch (error) {
-      return errorMessage(error);
+      return errorText(error);
     }
   };
 }
@@ -136,7 +133,7 @@ function validateCountryCuit(context: ExportCountryCuitContext, cuit: number): s
 
     return true;
   } catch (error) {
-    return errorMessage(error);
+    return errorText(error);
   }
 }
 
