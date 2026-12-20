@@ -61,13 +61,14 @@ import {
   createClientsHelp,
   createClientsRemoveHelp,
 } from '../clients-help';
+import { writeCommandOutput } from '../command-output';
 import { withConfigService } from '../config-service';
-import { confirmBelow } from '../confirm-below';
+import { confirmOrThrow } from '../confirm-below';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp } from '../help';
 import { askExistingClientUpdate, nothingChangedPanel } from '../interactive/client-existing';
-import { chooseOne, isPromptCancellation } from '../interactive/prompts';
+import { chooseOne } from '../interactive/prompts';
 import { type LocalClients, openLocalClients } from '../local-clients';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords } from '../local-records';
 import { queryWithSpinner, startSpinner } from '../spinner';
@@ -377,13 +378,10 @@ async function listClients(text: string | undefined, command: Command): Promise<
   const context = createContext(command);
   const clients = await context.clients.store.list(text);
 
-  if (context.json) {
-    writeTerminalJson(serializeClientList(clients));
-
-    return;
-  }
-
-  writeTerminalOutput(formatClientListAsText(clients, text));
+  writeCommandOutput(context.json, {
+    json: () => serializeClientList(clients),
+    text: () => formatClientListAsText(clients, text),
+  });
 }
 
 async function viewClient(ref: string, command: Command): Promise<void> {
@@ -506,17 +504,13 @@ async function confirmRemoval(client: StoredClient, context: ClientsContext, con
     throw clientDeleteConfirmationError();
   }
 
-  try {
-    if (await confirmBelow(formatClientRemovalAsText(client), '¿Lo eliminamos?', 'Sí, eliminar', 'No, dejarlo')) {
-      return;
-    }
-  } catch (error) {
-    if (!isPromptCancellation(error)) {
-      throw error;
-    }
-  }
-
-  throw clientDeleteConfirmationError();
+  await confirmOrThrow(
+    formatClientRemovalAsText(client),
+    '¿Lo eliminamos?',
+    'Sí, eliminar',
+    'No, dejarlo',
+    clientDeleteConfirmationError,
+  );
 }
 
 async function removeClientCommand(ref: string, options: OptionValues, command: Command): Promise<void> {

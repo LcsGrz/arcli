@@ -1,7 +1,6 @@
 import type { Arca } from '@arcasdk/core';
 
 import { asArray } from '../../lib/arrays/as-array';
-import { AppError } from '../../lib/errors/app-error';
 import {
   deriveIvaCondition,
   type PadronGateway,
@@ -12,7 +11,7 @@ import {
   type TaxpayerTax,
 } from '../../modules/padron/padron';
 
-import { isNotAuthorized, notAuthorizedMessage } from './not-authorized';
+import { notAuthorizedMessage, rethrowIfNotAuthorized } from './not-authorized';
 
 const NOT_AUTHORIZED_MESSAGE = notAuthorizedMessage('ws_sr_constancia_inscripcion', 'padrón');
 
@@ -154,11 +153,7 @@ export class ArcaPadronGateway implements PadronGateway {
     try {
       details = await this.arca.registerInscriptionProofService.getTaxpayerDetails(cuit);
     } catch (error) {
-      if (isNotAuthorized(error)) {
-        throw new AppError(NOT_AUTHORIZED_MESSAGE, { code: 'PADRON_SERVICE_NOT_AUTHORIZED' });
-      }
-
-      throw error;
+      return rethrowIfNotAuthorized(error, { code: 'PADRON_SERVICE_NOT_AUTHORIZED', message: NOT_AUTHORIZED_MESSAGE });
     }
 
     return details ? mapTaxpayerDetails(cuit, details) : null;

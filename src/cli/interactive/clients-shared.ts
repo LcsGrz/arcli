@@ -8,7 +8,6 @@ import { normalizeClientEmail } from '../../modules/clients/client-rules';
 import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
 import type { Taxpayer } from '../../modules/padron/padron';
 import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
-import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { systemClock } from '../../services/time/system-clock';
 import { attentionNoticesPanel, noticePanel, writeTerminalError, writeTerminalOutput } from '../../ui';
 import type { CliLocalRuntime } from '../arca-runtime';
@@ -18,6 +17,7 @@ import { openLocalVoucherRecords } from '../local-records';
 
 import { waitForArca } from './arca-wait';
 import { nameClientFields } from './client-from-vouchers.presenter';
+import { waitForPadron } from './padron-wait';
 import { type Choice, isPromptCancellation } from './prompts';
 import { isUnreadableClients } from './saved-clients';
 import type { InteractiveSession } from './session';
@@ -98,9 +98,7 @@ export function padronOptions(
           return lookup.taxpayer ?? null;
         }
 
-        return waitForArca('Consultando el padrón...', () =>
-          new ArcaPadronGateway(context.session().arca).getTaxpayer(cuit),
-        );
+        return waitForPadron(context.session, cuit);
       },
     }),
   };

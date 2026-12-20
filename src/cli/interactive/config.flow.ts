@@ -1,5 +1,4 @@
 import { Separator } from '@inquirer/core';
-import { join } from 'node:path';
 
 import { errorText } from '../../lib/files/file-error';
 import { DOCS_SITE_URL } from '../../lib/links';
@@ -41,10 +40,9 @@ import { inspectProductionCredentials } from '../../modules/interactive/producti
 import { BACK, type Back, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import { formatPdfPluginStatusAsText } from '../../modules/pdf/pdf.presenter';
 import { nodeLocalFiles } from '../../services/files/local-files';
-import { PdfPlugin } from '../../services/pdf/pdf-plugin';
 import { attentionPanel, bold, noticePanel, productionBanner, uiSymbol, withIcon, writeTerminalOutput } from '../../ui';
 import { buildRuntimeChecks } from '../commands/config.command';
-import { type Synchronous, withConfigService } from '../config-service';
+import { openPdfPlugin, type Synchronous, withConfigService } from '../config-service';
 import { ResentSignalError } from '../interruption';
 import { isPromptCancellation } from '../prompt-cancellation';
 import { startSpinner } from '../spinner';
@@ -463,13 +461,7 @@ async function runChangeField(flags: EnvironmentFlags): Promise<void> {
 }
 
 async function runPdfPluginMenu(): Promise<void> {
-  const plugin = withInitializedConfig(
-    (service) =>
-      new PdfPlugin({
-        configuredBrowser: service.getConfig().pdfNavegador,
-        path: join(service.getPluginsPath(), 'pdf'),
-      }),
-  );
+  const plugin = withInitializedConfig((service) => openPdfPlugin(service, service.getConfig().pdfNavegador));
   const status = plugin.getStatus();
 
   writeTerminalOutput(formatPdfPluginStatusAsText(status));

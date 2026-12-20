@@ -1,19 +1,38 @@
 import { writeTerminalRaw } from '../ui';
 
-import { confirm } from './interactive/prompts';
+import { confirm, isPromptCancellation } from './interactive/prompts';
 
 /**
  * Sí o no en un comando para algo que reemplaza o borra (`datos restaurar`, `clientes eliminar`): `above`, el panel que
  * dice qué va a pasar, con una sola línea en blanco antes de la pregunta (con `writeTerminalOutput` y el margen de la
  * pregunta quedaban tres), y el cursor en "No": un Enter de más no toca nada.
  */
-export async function confirmBelow(
+async function confirmBelow(above: string, message: string, yesLabel: string, noLabel: string): Promise<boolean> {
+  writeTerminalRaw(`\n${above}\n`);
+
+  return confirm(message, yesLabel, noLabel, undefined, { compactTop: true, defaultAnswer: false });
+}
+
+/**
+ * `confirmBelow` para seguir solo con "Sí": "No" o Ctrl+C tiran `rejected()`, sin tocar nada. Lo que no sea cancelar la
+ * pregunta sale tal cual.
+ */
+export async function confirmOrThrow(
   above: string,
   message: string,
   yesLabel: string,
   noLabel: string,
-): Promise<boolean> {
-  writeTerminalRaw(`\n${above}\n`);
+  rejected: () => Error,
+): Promise<void> {
+  try {
+    if (await confirmBelow(above, message, yesLabel, noLabel)) {
+      return;
+    }
+  } catch (error) {
+    if (!isPromptCancellation(error)) {
+      throw error;
+    }
+  }
 
-  return confirm(message, yesLabel, noLabel, undefined, { compactTop: true, defaultAnswer: false });
+  throw rejected();
 }

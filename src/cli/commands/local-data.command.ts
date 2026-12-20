@@ -16,12 +16,11 @@ import {
   formatLocalDataStatusAsText,
   serializeLocalDataStatus,
 } from '../../modules/local-data/local-data-status.presenter';
-import { writeTerminalJson, writeTerminalOutput } from '../../ui';
+import { writeCommandOutput } from '../command-output';
 import { withConfigService } from '../config-service';
-import { confirmBelow } from '../confirm-below';
+import { confirmOrThrow } from '../confirm-below';
 import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp, createLocalDataHelp } from '../help';
-import { isPromptCancellation } from '../interactive/prompts';
 import { listLocalBackups, type LocalData, openLocalData, readLocalData, withLocalDataWaiting } from '../local-data';
 
 /*
@@ -66,13 +65,10 @@ async function showStatus(command: Command): Promise<void> {
     readLocalData(localData, requested === undefined ? undefined : [requested]),
   );
 
-  if (json) {
-    writeTerminalJson(serializeLocalDataStatus(status));
-
-    return;
-  }
-
-  writeTerminalOutput(formatLocalDataStatusAsText(status));
+  writeCommandOutput(json, {
+    json: () => serializeLocalDataStatus(status),
+    text: () => formatLocalDataStatusAsText(status),
+  });
 }
 
 async function showBackups(command: Command, options: LocalDataCommandOptions): Promise<void> {
@@ -80,13 +76,10 @@ async function showBackups(command: Command, options: LocalDataCommandOptions): 
   const database = databaseOf(environment, options.clientes === true);
   const backups = await listLocalBackups(localData, database);
 
-  if (json) {
-    writeTerminalJson(serializeLocalDataBackups(localData.cuit, database, backups));
-
-    return;
-  }
-
-  writeTerminalOutput(formatLocalDataBackupsAsText(database, backups, localData.backupsEnabled));
+  writeCommandOutput(json, {
+    json: () => serializeLocalDataBackups(localData.cuit, database, backups),
+    text: () => formatLocalDataBackupsAsText(database, backups, localData.backupsEnabled),
+  });
 }
 
 /**
@@ -102,19 +95,13 @@ async function confirmRestore(plan: LocalRestorePlan, replace: boolean, interact
     throw localDataRestoreConfirmationError();
   }
 
-  try {
-    if (
-      await confirmBelow(formatLocalRestorePlanAsText(plan), '¿Restauramos?', 'Sí, restaurar', 'No, dejar la actual')
-    ) {
-      return;
-    }
-  } catch (error) {
-    if (!isPromptCancellation(error)) {
-      throw error;
-    }
-  }
-
-  throw localDataRestoreConfirmationError();
+  await confirmOrThrow(
+    formatLocalRestorePlanAsText(plan),
+    '¿Restauramos?',
+    'Sí, restaurar',
+    'No, dejar la actual',
+    localDataRestoreConfirmationError,
+  );
 }
 
 async function restore(backup: string, command: Command, options: LocalDataCommandOptions): Promise<void> {
@@ -131,13 +118,7 @@ async function restore(backup: string, command: Command, options: LocalDataComma
 
   const result = await runLocalRestore(localData.port, plan);
 
-  if (json) {
-    writeTerminalJson(serializeLocalRestore(result));
-
-    return;
-  }
-
-  writeTerminalOutput(formatLocalRestoreAsText(result));
+  writeCommandOutput(json, { json: () => serializeLocalRestore(result), text: () => formatLocalRestoreAsText(result) });
 }
 
 export function registerLocalDataCommand(program: Command): void {

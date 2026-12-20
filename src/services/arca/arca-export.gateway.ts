@@ -27,7 +27,7 @@ import type { SalesPoint } from '../../modules/parameters/parameters';
 import type { Arca, IFEXAuthorizeInput, IFEXGetLast_CMPInput } from './arca-sdk.types';
 import { readExportAnswer } from './authorization-answer';
 import { missingLastNumberError, missingLastRequestIdError } from './last-voucher';
-import { AUTHORIZE_SERVICE_SUGGESTION, isNotAuthorized, notAuthorizedTitle } from './not-authorized';
+import { AUTHORIZE_SERVICE_SUGGESTION, notAuthorizedTitle, rethrowIfNotAuthorized } from './not-authorized';
 import type { SdkRequest } from './sdk-request';
 import { readLastNumber, readNumber, readOptionalText, readText } from './soap-values';
 import { unreadableVoucherError, voucherQueryError } from './voucher-query-error';
@@ -216,14 +216,11 @@ export class ArcaExportGateway implements ExportGateway {
     try {
       return await request(this.arca.wsfexService);
     } catch (error) {
-      if (isNotAuthorized(error)) {
-        throw new AppError(NOT_AUTHORIZED_MESSAGE, {
-          code: 'WSFEX_SERVICE_NOT_AUTHORIZED',
-          suggestion: AUTHORIZE_SERVICE_SUGGESTION,
-        });
-      }
-
-      throw error;
+      return rethrowIfNotAuthorized(error, {
+        code: 'WSFEX_SERVICE_NOT_AUTHORIZED',
+        message: NOT_AUTHORIZED_MESSAGE,
+        suggestion: AUTHORIZE_SERVICE_SUGGESTION,
+      });
     }
   }
 

@@ -13,13 +13,12 @@ import {
 import type { CertificateService, ImportedCertificate } from '../../modules/certificates/certificate.service';
 import { explicitEnvironment } from '../../modules/config/arca-profile';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
-import { writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { createCertificateService, withCertificateService } from '../certificate-service';
+import { writeCommandOutput } from '../command-output';
 import { openConfigService } from '../config-service';
-import { confirmBelow } from '../confirm-below';
+import { confirmOrThrow } from '../confirm-below';
 import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp } from '../help';
-import { isPromptCancellation } from '../interactive/prompts';
 
 interface CertificateCommandOptions {
   readonly alias?: string;
@@ -55,20 +54,13 @@ async function importWithConfirmation(
       throw error;
     }
 
-    try {
-      if (
-        !(await confirmBelow(
-          formatCertificateReplacementAsText(error.message),
-          '¿Lo reemplazamos por el nuevo?',
-          'Sí, reemplazar',
-          'No, dejar el actual',
-        ))
-      ) {
-        throw error;
-      }
-    } catch (promptError) {
-      throw isPromptCancellation(promptError) ? error : promptError;
-    }
+    await confirmOrThrow(
+      formatCertificateReplacementAsText(error.message),
+      '¿Lo reemplazamos por el nuevo?',
+      'Sí, reemplazar',
+      'No, dejar el actual',
+      () => error,
+    );
 
     return service.import({ ...options, replace: true });
   }
@@ -99,13 +91,10 @@ export function registerCertificateCommand(program: Command): void {
           replace: options.reemplazar === true,
         });
 
-        if (json) {
-          writeTerminalJson(serializeGeneratedRequest(request));
-
-          return;
-        }
-
-        writeTerminalOutput(formatGeneratedRequestAsText(request));
+        writeCommandOutput(json, {
+          json: () => serializeGeneratedRequest(request),
+          text: () => formatGeneratedRequestAsText(request),
+        });
       });
     });
   configureSpanishHelp(generarCommand);
@@ -133,13 +122,10 @@ export function registerCertificateCommand(program: Command): void {
           !json && Boolean(process.stdin.isTTY && process.stdout.isTTY),
         );
 
-        if (json) {
-          writeTerminalJson(serializeImportedCertificate(imported));
-
-          return;
-        }
-
-        writeTerminalOutput(formatImportedCertificateAsText(imported));
+        writeCommandOutput(json, {
+          json: () => serializeImportedCertificate(imported),
+          text: () => formatImportedCertificateAsText(imported),
+        });
       } finally {
         config.close();
       }

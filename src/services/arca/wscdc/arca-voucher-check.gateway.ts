@@ -10,7 +10,7 @@ import type {
   VoucherCheckRequest,
 } from '../../../modules/voucher-check/voucher-check';
 import { formatVoucherNumber } from '../../../modules/vouchers/voucher-number';
-import { AUTHORIZE_SERVICE_SUGGESTION, isNotAuthorized, notAuthorizedTitle } from '../not-authorized';
+import { AUTHORIZE_SERVICE_SUGGESTION, notAuthorizedTitle, rethrowIfNotAuthorized } from '../not-authorized';
 import { installSoapDeadlines } from '../soap-deadline';
 import { readNumber, readText } from '../soap-values';
 import { avoidWeakDhe } from '../tls';
@@ -234,14 +234,11 @@ export class ArcaVoucherCheckGateway implements VoucherCheckGateway {
     try {
       return await this.options.authenticate();
     } catch (error) {
-      if (isNotAuthorized(error)) {
-        throw new AppError(NOT_AUTHORIZED_MESSAGE, {
-          code: 'WSCDC_SERVICE_NOT_AUTHORIZED',
-          suggestion: AUTHORIZE_SERVICE_SUGGESTION,
-        });
-      }
-
-      throw error;
+      return rethrowIfNotAuthorized(error, {
+        code: 'WSCDC_SERVICE_NOT_AUTHORIZED',
+        message: NOT_AUTHORIZED_MESSAGE,
+        suggestion: AUTHORIZE_SERVICE_SUGGESTION,
+      });
     }
   }
 }

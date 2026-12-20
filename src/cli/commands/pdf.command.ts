@@ -1,10 +1,10 @@
 import { Command } from 'commander';
-import { join } from 'node:path';
 
 import { formatPdfPluginStatusAsText, serializePdfPluginStatus } from '../../modules/pdf/pdf.presenter';
-import { PdfPlugin } from '../../services/pdf/pdf-plugin';
-import { noticePanel, writeTerminalJson, writeTerminalOutput } from '../../ui';
-import { withConfigService } from '../config-service';
+import type { PdfPlugin } from '../../services/pdf/pdf-plugin';
+import { noticePanel } from '../../ui';
+import { writeCommandOutput } from '../command-output';
+import { openPdfPlugin, withConfigService } from '../config-service';
 import { registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp } from '../help';
 import { startSpinner } from '../spinner';
@@ -20,7 +20,7 @@ function createContext(command: Command): PdfContext {
 
     return {
       json: resolveOutputJson(command, config),
-      plugin: new PdfPlugin({ configuredBrowser: config.pdfNavegador, path: join(service.getPluginsPath(), 'pdf') }),
+      plugin: openPdfPlugin(service, config.pdfNavegador),
     };
   });
 }
@@ -28,13 +28,10 @@ function createContext(command: Command): PdfContext {
 function printStatus({ json, plugin }: PdfContext, title?: string): void {
   const status = plugin.getStatus();
 
-  if (json) {
-    writeTerminalJson(serializePdfPluginStatus(status));
-
-    return;
-  }
-
-  writeTerminalOutput(formatPdfPluginStatusAsText(status, title));
+  writeCommandOutput(json, {
+    json: () => serializePdfPluginStatus(status),
+    text: () => formatPdfPluginStatusAsText(status, title),
+  });
 }
 
 export function registerPdfCommand(program: Command): void {
@@ -80,13 +77,10 @@ export function registerPdfCommand(program: Command): void {
 
     plugin.uninstall();
 
-    if (json) {
-      writeTerminalJson({ desinstalado: true, ruta: plugin.getStatus().path });
-
-      return;
-    }
-
-    writeTerminalOutput(noticePanel('Plugin de PDF desinstalado.', 'success'));
+    writeCommandOutput(json, {
+      json: () => ({ desinstalado: true, ruta: plugin.getStatus().path }),
+      text: () => noticePanel('Plugin de PDF desinstalado.', 'success'),
+    });
   });
   configureSpanishHelp(desinstalarCommand);
 }

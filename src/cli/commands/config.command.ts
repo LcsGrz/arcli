@@ -1,5 +1,4 @@
 import { Command } from 'commander';
-import { join } from 'node:path';
 
 import { errorText } from '../../lib/files/file-error';
 import {
@@ -19,10 +18,10 @@ import { type ConfigChange, type ConfigService, deprecatedConfigKeyWarning } fro
 import { buildConfigDoctorReport, type ConfigDoctorRuntimeCheck } from '../../modules/config/config-doctor';
 import { acceptsAlias } from '../../modules/config/config-keys';
 import { nodeLocalFiles } from '../../services/files/local-files';
-import { PdfPlugin } from '../../services/pdf/pdf-plugin';
-import { attentionNoticesPanel, writeTerminalJson, writeTerminalNotice, writeTerminalOutput } from '../../ui';
+import { attentionNoticesPanel, writeTerminalNotice } from '../../ui';
 import { checkProfileFromConfig } from '../arca-runtime';
-import { openConfigService, withConfigService } from '../config-service';
+import { writeCommandOutput } from '../command-output';
+import { openConfigService, openPdfPlugin, withConfigService } from '../config-service';
 import { registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp, createConfigAddAccountHelp, createConfigHelp, createConfigSetHelp } from '../help';
 import { removedAccountsClientWarnings } from '../local-clients';
@@ -34,15 +33,6 @@ function createConfigService(): ConfigService {
   service.ensureInitialized();
 
   return service;
-}
-
-function printConfigResult(textValue: string, jsonValue: object, useJson = false): void {
-  if (useJson) {
-    writeTerminalJson(jsonValue);
-    return;
-  }
-
-  writeTerminalOutput(textValue);
 }
 
 /**
@@ -59,11 +49,10 @@ function printConfigChange(
   const paths = service.resolvePaths(config);
   const useJson = resolveOutputJson(command, config);
 
-  printConfigResult(
-    formatConfigAsText(config, paths, { pending, saved: true }),
-    serializeConfig(config, paths, pending, warnings),
-    useJson,
-  );
+  writeCommandOutput(useJson, {
+    json: () => serializeConfig(config, paths, pending, warnings),
+    text: () => formatConfigAsText(config, paths, { pending, saved: true }),
+  });
 
   if (!useJson) {
     writeTerminalNotice(() => formatConfigChangeWarnings(pending, [...deprecations, ...warnings]));
@@ -139,11 +128,10 @@ export function registerConfigCommand(program: Command): void {
     try {
       const config = service.getConfig();
       const paths = service.resolvePaths(config);
-      printConfigResult(
-        formatConfigAsText(config, paths),
-        serializeConfig(config, paths),
-        resolveOutputJson(command, config),
-      );
+      writeCommandOutput(resolveOutputJson(command, config), {
+        json: () => serializeConfig(config, paths),
+        text: () => formatConfigAsText(config, paths),
+      });
     } finally {
       service.close();
     }
@@ -162,10 +150,7 @@ export function registerConfigCommand(program: Command): void {
         const config = service.getConfig();
         const useJson = resolveOutputJson(command, config);
         spinner = useJson ? null : startSpinner('Generando revisión...');
-        const pdfPlugin = new PdfPlugin({
-          configuredBrowser: config.pdfNavegador,
-          path: join(service.getPluginsPath(), 'pdf'),
-        }).getStatus();
+        const pdfPlugin = openPdfPlugin(service, config.pdfNavegador).getStatus();
         const report = buildConfigDoctorReport(
           config,
           new Date(),
@@ -174,7 +159,10 @@ export function registerConfigCommand(program: Command): void {
           pdfPlugin,
         );
         spinner?.stop();
-        printConfigResult(formatConfigDoctorAsText(report), serializeConfigDoctor(report), useJson);
+        writeCommandOutput(useJson, {
+          json: () => serializeConfigDoctor(report),
+          text: () => formatConfigDoctorAsText(report),
+        });
       } catch (error) {
         spinner?.stop();
         throw error;
@@ -193,7 +181,10 @@ export function registerConfigCommand(program: Command): void {
     try {
       const path = service.getPath();
 
-      printConfigResult(path, serializeConfigPath(path), resolveOutputJson(command, service.getConfig()));
+      writeCommandOutput(resolveOutputJson(command, service.getConfig()), {
+        json: () => serializeConfigPath(path),
+        text: () => path,
+      });
     } finally {
       service.close();
     }
