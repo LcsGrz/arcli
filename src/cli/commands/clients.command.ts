@@ -3,6 +3,7 @@ import type { Ora } from 'ora';
 
 import { onceUntilFailure } from '../../lib/concurrency/once';
 import { InputValidationError } from '../../lib/errors/app-error';
+import { upperFirst } from '../../lib/text/title-case';
 import {
   addClient,
   type ClientWriteOptions,
@@ -166,7 +167,7 @@ const HABITUAL_OPTIONS: Readonly<Record<HabitualKey, { readonly description: str
 function optionKey(flag: string, prefix = ''): string {
   const camel = flag.slice(2).replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase());
 
-  return prefix ? `${prefix}${camel.charAt(0).toUpperCase()}${camel.slice(1)}` : camel;
+  return prefix ? `${prefix}${upperFirst(camel)}` : camel;
 }
 
 function registerHabitualOptions(command: Command): Command {

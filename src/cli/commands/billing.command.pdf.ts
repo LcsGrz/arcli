@@ -1,4 +1,5 @@
 import { joinWithAnd } from '../../lib/text/join-with-and';
+import { upperFirst } from '../../lib/text/title-case';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
@@ -159,7 +160,7 @@ export function pdfOnlyDataWarning(input: BillingCommandInput | undefined): stri
 
   const verb = fields.length === 1 ? 'se usa' : 'se usan';
 
-  return `${subject[0]?.toUpperCase() ?? ''}${subject.slice(1)} solo ${verb} en el PDF; no se generó ninguno.`;
+  return `${upperFirst(subject)} solo ${verb} en el PDF; no se generó ninguno.`;
 }
 
 /** La pregunta del PDF, una sola para todos los que hay que preguntar. */

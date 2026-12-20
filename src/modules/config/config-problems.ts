@@ -1,6 +1,7 @@
 import { ZodError } from 'zod';
 
 import { InputIssuesError } from '../../lib/errors/app-error';
+import { upperFirst } from '../../lib/text/title-case';
 import { describeZodIssues, parseZodInput } from '../billing/billing.zod-errors';
 
 import { arcliConfigSchema } from './config.schemas';
@@ -14,7 +15,7 @@ import { findDeprecatedConfigKey } from './config-keys';
 export function invalidSavedCbuError(reason: string, suggestion?: string): InputIssuesError {
   return new InputIssuesError(
     `El CBU guardado en la config no es válido: ${reason}.`,
-    [{ label: 'CBU', mensaje: `${reason[0]?.toUpperCase() ?? ''}${reason.slice(1)}.`, ruta: ['cbu'] }],
+    [{ label: 'CBU', mensaje: `${upperFirst(reason)}.`, ruta: ['cbu'] }],
     suggestion ??
       'Cambialo por el correcto con `arcli config establecer cuenta <CBU> [ALIAS]` (sin el alias, se borra el guardado); copialo desde el home banking o la constancia del banco.',
   );

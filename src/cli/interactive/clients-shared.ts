@@ -1,4 +1,5 @@
 import { AppError } from '../../lib/errors/app-error';
+import { upperFirst } from '../../lib/text/title-case';
 import { ivaConditionCode } from '../../modules/billing/arca-codes';
 import { formatIvaConditionLabel } from '../../modules/billing/billing.labels';
 import { type BillingIvaCondition, billingIvaConditionSchema } from '../../modules/billing/billing.schemas';
@@ -163,7 +164,7 @@ export function writeClientSaveError(error: AppError): void {
     .filter((sentence) => sentence.trim() !== '' && !sentence.includes('`arcli'))
     .map(nameClientFields)
     .join(' ');
-  const text = [`${message.charAt(0).toUpperCase()}${message.slice(1)}`, suggestion].filter(Boolean).join(' ');
+  const text = [upperFirst(message), suggestion].filter(Boolean).join(' ');
 
   writeTerminalOutput(noticePanel(text, 'warning'));
 }

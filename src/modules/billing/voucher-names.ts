@@ -1,3 +1,5 @@
+import { lowerFirst } from '../../lib/text/title-case';
+
 import type { VoucherKindDefinition } from './billing.types';
 import { isReceipt } from './voucher-kind-map';
 
@@ -11,9 +13,7 @@ function isMasculineVoucher(voucherKind: NamedVoucher): boolean {
 
 /** Para usar dentro de una frase: `factura B`, `recibo C`. La letra del comprobante siempre va en mayuscula. */
 export function formatVoucherLabel(voucherKind: NamedVoucher): string {
-  const { displayName } = voucherKind;
-
-  return `${displayName.charAt(0).toLowerCase()}${displayName.slice(1)}`;
+  return lowerFirst(voucherKind.displayName);
 }
 
 /** `la factura B`, `el recibo C`. */

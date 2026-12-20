@@ -1,4 +1,5 @@
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import { upperFirst } from '../../lib/text/title-case';
 import { clientCommandRef } from '../clients/client-rules';
 import type { StoredClient } from '../clients/client-store';
 import { describeUnreadableClientsForName } from '../clients/client-warnings.presenter';
@@ -120,7 +121,7 @@ function writtenReceiver(
       const keys = NAME_KEYS[level];
 
       throw new InputValidationError(
-        `${keys.client.charAt(0).toUpperCase()}${keys.client.slice(1)} ("${asName}") no es un cliente guardado y ${keys.name} ya dice el nombre: son dos nombres.`,
+        `${upperFirst(keys.client)} ("${asName}") no es un cliente guardado y ${keys.name} ya dice el nombre: son dos nombres.`,
         { campo: 'receptorNombre' },
         `Dejá ${keys.name} para el nombre, o usá ${keys.client} con un cliente guardado.`,
       );

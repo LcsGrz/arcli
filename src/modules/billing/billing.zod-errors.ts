@@ -3,6 +3,7 @@ import { type output, ZodError, ZodRealError, type ZodType } from 'zod';
 import { InputIssuesError } from '../../lib/errors/app-error';
 import { INPUT_ISSUES_MESSAGE, type InputIssue } from '../../lib/errors/input-issue';
 import { describeExpected } from '../../lib/json/json-input-issues';
+import { upperFirst } from '../../lib/text/title-case';
 
 import { BILLING_JSON_KEY_BY_INTERNAL_KEY, BILLING_JSON_NESTED_KEY_BY_INTERNAL_KEY } from './billing.json-input';
 import { INVALID_POINT_OF_SALE_MESSAGE } from './billing.schemas';
@@ -87,7 +88,7 @@ function describeSubject(issue: ZodInputIssue): string {
 
   const label = ZOD_PATH_LABELS[formatZodIssuePath(issue.path)];
 
-  return label ? `${label[0]?.toUpperCase() ?? ''}${label.slice(1)}` : `\`${formatPublicKey(issue.path)}\``;
+  return label ? upperFirst(label) : `\`${formatPublicKey(issue.path)}\``;
 }
 
 const SIZE_UNITS: Readonly<Record<string, readonly [one: string, many: string]>> = {
