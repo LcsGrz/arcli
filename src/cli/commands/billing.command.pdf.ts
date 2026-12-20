@@ -1,5 +1,3 @@
-import { join } from 'node:path';
-
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
@@ -7,8 +5,8 @@ import { interruptedPdfError, PDF_INSTALL_SUGGESTION, PdfError } from '../../mod
 import { answerPdfDecisions, canHavePdf, decidePdfs, type PdfDecision } from '../../modules/pdf/pdf-decision';
 import { billingPdfVoucher, generatePdfs, type PdfExporter } from '../../modules/pdf/pdf-generation';
 import { createPdfFileExporter } from '../../services/pdf/pdf-file-exporter';
-import { PdfPlugin, type PdfRenderer } from '../../services/pdf/pdf-plugin';
-import { withConfigService } from '../config-service';
+import type { PdfPlugin, PdfRenderer } from '../../services/pdf/pdf-plugin';
+import { openPdfPlugin, withConfigService } from '../config-service';
 import { confirm, isPromptCancellation } from '../interactive/prompts';
 import { type DeliveryInterruption, isCutting, type WhileAskingOptions } from '../interruption';
 import { startSpinner } from '../spinner';
@@ -29,7 +27,7 @@ export const defaultPdfStepDependencies: PdfStepDependencies = {
   confirm: (message, yesLabel, noLabel) => confirm(message, yesLabel, noLabel),
   createPlugin: (config) => {
     return withConfigService((service) => {
-      return new PdfPlugin({ configuredBrowser: config.pdfNavegador, path: join(service.getPluginsPath(), 'pdf') });
+      return openPdfPlugin(service, config.pdfNavegador);
     });
   },
   resolveFolder: (config) => {

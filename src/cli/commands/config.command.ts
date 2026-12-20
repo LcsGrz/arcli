@@ -1,5 +1,4 @@
 import { Command } from 'commander';
-import { join } from 'node:path';
 
 import { errorText } from '../../lib/files/file-error';
 import {
@@ -19,10 +18,9 @@ import { type ConfigChange, type ConfigService, deprecatedConfigKeyWarning } fro
 import { buildConfigDoctorReport, type ConfigDoctorRuntimeCheck } from '../../modules/config/config-doctor';
 import { acceptsAlias } from '../../modules/config/config-keys';
 import { nodeLocalFiles } from '../../services/files/local-files';
-import { PdfPlugin } from '../../services/pdf/pdf-plugin';
 import { attentionNoticesPanel, writeTerminalJson, writeTerminalNotice, writeTerminalOutput } from '../../ui';
 import { checkProfileFromConfig } from '../arca-runtime';
-import { openConfigService, withConfigService } from '../config-service';
+import { openConfigService, openPdfPlugin, withConfigService } from '../config-service';
 import { registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp, createConfigAddAccountHelp, createConfigHelp, createConfigSetHelp } from '../help';
 import { removedAccountsClientWarnings } from '../local-clients';
@@ -162,10 +160,7 @@ export function registerConfigCommand(program: Command): void {
         const config = service.getConfig();
         const useJson = resolveOutputJson(command, config);
         spinner = useJson ? null : startSpinner('Generando revisión...');
-        const pdfPlugin = new PdfPlugin({
-          configuredBrowser: config.pdfNavegador,
-          path: join(service.getPluginsPath(), 'pdf'),
-        }).getStatus();
+        const pdfPlugin = openPdfPlugin(service, config.pdfNavegador).getStatus();
         const report = buildConfigDoctorReport(
           config,
           new Date(),
