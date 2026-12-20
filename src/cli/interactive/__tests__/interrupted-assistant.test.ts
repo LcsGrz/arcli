@@ -520,7 +520,8 @@ describe('Cargar un archivo: un lote', () => {
   const LOTE = fileURLToPath(new URL('../../../../ejemplos/lote-facturas.json', import.meta.url));
   const TO_EMISSION: Steps = [
     [MENU, 'Cargar un archivo'],
-    [/comprobante/, 'Factura C'],
+    [/Qué comprobante querés emitir/, 'Facturas'],
+    [/Qué factura/, 'Factura C'],
     [/archivo/, LOTE],
   ];
 

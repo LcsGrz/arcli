@@ -12,9 +12,9 @@ import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
 import { isEnvironmentError } from '../../modules/billing/voucher-review';
 import { canCompleteSavedClientFromPadron } from '../../modules/clients/saved-client';
 import { isEquivalentCommandShown, isPadronLookupEnabled } from '../../modules/config/config.schemas';
-import { fileVoucherKindChoices, initialVoucherKind } from '../../modules/interactive/choices';
+import { type FileVoucherFamily, fileVoucherKindGroups, initialVoucherKind } from '../../modules/interactive/choices';
 import { buildFileEquivalentCommand } from '../../modules/interactive/equivalent-command';
-import { BACK, type Back } from '../../modules/interactive/wizard';
+import { BACK, type Back, requireStepValue } from '../../modules/interactive/wizard';
 import { planEmissionConfirmation } from '../../modules/pdf/pdf-decision';
 import { readJsonFile } from '../../services/files/read-json-file';
 import { systemClock } from '../../services/time/system-clock';
@@ -428,47 +428,73 @@ async function emitSingle(session: InteractiveSession, file: LoadedFile): Promis
 }
 
 /**
- * "Cargar un archivo" del menú: el comprobante, el archivo y, con lo que tiene, la vista previa de cada uno. Un archivo
- * que no sirve muestra el error de `--cargar` y se elige otro. Esc vuelve a la pregunta anterior y, desde el
- * comprobante, al menú.
+ * "Cargar un archivo" del menú: el comprobante en dos pasos (la familia y adentro el comprobante, como en las notas), el
+ * archivo y, con lo que tiene, la vista previa de cada uno. Un archivo que no sirve muestra el error de `--cargar` y se
+ * elige otro. Esc vuelve a la pregunta anterior, con lo elegido marcado, y desde las familias, al menú.
  */
 export async function runFileLoadFlow(session: InteractiveSession): Promise<void> {
-  const choices = fileVoucherKindChoices();
+  const groups = fileVoucherKindGroups();
+  let family: FileVoucherFamily | undefined;
   let kind: VoucherKindDefinition | undefined;
 
   for (;;) {
-    const picked = await chooseStep(KIND_QUESTION, choices, kind ?? initialVoucherKind(choices), undefined, {
-      filter: true,
-    });
+    const chosen = await chooseStep(
+      KIND_QUESTION,
+      groups.map((group) => ({ description: group.description, name: group.name, value: group.family })),
+      family,
+      undefined,
+      { filter: true },
+    );
 
-    if (picked === BACK) {
+    if (chosen === BACK) {
       return;
     }
 
-    kind = picked;
+    family = chosen;
+
+    const { options, question } = requireStepValue(
+      groups.find((group) => group.family === chosen),
+      'la familia del comprobante',
+    );
 
     for (;;) {
-      const answer = await askPathStep(FILE_QUESTION, { extensions: FILE_EXTENSIONS, validate: validateFilePath });
+      const picked = await chooseStep(
+        question,
+        options,
+        options.some((option) => option.value === kind) ? kind : initialVoucherKind(options),
+        undefined,
+        { filter: true },
+      );
 
-      if (answer === BACK) {
+      if (picked === BACK) {
         break;
       }
 
-      // `pathInput` ya devuelve la ruta absoluta, sin comillas ni escapes.
-      const file = await loadFile(session, picked, answer);
+      kind = picked;
 
-      if (!file) {
-        continue;
-      }
+      for (;;) {
+        const answer = await askPathStep(FILE_QUESTION, { extensions: FILE_EXTENSIONS, validate: validateFilePath });
 
-      if (file.items.length > 1) {
-        await reviewAndEmitBatch(session, file);
+        if (answer === BACK) {
+          break;
+        }
 
-        return;
-      }
+        // `pathInput` ya devuelve la ruta absoluta, sin comillas ni escapes.
+        const file = await loadFile(session, picked, answer);
 
-      if ((await emitSingle(session, file)) !== BACK) {
-        return;
+        if (!file) {
+          continue;
+        }
+
+        if (file.items.length > 1) {
+          await reviewAndEmitBatch(session, file);
+
+          return;
+        }
+
+        if ((await emitSingle(session, file)) !== BACK) {
+          return;
+        }
       }
     }
   }

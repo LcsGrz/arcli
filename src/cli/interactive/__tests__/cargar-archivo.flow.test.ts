@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BillingPreviewItem } from '../../../modules/billing/billing.preview';
+import { BACK } from '../../../modules/interactive/wizard';
 import { readJsonFile } from '../../../services/files/read-json-file';
 import { escapedLikeMacTerminal } from '../../../testing/dropped-paths';
 import { type BatchOutcome, batchOutcomeMark, stripAnsi } from '../../../ui';
@@ -52,6 +53,8 @@ const seen = vi.hoisted(() => ({
   emitKeys: [] as string[][],
   inlineErrors: [] as string[],
   menus: [] as string[][],
+  /** Las listas del menú de comprobantes: la pregunta, sus opciones y cuál arrancó marcada. */
+  kindLists: [] as Array<{ defaultName: string | undefined; message: string; names: string[] }>,
 }));
 
 vi.mock('@arcasdk/core', async (original) =>
@@ -100,6 +103,21 @@ vi.mock('../prompts', async (original) => {
     askPathStep: askPath,
     askTextStep: (message: string, options?: TextOptions) =>
       isFileQuestion(message) ? askPath(message, options) : base.askTextStep(message, options),
+    chooseStep: (...args: Parameters<typeof actual.chooseStep>) => {
+      if (/Qué comprobante querés emitir|^¿Qué (factura|recibo|nota)/.test(args[0])) {
+        const named = args[1].flatMap((choice) =>
+          'value' in choice && typeof choice.name === 'string' ? [choice] : [],
+        );
+
+        seen.kindLists.push({
+          defaultName: named.find((choice) => choice.value === args[2])?.name,
+          message: args[0],
+          names: named.map((choice) => choice.name),
+        });
+      }
+
+      return base.chooseStep(...args);
+    },
     chooseOne: (...args: Parameters<typeof actual.chooseOne>) => {
       if (/Emitimos/.test(args[0])) {
         seen.emitKeys.push((args[3]?.keys ?? []).map(({ key }) => key));
@@ -120,7 +138,10 @@ const profile = useOnePathFixture();
 
 const MENU = /Qué querés hacer/;
 const OPEN = [MENU, 'Cargar un archivo'] as const;
-const FACTURA_C = [/comprobante/, 'Factura C'] as const;
+/** El menú de los comprobantes va en dos pasos: la familia y, adentro, el comprobante. */
+const FAMILIA_FACTURAS = [/Qué comprobante querés emitir/, 'Facturas'] as const;
+const FACTURA = [/Qué factura/, 'Factura C'] as const;
+const FACTURA_C_STEPS = [FAMILIA_FACTURAS, FACTURA] as const;
 const FILE = /archivo/i;
 const EXIT = [MENU, 'Salir'] as const;
 const WHAT_TO_EDIT = /^¿Qué datos cambiamos\?/;
@@ -133,6 +154,7 @@ beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'arcli-cargar-'));
   seen.inlineErrors = [];
   seen.menus = [];
+  seen.kindLists = [];
   seen.emitKeys = [];
   reviewBatch.mockReset();
   reviewBatchResult.mockReset();
@@ -205,7 +227,7 @@ describe('Cargar un archivo: la opción del menú', () => {
 
   it('Ctrl+C al elegir el archivo dice que no se emitió nada, como las otras opciones que emiten', async () => {
     // La pregunta del archivo se corta antes de responderla: no usa una línea del guion.
-    const steps: Steps = [OPEN, FACTURA_C, EXIT];
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, EXIT];
     let cut = false;
     const run = await assistant(steps, (message) => {
       if (!cut && FILE.test(message)) {
@@ -225,7 +247,7 @@ describe('Cargar un archivo: un lote', () => {
   it('abre la vista del lote con cada comprobante del archivo, en orden, y su vista previa', async () => {
     reviewBatch.mockResolvedValue(false);
 
-    const steps: Steps = [OPEN, FACTURA_C, [FILE, copyOf('lote-facturas.json')], EXIT];
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, copyOf('lote-facturas.json')], EXIT];
     const run = await assistant(steps);
 
     expectRan(run, steps);
@@ -245,7 +267,7 @@ describe('Cargar un archivo: un lote', () => {
   it('emite solo los que quedaron marcados, después de "¿Emitimos?"', async () => {
     reviewBatch.mockResolvedValue([1, 3]);
 
-    const steps: Steps = [OPEN, FACTURA_C, [FILE, copyOf('lote-facturas.json')], EMIT, EXIT];
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, copyOf('lote-facturas.json')], EMIT, EXIT];
     const run = await assistant(steps);
 
     expectRan(run, steps);
@@ -257,7 +279,7 @@ describe('Cargar un archivo: un lote', () => {
     reviewBatch.mockResolvedValue([1, 2, 3]);
 
     let emittedBeforeConfirming = -1;
-    const steps: Steps = [OPEN, FACTURA_C, [FILE, copyOf('lote-facturas.json')], DO_NOT_EMIT, EXIT];
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, copyOf('lote-facturas.json')], DO_NOT_EMIT, EXIT];
     const run = await assistant(steps, (message) => {
       if (/Emitimos/.test(message)) {
         emittedBeforeConfirming = sdk.wsfe.createVoucher.mock.calls.length;
@@ -273,7 +295,7 @@ describe('Cargar un archivo: un lote', () => {
   it('Esc en la vista no pregunta "¿Emitimos?", dice que no se emitió nada y vuelve al menú', async () => {
     reviewBatch.mockResolvedValue(false);
 
-    const steps: Steps = [OPEN, FACTURA_C, [FILE, copyOf('lote-facturas.json')], EXIT];
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, copyOf('lote-facturas.json')], EXIT];
     const run = await assistant(steps);
 
     expectRan(run, steps);
@@ -288,7 +310,7 @@ describe('Cargar un archivo: un lote', () => {
     // El #1 sale bien y ARCA rechaza el #2; el #3 se sacó en la vista.
     sdk.wsfe.createVoucher.mockImplementationOnce(approveWsfe).mockImplementationOnce(rejectWsfe);
 
-    const steps: Steps = [OPEN, FACTURA_C, [FILE, copyOf('lote-facturas.json')], EMIT, EXIT];
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, copyOf('lote-facturas.json')], EMIT, EXIT];
     const run = await assistant(steps);
     const after = compact(run.after.join('\n'));
     const line = (outcome: BatchOutcome, text: string) => compact(`${batchOutcomeMark(outcome)} ${text}`);
@@ -315,7 +337,7 @@ describe('Cargar un archivo: un lote', () => {
     reviewBatch.mockResolvedValue([1, 2, 3]);
 
     const path = copyOf('lote-facturas.json');
-    const steps: Steps = [OPEN, FACTURA_C, [FILE, path], DO_NOT_EMIT, EXIT];
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, path], DO_NOT_EMIT, EXIT];
     const run = await assistant(steps);
 
     expectRan(run, steps);
@@ -328,7 +350,7 @@ describe('Cargar un archivo: un lote', () => {
     reviewBatch.mockResolvedValue([1, 2, 3]);
 
     const path = copyOf('lote-facturas.json');
-    const steps: Steps = [OPEN, FACTURA_C, [FILE, path], EMIT, EXIT];
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, path], EMIT, EXIT];
     const run = await assistant(steps);
 
     expectRan(run, steps);
@@ -344,7 +366,17 @@ describe('Cargar un archivo: un lote', () => {
     reviewBatch.mockResolvedValueOnce([1, 2, 3]).mockResolvedValueOnce([1, 3]);
 
     const path = copyOf('lote-facturas.json');
-    const steps: Steps = [OPEN, FACTURA_C, [FILE, path], DO_NOT_EMIT, OPEN, FACTURA_C, [FILE, path], DO_NOT_EMIT, EXIT];
+    const steps: Steps = [
+      OPEN,
+      ...FACTURA_C_STEPS,
+      [FILE, path],
+      DO_NOT_EMIT,
+      OPEN,
+      ...FACTURA_C_STEPS,
+      [FILE, path],
+      DO_NOT_EMIT,
+      EXIT,
+    ];
     const run = await assistant(steps);
 
     expectRan(run, steps);
@@ -354,7 +386,7 @@ describe('Cargar un archivo: un lote', () => {
   it('con uno sacado no muestra comando equivalente: `--cargar` emitiría también el sacado', async () => {
     reviewBatch.mockResolvedValue([1, 3]);
 
-    const steps: Steps = [OPEN, FACTURA_C, [FILE, copyOf('lote-facturas.json')], DO_NOT_EMIT, EXIT];
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, copyOf('lote-facturas.json')], DO_NOT_EMIT, EXIT];
     const run = await assistant(steps);
 
     expectRan(run, steps);
@@ -366,7 +398,7 @@ describe('Cargar un archivo: un lote', () => {
 
     const steps: Steps = [
       OPEN,
-      FACTURA_C,
+      ...FACTURA_C_STEPS,
       [FILE, copyOf('lote-facturas.json')],
       [WHAT_TO_EDIT, ['Monto total']],
       [/Monto total/, '2600'],
@@ -388,7 +420,7 @@ describe('Cargar un archivo: un lote', () => {
     );
     reviewBatch.mockResolvedValue([1, 2, 3]);
 
-    const steps: Steps = [OPEN, FACTURA_C, [FILE, copyOf('lote-facturas.json')], DO_NOT_EMIT, EXIT];
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, copyOf('lote-facturas.json')], DO_NOT_EMIT, EXIT];
     const run = await assistant(steps);
 
     expectRan(run, steps);
@@ -404,7 +436,7 @@ describe('Cargar un archivo: editar uno del lote', () => {
 
     const steps: Steps = [
       OPEN,
-      FACTURA_C,
+      ...FACTURA_C_STEPS,
       [FILE, copyOf('lote-facturas.json')],
       [WHAT_TO_EDIT, ['Monto total']],
       [/Monto total/, '2600'],
@@ -436,7 +468,7 @@ describe('Cargar un archivo: editar uno del lote', () => {
 
     const steps: Steps = [
       OPEN,
-      FACTURA_C,
+      ...FACTURA_C_STEPS,
       [FILE, copyOf('lote-facturas.json')],
       [WHAT_TO_EDIT, ['Monto total']],
       [/Monto total/, '2600'],
@@ -462,7 +494,7 @@ describe('Cargar un archivo: un solo comprobante', () => {
         tipoDocumento: 'consumidor-final',
       }),
     );
-    const steps: Steps = [OPEN, FACTURA_C, [FILE, path], EMIT, EXIT];
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, path], EMIT, EXIT];
     const run = await assistant(steps);
     const before = compact(run.before.join('\n'));
 
@@ -480,7 +512,7 @@ describe('Cargar un archivo: un solo comprobante', () => {
     );
     const steps: Steps = [
       OPEN,
-      FACTURA_C,
+      ...FACTURA_C_STEPS,
       [FILE, path],
       [/Emitimos/, 'No, editar datos'],
       [WHAT_TO_EDIT, ['Monto total']],
@@ -504,7 +536,7 @@ describe('Cargar un archivo: un solo comprobante, con lo que pide el archivo', (
       'uno.json',
       JSON.stringify([{ concepto: 'servicios', ivaReceptor: 'consumidor-final', montoTotal: 1500 }]),
     );
-    const steps: Steps = [OPEN, FACTURA_C, [FILE, path], EMIT, EXIT];
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, path], EMIT, EXIT];
     const run = await assistant(steps);
 
     expectRan(run, steps);
@@ -525,7 +557,7 @@ describe('Cargar un archivo: un solo comprobante, con lo que pide el archivo', (
         tipoDocumento: 'cuit',
       }),
     );
-    const steps: Steps = [OPEN, FACTURA_C, [FILE, path], EMIT, EXIT];
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, path], EMIT, EXIT];
     const run = await assistant(steps);
 
     expectRan(run, steps);
@@ -554,7 +586,7 @@ describe('Cargar un archivo: los avisos del cliente', () => {
         tipoDocumento: 'cuit',
       }),
     );
-    const steps: Steps = [OPEN, FACTURA_C, [FILE, path], EMIT, EXIT];
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, path], EMIT, EXIT];
 
     // La primera lo guarda; la segunda avisa que ya es cliente.
     expectRan(await assistant(steps), steps);
@@ -590,7 +622,7 @@ describe('Cargar un archivo: un archivo que no sirve', () => {
     reviewBatch.mockResolvedValue(false);
 
     try {
-      const steps: Steps = [OPEN, FACTURA_C, [FILE, wrong], [FILE, copyOf('lote-facturas.json')], EXIT];
+      const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, wrong], [FILE, copyOf('lote-facturas.json')], EXIT];
       const run = await assistant(steps);
 
       expectRan(run, steps);
@@ -616,7 +648,7 @@ describe('Cargar un archivo: un archivo que no sirve', () => {
 
     reviewBatch.mockResolvedValue(false);
 
-    const steps: Steps = [OPEN, FACTURA_C, [FILE, wrong], [FILE, copyOf('lote-facturas.json')], EXIT];
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, wrong], [FILE, copyOf('lote-facturas.json')], EXIT];
     const run = await assistant(steps);
 
     expectRan(run, steps);
@@ -647,7 +679,7 @@ describe('Cargar un archivo: un archivo que no sirve', () => {
 
     reviewBatch.mockResolvedValue(false);
 
-    const steps: Steps = [OPEN, FACTURA_C, [FILE, wrong], [FILE, copyOf('lote-facturas.json')], EXIT];
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, wrong], [FILE, copyOf('lote-facturas.json')], EXIT];
     const run = await assistant(steps);
 
     expectRan(run, steps);
@@ -661,7 +693,7 @@ describe('Cargar un archivo: la ruta pegada o arrastrada', () => {
     reviewBatch.mockResolvedValue(false);
 
     const path = copyOf('lote-facturas.json', 'Mis archivos');
-    const steps: Steps = [OPEN, FACTURA_C, [FILE, `'${path}'`], EXIT];
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, `'${path}'`], EXIT];
     const run = await assistant(steps);
 
     expectRan(run, steps);
@@ -675,11 +707,90 @@ describe('Cargar un archivo: la ruta pegada o arrastrada', () => {
       reviewBatch.mockResolvedValue(false);
 
       const path = copyOf('lote-facturas.json', 'Mis archivos');
-      const steps: Steps = [OPEN, FACTURA_C, [FILE, `${escapedLikeMacTerminal(path)} `], EXIT];
+      const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, `${escapedLikeMacTerminal(path)} `], EXIT];
       const run = await assistant(steps);
 
       expectRan(run, steps);
       expect(itemsOf(0).map(({ index }) => index)).toEqual([1, 2, 3]);
     },
   );
+});
+
+describe('Cargar un archivo: el menú de comprobantes en dos pasos', () => {
+  const kindNames = (message: RegExp) =>
+    (seen.kindLists.find((list) => message.test(list.message))?.names ?? []).map((name) => stripAnsi(name));
+
+  it('primero pregunta la familia, y después solo las opciones de esa familia', async () => {
+    const steps: Steps = [OPEN, [/Qué comprobante querés emitir/, BACK], EXIT];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+    expect(kindNames(/Qué comprobante querés emitir/)).toEqual([
+      'Facturas',
+      'Recibos',
+      'Notas de crédito',
+      'Notas de débito',
+    ]);
+  });
+
+  it.each([
+    ['Facturas', /Qué factura/, 6],
+    ['Recibos', /Qué recibo/, 3],
+    ['Notas de crédito', /Qué nota de crédito/, 6],
+    ['Notas de débito', /Qué nota de débito/, 6],
+  ])('%s: la segunda lista tiene solo lo suyo y no pasa de 7 opciones', async (family, question, count) => {
+    const steps: Steps = [
+      OPEN,
+      [/Qué comprobante querés emitir/, family],
+      [question, BACK],
+      [/Qué comprobante/, BACK],
+      EXIT,
+    ];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+
+    const names = kindNames(question);
+
+    expect(names).toHaveLength(count);
+    expect(names.length).toBeLessThanOrEqual(7);
+  });
+
+  it('una nota se elige en su familia y llega a pedir el archivo', async () => {
+    const steps: Steps = [
+      OPEN,
+      [/Qué comprobante querés emitir/, 'Notas de crédito'],
+      [/Qué nota de crédito/, 'Nota de crédito B'],
+      [FILE, BACK],
+      [/Qué nota de crédito/, BACK],
+      [/Qué comprobante/, BACK],
+      EXIT,
+    ];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+  });
+
+  it('Esc en el archivo vuelve al comprobante, y Esc ahí a la familia, cada uno con lo elegido marcado', async () => {
+    const steps: Steps = [
+      OPEN,
+      ...FACTURA_C_STEPS,
+      [FILE, BACK],
+      [/Qué factura/, BACK],
+      [/Qué comprobante querés emitir/, BACK],
+      EXIT,
+    ];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+
+    const second = seen.kindLists.filter((list) => /Qué factura/.test(list.message));
+    const first = seen.kindLists.filter((list) => /Qué comprobante querés emitir/.test(list.message));
+
+    expect(second).toHaveLength(2);
+    expect(stripAnsi(second[0]?.defaultName ?? '')).toContain('Factura C');
+    expect(stripAnsi(second[1]?.defaultName ?? '')).toContain('Factura C');
+    expect(first).toHaveLength(2);
+    expect(stripAnsi(first[1]?.defaultName ?? '')).toBe('Facturas');
+  });
 });
