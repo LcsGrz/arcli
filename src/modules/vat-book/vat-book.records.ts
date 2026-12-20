@@ -58,6 +58,7 @@ export type VatBookUnrepresentableReason =
 /** Un texto que se escribió distinto de como está guardado: un carácter fuera de Latin-1, o cortado a 30. */
 interface VatBookNotice {
   readonly campo: 'nombre';
+  /** Como quedó escrito, sin espacios al final: el presentador lo muestra tal cual. */
   readonly escrito: string;
   readonly original: string;
 }
