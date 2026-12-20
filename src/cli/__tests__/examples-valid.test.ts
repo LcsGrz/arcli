@@ -481,20 +481,16 @@ function createConfig(settings: readonly Setting[]) {
     store: openConfigFileStore(mkdtempSync(join(tmpdir(), 'arcli-ejemplos-'))),
   });
 
-  try {
-    for (const [key, value, alias, nombre] of [...BASE_CONFIG, ...settings] as Setting[]) {
-      if (key === AGREGAR_CUENTA) service.addAccount(value, alias, { nombre });
-      else service.setValue(key, value, alias);
-    }
-
-    const config = service.getConfig();
-
-    configs.set(id, config);
-
-    return config;
-  } finally {
-    service.close();
+  for (const [key, value, alias, nombre] of [...BASE_CONFIG, ...settings] as Setting[]) {
+    if (key === AGREGAR_CUENTA) service.addAccount(value, alias, { nombre });
+    else service.setValue(key, value, alias);
   }
+
+  const config = service.getConfig();
+
+  configs.set(id, config);
+
+  return config;
 }
 
 /** El camino de `executeBillingCommand` hasta la solicitud a ARCA, sin emitir. */

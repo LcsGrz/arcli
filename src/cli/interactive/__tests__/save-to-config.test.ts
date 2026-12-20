@@ -39,11 +39,7 @@ let output = '';
 function withConfig<T>(run: (service: ConfigService) => T): T {
   const service = openConfigService();
 
-  try {
-    return run(service);
-  } finally {
-    service.close();
-  }
+  return run(service);
 }
 
 const saved = (): Pick<ArcliConfig, 'aliasCbu' | 'cbu'> => {
@@ -151,7 +147,7 @@ describe('guardar el CBU con un alias de otra cuenta en la config', () => {
     ['el CBU, borrando el alias', STATE],
   ])('%s se guardan en una sola escritura', async (_name, state) => {
     vi.mocked(confirm).mockResolvedValueOnce(true);
-    withConfig((service) => service.ensureInitialized());
+    withConfig((service) => service.getConfig());
 
     const original = Object.getOwnPropertyDescriptor(Conf.prototype, 'store');
     let writes = 0;

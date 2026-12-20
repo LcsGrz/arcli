@@ -19,7 +19,6 @@ vi.mock('../../../modules/config/config.service', () => ({
         throw new Error('config.json ilegible');
       }
     }
-    public close() {}
     public getConfig() {
       return config.value;
     }

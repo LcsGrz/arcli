@@ -7,23 +7,14 @@ import { PdfPlugin } from '../services/pdf/pdf-plugin';
 
 import { dataDirectory } from './data-directory';
 
-/** La config de la carpeta de datos. Quien la abre la cierra; para una sola operacion, `withConfigService`. */
+/** La config de la carpeta de datos. No queda nada abierto entre operaciones: no hay que cerrarla. */
 export function openConfigService(): ConfigService {
   return new ConfigService({ files: nodeLocalFiles, store: openConfigFileStore(dataDirectory()) });
 }
 
-/** Lo que no hay que esperar: con una promesa, la config se cerraria antes de que termine. */
-export type Synchronous<T> = T extends PromiseLike<unknown> ? never : T;
-
-/** Abre la config, hace una operacion sincronica y la cierra. */
-export function withConfigService<T>(run: (service: ConfigService) => Synchronous<T>): Synchronous<T> {
-  const service = openConfigService();
-
-  try {
-    return run(service);
-  } finally {
-    service.close();
-  }
+/** Una operacion sobre la config de la carpeta de datos. */
+export function withConfigService<T>(run: (service: ConfigService) => T): T {
+  return run(openConfigService());
 }
 
 /** El plugin de PDF de la carpeta de datos, con el navegador de `pdfNavegador`. */

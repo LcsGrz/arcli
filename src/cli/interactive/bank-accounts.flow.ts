@@ -16,7 +16,7 @@ import type { ConfigChange, ConfigService } from '../../modules/config/config.se
 import { validateCbu, validateOptionalCbuAlias } from '../../modules/interactive/validators';
 import { BACK, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import { attentionPanel, noticePanel, writeTerminalOutput } from '../../ui';
-import { type Synchronous, withConfigService } from '../config-service';
+import { withConfigService } from '../config-service';
 import { openLocalClients } from '../local-clients';
 
 import type { FilterListRow } from './filter-list';
@@ -33,16 +33,17 @@ import { SKIP_HINT } from './text-hints';
 
 type AccountsOption = 'agregar' | 'elegir';
 
-function withAccounts<T>(run: (service: ConfigService) => Synchronous<T>): Synchronous<T> {
-  return withConfigService<T>((service) => {
-    service.ensureInitialized();
+/** Con la config validada antes: una rota frena antes de escribir. */
+function withAccounts<T>(run: (service: ConfigService) => T): T {
+  return withConfigService((service) => {
+    service.getConfig();
 
     return run(service);
   });
 }
 
 function readAccounts() {
-  return withAccounts((service) => listBankAccounts(service.getConfig()));
+  return withConfigService((service) => listBankAccounts(service.getConfig()));
 }
 
 /**
@@ -88,7 +89,7 @@ function unreadableAgendaNotice(error: unknown): string {
  * depende de la agenda. Sin `quiet`: con la base tomada se ve el spinner que espera.
  */
 async function habitualOwnersNotice(account: BankAccount): Promise<string[]> {
-  const config = withAccounts((service) => service.getConfig());
+  const config = withConfigService((service) => service.getConfig());
 
   if (config.cuit === undefined) {
     return [];

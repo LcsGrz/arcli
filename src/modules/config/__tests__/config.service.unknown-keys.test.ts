@@ -37,19 +37,19 @@ function open(initial: StoredConfig) {
 
 describe('ConfigService con claves que esta versión no conoce', () => {
   describe('abrir sin cambiar nada no escribe', () => {
-    it('ensureInitialized sobre una config sana y completa', () => {
+    it('getConfig sobre una config sana y completa', () => {
       const { service, store } = open(HEALTHY);
 
-      service.ensureInitialized();
+      service.getConfig();
 
       expect(store.writes).toEqual([]);
       expect(store.read()).toEqual(HEALTHY);
     });
 
-    it('ensureInitialized sobre una config con claves desconocidas', () => {
+    it('getConfig sobre una config con claves desconocidas', () => {
       const { service, store } = open(FROM_NEWER_VERSION);
 
-      service.ensureInitialized();
+      service.getConfig();
 
       expect(store.writes).toEqual([]);
       expect(store.read()).toEqual(FROM_NEWER_VERSION);
@@ -58,7 +58,7 @@ describe('ConfigService con claves que esta versión no conoce', () => {
 
   describe('las desconocidas sobreviven a un cambio de otra clave', () => {
     const CHANGES: ReadonlyArray<readonly [name: string, change: (service: ConfigService) => unknown]> = [
-      ['ensureInitialized', (service) => service.ensureInitialized()],
+      ['getConfig', (service) => service.getConfig()],
       ['setValue', (service) => service.setValue('moneda', 'pes')],
       ['unsetValue', (service) => service.unsetValue('puntoVenta')],
       ['addAccount', (service) => service.addAccount(CBU, undefined)],
@@ -82,7 +82,7 @@ describe('ConfigService con claves que esta versión no conoce', () => {
 
       const expected: Record<string, StoredConfig> = {
         addAccount: { cbu: CBU },
-        ensureInitialized: { monedaPorDefecto: 'USD' },
+        getConfig: { monedaPorDefecto: 'USD' },
         setValue: { monedaPorDefecto: 'PES' },
         unsetValue: { monedaPorDefecto: 'USD' },
       };
@@ -127,7 +127,6 @@ describe('ConfigService con claves que esta versión no conoce', () => {
   describe('el servicio no muestra las desconocidas', () => {
     const RETURNED: ReadonlyArray<readonly [name: string, read: (service: ConfigService) => unknown]> = [
       ['getConfig', (service) => service.getConfig()],
-      ['ensureInitialized', (service) => service.ensureInitialized()],
       ['setValue', (service) => service.setValue('moneda', 'pes')],
       ['unsetValue', (service) => service.unsetValue('puntoVenta')],
       ['addAccount', (service) => (service.addAccount(CBU, undefined) as { config: unknown }).config],

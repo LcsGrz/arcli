@@ -199,9 +199,6 @@ export class ConfigService {
     }
   }
 
-  /** No queda nada abierto entre operaciones: se mantiene para quien abre y cierra la config. */
-  public close(): void {}
-
   public getConfig(): ArcliConfig {
     return this.parseSaved(this.store.read());
   }
@@ -263,14 +260,6 @@ export class ConfigService {
       pdfFolder: this.resolvePdfFolder(config),
       ticketPath: this.resolveTicketPath(config),
     };
-  }
-
-  /**
-   * La config validada, para abrir ARCLI o una pantalla de la config. No escribe: los defaults que falten ya los
-   * completó el constructor, y reescribir el archivo borraría las claves que esta versión no conoce.
-   */
-  public ensureInitialized(): ArcliConfig {
-    return this.getConfig();
   }
 
   /** `alias` es solo de `cuenta`: sin el, borra el guardado. */

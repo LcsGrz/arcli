@@ -19,15 +19,12 @@ vi.mock('../../../modules/config/certificate-expiry', async (importOriginal) => 
 vi.mock('../../../modules/config/config.service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../modules/config/config.service')>()),
   ConfigService: class {
-    public close = closeConfig;
     public getConfig = () => ({ cuit: '20333333334' });
   },
 }));
 vi.mock('../../../modules/parameters/health', () => ({ checkArcaHealth: vi.fn() }));
 vi.mock('../../../services/arca/wsfe-status', () => ({ fetchWsfeServerStatus: vi.fn() }));
 vi.mock('../session', () => ({ createInteractiveSession: vi.fn() }));
-
-const closeConfig = vi.hoisted(() => vi.fn());
 
 const OK = { app: 'OK', auth: 'OK', db: 'OK' };
 const runtime = {
@@ -172,7 +169,6 @@ describe('openStatusHeader: certificado activo vencido', () => {
       { cuit: '20333333334' },
       { activeEnvironment: 'testing', files: nodeLocalFiles, now: expect.any(Date) as Date },
     );
-    expect(closeConfig).toHaveBeenCalledTimes(1);
   });
 
   it('si no se pueden leer, queda solo el activo', () => {
@@ -181,7 +177,6 @@ describe('openStatusHeader: certificado activo vencido', () => {
     });
 
     expect(stripAnsi(openStatusHeader({}).text())).toContain('Venció el de testing.');
-    expect(closeConfig).toHaveBeenCalledTimes(1);
   });
 });
 

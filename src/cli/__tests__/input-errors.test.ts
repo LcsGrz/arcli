@@ -209,8 +209,6 @@ describe('el valor recibido no sale', () => {
       service.getConfig();
     } catch (error) {
       thrown = error;
-    } finally {
-      service.close();
     }
 
     expect(thrown).toBeInstanceOf(InputIssuesError);
