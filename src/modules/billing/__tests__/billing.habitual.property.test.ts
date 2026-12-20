@@ -228,8 +228,7 @@ describe('valores habituales del cliente guardado: ejemplos', () => {
   });
 
   // Sin alias, el aviso nombra al cliente por su documento (como lo escribió quien factura), no por su id interno.
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('sin alias, el aviso de la C nombra al cliente por su documento, nunca por el id', async () => {
+  it('sin alias, el aviso de la C nombra al cliente por su documento, nunca por el id', async () => {
     const { inputs } = await inputOf({
       client: { abc: { alicuotaIva: '21', concepto: 'servicios' } },
       clientData: { alias: undefined },
