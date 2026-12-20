@@ -28,8 +28,7 @@ import {
   visibleWidth,
 } from '../../ui';
 
-/** Oculta el cursor de la terminal mientras se ve el lote; @inquirer lo vuelve a mostrar al cerrarlo. */
-const CURSOR_HIDE = '\u001B[?25l';
+import { CURSOR_HIDE, terminalRows } from './terminal';
 
 /**
  * Enter sin ninguno marcado: no hay nada que preguntar.
@@ -41,7 +40,6 @@ export const NOTHING_MARKED = 'Marcá al menos uno para emitir.';
 /** Lo minimo del recuadro que se ve aunque la terminal sea muy baja: lo demas se recorre con ↑/↓. */
 const MIN_PANEL_ROWS = 3;
 /** Una terminal sin alto conocido (tests, CI). */
-const DEFAULT_ROWS = 24;
 const DEFAULT_COLUMNS = 80;
 
 export interface BatchReviewItem {
@@ -301,7 +299,7 @@ function layout(
   const { current, error, flags } = state;
   const view = MODES[config.mode ?? 'review'];
   const columns = process.stdout.columns || DEFAULT_COLUMNS;
-  const rows = config.rows ?? (process.stdout.rows || DEFAULT_ROWS);
+  const rows = config.rows ?? terminalRows();
   const flag = flags[current] === true;
   const editable = config.editable === true && (config.mode ?? 'review') === 'review';
   const strip = formatBatchPager(view, config.items, current, flags);

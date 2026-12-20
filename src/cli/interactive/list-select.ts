@@ -12,7 +12,7 @@ import {
   useState,
 } from '@inquirer/core';
 
-import { colorize, pointerRow, scrollHint, scrollWindow } from '../../ui';
+import { colorize, pointerRow, scrollWindow, withScrollHints } from '../../ui';
 
 import {
   FILTER_HELP_KEY,
@@ -25,11 +25,7 @@ import {
   searchWords,
 } from './filter-list';
 import { isCursorKey, useListCursor } from './list-cursor';
-
-/** Oculta el cursor de la terminal mientras se muestra la lista; @inquirer lo vuelve a mostrar al cerrarla. */
-const CURSOR_HIDE = '\u001B[?25l';
-
-type HelpKey = [string, string];
+import { CURSOR_HIDE, type HelpKey } from './terminal';
 
 export interface ListSelectChoice<T> {
   readonly description?: string;
@@ -408,10 +404,10 @@ export const listSelect = createPrompt(
     const question = filtering ? `${head}${head.endsWith('\n') ? '\n' : ' '}${filterPromptLine(term)}\n ` : head;
     const lines = [
       question,
-      ...(page.scrolls ? [scrollHint('above', countOptions(0, page.start))] : []),
-      ...(filtering && navigable.length === 0 ? [noMatchesLine(term)] : []),
-      ...rows,
-      ...(page.scrolls ? [scrollHint('below', countOptions(page.end, shown.length))] : []),
+      ...withScrollHints(page, { above: countOptions(0, page.start), below: countOptions(page.end, shown.length) }, [
+        ...(filtering && navigable.length === 0 ? [noMatchesLine(term)] : []),
+        ...rows,
+      ]),
       filterCountLine(term.trim(), navigable.length, items.filter(isOption).length),
       ...(config.back ? [' ', pointerRow(config.back.label, active === BACK_ROW, theme.style.highlight)] : []),
       ...(keyNotice ? [' ', ` ${keyNotice}`] : []),

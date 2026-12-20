@@ -29,6 +29,7 @@ import { multiSelect } from './multi-select';
 import { openPrompt } from './output-guard';
 import { pathInput } from './path-input';
 import { rowActionsList } from './row-actions-list';
+import { type HelpKey, terminalRows } from './terminal';
 import { SKIP_HINT, SKIP_ROW } from './text-hints';
 import { textInput } from './text-input';
 
@@ -43,8 +44,6 @@ export interface Choice<T> {
   readonly short?: string;
   readonly value: T;
 }
-
-type HelpKey = [key: string, action: string];
 
 // La ayuda de teclas de @inquirer viene en ingles.
 const HELP_TRANSLATIONS: Record<string, HelpKey> = {
@@ -280,10 +279,7 @@ export function fitPageSize(
   options: { readonly back?: boolean; readonly extraLines?: number } = {},
 ): number {
   const available =
-    (process.stdout.rows || 24) -
-    PROMPT_CHROME_LINES -
-    (options.extraLines ?? 0) -
-    (options.back === false ? 0 : BACK_LINES);
+    terminalRows() - PROMPT_CHROME_LINES - (options.extraLines ?? 0) - (options.back === false ? 0 : BACK_LINES);
 
   // Si no entra, la pagina se achica a lo que entra (con un minimo chico), asi "Volver" no queda fuera de la pantalla.
   return count <= available
