@@ -7,7 +7,7 @@ import type { VoucherKindDefinition } from '../../modules/billing/billing.types'
 import { discriminatesIva, isNote, isReceipt, noteSide } from '../../modules/billing/voucher-kind-map';
 import { formatVoucherLabel, formatVoucherWithArticle } from '../../modules/billing/voucher-names';
 import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/export/export.kinds';
-import { parseAmountInput } from '../../modules/interactive/amount-input';
+import { amountInputText, parseAmountInput } from '../../modules/interactive/amount-input';
 import { type AssociatedKind, associatedKindGroups } from '../../modules/interactive/associated-kinds';
 import {
   type AdvancedOptionKey,
@@ -571,11 +571,35 @@ export function noteSteps(
         Boolean(state.invoiceKind && !discriminatesIva(state.invoiceKind.letter)) ||
         (!asksOwnNoteData(state) &&
           (Boolean(state.ivaRate) || (state.annulsTotal === true && Boolean(state.ivaRateAmounts?.length)))),
-      // "Actualizar el monto total": el de la nota es la suma. Es un monto distinto del de la factura, así que no la anula entera.
-      setTotal: (state, totalAmount) => (totalAmount === state.totalAmount ? {} : { annulsTotal: false, totalAmount }),
+      // "Actualizar el monto total": el de la nota es la suma. Es un monto distinto del de la factura, así que no la
+      // anula entera. Se recuerda el monto de antes: si se escribe otro, la actualización no vale (`withoutStaleTotal`).
+      setTotal: (state, totalAmount) => {
+        const from = state.ivaTotalFrom ?? state.totalAmount;
+
+        return totalAmount === from
+          ? { ivaTotalFrom: undefined, totalAmount }
+          : { annulsTotal: false, ivaTotalFrom: from, totalAmount };
+      },
       taxedTotal: (state) => ({ ...advancedOf(state), totalAmount: state.totalAmount }),
-      // Si se escribe otro monto, las alícuotas con el total actualizado se olvidan: no pisan el nuevo.
-      totalDependsOn: [{ fields: ['totalAmount'], step: 'monto' }],
+      // El total nuevo no puede pasar el tope de la nota de crédito.
+      totalProblem: (state, total) => {
+        const problem = validateNoteAmount(state)(amountInputText(total) ?? '');
+
+        return problem === true ? undefined : problem;
+      },
+      withoutStaleTotal: (state, previous) => {
+        if (previous.ivaTotalFrom === undefined || previous.ivaTotalFrom === state.totalAmount) {
+          return previous;
+        }
+
+        const kept = { ...previous };
+
+        delete kept.annulsTotal;
+        delete kept.ivaTotalFrom;
+        delete kept.totalAmount;
+
+        return kept;
+      },
     }),
     {
       // Es sobre la factura elegida.

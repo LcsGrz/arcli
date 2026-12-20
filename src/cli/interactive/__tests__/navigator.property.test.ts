@@ -698,15 +698,23 @@ function assertTypedValuesReachInput(flow: Flow, run: Walk): void {
 
   const path = finalPath(run.events, OPTIONALS);
 
-  // "Actualizar el monto total" en las alícuotas reemplaza el monto escrito por la suma: ese camino lleva otro total.
-  const updatedTotal = path.some(
-    (event) =>
-      event.kind === 'list' && /¿Agregamos otra alícuota\?/.test(event.message) && event.answer === 'actualizar',
-  );
-
   for (const [question, field, normalize] of TYPED_FIELDS[flow.family]) {
-    if (updatedTotal && field === 'totalAmount') {
-      continue;
+    // "Actualizar el monto total" en las alícuotas cambia el escrito por lo gravado de las alícuotas más el exento y el
+    // no gravado (aunque después se vuelva atrás: la actualización sigue). Sin eso, el total es el escrito.
+    if (field === 'totalAmount' && Array.isArray(input.ivaRateAmounts)) {
+      const typed = path.findLast((event) => event.kind === 'text' && question.test(event.message));
+
+      if (typed?.kind === 'text' && typed.answer !== BACK && normalize(input.totalAmount) !== normalize(typed.answer)) {
+        const sum = (input.ivaRateAmounts as ReadonlyArray<{ readonly amount: number }>).reduce(
+          (total, rate) => total + rate.amount,
+          0,
+        );
+        const expected =
+          Math.round((sum + Number(input.exemptAmount ?? 0) + Number(input.untaxedAmount ?? 0)) * 100) / 100;
+
+        expect(input.totalAmount, `total actualizado = suma de las alícuotas${context(run)}`).toBe(expected);
+        continue;
+      }
     }
 
     const answered = path.findLast((event) => event.kind === 'text' && question.test(event.message));

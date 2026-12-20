@@ -42,6 +42,11 @@ export interface OptionalGroupDef<S, K extends string, O, C> {
   /** Lo que arranca marcado mientras no se confirmo ninguna seleccion. */
   readonly preselected?: (context: C) => readonly K[];
   readonly dependsOn?: readonly WizardDependency[];
+  /**
+   * El contexto de las preguntas de lo marcado (`marked`), si cambia con lo marcado: por ejemplo, el exento respondido
+   * antes solo cuenta si sigue marcado.
+   */
+  readonly stepContext?: (context: C, marked: readonly K[]) => C;
   /** La seleccion multiple: la inyecta `cli` (`chooseManyStep`). */
   readonly pick: (
     message: string,
@@ -158,6 +163,7 @@ export function optionalGroup<S, K extends string, O, C>(def: OptionalGroupDef<S
 
       assertCatalog(def.name, def.options, context);
 
+      const askedContext = (chosen: readonly K[]) => def.stepContext?.(context, chosen) ?? context;
       const offered = offeredIn(context);
       const refreshed = forgetChanged(
         def.options,
@@ -204,7 +210,9 @@ export function optionalGroup<S, K extends string, O, C>(def: OptionalGroupDef<S
         if (resume) {
           const chosen = keepAvailable(offered, marked, context);
           const done = await runWizard(
-            offered.filter((option) => chosen.includes(option.key)).flatMap((option) => option.steps(context)),
+            offered
+              .filter((option) => chosen.includes(option.key))
+              .flatMap((option) => option.steps(askedContext(chosen))),
             initial,
             answers,
             { memos, resume },
@@ -240,7 +248,9 @@ export function optionalGroup<S, K extends string, O, C>(def: OptionalGroupDef<S
         memo.set<OptionalGroupMemo<K, O>>({ answers, marked, memos, picked, resetKeys });
 
         const done = await runWizard(
-          offered.filter((option) => chosen.includes(option.key)).flatMap((option) => option.steps(context)),
+          offered
+            .filter((option) => chosen.includes(option.key))
+            .flatMap((option) => option.steps(askedContext(chosen))),
           initial,
           answers,
           { memos },

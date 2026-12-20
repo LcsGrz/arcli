@@ -21,6 +21,7 @@ import { BACK, type WizardStep } from '../../modules/interactive/wizard';
 import { markIfNew } from './new-mark';
 import { optionalsGroupDef } from './optionals-step';
 import { askTextStep, chooseOrTypeStep, chooseStep } from './prompts';
+import { billingAmountValidator } from './steps/amount';
 import { type BillingOptionalsGroup, consumerQuestions } from './steps/consumer';
 import { currencySteps } from './steps/currency';
 import { dateStep, servicePeriodSteps } from './steps/date';
@@ -94,10 +95,18 @@ const QUESTIONS: BillingOptionalQuestions = {
         untaxedAmount: current.untaxedAmount ?? context.answered?.untaxedAmount,
       }),
       // Las alícuotas no escriben el total del flujo: dejan el de antes y el nuevo, y el flujo lo aplica (`splitAdvanced`).
-      setTotal: (current, total) => {
-        const before = totalBeforeIvaRates(current.totalUpdate, context.totalAmount);
+      setTotal: context.totalLocked
+        ? undefined
+        : (current, total) => {
+            const before = totalBeforeIvaRates(current.totalUpdate, context.totalAmount);
 
-        return { totalUpdate: before === undefined || before === total ? undefined : { from: before, to: total } };
+            return { totalUpdate: before === undefined || before === total ? undefined : { from: before, to: total } };
+          },
+      // Las reglas del total (el tope del consumidor final, entre otras) con el total nuevo.
+      totalProblem: (current, total) => {
+        const problem = billingAmountValidator(context.rules)(amountInputText(total) ?? '');
+
+        return problem === true ? undefined : problem;
       },
     }),
   consumidor: consumerQuestions,
@@ -243,6 +252,8 @@ export interface BillingOptionalsStepDef<S> {
 export function billingOptionalsGroup<S>(def: BillingOptionalsStepDef<S>): BillingOptionalsGroup<S> {
   return optionalsGroupDef({
     ...def,
+    // El exento respondido antes solo cuenta para "Actualizar el monto total" si sigue marcado.
+    stepContext: (context, marked) => (marked.includes('exento') ? context : { ...context, answered: undefined }),
     decorate: (choice) => (choice.value === 'consumidor' ? markIfNew(choice, 'datos-consumidor-final') : choice),
     options: BILLING_OPTIONALS,
     preselected: (context) => context.preselected ?? [],

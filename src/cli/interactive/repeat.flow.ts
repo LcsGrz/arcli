@@ -144,12 +144,14 @@ export function repeatSteps(
       ],
       rules: rules(state),
       totalAmount: state.totalAmount,
+      // Con "Mismo monto" el total es el del original: las alícuotas no lo cambian.
+      totalLocked: state.sameAmount === true,
       voucherKind: requireStepValue(state.voucherKind, 'voucherKind'),
     }),
     name: 'opcionales',
     read: (state) => state.advanced,
     // Con "Actualizar el monto total" en las alícuotas, el total del flujo es el nuevo.
-    write: (advanced, state) => splitAdvanced(advanced, state.totalAmount),
+    write: (advanced, state) => splitAdvanced(advanced, state.totalAmount, state.sameAmount === true),
   });
 
   const pickVoucherKind: WizardStep<RepeatState> = {

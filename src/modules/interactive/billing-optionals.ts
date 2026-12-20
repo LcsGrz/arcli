@@ -86,6 +86,11 @@ export interface BillingOptionalsContext {
    * al volver a ellas por el control final, "Actualizar el monto total" los cuenta.
    */
   readonly answered?: Pick<AdvancedOptions, 'exemptAmount' | 'untaxedAmount'>;
+  /**
+   * El monto total no se puede cambiar desde las alicuotas ("Actualizar el monto total"): en "Repetir" con "Mismo monto"
+   * es el del original.
+   */
+  readonly totalLocked?: boolean;
   /** Alicuota que se usa si no se elige otra: la de la config o 21%. */
   readonly defaultIvaRate: NonNullable<BillingCommandInput['ivaRate']>;
   /** La moneda no se puede cambiar: en "Repetir", el monto ya esta en la moneda del original (REV-73). */
@@ -341,9 +346,11 @@ export function advancedInputFields(current: AdvancedOptions): Partial<BillingCo
 export function splitAdvanced(
   advanced: AdvancedOptions,
   total: number | undefined,
+  /** El total no se puede cambiar (en "Repetir" con "Mismo monto"): la actualizacion no vale. */
+  locked = false,
 ): { readonly advanced: AdvancedOptions; readonly totalAmount?: number } {
   const { totalUpdate, ...rest } = advanced;
-  const updated = totalAfterIvaRates(totalUpdate, total);
+  const updated = locked ? total : totalAfterIvaRates(totalUpdate, total);
 
   return updated === undefined || updated === total ? { advanced: rest } : { advanced: rest, totalAmount: updated };
 }

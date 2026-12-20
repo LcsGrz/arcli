@@ -46,10 +46,15 @@ export interface IvaRateStepsDef<S> {
    */
   readonly setTotal?: (state: S, total: number) => Partial<S>;
   /**
-   * El paso del total, si el flujo lo escribe en una respuesta aparte: si el total cambia, las alicuotas con el total
-   * actualizado se olvidan, para que no pisen el nuevo.
+   * Por que el total nuevo no se puede usar (por ejemplo, supera el tope de la nota), o `undefined`: la opcion de
+   * actualizarlo sale deshabilitada con ese motivo.
    */
-  readonly totalDependsOn?: readonly WizardDependency[];
+  readonly totalProblem?: (state: S, total: number) => string | undefined;
+  /**
+   * Si el flujo escribe el total en la respuesta de las alicuotas: la respuesta de antes sin la actualizacion del total
+   * si el monto cambio despues (otro monto escrito, que gana), o la misma. Las alicuotas se conservan.
+   */
+  readonly withoutStaleTotal?: (state: S, previous: Partial<S>) => Partial<S>;
   readonly skip?: (state: S) => boolean;
 }
 
@@ -128,13 +133,15 @@ export function ivaRateSteps<S>(def: IvaRateStepsDef<S>): Array<WizardStep<S>> {
 
   const amounts: WizardStep<S> = {
     // Como la lista: otra factura (en una nota) arranca con las suyas, no con las cargadas para la anterior.
-    dependsOn: [...(def.dependsOn ?? []), ...(def.totalDependsOn ?? [])],
+    dependsOn: def.dependsOn,
     name: `${def.name}-varias`,
-    run: async (state, { previous }) => {
+    reapply: def.withoutStaleTotal ? (state, previous) => def.withoutStaleTotal!(state, previous) : undefined,
+    run: async (state, { failedState, previous: stored }) => {
+      const previous = stored && def.withoutStaleTotal ? def.withoutStaleTotal(state, stored) : stored;
       const loaded = (previous ? def.amounts.get(previous as S) : undefined) ?? def.amounts.get(state) ?? [];
       // Con lo que ya se actualizo del total (el paso se vuelve a abrir con su respuesta de antes).
       const asked = previous ? ({ ...state, ...previous } as S) : state;
-      const result = await askIvaRateAmounts(asked, def, loaded);
+      const result = await askIvaRateAmounts(asked, def, loaded, failedState);
 
       if (result === BACK) {
         return BACK;
@@ -171,27 +178,28 @@ async function askIvaRateAmounts<S>(
   state: S,
   def: IvaRateStepsDef<S>,
   loaded: IvaRateAmounts,
+  /** El estado con todo lo respondido, si se volvio por el control final: de ahi salen el exento y el no gravado. */
+  failedState?: S,
 ): Promise<Back | LoadedIvaRates> {
   let entries: Entry[] = [...loaded];
   const currency = def.currency(state);
   // El total que se va a usar: el del flujo, o el que se actualizo con la suma en este paso.
-  const base = def.taxedTotal(state);
+  const exempt = failedState ? def.taxedTotal(failedState) : undefined;
+  const base: TaxedTotal = {
+    ...def.taxedTotal(state),
+    ...(exempt ? { exemptAmount: exempt.exemptAmount, untaxedAmount: exempt.untaxedAmount } : {}),
+  };
   const total = base.totalAmount;
   const taxed = (): TaxedTotal => ({ ...base, totalAmount: total });
   let index = entries.length >= 2 ? entries.length - 1 : 0;
   let question: Question = entries.length >= 2 ? 'more' : 'rate';
+  // La alicuota que se pide vino del resumen: Esc vuelve a el, no al monto de la primera.
+  let fromSummary = false;
 
   for (;;) {
     if (question === 'rate') {
       const current = entries[index];
-      const choices = rateChoices(entries, index);
-      const rate = await chooseStep(
-        `Alícuota ${index + 1}:`,
-        choices,
-        current?.rate ?? (index === 0 ? def.initial(state) : choices[0]?.value),
-        undefined,
-        { filter: true },
-      );
+      const rate = await askEntryRate(entries, index, current?.rate ?? (index === 0 ? def.initial(state) : undefined));
 
       if (rate === BACK) {
         if (index === 0) {
@@ -199,7 +207,7 @@ async function askIvaRateAmounts<S>(
         }
 
         index -= 1;
-        question = index === 0 ? 'amount' : 'more';
+        question = index === 0 && !fromSummary ? 'amount' : 'more';
         continue;
       }
 
@@ -211,23 +219,18 @@ async function askIvaRateAmounts<S>(
     const entry = entries[index] as Entry;
 
     if (question === 'amount') {
-      const remaining = index === 0 ? undefined : remainingIvaRateAmount(taxed(), complete(entries.slice(0, index)));
-      const fallback = amountInputText(remaining);
-      const answer = await askTextStep(amountQuestion(`Monto con IVA al ${ivaRateLabel(entry.rate)}`, currency), {
-        defaultValue: fallback,
-        previousAnswer: amountInputText(entry.amount),
-        validate: (value) => (!value.trim() && fallback !== undefined ? true : validatePositiveAmount(value)),
-      });
+      const amount = await askEntryAmount(entry, index === 0 ? [] : entries.slice(0, index), taxed(), currency);
 
-      if (answer === BACK) {
+      if (amount === BACK) {
         question = 'rate';
         continue;
       }
 
-      entries[index] = { ...entry, amount: parseAmountInput(answer.trim() || fallback || '') };
+      entries[index] = { ...entry, amount };
 
       if (index === 0) {
         index = 1;
+        fromSummary = false;
         question = 'rate';
       } else {
         question = 'more';
@@ -259,7 +262,10 @@ async function askIvaRateAmounts<S>(
                 'check',
                 `Actualizar el monto total a ${formatMoneyLabel(update, currency)}`,
                 'actualizar' as const,
-                { description: `Hoy es ${formatMoneyLabel(total ?? 0, currency)}: lo cambia por la suma y sigue` },
+                {
+                  description: `Hoy es ${formatMoneyLabel(total ?? 0, currency)}: lo cambia por la suma y sigue`,
+                  disabled: def.totalProblem?.(state, update) ?? false,
+                },
               ),
             ]),
       ],
@@ -282,6 +288,7 @@ async function askIvaRateAmounts<S>(
         entries = edited.entries;
         index = edited.add ? entries.length : entries.length - 1;
         question = edited.add ? 'rate' : 'more';
+        fromSummary = true;
       }
 
       continue;
@@ -292,6 +299,7 @@ async function askIvaRateAmounts<S>(
     }
 
     index += 1;
+    fromSummary = true;
     question = 'rate';
   }
 }
@@ -356,6 +364,37 @@ async function editLoadedRates<S>(
   return { add: edits.add, entries };
 }
 
+/** "Alícuota 2:" con las tasas que quedan (sin las de las otras ya cargadas): la tasa, o BACK. */
+function askEntryRate(
+  entries: readonly Entry[],
+  index: number,
+  initial: BillingIvaRate | undefined,
+): Promise<Back | BillingIvaRate> {
+  const choices = rateChoices(entries, index);
+
+  return chooseStep(`Alícuota ${index + 1}:`, choices, initial ?? choices[0]?.value, undefined, { filter: true });
+}
+
+/**
+ * "Monto con IVA al 21%:" de `entry`, que arranca con lo que falta repartir del total sin contar `others` (Enter lo
+ * acepta) y con lo que ya tenia escrito. El monto, o BACK.
+ */
+async function askEntryAmount(
+  entry: Entry,
+  others: readonly Entry[],
+  taxed: TaxedTotal,
+  currency: string | undefined,
+): Promise<Back | number | undefined> {
+  const fallback = others.length === 0 ? undefined : amountInputText(remainingIvaRateAmount(taxed, complete(others)));
+  const answer = await askTextStep(amountQuestion(`Monto con IVA al ${ivaRateLabel(entry.rate)}`, currency), {
+    defaultValue: fallback,
+    previousAnswer: amountInputText(entry.amount),
+    validate: (value) => (!value.trim() && fallback !== undefined ? true : validatePositiveAmount(value)),
+  });
+
+  return answer === BACK ? BACK : parseAmountInput(answer.trim() || fallback || '');
+}
+
 /** La tasa y el monto de la alicuota `position`, con lo que tenia escrito; Esc en la tasa es BACK, en el monto vuelve a la tasa. */
 async function askRate<S>(entries: readonly Entry[], position: number, editor: RatesEditor<S>): Promise<Back | Entry> {
   const current = entries[position] as Entry;
@@ -363,13 +402,7 @@ async function askRate<S>(entries: readonly Entry[], position: number, editor: R
 
   for (;;) {
     if (rate === undefined) {
-      const picked = await chooseStep(
-        `Alícuota ${position + 1}:`,
-        rateChoices(entries, position),
-        current.rate,
-        undefined,
-        { filter: true },
-      );
+      const picked = await askEntryRate(entries, position, current.rate);
 
       if (picked === BACK) {
         return BACK;
@@ -378,21 +411,15 @@ async function askRate<S>(entries: readonly Entry[], position: number, editor: R
       rate = picked;
     }
 
-    // Lo que falta repartir, sin contar esta.
-    const others = complete(entries.filter((_, other) => other !== position));
-    const fallback = amountInputText(remainingIvaRateAmount(editor.taxed(), others));
-    const answer = await askTextStep(amountQuestion(`Monto con IVA al ${ivaRateLabel(rate)}`, editor.currency), {
-      defaultValue: fallback,
-      previousAnswer: amountInputText(current.amount),
-      validate: (value) => (!value.trim() && fallback !== undefined ? true : validatePositiveAmount(value)),
-    });
+    const others = entries.filter((_, other) => other !== position);
+    const amount = await askEntryAmount({ ...current, rate }, others, editor.taxed(), editor.currency);
 
-    if (answer === BACK) {
+    if (amount === BACK) {
       rate = undefined;
       continue;
     }
 
-    return { amount: parseAmountInput(answer.trim() || fallback || ''), rate };
+    return { amount, rate };
   }
 }
 
