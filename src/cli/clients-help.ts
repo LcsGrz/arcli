@@ -1,4 +1,4 @@
-import { compactList, section } from './help';
+import { compactList, section } from './help-format';
 
 /*
  * La ayuda de `arcli clientes` y sus subcomandos (CLIENTES-1), aparte de help.ts para no seguir agrandándolo.
