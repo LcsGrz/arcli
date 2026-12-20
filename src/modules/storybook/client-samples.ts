@@ -1,5 +1,6 @@
 import type { AppError } from '../../lib/errors/app-error';
 import { clientNotFoundError } from '../clients/client-errors';
+import { formatExistingClientAsText } from '../clients/client-existing.presenter';
 import type { StoredClient } from '../clients/client-store';
 import { describeEmittedClientSave, describeUnreadableClients } from '../clients/client-warnings.presenter';
 import {
@@ -15,8 +16,8 @@ import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
 /*
  * CLIENTES-1 en el storybook (escena Clientes): la lista con y sin búsqueda, la ficha de una empresa con sus últimos
  * comprobantes y sus valores habituales, la de un cliente del exterior con el nombre del país y los suyos de la E, lo
- * que se ve al agregar (con y sin nombre, y el aviso del padrón), antes de eliminar y después, y el error con
- * parecidos. Todo ficticio.
+ * que se ve al agregar (con y sin nombre, y el aviso del padrón), al agregar uno que ya está (lo distinto, en tabla o
+ * partido si no entra), antes de eliminar y después, y el error con parecidos. Todo ficticio.
  */
 
 const stored = (partial: Partial<StoredClient> & Pick<StoredClient, 'id'>): StoredClient => ({
@@ -124,6 +125,29 @@ export function buildClientSamples(): string[] {
     formatClientAsText(FOREIGN_BY_CODE),
     formatClientAsText(NEW_COMPANY, { saved: true }),
     formatClientAsText(WITHOUT_NAME, { saved: true }),
+    // Agregar uno que ya está: lo distinto lado a lado; con datos largos, cada uno con lo guardado y lo nuevo debajo.
+    formatExistingClientAsText({
+      differences: [
+        { campo: 'domicilio', guardado: COMPANY.domicilio, nuevo: 'Av. Corrientes 1000, CABA' },
+        { campo: 'telefono', guardado: COMPANY.telefono, nuevo: '11 5555-6666' },
+        { campo: 'notas', nuevo: 'Pide factura antes del 5.' },
+      ],
+      input: {},
+      saved: COMPANY,
+    }),
+    formatExistingClientAsText({
+      differences: [
+        { campo: 'condicionIva', guardado: 1, nuevo: 6 },
+        { campo: 'emails', guardado: COMPANY.emails, nuevo: [...(COMPANY.emails ?? []), 'tesoreria@acme-ar.example'] },
+        {
+          campo: 'valoresPorDefecto',
+          guardado: COMPANY.valoresPorDefecto,
+          nuevo: { abc: { ...COMPANY.valoresPorDefecto?.abc, concepto: 'productos' } },
+        },
+      ],
+      input: {},
+      saved: COMPANY,
+    }),
     formatClientRemovalAsText(PERSON),
     formatClientRemovedText(PERSON),
   ];

@@ -1,22 +1,33 @@
+import { onceUntilFailure } from '../../lib/concurrency/once';
+import { formatCuit } from '../../lib/identity/format-cuit';
 import { ivaConditionCode } from '../../modules/billing/arca-codes';
 import { formatIvaConditionLabel } from '../../modules/billing/billing.labels';
 import type { BillingIvaCondition } from '../../modules/billing/billing.schemas';
-import { addClient } from '../../modules/clients/client-actions';
+import {
+  addClient,
+  type ExistingClient,
+  findExistingClient,
+  updateExistingClient,
+} from '../../modules/clients/client-actions';
+import { existingClientNotice, formatExistingClientAsText } from '../../modules/clients/client-existing.presenter';
 import type { HabitualFamily } from '../../modules/clients/client-habitual';
-import type { ClientInput } from '../../modules/clients/client-input';
+import type { ClientCountries, ClientInput } from '../../modules/clients/client-input';
 import { clientDisplayName, normalizeClientAlias, proposeClientAlias } from '../../modules/clients/client-rules';
 import type { ClientStore, StoredClient } from '../../modules/clients/client-store';
 import { formatClientAsText } from '../../modules/clients/clients.presenter';
-import { type BankAccounts, listBankAccounts } from '../../modules/config/bank-accounts';
+import { isForeignClient } from '../../modules/clients/saved-client';
+import { type BankAccount, type BankAccounts, listBankAccounts } from '../../modules/config/bank-accounts';
 import { isPadronLookupEnabled } from '../../modules/config/config.schemas';
 import { validateCuil, validateCuit, validateDni } from '../../modules/interactive/validators';
 import { BACK, type Back } from '../../modules/interactive/wizard';
-import type { Taxpayer } from '../../modules/padron/padron';
+import { padronFailureParts, type Taxpayer } from '../../modules/padron/padron';
 import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
+import { systemClock } from '../../services/time/system-clock';
 import { noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 
 import { waitForArca } from './arca-wait';
 import { correctClientInput } from './client-correct';
+import { askExistingClientUpdate, EXISTING_CLIENT_QUESTION, nothingChangedPanel } from './client-existing';
 import { askNewHabitual } from './client-habitual';
 import {
   clientErrorField,
@@ -104,15 +115,22 @@ export interface ClientPreset {
 /**
  * El alias, con el propuesto (`proposeClientAlias`, o el de `ClientOffer.proposedAlias`) ya escrito: vacío lo omite.
  * Uno que ya tiene otro, se vuelve a pedir. Lo usan Agregar y "¿Guardamos a … como cliente?" después de emitir
- * (`save-client.flow.ts`).
+ * (`save-client.flow.ts`). Con `mayBeSame`, el alias de un cliente que puede ser este mismo (uno del exterior, que se
+ * sabe recién con el país) no se rechaza acá: lo decide `findExistingClient`, y si es de otro, `addClient`.
  */
 export async function askAlias(
   store: Pick<ClientStore, 'findByAlias'>,
   proposal: string | undefined,
+  mayBeSame: (owner: StoredClient) => boolean = () => false,
 ): Promise<Back | string | undefined> {
   let proposed = proposal;
+  const takenByOther = async (alias: string) => {
+    const owner = await store.findByAlias(alias);
 
-  if (proposed !== undefined && (await store.findByAlias(proposed))) {
+    return owner !== undefined && !mayBeSame(owner) ? owner : undefined;
+  };
+
+  if (proposed !== undefined && (await takenByOther(proposed))) {
     proposed = undefined;
   }
 
@@ -136,7 +154,7 @@ export async function askAlias(
     }
 
     const alias = normalizeClientAlias(answer);
-    const taken = alias.ok ? await store.findByAlias(alias.value) : undefined;
+    const taken = alias.ok ? await takenByOther(alias.value) : undefined;
 
     if (!taken) {
       return answer.trim();
@@ -310,18 +328,143 @@ async function askForeign(): Promise<Back | ClientInput> {
   };
 }
 
+/** Lo que el asistente le pasa a `findExistingClient`, `addClient` y `updateExistingClient`, salvo el padrón. */
+interface AddWriteOptions {
+  readonly bankAccounts: readonly BankAccount[];
+  readonly countries: ClientCountries;
+}
+
+/** Una vez por Agregar: la tabla de países de ARCA se consulta una sola vez, aunque se compare y después se guarde. */
+function writeOptionsOf(context: ClientsContext): AddWriteOptions {
+  return {
+    bankAccounts: listBankAccounts(context.runtime.config).accounts,
+    countries: onceUntilFailure(countriesOf(context)),
+  };
+}
+
+/** Con qué se compara lo guardado: lo cargado (uno del exterior) o lo que trajo el padrón para el CUIT. */
+type ExistingSource =
+  { readonly kind: 'cargado' } | { readonly kind: 'padron'; readonly lookup: ClientPreset['lookup'] };
+
+/**
+ * Uno que ya está, con algo para comparar (lo del padrón para un CUIT, o lo cargado de uno del exterior): lo distinto
+ * y qué hacer, como `arcli clientes agregar` en una terminal. Sin nada distinto, lo dice. "No" (o Esc) no toca nada.
+ * Lo del padrón se guarda con la fecha de la consulta, como al agregar. Después, al menú Clientes.
+ */
+async function resolveExistingClient(
+  context: ClientsContext,
+  existing: ExistingClient,
+  options: AddWriteOptions,
+  source: ExistingSource,
+): Promise<ClientsOutcome> {
+  const { bankAccounts } = options;
+
+  if (existing.differences.length === 0) {
+    writeTerminalOutput(
+      noticePanel(`${existingClientNotice(existing)} Los datos coinciden con los guardados.`, 'info'),
+    );
+
+    return 'seguir';
+  }
+
+  writeTerminalOutput(
+    formatExistingClientAsText(existing, bankAccounts, source.kind === 'padron' ? 'Padrón de ARCA' : undefined),
+  );
+
+  const answer = await askExistingClientUpdate(existing, chooseStep, bankAccounts);
+  const result =
+    answer === BACK || answer.action === 'dejar'
+      ? undefined
+      : await updateExistingClient(context.clients.store, existing, {
+          ...options,
+          campos: answer.campos,
+          padron: padronOptions(context, source.kind === 'padron' ? source.lookup : undefined, false),
+          ...(source.kind === 'padron' ? { padronConsultadoEl: systemClock.now().toISOString() } : {}),
+        });
+
+  if (!result?.saved) {
+    writeTerminalOutput(nothingChangedPanel());
+
+    return 'seguir';
+  }
+
+  writeTerminalOutput(formatClientAsText(result.client, { bankAccounts, saved: true }));
+  writeClientWarnings(PADRON_WARNINGS, result.warnings);
+  writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.takeBackupWarnings());
+
+  return 'seguir';
+}
+
+/**
+ * Por qué no se compara con el padrón un CUIT que se consultó: no respondió, o no tiene ese CUIT. Sin consulta (un DNI,
+ * testing, `consultarPadron` apagado), nada: ahí el padrón no se usa al agregar.
+ */
+function padronNotComparedText(cuit: string, lookup: ClientPreset['lookup']): string | undefined {
+  if (lookup === undefined || lookup.taxpayer) {
+    return undefined;
+  }
+
+  return lookup.error === undefined
+    ? `El padrón de ARCA no tiene el CUIT ${formatCuit(cuit)}: no podemos comparar.`
+    : `No se pudo consultar el padrón de ARCA (${padronFailureParts(lookup.error).reason}): no podemos comparar.`;
+}
+
+/**
+ * Un documento que ya está guardado, apenas se escribe (decidido el 20/12): con lo que trajo el padrón para ese CUIT,
+ * se compara con lo guardado. Sin padrón (un DNI o un CUIL, testing, el padrón apagado, que no respondió o que no
+ * tiene ese CUIT) no hay con qué comparar: se ofrece editar el guardado o dejarlo, y si se consultó, se dice por qué.
+ */
+async function savedDocumentFlow(
+  context: ClientsContext,
+  saved: StoredClient,
+  input: ClientInput,
+  lookup: ClientPreset['lookup'],
+  options: AddWriteOptions,
+  editSaved: (client: StoredClient) => Promise<ClientsOutcome>,
+): Promise<ClientsOutcome> {
+  const existing = lookup?.taxpayer
+    ? await findExistingClient(context.clients.store, { ...input, ...taxpayerInput(lookup.taxpayer) }, options)
+    : undefined;
+
+  if (existing) {
+    return resolveExistingClient(context, existing, options, { kind: 'padron', lookup });
+  }
+
+  const why = saved.numeroDocumento === undefined ? undefined : padronNotComparedText(saved.numeroDocumento, lookup);
+
+  writeTerminalOutput(
+    noticePanel([existingClientNotice({ saved }), ...(why === undefined ? [] : [why])].join('\n\n'), 'info'),
+  );
+
+  if (
+    await confirm(EXISTING_CLIENT_QUESTION, 'Editar el cliente guardado', 'No, dejarlo como está', undefined, {
+      defaultAnswer: false,
+      icons: { yes: 'edit' },
+    })
+  ) {
+    return editSaved(saved);
+  }
+
+  writeTerminalOutput(nothingChangedPanel());
+
+  return 'seguir';
+}
+
 /**
  * Agregar corto (P3 a): el documento (o del exterior), el padrón con CUIT en producción, el nombre si el padrón no lo
  * trajo, el alias propuesto y "¿Agregás más datos?". Termina con la ficha y el pie "Guardado". Con `preset`, el CUIT
- * ya está escrito (y el padrón ya consultado). Uno ya guardado abre su ficha: de ahí se le puede emitir (`menu`).
+ * ya está escrito (y el padrón ya consultado). Uno ya guardado se compara con lo nuevo y se pregunta si se actualiza:
+ * un documento apenas se escribe (`savedDocumentFlow`; `editSaved` abre "Editar" del guardado), uno del exterior al
+ * final, con su país y su nombre o ID impositivo.
  */
 export async function addClientFlow(
   context: ClientsContext,
-  openSheet: (client: StoredClient) => Promise<ClientsOutcome>,
+  editSaved: (client: StoredClient) => Promise<ClientsOutcome>,
   preset?: ClientPreset,
 ): Promise<ClientsOutcome> {
   const { runtime } = context;
   const store = context.clients.store;
+  const options = writeOptionsOf(context);
   const document = preset ? { kind: 'cuit' as const, number: preset.cuit } : await askDocument();
 
   if (document === BACK) {
@@ -342,15 +485,14 @@ export async function addClientFlow(
   } else {
     const saved = await store.findByDocument(document.number);
 
-    if (saved) {
-      writeTerminalOutput(noticePanel(`Ya está guardado como ${clientDisplayName(saved)}.`, 'info'));
-      return openSheet(saved);
-    }
-
     input = { [document.kind]: document.number };
 
     if (document.kind === 'cuit' && lookup === undefined && padronEnabled(runtime)) {
       lookup = await lookupTaxpayer(context, document.number);
+    }
+
+    if (saved) {
+      return savedDocumentFlow(context, saved, input, lookup, options, editSaved);
     }
 
     if (lookup?.taxpayer) {
@@ -371,7 +513,11 @@ export async function addClientFlow(
     }
   }
 
-  const alias = await askAlias(store, proposeClientAlias(lookup?.taxpayer?.name ?? input.nombre));
+  const alias = await askAlias(
+    store,
+    proposeClientAlias(lookup?.taxpayer?.name ?? input.nombre),
+    document.kind === 'exterior' ? isForeignClient : undefined,
+  );
 
   if (alias === BACK) {
     return 'seguir';
@@ -433,15 +579,22 @@ export async function addClientFlow(
     }
   }
 
-  let result: Awaited<ReturnType<typeof addClient>>;
+  let result: Awaited<ReturnType<typeof addClient>> | undefined;
+  let existing: ExistingClient | undefined;
 
   // Un error que se arregla cambiando un dato (un país que no existe, un alias que otro ARCLI tomó en el medio) se
   // avisa y abre "¿Qué querés corregir?" con lo cargado, en vez de perderlo.
   for (;;) {
     try {
+      // Uno del exterior que ya está se sabe recién con el país y el nombre o el ID impositivo.
+      existing = document.kind === 'exterior' ? await findExistingClient(store, input, options) : undefined;
+
+      if (existing) {
+        break;
+      }
+
       result = await addClient(store, input, {
-        bankAccounts: listBankAccounts(runtime.config).accounts,
-        countries: countriesOf(context),
+        ...options,
         // Con el padrón ya consultado, `addClient` lo reusa en producción (anota cuándo se consultó) y no avisa en
         // testing.
         padron: padronOptions(
@@ -466,6 +619,10 @@ export async function addClientFlow(
 
       input = corrected;
     }
+  }
+
+  if (existing || !result) {
+    return existing ? resolveExistingClient(context, existing, options, { kind: 'cargado' }) : 'seguir';
   }
 
   writeTerminalOutput(

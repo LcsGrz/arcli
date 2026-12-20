@@ -126,8 +126,10 @@ describe('findSameForeignClient: cuándo un receptor del exterior no es el guard
     expect(findSameForeignClient([noAddress], { domicilio: '9 Other Rd', nombre: 'Y Ltd', pais: 212 })).toBe(noAddress);
   });
 
-  it('con ID impositivo, uno guardado sin ID impositivo no es el mismo (y no se rompe)', () => {
-    expect(findSameForeignClient([Y_LTD], { idImpositivo: 'US-1', nombre: 'Y Ltd', pais: 212 })).toBeUndefined();
+  // Decidido el 20/12: con ID impositivo en uno solo de los dos, manda el nombre, como con el CUIT del país.
+  it('con ID impositivo, uno guardado sin ID impositivo con el mismo nombre es el mismo; con otro nombre, no', () => {
+    expect(findSameForeignClient([Y_LTD], { idImpositivo: 'US-1', nombre: 'Y Ltd', pais: 212 })).toBe(Y_LTD);
+    expect(findSameForeignClient([Y_LTD], { idImpositivo: 'US-1', nombre: 'Z Ltd', pais: 212 })).toBeUndefined();
   });
 
   it('sin país ni nombre del receptor, ninguno (y no se rompe con un guardado que tiene el nombre de su país)', () => {

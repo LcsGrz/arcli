@@ -190,7 +190,8 @@ export function assertSaveClientAliasFree(
  * Qué pasó al guardar el receptor después del CAE. Nunca un error que corte:
  *
  * - `created`, `already-saved`: el cliente nuevo, o el que ya era este receptor (P1: no se cambian sus datos, salvo el
- *   CUIT del país de uno del exterior que no lo tenía: `countryCuitAdded`, decidido el 17/12);
+ *   CUIT del país o el ID impositivo de uno del exterior que no lo tenía: `countryCuitAdded`, decidido el 17/12, y
+ *   `taxIdAdded`, el 20/12);
  * - `failed`: no se pudo (también si se dejó de esperar a la base, con Ctrl+C);
  * - `skipped`: no se intentó, porque en esta corrida la base ya falló de una forma que no se arregla sola (H6);
  * - `voucher-not-saved`: el comprobante no quedó guardado en esta computadora (falló, CAEA, sin base): sin dónde
@@ -199,7 +200,12 @@ export function assertSaveClientAliasFree(
  * @internal Exportado para los tests: se lee por `EmittedClientSave.result`.
  */
 export type ClientSaveResult =
-  | { readonly client: StoredClient; readonly countryCuitAdded?: true; readonly kind: 'already-saved' }
+  | {
+      readonly client: StoredClient;
+      readonly countryCuitAdded?: true;
+      readonly kind: 'already-saved';
+      readonly taxIdAdded?: true;
+    }
   | { readonly client: StoredClient; readonly kind: 'created' }
   | { readonly error: unknown; readonly kind: 'failed' }
   | { readonly kind: 'skipped' }
@@ -229,8 +235,8 @@ export interface ClientSavePorts {
 
 /**
  * Guarda el receptor como cliente: si ya está guardado (por documento o, del exterior, `findSameForeignClient`), no lo
- * toca y devuelve ese (P1), salvo que sea del exterior sin CUIT del país y el receptor lo traiga: se le suma
- * (`completeCountryCuit`). Si no está, lo crea. Nunca tira: un error (la base tomada, un alias que otro ARCLI tomó en el
+ * toca y devuelve ese (P1), salvo que sea del exterior sin CUIT del país o sin ID impositivo y el receptor lo traiga: se
+ * le suma (`completeCountryCuit`). Si no está, lo crea. Nunca tira: un error (la base tomada, un alias que otro ARCLI tomó en el
  * medio) vuelve como `failed`.
  *
  * @internal Exportado para los tests: lo usa `createClientSaver`.
@@ -280,27 +286,35 @@ export async function saveReceiverAsClient(
 }
 
 /**
- * El cliente del exterior ya guardado sin CUIT del país, con el que trae el receptor (decidido el 17/12: es el mismo
- * cliente y se actualiza). Si la base no lo deja, sigue siendo el mismo cliente, sin el CUIT: no falla el guardado.
+ * El cliente del exterior ya guardado sin CUIT del país o sin ID impositivo, con el que trae el receptor (decidido el
+ * 17/12 para el CUIT del país y el 20/12 para el ID impositivo: es el mismo cliente y se actualiza). Si la base no lo
+ * deja, sigue siendo el mismo cliente, sin ellos: no falla el guardado.
  */
 async function completeCountryCuit(
   store: NonNullable<ClientSavePorts['clients']>,
   saved: StoredClient,
   data: ClientData,
 ): Promise<ClientSaveResult> {
-  if (
-    saved.cuitPais !== undefined ||
-    data.cuitPais === undefined ||
-    data.numeroDocumento !== undefined ||
-    !store.update
-  ) {
+  const cuitPais = saved.cuitPais === undefined ? data.cuitPais : undefined;
+  const idImpositivo = saved.idImpositivo?.trim() ? undefined : data.idImpositivo?.trim() || undefined;
+
+  if ((cuitPais === undefined && idImpositivo === undefined) || data.numeroDocumento !== undefined || !store.update) {
     return { client: saved, kind: 'already-saved' };
   }
 
   try {
-    const client = await store.update(saved.id, { cuitPais: data.cuitPais }, { expectedUpdatedAt: saved.updatedAt });
+    const client = await store.update(
+      saved.id,
+      { ...(cuitPais === undefined ? {} : { cuitPais }), ...(idImpositivo === undefined ? {} : { idImpositivo }) },
+      { expectedUpdatedAt: saved.updatedAt },
+    );
 
-    return { client, countryCuitAdded: true, kind: 'already-saved' };
+    return {
+      client,
+      ...(cuitPais === undefined ? {} : { countryCuitAdded: true as const }),
+      kind: 'already-saved',
+      ...(idImpositivo === undefined ? {} : { taxIdAdded: true as const }),
+    };
   } catch {
     return { client: saved, kind: 'already-saved' };
   }
@@ -489,7 +503,7 @@ export async function lookupClientToOffer(
 
 /**
  * El asistente, después de emitir, con el receptor ya guardado (`lookupClientToOffer`): no se ofrece guardarlo, pero
- * si es del exterior sin CUIT del país y lo emitido lo trae, se le suma, como con `--guardar-cliente`
+ * si es del exterior sin CUIT del país o sin ID impositivo y lo emitido lo trae, se le suma, como con `--guardar-cliente`
  * (`completeCountryCuit`). Lo que pasó, para avisarlo con `describeEmittedClientSave`, o nada si no había qué sumar o
  * la base no lo dejó. Nunca tira.
  */
@@ -500,7 +514,7 @@ export async function completeRecognizedClient(
 ): Promise<EmittedClientSave | undefined> {
   const result = await completeCountryCuit(store, saved, data);
 
-  return result.kind === 'already-saved' && result.countryCuitAdded ? { result } : undefined;
+  return result.kind === 'already-saved' && (result.countryCuitAdded || result.taxIdAdded) ? { result } : undefined;
 }
 
 /**

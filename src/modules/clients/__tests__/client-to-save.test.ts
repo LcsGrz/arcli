@@ -166,8 +166,21 @@ describe('findSameForeignClient (decidido el 5/12)', () => {
     expect(findSameForeignClient([withCuit], { cuitPais: '50000000000', nombre: 'y ltd', pais: 212 })).toBeUndefined();
   });
 
-  it('sin ID impositivo, uno guardado con ID impositivo no es el mismo: puede ser otra empresa con el mismo nombre', () => {
-    expect(findSameForeignClient([X_LTD], { nombre: 'X Ltd', pais: 212 })).toBeUndefined();
+  // Decidido el 20/12: con ID impositivo en uno solo de los dos, manda el nombre (antes, otra empresa).
+  it('sin ID impositivo, uno guardado con ID impositivo y el mismo nombre es el mismo', () => {
+    expect(findSameForeignClient([X_LTD], { nombre: 'X Ltd', pais: 212 })).toBe(X_LTD);
+  });
+
+  it('con ID impositivo distinto en los dos, otro cliente aunque tenga el mismo nombre', () => {
+    expect(findSameForeignClient([X_LTD], { idImpositivo: 'OTRO-9', nombre: 'X Ltd', pais: 212 })).toBeUndefined();
+  });
+
+  it('sin ID impositivo en el nuevo, el mismo nombre con otro domicilio sigue siendo otro', () => {
+    const withAddress = stored({ ...X_LTD, domicilio: '1 Main St' }, 'z');
+
+    expect(
+      findSameForeignClient([withAddress], { domicilio: '9 Other Rd', nombre: 'X Ltd', pais: 212 }),
+    ).toBeUndefined();
   });
 
   it('sin ID impositivo, con domicilio distinto (si los dos tienen) no es el mismo', () => {

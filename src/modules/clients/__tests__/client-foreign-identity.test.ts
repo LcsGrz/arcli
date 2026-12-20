@@ -157,3 +157,62 @@ describe('cambiar el país de un cliente del exterior', () => {
     expect(result.client.idImpositivo).toBe(foreignClient().idImpositivo);
   });
 });
+
+/** Decidido el 20/12: el ID impositivo en uno solo de los dos no los distingue, como el CUIT del país. */
+describe('el ID impositivo en uno solo de los dos', () => {
+  const TAX_ID = '98-7654321';
+
+  it('findSameForeignClient: el guardado sin ID es el mismo que el receptor con él, y al revés', () => {
+    const withoutId = stored(WITHOUT_CUIT, 'a');
+    const withId = stored({ ...WITHOUT_CUIT, idImpositivo: TAX_ID }, 'b');
+
+    expect(findSameForeignClient([withoutId], { idImpositivo: TAX_ID, nombre: 'Globex Corp.', pais: 212 })).toBe(
+      withoutId,
+    );
+    expect(findSameForeignClient([withId], { nombre: 'globex corp.', pais: 212 })).toBe(withId);
+  });
+
+  it('con ID distinto en los dos, son dos clientes aunque tengan el mismo nombre', () => {
+    const withId = stored({ ...WITHOUT_CUIT, idImpositivo: TAX_ID }, 'b');
+
+    expect(findSameForeignClient([withId], { idImpositivo: '11-1111111', nombre: 'Globex Corp.', pais: 212 })).toBe(
+      undefined,
+    );
+  });
+
+  it('--guardar-cliente de la E: se le suma el ID impositivo que no tenía, sin crear otro, y el aviso lo dice', async () => {
+    const clients = memoryClientStore([WITHOUT_CUIT]);
+    const save = await createClientSaver({
+      clients,
+      vouchers: memoryVoucherRecordStore([{ cae: '1' } as StoredVoucherRecord]),
+    })(() => ({ domicilio: '1 Main St', idImpositivo: TAX_ID, nombre: 'Globex Corp.', pais: 212 }), '1');
+
+    expect(clients.created).toEqual([]);
+    expect(clients.updates).toEqual([{ changes: { idImpositivo: TAX_ID }, id: 'cliente-1' }]);
+    expect(describeClientSaveReport(save)).toEqual([
+      'Ya es tu cliente globex: no se guardó de nuevo; se le sumó el ID impositivo. Para cambiar sus datos: `arcli clientes editar globex`.',
+    ]);
+  });
+
+  it('con el CUIT del país y el ID impositivo que le faltaban, se suman los dos', async () => {
+    const clients = memoryClientStore([WITHOUT_CUIT]);
+    const save = await createClientSaver({
+      clients,
+      vouchers: memoryVoucherRecordStore([{ cae: '1' } as StoredVoucherRecord]),
+    })(() => ({ cuitPais: COUNTRY_CUIT, idImpositivo: TAX_ID, nombre: 'Globex Corp.', pais: 212 }), '1');
+
+    expect(clients.updates).toEqual([{ changes: { cuitPais: COUNTRY_CUIT, idImpositivo: TAX_ID }, id: 'cliente-1' }]);
+    expect(describeClientSaveReport(save)).toEqual([
+      'Ya es tu cliente globex: no se guardó de nuevo; se le sumaron el CUIT del país y el ID impositivo. Para cambiar sus datos: `arcli clientes editar globex`.',
+    ]);
+  });
+
+  it('el receptor sin ID y el guardado con él: es el mismo, no se toca', async () => {
+    const store = memoryClientStore([{ ...WITHOUT_CUIT, idImpositivo: TAX_ID }]);
+    const result = await saveReceiverAsClient(store, { nombre: 'Globex Corp.', pais: 212 });
+
+    expect(result).toMatchObject({ kind: 'already-saved' });
+    expect(store.updates).toEqual([]);
+    expect(store.created).toEqual([]);
+  });
+});

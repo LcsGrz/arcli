@@ -169,11 +169,21 @@ export function describeSaveClientSkip(reason: SaveClientSkipReason): string {
   }
 }
 
-/** P1: el receptor ya era un cliente guardado; no se cambian sus datos, salvo el CUIT del país que le faltaba. */
-function alreadySavedText(client: StoredClient, countryCuitAdded: boolean): string {
+/**
+ * P1: el receptor ya era un cliente guardado; no se cambian sus datos, salvo el CUIT del país y el ID impositivo que le
+ * faltaban.
+ */
+function alreadySavedText(client: StoredClient, countryCuitAdded: boolean, taxIdAdded: boolean): string {
   const name = client.alias ?? clientDisplayName(client);
   const ref = clientCommandRef(client);
-  const added = countryCuitAdded ? '; se le sumó el CUIT del país' : '';
+  const added =
+    countryCuitAdded && taxIdAdded
+      ? '; se le sumaron el CUIT del país y el ID impositivo'
+      : countryCuitAdded
+        ? '; se le sumó el CUIT del país'
+        : taxIdAdded
+          ? '; se le sumó el ID impositivo'
+          : '';
 
   return `Ya es tu cliente ${name}: no se guardó de nuevo${added}. Para cambiar sus datos: \`arcli clientes editar ${ref}\`.`;
 }
@@ -221,7 +231,7 @@ export function describeClientSaveReport(save: EmittedClientSave): string[] {
 
   return [
     ...(result.kind === 'already-saved' && !save.repeated
-      ? [alreadySavedText(result.client, result.countryCuitAdded === true)]
+      ? [alreadySavedText(result.client, result.countryCuitAdded === true, result.taxIdAdded === true)]
       : []),
     ...after(save.linkFailed, 'vincular el comprobante con el cliente'),
     ...(link && !link.linked

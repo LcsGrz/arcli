@@ -88,12 +88,11 @@ export function memoryClientStore(initial: readonly ClientData[] = []): MemoryCl
       calls.push('resolve');
 
       const parsed = parseClientRef(ref);
-      const found = active().find((row) =>
-        parsed.kind === 'id'
-          ? row.id === ref.trim()
-          : parsed.kind === 'document'
-            ? row.numeroDocumento === parsed.value
-            : row.alias === parsed.value,
+      // Los ids de esta base (`cliente-1`) no son UUID: se aceptan tal cual, como el adaptador acepta el suyo.
+      const found = active().find(
+        (row) =>
+          row.id === ref.trim() ||
+          (parsed.kind === 'document' ? row.numeroDocumento === parsed.value : row.alias === parsed.value),
       );
 
       if (!found) {

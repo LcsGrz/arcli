@@ -361,10 +361,9 @@ describe('la E con un cliente del exterior, revisión de #367', () => {
       EDIT_EXPORT,
       [WHAT_TO_EDIT, ['ID impositivo']],
       [/^ID impositivo/, ''],
-      EMIT_AND_SAVE[0]!,
-      // Desvinculado, la E no tiene documento con qué reconocerlo: se ofrece guardarlo (CLIENTES-1 PR 5).
-      [/^¿Guardamos a ACME LLC como cliente para la próxima\?/, 'No'],
-      EMIT_AND_SAVE[1]!,
+      // Desvinculado, pero el mismo país y el mismo nombre, con ID impositivo solo en el guardado, es el mismo cliente
+      // (decidido el 20/12): no se ofrece guardarlo de nuevo.
+      ...EMIT_AND_SAVE,
     ]);
 
     await runExportFlow(createSession());

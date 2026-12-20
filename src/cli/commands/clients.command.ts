@@ -1,9 +1,21 @@
 import type { Command } from 'commander';
 import type { Ora } from 'ora';
 
+import { onceUntilFailure } from '../../lib/concurrency/once';
 import { InputValidationError } from '../../lib/errors/app-error';
-import { addClient, editClient, findClient, removeClient, showClient } from '../../modules/clients/client-actions';
+import {
+  addClient,
+  type ClientWriteOptions,
+  editClient,
+  type ExistingClient,
+  findClient,
+  findExistingClient,
+  removeClient,
+  showClient,
+  updateExistingClient,
+} from '../../modules/clients/client-actions';
 import { clientDeleteConfirmationError } from '../../modules/clients/client-errors';
+import { existingClientNotice, formatExistingClientAsText } from '../../modules/clients/client-existing.presenter';
 import { ALL_HABITUAL_KEYS, HABITUAL_FLAGS, type HabitualKey } from '../../modules/clients/client-habitual';
 import {
   CLEARABLE_CLIENT_FIELDS,
@@ -28,12 +40,20 @@ import { resolveEnvironment } from '../../modules/config/arca-profile';
 import { listBankAccounts } from '../../modules/config/bank-accounts';
 import { type ArcliConfig, type ArcliEnvironment, isPadronLookupEnabled } from '../../modules/config/config.schemas';
 import { EXPORT_LANGUAGE_HINT } from '../../modules/export/export.types';
+import { BACK } from '../../modules/interactive/wizard';
 import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
 import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { systemClock } from '../../services/time/system-clock';
-import { attentionNoticesPanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
+import {
+  attentionNoticesPanel,
+  noticePanel,
+  writeTerminalError,
+  writeTerminalJson,
+  writeTerminalOutput,
+  writeTerminalRaw,
+} from '../../ui';
 import { loadArcaRuntime } from '../arca-runtime';
 import {
   createClientsAddHelp,
@@ -46,7 +66,8 @@ import { confirmBelow } from '../confirm-below';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp } from '../help';
-import { isPromptCancellation } from '../interactive/prompts';
+import { askExistingClientUpdate, nothingChangedPanel } from '../interactive/client-existing';
+import { chooseOne, isPromptCancellation } from '../interactive/prompts';
 import { type LocalClients, openLocalClients } from '../local-clients';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords } from '../local-records';
 import { queryWithSpinner, startSpinner } from '../spinner';
@@ -275,16 +296,17 @@ function padronOptions(command: Command, context: ClientsContext, enabled: boole
 
 /**
  * La tabla de países de ARCA (WSFEX), para `--pais-destino` con un nombre: el núcleo la pide solo entonces (con un
- * código, sin red). Es la de `arcli fe`, con el mismo gateway y su caché, y necesita el certificado.
+ * código, sin red). Es la de `arcli fe`, con el mismo gateway y su caché, y necesita el certificado. Una vez por corrida:
+ * `agregar` en una terminal la usa para comparar con uno que ya está y otra vez para guardarlo.
  */
 function countriesOf(command: Command, context: ClientsContext): ClientCountries {
-  return () => {
+  return onceUntilFailure(() => {
     const runtime = loadArcaRuntime(getGlobalOptions(command));
 
     return queryWithSpinner(context.json ? null : 'Consultando los países en ARCA...', () =>
       createExportVoucherGateway(runtime).getDestinationCountries(),
     );
-  };
+  });
 }
 
 /**
@@ -387,17 +409,75 @@ async function viewClient(ref: string, command: Command): Promise<void> {
   writeWarnings(LOCAL_DATA_WARNINGS, warnings);
 }
 
+/**
+ * Uno que ya está, en una terminal: lo distinto en un panel de atención y qué hacer, en "No" al empezar. "No" deja todo
+ * como está, con un aviso gris y sin error; sin nada distinto, lo dice y tampoco es error. Lo que se actualiza sale
+ * como al editar: la ficha con el pie `GUARDADO`.
+ */
+async function resolveExistingClient(
+  context: ClientsContext,
+  existing: ExistingClient,
+  options: ClientWriteOptions,
+): Promise<void> {
+  if (existing.differences.length === 0) {
+    writeTerminalOutput(
+      noticePanel(`${existingClientNotice(existing)} Los datos coinciden con los guardados.`, 'info'),
+    );
+
+    return;
+  }
+
+  // Como `confirmBelow`: una sola línea en blanco entre el panel y la pregunta.
+  writeTerminalRaw(`\n${formatExistingClientAsText(existing, options.bankAccounts)}\n`);
+
+  const answer = await askExistingClientUpdate(
+    existing,
+    (message, choices, defaultValue) => chooseOne(message, choices, defaultValue, { compactTop: true }),
+    options.bankAccounts,
+  );
+
+  if (answer === BACK || answer.action === 'dejar') {
+    writeTerminalOutput(nothingChangedPanel());
+
+    return;
+  }
+
+  const result = await updateExistingClient(context.clients.store, existing, { ...options, campos: answer.campos });
+
+  if (!result.saved) {
+    writeTerminalOutput(nothingChangedPanel());
+
+    return;
+  }
+
+  writeResult(context, result, true);
+}
+
+/**
+ * `agregar`. En una terminal y sin `--json`, uno que ya está (`findExistingClient`) se compara y se pregunta qué hacer;
+ * si no, `addClient` lo rechaza con `CLIENT_ALREADY_EXISTS`, como `eliminar` sin `--confirmar`.
+ */
 async function addClientCommand(options: OptionValues, command: Command): Promise<void> {
   const context = createContext(command);
   const input = readClientInput(options);
   const enabled = isPadronLookupEnabled(context.config) && options.sinPadron !== true;
-  const result = await addClient(context.clients.store, input, {
+  const writeOptions: ClientWriteOptions = {
     bankAccounts: listBankAccounts(context.config).accounts,
     countries: countriesOf(command, context),
     padron: padronOptions(command, context, enabled),
-  });
+  };
 
-  writeResult(context, result, true);
+  if (!context.json && isTerminal()) {
+    const existing = await findExistingClient(context.clients.store, input, writeOptions);
+
+    if (existing) {
+      await resolveExistingClient(context, existing, writeOptions);
+
+      return;
+    }
+  }
+
+  writeResult(context, await addClient(context.clients.store, input, writeOptions), true);
 }
 
 async function editClientCommand(ref: string, options: OptionValues, command: Command): Promise<void> {

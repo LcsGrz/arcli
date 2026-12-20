@@ -1,0 +1,69 @@
+? [lista] ¿Qué querés hacer con tus clientes?
+  arranca en: (ninguna)
+  · Buscar un cliente — Por nombre, alias, documento o email; los más usados arriba
+  · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  · Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
+  = Agregar un cliente
+
+? [lista] ¿Qué documento tiene?
+  arranca en: (ninguna)
+  · CUIT
+  · DNI
+  · CUIL
+  · Del exterior, sin documento — Para la factura E
+  = CUIT
+
+? [texto] CUIT del cliente:
+  = "30-71222222-7"
+
+== pantalla ==
+╭─────────────────────────────────── ACTUALIZAR CLIENTE ───────────────────────────────────╮
+╏                                                                                          │
+╏  Ese cliente ya está guardado como ACME S.A.                                             │
+╏                                                                                          │
+╏  Dato          Guardado                   Padrón de ARCA                                 │
+╏  Razón social  ACME S.A.                  ACME Argentina S.A.                            │
+╏  Domicilio     Av. Siempreviva 742, CABA  Av. Corrientes 1000, CABA                      │
+╏                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────╯
+
+? [lista] ¿Querés actualizarlo?
+  arranca en: ✕ No, dejarlo como está
+  · ✓ Sí, actualizarlo con lo nuevo — Lo que no trae queda como está
+  · ✎ Elegir qué datos actualizar — Marcás cuáles de los distintos pasan
+  > ✕ No, dejarlo como está
+  = ✎ Elegir qué datos actualizar
+
+? [seleccion multiple] ¿Qué datos actualizamos?
+  [ ] Razón social — ACME Argentina S.A.
+  [ ] Domicilio — Av. Corrientes 1000, CABA
+  = Domicilio — Av. Corrientes 1000, CABA
+
+== pantalla ==
+┌ ACME S.A. ───────────────────────────────────────────────────────────────────────────────┐
+│                                                                                          │
+│  Identificación                                                                          │
+│    Alias                       acme                                                      │
+│    Nombre de fantasía          Acme                                                      │
+│    CUIT                        30-71222222-7                                             │
+│    Condición de IVA            Responsable inscripto                                     │
+│    Domicilio                   Av. Corrientes 1000, CABA                                 │
+│                                                                                          │
+│  Contacto                                                                                │
+│    Email                       compras@acme.example                                      │
+│    Teléfono                    11 4444-5555                                              │
+│                                                                                          │
+│  Padrón consultado             18/11/2026                                                │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                          │
+│                                         GUARDADO                                         │
+│                                                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────┘
+
+? [lista] ¿Qué querés hacer con tus clientes?
+  arranca en: Agregar un cliente
+  · Buscar un cliente — Por nombre, alias, documento o email; los más usados arriba
+  > Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  · Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
+  = ← Volver

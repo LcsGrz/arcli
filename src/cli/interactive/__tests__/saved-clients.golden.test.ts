@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { AppError } from '../../../lib/errors/app-error';
 import type { ClientData } from '../../../modules/clients/client-store';
 import { BACK } from '../../../modules/interactive/wizard';
+import type { Taxpayer } from '../../../modules/padron/padron';
 import { noticePanel } from '../../../ui';
 import { clientCandidatesEmptyText } from '../client-from-vouchers.presenter';
 import { runClientsMenu } from '../clients.flow';
@@ -101,7 +102,7 @@ vi.mock('../../../modules/config/config.service', () => ({
 const promptCancellation = vi.hoisted(() => ({ error: undefined as unknown }));
 
 /** El padrón de ARCA de los tests en producción. */
-const getTaxpayer = vi.hoisted(() => vi.fn<(cuit: number) => Promise<null>>());
+const getTaxpayer = vi.hoisted(() => vi.fn<(cuit: number) => Promise<null | Taxpayer>>());
 
 vi.mock('../../../services/arca/arca-padron.gateway', () => ({
   ArcaPadronGateway: class {
@@ -629,6 +630,41 @@ const CHOOSE_THREE: Steps = [
   [CANDIDATES, THREE_CUITS.map(([, name]) => name)],
   [/^¿Guardamos a los 3 como clientes\?/, 'Sí, guardarlos'],
 ];
+
+describe('golden de pantallas: agregar un cliente que ya está guardado', () => {
+  const ADD_ACME = (answer: RegExp, reply: ScriptedAnswer, then: Steps = []): Steps => [
+    [MENU, 'Agregar'],
+    [/documento/, 'CUIT'],
+    [/^CUIT del cliente/, '30-71222222-7'],
+    [answer, reply],
+    ...then,
+  ];
+
+  it('en producción: lo guardado y lo del padrón lado a lado, "Elegir qué datos" y la ficha guardada', async () => {
+    configOverrides.value = { consultarPadron: true, entornoPorDefecto: 'produccion' };
+    getTaxpayer.mockResolvedValue({
+      activities: [],
+      address: 'Av. Corrientes 1000, CABA',
+      cuit: 30712222227,
+      ivaCondition: 'responsable-inscripto',
+      keyStatus: 'ACTIVO',
+      monotributoCategory: null,
+      monotributoCategoryLetter: null,
+      monotributoCategorySince: null,
+      name: 'ACME Argentina S.A.',
+      notices: [],
+      personType: 'juridica',
+      taxes: [],
+    });
+    await golden(
+      'clientes/agregar-existente',
+      ADD_ACME(/^¿Querés actualizarlo\?/, 'Elegir qué datos', [[/^¿Qué datos actualizamos\?/, ['Domicilio']]]),
+    );
+  });
+
+  it('en testing, sin padrón con qué comparar: editar el guardado o dejarlo', () =>
+    golden('clientes/agregar-existente-sin-padron', ADD_ACME(/^¿Querés actualizarlo\?/, 'No, dejarlo como está')));
+});
 
 describe('golden de pantallas: agregar desde tus comprobantes en producción, con el padrón', () => {
   beforeEach(() => {

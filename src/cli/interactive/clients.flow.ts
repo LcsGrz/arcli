@@ -204,6 +204,23 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
   }
 }
 
+/**
+ * "Editar el cliente guardado" de Agregar con un documento que ya está: "Editar" de la ficha y, después, la ficha (con
+ * el pie `GUARDADO` si se guardó) y vuelve al menú Clientes.
+ */
+async function editSavedClient(context: ClientsContext, client: StoredClient): Promise<ClientsOutcome> {
+  const edited = await editClientFlow(context, client);
+
+  await writeSheet(context, client, edited?.saved === true);
+
+  if (edited) {
+    writeClientWarnings(PADRON_WARNINGS, edited.warnings);
+    writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.takeBackupWarnings());
+  }
+
+  return 'seguir';
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // El menú
 // ---------------------------------------------------------------------------------------------------------------
@@ -226,7 +243,7 @@ async function searchClients(context: ClientsContext): Promise<ClientsOutcome> {
       writeTerminalOutput(noticePanel('Todavía no guardaste clientes.', 'muted'));
 
       return (await confirm('¿Agregás uno ahora?', 'Sí, agregar un cliente', 'No, volver'))
-        ? addClientFlow(context, (client) => clientSheet(context, client))
+        ? addClientFlow(context, (client) => editSavedClient(context, client))
         : 'seguir';
     }
 
@@ -297,7 +314,7 @@ export async function savedClientByCuit(
 
 /** "Guardarlo como cliente" de "Datos de un CUIT": lo que trajo el padrón, sin otra consulta. */
 export function saveQueriedClient(context: ClientsContext, preset: ClientPreset): Promise<ClientsOutcome> {
-  return withReadableBase(() => addClientFlow(context, (client) => clientSheet(context, client), preset));
+  return withReadableBase(() => addClientFlow(context, (client) => editSavedClient(context, client), preset));
 }
 
 type ClientsOption = 'agregar' | 'buscar' | 'desde-comprobantes';
@@ -308,7 +325,7 @@ function runClientsOption(context: ClientsContext, option: ClientsOption): Promi
     case 'buscar':
       return searchClients(context);
     case 'agregar':
-      return addClientFlow(context, (client) => clientSheet(context, client));
+      return addClientFlow(context, (client) => editSavedClient(context, client));
     case 'desde-comprobantes':
       return addClientsFromVouchersFlow(context);
   }
