@@ -615,6 +615,79 @@ describe('arcli libro-iva: sin el detalle o que no se puede escribir', () => {
   });
 });
 
+describe('arcli libro-iva: el nombre del receptor y el comando que lo arregla', () => {
+  /** La A 101 del pv 3 al CUIT del cliente de prueba. */
+  const toClient = (overrides: Parameters<typeof voucher>[0] = {}) =>
+    voucher({
+      fecha: '2026-11-03',
+      fuente: 'arca',
+      numero: 101,
+      receptorNumeroDocumento: CLIENT_CUIT,
+      receptorTipoDocumento: 80,
+      tipo: 1,
+      ...overrides,
+    });
+  /** Sus vecinos: con ellos, el mes está entero. */
+  const around = () => neighbors({ desde: 101, hasta: 101, puntoVenta: 3, tipo: 1 });
+
+  it('el nombre guardado en el comprobante manda sobre el del cliente en clientes.db', async () => {
+    await seed([toClient({ receptorNombre: 'ACME S.A.' }), ...around()]);
+    await seedClient(companyClient());
+
+    expect((await libroIva('--periodo', '11/2026')).code).toBe(0);
+    expect(linesOf(writtenFile(CBTE_FILE))[0]?.slice(78, 108)).toBe('ACME S.A.'.padEnd(30));
+  });
+
+  it('el mes entero con uno sin nombre: en detalles, solo ese, sin huecos, bordes ni nada más', async () => {
+    await seed([without(toClient(), 'receptorNombre'), ...around()]);
+
+    const detalles = await incomplete();
+
+    expect(detalles).toMatchObject({ bordes: [], huecos: [], sinDetalle: [], sinRevisar: [] });
+    expect(detalles.noRepresentables).toHaveLength(1);
+  });
+
+  it('una A y una B con el mismo número, la B sin nombre: el comando usa el documento de la B', async () => {
+    const facturaB = without(
+      voucher({
+        fecha: '2026-11-04',
+        numero: 101,
+        receptorNumeroDocumento: '12345678',
+        receptorTipoDocumento: 96,
+        tipo: 6,
+      }),
+      'receptorNombre',
+    );
+
+    await seed([toClient(), ...around(), facturaB, ...neighbors({ desde: 101, hasta: 101, puntoVenta: 3, tipo: 6 })]);
+
+    expect((await incomplete()).noRepresentables).toEqual([
+      {
+        comando: 'arcli clientes agregar --dni 12345678 --nombre "<nombre>"',
+        motivo: 'sin-nombre',
+        numero: 101,
+        puntoVenta: 3,
+        tipo: 6,
+      },
+    ]);
+  });
+
+  it('con tributos y sin nombre, con el cliente guardado sin nombre: no sugiere un comando de clientes', async () => {
+    const withTaxes = toClient({
+      totalCentavos: 1_245_000,
+      tributos: [{ importeCentavos: 35_000, tributoId: 2 }],
+      tributosCentavos: 35_000,
+    });
+
+    await seed([without(withTaxes, 'receptorNombre'), ...around()]);
+    await seedClient(without(companyClient(), 'nombre'));
+
+    expect((await incomplete()).noRepresentables).toEqual([
+      { motivo: 'con-tributos', numero: 101, puntoVenta: 3, tipo: 1 },
+    ]);
+  });
+});
+
 describe('arcli libro-iva: lo que se revisó y lo que no se ve', () => {
   it('con un tipo y punto de venta solo, genera igual y avisa que lo de otros tipos o puntos de venta hay que traerlo antes', async () => {
     await seed([...facturasA(101, 102, 103), ...neighbors(FA_101_A_103)]);
