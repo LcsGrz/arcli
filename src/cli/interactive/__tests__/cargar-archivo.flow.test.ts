@@ -54,7 +54,12 @@ const seen = vi.hoisted(() => ({
   inlineErrors: [] as string[],
   menus: [] as string[][],
   /** Las listas del menú de comprobantes: la pregunta, sus opciones y cuál arrancó marcada. */
-  kindLists: [] as Array<{ defaultName: string | undefined; message: string; names: string[] }>,
+  kindLists: [] as Array<{
+    defaultName: string | undefined;
+    keywords?: Array<string | undefined>;
+    message: string;
+    names: string[];
+  }>,
 }));
 
 vi.mock('@arcasdk/core', async (original) =>
@@ -111,6 +116,7 @@ vi.mock('../prompts', async (original) => {
 
         seen.kindLists.push({
           defaultName: named.find((choice) => choice.value === args[2])?.name,
+          keywords: named.map((choice) => (choice as { keywords?: string }).keywords),
           message: args[0],
           names: named.map((choice) => choice.name),
         });
@@ -727,17 +733,17 @@ describe('Cargar un archivo: el menú de comprobantes en dos pasos', () => {
     expectRan(run, steps);
     expect(kindNames(/Qué comprobante querés emitir/)).toEqual([
       'Facturas',
-      'Recibos',
       'Notas de crédito',
       'Notas de débito',
+      'Recibos',
     ]);
   });
 
   it.each([
     ['Facturas', /Qué factura/, 6],
-    ['Recibos', /Qué recibo/, 3],
     ['Notas de crédito', /Qué nota de crédito/, 6],
     ['Notas de débito', /Qué nota de débito/, 6],
+    ['Recibos', /Qué recibo/, 3],
   ])('%s: la segunda lista tiene solo lo suyo y no pasa de 7 opciones', async (family, question, count) => {
     const steps: Steps = [
       OPEN,
@@ -774,7 +780,8 @@ describe('Cargar un archivo: el menú de comprobantes en dos pasos', () => {
   it('Esc en el archivo vuelve al comprobante, y Esc ahí a la familia, cada uno con lo elegido marcado', async () => {
     const steps: Steps = [
       OPEN,
-      ...FACTURA_C_STEPS,
+      FAMILIA_FACTURAS,
+      [/Qué factura/, 'Factura A'],
       [FILE, BACK],
       [/Qué factura/, BACK],
       [/Qué comprobante querés emitir/, BACK],
@@ -787,10 +794,48 @@ describe('Cargar un archivo: el menú de comprobantes en dos pasos', () => {
     const second = seen.kindLists.filter((list) => /Qué factura/.test(list.message));
     const first = seen.kindLists.filter((list) => /Qué comprobante querés emitir/.test(list.message));
 
-    expect(second).toHaveLength(2);
+    // La primera vez arranca en la C; al volver del archivo, en la A que se había elegido.
     expect(stripAnsi(second[0]?.defaultName ?? '')).toContain('Factura C');
-    expect(stripAnsi(second[1]?.defaultName ?? '')).toContain('Factura C');
+    expect(second).toHaveLength(2);
+    expect(stripAnsi(second[1]?.defaultName ?? '')).toBe('Factura A');
     expect(first).toHaveLength(2);
     expect(stripAnsi(first[1]?.defaultName ?? '')).toBe('Facturas');
+  });
+
+  it('cambiar de familia y volver: la lista de las notas arranca en la C, y volver a las facturas marca la FCE B elegida', async () => {
+    const steps: Steps = [
+      OPEN,
+      FAMILIA_FACTURAS,
+      [/Qué factura/, 'Factura de crédito electrónica B'],
+      [FILE, BACK],
+      [/Qué factura/, BACK],
+      [/Qué comprobante querés emitir/, 'Notas de crédito'],
+      [/Qué nota de crédito/, BACK],
+      [/Qué comprobante querés emitir/, 'Facturas'],
+      [/Qué factura/, BACK],
+      [/Qué comprobante querés emitir/, BACK],
+      EXIT,
+    ];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+
+    const invoices = seen.kindLists.filter((list) => /Qué factura/.test(list.message));
+    const credit = seen.kindLists.filter((list) => /Qué nota de crédito/.test(list.message));
+
+    expect(stripAnsi(invoices[1]?.defaultName ?? '')).toBe('Factura de crédito electrónica B');
+    expect(stripAnsi(credit[0]?.defaultName ?? '')).toContain('Nota de crédito C');
+    expect(stripAnsi(invoices[2]?.defaultName ?? '')).toBe('Factura de crédito electrónica B');
+  });
+
+  it('escribir un atajo en la lista de familias lleva a su familia', async () => {
+    const steps: Steps = [OPEN, [/Qué comprobante querés emitir/, BACK], EXIT];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+
+    const families = seen.kindLists.find((list) => /Qué comprobante querés emitir/.test(list.message));
+
+    expect(families?.keywords?.[1]).toContain('ncb 8');
   });
 });

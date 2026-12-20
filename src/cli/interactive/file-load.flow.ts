@@ -12,9 +12,9 @@ import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
 import { isEnvironmentError } from '../../modules/billing/voucher-review';
 import { canCompleteSavedClientFromPadron } from '../../modules/clients/saved-client';
 import { isEquivalentCommandShown, isPadronLookupEnabled } from '../../modules/config/config.schemas';
-import { type FileVoucherFamily, fileVoucherKindGroups, initialVoucherKind } from '../../modules/interactive/choices';
+import { fileVoucherKindGroups } from '../../modules/interactive/associated-kinds';
 import { buildFileEquivalentCommand } from '../../modules/interactive/equivalent-command';
-import { BACK, type Back, requireStepValue } from '../../modules/interactive/wizard';
+import { BACK, type Back } from '../../modules/interactive/wizard';
 import { planEmissionConfirmation } from '../../modules/pdf/pdf-decision';
 import { readJsonFile } from '../../services/files/read-json-file';
 import { systemClock } from '../../services/time/system-clock';
@@ -32,8 +32,9 @@ import { reviewBatch } from './batch-review';
 import { chooseDataToEdit, closeWithEmission } from './emission-closing';
 import { askEmission, EDIT_DATA } from './emission-prompt';
 import { askEdits, editableRows, fileEdits, toJsonKeys } from './file-load-edits';
+import { chooseKindInTwoSteps } from './kind-two-steps';
 import { assertOutputVisible } from './output-guard';
-import { askPathStep, chooseStep } from './prompts';
+import { askPathStep } from './prompts';
 import { assistantPreviewGateways, billingEmissionClosing, type InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
 
@@ -433,69 +434,37 @@ async function emitSingle(session: InteractiveSession, file: LoadedFile): Promis
  * elige otro. Esc vuelve a la pregunta anterior, con lo elegido marcado, y desde las familias, al menú.
  */
 export async function runFileLoadFlow(session: InteractiveSession): Promise<void> {
-  const groups = fileVoucherKindGroups();
-  let family: FileVoucherFamily | undefined;
-  let kind: VoucherKindDefinition | undefined;
+  await chooseKindInTwoSteps<VoucherKindDefinition, true>({
+    familyQuestion: KIND_QUESTION,
+    groups: fileVoucherKindGroups(),
+    onPicked: (picked) => askFileAndEmit(session, picked),
+  });
+}
 
+/** El archivo del comprobante elegido y su emision; `BACK` vuelve a elegir el comprobante. */
+async function askFileAndEmit(session: InteractiveSession, picked: VoucherKindDefinition): Promise<Back | true> {
   for (;;) {
-    const chosen = await chooseStep(
-      KIND_QUESTION,
-      groups.map((group) => ({ description: group.description, name: group.name, value: group.family })),
-      family,
-      undefined,
-      { filter: true },
-    );
+    const answer = await askPathStep(FILE_QUESTION, { extensions: FILE_EXTENSIONS, validate: validateFilePath });
 
-    if (chosen === BACK) {
-      return;
+    if (answer === BACK) {
+      return BACK;
     }
 
-    family = chosen;
+    // `pathInput` ya devuelve la ruta absoluta, sin comillas ni escapes.
+    const file = await loadFile(session, picked, answer);
 
-    const { options, question } = requireStepValue(
-      groups.find((group) => group.family === chosen),
-      'la familia del comprobante',
-    );
+    if (!file) {
+      continue;
+    }
 
-    for (;;) {
-      const picked = await chooseStep(
-        question,
-        options,
-        options.some((option) => option.value === kind) ? kind : initialVoucherKind(options),
-        undefined,
-        { filter: true },
-      );
+    if (file.items.length > 1) {
+      await reviewAndEmitBatch(session, file);
 
-      if (picked === BACK) {
-        break;
-      }
+      return true;
+    }
 
-      kind = picked;
-
-      for (;;) {
-        const answer = await askPathStep(FILE_QUESTION, { extensions: FILE_EXTENSIONS, validate: validateFilePath });
-
-        if (answer === BACK) {
-          break;
-        }
-
-        // `pathInput` ya devuelve la ruta absoluta, sin comillas ni escapes.
-        const file = await loadFile(session, picked, answer);
-
-        if (!file) {
-          continue;
-        }
-
-        if (file.items.length > 1) {
-          await reviewAndEmitBatch(session, file);
-
-          return;
-        }
-
-        if ((await emitSingle(session, file)) !== BACK) {
-          return;
-        }
-      }
+    if ((await emitSingle(session, file)) !== BACK) {
+      return true;
     }
   }
 }

@@ -19,7 +19,6 @@ import {
 import {
   getVoucherKindByFamilyAndLetter,
   isNote,
-  noteSide,
   VOUCHER_FAMILIES,
   VOUCHER_KIND_MAP,
 } from '../billing/voucher-kind-map';
@@ -132,65 +131,6 @@ export function reciboChoices(): Array<InteractiveChoice<VoucherKindDefinition>>
       value: definition,
     };
   });
-}
-
-export type FileVoucherFamily = 'factura' | 'nota-credito' | 'nota-debito' | 'recibo';
-
-export interface FileVoucherGroup {
-  readonly description: string;
-  readonly family: FileVoucherFamily;
-  readonly name: string;
-  readonly options: Array<InteractiveChoice<VoucherKindDefinition>>;
-  /** La pregunta del segundo paso, con las opciones de la familia. */
-  readonly question: string;
-}
-
-/**
- * Los comprobantes de "Cargar un archivo", los mismos que aceptan `--cargar` de `arcli <tipo>` por WSFE, en dos pasos
- * como el de las notas: la familia y, adentro, el comprobante (de A a C, despues las FCE). Ninguna lista pasa de 7
- * opciones. El asociado de una nota va en el archivo; la E va por su propio comando, con otro JSON.
- */
-export function fileVoucherKindGroups(): FileVoucherGroup[] {
-  const notes = (side: 'credito' | 'debito') =>
-    Object.values(VOUCHER_KIND_MAP)
-      .filter((definition) => noteSide(definition) === side)
-      .map((definition) => ({
-        description: 'Con el comprobante asociado en el archivo',
-        keywords: voucherKindKeywords(definition),
-        name: definition.displayName,
-        value: definition,
-      }));
-
-  return [
-    {
-      description: 'A, B o C, o de crédito electrónica (FCE)',
-      family: 'factura',
-      name: 'Facturas',
-      options: invoiceKindChoices(),
-      question: '¿Qué factura?',
-    },
-    {
-      description: 'A, B o C, por un cobro',
-      family: 'recibo',
-      name: 'Recibos',
-      options: reciboChoices(),
-      question: '¿Qué recibo?',
-    },
-    {
-      description: 'Para anular o corregir a favor del cliente',
-      family: 'nota-credito',
-      name: 'Notas de crédito',
-      options: notes('credito'),
-      question: '¿Qué nota de crédito?',
-    },
-    {
-      description: 'Para sumar un cargo a una factura',
-      family: 'nota-debito',
-      name: 'Notas de débito',
-      options: notes('debito'),
-      question: '¿Qué nota de débito?',
-    },
-  ];
 }
 
 /** La factura E va por WSFEX y tiene su propio asistente, pero se elige en el mismo selector que A, B y C. */

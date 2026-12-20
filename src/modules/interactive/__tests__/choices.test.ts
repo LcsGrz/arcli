@@ -11,7 +11,6 @@ import {
   exportCurrencyName,
   exportInvoiceChoice,
   exportNoteChoices,
-  fileVoucherKindGroups,
   initialVoucherKind,
   invoiceKindChoices,
   ivaConditionChoices,
@@ -160,20 +159,5 @@ describe('interactive choices', () => {
   it('elige la nota que corresponde a la factura', () => {
     expect(noteKindChoices('credito', VOUCHER_KIND_MAP.fb).shortcut).toBe('ncb');
     expect(noteKindChoices('debito', VOUCHER_KIND_MAP.fcea).shortcut).toBe('ndea');
-  });
-});
-
-describe('fileVoucherKindGroups: el menú de "Cargar un archivo" en dos pasos', () => {
-  it('agrupa por familia, ninguna lista pasa de 7 y cada comprobante está una sola vez', () => {
-    const groups = fileVoucherKindGroups();
-
-    expect(groups.map((group) => group.family)).toEqual(['factura', 'recibo', 'nota-credito', 'nota-debito']);
-    expect(groups.every((group) => group.options.length > 0 && group.options.length <= 7)).toBe(true);
-    expect(groups.map((group) => group.options.map((option) => option.value.shortcut))).toEqual([
-      ['fa', 'fb', 'fc', 'fcea', 'fceb', 'fcec'],
-      ['ra', 'rb', 'rc'],
-      ['nca', 'ncb', 'ncc', 'ncea', 'nceb', 'ncec'],
-      ['nda', 'ndb', 'ndc', 'ndea', 'ndeb', 'ndec'],
-    ]);
   });
 });
