@@ -109,7 +109,7 @@ describe('una tabla hija que falta en la base de comprobantes', () => {
 
     expect(result.origin).toEqual({ kind: 'arca' });
     expect(result.local).toMatchObject({ restoredTables: ['permisos'] });
-    await expect(records().findByCae(FIRST.cae)).resolves.toMatchObject({ permisos: FIRST.permisos });
+    await expect(findSavedByCae(records(), FIRST.cae)).resolves.toMatchObject({ permisos: FIRST.permisos });
   });
 
   // Sin reponer el detalle, la consulta contestaba desde la base con la lista vacía, como si no tuviera.
