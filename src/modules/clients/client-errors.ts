@@ -60,7 +60,11 @@ export function clientAlreadyExistsError(campo: ClientUniqueField): AppError {
  * mismo nombre). No tiene documento, pero es el mismo caso que uno con el documento de otro: `campo` es `documento`
  * para no sumar un valor al contrato de `detalles.campo`.
  */
-export function foreignClientAlreadyExistsError(byTaxId: boolean): AppError {
+export function foreignClientAlreadyExistsError(
+  byTaxId: boolean,
+  /** Cómo nombrarlo en `arcli clientes editar` (`clientCommandRef`): sin alias, su id, que la lista no muestra. */
+  ref: string,
+): AppError {
   return new AppError(
     byTaxId
       ? 'Ya hay un cliente del exterior guardado con ese país y ese ID impositivo.'
@@ -68,17 +72,25 @@ export function foreignClientAlreadyExistsError(byTaxId: boolean): AppError {
     {
       code: 'CLIENT_ALREADY_EXISTS',
       details: { campo: 'documento' satisfies ClientUniqueField },
-      suggestion: 'Editá el cliente que ya está con `arcli clientes editar`.',
+      suggestion: `Editá el cliente que ya está con \`arcli clientes editar ${ref}\`.`,
     },
   );
 }
 
-/** Otro ARCLI guardó un cambio del cliente entre que se leyó y se quiso guardar: no se pisa lo suyo. */
-export function clientChangedError(): AppError {
-  return new AppError('Otro ARCLI cambió este cliente mientras lo editabas: volvé a abrirlo.', {
-    code: 'CLIENT_CHANGED',
-    suggestion: 'Repetí el cambio sobre lo que guardó el otro.',
-  });
+/**
+ * Otro ARCLI guardó un cambio del cliente entre que se leyó y se quiso guardar: no se pisa lo suyo. `agregar`: al
+ * actualizar uno que ya estaba (`updateExistingClient`), después de compararlo.
+ */
+export function clientChangedError(when: 'agregar' | 'editar' = 'editar'): AppError {
+  return when === 'agregar'
+    ? new AppError('Otro ARCLI cambió este cliente mientras lo comparabas: no se actualizó.', {
+        code: 'CLIENT_CHANGED',
+        suggestion: 'Volvé a agregarlo para compararlo con lo que guardó el otro.',
+      })
+    : new AppError('Otro ARCLI cambió este cliente mientras lo editabas: volvé a abrirlo.', {
+        code: 'CLIENT_CHANGED',
+        suggestion: 'Repetí el cambio sobre lo que guardó el otro.',
+      });
 }
 
 /**

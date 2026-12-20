@@ -21,7 +21,7 @@
 ╏                                                                                          │
 ╏  Ese cliente ya está guardado como ACME S.A.                                             │
 ╏                                                                                          │
-╏  Dato          Guardado                   Nuevo                                          │
+╏  Dato          Guardado                   Padrón de ARCA                                 │
 ╏  Razón social  ACME S.A.                  ACME Argentina S.A.                            │
 ╏  Domicilio     Av. Siempreviva 742, CABA  Av. Corrientes 1000, CABA                      │
 ╏                                                                                          │
@@ -29,7 +29,7 @@
 
 ? [lista] ¿Querés actualizarlo?
   arranca en: ✕ No, dejarlo como está
-  · ✓ Sí, actualizarlo con lo nuevo — Lo que no trae, queda como está
+  · ✓ Sí, actualizarlo con lo nuevo — Lo que no trae queda como está
   · ✎ Elegir qué datos actualizar — Marcás cuáles de los distintos pasan
   > ✕ No, dejarlo como está
   = ✎ Elegir qué datos actualizar
@@ -52,6 +52,8 @@
 │  Contacto                                                                                │
 │    Email                       compras@acme.example                                      │
 │    Teléfono                    11 4444-5555                                              │
+│                                                                                          │
+│  Padrón consultado             18/11/2026                                                │
 │                                                                                          │
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
 │                                                                                          │

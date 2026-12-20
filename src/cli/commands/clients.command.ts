@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import type { Ora } from 'ora';
 
+import { onceUntilFailure } from '../../lib/concurrency/once';
 import { InputValidationError } from '../../lib/errors/app-error';
 import {
   addClient,
@@ -294,16 +295,17 @@ function padronOptions(command: Command, context: ClientsContext, enabled: boole
 
 /**
  * La tabla de países de ARCA (WSFEX), para `--pais-destino` con un nombre: el núcleo la pide solo entonces (con un
- * código, sin red). Es la de `arcli fe`, con el mismo gateway y su caché, y necesita el certificado.
+ * código, sin red). Es la de `arcli fe`, con el mismo gateway y su caché, y necesita el certificado. Una vez por corrida:
+ * `agregar` en una terminal la usa para comparar con uno que ya está y otra vez para guardarlo.
  */
 function countriesOf(command: Command, context: ClientsContext): ClientCountries {
-  return () => {
+  return onceUntilFailure(() => {
     const runtime = loadArcaRuntime(getGlobalOptions(command));
 
     return queryWithSpinner(context.json ? null : 'Consultando los países en ARCA...', () =>
       createExportVoucherGateway(runtime).getDestinationCountries(),
     );
-  };
+  });
 }
 
 /**

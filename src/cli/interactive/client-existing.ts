@@ -26,7 +26,7 @@ type UpdateOption = 'elegir' | 'no' | 'todo';
 
 /** Botones: `✓` actualiza, `✎` elige los datos, `✕` lo deja (docs/design-system.md, "Botones de acción"). */
 const UPDATE_OPTIONS: ReadonlyArray<Choice<UpdateOption>> = [
-  actionChoice('check', 'Sí, actualizarlo con lo nuevo', 'todo', { description: 'Lo que no trae, queda como está' }),
+  actionChoice('check', 'Sí, actualizarlo con lo nuevo', 'todo', { description: 'Lo que no trae queda como está' }),
   actionChoice('edit', 'Elegir qué datos actualizar', 'elegir', {
     description: 'Marcás cuáles de los distintos pasan',
   }),

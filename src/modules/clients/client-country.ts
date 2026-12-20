@@ -81,7 +81,7 @@ export type ForeignReceiver = Pick<ClientData, 'cuitPais' | 'domicilio' | 'idImp
 };
 
 /** Un ID impositivo como se compara: sin espacios ni guiones y en mayúsculas. */
-const taxIdKey = (value: string) => value.replace(/[\s-]/g, '').toUpperCase();
+export const taxIdKey = (value: string) => value.replace(/[\s-]/g, '').toUpperCase();
 
 /** Un texto como se compara: sin tildes ni mayúsculas y sin espacios de más. */
 const textKey = (value: string) => normalizeSearchText(value).trim().replace(/\s+/g, ' ');

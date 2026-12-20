@@ -52,7 +52,7 @@ describe('addClient con un cliente del exterior que ya está guardado', () => {
     );
 
     expect(error).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS' });
-    expect(error.sugerencia).toContain('`arcli clientes editar`');
+    expect(error.sugerencia).toContain('`arcli clientes editar acme-us`');
     expect(store.created).toEqual([]);
   });
 
@@ -63,7 +63,8 @@ describe('addClient con un cliente del exterior que ya está guardado', () => {
     );
 
     expect(error).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS' });
-    expect(error.sugerencia).toContain('`arcli clientes editar`');
+    // Sin alias, la lista no da con qué nombrarlo: la sugerencia lleva su id.
+    expect(error.sugerencia).toContain('`arcli clientes editar cliente-1`');
     expect(store.created).toEqual([]);
   });
 
@@ -101,6 +102,31 @@ describe('addClient con un cliente del exterior que ya está guardado', () => {
     );
 
     expect(store.created).toEqual([expect.objectContaining({ idImpositivo: 'US-999-TEST', pais: 212 })]);
+  });
+});
+
+describe('addClient con el alias del mismo cliente del exterior', () => {
+  it('trae su propio alias: es el del exterior que ya está (campo documento), no el error de alias', async () => {
+    const store = memoryClientStore([foreignClient()]);
+    const error = await failureOf(() =>
+      addClient(
+        store,
+        { alias: 'acme-us', idImpositivo: 'US-000-TEST', nombre: 'Acme Inc.', paisDestino: '212' },
+        { padron: padron() },
+      ),
+    );
+
+    expect(error).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS', detalles: { campo: 'documento' } });
+    expect(store.created).toEqual([]);
+  });
+
+  it('con el alias de otro del exterior que no es este: el error de alias, después de mirar el país', async () => {
+    const store = memoryClientStore([foreignClient()]);
+    const error = await failureOf(() =>
+      addClient(store, { alias: 'acme-us', nombre: 'Globex Corp.', paisDestino: '212' }, { padron: padron() }),
+    );
+
+    expect(error).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS', detalles: { campo: 'alias' } });
   });
 });
 

@@ -212,10 +212,23 @@ describe('updateExistingClient', () => {
       { expectedUpdatedAt: existing!.saved.updatedAt },
     );
 
+    // Con un texto de agregar: "mientras lo editabas" no es lo que pasó.
     expect(await failureOf(() => updateExistingClient(store, existing!, OPTIONS))).toMatchObject({
       codigo: 'CLIENT_CHANGED',
+      error: 'Otro ARCLI cambió este cliente mientras lo comparabas: no se actualizó.',
     });
     expect(await store.resolve('loro')).toMatchObject({ domicilio: 'Calle Falsa 123, CABA', notas: 'Del otro ARCLI' });
+  });
+
+  it('con lo del padrón: guarda cuándo se consultó, como al agregar con el padrón', async () => {
+    const store = memoryClientStore([companyClient()]);
+    const existing = await findExistingClient(store, AGAIN, OPTIONS);
+    const { client } = await updateExistingClient(store, existing!, {
+      ...OPTIONS,
+      padronConsultadoEl: '2026-12-20T12:00:00.000Z',
+    });
+
+    expect(client.padronConsultadoEl).toBe('2026-12-20T12:00:00.000Z');
   });
 
   it('uno del exterior: actualiza el guardado, sin crear otro', async () => {

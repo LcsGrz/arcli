@@ -11,6 +11,7 @@ import {
 } from './client-country';
 import {
   clientAlreadyExistsError,
+  clientChangedError,
   clientNotFoundError,
   foreignClientAlreadyExistsError,
   type SimilarClient,
@@ -39,7 +40,7 @@ import {
   type ParsedClient,
 } from './client-input';
 import { type ClientPadronOptions, completeClientFromPadron, padronChangesFor, padronCuitOf } from './client-padron';
-import { clientDisplayName, formatClientDocumentNumber } from './client-rules';
+import { clientCommandRef, clientDisplayName, formatClientDocumentNumber } from './client-rules';
 import type { ClientChanges, ClientData, ClientStore, StoredClient } from './client-store';
 import { describeClientVouchersFailure } from './client-warnings.presenter';
 import { isForeignClient } from './saved-client';
@@ -174,7 +175,9 @@ export async function addClient(
   );
 
   // Uno repetido corta antes de la red (la tabla de países, el padrón). `create` lo vuelve a mirar en su transacción.
-  await assertNotSaved(store, parsed.data);
+  // Sin documento, el alias de otro cliente espera al país: si ese otro es este mismo del exterior, es el error de uno
+  // del exterior que ya está, no el del alias.
+  const aliasOwner = await assertNotSaved(store, parsed.data);
 
   const written = await withCountry(parsed, options.countries);
 
@@ -183,7 +186,11 @@ export async function addClient(
   const sameForeign = await findSameForeignSaved(store, written);
 
   if (sameForeign) {
-    throw foreignClientAlreadyExistsError(written.idImpositivo !== undefined);
+    throw foreignClientAlreadyExistsError(written.idImpositivo !== undefined, clientCommandRef(sameForeign));
+  }
+
+  if (aliasOwner) {
+    throw clientAlreadyExistsError('alias');
   }
 
   const completed = await completeClientFromPadron(written, options.padron);
@@ -217,15 +224,22 @@ async function withCountry<T extends ClientChanges>(
   return { ...parsed.data, ...(named === undefined ? {} : { extras: named }), pais: country.code };
 }
 
-/** `CLIENT_ALREADY_EXISTS` si otro vigente ya tiene ese documento o ese alias (los dos ya normalizados). */
-async function assertNotSaved(store: ClientStore, data: ClientData): Promise<void> {
+/**
+ * `CLIENT_ALREADY_EXISTS` si otro vigente ya tiene ese documento o ese alias (los dos ya normalizados). Sin documento
+ * y con el alias de uno del exterior, el dueño vuelve en vez de cortar: puede ser este mismo, y eso se sabe con el país.
+ */
+async function assertNotSaved(store: ClientStore, data: ClientData): Promise<StoredClient | undefined> {
   if (data.numeroDocumento !== undefined && (await store.findByDocument(data.numeroDocumento))) {
     throw clientAlreadyExistsError('documento');
   }
 
-  if (data.alias !== undefined && (await store.findByAlias(data.alias))) {
+  const aliasOwner = data.alias === undefined ? undefined : await store.findByAlias(data.alias);
+
+  if (aliasOwner && (data.numeroDocumento !== undefined || !isForeignClient(aliasOwner))) {
     throw clientAlreadyExistsError('alias');
   }
+
+  return aliasOwner;
 }
 
 /** El cliente del exterior ya guardado que es este (`findSameForeignClient`); uno con documento, no. */
@@ -303,19 +317,29 @@ export async function findExistingClient(
 export async function updateExistingClient(
   store: ClientStore,
   existing: ExistingClient,
-  options: ClientWriteOptions & { readonly campos?: readonly ComparableClientField[] },
+  options: ClientWriteOptions & {
+    readonly campos?: readonly ComparableClientField[];
+    /** Lo nuevo vino del padrón (el asistente): cuándo se consultó, como al agregar con el padrón. */
+    readonly padronConsultadoEl?: string;
+  },
 ): Promise<ClientEditResult> {
-  const { campos, ...writeOptions } = options;
+  const { campos, padronConsultadoEl, ...writeOptions } = options;
   const chosen = existing.differences.filter((difference) => campos === undefined || campos.includes(difference.campo));
 
   if (chosen.length === 0) {
     return { client: existing.saved, saved: false, warnings: [] };
   }
 
-  return editClient(store, existing.saved.id, existingClientEditInput(existing.input, chosen), {
-    ...writeOptions,
-    expectedUpdatedAt: existing.saved.updatedAt,
-  });
+  try {
+    return await editClient(store, existing.saved.id, existingClientEditInput(existing.input, chosen), {
+      ...writeOptions,
+      expectedUpdatedAt: existing.saved.updatedAt,
+      padronConsultadoEl,
+    });
+  } catch (error) {
+    // "Mientras lo editabas" no es lo que pasó: se estaba comparando.
+    throw error instanceof AppError && error.code === 'CLIENT_CHANGED' ? clientChangedError('agregar') : error;
+  }
 }
 
 /**
@@ -329,7 +353,12 @@ export async function editClient(
   store: ClientStore,
   ref: string,
   input: ClientEditInput,
-  options: ClientWriteOptions & { readonly expectedUpdatedAt?: string; readonly refreshFromPadron?: boolean },
+  options: ClientWriteOptions & {
+    readonly expectedUpdatedAt?: string;
+    /** Cuándo se consultó el padrón del que vienen los datos, si no lo consulta acá (`updateExistingClient`). */
+    readonly padronConsultadoEl?: string;
+    readonly refreshFromPadron?: boolean;
+  },
 ): Promise<ClientEditResult> {
   const parsed = parseClientEditInput(input);
 
@@ -372,7 +401,12 @@ export async function editClient(
     fromPadron = await padronChangesFor(cuit, options.padron);
   }
 
-  const all = { ...fromPadron.changes, ...changes, ...habitual };
+  const all = {
+    ...fromPadron.changes,
+    ...changes,
+    ...habitual,
+    ...(options.padronConsultadoEl === undefined ? {} : { padronConsultadoEl: options.padronConsultadoEl }),
+  };
 
   // `--padron` en testing, solo: no hay nada que guardar.
   if (Object.keys(all).length === 0) {

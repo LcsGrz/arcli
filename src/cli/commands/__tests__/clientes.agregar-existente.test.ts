@@ -61,6 +61,15 @@ vi.mock('../../interactive/prompts', async (original) => {
 
 let script = createScript([]);
 
+/** La tabla de países de WSFEX, para un país escrito por nombre: cuántas veces se pide. */
+const getDestinationCountries = vi.hoisted(() => vi.fn(async () => [{ code: 212, name: 'ESTADOS UNIDOS' }]));
+
+vi.mock('../../export-voucher-gateway', () => ({ createExportVoucherGateway: () => ({ getDestinationCountries }) }));
+vi.mock('../../arca-runtime', async (original) => ({
+  ...(await original<typeof import('../../arca-runtime')>()),
+  loadArcaRuntime: () => ({}),
+}));
+
 useClientsCommandFixture();
 
 afterEach(() => {
@@ -241,6 +250,41 @@ describe('arcli clientes agregar con un cliente del exterior ya guardado, en una
     expect((await view('acme-us')).domicilio).toBe('2 Elm St, Springfield');
   });
 
+  it('uno nuevo con el país por nombre: la tabla de países de ARCA se pide una vez, para buscarlo y para guardarlo', async () => {
+    await seedClients([foreignClient()]);
+    asTerminal();
+    getDestinationCountries.mockClear();
+
+    const result = await run('clientes', 'agregar', '--nombre', 'Globex Corp.', '--pais-destino', 'Estados Unidos');
+
+    expect(result.code, result.stderr).toBe(0);
+    expect(await savedCount()).toBe(2);
+    expect(getDestinationCountries).toHaveBeenCalledTimes(1);
+  });
+
+  it('con el país por nombre, uno que ya está: compara y lo actualiza', async () => {
+    await seedClients([foreignClient()]);
+    asTerminal();
+    answering([UPDATE, 'Sí, actualizarlo']);
+    getDestinationCountries.mockClear();
+
+    const result = await run(
+      'clientes',
+      'agregar',
+      '--nombre',
+      'Acme Inc.',
+      '--pais-destino',
+      'Estados Unidos',
+      '--id-impositivo',
+      'US-000-TEST',
+      '--domicilio',
+      '2 Elm St, Springfield',
+    );
+
+    expect(result.code, result.stderr).toBe(0);
+    expect((await view('acme-us')).domicilio).toBe('2 Elm St, Springfield');
+  });
+
   it('el mismo país y el mismo nombre, sin ID impositivo: también lo compara; "No" no guarda otro', async () => {
     await seedClients([foreignClient({ idImpositivo: undefined })]);
     asTerminal();
@@ -301,9 +345,33 @@ describe('arcli clientes agregar con uno ya guardado, sin poder preguntar', () =
     expect(result.code).toBe(1);
     expect(JSON.parse(result.stderr || '{}')).toMatchObject({
       codigo: 'CLIENT_ALREADY_EXISTS',
-      sugerencia: expect.stringContaining('`arcli clientes editar`'),
+      sugerencia: expect.stringContaining('`arcli clientes editar acme-us`'),
     });
     expect(script.asked).toEqual([]);
+    expect(await savedCount()).toBe(1);
+  });
+
+  it('uno del exterior con su propio alias y --json: campo documento, no el error de alias', async () => {
+    await seedClients([foreignClient()]);
+
+    const result = await run(
+      'clientes',
+      'agregar',
+      '--nombre',
+      'Acme Inc.',
+      '--pais-destino',
+      '212',
+      '--id-impositivo',
+      'US-000-TEST',
+      '--alias',
+      'acme-us',
+      '--json',
+    );
+
+    expect(JSON.parse(result.stderr || '{}')).toMatchObject({
+      codigo: 'CLIENT_ALREADY_EXISTS',
+      detalles: { campo: 'documento' },
+    });
     expect(await savedCount()).toBe(1);
   });
 

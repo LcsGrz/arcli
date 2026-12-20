@@ -109,10 +109,14 @@ function differenceCells(existing: ExistingClient, bankAccounts?: readonly BankA
  * Lo distinto, para mostrar debajo de "Ese cliente ya está guardado como …": una tabla con el dato, lo guardado y lo
  * nuevo si entra a lo ancho; si no, cada dato con lo guardado y lo nuevo debajo, como una fila partida en líneas.
  */
-function differenceLines(existing: ExistingClient, bankAccounts?: readonly BankAccount[]): string[] {
+function differenceLines(
+  existing: ExistingClient,
+  bankAccounts: readonly BankAccount[] | undefined,
+  newLabel: string,
+): string[] {
   const cells = differenceCells(existing, bankAccounts);
   const table = formatTableRows(
-    ['Dato', 'Guardado', 'Nuevo'],
+    ['Dato', 'Guardado', newLabel],
     cells.map((cell) => [cell.label, cell.guardado, cell.nuevo]),
   );
   const width = panelContentWidth('standard');
@@ -125,7 +129,7 @@ function differenceLines(existing: ExistingClient, bankAccounts?: readonly BankA
     cells.map((cell): KeyValueSection => ({
       rows: [
         ['Guardado', cell.guardado],
-        ['Nuevo', cell.nuevo],
+        [newLabel, cell.nuevo],
       ],
       title: cell.label,
     })),
@@ -138,11 +142,16 @@ function differenceLines(existing: ExistingClient, bankAccounts?: readonly BankA
  * panel de atención (actualizar reemplaza datos). Lo igual no se repite. Sin diferencias, quien llama dice que
  * coinciden en vez de esto.
  */
-export function formatExistingClientAsText(existing: ExistingClient, bankAccounts?: readonly BankAccount[]): string {
+export function formatExistingClientAsText(
+  existing: ExistingClient,
+  bankAccounts?: readonly BankAccount[],
+  /** De dónde viene lo nuevo: `Padrón de ARCA` en el asistente, que compara con el padrón. */
+  newLabel = 'Nuevo',
+): string {
   return attentionPanel('Actualizar cliente', [
     existingClientNotice(existing),
     '',
-    ...differenceLines(existing, bankAccounts),
+    ...differenceLines(existing, bankAccounts, newLabel),
   ]);
 }
 

@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 
+import { taxIdKey } from './client-country';
 import type { ClientEditInput, ClientInput } from './client-input';
 import type { ClientData } from './client-store';
 
@@ -45,9 +46,6 @@ export type ClientDifference = {
     readonly nuevo: NonNullable<ClientData[K]>;
   };
 }[ComparableClientField];
-
-/** Un ID impositivo como se compara (`findSameForeignClient`): sin espacios ni guiones y en mayúsculas. */
-const taxIdKey = (value: string) => value.replace(/[\s-]/g, '').toUpperCase();
 
 function sameValue(field: ComparableClientField, saved: unknown, given: unknown): boolean {
   if (field === 'idImpositivo' && typeof saved === 'string' && typeof given === 'string') {
