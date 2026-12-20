@@ -2,6 +2,7 @@
 name: interfaz
 description: Especialista en lo que ve quien usa arcli - src/cli y src/ui. Comandos y flags, ayuda, el asistente interactivo y sus flujos y pantallas, textos y el comando equivalente. Usalo para cambios de pantalla, texto, flujo o parseo de la CLI.
 tools: Read, Edit, Write, Bash, Grep, Glob
+model: sonnet
 isolation: worktree
 skills:
   - tarea-de-agente
