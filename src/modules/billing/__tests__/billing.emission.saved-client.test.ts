@@ -18,7 +18,12 @@ import { serializeBillingResult } from '../billing.serialize';
  * el último uso (`touch`) después del CAE, aunque falle el guardado y no si ARCA rechaza. Nada de eso cambia la emisión.
  */
 
-const runtime = { config: { verificarFce: false }, cuit: 20111111112, environment: 'testing' as const, pointOfSale: 3 };
+const runtime = {
+  config: { emisor: {}, verificarFce: false },
+  cuit: 20111111112,
+  environment: 'testing' as const,
+  pointOfSale: 3,
+};
 const clock = { now: () => new Date('2026-11-18T15:00:00.000Z') };
 const LINK = { alias: 'loro', id: 'cliente-1' };
 

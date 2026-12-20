@@ -258,6 +258,8 @@ describe('previewAndEmit', () => {
       expect.objectContaining({ pdf: true }),
       expect.anything(),
       expect.anything(),
+      // Abre la base recién al corregir lo guardado con lo del PDF.
+      expect.any(Function),
     );
   });
 
@@ -272,6 +274,7 @@ describe('previewAndEmit', () => {
       expect.objectContaining({ pdf: false }),
       expect.anything(),
       expect.anything(),
+      expect.any(Function),
     );
   });
 
@@ -298,6 +301,8 @@ describe('previewAndEmit', () => {
       expect.objectContaining({ pdf: true }),
       expect.anything(),
       expect.anything(),
+      // Abre la base recién al corregir lo guardado con lo del PDF.
+      expect.any(Function),
     );
   });
 

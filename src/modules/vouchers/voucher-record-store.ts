@@ -112,6 +112,11 @@ export interface VoucherRecord extends VoucherNumber {
   readonly asociados?: readonly RecordAssociated[];
   readonly caeVencimiento?: string;
   readonly concepto?: number;
+  /**
+   * La que va en el PDF (una clave de `SALE_CONDITION_LABELS` o texto libre, como se escribió). Solo la tiene ARCLI: ARCA
+   * nunca la pisa.
+   */
+  readonly condicionVenta?: string;
   readonly cotizacion?: string;
   readonly cotizacionFecha?: string;
   /** Solo la tiene ARCLI: ARCA nunca la pisa. */
@@ -125,7 +130,10 @@ export interface VoucherRecord extends VoucherNumber {
   readonly documentos?: readonly RecordDocument[];
   readonly exentoCentavos?: number;
   readonly exportacion?: RecordExport;
-  /** Lo que no tiene columna, con espacio de nombres (`{ "wsfex": { "fechaPago": "2026-11-30" } }`). */
+  /**
+   * Lo que no tiene columna, con espacio de nombres (`{ "wsfex": { "fechaPago": "2026-11-30" } }`). El emisor de la
+   * config al emitir va en `arcli.emisor` (voucher-record-issuer.ts).
+   */
   readonly extras?: Readonly<Record<string, unknown>>;
   readonly items?: readonly RecordItem[];
   readonly ivaCentavos?: number;
@@ -306,6 +314,22 @@ export interface VoucherReceiver {
   readonly ultimo: ReceiverVoucher;
 }
 
+/**
+ * Lo que solo tiene ARCLI de un comprobante ya guardado, corregido después de emitir: el asistente pregunta lo del PDF
+ * después del CAE, y lo que quedó impreso gana sobre lo que se guardó al emitir. Cada campo sin indicar no se toca;
+ * `null` lo vacía. No es "completar desde ARCA" (`save`), que nunca pisa nada.
+ */
+export interface ArcliDataCorrection {
+  readonly condicionVenta?: string | null;
+  readonly descripcion?: string | null;
+  /** Solo en A/B/C: en la E lo informa ARCA, y no se toca. */
+  readonly receptorDomicilio?: string | null;
+  /** Solo en A/B/C: en la E lo informa ARCA, y no se toca. */
+  readonly receptorNombre?: string | null;
+  /** Claves de `extras` que reemplazan enteras a las que estaban (`arcli.emisor`); las demás quedan. */
+  readonly extras?: Readonly<Record<string, unknown>>;
+}
+
 /** Los errores de la base son `LocalDataError` (src/modules/local-data/local-data-error.ts). */
 export interface VoucherRecordStore {
   save(record: VoucherRecord): Promise<SaveOutcome>;
@@ -366,6 +390,15 @@ export interface VoucherRecordStore {
    * si quedó vinculado ahora; un CAE que no está, `false`. Es una escritura: devuelve lo que pasó además, como `save`.
    */
   linkClient(cae: string, clienteId: string): Promise<SaveSideEffects & { readonly linked: boolean }>;
+  /**
+   * Corrige lo que solo tiene ARCLI de un comprobante vigente (`ArcliDataCorrection`), con un evento `corregido` que
+   * guarda lo anterior. `corrected` dice si cambió algo: un CAE que no está, uno reemplazado o lo mismo que ya estaba,
+   * `false`, sin escribir (sin base no la crea). Es una escritura: devuelve lo que pasó además, como `save`.
+   */
+  correctArcliData(
+    cae: string,
+    correction: ArcliDataCorrection,
+  ): Promise<SaveSideEffects & { readonly corrected: boolean }>;
   /**
    * El último número que informó ARCA para ese tipo y punto de venta (`ultimos_numeros`), con la hora del reloj. Es
    * una escritura: devuelve lo que pasó además (`recovered`, `backupFailed`), como `save`.

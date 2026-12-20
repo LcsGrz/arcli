@@ -17,12 +17,19 @@ import { type DatabaseSpec, DEFAULT_BUSY_TIMEOUT_MS, toLocalDataError } from './
 import { inImmediateTransaction, latestVersion, type MigrationContext, type SqliteMigration } from './migrations';
 import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
 import { dailyBackup, readExistingDatabase } from './store-operations';
+import { correctionChanges, readCorrectable } from './voucher-record-correction';
 import { markIncompleteAfterLostTables } from './voucher-record-lost-tables';
 import { readLastNumbers, readPeriod, readPeriodBoundaries, readPeriodRecords } from './voucher-record-period';
 import { decodeRecord } from './voucher-record-read';
 import { readReceivers } from './voucher-record-receivers';
 import { completeRecord, insertRecord, RECORD_COLUMNS } from './voucher-record-rows';
-import { validateClientLink, validateLastNumber, validatePeriod, validateRecord } from './voucher-record-validation';
+import {
+  validateArcliCorrection,
+  validateClientLink,
+  validateLastNumber,
+  validatePeriod,
+  validateRecord,
+} from './voucher-record-validation';
 import { VOUCHERS_MIGRATIONS } from './vouchers-schema';
 import { withWriteRetry, type WriteRetryOptions } from './write-retry';
 
@@ -447,6 +454,43 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
       });
 
       return { ...effects, linked: result };
+    },
+
+    async correctArcliData(cae, correction) {
+      validateArcliCorrection(cae, correction);
+
+      // Como `linkClient`: sin base, sin ese CAE o sin nada distinto, no se escribe (ni se crea la base).
+      const before = await read((connection) => readCorrectable(connection, cae));
+
+      if (before === undefined || Object.keys(correctionChanges(before, correction).updates).length === 0) {
+        return { corrected: false };
+      }
+
+      const { effects, result } = await write((connection, saveContext) => {
+        // Otra vez adentro de la transacción: entre la lectura y acá pudo escribir otro proceso.
+        const row = readCorrectable(connection, cae);
+        const { changes, updates } =
+          row === undefined ? { changes: {}, updates: {} } : correctionChanges(row, correction);
+        const columns = Object.keys(updates);
+
+        if (columns.length === 0) {
+          return false;
+        }
+
+        const corrections = columns.map((column) => `${column} = :${column}`).join(', ');
+
+        connection.run(
+          `UPDATE comprobantes SET ${corrections}, actualizado_el = :ahora,
+            version_arcli_actualizado = :version, esquema_actualizado = :esquema
+          WHERE cae = :cae`,
+          { ...updates, ahora: saveContext.now, cae, esquema: saveContext.schema, version: saveContext.version },
+        );
+        addEvent(connection, saveContext, cae, 'corregido', { campos: changes });
+
+        return true;
+      });
+
+      return { ...effects, corrected: result };
     },
 
     async recordLastNumber(tipo, puntoVenta, numero) {

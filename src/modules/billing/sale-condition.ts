@@ -37,3 +37,16 @@ export function formatSaleCondition(value: string | undefined): string | undefin
 
   return isSaleConditionKey(key) ? SALE_CONDITION_LABELS[key] : trimmed;
 }
+
+/**
+ * La condición de venta de un comprobante: la de la entrada, o la de la config si no se escribió. `null` es "sin
+ * condición" (`--sin-condicion-venta`), aunque la config tenga una. Es la que se guarda al emitir y la que va en el PDF;
+ * en el asistente, la que se elige en las preguntas del PDF (después del CAE) corrige la guardada
+ * (voucher-record-correction.ts).
+ */
+export function resolveSaleCondition(
+  input: { readonly saleCondition?: string | null },
+  config: { readonly condicionVenta?: string },
+): string | undefined {
+  return input.saleCondition === null ? undefined : (input.saleCondition ?? config.condicionVenta);
+}

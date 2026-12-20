@@ -286,7 +286,8 @@ export function billingEmissionClosing(
         writeSavedClientUseNotices(results, clients);
       }
     },
-    generatePdf: (result, { input }, pdf, delivery) => offerPdf(runtime.config, { ...input, pdf }, result, delivery),
+    generatePdf: (result, { input }, pdf, delivery) =>
+      offerPdf(runtime.config, { ...input, pdf }, result, delivery, () => openLocalVoucherRecords(runtime)),
     pdf: options.pdf,
     receiver: (_result, { input }, written) => clientDataFromBillingInput(input, systemClock.now(), written),
     preview: options.preview,

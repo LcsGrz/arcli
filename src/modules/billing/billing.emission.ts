@@ -9,6 +9,7 @@ import {
 } from '../clients/client-to-save';
 import { describeSaveClientSkip } from '../clients/client-warnings.presenter';
 import { markSavedClientUse } from '../clients/saved-client-use';
+import type { ArcliConfig } from '../config/config.schemas';
 import { recordFromBillingEmission } from '../vouchers/voucher-record.mapping';
 import { createLocalRecorder, type LocalSaveReport, withLocalRecords } from '../vouchers/voucher-record-saving';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
@@ -21,6 +22,7 @@ import type { BillingCommandInput } from './billing.schemas';
 import { type BillingEmissionGateway, BillingService } from './billing.service';
 import type { BillingExecutionResult, BillingRuntime } from './billing.types.internal';
 import type { EmissionInterruption } from './emission-interruption';
+import { resolveSaleCondition } from './sale-condition';
 
 /** Un comprobante previsualizado, despues de preguntar (o no) si se emite. */
 export interface BillingDecidedItem extends BillingPreviewItem {
@@ -73,7 +75,11 @@ export interface EmitBillingOptions extends EmissionInterruption {
    * el próximo, y lo que pasó vuelve en `localRecord`. Un guardado que falla no cambia la emisión. Sin base, no se guarda.
    */
   readonly records?: VoucherRecordStore;
-  readonly runtime: BillingRuntime;
+  /**
+   * Con la config de la corrida: el emisor y la condición de venta por defecto, que van en el PDF y ARCA no tiene, se
+   * guardan con cada comprobante como estaban al emitir.
+   */
+  readonly runtime: BillingRuntime & { readonly config: Pick<ArcliConfig, 'condicionVenta' | 'emisor'> };
   readonly scope: BatchScope;
 }
 
@@ -124,8 +130,10 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
       const { cae } = result.response;
       const report = await recorder.save(() =>
         recordFromBillingEmission(result, {
+          condicionVenta: resolveSaleCondition(input, runtime.config),
           descripcion: input.pdfDescription,
           clienteId: input.savedClient?.id,
+          emisor: runtime.config.emisor,
           loteId,
           receptorDomicilio: input.receiverAddress,
           receptorNombre: input.receiverName,

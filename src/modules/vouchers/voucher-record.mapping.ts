@@ -3,6 +3,7 @@ import Big from 'big.js';
 import { arcaDateToIsoDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
 import { defined } from '../../lib/objects/defined';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
+import type { ArcliConfig } from '../config/config.schemas';
 import {
   DEFAULT_EXPORT_TYPE,
   DEFAULT_EXPORT_UNIT_CODE,
@@ -28,6 +29,7 @@ import {
   toCents,
   toSixDecimals,
 } from './voucher-record.values';
+import { issuerExtras } from './voucher-record-issuer';
 import type { RecordItem, VoucherRecord } from './voucher-record-store';
 
 /*
@@ -43,6 +45,11 @@ export interface RecordFromEmissionOptions {
   readonly loteId?: string;
   /** El cliente guardado al que se facturó (`--cliente`): su id. */
   readonly clienteId?: string;
+  /**
+   * El emisor de la config al emitir, que va en el PDF y ARCA no tiene: queda en `extras` (voucher-record-issuer.ts)
+   * para rehacer el PDF con lo de ese momento.
+   */
+  readonly emisor?: ArcliConfig['emisor'];
 }
 
 /**
@@ -50,6 +57,8 @@ export interface RecordFromEmissionOptions {
  * emitido queda con el detalle completo, después no se puede sumar.
  */
 export interface RecordFromBillingEmissionOptions extends RecordFromEmissionOptions {
+  /** La del PDF: la de la entrada o la de la config (`resolveSaleCondition`). */
+  readonly condicionVenta?: string;
   readonly descripcion?: string;
   /** Los renglones que ARCLI no manda a ARCA (`enviadoAArca: false`), para el PDF y "Repetir". */
   readonly items?: readonly RecordItem[];
@@ -93,6 +102,7 @@ export function recordFromBillingEmission(
     cae: response.cae,
     caeVencimiento: isoDate(response.caeVencimiento),
     concepto: payload.Concepto,
+    condicionVenta: text(options.condicionVenta?.trim()),
     cotizacion: toSixDecimals(payload.MonCotiz),
     detalleCompleto: true,
     documentos: emissionDocuments(
@@ -102,6 +112,7 @@ export function recordFromBillingEmission(
     ),
     descripcion: text(options.descripcion),
     exentoCentavos: toCents(payload.ImpOpEx),
+    extras: issuerExtras(options.emisor),
     fecha: arcaDateToIsoDate(payload.CbteFch),
     fuente: 'emitido',
     items: options.items?.map((item) => ({ ...item })),
@@ -149,6 +160,10 @@ export function recordFromExportEmission(
   const { payload, response } = result;
   const numero = response.arcaNumber ?? payload.Cbte_nro;
   const paymentDate = isoDate(payload.Fecha_pago);
+  const extras = {
+    ...issuerExtras(options.emisor),
+    ...(paymentDate === undefined ? {} : { wsfex: { fechaPago: paymentDate } }),
+  };
 
   if (result.dryRun || !response.cae) {
     return undefined;
@@ -178,7 +193,7 @@ export function recordFromExportEmission(
       permisoExistente: text(payload.Permiso_existente),
       tipoExpo: payload.Tipo_expo,
     }),
-    extras: paymentDate === undefined ? undefined : { wsfex: { fechaPago: paymentDate } },
+    extras: Object.keys(extras).length === 0 ? undefined : extras,
     fecha: arcaDateToIsoDate(payload.Fecha_cbte),
     fuente: 'emitido',
     items: payload.Items.Item.map((item) =>

@@ -1580,7 +1580,7 @@ describe('billing.service', () => {
       clock: systemClock,
       gateway,
       items: planBillingEmission([{ confirmed, index: 1, input, preview, warnings: [] }]),
-      runtime,
+      runtime: { ...runtime, config: { emisor: {} } },
       scope: { isBatch: false, total: 1 },
     });
   };

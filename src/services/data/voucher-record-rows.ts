@@ -69,6 +69,7 @@ export const SCALAR_COLUMNS: readonly ScalarColumn[] = [
   scalar('ivaCentavos', 'iva_centavos', 'int'),
   scalar('tributosCentavos', 'tributos_centavos', 'int'),
   scalar('descripcion', 'descripcion', 'text', 'arcli'),
+  scalar('condicionVenta', 'condicion_venta', 'text', 'arcli'),
   scalar('actividades', 'actividades', 'json'),
   scalar('loteId', 'lote_id', 'text', 'arcli'),
   scalar('clienteId', 'cliente_id', 'text', 'arcli'),

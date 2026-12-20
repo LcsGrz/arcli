@@ -16,7 +16,7 @@ import type { BillingExecutionResult, BillingGateway } from '../billing.types.in
 
 const CLIENT_CUIT = 30709965812;
 const runtime = {
-  config: { verificarFce: true },
+  config: { emisor: {}, verificarFce: true },
   cuit: 20111111112,
   environment: 'testing' as const,
   pointOfSale: 3,

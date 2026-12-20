@@ -130,7 +130,9 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
       await notifyEmitted(onEmitted, result, position);
 
       const { cae } = result.response;
-      const report = await recorder.save(() => recordFromExportEmission(result, { clienteId: input.savedClient?.id }));
+      const report = await recorder.save(() =>
+        recordFromExportEmission(result, { clienteId: input.savedClient?.id, emisor: runtime.config.emisor }),
+      );
 
       if (report) {
         reports.set(result, report);

@@ -19,7 +19,7 @@ import type { CliArcaRuntime } from '../../arca-runtime';
 import { resetEmittedInThisRun } from '../../emitted-vouchers';
 import { guardEmission, REPEATED_SIGNAL_MS, ResentSignalError } from '../../interruption';
 import { emitExportVoucher } from '../export.flow';
-import { chooseOne } from '../prompts';
+import { askText, chooseOne, chooseOrTypeStep } from '../prompts';
 import { type InteractiveSession, previewAndEmit } from '../session';
 
 /**
@@ -46,7 +46,49 @@ vi.mock('../../../services/data', async (original) => {
       data.store?.(options) ?? actual.openSqliteVoucherRecordStore(options),
   };
 });
-vi.mock('../prompts', () => ({ askTextStep: vi.fn(), chooseOne: vi.fn(), confirm: vi.fn() }));
+vi.mock('../prompts', () => ({
+  askText: vi.fn(),
+  askTextStep: vi.fn(),
+  chooseOne: vi.fn(),
+  chooseOrTypeStep: vi.fn(),
+  confirm: vi.fn(),
+}));
+/** Con `generated`, el PDF sale generado después de completar el emisor (sin el plugin de verdad). */
+const exportPdf = vi.hoisted(() => ({ generated: false }));
+
+vi.mock('../../commands/billing.command.pdf', async (original) => {
+  const actual = await original<typeof import('../../commands/billing.command.pdf')>();
+
+  return {
+    ...actual,
+    attachPdfs: async (...args: Parameters<typeof actual.attachPdfs>) => {
+      const [options] = args;
+
+      return exportPdf.generated
+        ? options.results.map((result) => ({ ...result, pdf: { path: '/x.pdf' } }))
+        : actual.attachPdfs(...args);
+    },
+  };
+});
+
+vi.mock('../../commands/export.command.pdf', async (original) => {
+  const actual = await original<typeof import('../../commands/export.command.pdf')>();
+
+  return {
+    ...actual,
+    attachExportPdf: async (...args: Parameters<typeof actual.attachExportPdf>) => {
+      const [result, options] = args;
+
+      if (!exportPdf.generated) {
+        return actual.attachExportPdf(...args);
+      }
+
+      await options.completeConfig?.(options.config);
+
+      return { ...result, pdf: { path: '/x.pdf' } };
+    },
+  };
+});
 // El comando equivalente sale con las comillas de la shell del SO: POSIX fijo para que el CI en Windows espere lo mismo.
 vi.mock('../../../lib/shell/shell-argument', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../lib/shell/shell-argument')>();
@@ -80,6 +122,7 @@ afterEach(async () => {
   // Otra emisión suelta lo que la anterior todavía escucha por el eco.
   await guardEmission({ json: true, onCut: () => undefined }, async () => ({ results: [] }));
   data.store = undefined;
+  exportPdf.generated = false;
   resetEmittedInThisRun();
   vi.restoreAllMocks();
   vi.mocked(chooseOne).mockReset();
@@ -193,6 +236,58 @@ describe('el asistente guarda lo que emite (LIBRO-1 PR 2)', () => {
     await expect(emitExportVoucher(createSession(), exportGateway(), EXPORT_INVOICE)).resolves.toBe(true);
 
     expect(await stored(CAE)).toMatchObject({ fuente: 'emitido', receptorNombre: 'ACME LLC', servicio: 'wsfex' });
+  });
+
+  // Lo del PDF se pregunta después del CAE: lo elegido ahí (condición de venta, emisor "solo esta vez") gana sobre lo
+  // guardado al emitir.
+  it('A, B y C con PDF: la condición de venta elegida y el emisor completado en el PDF quedan guardados', async () => {
+    exportPdf.generated = true;
+    vi.mocked(chooseOne).mockResolvedValue('emitir-con-pdf');
+    vi.mocked(chooseOrTypeStep).mockResolvedValue('transferencia');
+    vi.mocked(askText)
+      .mockResolvedValueOnce('Horas de diciembre')
+      .mockResolvedValueOnce('Ana Ficticia')
+      .mockResolvedValueOnce('')
+      .mockResolvedValueOnce('Empresa de Prueba SA')
+      .mockResolvedValueOnce('Calle 123, Ciudad')
+      .mockResolvedValueOnce('1/03/2020');
+
+    await expect(previewAndEmit(createSession(), { ...INVOICE, saleCondition: 'cheque' })).resolves.toBe(true);
+
+    const saved = await stored(CAE);
+
+    expect(saved).toMatchObject({
+      condicionVenta: 'transferencia',
+      descripcion: 'Horas de diciembre',
+      extras: {
+        'arcli.emisor': {
+          domicilio: 'Calle 123, Ciudad',
+          inicioActividades: '2020-03-01',
+          razonSocial: 'Empresa de Prueba SA',
+        },
+      },
+      receptorNombre: 'Ana Ficticia',
+    });
+    expect(saved).not.toHaveProperty('receptorDomicilio');
+  });
+
+  // El emisor se pregunta en el PDF, después del CAE: lo completado "solo esta vez" corrige lo guardado al emitir.
+  it('la E con el emisor completado en el PDF: queda guardado el que usó el PDF', async () => {
+    exportPdf.generated = true;
+    vi.mocked(askText)
+      .mockResolvedValueOnce('Empresa de Prueba SA')
+      .mockResolvedValueOnce('Calle 123, Ciudad')
+      .mockResolvedValueOnce('1/03/2020');
+
+    await expect(emitExportVoucher(createSession(), exportGateway(), EXPORT_INVOICE)).resolves.toBe(true);
+
+    expect((await stored(CAE))?.extras).toMatchObject({
+      'arcli.emisor': {
+        domicilio: 'Calle 123, Ciudad',
+        inicioActividades: '2020-03-01',
+        razonSocial: 'Empresa de Prueba SA',
+      },
+    });
   });
 
   it('si la base falla, sigue autorizado, se ve el CAE y se avisa que no lo repita', async () => {

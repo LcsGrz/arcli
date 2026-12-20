@@ -21,7 +21,12 @@ interface Interruption {
   readonly shouldStop?: () => boolean;
 }
 
-const runtime = { config: { verificarFce: false }, cuit: 20111111112, environment: 'testing' as const, pointOfSale: 3 };
+const runtime = {
+  config: { emisor: {}, verificarFce: false },
+  cuit: 20111111112,
+  environment: 'testing' as const,
+  pointOfSale: 3,
+};
 const clock = { now: () => new Date('2026-11-18T15:00:00.000Z') };
 
 /** Emite un lote de facturas C con un ARCA que anota en `calls`; las de `previews` quedan sin emitir. */

@@ -38,6 +38,7 @@ import { fieldLens } from '../../modules/interactive/steps/lens';
 import { BACK, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import { localSaveOfExport } from '../../modules/local-data/local-save.presenter';
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
+import { exportPdfCorrection } from '../../modules/vouchers/voucher-record-correction';
 import { systemClock } from '../../services/time/system-clock';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { isOutputLost } from '../closed-output';
@@ -87,7 +88,7 @@ import {
 } from './export-saved-client';
 import { withFinalizeNotice } from './finalize-notice';
 import { exportExchangeRateLoader } from './official-exchange-rate';
-import { completeIssuer } from './pdf.flow';
+import { completeIssuer, type CorrectableRecords, correctRecordAfterPdf } from './pdf.flow';
 import { type ChosenExportPointOfSale, withExportPointOfSale } from './point-of-sale';
 import { askTextStep, chooseOrTypeStep, chooseStep, isPromptCancellation } from './prompts';
 import { offerSavingClient } from './save-client.flow';
@@ -505,13 +506,21 @@ async function offerExportPdf(
   input: ExportVoucherInput,
   result: ExportExecutionResult,
   delivery: DeliveryInterruption,
+  records?: CorrectableRecords,
 ): Promise<void> {
+  // El emisor que usó el PDF: el de la config con lo que se completó "solo esta vez".
+  let used = config;
+
   try {
     const withPdf = await attachExportPdf(
       result,
       {
         // Ya cortado no se pregunta: el PDF sale como cortado antes de generarse.
-        completeConfig: async (current) => (await delivery.whileAsking(() => completeIssuer(current))) ?? current,
+        completeConfig: async (current) => {
+          used = (await delivery.whileAsking(() => completeIssuer(current))) ?? current;
+
+          return used;
+        },
         config,
         input,
         interactive: true,
@@ -523,6 +532,14 @@ async function offerExportPdf(
 
     if (withPdf.pdf) {
       writeTerminalOutput(formatPdfOutcomeAsText(withPdf.pdf));
+    }
+
+    if (withPdf.pdf && 'path' in withPdf.pdf) {
+      await correctRecordAfterPdf(
+        records,
+        { cae: result.response.cae, environment: result.environment, localRecord: result.localRecord },
+        exportPdfCorrection(used),
+      );
     }
   } catch (error) {
     if (!isPromptCancellation(error)) {
@@ -597,7 +614,7 @@ export async function emitExportVoucher(
       localSave: localSaveOfExport,
       notices: (results) => writeSavedClientUseNotices(results, clients),
       generatePdf: (result, _previewed, pdf, delivery) =>
-        offerExportPdf(runtime.config, { ...input, pdf }, result, delivery),
+        offerExportPdf(runtime.config, { ...input, pdf }, result, delivery, () => openLocalVoucherRecords(runtime)),
       pdf: input.pdf,
       preview: async () => {
         const before = timeouts?.log().length ?? 0;

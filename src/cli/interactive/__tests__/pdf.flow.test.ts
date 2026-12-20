@@ -5,12 +5,15 @@ import type { BillingExecutionResult } from '../../../modules/billing/billing.ty
 import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
 import type { ArcliConfig } from '../../../modules/config/config.schemas';
 import { BACK } from '../../../modules/interactive/wizard';
+import { LocalDataError } from '../../../modules/local-data/local-data-error';
+import { fakeVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { writeTerminalOutput } from '../../../ui';
 import { outputState } from '../../closed-output';
 import { writePdfOutcomes } from '../../commands/billing.command.output';
 import { attachPdfs } from '../../commands/billing.command.pdf';
 import { describeEmittedInThisRun, resetEmittedInThisRun } from '../../emitted-vouchers';
 import type { DeliveryInterruption } from '../../interruption';
+import { writeLocalDataNotices } from '../../local-records';
 import { offerPdf } from '../pdf.flow';
 import { askText, confirm } from '../prompts';
 
@@ -43,6 +46,7 @@ vi.mock('../../commands/billing.command.pdf', () => ({
   interruptiblePdfSteps: vi.fn(() => ({})),
 }));
 vi.mock('../../commands/billing.command.output', () => ({ writePdfOutcomes: vi.fn() }));
+vi.mock('../../local-records', () => ({ writeLocalDataNotices: vi.fn() }));
 
 const setValue = vi.fn();
 
@@ -459,5 +463,89 @@ describe('offerPdf: la condición de venta de una lista donde también se escrib
 
   it('con una de la lista guardada arranca marcada: Enter la deja', async () => {
     expect(await saleConditionAfter('', { ...CONFIG, condicionVenta: 'cuenta-corriente' })).toBe('cuenta-corriente');
+  });
+});
+
+/*
+ * El asistente pregunta lo del PDF después del CAE, con el comprobante ya guardado: con el PDF generado, lo que quedó
+ * impreso corrige lo guardado (emisor completado, condición de venta, descripción y receptor).
+ */
+describe('offerPdf corrige lo guardado con lo que usó el PDF', () => {
+  const saved = { ...result, localRecord: { kind: 'saved' } } as BillingExecutionResult;
+  const generated = () =>
+    attachPdfsMock.mockImplementationOnce(async ({ results }) =>
+      results.map((one) => ({ ...one, pdf: { path: '/x.pdf' } })),
+    );
+
+  it('config sin emisor, completado "solo esta vez": queda guardado el emisor que usó el PDF', async () => {
+    const records = fakeVoucherRecordStore();
+
+    generated();
+    askTextMock
+      .mockResolvedValueOnce('')
+      .mockResolvedValueOnce('')
+      .mockResolvedValueOnce('')
+      .mockResolvedValueOnce('Empresa de Prueba SA')
+      .mockResolvedValueOnce('Calle 123, Ciudad')
+      .mockResolvedValueOnce('1/03/2020');
+    confirmMock.mockResolvedValueOnce(false);
+
+    await offerPdf({ ...CONFIG, emisor: {}, pdf: 'nunca' }, { ...input, pdf: true }, saved, DELIVERY, () => records);
+
+    expect(setValue).not.toHaveBeenCalled();
+    expect(records.corrections).toEqual([
+      {
+        cae: '76123456789012',
+        correction: expect.objectContaining({
+          extras: {
+            'arcli.emisor': {
+              domicilio: 'Calle 123, Ciudad',
+              inicioActividades: '2020-03-01',
+              razonSocial: 'Empresa de Prueba SA',
+            },
+          },
+        }),
+      },
+    ]);
+  });
+
+  it('la habitual del cliente era cheque y en el PDF se eligió transferencia: queda transferencia', async () => {
+    const records = fakeVoucherRecordStore();
+
+    generated();
+    script = createScript([[/^Condición de venta/, 'Transferencia Bancaria']]);
+    askTextMock.mockResolvedValueOnce('Horas').mockResolvedValueOnce('Ana Ficticia').mockResolvedValueOnce('Calle 9');
+
+    await offerPdf(CONFIG, { ...input, pdf: true, saleCondition: 'cheque' }, saved, DELIVERY, () => records);
+
+    expect(records.corrections[0]?.correction).toMatchObject({
+      condicionVenta: 'transferencia',
+      descripcion: 'Horas',
+      receptorDomicilio: 'Calle 9',
+      receptorNombre: 'Ana Ficticia',
+    });
+  });
+
+  it('sin PDF generado o sin el comprobante guardado no corrige; si la base falla, avisa', async () => {
+    const records = fakeVoucherRecordStore();
+
+    askTextMock.mockResolvedValue('');
+    await offerPdf(CONFIG, { ...input, pdf: true }, saved, DELIVERY, () => records);
+    generated();
+    await offerPdf(CONFIG, { ...input, pdf: true }, result, DELIVERY, () => records);
+
+    expect(records.corrections).toEqual([]);
+
+    generated();
+    await offerPdf(CONFIG, { ...input, pdf: true }, saved, DELIVERY, () => ({
+      correctArcliData: async () => {
+        throw new LocalDataError('locked', 'tomada');
+      },
+    }));
+
+    expect(vi.mocked(writeLocalDataNotices)).toHaveBeenLastCalledWith([
+      { text: expect.stringContaining('lo que escribiste para él no se pudo guardar') },
+    ]);
+    askTextMock.mockReset();
   });
 });
