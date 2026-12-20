@@ -338,7 +338,6 @@ export interface VoucherRecordStore {
    * uno es inválido o falla, no queda ninguno.
    */
   saveAll(records: readonly VoucherRecord[]): Promise<readonly SaveOutcome[]>;
-  findByCae(cae: string): Promise<StoredVoucherRecord | undefined>;
   /** Solo entre los que no fueron reemplazados. */
   findByNumber(number: VoucherNumber): Promise<StoredVoucherRecord | undefined>;
   /** Una sola lectura: los vigentes de esos números (los que no están no vienen, sin un orden fijo). */
@@ -367,21 +366,14 @@ export interface VoucherRecordStore {
    */
   listReceivers(): Promise<readonly VoucherReceiver[]>;
   /**
-   * Los vigentes con fecha entre `desde` y `hasta` (`YYYY-MM-DD`, los dos incluidos), con su detalle, por tipo, punto
-   * de venta y número (el Libro IVA Digital de un mes). Vienen todos, también los que no tienen el detalle completo.
-   * Un período inválido o al revés es un error de entrada.
-   */
-  findByPeriod(desde: string, hasta: string): Promise<readonly StoredVoucherRecord[]>;
-  /**
-   * Una sola lectura: cada tipo y punto de venta con algún vigente guardado, por tipo y punto de venta, con el último
-   * antes de `desde` y el primero después de `hasta` (los bordes del Libro IVA Digital). Los del período no son vecinos.
-   */
-  findPeriodBoundaries(desde: string, hasta: string): Promise<readonly PeriodBoundary[]>;
-  /** Lo que se anotó con `recordLastNumber`, por tipo y punto de venta. */
-  lastNumbers(): Promise<readonly LastNumber[]>;
-  /**
-   * `findByPeriod`, `findPeriodBoundaries` y `lastNumbers` en una sola lectura, que ve la base como estaba en un
-   * momento: otro proceso no puede guardar en el medio. Es la que usa el Libro IVA. Sin base, las tres listas vacías.
+   * Lo que usa el Libro IVA Digital de un mes, en una sola lectura que ve la base como estaba en un momento (otro
+   * proceso no puede guardar en el medio). Sin base, las tres listas vacías. Un período inválido o al revés es un
+   * error de entrada.
+   * - `records`: los vigentes con fecha entre `desde` y `hasta` (`YYYY-MM-DD`, los dos incluidos), con su detalle, por
+   *   tipo, punto de venta y número. Vienen todos, también los que no tienen el detalle completo.
+   * - `boundaries`: cada tipo y punto de venta con algún vigente guardado, por tipo y punto de venta, con el último
+   *   antes de `desde` y el primero después de `hasta`. Los del período no son vecinos.
+   * - `lastNumbers`: lo que se anotó con `recordLastNumber`, por tipo y punto de venta.
    */
   readPeriod(desde: string, hasta: string): Promise<VoucherPeriod>;
   /**

@@ -373,7 +373,7 @@ const READ_TEXTS: Partial<Record<LocalDataErrorReason, string>> = {
 };
 
 /** Los que leen la base, por si uno se usa en lugar de otro. */
-const READS = ['findByCae', 'findByNumber', 'findByNumbers'] as const;
+const READS = ['findByNumber', 'findByNumbers'] as const;
 
 beforeEach(() => {
   log.length = 0;

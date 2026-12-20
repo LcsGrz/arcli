@@ -39,10 +39,6 @@ function readPeriodRecordsInTransaction(
   return decodeRecords(connection, rows, `cae IN (SELECT cae FROM comprobantes WHERE ${IN_PERIOD})`, { desde, hasta });
 }
 
-export function readPeriodRecords(connection: SqliteConnection, desde: string, hasta: string): StoredVoucherRecord[] {
-  return inReadTransaction(connection, () => readPeriodRecordsInTransaction(connection, desde, hasta));
-}
-
 /**
  * Por tipo y punto de venta, el número más alto antes del período y el más bajo después, y la fecha de cada uno (del
  * vigente con ese número: el número es único entre los vigentes). Se elige por número y no por fecha porque el control
@@ -84,7 +80,7 @@ function neighbor(
   return numero === undefined || fecha === undefined ? undefined : { fecha, numero };
 }
 
-export function readPeriodBoundaries(connection: SqliteConnection, desde: string, hasta: string): PeriodBoundary[] {
+function readPeriodBoundaries(connection: SqliteConnection, desde: string, hasta: string): PeriodBoundary[] {
   return connection.all(BOUNDARIES_SQL, { desde, hasta }).map((row) => {
     const previous = neighbor(row, 'anterior');
     const next = neighbor(row, 'siguiente');
@@ -98,7 +94,7 @@ export function readPeriodBoundaries(connection: SqliteConnection, desde: string
   });
 }
 
-export function readLastNumbers(connection: SqliteConnection): LastNumber[] {
+function readLastNumbers(connection: SqliteConnection): LastNumber[] {
   return connection
     .all('SELECT tipo_arca, punto_venta, numero, consultado_el FROM ultimos_numeros ORDER BY tipo_arca, punto_venta')
     .map((row) => {
