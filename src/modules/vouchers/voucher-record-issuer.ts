@@ -1,7 +1,7 @@
 import { arcaDateToIsoDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
+import { defined } from '../../lib/objects/defined';
 import { type ArcliConfig, arcliConfigSchema } from '../config/config.schemas';
 
-import { defined } from './voucher-record.values';
 import type { VoucherRecord } from './voucher-record-store';
 
 /*
