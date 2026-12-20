@@ -5,14 +5,15 @@ import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { escapedLikeMacTerminal } from '../../../testing/dropped-paths';
-import { pathInput } from '../path-input';
+import { pathInput, suggestionRow } from '../path-input';
 
 import { VirtualTerminal } from './virtual-terminal';
 
 /*
  * El campo para elegir el archivo de "Cargar un archivo" (decisión del 10/12): un solo campo donde se
  * pega o se arrastra la ruta (como la carpeta del Libro IVA, con `normalizeDroppedPath`) y que, escribiendo desde la
- * carpeta personal, sugiere carpetas y archivos .json y completa con Tab.
+ * carpeta personal, sugiere carpetas y archivos (los .json primero y de otro color) y completa con Tab, que solo
+ * completa carpetas y .json. Con ↑↓ se elige una pista.
  *
  * Corre el campo de verdad, con las teclas por `input` y lo dibujado en una terminal virtual, como `text-input.test.ts`.
  * La carpeta personal es una carpeta temporal del test.
@@ -33,6 +34,8 @@ vi.mock('node:os', async (importOriginal) => {
 
 const ENTER = '\r';
 const TAB = '\t';
+const UP = '\u001B[A';
+const DOWN = '\u001B[B';
 
 const tick = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -57,7 +60,7 @@ afterEach(() => {
  * Abre el campo, escribe `keys` (cada una por separado) y devuelve lo que se veía después de cada una (el primero, al
  * abrir) y la respuesta. Si después de las teclas el campo sigue abierto, no espera: `answer` queda `undefined`.
  */
-async function run(keys: readonly string[]) {
+async function run(keys: readonly string[], validate?: (path: string) => string | true) {
   const input = new PassThrough();
   const output = Object.assign(new PassThrough(), { columns: 80, rows: 24 });
   const terminal = new VirtualTerminal(80, 24);
@@ -65,9 +68,10 @@ async function run(keys: readonly string[]) {
 
   output.on('data', (chunk: Buffer) => terminal.write(chunk.toString()));
 
-  const answer = pathInput({ extensions: ['.json'], message: '¿Qué archivo cargamos?' }, { input, output }).then(
-    (value) => ({ value }),
-  );
+  const answer = pathInput(
+    { extensions: ['.json'], message: '¿Qué archivo cargamos?', validate },
+    { input, output },
+  ).then((value) => ({ value }));
 
   await tick();
   frames.push(terminal.screen().join('\n'));
@@ -87,14 +91,14 @@ async function run(keys: readonly string[]) {
 const folderRow = (name: string) => new RegExp(`${name}[\\\\/]`);
 
 describe('el campo de la ruta', () => {
-  it('al abrir sugiere las carpetas y los .json de la carpeta personal, sin otros archivos ni ocultos', async () => {
+  it('al abrir sugiere las carpetas y los archivos de la carpeta personal, sin los ocultos', async () => {
     const { frames } = await run([]);
     const opened = frames[0] ?? '';
 
     expect(opened).toMatch(folderRow('Descargas'));
     expect(opened).toMatch(folderRow('Documentos'));
     expect(opened).toContain('lote-facturas.json');
-    expect(opened).not.toContain('notas.txt');
+    expect(opened).toContain('notas.txt');
     expect(opened).not.toContain('.oculta');
   });
 
@@ -105,7 +109,7 @@ describe('el campo de la ruta', () => {
     expect(completed).toMatch(/Documentos[\\/]/);
     expect(completed).toMatch(folderRow('Facturas 2026'));
     expect(completed).toContain('lote.json');
-    expect(completed).not.toContain('otro.txt');
+    expect(completed).toContain('otro.txt');
     expect(completed).not.toMatch(folderRow('Descargas'));
   });
 
@@ -147,4 +151,142 @@ describe('el campo de la ruta', () => {
       expect(answer).toBe(target);
     },
   );
+
+  it('deja una línea en blanco arriba y otra abajo de la lista de pistas', async () => {
+    const { frames } = await run([]);
+    const lines = (frames[0] ?? '').split('\n');
+    const first = lines.findIndex((line) => /Descargas[\\/]/.test(line));
+    const last = lines.findIndex((line) => line.includes('notas.txt'));
+
+    expect(lines[first - 1]?.trim()).toBe('');
+    expect(lines[last + 1]?.trim()).toBe('');
+    expect(lines[last + 2]).toContain('[tab] para completar');
+  });
+
+  it('Tab solo completa carpetas y archivos del formato', async () => {
+    writeFileSync(join(home.path, 'lote.txt'), '');
+
+    const { answer } = await run(['lote', TAB, ENTER]);
+
+    expect(answer).toBe(join(home.path, 'lote-facturas.json'));
+  });
+
+  describe('elegir con las flechas', () => {
+    it('↓ marca la primera pista y Enter en una carpeta entra a ella, sin elegirla', async () => {
+      const { answer, frames } = await run([DOWN, ENTER]);
+      const inside = frames.at(-1) ?? '';
+
+      expect(frames.at(-2)).toMatch(/❯ Descargas[\\/]|> Descargas[\\/]/);
+      expect(answer).toBeUndefined();
+      expect(inside).toMatch(/Descargas[\\/]/);
+      expect(inside).not.toMatch(folderRow('Documentos'));
+    });
+
+    it('con ↓ hasta un archivo, Enter lo elige', async () => {
+      const { answer } = await run([DOWN, DOWN, DOWN, ENTER]);
+
+      expect(answer).toBe(join(home.path, 'lote-facturas.json'));
+    });
+
+    it('↑ sin nada marcado va a la última pista y ↓ desde la última vuelve a no marcar ninguna', async () => {
+      const { answer, frames } = await run([UP]);
+
+      expect(frames.at(-1)).toMatch(/(❯|>) notas\.txt/);
+
+      const back = await run([UP, DOWN]);
+
+      expect(back.frames.at(-1)).not.toMatch(/(❯|>) \S/);
+      expect(answer).toBeUndefined();
+    });
+
+    it('escribir suelta la marca y Enter usa lo escrito', async () => {
+      const { answer } = await run([DOWN, DOWN, DOWN, 'Documentos/lote.json', ENTER]);
+
+      expect(answer).toBe(join(home.path, 'Documentos', 'lote.json'));
+    });
+
+    it('las flechas no tocan lo escrito', async () => {
+      const { frames } = await run(['Doc', DOWN, UP]);
+
+      expect((frames.at(-1) ?? '').split('\n')[0]).toMatch(/Doc$/);
+    });
+
+    it('la lista no cambia de alto al moverse con más de 8 pistas', async () => {
+      for (let index = 0; index < 12; index += 1) {
+        writeFileSync(join(home.path, `serie-${String(index).padStart(2, '0')}.json`), '[]');
+      }
+
+      const { frames } = await run(['serie', DOWN, DOWN, DOWN, DOWN, DOWN, DOWN]);
+      const heights = frames
+        .slice(1)
+        .map((frame) => frame.split('\n').findIndex((line) => line.includes('[tab] para completar')));
+
+      expect(new Set(heights).size).toBe(1);
+    });
+
+    it('el historial de readline no pisa lo escrito', async () => {
+      const BACKSPACE = '\u007F';
+      const { frames } = await run(['x', ENTER, BACKSPACE, 'Doc', UP], () => 'No existe.');
+
+      expect((frames.at(-1) ?? '').split('\n')[0]).toMatch(/Doc$/);
+    });
+
+    it('Enter sobre un archivo marcado que no valida muestra el error y deja la ruta escrita', async () => {
+      const input = new PassThrough();
+      const output = Object.assign(new PassThrough(), { columns: 80, rows: 24 });
+      const terminal = new VirtualTerminal(80, 24);
+
+      output.on('data', (chunk: Buffer) => terminal.write(chunk.toString()));
+      void pathInput(
+        { extensions: ['.json'], message: '¿Qué archivo?', validate: () => 'No es un JSON.' },
+        { input, output },
+      );
+      await tick();
+
+      for (const key of [UP, ENTER]) {
+        input.write(key);
+        await tick();
+      }
+
+      const screen = terminal.screen().join('\n');
+
+      expect(screen).toContain('No es un JSON.');
+      expect(terminal.screen()[0]).toContain('notas.txt');
+    });
+  });
+});
+
+describe('los colores de las pistas', () => {
+  const saved = { force: process.env.FORCE_COLOR, none: process.env.NO_COLOR };
+
+  afterEach(() => {
+    for (const [key, value] of [
+      ['FORCE_COLOR', saved.force],
+      ['NO_COLOR', saved.none],
+    ] as const) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  it('una carpeta, un archivo del formato y otro archivo se ven en tres colores distintos', () => {
+    delete process.env.NO_COLOR;
+    process.env.FORCE_COLOR = '1';
+
+    const folder = suggestionRow({ folder: true, name: 'Descargas', valid: false });
+    const valid = suggestionRow({ folder: false, name: 'lote.json', valid: true });
+    const other = suggestionRow({ folder: false, name: 'notas.txt', valid: false });
+    // eslint-disable-next-line no-control-regex
+    const opening = (row: string) => /^(?:\u001B\[[\d;]*m)+/.exec(row)?.[0];
+
+    expect(new Set([opening(folder), opening(valid), opening(other)]).size).toBe(3);
+  });
+
+  it('sin color, las carpetas se reconocen por la barra del final', () => {
+    delete process.env.FORCE_COLOR;
+    process.env.NO_COLOR = '1';
+
+    expect(suggestionRow({ folder: true, name: 'Descargas', valid: false })).toMatch(/^Descargas[\\/]$/);
+    expect(suggestionRow({ folder: false, name: 'lote.json', valid: true })).toBe('lote.json');
+  });
 });

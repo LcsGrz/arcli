@@ -1,16 +1,29 @@
-import { createPrompt, isEnterKey, isTabKey, makeTheme, useKeypress, usePrefix, useState } from '@inquirer/core';
+import {
+  createPrompt,
+  isDownKey,
+  isEnterKey,
+  isTabKey,
+  isUpKey,
+  makeTheme,
+  useKeypress,
+  usePrefix,
+  useState,
+} from '@inquirer/core';
 import { type Dirent, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 
 import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
-import { bold, colorize, scrollHint, uiSymbol } from '../../ui';
+import { bold, colorize, pointerRow, scrollWindow, uiSymbol, withScrollHints } from '../../ui';
 
 /** Las sugerencias que se ven a la vez debajo del campo; el resto, con "↓ N más" (`scrollHint`). */
 const MAX_SUGGESTIONS = 8;
 
 export interface PathInputConfig {
-  /** Las extensiones de archivo que se sugieren, con el punto (`.json`). Las carpetas se sugieren siempre. */
+  /**
+   * Las extensiones de los archivos que lee quien abre el campo, con el punto (`.json`): van primero y en otro color, y
+   * son los únicos que Tab completa. Se sugieren también los demás archivos y siempre las carpetas.
+   */
   readonly extensions: readonly string[];
   /** Lo que hace Esc, para la linea de teclas ("volver"): lo ataja quien abre el campo. Sin esto, no se nombra. */
   readonly escapeLabel?: string;
@@ -85,11 +98,13 @@ function isFile(folder: string, entry: Dirent): boolean {
 interface Suggestion {
   readonly folder: boolean;
   readonly name: string;
+  /** Un archivo con una de las extensiones que lee el campo; las carpetas no. */
+  readonly valid: boolean;
 }
 
 /**
- * Lo que hay en la carpeta de lo escrito y empieza igual (sin distinguir mayúsculas): las carpetas primero y después
- * los archivos con una de `extensions`, sin los ocultos. Una carpeta que no existe o no se puede leer no sugiere nada.
+ * Lo que hay en la carpeta de lo escrito y empieza igual (sin distinguir mayúsculas): las carpetas primero, después
+ * los archivos con una de `extensions` y al final los demás, sin los ocultos. Una carpeta que no existe o no se puede leer no sugiere nada.
  */
 function listSuggestions(value: string, extensions: readonly string[]): Suggestion[] {
   const { folderText, start } = splitTyped(value);
@@ -111,16 +126,25 @@ function listSuggestions(value: string, extensions: readonly string[]): Suggesti
     }
 
     if (isFolder(folder, entry)) {
-      return [{ folder: true, name: entry.name }];
+      return [{ folder: true, name: entry.name, valid: false }];
     }
 
-    return extensions.some((extension) => lower.endsWith(extension.toLowerCase())) && isFile(folder, entry)
-      ? [{ folder: false, name: entry.name }]
+    return isFile(folder, entry)
+      ? [
+          {
+            folder: false,
+            name: entry.name,
+            valid: extensions.some((extension) => lower.endsWith(extension.toLowerCase())),
+          },
+        ]
       : [];
   });
 
   return suggestions.sort(
-    (left, right) => Number(right.folder) - Number(left.folder) || left.name.localeCompare(right.name, 'es'),
+    (left, right) =>
+      Number(right.folder) - Number(left.folder) ||
+      Number(right.valid) - Number(left.valid) ||
+      left.name.localeCompare(right.name, 'es'),
   );
 }
 
@@ -159,21 +183,50 @@ function completeTyped(value: string, suggestions: readonly Suggestion[]): strin
   return shared.length > start.length ? `${folderText}${shared}` : value;
 }
 
-/** Una sugerencia: las carpetas con la barra al final, en negrita, como en una terminal. */
-function suggestionRow({ folder, name }: Suggestion): string {
-  return folder ? bold(`${name}${sep}`) : name;
+/** Lo que queda escrito al elegir una pista: la carpeta, con la barra para seguir adentro. */
+function suggestionText(value: string, { folder, name }: Suggestion): string {
+  return `${splitTyped(value).folderText}${name}${folder ? sep : ''}`;
 }
 
-function suggestionRows(suggestions: readonly Suggestion[]): string[] {
-  const shown = suggestions.slice(0, MAX_SUGGESTIONS).map((suggestion) => `  ${suggestionRow(suggestion)}`);
-  const hidden = suggestions.length - MAX_SUGGESTIONS;
+/**
+ * Una pista en tres colores: las carpetas en `info` y negrita, con la barra al final (que las distingue sin color),
+ * los archivos del formato que lee el campo en `success` y los demás atenuados.
+ *
+ * @internal Exportado para los tests.
+ */
+export function suggestionRow({ folder, name, valid }: Suggestion): string {
+  if (folder) {
+    return bold(colorize(`${name}${sep}`, 'info'));
+  }
 
-  return hidden > 0 ? [...shown, scrollHint('below', hidden)] : shown;
+  return colorize(name, valid ? 'success' : 'muted');
+}
+
+/**
+ * Las pistas visibles, con la marcada en el medio de la página (`scrollWindow`) y una línea en blanco arriba y abajo
+ * que las separa del campo y de las teclas.
+ */
+function suggestionRows(suggestions: readonly Suggestion[], selected: number): string[] {
+  if (suggestions.length === 0) {
+    return [];
+  }
+
+  const window = scrollWindow(suggestions.length, Math.max(selected, 0), MAX_SUGGESTIONS);
+  const shown = suggestions
+    .slice(window.start, window.end)
+    .map((suggestion, index) => pointerRow(suggestionRow(suggestion), window.start + index === selected, bold));
+
+  // Los avisos de arriba y abajo quedan en blanco sin nada oculto: la lista no cambia de alto al moverse.
+  return ['', ...withScrollHints(window, { above: window.start, below: suggestions.length - window.end }, shown), ''];
 }
 
 /** Las teclas, en una linea `muted` debajo, como el "[esc] para volver" de las preguntas de texto. */
-function keysLine(escapeLabel: string | undefined): string {
-  const keys = ['[tab] para completar', ...(escapeLabel ? [`[esc] para ${escapeLabel}`] : [])];
+function keysLine(escapeLabel: string | undefined, hasSuggestions: boolean): string {
+  const keys = [
+    ...(hasSuggestions ? [`[${uiSymbol('keysMove')}] para mover`, '[enter] para elegir'] : []),
+    '[tab] para completar',
+    ...(escapeLabel ? [`[esc] para ${escapeLabel}`] : []),
+  ];
 
   return colorize(keys.join(` ${uiSymbol('separator')} `), 'muted');
 }
@@ -181,7 +234,8 @@ function keysLine(escapeLabel: string | undefined): string {
 /**
  * El campo de una ruta: se escribe, se pega o se arrastra el archivo a la terminal (con comillas o espacios
  * escapados, `normalizeDroppedPath`). Lo relativo es desde la carpeta personal, donde arranca: debajo sugiere las
- * carpetas y los archivos con una de `extensions` de la carpeta de lo escrito, sin los ocultos, y Tab completa.
+ * carpetas y los archivos de la carpeta de lo escrito (los de `extensions` primero), sin los ocultos, y Tab completa.
+ * Con ↑↓ se marca una pista: Enter entra a la carpeta o elige el archivo; escribir suelta la marca.
  * Devuelve la ruta absoluta. Como `textInput`, la validación es sincrona y su error se ve debajo del campo.
  */
 export const pathInput = createPrompt((config: PathInputConfig, done: (value: string) => void) => {
@@ -189,6 +243,8 @@ export const pathInput = createPrompt((config: PathInputConfig, done: (value: st
   const [status, setStatus] = useState<'done' | 'idle'>('idle');
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
+  // La pista marcada con las flechas; -1, ninguna (Enter usa lo escrito).
+  const [selected, setSelected] = useState(-1);
   const prefix = usePrefix({ status, theme });
   const suggestions = status === 'idle' ? listSuggestions(value, config.extensions) : [];
 
@@ -197,35 +253,66 @@ export const pathInput = createPrompt((config: PathInputConfig, done: (value: st
       return;
     }
 
-    if (isEnterKey(key)) {
-      if (!value.trim()) {
+    const chosen = suggestions[selected];
+
+    if (isEnterKey(key) && chosen?.folder) {
+      // Entra a la carpeta: readline ya vacio la linea y queda la ruta de la carpeta.
+      const inside = suggestionText(value, chosen);
+
+      rl.clearLine(0);
+      rl.write(inside);
+      setValue(inside);
+      setSelected(-1);
+      setError(undefined);
+    } else if (isEnterKey(key)) {
+      const typed = chosen ? suggestionText(value, chosen) : value;
+
+      if (!typed.trim()) {
         setError(EMPTY_PATH);
 
         return;
       }
 
-      const path = resolveTypedPath(value);
+      const path = resolveTypedPath(typed);
       const valid = config.validate?.(path) ?? true;
 
       if (valid === true) {
         setError(undefined);
+        setValue(typed);
         setStatus('done');
         done(path);
       } else {
         // Readline ya vacio la linea con el Enter: lo escrito vuelve para corregirlo.
-        rl.write(value);
+        rl.write(typed);
+        setValue(typed);
+        setSelected(-1);
         setError(valid || EMPTY_PATH);
       }
+    } else if (isUpKey(key) || isDownKey(key)) {
+      // Las flechas no escriben: readline las tomaria como historial. Recorren las pistas y, pasadas las puntas,
+      // vuelven a no marcar ninguna.
+      const step = isUpKey(key) ? -1 : 1;
+      const next = selected + step;
+
+      rl.clearLine(0);
+      rl.write(value);
+      setSelected(next < -1 ? suggestions.length - 1 : next >= suggestions.length ? -1 : next);
     } else if (isTabKey(key)) {
       // Readline escribio el tab: se saca y queda lo completado.
-      const completed = completeTyped(value, suggestions);
+      // Tab solo completa carpetas y archivos del formato: un archivo de otro no se elige completando.
+      const completed = completeTyped(
+        value,
+        suggestions.filter(({ folder, valid }) => folder || valid),
+      );
 
       rl.clearLine(0);
       rl.write(completed);
       setValue(completed);
+      setSelected(-1);
       setError(undefined);
     } else {
       setValue(rl.line);
+      setSelected(-1);
       setError(undefined);
     }
   });
@@ -238,8 +325,8 @@ export const pathInput = createPrompt((config: PathInputConfig, done: (value: st
 
   const below = [
     ...(error ? [theme.style.error(error)] : []),
-    ...suggestionRows(suggestions),
-    keysLine(config.escapeLabel),
+    ...suggestionRows(suggestions, selected),
+    keysLine(config.escapeLabel, suggestions.length > 0),
   ];
 
   return [`${[prefix, message].filter(Boolean).join(' ')} ${value}`, below.join('\n')];
