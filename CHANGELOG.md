@@ -8,6 +8,50 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+> [!WARNING]
+> **Puede afectar scripts**
+>
+> - `clientes editar` con otro `--pais-destino` y sin `--cuit-pais` borra el CUIT del país anterior: en `--json`, `exterior.cuitPais` queda en `null`.
+> - Un cliente del exterior repetido (mismo país y mismo ID impositivo o, si no lo tienen los dos, mismo nombre) da `CLIENT_ALREADY_EXISTS` (`detalles.campo`: `documento`) con `--json` o sin terminal; antes se guardaba duplicado.
+> - `--guardar-cliente` en la E reconoce como ya guardado a uno con el mismo país y nombre sin ID impositivo: `clienteGuardado.nuevo` es `false` y se le suma el ID.
+> - Un alias y su flag largo con valores distintos (`--pv 4 --punto-venta 3`) dan `INPUT_VALIDATION_ERROR`; antes ganaba uno de los dos. Con el mismo valor valen, también `--iva-receptor` y `--ir`.
+> - Con `--json`, la ayuda (`--ayuda` o `ayuda`) sale en JSON con exit 0; antes `arcli fc --json ayuda` era un error. `arcli clientes --json ayuda` muestra la ayuda en vez de buscar "ayuda".
+> - `arcli interactivo --testing --produccion` da `INPUT_VALIDATION_ERROR`; antes abría el asistente con el entorno de la config.
+> - `arcli --testing` o `arcli --produccion` sin comando, en una terminal, abre el asistente; antes mostraba la ayuda con exit 1. `arcli completado instalar` con la config rota sale con 0.
+>
+> Los demás comandos, flags, claves de config y campos de `--json` no cambian.
+
+---
+
+### ✨ Agregado
+
+- **Datos locales:** `arcli clientes agregar` y el asistente, con un cliente ya guardado, muestran lo guardado y lo nuevo y dejan actualizarlo (#486).
+- **Salida:** con `--json`, la ayuda de un comando sale en JSON: uso, argumentos, opciones, subcomandos y detalle (#490).
+
+<details><summary>Detalle</summary>
+
+**Agregar un cliente que ya está.** Antes, `arcli clientes agregar` con un documento ya guardado cortaba con `CLIENT_ALREADY_EXISTS`, y uno del exterior repetido se guardaba duplicado. Ahora, en una terminal, dice "Ese cliente ya está guardado como …", muestra lo guardado y lo nuevo lado a lado, solo con lo distinto, y pregunta si lo actualizás con todo (lo que no escribiste queda y los emails se suman), con los datos que elijas o lo dejás como está. En Clientes › Agregar del asistente, un CUIT ya guardado se compara apenas lo escribís con lo que trae el padrón de ARCA; sin padrón, lo dice y ofrece editar el guardado. Con `--json` o sin terminal no pregunta: sigue `CLIENT_ALREADY_EXISTS`, y la sugerencia dice cómo editarlo (a uno del exterior sin alias, con su id).
+
+**Ayuda en JSON.** Con `--json`, la ayuda pedida con `--ayuda` o `ayuda` sale en stdout como `{ comando, descripcion, uso, argumentos, opciones, comandos, detalle }`, con exit 0. `detalle` trae los ejemplos y las reglas que la ayuda en texto muestra al final. La clave `json` de la config no la cambia y la ayuda que acompaña un error de uso sigue en texto. El formato está en [docs/input-output.md](docs/input-output.md#ayuda-en-json).
+
+</details>
+
+### 🔧 Cambiado
+
+- **Asistente:** en las notas, la nota E y "Repetir", un comprobante que no sirve se avisa y seguís en la lista para elegir otro (#487).
+- **Datos locales:** un cliente del exterior con el mismo país y nombre, y el ID impositivo en uno solo, es el mismo cliente (#486).
+- **Errores:** un alias y su flag largo con valores distintos, como `--pv` y `--punto-venta`, dan error de entrada en todos los comandos (#490).
+
+<details><summary>Detalle</summary>
+
+**Un comprobante que no sirve, en la lista.** Antes, elegir uno que no servía avisaba y volvía a la pregunta anterior: en las notas A, B y C a "¿A qué la asociamos?", en "Repetir" al tipo de comprobante y en "Repetir" una E al paso anterior; la nota E volvía a la lista pero la cargaba otra vez de ARCA. Ahora el aviso sale y seguís en la misma lista, con lo cargado y el elegido marcado, sin otra consulta a ARCA. Los motivos son los mismos: un tipo de documento que el asistente no maneja, un destino que ya no está en la tabla de países de ARCA o, en la nota E, un comprobante que la nota no puede ajustar. Los comandos no cambian.
+
+**El mismo cliente del exterior.** Antes, uno guardado sin ID impositivo y uno nuevo con él (o al revés) eran dos clientes. Ahora, con el mismo país y nombre, son el mismo, como ya pasaba con el CUIT del país. Con ID impositivo en los dos, sigue mandando el ID; sin ID en ninguno, un domicilio distinto sigue separándolos. Al guardar el receptor de una E (`--guardar-cliente` o el asistente), si es uno guardado sin ID impositivo, se le suma y el aviso lo dice.
+
+**Alias con valores distintos.** Antes ganaba uno sin avisar, y no siempre el mismo: el flag largo en la emisión, `--pv` en `ultimos` y `consultar`. Ahora el error nombra los dos. Se compara el dato como lo usa el comando: `--mda usd --moneda USD` o `--vto hoy` con la fecha de hoy valen. `--iva-receptor` y `--ir` con el mismo valor, que antes eran error, valen.
+
+</details>
+
 ### 🐛 Corregido
 
 - **Certificados:** volver a importar el certificado activo ya no pisa el respaldo `.anterior` con el actual (#470).
@@ -27,6 +71,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Factura E:** con el CUIT del país, el cliente guardado sin él ya no se duplica: `--guardar-cliente` y el asistente se lo suman (#482).
 - **Datos locales:** cambiar el país de un cliente del exterior sin `--cuit-pais` borra el CUIT del país anterior, con un aviso (#482).
 - **Asistente:** la lista de clientes muestra el país de uno del exterior igual que `arcli clientes`: `Exterior · Estados Unidos (212)` (#482).
+- **Asistente:** un error en Configuración se muestra y seguís ahí, Ctrl+C ya no deja la barra vieja y desinstalar el plugin de PDF pide confirmación (#488).
+- **Asistente:** los opcionales que corrige la validación siguen marcados al volver con Esc, y los avisos de la E salen después del resultado (#488).
+- **Asistente:** `arcli --testing` y `arcli --produccion` sin comando abren el asistente en ese entorno, como `arcli` solo (#490).
+- **Salida:** ya no se ven "Cotización 1" sin cotización, "iVA liberado", fechas de baja sin formato ni USD en una E en euros (#489).
+- **Salida:** el spinner mira stderr, donde escribe: se ve con `| jq` y no deja líneas en un `2> archivo` (#490).
+- **Instalación:** el autocompletado ofrece `fe`, `nde` y `nce`, en `--ac` solo lo que la nota puede asociar, y `completado instalar` anda con la config rota (#490).
 
 <details><summary>Detalle</summary>
 
@@ -53,6 +103,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Clientes del exterior con y sin CUIT del país.** Un cliente del exterior guardado sin CUIT del país y el mismo receptor emitido con él se reconocían en un solo sentido, y `--guardar-cliente` creaba otro cliente. Ahora el CUIT del país, como el domicilio, solo distingue si los dos lo tienen: es el mismo cliente y se le suma el CUIT que no tenía, con `--guardar-cliente` o, en el asistente, sin preguntar, porque ya está guardado. El aviso lo dice ("se le sumó el CUIT del país"). Si quedaron dos clientes por el error anterior, gana el del mismo CUIT del país. Si los dos tienen CUIT del país y es distinto, siguen siendo dos clientes.
 
 **Cambiar el país de un cliente.** El CUIT del país es de cada país: `arcli clientes editar --pais-destino` (y Editar en el asistente) dejaba el del país anterior. Ahora, si no se pasa `--cuit-pais` con el país nuevo, se borra y sale en `avisos`; en `--json`, `exterior.cuitPais` queda en `null`. Con el mismo país, por código o por nombre, no se borra nada, y el ID impositivo no cambia.
+
+**Configuración en el asistente.** Antes, un error en una opción (instalar el plugin de PDF sin red, escribir el autocompletado sin permiso) te sacaba al menú principal; ahora se muestra y seguís en Configuración, como en Clientes y Consultas. Salir con Ctrl+C rearma la barra y los puntos de venta, igual que "← Volver". "Desinstalar" el plugin de PDF muestra qué se borra y pregunta "¿Lo desinstalamos?", que arranca en "No, dejarlo"; `arcli pdf desinstalar` no cambia.
+
+**Opcionales y avisos de la E.** Si la validación final te hacía corregir un opcional que habías desmarcado, al volver con Esc se veía desmarcado y la corrección se perdía; ahora queda marcado con lo corregido. Los avisos del cliente guardado en la factura E (último uso que no se anotó, copias que faltaron) salían debajo del spinner; ahora salen después del resultado, como en A, B y C.
+
+**Datos mal mostrados.** El detalle de una A, B o C en otra moneda sin cotización ya no muestra "Cotización 1": la fila no va. Un cliente guardado IVA liberado o IVA no alcanzado ya no sale como "iVA". En `arcli parametros puntos-venta`, un punto dado de baja muestra la fecha como 01/03/2025; el `--json` no cambia. En una factura E en euros, el error de ítems que no suman el monto dice EUR, no USD. Si la base de comprobantes faltaba y se repuso, el aviso dice que no estaba en vez de "dañada" y no nombra una apartada vieja. `arcli factura x` muestra las letras entre backticks, y el aviso del último uso de un cliente sin alias ya no muestra su id.
+
+**Autocompletado y bordes de la CLI.** `ultimos` y `consultar` completan `fe`, `nde` y `nce` (`constatar` sigue sin la E), y `--ac` ofrece solo los comprobantes que esa nota puede asociar, también con la letra en mayúscula. `arcli completado instalar` ya no lee la config. El spinner se anima solo si stderr es una terminal.
 
 </details>
 
