@@ -5,9 +5,12 @@ import { AppError } from '../../lib/errors/app-error';
 import type { FceObligation, FceObligationGateway } from '../../modules/fce/fce-obligation';
 
 import { withDeprecatedErrors } from './arca-error-details';
-import { isNotAuthorized, notAuthorizedMessage } from './not-authorized';
+import { notAuthorizedMessage, rethrowIfNotAuthorized } from './not-authorized';
 
-export const FCE_NOT_AUTHORIZED_MESSAGE = notAuthorizedMessage('wsfecred', 'Factura de Crédito Electrónica');
+export const FCE_NOT_AUTHORIZED = {
+  code: 'FCE_SERVICE_NOT_AUTHORIZED',
+  message: notAuthorizedMessage('wsfecred', 'Factura de Crédito Electrónica'),
+} as const;
 
 export class ArcaFceObligationGateway implements FceObligationGateway {
   public constructor(private readonly arca: Arca) {}
@@ -21,11 +24,7 @@ export class ArcaFceObligationGateway implements FceObligationGateway {
         fechaEmision: arcaDateToIsoDate(issueDate),
       });
     } catch (error) {
-      if (isNotAuthorized(error)) {
-        throw new AppError(FCE_NOT_AUTHORIZED_MESSAGE, { code: 'FCE_SERVICE_NOT_AUTHORIZED' });
-      }
-
-      throw error;
+      return rethrowIfNotAuthorized(error, FCE_NOT_AUTHORIZED);
     }
 
     const result = output.consultarMontoObligadoRecepcionReturn;

@@ -13,7 +13,7 @@ import { formatVoucherLabel } from '../../modules/billing/voucher-names';
 import { getExportVoucherKindByArcaType } from '../../modules/export/export.kinds';
 
 import { arcaErrorDetails } from './arca-error-details';
-import { isNotAuthorized } from './not-authorized';
+import { rethrowIfNotAuthorized } from './not-authorized';
 import { readLastNumber } from './soap-values';
 
 /**
@@ -28,14 +28,11 @@ const POINT_OF_SALE_ERROR_CODES = new Set([10005, 11002]);
  * consultas no iban a emitir y los avisos lo citan.
  */
 export function rethrowIfWsfeNotAuthorized(error: unknown): never {
-  if (isNotAuthorized(error)) {
-    throw new AppError('El certificado no está autorizado para facturar (servicio wsfe).', {
-      code: 'WSFE_SERVICE_NOT_AUTHORIZED',
-      suggestion: `Autorizalo en ARCA: en testing desde WSASS ("Crear autorización a servicio"), y en producción desde el Administrador de Relaciones de Clave Fiscal. Guía: ${CERTIFICATE_GUIDE_URL}`,
-    });
-  }
-
-  throw error;
+  return rethrowIfNotAuthorized(error, {
+    code: 'WSFE_SERVICE_NOT_AUTHORIZED',
+    message: 'El certificado no está autorizado para facturar (servicio wsfe).',
+    suggestion: `Autorizalo en ARCA: en testing desde WSASS ("Crear autorización a servicio"), y en producción desde el Administrador de Relaciones de Clave Fiscal. Guía: ${CERTIFICATE_GUIDE_URL}`,
+  });
 }
 
 /**
