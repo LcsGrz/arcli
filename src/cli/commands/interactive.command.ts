@@ -6,10 +6,7 @@ import { getGlobalOptions, registerEnvironmentOptions } from '../global-options'
 import { configureSpanishHelp } from '../help';
 import { runInteractiveMode } from '../interactive/interactive-mode';
 import { withOutputGuard } from '../interactive/output-guard';
-
-export function isInteractiveTerminal(): boolean {
-  return Boolean(process.stdin.isTTY && process.stdout.isTTY);
-}
+import { isInteractiveTerminal } from '../interactive-terminal';
 
 export function registerInteractiveCommand(program: Command): void {
   const command = program

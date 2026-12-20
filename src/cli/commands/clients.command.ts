@@ -71,6 +71,7 @@ import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resol
 import { configureSpanishHelp } from '../help';
 import { askExistingClientUpdate, nothingChangedPanel } from '../interactive/client-existing';
 import { chooseOne } from '../interactive/prompts';
+import { isInteractiveTerminal } from '../interactive-terminal';
 import { type LocalClients, openLocalClients } from '../local-clients';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords } from '../local-records';
 import { queryWithSpinner, startSpinner } from '../spinner';
@@ -102,8 +103,6 @@ function createContext(command: Command): ClientsContext {
 
   return { clients: openLocalClients(config, { quiet: json }), config, environment, json };
 }
-
-const isTerminal = () => Boolean(process.stdin.isTTY && process.stdout.isTTY);
 
 /**
  * Los avisos en texto, en un panel de atención con de qué son (`Padrón`, `Datos locales`): en stderr, así stdout
@@ -467,7 +466,7 @@ async function addClientCommand(options: OptionValues, command: Command): Promis
     padron: padronOptions(command, context, enabled),
   };
 
-  if (!context.json && isTerminal()) {
+  if (!context.json && isInteractiveTerminal()) {
     const existing = await findExistingClient(context.clients.store, input, writeOptions);
 
     if (existing) {
@@ -502,7 +501,7 @@ async function confirmRemoval(client: StoredClient, context: ClientsContext, con
     return;
   }
 
-  if (context.json || !isTerminal()) {
+  if (context.json || !isInteractiveTerminal()) {
     throw clientDeleteConfirmationError();
   }
 

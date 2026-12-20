@@ -11,6 +11,7 @@ import {
 import { writeTerminalOutput } from '../../ui';
 import { configureSpanishHelp, createStorybookHelp } from '../help';
 import { showStorybookScenes } from '../interactive/prompts';
+import { isInteractiveTerminal } from '../interactive-terminal';
 import { CLI_VERSION } from '../version';
 
 import { formatVoucherReviewAsText } from './voucher-review.output';
@@ -78,7 +79,7 @@ export function registerStorybookCommand(program: Command): void {
       const fromApp: StorybookAppScenes = { comprobantes: [voucherReviewSample()] };
 
       // En una terminal, de a una escena con ←/→: todas seguidas no dejan ver el comienzo. A un archivo o un pipe, todas.
-      if (!scene && !options.completo && process.stdin.isTTY && process.stdout.isTTY) {
+      if (!scene && !options.completo && isInteractiveTerminal()) {
         await showStorybookScenes(
           STORYBOOK_SCENE_ORDER.map((label, position) => ({
             index: position + 1,

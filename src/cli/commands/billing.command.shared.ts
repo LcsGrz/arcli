@@ -20,6 +20,7 @@ import { type BillingGateways, createBillingGateways } from '../billing-gateways
 import { recordEmission, recordFailedPdfs } from '../emitted-vouchers';
 import { reportCliError } from '../error-output';
 import { getGlobalOptions, registerGlobalOptions } from '../global-options';
+import { isInteractiveTerminal } from '../interactive-terminal';
 import { type DeliveryInterruption, guardEmission, isCutting, type WhileAskingOptions } from '../interruption';
 import { savedClientsAccess, writeSavedClientNotices } from '../local-clients';
 import {
@@ -369,7 +370,7 @@ export async function executeBillingCommand(
       config: runtime.config,
       excluded,
       inputs,
-      interactive: !runtime.outputJson && Boolean(process.stdin.isTTY && process.stdout.isTTY),
+      interactive: !runtime.outputJson && isInteractiveTerminal(),
       output: {
         batch: plan.isBatch,
         environment: runtime.environment,

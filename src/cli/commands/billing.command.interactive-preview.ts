@@ -11,6 +11,7 @@ import type { CliArcaRuntime } from '../arca-runtime';
 import { EmissionCancelledError } from '../emission-cancelled';
 import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-texts';
 import { reviewBatch } from '../interactive/batch-review';
+import { isInteractiveTerminal } from '../interactive-terminal';
 import { isPromptCancellation } from '../prompt-cancellation';
 
 import { formatBillingOutputs } from './billing.command.output';
@@ -60,8 +61,7 @@ export async function runInteractiveBillingPreview(options: {
     options.modeSource === 'default' &&
     options.items.some(({ input }) => !input.emit) &&
     !options.runtime.outputJson &&
-    process.stdin.isTTY &&
-    process.stdout.isTTY;
+    isInteractiveTerminal();
 
   if (!shouldPromptForEmit) {
     return {

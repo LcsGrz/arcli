@@ -21,6 +21,7 @@ import { withConfigService } from '../config-service';
 import { confirmOrThrow } from '../confirm-below';
 import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp, createLocalDataHelp } from '../help';
+import { isInteractiveTerminal } from '../interactive-terminal';
 import { listLocalBackups, type LocalData, openLocalData, readLocalData, withLocalDataWaiting } from '../local-data';
 
 /*
@@ -110,11 +111,7 @@ async function restore(backup: string, command: Command, options: LocalDataComma
     planLocalRestore(localData.port, { backup, clients: options.clientes === true, environment }),
   );
 
-  await confirmRestore(
-    plan,
-    options.reemplazar === true,
-    !json && Boolean(process.stdin.isTTY && process.stdout.isTTY),
-  );
+  await confirmRestore(plan, options.reemplazar === true, !json && isInteractiveTerminal());
 
   const result = await runLocalRestore(localData.port, plan);
 
