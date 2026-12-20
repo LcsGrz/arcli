@@ -4,7 +4,7 @@ import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
 import { EXPORT_CREDIT_NOTE_KIND } from '../../export/export.kinds';
 import type { ExportIssuedVoucher } from '../../export/export.types';
 import type { IssuedVoucher } from '../../vouchers/voucher-history';
-import { advancedInputFields } from '../billing-optionals';
+import { advancedInputFields, splitAdvanced } from '../billing-optionals';
 import { exportFinalize, type ExportFlowState, exportRuleScope } from '../export-input';
 import {
   exportNoteFinalize,
@@ -79,6 +79,18 @@ describe('A, B y C', () => {
     expect(
       advancedInputFields({ ...PESOS, consumerDocumentNumber: 30123456, consumerDocumentType: 'dni', exemptAmount: 1 }),
     ).toEqual({ ...PESOS, exemptAmount: 1 });
+  });
+
+  it('advancedInputFields y splitAdvanced sacan la actualización del total (no es de la entrada)', () => {
+    const updated = { ...PESOS, totalUpdate: { from: 2000, to: 1762.5 } };
+
+    expect(advancedInputFields(updated)).toEqual(PESOS);
+    // El flujo todavía tiene el total de antes: el nuevo va a su estado y los opcionales quedan sin la actualización.
+    expect(splitAdvanced(updated, 2000)).toEqual({ advanced: PESOS, totalAmount: 1762.5 });
+    // Ya aplicado, o con otro monto escrito después: no vuelve a escribir el total.
+    expect(splitAdvanced(updated, 1762.5)).toEqual({ advanced: PESOS });
+    expect(splitAdvanced(updated, 3000)).toEqual({ advanced: PESOS });
+    expect(splitAdvanced(PESOS, 2000)).toEqual({ advanced: PESOS });
   });
 
   it('asksCopiedExempt: en "Repetir" con otro monto, si el original tenia exento o no gravado (REV-70)', () => {

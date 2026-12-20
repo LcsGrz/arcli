@@ -17,7 +17,7 @@ import {
   type ConsumerIdentity,
   describeConsumerIdentity,
 } from './consumer-identification';
-import { describeIvaRateAmounts, ivaRateLabel } from './iva-rate';
+import { describeIvaRateAmounts, ivaRateLabel, type IvaTotalUpdate, totalAfterIvaRates } from './iva-rate';
 import type { OptionalDef } from './optional-group';
 import type { RuleScope } from './rule-validator';
 import type { ConsumerContext } from './steps/consumer';
@@ -43,7 +43,13 @@ export type AdvancedOptions = Pick<
   | 'transferMode'
   | 'untaxedAmount'
 > &
-  ConsumerIdentity;
+  ConsumerIdentity & {
+    /**
+     * El total que cambiaron las alicuotas ("Actualizar el monto total"). No es de la entrada: el flujo lo aplica al
+     * total y lo saca de los opcionales (`splitAdvanced`).
+     */
+    readonly totalUpdate?: IvaTotalUpdate;
+  };
 
 export type AdvancedOptionKey =
   'alicuota' | 'consumidor' | 'divisas' | 'exento' | 'fecha' | 'pdf' | 'servicio' | 'transferencia' | 'vencimiento';
@@ -75,6 +81,11 @@ export interface BillingOptionalsContext {
   readonly consumer?: ConsumerContext;
   /** El monto total ya respondido: con varias alicuotas, la siguiente arranca con lo que falta repartir. */
   readonly totalAmount?: number;
+  /**
+   * Lo que los opcionales ya tienen respondido del exento y el no gravado, que se preguntan despues de las alicuotas:
+   * al volver a ellas por el control final, "Actualizar el monto total" los cuenta.
+   */
+  readonly answered?: Pick<AdvancedOptions, 'exemptAmount' | 'untaxedAmount'>;
   /** Alicuota que se usa si no se elige otra: la de la config o 21%. */
   readonly defaultIvaRate: NonNullable<BillingCommandInput['ivaRate']>;
   /** La moneda no se puede cambiar: en "Repetir", el monto ya esta en la moneda del original (REV-73). */
@@ -240,7 +251,7 @@ export function billingOptionals(questions: BillingOptionalQuestions): readonly 
       key: 'alicuota',
       label: 'Alícuota de IVA',
       // Una tasa (`--alicuota TASA`) o varias con su monto (`--alicuota TASA:MONTO` repetido).
-      owns: ['ivaRate', 'ivaRateAmounts'],
+      owns: ['ivaRate', 'ivaRateAmounts', 'totalUpdate'],
       resetWhen: copiedFrom,
       steps: questions.alicuota,
     },
@@ -310,13 +321,29 @@ export function billingOptionals(questions: BillingOptionalQuestions): readonly 
 }
 
 const CONSUMER_FIELDS: ReadonlySet<string> = new Set(['consumerDocumentNumber', 'consumerDocumentType']);
+/** Lo que cargan los opcionales y no es de la entrada: sale de los valores antes de armar el comprobante. */
+const NOT_INPUT_FIELDS: ReadonlySet<string> = new Set([...CONSUMER_FIELDS, 'totalUpdate']);
 
 /**
  * Los campos de la entrada que cargan los opcionales, para las reglas: todos menos el documento del consumidor, que va
- * como el del receptor.
+ * como el del receptor, y la actualizacion del total (`totalUpdate`, ver `splitAdvanced`).
  */
 export function advancedInputFields(current: AdvancedOptions): Partial<BillingCommandInput> {
   return Object.fromEntries(
-    Object.entries(current).filter(([key]) => !CONSUMER_FIELDS.has(key)),
+    Object.entries(current).filter(([key]) => !NOT_INPUT_FIELDS.has(key)),
   ) as Partial<BillingCommandInput>;
+}
+
+/**
+ * Los opcionales como los guarda el flujo: sin `totalUpdate` y, si las alicuotas actualizaron el total ("Actualizar el
+ * monto total") y el flujo todavia tiene el de antes, con el total nuevo (`totalAmount`) para escribir en su estado.
+ */
+export function splitAdvanced(
+  advanced: AdvancedOptions,
+  total: number | undefined,
+): { readonly advanced: AdvancedOptions; readonly totalAmount?: number } {
+  const { totalUpdate, ...rest } = advanced;
+  const updated = totalAfterIvaRates(totalUpdate, total);
+
+  return updated === undefined || updated === total ? { advanced: rest } : { advanced: rest, totalAmount: updated };
 }

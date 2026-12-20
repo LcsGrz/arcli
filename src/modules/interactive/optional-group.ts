@@ -35,7 +35,8 @@ export interface OptionalGroupDef<S, K extends string, O, C> {
   readonly message: string;
   /** Los valores de los opcionales antes del grupo: de ahi arranca cada respuesta y a eso vuelve lo desmarcado. */
   readonly read: (state: S) => O;
-  readonly write: (value: O) => Partial<S>;
+  /** Con el estado de antes: lo que un opcional escribe fuera de los valores del grupo (el total, con varias alicuotas) se resuelve ahi. */
+  readonly write: (value: O, state: S) => Partial<S>;
   readonly context: (state: S) => C;
   readonly options: ReadonlyArray<OptionalDef<K, O, C>>;
   /** Lo que arranca marcado mientras no se confirmo ninguna seleccion. */
@@ -124,7 +125,7 @@ export function optionalGroup<S, K extends string, O, C>(def: OptionalGroupDef<S
 
     memo.set<OptionalGroupMemo<K, O>>(refreshed);
 
-    return def.write(value);
+    return def.write(value, state);
   };
 
   return {
@@ -149,9 +150,11 @@ export function optionalGroup<S, K extends string, O, C>(def: OptionalGroupDef<S
     reapply: (state, _previous, memo) => reapply(state, memo, 'applied'),
     dependsOn: def.dependsOn,
     name: def.name,
-    run: async (state, { error, failedFields, memo }) => {
+    run: async (state, { error, failedFields, failedState, memo }) => {
       const initial = def.read(state);
-      const context = def.context(state);
+      // Al volver por un error de `finalize`, el contexto ve todo lo respondido (TUI-50): por ejemplo, las alicuotas
+      // cuentan el exento que se respondio despues de ellas.
+      const context = def.context(failedState ?? state);
 
       assertCatalog(def.name, def.options, context);
 
@@ -194,7 +197,7 @@ export function optionalGroup<S, K extends string, O, C>(def: OptionalGroupDef<S
           marked,
         });
 
-        return def.write(composeOptionals(initial, marked, def.options, context, answers));
+        return def.write(composeOptionals(initial, marked, def.options, context, answers), state);
       };
 
       for (;;) {
@@ -389,13 +392,13 @@ export function requiredOptional<S, K extends string, O, C>(
           marked: complete ? keepAvailable(group.options, [...remembered.marked, def.key], context) : remembered.marked,
         });
 
-        return group.write({ ...current, ...pickOwned({ ...current, ...result }, option.owns) });
+        return group.write({ ...current, ...pickOwned({ ...current, ...result }, option.owns) }, state);
       },
       // Al pasar sin preguntar (editar, `resume`): solo sus `owns`, sobre los valores actuales del grupo.
       reapply: (state, previous) => {
         const current = group.read(state);
 
-        return group.write({ ...current, ...pickOwned(group.read({ ...state, ...previous }), option.owns) });
+        return group.write({ ...current, ...pickOwned(group.read({ ...state, ...previous }), option.owns) }, state);
       },
       skip: (state, memo) => {
         const context = contextOf(state);

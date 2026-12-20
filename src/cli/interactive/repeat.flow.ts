@@ -10,6 +10,7 @@ import {
   advancedInputFields,
   describeCurrency,
   describeServicePeriod,
+  splitAdvanced,
 } from '../../modules/interactive/billing-optionals';
 import {
   exportInvoiceChoice,
@@ -120,6 +121,7 @@ export function repeatSteps(
   const currencyLock = (state: RepeatState) => repeatCurrencyLock(state.original, state.sameAmount);
   const optionals = billingOptionalsGroup<RepeatState>({
     context: (state) => ({
+      answered: state.advanced,
       concept: state.concept ?? 'servicios',
       // El receptor sale del comprobante elegido: con otro, el documento del consumidor final escrito antes se olvida.
       consumer: invoiceConsumer(state, copiedFrom(state)),
@@ -146,7 +148,8 @@ export function repeatSteps(
     }),
     name: 'opcionales',
     read: (state) => state.advanced,
-    write: (advanced) => ({ advanced }),
+    // Con "Actualizar el monto total" en las alícuotas, el total del flujo es el nuevo.
+    write: (advanced, state) => splitAdvanced(advanced, state.totalAmount),
   });
 
   const pickVoucherKind: WizardStep<RepeatState> = {

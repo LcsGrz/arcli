@@ -5,7 +5,7 @@ import { isReceipt } from '../../modules/billing/voucher-kind-map';
 import type { StoredClient } from '../../modules/clients/client-store';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/export/export.kinds';
-import { initialAdvancedOptions } from '../../modules/interactive/billing-optionals';
+import { initialAdvancedOptions, splitAdvanced } from '../../modules/interactive/billing-optionals';
 import {
   conceptChoices,
   exportInvoiceChoice,
@@ -150,6 +150,7 @@ export function invoiceSteps(
   const exchangeRateSuggestion = exchangeRateSuggestionLoader(config, officialExchangeRate);
   const optionals = billingOptionalsGroup<InvoiceState>({
     context: (state) => ({
+      answered: state.advanced,
       concept: state.concept ?? 'servicios',
       consumer: invoiceConsumer(state, `${state.documentType}`),
       defaultIvaRate: defaultIvaRate(config),
@@ -161,7 +162,8 @@ export function invoiceSteps(
     }),
     name: 'avanzadas',
     read: (state) => state.advanced,
-    write: (advanced) => ({ advanced }),
+    // Con "Actualizar el monto total" en las alícuotas, el total del flujo es el nuevo.
+    write: (advanced, state) => splitAdvanced(advanced, state.totalAmount),
   });
   const consumer = consumerEdit<InvoiceState>((state) => state.advanced);
 

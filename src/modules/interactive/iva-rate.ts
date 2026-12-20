@@ -65,3 +65,47 @@ export function remainingIvaRateAmount(
 
   return remaining.gt(0) ? remaining.toNumber() : undefined;
 }
+
+/**
+ * El monto total que cierra con las alicuotas cargadas: su suma mas el exento y el no gravado. `undefined` si ya cierra
+ * (o no hay nada gravado, como en `IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE`) o si todavia no hay total: no hay nada que
+ * actualizar.
+ */
+export function totalMatchingIvaRateAmounts(
+  input: Pick<BillingCommandInput, 'exemptAmount' | 'untaxedAmount'> & { readonly totalAmount?: number },
+  loaded: IvaRateAmounts,
+): number | undefined {
+  if (input.totalAmount === undefined || loaded.length === 0) {
+    return undefined;
+  }
+
+  const taxedTotal = taxedTotalOf({ ...input, totalAmount: input.totalAmount });
+  const sum = sumIvaRateAmounts(loaded);
+
+  return taxedTotal.eq(0) || sum.eq(taxedTotal)
+    ? undefined
+    : sum
+        .plus(input.exemptAmount ?? 0)
+        .plus(input.untaxedAmount ?? 0)
+        .toNumber();
+}
+
+/**
+ * El total que cambiaron las alicuotas ("Actualizar el monto total"): el de antes y el nuevo. Se guarda junto a las
+ * alicuotas, que no escriben el total del flujo: el flujo lo aplica (`totalAfterIvaRates`) mientras el total siga siendo
+ * `from`; si se vuelve al monto y se escribe otro, ese gana.
+ */
+export interface IvaTotalUpdate {
+  readonly from: number;
+  readonly to: number;
+}
+
+/** El total con la actualizacion de las alicuotas, si el total del flujo es todavia el de antes de actualizarlo. */
+export function totalAfterIvaRates(update: IvaTotalUpdate | undefined, total: number | undefined): number | undefined {
+  return update && total === update.from ? update.to : total;
+}
+
+/** El total que tipeo quien emite, sin la actualizacion: si el del flujo ya es el nuevo, el de antes. */
+export function totalBeforeIvaRates(update: IvaTotalUpdate | undefined, total: number | undefined): number | undefined {
+  return update && total === update.to ? update.from : total;
+}

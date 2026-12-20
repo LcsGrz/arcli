@@ -1,0 +1,502 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { BACK } from '../../../modules/interactive/wizard';
+import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
+import { stripAnsi } from '../../../ui';
+import { runInvoiceFlow } from '../invoice.flow';
+import { runNoteFlow } from '../note.flow';
+import { runRepeatFlow } from '../repeat.flow';
+import type { InteractiveSession } from '../session';
+
+import { approvingSession, EMIT, emitted, historyOf, NO_EMIT, recordRequests } from './emission-edit.harness';
+import { createScreens, withoutTerminal } from './screens';
+import { NOW } from './screens.fixtures';
+import { editing, KEEP, onlyChoices, type ScriptedAnswer } from './script';
+
+/*
+ * Varias alícuotas: actualizar el monto total con la suma y modificar o borrar una alícuota sin volver a cargarlas todas.
+ * El flujo real con un guion estricto; lo que se mira es lo que llega a ARCA (la solicitud armada) y el comando
+ * equivalente.
+ */
+
+const originalTimeZone = process.env.TZ;
+
+process.env.TZ = 'America/Argentina/Buenos_Aires';
+
+let screens = createScreens([]);
+
+vi.mock('../../version', () => ({ CLI_VERSION: '2.6.0' }));
+
+vi.mock('../../../lib/shell/shell-argument', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../lib/shell/shell-argument')>();
+
+  return { ...actual, formatShellCommand: (args: readonly string[]) => actual.formatShellCommand(args, 'linux') };
+});
+
+vi.mock('../prompts', () => ({
+  askText: async () => '',
+  askTextStep: (...args: Parameters<typeof screens.prompts.askTextStep>) => screens.prompts.askTextStep(...args),
+  chooseFromFilterList: (...args: Parameters<typeof screens.prompts.chooseFromFilterList>) =>
+    screens.prompts.chooseFromFilterList(...args),
+  chooseManyStep: (...args: Parameters<typeof screens.prompts.chooseManyStep>) =>
+    screens.prompts.chooseManyStep(...args),
+  chooseOrTypeStep: (...args: Parameters<typeof screens.prompts.chooseOrTypeStep>) =>
+    screens.prompts.chooseOrTypeStep(...args),
+  chooseOne: (...args: Parameters<typeof screens.prompts.chooseOne>) => screens.prompts.chooseOne(...args),
+  chooseStep: (...args: Parameters<typeof screens.prompts.chooseStep>) => screens.prompts.chooseStep(...args),
+  chooseStepWhileLoading: (...args: Parameters<typeof screens.prompts.chooseStepWhileLoading>) =>
+    screens.prompts.chooseStepWhileLoading(...args),
+  confirm: (...args: Parameters<typeof screens.prompts.confirm>) => screens.prompts.confirm(...args),
+  editRowsStep: (...args: Parameters<typeof screens.prompts.editRowsStep>) => screens.prompts.editRowsStep(...args),
+  eraseLastAnswer: () => undefined,
+  fitPageSize: () => 12,
+  isPromptCancellation: () => false,
+}));
+
+vi.mock('../../../modules/config/config.service', () => ({
+  ConfigService: class {
+    public close() {}
+    public changeValues() {}
+  },
+}));
+
+type Steps = ReadonlyArray<readonly [RegExp, ScriptedAnswer]>;
+
+/** Corre "Emitir factura" (o "Emitir recibo") con el guion y devuelve las solicitudes armadas para ARCA. */
+async function walk(steps: Steps, session: InteractiveSession, receipt = false) {
+  screens = createScreens(steps);
+
+  const requests = await recordRequests(screens, () => runInvoiceFlow(session, receipt));
+
+  expect(screens.remaining(), 'quedaron respuestas del guion sin preguntar').toBe(0);
+
+  return requests;
+}
+
+/** El texto de lo que se mostró, en una línea: los avisos van en un panel, partidos en varias. */
+const shown = () => screens.transcript().replace(/\s+/g, ' ');
+
+/** Las opciones (nombre y descripción) de cada vez que se mostró el resumen de las alícuotas. */
+function summaryChoices(): string[][] {
+  return screens.script.chooseStep.mock.calls
+    .filter(([message]) => /Agregamos otra alícuota/.test(message))
+    .map(([, choices]) =>
+      onlyChoices(choices).map((choice) =>
+        stripAnsi(`${choice.name}${choice.description ? ` — ${choice.description}` : ''}`),
+      ),
+    );
+}
+
+let restoreTerminal: () => void;
+
+beforeAll(() => {
+  restoreTerminal = withoutTerminal();
+});
+
+afterAll(() => {
+  restoreTerminal();
+
+  if (originalTimeZone === undefined) {
+    delete process.env.TZ;
+  } else {
+    process.env.TZ = originalTimeZone;
+  }
+});
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const SUMMARY = /Agregamos otra alícuota/;
+
+/** Una factura A con el monto total y las alícuotas 21% y 10,5% con sus montos, hasta el primer resumen. */
+const facturaA = (total: string, first: string, second: string) =>
+  [
+    [/comprobante/, 'Factura A'],
+    [/A quién/, 'Con CUIT'],
+    [/CUIT del receptor/, '30-70996581-2'],
+    [/Condición frente al IVA/, 'Responsable inscripto'],
+    [/Qué estás facturando/, 'Servicios'],
+    [/Monto total/, total],
+    [/Agregamos/, ['Alícuota']],
+    [/^Alícuota de IVA:/, 'Varias alícuotas'],
+    [/^Alícuota 1:/, '21%'],
+    [/^Monto con IVA al 21%/, first],
+    [/^Alícuota 2:/, '10,5%'],
+    [/^Monto con IVA al 10,5%/, second],
+  ] as const;
+
+describe('varias alícuotas: actualizar el monto total (factura A)', () => {
+  it('con la suma distinta del total, "Actualizar el monto total" lo cambia por la suma y llega a ARCA', async () => {
+    const session = approvingSession();
+    const requests = await walk(
+      [
+        ...facturaA('2.000', '1.210', '552,50'),
+        [SUMMARY, 'Actualizar el monto total'],
+        EMIT,
+        [/Guardamos a CUIT/, 'No'],
+      ],
+      session,
+    );
+
+    expect(summaryChoices()[0]).toEqual(
+      expect.arrayContaining([expect.stringContaining('Actualizar el monto total a $ 1.762,50')]),
+    );
+    // Sin el aviso de la suma: el total ya coincide y la vista previa llega sin volver a las alícuotas.
+    expect(shown()).not.toMatch(/no coincide con lo gravado/);
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1762.5 });
+    expect(emitted(session)).toEqual([expect.objectContaining({ ImpTotal: 1762.5 })]);
+    expect(shown()).toMatch(/arcli fa -m 1762,50 /);
+    expect(shown()).toMatch(/--alicuota 21:1210 --alicuota 10\.5:552,50/);
+  });
+
+  it('con la suma igual al total no ofrece actualizarlo', async () => {
+    await walk([...facturaA('1.762,50', '1.210', '552,50'), [SUMMARY, 'No, seguir'], NO_EMIT], approvingSession());
+
+    expect(summaryChoices()[0]?.join(' ')).not.toMatch(/Actualizar el monto total/);
+  });
+
+  it('sumando el exento y el no gravado: el total nuevo los incluye', async () => {
+    const session = approvingSession();
+    const requests = await walk(
+      [
+        [/comprobante/, 'Factura A'],
+        [/A quién/, 'Con CUIT'],
+        [/CUIT del receptor/, '30-70996581-2'],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '5.000'],
+        [/Agregamos/, ['Alícuota', 'Importe exento']],
+        [/^Alícuota de IVA:/, 'Varias alícuotas'],
+        [/^Alícuota 1:/, '21%'],
+        [/^Monto con IVA al 21%/, '1.210'],
+        [/^Alícuota 2:/, '10,5%'],
+        [/^Monto con IVA al 10,5%/, '552,50'],
+        [SUMMARY, 'No, seguir'],
+        [/Parte exenta/, '100'],
+        [/Parte no gravada/, '50'],
+        // El control final vuelve al resumen con el aviso: el total nuevo es la suma + exento + no gravado.
+        [SUMMARY, 'Actualizar el monto total'],
+        // Después de corregir las alícuotas, el exento y el no gravado se vuelven a preguntar con lo escrito.
+        [/Parte exenta/, KEEP],
+        [/Parte no gravada/, KEEP],
+        NO_EMIT,
+      ],
+      session,
+    );
+
+    expect(summaryChoices().at(-1)).toEqual(
+      expect.arrayContaining([expect.stringContaining('Actualizar el monto total a $ 1.912,50')]),
+    );
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1912.5 });
+  });
+
+  it('si después de actualizar se vuelve al monto y se escribe otro, el monto escrito gana', async () => {
+    const requests = await walk(
+      [
+        ...facturaA('2.000', '1.210', '552,50'),
+        [SUMMARY, 'Actualizar el monto total'],
+        [/Emitimos/, BACK],
+        [/Agregamos/, BACK],
+        [/Monto total/, '3.000'],
+        [/Agregamos/, ['Alícuota']],
+        [/^Alícuota de IVA:/, 'Varias alícuotas'],
+        [SUMMARY, 'No, seguir'],
+        // El total es el escrito ($ 3.000), no el actualizado: vuelve a las alícuotas con el aviso.
+        [SUMMARY, 'No, seguir'],
+        [SUMMARY, 'Actualizar el monto total'],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
+
+    expect(shown()).toMatch(/no coincide con lo gravado del monto total \(\$ 3\.000\)/);
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1762.5 });
+  });
+});
+
+describe('varias alícuotas: modificar o borrar una (factura A)', () => {
+  it('"Modificar o borrar alícuotas" abre la lista con cada alícuota y su monto', async () => {
+    await walk(
+      [
+        ...facturaA('1.762,50', '1.210', '552,50'),
+        [SUMMARY, 'Modificar o borrar'],
+        [/^Alícuotas/, BACK],
+        [SUMMARY, 'No, seguir'],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
+
+    const [, rows, options] = [...screens.script.editRowsStep.mock.calls[0]!];
+
+    expect(rows.map((row) => [row.title, row.total])).toEqual([
+      ['21%', '$ 1.210'],
+      ['10,5%', '$ 552,50'],
+    ]);
+    expect(options).toMatchObject({ addLabel: '+ Agregar alícuota', minRows: 1 });
+  });
+
+  it('modificar una: vuelve a preguntar su tasa y su monto, y las demás quedan como estaban', async () => {
+    const requests = await walk(
+      [
+        ...facturaA('1.762,50', '1.210', '552,50'),
+        [SUMMARY, 'Modificar o borrar'],
+        [/^Alícuotas/, editing({ edit: ['10,5%'] })],
+        [/^Alícuota 2:/, '27%'],
+        [/^Monto con IVA al 27%/, '552,50'],
+        [SUMMARY, 'No, seguir'],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
+
+    expect(requests.at(-1)).toMatchObject({
+      ImpTotal: 1762.5,
+      Iva: [{ Id: 5, Importe: 210 }, { Id: 6 }],
+    });
+    expect(shown()).toMatch(/--alicuota 21:1210 --alicuota 27:552,50/);
+  });
+
+  it('modificar una con un monto que no cierra: queda el aviso y se puede actualizar el total', async () => {
+    const requests = await walk(
+      [
+        ...facturaA('1.762,50', '1.000', '762,50'),
+        [SUMMARY, 'Modificar o borrar'],
+        [/^Alícuotas/, editing({ edit: ['21%'] })],
+        [/^Alícuota 1:/, '21%'],
+        [/^Monto con IVA al 21%/, '1.210'],
+        [SUMMARY, 'Actualizar el monto total'],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
+
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1972.5 });
+  });
+
+  it('Esc en la pregunta de la alícuota a modificar deja todo como estaba', async () => {
+    const requests = await walk(
+      [
+        ...facturaA('1.762,50', '1.210', '552,50'),
+        [SUMMARY, 'Modificar o borrar'],
+        [/^Alícuotas/, editing({ edit: ['21%'] })],
+        [/^Alícuota 1:/, BACK],
+        [SUMMARY, 'No, seguir'],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
+
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1762.5 });
+    expect(shown()).toMatch(/--alicuota 21:1210 --alicuota 10\.5:552,50/);
+  });
+
+  it('borrar una de tres: las otras quedan y el total se puede actualizar', async () => {
+    const requests = await walk(
+      [
+        ...facturaA('1.000', '500', '300'),
+        [SUMMARY, 'Sí, agregar otra alícuota'],
+        [/^Alícuota 3:/, '27%'],
+        [/^Monto con IVA al 27%/, '200'],
+        [SUMMARY, 'Modificar o borrar'],
+        [/^Alícuotas/, editing({ remove: ['27%'] })],
+        [SUMMARY, 'Actualizar el monto total'],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
+
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 800 });
+    expect(shown()).toMatch(/--alicuota 21:500 --alicuota 10\.5:300/);
+    expect(shown()).not.toMatch(/--alicuota 27/);
+  });
+
+  it('borrar y agregar a la vez: la que se agrega arranca con lo que falta repartir', async () => {
+    const requests = await walk(
+      [
+        ...facturaA('1.000', '500', '300'),
+        [SUMMARY, 'Modificar o borrar'],
+        [/^Alícuotas/, editing({ add: true, remove: ['10,5%'] })],
+        [/^Alícuota 2:/, '27%'],
+        // Enter: lo que falta del monto total.
+        [/^Monto con IVA al 27%/, ''],
+        [SUMMARY, 'No, seguir'],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
+
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1000 });
+    expect(shown()).toMatch(/--alicuota 21:500 --alicuota 27:500/);
+  });
+
+  it('no deja borrar hasta quedar sin alícuotas: queda al menos una', async () => {
+    await walk(
+      [
+        ...facturaA('1.762,50', '1.210', '552,50'),
+        [SUMMARY, 'Modificar o borrar'],
+        [/^Alícuotas/, BACK],
+        [SUMMARY, 'No, seguir'],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
+
+    expect(screens.script.editRowsStep.mock.calls[0]?.[2]).toMatchObject({
+      minRows: 1,
+      minRowsNotice: expect.stringMatching(/al menos una alícuota/),
+    });
+  });
+});
+
+describe('varias alícuotas en la nota (nota de crédito B por período)', () => {
+  const notaB = (total: string) =>
+    [
+      [/Sobre qué comprobante/, 'Facturas'],
+      [/Qué factura\?/, 'Factura B'],
+      [/A qué la asociamos/, 'A un período'],
+      [/Período desde/, '01/10/2026'],
+      [/Período hasta/, '31/10/2026'],
+      [/A quién va la nota/, 'Consumidor final'],
+      [/Qué concepto ajusta la nota/, 'Servicios'],
+      [/Monto de la nota de crédito/, total],
+      [/^Alícuota de IVA:/, 'Varias alícuotas'],
+      [/^Alícuota 1:/, '21%'],
+      [/^Monto con IVA al 21%/, '1.210'],
+      [/^Alícuota 2:/, '10,5%'],
+      [/^Monto con IVA al 10,5%/, '552,50'],
+    ] as const;
+
+  async function walkNote(steps: Steps, session: InteractiveSession) {
+    screens = createScreens(steps);
+
+    const requests = await recordRequests(screens, () => runNoteFlow(session, 'credito'));
+
+    expect(screens.remaining(), 'quedaron respuestas del guion sin preguntar').toBe(0);
+
+    return requests;
+  }
+
+  it('"Actualizar el monto total" cambia el monto de la nota por la suma y llega a ARCA', async () => {
+    const session = approvingSession();
+    const requests = await walkNote(
+      [...notaB('2.000'), [SUMMARY, 'Actualizar el monto total'], [/Agregamos/, []], EMIT],
+      session,
+    );
+
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1762.5 });
+    expect(emitted(session)).toEqual([expect.objectContaining({ ImpTotal: 1762.5 })]);
+    expect(shown()).toMatch(/arcli ncb -m 1762,50 /);
+  });
+
+  it('modificar una alícuota y borrar otra', async () => {
+    const requests = await walkNote(
+      [
+        ...notaB('1.762,50'),
+        [SUMMARY, 'Modificar o borrar'],
+        [/^Alícuotas/, editing({ edit: ['21%'] })],
+        [/^Alícuota 1:/, '27%'],
+        [/^Monto con IVA al 27%/, '1.210'],
+        [SUMMARY, 'No, seguir'],
+        [/Agregamos/, []],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
+
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1762.5, Iva: [{ Id: 6 }, { Id: 4 }] });
+  });
+
+  it('si después de actualizar se vuelve al monto y se escribe otro, el monto escrito gana', async () => {
+    const requests = await walkNote(
+      [
+        ...notaB('2.000'),
+        [SUMMARY, 'Actualizar el monto total'],
+        [/Agregamos/, BACK],
+        [SUMMARY, BACK],
+        [/^Monto con IVA al 10,5%/, BACK],
+        [/^Alícuota 2:/, BACK],
+        [/^Monto con IVA al 21%/, BACK],
+        [/^Alícuota 1:/, BACK],
+        [/^Alícuota de IVA:/, BACK],
+        [/Monto de la nota de crédito/, '3.000'],
+        [/^Alícuota de IVA:/, 'Varias alícuotas'],
+        [/^Alícuota 1:/, '21%'],
+        [/^Monto con IVA al 21%/, '1.210'],
+        [/^Alícuota 2:/, '10,5%'],
+        [/^Monto con IVA al 10,5%/, '552,50'],
+        [SUMMARY, 'Actualizar el monto total'],
+        [/Agregamos/, []],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
+
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1762.5 });
+  });
+});
+
+describe('varias alícuotas en "Repetir"', () => {
+  const original: IssuedVoucher = {
+    cae: '86400940834693',
+    concept: 2,
+    date: '20261110',
+    documentNumber: 0,
+    documentTypeCode: 99,
+    ivaAliquots: [
+      { amount: 210, base: 1000, id: 5 },
+      { amount: 52.5, base: 500, id: 4 },
+    ],
+    ivaAmount: 262.5,
+    netAmount: 1500,
+    number: 21,
+    total: 1762.5,
+  };
+
+  async function walkRepeat(steps: Steps) {
+    screens = createScreens(steps);
+
+    const session = approvingSession({}, historyOf(6, [original]));
+    const requests = await recordRequests(screens, () => runRepeatFlow(session));
+
+    expect(screens.remaining(), 'quedaron respuestas del guion sin preguntar').toBe(0);
+
+    return requests;
+  }
+
+  const repeatB = (total: string) =>
+    [
+      [/Qué comprobante querés repetir/, 'Factura B'],
+      [/Cuál repetimos/, '00003-00000021'],
+      [/Mismo monto/, 'No'],
+      [/Monto total/, total],
+      [/Período del servicio/, 'Este mes'],
+      [/Agregamos/, []],
+      [/^Alícuota de IVA:/, 'Varias alícuotas'],
+    ] as const;
+
+  it('con otro monto, "Actualizar el monto total" cambia el total por la suma de las alícuotas copiadas', async () => {
+    const requests = await walkRepeat([...repeatB('2.420'), [SUMMARY, 'Actualizar el monto total'], NO_EMIT]);
+
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1762.5 });
+  });
+
+  it('con otro monto, se borra una de las alícuotas copiadas y se actualiza el total', async () => {
+    const requests = await walkRepeat([
+      ...repeatB('1.800'),
+      [SUMMARY, 'Modificar o borrar'],
+      [/^Alícuotas/, editing({ remove: ['10,5%'] })],
+      [SUMMARY, 'Actualizar el monto total'],
+      NO_EMIT,
+    ]);
+
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1210, Iva: [{ BaseImp: 1000, Id: 5, Importe: 210 }] });
+  });
+});

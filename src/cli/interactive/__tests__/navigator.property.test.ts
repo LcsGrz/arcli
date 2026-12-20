@@ -698,7 +698,17 @@ function assertTypedValuesReachInput(flow: Flow, run: Walk): void {
 
   const path = finalPath(run.events, OPTIONALS);
 
+  // "Actualizar el monto total" en las alícuotas reemplaza el monto escrito por la suma: ese camino lleva otro total.
+  const updatedTotal = path.some(
+    (event) =>
+      event.kind === 'list' && /¿Agregamos otra alícuota\?/.test(event.message) && event.answer === 'actualizar',
+  );
+
   for (const [question, field, normalize] of TYPED_FIELDS[flow.family]) {
+    if (updatedTotal && field === 'totalAmount') {
+      continue;
+    }
+
     const answered = path.findLast((event) => event.kind === 'text' && question.test(event.message));
 
     if (answered?.kind !== 'text' || answered.answer === BACK) {

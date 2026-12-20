@@ -571,7 +571,11 @@ export function noteSteps(
         Boolean(state.invoiceKind && !discriminatesIva(state.invoiceKind.letter)) ||
         (!asksOwnNoteData(state) &&
           (Boolean(state.ivaRate) || (state.annulsTotal === true && Boolean(state.ivaRateAmounts?.length)))),
+      // "Actualizar el monto total": el de la nota es la suma. Es un monto distinto del de la factura, así que no la anula entera.
+      setTotal: (state, totalAmount) => (totalAmount === state.totalAmount ? {} : { annulsTotal: false, totalAmount }),
       taxedTotal: (state) => ({ ...advancedOf(state), totalAmount: state.totalAmount }),
+      // Si se escribe otro monto, las alícuotas con el total actualizado se olvidan: no pisan el nuevo.
+      totalDependsOn: [{ fields: ['totalAmount'], step: 'monto' }],
     }),
     {
       // Es sobre la factura elegida.
