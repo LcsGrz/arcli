@@ -262,8 +262,7 @@ describe('la numeración de la E que no sigue a las fechas', () => {
     expect(result.desordenadas?.map(({ fuera }) => fuera)).toEqual([{ fecha: '2026-12-01', numero: 21 }]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('desordenada por el siguiente: el par es la 21 de diciembre y la 22 de noviembre, no la 20', () => {
+  it('desordenada por el siguiente: el par es la 21 de diciembre y la 22 de noviembre, no la 20', () => {
     expect(incomplete(crossedByNext).desordenadas).toEqual([
       {
         dentro: { fecha: '2026-11-05', numero: 22 },

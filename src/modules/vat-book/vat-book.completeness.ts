@@ -7,7 +7,13 @@ import {
 import { LONGEST_BILLING_DAYS_BEFORE } from '../billing/billing.rules';
 import { EXPORT_DATE_WINDOW_DAYS } from '../export/export.dates';
 import { fetchRangeCommand } from '../vouchers/voucher-fetch-command';
-import type { LastNumber, PeriodBoundary, VoucherNumber, VoucherPeriod } from '../vouchers/voucher-record-store';
+import type {
+  LastNumber,
+  PeriodBoundary,
+  PeriodNeighbor,
+  VoucherNumber,
+  VoucherPeriod,
+} from '../vouchers/voucher-record-store';
 
 import {
   chainCandidates,
@@ -190,7 +196,7 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
       tipo,
     }));
   const revisado = series.map(({ puntoVenta, tipo }) => ({ puntoVenta, tipo }));
-  const outOfOrder = series.flatMap(outOfOrderExample);
+  const outOfOrder = series.flatMap((facts) => outOfOrderExample(facts, input.periodo));
   const desordenadas = outOfOrder.length > 0 ? { desordenadas: outOfOrder } : {};
 
   if (huecos.length === 0 && bordes.length === 0 && sinDetalle.length === 0 && sinRevisar.length === 0) {
@@ -294,27 +300,27 @@ function exportChains(
     : {};
 }
 
-/** Un par que muestra que la numeración no sigue las fechas; nada si la sigue. */
-function outOfOrderExample(facts: SeriesFacts): OutOfOrderSeries[] {
-  if (!isOutOfOrder(facts)) {
+/**
+ * Un par que muestra que la numeración no sigue las fechas; nada si la sigue. El de afuera con fecha antes del mes va
+ * con el mayor del mes que no lo supera; con fecha después, con el menor que no queda debajo.
+ */
+function outOfOrderExample(facts: SeriesFacts, { hasta }: VatBookPeriod): OutOfOrderSeries[] {
+  const crossing = crossingNeighbor(facts);
+
+  if (!crossing) {
     return [];
   }
 
   const first = facts.numbers[0] ?? 0;
   const last = facts.numbers.at(-1) ?? 0;
-  const { next, previous } = facts.boundary ?? {};
   const filled = [...facts.outside.entries()]
     .filter(([numero]) => facts.fillers.has(numero) && numero > first && numero < last)
     .map(([numero, fecha]) => ({ fecha, numero }));
-  const fuera =
-    filled[0] ?? (previous && previous.numero >= first ? previous : next && next.numero <= last ? next : undefined);
-
-  if (!fuera) {
-    return [];
-  }
-
-  const below = facts.numbers.filter((numero) => numero < fuera.numero).at(-1);
-  const near = below ?? facts.numbers.find((numero) => numero > fuera.numero) ?? first;
+  const fuera = filled[0] ?? crossing;
+  const near =
+    fuera.fecha > hasta
+      ? (facts.numbers.find((numero) => numero >= fuera.numero) ?? last)
+      : (facts.numbers.findLast((numero) => numero <= fuera.numero) ?? first);
 
   return [
     {
@@ -331,18 +337,24 @@ function outOfOrderExample(facts: SeriesFacts): OutOfOrderSeries[] {
  * siguiente, uno menor o igual al último. Pasa cuando ARCA reinicia la homologación en testing (los números vuelven a
  * empezar) y en WSFEX, que deja fechar unos días antes que el anterior (error 1500).
  */
-function isOutOfOrder({ boundary, numbers }: SeriesFacts): boolean {
+function isOutOfOrder(facts: SeriesFacts): boolean {
+  return crossingNeighbor(facts) !== undefined;
+}
+
+/** El vecino del mes que cruza la numeración: el anterior si su número no es menor al primero, si no el siguiente. */
+function crossingNeighbor({ boundary, numbers }: SeriesFacts): PeriodNeighbor | undefined {
   const first = numbers[0];
   const last = numbers.at(-1);
 
   if (first === undefined || last === undefined) {
-    return false;
+    return undefined;
   }
 
-  return (
-    (boundary?.previous !== undefined && boundary.previous.numero >= first) ||
-    (boundary?.next !== undefined && boundary.next.numero <= last)
-  );
+  if (boundary?.previous !== undefined && boundary.previous.numero >= first) {
+    return boundary.previous;
+  }
+
+  return boundary?.next !== undefined && boundary.next.numero <= last ? boundary.next : undefined;
 }
 
 /** Cada tipo y punto de venta conocido, por punto de venta y tipo, con sus números del mes ordenados y sin repetir. */
