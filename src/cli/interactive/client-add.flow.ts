@@ -21,11 +21,9 @@ import { isPadronLookupEnabled } from '../../modules/config/config.schemas';
 import { validateCuil, validateCuit, validateDni } from '../../modules/interactive/validators';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { padronFailureParts, type Taxpayer } from '../../modules/padron/padron';
-import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { systemClock } from '../../services/time/system-clock';
 import { noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 
-import { waitForArca } from './arca-wait';
 import { correctClientInput } from './client-correct';
 import { askExistingClientUpdate, EXISTING_CLIENT_QUESTION, nothingChangedPanel } from './client-existing';
 import { askNewHabitual } from './client-habitual';
@@ -45,6 +43,7 @@ import {
   writeClientSaveError,
   writeClientWarnings,
 } from './clients-shared';
+import { waitForPadron } from './padron-wait';
 import { askTextStep, chooseManyStep, chooseStep, confirm, isPromptCancellation } from './prompts';
 import { SKIP_HINT } from './text-hints';
 
@@ -64,9 +63,7 @@ async function lookupTaxpayer(
 ): Promise<{ readonly error?: unknown; readonly taxpayer?: null | Taxpayer }> {
   try {
     return {
-      taxpayer: await waitForArca('Consultando el padrón...', () =>
-        new ArcaPadronGateway(context.session().arca).getTaxpayer(Number(cuit)),
-      ),
+      taxpayer: await waitForPadron(context.session, Number(cuit)),
     };
   } catch (error) {
     if (isPromptCancellation(error)) {

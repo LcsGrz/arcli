@@ -6,10 +6,9 @@ import { availableChoice, ivaConditionChoices } from '../../modules/interactive/
 import type { ReceiverFromPadron } from '../../modules/interactive/receiver-document';
 import { validateCuil, validateCuit, validateDni } from '../../modules/interactive/validators';
 import { BACK, type Back } from '../../modules/interactive/wizard';
-import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { isPromptCancellation } from '../prompt-cancellation';
 
-import { waitForArca } from './arca-wait';
+import { waitForPadron } from './padron-wait';
 import { askTextStep, chooseStep } from './prompts';
 import type { InteractiveSession } from './session';
 
@@ -75,9 +74,7 @@ async function lookupReceiver(
   }
 
   try {
-    const taxpayer = await waitForArca('Consultando el padrón...', () =>
-      new ArcaPadronGateway(session.arca).getTaxpayer(cuit),
-    );
+    const taxpayer = await waitForPadron(() => session, cuit);
     const found: ReceiverFromPadron = {
       address: taxpayer?.address ?? undefined,
       cuit,
