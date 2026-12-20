@@ -3,9 +3,9 @@ import type { Ora } from 'ora';
 
 import { type ArcaClient, ArcaClientFactory } from '../services/arca/arca-client.factory';
 import type { ArcaExportGateway } from '../services/arca/arca-export.gateway';
-import { writeTerminalJson, writeTerminalOutput } from '../ui';
 
 import { type CliArcaRuntime, resolveArcaRuntime } from './arca-runtime';
+import { writeCommandOutput } from './command-output';
 import { getGlobalOptions } from './global-options';
 import { queryWithSpinner } from './spinner';
 
@@ -50,11 +50,5 @@ export function writeQueryOutput(
   runtime: Pick<CliArcaRuntime, 'outputJson'>,
   output: { readonly json: () => object; readonly text: () => string },
 ): void {
-  if (runtime.outputJson) {
-    writeTerminalJson(output.json());
-
-    return;
-  }
-
-  writeTerminalOutput(output.text());
+  writeCommandOutput(runtime.outputJson, output);
 }

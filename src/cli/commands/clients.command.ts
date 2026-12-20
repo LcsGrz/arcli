@@ -61,6 +61,7 @@ import {
   createClientsHelp,
   createClientsRemoveHelp,
 } from '../clients-help';
+import { writeCommandOutput } from '../command-output';
 import { withConfigService } from '../config-service';
 import { confirmOrThrow } from '../confirm-below';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
@@ -377,13 +378,10 @@ async function listClients(text: string | undefined, command: Command): Promise<
   const context = createContext(command);
   const clients = await context.clients.store.list(text);
 
-  if (context.json) {
-    writeTerminalJson(serializeClientList(clients));
-
-    return;
-  }
-
-  writeTerminalOutput(formatClientListAsText(clients, text));
+  writeCommandOutput(context.json, {
+    json: () => serializeClientList(clients),
+    text: () => formatClientListAsText(clients, text),
+  });
 }
 
 async function viewClient(ref: string, command: Command): Promise<void> {

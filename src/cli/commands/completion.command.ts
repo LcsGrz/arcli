@@ -45,7 +45,7 @@ import {
 } from '../../modules/export/export.kinds';
 import { CONFIG_FIELDS } from '../../modules/interactive/config-fields';
 import { PARAMETER_TABLE_NAMES } from '../../modules/parameters/parameters';
-import { writeTerminalJson, writeTerminalOutput } from '../../ui';
+import { writeCommandOutput } from '../command-output';
 import { registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp, createCompletionHelp } from '../help';
 
@@ -237,11 +237,10 @@ export function registerCompletionCommands(program: Command): void {
 
     const state = getCompletionState(resolveShell(undefined, environment), environment);
 
-    if (isJson(self)) {
-      writeTerminalJson(serializeCompletionState(state));
-    } else {
-      writeTerminalOutput(formatCompletionStateAsText(state, environment.home));
-    }
+    writeCommandOutput(isJson(self), {
+      json: () => serializeCompletionState(state),
+      text: () => formatCompletionStateAsText(state, environment.home),
+    });
   });
 
   configureSpanishHelp(command);
@@ -260,11 +259,10 @@ export function registerCompletionCommands(program: Command): void {
     ).action((shell: string | undefined, _options: unknown, self: Command) => {
       const result = run(resolveShell(shell, environment), environment);
 
-      if (isJson(self)) {
-        writeTerminalJson(serializeCompletionState(result));
-      } else {
-        writeTerminalOutput(formatCompletionResultAsText(result, environment.home));
-      }
+      writeCommandOutput(isJson(self), {
+        json: () => serializeCompletionState(result),
+        text: () => formatCompletionResultAsText(result, environment.home),
+      });
     });
 
     configureSpanishHelp(subcommand);

@@ -17,8 +17,8 @@ import {
 import { buildStatusReport } from '../../modules/parameters/status';
 import { ArcaParametersGateway } from '../../services/arca/arca-parameters.gateway';
 import { fetchWsfexServerStatus } from '../../services/arca/wsfex-status';
-import { writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { type ArcaQuery, createArcaQuery, withQuerySpinner, writeQueryOutput } from '../arca-query';
+import { writeCommandOutput } from '../command-output';
 import { registerQueryOptions, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp } from '../help';
 
@@ -41,11 +41,10 @@ export function registerParametersCommands(program: Command): void {
       if (!rawTable) {
         // No consulta ARCA: no hace falta config ni credenciales para ver las tablas (si la config no se puede
         // leer, sale en texto salvo con --json).
-        if (resolveOutputJson(self)) {
-          writeTerminalJson(serializeParameterTables());
-        } else {
-          writeTerminalOutput(formatParameterTablesAsText());
-        }
+        writeCommandOutput(resolveOutputJson(self), {
+          json: () => serializeParameterTables(),
+          text: () => formatParameterTablesAsText(),
+        });
 
         return;
       }
