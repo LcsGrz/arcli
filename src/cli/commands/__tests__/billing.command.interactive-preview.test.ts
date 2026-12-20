@@ -126,7 +126,6 @@ describe('runInteractiveBillingPreview', () => {
 
     expect(outcome).toEqual({
       batchViewShown: false,
-      confirmedInteractively: false,
       excluded: [],
       items: itemsOf([createInput()]),
       previewShown: false,
@@ -198,7 +197,6 @@ describe('runInteractiveBillingPreview', () => {
     expect(writeTerminalOutput).toHaveBeenCalledTimes(1);
     expect(outcome).toEqual({
       batchViewShown: false,
-      confirmedInteractively: true,
       excluded: [],
       items: [
         expect.objectContaining({
@@ -288,7 +286,6 @@ describe('runInteractiveBillingPreview', () => {
 
     expect(outcome).toEqual({
       batchViewShown: false,
-      confirmedInteractively: false,
       excluded: [],
       items: itemsOf([createInput()]),
       previewShown: true,
@@ -366,7 +363,7 @@ describe('runInteractiveBillingPreview', () => {
     await vi.waitFor(() => expect(select).toHaveBeenCalled());
     process.stdin.emit('keypress', '', { name: 'escape' });
 
-    expect(await run).toMatchObject({ confirmedInteractively: false, previewShown: true, proceed: false });
+    expect(await run).toMatchObject({ previewShown: true, proceed: false });
   });
 
   describe('un lote, en la vista del lote', () => {
@@ -402,7 +399,7 @@ describe('runInteractiveBillingPreview', () => {
         voucherLabel: 'la factura B',
       });
 
-      expect(outcome).toMatchObject({ confirmedInteractively: false, previewShown: false, proceed: false });
+      expect(outcome).toMatchObject({ previewShown: false, proceed: false });
       expect(select).not.toHaveBeenCalled();
       expect(vi.mocked(writeTerminalOutput).mock.lastCall?.[0]).toContain('No se emitió nada.');
     });
