@@ -43,7 +43,7 @@ páginas: 1
 1 | 0%
 1 | $ 0,00
 1 | $ 5.000,00
-1 | Importe Neto Gravado:
+1 | Subtotal:
 1 | $ 5.000,00
 1 | Importe Total:
 1 | $ 5.000,00

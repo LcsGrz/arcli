@@ -33,7 +33,7 @@ páginas: 1
 1 | PESOS ARGENTINOS (ARS) VEINTICINCO MIL CON 00/100 ($ 25.000,00)
 1 | en concepto de: 
 1 | Cuota de noviembre del taller de cerámica
-1 | Importe Neto Gravado:
+1 | Subtotal:
 1 | $ 25.000,00
 1 | Importe Total:
 1 | $ 25.000,00

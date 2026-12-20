@@ -189,7 +189,7 @@ function drawTaxedTotals(ctx: Ctx, data: InvoicePdfData, y: number): number {
   return Math.max(cursor, y + taxesHeight) + 6 * PX;
 }
 
-/** La C: neto (o subtotal), el total y el importe en letras. */
+/** La C: el subtotal (como el PDF del portal de ARCA), el total y el importe en letras. */
 function drawPlainTotals(ctx: Ctx, data: InvoicePdfData, y: number): number {
   const { page, theme } = ctx;
   const column = { width: page.inner * 0.52, x: page.right - page.inner * 0.52 };
@@ -197,7 +197,7 @@ function drawPlainTotals(ctx: Ctx, data: InvoicePdfData, y: number): number {
 
   cursor += totalsRow(
     ctx,
-    theme.texts.totals.netTaxed,
+    theme.texts.totals.subtotal,
     formatMoney(data.importeNetoGravado, data.moneda),
     column,
     cursor,
