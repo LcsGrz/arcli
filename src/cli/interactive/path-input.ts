@@ -14,13 +14,16 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 
 import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
-import { bold, colorize, pointerRow, scrollHint, scrollWindow, uiSymbol } from '../../ui';
+import { bold, colorize, pointerRow, scrollWindow, uiSymbol, withScrollHints } from '../../ui';
 
 /** Las sugerencias que se ven a la vez debajo del campo; el resto, con "↓ N más" (`scrollHint`). */
 const MAX_SUGGESTIONS = 8;
 
 export interface PathInputConfig {
-  /** Las extensiones de archivo que se sugieren, con el punto (`.json`). Las carpetas se sugieren siempre. */
+  /**
+   * Las extensiones de los archivos que lee quien abre el campo, con el punto (`.json`): van primero y en otro color, y
+   * son los únicos que Tab completa. Se sugieren también los demás archivos y siempre las carpetas.
+   */
   readonly extensions: readonly string[];
   /** Lo que hace Esc, para la linea de teclas ("volver"): lo ataja quien abre el campo. Sin esto, no se nombra. */
   readonly escapeLabel?: string;
@@ -208,24 +211,19 @@ function suggestionRows(suggestions: readonly Suggestion[], selected: number): s
     return [];
   }
 
-  const { end, scrolls, start } = scrollWindow(suggestions.length, Math.max(selected, 0), MAX_SUGGESTIONS);
+  const window = scrollWindow(suggestions.length, Math.max(selected, 0), MAX_SUGGESTIONS);
   const shown = suggestions
-    .slice(start, end)
-    .map((suggestion, index) => pointerRow(suggestionRow(suggestion), start + index === selected, bold));
+    .slice(window.start, window.end)
+    .map((suggestion, index) => pointerRow(suggestionRow(suggestion), window.start + index === selected, bold));
 
-  return [
-    '',
-    ...(scrolls && start > 0 ? [scrollHint('above', start)] : []),
-    ...shown,
-    ...(scrolls && end < suggestions.length ? [scrollHint('below', suggestions.length - end)] : []),
-    '',
-  ];
+  // Los avisos de arriba y abajo quedan en blanco sin nada oculto: la lista no cambia de alto al moverse.
+  return ['', ...withScrollHints(window, { above: window.start, below: suggestions.length - window.end }, shown), ''];
 }
 
 /** Las teclas, en una linea `muted` debajo, como el "[esc] para volver" de las preguntas de texto. */
 function keysLine(escapeLabel: string | undefined, hasSuggestions: boolean): string {
   const keys = [
-    ...(hasSuggestions ? ['[↑↓] para elegir'] : []),
+    ...(hasSuggestions ? [`[${uiSymbol('keysMove')}] para mover`, '[enter] para elegir'] : []),
     '[tab] para completar',
     ...(escapeLabel ? [`[esc] para ${escapeLabel}`] : []),
   ];
@@ -280,6 +278,7 @@ export const pathInput = createPrompt((config: PathInputConfig, done: (value: st
 
       if (valid === true) {
         setError(undefined);
+        setValue(typed);
         setStatus('done');
         done(path);
       } else {
@@ -300,7 +299,11 @@ export const pathInput = createPrompt((config: PathInputConfig, done: (value: st
       setSelected(next < -1 ? suggestions.length - 1 : next >= suggestions.length ? -1 : next);
     } else if (isTabKey(key)) {
       // Readline escribio el tab: se saca y queda lo completado.
-      const completed = completeTyped(value, suggestions);
+      // Tab solo completa carpetas y archivos del formato: un archivo de otro no se elige completando.
+      const completed = completeTyped(
+        value,
+        suggestions.filter(({ folder, valid }) => folder || valid),
+      );
 
       rl.clearLine(0);
       rl.write(completed);

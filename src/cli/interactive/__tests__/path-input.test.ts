@@ -12,7 +12,8 @@ import { VirtualTerminal } from './virtual-terminal';
 /*
  * El campo para elegir el archivo de "Cargar un archivo" (decisión del 10/12): un solo campo donde se
  * pega o se arrastra la ruta (como la carpeta del Libro IVA, con `normalizeDroppedPath`) y que, escribiendo desde la
- * carpeta personal, sugiere carpetas y archivos .json y completa con Tab.
+ * carpeta personal, sugiere carpetas y archivos (los .json primero y de otro color) y completa con Tab, que solo
+ * completa carpetas y .json. Con ↑↓ se elige una pista.
  *
  * Corre el campo de verdad, con las teclas por `input` y lo dibujado en una terminal virtual, como `text-input.test.ts`.
  * La carpeta personal es una carpeta temporal del test.
@@ -59,7 +60,7 @@ afterEach(() => {
  * Abre el campo, escribe `keys` (cada una por separado) y devuelve lo que se veía después de cada una (el primero, al
  * abrir) y la respuesta. Si después de las teclas el campo sigue abierto, no espera: `answer` queda `undefined`.
  */
-async function run(keys: readonly string[]) {
+async function run(keys: readonly string[], validate?: (path: string) => string | true) {
   const input = new PassThrough();
   const output = Object.assign(new PassThrough(), { columns: 80, rows: 24 });
   const terminal = new VirtualTerminal(80, 24);
@@ -67,9 +68,10 @@ async function run(keys: readonly string[]) {
 
   output.on('data', (chunk: Buffer) => terminal.write(chunk.toString()));
 
-  const answer = pathInput({ extensions: ['.json'], message: '¿Qué archivo cargamos?' }, { input, output }).then(
-    (value) => ({ value }),
-  );
+  const answer = pathInput(
+    { extensions: ['.json'], message: '¿Qué archivo cargamos?', validate },
+    { input, output },
+  ).then((value) => ({ value }));
 
   await tick();
   frames.push(terminal.screen().join('\n'));
@@ -161,6 +163,14 @@ describe('el campo de la ruta', () => {
     expect(lines[last + 2]).toContain('[tab] para completar');
   });
 
+  it('Tab solo completa carpetas y archivos del formato', async () => {
+    writeFileSync(join(home.path, 'lote.txt'), '');
+
+    const { answer } = await run(['lote', TAB, ENTER]);
+
+    expect(answer).toBe(join(home.path, 'lote-facturas.json'));
+  });
+
   describe('elegir con las flechas', () => {
     it('↓ marca la primera pista y Enter en una carpeta entra a ella, sin elegirla', async () => {
       const { answer, frames } = await run([DOWN, ENTER]);
@@ -198,7 +208,50 @@ describe('el campo de la ruta', () => {
     it('las flechas no tocan lo escrito', async () => {
       const { frames } = await run(['Doc', DOWN, UP]);
 
-      expect(frames.at(-1)).toContain('Doc');
+      expect((frames.at(-1) ?? '').split('\n')[0]).toMatch(/Doc$/);
+    });
+
+    it('la lista no cambia de alto al moverse con más de 8 pistas', async () => {
+      for (let index = 0; index < 12; index += 1) {
+        writeFileSync(join(home.path, `serie-${String(index).padStart(2, '0')}.json`), '[]');
+      }
+
+      const { frames } = await run(['serie', DOWN, DOWN, DOWN, DOWN, DOWN, DOWN]);
+      const heights = frames
+        .slice(1)
+        .map((frame) => frame.split('\n').findIndex((line) => line.includes('[tab] para completar')));
+
+      expect(new Set(heights).size).toBe(1);
+    });
+
+    it('el historial de readline no pisa lo escrito', async () => {
+      const BACKSPACE = '\u007F';
+      const { frames } = await run(['x', ENTER, BACKSPACE, 'Doc', UP], () => 'No existe.');
+
+      expect((frames.at(-1) ?? '').split('\n')[0]).toMatch(/Doc$/);
+    });
+
+    it('Enter sobre un archivo marcado que no valida muestra el error y deja la ruta escrita', async () => {
+      const input = new PassThrough();
+      const output = Object.assign(new PassThrough(), { columns: 80, rows: 24 });
+      const terminal = new VirtualTerminal(80, 24);
+
+      output.on('data', (chunk: Buffer) => terminal.write(chunk.toString()));
+      void pathInput(
+        { extensions: ['.json'], message: '¿Qué archivo?', validate: () => 'No es un JSON.' },
+        { input, output },
+      );
+      await tick();
+
+      for (const key of [UP, ENTER]) {
+        input.write(key);
+        await tick();
+      }
+
+      const screen = terminal.screen().join('\n');
+
+      expect(screen).toContain('No es un JSON.');
+      expect(terminal.screen()[0]).toContain('notas.txt');
     });
   });
 });

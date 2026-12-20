@@ -465,7 +465,7 @@ export async function chooseStepWhileLoading<T, L>(
 
 /**
  * La ruta de un archivo: se escribe, se pega o se arrastra, y escribiendo desde la carpeta personal sugiere carpetas y
- * archivos con una de `extensions` (Tab completa, `pathInput`). Devuelve la ruta absoluta; Esc, BACK. `validate`
+ * archivos, los de `extensions` primero (Tab completa, `pathInput`). Devuelve la ruta absoluta; Esc, BACK. `validate`
  * recibe la ruta absoluta y su error se ve debajo del campo.
  */
 export async function askPathStep(
