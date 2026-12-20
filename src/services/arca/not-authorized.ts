@@ -2,7 +2,7 @@ import { AppError } from '../../lib/errors/app-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
 
 /** El error de WSAA cuando el certificado no tiene la relacion con el servicio. */
-export function isNotAuthorized(error: unknown): boolean {
+function isNotAuthorized(error: unknown): boolean {
   return error instanceof Error && error.message.includes('notAuthorized');
 }
 
