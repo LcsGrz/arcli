@@ -111,13 +111,7 @@ export function fullValue(key: string): readonly [value: string, alias?: string]
 }
 
 export function withConfigService<T>(run: (service: ConfigService) => T): T {
-  const service = openConfigService();
-
-  try {
-    return run(service);
-  } finally {
-    service.close();
-  }
+  return run(openConfigService());
 }
 
 /** Deja guardadas todas las claves menos `except`. */

@@ -22,7 +22,6 @@ const EMPTY_INPUT = {
   concept: 'servicios',
   currencyCode: 'ARS',
   documentType: 'consumidor-final',
-  dryRun: true,
   emit: false,
   ivaCondition: 'consumidor-final',
   modeSource: 'default',

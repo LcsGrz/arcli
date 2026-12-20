@@ -192,7 +192,6 @@ export function resolveBillingInput({
     associatedVoucher,
     billingDate,
     concept,
-    dryRun: !emit,
     dueDay: written(layers, 'dia'),
     emit,
     fromFile: resolveFileFields(layers),

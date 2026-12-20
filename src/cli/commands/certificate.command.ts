@@ -113,23 +113,18 @@ export function registerCertificateCommand(program: Command): void {
     .action(async (file: string, options: CertificateCommandOptions, command: Command) => {
       const content = readCertificateFile(file);
       const config = openConfigService();
+      const json = resolveOutputJson(command, config.getConfig());
+      const service = createCertificateService(config);
+      const imported = await importWithConfirmation(
+        service,
+        { content, environment: requestedEnvironment(command), replace: options.reemplazar === true },
+        !json && isInteractiveTerminal(),
+      );
 
-      try {
-        const json = resolveOutputJson(command, config.getConfig());
-        const service = createCertificateService(config);
-        const imported = await importWithConfirmation(
-          service,
-          { content, environment: requestedEnvironment(command), replace: options.reemplazar === true },
-          !json && isInteractiveTerminal(),
-        );
-
-        writeCommandOutput(json, {
-          json: () => serializeImportedCertificate(imported),
-          text: () => formatImportedCertificateAsText(imported),
-        });
-      } finally {
-        config.close();
-      }
+      writeCommandOutput(json, {
+        json: () => serializeImportedCertificate(imported),
+        text: () => formatImportedCertificateAsText(imported),
+      });
     });
   configureSpanishHelp(importarCommand);
 }

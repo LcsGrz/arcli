@@ -69,9 +69,8 @@ function serviceRows(): Array<readonly [label: string, value: string]> {
 /**
  * Filas "etiqueta  valor": con dos espacios o mas, el panel parte el valor sin perder la columna. En un panel con la
  * lista de servicios (`besideServices`), todas las secciones toman el ancho de esa lista, asi los valores quedan en
- * la misma columna.
+ * la misma columna. Una fila sin valor (un certificado sin alias) no se muestra.
  */
-/** Una fila sin valor (un certificado sin alias) no se muestra. */
 function rows(
   entries: ReadonlyArray<readonly [label: string, value: string | undefined]>,
   besideServices = false,

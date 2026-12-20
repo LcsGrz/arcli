@@ -37,10 +37,6 @@ vi.mock('../../../modules/config/config.service', async (importOriginal) => ({
     public repairUnset(): { config: ArcliConfig } {
       return { config: storedConfig };
     }
-    public close(): void {}
-    public ensureInitialized(): ArcliConfig {
-      return storedConfig;
-    }
     public getConfig(): ArcliConfig {
       return storedConfig;
     }

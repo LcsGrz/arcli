@@ -205,7 +205,6 @@ describe('ConfigService sobre el puerto ConfigStore (ARQ-12 PR 3)', () => {
       const service = createService(store);
 
       service.getConfig();
-      service.ensureInitialized();
       service.getPath();
 
       expect(store.updates).toBe(0);

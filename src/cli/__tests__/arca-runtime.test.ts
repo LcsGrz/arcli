@@ -21,7 +21,6 @@ vi.mock('../../services/arca/arca-profile.loader', () => ({
 
 vi.mock('../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close(): void {}
     public getConfig() {
       return {
         cert: { testing: 'cert.pem' },

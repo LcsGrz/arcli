@@ -61,5 +61,4 @@ export function configureSpanishHelp(command: Command): void {
   });
   command.helpCommand(false);
   command.helpOption('--ayuda', 'mostrar ayuda');
-  command.showHelpAfterError('(usá `ayuda` para ver ejemplos y opciones)');
 }

@@ -7,6 +7,7 @@ import type {
   LocalDataRecovery,
   SaveOutcome,
   SaveSideEffects,
+  StoredVoucherRecord,
   VoucherNumber,
   VoucherRecord,
   VoucherRecordStore,
@@ -19,7 +20,7 @@ import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
 import { dailyBackup, readExistingDatabase } from './store-operations';
 import { correctionChanges, readCorrectable } from './voucher-record-correction';
 import { markIncompleteAfterLostTables } from './voucher-record-lost-tables';
-import { readLastNumbers, readPeriod, readPeriodBoundaries, readPeriodRecords } from './voucher-record-period';
+import { readPeriod } from './voucher-record-period';
 import { decodeRecord } from './voucher-record-read';
 import { readReceivers } from './voucher-record-receivers';
 import { completeRecord, insertRecord, RECORD_COLUMNS } from './voucher-record-rows';
@@ -236,13 +237,8 @@ export function vouchersDatabaseSpec(
 /** Cuántos números se piden por sentencia en `findByNumbers` (muy por debajo del límite de parámetros de SQLite). */
 const NUMBERS_PER_QUERY = 500;
 
-/**
- * Los comprobantes de un CUIT y entorno en SQLite. No abre nada al armarse: cada operación abre, hace lo suyo y
- * cierra, y la base se crea en la primera escritura (`save`, `saveAll`, `recordLastNumber`). Leer sin base no crea
- * nada. Cada operación entera se reintenta si la base está tomada por otro proceso (abrir también puede escribir:
- * migrar). Solo las escrituras apartan y reponen una base dañada (damaged.ts); leer una dañada da `damaged` sin tocarla.
- */
-export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOptions): VoucherRecordStore {
+/** Cómo se abre comprobantes.db de esas opciones: la ruta y los pasos, lo que se anota al escribir y el reintento. */
+function vouchersAccess(options: SqliteVoucherRecordStoreOptions) {
   const migrations = [...VOUCHERS_MIGRATIONS, ...(options.extraMigrations ?? [])];
   const spec = () => vouchersDatabaseSpec(options, migrations);
 
@@ -260,6 +256,35 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
 
   const read = <T>(query: (connection: SqliteConnection) => T): Promise<T | undefined> =>
     readExistingDatabase(spec(), context, query, retry);
+
+  return { context, read, retry, spec };
+}
+
+/**
+ * El guardado con ese CAE, también uno reemplazado (es historial), leído como las lecturas del adaptador. No es del
+ * puerto: producción busca por número.
+ *
+ * @internal Lo usan los tests de src/services/data, para mirar qué quedó guardado (no está en el index).
+ */
+export async function findVoucherRecordByCae(
+  options: SqliteVoucherRecordStoreOptions,
+  cae: string,
+): Promise<StoredVoucherRecord | undefined> {
+  return vouchersAccess(options).read((connection) => {
+    const row = connection.get(`SELECT ${RECORD_COLUMNS} FROM comprobantes WHERE cae = :cae`, { cae });
+
+    return row === undefined ? undefined : decodeRecord(connection, row);
+  });
+}
+
+/**
+ * Los comprobantes de un CUIT y entorno en SQLite. No abre nada al armarse: cada operación abre, hace lo suyo y
+ * cierra, y la base se crea en la primera escritura (`save`, `saveAll`, `recordLastNumber`). Leer sin base no crea
+ * nada. Cada operación entera se reintenta si la base está tomada por otro proceso (abrir también puede escribir:
+ * migrar). Solo las escrituras apartan y reponen una base dañada (damaged.ts); leer una dañada da `damaged` sin tocarla.
+ */
+export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOptions): VoucherRecordStore {
+  const { context, read, retry, spec } = vouchersAccess(options);
 
   /**
    * Una escritura en un `BEGIN IMMEDIATE`, creando la base o reponiendo una dañada si hace falta, con la copia diaria
@@ -310,14 +335,6 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
   }
 
   return {
-    async findByCae(cae) {
-      return read((connection) => {
-        const row = connection.get(`SELECT ${RECORD_COLUMNS} FROM comprobantes WHERE cae = :cae`, { cae });
-
-        return row === undefined ? undefined : decodeRecord(connection, row);
-      });
-    },
-
     async findByNumber(number) {
       return read((connection) => {
         const row = connection.get(
@@ -388,22 +405,6 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
 
     async listReceivers() {
       return (await read(readReceivers)) ?? [];
-    },
-
-    async findByPeriod(desde, hasta) {
-      validatePeriod(desde, hasta);
-
-      return (await read((connection) => readPeriodRecords(connection, desde, hasta))) ?? [];
-    },
-
-    async findPeriodBoundaries(desde, hasta) {
-      validatePeriod(desde, hasta);
-
-      return (await read((connection) => readPeriodBoundaries(connection, desde, hasta))) ?? [];
-    },
-
-    async lastNumbers() {
-      return (await read(readLastNumbers)) ?? [];
     },
 
     async readPeriod(desde, hasta) {

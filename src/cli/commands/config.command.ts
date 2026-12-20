@@ -28,13 +28,6 @@ import { removedAccountsClientWarnings } from '../local-clients';
 import { startSpinner } from '../spinner';
 import { UsageErrorWithSuggestion } from '../usage-error';
 
-function createConfigService(): ConfigService {
-  const service = openConfigService();
-  service.ensureInitialized();
-
-  return service;
-}
-
 /**
  * La config como quedo, con el pie `GUARDADO`, y debajo, en una sola caja de avisos, la clave deprecada que se usó y lo
  * que hizo de mas (otras claves que siguen rotas, el alias que se borro). Con JSON, lo que hizo de mas va en `avisos` y
@@ -123,18 +116,13 @@ export function registerConfigCommand(program: Command): void {
   configureSpanishHelp(configCommand);
 
   registerJsonOption(configCommand).action((_options: unknown, command: Command) => {
-    const service = createConfigService();
-
-    try {
-      const config = service.getConfig();
-      const paths = service.resolvePaths(config);
-      writeCommandOutput(resolveOutputJson(command, config), {
-        json: () => serializeConfig(config, paths),
-        text: () => formatConfigAsText(config, paths),
-      });
-    } finally {
-      service.close();
-    }
+    const service = openConfigService();
+    const config = service.getConfig();
+    const paths = service.resolvePaths(config);
+    writeCommandOutput(resolveOutputJson(command, config), {
+      json: () => serializeConfig(config, paths),
+      text: () => formatConfigAsText(config, paths),
+    });
   });
 
   configCommand.addHelpText('after', createConfigHelp());
@@ -143,7 +131,7 @@ export function registerConfigCommand(program: Command): void {
     .command('revisar')
     .description('revisar configuración, valores por defecto, credenciales y validación de cada entorno')
     .action((_options: unknown, command: Command) => {
-      const service = createConfigService();
+      const service = openConfigService();
       let spinner: ReturnType<typeof startSpinner> = null;
 
       try {
@@ -166,8 +154,6 @@ export function registerConfigCommand(program: Command): void {
       } catch (error) {
         spinner?.stop();
         throw error;
-      } finally {
-        service.close();
       }
     });
   registerJsonOption(revisarCommand);
@@ -176,18 +162,14 @@ export function registerConfigCommand(program: Command): void {
   const rutaCommand = registerJsonOption(
     configCommand.command('ruta').description('mostrar la ruta del archivo de configuración'),
   ).action((_options: unknown, command: Command) => {
-    const service = createConfigService();
+    const service = openConfigService();
+    const config = service.getConfig();
+    const path = service.getPath();
 
-    try {
-      const path = service.getPath();
-
-      writeCommandOutput(resolveOutputJson(command, service.getConfig()), {
-        json: () => serializeConfigPath(path),
-        text: () => path,
-      });
-    } finally {
-      service.close();
-    }
+    writeCommandOutput(resolveOutputJson(command, config), {
+      json: () => serializeConfigPath(path),
+      text: () => path,
+    });
   });
   configureSpanishHelp(rutaCommand);
 
@@ -205,7 +187,7 @@ export function registerConfigCommand(program: Command): void {
     .action((key: string, value: string, alias: string | undefined, _options: unknown, command: Command) => {
       rejectExcessArguments(key, command);
 
-      // Sin ensureInitialized: si la config quedo invalida, establecer o eliminar la clave es la forma de arreglarla.
+      // Sin validar la config antes: si quedo invalida, establecer o eliminar la clave es la forma de arreglarla.
       withConfigService((service) => {
         const change = service.repairValue(key, value, alias);
 
@@ -224,7 +206,7 @@ export function registerConfigCommand(program: Command): void {
       'solo en `cuenta`: el nombre o el CBU de la que se borra; con una sola guardada, no hace falta',
     )
     .action(async (key: string, account: string | undefined, _options: unknown, command: Command) => {
-      // Sin ensureInitialized: si la config quedo invalida, establecer o eliminar la clave es la forma de arreglarla.
+      // Sin validar la config antes: si quedo invalida, establecer o eliminar la clave es la forma de arreglarla.
       const change = withConfigService((service) => service.repairUnset(key, account));
       // Una cuenta que era la habitual de un cliente se elimina igual: se avisa a quiénes (decidido el 11/12).
       const clientWarnings = await removedAccountsClientWarnings(change.config, change.removedBankAccounts);

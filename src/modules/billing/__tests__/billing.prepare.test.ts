@@ -11,7 +11,6 @@ function input(overrides: Partial<BillingCommandInput> = {}): BillingCommandInpu
     concept: 'servicios',
     currencyCode: 'PES',
     documentType: 'consumidor-final',
-    dryRun: true,
     emit: false,
     ivaCondition: 'consumidor-final',
     sameCurrency: false,

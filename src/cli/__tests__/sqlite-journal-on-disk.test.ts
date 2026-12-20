@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { openSqliteVoucherRecordStore } from '../../services/data';
+import { findSavedByCae } from '../../testing/voucher-record-stores';
 
 import { vouchersFileOf, voucherTo } from './clients-seed.fixture';
 
@@ -49,7 +50,7 @@ describe.skipIf(!withPermissions)('con la línea del journal en disco', () => {
         name: 'LocalDataError',
         reason: 'read-only',
       });
-      await expect(store.findByCae(first.cae)).resolves.toMatchObject({ numero: 1 });
+      await expect(findSavedByCae(store, first.cae)).resolves.toMatchObject({ numero: 1 });
       expect(readFileSync(file).equals(before)).toBe(true);
       expect(readdirSync(dirname(file))).toEqual(['comprobantes.db']);
     } finally {

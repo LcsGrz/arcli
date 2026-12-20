@@ -110,7 +110,6 @@ vi.mock('../../commands/export.command.pdf', () => ({
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public changeValues() {}
     public getConfig() {
       return createSession().runtime.config;

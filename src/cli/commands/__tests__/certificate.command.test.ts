@@ -22,7 +22,6 @@ vi.mock('../../../modules/certificates/certificate.service', () => ({
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public getCertificatesPath() {
       return '/tmp/certificados';
     }

@@ -17,11 +17,7 @@ let configDir = '';
 function setJsonDefault(value: boolean): void {
   const service = new ConfigService({ files: nodeLocalFiles, store: openConfigFileStore(configDir) });
 
-  try {
-    service.setValue('json', String(value));
-  } finally {
-    service.close();
-  }
+  service.setValue('json', String(value));
 }
 
 interface RunResult {

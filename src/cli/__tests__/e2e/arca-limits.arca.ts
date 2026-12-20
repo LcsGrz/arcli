@@ -159,8 +159,9 @@ describe.skipIf(Boolean(process.env.CI))('Tablas copiadas de ARCA contra las de 
 
     const factory = new ArcaClientFactory();
 
-    exportArca = factory.createForExport(runtime);
     exportGateway = factory.createExportGateway(runtime);
+    // Las tablas de WSFEX que el gateway no expone se piden al cliente del SDK que ya armó, con el mismo certificado.
+    exportArca = exportGateway['arca'];
   });
 
   /**

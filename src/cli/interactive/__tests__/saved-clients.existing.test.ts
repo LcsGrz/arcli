@@ -74,7 +74,6 @@ vi.mock('../prompts', async (importOriginal) => ({
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public changeValues() {}
     public getConfig() {
       return { ...createBillingSession().runtime.config, consultarPadron: true, entornoPorDefecto: arca.environment };

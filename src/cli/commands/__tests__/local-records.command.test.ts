@@ -10,6 +10,7 @@ import type { SqliteVoucherRecordStoreOptions } from '../../../services/data';
 import {
   failingVoucherRecordStore,
   fakeVoucherRecordStore,
+  findSavedByCae,
   JSON_REASONS,
   LOCAL_DATA_REASONS,
 } from '../../../testing/voucher-record-stores';
@@ -113,13 +114,16 @@ async function stored(cae: string, environment: 'produccion' | 'testing' = 'test
   const { openSqliteVoucherRecordStore } =
     await vi.importActual<typeof import('../../../services/data')>('../../../services/data');
 
-  return openSqliteVoucherRecordStore({
-    clock: { now: () => new Date() },
-    cuit: CUIT,
-    dataDirectory: configDirectory(),
-    environment,
-    version: '0.0.0-test',
-  }).findByCae(cae);
+  return findSavedByCae(
+    openSqliteVoucherRecordStore({
+      clock: { now: () => new Date() },
+      cuit: CUIT,
+      dataDirectory: configDirectory(),
+      environment,
+      version: '0.0.0-test',
+    }),
+    cae,
+  );
 }
 
 /** El texto sin color ni bordes de panel, con los espacios y saltos de línea juntos. */

@@ -495,7 +495,7 @@ describe('factura E: certificado de exportacion', () => {
 
     const runtime = resolveArcaRuntime({});
 
-    new ArcaClientFactory().createForExport(runtime);
+    new ArcaClientFactory().createExportGateway(runtime);
 
     // Más el almacenamiento de los tickets en el ticketPath del perfil.
     expect(Arca).toHaveBeenCalledWith({ ...runtime.context, ticketStorage: expect.any(FileTicketStorage) });
@@ -510,7 +510,7 @@ describe('factura E: certificado de exportacion', () => {
 
     const runtime = resolveArcaRuntime({});
 
-    new ArcaClientFactory().createForExport(runtime);
+    new ArcaClientFactory().createExportGateway(runtime);
 
     expect(runtime.context.cert).toBe(profile.healthy.pem);
     expect(Arca).toHaveBeenCalledWith({
@@ -544,7 +544,7 @@ describe('factura E: certificado de exportacion', () => {
 
     const runtime = resolveArcaRuntime({});
 
-    expect(() => new ArcaClientFactory().createForExport(runtime)).toThrow(CertificateExpiredError);
+    expect(() => new ArcaClientFactory().createExportGateway(runtime)).toThrow(CertificateExpiredError);
     expect(Arca).not.toHaveBeenCalled();
   });
 
@@ -559,7 +559,7 @@ describe('factura E: certificado de exportacion', () => {
     const runtime = resolveArcaRuntime({});
 
     expect(runtime.certificateExpiry).toBeUndefined();
-    expect(() => new ArcaClientFactory().createForExport(runtime)).toThrow(CertificateExpiredError);
+    expect(() => new ArcaClientFactory().createExportGateway(runtime)).toThrow(CertificateExpiredError);
     expect(Arca).not.toHaveBeenCalled();
   });
 
@@ -574,7 +574,7 @@ describe('factura E: certificado de exportacion', () => {
     const runtime = resolveArcaRuntime({}, { service: 'wsfex' });
 
     expect(stripAnsi(profile.stderr)).toContain('El certificado de testing venció');
-    expect(() => new ArcaClientFactory().createForExport(runtime)).toThrow(/^El certificado de testing venció/);
+    expect(() => new ArcaClientFactory().createExportGateway(runtime)).toThrow(/^El certificado de testing venció/);
   });
 
   it('con dedicado sano: sigue aunque el de facturacion este vencido', () => {
@@ -585,7 +585,7 @@ describe('factura E: certificado de exportacion', () => {
     );
     profile.moveClockAfterExpiry(profile.expiring, 5);
 
-    new ArcaClientFactory().createForExport(resolveArcaRuntime({}));
+    new ArcaClientFactory().createExportGateway(resolveArcaRuntime({}));
 
     expect(Arca).toHaveBeenCalledWith(expect.objectContaining({ cert: profile.other.pem }));
   });
@@ -629,7 +629,7 @@ describe('factura E: certificado de exportacion', () => {
       profile.configWith(profile.healthy, { exportacion: { cert: { testing: profile.other.certPath } } }),
     );
 
-    expect(() => new ArcaClientFactory().createForExport(resolveArcaRuntime({}))).toThrow(
+    expect(() => new ArcaClientFactory().createExportGateway(resolveArcaRuntime({}))).toThrow(
       expect.objectContaining({
         code: 'CONFIGURATION_ERROR',
         details: { faltan: ['exportacion.key.testing'] },
@@ -645,7 +645,7 @@ describe('factura E: certificado de exportacion', () => {
       }),
     );
 
-    new ArcaClientFactory().createForExport(resolveArcaRuntime({}));
+    new ArcaClientFactory().createExportGateway(resolveArcaRuntime({}));
 
     expect(Arca).toHaveBeenCalledWith(expect.objectContaining({ cert: profile.healthy.pem }));
   });

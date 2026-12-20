@@ -57,7 +57,6 @@ function invoiceInput(changes: Partial<BillingCommandInput>): BillingCommandInpu
     currencyCode: 'DOL',
     documentNumber: Number(LORO.numeroDocumento),
     documentType: 'cuit',
-    dryRun: true,
     emit: false,
     ivaCondition: 'responsable-inscripto',
     ivaRate: '10.5',

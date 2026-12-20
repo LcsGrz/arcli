@@ -216,8 +216,6 @@ vi.mock('../../../modules/config/config.service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../modules/config/config.service')>()),
   ConfigService: class {
     public changeValues(): void {}
-    public close(): void {}
-    public ensureInitialized(): void {}
     public getConfig(): object {
       return createSession().runtime.config;
     }

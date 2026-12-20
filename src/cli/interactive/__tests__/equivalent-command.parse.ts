@@ -115,9 +115,7 @@ export async function parseWithProgram(line: string, platform: 'linux' | 'win32'
  */
 export function comparableInput(input: object, issuerCuit: number): Record<string, unknown> {
   const plain = JSON.parse(
-    JSON.stringify(input, (key, value: unknown) =>
-      key === 'dryRun' || key === 'emit' || key === 'modeSource' ? undefined : value,
-    ),
+    JSON.stringify(input, (key, value: unknown) => (key === 'emit' || key === 'modeSource' ? undefined : value)),
   ) as Record<string, unknown>;
   const associated = plain.associatedVoucher as Record<string, unknown> | undefined;
 

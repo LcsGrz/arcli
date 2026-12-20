@@ -28,7 +28,6 @@ vi.mock('../export-note.flow', () => ({ runExportNoteFlow: vi.fn(async () => und
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public setValue() {}
   },
 }));

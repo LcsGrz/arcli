@@ -231,11 +231,7 @@ function formatExportIncoterm(payload: ExportExecutionResult['payload']): string
  * de IVA exento, con los items reales de WSFEX. `concepto` e `importeNetoGravado` los pide el tipo del plugin, pero la
  * plantilla de la E no los muestra.
  */
-export function mapExportResultToPdfData(
-  result: ExportExecutionResult,
-  issuer: InvoicePdfIssuer,
-  extras: PdfVoucherExtras = {},
-): InvoicePdfData {
+export function mapExportResultToPdfData(result: ExportExecutionResult, issuer: InvoicePdfIssuer): InvoicePdfData {
   const { display, payload, response } = result;
 
   const { cae, caeVencimiento } = requireCae(response);
@@ -291,9 +287,9 @@ export function mapExportResultToPdfData(
       // Sin CUIT del pais, el documento del cliente es su ID impositivo.
       documentoNro: payload.Cuit_pais_cliente === undefined ? payload.Id_impositivo : String(payload.Cuit_pais_cliente),
       documentoTipo: payload.Cuit_pais_cliente === undefined ? 'Otro' : 'CUIT',
-      domicilio: extras.receptorDomicilio?.trim() || payload.Domicilio_cliente,
+      domicilio: payload.Domicilio_cliente,
       idImpositivo: payload.Id_impositivo || undefined,
-      razonSocial: extras.receptorNombre?.trim() || payload.Cliente,
+      razonSocial: payload.Cliente,
     },
   };
 }

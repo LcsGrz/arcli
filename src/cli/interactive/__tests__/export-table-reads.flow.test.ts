@@ -95,9 +95,7 @@ vi.mock('../prompts', () => ({
 }));
 
 vi.mock('../../../modules/config/config.service', () => ({
-  ConfigService: class {
-    public close() {}
-  },
+  ConfigService: class {},
 }));
 
 /** El WSFEX de los golden, que además emite, y anota cada llamada. */
