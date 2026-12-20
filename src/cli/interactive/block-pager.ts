@@ -1,7 +1,6 @@
 import { createPrompt, isEnterKey, makeTheme, useKeypress, usePrefix, useState } from '@inquirer/core';
 
-/** Oculta el cursor de la terminal mientras se muestra el bloque; @inquirer lo vuelve a mostrar al cerrarlo. */
-const CURSOR_HIDE = '\u001B[?25l';
+import { CURSOR_HIDE } from './terminal';
 
 export type BlockPagerDirection = 'left' | 'right';
 

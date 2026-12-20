@@ -13,10 +13,9 @@ import { containsSearchWords, sameSearch, searchWords, sortBySearchRank } from '
 import { colorize, pointerRow, scrollHint, scrollWindow, stripAnsi } from '../../ui';
 
 import { isCursorKey, useListCursor } from './list-cursor';
+import type { HelpKey } from './terminal';
 
 export { sameSearch, searchWords } from '../../lib/text/search';
-
-type HelpKey = [string, string];
 
 export interface FilterListRow<T> {
   /** La fila como se ve, ya alineada con el encabezado. */

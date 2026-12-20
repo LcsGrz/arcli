@@ -4,11 +4,7 @@ import { BACK, type Back } from '../../modules/interactive/wizard';
 import { colorize, pointerRow, scrollHint, scrollWindow, uiSymbol } from '../../ui';
 
 import { cursorRows, isCursorKey, useListCursor } from './list-cursor';
-
-/** Oculta el cursor de la terminal mientras se muestra la lista; @inquirer lo vuelve a mostrar al cerrarla. */
-const CURSOR_HIDE = '\u001B[?25l';
-
-type HelpKey = [string, string];
+import { CURSOR_HIDE, type HelpKey } from './terminal';
 
 interface MultiSelectStyle {
   readonly style: {

@@ -20,13 +20,10 @@ import { BACK, type Back } from '../../modules/interactive/wizard';
 import { renderRowActionsList, type RowActionsListRow, uiSymbol } from '../../ui';
 
 import { cursorRows, isCursorKey, useListCursor } from './list-cursor';
+import { CURSOR_HIDE, type HelpKey } from './terminal';
 
-/** Oculta el cursor de la terminal mientras se muestra la lista; @inquirer lo vuelve a mostrar al cerrarla. */
-const CURSOR_HIDE = '\u001B[?25l';
 /** Sin ancho conocido (un pipe, los tests), el de una terminal comun. */
 const DEFAULT_WIDTH = 80;
-
-type HelpKey = [string, string];
 
 interface RowActionsListStyle {
   readonly style: {

@@ -25,11 +25,7 @@ import {
   searchWords,
 } from './filter-list';
 import { isCursorKey, useListCursor } from './list-cursor';
-
-/** Oculta el cursor de la terminal mientras se muestra la lista; @inquirer lo vuelve a mostrar al cerrarla. */
-const CURSOR_HIDE = '\u001B[?25l';
-
-type HelpKey = [string, string];
+import { CURSOR_HIDE, type HelpKey } from './terminal';
 
 export interface ListSelectChoice<T> {
   readonly description?: string;
