@@ -284,6 +284,15 @@ describe('el -journal del turno tomado por otro programa en Windows', () => {
     expect(work).not.toHaveBeenCalled();
   });
 
+  it('en Windows, otro error de SQLite (13, disco lleno) no es el -journal tomado: sale sin esperar', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+
+    const driver = await driverFailingTurn(13, Number.POSITIVE_INFINITY);
+
+    await expect(withDatabaseLock(driver, folderWithBase().lock, vi.fn())).rejects.toMatchObject({ errcode: 13 });
+    expect(driver.attempts).toBe(1);
+  });
+
   it('fuera de Windows ese error sale como vino, sin esperar', async () => {
     Object.defineProperty(process, 'platform', { value: 'linux' });
 
