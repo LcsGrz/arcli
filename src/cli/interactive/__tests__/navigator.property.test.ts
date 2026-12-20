@@ -700,8 +700,14 @@ function assertTypedValuesReachInput(flow: Flow, run: Walk): void {
 
   for (const [question, field, normalize] of TYPED_FIELDS[flow.family]) {
     // "Actualizar el monto total" en las alícuotas cambia el escrito por lo gravado de las alícuotas más el exento y el
-    // no gravado (aunque después se vuelva atrás: la actualización sigue). Sin eso, el total es el escrito.
-    if (field === 'totalAmount' && Array.isArray(input.ivaRateAmounts)) {
+    // no gravado (aunque después se vuelva atrás: la actualización sigue). Si en ningún momento se eligió
+    // "Actualizar", el total es siempre el escrito: nunca otro (un monto escrito después gana).
+    const updated = run.events.some(
+      (event) =>
+        event.kind === 'list' && /¿Agregamos otra alícuota\?/.test(event.message) && event.answer === 'actualizar',
+    );
+
+    if (field === 'totalAmount' && updated && Array.isArray(input.ivaRateAmounts)) {
       const typed = path.findLast((event) => event.kind === 'text' && question.test(event.message));
 
       if (typed?.kind === 'text' && typed.answer !== BACK && normalize(input.totalAmount) !== normalize(typed.answer)) {

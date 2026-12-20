@@ -8,7 +8,16 @@ import { runNoteFlow } from '../note.flow';
 import { runRepeatFlow } from '../repeat.flow';
 import type { InteractiveSession } from '../session';
 
-import { approvingSession, EMIT, emitted, historyOf, NO_EMIT, recordRequests } from './emission-edit.harness';
+import {
+  approvingSession,
+  EDIT,
+  EMIT,
+  emitted,
+  historyOf,
+  NO_EMIT,
+  recordRequests,
+  WHAT_TO_EDIT,
+} from './emission-edit.harness';
 import { createScreens, withoutTerminal } from './screens';
 import { NOW } from './screens.fixtures';
 import { editing, KEEP, onlyChoices, type ScriptedAnswer } from './script';
@@ -635,6 +644,65 @@ describe('varias alícuotas en "Repetir" con "Mismo monto"', () => {
   });
 });
 
+describe('"Mismo monto" después de actualizar el total', () => {
+  const original: IssuedVoucher = {
+    cae: '86400940834693',
+    concept: 2,
+    date: '20261110',
+    documentNumber: 0,
+    documentTypeCode: 99,
+    ivaAliquots: [
+      { amount: 210, base: 1000, id: 5 },
+      { amount: 52.5, base: 500, id: 4 },
+    ],
+    ivaAmount: 262.5,
+    netAmount: 1500,
+    number: 21,
+    total: 1762.5,
+  };
+
+  it('elegir "Mismo monto" después de actualizar emite por el total del original', async () => {
+    screens = createScreens([
+      [/Qué comprobante querés repetir/, 'Factura B'],
+      [/Cuál repetimos/, '00003-00000021'],
+      [/Mismo monto/, 'No'],
+      // El mismo total que el original: la actualización guardada coincidiría con él si se reaplicara.
+      [/Monto total/, '1.762,50'],
+      [/Período del servicio/, 'Este mes'],
+      [/Agregamos/, ['Alícuota']],
+      [/^Alícuota de IVA:/, 'Varias alícuotas'],
+      [SUMMARY, 'Modificar o borrar'],
+      [/^Alícuotas/, editing({ edit: ['10,5%'] })],
+      [/^Alícuota 2:/, '10,5%'],
+      [/^Monto con IVA al 10,5%/, '500'],
+      [SUMMARY, 'Actualizar el monto total'],
+      [/Emitimos/, BACK],
+      [/Agregamos/, BACK],
+      [/Período del servicio/, BACK],
+      [/Monto total/, BACK],
+      [/Mismo monto/, 'Sí'],
+      [/Período del servicio/, 'Este mes'],
+      [/Agregamos/, ['Alícuota']],
+      [/^Alícuota de IVA:/, 'Varias alícuotas'],
+      [SUMMARY, 'No, seguir'],
+      // El total es el del original y las alícuotas no suman eso: avisa y vuelve a ellas, sin ofrecer actualizar el total.
+      [SUMMARY, 'Modificar o borrar'],
+      [/^Alícuotas/, editing({ edit: ['10,5%'] })],
+      [/^Alícuota 2:/, '10,5%'],
+      [/^Monto con IVA al 10,5%/, '552,50'],
+      [SUMMARY, 'No, seguir'],
+      NO_EMIT,
+    ]);
+
+    const session = approvingSession({}, historyOf(6, [original]));
+    const requests = await recordRequests(screens, () => runRepeatFlow(session));
+
+    expect(screens.remaining(), 'quedaron respuestas del guion sin preguntar').toBe(0);
+    expect(summaryChoices().slice(-2).join(' ')).not.toMatch(/Actualizar el monto total/);
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1762.5 });
+  });
+});
+
 describe('varias alícuotas: tope de la nota de crédito', () => {
   const original: IssuedVoucher = {
     cae: '86400940834693',
@@ -743,5 +811,123 @@ describe('varias alícuotas: recibo y FCE', () => {
     );
 
     expect(requests.at(-1)).toMatchObject({ ImpTotal: 1762.5, Iva: [{ Id: 5 }, { Id: 6 }] });
+  });
+});
+
+describe('un monto escrito después de "No, seguir" sin actualizar siempre gana (nota B por período)', () => {
+  async function walkNote(steps: Steps) {
+    screens = createScreens(steps);
+
+    const session = approvingSession();
+    const requests = await recordRequests(screens, () => runNoteFlow(session, 'credito'));
+
+    expect(screens.remaining(), 'quedaron respuestas del guion sin preguntar').toBe(0);
+
+    return requests;
+  }
+
+  const notaB = [
+    [/Sobre qué comprobante/, 'Facturas'],
+    [/Qué factura\?/, 'Factura B'],
+    [/A qué la asociamos/, 'A un período'],
+    [/Período desde/, '01/10/2026'],
+    [/Período hasta/, '31/10/2026'],
+    [/A quién va la nota/, 'Consumidor final'],
+    [/Qué concepto ajusta la nota/, 'Servicios'],
+    [/Monto de la nota de crédito/, '1.762,50'],
+    [/^Alícuota de IVA:/, 'Varias alícuotas'],
+    [/^Alícuota 1:/, '21%'],
+    [/^Monto con IVA al 21%/, '1.210'],
+    [/^Alícuota 2:/, '10,5%'],
+    [/^Monto con IVA al 10,5%/, '552,50'],
+    [SUMMARY, 'No, seguir'],
+    [/Agregamos/, []],
+  ] as const;
+
+  it('desde "No, editar datos": el monto nuevo no se pisa con el de antes', async () => {
+    const requests = await walkNote([
+      ...notaB,
+      EDIT,
+      [WHAT_TO_EDIT, ['Monto de la nota de crédito']],
+      [/Monto de la nota de crédito/, '2.000'],
+      // La suma ya no da con el monto escrito: vuelve a las alícuotas con el aviso del total escrito.
+      [SUMMARY, 'Actualizar el monto total'],
+      NO_EMIT,
+    ]);
+
+    expect(shown()).toMatch(/no coincide con lo gravado del monto total \(\$ 2\.000\)/);
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1762.5 });
+  });
+
+  it('con Esc hasta el monto: el monto nuevo no se pisa con el de antes', async () => {
+    await walkNote([
+      ...notaB,
+      [/Emitimos/, BACK],
+      [/Agregamos/, BACK],
+      [SUMMARY, BACK],
+      [/^Monto con IVA al 10,5%/, BACK],
+      [/^Alícuota 2:/, BACK],
+      [/^Monto con IVA al 21%/, BACK],
+      [/^Alícuota 1:/, BACK],
+      [/^Alícuota de IVA:/, BACK],
+      [/Monto de la nota de crédito/, '2.000'],
+      [/^Alícuota de IVA:/, 'Varias alícuotas'],
+      [SUMMARY, 'No, seguir'],
+      [/Agregamos/, []],
+      [SUMMARY, 'Actualizar el monto total'],
+      NO_EMIT,
+    ]);
+
+    expect(shown()).toMatch(/no coincide con lo gravado del monto total \(\$ 2\.000\)/);
+  });
+
+  it('sin actualizar, la nota sale por el monto escrito (la suma coincide)', async () => {
+    const requests = await walkNote([...notaB, NO_EMIT]);
+
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1762.5 });
+  });
+});
+
+describe('volver a las alícuotas con una sola cargada', () => {
+  it('arranca en el resumen, no en "Alícuota 1:"', async () => {
+    const requests = await walk(
+      [
+        ...facturaA('1.210', '1.210', '552,50'),
+        [SUMMARY, 'Modificar o borrar'],
+        [/^Alícuotas/, editing({ remove: ['10,5%'] })],
+        [SUMMARY, 'No, seguir'],
+        [/Emitimos/, BACK],
+        [/Agregamos/, ['Alícuota']],
+        [/^Alícuota de IVA:/, 'Varias alícuotas'],
+        [SUMMARY, 'No, seguir'],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
+
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1210 });
+  });
+
+  it('al modificar la única que queda, el monto propone lo gravado', async () => {
+    await walk(
+      [
+        ...facturaA('1.210', '1.210', '552,50'),
+        [SUMMARY, 'Modificar o borrar'],
+        [/^Alícuotas/, editing({ remove: ['10,5%'] })],
+        [SUMMARY, 'Modificar o borrar'],
+        [/^Alícuotas/, editing({ edit: ['21%'] })],
+        [/^Alícuota 1:/, '21%'],
+        [/^Monto con IVA al 21%/, ''],
+        [SUMMARY, 'No, seguir'],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
+
+    const proposed = screens.script.askTextStep.mock.calls
+      .filter(([message]) => /^Monto con IVA al 21%/.test(message))
+      .map(([, options]) => options?.defaultValue);
+
+    expect(proposed.at(-1)).toBe('1210');
   });
 });

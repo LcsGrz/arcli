@@ -574,16 +574,15 @@ export function noteSteps(
       // "Actualizar el monto total": el de la nota es la suma. Es un monto distinto del de la factura, así que no la
       // anula entera. Se recuerda el monto de antes: si se escribe otro, la actualización no vale (`withoutStaleTotal`).
       setTotal: (state, totalAmount) => {
+        // Sin actualizar no escribe el monto: el que se escriba despues en el paso del monto gana siempre.
         const from = state.ivaTotalFrom ?? state.totalAmount;
 
-        return totalAmount === from
-          ? { ivaTotalFrom: undefined, totalAmount }
-          : { annulsTotal: false, ivaTotalFrom: from, totalAmount };
+        return totalAmount === from ? {} : { annulsTotal: false, ivaTotalFrom: from, totalAmount };
       },
       taxedTotal: (state) => ({ ...advancedOf(state), totalAmount: state.totalAmount }),
       // El total nuevo no puede pasar el tope de la nota de crédito.
       totalProblem: (state, total) => {
-        const problem = validateNoteAmount(state)(amountInputText(total) ?? '');
+        const problem = billingAmountValidator(rules(state), validateNoteAmount(state))(amountInputText(total) ?? '');
 
         return problem === true ? undefined : problem;
       },

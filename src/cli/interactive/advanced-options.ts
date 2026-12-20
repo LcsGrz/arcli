@@ -37,7 +37,7 @@ function billingRule(
   validate: (value: string) => string | true,
 ): (value: string) => string | true {
   // Con "Actualizar el monto total" en las alícuotas, las preguntas que siguen ya ven el total nuevo.
-  const totalAmount = totalAfterIvaRates(current.totalUpdate, context.totalAmount);
+  const totalAmount = context.totalLocked ? undefined : totalAfterIvaRates(current.totalUpdate, context.totalAmount);
 
   return scopedRuleValidator(
     BILLING_RULES,
@@ -91,7 +91,9 @@ const QUESTIONS: BillingOptionalQuestions = {
       rate: own('ivaRate'),
       taxedTotal: (current) => ({
         exemptAmount: current.exemptAmount ?? context.answered?.exemptAmount,
-        totalAmount: totalAfterIvaRates(current.totalUpdate, context.totalAmount),
+        totalAmount: context.totalLocked
+          ? context.totalAmount
+          : totalAfterIvaRates(current.totalUpdate, context.totalAmount),
         untaxedAmount: current.untaxedAmount ?? context.answered?.untaxedAmount,
       }),
       // Las alícuotas no escriben el total del flujo: dejan el de antes y el nuevo, y el flujo lo aplica (`splitAdvanced`).

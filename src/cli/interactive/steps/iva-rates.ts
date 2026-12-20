@@ -191,8 +191,9 @@ async function askIvaRateAmounts<S>(
   };
   const total = base.totalAmount;
   const taxed = (): TaxedTotal => ({ ...base, totalAmount: total });
-  let index = entries.length >= 2 ? entries.length - 1 : 0;
-  let question: Question = entries.length >= 2 ? 'more' : 'rate';
+  // Con alicuotas cargadas (una o mas), arranca en el resumen.
+  let index = entries.length >= 1 ? entries.length - 1 : 0;
+  let question: Question = entries.length >= 1 ? 'more' : 'rate';
   // La alicuota que se pide vino del resumen: Esc vuelve a el, no al monto de la primera.
   let fromSummary = false;
 
@@ -384,8 +385,13 @@ async function askEntryAmount(
   others: readonly Entry[],
   taxed: TaxedTotal,
   currency: string | undefined,
+  /** Propone lo que falta aunque no haya otras (al modificar la unica que queda): la primera al cargar no propone nada. */
+  proposeAlways = false,
 ): Promise<Back | number | undefined> {
-  const fallback = others.length === 0 ? undefined : amountInputText(remainingIvaRateAmount(taxed, complete(others)));
+  const fallback =
+    others.length === 0 && !proposeAlways
+      ? undefined
+      : amountInputText(remainingIvaRateAmount(taxed, complete(others)));
   const answer = await askTextStep(amountQuestion(`Monto con IVA al ${ivaRateLabel(entry.rate)}`, currency), {
     defaultValue: fallback,
     previousAnswer: amountInputText(entry.amount),
@@ -412,7 +418,7 @@ async function askRate<S>(entries: readonly Entry[], position: number, editor: R
     }
 
     const others = entries.filter((_, other) => other !== position);
-    const amount = await askEntryAmount({ ...current, rate }, others, editor.taxed(), editor.currency);
+    const amount = await askEntryAmount({ ...current, rate }, others, editor.taxed(), editor.currency, true);
 
     if (amount === BACK) {
       rate = undefined;
