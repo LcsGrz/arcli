@@ -16,10 +16,9 @@ import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { createCertificateService, withCertificateService } from '../certificate-service';
 import { openConfigService } from '../config-service';
-import { confirmBelow } from '../confirm-below';
+import { confirmOrThrow } from '../confirm-below';
 import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp } from '../help';
-import { isPromptCancellation } from '../interactive/prompts';
 
 interface CertificateCommandOptions {
   readonly alias?: string;
@@ -55,20 +54,13 @@ async function importWithConfirmation(
       throw error;
     }
 
-    try {
-      if (
-        !(await confirmBelow(
-          formatCertificateReplacementAsText(error.message),
-          '¿Lo reemplazamos por el nuevo?',
-          'Sí, reemplazar',
-          'No, dejar el actual',
-        ))
-      ) {
-        throw error;
-      }
-    } catch (promptError) {
-      throw isPromptCancellation(promptError) ? error : promptError;
-    }
+    await confirmOrThrow(
+      formatCertificateReplacementAsText(error.message),
+      '¿Lo reemplazamos por el nuevo?',
+      'Sí, reemplazar',
+      'No, dejar el actual',
+      () => error,
+    );
 
     return service.import({ ...options, replace: true });
   }

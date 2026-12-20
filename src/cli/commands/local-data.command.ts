@@ -18,10 +18,9 @@ import {
 } from '../../modules/local-data/local-data-status.presenter';
 import { writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { withConfigService } from '../config-service';
-import { confirmBelow } from '../confirm-below';
+import { confirmOrThrow } from '../confirm-below';
 import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp, createLocalDataHelp } from '../help';
-import { isPromptCancellation } from '../interactive/prompts';
 import { listLocalBackups, type LocalData, openLocalData, readLocalData, withLocalDataWaiting } from '../local-data';
 
 /*
@@ -102,19 +101,13 @@ async function confirmRestore(plan: LocalRestorePlan, replace: boolean, interact
     throw localDataRestoreConfirmationError();
   }
 
-  try {
-    if (
-      await confirmBelow(formatLocalRestorePlanAsText(plan), '¿Restauramos?', 'Sí, restaurar', 'No, dejar la actual')
-    ) {
-      return;
-    }
-  } catch (error) {
-    if (!isPromptCancellation(error)) {
-      throw error;
-    }
-  }
-
-  throw localDataRestoreConfirmationError();
+  await confirmOrThrow(
+    formatLocalRestorePlanAsText(plan),
+    '¿Restauramos?',
+    'Sí, restaurar',
+    'No, dejar la actual',
+    localDataRestoreConfirmationError,
+  );
 }
 
 async function restore(backup: string, command: Command, options: LocalDataCommandOptions): Promise<void> {

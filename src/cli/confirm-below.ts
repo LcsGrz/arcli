@@ -1,6 +1,6 @@
 import { writeTerminalRaw } from '../ui';
 
-import { confirm } from './interactive/prompts';
+import { confirm, isPromptCancellation } from './interactive/prompts';
 
 /**
  * Sí o no en un comando para algo que reemplaza o borra (`datos restaurar`, `clientes eliminar`): `above`, el panel que
@@ -16,4 +16,28 @@ export async function confirmBelow(
   writeTerminalRaw(`\n${above}\n`);
 
   return confirm(message, yesLabel, noLabel, undefined, { compactTop: true, defaultAnswer: false });
+}
+
+/**
+ * `confirmBelow` para seguir solo con "Sí": "No" o Ctrl+C tiran `rejected()`, sin tocar nada. Lo que no sea cancelar la
+ * pregunta sale tal cual.
+ */
+export async function confirmOrThrow(
+  above: string,
+  message: string,
+  yesLabel: string,
+  noLabel: string,
+  rejected: () => Error,
+): Promise<void> {
+  try {
+    if (await confirmBelow(above, message, yesLabel, noLabel)) {
+      return;
+    }
+  } catch (error) {
+    if (!isPromptCancellation(error)) {
+      throw error;
+    }
+  }
+
+  throw rejected();
 }
