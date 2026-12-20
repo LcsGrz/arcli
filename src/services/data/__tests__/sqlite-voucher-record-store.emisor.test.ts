@@ -185,13 +185,18 @@ describe('SqliteVoucherRecordStore: corregir lo de ARCLI después del PDF', () =
     ).toBe(0);
   });
 
-  it('un valor vacío o un CAE inválido es un error de entrada y no cambia nada', async () => {
+  it('un valor vacío, un CAE inválido o una clave de extras de ARCA es un error de entrada y no cambia nada', async () => {
     const store = openStore(temporaryDataDirectory());
 
-    await store.save(emitted());
+    await store.save({ ...emitted(), extras: { ...emitted().extras, wsfex: { fechaPago: '2026-11-30' } } });
 
     await expect(store.correctArcliData(CAE, { condicionVenta: '' })).rejects.toThrow();
+    // `wsfex.fechaPago` es de ARCA: una corrección no puede reemplazar esa clave.
+    await expect(store.correctArcliData(CAE, { extras: { wsfex: {} } })).rejects.toThrow('correction.extras.wsfex');
     await expect(store.correctArcliData('abc', { condicionVenta: 'x' })).rejects.toThrow();
-    await expect(store.findByCae(CAE)).resolves.toMatchObject({ condicionVenta: 'contado' });
+    await expect(store.findByCae(CAE)).resolves.toMatchObject({
+      condicionVenta: 'contado',
+      extras: { wsfex: { fechaPago: '2026-11-30' } },
+    });
   });
 });

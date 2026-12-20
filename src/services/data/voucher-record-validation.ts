@@ -174,13 +174,14 @@ const correctionSchema = z.object({
   correction: z.strictObject({
     condicionVenta: correctionText,
     descripcion: correctionText,
-    extras: z.record(z.string(), z.unknown()).optional(),
+    // Solo las claves de ARCLI: las de ARCA (`wsfex`) no se corrigen, se reemplazarían enteras.
+    extras: z.record(z.string().regex(/^arcli\./), z.unknown()).optional(),
     receptorDomicilio: correctionText,
     receptorNombre: correctionText,
   }),
 });
 
-/** `correctArcliData`: un CAE de dígitos y textos no vacíos (`null` vacía el dato). */
+/** `correctArcliData`: un CAE de dígitos, textos no vacíos (`null` vacía el dato) y claves de `extras` `arcli.*`. */
 export function validateArcliCorrection(cae: string, correction: ArcliDataCorrection): void {
-  parseAtBoundary(correctionSchema, { cae, correction }, 'La corrección de lo guardado');
+  parseAtBoundary(correctionSchema, { cae, correction }, 'El cambio de lo guardado');
 }

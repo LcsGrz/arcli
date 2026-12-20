@@ -80,7 +80,7 @@ describe('correctSavedRecord: nunca lanza', () => {
 
     expect(report).toEqual({ kind: 'failed', reason: 'locked' });
     expect(describeRecordCorrection(report, 'testing')).toEqual([
-      'El PDF está generado, pero lo que escribiste para él no se pudo guardar en esta computadora: la base la está usando otro ARCLI. Lo guardado del comprobante tiene lo de antes del PDF.',
+      'El PDF está generado, pero lo que escribiste para él no se pudo guardar en esta computadora: la base la está usando otro ARCLI. En esta computadora el comprobante quedó como al emitir.',
     ]);
     expect(describeRecordCorrection({ kind: 'corrected' }, 'testing')).toEqual([]);
   });

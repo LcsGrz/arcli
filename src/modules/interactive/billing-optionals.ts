@@ -8,7 +8,7 @@ import type { BillingCommandInput } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { findArcaCurrency, toIsoCurrencyCode } from '../billing/currency-codes';
 import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
-import { formatSaleCondition } from '../billing/sale-condition';
+import { formatSaleCondition, resolveSaleCondition } from '../billing/sale-condition';
 import { discriminatesIva, isFceInvoice } from '../billing/voucher-kind-map';
 import type { ArcliConfig } from '../config/config.schemas';
 
@@ -194,10 +194,9 @@ export function describeServicePeriod(options: AdvancedOptions): string {
 
 /** "Mantenimiento mensual, Contado"; sin descripcion, la del PDF ("Según detalle"). */
 function describePdfData(options: AdvancedOptions, context: BillingOptionalsContext): string {
-  const condition =
-    options.saleCondition === null
-      ? undefined
-      : formatSaleCondition(options.saleCondition ?? context.savedClientPdf?.configSaleCondition);
+  const condition = formatSaleCondition(
+    resolveSaleCondition(options, { condicionVenta: context.savedClientPdf?.configSaleCondition }),
+  );
 
   return `${options.pdfDescription ?? DEFAULT_PDF_DESCRIPTION}, ${condition ?? 'sin condición de venta'}`;
 }

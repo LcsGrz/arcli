@@ -11,7 +11,7 @@ import type { LocalLookupReport } from '../vouchers/voucher-lookup';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import type { RecordCorrectionReport } from '../vouchers/voucher-record-correction';
 import { isLasting, type LocalSaveFailureReason, type LocalSaveReport } from '../vouchers/voucher-record-saving';
-import type { LocalDataRecovery } from '../vouchers/voucher-record-store';
+import type { LocalDataRecovery, SaveSideEffects } from '../vouchers/voucher-record-store';
 
 import { backupsCommandFor, restoreCommandFor } from './local-data-commands';
 import type { LocalDatabaseRef } from './local-data-status';
@@ -192,6 +192,17 @@ export function describeBackupFailure(reason: LocalSaveFailureReason): string {
   return `Se guardó, pero no se pudo hacer la copia diaria: ${FAILURE_TEXTS[reason]}.`;
 }
 
+/** Lo que pasó además en la base al escribir (guardar o corregir): la base repuesta, las tablas repuestas y la copia. */
+function sideEffectNotices(effects: SaveSideEffects, environment: ArcliEnvironment): string[] {
+  return [
+    ...(effects.recovered ? [recoveryText(effects.recovered)] : []),
+    ...(effects.restoredTables
+      ? [restoredTablesText(effects.restoredTables, { base: 'comprobantes', environment })]
+      : []),
+    ...(effects.backupFailed ? [describeBackupFailure(effects.backupFailed.reason)] : []),
+  ];
+}
+
 /** Lo que pasó además al guardar, que no es una falla: la base repuesta, la copia que no se hizo y, en producción, ARCA. */
 function sideNotices(subject: LocalSaveSubject): string[] {
   const { report } = subject;
@@ -200,13 +211,7 @@ function sideNotices(subject: LocalSaveSubject): string[] {
     return [];
   }
 
-  const notices = [
-    ...(report.recovered ? [recoveryText(report.recovered)] : []),
-    ...(report.restoredTables
-      ? [restoredTablesText(report.restoredTables, { base: 'comprobantes', environment: subject.environment })]
-      : []),
-    ...(report.backupFailed ? [describeBackupFailure(report.backupFailed.reason)] : []),
-  ];
+  const notices = sideEffectNotices(report, subject.environment);
 
   // En testing ARCA reinicia la homologación y los números vuelven con otro CAE: sería ruido (decisión P7).
   if (subject.environment !== 'produccion') {
@@ -266,17 +271,11 @@ export function describeLocalSave(subject: LocalSaveSubject): string[] {
 export function describeRecordCorrection(report: RecordCorrectionReport, environment: ArcliEnvironment): string[] {
   if (report.kind === 'failed') {
     return [
-      `El PDF está generado, pero lo que escribiste para él no se pudo guardar en esta computadora: ${reasonText(report.reason, report.cuit)}. Lo guardado del comprobante tiene lo de antes del PDF.`,
+      `El PDF está generado, pero lo que escribiste para él no se pudo guardar en esta computadora: ${reasonText(report.reason, report.cuit)}. En esta computadora el comprobante quedó como al emitir.`,
     ];
   }
 
-  return [
-    ...(report.recovered ? [recoveryText(report.recovered)] : []),
-    ...(report.restoredTables
-      ? [restoredTablesText(report.restoredTables, { base: 'comprobantes', environment })]
-      : []),
-    ...(report.backupFailed ? [describeBackupFailure(report.backupFailed.reason)] : []),
-  ];
+  return sideEffectNotices(report, environment);
 }
 
 /** `42, 43 y 44`, en orden. */
