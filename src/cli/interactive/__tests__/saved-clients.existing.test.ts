@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ArcliEnvironment } from '../../../modules/config/config.schemas';
 import { BACK } from '../../../modules/interactive/wizard';
+import type { Taxpayer } from '../../../modules/padron/padron';
 import { stripAnsi } from '../../../ui';
 import { runClientsMenu } from '../clients.flow';
 
@@ -11,6 +13,7 @@ import {
   ACME,
   ACME_US,
   isScriptError,
+  JUAN,
   savedClient,
   savedClientByDocument,
   savedClients,
@@ -27,15 +30,27 @@ import type { ScriptedAnswer } from './script';
  * (src/cli/commands/__tests__/clientes.agregar-existente.test.ts). El menú Clientes de verdad, con un guion estricto y
  * la base de SQLite en una carpeta temporal. Datos ficticios.
  *
+ * Con un CUIT ya guardado (decidido el 20/12): apenas se escribe, se compara lo guardado con lo que trae el padrón para
+ * ese CUIT. Sin padrón (testing, un DNI, el padrón que no responde) no hay con qué comparar: lo dice y ofrece editar el
+ * guardado o dejarlo. Uno del exterior se compara al final, con el país y el nombre o el ID impositivo ya cargados.
+ *
  * Lo que estos tests suponen y el pedido no fija:
- * - Con un CUIT ya guardado se siguen pidiendo los datos (razón social, alias, "¿Agregás más datos?") y la comparación
- *   va al final, como con uno del exterior: sin datos nuevos no hay nada que comparar.
  * - La pregunta termina en "actualizarlo?", con "Sí, actualizarlo", "Elegir qué datos" y "No, dejarlo"; "Elegir qué
  *   datos" pregunta algo que nombra "datos", con una opción por dato que empieza con su nombre.
  * - Después, vuelve al menú Clientes, como después de agregar.
  */
 
 let screens = createScreens([]);
+
+/** El entorno de la config y el padrón: en producción, el asistente consulta el padrón al escribir un CUIT. */
+const arca = vi.hoisted(() => ({ environment: 'testing' as ArcliEnvironment }));
+const getTaxpayer = vi.hoisted(() => vi.fn<(cuit: number) => Promise<null | Taxpayer>>());
+
+vi.mock('../../../services/arca/arca-padron.gateway', () => ({
+  ArcaPadronGateway: class {
+    public getTaxpayer = getTaxpayer;
+  },
+}));
 
 vi.mock('../../version', () => ({ CLI_VERSION: '2.7.0' }));
 
@@ -62,7 +77,7 @@ vi.mock('../../../modules/config/config.service', () => ({
     public close() {}
     public changeValues() {}
     public getConfig() {
-      return createBillingSession().runtime.config;
+      return { ...createBillingSession().runtime.config, consultarPadron: true, entornoPorDefecto: arca.environment };
     }
   },
 }));
@@ -100,20 +115,34 @@ const MENU = /^¿Qué querés hacer con tus clientes\?/;
 /** La pregunta de qué hacer con el que ya está. */
 const UPDATE = /actualizarlo\?/;
 
+/** Lo que trae el padrón para el CUIT de ACME: otra razón social y otro domicilio, la misma condición. */
+const ACME_TAXPAYER: Taxpayer = {
+  activities: [],
+  address: 'Av. Corrientes 1000, CABA',
+  cuit: 30712222227,
+  ivaCondition: 'responsable-inscripto',
+  keyStatus: 'ACTIVO',
+  monotributoCategory: null,
+  monotributoCategoryLetter: null,
+  monotributoCategorySince: null,
+  name: 'ACME Argentina S.A.',
+  notices: [],
+  personType: 'juridica',
+  taxes: [],
+};
+
+/** El aviso de que ya está, sin padrón con qué comparar: editar el guardado o dejarlo. */
+const EDIT_OR_LEAVE = /^¿Querés actualizarlo\?/;
+const EDIT_LIST = /^¿Qué (querés )?(modificar|cambiar|cambiamos)/;
+
 /**
- * Agregar el CUIT de ACME con otro domicilio y un teléfono nuevo (el guardado tiene "11 4444-5555"), sin alias, hasta
- * la pregunta de qué hacer, que contesta `answer`; después, lo que siga (`then`) y Esc en el menú.
+ * Agregar el CUIT de ACME, que ya está: apenas se escribe, la pregunta de qué hacer, que contesta `answer`; después, lo
+ * que siga (`then`) y Esc en el menú.
  */
 const addAcmeAgain = (answer: string, then: Steps = []): Steps => [
   [MENU, 'Agregar'],
   [/documento/, 'CUIT'],
   [/^CUIT del cliente/, '30-71222222-7'],
-  [/^Razón social/, 'ACME S.A.'],
-  [/^Alias/, ''],
-  [/^¿Agregás más datos\?/, 'Sí, agregar más datos'],
-  [/^¿Qué datos agregás\?/, ['Domicilio', 'Teléfono']],
-  [/^Domicilio/, 'Av. Corrientes 1000, CABA'],
-  [/^Teléfono/, '11 5555-6666'],
   [UPDATE, answer],
   ...then,
   [MENU, BACK],
@@ -138,6 +167,15 @@ function updateOptions(): string[] {
   );
 }
 
+/** Las opciones de la pregunta `message`, sin color. */
+function optionsOf(message: RegExp): string[] {
+  const call = screens.script.chooseStep.mock.calls.find(([asked]) => message.test(stripAnsi(asked)));
+
+  return (call?.[1] ?? []).flatMap((choice) =>
+    'name' in choice && typeof choice.name === 'string' ? [stripAnsi(choice.name)] : [],
+  );
+}
+
 let restoreTerminal: () => void;
 
 beforeAll(() => {
@@ -149,6 +187,9 @@ afterAll(() => {
 });
 
 beforeEach(() => {
+  arca.environment = 'produccion';
+  getTaxpayer.mockReset();
+  getTaxpayer.mockResolvedValue(ACME_TAXPAYER);
   directory = mkdtempSync(join(tmpdir(), 'arcli-cliente-existente-'));
   vi.stubEnv('ARCLI_CONFIG_DIR', directory);
   vi.stubEnv('NO_COLOR', '1');
@@ -161,66 +202,147 @@ afterEach(() => {
   rmSync(directory, { force: true, recursive: true });
 });
 
-describe('Clientes › Agregar con un CUIT ya guardado', () => {
-  it.fails('dice que ya está, muestra el guardado y el nuevo con lo distinto, y las tres opciones', async () => {
-    // Tests primero: pasa a it() al implementarlo.
+describe('Clientes › Agregar con un CUIT ya guardado, con el padrón', () => {
+  it('apenas se escribe el CUIT, dice que ya está, muestra lo guardado y lo del padrón, y las tres opciones', async () => {
     await seedClients(ACME);
 
     const written = await walk(addAcmeAgain('No, dejarlo'));
 
+    expect(getTaxpayer).toHaveBeenCalledWith(30712222227);
     expect(written).toContain('Ese cliente ya está guardado como ACME S.A.');
     expect(written).toContain('Av. Siempreviva 742, CABA');
     expect(written).toContain('Av. Corrientes 1000, CABA');
-    expect(written).toContain('11 4444-5555');
-    expect(written).toContain('11 5555-6666');
+    expect(written).toContain('ACME Argentina S.A.');
     expect(updateOptions()).toEqual([
-      expect.stringMatching(/^Sí, actualizarlo/),
-      expect.stringMatching(/^Elegir qué datos/),
-      expect.stringMatching(/^No, dejarlo/),
+      expect.stringMatching(/^(\S+ )?Sí, actualizarlo/),
+      expect.stringMatching(/^(\S+ )?Elegir qué datos/),
+      expect.stringMatching(/^(\S+ )?No, dejarlo/),
     ]);
   });
 
-  it.fails('"Sí, actualizarlo": el guardado queda con lo nuevo y conserva lo que el nuevo no trae', async () => {
-    // Tests primero: pasa a it() al implementarlo.
+  it('"Sí, actualizarlo": el guardado queda con lo del padrón y conserva lo que el padrón no trae', async () => {
     await seedClients(ACME);
-    await walk(addAcmeAgain('Sí, actualizarlo'));
 
+    const written = await walk(addAcmeAgain('Sí, actualizarlo'));
+
+    expect(written).toMatch(/GUARDADO/);
     expect(await savedClientByDocument('30712222227')).toMatchObject({
       alias: 'acme',
       domicilio: 'Av. Corrientes 1000, CABA',
       emails: ['compras@acme.example'],
-      telefono: '11 5555-6666',
+      nombre: 'ACME Argentina S.A.',
+      telefono: '11 4444-5555',
     });
     expect(await savedClients()).toHaveLength(1);
   });
 
-  it.fails('"Elegir qué datos": pasa solo lo marcado', async () => {
-    // Tests primero: pasa a it() al implementarlo.
+  it('"Elegir qué datos": pasa solo lo marcado', async () => {
     await seedClients(ACME);
-    await walk(addAcmeAgain('Elegir qué datos', [[/datos/i, ['Teléfono']]]));
+    await walk(addAcmeAgain('Elegir qué datos', [[/datos/i, ['Domicilio']]]));
 
     expect(await savedClientByDocument('30712222227')).toMatchObject({
-      domicilio: 'Av. Siempreviva 742, CABA',
-      telefono: '11 5555-6666',
+      domicilio: 'Av. Corrientes 1000, CABA',
+      nombre: 'ACME S.A.',
     });
   });
 
-  it.fails('"No, dejarlo": no cambia nada', async () => {
-    // Tests primero: pasa a it() al implementarlo.
+  it('"No, dejarlo": no cambia nada y lo dice', async () => {
     await seedClients(ACME);
 
     const before = await savedClientByDocument('30712222227');
+    const written = await walk(addAcmeAgain('No, dejarlo'));
 
-    await walk(addAcmeAgain('No, dejarlo'));
-
+    expect(written).toContain('No se cambió nada.');
     expect(await savedClientByDocument('30712222227')).toEqual(before);
     expect(await savedClients()).toHaveLength(1);
+  });
+
+  it('si el padrón trae lo mismo que lo guardado, lo dice y vuelve al menú sin preguntar', async () => {
+    await seedClients(ACME);
+    getTaxpayer.mockResolvedValue({ ...ACME_TAXPAYER, address: ACME.domicilio ?? null, name: 'ACME S.A.' });
+
+    const written = await walk([
+      [MENU, 'Agregar'],
+      [/documento/, 'CUIT'],
+      [/^CUIT del cliente/, '30-71222222-7'],
+      [MENU, BACK],
+    ]);
+
+    expect(written).toContain('ACME S.A.');
+    expect(written).toMatch(/Los datos coinciden con los .*guardados\./);
+    expect(screens.script.chooseStep.mock.calls.some(([asked]) => UPDATE.test(stripAnsi(asked)))).toBe(false);
+  });
+});
+
+describe('Clientes › Agregar con un documento ya guardado, sin padrón con qué comparar', () => {
+  /** Agregar el documento, que ya está, y contestar el aviso de editar o dejarlo con `answer`. */
+  const addSaved = (kind: string, number: string, answer: string, then: Steps = []): Steps => [
+    [MENU, 'Agregar'],
+    [/documento/, kind],
+    [new RegExp(`^${kind} del cliente`), number],
+    [EDIT_OR_LEAVE, answer],
+    ...then,
+    [MENU, BACK],
+  ];
+
+  it('en testing: lo dice, ofrece editar el guardado o dejarlo, y "No" no cambia nada', async () => {
+    arca.environment = 'testing';
+    await seedClients(ACME);
+
+    const before = await savedClientByDocument('30712222227');
+    const written = await walk(addSaved('CUIT', '30-71222222-7', 'No, dejarlo como está'));
+
+    expect(getTaxpayer).not.toHaveBeenCalled();
+    expect(written).toContain('Ese cliente ya está guardado como ACME S.A.');
+    expect(optionsOf(EDIT_OR_LEAVE)).toEqual([
+      expect.stringMatching(/Editar el cliente guardado$/),
+      expect.stringMatching(/No, dejarlo como está$/),
+    ]);
+    expect(written).toContain('No se cambió nada.');
+    expect(await savedClientByDocument('30712222227')).toEqual(before);
+  });
+
+  it('"Editar el cliente guardado" abre Editar con sus datos y guarda lo cambiado', async () => {
+    arca.environment = 'testing';
+    await seedClients(ACME);
+
+    const written = await walk(
+      addSaved('CUIT', '30-71222222-7', 'Editar el cliente guardado', [
+        [EDIT_LIST, 'Teléfono'],
+        [/^Teléfono/, '11 5555-6666'],
+        [EDIT_LIST, 'Listo'],
+      ]),
+    );
+
+    expect(written).toMatch(/GUARDADO/);
+    expect(await savedClientByDocument('30712222227')).toMatchObject({
+      domicilio: ACME.domicilio,
+      telefono: '11 5555-6666',
+    });
+  });
+
+  it('si el padrón no responde, lo mismo: editar el guardado o dejarlo', async () => {
+    await seedClients(ACME);
+    getTaxpayer.mockRejectedValue(new Error('el padrón no responde'));
+
+    await walk(addSaved('CUIT', '30-71222222-7', 'No, dejarlo como está'));
+
+    expect(getTaxpayer).toHaveBeenCalled();
+    expect(await savedClients()).toHaveLength(1);
+  });
+
+  it('con un DNI ya guardado, sin padrón: editar el guardado o dejarlo', async () => {
+    await seedClients(JUAN);
+
+    const written = await walk(addSaved('DNI', '12345678', 'No, dejarlo como está'));
+
+    expect(getTaxpayer).not.toHaveBeenCalled();
+    expect(written).toContain('Ese cliente ya está guardado como Juan Pérez.');
   });
 });
 
 describe('Clientes › Agregar con uno del exterior ya guardado', () => {
-  it.fails('el mismo país y el mismo ID impositivo, escrito sin guion: lo compara y no lo duplica', async () => {
-    // Tests primero: pasa a it() al implementarlo.
+  it('el mismo país y el mismo ID impositivo, escrito sin guion: lo compara y no lo duplica', async () => {
     await seedClients(ACME_US);
 
     const written = await walk([

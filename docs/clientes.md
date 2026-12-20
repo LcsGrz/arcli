@@ -45,7 +45,15 @@ Se ven en la ficha (`clientes ver`), en "Valores habituales". Un valor de la otr
 
 **El padrón.** Con `--cuit`, en producción y con `consultarPadron` prendido (ver [Configuración](configuration.md#al-facturar)), completa la razón social, la condición de IVA y el domicilio que no escribiste: lo que escribiste gana. Si el padrón no contesta o el certificado no tiene el servicio, lo guarda igual y te avisa. En testing no se consulta, porque sus datos son de prueba y la agenda es la misma para los dos entornos. `--sin-padron` lo saltea.
 
-No puede haber dos clientes con el mismo documento ni con el mismo alias: el segundo da `CLIENT_ALREADY_EXISTS`.
+No puede haber dos clientes con el mismo documento ni con el mismo alias. Tampoco dos del exterior con el mismo país y el mismo ID impositivo (o, sin ID impositivo, el mismo nombre).
+
+**Uno que ya está guardado.** Si agregás un cliente que ya tenés (el mismo documento o, del exterior, el mismo país y el mismo ID impositivo o nombre), en una terminal te dice "Ese cliente ya está guardado como ACME S.A.", muestra lo guardado y lo nuevo lado a lado, solo con lo que cambia, y pregunta **¿Querés actualizarlo?**:
+
+- **Sí, actualizarlo con lo nuevo** pasa todo lo distinto. Lo que no escribiste queda como estaba y los emails nuevos se suman a los guardados.
+- **Elegir qué datos actualizar** te deja marcar cuáles pasan, incluidos los que el guardado no tenía.
+- **No, dejarlo como está** no cambia nada (y no es un error).
+
+Si lo nuevo no trae nada distinto, lo dice y no pregunta. Con `--json` o sin terminal (un script) no pregunta: da `CLIENT_ALREADY_EXISTS` y sugiere `arcli clientes editar`. El alias de otro cliente sigue siendo ese error, también en una terminal.
 
 ## Buscar y ver
 

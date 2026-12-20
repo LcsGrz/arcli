@@ -105,8 +105,7 @@ const AGAIN = [
 ] as const;
 
 describe('arcli clientes agregar con un CUIT ya guardado, en una terminal', () => {
-  it.fails('dice que ya está, muestra el guardado y el nuevo con lo distinto, y las tres opciones', async () => {
-    // Tests primero: pasa a it() al implementarlo.
+  it('dice que ya está, muestra el guardado y el nuevo con lo distinto, y las tres opciones', async () => {
     await seedClients([companyClient()]);
     asTerminal();
     answering([UPDATE, 'No, dejarlo']);
@@ -121,14 +120,13 @@ describe('arcli clientes agregar con un CUIT ya guardado, en una terminal', () =
     expect(shown).toContain('Av. Corrientes 1000, CABA');
     expect(shown).toContain('11 5555-6666');
     expect(updateOptions()).toEqual([
-      expect.stringMatching(/^Sí, actualizarlo/),
-      expect.stringMatching(/^Elegir qué datos/),
-      expect.stringMatching(/^No, dejarlo/),
+      expect.stringMatching(/^(\S+ )?Sí, actualizarlo/),
+      expect.stringMatching(/^(\S+ )?Elegir qué datos/),
+      expect.stringMatching(/^(\S+ )?No, dejarlo/),
     ]);
   });
 
-  it.fails('"Sí, actualizarlo": el guardado queda con lo nuevo y conserva lo que el nuevo no trae', async () => {
-    // Tests primero: pasa a it() al implementarlo.
+  it('"Sí, actualizarlo": el guardado queda con lo nuevo y conserva lo que el nuevo no trae', async () => {
     await seedClients([companyClient()]);
     asTerminal();
     answering([UPDATE, 'Sí, actualizarlo']);
@@ -146,8 +144,7 @@ describe('arcli clientes agregar con un CUIT ya guardado, en una terminal', () =
     expect(await savedCount()).toBe(1);
   });
 
-  it.fails('"Elegir qué datos": pasa solo lo marcado, también uno que el guardado no tenía', async () => {
-    // Tests primero: pasa a it() al implementarlo.
+  it('"Elegir qué datos": pasa solo lo marcado, también uno que el guardado no tenía', async () => {
     await seedClients([companyClient()]);
     asTerminal();
     answering([UPDATE, 'Elegir qué datos'], [WHICH, ['Teléfono']]);
@@ -160,8 +157,7 @@ describe('arcli clientes agregar con un CUIT ya guardado, en una terminal', () =
     expect(await savedCount()).toBe(1);
   });
 
-  it.fails('"No, dejarlo": no cambia nada', async () => {
-    // Tests primero: pasa a it() al implementarlo.
+  it('"No, dejarlo": no cambia nada', async () => {
     await seedClients([companyClient()]);
 
     const before = await view('loro');
@@ -175,8 +171,29 @@ describe('arcli clientes agregar con un CUIT ya guardado, en una terminal', () =
     expect(await savedCount()).toBe(1);
   });
 
-  it.fails('con el alias que ya es de ese mismo cliente: lo compara, no es el error de alias', async () => {
-    // Tests primero: pasa a it() al implementarlo.
+  it('"No, dejarlo" sale bien y dice que no se cambió nada', async () => {
+    await seedClients([companyClient()]);
+    asTerminal();
+    answering([UPDATE, 'No, dejarlo']);
+
+    const result = await run(...AGAIN);
+
+    expect(result.code, result.stderr).toBe(0);
+    expect(plain(result.stdout)).toContain('No se cambió nada.');
+  });
+
+  it('sin nada distinto: dice que coinciden, sin preguntar y sin error', async () => {
+    await seedClients([companyClient()]);
+    asTerminal();
+
+    const result = await run('clientes', 'agregar', '--cuit', CLIENT_CUIT, '--domicilio', 'Calle Falsa 123, CABA');
+
+    expect(result.code, result.stderr).toBe(0);
+    expect(plain(result.stdout)).toMatch(/Los datos coinciden con los\s+guardados\./);
+    expect(script.asked).toEqual([]);
+  });
+
+  it('con el alias que ya es de ese mismo cliente: lo compara, no es el error de alias', async () => {
     await seedClients([companyClient()]);
     asTerminal();
     answering([UPDATE, 'Sí, actualizarlo']);
@@ -200,36 +217,31 @@ describe('arcli clientes agregar con un CUIT ya guardado, en una terminal', () =
 });
 
 describe('arcli clientes agregar con un cliente del exterior ya guardado, en una terminal', () => {
-  it.fails(
-    'el mismo país y el mismo ID impositivo: lo compara y "Sí, actualizarlo" lo actualiza, sin duplicarlo',
-    async () => {
-      // Tests primero: pasa a it() al implementarlo.
-      await seedClients([foreignClient()]);
-      asTerminal();
-      answering([UPDATE, 'Sí, actualizarlo']);
+  it('el mismo país y el mismo ID impositivo: lo compara y "Sí, actualizarlo" lo actualiza, sin duplicarlo', async () => {
+    await seedClients([foreignClient()]);
+    asTerminal();
+    answering([UPDATE, 'Sí, actualizarlo']);
 
-      const { code, stderr, stdout } = await run(
-        'clientes',
-        'agregar',
-        '--nombre',
-        'Acme Inc.',
-        '--pais-destino',
-        '212',
-        '--id-impositivo',
-        'US-000-TEST',
-        '--domicilio',
-        '2 Elm St, Springfield',
-      );
+    const { code, stderr, stdout } = await run(
+      'clientes',
+      'agregar',
+      '--nombre',
+      'Acme Inc.',
+      '--pais-destino',
+      '212',
+      '--id-impositivo',
+      'US-000-TEST',
+      '--domicilio',
+      '2 Elm St, Springfield',
+    );
 
-      expect(code, stderr).toBe(0);
-      expect(plain(stdout + stderr)).toContain('Ese cliente ya está guardado como Acme Inc.');
-      expect(await savedCount()).toBe(1);
-      expect((await view('acme-us')).domicilio).toBe('2 Elm St, Springfield');
-    },
-  );
+    expect(code, stderr).toBe(0);
+    expect(plain(stdout + stderr)).toContain('Ese cliente ya está guardado como Acme Inc.');
+    expect(await savedCount()).toBe(1);
+    expect((await view('acme-us')).domicilio).toBe('2 Elm St, Springfield');
+  });
 
-  it.fails('el mismo país y el mismo nombre, sin ID impositivo: también lo compara; "No" no guarda otro', async () => {
-    // Tests primero: pasa a it() al implementarlo.
+  it('el mismo país y el mismo nombre, sin ID impositivo: también lo compara; "No" no guarda otro', async () => {
     await seedClients([foreignClient({ idImpositivo: undefined })]);
     asTerminal();
     answering([UPDATE, 'No, dejarlo']);

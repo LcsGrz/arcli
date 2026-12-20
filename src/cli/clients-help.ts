@@ -62,6 +62,14 @@ export function createClientsAddHelp(): string {
     ),
     '',
     section(
+      'Si ya está guardado',
+      compactList([
+        'En una terminal muestra lo guardado y lo nuevo, y pregunta si lo actualizás con todo, con los datos que elijas o lo dejás.',
+        'Con --json o sin terminal no pregunta: CLIENT_ALREADY_EXISTS. Para cambiarlo, arcli clientes editar.',
+      ]),
+    ),
+    '',
+    section(
       'Ejemplos',
       compactList([
         'arcli clientes agregar --cuit 30-54668997-9 --alias acme',

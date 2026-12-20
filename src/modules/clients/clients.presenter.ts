@@ -203,7 +203,7 @@ export function serializeRemovedClient(client: StoredClient, warnings: readonly 
  * `Estados Unidos (212)`, con el nombre guardado de la tabla de ARCA. Cargado por código sin red no hay nombre: el
  * código solo, o con `fallback` (`212 (código de ARCA)` en la ficha).
  */
-function formatCountry(
+export function formatClientCountry(
   client: Pick<ClientData, 'extras' | 'pais'>,
   fallback: (code: number) => string,
 ): string | undefined {
@@ -221,7 +221,7 @@ function formatCountry(
  * comprobantes" del asistente.
  */
 export function formatForeign(client: Pick<ClientData, 'extras' | 'pais'>): string | undefined {
-  const country = formatCountry(client, (code) => `país ${code}`);
+  const country = formatClientCountry(client, (code) => `país ${code}`);
 
   return country === undefined ? undefined : `Exterior ${uiSymbol('separator')} ${country}`;
 }
@@ -416,7 +416,7 @@ function clientBlocks(
     },
     {
       rows: [
-        ['País', formatCountry(client, (code) => `${code} (código de ARCA)`)],
+        ['País', formatClientCountry(client, (code) => `${code} (código de ARCA)`)],
         ['CUIT del país', client.cuitPais ? formatCuit(client.cuitPais) : undefined],
         ['ID impositivo', client.idImpositivo],
       ],

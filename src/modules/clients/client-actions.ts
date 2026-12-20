@@ -235,8 +235,6 @@ async function findSameForeignSaved(store: ClientStore, data: ClientData): Promi
 
 /**
  * Un cliente para agregar que ya está guardado: el guardado, lo que el nuevo trae distinto y lo escrito.
- *
- * @internal Hasta que lo usen `clientes agregar` y el asistente, en este mismo cambio: ahí se saca.
  */
 export interface ExistingClient {
   /** Solo lo distinto, en el orden de `COMPARABLE_CLIENT_FIELDS`. Vacío: el nuevo no trae nada que no tenga. */
@@ -252,8 +250,6 @@ export interface ExistingClient {
  * trae distinto (`clientDifferences`), o `undefined` si no está (y entonces `addClient`). El alias del mismo cliente
  * no es error; el de otro cliente sí (`CLIENT_ALREADY_EXISTS` con `campo: alias`): no se puede pasar al guardado. No
  * consulta el padrón: se compara lo escrito. Un país escrito por nombre se resuelve con la tabla de ARCA.
- *
- * @internal Hasta que lo usen `clientes agregar` y el asistente, en este mismo cambio: ahí se saca.
  */
 export async function findExistingClient(
   store: ClientStore,
@@ -303,8 +299,6 @@ export async function findExistingClient(
  * está: pasa esos datos al guardado con `editClient`, sobre el cliente que se mostró (`expectedUpdatedAt`): si otro
  * ARCLI lo cambió desde `findExistingClient`, `CLIENT_CHANGED`. Lo que el nuevo no trae no se borra. Sin nada que
  * pasar, no guarda nada (`saved: false`).
- *
- * @internal Hasta que lo usen `clientes agregar` y el asistente, en este mismo cambio: ahí se saca.
  */
 export async function updateExistingClient(
   store: ClientStore,
