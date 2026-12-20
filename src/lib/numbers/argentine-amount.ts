@@ -105,6 +105,16 @@ export function formatArgentineAmount(value: number): string {
   return AMOUNT_FORMATTER.format(value).replace(/,00$/, '');
 }
 
+const NUMBER_FORMATTER = new Intl.NumberFormat('es-AR');
+
+/**
+ * Un numero que no es un importe (un documento, una cantidad), con punto para los miles: `20123456` pasa a
+ * `20.123.456`. Con decimales, hasta 3 y redondeados, como `Intl.NumberFormat('es-AR')` por defecto.
+ */
+export function formatArgentineNumber(value: number): string {
+  return NUMBER_FORMATTER.format(value);
+}
+
 const EXCHANGE_RATE_FORMATTER = new Intl.NumberFormat('es-AR', {
   maximumFractionDigits: EXCHANGE_RATE_DECIMALS,
   minimumFractionDigits: AMOUNT_DECIMALS,

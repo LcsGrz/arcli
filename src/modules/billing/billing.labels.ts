@@ -1,6 +1,11 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
-import { formatArgentineAmount, formatArgentineMoney, formatExchangeRate } from '../../lib/numbers/argentine-amount';
+import {
+  formatArgentineAmount,
+  formatArgentineMoney,
+  formatArgentineNumber,
+  formatExchangeRate,
+} from '../../lib/numbers/argentine-amount';
 
 import { conceptLabel, documentTypeLabel, ivaConditionLabel } from './arca-codes';
 import { ARCA_LOCAL_CURRENCY_CODE, findArcaCurrency } from './currency-codes';
@@ -114,7 +119,7 @@ export function formatNumericLabel(value: number | undefined): string | undefine
     return undefined;
   }
 
-  return new Intl.NumberFormat('es-AR').format(value);
+  return formatArgentineNumber(value);
 }
 
 export function formatTaxIdLabel(value: string | number | undefined): string | undefined {

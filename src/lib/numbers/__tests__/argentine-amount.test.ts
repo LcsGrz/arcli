@@ -5,6 +5,7 @@ import {
   formatArgentineAmount,
   formatArgentineAmountInput,
   formatArgentineMoney,
+  formatArgentineNumber,
   formatExchangeRate,
   hasAtMostDecimals,
   parseArgentineAmount,
@@ -130,6 +131,19 @@ describe('formatArgentineAmount', () => {
 
   it('se puede volver a leer con parseArgentineAmount', () => {
     expect(parseArgentineAmount(formatArgentineMoney(123456.5))).toEqual({ ok: true, value: 123456.5 });
+  });
+});
+
+describe('formatArgentineNumber', () => {
+  it.each([
+    [0, '0'],
+    [7, '7'],
+    [1234, '1.234'],
+    [20123456, '20.123.456'],
+    [1.5, '1,5'],
+    [1.23456, '1,235'],
+  ])('escribe %s como %s', (value, expected) => {
+    expect(formatArgentineNumber(value)).toBe(expected);
   });
 });
 
