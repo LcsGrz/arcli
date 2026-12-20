@@ -699,6 +699,7 @@ function assertTypedValuesReachInput(flow: Flow, run: Walk): void {
   const path = finalPath(run.events, OPTIONALS);
 
   for (const [question, field, normalize] of TYPED_FIELDS[flow.family]) {
+    // "Usar como monto total" solo propone la suma en el monto: lo que se escribe ahí es el total, como siempre.
     const answered = path.findLast((event) => event.kind === 'text' && question.test(event.message));
 
     if (answered?.kind !== 'text' || answered.answer === BACK) {

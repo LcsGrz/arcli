@@ -140,6 +140,8 @@ interface StepRunOptions<S> {
    * ejemplo, la fecha del comprobante elegida en los opcionales, que van despues).
    */
   readonly failedState?: S | undefined;
+  /** Lo que propuso `finalize` para este paso, si se volvio a el por eso (`WizardFinalize`, `propose`): solo esa vuelta. */
+  readonly proposed?: Partial<S> | undefined;
 }
 
 /**
@@ -150,9 +152,17 @@ interface StepRunOptions<S> {
  * se pregunta lo que olvido un `dependsOn` del dueño, lo que no tiene respuesta y lo que habia dado `NOT_ASKED`. Con Esc
  * se vuelve a navegar como siempre.
  */
-export type WizardFinalize<S> = (
-  state: S,
-) => { readonly field: string | readonly string[]; readonly message: string } | undefined;
+export type WizardFinalize<S> = (state: S) =>
+  | {
+      readonly field: string | readonly string[];
+      readonly message: string;
+      /**
+       * Una respuesta propuesta para el dueño: al volver a el, llega en `proposed` (solo en esa vuelta) y la pregunta arranca
+       * con eso en lugar de con su respuesta de antes. Por ejemplo, el monto que cierra con las alicuotas.
+       */
+      readonly propose?: Partial<S>;
+    }
+  | undefined;
 
 /** Un error de `finalize` de un asistente de afuera, para retomar este en la pregunta que escribe el campo. */
 interface WizardResume {
@@ -432,6 +442,7 @@ export async function runWizard<S>(
         readonly fields: readonly string[];
         readonly index: number;
         readonly message: string;
+        readonly propose?: Partial<S>;
       }
     | undefined;
   /** El ultimo paso respondido que escribe el primero de `fields` que tenga dueño, o -1. */
@@ -451,7 +462,9 @@ export async function runWizard<S>(
     return -1;
   };
   /** El error de `finalize` con todas las respuestas, con sus campos, o `undefined`. */
-  const finalFailureOf = (current: S): { readonly fields: readonly string[]; readonly message: string } | undefined => {
+  const finalFailureOf = (
+    current: S,
+  ): { readonly fields: readonly string[]; readonly message: string; readonly propose?: Partial<S> } | undefined => {
     const failed = options.finalize?.(current);
 
     if (!failed) {
@@ -460,7 +473,7 @@ export async function runWizard<S>(
 
     const fields = typeof failed.field === 'string' ? [failed.field] : failed.field;
 
-    return { fields, message: failed.message };
+    return { fields, message: failed.message, ...(failed.propose ? { propose: failed.propose } : {}) };
   };
   /** Con `resume`, el paso donde arranca: los anteriores se dan por respondidos con lo que tenian. */
   let resumeAt = options.resume ? findResumeIndex(steps, initial, answers, memos, options.resume.fields) : -1;
@@ -652,6 +665,7 @@ export async function runWizard<S>(
       failedFields: retry?.fields,
       failedState,
       memo,
+      proposed: retry?.propose,
       previous,
     });
 

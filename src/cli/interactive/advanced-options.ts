@@ -20,6 +20,7 @@ import { BACK, type WizardStep } from '../../modules/interactive/wizard';
 import { markIfNew } from './new-mark';
 import { optionalsGroupDef } from './optionals-step';
 import { askTextStep, chooseOrTypeStep, chooseStep } from './prompts';
+import { billingAmountValidator } from './steps/amount';
 import { type BillingOptionalsGroup, consumerQuestions } from './steps/consumer';
 import { currencySteps } from './steps/currency';
 import { dateStep, servicePeriodSteps } from './steps/date';
@@ -81,6 +82,14 @@ const QUESTIONS: BillingOptionalQuestions = {
       name: 'alicuota',
       rate: own('ivaRate'),
       taxedTotal: (current) => ({ ...current, totalAmount: context.totalAmount }),
+      // "Usar como monto total" deja la marca: el `finalize` del flujo vuelve al monto con la suma propuesta.
+      proposeTotal: context.totalLocked ? undefined : (_current, mark) => ({ useRatesTotal: mark }),
+      // Las reglas del total (el tope del consumidor final, entre otras) con el total nuevo.
+      totalProblem: (current, total) => {
+        const problem = billingAmountValidator(context.rules)(amountInputText(total) ?? '');
+
+        return problem === true ? undefined : problem;
+      },
     }),
   consumidor: consumerQuestions,
   divisas: (context) =>

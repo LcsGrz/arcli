@@ -5,6 +5,7 @@ import { isReceipt } from '../../modules/billing/voucher-kind-map';
 import type { StoredClient } from '../../modules/clients/client-store';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/export/export.kinds';
+import { amountInputText } from '../../modules/interactive/amount-input';
 import { initialAdvancedOptions } from '../../modules/interactive/billing-optionals';
 import {
   conceptChoices,
@@ -27,7 +28,7 @@ import {
   invoiceRuleScope,
   type InvoiceState,
 } from '../../modules/interactive/invoice-input';
-import { defaultIvaRate } from '../../modules/interactive/iva-rate';
+import { defaultIvaRate, totalProposal } from '../../modules/interactive/iva-rate';
 import type { ReceiverFromPadron } from '../../modules/interactive/receiver-document';
 import {
   activeSavedClient,
@@ -371,7 +372,20 @@ export async function runInvoiceFlow(
     undefined,
     {
       confirm: emission.confirm,
-      finalize: retry.finalize(invoiceFinalize(() => billingRuleEnv(session.runtime, new Date()))),
+      finalize: retry.finalize(
+        totalProposal(
+          (current: InvoiceState) => ({
+            currency: current.advanced.currencyCode,
+            input: { ...current.advanced, totalAmount: current.totalAmount },
+            mark: current.advanced.useRatesTotal,
+            validate: (total) =>
+              billingAmountValidator(invoiceRuleScope(current, () => billingRuleEnv(session.runtime, new Date())))(
+                amountInputText(total) ?? '',
+              ),
+          }),
+          invoiceFinalize(() => billingRuleEnv(session.runtime, new Date())),
+        ),
+      ),
     },
   );
 

@@ -1,3 +1,4 @@
+import { formatMoneyLabel } from '../../../modules/billing/billing.labels';
 import type { BillingCommandInput, BillingIvaRate } from '../../../modules/billing/billing.schemas';
 import { amountInputText, parseAmountInput } from '../../../modules/interactive/amount-input';
 import { ivaRateChoices } from '../../../modules/interactive/choices';
@@ -8,14 +9,17 @@ import {
   ivaRateLabel,
   remainingIvaRateAmount,
   SEVERAL_IVA_RATES,
+  totalMatchingIvaRateAmounts,
 } from '../../../modules/interactive/iva-rate';
+import { applyRowEdits, type RowEdits } from '../../../modules/interactive/row-marks';
 import { amountQuestion } from '../../../modules/interactive/steps/amount';
 import type { Lens } from '../../../modules/interactive/steps/lens';
 import { validateAmount } from '../../../modules/interactive/validators';
 import { BACK, type Back, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
+import { noticePanel, writeTerminalOutput } from '../../../ui';
 import { actionChoice } from '../action-choice';
 import { markIfNew } from '../new-mark';
-import { askTextStep, type Choice, chooseStep } from '../prompts';
+import { askTextStep, type Choice, chooseStep, editRowsStep } from '../prompts';
 
 /** Lo que falta repartir se calcula con esto: el total, el exento y el no gravado respondidos hasta ahi. */
 type TaxedTotal = Pick<BillingCommandInput, 'exemptAmount' | 'untaxedAmount'> & { readonly totalAmount?: number };
@@ -36,6 +40,17 @@ export interface IvaRateStepsDef<S> {
   /** El total, el exento y el no gravado: de ahi sale lo que falta repartir. */
   readonly taxedTotal: (state: S) => TaxedTotal;
   readonly dependsOn?: readonly WizardDependency[];
+  /**
+   * Con esto, si la suma de las alicuotas no coincide con el total se ofrece "Usar $ X como monto total": deja una marca
+   * (`mark`, una distinta por vez; `undefined` la saca) y el `finalize` del flujo vuelve al monto con la suma propuesta
+   * (`totalProposal`). Sin esto no se ofrece.
+   */
+  readonly proposeTotal?: (state: S, mark: number | undefined) => Partial<S>;
+  /**
+   * Por que el total nuevo no se puede usar (por ejemplo, supera el tope de la nota), o `undefined`: la opcion de
+   * usarlo sale deshabilitada con ese motivo.
+   */
+  readonly totalProblem?: (state: S, total: number) => string | undefined;
   readonly skip?: (state: S) => boolean;
 }
 
@@ -44,6 +59,9 @@ interface Entry {
   readonly amount?: number;
   readonly rate: BillingIvaRate;
 }
+
+/** La marca de "Usar como monto total" que se dio por ultima vez: cada eleccion lleva la suya. */
+let lastProposal = 0;
 
 /** Hasta cuantas: una por tasa (la misma dos veces ARCA no la acepta, 10022). */
 const MAX_RATES = ivaRateChoices().length;
@@ -116,11 +134,18 @@ export function ivaRateSteps<S>(def: IvaRateStepsDef<S>): Array<WizardStep<S>> {
     // Como la lista: otra factura (en una nota) arranca con las suyas, no con las cargadas para la anterior.
     dependsOn: def.dependsOn,
     name: `${def.name}-varias`,
-    run: async (state, { previous }) => {
+    run: async (state, { failedState, previous }) => {
       const loaded = (previous ? def.amounts.get(previous as S) : undefined) ?? def.amounts.get(state) ?? [];
-      const result = await askIvaRateAmounts(state, def, loaded);
+      const result = await askIvaRateAmounts(state, def, loaded, failedState);
 
-      return result === BACK ? BACK : def.amounts.set(result, state);
+      if (result === BACK) {
+        return BACK;
+      }
+
+      return {
+        ...def.amounts.set(result.amounts, state),
+        ...(def.proposeTotal ? def.proposeTotal(state, result.propose ? ++lastProposal : undefined) : {}),
+      };
     },
     skip: (state) => Boolean(def.skip?.(state)) || !several(state),
     writes: ['ivaRateAmounts'],
@@ -129,31 +154,47 @@ export function ivaRateSteps<S>(def: IvaRateStepsDef<S>): Array<WizardStep<S>> {
   return [list, amounts];
 }
 
+/** Lo que queda de cargar las alicuotas: cada una con su monto y si se eligio usar la suma como monto total. */
+interface LoadedIvaRates {
+  readonly amounts: IvaRateAmounts;
+  readonly propose: boolean;
+}
+
+/** Lo que se elige en el resumen: seguir, agregar otra, modificar o borrar alicuotas, o actualizar el total. */
+type SummaryChoice = 'modificar' | 'usar' | boolean;
+
 /**
  * Las alicuotas una por una, desde el resumen si ya hay dos o mas cargadas. Devuelve las cargadas hasta la ultima que
- * se confirmo con "No, seguir", o BACK desde "Alícuota 1:".
+ * se confirmo con "No, seguir", con el total que queda, o BACK desde "Alícuota 1:". En el resumen, ademas de agregar
+ * otra, se modifican o borran las cargadas (la lista con acciones por fila) y, si la suma no coincide con el total, se
+ * actualiza el total con la suma.
  */
 async function askIvaRateAmounts<S>(
   state: S,
   def: IvaRateStepsDef<S>,
   loaded: IvaRateAmounts,
-): Promise<Back | IvaRateAmounts> {
-  const entries: Entry[] = [...loaded];
+  /** El estado con todo lo respondido, si se volvio por el control final: de ahi salen el exento y el no gravado. */
+  failedState?: S,
+): Promise<Back | LoadedIvaRates> {
+  let entries: Entry[] = [...loaded];
   const currency = def.currency(state);
-  let index = entries.length >= 2 ? entries.length - 1 : 0;
-  let question: Question = entries.length >= 2 ? 'more' : 'rate';
+  const exempt = failedState ? def.taxedTotal(failedState) : undefined;
+  const base: TaxedTotal = {
+    ...def.taxedTotal(state),
+    ...(exempt ? { exemptAmount: exempt.exemptAmount, untaxedAmount: exempt.untaxedAmount } : {}),
+  };
+  const total = base.totalAmount;
+  const taxed = (): TaxedTotal => base;
+  // Con alicuotas cargadas (una o mas), arranca en el resumen.
+  let index = entries.length >= 1 ? entries.length - 1 : 0;
+  let question: Question = entries.length >= 1 ? 'more' : 'rate';
+  // La alicuota que se pide vino del resumen: Esc vuelve a el, no al monto de la primera.
+  let fromSummary = false;
 
   for (;;) {
     if (question === 'rate') {
       const current = entries[index];
-      const choices = rateChoices(entries, index);
-      const rate = await chooseStep(
-        `Alícuota ${index + 1}:`,
-        choices,
-        current?.rate ?? (index === 0 ? def.initial(state) : choices[0]?.value),
-        undefined,
-        { filter: true },
-      );
+      const rate = await askEntryRate(entries, index, current?.rate ?? (index === 0 ? def.initial(state) : undefined));
 
       if (rate === BACK) {
         if (index === 0) {
@@ -161,11 +202,13 @@ async function askIvaRateAmounts<S>(
         }
 
         index -= 1;
-        question = index === 0 ? 'amount' : 'more';
+        question = index === 0 && !fromSummary ? 'amount' : 'more';
         continue;
       }
 
       entries[index] = { ...current, rate };
+      // Esc vuelve al resumen solo desde esta pregunta, sin haberla respondido: ya contestada, retrocede como siempre.
+      fromSummary = false;
       question = 'amount';
       continue;
     }
@@ -173,24 +216,18 @@ async function askIvaRateAmounts<S>(
     const entry = entries[index] as Entry;
 
     if (question === 'amount') {
-      const remaining =
-        index === 0 ? undefined : remainingIvaRateAmount(def.taxedTotal(state), complete(entries.slice(0, index)));
-      const fallback = amountInputText(remaining);
-      const answer = await askTextStep(amountQuestion(`Monto con IVA al ${ivaRateLabel(entry.rate)}`, currency), {
-        defaultValue: fallback,
-        previousAnswer: amountInputText(entry.amount),
-        validate: (value) => (!value.trim() && fallback !== undefined ? true : validatePositiveAmount(value)),
-      });
+      const amount = await askEntryAmount(entry, index === 0 ? [] : entries.slice(0, index), taxed(), currency);
 
-      if (answer === BACK) {
+      if (amount === BACK) {
         question = 'rate';
         continue;
       }
 
-      entries[index] = { ...entry, amount: parseAmountInput(answer.trim() || fallback || '') };
+      entries[index] = { ...entry, amount };
 
       if (index === 0) {
         index = 1;
+        fromSummary = false;
         question = 'rate';
       } else {
         question = 'more';
@@ -201,9 +238,10 @@ async function askIvaRateAmounts<S>(
 
     // Lo cargado hasta esta: "No, seguir" deja afuera las que siguen (si se volvio desde una de ellas).
     const shown = complete(entries.slice(0, index + 1));
-    const missing = remainingIvaRateAmount(def.taxedTotal(state), shown) !== undefined;
+    const missing = remainingIvaRateAmount(taxed(), shown) !== undefined;
     const full = index + 1 >= MAX_RATES;
-    const more = await chooseStep(
+    const update = def.proposeTotal ? totalMatchingIvaRateAmounts(taxed(), shown) : undefined;
+    const more = await chooseStep<SummaryChoice>(
       `Van ${describeIvaRateAmounts(shown, currency)}. ¿Agregamos otra alícuota?`,
       [
         // Termina el paso: el ✓, como "No, guardarlo así". Sumar otra pide más datos: el ✎.
@@ -211,6 +249,17 @@ async function askIvaRateAmounts<S>(
         actionChoice('edit', 'Sí, agregar otra alícuota', true, {
           disabled: full ? 'Ya están todas las alícuotas' : false,
         }),
+        actionChoice('edit', 'Modificar o borrar alícuotas', 'modificar' as const, {
+          description: 'Elegí cuáles cambiar, sin volver a cargarlas todas',
+        }),
+        ...(update === undefined
+          ? []
+          : [
+              actionChoice('check', `Usar ${formatMoneyLabel(update, currency)} como monto total`, 'usar' as const, {
+                description: `Lo confirmás en el monto (hoy es ${formatMoneyLabel(total ?? 0, currency)})`,
+                disabled: def.totalProblem?.(state, update) ?? false,
+              }),
+            ]),
       ],
       missing && !full,
     );
@@ -220,12 +269,154 @@ async function askIvaRateAmounts<S>(
       continue;
     }
 
+    if (more === 'usar') {
+      return { amounts: shown, propose: true };
+    }
+
+    if (more === 'modificar') {
+      const edited = await editLoadedRates(entries.slice(0, index + 1), { currency, def, state, taxed });
+
+      if (edited !== BACK) {
+        entries = edited.entries;
+        index = edited.add ? entries.length : entries.length - 1;
+        question = edited.add ? 'rate' : 'more';
+        fromSummary = true;
+      }
+
+      continue;
+    }
+
     if (!more) {
-      return shown;
+      return { amounts: shown, propose: false };
     }
 
     index += 1;
+    fromSummary = true;
     question = 'rate';
+  }
+}
+
+/** "Alícuotas (2): modificá o borrá las que quieras, o presioná Enter para continuar". */
+const editorTitle = (count: number) =>
+  `Alícuotas (${count}): modificá o borrá las que quieras, o presioná Enter para continuar`;
+
+const EDITOR_OPTIONS = {
+  addLabel: '+ Agregar alícuota',
+  minRows: 1,
+  minRowsNotice:
+    'Queda al menos una alícuota: con una sola tasa, volvé a "Alícuota de IVA" y elegila. Para cambiarla, modificala con espacio.',
+};
+
+interface RatesEditor<S> {
+  readonly currency: string | undefined;
+  readonly def: IvaRateStepsDef<S>;
+  readonly state: S;
+  readonly taxed: () => TaxedTotal;
+}
+
+/**
+ * Las alicuotas cargadas en la lista con acciones por fila (espacio modifica, Backspace borra, "+ Agregar"): se borran
+ * las marcadas y se vuelve a preguntar cada marcada para modificar, con su tasa y su monto de antes. Esc (en la lista o
+ * en una pregunta) deja todo como estaba: BACK.
+ */
+async function editLoadedRates<S>(
+  loaded: readonly Entry[],
+  editor: RatesEditor<S>,
+): Promise<Back | { readonly add: boolean; readonly entries: Entry[] }> {
+  const rows = loaded.map((entry) => ({
+    detail: 'IVA incluido',
+    title: ivaRateLabel(entry.rate),
+    total: formatMoneyLabel(entry.amount ?? 0, editor.currency),
+  }));
+  const edits: Back | RowEdits = await editRowsStep(editorTitle(loaded.length), rows, EDITOR_OPTIONS);
+
+  if (edits === BACK) {
+    return BACK;
+  }
+
+  const applied = applyRowEdits(loaded, edits);
+  const entries = [...applied.rows];
+
+  for (const position of applied.edit) {
+    const entry = await askRate(entries, position, editor);
+
+    if (entry === BACK) {
+      return BACK;
+    }
+
+    entries[position] = entry;
+  }
+
+  if (edits.add && entries.length >= MAX_RATES) {
+    writeTerminalOutput(noticePanel('Ya están todas las alícuotas: no se puede agregar otra.', 'warning'));
+
+    return { add: false, entries };
+  }
+
+  return { add: edits.add, entries };
+}
+
+/** "Alícuota 2:" con las tasas que quedan (sin las de las otras ya cargadas): la tasa, o BACK. */
+function askEntryRate(
+  entries: readonly Entry[],
+  index: number,
+  initial: BillingIvaRate | undefined,
+): Promise<Back | BillingIvaRate> {
+  const choices = rateChoices(entries, index);
+
+  return chooseStep(`Alícuota ${index + 1}:`, choices, initial ?? choices[0]?.value, undefined, { filter: true });
+}
+
+/**
+ * "Monto con IVA al 21%:" de `entry`, que arranca con lo que falta repartir del total sin contar `others` (Enter lo
+ * acepta) y con lo que ya tenia escrito. El monto, o BACK.
+ */
+async function askEntryAmount(
+  entry: Entry,
+  others: readonly Entry[],
+  taxed: TaxedTotal,
+  currency: string | undefined,
+  /** Propone lo que falta aunque no haya otras (al modificar la unica que queda): la primera al cargar no propone nada. */
+  proposeAlways = false,
+): Promise<Back | number | undefined> {
+  const fallback =
+    others.length === 0 && !proposeAlways
+      ? undefined
+      : amountInputText(remainingIvaRateAmount(taxed, complete(others)));
+  const answer = await askTextStep(amountQuestion(`Monto con IVA al ${ivaRateLabel(entry.rate)}`, currency), {
+    defaultValue: fallback,
+    previousAnswer: amountInputText(entry.amount),
+    validate: (value) => (!value.trim() && fallback !== undefined ? true : validatePositiveAmount(value)),
+  });
+
+  return answer === BACK ? BACK : parseAmountInput(answer.trim() || fallback || '');
+}
+
+/** La tasa y el monto de la alicuota `position`, con lo que tenia escrito; Esc en la tasa es BACK, en el monto vuelve a la tasa. */
+async function askRate<S>(entries: readonly Entry[], position: number, editor: RatesEditor<S>): Promise<Back | Entry> {
+  const current = entries[position] as Entry;
+  let rate: BillingIvaRate | undefined;
+
+  for (;;) {
+    if (rate === undefined) {
+      const picked = await askEntryRate(entries, position, current.rate);
+
+      if (picked === BACK) {
+        return BACK;
+      }
+
+      rate = picked;
+    }
+
+    const others = entries.filter((_, other) => other !== position);
+    const amount = await askEntryAmount({ ...current, rate }, others, editor.taxed(), editor.currency, true);
+
+    if (amount === BACK) {
+      rate = undefined;
+      continue;
+    }
+
+    return { amount, rate };
   }
 }
 

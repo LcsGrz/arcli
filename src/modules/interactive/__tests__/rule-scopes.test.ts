@@ -63,6 +63,13 @@ describe('A, B y C', () => {
     expect(scope.draft({ exemptAmount: 300 })).toMatchObject({ exemptAmount: 300, shortcut: 'fb', totalAmount: 1000 });
   });
 
+  it('buildInvoiceInput no lleva la marca de "Usar como monto total" a la entrada', () => {
+    const draft = invoiceRuleScope({ ...invoice, advanced: { ...PESOS, useRatesTotal: 3 } }, () => ENV).draft({});
+
+    expect(draft).not.toHaveProperty('useRatesTotal');
+    expect(draft).toMatchObject({ totalAmount: 1000 });
+  });
+
   it('invoiceFinalize corre las reglas sobre la entrada final; con la E elegida no hay entrada', () => {
     const finalize = invoiceFinalize(() => ENV);
 
@@ -79,6 +86,10 @@ describe('A, B y C', () => {
     expect(
       advancedInputFields({ ...PESOS, consumerDocumentNumber: 30123456, consumerDocumentType: 'dni', exemptAmount: 1 }),
     ).toEqual({ ...PESOS, exemptAmount: 1 });
+  });
+
+  it('advancedInputFields saca la marca de usar el total de las alícuotas (no es de la entrada)', () => {
+    expect(advancedInputFields({ ...PESOS, useRatesTotal: 1 })).toEqual(PESOS);
   });
 
   it('asksCopiedExempt: en "Repetir" con otro monto, si el original tenia exento o no gravado (REV-70)', () => {
