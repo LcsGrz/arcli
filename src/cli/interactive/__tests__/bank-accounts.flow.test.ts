@@ -6,11 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { companyClient } from '../../../modules/clients/__tests__/client-store.fixtures';
 import type { ConfigService } from '../../../modules/config/config.service';
 import { BACK } from '../../../modules/interactive/wizard';
-import { noticePanel, stripAnsi } from '../../../ui';
+import { colorize, noticePanel, stripAnsi } from '../../../ui';
 import { clientsFileOf, seedClientList } from '../../__tests__/clients-seed.fixture';
 import { openConfigService } from '../../config-service';
 import { dataDirectory } from '../../data-directory';
 import { runConfigMenu } from '../config.flow';
+import { filterRows } from '../filter-list';
 import { askTextStep, type Choice, chooseFromFilterList, chooseOne, chooseStep, confirm } from '../prompts';
 
 vi.mock('../prompts', () => ({
@@ -185,6 +186,35 @@ describe('Configuración > Cuentas bancarias', () => {
     expect(row?.keywords).toBe(`cuenta-5678 ${CBU} ${ALIAS}`);
   });
 
+  it('la lista filtra de verdad: "nacion" deja nacion y nacion2, y "nacion2" solo la segunda, primera', async () => {
+    withConfig((service) => service.addAccount(OTHER_CBU, undefined, { nombre: 'nacion' }));
+    withConfig((service) => service.addAccount(THIRD_CBU, undefined, { nombre: 'nacion2' }));
+    openAccounts('cuenta-5678');
+
+    await runConfigMenu();
+
+    const rows = vi.mocked(chooseFromFilterList).mock.calls[0]?.[1] ?? [];
+    const found = (term: string) => filterRows(rows, term).map((row) => (row.value as { nombre: string }).nombre);
+
+    expect(found('nacion')).toEqual(['nacion', 'nacion2']);
+    expect(found('nacion2')).toEqual(['nacion2']);
+    expect(found(THIRD_CBU.slice(0, 8))).toEqual(['nacion2']);
+    expect(found('mi.alias')).toEqual(['cuenta-5678']);
+  });
+
+  it('la ficha de una cuenta sin alias lo dice atenuado', async () => {
+    vi.stubEnv('FORCE_COLOR', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    withConfig((service) => service.addAccount(OTHER_CBU, undefined, { nombre: 'nacion' }));
+    openAccounts('nacion');
+
+    await runConfigMenu();
+
+    expect(output).toContain(colorize('sin alias', 'muted'));
+  });
+
   it('elegir una cuenta muestra su ficha con el CBU, el alias y si es la predeterminada', async () => {
     withConfig((service) => service.addAccount(OTHER_CBU, undefined, { nombre: 'nacion' }));
     openAccounts('nacion', 'cuenta-5678');
@@ -223,6 +253,15 @@ describe('Configuración > Cuentas bancarias', () => {
     expect(shown()).not.toContain('arcli config');
     // Al volver de agregar, el menú sigue (no se salió) y la lista ya la trae.
     expect(menus).toHaveLength(2);
+  });
+
+  it('después de agregar, "Elegir una cuenta" ya trae la cuenta nueva', async () => {
+    openAccounts('Agregar una cuenta', 'Elegir una cuenta');
+    answerTexts(OTHER_CBU, '', 'nacion');
+
+    await runConfigMenu();
+
+    expect(lists[0]).toContain(`nacion: ${OTHER_CBU}`);
   });
 
   it('al agregar, Enter en el nombre deja el automático', async () => {

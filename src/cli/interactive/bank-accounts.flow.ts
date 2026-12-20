@@ -14,12 +14,13 @@ import { formatBankAccountLine, formatBankAccountSheet } from '../../modules/con
 import type { ConfigChange, ConfigService } from '../../modules/config/config.service';
 import { validateCbu, validateOptionalCbuAlias } from '../../modules/interactive/validators';
 import { BACK, runWizard, type WizardStep } from '../../modules/interactive/wizard';
-import { attentionPanel, noticePanel, withIcon, writeTerminalOutput } from '../../ui';
+import { attentionPanel, noticePanel, writeTerminalOutput } from '../../ui';
 import { type Synchronous, withConfigService } from '../config-service';
 import { openLocalClients } from '../local-clients';
 
 import type { FilterListRow } from './filter-list';
-import { askTextStep, chooseFromFilterList, chooseOne, chooseStep, confirm } from './prompts';
+import { askTextStep, chooseStep, confirm } from './prompts';
+import { browseSavedList, runOptionMenu } from './saved-list-menu';
 import { SKIP_HINT } from './text-hints';
 
 /**
@@ -351,73 +352,34 @@ async function accountSheet(chosen: BankAccount): Promise<void> {
  * haya cambiado). Sin cuentas, lo dice y ofrece agregar una.
  */
 async function chooseAccount(): Promise<void> {
-  let marked: string | undefined;
-
-  for (;;) {
-    const { accounts, predeterminada } = readAccounts();
-
-    if (accounts.length === 0) {
-      if (marked !== undefined) {
-        return;
-      }
-
-      writeTerminalOutput(
-        noticePanel(
-          'Todavía no guardaste cuentas bancarias. Van en las facturas de crédito electrónica (FCE).',
-          'muted',
-        ),
-      );
-
-      if (await confirm('¿Agregás una ahora?', 'Sí, agregar una cuenta', 'No, volver')) {
-        await addAccount();
-      }
-
-      return;
-    }
-
-    const chosen = await chooseFromFilterList('¿Qué cuenta?', accountRows(accounts, predeterminada), {
-      defaultValue: accounts.find((account) => account.cbu === marked),
-      help: ACCOUNTS_HELP,
-    });
-
-    if (chosen === BACK) {
-      return;
-    }
-
-    marked = chosen.cbu;
-    await accountSheet(chosen);
-  }
+  await browseSavedList<BankAccount, void>({
+    add: addAccount,
+    addLabel: 'una cuenta',
+    emptyNotice: 'Todavía no guardaste cuentas bancarias. Van en las facturas de crédito electrónica (FCE).',
+    help: ACCOUNTS_HELP,
+    keyOf: (account) => account.cbu,
+    load: () => readAccounts().accounts,
+    // Siempre vuelve a la lista: nada de la ficha la corta.
+    open: async (account) => {
+      await accountSheet(account);
+    },
+    question: '¿Qué cuenta?',
+    rows: (accounts) => accountRows(accounts, readAccounts().predeterminada),
+  });
 }
 
 /** "Cuentas bancarias": elegir una (ver, modificar, eliminar) o agregar una, hasta "Volver". */
-export async function runBankAccountsMenu(): Promise<void> {
-  let last: AccountsOption | undefined;
-
-  for (;;) {
-    const option = await chooseOne<AccountsOption | typeof BACK>(
-      '¿Qué querés hacer con tus cuentas?',
-      [
-        {
-          description: 'Para usarla como predeterminada, cambiarle el alias o eliminarla',
-          name: 'Elegir una cuenta',
-          value: 'elegir',
-        },
-        { description: 'CBU, alias y un nombre corto', name: 'Agregar una cuenta', value: 'agregar' },
-      ],
-      last,
-      { back: { label: withIcon('back', 'Volver'), value: BACK }, escapeValue: BACK },
-    );
-
-    if (option === BACK) {
-      return;
-    }
-
-    last = option;
-
-    if (option === 'agregar') {
-      await addAccount();
-    } else {
-      await chooseAccount();
-    }
-  }
+export function runBankAccountsMenu(): Promise<void> {
+  return runOptionMenu<AccountsOption>(
+    '¿Qué querés hacer con tus cuentas?',
+    [
+      {
+        description: 'Para usarla como predeterminada, cambiarle el alias o eliminarla',
+        name: 'Elegir una cuenta',
+        value: 'elegir',
+      },
+      { description: 'CBU, alias y un nombre corto', name: 'Agregar una cuenta', value: 'agregar' },
+    ],
+    (option) => (option === 'agregar' ? addAccount() : chooseAccount()),
+  );
 }
