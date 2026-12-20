@@ -699,30 +699,7 @@ function assertTypedValuesReachInput(flow: Flow, run: Walk): void {
   const path = finalPath(run.events, OPTIONALS);
 
   for (const [question, field, normalize] of TYPED_FIELDS[flow.family]) {
-    // "Usar como monto total" en las alícuotas propone la suma en el monto, y lo que se escribe ahí gana. Solo si la
-    // última vez que se eligió es después del último monto escrito, el total puede ser otro: la suma más el exento y el
-    // no gravado. Si no, es siempre el escrito.
-    const lastUse = run.events.findLastIndex(
-      (event) => event.kind === 'list' && /¿Agregamos otra alícuota\?/.test(event.message) && event.answer === 'usar',
-    );
-    const lastTyped = run.events.findLastIndex((event) => event.kind === 'text' && question.test(event.message));
-
-    if (field === 'totalAmount' && lastUse > lastTyped && Array.isArray(input.ivaRateAmounts)) {
-      const typed = path.findLast((event) => event.kind === 'text' && question.test(event.message));
-
-      if (typed?.kind === 'text' && typed.answer !== BACK && normalize(input.totalAmount) !== normalize(typed.answer)) {
-        const sum = (input.ivaRateAmounts as ReadonlyArray<{ readonly amount: number }>).reduce(
-          (total, rate) => total + rate.amount,
-          0,
-        );
-        const expected =
-          Math.round((sum + Number(input.exemptAmount ?? 0) + Number(input.untaxedAmount ?? 0)) * 100) / 100;
-
-        expect(input.totalAmount, `total propuesto = suma de las alícuotas${context(run)}`).toBe(expected);
-        continue;
-      }
-    }
-
+    // "Usar como monto total" solo propone la suma en el monto: lo que se escribe ahí es el total, como siempre.
     const answered = path.findLast((event) => event.kind === 'text' && question.test(event.message));
 
     if (answered?.kind !== 'text' || answered.answer === BACK) {

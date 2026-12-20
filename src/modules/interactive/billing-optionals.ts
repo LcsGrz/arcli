@@ -321,7 +321,7 @@ export function billingOptionals(questions: BillingOptionalQuestions): readonly 
 }
 
 const CONSUMER_FIELDS: ReadonlySet<string> = new Set(['consumerDocumentNumber', 'consumerDocumentType']);
-/** Lo que cargan los opcionales y no es de la entrada: sale de los valores antes de armar el comprobante. */
+/** Lo que cargan los opcionales y no se copia a la entrada: `advancedInputFields` lo saca al armarla y en las reglas. */
 const NOT_INPUT_FIELDS: ReadonlySet<string> = new Set([...CONSUMER_FIELDS, 'useRatesTotal']);
 
 /**

@@ -63,6 +63,13 @@ describe('A, B y C', () => {
     expect(scope.draft({ exemptAmount: 300 })).toMatchObject({ exemptAmount: 300, shortcut: 'fb', totalAmount: 1000 });
   });
 
+  it('buildInvoiceInput no lleva la marca de "Usar como monto total" a la entrada', () => {
+    const draft = invoiceRuleScope({ ...invoice, advanced: { ...PESOS, useRatesTotal: 3 } }, () => ENV).draft({});
+
+    expect(draft).not.toHaveProperty('useRatesTotal');
+    expect(draft).toMatchObject({ totalAmount: 1000 });
+  });
+
   it('invoiceFinalize corre las reglas sobre la entrada final; con la E elegida no hay entrada', () => {
     const finalize = invoiceFinalize(() => ENV);
 

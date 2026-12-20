@@ -210,6 +210,38 @@ describe('varias alícuotas: actualizar el monto total (factura A)', () => {
     expect(requests.at(-1)).toMatchObject({ ImpTotal: 1912.5 });
   });
 
+  it('si se cambia la moneda después de usar la suma, el monto se pregunta una sola vez, en la moneda nueva y con la suma', async () => {
+    const session = approvingSession();
+    const requests = await walk(
+      [
+        [/comprobante/, 'Factura A'],
+        [/A quién/, 'Con CUIT'],
+        [/CUIT del receptor/, '30-70996581-2'],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/^Monto total:/, '2.000'],
+        [/Agregamos/, ['Moneda extranjera', 'Alícuota']],
+        [/^Alícuota de IVA:/, 'Varias alícuotas'],
+        [/^Alícuota 1:/, '21%'],
+        [/^Monto con IVA al 21%/, '1.210'],
+        [/^Alícuota 2:/, '10,5%'],
+        [/^Monto con IVA al 10,5%/, '552,50'],
+        [SUMMARY, 'Usar $'],
+        [/^Moneda del comprobante/, '(USD)'],
+        [/^¿Cómo te pagan/, 'En pesos'],
+        [/^Cotización de USD/, '1.000'],
+        // La moneda cambió: el monto se pregunta en USD, una vez, y ya trae la suma.
+        [/^Monto total en USD:/, KEEP],
+        EMIT,
+        [/Guardamos a CUIT/, 'No'],
+      ],
+      session,
+    );
+
+    expect(shown().match(/\[texto\] Monto total/g)).toHaveLength(2);
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1762.5, MonId: 'DOL' });
+  });
+
   it('si después de usar la suma se escribe otro monto, el escrito gana y no se vuelve a proponer la suma', async () => {
     const requests = await walk(
       [
@@ -348,17 +380,28 @@ describe('varias alícuotas: modificar o borrar una (factura A)', () => {
     expect(shown()).toMatch(/--alicuota 21:500 --alicuota 27:500/);
   });
 
-  it('no deja borrar hasta quedar sin alícuotas: marcar todas para borrar no existe en el editor', async () => {
-    await expect(
-      walk(
-        [
-          ...facturaA('1.762,50', '1.210', '552,50'),
-          [SUMMARY, 'Modificar o borrar'],
-          [/^Alícuotas/, editing({ remove: ['21%', '10,5%'] })],
-        ],
-        approvingSession(),
-      ),
-    ).rejects.toThrow(/no deja borrar tantas filas: .*al menos una alícuota/);
+  it('Esc vuelve al resumen solo desde la alícuota recién pedida: ya respondida, retrocede a la pregunta anterior', async () => {
+    const requests = await walk(
+      [
+        ...facturaA('1.210', '1.210', '552,50'),
+        [SUMMARY, 'Modificar o borrar'],
+        [/^Alícuotas/, editing({ remove: ['10,5%'] })],
+        [SUMMARY, 'Sí, agregar otra alícuota'],
+        [/^Alícuota 2:/, '27%'],
+        [/^Monto con IVA al 27%/, BACK],
+        [/^Alícuota 2:/, BACK],
+        // Venía de responder "Alícuota 2:", no del resumen: vuelve al monto de la primera, no a un resumen de una sola.
+        [/^Monto con IVA al 21%/, '1.000'],
+        [/^Alícuota 2:/, '27%'],
+        [/^Monto con IVA al 27%/, '210'],
+        [SUMMARY, 'No, seguir'],
+        NO_EMIT,
+      ],
+      approvingSession(),
+    );
+
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1210 });
+    expect(shown()).toMatch(/--alicuota 21:1000 --alicuota 27:210/);
   });
 
   it('borrar hasta una sola: el resumen sigue y Esc en "Alícuota 2:" vuelve a él', async () => {
@@ -497,7 +540,7 @@ describe('varias alícuotas en la nota (nota de crédito B por período)', () =>
   });
 
   it('usar la suma, volver al resumen y elegir "No, seguir" deja la marca sin efecto: el monto escrito no se toca', async () => {
-    await walkNote(
+    const requests = await walkNote(
       [
         ...notaB('2.000'),
         [SUMMARY, 'Usar $'],
@@ -514,6 +557,8 @@ describe('varias alícuotas en la nota (nota de crédito B por período)', () =>
     );
 
     expect(shown()).toMatch(/no coincide con lo gravado del monto total \(\$ 2\.000\)/);
+    // Al final se usó la suma, confirmada en el monto: nunca el escrito sin cerrar.
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1762.5 });
   });
 
   it('con exento: en la vuelta del control final "Usar" cuenta el exento y no deja sin salida', async () => {
@@ -721,6 +766,8 @@ describe('varias alícuotas: tope de la nota de crédito', () => {
     total: 1762.5,
   };
 
+  const CAP_REASON = 'No puede superar el total de la factura B 00003-00000021, de $ 1.762,50.';
+
   it('"Usar" sale deshabilitada si la suma pasa el total de la factura', async () => {
     screens = createScreens([
       [/Sobre qué comprobante/, 'Facturas'],
@@ -758,11 +805,49 @@ describe('varias alícuotas: tope de la nota de crédito', () => {
       .filter((choice) => /Usar .* como monto total/.test(stripAnsi(choice.name)));
 
     // Con $ 1.762,50 (el total de la factura) se puede; con $ 2.352,50 pasa el tope y sale deshabilitada, con el motivo.
-    expect(update.map((choice) => choice.disabled)).toEqual([
-      false,
-      expect.stringMatching(/1\.762,50|tope|supera|pasa/i),
-      expect.stringMatching(/1\.762,50|tope|supera|pasa/i),
+    expect(update.map((choice) => choice.disabled)).toEqual([false, CAP_REASON, CAP_REASON]);
+  });
+
+  it('si la suma con el exento que se responde después pasa el tope, no se propone: corren las reglas con su aviso', async () => {
+    screens = createScreens([
+      [/Sobre qué comprobante/, 'Facturas'],
+      [/Qué factura\?/, 'Factura B'],
+      [/A qué la asociamos/, 'A una factura'],
+      [/Sobre qué factura B/, '00003-00000021'],
+      [/Total o parcial/, 'Parcial'],
+      [/Monto de la nota de crédito/, '1.000'],
+      [/^Alícuota de IVA del comprobante:/, 'Varias alícuotas'],
+      // La suma ($ 1.762,50) entra en el tope y se puede elegir; con el exento que viene después ($ 1.862,50) ya no.
+      [SUMMARY, 'Usar $'],
+      [/algún opcional/, ['Importe exento']],
+      [/Parte exenta/, '100'],
+      [/Parte no gravada/, ''],
+      // No hay propuesta: vuelve a las alícuotas con el aviso de siempre y la opción sale deshabilitada, con el motivo.
+      [SUMMARY, 'Modificar o borrar'],
+      [/^Alícuotas/, editing({ remove: ['10,5%'] })],
+      [SUMMARY, 'Modificar o borrar'],
+      [/^Alícuotas/, editing({ edit: ['21%'] })],
+      [/^Alícuota 1:/, '21%'],
+      [/^Monto con IVA al 21%/, '900'],
+      [SUMMARY, 'No, seguir'],
+      NO_EMIT,
     ]);
+
+    const session = approvingSession({}, historyOf(6, [original]));
+    const requests = await recordRequests(screens, () => runNoteFlow(session, 'credito'));
+
+    expect(screens.remaining(), 'quedaron respuestas del guion sin preguntar').toBe(0);
+    expect(shown()).not.toMatch(/Usá \$/);
+    expect(shown()).toMatch(/no coincide con lo gravado del monto total \(\$ 900\)/);
+
+    const blocked = screens.script.chooseStep.mock.calls
+      .filter(([message]) => SUMMARY.test(message))
+      .flatMap(([, choices]) => onlyChoices(choices))
+      .filter((choice) => /Usar .* como monto total/.test(stripAnsi(choice.name)))
+      .map((choice) => choice.disabled);
+
+    expect(blocked.at(1)).toBe(CAP_REASON);
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 1000 });
   });
 });
 

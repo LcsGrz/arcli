@@ -7,6 +7,7 @@ import { sumIvaRateAmounts, taxedTotalOf } from '../billing/billing.rules';
 import type { BillingCommandInput, BillingIvaRate } from '../billing/billing.schemas';
 import type { ArcliConfig } from '../config/config.schemas';
 
+import { AMOUNT_CURRENCY_FIELD } from './steps/amount';
 import type { WizardFinalize } from './wizard';
 
 type IvaRateConfig = Pick<ArcliConfig, 'alicuotaPorDefecto'>;
@@ -96,6 +97,8 @@ export function totalMatchingIvaRateAmounts(
 export interface TotalProposalSource {
   readonly mark: number | undefined;
   readonly currency: string | undefined;
+  /** Las reglas del monto (el tope de la nota o del consumidor final, entre otras) con el total propuesto. */
+  readonly validate: (total: number) => string | true;
   readonly input: Pick<BillingCommandInput, 'exemptAmount' | 'untaxedAmount' | 'ivaRateAmounts'> & {
     readonly totalAmount?: number;
   };
@@ -111,23 +114,47 @@ export function totalProposal<S>(
   inner: WizardFinalize<S>,
 ): WizardFinalize<S> {
   const delivered = new Set<number>();
+  const fieldsOf = (failed: ReturnType<WizardFinalize<S>>) => (failed ? [failed.field].flat() : []);
 
   return (state) => {
-    const { mark, currency, input } = source(state);
+    const { mark, currency, input, validate } = source(state);
 
-    if (mark !== undefined && !delivered.has(mark)) {
-      delivered.add(mark);
-      const total = totalMatchingIvaRateAmounts(input, input.ivaRateAmounts ?? []);
-
-      if (total !== undefined) {
-        return {
-          field: 'totalAmount',
-          message: `Usá ${formatMoneyLabel(total, currency)} como monto total: cierra con las alícuotas, el exento y el no gravado.`,
-          propose: { totalAmount: total } as unknown as Partial<S>,
-        };
-      }
+    if (mark === undefined || delivered.has(mark)) {
+      return inner(state);
     }
 
-    return inner(state);
+    delivered.add(mark);
+
+    const total = totalMatchingIvaRateAmounts(input, input.ivaRateAmounts ?? []);
+    const failed = inner(state);
+
+    if (total === undefined) {
+      return failed;
+    }
+
+    const propose = { totalAmount: total } as unknown as Partial<S>;
+
+    // Si cambió la moneda, el monto se vuelve a preguntar igual: la propuesta va en esa misma vuelta, una sola vez.
+    if (fieldsOf(failed).includes(AMOUNT_CURRENCY_FIELD)) {
+      return failed ? { ...failed, propose } : failed;
+    }
+
+    // Si la suma con el exento y el no gravado ya rompe una regla del monto (el tope de la nota, por ejemplo), no se
+    // propone: corren las reglas con lo escrito y su aviso de siempre.
+    if (validate(total) !== true) {
+      return failed;
+    }
+
+    const parts = [
+      'las alícuotas',
+      ...(input.exemptAmount ? ['el exento'] : []),
+      ...(input.untaxedAmount ? ['el no gravado'] : []),
+    ];
+
+    return {
+      field: 'totalAmount',
+      message: `Usá ${formatMoneyLabel(total, currency)} como monto total: cierra con ${joinWithAnd(parts)}.`,
+      propose,
+    };
   };
 }

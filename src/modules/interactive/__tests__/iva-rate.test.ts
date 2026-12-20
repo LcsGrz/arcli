@@ -6,7 +6,10 @@ import {
   explicitIvaRate,
   remainingIvaRateAmount,
   totalMatchingIvaRateAmounts,
+  totalProposal,
+  type TotalProposalSource,
 } from '../iva-rate';
+import { AMOUNT_CURRENCY_FIELD } from '../steps/amount';
 
 describe('defaultIvaRate', () => {
   it('prefers the rate deduced from the original voucher', () => {
@@ -93,5 +96,70 @@ describe('totalMatchingIvaRateAmounts', () => {
         { amount: 0.2, rate: '10.5' },
       ]),
     ).toBe(0.3);
+  });
+});
+
+describe('totalProposal', () => {
+  interface State {
+    readonly exempt?: number;
+    readonly mark?: number;
+    readonly total: number;
+  }
+
+  const rates = [
+    { amount: 1210, rate: '21' as const },
+    { amount: 552.5, rate: '10.5' as const },
+  ];
+  const source =
+    (validate: TotalProposalSource['validate'] = () => true) =>
+    (state: State): TotalProposalSource => ({
+      currency: undefined,
+      input: { exemptAmount: state.exempt, ivaRateAmounts: rates, totalAmount: state.total },
+      mark: state.mark,
+      validate,
+    });
+  const rules = () => ({ field: 'totalAmount', message: 'regla' });
+
+  it('propone la suma con el exento y nombra solo lo que hay', () => {
+    const finalize = totalProposal(source(), () => undefined);
+
+    expect(finalize({ exempt: 100, mark: 1, total: 2000 })).toEqual({
+      field: 'totalAmount',
+      message: 'Usá $ 1.862,50 como monto total: cierra con las alícuotas y el exento.',
+      propose: { totalAmount: 1862.5 },
+    });
+    expect(totalProposal(source(), () => undefined)({ mark: 1, total: 2000 })).toMatchObject({
+      message: 'Usá $ 1.762,50 como monto total: cierra con las alícuotas.',
+    });
+  });
+
+  it('cada marca se atiende una sola vez: con la misma, corren las reglas', () => {
+    const finalize = totalProposal(source(), rules);
+
+    expect(finalize({ mark: 1, total: 2000 })).toMatchObject({ propose: { totalAmount: 1762.5 } });
+    expect(finalize({ mark: 1, total: 3000 })).toEqual(rules());
+    expect(finalize({ mark: 2, total: 3000 })).toMatchObject({ propose: { totalAmount: 1762.5 } });
+  });
+
+  it('sin marca, o si la suma ya cierra, corren las reglas', () => {
+    expect(totalProposal(source(), rules)({ total: 2000 })).toEqual(rules());
+    expect(totalProposal(source(), rules)({ mark: 1, total: 1762.5 })).toEqual(rules());
+  });
+
+  it('si el total propuesto rompe una regla del monto, no se propone y corren las reglas', () => {
+    const finalize = totalProposal(
+      source((total) => (total > 1800 ? 'No puede superar el tope.' : true)),
+      rules,
+    );
+
+    expect(finalize({ exempt: 100, mark: 1, total: 1000 })).toEqual(rules());
+  });
+
+  it('si cambió la moneda, la propuesta va en la misma vuelta del monto, una sola vez', () => {
+    const currency = { field: AMOUNT_CURRENCY_FIELD, message: 'moneda' };
+    const finalize = totalProposal(source(), () => currency);
+
+    expect(finalize({ mark: 1, total: 2000 })).toEqual({ ...currency, propose: { totalAmount: 1762.5 } });
+    expect(finalize({ mark: 1, total: 2000 })).toEqual(currency);
   });
 });

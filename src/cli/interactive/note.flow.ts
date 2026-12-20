@@ -675,6 +675,11 @@ export async function runNoteFlow(session: InteractiveSession, kind: NoteKind): 
               currency: noteCurrency(current, advanced).currencyCode,
               input: { ...advanced, ivaRateAmounts: current.ivaRateAmounts, totalAmount: current.totalAmount },
               mark: current.useRatesTotal,
+              validate: (total: number) =>
+                billingAmountValidator(
+                  noteRuleScope(current, (scoped) => noteRuleEnv(session, notePointOfSale(scoped, configured))),
+                  validateNoteAmount(current),
+                )(amountInputText(total) ?? ''),
             };
           },
           noteFinalize((current) => noteRuleEnv(session, notePointOfSale(current, configured))),

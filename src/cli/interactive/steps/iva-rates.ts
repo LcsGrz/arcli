@@ -207,6 +207,8 @@ async function askIvaRateAmounts<S>(
       }
 
       entries[index] = { ...current, rate };
+      // Esc vuelve al resumen solo desde esta pregunta, sin haberla respondido: ya contestada, retrocede como siempre.
+      fromSummary = false;
       question = 'amount';
       continue;
     }

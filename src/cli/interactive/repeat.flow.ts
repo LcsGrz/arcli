@@ -6,6 +6,7 @@ import { BILLING_RULES } from '../../modules/billing/billing.rules';
 import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
 import { discriminatesIva } from '../../modules/billing/voucher-kind-map';
 import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/export/export.kinds';
+import { amountInputText } from '../../modules/interactive/amount-input';
 import {
   advancedInputFields,
   describeCurrency,
@@ -466,6 +467,10 @@ export async function runRepeatFlow(session: InteractiveSession): Promise<void> 
             currency: current.advanced.currencyCode,
             input: { ...current.advanced, totalAmount: current.totalAmount },
             mark: current.advanced.useRatesTotal,
+            validate: (total) =>
+              billingAmountValidator(invoiceRuleScope(current, () => billingRuleEnv(session.runtime, new Date())))(
+                amountInputText(total) ?? '',
+              ),
           }),
           invoiceFinalize<RepeatState>(() => billingRuleEnv(session.runtime, new Date())),
         ),

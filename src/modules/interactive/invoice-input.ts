@@ -7,7 +7,7 @@ import { resolveBankAccountChoice } from '../config/bank-account-choice';
 import { listBankAccounts } from '../config/bank-accounts';
 import type { ArcliConfig } from '../config/config.schemas';
 
-import type { AdvancedOptions, BillingRuleScope } from './billing-optionals';
+import { advancedInputFields, type AdvancedOptions, type BillingRuleScope } from './billing-optionals';
 import { resolveReceiverIdentity } from './consumer-identification';
 import { habitualBankAccountOf, habitualInputFields, hasHabitualIvaRate } from './habitual-prefill';
 import { defaultIvaRate, explicitIvaRate } from './iva-rate';
@@ -88,7 +88,8 @@ function invoiceInputFields(state: InvoiceState, env: InvoiceInputEnv): Partial<
   // Varias alícuotas, cada una con su monto (`--alicuota TASA:MONTO` repetido): sin una tasa sola.
   const ivaRateAmounts = withIva && state.advanced.ivaRateAmounts?.length ? state.advanced.ivaRateAmounts : undefined;
   const ivaRate = withIva && !ivaRateAmounts ? defaultIvaRate(config, state.advanced.ivaRate) : undefined;
-  const { consumerDocumentNumber, consumerDocumentType, ...advanced } = state.advanced;
+  const { consumerDocumentNumber, consumerDocumentType } = state.advanced;
+  const advanced = advancedInputFields(state.advanced);
   const receiver = resolveReceiverIdentity(state, { consumerDocumentNumber, consumerDocumentType });
   const fce = isFceInvoiceState(state);
   const receiverFields = receiverInputFields(state, receiver);

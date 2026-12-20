@@ -94,6 +94,31 @@ describe('runWizard: finalize propone una respuesta al dueño', () => {
     expect(confirmed).toEqual([1762]);
   });
 
+  it('otro paso, antes o después del dueño, nunca recibe `proposed`', async () => {
+    const { monto, nota } = build([2000, 1762]);
+    const received: Array<[string, unknown]> = [];
+    const spy = (name: string): WizardStep<State> => ({
+      name,
+      reapply: (_state, previous) => previous,
+      run: async (_state, { proposed }) => {
+        received.push([name, proposed]);
+
+        return { [name]: 'ok' };
+      },
+    });
+
+    const state = await runWizard([spy('antes'), monto, spy('despues'), nota], {}, new Map(), {
+      finalize: proposing(),
+    });
+
+    expect(state).toMatchObject({ monto: 1762 });
+    // Cada uno se pregunta una vez, sin propuesta: en la vuelta del dueño pasan con su respuesta (`reapply`).
+    expect(received).toEqual([
+      ['antes', undefined],
+      ['despues', undefined],
+    ]);
+  });
+
   it('Esc en el dueño vuelve atrás como siempre, y al avanzar de nuevo ya no llega lo propuesto', async () => {
     const { monto, nota, runs } = build([2000, BACK, 3000]);
     const inicio: WizardStep<State> = { name: 'inicio', run: async () => ({ inicio: 'x' }) };
