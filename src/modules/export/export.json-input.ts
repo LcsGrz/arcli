@@ -86,9 +86,6 @@ export interface ExportFlagInput extends ExportJsonInput {
   readonly guardarCliente?: SaveClientFlag;
 }
 
-const DEPRECATED_AMOUNT_KEY_WARNING =
-  'La clave "monto" del JSON de `--cargar` se saca en la 3.0.0: usá "montoTotal", como en A, B y C.';
-
 /**
  * Nombres de flags (sin guiones) que alguien puede escribir en el JSON pensando que valen igual; los que se parecen a
  * su clave los encuentra la comparacion por parecido. Sin `afecha`: en la E no hay flag y la clave no se usa.
@@ -152,11 +149,6 @@ export function readExportJsonInput(source: unknown): ExportJsonInput {
   }
 
   return input;
-}
-
-/** Los avisos de lo que trae el JSON de `--cargar`. */
-export function exportJsonInputWarnings(input: ExportJsonInput | undefined): string[] {
-  return input?.monto === undefined ? [] : [DEPRECATED_AMOUNT_KEY_WARNING];
 }
 
 export function mapExportJsonItems(items: ExportJsonInput['items']): ExportItemInput[] | undefined {

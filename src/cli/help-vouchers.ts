@@ -131,7 +131,7 @@ function createFamilySummary(family: VoucherFamily): string {
         }),
         ...(exportKind
           ? [
-              `Letra E: ${exportMinimalExample(exportKind).replace(`arcli ${exportKind.shortcut} -m`, `arcli ${family} e --monto`)}`,
+              `Letra E: ${exportMinimalExample(exportKind).replace(`arcli ${exportKind.shortcut} `, `arcli ${family} e `)}`,
             ]
           : []),
         `Desde un JSON: arcli ${family} c --cargar ./voucher.json --json`,
@@ -190,7 +190,7 @@ export function createExportShortcutHelp(kind: ExportVoucherKind = EXPORT_VOUCHE
       compactList([
         `Vista previa: ${minimal}`,
         `Emitir: ${minimal} --emitir`,
-        `Con ítems, sin -m (el total es su suma): ${minimal.replace(/ -m \S+/, '')} --item ${item}`,
+        `Con código y unidad (el total es la suma de los ítems): ${minimal.replace(/--item "[^"]*"/, `--item ${item}`)}`,
         `Desde un JSON: arcli ${shortcut} --cargar ${file} --json`,
         'Más ejemplos: arcli ejemplos',
       ]),

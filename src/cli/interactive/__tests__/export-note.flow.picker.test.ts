@@ -178,7 +178,7 @@ describe.each(KINDS)('nota E ($command) con el selector de las notas A, B y C', 
         expect.stringContaining('Ingresar el número a mano'),
       ]),
     );
-    expect(printed()).toContain(`arcli ${command} -m 500 --ar 39 --apv 4 --testing --emitir`);
+    expect(printed()).toContain(`arcli ${command} --ar 39 --apv 4 --item 'Según detalle|1|500' --testing --emitir`);
   });
 
   it('sin facturas E en el punto de venta, el mismo aviso que las notas A, B y C', async () => {
@@ -218,7 +218,7 @@ describe.each(KINDS)('nota E ($command) con el selector de las notas A, B y C', 
     await runExportNoteFlow(createSession(), kind);
 
     expect(printed().replace(/\s+/g, ' ')).toContain('no está autorizada en ARCA');
-    expect(printed()).toContain(`arcli ${command} -m 500 --ar 40 --apv 4 --testing --emitir`);
+    expect(printed()).toContain(`arcli ${command} --ar 40 --apv 4 --item 'Según detalle|1|500' --testing --emitir`);
     // La lista se cargó una vez: el último número de las facturas E y cada factura de la tanda, sin repetir ninguna.
     expect(vi.mocked(gateway.getLastVoucherNumber).mock.calls.filter(([arcaType]) => arcaType === 19)).toHaveLength(1);
 

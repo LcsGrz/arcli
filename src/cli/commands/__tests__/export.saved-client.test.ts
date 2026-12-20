@@ -33,7 +33,7 @@ const { run, seed } = fixture;
 /** `acme-us`: Acme Inc., Estados Unidos (212), CUIT del país 55000002126 e ID impositivo US-000-TEST. */
 const FOREIGN = foreignClient();
 
-const AMOUNT = ['-m', '1500', '--item', '001|Servicios|1|1500|unidad'];
+const AMOUNT = ['--item', '001|Servicios|1|1500|unidad'];
 const EMIT = ['--emitir', '--json'];
 
 /** Lo que recibe ARCA del cliente `acme-us`. */
@@ -226,7 +226,6 @@ describe('la transición del nombre y el domicilio en la E (CLIENTES-1 PR 3)', (
 describe('--cargar de la E: cliente, receptorNombre y receptorDomicilio (CLIENTES-1 PR 3)', () => {
   const ITEM = {
     items: [{ cantidad: 1, codigo: '001', descripcion: 'Servicios', precioUnitario: 1500 }],
-    montoTotal: 1500,
   };
   const load = (content: Json) => run('fe', '--cargar', fixture.writeInput('comprobante.json', content), ...EMIT);
 

@@ -6,13 +6,9 @@ import { exportHabitualOf } from '../clients/client-habitual';
 import type { StoredClient } from '../clients/client-store';
 import { mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
 
+import { exportAmountDeprecations } from './export.amount-deprecation';
 import { discardExportOverridden } from './export.input-overrides';
-import {
-  type ExportFlagInput,
-  type ExportJsonInput,
-  exportJsonInputWarnings,
-  mapExportJsonItems,
-} from './export.json-input';
+import { type ExportFlagInput, type ExportJsonInput, mapExportJsonItems } from './export.json-input';
 import {
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
@@ -203,10 +199,15 @@ export function resolveExportInput({
     },
   );
 
+  // Los ítems que se usan, con los del archivo ya descartados si hay `--item`.
+  const itemsSource = layers.flags.items?.length ? 'flag' : layers.file.items?.length ? 'file' : undefined;
+  // Del archivo como vino: la clave deprecada se avisa aunque `--item` la descarte.
+  const deprecations = exportAmountDeprecations({ file, flags }, itemsSource);
+
   return {
     input: {
       activity: written(layers, 'actividad'),
-      // `monto` es la clave deprecada.
+      // Deprecados hasta la 3.0.0, con `monto`, la clave vieja del archivo: el total sale de los ítems.
       amount: written(layers, 'montoTotal') ?? written(layers, 'monto'),
       associatedVoucher,
       clientAddress: receiver.clientAddress,
@@ -215,6 +216,7 @@ export function resolveExportInput({
       clientTaxId: receiver.clientTaxId,
       commercialObservations: written(layers, 'observacionesComerciales'),
       currencyCode: habitual('codigoMoneda'),
+      ...(deprecations.length > 0 ? { deprecations } : {}),
       // Con ítems la descripción no se usa: la habitual no va (lo escrito sí, con su aviso).
       description: written(layers, 'items')?.length ? written(layers, 'descripcion') : habitual('descripcion'),
       destinationCountry: receiver.destinationCountry,
@@ -243,6 +245,6 @@ export function resolveExportInput({
       voucherNumber: written(layers, 'numero'),
     },
     modeSource,
-    warnings: [...exportJsonInputWarnings(file), ...receiver.warnings, ...itemsDescriptionWarnings(layers)],
+    warnings: [...deprecations, ...receiver.warnings, ...itemsDescriptionWarnings(layers)],
   };
 }

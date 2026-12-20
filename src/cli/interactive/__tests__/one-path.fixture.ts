@@ -195,7 +195,7 @@ export const FE_STEPS: Steps = [
 ];
 export const FE_ARGS = [
   ...['fe', '--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212'],
-  ...['-m', '100', '--item', '|Consultoría|1|100|unidades', '--moneda', 'PES'],
+  ...['--item', '|Consultoría|1|100|unidades', '--moneda', 'PES'],
 ];
 
 /** Una nota E sobre la factura E 00003-00000001, entera, con sus items. */
@@ -209,7 +209,7 @@ export const NOTE_E_STEPS: Steps = [
   NO_OPTIONALS,
 ];
 export const noteEArgs = (shortcut: 'nce' | 'nde') => [
-  ...[shortcut, '--ar', '1', '--apv', '3', '-m', '1500', '--item', '|Consultoría|1|1500|unidades'],
+  ...[shortcut, '--ar', '1', '--apv', '3', '--item', '|Consultoría|1|1500|unidades'],
 ];
 
 export const TO_INVOICE = [/A qué la asociamos/, 'A una factura'] as const;

@@ -76,6 +76,10 @@ export function serializeExportResult(
   options: ExportSerializeOptions = {},
 ): Record<string, unknown> {
   const { errors, events } = result.response;
+  const deprecated = [
+    ...(errors.length + events.length > 0 ? [DEPRECATED_EXPORT_RESPONSE_KEYS] : []),
+    ...(result.deprecations ?? []),
+  ];
   const summary: Record<string, unknown> = {
     atajo: result.voucherKind.shortcut,
     avisos: result.warnings ?? [],
@@ -84,7 +88,7 @@ export function serializeExportResult(
     // CLIENTES-1 PR 3: solo si se facturó a un cliente guardado (aditivo).
     ...(result.savedClient ? { clienteGuardado: serializeSavedClientLink(result.savedClient) } : {}),
     comprobante: result.voucherKind.displayName,
-    ...(errors.length + events.length > 0 ? { deprecado: [DEPRECATED_EXPORT_RESPONSE_KEYS] } : {}),
+    ...(deprecated.length > 0 ? { deprecado: deprecated } : {}),
     entorno: result.environment,
     errores: errors.map(withSpanishKeys),
     estado: result.response.status,

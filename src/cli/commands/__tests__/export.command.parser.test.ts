@@ -17,7 +17,6 @@ afterEach(() => {
 const BASE = {
   receptorDomicilio: '123 Main St',
   receptorNombre: 'ACME LLC',
-  montoTotal: 1500,
   numero: 1,
   paisDestino: 212,
 };

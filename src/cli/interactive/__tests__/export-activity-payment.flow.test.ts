@@ -183,7 +183,7 @@ describe('runExportFlow: la actividad y la forma de pago de una lista donde tamb
 
   /** El comando de la E de `emitted` con la actividad 620100 y la forma de pago por defecto. */
   const COMMAND_WITH_ACTIVITY =
-    "arcli fe -m 100 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --moneda PES --testing --emitir";
+    "arcli fe --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --item 'Según detalle|1|100' --moneda PES --testing --emitir";
 
   beforeEach(() => {
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
@@ -416,7 +416,7 @@ describe('runExportFlow: la actividad y la forma de pago de una lista donde tamb
 
     expect(sent).toMatchObject({ Forma_pago: 'Según contrato 42' });
     expect(command).toBe(
-      "arcli fe -m 100 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --moneda PES --forma-pago 'Según contrato 42' --testing --emitir",
+      "arcli fe --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --item 'Según detalle|1|100' --moneda PES --forma-pago 'Según contrato 42' --testing --emitir",
     );
   });
 

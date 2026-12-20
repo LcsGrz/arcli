@@ -185,9 +185,7 @@ describe('runExportNoteFlow', () => {
         Permiso_existente: '',
       }),
     );
-    expect(printed()).toContain(
-      "arcli nce -m 500 --ar 1 --apv 4 --descripcion 'Descuento por volumen' --testing --emitir",
-    );
+    expect(printed()).toContain("arcli nce --ar 1 --apv 4 --item 'Descuento por volumen|1|500' --testing --emitir");
   });
 
   it('en servicios no pregunta la cotización: muestra la del asociado, que es la que va (2053, NAV-9)', async () => {
@@ -229,7 +227,7 @@ describe('runExportNoteFlow', () => {
     await runExportNoteFlow(createSession(), 'credito');
 
     expect(gateway.authorize).not.toHaveBeenCalled();
-    expect(printed()).toContain('arcli nce -m 500 --ar 1 --apv 4 --descripcion Descuento --testing --emitir');
+    expect(printed()).toContain("arcli nce --ar 1 --apv 4 --item 'Descuento|1|500' --testing --emitir");
   });
 
   it('en bienes pregunta los permisos de embarque y los informa sin --permiso-existente', async () => {
@@ -248,7 +246,9 @@ describe('runExportNoteFlow', () => {
 
     await runExportNoteFlow(createSession(), 'debito');
 
-    expect(printed()).toContain('arcli nde -m 100 --ar 1 --apv 4 --permiso 26001EC01000123A --testing --emitir');
+    expect(printed()).toContain(
+      "arcli nde --ar 1 --apv 4 --item 'Según detalle|1|100' --permiso 26001EC01000123A --testing --emitir",
+    );
   });
 
   it('arranca en el editor con los ítems de la factura; en la NC, con un total mayor, "Confirmar" está deshabilitado con su motivo y bajando el precio se sigue', async () => {
@@ -287,7 +287,7 @@ describe('runExportNoteFlow', () => {
     });
     expect(totals[0]?.[2]).toBe('modificar');
     expect(totals[1]?.[1][0]).toMatchObject({ disabled: false, short: 'Confirmar' });
-    expect(printed()).toContain('arcli nce -m 1000 --ar 1 --apv 4 --testing --emitir');
+    expect(printed()).toContain("arcli nce --ar 1 --apv 4 --item 'Según detalle|1|1000' --testing --emitir");
   });
 
   it('si el asociado tiene un anticipo (97), lo copia como 1 x su importe, sin aviso, como "Repetir" E', async () => {
@@ -458,7 +458,7 @@ describe('runExportNoteFlow', () => {
       'Observaciones',
     ]);
     expect(printed()).toContain(
-      "arcli nce -m 200 --ar 3 --apv 4 --ac nde --observaciones 'Ajuste de la ND' --obs-comerciales 'Sin cargo' --testing --emitir",
+      "arcli nce --ar 3 --apv 4 --ac nde --item 'Según detalle|1|200' --observaciones 'Ajuste de la ND' --obs-comerciales 'Sin cargo' --testing --emitir",
     );
   });
 
@@ -490,7 +490,9 @@ describe('runExportNoteFlow', () => {
     }
 
     expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ Fecha_cbte: '20261031' }));
-    expect(printed()).toContain('arcli nce -m 100 --ar 1 --apv 4 --fecha 31/10/2026 --testing --emitir');
+    expect(printed()).toContain(
+      "arcli nce --ar 1 --apv 4 --fecha 31/10/2026 --item 'Según detalle|1|100' --testing --emitir",
+    );
   });
 
   // NAV-5: las reglas ven la nota como `ExportService`, con el tipo del asociado. En bienes la ventana no corta en el
@@ -642,7 +644,7 @@ describe('runExportNoteFlow: volver en cada paso, PV propio y cotización del as
 
     await runExportNoteFlow(createSession(), 'debito');
 
-    expect(printed()).toContain('arcli nde -m 100 --ar 1 --apv 4 --cm 1200 --testing --emitir');
+    expect(printed()).toContain("arcli nde --ar 1 --apv 4 --item 'Según detalle|1|100' --cm 1200 --testing --emitir");
   });
 
   it('una E en pesos no pregunta la cotización', async () => {
@@ -717,7 +719,7 @@ describe('runExportNoteFlow: la moneda de la nota (ARQ-22)', () => {
     expect(script.asked.some((message) => message.startsWith('Cotización'))).toBe(false);
     expect(printed()).not.toContain('Cotización: 1.174,605');
     expect(printed()).toContain(
-      "arcli nce -m 250000 --ar 1 --apv 4 --descripcion 'Diferencia de cambio' --moneda PES --testing --emitir",
+      "arcli nce --ar 1 --apv 4 --item 'Diferencia de cambio|1|250000' --moneda PES --testing --emitir",
     );
   });
 

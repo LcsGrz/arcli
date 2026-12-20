@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { InputValidationError } from '../../../lib/errors/app-error';
-import { exportJsonInputWarnings, mapExportJsonItems, readExportJsonInput } from '../export.json-input';
+import { mapExportJsonItems, readExportJsonInput } from '../export.json-input';
 
 const ITEM = { cantidad: 2, descripcion: 'Consultoría', precioUnitario: 500 };
 
@@ -164,16 +164,6 @@ describe('readExportJsonInput', () => {
 
   it('rechaza monto y montoTotal juntos', () => {
     expectError({ monto: 1, montoTotal: 1 }, 'usá "montoTotal" o "monto", no las dos.');
-  });
-});
-
-describe('exportJsonInputWarnings', () => {
-  it('avisa solo por la clave deprecada monto', () => {
-    expect(exportJsonInputWarnings(undefined)).toEqual([]);
-    expect(exportJsonInputWarnings(readExportJsonInput({ montoTotal: 1 }))).toEqual([]);
-    expect(exportJsonInputWarnings(readExportJsonInput({ monto: 1 }))).toEqual([
-      expect.stringMatching(/"monto" .* se saca en la 3\.0\.0: usá "montoTotal"/),
-    ]);
   });
 });
 

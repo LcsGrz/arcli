@@ -136,8 +136,9 @@ const BASE = [
   '123 Main St',
   '--pais-destino',
   '212',
-  '-m',
-  '1500',
+  // Sin `-m`, deprecado en la E: el renglón que armaba `-m 1500`.
+  '--item',
+  'Según detalle|1|1500',
   '--cotizacion-moneda',
   '1000',
 ];
@@ -253,7 +254,9 @@ describe('contrato del --json de la E (docs/input-output.md)', () => {
   });
 
   it('en una nota, `exportacion.comprobanteAsociado` trae el asociado con la fecha y el total de ARCA', async () => {
-    await run(['-m', '500', '--ar', '1', '--previsualizar'], { voucherKind: EXPORT_CREDIT_NOTE_KIND });
+    await run(['--item', 'Según detalle|1|500', '--ar', '1', '--previsualizar'], {
+      voucherKind: EXPORT_CREDIT_NOTE_KIND,
+    });
 
     const json = JSON.parse(stdout);
 
@@ -513,8 +516,10 @@ describe('executeExportCommand: la tabla de actividades no responde (EXPO-13)', 
  * total es la suma de los ítems; sin ítems sigue obligatorio y con los dos tienen que coincidir (1610).
  */
 describe('executeExportCommand: el monto sale de los ítems (EXPO-14)', () => {
-  /** `BASE` sin `-m`. */
-  const WITHOUT_AMOUNT = BASE.filter((_arg, index) => index !== BASE.indexOf('-m') && index !== BASE.indexOf('-m') + 1);
+  /** `BASE` sin su ítem. */
+  const WITHOUT_AMOUNT = BASE.filter(
+    (_arg, index) => index !== BASE.indexOf('--item') && index !== BASE.indexOf('--item') + 1,
+  );
   const ITEMS = ['--item', 'Consultoría|3|333,335', '--item', 'Soporte|1|0,01'];
   const directory = mkdtempSync(join(tmpdir(), 'arcli-expo-14-'));
   const fromFile = (content: Record<string, unknown>) => {

@@ -114,11 +114,11 @@
       ╘══════════════════════════════════════════════════════════════════════════════╛
 
 == comando equivalente ==
-arcli nce -m 250000 --ar 7 --apv 3 --descripcion 'Diferencia de cambio' --moneda PES --testing --emitir
+arcli nce --ar 7 --apv 3 --item 'Diferencia de cambio|1|250000' --moneda PES --testing --emitir
 
 == pantalla ==
 ▎ Esto equivale a:
-▎ arcli nce -m 250000 --ar 7 --apv 3 --descripcion 'Diferencia de cambio' --moneda PES --testing --emitir
+▎ arcli nce --ar 7 --apv 3 --item 'Diferencia de cambio|1|250000' --moneda PES --testing --emitir
 
 ? [lista] ¿Emitimos la nota de crédito de exportación E en testing?
   arranca en: ✓ Sí, emitir ahora

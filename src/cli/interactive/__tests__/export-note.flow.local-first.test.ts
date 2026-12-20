@@ -133,7 +133,7 @@ describe('nota E en producción (LIBRO-1 PR 3b)', () => {
 
     expect(gateway.getVoucher).toHaveBeenCalledOnce();
     expect(gateway.getVoucher).toHaveBeenCalledWith({ arcaType: 19, number: 1, pointOfSale: 4 });
-    expect(terminal.text()).toContain('arcli nde -m 5000 --ar 1 --apv 4');
+    expect(terminal.text()).toContain("arcli nde --ar 1 --apv 4 --item 'Según detalle|1|5000'");
     // Lo que se muestra del asociado es lo de ARCA, no lo guardado.
     expect(terminal.text()).not.toContain('999');
   });
@@ -179,7 +179,7 @@ describe('nota E en producción: lo que pasa al guardar el asociado', () => {
     await runExportNoteFlow(session(), 'debito');
 
     expect(terminal.text()).toMatch(/Datos locales .*Lo que trajo ARCA no se pudo guardar en esta computadora/i);
-    expect(terminal.text()).toContain('arcli nde -m 5000 --ar 1 --apv 4');
+    expect(terminal.text()).toContain("arcli nde --ar 1 --apv 4 --item 'Según detalle|1|5000'");
   });
 
   it('si la base lo tenía con otro CAE, avisa cuál vale', async () => {

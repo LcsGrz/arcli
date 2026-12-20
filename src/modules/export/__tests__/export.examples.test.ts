@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { assertExportItemsTotal } from '../export.items';
+import { sumExportItems } from '../export.items';
 import { mapExportJsonItems, readExportJsonInput } from '../export.json-input';
 
 /**
@@ -19,14 +19,17 @@ describe('ejemplos de factura de exportacion', () => {
     expect(FILES.length).toBeGreaterThan(0);
   });
 
-  it.each(FILES)('%s pasa el schema de --cargar y la suma de items da el monto', (file) => {
+  it.each(FILES)('%s pasa el schema de --cargar y el total sale de los items', (file) => {
     const input = readExportJsonInput(JSON.parse(readFileSync(join(EXAMPLES_DIR, file), 'utf8')));
+    const items = mapExportJsonItems(input.items) ?? [];
 
-    expect(input.montoTotal).toBeGreaterThan(0);
+    // `montoTotal` y `monto` se sacan en la 3.0.0: la plantilla no los usa.
+    expect(input.montoTotal).toBeUndefined();
+    expect(input.monto).toBeUndefined();
     expect(input.cliente?.trim()).toBeTruthy();
     expect(input.domicilioCliente?.trim()).toBeTruthy();
     expect(input.paisDestino).toBeDefined();
-    expect(mapExportJsonItems(input.items)?.length ?? 0).toBeGreaterThan(0);
-    expect(() => assertExportItemsTotal(mapExportJsonItems(input.items), input.montoTotal as number)).not.toThrow();
+    expect(items.length).toBeGreaterThan(0);
+    expect(sumExportItems(items)).toBeGreaterThan(0);
   });
 });

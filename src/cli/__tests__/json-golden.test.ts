@@ -689,7 +689,8 @@ const NCC = [
 const FE = [
   'fe',
   // Con los flags nuevos: `--cliente` con un nombre y `--domicilio-cliente` están deprecados (CLIENTES-1 PR 3).
-  ...['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212', '-m', '1500'],
+  ...['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212'],
+  // Sin `-m`, deprecado en la E: el total es la suma de los ítems.
   ...['--item', '001|Servicios de consultoría|1|1500|unidad'],
 ];
 const FE_GOODS = [
@@ -702,7 +703,7 @@ const FE_GOODS = [
   '--permiso',
   '26001EC01000123A',
 ];
-const NCE = ['nce', '-m', '500', '--ar', '1', '--apv', '4', '--pv', '4'];
+const NCE = ['nce', '--item', 'Según detalle|1|500', '--ar', '1', '--apv', '4', '--pv', '4'];
 
 function batchItem(montoTotal: number, extra: Record<string, unknown> = {}) {
   return {
@@ -2560,6 +2561,11 @@ describe('errores de facturacion (stderr, exit 1)', () => {
 
 describe('factura E y sus notas', () => {
   it('fe vista previa', () => golden('fe-previsualizar', [...FE, '--previsualizar', '--json']));
+  it('fe con --monto, deprecado: anda y avisa qué --item usar, en avisos y en deprecado', () =>
+    golden('fe-monto-deprecado', [
+      ...['fe', '--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212'],
+      ...['-m', '1500', '--descripcion', 'Servicios de consultoría', '--previsualizar', '--json'],
+    ]));
   it('fe aprobada', () => golden('fe-aprobada', [...FE, '--emitir', '--json']));
   it('fe aprobada con --bruto', () => golden('fe-aprobada-bruto', [...FE, '--emitir', '--json', '--bruto']));
   it('fe vista previa con --bruto', () =>

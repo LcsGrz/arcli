@@ -479,7 +479,9 @@ describe('runExportRepeatFlow', () => {
 
     expect(gateway.authorize).not.toHaveBeenCalled();
     expect(script.asked.some((message) => /Mismo monto|Monto total/.test(message))).toBe(false);
-    expect(printed()).toContain('arcli fe -m 2000');
+    // Sin `-m`, deprecado en la E: el total es la suma de los ítems.
+    expect(printed()).toContain('arcli fe --');
+    expect(printed()).not.toContain('arcli fe -m');
     expect(printed()).toContain("--item 'Bienes varios|2|500|1' --item 'Flete|1|1000'");
   });
 

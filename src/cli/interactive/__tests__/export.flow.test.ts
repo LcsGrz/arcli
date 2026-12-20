@@ -230,7 +230,7 @@ describe('runExportFlow', () => {
       expect.stringContaining('`arcli ultimos fe --pv 4'),
     ]);
     expect(printed()).toContain(
-      "arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --descripcion 'Consultoría de software' --moneda DOL --misma-moneda --testing --emitir",
+      "arcli fe --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --item 'Consultoría de software|1|1500' --moneda DOL --misma-moneda --testing --emitir",
     );
     expect(savedConfig).toHaveBeenCalledWith('exportacion.actividad', '620100');
   });
@@ -280,7 +280,7 @@ describe('runExportFlow', () => {
     expect(savedConfig).not.toHaveBeenCalled();
     expect(printed()).toContain('No se emitió nada.');
     expect(printed()).toContain(
-      "--tipo-expo 1 --actividad 620100 --moneda PES --incoterm FOB --permiso 26001EC01000123A --permiso 26001EC01000124B --permiso-existente --forma-pago 'Carta de crédito'",
+      "--tipo-expo 1 --actividad 620100 --item 'Según detalle|1|800' --moneda PES --incoterm FOB --permiso 26001EC01000123A --permiso 26001EC01000124B --permiso-existente --forma-pago 'Carta de crédito'",
     );
   });
 
@@ -341,7 +341,7 @@ describe('runExportFlow', () => {
         Obs: 'Pedido 42',
       }),
     );
-    expect(printed()).toContain("-m 1500 --receptor-nombre 'ACME LLC'");
+    expect(printed()).toContain("arcli fe --receptor-nombre 'ACME LLC'");
     expect(printed()).toContain(
       "--item 'Bienes varios|2|500|1' --item 'Flete|1|500' --moneda DOL --cm 1200,50 --incoterm FOB --incoterms-desc 'Free on board, BA' --idioma 2 --observaciones 'Pedido 42' --testing --emitir",
     );
@@ -443,7 +443,7 @@ describe('runExportFlow', () => {
 
       expect(gateway.authorize).not.toHaveBeenCalled();
       expect(printed()).toContain(
-        "--descripcion 'Consultoría' --moneda PES --forma-pago Transferencia --observaciones 'Pedido 42'",
+        "--item 'Consultoría|1|100' --moneda PES --forma-pago Transferencia --observaciones 'Pedido 42'",
       );
     });
 
@@ -1691,7 +1691,7 @@ describe('runExportFlow: el país y el CUIT del país de una lista donde tambié
 
     expect(byName.sent).toMatchObject({ Dst_cmp: 212 });
     expect(byName.command).toBe(
-      "arcli fe -m 100 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --moneda PES --testing --emitir",
+      "arcli fe --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --item 'Según detalle|1|100' --moneda PES --testing --emitir",
     );
 
     for (const typed of ['estados unidos', '212']) {

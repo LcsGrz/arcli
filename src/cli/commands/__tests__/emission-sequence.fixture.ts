@@ -46,10 +46,11 @@ export const FC = ['-m', '1000', '--cs', '--cfinal'];
 export const FE = [
   // Con los flags nuevos: `--cliente` con un nombre está deprecado y avisa (CLIENTES-1 PR 3).
   ...['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212'],
-  ...['-m', '1500', '--moneda', 'PES'],
+  // Sin `-m`, deprecado en la E: el renglón que armaba `-m 1500`.
+  ...['--item', 'Según detalle|1|1500', '--moneda', 'PES'],
 ];
 /** Una nota E sobre la factura E 1. */
-export const E_NOTE = ['-m', '500', '--ar', '1'];
+export const E_NOTE = ['--item', 'Según detalle|1|500', '--ar', '1'];
 
 /** Lo que consulta la factura E antes de la vista previa. No emite: el número y el ID son lecturas. */
 export const FE_READS = [
