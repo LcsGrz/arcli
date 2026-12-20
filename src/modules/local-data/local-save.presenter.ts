@@ -1,5 +1,6 @@
 import { basename } from 'node:path';
 
+import { joinWithAnd } from '../../lib/text/join-with-and';
 import { upperFirst } from '../../lib/text/title-case';
 import type { AssociatedVerification } from '../billing/billing.associated-verify';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
@@ -161,7 +162,7 @@ export function recoveryText(recovered: LocalDataRecovery): string {
 function listNames(names: readonly string[]): string {
   const quoted = names.map((name) => `\`${name}\``);
 
-  return quoted.length > 1 ? `${quoted.slice(0, -1).join(', ')} y ${quoted.at(-1)}` : quoted.join('');
+  return joinWithAnd(quoted);
 }
 
 /**
@@ -258,7 +259,7 @@ export function describeLocalSave(subject: LocalSaveSubject): string[] {
 function listNumbers(numbers: readonly number[]): string {
   const sorted = [...numbers].sort((left, right) => left - right).map(String);
 
-  return sorted.length > 1 ? `${sorted.slice(0, -1).join(', ')} y ${sorted.at(-1)}` : sorted.join('');
+  return joinWithAnd(sorted);
 }
 
 /** Un aviso para el panel: un texto y, si es de varios comprobantes, la lista. */

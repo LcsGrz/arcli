@@ -1,6 +1,7 @@
 import type { Command, Option } from 'commander';
 
 import { InputValidationError } from '../../lib/errors/app-error';
+import { joinWithAnd } from '../../lib/text/join-with-and';
 import type { VoucherLetter } from '../../modules/billing/billing.types';
 import {
   getVoucherFamilyLetters,
@@ -27,7 +28,7 @@ function skippedWarnings(command: Command, options: readonly Option[], voucherLa
 
 /** `a, b o c`, o solo `c` si la familia tiene una letra. */
 function formatLetters(letters: readonly string[]): string {
-  return letters.length === 1 ? (letters[0] ?? '') : `${letters.slice(0, -1).join(', ')} o ${letters.at(-1)}`;
+  return joinWithAnd(letters, ' o ');
 }
 
 /** Las letras como argumento, entre backticks: se escriben en minúscula (`` `a`, `b` o `c` ``). */

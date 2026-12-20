@@ -1,5 +1,6 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError, InputIssuesError } from '../../lib/errors/app-error';
+import { joinWithAnd } from '../../lib/text/join-with-and';
 import type {
   ClientCandidate,
   ClientFromVoucherResult,
@@ -145,7 +146,7 @@ export function formatClientsSavedFromVouchers(results: readonly ClientFromVouch
 
 /** `A`, `A y B`, `A, B y C`. */
 function listNames(names: readonly string[]): string {
-  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} y ${names.at(-1)}`;
+  return joinWithAnd(names);
 }
 
 /**

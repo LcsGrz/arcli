@@ -1,6 +1,7 @@
 import { Separator } from '@inquirer/core';
 import { emitKeypressEvents } from 'node:readline';
 
+import { joinWithAnd } from '../../lib/text/join-with-and';
 import type { RowEdits } from '../../modules/interactive/row-marks';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import {
@@ -601,13 +602,7 @@ function describeRowEdits(edits: RowEdits): string {
     edits.add ? 'uno nuevo' : undefined,
   ].filter((part): part is string => part !== undefined);
 
-  const [first, ...rest] = parts;
-
-  if (first === undefined) {
-    return 'sin cambios';
-  }
-
-  return rest.length === 0 ? first : `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}`;
+  return parts.length === 0 ? 'sin cambios' : joinWithAnd(parts);
 }
 
 /**

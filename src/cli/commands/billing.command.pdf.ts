@@ -1,3 +1,4 @@
+import { joinWithAnd } from '../../lib/text/join-with-and';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
@@ -129,10 +130,6 @@ function pdfOnlyFields(input: BillingCommandInput | undefined): PdfOnlyField[] {
 
     return passed ? [field] : [];
   });
-}
-
-function joinWithAnd(parts: readonly string[]): string {
-  return parts.length <= 1 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}`;
 }
 
 /**
