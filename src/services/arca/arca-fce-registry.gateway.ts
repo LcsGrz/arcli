@@ -1,5 +1,6 @@
 import type { Arca } from '@arcasdk/core';
 
+import { asArray } from '../../lib/arrays/as-array';
 import {
   type FceRegistryGateway,
   type FceRegistryState,
@@ -13,15 +14,6 @@ import { rethrowIfNotAuthorized } from './not-authorized';
 
 /** wsfecred `consultarHistorialEstadosComprobante`: "No existe el comprobante indicado". */
 const VOUCHER_NOT_FOUND = 1105;
-
-/** SOAP devuelve un objeto suelto cuando la lista tiene un solo elemento. */
-function asList<T>(value: T | readonly T[] | undefined): readonly T[] {
-  if (value === undefined) {
-    return [];
-  }
-
-  return Array.isArray(value) ? value : [value as T];
-}
 
 export class ArcaFceRegistryGateway implements FceRegistryGateway {
   public constructor(private readonly arca: Arca) {}
@@ -38,7 +30,7 @@ export class ArcaFceRegistryGateway implements FceRegistryGateway {
     }
 
     const result = output.consultarHistorialEstadosComprobanteReturn;
-    const errors = asList(result.arrayErrores?.codigoDescripcion);
+    const errors = asArray(result.arrayErrores?.codigoDescripcion);
 
     if (errors.some((item) => Number(item.codigo) === VOUCHER_NOT_FOUND)) {
       return undefined;
@@ -52,7 +44,7 @@ export class ArcaFceRegistryGateway implements FceRegistryGateway {
     }
 
     return latestFceRegistryState(
-      asList<FceRegistryStateEntry>(result.arrayHistorialEstados?.estadoHistorico as FceRegistryStateEntry[]),
+      asArray<FceRegistryStateEntry>(result.arrayHistorialEstados?.estadoHistorico as FceRegistryStateEntry[]),
     );
   }
 }
