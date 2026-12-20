@@ -82,7 +82,9 @@ export function chainLookup(
     direction === 'back'
       ? Array.from({ length: Math.min(EXPORT_CHAIN_BATCH, end.numero) }, (_, step) => end.numero - step)
       : Array.from(
-          { length: Math.min(EXPORT_CHAIN_BATCH, (limit ?? end.numero + EXPORT_CHAIN_BATCH - 1) - end.numero + 1) },
+          {
+            length: limit === undefined ? EXPORT_CHAIN_BATCH : Math.min(EXPORT_CHAIN_BATCH, limit - end.numero + 1),
+          },
           (_, step) => end.numero + step,
         );
 
