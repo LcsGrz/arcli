@@ -119,13 +119,6 @@ export class ArcaClientFactory {
     });
   }
 
-  /** El cliente de WSFEX, con su certificado (ver `resolveExportContext`). */
-  public createForExport(
-    runtime: Pick<ArcaProfile, 'certificateExpiry' | 'config' | 'context' | 'environment'>,
-  ): ArcaClient {
-    return createArcaClient(this.resolveExportContext(runtime));
-  }
-
   /** El gateway de WSFEX, con el cliente y el autenticador del mismo certificado. */
   public createExportGateway(
     runtime: Pick<ArcaProfile, 'certificateExpiry' | 'config' | 'context' | 'environment'>,
