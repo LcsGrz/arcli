@@ -43,7 +43,7 @@ export function applyEmitDecision(items: readonly BillingPreviewItem[], choice: 
   return items.map((item) => ({
     ...item,
     confirmed: true,
-    input: { ...item.input, dryRun: false, emit: true, pdf: resolvePdfAfterConfirmation(item.input.pdf, choice) },
+    input: { ...item.input, emit: true, pdf: resolvePdfAfterConfirmation(item.input.pdf, choice) },
   }));
 }
 

@@ -136,7 +136,7 @@ describe('previewAndEmit', () => {
     const session = createSession('testing');
 
     chooseOneMock.mockResolvedValueOnce(false);
-    await previewAndEmit(session, { ...input, dryRun: false, emit: true });
+    await previewAndEmit(session, { ...input, emit: true });
 
     expect(chooseOneMock).toHaveBeenCalledTimes(1);
     expect(session.createVoucher).not.toHaveBeenCalled();

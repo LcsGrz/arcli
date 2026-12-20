@@ -253,15 +253,15 @@ export const BILLING_FIELDS: ReadonlyArray<FieldCase<VoucherShortcut>> = [
     name: 'condición de venta',
   },
   {
-    config: [[{ output: { emitirPorDefecto: true } }, { dryRun: false, emit: true }]],
+    config: [[{ output: { emitirPorDefecto: true } }, { emit: true }]],
     file: [
-      [{ emitir: true }, { dryRun: false, emit: true, modeSource: 'file' }],
+      [{ emitir: true }, { emit: true, modeSource: 'file' }],
       [{ emitir: false }, { modeSource: 'file' }],
       [{ previsualizar: true }, { modeSource: 'file' }],
     ],
     flags: [
-      [['--emitir'], { dryRun: false, emit: true, modeSource: 'flags' }],
-      [['--previsualizar'], { dryRun: true, emit: false, modeSource: 'flags' }],
+      [['--emitir'], { emit: true, modeSource: 'flags' }],
+      [['--previsualizar'], { emit: false, modeSource: 'flags' }],
     ],
     name: 'emitir o previsualizar',
   },

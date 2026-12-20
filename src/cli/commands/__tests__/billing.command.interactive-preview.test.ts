@@ -73,7 +73,6 @@ function createInput(overrides: Partial<BillingCommandInput> = {}): BillingComma
     concept: 'servicios',
     currencyCode: 'PES',
     documentType: 'consumidor-final',
-    dryRun: true,
     emit: false,
     exchangeRate: 1,
     ivaCondition: 'consumidor-final',
@@ -156,7 +155,7 @@ describe('runInteractiveBillingPreview', () => {
     const outcome = await runInteractiveBillingPreview({
       modeSource: 'default',
       runtime: createRuntime(),
-      items: itemsOf([createInput({ dryRun: false, emit: true })]),
+      items: itemsOf([createInput({ emit: true })]),
       useRaw: false,
       voucherLabel: 'Factura A',
     });
@@ -203,7 +202,7 @@ describe('runInteractiveBillingPreview', () => {
           // Lo que se mostró, para emitirlo sin armarlo de nuevo (ARQ-21).
           confirmed: true,
           // "Sí, emitir ahora" también decide el PDF: después de emitir no se pregunta.
-          input: createInput({ dryRun: false, emit: true, pdf: false }),
+          input: createInput({ emit: true, pdf: false }),
           preview: expect.objectContaining({ dryRun: true, payload: expect.objectContaining({ CbteTipo: 6 }) }),
         }),
       ],
@@ -232,7 +231,7 @@ describe('runInteractiveBillingPreview', () => {
       ],
       default: 'emitir',
     });
-    expect(outcome.items.map(({ input }) => input)).toEqual([createInput({ dryRun: false, emit: true, pdf: true })]);
+    expect(outcome.items.map(({ input }) => input)).toEqual([createInput({ emit: true, pdf: true })]);
   });
 
   it('starts on the PDF option with `pdf siempre`', async () => {

@@ -218,7 +218,6 @@ export const billingCommandSchema = z.object({
   currencyCode: z.string().trim().length(3).default(DEFAULT_CURRENCY_CODE),
   documentNumber: z.number().int().nonnegative().optional(),
   documentType: billingDocumentTypeSchema.default('consumidor-final'),
-  dryRun: z.boolean().default(false),
   emit: z.boolean().default(false),
   exchangeRate: positiveAmountSchema(EXCHANGE_RATE_DECIMALS).optional(),
   exemptAmount: billingAmountSchema('El importe exento').optional(),
