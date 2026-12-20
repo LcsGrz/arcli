@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { escapedLikeMacTerminal } from '../../../testing/dropped-paths';
-import { pathInput } from '../path-input';
+import { pathInput, suggestionRow } from '../path-input';
 
 import { VirtualTerminal } from './virtual-terminal';
 
@@ -33,6 +33,8 @@ vi.mock('node:os', async (importOriginal) => {
 
 const ENTER = '\r';
 const TAB = '\t';
+const UP = '\u001B[A';
+const DOWN = '\u001B[B';
 
 const tick = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -87,14 +89,14 @@ async function run(keys: readonly string[]) {
 const folderRow = (name: string) => new RegExp(`${name}[\\\\/]`);
 
 describe('el campo de la ruta', () => {
-  it('al abrir sugiere las carpetas y los .json de la carpeta personal, sin otros archivos ni ocultos', async () => {
+  it('al abrir sugiere las carpetas y los archivos de la carpeta personal, sin los ocultos', async () => {
     const { frames } = await run([]);
     const opened = frames[0] ?? '';
 
     expect(opened).toMatch(folderRow('Descargas'));
     expect(opened).toMatch(folderRow('Documentos'));
     expect(opened).toContain('lote-facturas.json');
-    expect(opened).not.toContain('notas.txt');
+    expect(opened).toContain('notas.txt');
     expect(opened).not.toContain('.oculta');
   });
 
@@ -105,7 +107,7 @@ describe('el campo de la ruta', () => {
     expect(completed).toMatch(/Documentos[\\/]/);
     expect(completed).toMatch(folderRow('Facturas 2026'));
     expect(completed).toContain('lote.json');
-    expect(completed).not.toContain('otro.txt');
+    expect(completed).toContain('otro.txt');
     expect(completed).not.toMatch(folderRow('Descargas'));
   });
 
@@ -147,4 +149,91 @@ describe('el campo de la ruta', () => {
       expect(answer).toBe(target);
     },
   );
+
+  it('deja una línea en blanco arriba y otra abajo de la lista de pistas', async () => {
+    const { frames } = await run([]);
+    const lines = (frames[0] ?? '').split('\n');
+    const first = lines.findIndex((line) => /Descargas[\\/]/.test(line));
+    const last = lines.findIndex((line) => line.includes('notas.txt'));
+
+    expect(lines[first - 1]?.trim()).toBe('');
+    expect(lines[last + 1]?.trim()).toBe('');
+    expect(lines[last + 2]).toContain('[tab] para completar');
+  });
+
+  describe('elegir con las flechas', () => {
+    it('↓ marca la primera pista y Enter en una carpeta entra a ella, sin elegirla', async () => {
+      const { answer, frames } = await run([DOWN, ENTER]);
+      const inside = frames.at(-1) ?? '';
+
+      expect(frames.at(-2)).toMatch(/❯ Descargas[\\/]|> Descargas[\\/]/);
+      expect(answer).toBeUndefined();
+      expect(inside).toMatch(/Descargas[\\/]/);
+      expect(inside).not.toMatch(folderRow('Documentos'));
+    });
+
+    it('con ↓ hasta un archivo, Enter lo elige', async () => {
+      const { answer } = await run([DOWN, DOWN, DOWN, ENTER]);
+
+      expect(answer).toBe(join(home.path, 'lote-facturas.json'));
+    });
+
+    it('↑ sin nada marcado va a la última pista y ↓ desde la última vuelve a no marcar ninguna', async () => {
+      const { answer, frames } = await run([UP]);
+
+      expect(frames.at(-1)).toMatch(/(❯|>) notas\.txt/);
+
+      const back = await run([UP, DOWN]);
+
+      expect(back.frames.at(-1)).not.toMatch(/(❯|>) \S/);
+      expect(answer).toBeUndefined();
+    });
+
+    it('escribir suelta la marca y Enter usa lo escrito', async () => {
+      const { answer } = await run([DOWN, DOWN, DOWN, 'Documentos/lote.json', ENTER]);
+
+      expect(answer).toBe(join(home.path, 'Documentos', 'lote.json'));
+    });
+
+    it('las flechas no tocan lo escrito', async () => {
+      const { frames } = await run(['Doc', DOWN, UP]);
+
+      expect(frames.at(-1)).toContain('Doc');
+    });
+  });
+});
+
+describe('los colores de las pistas', () => {
+  const saved = { force: process.env.FORCE_COLOR, none: process.env.NO_COLOR };
+
+  afterEach(() => {
+    for (const [key, value] of [
+      ['FORCE_COLOR', saved.force],
+      ['NO_COLOR', saved.none],
+    ] as const) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  it('una carpeta, un archivo del formato y otro archivo se ven en tres colores distintos', () => {
+    delete process.env.NO_COLOR;
+    process.env.FORCE_COLOR = '1';
+
+    const folder = suggestionRow({ folder: true, name: 'Descargas', valid: false });
+    const valid = suggestionRow({ folder: false, name: 'lote.json', valid: true });
+    const other = suggestionRow({ folder: false, name: 'notas.txt', valid: false });
+    // eslint-disable-next-line no-control-regex
+    const opening = (row: string) => /^(?:\u001B\[[\d;]*m)+/.exec(row)?.[0];
+
+    expect(new Set([opening(folder), opening(valid), opening(other)]).size).toBe(3);
+  });
+
+  it('sin color, las carpetas se reconocen por la barra del final', () => {
+    delete process.env.FORCE_COLOR;
+    process.env.NO_COLOR = '1';
+
+    expect(suggestionRow({ folder: true, name: 'Descargas', valid: false })).toMatch(/^Descargas[\\/]$/);
+    expect(suggestionRow({ folder: false, name: 'lote.json', valid: true })).toBe('lote.json');
+  });
 });
