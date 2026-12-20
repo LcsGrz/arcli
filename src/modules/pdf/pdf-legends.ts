@@ -1,3 +1,4 @@
+import { formatArgentineAmountWithCents } from '../../lib/numbers/argentine-amount';
 import { isMonotributoIvaCondition, ivaConditionCode } from '../billing/arca-codes';
 import { billingIvaConditionSchema } from '../billing/billing.schemas';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
@@ -18,9 +19,7 @@ const MONOTRIBUTO_CONDITION_CODES: ReadonlySet<number> = new Set(
 );
 
 function formatAmount(value: number, currency: string): string {
-  const amount = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(value);
-
-  return `${currency === ARCA_LOCAL_CURRENCY_CODE ? '$' : currency} ${amount}`;
+  return `${currency === ARCA_LOCAL_CURRENCY_CODE ? '$' : currency} ${formatArgentineAmountWithCents(value)}`;
 }
 
 /**

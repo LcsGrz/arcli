@@ -4,6 +4,7 @@ import {
   EXCHANGE_RATE_DECIMALS,
   formatArgentineAmount,
   formatArgentineAmountInput,
+  formatArgentineAmountWithCents,
   formatArgentineMoney,
   formatArgentineNumber,
   formatExchangeRate,
@@ -131,6 +132,19 @@ describe('formatArgentineAmount', () => {
 
   it('se puede volver a leer con parseArgentineAmount', () => {
     expect(parseArgentineAmount(formatArgentineMoney(123456.5))).toEqual({ ok: true, value: 123456.5 });
+  });
+});
+
+describe('formatArgentineAmountWithCents', () => {
+  it.each([
+    [0, '0,00'],
+    [21, '21,00'],
+    [1500, '1.500,00'],
+    [1735.54, '1.735,54'],
+    [1500000.5, '1.500.000,50'],
+    [1499.999, '1.500,00'],
+  ])('escribe %s como %s', (value, expected) => {
+    expect(formatArgentineAmountWithCents(value)).toBe(expected);
   });
 });
 

@@ -105,6 +105,14 @@ export function formatArgentineAmount(value: number): string {
   return AMOUNT_FORMATTER.format(value).replace(/,00$/, '');
 }
 
+/**
+ * Importe con centavos siempre, `,00` incluido: `1500` pasa a `1.500,00`. Para un documento fiscal, como las leyendas
+ * del PDF, donde el importe va con dos decimales como en los comprobantes de ARCA.
+ */
+export function formatArgentineAmountWithCents(value: number): string {
+  return AMOUNT_FORMATTER.format(value);
+}
+
 const NUMBER_FORMATTER = new Intl.NumberFormat('es-AR');
 
 /**
