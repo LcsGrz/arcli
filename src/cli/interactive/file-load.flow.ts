@@ -12,7 +12,7 @@ import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
 import { isEnvironmentError } from '../../modules/billing/voucher-review';
 import { canCompleteSavedClientFromPadron } from '../../modules/clients/saved-client';
 import { isEquivalentCommandShown, isPadronLookupEnabled } from '../../modules/config/config.schemas';
-import { fileVoucherKindChoices, initialVoucherKind } from '../../modules/interactive/choices';
+import { fileVoucherKindGroups } from '../../modules/interactive/associated-kinds';
 import { buildFileEquivalentCommand } from '../../modules/interactive/equivalent-command';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { planEmissionConfirmation } from '../../modules/pdf/pdf-decision';
@@ -32,8 +32,9 @@ import { reviewBatch } from './batch-review';
 import { chooseDataToEdit, closeWithEmission } from './emission-closing';
 import { askEmission, EDIT_DATA } from './emission-prompt';
 import { askEdits, editableRows, fileEdits, toJsonKeys } from './file-load-edits';
+import { chooseKindInTwoSteps } from './kind-two-steps';
 import { assertOutputVisible } from './output-guard';
-import { askPathStep, chooseStep } from './prompts';
+import { askPathStep } from './prompts';
 import { assistantPreviewGateways, billingEmissionClosing, type InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
 
@@ -428,48 +429,42 @@ async function emitSingle(session: InteractiveSession, file: LoadedFile): Promis
 }
 
 /**
- * "Cargar un archivo" del menú: el comprobante, el archivo y, con lo que tiene, la vista previa de cada uno. Un archivo
- * que no sirve muestra el error de `--cargar` y se elige otro. Esc vuelve a la pregunta anterior y, desde el
- * comprobante, al menú.
+ * "Cargar un archivo" del menú: el comprobante en dos pasos (la familia y adentro el comprobante, como en las notas), el
+ * archivo y, con lo que tiene, la vista previa de cada uno. Un archivo que no sirve muestra el error de `--cargar` y se
+ * elige otro. Esc vuelve a la pregunta anterior, con lo elegido marcado, y desde las familias, al menú.
  */
 export async function runFileLoadFlow(session: InteractiveSession): Promise<void> {
-  const choices = fileVoucherKindChoices();
-  let kind: VoucherKindDefinition | undefined;
+  await chooseKindInTwoSteps<VoucherKindDefinition, true>({
+    familyQuestion: KIND_QUESTION,
+    groups: fileVoucherKindGroups(),
+    onPicked: (picked) => askFileAndEmit(session, picked),
+  });
+}
 
+/** El archivo del comprobante elegido y su emision; `BACK` vuelve a elegir el comprobante. */
+async function askFileAndEmit(session: InteractiveSession, picked: VoucherKindDefinition): Promise<Back | true> {
   for (;;) {
-    const picked = await chooseStep(KIND_QUESTION, choices, kind ?? initialVoucherKind(choices), undefined, {
-      filter: true,
-    });
+    const answer = await askPathStep(FILE_QUESTION, { extensions: FILE_EXTENSIONS, validate: validateFilePath });
 
-    if (picked === BACK) {
-      return;
+    if (answer === BACK) {
+      return BACK;
     }
 
-    kind = picked;
+    // `pathInput` ya devuelve la ruta absoluta, sin comillas ni escapes.
+    const file = await loadFile(session, picked, answer);
 
-    for (;;) {
-      const answer = await askPathStep(FILE_QUESTION, { extensions: FILE_EXTENSIONS, validate: validateFilePath });
+    if (!file) {
+      continue;
+    }
 
-      if (answer === BACK) {
-        break;
-      }
+    if (file.items.length > 1) {
+      await reviewAndEmitBatch(session, file);
 
-      // `pathInput` ya devuelve la ruta absoluta, sin comillas ni escapes.
-      const file = await loadFile(session, picked, answer);
+      return true;
+    }
 
-      if (!file) {
-        continue;
-      }
-
-      if (file.items.length > 1) {
-        await reviewAndEmitBatch(session, file);
-
-        return;
-      }
-
-      if ((await emitSingle(session, file)) !== BACK) {
-        return;
-      }
+    if ((await emitSingle(session, file)) !== BACK) {
+      return true;
     }
   }
 }

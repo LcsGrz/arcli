@@ -8,18 +8,13 @@ import { discriminatesIva, isNote, isReceipt, noteSide } from '../../modules/bil
 import { formatVoucherLabel, formatVoucherWithArticle } from '../../modules/billing/voucher-names';
 import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/export/export.kinds';
 import { parseAmountInput } from '../../modules/interactive/amount-input';
-import {
-  type AssociatedFamily,
-  type AssociatedKind,
-  associatedKindGroups,
-  groupNewOptions,
-} from '../../modules/interactive/associated-kinds';
+import { type AssociatedKind, associatedKindGroups } from '../../modules/interactive/associated-kinds';
 import {
   type AdvancedOptionKey,
   type AdvancedOptions,
   initialAdvancedOptions,
 } from '../../modules/interactive/billing-optionals';
-import { conceptChoices, initialVoucherKind, noteKindChoices } from '../../modules/interactive/choices';
+import { conceptChoices, noteKindChoices } from '../../modules/interactive/choices';
 import { completeDateInput } from '../../modules/interactive/date-input';
 import { habitualConcept, habitualIvaRate, savedClientPdfOf } from '../../modules/interactive/habitual-prefill';
 import {
@@ -77,7 +72,7 @@ import type { EmissionContext } from './emission-closing';
 import { runExportNoteFlow } from './export-note.flow';
 import { withFinalizeNotice } from './finalize-notice';
 import { pickNoteInvoice } from './invoice-picker';
-import { markIfNew } from './new-mark';
+import { chooseKindInTwoSteps } from './kind-two-steps';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
 import {
   type ChosenExportPointOfSale,
@@ -119,68 +114,18 @@ async function askAssociatedKind(
   exportPointOfSale: ChosenExportPointOfSale,
 ): Promise<Back | Pick<NoteState, 'exported' | 'invoiceKind' | 'target'>> {
   const kind = state.kind ?? 'credito';
-  const groups = associatedKindGroups(kind);
-  // Arranca en la primera familia y, adentro, en la C (`initialVoucherKind`), o en lo elegido antes; al volver de un
-  // nivel queda marcado lo que se habia elegido.
-  let picked: AssociatedKind | undefined = previous;
-  let family: AssociatedFamily | undefined = groups.find((group) =>
-    group.options.some((option) => option.value === previous),
-  )?.family;
-
-  for (;;) {
-    const chosen = await chooseStep(
-      '¿Sobre qué comprobante?',
-      groups.map((group) =>
-        markIfNew({ description: group.description, name: group.name, value: group.family }, groupNewOptions(group)),
-      ),
-      family,
-      undefined,
-      { filter: true },
-    );
-
-    if (chosen === BACK) {
-      return BACK;
-    }
-
-    family = chosen;
-    const { options, question } = requireStepValue(
-      groups.find((group) => group.family === chosen),
-      'la familia del comprobante',
-    );
-    const only = options.length === 1 ? options[0]?.value : undefined;
-
-    for (;;) {
-      const value: AssociatedKind | Back =
-        only ??
-        (await chooseStep(
-          question,
-          options.map(({ newOption, ...option }) => (newOption ? markIfNew(option, newOption) : option)),
-          // La elegida antes si es de esta familia; si no, la C.
-          options.some((option) => option.value === picked) ? picked : initialVoucherKind(options),
-          undefined,
-          { filter: true },
-        ));
-
-      if (value === BACK) {
-        break;
-      }
-
-      picked = value;
-
+  return chooseKindInTwoSteps<AssociatedKind, Pick<NoteState, 'exported' | 'invoiceKind' | 'target'>>({
+    familyQuestion: '¿Sobre qué comprobante?',
+    groups: associatedKindGroups(kind),
+    onPicked: async (value) => {
       if (!isExportKind(value)) {
         return { invoiceKind: value, target: 'factura' };
       }
 
-      if ((await runExportNoteFlow(session, kind, value, exportPointOfSale)) !== BACK) {
-        return { exported: true };
-      }
-
-      // Sin segundo nivel, Volver desde la nota E vuelve a las familias.
-      if (only) {
-        break;
-      }
-    }
-  }
+      return (await runExportNoteFlow(session, kind, value, exportPointOfSale)) === BACK ? BACK : { exported: true };
+    },
+    previous,
+  });
 }
 
 function isExportKind(kind: ExportVoucherKind | VoucherKindDefinition): kind is ExportVoucherKind {
