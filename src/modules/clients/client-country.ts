@@ -115,26 +115,31 @@ function bothOrEither(
  * El cliente del exterior ya guardado que es este receptor (CLIENTES-1 PR 5, decidido el 5/12; uno local se reconoce
  * por su documento). Uno del exterior (`isForeignClient`) del mismo país (`sameCountry`) es el mismo:
  *
- * - con el mismo ID impositivo, sin espacios ni guiones y en mayúsculas;
- * - si el receptor no tiene ID impositivo, uno que tampoco tiene, con el mismo nombre (sin tildes ni mayúsculas), y el
- *   mismo CUIT del país y el mismo domicilio si los dos tienen (uno con otro ID impositivo, otro CUIT del país o en otro
- *   domicilio puede ser otra empresa con el mismo nombre).
+ * - con el mismo ID impositivo, sin espacios ni guiones y en mayúsculas (con ID impositivo en los dos, manda: otro ID
+ *   es otro cliente, aunque tenga el mismo nombre);
+ * - si no lo tienen los dos, con el mismo nombre (sin tildes ni mayúsculas), y el mismo CUIT del país y el mismo
+ *   domicilio si los dos tienen (otro CUIT del país u otro domicilio puede ser otra empresa con el mismo nombre).
  *
- * Da lo mismo en los dos sentidos: el guardado sin CUIT del país es el mismo que el receptor con él, y al revés
- * (decidido el 17/12; antes solo valía en uno y guardar con `--cuit-pais` duplicaba al guardado sin él). Si varios
- * sirven, el que coincide en más datos. Regla propia de ARCLI.
+ * Da lo mismo en los dos sentidos: el guardado sin CUIT del país (o sin ID impositivo) es el mismo que el receptor con
+ * él, y al revés (decidido el 17/12 para el CUIT del país y el 20/12 para el ID impositivo; antes guardar con
+ * `--cuit-pais` o `--id-impositivo` duplicaba al guardado sin él). Si varios sirven, el que coincide en más datos.
+ * Regla propia de ARCLI.
  */
 export function findSameForeignClient<C extends ClientData>(
   clients: readonly C[],
   receiver: ForeignReceiver,
 ): C | undefined {
   const candidates = clients.filter((client) => isForeignClient(client) && sameCountry(client, receiver));
-  const taxId = receiver.idImpositivo?.trim();
+  const taxId = receiver.idImpositivo?.trim() || undefined;
+  const byTaxId =
+    taxId === undefined
+      ? undefined
+      : candidates.find(
+          (client) => client.idImpositivo !== undefined && taxIdKey(client.idImpositivo) === taxIdKey(taxId),
+        );
 
-  if (taxId) {
-    return candidates.find(
-      (client) => client.idImpositivo !== undefined && taxIdKey(client.idImpositivo) === taxIdKey(taxId),
-    );
+  if (byTaxId) {
+    return byTaxId;
   }
 
   const name = receiver.nombre === undefined ? '' : textKey(receiver.nombre);
@@ -147,7 +152,8 @@ export function findSameForeignClient<C extends ClientData>(
   const sameAddress = (saved: string, given: string) => textKey(saved) === textKey(given);
   const matches = candidates.filter(
     (client) =>
-      !client.idImpositivo?.trim() &&
+      // Con ID impositivo en los dos, ya decidió arriba: acá, solo si lo tiene uno solo o ninguno.
+      (taxId === undefined || !client.idImpositivo?.trim()) &&
       client.nombre !== undefined &&
       textKey(client.nombre) === name &&
       bothOrEither(client.cuitPais, receiver.cuitPais, sameCuit) &&

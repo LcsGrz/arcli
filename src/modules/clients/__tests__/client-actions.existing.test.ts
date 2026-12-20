@@ -105,6 +105,40 @@ describe('addClient con un cliente del exterior que ya está guardado', () => {
   });
 });
 
+describe('addClient con el ID impositivo en uno solo de los dos (decidido el 20/12)', () => {
+  it('el guardado sin ID y el nuevo con ID, mismo país y nombre: CLIENT_ALREADY_EXISTS', async () => {
+    const store = memoryClientStore([foreignClient({ idImpositivo: undefined })]);
+    const error = await failureOf(() =>
+      addClient(store, { idImpositivo: 'US-1', nombre: 'Acme Inc.', paisDestino: '212' }, { padron: padron() }),
+    );
+
+    expect(error).toMatchObject({
+      codigo: 'CLIENT_ALREADY_EXISTS',
+      detalles: { campo: 'documento' },
+      // Se encontró por el nombre: el guardado no tiene ID impositivo.
+      error: 'Ya hay un cliente del exterior guardado con ese país y ese nombre.',
+    });
+    expect(store.created).toEqual([]);
+  });
+
+  it('el guardado con ID y el nuevo sin ID, mismo país y nombre: CLIENT_ALREADY_EXISTS', async () => {
+    const store = memoryClientStore([foreignClient()]);
+    const error = await failureOf(() =>
+      addClient(store, { nombre: 'Acme Inc.', paisDestino: '212' }, { padron: padron() }),
+    );
+
+    expect(error).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS', detalles: { campo: 'documento' } });
+  });
+
+  it('con IDs distintos en los dos: son dos clientes', async () => {
+    const store = memoryClientStore([foreignClient()]);
+
+    await addClient(store, { idImpositivo: 'US-999', nombre: 'Acme Inc.', paisDestino: '212' }, { padron: padron() });
+
+    expect(store.created).toHaveLength(1);
+  });
+});
+
 describe('addClient con el alias del mismo cliente del exterior', () => {
   it('trae su propio alias: es el del exterior que ya está (campo documento), no el error de alias', async () => {
     const store = memoryClientStore([foreignClient()]);

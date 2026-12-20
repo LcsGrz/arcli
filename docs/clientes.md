@@ -45,9 +45,9 @@ Se ven en la ficha (`clientes ver`), en "Valores habituales". Un valor de la otr
 
 **El padrón.** Con `--cuit`, en producción y con `consultarPadron` prendido (ver [Configuración](configuration.md#al-facturar)), completa la razón social, la condición de IVA y el domicilio que no escribiste: lo que escribiste gana. Si el padrón no contesta o el certificado no tiene el servicio, lo guarda igual y te avisa. En testing no se consulta, porque sus datos son de prueba y la agenda es la misma para los dos entornos. `--sin-padron` lo saltea.
 
-No puede haber dos clientes con el mismo documento ni con el mismo alias. Tampoco dos del exterior con el mismo país y el mismo ID impositivo (o, sin ID impositivo, el mismo nombre).
+No puede haber dos clientes con el mismo documento ni con el mismo alias. Tampoco dos del exterior con el mismo país y el mismo ID impositivo o, si no lo tienen los dos (lo tiene uno solo o ninguno), el mismo nombre; con ID impositivo en los dos, otro ID es otro cliente.
 
-**Uno que ya está guardado.** Si agregás un cliente que ya tenés (el mismo documento o, del exterior, el mismo país y el mismo ID impositivo o nombre), en una terminal te dice "Ese cliente ya está guardado como ACME S.A.", muestra lo guardado y lo nuevo lado a lado, solo con lo que cambia, y pregunta **¿Querés actualizarlo?**:
+**Uno que ya está guardado.** Si agregás un cliente que ya tenés (el mismo documento o, del exterior, el mismo país y el mismo ID impositivo o, si no lo tienen los dos, el mismo nombre), en una terminal te dice "Ese cliente ya está guardado como ACME S.A.", muestra lo guardado y lo nuevo lado a lado, solo con lo que cambia, y pregunta **¿Querés actualizarlo?**:
 
 - **Sí, actualizarlo con lo nuevo** pasa todo lo distinto. Lo que no escribiste queda como estaba y los emails nuevos se suman a los guardados.
 - **Elegir qué datos actualizar** te deja marcar cuáles pasan, incluidos los que el guardado no tenía.
@@ -97,7 +97,7 @@ Para no cargarlo dos veces, el receptor de lo que emitís se puede guardar en la
 arcli fc --cuit 30711111111 --ir-ri -m 15000 --cs --emitir --guardar-cliente=acme
 ```
 
-Guarda lo que usó el comprobante: documento, condición de IVA y, si estaban, nombre y domicilio (en la `E`, nombre, domicilio, país, CUIT del país e ID impositivo). Si ya es un cliente (por su documento o, en la `E`, por el mismo país y el mismo ID impositivo, o sin ID impositivo, uno que tampoco tiene, con el mismo nombre y, si los dos los tienen, el mismo domicilio y CUIT del país), no cambia sus datos (salvo sumarle el CUIT del país si no lo tenía), lo avisa, vincula lo emitido y anota su último uso; con `--json`, `clienteGuardado` trae `nuevo: false`. Los detalles del flag y del lote están en [Guardar el cliente](cli-reference.md#guardar-el-cliente), y los de la pregunta del asistente en [Modo interactivo](modo-interactivo.md#guardar-el-receptor-como-cliente). Para que el asistente no lo pregunte más: **No volver a preguntar**, o `arcli config establecer asistente.ofrecerGuardarCliente no`.
+Guarda lo que usó el comprobante: documento, condición de IVA y, si estaban, nombre y domicilio (en la `E`, nombre, domicilio, país, CUIT del país e ID impositivo). Si ya es un cliente (por su documento o, en la `E`, por el mismo país y el mismo ID impositivo o, si no lo tienen los dos, el mismo nombre y, si los dos los tienen, el mismo domicilio y CUIT del país), no cambia sus datos (salvo sumarle el CUIT del país o el ID impositivo si no los tenía), lo avisa, vincula lo emitido y anota su último uso; con `--json`, `clienteGuardado` trae `nuevo: false`. Los detalles del flag y del lote están en [Guardar el cliente](cli-reference.md#guardar-el-cliente), y los de la pregunta del asistente en [Modo interactivo](modo-interactivo.md#guardar-el-receptor-como-cliente). Para que el asistente no lo pregunte más: **No volver a preguntar**, o `arcli config establecer asistente.ofrecerGuardarCliente no`.
 
 ## Editar
 

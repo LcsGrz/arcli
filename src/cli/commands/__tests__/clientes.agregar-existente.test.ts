@@ -375,6 +375,54 @@ describe('arcli clientes agregar con uno ya guardado, sin poder preguntar', () =
     expect(await savedCount()).toBe(1);
   });
 
+  // Decidido el 20/12: el ID impositivo en uno solo de los dos no los distingue.
+  it('uno del exterior guardado sin ID, de nuevo con ID y --json: CLIENT_ALREADY_EXISTS, no lo duplica', async () => {
+    await seedClients([foreignClient({ idImpositivo: undefined })]);
+
+    const result = await run(
+      'clientes',
+      'agregar',
+      '--nombre',
+      'Acme Inc.',
+      '--pais-destino',
+      '212',
+      '--id-impositivo',
+      'US-000-TEST',
+      '--json',
+    );
+
+    expect(JSON.parse(result.stderr || '{}')).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS' });
+    expect(await savedCount()).toBe(1);
+  });
+
+  it('uno del exterior guardado con ID, de nuevo sin ID y --json: CLIENT_ALREADY_EXISTS, no lo duplica', async () => {
+    await seedClients([foreignClient()]);
+
+    const result = await run('clientes', 'agregar', '--nombre', 'Acme Inc.', '--pais-destino', '212', '--json');
+
+    expect(JSON.parse(result.stderr || '{}')).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS' });
+    expect(await savedCount()).toBe(1);
+  });
+
+  it('uno del exterior con otro ID impositivo y --json: son dos', async () => {
+    await seedClients([foreignClient()]);
+
+    const result = await run(
+      'clientes',
+      'agregar',
+      '--nombre',
+      'Acme Inc.',
+      '--pais-destino',
+      '212',
+      '--id-impositivo',
+      'US-999-TEST',
+      '--json',
+    );
+
+    expect(result.code, result.stderr).toBe(0);
+    expect(await savedCount()).toBe(2);
+  });
+
   it('uno del exterior sin terminal: CLIENT_ALREADY_EXISTS sin preguntar, y no lo duplica', async () => {
     await seedClients([foreignClient({ idImpositivo: undefined })]);
 

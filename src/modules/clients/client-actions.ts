@@ -186,7 +186,10 @@ export async function addClient(
   const sameForeign = await findSameForeignSaved(store, written);
 
   if (sameForeign) {
-    throw foreignClientAlreadyExistsError(written.idImpositivo !== undefined, clientCommandRef(sameForeign));
+    throw foreignClientAlreadyExistsError(
+      written.idImpositivo !== undefined && sameForeign.idImpositivo !== undefined,
+      clientCommandRef(sameForeign),
+    );
   }
 
   if (aliasOwner) {

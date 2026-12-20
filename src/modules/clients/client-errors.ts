@@ -56,8 +56,8 @@ export function clientAlreadyExistsError(campo: ClientUniqueField): AppError {
 }
 
 /**
- * Uno del exterior que ya está guardado (`findSameForeignClient`: el mismo país y el mismo ID impositivo o, sin él, el
- * mismo nombre). No tiene documento, pero es el mismo caso que uno con el documento de otro: `campo` es `documento`
+ * Uno del exterior que ya está guardado (`findSameForeignClient`: el mismo país y el mismo ID impositivo o, si no lo
+ * tienen los dos, el mismo nombre). `byTaxId`: se encontró por el ID impositivo (lo tienen los dos). No tiene documento, pero es el mismo caso que uno con el documento de otro: `campo` es `documento`
  * para no sumar un valor al contrato de `detalles.campo`.
  */
 export function foreignClientAlreadyExistsError(
