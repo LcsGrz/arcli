@@ -301,6 +301,14 @@ describe('--revisar con un solo comprobante (un objeto, no un array)', () => {
     expect(emissionCalls(run)).toEqual([]);
     expect(exitOf(run)).toBe('fin: exit 1');
   });
+
+  it('con un error, en texto: el título es el de un comprobante, no el de un lote', async () => {
+    const run = await reviewBilling(['--cargar', writeInput({ ...C_INVOICE, montoTotal: -500 })], { tty: true });
+    const text = plain(run.stdout);
+
+    expect(text).toContain('REVISIÓN DEL COMPROBANTE');
+    expect(text).not.toContain('REVISIÓN DEL LOTE');
+  });
 });
 
 describe('--revisar con flags que no van juntos', () => {
