@@ -1,5 +1,6 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatCuit } from '../../lib/identity/format-cuit';
+import { formatArgentinePercentage } from '../../lib/numbers/argentine-amount';
 import { centsInPesos } from '../../lib/numbers/pesos';
 import { findSearchMatches } from '../../lib/text/search';
 import { titleCaseName, upperFirst } from '../../lib/text/title-case';
@@ -350,7 +351,7 @@ export function formatHabitualValue(
         ? `${value} (ya no está guardada)`
         : String(value);
     case 'alicuotaIva':
-      return `${String(value).replace('.', ',')}%`;
+      return formatArgentinePercentage(value);
     case 'concepto':
       return conceptLabel(conceptCode(value as BillingConcept));
     case 'condicionVenta':

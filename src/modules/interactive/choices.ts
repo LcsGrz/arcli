@@ -1,3 +1,4 @@
+import { formatArgentinePercentage } from '../../lib/numbers/argentine-amount';
 import { ivaConditionCode } from '../billing/arca-codes';
 import { listAssociableFamilies } from '../billing/billing.associated-vouchers';
 import { listAllowedIvaConditions } from '../billing/billing.iva-receptor';
@@ -259,7 +260,7 @@ export function exportTypeChoices(): Array<InteractiveChoice<ExportType>> {
 
 export function ivaRateChoices(): Array<InteractiveChoice<BillingIvaRate>> {
   return (['21', '10.5', '27', '5', '2.5', '0'] as const).map((rate) => ({
-    name: `${rate.replace('.', ',')}%`,
+    name: formatArgentinePercentage(rate),
     value: rate,
   }));
 }

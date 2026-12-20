@@ -7,6 +7,7 @@ import {
   formatArgentineAmountWithCents,
   formatArgentineMoney,
   formatArgentineNumber,
+  formatArgentinePercentage,
   formatExchangeRate,
   hasAtMostDecimals,
   parseArgentineAmount,
@@ -158,6 +159,19 @@ describe('formatArgentineNumber', () => {
     [1.23456, '1,235'],
   ])('escribe %s como %s', (value, expected) => {
     expect(formatArgentineNumber(value)).toBe(expected);
+  });
+});
+
+describe('formatArgentinePercentage', () => {
+  it.each([
+    ['21', '21%'],
+    ['10.5', '10,5%'],
+    ['2.5', '2,5%'],
+    ['0', '0%'],
+    [10.5, '10,5%'],
+    [27, '27%'],
+  ])('escribe %s como %s', (rate, expected) => {
+    expect(formatArgentinePercentage(rate)).toBe(expected);
   });
 });
 

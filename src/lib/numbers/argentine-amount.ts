@@ -123,6 +123,11 @@ export function formatArgentineNumber(value: number): string {
   return NUMBER_FORMATTER.format(value);
 }
 
+/** Un porcentaje como se lee, con coma para los decimales: `10.5` pasa a `10,5%` y `21` a `21%`. */
+export function formatArgentinePercentage(rate: number | string): string {
+  return `${String(rate).replace('.', ',')}%`;
+}
+
 const EXCHANGE_RATE_FORMATTER = new Intl.NumberFormat('es-AR', {
   maximumFractionDigits: EXCHANGE_RATE_DECIMALS,
   minimumFractionDigits: AMOUNT_DECIMALS,
