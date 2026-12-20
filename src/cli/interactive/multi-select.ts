@@ -1,7 +1,7 @@
 import { createPrompt, isEnterKey, isSpaceKey, makeTheme, useKeypress, usePrefix, useState } from '@inquirer/core';
 
 import { BACK, type Back } from '../../modules/interactive/wizard';
-import { colorize, pointerRow, scrollHint, scrollWindow, uiSymbol } from '../../ui';
+import { colorize, pointerRow, scrollWindow, uiSymbol, withScrollHints } from '../../ui';
 
 import { cursorRows, isCursorKey, useListCursor } from './list-cursor';
 import { CURSOR_HIDE, type HelpKey } from './terminal';
@@ -92,9 +92,7 @@ export const multiSelect = createPrompt(
     ]);
     const lines = [
       [prefix, message].filter(Boolean).join(' '),
-      ...(window.scrolls ? [scrollHint('above', window.start)] : []),
-      ...options,
-      ...(window.scrolls ? [scrollHint('below', config.choices.length - window.end)] : []),
+      ...withScrollHints(window, { above: window.start, below: config.choices.length - window.end }, options),
       ' ',
       pointerRow(config.backLabel, active === backIndex, theme.style.highlight),
       ' ',

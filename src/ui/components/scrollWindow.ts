@@ -26,6 +26,22 @@ export function scrollWindow(total: number, active: number, pageSize: number): S
 }
 
 /**
+ * Las `rows` de la pagina entre los avisos de arriba y abajo, que solo salen si la lista se desplaza (`window.scrolls`).
+ * `above` y `below` son cuantas opciones quedan fuera de cada lado.
+ */
+export function withScrollHints(
+  window: ScrollWindow,
+  hidden: { readonly above: number; readonly below: number },
+  rows: readonly string[],
+): string[] {
+  return [
+    ...(window.scrolls ? [scrollHint('above', hidden.above)] : []),
+    ...rows,
+    ...(window.scrolls ? [scrollHint('below', hidden.below)] : []),
+  ];
+}
+
+/**
  * La linea que avisa cuantas opciones quedan fuera de la pagina, arriba ("↑ 3 más") o abajo ("↓ 12 más"). Sin
  * opciones ocultas de ese lado, una linea en blanco: asi la lista no salta al empezar a desplazarse.
  */

@@ -10,7 +10,7 @@ import {
 } from '@inquirer/core';
 
 import { containsSearchWords, sameSearch, searchWords, sortBySearchRank } from '../../lib/text/search';
-import { colorize, pointerRow, scrollHint, scrollWindow, stripAnsi } from '../../ui';
+import { colorize, pointerRow, scrollWindow, stripAnsi, withScrollHints } from '../../ui';
 
 import { isCursorKey, useListCursor } from './list-cursor';
 import type { HelpKey } from './terminal';
@@ -271,13 +271,13 @@ export const filterList = createPrompt(<T>(config: FilterListConfig<T>, done: (v
   // Con lo escrito o "Volver" marcado, la pagina queda al final, porque se llega desde la ultima fila.
   const anchor = active === NO_ROW ? 0 : active === BACK_ROW || active === typedIndex ? visible.length - 1 : active;
   const window = scrollWindow(visible.length, anchor, config.pageSize);
-  const page = [
-    ...(window.scrolls ? [scrollHint('above', window.start)] : []),
-    ...visible
+  const page = withScrollHints(
+    window,
+    { above: window.start, below: visible.length - window.end },
+    visible
       .slice(window.start, window.end)
       .map((item, offset) => pointerRow(item.label, window.start + offset === active, theme.style.highlight)),
-    ...(window.scrolls ? [scrollHint('below', visible.length - window.end)] : []),
-  ].join('\n');
+  ).join('\n');
   const message = theme.style.message(config.message, status);
 
   if (status === 'done') {

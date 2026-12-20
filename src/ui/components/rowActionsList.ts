@@ -2,7 +2,7 @@ import { uiSymbol } from '../primitives/symbols';
 import { colorize, padEndVisible, truncateVisible, visibleWidth, wrapPlainText } from '../primitives/text';
 
 import { pointerRow } from './pointerRow';
-import { scrollHint, scrollWindow } from './scrollWindow';
+import { scrollWindow, withScrollHints } from './scrollWindow';
 
 /** Una fila de la lista: lo que la nombra, el detalle y el total, como se muestran. */
 export interface RowActionsListRow {
@@ -100,13 +100,15 @@ export function renderRowActionsList(view: RowActionsListView): string[] {
   const status = summary(view);
 
   return [
-    ...(window.scrolls ? [scrollHint('above', window.start)] : []),
-    ...rows.slice(window.start, window.end).map((row, offset) => {
-      const index = window.start + offset;
+    ...withScrollHints(
+      window,
+      { above: window.start, below: rows.length - window.end },
+      rows.slice(window.start, window.end).map((row, offset) => {
+        const index = window.start + offset;
 
-      return line(`${markIcon(row.mark)} ${renderRow(row, title, withDetail, available)}`, index === view.active);
-    }),
-    ...(window.scrolls ? [scrollHint('below', rows.length - window.end)] : []),
+        return line(`${markIcon(row.mark)} ${renderRow(row, title, withDetail, available)}`, index === view.active);
+      }),
+    ),
     ' ',
     line(view.addLabel, view.active === addIndex),
     ' ',
