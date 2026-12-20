@@ -9,6 +9,7 @@ import {
   colorize,
   pathLink,
   renderKeyValueRows,
+  renderKeyValueSections,
   resolveKeyValueLabelWidth,
   toneText,
   uiSymbol,
@@ -398,6 +399,27 @@ export function formatBankAccountLine(account: BankAccount, isDefault: boolean):
   return isDefault
     ? `${formatBankAccount(account)} ${uiSymbol('bullet')} ${bold(DEFAULT_MARK)}`
     : formatBankAccount(account);
+}
+
+/**
+ * La ficha de una cuenta guardada (la pantalla de "Cuentas bancarias" del asistente): CBU, alias y si es la
+ * predeterminada, con el nombre de título. Como la ficha de un cliente, sin pie `GUARDADO`: lo que cambia se avisa en
+ * un `noticePanel`.
+ */
+export function formatBankAccountSheet(account: BankAccount, isDefault: boolean): string {
+  return sheetPanel(
+    account.nombre,
+    renderKeyValueSections(
+      [
+        [
+          ['CBU', account.cbu],
+          ['Alias', account.alias ?? 'sin alias'],
+          ['Predeterminada', isDefault ? 'Sí, va en las FCE si no elegís otra' : 'No'],
+        ],
+      ],
+      { preset: 'standard' },
+    ),
+  );
 }
 
 /**

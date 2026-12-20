@@ -10,7 +10,7 @@ import {
   listBankAccounts,
   parseBankAccountName,
 } from '../../modules/config/bank-accounts';
-import { formatBankAccountLine } from '../../modules/config/config.presenter';
+import { formatBankAccountLine, formatBankAccountSheet } from '../../modules/config/config.presenter';
 import type { ConfigChange, ConfigService } from '../../modules/config/config.service';
 import { validateCbu, validateOptionalCbuAlias } from '../../modules/interactive/validators';
 import { BACK, runWizard, type WizardStep } from '../../modules/interactive/wizard';
@@ -18,15 +18,18 @@ import { attentionPanel, noticePanel, withIcon, writeTerminalOutput } from '../.
 import { type Synchronous, withConfigService } from '../config-service';
 import { openLocalClients } from '../local-clients';
 
-import { askTextStep, type Choice, chooseOne, chooseStep, confirm } from './prompts';
+import type { FilterListRow } from './filter-list';
+import { askTextStep, chooseFromFilterList, chooseOne, chooseStep, confirm } from './prompts';
 import { SKIP_HINT } from './text-hints';
 
 /**
- * "Cuentas bancarias" de Configuración: ver, agregar, eliminar y elegir la predeterminada, como `config agregar`,
- * `config eliminar` y `config establecer cuenta`. Las reglas son las de `modules/config/bank-accounts`.
+ * "Cuentas bancarias" de Configuración, armada como "Clientes": un menú con "Elegir una cuenta" y "Agregar una cuenta",
+ * la lista de las guardadas y, de la elegida, su ficha con sus acciones (la predeterminada, el alias y eliminarla),
+ * como `config agregar`, `config establecer cuenta` y `config eliminar`. Las reglas son las de
+ * `modules/config/bank-accounts`.
  */
 
-const ADD = Symbol('agregar');
+type AccountsOption = 'agregar' | 'elegir';
 
 function withAccounts<T>(run: (service: ConfigService) => Synchronous<T>): Synchronous<T> {
   return withConfigService<T>((service) => {
@@ -111,16 +114,21 @@ async function habitualOwnersNotice(account: BankAccount): Promise<string[]> {
   return [`Es la cuenta habitual de ${names}: sus FCE van a dar error hasta que ${fix} en Clientes > Editar.`];
 }
 
-/** La fila de la lista: la predeterminada lo dice al lado. */
-function accountChoice(account: BankAccount, predeterminada: BankAccount | undefined): Choice<BankAccount> {
-  const isDefault = account.cbu === predeterminada?.cbu;
-
-  return {
-    description: isDefault ? 'Va en las FCE si no elegís otra' : undefined,
-    name: formatBankAccountLine(account, isDefault),
+/** Las filas de la lista, con la predeterminada marcada; se busca por nombre, CBU y alias. */
+function accountRows(
+  accounts: readonly BankAccount[],
+  predeterminada: BankAccount | undefined,
+): Array<FilterListRow<BankAccount>> {
+  return accounts.map((account) => ({
+    keywords: [account.nombre, account.cbu, account.alias].filter((word) => word !== undefined).join(' '),
+    label: formatBankAccountLine(account, account.cbu === predeterminada?.cbu),
+    short: account.nombre,
     value: account,
-  };
+  }));
 }
+
+/** Debajo de la lista de cuentas. */
+const ACCOUNTS_HELP = 'Escribí parte del nombre, el CBU o el alias.';
 
 interface NewAccountState {
   readonly alias?: string;
@@ -236,45 +244,22 @@ async function changeAlias(account: BankAccount): Promise<void> {
   );
 }
 
-/** Usarla por defecto, cambiarle el alias o eliminarla (con confirmación). */
-async function accountActions(account: BankAccount, isDefault: boolean): Promise<void> {
-  const action = await chooseStep<'alias' | 'eliminar' | 'predeterminada'>(`¿Qué hacemos con ${account.nombre}?`, [
-    ...(isDefault
-      ? []
-      : [
-          {
-            description: 'Va en las FCE si no elegís otra',
-            name: 'Usar como predeterminada',
-            value: 'predeterminada' as const,
-          },
-        ]),
-    {
-      description: account.alias ? `Ahora: ${account.alias}` : 'Ahora no tiene',
-      name: 'Cambiar el alias',
-      value: 'alias',
-    },
-    { description: 'Lo emitido no cambia', name: 'Eliminar', value: 'eliminar' },
-  ]);
+type SheetAction = 'alias' | 'eliminar' | 'predeterminada';
 
-  if (action === BACK) {
-    return;
+/** La ficha de la cuenta tal como está guardada ahora, o `undefined` si ya no está. */
+function showSheet(account: BankAccount): BankAccount | undefined {
+  const { accounts, predeterminada } = readAccounts();
+  const current = accounts.find((candidate) => candidate.cbu === account.cbu);
+
+  if (current) {
+    writeTerminalOutput(formatBankAccountSheet(current, current.cbu === predeterminada?.cbu));
   }
 
-  if (action === 'alias') {
-    await changeAlias(account);
+  return current;
+}
 
-    return;
-  }
-
-  if (action === 'predeterminada') {
-    showChange(
-      'Listo.',
-      withAccounts((service) => service.repairValue('cuenta', account.nombre)),
-    );
-
-    return;
-  }
-
+/** "¿La eliminamos?": el aviso con lo que pasa con los clientes y la confirmación. `true` si se eliminó. */
+async function removeAccount(account: BankAccount): Promise<boolean> {
   const notices = await habitualOwnersNotice(account);
 
   writeTerminalOutput(
@@ -285,27 +270,94 @@ async function accountActions(account: BankAccount, isDefault: boolean): Promise
   );
 
   if (
-    await confirm('¿La eliminamos?', 'Sí, eliminar', 'No, dejarla', undefined, {
+    !(await confirm('¿La eliminamos?', 'Sí, eliminar', 'No, dejarla', undefined, {
       compactTop: true,
       defaultAnswer: false,
-    })
+    }))
   ) {
-    showChange(
-      'Cuenta eliminada.',
-      withAccounts((service) => service.repairUnset('cuenta', account.cbu)),
+    return false;
+  }
+
+  showChange(
+    'Cuenta eliminada.',
+    withAccounts((service) => service.repairUnset('cuenta', account.cbu)),
+  );
+
+  return true;
+}
+
+/**
+ * La ficha de la cuenta y qué hacer con ella: usarla como predeterminada, cambiarle el alias o eliminarla (con
+ * confirmación). Después de cada cambio vuelve a mostrar la ficha; Esc vuelve a la lista, y eliminarla también.
+ */
+async function accountSheet(chosen: BankAccount): Promise<void> {
+  let account = showSheet(chosen);
+  let last: SheetAction | undefined;
+
+  while (account) {
+    const current: BankAccount = account;
+    const isDefault = current.cbu === readAccounts().predeterminada?.cbu;
+    const action = await chooseStep<SheetAction>(
+      `¿Qué hacemos con ${current.nombre}?`,
+      [
+        ...(isDefault
+          ? []
+          : [
+              {
+                description: 'Va en las FCE si no elegís otra',
+                name: 'Usar como predeterminada',
+                value: 'predeterminada' as const,
+              },
+            ]),
+        {
+          description: current.alias ? `Ahora: ${current.alias}` : 'Ahora no tiene',
+          name: 'Cambiar el alias',
+          value: 'alias',
+        },
+        { description: 'Lo emitido no cambia', name: 'Eliminar', value: 'eliminar' },
+      ],
+      last,
     );
+
+    if (action === BACK) {
+      return;
+    }
+
+    last = action;
+
+    if (action === 'eliminar') {
+      if (await removeAccount(current)) {
+        return;
+      }
+
+      continue;
+    }
+
+    if (action === 'alias') {
+      await changeAlias(current);
+    } else {
+      showChange(
+        'Listo.',
+        withAccounts((service) => service.repairValue('cuenta', current.nombre)),
+      );
+    }
+
+    account = showSheet(current);
   }
 }
 
-/** La lista de cuentas y "Agregar una cuenta", hasta "Volver". Sin cuentas, lo dice y ofrece agregar una. */
-export async function runBankAccountsMenu(): Promise<void> {
-  let last: BankAccount | typeof ADD | undefined;
+/**
+ * "Elegir una cuenta": la lista con búsqueda; elegir una abre su ficha y, al volver, la lista de nuevo (con lo que
+ * haya cambiado). Sin cuentas, lo dice y ofrece agregar una.
+ */
+async function chooseAccount(): Promise<void> {
+  let marked: string | undefined;
 
   for (;;) {
     const { accounts, predeterminada } = readAccounts();
 
     if (accounts.length === 0) {
-      if (last !== undefined) {
+      if (marked !== undefined) {
         return;
       }
 
@@ -316,36 +368,56 @@ export async function runBankAccountsMenu(): Promise<void> {
         ),
       );
 
-      if (!(await confirm('¿Agregás una ahora?', 'Sí, agregar una cuenta', 'No, volver'))) {
-        return;
+      if (await confirm('¿Agregás una ahora?', 'Sí, agregar una cuenta', 'No, volver')) {
+        await addAccount();
       }
 
-      last = ADD;
-      await addAccount();
-      continue;
-    }
-
-    const choice = await chooseOne<BankAccount | typeof ADD | typeof BACK>(
-      'Cuentas bancarias',
-      [
-        ...accounts.map((account) => accountChoice(account, predeterminada)),
-        { description: 'CBU, alias y un nombre corto', name: 'Agregar una cuenta', value: ADD },
-      ],
-      last === ADD ? ADD : accounts.find((account) => account.cbu === (last as BankAccount | undefined)?.cbu),
-      { back: { label: withIcon('back', 'Volver'), value: BACK }, escapeValue: BACK, filter: true },
-    );
-
-    if (choice === BACK) {
       return;
     }
 
-    last = choice;
+    const chosen = await chooseFromFilterList('¿Qué cuenta?', accountRows(accounts, predeterminada), {
+      defaultValue: accounts.find((account) => account.cbu === marked),
+      help: ACCOUNTS_HELP,
+    });
 
-    if (choice === ADD) {
-      await addAccount();
-      continue;
+    if (chosen === BACK) {
+      return;
     }
 
-    await accountActions(choice, choice.cbu === predeterminada?.cbu);
+    marked = chosen.cbu;
+    await accountSheet(chosen);
+  }
+}
+
+/** "Cuentas bancarias": elegir una (ver, modificar, eliminar) o agregar una, hasta "Volver". */
+export async function runBankAccountsMenu(): Promise<void> {
+  let last: AccountsOption | undefined;
+
+  for (;;) {
+    const option = await chooseOne<AccountsOption | typeof BACK>(
+      '¿Qué querés hacer con tus cuentas?',
+      [
+        {
+          description: 'Para usarla como predeterminada, cambiarle el alias o eliminarla',
+          name: 'Elegir una cuenta',
+          value: 'elegir',
+        },
+        { description: 'CBU, alias y un nombre corto', name: 'Agregar una cuenta', value: 'agregar' },
+      ],
+      last,
+      { back: { label: withIcon('back', 'Volver'), value: BACK }, escapeValue: BACK },
+    );
+
+    if (option === BACK) {
+      return;
+    }
+
+    last = option;
+
+    if (option === 'agregar') {
+      await addAccount();
+    } else {
+      await chooseAccount();
+    }
   }
 }

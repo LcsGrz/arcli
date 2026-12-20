@@ -11,10 +11,11 @@ import { clientsFileOf, seedClientList } from '../../__tests__/clients-seed.fixt
 import { openConfigService } from '../../config-service';
 import { dataDirectory } from '../../data-directory';
 import { runConfigMenu } from '../config.flow';
-import { askTextStep, type Choice, chooseOne, chooseStep, confirm } from '../prompts';
+import { askTextStep, type Choice, chooseFromFilterList, chooseOne, chooseStep, confirm } from '../prompts';
 
 vi.mock('../prompts', () => ({
   askTextStep: vi.fn(),
+  chooseFromFilterList: vi.fn(),
   chooseOne: vi.fn(),
   chooseOrTypeStep: vi.fn(),
   chooseStep: vi.fn(),
@@ -23,8 +24,10 @@ vi.mock('../prompts', () => ({
 }));
 
 /**
- * "Cuentas bancarias" de Configuración (y "Cuenta bancaria" de "Modificar configuración", que abre la misma pantalla):
- * ver, agregar, elegir la predeterminada y eliminar, como `config agregar|establecer|eliminar cuenta`.
+ * "Cuentas bancarias" de Configuración (y "Cuenta bancaria" de "Modificar configuración", que abre la misma pantalla),
+ * como los clientes: un menú con "Elegir una cuenta" y "Agregar una cuenta", la lista de las guardadas y la ficha de
+ * la elegida, con sus acciones (elegir la predeterminada, cambiar el alias y eliminar), como `config agregar|
+ * establecer|eliminar cuenta`.
  */
 
 const CBU = '0110599520000012345678';
@@ -71,10 +74,13 @@ function pick(choices: Choices, name: string): never {
 
 /** Lo que se ve en la lista de cuentas, cada vez que se muestra. */
 let lists: string[][] = [];
+/** Lo que se ve en el menú de cuentas, cada vez que se muestra. */
+let menus: string[][] = [];
 
 /**
- * Entra a Configuración > Cuentas bancarias, elige en la lista cada una de `picks` (por el principio del nombre) y
- * vuelve. Una lista sin cuentas pregunta si se agrega una: eso lo responde `confirm`.
+ * Entra a Configuración > Cuentas bancarias y sigue `picks`: "Agregar una cuenta" en el menú, o el principio del nombre
+ * de una cuenta (el menú abre la lista y la lista la elige), o "Elegir una cuenta" para abrir la lista sin elegir. Sin más, vuelve. Las acciones de la ficha las responde
+ * `chooseStep` (por defecto, Volver) y una lista sin cuentas pregunta si se agrega una: eso lo responde `confirm`.
  */
 function openAccounts(...picks: string[]): void {
   vi.mocked(chooseOne).mockImplementation(async (message, choices, _default, options) => {
@@ -84,11 +90,25 @@ function openAccounts(...picks: string[]): void {
       ) as never;
     }
 
-    lists.push(names(choices as Choices));
+    menus.push(names(choices as Choices));
 
-    const next = picks.shift();
+    if (picks[0] === undefined) {
+      return options?.back?.value as never;
+    }
 
-    return next === undefined ? (options?.back?.value as never) : pick(choices as Choices, next);
+    if (picks[0] === 'Agregar una cuenta' || picks[0] === 'Elegir una cuenta') {
+      return pick(choices as Choices, picks.shift() as string);
+    }
+
+    return pick(choices as Choices, 'Elegir una cuenta');
+  });
+  vi.mocked(chooseFromFilterList).mockImplementation(async (_message, rows) => {
+    lists.push(rows.map((row) => stripAnsi(row.label)));
+
+    const next = picks[0] === 'Agregar una cuenta' || picks[0] === 'Elegir una cuenta' ? undefined : picks.shift();
+    const row = rows.find((candidate) => stripAnsi(candidate.label).startsWith(next ?? '\0'));
+
+    return row ? row.value : (BACK as never);
   });
 }
 
@@ -110,8 +130,11 @@ beforeEach(() => {
   vi.mocked(askTextStep).mockReset();
   vi.mocked(chooseOne).mockReset();
   vi.mocked(chooseStep).mockReset();
+  vi.mocked(chooseStep).mockResolvedValue(BACK);
+  vi.mocked(chooseFromFilterList).mockReset();
   vi.mocked(confirm).mockReset();
   lists = [];
+  menus = [];
   output = '';
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     output += String(chunk);
@@ -128,18 +151,55 @@ afterEach(() => {
 });
 
 describe('Configuración > Cuentas bancarias', () => {
-  it('lista las guardadas con la predeterminada marcada, y "Agregar una cuenta"', async () => {
+  it('el menú separa "Elegir una cuenta" de "Agregar una cuenta", como el de clientes', async () => {
     withConfig((service) => service.addAccount(OTHER_CBU, undefined, { nombre: 'nacion' }));
     openAccounts();
 
     await runConfigMenu();
 
-    const menu = vi.mocked(chooseOne).mock.calls[0]?.[1] as Choices;
+    const configMenu = vi.mocked(chooseOne).mock.calls[0]?.[1] as Choices;
 
-    expect(pick(menu, 'Cuentas bancarias')).toBe('cuentas');
-    expect(lists).toEqual([
-      [`cuenta-5678: ${CBU} (${ALIAS}) • predeterminada`, `nacion: ${OTHER_CBU}`, 'Agregar una cuenta'],
-    ]);
+    expect(pick(configMenu, 'Cuentas bancarias')).toBe('cuentas');
+    expect(vi.mocked(chooseOne).mock.calls[1]?.[0]).toBe('¿Qué querés hacer con tus cuentas?');
+    expect(menus).toEqual([['Elegir una cuenta', 'Agregar una cuenta']]);
+    expect(lists).toEqual([]);
+  });
+
+  it('"Elegir una cuenta" lista las guardadas con la predeterminada marcada, sin "Agregar"', async () => {
+    withConfig((service) => service.addAccount(OTHER_CBU, undefined, { nombre: 'nacion' }));
+    openAccounts('cuenta-5678');
+
+    await runConfigMenu();
+
+    expect(vi.mocked(chooseFromFilterList).mock.calls[0]?.[0]).toBe('¿Qué cuenta?');
+    expect(lists[0]).toEqual([`cuenta-5678: ${CBU} (${ALIAS}) • predeterminada`, `nacion: ${OTHER_CBU}`]);
+  });
+
+  it('la lista se busca por nombre, CBU y alias', async () => {
+    openAccounts('cuenta-5678');
+
+    await runConfigMenu();
+
+    const [row] = vi.mocked(chooseFromFilterList).mock.calls[0]?.[1] ?? [];
+
+    expect(row?.keywords).toBe(`cuenta-5678 ${CBU} ${ALIAS}`);
+  });
+
+  it('elegir una cuenta muestra su ficha con el CBU, el alias y si es la predeterminada', async () => {
+    withConfig((service) => service.addAccount(OTHER_CBU, undefined, { nombre: 'nacion' }));
+    openAccounts('nacion', 'cuenta-5678');
+
+    await runConfigMenu();
+
+    const text = shown();
+
+    expect(text).toContain('NACION');
+    expect(text).toContain(OTHER_CBU);
+    expect(text).toContain('CUENTA-5678');
+    expect(text).toMatch(/Alias\s+mi\.alias\.cbu/);
+    expect(text).toMatch(/Predeterminada\s+Sí/);
+    expect(text).toMatch(/Predeterminada\s+No/);
+    expect(text).not.toContain('GUARDADO');
   });
 
   it('agregar pide el CBU, el alias y el nombre (propone el automático), y no borra la anterior', async () => {
@@ -161,8 +221,8 @@ describe('Configuración > Cuentas bancarias', () => {
     });
     expect(shown()).toContain('Cuenta guardada. La predeterminada es cuenta-5678.');
     expect(shown()).not.toContain('arcli config');
-    // Al volver de agregar, la lista ya la trae.
-    expect(lists[1]).toContain(`nacion: ${OTHER_CBU}`);
+    // Al volver de agregar, el menú sigue (no se salió) y la lista ya la trae.
+    expect(menus).toHaveLength(2);
   });
 
   it('al agregar, Enter en el nombre deja el automático', async () => {
@@ -221,11 +281,13 @@ describe('Configuración > Cuentas bancarias', () => {
     expect(shown()).toContain('Listo. La predeterminada es nacion.');
     expect(shown()).not.toContain('sigue guardada');
     expect(lists[1]?.[1]).toBe(`nacion: ${OTHER_CBU} (otro.alias) • predeterminada`);
+    // La ficha se vuelve a mostrar con lo nuevo.
+    expect(shown().match(/Predeterminada\s+Sí/g)).toHaveLength(1);
   });
 
   it('"Cambiar el alias" propone el actual, lo cambia sin cambiar la predeterminada, y "-" lo borra', async () => {
     withConfig((service) => service.addAccount(OTHER_CBU, 'otro.alias', { nombre: 'nacion' }));
-    openAccounts('nacion', 'nacion');
+    openAccounts('nacion');
     vi.mocked(chooseStep).mockResolvedValueOnce('alias').mockResolvedValueOnce('alias');
     answerTexts('nuevo.alias', '-');
 
@@ -268,7 +330,6 @@ describe('Configuración > Cuentas bancarias', () => {
 
   it('la predeterminada no ofrece "Usar como predeterminada"', async () => {
     openAccounts('cuenta-5678');
-    vi.mocked(chooseStep).mockResolvedValueOnce(BACK);
 
     await runConfigMenu();
 
@@ -367,19 +428,47 @@ describe('Configuración > Cuentas bancarias', () => {
     expect(shown()).not.toContain('cuenta habitual');
   });
 
-  it('eliminar pide confirmación: "No" la deja', async () => {
+  it('eliminar pide confirmación con un panel de atención: "No" la deja', async () => {
     openAccounts('cuenta-5678');
     vi.mocked(chooseStep).mockResolvedValueOnce('eliminar');
     vi.mocked(confirm).mockResolvedValueOnce(false);
 
     await runConfigMenu();
 
+    expect(shown()).toContain('ELIMINAR CUENTA');
+    expect(vi.mocked(confirm).mock.calls[0]?.slice(0, 3)).toEqual(['¿La eliminamos?', 'Sí, eliminar', 'No, dejarla']);
     expect(saved()).toMatchObject({ aliasCbu: ALIAS, cbu: CBU });
+  });
+
+  it('eliminar una cuenta vuelve a la lista, ya sin ella', async () => {
+    withConfig((service) => service.addAccount(OTHER_CBU, undefined, { nombre: 'nacion' }));
+    openAccounts('nacion');
+    vi.mocked(chooseStep).mockResolvedValueOnce('eliminar');
+    vi.mocked(confirm).mockResolvedValueOnce(true);
+
+    await runConfigMenu();
+
+    expect(shown()).toContain('Cuenta eliminada. La predeterminada es cuenta-5678.');
+    // Sin pasar otra vez por la ficha de la eliminada.
+    expect(vi.mocked(chooseStep)).toHaveBeenCalledTimes(1);
+    expect(lists[1]).toEqual([`cuenta-5678: ${CBU} (${ALIAS}) • predeterminada`]);
+  });
+
+  it('eliminar la última cuenta vuelve al menú, sin lista vacía', async () => {
+    openAccounts('cuenta-5678');
+    vi.mocked(chooseStep).mockResolvedValueOnce('eliminar');
+    vi.mocked(confirm).mockResolvedValueOnce(true);
+
+    await runConfigMenu();
+
+    expect(shown()).toContain('Cuenta eliminada. No quedan cuentas guardadas.');
+    expect(lists).toHaveLength(1);
+    expect(menus).toHaveLength(2);
   });
 
   it('sin cuentas lo dice y ofrece agregar una; "No" vuelve sin preguntar nada', async () => {
     withConfig((service) => service.repairUnset('cuenta'));
-    openAccounts();
+    openAccounts('Elegir una cuenta');
     vi.mocked(confirm).mockResolvedValueOnce(false);
 
     await runConfigMenu();
@@ -396,7 +485,7 @@ describe('Configuración > Cuentas bancarias', () => {
       vi.unstubAllEnvs();
     });
     withConfig((service) => service.repairUnset('cuenta'));
-    openAccounts();
+    openAccounts('Elegir una cuenta');
     vi.mocked(confirm).mockResolvedValueOnce(false);
 
     await runConfigMenu();
@@ -408,7 +497,7 @@ describe('Configuración > Cuentas bancarias', () => {
 
   it('sin cuentas, la primera que se agrega es la predeterminada', async () => {
     withConfig((service) => service.repairUnset('cuenta'));
-    openAccounts();
+    openAccounts('Elegir una cuenta');
     vi.mocked(confirm).mockResolvedValueOnce(true);
     answerTexts(OTHER_CBU, '', '');
 
@@ -430,7 +519,7 @@ describe('Modificar configuración > Cuenta bancaria', () => {
         ) as never;
       }
 
-      lists.push(names(choices as Choices));
+      menus.push(names(choices as Choices));
 
       return options?.back?.value as never;
     });
@@ -444,7 +533,7 @@ describe('Modificar configuración > Cuenta bancaria', () => {
 
     await runConfigMenu();
 
-    expect(lists).toEqual([[`cuenta-5678: ${CBU} (${ALIAS}) • predeterminada`, 'Agregar una cuenta']]);
+    expect(menus).toEqual([['Elegir una cuenta', 'Agregar una cuenta']]);
     expect(askTextStep).not.toHaveBeenCalled();
   });
 
