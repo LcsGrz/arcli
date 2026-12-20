@@ -43,7 +43,7 @@ interface ExportOptionDefinition {
 
 const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
   {
-    description: 'importe total del comprobante, por ejemplo 15000 o "1.500,50"; con --item es opcional',
+    description: 'deprecado, usá --item: el total es la suma de los ítems (se saca en la 3.0.0)',
     flags: '-m, --monto <numero>',
     parser: amountOption('--monto'),
   },
@@ -145,7 +145,7 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
   },
   {
     description:
-      'ítem del comprobante: "codigo|descripcion|cantidad|precio|unidad". Repetible; el total es la suma y, con --monto, tienen que coincidir',
+      'ítem del comprobante: "codigo|descripcion|cantidad|precio|unidad" (código y unidad opcionales). Repetible; el total es la suma',
     flags: '--item <partes>',
     parser: repeatable<ExportItemInput>((value) => parseExportItemArgument(value)),
   },

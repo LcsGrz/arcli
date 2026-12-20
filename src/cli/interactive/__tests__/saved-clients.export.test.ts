@@ -232,7 +232,7 @@ describe('la E con un cliente del exterior guardado (CLIENTES-1 PR 4)', () => {
       }),
     );
     // P1 a: el cliente, sin el receptor expandido.
-    expect(printed()).toMatch(/arcli fe -m 1500 --cliente acme-us /);
+    expect(printed()).toMatch(/arcli fe --cliente acme-us /);
     expect(printed()).not.toMatch(/--receptor-nombre|--receptor-domicilio|--pais-destino|--id-impositivo/);
     expect((await emittedRecord(CAE))?.clienteId).toBe(client?.id);
     expect(client?.lastUsedAt).toBeDefined();
@@ -421,7 +421,7 @@ describe('"Emitir una factura a este cliente" con uno del exterior', () => {
     expect(gateway.authorize).toHaveBeenCalledWith(
       expect.objectContaining({ Cliente: 'ACME LLC', Dst_cmp: 212, Id_impositivo: '12-3456789' }),
     );
-    expect(printed()).toMatch(/arcli fe -m 1500 --cliente acme-us /);
+    expect(printed()).toMatch(/arcli fe --cliente acme-us /);
     expect((await emittedRecord(CAE))?.clienteId).toBe(client?.id);
   });
 });

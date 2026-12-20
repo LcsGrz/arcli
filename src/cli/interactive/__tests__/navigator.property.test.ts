@@ -39,7 +39,7 @@ import { runNoteFlow } from '../note.flow';
 import { runRepeatFlow } from '../repeat.flow';
 import type { InteractiveSession } from '../session';
 
-import { captured, comparableInput, parseWithProgram } from './equivalent-command.parse';
+import { asEquivalentItems, captured, comparableInput, parseWithProgram } from './equivalent-command.parse';
 import {
   createRandomAssistant,
   describeEvents,
@@ -608,7 +608,7 @@ async function assertEquivalentRoundtrip(run: Walk): Promise<void> {
       const plan = await loadExportCommandPlan(call.command, { voucherKind: call.exportKind }, findSavedClient);
 
       expect(comparableInput(plan.input, issuerCuit), `${line}${context(run)}`).toEqual(
-        comparableInput(shown.export.input, issuerCuit),
+        comparableInput(asEquivalentItems(shown.export.input), issuerCuit),
       );
 
       const resolved = await new ExportService({ clock: { now: () => NOW } }).resolve(

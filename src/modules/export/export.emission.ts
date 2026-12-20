@@ -53,7 +53,19 @@ export async function previewExport(options: PreviewExportOptions): Promise<Expo
 
   const preview = service.preview(resolved, runtime, warnings);
 
-  return { preview: input.savedClient ? { ...preview, savedClient: input.savedClient } : preview, resolved, warnings };
+  return { preview: withInputLinks(preview, input), resolved, warnings };
+}
+
+/** Lo de la entrada que va en el resultado tal cual: el cliente guardado y lo deprecado que se escribió. */
+function withInputLinks(
+  result: ExportExecutionResult,
+  input: Pick<ExportVoucherInput, 'deprecations' | 'savedClient'>,
+): ExportExecutionResult {
+  return {
+    ...result,
+    ...(input.savedClient ? { savedClient: input.savedClient } : {}),
+    ...(input.deprecations?.length ? { deprecations: input.deprecations } : {}),
+  };
 }
 
 export interface EmitExportOptions extends EmissionInterruption, Pick<ExportPreview, 'resolved' | 'warnings'> {
@@ -71,9 +83,9 @@ export interface EmitExportOptions extends EmissionInterruption, Pick<ExportPrev
    * La entrada con la respuesta a "¿Emitimos?", si hubo pregunta: tiene que pedir emitir. `savedClient`, el cliente
    * guardado (`--cliente`): va en el resultado, en lo guardado (`cliente_id`) y en el último uso. `saveClient`
    * (`--guardar-cliente`, CLIENTES-1 PR 5): con CAE, se guarda el receptor después de guardar el comprobante y se lo
-   * vincula, como en `emitBilling`.
+   * vincula, como en `emitBilling`. `deprecations`, lo deprecado que se escribió: va en el resultado.
    */
-  readonly input: Pick<ExportVoucherInput, 'emit' | 'saveClient' | 'savedClient'>;
+  readonly input: Pick<ExportVoucherInput, 'deprecations' | 'emit' | 'saveClient' | 'savedClient'>;
   /** Apenas ARCA responde. Tambien un rechazo. Ver `OnEmitted`. */
   readonly onEmitted?: OnEmitted<ExportExecutionResult>;
   /** La base de esta computadora (LIBRO-1), como en `emitBilling`: lo que tiene CAE se guarda por wsfex. */
@@ -110,7 +122,7 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
 
       const result = await service.execute({ beforeSending, gateway, resolved, runtime, warnings });
 
-      return input.savedClient ? { ...result, savedClient: input.savedClient } : result;
+      return withInputLinks(result, input);
     },
     interruption: options,
     items: [{ index: 1 }],

@@ -16,10 +16,9 @@ describe('resolveExportInput', () => {
 
     expect(
       // El nombre con la clave nueva: `cliente` con un nombre está deprecado y avisa (CLIENTES-1 PR 3).
-      resolve({ file: { fechaComprobante: 'hoy', items, montoTotal: 20, paisDestino: 203, receptorNombre: 'ACME' } }),
+      resolve({ file: { fechaComprobante: 'hoy', items, paisDestino: 203, receptorNombre: 'ACME' } }),
     ).toMatchObject({
       input: {
-        amount: 20,
         clientName: 'ACME',
         destinationCountry: '203',
         emit: false,

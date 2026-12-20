@@ -395,7 +395,7 @@ describe('--cuenta donde no va una cuenta: el mismo error que --cbu', () => {
 
   it('`factura e` la saltea con el mismo aviso que `--cbu`', async () => {
     const args = ['factura', 'e', '--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St'];
-    const withItem = [...args, '--pais-destino', '212', '-m', '1500', '--item', '001|Servicios|1|1500|unidad'];
+    const withItem = [...args, '--pais-destino', '212', '--item', '001|Servicios|1|1500|unidad'];
     const warnings = async (flag: readonly string[]) => {
       const before = profile.stdout.length;
 
@@ -412,7 +412,7 @@ describe('--cuenta donde no va una cuenta: el mismo error que --cbu', () => {
 
   it('en la E no existe, igual que `--cbu`', async () => {
     const args = ['fe', '--cliente', 'ACME LLC', '--domicilio-cliente', '123 Main St', '--pais-destino', '212'];
-    const withItem = [...args, '-m', '1500', '--item', '001|Servicios|1|1500|unidad'];
+    const withItem = [...args, '--item', '001|Servicios|1|1500|unidad'];
 
     expect(await runError([...withItem, '--cbu', GALICIA])).toMatchObject({
       error: expect.stringContaining('opción desconocida `--cbu`'),

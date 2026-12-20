@@ -319,7 +319,7 @@ describe('la E con los valores habituales del cliente del exterior', () => {
         Tipo_expo: 1,
       }),
     );
-    expect(lastCommand()).toMatch(/^arcli fe -m 1500 --cliente acme-us /);
+    expect(lastCommand()).toMatch(/^arcli fe --cliente acme-us /);
     // Solo lo cambiado a mano: lo habitual lo pone `--cliente`.
     expect(lastCommand()).not.toMatch(/--tipo-expo|--moneda|--idioma|--incoterm |--forma-pago/);
     // Criterio 5: pegado con la misma agenda, la misma solicitud.

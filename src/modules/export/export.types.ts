@@ -412,6 +412,11 @@ export interface ExportVoucherInput {
   readonly clientTaxId?: string;
   readonly commercialObservations?: string;
   readonly currencyCode?: string;
+  /**
+   * Lo escrito que se saca en la 3.0.0 (`--monto`, `montoTotal`): las frases van también en los avisos, y en el
+   * resultado salen en `deprecado` del `--json`.
+   */
+  readonly deprecations?: readonly string[];
   readonly description?: string;
   readonly destinationCountry?: string;
   readonly emit: boolean;
@@ -469,6 +474,8 @@ export interface ExportResponseSummary {
 }
 
 export interface ExportExecutionResult {
+  /** Las de la entrada (`ExportVoucherInput.deprecations`): suman a `deprecado` del `--json`. */
+  readonly deprecations?: readonly string[];
   readonly display: ExportDisplayInfo;
   readonly dryRun: boolean;
   readonly environment: 'produccion' | 'testing';

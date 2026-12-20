@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { serializeBillingResult } from '../../modules/billing/billing.serialize';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
-import { exportJsonInputWarnings, readExportJsonInput } from '../../modules/export/export.json-input';
+import { exportAmountDeprecations } from '../../modules/export/export.amount-deprecation';
+import { readExportJsonInput } from '../../modules/export/export.json-input';
 import { EXPORT_VOUCHER_KIND } from '../../modules/export/export.kinds';
 import { serializeExportResult } from '../../modules/export/export.serialize';
 import type { ExportExecutionResult } from '../../modules/export/export.types';
@@ -124,18 +125,22 @@ describe('detalles de los errores de ARCA', () => {
 });
 
 describe('monto en el JSON de --cargar de la factura E', () => {
-  it('acepta montoTotal sin aviso', () => {
+  it('acepta montoTotal con aviso: se saca en la 3.0.0 y el total sale de los ítems', () => {
     const input = readExportJsonInput({ montoTotal: 1500 });
 
     expect(input.montoTotal).toBe(1500);
-    expect(exportJsonInputWarnings(input)).toEqual([]);
+    expect(exportAmountDeprecations({ file: input, flags: {} }, undefined)).toEqual([
+      expect.stringContaining('"montoTotal"'),
+    ]);
   });
 
-  it('acepta monto con aviso', () => {
+  it('acepta monto con aviso, que sugiere items y no montoTotal', () => {
     const input = readExportJsonInput({ monto: 1500 });
 
     expect(input.monto).toBe(1500);
-    expect(exportJsonInputWarnings(input)).toEqual([expect.stringContaining('"montoTotal"')]);
+    expect(exportAmountDeprecations({ file: input, flags: {} }, undefined)).toEqual([
+      expect.stringContaining('"items"'),
+    ]);
   });
 
   it('rechaza las dos juntas', () => {

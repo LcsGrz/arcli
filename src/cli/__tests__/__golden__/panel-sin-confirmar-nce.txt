@@ -1,4 +1,4 @@
-$ arcli nce -m 500 --ar 1 --apv 4 --pv 4 --emitir
+$ arcli nce --item Según detalle|1|500 --ar 1 --apv 4 --pv 4 --emitir
 exit: 1
 --- stdout ---
 

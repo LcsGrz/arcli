@@ -84,7 +84,7 @@ arcli fc --cliente acme -m 15000 --cs
 La E pide el domicilio: si el cliente no lo tiene guardado, va por flag.
 
 ```bash
-arcli fe --cliente globex --receptor-domicilio "1 Main St, Springfield" -m 1500 --actividad 620100
+arcli fe --cliente globex --receptor-domicilio "1 Main St, Springfield" --item "Servicios|1|1500" --actividad 620100
 ```
 
 Con un cliente guardado, el comando equivalente del asistente usa `--cliente` y solo los flags de lo que cambiaste a mano (ver [En el asistente](#en-el-asistente)).

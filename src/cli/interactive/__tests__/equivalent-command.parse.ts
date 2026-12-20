@@ -9,6 +9,7 @@ import {
   DEFAULT_EXPORT_TYPE,
   DEFAULT_EXPORT_UNIT_CODE,
   type ExportItemInput,
+  type ExportVoucherInput,
 } from '../../../modules/export/export.types';
 import { createProgram } from '../../program';
 
@@ -127,7 +128,8 @@ export function comparableInput(input: object, issuerCuit: number): Record<strin
       ? { associatedVoucher: { cuit: String(issuerCuit), ...associated } }
       : {}),
     ...(typeof plain.currencyCode === 'string' ? { currencyCode: resolveBillingCurrencyCode(plain.currencyCode) } : {}),
-    ...('amount' in plain
+    // La E: con `--monto` deprecado, el comando equivalente lleva solo `--item`.
+    ...('amount' in plain || 'items' in plain
       ? {
           exportType: plain.exportType ?? (isExportNoteInput(plain) ? undefined : DEFAULT_EXPORT_TYPE),
           paymentTerms: plain.paymentTerms ?? (isExportNoteInput(plain) ? undefined : DEFAULT_EXPORT_PAYMENT_TERMS),
@@ -145,3 +147,16 @@ export function comparableInput(input: object, issuerCuit: number): Record<strin
 const isExportNoteInput = (input: Record<string, unknown>): boolean =>
   (input.voucherKind as { shortcut?: string } | undefined)?.shortcut !== undefined &&
   (input.voucherKind as { shortcut: string }).shortcut !== EXPORT_VOUCHER_KIND.shortcut;
+
+/**
+ * La entrada de la E como la lee su comando equivalente: sin `--monto` (deprecado hasta la 3.0.0), un `--item` por
+ * renglón y, en la forma rápida, un renglón con la descripción por el total. A ARCA le llega lo mismo (`payload`).
+ */
+export function asEquivalentItems({ amount, description, ...input }: ExportVoucherInput): ExportVoucherInput {
+  return {
+    ...input,
+    items: input.items?.length
+      ? input.items
+      : [{ description: description?.trim() || 'Según detalle', quantity: 1, unit: 7, unitPrice: amount ?? 0 }],
+  };
+}

@@ -644,14 +644,14 @@ WSFEX pide un certificado autorizado al servicio `wsfex`. ARCLI usa `exportacion
 
 **Obligatorio**
 
-- importe total: `--monto`, salvo con `--item`, donde el total es la suma de los ítems
+- ítems: uno o más `--item`; el total es su suma. `--monto` está deprecado y se saca en la 3.0.0: hasta entonces anda, con un aviso que dice qué `--item` usar
 - cliente y domicilio en el exterior: `--receptor-nombre`, `--receptor-domicilio`
 - país de destino: `--pais-destino`, por código (`203`) o por nombre (`Brasil`)
 
 Con un cliente del exterior guardado en [`arcli clientes`](clientes.md), `--cliente <alias>` completa nombre, domicilio, país, CUIT del país e ID impositivo; lo escrito en esos flags gana a lo guardado:
 
 ```bash
-arcli fe --cliente acme-us -m 1500 --actividad 620100 --previsualizar
+arcli fe --cliente acme-us --item "Servicios de consultoría|1|1500" --actividad 620100 --previsualizar
 ```
 
 Un cliente guardado con documento argentino no va en la `E` (se le factura con `fa`, `fb` o `fc`). En `nce`/`nde` sobre un comprobante asociado el receptor sale de ese comprobante, así que no llevan un cliente guardado; sin asociado (bienes u otros), sí, como en A, B y C. Como en A, B y C, lo escrito pisa lo guardado (flags > `--cargar` > cliente guardado > config): `receptorDomicilio`, `domicilioCliente` o `idImpositivo` en `--cargar` reemplazan ese dato del cliente. Un nombre propio en `--cargar` (`receptorNombre`, o `cliente` como nombre con `--cliente` en la línea) junto con un cliente guardado son dos receptores: `INPUT_VALIDATION_ERROR`; para cambiar el nombre del guardado, `--receptor-nombre`. Otro `--pais-destino` que el del cliente (por código o por nombre: se compara con la tabla de países de ARCA) descarta su CUIT del país y su ID impositivo.
@@ -665,7 +665,7 @@ Un cliente guardado con documento argentino no va en la `E` (se le factura con `
   publica un CUIT para ese país —Irlanda, Alemania, las zonas francas…—, la `E` va solo con `--id-impositivo`:
   ARCA pide uno de los dos, error 1580)
 - `--tipo-expo` (`1` bienes, `2` servicios, `4` otros; por defecto `2`)
-- el detalle, en una de dos formas ([lado a lado](exportacion.md#el-detalle-de-la-e-rápido-o-por-ítems)): rápida, sin `--item`, va un renglón con `--descripcion` (por defecto "Según detalle"), cantidad 1, unidad `unidades` y `--monto` como precio; detallada, un `--item` por renglón, y el total es su suma (con `--monto`, tienen que coincidir)
+- el detalle, en una de dos formas ([lado a lado](exportacion.md#el-detalle-de-la-e-rápido-o-por-ítems)): rápida (deprecada, se saca en la 3.0.0), sin `--item`, va un renglón con `--descripcion` (por defecto "Según detalle"), cantidad 1, unidad `unidades` y `--monto` como precio; detallada, un `--item` por renglón, y el total es su suma (con `--monto`, tienen que coincidir)
 - `--incoterm` y `--incoterms-desc`, `--idioma`, `--forma-pago` (por defecto `Transferencia Internacional`)
 - `--permiso` y `--permiso-existente` para permisos de embarque (solo con `--tipo-expo 1`; en `2` y `4` ARCA exige `Permiso_existente` vacío)
 - `--numero` y `--id-solicitud` si los querés fijar a mano (por defecto, los siguientes de WSFEX)
@@ -685,15 +685,15 @@ La factura `E` no lleva comprobantes asociados ni datos opcionales, así que `so
 #### Ejemplo mínimo funcional
 
 ```bash
-arcli fe --monto 1500 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 203 \
-  --actividad 620100
+arcli fe --item "Servicios de consultoría|1|1500" --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" \
+  --pais-destino 203 --actividad 620100
 ```
 
 Con los datos del receptor del exterior (CUIT del país, ID impositivo, razón social y domicilio), ítems, incoterm y
 salida JSON:
 
 ```bash
-arcli fe -m 1500 --receptor-nombre "ACME LLC" --id-impositivo "12-3456789" --receptor-domicilio "123 Main St" \
+arcli fe --receptor-nombre "ACME LLC" --id-impositivo "12-3456789" --receptor-domicilio "123 Main St" \
   --pais-destino 212 --cuit-pais 55000002126 --tipo-expo 1 --incoterm FOB --actividad 620100 \
   --item "001|Bienes varios|1|1500|unidad" --emitir --json
 ```
@@ -701,15 +701,15 @@ arcli fe -m 1500 --receptor-nombre "ACME LLC" --id-impositivo "12-3456789" --rec
 Cobrando en dólares, con la cotización de aduana de ARCA (sin `--cm`) y el pago en la misma moneda (`--misma-moneda`):
 
 ```bash
-arcli fe -m 1500 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212 \
-  --actividad 620100 --misma-moneda --previsualizar
+arcli fe --item "Servicios de consultoría|1|1500" --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" \
+  --pais-destino 212 --actividad 620100 --misma-moneda --previsualizar
 ```
 
 #### Resumen rápido de parámetros
 
 | Parámetro                         | Alias           | Tipo                                 | Requerido   | Cuándo usarlo                                                                                                                                                                                                           |
 | --------------------------------- | --------------- | ------------------------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--monto <numero>`                | `-m`            | `number`                             | Sí          | Siempre                                                                                                                                                                                                                 |
+| `--monto <numero>`                | `-m`            | `number`                             | No          | Deprecado, se saca en la 3.0.0: usá `--item`. Hasta entonces anda con un aviso; con `--item`, tiene que dar la suma                                                                                                     |
 | `--receptor-nombre <texto>`       | ninguno         | `string`                             | Sí          | Siempre: nombre o razón social del cliente del exterior, salvo con `--cliente`                                                                                                                                          |
 | `--receptor-domicilio <texto>`    | ninguno         | `string`                             | Sí          | Siempre, salvo con `--cliente`                                                                                                                                                                                          |
 | `--cliente <alias\|documento>`    | ninguno         | `string`                             | No          | Un cliente guardado del exterior: completa nombre, domicilio, país, CUIT del país e ID impositivo. Con un nombre, deprecado hasta la 3.0: `--receptor-nombre`                                                           |
@@ -720,7 +720,7 @@ arcli fe -m 1500 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St"
 | `--cuit-pais <numero>`            | ninguno         | `integer`                            | No          | CUIT del país del cliente; sin el flag sale de la tabla de ARCA, y si la tabla no trae el destino va solo `--id-impositivo` (1580)                                                                                      |
 | `--tipo-expo <1\|2\|4>`           | ninguno         | `1` bienes, `2` servicios, `4` otros | No          | Por defecto `2` (servicios)                                                                                                                                                                                             |
 | `--actividad <codigo>`            | ninguno         | `integer`                            | No          | Código de la tabla de WSFEX; por defecto `exportacion.actividad`. Sin ninguno, la `E` va sin actividad                                                                                                                  |
-| `--item <partes>`                 | ninguno         | `string` repetible                   | No          | `codigo\|descripcion\|cantidad\|precio\|unidad`; la suma debe dar `--monto`                                                                                                                                             |
+| `--item <partes>`                 | ninguno         | `string` repetible                   | Sí          | `codigo\|descripcion\|cantidad\|precio\|unidad`; el total es la suma de los ítems                                                                                                                                       |
 | `--incoterm <codigo>`             | ninguno         | `string`                             | Condicional | Obligatorio en bienes (`--tipo-expo 1`, error 1640). Por ejemplo `FOB`; se valida contra la tabla de ARCA                                                                                                               |
 | `--incoterms-desc <texto>`        | ninguno         | `string`                             | No          | Por defecto, la descripción de la tabla de ARCA. Solo con `--incoterm` (error 1641) y hasta 20 caracteres (1642)                                                                                                        |
 | `--idioma <codigo>`               | ninguno         | `integer`                            | No          | `1` español (por defecto), `2` inglés, `3` portugués                                                                                                                                                                    |
@@ -737,7 +737,7 @@ arcli fe -m 1500 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St"
 | `--misma-moneda`                  | ninguno         | `boolean`                            | No          | El pago se cancela en la misma moneda extranjera: manda `CanMisMonExt` en `S`                                                                                                                                           |
 | `--observaciones <texto>`         | ninguno         | `string`                             | No          | Observaciones del comprobante                                                                                                                                                                                           |
 | `--obs-comerciales <texto>`       | ninguno         | `string`                             | No          | Observaciones comerciales                                                                                                                                                                                               |
-| `--descripcion <texto>`           | ninguno         | `string`                             | No          | Solo sin `--item`: el renglón único (por defecto `Según detalle`); también va al PDF                                                                                                                                    |
+| `--descripcion <texto>`           | ninguno         | `string`                             | No          | Solo con `--monto`, sin `--item`: el renglón único (por defecto `Según detalle`); también va al PDF                                                                                                                     |
 | `--cargar <ruta>`                 | ninguno         | `string`                             | No          | Un objeto con un comprobante, no un lote                                                                                                                                                                                |
 
 Los flags globales (`--testing`, `--produccion`, `--json`, `--bruto`) y los de modo (`--previsualizar`, `--emitir`) funcionan igual que en el resto de los comprobantes.
@@ -760,7 +760,7 @@ arcli fe --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-
   --item "002|Soporte|2|250|unidades" --previsualizar
 ```
 
-Hay dos formas, y con las dos ARCA recibe al menos un ítem. La **rápida**, `-m` con `--descripcion`, manda un renglón por el total en unidades (código `7`). La **detallada**, un `--item` por renglón, no necesita `-m`: el total es la suma de los ítems, cada renglón redondeado a dos decimales. Si además pasás `-m`, tiene que dar lo mismo: WSFEX no controla que `Imp_total` coincida con los ítems, así que ARCLI lo valida antes de ir a ARCA y, si no coinciden, el comando corta con un error de validación (la regla 1610 del manual). Sin `-m` ni `--item` falta el monto. En `--cargar` es igual con `montoTotal` e `items`.
+Hay dos formas, y con las dos ARCA recibe al menos un ítem. La **rápida**, `-m` con `--descripcion`, manda un renglón por el total en unidades (código `7`); está deprecada y se saca en la 3.0.0: hasta entonces anda, con un aviso que sugiere el `--item` equivalente (`--item "<descripción>|1|<monto>"`). La **detallada**, un `--item` por renglón, no necesita `-m`: el total es la suma de los ítems, cada renglón redondeado a dos decimales. Si además pasás `-m`, tiene que dar lo mismo: WSFEX no controla que `Imp_total` coincida con los ítems, así que ARCLI lo valida antes de ir a ARCA y, si no coinciden, el comando corta con un error de validación (la regla 1610 del manual). Sin `-m` ni `--item` falta el monto. En `--cargar` es igual con `montoTotal` e `items`.
 
 #### Qué no aplica
 
@@ -787,17 +787,17 @@ El JSON de salida y el de `--cargar` están en [Entrada y salida](input-output.m
 
 `arcli nce` (`nota-credito e`, tipo ARCA `21`) y `arcli nde` (`nota-debito e`, tipo `20`) ajustan una Factura de exportación `E` ya emitida por WSFEX. Usan el mismo servicio, credenciales y flags que `fe`, más el comprobante asociado.
 
-Antes de armar la nota, ARCLI consulta el asociado en ARCA (`FEXGetCMP`) y toma de ahí lo que no venga por flag: cliente, domicilio, ID impositivo, país de destino, CUIT del país, tipo de exportación, moneda y cotización, idioma, incoterm, forma de pago y actividad. Por eso alcanza con el monto (o los `--item`, que lo dan con su suma) y el asociado (el número de la nota también sale de ARCA):
+Antes de armar la nota, ARCLI consulta el asociado en ARCA (`FEXGetCMP`) y toma de ahí lo que no venga por flag: cliente, domicilio, ID impositivo, país de destino, CUIT del país, tipo de exportación, moneda y cotización, idioma, incoterm, forma de pago y actividad. Por eso alcanza con los `--item` (el total es su suma; `-m`, deprecado, sigue andando hasta la 3.0.0) y el asociado (el número de la nota también sale de ARCA):
 
 ```bash
-arcli nce -m 500 --ar 1
+arcli nce --item "Ajuste de precio|1|500" --ar 1
 ```
 
 En bienes y otros (`--tipo-expo 1` o `4`) el asociado es opcional, por ejemplo para un descuento por volumen sobre varias facturas: sin `--ar` la nota no hereda nada y cliente, domicilio, país de destino y lo demás van por flag, como en `fe`. Se emite solo por comando: el asistente siempre pide el asociado. En servicios, ARCA lo exige (error 2047).
 
 ```bash
-arcli nce -m 300 --tipo-expo 1 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212 \
-  --incoterm FOB --actividad 620100 --descripcion "Descuento por volumen" --previsualizar
+arcli nce --item "Descuento por volumen|1|300" --tipo-expo 1 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" \
+  --pais-destino 212 --incoterm FOB --actividad 620100 --previsualizar
 ```
 
 #### Comprobante asociado
@@ -827,8 +827,8 @@ Las notas `E` no llevan fecha de pago (ARCA la rechaza, error 1673), `--misma-mo
 #### Ejemplos
 
 ```bash
-arcli nde -m 200 --ar 1 --apv 4 --item "001|Ajuste de precio|1|200|unidades" --previsualizar
-arcli nce -m 100 --ac nde --ar 1 --emitir --json
+arcli nde --ar 1 --apv 4 --item "001|Ajuste de precio|1|200|unidades" --previsualizar
+arcli nce --item "Ajuste|1|100" --ac nde --ar 1 --emitir --json
 ```
 
 El PDF se guarda como `nota-credito-e_<pv>-<numero>.pdf` o `nota-debito-e_<pv>-<numero>.pdf`, con el comprobante asociado.
