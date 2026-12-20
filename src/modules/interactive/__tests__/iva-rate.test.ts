@@ -5,8 +5,6 @@ import {
   describeIvaRateAmounts,
   explicitIvaRate,
   remainingIvaRateAmount,
-  totalAfterIvaRates,
-  totalBeforeIvaRates,
   totalMatchingIvaRateAmounts,
 } from '../iva-rate';
 
@@ -95,24 +93,5 @@ describe('totalMatchingIvaRateAmounts', () => {
         { amount: 0.2, rate: '10.5' },
       ]),
     ).toBe(0.3);
-  });
-});
-
-describe('totalAfterIvaRates and totalBeforeIvaRates', () => {
-  const update = { from: 2000, to: 1762.5 };
-
-  it('applies the update while the flow total is still the one it replaced', () => {
-    expect(totalAfterIvaRates(update, 2000)).toBe(1762.5);
-    expect(totalBeforeIvaRates(update, 1762.5)).toBe(2000);
-  });
-
-  it('leaves a total that was written again alone', () => {
-    expect(totalAfterIvaRates(update, 3000)).toBe(3000);
-    expect(totalBeforeIvaRates(update, 3000)).toBe(3000);
-  });
-
-  it('is the total as is without an update', () => {
-    expect(totalAfterIvaRates(undefined, 2000)).toBe(2000);
-    expect(totalBeforeIvaRates(undefined, undefined)).toBeUndefined();
   });
 });

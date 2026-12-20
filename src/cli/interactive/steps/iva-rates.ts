@@ -41,20 +41,16 @@ export interface IvaRateStepsDef<S> {
   readonly taxedTotal: (state: S) => TaxedTotal;
   readonly dependsOn?: readonly WizardDependency[];
   /**
-   * Con esto, si la suma de las alicuotas no coincide con el total se ofrece "Actualizar el monto total": escribe el
-   * total que queda (el nuevo, o el de antes si no se actualizo) junto a las alicuotas. Sin esto no se ofrece.
+   * Con esto, si la suma de las alicuotas no coincide con el total se ofrece "Usar $ X como monto total": deja una marca
+   * (`mark`, una distinta por vez; `undefined` la saca) y el `finalize` del flujo vuelve al monto con la suma propuesta
+   * (`totalProposal`). Sin esto no se ofrece.
    */
-  readonly setTotal?: (state: S, total: number) => Partial<S>;
+  readonly proposeTotal?: (state: S, mark: number | undefined) => Partial<S>;
   /**
    * Por que el total nuevo no se puede usar (por ejemplo, supera el tope de la nota), o `undefined`: la opcion de
-   * actualizarlo sale deshabilitada con ese motivo.
+   * usarlo sale deshabilitada con ese motivo.
    */
   readonly totalProblem?: (state: S, total: number) => string | undefined;
-  /**
-   * Si el flujo escribe el total en la respuesta de las alicuotas: la respuesta de antes sin la actualizacion del total
-   * si el monto cambio despues (otro monto escrito, que gana), o la misma. Las alicuotas se conservan.
-   */
-  readonly withoutStaleTotal?: (state: S, previous: Partial<S>) => Partial<S>;
   readonly skip?: (state: S) => boolean;
 }
 
@@ -63,6 +59,9 @@ interface Entry {
   readonly amount?: number;
   readonly rate: BillingIvaRate;
 }
+
+/** La marca de "Usar como monto total" que se dio por ultima vez: cada eleccion lleva la suya. */
+let lastProposal = 0;
 
 /** Hasta cuantas: una por tasa (la misma dos veces ARCA no la acepta, 10022). */
 const MAX_RATES = ivaRateChoices().length;
@@ -135,13 +134,9 @@ export function ivaRateSteps<S>(def: IvaRateStepsDef<S>): Array<WizardStep<S>> {
     // Como la lista: otra factura (en una nota) arranca con las suyas, no con las cargadas para la anterior.
     dependsOn: def.dependsOn,
     name: `${def.name}-varias`,
-    reapply: def.withoutStaleTotal ? (state, previous) => def.withoutStaleTotal!(state, previous) : undefined,
-    run: async (state, { failedState, previous: stored }) => {
-      const previous = stored && def.withoutStaleTotal ? def.withoutStaleTotal(state, stored) : stored;
+    run: async (state, { failedState, previous }) => {
       const loaded = (previous ? def.amounts.get(previous as S) : undefined) ?? def.amounts.get(state) ?? [];
-      // Con lo que ya se actualizo del total (el paso se vuelve a abrir con su respuesta de antes).
-      const asked = previous ? ({ ...state, ...previous } as S) : state;
-      const result = await askIvaRateAmounts(asked, def, loaded, failedState);
+      const result = await askIvaRateAmounts(state, def, loaded, failedState);
 
       if (result === BACK) {
         return BACK;
@@ -149,7 +144,7 @@ export function ivaRateSteps<S>(def: IvaRateStepsDef<S>): Array<WizardStep<S>> {
 
       return {
         ...def.amounts.set(result.amounts, state),
-        ...(def.setTotal && result.total !== undefined ? def.setTotal(asked, result.total) : {}),
+        ...(def.proposeTotal ? def.proposeTotal(state, result.propose ? ++lastProposal : undefined) : {}),
       };
     },
     skip: (state) => Boolean(def.skip?.(state)) || !several(state),
@@ -159,14 +154,14 @@ export function ivaRateSteps<S>(def: IvaRateStepsDef<S>): Array<WizardStep<S>> {
   return [list, amounts];
 }
 
-/** Lo que queda de cargar las alicuotas: cada una con su monto y el total del comprobante (el nuevo si se actualizo). */
+/** Lo que queda de cargar las alicuotas: cada una con su monto y si se eligio usar la suma como monto total. */
 interface LoadedIvaRates {
   readonly amounts: IvaRateAmounts;
-  readonly total: number | undefined;
+  readonly propose: boolean;
 }
 
 /** Lo que se elige en el resumen: seguir, agregar otra, modificar o borrar alicuotas, o actualizar el total. */
-type SummaryChoice = 'actualizar' | 'modificar' | boolean;
+type SummaryChoice = 'modificar' | 'usar' | boolean;
 
 /**
  * Las alicuotas una por una, desde el resumen si ya hay dos o mas cargadas. Devuelve las cargadas hasta la ultima que
@@ -183,14 +178,13 @@ async function askIvaRateAmounts<S>(
 ): Promise<Back | LoadedIvaRates> {
   let entries: Entry[] = [...loaded];
   const currency = def.currency(state);
-  // El total que se va a usar: el del flujo, o el que se actualizo con la suma en este paso.
   const exempt = failedState ? def.taxedTotal(failedState) : undefined;
   const base: TaxedTotal = {
     ...def.taxedTotal(state),
     ...(exempt ? { exemptAmount: exempt.exemptAmount, untaxedAmount: exempt.untaxedAmount } : {}),
   };
   const total = base.totalAmount;
-  const taxed = (): TaxedTotal => ({ ...base, totalAmount: total });
+  const taxed = (): TaxedTotal => base;
   // Con alicuotas cargadas (una o mas), arranca en el resumen.
   let index = entries.length >= 1 ? entries.length - 1 : 0;
   let question: Question = entries.length >= 1 ? 'more' : 'rate';
@@ -244,7 +238,7 @@ async function askIvaRateAmounts<S>(
     const shown = complete(entries.slice(0, index + 1));
     const missing = remainingIvaRateAmount(taxed(), shown) !== undefined;
     const full = index + 1 >= MAX_RATES;
-    const update = def.setTotal ? totalMatchingIvaRateAmounts(taxed(), shown) : undefined;
+    const update = def.proposeTotal ? totalMatchingIvaRateAmounts(taxed(), shown) : undefined;
     const more = await chooseStep<SummaryChoice>(
       `Van ${describeIvaRateAmounts(shown, currency)}. ¿Agregamos otra alícuota?`,
       [
@@ -259,15 +253,10 @@ async function askIvaRateAmounts<S>(
         ...(update === undefined
           ? []
           : [
-              actionChoice(
-                'check',
-                `Actualizar el monto total a ${formatMoneyLabel(update, currency)}`,
-                'actualizar' as const,
-                {
-                  description: `Hoy es ${formatMoneyLabel(total ?? 0, currency)}: lo cambia por la suma y sigue`,
-                  disabled: def.totalProblem?.(state, update) ?? false,
-                },
-              ),
+              actionChoice('check', `Usar ${formatMoneyLabel(update, currency)} como monto total`, 'usar' as const, {
+                description: `Lo confirmás en el monto (hoy es ${formatMoneyLabel(total ?? 0, currency)})`,
+                disabled: def.totalProblem?.(state, update) ?? false,
+              }),
             ]),
       ],
       missing && !full,
@@ -278,8 +267,8 @@ async function askIvaRateAmounts<S>(
       continue;
     }
 
-    if (more === 'actualizar') {
-      return { amounts: shown, total: update };
+    if (more === 'usar') {
+      return { amounts: shown, propose: true };
     }
 
     if (more === 'modificar') {
@@ -296,7 +285,7 @@ async function askIvaRateAmounts<S>(
     }
 
     if (!more) {
-      return { amounts: shown, total };
+      return { amounts: shown, propose: false };
     }
 
     index += 1;

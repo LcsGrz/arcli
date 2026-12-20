@@ -10,7 +10,6 @@ import {
   advancedInputFields,
   describeCurrency,
   describeServicePeriod,
-  splitAdvanced,
 } from '../../modules/interactive/billing-optionals';
 import {
   exportInvoiceChoice,
@@ -34,7 +33,7 @@ import {
   invoiceRuleScope,
   type InvoiceState,
 } from '../../modules/interactive/invoice-input';
-import { defaultIvaRate } from '../../modules/interactive/iva-rate';
+import { defaultIvaRate, totalProposal } from '../../modules/interactive/iva-rate';
 import { scopedRuleValidator } from '../../modules/interactive/rule-validator';
 import { foreignCurrencyOf, repeatCurrencyLock } from '../../modules/interactive/steps/currency';
 import { fieldLens, nestedLens } from '../../modules/interactive/steps/lens';
@@ -121,7 +120,6 @@ export function repeatSteps(
   const currencyLock = (state: RepeatState) => repeatCurrencyLock(state.original, state.sameAmount);
   const optionals = billingOptionalsGroup<RepeatState>({
     context: (state) => ({
-      answered: state.advanced,
       concept: state.concept ?? 'servicios',
       // El receptor sale del comprobante elegido: con otro, el documento del consumidor final escrito antes se olvida.
       consumer: invoiceConsumer(state, copiedFrom(state)),
@@ -150,8 +148,7 @@ export function repeatSteps(
     }),
     name: 'opcionales',
     read: (state) => state.advanced,
-    // Con "Actualizar el monto total" en las alícuotas, el total del flujo es el nuevo.
-    write: (advanced, state) => splitAdvanced(advanced, state.totalAmount, state.sameAmount === true),
+    write: (advanced) => ({ advanced }),
   });
 
   const pickVoucherKind: WizardStep<RepeatState> = {
@@ -463,7 +460,16 @@ export async function runRepeatFlow(session: InteractiveSession): Promise<void> 
     undefined,
     {
       confirm: emission.confirm,
-      finalize: retry.finalize(invoiceFinalize<RepeatState>(() => billingRuleEnv(session.runtime, new Date()))),
+      finalize: retry.finalize(
+        totalProposal(
+          (current: RepeatState) => ({
+            currency: current.advanced.currencyCode,
+            input: { ...current.advanced, totalAmount: current.totalAmount },
+            mark: current.advanced.useRatesTotal,
+          }),
+          invoiceFinalize<RepeatState>(() => billingRuleEnv(session.runtime, new Date())),
+        ),
+      ),
     },
   );
 

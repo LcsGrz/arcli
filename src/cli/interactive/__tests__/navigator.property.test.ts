@@ -699,15 +699,15 @@ function assertTypedValuesReachInput(flow: Flow, run: Walk): void {
   const path = finalPath(run.events, OPTIONALS);
 
   for (const [question, field, normalize] of TYPED_FIELDS[flow.family]) {
-    // "Actualizar el monto total" en las alícuotas cambia el escrito por lo gravado de las alícuotas más el exento y el
-    // no gravado (aunque después se vuelva atrás: la actualización sigue). Si en ningún momento se eligió
-    // "Actualizar", el total es siempre el escrito: nunca otro (un monto escrito después gana).
-    const updated = run.events.some(
-      (event) =>
-        event.kind === 'list' && /¿Agregamos otra alícuota\?/.test(event.message) && event.answer === 'actualizar',
+    // "Usar como monto total" en las alícuotas propone la suma en el monto, y lo que se escribe ahí gana. Solo si la
+    // última vez que se eligió es después del último monto escrito, el total puede ser otro: la suma más el exento y el
+    // no gravado. Si no, es siempre el escrito.
+    const lastUse = run.events.findLastIndex(
+      (event) => event.kind === 'list' && /¿Agregamos otra alícuota\?/.test(event.message) && event.answer === 'usar',
     );
+    const lastTyped = run.events.findLastIndex((event) => event.kind === 'text' && question.test(event.message));
 
-    if (field === 'totalAmount' && updated && Array.isArray(input.ivaRateAmounts)) {
+    if (field === 'totalAmount' && lastUse > lastTyped && Array.isArray(input.ivaRateAmounts)) {
       const typed = path.findLast((event) => event.kind === 'text' && question.test(event.message));
 
       if (typed?.kind === 'text' && typed.answer !== BACK && normalize(input.totalAmount) !== normalize(typed.answer)) {
@@ -718,7 +718,7 @@ function assertTypedValuesReachInput(flow: Flow, run: Walk): void {
         const expected =
           Math.round((sum + Number(input.exemptAmount ?? 0) + Number(input.untaxedAmount ?? 0)) * 100) / 100;
 
-        expect(input.totalAmount, `total actualizado = suma de las alícuotas${context(run)}`).toBe(expected);
+        expect(input.totalAmount, `total propuesto = suma de las alícuotas${context(run)}`).toBe(expected);
         continue;
       }
     }

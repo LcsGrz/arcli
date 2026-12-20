@@ -86,7 +86,7 @@
   · ✓ No, seguir
   > ✎ Sí, agregar otra alícuota
   · ✎ Modificar o borrar alícuotas — Elegí cuáles cambiar, sin volver a cargarlas todas
-  · ✓ Actualizar el monto total a $ 1.762,50 — Hoy es $ 1.889,50: lo cambia por la suma y sigue
+  · ✓ Usar $ 1.762,50 como monto total — Lo confirmás en el monto (hoy es $ 1.889,50)
   = ✎ Sí, agregar otra alícuota
 
 ? [lista] Alícuota 3:
@@ -102,7 +102,7 @@
   · ✓ No, seguir
   > ✎ Sí, agregar otra alícuota
   · ✎ Modificar o borrar alícuotas — Elegí cuáles cambiar, sin volver a cargarlas todas
-  · ✓ Actualizar el monto total a $ 1.762,50 — Hoy es $ 1.889,50: lo cambia por la suma y sigue
+  · ✓ Usar $ 1.762,50 como monto total — Lo confirmás en el monto (hoy es $ 1.889,50)
   = ✎ Sí, agregar otra alícuota
 
 ? [lista] Alícuota 3:

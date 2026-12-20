@@ -319,7 +319,7 @@ export interface ExportOptionalsStepDef<S> {
   readonly name: string;
   /** Los opcionales antes del paso: de ahi arranca cada respuesta y a eso vuelve lo desmarcado. */
   readonly read: (state: S) => ExportOptions;
-  readonly write: (options: ExportOptions, state: S) => Partial<S>;
+  readonly write: (options: ExportOptions) => Partial<S>;
   readonly context: (state: S) => Omit<ExportOptionalsContext, 'languageNames'>;
 }
 

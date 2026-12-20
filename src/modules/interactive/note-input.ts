@@ -75,11 +75,8 @@ export interface NoteState {
    * entera van esas) o las cargadas en "Alícuota de IVA" con "Varias alícuotas".
    */
   readonly ivaRateAmounts?: BillingCommandInput['ivaRateAmounts'];
-  /**
-   * El monto de la nota antes de "Actualizar el monto total" en las alicuotas: si el monto escrito ya no es ese, la
-   * actualizacion no vale. No es de la entrada.
-   */
-  readonly ivaTotalFrom?: number;
+  /** La marca de "Usar como monto total" en las alicuotas: la atiende `finalize`. No es de la entrada. */
+  readonly useRatesTotal?: number;
   /** Credito o debito: viene del menu principal. */
   readonly kind?: NoteKind;
   /**

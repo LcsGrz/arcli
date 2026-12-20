@@ -11,7 +11,6 @@ import {
   type BillingOptionalsContext,
 } from '../../modules/interactive/billing-optionals';
 import { completeDateInput } from '../../modules/interactive/date-input';
-import { totalAfterIvaRates, totalBeforeIvaRates } from '../../modules/interactive/iva-rate';
 import { optionalGroup } from '../../modules/interactive/optional-group';
 import { scopedRuleValidator } from '../../modules/interactive/rule-validator';
 import type { Lens } from '../../modules/interactive/steps/lens';
@@ -36,18 +35,11 @@ function billingRule(
   patch: (value: string) => Partial<BillingCommandInput>,
   validate: (value: string) => string | true,
 ): (value: string) => string | true {
-  // Con "Actualizar el monto total" en las alícuotas, las preguntas que siguen ya ven el total nuevo.
-  const totalAmount = context.totalLocked ? undefined : totalAfterIvaRates(current.totalUpdate, context.totalAmount);
-
   return scopedRuleValidator(
     BILLING_RULES,
     field,
     context.rules,
-    (value) => ({
-      ...advancedInputFields(current),
-      ...(totalAmount === undefined ? {} : { totalAmount }),
-      ...patch(value),
-    }),
+    (value) => ({ ...advancedInputFields(current), ...patch(value) }),
     validate,
   );
 }
@@ -89,21 +81,9 @@ const QUESTIONS: BillingOptionalQuestions = {
       message: () => 'Alícuota de IVA:',
       name: 'alicuota',
       rate: own('ivaRate'),
-      taxedTotal: (current) => ({
-        exemptAmount: current.exemptAmount ?? context.answered?.exemptAmount,
-        totalAmount: context.totalLocked
-          ? context.totalAmount
-          : totalAfterIvaRates(current.totalUpdate, context.totalAmount),
-        untaxedAmount: current.untaxedAmount ?? context.answered?.untaxedAmount,
-      }),
-      // Las alícuotas no escriben el total del flujo: dejan el de antes y el nuevo, y el flujo lo aplica (`splitAdvanced`).
-      setTotal: context.totalLocked
-        ? undefined
-        : (current, total) => {
-            const before = totalBeforeIvaRates(current.totalUpdate, context.totalAmount);
-
-            return { totalUpdate: before === undefined || before === total ? undefined : { from: before, to: total } };
-          },
+      taxedTotal: (current) => ({ ...current, totalAmount: context.totalAmount }),
+      // "Usar como monto total" deja la marca: el `finalize` del flujo vuelve al monto con la suma propuesta.
+      proposeTotal: context.totalLocked ? undefined : (_current, mark) => ({ useRatesTotal: mark }),
       // Las reglas del total (el tope del consumidor final, entre otras) con el total nuevo.
       totalProblem: (current, total) => {
         const problem = billingAmountValidator(context.rules)(amountInputText(total) ?? '');
@@ -243,7 +223,7 @@ export interface BillingOptionalsStepDef<S> {
   readonly name: string;
   /** Los opcionales antes del paso: de ahi arranca cada respuesta y a eso vuelve lo desmarcado. */
   readonly read: (state: S) => AdvancedOptions;
-  readonly write: (advanced: AdvancedOptions, state: S) => Partial<S>;
+  readonly write: (advanced: AdvancedOptions) => Partial<S>;
   readonly context: (state: S) => BillingOptionalsContext;
 }
 
@@ -254,8 +234,6 @@ export interface BillingOptionalsStepDef<S> {
 export function billingOptionalsGroup<S>(def: BillingOptionalsStepDef<S>): BillingOptionalsGroup<S> {
   return optionalsGroupDef({
     ...def,
-    // El exento respondido antes solo cuenta para "Actualizar el monto total" si sigue marcado.
-    stepContext: (context, marked) => (marked.includes('exento') ? context : { ...context, answered: undefined }),
     decorate: (choice) => (choice.value === 'consumidor' ? markIfNew(choice, 'datos-consumidor-final') : choice),
     options: BILLING_OPTIONALS,
     preselected: (context) => context.preselected ?? [],

@@ -7,6 +7,8 @@ import { sumIvaRateAmounts, taxedTotalOf } from '../billing/billing.rules';
 import type { BillingCommandInput, BillingIvaRate } from '../billing/billing.schemas';
 import type { ArcliConfig } from '../config/config.schemas';
 
+import type { WizardFinalize } from './wizard';
+
 type IvaRateConfig = Pick<ArcliConfig, 'alicuotaPorDefecto'>;
 
 /**
@@ -90,22 +92,42 @@ export function totalMatchingIvaRateAmounts(
         .toNumber();
 }
 
+/** Lo que `totalProposal` necesita saber del estado: la marca de "Usar como monto total" y lo que entra en la cuenta. */
+export interface TotalProposalSource {
+  readonly mark: number | undefined;
+  readonly currency: string | undefined;
+  readonly input: Pick<BillingCommandInput, 'exemptAmount' | 'untaxedAmount' | 'ivaRateAmounts'> & {
+    readonly totalAmount?: number;
+  };
+}
+
 /**
- * El total que cambiaron las alicuotas ("Actualizar el monto total"): el de antes y el nuevo. Se guarda junto a las
- * alicuotas, que no escriben el total del flujo: el flujo lo aplica (`totalAfterIvaRates`) mientras el total siga siendo
- * `from`; si se vuelve al monto y se escribe otro, ese gana.
+ * Cumple "Usar $ X como monto total" de las alicuotas: antes de las reglas, si hay una marca nueva, `finalize` vuelve al
+ * monto con la suma propuesta (con el exento y el no gravado ya contados). Cada marca se atiende una sola vez: si
+ * despues se escribe otro monto no se vuelve a proponer.
  */
-export interface IvaTotalUpdate {
-  readonly from: number;
-  readonly to: number;
-}
+export function totalProposal<S>(
+  source: (state: S) => TotalProposalSource,
+  inner: WizardFinalize<S>,
+): WizardFinalize<S> {
+  const delivered = new Set<number>();
 
-/** El total con la actualizacion de las alicuotas, si el total del flujo es todavia el de antes de actualizarlo. */
-export function totalAfterIvaRates(update: IvaTotalUpdate | undefined, total: number | undefined): number | undefined {
-  return update && total === update.from ? update.to : total;
-}
+  return (state) => {
+    const { mark, currency, input } = source(state);
 
-/** El total que tipeo quien emite, sin la actualizacion: si el del flujo ya es el nuevo, el de antes. */
-export function totalBeforeIvaRates(update: IvaTotalUpdate | undefined, total: number | undefined): number | undefined {
-  return update && total === update.to ? update.from : total;
+    if (mark !== undefined && !delivered.has(mark)) {
+      delivered.add(mark);
+      const total = totalMatchingIvaRateAmounts(input, input.ivaRateAmounts ?? []);
+
+      if (total !== undefined) {
+        return {
+          field: 'totalAmount',
+          message: `Usá ${formatMoneyLabel(total, currency)} como monto total: cierra con las alícuotas, el exento y el no gravado.`,
+          propose: { totalAmount: total } as unknown as Partial<S>,
+        };
+      }
+    }
+
+    return inner(state);
+  };
 }

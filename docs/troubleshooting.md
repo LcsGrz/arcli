@@ -325,7 +325,7 @@ arcli fc ayuda
 - **Severidad:** ocasional
 - **Síntoma:** `La suma de las alícuotas (...) no coincide con lo gravado del monto total (...)`.
 - **Causa:** con varias `--alicuota TASA:MONTO`, cada monto lleva el IVA incluido, y la suma más `--exento` y `--nogravado` tiene que dar `--monto`.
-- **Solución:** sacar `--monto` (el total se calcula solo) o corregir los montos. En el asistente, la misma pantalla de las alícuotas ofrece **Actualizar el monto total** (lo cambia por la suma) y **Modificar o borrar alícuotas**.
+- **Solución:** sacar `--monto` (el total se calcula solo) o corregir los montos. En el asistente, la misma pantalla de las alícuotas ofrece **Usar $ X como monto total** (te lleva al monto con la suma escrita para confirmarla) y **Modificar o borrar alícuotas**.
 - **Documentación relacionada:** [Varias alícuotas](validation-rules.md#varias-alícuotas-en-un-comprobante)
 
 ### Exento o no gravado mayor al total

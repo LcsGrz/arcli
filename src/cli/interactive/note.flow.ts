@@ -22,7 +22,7 @@ import {
   copyInvoiceReceiver,
   unsupportedDocumentNotice,
 } from '../../modules/interactive/invoice-copy';
-import { defaultIvaRate } from '../../modules/interactive/iva-rate';
+import { defaultIvaRate, totalProposal } from '../../modules/interactive/iva-rate';
 import { canChooseNoteCurrency, noteCurrencyChoices } from '../../modules/interactive/note-currency';
 import {
   asksOwnNoteData,
@@ -571,33 +571,15 @@ export function noteSteps(
         Boolean(state.invoiceKind && !discriminatesIva(state.invoiceKind.letter)) ||
         (!asksOwnNoteData(state) &&
           (Boolean(state.ivaRate) || (state.annulsTotal === true && Boolean(state.ivaRateAmounts?.length)))),
-      // "Actualizar el monto total": el de la nota es la suma. Es un monto distinto del de la factura, así que no la
-      // anula entera. Se recuerda el monto de antes: si se escribe otro, la actualización no vale (`withoutStaleTotal`).
-      setTotal: (state, totalAmount) => {
-        // Sin actualizar no escribe el monto: el que se escriba despues en el paso del monto gana siempre.
-        const from = state.ivaTotalFrom ?? state.totalAmount;
-
-        return totalAmount === from ? {} : { annulsTotal: false, ivaTotalFrom: from, totalAmount };
-      },
+      // "Usar como monto total": el de la nota es la suma, distinto del de la factura, así que no la anula entera.
+      proposeTotal: (_state, mark) =>
+        mark === undefined ? { useRatesTotal: undefined } : { annulsTotal: false, useRatesTotal: mark },
       taxedTotal: (state) => ({ ...advancedOf(state), totalAmount: state.totalAmount }),
       // El total nuevo no puede pasar el tope de la nota de crédito.
       totalProblem: (state, total) => {
         const problem = billingAmountValidator(rules(state), validateNoteAmount(state))(amountInputText(total) ?? '');
 
         return problem === true ? undefined : problem;
-      },
-      withoutStaleTotal: (state, previous) => {
-        if (previous.ivaTotalFrom === undefined || previous.ivaTotalFrom === state.totalAmount) {
-          return previous;
-        }
-
-        const kept = { ...previous };
-
-        delete kept.annulsTotal;
-        delete kept.ivaTotalFrom;
-        delete kept.totalAmount;
-
-        return kept;
       },
     }),
     {
@@ -684,7 +666,20 @@ export async function runNoteFlow(session: InteractiveSession, kind: NoteKind): 
     {
       confirm: emission.confirm,
       // Las reglas sobre la nota final: si una falla, vuelve a la pregunta que escribe el campo.
-      finalize: retry.finalize(noteFinalize((current) => noteRuleEnv(session, notePointOfSale(current, configured)))),
+      finalize: retry.finalize(
+        totalProposal(
+          (current: NoteState) => {
+            const advanced = current.advanced ?? initialAdvancedOptions(session.runtime.config);
+
+            return {
+              currency: noteCurrency(current, advanced).currencyCode,
+              input: { ...advanced, ivaRateAmounts: current.ivaRateAmounts, totalAmount: current.totalAmount },
+              mark: current.useRatesTotal,
+            };
+          },
+          noteFinalize((current) => noteRuleEnv(session, notePointOfSale(current, configured))),
+        ),
+      ),
     },
   );
 
