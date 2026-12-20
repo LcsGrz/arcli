@@ -158,6 +158,21 @@ describe('base de otro CUIT, entorno o programa (ARQ-12)', () => {
     });
   });
 
+  // El aviso es lo único que le dice a la persona de quién es la base: qué dato es distinto y cuál tiene.
+  it('el aviso dice qué dato es distinto y su valor', async () => {
+    const { store } = await movedTo(OTHER_CUIT, 'testing');
+
+    await expect(store.save(NEXT)).rejects.toThrow(`es de otra base (emisor_cuit: ${CUIT}).`);
+  });
+
+  it('un dato que la base no tiene aparece como "sin dato"', async () => {
+    const { store, target } = await movedTo(CUIT, 'produccion');
+
+    inspect(target, (database) => database.exec("DELETE FROM metadatos WHERE clave = 'entorno'"));
+
+    await expect(store.save(NEXT)).rejects.toThrow('es de otra base (entorno: sin dato).');
+  });
+
   it('una base de SQLite de otro programa (otro application_id) da mismatch y no se toca', async () => {
     const { dataDirectory, file } = await savedBase();
 
