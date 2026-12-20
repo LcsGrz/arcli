@@ -262,8 +262,12 @@ export function exportLookups(
       const numeros = [
         ...new Set([
           ...gaps,
-          ...(chains.back ? chainLookup(chains.back, 'back', facts.searched) : []),
-          ...(chains.forward ? chainLookup(chains.forward, 'forward', facts.searched, latest) : []),
+          ...(chains
+            ? [
+                ...chainLookup(chains.back, 'back', facts.searched),
+                ...chainLookup(chains.forward, 'forward', facts.searched, latest),
+              ]
+            : []),
         ]),
       ];
 
@@ -275,11 +279,12 @@ export function exportLookups(
 /**
  * Las dos cadenas de una E: hacia atrás desde el anterior al primero del mes y hacia adelante desde el siguiente al
  * último. Sin comprobantes en el mes, desde el último guardado antes del mes (o, sin ese, desde el primero después).
+ * Sin nada de eso, ninguna.
  */
 function exportChains(
   facts: SeriesFacts,
   reach: ExportReach,
-): { readonly back?: ChainEnd; readonly forward?: ChainEnd } {
+): { readonly back: ChainEnd; readonly forward: ChainEnd } | undefined {
   const first = facts.numbers[0];
   const last = facts.numbers.at(-1);
   const { next, previous } = facts.boundary ?? {};
@@ -297,7 +302,7 @@ function exportChains(
 
   return next
     ? { back: walkBack(facts.stored, next.numero - 1, reach), forward: walkForward(facts.stored, next.numero, reach) }
-    : {};
+    : undefined;
 }
 
 /**
@@ -515,14 +520,14 @@ function exportEdgesOf(
   const hasMonth = numbers.length > 0;
   const latest = lastNumber !== undefined && isAfterLastEmission(lastNumber) ? lastNumber.numero : undefined;
 
-  if (!chains.back && !chains.forward) {
+  if (!chains) {
     // Solo un último de ARCA: confirma un mes sin comprobantes si dice que no hubo ninguno.
     return latest === 0 ? [] : [{ ...series, comando: recentCommand(series), lado: 'mes' }];
   }
 
   const edges: VatBookEdge[] = [];
 
-  if (chains.back?.kind === 'missing') {
+  if (chains.back.kind === 'missing') {
     edges.push({
       ...series,
       comando: consultCommand(tipo, chains.back.numero, puntoVenta),
@@ -535,9 +540,9 @@ function exportEdgesOf(
 
   // Lo guardado llega hasta forward.numero - 1: ARCA tiene que decir justo ese. Uno menor (una homologación reiniciada
   // en testing) no confirma nada, y sin uno, hay que preguntarlo.
-  if (forward?.kind === 'missing' && (latest === undefined || latest < forward.numero - 1)) {
+  if (forward.kind === 'missing' && (latest === undefined || latest < forward.numero - 1)) {
     edges.push({ ...series, comando: recentCommand(series), lado });
-  } else if (forward?.kind === 'missing' && latest !== undefined && latest >= forward.numero) {
+  } else if (forward.kind === 'missing' && latest !== undefined && latest >= forward.numero) {
     // ARCA dijo un último más allá de lo guardado: hay que traer de ahí en adelante.
     const shortcut = vatBookShortcut(tipo);
 
