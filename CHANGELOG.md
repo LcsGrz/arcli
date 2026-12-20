@@ -103,6 +103,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Salida:** ya no se ven "Cotización 1" sin cotización, "iVA liberado", fechas de baja sin formato ni USD en una E en euros (#489).
 - **Salida:** el spinner mira stderr, donde escribe: se ve con `| jq` y no deja líneas en un `2> archivo` (#490).
 - **Instalación:** el autocompletado ofrece `fe`, `nde` y `nce`, en `--ac` solo lo que la nota puede asociar, y `completado instalar` anda con la config rota (#490).
+- **Consultas:** en `arcli libro-iva`, el aviso de una factura E desordenada muestra el par correcto cuando el comprobante de afuera tiene fecha del mes siguiente (#507).
+- **Facturas:** en la C, el aviso de la alícuota habitual inválida nombra al cliente sin alias por su documento, no por su id interno (#507).
 
 <details><summary>Detalle</summary>
 
@@ -137,6 +139,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Datos mal mostrados.** El detalle de una A, B o C en otra moneda sin cotización ya no muestra "Cotización 1": la fila no va. Un cliente guardado IVA liberado o IVA no alcanzado ya no sale como "iVA". En `arcli parametros puntos-venta`, un punto dado de baja muestra la fecha como 01/03/2025; el `--json` no cambia. En una factura E en euros, el error de ítems que no suman el monto dice EUR, no USD. Si la base de comprobantes faltaba y se repuso, el aviso dice que no estaba en vez de "dañada" y no nombra una apartada vieja. `arcli factura x` muestra las letras entre backticks, y el aviso del último uso de un cliente sin alias ya no muestra su id.
 
 **Autocompletado y bordes de la CLI.** `ultimos` y `consultar` completan `fe`, `nde` y `nce` (`constatar` sigue sin la E), y `--ac` ofrece solo los comprobantes que esa nota puede asociar, también con la letra en mayúscula. `arcli completado instalar` ya no lee la config. El spinner se anima solo si stderr es una terminal.
+
+**Factura E desordenada en el Libro IVA.** Si en noviembre estaban la 20 y la 22 de una factura E, y la 21 tenía fecha 1 de diciembre, el aviso de numeración desordenada mostraba la 20 y la 21, que están en orden. Ahora muestra la 21 y la 22.
+
+**Alícuota habitual en la C.** Al facturar C a un cliente guardado sin alias con una alícuota habitual, el aviso decía `del cliente "<id>"`. Ahora usa el documento, como los demás mensajes de clientes.
 
 </details>
 
