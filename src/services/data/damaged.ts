@@ -93,7 +93,7 @@ export function buildFromCopy(
  * La base que va a reponer la que falta o está dañada, armada en un temporal: desde `preferred` si sirve (la
  * reemplazada de un restaurar que se cortó, que era la sana), o desde la copia más nueva que sea sana y de esta base
  * (una dañada, de otra base o de un ARCLI más nuevo se saltea, sin tocarla) o, sin ninguna, vacía. Un error al armarla
- * (sin lugar en el disco) sale: no se repone con una vacía por eso.
+ * (sin lugar en el disco) sale: no se repone con una vacía por eso. Con `rebuildEmpty` (pendientes.db), siempre vacía.
  */
 function buildReplacement(
   driver: SqliteDriver,
@@ -102,10 +102,9 @@ function buildReplacement(
   datos: Record<string, string>,
   preferred?: string,
 ): { readonly temporary: string; readonly restoredFrom?: string } {
-  const candidates = [
-    ...(preferred === undefined ? [] : [preferred]),
-    ...listBackupFiles(spec.backups).map(({ path }) => path),
-  ];
+  const candidates = spec.rebuildEmpty
+    ? []
+    : [...(preferred === undefined ? [] : [preferred]), ...listBackupFiles(spec.backups).map(({ path }) => path)];
 
   for (const path of candidates) {
     let source: SqliteConnection;

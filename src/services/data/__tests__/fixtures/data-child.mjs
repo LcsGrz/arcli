@@ -92,7 +92,60 @@ const migration = (hang) => ({
   },
 });
 
+async function openPending() {
+  const { openSqlitePendingStore } = await importDist('index.js');
+
+  return openSqlitePendingStore({
+    clock: { now: () => new Date() },
+    cuit: CUIT,
+    dataDirectory: target,
+    environment: 'testing',
+    version: '9.9.9-test',
+  });
+}
+
+/** La solicitud de una Factura C, con ese número. */
+const request = (numero) => ({
+  CantReg: 1,
+  CbteDesde: numero,
+  CbteFch: '20261126',
+  CbteHasta: numero,
+  CbteTipo: 11,
+  ImpTotal: 100,
+  MonId: 'PES',
+  PtoVta: 2,
+});
+
 const modes = {
+  /** tomar <carpeta> <id> <número>: toma ese pendiente, que nunca se mandó, y dice qué le contestó. */
+  async tomar() {
+    const [id, numero] = args;
+    const store = await openPending();
+
+    waitForBarrier();
+
+    try {
+      say({ kind: (await store.take({ id, intento: 0 }, request(Number(numero)))).kind });
+    } catch (error) {
+      say({ error: describeError(error) });
+    }
+  },
+
+  /** por-mandar <carpeta>: guarda una emisión, dice su id apenas vuelve y se queda como esperando a ARCA (lo matan). */
+  async 'por-mandar'() {
+    const { id } = await (await openPending()).create({
+      entrada: { montoTotal: 100 },
+      origen: 'emision',
+      puntoVenta: 2,
+      servicio: 'wsfe',
+      solicitud: request(41),
+      tipo: 11,
+    });
+
+    say(id);
+    sleep(120_000);
+  },
+
   /** guardar <carpeta> <desde> <cantidad> [espera ms]: guarda de a uno y dice cuántos y qué errores. */
   async guardar() {
     const [from, count, busyTimeoutMs] = args.map(Number);
