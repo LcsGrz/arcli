@@ -1,5 +1,6 @@
 import { defined } from '../../lib/objects/defined';
 import type { NewPending } from '../pending/pending-store';
+import { isoDate } from '../vouchers/voucher-record.values';
 
 import type { ExportJsonInput } from './export.json-input';
 import {
@@ -90,7 +91,11 @@ export function pendingFromExport(input: ExportVoucherInput, resolved: ResolvedE
   return {
     atajo: voucherKind.shortcut,
     // El nombre y el domicilio del receptor ya van en la solicitud.
-    contexto: defined({ clienteId: input.savedClient?.id, paisNombre: display.countryName }),
+    contexto: defined({
+      asociadoFecha: isoDate(display.associatedVoucher?.date),
+      clienteId: input.savedClient?.id,
+      paisNombre: display.countryName,
+    }),
     entrada: exportJsonInputFrom(input, payload),
     origen: 'emision',
     puntoVenta: payload.Punto_vta,

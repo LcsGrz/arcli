@@ -16,6 +16,10 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { billingRequest, emissionPending } from '../../../modules/pending/__tests__/pending-store.fixtures';
+import { wsfeRow } from '../../../modules/pending/__tests__/voucher-match.fixtures';
+import type { StoredPending } from '../../../modules/pending/pending-store';
+import { SENDING_EXPIRES_MS } from '../../../modules/pending/pending-times';
 import { openSqlitePendingStore } from '../../../services/data';
 import { ARCA_HOSTS, type ArcaServer, PROXY_VARIABLES, startArcaServer } from '../../../testing/arca-server';
 import { pendingDatabaseFile, type PendingRow, readPendingRows } from '../../../testing/pending-database';
@@ -587,4 +591,151 @@ describe('si no se puede guardar', () => {
       expect(plain(stderr)).toMatch(/antes de (mandar|enviar)/i);
     },
   );
+});
+
+describe('arcli pendientes descartar, con otro ARCLI trabajando a la vez', () => {
+  /** La cola como la vería otro ARCLI `agoMs` atrás. */
+  const queue = (agoMs = 0) =>
+    openSqlitePendingStore({
+      clock: { now: () => new Date(Date.now() - agoMs) },
+      ...location(),
+      environment: 'testing',
+      onRecovered: () => undefined,
+      onTablesRestored: () => undefined,
+      version: '0.0.0-test',
+    });
+  /** Más que el máximo que un envío puede tardar en llegar, sin esperarlo. */
+  const LONG_AGO = SENDING_EXPIRES_MS + MINUTE;
+
+  /** Una venta que se mandó hace rato sin respuesta y cuyo número ya se vio libre. */
+  async function oldUncertain(): Promise<StoredPending> {
+    const store = queue(LONG_AGO);
+    const pending = await store.create(emissionPending());
+
+    await store.record(pending, { error: { texto: 'socket hang up' }, hecho: 'sin-respuesta' });
+    await store.record(pending, { hecho: 'numero-libre' });
+
+    return pending;
+  }
+
+  const startDiscard = (id: string) => start(['pendientes', 'descartar', id, '--confirmar', '--json']);
+
+  async function resultOf({ closed }: ReturnType<typeof start>) {
+    const { code, stderr, stdout } = await closed;
+
+    expect(stderr, 'falta el comando').not.toMatch(/comando desconocido|sobran argumentos|opción desconocida/);
+
+    const { resultados } = JSON.parse(stdout) as {
+      readonly resultados: ReadonlyArray<{ readonly cae: string | null; readonly resultado: string }>;
+    };
+
+    return { code, ...resultados[0]! };
+  }
+
+  /** La promesa, cuando ARCA recibió `times` consultas de un número, que contesta a los `answersMs`. */
+  const holdQueries = (times: number, answersMs: number) =>
+    new Promise<void>((received) => {
+      server.respond((name, call) => {
+        if (name !== 'FECompConsultar') {
+          return undefined;
+        }
+
+        if (call === times) {
+          received();
+        }
+
+        return answersMs;
+      });
+    });
+
+  it.each(FAMILIES)(
+    '$name: mientras otro espera la respuesta de ARCA no se descarta, y la venta termina con su CAE',
+    async (family) => {
+      const ANSWERS_MS = 12_000;
+      const received = new Promise<void>((resolveReceived) => {
+        server.respond((name) => {
+          if (name !== family.operation) {
+            return undefined;
+          }
+
+          resolveReceived();
+
+          return ANSWERS_MS;
+        });
+      });
+      const emission = start(family.args);
+
+      await received;
+
+      const id = rows()[0]!.id;
+
+      expect(await resultOf(startDiscard(id))).toMatchObject({ cae: null, code: 1, resultado: 'sin-descartar' });
+      // Sigue esperando: si no, no se probó nada.
+      expect(emission.child.exitCode).toBeNull();
+      expect(rows()).toMatchObject([{ estado: 'enviando' }]);
+
+      expect((await emission.closed).code).toBe(0);
+      expect(rows()).toMatchObject([{ cae: '75123456789012', estado: 'emitido' }]);
+      expect(await resultOf(startDiscard(id))).toMatchObject({
+        cae: '75123456789012',
+        code: 0,
+        resultado: 'ya-emitido',
+      });
+      expect(server.count(family.operation)).toBe(1);
+    },
+  );
+
+  it('si otro lo vuelve a mandar mientras se consulta, no se descarta', async () => {
+    const pending = await oldUncertain();
+    const asked = holdQueries(1, 2000);
+    const discarding = startDiscard(pending.id);
+
+    await Promise.race([asked, discarding.closed]);
+    // Recién ahora sale de nuevo: ARCA contesta que el número está libre, pero la solicitud está viajando.
+    await queue().take(pending, pending.solicitud!);
+
+    expect(await resultOf(discarding)).toMatchObject({ code: 1, resultado: 'sin-descartar' });
+    expect(rows()).toMatchObject([{ estado: 'enviando', intento: 2 }]);
+  });
+
+  it('dos a la vez: lo descarta uno solo, y el otro lo dice', async () => {
+    const { id } = await oldUncertain();
+    const asked = holdQueries(2, 2000);
+    const both = [startDiscard(id), startDiscard(id)];
+
+    await Promise.race([asked, ...both.map(({ closed }) => closed)]);
+
+    const results = await Promise.all(both.map(resultOf));
+
+    expect(results.map(({ resultado }) => resultado).sort()).toEqual(['descartado', 'sin-descartar']);
+    expect(results.map(({ code }) => code).sort()).toEqual([0, 1]);
+    expect(rows()).toMatchObject([{ estado: 'descartado', motivo: 'persona' }]);
+  });
+
+  it('está en ARCA y el proceso muere antes de guardar el comprobante: sigue en la cola y se recupera', async () => {
+    const OTHER_CAE = '75123456789043';
+
+    // Crea las bases.
+    expect((await start(FAMILIES[0].args).closed).code).toBe(0);
+
+    const { id } = await oldUncertain();
+    const request = billingRequest();
+
+    server.keep('FECAESolicitar', request.CbteDesde, { ...wsfeRow(request), CodAutorizacion: OTHER_CAE });
+
+    const release = await holdPendings(file('datos', CUIT, 'testing', 'comprobantes.db'));
+    const asked = holdQueries(1, 0);
+    const { child, closed } = startDiscard(id);
+
+    await Promise.race([asked, closed]);
+    // Ya contestó la consulta: espera `comprobantes.db`.
+    await pause(2000);
+    child.kill('SIGKILL');
+    await closed;
+    await release();
+
+    expect(rows()[1]).toMatchObject({ cae: null, estado: 'sin-confirmar', id });
+    expect(await resultOf(startDiscard(id))).toMatchObject({ cae: OTHER_CAE, code: 0, resultado: 'ya-emitido' });
+    expect(rows()[1]).toMatchObject({ cae: OTHER_CAE, estado: 'emitido' });
+  });
 });

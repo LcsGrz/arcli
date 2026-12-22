@@ -60,6 +60,8 @@ interface PendingFinding extends PendingFindingInput {
 
 /** Lo que ARCA no tiene y hace falta para guardar el comprobante emitido y mostrarlo. */
 interface PendingContext {
+  /** E: la fecha del asociado que dio ARCA (`YYYY-MM-DD`), que se imprime. La de la entrada, si se escribió, no se usa. */
+  readonly asociadoFecha?: string;
   readonly clienteId?: string;
   readonly condicionVenta?: string;
   readonly descripcion?: string;
@@ -191,12 +193,19 @@ export type PendingEvent =
   /**
    * La persona lo descartó. Uno sin confirmar, solo si antes se vio su número libre: si no, puede estar emitido. Haberlo
    * visto (`verificadoEl`) no vence, así que quien llama consulta el número en el momento, antes de descartar.
+   *
+   * Con `visto`, lo que se le mostró, vale solo si sigue igual (si no, `taken-by-other`): otro ARCLI puede haber visto que
+   * está emitido sin subir el intento.
    */
-  | { readonly hecho: 'descartado' };
+  | { readonly hecho: 'descartado'; readonly visto?: SeenPending };
+
+/** Lo que decide si se puede descartar, como se le mostró a la persona. */
+export type SeenPending = Pick<StoredPending, 'estado' | 'hallazgo' | 'motivo'>;
 
 /**
  * - `done`: cambió; `pending` es como quedó.
- * - `taken-by-other`: ya no está en el intento que se leyó (otro ARCLI lo tomó). No cambió nada y no hay que mandarlo.
+ * - `taken-by-other`: ya no está en el intento que se leyó (otro ARCLI lo tomó) o, al descartarlo, como se mostró. No
+ *   cambió nada y no hay que mandarlo.
  * - `not-allowed`: ese cambio no vale desde su estado. No cambió nada.
  * - `cae-of-other-pending`: ese CAE ya es de otro pendiente. No cambió nada. El otro puede ser una venta igual o esta misma,
  *   que la persona volvió a cargar después del corte, así que decide ella: venga de `respuesta` o de `consulta`, quien
@@ -237,6 +246,8 @@ export interface PendingStore {
   /** Lo que contestaría `record` en este momento, sin cambiar nada: después puede contestar otra cosa. */
   check(ref: PendingRef, event: PendingEvent): Promise<PendingOutcome['kind']>;
   find(id: string): Promise<StoredPending | undefined>;
+  /** Todos los que tienen un id que empieza con `start`, también los cerrados. */
+  findByStart(start: string): Promise<readonly StoredPending[]>;
   /** Los que se ven en la cola: `sin-enviar`, `sin-confirmar` y `a-revisar`, del más viejo al más nuevo. */
   list(): Promise<readonly StoredPending[]>;
   /**

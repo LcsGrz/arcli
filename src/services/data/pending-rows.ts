@@ -111,6 +111,13 @@ export function findPending(connection: SqliteConnection, id: string): StoredPen
   return row === undefined ? undefined : decodeRow(row);
 }
 
+/** Con `substr` y no `LIKE`: `%` y `_` no son comodines. */
+export function readPendingsByStart(connection: SqliteConnection, start: string): readonly StoredPending[] {
+  return connection
+    .all(`SELECT ${COLUMN_NAMES.join(', ')} FROM pendientes WHERE substr(id, 1, length(:start)) = :start`, { start })
+    .map(decodeRow);
+}
+
 /** Los otros que pueden tener el mismo comprobante que `pending`: con ese CAE, o con su tipo, punto de venta y número. */
 export function readRivals(
   connection: SqliteConnection,

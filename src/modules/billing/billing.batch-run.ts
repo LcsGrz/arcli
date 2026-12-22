@@ -249,7 +249,9 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
       return check.confirmed;
     }
 
-    throw new EmissionUncertainError({ ...voucher, cause, finding: check.finding, pendingId: queued?.id() });
+    const pendingId = queued && (queued.id() ?? false);
+
+    throw new EmissionUncertainError({ ...voucher, cause, finding: check.finding, pendingId });
   }
 
   for (const [position, item] of items.entries()) {

@@ -8,15 +8,24 @@ export class AppError extends Error {
   public readonly details?: Record<string, unknown>;
   /** Que hacer ahora; sale como "Sugerencia" en texto y `sugerencia` en JSON. */
   public readonly suggestion?: string;
+  /** Algo mas para quien lo lee en la pantalla, despues de la sugerencia. No sale en el JSON. */
+  public readonly screenNote?: string;
 
   public constructor(
     message: string,
-    options: { cause?: unknown; code: ErrorCode; details?: Record<string, unknown>; suggestion?: string },
+    options: {
+      cause?: unknown;
+      code: ErrorCode;
+      details?: Record<string, unknown>;
+      screenNote?: string;
+      suggestion?: string;
+    },
   ) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause });
     this.name = 'AppError';
     this.code = options.code;
     this.details = options.details;
+    this.screenNote = options.screenNote;
     this.suggestion = options.suggestion;
   }
 }

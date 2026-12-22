@@ -390,11 +390,17 @@ describe('el lote cortado dice qué hacer, igual en el panel y en el JSON (REV-4
     expect((await jsonError(steps)).sugerencia).toBe(suggestion);
   });
 
+  // El panel suma dónde quedó el que no se pudo confirmar; el JSON ya lo dice en `detalles.pendiente`.
+  const QUEUED =
+    ' Quedó entre los comprobantes pendientes de esta computadora: los ves con `arcli pendientes --testing`.';
+
   it.each(SUGGESTIONS)('sugerencia del panel, %s', async (_name, steps, suggestion) => {
     await runBatch(steps);
 
     // Entera: lo que sigue al título de la sugerencia hasta el borde de abajo.
-    expect(plain(stderr).match(/Sugerencia (.*?) ?[╰└╚]/)?.[1]).toBe(suggestion);
+    expect(plain(stderr).match(/Sugerencia (.*?) ?[╰└╚]/)?.[1]).toBe(
+      `${suggestion}${steps.includes('incierta') ? QUEUED : ''}`,
+    );
   });
 
   const PENDING: ReadonlyArray<[string, Step[], string[]]> = [

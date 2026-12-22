@@ -65,6 +65,8 @@ export interface ArcaServer {
   count(operation: string): number;
   /** Corta lo que este colgado. */
   drop(): void;
+  /** Deja en ARCA un comprobante en ese numero de la operacion que lo emite: `voucher`, con los nombres de la consulta. */
+  keep(emission: 'FECAESolicitar' | 'FEXAuthorize', number: number, voucher: Readonly<Record<string, unknown>>): void;
   /** Como responde un pedido; sin definir, contesta bien. `call` es cuantas veces llego esa operacion, desde 1. */
   respond(behavior: (operation: string, call: number) => ArcaBehavior | undefined): void;
   stop(): Promise<void>;
@@ -92,6 +94,24 @@ function createCertificate(): { readonly cert: string; readonly key: string } {
 }
 
 const escapeXml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Un valor como XML: una lista repite su elemento y lo que no esta no va. */
+function toXml(tag: string, value: unknown): string {
+  if (value === undefined || value === null) {
+    return '';
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((item) => toXml(tag, item)).join('');
+  }
+
+  return `<${tag}>${typeof value === 'object' ? fieldsToXml(value) : escapeXml(String(value as number | string))}</${tag}>`;
+}
+
+const fieldsToXml = (fields: object): string =>
+  Object.entries(fields)
+    .map(([tag, value]) => toXml(tag, value))
+    .join('');
 
 /** El ticket que da WSAA: un XML adentro de otro. */
 function loginAnswer(): string {
@@ -266,7 +286,7 @@ export async function startArcaServer({ redirect }: { readonly redirect: boolean
   const requests: ArcaRequest[] = [];
   const sockets = new Set<Socket>();
   const timers = new Set<NodeJS.Timeout>();
-  /** Lo que quedo en ARCA de cada emision cortada (`ArcaCut`), por operacion y numero. */
+  /** Lo que hay en ARCA (`keep`, o lo que quedo de una emision cortada, `ArcaCut`), por operacion y numero. */
   const kept = new Map<string, string>();
   // Los de verdad, aunque el test acorte los plazos: ver `trackDeadlines`.
   const { clearTimeout: stopTimer, setTimeout: startTimer } = globalThis;
@@ -354,6 +374,7 @@ export async function startArcaServer({ redirect }: { readonly redirect: boolean
     cert,
     count,
     drop,
+    keep: (emission, number, voucher) => void kept.set(`${emission} ${number}`, fieldsToXml(voucher)),
     key,
     port,
     requests,

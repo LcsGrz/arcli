@@ -1220,7 +1220,7 @@ arcli datos restaurar ultima
 arcli datos restaurar comprobantes-2026-11-26-120000.db --testing --reemplazar
 ```
 
-- **Las bases:** comprobantes, una por entorno (`datos/<CUIT>/<entorno>/comprobantes.db`), y clientes, una para los dos entornos (`datos/<CUIT>/clientes.db`). `arcli datos` muestra las tres; `--testing` o `--produccion` deja solo los comprobantes de ese entorno (clientes sale siempre). Mirar no crea nada.
+- **Las bases:** comprobantes, una por entorno (`datos/<CUIT>/<entorno>/comprobantes.db`), y clientes, una para los dos entornos (`datos/<CUIT>/clientes.db`). `arcli datos` muestra las tres y, donde haya, la de [comprobantes pendientes](#comprobantes-pendientes) (`pendientes.db`, una por entorno), que no tiene copias. `--testing` o `--produccion` deja solo las de ese entorno (clientes sale siempre). Mirar no crea nada.
 - **Las copias:** una diaria (la primera vez que ARCLI guarda algo en el día) y otra antes de actualizar ARCLI; quedan las últimas 7 diarias y 2 de antes de actualizar. La diaria se apaga con `arcli config establecer copias no`.
 - `datos copias` y `datos restaurar` usan los comprobantes del entorno de `--testing`/`--produccion` o, sin flag, el de la config. Con `--clientes`, la base de clientes. Una base que no se puede leer no corta `arcli datos`: sale con el motivo y, debajo del panel, un aviso con cuál es y cómo volver a una copia.
 - **Restaurar** es por el nombre de una copia de `datos copias` (no una ruta) o `ultima`, la más nueva. Con un nombre `clientes-….db`, la base sale del nombre; `ultima` es de comprobantes salvo con `--clientes`. Restaurar en testing no toca producción.
@@ -1229,6 +1229,40 @@ arcli datos restaurar comprobantes-2026-11-26-120000.db --testing --reemplazar
 - Los tres aceptan `--json`, con las rutas enmascaradas como en `arcli config --json`. El formato está en [Entrada y salida](input-output.md#datos-locales-datos).
 - Si otro ARCLI tiene una base tomada, `datos` y `datos restaurar` la esperan hasta unos 35 s, con un aviso en la terminal (sin aviso con `--json`); si sigue tomada, la base sale con `problema` o el error es `LOCAL_DATA_ERROR` con motivo `base-tomada`.
 - En el modo interactivo está en Configuración → Datos locales.
+
+## Comprobantes pendientes
+
+Los comprobantes que se enviaron a ARCA sin una respuesta clara (se cortó internet o la luz, ARCA no contestó) quedan guardados en esta computadora: pueden estar emitidos, así que no hay que repetirlos sin revisarlos. Usan el CUIT de la config; sin CUIT, `CONFIGURATION_ERROR`.
+
+| Comando                                                                      | Descripción                                                                                           |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `arcli pendientes [--testing\|--produccion]`                                 | La lista, del más viejo al más nuevo: id, comprobante, receptor, fecha, total y qué pasó con cada uno |
+| `arcli pendientes descartar <id...> [--testing\|--produccion] [--confirmar]` | Consulta cada uno en ARCA y, si no está emitido, lo saca de la lista                                  |
+
+```bash
+arcli pendientes
+arcli pendientes --produccion --json
+arcli pendientes descartar 1a2b3c4d
+arcli pendientes descartar 1a2b3c4d 5e6f7a8b --confirmar --json
+```
+
+- **La lista** mira solo esta computadora: no consulta ARCA ni necesita el certificado. Es del entorno de `--testing`/`--produccion` o del de la config; si hay pendientes en el otro, un aviso lo dice. Uno que se está enviando aparece a los 5 minutos, si no hubo respuesta.
+- **Descartar** acepta varios ids, enteros o su principio (si alcanza para saber cuál es). Uno que falla no frena a los demás. Antes consulta el número de cada uno en ARCA, con el certificado:
+
+| Lo que hay en su número                       | Qué hace                                                                     |
+| --------------------------------------------- | ---------------------------------------------------------------------------- |
+| Es el tuyo                                    | No lo descarta: lo guarda como emitido, con su CAE, y sale de los pendientes |
+| Nada, y pasaron 5 minutos desde que se envió  | Pregunta y lo descarta                                                       |
+| Nada, y se envió hace menos                   | No lo descarta y dice cuánto falta: todavía puede llegar a ARCA              |
+| Otro comprobante, o uno que puede ser el tuyo | Muestra qué hay y pregunta                                                   |
+| ARCA no contesta                              | No lo descarta                                                               |
+| Nunca se envió                                | No consulta: pregunta y lo descarta                                          |
+
+- **Preguntas:** una por cada uno, con "No" marcado; `Ctrl+C` corta las que faltan. Si otro ARCLI lo cambia mientras tanto, no se descarta y lo dice.
+- **Sin terminal o con `--json`** hace falta `--confirmar`; si no, `INPUT_VALIDATION_ERROR` sin consultar nada. Con `--confirmar`, uno que recién ahora puede estar emitido no se descarta: queda para revisar, y se descarta si lo volvés a pedir.
+- **Código de salida:** `0` si todos se descartaron o ya estaban emitidos; si no, `1`, y con `--json` también `PENDING_NOT_DISCARDED` en stderr. El formato está en [Entrada y salida](input-output.md#comprobantes-pendientes-pendientes).
+- **Base dañada:** los dos comandos dan `LOCAL_DATA_ERROR` y no la tocan. No tiene copias: revisá en ARCA los que no se confirmaron.
+- Descartar no anula nada: en ARCA no cambia nada.
 
 ## Configuración
 

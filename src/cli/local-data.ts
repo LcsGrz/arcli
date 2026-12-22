@@ -12,6 +12,7 @@ import {
 } from '../modules/local-data/local-data-status';
 import {
   describeClientDatabase,
+  describePendingDatabase,
   describeVoucherDatabase,
   listClientBackups,
   listVoucherBackups,
@@ -46,6 +47,12 @@ function openLocalDataPort(cuit: string, onWaiting: () => void): LocalDataPort {
         const { clients, ...rest } = await describeClientDatabase({ ...base, onWaiting, ...since(from) });
 
         return { ...rest, records: clients };
+      }
+
+      if (database.base === 'pendientes') {
+        const { pendings, ...rest } = await describePendingDatabase({ ...vouchers(database.environment), onWaiting });
+
+        return { ...rest, records: pendings };
       }
 
       const { vouchers: records, ...rest } = await describeVoucherDatabase({

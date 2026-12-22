@@ -109,6 +109,8 @@ comando arcli pdf desinstalar
 comando arcli pdf estado
 comando arcli pdf generar
 comando arcli pdf instalar
+comando arcli pendientes
+comando arcli pendientes descartar
 comando arcli ra
 comando arcli rb
 comando arcli rc
@@ -2443,6 +2445,13 @@ flag arcli pdf generar --receptor-domicilio
 flag arcli pdf generar --receptor-nombre
 flag arcli pdf generar --testing
 flag arcli pdf instalar --json
+flag arcli pendientes --json
+flag arcli pendientes --produccion
+flag arcli pendientes --testing
+flag arcli pendientes descartar --confirmar
+flag arcli pendientes descartar --json
+flag arcli pendientes descartar --produccion
+flag arcli pendientes descartar --testing
 flag arcli ra --ac
 flag arcli ra --acuit
 flag arcli ra --afecha

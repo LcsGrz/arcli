@@ -47,7 +47,7 @@ export interface VerifySentOptions<V> {
   /** Consulta el número que se mandó; nada, solo si ARCA dice que no existe. */
   readonly find: () => Promise<V | null | undefined>;
   readonly match: (voucher: V) => VoucherMatch;
-  readonly queued?: PendingSending;
+  readonly queued?: Pick<PendingSending, 'confirmed' | 'looked'>;
 }
 
 const STOPPED = Symbol('se dejó de esperar');
@@ -172,6 +172,10 @@ function findingOf(
   });
 }
 
+/** Lo que hay que avisar de uno confirmado con `unidentifiedReceiver`. */
+export const UNIDENTIFIED_RECEIVER_NOTICE =
+  'Como el receptor no está identificado, no se distingue de una venta igual de otro programa con ese mismo número: si facturás con otro, revisalo.';
+
 /** El aviso de uno confirmado por consulta. `cause`, por qué no hubo respuesta clara al mandarlo. */
 export function confirmedByQueryNotice(cause: unknown, unidentifiedReceiver: boolean): string {
   const start = isUnreachableError(cause)
@@ -180,10 +184,6 @@ export function confirmedByQueryNotice(cause: unknown, unidentifiedReceiver: boo
 
   return [
     `${start}: consultamos su número y está emitido. No lo vuelvas a emitir.`,
-    ...(unidentifiedReceiver
-      ? [
-          'Como el receptor no está identificado, no se distingue de una venta igual de otro programa con ese mismo número: si facturás con otro, revisalo.',
-        ]
-      : []),
+    ...(unidentifiedReceiver ? [UNIDENTIFIED_RECEIVER_NOTICE] : []),
   ].join(' ');
 }
