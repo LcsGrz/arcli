@@ -70,6 +70,11 @@ export interface DatabaseSpec {
   readonly eventLog: boolean;
   /** Lo que hace la base después de reponer tablas que faltaban, en la misma transacción (`SchemaRepairSpec`). */
   readonly afterTablesRestored?: SchemaRepairSpec['afterTablesRestored'];
+  /**
+   * Dañada o perdida, se repone siempre vacía y nunca desde una copia ni una apartada (pendientes.db: una fila vieja que
+   * revive puede facturar dos veces).
+   */
+  readonly rebuildEmpty?: boolean;
 }
 
 const ERRNO_REASONS: Readonly<Record<string, LocalDataErrorReason>> = {
