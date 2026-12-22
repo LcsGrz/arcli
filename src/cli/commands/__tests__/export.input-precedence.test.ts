@@ -164,7 +164,8 @@ const FIELDS: ReadonlyArray<FieldCase<ExportVoucherKind>> = [
   },
   {
     // Con la moneda por defecto (DOL) en los dos niveles.
-    file: [[{ cotizacionMoneda: 1300 }, { exchangeRate: 1300 }]],
+    // `fromFile` hace que los mensajes nombren la clave del JSON.
+    file: [[{ cotizacionMoneda: 1300 }, { exchangeRate: 1300, fromFile: ['exchangeRate'] }]],
     flags: forms(['--cotizacion-moneda', '--cm'], '1.400,50', 'exchangeRate', 1400.5),
     name: 'cotización',
   },

@@ -11,6 +11,7 @@ import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
 import { VoucherQueryError, voucherQueryErrorMessage } from '../vouchers/voucher-history';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
+import { describeWrittenRate } from './export.currency';
 import { resolveExportRuleDate } from './export.dates';
 import type { ExportGateway } from './export.gateway';
 import {
@@ -300,6 +301,8 @@ export function assertExportNoteMatchesAssociated(options: {
     readonly destinationCountry: number;
     readonly exchangeRate: number;
     readonly exportType: number;
+    /** De donde salio la cotizacion escrita, para nombrarla. */
+    readonly fromFile?: ExportVoucherInput['fromFile'];
   };
 }): void {
   const { associated, kind, note } = options;
@@ -382,7 +385,7 @@ export function assertExportNoteMatchesAssociated(options: {
 
   if (sameCurrency && note.exchangeRate !== associated.exchangeRate) {
     throw new InputValidationError(
-      `En servicios la cotización tiene que ser la de ${label} (${formatExchangeRate(associated.exchangeRate)}): ARCA rechaza otra (error 2053). Sacá \`--cotizacion-moneda\`.`,
+      `En servicios la cotización tiene que ser la de ${label} (${formatExchangeRate(associated.exchangeRate)}): ARCA rechaza otra (error 2053). Sacá ${describeWrittenRate(note)}.`,
     );
   }
 }

@@ -237,6 +237,9 @@ export function resolveExportInput({
       emit,
       exchangeRate: written(layers, 'cotizacionMoneda'),
       exportType: habitual('tipoExpo'),
+      ...(layers.flags.cotizacionMoneda === undefined && layers.file.cotizacionMoneda !== undefined
+        ? { fromFile: ['exchangeRate' as const] }
+        : {}),
       incoterm: habitual('incoterm'),
       incotermDescription: written(layers, 'descripcionIncoterm'),
       items: mapExportJsonItems(written(layers, 'items')),

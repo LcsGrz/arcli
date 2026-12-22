@@ -661,7 +661,9 @@ describe('ExportService.resolve', () => {
     expect(await warningsFor(9, createGateway({ getQuotations: vi.fn(async () => []) }))).toEqual([]);
     expect(
       await warningsFor(9, createGateway({ getQuotations: vi.fn().mockRejectedValue(new Error('socket hang up')) })),
-    ).toEqual([]);
+    ).toEqual([
+      'No se pudo comparar la cotización con la de ARCA (socket hang up): la puede rechazar si no está entre el 2 % y el 400 % de la oficial (error 1667).',
+    ]);
   });
 
   it('en servicios y con `--misma-moneda`, `--cotizacion-moneda` tiene que ser la de ARCA (2053, 1604)', async () => {
