@@ -1,3 +1,5 @@
+import { parseDocumentNumber, withoutDocumentSeparators } from '../numbers/strict-integer';
+
 export type DniParseResult =
   { readonly ok: true; readonly value: string } | { readonly ok: false; readonly reason: string };
 
@@ -17,4 +19,13 @@ export function parseDni(raw: number | string): DniParseResult {
   }
 
   return { ok: true, value };
+}
+
+/**
+ * Un DNI tipeado (`--dni` o la pregunta del asistente), con guiones, puntos o espacios, como el numero que va a ARCA.
+ * Los ceros de adelante cuentan: `05123456` vale (los DNI de menos de 10 millones tienen un digito menos) y con mas de
+ * 8 digitos (`030111222`) sobra uno, asi que da `undefined`, igual que lo que no es un numero.
+ */
+export function parseDniNumber(raw: string): number | undefined {
+  return withoutDocumentSeparators(raw).length > 8 ? undefined : parseDocumentNumber(raw);
 }

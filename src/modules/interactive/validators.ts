@@ -6,13 +6,18 @@ import { describeInvalidInput } from '../../lib/errors/input-issue';
 import { describeInvalidCbu, parseCbu } from '../../lib/identity/cbu';
 import { describeInvalidCbuAlias, parseCbuAlias } from '../../lib/identity/cbu-alias';
 import { parseCuit } from '../../lib/identity/cuit';
-import { parseDni } from '../../lib/identity/dni';
+import { parseDni, parseDniNumber } from '../../lib/identity/dni';
 import {
   EXCHANGE_RATE_DECIMALS,
   LOCAL_RATE_IN_FOREIGN_CURRENCY_REASON,
   parseArgentineAmount,
 } from '../../lib/numbers/argentine-amount';
-import { isPositiveInteger, parseStrictInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
+import {
+  isPositiveInteger,
+  parseStrictInteger,
+  POSITIVE_INTEGER_REASON,
+  withoutDocumentSeparators,
+} from '../../lib/numbers/strict-integer';
 import { findRuleFailure } from '../../lib/rules/rules';
 import { CURRENCY_CODE_REASON } from '../../lib/text/currency-code';
 import { BILLING_DATE_WINDOW_RULE } from '../billing/billing.rules';
@@ -53,7 +58,8 @@ export function validateCuil(value: string): string | true {
 }
 
 export function validateDni(value: string): string | true {
-  const result = parseDni(value);
+  // Se controla el numero que se factura (`normalizeDocumentNumber`), como `--dni`.
+  const result = parseDni(parseDniNumber(value) ?? '');
 
   return result.ok ? true : describeInvalidInput('El DNI', result.reason);
 }
@@ -76,7 +82,7 @@ export function validateOptionalCbuAlias(value: string): string | true {
 }
 
 export function normalizeDocumentNumber(value: string): number {
-  return Number(value.replace(/[-.]/g, ''));
+  return Number(withoutDocumentSeparators(value));
 }
 
 /**

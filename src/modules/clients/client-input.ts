@@ -1,8 +1,8 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
 import { CUIT_LENGTH_REASON, parseCuit } from '../../lib/identity/cuit';
-import { DNI_LENGTH_REASON, parseDni } from '../../lib/identity/dni';
-import { parseDocumentNumber } from '../../lib/numbers/strict-integer';
+import { DNI_LENGTH_REASON, parseDni, parseDniNumber } from '../../lib/identity/dni';
+import { parseDocumentNumber, withoutDocumentSeparators } from '../../lib/numbers/strict-integer';
 import { defined } from '../../lib/objects/defined';
 import { documentTypeCode, ivaConditionCode } from '../billing/arca-codes';
 import { billingIvaConditionSchema } from '../billing/billing.schemas';
@@ -133,9 +133,9 @@ function parseDocument(input: ClientInput): Pick<ClientData, 'numeroDocumento' |
     throw invalid(field, `\`--${field}\` vacío no es un documento válido.`);
   }
 
-  // Como `--dni`, `--cuit` y `--cuil` al facturar (`parseDocumentNumber`): con guiones, puntos o espacios, y sin los
+  // Como `--dni`, `--cuit` y `--cuil` al facturar (`parseDniNumber`, `parseDocumentNumber`): con guiones, puntos o espacios, y sin los
   // ceros de adelante, que ARCA no guarda (`DocNro` es un número). Así `findByReceiver` encuentra lo emitido.
-  const parsed = parseDocumentNumber(raw);
+  const parsed = field === 'dni' ? parseDniNumber(raw) : parseDocumentNumber(raw);
 
   if (parsed === undefined) {
     throw invalid(
@@ -216,7 +216,7 @@ function parseCountryCuit(raw: string | undefined): string | undefined {
     return undefined;
   }
 
-  const digits = raw.replace(/[-.\s]/g, '');
+  const digits = withoutDocumentSeparators(raw);
 
   if (!/^\d{11}$/.test(digits)) {
     throw invalid('cuitPais', `\`--cuit-pais\` ${raw.trim()} no es válido: tiene que tener 11 dígitos.`);

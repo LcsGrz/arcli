@@ -48,9 +48,13 @@ export function cuitOption(flag: string): (value: string) => string {
 }
 
 /** CUIT, CUIL o DNI: acepta guiones, puntos y espacios (`20-11111111-2`). `reason` es el motivo de su regla. */
-export function documentNumberOption(flag: string, reason: string): (value: string) => number {
+export function documentNumberOption(
+  flag: string,
+  reason: string,
+  parse: (value: string) => number | undefined = parseDocumentNumber,
+): (value: string) => number {
   return (value) => {
-    const parsed = parseDocumentNumber(value);
+    const parsed = parse(value);
 
     if (parsed === undefined) {
       throw new InputValidationError(describeInvalidInput(`\`${flag}\``, reason, value));

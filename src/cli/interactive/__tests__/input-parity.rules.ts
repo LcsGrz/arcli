@@ -418,6 +418,7 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
         json: (_typed, value) => json('fb', { ...JSON_FC, numeroDocumento: value, tipoDocumento: 'dni' }),
       },
       rows: [
+        { motivo: DNI_LENGTH, value: '030111222' },
         ...[0, 12345, 123456789].map((value) => ({
           motivo: DNI_LENGTH,
           value,

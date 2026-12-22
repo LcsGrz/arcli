@@ -13,7 +13,12 @@ export function isPositiveInteger(value: number | undefined): value is number {
   return value !== undefined && Number.isInteger(value) && value >= 1;
 }
 
-/** Numero de documento (CUIT, CUIL o DNI): acepta guiones, puntos y espacios, como `20-11111111-2` o `30.111.222`. */
+/** Un documento sin guiones, puntos ni espacios, como quedan `20-11111111-2` o `30.111.222`. */
+export function withoutDocumentSeparators(raw: string): string {
+  return raw.replace(/[-.\s]/g, '');
+}
+
+/** Numero de documento (CUIT, CUIL o DNI), con o sin separadores (`withoutDocumentSeparators`). */
 export function parseDocumentNumber(raw: string): number | undefined {
-  return parseStrictInteger(raw.replace(/[-.\s]/g, ''));
+  return parseStrictInteger(withoutDocumentSeparators(raw));
 }
