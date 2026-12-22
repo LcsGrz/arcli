@@ -393,7 +393,7 @@ Estos flags controlan el PDF del comprobante emitido. Los datos que se pasan ac�
 
 `--condicion-venta` acepta `contado`, `tarjeta-debito`, `tarjeta-credito`, `cuenta-corriente`, `cheque`, `transferencia`, `otros-medios-electronicos` u `otra`, que se imprimen con su nombre (`cuenta-corriente` sale "Cuenta Corriente"). Cualquier otro texto se imprime tal cual: `--cv "Billetera virtual"`. `--sin-condicion-venta` permite omitirla en un comprobante aunque exista un valor en la config; no se combina con `--condicion-venta` ni `--cv`. Solo en A, B y C; en la factura `E` va `--forma-pago`, que sí viaja a ARCA.
 
-`--exportar-pdf` y `--sin-pdf` no se combinan. Sin ninguno de los dos, si confirmás la emisión a mano lo decide la opción que elijas (**Sí, emitir ahora** o **Sí, emitir y generar el PDF**); si se emite sin confirmar, decide `config.pdf` (`preguntar` por defecto: en una terminal pregunta después de emitir, con `--json` o sin terminal no genera).
+`--exportar-pdf` y `--sin-pdf` no se combinan. Sin ninguno de los dos, si confirmás la emisión a mano lo decide la opción que elijas (**Sí, emitir ahora** o **Sí, emitir y generar el PDF**); si se emite sin confirmar, decide `config.pdf` (`preguntar` por defecto: en una terminal pregunta después de emitir, con `--json` o sin terminal no genera). Si el PDF va y faltan datos del emisor, se piden antes de emitir o se avisa en `avisos` ([detalle](pdf.md#si-faltan-los-datos-del-emisor)).
 
 ### Comando `arcli pdf`
 
@@ -420,6 +420,7 @@ arcli pdf generar fe 12
 - Flags: `--pv` / `--punto-venta`, `--arca`, `--descripcion <texto>`, `--condicion-venta <tipo>` (`--cv`), `--receptor-nombre <texto>`, `--receptor-domicilio <texto>`, `--testing`, `--produccion` y `--json`.
 - Busca el comprobante como `consultar`. Los datos del PDF son los guardados al emitir; los flags ganan y van solo a ese PDF.
 - Si falta algún dato que ARCA no tiene, lo avisa y genera el PDF igual. Si el PDF no sale, termina con error.
+- En una terminal, si faltan datos del emisor los pide y los guarda en la config.
 - En la `E` y sus notas, `--condicion-venta` es un error (llevan forma de pago), y `--descripcion` también si hay más de un ítem. Avisa los textos en los que ARCA puede haber cambiado letras por `¿`.
 - Uno que otro sistema emitió con otros tributos o con CAEA todavía no: es `PDF_GENERATION_ERROR`.
 

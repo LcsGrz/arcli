@@ -501,6 +501,8 @@ export interface TextStepOptions {
    * arranca como la primera vez.
    */
   readonly previousAnswer?: string;
+  /** Lo que dice la ayuda que hace Esc, si no es volver. */
+  readonly escapeLabel?: string;
   readonly validate?: (value: string) => string | true;
   /**
    * Lo que se puede escribir, corto: atenuado dentro del campo vacio (`textInput`), sin color entre parentesis. No se
@@ -522,7 +524,7 @@ export async function askTextStep(message: string, options: TextStepOptions = {}
       textInput(
         {
           default: options.defaultValue,
-          help: ESCAPE_HELP,
+          help: options.escapeLabel ? `[esc] para ${options.escapeLabel}` : ESCAPE_HELP,
           initial: previousAnswer,
           message: withHint(message, options.hint),
           placeholder: options.inputHelp,

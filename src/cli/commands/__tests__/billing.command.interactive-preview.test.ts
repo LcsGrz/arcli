@@ -42,7 +42,8 @@ function createRuntime(overrides: Partial<CliArcaRuntime> = {}): CliArcaRuntime 
     certificateNotices: [],
     config: {
       cert: {},
-      emisor: {},
+      cuit: '20123456786',
+      emisor: { domicilio: 'Calle 1', inicioActividades: '20200301', razonSocial: 'Yo' },
       entornoPorDefecto: 'testing',
       key: {},
       output: {

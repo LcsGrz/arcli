@@ -44,7 +44,15 @@ function createSession(
 } {
   const createVoucher = vi.fn(async () => billingAnswer({ cae: '86400940834693', response: {} }));
   const runtime = {
-    config: { cert: {}, entornoPorDefecto: environment, key: {}, output: {}, pdf },
+    config: {
+      cert: {},
+      cuit: '20333333334',
+      emisor: { domicilio: 'Calle 1', inicioActividades: '20200301', razonSocial: 'Yo' },
+      entornoPorDefecto: environment,
+      key: {},
+      output: {},
+      pdf,
+    },
     context: { cuit: 20333333334 },
     cuit: 20333333334,
     environment,

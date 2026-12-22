@@ -36,11 +36,7 @@ export function resolvePdfFlag(input: PdfFlagInput): boolean | undefined {
   return input.skipPdf ? false : input.filePdf;
 }
 
-/**
- * El flag gana; sin flag decide la config, y "preguntar" sin nadie que responda no genera.
- *
- * @internal Exportado para los tests.
- */
+/** El flag gana; sin flag decide la config, y "preguntar" sin nadie que responda no genera. */
 export function resolvePdfDecision(input: PdfDecisionInput): PdfDecision {
   if (input.flag !== undefined) {
     return input.flag ? 'generar' : 'omitir';

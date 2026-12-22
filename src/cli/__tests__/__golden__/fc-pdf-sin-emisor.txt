@@ -4,7 +4,9 @@ exit: 0
 
 {
   "atajo": "fc",
-  "avisos": [],
+  "avisos": [
+    "Faltan datos del emisor para el PDF: emisor.razonSocial, emisor.domicilio, emisor.inicioActividades. Sin ellos el PDF no se genera; cargalos con `arcli config establecer`."
+  ],
   "cae": "76463926585341",
   "caeVencimiento": "20261127",
   "comprobante": "Factura C",

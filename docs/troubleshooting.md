@@ -775,7 +775,7 @@ Un error del PDF no deshace la emisión: el comprobante ya tiene CAE. **No lo vu
 
 - **Síntoma:** "Faltan datos del emisor para el PDF".
 - **Causa:** ARCA no guarda el nombre, el domicilio ni el inicio de actividades del emisor, y el PDF los necesita.
-- **Solución:** completalos una vez con los comandos que muestra el error:
+- **Solución:** en una terminal, `arcli pdf generar` los pide y los guarda. O cargalos una vez con los comandos que muestra el error:
 
 ```bash
 arcli config establecer emisor.razonSocial "Tu Nombre o Empresa"
