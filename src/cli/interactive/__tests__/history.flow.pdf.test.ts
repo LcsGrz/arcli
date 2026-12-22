@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BACK } from '../../../modules/interactive/wizard';
 import type { InvoicePdfData } from '../../../modules/pdf/pdf.types';
 import { issuerExtras } from '../../../modules/vouchers/voucher-record-issuer';
+import type { StoredVoucherRecord } from '../../../modules/vouchers/voucher-record-store';
 import { PdfPlugin } from '../../../services/pdf/pdf-plugin';
 import { at } from '../../../testing/indices';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
@@ -17,9 +18,10 @@ import {
   issuedInvoice,
   localData,
   storedEmittedInvoice,
+  storedInvoice,
   useTerminalCapture,
 } from './local-first.fixture';
-import { createScript } from './script';
+import { createScript, type ScriptedAnswer } from './script';
 
 /*
  * Consultas > Mis comprobantes: el PDF del comprobante que se está viendo. Después del detalle se pregunta, con los
@@ -39,7 +41,9 @@ vi.mock('../prompts', async () => {
   );
 
   return {
+    askText: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
     askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
+    chooseOrTypeStep: (...args: Parameters<typeof script.chooseOrTypeStep>) => script.chooseOrTypeStep(...args),
     chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
     chooseStepWhileLoading: (...args: Parameters<typeof script.chooseStepWhileLoading>) =>
       script.chooseStepWhileLoading(...args),
@@ -103,54 +107,117 @@ afterEach(() => {
   expect(script.remaining()).toBe(0);
 });
 
-/** Mira la factura C 2, contesta la pregunta del PDF y vuelve de la lista. */
-async function viewSecondInvoice(answer: string) {
+interface ViewOptions {
+  /** Lo guardado en esta computadora: por defecto, todo lo que lleva el PDF. */
+  readonly saved?: readonly StoredVoucherRecord[];
+  readonly steps?: ReadonlyArray<readonly [RegExp, ScriptedAnswer]>;
+}
+
+/** Mira la factura C 2, contesta la pregunta del PDF (y las que sigan, `steps`) y vuelve de la lista. */
+async function viewSecondInvoice(answer: string, { saved = EMITTED, steps = [] }: ViewOptions = {}) {
   const gateway = arcaHistory(INVOICES);
   const session = createLocalFirstSession('produccion', gateway, {
     config: { emisor: ISSUER, pdfCarpeta: pdfFolder() },
   });
+  const store = memoryVoucherRecordStore(saved);
 
-  localData.store = () => memoryVoucherRecordStore(EMITTED);
+  localData.store = () => store;
   script = createScript([
     [/Qué comprobantes querés consultar/, 'Factura C'],
     [/Qué factura C querés ver/, '00003-00000002'],
     [PDF_QUESTION, answer],
+    ...steps,
     [/Qué factura C querés ver/, BACK],
   ]);
 
   await runHistoryFlow(session);
 
-  return { gateway, session };
+  return { gateway, session, store };
 }
 
 describe('Mis comprobantes: el PDF del que se está viendo', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails(
-    'lo genera con lo guardado, sin emitir ni pedirlo a ARCA, dice dónde quedó y vuelve a la lista',
-    async () => {
-      const { gateway, session } = await viewSecondInvoice(MAKE_PDF);
+  it('lo genera con lo guardado, sin emitir ni pedirlo a ARCA, dice dónde quedó y vuelve a la lista', async () => {
+    const { gateway, session } = await viewSecondInvoice(MAKE_PDF);
 
-      expect(drawn).toHaveLength(1);
-      expect(at(drawn, 0)).toMatchObject({
-        cae: at(INVOICES, 1).cae,
-        cbteDesde: 2,
-        emisor: { razonSocial: ISSUER.razonSocial },
-        receptor: { domicilio: 'Calle Falsa 123', razonSocial: 'Cliente de Prueba SA' },
-      });
-      expect(at(at(drawn, 0).items, 0).descripcion).toBe('Servicios del comprobante 2');
-      expect(savedPdfs()).toEqual([`${CUIT}/factura-c_0003-00000002.pdf`]);
-      expect(terminal.text()).toContain('PDF guardado en');
-      expect(gateway.getVoucher).not.toHaveBeenCalled();
-      expect(session.billingGateway.createVoucher).not.toHaveBeenCalled();
-    },
-  );
+    expect(drawn).toHaveLength(1);
+    expect(at(drawn, 0)).toMatchObject({
+      cae: at(INVOICES, 1).cae,
+      cbteDesde: 2,
+      emisor: { razonSocial: ISSUER.razonSocial },
+      receptor: { domicilio: 'Calle Falsa 123', razonSocial: 'Cliente de Prueba SA' },
+    });
+    expect(at(at(drawn, 0).items, 0).descripcion).toBe('Servicios del comprobante 2');
+    expect(savedPdfs()).toEqual([`${CUIT}/factura-c_0003-00000002.pdf`]);
+    expect(terminal.text()).toContain('PDF guardado en');
+    expect(gateway.getVoucher).not.toHaveBeenCalled();
+    expect(session.billingGateway.createVoucher).not.toHaveBeenCalled();
+  });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con "No" vuelve a la lista sin generarlo', async () => {
+  it('con "No" vuelve a la lista sin generarlo', async () => {
     await viewSecondInvoice(NO_PDF);
 
     expect(terminal.text()).toContain(at(INVOICES, 1).cae);
     expect(drawn).toEqual([]);
+    expect(savedPdfs()).toEqual([]);
+  });
+
+  it('pregunta solo lo que falta, como al emitir, y no lo guarda', async () => {
+    const saved = EMITTED.map((record) => ({ ...record, descripcion: undefined, receptorDomicilio: undefined }));
+    const { store } = await viewSecondInvoice(MAKE_PDF, {
+      saved,
+      steps: [
+        [/^Descripción del comprobante/, 'Lo escrito ahora'],
+        [/^Domicilio del receptor/, 'Avenida Nueva 456'],
+      ],
+    });
+
+    expect(at(drawn, 0).receptor).toMatchObject({
+      domicilio: 'Avenida Nueva 456',
+      razonSocial: 'Cliente de Prueba SA',
+    });
+    expect(at(at(drawn, 0).items, 0).descripcion).toBe('Lo escrito ahora');
+    expect(await store.findByNumber({ numero: 2, puntoVenta: 3, tipo: 11 })).toEqual(at(saved, 1));
+  });
+
+  // Traído de ARCA: no se sabe la descripción, el domicilio ni la condición de venta. El nombre, a consumidor final sin
+  // identificar, no falta.
+  it('de uno que vino de ARCA pregunta también la condición de venta', async () => {
+    await viewSecondInvoice(MAKE_PDF, {
+      saved: INVOICES.map((invoice) => storedInvoice({ ...invoice, caeExpiration: '20261115' })),
+      steps: [
+        [/^Descripción del comprobante/, ''],
+        [/^Domicilio del receptor/, ''],
+        [/^Condición de venta/, 'Cheque'],
+      ],
+    });
+
+    expect(at(drawn, 0)).toMatchObject({ condicionVenta: 'Cheque', receptor: { razonSocial: 'Consumidor Final' } });
+  });
+
+  it('Esc en una pregunta vuelve a la lista sin generarlo', async () => {
+    await viewSecondInvoice(MAKE_PDF, {
+      saved: INVOICES.map((invoice) => storedInvoice(invoice)),
+      steps: [
+        [/^Descripción del comprobante/, ''],
+        [/^Domicilio del receptor/, ''],
+        [/^Condición de venta/, BACK],
+      ],
+    });
+
+    expect(drawn).toEqual([]);
+    expect(terminal.text()).toContain('No se generó el PDF.');
+  });
+
+  it('si no se puede generar, lo dice y sigue en la lista', async () => {
+    vi.spyOn(PdfPlugin.prototype, 'load').mockReturnValue({
+      render: async () => {
+        throw new Error('el navegador no arranca');
+      },
+    });
+
+    await viewSecondInvoice(MAKE_PDF);
+
+    expect(terminal.text()).toContain('el navegador no arranca');
     expect(savedPdfs()).toEqual([]);
   });
 });

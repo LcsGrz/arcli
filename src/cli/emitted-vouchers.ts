@@ -82,7 +82,7 @@ function listEmittedExport(result: ExportExecutionResult): EmittedVoucher[] {
     : [];
 }
 
-/** El PDF que se eligio al emitir no se genero: lo dice el aviso, porque no se puede generar despues. */
+/** El PDF que se eligio al emitir no se genero: lo dice el aviso, para que se genere despues (`arcli pdf generar`). */
 export function recordMissingPdf(result: BillingExecutionResult): void {
   withoutPdf.push(...listEmittedVouchers([result]));
 }

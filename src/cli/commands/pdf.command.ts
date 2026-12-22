@@ -9,6 +9,8 @@ import { registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp } from '../help';
 import { startSpinner } from '../spinner';
 
+import { registerPdfGenerateCommand } from './pdf-generate.command';
+
 interface PdfContext {
   readonly json: boolean;
   readonly plugin: PdfPlugin;
@@ -36,7 +38,9 @@ function printStatus({ json, plugin }: PdfContext, title?: string): void {
 
 export function registerPdfCommand(program: Command): void {
   const pdfCommand = registerJsonOption(
-    program.command('pdf').description('instalar o revisar el plugin que genera los PDFs de los comprobantes'),
+    program
+      .command('pdf')
+      .description('generar el PDF de un comprobante ya emitido, e instalar o revisar el plugin que los genera'),
   ).action((_options: unknown, command: Command) => printStatus(createContext(command)));
 
   configureSpanishHelp(pdfCommand);
@@ -45,6 +49,8 @@ export function registerPdfCommand(program: Command): void {
     pdfCommand.command('estado').description('mostrar si el plugin está instalado, su versión y el navegador que usa'),
   ).action((_options: unknown, command: Command) => printStatus(createContext(command)));
   configureSpanishHelp(estadoCommand);
+
+  registerPdfGenerateCommand(pdfCommand);
 
   // Pedir el comando ya es la confirmacion: no se vuelve a preguntar, asi tambien sirve en scripts.
   const instalarCommand = registerJsonOption(

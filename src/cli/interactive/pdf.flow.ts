@@ -13,6 +13,7 @@ import type { ArcliConfig, ArcliEnvironment } from '../../modules/config/config.
 import { parseConfigValue } from '../../modules/config/config-value-parser';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { describeRecordCorrection } from '../../modules/local-data/local-save.presenter';
+import { PDF_QUESTION } from '../../modules/pdf/pdf.presenter';
 import { decidePdfs } from '../../modules/pdf/pdf-decision';
 import { listMissingIssuerKeys } from '../../modules/pdf/pdf-issuer';
 import { billingPdfCorrection, correctSavedRecord } from '../../modules/vouchers/voucher-record-correction';
@@ -46,7 +47,7 @@ const ISSUER_QUESTIONS: Record<IssuerKey, string> = {
  * config) ya marcada o escrita: Enter la mantiene. "Omitir" (`null`) deja el PDF sin condicion de venta. Esc vuelve:
  * no hay pregunta anterior, asi que no se genera el PDF.
  */
-async function askSaleCondition(current: string | undefined): Promise<Back | string | null> {
+export async function askSaleCondition(current: string | undefined): Promise<Back | string | null> {
   const currentKey = current?.trim().toLowerCase();
   const isKey = (value: string | undefined): value is SaleConditionKey =>
     SALE_CONDITION_KEYS.includes(value as SaleConditionKey);
@@ -157,6 +158,26 @@ interface PdfAnswers {
   readonly input: BillingCommandInput;
 }
 
+/** La de antes de emitir (la habitual del cliente guardado) arranca escrita, y borrarla deja "Según detalle". */
+export function askPdfDescription(current?: string): Promise<string> {
+  return current
+    ? askText('Descripción del comprobante:', { hint: PDF_DESCRIPTION_HINT, previousAnswer: current })
+    : askText(`Descripción del comprobante (Enter para "${DEFAULT_PDF_DESCRIPTION}")`);
+}
+
+/** Lo que trajo el padron se propone: Enter lo deja, en lugar de borrarlo. */
+export function askReceiverName(current?: string): Promise<string> {
+  return askText('Nombre o razón social del receptor:', {
+    defaultValue: current,
+    hint: current ? undefined : SKIP_HINT,
+  });
+}
+
+/** Como `askReceiverName`. */
+export function askReceiverAddress(current?: string): Promise<string> {
+  return askText('Domicilio del receptor:', { defaultValue: current, hint: current ? undefined : SKIP_HINT });
+}
+
 /**
  * Las preguntas del PDF: `false` si no se genera ("No"), BACK si se volvio desde la condicion de venta (Esc: no hay
  * pregunta anterior). El nombre y el domicilio del receptor van a `onWritten` apenas se escriben: valen para guardar
@@ -168,26 +189,13 @@ async function askPdfAnswers(
   asks: boolean,
   onWritten: (written: WrittenReceiver) => void,
 ): Promise<Back | false | PdfAnswers> {
-  if (asks && !(await confirm('¿Generamos el PDF del comprobante?', 'Sí, generar el PDF', 'No'))) {
+  if (asks && !(await confirm(PDF_QUESTION.message, PDF_QUESTION.yes, PDF_QUESTION.no))) {
     return false;
   }
 
-  // La de antes de emitir (la habitual del cliente guardado) arranca escrita, y borrarla deja "Según detalle".
-  const description = input.pdfDescription
-    ? await askText('Descripción del comprobante:', {
-        hint: PDF_DESCRIPTION_HINT,
-        previousAnswer: input.pdfDescription,
-      })
-    : await askText(`Descripción del comprobante (Enter para "${DEFAULT_PDF_DESCRIPTION}")`);
-  // Lo que trajo el padron se propone: Enter lo deja, en lugar de borrarlo.
-  const receiverName = await askText('Nombre o razón social del receptor:', {
-    defaultValue: input.receiverName,
-    hint: input.receiverName ? undefined : SKIP_HINT,
-  });
-  const receiverAddress = await askText('Domicilio del receptor:', {
-    defaultValue: input.receiverAddress,
-    hint: input.receiverAddress ? undefined : SKIP_HINT,
-  });
+  const description = await askPdfDescription(input.pdfDescription);
+  const receiverName = await askReceiverName(input.receiverName);
+  const receiverAddress = await askReceiverAddress(input.receiverAddress);
 
   onWritten({ address: receiverAddress || undefined, name: receiverName || undefined });
 

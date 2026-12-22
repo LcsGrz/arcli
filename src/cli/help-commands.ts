@@ -304,6 +304,34 @@ export function createCompletionHelp(): string {
   ].join('\n');
 }
 
+export function createPdfGenerateHelp(): string {
+  return [
+    '',
+    section(
+      'Ejemplos',
+      [
+        '  - arcli pdf generar fc 42                                  el PDF de la factura C número 42',
+        '  - arcli pdf generar fa 42 --receptor-nombre "Cliente SA"   con el nombre que falta',
+        '  - arcli pdf generar nca 7 --pv 4 --json                    de otro punto de venta, en JSON',
+      ].join('\n'),
+    ),
+    '',
+    section(
+      'Detalles',
+      [
+        '  - No emite nada: es otra copia del PDF de un comprobante que ya tiene CAE.',
+        '  - En producción usa primero lo guardado en esta computadora; lo que no está lo pide a ARCA y lo guarda.',
+        '  - ARCA no tiene la descripción ni el nombre y el domicilio del receptor: si faltan, avisa con qué opción pasarlos.',
+        '  - Lo que pasás por opción va solo al PDF: no cambia lo guardado.',
+        '  - El emisor sale como estaba al emitir, si quedó guardado; si no, de la config.',
+        '  - Si el archivo ya existe no lo pisa: el nuevo lleva -2.',
+        '  - Todavía no hace los de exportación (fe, nce y nde).',
+      ].join('\n'),
+    ),
+    '',
+  ].join('\n');
+}
+
 export function createVoucherQueryHelp(): string {
   return [
     '',

@@ -168,7 +168,10 @@ export function mapBillingResultToPdfData(
     observaciones: buildPdfLegends(result),
     puntoVenta: payload.PtoVta,
     receptor: {
-      condicionIva: capitalizeWords(formatIvaConditionLabel(payload.CondicionIVAReceptorId)),
+      // 0 no es una condicion: uno de antes de que ARCA la pidiera, que no la informo.
+      condicionIva: payload.CondicionIVAReceptorId
+        ? capitalizeWords(formatIvaConditionLabel(payload.CondicionIVAReceptorId))
+        : EMPTY_TEXT,
       // Consumidor final sin documento: el QR igual sale con tipo 99 y numero 0 (el SDK usa `Number(nro) || 0`).
       documentoNro: isUnidentified ? EMPTY_TEXT : String(payload.DocNro),
       documentoTipo: isUnidentified ? 'Documento' : documentTypeName(payload.DocTipo),

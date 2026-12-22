@@ -1,0 +1,178 @@
+import { InputValidationError } from '../../lib/errors/app-error';
+import { conceptCode, CONSUMER_DOCUMENT_TYPE_CODE } from '../billing/arca-codes';
+import { billingCommandSchema } from '../billing/billing.schemas';
+import type { BillingExecutionResult } from '../billing/billing.types.internal';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
+import type { UnnumberedVoucherRequest } from '../billing/voucher-request';
+import type { ArcliConfig } from '../config/config.schemas';
+import type { QueryableVoucher, VoucherDetail } from '../vouchers/voucher-query';
+import { savedIssuerOf } from '../vouchers/voucher-record-issuer';
+import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
+
+import type { BillingPdfInput } from './pdf-generation';
+import { listMissingIssuerKeys } from './pdf-issuer';
+
+/*
+ * El PDF de un comprobante ya emitido (`arcli pdf generar` y Mis comprobantes). No es otro camino: arma lo mismo que
+ * tiene quien acaba de emitir (el resultado, los datos que solo van en el PDF y la config con el emisor), y de ahí en
+ * más es el PDF de siempre (`billingPdfVoucher` y `generatePdfs`).
+ */
+
+type IssuedDetail = Extract<VoucherDetail, { service: 'wsfe' }>;
+
+/** La E todavía no: es el único lugar que la rechaza. */
+export function assertIssuedPdfSupported<T extends QueryableVoucher>(
+  voucher: T,
+): asserts voucher is Extract<T, { service: 'wsfe' }> {
+  if (voucher.service === 'wsfex') {
+    throw new InputValidationError(
+      `Todavía no se puede volver a generar el PDF de un comprobante de exportación (${voucher.voucherKind.shortcut}): solo el de los A, B y C, que incluyen FCE, notas y recibos.`,
+    );
+  }
+}
+
+/** Lo que lleva el PDF y ARCA no tiene. */
+export type MissingPdfData = 'descripcion' | 'receptorDomicilio' | 'receptorNombre';
+
+/** Lo que pasa quien pide el PDF: la descripción, el receptor y la condición de venta, con las reglas de la emisión. */
+export const issuedPdfInputSchema = billingCommandSchema.pick({
+  pdfDescription: true,
+  receiverAddress: true,
+  receiverName: true,
+  saleCondition: true,
+});
+
+export interface IssuedPdf {
+  /** La de hoy, con el emisor de cuando se emitió. */
+  readonly config: ArcliConfig;
+  readonly input: BillingPdfInput;
+  readonly missing: readonly MissingPdfData[];
+  readonly result: BillingExecutionResult;
+  /** Se sabe qué condición de venta llevaba, o que no llevaba. Si no, `input` no la trae y vale la de la config. */
+  readonly saleConditionKnown: boolean;
+}
+
+/**
+ * Lo consultado con la forma del resultado de la emisión. Lo que ARCA puede no informar en uno viejo o de otro sistema:
+ * la condición de IVA del receptor queda en 0 (el PDF no la dice) y el CUIT de un asociado es el del emisor, que es lo
+ * que vale si no se manda (WSFEv1, `CbtesAsoc.Cuit`).
+ */
+function resultOfIssued(detail: IssuedDetail, cuit: string | undefined): BillingExecutionResult {
+  const { environment, pointOfSale, voucher, voucherKind } = detail;
+  const associated = voucher.associatedVouchers ?? [];
+
+  return {
+    dryRun: false,
+    environment,
+    payload: {
+      CanMisMonExt: voucher.sameCurrency === undefined ? undefined : voucher.sameCurrency ? 'S' : 'N',
+      CantReg: 1,
+      CbteFch: voucher.date,
+      // Sin asociados, sin la clave, como al emitir.
+      CbtesAsoc:
+        associated.length > 0
+          ? associated.map(({ arcaType, cuit: issuer, date, number, pointOfSale: associatedPointOfSale }) => ({
+              CbteFch: date,
+              Cuit: issuer ?? cuit ?? '',
+              Nro: number,
+              PtoVta: associatedPointOfSale,
+              Tipo: arcaType,
+            }))
+          : undefined,
+      CbteTipo: voucherKind.arcaType,
+      Concepto: voucher.concept ?? conceptCode('productos'),
+      CondicionIVAReceptorId: voucher.receiverIvaConditionCode ?? 0,
+      DocNro: voucher.documentNumber,
+      DocTipo: voucher.documentTypeCode,
+      FchServDesde: voucher.serviceFrom,
+      FchServHasta: voucher.serviceTo,
+      FchVtoPago: voucher.paymentDueDate,
+      ImpIVA: voucher.ivaAmount,
+      ImpNeto: voucher.netAmount,
+      ImpOpEx: voucher.exemptAmount ?? 0,
+      ImpTotConc: voucher.untaxedAmount ?? 0,
+      ImpTotal: voucher.total,
+      ImpTrib: voucher.taxesAmount ?? 0,
+      Iva: voucher.ivaAliquots?.map(({ amount, base, id }) => ({ BaseImp: base, Id: id, Importe: amount })),
+      MonCotiz: voucher.exchangeRate ?? 1,
+      MonId: voucher.currency ?? ARCA_LOCAL_CURRENCY_CODE,
+      Opcionales: voucher.optionals?.map(({ id, value }) => ({ Id: id, Valor: value })),
+      PeriodoAsoc: voucher.associatedPeriod && {
+        FchDesde: voucher.associatedPeriod.from,
+        FchHasta: voucher.associatedPeriod.to,
+      },
+      PtoVta: pointOfSale,
+    } satisfies UnnumberedVoucherRequest,
+    response: {
+      arcaNumber: voucher.number,
+      cae: voucher.cae ?? null,
+      caeVencimiento: voucher.caeExpiration ?? null,
+      errors: [],
+      events: [],
+      observacion: null,
+      observaciones: [...(voucher.observations ?? [])],
+      raw: null,
+      resultado: voucher.result ?? null,
+      status: 'aprobado',
+      suggestions: [],
+    },
+    voucherKind,
+    voucherNumber: voucher.number,
+  };
+}
+
+/**
+ * El emisor como estaba al emitir. Guardado con los datos obligatorios, es ese: lo que no tiene (IIBB, condición de IVA)
+ * no estaba configurado, y no se completa con lo de hoy. Si le falta alguno, o no se guardó, lo que falta sale de la
+ * config. El logo, siempre de la config: no se guarda.
+ */
+function issuerAtEmission(config: ArcliConfig, record: StoredVoucherRecord | undefined): ArcliConfig['emisor'] {
+  const saved = record && savedIssuerOf(record);
+
+  if (!saved) {
+    return config.emisor;
+  }
+
+  const complete = listMissingIssuerKeys({ cuit: config.cuit, emisor: saved }).every((key) => key === 'cuit');
+
+  return complete ? { ...saved, logo: config.emisor.logo } : { ...config.emisor, ...saved };
+}
+
+/**
+ * Lo que hace falta para el PDF de `detail`, consultado en ARCA o en lo guardado. `record` es lo guardado de ese mismo
+ * comprobante, si está: de ahí sale lo que ARCA no tiene. `typed` es lo que pasa quien lo pide, que gana y no se guarda.
+ */
+export function issuedPdf(options: {
+  readonly config: ArcliConfig;
+  readonly detail: IssuedDetail;
+  readonly record?: StoredVoucherRecord;
+  readonly typed?: BillingPdfInput;
+}): IssuedPdf {
+  const { config, detail, record, typed = {} } = options;
+  const { documentNumber, documentTypeCode } = detail.voucher;
+  // El emisor y la condición de venta se guardan juntos al emitir: con el emisor, que falte la condición es que no tenía.
+  const saleConditionKnown =
+    typed.saleCondition !== undefined ||
+    record?.condicionVenta !== undefined ||
+    (record !== undefined && savedIssuerOf(record) !== undefined);
+  const input: BillingPdfInput = {
+    pdfDescription: typed.pdfDescription ?? record?.descripcion,
+    receiverAddress: typed.receiverAddress ?? record?.receptorDomicilio,
+    receiverName: typed.receiverName ?? record?.receptorNombre,
+    saleCondition: typed.saleCondition ?? record?.condicionVenta ?? (saleConditionKnown ? null : undefined),
+  };
+  // A consumidor final sin identificar no le falta el nombre: el PDF dice "Consumidor Final".
+  const unidentified = documentTypeCode === CONSUMER_DOCUMENT_TYPE_CODE && documentNumber === 0;
+
+  return {
+    config: { ...config, emisor: issuerAtEmission(config, record) },
+    input,
+    missing: [
+      ...(input.pdfDescription ? [] : (['descripcion'] as const)),
+      ...(input.receiverName || unidentified ? [] : (['receptorNombre'] as const)),
+      ...(input.receiverAddress ? [] : (['receptorDomicilio'] as const)),
+    ],
+    result: resultOfIssued(detail, config.cuit),
+    saleConditionKnown,
+  };
+}

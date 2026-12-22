@@ -248,8 +248,7 @@ describe.each(FAMILIES)('pdf generar $shortcut: el mismo contenido que el PDF qu
     return emit(shortcut, [...args, ...ALL_PDF_DATA, ...SALE_CONDITION]);
   }
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('guardado en esta computadora: sin una sola llamada a ARCA', async () => {
+  it('guardado en esta computadora: sin una sola llamada a ARCA', async () => {
     const original = await emitFamily();
     const before = arcaCalls();
     const again = await regenerate(shortcut, '42');
@@ -259,8 +258,7 @@ describe.each(FAMILIES)('pdf generar $shortcut: el mismo contenido que el PDF qu
     expect(again.options).toEqual(original.options);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('desde otra computadora: sale de ARCA, con lo que ARCA no tiene pasado por opción', async () => {
+  it('desde otra computadora: sale de ARCA, con lo que ARCA no tiene pasado por opción', async () => {
     const original = await emitFamily();
 
     otherComputer();
@@ -274,8 +272,7 @@ describe.each(FAMILIES)('pdf generar $shortcut: el mismo contenido que el PDF qu
 });
 
 describe('pdf generar: lo que contesta', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con --json: qué comprobante es, de dónde salió, la ruta del archivo y sin avisos', async () => {
+  it('con --json: qué comprobante es, de dónde salió, la ruta del archivo y sin avisos', async () => {
     await emit('fa', FA);
     // Que el archivo que se mira sea el de este comando y no el de la emisión.
     configure({ pdfCarpeta: join(computer, 'pdf', 'otra') });
@@ -288,8 +285,7 @@ describe('pdf generar: lo que contesta', () => {
     expect((json.pdf as Json).ruta).toBe(join(pdfFolder(), ...String(path).split('/')));
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en texto: dice dónde quedó el PDF', async () => {
+  it('en texto: dice dónde quedó el PDF', async () => {
     await emit('fa', FA);
 
     const result = await generate('fa', '42');
@@ -298,15 +294,13 @@ describe('pdf generar: lo que contesta', () => {
     expect(flat(result.stdout)).toContain('PDF guardado en');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('--pv elige el punto de venta, como en `consultar`', async () => {
+  it('--pv elige el punto de venta, como en `consultar`', async () => {
     await emit('fa', [...FA, '--pv', '5']);
 
     expect((await regenerate('fa', '42', '--pv', '5')).data.puntoVenta).toBe(5);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un archivo que ya existe no se pisa: el nuevo lleva -2, como al emitir', async () => {
+  it('un archivo que ya existe no se pisa: el nuevo lleva -2, como al emitir', async () => {
     await emit('fa', FA);
 
     const { json } = await regenerate('fa', '42');
@@ -318,8 +312,7 @@ describe('pdf generar: lo que contesta', () => {
     expect((json.pdf as Json).ruta).toMatch(/factura-a_0003-00000042-2\.pdf$/);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si no se puede dibujar, el comando falla con el error de siempre y sin archivo', async () => {
+  it('si no se puede dibujar, el comando falla con el error de siempre y sin archivo', async () => {
     await emit('fa', FA);
     drawingFails = true;
 
@@ -331,9 +324,24 @@ describe('pdf generar: lo que contesta', () => {
   });
 });
 
+describe('pdf generar: sin el plugin', () => {
+  it('con --json no lo instala: PDF_PLUGIN_MISSING y cómo instalarlo', async () => {
+    await emit('fa', FA);
+    vi.spyOn(PdfPlugin.prototype, 'load').mockRestore();
+    vi.spyOn(PdfPlugin.prototype, 'getStatus').mockReturnValue({ installed: false } as never);
+
+    const install = vi.spyOn(PdfPlugin.prototype, 'install');
+    const result = await generate('fa', '42', '--json');
+
+    expect(result.error).toMatchObject({ codigo: 'PDF_PLUGIN_MISSING' });
+    expect(result.error?.sugerencia).toContain('arcli pdf instalar');
+    expect(result.stdout).toBe('');
+    expect(install).not.toHaveBeenCalled();
+  });
+});
+
 describe('pdf generar: lo que no está, o está incompleto, se pide a ARCA', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('lo guarda: después `consultar` lo contesta desde esta computadora', async () => {
+  it('lo guarda: después `consultar` lo contesta desde esta computadora', async () => {
     await emit('fa', FA);
     otherComputer();
 
@@ -341,8 +349,7 @@ describe('pdf generar: lo que no está, o está incompleto, se pide a ARCA', () 
     expect(jsonOf(await run(['consultar', 'fa', '42', '--json']))).toMatchObject({ numero: 42, origen: 'local' });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('guardado sin el detalle: se pide a ARCA y sale con el detalle', async () => {
+  it('guardado sin el detalle: se pide a ARCA y sale con el detalle', async () => {
     const original = await emit('fa', FA);
 
     otherComputer();
@@ -372,8 +379,7 @@ describe('pdf generar: lo que no está, o está incompleto, se pide a ARCA', () 
     expect(data).toEqual(original.data);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si ARCA no lo tiene: VOUCHER_NOT_FOUND y ningún archivo', async () => {
+  it('si ARCA no lo tiene: VOUCHER_NOT_FOUND y ningún archivo', async () => {
     const result = await generate('fa', '42', '--json');
 
     expect(result.error).toMatchObject({ codigo: 'VOUCHER_NOT_FOUND' });
@@ -384,8 +390,7 @@ describe('pdf generar: lo que no está, o está incompleto, se pide a ARCA', () 
 });
 
 describe('pdf generar: lo que ARCA no tiene', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si falta, el PDF sale igual y `avisos` nombra la opción de cada dato', async () => {
+  it('si falta, el PDF sale igual y `avisos` nombra la opción de cada dato', async () => {
     await emit('fa', FA);
     otherComputer();
 
@@ -398,8 +403,7 @@ describe('pdf generar: lo que ARCA no tiene', () => {
     }
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('solo avisa de lo que falta', async () => {
+  it('solo avisa de lo que falta', async () => {
     await emit('fa', FA);
     otherComputer();
 
@@ -411,8 +415,7 @@ describe('pdf generar: lo que ARCA no tiene', () => {
     expect(noticesOf(json)).not.toContain(PDF_DATA.nombre[0]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en texto, el aviso también se ve', async () => {
+  it('en texto, el aviso también se ve', async () => {
     await emit('fa', FA);
     otherComputer();
 
@@ -422,8 +425,7 @@ describe('pdf generar: lo que ARCA no tiene', () => {
     expect(flat(`${result.stdout} ${result.stderr}`)).toContain(PDF_DATA.nombre[0]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('lo que se pasa por opción le gana a lo guardado, y lo demás queda', async () => {
+  it('lo que se pasa por opción le gana a lo guardado, y lo demás queda', async () => {
     await emit('fa', FA);
 
     const { data } = await regenerate('fa', '42', '--receptor-nombre', 'Otro Nombre SRL');
@@ -433,11 +435,34 @@ describe('pdf generar: lo que ARCA no tiene', () => {
   });
 });
 
+describe('pdf generar: no cambia lo guardado', () => {
+  it('ni con datos por opción ni con otro emisor en la config: el próximo sale como el primero', async () => {
+    const original = await emit('fa', FA);
+
+    configure({ emisor: { ...ISSUER, domicilio: 'Avenida Nueva 456' } });
+    await regenerate(
+      ...['fa', '42', '--descripcion', 'Otra', '--receptor-nombre', 'Otro', '--receptor-domicilio', 'Otro 1'],
+      ...['--cv', 'cheque'],
+    );
+
+    expect((await regenerate('fa', '42')).data).toEqual(original.data);
+  });
+
+  it('con --arca le pregunta a ARCA y no pierde lo que solo está guardado', async () => {
+    const original = await emit('fa', FA);
+    const before = arcaQueries();
+    const { data, json } = await regenerate('fa', '42', '--arca');
+
+    expect(arcaQueries()).toBe(before + 1);
+    expect(json).toMatchObject({ avisos: [], origen: 'arca' });
+    expect(data).toEqual(original.data);
+  });
+});
+
 describe('pdf generar: los datos del emisor', () => {
   const MOVED = { ...ISSUER, domicilio: 'Avenida Nueva 456', razonSocial: 'Otra Razón Social SRL' };
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('salen de lo guardado con el comprobante, aunque la config haya cambiado', async () => {
+  it('salen de lo guardado con el comprobante, aunque la config haya cambiado', async () => {
     const original = await emit('fa', FA);
 
     configure({ emisor: MOVED });
@@ -445,8 +470,19 @@ describe('pdf generar: los datos del emisor', () => {
     expect((await regenerate('fa', '42')).data.emisor).toEqual(original.data.emisor);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si no quedaron guardados, salen de la config', async () => {
+  // Lo que no estaba configurado al emitir no se agrega: el PDF rehecho diría algo que el original no decía.
+  it('IIBB, condición de IVA y condición de venta configurados después no aparecen', async () => {
+    const original = await emit('fa', [...CLIENT, '-m', '12100', ...ALL_PDF_DATA]);
+
+    configure({
+      condicionVenta: 'cheque',
+      emisor: { ...ISSUER, condicionIva: 'sujeto-exento', iibb: '901-123456-7' },
+    });
+
+    expect((await regenerate('fa', '42')).data).toEqual(original.data);
+  });
+
+  it('si no quedaron guardados, salen de la config', async () => {
     await emit('fa', FA);
     otherComputer({ emisor: MOVED });
 
@@ -456,8 +492,7 @@ describe('pdf generar: los datos del emisor', () => {
     });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si no están en ningún lado: PDF_ISSUER_INCOMPLETE, como al emitir, y ningún archivo', async () => {
+  it('si no están en ningún lado: PDF_ISSUER_INCOMPLETE, como al emitir, y ningún archivo', async () => {
     await emit('fa', FA);
     otherComputer({ emisor: {} });
 
@@ -469,8 +504,7 @@ describe('pdf generar: los datos del emisor', () => {
 });
 
 describe('pdf generar: testing y producción no se mezclan', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('el mismo tipo, punto de venta y número en los dos entornos son dos comprobantes', async () => {
+  it('el mismo tipo, punto de venta y número en los dos entornos son dos comprobantes', async () => {
     const production = await emit('fc', ['-m', '1000', ...CONSUMER]);
     // Desde acá ARCA contesta con el de testing.
     const testing = await emit('fc', ['-m', '2000', ...CONSUMER, '--testing']);
@@ -493,15 +527,13 @@ describe('pdf generar: testing y producción no se mezclan', () => {
     ]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en testing, lo que solo tiene ARCLI sale de lo guardado', async () => {
+  it('en testing, lo que solo tiene ARCLI sale de lo guardado', async () => {
     const original = await emit('fa', [...FA, '--testing']);
 
     expect((await regenerate('fa', '42', '--testing')).data).toEqual(original.data);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('guardado solo en testing, en producción no existe', async () => {
+  it('guardado solo en testing, en producción no existe', async () => {
     await emit('fc', ['-m', '2000', ...CONSUMER, '--testing']);
     arcaForgets();
 
@@ -513,14 +545,15 @@ describe('pdf generar: testing y producción no se mezclan', () => {
 });
 
 describe('pdf generar: errores de entrada, sin llamar a ARCA', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each<[string, readonly string[], RegExp]>([
+  it.each<[string, readonly string[], RegExp]>([
     ['fe todavía no', ['fe', '42'], EXPORT_NOT_YET],
     ['nce todavía no', ['nce', '42'], EXPORT_NOT_YET],
     ['nde todavía no', ['nde', '42'], EXPORT_NOT_YET],
     // Los mismos textos que `consultar`.
     ['un tipo que no existe', ['zz', '42'], /El tipo "zz" no es válido/],
     ['un número que no es', ['fa', '0'], /El número "0" no es válido/],
+    // El límite de --descripcion al emitir.
+    ['una descripción de más de 200', ['fa', '42', '--descripcion', 'x'.repeat(201)], /parámetros inválidos/],
   ])('%s', async (_name, args, message) => {
     const result = await generate(...args, '--json');
 

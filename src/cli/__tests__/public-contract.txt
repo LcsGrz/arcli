@@ -106,6 +106,7 @@ comando arcli parametros
 comando arcli pdf
 comando arcli pdf desinstalar
 comando arcli pdf estado
+comando arcli pdf generar
 comando arcli pdf instalar
 comando arcli ra
 comando arcli rb
@@ -2418,6 +2419,17 @@ flag arcli parametros --testing
 flag arcli pdf --json
 flag arcli pdf desinstalar --json
 flag arcli pdf estado --json
+flag arcli pdf generar --arca
+flag arcli pdf generar --condicion-venta
+flag arcli pdf generar --cv
+flag arcli pdf generar --descripcion
+flag arcli pdf generar --json
+flag arcli pdf generar --produccion
+flag arcli pdf generar --punto-venta
+flag arcli pdf generar --pv
+flag arcli pdf generar --receptor-domicilio
+flag arcli pdf generar --receptor-nombre
+flag arcli pdf generar --testing
 flag arcli pdf instalar --json
 flag arcli ra --ac
 flag arcli ra --acuit

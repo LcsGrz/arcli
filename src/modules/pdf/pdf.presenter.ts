@@ -1,7 +1,17 @@
 import { errorPanel, noticePanel, sheetPanel } from '../../ui/components';
 import { pathLink, renderKeyValueRows, resolveKeyValueLabelWidth, supportsHyperlinks } from '../../ui/primitives';
+import { formatMoneyLabel } from '../billing/billing.labels';
+import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
 
+import type { IssuedPdf, MissingPdfData } from './issued-pdf';
 import type { PdfOutcome } from './pdf.types';
+
+/** La pregunta del PDF de un comprobante, igual en los comandos y en el asistente. */
+export const PDF_QUESTION = {
+  message: '¿Generamos el PDF del comprobante?',
+  no: 'No',
+  yes: 'Sí, generar el PDF',
+} as const;
 
 /** Texto que sigue al comprobante emitido: la ruta del PDF o por que no se genero. */
 export function formatPdfOutcomeAsText(outcome: PdfOutcome, label?: string): string {
@@ -19,6 +29,26 @@ export function formatPdfOutcomeAsText(outcome: PdfOutcome, label?: string): str
     .join('\n');
 
   return errorPanel(`${prefix}PDF no generado`, outcome.error.message, [], hint);
+}
+
+const MISSING_DATA_NOTICES: Readonly<Record<MissingPdfData, string>> = {
+  descripcion: `Falta la descripción del comprobante: el PDF dice "${DEFAULT_PDF_DESCRIPTION}". Pasala con \`--descripcion\`.`,
+  receptorDomicilio: 'Falta el domicilio del receptor: pasalo con `--receptor-domicilio`.',
+  receptorNombre: 'Falta el nombre o razón social del receptor: pasalo con `--receptor-nombre`.',
+};
+
+/** Los tributos de uno emitido con otro sistema (ARCLI no los manda): el PDF no los detalla. */
+export function describeUnlistedTaxes({ result: { payload } }: Pick<IssuedPdf, 'result'>): string[] {
+  return payload.ImpTrib > 0
+    ? [
+        `El comprobante tiene otros tributos por ${formatMoneyLabel(payload.ImpTrib, payload.MonId)}: el PDF los incluye en el total, pero no los detalla.`,
+      ]
+    : [];
+}
+
+/** Los avisos del PDF de uno ya emitido (`arcli pdf generar`): lo que falta, con la opción para pasarlo. */
+export function describeIssuedPdf(issued: Pick<IssuedPdf, 'missing' | 'result'>): string[] {
+  return [...issued.missing.map((data) => MISSING_DATA_NOTICES[data]), ...describeUnlistedTaxes(issued)];
 }
 
 export interface PdfPluginStatusView {
