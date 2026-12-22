@@ -405,6 +405,13 @@ export interface ExportAssociatedVoucherInput {
   readonly shortcut?: string;
 }
 
+/** Lo que la vista previa ya leyó de ARCA: si después falla, es lo que se sabe del comprobante. */
+export interface ExportReadSoFar {
+  readonly associated?: ExportIssuedVoucher;
+  /** El código del destino, ya buscado en la tabla de países. */
+  readonly destinationCountry?: number;
+}
+
 /** El país del cliente guardado y qué datos de ese país salieron de él (no se escribieron). */
 export interface ExportSavedClientCountry {
   readonly code: number;

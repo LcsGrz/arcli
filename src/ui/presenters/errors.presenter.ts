@@ -29,8 +29,11 @@ const ERROR_TITLES: Readonly<Partial<Record<ErrorCode, string>>> = {
 };
 
 /** La sugerencia del panel para los errores que no traen la suya. */
+/** También la dice quien la saca del panel para preguntar antes si se dejan pendientes. */
+export const BATCH_VALIDATION_HINT = 'Corregí esos comprobantes en el archivo y volvé a correr el lote completo.';
+
 const ERROR_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
-  BATCH_VALIDATION_ERROR: 'Corregí esos comprobantes en el archivo y volvé a correr el lote completo.',
+  BATCH_VALIDATION_ERROR: BATCH_VALIDATION_HINT,
   CONFIGURATION_ERROR: 'Revisá la configuración con `arcli config` o corré `arcli config revisar`.',
   INPUT_VALIDATION_ERROR: HELP_SUGGESTION,
 };

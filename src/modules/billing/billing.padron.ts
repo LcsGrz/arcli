@@ -12,11 +12,7 @@ export interface PadronResolution {
   readonly warnings: string[];
 }
 
-/**
- * Hay que consultar el padron: un CUIT sin IVA receptor explicito (vino de la config o falta).
- *
- * @internal Exportado para los tests.
- */
+/** Hay que consultar el padron: un CUIT sin IVA receptor explicito (vino de la config o falta). */
 export function needsPadronLookup(input: BillingCommandInput): boolean {
   return (
     input.documentType === 'cuit' &&

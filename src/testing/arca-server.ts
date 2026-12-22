@@ -127,7 +127,7 @@ const FEX_TABLES: ReadonlyMap<string, string> = new Map(
     FEXCheck_Permiso: '<Status>OK</Status>',
     FEXGetLast_ID: '<Id>41</Id>',
     FEXGetPARAM_Actividades:
-      '<ClsFEXResponse_ActividadTipo><Id>620100</Id><Desc>CONSULTORES</Desc></ClsFEXResponse_ActividadTipo>',
+      '<ClsFEXResponse_ActividadTipo><Id>620100</Id><Desc>CONSULTORES</Desc></ClsFEXResponse_ActividadTipo><ClsFEXResponse_ActividadTipo><Id>620900</Id><Desc>SERVICIOS DE INFORMATICA</Desc></ClsFEXResponse_ActividadTipo>',
     FEXGetPARAM_DST_CUIT:
       '<ClsFEXResponse_DST_cuit><DST_CUIT>55000002126</DST_CUIT><DST_Ds>ESTADOS UNIDOS - Persona Juridica</DST_Ds></ClsFEXResponse_DST_cuit>',
     FEXGetPARAM_DST_pais:

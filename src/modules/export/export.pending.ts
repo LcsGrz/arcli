@@ -15,7 +15,7 @@ import { exportNoteHasAssociated } from './export.notes';
 import { resolveExportPointOfSale } from './export.numbering';
 import {
   DEFAULT_EXPORT_CURRENCY_CODE,
-  type ExportIssuedVoucher,
+  type ExportReadSoFar,
   type ExportVoucherInput,
   type ResolvedExportVoucher,
   withoutOtherCountryData,
@@ -36,12 +36,12 @@ function exportJsonInputFrom(
   /** Lo que se resolvió: con la solicitud armada, lo suyo. */
   resolved: { readonly activity?: number; readonly destinationCountry?: number; readonly pointOfSale: number },
 ): ExportJsonInput {
-  // Sin saber qué país es el destino (ARCA no contestó), tampoco van: serían de otro.
+  // Sin datos de un cliente guardado que dependan del país, no hace falta saber cuál es (`unsentAfterExportPreview`).
   const input = withoutOtherCountryData(given, resolved.destinationCountry ?? NaN);
   const { associatedVoucher, saveClient } = input;
 
   return defined<EveryKey>({
-    // La que se manda: sin escribirla, sale de la config, que puede cambiar.
+    // La que se manda: sin escribirla, sale del asociado o de la config, que puede cambiar.
     actividad: input.activity ?? resolved.activity,
     cliente: undefined,
     codigoMoneda: input.currencyCode,
@@ -123,22 +123,35 @@ export function pendingFromExport(input: ExportVoucherInput, resolved: ResolvedE
   };
 }
 
+/** Lo que se puede dejar pendiente de una E que falló en la vista previa. */
+export interface UnsentExport {
+  /** Por qué no se puede, aunque ARCA no contestó, y qué hacer para que sí. */
+  readonly notLeft?: string;
+  readonly unsent: readonly UnsentVoucher[];
+}
+
+const NOTHING_UNSENT: UnsentExport = { unsent: [] };
+
 /**
  * El pendiente de una E si su vista previa falló porque ARCA no contesta, como `unsentAfterBillingPreview`: con otro
- * error, o si a la entrada le falta algo que no depende de ARCA, ninguno. Solo de la vista previa: después, a la E solo le queda la llamada que
- * emite. `associated`, el asociado de una nota, si ya se había leído.
+ * error, o si a la entrada le falta algo que no depende de ARCA, ninguno. Solo de la vista previa: después, a la E solo
+ * le queda la llamada que emite. `read`, lo que la vista previa llegó a leer (`onRead`).
+ *
+ * Con el país escrito por nombre y sin resolver no se sabe si el ID impositivo y el CUIT del país del cliente guardado
+ * son de ese país: no se deja pendiente, para no guardarlo sin ellos.
  */
 export function unsentAfterExportPreview(options: {
-  readonly associated?: ExportIssuedVoucher;
   readonly config: ArcliConfig;
   readonly error: unknown;
   readonly input: ExportVoucherInput;
   readonly now: Date;
-}): UnsentVoucher[] {
-  const { associated, config, error, now } = options;
+  readonly read: ExportReadSoFar;
+}): UnsentExport {
+  const { config, error, now, read } = options;
+  const { associated, destinationCountry } = read;
 
   if (!isArcaDown(error)) {
-    return [];
+    return NOTHING_UNSENT;
   }
 
   try {
@@ -163,29 +176,36 @@ export function unsentAfterExportPreview(options: {
       given.currencyCode ?? associated?.currencyCode ?? (adjusts ? undefined : DEFAULT_EXPORT_CURRENCY_CODE);
     const pointOfSale = resolveExportPointOfSale(given.pointOfSale, config);
 
-    return [
-      {
-        index: 1,
-        pending: {
-          atajo: voucherKind.shortcut,
-          contexto: defined({ clienteId: given.savedClient?.id }),
-          entrada: exportJsonInputFrom(input, {
-            activity: associated?.activities[0] ?? config.exportacion?.actividad,
-            pointOfSale,
-          }),
-          error: pendingErrorOf(error),
-          fecha: isoDate(voucherDate),
-          moneda: currency && resolveBillingCurrencyCode(currency),
-          origen: 'cola',
-          puntoVenta: pointOfSale,
-          receptor: given.clientName ?? associated?.clientName,
-          servicio: 'wsfex',
-          tipo: voucherKind.arcaType,
-          totalCentavos: optionalCents(amount),
-        },
-      },
-    ];
+    // Solo está con el país por nombre: por código ya se comparó al leer la entrada.
+    if (given.savedClientCountry && destinationCountry === undefined) {
+      return {
+        notLeft: `No quedó pendiente: ARCA no llegó a confirmar qué país es "${given.destinationCountry}", y de eso depende si van el CUIT del país y el ID impositivo del cliente guardado. Para dejarlo pendiente, escribí el país de destino por código (el de ese cliente es ${given.savedClientCountry.code}).`,
+        unsent: [],
+      };
+    }
+
+    const pending: UnsentVoucher['pending'] = {
+      atajo: voucherKind.shortcut,
+      contexto: defined({ clienteId: given.savedClient?.id }),
+      entrada: exportJsonInputFrom(input, {
+        // La de la nota es la de su asociado: sin leerla no va, y se resuelve al emitirla.
+        activity: adjusts ? associated?.activities[0] : config.exportacion?.actividad,
+        destinationCountry,
+        pointOfSale,
+      }),
+      error: pendingErrorOf(error),
+      fecha: isoDate(voucherDate),
+      moneda: currency && resolveBillingCurrencyCode(currency),
+      origen: 'cola',
+      puntoVenta: pointOfSale,
+      receptor: given.clientName ?? associated?.clientName,
+      servicio: 'wsfex',
+      tipo: voucherKind.arcaType,
+      totalCentavos: optionalCents(amount),
+    };
+
+    return { unsent: [{ index: 1, pending }] };
   } catch {
-    return [];
+    return NOTHING_UNSENT;
   }
 }

@@ -6,6 +6,7 @@ import type { UnsentVoucher } from '../pending/unsent';
 
 import { BatchValidationError } from './billing.batch';
 import type { BatchPlan } from './billing.batch-run';
+import { needsPadronLookup } from './billing.padron';
 import { unsentFromBilling } from './billing.pending';
 import type { BillingCommandInput } from './billing.schemas';
 import { getVoucherKindByShortcut } from './voucher-kind-map';
@@ -18,12 +19,18 @@ export interface UnsentBillingOptions {
 
 /** Los que se pueden guardar: a uno al que le falta algo que no depende de ARCA no hay cómo volver a usarlo. */
 export function toUnsentBilling(
-  items: ReadonlyArray<{ readonly error: unknown; readonly index: number; readonly input: BillingCommandInput }>,
+  items: ReadonlyArray<{
+    readonly error: unknown;
+    readonly index: number;
+    readonly input: BillingCommandInput;
+    /** El día (yyyymmdd) de su vista previa, si se confirmó: el de las fechas sin escribir. Sin ella, hoy. */
+    readonly today?: string;
+  }>,
   { clock, loteId, runtime }: UnsentBillingOptions,
 ): UnsentVoucher[] {
-  const today = formatDateAsArcaDate(clock.now());
+  const now = formatDateAsArcaDate(clock.now());
 
-  return items.flatMap(({ error, index, input }) => {
+  return items.flatMap(({ error, index, input, today = now }) => {
     const voucherKind = getVoucherKindByShortcut(input.shortcut);
 
     if (!voucherKind) {
@@ -78,8 +85,8 @@ export function unsentAfterBillingPreview(
       return [];
     }
 
-    // El IVA de la config vale solo si el padrón no lo dice, y no se sabe: se pregunta al volver a usarla.
-    const ivaConditionSource = input.ivaConditionSource === 'default' ? 'missing' : input.ivaConditionSource;
+    // Si había que consultar el padrón, el IVA de la config vale solo si él no lo dice: se pregunta al volver a usarla.
+    const ivaConditionSource = needsPadronLookup(input) ? 'missing' : input.ivaConditionSource;
 
     return options.wasForEmission(input)
       ? [{ error: failures.get(index) ?? cause, index, input: { ...input, ivaConditionSource } }]

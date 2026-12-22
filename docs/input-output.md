@@ -1927,12 +1927,14 @@ Con `--dejar-pendiente`, si ARCA no contesta antes de mandar el comprobante (la 
   "codigo": "UNEXPECTED_ERROR",
   "detalles": { "pendiente": "3f0c1f5e-7a52-4c1b-9d55-0b8f4f1f2a10" },
   "error": "socket hang up",
-  "sugerencia": null
+  "sugerencia": "Quedó pendiente en esta computadora (3f0c1f5e): no está emitido y no hace falta cargarlo de nuevo. Lo ves con `arcli pendientes --testing`."
 }
 ```
 
+- **La `sugerencia`** suma a la de siempre que quedó pendiente. En un lote dice cuáles quedaron, por su lugar en el archivo, en vez de mandar a reintentarlos, y aparte cuáles hay que volver a cargar.
 - **Con un array en `--cargar`,** `detalles.pendientes` trae los ids de los que quedaron, en el orden del archivo, aunque sea uno. En `BATCH_VALIDATION_ERROR` son los válidos; en `BATCH_EMISSION_ERROR`, los que no se llegaron a mandar. El que quedó sin confirmar sigue en `detalles.pendiente`, y no se repite. No vuelvas a cargar los que quedaron pendientes sin descartarlos antes.
-- **Si no se pudo guardar,** el id no está y el motivo va al final de `sugerencia`. En un lote, la `sugerencia` dice cuáles no quedaron, por su lugar en el archivo.
+- **Si no se pudo guardar,** el id no está y el motivo va al final de `sugerencia`. En un lote dice cuáles no quedaron. Si no quedó ninguno, la `sugerencia` empieza con la de siempre.
+- **Una E con un cliente guardado y el país por nombre** no queda si ARCA no llegó a confirmar qué país es: la `sugerencia` dice que lo escribas por código.
 - **Sin el flag,** un script no guarda nada y la salida no cambia. Con otro error (un dato, el certificado, un rechazo) o cortado con `Ctrl+C`, tampoco se guarda.
 - **Con `--revisar`, `--previsualizar` o sin nada que pida emitir,** es un `INPUT_VALIDATION_ERROR` antes de hablar con ARCA. No es una clave de `--cargar` ni de la config.
 

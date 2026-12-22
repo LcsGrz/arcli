@@ -396,7 +396,7 @@ async function previewOrRetry<T>(
       if ((await askBlockingTable(blocking)) === BACK) {
         const leaving = options.leaveOptions(error);
 
-        if (leaving && (await offerToLeavePending(leaving))) {
+        if (leaving && (await offerToLeavePending(error, leaving))) {
           throw new ReportedError(error);
         }
 

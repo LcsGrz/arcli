@@ -290,7 +290,19 @@ function unsentOf(
   options: Pick<EmitBillingOptions, 'clock' | 'loteId' | 'runtime'>,
 ) {
   return toUnsentBilling(
-    items.flatMap((item) => (item.kind === 'emission' ? [{ error: cause, index: item.index, input: item.input }] : [])),
+    items.flatMap((item) =>
+      item.kind === 'emission'
+        ? [
+            {
+              error: cause,
+              index: item.index,
+              input: item.input,
+              // Sin fecha escrita, la del comprobante es el día en que se armó la vista previa que se confirmó.
+              today: item.input.billingDate ? undefined : item.preview?.payload.CbteFch,
+            },
+          ]
+        : [],
+    ),
     { clock: options.clock, loteId: options.loteId, runtime: options.runtime },
   );
 }

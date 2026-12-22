@@ -1,4 +1,4 @@
-import { type LeavePendingOptions, offerToLeavePending } from '../leave-pending';
+import { type LeavePendingOptions, offerToLeavePending, withoutRetry } from '../leave-pending';
 import { ReportedError } from '../reported-error';
 
 import { showAssistantError } from './show-assistant-error';
@@ -12,9 +12,9 @@ export async function showErrorAndOffer(error: unknown, options: LeavePendingOpt
     return undefined;
   }
 
-  await showAssistantError(error);
+  await showAssistantError(withoutRetry(error));
 
-  return offerToLeavePending(options);
+  return offerToLeavePending(error, options);
 }
 
 /** Lo mismo, y vuelve al menú: con el error, que muestra el menú, o con uno que ya se mostró. */

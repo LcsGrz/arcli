@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
@@ -7,8 +10,10 @@ import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
 import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
 import { BACK } from '../../../modules/interactive/wizard';
 import { exportAnswer } from '../../../testing/arca-answers';
+import { readPendingRows } from '../../../testing/pending-database';
 import { stripAnsi } from '../../../ui';
 import { resetEmittedInThisRun } from '../../emitted-vouchers';
+import { ReportedError } from '../../reported-error';
 import { runExportFlow } from '../export.flow';
 import { runExportNoteFlow } from '../export-note.flow';
 import { runExportRepeatFlow } from '../export-repeat.flow';
@@ -19,6 +24,7 @@ import {
   createExportGateway,
   EXPORT_GOODS_INVOICE,
   EXPORT_SERVICES_INVOICE,
+  ISSUER_CUIT,
   NOW,
 } from './screens.fixtures';
 import { createScript, editing, KEEP, type ScriptedAnswer, singleExportItem } from './script';
@@ -669,6 +675,35 @@ describe('una tabla obligatoria que no se pudo leer en la vista previa', () => {
     expect(script.asked.filter((message) => BLOCKED.test(message))).toHaveLength(3);
     expect(times('getIncoterms')).toBe(3);
     expect(calls.at(-1)).toBe('authorize');
+  });
+
+  it('"Volver" y "Sí" lo deja pendiente y vuelve al menú, sin emitir', async () => {
+    const dataDirectory = mkdtempSync(join(tmpdir(), 'arcli-tablas-'));
+
+    vi.stubEnv('ARCLI_CONFIG_DIR', dataDirectory);
+
+    try {
+      failures.set('getIncoterms', timeout());
+      script = createScript([...TYPED_FOB, [BLOCKED, BACK], [/Lo dejamos pendiente/, 'Sí, dejarlo pendiente']]);
+      await expect(
+        runExportFlow(
+          createBillingSession({
+            asistente: { ofrecerGuardarCliente: false },
+            cert: { testing: 'cert.pem' },
+            key: { testing: 'key.pem' },
+          }),
+        ),
+      ).rejects.toBeInstanceOf(ReportedError);
+
+      expect(script.remaining()).toBe(0);
+      expect(calls).not.toContain('authorize');
+      expect(readPendingRows({ cuit: String(ISSUER_CUIT), dataDirectory })).toMatchObject([
+        { atajo: 'fe', entrada: { incoterm: 'FOB', receptorNombre: 'ACME LLC' }, estado: 'sin-enviar' },
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(dataDirectory, { force: true, recursive: true });
+    }
   });
 
   it('un error de WSFEX también ofrece volver a consultar', async () => {

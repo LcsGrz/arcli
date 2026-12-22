@@ -4,8 +4,18 @@ import { VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
 import { EXPORT_VOUCHER_KINDS, isExportNote } from '../../../modules/export/export.kinds';
 import { argsForKind } from '../../__tests__/voucher-args.fixture';
 
-import { arca, arcaIsDown, rows, run, writeConfig } from './pendientes.fixture';
-import { FC, FE, inputFile, LEAVE, NCE, unsent, useUnsentCommands } from './pending-unsent.fixture';
+import { arca, arcaIsDown, rows, run, seen, writeConfig } from './pendientes.fixture';
+import {
+  errorOf,
+  expectFailed,
+  FC,
+  FE,
+  inputFile,
+  LEAVE,
+  NCE,
+  unsent,
+  useUnsentCommands,
+} from './pending-unsent.fixture';
 
 /**
  * La entrada que queda de uno que no se llegó a mandar es un JSON de `--cargar`: cargarla dos días después, con otra
@@ -126,9 +136,12 @@ function keepAssociated(isElectronicCredit: boolean, letter: string): void {
   });
 }
 
-/** La factura E 1 que ajustan sus notas. */
+/** La factura E 1 que ajustan sus notas. Salió con otra actividad que la de la config (620100). */
+const ASSOCIATED_ACTIVITY = 620900;
+
 function keepExportInvoice(): void {
   arca().keep('FEXAuthorize', 1, {
+    Actividades: { Actividad: { Id: ASSOCIATED_ACTIVITY } },
     Cae: '75123456789001',
     Cbte_nro: 1,
     Cbte_tipo: 19,
@@ -171,6 +184,68 @@ describe('cada familia', () => {
 
     await expectRoundTrip([shortcut, ...(isExportNote(kind) ? NCE : FE).slice(1)]);
   });
+});
+
+describe('la actividad de una nota E es la de su asociado, no la de la config', () => {
+  it.each<[string, readonly string[], readonly string[], number | undefined]>([
+    ['sin leer el asociado, no va: se resuelve al emitirla', NCE, ['loginCms'], undefined],
+    ['con el asociado leído, la suya', NCE, ['FEXGetLast_CMP'], ASSOCIATED_ACTIVITY],
+    ['la escrita gana', [...NCE, '--actividad', '620100'], ['loginCms'], 620100],
+  ])('%s', async (_name, args, down, actividad) => {
+    writeConfig(CONFIG);
+    keepExportInvoice();
+
+    const entrada = await expectRoundTrip(args, { down });
+
+    expect((entrada as { actividad?: number }).actividad).toBe(actividad);
+    expect(sentRequest()).toContain(`<Id>${actividad ?? ASSOCIATED_ACTIVITY}</Id>`);
+  });
+});
+
+describe('una E con --cliente lleva el ID impositivo y el CUIT del país', () => {
+  const saveClient = async () => {
+    const { code, stderr } = await run(
+      ...['clientes', 'agregar', '--nombre', 'ACME LLC', '--alias', 'acme', '--domicilio', '123 Main St'],
+      ...['--pais-destino', '212', '--cuit-pais', '55000002126', '--id-impositivo', 'US-12', '--json'],
+    );
+
+    expect(code, stderr).toBe(0);
+  };
+  const BY_CLIENT = ['fe', '--cliente', 'acme', '--item', 'Consultoría|1|1500', '--moneda', 'PES'];
+  const BY_NAME = [...BY_CLIENT, '--pais-destino', 'Estados Unidos'];
+
+  it.each<[string, readonly string[], readonly string[]]>([
+    ['solo con --cliente', BY_CLIENT, ['loginCms']],
+    ['con el país por código', [...BY_CLIENT, '--pais-destino', '212'], ['loginCms']],
+    ['con el país por nombre, ya resuelto', BY_NAME, ['FEXGetLast_CMP']],
+  ])('%s', async (_name, args, down) => {
+    writeConfig(CONFIG);
+    await saveClient();
+
+    expect(await expectRoundTrip(args, { down })).toMatchObject({ cuitPais: 55000002126, idImpositivo: 'US-12' });
+    expect(sentRequest()).toContain('<Id_impositivo>US-12</Id_impositivo>');
+  });
+
+  it.each(['loginCms', 'FEXGetPARAM_DST_pais'])(
+    'con el país por nombre sin resolver (%s) no queda, y el error dice cómo dejarlo',
+    async (operation) => {
+      await saveClient();
+      arcaIsDown([operation]);
+
+      const without = await run(...BY_NAME, '--emitir', '--json');
+      const after = await run(...BY_NAME, '--emitir', '--json', LEAVE);
+      const [before, now] = [errorOf(without), errorOf(after)];
+
+      expectFailed(after);
+      expect(rows()).toEqual([]);
+      expect(now).toEqual({ ...before, sugerencia: expect.stringMatching(/No quedó pendiente: .*país.*código.*212/) });
+
+      const onScreen = await run(...BY_NAME, '--emitir', LEAVE);
+
+      expect(seen(onScreen)).toMatch(/socket hang up.*No quedó pendiente: .*país.*código.*212/s);
+      expect(rows()).toEqual([]);
+    },
+  );
 });
 
 describe('con más datos', () => {

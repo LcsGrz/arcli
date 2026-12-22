@@ -1,5 +1,5 @@
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { formatIndexRuns } from '../billing/billing.batch';
+import { BatchEmissionError, BatchValidationError, formatIndexRuns } from '../billing/billing.batch';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { reasonText } from '../local-data/local-save.presenter';
 
@@ -45,4 +45,37 @@ export function notSavedPendingsText({ notSaved }: LeftPendings, { isBatch }: Le
   const subject = `No ${plural ? 'quedaron pendientes' : 'quedó pendiente'}${isBatch ? ` ${plural ? '' : 'el '}${places(notSaved)}` : ''}`;
 
   return `${subject}: ${reasonText(first.reason)}. Cuando ARCA conteste, ${plural ? 'cargalos' : 'cargalo'} de nuevo.`;
+}
+
+/**
+ * Los del lote que no quedaron ni se intentó guardar, y hay que volver a cargar sin los demás: con `BatchValidationError`,
+ * los que tienen errores; con `BatchEmissionError`, los sin procesar que no se iban a emitir.
+ */
+export function leftOutText(error: unknown, { notSaved, saved }: LeftPendings): string | undefined {
+  const mustFix = error instanceof BatchValidationError;
+  const candidates = mustFix
+    ? error.errors.filter(({ unanswered }) => unanswered === undefined).map(({ index }) => index)
+    : error instanceof BatchEmissionError
+      ? error.details.sinProcesar
+      : [];
+  const handled = new Set([...saved, ...notSaved].map(({ index }) => index));
+  const indexes = candidates.filter((index) => !handled.has(index));
+
+  // Sin ninguno guardado, la sugerencia de siempre ya dice qué hacer.
+  if (saved.length === 0 || indexes.length === 0) {
+    return undefined;
+  }
+
+  const which = joinWithAnd(formatIndexRuns(indexes));
+  const plural = indexes.length > 1;
+
+  if (mustFix) {
+    return plural
+      ? `Corregí ${which}, y cargalos de nuevo sin los que quedaron pendientes.`
+      : `Corregí el ${which} y cargalo de nuevo, sin los que quedaron pendientes.`;
+  }
+
+  return plural
+    ? `${which} no quedaron pendientes: cargalos de nuevo, sin los demás.`
+    : `El ${which} no quedó pendiente: cargalo de nuevo, sin los demás.`;
 }

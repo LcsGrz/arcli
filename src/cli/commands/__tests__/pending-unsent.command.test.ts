@@ -67,7 +67,7 @@ const BEFORE_SENDING: ReadonlyArray<readonly [string, readonly string[], string]
   ['nce, el comprobante asociado', NCE, 'FEXGetCMP'],
 ];
 
-/** Lo mismo con el flag y sin él: igual, con el id de lo guardado de más. */
+/** Lo mismo con el flag y sin él: igual, con el id de lo guardado de más y, en la sugerencia, que quedó. */
 function expectSameErrorPlusId({ savedWithout, with: after, without }: Awaited<ReturnType<typeof withAndWithout>>) {
   const [before, now] = [errorOf(without), errorOf(after)];
 
@@ -75,7 +75,16 @@ function expectSameErrorPlusId({ savedWithout, with: after, without }: Awaited<R
   expectFailed(without);
   expectFailed(after);
   expect(unsent()).toHaveLength(1);
-  expect(now).toEqual({ ...before, detalles: { ...before.detalles, pendiente: unsentIds()[0] } });
+  expect(now).toEqual({
+    ...before,
+    detalles: { ...before.detalles, pendiente: unsentIds()[0] },
+    sugerencia: [
+      before.sugerencia,
+      `Quedó pendiente en esta computadora (${unsentIds()[0]?.slice(0, 8)}): no está emitido y no hace falta cargarlo de nuevo. Lo ves con \`arcli pendientes --testing\`.`,
+    ]
+      .filter(Boolean)
+      .join(' '),
+  });
   // Un solo documento.
   expect(JSON.parse(after.stderr)).toEqual(now);
 }
@@ -373,6 +382,44 @@ describe('un error de entrada porque ARCA no contesta', () => {
   });
 });
 
+describe('lo que se guarda es lo que se iba a mandar', () => {
+  const entries = () => unsent().map(({ entrada }) => entrada);
+
+  it('confirmada antes de medianoche, queda con la fecha de la vista previa', async () => {
+    const asked = inTerminal('Sí, emitir ahora', YES);
+
+    arca().respond((operation) => {
+      if (operation !== 'FECompUltimoAutorizado') {
+        return undefined;
+      }
+
+      // La 01:00 del 19/11 en Argentina.
+      vi.setSystemTime(new Date('2026-11-19T04:00:00.000Z'));
+
+      return CUT;
+    });
+    await run(...FC);
+
+    expect(asked.map(({ message }) => message)).toEqual([expect.stringMatching(/Emitimos/), LEAVE_ONE]);
+    expect(unsent()).toMatchObject([{ fecha: '2026-11-18' }]);
+    expect(entries()).toMatchObject([{ fechaComprobante: '18/11/2026' }]);
+  });
+
+  it.each<[string, readonly string[], string | undefined]>([
+    ['a un DNI, la de la config: el padrón no se consulta', ['--dni', '20111222'], 'consumidor-final'],
+    ['a un CUIT, ninguna: la dice el padrón', ['--cuit', '30709965812'], undefined],
+  ])('la condición de IVA sin escribir, %s', async (_name, receiver, ivaReceptor) => {
+    writeConfig({ consultarPadron: true, ivaReceptorPorDefecto: 'consumidor-final' });
+    arcaIsDown(['FEParamGetCotizacion', 'getPersona_v2']);
+
+    const args = ['fb', '-m', '1000', '--cs', ...receiver, '--moneda', 'DOL', '--misma-moneda'];
+    const { stderr } = await run(...args, '--emitir', '--json', LEAVE);
+
+    expect(entries(), stderr).toHaveLength(1);
+    expect((entries()[0] as { ivaReceptor?: string }).ivaReceptor).toBe(ivaReceptor);
+  });
+});
+
 describe('si no se puede guardar', () => {
   /** En el lugar de la base hay una carpeta: no se puede abrir ni crear, en ningún sistema. */
   const blockDatabase = () => mkdirSync(pendingDatabaseFile(location()), { recursive: true });
@@ -419,6 +466,9 @@ describe('si no se puede guardar', () => {
 });
 
 describe('un lote', () => {
+  const NOT_AGAIN = 'no están emitidos y no hace falta cargarlos de nuevo. Los ves con `arcli pendientes --testing`.';
+  /** Mandar a cargar otra vez los que quedaron. */
+  const RELOAD = /reintent(á únicamente|ar los que)|lote completo/;
   const savedTotals = () => unsent().map(({ entrada }) => (entrada as { montoTotal: number }).montoTotal);
   /** Corre el lote en un script con el flag y devuelve los `detalles`, con los ids de lo guardado en orden. */
   async function leaveBatch(args: readonly string[]) {
@@ -441,6 +491,7 @@ describe('un lote', () => {
     expect(errorOf(after)).toEqual({
       ...errorOf(without),
       detalles: { ...errorOf(without).detalles, pendientes: unsentIds() },
+      sugerencia: `Quedaron pendientes en esta computadora #1 a #3: ${NOT_AGAIN}`,
     });
     expect(savedTotals()).toEqual([1000, 2000, 3000]);
     expect(unsent().map(({ lote_orden: orden }) => orden)).toEqual([1, 2, 3]);
@@ -451,7 +502,11 @@ describe('un lote', () => {
     arcaIsDown(['FEParamGetCotizacion']);
 
     const dollars = { codigoMoneda: 'DOL', mismaMoneda: true };
-    const { codigo } = await leaveBatch(batchArgs({}, dollars, { montoTotal: -5 }, dollars));
+    const { codigo, sugerencia } = await leaveBatch(batchArgs({}, dollars, { montoTotal: -5 }, dollars));
+
+    expect(sugerencia).toBe(
+      `Quedaron pendientes en esta computadora #1, #2 y #4: ${NOT_AGAIN} Corregí el #3 y cargalo de nuevo, sin los que quedaron pendientes.`,
+    );
 
     expect(codigo).toBe('BATCH_VALIDATION_ERROR');
     expect(savedTotals()).toEqual([1000, 2000, 4000]);
@@ -474,8 +529,11 @@ describe('un lote', () => {
   it('a mitad de la emisión: quedan los que no se mandaron, y los emitidos se muestran', async () => {
     stopsAtThird();
 
-    const { detalles, result } = await leaveBatch(batchArgs({}, {}, {}, {}));
+    const { detalles, result, sugerencia } = await leaveBatch(batchArgs({}, {}, {}, {}));
 
+    expect(sugerencia).toBe(
+      `Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. Quedaron pendientes en esta computadora #3 y #4: ${NOT_AGAIN}`,
+    );
     expect(detalles).toMatchObject({ procesados: 2, sinProcesar: [3, 4] });
     expect(JSON.parse(result.stdout)).toMatchObject([{ numero: 42 }, { numero: 43 }]);
     expect(savedTotals()).toEqual([3000, 4000]);
@@ -488,7 +546,13 @@ describe('un lote', () => {
       (operation === 'FECAESolicitar' && call === 2) || operation === 'FECompConsultar' ? CUT : undefined,
     );
 
-    const { detalles } = await leaveBatch(batchArgs({}, {}, {}, {}));
+    const { detalles, sugerencia } = await leaveBatch(batchArgs({}, {}, {}, {}));
+
+    expect(sugerencia).toMatch(
+      /Verificá el #2 antes de reintentarlo\..* Quedaron pendientes en esta computadora #3 y #4: /,
+    );
+    expect(sugerencia).not.toMatch(/reintentá únicamente/);
+
     const uncertain = rows().filter(({ estado }) => estado === 'sin-confirmar');
 
     expect(uncertain).toMatchObject([{ entrada: { montoTotal: 2000 }, numero: 43 }]);
@@ -514,6 +578,9 @@ describe('un lote', () => {
 
     expect(result.code, result.stderr).toBe(1);
     expect(savedTotals()).toEqual([1000]);
+    expect(errorOf(result).sugerencia).toMatch(
+      /^Quedó pendiente en esta computadora el #1 .*\. El #2 no quedó pendiente: cargalo de nuevo, sin los demás\.$/,
+    );
   });
 
   it('en una terminal pregunta una vez por los que faltan', async () => {
@@ -527,6 +594,46 @@ describe('un lote', () => {
     expect(asked[0]?.marked).toBe(asked[0]?.labels[0]);
     expect(savedTotals()).toEqual([3000, 4000]);
     expect(seen(result)).toContain('arcli pendientes');
+    expect(seen(result)).toContain('recordá no volver a cargarlos');
+    expect(seen(result)).not.toMatch(RELOAD);
+  });
+
+  it('si se dice que no, después dice que se reintenten', async () => {
+    const asked = inTerminal(NO);
+
+    stopsAtThird();
+
+    const result = await run(...batchArgs({}, {}, {}, {}), '--emitir');
+
+    expect(asked[0]?.seenBefore).not.toMatch(RELOAD);
+    expect(seen(result)).toContain('El resto no se emitió: reintentá únicamente los que quedaron sin procesar.');
+    expect(rows().filter(({ estado }) => estado === 'sin-enviar')).toEqual([]);
+  });
+
+  it.each<[string, readonly string[], readonly string[]]>([
+    ['con el flag', [LEAVE], []],
+    ['después de decir que sí', [], ['Sí, dejarlos pendientes']],
+  ])('con uno inválido, el panel no manda a correr el lote completo: %s', async (_name, flags, answers) => {
+    const dollars = { codigoMoneda: 'DOL', mismaMoneda: true };
+
+    inTerminal(...answers);
+    arcaIsDown(['FEParamGetCotizacion']);
+
+    const result = await run(...batchArgs({}, dollars, { montoTotal: -5 }), '--emitir', ...flags);
+
+    expect(savedTotals()).toEqual([1000, 2000]);
+    expect(seen(result)).not.toMatch(RELOAD);
+    expect(seen(result)).toContain('Corregí el #3 y cargalo de nuevo, sin los que quedaron pendientes.');
+  });
+
+  it('con el flag en texto, el panel del lote cortado no manda a reintentar los que quedaron', async () => {
+    stopsAtThird();
+
+    const result = await run(...batchArgs({}, {}, {}, {}), '--emitir', LEAVE);
+
+    expect(savedTotals()).toEqual([3000, 4000]);
+    expect(seen(result)).not.toMatch(RELOAD);
+    expect(seen(result)).toContain('Quedaron pendientes en esta computadora #3 y #4');
   });
 
   it('si falta uno solo, la pregunta es la de uno', async () => {

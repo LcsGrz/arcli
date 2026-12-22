@@ -9,7 +9,7 @@ import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/expor
 import { unsentAfterExportPreview } from '../../modules/export/export.pending';
 import { formatExportResultAsText } from '../../modules/export/export.presenter';
 import { serializeExportResult } from '../../modules/export/export.serialize';
-import type { ExportExecutionResult } from '../../modules/export/export.types';
+import type { ExportExecutionResult, ExportReadSoFar } from '../../modules/export/export.types';
 import { localSaveOfExport } from '../../modules/local-data/local-save.presenter';
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
 import { resolvePdfAfterConfirmation } from '../../modules/pdf/pdf-decision';
@@ -216,6 +216,8 @@ export async function executeExportCommand(
 
     spinner = runtime.outputJson ? null : startSpinner('Consultando WSFEX...');
 
+    let read: ExportReadSoFar = {};
+
     const { preview, resolved, warnings } = await previewExport({
       clock: systemClock,
       // Los avisos de la resolucion (por ejemplo, la cotizacion de un dia anterior) van despues de estos.
@@ -227,6 +229,9 @@ export async function executeExportCommand(
       ],
       gateway,
       input: plan.input,
+      onRead: (soFar) => {
+        read = soFar;
+      },
       records: previewRecords(runtime, spinner),
       runtime,
     }).catch((error: unknown) => {
@@ -240,10 +245,9 @@ export async function executeExportCommand(
         isBatch: false,
         json: runtime.outputJson,
         pendings,
-        unsent:
-          plan.input.emit || asks
-            ? unsentAfterExportPreview({ config: runtime.config, error, input: plan.input, now: systemClock.now() })
-            : [],
+        ...(plan.input.emit || asks
+          ? unsentAfterExportPreview({ config: runtime.config, error, input: plan.input, now: systemClock.now(), read })
+          : { unsent: [] }),
       });
     });
 

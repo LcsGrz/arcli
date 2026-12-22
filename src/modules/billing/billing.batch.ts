@@ -158,6 +158,14 @@ function describeIssued(issued: readonly number[]): string[] {
     : [];
 }
 
+/** La sugerencia de un lote cortado, en dos: dejar pendientes los que faltan cambia solo la segunda. */
+interface BatchNextSteps {
+  /** Lo que ya paso: no recargar los emitidos y verificar el que quedo sin confirmar. */
+  readonly done?: string;
+  /** Reintentar los que quedaron sin procesar. */
+  readonly retry?: string;
+}
+
 /**
  * Que hacer con un lote cortado. Los procesados pueden incluir rechazados, que no se emitieron: manda el CAE. Sin uno
  * sin confirmar, fallo antes de la llamada que emite (ERR-16): la sugerencia de la causa no se copia, porque habla de
@@ -170,21 +178,23 @@ function describeNextSteps(batch: {
   readonly uncertainIndex?: number;
   /** Como leer la verificacion (`verifyComparison`): en la E no hay. */
   readonly uncertainComparison?: string;
-}): string {
+}): BatchNextSteps {
   const emitted = 'Los procesados con CAE ya se emitieron: recordá no volver a cargarlos.';
 
   if (batch.uncertainIndex !== undefined) {
-    return [
-      ...(batch.emitted > 0 ? [emitted] : []),
-      `Verificá el #${batch.uncertainIndex} antes de reintentarlo.`,
-      ...(batch.uncertainComparison ? [batch.uncertainComparison] : []),
-      ...(batch.pending.length > 0 ? ['Después reintentá únicamente los que quedaron sin procesar.'] : []),
-    ].join(' ');
+    return {
+      done: [
+        ...(batch.emitted > 0 ? [emitted] : []),
+        `Verificá el #${batch.uncertainIndex} antes de reintentarlo.`,
+        ...(batch.uncertainComparison ? [batch.uncertainComparison] : []),
+      ].join(' '),
+      retry: batch.pending.length > 0 ? 'Después reintentá únicamente los que quedaron sin procesar.' : undefined,
+    };
   }
 
   return batch.emitted > 0
-    ? `${emitted} El resto no se emitió: reintentá únicamente los que quedaron sin procesar.`
-    : 'No se emitió ninguno: podés reintentar los que quedaron sin procesar.';
+    ? { done: emitted, retry: 'El resto no se emitió: reintentá únicamente los que quedaron sin procesar.' }
+    : { retry: 'No se emitió ninguno: podés reintentar los que quedaron sin procesar.' };
 }
 
 /**
@@ -196,6 +206,9 @@ export class BatchEmissionError extends AppError {
 
   /** Lo corto una señal antes de enviar el que seguia. `codigoCausa` no alcanza: `CANCELLED` tambien es una demora. */
   public readonly isCutBySignal: boolean;
+
+  /** Las dos partes de `suggestion`. */
+  public readonly nextSteps: BatchNextSteps;
 
   public constructor(options: {
     readonly cause: unknown;
@@ -218,6 +231,12 @@ export class BatchEmissionError extends AppError {
     ).filter((index) => !excluded.has(index));
     // `detalles.total` sigue siendo el del archivo: con sacados no hay `--json` (la vista es solo en la terminal).
     const emitting = options.total - excluded.size;
+    const nextSteps = describeNextSteps({
+      emitted: stopped ? stopped.issued.length : options.emitted,
+      pending,
+      uncertainIndex: uncertain ? options.failedIndex : undefined,
+      uncertainComparison: uncertain?.verifyComparison,
+    });
 
     super(
       [
@@ -254,15 +273,11 @@ export class BatchEmissionError extends AppError {
           ...causeDetails(options.cause),
         } satisfies BatchEmissionDetails,
         screenNote: uncertain?.screenNote,
-        suggestion: describeNextSteps({
-          emitted: stopped ? stopped.issued.length : options.emitted,
-          pending,
-          uncertainIndex: uncertain ? options.failedIndex : undefined,
-          uncertainComparison: uncertain?.verifyComparison,
-        }),
+        suggestion: [nextSteps.done, nextSteps.retry].filter(Boolean).join(' '),
       },
     );
     this.name = 'BatchEmissionError';
+    this.nextSteps = nextSteps;
     this.isCutBySignal = options.cause instanceof EmissionStoppedError;
   }
 }

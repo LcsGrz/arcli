@@ -1268,7 +1268,7 @@ arcli pendientes descartar 1a2b3c4d 5e6f7a8b --confirmar --json
 
 ### Dejar pendiente lo que no se llegó a mandar
 
-Si ARCA (o su login) no contesta antes de mandar el comprobante, no se emitió nada. Después del error, la terminal pregunta **¿Lo dejamos pendiente?** y, si decís que sí, lo guarda en esta computadora con todos sus datos y su fecha. En un lote pregunta una sola vez por los que faltan: los ya emitidos, los sin confirmar y los que tienen errores no van.
+Si ARCA (o su login) no contesta antes de mandar el comprobante, no se emitió nada. Después del error, la terminal pregunta **¿Lo dejamos pendiente?** y, si decís que sí, lo guarda en esta computadora con todos sus datos y su fecha. En un lote pregunta una sola vez por los que faltan, también los que fallaron porque ARCA no contestó. No van los ya emitidos, los sin confirmar ni los que tienen un error para corregir: el mensaje dice cuáles hay que volver a cargar.
 
 ```bash
 arcli fc -m 15000 --cs --consumidor-final --emitir --dejar-pendiente
@@ -1278,6 +1278,7 @@ arcli fc -m 15000 --cs --consumidor-final --emitir --dejar-pendiente
 - **Solo si ARCA no contesta:** sin conexión, un plazo vencido o ARCA caída. Un dato inválido, un problema del certificado, un rechazo o un comprobante sin confirmar no se dejan pendientes así.
 - **Pide emitir:** con `--revisar`, con `--previsualizar` o sin nada que pida emitir, es un `INPUT_VALIDATION_ERROR`.
 - **Lo que no se pudo consultar no se inventa:** el número y la cotización oficial se piden al emitirlo.
+- **En la E, un cliente guardado con el país escrito por nombre** (`--cliente acme --pais-destino "Estados Unidos"`): si ARCA no llegó a confirmar qué país es, no se deja pendiente, porque de eso dependen su ID impositivo y su CUIT del país. Con el flag, lo dice: escribí el país por código.
 - Si no se pudo guardar, lo dice.
 
 ## Configuración

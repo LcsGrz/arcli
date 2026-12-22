@@ -19,6 +19,7 @@ import {
   type ExportCurrency,
   type ExportExecutionResult,
   type ExportIssuedVoucher,
+  type ExportReadSoFar,
   type ExportType,
   type ExportVoucherInput,
 } from '../../modules/export/export.types';
@@ -562,6 +563,8 @@ export async function emitExportVoucher(
   const timeouts = 'tableTimeouts' in gateway ? gateway.tableTimeouts : undefined;
   // Las tablas que no contestaron a tiempo en la ultima vista previa (`cacheExportTables`), sin repetir.
   let timedOut: readonly string[] = [];
+  /** Lo que leyó la última vista previa, para dejarlo pendiente si falló. */
+  let read: ExportReadSoFar = {};
   // ExportService toma el de la config: uno elegido en el asistente va en la entrada (y en el comando equivalente).
   const input: ExportVoucherInput = { ...rawInput, pointOfSale: rawInput.pointOfSale ?? session.typedPointOfSale };
   // La base de clientes que abrió la emisión: sus avisos salen después del resultado, con el spinner parado (`notices`).
@@ -604,7 +607,7 @@ export async function emitExportVoucher(
       leavePending: {
         pendings,
         unsentAfterPreview: (error) =>
-          unsentAfterExportPreview({ associated, config: runtime.config, error, input, now: systemClock.now() }),
+          unsentAfterExportPreview({ config: runtime.config, error, input, now: systemClock.now(), read }).unsent,
       },
       pendingNotices: pendings.writeNotices,
       generatePdf: (result, _previewed, pdf, delivery, issuer) =>
@@ -612,6 +615,9 @@ export async function emitExportVoucher(
       pdf: input.pdf,
       preview: async () => {
         const before = timeouts?.log().length ?? 0;
+
+        read = {};
+
         const previewed = await waitForArca('Consultando WSFEX...', () =>
           previewExport({
             associated,
@@ -620,6 +626,9 @@ export async function emitExportVoucher(
             gateway,
             input,
             namesOptions: false,
+            onRead: (soFar) => {
+              read = soFar;
+            },
             runtime,
           }),
         );
