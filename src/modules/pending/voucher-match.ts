@@ -257,8 +257,9 @@ const itemKey = (
   );
 
 /**
- * No se comparan `Fecha_pago`, `Obs`, `Obs_comerciales`, `Permiso_existente` ni el CUIT del asociado (el gateway no los
- * lee), ni `Incoterms_Ds` (ARCA contesta `0` sin incoterm).
+ * No se comparan `Permiso_existente` (el gateway no lo lee), `Incoterms_Ds` (ARCA contesta `0` sin incoterm) ni
+ * `Fecha_pago`, `Obs`, `Obs_comerciales` y el CUIT del asociado: el gateway los lee, pero son para el PDF, y para
+ * reconocer el comprobante alcanza con los de abajo.
  */
 const EXPORT_RULES: readonly ExportRule[] = [
   // Indicios: ARCA puede devolver cambiado un carácter del nombre, y una solicitud rehecha lleva otro Id. Un `otro`

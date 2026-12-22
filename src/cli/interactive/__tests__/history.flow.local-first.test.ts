@@ -323,6 +323,7 @@ describe('Mis comprobantes E en producción (LIBRO-1 PR 3b)', () => {
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura de exportación E'],
       [/Qué factura de exportación E querés ver/, '00004-00000001'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura de exportación E querés ver/, BACK],
     ]);
 
@@ -558,6 +559,7 @@ describe('Mis comprobantes en producción: lo que el selector deja en la base y 
       [/Qué factura de exportación E querés ver/, 'Ingresar el número a mano'],
       [/Punto de venta/, '4'],
       [/^Número/, '1'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura de exportación E querés ver/, BACK],
     ]);
 

@@ -48,7 +48,7 @@ Generás el PDF cuando quieras, sin emitir de nuevo. Con el tipo y el número:
 arcli pdf generar fc 125
 ```
 
-En el asistente, está en **Consultas > Mis comprobantes**. Para la factura E todavía no se puede.
+En el asistente, está en **Consultas > Mis comprobantes**.
 
 ## Dónde queda
 

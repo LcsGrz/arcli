@@ -6,6 +6,7 @@ import { exportTypeTakesPaymentDate } from './export.dates';
 import { isExportNote } from './export.kinds';
 import { exportAssociatedVoucherWarnings } from './export.notes';
 import type { checkExportPermits } from './export.permits';
+import { findCountryCuitName, findCurrencyName } from './export.printed-names';
 import { describeAssociated } from './export.resolve.associated';
 import type { resolveExportMoney } from './export.resolve.currency';
 import type { ExportRequest } from './export.resolve.local';
@@ -45,16 +46,12 @@ export function buildExportDisplay(resolution: ExportResolution): ExportDisplayI
   const { clientCountryCuit, countryCuitTable, incoterm, languageId, languageTable, unitTable } = catalogs;
   const { associated } = request;
   const { currencyTable } = money;
-  const currencyCode = payload.Moneda_Id.trim().toUpperCase();
 
   return {
     ...(associated ? { associatedVoucher: describeAssociated(associated.voucher) } : {}),
-    countryCuitName:
-      clientCountryCuit === undefined
-        ? undefined
-        : countryCuitTable.rows.find((entry) => entry.cuit === clientCountryCuit)?.countryName,
+    countryCuitName: findCountryCuitName(countryCuitTable.rows, clientCountryCuit),
     countryName: destinationCountry.name,
-    currencyName: currencyTable.rows.find((entry) => entry.code.trim().toUpperCase() === currencyCode)?.name,
+    currencyName: findCurrencyName(currencyTable.rows, payload.Moneda_Id),
     incotermName: incoterm?.name,
     languageName: languageTable.rows.find((language) => language.id === languageId)?.name,
     ...(permitChecks ? { permitChecks: permitChecks.checks } : {}),
