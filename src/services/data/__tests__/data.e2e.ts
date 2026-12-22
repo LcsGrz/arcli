@@ -6,7 +6,13 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { queuedPending } from '../../../modules/pending/__tests__/pending-store.fixtures';
 import { restoreVoucherBackup } from '../backups';
+import { createFreshDatabase } from '../damaged';
+import { openOrCreateDatabase } from '../database-file';
+import { openSqlitePendingStore } from '../index';
+import { pendingDatabaseSpec } from '../pending-database';
+import { loadSqliteDriver } from '../sqlite-driver';
 
 import {
   backupNames,
@@ -538,5 +544,87 @@ describe('restaurar con otro proceso escribiendo (ARQ-12 PR 4b)', () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(200);
     expect(restored.restoredFrom).toBe(copy);
     await untilSays(holder, 'soltado');
+  });
+});
+
+describe('la cola de pendientes con procesos reales', () => {
+  const openPending = (dataDirectory: string) =>
+    openSqlitePendingStore({
+      clock: { now: () => new Date() },
+      cuit: '20111111112',
+      dataDirectory,
+      environment: 'testing',
+      onRecovered: () => undefined,
+      onTablesRestored: () => undefined,
+      version: '9.9.9-test',
+    });
+
+  // Si ganaran dos, la misma venta saldría con dos números.
+  it('2 procesos que toman el mismo pendiente a la vez, 10 veces: siempre gana uno y el otro se entera', async () => {
+    const dataDirectory = temporaryDataDirectory('arcli-e2e-datos-');
+    const store = openPending(dataDirectory);
+
+    for (let round = 0; round < 10; round += 1) {
+      const { id } = await store.create(queuedPending());
+      const children = await together([
+        ['tomar', dataDirectory, id, 41],
+        ['tomar', dataDirectory, id, 42],
+      ]);
+      const kinds = [];
+
+      for (const child of children) {
+        kinds.push((await result(child)).kind);
+      }
+
+      expect([...kinds].sort()).toEqual(['done', 'taken-by-other']);
+      await expect(store.find(id)).resolves.toMatchObject({
+        estado: 'enviando',
+        intento: 1,
+        numero: kinds[0] === 'done' ? 41 : 42,
+      });
+    }
+  });
+
+  it('un proceso que muere esperando a ARCA deja guardado lo que mandó, con su número', async () => {
+    const dataDirectory = temporaryDataDirectory('arcli-e2e-datos-');
+    const child = start(['por-mandar', dataDirectory]);
+
+    for (const deadline = Date.now() + HANG_MS; lines(child).length === 0; await pause(1)) {
+      if (exited(child) || Date.now() > deadline) {
+        throw new Error(`El proceso no guardó: ${child.output.stderr.slice(-800)}`);
+      }
+    }
+
+    await kill(child);
+
+    await expect(openPending(dataDirectory).find(lines(child)[0] ?? '')).resolves.toMatchObject({
+      enviadoEl: expect.any(String),
+      estado: 'enviando',
+      numero: 41,
+      solicitud: { CbteDesde: 41, ImpTotal: 100 },
+    });
+  });
+
+  // Lo guardado antes de mandar tiene que estar en el disco al volver; lo vaciado, no quedar en el archivo. Acá y no en
+  // los unitarios, que apagan la espera al disco (sqlite-without-disk-flush.ts).
+  it('escribe con synchronous EXTRA, fullfsync y secure_delete', async () => {
+    const driver = await loadSqliteDriver();
+    const spec = pendingDatabaseSpec({
+      cuit: '20111111112',
+      dataDirectory: temporaryDataDirectory(),
+      environment: 'testing',
+    });
+    const context = { now: '2026-11-26T15:00:00.000Z', version: '9.9.9-test' };
+    const connection = await openOrCreateDatabase(driver, spec, context, () =>
+      createFreshDatabase(driver, spec, context),
+    );
+
+    try {
+      expect(connection.get('PRAGMA synchronous')).toEqual({ synchronous: 3 });
+      expect(connection.get('PRAGMA fullfsync')).toEqual({ fullfsync: 1 });
+      expect(connection.get('PRAGMA secure_delete')).toEqual({ secure_delete: 1 });
+    } finally {
+      connection.close();
+    }
   });
 });

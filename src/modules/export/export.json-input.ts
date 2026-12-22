@@ -29,7 +29,7 @@ const itemJsonSchema = z
  * Forma del JSON de `--cargar`: solo tipos y claves. Los valores (importes, pais, incoterm) los valida el
  * servicio igual que si vinieran por flags. Es `.strict()` para que un typo no se ignore en silencio.
  */
-const exportJsonInputSchema = z
+export const exportJsonInputSchema = z
   .object({
     actividad: z.number().optional(),
     cliente: z.string().optional(),
