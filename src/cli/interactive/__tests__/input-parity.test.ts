@@ -115,6 +115,34 @@ async function verdictsOf({ hoy, rule, value }: AcceptanceRow): Promise<Partial<
   return verdicts;
 }
 
+/** Un valor que vale o no vale en todas las entradas: la pregunta del asistente rechaza lo mismo que los comandos. */
+const SAME_ACCEPTANCE: readonly AcceptanceRow[] = [
+  {
+    dato: 'una cantidad con más de 6 decimales',
+    hoy: { asistente: REJECTS, flag: REJECTS, json: REJECTS },
+    rule: 'monto: la cantidad de un ítem (E)',
+    value: 1.1234567,
+  },
+  {
+    dato: 'un precio con más de 6 decimales',
+    hoy: { asistente: REJECTS, flag: REJECTS, json: REJECTS },
+    rule: 'monto: el precio de un ítem (E)',
+    value: 1.1234567,
+  },
+  {
+    dato: 'una cotización de la E con más de 6 decimales',
+    hoy: { asistente: REJECTS, flag: REJECTS, json: REJECTS },
+    rule: 'cotización (E)',
+    value: 1200.1234567,
+  },
+];
+
+describe('un valor vale o no vale en todas las entradas', () => {
+  it.each(SAME_ACCEPTANCE)('$dato', async (row) => {
+    expect(await verdictsOf(row)).toEqual(row.hoy);
+  });
+});
+
 /** Un valor que una entrada acepta y otra no. Cuál tiene razón lo decide quien mantiene el proyecto, no el test. */
 const DIFFERENT_ACCEPTANCE: readonly AcceptanceRow[] = [
   {
@@ -128,24 +156,6 @@ const DIFFERENT_ACCEPTANCE: readonly AcceptanceRow[] = [
     hoy: { asistente: ACCEPTS, flag: REJECTS, json: REJECTS },
     rule: 'monto: el de cada alícuota (A, B)',
     value: 10_000_000_000_000,
-  },
-  {
-    dato: 'una cantidad con más de 6 decimales',
-    hoy: { asistente: REJECTS, flag: REJECTS, json: ACCEPTS },
-    rule: 'monto: la cantidad de un ítem (E)',
-    value: 1.1234567,
-  },
-  {
-    dato: 'un precio con más de 6 decimales',
-    hoy: { asistente: REJECTS, flag: REJECTS, json: ACCEPTS },
-    rule: 'monto: el precio de un ítem (E)',
-    value: 1.1234567,
-  },
-  {
-    dato: 'una cotización de la E con más de 6 decimales',
-    hoy: { asistente: REJECTS, flag: REJECTS, json: ACCEPTS },
-    rule: 'cotización (E)',
-    value: 1200.1234567,
   },
   {
     dato: 'una cotización 1 en una E en dólares',

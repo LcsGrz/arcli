@@ -19,6 +19,11 @@ function decimalsReason(maxDecimals: number): string {
   return `usá hasta ${maxDecimals} decimales`;
 }
 
+/** El motivo de un numero (el JSON de `--cargar`) con decimales de mas, o `undefined`: el de `parseArgentineAmount`. */
+export function tooManyDecimalsReason(value: number, maxDecimals: number): string | undefined {
+  return Number.isFinite(value) && !hasAtMostDecimals(value, maxDecimals) ? decimalsReason(maxDecimals) : undefined;
+}
+
 const FORMAT_HINT = 'usá punto para miles y coma para decimales, por ejemplo 15000, 15.000 o 1.500,50';
 
 /**
@@ -36,11 +41,7 @@ export function amountFlagReason(reason: string): string {
 
 /** El motivo por el que no sirve un importe que ya es un numero (el JSON de `--cargar`): los de `parseArgentineAmount`. */
 export function amountReason(value: number, maxDecimals = AMOUNT_DECIMALS): string | undefined {
-  if (Number.isFinite(value) && !hasAtMostDecimals(value, maxDecimals)) {
-    return decimalsReason(maxDecimals);
-  }
-
-  return value > 0 ? undefined : GREATER_THAN_ZERO_REASON;
+  return tooManyDecimalsReason(value, maxDecimals) ?? (value > 0 ? undefined : GREATER_THAN_ZERO_REASON);
 }
 
 /**

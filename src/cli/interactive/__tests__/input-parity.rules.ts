@@ -170,6 +170,7 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
         json: (_typed, value) => json('fe', { ...JSON_FE, items: [{ ...JSON_ITEM, cantidad: value }] }),
       },
       rows: [
+        { motivo: SIX_DECIMALS, value: 1.1234567 },
         { motivo: MORE_THAN_ZERO, value: 0 },
         {
           motivo: MORE_THAN_ZERO,
@@ -186,6 +187,7 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
         json: (_typed, value) => json('fe', { ...JSON_FE, items: [{ ...JSON_ITEM, precioUnitario: value }] }),
       },
       rows: [
+        { motivo: SIX_DECIMALS, value: 1.1234567 },
         { motivo: 'no puede ser negativo (error 1800).', value: -1 },
         ...TYPED_AMOUNT_ROWS.filter(({ value }) => value !== ''),
       ],
@@ -267,6 +269,7 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
         json: (_typed, value) => json('fe', { ...JSON_FE_GOODS, cotizacionMoneda: value }),
       },
       rows: [
+        { motivo: SIX_DECIMALS, value: 1200.1234567 },
         { motivo: MORE_THAN_ZERO, value: 0 },
         {
           motivo: MORE_THAN_ZERO,

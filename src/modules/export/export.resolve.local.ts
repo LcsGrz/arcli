@@ -5,7 +5,7 @@ import {
 } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
-import { amountReason } from '../../lib/numbers/argentine-amount';
+import { amountReason, EXCHANGE_RATE_DECIMALS, tooManyDecimalsReason } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
 import type { ArcliConfig } from '../config/config.schemas';
 
@@ -38,6 +38,14 @@ export function assertExportLocalFields(input: ExportVoucherInput, kind: ExportV
 
   if (reason) {
     throw new InputValidationError(describeInvalidInput('El monto total', reason, input.amount));
+  }
+
+  // Con mas de seis decimales, ARCA recibiria otra cotizacion. Que sea mayor a 0 depende de la moneda.
+  const rate = input.exchangeRate;
+  const rateReason = rate === undefined ? undefined : tooManyDecimalsReason(rate, EXCHANGE_RATE_DECIMALS);
+
+  if (rateReason) {
+    throw new InputValidationError(describeInvalidInput('La cotización', rateReason, rate));
   }
 
   if (isExportNote(kind)) {

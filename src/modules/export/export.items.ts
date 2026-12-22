@@ -3,10 +3,11 @@ import Big from 'big.js';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
 import {
+  amountReason,
   EXCHANGE_RATE_DECIMALS,
   formatArgentineAmount,
-  GREATER_THAN_ZERO_REASON,
   parseArgentineAmount,
+  tooManyDecimalsReason,
 } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
 import { roundAmount } from '../billing/billing.amounts';
@@ -327,7 +328,7 @@ function knownUnitCode(item: ExportItemInput): number | undefined {
 }
 
 /**
- * Descripcion, cantidad y precio de un item. La cantidad mayor a 0 es propia (tambien en la 97 y la 99: cantidad x
+ * Descripcion, cantidad y precio de un item, con hasta seis decimales. La cantidad mayor a 0 es propia (tambien en la 97 y la 99: cantidad x
  * precio es el importe). El precio, contra su unidad (`exportItemPriceProblem`) si ya se sabe: con un nombre, recien
  * en `buildExportItems`, con la tabla.
  */
@@ -336,14 +337,21 @@ function assertExportItemValues(item: ExportItemInput, unit = knownUnitCode(item
     throw new InputValidationError('Cada ítem necesita una descripción.');
   }
 
-  if (new Big(item.quantity).lte(0)) {
-    throw new InputValidationError(
-      describeInvalidInput(`La cantidad del ítem "${item.description}"`, GREATER_THAN_ZERO_REASON),
-    );
+  // Los decimales, como en `--item`: con mas, ARCA recibiria otro numero que el escrito.
+  const quantityReason = amountReason(item.quantity, EXCHANGE_RATE_DECIMALS);
+
+  if (quantityReason) {
+    throw new InputValidationError(describeInvalidInput(`La cantidad del ítem "${item.description}"`, quantityReason));
   }
 
   if (!Number.isFinite(item.unitPrice)) {
     throw new InputValidationError(`El precio del ítem "${item.description}" no es válido.`);
+  }
+
+  const priceReason = tooManyDecimalsReason(item.unitPrice, EXCHANGE_RATE_DECIMALS);
+
+  if (priceReason) {
+    throw new InputValidationError(describeInvalidInput(`El precio del ítem "${item.description}"`, priceReason));
   }
 
   if (unit === undefined) {
