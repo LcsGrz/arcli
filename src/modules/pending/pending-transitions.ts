@@ -94,9 +94,9 @@ function afterCut(pending: StoredPending, keep: boolean, at: string): StoredPend
 
 /**
  * Un CAE para `pending`. Dos pendientes nunca comparten uno: entre dos ventas iguales con el mismo número se lo queda el
- * primero que cierra, aunque la respuesta de ARCA haya sido para el otro, y ese sigue con un número nuevo. Por consulta,
- * además, se espera a otro que esté mandando con el mismo número. Uno `sin-confirmar` no frena: dos iguales quedarían
- * trabados para siempre.
+ * primero que cierra, aunque la respuesta de ARCA haya sido para el otro, y ese lo revisa la persona: puede ser la misma
+ * venta cargada dos veces. Por consulta, además, se espera a otro que esté mandando con el mismo número. Uno
+ * `sin-confirmar` no frena: dos iguales quedarían trabados para siempre.
  */
 function decideIssued(
   pending: StoredPending,
@@ -248,14 +248,16 @@ export function decideEvent(
     return { kind: 'not-found' };
   }
 
-  // Un CAE no depende del intento: ARCA ya lo autorizó, lo haya mandado el que lo haya mandado.
-  if (event.hecho === 'emitido') {
-    return decideIssued(stored, event, others, now);
+  // Solo la respuesta de ARCA no depende del intento: lo que se vio al consultar puede ser viejo si otro ya lo tomó.
+  const isAnswer = event.hecho === 'emitido' && event.fuente === 'respuesta';
+
+  if (!isAnswer && stored.intento !== ref.intento) {
+    return { kind: 'taken-by-other', pending: asRead(stored, now) };
   }
 
-  return stored.intento === ref.intento
-    ? outcomeOf(stored, afterEvent(stored, event, now), now)
-    : { kind: 'taken-by-other', pending: asRead(stored, now) };
+  return event.hecho === 'emitido'
+    ? decideIssued(stored, event, others, now)
+    : outcomeOf(stored, afterEvent(stored, event, now), now);
 }
 
 /** `PendingStore.take` sobre lo guardado: con `done`, `pending` es lo que hay que guardar. */

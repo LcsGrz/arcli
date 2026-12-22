@@ -443,6 +443,18 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
       });
     });
 
+    it('lo que se vio al consultar no vale si mientras tanto otro lo tomó', async () => {
+      const { store, take, verified } = setup();
+      const seen = await verified();
+      const taken = await take(seen);
+
+      await expect(store.record(seen, EVENTS['emitido (consulta)'])).resolves.toEqual({
+        kind: 'taken-by-other',
+        pending: taken,
+      });
+      await expect(store.find(seen.id)).resolves.toEqual(taken);
+    });
+
     it('sin confirmar: solo con el número visto libre, y con el mismo número', async () => {
       const { apply, store, take, unconfirmed } = setup();
       const pending = await unconfirmed();
@@ -540,7 +552,10 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
   });
 
   describe('dos ventas iguales con el mismo número', () => {
-    it('la que se cierra por consulta no se queda con el CAE de la otra, y puede soltar el número', async () => {
+    /** Lo que se registra ante `cae-of-other-pending`: decide la persona. */
+    const OF_OTHER: PendingEvent = { hallazgo: { cae: CAE }, hecho: 'dudoso' };
+
+    it('la que se cierra por consulta no se queda con el CAE de la otra: la revisa la persona', async () => {
       const { apply, store, unconfirmed } = setup();
       const first = await unconfirmed();
 
@@ -551,7 +566,11 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
         pending: first,
       });
       await expect(store.find(first.id)).resolves.toEqual(first);
-      expect(await apply(first, EVENTS['numero-de-otro'])).toMatchObject({ estado: 'sin-enviar' });
+
+      const doubtful = await apply(first, OF_OTHER);
+
+      expect(doubtful).toMatchObject({ estado: 'a-revisar', hallazgo: { cae: CAE, numero: 41 }, motivo: 'dudoso' });
+      expect(doubtful).not.toHaveProperty('cae');
     });
 
     it('las dos sin confirmar: la primera que cierra se queda con el CAE', async () => {
@@ -603,14 +622,15 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
 
       it('ya retomada con otro número: sigue enviando y se cierra con su CAE', async () => {
         const { apply, second, store, take } = await late();
-        const retaken = await take(await apply(second, EVENTS['numero-de-otro']), 42);
+        const doubtful = await apply(second, OF_OTHER);
+        const retaken = await take(await apply(doubtful, EVENTS['es-otra-venta']), 42);
 
         await expect(store.record(second, EVENTS.emitido)).resolves.toEqual({
           kind: 'cae-of-other-pending',
           pending: retaken,
         });
         // Lo que hace quien llama, con el intento de esa solicitud: no le saca el 42 al que está mandando.
-        await expect(store.record(second, EVENTS['numero-de-otro'])).resolves.toEqual({
+        await expect(store.record(second, OF_OTHER)).resolves.toEqual({
           kind: 'taken-by-other',
           pending: retaken,
         });
@@ -619,7 +639,17 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
         ).toMatchObject({ cae: '76999999999999', estado: 'emitido', numero: 42 });
       });
 
-      it('todavía en ese intento: suelta el número y se manda con uno nuevo', async () => {
+      it('en una primera emisión que sigue enviando: se registra sin respuesta y después dudoso', async () => {
+        const { apply, store } = await late();
+        const third = await store.create(emissionPending());
+
+        await expect(store.record(third, EVENTS.emitido)).resolves.toMatchObject({ kind: 'cae-of-other-pending' });
+        await expect(store.record(third, OF_OTHER)).resolves.toMatchObject({ kind: 'not-allowed' });
+        await apply(third, EVENTS['sin-respuesta']);
+        expect(await apply(third, OF_OTHER)).toMatchObject({ estado: 'a-revisar', motivo: 'dudoso' });
+      });
+
+      it('todavía en ese intento: queda a revisar, y si es otra venta se manda con un número nuevo', async () => {
         const { apply, second, store, take } = await late();
 
         await expect(store.record(second, EVENTS.emitido)).resolves.toMatchObject({
@@ -627,10 +657,24 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
           pending: { estado: 'sin-confirmar' },
         });
 
-        const lost = await apply(second, EVENTS['numero-de-otro']);
+        const doubtful = await apply(second, OF_OTHER);
 
-        expect(lost).toMatchObject({ estado: 'sin-enviar' });
-        expect(await take(lost, 42)).toMatchObject({ estado: 'enviando', numero: 42 });
+        expect(doubtful).toMatchObject({ estado: 'a-revisar', motivo: 'dudoso' });
+        await expect(store.take(doubtful, billingRequest())).resolves.toMatchObject({ kind: 'not-allowed' });
+
+        const other = await apply(doubtful, EVENTS['es-otra-venta']);
+
+        expect(other).toMatchObject({ estado: 'sin-enviar' });
+        expect(await take(other, 42)).toMatchObject({ estado: 'enviando', numero: 42 });
+      });
+
+      it('todavía en ese intento, y era la misma venta: se descarta', async () => {
+        const { apply, second } = await late();
+
+        expect(await apply(await apply(second, OF_OTHER), EVENTS.descartado)).toMatchObject({
+          estado: 'descartado',
+          motivo: 'persona',
+        });
       });
 
       it('descartada: sigue descartada, y el CAE queda solo en la otra', async () => {

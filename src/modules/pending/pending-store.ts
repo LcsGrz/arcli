@@ -141,18 +141,18 @@ export interface StoredPending extends PendingData {
   readonly verificadoEl?: string;
 }
 
-/** Un pendiente como se leyó: el cambio vale solo si sigue en ese intento. */
+/** Un pendiente como se leyó: el cambio vale solo si sigue en ese intento, salvo el CAE que contestó ARCA. */
 export type PendingRef = Pick<StoredPending, 'id' | 'intento'>;
 
 /** Lo que pasó con un pendiente. A qué estado lleva cada hecho lo decide pending-transitions.ts. */
 export type PendingEvent =
   /**
-   * ARCA lo autorizó. No depende del intento; nunca vale en uno que jamás se mandó, y repetir el mismo CAE no cambia nada.
+   * ARCA lo autorizó. Nunca vale en uno que jamás se mandó, y repetir el mismo CAE no cambia nada.
    * Si ese CAE ya es de otro pendiente, `cae-of-other-pending`.
-   * - `respuesta`: lo contestó a nuestra solicitud. Vale con el número que diga ARCA, también si la persona ya lo había
-   *   descartado.
-   * - `consulta`: se miró su número y lo que hay coincide. Vale solo desde un estado abierto y con su número actual, y no
-   *   si otro pendiente está mandando con el mismo número (`number-in-flight`).
+   * - `respuesta`: lo contestó a nuestra solicitud. Vale desde cualquier intento y con el número que diga
+   *   ARCA, también si la persona ya lo había descartado.
+   * - `consulta`: se miró su número y lo que hay coincide. Vale solo en el intento con que se leyó, desde
+   *   un estado abierto y con su número actual, y no si otro pendiente está mandando con el mismo número (`number-in-flight`).
    */
   | {
       readonly hecho: 'emitido';
@@ -178,26 +178,33 @@ export type PendingEvent =
    * por un rechazo, que sigue ahí hasta que se tome.
    */
   | { readonly hecho: 'numero-libre' }
-  /** Su número lo ocupa otro comprobante, también el de otro pendiente (`cae-of-other-pending`): pierde el número. */
+  /** Su número lo ocupa un comprobante que no es esta venta: pierde el número. Si es de otro pendiente, es `dudoso`. */
   | { readonly hecho: 'numero-de-otro'; readonly hallazgo: PendingFindingInput }
-  /** Lo que hay en su número coincide a medias. */
+  /** Lo que hay en su número coincide a medias, o es de otro pendiente (`cae-of-other-pending`): decide la persona. */
   | { readonly hecho: 'dudoso'; readonly hallazgo: PendingFindingInput }
   /** La persona dijo que lo dudoso es otra venta: pierde el número. */
   | { readonly hecho: 'es-otra-venta' }
-  /** La persona lo descartó. Uno sin confirmar, solo si antes se vio su número libre: si no, puede estar emitido. */
+  /**
+   * La persona lo descartó. Uno sin confirmar, solo si antes se vio su número libre: si no, puede estar emitido. Haberlo
+   * visto (`verificadoEl`) no vence, así que quien llama consulta el número en el momento, antes de descartar.
+   */
   | { readonly hecho: 'descartado' };
 
 /**
  * - `done`: cambió; `pending` es como quedó.
  * - `taken-by-other`: ya no está en el intento que se leyó (otro ARCLI lo tomó). No cambió nada y no hay que mandarlo.
  * - `not-allowed`: ese cambio no vale desde su estado. No cambió nada.
- * - `cae-of-other-pending`: ese CAE ya es de otro pendiente, que es una venta igual. No cambió nada. Venga de `respuesta`
- *   o de `consulta`, quien llama registra `numero-de-otro` con el mismo `ref` con que lo mandó o lo consultó, sin volver a
- *   leerlo: así suelta el número y se puede tomar con uno nuevo. Si eso da `taken-by-other` (ya se retomó con otro número)
- *   o `not-allowed` (ya se cerró, por ejemplo descartado), no hay nada más que hacer.
+ * - `cae-of-other-pending`: ese CAE ya es de otro pendiente. No cambió nada. El otro puede ser una venta igual o esta misma,
+ *   que la persona volvió a cargar después del corte, así que decide ella: venga de `respuesta` o de `consulta`, quien
+ *   llama registra `dudoso`, con el CAE en el hallazgo, y después es `es-otra-venta` o `descartado`. Nunca `numero-de-otro`:
+ *   quedaría como una venta sin mandar y se podría facturar dos veces. Se registra con el mismo `ref` con que se mandó o se
+ *   consultó, sin volver a leerlo, y si todavía está `enviando`, antes va `sin-respuesta`. Si da `taken-by-other` (ya se
+ *   retomó) o `not-allowed` (ya se cerró, ya estaba `dudoso` o ya soltó el número), no hay nada más que hacer.
  * - `number-in-flight`: otro pendiente está mandando con el mismo número y el comprobante puede ser suyo. No cambió nada;
- *   hay que esperar y volver a mirar.
- * - `issued-with-other-cae`: ya estaba emitido con otro CAE. No cambió nada.
+ *   hay que esperar y volver a mirar. Quien ya terminó de mandar este registra `sin-respuesta` antes de esperar: si sigue
+ *   `enviando`, dos reintentos con el mismo número se frenan entre sí hasta que venza uno.
+ * - `issued-with-other-cae`: ya estaba emitido con otro CAE. No cambió nada. Por `respuesta`, ARCA autorizó dos
+ *   comprobantes y hay que avisarlo; por `consulta`, hay que volver a leer el pendiente.
  * - `not-found`: no está.
  */
 export type PendingOutcome =
@@ -227,8 +234,8 @@ export interface PendingStore {
   /** Los que se ven en la cola: `sin-enviar`, `sin-confirmar` y `a-revisar`, del más viejo al más nuevo. */
   list(): Promise<readonly StoredPending[]>;
   /**
-   * Vacía los datos de los cerrados hace 30 días o más (queda qué comprobante era, su CAE, su estado y sus momentos), salvo que
-   * haya uno abierto con el mismo tipo, punto de venta y número. Devuelve cuántos vació.
+   * Vacía los datos de los cerrados hace 30 días o más (queda qué comprobante era, su CAE, su estado y
+   * sus momentos), salvo que haya uno abierto con el mismo tipo, punto de venta y número. Devuelve cuántos vació.
    */
   emptyClosed(): Promise<number>;
 }
