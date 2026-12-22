@@ -69,7 +69,7 @@ Si el cambio le afecta a quien usa el CLI, sumá una entrada en "Sin publicar" d
 ## Checklist del PR
 
 - [ ] `bun run typecheck`
-- [ ] `bun run lint`
+- [ ] `bun run lint` (incluye las reglas de ast-grep, `lint:ast-grep`; para buscar código repetido entre `billing`, `export` y `pending`, `bun run lint:ast-grep:reporte`, que no bloquea: [ast-grep](docs/development.md#ast-grep))
 - [ ] `bun run test`
 - [ ] `bun run build` y `bun run pack:check` (o `bun run open-source:check`, que corre lo mismo que el CI)
 - [ ] Documentación y `CHANGELOG.md` al día

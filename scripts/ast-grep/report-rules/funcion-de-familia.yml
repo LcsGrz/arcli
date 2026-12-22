@@ -1,0 +1,28 @@
+# No se muestra tal cual: report.mjs cruza los nombres entre familias para armar la lista de espejos. Va por `kind`
+# porque un `pattern` no encuentra las arrow con tipo de retorno.
+id: funcion-de-familia
+language: typescript
+severity: info
+message: Función de primer nivel o método de una familia
+rule:
+  any:
+    - kind: function_declaration
+      has: { field: name, pattern: $NAME }
+      inside:
+        any:
+          - kind: program
+          - { kind: export_statement, inside: { kind: program } }
+    - kind: method_definition
+      has: { field: name, pattern: { context: 'class A { $NAME() {} }', selector: property_identifier } }
+    - kind: variable_declarator
+      all:
+        - has: { field: name, pattern: $NAME }
+        - has: { field: value, kind: arrow_function }
+      inside:
+        kind: lexical_declaration
+        inside:
+          any:
+            - kind: program
+            - { kind: export_statement, inside: { kind: program } }
+files: ["**/src/modules/billing/**", "**/src/modules/export/**", "**/src/modules/pending/**"]
+ignores: ["**/__tests__/**", "**/testing/**", "**/*.test.ts"]

@@ -1,0 +1,9 @@
+id: numero-parsefloat
+language: typescript
+severity: error
+message: parseFloat acepta basura al final ("12abc" da 12). Usá un parser estricto de src/lib/numbers.
+rule:
+  any:
+    - pattern: parseFloat
+    - pattern: Number.parseFloat
+ignores: ["**/__tests__/**", "**/testing/**", "**/*.test.ts"]

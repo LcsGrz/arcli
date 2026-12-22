@@ -1,0 +1,9 @@
+id: texto-nd
+valid:
+  - const text = 'sin CAE';
+  - const text = 'NC/ND';
+  - "// nunca 'N/D'"
+invalid:
+  - const text = 'N/D';
+  - const text = `CAE ${cae ?? "N/D"}`;
+  - "const text = `CAE: N/D (${reason})`;"
