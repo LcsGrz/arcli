@@ -376,7 +376,7 @@ export class BillingService {
   }
 
   /** Hoy en Argentina (yyyymmdd), leido en cada operacion. */
-  private today(): string {
+  today(): string {
     return formatDateAsArcaDate(this.clock.now());
   }
 

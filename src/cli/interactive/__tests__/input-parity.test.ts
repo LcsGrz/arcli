@@ -193,12 +193,6 @@ const DIFFERENT_ACCEPTANCE: readonly AcceptanceRow[] = [
     rule: 'entero: el punto de venta (A, B, C)',
     value: 99_999,
   },
-  ...(['fecha del comprobante (A, B, C)', 'fecha del comprobante (E)'] as const).map((rule): AcceptanceRow => ({
-    dato: `una ${rule} vacía`,
-    hoy: { asistente: REJECTS, flag: ACCEPTS, json: ACCEPTS },
-    rule,
-    value: '',
-  })),
 ];
 
 describe('un valor que una entrada acepta y otra rechaza', () => {
@@ -240,6 +234,12 @@ describe('las diferencias a propósito', () => {
       rule: 'CUIT del receptor',
       value: '30-70996581-2',
     },
+    ...(['fecha del comprobante (A, B, C)', 'fecha del comprobante (E)'] as const).map((rule): AcceptanceRow => ({
+      dato: `una ${rule} vacía, que en los comandos es la de hoy con un aviso hasta la 3.0.0`,
+      hoy: { asistente: REJECTS, flag: ACCEPTS, json: ACCEPTS },
+      rule,
+      value: '',
+    })),
   ])('$dato', async (row) => {
     expect(await verdictsOf(row)).toEqual(row.hoy);
   });
