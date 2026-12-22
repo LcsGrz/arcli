@@ -13,6 +13,7 @@ import {
 } from '../../modules/export/export.types';
 import { amountOption, cuitOption, integerOption } from '../option-parsers';
 
+import { LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION } from './leave-pending-flag';
 import { EXPORT_REVIEW_FLAG_DESCRIPTION, REVIEW_FLAG } from './review-flag';
 
 function exportTypeOption(value: string): ExportType {
@@ -205,6 +206,7 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
   { description: 'mostrar la solicitud sin emitir en ARCA', flags: '--previsualizar' },
   { description: EXPORT_REVIEW_FLAG_DESCRIPTION, flags: REVIEW_FLAG },
   { description: 'emitir realmente en ARCA', flags: '--emitir' },
+  { description: LEAVE_PENDING_FLAG_DESCRIPTION, flags: LEAVE_PENDING_FLAG },
 ];
 
 function optionsFor(kind: ExportVoucherKind): readonly ExportOptionDefinition[] {

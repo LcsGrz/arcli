@@ -33,6 +33,7 @@ import {
   MAY_BE_THIS,
   orNull,
   rejectionText,
+  retryCommand,
   saleLabel,
   saleLine,
   shortId,
@@ -59,9 +60,6 @@ export type RetryReport =
     }
   | { readonly kind: 'id-desconocido'; readonly requested: UnknownId }
   | { readonly kind: 'reintentado'; readonly result: RetryResult };
-
-const retryCommand = (environment: ArcliEnvironment, id: string, ...flags: readonly string[]) =>
-  `\`${['arcli pendientes reintentar', id, ...flags, `--${environment}`].join(' ')}\``;
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
 const voucherCount = (count: number) => `${count} ${plural(count, 'comprobante', 'comprobantes')}`;

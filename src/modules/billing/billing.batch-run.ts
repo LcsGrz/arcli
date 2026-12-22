@@ -1,7 +1,9 @@
+import { isArcaDown } from '../../lib/errors/connection-error';
 import { errorText } from '../../lib/files/file-error';
 import type { PendingAnswer, PendingRecorder, PendingSaveReport, PendingSending } from '../pending/pending-recorder';
 import type { NewPending, StoredPending } from '../pending/pending-store';
 import { alreadyIssuedNotice, confirmedByQueryNotice, type SentCheck } from '../pending/pending-verification';
+import type { UnsentVoucher } from '../pending/unsent';
 
 import { BatchEmissionError, type BatchItemError, BatchValidationError, toBatchItemError } from './billing.batch';
 import { EmissionUncertainError, type SentVoucher } from './billing.errors';
@@ -106,7 +108,24 @@ export async function settleBatch<T, R>(options: {
  * Lo que dejo una emision. El error es un dato y no una excepcion, para que nunca se pierda lo que ya se proceso: quien
  * llama lo entrega antes de informar el error. Que este la clave `error` es lo que dice que se corto.
  */
-export type EmissionOutcome<R> = { readonly results: R[] } | { readonly error: unknown; readonly results: R[] };
+export type EmissionOutcome<R> =
+  | { readonly results: R[] }
+  | {
+      readonly error: unknown;
+      readonly results: R[];
+      /** Los que se pueden dejar pendientes: ARCA no contesta y su llamada que emite no empezo. */
+      readonly unsent?: readonly UnsentVoucher[];
+    };
+
+/** Los items que no se mandaron porque ARCA no contesta, y ese error: en un lote, el del que fallo. */
+interface NotSent<T> {
+  readonly cause: unknown;
+  readonly items: readonly T[];
+}
+
+/** Lo de `EmissionOutcome`, con los items que no se mandaron en lugar de sus pendientes. */
+type BatchOutcome<T, R> =
+  { readonly error: unknown; readonly notSent?: NotSent<T>; readonly results: R[] } | { readonly results: R[] };
 
 const GIVEN_UP = Symbol('se dejo de esperar');
 
@@ -137,6 +156,9 @@ export interface RetriedPending {
  *
  * Con `pending.retried`, el comprobante ya estaba en la cola: se toma en lugar de guardarse y, si no se puede, no se envia.
  * Si ARCA lo rechaza se consulta su numero antes de anotarlo, con cualquier codigo: puede ser que ya este autorizado.
+ *
+ * `notSent` son los que no se mandaron porque ARCA no contesta; con otro error, o cortado, ninguno. El que fallo va solo si
+ * `beforeSending` no llego a pasar: es lo ultimo antes de la llamada que emite, asi que esa llamada no empezo.
  */
 export async function emitBatch<T extends { readonly index: number }, R>(options: {
   /**
@@ -170,11 +192,13 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
    * su resultado y el lote sigue. Nunca envia. Sin ella, o si se dejo de esperar, no se consulta.
    */
   readonly verify?: (item: T, sending: UnansweredSending) => Promise<SentCheck<R>>;
-}): Promise<EmissionOutcome<R>> {
+}): Promise<BatchOutcome<T, R>> {
   const { emit, interruption = {}, isIssued, items, onAnswered, pending, scope, verify } = options;
   const results: R[] = [];
   /** La posicion en el lote de cada resultado con CAE, en orden. */
   const issued: number[] = [];
+  /** Los que pasaron por `beforeSending`: ARCA pudo haberlos recibido. */
+  const handedOver = new Set<T>();
   let hasGivenUp = false;
   const givenUp = interruption.abandoned?.then((): typeof GIVEN_UP => {
     hasGivenUp = true;
@@ -207,6 +231,7 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
 
           interruption.onSending?.(voucher);
           sent.push(voucher);
+          handedOver.add(item);
         },
         async (build) => {
           assertNotStopped();
@@ -338,8 +363,12 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
         }
       }
     } catch (error) {
+      const isCut = hasGivenUp || interruption.shouldStop?.();
+      const left = isCut || !isArcaDown(error) ? [] : items.slice(position).filter((other) => !handedOver.has(other));
+      const notSent = left.length > 0 ? { cause: error, items: left } : undefined;
+
       if (!scope.isBatch) {
-        return { error, results };
+        return { error, notSent, results };
       }
 
       return {
@@ -357,6 +386,7 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
               : undefined,
           total: scope.total,
         }),
+        notSent,
         results,
       };
     }

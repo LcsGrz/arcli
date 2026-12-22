@@ -7,6 +7,7 @@ import { discriminatesIva } from '../../modules/billing/voucher-kind-map';
 import { amountOption, cuitOption, documentNumberOption, integerOption } from '../option-parsers';
 import type { VoucherScope } from '../voucher-scope';
 
+import { LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION } from './leave-pending-flag';
 import { REVIEW_FLAG, REVIEW_FLAG_DESCRIPTION } from './review-flag';
 
 /**
@@ -160,7 +161,8 @@ export function registerBillingOptions(command: Command): void {
     .option('--receptor-domicilio <texto>', 'domicilio del receptor en el PDF')
     .option('--previsualizar', 'mostrar la solicitud sin emitir en ARCA')
     .option(REVIEW_FLAG, REVIEW_FLAG_DESCRIPTION)
-    .addOption(new Option('--emitir', 'emitir realmente en ARCA'));
+    .addOption(new Option('--emitir', 'emitir realmente en ARCA'))
+    .option(LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION);
 }
 
 /** Alias de otra opcion: se mencionan en la descripcion de la principal y no ocupan un renglon propio. */

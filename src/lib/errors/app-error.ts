@@ -60,8 +60,10 @@ export class ConfigurationError extends AppError {
 }
 
 export class InputValidationError extends AppError {
-  public constructor(message: string, details?: Record<string, unknown>, suggestion?: string) {
+  /** `cause`: la falla que impidio completar la entrada (el padron o el asociado, si ARCA no contesta). */
+  public constructor(message: string, details?: Record<string, unknown>, suggestion?: string, cause?: unknown) {
     super(message, {
+      cause,
       code: 'INPUT_VALIDATION_ERROR',
       details,
       suggestion,

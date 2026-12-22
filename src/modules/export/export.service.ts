@@ -34,6 +34,7 @@ import {
   type ExportCountry,
   type ExportExecutionResult,
   type ExportIssuedVoucher,
+  type ExportReadSoFar,
   type ExportResponseSummary,
   type ExportVoucherInput,
   type ExportVoucherPayload,
@@ -162,6 +163,7 @@ export class ExportService {
     gateway: ExportPreviewGateway,
     runtime: ExportRuntime,
     read?: ExportIssuedVoucher,
+    onRead?: (read: ExportReadSoFar) => void,
   ): Promise<ResolvedExportVoucher> {
     const now = this.clock.now();
     const voucherKind = given.voucherKind ?? EXPORT_VOUCHER_KIND;
@@ -176,10 +178,16 @@ export class ExportService {
       read,
       records: this.records,
     });
+
+    onRead?.({ associated: associated?.voucher });
+
     const written = resolveExportRequest({ associated, config: runtime.config, now, rawInput, voucherKind });
     // Siempre hace falta, tambien con el pais por codigo: el CUIT del pais se compara con su nombre.
     const countryList = await gateway.getDestinationCountries();
     const destinationCountry = resolveExportDestinationCountry(written.input.destinationCountry, countryList);
+
+    onRead?.({ associated: associated?.voucher, destinationCountry: destinationCountry.code });
+
     // Lo que el cliente guardado trajo de su país vale solo si el destino, ya resuelto, es ese país.
     const request = { ...written, input: withoutOtherCountryData(written.input, destinationCountry.code) };
 

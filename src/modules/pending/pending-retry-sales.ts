@@ -34,6 +34,7 @@ import { getExportVoucherKindByArcaType, isExportNote } from '../export/export.k
 import { ExportService, resolveExportNumbers } from '../export/export.service';
 import type { ExportIssuedVoucher, ExportVoucherInput, ExportVoucherPayload } from '../export/export.types';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
+import { toCents } from '../vouchers/voucher-record.values';
 
 import type { RetriedVoucher, RetryOptions } from './pending-retry.types';
 import type { StoredPending } from './pending-store';
@@ -57,6 +58,8 @@ export type RetriedOutcome = { readonly error: unknown } | { readonly voucher: R
 export interface PreparedSale {
   /** La cotización que lleva la solicitud; en pesos, nada. */
   readonly cotizacion?: number;
+  /** Lo que una nota E sin enviar toma de su asociado y no se sabía al dejarla pendiente, para mostrarlo. */
+  readonly delAsociado?: Pick<StoredPending, 'moneda' | 'receptor' | 'totalCentavos'>;
   /** Nunca tira: el error vuelve como dato, como en `emitBilling` y `emitExport`. */
   readonly send: (retried: RetriedPending) => Promise<RetriedOutcome>;
   /** El vencimiento de pago, si hubo que correrlo. */
@@ -328,10 +331,11 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
     },
     async prepare(fecha) {
       const { ready, vencimiento } = await arm(fecha);
-      const { Moneda_ctz, Moneda_Id } = ready.resolved.payload;
+      const { Cliente, Imp_total, Moneda_ctz, Moneda_Id } = ready.resolved.payload;
 
       return {
         cotizacion: foreignRate(Moneda_Id, Moneda_ctz),
+        delAsociado: { moneda: Moneda_Id, receptor: Cliente, totalCentavos: toCents(Imp_total) },
         async send(retried) {
           let { payload } = ready.resolved;
 

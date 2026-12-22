@@ -1,0 +1,81 @@
+import { joinWithAnd } from '../../lib/text/join-with-and';
+import { BatchEmissionError, BatchValidationError, formatIndexRuns } from '../billing/billing.batch';
+import type { ArcliEnvironment } from '../config/config.schemas';
+import { reasonText } from '../local-data/local-save.presenter';
+
+import { listCommand, retryCommand, shortId } from './pendings.presenter';
+import type { LeftPendings } from './unsent';
+
+/** Lo que se dice al dejar pendiente lo que no se llegó a mandar. `isBatch`: cada uno se nombra por su lugar. */
+interface LeftScope {
+  readonly environment: ArcliEnvironment;
+  readonly isBatch: boolean;
+}
+
+const places = (items: ReadonlyArray<{ readonly index: number }>) =>
+  joinWithAnd(formatIndexRuns(items.map(({ index }) => index)));
+
+/** Los que quedaron, o `undefined`. Uno solo, con su id. */
+export function savedPendingsText({ saved }: LeftPendings, { environment, isBatch }: LeftScope): string | undefined {
+  const [first] = saved;
+
+  if (!first) {
+    return undefined;
+  }
+
+  const id = shortId(first);
+  const list = listCommand(environment);
+
+  if (saved.length > 1) {
+    return `Quedaron pendientes en esta computadora ${places(saved)}: no están emitidos y no hace falta cargarlos de nuevo. Los ves con ${list} y, cuando ARCA conteste, los emitís con ${retryCommand(environment)}.`;
+  }
+
+  return `Quedó pendiente en esta computadora${isBatch ? ` el ${places(saved)}` : ''} (${id}): no está emitido y no hace falta cargarlo de nuevo. Lo ves con ${list} y, cuando ARCA conteste, lo emitís con ${retryCommand(environment, id)}.`;
+}
+
+/** Los que no se pudieron guardar y por qué, o `undefined`. */
+export function notSavedPendingsText({ notSaved }: LeftPendings, { isBatch }: LeftScope): string | undefined {
+  const [first] = notSaved;
+
+  if (!first) {
+    return undefined;
+  }
+
+  const plural = notSaved.length > 1;
+  const subject = `No ${plural ? 'quedaron pendientes' : 'quedó pendiente'}${isBatch ? ` ${plural ? '' : 'el '}${places(notSaved)}` : ''}`;
+
+  return `${subject}: ${reasonText(first.reason)}. Cuando ARCA conteste, ${plural ? 'cargalos' : 'cargalo'} de nuevo.`;
+}
+
+/**
+ * Los del lote que no quedaron ni se intentó guardar, y hay que volver a cargar sin los demás: con `BatchValidationError`,
+ * los que tienen errores; con `BatchEmissionError`, los sin procesar que no se iban a emitir.
+ */
+export function leftOutText(error: unknown, { notSaved, saved }: LeftPendings): string | undefined {
+  const mustFix = error instanceof BatchValidationError;
+  const candidates = mustFix
+    ? error.errors.filter(({ unanswered }) => unanswered === undefined).map(({ index }) => index)
+    : error instanceof BatchEmissionError
+      ? error.details.sinProcesar
+      : [];
+  const handled = new Set([...saved, ...notSaved].map(({ index }) => index));
+  const indexes = candidates.filter((index) => !handled.has(index));
+
+  // Sin ninguno guardado, la sugerencia de siempre ya dice qué hacer.
+  if (saved.length === 0 || indexes.length === 0) {
+    return undefined;
+  }
+
+  const which = joinWithAnd(formatIndexRuns(indexes));
+  const plural = indexes.length > 1;
+
+  if (mustFix) {
+    return plural
+      ? `Corregí ${which}, y cargalos de nuevo sin los que quedaron pendientes.`
+      : `Corregí el ${which} y cargalo de nuevo, sin los que quedaron pendientes.`;
+  }
+
+  return plural
+    ? `${which} no quedaron pendientes: cargalos de nuevo, sin los demás.`
+    : `El ${which} no quedó pendiente: cargalo de nuevo, sin los demás.`;
+}

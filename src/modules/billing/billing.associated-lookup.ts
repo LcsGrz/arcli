@@ -485,6 +485,7 @@ function checkLookedUpAssociated(options: {
         `No se pudo consultar en ARCA ${label} para tomar su fecha: ${reasonOf(unanswered)}`,
         causeDetails(unanswered),
         'Probá de nuevo en un rato o pasá la fecha del asociado con `--afecha <fecha>`.',
+        unanswered,
       );
     }
 

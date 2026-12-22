@@ -8,6 +8,7 @@ import type { BillingInputPlan } from '../../modules/billing/billing.input-plan'
 import { type BillingPreviewItem, previewBilling } from '../../modules/billing/billing.preview';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
+import { unsentAfterBillingPreview } from '../../modules/billing/billing.unsent';
 import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
 import { isEnvironmentError } from '../../modules/billing/voucher-review';
 import { canCompleteSavedClientFromPadron } from '../../modules/clients/saved-client';
@@ -26,6 +27,7 @@ import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-text
 import { recordEmission } from '../emitted-vouchers';
 import { savedClientsAccess } from '../local-clients';
 import { batchIdFor, LOCAL_RECORDS_WAITING_TEXT, openLocalPendings, openLocalVoucherRecords } from '../local-records';
+import { ReportedError } from '../reported-error';
 
 import { emitWaitingForArca, waitForArca } from './arca-wait';
 import { reviewBatch } from './batch-review';
@@ -34,6 +36,7 @@ import { askEmission, EDIT_DATA } from './emission-prompt';
 import { askEdits, editableRows, fileEdits, toJsonKeys } from './file-load-edits';
 import { createEmissionIssuer, type IssuerMemo } from './issuer';
 import { chooseKindInTwoSteps } from './kind-two-steps';
+import { failOfferingPending, showErrorAndOffer } from './offer-pending';
 import { assertOutputVisible } from './output-guard';
 import { askPathStep } from './prompts';
 import { assistantPreviewGateways, billingEmissionClosing, type InteractiveSession } from './session';
@@ -131,6 +134,50 @@ function previewPlan(session: InteractiveSession, plan: BillingInputPlan): Promi
   );
 }
 
+/**
+ * La vista previa de un plan, con todos sus comprobantes para emitir. Si falla porque ARCA no contesta, ofrece dejarlos
+ * pendientes: con "Sí" se vuelve al menú; con "No", el error sale ya mostrado, con su causa.
+ */
+async function previewOrLeave(session: InteractiveSession, plan: BillingInputPlan): Promise<BillingPreviewItem[]> {
+  const { runtime } = session;
+
+  try {
+    return await previewPlan(session, plan);
+  } catch (error) {
+    const left = await showErrorAndOffer(error, {
+      environment: runtime.environment,
+      isBatch: plan.total > 1,
+      pendings: openLocalPendings(runtime),
+      unsent: unsentAfterBillingPreview(error, {
+        clock: systemClock,
+        loteId: batchIdFor(plan.isBatch),
+        plan,
+        runtime,
+        wasForEmission: () => true,
+      }),
+    });
+
+    if (left === undefined) {
+      throw error;
+    }
+
+    throw left ? new ReportedError(error) : new DeclinedPending(error);
+  }
+}
+
+/** Se dijo que no: sigue como si no se hubiera preguntado, sin repetir el error. */
+class DeclinedPending extends ReportedError {}
+
+/** Un error que el flujo muestra y con el que sigue (`isFileError`). Los demás vuelven al menú. */
+async function showFileError(error: unknown, notice: string): Promise<void> {
+  if (!isFileError(error instanceof DeclinedPending ? error.cause : error)) {
+    throw error;
+  }
+
+  await showAssistantError(error);
+  writeTerminalOutput(noticePanel(notice, 'muted'));
+}
+
 /** El archivo leído y validado, o `undefined` si no sirve (el error ya se mostró). */
 async function loadFile(
   session: InteractiveSession,
@@ -143,18 +190,13 @@ async function loadFile(
   try {
     const source = readJsonFile<unknown>(path);
     const plan = await loadPlan(session, { kind, savedClients }, source);
-    const items = await previewPlan(session, plan);
+    const items = await previewOrLeave(session, plan);
     const raw = Array.isArray(source) ? source : [source];
     const sources = new Map(raw.map((item, position) => [position + 1, item as Record<string, unknown>]));
 
     return { items, kind, path, plan, savedClients, sources };
   } catch (error) {
-    if (!isFileError(error)) {
-      throw error;
-    }
-
-    await showAssistantError(error);
-    writeTerminalOutput(noticePanel(CHOOSE_ANOTHER_NOTICE, 'muted'));
+    await showFileError(error, CHOOSE_ANOTHER_NOTICE);
 
     return undefined;
   }
@@ -176,7 +218,8 @@ async function revalidate(
   try {
     // En un lote, como un lote de uno: las mismas reglas de un comprobante del lote, con su lugar en el archivo.
     const plan = await loadPlan(session, file, file.plan.isBatch ? [source] : source);
-    const [item] = await previewPlan(
+    // En un lote, los demás siguen en la vista: acá no se deja nada pendiente.
+    const [item] = await (file.items.length > 1 ? previewPlan : previewOrLeave)(
       session,
       file.plan.isBatch
         ? {
@@ -196,12 +239,7 @@ async function revalidate(
 
     return item;
   } catch (error) {
-    if (!isFileError(error)) {
-      throw error;
-    }
-
-    await showAssistantError(error);
-    writeTerminalOutput(noticePanel(EDIT_REJECTED_NOTICE, 'muted'));
+    await showFileError(error, EDIT_REJECTED_NOTICE);
 
     return undefined;
   }
@@ -382,8 +420,8 @@ async function emitBatch(
         runtime: { ...runtime, config },
         scope: { excluded, isBatch, total },
       }),
-    (outcome, interruption) =>
-      deliverBillingOutcome(
+    async (outcome, interruption) => {
+      const delivery = deliverBillingOutcome(
         outcome,
         {
           batchViewShown: true,
@@ -402,7 +440,18 @@ async function emitBatch(
           },
         },
         file.savedClients,
-      ).finally(pendings.writeNotices),
+      ).finally(pendings.writeNotices);
+
+      await delivery.catch((error: unknown) =>
+        failOfferingPending(error, {
+          environment: runtime.environment,
+          isBatch: total > 1,
+          pendings,
+          unsent: 'error' in outcome && error === outcome.error ? (outcome.unsent ?? []) : [],
+          whileAsking: interruption.whileAsking,
+        }),
+      );
+    },
   );
 }
 

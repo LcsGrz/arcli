@@ -31,6 +31,7 @@ import { type ExportRuntime, ExportService } from './export.service';
 import type {
   ExportExecutionResult,
   ExportIssuedVoucher,
+  ExportReadSoFar,
   ExportVoucherInput,
   ResolvedExportVoucher,
 } from './export.types';
@@ -47,6 +48,8 @@ export interface PreviewExportOptions {
   readonly input: ExportVoucherInput;
   /** Ver `ExportServiceOptions.namesOptions`: el asistente pasa `false`. */
   readonly namesOptions?: boolean;
+  /** Cada vez que lee de ARCA algo que hace falta para dejarlo pendiente si falla (`unsentAfterExportPreview`): todo lo leído. */
+  readonly onRead?: (read: ExportReadSoFar) => void;
   /** Ver `ExportServiceOptions.records`. Solo se lee con una nota con asociado. */
   readonly records?: Pick<VoucherRecordStore, 'findByNumber'>;
   readonly runtime: ExportRuntime;
@@ -68,7 +71,7 @@ export async function previewExport(options: PreviewExportOptions): Promise<Expo
     namesOptions: options.namesOptions,
     records: options.records,
   });
-  const resolved = await service.resolve(input, gateway, runtime, associated);
+  const resolved = await service.resolve(input, gateway, runtime, associated, options.onRead);
   const warnings = [...extraWarnings, ...(resolved.warnings ?? [])];
 
   const preview = service.preview(resolved, runtime, warnings);
@@ -248,7 +251,9 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
   });
 
   return {
-    ...outcome,
+    // Sin `unsent`: los numeros ya se pidieron en la vista previa, asi que lo unico que habla con ARCA es la llamada que
+    // emite (`unsentAfterExportPreview`).
+    ...('error' in outcome ? { error: outcome.error } : {}),
     results: withLocalRecords(outcome.results, reports, pendingReports).map((result, position) => {
       const answered = outcome.results[position]!;
       const useFailure = useFailures.get(answered);

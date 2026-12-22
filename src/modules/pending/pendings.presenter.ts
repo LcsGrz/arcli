@@ -1,6 +1,7 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { formatCuit } from '../../lib/identity/format-cuit';
+import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { attentionPanel, listingPanel, noticePanel } from '../../ui/components';
 import { bold, colorize, panelContentWidth, uiSymbol, wrapPlainText } from '../../ui/primitives';
 import { documentTypeFromCode } from '../billing/arca-codes';
@@ -34,6 +35,11 @@ const SHORT_ID_LENGTH = 8;
 export const orNull = <T>(value: T | undefined): T | null => value ?? null;
 const inPesosOrCurrency = (cents: number | undefined, currency: string | undefined) =>
   cents === undefined ? undefined : formatMoneyLabel(fromCents(cents), currency);
+/** Sin moneda es una nota E sin enviar, que toma la del asociado: no se dice que son pesos. */
+const totalLabel = ({ moneda, servicio, totalCentavos }: StoredPending) =>
+  servicio === 'wsfex' && moneda === undefined && totalCentavos !== undefined
+    ? `${formatArgentineAmount(fromCents(totalCentavos))} en la moneda del asociado`
+    : inPesosOrCurrency(totalCentavos, moneda);
 export const joinParts = (parts: ReadonlyArray<string | undefined>) =>
   parts.filter(Boolean).join(` ${uiSymbol('separator')} `);
 
@@ -55,7 +61,7 @@ export const shortLabel = (pending: StoredPending): string =>
 
 /** Lo mismo, con a quién y por cuánto. Uno vaciado ya no lo tiene. */
 export function saleLabel(pending: StoredPending): string {
-  const total = inPesosOrCurrency(pending.totalCentavos, pending.moneda);
+  const total = totalLabel(pending);
 
   return unnumberedLabel(pending, total && receiverLabel(pending), total);
 }
@@ -67,7 +73,8 @@ export function voucherLabel(pending: StoredPending, seen?: NumberSeen): string 
     : numberedLabel(pending, pending.numero);
 }
 
-function receiverLabel({ contexto, receptor, servicio, solicitud }: StoredPending): string {
+/** `undefined`: todavía no se sabe. */
+function receiverLabel({ contexto, receptor, servicio, solicitud }: StoredPending): string | undefined {
   if (contexto?.receptorNombre) {
     return contexto.receptorNombre;
   }
@@ -78,16 +85,17 @@ function receiverLabel({ contexto, receptor, servicio, solicitud }: StoredPendin
     return formatReceiver({ documentNumber: DocNro, documentTypeCode: DocTipo });
   }
 
-  return receptor === undefined ? 'Consumidor final' : documentText(receptor);
+  if (receptor !== undefined) {
+    return documentText(receptor);
+  }
+
+  // Una nota E sin enviar toma el receptor del comprobante asociado, que ARCA no llegó a contestar.
+  return servicio === 'wsfe' ? 'Consumidor final' : undefined;
 }
 
 /** A quién, de cuándo y por cuánto. */
 export const saleLine = (pending: StoredPending) =>
-  joinParts([
-    receiverLabel(pending),
-    pending.fecha && formatArgentineDate(pending.fecha),
-    inPesosOrCurrency(pending.totalCentavos, pending.moneda),
-  ]);
+  joinParts([receiverLabel(pending), pending.fecha && formatArgentineDate(pending.fecha), totalLabel(pending)]);
 
 /** Lo que ARCA tiene en el número: `del 17/11/2026, por $ 99.999,00, a Acme Inc., con CAE 75123456789012`. */
 export function findingText({ cae, fecha, moneda, receptor, totalCentavos }: PendingFindingInput): string {
@@ -113,7 +121,7 @@ export const rejectionText = ({ error }: Pick<StoredPending, 'error'>) =>
 function statusText({ enviadoEl, error, estado, hallazgo, motivo }: StoredPending): string {
   if (estado === 'sin-enviar') {
     return enviadoEl === undefined
-      ? 'Sin enviar: no se llegó a mandar a ARCA, así que no está emitido.'
+      ? 'Sin enviar: ARCA no contestó y no se llegó a mandar, así que no está emitido.'
       : 'Sin enviar: su número lo ocupó otro comprobante en ARCA, así que este no está emitido.';
   }
 
@@ -129,9 +137,12 @@ function statusText({ enviadoEl, error, estado, hallazgo, motivo }: StoredPendin
 }
 
 /** El principio del id: alcanza para escribirlo. */
-export const shortId = ({ id }: StoredPending) => id.slice(0, SHORT_ID_LENGTH);
+export const shortId = ({ id }: Pick<StoredPending, 'id'>) => id.slice(0, SHORT_ID_LENGTH);
 export const discardCommand = (environment: ArcliEnvironment, id = '<id>') =>
   `\`arcli pendientes descartar ${id} --${environment}\``;
+/** Sin ids, todos los que no hay que revisar. */
+export const retryCommand = (environment: ArcliEnvironment, ...args: readonly string[]) =>
+  `\`${['arcli pendientes reintentar', ...args, `--${environment}`].join(' ')}\``;
 export const listCommand = (environment: ArcliEnvironment) => `\`arcli pendientes --${environment}\``;
 
 /** El aviso de los que hay en el otro entorno. */
@@ -166,7 +177,7 @@ export function formatPendingsAsText(pendings: readonly StoredPending[], environ
     blocks.join('\n\n'),
     {
       legend: [
-        `Para emitirlos: \`arcli pendientes reintentar --${environment}\``,
+        `Para emitirlos: ${retryCommand(environment)}`,
         `Para sacar uno de la lista: ${discardCommand(environment)}`,
         'Los dos consultan primero en ARCA: uno que ya está emitido se guarda con su CAE; si no, te preguntan antes de seguir.',
       ],

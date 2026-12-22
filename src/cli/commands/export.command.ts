@@ -6,9 +6,10 @@ import { buildVoucherReview, isEnvironmentError, type VoucherReview } from '../.
 import { emitExport, previewExport } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/export/export.kinds';
+import { unsentAfterExportPreview } from '../../modules/export/export.pending';
 import { formatExportResultAsText } from '../../modules/export/export.presenter';
 import { serializeExportResult } from '../../modules/export/export.serialize';
-import type { ExportExecutionResult } from '../../modules/export/export.types';
+import type { ExportExecutionResult, ExportReadSoFar } from '../../modules/export/export.types';
 import { localSaveOfExport } from '../../modules/local-data/local-save.presenter';
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
 import { resolvePdfAfterConfirmation } from '../../modules/pdf/pdf-decision';
@@ -23,6 +24,7 @@ import { getGlobalOptions } from '../global-options';
 import { createEmissionIssuer } from '../interactive/issuer';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { guardEmission } from '../interruption';
+import { failLeavingPending } from '../leave-pending';
 import { savedClientsAccess, writeSavedClientNotices } from '../local-clients';
 import {
   LOCAL_RECORDS_BUSY_TEXT,
@@ -40,6 +42,7 @@ import { REJECTED_EXIT_CODE } from './billing.command.shared';
 import { confirmEmissionOrNotify } from './confirm-emission';
 import { loadExportCommandPlan, loadExportReviewPlan } from './export.command.parser';
 import { attachExportPdf } from './export.command.pdf';
+import { assertLeavePendingApplies, readLeavePendingFlag, willAskToEmit } from './leave-pending-flag';
 import { readReviewFlag } from './review-flag';
 import { writeVoucherReview } from './voucher-review.output';
 
@@ -175,6 +178,7 @@ export async function executeExportCommand(
   try {
     // Antes de leer nada: con un flag de emisión es un error de entrada.
     const reviewing = readReviewFlag(command);
+    const leavesPending = readLeavePendingFlag(command);
     const runtime = dependencies.resolveRuntime(globalOptions, { service: 'wsfex' });
     const voucherKind = options.voucherKind ?? EXPORT_VOUCHER_KIND;
     // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1).
@@ -200,13 +204,19 @@ export async function executeExportCommand(
     );
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
     const interactive = !runtime.outputJson && isInteractiveTerminal();
-    const gateway = dependencies.createGateway(runtime);
 
     // Sin flags de emision y con terminal hay alguien que confirme; si no, lo que falta del emisor se avisa.
-    const asks = !plan.input.emit && plan.modeSource === 'default' && interactive;
+    const asks = !plan.input.emit && willAskToEmit(plan.modeSource, runtime.outputJson);
+
+    assertLeavePendingApplies(leavesPending, plan.input.emit || asks);
+
+    const pendings = openLocalPendings(runtime);
+    const gateway = dependencies.createGateway(runtime);
     const issuerWarning = asks ? undefined : missingIssuerWarning(runtime.config, plan.input.pdf);
 
     spinner = runtime.outputJson ? null : startSpinner('Consultando WSFEX...');
+
+    let read: ExportReadSoFar = {};
 
     const { preview, resolved, warnings } = await previewExport({
       clock: systemClock,
@@ -219,8 +229,26 @@ export async function executeExportCommand(
       ],
       gateway,
       input: plan.input,
+      onRead: (soFar) => {
+        read = soFar;
+      },
       records: previewRecords(runtime, spinner),
       runtime,
+    }).catch((error: unknown) => {
+      spinner?.stop();
+
+      return failLeavingPending(error, {
+        environment: runtime.environment,
+        flag: leavesPending,
+        interactive,
+        isArray: false,
+        isBatch: false,
+        json: runtime.outputJson,
+        pendings,
+        ...(plan.input.emit || asks
+          ? unsentAfterExportPreview({ config: runtime.config, error, input: plan.input, now: systemClock.now(), read })
+          : { unsent: [] }),
+      });
     });
 
     spinner?.stop();
@@ -272,8 +300,6 @@ export async function executeExportCommand(
         }
       },
     });
-
-    const pendings = openLocalPendings(runtime);
 
     await guardEmission(
       { json: runtime.outputJson, onCut: () => spinner?.stop() },

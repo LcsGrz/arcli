@@ -7,7 +7,7 @@ import { stripAnsi } from '../../../ui';
 import { describeEmittedInThisRun, resetEmittedInThisRun } from '../../emitted-vouchers';
 import { chooseOne, confirm } from '../../interactive/prompts';
 
-import { arca, plain, rows, seen, writeConfig } from './pendientes.fixture';
+import { arca, arcaIsDown, plain, rows, run, seen, writeConfig } from './pendientes.fixture';
 import {
   type Answers,
   arcaLedger,
@@ -400,6 +400,55 @@ describe('cuánto se va a emitir', () => {
 
     await reintentar();
     expect(plain(questions[0]?.shown ?? '').match(/USD · cotización 1\.450(?!\d)/g)).toHaveLength(2);
+  });
+
+  it('una nota E que se dejó pendiente sin leer su asociado muestra a quién, cuánto y en qué moneda', async () => {
+    arcaLedger().keep(
+      'wsfex',
+      { number: 12, pointOfSale: 3, type: 19 },
+      {
+        Cae: '74000000000012',
+        Cbte_nro: 12,
+        Cbte_tipo: 19,
+        Cliente: 'ACME LLC',
+        Domicilio_cliente: '123 Main St',
+        Dst_cmp: 212,
+        Fecha_cbte: '20261101',
+        Id: 12,
+        Idioma_cbte: 1,
+        Imp_total: 5000,
+        Moneda_ctz: 1450,
+        Moneda_Id: 'DOL',
+        Punto_vta: 3,
+        Resultado: 'A',
+        Tipo_expo: 2,
+      },
+    );
+    arcaIsDown(['FEXGetCMP']);
+    await run(
+      'nce',
+      '--item',
+      'Consultoría|1|500',
+      '--ar',
+      '12',
+      '--apv',
+      '3',
+      '--emitir',
+      '--json',
+      '--dejar-pendiente',
+    );
+    arcaIsDown([]);
+    expect(rows()).toMatchObject([{ estado: 'sin-enviar', moneda: null, receptor: null }]);
+
+    const questions = person();
+
+    await reintentar();
+
+    const shown = plain(questions[0]?.shown ?? '');
+
+    expect(shown).toContain('por 500 USD en notas de crédito.');
+    expect(shown).toMatch(/ACME LLC · 18\/11\/2026 · 500 USD · cotización 1\.450/);
+    expect(authorized()).toEqual([NEXT]);
   });
 
   it('uno sin número no repite a quién ni cuánto', async () => {

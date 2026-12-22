@@ -17,7 +17,7 @@ import type { InteractiveSession } from '../session';
 
 /** 18/11/2026 al mediodia de Buenos Aires: el mismo dia en cualquier huso de CI. */
 export const NOW = new Date('2026-11-18T15:00:00Z');
-const ISSUER_CUIT = 20111111112;
+export const ISSUER_CUIT = 20111111112;
 const POINT_OF_SALE = 3;
 /** La cotizacion oficial de ARCA para cualquier moneda (`FEParamGetCotizacion`). */
 export const OFFICIAL_RATE = 1450;

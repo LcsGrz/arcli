@@ -12,11 +12,7 @@ export interface PadronResolution {
   readonly warnings: string[];
 }
 
-/**
- * Hay que consultar el padron: un CUIT sin IVA receptor explicito (vino de la config o falta).
- *
- * @internal Exportado para los tests.
- */
+/** Hay que consultar el padron: un CUIT sin IVA receptor explicito (vino de la config o falta). */
 export function needsPadronLookup(input: BillingCommandInput): boolean {
   return (
     input.documentType === 'cuit' &&
@@ -42,6 +38,7 @@ function fallBack(
       error,
       { campo: 'cliente', ...(failure && causeDetails(failure.error)) },
       suggestion,
+      failure?.error,
     );
   }
 
@@ -50,7 +47,12 @@ function fallBack(
   if (input.ivaConditionSource === 'missing') {
     const why = rest ? `${reason}. ${rest.replace(/\.$/, '')}` : reason;
 
-    throw new InputValidationError(missingIvaReceiverMessage(why), failure && causeDetails(failure.error));
+    throw new InputValidationError(
+      missingIvaReceiverMessage(why),
+      failure && causeDetails(failure.error),
+      undefined,
+      failure?.error,
+    );
   }
 
   const warning = `${reason}. Se usa el IVA receptor de la config: ${ivaConditionLabel(ivaConditionCode(input.ivaCondition))}.`;

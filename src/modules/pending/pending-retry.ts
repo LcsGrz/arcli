@@ -1,5 +1,6 @@
 import { arcaDateToIsoDate, formatDateAsArcaDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
 import { AppError } from '../../lib/errors/app-error';
+import { defined } from '../../lib/objects/defined';
 import { createLocalRecorder } from '../vouchers/voucher-record-saving';
 
 import { type Look, lookUp } from './pending-lookup';
@@ -27,10 +28,10 @@ import { MAX_RETRY_SENDS } from './pending-times';
  * las solicitudes de esa venta) y tomar la fila (de dos ARCLI, la manda uno). Si no se puede tomar, no se manda.
  */
 
-const toItem = ({ fecha, pending, prepared: { cotizacion, vencimiento } }: Ready): RetryItem => ({
+const toItem = ({ fecha, pending, prepared: { cotizacion, delAsociado, vencimiento } }: Ready): RetryItem => ({
   ...(cotizacion !== undefined && { cotizacion }),
   fecha: arcaDateToIsoDate(fecha),
-  pending,
+  pending: { ...delAsociado, ...defined(pending) },
   ...(vencimiento && { vencimiento: arcaDateToIsoDate(vencimiento) }),
 });
 
