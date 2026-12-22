@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { stripAnsi } from '../../ui';
 import { reportCliError } from '../error-output';
 import { createProgram } from '../program';
 
@@ -131,6 +132,16 @@ describe('--cuenta en una factura FCE', () => {
 
     expect(sentAccounts()).toEqual([{ alias: 'alias.galicia', cbu: GALICIA }]);
   });
+  // El resultado de la emisión, no solo la vista previa: es lo que queda en pantalla después de emitir.
+  it('el comprobante emitido muestra el nombre de la cuenta al lado del CBU', async () => {
+    const before = profile.stdout.length;
+
+    await createProgram().parseAsync(['node', 'arcli', 'fcea', ...FCE, '--cuenta', 'galicia', '--emitir']);
+
+    const text = stripAnsi(profile.stdout.slice(before));
+
+    expect(text).toContain(`${GALICIA} (galicia)`);
+  });
 });
 
 describe('sin elegir cuenta', () => {
@@ -235,6 +246,24 @@ describe('"cuenta" en --cargar', () => {
     expect(JSON.stringify(error.detalles)).toContain('cuenta');
     expect(JSON.stringify(error.detalles)).toContain(key);
     expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
+  });
+
+  it('una "cuenta" vacía: error que pide el nombre o el CBU, con la lista de las guardadas', async () => {
+    const error = await runError(['fcea', ...cargar({ ...ITEM, cuenta: ' ' }), '--emitir']);
+
+    expect(error.codigo).toBe('INPUT_VALIDATION_ERROR');
+    expect(error.error).toBe('La cuenta está vacía: decí el nombre o el CBU de una cuenta guardada.');
+    expect(error.sugerencia).toBe(`Las guardadas: nacion (${NACION}), galicia (${GALICIA}), sinalias (${SIN_ALIAS}).`);
+    expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
+  });
+
+  it('una "cuenta" vacía sin cuentas guardadas: el mismo error, sin una lista vacía', async () => {
+    useConfig({});
+
+    const error = await runError(['fcea', ...cargar({ ...ITEM, cuenta: '' }), '--emitir']);
+
+    expect(error.error).toBe('La cuenta está vacía: decí el nombre o el CBU de una cuenta guardada.');
+    expect(error.sugerencia).toBeNull();
   });
 
   it('una "cuenta" que no está guardada en un lote: BATCH_VALIDATION_ERROR con su índice y la lista', async () => {

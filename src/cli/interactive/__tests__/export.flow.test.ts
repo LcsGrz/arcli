@@ -101,7 +101,6 @@ vi.mock('../../commands/export.command.pdf', () => ({
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public changeValues({ set }: { set: ReadonlyArray<readonly [string, string]> }) {
       set.forEach(([key, value]) => savedConfig(key, value));
     }
@@ -1241,7 +1240,7 @@ describe('runExportFlow: la cotización después de la moneda (NAV-9)', () => {
   });
 
   it('valida como `--cm`: 0 y 1 no son cotizaciones', async () => {
-    script = goodsIn('Dólares', rejecting('1.300', ['0', /mayor a 0|acordada/], ['1', /acordada/]));
+    script = goodsIn('Dólares', rejecting('1.300', ['0', /mayor a 0/], ['1', /no puede ser 1/]));
 
     await runExportFlow(createSession({ exportacion: { actividad: 620100 } }));
 
@@ -1620,7 +1619,7 @@ describe('runExportFlow: el cobro y la moneda (ARQ-22)', () => {
   ])('con la tabla de monedas %s ofrece dólares, pesos o escribir el código', async (_case, fail) => {
     fail();
     script = exportOf('Servicios', [
-      [/Moneda del comprobante/, rejecting('eur', ['euros', /código de tres caracteres/])],
+      [/Moneda del comprobante/, rejecting('eur', ['euros', /tiene que tener 3 caracteres/])],
       [/Cómo te pagan/, 'En euros'],
     ]);
 

@@ -26,6 +26,8 @@ const CLI = resolve('dist/cli/index.js');
 const CUIT = '20409509763';
 const HEALTHY_DAYS = 365;
 const HANG_MS = 15_000;
+/** Hasta que ARCA recibe la llamada: un lote de 200 guarda cada comprobante en el disco antes de seguir. */
+const ARRIVAL_MS = 60_000;
 /** Entre señales que cuentan por separado (`REPEATED_SIGNAL_MS`). */
 const SIGNAL_MS = 700;
 /** Para que el proceso atienda una señal antes de la siguiente: dos iguales pendientes son una. */
@@ -275,8 +277,8 @@ function fakeTerminal(): string {
   );
 }
 
-async function waitFor(done: () => boolean, what: string): Promise<void> {
-  for (const deadline = Date.now() + HANG_MS; !done();) {
+async function waitFor(done: () => boolean, what: string, limitMs = HANG_MS): Promise<void> {
+  for (const deadline = Date.now() + limitMs; !done();) {
     if (Date.now() > deadline) {
       throw new Error(`No pasó: ${what}`);
     }
@@ -340,7 +342,7 @@ async function run(args: readonly string[], options: RunOptions): Promise<Interr
     child.stdout.destroy();
   }
 
-  await waitFor(() => existsSync(file('llego')) || child.exitCode !== null, 'la llamada a ARCA');
+  await waitFor(() => existsSync(file('llego')) || child.exitCode !== null, 'la llamada a ARCA', ARRIVAL_MS);
 
   for (const signal of options.signals) {
     if (options.npx) {
@@ -582,7 +584,7 @@ describe.skipIf(process.platform === 'win32')('un comprobante interrumpido', () 
   });
 
   it.each([
-    ['fc', INVOICE, 'createVoucher', '42', 'arcli ultimos fc --pv 3 --testing'],
+    ['fc', INVOICE, 'createVoucher', '42', 'arcli consultar fc 42 --pv 3 --testing'],
     ['fe', EXPORT_INVOICE, 'authorize', '9', 'arcli consultar fe 9 --pv 3 --testing'],
   ] as const)(
     'dos señales (%s): dice que no se sabe, con qué verificarlo, y corta',
@@ -820,7 +822,7 @@ describe.skipIf(process.platform === 'win32')('el cursor que escondió el spinne
       signals: ['SIGINT', 'SIGINT'],
     });
 
-    expect(plain(result.stderr)).toContain('arcli ultimos fc --pv 3 --testing');
+    expect(plain(result.stderr)).toContain('arcli consultar fc 42 --pv 3 --testing');
     expect(cursor(result)).toBe('\u001B[?25h');
     expect(cutBySignal(result)).toBe(true);
   });

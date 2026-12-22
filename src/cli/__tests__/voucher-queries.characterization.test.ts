@@ -65,7 +65,7 @@ const INVALID_QUANTITY = '`--cantidad` tiene que ser un número entre 1 y 50.';
 const INVALID_POINT_OF_SALE = 'El punto de venta tiene que ser un número entero positivo.';
 const MISSING_POINT_OF_SALE =
   'Falta el punto de venta. Usá `--pv <numero>` o configuralo con `arcli config establecer puntoVenta <numero>`.';
-const invalidNumber = (raw: string) => `El número "${raw}" no es válido: tiene que ser un entero positivo.`;
+const invalidNumber = (raw: string) => `El número "${raw}" no es válido: tiene que ser un número entero positivo.`;
 
 const EXPORT_ROW = {
   Cae: '76463926585300',
@@ -342,7 +342,7 @@ describe.each(SERVICES)('ultimos %s: la cantidad', (shortcut) => {
   it.each(['1.5', '1,5', 'abc', '3a'])('--cantidad %s no es un entero', async (quantity) => {
     await expectRejected(
       ['ultimos', shortcut, '--cantidad', quantity],
-      `\`--cantidad\` "${quantity}" no es válido: tiene que ser un número entero.`,
+      `\`--cantidad\` "${quantity}" no es válido: tiene que ser un número entero positivo.`,
     );
   });
 
@@ -410,7 +410,10 @@ describe.each(QUERIES)('$name: el punto de venta', ({ args, first, shortcut }) =
   });
 
   it.each(['--pv', '--punto-venta'])('%s 3a', async (flag) => {
-    await expectRejected([...args, flag, '3a'], `\`${flag}\` "3a" no es válido: tiene que ser un número entero.`);
+    await expectRejected(
+      [...args, flag, '3a'],
+      `\`${flag}\` "3a" no es válido: tiene que ser un número entero positivo.`,
+    );
   });
 
   it.each<[string, string[], number]>([

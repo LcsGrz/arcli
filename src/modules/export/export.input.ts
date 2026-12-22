@@ -1,5 +1,7 @@
+import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { resolveRelativeDateInput } from '../../lib/dates/relative-date';
 import { type AppError, InputValidationError } from '../../lib/errors/app-error';
+import { emptyVoucherDateWarning } from '../billing/billing.dates';
 import { resolveEmitDecision } from '../billing/billing.emit-decision';
 import { formatVoucherWithArticle } from '../billing/voucher-names';
 import { exportHabitualOf } from '../clients/client-habitual';
@@ -146,6 +148,18 @@ function itemsDescriptionWarnings(layers: ExportInputLayers): string[] {
   return [`${description} se usa solo cuando no hay ${items}: el detalle del comprobante sale de los ítems.`];
 }
 
+/** La fecha del comprobante escrita pero vacia, en el flag o en el JSON: va la de hoy y se avisa. */
+function emptyDateWarnings(layers: ExportInputLayers, now: Date): string[] {
+  return written(layers, 'fechaComprobante')?.trim() === ''
+    ? [
+        emptyVoucherDateWarning(
+          layers.flags.fechaComprobante === undefined ? 'file' : 'flag',
+          formatDateAsArcaDate(now),
+        ),
+      ]
+    : [];
+}
+
 /**
  * La entrada de una E: mezcla flags, archivo y config, igual que en A, B y C. Los valores los valida `ExportService`,
  * vengan de donde vengan. El orden de los controles decide qué error sale cuando hay más de uno.
@@ -223,6 +237,9 @@ export function resolveExportInput({
       emit,
       exchangeRate: written(layers, 'cotizacionMoneda'),
       exportType: habitual('tipoExpo'),
+      ...(layers.flags.cotizacionMoneda === undefined && layers.file.cotizacionMoneda !== undefined
+        ? { fromFile: ['exchangeRate' as const] }
+        : {}),
       incoterm: habitual('incoterm'),
       incotermDescription: written(layers, 'descripcionIncoterm'),
       items: mapExportJsonItems(written(layers, 'items')),
@@ -245,6 +262,11 @@ export function resolveExportInput({
       voucherNumber: written(layers, 'numero'),
     },
     modeSource,
-    warnings: [...deprecations, ...receiver.warnings, ...itemsDescriptionWarnings(layers)],
+    warnings: [
+      ...deprecations,
+      ...emptyDateWarnings(layers, now),
+      ...receiver.warnings,
+      ...itemsDescriptionWarnings(layers),
+    ],
   };
 }

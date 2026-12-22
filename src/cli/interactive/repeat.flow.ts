@@ -6,6 +6,7 @@ import { BILLING_RULES } from '../../modules/billing/billing.rules';
 import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
 import { discriminatesIva } from '../../modules/billing/voucher-kind-map';
 import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/export/export.kinds';
+import { amountInputText } from '../../modules/interactive/amount-input';
 import {
   advancedInputFields,
   describeCurrency,
@@ -33,7 +34,7 @@ import {
   invoiceRuleScope,
   type InvoiceState,
 } from '../../modules/interactive/invoice-input';
-import { defaultIvaRate } from '../../modules/interactive/iva-rate';
+import { defaultIvaRate, totalProposal } from '../../modules/interactive/iva-rate';
 import { scopedRuleValidator } from '../../modules/interactive/rule-validator';
 import { foreignCurrencyOf, repeatCurrencyLock } from '../../modules/interactive/steps/currency';
 import { fieldLens, nestedLens } from '../../modules/interactive/steps/lens';
@@ -142,6 +143,8 @@ export function repeatSteps(
       ],
       rules: rules(state),
       totalAmount: state.totalAmount,
+      // Con "Mismo monto" el total es el del original: las alícuotas no lo cambian.
+      totalLocked: state.sameAmount === true,
       voucherKind: requireStepValue(state.voucherKind, 'voucherKind'),
     }),
     name: 'opcionales',
@@ -458,7 +461,20 @@ export async function runRepeatFlow(session: InteractiveSession): Promise<void> 
     undefined,
     {
       confirm: emission.confirm,
-      finalize: retry.finalize(invoiceFinalize<RepeatState>(() => billingRuleEnv(session.runtime, new Date()))),
+      finalize: retry.finalize(
+        totalProposal(
+          (current: RepeatState) => ({
+            currency: current.advanced.currencyCode,
+            input: { ...current.advanced, totalAmount: current.totalAmount },
+            mark: current.advanced.useRatesTotal,
+            validate: (total) =>
+              billingAmountValidator(invoiceRuleScope(current, () => billingRuleEnv(session.runtime, new Date())))(
+                amountInputText(total) ?? '',
+              ),
+          }),
+          invoiceFinalize<RepeatState>(() => billingRuleEnv(session.runtime, new Date())),
+        ),
+      ),
     },
   );
 

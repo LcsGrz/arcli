@@ -42,11 +42,7 @@ let output = '';
 function withConfig<T>(run: (service: ConfigService) => T): T {
   const service = openConfigService();
 
-  try {
-    return run(service);
-  } finally {
-    service.close();
-  }
+  return run(service);
 }
 
 const file = () => JSON.parse(readFileSync(join(directory, 'config.json'), 'utf8')) as Record<string, unknown>;

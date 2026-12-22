@@ -10,7 +10,11 @@ import { formatExportVoucherPickerRows } from '../../modules/export/export.histo
 import type { ExportVoucherKind } from '../../modules/export/export.kinds';
 import type { ExportIssuedVoucher } from '../../modules/export/export.types';
 import type { OtherSystemInvoice } from '../../modules/interactive/note-input';
-import { validatePositiveInteger } from '../../modules/interactive/validators';
+import {
+  validateAssociatedVoucher,
+  validateSearchedVoucher,
+  type VoucherNumberValidators,
+} from '../../modules/interactive/validators';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { describeLocalLookup } from '../../modules/local-data/local-save.presenter';
 import {
@@ -85,6 +89,8 @@ interface MissingVoucher<M> {
  * filas. `M` es lo que se devuelve si un comprobante que no existe igual sirve.
  */
 interface VoucherSource<T extends { readonly number: number; readonly unreadable?: undefined }, M = never> {
+  /** Lo que se acepta escrito a mano. Sin esto, cualquier entero positivo (`validateSearchedVoucher`). */
+  readonly validate?: VoucherNumberValidators;
   /** El tipo con su gateway, para `voucher-lookup`. */
   readonly lookup: VoucherLookupSource;
   getLastNumber(pointOfSale: number): Promise<number>;
@@ -180,7 +186,8 @@ export function legendSeparators(legend: readonly string[]): Separator[] {
 async function askPointOfSaleAndNumber(
   salesPoints: PointOfSaleList,
   defaultPointOfSale: number,
-  previous?: { readonly number: number; readonly pointOfSale: number },
+  previous: { readonly number: number; readonly pointOfSale: number } | undefined,
+  validate: VoucherNumberValidators = validateSearchedVoucher,
 ): Promise<{ readonly number: number; readonly pointOfSale: number } | undefined> {
   let chosen = previous?.pointOfSale;
 
@@ -190,7 +197,7 @@ async function askPointOfSaleAndNumber(
       include: 'all',
       message: 'Punto de venta:',
       previous: chosen,
-      validate: validatePositiveInteger('El punto de venta'),
+      validate: validate.pointOfSale,
     });
 
     if (pointOfSale === BACK) {
@@ -201,7 +208,7 @@ async function askPointOfSaleAndNumber(
 
     const number = await askTextStep('Número:', {
       previousAnswer: previous ? String(previous.number) : undefined,
-      validate: validatePositiveInteger('El número'),
+      validate: validate.number,
     });
 
     if (number !== BACK) {
@@ -214,7 +221,7 @@ async function askPointOfSaleAndNumber(
  * Con la lista en pantalla, si ARCA contesta con un error (`VoucherQueryError`) se muestra y se sigue en la
  * lista (o en la pregunta), sin perder lo cargado. Los demas errores salen al menu, como siempre.
  */
-async function orShowQueryError<T>(search: () => Promise<T>): Promise<T | undefined> {
+export async function orShowQueryError<T>(search: () => Promise<T>): Promise<T | undefined> {
   try {
     return await search();
   } catch (error) {
@@ -258,7 +265,7 @@ async function askVoucherByNumber<T extends { readonly number: number; readonly 
   defaultPointOfSale: number,
   previous?: { readonly number: number; readonly pointOfSale: number },
 ): Promise<Back | PickedVoucher<T> | { readonly accepted: M }> {
-  const typed = await askPointOfSaleAndNumber(lookup.salesPoints, defaultPointOfSale, previous);
+  const typed = await askPointOfSaleAndNumber(lookup.salesPoints, defaultPointOfSale, previous, source.validate);
 
   if (!typed) {
     return BACK;
@@ -372,6 +379,7 @@ export async function pickNoteInvoice(
 
   return pickVoucher(session, options, {
     ...invoiceSource(session, voucherKind),
+    validate: validateAssociatedVoucher,
     describeMissing: async (pointOfSale: number, number: number, queryError?: VoucherQueryError) => {
       if (queryError?.exists) {
         return {
@@ -422,7 +430,11 @@ function invoiceSource(session: InteractiveSession, voucherKind: VoucherKindDefi
 export async function pickExportVoucher(
   session: InteractiveSession,
   gateway: Pick<ExportGateway, 'getLastVoucherNumber' | 'getVoucher'>,
-  options: PickVoucherOptions<ExportIssuedVoucher> & { readonly voucherKind: ExportVoucherKind },
+  options: PickVoucherOptions<ExportIssuedVoucher> & {
+    /** Lo que se acepta escrito a mano: la nota pasa los topes de su asociado. */
+    readonly validate?: VoucherNumberValidators;
+    readonly voucherKind: ExportVoucherKind;
+  },
 ): Promise<Back | PickedVoucher<ExportIssuedVoucher>> {
   const { arcaType } = options.voucherKind;
 
@@ -430,6 +442,7 @@ export async function pickExportVoucher(
     formatRows: (_pointOfSale, vouchers, separator, width) => formatExportVoucherPickerRows(vouchers, separator, width),
     getLastNumber: (pointOfSale) => gateway.getLastVoucherNumber(arcaType, pointOfSale),
     lookup: { gateway, service: 'wsfex', voucherKind: options.voucherKind },
+    validate: options.validate,
     voucherOf: (detail) => (detail.service === 'wsfex' ? detail.voucher : undefined),
     vouchersOf: (list) => (list.service === 'wsfex' ? list.vouchers : []),
   });

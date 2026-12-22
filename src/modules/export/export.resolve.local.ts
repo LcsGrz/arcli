@@ -4,11 +4,14 @@ import {
   parseArgentineDateInputAsArcaDate,
 } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
-import { AMOUNT_DECIMALS, hasAtMostDecimals } from '../../lib/numbers/argentine-amount';
+import { describeInvalidInput } from '../../lib/errors/input-issue';
+import { amountReason, EXCHANGE_RATE_DECIMALS, tooManyDecimalsReason } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
+import { foreignExchangeRateReason } from '../billing/billing.currency';
 import type { ArcliConfig } from '../config/config.schemas';
 
 import { resolveExportType } from './export.catalogs';
+import { isForeignExportCurrency, writtenRateHint } from './export.currency';
 import { resolveExportVoucherDate } from './export.dates';
 import { assertExportIncoterm } from './export.incoterm';
 import { assertExportItemsTotal, assertExportItemTexts, assertExportItemValuesBeforeTables } from './export.items';
@@ -32,13 +35,23 @@ export function assertExportLocalFields(input: ExportVoucherInput, kind: ExportV
     );
   }
 
-  if (typeof input.amount !== 'number' || !(input.amount > 0)) {
-    throw new InputValidationError('Falta el monto total o no es válido. Usá `--monto`.');
+  // Como en A, B y C: con mas decimales se redondearia en silencio y el total no coincidiria con el item.
+  const reason = amountReason(input.amount);
+
+  if (reason) {
+    throw new InputValidationError(describeInvalidInput('El monto total', reason, input.amount));
   }
 
-  // Como en A, B y C: con mas decimales se redondearia en silencio y el total no coincidiria con el item.
-  if (!hasAtMostDecimals(input.amount, AMOUNT_DECIMALS)) {
-    throw new InputValidationError(`El monto total no puede tener más de ${AMOUNT_DECIMALS} decimales.`);
+  // Con mas de seis decimales, ARCA recibiria otra cotizacion. Que sea mayor a 0 depende de la moneda.
+  const rate = input.exchangeRate;
+  const rateReason = rate === undefined ? undefined : tooManyDecimalsReason(rate, EXCHANGE_RATE_DECIMALS);
+
+  if (rateReason) {
+    throw new InputValidationError(
+      describeInvalidInput('La cotización', rateReason, rate),
+      undefined,
+      writtenRateHint(input),
+    );
   }
 
   if (isExportNote(kind)) {
@@ -102,6 +115,15 @@ export function resolveExportRequest(options: {
   const activityCode = input.activity ?? config.exportacion?.actividad;
 
   assertRequiredFields(input);
+
+  // Como el asistente, que no deja escribirla. Solo la escrita: una nota puede heredar la de su asociado.
+  const localRateReason = foreignExchangeRateReason(rawInput.exchangeRate);
+
+  if (localRateReason && isForeignExportCurrency(input.currencyCode)) {
+    throw new InputValidationError(
+      `La cotización ${localRateReason} en moneda extranjera. Pasá la real con \`--cotizacion-moneda\` (o \`cotizacionMoneda\` del JSON de \`--cargar\`), o sacala para usar la ${isExportNote(voucherKind) ? 'del comprobante asociado' : 'de aduana que publica ARCA'}.`,
+    );
+  }
 
   const exportType = resolveExportType(input.exportType);
   const voucherDate = resolveExportVoucherDate(input.voucherDate, now);

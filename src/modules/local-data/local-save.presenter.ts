@@ -8,6 +8,7 @@ import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
 import { formatVouchersWithArticle, formatVoucherWithArticle } from '../billing/voucher-names';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import type { ExportExecutionResult } from '../export/export.types';
+import type { PendingSaveReport } from '../pending/pending-recorder';
 import type { LocalLookupReport } from '../vouchers/voucher-lookup';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import type { RecordCorrectionReport } from '../vouchers/voucher-record-correction';
@@ -28,6 +29,8 @@ export interface LocalSaveSubject {
   readonly cae: string;
   readonly environment: ArcliEnvironment;
   readonly number: number;
+  /** Lo que no se pudo hacer en la cola de pendientes. */
+  readonly pending?: PendingSaveReport;
   readonly pointOfSale: number;
   readonly report: LocalSaveReport;
   /** El atajo del comando (`fc`, `fe`, `nce`): es con el que se consulta. */
@@ -43,6 +46,7 @@ export function localSaveOfBilling(result: BillingExecutionResult): LocalSaveSub
         cae: result.response.cae,
         environment: result.environment,
         number,
+        pending: result.pendingRecord,
         pointOfSale: result.payload.PtoVta,
         report: result.localRecord,
         shortcut: result.voucherKind.shortcut,
@@ -57,6 +61,7 @@ export function localSaveOfExport(result: ExportExecutionResult): LocalSaveSubje
         cae: result.response.cae,
         environment: result.environment,
         number: result.response.arcaNumber ?? result.payload.Cbte_nro,
+        pending: result.pendingRecord,
         pointOfSale: result.payload.Punto_vta,
         report: result.localRecord,
         shortcut: result.voucherKind.shortcut,
@@ -163,6 +168,22 @@ export function recoveryText(recovered: LocalDataRecovery): string {
   return `La base estaba dañada: quedó apartada como ${setAside} y ${restored}. ${kept} quedó en la apartada.`;
 }
 
+/**
+ * La base de la cola de pendientes estaba dañada o faltaba (o su tabla, sin `recovered`) y se empezó otra: lo que tenía
+ * sin confirmar ya no se ve.
+ */
+export function describeLostPendings(recovered?: LocalDataRecovery): LocalSaveNotice {
+  const problem = recovered && !recovered.missing ? 'estaba dañada' : 'no estaba';
+  const setAside =
+    recovered?.setAside && !recovered.missing
+      ? `: la anterior quedó apartada como \`${basename(recovered.setAside)}\``
+      : '';
+
+  return {
+    text: `La base de comprobantes pendientes de esta computadora ${problem} y se empezó una nueva, vacía${setAside}. Si tenías alguno sin confirmar, revisalo en ARCA con \`arcli ultimos\` antes de repetirlo.`,
+  };
+}
+
 /** `` `a` ``, `` `a` y `b` ``, `` `a`, `b` y `c` ``. */
 function listNames(names: readonly string[]): string {
   const quoted = names.map((name) => `\`${name}\``);
@@ -258,11 +279,32 @@ function failureNotice(subject: LocalSaveSubject, reason: LocalSaveFailureReason
   return `El comprobante está emitido (CAE ${subject.cae}), pero no se pudo guardar en esta computadora: ${failureText(reason, [subject])}. No lo vuelvas a emitir. ${whenSaved(reason, false, consultCommand(subject, subject.number))}`;
 }
 
+/** Lo que no se pudo hacer en la cola con uno que tiene CAE: guardarlo antes de enviarlo, o cerrarlo después. */
+function pendingNotices({ cae, pending }: LocalSaveSubject): string[] {
+  if (pending?.closing === 'other-cae') {
+    return [
+      `El comprobante está emitido (CAE ${cae}), pero en esta computadora ya figuraba emitido con otro CAE: puede estar dos veces en ARCA. No lo vuelvas a emitir y revisá los dos.`,
+    ];
+  }
+
+  if (pending?.closing) {
+    return [
+      `El comprobante está emitido (CAE ${cae}), pero en esta computadora quedó anotado como pendiente: ${FAILURE_TEXTS[pending.closing]}. No lo vuelvas a emitir.`,
+    ];
+  }
+
+  return pending?.before
+    ? [
+        `No se pudo guardar en esta computadora antes de enviar a ARCA: ${reasonText(pending.before, undefined)}. Se emitió igual.`,
+      ]
+    : [];
+}
+
 /** Los avisos de un comprobante, para sus `avisos` del `--json`. Sin nada que avisar, vacío. */
 export function describeLocalSave(subject: LocalSaveSubject): string[] {
   const reason = unsaved(subject.report);
 
-  return reason ? [failureNotice(subject, reason)] : sideNotices(subject);
+  return [...(reason ? [failureNotice(subject, reason)] : sideNotices(subject)), ...pendingNotices(subject)];
 }
 
 /**
@@ -302,7 +344,9 @@ export function describeLocalSaves(subjects: readonly LocalSaveSubject[]): Local
 
     return reason ? [{ reason, subject }] : [];
   });
-  const others = [...new Set(subjects.flatMap(sideNotices))].map((text) => ({ text }));
+  const others = [...new Set([...subjects.flatMap(sideNotices), ...subjects.flatMap(pendingNotices)])].map((text) => ({
+    text,
+  }));
 
   if (failed.length <= 1) {
     return [...failed.map(({ reason, subject }) => ({ text: failureNotice(subject, reason) })), ...others];
@@ -395,6 +439,11 @@ export function describeLocalLookup(report: LocalLookupReport, scope: LocalLooku
   ];
 
   return texts.map((text) => ({ text }));
+}
+
+/** Lo guardado al emitir no se pudo leer para rehacer el PDF: no es lo mismo que no tenerlo. */
+export function describeUnreadSavedData(reason: LocalSaveFailureReason): string {
+  return `No se pudieron leer los datos guardados en esta computadora: ${readFailureText(reason)}. El PDF no lleva lo que se guardó al emitir.`;
 }
 
 /** `la factura B 00003-00000014`; uno que ARCLI no conoce, `el comprobante 00003-00000014`. */

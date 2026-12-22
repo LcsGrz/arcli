@@ -1,0 +1,33 @@
+/*
+ * Los tiempos de la cola de pendientes, en ms. Van todos acá: el que necesite uno lo importa, no repite el número.
+ *
+ * De los dos primeros depende no facturar dos veces: `MAX_SENDING_DELAY_MS` más lo máximo que se espera a ARCA al emitir
+ * (`SOAP_OPERATIONS`, en services/arca/soap-deadline.ts) tiene que ser menor que `SENDING_EXPIRES_MS`. Si no, otro ARCLI
+ * daría por cortado un envío que todavía está en curso. Lo comprueba pending-times.test.ts.
+ */
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const DAY = 24 * 60 * MINUTE;
+
+/**
+ * Lo máximo entre guardar un comprobante y mandarlo a ARCA. Pasado eso no se manda: el proceso estuvo suspendido, y otro
+ * ARCLI pudo ver su número libre y haberlo descartado.
+ */
+export const MAX_SENDING_DELAY_MS = MINUTE;
+
+/** Desde cuándo un `enviando` sin respuesta se da por cortado y se lee `sin-confirmar`: quien lo mandó pudo haber muerto. */
+export const SENDING_EXPIRES_MS = 5 * MINUTE;
+
+/** Cuánto se espera la base tomada por otro ARCLI. Al emitir es la espera total: el número ya está pedido. */
+export const PENDING_BUSY_TIMEOUT_MS = 5 * SECOND;
+
+/** Cuándo se vacían los datos de un pendiente cerrado, desde que se cerró. */
+export const EMPTY_AFTER_MS = 30 * DAY;
+
+/** `MAX_SENDING_DELAY_MS` para un texto: "1 minuto". */
+export function maxSendingDelayText(): string {
+  const minutes = MAX_SENDING_DELAY_MS / MINUTE;
+
+  return `${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}`;
+}

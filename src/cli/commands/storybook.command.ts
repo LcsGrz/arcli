@@ -41,7 +41,12 @@ function voucherReviewSample(): string {
   return formatVoucherReviewAsText(
     buildVoucherReview({
       errors: [
-        { code: 'INPUT_VALIDATION_ERROR', index: 2, message: 'El monto debe ser mayor a 0.', suggestion: null },
+        {
+          code: 'INPUT_VALIDATION_ERROR',
+          index: 2,
+          message: 'El monto "0" no es válido: tiene que ser mayor a 0.',
+          suggestion: null,
+        },
         {
           code: 'INPUT_VALIDATION_ERROR',
           index: 5,
@@ -81,10 +86,9 @@ export function registerStorybookCommand(program: Command): void {
       // En una terminal, de a una escena con ←/→: todas seguidas no dejan ver el comienzo. A un archivo o un pipe, todas.
       if (!scene && !options.completo && isInteractiveTerminal()) {
         await showStorybookScenes(
-          STORYBOOK_SCENE_ORDER.map((label, position) => ({
+          STORYBOOK_SCENE_ORDER.map((name, position) => ({
             index: position + 1,
-            label,
-            panel: renderStorybookShowcase(label, CLI_VERSION, fromApp),
+            panel: renderStorybookShowcase(name, CLI_VERSION, fromApp),
           })),
         );
 

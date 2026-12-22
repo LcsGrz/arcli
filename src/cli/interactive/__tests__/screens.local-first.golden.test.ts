@@ -61,7 +61,6 @@ vi.mock('../prompts', () => ({
 }));
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public changeValues() {}
   },
 }));
@@ -156,7 +155,9 @@ describe('golden de pantallas: Mis comprobantes en producción (LIBRO-1 PR 3b)',
       [
         [/Qué comprobantes querés consultar/, 'Factura C'],
         [/Qué factura C querés ver/, '00003-00000014'],
+        [/¿Generamos el PDF/, 'No'],
         [/Qué factura C querés ver/, '00003-00000015'],
+        [/¿Generamos el PDF/, 'No'],
         [/Qué factura C querés ver/, BACK],
       ],
       withEmissionType(await productionSession(11, 14)),

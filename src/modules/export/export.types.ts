@@ -1,8 +1,10 @@
 import type { EmitDecisionSource } from '../billing/billing.emit-decision';
 import { ARCA_DOLLAR_CODE } from '../billing/currency-codes';
+import type { EmissionRejection } from '../billing/emission-response';
 import type { EmittedClientSave, SaveClientRequest } from '../clients/client-to-save';
 import type { SavedClientLink } from '../clients/saved-client';
 import type { PdfOutcome } from '../pdf/pdf.types';
+import type { PendingSaveReport } from '../pending/pending-recorder';
 import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
 import type { ExportVoucherKind } from './export.kinds';
@@ -297,6 +299,20 @@ export interface ExportIssuedPermit {
 }
 
 /**
+ * Lo que el PDF de la E imprime y `FEXGetCMP` no trae: los nombres de las tablas de ARCA y la fecha del asociado. Al
+ * emitir ya se consultaron; de uno traído de ARCA los agrega `withPrintedNames` (export.printed-names.ts).
+ */
+export interface ExportPrintedNames {
+  /** yyyymmdd. Solo en las notas. */
+  readonly associatedDate?: string;
+  readonly country?: string;
+  readonly countryCuit?: string;
+  readonly currency?: string;
+  /** Solo las de los ítems. */
+  readonly units?: Readonly<Record<number, string>>;
+}
+
+/**
  * Un comprobante E ya autorizado, como lo devuelve `FEXGetCMP`. La nota toma de aca los datos del cliente, el
  * destino y la moneda, y ARCA compara varios contra los del asociado (errores 2049 a 2053).
  */
@@ -306,7 +322,7 @@ export interface ExportIssuedVoucher {
   readonly activities: readonly number[];
   readonly arcaType: number;
   /** El comprobante que este ajusta, si es una nota: ARCA mira su tipo en la ND de servicios (error 2055). */
-  readonly associatedVoucher?: ExportVoucherQuery;
+  readonly associatedVoucher?: ExportVoucherQuery & { readonly cuit?: number };
   readonly cae?: string;
   /** yyyymmdd */
   readonly caeExpiration?: string;
@@ -314,6 +330,7 @@ export interface ExportIssuedVoucher {
   readonly clientCountryCuit?: number;
   readonly clientName: string;
   readonly clientTaxId?: string;
+  readonly commercialObservations?: string;
   readonly currencyCode: string;
   /** yyyymmdd */
   readonly date: string;
@@ -326,6 +343,9 @@ export interface ExportIssuedVoucher {
   readonly items?: readonly ExportIssuedItem[];
   readonly language?: number;
   readonly number: number;
+  readonly observations?: string;
+  /** `Fecha_pago`, yyyymmdd. Solo en la factura de servicios u otros. */
+  readonly paymentDate?: string;
   readonly paymentTerms?: string;
   /**
    * Los permisos de embarque (`Permisos.Permiso`): vacío si no tiene. Sin indicar, no se sabe (un guardado sin el
@@ -333,6 +353,10 @@ export interface ExportIssuedVoucher {
    */
   readonly permits?: readonly ExportIssuedPermit[];
   readonly pointOfSale: number;
+  /** Solo si se pidieron o quedaron guardados al emitir. */
+  readonly printedNames?: ExportPrintedNames;
+  /** `Id`: el de la solicitud con que se emitió. Sin definir si ARCA no lo informa o si sale de lo guardado. */
+  readonly requestId?: number;
   /** `A` aprobado, `R` rechazado. */
   readonly result?: string;
   /** `CanMisMonExt`: `true` si se cobro en la misma moneda extranjera. Solo en la factura. */
@@ -373,7 +397,6 @@ export interface ExportAssociatedVoucherInput {
   readonly shortcut?: string;
 }
 
-/** Lo que llega de los flags o del JSON de `--cargar`; sin defaults de config todavia. */
 /** El país del cliente guardado y qué datos de ese país salieron de él (no se escribieron). */
 export interface ExportSavedClientCountry {
   readonly code: number;
@@ -400,6 +423,7 @@ export function withoutOtherCountryData(input: ExportVoucherInput, destinationCo
   };
 }
 
+/** Lo que llega de los flags o del JSON de `--cargar`; sin defaults de config todavia. */
 export interface ExportVoucherInput {
   /** Codigo de la tabla de actividades de WSFEX; sin flag sale de `exportacion.actividad`. */
   readonly activity?: number;
@@ -422,6 +446,8 @@ export interface ExportVoucherInput {
   readonly emit: boolean;
   readonly exchangeRate?: number;
   readonly exportType?: ExportType;
+  /** Datos que salieron del JSON de `--cargar` y no de un flag: los mensajes nombran la clave, como en A, B y C. */
+  readonly fromFile?: ReadonlyArray<'exchangeRate'>;
   readonly incoterm?: string;
   readonly incotermDescription?: string;
   readonly items?: readonly ExportItemInput[];
@@ -468,6 +494,8 @@ export interface ExportResponseSummary {
   readonly observacion: string | null;
   readonly observaciones: readonly string[];
   readonly raw: unknown;
+  /** Por qué lo rechazó ARCA, para guardarlo. Solo en un rechazo. */
+  readonly rejection?: EmissionRejection;
   readonly resultado: string | null;
   readonly status: 'aprobado' | 'observado' | 'previsualizacion' | 'rechazado';
   readonly suggestions: readonly string[];
@@ -484,6 +512,8 @@ export interface ExportExecutionResult {
   readonly payload: ExportVoucherPayload;
   /** Solo si se intento generar el PDF. */
   readonly pdf?: PdfOutcome;
+  /** Lo que no se pudo hacer en la cola de pendientes con uno que se mandó: solo para avisarlo. */
+  readonly pendingRecord?: PendingSaveReport;
   readonly response: ExportResponseSummary;
   /** El cliente guardado al que se facturó (`--cliente`): `clienteGuardado` en el `--json`, como en A, B y C. */
   readonly savedClient?: SavedClientLink;

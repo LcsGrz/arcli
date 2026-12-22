@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -44,6 +44,8 @@ import {
 
 const FIRST = detailedExportRecord();
 const SECOND = detailedExportRecord({ cae: '76111111111112', numero: 13 });
+/** Una copia de antes de migrar de octubre, que `migraciones` no anota. */
+const OLD_MIGRATION_COPY = 'comprobantes-2026-10-01-120000-antes-de-1000.db';
 
 const tables = (file: string): string[] =>
   inspect(file, (database) =>
@@ -138,6 +140,21 @@ describe('comprobantes.db: una tabla hija que falta se repone al guardar', () =>
     await expect(openStore(dataDirectory).findByCae(abc.cae)).resolves.toMatchObject({ detalleCompleto: true });
   });
 
+  // Una hija de todos los servicios (asociados) junto con una solo de la E: la de todos manda.
+  it('sin asociados y sin permisos, todos quedan sin el detalle completo', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+    const abc = detailedRecord();
+
+    await openStore(dataDirectory).save(abc);
+    await openStore(dataDirectory).save(FIRST);
+    inspect(file, (database) => database.exec('DROP TABLE asociados; DROP TABLE permisos'));
+    await openStore(dataDirectory).save(SECOND);
+
+    expect((await openStore(dataDirectory).findByCae(abc.cae))?.detalleCompleto).toBeUndefined();
+    expect((await openStore(dataDirectory).findByCae(FIRST.cae))?.detalleCompleto).toBeUndefined();
+  });
+
   it('una tabla que no es hija (eventos) no cambia el detalle de ninguno', async () => {
     const dataDirectory = temporaryDataDirectory();
     const file = vouchersFile(dataDirectory);
@@ -230,6 +247,60 @@ describe('comprobantes.db: una tabla hija que falta se repone al guardar', () =>
     expect(basename(recoveryOf(outcome)?.setAside ?? '')).toMatch(/^comprobantes\.rota-/);
     expect(tables(file)).toContain('comprobantes');
     expect(schemaEvents(file)).toEqual([]);
+  });
+
+  // Con un paso pendiente que toca `comprobantes`, migrar sin ella fallaría con el error crudo de SQLite: se ve antes de
+  // migrar, y guardar la trata como dañada igual, sin una copia de antes de un paso que no se aplicó.
+  it('sin comprobantes y con un paso pendiente que la toca, guardar la trata como dañada antes de migrar', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+    const step: SqliteMigration = {
+      up: (exec) => exec('CREATE INDEX comprobantes_prueba ON comprobantes (numero)'),
+      version: SCHEMA_LATEST + 1,
+    };
+
+    await openStore(dataDirectory).save(voucherRecord());
+    inspect(file, (database) => database.exec('PRAGMA foreign_keys = OFF; DROP TABLE comprobantes'));
+    makeOld(file);
+
+    const outcome = await openStore(dataDirectory, { extraMigrations: [step] }).save(SECOND);
+
+    expect(outcome.kind).toBe('saved');
+    expect(basename(recoveryOf(outcome)?.setAside ?? '')).toMatch(/^comprobantes\.rota-/);
+    expect(backupNames(dataDirectory).filter((name) => MIGRATION_BACKUP.test(name))).toEqual([]);
+    await expect(openStore(dataDirectory, { extraMigrations: [step] }).findByCae(SECOND.cae)).resolves.toMatchObject({
+      cae: SECOND.cae,
+    });
+  });
+
+  // El aviso de una menor más nueva es lo único que le dice a la persona qué le falta a la base.
+  it.each([
+    ['una tabla', 'DROP TABLE permisos', 'le falta la tabla permisos:'],
+    [
+      'una columna',
+      'ALTER TABLE comprobantes DROP COLUMN condicion_venta',
+      'le falta la columna comprobantes.condicion_venta:',
+    ],
+    [
+      'dos columnas',
+      'ALTER TABLE comprobantes DROP COLUMN condicion_venta; ALTER TABLE comprobantes DROP COLUMN descripcion',
+      'le falta las columnas comprobantes.descripcion, comprobantes.condicion_venta:',
+    ],
+    [
+      'una tabla y una columna',
+      'DROP TABLE permisos; ALTER TABLE comprobantes DROP COLUMN condicion_venta',
+      'le falta la tabla permisos y la columna comprobantes.condicion_venta:',
+    ],
+  ])('en una menor más nueva sin %s, el aviso dice qué falta', async (_name, damage, missing) => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+
+    await openStore(dataDirectory).save(FIRST);
+    inspect(file, (database) => database.exec(`${damage}; PRAGMA user_version = 1002`));
+
+    await expect(openStore(dataDirectory).save(SECOND)).rejects.toThrow(
+      `es del esquema 1002, de un ARCLI más nuevo, y ${missing} actualizá ARCLI o volvé a una copia.`,
+    );
   });
 });
 
@@ -359,6 +430,27 @@ describe('una columna que falta al guardar', () => {
     expect(columnsOf(copyPath, 'comprobantes')).not.toContain('condicion_venta');
   });
 
+  // Una copia sin `comprobantes` repondría una base sin lo guardado: tampoco sirve.
+  it('una copia sin comprobantes no sirve para reponer: se repone vacía', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+
+    await withBackups(dataDirectory).save(FIRST);
+    dropColumn(file);
+
+    const [copy] = backupNames(dataDirectory);
+    const copyPath = join(backupsFolder(dataDirectory), String(copy));
+
+    inspect(copyPath, (database) => database.exec('PRAGMA foreign_keys = OFF; DROP TABLE comprobantes'));
+    makeOld(file);
+
+    const outcome = await openStore(dataDirectory).save(SECOND);
+
+    expect(recoveryOf(outcome)?.restoredFrom).toBeUndefined();
+    expect(basename(recoveryOf(outcome)?.setAside ?? '')).toMatch(/^comprobantes\.rota-/);
+    await expect(openStore(dataDirectory).findByCae(FIRST.cae)).resolves.toBeUndefined();
+  });
+
   it('en una menor más nueva es newer-version y no la aparta', async () => {
     const dataDirectory = temporaryDataDirectory();
     const file = vouchersFile(dataDirectory);
@@ -457,6 +549,19 @@ describe.each([
     expect(backupNames(dataDirectory).filter((name) => MIGRATION_BACKUP.test(name))).toEqual(migrationCopies);
   });
 
+  // Sin la historia no se sabe qué copias estaban anotadas: la retención podría borrar una que alguien necesita.
+  it('migrar no borra las copias -antes-de viejas', async () => {
+    const { dataDirectory, file } = await withoutMigrations();
+    const old = join(backupsFolder(dataDirectory), OLD_MIGRATION_COPY);
+
+    mkdirSync(backupsFolder(dataDirectory), { recursive: true });
+    copyFileSync(file, old);
+
+    await openStore(dataDirectory).save(SECOND);
+
+    expect(existsSync(old)).toBe(true);
+  });
+
   // Si el paso falla igual, la copia de antes no se anotó y la base sigue en `from`: se descarta, también sin la tabla.
   it('si el paso falla, no queda una copia por intento', async () => {
     const { file } = await withoutMigrations();
@@ -508,6 +613,29 @@ describe.each([
     }
 
     expect(backupNames(dataDirectory).filter((name) => MIGRATION_BACKUP.test(name))).toEqual([]);
+  });
+});
+
+// Con la historia entera, migrar aplica la retención: una copia -antes-de vieja que no está anotada ya no sirve.
+describe('migraciones entera con un paso pendiente', () => {
+  it('migrar borra las copias -antes-de viejas que no están anotadas', async () => {
+    const dataDirectory = temporaryDataDirectory();
+    const file = vouchersFile(dataDirectory);
+
+    await openStore(dataDirectory).save(FIRST);
+    inspect(file, (database) =>
+      database.exec(`DELETE FROM migraciones WHERE esquema > ${SCHEMA_V1}; PRAGMA user_version = ${SCHEMA_V1}`),
+    );
+
+    const old = join(backupsFolder(dataDirectory), OLD_MIGRATION_COPY);
+
+    mkdirSync(backupsFolder(dataDirectory), { recursive: true });
+    copyFileSync(file, old);
+
+    await openStore(dataDirectory).save(SECOND);
+
+    expect(existsSync(old)).toBe(false);
+    expect(backupNames(dataDirectory).filter((name) => MIGRATION_BACKUP.test(name))).toHaveLength(1);
   });
 });
 

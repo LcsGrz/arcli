@@ -42,15 +42,11 @@ export function fakeVoucherRecordStore(
     // Anota lo que llega; corrige si ese CAE se mandó a guardar.
     async correctArcliData(cae, correction) {
       corrections.push({ cae, correction });
-
       return { corrected: saved.some((record) => record.cae === cae) };
     },
     corrections,
-    findByCae: notWhileEmitting,
     findByNumber: notWhileEmitting,
     findByNumbers: notWhileEmitting,
-    findByPeriod: notWhileEmitting,
-    findPeriodBoundaries: notWhileEmitting,
     findByReceiver: notWhileEmitting,
     listReceivers: notWhileEmitting,
     // Como el adaptador: solo un CAE que se mandó a guardar y que todavía no tiene cliente.
@@ -65,7 +61,6 @@ export function fakeVoucherRecordStore(
 
       return { linked: true };
     },
-    lastNumbers: notWhileEmitting,
     links,
     readPeriod: notWhileEmitting,
     recordLastNumber: notWhileEmitting,
@@ -116,7 +111,6 @@ export function memoryVoucherRecordStore(
     // Lo corregido no se anota: lo que ve cada test es `calls`.
     correctArcliData: (cae) =>
       run('correctArcliData', () => ({ corrected: [...records, ...saved].some((record) => record.cae === cae) })),
-    findByCae: (value) => run('findByCae', () => records.find((record) => record.cae === value)),
     findByNumber: (number) =>
       run('findByNumber', () =>
         records.find(
@@ -130,9 +124,6 @@ export function memoryVoucherRecordStore(
           (record) => record.tipo === type && record.puntoVenta === pointOfSale && numbers.includes(record.numero),
         ),
       ),
-    // Como el adaptador, salvo que acá no hay reemplazados ni se valida el período.
-    findByPeriod: (desde, hasta) => run('findByPeriod', () => periodRecords(records, desde, hasta)),
-    findPeriodBoundaries: (desde, hasta) => run('findPeriodBoundaries', () => periodBoundaries(records, desde, hasta)),
     findByReceiver: (numeroDocumento, limit, clienteId) =>
       run('findByReceiver', () =>
         records
@@ -158,8 +149,8 @@ export function memoryVoucherRecordStore(
 
         return { linked: true };
       }),
-    // `recordLastNumber` no anota nada: lo que haya en `ultimos_numeros` lo pasa el test.
-    lastNumbers: () => run('lastNumbers', () => lastNumbers),
+    // Como el adaptador, salvo que acá no hay reemplazados ni se valida el período. `recordLastNumber` no anota nada:
+    // lo que haya en `ultimos_numeros` lo pasa el test.
     readPeriod: (desde, hasta) =>
       run('readPeriod', () => ({
         boundaries: periodBoundaries(records, desde, hasta),
@@ -184,14 +175,14 @@ export function memoryVoucherRecordStore(
   };
 }
 
-/** Los de `findByPeriod`, como el adaptador. */
+/** Los `records` de `readPeriod`, como el adaptador. */
 function periodRecords(records: readonly StoredVoucherRecord[], desde: string, hasta: string): StoredVoucherRecord[] {
   return records
     .filter((record) => record.fecha >= desde && record.fecha <= hasta)
     .toSorted((a, b) => a.tipo - b.tipo || a.puntoVenta - b.puntoVenta || a.numero - b.numero);
 }
 
-/** Los vecinos de `findPeriodBoundaries`, como el adaptador: uno por tipo y punto de venta, ordenados. */
+/** Los `boundaries` de `readPeriod`, como el adaptador: uno por tipo y punto de venta, ordenados. */
 function periodBoundaries(records: readonly StoredVoucherRecord[], desde: string, hasta: string): PeriodBoundary[] {
   const groups = Map.groupBy(records, (record) => `${record.tipo}-${record.puntoVenta}`);
 
@@ -333,3 +324,16 @@ export const JSON_REASONS: Readonly<Record<LocalDataErrorReason, string>> = {
   'read-only': 'solo-lectura',
   unavailable: 'no-disponible',
 };
+
+/**
+ * El vigente con ese CAE, leído con lo que expone la base (`readPeriod` de todas las fechas): para que los tests de
+ * afuera de src/services/data miren qué quedó guardado. Un reemplazado no viene.
+ */
+export async function findSavedByCae(
+  store: Pick<VoucherRecordStore, 'readPeriod'>,
+  cae: string,
+): Promise<StoredVoucherRecord | undefined> {
+  const { records } = await store.readPeriod('1900-01-01', '2999-12-31');
+
+  return records.find((record) => record.cae === cae);
+}

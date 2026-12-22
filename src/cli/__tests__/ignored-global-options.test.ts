@@ -7,8 +7,6 @@ import { createProgram } from '../program';
 // Sin tocar la config real del equipo que corre los tests.
 vi.mock('../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close(): void {}
-    public ensureInitialized(): void {}
     public getConfig(): { output: { jsonPorDefecto: boolean } } {
       return { output: { jsonPorDefecto: false } };
     }

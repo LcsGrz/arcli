@@ -1,5 +1,6 @@
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
-import { parseStrictInteger } from '../../lib/numbers/strict-integer';
+import { describeInvalidInput } from '../../lib/errors/input-issue';
+import { isPositiveInteger, parseStrictInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { INVALID_POINT_OF_SALE_MESSAGE } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../billing/voucher-kind-map';
@@ -79,8 +80,8 @@ export function validateVoucherQuantity(quantity: number | undefined): void {
 export function parseQueriedNumber(raw: string): number {
   const number = parseStrictInteger(raw);
 
-  if (number === undefined || number <= 0) {
-    throw new InputValidationError(`El número "${raw}" no es válido: tiene que ser un entero positivo.`);
+  if (!isPositiveInteger(number)) {
+    throw new InputValidationError(describeInvalidInput('El número', POSITIVE_INTEGER_REASON, raw));
   }
 
   return number;

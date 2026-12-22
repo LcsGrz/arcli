@@ -28,7 +28,7 @@ import { resolveElectronicCreditOptionals } from './billing.fce';
 import { missingIvaReceiverMessage, validateIvaConditionForVoucher } from './billing.iva-receptor';
 import { type PadronResolution, resolveIvaConditionFromPadron } from './billing.padron';
 import { CONSUMER_IDENTIFICATION_THRESHOLD_RULE } from './billing.rules';
-import { type BillingCommandInput, describePointOfSaleOutOfRange, MAX_WSFE_POINT_OF_SALE } from './billing.schemas';
+import { type BillingCommandInput, pointOfSaleLimitProblem } from './billing.schemas';
 import type { VoucherKindDefinition } from './billing.types';
 import type {
   BillingExecutionResult,
@@ -39,10 +39,10 @@ import type {
 import { validateDocumentIdentity, validateUncategorizedReceiver } from './billing.validation';
 import { createDryRunResponse, mapBillingResponse } from './billing-response';
 import { findArcaCurrency, resolveBillingCurrencyCode } from './currency-codes';
-import type { BeforeSending } from './emission-interruption';
+import type { BeforeSending, SaveBeforeSending } from './emission-interruption';
 import { getVoucherKindByShortcut } from './voucher-kind-map';
 import { formatNextVouchers, formatVoucherSubject } from './voucher-names';
-import type { UnnumberedVoucherRequest } from './voucher-request';
+import type { UnnumberedVoucherRequest, VoucherRequest } from './voucher-request';
 
 export interface BillingPreviewOptions {
   readonly input: BillingCommandInput;
@@ -61,6 +61,7 @@ export interface BillingEmitOptions extends BillingPreviewOptions {
    * y solo se pide el numero. Sin ella (`--emitir`, `--json`), se arma al emitir.
    */
   readonly preview?: Pick<BillingExecutionResult, 'payload'>;
+  readonly saveBeforeSending?: SaveBeforeSending<VoucherRequest>;
 }
 
 type ExchangeRateInput = Pick<
@@ -83,10 +84,6 @@ export class BillingService {
     this.clock = options.clock;
   }
 
-  /**
-   * Completa la cotizacion oficial en moneda extranjera sin --cm: con --misma-moneda es obligatoria y sin ella es el
-   * default. Se resuelve antes de la vista previa para que el preview muestre el valor que se va a enviar.
-   */
   /**
    * Una moneda que ARCLI no conoce se busca en la tabla de WSFEv1 antes de pedir su cotizacion: si no esta, es error
    * de entrada (10037). Las de `ARCA_CURRENCIES` no se consultan. Si la tabla no se puede leer, sigue: decide ARCA.
@@ -237,17 +234,16 @@ export class BillingService {
       shortcut: voucherKind.shortcut,
       voucherNumber,
     };
+    const request: VoucherRequest = { ...payload, CbteDesde: voucherNumber, CbteHasta: voucherNumber };
     let response: BillingResponseSummary;
+
+    await options.saveBeforeSending?.(request);
 
     // Tambien fuera del try: si frena, no se envio. Sin `await` entre esto y la llamada que emite.
     options.beforeSending?.(sent);
 
     try {
-      const answer = await options.gateway.createVoucher({
-        ...payload,
-        CbteDesde: voucherNumber,
-        CbteHasta: voucherNumber,
-      });
+      const answer = await options.gateway.createVoucher(request);
 
       // Adentro del try: lo que no se puede leer es una emision sin confirmar (ERR-16).
       response = mapBillingResponse(answer);
@@ -380,7 +376,7 @@ export class BillingService {
   }
 
   /** Hoy en Argentina (yyyymmdd), leido en cada operacion. */
-  private today(): string {
+  today(): string {
     return formatDateAsArcaDate(this.clock.now());
   }
 
@@ -392,8 +388,10 @@ export class BillingService {
     }
 
     // El de `--pv` lo frena la entrada; el de la config, aca.
-    if (pointOfSale > MAX_WSFE_POINT_OF_SALE) {
-      throw new InputValidationError(describePointOfSaleOutOfRange('El punto de venta', pointOfSale, 10004));
+    const problem = pointOfSaleLimitProblem('El punto de venta', pointOfSale, 10_004);
+
+    if (problem) {
+      throw new InputValidationError(problem);
     }
 
     return pointOfSale;

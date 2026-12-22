@@ -1,6 +1,6 @@
 import type { Clock } from '../../lib/time/clock';
 import { EmissionUncertainError, type SentVoucher } from '../billing/billing.errors';
-import type { BeforeSending } from '../billing/emission-interruption';
+import type { BeforeSending, SaveBeforeSending } from '../billing/emission-interruption';
 import type { ArcliConfig } from '../config/config.schemas';
 
 import { resolveExportDestinationCountry } from './export.catalogs';
@@ -67,7 +67,10 @@ async function resolveExportNumbers({ input, pointOfSale, voucherKind }: ExportR
 }
 
 /** La nota contra su asociado (2049 a 2053), con el payload armado. */
-function assertMatchesAssociated({ associated, voucherKind }: ExportRequest, payload: ExportVoucherPayload): void {
+function assertMatchesAssociated(
+  { associated, input, voucherKind }: ExportRequest,
+  payload: ExportVoucherPayload,
+): void {
   if (associated) {
     assertExportNoteMatchesAssociated({
       associated: associated.voucher,
@@ -79,6 +82,7 @@ function assertMatchesAssociated({ associated, voucherKind }: ExportRequest, pay
         destinationCountry: payload.Dst_cmp,
         exchangeRate: payload.Moneda_ctz,
         exportType: payload.Tipo_expo,
+        fromFile: input.fromFile,
       },
     });
   }
@@ -214,6 +218,7 @@ export class ExportService {
     readonly gateway: ExportEmissionGateway;
     readonly resolved: ResolvedExportVoucher;
     readonly runtime: ExportRuntime;
+    readonly saveBeforeSending?: SaveBeforeSending<ExportVoucherPayload>;
     readonly warnings?: readonly string[];
   }): Promise<ExportExecutionResult> {
     const { payload } = options.resolved;
@@ -226,6 +231,8 @@ export class ExportService {
       voucherNumber: payload.Cbte_nro,
     };
     let response: ExportResponseSummary;
+
+    await options.saveBeforeSending?.(payload);
 
     // Fuera del try: si frena, no se envio. Sin `await` entre esto y la llamada que emite.
     options.beforeSending?.(sent);

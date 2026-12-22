@@ -188,8 +188,8 @@ describe('la sugerencia del lote cortado, según lo que pasó (ERR-3)', () => {
   it('con una emisión sin confirmar no repite la verificación del mensaje', async () => {
     await runBatch(['A', 'incierta', 'A']);
 
-    expect(plain(stderr)).toContain('arcli ultimos fc --pv 3 --testing');
-    expect(plain(stderr).match(/arcli ultimos/g)).toHaveLength(1);
+    expect(plain(stderr)).toContain('arcli consultar fc 43 --pv 3 --testing');
+    expect(plain(stderr).match(/arcli consultar/g)).toHaveLength(1);
     expect(plain(stderr)).toContain('Los procesados con CAE ya se emitieron');
     expect(plain(stderr)).toContain('Después reintentá únicamente los que quedaron sin procesar');
     expect(plain(stderr)).not.toContain('no se emitió');
@@ -212,7 +212,7 @@ describe('la sugerencia del lote cortado, según lo que pasó (ERR-3)', () => {
     await runBatch(['incierta']);
 
     expect(plain(stderr)).toContain('El #1 puede haberse emitido');
-    expect(plain(stderr)).toContain('Verificá el #1 antes de reintentarlo.');
+    expect(plain(stderr)).toContain('Verificá el #1 antes de reintentarlo. Si figura, compará');
     expect(plain(stderr)).not.toMatch(/ya se emitieron|sin procesar/);
   });
 
@@ -240,7 +240,7 @@ describe('la sugerencia del lote cortado, según lo que pasó (ERR-3)', () => {
       },
       error: undefined,
       sugerencia:
-        'Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. Verificá el #2 antes de reintentarlo. Después reintentá únicamente los que quedaron sin procesar.',
+        'Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. Verificá el #2 antes de reintentarlo. Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión. Después reintentá únicamente los que quedaron sin procesar.',
     });
   });
 });
@@ -359,11 +359,13 @@ describe('el lote cortado dice qué hacer, igual en el panel y en el JSON (REV-4
   const SAFE = `${EMITTED} El resto no se emitió: reintentá únicamente los que quedaron sin procesar.`;
   const NONE = 'No se emitió ninguno: podés reintentar los que quedaron sin procesar.';
   const THEN = 'Después reintentá únicamente los que quedaron sin procesar.';
-  const verify = (index: number) => `Verificá el #${index} antes de reintentarlo.`;
+  const verify = (index: number) =>
+    `Verificá el #${index} antes de reintentarlo. Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión.`;
   const UNCERTAIN = 'No se pudo confirmar la emisión: socket hang up';
   const failed = (index: number, reason: string) => `El lote se interrumpió en el comprobante #${index}: ${reason}`;
+  /** El primero del lote pide el 42. */
   const unconfirmed = (index: number) =>
-    `El #${index} puede haberse emitido: verificalo con \`arcli ultimos fc --pv 3 --testing\` antes de reintentarlo.`;
+    `El #${index} puede haberse emitido: verificalo con \`arcli consultar fc ${41 + index} --pv 3 --testing\` antes de reintentarlo.`;
   const many = (count: number): Step[] => Array.from({ length: count }, (): Step => 'A');
 
   async function jsonError(steps: readonly Step[]): Promise<Record<string, unknown>> {

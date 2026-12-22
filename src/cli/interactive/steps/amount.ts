@@ -86,11 +86,14 @@ export function amountStep<S>(def: AmountStepDef<S>): WizardStep<S> {
   return {
     dependsOn: def.dependsOn,
     name: def.name ?? 'monto',
-    run: async (state, { error, previous }) => {
+    run: async (state, { error, previous, proposed }) => {
       const currency = def.retry?.currency(error) ?? askedCurrency(def, previous) ?? def.currency(state);
       const label = typeof def.label === 'string' ? def.label : def.label(state);
       const answer = await askTextStep(amountQuestion(label, currency), {
-        previousAnswer: amountInputText(previous ? def.amount.get(previous as S) : undefined),
+        // Si `finalize` propone un monto (el que cierra con las alícuotas), arranca escrito con ese.
+        previousAnswer: amountInputText(
+          proposed ? def.amount.get(proposed as S) : previous ? def.amount.get(previous as S) : undefined,
+        ),
         validate: def.validate?.(state) ?? validateAmount,
       });
 

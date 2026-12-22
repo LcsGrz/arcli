@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { memoryClientStore } from '../../../testing/client-stores';
-import { companyClient } from '../../clients/__tests__/client-store.fixtures';
+import { CLIENT_CUIT, companyClient } from '../../clients/__tests__/client-store.fixtures';
 import { findClient } from '../../clients/client-actions';
 import type { ClientData } from '../../clients/client-store';
 import { billingPdfVoucher } from '../../pdf/pdf-generation';
@@ -31,12 +31,14 @@ const PREVIEW = {
 
 async function inputOf(options: {
   readonly client?: ClientData['valoresPorDefecto'];
+  /** Otros datos del cliente guardado (el de siempre es la empresa con alias `loro`). */
+  readonly clientData?: Partial<ClientData>;
   readonly defaults?: BillingDefaults;
   readonly file?: BillingJsonInput | readonly BillingJsonInput[];
   readonly flags?: BillingFlags;
   readonly shortcut?: VoucherShortcut;
 }) {
-  const store = memoryClientStore([companyClient({ valoresPorDefecto: options.client })]);
+  const store = memoryClientStore([companyClient({ ...options.clientData, valoresPorDefecto: options.client })]);
   const flags = { cliente: 'loro', montoTotal: 1000, ...options.flags };
   const savedClients = await lookupBillingSavedClients({
     find: (ref) => findClient(store, ref),
@@ -222,6 +224,21 @@ describe('valores habituales del cliente guardado: ejemplos', () => {
     expect(input.savedClientIgnored).toEqual(['alicuotaIva']);
     expect(ignoredHabitualWarnings(input)).toEqual([
       'La alícuota habitual del cliente "loro" no se usa: la factura C no discrimina IVA.',
+    ]);
+  });
+
+  // Sin alias, el aviso nombra al cliente por su documento (como lo escribió quien factura), no por su id interno.
+  it('sin alias, el aviso de la C nombra al cliente por su documento, nunca por el id', async () => {
+    const { inputs } = await inputOf({
+      client: { abc: { alicuotaIva: '21', concepto: 'servicios' } },
+      clientData: { alias: undefined },
+      flags: { cliente: CLIENT_CUIT },
+      shortcut: 'fc',
+    });
+    const input = inputs[0]!;
+
+    expect(ignoredHabitualWarnings(input)).toEqual([
+      `La alícuota habitual del cliente "${CLIENT_CUIT}" no se usa: la factura C no discrimina IVA.`,
     ]);
   });
 

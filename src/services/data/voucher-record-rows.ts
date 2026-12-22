@@ -1,3 +1,4 @@
+import { isArcaRewrite } from '../../lib/text/arca-rewrite';
 import { LocalDataError } from '../../modules/local-data/local-data-error';
 import type { VoucherRecord } from '../../modules/vouchers/voucher-record-store';
 
@@ -37,8 +38,11 @@ const scalar = (field: keyof VoucherRecord, column: string, kind: ColumnKind, ow
   owner,
 });
 
-/** Las columnas de `comprobantes` que se completan; las de identidad (CAE, número, servicio, fuente) no cambian. */
-/** @internal Exportada para voucher-record-read.ts. */
+/**
+ * Las columnas de `comprobantes` que se completan; las de identidad (CAE, número, servicio, fuente) no cambian.
+ *
+ * @internal Exportada para voucher-record-read.ts.
+ */
 export const SCALAR_COLUMNS: readonly ScalarColumn[] = [
   scalar('fecha', 'fecha', 'text'),
   scalar('totalCentavos', 'total_centavos', 'int'),
@@ -256,8 +260,11 @@ export function decode(row: Readonly<Record<string, unknown>>, column: string, k
   return value;
 }
 
-/** Solo las claves con valor: lo que no se sabe no aparece (ni en `undefined`). */
-/** @internal Exportada para voucher-record-read.ts. */
+/**
+ * Solo las claves con valor: lo que no se sabe no aparece (ni en `undefined`).
+ *
+ * @internal Exportada para voucher-record-read.ts.
+ */
 export function compact(entries: ReadonlyArray<readonly [string, unknown]>): Record<string, unknown> {
   return Object.fromEntries(entries.filter(([, value]) => value !== undefined));
 }
@@ -340,7 +347,8 @@ export interface Completion {
  * Completa sin pisar un comprobante guardado con el mismo CAE y número (diseño de LIBRO-1, 2.2): lo que estaba NULL se
  * llena; lo que no coincide vale lo de ARCA solo si lo que llega es de ARCA y el dato lo informa ARCA; lo que solo
  * tiene ARCLI no se toca. Las hijas se escriben solo si lo guardado no tenía el detalle completo, y en una tabla sin
- * filas de ese CAE (nunca se borran filas). Los documentos se suman si no estaban.
+ * filas de ese CAE (nunca se borran filas); de la de una sola fila (`exportacion`), si vino de ARCA, se llena lo que
+ * estaba NULL: una versión anterior no leía todo. Los documentos se suman si no estaban.
  */
 export function completeRecord(
   connection: SqliteConnection,
@@ -369,7 +377,10 @@ export function completeRecord(
 
     const arcaInforms = owner === 'arca' || (owner === 'arcli-en-wsfe' && stored.servicio === 'wsfex');
 
-    if (fromArca && arcaInforms) {
+    // Las letras que ARCA cambió por `¿` no son otro dato: vale lo que se mandó.
+    const rewritten = typeof previous === 'string' && typeof incoming === 'string' && isArcaRewrite(previous, incoming);
+
+    if (fromArca && arcaInforms && !rewritten) {
       updates[column] = incoming;
       differences.push({ arca: record[field], column, field, previous: decode(stored, column, kind) });
     }
@@ -380,6 +391,15 @@ export function completeRecord(
   if (mergedExtras !== undefined) {
     updates.extras = mergedExtras;
     completed.push('extras');
+  }
+
+  // Lo emitido ya tiene todo lo que se mandó: lo que falta no se informó.
+  if (fromArca && stored.fuente !== 'emitido') {
+    for (const table of CHILD_TABLES.filter(({ single }) => single)) {
+      if (fillSingleRow(connection, table, record)) {
+        completed.push(table.table);
+      }
+    }
   }
 
   if (stored.detalle_completo === 0) {
@@ -457,6 +477,33 @@ function matchesStoredRows(connection: SqliteConnection, table: ChildTable, reco
       Object.entries(row).every(([column, value]) => value === null || stored[index]?.[column] === value),
     )
   );
+}
+
+/** Llena lo que está NULL en la fila de una tabla de una sola; `false` si no hay fila o nada para llenar. */
+function fillSingleRow(connection: SqliteConnection, table: ChildTable, record: VoucherRecord): boolean {
+  if (record[table.field] === undefined) {
+    return false;
+  }
+
+  const stored = connection.get(
+    `SELECT ${table.columns.map(([, column]) => column).join(', ')} FROM ${table.table} WHERE cae = :cae`,
+    { cae: record.cae },
+  );
+  const [incoming] = encodedRows(table, record);
+  const missing = Object.entries(incoming ?? {}).filter(
+    ([column, value]) => value !== null && stored?.[column] === null,
+  );
+
+  if (missing.length === 0) {
+    return false;
+  }
+
+  connection.run(
+    `UPDATE ${table.table} SET ${missing.map(([column]) => `${column} = :${column}`).join(', ')} WHERE cae = :cae`,
+    { ...Object.fromEntries(missing), cae: record.cae },
+  );
+
+  return true;
 }
 
 /** Escribe las filas de una tabla hija; `false` si el registro no trae nada para ella. */

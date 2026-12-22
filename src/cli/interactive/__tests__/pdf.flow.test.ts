@@ -52,7 +52,6 @@ const setValue = vi.fn();
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close = vi.fn();
     public setValue = setValue;
   },
 }));

@@ -1,5 +1,5 @@
 import { asArray } from '../../lib/arrays/as-array';
-import { dayMonthYearToArcaDate, formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
+import { dayMonthYearToArcaDate, formatArcaDateAsArgentineDate, isValidArcaDate } from '../../lib/dates/arca-date';
 import { AppError } from '../../lib/errors/app-error';
 import { lastNumberErrorSuggestion, type LastNumberPurpose } from '../../lib/errors/query-error';
 import type { AuthorizationAnswer } from '../../modules/billing/authorization-answer';
@@ -89,12 +89,14 @@ function isExportType(value: number | undefined): value is ExportType {
   return value === 1 || value === 2 || value === 4;
 }
 
-function mapAssociatedVoucher(row: Record<string, unknown> | undefined): ExportVoucherQuery | undefined {
+function mapAssociatedVoucher(row: Record<string, unknown> | undefined): ExportIssuedVoucher['associatedVoucher'] {
   const arcaType = readNumber(row?.Cbte_tipo);
   const number = readNumber(row?.Cbte_nro);
   const pointOfSale = readNumber(row?.Cbte_punto_vta);
 
-  return arcaType && number && pointOfSale ? { arcaType, number, pointOfSale } : undefined;
+  return arcaType && number && pointOfSale
+    ? { arcaType, cuit: readNumber(row?.Cbte_cuit) || undefined, number, pointOfSale }
+    : undefined;
 }
 
 /** Un renglon de `Items.Item`; sin descripcion, cantidad o precio no sirve para repetirlo y se descarta. */
@@ -148,6 +150,7 @@ function mapIssuedVoucher(row: Record<string, unknown> | null | undefined): Expo
 
   // Sin incoterm ARCA devuelve `Incoterms_Ds` en "0": copiado a la nota, seria el error 1641.
   const incoterm = readOptionalText(row.Incoterms);
+  const paymentDate = readText(row.Fecha_pago);
 
   return {
     activities: readRows(row.Actividades, 'Actividad').flatMap((activity) => readNumber(activity.Id) ?? []),
@@ -159,6 +162,7 @@ function mapIssuedVoucher(row: Record<string, unknown> | null | undefined): Expo
     clientCountryCuit: readNumber(row.Cuit_pais_cliente),
     clientName: readText(row.Cliente),
     clientTaxId: readOptionalText(row.Id_impositivo),
+    commercialObservations: readOptionalText(row.Obs_comerciales),
     currencyCode,
     date: readText(row.Fecha_cbte),
     destinationCountry: readNumber(row.Dst_cmp) ?? 0,
@@ -169,10 +173,14 @@ function mapIssuedVoucher(row: Record<string, unknown> | null | undefined): Expo
     items: readRows(row.Items, 'Item').flatMap(mapIssuedItem),
     language: readNumber(row.Idioma_cbte),
     number,
+    observations: readOptionalText(row.Obs),
+    paymentDate: isValidArcaDate(paymentDate) ? paymentDate : undefined,
     paymentTerms: readOptionalText(row.Forma_pago),
     // Como los items: sin `Permisos`, no tiene (ARCA devuelve el comprobante entero).
     permits: readRows(row.Permisos, 'Permiso').flatMap(mapIssuedPermit),
     pointOfSale: readNumber(row.Punto_vta) ?? 0,
+    // El WSDL lo hace obligatorio (`ClsFEXGetCMPR`): un 0 es que ARCA no lo tiene.
+    requestId: readNumber(row.Id) || undefined,
     result: readOptionalText(row.Resultado),
     sameCurrency: readSameCurrency(row.CanMisMonExt),
     total: readNumber(row.Imp_total) ?? 0,

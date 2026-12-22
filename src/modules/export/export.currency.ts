@@ -1,6 +1,8 @@
 import { addDaysToArcaDate, formatArcaDateAsArgentineDate, minArcaDate } from '../../lib/dates/arca-date';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import { greaterThanZeroReason } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
+import { EXCHANGE_RATE_JSON_KEY, isForeignCurrency } from '../billing/billing.currency';
 import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../billing/currency-codes';
 
 import type { ExportRule } from './export.rule-types';
@@ -15,6 +17,24 @@ import {
 
 /** ARCA no acepta cotizaciones en pesos distintas de 1. */
 const LOCAL_EXCHANGE_RATE = 1;
+
+/** Si la E va en moneda extranjera: sin moneda, en dolares. */
+export function isForeignExportCurrency(currencyCode: string | undefined): boolean {
+  return isForeignCurrency({ currencyCode: currencyCode?.trim() || DEFAULT_EXPORT_CURRENCY_CODE });
+}
+
+/** Como se nombra la cotizacion escrita: la clave del JSON si vino de `--cargar` o, si no, el flag. */
+export function describeWrittenRate(
+  input: Pick<Partial<ExportVoucherInput>, 'fromFile'>,
+  flag = '`--cotizacion-moneda`',
+): string {
+  return input.fromFile?.includes('exchangeRate') ? EXCHANGE_RATE_JSON_KEY : flag;
+}
+
+/** La sugerencia de un mensaje que no nombra el dato: solo si vino de `--cargar`, porque el flag lo nombra su parser. */
+export function writtenRateHint(input: Pick<Partial<ExportVoucherInput>, 'fromFile'>): string | undefined {
+  return input.fromFile?.includes('exchangeRate') ? `Revisá ${EXCHANGE_RATE_JSON_KEY}.` : undefined;
+}
 
 /**
  * La cotizacion escrita (`--cotizacion-moneda`): en pesos, 1; en moneda extranjera, mayor a 0 (errores 1600 y 1602,
@@ -35,12 +55,17 @@ export const EXPORT_EXCHANGE_RATE_RULE: ExportRule = {
       return rate === LOCAL_EXCHANGE_RATE
         ? undefined
         : {
-            message: 'En pesos la cotización tiene que ser 1. Sacá `--cotizacion-moneda` o usá `--cm 1`.',
+            message: `En pesos la cotización tiene que ser 1. Sacá ${describeWrittenRate(input)} o ${input.fromFile ? 'poné 1' : 'usá `--cm 1`'}.`,
             question: 'En pesos la cotización tiene que ser 1.',
           };
     }
 
-    return rate > 0 ? undefined : `La cotización de ${requested.toUpperCase()} tiene que ser mayor a 0.`;
+    const reason = greaterThanZeroReason(rate);
+
+    const message = reason && `La cotización de ${requested.toUpperCase()} ${reason}.`;
+    const hint = writtenRateHint(input);
+
+    return message && hint ? { hint, message } : message;
   },
   fields: ['exchangeRate'],
   id: 'export-exchange-rate',
@@ -53,7 +78,7 @@ export const EXPORT_EXCHANGE_RATE_RULE: ExportRule = {
  * queda vieja en dias (REV-35).
  */
 export function resolveExportCurrency(
-  input: Pick<ExportVoucherInput, 'currencyCode' | 'exchangeRate' | 'sameCurrency'>,
+  input: Pick<ExportVoucherInput, 'currencyCode' | 'exchangeRate' | 'fromFile' | 'sameCurrency'>,
 ): ExportCurrencyResolution {
   const requested = input.currencyCode?.trim() || DEFAULT_EXPORT_CURRENCY_CODE;
   const currencyCode = resolveBillingCurrencyCode(requested);

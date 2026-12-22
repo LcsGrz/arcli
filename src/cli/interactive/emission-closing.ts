@@ -243,6 +243,8 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
    * del cliente guardado (el último uso que no se anotó, el cliente que no se guardó).
    */
   readonly notices?: (results: readonly R[]) => Promise<void> | void;
+  /** Los avisos de la cola de pendientes (`LocalPendings.writeNotices`): también si la emisión falla, antes del error. */
+  readonly pendingNotices?: () => Promise<void>;
   /**
    * Con lo elegido en "¿Emitimos?": despues de emitir no se pregunta nada mas del PDF. Las preguntas van en
    * `delivery.whileAsking`, y con Ctrl+C se deja de generar.
@@ -457,6 +459,8 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
     async (outcome, delivery) => {
       // Lo muestra el menu, como cualquier error de un flujo.
       if ('error' in outcome) {
+        await closing.pendingNotices?.();
+
         throw outcome.error;
       }
 
@@ -475,6 +479,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
       writeTerminalOutput(closing.format(result, { previewShown: true }));
       writeLocalSaveNotices([closing.localSave(result)]);
       await closing.notices?.(outcome.results);
+      await closing.pendingNotices?.();
       const written = await closing.generatePdf(result, previewed, resolvePdfAfterConfirmation(pdf, choice), delivery);
 
       authorized = isAuthorized(result.response);

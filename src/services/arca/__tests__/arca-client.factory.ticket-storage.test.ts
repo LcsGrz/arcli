@@ -105,14 +105,4 @@ describe('ArcaClientFactory: almacenamiento de tickets', () => {
     );
     expect(authStorage()).toBe(ticketStorage);
   });
-
-  it('con certificado dedicado, createForExport pasa el ticketStorage al cliente', () => {
-    const ticketStorage = new MemoryTicketStorage({ cuit: CUIT, production: false });
-
-    new ArcaClientFactory({ ticketStorage }).createForExport(dedicatedRuntime());
-
-    expect(Arca).toHaveBeenCalledWith(
-      expect.objectContaining({ cert: expect.stringContaining('WSFEX'), ticketStorage }),
-    );
-  });
 });

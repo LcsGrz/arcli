@@ -123,7 +123,6 @@ describe('billing.command.parser', () => {
       defaultIvaCondition: 'consumidor-final',
     });
 
-    expect(input.dryRun).toBe(true);
     expect(input.emit).toBe(false);
   });
 
@@ -139,7 +138,6 @@ describe('billing.command.parser', () => {
 
     expect(plan.modeSource).toBe('default');
     expect(plan.inputs[0]?.emit).toBe(true);
-    expect(plan.inputs[0]?.dryRun).toBe(false);
   });
 
   it('marks file mode when execution flags come from json input', () => {
@@ -168,7 +166,6 @@ describe('billing.command.parser', () => {
 
     expect(plan.modeSource).toBe('file');
     expect(plan.inputs[0]?.emit).toBe(true);
-    expect(plan.inputs[0]?.dryRun).toBe(false);
   });
 
   it('uses emit when explicitly requested', () => {
@@ -181,7 +178,6 @@ describe('billing.command.parser', () => {
     });
 
     expect(input.emit).toBe(true);
-    expect(input.dryRun).toBe(false);
   });
 
   it('rejects mixing emit and preview at the same time', () => {
@@ -197,7 +193,6 @@ describe('billing.command.parser', () => {
       });
 
       expect(input.emit).toBe(false);
-      expect(input.dryRun).toBe(true);
     });
 
     it('previews with --previsualizar even if the file says emitir', () => {
@@ -216,7 +211,6 @@ describe('billing.command.parser', () => {
       );
 
       expect(input.emit).toBe(true);
-      expect(input.dryRun).toBe(false);
     });
 
     it('rejects a file that asks for emitir and previsualizar', () => {

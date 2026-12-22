@@ -13,7 +13,6 @@ function serviceInput(overrides: Partial<BillingCommandInput> = {}): BillingComm
     concept: 'servicios',
     currencyCode: 'PES',
     documentType: 'consumidor-final',
-    dryRun: true,
     emit: false,
     exchangeRate: 1,
     ivaCondition: 'consumidor-final',

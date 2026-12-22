@@ -4,6 +4,7 @@ import { ARCA_REJECTIONS, suggestFromRejections } from './arca-rejections';
 import type { BillingAuthorizationAnswer } from './authorization-answer';
 import type { BillingResponseSummary } from './billing.types.internal';
 import {
+  describeRejection,
   NO_DETAIL_TEXT,
   readCae,
   readCaeExpiration,
@@ -45,9 +46,10 @@ export function mapBillingResponse(answer: BillingAuthorizationAnswer): BillingR
   // El SDK solo devuelve el CAE con `A`; el JSON publico promete null.
   const readAnswerCae = rejected ? readRejectedCae : readCae;
   const cae = readAnswerCae(answer.cae) ?? readAnswerCae(answer.detailCae);
+  const reasonOf = (item: unknown) => ({ code: readCode(item), message: readMessage(item) || readText(item) });
   const status = resolveEmissionStatus({
     cae,
-    errors: errors.map((item) => ({ code: readCode(item), message: readMessage(item) || readText(item) })),
+    errors: errors.map(reasonOf),
     hasObservations: observaciones.length > 0,
     internalErrors: WSFE_INTERNAL_ERRORS,
     rejected,
@@ -65,6 +67,7 @@ export function mapBillingResponse(answer: BillingAuthorizationAnswer): BillingR
     observaciones,
     observacion: observaciones.join(' | ') || null,
     raw: answer.raw,
+    ...(status === 'rechazado' ? { rejection: describeRejection([...errors, ...observations].map(reasonOf)) } : {}),
     resultado,
     suggestions: buildResponseSuggestions({ emitted: status !== 'rechazado', errors, observations }),
     status,

@@ -295,6 +295,13 @@ describe('vatBookRecord: lo que haría tirar a un campo de ancho fijo da un moti
       'alicuota-fuera-de-tabla',
     ],
     [
+      'una alícuota que no está en la tabla junto a una del 21 %',
+      storedRecord({
+        alicuotasIva: [iva21(500_000), { alicuotaId: 7, baseCentavos: 500_000, importeCentavos: 105_000 }],
+      }),
+      'alicuota-fuera-de-tabla',
+    ],
+    [
       'la misma alícuota dos veces',
       storedRecord({ alicuotasIva: [iva21(500_000), iva21(500_000)] }),
       'alicuota-repetida',
@@ -347,6 +354,17 @@ describe('vatBookRecord: el código de operación con alícuotas del 0 %', () =>
       alicuotasIva: [{ alicuotaId: 3, baseCentavos: 1_000_000, importeCentavos: 0 }],
       ivaCentavos: 0,
       totalCentavos: 1_000_000,
+    });
+
+    expect(vatBookRecord(record)).toEqual({ kind: 'unrepresentable', motivo: 'sin-codigo-de-operacion' });
+  });
+
+  it('una A con una alícuota 0003 con neto y además exento tampoco: no es una solo exenta ("E")', () => {
+    const record = storedRecord({
+      alicuotasIva: [{ alicuotaId: 3, baseCentavos: 1_000_000, importeCentavos: 0 }],
+      exentoCentavos: 500_000,
+      ivaCentavos: 0,
+      totalCentavos: 1_500_000,
     });
 
     expect(vatBookRecord(record)).toEqual({ kind: 'unrepresentable', motivo: 'sin-codigo-de-operacion' });

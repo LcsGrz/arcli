@@ -7,6 +7,9 @@ import { sumIvaRateAmounts, taxedTotalOf } from '../billing/billing.rules';
 import type { BillingCommandInput, BillingIvaRate } from '../billing/billing.schemas';
 import type { ArcliConfig } from '../config/config.schemas';
 
+import { AMOUNT_CURRENCY_FIELD } from './steps/amount';
+import type { WizardFinalize } from './wizard';
+
 type IvaRateConfig = Pick<ArcliConfig, 'alicuotaPorDefecto'>;
 
 /**
@@ -64,4 +67,94 @@ export function remainingIvaRateAmount(
   const remaining = taxedTotalOf({ ...input, totalAmount: input.totalAmount }).minus(sumIvaRateAmounts(loaded));
 
   return remaining.gt(0) ? remaining.toNumber() : undefined;
+}
+
+/**
+ * El monto total que cierra con las alicuotas cargadas: su suma mas el exento y el no gravado. `undefined` si ya cierra
+ * (o no hay nada gravado, como en `IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE`) o si todavia no hay total: no hay nada que
+ * actualizar.
+ */
+export function totalMatchingIvaRateAmounts(
+  input: Pick<BillingCommandInput, 'exemptAmount' | 'untaxedAmount'> & { readonly totalAmount?: number },
+  loaded: IvaRateAmounts,
+): number | undefined {
+  if (input.totalAmount === undefined || loaded.length === 0) {
+    return undefined;
+  }
+
+  const taxedTotal = taxedTotalOf({ ...input, totalAmount: input.totalAmount });
+  const sum = sumIvaRateAmounts(loaded);
+
+  return taxedTotal.eq(0) || sum.eq(taxedTotal)
+    ? undefined
+    : sum
+        .plus(input.exemptAmount ?? 0)
+        .plus(input.untaxedAmount ?? 0)
+        .toNumber();
+}
+
+/** Lo que `totalProposal` necesita saber del estado: la marca de "Usar como monto total" y lo que entra en la cuenta. */
+export interface TotalProposalSource {
+  readonly mark: number | undefined;
+  readonly currency: string | undefined;
+  /** Las reglas del monto (el tope de la nota o del consumidor final, entre otras) con el total propuesto. */
+  readonly validate: (total: number) => string | true;
+  readonly input: Pick<BillingCommandInput, 'exemptAmount' | 'untaxedAmount' | 'ivaRateAmounts'> & {
+    readonly totalAmount?: number;
+  };
+}
+
+/**
+ * Cumple "Usar $ X como monto total" de las alicuotas: antes de las reglas, si hay una marca nueva, `finalize` vuelve al
+ * monto con la suma propuesta (con el exento y el no gravado ya contados). Cada marca se atiende una sola vez: si
+ * despues se escribe otro monto no se vuelve a proponer.
+ */
+export function totalProposal<S>(
+  source: (state: S) => TotalProposalSource,
+  inner: WizardFinalize<S>,
+): WizardFinalize<S> {
+  const delivered = new Set<number>();
+  const fieldsOf = (failed: ReturnType<WizardFinalize<S>>) => (failed ? [failed.field].flat() : []);
+
+  return (state) => {
+    const { mark, currency, input, validate } = source(state);
+
+    if (mark === undefined || delivered.has(mark)) {
+      return inner(state);
+    }
+
+    delivered.add(mark);
+
+    const total = totalMatchingIvaRateAmounts(input, input.ivaRateAmounts ?? []);
+    const failed = inner(state);
+
+    if (total === undefined) {
+      return failed;
+    }
+
+    const propose = { totalAmount: total } as unknown as Partial<S>;
+
+    // Si cambió la moneda, el monto se vuelve a preguntar igual: la propuesta va en esa misma vuelta, una sola vez.
+    if (fieldsOf(failed).includes(AMOUNT_CURRENCY_FIELD)) {
+      return failed ? { ...failed, propose } : failed;
+    }
+
+    // Si la suma con el exento y el no gravado ya rompe una regla del monto (el tope de la nota, por ejemplo), no se
+    // propone: corren las reglas con lo escrito y su aviso de siempre.
+    if (validate(total) !== true) {
+      return failed;
+    }
+
+    const parts = [
+      'las alícuotas',
+      ...(input.exemptAmount ? ['el exento'] : []),
+      ...(input.untaxedAmount ? ['el no gravado'] : []),
+    ];
+
+    return {
+      field: 'totalAmount',
+      message: `Usá ${formatMoneyLabel(total, currency)} como monto total: cierra con ${joinWithAnd(parts)}.`,
+      propose,
+    };
+  };
 }

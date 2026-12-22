@@ -36,8 +36,6 @@ const configThrows = vi.hoisted(() => ({ value: false }));
 vi.mock('../../../modules/config/config.service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../modules/config/config.service')>()),
   ConfigService: class {
-    public close(): void {}
-    public ensureInitialized(): void {}
     public getConfig(): object {
       if (configThrows.value) {
         configThrows.value = false;

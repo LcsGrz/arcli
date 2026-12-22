@@ -73,7 +73,6 @@ describe('moreHint', () => {
         align: 'left',
         current: 10,
         marks: Array.from({ length: 30 }, (_, index) => (index === 10 ? 'o' : '.')),
-        position: ['11 de 30'],
         width: 20,
       }).at(-1),
     ).toMatch(/^< \d+ .* \d+ >$/);

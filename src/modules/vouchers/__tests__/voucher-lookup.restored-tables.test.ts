@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openSqliteVoucherRecordStore } from '../../../services/data';
+import { findSavedByCae } from '../../../testing/voucher-record-stores';
 import type { ExportIssuedVoucher } from '../../export/export.types';
 import { describeLocalSave } from '../../local-data/local-save.presenter';
 import { lookupVoucher } from '../voucher-lookup';
@@ -97,7 +98,18 @@ describe('una tabla hija que falta en la base de comprobantes', () => {
     ).toEqual([
       'Faltaba la tabla `permisos` en la base de comprobantes y se volvió a crear vacía. Lo que informa ARCA se completa la próxima vez que consultes cada comprobante; lo demás se recupera volviendo a una copia: mirá cuáles hay con `arcli datos copias --produccion` y volvé a una con `arcli datos restaurar <copia> --produccion`.',
     ]);
-    await expect(records().findByCae(SECOND.cae)).resolves.toMatchObject({ permisos: SECOND.permisos });
+    await expect(findSavedByCae(records(), SECOND.cae)).resolves.toMatchObject({ permisos: SECOND.permisos });
+  });
+
+  // Si la primera escritura es la de una consulta, también avisa: si no, nadie se entera de que esa tabla se perdió.
+  it('consultar con la base sin la tabla la repone al guardar lo de ARCA y avisa cuál', async () => {
+    await without('permisos');
+
+    const { result } = await lookupFirst(firstFromArca());
+
+    expect(result.origin).toEqual({ kind: 'arca' });
+    expect(result.local).toMatchObject({ restoredTables: ['permisos'] });
+    await expect(findSavedByCae(records(), FIRST.cae)).resolves.toMatchObject({ permisos: FIRST.permisos });
   });
 
   // Sin reponer el detalle, la consulta contestaba desde la base con la lista vacía, como si no tuviera.
@@ -120,7 +132,7 @@ describe('una tabla hija que falta en la base de comprobantes', () => {
 
     expect(result.origin).toEqual({ kind: 'arca' });
     expect(result.voucher).toMatchObject({ permits: [{ destination: 212, permit: '26001EC01000001A' }] });
-    await expect(records().findByCae(FIRST.cae)).resolves.toMatchObject({ permisos: FIRST.permisos });
+    await expect(findSavedByCae(records(), FIRST.cae)).resolves.toMatchObject({ permisos: FIRST.permisos });
   });
 
   // Completar desde ARCA vuelve a marcar el detalle completo: las otras tablas (exportación, ítems) dicen lo mismo.
@@ -140,13 +152,13 @@ describe('una tabla hija que falta en la base de comprobantes', () => {
     await without('items');
     await expect(records().save(SECOND)).resolves.toMatchObject({ restoredTables: ['items'] });
     // Sin el detalle completo, la lista que no tiene filas es "no se sabe", no vacía.
-    expect((await records().findByCae(FIRST.cae))?.items).toBeUndefined();
+    expect((await findSavedByCae(records(), FIRST.cae))?.items).toBeUndefined();
 
     const { queryArca, result } = await lookupFirst();
 
     expect(queryArca).toHaveBeenCalledOnce();
     expect(result.origin).toEqual({ kind: 'arca' });
-    await expect(records().findByCae(FIRST.cae)).resolves.toMatchObject({ items: FIRST.items });
+    await expect(findSavedByCae(records(), FIRST.cae)).resolves.toMatchObject({ items: FIRST.items });
   });
 });
 

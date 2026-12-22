@@ -252,7 +252,7 @@ describe('un lote, dos señales', () => {
 
     expect(run.stdout.match(CAE)).toHaveLength(1);
     expect(error).toContain('El #2 puede haberse emitido');
-    expect(error).toContain('arcli ultimos fc --pv 3 --testing');
+    expect(error).toContain('arcli consultar fc 43 --pv 3 --testing');
     expect(error).toContain('Sin procesar: #3.');
     expect(plainText(run.stdout) + error).not.toMatch(DENIED);
   });
@@ -296,15 +296,15 @@ const exporting =
 
 /** Una de cada familia, con la llamada que emite y con qué se verifica. */
 const FAMILIES = [
-  ['fa', 'createVoucher', billing('fa', ['-m', '1000', ...CLIENT]), 'arcli ultimos fa --pv 3 --testing'],
-  ['fb', 'createVoucher', billing('fb', FC), 'arcli ultimos fb --pv 3 --testing'],
-  ['fc', 'createVoucher', billing('fc', FC), 'arcli ultimos fc --pv 3 --testing'],
-  ['rc', 'createVoucher', billing('rc', FC), 'arcli ultimos rc --pv 3 --testing'],
+  ['fa', 'createVoucher', billing('fa', ['-m', '1000', ...CLIENT]), 'arcli consultar fa 42 --pv 3 --testing'],
+  ['fb', 'createVoucher', billing('fb', FC), 'arcli consultar fb 42 --pv 3 --testing'],
+  ['fc', 'createVoucher', billing('fc', FC), 'arcli consultar fc 42 --pv 3 --testing'],
+  ['rc', 'createVoucher', billing('rc', FC), 'arcli consultar rc 42 --pv 3 --testing'],
   [
     'ncc',
     'createVoucher',
     billing('ncc', [...FC, '--ac', 'fc', '--apv', '3', '--ar', '12']),
-    'arcli ultimos ncc --pv 3 --testing',
+    'arcli consultar ncc 42 --pv 3 --testing',
   ],
   [
     'ncea',
@@ -312,7 +312,7 @@ const FAMILIES = [
     billing('ncea', ['-m', '1000', ...CLIENT, '--ac', 'fcea', '--apv', '3', '--ar', '12', '--anulacion'], {
       issued: { documentNumber: CLIENT_CUIT, documentTypeCode: 80 },
     }),
-    'arcli ultimos ncea --pv 3 --testing',
+    'arcli consultar ncea 42 --pv 3 --testing',
   ],
   ['fe', 'authorize', exporting(FE), 'arcli consultar fe 42 --pv 3 --testing'],
   ['nde', 'authorize', exporting(E_NOTE, EXPORT_DEBIT_NOTE_KIND), 'arcli consultar nde 42 --pv 3 --testing'],
@@ -490,7 +490,7 @@ describe('lo que se dice de un lote cortado', () => {
     const run = await runBatch({ call: 2, times: 2 }, { json: true });
 
     expect(errorText(run)).toBe(
-      'Cortaste el lote con Ctrl+C.\nYa se emitió: #1.\nProcesados: 1 de 3.\nSin procesar: #3.\nEl #2 puede haberse emitido: verificalo con `arcli ultimos fc --pv 3 --testing` antes de reintentarlo.',
+      'Cortaste el lote con Ctrl+C.\nYa se emitió: #1.\nProcesados: 1 de 3.\nSin procesar: #3.\nEl #2 puede haberse emitido: verificalo con `arcli consultar fc 43 --pv 3 --testing` antes de reintentarlo.',
     );
     expect(details(run)).toEqual({
       codigoCausa: 'EMISSION_UNCERTAIN',

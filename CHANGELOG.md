@@ -17,6 +17,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 > - Un alias y su flag largo con valores distintos (`--pv 4 --punto-venta 3`) dan `INPUT_VALIDATION_ERROR`; antes ganaba uno de los dos. Con el mismo valor valen, también `--iva-receptor` y `--ir`.
 > - Con `--json`, la ayuda (`--ayuda` o `ayuda`) sale en JSON con exit 0; antes `arcli fc --json ayuda` era un error. `arcli clientes --json ayuda` muestra la ayuda en vez de buscar "ayuda".
 > - `arcli interactivo --testing --produccion` da `INPUT_VALIDATION_ERROR`; antes abría el asistente con el entorno de la config.
+> - `fe`, `nce` y `nde` con `--monto` (o `montoTotal` en `--cargar`) suman un aviso en `avisos` y una entrada en `deprecado`; el comando sigue andando igual.
 > - `arcli --testing` o `arcli --produccion` sin comando, en una terminal, abre el asistente; antes mostraba la ayuda con exit 1. `arcli completado instalar` con la config rota sale con 0.
 >
 > Los demás comandos, flags, claves de config y campos de `--json` no cambian.
@@ -27,12 +28,18 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Datos locales:** `arcli clientes agregar` y el asistente, con un cliente ya guardado, muestran lo guardado y lo nuevo y dejan actualizarlo (#486).
 - **Salida:** con `--json`, la ayuda de un comando sale en JSON: uso, argumentos, opciones, subcomandos y detalle (#490).
+- **Asistente:** con varias alícuotas, modificá o borrá una sin cargarlas todas de nuevo, y usá su suma como monto total (#502).
+- **Datos locales:** cada comprobante emitido guarda los datos del emisor y la condición de venta de su PDF, como estaban al emitir (#500).
 
 <details><summary>Detalle</summary>
 
 **Agregar un cliente que ya está.** Antes, `arcli clientes agregar` con un documento ya guardado cortaba con `CLIENT_ALREADY_EXISTS`, y uno del exterior repetido se guardaba duplicado. Ahora, en una terminal, dice "Ese cliente ya está guardado como …", muestra lo guardado y lo nuevo lado a lado, solo con lo distinto, y pregunta si lo actualizás con todo (lo que no escribiste queda y los emails se suman), con los datos que elijas o lo dejás como está. En Clientes › Agregar del asistente, un CUIT ya guardado se compara apenas lo escribís con lo que trae el padrón de ARCA; sin padrón, lo dice y ofrece editar el guardado. Con `--json` o sin terminal no pregunta: sigue `CLIENT_ALREADY_EXISTS`, y la sugerencia dice cómo editarlo (a uno del exterior sin alias, con su id).
 
 **Ayuda en JSON.** Con `--json`, la ayuda pedida con `--ayuda` o `ayuda` sale en stdout como `{ comando, descripcion, uso, argumentos, opciones, comandos, detalle }`, con exit 0. `detalle` trae los ejemplos y las reglas que la ayuda en texto muestra al final. La clave `json` de la config no la cambia y la ayuda que acompaña un error de uso sigue en texto. El formato está en [docs/input-output.md](docs/input-output.md#ayuda-en-json).
+
+**Varias alícuotas.** En el resumen "Van … ¿Agregamos otra alícuota?" hay dos opciones nuevas. "Modificar o borrar alícuotas" abre la lista de las cargadas: cambiás la tasa o el monto de una, la borrás o sumás otra, y siempre queda al menos una. Si la suma no coincide con el monto total, "Usar $ X como monto total" te lleva, al terminar, al monto con la suma ya escrita (con el exento y el no gravado); Enter la confirma. No se ofrece si la suma pasa el tope de una nota de crédito, y en Repetir con el mismo monto del original no está. Vale para facturas, recibos, FCE, notas y Repetir. Los comandos no cambian.
+
+**El emisor, con cada comprobante.** Con cada comprobante emitido con CAE, con flags, `--cargar` o el asistente, quedan guardados la razón social, el domicilio, los ingresos brutos, el inicio de actividades y la condición de IVA de tu config de ese momento, y la condición de venta que llevó. Si después te mudás o cambiás la config, lo guardado sigue diciendo lo de entonces. En el asistente, lo que contestás en las preguntas del PDF (el emisor "solo esta vez", la condición de venta, la descripción) es lo que queda guardado. La base no cambia de versión: la 2.8 la sigue abriendo.
 
 </details>
 
@@ -41,6 +48,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Asistente:** en las notas, la nota E y "Repetir", un comprobante que no sirve se avisa y seguís en la lista para elegir otro (#487).
 - **Datos locales:** un cliente del exterior con el mismo país y nombre, y el ID impositivo en uno solo, es el mismo cliente (#486).
 - **Errores:** un alias y su flag largo con valores distintos, como `--pv` y `--punto-venta`, dan error de entrada en todos los comandos (#490).
+- **Asistente:** Configuración › Cuentas bancarias se ve como Clientes: elegir o agregar, lista con búsqueda y ficha de cada cuenta (#497).
+- **Asistente:** Cargar un archivo pregunta primero la familia del comprobante y después cuál, como las notas (#498).
+- **Asistente:** al elegir el archivo de un lote, las pistas van en colores, con aire, y se eligen con ↑↓ (#499).
 
 <details><summary>Detalle</summary>
 
@@ -49,6 +59,22 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **El mismo cliente del exterior.** Antes, uno guardado sin ID impositivo y uno nuevo con él (o al revés) eran dos clientes. Ahora, con el mismo país y nombre, son el mismo, como ya pasaba con el CUIT del país. Con ID impositivo en los dos, sigue mandando el ID; sin ID en ninguno, un domicilio distinto sigue separándolos. Al guardar el receptor de una E (`--guardar-cliente` o el asistente), si es uno guardado sin ID impositivo, se le suma y el aviso lo dice.
 
 **Alias con valores distintos.** Antes ganaba uno sin avisar, y no siempre el mismo: el flag largo en la emisión, `--pv` en `ultimos` y `consultar`. Ahora el error nombra los dos. Se compara el dato como lo usa el comando: `--mda usd --moneda USD` o `--vto hoy` con la fecha de hoy valen. `--iva-receptor` y `--ir` con el mismo valor, que antes eran error, valen.
+
+**Cuentas bancarias como clientes.** Antes, la lista de cuentas y "Agregar una cuenta" iban juntas. Ahora hay un menú con "Elegir una cuenta" y "Agregar una cuenta"; elegir abre la lista, con búsqueda por nombre, CBU o alias, y la ficha de la cuenta, donde le cambiás el alias, la hacés predeterminada o la eliminás. Los comandos `arcli config` no cambian.
+
+**Cargar un archivo en dos pasos.** El tipo de comprobante era una lista de 21 opciones. Ahora primero elegís Facturas, Notas de crédito, Notas de débito o Recibos, y después el comprobante. Esc vuelve con lo elegido marcado, y escribir un atajo como `ncb` encuentra la familia.
+
+**Elegir el archivo de un lote.** Las carpetas llevan la barra al final y color propio, los `.json` otro, y los demás archivos se ven atenuados (antes no se mostraban). Con ↑↓ marcás una pista: Enter entra a la carpeta o elige el archivo. Escribir suelta la marca, y Tab completa como antes, solo con carpetas y `.json`.
+
+</details>
+
+### ⏳ Deprecado
+
+- **Factura E:** `--monto` en `fe`, `nce` y `nde`, y `montoTotal` en `--cargar`, hasta la 3.0.0: el total sale de `--item` o `items` (#505).
+
+<details><summary>Detalle</summary>
+
+**El total de la `E` sale de los ítems.** Hasta la 3.0.0, `--monto` y `montoTotal` (y la vieja `monto`) siguen andando, con un aviso en la terminal, en `avisos` y en `deprecado` que dice qué escribir: sin ítems, el `--item "<descripción>|1|<monto>"` (o `items`) con lo que escribiste; con ítems, que lo saques. El comando equivalente del asistente, los ejemplos y la ayuda ya van con `--item`. En la 3.0.0, el total es siempre la suma de los ítems.
 
 </details>
 
@@ -77,6 +103,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Salida:** ya no se ven "Cotización 1" sin cotización, "iVA liberado", fechas de baja sin formato ni USD en una E en euros (#489).
 - **Salida:** el spinner mira stderr, donde escribe: se ve con `| jq` y no deja líneas en un `2> archivo` (#490).
 - **Instalación:** el autocompletado ofrece `fe`, `nde` y `nce`, en `--ac` solo lo que la nota puede asociar, y `completado instalar` anda con la config rota (#490).
+- **Consultas:** en `arcli libro-iva`, el aviso de una factura E desordenada muestra el par correcto cuando el comprobante de afuera tiene fecha del mes siguiente (#507).
+- **Facturas:** en la C, el aviso de la alícuota habitual inválida nombra al cliente sin alias por su documento, no por su id interno (#507).
 
 <details><summary>Detalle</summary>
 
@@ -111,6 +139,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Datos mal mostrados.** El detalle de una A, B o C en otra moneda sin cotización ya no muestra "Cotización 1": la fila no va. Un cliente guardado IVA liberado o IVA no alcanzado ya no sale como "iVA". En `arcli parametros puntos-venta`, un punto dado de baja muestra la fecha como 01/03/2025; el `--json` no cambia. En una factura E en euros, el error de ítems que no suman el monto dice EUR, no USD. Si la base de comprobantes faltaba y se repuso, el aviso dice que no estaba en vez de "dañada" y no nombra una apartada vieja. `arcli factura x` muestra las letras entre backticks, y el aviso del último uso de un cliente sin alias ya no muestra su id.
 
 **Autocompletado y bordes de la CLI.** `ultimos` y `consultar` completan `fe`, `nde` y `nce` (`constatar` sigue sin la E), y `--ac` ofrece solo los comprobantes que esa nota puede asociar, también con la letra en mayúscula. `arcli completado instalar` ya no lee la config. El spinner se anima solo si stderr es una terminal.
+
+**Factura E desordenada en el Libro IVA.** Si en noviembre estaban la 20 y la 22 de una factura E, y la 21 tenía fecha 1 de diciembre, el aviso de numeración desordenada mostraba la 20 y la 21, que están en orden. Ahora muestra la 21 y la 22.
+
+**Alícuota habitual en la C.** Al facturar C a un cliente guardado sin alias con una alícuota habitual, el aviso decía `del cliente "<id>"`. Ahora usa el documento, como los demás mensajes de clientes.
 
 </details>
 

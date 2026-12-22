@@ -2,7 +2,7 @@
 
 # Usar ARCLI desde tu backend
 
-Tu sistema (en Python, PHP, Node o lo que sea) puede facturar corriendo `arcli` como un proceso más: le pasa el comprobante en un archivo JSON y lee la respuesta en JSON. No hace falta un SDK ni un servidor aparte. Esta guía cuenta cómo llamarlo, qué leer de cada salida y las dos reglas que evitan un comprobante duplicado: **una emisión a la vez por CUIT y punto de venta**, y **verificar con `arcli ultimos` antes de reintentar**.
+Tu sistema (en Python, PHP, Node o lo que sea) puede facturar corriendo `arcli` como un proceso más: le pasa el comprobante en un archivo JSON y lee la respuesta en JSON. No hace falta un SDK ni un servidor aparte. Esta guía cuenta cómo llamarlo, qué leer de cada salida y las dos reglas que evitan un comprobante duplicado: **una emisión a la vez por CUIT y punto de venta**, y **verificar en ARCA antes de reintentar**.
 
 El contrato completo (cada clave de entrada y de salida, cada código de error) está en [Entrada y salida](input-output.md). Acá van los enlaces a cada parte en lugar de copiarla.
 
@@ -84,18 +84,18 @@ ARCLI no lo frena: **poné un candado en tu sistema**, con la clave CUIT + punto
 Con `EMISSION_UNCERTAIN`, ARCA pudo autorizar el comprobante y perderse la respuesta: reintentar a ciegas lo duplicaría. El error trae en `detalles` el `numero` que se le pidió a ARCA, el `puntoVenta`, el `tipoArca` y el `entorno` ([detalle](input-output.md#emisión-sin-confirmar)), y `sugerencia` trae el comando para verificarlo:
 
 ```bash
-ARCLI_CONFIG_DIR=/srv/arcli/20123456786 arcli ultimos fc --pv 3 --cantidad 5 --testing --json
+ARCLI_CONFIG_DIR=/srv/arcli/20123456786 arcli consultar fc 42 --pv 3 --testing --json
 ```
 
-- **Si `comprobantes` tiene ese `numero`,** ya está emitido: usá su `cae` y no lo repitas. Compará también el importe y el receptor, por si otro programa usó ese número ([campos de `ultimos`](input-output.md#comprobantes-emitidos-ultimos-y-consultar)).
-- **Si no lo tiene,** no se emitió: reintentá.
-- **Si `ultimos` da un error,** todavía no se sabe: repetí la consulta, no la emisión.
+- **Si lo encuentra (exit `0`),** compará su receptor y su total con los que mandaste ([campos de `consultar`](input-output.md#comprobantes-emitidos-ultimos-y-consultar)). Si coinciden, ya está emitido: usá su `cae` y no lo repitas. Si son de otro, otro programa usó ese número y el tuyo no salió con él.
+- **Si da `VOUCHER_NOT_FOUND`,** ARCA no lo tiene: reintentá.
+- **Si da cualquier otro error,** todavía no se sabe: repetí la consulta, no la emisión.
 
-La Factura E y sus notas se verifican con `arcli consultar` y, si hay que reintentar, con el mismo `--numero` e `--id-solicitud` que traen `detalles` y `sugerencia`. En un lote cortado, el error es `BATCH_EMISSION_ERROR`, con el que hay que verificar en `detalles.sinConfirmar` ([lotes](input-output.md#validación-y-errores-del-lote)).
+La Factura E y sus notas se verifican igual y, si hay que reintentar, van con el mismo `--numero` e `--id-solicitud` que traen `detalles` y `sugerencia`. En un lote cortado, el error es `BATCH_EMISSION_ERROR`, con el que hay que verificar en `detalles.sinConfirmar` ([lotes](input-output.md#validación-y-errores-del-lote)).
 
 ## Ejemplos
 
-Los tres hacen lo mismo: escriben el comprobante en un archivo temporal, toman el candado del CUIT y punto de venta, corren `arcli` y, con `EMISSION_UNCERTAIN`, verifican con `ultimos` antes de devolver. Tal como están, previsualizan en testing: para emitir, cambiá `MODO` a `--emitir`, y para producción, `ENTORNO`. Buscan la config en `/srv/arcli/<CUIT>`; para probarlos en otra carpeta, `ARCLI_CARPETAS` (es de los ejemplos, no de ARCLI).
+Los tres hacen lo mismo: escriben el comprobante en un archivo temporal, toman el candado del CUIT y punto de venta, corren `arcli` y, con `EMISSION_UNCERTAIN`, verifican con `ultimos` antes de devolver. Buscan solo por número, porque con el candado nadie más lo usa: si en ese punto de venta también factura algo que no toma el candado, sumá la comparación de receptor y total. Tal como están, previsualizan en testing: para emitir, cambiá `MODO` a `--emitir`, y para producción, `ENTORNO`. Buscan la config en `/srv/arcli/<CUIT>`; para probarlos en otra carpeta, `ARCLI_CARPETAS` (es de los ejemplos, no de ARCLI).
 
 En Windows, el ejecutable que instala npm es `arcli.cmd`, y Python no tiene `fcntl`: usá un candado de tu base de datos.
 

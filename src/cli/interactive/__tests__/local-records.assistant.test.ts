@@ -13,7 +13,7 @@ import type { SqliteVoucherRecordStoreOptions } from '../../../services/data';
 import { systemClock } from '../../../services/time/system-clock';
 import { billingAnswer, exportAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, fakeExportGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
-import { failingVoucherRecordStore } from '../../../testing/voucher-record-stores';
+import { failingVoucherRecordStore, findSavedByCae } from '../../../testing/voucher-record-stores';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { resetEmittedInThisRun } from '../../emitted-vouchers';
@@ -208,13 +208,16 @@ async function stored(cae: string) {
   const { openSqliteVoucherRecordStore } =
     await vi.importActual<typeof import('../../../services/data')>('../../../services/data');
 
-  return openSqliteVoucherRecordStore({
-    clock: systemClock,
-    cuit: CUIT,
-    dataDirectory: directory,
-    environment: 'testing',
-    version: '0.0.0-test',
-  }).findByCae(cae);
+  return findSavedByCae(
+    openSqliteVoucherRecordStore({
+      clock: systemClock,
+      cuit: CUIT,
+      dataDirectory: directory,
+      environment: 'testing',
+      version: '0.0.0-test',
+    }),
+    cae,
+  );
 }
 
 const plain = (text: string) => stripAnsi(text).replace(/[│┃║╏╎┊▎\s]+/g, ' ');

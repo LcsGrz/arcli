@@ -28,7 +28,6 @@ vi.mock('../export-note.flow', () => ({ runExportNoteFlow: vi.fn(async () => und
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public setValue() {}
   },
 }));
@@ -240,8 +239,8 @@ describe('reglas de ARCA en el asistente (#220)', () => {
           /DNI del receptor/,
           rejecting(
             '123456',
-            ['12345', /^El DNI tiene de 6 a 8 dígitos\.$/],
-            ['123456789', /^El DNI tiene de 6 a 8 dígitos\.$/],
+            ['12345', /^El DNI no es válido: debe tener de 6 a 8 dígitos\.$/],
+            ['123456789', /^El DNI no es válido: debe tener de 6 a 8 dígitos\.$/],
           ),
         ],
         [/Condición frente al IVA/, 'Consumidor final'],

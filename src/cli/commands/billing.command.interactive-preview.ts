@@ -23,7 +23,6 @@ export interface InteractiveBillingPreviewOutcome {
    * misma vista. Sin ella (sin terminal, `--emitir`, un solo comprobante), el resultado sale todo seguido.
    */
   readonly batchViewShown: boolean;
-  readonly confirmedInteractively: boolean;
   /**
    * Los lugares del lote, desde 1, que se sacaron en la vista del lote: no estan en `items`. Vacio si no se saco
    * ninguno.
@@ -44,7 +43,7 @@ export function applyEmitDecision(items: readonly BillingPreviewItem[], choice: 
   return items.map((item) => ({
     ...item,
     confirmed: true,
-    input: { ...item.input, dryRun: false, emit: true, pdf: resolvePdfAfterConfirmation(item.input.pdf, choice) },
+    input: { ...item.input, emit: true, pdf: resolvePdfAfterConfirmation(item.input.pdf, choice) },
   }));
 }
 
@@ -66,7 +65,6 @@ export async function runInteractiveBillingPreview(options: {
   if (!shouldPromptForEmit) {
     return {
       batchViewShown: false,
-      confirmedInteractively: false,
       excluded: [],
       items: options.items,
       previewShown: false,
@@ -83,7 +81,6 @@ export async function runInteractiveBillingPreview(options: {
   if (!chosen) {
     return {
       batchViewShown: inBatchView,
-      confirmedInteractively: false,
       excluded: [],
       items: options.items,
       previewShown,
@@ -101,7 +98,6 @@ export async function runInteractiveBillingPreview(options: {
   if (!choice) {
     return {
       batchViewShown: inBatchView,
-      confirmedInteractively: false,
       excluded,
       items: chosen,
       previewShown,
@@ -111,7 +107,6 @@ export async function runInteractiveBillingPreview(options: {
 
   return {
     batchViewShown: inBatchView,
-    confirmedInteractively: true,
     excluded,
     items: applyEmitDecision(chosen, choice),
     previewShown,

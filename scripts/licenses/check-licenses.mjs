@@ -19,7 +19,7 @@
 // o sin alguno del árbol, o una dependencia que no está instalada. Una `optionalDependencies` directa que no se instala
 // en una plataforma también hace fallar el control (falla cerrado): si se agrega una, revisá este caso. Con "npm error code ESBOMPROBLEMS", npm encontró el árbol
 // instalado incompleto o inconsistente (una dependencia o un peer faltante o con versión inválida, que lista abajo):
-// corré `bun run install --frozen-lockfile` y, si sigue, revisá esa dependencia en bun.lock; no lo saltees.
+// corré `bun install --frozen-lockfile` y, si sigue, revisá esa dependencia en bun.lock; no lo saltees.
 //
 // Uso: node scripts/licenses/check-licenses.mjs [--sbom archivo.cdx.json] [carpeta del proyecto]
 import { spawnSync } from 'node:child_process';

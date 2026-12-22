@@ -54,10 +54,6 @@ import { configFilePath, type ConfigStore, type StoredConfig } from './config-st
 import { withUnknownKeys } from './config-unknown-keys';
 import { parseConfigValue } from './config-value-parser';
 
-/**
- * Claves guardadas que se borran al cambiar o borrar la clave publica: la deprecada no puede quedar en el archivo
- * con otro valor, porque se seguiria leyendo si se borra la nueva.
- */
 /** Las claves con la ruta de una clave privada: al guardarlas se avisa si otros usuarios la pueden leer. */
 const PRIVATE_KEY_PATH_KEYS: ReadonlySet<CanonicalConfigKey> = new Set([
   'exportacion.key.produccion',
@@ -66,6 +62,10 @@ const PRIVATE_KEY_PATH_KEYS: ReadonlySet<CanonicalConfigKey> = new Set([
   'key.testing',
 ]);
 
+/**
+ * Claves guardadas que se borran al cambiar o borrar la clave publica: la deprecada no puede quedar en el archivo
+ * con otro valor, porque se seguiria leyendo si se borra la nueva.
+ */
 const LEGACY_STORED_KEYS: Partial<Record<AccountStoredKey | ConfigPublicKey, readonly string[]>> = {
   filasPorLista: ['comprobantesPorLista'],
 };
@@ -199,9 +199,6 @@ export class ConfigService {
     }
   }
 
-  /** No queda nada abierto entre operaciones: se mantiene para quien abre y cierra la config. */
-  public close(): void {}
-
   public getConfig(): ArcliConfig {
     return this.parseSaved(this.store.read());
   }
@@ -263,14 +260,6 @@ export class ConfigService {
       pdfFolder: this.resolvePdfFolder(config),
       ticketPath: this.resolveTicketPath(config),
     };
-  }
-
-  /**
-   * La config validada, para abrir ARCLI o una pantalla de la config. No escribe: los defaults que falten ya los
-   * completó el constructor, y reescribir el archivo borraría las claves que esta versión no conoce.
-   */
-  public ensureInitialized(): ArcliConfig {
-    return this.getConfig();
   }
 
   /** `alias` es solo de `cuenta`: sin el, borra el guardado. */

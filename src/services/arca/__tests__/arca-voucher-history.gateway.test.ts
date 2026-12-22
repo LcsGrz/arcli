@@ -76,6 +76,7 @@ describe('ArcaVoucherHistoryGateway', () => {
       taxes: [],
       taxesAmount: 0,
       total: 1210,
+      uninformed: ['exemptAmount', 'taxesAmount', 'untaxedAmount'],
       untaxedAmount: 0,
     });
     expect(call).toHaveBeenCalledWith('wsfe', 'FECompConsultar', {
@@ -156,6 +157,20 @@ describe('ArcaVoucherHistoryGateway', () => {
       );
     },
   );
+
+  it('dice qué completó porque ARCA no lo informó, y un 0 informado no cuenta', async () => {
+    const amounts = { ImpIVA: 0, ImpNeto: '0', ImpOpEx: 0, ImpTotConc: 0, ImpTrib: 0 };
+    const complete = consulting({ ...amounts, CbteFch: '20261105', DocNro: 0, DocTipo: 99, ImpTotal: 100 });
+    const incomplete = consulting({ ...amounts, CbteFch: '20261105', DocNro: '', ImpTotal: null });
+
+    expect(await complete.gateway.getVoucher(1, 3, 11)).not.toHaveProperty('uninformed');
+    expect(await incomplete.gateway.getVoucher(1, 3, 11)).toMatchObject({
+      documentNumber: 0,
+      documentTypeCode: 99,
+      total: 0,
+      uninformed: ['documentNumber', 'documentTypeCode', 'total'],
+    });
+  });
 
   it('sin documento informado es consumidor final', async () => {
     const { gateway } = consulting({ CbteFch: '20261105' });

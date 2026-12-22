@@ -38,7 +38,6 @@ vi.mock('../export-note.flow', () => ({ runExportNoteFlow: vi.fn(async () => und
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public setValue() {}
   },
 }));
@@ -266,7 +265,11 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
         [/Documento del consumidor final/, 'DNI'],
         [
           /DNI del consumidor final/,
-          rejecting('30123456', ['12345', /^El DNI tiene de 6 a 8 dígitos\.$/], ['123456789', /de 6 a 8/]),
+          rejecting(
+            '30123456',
+            ['12345', /^El DNI no es válido: debe tener de 6 a 8 dígitos\.$/],
+            ['123456789', /de 6 a 8/],
+          ),
         ],
         [/Agregamos/, []],
         [/Emitimos/, 'No, dejar sin emitir'],

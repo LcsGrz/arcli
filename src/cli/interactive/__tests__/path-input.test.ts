@@ -237,9 +237,10 @@ describe('el campo de la ruta', () => {
       const terminal = new VirtualTerminal(80, 24);
 
       output.on('data', (chunk: Buffer) => terminal.write(chunk.toString()));
-      void pathInput(
+      const controller = new AbortController();
+      const answer = pathInput(
         { extensions: ['.json'], message: '¿Qué archivo?', validate: () => 'No es un JSON.' },
-        { input, output },
+        { input, output, signal: controller.signal },
       );
       await tick();
 
@@ -252,6 +253,10 @@ describe('el campo de la ruta', () => {
 
       expect(screen).toContain('No es un JSON.');
       expect(terminal.screen()[0]).toContain('notas.txt');
+
+      // Sigue abierto a propósito: si no se cierra, al terminar el proceso queda un rechazo que nadie atrapa.
+      controller.abort();
+      await expect(answer).rejects.toThrow();
     });
   });
 });

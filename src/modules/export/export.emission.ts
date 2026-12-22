@@ -10,11 +10,14 @@ import {
   savedClientLinkOf,
 } from '../clients/client-to-save';
 import { markSavedClientUse, rememberSavedClientCountry } from '../clients/saved-client-use';
+import { createPendingRecorder, pendingAnswerOf, type PendingSaveReport } from '../pending/pending-recorder';
+import type { PendingStore } from '../pending/pending-store';
 import { recordFromExportEmission } from '../vouchers/voucher-record.mapping';
 import { createLocalRecorder, type LocalSaveReport, withLocalRecords } from '../vouchers/voucher-record-saving';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
 import type { ExportEmissionGateway, ExportPreviewGateway } from './export.gateway';
+import { pendingFromExport } from './export.pending';
 import { clientDataFromExportResult } from './export.save-client';
 import { type ExportRuntime, ExportService } from './export.service';
 import type {
@@ -80,14 +83,17 @@ export interface EmitExportOptions extends EmissionInterruption, Pick<ExportPrev
     Partial<Pick<ClientStore, 'create' | 'findByDocument' | 'findById' | 'list' | 'update'>>;
   readonly gateway: ExportEmissionGateway;
   /**
-   * La entrada con la respuesta a "¿Emitimos?", si hubo pregunta: tiene que pedir emitir. `savedClient`, el cliente
+   * La entrada completa, con la respuesta a "¿Emitimos?" si hubo pregunta: tiene que pedir emitir. En la cola se guarda
+   * entera. `savedClient`, el cliente
    * guardado (`--cliente`): va en el resultado, en lo guardado (`cliente_id`) y en el último uso. `saveClient`
    * (`--guardar-cliente`, CLIENTES-1 PR 5): con CAE, se guarda el receptor después de guardar el comprobante y se lo
    * vincula, como en `emitBilling`. `deprecations`, lo deprecado que se escribió: va en el resultado.
    */
-  readonly input: Pick<ExportVoucherInput, 'deprecations' | 'emit' | 'saveClient' | 'savedClient'>;
+  readonly input: ExportVoucherInput;
   /** Apenas ARCA responde. Tambien un rechazo. Ver `OnEmitted`. */
   readonly onEmitted?: OnEmitted<ExportExecutionResult>;
+  /** La cola de pendientes, como en `emitBilling`. */
+  readonly pending?: PendingStore;
   /** La base de esta computadora (LIBRO-1), como en `emitBilling`: lo que tiene CAE se guarda por wsfex. */
   readonly records?: VoucherRecordStore;
   readonly runtime: ExportRuntime;
@@ -108,6 +114,12 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
   const reports = new Map<ExportExecutionResult, LocalSaveReport>();
   const useFailures = new Map<ExportExecutionResult, unknown>();
   const countryFailures = new Map<ExportExecutionResult, unknown>();
+  const pendingReports = new Map<ExportExecutionResult, PendingSaveReport>();
+  const pending = options.pending && {
+    answerOf: ({ payload, response }: ExportExecutionResult) => pendingAnswerOf(response, payload.Cbte_nro),
+    onReport: (result: ExportExecutionResult, report: PendingSaveReport) => pendingReports.set(result, report),
+    recorder: createPendingRecorder(options.pending, options),
+  };
   const saveClient = createClientSaver(
     { clients: options.clients, vouchers: options.records },
     { abandoned: options.abandoned, onSaving: options.onSaving },
@@ -115,12 +127,19 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
   const clientSaves = new Map<ExportExecutionResult, EmittedClientSave>();
 
   const outcome = await emitBatch({
-    emit: async (_item, _position, beforeSending) => {
+    emit: async (_item, _position, beforeSending, saveBeforeSending) => {
       if (!shouldEmit(input)) {
         throw new Error('emitExport recibió una entrada que no pide emitir.');
       }
 
-      const result = await service.execute({ beforeSending, gateway, resolved, runtime, warnings });
+      const result = await service.execute({
+        beforeSending,
+        gateway,
+        resolved,
+        runtime,
+        saveBeforeSending: () => saveBeforeSending(() => pendingFromExport(input, resolved)),
+        warnings,
+      });
 
       return withInputLinks(result, input);
     },
@@ -165,12 +184,13 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
         countryFailures.set(result, countryFailure);
       }
     },
+    pending,
     scope: { isBatch: false, total: 1 },
   });
 
   return {
     ...outcome,
-    results: withLocalRecords(outcome.results, reports).map((result, position) => {
+    results: withLocalRecords(outcome.results, reports, pendingReports).map((result, position) => {
       const answered = outcome.results[position]!;
       const useFailure = useFailures.get(answered);
       const countryFailure = countryFailures.get(answered);

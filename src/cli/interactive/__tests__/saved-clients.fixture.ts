@@ -6,6 +6,7 @@ import type { ArcliEnvironment } from '../../../modules/config/config.schemas';
 import type { StoredVoucherRecord, VoucherRecord } from '../../../modules/vouchers/voucher-record-store';
 import { openSqliteVoucherRecordStore } from '../../../services/data';
 import { systemClock } from '../../../services/time/system-clock';
+import { findSavedByCae } from '../../../testing/voucher-record-stores';
 import { stripAnsi } from '../../../ui';
 import { clientsFileOf, clientStore, seedClientList } from '../../__tests__/clients-seed.fixture';
 import { dataDirectory } from '../../data-directory';
@@ -191,13 +192,16 @@ export async function emittedRecord(
   cae: string,
   environment: ArcliEnvironment = 'testing',
 ): Promise<StoredVoucherRecord | undefined> {
-  return openSqliteVoucherRecordStore({
-    clock: systemClock,
-    cuit: ISSUER_CUIT,
-    dataDirectory: dataDirectory(),
-    environment,
-    version: '0.0.0-test',
-  }).findByCae(cae);
+  return findSavedByCae(
+    openSqliteVoucherRecordStore({
+      clock: systemClock,
+      cuit: ISSUER_CUIT,
+      dataDirectory: dataDirectory(),
+      environment,
+      version: '0.0.0-test',
+    }),
+    cae,
+  );
 }
 
 /** El aviso de la base de clientes que no se puede leer (diseño §5). */

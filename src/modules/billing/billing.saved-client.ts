@@ -226,7 +226,7 @@ export function billingHabitualLayer(
  * ignoran con aviso, como la alícuota de la config en la C, y no cortan la factura).
  */
 export function ignoredHabitualWarnings(
-  input: Pick<BillingCommandInput, 'savedClient' | 'savedClientIgnored' | 'shortcut'>,
+  input: Pick<BillingCommandInput, 'documentNumber' | 'savedClient' | 'savedClientIgnored' | 'shortcut'>,
 ): string[] {
   const voucherKind = getVoucherKindByShortcut(input.shortcut);
 
@@ -234,8 +234,12 @@ export function ignoredHabitualWarnings(
     return [];
   }
 
-  const ref = input.savedClient?.alias ?? input.savedClient?.id;
-  const client = ref === undefined ? 'del cliente' : `del cliente "${ref}"`;
+  const { documentNumber, savedClient } = input;
+  // Como `clientRef`: el alias, si no el documento (el del receptor es el del cliente; sin documento, el 0 del
+  // consumidor final) y si no el id.
+  const document =
+    documentNumber === undefined || documentNumber === CONSUMER_DOCUMENT_NUMBER ? undefined : String(documentNumber);
+  const client = savedClient ? `del cliente "${savedClient.alias ?? document ?? savedClient.id}"` : 'del cliente';
 
   // La C no informa IVA (WSFEv1 v4.7, 10071).
   return [`La alícuota habitual ${client} no se usa: ${formatVoucherWithArticle(voucherKind)} no discrimina IVA.`];

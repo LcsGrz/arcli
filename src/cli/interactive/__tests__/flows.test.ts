@@ -41,7 +41,6 @@ const savedConfig = vi.fn();
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     // Sin cuentas guardadas: la oferta de la cuenta escrita la suma.
     public getConfig() {
       return {};
@@ -2146,6 +2145,7 @@ describe('flujos del modo interactivo', () => {
       script = createScript([
         [/Qué comprobantes querés consultar/, 'Nota de crédito B'],
         [/Qué nota de crédito B querés ver/, '00003-00000014'],
+        [/¿Generamos el PDF/, 'No'],
         [/Qué nota de crédito B querés ver/, BACK],
       ]);
 
@@ -2180,6 +2180,7 @@ describe('flujos del modo interactivo', () => {
         [/Qué factura B querés ver/, 'Ingresar el número a mano'],
         [/Punto de venta/, '7'],
         [/^Número/, '14'],
+        [/¿Generamos el PDF/, 'No'],
         [/Qué factura B querés ver/, BACK],
       ]);
 

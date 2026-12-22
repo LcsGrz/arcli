@@ -18,6 +18,7 @@ export const OPERATIONS = [
   'revisar-comprobantes',
   'repetir-comprobante',
   'generar-pdf',
+  'generar-pdf-emitido',
   'consultar-comprobante',
   'listar-ultimos',
   'consultar-padron',

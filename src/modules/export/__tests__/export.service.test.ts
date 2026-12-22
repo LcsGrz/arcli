@@ -608,7 +608,7 @@ describe('ExportService.resolve', () => {
   it('rechaza un monto con más de 2 decimales, como A, B y C, en lugar de redondearlo', async () => {
     await expect(
       service.resolve({ ...INPUT, amount: 1500.005, items: undefined }, createGateway(), RUNTIME),
-    ).rejects.toThrow(/más de 2 decimales/);
+    ).rejects.toThrow(/usá hasta 2 decimales/);
   });
 
   it('no consulta el ID de solicitud si el usuario lo informa', async () => {
@@ -661,7 +661,9 @@ describe('ExportService.resolve', () => {
     expect(await warningsFor(9, createGateway({ getQuotations: vi.fn(async () => []) }))).toEqual([]);
     expect(
       await warningsFor(9, createGateway({ getQuotations: vi.fn().mockRejectedValue(new Error('socket hang up')) })),
-    ).toEqual([]);
+    ).toEqual([
+      'No se pudo comparar la cotización con la de ARCA (socket hang up): la puede rechazar si no está entre el 2 % y el 400 % de la oficial (error 1667).',
+    ]);
   });
 
   it('en servicios y con `--misma-moneda`, `--cotizacion-moneda` tiene que ser la de ARCA (2053, 1604)', async () => {
@@ -716,10 +718,10 @@ describe('ExportService.resolve', () => {
     const gateway = createGateway();
 
     await expect(service.resolve({ ...INPUT, amount: 0 }, gateway, RUNTIME)).rejects.toThrow(
-      /Falta el monto total o no es válido/,
+      /El monto total "0" no es válido: tiene que ser mayor a 0/,
     );
     await expect(service.resolve({ ...INPUT, amount: -1500 }, gateway, RUNTIME)).rejects.toThrow(
-      /Falta el monto total o no es válido/,
+      /El monto total "-1500" no es válido: tiene que ser mayor a 0/,
     );
     await expect(service.resolve({ ...INPUT, clientAddress: ' ' }, gateway, RUNTIME)).rejects.toThrow(
       /--receptor-domicilio/,

@@ -70,7 +70,7 @@ describe('formatCliError con errores de zod', () => {
       totalAmount: -5,
     });
 
-    expect(formatCliError(error)).toContain('El monto debe ser mayor a 0.');
+    expect(formatCliError(error)).toContain('El monto "-5" no es válido: tiene que ser mayor a 0.');
   });
 
   it('marca valores no soportados con la etiqueta legible en español', () => {

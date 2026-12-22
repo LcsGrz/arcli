@@ -54,7 +54,8 @@ interface VoucherPdfInput<Result extends BillingExecutionResult | ExportExecutio
 
 export type ExportPdfInput = VoucherPdfInput<BillingExecutionResult>;
 
-export type ExportacionPdfInput = VoucherPdfInput<ExportExecutionResult>;
+/** La E lo lleva todo en el comprobante: no tiene extras. */
+export type ExportacionPdfInput = Omit<VoucherPdfInput<ExportExecutionResult>, 'extras'>;
 
 /** Lo de las dos familias: solo cambia como se mapean los datos del comprobante. */
 async function writeVoucherPdf<Result extends BillingExecutionResult | ExportExecutionResult>(

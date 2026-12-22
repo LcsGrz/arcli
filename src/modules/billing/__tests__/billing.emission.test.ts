@@ -310,13 +310,9 @@ describe('previewBilling: fecha futura (10016, ARQ-22)', () => {
 });
 
 describe('planBillingEmission', () => {
-  it.each([
-    { dryRun: false, emit: false },
-    { dryRun: true, emit: true },
-    { dryRun: true, emit: false },
-  ])('dryRun $dryRun y emit $emit: queda la vista previa, sin la entrada con que emitirla', async (mode) => {
+  it('sin emit: queda la vista previa, sin la entrada con que emitirla', async () => {
     const item = await previewOne(planOf([input()]));
-    const items = planBillingEmission([{ ...item, confirmed: true, input: { ...item.input, ...mode } }]);
+    const items = planBillingEmission([{ ...item, confirmed: true, input: { ...item.input, emit: false } }]);
 
     expect(items).toEqual([{ index: 1, kind: 'preview', result: item.preview }]);
   });

@@ -30,7 +30,6 @@ const ivaRateAmountJsonSchema = z
   })
   .strict();
 
-/** @internal Exportado para los tests. */
 export const billingJsonInputSchema = z
   .object({
     aliasCbu: z.string().optional(),
@@ -86,7 +85,7 @@ type BillingJsonKey = keyof typeof billingJsonInputSchema.shape;
 
 /**
  * Campo de `BillingCommandInput` que alimenta cada clave del JSON; `null` si no tiene uno solo
- * (`emitir` y `previsualizar` deciden juntos `emit` y `dryRun`). El tipo obliga a cubrir todas las claves.
+ * (`emitir` y `previsualizar` deciden juntos `emit`). El tipo obliga a cubrir todas las claves.
  */
 const BILLING_JSON_INTERNAL_KEYS = {
   aliasCbu: 'cbuAlias',

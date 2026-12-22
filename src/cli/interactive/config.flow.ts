@@ -42,7 +42,7 @@ import { formatPdfPluginStatusAsText } from '../../modules/pdf/pdf.presenter';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { attentionPanel, bold, noticePanel, productionBanner, uiSymbol, withIcon, writeTerminalOutput } from '../../ui';
 import { buildRuntimeChecks } from '../commands/config.command';
-import { openPdfPlugin, type Synchronous, withConfigService } from '../config-service';
+import { openPdfPlugin, withConfigService } from '../config-service';
 import { ResentSignalError } from '../interruption';
 import { isPromptCancellation } from '../prompt-cancellation';
 import { startSpinner } from '../spinner';
@@ -84,21 +84,22 @@ const ISSUER_KEYS: readonly ConfigPublicKey[] = [
   'emisor.iibb',
 ];
 
-function withInitializedConfig<T>(run: (service: ConfigService) => Synchronous<T>): Synchronous<T> {
-  return withConfigService<T>((service) => {
-    service.ensureInitialized();
+/** Con la config validada antes: una rota frena antes de escribir. */
+function withInitializedConfig<T>(run: (service: ConfigService) => T): T {
+  return withConfigService((service) => {
+    service.getConfig();
 
     return run(service);
   });
 }
 
 function readConfig(): ArcliConfig {
-  return withInitializedConfig((service) => service.getConfig());
+  return withConfigService((service) => service.getConfig());
 }
 
 /** La config y sus carpetas, para mostrar cada dato como `arcli config`. */
 function readConfigView(): { readonly config: ArcliConfig; readonly paths: ConfigPathSnapshot } {
-  return withInitializedConfig((service) => {
+  return withConfigService((service) => {
     const config = service.getConfig();
 
     return { config, paths: service.resolvePaths(config) };
@@ -461,7 +462,7 @@ async function runChangeField(flags: EnvironmentFlags): Promise<void> {
 }
 
 async function runPdfPluginMenu(): Promise<void> {
-  const plugin = withInitializedConfig((service) => openPdfPlugin(service, service.getConfig().pdfNavegador));
+  const plugin = withConfigService((service) => openPdfPlugin(service, service.getConfig().pdfNavegador));
   const status = plugin.getStatus();
 
   writeTerminalOutput(formatPdfPluginStatusAsText(status));

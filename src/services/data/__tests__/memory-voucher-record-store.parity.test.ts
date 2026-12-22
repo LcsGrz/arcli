@@ -37,27 +37,31 @@ async function both() {
 }
 
 describe('memoryVoucherRecordStore: las lecturas del Libro IVA como el adaptador', () => {
-  it('findByPeriod trae los mismos, en el mismo orden', async () => {
+  it('readPeriod trae los mismos comprobantes, en el mismo orden', async () => {
     const { memory, sqlite } = await both();
     const numbers = async (store: typeof memory | typeof sqlite) =>
-      (await store.findByPeriod('2026-11-01', '2026-11-30')).map(({ cae }) => cae);
+      (await store.readPeriod('2026-11-01', '2026-11-30')).records.map(({ cae }) => cae);
 
     expect(await numbers(memory)).toEqual(await numbers(sqlite));
     expect(await numbers(memory)).toHaveLength(4);
   });
 
-  it('findPeriodBoundaries da los mismos vecinos', async () => {
+  it('readPeriod da los mismos vecinos', async () => {
     const { memory, sqlite } = await both();
-    const expected = await sqlite.findPeriodBoundaries('2026-11-01', '2026-11-30');
+    const expected = (await sqlite.readPeriod('2026-11-01', '2026-11-30')).boundaries;
 
-    expect(await memory.findPeriodBoundaries('2026-11-01', '2026-11-30')).toEqual(expected);
+    expect((await memory.readPeriod('2026-11-01', '2026-11-30')).boundaries).toEqual(expected);
     expect(expected).toHaveLength(4);
   });
 
-  it('lastNumbers devuelve lo que pasa el test', async () => {
+  it('readPeriod devuelve los últimos números que pasa el test', async () => {
     const lastNumbers = [{ consultadoEl: NOW, numero: 12, puntoVenta: 3, tipo: 6 }];
 
-    await expect(memoryVoucherRecordStore([], {}, lastNumbers).lastNumbers()).resolves.toEqual(lastNumbers);
+    await expect(
+      memoryVoucherRecordStore([], {}, lastNumbers).readPeriod('2026-11-01', '2026-11-30'),
+    ).resolves.toMatchObject({
+      lastNumbers,
+    });
   });
 });
 

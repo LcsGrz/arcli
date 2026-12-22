@@ -62,8 +62,6 @@ const EMITTING_OPTIONS: ReadonlySet<MenuOption> = new Set([
 /** Lo que falta para emitir en el entorno activo: el de la config o el de `--produccion`/`--testing`. */
 function listMissingSetup(options: GlobalCliOptions): string[] {
   return withConfigService((service) => {
-    service.ensureInitialized();
-
     const config = service.getConfig();
 
     return listMissingSetupKeys(config, resolveActiveEnvironment(config, options));

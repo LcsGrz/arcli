@@ -33,10 +33,10 @@ export function createStorybookHelp(): string {
     section(
       'Cómo se recorre',
       [
-        // Las flechas del tema, como en la línea de teclas de la vista: en ARCLI_ASCII, `<>` y `arriba/abajo`.
+        // Las flechas del tema, como en la línea de teclas de la vista: en ARCLI_ASCII, `<>`.
         `  - En una terminal, sin escena, se ve una por vez: ${uiSymbol('keysSide')} pasan de una a otra,`,
-        `    ${uiSymbol('keysMove')} recorren una alta, pgup/pgdn o espacio de a una pantalla,`,
-        '    inicio/fin van a las puntas y q o esc salen.',
+        '    y q o esc salen. Una más alta que la terminal sale entera: se recorre',
+        '    con la rueda o la barra de la terminal.',
         '  - Con `--completo`, o si la salida va a un archivo o un pipe, van todas seguidas.',
       ].join('\n'),
     ),
@@ -299,6 +299,36 @@ export function createCompletionHelp(): string {
         'Ver el script sin instalarlo: arcli completado zsh',
         'Después de instalar, abrí una terminal nueva.',
       ]),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createPdfGenerateHelp(): string {
+  return [
+    '',
+    section(
+      'Ejemplos',
+      [
+        '  - arcli pdf generar fc 42                                  el PDF de la factura C número 42',
+        '  - arcli pdf generar fa 42 --receptor-nombre "Cliente SA"   con el nombre que falta',
+        '  - arcli pdf generar nca 7 --pv 4 --json                    de otro punto de venta, en JSON',
+        '  - arcli pdf generar fe 12                                  el de la factura de exportación E número 12',
+      ].join('\n'),
+    ),
+    '',
+    section(
+      'Detalles',
+      [
+        '  - No emite nada: es otra copia del PDF de un comprobante que ya tiene CAE.',
+        '  - En producción usa primero lo guardado en esta computadora; lo que no está lo pide a ARCA y lo guarda.',
+        '  - En A, B y C, ARCA no tiene la descripción ni el nombre y el domicilio del receptor: si faltan, avisa con qué opción pasarlos.',
+        '  - Lo que pasás por opción va solo al PDF: no cambia lo guardado.',
+        '  - El emisor sale como estaba al emitir, si quedó guardado; si no, de la config.',
+        '  - Si el archivo ya existe no lo pisa: el nuevo lleva -2.',
+        '  - En la E (fe, nce y nde), ARCA puede cambiar por "¿" letras de los textos: si no están guardados, avisa cuáles revisar.',
+        '  - Todavía no hace los que otro sistema emitió con CAEA o con otros tributos.',
+      ].join('\n'),
     ),
     '',
   ].join('\n');

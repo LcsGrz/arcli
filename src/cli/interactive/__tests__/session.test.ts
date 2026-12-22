@@ -136,7 +136,7 @@ describe('previewAndEmit', () => {
     const session = createSession('testing');
 
     chooseOneMock.mockResolvedValueOnce(false);
-    await previewAndEmit(session, { ...input, dryRun: false, emit: true });
+    await previewAndEmit(session, { ...input, emit: true });
 
     expect(chooseOneMock).toHaveBeenCalledTimes(1);
     expect(session.createVoucher).not.toHaveBeenCalled();
@@ -440,7 +440,7 @@ describe('previewAndEmit: cancelar y ARCA que falla en cada momento', () => {
     await expect(previewAndEmit(session, input)).rejects.toMatchObject({
       code: 'EMISSION_UNCERTAIN',
       details: { causa: 'hubo un error inesperado al emitir (Cannot read properties of undefined)' },
-      verifyCommand: 'arcli ultimos fc --pv 3 --testing',
+      verifyCommand: 'arcli consultar fc 1 --pv 3 --testing',
     });
     expect(session.createVoucher).toHaveBeenCalledTimes(1);
     expect(offerPdf).not.toHaveBeenCalled();
@@ -455,7 +455,7 @@ describe('previewAndEmit: cancelar y ARCA que falla en cada momento', () => {
     await expect(previewAndEmit(session, input)).rejects.toMatchObject({
       code: 'EMISSION_UNCERTAIN',
       details: { causa: 'ARCA contestó sin CAE, sin resultado y sin errores' },
-      verifyCommand: 'arcli ultimos fc --pv 3 --testing',
+      verifyCommand: 'arcli consultar fc 1 --pv 3 --testing',
     });
     expect(session.createVoucher).toHaveBeenCalledTimes(1);
     expect(offerPdf).not.toHaveBeenCalled();
@@ -521,7 +521,7 @@ describe('previewAndEmit: cancelar y ARCA que falla en cada momento', () => {
       }),
     ).resolves.toBe(BACK);
     expect(getTaxpayerDetails).not.toHaveBeenCalled();
-    expect(vi.mocked(process.stderr.write).mock.calls.join('')).toContain('20168598205 no es válido');
+    expect(vi.mocked(process.stderr.write).mock.calls.join('')).toContain('20168598205" no es válido');
   });
 
   it('si ARCA falla al pedir la cotización oficial para la vista previa, no pregunta nada', async () => {

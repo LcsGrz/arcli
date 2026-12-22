@@ -271,7 +271,7 @@ export function configureUsageErrors(program: Command): void {
       failing = true;
     },
     writeErr: (text) => {
-      // Despues de un error, commander escribe la pista de la ayuda: la sugerencia del panel ya la da.
+      // Despues de un error no se escribe nada mas (ni una pista de la ayuda): la sugerencia del panel ya la da.
       if (!failing) {
         process.stderr.write(text);
       }

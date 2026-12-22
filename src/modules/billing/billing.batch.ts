@@ -8,6 +8,7 @@ import { joinWithAnd } from '../../lib/text/join-with-and';
 
 import { EmissionUncertainError } from './billing.errors';
 import { summarizeZodError } from './billing.zod-errors';
+import { EmissionStoppedError } from './emission-interruption';
 
 export interface BatchItemError {
   /** El `detalles.codigoCausa` que daria ese comprobante solo, si lo trae. */
@@ -87,7 +88,7 @@ type BatchEmissionDetails = {
   /** El numero del que quedo sin confirmar: solo con `sinConfirmar`. */
   readonly numero?: number;
   readonly total: number;
-  /** El `codigo` que daria solo el comprobante que fallo; `CANCELLED` si se corto antes de enviarlo. */
+  /** El `codigo` que daria solo el comprobante que fallo; `CANCELLED` si no se llego a enviar (una señal o una demora). */
   readonly codigoCausa: ErrorCode;
 };
 
@@ -152,6 +153,8 @@ function describeNextSteps(batch: {
   readonly emitted: number;
   readonly pending: readonly number[];
   readonly uncertainIndex?: number;
+  /** Como leer la verificacion (`verifyComparison`): en la E no hay. */
+  readonly uncertainComparison?: string;
 }): string {
   const emitted = 'Los procesados con CAE ya se emitieron: recordá no volver a cargarlos.';
 
@@ -159,6 +162,7 @@ function describeNextSteps(batch: {
     return [
       ...(batch.emitted > 0 ? [emitted] : []),
       `Verificá el #${batch.uncertainIndex} antes de reintentarlo.`,
+      ...(batch.uncertainComparison ? [batch.uncertainComparison] : []),
       ...(batch.pending.length > 0 ? ['Después reintentá únicamente los que quedaron sin procesar.'] : []),
     ].join(' ');
   }
@@ -174,6 +178,9 @@ function describeNextSteps(batch: {
  */
 export class BatchEmissionError extends AppError {
   declare public readonly details: BatchEmissionDetails;
+
+  /** Lo corto una señal antes de enviar el que seguia. `codigoCausa` no alcanza: `CANCELLED` tambien es una demora. */
+  public readonly isCutBySignal: boolean;
 
   public constructor(options: {
     readonly cause: unknown;
@@ -227,9 +234,11 @@ export class BatchEmissionError extends AppError {
           emitted: stopped ? stopped.issued.length : options.emitted,
           pending,
           uncertainIndex: uncertain ? options.failedIndex : undefined,
+          uncertainComparison: uncertain?.verifyComparison,
         }),
       },
     );
     this.name = 'BatchEmissionError';
+    this.isCutBySignal = options.cause instanceof EmissionStoppedError;
   }
 }

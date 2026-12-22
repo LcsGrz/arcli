@@ -23,7 +23,6 @@ function createBillingInput(overrides: Partial<BillingCommandInput> = {}): Billi
     concept: 'servicios',
     currencyCode: 'PES',
     documentType: 'consumidor-final',
-    dryRun: true,
     emit: false,
     exchangeRate: 1,
     ivaCondition: 'consumidor-final',
@@ -369,7 +368,9 @@ describe('billing.service', () => {
         createBillingInput({ currencyCode: 'USD', documentNumber: 0, exchangeRate: 1 }),
         createRuntime(),
       ),
-    ).toThrow(/La cotización de USD no puede ser 1/);
+    ).toThrow(
+      'La cotización de USD no puede ser 1. Pasá la real con `--cm` (o `cotizacionMoneda` del JSON de `--cargar`), o sacala para usar la oficial de ARCA.',
+    );
   });
 
   it('rejects an exchange rate other than 1 for pesos', () => {
@@ -666,7 +667,7 @@ describe('billing.service', () => {
         }),
         createRuntime(),
       ),
-    ).toThrow(/`--cuit` 2012345678 no es válido .*: debe tener 11 dígitos/);
+    ).toThrow(/El CUIT "2012345678" no es válido .*: debe tener 11 dígitos/);
   });
 
   it('rejects a cuit or cuil with a wrong check digit', () => {
@@ -681,7 +682,7 @@ describe('billing.service', () => {
         }),
         createRuntime(),
       ),
-    ).toThrow(/`--cuil` 20333333335 no es válido .*dígito verificador/);
+    ).toThrow(/El CUIL "20333333335" no es válido .*dígito verificador/);
   });
 
   it('rejects dni with invalid length', () => {
@@ -690,7 +691,7 @@ describe('billing.service', () => {
     for (const documentNumber of [12345, 123456789]) {
       expect(() =>
         service.buildVoucherPayload(createBillingInput({ documentNumber, documentType: 'dni' }), createRuntime()),
-      ).toThrow(/`--dni` debe tener de 6 a 8 dígitos/);
+      ).toThrow(/El DNI "[^"]*" no es válido en .*: debe tener de 6 a 8 dígitos/);
     }
   });
 
@@ -1166,10 +1167,13 @@ describe('billing.service', () => {
       ]);
     });
 
+    // Sin cuentas guardadas, el error lleva a `--cbu` o a guardar una, no a "ninguna de las cuentas guardadas".
     it('requires the CBU on FCE invoices', () => {
       expect(() =>
         new BillingService({ clock: systemClock }).buildVoucherPayload(fceInvoice({ cbu: undefined }), createRuntime()),
-      ).toThrow(/requiere el CBU del emisor/);
+      ).toThrow(
+        'requiere el CBU del emisor. Usá `--cbu` o configuralo con `arcli config establecer cuenta <CBU> [ALIAS]`.',
+      );
     });
 
     it('rejects --anulacion on FCE invoices', () => {
@@ -1278,7 +1282,6 @@ describe('billing.service', () => {
           gateway,
           input: fceNote({
             associatedVoucher: { numero: 7, puntoVenta: 3, shortcut: 'fcea' },
-            dryRun: false,
             emit: true,
           }),
           runtime: createRuntime(),
@@ -1544,7 +1547,7 @@ describe('billing.service', () => {
     );
     const result = await new BillingService({ clock: systemClock }).emit({
       gateway: { createVoucher, getNextVoucherNumber: async () => 125 },
-      input: createBillingInput({ documentNumber: 0, dryRun: false, emit: true }),
+      input: createBillingInput({ documentNumber: 0, emit: true }),
       runtime: createRuntime(),
     });
 
@@ -1585,13 +1588,11 @@ describe('billing.service', () => {
     });
   };
 
-  describe('emisión segura (TEST-15): solo emite con dryRun false y emit true', () => {
+  describe('emisión segura (TEST-15): solo emite con emit true', () => {
     it.each([
-      { dryRun: true, emit: false, emits: false },
-      { dryRun: true, emit: true, emits: false },
-      { dryRun: false, emit: false, emits: false },
-      { dryRun: false, emit: true, emits: true },
-    ])('dryRun $dryRun y emit $emit → emite: $emits', async ({ dryRun, emit, emits }) => {
+      { emit: false, emits: false },
+      { emit: true, emits: true },
+    ])('emit $emit → emite: $emits', async ({ emit, emits }) => {
       const createVoucher = vi.fn(async () =>
         billingAnswer({ cae: '76123456789012', caeFchVto: '20261103', response: {} }),
       );
@@ -1599,7 +1600,7 @@ describe('billing.service', () => {
 
       const { results } = await emitInput(
         { createVoucher, getNextVoucherNumber },
-        createBillingInput({ documentNumber: 0, dryRun, emit }),
+        createBillingInput({ documentNumber: 0, emit }),
       );
 
       expect(results).toEqual([expect.objectContaining({ dryRun: !emits })]);
@@ -1607,7 +1608,7 @@ describe('billing.service', () => {
       expect(getNextVoucherNumber).toHaveBeenCalledTimes(emits ? 1 : 0);
     });
 
-    it('el schema deja emit y dryRun en false si no vienen', () => {
+    it('el schema deja emit en false si no viene', () => {
       const parsed = billingCommandSchema.parse({
         concept: 'servicios',
         ivaCondition: 'consumidor-final',
@@ -1616,18 +1617,13 @@ describe('billing.service', () => {
       });
 
       expect(parsed.emit).toBe(false);
-      expect(parsed.dryRun).toBe(false);
     });
   });
 
-  it.each([
-    { dryRun: true, emit: false },
-    { dryRun: true, emit: true },
-    { dryRun: false, emit: false },
-  ])('emit con dryRun $dryRun y emit $emit: error interno, sin pedir el número', async (mode) => {
+  it('emit con emit false: error interno, sin pedir el número', async () => {
     const gateway = { createVoucher: vi.fn(), getNextVoucherNumber: vi.fn() };
     const service = new BillingService({ clock: systemClock });
-    const input = createBillingInput({ documentNumber: 0, ...mode });
+    const input = createBillingInput({ documentNumber: 0, emit: false });
     const preview = service.preview({ input, runtime: createRuntime() });
     const error = await service
       .emit({ gateway, input, preview, runtime: createRuntime() })
@@ -1648,7 +1644,7 @@ describe('billing.service', () => {
         },
         getNextVoucherNumber: async () => 42,
       },
-      input: createBillingInput({ documentNumber: 0, dryRun: false, emit: true }),
+      input: createBillingInput({ documentNumber: 0, emit: true }),
       runtime: createRuntime(),
     });
 
@@ -1657,7 +1653,7 @@ describe('billing.service', () => {
     await expect(run).rejects.toMatchObject({
       code: 'EMISSION_UNCERTAIN',
       details: { numero: 42 },
-      suggestion: expect.stringContaining('arcli ultimos fb --pv 3 --testing'),
+      suggestion: expect.stringContaining('arcli consultar fb 42 --pv 3 --testing'),
     });
   });
 
@@ -1666,7 +1662,7 @@ describe('billing.service', () => {
     const createVoucher = vi.fn().mockRejectedValue(new Error('socket hang up'));
     const run = service.emit({
       gateway: { createVoucher, getNextVoucherNumber: async () => 1057 },
-      input: createBillingInput({ documentNumber: 0, dryRun: false, emit: true }),
+      input: createBillingInput({ documentNumber: 0, emit: true }),
       runtime: createRuntime(),
     });
 
@@ -1690,7 +1686,7 @@ describe('billing.service', () => {
           throw cause;
         },
       },
-      input: createBillingInput({ documentNumber: 0, dryRun: false, emit: true }),
+      input: createBillingInput({ documentNumber: 0, emit: true }),
       runtime: createRuntime(),
     });
 
@@ -1708,7 +1704,7 @@ describe('billing.service', () => {
     };
     const getNextVoucherNumber = vi.fn(async () => 42);
     const createVoucher = vi.fn(async () => billingAnswer(arcaResult));
-    const input = createBillingInput({ documentNumber: 0, dryRun: false, emit: true });
+    const input = createBillingInput({ documentNumber: 0, emit: true });
     const payload = service.buildVoucherPayload(input, createRuntime());
 
     const result = await service.emit({
@@ -1725,7 +1721,7 @@ describe('billing.service', () => {
   });
 
   describe('con la vista previa confirmada (ARQ-21)', () => {
-    const emitted = createBillingInput({ documentNumber: 0, dryRun: false, emit: true });
+    const emitted = createBillingInput({ documentNumber: 0, emit: true });
     const gateway = () => ({
       createVoucher: vi.fn(async () => billingAnswer({ cae: '76123456789012', caeFchVto: '20261103', response: {} })),
       getNextVoucherNumber: vi.fn(async () => 42),
@@ -1777,7 +1773,7 @@ describe('billing.service', () => {
       await expect(
         service.emit({
           gateway: emission,
-          input: { ...note, dryRun: false, emit: true },
+          input: { ...note, emit: true },
           preview,
           runtime: createRuntime(),
         }),

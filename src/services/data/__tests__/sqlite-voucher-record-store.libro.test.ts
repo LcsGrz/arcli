@@ -8,10 +8,11 @@ import {
   withoutRawData,
 } from '../../../modules/vouchers/__tests__/voucher-record.fixtures';
 import { issuedVoucherFromRecord } from '../../../modules/vouchers/voucher-record.mapping';
-import type { VoucherRecord, VoucherRecordStore } from '../../../modules/vouchers/voucher-record-store';
+import type { VoucherRecord } from '../../../modules/vouchers/voucher-record-store';
 
 import {
   inspect,
+  type InspectableVoucherRecordStore,
   movableClock,
   NOW,
   openStore,
@@ -30,7 +31,7 @@ import {
 const CAE = '76123456789012';
 const LATER = '2026-11-27T10:00:00.000Z';
 
-function libroStore(dataDirectory: string, clock = movableClock()): VoucherRecordStore {
+function libroStore(dataDirectory: string, clock = movableClock()): InspectableVoucherRecordStore {
   return openStore(dataDirectory, { clock });
 }
 

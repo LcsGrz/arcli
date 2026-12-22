@@ -44,8 +44,7 @@ export function createProgram(): Command {
     .description(
       'Emití y revisá comprobantes de ARCA desde la terminal, con validaciones claras y salida lista para automatizar.',
     )
-    .version(CLI_VERSION, '-V, --version', 'mostrar la versión instalada')
-    .showHelpAfterError('(usá `ayuda` para ver comandos y ejemplos)');
+    .version(CLI_VERSION, '-V, --version', 'mostrar la versión instalada');
 
   matchVersionByLongFlagOnly(program);
   configureSpanishHelp(program);

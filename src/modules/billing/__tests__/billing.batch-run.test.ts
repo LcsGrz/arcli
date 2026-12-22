@@ -184,7 +184,7 @@ describe('emitBatch', () => {
     const error = batchError(outcome);
 
     expect(error.message).toContain('El #2 puede haberse emitido');
-    expect(error.message).toContain('`arcli ultimos fc --pv 3 --produccion`');
+    expect(error.message).toContain('`arcli consultar fc 42 --pv 3 --produccion`');
     expect(error.details).toMatchObject({ fallo: 2, numero: 42, sinConfirmar: 2, sinProcesar: [3] });
   });
 

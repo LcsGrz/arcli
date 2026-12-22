@@ -76,17 +76,17 @@ const ITEM = { concepto: 'servicios', ivaReceptor: 'consumidor-final', montoTota
 
 describe('--cargar', () => {
   it.each([
-    ['fc', { ...ITEM, puntoVenta: 1.5 }, 'Punto de venta tiene que ser un entero.', ['puntoVenta']],
+    ['fc', { ...ITEM, puntoVenta: 1.5 }, 'El punto de venta tiene que ser un número entero positivo.', ['puntoVenta']],
     [
       'ncc',
       { ...ITEM, comprobanteAsociado: { atajo: 'fc', numero: 1.5, puntoVenta: 3 } },
-      '`comprobanteAsociado.numero` tiene que ser un entero.',
+      '`comprobanteAsociado.numero` "1.5" no es válido: tiene que ser un número entero positivo.',
       ['associatedVoucher', 'numero'],
     ],
     [
       'fb',
       { ...ITEM, alicuotas: [{ monto: -1, tasa: 21 }] },
-      '`alicuotas.0.monto` debe ser mayor a 0.',
+      '`alicuotas.0.monto` "-1" no es válido: tiene que ser mayor a 0.',
       ['ivaRateAmounts', '0', 'amount'],
     ],
   ])('%s %j: nombra la clave del JSON; `ruta` no cambia', async (command, item, mensaje, ruta) => {
@@ -108,7 +108,7 @@ describe('--cargar', () => {
       comprobantes: [
         {
           codigo: 'INPUT_VALIDATION_ERROR',
-          error: 'Punto de venta tiene que ser un entero.',
+          error: 'El punto de venta tiene que ser un número entero positivo.',
           indice: 2,
           sugerencia: null,
         },
@@ -155,9 +155,9 @@ describe('largos y rangos', () => {
     [['--receptor-domicilio', 'x'.repeat(201)], 'Domicilio del receptor tiene que tener hasta 200 caracteres.'],
     [['--descripcion', 'x'.repeat(201)], 'Descripción tiene que tener hasta 200 caracteres.'],
     [['--condicion-venta', 'x'.repeat(101)], 'Condición de venta tiene que tener hasta 100 caracteres.'],
-    [['--dia', '32'], 'Día de vencimiento debe ser 31 o menos.'],
+    [['--dia', '32'], 'El día de vencimiento debe ser 31 o menos.'],
     [['--pv', '99999'], 'El punto de venta va de 1 a 99998: ARCA rechaza 99999 (error 10004).'],
-    [['--dia', '0'], 'Día de vencimiento debe ser 1 o más.'],
+    [['--dia', '0'], 'El día de vencimiento "0" no es válido: tiene que ser un número entero positivo.'],
   ])('flags: %j', async (flags, mensaje) => {
     expect(await detailsOf([...FC, ...flags])).toEqual([expect.objectContaining({ mensaje })]);
   });
@@ -209,8 +209,6 @@ describe('el valor recibido no sale', () => {
       service.getConfig();
     } catch (error) {
       thrown = error;
-    } finally {
-      service.close();
     }
 
     expect(thrown).toBeInstanceOf(InputIssuesError);

@@ -25,6 +25,7 @@ import {
 import { canChooseNoteCurrency, noteCurrencyChoices } from '../../modules/interactive/note-currency';
 import { exportAsksExchangeRate } from '../../modules/interactive/steps/currency';
 import { fieldLens } from '../../modules/interactive/steps/lens';
+import { validateExportAssociatedVoucher } from '../../modules/interactive/validators';
 import { BACK, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
 import { noticePanel, writeTerminalOutput } from '../../ui';
@@ -144,6 +145,7 @@ export function exportNoteSteps(
           message: `¿Sobre qué ${formatVoucherLabel(associatedKind)}?`,
           pointOfSale,
           previous: chosen && { number: chosen.number, pointOfSale: chosen.pointOfSale },
+          validate: validateExportAssociatedVoucher,
           voucherKind: associatedKind,
         });
 

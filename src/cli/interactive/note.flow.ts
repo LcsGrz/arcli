@@ -7,7 +7,7 @@ import type { VoucherKindDefinition } from '../../modules/billing/billing.types'
 import { discriminatesIva, isNote, isReceipt, noteSide } from '../../modules/billing/voucher-kind-map';
 import { formatVoucherLabel, formatVoucherWithArticle } from '../../modules/billing/voucher-names';
 import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/export/export.kinds';
-import { parseAmountInput } from '../../modules/interactive/amount-input';
+import { amountInputText, parseAmountInput } from '../../modules/interactive/amount-input';
 import { type AssociatedKind, associatedKindGroups } from '../../modules/interactive/associated-kinds';
 import {
   type AdvancedOptionKey,
@@ -22,7 +22,7 @@ import {
   copyInvoiceReceiver,
   unsupportedDocumentNotice,
 } from '../../modules/interactive/invoice-copy';
-import { defaultIvaRate } from '../../modules/interactive/iva-rate';
+import { defaultIvaRate, totalProposal } from '../../modules/interactive/iva-rate';
 import { canChooseNoteCurrency, noteCurrencyChoices } from '../../modules/interactive/note-currency';
 import {
   asksOwnNoteData,
@@ -571,7 +571,16 @@ export function noteSteps(
         Boolean(state.invoiceKind && !discriminatesIva(state.invoiceKind.letter)) ||
         (!asksOwnNoteData(state) &&
           (Boolean(state.ivaRate) || (state.annulsTotal === true && Boolean(state.ivaRateAmounts?.length)))),
+      // "Usar como monto total": el de la nota es la suma, distinto del de la factura, así que no la anula entera.
+      proposeTotal: (_state, mark) =>
+        mark === undefined ? { useRatesTotal: undefined } : { annulsTotal: false, useRatesTotal: mark },
       taxedTotal: (state) => ({ ...advancedOf(state), totalAmount: state.totalAmount }),
+      // El total nuevo no puede pasar el tope de la nota de crédito.
+      totalProblem: (state, total) => {
+        const problem = billingAmountValidator(rules(state), validateNoteAmount(state))(amountInputText(total) ?? '');
+
+        return problem === true ? undefined : problem;
+      },
     }),
     {
       // Es sobre la factura elegida.
@@ -657,7 +666,25 @@ export async function runNoteFlow(session: InteractiveSession, kind: NoteKind): 
     {
       confirm: emission.confirm,
       // Las reglas sobre la nota final: si una falla, vuelve a la pregunta que escribe el campo.
-      finalize: retry.finalize(noteFinalize((current) => noteRuleEnv(session, notePointOfSale(current, configured)))),
+      finalize: retry.finalize(
+        totalProposal(
+          (current: NoteState) => {
+            const advanced = current.advanced ?? initialAdvancedOptions(session.runtime.config);
+
+            return {
+              currency: noteCurrency(current, advanced).currencyCode,
+              input: { ...advanced, ivaRateAmounts: current.ivaRateAmounts, totalAmount: current.totalAmount },
+              mark: current.useRatesTotal,
+              validate: (total: number) =>
+                billingAmountValidator(
+                  noteRuleScope(current, (scoped) => noteRuleEnv(session, notePointOfSale(scoped, configured))),
+                  validateNoteAmount(current),
+                )(amountInputText(total) ?? ''),
+            };
+          },
+          noteFinalize((current) => noteRuleEnv(session, notePointOfSale(current, configured))),
+        ),
+      ),
     },
   );
 

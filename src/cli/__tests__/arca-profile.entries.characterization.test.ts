@@ -291,11 +291,7 @@ describe('config revisar: validacion de cada entorno (buildRuntimeChecks)', () =
 
     const service = openConfigService();
 
-    try {
-      return buildRuntimeChecks(service.getConfig());
-    } finally {
-      service.close();
-    }
+    return buildRuntimeChecks(service.getConfig());
   }
 
   it('valida el entorno por defecto aunque no tenga nada cargado', () => {
