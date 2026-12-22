@@ -1,9 +1,17 @@
+import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
+import { InputValidationError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
-import type { ArcliConfig } from '../config/config.schemas';
+import { type ArcliConfig, MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
 import type { NewPending } from '../pending/pending-store';
+import { pendingErrorOf } from '../pending/unsent';
+import { isoDate, toCents } from '../vouchers/voucher-record.values';
 
+import { resolveBillingDateRange } from './billing.date-range';
+import { parseBillingDateInput } from './billing.dates';
 import type { BillingJsonInput } from './billing.json-input';
 import type { BillingCommandInput } from './billing.schemas';
+import type { VoucherKindDefinition } from './billing.types';
+import { resolveBillingCurrencyCode } from './currency-codes';
 import { resolveSaleCondition } from './sale-condition';
 import type { VoucherRequest } from './voucher-request';
 
@@ -16,6 +24,7 @@ type EveryKey = { readonly [K in keyof Required<BillingJsonInput>]: BillingJsonI
  *
  * - `cliente` ni `cuenta`: van los datos que completaron, que con ellos serían dos receptores o dos cuentas;
  * - la cotización que dio ARCA: con otra fecha, se vuelve a consultar;
+ * - el IVA receptor que falta (`missing`): el de la entrada es provisorio;
  * - `emitir` ni `previsualizar`: lo decide quien la vuelva a usar.
  */
 function billingJsonInputFrom(
@@ -56,7 +65,7 @@ function billingJsonInputFrom(
     guardarCliente: saveClient && (saveClient.alias ?? true),
     importeExento: input.exemptAmount,
     importeNoGravado: input.untaxedAmount,
-    ivaReceptor: input.ivaCondition,
+    ivaReceptor: input.ivaConditionSource === 'missing' ? undefined : input.ivaCondition,
     mismaMoneda: input.sameCurrency || undefined,
     montoTotal: input.totalAmount,
     numeroDocumento: input.documentNumber,
@@ -74,16 +83,11 @@ function billingJsonInputFrom(
   });
 }
 
-/** El pendiente de un comprobante de A, B, C, FCE o un recibo que se está por mandar. */
-export function pendingFromBilling(options: {
-  readonly config: Pick<ArcliConfig, 'condicionVenta'>;
-  readonly input: BillingCommandInput;
-  readonly lote?: { readonly id: string; readonly orden: number };
-  /** Lo que se manda, con su número. */
-  readonly request: VoucherRequest;
-}): NewPending {
-  const { config, input, lote, request } = options;
+type PendingConfig = Pick<ArcliConfig, 'condicionVenta'>;
+type PendingBatch = NewPending['lote'];
 
+/** Lo que va igual con la solicitud armada o sin ella. */
+function pendingData(input: BillingCommandInput, config: PendingConfig, puntoVenta: number) {
   return {
     atajo: input.shortcut,
     contexto: defined({
@@ -93,14 +97,94 @@ export function pendingFromBilling(options: {
       receptorDomicilio: input.receiverAddress,
       receptorNombre: input.receiverName,
     }),
-    entrada: billingJsonInputFrom(input, config, request.PtoVta),
+    entrada: billingJsonInputFrom(input, config, puntoVenta),
+    puntoVenta,
+    servicio: 'wsfe',
+  } as const;
+}
+
+/** El pendiente de un comprobante de A, B, C, FCE o un recibo que se está por mandar. */
+export function pendingFromBilling(options: {
+  readonly config: PendingConfig;
+  readonly input: BillingCommandInput;
+  readonly lote?: PendingBatch;
+  /** Lo que se manda, con su número. */
+  readonly request: VoucherRequest;
+}): NewPending {
+  const { config, input, lote, request } = options;
+
+  return {
+    ...pendingData(input, config, request.PtoVta),
     lote,
     origen: 'emision',
-    puntoVenta: request.PtoVta,
     // Sin identificar (documento 0), no hay receptor para listar.
     receptor: request.DocNro === 0 ? undefined : String(request.DocNro),
-    servicio: 'wsfe',
     solicitud: request,
     tipo: request.CbteTipo,
+  };
+}
+
+/**
+ * La entrada con las fechas de `today` (yyyymmdd), completas: la del comprobante siempre; las demás, si se escribieron,
+ * porque sin escribir salen de ella. `--dia` pasa a su vencimiento. Falla si alguna no es válida.
+ */
+function withFixedDates(
+  input: BillingCommandInput,
+  voucherKind: VoucherKindDefinition,
+  today: string,
+): BillingCommandInput {
+  const { associatedPeriod, associatedVoucher } = input;
+  const { billingDate, paymentDueDate } = resolveBillingDateRange(input, voucherKind, today);
+  const fix = (value: string | undefined) =>
+    value ? formatArcaDateAsArgentineDate(parseBillingDateInput(value, today)) : undefined;
+
+  return {
+    ...input,
+    associatedPeriod: associatedPeriod && { desde: fix(associatedPeriod.desde), hasta: fix(associatedPeriod.hasta) },
+    associatedVoucher: associatedVoucher && { ...associatedVoucher, fecha: fix(associatedVoucher.fecha) },
+    billingDate: formatArcaDateAsArgentineDate(billingDate),
+    dueDay: undefined,
+    paymentDueDate:
+      (input.paymentDueDate || input.dueDay) && paymentDueDate
+        ? formatArcaDateAsArgentineDate(paymentDueDate)
+        : undefined,
+    serviceEndDate: fix(input.serviceEndDate),
+    serviceStartDate: fix(input.serviceStartDate),
+  };
+}
+
+/**
+ * El pendiente de uno que no se llegó a mandar, sin solicitud: lo que solo sabe ARCA (la cotización, el número, la fecha
+ * del asociado) no está y se pide al volver a usarla. Falla si a la entrada le falta algo que no depende de ARCA.
+ */
+export function unsentFromBilling(options: {
+  readonly config: PendingConfig;
+  /** Por qué no se mandó. */
+  readonly error: unknown;
+  readonly input: BillingCommandInput;
+  readonly lote?: PendingBatch;
+  /** El de la config, si la entrada no lo trae. */
+  readonly pointOfSale: number | undefined;
+  readonly today: string;
+  readonly voucherKind: VoucherKindDefinition;
+}): NewPending {
+  const { config, error, lote, today, voucherKind } = options;
+  const input = withFixedDates(options.input, voucherKind, today);
+  const puntoVenta = input.pointOfSale ?? options.pointOfSale;
+
+  if (!puntoVenta) {
+    throw new InputValidationError(MISSING_POINT_OF_SALE_MESSAGE);
+  }
+
+  return {
+    ...pendingData(input, config, puntoVenta),
+    error: pendingErrorOf(error),
+    fecha: isoDate(parseBillingDateInput(input.billingDate!, today)),
+    lote,
+    moneda: resolveBillingCurrencyCode(input.currencyCode),
+    origen: 'cola',
+    receptor: input.documentNumber ? String(input.documentNumber) : undefined,
+    tipo: voucherKind.arcaType,
+    totalCentavos: toCents(input.totalAmount),
   };
 }

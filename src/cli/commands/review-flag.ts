@@ -2,6 +2,9 @@ import type { Command } from 'commander';
 
 import { InputValidationError } from '../../lib/errors/app-error';
 
+import { LEAVE_PENDING_FLAG } from './leave-pending-flag';
+import { isWritten } from './written-flag';
+
 /** `--revisar`, en cada comando de comprobante: A, B, C, FCE, recibos, la E y sus notas. */
 export const REVIEW_FLAG = '--revisar';
 export const REVIEW_FLAG_DESCRIPTION =
@@ -14,14 +17,14 @@ export const EXPORT_REVIEW_FLAG_DESCRIPTION =
  * Los flags que solo tienen sentido al emitir: con `--revisar`, que nunca emite, son un error de entrada y no se
  * ignoran. Como `--emitir` con `--previsualizar`, el mensaje nombra los dos.
  */
-const FLAGS_ONLY_FOR_EMISSION = ['--emitir', '--previsualizar', '--exportar-pdf', '--pdf', '--guardar-cliente'];
-
-/** Si quien corre el comando escribió ese flag (un default no cuenta). */
-function isWritten(command: Command, flag: string): boolean {
-  const option = command.options.find((candidate) => candidate.long === flag);
-
-  return option !== undefined && command.getOptionValueSource(option.attributeName()) === 'cli';
-}
+const FLAGS_ONLY_FOR_EMISSION = [
+  '--emitir',
+  '--previsualizar',
+  '--exportar-pdf',
+  '--pdf',
+  '--guardar-cliente',
+  LEAVE_PENDING_FLAG,
+];
 
 /**
  * Si se pidió `--revisar`. Con un flag que solo sirve al emitir es un error de entrada, antes de leer nada ni consultar

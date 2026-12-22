@@ -161,7 +161,7 @@ const ANSWERS = new Map<string, (xml: string, emitted: number) => string>(
     FEParamGetPtosVenta: () =>
       '<FEParamGetPtosVentaResult><Errors><Err><Code>602</Code><Msg>Sin Resultados</Msg></Err></Errors></FEParamGetPtosVentaResult>',
     FEXAuthorize: (xml: string) =>
-      `<FEXAuthorizeResult><FEXResultAuth><Id>${readTag(xml, 'Id')}</Id><Cbte_tipo>19</Cbte_tipo><Punto_vta>3</Punto_vta><Cbte_nro>${readTag(xml, 'Cbte_nro')}</Cbte_nro><Cae>75123456789012</Cae><Fch_venc_Cae>20991231</Fch_venc_Cae><Resultado>A</Resultado></FEXResultAuth>${FEX_OK}</FEXAuthorizeResult>`,
+      `<FEXAuthorizeResult><FEXResultAuth><Id>${readTag(xml, 'Id')}</Id><Cbte_tipo>${readTag(xml, 'Cbte_Tipo')}</Cbte_tipo><Punto_vta>${readTag(xml, 'Punto_vta')}</Punto_vta><Cbte_nro>${readTag(xml, 'Cbte_nro')}</Cbte_nro><Cae>75123456789012</Cae><Fch_venc_Cae>20991231</Fch_venc_Cae><Resultado>A</Resultado></FEXResultAuth>${FEX_OK}</FEXAuthorizeResult>`,
     FEXDummy: () => servers('FEXDummy'),
     FEXGetCMP: () =>
       '<FEXGetCMPResult><FEXErr><ErrCode>1020</ErrCode><ErrMsg>Comprobante inexistente</ErrMsg></FEXErr></FEXGetCMPResult>',

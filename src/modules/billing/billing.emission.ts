@@ -34,6 +34,7 @@ import { clientDataFromBillingInput } from './billing.save-client';
 import type { BillingCommandInput } from './billing.schemas';
 import { type BillingEmissionGateway, BillingService } from './billing.service';
 import type { BillingExecutionResult, BillingRuntime } from './billing.types.internal';
+import { toUnsentBilling } from './billing.unsent';
 import type { EmissionInterruption } from './emission-interruption';
 import { resolveSaleCondition } from './sale-condition';
 import type { VoucherRequest } from './voucher-request';
@@ -110,7 +111,8 @@ export interface EmitBillingOptions extends EmissionInterruption {
 
 /**
  * Emite A, B, C y FCE, de a uno y en orden. Nunca tira: si se corta devuelve lo procesado (en un lote mixto, tambien
- * las vistas previas) y el error, para que quien llama entregue lo emitido antes de informarlo.
+ * las vistas previas) y el error, para que quien llama entregue lo emitido antes de informarlo. Si ARCA no contesta, en
+ * `unsent` van los que se pueden dejar pendientes: los que no se mandaron, sin las vistas previas.
  */
 export async function emitBilling(options: EmitBillingOptions): Promise<EmissionOutcome<BillingExecutionResult>> {
   const { gateway, history, items, loteId, onEmitted, runtime, scope } = options;
@@ -255,7 +257,9 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
   });
 
   return {
-    ...outcome,
+    ...('error' in outcome
+      ? { error: outcome.error, unsent: outcome.notSent && unsentOf(outcome.notSent, options) }
+      : {}),
     results: withLocalRecords(outcome.results, reports, pendingReports).map((result, position) => {
       const answered = outcome.results[position]!;
       const failure = useFailures.get(answered);
@@ -279,4 +283,14 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
       };
     }),
   };
+}
+
+function unsentOf(
+  { cause, items }: { readonly cause: unknown; readonly items: readonly BillingEmissionItem[] },
+  options: Pick<EmitBillingOptions, 'clock' | 'loteId' | 'runtime'>,
+) {
+  return toUnsentBilling(
+    items.flatMap((item) => (item.kind === 'emission' ? [{ error: cause, index: item.index, input: item.input }] : [])),
+    { clock: options.clock, loteId: options.loteId, runtime: options.runtime },
+  );
 }

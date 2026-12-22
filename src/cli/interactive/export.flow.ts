@@ -6,6 +6,7 @@ import { emitExport, type ExportPreview, previewExport } from '../../modules/exp
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { EXPORT_VOUCHER_KIND } from '../../modules/export/export.kinds';
 import { EXPORT_PAYMENT_TERMS_SUGGESTIONS } from '../../modules/export/export.payload';
+import { unsentAfterExportPreview } from '../../modules/export/export.pending';
 import { formatExportResultAsText } from '../../modules/export/export.presenter';
 import { clientDataFromExportResult } from '../../modules/export/export.save-client';
 import type { CachedExportGateway } from '../../modules/export/export.table-cache';
@@ -600,6 +601,11 @@ export async function emitExportVoucher(
         formatExportResultAsText(result, { environment: runtime.environment, previewShown, raw: false }),
       localSave: localSaveOfExport,
       notices: (results) => writeSavedClientUseNotices(results, clients),
+      leavePending: {
+        pendings,
+        unsentAfterPreview: (error) =>
+          unsentAfterExportPreview({ associated, config: runtime.config, error, input, now: systemClock.now() }),
+      },
       pendingNotices: pendings.writeNotices,
       generatePdf: (result, _previewed, pdf, delivery, issuer) =>
         offerExportPdf(issuer.config(), { ...input, pdf }, result, delivery, () => openLocalVoucherRecords(runtime)),

@@ -13,17 +13,21 @@ import {
   type EmissionConfirmationPlan,
   resolvePdfAfterConfirmation,
 } from '../../modules/pdf/pdf-decision';
+import type { UnsentVoucher } from '../../modules/pending/unsent';
 import { VoucherQueryError } from '../../modules/vouchers/voucher-history';
 import { colorize, commandPanel, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 import type { CliArcaRuntime } from '../arca-runtime';
 import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-texts';
 import type { DeliveryInterruption } from '../interruption';
-import { LOCAL_RECORDS_WAITING_TEXT, writeLocalSaveNotices } from '../local-records';
+import { type LeavePendingOptions, offerToLeavePending } from '../leave-pending';
+import { LOCAL_RECORDS_WAITING_TEXT, type LocalPendings, writeLocalSaveNotices } from '../local-records';
+import { ReportedError } from '../reported-error';
 
 import { actionChoice } from './action-choice';
 import { emitWaitingForArca } from './arca-wait';
 import { askEmission, EDIT_DATA, type EditData, type EmissionPromptOptions } from './emission-prompt';
 import { createEmissionIssuer, type EmissionIssuer, type IssuerMemo } from './issuer';
+import { failOfferingPending, showErrorAndOffer } from './offer-pending';
 import { assertOutputVisible } from './output-guard';
 import { BACK_CHOICE, chooseManyStep, chooseOne } from './prompts';
 import { showAssistantError } from './show-assistant-error';
@@ -142,16 +146,29 @@ async function decideEmission(
  * al menu y perderlo (TUI-15). Los demas errores de ARCA o de red siguen de largo, como antes. Con `queryErrors` (la E,
  * que en una nota consulta el asociado si ARCA lo contesto sin su tipo) tambien vuelve si no se sabe si un comprobante
  * existe (`VoucherQueryError`), como al elegirlo (ARQ-22).
+ *
+ * Si falló porque ARCA no contesta (`unsentAfter`), antes ofrece dejarlo pendiente: con "Sí" se vuelve al menú, y con
+ * "No" sigue igual, sin repetir el error. El de una tabla obligatoria (`blocking`) lo pregunta `previewOrRetry`.
  */
 async function rejectedAsBack<T>(
   preview: () => Promise<T>,
-  options: { readonly queryErrors: boolean },
+  options: {
+    readonly isBlocking: (error: unknown) => boolean;
+    readonly leaveOptions: (error: unknown) => LeavePendingOptions | undefined;
+    readonly queryErrors: boolean;
+  },
 ): Promise<Back | T> {
   try {
     return await preview();
   } catch (error) {
     const queryError = options.queryErrors && error instanceof VoucherQueryError;
     const missingQuotation = error instanceof AppError && error.code === 'ARCA_QUOTATION_ERROR';
+    const leaving = options.isBlocking(error) ? undefined : options.leaveOptions(error);
+    const left = leaving && (await showErrorAndOffer(error, leaving));
+
+    if (left) {
+      throw new ReportedError(error);
+    }
 
     if (!(
       queryError ||
@@ -159,10 +176,13 @@ async function rejectedAsBack<T>(
       error instanceof InputValidationError ||
       error instanceof InputIssuesError
     )) {
-      throw error;
+      throw left === undefined ? error : new ReportedError(error);
     }
 
-    await showAssistantError(error);
+    if (left === undefined) {
+      await showAssistantError(error);
+    }
+
     writeBackToLastQuestion(
       queryError
         ? 'seguí desde ahí para volver a consultar.'
@@ -251,6 +271,12 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
   readonly notices?: (results: readonly R[]) => Promise<void> | void;
   /** Los avisos de la cola de pendientes (`LocalPendings.writeNotices`): también si la emisión falla, antes del error. */
   readonly pendingNotices?: () => Promise<void>;
+  /** Para dejar pendiente lo que no se llegó a mandar porque ARCA no contesta. */
+  readonly leavePending?: {
+    readonly pendings: LocalPendings;
+    /** Los que se pueden dejar si la vista previa falló con ese error; si no fue por eso, ninguno. */
+    readonly unsentAfterPreview?: (error: unknown) => readonly UnsentVoucher[];
+  };
   /**
    * Con lo elegido en "¿Emitimos?": despues de emitir no se pregunta nada mas del PDF. Las preguntas van en
    * `delivery.whileAsking`, y con Ctrl+C se deja de generar.
@@ -344,15 +370,22 @@ function askBlockingTable({ reason, table }: BlockingTable): Promise<Back | 'rei
 
 /**
  * La vista previa (`rejectedAsBack`) y, si la corta una tabla obligatoria que se puede volver a consultar
- * (`UnreadTables.blocking`), la eleccion de `askBlockingTable` hasta que sale o se vuelve.
+ * (`UnreadTables.blocking`), la eleccion de `askBlockingTable` hasta que sale o se vuelve. Si no se vuelve a consultar,
+ * ofrece dejarlo pendiente.
  */
 async function previewOrRetry<T>(
   preview: () => Promise<T>,
-  options: { readonly queryErrors: boolean; readonly unread?: UnreadTables },
+  options: {
+    readonly leaveOptions: (error: unknown) => LeavePendingOptions | undefined;
+    readonly queryErrors: boolean;
+    readonly unread?: UnreadTables;
+  },
 ): Promise<Back | T> {
+  const isBlocking = (error: unknown): boolean => options.unread?.blocking?.(error) !== undefined;
+
   for (;;) {
     try {
-      return await rejectedAsBack(preview, options);
+      return await rejectedAsBack(preview, { ...options, isBlocking });
     } catch (error) {
       const blocking = options.unread?.blocking?.(error);
 
@@ -361,6 +394,12 @@ async function previewOrRetry<T>(
       }
 
       if ((await askBlockingTable(blocking)) === BACK) {
+        const leaving = options.leaveOptions(error);
+
+        if (leaving && (await offerToLeavePending(leaving))) {
+          throw new ReportedError(error);
+        }
+
         writeBackToLastQuestion('seguí desde ahí para volver a consultar.');
 
         return BACK;
@@ -391,7 +430,16 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
   // Lo guarda `emissionStep` solo si el estado es el mismo objeto: es la vista previa de esta misma entrada.
   const kept = context.reopen ? context.previewed : undefined;
   const unread = closing.unreadTables;
-  const first = kept ?? (await previewOrRetry(closing.preview, { queryErrors, unread }));
+  const { leavePending } = closing;
+  const leaveOptions = (error: unknown): LeavePendingOptions | undefined => {
+    const unsent = leavePending?.unsentAfterPreview?.(error) ?? [];
+
+    return leavePending && unsent.length > 0
+      ? { environment: runtime.environment, isBatch: false, pendings: leavePending.pendings, unsent }
+      : undefined;
+  };
+  const previewOptions = { leaveOptions, queryErrors, unread };
+  const first = kept ?? (await previewOrRetry(closing.preview, previewOptions));
 
   if (first === BACK) {
     return BACK;
@@ -425,7 +473,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
       }
 
       unread.forget();
-      const again = await previewOrRetry(closing.preview, { queryErrors, unread });
+      const again = await previewOrRetry(closing.preview, previewOptions);
 
       if (again === BACK) {
         return BACK;
@@ -469,7 +517,17 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
       if ('error' in outcome) {
         await closing.pendingNotices?.();
 
-        throw outcome.error;
+        if (!leavePending) {
+          throw outcome.error;
+        }
+
+        return failOfferingPending(outcome.error, {
+          environment: runtime.environment,
+          isBatch: false,
+          pendings: leavePending.pendings,
+          unsent: outcome.unsent ?? [],
+          whileAsking: delivery.whileAsking,
+        });
       }
 
       const [result] = outcome.results;

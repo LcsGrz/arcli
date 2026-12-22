@@ -1,11 +1,22 @@
+import { formatArcaDateAsArgentineDate, parseArgentineDateInputAsArcaDate } from '../../lib/dates/arca-date';
+import { isArcaDown } from '../../lib/errors/connection-error';
 import { defined } from '../../lib/objects/defined';
+import { resolveBillingCurrencyCode } from '../billing/currency-codes';
+import type { ArcliConfig } from '../config/config.schemas';
 import type { NewPending } from '../pending/pending-store';
-import { isoDate } from '../vouchers/voucher-record.values';
+import { pendingErrorOf, type UnsentVoucher } from '../pending/unsent';
+import { isoDate, optionalCents } from '../vouchers/voucher-record.values';
 
+import { resolveExportVoucherDate } from './export.dates';
+import { completeExportAmount } from './export.items';
 import type { ExportJsonInput } from './export.json-input';
+import { EXPORT_VOUCHER_KIND, isExportNote } from './export.kinds';
+import { exportNoteHasAssociated } from './export.notes';
+import { resolveExportPointOfSale } from './export.numbering';
 import {
+  DEFAULT_EXPORT_CURRENCY_CODE,
+  type ExportIssuedVoucher,
   type ExportVoucherInput,
-  type ExportVoucherPayload,
   type ResolvedExportVoucher,
   withoutOtherCountryData,
 } from './export.types';
@@ -22,14 +33,16 @@ type EveryKey = { readonly [K in keyof Required<ExportJsonInput>]: ExportJsonInp
  */
 function exportJsonInputFrom(
   given: ExportVoucherInput,
-  { Actividades, Dst_cmp, Punto_vta }: Pick<ExportVoucherPayload, 'Actividades' | 'Dst_cmp' | 'Punto_vta'>,
+  /** Lo que se resolvió: con la solicitud armada, lo suyo. */
+  resolved: { readonly activity?: number; readonly destinationCountry?: number; readonly pointOfSale: number },
 ): ExportJsonInput {
-  const input = withoutOtherCountryData(given, Dst_cmp);
+  // Sin saber qué país es el destino (ARCA no contestó), tampoco van: serían de otro.
+  const input = withoutOtherCountryData(given, resolved.destinationCountry ?? NaN);
   const { associatedVoucher, saveClient } = input;
 
   return defined<EveryKey>({
     // La que se manda: sin escribirla, sale de la config, que puede cambiar.
-    actividad: input.activity ?? Actividades?.Actividad[0]?.Id,
+    actividad: input.activity ?? resolved.activity,
     cliente: undefined,
     codigoMoneda: input.currencyCode,
     comprobanteAsociado:
@@ -77,7 +90,7 @@ function exportJsonInputFrom(
     permisoExistente: input.permitsExisting,
     permisos: input.permits?.slice(),
     previsualizar: undefined,
-    puntoVenta: Punto_vta,
+    puntoVenta: resolved.pointOfSale,
     receptorDomicilio: input.clientAddress,
     receptorNombre: input.clientName,
     tipoExpo: input.exportType,
@@ -96,7 +109,11 @@ export function pendingFromExport(input: ExportVoucherInput, resolved: ResolvedE
       clienteId: input.savedClient?.id,
       paisNombre: display.countryName,
     }),
-    entrada: exportJsonInputFrom(input, payload),
+    entrada: exportJsonInputFrom(input, {
+      activity: payload.Actividades?.Actividad[0]?.Id,
+      destinationCountry: payload.Dst_cmp,
+      pointOfSale: payload.Punto_vta,
+    }),
     origen: 'emision',
     puntoVenta: payload.Punto_vta,
     receptor: payload.Cliente,
@@ -104,4 +121,71 @@ export function pendingFromExport(input: ExportVoucherInput, resolved: ResolvedE
     solicitud: payload,
     tipo: payload.Cbte_Tipo,
   };
+}
+
+/**
+ * El pendiente de una E si su vista previa falló porque ARCA no contesta, como `unsentAfterBillingPreview`: con otro
+ * error, o si a la entrada le falta algo que no depende de ARCA, ninguno. Solo de la vista previa: después, a la E solo le queda la llamada que
+ * emite. `associated`, el asociado de una nota, si ya se había leído.
+ */
+export function unsentAfterExportPreview(options: {
+  readonly associated?: ExportIssuedVoucher;
+  readonly config: ArcliConfig;
+  readonly error: unknown;
+  readonly input: ExportVoucherInput;
+  readonly now: Date;
+}): UnsentVoucher[] {
+  const { associated, config, error, now } = options;
+
+  if (!isArcaDown(error)) {
+    return [];
+  }
+
+  try {
+    const { amount, ...given } = completeExportAmount(options.input);
+    const voucherKind = given.voucherKind ?? EXPORT_VOUCHER_KIND;
+    const voucherDate = resolveExportVoucherDate(given.voucherDate, now);
+    const adjusts = isExportNote(voucherKind) && exportNoteHasAssociated(given, voucherKind);
+    const fix = (value: string | undefined) =>
+      value?.trim() ? formatArcaDateAsArgentineDate(parseArgentineDateInputAsArcaDate(value, now)) : undefined;
+    const input: ExportVoucherInput = {
+      ...given,
+      amount: options.input.amount,
+      associatedVoucher: given.associatedVoucher && {
+        ...given.associatedVoucher,
+        date: fix(given.associatedVoucher.date),
+      },
+      paymentDate: fix(given.paymentDate),
+      voucherDate: formatArcaDateAsArgentineDate(voucherDate),
+    };
+    // Sin moneda, la nota lleva la de su asociado: si no se pudo leer, no se sabe.
+    const currency =
+      given.currencyCode ?? associated?.currencyCode ?? (adjusts ? undefined : DEFAULT_EXPORT_CURRENCY_CODE);
+    const pointOfSale = resolveExportPointOfSale(given.pointOfSale, config);
+
+    return [
+      {
+        index: 1,
+        pending: {
+          atajo: voucherKind.shortcut,
+          contexto: defined({ clienteId: given.savedClient?.id }),
+          entrada: exportJsonInputFrom(input, {
+            activity: associated?.activities[0] ?? config.exportacion?.actividad,
+            pointOfSale,
+          }),
+          error: pendingErrorOf(error),
+          fecha: isoDate(voucherDate),
+          moneda: currency && resolveBillingCurrencyCode(currency),
+          origen: 'cola',
+          puntoVenta: pointOfSale,
+          receptor: given.clientName ?? associated?.clientName,
+          servicio: 'wsfex',
+          tipo: voucherKind.arcaType,
+          totalCentavos: optionalCents(amount),
+        },
+      },
+    ];
+  } catch {
+    return [];
+  }
 }

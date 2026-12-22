@@ -1,6 +1,7 @@
 import { ZodError } from 'zod';
 
 import { AppError } from '../../lib/errors/app-error';
+import { isArcaDown } from '../../lib/errors/connection-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import { causeCodeOf, causeDetails, summarizeError } from '../../lib/errors/error-summary';
 import { errorText } from '../../lib/files/file-error';
@@ -20,6 +21,8 @@ export interface BatchItemError {
   readonly message: string;
   /** La `sugerencia` que daria ese comprobante solo. */
   readonly suggestion: string | null;
+  /** Su error, solo si fallo porque ARCA no contesta: el comprobante puede estar bien. No sale en el JSON. */
+  readonly unanswered?: unknown;
 }
 
 function describeBatchItemError(error: unknown): string {
@@ -32,7 +35,14 @@ export function toBatchItemError(index: number, error: unknown): BatchItemError 
 
   const causeCode = causeCodeOf(error);
 
-  return { ...(causeCode && { causeCode }), code, index, message: describeBatchItemError(error), suggestion };
+  return {
+    ...(causeCode && { causeCode }),
+    code,
+    index,
+    message: describeBatchItemError(error),
+    suggestion,
+    ...(isArcaDown(error) && { unanswered: error }),
+  };
 }
 
 /** Las claves de `detalles` del `--json`: son contrato. */
@@ -50,7 +60,10 @@ type BatchValidationDetails = {
 export class BatchValidationError extends AppError {
   declare public readonly details: BatchValidationDetails;
 
-  public constructor(errors: readonly BatchItemError[], total: number) {
+  public constructor(
+    public readonly errors: readonly BatchItemError[],
+    total: number,
+  ) {
     const lines = errors.map((item) => `#${item.index}: ${item.message}`);
 
     super(

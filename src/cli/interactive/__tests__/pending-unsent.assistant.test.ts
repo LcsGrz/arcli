@@ -272,8 +272,7 @@ const FLOWS: ReadonlyArray<readonly [string, Flow]> = [
 ];
 
 describe('ARCA deja de contestar antes de mandarlo', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(FLOWS)('%s: pregunta, lo guarda y vuelve al menú', async (_name, flow) => {
+  it.each(FLOWS)('%s: pregunta, lo guarda y vuelve al menú', async (_name, flow) => {
     const steps: Steps = [...flow.steps(), YES, EXIT];
     const run = await runMenu(steps, flow.outage, { prepare: flow.prepare });
 
@@ -290,8 +289,7 @@ describe('ARCA deja de contestar antes de mandarlo', () => {
 
   const [[, INVOICE], EXPORT_INVOICE] = [FLOWS[0]!, FLOWS.find(([, { atajo }]) => atajo === 'fe')![1]];
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['Factura C, "No"', INVOICE, 'No'],
     ['Factura C, Esc', INVOICE, BACK],
     ['Factura C, Ctrl+C', INVOICE, undefined],
@@ -312,8 +310,7 @@ describe('ARCA deja de contestar antes de mandarlo', () => {
 describe('un lote de "Cargar un archivo"', () => {
   const YES_BOTH: Steps[number] = [LEAVE_TWO, 'Sí, dejarlos pendientes'];
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('quedan los elegidos en la vista, no el que se sacó', async () => {
+  it('quedan los elegidos en la vista, no el que se sacó', async () => {
     const steps: Steps = [...fileSteps(BATCH_FILE), EMIT, YES_BOTH, EXIT];
     const run = await runMenu(steps, WITHOUT_NUMBER);
 
@@ -326,8 +323,7 @@ describe('un lote de "Cargar un archivo"', () => {
     expect(new Set(rows().map(({ lote_id: id }) => id)).size).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si falla al leerlo, en la vista previa, también', async () => {
+  it('si falla al leerlo, en la vista previa, también', async () => {
     const dollars = {
       codigoMoneda: 'DOL',
       concepto: 'servicios',

@@ -85,9 +85,9 @@ describe('ARCA no contesta antes de mandarlo, en un script con --dejar-pendiente
     ['corta la conexión', CUT],
     ['contesta 502', { estado: 502 }],
     ['contesta 503', { estado: 503 }],
+    ['contesta una página web', { cuerpo: '<html><body>En mantenimiento</body></html>', estado: 200 }],
   ])('%s', (_how, behavior) => {
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails.each(BEFORE_SENDING)('%s', async (_name, args, operation) => {
+    it.each(BEFORE_SENDING)('%s', async (_name, args, operation) => {
       arcaIsDown([operation], behavior);
 
       expectSameErrorPlusId(await withAndWithout(args));
@@ -98,8 +98,7 @@ describe('ARCA no contesta antes de mandarlo, en un script con --dejar-pendiente
     });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['fc, el login', FC, 'loginCms'],
     ['fc, el último número', FC, 'FECompUltimoAutorizado'],
     ['fe, el último número', FE, 'FEXGetLast_CMP'],
@@ -154,6 +153,15 @@ const OTHER_FAILURES: ReadonlyArray<
     },
   ],
   [
+    'WSAA ya dio un ticket',
+    {
+      answers: {
+        loginCms: { cuerpo: soapFault('coe.alreadyAuthenticated', 'El CEE ya posee un TA valido'), estado: 500 },
+      },
+      expected: 'TRANSIENT_ERROR',
+    },
+  ],
+  [
     'ARCA contesta que el punto de venta no sirve',
     {
       answers: { FECompUltimoAutorizado: { cuerpo: NO_SALES_POINT, estado: 200 } },
@@ -182,8 +190,7 @@ describe('otra falla no se deja pendiente', () => {
     expect(rows()).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(OTHER_FAILURES)('%s: con el flag, el mismo error y nada guardado', async (_name, failure) => {
+  it.each(OTHER_FAILURES)('%s: con el flag, el mismo error y nada guardado', async (_name, failure) => {
     prepare(failure);
 
     const result = await withAndWithout(failure.args ?? FC);
@@ -193,8 +200,7 @@ describe('otra falla no se deja pendiente', () => {
     expect(rows()).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un rechazo: con el flag sale igual, con exit 2, y no queda para mandar', async () => {
+  it('un rechazo: con el flag sale igual, con exit 2, y no queda para mandar', async () => {
     arca().respond((operation) => (operation === 'FECAESolicitar' ? { cuerpo: REJECTED, estado: 200 } : undefined));
 
     const { with: after, without } = await withAndWithout(FC);
@@ -205,8 +211,7 @@ describe('otra falla no se deja pendiente', () => {
     expect(unsent()).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['fc', FC, ['FECAESolicitar', 'FECompConsultar']],
     ['fe', FE, ['FEXAuthorize', 'FEXGetCMP']],
   ])('%s sin confirmar: queda una sola vez, como hoy', async (_name, args, operations) => {
@@ -285,8 +290,7 @@ describe('en una terminal, sin el flag', () => {
   /** Cuántas veces se ve el error. */
   const timesShown = (result: Run) => seen(result).match(/socket hang up/g)?.length ?? 0;
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['fc', [...FC, '--emitir'], 'loginCms'],
     ['fe', [...FE, '--emitir'], 'loginCms'],
     ['fe sin --emitir, que falla en la vista previa', FE, 'loginCms'],
@@ -310,8 +314,7 @@ describe('en una terminal, sin el flag', () => {
     expect(afterQuestion).toContain('arcli pendientes');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([NO, 'Esc', 'Ctrl+C'])('%s: no guarda nada y termina con el error de siempre', async (answer) => {
+  it.each([NO, 'Esc', 'Ctrl+C'])('%s: no guarda nada y termina con el error de siempre', async (answer) => {
     const asked = inTerminal(answer);
 
     arcaIsDown(['loginCms']);
@@ -325,8 +328,7 @@ describe('en una terminal, sin el flag', () => {
     expect(rows()).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con el flag lo guarda sin preguntar, y también dice su id', async () => {
+  it('con el flag lo guarda sin preguntar, y también dice su id', async () => {
     const asked = inTerminal();
 
     arcaIsDown(['loginCms']);
@@ -341,12 +343,41 @@ describe('en una terminal, sin el flag', () => {
   });
 });
 
+describe('un error de entrada porque ARCA no contesta', () => {
+  it.each<[string, readonly string[], string, Record<string, unknown>]>([
+    [
+      'fa sin --ir, con el Registro caído',
+      FA.filter((arg) => arg !== '--ir-ri'),
+      'getPersona_v2',
+      { montoTotal: 1210, numeroDocumento: 30709965812 },
+    ],
+    [
+      'ncea sin --afecha, con la consulta del asociado caída',
+      ['ncea', '-m', '1210', '--cs', '--cuit', '30709965812', '--ir-ri', '--at', '201', '--ar', '12'],
+      'FECompConsultar',
+      { comprobanteAsociado: { numero: 12, tipo: 201 } },
+    ],
+  ])('%s: se guarda como vino, sin el dato que falta', async (_name, args, operation, expected) => {
+    writeConfig({ consultarPadron: true });
+    arcaIsDown([operation]);
+
+    const result = await withAndWithout(args);
+
+    expectSameErrorPlusId(result);
+    expect(errorOf(result.with).codigo).toBe('INPUT_VALIDATION_ERROR');
+    expect(unsent()).toMatchObject([{ entrada: expected }]);
+
+    const [{ entrada } = {}] = unsent() as unknown as Array<{ entrada: Record<string, unknown> }>;
+
+    expect(entrada).not.toHaveProperty(operation === 'getPersona_v2' ? 'ivaReceptor' : 'comprobanteAsociado.fecha');
+  });
+});
+
 describe('si no se puede guardar', () => {
   /** En el lugar de la base hay una carpeta: no se puede abrir ni crear, en ningún sistema. */
   const blockDatabase = () => mkdirSync(pendingDatabaseFile(location()), { recursive: true });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en un script sale el error de siempre, sin id, y un aviso', async () => {
+  it('en un script sale el error de siempre, sin id, y un aviso', async () => {
     arcaIsDown(['loginCms']);
     blockDatabase();
 
@@ -356,11 +387,11 @@ describe('si no se puede guardar', () => {
     expectFailed(after);
     expect(errorOf(after)).toMatchObject({ codigo: errorOf(without).codigo, error: errorOf(without).error });
     expect(errorOf(after).detalles ?? {}).not.toHaveProperty('pendiente');
-    expect(plain(after.stderr)).toMatch(NOT_LEFT);
+    expect(JSON.parse(after.stderr)).toEqual(errorOf(after));
+    expect(errorOf(after).sugerencia).toMatch(NOT_LEFT);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un lote en un script: sin ids, y un aviso', async () => {
+  it('un lote en un script: sin ids, y un aviso', async () => {
     arcaIsDown(['loginCms']);
     blockDatabase();
 
@@ -368,11 +399,12 @@ describe('si no se puede guardar', () => {
 
     expect(errorOf(after)).toMatchObject({ codigo: 'BATCH_EMISSION_ERROR', detalles: { sinProcesar: [1, 2] } });
     expect(errorOf(after).detalles?.pendientes ?? []).toEqual([]);
-    expect(plain(after.stderr)).toMatch(NOT_LEFT);
+    expect(JSON.parse(after.stderr)).toEqual(errorOf(after));
+    // Después de la sugerencia de siempre.
+    expect(errorOf(after).sugerencia).toMatch(/^No se emitió ninguno: .+ No quedaron pendientes #1 y #2: /);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en una terminal, después de decir que sí, lo dice', async () => {
+  it('en una terminal, después de decir que sí, lo dice', async () => {
     const asked = inTerminal(YES);
 
     arcaIsDown(['loginCms']);
@@ -401,8 +433,7 @@ describe('un lote', () => {
     return { ...error, result };
   }
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('sin número desde el primero: quedan todos, en orden y como un solo lote', async () => {
+  it('sin número desde el primero: quedan todos, en orden y como un solo lote', async () => {
     arcaIsDown(['FECompUltimoAutorizado']);
 
     const { with: after, without } = await withAndWithout(batchArgs({}, {}, {}));
@@ -416,8 +447,7 @@ describe('un lote', () => {
     expect(new Set(unsent().map(({ lote_id: id }) => id))).toEqual(new Set([expect.stringMatching(/\S/)]));
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('falla la vista previa: quedan todos los válidos, también los que no preguntaban nada a ARCA', async () => {
+  it('falla la vista previa: quedan todos los válidos, también los que no preguntaban nada a ARCA', async () => {
     arcaIsDown(['FEParamGetCotizacion']);
 
     const dollars = { codigoMoneda: 'DOL', mismaMoneda: true };
@@ -429,8 +459,7 @@ describe('un lote', () => {
     expect(arca().count('FECAESolicitar')).toBe(0);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con un error de entrada y ARCA andando no queda ninguno', async () => {
+  it('con un error de entrada y ARCA andando no queda ninguno', async () => {
     const { with: after, without } = await withAndWithout(batchArgs({}, { montoTotal: -5 }));
 
     expect(errorOf(without).codigo).toBe('BATCH_VALIDATION_ERROR');
@@ -442,8 +471,7 @@ describe('un lote', () => {
   const stopsAtThird = () =>
     arca().respond((operation, call) => (operation === 'FECompUltimoAutorizado' && call >= 3 ? CUT : undefined));
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('a mitad de la emisión: quedan los que no se mandaron, y los emitidos se muestran', async () => {
+  it('a mitad de la emisión: quedan los que no se mandaron, y los emitidos se muestran', async () => {
     stopsAtThird();
 
     const { detalles, result } = await leaveBatch(batchArgs({}, {}, {}, {}));
@@ -455,8 +483,7 @@ describe('un lote', () => {
     expect(new Set(unsent().map(({ lote_id: id }) => id)).size).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con uno sin confirmar: quedan los que siguen, y ese no se repite', async () => {
+  it('con uno sin confirmar: quedan los que siguen, y ese no se repite', async () => {
     arca().respond((operation, call) =>
       (operation === 'FECAESolicitar' && call === 2) || operation === 'FECompConsultar' ? CUT : undefined,
     );
@@ -471,8 +498,7 @@ describe('un lote', () => {
     expect(new Set([...uncertain, ...unsent()].map(({ lote_id: id }) => id)).size).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un array de uno también es un lote', async () => {
+  it('un array de uno también es un lote', async () => {
     arcaIsDown(['loginCms']);
 
     const { detalles } = await leaveBatch(batchArgs({}));
@@ -481,8 +507,7 @@ describe('un lote', () => {
     expect(savedTotals()).toEqual([1000]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('los que no pedían emitirse no quedan para mandar', async () => {
+  it('los que no pedían emitirse no quedan para mandar', async () => {
     arcaIsDown(['loginCms']);
 
     const result = await run(...batchArgs({ emitir: true }, { previsualizar: true }), '--json', LEAVE);
@@ -491,8 +516,7 @@ describe('un lote', () => {
     expect(savedTotals()).toEqual([1000]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en una terminal pregunta una vez por los que faltan', async () => {
+  it('en una terminal pregunta una vez por los que faltan', async () => {
     const asked = inTerminal('Sí, dejarlos pendientes');
 
     stopsAtThird();
@@ -505,8 +529,41 @@ describe('un lote', () => {
     expect(seen(result)).toContain('arcli pendientes');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('los sacados en la vista del lote no van', async () => {
+  it('si falta uno solo, la pregunta es la de uno', async () => {
+    const asked = inTerminal(YES);
+
+    stopsAtThird();
+
+    const result = await run(...batchArgs({}, {}, {}), '--emitir');
+
+    expect(asked.map(({ message }) => message)).toEqual([LEAVE_ONE]);
+    expect(savedTotals()).toEqual([3000]);
+    expect(seen(result)).toMatch(/Quedó pendiente en esta computadora el #3 \(\w{8}\)/);
+  });
+
+  it('con uno inválido, el texto dice cuáles quedaron por su lugar en el archivo', async () => {
+    const dollars = { codigoMoneda: 'DOL', mismaMoneda: true };
+
+    arcaIsDown(['FEParamGetCotizacion']);
+
+    const result = await run(...batchArgs({}, dollars, { montoTotal: -5 }, dollars), '--emitir', LEAVE);
+
+    expect(seen(result)).toContain('Quedaron pendientes en esta computadora #1, #2 y #4');
+    expect(savedTotals()).toEqual([1000, 2000, 4000]);
+  });
+
+  it('con uno sin confirmar por una respuesta ilegible, los que siguen no se ofrecen: ARCA contesta', async () => {
+    const asked = inTerminal();
+    const unreadable = soapAnswer('FECAESolicitar', '<FECAESolicitarResult></FECAESolicitarResult>');
+
+    arca().respond((operation) => (operation === 'FECAESolicitar' ? { cuerpo: unreadable, estado: 200 } : undefined));
+
+    expect((await run(...batchArgs({}, {}, {}), '--emitir', LEAVE)).code).toBe(1);
+    expect(asked).toEqual([]);
+    expect(rows().map(({ estado }) => estado)).toEqual(['sin-confirmar']);
+  });
+
+  it('los sacados en la vista del lote no van', async () => {
     const asked = inTerminal('Sí, emitir ahora', 'Sí, dejarlos pendientes');
 
     arcaIsDown(['FECompUltimoAutorizado']);
@@ -517,7 +574,10 @@ describe('un lote', () => {
     expect(unsent().map(({ lote_orden: orden }) => orden)).toEqual([1, 3]);
   });
 
-  it('cortado con Ctrl+C no pregunta nada', async () => {
+  it.each([
+    ['no pregunta nada', []],
+    ['con el flag tampoco guarda', [LEAVE]],
+  ])('cortado con Ctrl+C %s', async (_name, flags) => {
     const asked = inTerminal();
 
     arca().respond((operation) => {
@@ -528,11 +588,28 @@ describe('un lote', () => {
       return undefined;
     });
 
-    const result = await run(...batchArgs({}, {}, {}), '--emitir');
+    const result = await run(...batchArgs({}, {}, {}), '--emitir', ...flags);
 
     expect(result.code).toBe(1);
     expect(arca().count('FECAESolicitar')).toBe(1);
     expect(asked).toEqual([]);
+    expect(unsent()).toEqual([]);
+  });
+
+  it('con Ctrl+C mientras ARCA no contesta y el flag, no guarda nada', async () => {
+    arca().respond((operation, call) => {
+      if (operation !== 'FECompUltimoAutorizado' || call < 2) {
+        return undefined;
+      }
+
+      process.emit('SIGINT', 'SIGINT');
+
+      return CUT;
+    });
+
+    const result = await run(...batchArgs({}, {}, {}), '--emitir', '--json', LEAVE);
+
+    expect(result.code).toBe(1);
     expect(unsent()).toEqual([]);
   });
 });
@@ -553,8 +630,7 @@ describe('después, en arcli pendientes', () => {
     return errorOf(result);
   }
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each<[string, readonly string[], Record<string, unknown>, readonly RegExp[]]>([
+  it.each<[string, readonly string[], Record<string, unknown>, readonly RegExp[]]>([
     [
       'fc a consumidor final',
       FC,
@@ -607,8 +683,7 @@ describe('después, en arcli pendientes', () => {
     }
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('se descarta sin consultar a ARCA', async () => {
+  it('se descarta sin consultar a ARCA', async () => {
     await leave(FC);
 
     const before = arca().requests.length;
@@ -621,8 +696,7 @@ describe('después, en arcli pendientes', () => {
   });
 
   // El error de red trae la solicitud SOAP, con el ticket adentro: `token` y `firma` son los del ARCA falso.
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['fc', FC, 'FECompUltimoAutorizado'],
     ['fe', FE, 'FEXGetLast_CMP'],
   ])('%s: del error quedan el código y el texto, sin el ticket', async (_name, args, operation) => {
@@ -653,8 +727,7 @@ describe('el flag cuando no se iba a emitir', () => {
     expect(arca().requests).toEqual([]);
   }
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['fc', '--revisar', FC],
     ['fc', '--previsualizar', FC],
     ['fe', '--revisar', FE],
@@ -663,16 +736,14 @@ describe('el flag cuando no se iba a emitir', () => {
     expectRejected(await run(...args, flag, LEAVE, '--json'), flag);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['fc', FC],
     ['fe', FE],
   ])('%s: sin terminal y sin nada que pida emitir, también', async (_name, args) => {
     expectRejected(await run(...args, LEAVE, '--json'));
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each<[string, () => readonly string[]]>([
+  it.each<[string, () => readonly string[]]>([
     [
       '`emitirPorDefecto` en la config',
       () => {
@@ -714,19 +785,14 @@ describe('dónde se documenta', () => {
       ...flagsOf(sub),
     ]);
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('lo tiene cada comando que emite', () => {
+  it('lo tiene cada comando que emite', () => {
     const emitting = flagsOf(createProgram()).filter(([, flags]) => flags.includes('--emitir'));
 
     expect(emitting.length).toBeGreaterThan(20);
     expect(emitting.filter(([, flags]) => !flags.includes(LEAVE)).map(([name]) => name)).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(['docs/cli-reference.md', 'docs/input-output.md', 'docs/usar-desde-backend.md', 'llms.txt'])(
-    '%s',
-    (path) => {
-      expect(readFileSync(fileURLToPath(new URL(`../../../../${path}`, import.meta.url)), 'utf8')).toContain(LEAVE);
-    },
-  );
+  it.each(['docs/cli-reference.md', 'docs/input-output.md', 'docs/usar-desde-backend.md', 'llms.txt'])('%s', (path) => {
+    expect(readFileSync(fileURLToPath(new URL(`../../../../${path}`, import.meta.url)), 'utf8')).toContain(LEAVE);
+  });
 });

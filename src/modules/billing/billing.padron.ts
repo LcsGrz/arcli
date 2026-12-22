@@ -42,6 +42,7 @@ function fallBack(
       error,
       { campo: 'cliente', ...(failure && causeDetails(failure.error)) },
       suggestion,
+      failure?.error,
     );
   }
 
@@ -50,7 +51,12 @@ function fallBack(
   if (input.ivaConditionSource === 'missing') {
     const why = rest ? `${reason}. ${rest.replace(/\.$/, '')}` : reason;
 
-    throw new InputValidationError(missingIvaReceiverMessage(why), failure && causeDetails(failure.error));
+    throw new InputValidationError(
+      missingIvaReceiverMessage(why),
+      failure && causeDetails(failure.error),
+      undefined,
+      failure?.error,
+    );
   }
 
   const warning = `${reason}. Se usa el IVA receptor de la config: ${ivaConditionLabel(ivaConditionCode(input.ivaCondition))}.`;

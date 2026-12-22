@@ -193,6 +193,7 @@ const GOODS: Steps = [
   ...LANGUAGE('Español'),
 ];
 const DO_NOT_SAVE = [/Guardamos la actividad/, 'No'] as const;
+const DO_NOT_LEAVE = [/Lo dejamos pendiente/, 'No'] as const;
 /** Los ítems copiados tal cual. */
 const KEEP_ITEMS: Steps = [
   [/^Ítems de .*: modificá o eliminá ítems/, editing({})],
@@ -473,7 +474,7 @@ describe('volver a consultar con ARCA que sigue sin contestar', () => {
 
     stuck.set('getCurrencies', first);
     stuck.set('getActivities', new Error('connect ECONNREFUSED 127.0.0.1:443'));
-    script = createScript(GOODS);
+    script = createScript([...GOODS, DO_NOT_LEAVE]);
 
     await expect(
       runExportFlow(
@@ -483,7 +484,7 @@ describe('volver a consultar con ARCA que sigue sin contestar', () => {
           key: { testing: 'key.pem' },
         }),
       ),
-    ).rejects.toBe(first);
+    ).rejects.toMatchObject({ cause: first, name: 'ReportedError' });
     expect(script.remaining()).toBe(0);
     expect(script.asked.some((message) => STILL_UNREAD.test(message))).toBe(false);
     expect(calls).not.toContain('authorize');
@@ -656,6 +657,7 @@ describe('una tabla obligatoria que no se pudo leer en la vista previa', () => {
         ...TYPED_FOB,
         [BLOCKED, 'Volver a consultar'],
         [BLOCKED, BACK],
+        DO_NOT_LEAVE,
         ...LANGUAGE('Inglés'),
         [BLOCKED, 'Volver a consultar'],
         EMIT,
@@ -687,7 +689,7 @@ describe('una tabla obligatoria que no se pudo leer en la vista previa', () => {
     stuck.set('getIncoterms', new Error('connect ECONNREFUSED 127.0.0.1:443'));
     const typed = answering(answering(GOODS, /^Unidad:/, '1', /^Unidad \(ARCA no devolvió/), /Incoterm/, 'FOB');
 
-    script = createScript(typed);
+    script = createScript([...typed, DO_NOT_LEAVE]);
 
     await expect(
       runExportFlow(
@@ -697,7 +699,7 @@ describe('una tabla obligatoria que no se pudo leer en la vista previa', () => {
           key: { testing: 'key.pem' },
         }),
       ),
-    ).rejects.toBe(first);
+    ).rejects.toMatchObject({ cause: first, name: 'ReportedError' });
     expect(script.remaining()).toBe(0);
     // Al preguntar y en la vista previa: la vista previa llegó a la tabla obligatoria.
     expect([times('getUnits'), times('getIncoterms')]).toEqual([2, 2]);
@@ -708,7 +710,15 @@ describe('una tabla obligatoria que no se pudo leer en la vista previa', () => {
   it('"Volver" avisa que no se emitió nada y vuelve a la última pregunta', async () => {
     failures.set('getIncoterms', timeout());
     await run(
-      [...TYPED_FOB, [BLOCKED, BACK], ...LANGUAGE('Inglés'), [BLOCKED, 'Volver a consultar'], EMIT, DO_NOT_SAVE],
+      [
+        ...TYPED_FOB,
+        [BLOCKED, BACK],
+        DO_NOT_LEAVE,
+        ...LANGUAGE('Inglés'),
+        [BLOCKED, 'Volver a consultar'],
+        EMIT,
+        DO_NOT_SAVE,
+      ],
       runExportFlow,
     );
 

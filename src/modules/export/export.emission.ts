@@ -248,7 +248,9 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
   });
 
   return {
-    ...outcome,
+    // Sin `unsent`: los numeros ya se pidieron en la vista previa, asi que lo unico que habla con ARCA es la llamada que
+    // emite (`unsentAfterExportPreview`).
+    ...('error' in outcome ? { error: outcome.error } : {}),
     results: withLocalRecords(outcome.results, reports, pendingReports).map((result, position) => {
       const answered = outcome.results[position]!;
       const useFailure = useFailures.get(answered);

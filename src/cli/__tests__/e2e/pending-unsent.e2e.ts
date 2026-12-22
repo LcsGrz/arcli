@@ -110,8 +110,7 @@ afterEach(async () => {
 });
 
 describe('con ARCA caída', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['fc', FC, { tipoArca: 11, total: 1000 }],
     ['fe', FE, { receptor: 'ACME LLC', tipoArca: 19, total: 1500 }],
   ])('%s: queda pendiente, otro proceso lo muestra y otro lo descarta', async (_name, args, expected) => {
@@ -145,8 +144,7 @@ describe('con ARCA caída', () => {
 });
 
 describe('ARCA se cae a mitad de un lote', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('quedan los que faltan, en orden, y otro proceso los muestra', async () => {
+  it('quedan los que faltan, en orden, y otro proceso los muestra', async () => {
     writeFileSync(
       file('lote.json'),
       JSON.stringify([1000, 2000, 3000].map((montoTotal) => ({ concepto: 'servicios', montoTotal }))),

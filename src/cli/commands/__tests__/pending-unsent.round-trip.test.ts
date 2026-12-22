@@ -149,29 +149,23 @@ function keepExportInvoice(): void {
 }
 
 describe('cada familia', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(Object.values(VOUCHER_KIND_MAP).map((kind) => [kind.shortcut, kind] as const))(
-    '%s',
-    async (_name, kind) => {
-      writeConfig(CONFIG);
-      keepAssociated(kind.isElectronicCredit, kind.letter);
+  it.each(Object.values(VOUCHER_KIND_MAP).map((kind) => [kind.shortcut, kind] as const))('%s', async (_name, kind) => {
+    writeConfig(CONFIG);
+    keepAssociated(kind.isElectronicCredit, kind.letter);
 
-      // Las notas FCE no salen sin la fecha del asociado, que con ARCA caída no se puede consultar: va escrita.
-      const associatedDate =
-        kind.isElectronicCredit && kind.family.startsWith('nota') ? ['--afecha', '05/11/2026'] : [];
+    // Las notas FCE no salen sin la fecha del asociado, que con ARCA caída no se puede consultar: va escrita.
+    const associatedDate = kind.isElectronicCredit && kind.family.startsWith('nota') ? ['--afecha', '05/11/2026'] : [];
 
-      await expectRoundTrip([...argsForKind(kind, CLIENT_CUIT), ...associatedDate], {
-        // Una FCE no puede vencer antes del día en que se manda (10164): sin vencimiento escrito, se corre.
-        onReload: (request) =>
-          kind.isElectronicCredit && kind.family.startsWith('factura')
-            ? request.replace('<FchVtoPago>20261118<', '<FchVtoPago>20261120<')
-            : request,
-      });
-    },
-  );
+    await expectRoundTrip([...argsForKind(kind, CLIENT_CUIT), ...associatedDate], {
+      // Una FCE no puede vencer antes del día en que se manda (10164): sin vencimiento escrito, se corre.
+      onReload: (request) =>
+        kind.isElectronicCredit && kind.family.startsWith('factura')
+          ? request.replace('<FchVtoPago>20261118<', '<FchVtoPago>20261120<')
+          : request,
+    });
+  });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(EXPORT_VOUCHER_KINDS.map((kind) => [kind.shortcut, kind] as const))('%s', async (shortcut, kind) => {
+  it.each(EXPORT_VOUCHER_KINDS.map((kind) => [kind.shortcut, kind] as const))('%s', async (shortcut, kind) => {
     writeConfig(CONFIG);
     keepExportInvoice();
 
@@ -180,8 +174,7 @@ describe('cada familia', () => {
 });
 
 describe('con más datos', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('la fecha queda fija en la de ese día, también sin escribirla', async () => {
+  it('la fecha queda fija en la de ese día, también sin escribirla', async () => {
     writeConfig(CONFIG);
 
     expect(await expectRoundTrip(FC)).toMatchObject({
@@ -189,8 +182,7 @@ describe('con más datos', () => {
     });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each<[string, readonly string[], readonly string[]]>([
+  it.each<[string, readonly string[], readonly string[]]>([
     ['fc en dólares con la cotización oficial', [...FC, '--moneda', 'DOL'], ['FEParamGetCotizacion']],
     ['fc en dólares, misma moneda', [...FC, '--moneda', 'DOL', '--misma-moneda'], ['FEParamGetCotizacion']],
   ])('%s: la que no se pudo consultar no se inventa', async (_name, args, down) => {
@@ -199,8 +191,7 @@ describe('con más datos', () => {
     expect(await expectRoundTrip(args, { down })).not.toHaveProperty('cotizacionMoneda');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('una cotización escrita queda', async () => {
+  it('una cotización escrita queda', async () => {
     writeConfig(CONFIG);
 
     expect(await expectRoundTrip([...FC, '--moneda', 'DOL', '--cm', '1400,5'])).toMatchObject({
@@ -208,8 +199,7 @@ describe('con más datos', () => {
     });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('una E con varios datos y sin el número ni el Id, que no se pudieron pedir', async () => {
+  it('una E con varios datos y sin el número ni el Id, que no se pudieron pedir', async () => {
     writeConfig(CONFIG);
 
     const entrada = await expectRoundTrip([
@@ -222,8 +212,7 @@ describe('con más datos', () => {
     expect(entrada).not.toHaveProperty('idSolicitud');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('lo que solo va en el PDF', async () => {
+  it('lo que solo va en el PDF', async () => {
     writeConfig(CONFIG);
 
     expect(
@@ -234,8 +223,7 @@ describe('con más datos', () => {
     ).toMatchObject({ descripcion: 'Clases', receptorDomicilio: 'Calle 1', receptorNombre: 'Ana Ficticia' });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con --cliente quedan sus datos, aunque después cambie', async () => {
+  it('con --cliente quedan sus datos, aunque después cambie', async () => {
     const mustRun = async (...args: readonly string[]) => {
       const { code, stderr } = await run(...args);
 

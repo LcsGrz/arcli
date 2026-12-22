@@ -71,6 +71,8 @@ export function openLocalVoucherRecords(
 
 export interface LocalPendings {
   readonly store: PendingStore;
+  /** Los avisos de `writeNotices`, para decirlos de otra forma: ya no los escribe. */
+  readonly takeNotices: () => readonly LocalSaveNotice[];
   /** Si la base estaba dañada y se empezó otra vacía, lo avisa en stderr (después del JSON). Sin nada que avisar, nada. */
   readonly writeNotices: () => Promise<void>;
 }
@@ -96,6 +98,7 @@ export function openLocalPendings(runtime: {
       responsive: true,
       version: CLI_VERSION,
     }),
+    takeNotices: () => notices.splice(0),
     writeNotices: () => writeLocalDataNoticesAfterJson(notices.splice(0)),
   };
 }
