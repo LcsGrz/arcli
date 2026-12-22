@@ -911,7 +911,7 @@ describe('pdf generar: la E y sus notas', () => {
     });
 
     it('sin lo guardado, avisa cada texto con la opción para pasarlo, y con la opción ya no', async () => {
-      const original = await emit('fe', [...LODZ, '--forma-pago', 'Przelew – 30 dni']);
+      const original = await emit('fe', [...LODZ, '--forma-pago', 'Przelew € 30 dni']);
 
       otherComputer();
 
@@ -921,8 +921,8 @@ describe('pdf generar: la E y sus notas', () => {
         const notices = noticesOf(json);
 
         expect(json).toMatchObject({ origen });
-        expect(data.receptor.razonSocial).toBe('¿ód¿ O¿Neill');
-        expect(notices).toMatch(/nombre.*"¿ód¿ O¿Neill".*--receptor-nombre/);
+        expect(data.receptor.razonSocial).toBe('¿ód¿ O&#39;Neill');
+        expect(notices).toMatch(/nombre.*"¿ód¿ O'Neill".*--receptor-nombre/);
         expect(notices).toMatch(/domicilio.*--receptor-domicilio/);
         expect(notices).toMatch(/descripción.*"Us¿uga".*--descripcion/);
         expect(notices).toMatch(/forma de pago.*"Przelew ¿ 30 dni"/);
@@ -1042,15 +1042,15 @@ describe('pdf generar: la E y sus notas', () => {
     });
 
     it('con el nombre ya reemplazado por el de ARCA, avisa', async () => {
-      await emittedBefore({ receptorNombre: '¿ód¿ O¿Neill' });
+      await emittedBefore({ receptorNombre: "¿ód¿ O'Neill" });
 
       for (const origen of ['arca', 'local']) {
         const { data, json } = await regenerate('fe', '42');
 
         expect(json).toMatchObject({ origen });
-        expect(data.receptor.razonSocial).toBe('¿ód¿ O¿Neill');
+        expect(data.receptor.razonSocial).toBe('¿ód¿ O&#39;Neill');
         expect(json.avisos).toHaveLength(1);
-        expect(noticesOf(json)).toMatch(/nombre.*"¿ód¿ O¿Neill".*--receptor-nombre/);
+        expect(noticesOf(json)).toMatch(/nombre.*"¿ód¿ O'Neill".*--receptor-nombre/);
       }
     });
 
@@ -1065,8 +1065,8 @@ describe('pdf generar: la E y sus notas', () => {
       expect(data).toMatchObject({
         destinoComprobante: '212',
         divisa: 'USD',
-        formaPago: 'Przelew – 30 dni',
-        receptor: { razonSocial: 'Łódź O’Neill' },
+        formaPago: 'Przelew - 30 dni',
+        receptor: { razonSocial: 'Łódź O&#39;Neill' },
       });
       expect(json.avisos).toHaveLength(1);
       expect(noticesOf(json)).toMatch(/No se pudo leer de ARCA.*país de destino.*moneda/);

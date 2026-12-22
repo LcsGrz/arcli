@@ -810,6 +810,8 @@ Antes de armar la nota, ARCLI consulta el asociado en ARCA (`FEXGetCMP`) y toma 
 arcli nce --item "Ajuste de precio|1|500" --ar 1
 ```
 
+Los textos (nombre, domicilio, ID impositivo, incoterm y forma de pago) salen primero de lo guardado en esta computadora, porque ARCA cambia por `¿` las letras que no guarda. Si el asociado no está guardado, van los de ARCA y, si traen `¿`, un aviso dice cuáles y con qué flag corregirlos.
+
 En bienes y otros (`--tipo-expo 1` o `4`) el asociado es opcional, por ejemplo para un descuento por volumen sobre varias facturas: sin `--ar` la nota no hereda nada y cliente, domicilio, país de destino y lo demás van por flag, como en `fe`. Se emite solo por comando: el asistente siempre pide el asociado. En servicios, ARCA lo exige (error 2047).
 
 ```bash

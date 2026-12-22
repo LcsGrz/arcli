@@ -188,6 +188,30 @@ describe('runExportFlow', () => {
     }
   });
 
+  it('cambia los signos tipográficos y avisa de las letras que ARCA no guarda, sin frenar', async () => {
+    script = createScript([
+      [/cliente del exterior/, 'Łódź O’Neill'],
+      [/Domicilio/, '123 Main St'],
+      [/País de destino/, 'estados unidos'],
+      [/ID impositivo/, '12-3456789'],
+      [/Qué exportás/, 'Servicios'],
+      [/Moneda del comprobante/, 'Dólares'],
+      [/Cómo te pagan/, 'En dólares'],
+      ...singleExportItem('1.500', 'Consultoría de software'),
+      [/Forma de pago/, 'Transferencia Internacional'],
+      [/Actividad de WSFEX/, '620100'],
+      [/Fecha de pago/, ''],
+      [/Agregamos algún opcional/, []],
+      [/Emitimos la factura de exportación E en testing/, 'Sí, emitir ahora'],
+      [/Guardamos la actividad 620100/, 'No'],
+    ]);
+
+    await runExportFlow(createSession());
+
+    expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ Cliente: "Łódź O'Neill" }));
+    expect(printed().replace(/[│┃╏\s]+/g, ' ')).toContain('"Ł" y "ź" en el nombre del receptor.');
+  });
+
   it('emite una E de servicios en dólares y ofrece guardar la actividad escrita a mano', async () => {
     script = createScript([
       [/cliente del exterior/, 'ACME LLC'],

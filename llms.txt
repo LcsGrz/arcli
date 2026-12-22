@@ -186,12 +186,17 @@ arcli fe -m 1500 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St"
 - PDF: `factura-e_<pv>-<numero>.pdf`, con el diseño de exportación (divisa, destino, forma y fecha de
   pago, incoterm, leyenda de IVA exento).
 
+- Textos de la E y sus notas: ARCA los guarda en Latin-1 y cambia por `¿` lo demás. ARCLI manda los signos
+  tipográficos como los simples (`’` por `'`, `–` por `-`, comillas y espacios especiales; así salen en
+  `solicitud`) y las tildes compuestas. Las demás letras van igual y `avisos` dice cuáles y en qué dato; no frena.
+
 ### Notas de crédito y débito E
 
 `arcli nce` (`nota-credito e`, tipo 21) y `arcli nde` (`nota-debito e`, tipo 20) ajustan una E ya emitida.
 Mismos flags que `fe` más el asociado; cliente, domicilio, destino, CUIT del país, tipo de exportación,
 moneda, cotización, idioma, incoterm, forma de pago y actividad salen del asociado (consultado en ARCA con
-`FEXGetCMP`) si no vienen por flag.
+`FEXGetCMP`) si no vienen por flag. Los textos salen primero de lo guardado en esta computadora (mismo CAE); si
+no está y ARCA los trae con `¿`, `avisos` dice cuáles y con qué flag corregirlos.
 
 ```bash
 arcli nce -m 500 --ar 1 --apv 4 --previsualizar --json

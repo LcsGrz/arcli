@@ -3,9 +3,10 @@ import { errorPanel, noticePanel, sheetPanel } from '../../ui/components';
 import { pathLink, renderKeyValueRows, resolveKeyValueLabelWidth, supportsHyperlinks } from '../../ui/primitives';
 import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
 import { formatSaleCondition } from '../billing/sale-condition';
+import { type ExportFreeText, exportFreeTextName, type ExportFreeTextValue } from '../export/export.free-texts';
 import type { ExportPrintedNames } from '../export/export.types';
 
-import type { DoubtfulExportText, ExportPdfText, IssuedExportPdf } from './issued-export-pdf';
+import type { IssuedExportPdf } from './issued-export-pdf';
 import type { IssuedPdf, MissingPdfData } from './issued-pdf';
 import type { PdfOutcome } from './pdf.types';
 
@@ -76,17 +77,6 @@ export function describeIssuedPdf(
 export const DOUBTFUL_TEXTS_REASON =
   'ARCA cambia por "¿" algunas letras que no guarda. Fijate en lo que sigue: si falta alguna, escribilo de nuevo. Enter deja lo que está.';
 
-const EXPORT_TEXT_NAMES: Readonly<Record<ExportPdfText, string>> = {
-  clientAddress: 'el domicilio del receptor',
-  clientName: 'el nombre del receptor',
-  clientTaxId: 'el ID impositivo del receptor',
-  commercialObservations: 'las observaciones comerciales',
-  incotermDescription: 'la descripción del incoterm',
-  item: 'la descripción del ítem',
-  observations: 'las observaciones',
-  paymentTerms: 'la forma de pago',
-};
-
 const PRINTED_NAMES: Readonly<Record<keyof ExportPrintedNames, string>> = {
   associatedDate: 'la fecha del comprobante asociado',
   country: 'el nombre del país de destino',
@@ -96,22 +86,21 @@ const PRINTED_NAMES: Readonly<Record<keyof ExportPrintedNames, string>> = {
 };
 
 /** Las opciones para pasar un texto; los demás no tienen. */
-const EXPORT_TEXT_OPTIONS: Readonly<Partial<Record<ExportPdfText, string>>> = {
+const EXPORT_TEXT_OPTIONS: Readonly<Partial<Record<ExportFreeText, string>>> = {
   clientAddress: '--receptor-domicilio',
   clientName: '--receptor-nombre',
   item: '--descripcion',
 };
 
-function describeDoubtfulText(text: DoubtfulExportText, { namesOptions }: PdfNoticeOptions): string {
+function describeDoubtfulText(text: ExportFreeTextValue, { namesOptions }: PdfNoticeOptions): string {
   // Con varios ítems no hay opción: `--descripcion` cambia uno solo.
   const several = text.item !== undefined && !text.item.only;
-  const name = `${EXPORT_TEXT_NAMES[text.field]}${several ? ` ${text.item?.position}` : ''}`;
   const option = several ? undefined : EXPORT_TEXT_OPTIONS[text.field];
   const hint = option
     ? `Si falta alguna, pasá el texto correcto con \`${option}\`.`
     : 'No hay una opción para corregirlo.';
 
-  const notice = `ARCA puede haber cambiado letras por "¿" en ${name}: el PDF dice "${text.value}".`;
+  const notice = `ARCA puede haber cambiado letras por "¿" en ${exportFreeTextName(text)}: el PDF dice "${text.value}".`;
 
   return namesOptions ? `${notice} ${hint}` : notice;
 }

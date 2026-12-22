@@ -278,6 +278,39 @@ describe('matchVoucher en la E', () => {
       expect(await against({ Cliente: 'ACME &amp; LLC' })).toEqual(outcome('dudoso', 'client'));
     });
 
+    describe('las letras que ARCA cambia por ¿ (testing, 22/12/2026)', () => {
+      const [item] = sent.Items.Item;
+      const written = {
+        ...sent,
+        Cliente: 'Łódź Жук 🙂',
+        Domicilio_cliente: 'ul. Świętego 5',
+        Forma_pago: 'Akredytywa ł',
+        Id_impositivo: 'PLŁ1',
+        Items: { Item: [{ ...item!, Pro_codigo: 'Ż1', Pro_ds: 'Usługa' }] },
+      };
+      const stored = {
+        ...exportRow(written),
+        Cliente: '¿ód¿ ¿¿¿ ¿¿',
+        Domicilio_cliente: 'ul. ¿wi¿tego 5',
+        Forma_pago: 'Akredytywa ¿',
+        Id_impositivo: 'PL¿1',
+        Items: { Item: [{ ...item!, Pro_codigo: '¿1', Pro_ds: 'Us¿uga' }] },
+      };
+
+      it('es propia si lo demás coincide', async () => {
+        expect(await matchExport(written, stored)).toEqual(outcome('propio'));
+      });
+
+      it.each([
+        ['otra letra del nombre', { Cliente: '¿ód¿ ¿¿¿ ¿' }, 'client'],
+        ['un ¿ en una letra que ARCA sí guarda', { Domicilio_cliente: 'ul. ¿wi¿tego ¿' }, 'clientAddress'],
+        ['el ítem', { Items: { Item: [{ ...item!, Pro_codigo: '¿1', Pro_ds: 'Us¿ugi' }] } }, 'items'],
+        ['la fecha', { Fecha_cbte: '20261107' }, 'date'],
+      ] as const)('es dudosa si además difiere %s', async (_name, changes, field) => {
+        expect(await matchExport(written, { ...stored, ...changes })).toEqual(outcome('dudoso', field));
+      });
+    });
+
     it('con el nombre alterado y sin Id informado es dudoso', async () => {
       expect(await against({ Cliente: 'ACME ?LC', Id: 0 })).toEqual({
         differences: ['client'],
