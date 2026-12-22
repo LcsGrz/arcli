@@ -432,11 +432,12 @@ globalThis.setTimeout = Object.assign(
     const results = await Promise.all(runs.map(({ outcome }) => outcome));
 
     expect(server.count(family.emission) - sentBefore, 'envíos').toBe(1);
-    expect(results.toSorted((a, b) => Number(a.code) - Number(b.code))).toEqual([
-      { code: 0, outcomes: ['emitido'] },
-      // Según cuándo lo mire, todavía se está mandando o ya salió.
-      { code: expect.any(Number) as number, outcomes: [expect.stringMatching(/^(otro-arcli-lo-emite|ya-emitido)$/)] },
-    ]);
+    // Gana cualquiera de los dos. El otro, según cuándo lo mire: todavía se está mandando (sale con 1) o ya salió (con 0).
+    expect(results.filter(({ outcomes }) => outcomes[0] === 'emitido')).toEqual([{ code: 0, outcomes: ['emitido'] }]);
+    expect([
+      { code: 1, outcomes: ['otro-arcli-lo-emite'] },
+      { code: 0, outcomes: ['ya-emitido'] },
+    ]).toContainEqual(results.find(({ outcomes }) => outcomes[0] !== 'emitido'));
     expectIssuedOnce();
   });
 
