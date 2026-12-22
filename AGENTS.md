@@ -48,6 +48,8 @@ Antes de dar por terminado un cambio: `bun run typecheck`, `bun run lint` y `bun
 
 ## Convenciones de código
 
+Mantené criterio propio: verificá siempre por tu cuenta y no asumas como correctas las respuestas o el código generado por otros agentes.
+
 Cómo se decide (reutilizar antes de escribir, cuándo abstraer, cuánto control lleva cada cambio y cuándo está terminado): [docs/estandares.md](docs/estandares.md).
 
 - Validar explícitamente toda entrada del usuario.

@@ -23,6 +23,9 @@ La base es `dev`. Solo para un hotfix (un arreglo que ya se mergeó a `main`, ve
 
 - `bun run build && ARCLI_ARCA_PV_E=<pv de la E> bun run test:arca` pasa contra ARCA testing, desde `<base>` actualizada (ver [Contra ARCA testing](../../../docs/development.md#contra-arca-testing)). Usa el certificado de testing de la config y nunca producción; puede emitir comprobantes de prueba. Si falla, frená y mostrale al usuario qué caso falló: un "ARCA aprobó" es una regla local más estricta que ARCA y un código distinto es un manual que cambió, y en los dos casos decide el usuario antes de la release.
 
+- `npm view @arcli/pdf version` contesta. Si da 404, frená: la primera versión la publica a mano el usuario (ver [Los dos paquetes en npm](../../../docs/development.md#los-dos-paquetes-en-npm)). Si la publicó recién, el CI tiene 2 días para publicar la siguiente: en esta release sube su versión aunque no haya cambiado.
+- `git diff --stat vANTERIOR..origin/<base> -- packages/pdf/src packages/pdf/package.json`: si hay cambios y su versión es la que ya está en npm, hay que subirla en el paso 3.
+
 **Listo cuando:** sabés qué PRs entran (los `#N` de `git log --oneline --no-merges vANTERIOR..origin/<base>`), tenés las entradas de "Sin publicar" y `bun run test:arca` está en verde.
 
 ## 2. Versión
@@ -33,7 +36,7 @@ Elegí patch, minor o major con la regla de versionado de `docs/development.md`,
 
 ## 3. Rama y cambios
 
-Creá `release/vX.Y.Z` desde `origin/<base>` y tocá exactamente tres archivos:
+Creá `release/vX.Y.Z` desde `origin/<base>` y tocá exactamente tres archivos (y, si sube `@arcli/pdf`, los suyos):
 
 - `CHANGELOG.md`:
   - Renombrá las entradas a `## [X.Y.Z] - AAAA-MM-DD` (fecha de hoy, con ` · Nombre` si es una X.Y.0 o X.0.0 con funciones nuevas) y dejá arriba un `## [Sin publicar]` vacío.
@@ -41,12 +44,13 @@ Creá `release/vX.Y.Z` desde `origin/<base>` y tocá exactamente tres archivos:
   - Al final: `[Sin publicar]` compara `vX.Y.Z...HEAD` y se suma `[X.Y.Z]: .../compare/vANTERIOR...vX.Y.Z`.
 - `package.json`: `"version"`.
 - `src/cli/version.ts`: `CLI_VERSION`. Un test verifica que coincida con `package.json`.
+- Solo si sube `@arcli/pdf`: `version` en `packages/pdf/package.json`, la misma en `dependencies` de la raíz, y `bun install` para `bun.lock`.
 
 Después corré `bun run lint && bun run open-source:check` (lo mismo que el CI: typecheck, tests, build, e2e y `pack:check`), y `node dist/cli/index.js --version` tiene que imprimir `X.Y.Z`. Anotá cuántos tests pasaron.
 
 **Mutation testing (minor y major, no en los parches):** `node scripts/agent/stryker.mjs` muta lo cambiado en `src/` desde el último tag, con la config real aislada. Nunca `npx stryker` directo. Tarda horas (la de la 2.7, solo sobre lo nuevo: más de 6.000 mutantes): corrélo en segundo plano y apenas empieza la release; usa 8 procesos por defecto (`--concurrencia <n>` para cambiarlo). No bloquea la release: mostrale al usuario el puntaje de lo cambiado y los mutantes que sobrevivieron en lógica (no en textos ni en vista previa), y que decida si se arreglan antes o quedan como ticket. Si el script sale con 3, la config real cambió: frená y avisá.
 
-**Listo cuando:** el diff toca solo esos tres archivos, todo pasa, la versión compilada es `X.Y.Z` y, si es minor o major, el usuario vio el resultado de Stryker.
+**Listo cuando:** el diff toca solo esos archivos, todo pasa, la versión compilada es `X.Y.Z` y, si es minor o major, el usuario vio el resultado de Stryker.
 
 ## 4. Gate 1: commit, push y PR
 
@@ -86,11 +90,11 @@ Pedí el ok una sola vez, con las notas a la vista: crear la release dispara la 
 1. Notas: el cuerpo de la sección `[X.Y.Z]` del CHANGELOG, sin la línea `## [X.Y.Z] - fecha`. Guardalo en un archivo del scratchpad.
 2. `gh release create vX.Y.Z --target main --title "vX.Y.Z · Nombre" --notes-file <archivo>`, con el nombre de la versión del título del CHANGELOG; sin nombre (un patch), `--title vX.Y.Z`. El commit y el título del PR siguen siendo `vX.Y.Z`. Esto crea también el tag y dispara el workflow `Release`, que publica en npm.
 3. Buscá el run con `gh run list --workflow release.yml --limit 1` y seguilo con `gh run watch <id> --exit-status`. Cuando `build` termina, `publish` espera la aprobación del environment `npm`: avisale al usuario que la apruebe en Actions ("Review deployments"). No la apruebes vos.
-4. Confirmá con `npm view arcli version`, que tiene que devolver `X.Y.Z`. Puede tardar unos minutos en propagarse.
+4. Confirmá con `npm view arcli version`, que tiene que devolver `X.Y.Z`, y con `npm view @arcli/pdf version`, que tiene que ser la de `packages/pdf/package.json`. Puede tardar unos minutos en propagarse.
 
 Si el workflow falla, mostrá el log (`gh run view <id> --log-failed`) y frená. La salida es arreglar la causa y usar "Re-run jobs" en Actions sobre el mismo tag; el tag y la release se borran solo si el usuario lo pide.
 
-**Listo cuando:** la release de GitHub `vX.Y.Z` existe, el run de Release terminó en verde y npm sirve `X.Y.Z`.
+**Listo cuando:** la release de GitHub `vX.Y.Z` existe, el run de Release terminó en verde y npm sirve `X.Y.Z` y su `@arcli/pdf`.
 
 ## 7. Gate 4: `main` vuelve a `dev`
 
