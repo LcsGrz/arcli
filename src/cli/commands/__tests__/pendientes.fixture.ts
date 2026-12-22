@@ -334,8 +334,11 @@ export function answering(answer: boolean | Error, during: () => Promise<unknown
   });
 }
 
-/** Registra los hooks: carpeta de config, ARCA falso, reloj quieto y sin terminal, por test. */
-export function usePendingCommands(): void {
+/**
+ * Registra los hooks: carpeta de config, ARCA falso, reloj quieto y sin terminal, por test. Al terminar comprueba que no
+ * se mandó ningún comprobante, salvo en los tests que emiten (`emits`).
+ */
+export function usePendingCommands({ emits = false }: { readonly emits?: boolean } = {}): void {
   const originalTty = [process.stdin.isTTY, process.stdout.isTTY] as const;
 
   beforeEach(async () => {
@@ -377,6 +380,9 @@ export function usePendingCommands(): void {
     await server.stop();
     await removeFolder(directory);
     expect(server.blocked, 'algo intentó salir a la red').toEqual([]);
-    expect(server.count('FECAESolicitar') + server.count('FEXAuthorize'), 'nunca se manda de nuevo').toBe(0);
+
+    if (!emits) {
+      expect(server.count('FECAESolicitar') + server.count('FEXAuthorize'), 'nunca se manda de nuevo').toBe(0);
+    }
   });
 }

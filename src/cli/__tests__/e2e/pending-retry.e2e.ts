@@ -3,9 +3,11 @@ import { once } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { VERIFY_RECHECK_MS } from '../../../modules/pending/pending-times';
 import { type ArcaLedger, LAST_NUMBER } from '../../../testing/arca-ledger';
 import { writeArcaPreload } from '../../../testing/arca-preload';
 import { type ArcaBehavior, type ArcaServer, PROXY_VARIABLES, startArcaServer } from '../../../testing/arca-server';
@@ -14,8 +16,9 @@ import { removeFolder } from '../../../testing/remove-folder';
 
 /**
  * El reintento con procesos de verdad, contra el ARCA falso que numera como el de verdad: `arcli` muere esperando a ARCA
- * y después lo reintentan otros procesos, que también mueren o corren a la vez. Todavía no hay comando: cada proceso
- * llama a `retryPendings` del `dist/`. Los demás casos, en pending-retry.test.ts y pending-retry.crash.test.ts.
+ * y después lo reintentan otros procesos, que también mueren o corren a la vez. Primero el motor solo: cada proceso llama a
+ * `retryPendings` del `dist/`. Al final, `arcli pendientes reintentar`. Los demás casos, en pending-retry.test.ts,
+ * pending-retry.crash.test.ts y pendientes.reintentar.test.ts.
  */
 const CLI = resolve('dist/cli/index.js');
 const CUIT = '20111111112';
@@ -25,13 +28,19 @@ const LATER_MIN = 6;
 const NEXT = LAST_NUMBER + 1;
 
 const FAMILIES = [
-  { args: ['fc', '-m', '1000', '--cs', '--cfinal', '--emitir', '--json'], emission: 'FECAESolicitar', name: 'fc' },
+  {
+    args: ['fc', '-m', '1000', '--cs', '--cfinal', '--emitir', '--json'],
+    emission: 'FECAESolicitar',
+    lastNumber: 'FECompUltimoAutorizado',
+    name: 'fc',
+  },
   {
     args: [
       ...['fe', '--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212'],
       ...['--item', 'Consultoría|1|1500', '--moneda', 'PES', '--emitir', '--json'],
     ],
     emission: 'FEXAuthorize',
+    lastNumber: 'FEXGetLast_CMP',
     name: 'fe',
   },
 ] as const;
@@ -196,7 +205,7 @@ async function emitAndDie({ args, emission }: (typeof FAMILIES)[number]): Promis
   ]);
   child.kill('SIGKILL');
   await closed;
-  expect(rows()).toMatchObject([{ estado: 'enviando', numero: NEXT }]);
+  expect(rows().at(-1)).toMatchObject({ estado: 'enviando', numero: NEXT });
 }
 
 /** Una sola autorización en ARCA, y la fila cerrada con ese CAE. */
@@ -323,4 +332,173 @@ describe.each(FAMILIES)('$name: la primera emisión murió esperando a ARCA', (f
       expect(outcomes).toEqual([outcome]);
     },
   );
+});
+
+describe('arcli pendientes reintentar', () => {
+  /** Entre señales que cuentan por separado (`REPEATED_SIGNAL_MS`). */
+  const SIGNAL_MS = 700;
+
+  interface RetryJson {
+    readonly resultados: ReadonlyArray<{ readonly motivo: string | null; readonly resultado: string }>;
+  }
+
+  /** El comando, con el reloj `LATER_MIN` adelante y sin esperar de verdad para volver a mirar un número libre. */
+  function startCommand(...args: readonly string[]) {
+    writeFileSync(
+      file('reloj.mjs'),
+      `const { Date: RealDate, setTimeout: wait } = globalThis;
+const now = () => RealDate.now() + ${LATER_MIN * 60_000};
+
+globalThis.Date = class extends RealDate {
+  constructor(...parts) {
+    super(...(parts.length > 0 ? parts : [now()]));
+  }
+
+  static now() {
+    return now();
+  }
+};
+globalThis.setTimeout = Object.assign(
+  (callback, ms, ...rest) => wait(callback, ms === ${VERIFY_RECHECK_MS} ? 0 : ms, ...rest),
+  wait,
+);
+`,
+    );
+
+    const { child, closed } = launch([
+      ...['--import', pathToFileURL(file('reloj.mjs')).href],
+      ...[CLI, 'pendientes', 'reintentar', '--json', ...args],
+    ]);
+    const outcome = closed.then(({ code, stderr, stdout }) => {
+      expect(stderr, 'falta el comando').not.toMatch(/comando desconocido|sobran argumentos|opción desconocida/);
+
+      const { resultados } = JSON.parse(stdout) as RetryJson;
+
+      return { code, outcomes: resultados.map(({ motivo, resultado }) => motivo ?? resultado) };
+    });
+
+    // Quien espera otra cosa antes se entera por ahí.
+    outcome.catch(() => undefined);
+
+    return { child, closed, outcome };
+  }
+
+  /** ARCA contesta la próxima emisión recién con `answer`. `received`, cuando le llegó. */
+  function holdNext(emission: string) {
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((done) => {
+      answer = done;
+    });
+
+    return { answer, received: answerNext(emission, { demora: answered }) };
+  }
+
+  /** Espera `step`; si el proceso termina antes, el error es el suyo. */
+  const before = (step: Promise<unknown>, { outcome }: ReturnType<typeof startCommand>) =>
+    Promise.race([
+      step,
+      outcome.then(({ outcomes }) => {
+        throw new Error(`Terminó antes: ${outcomes.join(', ')}`);
+      }),
+    ]);
+
+  // Tests primero: pasa a it() al implementarlo.
+  it.fails.each(FAMILIES)('$name: dos a la vez dan una sola autorización, y el otro lo dice', async (family) => {
+    await emitAndDie(family);
+
+    const sentBefore = server.count(family.emission);
+    const askedBefore = server.count(family.lastNumber);
+    let bothAsked: () => void = () => undefined;
+    const asked = new Promise<void>((done) => {
+      bothAsked = done;
+    });
+
+    // Los dos vieron el número libre y están por mandarlo: recién ahí ARCA les contesta el último autorizado.
+    server.respond((operation, call) => {
+      if (operation !== family.lastNumber) {
+        return undefined;
+      }
+
+      if (call >= askedBefore + 2) {
+        bothAsked();
+      }
+
+      return { demora: asked };
+    });
+
+    const runs = [startCommand('--emitir'), startCommand('--emitir')];
+
+    await before(before(asked, runs[0]!), runs[1]!);
+
+    const results = await Promise.all(runs.map(({ outcome }) => outcome));
+
+    expect(server.count(family.emission) - sentBefore, 'envíos').toBe(1);
+    expect(results.toSorted((a, b) => Number(a.code) - Number(b.code))).toEqual([
+      { code: 0, outcomes: ['emitido'] },
+      // Según cuándo lo mire, todavía se está mandando o ya salió.
+      { code: expect.any(Number) as number, outcomes: [expect.stringMatching(/^(otro-arcli-lo-emite|ya-emitido)$/)] },
+    ]);
+    expectIssuedOnce();
+  });
+
+  // Tests primero: pasa a it() al implementarlo.
+  it.fails.each(FAMILIES)('$name: sin terminal y sin --emitir no manda nada', async (family) => {
+    await emitAndDie(family);
+
+    const sentBefore = server.count(family.emission);
+    const { code, outcomes } = await startCommand().outcome;
+
+    expect(outcomes).toHaveLength(1);
+    expect(code).toBe(1);
+    expect(server.count(family.emission)).toBe(sentBefore);
+    expect(ledger.authorizations).toEqual([]);
+  });
+
+  // En Windows `child.kill` mata sin avisar.
+  describe.skipIf(process.platform === 'win32')('Ctrl+C esperando a ARCA', () => {
+    // Tests primero: pasa a it() al implementarlo.
+    it.fails('con uno espera ese comprobante, no manda los que siguen y dice cómo quedó cada uno', async () => {
+      const [fc, fe] = FAMILIES;
+
+      await emitAndDie(fc);
+      await emitAndDie(fe);
+
+      const { answer, received } = holdNext(fc.emission);
+      const sentBefore = server.count(fe.emission);
+      const retrying = startCommand('--emitir');
+
+      await before(received, retrying);
+      retrying.child.kill('SIGINT');
+      await pause(SIGNAL_MS);
+      answer();
+
+      expect(await retrying.outcome).toEqual({ code: 1, outcomes: ['emitido', 'cancelado'] });
+      expect(server.count(fe.emission)).toBe(sentBefore);
+      expect(ledger.authorizations).toMatchObject([{ number: NEXT, type: 11 }]);
+      expect(rows().map(({ estado }) => estado)).toEqual(['emitido', 'sin-confirmar']);
+    });
+
+    // Tests primero: pasa a it() al implementarlo.
+    it.fails('con dos deja de esperar, y sigue sin confirmar con su número', async () => {
+      const [fc] = FAMILIES;
+
+      await emitAndDie(fc);
+
+      const received = answerNext(fc.emission, 'cuelga');
+      const retrying = startCommand('--emitir');
+
+      await before(received, retrying);
+      retrying.child.kill('SIGINT');
+      await pause(SIGNAL_MS);
+      retrying.child.kill('SIGINT');
+
+      const cutAt = performance.now();
+
+      await retrying.closed;
+
+      expect(performance.now() - cutAt).toBeLessThan(5000);
+      expect(rows()).toMatchObject([{ estado: 'sin-confirmar', numero: NEXT }]);
+      expect(ledger.authorizations).toEqual([]);
+    });
+  });
 });
