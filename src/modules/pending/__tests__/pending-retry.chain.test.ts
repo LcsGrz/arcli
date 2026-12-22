@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { retryOtherSale } from '../pending-other-sale';
 import type { PendingEvent, StoredPending } from '../pending-store';
 
 import {
@@ -13,6 +14,7 @@ import {
   queue,
   retry,
   retryOne,
+  retryOptions,
   rowOf,
   type Sale,
   saleOf,
@@ -233,6 +235,43 @@ describe('P, V0 y V emitida', () => {
       }
     },
   );
+
+  it.each(
+    SERVICES.flatMap((sale) => [
+      { ends: 'descartada', name: sale.name, sale },
+      { ends: 'emitida como otra venta', name: sale.name, sale },
+    ]),
+  )('$name: V retuvo a V0, y V0 quedó $ends en otra corrida: P no sale', async ({ ends, sale }) => {
+    const p = await unsent(sale);
+
+    advance(1000);
+
+    const v0 = await unconfirmed(sale);
+
+    advance(1000);
+    await emitThird(sale, v0);
+    advance(1000);
+
+    const held = await retryOne(v0);
+
+    expect(outcomeOf(held)).toBe('sin-emitir: dudoso');
+
+    if (ends === 'descartada') {
+      await record(v0, { hecho: 'descartado' });
+    } else {
+      expect(outcomeOf(await retryOtherSale(held.pending, retryOptions()))).toBe('emitido');
+    }
+
+    const before = authorizedNumbers();
+
+    expect(before).toHaveLength(ends === 'descartada' ? 1 : 2);
+
+    for (const asked of [['sin ids'], ['p']] as const) {
+      await run(asked, p, v0);
+      expect(authorizedNumbers()).toEqual(before);
+      expect(rowOf(p.id).estado).toBe('a-revisar');
+    }
+  });
 
   it.each(LEFT)('sin ninguna emitida después salen las dos: P %s', async (_left, makeP) => {
     const p = await makeP(FC);
