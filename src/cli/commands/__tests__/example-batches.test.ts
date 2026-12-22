@@ -99,8 +99,8 @@ describe('lote-con-errores.json', () => {
   /** Lo que tiene mal cada uno (el #1 y el #5 son validos), con un pedazo del mensaje que lo identifica. */
   const EXPECTED_ERRORS: ReadonlyArray<readonly [indice: number, fragmento: string]> = [
     [2, 'el dígito verificador no coincide'],
-    [3, 'El monto debe ser mayor a 0'],
-    [4, 'El monto debe ser mayor a 0'],
+    [3, 'tiene que ser mayor a 0'],
+    [4, 'tiene que ser mayor a 0'],
     [6, 'La factura C requiere documento del receptor'],
     [7, 'Tipo de documento tiene un valor no soportado'],
     [8, 'está fuera de rango para la factura C'],

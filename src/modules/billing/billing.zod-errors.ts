@@ -1,7 +1,7 @@
 import { type output, ZodError, ZodRealError, type ZodType } from 'zod';
 
 import { InputIssuesError } from '../../lib/errors/app-error';
-import { INPUT_ISSUES_MESSAGE, type InputIssue } from '../../lib/errors/input-issue';
+import { describeInvalidInput, INPUT_ISSUES_MESSAGE, type InputIssue } from '../../lib/errors/input-issue';
 import { describeExpected } from '../../lib/json/json-input-issues';
 import { upperFirst } from '../../lib/text/title-case';
 
@@ -37,6 +37,16 @@ const ZOD_PATH_LABELS: Record<string, string> = {
   totalAmount: 'monto',
   transferMode: 'modalidad de transferencia',
   untaxedAmount: 'importe no gravado',
+};
+
+/** El dato con su articulo, para un valor que no cumple su regla. Los demas, con la clave del JSON. */
+const INVALID_VALUE_SUBJECTS: Readonly<Record<string, string>> = {
+  currencyCode: 'La moneda',
+  dueDay: 'El día de vencimiento',
+  exchangeRate: 'La cotización',
+  exemptAmount: 'El importe exento',
+  totalAmount: 'El monto',
+  untaxedAmount: 'El importe no gravado',
 };
 
 function formatZodIssuePath(path: PropertyKey[]): string {
@@ -123,15 +133,26 @@ function humanizeZodIssue(issue: ZodInputIssue, label: string): string {
       : `${describeSubject(issue)} tiene que ser ${describeExpected(issue.expected)}.`;
   }
 
-  if (issue.code === 'too_small' && typeof issue.minimum === 'number') {
-    switch (formatZodIssuePath(issue.path)) {
-      case 'pointOfSale':
-        return INVALID_POINT_OF_SALE_MESSAGE;
-      case 'totalAmount':
-        return 'El monto debe ser mayor a 0.';
-      default:
-        return `${describeSubject(issue)} ${describeLimit(issue, issue.minimum)}`;
+  // Los esquemas de facturacion dan solo el motivo (`invalidValueIssue`): el mismo que los flags y el asistente.
+  const params = issue.code === 'custom' ? issue.params : undefined;
+  const invalidValue: unknown = params?.invalidValue;
+
+  if (typeof invalidValue === 'number' || typeof invalidValue === 'string') {
+    const path = formatZodIssuePath(issue.path);
+
+    // El mismo texto que las consultas y que un punto de venta mal guardado.
+    if (path === 'pointOfSale') {
+      return INVALID_POINT_OF_SALE_MESSAGE;
     }
+
+    const subject =
+      typeof params?.subject === 'string' ? params.subject : (INVALID_VALUE_SUBJECTS[path] ?? describeSubject(issue));
+
+    return describeInvalidInput(subject, issue.message, invalidValue);
+  }
+
+  if (issue.code === 'too_small' && typeof issue.minimum === 'number') {
+    return `${describeSubject(issue)} ${describeLimit(issue, issue.minimum)}`;
   }
 
   // El maximo de un numero trae su mensaje en el esquema (por ejemplo, con el error de ARCA).
@@ -140,6 +161,11 @@ function humanizeZodIssue(issue: ZodInputIssue, label: string): string {
   }
 
   if (issue.code === 'invalid_value') {
+    // La alicuota de un comprobante trae su mensaje, con los nombres que se aceptan (`billingIvaRateSchema`).
+    if (/^(?:ivaRate|ivaRateAmounts\.\d+\.rate)$/.test(formatZodIssuePath(issue.path))) {
+      return issue.message;
+    }
+
     const allowedValues = issue.values.map((value) => String(value)).join(', ');
     const problem = issue.path.length === 0 ? 'no está entre los soportados' : 'tiene un valor no soportado';
 

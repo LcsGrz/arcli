@@ -14,7 +14,7 @@ import {
 import { applyRowEdits, type RowEdits } from '../../../modules/interactive/row-marks';
 import { amountQuestion } from '../../../modules/interactive/steps/amount';
 import type { Lens } from '../../../modules/interactive/steps/lens';
-import { validateAmount } from '../../../modules/interactive/validators';
+import { amountValidator } from '../../../modules/interactive/validators';
 import { BACK, type Back, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
 import { noticePanel, writeTerminalOutput } from '../../../ui';
 import { actionChoice } from '../action-choice';
@@ -386,7 +386,7 @@ async function askEntryAmount(
   const answer = await askTextStep(amountQuestion(`Monto con IVA al ${ivaRateLabel(entry.rate)}`, currency), {
     defaultValue: fallback,
     previousAnswer: amountInputText(entry.amount),
-    validate: (value) => (!value.trim() && fallback !== undefined ? true : validatePositiveAmount(value)),
+    validate: (value) => (!value.trim() && fallback !== undefined ? true : validateRateAmount(value)),
   });
 
   return answer === BACK ? BACK : parseAmountInput(answer.trim() || fallback || '');
@@ -420,13 +420,5 @@ async function askRate<S>(entries: readonly Entry[], position: number, editor: R
   }
 }
 
-/** Como el monto total, y mayor a cero: una alicuota sin monto no va. */
-function validatePositiveAmount(value: string): string | true {
-  const valid = validateAmount(value);
-
-  if (valid !== true) {
-    return valid;
-  }
-
-  return (parseAmountInput(value) ?? 0) > 0 ? true : 'El monto tiene que ser mayor a 0.';
-}
+/** Como el monto total: una alicuota sin monto no va. */
+const validateRateAmount = amountValidator('El importe de la alícuota');

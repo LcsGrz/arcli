@@ -8,7 +8,7 @@ import {
   type SalesPointsResult,
 } from '../../modules/interactive/sales-points';
 import { pointOfSaleToSave } from '../../modules/interactive/steps/config-offer';
-import { validatePointOfSale } from '../../modules/interactive/validators';
+import { validateIssuingPointOfSale, validatePointOfSale } from '../../modules/interactive/validators';
 import { BACK, type Back, type WizardStep } from '../../modules/interactive/wizard';
 import type { ParametersGateway, SalesPoint } from '../../modules/parameters/parameters';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
@@ -189,7 +189,8 @@ export async function requirePointOfSale(
     include,
     message: 'Punto de venta:',
     previous,
-    validate: validatePointOfSale,
+    // Uno que hoy no emite se puede buscar: el tope es solo del que emite.
+    validate: include === 'enabled' ? validateIssuingPointOfSale[service] : validatePointOfSale,
   });
 
   return pointOfSale === BACK ? undefined : { pointOfSale, session: withChosenPointOfSale(session, pointOfSale) };

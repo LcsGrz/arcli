@@ -51,8 +51,8 @@
 ╭────────────────────────────────────── NO SE GUARDÓ ──────────────────────────────────────╮
 ╏                                                                                          │
 ╏  Este quedó sin guardar:                                                                 │
-╏  • Mal Cargado SA: el CUIT 30700000009 no es válido: el dígito verificador no coincide;  │
-╏    revisá que esté bien escrito.                                                         │
+╏  • Mal Cargado SA: el CUIT "30700000009" no es válido: el dígito verificador no          │
+╏    coincide; revisá que esté bien escrito.                                               │
 ╏                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯
 

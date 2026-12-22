@@ -1,43 +1,64 @@
 import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { dateInputHint } from '../../lib/dates/date-input-text';
-import { parseDateInputAsArcaDate } from '../../lib/dates/relative-date';
+import { parseDateInputAsArcaDate, relativeDateTooFarReason } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
+import { describeInvalidInput } from '../../lib/errors/input-issue';
 import { describeInvalidCbu, parseCbu } from '../../lib/identity/cbu';
 import { describeInvalidCbuAlias, parseCbuAlias } from '../../lib/identity/cbu-alias';
 import { parseCuit } from '../../lib/identity/cuit';
-import { parseDni } from '../../lib/identity/dni';
+import { parseDni, parseDniNumber } from '../../lib/identity/dni';
 import { EXCHANGE_RATE_DECIMALS, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
-import { parseStrictInteger } from '../../lib/numbers/strict-integer';
+import {
+  isPositiveInteger,
+  parseStrictInteger,
+  POSITIVE_INTEGER_REASON,
+  withoutDocumentSeparators,
+} from '../../lib/numbers/strict-integer';
 import { findRuleFailure } from '../../lib/rules/rules';
+import { currencyCodeLengthReason } from '../../lib/text/currency-code';
+import { foreignExchangeRateReason } from '../billing/billing.currency';
 import { BILLING_DATE_WINDOW_RULE } from '../billing/billing.rules';
-import type { BillingConcept } from '../billing/billing.schemas';
+import {
+  amountLimitProblem,
+  associatedNumberLimitProblem,
+  associatedPointOfSaleLimitProblem,
+  type BillingConcept,
+  pointOfSaleLimitProblem,
+} from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { assertExportVoucherDate } from '../export/export.dates';
 import { exportItemPriceProblem, unsupportedUnitProblem } from '../export/export.items';
+import { EXPORT_ASSOCIATED_POINT_OF_SALE_LABEL, exportPointOfSaleLimitProblem } from '../export/export.numbering';
 import type { ExportType } from '../export/export.types';
 
-export function validateAmount(value: string): string | true {
-  const result = parseArgentineAmount(value);
+/** Un monto como en los flags, hasta los 13 enteros que acepta ARCA; `label` nombra el dato en el error. */
+export function amountValidator(label: string): (value: string) => string | true {
+  return (value) => {
+    const result = parseArgentineAmount(value);
 
-  return result.ok ? true : `Monto inválido: ${result.reason}. Por ejemplo 150000, 150.000 o 1.500,50.`;
+    return result.ok ? (amountLimitProblem(label, result.value) ?? true) : describeInvalidInput(label, result.reason);
+  };
 }
+
+export const validateAmount = amountValidator('El monto');
 
 export function validateCuit(value: string): string | true {
   const result = parseCuit(value);
 
-  return result.ok ? true : `El CUIT no es válido: ${result.reason}.`;
+  return result.ok ? true : describeInvalidInput('El CUIT', result.reason);
 }
 
 export function validateCuil(value: string): string | true {
   const result = parseCuit(value);
 
-  return result.ok ? true : `El CUIL no es válido: ${result.reason}.`;
+  return result.ok ? true : describeInvalidInput('El CUIL', result.reason);
 }
 
 export function validateDni(value: string): string | true {
-  const result = parseDni(value);
+  // Se controla el numero que se factura (`normalizeDocumentNumber`), como `--dni`.
+  const result = parseDni(parseDniNumber(value) ?? '');
 
-  return result.ok ? true : `El DNI tiene ${result.reason}.`;
+  return result.ok ? true : describeInvalidInput('El DNI', result.reason);
 }
 
 export function validateCbu(value: string): string | true {
@@ -58,14 +79,15 @@ export function validateOptionalCbuAlias(value: string): string | true {
 }
 
 export function normalizeDocumentNumber(value: string): number {
-  return Number(value.replace(/[-.]/g, ''));
+  return Number(withoutDocumentSeparators(value));
 }
 
 /**
  * Las fechas reciben `now` de quien pregunta: el núcleo no lee el reloj.
  *
  * Una fecha como en los flags: escrita a mano (`5`, `15/11`, `15/11/2026`) o relativa (`hoy`, `ayer`, `+N`, `-N`).
- * El error es uno solo, con los formatos de `dateInputHint` y sin flags: el de una palabra de mes nombra `--sd` (TUI-18).
+ * El error da los formatos de `dateInputHint`, sin flags (el de una palabra de mes nombra `--sd`, TUI-18), salvo un `+N`
+ * demasiado lejano, que dice el tope.
  */
 export function validateDate(value: string, now: Date): string | true {
   try {
@@ -74,7 +96,9 @@ export function validateDate(value: string, now: Date): string | true {
     return true;
   } catch (error) {
     if (error instanceof InputValidationError) {
-      return `Fecha inválida. ${dateInputHint()}`;
+      const tooFar = relativeDateTooFarReason(value);
+
+      return tooFar ? `La fecha ${tooFar}.` : `Fecha inválida. ${dateInputHint()}`;
     }
 
     throw error;
@@ -136,30 +160,76 @@ export function validateOptionalDate(value: string, now: Date): string | true {
   return value.trim() ? validateDate(value, now) : true;
 }
 
-/** Un entero mayor a 0 (punto de venta, numero de comprobante, actividad); `label` nombra el dato en el error. */
-export function validatePositiveInteger(label: string): (value: string) => string | true {
+/**
+ * Un entero mayor a 0 (punto de venta, numero de comprobante, actividad); `label` nombra el dato en el error.
+ * `limitProblem` es el tope de ARCA, si lo tiene, con su mensaje.
+ */
+export function validatePositiveInteger(
+  label: string,
+  limitProblem: (value: number) => string | undefined = () => undefined,
+): (value: string) => string | true {
   return (value) => {
-    const number = parseStrictInteger(value);
+    const parsed = parseStrictInteger(value);
 
-    return number !== undefined && number >= 1 ? true : `${label} tiene que ser un número entero positivo.`;
+    return isPositiveInteger(parsed) ? (limitProblem(parsed) ?? true) : `${label} ${POSITIVE_INTEGER_REASON}.`;
   };
 }
 
 export const validatePointOfSale = validatePositiveInteger('El punto de venta');
 
+/** El punto de venta con el que se emite, con el tope de cada servicio: el que rechazan `--pv` y el JSON. */
+export const validateIssuingPointOfSale = {
+  wsfe: validatePositiveInteger('El punto de venta', (value) =>
+    pointOfSaleLimitProblem('El punto de venta', value, 10_004),
+  ),
+  wsfex: validatePositiveInteger('El punto de venta', (value) =>
+    exportPointOfSaleLimitProblem('El punto de venta', value),
+  ),
+} as const;
+
+/** Punto de venta y numero de un comprobante escritos a mano. */
+export interface VoucherNumberValidators {
+  readonly number: (value: string) => string | true;
+  readonly pointOfSale: (value: string) => string | true;
+}
+
+/** Los de un comprobante que se busca: sin tope, como en las consultas. */
+export const validateSearchedVoucher: VoucherNumberValidators = {
+  number: validatePositiveInteger('El número'),
+  pointOfSale: validatePointOfSale,
+};
+
+/** Los del asociado de una nota A, B, C o FCE, con los topes de `--apv` y `--ar`. */
+export const validateAssociatedVoucher: VoucherNumberValidators = {
+  number: validatePositiveInteger('El número', associatedNumberLimitProblem),
+  pointOfSale: validatePositiveInteger('El punto de venta', associatedPointOfSaleLimitProblem),
+};
+
+/** Los del asociado de una nota E, con el tope de `--apv`. El numero no tiene tope, como `--ar`. */
+export const validateExportAssociatedVoucher: VoucherNumberValidators = {
+  number: validateSearchedVoucher.number,
+  pointOfSale: validatePositiveInteger('El punto de venta', (value) =>
+    exportPointOfSaleLimitProblem(EXPORT_ASSOCIATED_POINT_OF_SALE_LABEL, value),
+  ),
+};
+
 /** Monto opcional: vacio es "no", si no tiene que ser un monto valido. */
-export function validateOptionalAmount(value: string): string | true {
-  return value.trim() === '' ? true : validateAmount(value);
+export function optionalAmountValidator(label: string): (value: string) => string | true {
+  const validate = amountValidator(label);
+
+  return (value) => (value.trim() === '' ? true : validate(value));
 }
 
 export function validateExchangeRate(value: string): string | true {
   const result = parseArgentineAmount(value, { maxDecimals: EXCHANGE_RATE_DECIMALS });
 
   if (!result.ok) {
-    return `Cotización inválida: ${result.reason}. Por ejemplo 1200 o 1.185,50.`;
+    return describeInvalidInput('La cotización', result.reason);
   }
 
-  return result.value !== 1 ? true : 'Ingresá la cotización acordada, por ejemplo 1200 o 1.185,50.';
+  const reason = foreignExchangeRateReason(result.value);
+
+  return reason ? `La cotización ${reason}. Escribí la que acordaste, por ejemplo 1200 o 1.185,50.` : true;
 }
 
 /** Cantidad o precio de un item de la E, como `--item`: hasta seis decimales y mayor a 0. */
@@ -168,10 +238,10 @@ export function validateItemNumber(label: string): (value: string) => string | t
     const parsed = parseArgentineAmount(value, { maxDecimals: EXCHANGE_RATE_DECIMALS });
 
     if (!parsed.ok) {
-      return `${label} no tiene un formato válido: ${parsed.reason}.`;
+      return describeInvalidInput(label, parsed.reason);
     }
 
-    return parsed.value > 0 ? true : `${label} tiene que ser mayor a 0.`;
+    return true;
   };
 }
 
@@ -188,7 +258,7 @@ export function validateExportItemPrice(item: {
     const parsed = parseArgentineAmount(value, { allowNegative: true, maxDecimals: EXCHANGE_RATE_DECIMALS });
 
     if (!parsed.ok) {
-      return `El precio no tiene un formato válido: ${parsed.reason}.`;
+      return describeInvalidInput('El precio', parsed.reason);
     }
 
     return exportItemPriceProblem({ ...item, unitPrice: parsed.value }) ?? true;
@@ -208,7 +278,11 @@ export function validateExportUnitCode(value: string): string | true {
 
 /** Un codigo de moneda escrito a mano, si no se tiene la tabla de ARCA para compararlo. */
 export function validateCurrencyCode(value: string): string | true {
-  return /^[a-z0-9]{3}$/i.test(value.trim())
-    ? true
-    : 'La moneda va con su código de tres caracteres: el ISO, como EUR, o el de ARCA, como 060.';
+  const code = value.trim();
+  const reason =
+    currencyCodeLengthReason(code) ?? (/^[a-z0-9]+$/i.test(code) ? undefined : 'solo puede tener letras y números');
+
+  return reason
+    ? `${describeInvalidInput('La moneda', reason)} Va el ISO, como EUR, o el código de ARCA, como 060.`
+    : true;
 }

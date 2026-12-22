@@ -1,11 +1,14 @@
+import { parseDocumentNumber, withoutDocumentSeparators } from '../numbers/strict-integer';
+
 export type DniParseResult =
   { readonly ok: true; readonly value: string } | { readonly ok: false; readonly reason: string };
 
-/**
- * El motivo de un DNI invalido. Es un complemento ("de 6 a 8 dígitos") y no una oracion, para que cada superficie
- * ponga su verbo: "`--dni` debe tener …" en los flags, "El DNI tiene …" en el asistente.
- */
-const DNI_LENGTH_REASON = 'de 6 a 8 dígitos';
+const DNI_MIN_DIGITS = 6;
+const DNI_MAX_DIGITS = 8;
+const DNI_DIGITS = new RegExp(`^\\d{${DNI_MIN_DIGITS},${DNI_MAX_DIGITS}}$`);
+
+/** El motivo de un DNI invalido. */
+export const DNI_LENGTH_REASON = `debe tener de ${DNI_MIN_DIGITS} a ${DNI_MAX_DIGITS} dígitos`;
 
 /**
  * DNI de 6 a 8 dígitos, con o sin puntos (`30.123.456`). Regla propia: ARCA acepta cualquier DocNro de hasta 11
@@ -15,9 +18,18 @@ const DNI_LENGTH_REASON = 'de 6 a 8 dígitos';
 export function parseDni(raw: number | string): DniParseResult {
   const value = String(raw).trim().replace(/\./g, '');
 
-  if (!/^\d{6,8}$/.test(value)) {
+  if (!DNI_DIGITS.test(value)) {
     return { ok: false, reason: DNI_LENGTH_REASON };
   }
 
   return { ok: true, value };
+}
+
+/**
+ * Un DNI tipeado (`--dni` o la pregunta del asistente), con guiones, puntos o espacios, como el numero que va a ARCA.
+ * Los ceros de adelante cuentan: `05123456` vale (los DNI de menos de 10 millones tienen un digito menos) y con mas de
+ * 8 digitos (`030111222`) sobra uno, asi que da `undefined`, igual que lo que no es un numero.
+ */
+export function parseDniNumber(raw: string): number | undefined {
+  return withoutDocumentSeparators(raw).length > DNI_MAX_DIGITS ? undefined : parseDocumentNumber(raw);
 }
