@@ -53,6 +53,12 @@ export class EmissionUncertainError extends AppError {
    */
   public readonly verifyCommand: string;
 
+  /**
+   * Que mirar del que figura. En A, B y C el numero no queda reservado: otro programa pudo emitir a la vez en el mismo
+   * punto de venta y quedarse con el, asi que verlo no alcanza. La E no lo lleva: la protegen su numero y su solicitud.
+   */
+  public readonly verifyComparison?: string;
+
   public constructor(options: { readonly cause: unknown } & SentVoucher) {
     const failure = describeEmissionFailure(options.cause);
     const reason = failure.message;
@@ -60,6 +66,11 @@ export class EmissionUncertainError extends AppError {
       'requestId' in options
         ? `arcli consultar ${options.shortcut} ${options.voucherNumber} --pv ${options.pointOfSale} --${options.environment}`
         : `arcli ultimos ${options.shortcut} --pv ${options.pointOfSale} --${options.environment}`;
+
+    const verifyComparison =
+      'requestId' in options
+        ? undefined
+        : `si figura el número ${options.voucherNumber}, compará su receptor y su total con los que mandaste. Si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número.`;
 
     super(`No se pudo confirmar la emisión: ${reason}`, {
       code: 'EMISSION_UNCERTAIN',
@@ -74,10 +85,11 @@ export class EmissionUncertainError extends AppError {
       suggestion:
         'requestId' in options
           ? `Puede haberse emitido igual. Verificalo con \`${verifyCommand}\`: si figura, ya está emitido. Si reintentás, usá el mismo número y la misma solicitud (\`--numero ${options.voucherNumber} --id-solicitud ${options.requestId} --pv ${options.pointOfSale} --${options.environment}\`): si ya se había emitido, ARCA no lo autoriza dos veces.`
-          : `Puede haberse emitido igual. Antes de reintentar, verificá con \`${verifyCommand}\`: si figura, ya está emitido y no hay que repetirlo.`,
+          : `Puede haberse emitido igual. Antes de reintentar, verificá con \`${verifyCommand}\`: ${verifyComparison}`,
     });
     this.name = 'EmissionUncertainError';
     this.cause = failure;
     this.verifyCommand = verifyCommand;
+    this.verifyComparison = verifyComparison;
   }
 }

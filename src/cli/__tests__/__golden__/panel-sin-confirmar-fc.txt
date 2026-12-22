@@ -10,7 +10,9 @@ exit: 1
 ┃                                                                                          │
 ┃  Sugerencia                                                                              │
 ┃  Puede haberse emitido igual. Antes de reintentar, verificá con `arcli ultimos fc --pv   │
-┃  3 --testing`: si figura, ya está emitido y no hay que repetirlo.                        │
+┃  3 --testing`: si figura el número 42, compará su receptor y su total con los que        │
+┃  mandaste. Si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el      │
+┃  tuyo no salió con ese número.                                                           │
 ┃                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯
 

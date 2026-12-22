@@ -87,7 +87,7 @@ Con `EMISSION_UNCERTAIN`, ARCA pudo autorizar el comprobante y perderse la respu
 ARCLI_CONFIG_DIR=/srv/arcli/20123456786 arcli ultimos fc --pv 3 --cantidad 5 --testing --json
 ```
 
-- **Si `comprobantes` tiene ese `numero`,** ya está emitido: usá su `cae` y no lo repitas. Compará también el importe y el receptor, por si otro programa usó ese número ([campos de `ultimos`](input-output.md#comprobantes-emitidos-ultimos-y-consultar)).
+- **Si `comprobantes` tiene ese `numero`,** compará su receptor y su total con los que mandaste ([campos de `ultimos`](input-output.md#comprobantes-emitidos-ultimos-y-consultar)). Si coinciden, ya está emitido: usá su `cae` y no lo repitas. Si son de otro, otro programa usó ese número y el tuyo no salió con él.
 - **Si no lo tiene,** no se emitió: reintentá.
 - **Si `ultimos` da un error,** todavía no se sabe: repetí la consulta, no la emisión.
 
@@ -95,7 +95,7 @@ La Factura E y sus notas se verifican con `arcli consultar` y, si hay que reinte
 
 ## Ejemplos
 
-Los tres hacen lo mismo: escriben el comprobante en un archivo temporal, toman el candado del CUIT y punto de venta, corren `arcli` y, con `EMISSION_UNCERTAIN`, verifican con `ultimos` antes de devolver. Tal como están, previsualizan en testing: para emitir, cambiá `MODO` a `--emitir`, y para producción, `ENTORNO`. Buscan la config en `/srv/arcli/<CUIT>`; para probarlos en otra carpeta, `ARCLI_CARPETAS` (es de los ejemplos, no de ARCLI).
+Los tres hacen lo mismo: escriben el comprobante en un archivo temporal, toman el candado del CUIT y punto de venta, corren `arcli` y, con `EMISSION_UNCERTAIN`, verifican con `ultimos` antes de devolver. Buscan solo por número, porque con el candado nadie más lo usa: si en ese punto de venta también factura algo que no toma el candado, sumá la comparación de receptor y total. Tal como están, previsualizan en testing: para emitir, cambiá `MODO` a `--emitir`, y para producción, `ENTORNO`. Buscan la config en `/srv/arcli/<CUIT>`; para probarlos en otra carpeta, `ARCLI_CARPETAS` (es de los ejemplos, no de ARCLI).
 
 En Windows, el ejecutable que instala npm es `arcli.cmd`, y Python no tiene `fcntl`: usá un candado de tu base de datos.
 

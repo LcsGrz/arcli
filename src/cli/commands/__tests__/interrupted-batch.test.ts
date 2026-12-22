@@ -212,7 +212,7 @@ describe('la sugerencia del lote cortado, según lo que pasó (ERR-3)', () => {
     await runBatch(['incierta']);
 
     expect(plain(stderr)).toContain('El #1 puede haberse emitido');
-    expect(plain(stderr)).toContain('Verificá el #1 antes de reintentarlo.');
+    expect(plain(stderr)).toContain('Verificá el #1 antes de reintentarlo: si figura el número 42, compará');
     expect(plain(stderr)).not.toMatch(/ya se emitieron|sin procesar/);
   });
 
@@ -240,7 +240,7 @@ describe('la sugerencia del lote cortado, según lo que pasó (ERR-3)', () => {
       },
       error: undefined,
       sugerencia:
-        'Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. Verificá el #2 antes de reintentarlo. Después reintentá únicamente los que quedaron sin procesar.',
+        'Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. Verificá el #2 antes de reintentarlo: si figura el número 43, compará su receptor y su total con los que mandaste. Si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Después reintentá únicamente los que quedaron sin procesar.',
     });
   });
 });
@@ -359,7 +359,9 @@ describe('el lote cortado dice qué hacer, igual en el panel y en el JSON (REV-4
   const SAFE = `${EMITTED} El resto no se emitió: reintentá únicamente los que quedaron sin procesar.`;
   const NONE = 'No se emitió ninguno: podés reintentar los que quedaron sin procesar.';
   const THEN = 'Después reintentá únicamente los que quedaron sin procesar.';
-  const verify = (index: number) => `Verificá el #${index} antes de reintentarlo.`;
+  /** El primero del lote pide el 42. */
+  const verify = (index: number) =>
+    `Verificá el #${index} antes de reintentarlo: si figura el número ${41 + index}, compará su receptor y su total con los que mandaste. Si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número.`;
   const UNCERTAIN = 'No se pudo confirmar la emisión: socket hang up';
   const failed = (index: number, reason: string) => `El lote se interrumpió en el comprobante #${index}: ${reason}`;
   const unconfirmed = (index: number) =>

@@ -4066,7 +4066,7 @@ describe('lo que suma el JSON de error (REV-49)', () => {
     expect(sugerencia).toBe(
       [
         'Los procesados con CAE ya se emitieron: recordá no volver a cargarlos.',
-        'Verificá el #2 antes de reintentarlo.',
+        'Verificá el #2 antes de reintentarlo: si figura el número 42, compará su receptor y su total con los que mandaste. Si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número.',
         'Después reintentá únicamente los que quedaron sin procesar.',
         'No se pudo escribir toda la salida: no queda espacio en el disco.',
         'Se emitió: Factura C del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`.',
