@@ -1,0 +1,41 @@
+$ arcli comprobantes --periodo 11/2026
+exit: 0
+--- stdout ---
+
++------------ COMPROBANTES - 01/11/2026 A 30/11/2026 - PRODUCCIÓN -------------+
+|                                                                              |
+|  Número              Fecha       Receptor              Total                 |
+|  fa  00003-00000101  03/11/2026  ACME S.A.          $ 12.100                 |
+|  fa  00003-00000103  05/11/2026  ACME S.A.          $ 12.100                 |
+|  nca 00003-00000015  10/11/2026  ACME S.A.       $ -1.210,50                 |
+|  rc  00003-00000001  12/11/2026  DNI 12.345.678        $ 500                 |
+|  fe  00004-00000031  21/11/2026  Acme Inc.         2.500 USD                 |
+|                                                                              |
++------------------------------------------------------------------------------+
+
+  Son los guardados en esta computadora: lo emitido por fuera de ARCLI no está
+                   hasta que lo traigas con `arcli ultimos`.
+                          Las notas de crédito restan.
+                El detalle de uno, con su CAE: `arcli consultar
+                    <tipo> <número> --pv <punto de venta>`.
+
++---------------------------------- TOTALES -----------------------------------+
+|                                                                              |
+|  Período                        01/11/2026 a 30/11/2026                      |
+|  Cantidad                       5 comprobantes                               |
+|  Pesos argentinos (ARS)         $ 23.489,50 - 4 comprobantes                 |
+|  Dólares estadounidenses (USD)  2.500 USD - 1 comprobante                    |
+|                                                                              |
++------------------------------------------------------------------------------+
+
++----------------------------------- AVISOS -----------------------------------+
+|                                                                              |
+|  Pueden faltar comprobantes del período: estos números no están guardados.   |
+|  Los traés con su comando.                                                   |
+|  - factura A 102 del pv 3: `arcli consultar fa 102 --pv 3`                   |
+|  - recibos C del pv 3, desde el número 2, si hay: `arcli ultimos rc --pv 3`  |
+|                                                                              |
++------------------------------------------------------------------------------+
+
+
+--- stderr ---

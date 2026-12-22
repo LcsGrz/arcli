@@ -8,6 +8,11 @@ export function voucherShortcutByArcaType(arcaType: number): string | undefined 
   return getVoucherKindByArcaType(arcaType)?.shortcut ?? getExportVoucherKindByArcaType(arcaType)?.shortcut;
 }
 
+/** El atajo para los comandos sugeridos (`fa`, `ncb`, `fe`); el código de ARCA si no tiene. */
+export function voucherShortcut(tipo: number): string {
+  return voucherShortcutByArcaType(tipo) ?? String(tipo);
+}
+
 interface FetchRange {
   /** El primero que hay que traer. */
   readonly from: number;

@@ -42,7 +42,7 @@ function readPeriodRecordsInTransaction(
 /**
  * Por tipo y punto de venta, el número más alto antes del período y el más bajo después, y la fecha de cada uno (del
  * vigente con ese número: el número es único entre los vigentes). Se elige por número y no por fecha porque el control
- * de bordes compara números contiguos (`vat-book.completeness.ts`): en WSFE las fechas no bajan con el número, y cuando
+ * de bordes compara números contiguos (`voucher-series.ts`): en WSFE las fechas no bajan con el número, y cuando
  * bajan (WSFEX, homologación reiniciada) el Libro IVA lo trata como numeración desordenada.
  */
 const BOUNDARIES_SQL = `WITH vecinos AS (

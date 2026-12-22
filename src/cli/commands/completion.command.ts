@@ -45,6 +45,7 @@ import {
 } from '../../modules/export/export.kinds';
 import { CONFIG_FIELDS } from '../../modules/interactive/config-fields';
 import { PARAMETER_TABLE_NAMES } from '../../modules/parameters/parameters';
+import { PERIOD_WORDS } from '../../modules/period-vouchers/period-vouchers.range';
 import { writeCommandOutput } from '../command-output';
 import { registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp, createCompletionHelp } from '../help';
@@ -147,10 +148,15 @@ function associatedValues(command: Command): CompletionValues {
   };
 }
 
-/** Los valores de una opción: `--ac` depende del comando; el resto, de la tabla. */
+/** Los valores de una opción: `--ac` y `--periodo` dependen del comando; el resto, de la tabla. */
 function optionValues(command: Command, flag: string | undefined): CompletionValues | undefined {
   if (flag === '--ac') {
     return associatedValues(command);
+  }
+
+  // El `--periodo` de `libro-iva` es un mes: no tiene valores fijos.
+  if (flag === '--periodo' && command.name() === 'comprobantes') {
+    return PERIOD_WORDS;
   }
 
   return flag ? OPTION_VALUES[flag] : undefined;
