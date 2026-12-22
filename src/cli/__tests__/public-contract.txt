@@ -57,6 +57,7 @@ comando arcli completado
 comando arcli completado desinstalar
 comando arcli completado instalar
 comando arcli comprobantes
+comando arcli comprobantes importar
 comando arcli config
 comando arcli config agregar
 comando arcli config agregar cuenta
@@ -252,6 +253,10 @@ flag arcli comprobantes --punto-venta
 flag arcli comprobantes --pv
 flag arcli comprobantes --reemplazar
 flag arcli comprobantes --testing
+flag arcli comprobantes importar --confirmar
+flag arcli comprobantes importar --json
+flag arcli comprobantes importar --produccion
+flag arcli comprobantes importar --testing
 flag arcli config --json
 flag arcli config agregar cuenta --json
 flag arcli config agregar cuenta --nombre

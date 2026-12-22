@@ -13,8 +13,8 @@ exit: 0
 |                                                                              |
 +------------------------------------------------------------------------------+
 
-  Son los guardados en esta computadora: lo emitido por fuera de ARCLI no está
-                   hasta que lo traigas con `arcli ultimos`.
+ Son los guardados en esta computadora. Para sumar lo que hiciste por fuera de
+      ARCLI, bajalo de ARCA e importalo con `arcli comprobantes importar`.
                           Las notas de crédito restan.
                 El detalle de uno, con su CAE: `arcli consultar
                     <tipo> <número> --pv <punto de venta>`.

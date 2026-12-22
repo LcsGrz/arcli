@@ -11,6 +11,7 @@ export {
   createCompletionHelp,
   createExamplesHelp,
   createFceObligationHelp,
+  createImportVouchersHelp,
   createLocalDataHelp,
   createMonotributoHelp,
   createPadronHelp,

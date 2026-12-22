@@ -23,6 +23,8 @@ import { formatPeriodVouchersAsText } from '../period-vouchers-output';
 import { leftoverNotices, readPeriodVouchers, writePeriodVouchersExport } from '../period-vouchers-run';
 import { waitingSpinner } from '../voucher-query';
 
+import { registerImportVouchersCommand } from './import-vouchers.command';
+
 interface PeriodVouchersOptions {
   readonly cliente?: string;
   readonly desde?: string;
@@ -59,6 +61,7 @@ export function registerPeriodVouchersCommand(program: Command): void {
 
   registerQueryOptions(command);
   configureSpanishHelp(command);
+  registerImportVouchersCommand(command);
 
   command.action(async (shortcut: string | undefined, options: PeriodVouchersOptions, self: Command) => {
     // Antes de abrir nada: lo mal escrito no toca la base.

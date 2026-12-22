@@ -532,6 +532,7 @@ Si la agenda no se puede leer (dañada, tomada por otro ARCLI), lo avisa con có
 
 - La factura E desde un archivo: sigue siendo `arcli fe --cargar` con su JSON.
 - Revisar sin emitir: sigue siendo `--revisar`; en el asistente, la vista previa ya valida cada comprobante antes de preguntar.
+- El CSV de emitidos de ARCA se importa solo con el comando: [`arcli comprobantes importar`](cli-reference.md#importar-comprobantes-de-arca).
 - Monedas que ARCA publica solo con un código numérico (`002`, dólar libre, y `049`, oro): van con `--moneda` en el CLI.
 
 ## Ver también
