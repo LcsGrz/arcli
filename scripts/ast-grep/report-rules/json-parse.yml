@@ -1,0 +1,11 @@
+id: json-parse
+language: typescript
+severity: info
+message: '`JSON.parse` con cast o `any` (lo que no es `as unknown`)'
+rule:
+  pattern: JSON.parse($$$)
+  not:
+    inside:
+      kind: as_expression
+      regex: \bas\s+unknown$
+ignores: ["**/__tests__/**", "**/testing/**", "**/*.test.ts"]

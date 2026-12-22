@@ -1,0 +1,3 @@
+# ast-grep: las reglas del reporte (`bun run lint:ast-grep:reporte`). Informan, no bloquean.
+ruleDirs:
+  - report-rules

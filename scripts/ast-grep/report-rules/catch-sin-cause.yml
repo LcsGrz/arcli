@@ -1,0 +1,12 @@
+id: catch-sin-cause
+language: typescript
+severity: info
+message: Error nuevo dentro de un `catch` sin `cause`
+rule:
+  pattern: throw new $ERROR($$$ARGS)
+  inside:
+    kind: catch_clause
+    stopBy: end
+  not:
+    regex: \bcause\b
+ignores: ["**/__tests__/**", "**/testing/**", "**/*.test.ts"]

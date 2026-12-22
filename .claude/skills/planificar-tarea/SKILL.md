@@ -23,7 +23,7 @@ Con la tabla de [docs/estandares.md](../../../docs/estandares.md#cuánto-control
 
 ## 3. Buscar qué reutilizar
 
-Hacelo vos, no se lo dejes al especialista: con grep o el grafo de código, por nombre y por concepto; en los catálogos (`VOUCHER_KIND_MAP`, `arca-codes.ts`, tablas de ARCA); y en las otras familias y superficies. Anotá lo encontrado con `archivo:línea`, incluido lo duplicado que convendría unificar.
+Hacelo vos, no se lo dejes al especialista: con grep o el grafo de código, por nombre y por concepto; en los catálogos (`VOUCHER_KIND_MAP`, `arca-codes.ts`, tablas de ARCA); y en las otras familias y superficies. Anotá lo encontrado con `archivo:línea`, incluido lo duplicado que convendría unificar. Si toca `billing`, `export` o `pending`, corré `bun run lint:ast-grep:reporte`: lista las funciones espejo entre esas familias.
 
 Si la tarea usa un código, una regla o un texto de ARCA (errores, observaciones, topes, cotizaciones), la fuente es lo que ARCA contesta de verdad: los casos de `src/cli/__tests__/e2e/arca-rules.arca.ts` y lo que ya resuelve el código. El manual va después y sirve para lo que la suite no cubre; si los dos no coinciden, gana la suite y se anota la diferencia. Pasale esa fuente al especialista en el brief.
 

@@ -1,0 +1,9 @@
+id: stdout-directo
+language: typescript
+severity: info
+message: Escritura directa a stdout o stderr fuera de src/ui/stream
+rule:
+  any:
+    - pattern: process.stdout.write
+    - pattern: process.stderr.write
+ignores: ["**/src/ui/stream/**", "**/__tests__/**", "**/testing/**", "**/*.test.ts"]

@@ -1,13 +1,14 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openConfigService } from '../cli/config-service';
 import { dataDirectory } from '../cli/data-directory';
 import { checkCliUpdate } from '../cli/update-check';
 import { resolveConfigLocation } from '../modules/config/config.service';
 
-import { assertConfigIsolated, isInsideDirectory } from './config-isolation';
+import { assertConfigIsolated, assertUsualDirectoryUnused, isInsideDirectory } from './config-isolation';
 
 const root = join(tmpdir(), 'arcli-test-abc');
 
@@ -79,5 +80,34 @@ describe('assertConfigIsolated', () => {
       ticketPath: join(home, 'arcli', 'tickets'),
     });
     expect(() => assertConfigIsolated(home, location)).not.toThrow();
+  });
+});
+
+describe('assertUsualDirectoryUnused', () => {
+  let home: string;
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'arcli-home-'));
+  });
+
+  afterEach(() => {
+    rmSync(home, { force: true, recursive: true });
+  });
+
+  it('no hace nada si nadie usó la de siempre, aunque haya otras carpetas', () => {
+    mkdirSync(join(home, 'arcli'));
+    mkdirSync(join(home, '.config', 'otro'), { recursive: true });
+
+    expect(() => assertUsualDirectoryUnused(home)).not.toThrow();
+  });
+
+  it.each([
+    ['macOS', ['Library', 'Preferences', 'arcli']],
+    ['Windows', ['AppData', 'Roaming', 'arcli']],
+    ['Linux', ['.config', 'arcli']],
+  ])('falla si apareció la de %s', (_system, path) => {
+    mkdirSync(join(home, ...path), { recursive: true });
+
+    expect(() => assertUsualDirectoryUnused(home)).toThrow(/usó la carpeta de datos de siempre/);
   });
 });
