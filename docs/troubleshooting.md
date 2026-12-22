@@ -606,6 +606,22 @@ Lo que se emite con CAE se guarda en esta computadora, en `datos/` de la carpeta
 - **Solución:** no lo vuelvas a emitir: está en ARCA. Arreglá la causa (cerrá el otro ARCLI, liberá espacio, actualizá ARCLI) y consultalo con el comando del aviso (`arcli consultar …`): lo trae de ARCA y lo guarda. Lo que emitas después se guarda solo. En un lote, después de la primera falla que no se arregla sola no se vuelve a intentar: el aviso lista todos los que no se guardaron.
 - **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
 
+### No se pudo guardar antes de enviar a ARCA, o quedó anotado como pendiente
+
+- **Severidad:** a veces
+- **Síntoma:** el comprobante sale bien y un aviso en stderr (con `--json`, también en `avisos`) dice "No se pudo guardar en esta computadora antes de enviar a ARCA: … Se emitió igual." o "El comprobante está emitido (CAE …), pero en esta computadora quedó anotado como pendiente: … No lo vuelvas a emitir."
+- **Causa:** ARCLI guarda cada comprobante en `pendientes.db` antes de enviarlo, para no perderlo si se corta algo, y no pudo escribir: otro ARCLI la tuvo tomada más de unos 5 s, el disco está lleno o la carpeta es de solo lectura.
+- **Solución:** no lo vuelvas a emitir: está en ARCA. Arreglá la causa para que el próximo quede guardado.
+- **Documentación relacionada:** [Configuración](configuration.md#datos-locales)
+
+### No se envió nada: pasó más de 1 minuto desde que se guardó
+
+- **Severidad:** a veces
+- **Síntoma:** el error `CANCELLED` (en un lote, `BATCH_EMISSION_ERROR` con `codigoCausa` `CANCELLED`): "No se envió nada de este comprobante a ARCA: pasó más de 1 minuto desde que se guardó en esta computadora."
+- **Causa:** la computadora se suspendió justo antes de enviarlo. El número pedido puede haber quedado viejo.
+- **Solución:** repetí la emisión. En un lote, solo los de `detalles.sinProcesar`.
+- **Documentación relacionada:** [Entrada y salida](input-output.md#cortar-mientras-se-emite)
+
 ### `consultar` o `ultimos` avisan que no pudieron leer o guardar en esta computadora
 
 - **Severidad:** a veces
