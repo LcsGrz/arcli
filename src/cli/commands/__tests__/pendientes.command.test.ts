@@ -58,6 +58,7 @@ vi.mock('../../../services/data', async (original) => {
 usePendingCommands();
 
 interface ListJson {
+  readonly avisos: readonly string[];
   readonly entorno: string;
   readonly pendientes: ReadonlyArray<Record<string, unknown>>;
 }
@@ -78,7 +79,7 @@ describe('arcli pendientes', () => {
 
     expect(result.code).toBe(0);
     expect(seen(result)).toMatch(/no (hay|tenés|quedó|quedan?) .*pendiente/i);
-    expect(await listed()).toEqual({ entorno: 'testing', pendientes: [] });
+    expect(await listed()).toEqual({ avisos: [], entorno: 'testing', pendientes: [] });
     expect(existsSync(pendingDatabaseFile(location()))).toBe(false);
     expect(existsSync(join(location().dataDirectory, 'datos'))).toBe(false);
   });
@@ -154,7 +155,7 @@ describe('arcli pendientes', () => {
     await sent(invoice(41), { events: [{ cae: CAE, fuente: 'respuesta', hecho: 'emitido', numero: 41 }] });
     await sent(invoice(42), { events: [NO_ANSWER, { hecho: 'numero-libre' }, { hecho: 'descartado' }] });
 
-    expect(await listed()).toEqual({ entorno: 'testing', pendientes: [] });
+    expect(await listed()).toEqual({ avisos: [], entorno: 'testing', pendientes: [] });
   });
 
   // Tests primero: pasa a it() al implementarlo.
@@ -181,6 +182,16 @@ describe('arcli pendientes', () => {
 
     expect(seen(await run('pendientes'))).toContain('arcli pendientes --produccion');
     expect(seen(await run('pendientes', '--produccion'))).not.toContain('arcli pendientes --testing');
+  });
+
+  // Tests primero: pasa a it() al implementarlo.
+  it.fails('con --json, los del otro entorno van en `avisos`', async () => {
+    await sent(invoice(42), { environment: 'produccion' });
+
+    const { avisos } = await listed();
+
+    expect(avisos).toEqual([expect.stringMatching(/1 .*producción.*arcli pendientes --produccion/)]);
+    expect((await listed('--produccion')).avisos).toEqual([]);
   });
 });
 
@@ -319,6 +330,18 @@ describe('arcli datos', () => {
       ]),
     );
     expect(seen(await run('datos'))).toMatch(/pendientes/i);
+  });
+
+  // Tests primero: pasa a it() al implementarlo.
+  it.fails('la muestra solo donde existe', async () => {
+    await sent(invoice(), { environment: 'produccion' });
+
+    const { bases } = JSON.parse((await run('datos', '--json')).stdout) as {
+      readonly bases: ReadonlyArray<Record<string, unknown>>;
+    };
+
+    expect(bases.filter(({ base }) => base === 'pendientes')).toMatchObject([{ entorno: 'produccion' }]);
+    expect(seen(await run('datos', '--testing'))).not.toMatch(/pendientes/i);
   });
 });
 

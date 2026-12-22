@@ -549,6 +549,36 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
     });
   });
 
+  describe('descartar solo lo que vio la persona', () => {
+    /** Lo que se le mostró, y otro ARCLI que lo cambia después sin tomarlo: sigue en el mismo intento. */
+    const seenBy = (pending: StoredPending): PendingEvent =>
+      ({
+        hecho: 'descartado',
+        visto: { estado: pending.estado, hallazgo: pending.hallazgo, motivo: pending.motivo },
+      }) as PendingEvent;
+
+    // Tests primero: pasa a it() al implementarlo.
+    it.fails('otro vio que puede estar emitido: no se descarta', async () => {
+      const { apply, store, verified } = setup();
+      const seen = await verified();
+      const doubtful = await apply(seen, EVENTS.dudoso);
+
+      expect(doubtful.intento).toBe(seen.intento);
+      await expect(store.record(seen, seenBy(seen))).resolves.toEqual({ kind: 'taken-by-other', pending: doubtful });
+      await expect(store.find(seen.id)).resolves.toEqual(doubtful);
+    });
+
+    // Tests primero: pasa a it() al implementarlo.
+    it.fails('lo que hay en su número no es lo que se le mostró: no se descarta', async () => {
+      const { apply, store, unconfirmed } = setup();
+      const doubtful = await apply(await unconfirmed(), EVENTS.dudoso);
+      const other = { ...doubtful, hallazgo: { ...doubtful.hallazgo!, totalCentavos: 1 } };
+
+      await expect(store.record(doubtful, seenBy(other))).resolves.toMatchObject({ kind: 'taken-by-other' });
+      await expect(store.record(doubtful, seenBy(doubtful))).resolves.toMatchObject({ kind: 'done' });
+    });
+  });
+
   describe('dos ventas iguales con el mismo número', () => {
     /** Lo que se registra ante `cae-of-other-pending`: decide la persona. */
     const OF_OTHER: PendingEvent = { hallazgo: { cae: CAE }, hecho: 'dudoso' };

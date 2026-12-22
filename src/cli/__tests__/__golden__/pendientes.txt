@@ -73,6 +73,7 @@ exit: 0
       "creadoEl": "2026-11-18T14:54:59.000Z",
       "error": null
     }
-  ]
+  ],
+  "avisos": []
 }
 --- stderr ---

@@ -729,6 +729,43 @@ describe('los ids', () => {
   });
 
   // Tests primero: pasa a it() al implementarlo.
+  it.fails('uno que ya se había descartado lo dice, sin consultar', async () => {
+    const { id } = await sent(invoice(), { events: [NO_ANSWER, FREE_SEEN, { hecho: 'descartado' }] });
+    const { code, json } = await discard(id);
+
+    expect(json.resultados).toMatchObject([{ id, motivo: 'ya-descartado', resultado: 'sin-descartar' }]);
+    expect(code).toBe(1);
+    expect(arca().requests).toEqual([]);
+  });
+
+  // Tests primero: pasa a it() al implementarlo.
+  it.fails('varios en una terminal: una pregunta por cada uno, y cada respuesta vale para el suyo', async () => {
+    const first = await sent(invoice(41));
+    const second = await sent(invoice(42));
+
+    answering(true);
+    vi.mocked(confirm).mockResolvedValueOnce(false);
+
+    const result = await descartar(first.id, second.id);
+
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect([stateOf(first.id), stateOf(second.id)]).toEqual(['sin-confirmar', 'descartado (persona)']);
+    expect(result.code).toBe(1);
+  });
+
+  // Tests primero: pasa a it() al implementarlo.
+  it.fails('Ctrl+C en una pregunta no sigue con los demás', async () => {
+    const first = await sent(invoice(41));
+    const second = await sent(invoice(42));
+
+    answering(Object.assign(new Error('User force closed the prompt'), { name: 'ExitPromptError' }));
+
+    expect((await descartar(first.id, second.id)).code).toBe(1);
+    expect(confirm).toHaveBeenCalledOnce();
+    expect([stateOf(first.id), stateOf(second.id)]).toEqual(['sin-confirmar', 'sin-confirmar']);
+  });
+
+  // Tests primero: pasa a it() al implementarlo.
   it.fails('uno que ya se había emitido lo dice con su CAE, sin consultar', async () => {
     const { id } = await sent(invoice(), {
       events: [{ cae: CAE, fuente: 'respuesta', hecho: 'emitido', numero: 41 }],
