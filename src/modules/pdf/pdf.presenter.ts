@@ -34,28 +34,47 @@ export function formatPdfOutcomeAsText(outcome: PdfOutcome, label?: string): str
   return errorPanel(`${prefix}PDF no generado`, outcome.error.message, [], hint);
 }
 
-function describeMissingData(data: MissingPdfData, config: IssuedPdf['config']): string {
+/**
+ * Quién muestra los avisos: `arcli pdf generar` nombra la opción para pasar cada dato; el asistente no tiene opciones y
+ * ya lo preguntó.
+ */
+interface PdfNoticeOptions {
+  readonly namesOptions: boolean;
+}
+
+function describeMissingData(
+  data: MissingPdfData,
+  config: IssuedPdf['config'],
+  { namesOptions }: PdfNoticeOptions,
+): string {
   switch (data) {
     case 'condicionVenta': {
       const used = formatSaleCondition(config.condicionVenta);
 
       return used
-        ? `No se sabe con qué condición de venta se emitió: el PDF dice "${used}", la de la config. Si es otra, pasala con \`--condicion-venta\`.`
-        : 'Falta la condición de venta: pasala con `--condicion-venta`.';
+        ? `No se sabe con qué condición de venta se emitió: el PDF dice "${used}", la de la config.${namesOptions ? ' Si es otra, pasala con `--condicion-venta`.' : ''}`
+        : `Falta la condición de venta${namesOptions ? ': pasala con `--condicion-venta`' : ''}.`;
     }
     case 'descripcion':
-      return `Falta la descripción del comprobante: el PDF dice "${DEFAULT_PDF_DESCRIPTION}". Pasala con \`--descripcion\`.`;
+      return `Falta la descripción del comprobante: el PDF dice "${DEFAULT_PDF_DESCRIPTION}".${namesOptions ? ' Pasala con `--descripcion`.' : ''}`;
     case 'receptorDomicilio':
-      return 'Falta el domicilio del receptor: pasalo con `--receptor-domicilio`.';
+      return `Falta el domicilio del receptor${namesOptions ? ': pasalo con `--receptor-domicilio`' : ''}.`;
     case 'receptorNombre':
-      return 'Falta el nombre o razón social del receptor: pasalo con `--receptor-nombre`.';
+      return `Falta el nombre o razón social del receptor${namesOptions ? ': pasalo con `--receptor-nombre`' : ''}.`;
   }
 }
 
-/** Los avisos del PDF de uno ya emitido (`arcli pdf generar`): lo que falta, con la opción para pasarlo. */
-export function describeIssuedPdf({ config, missing }: Pick<IssuedPdf, 'config' | 'missing'>): string[] {
-  return missing.map((data) => describeMissingData(data, config));
+/** Los avisos del PDF de uno ya emitido: lo que falta. */
+export function describeIssuedPdf(
+  { config, missing }: Pick<IssuedPdf, 'config' | 'missing'>,
+  options: PdfNoticeOptions,
+): string[] {
+  return missing.map((data) => describeMissingData(data, config, options));
 }
+
+/** Antes de volver a preguntar en el asistente un texto que ARCA sí informó. */
+export const DOUBTFUL_TEXTS_REASON =
+  'ARCA cambia por "¿" algunas letras que no guarda. Fijate en lo que sigue: si falta alguna, escribilo de nuevo. Enter deja lo que está.';
 
 const EXPORT_TEXT_NAMES: Readonly<Record<ExportPdfText, string>> = {
   clientAddress: 'el domicilio del receptor',
@@ -83,7 +102,7 @@ const EXPORT_TEXT_OPTIONS: Readonly<Partial<Record<ExportPdfText, string>>> = {
   item: '--descripcion',
 };
 
-function describeDoubtfulText(text: DoubtfulExportText): string {
+function describeDoubtfulText(text: DoubtfulExportText, { namesOptions }: PdfNoticeOptions): string {
   // Con varios ítems no hay opción: `--descripcion` cambia uno solo.
   const several = text.item !== undefined && !text.item.only;
   const name = `${EXPORT_TEXT_NAMES[text.field]}${several ? ` ${text.item?.position}` : ''}`;
@@ -92,21 +111,26 @@ function describeDoubtfulText(text: DoubtfulExportText): string {
     ? `Si falta alguna, pasá el texto correcto con \`${option}\`.`
     : 'No hay una opción para corregirlo.';
 
-  return `ARCA puede haber cambiado letras por "¿" en ${name}: el PDF dice "${text.value}". ${hint}`;
+  const notice = `ARCA puede haber cambiado letras por "¿" en ${name}: el PDF dice "${text.value}".`;
+
+  return namesOptions ? `${notice} ${hint}` : notice;
 }
 
 /** Los avisos del PDF de una E ya emitida: lo que falta y los textos que ARCA puede haber cambiado. */
-export function describeIssuedExportPdf({
-  config,
-  doubtful,
-  missingNames,
-  missingTexts,
-}: Pick<IssuedExportPdf, 'config' | 'doubtful' | 'missingNames' | 'missingTexts'>): string[] {
+export function describeIssuedExportPdf(
+  {
+    config,
+    doubtful,
+    missingNames,
+    missingTexts,
+  }: Pick<IssuedExportPdf, 'config' | 'doubtful' | 'missingNames' | 'missingTexts'>,
+  options: PdfNoticeOptions,
+): string[] {
   return [
     ...missingTexts.map((field) =>
-      describeMissingData(field === 'clientName' ? 'receptorNombre' : 'receptorDomicilio', config),
+      describeMissingData(field === 'clientName' ? 'receptorNombre' : 'receptorDomicilio', config, options),
     ),
-    ...doubtful.map(describeDoubtfulText),
+    ...doubtful.map((text) => describeDoubtfulText(text, options)),
     ...(missingNames.length > 0
       ? [
           `No se pudo leer de ARCA ${joinWithAnd(missingNames.map((name) => PRINTED_NAMES[name]))}: donde va un nombre, el PDF dice el código. Para completarlo, volvé a generarlo más tarde.`,

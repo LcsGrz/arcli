@@ -1,7 +1,14 @@
+import { isUnreachableError } from '../../lib/errors/connection-error';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { LocalDataErrorReason } from '../local-data/local-data-error';
 
-import { fetchVoucherNumbers, type IssuedVoucher, type ListedVoucher, recentVoucherNumbers } from './voucher-history';
+import {
+  fetchVoucherNumbers,
+  type IssuedVoucher,
+  type ListedVoucher,
+  recentVoucherNumbers,
+  VoucherQueryError,
+} from './voucher-history';
 import {
   findVoucher,
   type QueryableVoucher,
@@ -175,7 +182,10 @@ function detailOfRecord(
 }
 
 type LookupVoucherOptions = VoucherLookupOptions & {
-  /** Si a lo guardado con el detalle completo le falta algo que quien llama necesita: va a ARCA. Sin indicar, alcanza. */
+  /**
+   * Si a lo guardado con el detalle completo le falta algo que quien llama querría: va a ARCA a buscarlo, y si no
+   * contesta (`arcaDidNotAnswer`) vale lo guardado. Sin indicar, alcanza.
+   */
   readonly lacks?: (saved: VoucherDetail) => boolean;
   readonly queryArca: <T>(run: (source: VoucherSource) => Promise<T>) => Promise<T>;
 };
@@ -212,6 +222,12 @@ export async function lookupVoucherIfExists(
   return lookupDetail<MissingLookedUpVoucher>(voucher, request, options, (local) => ({ local, missing: true }));
 }
 
+/**
+ * ARCA no dio el comprobante: no se llegó a ella (o a WSAA), venció el plazo o contestó con un error. Que diga que no
+ * existe, un certificado que no sirve o un Ctrl+C son otra cosa, y siguen siendo errores.
+ */
+const arcaDidNotAnswer = (error: unknown): boolean => isUnreachableError(error) || error instanceof VoucherQueryError;
+
 /** Lo de `lookupVoucher`; si ARCA no lo tiene, lo que diga `onMissing` con el reporte de la base. */
 async function lookupDetail<Missing>(
   voucher: QueryableVoucher,
@@ -222,6 +238,7 @@ async function lookupDetail<Missing>(
   const { arcaOnly, records } = options;
   const scope = { environment: request.environment, pointOfSale: request.pointOfSale };
   let local: LocalLookupReport = {};
+  let lacking: LookedUpVoucherDetail | undefined;
 
   if (records && !arcaOnly) {
     const read = await attempt(() =>
@@ -234,10 +251,17 @@ async function lookupDetail<Missing>(
 
     if (read.ok && isComplete(read.value)) {
       const saved = detailOfRecord(voucher, scope, read.value);
+      const found: LookedUpVoucherDetail = {
+        ...saved,
+        local,
+        origin: { kind: 'local', savedAt: read.value.savedAt },
+      };
 
       if (!options.lacks?.(saved)) {
-        return { ...saved, local, origin: { kind: 'local', savedAt: read.value.savedAt } };
+        return found;
       }
+
+      lacking = found;
     }
 
     if (!read.ok) {
@@ -245,7 +269,7 @@ async function lookupDetail<Missing>(
     }
   }
 
-  return options.queryArca(async (source) => {
+  const query = options.queryArca<LookedUpVoucherDetail | Missing>(async (source) => {
     const detail = await findVoucher(source, request);
 
     if (!detail) {
@@ -257,6 +281,14 @@ async function lookupDetail<Missing>(
     }
 
     return { ...detail, local, origin: { kind: 'arca' } };
+  });
+
+  return query.catch((error: unknown) => {
+    if (lacking && arcaDidNotAnswer(error)) {
+      return lacking;
+    }
+
+    throw error;
   });
 }
 

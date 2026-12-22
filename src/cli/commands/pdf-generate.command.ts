@@ -60,7 +60,7 @@ function preparePdf(
 
     return {
       config: issued.config,
-      notices: describeIssuedExportPdf(issued),
+      notices: describeIssuedExportPdf(issued, { namesOptions: true }),
       voucher: { family: 'export', result: issued.result },
     };
   }
@@ -69,7 +69,7 @@ function preparePdf(
 
   return {
     config: issued.config,
-    notices: describeIssuedPdf(issued),
+    notices: describeIssuedPdf(issued, { namesOptions: true }),
     voucher: billingPdfVoucher(issued.result, issued.input, issued.config),
   };
 }

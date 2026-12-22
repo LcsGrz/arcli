@@ -162,8 +162,8 @@ arcli pdf generar fe 12
 
 El cliente, los ítems, la forma de pago y las observaciones van en el comprobante, así que salen de lo guardado o de ARCA sin que tengas que pasarlos.
 
-- **Emitida con ARCLI en esta computadora:** el PDF dice lo mismo que al emitir, sin consultar a ARCA en producción. Una emitida con una versión anterior a la 2.9 se consulta una vez, para completar los nombres del país, la moneda y las unidades.
-- **Traída de ARCA:** ARCA cambia por `¿` las letras que no guarda (las que no son Latin-1, como `Ł` o `’`): `Łódź` vuelve como `¿ód¿`. Si un texto viene con `¿`, ARCLI avisa cuál es. El nombre y el domicilio del cliente se corrigen con `--receptor-nombre` y `--receptor-domicilio`, y la descripción, si hay un solo ítem, con `--descripcion`. Los demás textos no tienen opción.
+- **Emitida con ARCLI en esta computadora:** el PDF dice lo mismo que al emitir, sin consultar a ARCA en producción. Una emitida con una versión anterior a la 2.9 se consulta una vez, para completar los nombres del país, la moneda y las unidades. Si ARCA no contesta, el PDF sale igual, con los códigos en lugar de esos nombres y un aviso; con `--arca` es un error.
+- **Traída de ARCA:** ARCA cambia por `¿` las letras que no guarda (las que no son Latin-1, como `Ł` o `’`): `Łódź` vuelve como `¿ód¿`. Si un texto viene con `¿`, ARCLI avisa cuál es. El nombre y el domicilio del cliente se corrigen con `--receptor-nombre` y `--receptor-domicilio`, y la descripción, si hay un solo ítem, con `--descripcion`. Los demás textos no tienen opción. En Mis comprobantes, ARCLI pregunta esos mismos tres; si los dejás como están, avisa igual.
 - **Si ARCA no contesta una de sus tablas:** el PDF sale con el código en lugar del nombre (`212` por el país), y un aviso lo dice. Volvé a generarlo más tarde.
 
 `--condicion-venta` no va en la `E`, que lleva forma de pago: es un error. Los permisos de embarque y el idioma no se imprimen, igual que al emitir.

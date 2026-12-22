@@ -232,6 +232,35 @@ describe('Mis comprobantes: el PDF del que se está viendo', () => {
     expect(await store.findByNumber({ numero: 2, puntoVenta: 3, tipo: 11 })).toEqual(at(saved, 1));
   });
 
+  it('lo que se saltea sale en los avisos, sin nombrar opciones de la línea de comandos', async () => {
+    await viewSecondInvoice(MAKE_PDF, {
+      saved: EMITTED.map((record) => ({
+        ...record,
+        condicionVenta: undefined,
+        descripcion: undefined,
+        extras: undefined,
+        receptorDomicilio: undefined,
+        receptorNombre: undefined,
+        receptorNumeroDocumento: '30111222',
+        receptorTipoDocumento: 96,
+      })),
+      steps: [
+        [/^Descripción del comprobante/, ''],
+        [/^Nombre o razón social del receptor/, ''],
+        [/^Domicilio del receptor/, ''],
+        // Omitirla es una respuesta: no falta.
+        [/^Condición de venta/, 'Omitir'],
+      ],
+    });
+
+    expect(drawn).toHaveLength(1);
+    expect(terminal.text()).toContain('Falta la descripción del comprobante: el PDF dice "Según detalle".');
+    expect(terminal.text()).toContain('Falta el nombre o razón social del receptor.');
+    expect(terminal.text()).toContain('Falta el domicilio del receptor.');
+    expect(terminal.text()).not.toMatch(/Falta la condición de venta/);
+    expect(terminal.text()).not.toMatch(/--[a-z]/);
+  });
+
   // Traído de ARCA: no se sabe la descripción ni la condición de venta. El nombre y el domicilio, a consumidor final sin
   // identificar, no faltan.
   it('de uno que vino de ARCA pregunta también la condición de venta', async () => {
@@ -325,10 +354,11 @@ describe('Mis comprobantes: el PDF de una E', () => {
     answer: string,
     saved: StoredVoucherRecord,
     steps: ReadonlyArray<readonly [RegExp, ScriptedAnswer]> = [],
+    faults?: ViewOptions['faults'],
   ) {
     vi.clearAllMocks();
 
-    const store = memoryVoucherRecordStore([saved]);
+    const store = memoryVoucherRecordStore([saved], faults);
 
     localData.store = () => store;
     script = createScript([
@@ -380,11 +410,80 @@ describe('Mis comprobantes: el PDF de una E', () => {
     expect(terminal.text()).not.toContain('--receptor-nombre');
   });
 
-  it('si ARCA contesta con un error al buscarla, lo dice y sigue en la lista', async () => {
-    exportGateway.getVoucher.mockRejectedValueOnce(
-      new VoucherQueryError('ARCA no contestó bien', {}, 'Volvé a consultar.', 'prueba'),
+  it('dice por qué pregunta, y confirmar con Enter lo que trajo ARCA no calla el aviso', async () => {
+    await viewExport(MAKE_PDF, storedExportVoucher(EXPORT_FROM_ARCA), [
+      [/^Nombre o razón social del receptor/, '¿ód¿ Inc'],
+    ]);
+
+    expect(at(drawn, 0).receptor.razonSocial).toBe('¿ód¿ Inc');
+
+    const [before = '', after = ''] = terminal.text().split(/avisos/i);
+
+    expect(before).toContain('ARCA cambia por "¿"');
+    expect(after).toContain('en el nombre del receptor: el PDF dice "¿ód¿ Inc"');
+    expect(terminal.text()).not.toMatch(/--[a-z]/);
+  });
+
+  const withItems = (...descriptions: readonly string[]) =>
+    storedExportVoucher({
+      ...EXPORT_FROM_ARCA,
+      clientName: 'ACME Inc',
+      items: descriptions.map((description) => ({ ...at(EXPORT_FROM_ARCA.items ?? [], 0), description })),
+      paymentTerms: 'Contado',
+      printedNames: NAMES,
+    });
+
+  it('con un solo ítem, pregunta también su descripción si puede venir cambiada', async () => {
+    await viewExport(MAKE_PDF, withItems('Us¿uga'), [[/^Descripción del ítem/, 'Usługa']]);
+
+    expect(at(at(drawn, 0).items, 0).descripcion).toBe('Usługa');
+    expect(terminal.text()).toContain('ARCA cambia por "¿"');
+    expect(terminal.text()).not.toMatch(/avisos/i);
+  });
+
+  it('con varios ítems no la pregunta: solo avisa', async () => {
+    await viewExport(MAKE_PDF, withItems('Us¿uga', 'Kawa', 'Pi¿a'));
+
+    expect(at(drawn, 0).items).toHaveLength(3);
+    expect(terminal.text()).toContain('la descripción del ítem 1: el PDF dice "Us¿uga".');
+    expect(terminal.text()).toContain('la descripción del ítem 3: el PDF dice "Pi¿a".');
+    expect(terminal.text()).not.toContain('ARCA cambia por "¿"');
+    expect(terminal.text()).not.toMatch(/--[a-z]/);
+  });
+
+  it('el domicilio que ARCA no tiene y se saltea: el aviso dice qué falta', async () => {
+    await viewExport(
+      MAKE_PDF,
+      storedExportVoucher({
+        ...EXPORT_FROM_ARCA,
+        clientAddress: '',
+        clientName: 'ACME Inc',
+        paymentTerms: 'Contado',
+        printedNames: NAMES,
+      }),
+      [[/^Domicilio del receptor/, '']],
     );
-    await viewExport(MAKE_PDF, storedExportVoucher(EXPORT_FROM_ARCA));
+
+    expect(terminal.text()).toContain('Falta el domicilio del receptor.');
+    expect(terminal.text()).not.toContain('ARCA cambia por "¿"');
+    expect(terminal.text()).not.toMatch(/--[a-z]/);
+  });
+
+  it('guardada entera pero sin los nombres de las tablas, y ARCA no contesta: sale con lo guardado', async () => {
+    exportGateway.getVoucher.mockRejectedValueOnce(new Error('connect ECONNREFUSED 200.1.116.1:443'));
+    await viewExport(MAKE_PDF, { ...EMITTED_EXPORT, extras: issuerExtras(ISSUER) });
+
+    expect(at(drawn, 0)).toMatchObject({ destinoComprobante: '212', receptor: { razonSocial: 'Łódź Inc' } });
+    expect(terminal.text()).toContain('No se pudo leer de ARCA');
+  });
+
+  it('si ARCA contesta con un error al buscarla y no está entera, lo dice y sigue en la lista', async () => {
+    exportGateway.getVoucher
+      .mockResolvedValueOnce(EXPORT_FROM_ARCA)
+      .mockRejectedValueOnce(new VoucherQueryError('ARCA no contestó bien', {}, 'Volvé a consultar.', 'prueba'));
+    await viewExport(MAKE_PDF, { ...storedExportVoucher(EXPORT_FROM_ARCA), detalleCompleto: false }, [], {
+      save: new LocalDataError('disk-full', 'falla de prueba'),
+    });
 
     expect(drawn).toEqual([]);
     expect(terminal.text()).toContain('ARCA no contestó bien');

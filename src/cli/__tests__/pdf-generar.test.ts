@@ -997,6 +997,98 @@ describe('pdf generar: la E y sus notas', () => {
     });
   });
 
+  describe('emitida con la 2.8.1, que no guardaba los nombres de las tablas', () => {
+    const LODZ = [...FOREIGN, ...EXPORT_BASE, '--item', 'Usługa|1|100', '--forma-pago', 'Przelew – 30 dni'];
+    const store = (version?: string) =>
+      openSqliteVoucherRecordStore({
+        clock: { now: () => new Date() },
+        cuit: PROFILE_CUIT,
+        dataDirectory: computer,
+        environment: 'produccion',
+        ...(version ? { version } : {}),
+      } as Parameters<typeof openSqliteVoucherRecordStore>[0]);
+
+    /** Emite y deja lo guardado como lo dejaba la 2.8.1. */
+    async function emittedBefore(changes: Partial<VoucherRecord> = {}): Promise<DrawnPdf> {
+      const original = await emit('fe', LODZ);
+      const saved = await store('2.8.1').findByNumber({ numero: 42, puntoVenta: 3, tipo: 19 });
+
+      if (!saved) {
+        throw new Error('La emisión no quedó guardada.');
+      }
+
+      const { 'arcli.exportacion': names, ...extras } = saved.extras ?? {};
+
+      expect(names, 'lo que la 2.8.1 no guardaba').toBeDefined();
+      otherComputer();
+      await store('2.8.1').save({ ...saved, extras, ...changes });
+
+      return original;
+    }
+
+    it('consulta una vez, completa los nombres, conserva los textos y después sale de lo guardado', async () => {
+      const original = await emittedBefore();
+      const first = await regenerate('fe', '42');
+
+      expect(first.json).toMatchObject({ avisos: [], origen: 'arca' });
+      expect(first.data).toEqual(original.data);
+
+      const before = arcaCalls();
+      const second = await regenerate('fe', '42');
+
+      expect(arcaCalls()).toBe(before);
+      expect(second.json).toMatchObject({ avisos: [], origen: 'local' });
+      expect(second.data).toEqual(original.data);
+    });
+
+    it('con el nombre ya reemplazado por el de ARCA, avisa', async () => {
+      await emittedBefore({ receptorNombre: '¿ód¿ O¿Neill' });
+
+      for (const origen of ['arca', 'local']) {
+        const { data, json } = await regenerate('fe', '42');
+
+        expect(json).toMatchObject({ origen });
+        expect(data.receptor.razonSocial).toBe('¿ód¿ O¿Neill');
+        expect(json.avisos).toHaveLength(1);
+        expect(noticesOf(json)).toMatch(/nombre.*"¿ód¿ O¿Neill".*--receptor-nombre/);
+      }
+    });
+
+    it('si ARCA no contesta, sale con lo guardado, los códigos y el aviso; la próxima se completa', async () => {
+      const original = await emittedBefore();
+
+      sdk.wsfex.getCmp.mockRejectedValueOnce(new Error('connect ECONNREFUSED 200.1.116.1:443'));
+
+      const { data, json } = await regenerate('fe', '42');
+
+      expect(json).toMatchObject({ origen: 'local' });
+      expect(data).toMatchObject({
+        destinoComprobante: '212',
+        divisa: 'USD',
+        formaPago: 'Przelew – 30 dni',
+        receptor: { razonSocial: 'Łódź O’Neill' },
+      });
+      expect(json.avisos).toHaveLength(1);
+      expect(noticesOf(json)).toMatch(/No se pudo leer de ARCA.*país de destino.*moneda/);
+      expect((await regenerate('fe', '42')).data).toEqual(original.data);
+    });
+
+    it.each<[string, Partial<VoucherRecord>, readonly string[]]>([
+      ['con --arca', {}, ['--arca']],
+      ['sin el detalle completo', { detalleCompleto: false }, []],
+    ])('si ARCA no contesta, %s es un error', async (_name, changes, flags) => {
+      await emittedBefore(changes);
+      sdk.wsfex.getCmp.mockRejectedValueOnce(new Error('connect ECONNREFUSED 200.1.116.1:443'));
+
+      const pdfs = savedPdfs();
+      const result = await generate('fe', '42', '--json', ...flags);
+
+      expect(result.code).toBe(1);
+      expect(result.stdout).toBe('');
+      expect(savedPdfs()).toEqual(pdfs);
+    });
+  });
+
   it('un número que ARCA no tiene: VOUCHER_NOT_FOUND', async () => {
     const result = await generate('nce', '42', '--json');
 

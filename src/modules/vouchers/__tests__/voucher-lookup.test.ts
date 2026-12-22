@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { AppError, ConfigurationError } from '../../../lib/errors/app-error';
+import { ArcaDeadlineError } from '../../../lib/errors/deadline-error';
+import { QueryCancelledError } from '../../../lib/errors/query-cancelled';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import type { ExportIssuedVoucher } from '../../export/export.types';
 import { LocalDataError, type LocalDataErrorReason } from '../../local-data/local-data-error';
@@ -127,6 +130,40 @@ describe('lookupVoucher', () => {
     expect(opened).toHaveBeenCalledOnce();
     expect(result.origin).toEqual({ kind: 'arca' });
     expect(records.saved).toMatchObject([{ cae: cae(2), fuente: 'arca', numero: 2, puntoVenta: 3, tipo: 11 }]);
+  });
+
+  describe('guardado entero, pero le falta algo a quien llama (`lacks`)', () => {
+    const lookup = (error: unknown, arcaOnly = false) =>
+      lookupVoucher(FC, request, {
+        arcaOnly,
+        lacks: () => true,
+        queryArca: () => Promise.reject(error),
+        records: store([stored(2)]),
+      });
+
+    it.each<[string, Error]>([
+      ['la red falla', new Error('connect ECONNREFUSED 200.1.116.1:443')],
+      ['ARCA vence su plazo', new ArcaDeadlineError('ARCA', 60_000)],
+      ['el login en WSAA vence su plazo', new ArcaDeadlineError('WSAA', 60_000)],
+      ['no se llega a WSAA', new Error('getaddrinfo ENOTFOUND wsaa.afip.gov.ar')],
+      ['ARCA contesta con un error', new VoucherQueryError('Error interno', {}, 'Volvé a consultar.', '500')],
+    ])('si %s, contesta con lo guardado', async (_name, error) => {
+      expect(await lookup(error)).toMatchObject({ local: {}, origin: { kind: 'local', savedAt: SAVED_AT } });
+    });
+
+    it.each<[string, Error]>([
+      ['Ctrl+C', new QueryCancelledError()],
+      ['ARCA dice que no existe', new AppError('No existe', { code: 'VOUCHER_NOT_FOUND' })],
+      ['un certificado que no sirve', new ConfigurationError('Certificado vencido')],
+    ])('%s sigue siendo un error', async (_name, error) => {
+      await expect(lookup(error)).rejects.toBe(error);
+    });
+
+    it('con arcaOnly, también si la red falla', async () => {
+      const error = new Error('connect ECONNREFUSED 200.1.116.1:443');
+
+      await expect(lookup(error, true)).rejects.toBe(error);
+    });
   });
 
   it('arcaOnly: no lee la base, pero guarda lo traído', async () => {

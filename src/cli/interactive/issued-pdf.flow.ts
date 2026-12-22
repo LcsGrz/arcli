@@ -5,14 +5,26 @@ import { withPrintedNames } from '../../modules/export/export.printed-names';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { describeLocalLookup, describeUnreadSavedData } from '../../modules/local-data/local-save.presenter';
 import {
+  type ExportPdfInput,
   type IssuedExportDetail,
   type IssuedExportPdf,
   issuedExportPdf,
   lacksPrintedNames,
 } from '../../modules/pdf/issued-export-pdf';
 import { type IssuedPdf, issuedPdf, issuedPdfObstacle } from '../../modules/pdf/issued-pdf';
-import { describeIssuedExportPdf, formatPdfOutcomeAsText, PDF_QUESTION } from '../../modules/pdf/pdf.presenter';
-import { billingPdfVoucher, generatePdfs, type PdfVoucher } from '../../modules/pdf/pdf-generation';
+import {
+  describeIssuedExportPdf,
+  describeIssuedPdf,
+  DOUBTFUL_TEXTS_REASON,
+  formatPdfOutcomeAsText,
+  PDF_QUESTION,
+} from '../../modules/pdf/pdf.presenter';
+import {
+  type BillingPdfInput,
+  billingPdfVoucher,
+  generatePdfs,
+  type PdfVoucher,
+} from '../../modules/pdf/pdf-generation';
 import { isArcaOnly, lookupVoucher, savedRecordOf } from '../../modules/vouchers/voucher-lookup';
 import type { VoucherDetail } from '../../modules/vouchers/voucher-query';
 import { attentionNoticesPanel, noticePanel, writeTerminalOutput } from '../../ui';
@@ -23,11 +35,11 @@ import { waitingSpinner } from '../voucher-query';
 import { waitForArca } from './arca-wait';
 import { orShowQueryError } from './invoice-picker';
 import { askPdfDescription, askReceiverAddress, askReceiverName, askSaleCondition, completeIssuer } from './pdf.flow';
-import { confirm } from './prompts';
+import { askText, confirm } from './prompts';
 import type { InteractiveSession } from './session';
 
 /** Lo que falta, con las preguntas del PDF al emitir: lo que ya se sabe no se vuelve a preguntar. Esc, BACK. */
-async function askMissingData(issued: IssuedPdf): Promise<Back | Pick<IssuedPdf, 'config' | 'input'>> {
+async function askMissingData(issued: IssuedPdf): Promise<Back | BillingPdfInput> {
   const { config, input, missing } = issued;
   const pdfDescription = missing.includes('descripcion') ? await askPdfDescription() : input.pdfDescription;
   const receiverName = missing.includes('receptorNombre') ? await askReceiverName() : input.receiverName;
@@ -40,10 +52,14 @@ async function askMissingData(issued: IssuedPdf): Promise<Back | Pick<IssuedPdf,
     return BACK;
   }
 
-  return {
-    config: await completeIssuer(config),
-    input: { pdfDescription, receiverAddress, receiverName, saleCondition },
-  };
+  return { pdfDescription, receiverAddress, receiverName, saleCondition };
+}
+
+/** Lo que quedó sin contestar o puede venir mal de ARCA. */
+function warnPdfNotices(notices: readonly string[]): void {
+  if (notices.length > 0) {
+    writeTerminalOutput(attentionNoticesPanel('Avisos', notices));
+  }
 }
 
 /** La pregunta del PDF. Arranca en "No", para que Enter siga volviendo a la lista. Uno sin CAE no puede tenerlo. */
@@ -101,8 +117,8 @@ export async function offerIssuedPdf(
     writeLocalDataNotices([{ text: describeUnreadSavedData(readFailed) }]);
   }
 
-  const issued = issuedPdf({ config: runtime.config, detail, record });
-  const answers = await askMissingData(issued);
+  const prepared = { config: runtime.config, detail, record };
+  const answers = await askMissingData(issuedPdf(prepared));
 
   if (answers === BACK) {
     writeTerminalOutput(noticePanel('No se generó el PDF.', 'muted'));
@@ -110,20 +126,38 @@ export async function offerIssuedPdf(
     return;
   }
 
-  const { config, input } = answers;
+  const issued = issuedPdf({ ...prepared, typed: answers });
+  const config = await completeIssuer(issued.config);
 
-  await writePdf(billingPdfVoucher(issued.result, input, config), config);
+  warnPdfNotices(describeIssuedPdf(issued, { namesOptions: false }));
+  await writePdf(billingPdfVoucher(issued.result, issued.input, config), config);
 }
 
-/** El nombre y el domicilio, si faltan o ARCA puede haberles cambiado letras: Enter deja el que está. */
-async function askExportClient({ doubtful, missingTexts, result }: IssuedExportPdf) {
-  const asks = (field: 'clientAddress' | 'clientName') =>
-    missingTexts.includes(field) || doubtful.some((text) => text.field === field);
-  const { Cliente: name, Domicilio_cliente: address } = result.payload;
+/**
+ * El nombre, el domicilio y la descripción del único ítem, si faltan o ARCA puede haberles cambiado letras. Enter deja el
+ * que está, y eso no es escribirlo: no se devuelve, así el aviso sale igual.
+ */
+async function askExportTexts({ doubtful, missingTexts }: IssuedExportPdf): Promise<ExportPdfInput> {
+  const doubtfulValue = (field: 'clientAddress' | 'clientName' | 'item') =>
+    doubtful.find((text) => text.field === field && (text.item?.only ?? true))?.value;
+  const name = doubtfulValue('clientName');
+  const address = doubtfulValue('clientAddress');
+  const description = doubtfulValue('item');
+  const written = (answer: string, current: string | undefined) => (answer === current ? undefined : answer);
+
+  if (name ?? address ?? description) {
+    writeTerminalOutput(noticePanel(DOUBTFUL_TEXTS_REASON, 'muted'));
+  }
 
   return {
-    receiverName: asks('clientName') ? await askReceiverName(name || undefined) : undefined,
-    receiverAddress: asks('clientAddress') ? await askReceiverAddress(address || undefined) : undefined,
+    receiverName: name || missingTexts.includes('clientName') ? written(await askReceiverName(name), name) : undefined,
+    receiverAddress:
+      address || missingTexts.includes('clientAddress')
+        ? written(await askReceiverAddress(address), address)
+        : undefined,
+    pdfDescription: description
+      ? written(await askText('Descripción del ítem:', { defaultValue: description }), description)
+      : undefined,
   };
 }
 
@@ -176,13 +210,9 @@ export async function offerIssuedExportPdf(
   ]);
 
   const prepared = { config: runtime.config, detail, record: saved.record };
-  const issued = issuedExportPdf({ ...prepared, typed: await askExportClient(issuedExportPdf(prepared)) });
+  const issued = issuedExportPdf({ ...prepared, typed: await askExportTexts(issuedExportPdf(prepared)) });
   const config = await completeIssuer(issued.config);
-  const notices = describeIssuedExportPdf(issued);
 
-  if (notices.length > 0) {
-    writeTerminalOutput(attentionNoticesPanel('Avisos', notices));
-  }
-
+  warnPdfNotices(describeIssuedExportPdf(issued, { namesOptions: false }));
   await writePdf({ family: 'export', result: issued.result }, config);
 }
