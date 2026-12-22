@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
+import { RENAME_PAUSE_MS } from '../../lib/time/times';
 import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-data/local-data-error';
 import { parseSetAsideName, setAsideFileName, type SetAsideReason } from '../../modules/local-data/set-aside-name';
 import { renameWithRetry } from '../files/rename-with-retry';
@@ -30,7 +31,6 @@ const identityOf = fileIdentity;
 
 /** En Windows, mover un archivo que otro tiene abierto da EBUSY o EPERM: se reintenta un rato y después se rinde. */
 const MOVE_ATTEMPTS = 5;
-const MOVE_PAUSE_MS = 100;
 const BUSY_CODES = new Set(['EBUSY', 'EPERM']);
 
 /**
@@ -131,7 +131,7 @@ export async function moveToReserved(from: string, to: string, busyReason: Local
   const busy = ({ code = '' }: NodeJS.ErrnoException) => BUSY_CODES.has(code);
 
   try {
-    await renameWithRetry(from, to, { attempts: MOVE_ATTEMPTS, pauseMs: MOVE_PAUSE_MS, retries: busy });
+    await renameWithRetry(from, to, { attempts: MOVE_ATTEMPTS, pauseMs: RENAME_PAUSE_MS, retries: busy });
   } catch (error) {
     if (!busy(error as NodeJS.ErrnoException)) {
       throw toLocalDataError(error);

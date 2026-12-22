@@ -6,7 +6,7 @@ import {
   OPENSSL_WARM_UP_TIMEOUT_MS,
   removeSelfSignedCertificates,
 } from '../../../lib/security/__tests__/self-signed-certificate';
-import { MAX_SENDING_DELAY_MS, SENDING_EXPIRES_MS } from '../../../modules/pending/pending-times';
+import { MAX_SENDING_DELAY_MS, SENDING_EXPIRES_MS } from '../../../lib/time/times';
 import type { VoucherRecordStore } from '../../../modules/vouchers/voucher-record-store';
 import { failingVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { confirm } from '../../interactive/prompts';

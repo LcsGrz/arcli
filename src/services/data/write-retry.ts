@@ -1,28 +1,9 @@
 import { setTimeout } from 'node:timers/promises';
 
+import { WRITE_RETRY_BUDGET_MS, WRITE_RETRY_PAUSE_MS } from '../../lib/time/times';
 import { LocalDataError } from '../../modules/local-data/local-data-error';
 
 import { isSqliteDatabaseMoved } from './sqlite-errors';
-
-/**
- * Cuánto se sigue reintentando una unidad de escritura con la base tomada por otro proceso, en ms, contado desde el
- * primer intento (ARQ-31). Antes eran 3 intentos fijos, y no alcanzaban: entre varios procesos que esperan no hay orden
- * de llegada, así que cada intento es azar y perder los 3 pasaba. En el CI de Windows (#333, Node 24, 8 procesos × 100
- * guardados) un guardado salió `locked` con `BEGIN IMMEDIATE` esperando 5,077 s en 27 pedidos (unos 190 ms por vuelta
- * de `BUSY_SLICE_MS`, no 10). Con 30 s entran unos 6 intentos de 5 s: si perder uno tiene probabilidad p, perder todos
- * pasa de p³ a p⁶. Un intento que empieza antes de los 30 s termina igual: el peor caso es 30 s más lo que dure ese.
- *
- * @internal Exportado para los tests.
- */
-export const WRITE_RETRY_BUDGET_MS = 30_000;
-
-/**
- * La pausa entre intentos, al azar en este rango (ms). Sin ella, los procesos que esperan vuelven a pedir la base todos
- * juntos y uno puede perder siempre (Windows, CI del 26/11: un guardado de 8 procesos × 100 salió `locked` tras los 3).
- *
- * @internal Exportado para los tests.
- */
-export const RETRY_PAUSE_MS = { max: 300, min: 50 } as const;
 
 /**
  * Cuántas veces se corre la unidad si cada vez encuentra la base movida por otro (ARQ-37): las mismas que se vuelve a
@@ -59,7 +40,7 @@ export interface WriteRetryOptions {
  * Corre la unidad de escritura entera y, si falla con `LocalDataError('locked')`, la vuelve a correr mientras no
  * pasaron `WRITE_RETRY_BUDGET_MS` desde el primer intento; pasado eso, sale el `locked` del último. Cualquier otro
  * error sale enseguida. Cada intento ya esperó hasta 5 s por sentencia en el driver, de a vueltas cortas
- * (`BUSY_SLICE_MS`, ARQ-30); entre uno y otro hay además una pausa al azar (`RETRY_PAUSE_MS`), sin bloquear el proceso,
+ * (`BUSY_SLICE_MS`, ARQ-30); entre uno y otro hay además una pausa al azar (`WRITE_RETRY_PAUSE_MS`), sin bloquear el proceso,
  * para que los que esperan no vuelvan a la vez. Es solo para la base local: una emisión a ARCA nunca se reintenta así.
  *
  * Una base que otro movió después de abrirla (SQLITE_READONLY_DBMOVED, `isSqliteDatabaseMoved`: restaurar apartó la
@@ -103,6 +84,8 @@ export async function withWriteRetry<T>(
       // Es un aviso: no cambia el reintento.
     }
 
-    await pause(Math.round(RETRY_PAUSE_MS.min + random() * (RETRY_PAUSE_MS.max - RETRY_PAUSE_MS.min)));
+    await pause(
+      Math.round(WRITE_RETRY_PAUSE_MS.min + random() * (WRITE_RETRY_PAUSE_MS.max - WRITE_RETRY_PAUSE_MS.min)),
+    );
   }
 }

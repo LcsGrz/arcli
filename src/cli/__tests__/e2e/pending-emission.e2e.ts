@@ -16,10 +16,10 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { SENDING_EXPIRES_MS } from '../../../lib/time/times';
 import { billingRequest, emissionPending } from '../../../modules/pending/__tests__/pending-store.fixtures';
 import { wsfeRow } from '../../../modules/pending/__tests__/voucher-match.fixtures';
 import type { StoredPending } from '../../../modules/pending/pending-store';
-import { SENDING_EXPIRES_MS } from '../../../modules/pending/pending-times';
 import { openSqlitePendingStore } from '../../../services/data';
 import { ARCA_HOSTS, type ArcaServer, PROXY_VARIABLES, startArcaServer } from '../../../testing/arca-server';
 import { pendingDatabaseFile, type PendingRow, readPendingRows } from '../../../testing/pending-database';

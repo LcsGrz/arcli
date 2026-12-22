@@ -1,6 +1,7 @@
 import { closeSync, existsSync, fchmodSync, openSync } from 'node:fs';
 import { setTimeout as pause } from 'node:timers/promises';
 
+import { LOCK_WAIT_MS, RESPONSIVE_BUSY_TIMEOUT_MS } from '../../lib/time/times';
 import { LocalDataError } from '../../modules/local-data/local-data-error';
 
 import type { SqliteConnection, SqliteDriver } from './sqlite-driver';
@@ -20,13 +21,7 @@ import { classifySqliteError, isSqliteJournalTaken } from './sqlite-errors';
  * límite de Windows.
  */
 
-/** La espera del turno, en total: después, `LocalDataError('locked')`. */
-const LOCK_WAIT_MS = 40_000;
-/**
- * Cada intento espera esto en el driver (síncrono, de a vueltas de `BUSY_SLICE_MS`): corto, para no bloquear el
- * proceso.
- */
-const LOCK_BUSY_TIMEOUT_MS = 50;
+/** Cada cuánto se vuelve a pedir el turno. Cada intento espera `RESPONSIVE_BUSY_TIMEOUT_MS`, para no bloquear el proceso. */
 const LOCK_POLL_MS = 50;
 
 /** El archivo del turno, solo para el dueño. Si ya está, se usa (vacío o no, es solo para tomar el bloqueo). */
@@ -85,7 +80,7 @@ function tryTake(connection: SqliteConnection, lock: string): boolean {
 export async function withDatabaseLock<T>(driver: SqliteDriver, lock: string, work: () => Promise<T> | T): Promise<T> {
   ensureLockFile(lock);
 
-  const connection = driver.open(lock, { mustExist: true, timeoutMs: LOCK_BUSY_TIMEOUT_MS });
+  const connection = driver.open(lock, { mustExist: true, timeoutMs: RESPONSIVE_BUSY_TIMEOUT_MS });
 
   try {
     // `performance.now`, que no retrocede: con `Date.now`, atrasar la hora del sistema estiraba la espera (ARQ-35).

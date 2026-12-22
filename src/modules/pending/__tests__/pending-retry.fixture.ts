@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from 'vitest';
 
 import { formatDateAsArcaDate } from '../../../lib/dates/arca-date';
+import { SENDING_EXPIRES_MS, VERIFY_RECHECK_MS } from '../../../lib/time/times';
 import { ArcaBillingGateway } from '../../../services/arca/arca-billing.gateway';
 import { ArcaClientFactory } from '../../../services/arca/arca-client.factory';
 import type { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
@@ -35,7 +36,6 @@ import type { ExportVoucherPayload } from '../../export/export.types';
 import { retryPendings } from '../pending-retry';
 import type { RetryItem, RetryOptions, RetryResult } from '../pending-retry.types';
 import type { NewPending, PendingEvent, PendingRequest, PendingStore, StoredPending } from '../pending-store';
-import { SENDING_EXPIRES_MS, VERIFY_RECHECK_MS } from '../pending-times';
 
 import { exportRow, type Row, wsfeRow } from './voucher-match.fixtures';
 

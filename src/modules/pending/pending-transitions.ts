@@ -1,4 +1,5 @@
 import { defined } from '../../lib/objects/defined';
+import { EMPTY_AFTER_MS, SENDING_EXPIRES_MS } from '../../lib/time/times';
 
 import { isSameSale, requestData, saleKeyText } from './pending-request';
 import type {
@@ -13,7 +14,6 @@ import type {
   StoredPending,
 } from './pending-store';
 import { cleanEvent, cleanNewPending } from './pending-texts';
-import { EMPTY_AFTER_MS, SENDING_EXPIRES_MS } from './pending-times';
 
 /**
  * Las transiciones de la cola, en un solo lugar y puras: cada implementación de `PendingStore` lee el pendiente, pregunta

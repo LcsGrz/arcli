@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { SENDING_EXPIRES_MS } from '../../../modules/pending/pending-times';
+import { SENDING_EXPIRES_MS } from '../../../lib/time/times';
 import { type ArcaLedger, LAST_NUMBER } from '../../../testing/arca-ledger';
 import { pendingDatabaseFile, readPendingRows } from '../../../testing/pending-database';
 

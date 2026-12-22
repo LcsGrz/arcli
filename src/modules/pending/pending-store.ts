@@ -16,7 +16,7 @@ import type { ExportVoucherPayload } from '../export/export.types';
 /**
  * - `sin-enviar`: nunca se mandó, o ARCA mostró que su número es de otro. No tiene número.
  * - `enviando`: número y solicitud guardados; se está por mandar o se espera la respuesta. Pasado
- *   `SENDING_EXPIRES_MS` (pending-times.ts) se lee como `sin-confirmar`.
+ *   `SENDING_EXPIRES_MS` (lib/time/times.ts) se lee como `sin-confirmar`.
  * - `sin-confirmar`: se mandó (o se pudo haber mandado) y no se sabe.
  * - `a-revisar`: lo decide una persona (`dudoso` o `rechazado`).
  * - `emitido` y `descartado`: cerrados.
