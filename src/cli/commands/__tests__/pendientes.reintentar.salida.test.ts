@@ -100,7 +100,8 @@ describe('el --json, byte a byte', () => {
         stderr,
       ].join('\n'),
     ).toMatchFileSnapshot('../../__tests__/__golden__/pendientes-reintentar.txt');
-  });
+    // Son cinco comandos enteros: con la máquina cargada pasan los 5 s por defecto.
+  }, 30_000);
 });
 
 describe('sin --emitir y sin nadie que confirme', () => {

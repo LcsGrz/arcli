@@ -283,10 +283,27 @@ export async function retryPendings(
 
   const ready: Ready[] = [];
 
+  /** Si se cortó, los que faltan preparar se informan como cortados y no se consulta nada más. */
+  function isCut(group: readonly Candidate[]): boolean {
+    const isOver = isStopped();
+
+    if (isOver) {
+      group.forEach(({ pending }) => finish(notEmitted('cancelado', pending)));
+    }
+
+    return isOver;
+  }
+
   for (const group of groups.values()) {
-    for (const candidate of await withDates(group.filter((item) => !isBlocked(item)))) {
+    const unblocked = group.filter((item) => !isBlocked(item));
+
+    if (isCut(unblocked)) {
+      continue;
+    }
+
+    for (const candidate of await withDates(unblocked)) {
       // Preparar uno anterior también puede fallar y dejar su número en duda.
-      if (!isBlocked(candidate)) {
+      if (!isBlocked(candidate) && !isCut([candidate])) {
         const prepared = await attempt(candidate.pending, async () => ({
           prepared: await candidate.sale.prepare(candidate.fecha),
         }));

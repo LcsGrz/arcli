@@ -145,6 +145,22 @@ describe('lo que se emite es lo que se vio', () => {
     expect(savedState(pending)[0]).toBe('sin-confirmar');
   });
 
+  it('si cambia el CUIT con la lista abierta, tampoco', async () => {
+    const pending = await unconfirmed(FC);
+
+    await openAssistant();
+    await openPendings();
+    await asked();
+    writeConfig({ cuit: '20222222223' });
+    await choose(EMIT_ALL);
+    await until(() => expect(seenText()).toMatch(/cambió el entorno o el CUIT/i));
+    await asked();
+
+    expect(shownText()).not.toMatch(CONFIRMATION);
+    expect(sentByAssistant()).toEqual([]);
+    expect(savedState(pending)[0]).toBe('sin-confirmar');
+  });
+
   it('si el entorno cambia entre que se cuenta y se verifica, no se consulta con el otro', async () => {
     await unconfirmed(FC);
 
@@ -211,7 +227,7 @@ describe('el login de ARCA no se corta nunca', () => {
   );
 
   it('Ctrl+C en "Consultando los pendientes...": vuelve al menú y el ticket se guarda', async () => {
-    const pending = await unsent(FC);
+    const pendings = [await unsent(FC), await unsent(FC_ELSEWHERE)];
 
     forgetTickets();
 
@@ -229,9 +245,36 @@ describe('el login de ARCA no se corta nunca', () => {
 
     release();
     await until(() => expect(tickets().length).toBeGreaterThan(0));
+    expect(logins()).toBe(before + 1);
     expect(sentByAssistant()).toEqual([]);
-    expect(savedState(pending)[0]).toBe('sin-enviar');
+    expect(pendings.map((pending) => savedState(pending)[0])).toEqual(['sin-enviar', 'sin-enviar']);
     expect(kill).not.toHaveBeenCalled();
+    await leave();
+  });
+
+  /** Lo que se hace con uno sin confirmar, después de que la verificación al abrir ya consultó. */
+  it.each<[string, ReadonlyArray<RegExp>]>([
+    ['emitiéndolo', [EMIT_ALL]],
+    ['descartándolo', [/Factura C/, DISCARD]],
+  ])('Ctrl+C con su consulta esperando el login, %s: el ticket se guarda', async (_name, steps) => {
+    const pending = await unconfirmed(FC);
+
+    await openAssistant();
+    await openPendings({ isVerified: true });
+    await asked();
+    forgetTickets();
+
+    const before = logins();
+    const release = holdLogin();
+
+    await choose(...steps);
+    await until(() => expect(logins()).toBe(before + 1));
+    process.emit('SIGINT', 'SIGINT');
+    await backToMenu();
+
+    release();
+    await until(() => expect(tickets().length).toBeGreaterThan(0));
+    expect(savedState(pending)).toEqual(['sin-confirmar', NEXT]);
     await leave();
   });
 });
@@ -296,6 +339,28 @@ describe('uno que resultó emitido sigue en la cola hasta que se dijo', () => {
     await backToMenu();
 
     expect(seenText()).toContain(caeOf());
+    expect(sentByAssistant()).toEqual([]);
+  });
+
+  it('dos iguales con el mismo número y uno solo en ARCA: se dice una vez y el otro sigue pendiente', async () => {
+    const pendings = [await unconfirmed(FC), await unconfirmed(FC, { arrives: true })];
+    const release = holdLooks();
+
+    expect(arcaLedger().authorizations).toHaveLength(1);
+    await openAssistant();
+    await verifying();
+    await choose(/^Emitir factura/);
+    await asked();
+    release();
+    await until(async () => expect(await savedVoucher(caeOf())).toBeTruthy());
+    await pause(300);
+    await backToMenu();
+    await until(() => expect(seenText()).toContain(caeOf()));
+    await verified();
+
+    expect(seenText().split(caeOf())).toHaveLength(2);
+    expect(button()).toMatch(/^1 comprobante pendiente(?!s)/);
+    expect(pendings.map((pending) => savedState(pending)[0]).toSorted()).toEqual(['emitido', 'sin-confirmar']);
     expect(sentByAssistant()).toEqual([]);
   });
 

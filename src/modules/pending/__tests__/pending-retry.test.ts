@@ -667,6 +667,27 @@ describe.each(SERVICES)('$name: dos pendientes con el mismo número', (sale) => 
     expect(pendings.map((pending) => stateOf(pending)[0]).toSorted()).toEqual(['a-revisar (dudoso)', 'emitido']);
     expect(authorizedNumbers()).toEqual([NEXT]);
   });
+
+  it('solo verificando, los dos dan el mismo CAE sin cerrarse: cerrado uno, el otro lo decide la persona', async () => {
+    const pendings = [await unconfirmed(sale), await unconfirmed(sale)];
+
+    await deliver(pendings[0]!);
+    nextDay();
+
+    const { results } = await retry(pendings, { verifyOnly: true });
+    const issued = results.flatMap((result) => (result.kind === 'ya-emitido' ? [result] : []));
+
+    expect(new Set(issued.map(({ cae }) => cae)).size).toBe(1);
+    expect(issued).toHaveLength(2);
+    expect(pendings.map((pending) => stateOf(pending)[0])).toEqual(['sin-confirmar', 'sin-confirmar']);
+
+    for (const { close } of issued) {
+      await close?.();
+    }
+
+    expect(pendings.map((pending) => stateOf(pending)[0])).toEqual(['emitido', 'a-revisar (dudoso)']);
+    expect(authorizedNumbers()).toEqual([NEXT]);
+  });
 });
 
 describe('los que no se mandan', () => {

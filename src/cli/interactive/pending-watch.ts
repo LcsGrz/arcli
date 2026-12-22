@@ -57,8 +57,8 @@ export function createPendingWatch(options: GlobalCliOptions): PendingWatch {
   });
   let issued: Issued[] = [];
   const damaged: LocalSaveNotice[] = [];
-  /** Los que resultaron emitidos y siguen abiertos en la cola hasta que se digan: el botón no los cuenta. */
-  const unsaid = new Set<string>();
+  /** Los que resultaron emitidos y siguen abiertos en la cola hasta que se digan, con su CAE: el botón no los cuenta. */
+  const unsaid = new Map<string, string | undefined>();
   /** La cola que no se pudo leer por dañada: se dice una vez en la sesión. */
   let unreadable: unknown;
   let hasToldUnreadable = false;
@@ -99,8 +99,14 @@ export function createPendingWatch(options: GlobalCliOptions): PendingWatch {
       return false;
     }
 
+    // Dos iguales con el mismo número dan el mismo CAE mientras el primero no se cierra. El segundo queda como estaba:
+    // cerrado el otro, al consultarlo resulta dudoso.
+    if (result.cae !== undefined && [...unsaid.values()].includes(result.cae)) {
+      return false;
+    }
+
     issued.push({ environment, result });
-    unsaid.add(result.pending.id);
+    unsaid.set(result.pending.id, result.cae);
 
     return true;
   }
