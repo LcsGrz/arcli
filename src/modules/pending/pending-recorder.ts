@@ -6,6 +6,7 @@ import { failureOf, isLasting, type LocalSaveFailureReason, notifySaving } from 
 import type {
   NewPending,
   PendingEvent,
+  PendingFindingInput,
   PendingOutcome,
   PendingRef,
   PendingStore,
@@ -37,6 +38,8 @@ export interface PendingSaveReport {
   readonly closing?: LocalSaveFailureReason | 'other-cae';
 }
 
+type PendingLook = Extract<PendingEvent, { hecho: 'dudoso' | 'numero-de-otro' | 'numero-libre' }>;
+
 /** Un comprobante de la corrida, desde que tiene número. Sin `save`, lo demás no hace nada. */
 export interface PendingSending {
   /** Lo guarda por mandar. Si no se puede, se manda igual. */
@@ -47,6 +50,18 @@ export interface PendingSending {
   readonly cut: () => Promise<void>;
   /** Se mandó y no se sabe qué pasó. Si no se había podido guardar, se intenta otra vez. */
   readonly unanswered: (error: PendingError) => Promise<void>;
+  /** El id de su fila, si se pudo guardar. */
+  readonly id: () => string | undefined;
+  /** Lo que se vio al consultar su número, si no es el nuestro. Si se resuelve `stop`, se deja de esperar la base. */
+  readonly looked: (seen: PendingLook, stop: Promise<unknown>) => Promise<void>;
+  /**
+   * Al consultar su número está el nuestro. Lo cierra, y después `answered` ya no anota nada: da lo que pasó acá. Vuelve
+   * solo lo que impide darlo por emitido (ver `PendingOutcome`); una falla de la base no lo impide.
+   */
+  readonly confirmed: (
+    issued: { readonly cae: string; readonly hallazgo: PendingFindingInput; readonly numero: number },
+    stop: Promise<unknown>,
+  ) => Promise<'cae-of-other-pending' | 'number-in-flight' | undefined>;
   /** ARCA contestó. Con CAE, va después de guardar el comprobante. */
   readonly answered: (read: () => PendingAnswer) => Promise<PendingSaveReport | undefined>;
 }
@@ -96,6 +111,8 @@ export function createPendingRecorder(
     let ref: PendingRef | undefined;
     let before: LocalSaveFailureReason | undefined;
     let startedAt = 0;
+    /** Se cerró por consulta, con lo que haya pasado en la cola. */
+    let confirmation: { readonly report?: PendingSaveReport } | undefined;
 
     async function create(toPending: () => NewPending): Promise<void> {
       const { id, intento } = await store.create(toPending());
@@ -155,8 +172,28 @@ export function createPendingRecorder(
       }
     }
 
+    /** El CAE que se vio al consultar su número. Si ya es de otro pendiente, este lo decide la persona. */
+    async function recordConfirmed(
+      sent: PendingRef,
+      cae: string,
+      hallazgo: PendingFindingInput,
+      numero: number,
+    ): Promise<PendingOutcome['kind']> {
+      const { kind } = await store.record(sent, { cae, fuente: 'consulta', hecho: 'emitido', numero });
+
+      if (kind === 'cae-of-other-pending') {
+        await recordQuietly({ hallazgo, hecho: 'dudoso' });
+      }
+
+      return kind;
+    }
+
     return {
       async answered(read) {
+        if (confirmation) {
+          return confirmation.report;
+        }
+
         if (!ref) {
           return before && { before };
         }
@@ -167,8 +204,45 @@ export function createPendingRecorder(
           return { closing: await failed(error) };
         }
       },
+      async confirmed({ cae, hallazgo, numero }, stop) {
+        if (!ref) {
+          confirmation = { report: before && { before } };
+
+          return undefined;
+        }
+
+        notifySaving(onSaving, true);
+
+        try {
+          const attempt = recordConfirmed(ref, cae, hallazgo, numero).then(
+            (kind) => ({ kind }),
+            async (error: unknown) => ({ failure: await failed(error) }),
+          );
+          const outcome = await Promise.race([attempt, stop.then(() => ({ failure: 'interrupted' as const }))]);
+
+          if ('failure' in outcome) {
+            confirmation = { report: { closing: outcome.failure } };
+
+            return undefined;
+          }
+
+          if (outcome.kind === 'cae-of-other-pending' || outcome.kind === 'number-in-flight') {
+            return outcome.kind;
+          }
+
+          confirmation = outcome.kind === 'issued-with-other-cae' ? { report: { closing: 'other-cae' } } : {};
+
+          return undefined;
+        } finally {
+          notifySaving(onSaving, false);
+        }
+      },
       cut: () => recordQuietly({ dejarPendiente: false, hecho: 'cortado' }),
+      id: () => ref?.id,
       isLate: () => ref !== undefined && clock.now().getTime() - startedAt > MAX_SENDING_DELAY_MS,
+      async looked(seen, stop) {
+        await Promise.race([recordQuietly(seen), stop]);
+      },
       async save(toPending) {
         build = toPending;
 

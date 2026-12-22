@@ -79,6 +79,28 @@ const sdk = vi.hoisted(() => ({
   },
 }));
 
+/** Las emisiones que hubo antes del comando en curso. */
+const run = vi.hoisted(() => ({ sentBefore: 0 }));
+const sentCount = vi.hoisted(
+  () => () => sdk.wsfe.createVoucher.mock.calls.length + sdk.wsfex.authorize.mock.calls.length,
+);
+
+/**
+ * Después de mandar un comprobante, ARCA no contesta las consultas: una emisión sin respuesta clara queda sin confirmar, y
+ * los archivos dorados fijan ese error. Lo que pasa si contesta, en pending-emission.command.test.ts.
+ */
+const lookup = vi.hoisted(
+  () =>
+    <Args extends readonly unknown[]>(query: (...args: Args) => unknown) =>
+    async (...args: Args): Promise<unknown> => {
+      if (sentCount() > run.sentBefore) {
+        throw new Error('connect ECONNREFUSED');
+      }
+
+      return query(...args);
+    },
+);
+
 /** El ticket de WSAA, con valores que no se confunden con un texto de la salida. */
 const WSAA = vi.hoisted(() => ({ sign: 'FIRMA-DE-WSAA', token: 'TOKEN-DE-WSAA' }));
 
@@ -91,10 +113,10 @@ vi.mock('@arcasdk/core', async (importOriginal) => {
     ...original,
     Arca: class {
       public readonly electronicBillingService = sdk.wsfe;
-      public readonly genericService = sdk.generic;
+      public readonly genericService = { call: lookup(sdk.generic.call) };
       public readonly registerInscriptionProofService = sdk.padron;
       public readonly wsfecredService = sdk.wsfecred;
-      public readonly wsfexService = sdk.wsfex;
+      public readonly wsfexService = { ...sdk.wsfex, getCmp: lookup(sdk.wsfex.getCmp) };
     },
     AuthRepository: class {
       public getAuthParams() {
@@ -544,6 +566,7 @@ async function runCli(
   let stdout = '';
   let stderr = '';
 
+  run.sentBefore = sentCount();
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     stdout += String(chunk);
 
@@ -594,11 +617,18 @@ function normalize(text: string): string {
   const paths = [...new Set([realpathSync(configDir), realpathSync.native(configDir), configDir])];
   const forms = paths.flatMap((path) => [path.replaceAll('\\', '\\\\'), path]);
 
-  return forms
-    .reduce((result, path) => result.split(path).join('<config>'), text)
-    .replace(/-----BEGIN CERTIFICATE REQUEST-----.*?-----END CERTIFICATE REQUEST-----/g, '<csr>')
-    .replace(/<config>(?:\\{1,2}[\w.-]+)+/g, (match) => match.replace(/\\{1,2}/g, '/'));
+  return (
+    forms
+      .reduce((result, path) => result.split(path).join('<config>'), text)
+      // El id de la cola es al azar.
+      .replace(/("pendiente": )"[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}"/g, '$1"<id>"')
+      .replace(/-----BEGIN CERTIFICATE REQUEST-----.*?-----END CERTIFICATE REQUEST-----/g, '<csr>')
+      .replace(/<config>(?:\\{1,2}[\w.-]+)+/g, (match) => match.replace(/\\{1,2}/g, '/'))
+  );
 }
+
+/** El id de su fila en la cola: va siempre que se pudo guardar. */
+const PENDING_ID: unknown = expect.stringMatching(/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/);
 
 async function golden(name: string, args: readonly string[], setup: Setup = {}): Promise<void> {
   prepareConfig(setup);
@@ -1204,7 +1234,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
 
     expect(await uncertain(FC)).toEqual({
       codigo: 'EMISSION_UNCERTAIN',
-      detalles: { causa, entorno: 'testing', numero: 42, puntoVenta: 3, tipoArca: 11 },
+      detalles: { causa, entorno: 'testing', numero: 42, pendiente: PENDING_ID, puntoVenta: 3, tipoArca: 11 },
       error: `No se pudo confirmar la emisión: ${causa}`,
       sugerencia: expect.stringContaining('`arcli consultar fc 42 --pv 3 --testing`'),
     });
@@ -1318,7 +1348,15 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
 
     expect(await uncertain(FE_APPROVABLE)).toEqual({
       codigo: 'EMISSION_UNCERTAIN',
-      detalles: { causa, entorno: 'testing', idSolicitud: 42, numero: 8, puntoVenta: 4, tipoArca: 19 },
+      detalles: {
+        causa,
+        entorno: 'testing',
+        idSolicitud: 42,
+        numero: 8,
+        pendiente: PENDING_ID,
+        puntoVenta: 4,
+        tipoArca: 19,
+      },
       error: `No se pudo confirmar la emisión: ${causa}`,
       sugerencia: expect.stringContaining('`arcli consultar fe 8 --pv 4 --testing`'),
     });
@@ -1625,6 +1663,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
           causa,
           entorno: 'testing',
           numero: 42,
+          pendiente: PENDING_ID,
           puntoVenta: 'idSolicitud' in extra ? 4 : 3,
           tipoArca: ARCA_TYPES[args[0]!],
           ...extra,
@@ -3978,6 +4017,7 @@ describe('lo que suma el JSON de error (REV-49)', () => {
     expect((await jsonError([...args, '--emitir'])).detalles).toEqual({
       causa: 'socket hang up',
       entorno: 'testing',
+      pendiente: PENDING_ID,
       ...details,
     });
   });
@@ -3998,6 +4038,7 @@ describe('lo que suma el JSON de error (REV-49)', () => {
     expect((await jsonError([...args, '--produccion', '--emitir'], { config })).detalles).toEqual({
       causa: 'socket hang up',
       entorno: 'produccion',
+      pendiente: PENDING_ID,
       ...details,
     });
   });

@@ -525,6 +525,8 @@ export interface ExportExecutionResult {
   readonly savedClientUseFailed?: unknown;
   readonly voucherKind: ExportVoucherKind;
   readonly warnings?: readonly string[];
+  /** De `warnings`, los que aparecieron al emitir y no estaban en la vista previa. */
+  readonly warningsOnEmission?: readonly string[];
 }
 
 /** Lo que se manda a `authorize`, con los nombres de las tablas resueltos para mostrar. */

@@ -11,7 +11,8 @@ exit: 1
     "numero": 42,
     "entorno": "testing",
     "puntoVenta": 3,
-    "tipoArca": 11
+    "tipoArca": 11,
+    "pendiente": "<id>"
   },
   "error": "No se pudo confirmar la emisión: hubo un error inesperado al emitir (Cannot read properties of undefined (reading 'FeDetResp'))",
   "sugerencia": "Puede haberse emitido igual. Antes de reintentar, verificá con `arcli consultar fc 42 --pv 3 --testing`. Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión."

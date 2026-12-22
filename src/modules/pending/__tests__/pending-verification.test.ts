@@ -113,8 +113,7 @@ async function cut(
 }
 
 describe.each([...FAMILIES, identified])('después de un corte: $name', (family) => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(['corte', 'ilegible'] as const)(
+  it.each(['corte', 'ilegible'] as const)(
     'consulta el número que se mandó, con la fila ya sin confirmar (%s)',
     async (answer) => {
       const pending = observedPendingStore(clock);
@@ -134,8 +133,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
     },
   );
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si es el nuestro, sale como cualquier emitido, con un aviso, y se guarda', async () => {
+  it('si es el nuestro, sale como cualquier emitido, con un aviso, y se guarda', async () => {
     const events: unknown[] = [];
     const records = fakeVoucherRecordStore();
     const { outcome, pending, sent } = await cut(family, ['propio'], {
@@ -160,8 +158,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si lo ocupa otro comprobante, no es nuestro y lo dice', async () => {
+  it('si lo ocupa otro comprobante, no es nuestro y lo dice', async () => {
     const records = fakeVoucherRecordStore();
     const { outcome, pending, queried, sent } = await cut(family, ['otro'], { records });
     const [saved] = await pending.rows();
@@ -184,8 +181,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
     expect([queried.length, sent]).toEqual([1, 1]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si coincide a medias, lo decide la persona', async () => {
+  it('si coincide a medias, lo decide la persona', async () => {
     const records = fakeVoucherRecordStore();
     const { outcome, pending, sent } = await cut(family, ['dudoso'], { records });
     const [saved] = await pending.rows();
@@ -198,8 +194,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
     expect(sent).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si coincide y ARCA no informa el CAE, no sale como emitido', async () => {
+  it('si coincide y ARCA no informa el CAE, no sale como emitido', async () => {
     const { outcome, pending, queried } = await cut(family, ['sin CAE']);
 
     expect(queried).not.toEqual([]);
@@ -207,8 +202,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
     expect(await states(pending)).toEqual(['a-revisar (dudoso)']);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si ese CAE ya es de otro pendiente, lo decide la persona', async () => {
+  it('si ese CAE ya es de otro pendiente, lo decide la persona', async () => {
     const pending = observedPendingStore(clock);
     const records = fakeVoucherRecordStore();
     const onEmitted = vi.fn();
@@ -228,8 +222,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
     expect(records.saved).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si otro ARCLI está mandando con el mismo número, no se lo queda', async () => {
+  it('si otro ARCLI está mandando con el mismo número, no se lo queda', async () => {
     const pending = observedPendingStore(clock);
 
     // Este no termina nunca.
@@ -243,27 +236,22 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
     expect(await states(pending)).toEqual(['enviando', 'sin-confirmar']);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails(
-    'si el número está libre, vuelve a mirar una vez, unos segundos después, y no dice que no se emitió',
-    async () => {
-      const times: number[] = [];
-      const { outcome, pending, sent } = await cut(family, ['libre'], { onLook: () => void times.push(elapsed()) });
-      const [saved] = await pending.rows();
-      const [first = 0, second = 0] = times;
+  it('si el número está libre, vuelve a mirar una vez, unos segundos después, y no dice que no se emitió', async () => {
+    const times: number[] = [];
+    const { outcome, pending, sent } = await cut(family, ['libre'], { onLook: () => void times.push(elapsed()) });
+    const [saved] = await pending.rows();
+    const [first = 0, second = 0] = times;
 
-      expect(times).toHaveLength(2);
-      expect(second - first).toBeGreaterThanOrEqual(SECOND);
-      expect(second - first).toBeLessThanOrEqual(10 * SECOND);
-      expect(saved).toMatchObject({ estado: 'sin-confirmar', numero: 42, verificadoEl: expect.any(String) });
-      expect(errorOf(outcome)).toMatchObject({ code: 'EMISSION_UNCERTAIN', details: { pendiente: saved?.id } });
-      expect(errorOf(outcome)?.message).not.toMatch(/no se (emitió|envió|mandó)|no salió|no existe|no está emitid/i);
-      expect(sent).toBe(1);
-    },
-  );
+    expect(times).toHaveLength(2);
+    expect(second - first).toBeGreaterThanOrEqual(SECOND);
+    expect(second - first).toBeLessThanOrEqual(10 * SECOND);
+    expect(saved).toMatchObject({ estado: 'sin-confirmar', numero: 42, verificadoEl: expect.any(String) });
+    expect(errorOf(outcome)).toMatchObject({ code: 'EMISSION_UNCERTAIN', details: { pendiente: saved?.id } });
+    expect(errorOf(outcome)?.message).not.toMatch(/no se (emitió|envió|mandó)|no salió|no existe|no está emitid/i);
+    expect(sent).toBe(1);
+  });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si aparece en la segunda mirada, es el nuestro', async () => {
+  it('si aparece en la segunda mirada, es el nuestro', async () => {
     const { outcome, pending, queried, sent } = await cut(family, ['libre', 'propio']);
 
     expect(errorOf(outcome)).toBeUndefined();
@@ -273,8 +261,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
   });
 
   describe('si ARCA sigue sin contestar', () => {
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails.each<[string, readonly Look[]]>([
+    it.each<[string, readonly Look[]]>([
       ['la consulta falla', ['corte']],
       ['la consulta no vuelve', ['cuelga']],
       ['la segunda falla', ['libre', 'corte']],
@@ -292,8 +279,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
     });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each<Look>(['libre', 'otro', 'dudoso', 'corte'])(
+  it.each<Look>(['libre', 'otro', 'dudoso', 'corte'])(
     'el contrato del error no cambia: solo se suma `pendiente` (%s)',
     async (look) => {
       const { outcome, pending } = await cut(family, [look]);
@@ -306,7 +292,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
     },
   );
 
-  // Ya pasa: fija que el error de hoy, sin fila, no lleve la clave.
+  // Fija que el error de hoy, sin fila, no lleve la clave.
   it('sin cola, el error no lleva `pendiente`', async () => {
     const { outcome } = await cut(family, ['corte'], { pending: undefined });
     const today = todayError(family);
@@ -320,8 +306,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
       throw new LocalDataError('disk-full', 'base falsa: disk-full');
     };
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails.each<[string, Partial<EmitOptions> & { readonly hooks?: Parameters<typeof observedPendingStore>[1] }]>([
+    it.each<[string, Partial<EmitOptions> & { readonly hooks?: Parameters<typeof observedPendingStore>[1] }]>([
       ['no hay cola', { pending: undefined }],
       ['no se pudo guardar', { hooks: { beforeCreate: fails } }],
       ['no se pudo anotar nada de lo que pasó', { hooks: { beforeRecord: fails } }],
@@ -333,8 +318,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
       expect([queried.length, sent]).toEqual([1, 1]);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('y si es de otro, lo dice, sin `pendiente`', async () => {
+    it('y si es de otro, lo dice, sin `pendiente`', async () => {
       const { outcome } = await cut(family, ['otro'], { hooks: { beforeCreate: fails } });
 
       expect(errorOf(outcome)?.message).toMatch(/otro comprobante/i);
@@ -342,8 +326,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
     });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('confirmado y sin poder guardar el comprobante: sale emitido, con el aviso de hoy', async () => {
+  it('confirmado y sin poder guardar el comprobante: sale emitido, con el aviso de hoy', async () => {
     const records = fakeVoucherRecordStore(() => {
       throw new LocalDataError('disk-full', 'base falsa: disk-full');
     });
@@ -357,8 +340,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
   });
 
   describe('Ctrl+C', () => {
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('el primero, ya enviado, no impide verificar', async () => {
+    it('el primero, ya enviado, no impide verificar', async () => {
       let stopped = false;
       const { outcome, pending } = await cut(family, ['propio'], {
         onReceived: () => void (stopped = true),
@@ -369,8 +351,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
       expect(await states(pending)).toEqual(['emitido']);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails.each<[string, readonly Look[]]>([
+    it.each<[string, readonly Look[]]>([
       ['mientras se consulta', ['cuelga']],
       ['antes de volver a mirar', ['libre']],
     ])('el segundo, %s: el error de hoy, sin demora', async (_name, looks) => {
@@ -388,7 +369,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
       expect(await states(pending)).toEqual(['sin-confirmar']);
     });
 
-    // Ya pasa: con el segundo antes de la respuesta no hay que empezar a consultar.
+    // Con el segundo antes de la respuesta no hay que empezar a consultar.
     it('el segundo, esperando la respuesta: no se consulta', async () => {
       let abandon: () => void = () => undefined;
       const { outcome, pending, queried } = await cut(family, ['propio'], {
@@ -408,7 +389,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
     });
   });
 
-  // Ya pasa: fija lo que no tiene que empezar a consultar.
+  // Fija lo que no tiene que empezar a consultar.
   it.each(['A', 'R'] as const)('con una respuesta clara (%s) no se consulta nada', async (answer) => {
     const { outcome, queried } = await cut(family, ['propio'], { answers: [answer] });
 
@@ -416,7 +397,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
     expect(queried).toEqual([]);
   });
 
-  // Ya pasa: ninguna respuesta de la consulta puede hacer que se mande otra vez.
+  // Ninguna respuesta de la consulta puede hacer que se mande otra vez.
   it.each<[string, readonly Look[]]>([
     ['libre', ['libre']],
     ['libre y después no contesta', ['libre', 'corte']],
@@ -440,13 +421,11 @@ describe('a quién se le facturó', () => {
     return (result?.warnings ?? []).join('\n');
   };
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('a un consumidor final sin identificar, el aviso aclara que pudo ser de otro programa', async () => {
+  it('a un consumidor final sin identificar, el aviso aclara que pudo ser de otro programa', async () => {
     expect(await warningsOf(BILLING)).toMatch(OTHER_PROGRAM);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([identified, EXPORT])('$name: confirma y no lo aclara', async (family) => {
+  it.each([identified, EXPORT])('$name: confirma y no lo aclara', async (family) => {
     const warnings = await warningsOf(family);
 
     expect(warnings).toMatch(/consult/i);
@@ -454,8 +433,7 @@ describe('a quién se le facturó', () => {
   });
 });
 
-// Tests primero: pasa a it() al implementarlo.
-it.fails('la E con otro Id de solicitud no es la nuestra: lo decide la persona', async () => {
+it('la E con otro Id de solicitud no es la nuestra: lo decide la persona', async () => {
   const { outcome, pending } = await cut(EXPORT, [{ Id: 9 }]);
 
   expect(await pending.rows()).toMatchObject([
@@ -473,8 +451,7 @@ describe('un lote', () => {
       looks,
     );
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si el cortado es el nuestro, sigue con el próximo', async () => {
+  it('si el cortado es el nuestro, sigue con el próximo', async () => {
     const { outcome, pending, queried, sent } = await batch(['propio']);
 
     expect(errorOf(outcome)).toBeUndefined();
@@ -485,8 +462,7 @@ describe('un lote', () => {
     expect(sent).toBe(3);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each<[Look, string]>([
+  it.each<[Look, string]>([
     ['otro', 'sin-enviar'],
     ['dudoso', 'a-revisar (dudoso)'],
     ['libre', 'sin-confirmar'],
@@ -510,8 +486,7 @@ describe('un lote', () => {
     expect(sent).toBe(2);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con un Ctrl+C, confirma el que ya se mandó y no manda el que sigue', async () => {
+  it('con un Ctrl+C, confirma el que ya se mandó y no manda el que sigue', async () => {
     let sendings = 0;
     const { outcome, pending, sent } = await batch(['propio'], {
       onSending: () => (sendings += 1),
@@ -525,7 +500,7 @@ describe('un lote', () => {
   });
 });
 
-// Ya pasa: lo que no se llegó a mandar no se consulta.
+// Lo que no se llegó a mandar no se consulta.
 it('si falla el pedido del número, no se consulta nada', async () => {
   const { outcome, queried, sent } = await cut(
     { emit: (options) => emitInvoices({ ...options, getNumber: () => Promise.reject(new Error('LoginFault')) }) },

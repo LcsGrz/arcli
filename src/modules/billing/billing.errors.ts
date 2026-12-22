@@ -1,4 +1,5 @@
 import { AppError } from '../../lib/errors/app-error';
+import type { SentFinding } from '../pending/pending-verification';
 
 import { describeEmissionFailure } from './emission-response';
 
@@ -38,10 +39,19 @@ type EmissionUncertainDetails = {
   readonly entorno: 'produccion' | 'testing';
   readonly puntoVenta: number;
   readonly tipoArca: number;
+  /** El id de su fila en la cola de pendientes, si se pudo guardar. */
+  readonly pendiente?: string;
 };
 
 const VERIFY_COMPARISON =
   'Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión.';
+
+/** Lo que se vio al consultar el numero, si no alcanza para darlo por emitido. */
+function describeFinding(finding: SentFinding, number: number): string {
+  return finding === 'otro'
+    ? `Consultamos el número ${number} en ARCA y lo ocupa otro comprobante.`
+    : `Consultamos el número ${number} en ARCA y lo que hay puede ser este comprobante, pero no lo pudimos confirmar: revisalo antes de emitirlo de nuevo.`;
+}
 
 /**
  * Fallo la llamada que emite en ARCA (red, timeout, ARCA) o no se pudo leer su respuesta. No se sabe si el comprobante
@@ -64,27 +74,37 @@ export class EmissionUncertainError extends AppError {
    */
   public readonly verifyComparison?: string;
 
-  public constructor(options: { readonly cause: unknown } & SentVoucher) {
+  public constructor(
+    options: { readonly cause: unknown; readonly finding?: SentFinding; readonly pendingId?: string } & SentVoucher,
+  ) {
     const failure = describeEmissionFailure(options.cause);
     const reason = failure.message;
     const verifyCommand = `arcli consultar ${options.shortcut} ${options.voucherNumber} --pv ${options.pointOfSale} --${options.environment}`;
     const verifyComparison = 'requestId' in options ? undefined : VERIFY_COMPARISON;
 
-    super(`No se pudo confirmar la emisión: ${reason}`, {
-      code: 'EMISSION_UNCERTAIN',
-      details: {
-        causa: reason,
-        ...('requestId' in options ? { idSolicitud: options.requestId } : {}),
-        numero: options.voucherNumber,
-        entorno: options.environment,
-        puntoVenta: options.pointOfSale,
-        tipoArca: options.arcaType,
-      } satisfies EmissionUncertainDetails,
-      suggestion:
-        'requestId' in options
-          ? `Puede haberse emitido igual. Verificalo con \`${verifyCommand}\`: si figura, ya está emitido. Si reintentás, usá el mismo número y la misma solicitud (\`--numero ${options.voucherNumber} --id-solicitud ${options.requestId} --pv ${options.pointOfSale} --${options.environment}\`): si ya se había emitido, ARCA no lo autoriza dos veces.`
-          : `Puede haberse emitido igual. Antes de reintentar, verificá con \`${verifyCommand}\`. ${verifyComparison}`,
-    });
+    const message = `No se pudo confirmar la emisión: ${reason}`;
+
+    super(
+      options.finding
+        ? `${message.replace(/\.$/, '')}. ${describeFinding(options.finding, options.voucherNumber)}`
+        : message,
+      {
+        code: 'EMISSION_UNCERTAIN',
+        details: {
+          causa: reason,
+          ...('requestId' in options ? { idSolicitud: options.requestId } : {}),
+          numero: options.voucherNumber,
+          entorno: options.environment,
+          puntoVenta: options.pointOfSale,
+          tipoArca: options.arcaType,
+          ...(options.pendingId === undefined ? {} : { pendiente: options.pendingId }),
+        } satisfies EmissionUncertainDetails,
+        suggestion:
+          'requestId' in options
+            ? `Puede haberse emitido igual. Verificalo con \`${verifyCommand}\`: si figura, ya está emitido. Si reintentás, usá el mismo número y la misma solicitud (\`--numero ${options.voucherNumber} --id-solicitud ${options.requestId} --pv ${options.pointOfSale} --${options.environment}\`): si ya se había emitido, ARCA no lo autoriza dos veces.`
+            : `Puede haberse emitido igual. Antes de reintentar, verificá con \`${verifyCommand}\`. ${verifyComparison}`,
+      },
+    );
     this.name = 'EmissionUncertainError';
     this.cause = failure;
     this.verifyCommand = verifyCommand;

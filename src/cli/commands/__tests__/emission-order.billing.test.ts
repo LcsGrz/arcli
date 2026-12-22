@@ -173,6 +173,7 @@ describe('un comprobante', () => {
     expect((await runBilling([...FC, '--emitir'], { arca: [step], config: ALWAYS })).events).toEqual([
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 42 por 1000',
+      'ARCA getVoucher',
       'error: EMISSION_UNCERTAIN',
       'fin: exit 1',
     ]);
@@ -363,7 +364,7 @@ describe('un lote', () => {
 
 describe('un lote cortado en el medio', () => {
   it.each([
-    ['sin confirmar', 'incierta', ['ARCA getNextVoucherNumber', 'ARCA createVoucher 43 por 3000']],
+    ['sin confirmar', 'incierta', ['ARCA getNextVoucherNumber', 'ARCA createVoucher 43 por 3000', 'ARCA getVoucher']],
     ['antes de emitir', 'sin numero', ['ARCA getNextVoucherNumber']],
   ] as const)('%s: los procesados y sus PDF antes del error, y no sigue', async (_name, step, failing) => {
     const { events } = await runBilling(['--cargar', batch(4), '--emitir'], {
@@ -395,6 +396,7 @@ describe('un lote cortado en el medio', () => {
       ...FIRST,
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 43 por 2000',
+      'ARCA getVoucher',
       'PDF cargar',
       'PDF generar 42',
       'salida: JSON aprobado 42 con PDF',
@@ -415,6 +417,7 @@ describe('un lote cortado en el medio', () => {
       ...FIRST,
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 43 por 2000',
+      'ARCA getVoucher',
       'PDF cargar',
       'PDF generar 42',
       'salida: resumen del lote',
@@ -436,6 +439,7 @@ describe('un lote cortado en el medio', () => {
       ...FIRST,
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 43 por 2000',
+      'ARCA getVoucher',
       // En un lote, el resultado sale después de los PDF: el aviso dice lo emitido.
       PDF_QUESTION,
       'stderr: no se pudieron mostrar',
@@ -450,6 +454,7 @@ describe('un lote cortado en el medio', () => {
     expect(events).toEqual([
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 42 por 1000',
+      'ARCA getVoucher',
       'error: BATCH_EMISSION_ERROR',
       'fin: exit 1',
     ]);

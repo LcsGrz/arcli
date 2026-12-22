@@ -468,8 +468,7 @@ describe('ARCA no contestó claro: se consulta el número antes de mostrar nada'
     readonly avisos: readonly string[];
   }
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(FAMILIES)(
+  it.each(FAMILIES)(
     '$name: es el nuestro, y sale lo mismo que en una emisión sin corte, con un aviso',
     async ({ run }) => {
       for (const environment of ENVIRONMENTS) {
@@ -499,8 +498,7 @@ describe('ARCA no contestó claro: se consulta el número antes de mostrar nada'
   );
 
   describe.each(EMISSIONS)('%s', (_name, run) => {
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('en texto: el CAE y el aviso, sin el error', async () => {
+    it('en texto: el CAE y el aviso, sin el error', async () => {
       const { events, stderr, stdout } = await run({ arca: ['incierta'], looks: ['propio'] });
 
       expect(events.at(-1)).toBe('fin: exit 0');
@@ -509,8 +507,7 @@ describe('ARCA no contestó claro: se consulta el número antes de mostrar nada'
       expect(plain(stdout + stderr)).not.toMatch(/No se pudo confirmar/i);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('con una respuesta que no se entiende, también', async () => {
+    it('con una respuesta que no se entiende, también', async () => {
       const { events, sent, stdout } = await run({ arca: ['ilegible'], json: true, looks: ['propio'] });
 
       expect(events.at(-1)).toBe('fin: exit 0');
@@ -518,8 +515,7 @@ describe('ARCA no contestó claro: se consulta el número antes de mostrar nada'
       expect(sent).toHaveLength(1);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails.each([
+    it.each([
       ['otro', 'sin-enviar', /otro comprobante/i],
       ['dudoso', 'a-revisar (dudoso)', /\b(mir|revis)(a|á|e|o|ar|alo|arlo|ala|arla)\b/i],
     ] as const)('%s: EMISSION_UNCERTAIN y exit 1, con el id de la fila (%s)', async (look, estado, text) => {
@@ -539,8 +535,7 @@ describe('ARCA no contestó claro: se consulta el número antes de mostrar nada'
       expect(afterSending(result)).toEqual([LOOK, 'error: EMISSION_UNCERTAIN', 'fin: exit 1']);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('número libre: vuelve a mirar y, si sigue libre, no se sabe', async () => {
+    it('número libre: vuelve a mirar y, si sigue libre, no se sabe', async () => {
       const { setTimeout: wait } = globalThis;
 
       // Los segundos entre las dos miradas; el plazo de 30 no se toca.
@@ -558,8 +553,7 @@ describe('ARCA no contestó claro: se consulta el número antes de mostrar nada'
       expect(afterSending(result)).toEqual([LOOK, LOOK, 'error: EMISSION_UNCERTAIN', 'fin: exit 1']);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('confirmado y sin poder guardar en comprobantes.db: sale emitido, con el aviso de hoy', async () => {
+    it('confirmado y sin poder guardar en comprobantes.db: sale emitido, con el aviso de hoy', async () => {
       data.records = failingVoucherRecordStore('disk-full');
 
       const today = JSON.parse((await run({ json: true })).stdout) as Shown;
@@ -579,8 +573,8 @@ describe('ARCA no contestó claro: se consulta el número antes de mostrar nada'
     });
   });
 
-  // Tests primero: pasa a it() al implementarlo. Con la vista previa ya vista no se repiten sus avisos: este es nuevo.
-  it.fails.each([
+  // Con la vista previa ya vista no se repiten sus avisos: este es nuevo.
+  it.each([
     ['fc', (options: RunOptions) => runBilling(FC, options)],
     ['fe', (options: RunOptions) => runExport(FE, options)],
   ] as const)('%s: respondiendo "¿Emitimos?", el aviso también se ve', async (_name, run) => {
@@ -591,8 +585,7 @@ describe('ARCA no contestó claro: se consulta el número antes de mostrar nada'
     expect(plain(stdout + stderr)).toMatch(CONFIRMED);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     [
       'fc',
       (options: RunOptions) =>
@@ -628,8 +621,7 @@ describe('ARCA no contestó claro: se consulta el número antes de mostrar nada'
         receptorNombre: 'ACME LLC',
       });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('la E: confirma el suyo', async () => {
+    it('la E: confirma el suyo', async () => {
       const { events, sent, stdout } = await runExport(['--cargar', exportFile(), '--emitir'], {
         arca: ['incierta'],
         json: true,
@@ -641,8 +633,7 @@ describe('ARCA no contestó claro: se consulta el número antes de mostrar nada'
       expect(sent).toHaveLength(1);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('un lote: confirma el cortado y sigue con el próximo, con un envío por cada uno', async () => {
+    it('un lote: confirma el cortado y sigue con el próximo, con un envío por cada uno', async () => {
       const { events, sent, stdout } = await runBilling(['--cargar', batch(3), '--emitir'], {
         arca: ['A', 'incierta', 'A'],
         distinctCaes: true,
@@ -661,8 +652,7 @@ describe('ARCA no contestó claro: se consulta el número antes de mostrar nada'
       expect(states()).toEqual(['emitido', 'emitido', 'emitido']);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('un lote que no se pudo confirmar: el error de hoy más el id de la fila', async () => {
+    it('un lote que no se pudo confirmar: el error de hoy más el id de la fila', async () => {
       const { events, sent, stderr, stdout } = await runBilling(['--cargar', batch(3), '--emitir'], {
         arca: ['A', 'incierta'],
         distinctCaes: true,

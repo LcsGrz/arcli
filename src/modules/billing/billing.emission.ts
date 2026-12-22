@@ -12,6 +12,9 @@ import { markSavedClientUse } from '../clients/saved-client-use';
 import type { ArcliConfig } from '../config/config.schemas';
 import { createPendingRecorder, pendingAnswerOf, type PendingSaveReport } from '../pending/pending-recorder';
 import type { PendingStore } from '../pending/pending-store';
+import { confirmedByQueryNotice, verifySent } from '../pending/pending-verification';
+import { matchVoucher } from '../pending/voucher-match';
+import type { VoucherHistoryGateway } from '../vouchers/voucher-history';
 import { recordFromBillingEmission } from '../vouchers/voucher-record.mapping';
 import { createLocalRecorder, type LocalSaveReport, withLocalRecords } from '../vouchers/voucher-record-saving';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
@@ -26,6 +29,7 @@ import { type BillingEmissionGateway, BillingService } from './billing.service';
 import type { BillingExecutionResult, BillingRuntime } from './billing.types.internal';
 import type { EmissionInterruption } from './emission-interruption';
 import { resolveSaleCondition } from './sale-condition';
+import type { VoucherRequest } from './voucher-request';
 
 /** Un comprobante previsualizado, despues de preguntar (o no) si se emite. */
 export interface BillingDecidedItem extends BillingPreviewItem {
@@ -68,6 +72,8 @@ export interface EmitBillingOptions extends EmissionInterruption {
    */
   readonly clients?: Pick<ClientStore, 'touch'> & Partial<Pick<ClientStore, 'create' | 'findByDocument' | 'list'>>;
   readonly gateway: BillingEmissionGateway;
+  /** Con que consultar en ARCA el numero de uno que se mando sin respuesta clara. Sin esto, queda sin confirmar. */
+  readonly history?: Pick<VoucherHistoryGateway, 'getVoucher'>;
   readonly items: readonly BillingEmissionItem[];
   /** El mismo para todos los comprobantes de un `--cargar` con varios (lo arma quien llama). Uno suelto, sin lote. */
   readonly loteId?: string;
@@ -96,7 +102,7 @@ export interface EmitBillingOptions extends EmissionInterruption {
  * las vistas previas) y el error, para que quien llama entregue lo emitido antes de informarlo.
  */
 export async function emitBilling(options: EmitBillingOptions): Promise<EmissionOutcome<BillingExecutionResult>> {
-  const { gateway, items, loteId, onEmitted, runtime, scope } = options;
+  const { gateway, history, items, loteId, onEmitted, runtime, scope } = options;
   const service = new BillingService({ clock: options.clock });
   // Afuera de la carrera con `abandoned` de `emitBatch` (en `onAnswered`): esperar a la base nunca deja sin confirmar
   // algo que ya tiene CAE (diseño 2.1.1). Con Ctrl+C, el guardado se deja de esperar.
@@ -120,7 +126,10 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
   const clientSaves = new Map<BillingExecutionResult, EmittedClientSave>();
   const skips = new Map<BillingExecutionResult, SaveClientSkipReason>();
 
-  const outcome = await emitBatch({
+  /** Lo que se esta por mandar de cada uno, con su numero. */
+  const requests = new Map<BillingEmissionItem, VoucherRequest>();
+
+  const outcome = await emitBatch<BillingEmissionItem, BillingExecutionResult>({
     emit: async (item, _position, beforeSending, saveBeforeSending) => {
       if (item.kind === 'preview') {
         return item.result;
@@ -134,15 +143,18 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
         input,
         preview,
         runtime,
-        saveBeforeSending: (request) =>
-          saveBeforeSending(() =>
+        saveBeforeSending: (request) => {
+          requests.set(item, request);
+
+          return saveBeforeSending(() =>
             pendingFromBilling({
               config: runtime.config,
               input,
               lote: loteId === undefined ? undefined : { id: loteId, orden: index },
               request,
             }),
-          ),
+          );
+        },
         warnings,
       });
     },
@@ -196,6 +208,35 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
     },
     pending,
     scope,
+    verify:
+      history &&
+      (async (item, { cause, queued }) => {
+        const request = requests.get(item);
+
+        if (item.kind !== 'emission' || !request) {
+          return {};
+        }
+
+        const { input, warnings } = item;
+        const { confirmed, ...check } = await verifySent({
+          abandoned: options.abandoned,
+          cancellable: options.cancellable,
+          find: () => history.getVoucher(request.CbteDesde, request.PtoVta, request.CbteTipo),
+          match: (arca) => matchVoucher({ arca, sent: request, service: 'wsfe' }),
+          queued,
+        });
+
+        if (!confirmed) {
+          return check;
+        }
+
+        const { cae, unidentifiedReceiver, voucher } = confirmed;
+        const notice = confirmedByQueryNotice(cause, unidentifiedReceiver);
+
+        return {
+          confirmed: service.confirmedResult({ input, runtime, warnings }, { cae, notice, request, voucher }),
+        };
+      }),
   });
 
   return {

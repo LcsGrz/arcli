@@ -185,8 +185,7 @@ describe('ARCA no contestó: se consulta el número antes de seguir', () => {
     return { looks, sent, text: stripAnsi(run.after.join('') + profile.stderr).replace(/[│┃║╏╎┊▎\s]+/g, ' ') };
   }
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['Factura C', INVOICE, '75123456789012'],
     ['Factura E', EXPORT_INVOICE, '76453017205088'],
   ] as const)('%s: es la nuestra, sale con su CAE y vuelve al menú', async (_name, steps, cae) => {
@@ -199,16 +198,14 @@ describe('ARCA no contestó: se consulta el número antes de seguir', () => {
     expect([sent, looks]).toEqual([1, 1]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un lote de "Cargar un archivo": confirma el primero y emite el segundo', async () => {
+  it('un lote de "Cargar un archivo": confirma el primero y emite el segundo', async () => {
     const { looks, sent } = await cutRun(BATCH);
 
     expect(rows().map(({ estado }) => estado)).toEqual(['emitido', 'emitido']);
     expect([sent, looks]).toEqual([2, 1]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si lo ocupa otro comprobante, lo dice y vuelve al menú', async () => {
+  it('si lo ocupa otro comprobante, lo dice y vuelve al menú', async () => {
     const { sent, text } = await cutRun(INVOICE, { changes: { ImpTotal: 5000 } });
 
     expect(rows()).toMatchObject([{ cae: null, estado: 'sin-enviar' }]);

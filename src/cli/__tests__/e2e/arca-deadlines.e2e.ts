@@ -163,6 +163,28 @@ describe('si ARCA no contesta, avisa y el proceso termina', () => {
     expect(server.count(operation)).toBe(1);
   });
 
+  it('el login de la emisión, y después el de la consulta que la verifica', async () => {
+    let expired = false;
+
+    // El ticket deja de estar después de pedir el número: desde ahí, cada pedido a ARCA pide el login, que cuelga.
+    server.respond((name) => {
+      if (name === 'FECompUltimoAutorizado') {
+        rmSync(file('tickets'), { force: true, recursive: true });
+        expired = true;
+      }
+
+      return expired && name === 'loginCms' ? 'cuelga' : undefined;
+    });
+
+    const result = await run(INVOICE);
+
+    expect(result).toMatchObject({ code: 1, killed: false, stdout: '' });
+    expect(JSON.parse(result.stderr)).toMatchObject({ codigo: 'EMISSION_UNCERTAIN' });
+    expect([server.count('loginCms'), server.count('FECAESolicitar'), server.count('FECompConsultar')]).toEqual([
+      3, 0, 0,
+    ]);
+  });
+
   it('las tablas de la E que quedaron en vuelo tampoco lo dejan vivo', async () => {
     server.respond((name) =>
       ['FEXGetPARAM_DST_CUIT', 'FEXGetPARAM_Idiomas', 'FEXGetPARAM_MON'].includes(name) ? 'cuelga' : undefined,

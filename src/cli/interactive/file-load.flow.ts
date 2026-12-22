@@ -353,6 +353,7 @@ async function emitBatch(
         clients: file.savedClients.touchStore(),
         clock: systemClock,
         gateway: session.billingGateway,
+        history: session.historyGateway,
         items: planBillingEmission(decided),
         loteId: batchIdFor(isBatch),
         onEmitted: (result) => {

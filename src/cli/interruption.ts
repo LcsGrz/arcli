@@ -4,6 +4,7 @@ import { setTimeout } from 'node:timers/promises';
 import { QueryCancelledError } from '../lib/errors/query-cancelled';
 import type { EmissionOutcome } from '../modules/billing/billing.batch-run';
 import type { EmissionInterruption } from '../modules/billing/emission-interruption';
+import { withCancellableQueries } from '../services/arca/query-cancellation';
 import { noticePanel, writeTerminalError } from '../ui';
 
 import { settleOutput } from './closed-output';
@@ -382,6 +383,7 @@ export async function guardEmission<R>(
       outcome = await emit(
         {
           abandoned,
+          cancellable: (signal, run) => withCancellableQueries(signal, run, { login: true }),
           onSaving: (saving) => {
             isSaving = saving;
           },

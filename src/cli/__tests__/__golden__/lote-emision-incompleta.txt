@@ -64,6 +64,7 @@ exit: 1
     ],
     "sinConfirmar": 2,
     "numero": 42,
+    "pendiente": "<id>",
     "total": 3,
     "codigoCausa": "EMISSION_UNCERTAIN"
   },

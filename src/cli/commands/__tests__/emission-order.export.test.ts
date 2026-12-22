@@ -162,6 +162,7 @@ describe('una factura E', () => {
     expect((await runExport([...FE, '--emitir'], { arca: [step], config: ALWAYS })).events).toEqual([
       ...FE_READS,
       'ARCA authorize 42 por 1500',
+      'ARCA getVoucher',
       'error: EMISSION_UNCERTAIN',
       'fin: exit 1',
     ]);

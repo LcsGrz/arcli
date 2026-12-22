@@ -244,8 +244,7 @@ describe('ARCA autoriza y corta sin contestar: se consulta el número', () => {
   const cutAt = (operation: string, call: number, keep: (voucher: string) => string | undefined) =>
     server.respond((name, times) => (name === operation && times === call ? { corta: keep } : undefined));
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(FAMILIES)('$name: es el nuestro, sale con su CAE y el proceso termina enseguida', async (family) => {
+  it.each(FAMILIES)('$name: es el nuestro, sale con su CAE y el proceso termina enseguida', async (family) => {
     cutAt(family.operation, 1, (voucher) => voucher);
 
     const startedAt = performance.now();
@@ -265,8 +264,7 @@ describe('ARCA autoriza y corta sin contestar: se consulta el número', () => {
     expect(existsSync(file('datos', CUIT, 'testing', 'comprobantes.db'))).toBe(true);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     { ...FAMILIES[0], keep: (voucher: string) => voucher.replace(/<ImpTotal>[^<]*/, '<ImpTotal>5000') },
     { ...FAMILIES[1], keep: (voucher: string) => voucher.replace(/<Imp_total>[^<]*/, '<Imp_total>5000') },
   ])('$name: si lo ocupa otro, el error lo dice y no se manda de nuevo', async (family) => {
@@ -285,8 +283,7 @@ describe('ARCA autoriza y corta sin contestar: se consulta el número', () => {
     expect([server.count(family.operation), server.count(LOOKS[family.name])]).toEqual([1, 1]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un lote cortado en el 2.º: lo confirma y emite el 3.º, sin repetir ninguno', async () => {
+  it('un lote cortado en el 2.º: lo confirma y emite el 3.º, sin repetir ninguno', async () => {
     writeFileSync(
       file('lote.json'),
       JSON.stringify([1000, 2000, 3000].map((montoTotal) => ({ concepto: 'servicios', montoTotal }))),
@@ -325,8 +322,7 @@ describe('ARCA autoriza y corta sin contestar: se consulta el número', () => {
       return { asked: Promise.race([asked, closed]), child, closed };
     }
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails.each(FAMILIES)('$name: con el segundo sale el error de hoy, sin demora', async (family) => {
+    it.each(FAMILIES)('$name: con el segundo sale el error de hoy, sin demora', async (family) => {
       const { asked, child, closed } = startHeld(family, 'cuelga');
 
       await asked;
@@ -349,8 +345,7 @@ describe('ARCA autoriza y corta sin contestar: se consulta el número', () => {
       expect(server.count(family.operation)).toBe(1);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('con uno solo espera la consulta y sale el CAE', async () => {
+    it('con uno solo espera la consulta y sale el CAE', async () => {
       const [family] = FAMILIES;
       const { asked, child, closed } = startHeld(family, 2000);
 

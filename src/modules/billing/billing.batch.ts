@@ -87,6 +87,8 @@ type BatchEmissionDetails = {
   readonly sinConfirmar?: number;
   /** El numero del que quedo sin confirmar: solo con `sinConfirmar`. */
   readonly numero?: number;
+  /** El id de su fila en la cola de pendientes, si se pudo guardar: solo con `sinConfirmar`. */
+  readonly pendiente?: string;
   readonly total: number;
   /** El `codigo` que daria solo el comprobante que fallo; `CANCELLED` si no se llego a enviar (una señal o una demora). */
   readonly codigoCausa: ErrorCode;
@@ -226,7 +228,13 @@ export class BatchEmissionError extends AppError {
           procesados: options.emitted,
           fallo: options.failedIndex,
           sinProcesar: pending,
-          ...(uncertain ? { sinConfirmar: options.failedIndex, numero: uncertain.details.numero } : {}),
+          ...(uncertain
+            ? {
+                sinConfirmar: options.failedIndex,
+                numero: uncertain.details.numero,
+                ...(uncertain.details.pendiente === undefined ? {} : { pendiente: uncertain.details.pendiente }),
+              }
+            : {}),
           total: options.total,
           ...causeDetails(options.cause),
         } satisfies BatchEmissionDetails,

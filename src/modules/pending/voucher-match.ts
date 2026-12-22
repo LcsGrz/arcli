@@ -376,8 +376,6 @@ function applyRules<Sent, Arca, Field extends VoucherMatchField>(
  * - `propio` no asegura que ARCA haya informado el CAE: hay que mirarlo antes de cerrar la venta;
  * - dos ventas iguales al mismo cliente dan `propio` las dos: hay que controlar que ese CAE no sea ya de otra;
  * - el reintento de una E conserva el Id de solicitud: con otro, la propia da `dudoso`.
- *
- * @internal Todavía sin uso: lo va a llamar la cola de comprobantes pendientes.
  */
 export function matchVoucher(input: VoucherMatchInput): VoucherMatch {
   if (input.service === 'wsfex') {

@@ -21,7 +21,7 @@ import {
   type StartedExportTables,
   startExportTables,
 } from './export.resolve.tables';
-import { createDryRunExportResponse, mapExportResponse } from './export.response';
+import { confirmedExportResponse, createDryRunExportResponse, mapExportResponse } from './export.response';
 import { createExportTableReader } from './export.tables';
 import {
   type ExportCountry,
@@ -87,6 +87,26 @@ function assertMatchesAssociated(
     });
   }
 }
+
+/** Una resuelta que se mandó. */
+interface IssuedExportOptions {
+  readonly resolved: ResolvedExportVoucher;
+  readonly runtime: ExportRuntime;
+  readonly warnings?: readonly string[];
+}
+
+const issuedResult = (
+  { resolved, runtime, warnings }: IssuedExportOptions,
+  response: ExportResponseSummary,
+): ExportExecutionResult => ({
+  display: resolved.display,
+  dryRun: false,
+  environment: runtime.environment,
+  payload: resolved.payload,
+  response,
+  voucherKind: resolved.voucherKind,
+  warnings,
+});
 
 export interface ExportServiceOptions {
   readonly clock: Clock;
@@ -246,14 +266,17 @@ export class ExportService {
       throw new EmissionUncertainError({ ...sent, cause: error });
     }
 
-    return {
-      display: options.resolved.display,
-      dryRun: false,
-      environment: options.runtime.environment,
-      payload: options.resolved.payload,
-      response,
-      voucherKind: options.resolved.voucherKind,
-      warnings: options.warnings,
-    };
+    return issuedResult(options, response);
+  }
+
+  /** El resultado de una que ARCA confirmo al consultar su numero, como `BillingService.confirmedResult`. */
+  public confirmedResult(
+    options: IssuedExportOptions,
+    confirmed: { readonly cae: string; readonly notice: string; readonly voucher: ExportIssuedVoucher },
+  ): ExportExecutionResult {
+    const { cae, notice, voucher } = confirmed;
+    const result = issuedResult(options, confirmedExportResponse(cae, voucher.caeExpiration));
+
+    return { ...result, warnings: [...(result.warnings ?? []), notice], warningsOnEmission: [notice] };
   }
 }

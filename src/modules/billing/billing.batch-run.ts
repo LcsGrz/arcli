@@ -1,6 +1,7 @@
 import { errorText } from '../../lib/files/file-error';
 import type { PendingAnswer, PendingRecorder, PendingSaveReport, PendingSending } from '../pending/pending-recorder';
 import type { NewPending } from '../pending/pending-store';
+import type { SentCheck } from '../pending/pending-verification';
 
 import { BatchEmissionError, type BatchItemError, BatchValidationError, toBatchItemError } from './billing.batch';
 import { EmissionUncertainError, type SentVoucher } from './billing.errors';
@@ -108,6 +109,13 @@ export type EmissionOutcome<R> = { readonly results: R[] } | { readonly error: u
 
 const GIVEN_UP = Symbol('se dejo de esperar');
 
+/** Un comprobante que se mandó sin respuesta clara. */
+export interface UnansweredSending {
+  /** Por qué no se sabe: el `cause` de su `EmissionUncertainError`. */
+  readonly cause: unknown;
+  readonly queued?: PendingSending;
+}
+
 /**
  * Emite los items en orden, de a uno, y corta en el primero que falla: en un lote, con un `BatchEmissionError` que dice
  * cual y cuales faltan; uno suelto, con su propio error. `index` es el lugar de cada uno en el lote, desde 1.
@@ -143,8 +151,13 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
     readonly recorder: PendingRecorder;
   };
   readonly scope: BatchScope;
+  /**
+   * Consulta en ARCA el numero de uno que se envio sin respuesta clara, ya anotado como `sin-respuesta`. Confirmado, es
+   * su resultado y el lote sigue. Nunca envia. Sin ella, o si se dejo de esperar, no se consulta.
+   */
+  readonly verify?: (item: T, sending: UnansweredSending) => Promise<SentCheck<R>>;
 }): Promise<EmissionOutcome<R>> {
-  const { emit, interruption = {}, isIssued, items, onAnswered, pending, scope } = options;
+  const { emit, interruption = {}, isIssued, items, onAnswered, pending, scope, verify } = options;
   const results: R[] = [];
   /** La posicion en el lote de cada resultado con CAE, en orden. */
   const issued: number[] = [];
@@ -211,8 +224,32 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
         });
       }
 
-      throw error;
+      const [voucher] = sent;
+
+      if (!voucher || !(error instanceof EmissionUncertainError)) {
+        throw error;
+      }
+
+      return confirmOrFail(item, voucher, error, queued);
     }
+  }
+
+  /** Lo que se envio sin respuesta clara: el resultado, si ARCA lo confirma, o el error con lo que se sepa. */
+  async function confirmOrFail(
+    item: T,
+    voucher: SentVoucher,
+    error: EmissionUncertainError,
+    queued: PendingSending | undefined,
+  ): Promise<R> {
+    const { cause } = error;
+    // Una falla al verificar no puede tapar que la emision quedo sin confirmar.
+    const check: SentCheck<R> = verify && !hasGivenUp ? await verify(item, { cause, queued }).catch(() => ({})) : {};
+
+    if ('confirmed' in check && check.confirmed !== undefined) {
+      return check.confirmed;
+    }
+
+    throw new EmissionUncertainError({ ...voucher, cause, finding: check.finding, pendingId: queued?.id() });
   }
 
   for (const [position, item] of items.entries()) {

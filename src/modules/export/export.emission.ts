@@ -12,11 +12,13 @@ import {
 import { markSavedClientUse, rememberSavedClientCountry } from '../clients/saved-client-use';
 import { createPendingRecorder, pendingAnswerOf, type PendingSaveReport } from '../pending/pending-recorder';
 import type { PendingStore } from '../pending/pending-store';
+import { confirmedByQueryNotice, verifySent } from '../pending/pending-verification';
+import { matchVoucher } from '../pending/voucher-match';
 import { recordFromExportEmission } from '../vouchers/voucher-record.mapping';
 import { createLocalRecorder, type LocalSaveReport, withLocalRecords } from '../vouchers/voucher-record-saving';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
-import type { ExportEmissionGateway, ExportPreviewGateway } from './export.gateway';
+import type { ExportEmissionGateway, ExportGateway, ExportPreviewGateway } from './export.gateway';
 import { pendingFromExport } from './export.pending';
 import { clientDataFromExportResult } from './export.save-client';
 import { type ExportRuntime, ExportService } from './export.service';
@@ -82,6 +84,8 @@ export interface EmitExportOptions extends EmissionInterruption, Pick<ExportPrev
   readonly clients?: Pick<ClientStore, 'touch'> &
     Partial<Pick<ClientStore, 'create' | 'findByDocument' | 'findById' | 'list' | 'update'>>;
   readonly gateway: ExportEmissionGateway;
+  /** Con que consultar en ARCA el numero si no contesto claro, como en `emitBilling`. */
+  readonly history?: Pick<ExportGateway, 'getVoucher'>;
   /**
    * La entrada completa, con la respuesta a "¿Emitimos?" si hubo pregunta: tiene que pedir emitir. En la cola se guarda
    * entera. `savedClient`, el cliente
@@ -104,7 +108,7 @@ export interface EmitExportOptions extends EmissionInterruption, Pick<ExportPrev
  * una entrada que no pide emitir, que es de quien llama y no de quien factura.
  */
 export async function emitExport(options: EmitExportOptions): Promise<EmissionOutcome<ExportExecutionResult>> {
-  const { gateway, input, onEmitted, resolved, runtime, warnings } = options;
+  const { gateway, history, input, onEmitted, resolved, runtime, warnings } = options;
   const service = new ExportService({ clock: options.clock });
   // Como en `emitBilling`: afuera de la carrera con `abandoned`.
   const recorder = createLocalRecorder(options.records, {
@@ -126,7 +130,7 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
   );
   const clientSaves = new Map<ExportExecutionResult, EmittedClientSave>();
 
-  const outcome = await emitBatch({
+  const outcome = await emitBatch<{ readonly index: number }, ExportExecutionResult>({
     emit: async (_item, _position, beforeSending, saveBeforeSending) => {
       if (!shouldEmit(input)) {
         throw new Error('emitExport recibió una entrada que no pide emitir.');
@@ -186,6 +190,33 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
     },
     pending,
     scope: { isBatch: false, total: 1 },
+    verify:
+      history &&
+      (async (_item, { cause, queued }) => {
+        const { payload } = resolved;
+        const { confirmed, ...check } = await verifySent({
+          abandoned: options.abandoned,
+          cancellable: options.cancellable,
+          find: () =>
+            history.getVoucher({
+              arcaType: payload.Cbte_Tipo,
+              number: payload.Cbte_nro,
+              pointOfSale: payload.Punto_vta,
+            }),
+          match: (arca) => matchVoucher({ arca, sent: payload, service: 'wsfex' }),
+          queued,
+        });
+
+        if (!confirmed) {
+          return check;
+        }
+
+        const { cae, unidentifiedReceiver, voucher } = confirmed;
+        const notice = confirmedByQueryNotice(cause, unidentifiedReceiver);
+        const result = service.confirmedResult({ resolved, runtime, warnings }, { cae, notice, voucher });
+
+        return { confirmed: withInputLinks(result, input) };
+      }),
   });
 
   return {

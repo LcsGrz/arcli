@@ -42,7 +42,7 @@ interface PendingError {
 }
 
 /** Lo que ARCA mostró en el número con que se mandó, si no es el nuestro o coincide a medias. */
-interface PendingFindingInput {
+export interface PendingFindingInput {
   readonly cae?: string;
   /** Los campos que no coinciden. */
   readonly diferencias?: readonly string[];

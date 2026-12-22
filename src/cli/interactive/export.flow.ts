@@ -593,6 +593,7 @@ export async function emitExportVoucher(
           clients: clients?.store,
           clock: systemClock,
           gateway,
+          history: gateway,
           input: { ...input, emit: true },
           onEmitted: (result) => {
             recordExportEmission(result);

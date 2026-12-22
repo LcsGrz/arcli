@@ -256,6 +256,7 @@ export async function executeExportCommand(
           clients: savedClients.touchStore(),
           clock: systemClock,
           gateway,
+          history: gateway,
           input,
           onEmitted: (result) => {
             recordExportEmission(result);

@@ -69,8 +69,8 @@ const JSON_ONLY_DETAILS: ReadonlySet<string> = new Set(['codigoCausa']);
 
 /** Los que son solo para el JSON en un codigo y en otros se muestran. */
 const JSON_ONLY_DETAILS_BY_CODE: Readonly<Partial<Record<ErrorCode, ReadonlySet<string>>>> = {
-  BATCH_EMISSION_ERROR: new Set(['numero']),
-  EMISSION_UNCERTAIN: new Set(['entorno', 'numero', 'puntoVenta', 'tipoArca']),
+  BATCH_EMISSION_ERROR: new Set(['numero', 'pendiente']),
+  EMISSION_UNCERTAIN: new Set(['entorno', 'numero', 'pendiente', 'puntoVenta', 'tipoArca']),
   // El motivo (`danada`, `no-existe`) es para quien lee el JSON: el mensaje ya lo dice en castellano.
   LOCAL_DATA_ERROR: new Set(['motivo']),
   // El mes y el día de `ultimos` ya están en el mensaje, en castellano.
