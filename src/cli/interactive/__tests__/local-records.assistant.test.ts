@@ -53,7 +53,7 @@ vi.mock('../prompts', () => ({
   chooseOrTypeStep: vi.fn(),
   confirm: vi.fn(),
 }));
-/** Con `generated`, el PDF sale generado después de completar el emisor (sin el plugin de verdad). */
+/** Con `generated`, el PDF sale generado (sin el plugin de verdad). */
 const exportPdf = vi.hoisted(() => ({ generated: false }));
 
 vi.mock('../../commands/billing.command.pdf', async (original) => {
@@ -77,13 +77,11 @@ vi.mock('../../commands/export.command.pdf', async (original) => {
   return {
     ...actual,
     attachExportPdf: async (...args: Parameters<typeof actual.attachExportPdf>) => {
-      const [result, options] = args;
+      const [result] = args;
 
       if (!exportPdf.generated) {
         return actual.attachExportPdf(...args);
       }
-
-      await options.completeConfig?.(options.config);
 
       return { ...result, pdf: { path: '/x.pdf' } };
     },

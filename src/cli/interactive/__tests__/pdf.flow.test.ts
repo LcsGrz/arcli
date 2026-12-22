@@ -316,34 +316,6 @@ describe('offerPdf', () => {
     await expect(offerPdf(CONFIG, input, result, DELIVERY)).resolves.toBeUndefined();
   });
 
-  it('asks the missing issuer data once and saves it without asking', async () => {
-    askTextMock
-      .mockResolvedValueOnce('')
-      .mockResolvedValueOnce('')
-      .mockResolvedValueOnce('')
-      .mockResolvedValueOnce('Calle 9')
-      .mockResolvedValueOnce('1/03/2020');
-
-    await offerPdf({ ...CONFIG, emisor: { razonSocial: 'Ana Gomez' }, pdf: 'siempre' }, input, result, DELIVERY);
-
-    expect(changeValues).toHaveBeenCalledWith({
-      remove: [],
-      set: [
-        ['emisor.domicilio', 'Calle 9'],
-        ['emisor.inicioActividades', '1/03/2020'],
-      ],
-    });
-    expect(confirmMock).not.toHaveBeenCalled();
-    expect(attachPdfsMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        config: expect.objectContaining({
-          emisor: { domicilio: 'Calle 9', inicioActividades: '20200301', razonSocial: 'Ana Gomez' },
-        }),
-      }),
-      expect.anything(),
-    );
-  });
-
   it('skips vouchers without CAE', async () => {
     await offerPdf(CONFIG, input, { ...result, response: { ...result.response, cae: null } }, DELIVERY);
 
@@ -356,26 +328,6 @@ describe('offerPdf: datos que faltan y errores despues de emitir', () => {
     askTextMock.mockReset();
     confirmMock.mockReset();
     attachPdfsMock.mockImplementation(async ({ results }) => [...results]);
-  });
-
-  it('sin CUIT en la config lo pide para el PDF y lo guarda', async () => {
-    askTextMock.mockImplementation(async (message, options) => {
-      if (/CUIT/.test(message)) {
-        expect(options?.validate?.('123')).not.toBe(true);
-
-        return '20123456786';
-      }
-
-      return '';
-    });
-
-    await offerPdf({ ...CONFIG, cuit: undefined, pdf: 'siempre' } as never, input, result, DELIVERY);
-
-    expect(changeValues).toHaveBeenCalledWith({ remove: [], set: [['cuit', '20123456786']] });
-    expect(attachPdfsMock).toHaveBeenCalledWith(
-      expect.objectContaining({ config: expect.objectContaining({ cuit: '20123456786' }) }),
-      expect.anything(),
-    );
   });
 
   it('con "Omitir" ya elegido en la entrada, no propone la condición de la config', async () => {
@@ -484,37 +436,6 @@ describe('offerPdf corrige lo guardado con lo que usó el PDF', () => {
     attachPdfsMock.mockImplementationOnce(async ({ results }) =>
       results.map((one) => ({ ...one, pdf: { path: '/x.pdf' } })),
     );
-
-  it('config sin emisor, completado al pedirlo: queda guardado el emisor que usó el PDF', async () => {
-    const records = fakeVoucherRecordStore();
-
-    generated();
-    askTextMock
-      .mockResolvedValueOnce('')
-      .mockResolvedValueOnce('')
-      .mockResolvedValueOnce('')
-      .mockResolvedValueOnce('Empresa de Prueba SA')
-      .mockResolvedValueOnce('Calle 123, Ciudad')
-      .mockResolvedValueOnce('1/03/2020');
-
-    await offerPdf({ ...CONFIG, emisor: {}, pdf: 'nunca' }, { ...input, pdf: true }, saved, DELIVERY, () => records);
-
-    expect(changeValues).toHaveBeenCalledTimes(1);
-    expect(records.corrections).toEqual([
-      {
-        cae: '76123456789012',
-        correction: expect.objectContaining({
-          extras: {
-            'arcli.emisor': {
-              domicilio: 'Calle 123, Ciudad',
-              inicioActividades: '2020-03-01',
-              razonSocial: 'Empresa de Prueba SA',
-            },
-          },
-        }),
-      },
-    ]);
-  });
 
   it('la habitual del cliente era cheque y en el PDF se eligió transferencia: queda transferencia', async () => {
     const records = fakeVoucherRecordStore();

@@ -8,12 +8,14 @@ import { PDF_QUESTION } from '../../modules/pdf/pdf.presenter';
 import { answerPdfDecisions, canHavePdf, decidePdfs, type PdfDecision } from '../../modules/pdf/pdf-decision';
 import { billingPdfVoucher, generatePdfs, type PdfExporter } from '../../modules/pdf/pdf-generation';
 import { withPdfRetry } from '../../modules/pdf/pdf-retry';
+import { exportPdfCorrection } from '../../modules/vouchers/voucher-record-correction';
 import { createPdfFileExporter } from '../../services/pdf/pdf-file-exporter';
 import { type PdfRenderer, pdfRenderer } from '../../services/pdf/pdf-renderer';
 import { withConfigService } from '../config-service';
 import { completeIssuer } from '../interactive/issuer';
 import { confirm, isPromptCancellation } from '../interactive/prompts';
 import { type DeliveryInterruption, isCutting, type WhileAskingOptions } from '../interruption';
+import { type CorrectableRecords, correctRecordAfterPdf } from '../record-correction';
 import { startSpinner } from '../spinner';
 
 /** @internal Exportado para los tests. */
@@ -99,6 +101,8 @@ export interface PdfStepOptions {
   readonly inputs: readonly BillingCommandInput[];
   /** Hay alguien para responder preguntas: terminal interactiva y sin --json. */
   readonly interactive: boolean;
+  /** Para dejar guardado el emisor que se complete al decir que sí al PDF, después de emitir. */
+  readonly records?: CorrectableRecords;
   readonly results: readonly BillingExecutionResult[];
 }
 
@@ -279,6 +283,20 @@ export async function attachPdfs(
       return billingPdfVoucher(result, input, config);
     }),
   });
+
+  if (config !== options.config) {
+    for (const [position, { result }] of targets.entries()) {
+      const outcome = outcomes[position];
+
+      if (outcome && 'path' in outcome) {
+        await correctRecordAfterPdf(
+          options.records,
+          { cae: result.response.cae ?? null, environment: result.environment, localRecord: result.localRecord },
+          exportPdfCorrection(config),
+        );
+      }
+    }
+  }
 
   return results.map((result, index) => {
     const pdf = outcomes[targets.findIndex((target) => target.index === index)];

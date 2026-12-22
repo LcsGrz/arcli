@@ -17,5 +17,5 @@ export function missingIssuerWarning(
     return undefined;
   }
 
-  return `Faltan datos del emisor para el PDF: ${missing.join(', ')}. El comprobante se emite igual, sin PDF, hasta que los cargues con \`arcli config establecer\`.`;
+  return `Faltan datos del emisor para el PDF: ${missing.join(', ')}. Sin ellos el PDF no se genera; cargalos con \`arcli config establecer\`.`;
 }

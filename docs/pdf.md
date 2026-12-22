@@ -119,11 +119,12 @@ En un lote (`--cargar` con un array) se genera un PDF por comprobante. La respue
 Si el comprobante va con PDF y faltan la razón social, el domicilio o el inicio de actividades, ARCLI los resuelve antes de emitir. La condición de IVA, Ingresos Brutos y el logo no son obligatorios y no se piden.
 
 - **Cuando confirmás la emisión** (en una terminal, o en el asistente): pide solo los que faltan, con las mismas reglas que la config, y los guarda en ella sin preguntar. Con `--exportar-pdf`, `"pdf": true` o `pdf siempre` los pide antes de "¿Emitimos…?"; si el PDF lo elegís en esa pregunta, justo después, todavía sin emitir. Un lote los pide una sola vez.
-- **Esc** sigue sin PDF: no guarda ninguno, el comprobante se emite y el resultado dice cómo generarlo después. Con `pdf siempre`, "¿Emitimos…?" ya no vuelve a ofrecer el PDF. Si en el asistente volvés atrás y llegás otra vez a la pregunta, no los vuelve a pedir; en el comprobante siguiente, sí. `Ctrl+C` corta sin emitir.
-- **Sin nadie que confirme** (`--json`, sin terminal, `--emitir`, `emitir true` o `--previsualizar`) no pregunta: cada comprobante que lleva PDF lo dice en `avisos`, ya desde la vista previa, y al emitir `pdf.error` es `PDF_ISSUER_INCOMPLETE`. La excepción es `pdf preguntar` en una terminal: si después de emitir decís que sí al PDF, los pide ahí.
+- **Esc antes de "¿Emitimos…?"** sigue sin PDF: no guarda ninguno, "¿Emitimos…?" ya no ofrece el PDF (tampoco en un lote) y, si emitís, el resultado dice cómo generarlo después. Si volvés atrás y llegás otra vez a la pregunta, no los vuelve a pedir; en el comprobante o el archivo siguiente, sí.
+- **Esc después de elegir "Sí, emitir y generar el PDF"** vuelve a "¿Emitimos…?" sin emitir ni guardar nada, con las mismas opciones. Si elegís otra vez con PDF, los vuelve a pedir. `Ctrl+C` corta sin emitir.
+- **Sin nadie que confirme** (`--json`, sin terminal, `--emitir`, `emitir true` o `--previsualizar`) no pregunta: cada comprobante que lleva PDF lo dice en `avisos`, ya desde la vista previa, y al emitir `pdf.error` es `PDF_ISSUER_INCOMPLETE`. La excepción es `pdf preguntar` en una terminal: si después de emitir decís que sí al PDF, los pide ahí, y quedan también con lo guardado del comprobante.
 - **[`arcli pdf generar`](#pdf-de-un-comprobante-ya-emitido)** en una terminal también los pide y los guarda; con Esc, `--json` o sin terminal da `PDF_ISSUER_INCOMPLETE`.
 
-Si no se pueden guardar en la config, un aviso lo dice y sirven igual para ese PDF.
+Si no se pueden guardar en la config, un aviso lo dice y valen hasta que cierres ARCLI, sin volver a pedirlos. `--revisar` no avisa que faltan: no genera nada.
 
 ## Si el PDF falla, el comprobante ya está emitido
 

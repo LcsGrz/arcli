@@ -12,6 +12,7 @@ import { nodeLocalFiles } from '../../services/files/local-files';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { withConfigService } from '../config-service';
 
+import { wasAssistantOpened } from './output-guard';
 import { askTextStep } from './prompts';
 
 type IssuerKey = 'cuit' | 'emisor.domicilio' | 'emisor.inicioActividades' | 'emisor.razonSocial';
@@ -45,26 +46,49 @@ function applyIssuerValue(config: ArcliConfig, key: IssuerKey, value: string): A
   return { ...config, emisor: { ...config.emisor, [field]: parsed } };
 }
 
-/**
- * Con lo que se guardó después de leer la config: la sesión del asistente no la relee, y sin esto el segundo
- * comprobante volvería a preguntar.
- */
-function withSavedIssuer(config: ArcliConfig): ArcliConfig {
-  const { emisor } = withConfigService((service) => service.getConfig());
+type IssuerAnswers = ReadonlyArray<readonly [IssuerKey, string]>;
 
-  return { ...config, emisor: { ...emisor, ...config.emisor } };
+/** Lo respondido que no se pudo guardar: vale hasta que termina la corrida, sin volver a pedirlo. */
+let unsaved: IssuerAnswers = [];
+
+/** @internal Para los tests: cada uno es una corrida nueva. */
+export function resetUnsavedIssuer(): void {
+  unsaved = [];
 }
 
-/** Los tres juntos. Si no se pueden guardar, se avisa y lo respondido vale igual para este PDF. */
-function saveIssuer(answers: ReadonlyArray<readonly [IssuerKey, string]>): void {
+/**
+ * El emisor guardado después de leer la config: la sesión del asistente no la relee, y sin esto el segundo comprobante
+ * volvería a preguntar. Si no se puede releer, la que ya se tenía: pedir un dato no puede frenar una emisión.
+ */
+function readSavedIssuer(): ArcliConfig['emisor'] | undefined {
+  try {
+    return withConfigService((service) => service.getConfig().emisor);
+  } catch {
+    return undefined;
+  }
+}
+
+/** La config con todo lo que ya se sabe del emisor. */
+function withKnownIssuer(config: ArcliConfig): ArcliConfig {
+  const saved = { ...config, emisor: { ...readSavedIssuer(), ...config.emisor } };
+  const missing: readonly string[] = listMissingIssuerKeys(saved);
+
+  return unsaved
+    .filter(([key]) => missing.includes(key))
+    .reduce((known, [key, value]) => applyIssuerValue(known, key, value), saved);
+}
+
+/** Los tres juntos. Si no se pueden guardar, se avisa y lo respondido vale igual. */
+function saveIssuer(answers: IssuerAnswers): void {
   try {
     withConfigService((service) => {
       service.changeValues({ remove: [], set: answers });
     });
   } catch (error) {
+    unsaved = [...unsaved, ...answers];
     writeTerminalOutput(
       noticePanel(
-        `No se pudieron guardar los datos del emisor en la config (${errorText(error)}). Se usan solo esta vez.`,
+        `No se pudieron guardar los datos del emisor en la config (${errorText(error)}). Valen hasta que cierres ARCLI.`,
         'warning',
       ),
     );
@@ -72,9 +96,9 @@ function saveIssuer(answers: ReadonlyArray<readonly [IssuerKey, string]>): void 
     return;
   }
 
-  writeTerminalOutput(
-    noticePanel('Guardamos los datos del emisor en la config. Se cambian con `arcli config establecer`.', 'success'),
-  );
+  const where = wasAssistantOpened() ? 'en Configuración' : 'con `arcli config establecer`';
+
+  writeTerminalOutput(noticePanel(`Guardamos los datos del emisor en la config. Se cambian ${where}.`, 'success'));
 }
 
 /**
@@ -86,15 +110,15 @@ export async function completeIssuer(config: ArcliConfig, escape = 'seguir sin P
     return config;
   }
 
-  let completed = withSavedIssuer(config);
+  let completed = withKnownIssuer(config);
   const missing = listMissingIssuerKeys(completed) as IssuerKey[];
-  const answers: Array<readonly [IssuerKey, string]> = [];
+  const answers: Array<IssuerAnswers[number]> = [];
 
   if (missing.length === 0) {
     return completed;
   }
 
-  writeTerminalOutput(noticePanel('Para el PDF faltan datos del emisor. Se piden una sola vez.', 'muted'));
+  writeTerminalOutput(noticePanel('Para el PDF faltan datos del emisor. Quedan guardados para los próximos.', 'muted'));
 
   for (const key of missing) {
     const value = await askTextStep(ISSUER_QUESTIONS[key], {
@@ -121,7 +145,8 @@ export interface EmissionIssuer {
   readonly config: () => ArcliConfig;
   /**
    * "¿Emitimos?" con los datos pedidos antes, si el PDF ya está pedido (flag, archivo o `pdf siempre`), o después de
-   * elegir "emitir y generar el PDF". Siempre antes de emitir.
+   * elegir "emitir y generar el PDF". Siempre antes de emitir: ahí Esc vuelve a "¿Emitimos?", porque emitir no tiene
+   * vuelta atrás.
    */
   readonly confirm: <A>(ask: (plan: EmissionConfirmationPlan) => Promise<A>) => Promise<A | EmissionChoice>;
   /** Se pidieron y se dejaron sin completar: no se vuelven a pedir ni se hacen las otras preguntas del PDF. */
@@ -167,20 +192,31 @@ export function createEmissionIssuer(
         await complete();
       }
 
-      // Con `pdf siempre` y sin los datos, "con PDF" no se vuelve a ofrecer: emitir lo deja pendiente de generar, y el
-      // resultado dice cómo.
-      const pending = declined && byConfig;
-      const answer = await ask(pending ? { initial: 'emitir', offerPdf: false } : plan);
+      // Sin los datos, "con PDF" no se ofrece: ese PDF ya no puede salir.
+      const offered: EmissionConfirmationPlan =
+        declined && plan.offerPdf ? { initial: 'emitir', offerPdf: false } : plan;
 
-      if (pending && answer === 'emitir') {
-        return 'emitir-con-pdf';
+      for (;;) {
+        const answer = await ask(offered);
+
+        // Con `pdf siempre`, el PDF queda pendiente de generar, y el resultado dice cómo.
+        if (declined && byConfig && answer === 'emitir') {
+          return 'emitir-con-pdf';
+        }
+
+        if (answer !== 'emitir-con-pdf' || asked) {
+          return answer;
+        }
+
+        const completed = await completeIssuer(config, 'volver');
+
+        if (listMissingIssuerKeys(completed).length === 0) {
+          used = completed;
+          asked = true;
+
+          return answer;
+        }
       }
-
-      if (answer === 'emitir-con-pdf') {
-        await complete();
-      }
-
-      return answer;
     },
   };
 }

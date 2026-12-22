@@ -7,25 +7,21 @@ import {
   SALE_CONDITION_LABELS,
   type SaleConditionKey,
 } from '../../modules/billing/sale-condition';
-import { isVoucherLinkable } from '../../modules/clients/client-to-save';
-import type { ArcliConfig, ArcliEnvironment } from '../../modules/config/config.schemas';
+import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { BACK, type Back } from '../../modules/interactive/wizard';
-import { describeRecordCorrection } from '../../modules/local-data/local-save.presenter';
 import { PDF_QUESTION } from '../../modules/pdf/pdf.presenter';
 import { decidePdfs } from '../../modules/pdf/pdf-decision';
-import { billingPdfCorrection, correctSavedRecord } from '../../modules/vouchers/voucher-record-correction';
-import type { LocalSaveReport } from '../../modules/vouchers/voucher-record-saving';
-import type { ArcliDataCorrection, VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
+import { billingPdfCorrection } from '../../modules/vouchers/voucher-record-correction';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { isOutputLost } from '../closed-output';
 import { writePdfOutcomes } from '../commands/billing.command.output';
 import { attachPdfs, interruptiblePdfSteps } from '../commands/billing.command.pdf';
 import { recordFailedPdfs, recordMissingPdf } from '../emitted-vouchers';
 import type { DeliveryInterruption } from '../interruption';
-import { writeLocalDataNotices } from '../local-records';
+import { type CorrectableRecords, correctRecordAfterPdf } from '../record-correction';
 
 import type { WrittenReceiver } from './emission-closing';
-import { completeIssuer, validateConfigValue } from './issuer';
+import { validateConfigValue } from './issuer';
 import { askText, chooseOrTypeStep, confirm, isPromptCancellation } from './prompts';
 import { PDF_DESCRIPTION_HINT, SKIP_HINT } from './text-hints';
 
@@ -60,40 +56,6 @@ export async function askSaleCondition(current: string | undefined): Promise<Bac
 
 const PDF_NOT_GENERATED = 'El comprobante ya quedó emitido; no se generó el PDF.';
 
-/** Abre la base de comprobantes recién al corregir: lo emitido ya se guardó antes del PDF. */
-export type CorrectableRecords = () => Pick<VoucherRecordStore, 'correctArcliData'>;
-
-/** El comprobante emitido cuyo PDF se generó: su CAE, cómo quedó guardado y su entorno. */
-interface PdfGenerated {
-  readonly cae: string | null;
-  readonly environment: ArcliEnvironment;
-  readonly localRecord?: LocalSaveReport;
-}
-
-/**
- * Con el PDF generado, corrige lo guardado del comprobante con lo que quedó impreso (las preguntas del PDF van después
- * del CAE). Solo si el comprobante quedó guardado; si corregir falla, un aviso en el panel de datos locales.
- */
-export async function correctRecordAfterPdf(
-  records: CorrectableRecords | undefined,
-  voucher: PdfGenerated,
-  correction: ArcliDataCorrection,
-): Promise<void> {
-  if (!records || !voucher.cae || !isVoucherLinkable(voucher.localRecord)) {
-    return;
-  }
-
-  const report = await correctSavedRecord(records(), voucher.cae, correction);
-
-  writeLocalDataNotices(describeRecordCorrection(report, voucher.environment).map((text) => ({ text })));
-}
-
-/** Lo que va en el PDF ademas del comprobante: los datos que solo van ahi y los del emisor que faltaban. */
-interface PdfAnswers {
-  readonly config: ArcliConfig;
-  readonly input: BillingCommandInput;
-}
-
 /** La de antes de emitir (la habitual del cliente guardado) arranca escrita, y borrarla deja "Según detalle". */
 export function askPdfDescription(current?: string): Promise<string> {
   return current
@@ -124,7 +86,7 @@ async function askPdfAnswers(
   input: BillingCommandInput,
   asks: boolean,
   onWritten: (written: WrittenReceiver) => void,
-): Promise<Back | false | PdfAnswers> {
+): Promise<Back | false | BillingCommandInput> {
   if (asks && !(await confirm(PDF_QUESTION.message, PDF_QUESTION.yes, PDF_QUESTION.no))) {
     return false;
   }
@@ -142,15 +104,12 @@ async function askPdfAnswers(
   }
 
   return {
-    config: await completeIssuer(config),
-    input: {
-      ...input,
-      pdf: true,
-      pdfDescription: description || undefined,
-      receiverAddress: receiverAddress || undefined,
-      receiverName: receiverName || undefined,
-      saleCondition,
-    },
+    ...input,
+    pdf: true,
+    pdfDescription: description || undefined,
+    receiverAddress: receiverAddress || undefined,
+    receiverName: receiverName || undefined,
+    saleCondition,
   };
 }
 
@@ -199,9 +158,9 @@ export async function offerPdf(
     }
 
     // Sin respuestas ya se corto (el PDF sale como cortado antes de generarse) o falta el emisor.
-    const pdf = answers ?? { config, input: { ...input, pdf: true } };
+    const printed = answers ?? { ...input, pdf: true };
     const withPdf = await attachPdfs(
-      { config: pdf.config, inputs: [pdf.input], interactive: true, results: [result] },
+      { config, inputs: [printed], interactive: true, results: [result] },
       interruptiblePdfSteps(delivery),
     );
 
@@ -212,7 +171,7 @@ export async function offerPdf(
       await correctRecordAfterPdf(
         records,
         { cae: result.response.cae, environment: result.environment, localRecord: result.localRecord },
-        billingPdfCorrection(pdf.input, pdf.config),
+        billingPdfCorrection(printed, config),
       );
     }
   } catch (error) {

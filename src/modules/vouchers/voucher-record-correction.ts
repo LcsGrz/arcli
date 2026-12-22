@@ -7,9 +7,9 @@ import { failureOf, type LocalSaveFailureReason } from './voucher-record-saving'
 import type { ArcliDataCorrection, SaveSideEffects, VoucherRecordStore } from './voucher-record-store';
 
 /*
- * El asistente pregunta lo del PDF después del CAE (descripción, receptor, condición de venta y el emisor que falta),
- * cuando el comprobante ya está guardado con lo de antes. Con el PDF generado, lo que quedó impreso gana: se corrige lo
- * guardado (`correctArcliData`), para que rehacer el PDF dé lo mismo.
+ * Lo del PDF que se pregunta después del CAE (en el asistente, descripción, receptor y condición de venta; en los
+ * comandos, el emisor que falta al decir que sí al PDF) llega con el comprobante ya guardado con lo de antes. Con el PDF
+ * generado, lo que quedó impreso gana: se corrige lo guardado (`correctArcliData`), para que rehacer el PDF dé lo mismo.
  */
 
 type PdfConfig = Pick<ArcliConfig, 'condicionVenta' | 'emisor'>;
@@ -36,7 +36,10 @@ export function billingPdfCorrection(
   };
 }
 
-/** Lo que usó el PDF de la E: solo el emisor completado (lo demás lo pregunta el flujo antes de emitir). */
+/**
+ * Solo el emisor con el que salió el PDF: la E (lo demás lo pregunta el flujo antes de emitir) y lo que los comandos
+ * completan después de emitir.
+ */
 export function exportPdfCorrection(config: Pick<ArcliConfig, 'emisor'>): ArcliDataCorrection {
   const extras = issuerExtras(config.emisor);
 

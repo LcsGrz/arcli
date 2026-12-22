@@ -334,7 +334,7 @@ export async function executeExportCommand(
 
         const withPdf = await attachExportPdf(
           result,
-          { config, input, interactive },
+          { config, input, interactive, records: () => openLocalVoucherRecords(runtime) },
           interruptiblePdfSteps(interruption),
         );
 

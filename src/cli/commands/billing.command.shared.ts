@@ -34,6 +34,7 @@ import {
   writeLocalSaveNoticesAfterJson,
 } from '../local-records';
 import { withPendingSpinner } from '../pending-spinner';
+import type { CorrectableRecords } from '../record-correction';
 import { startSpinner } from '../spinner';
 
 import { showsBatchResult, writeBatchResult } from './billing.command.batch-result';
@@ -92,6 +93,8 @@ export async function writeResultsWithPdfs(
     readonly inputs: readonly BillingCommandInput[];
     readonly interactive: boolean;
     readonly interruption: DeliveryInterruption;
+    /** Ver `PdfStepOptions.records`. */
+    readonly records?: CorrectableRecords;
     readonly output: Parameters<typeof writeBillingCommandResults>[1];
   },
 ): Promise<boolean> {
@@ -163,13 +166,17 @@ export async function writeResultsWithPdfs(
 /** Los resultados con su PDF. Tras la segunda señal no se espera ni se pregunta nada: solo se muestra lo que se sabe. */
 async function attachPdfsOf(
   results: BillingExecutionResult[],
-  options: Pick<Parameters<typeof writeResultsWithPdfs>[1], 'config' | 'inputs' | 'interactive' | 'interruption'>,
+  options: Pick<
+    Parameters<typeof writeResultsWithPdfs>[1],
+    'config' | 'inputs' | 'interactive' | 'interruption' | 'records'
+  >,
   asking: WhileAskingOptions = {},
 ): Promise<BillingExecutionResult[]> {
   const pdfOptions = {
     config: options.config,
     inputs: options.inputs.slice(0, results.length),
     interactive: options.interactive,
+    records: options.records,
     results,
   };
 
@@ -390,6 +397,7 @@ export async function executeBillingCommand(
       excluded,
       inputs,
       interactive: !runtime.outputJson && isInteractiveTerminal(),
+      records: () => openLocalVoucherRecords(runtime),
       output: {
         batch: plan.isBatch,
         environment: runtime.environment,

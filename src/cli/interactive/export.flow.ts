@@ -49,6 +49,7 @@ import { createExportVoucherGateway } from '../export-voucher-gateway';
 import type { DeliveryInterruption } from '../interruption';
 import { openLocalClients } from '../local-clients';
 import { openLocalPendings, openLocalVoucherRecords } from '../local-records';
+import { type CorrectableRecords, correctRecordAfterPdf } from '../record-correction';
 
 import { waitForArca } from './arca-wait';
 import { editable, optionalsEdit } from './editable-data';
@@ -87,9 +88,7 @@ import {
   withHabitualLanguage,
 } from './export-saved-client';
 import { withFinalizeNotice } from './finalize-notice';
-import { completeIssuer } from './issuer';
 import { exportExchangeRateLoader } from './official-exchange-rate';
-import { type CorrectableRecords, correctRecordAfterPdf } from './pdf.flow';
 import { type ChosenExportPointOfSale, withExportPointOfSale } from './point-of-sale';
 import { askTextStep, chooseOrTypeStep, chooseStep, isPromptCancellation } from './prompts';
 import { offerSavingClient } from './save-client.flow';
@@ -498,40 +497,18 @@ function invoiceOptionals(
   });
 }
 
-/**
- * El PDF elegido en "¿Emitimos?". Ya se emitio: un Ctrl+C mientras se piden los datos del emisor no puede terminar en
- * "No se emitio nada".
- */
+/** El PDF elegido en "¿Emitimos?". Ya se emitio: un Ctrl+C no puede terminar en "No se emitio nada". */
 async function offerExportPdf(
   config: ArcliConfig,
   input: ExportVoucherInput,
   result: ExportExecutionResult,
   delivery: DeliveryInterruption,
   records?: CorrectableRecords,
-  /** Antes de emitir no se completaron los datos del emisor: no se vuelven a pedir, y el PDF sale con su error. */
-  issuerDeclined = false,
 ): Promise<void> {
-  // El emisor que usó el PDF, con lo que se haya completado después de emitir.
-  let used = config;
-
   try {
     const withPdf = await attachExportPdf(
       result,
-      {
-        // Ya cortado no se pregunta: el PDF sale como cortado antes de generarse.
-        ...(issuerDeclined
-          ? {}
-          : {
-              completeConfig: async (current: ArcliConfig) => {
-                used = (await delivery.whileAsking(() => completeIssuer(current))) ?? current;
-
-                return used;
-              },
-            }),
-        config,
-        input,
-        interactive: true,
-      },
+      { config, input, interactive: true },
       interruptiblePdfSteps(delivery),
     );
 
@@ -545,7 +522,7 @@ async function offerExportPdf(
       await correctRecordAfterPdf(
         records,
         { cae: result.response.cae, environment: result.environment, localRecord: result.localRecord },
-        exportPdfCorrection(used),
+        exportPdfCorrection(config),
       );
     }
   } catch (error) {
@@ -625,14 +602,7 @@ export async function emitExportVoucher(
       notices: (results) => writeSavedClientUseNotices(results, clients),
       pendingNotices: pendings.writeNotices,
       generatePdf: (result, _previewed, pdf, delivery, issuer) =>
-        offerExportPdf(
-          issuer.config(),
-          { ...input, pdf },
-          result,
-          delivery,
-          () => openLocalVoucherRecords(runtime),
-          issuer.declined(),
-        ),
+        offerExportPdf(issuer.config(), { ...input, pdf }, result, delivery, () => openLocalVoucherRecords(runtime)),
       pdf: input.pdf,
       preview: async () => {
         const before = timeouts?.log().length ?? 0;

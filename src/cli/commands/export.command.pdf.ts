@@ -3,6 +3,8 @@ import type { ExportExecutionResult, ExportVoucherInput } from '../../modules/ex
 import { decidePdfs } from '../../modules/pdf/pdf-decision';
 import { generatePdfs } from '../../modules/pdf/pdf-generation';
 import { withPdfRetry } from '../../modules/pdf/pdf-retry';
+import { exportPdfCorrection } from '../../modules/vouchers/voucher-record-correction';
+import { type CorrectableRecords, correctRecordAfterPdf } from '../record-correction';
 
 import {
   completeIssuerAfterAsking,
@@ -16,15 +18,15 @@ import {
 export interface ExportPdfOptions {
   readonly config: ArcliConfig;
   readonly input: ExportVoucherInput;
-  /** Modo interactivo: pide los datos del emisor que falten antes de generar el PDF. */
-  readonly completeConfig?: (config: ArcliConfig) => Promise<ArcliConfig>;
   /** Hay alguien para responder preguntas: terminal interactiva y sin --json. */
   readonly interactive: boolean;
+  /** Para dejar guardado el emisor que se complete al decir que sí al PDF, después de emitir. */
+  readonly records?: CorrectableRecords;
 }
 
 /**
  * Genera el PDF del comprobante emitido. El comprobante ya esta emitido, asi que un error del PDF se devuelve en
- * `pdf.error` y no cambia el codigo de salida. Solo lanza lo que lance `completeConfig`, como un Ctrl+C.
+ * `pdf.error` y no cambia el codigo de salida.
  */
 export async function attachExportPdf(
   result: ExportExecutionResult,
@@ -45,15 +47,21 @@ export async function attachExportPdf(
     return result;
   }
 
-  const config = options.completeConfig
-    ? await options.completeConfig(options.config)
-    : await completeIssuerAfterAsking(options.config, planned, decisions, deps);
+  const config = await completeIssuerAfterAsking(options.config, planned, decisions, deps);
   const [pdf] = await generatePdfs({
     config,
     createExporter: () => createPdfExporter(config, deps),
     signal: deps.interruption?.signal,
     vouchers: [{ family: 'export', result }],
   });
+
+  if (config !== options.config && pdf && 'path' in pdf) {
+    await correctRecordAfterPdf(
+      options.records,
+      { cae: result.response.cae ?? null, environment: result.environment, localRecord: result.localRecord },
+      exportPdfCorrection(config),
+    );
+  }
 
   return {
     ...result,

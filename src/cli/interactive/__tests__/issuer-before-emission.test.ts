@@ -5,12 +5,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigService } from '../../../modules/config/config.service';
 import { BACK } from '../../../modules/interactive/wizard';
 import type { InvoicePdfData } from '../../../modules/pdf/pdf.types';
+import { openSqliteVoucherRecordStore } from '../../../services/data';
+import { systemClock } from '../../../services/time/system-clock';
 import { mockPdfRender } from '../../../testing/pdf-renderer';
 import { stripAnsi } from '../../../ui';
+import { PROFILE_CUIT } from '../../__tests__/arca-profile.fixture';
 import { answerAssociated, CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG, sdk } from '../../__tests__/clock.fixture';
 import { serializeCliError } from '../../error-output';
 import { runFileLoadFlow } from '../file-load.flow';
 import { runInvoiceFlow } from '../invoice.flow';
+import { resetUnsavedIssuer } from '../issuer';
+import { withOutputGuard } from '../output-guard';
 import { createInteractiveSession } from '../session';
 
 import {
@@ -54,6 +59,12 @@ const issuer = vi.hoisted(() => ({
   /** Qué se hace con las preguntas del emisor: responderlas, Esc (o "Seguir sin PDF") o Ctrl+C. */
   answer: 'completar' as 'completar' | 'ctrl-c' | 'omitir',
   events: [] as string[],
+  /** Lo que dice la ayuda de Esc en cada pregunta del emisor. */
+  escapes: [] as Array<string | undefined>,
+  /** Las opciones de cada "¿Emitimos?". */
+  offered: [] as string[][],
+  /** Las respuestas de las primeras preguntas, en orden; después, `answer`. */
+  queue: [] as Array<'completar' | 'ctrl-c' | 'omitir'>,
   /** El validador de cada pregunta: devuelve `true` o el error que se ve. */
   validators: {} as Partial<Record<string, (value: string) => string | true>>,
 }));
@@ -89,11 +100,14 @@ vi.mock('../prompts', async (original) => {
       noteEvent(field);
       issuer.validators[field] = options?.validate as (value: string) => string | true;
 
-      if (issuer.answer === 'ctrl-c') {
+      issuer.escapes.push(options?.escapeLabel);
+      const answer = issuer.queue.shift() ?? issuer.answer;
+
+      if (answer === 'ctrl-c') {
         throw ctrlC();
       }
 
-      return issuer.answer === 'omitir' ? BACK : ISSUER_ANSWERS[field];
+      return answer === 'omitir' ? BACK : ISSUER_ANSWERS[field];
     };
   /** Una lista del guion, salvo que ofrezca seguir sin PDF: ahí responde `issuer.answer`. */
   const choice =
@@ -103,6 +117,7 @@ vi.mock('../prompts', async (original) => {
 
       if (/Emitimos/.test(message)) {
         noteEvent('¿Emitimos?');
+        issuer.offered.push(choices.map(({ name }) => name ?? ''));
       } else if (choices.some(({ name }) => SKIP_PDF.test(name ?? ''))) {
         if (issuer.answer === 'ctrl-c') {
           throw ctrlC();
@@ -173,6 +188,10 @@ beforeEach(() => {
   issuer.answer = 'completar';
   issuer.events = [];
   issuer.validators = {};
+  issuer.escapes = [];
+  issuer.offered = [];
+  issuer.queue = [];
+  resetUnsavedIssuer();
   drawn = [];
   mockPdfRender(async (data) => {
     drawn.push(data);
@@ -181,6 +200,11 @@ beforeEach(() => {
   });
   configure();
 });
+
+const offersPdf = () => issuer.offered.map((names) => names.some((name) => /generar el PDF/.test(name)));
+
+/** El aviso de `avisos`, no el error del PDF, que empieza igual. */
+const WARNING = /Sin ellos el PDF no se genera/;
 
 /** Sin datos del emisor y con `pdf` en `nunca`, salvo lo que diga `extra`. */
 function configure(extra: Record<string, unknown> = {}): void {
@@ -652,19 +676,21 @@ describe.each(FLOWS)('asistente: %s', (name, { after, flow, steps }) => {
 
 describe('asistente', () => {
   it.each([
-    ['Factura C', FC_STEPS, 'fc 42'],
-    ['Factura E', FE_STEPS, 'fe 8'],
-  ] as const)('%s: con Esc emite igual, sin PDF, y dice cómo generarlo después', async (_name, steps, voucher) => {
-    issuer.answer = 'omitir';
+    ['Factura C', FC_STEPS],
+    ['Factura E', FE_STEPS],
+  ] as const)('%s: Esc después de elegir el PDF vuelve a "¿Emitimos?" sin emitir ni guardar', async (_name, steps) => {
+    issuer.queue = ['omitir'];
 
-    const script = [...steps, EMIT_WITH_PDF];
+    const script = [...steps, EMIT_WITH_PDF, EMIT];
     const run = await runAssistant(invoiceFlow, { steps: script });
 
-    expect(issuer.events).toEqual(['¿Emitimos?', 'razonSocial']);
     expectFinished(run, script);
+    expect(issuer.events).toEqual(['¿Emitimos?', 'razonSocial', '¿Emitimos?']);
+    expect(issuer.escapes).toEqual(['volver']);
+    expect(offersPdf()).toEqual([true, true]);
     expect(run.requests).toHaveLength(1);
     expect(drawn).toEqual([]);
-    expect(shown(run)).toContain(`arcli pdf generar ${voucher}`);
+    expect(savedIssuer() ?? {}).toEqual({});
   });
 
   it.each([
@@ -720,6 +746,219 @@ describe('asistente', () => {
   });
 });
 
+describe('Esc después de elegir "emitir y generar el PDF"', () => {
+  it.each([
+    ['Factura C', FC_ARGS],
+    ['Factura E', FE_ARGS],
+  ])('%s: vuelve a "¿Emitimos?" y, si se elige otra vez, los vuelve a pedir', async (_name, args) => {
+    issuer.queue = ['omitir'];
+
+    const run = await runCommand(args, { steps: [EMIT_WITH_PDF, EMIT_WITH_PDF] });
+
+    expectFinished(run, [EMIT_WITH_PDF, EMIT_WITH_PDF]);
+    expect(issuer.events).toEqual(['¿Emitimos?', 'razonSocial', '¿Emitimos?', ...ALL_FIELDS]);
+    expect(run.requests).toHaveLength(1);
+    expect(drawn).toHaveLength(1);
+  });
+
+  it('un lote del comando: tampoco emite en el acto', async () => {
+    issuer.answer = 'omitir';
+
+    const run = await runCommand(['fc', '--cargar', writeVouchers({}, {})], { steps: [EMIT_WITH_PDF, EMIT] });
+
+    expectFinished(run, [EMIT_WITH_PDF, EMIT]);
+    expect(issuer.events).toEqual(['¿Emitimos?', 'razonSocial', '¿Emitimos?']);
+    expect(run.requests).toHaveLength(2);
+    expect(drawn).toEqual([]);
+  });
+
+  it('un lote del asistente: igual', async () => {
+    issuer.answer = 'omitir';
+
+    const script = [...FILE_STEPS({}, {}), EMIT_WITH_PDF, EMIT];
+    const run = await runAssistant(fileFlow, { steps: script });
+
+    expectFinished(run, script);
+    expect(issuer.events).toEqual(['¿Emitimos?', 'razonSocial', '¿Emitimos?']);
+    expect(run.requests).toHaveLength(2);
+  });
+
+  it('Esc después de contestar alguno no guarda ninguno', async () => {
+    issuer.queue = ['completar', 'omitir'];
+
+    const run = await runCommand([...FC_ARGS, '--exportar-pdf'], { steps: [EMIT] });
+
+    expectFinished(run, [EMIT]);
+    expect(issuer.events).toEqual(['razonSocial', 'domicilio', '¿Emitimos?']);
+    expect(savedIssuer() ?? {}).toEqual({});
+  });
+});
+
+describe('Esc antes de "¿Emitimos?"', () => {
+  it('con pdf = siempre no vuelve a ofrecer el PDF, y el resultado dice cómo generarlo', async () => {
+    configure({ pdf: 'siempre' });
+    issuer.answer = 'omitir';
+
+    const run = await runCommand(FC_ARGS, { steps: [EMIT] });
+
+    expectFinished(run, [EMIT]);
+    expect(offersPdf()).toEqual([false]);
+    expect(shown(run)).toContain('arcli pdf generar fc 42');
+  });
+
+  it('en un lote tampoco ofrece un PDF que ya no puede salir', async () => {
+    issuer.answer = 'omitir';
+
+    const run = await runCommand(['fc', '--cargar', writeVouchers({ pdf: true }, {})], { steps: [EMIT] });
+
+    expectFinished(run, [EMIT]);
+    expect(offersPdf()).toEqual([false]);
+    expect(run.requests).toHaveLength(2);
+    expect(drawn).toEqual([]);
+  });
+
+  it('se recuerda por emisión: con otro archivo los vuelve a pedir', async () => {
+    configure({ pdf: 'siempre' });
+    issuer.answer = 'omitir';
+
+    const other = join(profile.configDirectory, 'otro.json');
+
+    writeFileSync(other, JSON.stringify({ ...LOTE_ITEM, montoTotal: 2000 }), 'utf8');
+
+    const script: Steps = [...FILE_STEPS({}), [/Emitimos/, BACK], [/archivo/i, other], EMIT];
+    const run = await runAssistant(fileFlow, { steps: script });
+
+    expectFinished(run, script);
+    expect(issuer.events).toEqual(['razonSocial', '¿Emitimos?', 'razonSocial', '¿Emitimos?']);
+  });
+});
+
+describe('avisos y textos', () => {
+  it('un lote con --json lo dice en cada comprobante que lleva PDF, y en los demás no', async () => {
+    const path = writeVouchers({ pdf: true }, { pdf: false }, { pdf: true });
+    const batch = (await runJson(['fc', '--cargar', path])) as unknown[];
+
+    expect(batch.map((item) => noticesOf(item).some((text) => WARNING.test(text)))).toEqual([true, false, true]);
+  });
+
+  it.each(['--emitir', '--previsualizar'])('en una terminal, %s avisa en el panel y no pregunta', async (flag) => {
+    const run = await runCommand([...FC_ARGS, '--exportar-pdf', flag], { steps: [] });
+
+    expectFinished(run, []);
+    expect(issuer.events).toEqual([]);
+    expect(shown(run)).toMatch(/AVISOS .*Sin ellos el PDF no se genera/);
+    expect(shown(run)).not.toContain('se emite igual');
+  });
+
+  it('lo guardado dice dónde se cambia: en la terminal, el comando', async () => {
+    const run = await runCommand([...FC_ARGS, '--exportar-pdf'], { steps: [EMIT] });
+
+    expect(shown(run)).toContain('Quedan guardados para los próximos');
+    expect(shown(run)).toContain('Se cambian con arcli config establecer');
+  });
+
+  it('en el asistente, en Configuración', async () => {
+    const script = [...FC_STEPS, EMIT_WITH_PDF, ...PDF_QUESTIONS];
+    const run = await runAssistant(() => withOutputGuard(async () => void (await invoiceFlow())), { steps: script });
+
+    expectFinished(run, script);
+    expect(shown(run)).toContain('Se cambian en Configuración');
+  });
+});
+
+describe('una FCE', () => {
+  const FCEC_ARGS = [
+    ...['fcec', '-m', '5000000', '--cs', '--cuit', String(CLIENT_CUIT), '--ir-ri'],
+    ...['--cbu', '0110599520000012345678'],
+  ];
+
+  it('los pide antes de "¿Emitimos?" y el PDF sale con ellos', async () => {
+    const run = await runCommand([...FCEC_ARGS, '--exportar-pdf'], { steps: [EMIT] });
+
+    expectFinished(run, [EMIT]);
+    expect(issuer.events).toEqual([...ALL_FIELDS, '¿Emitimos?']);
+    expect(drawn.map(({ emisor }) => emisor)).toEqual([expect.objectContaining(DRAWN_ISSUER)]);
+  });
+});
+
+describe('que pedirlos no frene nada', () => {
+  it('si no se pudieron guardar, no se vuelven a pedir en la misma corrida', async () => {
+    configure({ pdf: 'siempre' });
+    vi.spyOn(ConfigService.prototype, 'changeValues').mockImplementation(() => {
+      throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    });
+
+    const session = createInteractiveSession({});
+    const script = [...FC_STEPS, EMIT_WITH_PDF, ...PDF_QUESTIONS];
+    const twice = async () => {
+      await runInvoiceFlow(session);
+      await runInvoiceFlow(session);
+    };
+    const run = await runAssistant(twice, { steps: [...script, ...script] });
+
+    expectFinished(run, [...script, ...script]);
+    expect(issuer.events).toEqual([...ALL_FIELDS, '¿Emitimos?', '¿Emitimos? (ya emitido)']);
+    expect(drawn.map(({ emisor }) => emisor)).toEqual([
+      expect.objectContaining(DRAWN_ISSUER),
+      expect.objectContaining(DRAWN_ISSUER),
+    ]);
+  });
+
+  it('si no se puede releer la config, sigue con la que tenía y emite', async () => {
+    const session = createInteractiveSession({});
+
+    vi.spyOn(ConfigService.prototype, 'getConfig').mockImplementation(() => {
+      throw new Error('config rota');
+    });
+
+    const script = [...FC_STEPS, EMIT_WITH_PDF, ...PDF_QUESTIONS];
+    const run = await runAssistant(() => runInvoiceFlow(session), { steps: script });
+
+    expectFinished(run, script);
+    expect(issuer.events).toEqual(['¿Emitimos?', ...ALL_FIELDS]);
+    expect(run.requests).toHaveLength(1);
+  });
+});
+
+describe('lo completado después de emitir queda con el comprobante', () => {
+  const savedRecords = async () => {
+    const store = openSqliteVoucherRecordStore({
+      clock: systemClock,
+      cuit: String(PROFILE_CUIT),
+      dataDirectory: profile.configDirectory,
+      environment: 'testing',
+      version: '0.0.0-test',
+    });
+    const { records } = await store.readPeriod('1900-01-01', '2999-12-31');
+
+    return records.map((record) => record.extras?.['arcli.emisor']);
+  };
+  const SAVED = expect.objectContaining({ razonSocial: COMPLETE.razonSocial }) as unknown;
+
+  it.each<[string, () => readonly string[], RegExp, string, number]>([
+    ['Factura C', () => FC_ARGS, /Generamos el PDF/, 'Sí, generar el PDF', 1],
+    ['Factura E', () => FE_ARGS, /Generamos el PDF/, 'Sí, generar el PDF', 1],
+    ['un lote', () => ['fc', '--cargar', writeVouchers({}, {})], /Generamos los PDFs/, 'Sí, generar los PDFs', 2],
+  ])(
+    '%s con --emitir y pdf = preguntar: se piden, salen en el PDF y quedan',
+    async (_n, args, question, yes, count) => {
+      configure({ pdf: 'preguntar' });
+
+      const run = await runCommand([...args(), '--emitir'], { steps: [[question, yes]] });
+
+      expectFinished(run, [[question, yes]]);
+      expect(issuer.events).toEqual(ALL_FIELDS.map((field) => `${field} (ya emitido)`));
+      expect(drawn).toHaveLength(count);
+      expect(savedIssuer()).toEqual(COMPLETE);
+      // El ARCA falso repite el CAE en un lote: lo guardado puede ser una sola fila.
+      const records = await savedRecords();
+
+      expect(records.length).toBeGreaterThan(0);
+      expect(records).toEqual(records.map(() => SAVED));
+    },
+  );
+});
+
 describe('pdf generar', () => {
   const GENERATE = ['pdf', 'generar', 'fa', '41'];
 
@@ -742,6 +981,20 @@ describe('pdf generar', () => {
     expectFinished(await runCommand(GENERATE, { steps: [] }), []);
     expect(issuer.events).toEqual([]);
     expect(drawn).toHaveLength(1);
+  });
+
+  it.each([
+    ['Esc', 'omitir', { code: 'PDF_ISSUER_INCOMPLETE' }],
+    ['Ctrl+C', 'ctrl-c', { name: 'ExitPromptError' }],
+  ] as const)('%s no genera ni guarda nada', async (_name, answer, error) => {
+    issuer.answer = answer;
+
+    const run = await runCommand(GENERATE, { steps: [] });
+
+    expect(issuer.events).toEqual(['razonSocial']);
+    expect(run.error).toMatchObject(error);
+    expect(drawn).toEqual([]);
+    expect(savedIssuer() ?? {}).toEqual({});
   });
 
   it.each<[string, readonly string[], () => void]>([

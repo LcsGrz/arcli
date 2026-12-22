@@ -468,8 +468,6 @@ export async function runFileLoadFlow(session: InteractiveSession): Promise<void
 
 /** El archivo del comprobante elegido y su emision; `BACK` vuelve a elegir el comprobante. */
 async function askFileAndEmit(session: InteractiveSession, picked: VoucherKindDefinition): Promise<Back | true> {
-  const issuerMemo: IssuerMemo = { declined: false };
-
   for (;;) {
     const answer = await askPathStep(FILE_QUESTION, { extensions: FILE_EXTENSIONS, validate: validateFilePath });
 
@@ -483,6 +481,9 @@ async function askFileAndEmit(session: InteractiveSession, picked: VoucherKindDe
     if (!file) {
       continue;
     }
+
+    // Lo que se respondió de los datos del emisor vale para este archivo.
+    const issuerMemo: IssuerMemo = { declined: false };
 
     if (file.items.length > 1) {
       await reviewAndEmitBatch(session, file, issuerMemo);
