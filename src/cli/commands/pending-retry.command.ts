@@ -4,6 +4,7 @@ import { arcaDateToIsoDate, formatArcaDateAsArgentineDate, formatDateAsArcaDate 
 import { parseDateInputAsArcaDate } from '../../lib/dates/relative-date';
 import { AppError } from '../../lib/errors/app-error';
 import { EmissionStoppedError } from '../../modules/billing/emission-interruption';
+import type { ExportGateway } from '../../modules/export/export.gateway';
 import { BACK } from '../../modules/interactive/wizard';
 import {
   localSaveOfBilling,
@@ -24,6 +25,7 @@ import {
   notDoubtfulError,
   notEmittedError,
   otherSaleIdError,
+  retryClientNotices,
   type RetryReport,
   retryVoucherNotices,
   serializeRetry,
@@ -35,7 +37,7 @@ import { repeatedIdsNotice } from '../../modules/pending/pendings.presenter';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { systemClock } from '../../services/time/system-clock';
 import { writeTerminalRaw } from '../../ui';
-import { createBillingGateways } from '../billing-gateways';
+import { type BillingGateways, createBillingGateways } from '../billing-gateways';
 import { writeCommandOutput } from '../command-output';
 import { confirmBelow } from '../confirm-below';
 import { formatEmissionQuestion } from '../emission-texts';
@@ -285,17 +287,18 @@ export async function retryPendingsCommand(
         ? { item, kind: 'falta-emitir' }
         : { kind: 'reintentado', result: json ? withSaveWarnings(result) : result };
     });
+    const clientNotices = retryClientNotices(reports);
     const saves = vouchersOf(results).map(localSaveOf);
 
     writeCommandOutput(json, {
-      json: () => serializeRetry(reports, environment, [...certificateNotices, ...selection.notices]),
+      json: () => serializeRetry(reports, environment, [...certificateNotices, ...selection.notices, ...clientNotices]),
       text: () => formatRetryAsText(reports, environment),
     });
 
     if (json) {
       await writeLocalSaveNoticesAfterJson(saves);
     } else {
-      writePendingNotices([...selection.notices, ...retryVoucherNotices(reports)]);
+      writePendingNotices([...selection.notices, ...retryVoucherNotices(reports), ...clientNotices]);
       writeLocalSaveNotices(saves);
     }
 
@@ -321,11 +324,13 @@ export async function retryPendingsCommand(
     return;
   }
 
-  const { runtime, warnings } = resolvePendingsRuntime(command, new Set(pendings.map(({ servicio }) => servicio)));
+  const services = new Set(pendings.map(({ servicio }) => servicio));
+  const { runtime, warnings } = resolvePendingsRuntime(command, services);
   const factory = new ArcaClientFactory();
-  const gateways = {
-    ...createBillingGateways(factory.create(runtime)),
-    exportation: factory.createExportGateway(runtime),
+  // Cada servicio puede tener su certificado: el que ningún pendiente usa no se abre, así que si falla no frena a los otros.
+  const gateways: RetryOptions['gateways'] = {
+    ...(services.has('wsfe') ? createBillingGateways(factory.create(runtime)) : ({} as BillingGateways)),
+    exportation: services.has('wsfex') ? factory.createExportGateway(runtime) : ({} as ExportGateway),
   };
   const progress = createProgress(json);
   const asking = untilCancelled();

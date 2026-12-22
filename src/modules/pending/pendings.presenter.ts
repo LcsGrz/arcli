@@ -34,7 +34,7 @@ const SHORT_ID_LENGTH = 8;
 export const orNull = <T>(value: T | undefined): T | null => value ?? null;
 const inPesosOrCurrency = (cents: number | undefined, currency: string | undefined) =>
   cents === undefined ? undefined : formatMoneyLabel(fromCents(cents), currency);
-const joinParts = (parts: ReadonlyArray<string | undefined>) =>
+export const joinParts = (parts: ReadonlyArray<string | undefined>) =>
   parts.filter(Boolean).join(` ${uiSymbol('separator')} `);
 
 /** Un documento de solo dígitos, con sus guiones o puntos; un nombre, igual. */
@@ -48,6 +48,10 @@ const numberedLabel = ({ puntoVenta, tipo }: StoredPending, numero: number) =>
 /** `Factura C del punto de venta 2 (1a2b3c4d)`: sin número, o si el suyo es de otro. */
 const unnumberedLabel = ({ id, puntoVenta, tipo }: StoredPending, ...details: ReadonlyArray<string | undefined>) =>
   `${clientVoucherName(tipo)} del punto de venta ${puntoVenta} (${joinParts([id.slice(0, SHORT_ID_LENGTH), ...details])})`;
+
+/** Cómo se nombra si abajo va a quién y por cuánto (`saleLine`). */
+export const shortLabel = (pending: StoredPending): string =>
+  pending.numero === undefined ? unnumberedLabel(pending) : numberedLabel(pending, pending.numero);
 
 /** Lo mismo, con a quién y por cuánto. Uno vaciado ya no lo tiene. */
 export function saleLabel(pending: StoredPending): string {
@@ -349,7 +353,7 @@ function discardMessage(report: DiscardReport): string {
 }
 
 /** Se había pedido guardar a quién se le facturó: eso lo hace la emisión, y esta no llegó a terminar. */
-function unsavedClientNotice(pending: StoredPending): string[] {
+export function unsavedClientNotice(pending: StoredPending): string[] {
   const guardarCliente = pending.entrada?.guardarCliente;
 
   if (!guardarCliente) {

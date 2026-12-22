@@ -55,6 +55,8 @@ export type RetriedOutcome = { readonly error: unknown } | { readonly voucher: R
 
 /** Uno armado y validado, listo para mandar. */
 export interface PreparedSale {
+  /** La cotización que lleva la solicitud; en pesos, nada. */
+  readonly cotizacion?: number;
   /** Nunca tira: el error vuelve como dato, como en `emitBilling` y `emitExport`. */
   readonly send: (retried: RetriedPending) => Promise<RetriedOutcome>;
   /** El vencimiento de pago, si hubo que correrlo. */
@@ -84,6 +86,8 @@ type SaleOptions = Omit<RetryOptions, 'chooseDate' | 'confirm'>;
 /** Lee la entrada guardada: `InputValidationError` si ya no se puede. */
 export const saleFrom = (pending: StoredPending, options: SaleOptions): RetriedSale =>
   pending.servicio === 'wsfe' ? billingSale(pending, options) : exportSale(pending, options);
+
+const foreignRate = (currency: string, rate: number) => (currency === 'PES' ? undefined : rate);
 
 /** Con la fecha en que se mandó. */
 const keepsDate = ({ fecha: stored }: StoredPending, fecha: string) => stored === arcaDateToIsoDate(fecha);
@@ -208,8 +212,10 @@ function billingSale(pending: StoredPending, options: SaleOptions): RetriedSale 
     },
     async prepare(fecha) {
       const { item, vencimiento } = await arm(fecha);
+      const { MonCotiz, MonId } = item.preview.payload;
 
       return {
+        cotizacion: foreignRate(MonId, MonCotiz),
         send: async (retried) =>
           outcomeOf(
             await emitBilling({
@@ -322,8 +328,10 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
     },
     async prepare(fecha) {
       const { ready, vencimiento } = await arm(fecha);
+      const { Moneda_ctz, Moneda_Id } = ready.resolved.payload;
 
       return {
+        cotizacion: foreignRate(Moneda_Id, Moneda_ctz),
         async send(retried) {
           let { payload } = ready.resolved;
 

@@ -1,4 +1,5 @@
 import { arcaDateToIsoDate, formatDateAsArcaDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
+import { AppError } from '../../lib/errors/app-error';
 import { createLocalRecorder } from '../vouchers/voucher-record-saving';
 
 import { type Look, lookUp } from './pending-lookup';
@@ -26,7 +27,8 @@ import { MAX_RETRY_SENDS } from './pending-times';
  * las solicitudes de esa venta) y tomar la fila (de dos ARCLI, la manda uno). Si no se puede tomar, no se manda.
  */
 
-const toItem = ({ fecha, pending, prepared: { vencimiento } }: Ready): RetryItem => ({
+const toItem = ({ fecha, pending, prepared: { cotizacion, vencimiento } }: Ready): RetryItem => ({
+  ...(cotizacion !== undefined && { cotizacion }),
   fecha: arcaDateToIsoDate(fecha),
   pending,
   ...(vencimiento && { vencimiento: arcaDateToIsoDate(vencimiento) }),
@@ -223,6 +225,14 @@ export async function retryPendings(
         }
 
         prepared = await sale.prepare(fecha);
+
+        if (prepared.cotizacion !== first.prepared.cotizacion) {
+          return notEmitted('cancelado', pending, {
+            cause: new AppError('otro programa ocupó su número y ahora iría con otra cotización', {
+              code: 'CANCELLED',
+            }),
+          });
+        }
       } catch (error) {
         return failedBefore(error, pending);
       }

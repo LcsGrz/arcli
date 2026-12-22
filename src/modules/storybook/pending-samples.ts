@@ -91,7 +91,7 @@ export function buildPendingSamples(emitted: BillingExecutionResult): string[] {
     formatRetryConfirmationAsText(
       [
         { fecha: '2026-11-29', pending: UNCERTAIN, vencimiento: '2026-11-29' },
-        { fecha: '2026-11-18', pending: DOUBTFUL },
+        { cotizacion: 1450, fecha: '2026-11-18', pending: DOUBTFUL },
       ],
       environment,
       DOUBTFUL,

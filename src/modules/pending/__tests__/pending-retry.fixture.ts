@@ -198,6 +198,7 @@ export const LOOKS = { wsfe: 'FECompConsultar', wsfex: 'FEXGetCMP' } as const;
 
 /** Los datos que comparten las dos entradas. */
 interface SaleChanges {
+  readonly codigoMoneda?: string;
   readonly fechaComprobante?: string;
   /** Solo la E. */
   readonly fechaPago?: string;

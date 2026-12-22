@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { VoucherRecordStore } from '../../../modules/vouchers/voucher-record-store';
+import { ArcaClientFactory } from '../../../services/arca/arca-client.factory';
 import { failingVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { stripAnsi } from '../../../ui';
 import { describeEmittedInThisRun, resetEmittedInThisRun } from '../../emitted-vouchers';
 import { chooseOne, confirm } from '../../interactive/prompts';
 
-import { arca, plain, seen } from './pendientes.fixture';
+import { arca, plain, rows, seen, writeConfig } from './pendientes.fixture';
 import {
   type Answers,
   arcaLedger,
@@ -332,5 +333,113 @@ describe('la confirmación', () => {
 
     expect(plain(questions[0]?.shown ?? '')).toMatch(/ARCA tiene un comprobante.*16\/11\/2026.*número nuevo/);
     expect(authorized()).toEqual([NEXT + 1]);
+  });
+});
+
+describe('cada servicio, con su certificado', () => {
+  it('con el propio de exportación roto, una C se emite igual', async () => {
+    const { id } = await unconfirmed(FC);
+
+    writeConfig({
+      exportacion: { actividad: 620_100, cert: { testing: '/no/existe.pem' }, key: { testing: '/no/existe.pem' } },
+    });
+
+    expect(outcomesOf((await retryJson(id, '--emitir')).json)).toEqual(['emitido']);
+  });
+
+  it('sin poder usar el de facturación, una E se emite igual', async () => {
+    const { id } = await unconfirmed(FE);
+
+    vi.spyOn(ArcaClientFactory.prototype, 'create').mockImplementation(() => {
+      throw new Error('El certificado de facturación no sirve.');
+    });
+
+    expect(outcomesOf((await retryJson(id, '--emitir')).json)).toEqual(['emitido']);
+  });
+});
+
+describe('cuánto se va a emitir', () => {
+  const NCC = [
+    'ncc',
+    '-m',
+    '1000',
+    '--cs',
+    '--cfinal',
+    '--periodo-desde',
+    '01/11/2026',
+    '--periodo-hasta',
+    '15/11/2026',
+  ];
+
+  it.each([
+    ['una factura y una nota de crédito', [FC, NCC], /en testing por \$ 1\.000, y notas de crédito por \$ 1\.000\./],
+    ['solo notas de crédito', [NCC], /en testing por \$ 1\.000 en notas de crédito\./],
+  ])('%s: aparte, nunca restando', async (_name, sales, expected) => {
+    for (const args of sales) {
+      await unconfirmed(args);
+    }
+
+    expect(seen(await reintentar())).toMatch(expected);
+
+    const questions = person({ emit: false });
+
+    await reintentar();
+    expect(plain(questions[0]?.shown ?? '')).toMatch(expected);
+  });
+
+  it('en moneda extranjera, con su cotización, también sin --emitir', async () => {
+    await unconfirmed([...FC, '--moneda', 'DOL', '--cotizacion-moneda', '1450']);
+    await unconfirmed(FE);
+
+    expect(resultsOf((await retryJson()).json).map(({ mensaje }) => mensaje)).toEqual([
+      expect.stringContaining('con cotización 1.450'),
+      expect.stringContaining('con cotización 1.450'),
+    ]);
+
+    const questions = person({ emit: false });
+
+    await reintentar();
+    expect(plain(questions[0]?.shown ?? '').match(/USD · cotización 1\.450(?!\d)/g)).toHaveLength(2);
+  });
+
+  it('uno sin número no repite a quién ni cuánto', async () => {
+    await unsent(FE, { ago: TOO_OLD });
+
+    const questions = person({ fecha: 'hoy' });
+
+    await reintentar();
+
+    expect(questions).toHaveLength(2);
+    const [asked = '', confirmed = ''] = questions.map(({ shown }) => plain(shown));
+
+    expect(asked.match(/ACME LLC/g)).toHaveLength(1);
+    // Lo escrito se acumula: el panel de la fecha y el de la confirmación.
+    expect(confirmed.match(/ACME LLC/g)).toHaveLength(2);
+  });
+});
+
+describe('se había pedido guardar al receptor como cliente', () => {
+  const SAVES = ['fc', '-m', '1000', '--cs', '--dni', '12345678', '--ir-cf', '--guardar-cliente', 'juana'];
+  const NOTICE = /el cliente que habías pedido guardar no se guardó.*clientes agregar --dni 12345678 .*--alias juana/;
+
+  it.each([
+    ['emitido', false],
+    ['ya-emitido', true],
+  ])('%s: avisa y dice cómo agregarlo', async (outcome, arrives) => {
+    await unconfirmed(SAVES, { arrives });
+    await unconfirmed([...SAVES, '--pv', '5'], { arrives });
+
+    const [first, second] = rows().map(({ id }) => id);
+    const { json } = await retryJson(first!, '--emitir');
+
+    expect(outcomesOf(json)).toEqual([outcome]);
+    expect(json).toMatchObject({ avisos: [expect.stringMatching(NOTICE)] });
+    expect(seen(await reintentar(second!, '--emitir'))).toMatch(NOTICE);
+  });
+
+  it('si no se emite, no', async () => {
+    await unconfirmed(SAVES);
+
+    expect((await retryJson()).json).toMatchObject({ avisos: [] });
   });
 });

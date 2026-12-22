@@ -117,7 +117,7 @@ describe('en una terminal', () => {
     const shown = plain(questions[0]?.shown ?? '');
 
     expect(questions).toHaveLength(1);
-    expect(shown).toMatch(/\b3\b/);
+    expect(shown).toContain('3 comprobantes');
     expect(shown).toMatch(IN_PESOS);
     expect(shown).toMatch(/1\.500(,00)? USD|USD 1\.500(,00)?/);
     // Entre el corte y ahora la persona pudo facturarlos de otra forma.

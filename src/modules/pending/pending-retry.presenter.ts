@@ -1,5 +1,6 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { attentionPanel, batchOutcomeMark, noticePanel, sheetPanel } from '../../ui/components';
 import { bold, codeSpans, panelContentWidth, uiSymbol, wrapPlainText } from '../../ui/primitives';
@@ -11,6 +12,7 @@ import { getExportVoucherKindByArcaType } from '../export/export.kinds';
 import { serializeExportResult } from '../export/export.serialize';
 import { reasonText } from '../local-data/local-save.presenter';
 import { fromCents } from '../vouchers/voucher-record.values';
+import { isCreditNoteType } from '../vouchers/voucher-types';
 
 import type { RequestedPending } from './pending-discard';
 import type {
@@ -26,6 +28,7 @@ import {
   causeText,
   discardCommand,
   findingText,
+  joinParts,
   listCommand,
   MAY_BE_THIS,
   orNull,
@@ -33,7 +36,9 @@ import {
   saleLabel,
   saleLine,
   shortId,
+  shortLabel,
   unknownIdText,
+  unsavedClientNotice,
   voucherLabel,
 } from './pendings.presenter';
 
@@ -62,7 +67,7 @@ const plural = (count: number, one: string, many: string) => (count === 1 ? one 
 const voucherCount = (count: number) => `${count} ${plural(count, 'comprobante', 'comprobantes')}`;
 const datesText = ({ from, to }: AcceptedDates) => `del ${formatArgentineDate(from)} al ${formatArgentineDate(to)}`;
 
-/** `$ 3.000 y 1.500 USD`: el total de cada moneda. */
+/** `$ 3.000 y 1.500 USD`: el total de cada moneda; vacío, si no se sabe. */
 function totalsText(items: readonly RetryItem[]): string {
   const totals = new Map<string, number>();
 
@@ -74,6 +79,22 @@ function totalsText(items: readonly RetryItem[]): string {
 
   return joinWithAnd([...totals].map(([currency, cents]) => formatMoneyLabel(fromCents(cents), currency)));
 }
+
+/** ` por $ 3.000, y notas de crédito por $ 1.000`: las notas de crédito restan, así que no se suman con lo demás. */
+function amountText(items: readonly RetryItem[]): string {
+  const isCredit = ({ pending }: RetryItem) => isCreditNoteType(pending.tipo);
+  const charged = totalsText(items.filter((item) => !isCredit(item)));
+  const credited = totalsText(items.filter(isCredit));
+
+  if (!charged) {
+    return credited && ` por ${credited} en notas de crédito`;
+  }
+
+  return ` por ${charged}${credited && `, y notas de crédito por ${credited}`}`;
+}
+
+const rateText = ({ cotizacion }: RetryItem) =>
+  cotizacion === undefined ? undefined : `cotización ${formatExchangeRate(cotizacion)}`;
 
 /** Lo que cambia respecto de lo que se había cargado: la fecha y el vencimiento de pago. */
 function changesText({ fecha, pending, vencimiento }: RetryItem): string[] {
@@ -92,18 +113,17 @@ export function formatRetryConfirmationAsText(
   otherSale?: StoredPending,
 ): string {
   const isOne = items.length === 1;
-  const totals = totalsText(items);
 
   return attentionPanel(plural(items.length, 'Emitir un pendiente', 'Emitir los pendientes'), [
     `Si mientras tanto ${isOne ? 'lo' : 'los'} facturaste por otro lado, como la web de ARCA u otro programa, no ${isOne ? 'lo' : 'los'} emitas de nuevo.`,
     '',
     bold(
-      `Vamos a emitir ${voucherCount(items.length)} en ${ENVIRONMENT_IN_QUESTION[environment]}${totals ? ` por ${totals}` : ''}.`,
+      `Vamos a emitir ${voucherCount(items.length)} en ${ENVIRONMENT_IN_QUESTION[environment]}${amountText(items)}.`,
     ),
     ...items.flatMap((item) => [
       '',
-      voucherLabel(item.pending),
-      ...[saleLine(item.pending), ...changesText(item)].map((line) => `  ${line}`),
+      shortLabel(item.pending),
+      ...[joinParts([saleLine(item.pending), rateText(item)]), ...changesText(item)].map((line) => `  ${line}`),
     ]),
     ...(otherSale?.hallazgo
       ? [
@@ -118,7 +138,7 @@ export function formatRetryConfirmationAsText(
 export function formatRetryDatesAsText({ accepted, pendings }: RetryDateQuestion): string {
   return attentionPanel(plural(pendings.length, 'Fecha vencida', 'Fechas vencidas'), [
     `ARCA ya no acepta la fecha de ${plural(pendings.length, 'este comprobante', `estos ${pendings.length} comprobantes`)}. Acepta ${datesText(accepted)}.`,
-    ...pendings.flatMap((pending) => ['', voucherLabel(pending), `  ${saleLine(pending)}`]),
+    ...pendings.flatMap((pending) => ['', shortLabel(pending), `  ${saleLine(pending)}`]),
   ]);
 }
 
@@ -175,8 +195,9 @@ function retryMessage(report: RetryReport, environment: ArcliEnvironment): strin
   switch (report.kind) {
     case 'falta-emitir': {
       const { item } = report;
+      const rate = rateText(item);
 
-      return `${[`${voucherLabel(item.pending)}: no está emitido y se puede emitir.`, ...changesText(item)].join(' ')} Falta \`--emitir\`.`;
+      return `${[`${voucherLabel(item.pending)}: no está emitido y se puede emitir${rate ? `, con ${rate}` : ''}.`, ...changesText(item)].join(' ')} Falta \`--emitir\`.`;
     }
     case 'id-desconocido':
       return unknownIdText(report.requested, environment);
@@ -250,12 +271,11 @@ function countsText(reports: readonly RetryReport[]): string {
 /** Cuántos se emitirían y por cuánto, sin `--emitir`. */
 function missingEmitText(reports: readonly RetryReport[], environment: ArcliEnvironment): string[] {
   const items = reports.flatMap((report) => (report.kind === 'falta-emitir' ? [report.item] : []));
-  const totals = totalsText(items);
 
   return items.length === 0
     ? []
     : [
-        `${plural(items.length, 'Se puede', 'Se pueden')} emitir ${voucherCount(items.length)} en ${formatEnvironmentLabel(environment)}${totals ? ` por ${totals}` : ''}. No se mandó nada: si no los facturaste por otro lado, sumá \`--emitir\`.`,
+        `${plural(items.length, 'Se puede', 'Se pueden')} emitir ${voucherCount(items.length)} en ${formatEnvironmentLabel(environment)}${amountText(items)}. No se mandó nada: si no los facturaste por otro lado, sumá \`--emitir\`.`,
       ];
 }
 
@@ -312,6 +332,14 @@ export function retryVoucherNotices(reports: readonly RetryReport[]): string[] {
     ];
   });
 }
+
+/** El cliente que se había pedido guardar al emitir: reintentar no lo guarda. */
+export const retryClientNotices = (reports: readonly RetryReport[]): string[] =>
+  reports.flatMap((report) =>
+    report.kind === 'reintentado' && report.result.kind !== 'sin-emitir' && report.result.voucher
+      ? unsavedClientNotice(report.result.pending)
+      : [],
+  );
 
 const serializeVoucher = (voucher: RetriedVoucher | undefined) =>
   voucher === undefined

@@ -490,8 +490,9 @@ globalThis.setTimeout = Object.assign(
 
       const cutAt = performance.now();
 
-      await retrying.closed;
-
+      // Dice lo que se sabe y termina por la señal, como una emisión común: 130 en una shell.
+      expect(await retrying.outcome).toEqual({ code: null, outcomes: ['sin-confirmar'] });
+      expect(retrying.child.signalCode).toBe('SIGINT');
       expect(performance.now() - cutAt).toBeLessThan(5000);
       expect(rows()).toMatchObject([{ estado: 'sin-confirmar', numero: NEXT }]);
       expect(ledger.authorizations).toEqual([]);

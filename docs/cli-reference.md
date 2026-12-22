@@ -1272,7 +1272,7 @@ arcli pendientes descartar 1a2b3c4d 5e6f7a8b --confirmar --json
 
 ### Reintentar los pendientes
 
-`arcli pendientes reintentar` consulta en ARCA el número de cada uno que ya se había enviado, muestra los que va a emitir con el total de cada moneda y pregunta **una sola vez** para todos, con "Volver" marcado. Si mientras tanto los facturaste por otro lado (la web de ARCA u otro programa), no los emitas de nuevo.
+`arcli pendientes reintentar` consulta en ARCA el número de cada uno que ya se había enviado, muestra los que va a emitir con el total de cada moneda (las notas de crédito, aparte) y la cotización de los que van en moneda extranjera, y pregunta **una sola vez** para todos, con "Volver" marcado. Si mientras tanto los facturaste por otro lado (la web de ARCA u otro programa), no los emitas de nuevo.
 
 | Cómo está                                              | Qué hace                                                                   |
 | ------------------------------------------------------ | -------------------------------------------------------------------------- |
@@ -1289,7 +1289,7 @@ arcli pendientes descartar 1a2b3c4d 5e6f7a8b --confirmar --json
 - **Fechas:** si ARCA ya no acepta la fecha de alguno (por vieja, o porque después se emitió otro con una fecha posterior), pregunta una vez por tipo y punto de venta: hoy, otra o dejarlos pendientes. `--fecha` da la fecha para esos, sin preguntar (`hoy` o `DD/MM/AAAA`); los demás conservan la suya. Sin `--fecha` y sin quien conteste, quedan pendientes y dice qué fechas sirven. El vencimiento de pago se corre solo si quedaba antes de lo que ARCA acepta, y se ve antes de confirmar. El período de servicio no cambia.
 - **`--es-otra-venta`:** con el id de uno solo que ARCA puede tener ya emitido, para decir que no es el mismo. Va con un número nuevo. Sin emitirlo sigue para revisar.
 - **`Ctrl+C`:** en una pregunta, no emite nada. Mientras se emite, el primero espera la respuesta de ARCA y no manda los que siguen; el segundo deja de esperar, y ese sigue sin confirmar con su número.
-- **Lo que no hace:** no genera el PDF (dice con qué `arcli pdf generar`), no guarda el cliente que habías pedido guardar ni anota su último uso.
+- **Lo que no hace:** no genera el PDF (dice con qué `arcli pdf generar`), no guarda el cliente que habías pedido guardar (avisa y dice cómo agregarlo) ni anota su último uso.
 - **Código de salida:** `0` si no quedó ninguno de los pedidos; `2` si ARCA rechazó alguno; `1` si alguno sigue pendiente. Con `--json`, en `1` y `2` va `PENDING_NOT_EMITTED` en stderr y el resultado sale igual en stdout. El formato está en [Entrada y salida](input-output.md#comprobantes-pendientes-pendientes).
 
 ## Configuración

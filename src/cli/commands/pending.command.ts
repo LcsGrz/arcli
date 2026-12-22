@@ -252,7 +252,10 @@ export function registerPendingsCommand(program: Command): void {
     registerEnvironmentOptions(
       pendingsCommand
         .command('reintentar')
-        .argument('[id...]', 'los ids de `arcli pendientes`, enteros o su principio; sin ids, todos')
+        .argument(
+          '[id...]',
+          'los ids de `arcli pendientes`, enteros o su principio; sin ids, todos menos los que hay que revisar',
+        )
         .description('emitir los pendientes: antes consulta en ARCA que no estén emitidos'),
     ),
   )
