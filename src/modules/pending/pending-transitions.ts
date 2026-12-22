@@ -93,9 +93,10 @@ function afterCut(pending: StoredPending, keep: boolean, at: string): StoredPend
 }
 
 /**
- * Un CAE para `pending`. Por consulta, el comprobante puede ser de otro pendiente igual: si ese ya lo tiene, no es de
- * este, y si está mandando con el mismo número hay que esperar. Uno `sin-confirmar` no frena: dos iguales quedarían
- * trabados para siempre, y el primero que cierra se queda con el CAE.
+ * Un CAE para `pending`. Dos pendientes nunca comparten uno: entre dos ventas iguales con el mismo número se lo queda el
+ * primero que cierra, aunque la respuesta de ARCA haya sido para el otro, y ese sigue con un número nuevo. Por consulta,
+ * además, se espera a otro que esté mandando con el mismo número. Uno `sin-confirmar` no frena: dos iguales quedarían
+ * trabados para siempre.
  */
 function decideIssued(
   pending: StoredPending,
@@ -114,20 +115,21 @@ function decideIssued(
     return unchanged('not-allowed');
   }
 
-  if (fuente === 'consulta') {
-    const rivals = others.filter(({ id, servicio }) => id !== pending.id && servicio === pending.servicio);
+  if (fuente === 'consulta' && (isClosed(pending) || numero !== pending.numero)) {
+    return unchanged('not-allowed');
+  }
 
-    if (isClosed(pending) || numero !== pending.numero) {
-      return unchanged('not-allowed');
-    }
+  const rivals = others.filter(({ id, servicio }) => id !== pending.id && servicio === pending.servicio);
 
-    if (rivals.some((rival) => rival.cae === cae)) {
-      return unchanged('cae-of-other-pending');
-    }
+  if (rivals.some((rival) => rival.cae === cae)) {
+    return unchanged('cae-of-other-pending');
+  }
 
-    if (rivals.some((rival) => sameVoucher(rival, pending) && readState(rival, now) === 'enviando')) {
-      return unchanged('number-in-flight');
-    }
+  if (
+    fuente === 'consulta' &&
+    rivals.some((rival) => sameVoucher(rival, pending) && readState(rival, now) === 'enviando')
+  ) {
+    return unchanged('number-in-flight');
   }
 
   return {

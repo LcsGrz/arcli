@@ -148,10 +148,11 @@ export type PendingRef = Pick<StoredPending, 'id' | 'intento'>;
 export type PendingEvent =
   /**
    * ARCA lo autorizó. No depende del intento; nunca vale en uno que jamás se mandó, y repetir el mismo CAE no cambia nada.
+   * Si ese CAE ya es de otro pendiente, `cae-of-other-pending`.
    * - `respuesta`: lo contestó a nuestra solicitud. Vale con el número que diga ARCA, también si la persona ya lo había
    *   descartado.
    * - `consulta`: se miró su número y lo que hay coincide. Vale solo desde un estado abierto y con su número actual, y no
-   *   si el comprobante puede ser de otro pendiente igual (`cae-of-other-pending`, `number-in-flight`).
+   *   si otro pendiente está mandando con el mismo número (`number-in-flight`).
    */
   | {
       readonly hecho: 'emitido';
@@ -190,7 +191,10 @@ export type PendingEvent =
  * - `done`: cambió; `pending` es como quedó.
  * - `taken-by-other`: ya no está en el intento que se leyó (otro ARCLI lo tomó). No cambió nada y no hay que mandarlo.
  * - `not-allowed`: ese cambio no vale desde su estado. No cambió nada.
- * - `cae-of-other-pending`: ese CAE ya es de otro pendiente. No cambió nada; hay que registrar `numero-de-otro`.
+ * - `cae-of-other-pending`: ese CAE ya es de otro pendiente, que es una venta igual. No cambió nada. Venga de `respuesta`
+ *   o de `consulta`, quien llama registra `numero-de-otro` con el mismo `ref` con que lo mandó o lo consultó, sin volver a
+ *   leerlo: así suelta el número y se puede tomar con uno nuevo. Si eso da `taken-by-other` (ya se retomó con otro número)
+ *   o `not-allowed` (ya se cerró, por ejemplo descartado), no hay nada más que hacer.
  * - `number-in-flight`: otro pendiente está mandando con el mismo número y el comprobante puede ser suyo. No cambió nada;
  *   hay que esperar y volver a mirar.
  * - `issued-with-other-cae`: ya estaba emitido con otro CAE. No cambió nada.

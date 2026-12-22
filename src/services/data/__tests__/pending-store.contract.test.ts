@@ -588,6 +588,72 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
       await apply(first, EVENTS['emitido (consulta)']);
     });
 
+    describe('la respuesta llega tarde, con el CAE que ya tiene la otra', () => {
+      /** Dos iguales con el 41, vencidas; la primera ya se cerró por consulta. */
+      async function late() {
+        const context = setup();
+        const first = await context.store.create(emissionPending());
+        const second = await context.store.create(emissionPending());
+
+        context.advance(5 * MINUTE + 1);
+        await context.apply(first, EVENTS['emitido (consulta)']);
+
+        return { ...context, first, second };
+      }
+
+      it('ya retomada con otro número: sigue enviando y se cierra con su CAE', async () => {
+        const { apply, second, store, take } = await late();
+        const retaken = await take(await apply(second, EVENTS['numero-de-otro']), 42);
+
+        await expect(store.record(second, EVENTS.emitido)).resolves.toEqual({
+          kind: 'cae-of-other-pending',
+          pending: retaken,
+        });
+        // Lo que hace quien llama, con el intento de esa solicitud: no le saca el 42 al que está mandando.
+        await expect(store.record(second, EVENTS['numero-de-otro'])).resolves.toEqual({
+          kind: 'taken-by-other',
+          pending: retaken,
+        });
+        expect(
+          await apply(retaken, { cae: '76999999999999', fuente: 'respuesta', hecho: 'emitido', numero: 42 }),
+        ).toMatchObject({ cae: '76999999999999', estado: 'emitido', numero: 42 });
+      });
+
+      it('todavía en ese intento: suelta el número y se manda con uno nuevo', async () => {
+        const { apply, second, store, take } = await late();
+
+        await expect(store.record(second, EVENTS.emitido)).resolves.toMatchObject({
+          kind: 'cae-of-other-pending',
+          pending: { estado: 'sin-confirmar' },
+        });
+
+        const lost = await apply(second, EVENTS['numero-de-otro']);
+
+        expect(lost).toMatchObject({ estado: 'sin-enviar' });
+        expect(await take(lost, 42)).toMatchObject({ estado: 'enviando', numero: 42 });
+      });
+
+      it('descartada: sigue descartada, y el CAE queda solo en la otra', async () => {
+        const { apply, first, second, store } = await late();
+        const discarded = await apply(await apply(second, EVENTS['numero-libre']), EVENTS.descartado);
+
+        await expect(store.record(second, EVENTS.emitido)).resolves.toEqual({
+          kind: 'cae-of-other-pending',
+          pending: discarded,
+        });
+        await expect(store.find(second.id)).resolves.toEqual(discarded);
+        await expect(store.find(first.id)).resolves.toMatchObject({ cae: CAE, estado: 'emitido' });
+      });
+    });
+
+    it('la respuesta propia no espera a otra que está mandando con el mismo número', async () => {
+      const { apply, store, unconfirmed } = setup();
+      const first = await unconfirmed();
+
+      await store.create(emissionPending());
+      expect(await apply(first, EVENTS.emitido)).toMatchObject({ estado: 'emitido' });
+    });
+
     it('sigue viendo el CAE de uno ya vaciado', async () => {
       const { advance, apply, store, unconfirmed } = setup();
 
