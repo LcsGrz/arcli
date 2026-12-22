@@ -225,7 +225,7 @@ describe.skipIf(Boolean(process.env.CI) || !EXPORT_POINT_OF_SALE)(
   'La cola de pendientes en la E (ARCLI_ARCA_PV_E)',
   () => {
     const pv = EXPORT_POINT_OF_SALE ?? '';
-    // Con tilde, eñe y `&`: si ARCA devolviera el nombre cambiado, la comparación diría que es de otro.
+    // Con tilde, eñe y `&`: si ARCA devolviera el nombre cambiado, la comparación daría `dudoso`.
     const receiver = [
       '--receptor-nombre',
       'Compañía Ñandú & Sons LLC',
@@ -309,6 +309,53 @@ describe.skipIf(Boolean(process.env.CI) || !EXPORT_POINT_OF_SALE)(
       expect(await consult(sent)).toMatchObject({ cae, requestId: sent.Id });
 
       await emitAndMatch('nce', '-m', '10', '--ar', String(sent.Cbte_nro), '--apv', pv);
+    });
+
+    // Caracteres que ARCA podría devolver cambiados: no puede dar `otro`, que llevaría a emitirla de nuevo.
+    it('una E con un nombre de fuera de Latin-1 no se toma por la de otro', async () => {
+      const request = preview(
+        'fe',
+        '-m',
+        '100',
+        ...receiver,
+        '--actividad',
+        '620100',
+        '--pv',
+        pv,
+        '--fecha',
+        flagDate(date),
+      );
+      const payload = request as unknown as ExportVoucherPayload;
+      const sent: ExportVoucherPayload = {
+        ...payload,
+        Cbte_nro: (await gateway.getLastVoucherNumber(payload.Cbte_Tipo, payload.Punto_vta)) + 1,
+        Cliente: 'Łódź O’Neill Жук 株式会社',
+        Id: (await gateway.getLastRequestId()) + 1,
+      };
+      const { cae, codes } = await send(sent);
+
+      if (!cae) {
+        // El motivo entero ya lo imprimió `send`.
+        print('ARCA no autorizó el nombre de fuera de Latin-1:', { codes, enviado: sent.Cliente });
+
+        return;
+      }
+
+      emitted.push(`fe ${pv}-${sent.Cbte_nro}, CAE ${cae}`);
+
+      const voucher = await consult(sent);
+
+      print('Nombre del cliente:', { devuelto: voucher?.clientName, enviado: sent.Cliente });
+
+      if (!voucher) {
+        throw new Error(`Recién autorizado, ARCA dice que fe ${pv}-${sent.Cbte_nro} no existe.`);
+      }
+
+      const match = matchVoucher({ arca: voucher, sent, service: 'wsfex' });
+
+      print('Comparación:', match);
+      expect(voucher.cae).toBe(cae);
+      expect(match.outcome).not.toBe('otro');
     });
 
     it('una E de bienes recién emitida se consulta enseguida y es propia', async () => {

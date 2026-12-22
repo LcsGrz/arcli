@@ -12,7 +12,10 @@ import {
   wsfeRow,
 } from './voucher-match.fixtures';
 
-/* Una solicitud contra su propio reflejo siempre es propia; con otro receptor, total o moneda, siempre es otro. */
+/*
+ * Una solicitud contra su propio reflejo siempre es propia; con otro receptor, total o moneda, siempre es otro. En la E,
+ * otro cliente u otro Id de solicitud solos nunca son propios, y los dos juntos son otro.
+ */
 
 const cents = fc.integer({ max: 10_000_000_000_000, min: 1 });
 const money = (value: number) => value / 100;
@@ -32,7 +35,7 @@ const wsfe = fc
   }));
 const exportVoucher = fc
   .record({
-    client: fc.stringMatching(/^[A-Za-zÑñÁáÉé&.]{1,40}$/),
+    client: fc.stringMatching(/^[A-Za-zÑñÁáÉé&.Łł’ЖжΩ株]{1,40}$/),
     currency,
     id: cents,
     name: fc.constantFrom(...EXPORT_CASES),
@@ -90,17 +93,15 @@ describe('matchVoucher, propiedades', () => {
     );
   });
 
-  it('la E: otro Id, cliente, país, total o moneda es otro', async () => {
+  it('la E: otro país, total o moneda es otro', async () => {
     await fc.assert(
       fc.asyncProperty(
         exportVoucher,
-        fc.constantFrom('Cliente', 'Dst_cmp', 'Id', 'Imp_total', 'Moneda_Id'),
+        fc.constantFrom('Dst_cmp', 'Imp_total', 'Moneda_Id'),
         cents,
         async (sent, key, delta) => {
           const changed = {
-            Cliente: `${sent.Cliente}x`,
             Dst_cmp: sent.Dst_cmp + 1,
-            Id: sent.Id + delta,
             Imp_total: money(Math.round(sent.Imp_total * 100) + delta),
             Moneda_Id: sent.Moneda_Id === 'PES' ? 'DOL' : 'PES',
           }[key];
@@ -108,6 +109,20 @@ describe('matchVoucher, propiedades', () => {
           expect(await matchExport(sent, { ...exportRow(sent), [key]: changed })).toMatchObject({ outcome: 'otro' });
         },
       ),
+    );
+  });
+
+  it('la E: solo otro cliente o solo otro Id es dudoso, y los dos son otro', async () => {
+    await fc.assert(
+      fc.asyncProperty(exportVoucher, cents, async (sent, delta) => {
+        const client = { Cliente: `${sent.Cliente}x` };
+        const request = { Id: sent.Id + delta };
+        const against = (changes: object) => matchExport(sent, { ...exportRow(sent), ...changes });
+
+        expect(await against(client)).toMatchObject({ differences: ['client'], outcome: 'dudoso' });
+        expect(await against(request)).toMatchObject({ differences: ['requestId'], outcome: 'dudoso' });
+        expect(await against({ ...client, ...request })).toMatchObject({ outcome: 'otro' });
+      }),
     );
   });
 });

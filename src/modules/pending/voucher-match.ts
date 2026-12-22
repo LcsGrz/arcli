@@ -82,11 +82,10 @@ type Same = boolean | undefined;
 
 interface MatchRule<Sent, Arca, Field> {
   readonly field: Field;
-  /**
-   * Una diferencia es `otro`, y sin el dato el resultado es `dudoso`. Con `si-esta`, sin el dato se decide con el resto.
-   * Sin definir, una diferencia es `dudoso`.
-   */
-  readonly principal?: 'si-esta' | 'siempre';
+  /** Una diferencia `decide` que es `otro`; un `indicio` solo es `dudoso`, y dos son `otro`. Sin definir, `dudoso`. */
+  readonly principal?: 'decide' | 'indicio';
+  /** Sin este dato no se puede decir que es `propio`. */
+  readonly required?: true;
   readonly same: (sent: Sent, arca: Arca) => Same;
 }
 
@@ -173,7 +172,8 @@ function compareAssociatedVouchers(sent: VoucherRequest, arca: IssuedVoucher): S
 const WSFE_RULES: readonly WsfeRule[] = [
   {
     field: 'receiver',
-    principal: 'siempre',
+    principal: 'decide',
+    required: true,
     same: (sent, arca) =>
       all(
         compare(sent.DocTipo, informed(arca, 'documentTypeCode')),
@@ -182,10 +182,16 @@ const WSFE_RULES: readonly WsfeRule[] = [
   },
   {
     field: 'total',
-    principal: 'siempre',
+    principal: 'decide',
+    required: true,
     same: (sent, arca) => compareCents(sent.ImpTotal, informed(arca, 'total')),
   },
-  { field: 'currency', principal: 'siempre', same: (sent, arca) => compareCurrency(sent.MonId, arca.currency) },
+  {
+    field: 'currency',
+    principal: 'decide',
+    required: true,
+    same: (sent, arca) => compareCurrency(sent.MonId, arca.currency),
+  },
   { field: 'date', same: (sent, arca) => compareDate(sent.CbteFch, arca.date) },
   { field: 'concept', same: (sent, arca) => compare(sent.Concepto, known(arca.concept)) },
   { field: 'netAmount', same: (sent, arca) => compareCents(sent.ImpNeto, informed(arca, 'netAmount')) },
@@ -255,20 +261,33 @@ const itemKey = (
  * lee), ni `Incoterms_Ds` (ARCA contesta `0` sin incoterm).
  */
 const EXPORT_RULES: readonly ExportRule[] = [
-  // El último Id se pide antes de emitir: dos programas a la vez pueden usar el mismo, así que solo no alcanza.
-  { field: 'requestId', principal: 'si-esta', same: (sent, arca) => compare(sent.Id, arca.requestId) },
+  // Indicios: ARCA puede devolver cambiado un carácter del nombre, y una solicitud rehecha lleva otro Id. Un `otro`
+  // equivocado termina en una factura doble.
+  { field: 'requestId', principal: 'indicio', same: (sent, arca) => compare(sent.Id, arca.requestId) },
   {
     field: 'client',
-    principal: 'siempre',
+    principal: 'indicio',
+    required: true,
     same: (sent, arca) => compareText(sent.Cliente, arca.clientName, isSameExportClient),
   },
   {
     field: 'country',
-    principal: 'siempre',
+    principal: 'decide',
+    required: true,
     same: (sent, arca) => compare(sent.Dst_cmp, known(arca.destinationCountry)),
   },
-  { field: 'total', principal: 'siempre', same: (sent, arca) => compareCents(sent.Imp_total, known(arca.total)) },
-  { field: 'currency', principal: 'siempre', same: (sent, arca) => compareCurrency(sent.Moneda_Id, arca.currencyCode) },
+  {
+    field: 'total',
+    principal: 'decide',
+    required: true,
+    same: (sent, arca) => compareCents(sent.Imp_total, known(arca.total)),
+  },
+  {
+    field: 'currency',
+    principal: 'decide',
+    required: true,
+    same: (sent, arca) => compareCurrency(sent.Moneda_Id, arca.currencyCode),
+  },
   { field: 'date', same: (sent, arca) => compareDate(sent.Fecha_cbte, arca.date) },
   { field: 'exchangeRate', same: (sent, arca) => compareRate(sent.Moneda_ctz, arca.exchangeRate) },
   { field: 'sameCurrency', same: (sent, arca) => compareSameCurrency(sent.CanMisMonExt, arca.sameCurrency) },
@@ -335,9 +354,12 @@ function applyRules<Sent, Arca, Field extends VoucherMatchField>(
   const results = rules.map((rule) => ({ ...rule, result: rule.same(sent, arca) }));
   const different = results.filter(({ result }) => result === false);
   const unknown = results.filter(({ result }) => result === undefined);
-  const outcome = different.some(({ principal }) => principal)
+  const isOther =
+    different.some(({ principal }) => principal === 'decide') ||
+    different.filter(({ principal }) => principal === 'indicio').length > 1;
+  const outcome = isOther
     ? 'otro'
-    : different.length > 0 || unknown.some(({ principal }) => principal === 'siempre')
+    : different.length > 0 || unknown.some(({ required }) => required)
       ? 'dudoso'
       : 'propio';
 
@@ -345,9 +367,14 @@ function applyRules<Sent, Arca, Field extends VoucherMatchField>(
 }
 
 /**
- * Compara lo que se mandó con lo que ARCA tiene en ese número. `otro` si difiere el receptor, el total o la moneda (en
- * la E, también el Id de solicitud y el país); `propio` si coincide todo lo que ARCA informa; `dudoso` si difiere solo
- * lo demás o si ARCA no informa el receptor, el total o la moneda.
+ * Compara lo que se mandó con lo que ARCA tiene en ese número. `otro` si difiere el receptor, el total o la moneda; en
+ * la E, si difiere el país, el total o la moneda, o el cliente y el Id de solicitud a la vez. `propio` si coincide todo
+ * lo que ARCA informa. `dudoso` en el resto: difiere otra cosa, o ARCA no informa el receptor, el total o la moneda.
+ *
+ * Lo que tiene que cuidar quien la use:
+ * - `propio` no asegura que ARCA haya informado el CAE: hay que mirarlo antes de cerrar la venta;
+ * - dos ventas iguales al mismo cliente dan `propio` las dos: hay que controlar que ese CAE no sea ya de otra;
+ * - el reintento de una E conserva el Id de solicitud: con otro, la propia da `dudoso`.
  *
  * @internal Todavía sin uso: lo va a llamar la cola de comprobantes pendientes.
  */

@@ -239,8 +239,6 @@ describe('matchVoucher en la E', () => {
     const against = (changes: object) => matchExport(sent, { ...exportRow(sent), ...changes });
 
     it.each([
-      ['el Id de solicitud', { Id: 43 }, 'requestId'],
-      ['el cliente', { Cliente: 'Otro SA' }, 'client'],
       ['el país', { Dst_cmp: 203 }, 'country'],
       ['el total', { Imp_total: 1 }, 'total'],
       ['la moneda', { Moneda_Id: '060' }, 'currency'],
@@ -269,6 +267,37 @@ describe('matchVoucher en la E', () => {
       ['un ítem', { Items: { Item: { Pro_ds: 'Otro', Pro_precio_uni: 1, Pro_qty: 1 } } }, 'items'],
     ] as const)('es dudoso si solo difiere %s', async (_label, changes, field) => {
       expect(await against(changes)).toEqual(outcome('dudoso', field));
+    });
+  });
+
+  describe('el cliente y el Id de solicitud son indicios: uno solo no alcanza para que sea otro', () => {
+    const sent = exportRequest('fe');
+    const against = (changes: object) => matchExport(sent, { ...exportRow(sent), ...changes });
+
+    it('con el nombre alterado y el mismo Id es dudoso', async () => {
+      expect(await against({ Cliente: 'ACME &amp; LLC' })).toEqual(outcome('dudoso', 'client'));
+    });
+
+    it('con el nombre alterado y sin Id informado es dudoso', async () => {
+      expect(await against({ Cliente: 'ACME ?LC', Id: 0 })).toEqual({
+        differences: ['client'],
+        notCompared: ['requestId'],
+        outcome: 'dudoso',
+        unidentifiedReceiver: false,
+      });
+    });
+
+    it('con otro Id es dudoso, también si difiere algo secundario', async () => {
+      expect(await against({ Id: 43 })).toEqual(outcome('dudoso', 'requestId'));
+      expect(await against({ Fecha_cbte: '20261107', Id: 43 })).toEqual(outcome('dudoso', 'requestId', 'date'));
+    });
+
+    it('con otro Id y otro cliente es otro', async () => {
+      expect(await against({ Cliente: 'Otro SA', Id: 43 })).toEqual(outcome('otro', 'requestId', 'client'));
+    });
+
+    it('con el mismo Id y otro total es otro', async () => {
+      expect(await against({ Id: sent.Id, Imp_total: 1 })).toEqual(outcome('otro', 'total'));
     });
   });
 
