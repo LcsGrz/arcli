@@ -9,6 +9,7 @@ import type {
   PendingFindingInput,
   PendingOutcome,
   PendingRef,
+  PendingRequest,
   PendingStore,
   StoredPending,
 } from './pending-store';
@@ -16,8 +17,26 @@ import { MAX_SENDING_DELAY_MS } from './pending-times';
 
 /*
  * Guardar en la cola lo que se está por mandar a ARCA y cerrarlo con lo que conteste. Nunca lanza ni cambia la emisión:
- * lo que no se pudo guardar vuelve como dato (`PendingSaveReport`) y se avisa.
+ * lo que no se pudo guardar vuelve como dato (`PendingSaveReport`) y se avisa. La excepción es uno que ya estaba en la
+ * cola: si no se puede tomar, no se manda (`PendingNotTakenError`).
  */
+
+/**
+ * No se pudo tomar uno que ya estaba en la cola: no se mandó. A diferencia de la primera emisión no hay apuro, porque ya
+ * está guardado, y mandarlo sin tomarlo podría duplicarlo con otro ARCLI.
+ *
+ * @internal Lo usa el reintento de la cola, que todavía no tiene comando.
+ */
+export class PendingNotTakenError extends Error {
+  override readonly name = 'PendingNotTakenError';
+
+  constructor(
+    /** Lo que contestó la cola, o el error con que falló. */
+    readonly failure: { readonly cause: unknown } | { readonly outcome: PendingOutcome['kind'] },
+  ) {
+    super('No se pudo tomar el comprobante pendiente.', 'cause' in failure ? { cause: failure.cause } : undefined);
+  }
+}
 
 /** Una vuelta entera del event loop: el segundo turno corre siempre después de atender las señales. */
 async function attendSignals(): Promise<void> {
@@ -45,11 +64,14 @@ export type PendingLook = Extract<PendingEvent, { hecho: 'dudoso' | 'numero-de-o
 
 /** Un comprobante de la corrida, desde que tiene número. Sin `save`, lo demás no hace nada. */
 export interface PendingSending {
-  /** Lo guarda por mandar. Si no se puede, se manda igual. */
+  /**
+   * Lo guarda por mandar. Si no se puede, se manda igual. Uno que ya estaba en la cola lo toma, y si no se puede tira
+   * `PendingNotTakenError`: no hay que mandarlo.
+   */
   readonly save: (build: () => NewPending) => Promise<void>;
   /** Si pasó demasiado desde que se guardó: no hay que mandarlo. */
   readonly isLate: () => boolean;
-  /** No se llegó a mandar: no queda pendiente. */
+  /** No se llegó a mandar: no queda pendiente, y uno que ya estaba en la cola vuelve a como estaba. */
   readonly cut: () => Promise<void>;
   /** Se mandó y no se sabe qué pasó. Si no se había podido guardar, se intenta otra vez. */
   readonly unanswered: (error: PendingError) => Promise<void>;
@@ -71,7 +93,7 @@ export interface PendingSending {
 }
 
 export interface PendingRecorder {
-  /** Con `existing`, uno que ya está guardado y se mandó antes: no hay que llamar a `save`. */
+  /** Con `existing`, uno que ya está en la cola: `save` lo toma para mandarlo. Para consultarlo no hace falta. */
   readonly track: (existing?: PendingRef) => PendingSending;
 }
 
@@ -114,6 +136,8 @@ export function createPendingRecorder(
   function track(existing?: PendingRef): PendingSending {
     let build: (() => NewPending) | undefined;
     let ref = existing;
+    /** Uno que ya estaba en la cola se cambia por un corte solo si lo tomó este envío: si no, pudo haber salido antes. */
+    let isOurs = existing === undefined;
     let before: LocalSaveFailureReason | undefined;
     let startedAt = 0;
     /** Lo que se vio al consultar su número, si es el nuestro. */
@@ -123,6 +147,22 @@ export function createPendingRecorder(
       const { id, intento } = await store.create(toPending());
 
       ref = { id, intento };
+    }
+
+    async function take(pending: PendingRef, solicitud: PendingRequest): Promise<void> {
+      // Antes de tomarlo y no después, como al guardar.
+      startedAt = clock.now().getTime();
+
+      const outcome = await store.take(pending, solicitud).catch((cause: unknown) => {
+        throw new PendingNotTakenError({ cause });
+      });
+
+      if (outcome.kind !== 'done') {
+        throw new PendingNotTakenError({ outcome: outcome.kind });
+      }
+
+      ref = { id: pending.id, intento: outcome.pending.intento };
+      isOurs = true;
     }
 
     /** Lo que pasó, si importa; un error se descarta: el pendiente queda abierto y después se consulta su número. */
@@ -223,13 +263,27 @@ export function createPendingRecorder(
           notifySaving(onSaving, false);
         }
       },
-      cut: () => recordQuietly({ dejarPendiente: false, hecho: 'cortado' }),
+      async cut() {
+        if (isOurs) {
+          await recordQuietly({ dejarPendiente: false, hecho: 'cortado' });
+        }
+      },
       id: () => ref?.id,
       isLate: () => ref !== undefined && clock.now().getTime() - startedAt > MAX_SENDING_DELAY_MS,
       async looked(event, stop) {
         await Promise.race([recordQuietly(event), stop]);
       },
       async save(toPending) {
+        if (existing) {
+          const sent = toPending();
+
+          if (sent.origen !== 'emision') {
+            throw new Error('Se quiso mandar un pendiente sin su solicitud.');
+          }
+
+          return take(existing, sent.solicitud);
+        }
+
         build = toPending;
 
         if (lasting) {

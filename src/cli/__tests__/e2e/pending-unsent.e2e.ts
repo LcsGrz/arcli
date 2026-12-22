@@ -3,10 +3,10 @@ import { once } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { ARCA_HOSTS, type ArcaServer, PROXY_VARIABLES, startArcaServer } from '../../../testing/arca-server';
+import { writeArcaPreload } from '../../../testing/arca-preload';
+import { type ArcaServer, PROXY_VARIABLES, startArcaServer } from '../../../testing/arca-server';
 
 /**
  * Dejar pendiente lo que no se llegó a mandar, con el `arcli` compilado y un proceso por comando: con ARCA caída de verdad
@@ -29,36 +29,6 @@ let isUp = true;
 
 const file = (name: string): string => join(directory, name);
 
-/** La red de ARCA al servidor local, y nada más. */
-function preload(): string {
-  writeFileSync(
-    file('arca.mjs'),
-    `import { appendFileSync } from 'node:fs';
-     import dns from 'node:dns';
-     import https from 'node:https';
-     import { syncBuiltinESMExports } from 'node:module';
-     import net from 'node:net';
-     const block = (target) => {
-       appendFileSync(${JSON.stringify(file('red.txt'))}, target + '\\n');
-       throw new Error('Este test no puede usar la red: ' + target);
-     };
-     const { connect } = net.Socket.prototype;
-     net.Socket.prototype.connect = function (...args) {
-       const flat = args.flat();
-       const options = flat.find((arg) => typeof arg === 'object' && arg !== null);
-       const done = flat.find((arg) => typeof arg === 'function');
-       return ${JSON.stringify(ARCA_HOSTS)}.includes(options?.host)
-         ? connect.call(this, { host: '127.0.0.1', port: ${server.port} }, done)
-         : block(options?.host + ':' + options?.port);
-     };
-     dns.lookup = (host) => block('dns ' + host);
-     https.globalAgent.options.ca = ${JSON.stringify(server.cert)};
-     syncBuiltinESMExports();`,
-  );
-
-  return pathToFileURL(file('arca.mjs')).href;
-}
-
 /** Corre `arcli` en su propio proceso. A los `HANG_MS` se mata, y el código `null` hace fallar el test. */
 async function arcli(...args: readonly string[]) {
   const env: NodeJS.ProcessEnv = {
@@ -72,7 +42,7 @@ async function arcli(...args: readonly string[]) {
 
   PROXY_VARIABLES.forEach((name) => delete env[name]);
 
-  const child = spawn(process.execPath, ['--import', preload(), CLI, ...args], {
+  const child = spawn(process.execPath, ['--import', writeArcaPreload(directory, server), CLI, ...args], {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
     timeout: HANG_MS,

@@ -1,5 +1,11 @@
 import type { Clock } from '../../lib/time/clock';
-import { type EmissionOutcome, emitBatch, notifyEmitted, type OnEmitted } from '../billing/billing.batch-run';
+import {
+  type EmissionOutcome,
+  emitBatch,
+  notifyEmitted,
+  type OnEmitted,
+  type RetriedPending,
+} from '../billing/billing.batch-run';
 import { shouldEmit } from '../billing/billing.emit-decision';
 import type { EmissionInterruption } from '../billing/emission-interruption';
 import type { ClientStore } from '../clients/client-store';
@@ -12,7 +18,7 @@ import {
 import { markSavedClientUse, rememberSavedClientCountry } from '../clients/saved-client-use';
 import { createPendingRecorder, pendingAnswerOf, type PendingSaveReport } from '../pending/pending-recorder';
 import type { PendingStore } from '../pending/pending-store';
-import { confirmedByQueryNotice, verifySent } from '../pending/pending-verification';
+import { verifySent } from '../pending/pending-verification';
 import { matchVoucher } from '../pending/voucher-match';
 import { recordFromExportEmission } from '../vouchers/voucher-record.mapping';
 import { createLocalRecorder, type LocalSaveReport, withLocalRecords } from '../vouchers/voucher-record-saving';
@@ -109,6 +115,8 @@ export interface EmitExportOptions extends EmissionInterruption, Pick<ExportPrev
   readonly pending?: PendingStore;
   /** La base de esta computadora (LIBRO-1), como en `emitBilling`: lo que tiene CAE se guarda por wsfex. */
   readonly records?: VoucherRecordStore;
+  /** Ya estaba en `pending` y se reintenta, como en `emitBilling`. */
+  readonly retried?: RetriedPending;
   readonly runtime: ExportRuntime;
 }
 
@@ -132,6 +140,7 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
     answerOf: ({ payload, response }: ExportExecutionResult) => pendingAnswerOf(response, payload.Cbte_nro),
     onReport: (result: ExportExecutionResult, report: PendingSaveReport) => pendingReports.set(result, report),
     recorder: createPendingRecorder(options.pending, options),
+    retried: options.retried,
   };
   const saveClient = createClientSaver(
     { clients: options.clients, vouchers: options.records },
@@ -157,6 +166,7 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
       return withInputLinks(result, input);
     },
     interruption: options,
+    isIssued: ({ response }) => Boolean(response.cae),
     items: [{ index: 1 }],
     onAnswered: async (_item, result, position) => {
       await notifyEmitted(onEmitted, result, position);
@@ -201,8 +211,9 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
     scope: { isBatch: false, total: 1 },
     verify:
       history &&
-      (async (_item, { cause, queued }) => {
+      (async (_item, { notice, queued }) => {
         const { payload } = resolved;
+        const previous = options.retried?.pending.solicitud;
         const { confirmed, ...check } = await verifySent({
           abandoned: options.abandoned,
           cancellable: options.cancellable,
@@ -212,7 +223,13 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
               number: payload.Cbte_nro,
               pointOfSale: payload.Punto_vta,
             }),
-          match: (arca) => matchVoucher({ arca, sent: payload, service: 'wsfex' }),
+          match: (arca) =>
+            matchVoucher({
+              arca,
+              resent: previous && { previousId: 'Id' in previous ? previous.Id : undefined },
+              sent: payload,
+              service: 'wsfex',
+            }),
           queued,
         });
 
@@ -221,8 +238,10 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
         }
 
         const { cae, unidentifiedReceiver, voucher } = confirmed;
-        const notice = confirmedByQueryNotice(cause, unidentifiedReceiver);
-        const result = service.confirmedResult({ resolved, runtime, warnings }, { cae, notice, voucher });
+        const result = service.confirmedResult(
+          { resolved, runtime, warnings },
+          { cae, notice: notice(unidentifiedReceiver), voucher },
+        );
 
         return { confirmed: withInputLinks(result, input) };
       }),

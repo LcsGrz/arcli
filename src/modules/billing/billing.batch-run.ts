@@ -1,7 +1,7 @@
 import { errorText } from '../../lib/files/file-error';
 import type { PendingAnswer, PendingRecorder, PendingSaveReport, PendingSending } from '../pending/pending-recorder';
-import type { NewPending } from '../pending/pending-store';
-import type { SentCheck } from '../pending/pending-verification';
+import type { NewPending, StoredPending } from '../pending/pending-store';
+import { alreadyIssuedNotice, confirmedByQueryNotice, type SentCheck } from '../pending/pending-verification';
 
 import { BatchEmissionError, type BatchItemError, BatchValidationError, toBatchItemError } from './billing.batch';
 import { EmissionUncertainError, type SentVoucher } from './billing.errors';
@@ -12,6 +12,7 @@ import {
   type EmissionInterruption,
   EmissionStoppedError,
 } from './emission-interruption';
+import { ReusedRequestIdError } from './emission-response';
 
 /** Si es un lote y de cuantos: lo que hace falta al emitir. */
 export interface BatchScope {
@@ -109,11 +110,19 @@ export type EmissionOutcome<R> = { readonly results: R[] } | { readonly error: u
 
 const GIVEN_UP = Symbol('se dejo de esperar');
 
-/** Un comprobante que se mandó sin respuesta clara. */
+/** Un comprobante que se mandó y hay que consultar: sin respuesta clara, o de la cola y rechazado. */
 export interface UnansweredSending {
-  /** Por qué no se sabe: el `cause` de su `EmissionUncertainError`. */
-  readonly cause: unknown;
+  /** El aviso, si ARCA lo confirma. */
+  readonly notice: (unidentifiedReceiver: boolean) => string;
   readonly queued?: PendingSending;
+}
+
+/** Un comprobante que ya estaba en la cola y se vuelve a mandar. */
+export interface RetriedPending {
+  /** ARCA contestó que ya estaba autorizado: el resultado es el de ese, y no se emitió otro. */
+  readonly onAlreadyIssued: () => void;
+  /** Con `solicitud`, ya se había mandado con el mismo número. */
+  readonly pending: Pick<StoredPending, 'id' | 'intento' | 'solicitud'>;
 }
 
 /**
@@ -125,6 +134,9 @@ export interface UnansweredSending {
  * Con `pending`, cada uno queda en la cola antes de enviarse y se cierra con lo que paso: uno sin confirmar, antes de
  * devolver el error; uno con CAE, tambien si lo confirmo `verify`, despues de `onAnswered`, que guarda el comprobante (si
  * el proceso muere en el medio, queda abierto y se consulta su numero).
+ *
+ * Con `pending.retried`, el comprobante ya estaba en la cola: se toma en lugar de guardarse y, si no se puede, no se envia.
+ * Si ARCA lo rechaza se consulta su numero antes de anotarlo, con cualquier codigo: puede ser que ya este autorizado.
  */
 export async function emitBatch<T extends { readonly index: number }, R>(options: {
   /**
@@ -149,6 +161,8 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
     /** Lo que no se pudo guardar o cerrar en la cola, para avisarlo. */
     readonly onReport: (result: R, report: PendingSaveReport) => void;
     readonly recorder: PendingRecorder;
+    /** El unico item es uno que ya estaba en la cola. */
+    readonly retried?: RetriedPending;
   };
   readonly scope: BatchScope;
   /**
@@ -242,10 +256,17 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
     queued: PendingSending | undefined,
   ): Promise<R> {
     const { cause } = error;
+    /** ARCA no autorizo este envio: si el numero es el nuestro, es de uno anterior. */
+    const retried = cause instanceof ReusedRequestIdError ? pending?.retried : undefined;
+    const notice = retried
+      ? alreadyIssuedNotice
+      : (unidentified: boolean) => confirmedByQueryNotice(cause, unidentified);
     // Una falla al verificar no puede tapar que la emision quedo sin confirmar.
-    const check: SentCheck<R> = verify && !hasGivenUp ? await verify(item, { cause, queued }).catch(() => ({})) : {};
+    const check: SentCheck<R> = verify && !hasGivenUp ? await verify(item, { notice, queued }).catch(() => ({})) : {};
 
     if ('confirmed' in check && check.confirmed !== undefined) {
+      retried?.onAlreadyIssued();
+
       return check.confirmed;
     }
 
@@ -254,11 +275,52 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
     throw new EmissionUncertainError({ ...voucher, cause, finding: check.finding, pendingId });
   }
 
+  /**
+   * Uno de la cola que ARCA rechazo: no se da por rechazado hasta ver que su numero sigue libre. Si es el nuestro, es su
+   * resultado. Si no, lo que se vio ya quedo en la cola; si no se pudo ver, sigue sin confirmar.
+   */
+  async function settleRejected(
+    item: T,
+    result: R,
+    { answerOf, retried }: NonNullable<typeof pending>,
+    queued: PendingSending,
+  ): Promise<{ readonly isAnswer: boolean; readonly result: R }> {
+    // La primera emision, y una con CAE, se leen recien al cerrarla (`answered`): ahi un dato ilegible no cuesta el CAE.
+    if (!retried || isIssued?.(result)) {
+      return { isAnswer: true, result };
+    }
+
+    const answer = answerOf(result);
+
+    if (!('rechazo' in answer)) {
+      return { isAnswer: true, result };
+    }
+
+    // Mientras se consulta sigue `enviando`: si el proceso muere aca, vence y se lee sin confirmar.
+    const check: SentCheck<R> =
+      verify && !hasGivenUp ? await verify(item, { notice: alreadyIssuedNotice, queued }).catch(() => ({})) : {};
+
+    if ('confirmed' in check && check.confirmed !== undefined) {
+      retried.onAlreadyIssued();
+
+      return { isAnswer: true, result: check.confirmed };
+    }
+
+    if (!check.isFree) {
+      // Si ya quedo anotado lo que hay en su numero, esto no lo cambia.
+      await queued.unanswered(answer.rechazo);
+    }
+
+    return { isAnswer: check.isFree === true, result };
+  }
+
   for (const [position, item] of items.entries()) {
-    const queued = pending?.recorder.track();
+    const queued = pending?.recorder.track(pending.retried?.pending);
 
     try {
-      const result = await emitOrGiveUp(item, position, queued);
+      const emitted = await emitOrGiveUp(item, position, queued);
+      const { isAnswer, result } =
+        pending && queued ? await settleRejected(item, emitted, pending, queued) : { isAnswer: true, result: emitted };
 
       results.push(result);
 
@@ -268,7 +330,7 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
 
       await onAnswered?.(item, result, position);
 
-      if (pending) {
+      if (pending && isAnswer) {
         const report = await queued?.answered(() => pending.answerOf(result));
 
         if (report) {

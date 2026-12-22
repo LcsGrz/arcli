@@ -2,7 +2,7 @@ import { asArray } from '../../lib/arrays/as-array';
 import { dayMonthYearToArcaDate, formatArcaDateAsArgentineDate, isValidArcaDate } from '../../lib/dates/arca-date';
 import { AppError } from '../../lib/errors/app-error';
 import { lastNumberErrorSuggestion, type LastNumberPurpose } from '../../lib/errors/query-error';
-import type { AuthorizationAnswer } from '../../modules/billing/authorization-answer';
+import type { ExportAuthorizationAnswer } from '../../modules/billing/authorization-answer';
 import { readRejectedCae } from '../../modules/billing/emission-response';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import {
@@ -247,7 +247,7 @@ export class ArcaExportGateway implements ExportGateway {
    * 1720) y en los tipos de exportacion 2 y 4 pide ese campo vacio (error 1550): sin permisos el `Cmp` no trae la
    * clave y el serializador de SOAP omite los campos ausentes. El `as` es solo por esos: ver `FexRequest`.
    */
-  public async authorize(payload: SdkRequest<ExportVoucherPayload, FexCmp>): Promise<AuthorizationAnswer> {
+  public async authorize(payload: SdkRequest<ExportVoucherPayload, FexCmp>): Promise<ExportAuthorizationAnswer> {
     const request: FexRequest = { Cmp: payload };
 
     const output = await this.call((service) => service.authorize(request as IFEXAuthorizeInput));

@@ -9,6 +9,14 @@ import { addDaysToArcaDate } from '../../lib/dates/arca-date';
 /** No dice que ARCA contestó ni que se mando: pudo fallar antes, al armar la solicitud. */
 const UNEXPECTED_EMISSION_ERROR = 'hubo un error inesperado al emitir';
 
+/**
+ * En la E, ARCA contesto con un comprobante que ya habia autorizado con ese `Id` de solicitud: no autorizo el que se
+ * mando. Puede ser el mismo, de un envio anterior, o el de otro programa que uso ese `Id`: se sabe al consultar el numero.
+ */
+export class ReusedRequestIdError extends Error {
+  override readonly name = 'ReusedRequestIdError';
+}
+
 /** Hasta donde se cita el mensaje original. */
 const MAX_REASON_LENGTH = 200;
 

@@ -31,7 +31,13 @@ export interface ConfirmedVoucher<V> {
 
 /** `confirmed`: el nuestro está en ARCA. Sin nada, no se sabe. */
 export type SentCheck<C> =
-  { readonly confirmed: C } | { readonly confirmed?: undefined; readonly finding?: SentFinding };
+  | { readonly confirmed: C }
+  | {
+      readonly confirmed?: undefined;
+      readonly finding?: SentFinding;
+      /** ARCA dice que el número está libre. */
+      readonly isFree?: boolean;
+    };
 
 type Look<V> =
   | { readonly cae: string; readonly kind: 'unreadable' }
@@ -113,7 +119,7 @@ export async function verifySent<V extends ExportIssuedVoucher | IssuedVoucher>(
     if (seen.kind === 'free') {
       await queued?.looked({ hecho: 'numero-libre' }, stop);
 
-      return {};
+      return { isFree: true };
     }
 
     if (seen.kind === 'unreadable') {
@@ -175,6 +181,13 @@ function findingOf(
 /** Lo que hay que avisar de uno confirmado con `unidentifiedReceiver`. */
 export const UNIDENTIFIED_RECEIVER_NOTICE =
   'Como el receptor no está identificado, no se distingue de una venta igual de otro programa con ese mismo número: si facturás con otro, revisalo.';
+
+/** El aviso de uno que ya estaba emitido cuando se lo quiso reintentar. */
+export const alreadyIssuedNotice = (unidentifiedReceiver: boolean): string =>
+  [
+    'Ya estaba emitido de un envío anterior: consultamos su número en ARCA y no se emitió otro.',
+    ...(unidentifiedReceiver ? [UNIDENTIFIED_RECEIVER_NOTICE] : []),
+  ].join(' ');
 
 /** El aviso de uno confirmado por consulta. `cause`, por qué no hubo respuesta clara al mandarlo. */
 export function confirmedByQueryNotice(cause: unknown, unidentifiedReceiver: boolean): string {

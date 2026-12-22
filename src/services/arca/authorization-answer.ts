@@ -1,7 +1,8 @@
 import { asArray } from '../../lib/arrays/as-array';
-import type { AuthorizationAnswer, BillingAuthorizationAnswer } from '../../modules/billing/authorization-answer';
+import type { BillingAuthorizationAnswer, ExportAuthorizationAnswer } from '../../modules/billing/authorization-answer';
 
 import type { CreateVoucherResultDto, IFEXAuthorizeOutput } from './arca-sdk.types';
+import { readNumber, readText } from './soap-values';
 
 interface RawDetail {
   readonly CAE?: unknown;
@@ -40,11 +41,20 @@ export function readBillingAnswer(output: CreateVoucherResultDto): BillingAuthor
 }
 
 /** Lo mismo con `FEXAuthorize`. */
-export function readExportAnswer(output: IFEXAuthorizeOutput): AuthorizationAnswer {
+export function readExportAnswer(output: IFEXAuthorizeOutput): ExportAuthorizationAnswer {
   const result = output.FEXAuthorizeResult;
   const authorization = asArray(result?.FEXResultAuth)[0];
 
   return {
+    // Un 0 es que no lo informo.
+    get answered() {
+      return {
+        arcaType: readNumber(authorization?.Cbte_tipo) || undefined,
+        number: readNumber(authorization?.Cbte_nro) || undefined,
+        pointOfSale: readNumber(authorization?.Punto_vta) || undefined,
+        wasAuthorizedBefore: readText(authorization?.Reproceso).toUpperCase() === 'S',
+      };
+    },
     cae: authorization?.Cae,
     get caeExpiration() {
       return authorization?.Fch_venc_Cae;

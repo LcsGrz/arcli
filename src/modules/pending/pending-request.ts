@@ -18,7 +18,6 @@ function saleOf(request: PendingRequest): readonly unknown[] {
     ? [request.CbteDesde, request.DocTipo, request.DocNro, toCents(request.ImpTotal), request.MonId]
     : [
         request.Cbte_nro,
-        request.Id,
         request.Cliente,
         request.Dst_cmp,
         request.Cuit_pais_cliente,
@@ -28,7 +27,10 @@ function saleOf(request: PendingRequest): readonly unknown[] {
       ];
 }
 
-/** Si las dos mandan la misma venta con el mismo número; la fecha y lo que depende de ella pueden diferir. */
+/**
+ * Si las dos mandan la misma venta con el mismo número; la fecha y lo que depende de ella pueden diferir. También el `Id`
+ * de la E: si otra ya lo usó hace falta uno nuevo, y del duplicado protege el número.
+ */
 export function isSameSale(a: PendingRequest, b: PendingRequest): boolean {
   return JSON.stringify(saleOf(a)) === JSON.stringify(saleOf(b));
 }

@@ -63,6 +63,11 @@ export interface BillingEmitOptions extends BillingPreviewOptions {
    */
   readonly preview?: Pick<BillingExecutionResult, 'payload'>;
   readonly saveBeforeSending?: SaveBeforeSending<VoucherRequest>;
+  /**
+   * El numero con que ya se mando, para reintentarlo: no se pide otro. ARCA no autoriza dos veces el mismo, asi que si la
+   * solicitud anterior llega tarde sale una sola.
+   */
+  readonly voucherNumber?: number;
 }
 
 type ExchangeRateInput = Pick<
@@ -78,9 +83,16 @@ export interface BillingServiceOptions {
   readonly clock: Clock;
 }
 
-/** Lo que muestra el resultado: la solicitud sin el numero, que va aparte. */
-const withoutNumber = ({ CbteDesde: _from, CbteHasta: _to, ...payload }: VoucherRequest): UnnumberedVoucherRequest =>
-  payload;
+/**
+ * Lo que muestra el resultado: la solicitud sin el numero, que va aparte.
+ *
+ * @internal Lo usa el reintento de la cola, que todavia no tiene comando.
+ */
+export const withoutNumber = ({
+  CbteDesde: _from,
+  CbteHasta: _to,
+  ...payload
+}: VoucherRequest): UnnumberedVoucherRequest => payload;
 
 export class BillingService {
   private readonly clock: Clock;
@@ -231,7 +243,8 @@ export class BillingService {
 
     // Fuera del try: si falla la autenticacion o el pedido del ultimo numero, no se envio nada a ARCA
     // y el error sale tal cual (certificado, ARCA no disponible), sin sugerir que pudo emitirse.
-    const voucherNumber = await options.gateway.getNextVoucherNumber(payload.PtoVta, payload.CbteTipo);
+    const voucherNumber =
+      options.voucherNumber ?? (await options.gateway.getNextVoucherNumber(payload.PtoVta, payload.CbteTipo));
     const sent: SentVoucher = {
       arcaType: voucherKind.arcaType,
       environment: options.runtime.environment,

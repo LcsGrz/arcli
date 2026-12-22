@@ -17,7 +17,8 @@ import { formatReceiver } from '../vouchers/voucher-history.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
 
-import type { DiscardQuestion, DiscardResult, NumberSeen, RequestedPending } from './pending-discard';
+import type { DiscardQuestion, DiscardResult, RequestedPending } from './pending-discard';
+import type { NumberSeen } from './pending-lookup';
 import type { PendingFindingInput, StoredPending } from './pending-store';
 import { waitText } from './pending-times';
 import { UNIDENTIFIED_RECEIVER_NOTICE } from './pending-verification';

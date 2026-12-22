@@ -462,3 +462,49 @@ describe('emitBatch, interrumpido', () => {
     expect(batchError(outcome).message).toBe(`Se cortó el lote.\n${text}\nProcesados: 5 de 6.\nSin procesar: #6.`);
   });
 });
+
+describe('emitBatch, con la cola de pendientes', () => {
+  /** Lo que contestó ARCA se lee recién al cerrar el pendiente, donde una falla no cambia el resultado. */
+  it.each([
+    ['la primera emisión', undefined],
+    ['un reintento', { onAlreadyIssued: () => undefined, pending: { id: 'uno', intento: 1 } }],
+  ])('%s con CAE no se pierde porque un dato de la respuesta no se pueda leer', async (_name, retried) => {
+    const onReport = vi.fn();
+    const outcome = await emitBatch({
+      emit: async () => 'CAE',
+      isIssued: () => true,
+      items: items(['a']),
+      pending: {
+        answerOf: () => {
+          throw new Error('ilegible');
+        },
+        onReport,
+        recorder: {
+          track: () => ({
+            answered: async (read) => {
+              try {
+                read();
+              } catch {
+                return { closing: 'unknown' as never };
+              }
+
+              return undefined;
+            },
+            confirmed: async () => undefined,
+            cut: async () => undefined,
+            id: () => 'uno',
+            isLate: () => false,
+            looked: async () => undefined,
+            save: async () => undefined,
+            unanswered: async () => undefined,
+          }),
+        },
+        retried,
+      },
+      scope: batch(1),
+    });
+
+    expect(outcome).toEqual({ results: ['CAE'] });
+    expect(onReport).toHaveBeenCalledWith('CAE', { closing: 'unknown' });
+  });
+});

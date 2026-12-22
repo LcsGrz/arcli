@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSoapArca } from '../../services/arca/__tests__/arca-soap.fixture';
+import { readTag } from '../../testing/arca-soap';
 import { createProgram } from '../program';
 
 import { ARCA_REQUEST_CASES, CLIENT, FE, SPECIAL_ITEMS } from './arca-request.fixture';
@@ -38,26 +39,31 @@ const WSFE_ANSWER = envelope(
   ].join(''),
 );
 
-const WSFEX_ANSWER = envelope(
-  [
-    '<FEXAuthorizeResponse xmlns="http://ar.gov.afip.dif.fexv1/"><FEXAuthorizeResult>',
-    '<FEXResultAuth><Id>42</Id><Cuit>20123456786</Cuit><Cbte_tipo>19</Cbte_tipo><Punto_vta>3</Punto_vta>',
-    '<Cbte_nro>8</Cbte_nro><Cae>76463926585399</Cae><Fch_venc_Cae>20261120</Fch_venc_Cae>',
-    '<Fch_cbte>20261110</Fch_cbte><Resultado>A</Resultado><Reproceso>N</Reproceso><Motivos_Obs/></FEXResultAuth>',
-    '<FEXErr><ErrCode>0</ErrCode><ErrMsg>OK</ErrMsg></FEXErr>',
-    '<FEXEvents><EventCode>0</EventCode><EventMsg>Ok</EventMsg></FEXEvents>',
-    '</FEXAuthorizeResult></FEXAuthorizeResponse>',
-  ].join(''),
-);
+/** La E de la solicitud, autorizada: ARCA contesta con el mismo tipo, punto de venta y número. */
+const wsfexAnswer = (sent: string) =>
+  envelope(
+    [
+      '<FEXAuthorizeResponse xmlns="http://ar.gov.afip.dif.fexv1/"><FEXAuthorizeResult>',
+      `<FEXResultAuth><Id>42</Id><Cuit>20123456786</Cuit><Cbte_tipo>${readTag(sent, 'Cbte_Tipo')}</Cbte_tipo><Punto_vta>3</Punto_vta>`,
+      `<Cbte_nro>${readTag(sent, 'Cbte_nro')}</Cbte_nro><Cae>76463926585399</Cae><Fch_venc_Cae>20261120</Fch_venc_Cae>`,
+      '<Fch_cbte>20261110</Fch_cbte><Resultado>A</Resultado><Reproceso>N</Reproceso><Motivos_Obs/></FEXResultAuth>',
+      '<FEXErr><ErrCode>0</ErrCode><ErrMsg>OK</ErrMsg></FEXErr>',
+      '<FEXEvents><EventCode>0</EventCode><EventMsg>Ok</EventMsg></FEXEvents>',
+      '</FEXAuthorizeResult></FEXAuthorizeResponse>',
+    ].join(''),
+  );
 
 beforeEach(async () => {
-  const serve = (body: string) => (sent: string) => {
+  const serve = (answer: (sent: string) => string) => (sent: string) => {
     xml.push(sent);
 
-    return { body };
+    return { body: answer(sent) };
   };
-  const wsfe = await createSoapArca('wsfe', serve(WSFE_ANSWER));
-  const wsfex = await createSoapArca('wsfex', serve(WSFEX_ANSWER));
+  const wsfe = await createSoapArca(
+    'wsfe',
+    serve(() => WSFE_ANSWER),
+  );
+  const wsfex = await createSoapArca('wsfex', serve(wsfexAnswer));
 
   xml = [];
   sdk.wsfe.createVoucher.mockImplementation((voucher: never) => wsfe.electronicBillingService.createVoucher(voucher));

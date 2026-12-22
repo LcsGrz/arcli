@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { VoucherMatch } from '../voucher-match';
+import { matchVoucher, type VoucherMatch } from '../voucher-match';
 
 import {
   EXPORT_CASES,
@@ -8,6 +8,8 @@ import {
   exportRow,
   matchExport,
   matchWsfe,
+  readExport,
+  type Row,
   WSFE_CASES,
   wsfeRequest,
   wsfeRow,
@@ -353,6 +355,19 @@ describe('matchVoucher en la E', () => {
 
     it('con otro Id y otro cliente es otro', async () => {
       expect(await against({ Cliente: 'Otro SA', Id: 43 })).toEqual(outcome('otro', 'requestId', 'client'));
+    });
+
+    it('si se mandó más de una vez, otro Id no es indicio de que sea de otro', async () => {
+      const arca = (changes: Row) => readExport(sent, { ...exportRow(sent), ...changes });
+      const resent = { previousId: 42 };
+      const match = async (changes: Row, how: { readonly previousId?: number } = resent) =>
+        matchVoucher({ arca: await arca(changes), resent: how, sent: { ...sent, Id: 50 }, service: 'wsfex' });
+
+      expect(await match({ Id: 42 })).toMatchObject({ differences: [], outcome: 'propio' });
+      expect(await match({ Cliente: 'Otro SA', Id: 42 })).toMatchObject({ outcome: 'dudoso' });
+      expect(await match({ Cliente: 'Otro SA', Id: 43 })).toMatchObject({ outcome: 'dudoso' });
+      expect(await match({ Id: 42 }, {})).toMatchObject({ differences: ['requestId'], outcome: 'dudoso' });
+      expect(await match({ Id: 42, Imp_total: 1 })).toMatchObject({ outcome: 'otro' });
     });
 
     it('con el mismo Id y otro total es otro', async () => {
