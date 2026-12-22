@@ -8,12 +8,13 @@ import { randomBytes } from 'node:crypto';
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
+import { RENAME_PAUSE_MS } from '../../lib/time/times';
 import { renameWithRetry } from '../files/rename-with-retry';
 
 /** En Windows, un antivirus u otro ARCLI leyendo el ticket traba el rename un momento. */
 const TICKET_RENAME = {
   attempts: 10,
-  pauseMs: 100,
+  pauseMs: RENAME_PAUSE_MS,
   retries: ({ code = '' }: NodeJS.ErrnoException) => ['EACCES', 'EBUSY', 'EPERM'].includes(code),
 } as const;
 

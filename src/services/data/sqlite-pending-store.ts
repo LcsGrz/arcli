@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { Clock } from '../../lib/time/clock';
+import { PENDING_BUSY_TIMEOUT_MS } from '../../lib/time/times';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { LocalDataError } from '../../modules/local-data/local-data-error';
 import type {
@@ -10,7 +11,6 @@ import type {
   PendingStore,
   StoredPending,
 } from '../../modules/pending/pending-store';
-import { PENDING_BUSY_TIMEOUT_MS } from '../../modules/pending/pending-times';
 import {
   asRead,
   decideEvent,

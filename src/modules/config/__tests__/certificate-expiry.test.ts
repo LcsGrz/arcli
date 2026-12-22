@@ -8,9 +8,9 @@ import {
   removeSelfSignedCertificates,
 } from '../../../lib/security/__tests__/self-signed-certificate';
 import { computeCertificateExpiry } from '../../../lib/security/certificate';
+import { CERTIFICATE_EXPIRY_WARNING_DAYS } from '../../../lib/time/times';
 import { nodeLocalFiles } from '../../../services/files/local-files';
 import {
-  CERTIFICATE_EXPIRY_WARNING_DAYS,
   CertificateExpiredError,
   describeCertificateExpiry,
   exportCertificateView,

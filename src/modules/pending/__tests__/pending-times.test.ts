@@ -1,14 +1,13 @@
 import { expect, it } from 'vitest';
 
-import { SOAP_OPERATIONS } from '../../../services/arca/soap-deadline';
 import {
   MAX_SENDING_DELAY_MS,
   PENDING_BUSY_TIMEOUT_MS,
   SENDING_EXPIRES_MS,
-  sendingTimeLeft,
   VERIFY_LIMIT_MS,
-  waitText,
-} from '../pending-times';
+} from '../../../lib/time/times';
+import { SOAP_OPERATIONS } from '../../../services/arca/soap-deadline';
+import { sendingTimeLeft, waitText } from '../pending-times';
 import { asRead, newPending } from '../pending-transitions';
 
 import { emissionPending } from './pending-store.fixtures';
