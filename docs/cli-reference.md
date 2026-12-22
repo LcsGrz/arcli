@@ -949,6 +949,30 @@ arcli comprobantes --periodo 2026 --exportar 2026.csv --reemplazar
 - **Receptor:** en A, B y C, ARCA no informa el nombre: va el del [cliente guardado](clientes.md) con ese documento.
 - El JSON y las columnas del CSV están en [Entrada y salida](input-output.md#comprobantes-de-un-período-comprobantes).
 
+## Importar comprobantes de ARCA
+
+`arcli comprobantes importar <archivo>` guarda en esta computadora los comprobantes del CSV de emitidos que se baja de Mis Comprobantes, también los que hiciste en la web de ARCA. Paso a paso: [Consultas](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca).
+
+```bash
+arcli comprobantes importar emitidos.csv
+arcli comprobantes importar emitidos.csv --produccion
+arcli comprobantes importar emitidos.csv --confirmar --json
+```
+
+| Flag                                  | Alias   | Descripción                                                                                                   |
+| ------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
+| `--confirmar`                         | ninguno | Importar sin preguntar. Sin terminal o con `--json` hace falta: sin él, muestra lo que haría y no guarda nada |
+| `--json`, `--testing`, `--produccion` | ninguno | Flags globales. Solo importa en producción: en testing es un error                                            |
+
+- **Archivo:** el CSV de emitidos, como lo baja ARCA. Las columnas se buscan por su nombre. Un ZIP, un Excel, el CSV de recibidos u otro archivo es `INPUT_VALIDATION_ERROR`, con lo que hay que hacer.
+- **Lo guardado no cambia:** uno nuevo se guarda; en uno que ya estaba con ese CAE se llena solo lo que faltaba. Si estaba con otro total u otra fecha, queda como estaba y avisa.
+- **No se importan**, y dice por qué: los de un número que ya tiene otro CAE, los de un CAE que ya está en otro número, los de moneda extranjera, los que abarcan varios números, los de un tipo que ARCLI no maneja y las filas que no se pudieron leer. Los demás se importan igual (exit 0). Cuando sirve, va el `arcli consultar` que lo trae de ARCA.
+- **De quién es:** si ningún CAE del archivo está guardado de tu CUIT, consulta uno en ARCA con tu certificado. Si ARCA lo tiene con otro CAE, o no lo tiene y es de un punto de venta que ARCA informa como tuyo, no importa nada y sale con error. Si no se puede comprobar, avisa: en la terminal decidís al confirmar, y en un script `--confirmar` lo importa igual.
+- **Todos o ninguno:** se guardan juntos. Si algo falla al guardar, no queda ninguno.
+- **Importes:** en B, C y E el archivo puede traer el neto o el IVA en 0 aunque el total no lo sea. Esos quedan sin informar, no en 0.
+- **Sin el detalle completo:** para el PDF o el [Libro IVA](#libro-iva-digital), antes hay que traerlos con `arcli consultar`.
+- El JSON y los motivos están en [Entrada y salida](input-output.md#importar-comprobantes-de-arca-comprobantes-importar).
+
 ## Consultar el régimen FCE
 
 `arcli fce-obligado <cuit>` le pregunta a ARCA si un receptor está obligado a recibir Factura de Crédito Electrónica y desde qué monto. Con eso sabés si corresponde `fa/fb/fc` o `fcea/fceb/fcec`.

@@ -2,7 +2,7 @@
 
 # Consultas sin emitir
 
-Comandos que no emiten nada y se pueden correr en testing o en producción. Todos aceptan `--json`. `ultimos` y `consultar` además guardan en esta computadora lo que traen de ARCA.
+Comandos que no emiten nada y se pueden correr en testing o en producción. Todos aceptan `--json`. `ultimos` y `consultar` además guardan en esta computadora lo que traen de ARCA, y `comprobantes importar`, lo que bajaste de su web.
 
 ## Comprobantes emitidos
 
@@ -32,13 +32,34 @@ arcli comprobantes --periodo 2026 --exportar 2026.csv  # para abrirlo en Excel
 
 Muestra los comprobantes de esos días, cuántos son y el total de cada moneda, sin pasar nada a pesos. Las notas de crédito restan. El tipo, `--pv` y `--cliente` se combinan; sin `--pv` entran todos los puntos de venta, no solo el de la config. En el asistente es [Consultas → Comprobantes de un período](modo-interactivo.md#comprobantes-de-un-período), que además trae de ARCA los que faltan.
 
-**Son los guardados en esta computadora.** No va a ARCA ni necesita el certificado: ve lo que emitiste con ARCLI y lo que trajiste con `arcli ultimos` o `arcli consultar`. Un tipo o punto de venta que nunca usaste con ARCLI no aparece.
+**Son los guardados en esta computadora.** No va a ARCA ni necesita el certificado: ve lo que emitiste con ARCLI, lo que trajiste con `arcli ultimos` o `arcli consultar` y lo que [importaste de ARCA](#importar-lo-que-facturaste-en-la-web-de-arca). Un tipo o punto de venta que nunca pasó por ARCLI no aparece.
 
 **Si pueden faltar comprobantes, avisa** y dice con qué comando traer cada uno (`arcli consultar fa 102 --pv 3`, `arcli ultimos fb --pv 3`). El total sale igual, con lo que hay. En un período que todavía no terminó, el final se avisa solo si ARCA ya informó un número mayor que el último guardado. ARCA deja fechar un comprobante hasta 10 días antes de emitirlo: para confirmar un mes, corré `arcli ultimos` desde el día 11 del siguiente. Un comprobante autorizado con CAEA no se puede traer con `arcli consultar`: su número sigue apareciendo como faltante.
 
 **Exportar.** `--exportar` escribe un `.csv` (con las columnas separadas por `;` y coma decimal, para Excel en español) o un `.json`, según cómo termina el nombre. En los dos, las notas de crédito van en negativo. El archivo queda solo para tu usuario, porque tiene datos de tus clientes, y si ya existe no lo pisa salvo con `--reemplazar`. Excel puede mostrar el CAE en notación científica: para verlo entero, dale formato de número sin decimales a la columna.
 
 Detalle: [referencia](cli-reference.md#comprobantes-de-un-período) y [JSON y CSV](input-output.md#comprobantes-de-un-período-comprobantes).
+
+## Importar lo que facturaste en la web de ARCA
+
+Para tener en esta computadora también lo que no hiciste con ARCLI:
+
+1. En la web de ARCA, entrá a **Mis Comprobantes**, después a **Emitidos**, elegí el período y bajá el **CSV**. Si baja un ZIP, descomprimilo.
+2. Importalo como viene, sin abrirlo ni guardarlo desde Excel:
+
+```bash
+arcli comprobantes importar emitidos.csv
+```
+
+Antes de guardar muestra cuántos son nuevos, cuántos se completan, cuáles ya estaban y cuáles no se importan, y pregunta. Son comprobantes de producción: si tu config está en testing, sumá `--produccion`.
+
+**Lo que ya tenés guardado no cambia.** Solo se llena lo que faltaba, y podés importar el mismo archivo dos veces. Si un número ya está con otro CAE, queda como está y te lo dice.
+
+**Es solo para tus comprobantes.** El archivo no dice de quién es. Si alguno ya está guardado, alcanza; si no, ARCLI consulta uno en ARCA con tu certificado. Si es de otro CUIT, no importa nada. Si no lo puede comprobar, te avisa antes de preguntar.
+
+**El archivo no trae todo.** En `arcli comprobantes` los importados se listan y suman, pero para el PDF o el Libro IVA de uno antes hay que traerlo de ARCA con `arcli consultar`. Los que están en moneda extranjera no se importan, porque el archivo trae los importes en pesos: te da el comando que los trae.
+
+Detalle: [referencia](cli-reference.md#importar-comprobantes-de-arca) y [JSON](input-output.md#importar-comprobantes-de-arca-comprobantes-importar).
 
 ## Estado de ARCA y tablas
 

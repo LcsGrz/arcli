@@ -1064,6 +1064,55 @@ Los importes son números en pesos. Con `--categoria E`, `categorias` trae solo 
 
 Con `--exportar`, la salida es la misma y el archivo `.json` lleva ese mismo objeto. El `.csv` es UTF-8 con BOM, con `;` entre columnas y coma decimal, y una fila por comprobante: `Fecha` (`DD/MM/AAAA`), `Tipo`, `Letra`, `Punto de venta`, `Número`, `Documento`, `Receptor`, `Moneda`, `Cotización`, `Neto`, `No gravado`, `Exento`, `IVA`, `Tributos`, `Total` y `CAE`. Lo que no está guardado va vacío. Un receptor o documento que empieza con `=`, `+`, `-` o `@` lleva un apóstrofo adelante, para que la planilla no lo tome como una fórmula.
 
+## Importar comprobantes de ARCA (`comprobantes importar`)
+
+`arcli comprobantes importar emitidos.csv --confirmar --json`:
+
+```json
+{
+  "importado": true,
+  "periodo": {
+    "desde": "2026-10-01",
+    "hasta": "2026-10-31"
+  },
+  "nuevos": 12,
+  "completados": 1,
+  "iguales": 3,
+  "noImportados": [
+    {
+      "linea": 7,
+      "comprobante": "Factura C 00003-00000020",
+      "motivo": "moneda-extranjera",
+      "comando": "arcli consultar fc 20 --pv 3 --arca"
+    },
+    {
+      "linea": 10,
+      "comprobante": null,
+      "motivo": "ilegible",
+      "comando": null
+    }
+  ],
+  "avisos": []
+}
+```
+
+- `importado`: `false` sin `--confirmar` (los números son lo que haría) o si no hay ninguno para guardar. Con `--confirmar` es `true` también si ya estaban todos.
+- `periodo`: el que abarcan los comprobantes que se leyeron, en `AAAA-MM-DD`. `null` si no hay ninguno.
+- `nuevos`, `completados` (les faltaba algo que el archivo trae) e `iguales` (no cambian).
+- `noImportados`: `linea` es la del archivo. `comprobante` es `null` si no se pudo leer, y `comando`, si no hay uno que sirva.
+- `avisos`: si no se pudo comprobar que el archivo sea de tu CUIT, y los que ya estaban con otro total u otra fecha.
+
+| `motivo`             | Qué pasa                                                                   |
+| -------------------- | -------------------------------------------------------------------------- |
+| `otro-cae`           | Ese número ya tiene otro CAE, guardado o más arriba en el archivo          |
+| `cae-en-otro-numero` | Ese CAE ya está con otro número, guardado o más arriba en el archivo       |
+| `moneda-extranjera`  | El archivo trae los importes en pesos y no en la moneda del comprobante    |
+| `rango`              | Un solo comprobante con varios números                                     |
+| `tipo-desconocido`   | ARCLI no maneja ese tipo de comprobante                                    |
+| `ilegible`           | No se pudo leer la fila, por ejemplo porque el archivo se guardó con Excel |
+
+Un archivo que no es el CSV de emitidos, uno de otro CUIT o el entorno de testing es `INPUT_VALIDATION_ERROR` (exit 1), sin guardar nada.
+
 ## Libro IVA Digital (`libro-iva`)
 
 `arcli libro-iva --json` dice qué escribió. Los importes de `totales` están en pesos (lo extranjero, por la cotización de cada comprobante), con 2 decimales y con las notas de crédito restando, para compararlos con el Portal; en los archivos van en la moneda original (`monedaDeLosImportes`). Cada importe extranjero se pasa a pesos redondeado al centavo, con el medio centavo para arriba (USD 0,45 a 1.450,10 son $ 652,55). En cada comprobante, `total` e `iva` son su conversión directa, y `neto + iva + exento + noGravado` da el `total`: si al redondear el neto, el exento y el no gravado por su lado sobra o falta un centavo, lo absorbe la parte que más cerca estaba de redondear para el otro lado, y una parte que el comprobante no tiene queda en 0 (USD 0,01 exento y USD 0,01 no gravado a 1.450,50 son exento $ 14,51, no gravado $ 14,50, neto $ 0 y total $ 29,01).

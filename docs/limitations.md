@@ -39,7 +39,8 @@ ARCLI emite la factura `E` y sus notas de crédito y débito (`nce`, `nde`). No 
 
 ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.md#datos-locales)), pero no es un registro completo de tu facturación:
 
-- Lo emitido fuera de ARCLI (en el portal de ARCA o con otro sistema) no está guardado hasta que lo consultás con `arcli consultar` o `arcli ultimos`.
+- Lo emitido fuera de ARCLI (en el portal de ARCA o con otro sistema) no está guardado hasta que lo consultás con `arcli consultar` o `arcli ultimos`, o lo importás con [`arcli comprobantes importar`](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca).
+- De un importado falta lo que el archivo de ARCA no trae: para el PDF o el Libro IVA hay que traerlo antes con `arcli consultar`.
 - Los comprobantes y los [clientes](clientes.md) no se sincronizan entre computadoras: cada una tiene los suyos. Un comando con `--cliente` pegado en otra computadora necesita la misma agenda.
 - Las copias quedan en la misma carpeta: si se pierde el disco, se pierden con él, salvo que la carpeta de la config esté en iCloud, OneDrive, Dropbox o similar.
 
