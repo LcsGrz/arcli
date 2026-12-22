@@ -3,6 +3,9 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { isPositiveInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { assertRules } from '../../lib/rules/rules';
+import { arcaRewrite, fitsArcaRewrite } from '../../lib/text/arca-rewrite';
+import { joinWithAnd } from '../../lib/text/join-with-and';
+import { normalizeSearchText } from '../../lib/text/search';
 import { upperFirst } from '../../lib/text/title-case';
 import { creditNoteOverTotalError, isCreditNoteOverTotal } from '../billing/billing.associated-lookup';
 import { ARCA_LOCAL_CURRENCY_CODE, isSameCurrency } from '../billing/currency-codes';
@@ -13,6 +16,7 @@ import { formatVoucherNumber } from '../vouchers/voucher-number';
 
 import { describeWrittenRate } from './export.currency';
 import { resolveExportRuleDate } from './export.dates';
+import { CHECK_COPIED_TEXTS_HINT, copiedDoubtfulWarnings } from './export.free-texts';
 import type { ExportGateway } from './export.gateway';
 import {
   EXPORT_CREDIT_NOTE_KIND,
@@ -26,6 +30,7 @@ import {
 import { assertExportPointOfSaleRange, EXPORT_ASSOCIATED_POINT_OF_SALE_LABEL } from './export.numbering';
 import type { ExportRule, ExportRuleContext } from './export.rule-types';
 import { isSameExportClient, isSameExportCountry, isSameExportIncoterm } from './export.same';
+import { EXPORT_TEXT_LIMITS } from './export.text-fields';
 import {
   DEFAULT_EXPORT_TYPE,
   type ExportAssociatedVoucherInput,
@@ -194,6 +199,52 @@ export function assertExportNoteFields(input: ExportVoucherInput, kind: ExportVo
   }
 }
 
+/**
+ * El aviso de los textos que la nota tomo de ARCA con `¿` (`doubtfulTexts` del asociado): puede faltar una letra, o ser
+ * el signo de una pregunta. Lo que se escribio en la nota no cuenta. Sin `namesOptions` (el asistente) tambien mira los
+ * items, que arrancan con los del asociado.
+ */
+export function associatedTextsWarnings(
+  associated: ExportIssuedVoucher,
+  note: {
+    /** La nota ya completada con su asociado. */
+    readonly input: ExportVoucherInput;
+    readonly namesOptions: boolean;
+    readonly rawInput: ExportVoucherInput;
+  },
+): string[] {
+  const { input, namesOptions, rawInput } = note;
+  const texts = (associated.doubtfulTexts ?? []).filter(({ field, value }) =>
+    field === 'item' || field === 'itemCode'
+      ? !namesOptions &&
+        (rawInput.description === value || rawInput.items?.some(({ description }) => description === value))
+      : rawInput[field] === undefined && input[field] === value,
+  );
+  const flags = texts.flatMap(({ field }) =>
+    field === 'item' || field === 'itemCode' ? [] : [`\`${EXPORT_TEXT_LIMITS[field].flag}\``],
+  );
+
+  return copiedDoubtfulWarnings(
+    `La nota toma de ${describeVoucher(associated)}`,
+    texts,
+    namesOptions
+      ? `Si falta alguna, pasá el texto correcto con ${joinWithAnd(flags, ' o ')}.`
+      : CHECK_COPIED_TEXTS_HINT,
+  );
+}
+
+/**
+ * El mismo cliente, tambien si se corrigio el nombre que ARCA guardo con `¿`: no se pierde lo que depende de el. Se
+ * compara con el nombre como lo devuelve ARCA: da lo mismo si el asociado esta guardado en esta computadora (con sus
+ * letras) o no.
+ */
+function isAssociatedClient(written: string, associated: string): boolean {
+  return (
+    isSameExportClient(written, associated) ||
+    fitsArcaRewrite(normalizeSearchText(written).trim(), normalizeSearchText(arcaRewrite(associated)).trim())
+  );
+}
+
 /** Lo del asociado que depende de otro dato: va solo si ese dato de la nota es el mismo. */
 function dependentFields(
   associated: ExportIssuedVoucher,
@@ -207,7 +258,7 @@ function dependentFields(
   ExportVoucherInput,
   'clientAddress' | 'clientCountryCuit' | 'clientTaxId' | 'exchangeRate' | 'incotermDescription'
 > {
-  const sameClient = isSameExportClient(note.clientName, associated.clientName);
+  const sameClient = isAssociatedClient(note.clientName, associated.clientName);
   const sameCountry = isSameExportCountry(note.destinationCountry, String(associated.destinationCountry));
   const sameIncoterm = isSameExportIncoterm(note.incoterm ?? '', associated.incoterm ?? '');
   const sameCurrency = isSameCurrency(note.currencyCode, associated.currencyCode);

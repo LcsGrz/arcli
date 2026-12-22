@@ -44,6 +44,7 @@ import type {
   VoucherList,
   VoucherSource as VoucherLookupSource,
 } from '../../modules/vouchers/voucher-query';
+import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
 import { withCancellableQueries } from '../../services/arca/query-cancellation';
 import { colorize, legendLines, noticePanel, statusBarWidth, uiSymbol, writeTerminalOutput } from '../../ui';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
@@ -124,6 +125,8 @@ interface PickVoucherOptions<T> {
    * de devolverla, y puede escribir en pantalla lo que se muestra del elegido (la nota E, a quien y por cuanto fue).
    */
   readonly accept?: (picked: PickedVoucher<T>) => string | undefined;
+  /** El elegido con lo que hay que buscar aparte antes de usarlo, con la base de esta computadora. Va antes de `accept`. */
+  readonly complete?: (invoice: T, records: VoucherRecordStore | undefined) => Promise<T>;
   /** Sin mirar lo guardado en esta computadora, tambien en produccion: el asociado de la nota E (LIBRO-1 PR 3b). */
   readonly arcaOnly?: boolean;
   readonly message: string;
@@ -457,7 +460,17 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
   options: PickVoucherOptions<T>,
   source: VoucherSource<T, M>,
 ): Promise<Back | M | PickedVoucher<T>> {
-  const { accept, arcaOnly, message, onPick, pointOfSale, previous, showOrigins = false, voucherKind } = options;
+  const {
+    accept,
+    arcaOnly,
+    complete,
+    message,
+    onPick,
+    pointOfSale,
+    previous,
+    showOrigins = false,
+    voucherKind,
+  } = options;
   const { environment } = session.runtime;
   // Comprobantes por tanda: los primeros y cada "cargar mas".
   const pageSize = resolveRowsPerList(session.runtime.config);
@@ -752,6 +765,12 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
         picked = byNumber;
       } else {
         picked = { invoice: answer, origin: originOf.get(answer) ?? ARCA_ORIGIN, pointOfSale };
+      }
+
+      if (complete) {
+        const { invoice } = picked;
+
+        picked = { ...picked, invoice: await lookup.search(() => complete(invoice, lookup.options.records)) };
       }
 
       const rejection = accept?.(picked);

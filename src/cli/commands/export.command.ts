@@ -23,6 +23,7 @@ import { isInteractiveTerminal } from '../interactive-terminal';
 import { guardEmission } from '../interruption';
 import { savedClientsAccess, writeSavedClientNotices } from '../local-clients';
 import {
+  LOCAL_RECORDS_BUSY_TEXT,
   LOCAL_RECORDS_WAITING_TEXT,
   openLocalPendings,
   openLocalVoucherRecords,
@@ -82,6 +83,16 @@ const DEFAULT_DEPENDENCIES: ExportCommandDependencies = {
   resolveRuntime: resolveArcaRuntime,
 };
 
+/** La base de la vista previa, por los textos del asociado de una nota: si está tomada, el spinner lo dice. */
+const previewRecords = (runtime: CliArcaRuntime, spinner: ReturnType<typeof startSpinner>) =>
+  openLocalVoucherRecords(runtime, {
+    onWaiting: () => {
+      if (spinner) {
+        spinner.text = LOCAL_RECORDS_BUSY_TEXT;
+      }
+    },
+  });
+
 /**
  * `--revisar` en la E y sus notas: la misma vista previa que antes de emitir (las reglas de la E y lo que consulta en
  * WSFEX), sin emitir ni preguntar. La E es siempre un comprobante: la revisión tiene uno, con el índice 1.
@@ -124,6 +135,7 @@ async function reviewExportCommand(
       extraWarnings: [...loaded.plan.warnings, ...(options.extraWarnings ?? [])],
       gateway: options.createGateway(runtime),
       input: loaded.plan.input,
+      records: previewRecords(runtime, spinner),
       runtime,
     });
 
@@ -196,6 +208,7 @@ export async function executeExportCommand(
       extraWarnings: [...exportCertificateWarnings(runtime), ...plan.warnings, ...(options.extraWarnings ?? [])],
       gateway,
       input: plan.input,
+      records: previewRecords(runtime, spinner),
       runtime,
     });
 

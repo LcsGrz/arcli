@@ -23,6 +23,7 @@ export interface PendingRow {
   readonly numero: number | null;
   readonly origen: string;
   readonly punto_venta: number;
+  readonly receptor: string | null;
   readonly servicio: string;
   readonly solicitud: PendingRequest | null;
   readonly tipo_arca: number;

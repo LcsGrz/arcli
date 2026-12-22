@@ -13,10 +13,11 @@ import {
   arcaHistory,
   createLocalFirstSession,
   localData,
+  storedEmittedExportVoucher,
   storedExportVoucher,
   useTerminalCapture,
 } from './local-first.fixture';
-import { createScript, noteExportItem } from './script';
+import { createScript, KEEP_EXPORT_ITEMS, noteExportItem } from './script';
 
 /*
  * LIBRO-1 PR 3b (docs/backlog/diseno-libro-1-3b.md, Notas; criterio 5 del brief): el asociado de la nota E sale
@@ -228,6 +229,41 @@ describe('nota E en producción: lo que pasa al guardar el asociado', () => {
       await runExportNoteFlow(session(), 'debito');
 
       expect(spinnerTexts()).toContain(LOCAL_RECORDS_BUSY_TEXT);
+    });
+  });
+
+  describe('los textos que ARCA guardó con ¿ (testing, 22/12/2026)', () => {
+    const [toList, pointOfSale, number, currency] = DEBIT_NOTE;
+    // Con Enter en el ítem del asociado: su descripción va a la nota.
+    const NOTE = [toList, pointOfSale, number, currency, ...KEEP_EXPORT_ITEMS, ...DEBIT_NOTE.slice(-2)] as const;
+    const item = { discount: 0, quantity: 1, total: 1500, unit: 7, unitPrice: 1500 };
+    const sent = { ...INVOICE, clientName: 'Łódź O’Neill', items: [{ ...item, description: 'Usługa' }] };
+    const fromArca = { ...sent, clientName: '¿ód¿ O¿Neill', items: [{ ...item, description: 'Us¿uga' }] };
+
+    it.each(['testing', 'produccion'] as const)('en %s la nota toma los guardados', async (environment) => {
+      localData.store = () => memoryVoucherRecordStore([storedEmittedExportVoucher(sent)]);
+      vi.mocked(gateway.getVoucher).mockResolvedValueOnce(fromArca);
+      script = createScript(NOTE);
+
+      await runExportNoteFlow(createLocalFirstSession(environment, arcaHistory([]), { pointOfSale: 4 }), 'debito');
+
+      expect(terminal.text()).toContain("a Łódź O'Neill, por");
+      expect(terminal.text()).toContain("--item 'Usługa|1|1500'");
+      expect(terminal.text()).toContain('"Ł" y "ź" en el nombre del receptor; "ł" en la descripción del ítem');
+      expect(terminal.text()).not.toContain('Us¿uga');
+    });
+
+    it('sin guardar, avisa de los de ARCA sin nombrar opciones', async () => {
+      localData.store = () => memoryVoucherRecordStore();
+      vi.mocked(gateway.getVoucher).mockResolvedValueOnce(fromArca);
+      script = createScript(NOTE);
+
+      await runExportNoteFlow(createLocalFirstSession('testing', arcaHistory([]), { pointOfSale: 4 }), 'debito');
+
+      expect(terminal.text()).toContain(
+        'el nombre del receptor ("¿ód¿ O¿Neill") y la descripción del ítem ("Us¿uga"): ARCA puede haber cambiado letras por "¿". Fijate si falta alguna antes de emitir.',
+      );
+      expect(terminal.text()).not.toContain('--receptor-nombre');
     });
   });
 });

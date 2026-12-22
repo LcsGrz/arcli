@@ -39,6 +39,10 @@ export interface PreviewExportOptions {
   readonly extraWarnings?: readonly string[];
   readonly gateway: ExportPreviewGateway;
   readonly input: ExportVoucherInput;
+  /** Ver `ExportServiceOptions.namesOptions`: el asistente pasa `false`. */
+  readonly namesOptions?: boolean;
+  /** Ver `ExportServiceOptions.records`. Solo se lee con una nota con asociado. */
+  readonly records?: Pick<VoucherRecordStore, 'findByNumber'>;
   readonly runtime: ExportRuntime;
 }
 
@@ -52,7 +56,12 @@ export interface ExportPreview {
 /** La vista previa de la E y sus notas. Consulta WSFEX, tambien el numero siguiente, pero nunca emite. */
 export async function previewExport(options: PreviewExportOptions): Promise<ExportPreview> {
   const { associated, extraWarnings = [], gateway, input, runtime } = options;
-  const service = new ExportService({ clock: options.clock, countsTableDeadlines: options.countsTableDeadlines });
+  const service = new ExportService({
+    clock: options.clock,
+    countsTableDeadlines: options.countsTableDeadlines,
+    namesOptions: options.namesOptions,
+    records: options.records,
+  });
   const resolved = await service.resolve(input, gateway, runtime, associated);
   const warnings = [...extraWarnings, ...(resolved.warnings ?? [])];
 

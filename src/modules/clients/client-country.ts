@@ -1,4 +1,5 @@
 import { formatCuit } from '../../lib/identity/format-cuit';
+import { withPlainSigns } from '../../lib/text/plain-signs';
 import { normalizeSearchText } from '../../lib/text/search';
 import type { ExportCountry } from '../export/export.types';
 
@@ -80,11 +81,11 @@ export type ForeignReceiver = Pick<ClientData, 'cuitPais' | 'domicilio' | 'idImp
   readonly paisNombre?: string;
 };
 
-/** Un ID impositivo como se compara: sin espacios ni guiones y en mayúsculas. */
-export const taxIdKey = (value: string) => value.replace(/[\s-]/g, '').toUpperCase();
+/** Un ID impositivo como se compara: sin espacios ni guiones (tampoco los tipográficos) y en mayúsculas. */
+export const taxIdKey = (value: string) => withPlainSigns(value).replace(/[\s-]/g, '').toUpperCase();
 
-/** Un texto como se compara: sin tildes ni mayúsculas y sin espacios de más. */
-const textKey = (value: string) => normalizeSearchText(value).trim().replace(/\s+/g, ' ');
+/** Un texto como se compara: sin tildes ni mayúsculas, sin espacios de más y con los signos como van a ARCA en la E. */
+const textKey = (value: string) => normalizeSearchText(withPlainSigns(value)).trim().replace(/\s+/g, ' ');
 
 /**
  * Si el cliente es del país del receptor: por código o, con el país escrito por nombre, por el nombre que ARCA dio a su

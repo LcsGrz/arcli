@@ -1,4 +1,5 @@
 import { isValidArcaDate } from '../../lib/dates/arca-date';
+import { arcaRewrite, isAllLostInArca } from '../../lib/text/arca-rewrite';
 import { normalizeSearchText, sameSearch } from '../../lib/text/search';
 import { CONSUMER_DOCUMENT_NUMBER, CONSUMER_DOCUMENT_TYPE_CODE } from '../billing/arca-codes';
 import type { VoucherRequest } from '../billing/voucher-request';
@@ -67,7 +68,7 @@ export type VoucherMatchInput =
 export interface VoucherMatch {
   /** Lo que ARCA informa distinto de lo que se mandó. */
   readonly differences: readonly VoucherMatchField[];
-  /** Lo que se mandó y ARCA no informa: no cuenta como diferencia. */
+  /** Lo que se mandó y ARCA no informa, o de un nombre solo `¿`: no cuenta como diferencia. */
   readonly notCompared: readonly VoucherMatchField[];
   readonly outcome: VoucherMatchOutcome;
   /**
@@ -109,8 +110,19 @@ const compareRate = (sent: number, arca: number | undefined) =>
 const compareCurrency = (sent: string, arca: string | undefined) =>
   compare(sent, knownText(arca), (left, right) => left.trim().toUpperCase() === right.trim().toUpperCase());
 const compareDate = (sent: string | undefined, arca: string | undefined) => compare(knownDate(sent), knownDate(arca));
+/** Igual, o igual salvo por las letras que ARCA cambia por `¿` (`arcaRewrite`). */
 const compareText = (sent: string | undefined, arca: string | undefined, same = sameSearch) =>
-  compare(knownText(sent), knownText(arca), same);
+  compare(knownText(sent), knownText(arca), (left, right) => same(left, right) || same(arcaRewrite(left), right));
+
+/**
+ * El nombre del cliente. Si ARCA no guardó ninguna de sus letras (`¿¿¿¿`), coincide con el de cualquiera del mismo
+ * largo: sin el mismo Id de solicitud no se sabe.
+ */
+const compareClient = (sent: ExportVoucherPayload, arca: ExportIssuedVoucher): Same => {
+  const same = compareText(sent.Cliente, arca.clientName, isSameExportClient);
+
+  return same && isAllLostInArca(arca.clientName) && sent.Id !== arca.requestId ? undefined : same;
+};
 
 /** Listas en cualquier orden. ARCA omite las vacías: sin filas no se sabe si no tiene o si no lo informa. */
 const compareRows = (sent: readonly string[] = [], arca: readonly string[] = []): Same =>
@@ -256,6 +268,26 @@ const itemKey = (
     item.unit,
   );
 
+/** Los ítems, con los textos mandados como los deja `asStored`. */
+const compareItems = (
+  sent: ExportVoucherPayload['Items']['Item'],
+  arca: ExportIssuedVoucher['items'],
+  asStored: (text: string) => string = (text) => text,
+) =>
+  compareRows(
+    sent.map((item) =>
+      itemKey({
+        code: asStored(item.Pro_codigo),
+        description: asStored(item.Pro_ds),
+        quantity: item.Pro_qty,
+        total: item.Pro_total_item,
+        unit: item.Pro_umed,
+        unitPrice: item.Pro_precio_uni,
+      }),
+    ),
+    arca?.map(itemKey),
+  );
+
 /**
  * No se comparan `Permiso_existente` (el gateway no lo lee), `Incoterms_Ds` (ARCA contesta `0` sin incoterm) ni
  * `Fecha_pago`, `Obs`, `Obs_comerciales` y el CUIT del asociado: el gateway los lee, pero son para el PDF, y para
@@ -269,7 +301,7 @@ const EXPORT_RULES: readonly ExportRule[] = [
     field: 'client',
     principal: 'indicio',
     required: true,
-    same: (sent, arca) => compareText(sent.Cliente, arca.clientName, isSameExportClient),
+    same: compareClient,
   },
   {
     field: 'country',
@@ -331,19 +363,7 @@ const EXPORT_RULES: readonly ExportRule[] = [
   {
     field: 'items',
     same: (sent, arca) =>
-      compareRows(
-        sent.Items.Item.map((item) =>
-          itemKey({
-            code: item.Pro_codigo,
-            description: item.Pro_ds,
-            quantity: item.Pro_qty,
-            total: item.Pro_total_item,
-            unit: item.Pro_umed,
-            unitPrice: item.Pro_precio_uni,
-          }),
-        ),
-        arca.items?.map(itemKey),
-      ),
+      compareItems(sent.Items.Item, arca.items) || compareItems(sent.Items.Item, arca.items, arcaRewrite),
   },
 ];
 
@@ -370,7 +390,8 @@ function applyRules<Sent, Arca, Field extends VoucherMatchField>(
 /**
  * Compara lo que se mandó con lo que ARCA tiene en ese número. `otro` si difiere el receptor, el total o la moneda; en
  * la E, si difiere el país, el total o la moneda, o el cliente y el Id de solicitud a la vez. `propio` si coincide todo
- * lo que ARCA informa. `dudoso` en el resto: difiere otra cosa, o ARCA no informa el receptor, el total o la moneda.
+ * lo que ARCA informa (en los textos de la E, salvo por las letras que cambia por `¿`). `dudoso` en el resto: difiere
+ * otra cosa, ARCA no informa el receptor, el total o la moneda, o del nombre solo quedaron `¿` y no informa el Id.
  *
  * Lo que tiene que cuidar quien la use:
  * - `propio` no asegura que ARCA haya informado el CAE: hay que mirarlo antes de cerrar la venta;
