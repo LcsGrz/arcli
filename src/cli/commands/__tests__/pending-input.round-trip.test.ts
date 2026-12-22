@@ -45,14 +45,15 @@ const OTHER_CONFIG = {
   puntoVentaPorDefecto: 9,
 };
 
-const savedInput = (position: number) =>
-  readPendingRows({ cuit: '20111111112', dataDirectory: configDirectory() })[position]?.entrada;
+const savedRow = (position: number) =>
+  readPendingRows({ cuit: '20111111112', dataDirectory: configDirectory() })[position];
+const savedInput = (position: number) => savedRow(position)?.entrada;
 
 type Execute = (args: readonly string[], options: RunOptions) => ReturnType<typeof runBilling>;
 
 /** Emite con `args`, vuelve a emitir con la entrada guardada y compara lo que recibió ARCA. */
-async function expectRoundTrip(execute: Execute, args: readonly string[]) {
-  const first = await execute([...args, '--emitir'], { config: CONFIG, json: true });
+async function expectRoundTrip(execute: Execute, args: readonly string[], config: RunOptions['config'] = CONFIG) {
+  const first = await execute([...args, '--emitir'], { config, json: true });
 
   expect(first.events.at(-1), first.stderr).toBe('fin: exit 0');
 
@@ -64,6 +65,8 @@ async function expectRoundTrip(execute: Execute, args: readonly string[]) {
 
   expect(second.events.at(-1), second.stderr).toBe('fin: exit 0');
   expect(second.sent).toEqual(first.sent);
+  // Lo que ARCA no recibe y va en el PDF: la condición de venta, la descripción y el receptor.
+  expect(savedRow(1)?.contexto).toEqual(savedRow(0)?.contexto);
   // Y convertirla otra vez no la cambia.
   expect(savedInput(1)).toEqual(entrada);
 
@@ -152,6 +155,21 @@ describe('con más datos', () => {
     ]);
 
     expect(entrada).toMatchObject({ idSolicitud: 77, numero: 42 });
+  });
+
+  it('la condición de venta de la config queda en la entrada', async () => {
+    const entrada = await expectRoundTrip(billing('fc'), ['-m', '1000', '--cs', '--cfinal']);
+
+    expect(entrada).toMatchObject({ condicionVenta: 'contado' });
+  });
+
+  it('sin condición de venta en la config, tampoco la toma de otra', async () => {
+    const entrada = await expectRoundTrip(billing('fc'), ['-m', '1000', '--cs', '--cfinal'], {
+      ...CONFIG,
+      condicionVenta: undefined,
+    });
+
+    expect(entrada).toMatchObject({ condicionVenta: null });
   });
 
   it('lo que solo va en el PDF también queda', async () => {

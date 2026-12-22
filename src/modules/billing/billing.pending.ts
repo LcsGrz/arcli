@@ -18,7 +18,11 @@ type EveryKey = { readonly [K in keyof Required<BillingJsonInput>]: BillingJsonI
  * - la cotización que dio ARCA: con otra fecha, se vuelve a consultar;
  * - `emitir` ni `previsualizar`: lo decide quien la vuelva a usar.
  */
-function billingJsonInputFrom(input: BillingCommandInput, puntoVenta: number): BillingJsonInput {
+function billingJsonInputFrom(
+  input: BillingCommandInput,
+  config: Pick<ArcliConfig, 'condicionVenta'>,
+  puntoVenta: number,
+): BillingJsonInput {
   const { associatedPeriod, associatedVoucher, saveClient } = input;
 
   return defined<EveryKey>({
@@ -40,7 +44,8 @@ function billingJsonInputFrom(input: BillingCommandInput, puntoVenta: number): B
         tipo: associatedVoucher.tipo,
       }),
     concepto: input.concept,
-    condicionVenta: input.saleCondition,
+    // La que salió, aunque sea de la config; `null` es sin condición, para que otra config no le ponga una.
+    condicionVenta: resolveSaleCondition(input, config) ?? null,
     cotizacionMoneda: input.sameCurrency || input.exchangeRateSource === 'arca' ? undefined : input.exchangeRate,
     cuenta: undefined,
     descripcion: input.pdfDescription,
@@ -88,7 +93,7 @@ export function pendingFromBilling(options: {
       receptorDomicilio: input.receiverAddress,
       receptorNombre: input.receiverName,
     }),
-    entrada: billingJsonInputFrom(input, request.PtoVta),
+    entrada: billingJsonInputFrom(input, config, request.PtoVta),
     lote,
     origen: 'emision',
     puntoVenta: request.PtoVta,

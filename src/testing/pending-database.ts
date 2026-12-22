@@ -9,6 +9,7 @@ import type { PendingRequest, StoredPending } from '../modules/pending/pending-s
 export interface PendingRow {
   readonly atajo: string | null;
   readonly cae: string | null;
+  readonly contexto: StoredPending['contexto'] | null;
   readonly entrada: StoredPending['entrada'] | null;
   readonly error_codigo: string | null;
   readonly error_texto: string | null;
@@ -56,7 +57,13 @@ export function readPendingRows(location: PendingDatabaseLocation): readonly Pen
       .prepare('SELECT * FROM pendientes ORDER BY rowid')
       .all()
       .map(
-        (row) => ({ ...row, entrada: parse(row.entrada), solicitud: parse(row.solicitud) }) as unknown as PendingRow,
+        (row) =>
+          ({
+            ...row,
+            contexto: parse(row.contexto),
+            entrada: parse(row.entrada),
+            solicitud: parse(row.solicitud),
+          }) as unknown as PendingRow,
       );
   } finally {
     database.close();
