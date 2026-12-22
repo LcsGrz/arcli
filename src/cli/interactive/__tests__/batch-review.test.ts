@@ -129,9 +129,9 @@ describe('reviewBatchResult', () => {
   const ITEMS = [{ index: 1, panel: 'uno', problem: false }];
 
   it('le pasa a la vista los recuadros del resultado', async () => {
-    await reviewBatchResult({ items: ITEMS });
+    await reviewBatchResult({ items: ITEMS, summary: 'resumen' });
 
-    expect(showBatchResultPanels).toHaveBeenLastCalledWith(ITEMS);
+    expect(showBatchResultPanels).toHaveBeenLastCalledWith(ITEMS, expect.any(Function));
   });
 
   it('Ctrl+C en la vista solo la cierra: lo emitido ya está en ARCA', async () => {
@@ -139,12 +139,12 @@ describe('reviewBatchResult', () => {
       Object.assign(new Error('Ctrl+C'), { name: 'ExitPromptError' }),
     );
 
-    await expect(reviewBatchResult({ items: ITEMS })).resolves.toBeUndefined();
+    await expect(reviewBatchResult({ items: ITEMS, summary: 'resumen' })).resolves.toBeUndefined();
   });
 
   it('cualquier otro error sube, para que quien la abrió informe lo emitido', async () => {
     vi.mocked(showBatchResultPanels).mockRejectedValueOnce(new Error('la terminal se cerró'));
 
-    await expect(reviewBatchResult({ items: ITEMS })).rejects.toThrow('la terminal se cerró');
+    await expect(reviewBatchResult({ items: ITEMS, summary: 'resumen' })).rejects.toThrow('la terminal se cerró');
   });
 });

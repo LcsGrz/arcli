@@ -568,7 +568,7 @@ describe.each([24, 50])('una página más alta que una terminal de %i filas', (r
     return { index, panel, skippedPanel: `${panel}\n#${index} NO SE EMITIRÁ` };
   });
 
-  /** Cuántas veces quedó cada recuadro, entero y seguido, en el historial: cuenta su primera y su última fila. */
+  /** Cuántas veces quedó cada recuadro en el historial (su primera fila) y si cada copia tiene todas sus filas. */
   const copies = (history: readonly string[], index: number) => {
     const first = history.filter((line) => line === `#${index} fila 1`).length;
     const rowsSeen = history.filter((line) => line.startsWith(`#${index} fila `)).length;
@@ -694,5 +694,88 @@ describe.each([24, 50])('una página más alta que una terminal de %i filas', (r
 
     expect(result).toEqual({ error: expect.objectContaining({ name: 'ExitPromptError' }) });
     expect(copies(terminal.history(), 1)).toEqual({ first: 1, whole: true });
+  });
+});
+
+/*
+ * Los bordes de alto, en líneas de toda la pantalla: con sus líneas en blanco ocupa las del recuadro más 7 (paginador,
+ * blancas y teclas) y sin ellas, más 3. Entra si ocupa menos que la terminal, que deja una para el cursor.
+ */
+describe('los bordes de alto de la página', () => {
+  const ROWS = 24;
+
+  /** Dos recuadros iguales de `lines` líneas; `width`, el ancho de su primera línea. */
+  const pair = (lines: number, width = 0): BatchReviewConfig['items'] =>
+    [1, 2].map((index) => ({
+      index,
+      panel: Array.from({ length: lines }, (_, row) =>
+        `#${index} fila ${row + 1}`.padEnd(row === 0 ? width : 0, '.'),
+      ).join('\n'),
+    }));
+
+  async function after(items: BatchReviewConfig['items']) {
+    withoutColor();
+
+    const { frames, terminal } = await run([RIGHT, LEFT, CTRL_C], { config: { items }, rows: ROWS });
+    const history = terminal.history();
+
+    return {
+      blanks: history.join('\n').includes('\n\n\n#1 fila 1'),
+      /** Cuántas veces quedó cada recuadro en el historial. */
+      copies: [1, 2].map((index) => history.filter((line) => new RegExp(`^#${index} fila 1\\.*$`).test(line)).length),
+      /** De qué recuadros hay filas en pantalla después de → y después de ←. */
+      screens: [1, 2].map((key) => [
+        ...new Set(frames[key]?.filter((line) => line.startsWith('#')).map((line) => line.slice(0, 2))),
+      ]),
+    };
+  }
+
+  const screens = [['#2'], ['#1']];
+
+  it.each([
+    ['con las blancas, una menos que la terminal', ROWS - 8, true],
+    ['con las blancas, las de la terminal: entra solo sin ellas', ROWS - 7, false],
+    ['con las blancas, una más: entra solo sin ellas', ROWS - 6, false],
+    ['sin las blancas, una menos que la terminal', ROWS - 4, false],
+  ])('%s: se redibuja en el lugar', async (_name, lines, blanks) => {
+    expect(await after(pair(lines))).toEqual({ blanks, copies: [1, 0], screens });
+  });
+
+  it.each([
+    ['sin las blancas, las de la terminal', ROWS - 3],
+    ['sin las blancas, una más que la terminal', ROWS - 2],
+  ])('%s: sale entera y cada una que se vio queda en el historial', async (_name, lines) => {
+    expect(await after(pair(lines))).toEqual({ blanks: true, copies: [2, 1], screens });
+  });
+
+  it('una línea más ancha que la terminal cuenta las dos que ocupa', async () => {
+    // Por líneas entraría (una menos que la terminal, sin las blancas); partida, no.
+    expect(await after(pair(ROWS - 4, 100))).toEqual({ blanks: true, copies: [2, 1], screens });
+  });
+
+  it('si la terminal se achica al alto de lo dibujado, antes de redibujar lo manda al historial', async () => {
+    withoutColor();
+
+    const originalRows = process.stdout.rows;
+    const input = new PassThrough();
+    const terminal = new VirtualTerminal(80, ROWS);
+    const output = Object.assign(new PassThrough(), { columns: 80, rows: ROWS });
+
+    process.stdout.columns = 80;
+    process.stdout.rows = 40;
+    output.on('data', (chunk: Buffer) => terminal.write(chunk.toString()));
+
+    // Sin `rows`: el alto es el de stdout al momento de cada tecla. La página ocupa justo `ROWS` líneas.
+    const answer = batchReviewPrompt({ items: pair(ROWS - 7) }, { input, output }).catch(() => undefined);
+
+    await tick();
+    process.stdout.rows = ROWS;
+    input.write(RIGHT);
+    await tick();
+    input.write(CTRL_C);
+    await answer;
+    process.stdout.rows = originalRows;
+
+    expect(terminal.history().filter((line) => line === '#1 fila 1')).toHaveLength(1);
   });
 });

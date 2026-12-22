@@ -127,7 +127,7 @@ describe('la vista de escenas del storybook', () => {
     expect(frames.at(-1)).toEqual([]);
   });
 
-  it('una línea más ancha que la terminal se corta con …, para no pasar del alto al partirse', async () => {
+  it('una línea más ancha que la terminal se corta con …, para que partida no desarme el recuadro', async () => {
     const wide = [{ index: 1, label: 'certificados', panel: `${'x'.repeat(100)}\nfin` }];
     const { frames } = await run([Q], { columns: 60, items: wide });
 

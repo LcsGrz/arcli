@@ -74,6 +74,8 @@ export interface BatchReviewConfig {
   readonly kept?: readonly number[];
   /** Por defecto, `review`. */
   readonly mode?: BatchReviewMode;
+  /** Avisa que se dibujó una pantalla más alta que la terminal (puede llamarse más de una vez). */
+  readonly onTallPage?: () => void;
   /** El alto de la terminal; por defecto, el de stdout. */
   readonly rows?: number;
 }
@@ -291,7 +293,8 @@ type Status = 'cancelled' | 'done' | 'idle';
  *   emiten. En el asistente (`editable`), `e` la cierra para editar el que se ve (`BatchReviewEdit`), y al volver se
  *   abre con `kept` y `current`.
  * - En el resultado (`result`), la tira marca como salio cada uno (bien, con avisos, con problemas, sin emitir) y no hay nada que sacar: Enter o Esc cierran
- *   (`false`) sin dejar nada en pantalla, porque el resumen ya quedo arriba.
+ *   (`false`) sin dejar nada en pantalla: quien la abrio escribio arriba el resumen, y lo repite si hubo una pantalla
+ *   alta.
  * - En las escenas de `arcli storybook` (`scenes`), el paginador dice el nombre de cada una ("comprobantes · 6 de 12")
  *   y no hay nada que sacar: q, Esc o Enter cierran (`false`) sin dejar nada en pantalla. Las lineas mas anchas que la
  *   terminal se cortan con "…".
@@ -326,11 +329,13 @@ export const batchReviewPrompt = createPrompt((config: BatchReviewConfig, done: 
       return;
     }
 
-    const tall = drawn.current >= rows;
+    // El alto de ahora, no el del último dibujo: la terminal pudo cambiar de tamaño.
+    const height = config.rows ?? terminalRows();
+    const tall = drawn.current >= height;
     // Antes de cada cambio en la pantalla (`redraw`), y el aviso de la tecla anterior se va.
     const redraw = () => {
       if (tall) {
-        scrollIntoHistory(rl, rows);
+        scrollIntoHistory(rl, height);
       }
 
       setError(undefined);
@@ -385,6 +390,10 @@ export const batchReviewPrompt = createPrompt((config: BatchReviewConfig, done: 
   const view = screen(config, { current, error, flags }, rows);
 
   drawn.current = heightOf(view, process.stdout.columns || DEFAULT_COLUMNS);
+
+  if (drawn.current >= rows) {
+    config.onTallPage?.();
+  }
 
   return view + CURSOR_HIDE;
 });
