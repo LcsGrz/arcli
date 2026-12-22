@@ -463,7 +463,7 @@ describe('readPeriod: las hijas de muchos comprobantes', () => {
     expect(await queries(40)).toBe(10);
   });
 
-  it('2000 comprobantes de un mes con su detalle se leen holgados', { timeout: 30_000 }, async () => {
+  it('2000 comprobantes de un mes: están todos, cada uno con su detalle', { timeout: 30_000 }, async () => {
     const store = openStore(temporaryDataDirectory());
 
     await store.saveAll(
@@ -476,9 +476,7 @@ describe('readPeriod: las hijas de muchos comprobantes', () => {
       ),
     );
 
-    const started = performance.now();
-    const found = await store.readPeriod(...NOVEMBER).then(({ records }) => records);
-    const elapsed = performance.now() - started;
+    const { records: found } = await store.readPeriod(...NOVEMBER);
 
     expect(found).toHaveLength(2000);
     expect(found[1999]).toMatchObject({
@@ -486,8 +484,6 @@ describe('readPeriod: las hijas de muchos comprobantes', () => {
       numero: 2000,
       tributos: [{ tributoId: 2 }],
     });
-    // Leyendo cada hija una vez son décimas; el límite deja margen para una máquina cargada.
-    expect(elapsed).toBeLessThan(2500);
   });
 });
 

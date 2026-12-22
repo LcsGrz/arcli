@@ -75,7 +75,7 @@ Husky corre `lint-staged` en cada commit: chequeo de tipos, ESLint, Prettier y l
 
 ### Guardarraíles
 
-Controles baratos que corren con `bun run lint` (en el CI, en el job de Linux) y frenan que el código empeore sin que nadie lo note:
+Controles baratos que corren con `bun run lint` (en el CI, en el job `lint y tipos`) y frenan que el código empeore sin que nadie lo note:
 
 | Herramienta        | Qué controla                                                                                                                                                                                                                                                                                                                                         | Config                                | Si falla                                                                                                                                                                                            |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -104,7 +104,7 @@ bun run test
 
 Lo que los tests abren por `dataDirectory()` no toca la config real: `src/__tests__/setup.ts` fija carpetas temporales y falla si la de datos queda afuera, y sin `ARCLI_CONFIG_DIR` (un test que la vacía) `dataDirectory()` falla en vez de resolver la de siempre. Un test que abre la config o un caché dice la carpeta (`new ConfigService({ files: nodeLocalFiles, store: openConfigFileStore(cwd) })`, con los adaptadores de `src/services/files`; sin disco, `MemoryConfigStore` de `src/testing`) o usa la de la app (`openConfigService`, que toma `ARCLI_CONFIG_DIR`); sin carpeta no compila y, si se saltean los tipos, falla. En `src` (sin los tests) y en los `.ts` y `.mts` de `scripts`, lo controla la regla `arcli/data-directory` (`scripts/lint`), que no ve un alias local ni un `createRequire`.
 
-Las bases SQLite de los tests unitarios no esperan al disco: el mismo setup cambia, en `node:sqlite` y debajo del driver, `synchronous = FULL` y `fullfsync = 1` por `OFF` y `0`, y fuera de `src/services/data` el `-journal` va a memoria (`src/__tests__/sqlite-without-disk-flush.ts`). Un test fuera de esa carpeta que dependa de que el `-journal` se cree en disco tiene que empezar con la línea `// arcli-tests: journal en disco`: si no, pasa en el test y falla en producción. Por ejemplo, una carpeta de solo lectura con la base ya creada (`SQLITE_READONLY_DIRECTORY`, que da `read-only`), los permisos del `-journal` o un `-journal` que quedó suelto (ver `src/cli/__tests__/sqlite-journal-on-disk.test.ts`). En carpetas temporales eso no prueba nada, y con varios agentes o el CI escribiendo a la vez cada COMMIT esperaba al disco y los tests que guardan muchos comprobantes se pasaban del tiempo. Los tests que miran los pragmas siguen viendo los que manda ARCLI, y lo que pasa si un proceso muere a mitad de una escritura lo prueban los e2e de `src/services/data`, sin este setup.
+Las bases SQLite de los tests unitarios no esperan al disco: el mismo setup cambia, en `node:sqlite` y debajo del driver, `synchronous = FULL` y `fullfsync = 1` por `OFF` y `0`, y fuera de `src/services/data` el `-journal` va a memoria (`src/__tests__/sqlite-without-disk-flush.ts`). Un test fuera de esa carpeta que dependa de que el `-journal` se cree en disco tiene que empezar con la línea `// arcli-tests: journal en disco`: si no, pasa en el test y falla en producción. Por ejemplo, una carpeta de solo lectura con la base ya creada (`SQLITE_READONLY_DIRECTORY`, que da `read-only`), los permisos del `-journal` o un `-journal` que quedó suelto (ver `src/cli/__tests__/sqlite-journal-on-disk.test.ts`). En carpetas temporales eso no prueba nada, y con varios agentes o el CI escribiendo a la vez cada COMMIT esperaba al disco y los tests que guardan muchos comprobantes se pasaban del tiempo. Los tests que miran los pragmas siguen viendo los que manda ARCLI, y lo que pasa si un proceso muere a mitad de una escritura lo prueban los e2e de `src/services/data`, sin este setup: sus procesos tampoco esperan al disco, pero el `-journal` va siempre en disco.
 
 Para cambios de empaquetado o publicación, `bun run open-source:check`.
 
@@ -114,13 +114,13 @@ Los `*.property.test.ts` usan [fast-check](https://fast-check.dev) para probar i
 
 ### De punta a punta
 
-`src/cli/__tests__/e2e/*.e2e.ts` corre el `arcli` compilado (`dist/cli/index.js`) como un proceso aparte y compara lo que ve quien lo usa: la salida, que `--json` sea un solo documento JSON, el código de salida y lo que queda en la config. Cada test usa una carpeta de config temporal con `ARCLI_CONFIG_DIR`, sin red y sin certificados reales, así que corre en el CI en los tres sistemas operativos. Van con `bun run test:e2e` después de `bun run build`; `bun run test` no los toma (no terminan en `.test.ts`).
+`src/cli/__tests__/e2e/*.e2e.ts` corre el `arcli` compilado (`dist/cli/index.js`) como un proceso aparte y compara lo que ve quien lo usa: la salida, que `--json` sea un solo documento JSON, el código de salida y lo que queda en la config. Cada test usa una carpeta de config temporal con `ARCLI_CONFIG_DIR`, sin red y sin certificados reales, así que corre en el CI en Linux y Windows, y en macOS en lo que va a `main`. Van con `bun run test:e2e` después de `bun run build`; `bun run test` no los toma (no terminan en `.test.ts`).
 
 Sirven para lo que los tests unitarios no ven: el empaquetado de ESM, los errores de uso de commander, que nada escriba texto alrededor del JSON. Lo que necesita a ARCA (emitir, consultar) sigue en los unitarios, con ARCA simulado, salvo `closed-output.e2e.ts`: prueba que cortar la salida (`| head`) o no poder escribirla (disco lleno) no corta una emisión, con un certificado autofirmado, las llamadas a ARCA reemplazadas en el proceso y la red bloqueada.
 
 ### Datos locales
 
-Los datos locales en SQLite (ARQ-12) tienen su propio job en el CI, `datos-locales`: `node:sqlite` cambia entre versiones de Node y el bloqueo de archivos entre sistemas, así que corre en Linux y Windows con Node 22.22.1 (el mínimo de `engines`), 22, 24 y 26, con `check-latest`, y también en macOS en lo que va a `main` (el PR a `main` y el push a `main`). Hace `bun run build`, los unitarios de `src/services/data` y `src/modules/local-data`, y `src/services/data/__tests__/data.e2e.ts`, que lanza procesos reales sobre `dist/` (fixtures/data-child.mjs): varios guardando a la vez, uno que muere con SIGKILL en medio de una escritura o de una migración, y el aviso de Node 22. En Windows esos unitarios, y los del job `test` (`bun run test:coverage`), corren con `--testTimeout=30000 --hookTimeout=30000`, porque el runner a veces se frena hasta unos 20 s y cortan tests y `beforeEach` (ARQ-23); en Linux y macOS el límite sigue siendo el de vitest, y los e2e tienen el suyo (`vitest.e2e.config.ts`). `validate` espera a este job y a `test`. En local:
+Los datos locales en SQLite (ARQ-12) tienen su propio job en el CI, `datos-locales`: `node:sqlite` cambia entre versiones de Node y el bloqueo de archivos entre sistemas, así que tiene su propia lista de combinaciones, con el mínimo de `engines` (22.22.1) y la última versión también en `dev` (ver [Qué corre en cada caso](#qué-corre-en-cada-caso)), y usa `check-latest`. Hace `bun run build`, los unitarios de `src/services/data` y `src/modules/local-data`, y `src/services/data/__tests__/data.e2e.ts`, que lanza procesos reales sobre `dist/` (fixtures/data-child.mjs): varios guardando a la vez, uno que muere con SIGKILL en medio de una escritura o de una migración, y el aviso de Node 22. En Windows esos unitarios, y los del job `test` (`bun run test:coverage`), corren con `--testTimeout=30000 --hookTimeout=30000`, porque el runner a veces se frena hasta unos 20 s y cortan tests y `beforeEach` (ARQ-23); en Linux y macOS el límite sigue siendo el de vitest, y los e2e tienen el suyo (`vitest.e2e.config.ts`). `validate` espera a este job y a `test`. En local:
 
 ```bash
 bun run build && bun run vitest run --config vitest.e2e.config.ts src/services/data
@@ -224,14 +224,41 @@ Como `main` es la default, GitHub y `gh pr create` proponen `main` como base: lo
 
 ## CI y publicación
 
-Hay tres workflows en `.github/workflows/`:
+Los workflows de `.github/workflows/`:
 
-- **CI** (`ci.yml`): en cada push a `main` o `dev` y en cada pull request instala sin scripts de dependencias (`--ignore-scripts`) y corre lint, typecheck, tests con cobertura, build, los tests de punta a punta y `pack:check`. En Linux con Node 22 (el mínimo de `engines`), 24 y 26; en Windows y macOS con Node 24. El push a `dev` no corre macOS (ni en `test` ni en `datos-locales`): el PR ya lo corrió sobre el mismo código y GitHub suele dejar esos jobs sin máquina.
+- **CI** (`ci.yml`): en cada push a `main` o `dev` y en cada pull request listo para revisar. Primero corre `lint y tipos`, una sola vez: si falla, lo demás no arranca. Después, `test` (tests con cobertura, build, los tests de punta a punta y `pack:check`) y [`datos-locales`](#datos-locales), con las combinaciones de [Qué corre en cada caso](#qué-corre-en-cada-caso). Instala sin scripts de dependencias (`--ignore-scripts`). `validate`, el check que exigen `dev` y `main`, da verde solo si pasó todo.
+- **Borrador** (`borrador.yml`): en cada push a un pull request en borrador corre solo lo rápido: lint, tipos y la suite en un Linux (ver [Trabajar en borrador](#trabajar-en-borrador)).
 - **Release** (`release.yml`): se dispara al publicar una release de GitHub y publica en npm lo que apunta su tag. Falla si el tag no coincide con la versión de `package.json` o no está en `main`. Tiene tres jobs: `build` valida, empaqueta y prueba los `.tgz` de `arcli` y `@arcli/pdf` sin permiso para publicar y arma el SBOM; `sbom` adjunta el SBOM a la release de GitHub; `publish` solo baja los `.tgz` y los sube: primero `@arcli/pdf`, si su versión no está en npm, y después `arcli` (ver [Los dos paquetes en npm](#los-dos-paquetes-en-npm)). No usa cache y no corre scripts de dependencias.
 
   `publish` corre en el environment `npm`, que solo acepta tags `v*` y espera tu aprobación en Actions ("Review deployments"). Los tags `v*` están protegidos por un ruleset ("Tags de release"): solo un admin del repo los puede crear, mover o borrar.
 
 - **Docs** (`docs.yml`): construye el [sitio de documentación](#sitio-de-documentación) en los PRs que tocan docs (falla si hay links internos rotos) y lo publica en GitHub Pages al publicar una release o a mano desde `main`.
+
+### Qué corre en cada caso
+
+| Job             | PR a `dev` y push a `dev`                        | PR a `main` (la release) y push a `main`                |
+| --------------- | ------------------------------------------------ | ------------------------------------------------------- |
+| `lint y tipos`  | Linux, Node 24                                   | Linux, Node 24                                          |
+| `test`          | Linux y Windows con Node 24                      | Linux con Node 22, 24 y 26; Windows y macOS con Node 24 |
+| `datos-locales` | Linux con Node 22.22.1 y 26; Windows con Node 24 | Linux, Windows y macOS, con Node 22.22.1, 22, 24 y 26   |
+
+Las listas están en un solo lugar, el primer paso de `lint y tipos` en `ci.yml`: cada combinación corre en lo que va a `main`, y las que dicen `"dev": true`, también en `dev`. macOS no corre en `dev` porque GitHub suele dejar esos jobs sin máquina y los cancela, así que lo propio de macOS se ve recién en el PR de la release: si tocás algo de ese sistema, probalo antes en una Mac.
+
+Un push nuevo a un PR cancela la corrida anterior de ese PR; las de un push a `dev` o a `main` y la publicación (`release.yml`) no se cancelan nunca.
+
+### Trabajar en borrador
+
+Mientras el cambio está a medias, abrí el PR en borrador (`gh pr create --draft --base dev`): cada push corre solo `Borrador`. En esos commits los jobs de `CI` figuran salteados y no hay ningún check `validate`, así que lo del borrador no alcanza para mergear.
+
+Cuando está terminado, `gh pr ready <N>` (o "Ready for review") corre `CI` entero sobre el mismo commit, sin otro push. `gh pr ready <N> --undo` lo vuelve a borrador.
+
+### Si el CI falla
+
+Una falla que no tiene que ver con el cambio se arregla de raíz: no hay reintentos automáticos ni `continue-on-error`. Lo que más se repitió:
+
+- **Esperas reales.** Un test que mide cuánto tarda algo, o que espera segundos de verdad, falla en una máquina lenta. Se inyecta la espera o el reloj, o se afirma otra cosa: cuántas consultas hace, no cuántos milisegundos. Una base dañada recién escrita se vuelve a mirar 3 s antes de apartarla: en los tests va con fecha vieja.
+- **El disco de Windows.** El temporal del sistema está en `C:`, donde sincronizar tarda unas 10 veces más que en `D:` (medido el 22/12), y a veces una escritura quedaba trabada unos 30 s: el CI lo pasa a `D:` (`RUNNER_TEMP`), y los procesos de `data.e2e.ts` no esperan a que se sincronice.
+- **Un campo del asistente que queda abierto.** Al terminar el proceso rechaza su promesa y la corrida sale en rojo con todos los tests en verde: el test lo cierra con un `AbortController`.
 
 - **Dependabot** (`dependabot.yml`): una vez por mes, PRs agrupados para las actions y las dependencias de npm.
 
@@ -266,7 +293,12 @@ Hoy hay uno, `packages/pdf` (`@arcli/pdf`): dibuja el PDF de los comprobantes si
 
 **Si cambió algo en `packages/pdf/src` desde la última release:** subí `version` en `packages/pdf/package.json` y, a la misma, `@arcli/pdf` en `dependencies` de la raíz; después, `bun install`. Va en el PR que hace el cambio o en el de la release. Si falta, el job `build` de `Release` frena: esa versión ya está en npm con otro código. La dependencia no puede ser `workspace:*`: npm no la entiende y el paquete no se podría instalar.
 
-**La primera versión de `@arcli/pdf`** la sube a mano quien mantiene ARCLI, antes de la release de `arcli` que lo estrena: npm no deja configurar un publicador de confianza en un paquete que no existe. Hasta que esté y tenga ese publicador, no se puede sacar la release.
+**La primera versión de `@arcli/pdf`** la sube a mano quien mantiene ARCLI, antes de la release de `arcli` que lo estrena: npm no deja configurar un publicador de confianza en un paquete que no existe. Hasta que esté y tenga ese publicador, no se puede sacar la release. Es una sola vez, con la verificación en dos pasos activada en la cuenta de npm:
+
+1. Con la release cerca, desde `dev` actualizada y sin cambios: `bun install --frozen-lockfile` y `bun run build`.
+2. `npm login` y `npm publish ./packages/pdf --access public`. Comprobalo con `npm view @arcli/pdf version`.
+3. En npmjs.com, en el paquete: Settings → Trusted publisher → GitHub Actions, con usuario `LcsGrz`, repo `arcli`, workflow `release.yml`, environment `npm` y el permiso para `npm publish` marcado.
+4. En los 2 días siguientes, sacar la release de `arcli` con una versión nueva de `@arcli/pdf` (por ejemplo, de `0.1.0` a `0.1.1`), aunque su código no haya cambiado: npm da de baja al publicador si no publica nada en ese plazo, y `Release` saltea una versión que ya está. Si venció, se crea de nuevo.
 
 ## Trabajar con agentes
 
