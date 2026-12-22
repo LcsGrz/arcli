@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -471,6 +471,8 @@ it.each([
 ])('%s: si la base de pendientes estaba dañada, se emite, se guarda en una nueva y se avisa', async (_name, run) => {
   await run();
   writeFileSync(pendingDatabaseFile(location()), 'esto no es una base');
+  // Con fecha vieja: a una recién escrita ARCLI la vuelve a mirar 3 s antes de apartarla.
+  utimesSync(pendingDatabaseFile(location()), 0, 0);
 
   const { events, stderr } = await run();
 
