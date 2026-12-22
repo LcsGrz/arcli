@@ -343,12 +343,12 @@ describe.skipIf(process.platform === 'win32')('Ctrl+C en el asistente con ARCA c
     let isLeaving = false;
     let inQueries = false;
     const result = await run([], {
-      // "Consultas" es la séptima opción, y adentro "Estado de ARCA" es la última (la novena).
+      // "Consultas" es la séptima opción, y adentro "Estado de ARCA" es la última (la décima).
       keys: `${'\u001B[B'.repeat(6)}\r`,
       onOutput: ({ stderr, stdout }, child) => {
         if (!inQueries && stripVTControlCharacters(stdout).includes('¿Qué querés consultar?')) {
           inQueries = true;
-          child.stdin.write(`${'\u001B[B'.repeat(8)}\r`);
+          child.stdin.write(`${'\u001B[B'.repeat(9)}\r`);
         } else if (
           menusAtCut === undefined &&
           stripVTControlCharacters(stderr + stdout).includes('Consultando ARCA...')

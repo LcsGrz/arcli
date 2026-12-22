@@ -10,6 +10,7 @@ const NEW_OPTION_SINCE = {
   clientes: '2.7.0',
   'clientes-desde-comprobantes': '2.8.0',
   consultas: '2.5.0',
+  'comprobantes-periodo': '2.9.0',
   constatar: '2.7.0',
   'cuentas-bancarias': '2.8.0',
   'datos-consumidor-final': '2.6.0',

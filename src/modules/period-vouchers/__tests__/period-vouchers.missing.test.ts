@@ -203,3 +203,25 @@ describe('checkPeriodNumbering: la E', () => {
     expect(lookup?.numeros).toContain(8);
   });
 });
+
+describe('checkPeriodNumbering: hasta dónde se puede buscar hacia atrás', () => {
+  const floors = (numbers: readonly number[], known?: Known) =>
+    check(numbers, known).faltantes.map(({ desde, haciaAtras }) => ({ desde, haciaAtras }));
+  const next = { fecha: '2026-12-12', numero: 102 };
+
+  it.each([
+    ['A, B y C', 1],
+    ['la E', 19],
+  ])('%s: con un anterior guardado, el principio no baja de ahí; sin ninguno, del 1', (_name, tipo) => {
+    const previous = { fecha: '2026-01-10', numero: 90 };
+
+    expect(floors([101], { boundary: { next, previous }, tipo })).toEqual([{ desde: 91, haciaAtras: 91 }]);
+    expect(floors([101], { boundary: { next }, tipo })).toEqual([{ desde: 100, haciaAtras: 1 }]);
+  });
+
+  it.each([1, 19])('tipo %i: sabiendo solo el último número, se busca desde ahí hasta el 1', (tipo) => {
+    const last = { consultadoEl: '2026-12-14T15:00:00Z', numero: 500 };
+
+    expect(floors([], { last, tipo, today: '20261205', periodo: NOVEMBER })).toEqual([{ desde: 1, haciaAtras: 1 }]);
+  });
+});

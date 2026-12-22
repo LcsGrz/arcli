@@ -42,6 +42,7 @@ import { runHistoryFlow } from './history.flow';
 import { runInvoiceFlow } from './invoice.flow';
 import { runMonotributoQuery } from './monotributo.flow';
 import { markIfNew } from './new-mark';
+import { runPeriodVouchersQuery } from './period-vouchers.flow';
 import {
   askTextStep,
   BACK_CHOICE,
@@ -60,7 +61,16 @@ import { runVatBookQuery } from './vat-book.flow';
 import { runVoucherCheckQuery } from './voucher-check.flow';
 
 type QueryOption =
-  'comprobantes' | 'constatar' | 'cotizacion' | 'cuit' | 'estado' | 'fce' | 'libro-iva' | 'monotributo' | 'tablas';
+  | 'comprobantes'
+  | 'constatar'
+  | 'cotizacion'
+  | 'cuit'
+  | 'estado'
+  | 'fce'
+  | 'libro-iva'
+  | 'monotributo'
+  | 'periodo'
+  | 'tablas';
 
 /** Lo que pasa despues de una consulta: seguir en el submenu, o volver al menu principal (se emitio una factura). */
 type QueryOutcome = 'menu' | 'seguir';
@@ -294,6 +304,9 @@ async function runQuery(session: InteractiveSession, option: QueryOption): Promi
     case 'comprobantes':
       await runHistoryFlow(session);
       return 'seguir';
+    case 'periodo':
+      await runPeriodVouchersQuery(session);
+      return 'seguir';
     case 'cuit':
       return runPadronQuery(session);
     case 'constatar':
@@ -340,6 +353,14 @@ export async function runQueriesMenu(
           name: 'Mis comprobantes',
           value: 'comprobantes',
         },
+        markIfNew(
+          {
+            description: 'Por día, semana, mes, año o fechas, con su total y para exportar',
+            name: 'Comprobantes de un período',
+            value: 'periodo',
+          },
+          'comprobantes-periodo',
+        ),
         markIfNew(
           {
             description: 'Los archivos de ventas de un mes, para importar en el Portal IVA',

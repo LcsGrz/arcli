@@ -152,10 +152,7 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'generar-pdf': { en: EMISSION_SCREENS },
   'generar-pdf-emitido': { en: ['Consultas > Mis comprobantes'] },
   'listar-ultimos': { en: ['Consultas > Mis comprobantes'] },
-  'listar-periodo': {
-    en: [],
-    excepcion: 'docs/consultas.md: Por ahora está solo como comando: en el asistente todavía no está.',
-  },
+  'listar-periodo': { en: ['Consultas > Comprobantes de un período'] },
   'pdf-desinstalar': { en: ['Configuración > Plugin de PDF'] },
   'pdf-estado': { en: ['Configuración > Plugin de PDF'] },
   'pdf-instalar': {

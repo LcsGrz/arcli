@@ -36,7 +36,7 @@ El modo interactivo no agrega comandos de emisión ni cambia flags, claves de co
 
 Si hay una versión nueva de ARCLI, el menú suma arriba de todo **Actualizar a la versión X.Y.Z** (ver [Actualizar](#actualizar)).
 
-**Opciones nuevas.** Lo que se sumó en las últimas versiones lleva `(nuevo)` al final, en color: Cargar un archivo, Emitir recibo (y adentro los recibos A y B), Clientes (y adentro Agregar desde tus comprobantes), Consultas y sus consultas nuevas (Libro IVA, Constatar un comprobante recibido y Categorías del monotributo), Certificados de ARCA, Acceso directo en el escritorio y Datos locales en Configuración, y, al elegir sobre qué comprobante va una nota, los tipos con opciones nuevas y esas opciones adentro (las notas sobre otras notas, las de exportación E y los recibos A y B). Configuración también lo lleva mientras tenga alguna opción nueva adentro. La marca se va sola dos versiones menores después de la que trajo la opción.
+**Opciones nuevas.** Lo que se sumó en las últimas versiones lleva `(nuevo)` al final, en color: Cargar un archivo, Emitir recibo (y adentro los recibos A y B), Clientes (y adentro Agregar desde tus comprobantes), Consultas y sus consultas nuevas (Comprobantes de un período, Libro IVA, Constatar un comprobante recibido y Categorías del monotributo), Certificados de ARCA, Acceso directo en el escritorio y Datos locales en Configuración, y, al elegir sobre qué comprobante va una nota, los tipos con opciones nuevas y esas opciones adentro (las notas sobre otras notas, las de exportación E y los recibos A y B). Configuración también lo lleva mientras tenga alguna opción nueva adentro. La marca se va sola dos versiones menores después de la que trajo la opción.
 
 **Listas largas.** Si una lista no entra en la pantalla, se desplaza con las flechas y avisa, en gris, cuántas opciones quedan arriba (`↑ 3 más`) y abajo (`↓ 12 más`). **← Volver** queda fijo debajo de la lista, separado por una línea en blanco: se llega bajando desde la última opción, y Esc hace lo mismo. Vale también para las listas que se filtran escribiendo, como la de monedas.
 
@@ -342,11 +342,12 @@ El asistente pregunta "¿Emitimos?" siempre, con un comprobante o con un lote: n
 
 ## Consultas
 
-Lo que el CLI consulta con `ultimos`, `consultar`, `padron`, `constatar`, `fce-obligado`, `monotributo`, `parametros` y `estado`, y el Libro IVA de `libro-iva`, sin escribir comandos. Un error de ARCA (por ejemplo, sin conexión) se muestra y vuelve a este menú.
+Lo que el CLI consulta con `ultimos`, `consultar`, `comprobantes`, `padron`, `constatar`, `fce-obligado`, `monotributo`, `parametros` y `estado`, y el Libro IVA de `libro-iva`, sin escribir comandos. Un error de ARCA (por ejemplo, sin conexión) se muestra y vuelve a este menú.
 
 | Opción                            | Qué hace                                                                                                                                                                                                                |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Mis comprobantes                  | Los últimos emitidos de cada tipo, o uno por número ([abajo](#mis-comprobantes))                                                                                                                                        |
+| Comprobantes de un período        | Los de un día, una semana, un mes, un año o entre dos fechas, con su total ([abajo](#comprobantes-de-un-período))                                                                                                       |
 | Libro IVA                         | Los dos archivos de ventas del Libro IVA Digital de un mes, como `arcli libro-iva` ([abajo](#libro-iva))                                                                                                                |
 | Datos de un CUIT                  | Pide el CUIT y muestra lo mismo que `arcli padron`. Después ofrece **Emitir una factura a este CUIT** y **Guardarlo como cliente** (o **Ver el cliente**, si ya está)                                                   |
 | Constatar un comprobante recibido | Si un comprobante que te dieron existe en ARCA y sus datos coinciden, como `arcli constatar` ([abajo](#constatar-un-comprobante-recibido))                                                                              |
@@ -359,6 +360,31 @@ Lo que el CLI consulta con `ultimos`, `consultar`, `padron`, `constatar`, `fce-o
 **Emitir una factura a este CUIT** arranca "Emitir factura" con el CUIT, el nombre, el domicilio y la condición frente al IVA del padrón ya cargados: no pregunta a quién le facturás y pasa directo al comprobante, el concepto y el monto. La condición IVA se pregunta solo si el padrón no la informa o no sirve para la letra elegida (por ejemplo, un responsable inscripto en una factura B). Volver desde el primer paso vuelve a la pregunta; al terminar, vuelve al menú principal.
 
 **Guardarlo como cliente** lo agrega a la agenda con lo que trajo el padrón (razón social, condición y domicilio, también en testing o con `consultarPadron` apagado), sin consultarlo de nuevo, y pregunta el alias y "¿Agregás más datos?", como [Agregar un cliente](#clientes). Después vuelve a la pregunta, que ya ofrece **Ver el cliente**.
+
+### Comprobantes de un período
+
+Lo mismo que `arcli comprobantes` ([Consultas](consultas.md#comprobantes-de-un-período)), de lo guardado en esta computadora. Pregunta **¿De qué período?**: Hoy, Ayer, Esta semana, Este mes (marcado), Mes anterior, Este año, Otro mes o Entre dos fechas. Las fechas y el mes se validan al escribirlos. Enseguida muestra la tabla, los totales y los avisos, con su comando equivalente (**c** lo copia). A diferencia del comando, los avisos no mandan a escribir nada: los números que faltan se traen desde acá.
+
+En **¿Y ahora?** podés:
+
+- **Filtrar** por tipo (también por su atajo, como `fce b`), punto de venta (uno con comprobantes en el período, o escrito) y cliente (guardado, o su CUIT, CUIL o DNI). Se combinan, y **Todos** saca cada uno.
+- **Exportar** a CSV o JSON en la carpeta que digas, como `comprobantes-2026-11-01-a-2026-11-30.csv`. Si ya existe, pregunta antes de reemplazarlo.
+- **Traer de ARCA los que faltan**, solo si pueden faltar números ([abajo](#traer-de-arca-los-que-faltan)).
+- **Cambiar el período**, conservando los filtros. **Esc** ahí vuelve al resultado que estaba.
+
+**Esc** vuelve un paso, y en **¿Y ahora?**, a Consultas. Sin nada guardado en el período, lo explica y ofrece cambiarlo. No emite nada.
+
+#### Traer de ARCA los que faltan
+
+Dice cuántos va a pedir como mucho (si no sabe hasta cuál, primero le pregunta a ARCA el último), muestra cuántos van y al terminar vuelve a mostrar el período, con lo que no salió debajo. Se frena al salir del período, así que suele pedir menos. Uno que resulta ser de otro período se guarda y no suma en este.
+
+- **El principio del período** se busca hacia atrás desde el primero: para en uno de una fecha anterior al período (en la E, de al menos 10 días antes), en el que ya está guardado, en el número 1 o en uno que ARCA no tiene. Lo mismo cuando no hay nada guardado hasta el período y solo se sabe de uno posterior o del último número. Cada 50 pedidos, entre todos los tipos y puntos de venta, pregunta si seguir.
+- **El resto** se pide en orden y para en el primero de una fecha posterior al período (en la E, de al menos 10 días después). Si para eso hay más de 50, pregunta antes.
+- **Se guarda de a pocos**: con `Ctrl+C` queda lo ya guardado.
+- **Si ARCA rechaza un tipo y punto de venta** (dado de baja, o un número que siempre contesta con error), lo saltea, sigue con los demás y lo nombra con su motivo.
+- **Si no se llega a ARCA o el certificado no está autorizado**, deja ese servicio (exportación o facturación local), sigue con el otro y dice cuáles no pidió y cuántos se llegaron a guardar.
+- **Si la base de esta computadora no deja guardar**, frena sin pedirle nada más a ARCA y lo dice.
+- **Los que no tienen CAE** (autorizados con CAEA), o sin el tipo de autorización, no se guardan: avisa cuáles son, y van a seguir figurando como faltantes. Uno que ARCA no tiene no frena a los demás.
 
 ### Libro IVA
 

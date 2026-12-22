@@ -30,7 +30,7 @@ arcli comprobantes --desde 1/10/2026 --hasta 15/11/2026 --cliente acme
 arcli comprobantes --periodo 2026 --exportar 2026.csv  # para abrirlo en Excel
 ```
 
-Muestra los comprobantes de esos días, cuántos son y el total de cada moneda, sin pasar nada a pesos. Las notas de crédito restan. El tipo, `--pv` y `--cliente` se combinan; sin `--pv` entran todos los puntos de venta, no solo el de la config. Por ahora está solo como comando: en el asistente todavía no está.
+Muestra los comprobantes de esos días, cuántos son y el total de cada moneda, sin pasar nada a pesos. Las notas de crédito restan. El tipo, `--pv` y `--cliente` se combinan; sin `--pv` entran todos los puntos de venta, no solo el de la config. En el asistente es [Consultas → Comprobantes de un período](modo-interactivo.md#comprobantes-de-un-período), que además trae de ARCA los que faltan.
 
 **Son los guardados en esta computadora.** No va a ARCA ni necesita el certificado: ve lo que emitiste con ARCLI y lo que trajiste con `arcli ultimos` o `arcli consultar`. Un tipo o punto de venta que nunca usaste con ARCLI no aparece.
 
