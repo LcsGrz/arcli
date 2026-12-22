@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 
-# Un push nuevo corta la corrida anterior del mismo PR, y pasarlo a listo también: lo que falta lo corre `CI`.
+# Un push nuevo corta la corrida anterior del mismo PR, y pasarlo a listo también: desde ahí corre `CI`.
 concurrency:
   group: borrador-${{ github.event.pull_request.number }}
   cancel-in-progress: true
