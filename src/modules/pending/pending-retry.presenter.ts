@@ -2,7 +2,7 @@ import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { upperFirst } from '../../lib/text/title-case';
+import { lowerFirst, upperFirst } from '../../lib/text/title-case';
 import { attentionPanel, batchOutcomeMark, noticePanel, sheetPanel } from '../../ui/components';
 import { bold, codeSpans, panelContentWidth, uiSymbol, wrapPlainText } from '../../ui/primitives';
 import { formatArcaMessages, formatMoneyLabel } from '../billing/billing.labels';
@@ -36,6 +36,7 @@ import {
   MAY_BE_THIS,
   orNull,
   rejectionText,
+  repetitionText,
   retryCommand,
   saleLabel,
   saleLine,
@@ -130,7 +131,9 @@ export function formatRetryConfirmationAsText(
     ...(otherSale?.hallazgo
       ? [
           '',
-          `En su número, ARCA tiene un comprobante ${findingText(otherSale.hallazgo)}. Este va como otra venta, con un número nuevo.`,
+          repetitionText(otherSale)
+            ? `${repetitionText(otherSale)}. Este va como otra venta.`
+            : `En su número, ARCA tiene un comprobante ${findingText(otherSale.hallazgo)}. Este va como otra venta, con un número nuevo.`,
         ]
       : []),
   ]);
@@ -147,8 +150,32 @@ export function formatRetryDatesAsText({ accepted, pendings }: RetryDateQuestion
 /** Una fecha escrita que ARCA no acepta. */
 export const notAcceptedDateText = (accepted: AcceptedDates) => `ARCA acepta ${datesText(accepted)}.`;
 
+/** La venta igual que hay que resolver antes: cuál es y cómo. */
+function waitingText(
+  pending: StoredPending,
+  other: StoredPending,
+  environment: ArcliEnvironment,
+  surface: Surface,
+): string {
+  const name = lowerFirst(voucherLabel(other));
+
+  // No está en la lista hasta que se sabe si se cortó.
+  if (other.estado === 'enviando') {
+    return `Una venta igual, que puede ser la misma, se está enviando: ${name}. Sigue pendiente: probá de nuevo en unos minutos.`;
+  }
+
+  const found =
+    other.creadoEl > pending.creadoEl
+      ? 'Después de cargarlo se cargó una venta igual, que puede ser la misma y sigue pendiente'
+      : 'Cuando lo cargaste había una venta igual, que puede ser la misma y sigue pendiente';
+
+  return `${found}: ${name}. Primero resolvé esa${
+    surface === 'asistente' ? `: elegila ${IN_ASSISTANT_PENDINGS}` : ` con ${retryCommand(environment, shortId(other))}`
+  }.`;
+}
+
 function notEmittedText(
-  { accepted, cause, failure, pending, reason }: NotEmitted,
+  { accepted, cause, failure, pending, reason, waitsFor }: NotEmitted,
   environment: ArcliEnvironment,
   surface: Surface,
 ): string {
@@ -167,12 +194,18 @@ function notEmittedText(
       return `${label}: no se mandó${causeText(cause)}, sigue pendiente.`;
     case 'distinto-del-enviado':
       return `${label}: no se mandó, porque con los datos de ahora quedaría con otro receptor o total que el que ya se había enviado. Sigue pendiente: si lo querés emitir distinto, primero ${inAssistant ? `${choose} y "Descartarlo"` : `descartalo con ${discardCommand(environment, id)}`}.`;
-    case 'dudoso':
-      return `${label}: no se mandó. ${MAY_BE_THIS}${pending.hallazgo ? `: ${findingText(pending.hallazgo)}` : ''}. Comparalo con el tuyo: ${
-        inAssistant
-          ? `${choose}: si es el mismo, ya está emitido y lo sacás de la lista con "Descartarlo". Si es otra venta, elegí "Es otra venta, emitirla".`
-          : `si es el mismo, ya está emitido y lo sacás de la lista con ${discardCommand(environment, id)}. Si es otra venta, emitilo con ${retryCommand(environment, id, '--es-otra-venta')}.`
-      }`;
+    case 'dudoso': {
+      const found =
+        repetitionText(pending) ?? `${MAY_BE_THIS}${pending.hallazgo ? `: ${findingText(pending.hallazgo)}` : ''}`;
+      const discard = inAssistant ? '"Descartarlo"' : discardCommand(environment, id);
+      const emit = inAssistant
+        ? 'elegí "Es otra venta, emitirla"'
+        : `emitilo con ${retryCommand(environment, id, '--es-otra-venta')}`;
+
+      return `${label}: no se mandó. ${found}. ${
+        inAssistant ? `Comparalo con el tuyo y ${choose}. Si` : 'Comparalo con el tuyo: si'
+      } es el mismo, ya está emitido y lo sacás de la lista con ${discard}. Si es otra venta, ${emit}.`;
+    }
     case 'entrada-invalida':
       return `${label}: no se mandó, porque los datos cargados ya no son válidos${causeText(cause)}. Sigue pendiente: ${inAssistant ? `${choose}, "Descartarlo",` : `descartalo con ${discardCommand(environment, id)}`} y emitilo de nuevo corregido.`;
     case 'fecha':
@@ -186,7 +219,11 @@ function notEmittedText(
     case 'otro-arcli-lo-emite':
       return `${label}: no se mandó, porque lo está emitiendo otro ARCLI. Mirá cómo quedó ${inAssistant ? IN_ASSISTANT_PENDINGS : `con ${listCommand(environment)}`}.`;
     case 'otro-sin-confirmar':
-      return `${label}: no se mandó, porque uno anterior de su tipo y punto de venta quedó en duda. Sigue pendiente: primero hay que saber qué pasó con ese.`;
+      return `${label}: no se mandó${
+        waitsFor
+          ? `. ${waitingText(pending, waitsFor, environment, surface)}`
+          : ', porque uno anterior de su tipo y punto de venta quedó en duda. Sigue pendiente: primero hay que saber qué pasó con ese.'
+      }`;
     case 'rechazado':
       return `${label}: ARCA lo rechazó${rejectionText(pending)}, así que no está emitido. Quedó para revisar: ${
         inAssistant

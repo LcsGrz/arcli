@@ -369,7 +369,10 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
     void family.emit({ clock, onReceived: () => new Promise<void>(() => undefined), pending });
     await vi.waitFor(async () => expect(await states(pending)).toEqual(['enviando']));
 
-    const { outcome, queried } = await cut(family, ['propio'], { pending });
+    // Las dos pasaron antes de que la otra estuviera en la cola: si no, esta frena por la igual (repeated-sale.test.ts).
+    const { outcome, queried } = await cut(family, ['propio'], {
+      pending: { ...pending, findAlike: async () => [] },
+    });
 
     expect(queried).not.toEqual([]);
     expect(errorOf(outcome)).toMatchObject({ code: 'EMISSION_UNCERTAIN' });

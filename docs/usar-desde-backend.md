@@ -93,9 +93,11 @@ ARCLI_CONFIG_DIR=/srv/arcli/20123456786 arcli consultar fc 42 --pv 3 --testing -
 
 La Factura E y sus notas se verifican igual y, si hay que reintentar, van con el mismo `--numero` e `--id-solicitud` que traen `detalles` y `sugerencia` (sin `--id-solicitud` si `causa` dice que ARCA contestó con otro comprobante o con uno que ya había autorizado). En un lote cortado, el error es `BATCH_EMISSION_ERROR`, con el que hay que verificar en `detalles.sinConfirmar` ([lotes](input-output.md#validación-y-errores-del-lote)).
 
+**Si `detalles` trae `cae`,** esta vez no se mandó nada: una venta igual (tipo, punto de venta, receptor, total y moneda) había quedado sin confirmar y ya está emitida, con ese número y ese CAE. Si es la misma, guardá esos datos y no la repitas. Si es otra venta (el mismo cliente compró dos veces lo mismo), corré el comando de nuevo: no vuelve a frenar por esa. Para saberlo, guardá en tu sistema qué venta quedó sin confirmar y su `pendiente`: es el mismo id que vuelve acá. En un lote no se manda ninguno y van en `detalles.ventasIguales` ([detalle](input-output.md#una-venta-igual-que-ya-está-emitida)).
+
 ## Ejemplos
 
-Los tres hacen lo mismo: escriben el comprobante en un archivo temporal, toman el candado del CUIT y punto de venta, corren `arcli` y, con `EMISSION_UNCERTAIN`, verifican con `ultimos` antes de devolver. Buscan solo por número, porque con el candado nadie más lo usa: si en ese punto de venta también factura algo que no toma el candado, sumá la comparación de receptor y total. Tal como están, previsualizan en testing: para emitir, cambiá `MODO` a `--emitir`, y para producción, `ENTORNO`. Buscan la config en `/srv/arcli/<CUIT>`; para probarlos en otra carpeta, `ARCLI_CARPETAS` (es de los ejemplos, no de ARCLI).
+Los tres hacen lo mismo: escriben el comprobante en un archivo temporal, toman el candado del CUIT y punto de venta, corren `arcli` y, con `EMISSION_UNCERTAIN`, verifican con `ultimos` antes de devolver. Buscan solo por número, porque con el candado nadie más lo usa: si en ese punto de venta también factura algo que no toma el candado, sumá la comparación de receptor y total. Si una venta igual ya estaba emitida (`detalles.cae`), cortan con ese error, que trae su número y su CAE: decidí vos si es la misma. Tal como están, previsualizan en testing: para emitir, cambiá `MODO` a `--emitir`, y para producción, `ENTORNO`. Buscan la config en `/srv/arcli/<CUIT>`; para probarlos en otra carpeta, `ARCLI_CARPETAS` (es de los ejemplos, no de ARCLI).
 
 En Windows, el ejecutable que instala npm es `arcli.cmd`, y Python no tiene `fcntl`: usá un candado de tu base de datos.
 
@@ -137,7 +139,7 @@ def facturar(cuit, atajo, comprobante):
 
         if codigo in (0, 2) and resultado:
             return resultado  # 2: rechazado, con los motivos en "errores"
-        if error and error["codigo"] == "EMISSION_UNCERTAIN":
+        if error and error["codigo"] == "EMISSION_UNCERTAIN" and "cae" not in error["detalles"]:
             d = error["detalles"]
             codigo, lista, _ = arcli(carpeta, "ultimos", atajo, "--pv", str(d["puntoVenta"]), "--cantidad", "5")
             if codigo != 0:
@@ -201,7 +203,7 @@ function facturar(string $cuit, string $atajo, array $comprobante): array
         if (in_array($codigo, [0, 2], true) && $resultado) {
             return $resultado; // 2: rechazado, con los motivos en "errores"
         }
-        if (($error['codigo'] ?? null) === 'EMISSION_UNCERTAIN') {
+        if (($error['codigo'] ?? null) === 'EMISSION_UNCERTAIN' && !isset($error['detalles']['cae'])) {
             $d = $error['detalles'];
             [$codigo, $lista] = arcli($carpeta, ['ultimos', $atajo, '--pv', (string) $d['puntoVenta'], '--cantidad', '5']);
             if ($codigo !== 0) {
@@ -284,7 +286,7 @@ async function emitirYVerificar(carpeta, atajo, comprobante) {
   );
 
   if ((codigo === 0 || codigo === 2) && resultado) return resultado; // 2: rechazado, con los motivos en "errores"
-  if (error?.codigo === 'EMISSION_UNCERTAIN') {
+  if (error?.codigo === 'EMISSION_UNCERTAIN' && !error.detalles.cae) {
     const d = error.detalles;
     const pv = String(d.puntoVenta);
     const [codigoLista, lista] = await arcli(carpeta, ['ultimos', atajo, '--pv', pv, '--cantidad', '5']);

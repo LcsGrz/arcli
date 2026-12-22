@@ -56,6 +56,7 @@ const EVENTS: Readonly<Record<EventName, PendingEvent>> = {
   'numero-de-otro': { hallazgo: FINDING, hecho: 'numero-de-otro' },
   'numero-libre': { hecho: 'numero-libre' },
   rechazado: { error: ERROR, hecho: 'rechazado' },
+  repetida: { hallazgo: { ...FINDING, numero: 45 }, hecho: 'repetida' },
   'sin-respuesta': { error: TIMEOUT, hecho: 'sin-respuesta' },
 };
 
@@ -275,6 +276,7 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
         'numero-libre': 'sin-confirmar',
       },
       'sin-confirmar (verificado)': {
+        repetida: 'a-revisar',
         descartado: 'descartado',
         dudoso: 'a-revisar',
         emitido: 'emitido',
@@ -282,7 +284,7 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
         'numero-de-otro': 'sin-enviar',
         'numero-libre': 'sin-confirmar',
       },
-      'sin-enviar': { descartado: 'descartado' },
+      'sin-enviar': { descartado: 'descartado', repetida: 'a-revisar' },
     };
 
     it.each(
@@ -916,7 +918,69 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
     });
   });
 
+  describe('findAlike', () => {
+    const KEY = { moneda: 'PES', puntoVenta: 2, tipo: 11, totalCentavos: 123_435 };
+
+    it('trae los de esa venta en cualquier estado, del más viejo al más nuevo, y ningún otro', async () => {
+      const { advance, apply, store, unconfirmed } = setup();
+      const next = async (make: () => Promise<StoredPending>) => {
+        advance(1);
+
+        return make();
+      };
+      const issued = await next(async () => apply(await store.create(emissionPending()), EVENTS.emitido));
+      const open = await next(() => unconfirmed());
+      const sending = await next(() => store.create(emissionPending()));
+
+      await next(() => store.create(emissionPending(billingRequest({ ImpTotal: 1234.36 }))));
+      await next(() => store.create({ ...emissionPending(billingRequest({ PtoVta: 5 })), puntoVenta: 5 }));
+      await next(() => store.create(exportPending()));
+
+      const found = await store.findAlike([KEY, { ...KEY, tipo: 6 }]);
+
+      expect(found.map(({ estado, id }) => [id, estado])).toEqual([
+        [issued.id, 'emitido'],
+        [open.id, 'sin-confirmar'],
+        [sending.id, 'enviando'],
+      ]);
+      await expect(store.findAlike([])).resolves.toEqual([]);
+    });
+
+    it('un envío vencido se lee sin confirmar, y uno vaciado no está', async () => {
+      const { advance, apply, store } = setup();
+
+      await apply(await store.create(emissionPending()), EVENTS.emitido);
+      advance(30 * DAY);
+      await expect(store.emptyClosed()).resolves.toBe(1);
+
+      const cut = await store.create(emissionPending());
+
+      advance(6 * MINUTE);
+      await expect(store.findAlike([KEY])).resolves.toMatchObject([{ estado: 'sin-confirmar', id: cut.id }]);
+    });
+  });
+
   describe('emptyClosed', () => {
+    it('espera si hay uno sin mandar que puede ser la misma venta', async () => {
+      const { advance, apply, store } = setup();
+      const other = await verifiedAsOther();
+      const issued = await apply(await store.create(emissionPending()), EVENTS.emitido);
+
+      advance(31 * DAY);
+      await expect(store.emptyClosed()).resolves.toBe(0);
+      await expect(store.find(issued.id)).resolves.toEqual(issued);
+
+      await apply(other, EVENTS.descartado);
+      await expect(store.emptyClosed()).resolves.toBe(1);
+
+      /** Lo que hay en su número es de otro: soltó el número y quedó sin enviar. */
+      async function verifiedAsOther() {
+        const sent = await store.create(emissionPending(billingRequest({ CbteDesde: 40, CbteHasta: 40 })));
+
+        return apply(await apply(sent, EVENTS['sin-respuesta']), EVENTS['numero-de-otro']);
+      }
+    });
+
     it('a los 30 días vacía los datos del cerrado y deja qué comprobante era', async () => {
       const { advance, apply, store, unconfirmed } = setup();
       const { id } = await apply(await unconfirmed(), EVENTS.emitido);

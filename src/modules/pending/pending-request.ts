@@ -2,9 +2,11 @@ import { createHash } from 'node:crypto';
 
 import { InputValidationError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
+import type { UnnumberedVoucherRequest } from '../billing/voucher-request';
+import type { ExportVoucherPayload } from '../export/export.types';
 import { isoDate, toCents, withoutCredentials } from '../vouchers/voucher-record.values';
 
-import type { PendingRequest, StoredPending } from './pending-store';
+import type { PendingRequest, SaleKey, StoredPending } from './pending-store';
 
 /** Lo que un pendiente guarda de su solicitud: qué comprobante es, lo que se lista y la huella. */
 type RequestData = Pick<
@@ -12,12 +14,14 @@ type RequestData = Pick<
   'fecha' | 'huella' | 'idSolicitud' | 'moneda' | 'numero' | 'receptor' | 'solicitud' | 'totalCentavos'
 >;
 
-/** Los campos de una solicitud que dicen qué venta es: no cambian al reintentarla. */
-function saleOf(request: PendingRequest): readonly unknown[] {
+/** Una venta, con número o sin él: lo que se está por mandar de A, B, C y FCE todavía no lo tiene. */
+export type SaleRequest = ExportVoucherPayload | UnnumberedVoucherRequest;
+
+/** Los campos de una solicitud que dicen qué venta es, sin su número: no cambian al reintentarla. */
+function saleOf(request: SaleRequest): readonly unknown[] {
   return 'CbteTipo' in request
-    ? [request.CbteDesde, request.DocTipo, request.DocNro, toCents(request.ImpTotal), request.MonId]
+    ? [request.DocTipo, request.DocNro, toCents(request.ImpTotal), request.MonId]
     : [
-        request.Cbte_nro,
         request.Cliente,
         request.Dst_cmp,
         request.Cuit_pais_cliente,
@@ -32,8 +36,41 @@ function saleOf(request: PendingRequest): readonly unknown[] {
  * de la E: si otra ya lo usó hace falta uno nuevo, y del duplicado protege el número.
  */
 export function isSameSale(a: PendingRequest, b: PendingRequest): boolean {
-  return JSON.stringify(saleOf(a)) === JSON.stringify(saleOf(b));
+  return numberOf(a) === numberOf(b) && hasSameContent(a, b);
 }
+
+const numberOf = (request: PendingRequest) => ('CbteTipo' in request ? request.CbteDesde : request.Cbte_nro);
+
+const hasSameContent = (a: SaleRequest, b: SaleRequest) => JSON.stringify(saleOf(a)) === JSON.stringify(saleOf(b));
+
+/** Lo que se busca en la cola para encontrar las ventas iguales a una (`PendingStore.findAlike`). */
+export function saleKeyOf(request: SaleRequest): SaleKey {
+  return 'CbteTipo' in request
+    ? {
+        moneda: request.MonId,
+        puntoVenta: request.PtoVta,
+        tipo: request.CbteTipo,
+        totalCentavos: toCents(request.ImpTotal),
+      }
+    : {
+        moneda: request.Moneda_Id,
+        puntoVenta: request.Punto_vta,
+        tipo: request.Cbte_Tipo,
+        totalCentavos: toCents(request.Imp_total),
+      };
+}
+
+/** La clave en un texto, para comparar dos. La arma igual el SQL de pending-rows.ts. */
+export const saleKeyText = ({ moneda, puntoVenta, tipo, totalCentavos }: SaleKey): string =>
+  `${tipo}/${puntoVenta}/${moneda}/${totalCentavos}`;
+
+/**
+ * Si dos solicitudes son una venta igual: el mismo tipo, punto de venta, receptor, total y moneda, con cualquier número,
+ * fecha y concepto. Es la única regla: la usan el freno al repetir una venta (repeated-sale.ts) y el reintento, que no
+ * manda una vieja que ya se repitió. Puede ser la misma venta cargada otra vez, u otra: eso lo dice la persona.
+ */
+export const isEqualSale = (a: SaleRequest, b: SaleRequest): boolean =>
+  saleKeyText(saleKeyOf(a)) === saleKeyText(saleKeyOf(b)) && hasSameContent(a, b);
 
 /** Los campos que cambian al mandar la misma venta con otro número: no entran en la huella. */
 const NUMBER_FIELDS = new Set(['CbteDesde', 'CbteHasta', 'Cbte_nro', 'Id']);

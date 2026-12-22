@@ -455,7 +455,7 @@ describe('la fecha', () => {
 
   it.each(SERVICES)('$name: la misma del último autorizado sirve', async (sale) => {
     const pending = await unsent(sale);
-    const later = await unconfirmed(sale);
+    const later = await unconfirmed(sale, { montoTotal: 2000 });
 
     sellElsewhere(later.solicitud!, { ...OTHER_SALE, CbteFch: '20261117', Fecha_cbte: '20261117' });
     nextDay();
@@ -477,7 +477,7 @@ describe('la fecha', () => {
   });
 
   it('se pregunta una vez por tipo y punto de venta, con todos los suyos', async () => {
-    const invoices = [await unconfirmed(saleOf('fc')), await unsent(saleOf('fc'))];
+    const invoices = [await unconfirmed(saleOf('fc')), await unsent(saleOf('fc'), { montoTotal: 2000 })];
     const exported = await unconfirmed(saleOf('fe'));
     const chooseDate = vi.fn<NonNullable<RetryOptions['chooseDate']>>().mockResolvedValue(NEW_DATE);
 

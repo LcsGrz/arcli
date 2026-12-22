@@ -15,6 +15,7 @@ import { type ArcaServer, startArcaServer } from '../../../testing/arca-server';
 import { type PendingRow, readPendingRows } from '../../../testing/pending-database';
 import { removeFolder } from '../../../testing/remove-folder';
 import { findSavedByCae } from '../../../testing/voucher-record-stores';
+import type { EmissionOutcome } from '../../billing/billing.batch-run';
 import { billingDefaultsFromConfig } from '../../billing/billing.defaults';
 import { emitBilling, planBillingEmission } from '../../billing/billing.emission';
 import { resolveBillingInputPlan } from '../../billing/billing.input-plan';
@@ -26,7 +27,7 @@ import type { EmissionInterruption } from '../../billing/emission-interruption';
 import { isFceInvoice, isNote, VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
 import type { VoucherRequest } from '../../billing/voucher-request';
 import { arcliConfigSchema } from '../../config/config.schemas';
-import { emitExport, previewExport } from '../../export/export.emission';
+import { emitExport, type EmitExportOptions, previewExport } from '../../export/export.emission';
 import { resolveExportInput } from '../../export/export.input';
 import type { ExportJsonInput } from '../../export/export.json-input';
 import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind, isExportNote } from '../../export/export.kinds';
@@ -279,8 +280,11 @@ export async function unsent(sale: Sale, changes: BillingChanges = {}): Promise<
 }
 
 /** La emite por primera vez, como un comando: el número se pide al emitir y la fila se crea antes de mandar. */
-export async function emitFirst(sale: Sale, interruption: EmissionInterruption = {}): Promise<void> {
-  const common = { ...interruption, clock, pending: queue(), records: vouchers() };
+export async function emitFirst(
+  sale: Sale,
+  changes: EmissionInterruption & Pick<EmitExportOptions, 'pending' | 'seenSales'> = {},
+): Promise<EmissionOutcome<unknown>> {
+  const common = { clock, pending: queue(), records: vouchers(), ...changes };
 
   if (sale.servicio === 'wsfe') {
     const plan = resolveBillingInputPlan({
@@ -292,7 +296,7 @@ export async function emitFirst(sale: Sale, interruption: EmissionInterruption =
     });
     const items = planBillingEmission(await previewBilling({ clock, gateways, plan, runtime }));
 
-    await emitBilling({
+    return emitBilling({
       ...common,
       gateway: gateways.billing,
       history: gateways.history,
@@ -300,19 +304,61 @@ export async function emitFirst(sale: Sale, interruption: EmissionInterruption =
       runtime,
       scope: plan,
     });
-  } else {
-    const gateway = gateways.exportation;
-    const { input } = resolveExportInput({
-      emitterCuit: Number(CUIT),
-      file: sale.entrada,
-      flags: { emitir: true },
-      now: clock.now(),
-      voucherKind: sale.kind,
-    });
-    const preview = await previewExport({ clock, gateway, input, runtime });
-
-    await emitExport({ ...common, ...preview, gateway, history: gateway, input, runtime });
   }
+
+  const gateway = gateways.exportation;
+  const { input } = resolveExportInput({
+    emitterCuit: Number(CUIT),
+    file: sale.entrada,
+    flags: { emitir: true },
+    now: clock.now(),
+    voucherKind: sale.kind,
+  });
+  const preview = await previewExport({ clock, gateway, input, runtime });
+
+  return emitExport({ ...common, ...preview, gateway, history: gateway, input, runtime });
+}
+
+/** Un lote de facturas C de esos totales. `beforeNumber`, antes de pedir cada número (desde 1). */
+export async function emitBatchOf(
+  totals: readonly number[],
+  {
+    beforeNumber,
+    ...changes
+  }: Pick<EmissionInterruption, 'shouldStop'> & {
+    readonly beforeNumber?: (call: number) => Promise<void> | void;
+    readonly pending?: PendingStore;
+  } = {},
+): Promise<EmissionOutcome<unknown>> {
+  const { entrada, kind } = saleOf('fc') as Extract<Sale, { servicio: 'wsfe' }>;
+  const plan = resolveBillingInputPlan({
+    defaults: billingDefaultsFromConfig(config),
+    flags: { emitir: true },
+    now: clock.now(),
+    shortcut: kind.shortcut,
+    source: totals.map((montoTotal) => ({ ...entrada, montoTotal })),
+  });
+  let calls = 0;
+
+  return emitBilling({
+    clock,
+    gateway: {
+      createVoucher: (request) => gateways.billing.createVoucher(request),
+      async getNextVoucherNumber(...args) {
+        calls += 1;
+        await beforeNumber?.(calls);
+
+        return gateways.billing.getNextVoucherNumber(...args);
+      },
+    },
+    history: gateways.history,
+    items: planBillingEmission(await previewBilling({ clock, gateways, plan, runtime })),
+    pending: queue(),
+    records: vouchers(),
+    runtime,
+    scope: plan,
+    ...changes,
+  });
 }
 
 /** Los dos puntos de partida de un reintento. */

@@ -1,31 +1,27 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { BACK } from '../../../modules/interactive/wizard';
 import { readPendingRows } from '../../../testing/pending-database';
 import { stripAnsi } from '../../../ui';
 import { PROFILE_CUIT } from '../../__tests__/arca-profile.fixture';
-import { answerAssociated, CLIENT_CUIT, sdk } from '../../__tests__/clock.fixture';
+import { sdk } from '../../__tests__/clock.fixture';
 import { dataDirectory } from '../../data-directory';
 import { runInteractiveMode } from '../interactive-mode';
 
-import {
-  EMIT,
-  expectFinished,
-  FA_STEPS,
-  FC_STEPS,
-  FE_STEPS,
-  NO_OPTIONALS,
-  NOTE_E_STEPS,
-  over,
-  runAssistant,
-  TO_INVOICE,
-  useOnePathFixture,
-} from './one-path.fixture';
+import { EMIT, expectFinished, runAssistant, useOnePathFixture } from './one-path.fixture';
 import { ctrlC, type Steps } from './one-path.prompts';
+import {
+  BATCH_FILE,
+  EXIT,
+  fileSteps,
+  FLOWS,
+  hangsUp,
+  inputFile,
+  MENU,
+  type Outage,
+  useInputFiles,
+  WITHOUT_NUMBER,
+} from './pending-flows.fixture';
 import type { ScriptedAnswer } from './script';
 
 /**
@@ -51,56 +47,11 @@ vi.mock('../batch-review', () => ({
 
 const profile = useOnePathFixture();
 
-const MENU = /Qué querés hacer/;
+useInputFiles();
+
 const LEAVE_ONE = /^¿Lo dejamos pendiente\?$/;
 const LEAVE_TWO = /^¿Dejamos pendientes los 2 que faltan\?$/;
-const EXIT: Steps[number] = [MENU, 'Salir'];
 const YES: Steps[number] = [LEAVE_ONE, 'Sí, dejarlo pendiente'];
-const CBU = '0110599520000012345678';
-const BATCH_FILE = fileURLToPath(new URL('../../../../ejemplos/lote-facturas.json', import.meta.url));
-
-let directory = '';
-
-beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), 'arcli-asistente-'));
-});
-
-afterEach(() => {
-  rmSync(directory, { force: true, recursive: true });
-});
-
-function inputFile(content: unknown): string {
-  const path = join(directory, 'entrada.json');
-
-  writeFileSync(path, JSON.stringify(content), 'utf8');
-
-  return path;
-}
-
-const fileSteps = (path: string): Steps => [
-  [MENU, 'Cargar un archivo'],
-  [/Qué comprobante querés emitir/, 'Facturas'],
-  [/Qué factura/, 'Factura C'],
-  [/archivo/, path],
-];
-
-/** ARCA deja de contestar cuando el asistente llega a esa pregunta: antes contesta, y el flujo arma el comprobante. */
-interface Outage {
-  readonly at: RegExp;
-  readonly stop: () => void;
-}
-
-const hangsUp = async (): Promise<never> => {
-  throw new Error('socket hang up');
-};
-/** A, B y C: el último número se pide después de "¿Emitimos?". */
-const WITHOUT_NUMBER: Outage = { at: /Emitimos/, stop: () => sdk.wsfe.getLastVoucher.mockImplementation(hangsUp) };
-/** La E lo pide en la vista previa. */
-const WITHOUT_EXPORT_NUMBER: Outage = {
-  at: /Agregamos/,
-  stop: () => sdk.wsfex.getLastCmp.mockImplementation(hangsUp),
-};
-
 const rows = () => readPendingRows({ cuit: PROFILE_CUIT, dataDirectory: dataDirectory() });
 
 /** Corre el menú con esas preguntas; `interruptAt`, la que se corta con Ctrl+C. */
@@ -130,146 +81,6 @@ async function runMenu(
 
   return { ...run, questions, text };
 }
-
-interface Flow {
-  readonly atajo: string;
-  readonly entrada: Record<string, unknown>;
-  readonly outage: Outage;
-  readonly prepare?: () => void;
-  readonly steps: () => Steps;
-}
-
-const FLOWS: ReadonlyArray<readonly [string, Flow]> = [
-  [
-    'Factura C',
-    {
-      atajo: 'fc',
-      entrada: { concepto: 'servicios', montoTotal: 1000 },
-      outage: WITHOUT_NUMBER,
-      steps: () => [[MENU, 'Emitir factura'], ...FC_STEPS, EMIT],
-    },
-  ],
-  [
-    'FCE A',
-    {
-      atajo: 'fcea',
-      entrada: { cbu: CBU, montoTotal: 5_000_000, numeroDocumento: CLIENT_CUIT },
-      outage: WITHOUT_NUMBER,
-      steps: () => [
-        [MENU, 'Emitir factura'],
-        [/comprobante/, 'Factura de crédito electrónica A'],
-        ...FA_STEPS.slice(1, 5),
-        [/Monto total/, '5000000'],
-        [/^CBU/, CBU],
-        [/Alias del CBU/, ''],
-        NO_OPTIONALS,
-        EMIT,
-      ],
-    },
-  ],
-  [
-    'Recibo C',
-    {
-      atajo: 'rc',
-      entrada: { montoTotal: 1000 },
-      outage: WITHOUT_NUMBER,
-      steps: () => [
-        [MENU, 'Emitir recibo'],
-        [/Qué recibo/, 'Recibo C'],
-        [/A quién le hacés el recibo/, 'Consumidor final'],
-        [/Qué estás cobrando/, 'Servicios'],
-        [/Monto total/, '1000'],
-        NO_OPTIONALS,
-        EMIT,
-      ],
-    },
-  ],
-  [
-    'Nota de crédito C',
-    {
-      atajo: 'ncc',
-      entrada: { comprobanteAsociado: { numero: 41, puntoVenta: 3 }, montoTotal: 5000 },
-      outage: WITHOUT_NUMBER,
-      steps: () => [
-        [MENU, 'Emitir nota de crédito'],
-        ...over('Factura C', TO_INVOICE),
-        [/Total o parcial/, 'Anular el total'],
-        NO_OPTIONALS,
-        EMIT,
-      ],
-    },
-  ],
-  [
-    'Nota de débito C',
-    {
-      atajo: 'ndc',
-      entrada: { comprobanteAsociado: { numero: 41, puntoVenta: 3 }, montoTotal: 100 },
-      outage: WITHOUT_NUMBER,
-      steps: () => [
-        [MENU, 'Emitir nota de débito'],
-        ...over('Factura C', TO_INVOICE),
-        [/Monto de la nota de débito/, '100'],
-        NO_OPTIONALS,
-        EMIT,
-      ],
-    },
-  ],
-  [
-    'Repetir una factura C',
-    {
-      atajo: 'fc',
-      entrada: { montoTotal: 5000 },
-      outage: WITHOUT_NUMBER,
-      prepare: () => answerAssociated(),
-      steps: () => [
-        [MENU, 'Repetir un comprobante'],
-        [/Qué comprobante querés repetir/, 'Factura C'],
-        [/Cuál repetimos/, '00003-00000041'],
-        [/Mismo monto/, 'Sí'],
-        [/Período del servicio/, 'Un solo día'],
-        NO_OPTIONALS,
-        EMIT,
-      ],
-    },
-  ],
-  [
-    'Cargar un archivo con uno solo',
-    {
-      atajo: 'fc',
-      entrada: { montoTotal: 1500 },
-      outage: WITHOUT_NUMBER,
-      steps: () => [
-        ...fileSteps(
-          inputFile({
-            concepto: 'servicios',
-            ivaReceptor: 'consumidor-final',
-            montoTotal: 1500,
-            tipoDocumento: 'consumidor-final',
-          }),
-        ),
-        EMIT,
-      ],
-    },
-  ],
-  [
-    'Factura E, en la vista previa',
-    {
-      atajo: 'fe',
-      entrada: { paisDestino: expect.stringMatching(/^(212|ESTADOS UNIDOS)$/), receptorNombre: 'ACME LLC' },
-      outage: WITHOUT_EXPORT_NUMBER,
-      steps: () => [[MENU, 'Emitir factura'], ...FE_STEPS],
-    },
-  ],
-  [
-    'Nota de crédito E, en la vista previa',
-    {
-      atajo: 'nce',
-      entrada: { comprobanteAsociado: { numero: 1, puntoVenta: 3 } },
-      outage: WITHOUT_EXPORT_NUMBER,
-      steps: () => [[MENU, 'Emitir nota de crédito'], ...NOTE_E_STEPS],
-    },
-  ],
-];
 
 describe('ARCA deja de contestar antes de mandarlo', () => {
   it.each(FLOWS)('%s: pregunta, lo guarda y vuelve al menú', async (_name, flow) => {

@@ -2,6 +2,7 @@ import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
+import { lowerFirst } from '../../lib/text/title-case';
 import { attentionPanel, listingPanel, noticePanel } from '../../ui/components';
 import { bold, colorize, panelContentWidth, uiSymbol, wrapPlainText } from '../../ui/primitives';
 import { documentTypeFromCode } from '../billing/arca-codes';
@@ -22,6 +23,7 @@ import type { DiscardQuestion, DiscardResult, RequestedPending } from './pending
 import type { NumberSeen } from './pending-lookup';
 import type { PendingFindingInput, StoredPending } from './pending-store';
 import { waitText } from './pending-times';
+import { isRepeated } from './pending-transitions';
 import { UNIDENTIFIED_RECEIVER_NOTICE } from './pending-verification';
 
 /*
@@ -113,12 +115,34 @@ export function findingText({ cae, fecha, moneda, receptor, totalCentavos }: Pen
 
 export const MAY_BE_THIS = 'ARCA tiene en ese número un comprobante que puede ser este';
 
+/** La venta igual que ya se emitió, en uno que por eso quedó dudoso (`isRepeated`); si no, nada. */
+export function repetitionText(pending: StoredPending): string | undefined {
+  const { hallazgo, puntoVenta } = pending;
+
+  if (!hallazgo || !isRepeated(pending)) {
+    return undefined;
+  }
+
+  const issued = `el número ${formatVoucherNumber(puntoVenta, hallazgo.numero)}, ${findingText(hallazgo)}`;
+
+  return hallazgo.anterior
+    ? `Cuando lo cargaste había una venta igual pendiente, que puede ser la misma, y ya está emitida: ${issued}`
+    : `Después de cargarlo se emitió una venta igual, que puede ser la misma: ${issued}`;
+}
+
 /** ` (el texto de ARCA)`, que ya trae su código. */
 export const rejectionText = ({ error }: Pick<StoredPending, 'error'>) =>
   error ? ` (${error.texto.replace(/\.$/, '')})` : '';
 
 /** Qué pasó con uno de la lista y qué quiere decir. */
-function statusText({ enviadoEl, error, estado, hallazgo, motivo }: StoredPending): string {
+function statusText(pending: StoredPending): string {
+  const { enviadoEl, error, estado, hallazgo, motivo } = pending;
+  const repetition = repetitionText(pending);
+
+  if (repetition) {
+    return `Para revisar: ${lowerFirst(repetition)}. No lo repitas sin compararlo.`;
+  }
+
   if (estado === 'sin-enviar') {
     return enviadoEl === undefined
       ? 'Sin enviar: ARCA no contestó y no se llegó a mandar, así que no está emitido.'
@@ -240,6 +264,12 @@ const sentNumber = ({ hallazgo, numero = hallazgo?.numero, puntoVenta }: StoredP
 
 /** Lo que se vio en su número, para decidir si se descarta. */
 function seenText(pending: StoredPending, seen: NumberSeen | undefined): string {
+  const repetition = repetitionText(pending);
+
+  if (repetition && (!seen || seen.kind === 'libre')) {
+    return `${repetition}. Si es la misma, ya está emitida y no hay que repetirla.`;
+  }
+
   if (!seen) {
     return pending.enviadoEl === undefined
       ? 'Nunca se envió a ARCA: no está emitido.'

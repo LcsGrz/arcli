@@ -118,6 +118,18 @@ export function readPendingsByStart(connection: SqliteConnection, start: string)
     .map(decodeRow);
 }
 
+/** Los que tienen los datos de alguna de esas ventas (`saleKeyText`, armada igual en el SQL), sin los vaciados. */
+export function readPendingsByKey(connection: SqliteConnection, keys: readonly string[]): readonly StoredPending[] {
+  return connection
+    .all(
+      `SELECT ${COLUMN_NAMES.join(', ')} FROM pendientes WHERE vaciado_el IS NULL
+        AND tipo_arca || '/' || punto_venta || '/' || moneda || '/' || total_centavos
+          IN (SELECT value FROM json_each(:claves))`,
+      { claves: JSON.stringify(keys) },
+    )
+    .map(decodeRow);
+}
+
 /** Los otros que pueden tener el mismo comprobante que `pending`: con ese CAE, o con su tipo, punto de venta y número. */
 export function readRivals(
   connection: SqliteConnection,

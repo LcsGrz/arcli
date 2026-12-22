@@ -36,6 +36,7 @@ import type { ExportIssuedVoucher, ExportVoucherInput, ExportVoucherPayload } fr
 import type { IssuedVoucher } from '../vouchers/voucher-history';
 import { toCents } from '../vouchers/voucher-record.values';
 
+import type { SaleRequest } from './pending-request';
 import type { RetriedVoucher, RetryOptions } from './pending-retry.types';
 import type { StoredPending } from './pending-store';
 import { alreadyIssuedNotice } from './pending-verification';
@@ -60,6 +61,8 @@ export interface PreparedSale {
   readonly cotizacion?: number;
   /** Lo que una nota E sin enviar toma de su asociado y no se sabía al dejarla pendiente, para mostrarlo. */
   readonly delAsociado?: Pick<StoredPending, 'moneda' | 'receptor' | 'totalCentavos'>;
+  /** Lo que se va a mandar, para ver si ya se emitió otra igual. */
+  readonly request: SaleRequest;
   /** Nunca tira: el error vuelve como dato, como en `emitBilling` y `emitExport`. */
   readonly send: (retried: RetriedPending) => Promise<RetriedOutcome>;
   /** El vencimiento de pago, si hubo que correrlo. */
@@ -219,6 +222,7 @@ function billingSale(pending: StoredPending, options: SaleOptions): RetriedSale 
 
       return {
         cotizacion: foreignRate(MonId, MonCotiz),
+        request: item.preview.payload,
         send: async (retried) =>
           outcomeOf(
             await emitBilling({
@@ -336,6 +340,7 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
       return {
         cotizacion: foreignRate(Moneda_Id, Moneda_ctz),
         delAsociado: { moneda: Moneda_Id, receptor: Cliente, totalCentavos: toCents(Imp_total) },
+        request: ready.resolved.payload,
         async send(retried) {
           let { payload } = ready.resolved;
 

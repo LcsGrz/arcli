@@ -17,7 +17,7 @@ type NotEmitted = Extract<RetryResult, { readonly kind: 'sin-emitir' }>;
 export const notEmitted = (
   reason: NotRetriedReason,
   pending: StoredPending,
-  extra: Pick<NotEmitted, 'accepted' | 'cause' | 'failure'> = {},
+  extra: Pick<NotEmitted, 'accepted' | 'cause' | 'failure' | 'waitsFor'> = {},
 ): RetryResult => ({ ...extra, kind: 'sin-emitir', pending, reason });
 
 export const isDoubtful = ({ estado, motivo }: StoredPending) => estado === 'a-revisar' && motivo === 'dudoso';

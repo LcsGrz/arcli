@@ -6,11 +6,15 @@ import { argsForKind } from '../../__tests__/voucher-args.fixture';
 
 import { arca, arcaIsDown, rows, run, seen, writeConfig } from './pendientes.fixture';
 import {
+  ASSOCIATED_ACTIVITY,
+  CLIENT_CUIT,
   errorOf,
   expectFailed,
   FC,
   FE,
   inputFile,
+  keepAssociated,
+  keepExportInvoice,
   LEAVE,
   NCE,
   unsent,
@@ -30,7 +34,6 @@ vi.mock('../../spinner', async (original) => ({
 
 useUnsentCommands();
 
-const CLIENT_CUIT = 30709965812;
 const CBU = '0110599520000012345678';
 const DAY = 24 * 60 * 60 * 1000;
 const EMISSIONS = ['FECAESolicitar', 'FEXAuthorize'];
@@ -114,53 +117,6 @@ async function expectRoundTrip(
   return entrada;
 }
 
-/** El comprobante 12 que ajustan las notas: sin él, ARCA no puede decir su fecha. */
-function keepAssociated(isElectronicCredit: boolean, letter: string): void {
-  arca().keep('FECAESolicitar', 12, {
-    CbteDesde: 12,
-    CbteFch: '20261105',
-    CodAutorizacion: '75123456789000',
-    Concepto: 2,
-    DocNro: isElectronicCredit || letter === 'a' ? CLIENT_CUIT : 0,
-    DocTipo: isElectronicCredit || letter === 'a' ? 80 : 99,
-    FchVto: '20261115',
-    ImpIVA: 0,
-    ImpNeto: 5_000_000,
-    ImpOpEx: 0,
-    ImpTotConc: 0,
-    ImpTotal: 5_000_000,
-    ImpTrib: 0,
-    MonCotiz: 1,
-    MonId: 'PES',
-    Resultado: 'A',
-  });
-}
-
-/** La factura E 1 que ajustan sus notas. Salió con otra actividad que la de la config (620100). */
-const ASSOCIATED_ACTIVITY = 620900;
-
-function keepExportInvoice(): void {
-  arca().keep('FEXAuthorize', 1, {
-    Actividades: { Actividad: { Id: ASSOCIATED_ACTIVITY } },
-    Cae: '75123456789001',
-    Cbte_nro: 1,
-    Cbte_tipo: 19,
-    Cliente: 'ACME LLC',
-    Cuit_pais_cliente: 55000002126,
-    Domicilio_cliente: '123 Main St',
-    Dst_cmp: 212,
-    Fecha_cbte: '20261030',
-    Forma_pago: 'Transferencia Internacional',
-    Idioma_cbte: 1,
-    Imp_total: 1500,
-    Moneda_Id: 'PES',
-    Moneda_ctz: 1,
-    Punto_vta: 3,
-    Resultado: 'A',
-    Tipo_expo: 2,
-  });
-}
-
 describe('cada familia', () => {
   it.each(Object.values(VOUCHER_KIND_MAP).map((kind) => [kind.shortcut, kind] as const))('%s', async (_name, kind) => {
     writeConfig(CONFIG);
@@ -169,7 +125,7 @@ describe('cada familia', () => {
     // Las notas FCE no salen sin la fecha del asociado, que con ARCA caída no se puede consultar: va escrita.
     const associatedDate = kind.isElectronicCredit && kind.family.startsWith('nota') ? ['--afecha', '05/11/2026'] : [];
 
-    await expectRoundTrip([...argsForKind(kind, CLIENT_CUIT), ...associatedDate], {
+    await expectRoundTrip([...argsForKind(kind, Number(CLIENT_CUIT)), ...associatedDate], {
       // Una FCE no puede vencer antes del día en que se manda (10164): sin vencimiento escrito, se corre.
       onReload: (request) =>
         kind.isElectronicCredit && kind.family.startsWith('factura')

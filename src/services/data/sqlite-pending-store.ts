@@ -4,6 +4,7 @@ import type { Clock } from '../../lib/time/clock';
 import { PENDING_BUSY_TIMEOUT_MS } from '../../lib/time/times';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { LocalDataError } from '../../modules/local-data/local-data-error';
+import { saleKeyText } from '../../modules/pending/pending-request';
 import type {
   PendingEvent,
   PendingOutcome,
@@ -16,6 +17,7 @@ import {
   decideEvent,
   decideTake,
   emptied,
+  findAlike,
   idsToEmpty,
   isInQueue,
   newPending,
@@ -32,6 +34,7 @@ import {
   insertPending,
   readFullPendings,
   readOpenPendings,
+  readPendingsByKey,
   readPendingsByStart,
   readRivals,
   updatePending,
@@ -219,6 +222,12 @@ export function openSqlitePendingStore(options: SqlitePendingStoreOptions): Pend
       const pending = await read((connection) => findPending(connection, id));
 
       return pending && asRead(pending, options.clock.now());
+    },
+
+    async findAlike(keys) {
+      const stored = (await read((connection) => readPendingsByKey(connection, keys.map(saleKeyText)))) ?? [];
+
+      return findAlike(stored, keys, options.clock.now());
     },
 
     async findByStart(start) {

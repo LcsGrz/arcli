@@ -7,6 +7,7 @@ import { BACK } from '../../../modules/interactive/wizard';
 import { exportAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { noticePanel, stripAnsi } from '../../../ui';
+import { useFreshDataDirectory } from '../../__tests__/fresh-data-directory.fixture';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { outputState } from '../../closed-output';
 import { attachExportPdf } from '../../commands/export.command.pdf';
@@ -16,6 +17,8 @@ import { withOutputGuard } from '../output-guard';
 import type { InteractiveSession } from '../session';
 
 import { createScript, editing, KEEP, onlyChoices, rejecting, type ScriptedAnswer, singleExportItem } from './script';
+
+useFreshDataDirectory();
 
 let script = createScript([]);
 const savedConfig = vi.fn();

@@ -257,7 +257,7 @@ export function billingEmissionClosing(
   const pendings = openLocalPendings(runtime);
 
   return {
-    emit: async (item, interruption, onWaiting, config) => {
+    emit: async (item, interruption, onWaiting, config, seenSales) => {
       const usesClients = Boolean(item.input.savedClient ?? item.input.saveClient);
 
       clients = !savedClients && usesClients ? openLocalClients(runtime.config) : undefined;
@@ -282,6 +282,7 @@ export function billingEmissionClosing(
         records: openLocalVoucherRecords(runtime, { onWaiting }),
         runtime: { ...runtime, config },
         scope: batch ? BATCH_OF_ONE : SINGLE,
+        seenSales,
       });
 
       return outcome;

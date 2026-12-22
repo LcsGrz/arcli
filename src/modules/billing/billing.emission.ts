@@ -13,6 +13,7 @@ import type { ArcliConfig } from '../config/config.schemas';
 import { createPendingRecorder, pendingAnswerOf, type PendingSaveReport } from '../pending/pending-recorder';
 import type { PendingStore } from '../pending/pending-store';
 import { verifySent } from '../pending/pending-verification';
+import { createRepeatedSaleGuard, type SaleToSend } from '../pending/repeated-sale';
 import { matchVoucher } from '../pending/voucher-match';
 import type { VoucherHistoryGateway } from '../vouchers/voucher-history';
 import { recordFromBillingEmission } from '../vouchers/voucher-record.mapping';
@@ -95,6 +96,11 @@ export interface EmitBillingOptions extends EmissionInterruption {
    */
   readonly pending?: PendingStore;
   /**
+   * Los pendientes de `EmissionOutcome.repeated` que la persona ya vio, y contestó que lo suyo es otra venta: no frenan de
+   * nuevo.
+   */
+  readonly seenSales?: readonly string[];
+  /**
    * La base de esta computadora (LIBRO-1): cada comprobante con CAE se guarda apenas ARCA contesta, antes de seguir con
    * el próximo, y lo que pasó vuelve en `localRecord`. Un guardado que falla no cambia la emisión. Sin base, no se guarda.
    */
@@ -140,6 +146,34 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
   const clientSaves = new Map<BillingExecutionResult, EmittedClientSave>();
   const skips = new Map<BillingExecutionResult, SaveClientSkipReason>();
 
+  /** Lo que se va a mandar, para compararlo con lo que quedo sin confirmar. Uno que no se puede armar falla al emitirlo. */
+  function toSale(item: BillingEmissionItem): readonly SaleToSend[] {
+    if (item.kind === 'preview') {
+      return [];
+    }
+
+    try {
+      return [
+        { index: item.index, request: item.preview?.payload ?? service.buildVoucherPayload(item.input, runtime) },
+      ];
+    } catch {
+      return [];
+    }
+  }
+
+  // Al reintentar uno de la cola no: ya se sabe cual es.
+  const guard =
+    options.pending && history && !options.retried
+      ? createRepeatedSaleGuard({
+          ...options,
+          emisor: runtime.config.emisor,
+          history,
+          recorder,
+          seen: options.seenSales,
+          store: options.pending,
+        })
+      : undefined;
+
   /** Lo que se esta por mandar de cada uno, con su numero. */
   const requests = new Map<BillingEmissionItem, VoucherRequest>();
 
@@ -160,13 +194,15 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
         saveBeforeSending: (request) => {
           requests.set(item, request);
 
-          return saveBeforeSending(() =>
-            pendingFromBilling({
-              config: runtime.config,
-              input,
-              lote: loteId === undefined ? undefined : { id: loteId, orden: index },
-              request,
-            }),
+          return saveBeforeSending(
+            () =>
+              pendingFromBilling({
+                config: runtime.config,
+                input,
+                lote: loteId === undefined ? undefined : { id: loteId, orden: index },
+                request,
+              }),
+            request,
           );
         },
         voucherNumber,
@@ -222,6 +258,11 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
       }
     },
     pending,
+    repeated: guard && {
+      check: () => guard.check(items.flatMap(toSale)),
+      environment: runtime.environment,
+      recheck: ({ index }, request, onlyThis) => guard.recheck(index, request, onlyThis),
+    },
     scope,
     verify:
       history &&
@@ -258,7 +299,11 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
 
   return {
     ...('error' in outcome
-      ? { error: outcome.error, unsent: outcome.notSent && unsentOf(outcome.notSent, options) }
+      ? {
+          error: outcome.error,
+          ...(outcome.repeated && { repeated: outcome.repeated }),
+          unsent: outcome.notSent && unsentOf(outcome.notSent, options),
+        }
       : {}),
     results: withLocalRecords(outcome.results, reports, pendingReports).map((result, position) => {
       const answered = outcome.results[position]!;

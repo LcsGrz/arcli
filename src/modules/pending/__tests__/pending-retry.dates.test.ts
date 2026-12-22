@@ -137,7 +137,7 @@ describe('la fecha mínima cuenta los que se mandan antes', () => {
 
     nextDay();
 
-    return [await unconfirmed(sale, { fechaComprobante: '18/11/2026' }), second] as const;
+    return [await unconfirmed(sale, { fechaComprobante: '18/11/2026', montoTotal: 2000 }), second] as const;
   };
 
   it.each(SERVICES)('$name: uno anterior no se manda', async (sale) => {
@@ -177,7 +177,7 @@ describe('la fecha mínima cuenta los que se mandan antes', () => {
 describe('servicios y productos en la misma pregunta', () => {
   const prepare = async () => {
     const services = await unconfirmed(saleOf('fc'));
-    const products = await unsent(saleOf('fc'), { concepto: 'productos' });
+    const products = await unsent(saleOf('fc'), { concepto: 'productos', montoTotal: 2000 });
 
     return [services, products];
   };

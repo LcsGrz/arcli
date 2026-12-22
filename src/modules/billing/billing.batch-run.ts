@@ -1,11 +1,19 @@
 import { isArcaDown } from '../../lib/errors/connection-error';
 import { errorText } from '../../lib/files/file-error';
+import type { ArcliEnvironment } from '../config/config.schemas';
 import type { PendingAnswer, PendingRecorder, PendingSaveReport, PendingSending } from '../pending/pending-recorder';
-import type { NewPending, StoredPending } from '../pending/pending-store';
+import type { NewPending, PendingRequest, StoredPending } from '../pending/pending-store';
 import { alreadyIssuedNotice, confirmedByQueryNotice, type SentCheck } from '../pending/pending-verification';
+import type { RepeatedSale } from '../pending/repeated-sale';
 import type { UnsentVoucher } from '../pending/unsent';
 
-import { BatchEmissionError, type BatchItemError, BatchValidationError, toBatchItemError } from './billing.batch';
+import {
+  BatchEmissionError,
+  type BatchItemError,
+  BatchValidationError,
+  RepeatedBatchError,
+  toBatchItemError,
+} from './billing.batch';
 import { EmissionUncertainError, type SentVoucher } from './billing.errors';
 import {
   ABANDONED_REASON,
@@ -15,6 +23,7 @@ import {
   EmissionStoppedError,
 } from './emission-interruption';
 import { ReusedRequestIdError } from './emission-response';
+import { RepeatedSaleError } from './repeated-sale.errors';
 
 /** Si es un lote y de cuantos: lo que hace falta al emitir. */
 export interface BatchScope {
@@ -113,6 +122,11 @@ export type EmissionOutcome<R> =
   | {
       readonly error: unknown;
       readonly results: R[];
+      /**
+       * No se mandó ninguno porque estas ventas ya están emitidas (`error` lo dice). Si la persona contesta que son otras, se
+       * emite de nuevo con sus pendientes en `seen`.
+       */
+      readonly repeated?: readonly RepeatedSale[];
       /** Los que se pueden dejar pendientes: ARCA no contesta y su llamada que emite no empezo. */
       readonly unsent?: readonly UnsentVoucher[];
     };
@@ -125,7 +139,27 @@ interface NotSent<T> {
 
 /** Lo de `EmissionOutcome`, con los items que no se mandaron en lugar de sus pendientes. */
 type BatchOutcome<T, R> =
-  { readonly error: unknown; readonly notSent?: NotSent<T>; readonly results: R[] } | { readonly results: R[] };
+  | {
+      readonly error: unknown;
+      readonly notSent?: NotSent<T>;
+      readonly repeated?: readonly RepeatedSale[];
+      readonly results: R[];
+    }
+  | { readonly results: R[] };
+
+/** Con el numero ya pedido, se vio que alguna ya esta emitida: no hay que mandarla. */
+class RepeatedFound extends Error {
+  constructor(readonly sales: readonly RepeatedSale[]) {
+    super('Ya hay una venta igual emitida.');
+  }
+}
+
+/** Con qué ver si alguna de las que se van a mandar ya salió (`createRepeatedSaleGuard`). */
+export interface RepeatedCheck<T> {
+  readonly check: () => Promise<readonly RepeatedSale[]>;
+  readonly environment: ArcliEnvironment;
+  readonly recheck: (item: T, request: PendingRequest, onlyThis: boolean) => Promise<readonly RepeatedSale[]>;
+}
 
 const GIVEN_UP = Symbol('se dejo de esperar');
 
@@ -169,7 +203,8 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
     item: T,
     position: number,
     beforeSending: BeforeSending,
-    saveBeforeSending: (build: () => NewPending) => Promise<void>,
+    /** `request`, la solicitud con su numero: hace falta con `repeated`. */
+    saveBeforeSending: (build: () => NewPending, request?: PendingRequest) => Promise<void>,
   ) => Promise<R>;
   readonly interruption?: EmissionInterruption;
   /** Si ese resultado tiene CAE. */
@@ -186,6 +221,11 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
     /** El unico item es uno que ya estaba en la cola. */
     readonly retried?: RetriedPending;
   };
+  /**
+   * Antes de mandar el primero, y otra vez con cada numero pedido, mira si alguno ya esta emitido. Sin nada mandado, no se
+   * manda ninguno (`EmissionOutcome.repeated`); a mitad de un lote, se corta en ese.
+   */
+  readonly repeated?: RepeatedCheck<T>;
   readonly scope: BatchScope;
   /**
    * Consulta en ARCA el numero de uno que se envio sin respuesta clara, ya anotado como `sin-respuesta`. Confirmado, es
@@ -193,7 +233,7 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
    */
   readonly verify?: (item: T, sending: UnansweredSending) => Promise<SentCheck<R>>;
 }): Promise<BatchOutcome<T, R>> {
-  const { emit, interruption = {}, isIssued, items, onAnswered, pending, scope, verify } = options;
+  const { emit, interruption = {}, isIssued, items, onAnswered, pending, repeated, scope, verify } = options;
   const results: R[] = [];
   /** La posicion en el lote de cada resultado con CAE, en orden. */
   const issued: number[] = [];
@@ -233,8 +273,19 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
           sent.push(voucher);
           handedOver.add(item);
         },
-        async (build) => {
+        async (build, request) => {
           assertNotStopped();
+
+          if (repeated && request) {
+            const sales = await repeated.recheck(item, request, handedOver.size > 0);
+
+            if (sales.length > 0) {
+              throw new RepeatedFound(sales);
+            }
+
+            assertNotStopped();
+          }
+
           await queued?.save(build);
         },
       ).catch(async (error: unknown) => {
@@ -339,6 +390,21 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
     return { isAnswer: check.isFree === true, result };
   }
 
+  /** No se mando nada: uno suelto, con el error de esa venta; un lote, con todas. */
+  function stoppedBy(sales: readonly RepeatedSale[], environment: ArcliEnvironment): BatchOutcome<T, R> {
+    const error = scope.isBatch
+      ? new RepeatedBatchError({ environment, excluded: scope.excluded, sales, total: scope.total })
+      : new RepeatedSaleError(sales[0]!, environment);
+
+    return { error, repeated: sales, results: [] };
+  }
+
+  const already = (await repeated?.check()) ?? [];
+
+  if (repeated && already.length > 0) {
+    return stoppedBy(already, repeated.environment);
+  }
+
   for (const [position, item] of items.entries()) {
     const queued = pending?.recorder.track(pending.retried?.pending);
 
@@ -362,7 +428,15 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
           pending.onReport(result, report);
         }
       }
-    } catch (error) {
+    } catch (thrown) {
+      if (repeated && thrown instanceof RepeatedFound && handedOver.size === 0) {
+        return stoppedBy(thrown.sales, repeated.environment);
+      }
+
+      const error =
+        repeated && thrown instanceof RepeatedFound
+          ? new RepeatedSaleError(thrown.sales[0]!, repeated.environment)
+          : thrown;
       const isCut = hasGivenUp || interruption.shouldStop?.();
       const left = isCut || !isArcaDown(error) ? [] : items.slice(position).filter((other) => !handedOver.has(other));
       const notSent = left.length > 0 ? { cause: error, items: left } : undefined;

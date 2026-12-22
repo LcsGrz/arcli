@@ -3,8 +3,10 @@ import { AppError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
 import { createLocalRecorder } from '../vouchers/voucher-record-saving';
 
-import { type Look, lookUp } from './pending-lookup';
+import { type IssuedSave, type Look, lookUp, saveIssued } from './pending-lookup';
 import { createPendingRecorder, type PendingSending } from './pending-recorder';
+import { isUncertain, sameSalesOf } from './pending-repetition';
+import { saleKeyOf, type SaleRequest } from './pending-request';
 import type { RetriedVoucher, RetryItem, RetryOptions, RetryResult } from './pending-retry.types';
 import {
   type Candidate,
@@ -26,6 +28,9 @@ import { MAX_RETRY_SENDS } from './pending-times';
  *
  * Dos defensas evitan facturar dos veces, y ninguna reemplaza a la otra: el mismo número (ARCA autoriza una sola de todas
  * las solicitudes de esa venta) y tomar la fila (de dos ARCLI, la manda uno). Si no se puede tomar, no se manda.
+ *
+ * Uno que puede ser la misma venta que otra, cargada antes o después, tampoco se manda: si la otra salió, decide la
+ * persona, por cada una; si está en duda, primero hay que resolver esa.
  */
 
 /** Con lo que se supo al armarlo, para decir a quién y por cuánto, se emita o no. */
@@ -101,8 +106,8 @@ export async function retryPendings(
   }
 
   /**
-   * Está emitido: primero se guarda el comprobante y después se cierra, para que un corte en el medio no lo pierda. Al
-   * solo verificar no se cierra: lo hace quien lo dice, así uno que no se llegó a decir se vuelve a verificar.
+   * Está emitido: se guarda y se cierra. Al solo verificar no se cierra: lo hace quien lo dice, así uno que no se llegó a
+   * decir se vuelve a verificar.
    */
   async function closeIssued(
     pending: StoredPending,
@@ -110,12 +115,13 @@ export async function retryPendings(
     sending: PendingSending,
   ): Promise<RetryResult> {
     const { cae, numero, toRecord } = look;
-    const localRecord = await recorder.save(toRecord);
     const close = () => sending.answered(() => ({ cae, numero }));
-    const pendingRecord = options.verifyOnly ? undefined : await close();
+    const saved: IssuedSave = options.verifyOnly
+      ? defined({ localRecord: await recorder.save(toRecord) })
+      : await saveIssued(look, sending, recorder);
     const now = (await reread(pending)) ?? pending;
 
-    if (pendingRecord?.closing === 'other-sale') {
+    if (saved.pendingRecord?.closing === 'other-sale') {
       return settled(now) ?? notEmitted('sin-confirmar', now);
     }
 
@@ -132,7 +138,7 @@ export async function retryPendings(
       ...(voucher && {
         voucher: {
           ...voucher,
-          result: { ...voucher.result, ...(localRecord && { localRecord }), ...(pendingRecord && { pendingRecord }) },
+          result: { ...voucher.result, ...saved },
         } as RetriedVoucher,
       }),
     };
@@ -184,6 +190,47 @@ export async function retryPendings(
         return settled(now) ?? (outcome.kind === 'done' ? { toSend: now } : notEmitted('otro-arcli-lo-emite', now));
       }
     }
+  }
+
+  /** Los que se van a mandar en esta corrida, por su id: sin la solicitud guardada, hace falta la que se armó. */
+  const going = new Map<string, Ready>();
+  const goesHere = ({ id }: StoredPending) => going.has(id) && !results.has(id);
+
+  /**
+   * Si otra que puede ser la misma venta (`mayBeSame`) ya se emitió, queda para que decida la persona, con el número y el
+   * CAE de la otra; si no se sabe si se emitió o va a salir en esta corrida, la espera. Una falla de la cola tira: sin
+   * saberlo, no se manda.
+   */
+  async function leftIfRepeated(pending: StoredPending, request: SaleRequest): Promise<RetryResult | undefined> {
+    const alike = await store.findAlike([saleKeyOf(request)]);
+    const same = sameSalesOf(
+      pending,
+      request,
+      alike,
+      ({ id, solicitud }) => going.get(id)?.prepared.request ?? solicitud,
+    );
+
+    const repetition = same.find(({ estado }) => estado === 'emitido');
+
+    if (!repetition) {
+      const waitsFor = same.find((other) => goesHere(other) || isUncertain(other, pending));
+
+      return waitsFor && notEmitted('otro-sin-confirmar', pending, { waitsFor });
+    }
+
+    const { cae, creadoEl, fecha, moneda, numero, receptor, totalCentavos } = repetition;
+    const outcome = await store.record(pending, {
+      hallazgo: {
+        ...defined({ cae, fecha, moneda, receptor, totalCentavos }),
+        ...(creadoEl <= pending.creadoEl && { anterior: true }),
+        numero: numero!,
+      },
+      hecho: 'repetida',
+    });
+
+    return outcome.kind === 'not-found'
+      ? notEmitted('base-no-disponible', pending)
+      : (settled(outcome.pending) ?? notEmitted('otro-arcli-lo-emite', outcome.pending));
   }
 
   /** Los de un grupo que se pueden mandar, en orden y con su fecha. */
@@ -247,6 +294,13 @@ export async function retryPendings(
             }),
           });
         }
+
+        // Sin su número ya no alcanza con que ARCA autorice uno solo.
+        const left = await leftIfRepeated(pending, prepared.request);
+
+        if (left) {
+          return left;
+        }
       } catch (error) {
         return failedBefore(error, pending);
       }
@@ -282,6 +336,8 @@ export async function retryPendings(
   }
 
   const ready: Ready[] = [];
+  /** Los que esperan a otra. */
+  const held: Array<{ readonly pending: StoredPending; readonly request: SaleRequest }> = [];
 
   /** Si se cortó, los que faltan preparar se informan como cortados y no se consulta nada más. */
   function isCut(group: readonly Candidate[]): boolean {
@@ -304,11 +360,22 @@ export async function retryPendings(
     for (const candidate of await withDates(unblocked)) {
       // Preparar uno anterior también puede fallar y dejar su número en duda.
       if (!isBlocked(candidate) && !isCut([candidate])) {
-        const prepared = await attempt(candidate.pending, async () => ({
-          prepared: await candidate.sale.prepare(candidate.fecha),
-        }));
+        const { pending } = candidate;
+        const checked = await attempt(pending, async () => {
+          const prepared = await candidate.sale.prepare(candidate.fecha);
 
-        ready.push(...(prepared ? [{ ...candidate, ...prepared }] : []));
+          return { left: await leftIfRepeated(pending, prepared.request), prepared };
+        });
+
+        if (checked?.left) {
+          finish(checked.left);
+          held.push({ pending, request: checked.prepared.request });
+        } else if (checked) {
+          const item = { ...candidate, prepared: checked.prepared };
+
+          ready.push(item);
+          going.set(pending.id, item);
+        }
       }
     }
   }
@@ -319,12 +386,28 @@ export async function retryPendings(
     if (!isConfirmed || isStopped()) {
       finish(notEmitted('cancelado', item.pending));
     } else if (!isBlocked(item)) {
-      finish(await send(item));
+      // Otra vez: mientras se confirmaba, o al mandar los anteriores, pudo salir desde otra ventana.
+      const sent = await attempt(item.pending, async () => ({
+        result: (await leftIfRepeated(item.pending, item.prepared.request)) ?? (await send(item)),
+      }));
+
+      if (sent) {
+        finish(sent.result);
+      }
     }
 
     const result = results.get(item.pending.id)!;
 
     results.set(item.pending.id, { ...result, pending: completed(result.pending, item.prepared) });
+
+    // Los que esperaban a esa: si salió, queda dicho con su CAE.
+    for (const { pending, request } of held) {
+      const before = results.get(pending.id);
+
+      if (before?.kind === 'sin-emitir' && before.waitsFor?.id === item.pending.id) {
+        await attempt(pending, () => leftIfRepeated(pending, request));
+      }
+    }
   }
 
   return pendings.map(({ id }) => results.get(id)!);

@@ -35,6 +35,7 @@ import {
   writeLocalSaveNotices,
   writeLocalSaveNoticesAfterJson,
 } from '../local-records';
+import { emitUnlessRepeated } from '../repeated-sale';
 import { startSpinner } from '../spinner';
 
 import { interruptiblePdfSteps } from './billing.command.pdf';
@@ -290,8 +291,6 @@ export async function executeExportCommand(
       config = issuer.config();
     }
 
-    spinner = runtime.outputJson ? null : startSpinner(`Emitiendo ${formatVoucherWithArticle(voucherKind)} en ARCA...`);
-
     // Si la base está tomada, después del primer intento el spinner dice que se espera a guardar (diseño 2.6).
     const records = openLocalVoucherRecords(runtime, {
       onWaiting: () => {
@@ -301,80 +300,94 @@ export async function executeExportCommand(
       },
     });
 
-    await guardEmission(
-      { json: runtime.outputJson, onCut: () => spinner?.stop() },
-      (interruption) =>
-        emitExport({
-          ...interruption,
-          clients: savedClients.touchStore(),
-          clock: systemClock,
-          gateway,
-          history: gateway,
-          input,
-          onEmitted: (result) => {
-            recordExportEmission(result);
+    await emitUnlessRepeated(
+      { asks, environment: runtime.environment, isBatch: false, writeNotices: pendings.writeNotices },
+      async ({ seenSales, willAsk }) => {
+        spinner = runtime.outputJson
+          ? null
+          : startSpinner(`Emitiendo ${formatVoucherWithArticle(voucherKind)} en ARCA...`);
+
+        await guardEmission(
+          { json: runtime.outputJson, onCut: () => spinner?.stop() },
+          (interruption) =>
+            emitExport({
+              ...interruption,
+              clients: savedClients.touchStore(),
+              clock: systemClock,
+              gateway,
+              history: gateway,
+              input,
+              onEmitted: (result) => {
+                recordExportEmission(result);
+              },
+              pending: pendings.store,
+              records,
+              resolved,
+              runtime: { ...runtime, config },
+              seenSales,
+              warnings,
+            }),
+          async (outcome, interruption) => {
+            spinner?.stop();
+
+            if (willAsk(outcome)) {
+              return;
+            }
+
+            if ('error' in outcome) {
+              // Como en A, B y C: lo que no se pudo anotar del cliente guardado se avisa antes del error.
+              await writeSavedClientNotices(outcome.results, savedClients, runtime.outputJson);
+              await pendings.writeNotices();
+
+              throw outcome.error;
+            }
+
+            const [emitted] = outcome.results;
+
+            // Se emite un solo comprobante y, sin error, su resultado siempre esta.
+            if (!emitted) {
+              throw new Error('La emisión de la factura E terminó sin resultado.');
+            }
+
+            const save = localSaveOfExport(emitted);
+            // En JSON, lo que pasó al guardar va también en `avisos`.
+            const result = runtime.outputJson ? withLocalSaveWarnings(emitted, save) : emitted;
+            const outputOptions = {
+              environment: runtime.environment,
+              outputJson: runtime.outputJson,
+              previewShown,
+              raw: useRaw,
+            };
+
+            if (result.response.status === 'rechazado') {
+              process.exitCode = REJECTED_EXIT_CODE;
+            }
+
+            // Como en A, B y C: en JSON el PDF va dentro del mismo resultado; en texto primero se ve el CAE.
+            if (!runtime.outputJson) {
+              writeExportResult(result, outputOptions);
+              writeLocalSaveNotices([save]);
+            }
+
+            const withPdf = await attachExportPdf(
+              result,
+              { config, input, interactive, records: () => openLocalVoucherRecords(runtime) },
+              interruptiblePdfSteps(interruption),
+            );
+
+            recordFailedExportPdf(withPdf);
+
+            if (runtime.outputJson) {
+              writeExportResult(withPdf, outputOptions);
+              await writeLocalSaveNoticesAfterJson([save]);
+            } else if (withPdf.pdf) {
+              writeTerminalOutput(formatPdfOutcomeAsText(withPdf.pdf));
+            }
+
+            await writeSavedClientNotices([emitted], savedClients, runtime.outputJson);
+            await pendings.writeNotices();
           },
-          pending: pendings.store,
-          records,
-          resolved,
-          runtime: { ...runtime, config },
-          warnings,
-        }),
-      async (outcome, interruption) => {
-        spinner?.stop();
-
-        if ('error' in outcome) {
-          // Como en A, B y C: lo que no se pudo anotar del cliente guardado se avisa antes del error.
-          await writeSavedClientNotices(outcome.results, savedClients, runtime.outputJson);
-          await pendings.writeNotices();
-
-          throw outcome.error;
-        }
-
-        const [emitted] = outcome.results;
-
-        // Se emite un solo comprobante y, sin error, su resultado siempre esta.
-        if (!emitted) {
-          throw new Error('La emisión de la factura E terminó sin resultado.');
-        }
-
-        const save = localSaveOfExport(emitted);
-        // En JSON, lo que pasó al guardar va también en `avisos`.
-        const result = runtime.outputJson ? withLocalSaveWarnings(emitted, save) : emitted;
-        const outputOptions = {
-          environment: runtime.environment,
-          outputJson: runtime.outputJson,
-          previewShown,
-          raw: useRaw,
-        };
-
-        if (result.response.status === 'rechazado') {
-          process.exitCode = REJECTED_EXIT_CODE;
-        }
-
-        // Como en A, B y C: en JSON el PDF va dentro del mismo resultado; en texto primero se ve el CAE.
-        if (!runtime.outputJson) {
-          writeExportResult(result, outputOptions);
-          writeLocalSaveNotices([save]);
-        }
-
-        const withPdf = await attachExportPdf(
-          result,
-          { config, input, interactive, records: () => openLocalVoucherRecords(runtime) },
-          interruptiblePdfSteps(interruption),
         );
-
-        recordFailedExportPdf(withPdf);
-
-        if (runtime.outputJson) {
-          writeExportResult(withPdf, outputOptions);
-          await writeLocalSaveNoticesAfterJson([save]);
-        } else if (withPdf.pdf) {
-          writeTerminalOutput(formatPdfOutcomeAsText(withPdf.pdf));
-        }
-
-        await writeSavedClientNotices([emitted], savedClients, runtime.outputJson);
-        await pendings.writeNotices();
       },
     );
   } catch (error) {

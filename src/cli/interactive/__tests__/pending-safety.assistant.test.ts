@@ -289,7 +289,8 @@ describe('uno que resultó emitido sigue en la cola hasta que se dijo', () => {
       await openAssistant();
       await buttonShown();
       await choose(/^Emitir factura/, /Factura C/, /Consumidor final/, /Servicios/);
-      await press(...'1000', ENTER);
+      // Otra venta: la misma no se manda (pending-repeated.assistant.test.ts).
+      await press(...'2000', ENTER);
       // Sin opcionales.
       await until(() => expect(shownText()).toMatch(/opcional/));
       await press(ENTER);

@@ -2,7 +2,7 @@ import type { Clock } from '../../lib/time/clock';
 import { LocalDataError, type LocalDataErrorReason } from '../local-data/local-data-error';
 import type { LocalRecorder, LocalSaveReport } from '../vouchers/voucher-record-saving';
 
-import { type Look, lookUp, type LookUpOptions, type NumberSeen } from './pending-lookup';
+import { type Look, lookUp, type LookUpOptions, type NumberSeen, saveIssued } from './pending-lookup';
 import { createPendingRecorder, type PendingSaveReport, type PendingSending } from './pending-recorder';
 import type { PendingOutcome, PendingStore, StoredPending } from './pending-store';
 import { sendingTimeLeft } from './pending-times';
@@ -102,7 +102,10 @@ export interface DiscardQuestion {
   readonly seen?: NumberSeen;
 }
 
-export interface DiscardOptions extends Omit<LookUpOptions, 'abandoned'> {
+export interface DiscardOptions
+  extends
+    Omit<LookUpOptions, 'abandoned' | 'exportHistory' | 'history'>,
+    Required<Pick<LookUpOptions, 'exportHistory' | 'history'>> {
   /** `stop`: cortó la pregunta. Sin esto (`--confirmar`) no pregunta, y uno que recién ahora es dudoso no se descarta. */
   readonly ask?: (question: DiscardQuestion) => Promise<'no' | 'stop' | 'yes'>;
   /**
@@ -217,15 +220,15 @@ function changedByOther(outcome: PendingOutcome): DiscardResult {
   return notDiscarded(pending?.estado === 'descartado' ? 'ya-descartado' : 'otro-arcli-lo-cambio');
 }
 
-/** Está emitido: primero se guarda el comprobante y después se cierra, para que un corte en el medio no lo pierda. */
+/** Está emitido. */
 async function closeIssued(
   { id }: StoredPending,
-  { cae, numero, toRecord, unidentifiedReceiver }: Extract<Look, { kind: 'issued' }>,
+  look: Extract<Look, { kind: 'issued' }>,
   sending: PendingSending,
   { recorder, store }: DiscardOptions,
 ): Promise<DiscardResult> {
-  const report = await recorder.save(toRecord);
-  const pending = await sending.answered(() => ({ cae, numero }));
+  const { cae, unidentifiedReceiver } = look;
+  const { localRecord: report, pendingRecord: pending } = await saveIssued(look, sending, recorder);
 
   // Entre la consulta y el cierre, ese CAE pasó a ser de otro pendiente, u otro ARCLI empezó a mandar con ese número.
   if (pending?.closing === 'other-sale') {
