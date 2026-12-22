@@ -152,6 +152,9 @@ function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>
   // Quien lo mandó sigue siendo quien sabe qué pasó, aunque hayan pasado los 5 minutos.
   const sending = pending.estado === 'enviando';
   const rejected = state === 'a-revisar' && pending.motivo === 'rechazado';
+  // Lo que se vio en su número: de la primera emisión, recién cuando está sin confirmar (rechazada, se descarta); de uno
+  // `dudoso`, decide la persona.
+  const checkable = state === 'sin-confirmar' || rejected || (sending && !isFirstEmission(pending));
 
   switch (event.hecho) {
     case 'rechazado':
@@ -171,8 +174,7 @@ function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>
     case 'numero-libre':
       return state === 'sin-confirmar' || rejected ? change(pending, { estado: state, verificadoEl: at }) : undefined;
     case 'numero-de-otro':
-      // Desde cualquier estado abierto: si el número es de otro, nuestra solicitud ya no puede salir.
-      return !isClosed(pending) && pending.numero !== undefined
+      return checkable && pending.numero !== undefined
         ? change(pending, {
             ...WITHOUT_NUMBER,
             estado: 'sin-enviar',
@@ -181,9 +183,7 @@ function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>
           })
         : undefined;
     case 'dudoso':
-      // De la primera emisión, recién cuando está sin confirmar: rechazada, se descarta.
-      return (state === 'sin-confirmar' || rejected || (sending && !isFirstEmission(pending))) &&
-        pending.numero !== undefined
+      return checkable && pending.numero !== undefined
         ? change(pending, {
             estado: 'a-revisar',
             hallazgo: { ...event.hallazgo, numero: pending.numero },

@@ -178,7 +178,11 @@ export type PendingEvent =
    * por un rechazo, que sigue ahí hasta que se tome.
    */
   | { readonly hecho: 'numero-libre' }
-  /** Su número lo ocupa un comprobante que no es esta venta: pierde el número. Si es de otro pendiente, es `dudoso`. */
+  /**
+   * Su número lo ocupa un comprobante que no es esta venta: pierde el número. Si es de otro pendiente, es `dudoso`. Vale
+   * en uno `sin-confirmar`, `a-revisar` por un rechazo o `enviando` que no es la primera emisión; uno `dudoso` pierde el
+   * número solo con `es-otra-venta`.
+   */
   | { readonly hecho: 'numero-de-otro'; readonly hallazgo: PendingFindingInput }
   /** Lo que hay en su número coincide a medias, o es de otro pendiente (`cae-of-other-pending`): decide la persona. */
   | { readonly hecho: 'dudoso'; readonly hallazgo: PendingFindingInput }

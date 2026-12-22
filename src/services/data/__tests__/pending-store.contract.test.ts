@@ -221,7 +221,6 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
         emitido: 'emitido',
         'emitido (consulta)': 'emitido',
         'es-otra-venta': 'sin-enviar',
-        'numero-de-otro': 'sin-enviar',
       },
       'a-revisar (rechazado)': {
         descartado: 'descartado',
@@ -237,7 +236,6 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
         cortado: 'sin-enviar',
         emitido: 'emitido',
         'emitido (consulta)': 'emitido',
-        'numero-de-otro': 'sin-enviar',
         rechazado: 'descartado',
         'sin-respuesta': 'sin-confirmar',
       },
