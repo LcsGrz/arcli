@@ -106,6 +106,10 @@ function changesText({ fecha, pending, vencimiento }: RetryItem): string[] {
 
 const ENVIRONMENT_IN_QUESTION = { produccion: 'PRODUCCIÓN', testing: 'testing' } as const;
 
+/** Con varios iguales no se sabe cuál es la emitida: hay que compararla con todos. */
+const othersText = (count: number) =>
+  `Cargaste también ${plural(count, 'otro igual', `otros ${count} iguales`)}, y la emitida puede ser cualquiera de los ${count + 1}.`;
+
 /** Lo que se muestra arriba de la confirmación. `otherSale`: el dudoso que se va a emitir como otra venta. */
 export function formatRetryConfirmationAsText(
   items: readonly RetryItem[],
@@ -129,7 +133,11 @@ export function formatRetryConfirmationAsText(
       ? [
           '',
           repetitionText(otherSale)
-            ? `${repetitionText(otherSale)}. Este va como otra venta.`
+            ? [
+                `${repetitionText(otherSale)}.`,
+                ...(items[0]?.others ? [othersText(items[0].others)] : []),
+                items[0]?.others ? 'Emitilo solo si no es ninguno.' : 'Este va como otra venta.',
+              ].join(' ')
             : `En su número, ARCA tiene un comprobante ${findingText(otherSale.hallazgo)}. Este va como otra venta, con un número nuevo.`,
         ]
       : []),
@@ -148,7 +156,7 @@ export function formatRetryDatesAsText({ accepted, pendings }: RetryDateQuestion
 export const notAcceptedDateText = (accepted: AcceptedDates) => `ARCA acepta ${datesText(accepted)}.`;
 
 function notEmittedText(
-  { accepted, cause, failure, pending, reason, waitsFor }: NotEmitted,
+  { accepted, cause, failure, others, pending, reason, waitsFor }: NotEmitted,
   environment: ArcliEnvironment,
 ): string {
   const label = voucherLabel(pending);
@@ -165,6 +173,10 @@ function notEmittedText(
     case 'distinto-del-enviado':
       return `${label}: no se mandó, porque con los datos de ahora quedaría con otro receptor o total que el que ya se había enviado. Sigue pendiente: si lo querés emitir distinto, primero descartalo con ${discardCommand(environment, id)}.`;
     case 'dudoso':
+      if (others) {
+        return `${label}: no se mandó. ${repetitionText(pending)}. ${othersText(others)} Si es alguno, ya está emitida y sacás este de la lista con ${discardCommand(environment, id)}. Si no es ninguno, emitilo con ${retryCommand(environment, id, '--es-otra-venta')}.`;
+      }
+
       return `${label}: no se mandó. ${repetitionText(pending) ?? `${MAY_BE_THIS}${pending.hallazgo ? `: ${findingText(pending.hallazgo)}` : ''}`}. Comparalo con el tuyo: si es el mismo, ya está emitido y lo sacás de la lista con ${discardCommand(environment, id)}. Si es otra venta, emitilo con ${retryCommand(environment, id, '--es-otra-venta')}.`;
     case 'entrada-invalida':
       return `${label}: no se mandó, porque los datos cargados ya no son válidos${causeText(cause)}. Sigue pendiente: descartalo con ${discardCommand(environment, id)} y emitilo de nuevo corregido.`;

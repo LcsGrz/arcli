@@ -560,6 +560,25 @@ describe('fe con el número y el Id de la que quedó sin confirmar', () => {
     expect(states()).toEqual([`a-revisar (dudoso) ${NEXT}`, `emitido ${NEXT}`]);
   });
 
+  it.each([
+    ['la primera', 0],
+    ['la segunda', 1],
+  ])(
+    'con dos iguales cortadas que están en ARCA, repetir %s: sale con su CAE y no frena por la otra',
+    async (_name, which) => {
+      const cut = [await cutSale(FE, { blind: true }), await cutSale(FE, { blind: true })];
+
+      expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1]);
+
+      const { id, number } = sameAs(cut[which]!);
+      const { code, stderr, stdout } = await emit([...FE, ...number, ...id]);
+
+      expect(code, stderr).toBe(0);
+      expect(JSON.parse(stdout)).toMatchObject({ cae: caeOf(which), numero: NEXT + which });
+      expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1]);
+    },
+  );
+
   it.each(['id', 'number'] as const)('con uno solo de los dos (%s), frena', async (which) => {
     const pending = await cutSale(FE);
 

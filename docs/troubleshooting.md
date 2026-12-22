@@ -407,7 +407,7 @@ arcli fc ayuda
 - **Severidad:** crítico
 - **Síntoma:** al cargar de nuevo una venta que había quedado sin confirmar, "No se mandó nada: ya está emitida una venta igual…" (`EMISSION_UNCERTAIN` con `detalles.cae`), o en la terminal la pregunta **¿Es otra venta?**. En un lote, `BATCH_EMISSION_ERROR` con `detalles.ventasIguales`, y no se manda ninguna.
 - **Causa:** la primera sí se había emitido y se perdió la respuesta. ARCLI la consultó antes de mandar la nueva, la guardó con su CAE y la sacó de los pendientes.
-- **Solución:** si es la misma, ya está: usá ese CAE y no la repitas (en un lote, sacala del archivo). Si es otra venta, repetí el comando y sale; en la `E`, sin `--numero` ni `--id-solicitud`. Si pasa con `arcli pendientes reintentar` ("Después de cargarlo se emitió una venta igual"), sacalo con `arcli pendientes descartar <id>` o, si es otra venta, emitilo con `arcli pendientes reintentar <id> --es-otra-venta`.
+- **Solución:** si es la misma, ya está: usá ese CAE y no la repitas (en un lote, sacala del archivo). Si es otra venta, repetí el comando y sale; en la `E`, sin `--numero` ni `--id-solicitud`. Si pasa con `arcli pendientes reintentar` ("Después de cargarlo se emitió una venta igual"), sacalo con `arcli pendientes descartar <id>` o, si es otra venta, emitilo con `arcli pendientes reintentar <id> --es-otra-venta`. Si dice que cargaste otros iguales, compará la emitida con todos: es otra venta solo si no es ninguno.
 - **Documentación relacionada:** [Una venta igual que ya está emitida](input-output.md#una-venta-igual-que-ya-está-emitida) y [Reintentar los pendientes](cli-reference.md#reintentar-los-pendientes)
 
 ### ARCA o WSAA no contestó a tiempo

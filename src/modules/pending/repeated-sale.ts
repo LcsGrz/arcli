@@ -68,7 +68,12 @@ const numberOf = (request: PendingRequest) => ('CbteTipo' in request ? request.C
 
 /** La misma solicitud de una E, con su número y su `Id`: ARCA no la autoriza dos veces. */
 const isSameSubmission = (pending: PendingRequest, request: SaleRequest) =>
-  'Id' in pending && 'Id' in request && pending.Cbte_nro === request.Cbte_nro && pending.Id === request.Id;
+  'Id' in pending &&
+  'Id' in request &&
+  pending.Cbte_Tipo === request.Cbte_Tipo &&
+  pending.Punto_vta === request.Punto_vta &&
+  pending.Cbte_nro === request.Cbte_nro &&
+  pending.Id === request.Id;
 
 /** Una que ya salió, todavía sin guardar ni cerrar. */
 interface Found {
@@ -157,16 +162,16 @@ export function createRepeatedSaleGuard(options: RepeatedSaleOptions): RepeatedS
       }
 
       const read = async () => {
-        const keys = sales.map(({ request }) => saleKeyOf(request));
-
-        return (await store.findAlike(keys)).filter(
-          (pending) => isUncertain(pending) && !options.seen?.includes(pending.id),
-        );
+        return store.findAlike(sales.map(({ request }) => saleKeyOf(request)));
       };
-      const left = new Set(await Promise.race([read().catch(() => []), givenUp.then(() => [])]));
+      const alike = await Promise.race([read().catch(() => []), givenUp.then(() => [])]);
+      const left = new Set(alike.filter((pending) => isUncertain(pending) && !options.seen?.includes(pending.id)));
+      // La que repite una solicitud ya enviada no se compara con ninguna, tampoco con otra igual.
+      const isSentBefore = (request: SaleRequest) =>
+        alike.some(({ solicitud }) => solicitud !== undefined && isSameSubmission(solicitud, request));
       const found: Found[] = [];
 
-      for (const { index, request } of sales) {
+      for (const { index, request } of sales.filter((sale) => !isSentBefore(sale.request))) {
         for (const pending of left) {
           if (isStopped()) {
             return [];
@@ -176,7 +181,7 @@ export function createRepeatedSaleGuard(options: RepeatedSaleOptions): RepeatedS
             // Cada una vale por una sola venta: dos iguales del lote no se frenan con la misma.
             left.delete(pending);
 
-            const repeated = isSameSubmission(pending.solicitud!, request) ? undefined : await look(index, pending);
+            const repeated = await look(index, pending);
 
             if (repeated && isNew(found, repeated)) {
               found.push(repeated);

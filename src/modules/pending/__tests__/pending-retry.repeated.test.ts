@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { stripAnsi } from '../../../ui/primitives';
 import { LocalDataError } from '../../local-data/local-data-error';
 import { retryOtherSale } from '../pending-other-sale';
-import { serializeRetry } from '../pending-retry.presenter';
+import { formatRetryConfirmationAsText, serializeRetry } from '../pending-retry.presenter';
 import type { NewPending } from '../pending-store';
 
 import {
@@ -227,6 +228,8 @@ describe.each(SERVICES)('$name: tres iguales sin enviar', (sale) => {
       await emitFirst(sale);
     }
 
+    advance(1000);
+
     return pendings;
   }
   const outcomes = async (pendings: Awaited<ReturnType<typeof threeAndThen>>) =>
@@ -240,6 +243,46 @@ describe.each(SERVICES)('$name: tres iguales sin enviar', (sale) => {
     expect(authorizedNumbers()).toHaveLength(3);
     expect(await outcomes(pendings)).toEqual([LEFT, 'ya-emitido', 'ya-emitido']);
     expect(authorizedNumbers()).toHaveLength(3);
+  });
+
+  it('dice que la emitida puede ser cualquiera de los tres, también en otra corrida y al confirmar', async () => {
+    const pendings = await threeAndThen(1);
+    const messageOf = (result: Awaited<ReturnType<typeof retryOne>>) =>
+      serializeRetry([{ kind: 'reintentado', result }], 'testing', []).resultados[0]?.mensaje;
+    const EXPECTED =
+      /Cargaste también otros 2 iguales, y la emitida puede ser cualquiera de los 3\. Si es alguno, .*descartar .*Si no es ninguno, .*--es-otra-venta/;
+    const { results } = await retry(pendings);
+    const left = results.find(({ kind }) => kind === 'sin-emitir')!;
+
+    expect(messageOf(left)).toMatch(EXPECTED);
+    expect(messageOf(await retryOne(left.pending))).toMatch(EXPECTED);
+
+    let shown = '';
+
+    await retryOtherSale(
+      left.pending,
+      retryOptions({
+        async confirm(items) {
+          shown = stripAnsi(formatRetryConfirmationAsText(items, 'testing', left.pending)).replace(/[\s│╏]+/g, ' ');
+
+          return false;
+        },
+      }),
+    );
+    expect(shown).toContain('la emitida puede ser cualquiera de los 3. Emitilo solo si no es ninguno.');
+  });
+
+  it('con uno solo, el texto no habla de otros', async () => {
+    const pending = await unsent(sale);
+
+    advance(1000);
+    await emitFirst(sale);
+
+    const result = await retryOne(pending);
+    const { mensaje } = serializeRetry([{ kind: 'reintentado', result }], 'testing', []).resultados[0]!;
+
+    expect(mensaje).toContain('Comparalo con el tuyo: si es el mismo');
+    expect(mensaje).not.toContain('Cargaste');
   });
 
   it('dos emitidas después: queda uno por cada una', async () => {

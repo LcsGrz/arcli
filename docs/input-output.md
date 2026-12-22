@@ -2013,7 +2013,7 @@ Si una emisión quedó sin confirmar y cargás la misma venta otra vez, antes de
 - **En una terminal, sin `--emitir`,** muestra el comprobante emitido y pregunta **¿Es otra venta?**: con "No, ya está emitida" (la marcada; también Esc y Ctrl+C) no se manda nada y el exit code es `0`; con "Sí, emitir otra" sale en la misma corrida. Con `--emitir`, o `emitir` en `true` en la config, no pregunta: es el error.
 - **Si ARCA no la tiene, no contesta o ese número es de otro comprobante,** no frena y se emite como siempre. La consulta puede sumar unos segundos. Sin una igual pendiente no hay ninguna consulta de más.
 - **En un lote** se miran todas antes de mandar la primera, y si alguna ya está emitida no se manda ninguna: sale [`BATCH_EMISSION_ERROR` con `ventasIguales`](#validación-y-errores-del-lote). Dos iguales adentro del mismo lote salen las dos.
-- **La `E` con el mismo `--numero` y el mismo `--id-solicitud`** que la que quedó sin confirmar no frena, porque ARCA no la autoriza dos veces: sale con su CAE y un aviso.
+- **La `E` con el mismo `--numero` y el mismo `--id-solicitud`** que la que quedó sin confirmar no frena, tampoco por otra igual, porque ARCA no la autoriza dos veces: sale con su CAE y un aviso.
 - **No mira** las que se dejaron pendientes sin mandar (`sin-enviar`) ni las `a-revisar`, y tampoco se aplica a `pendientes reintentar`, `--revisar` ni `--previsualizar`.
 
 ### Dejar pendiente al emitir

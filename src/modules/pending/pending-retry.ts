@@ -5,7 +5,8 @@ import { createLocalRecorder } from '../vouchers/voucher-record-saving';
 
 import { type Look, lookUp, saveIssued } from './pending-lookup';
 import { createPendingRecorder, type PendingSending } from './pending-recorder';
-import { isEqualSale, saleKeyOf, type SaleRequest } from './pending-request';
+import { countOthersLike, isTakenByOther, isUncertain, mayRepeat, repetitionsOf } from './pending-repetition';
+import { saleKeyOf, type SaleRequest } from './pending-request';
 import type { RetriedVoucher, RetryItem, RetryOptions, RetryResult } from './pending-retry.types';
 import {
   type Candidate,
@@ -20,6 +21,7 @@ import { failedBefore, isInDoubt, notEmitted, readSending, settled } from './pen
 import { saleFrom } from './pending-retry-sales';
 import type { StoredPending } from './pending-store';
 import { MAX_RETRY_SENDS } from './pending-times';
+import { isRepeated } from './pending-transitions';
 
 /*
  * Reintentar los pendientes: volver a mandar con su mismo número los que no se sabe si salieron, y con uno nuevo los que
@@ -29,19 +31,9 @@ import { MAX_RETRY_SENDS } from './pending-times';
  * las solicitudes de esa venta) y tomar la fila (de dos ARCLI, la manda uno). Si no se puede tomar, no se manda.
  *
  * Uno que la persona ya cargó de nuevo tampoco se manda: si la nueva salió, puede ser la misma venta y decide ella; si
- * quedó en duda, primero hay que resolver esa. Cada una retiene a un solo pendiente, porque a lo sumo es uno de ellos.
+ * quedó en duda, primero hay que resolver esa. Cada una retiene a un solo pendiente, porque a lo sumo es uno de ellos, salvo
+ * que uno también pueda ser el otro cargado de nuevo.
  */
-
-/** Si `other` puede ser la venta de `pending` cargada otra vez: igual, de una emisión posterior y no de su mismo lote. */
-const isRepetitionOf = (pending: StoredPending, other: StoredPending, request: SaleRequest): boolean =>
-  other.id !== pending.id &&
-  other.origen === 'emision' &&
-  other.creadoEl > pending.creadoEl &&
-  (pending.lote === undefined || other.lote?.id !== pending.lote.id) &&
-  other.solicitud !== undefined &&
-  isEqualSale(other.solicitud, request);
-
-const isUncertain = ({ estado }: StoredPending) => estado === 'sin-confirmar' || estado === 'enviando';
 
 /** Con lo que se supo al armarlo, para decir a quién y por cuánto, se emita o no. */
 const completed = (pending: StoredPending, { delAsociado }: Ready['prepared']): StoredPending => ({
@@ -196,8 +188,8 @@ export async function retryPendings(
   }
 
   const asked = new Set(pendings.map(({ id }) => id));
-  /** Qué pendiente retuvo cada una que quedó en duda, por su id. */
-  const waiting = new Map<string, string>();
+  /** Los pendientes que esperan a cada una que quedó en duda, por su id. */
+  const waiting = new Map<string, readonly StoredPending[]>();
 
   /**
    * Una de esta corrida que ya se emitió o que se consultó, no está en ARCA y se va a mandar: varios pendientes iguales
@@ -217,25 +209,28 @@ export async function retryPendings(
     }
 
     const alike = await store.findAlike([saleKeyOf(request)]);
-    const later = alike.filter((other) => isRepetitionOf(pending, other, request));
+    const later = repetitionsOf(pending, request, alike);
 
     // Ya se le mostró una y dijo que es otra venta.
     if (later.some(({ cae }) => cae !== undefined && cae === pending.hallazgo?.cae)) {
       return undefined;
     }
 
-    const isTaken = ({ cae, receptor }: StoredPending) =>
-      alike.some((other) => other.receptor === receptor && other.hallazgo?.cae === cae);
     // La más vieja que sirva: las posteriores pueden hacer falta para un pendiente más nuevo.
-    const repetition = later.find((other) => other.estado === 'emitido' && !goesHere(other) && !isTaken(other));
+    const repetition = later.find(
+      (other) => other.estado === 'emitido' && !goesHere(other) && !isTakenByOther(other, pending, alike),
+    );
 
     if (!repetition) {
       const waitsFor = later.find(
-        (other) => isUncertain(other) && !goesHere(other) && (waiting.get(other.id) ?? pending.id) === pending.id,
+        (other) =>
+          isUncertain(other) &&
+          !goesHere(other) &&
+          (waiting.get(other.id) ?? []).every((held) => held.id === pending.id || mayRepeat(pending, held)),
       );
 
       if (waitsFor) {
-        waiting.set(waitsFor.id, pending.id);
+        waiting.set(waitsFor.id, [...(waiting.get(waitsFor.id) ?? []), pending]);
       }
 
       return waitsFor && notEmitted('otro-sin-confirmar', pending, { waitsFor });
@@ -358,7 +353,24 @@ export async function retryPendings(
     }
   }
 
-  const isConfirmed = ready.length > 0 && (await confirm(ready.map(toItem)));
+  /** Uno retenido por una venta igual: cuántos más podían ser esa. Sin poder leer la cola, no se dice. */
+  async function othersLike(pending: StoredPending): Promise<{ readonly others?: number }> {
+    const { hallazgo, moneda, puntoVenta, tipo, totalCentavos } = pending;
+
+    if (hallazgo?.cae === undefined || moneda === undefined || totalCentavos === undefined) {
+      return {};
+    }
+
+    const alike = await store.findAlike([{ moneda, puntoVenta, tipo, totalCentavos }]).catch(() => []);
+    const others = countOthersLike(pending, alike);
+
+    return others > 0 ? { others } : {};
+  }
+
+  const items = await Promise.all(
+    ready.map(async (item) => ({ ...toItem(item), ...(isOtherSale && (await othersLike(item.pending))) })),
+  );
+  const isConfirmed = ready.length > 0 && (await confirm(items));
 
   for (const item of ready) {
     if (!isConfirmed || isStopped()) {
@@ -379,5 +391,13 @@ export async function retryPendings(
     results.set(item.pending.id, { ...result, pending: completed(result.pending, item.prepared) });
   }
 
-  return pendings.map(({ id }) => results.get(id)!);
+  return Promise.all(
+    pendings.map(async ({ id }) => {
+      const result = results.get(id)!;
+
+      return result.kind === 'sin-emitir' && result.reason === 'dudoso' && isRepeated(result.pending)
+        ? { ...result, ...(await othersLike(result.pending)) }
+        : result;
+    }),
+  );
 }

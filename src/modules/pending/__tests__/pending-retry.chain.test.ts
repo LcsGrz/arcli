@@ -1,0 +1,292 @@
+import { describe, expect, it } from 'vitest';
+
+import type { PendingEvent, StoredPending } from '../pending-store';
+
+import {
+  advance,
+  authorizedNumbers,
+  deliver,
+  emitFirst,
+  ledger,
+  NEXT,
+  outcomeOf,
+  queue,
+  retry,
+  retryOne,
+  rowOf,
+  type Sale,
+  saleOf,
+  SERVICES,
+  unconfirmed,
+  unsent,
+  useRetries,
+} from './pending-retry.fixture';
+
+/**
+ * Una misma venta cargada tres veces: P quedó pendiente, V0 se cargó a mano y terminó de cualquier manera, y V se cargó
+ * otra vez y se emitió. Reintentar no puede mandar ninguna sin preguntar, estén como estén, con ids y sin ids, en una
+ * corrida o en varias: se recorren todas y se cuenta lo que autorizó ARCA.
+ */
+useRetries();
+
+const record = async ({ id }: StoredPending, ...events: readonly PendingEvent[]) => {
+  for (const event of events) {
+    const now = (await queue().find(id))!;
+
+    expect((await queue().record(now, event)).kind, event.hecho).toBe('done');
+  }
+};
+const ELSEWHERE = { cae: '76000000000099', totalCentavos: 9_999_900 };
+const REJECTION = { error: { codigo: '10016', texto: 'Rechazado' }, hecho: 'rechazado' } as const;
+
+/** La vuelve a tomar, como un reintento. */
+async function take(pending: StoredPending): Promise<void> {
+  await record(pending, { hecho: 'numero-libre' });
+  expect((await queue().take(pending, pending.solicitud!)).kind).toBe('done');
+}
+
+/** Un número lejos del que va a pedir V, que sigue libre. */
+const APART = NEXT + 1;
+
+/** Cómo puede estar V0. */
+const STATES: ReadonlyArray<readonly [string, (sale: Sale) => Promise<StoredPending>]> = [
+  ['sin confirmar, y V tomó su número', (sale) => unconfirmed(sale)],
+  ['sin confirmar, con su número libre', (sale) => unconfirmed(sale, {}, APART)],
+  [
+    'sin confirmar, y llegó',
+    async (sale) => {
+      const pending = await unconfirmed(sale);
+
+      await deliver(pending);
+
+      return pending;
+    },
+  ],
+  [
+    'enviando',
+    async (sale) => {
+      const pending = await unconfirmed(sale, {}, APART);
+
+      await take(pending);
+
+      return pending;
+    },
+  ],
+  [
+    'sin enviar, porque perdió su número',
+    async (sale) => {
+      const pending = await unconfirmed(sale, {}, APART);
+
+      await record(pending, { hallazgo: ELSEWHERE, hecho: 'numero-de-otro' });
+
+      return pending;
+    },
+  ],
+  [
+    'dudosa por su número',
+    async (sale) => {
+      const pending = await unconfirmed(sale, {}, APART);
+
+      await record(pending, { hallazgo: ELSEWHERE, hecho: 'dudoso' });
+
+      return pending;
+    },
+  ],
+  [
+    'rechazada al reintentarla',
+    async (sale) => {
+      const pending = await unconfirmed(sale, {}, APART);
+
+      await take(pending);
+      await record(pending, REJECTION);
+
+      return pending;
+    },
+  ],
+  [
+    'descartada',
+    async (sale) => {
+      const pending = await unconfirmed(sale, {}, APART);
+
+      await record(pending, { hecho: 'numero-libre' }, { hecho: 'descartado' });
+
+      return pending;
+    },
+  ],
+  [
+    'ya contestada como otra venta',
+    async (sale) => {
+      const pending = await unconfirmed(sale, {}, APART);
+
+      await record(pending, { hallazgo: ELSEWHERE, hecho: 'dudoso' }, { hecho: 'es-otra-venta' });
+
+      return pending;
+    },
+  ],
+  [
+    'emitida',
+    async (sale) => {
+      const pending = await unconfirmed(sale);
+
+      await deliver(pending);
+
+      const [{ cae } = { cae: '' }] = ledger().authorizations;
+
+      await record(pending, { cae, fuente: 'consulta', hecho: 'emitido', numero: NEXT });
+
+      return pending;
+    },
+  ],
+];
+
+/** P: nunca se mandó, o se mandó y otro comprobante ocupó su número. */
+const LEFT: ReadonlyArray<readonly [string, (sale: Sale) => Promise<StoredPending>]> = [
+  ['nunca se mandó', unsent],
+  [
+    'perdió su número',
+    async (sale) => {
+      const pending = await unconfirmed(sale, {}, APART);
+
+      await record(pending, { hallazgo: { ...ELSEWHERE, cae: '76000000000098' }, hecho: 'numero-de-otro' });
+
+      return pending;
+    },
+  ],
+];
+
+type Asked = 'p' | 'sin ids' | 'v0';
+
+/** Cada paso, una corrida de `reintentar`. */
+const RUNS: ReadonlyArray<ReadonlyArray<readonly Asked[]>> = [
+  [['sin ids'], ['sin ids']],
+  [['p'], ['v0'], ['p']],
+  [['v0'], ['p'], ['v0']],
+  [['p', 'v0'], ['sin ids']],
+  [
+    ['v0', 'p'],
+    ['p', 'v0'],
+  ],
+];
+const nameOf = (runs: (typeof RUNS)[number]) => runs.map((asked) => asked.join(' y ')).join(', después ');
+
+async function run(asked: readonly Asked[], p: StoredPending, v0: StoredPending): Promise<void> {
+  const byName = { p: [p], v0: [v0] };
+  const pendings =
+    asked[0] === 'sin ids'
+      ? (await queue().list()).filter(({ estado }) => estado !== 'a-revisar')
+      : asked.flatMap((name) => (name === 'sin ids' ? [] : byName[name]));
+
+  await retry(pendings);
+}
+
+/** Emite V aunque ARCLI haya frenado por V0: se contestó que era otra. */
+const emitThird = (sale: Sale, v0?: StoredPending) => emitFirst(sale, { seenSales: v0 ? [v0.id] : [] });
+
+const [FC, FE] = SERVICES;
+const CASES = [
+  ...LEFT.flatMap(([left, makeP]) =>
+    STATES.flatMap(([state, makeV0]) => RUNS.map((runs) => ({ left, makeP, makeV0, runs, sale: FC, state }))),
+  ),
+  ...STATES.flatMap(([state, makeV0]) =>
+    RUNS.slice(0, 3).map((runs) => ({ left: LEFT[0]![0], makeP: LEFT[0]![1], makeV0, runs, sale: FE, state })),
+  ),
+].map((one) => ({ ...one, name: `${one.sale.name}: P ${one.left}; V0 ${one.state}; ${nameOf(one.runs)}` }));
+
+describe('P, V0 y V emitida', () => {
+  it.each(CASES)('$name', async ({ makeP, makeV0, runs, sale }) => {
+    const p = await makeP(sale);
+
+    advance(1000);
+
+    const v0 = await makeV0(sale);
+
+    advance(1000);
+    expect(await emitThird(sale, v0)).not.toHaveProperty('error');
+    advance(1000);
+
+    const before = authorizedNumbers();
+
+    for (const asked of runs) {
+      await run(asked, p, v0);
+      expect(authorizedNumbers(), `después de ${asked.join(' y ')}`).toEqual(before);
+    }
+
+    expect(rowOf(p.id).estado).not.toBe('emitido');
+  });
+
+  it.each(STATES.slice(1).filter(([state]) => state !== 'emitida' && !state.includes('llegó')))(
+    'fc: V0 se cargó después de V y quedó %s: P tampoco sale',
+    async (_state, makeV0) => {
+      const p = await unsent(FC);
+
+      advance(1000);
+      await emitThird(FC);
+      advance(1000);
+
+      const v0 = await makeV0(FC);
+
+      advance(1000);
+
+      for (const asked of [['p'], ['sin ids'], ['v0'], ['p']] as const) {
+        await run(asked, p, v0);
+        expect(rowOf(p.id).estado).toBe('a-revisar');
+      }
+    },
+  );
+
+  it.each(LEFT)('sin ninguna emitida después salen las dos: P %s', async (_left, makeP) => {
+    const p = await makeP(FC);
+
+    advance(1000);
+
+    const v0 = await unconfirmed(FC);
+
+    expect((await retry([p, v0])).results.map(outcomeOf)).toEqual(['emitido', 'emitido']);
+  });
+});
+
+/** La igual que se cargó después está en duda por su propio número: puede ser la que salió. */
+describe.each(SERVICES)('$name: V0 dudosa por su número y ninguna emitida', (sale) => {
+  it('P espera a que se resuelva, y descartada sale', async () => {
+    const p = await unsent(sale);
+
+    advance(1000);
+
+    const v0 = await unconfirmed(sale);
+
+    await record(v0, { hallazgo: ELSEWHERE, hecho: 'dudoso' });
+
+    const result = await retryOne(p);
+
+    expect(outcomeOf(result)).toBe('sin-emitir: otro-sin-confirmar');
+    expect(result).toMatchObject({ waitsFor: { id: v0.id } });
+    expect(authorizedNumbers()).toEqual([]);
+
+    await record(v0, { hecho: 'descartado' });
+    expect(outcomeOf(await retryOne(p))).toBe('emitido');
+  });
+});
+
+it('de tres cargas de la misma venta, dos en duda: cada una espera a la que sigue', async () => {
+  const sale = saleOf('fc');
+  const p = await unsent(sale);
+
+  advance(1000);
+
+  const v0 = await unconfirmed(sale, {}, APART);
+
+  await record(v0, { hallazgo: ELSEWHERE, hecho: 'numero-de-otro' });
+  advance(1000);
+
+  const v = await unconfirmed(sale);
+
+  await deliver(v);
+
+  for (const pendings of [[v0, p], [p, v0], [p]]) {
+    expect(new Set((await retry(pendings)).results.map(outcomeOf))).toEqual(
+      new Set(['sin-emitir: otro-sin-confirmar']),
+    );
+  }
+
+  expect(authorizedNumbers()).toEqual([NEXT]);
+});

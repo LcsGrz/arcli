@@ -74,6 +74,8 @@ export type RetryResult = { readonly pending: StoredPending } & (
       readonly cause?: unknown;
       readonly failure?: LocalDataErrorReason;
       readonly kind: 'sin-emitir';
+      /** En uno `dudoso` por una venta igual que se emitió después: cuántos pendientes iguales más podían ser esa. */
+      readonly others?: number;
       readonly reason: NotRetriedReason;
       /** La venta igual que se cargó después y no se sabe si salió: primero hay que resolver esa. */
       readonly waitsFor?: StoredPending;
@@ -86,6 +88,8 @@ export interface RetryItem {
   readonly cotizacion?: number;
   /** Con qué fecha, `YYYY-MM-DD`: la suya o la que se eligió. */
   readonly fecha: string;
+  /** Como en `RetryResult`, si va como otra venta. */
+  readonly others?: number;
   readonly pending: StoredPending;
   /** El vencimiento de pago, `YYYY-MM-DD`, solo si hubo que correrlo: quedaba antes de la fecha del comprobante o, en la factura FCE, de hoy. */
   readonly vencimiento?: string;
