@@ -19,6 +19,18 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 > - `arcli interactivo --testing --produccion` da `INPUT_VALIDATION_ERROR`; antes abría el asistente con el entorno de la config.
 > - `fe`, `nce` y `nde` con `--monto` (o `montoTotal` en `--cargar`) suman un aviso en `avisos` y una entrada en `deprecado`; el comando sigue andando igual.
 > - `arcli --testing` o `arcli --produccion` sin comando, en una terminal, abre el asistente; antes mostraba la ayuda con exit 1. `arcli completado instalar` con la config rota sale con 0.
+> - Un corte al emitir que ARCLI confirma consultando a ARCA sale con exit 0, el CAE y un aviso en `avisos`; antes era `EMISSION_UNCERTAIN` con exit 1. En un lote, ese comprobante sale en el array y el lote sigue; antes cortaba con `BATCH_EMISSION_ERROR`.
+> - Si ARCA no contesta claro al emitir, el comando puede tardar hasta 30 segundos más: revisá el timeout de tu script.
+> - `CANCELLED` puede salir como `codigo` de un comprobante solo, o como `codigoCausa` de un lote, sin que nadie lo corte: pasó más de un minuto antes de enviarlo (por ejemplo, la computadora se suspendió). No se emitió y se puede repetir.
+> - `pdf instalar` ya no descarga nada y sale con 0, y los códigos `PDF_PLUGIN_*` ya no salen. En `pdf estado --json` y `pdf instalar --json`, `instalado` siempre es `true` y `navegador` y `origenNavegador`, `null`.
+> - Un logo que no es PNG ni JPG de verdad se rechaza al configurarlo (`INPUT_VALIDATION_ERROR`) y al generar el PDF (`PDF_GENERATION_ERROR`). `config revisar --json` da `ok: false` si el logo no está o no sirve.
+> - `pdf.error.sugerencia` trae siempre el comando para generar el PDF; antes podía ser `null`.
+> - Con PDF pedido y sin los datos del emisor, `avisos` suma uno que dice cuáles faltan.
+> - `--dni` con más de 8 dígitos por ceros adelante (`030111222`) da `INPUT_VALIDATION_ERROR`; antes valía. `05123456` sigue valiendo.
+> - En la E, `--cargar` con más de 6 decimales en `cantidad`, `precioUnitario` o `cotizacionMoneda`, y la cotización `1` escrita en moneda extranjera, dan `INPUT_VALIDATION_ERROR`.
+> - `fe`, `nce` y `nde` muestran en `solicitud` los signos tipográficos ya cambiados por los simples, y `avisos` puede sumar uno por las letras que ARCA no guarda.
+> - `--fecha ""` y `"fechaComprobante": ""` suman un aviso en `avisos`; siguen usando la fecha de hoy.
+> - Cambia el texto de varios errores de entrada (`error` y `mensaje`), con los mismos códigos y claves.
 >
 > Los demás comandos, flags, claves de config y campos de `--json` no cambian.
 
@@ -26,10 +38,17 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### ✨ Agregado
 
+- **Facturas:** si ARCA no contesta claro al emitir, ARCLI consulta el número y, si es tu comprobante, muestra su CAE (#522).
+- **Consultas:** `arcli comprobantes` muestra los comprobantes de un período con su total por moneda, avisa si falta alguno y los exporta a CSV o JSON (#523).
+- **Asistente:** Consultas suma Comprobantes de un período: verlos con sus totales, filtrarlos, exportarlos y traer de ARCA los que faltan (#526).
+- **PDF:** `arcli pdf generar <tipo> <numero>` vuelve a generar el PDF de un comprobante ya emitido, sin emitir nada; también desde Mis comprobantes (#510).
+- **PDF:** `arcli pdf generar` y Mis comprobantes también vuelven a hacer el PDF de la factura E y sus notas (#518).
+- **Datos locales:** `arcli pendientes` muestra los comprobantes enviados sin respuesta clara y `arcli pendientes descartar` los revisa en ARCA antes de sacarlos (#525).
 - **Datos locales:** `arcli clientes agregar` y el asistente, con un cliente ya guardado, muestran lo guardado y lo nuevo y dejan actualizarlo (#486).
 - **Salida:** con `--json`, la ayuda de un comando sale en JSON: uso, argumentos, opciones, subcomandos y detalle (#490).
 - **Asistente:** con varias alícuotas, modificá o borrá una sin cargarlas todas de nuevo, y usá su suma como monto total (#502).
 - **Datos locales:** cada comprobante emitido guarda los datos del emisor y la condición de venta de su PDF, como estaban al emitir (#500).
+- **PDF:** un aviso dice qué caracteres no se pudieron dibujar (chino, japonés, árabe, emojis) y en qué dato (#524).
 
 <details><summary>Detalle</summary>
 
@@ -39,18 +58,35 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 **Varias alícuotas.** En el resumen "Van … ¿Agregamos otra alícuota?" hay dos opciones nuevas. "Modificar o borrar alícuotas" abre la lista de las cargadas: cambiás la tasa o el monto de una, la borrás o sumás otra, y siempre queda al menos una. Si la suma no coincide con el monto total, "Usar $ X como monto total" te lleva, al terminar, al monto con la suma ya escrita (con el exento y el no gravado); Enter la confirma. No se ofrece si la suma pasa el tope de una nota de crédito, y en Repetir con el mismo monto del original no está. Vale para facturas, recibos, FCE, notas y Repetir. Los comandos no cambian.
 
-**El emisor, con cada comprobante.** Con cada comprobante emitido con CAE, con flags, `--cargar` o el asistente, quedan guardados la razón social, el domicilio, los ingresos brutos, el inicio de actividades y la condición de IVA de tu config de ese momento, y la condición de venta que llevó. Si después te mudás o cambiás la config, lo guardado sigue diciendo lo de entonces. En el asistente, lo que contestás en las preguntas del PDF (el emisor "solo esta vez", la condición de venta, la descripción) es lo que queda guardado. La base no cambia de versión: la 2.8 la sigue abriendo.
+**El emisor, con cada comprobante.** Con cada comprobante emitido con CAE, con flags, `--cargar` o el asistente, quedan guardados la razón social, el domicilio, los ingresos brutos, el inicio de actividades y la condición de IVA de tu config de ese momento, y la condición de venta que llevó. Si después te mudás o cambiás la config, lo guardado sigue diciendo lo de entonces. En el asistente, lo que contestás en las preguntas del PDF (la condición de venta, la descripción y los datos del emisor que faltaban) es lo que queda guardado. La base no cambia de versión: la 2.8 la sigue abriendo.
+
+**Consultar después de un corte.** Antes, si se cortaba la conexión después de enviar un comprobante, ARCLI daba `EMISSION_UNCERTAIN` y la consulta quedaba para vos. Ahora consulta ese número en ARCA, con flags, `--cargar` o el asistente: si es el tuyo, sale el resultado de siempre con su CAE, exit 0 y un aviso en `avisos`, y un lote sigue con el próximo. Si lo ocupa otro comprobante o hay que revisarlo, el error lo dice. Si no se puede saber, sale el error de siempre. Suma 30 segundos como máximo y nunca lo envía de nuevo. Para eso, cada comprobante se guarda en esta computadora antes de enviarlo (#519), y `EMISSION_UNCERTAIN` y `BATCH_EMISSION_ERROR` suman `detalles.pendiente`, el id con que quedó guardado. Si no se puede guardar, se emite igual, con un aviso. El detalle está en [docs/input-output.md](docs/input-output.md#emisión-sin-confirmar).
+
+**Comprobantes de un período.** `arcli comprobantes` lee lo guardado en esta computadora, sin ir a ARCA. El período es `hoy`, `ayer`, `semana`, `mes`, `año`, un día, un mes o un año, o `--desde` y `--hasta`; se combina con el tipo, `--pv` y `--cliente`. Las notas de crédito restan y cada moneda se suma aparte. Si pueden faltar números, dice con qué comando traerlos; en el `--json`, `completo` dice si está todo. `--exportar` escribe un `.csv` para Excel en español o un `.json`, y no pisa uno que ya existe salvo con `--reemplazar`. En el asistente, Consultas › Comprobantes de un período muestra lo mismo, con su comando equivalente, y trae de ARCA los que faltan.
+
+**El PDF de un comprobante ya emitido.** `arcli pdf generar fc 125` busca el comprobante como `consultar` y arma el PDF con lo guardado al emitir: descripción, receptor, condición de venta y datos del emisor (si no quedaron guardados, los de la config de hoy). Lo que ARCA no tiene se pasa con `--descripcion`, `--receptor-nombre`, `--receptor-domicilio` y `--condicion-venta`, y va solo a ese PDF; si falta, sale igual con un aviso. En Mis comprobantes lo pregunta debajo del detalle, con "No" marcado. No hace el de los que otro sistema emitió con otros tributos o con CAEA. Ver [PDF](docs/pdf.md#pdf-de-un-comprobante-ya-emitido).
+
+**El PDF de una E ya emitida.** `arcli pdf generar fe 12` (también `nce` y `nde`) sale con lo guardado al emitir o, si no está, con lo que tiene ARCA. ARCA cambia por `¿` algunas letras: valen los textos guardados y, si no hay, un aviso dice cuál revisar y con qué opción pasarlo. Si ARCA no contesta, una E guardada por una versión anterior sale con los códigos y un aviso. `--condicion-venta` no va en la E.
+
+**Comprobantes pendientes.** `arcli pendientes` lista, sin consultar ARCA, los que se enviaron y no se sabe si se emitieron, con qué pasó con cada uno; con `--json`, en `pendientes`, donde `hallazgo` dice qué mostró ARCA de uno dudoso. `arcli pendientes descartar <id>` consulta antes su número: si está emitido no lo descarta, lo guarda con su CAE; si no está y pasaron 5 minutos desde el envío, pregunta y lo saca de la lista; si ARCA no contesta, no lo descarta. Acepta varios ids o su principio. Sin terminal o con `--json` hace falta `--confirmar`, y si alguno no se descartó sale con código 1 y `PENDING_NOT_DISCARDED`. `arcli datos` muestra `pendientes.db` donde exista; en `--json`, una base más en `bases`.
 
 </details>
 
 ### 🔧 Cambiado
 
+- **PDF:** los PDF salen con ARCLI, sin instalar un plugin ni tener un navegador, en todos los comprobantes (#524).
+- **PDF:** si faltan datos del emisor, ARCLI los pide antes de emitir y los guarda; sin nadie que responda, lo dice en `avisos` (#528).
+- **Errores:** un dato mal escrito dice lo mismo en un flag, en el JSON de `--cargar` y en el asistente, y siempre nombra el dato (#513).
+- **Facturas:** un DNI con un cero de más (`030111222`) da error en `--dni`, en `arcli clientes` y en el asistente; `05123456` sigue valiendo (#513).
+- **Factura E:** con `--cargar`, más de 6 decimales en la cantidad, el precio o la cotización da error, como en los flags (#513).
+- **Factura E:** en moneda extranjera, la cotización `1` escrita da error, como en el asistente (#513).
 - **Asistente:** en las notas, la nota E y "Repetir", un comprobante que no sirve se avisa y seguís en la lista para elegir otro (#487).
 - **Datos locales:** un cliente del exterior con el mismo país y nombre, y el ID impositivo en uno solo, es el mismo cliente (#486).
 - **Errores:** un alias y su flag largo con valores distintos, como `--pv` y `--punto-venta`, dan error de entrada en todos los comandos (#490).
 - **Asistente:** Configuración › Cuentas bancarias se ve como Clientes: elegir o agregar, lista con búsqueda y ficha de cada cuenta (#497).
 - **Asistente:** Cargar un archivo pregunta primero la familia del comprobante y después cuál, como las notas (#498).
 - **Asistente:** al elegir el archivo de un lote, las pistas van en colores, con aire, y se eligen con ↑↓ (#499).
+- **Salida:** en la vista del lote, un comprobante más alto que la terminal sale entero y se recorre con el scroll, sin ↑↓ (#511).
 
 <details><summary>Detalle</summary>
 
@@ -66,20 +102,38 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 **Elegir el archivo de un lote.** Las carpetas llevan la barra al final y color propio, los `.json` otro, y los demás archivos se ven atenuados (antes no se mostraban). Con ↑↓ marcás una pista: Enter entra a la carpeta o elige el archivo. Escribir suelta la marca, y Tab completa como antes, solo con carpetas y `.json`.
 
+**PDF sin plugin.** Antes había que instalar un plugin de unos 160 MB, más un navegador de 200 MB si no tenías Chrome. Ahora ARCLI dibuja los PDF solo, también sin conexión, al emitir, con `arcli pdf generar` y en el asistente. Si te quedó el plugin, no se usa: `arcli pdf` y `arcli config revisar` dicen cuánto ocupa y se borra con `arcli pdf desinstalar`. Las FCE suman el CBU, el alias y la modalidad de transferencia. Si el PDF falla, el comprobante sigue emitido y el error trae el comando para generarlo después.
+
+**Datos del emisor antes de emitir.** Antes el PDF fallaba con el comprobante ya emitido. Ahora, al emitir en una terminal o en el asistente, se piden la razón social, el domicilio y el inicio de actividades que falten y se guardan en la config. Con Esc antes de "¿Emitimos?" se sigue sin PDF; si ya elegiste emitir y generar el PDF, Esc vuelve a esa pregunta sin emitir. Con `--json`, sin terminal, con `--emitir` o con `--previsualizar` no pregunta, y cada comprobante con PDF lo dice en `avisos`. `arcli pdf generar` en una terminal también los pide.
+
+**Un motivo por dato.** Antes cada entrada decía lo suyo: un monto en 0 era "El monto debe ser mayor a 0." en el JSON y otra cosa en `--monto`. Ahora el error es `El monto "0" no es válido: tiene que ser mayor a 0.`, con el mismo motivo por los tres caminos, para montos, cotización, números enteros, CUIT, CUIL, DNI, fechas, moneda y alícuota. No cambian los códigos de error, las claves de `--json` ni los códigos de salida.
+
+**DNI con un cero de más.** El DNI lleva de 6 a 8 dígitos y ahora cuentan los ceros de adelante. `05123456` y `05.123.456` valen y a ARCA llega 5123456, como antes. `030111222`, de 9, da error: antes `--dni` le sacaba el cero y el asistente lo rechazaba. Si tu script rellena el DNI con ceros, que sea hasta 8 dígitos.
+
+**Decimales y cotización de la E.** `cantidad`, `precioUnitario` y `cotizacionMoneda` del JSON aceptan hasta 6 decimales, como `--item` y `--cm`; antes, con más, iban así a ARCA. Con dólares u otra moneda extranjera, `--cm 1` y `"cotizacionMoneda": 1` dan error: sin cotización se usa la de aduana de ARCA, y una nota usa la del comprobante que ajusta. En pesos, `1` sigue valiendo.
+
+**Comprobantes altos en la vista del lote.** Antes, lo que no entraba en la terminal se veía por una ventana que movían ↑↓, PgUp/PgDn, Inicio y Fin. Ahora sale entero, se recorre con el scroll de la terminal y el paginador se repite abajo. Al pasar de comprobante, el anterior queda completo en el historial. El paginador ya no repite cuál estás viendo: lo dice el título de cada uno.
+
 </details>
 
 ### ⏳ Deprecado
 
 - **Factura E:** `--monto` en `fe`, `nce` y `nde`, y `montoTotal` en `--cargar`, hasta la 3.0.0: el total sale de `--item` o `items` (#505).
+- **PDF:** `arcli pdf instalar` y la clave `pdfNavegador` ya no hacen falta: se aceptan sin hacer nada hasta la 3.0.0 (#524).
+- **Fechas:** `--fecha` o `fechaComprobante` vacíos avisan que va la fecha de hoy; en la 3.0.0 va a ser un error (#513).
 
 <details><summary>Detalle</summary>
 
 **El total de la `E` sale de los ítems.** Hasta la 3.0.0, `--monto` y `montoTotal` (y la vieja `monto`) siguen andando, con un aviso en la terminal, en `avisos` y en `deprecado` que dice qué escribir: sin ítems, el `--item "<descripción>|1|<monto>"` (o `items`) con lo que escribiste; con ítems, que lo saques. El comando equivalente del asistente, los ejemplos y la ayuda ya van con `--item`. En la 3.0.0, el total es siempre la suma de los ítems.
 
+**Fecha vacía.** `--fecha ""` (por ejemplo, `--fecha "$FECHA"` con la variable vacía) y `"fechaComprobante": ""` usan la fecha de hoy, en A, B, C y E. Ahora lo dicen en un aviso, en texto y en `avisos` con `--json`, con la fecha que va. Sin el flag ni la clave no avisa nada.
+
 </details>
 
 ### 🐛 Corregido
 
+- **Errores:** si una emisión queda sin confirmar, la sugerencia usa `arcli consultar` con su número y pide comparar receptor y total (#512).
+- **Factura E:** los apóstrofos, comillas y rayas tipográficos se mandan como los simples, y se avisa qué otras letras ARCA cambiaría por `¿` (#521).
 - **Certificados:** volver a importar el certificado activo ya no pisa el respaldo `.anterior` con el actual (#470).
 - **Certificados:** un certificado que vence mañana dice "vence mañana" en todas las pantallas; antes "Certificados de ARCA" decía "vence hoy" y `config revisar`, "1 días" (#471).
 - **Datos locales:** un `-journal` viejo al lado de `clientes.db` se aparta al crearla, como en `comprobantes.db`, en vez de dejarla rota (#472).
@@ -105,6 +159,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Instalación:** el autocompletado ofrece `fe`, `nde` y `nce`, en `--ac` solo lo que la nota puede asociar, y `completado instalar` anda con la config rota (#490).
 - **Consultas:** en `arcli libro-iva`, el aviso de una factura E desordenada muestra el par correcto cuando el comprobante de afuera tiene fecha del mes siguiente (#507).
 - **Facturas:** en la C, el aviso de la alícuota habitual inválida nombra al cliente sin alias por su documento, no por su id interno (#507).
+- **PDF:** en moneda extranjera, los importes y las leyendas salen con `US$` o el código ISO, no con el de ARCA (#524).
+- **Factura E:** avisa si no pudo comparar la cotización, muestra eventos de ARCA sin código y una cotización inválida de `--cargar` nombra su clave (#520).
+- **Asistente:** rechaza en la pregunta importes, puntos de venta y números que ARCA no acepta, y toma el DNI con guiones o espacios (#513).
+- **Consultas:** `arcli constatar` acepta el DNI del receptor con guiones o espacios, también en el asistente (#513).
+- **Consultas:** `arcli libro-iva` ya no pide facturas E que están guardadas cuando el último número que dijo ARCA quedó viejo (#523).
 
 <details><summary>Detalle</summary>
 
@@ -132,7 +191,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 **Cambiar el país de un cliente.** El CUIT del país es de cada país: `arcli clientes editar --pais-destino` (y Editar en el asistente) dejaba el del país anterior. Ahora, si no se pasa `--cuit-pais` con el país nuevo, se borra y sale en `avisos`; en `--json`, `exterior.cuitPais` queda en `null`. Con el mismo país, por código o por nombre, no se borra nada, y el ID impositivo no cambia.
 
-**Configuración en el asistente.** Antes, un error en una opción (instalar el plugin de PDF sin red, escribir el autocompletado sin permiso) te sacaba al menú principal; ahora se muestra y seguís en Configuración, como en Clientes y Consultas. Salir con Ctrl+C rearma la barra y los puntos de venta, igual que "← Volver". "Desinstalar" el plugin de PDF muestra qué se borra y pregunta "¿Lo desinstalamos?", que arranca en "No, dejarlo"; `arcli pdf desinstalar` no cambia.
+**Configuración en el asistente.** Antes, un error en una opción (como escribir el autocompletado sin permiso) te sacaba al menú principal; ahora se muestra y seguís en Configuración, como en Clientes y Consultas. Salir con Ctrl+C rearma la barra y los puntos de venta, igual que "← Volver". Borrar el plugin de PDF de una versión anterior muestra qué se borra y pregunta "¿Lo desinstalamos?", que arranca en "No, dejarlo"; `arcli pdf desinstalar` no cambia.
 
 **Opcionales y avisos de la E.** Si la validación final te hacía corregir un opcional que habías desmarcado, al volver con Esc se veía desmarcado y la corrección se perdía; ahora queda marcado con lo corregido. Los avisos del cliente guardado en la factura E (último uso que no se anotó, copias que faltaron) salían debajo del spinner; ahora salen después del resultado, como en A, B y C.
 
@@ -143,6 +202,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Factura E desordenada en el Libro IVA.** Si en noviembre estaban la 20 y la 22 de una factura E, y la 21 tenía fecha 1 de diciembre, el aviso de numeración desordenada mostraba la 20 y la 21, que están en orden. Ahora muestra la 21 y la 22.
 
 **Alícuota habitual en la C.** Al facturar C a un cliente guardado sin alias con una alícuota habitual, el aviso decía `del cliente "<id>"`. Ahora usa el documento, como los demás mensajes de clientes.
+
+**Emisión sin confirmar.** En A, B, C, FCE, recibos y sus notas, `EMISSION_UNCERTAIN` mandaba a verificar con `arcli ultimos` y decía que, si el comprobante figuraba, ya estaba emitido. Pero otro programa pudo quedarse con ese número, y la lista puede no mostrarlo si después se emitieron más. Ahora la sugerencia usa `arcli consultar <tipo> <número> --pv <n>` con el entorno, como en la E, y dice qué hacer en cada caso: si figura, comparar receptor y total; si no existe en ARCA, reintentar; si la consulta falla, repetir la consulta y no la emisión. El lote cortado (`BATCH_EMISSION_ERROR`) dice lo mismo.
+
+**Letras que ARCA no guarda en la factura E.** ARCA cambia por `¿` las letras fuera de Latin-1: un `O’Neill` copiado de una web quedaba como `O¿Neill`. Ahora `fe`, `nce` y `nde` mandan comillas, apóstrofos, rayas, guiones y espacios raros como los simples, y la `solicitud` del `--json` los muestra así. Las demás (`Ł`, `€`, `…`, otros alfabetos) no se cambian: la vista previa, el asistente y `avisos` dicen cuáles son y en qué dato, y se puede emitir igual. Una nota toma primero los textos de la factura guardada en esta computadora; si no está, usa los de ARCA y avisa si traen `¿`. Las tildes, la eñe, `°` y `&` salen igual que antes.
+
+**Avisos de la factura E.** En una `E` de bienes u otros con `--cm` o `cotizacionMoneda`, si ARCA no contesta, la vista previa, el asistente y `avisos` del `--json` dicen que no se pudo comparar, y se puede emitir igual. Una cotización inválida que vino de `--cargar` nombra `cotizacionMoneda` en vez del flag. Un evento de ARCA sin código sale en la terminal y en `eventos` como `{"codigo": null, "mensaje": "…"}`; antes se perdía.
+
+**Topes en el asistente.** Un importe de más de 13 enteros, un punto de venta mayor a 99998 o, en una nota A, B, C o FCE, el número de un comprobante asociado de más de 8 dígitos se rechazan al escribirlos. Antes el error salía al final. El DNI y el CUIT se pueden escribir con guiones, puntos o espacios, como en los flags.
 
 </details>
 
