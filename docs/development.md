@@ -11,7 +11,7 @@ Requiere Node.js 22.22.1 o superior y [Bun 1.5](https://bun.com/). Bun instala l
 ```bash
 git clone https://github.com/LcsGrz/arcli.git
 cd arcli
-bun run install
+bun install
 bun run dev --ayuda
 ```
 
@@ -375,7 +375,7 @@ Para asistentes de IA, el build publica en la raíz del sitio `llms.txt` (el mis
 
 ```bash
 cd site
-bun run install
+bun install
 bun run dev       # genera las páginas y abre el sitio en localhost:4321
 bun run build     # genera, construye y revisa los links internos y las descripciones (scripts/check-links.mjs)
 ```
