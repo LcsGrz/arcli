@@ -95,7 +95,7 @@ function rejectedSeries(failures: readonly FetchFailure[]): string[] {
   return failures.flatMap(({ error, series }) =>
     series
       ? [
-          `No se pudieron traer ${formatVouchersWithArticle(namedVoucherKind(series.tipo))} del pv ${series.puntoVenta}: ${error instanceof Error ? error.message : String(error)}`,
+          `No se pudieron traer ${formatVouchersWithArticle(namedVoucherKind(series.tipo))} del pv ${series.puntoVenta}: ${(error instanceof Error ? error.message : String(error)).replace(/\.?$/, '.')}`,
         ]
       : [],
   );
