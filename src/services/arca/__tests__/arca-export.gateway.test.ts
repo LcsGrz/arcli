@@ -169,6 +169,18 @@ describe('ArcaExportGateway.getVoucher', () => {
     expect(getCmp).toHaveBeenCalledWith({ Cmp: { Cbte_nro: 1, Cbte_tipo: 20, Punto_vta: 4 } });
   });
 
+  it.each([
+    [42, 42],
+    ['42', 42],
+    [0, undefined],
+    [undefined, undefined],
+  ])('lee el Id de solicitud %j; el 0 y sin informar no son un Id', async (Id, requestId) => {
+    const getCmp = vi.fn(async () => ({ FEXGetCMPResult: { ...EMPTY_RESULT, FEXResultGet: { ...DEBIT_NOTE, Id } } }));
+    const voucher = await createGateway({ getCmp }).getVoucher({ arcaType: 20, number: 1, pointOfSale: 4 });
+
+    expect(voucher?.requestId).toBe(requestId);
+  });
+
   it('mapea los ítems y CanMisMonExt de una factura, para repetirla', async () => {
     const invoice = {
       ...DEBIT_NOTE,
