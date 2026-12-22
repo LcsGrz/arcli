@@ -8,6 +8,7 @@ import type {
   PendingRef,
   PendingRequest,
   PendingState,
+  SeenPending,
   StoredPending,
 } from './pending-store';
 import { cleanEvent, cleanNewPending } from './pending-texts';
@@ -143,6 +144,14 @@ function decideIssued(
   };
 }
 
+/** Si está como se le mostró a la persona. */
+function isAsSeen(pending: StoredPending, seen: SeenPending, now: Date): boolean {
+  const key = ({ estado, hallazgo, motivo }: SeenPending) =>
+    JSON.stringify([estado, motivo ?? null, Object.entries(hallazgo ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))]);
+
+  return key(asRead(pending, now)) === key(seen);
+}
+
 /** A dónde lleva cada hecho; `undefined` si no vale desde su estado. */
 function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>, now: Date): NextPending {
   const at = now.toISOString();
@@ -249,7 +258,10 @@ export function decideEvent(
   // Solo la respuesta de ARCA no depende del intento: lo que se vio al consultar puede ser viejo si otro ya lo tomó.
   const isAnswer = event.hecho === 'emitido' && event.fuente === 'respuesta';
 
-  if (!isAnswer && stored.intento !== ref.intento) {
+  if (
+    (!isAnswer && stored.intento !== ref.intento) ||
+    (event.hecho === 'descartado' && event.visto && !isAsSeen(stored, event.visto, now))
+  ) {
     return { kind: 'taken-by-other', pending: asRead(stored, now) };
   }
 

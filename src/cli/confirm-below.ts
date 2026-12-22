@@ -7,7 +7,12 @@ import { confirm, isPromptCancellation } from './interactive/prompts';
  * dice qué va a pasar, con una sola línea en blanco antes de la pregunta (con `writeTerminalOutput` y el margen de la
  * pregunta quedaban tres), y el cursor en "No": un Enter de más no toca nada.
  */
-async function confirmBelow(above: string, message: string, yesLabel: string, noLabel: string): Promise<boolean> {
+export async function confirmBelow(
+  above: string,
+  message: string,
+  yesLabel: string,
+  noLabel: string,
+): Promise<boolean> {
   writeTerminalRaw(`\n${above}\n`);
 
   return confirm(message, yesLabel, noLabel, undefined, { compactTop: true, defaultAnswer: false });

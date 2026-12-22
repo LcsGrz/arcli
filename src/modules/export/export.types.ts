@@ -273,6 +273,11 @@ export interface ExportDisplayInfo {
   readonly unitNames: Readonly<Record<number, string>>;
 }
 
+/** Lo que se guarda de `ExportDisplayInfo` con el comprobante. */
+export interface ExportSavedDisplay extends Omit<ExportDisplayInfo, 'associatedVoucher'> {
+  readonly associatedVoucher?: Pick<ExportAssociatedVoucherDisplay, 'date'>;
+}
+
 /** Que comprobante E pedirle a `FEXGetCMP`. */
 export interface ExportVoucherQuery {
   readonly arcaType: number;

@@ -111,6 +111,7 @@ import {
 } from './client-samples';
 import { buildExportSamples } from './export-samples';
 import { buildLocalDataSamples } from './local-data-samples';
+import { buildPendingSamples } from './pending-samples';
 import { STORYBOOK_SHOWCASE_THEME } from './showcase-theme';
 
 /** Cuándo se guardó lo de las escenas de lo guardado: las 12:00 del 18/11 en Argentina. */
@@ -452,9 +453,13 @@ function buildConfigScene(): string {
   ].join('\n\n');
 }
 
-/** `arcli datos`, `datos copias` y `datos restaurar` (también Configuración > Datos locales del asistente). */
+/** `arcli datos`, `datos copias` y `datos restaurar` (también en el asistente), y `arcli pendientes`. */
 function buildLocalDataScene(): string {
-  return [sceneTitle('Datos locales', 'Estado, copias y restaurar una copia'), ...buildLocalDataSamples()].join('\n\n');
+  return [
+    sceneTitle('Datos locales', 'Estado, copias, restaurar una copia y comprobantes pendientes'),
+    ...buildLocalDataSamples(),
+    ...buildPendingSamples(),
+  ].join('\n\n');
 }
 
 /** `arcli clientes` y sus subcomandos. */

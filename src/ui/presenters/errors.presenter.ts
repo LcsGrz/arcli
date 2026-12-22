@@ -36,7 +36,9 @@ const ERROR_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
 };
 
 function formatErrorHint(error: AppError): string | null {
-  return error.suggestion || (ERROR_HINTS[error.code] ?? null);
+  const hint = error.suggestion || ERROR_HINTS[error.code];
+
+  return [hint, error.screenNote].filter(Boolean).join('\n\n') || null;
 }
 
 /** Lo que dicen Node y los clientes HTTP cuando no hubo conexion o se corto. */

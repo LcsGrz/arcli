@@ -1340,14 +1340,14 @@ Las rutas van enmascaradas, como en `arcli config --json`: solo la carpeta y el 
 | --------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `carpeta`             | `string`         | `datos/<CUIT>/`, enmascarada                                                                                                                                               |
 | `copias`              | `boolean`        | La clave `copias`: si se hace la copia diaria                                                                                                                              |
-| `bases[]`             | `array`          | Comprobantes de producción y de testing (con `--testing` o `--produccion`, solo ese) y clientes                                                                            |
-| `bases[].base`        | `string`         | `comprobantes` o `clientes`                                                                                                                                                |
+| `bases[]`             | `array`          | Comprobantes de producción y de testing (con `--testing` o `--produccion`, solo ese), clientes y, donde haya, pendientes                                                   |
+| `bases[].base`        | `string`         | `comprobantes`, `clientes` o `pendientes`                                                                                                                                  |
 | `bases[].entorno`     | `string \| null` | `produccion` o `testing`; `null` en clientes, que es una para los dos                                                                                                      |
 | `bases[].existe`      | `boolean`        | Si hay base (se crea al emitir, consultar o guardar un cliente)                                                                                                            |
 | `bases[].bytes`       | `number \| null` | Tamaño del archivo; `null` si no hay base                                                                                                                                  |
-| `bases[].registros`   | `number \| null` | Comprobantes vigentes o clientes sin eliminar; `null` si la base no se pudo leer                                                                                           |
+| `bases[].registros`   | `number \| null` | Comprobantes vigentes, clientes sin eliminar o pendientes sin resolver; `null` si la base no se pudo leer                                                                  |
 | `bases[].problema`    | `string \| null` | Por qué no se pudo leer, con el vocabulario de `motivo` de [Guardado local](#guardado-local) (`danada`, `otra-base`, `version-nueva`, `base-tomada`, …); `null` si se leyó |
-| `bases[].ultimaCopia` | `object \| null` | La copia más nueva: `nombre`, `fecha`, `tipo` (`diaria` o `antes-de-migrar`) y `bytes`; `null` si no hay                                                                   |
+| `bases[].ultimaCopia` | `object \| null` | La copia más nueva: `nombre`, `fecha`, `tipo` (`diaria` o `antes-de-migrar`) y `bytes`; `null` si no hay, y siempre en `pendientes`                                        |
 | `bases[].apartadas`   | `string[]`       | Los nombres de los archivos de las bases apartadas (`….rota-…`, `….reemplazada-…` y las `….danada-…` de antes de la 2.8), de la más vieja a la más nueva. Nunca se borran  |
 
 `arcli datos copias --json` (con `--clientes`, `base: "clientes"` y `entorno: null`):
@@ -1388,6 +1388,87 @@ Sin copias, `copias` es `[]`. `arcli datos restaurar <copia> --reemplazar --json
 | `guardadosDespues` | `number \| null` | Comprobantes guardados (o clientes creados, cambiados o eliminados) después de la copia: quedan solo en la apartada. `null` si la actual no se pudo leer |
 
 Los errores son `LOCAL_DATA_ERROR` (con `detalles.motivo`) y `LOCAL_DATA_RESTORE_CONFIRMATION`, de la [tabla de códigos](#códigos-de-error); sin CUIT en la config, `CONFIGURATION_ERROR`.
+
+## Comprobantes pendientes (`pendientes`)
+
+`arcli pendientes --json`, del más viejo al más nuevo. Todas las claves van siempre; lo que no hay, en `null`:
+
+```json
+{
+  "entorno": "produccion",
+  "pendientes": [
+    {
+      "id": "1a2b3c4d-0000-4000-8000-000000000001",
+      "estado": "sin-confirmar",
+      "motivo": null,
+      "tipoArca": 11,
+      "puntoVenta": 2,
+      "numero": 41,
+      "idSolicitud": null,
+      "fecha": "2026-11-18",
+      "receptor": "12345678",
+      "total": 1234.35,
+      "moneda": "PES",
+      "creadoEl": "2026-11-18T14:39:56.000Z",
+      "hallazgo": null,
+      "error": { "codigo": null, "texto": "socket hang up" }
+    }
+  ],
+  "avisos": []
+}
+```
+
+| Campo                      | Tipo             | Descripción                                                                                                                                               |
+| -------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pendientes[].estado`      | `string`         | `sin-confirmar` (se envió y no se sabe), `a-revisar` (lo tiene que mirar una persona) o `sin-enviar` (no está emitido)                                    |
+| `pendientes[].motivo`      | `string \| null` | En `a-revisar`: `dudoso` (ARCA tiene uno que puede ser este) o `rechazado`                                                                                |
+| `pendientes[].numero`      | `number \| null` | El número con que se envió; `null` si nunca se envió o si lo ocupó otro comprobante                                                                       |
+| `pendientes[].idSolicitud` | `number \| null` | En la `E`, el de la solicitud                                                                                                                             |
+| `pendientes[].receptor`    | `string \| null` | El documento en A, B y C, o el nombre en la `E`; `null` si no está identificado                                                                           |
+| `pendientes[].total`       | `number \| null` | En `moneda`, con el código de ARCA (`PES`, `DOL`)                                                                                                         |
+| `pendientes[].hallazgo`    | `object \| null` | Lo que ARCA mostró en su número, si no era este o puede serlo: `numero`, `cae`, `fecha`, `receptor`, `total` y `moneda`, cada uno en `null` si no se sabe |
+| `pendientes[].error`       | `object \| null` | Lo último que falló                                                                                                                                       |
+| `avisos`                   | `string[]`       | Si hay pendientes en el otro entorno                                                                                                                      |
+
+`arcli pendientes descartar <id...> --confirmar --json`, siempre en stdout, con un resultado por pendiente:
+
+```json
+{
+  "entorno": "produccion",
+  "descartados": 0,
+  "yaEmitidos": 1,
+  "sinDescartar": 0,
+  "resultados": [
+    {
+      "id": "1a2b3c4d-0000-4000-8000-000000000001",
+      "tipoArca": 11,
+      "puntoVenta": 2,
+      "numero": 41,
+      "resultado": "ya-emitido",
+      "motivo": null,
+      "cae": "75123456789012",
+      "mensaje": "Factura C 00002-00000041: ya está emitido en ARCA (CAE 75123456789012), así que no se descartó y quedó guardado en esta computadora. No lo repitas."
+    }
+  ],
+  "avisos": []
+}
+```
+
+`resultado` es `descartado`, `ya-emitido` (con su `cae`) o `sin-descartar`, con el `motivo`:
+
+| `motivo`               | Qué pasó                                                                                |
+| ---------------------- | --------------------------------------------------------------------------------------- |
+| `en-viaje`             | Se envió hace menos de 5 minutos, u otro pendiente se está enviando con el mismo número |
+| `arca-no-contesta`     | No se pudo consultar su número                                                          |
+| `dudoso`               | ARCA tiene un comprobante que puede ser este: quedó `a-revisar`                         |
+| `otro-arcli-lo-cambio` | Otro ARCLI lo cambió mientras tanto                                                     |
+| `ya-descartado`        | Ya estaba descartado                                                                    |
+| `cancelado`            | Se contestó que no (solo en una terminal, sin `--json`)                                 |
+| `no-existe`            | Ningún pendiente de ese entorno tiene ese id                                            |
+| `ambiguo`              | Más de uno empieza así                                                                  |
+| `base-no-disponible`   | No se pudo usar la base de pendientes                                                   |
+
+`numero` es el que tenía al pedirlo, aunque en ARCA sea de otro comprobante. `mensaje` es para leer, no para comparar. En `avisos` van los ids repetidos y lo que pasó al guardar uno ya emitido (también si habías pedido guardar el cliente: no se guarda, y dice cómo agregarlo). Si alguno quedó `sin-descartar`, el código de salida es `1` y en stderr va `PENDING_NOT_DISCARDED`; sin `--confirmar`, `INPUT_VALIDATION_ERROR` y nada en stdout.
 
 ## Clientes (`clientes`)
 
@@ -1634,7 +1715,7 @@ Si no se puede escribir la salida por otro motivo, como el disco lleno, ARCLI ta
 | `CLIENT_ALREADY_EXISTS`               | `clientes agregar` y `editar`                                                                                                                                        | Otro cliente guardado ya tiene ese documento o ese alias (`detalles.campo`), o el del exterior ya está guardado                                                                                                                                                                                                                                                                                                                                               | Usá otro alias, o editá el cliente que ya está                                                                                                                                                                                                                                                                      |
 | `CLIENT_CHANGED`                      | `clientes editar` y `agregar`                                                                                                                                        | Otro ARCLI cambió el cliente mientras se editaba o, al agregar uno que ya estaba, mientras se comparaba: no se guardó nada                                                                                                                                                                                                                                                                                                                                    | Volvé a abrirlo y repetí el cambio; al agregar, volvé a agregarlo para compararlo con lo nuevo                                                                                                                                                                                                                      |
 | `CLIENT_DELETE_CONFIRMATION`          | `clientes eliminar`                                                                                                                                                  | Eliminar un cliente necesita confirmación y, sin terminal o con `--json`, no se puede preguntar (o se contestó que no). No se tocó nada                                                                                                                                                                                                                                                                                                                       | Sumá `--confirmar` (en una terminal, se pregunta)                                                                                                                                                                                                                                                                   |
-| `LOCAL_DATA_ERROR`                    | `datos`, `datos copias`, `datos restaurar`, `clientes`, `comprobantes` y facturación A, B y C con un cliente guardado (antes de ARCA)                                | No se pudo leer o restaurar una base de esta computadora; el motivo va en `detalles.motivo`: `danada`, `otra-base`, `version-nueva`, `base-tomada`, `solo-lectura`, `disco-lleno`, `no-disponible`, `ruta-larga` (el mismo vocabulario que `guardadoLocal.motivo` y `problema`) o `no-existe` (esa copia no está). Al restaurar, nada se toca                                                                                                                 | Lo que dice la sugerencia: elegir otra copia, actualizar ARCLI o cerrar los otros ARCLI                                                                                                                                                                                                                             |
+| `LOCAL_DATA_ERROR`                    | `datos`, `datos copias`, `datos restaurar`, `pendientes`, `clientes`, `comprobantes` y facturación A, B y C con un cliente guardado (antes de ARCA)                  | No se pudo leer o restaurar una base de esta computadora; el motivo va en `detalles.motivo`: `danada`, `otra-base`, `version-nueva`, `base-tomada`, `solo-lectura`, `disco-lleno`, `no-disponible`, `ruta-larga` (el mismo vocabulario que `guardadoLocal.motivo` y `problema`) o `no-existe` (esa copia no está). Al restaurar, nada se toca                                                                                                                 | Lo que dice la sugerencia: elegir otra copia, actualizar ARCLI o cerrar los otros ARCLI                                                                                                                                                                                                                             |
 | `LOCAL_DATA_RESTORE_CONFIRMATION`     | `datos restaurar`                                                                                                                                                    | Restaurar reemplaza la base actual y, sin terminal o con `--json`, no se puede preguntar (o se contestó que no). No se tocó nada                                                                                                                                                                                                                                                                                                                              | Sumá `--reemplazar` (en una terminal, se pregunta)                                                                                                                                                                                                                                                                  |
 | `FILE_REPLACE_CONFIRMATION`           | `comprobantes --exportar`                                                                                                                                            | El archivo (`detalles.ruta`) ya existe: no se tocó. `--reemplazar` lo pisa                                                                                                                                                                                                                                                                                                                                                                                    |
 | `VAT_BOOK_INCOMPLETE`                 | `libro-iva`                                                                                                                                                          | Falta algo del mes (un número, un borde, el detalle completo o uno que no se puede escribir); no se escribió nada. `detalles` trae cada lista con su comando ([detalle](#libro-iva-digital-libro-iva))                                                                                                                                                                                                                                                        | Corré los comandos de `detalles` y volvé a generar el libro                                                                                                                                                                                                                                                         |
@@ -1658,6 +1739,7 @@ Si no se puede escribir la salida por otro motivo, como el disco lleno, ARCLI ta
 | `DESKTOP_SHORTCUT_ERROR`              | `acceso-directo`                                                                                                                                                     | Windows no pudo crear el `.lnk`. Sin permiso en la carpeta, macOS y Linux dan `UNEXPECTED_ERROR`                                                                                                                                                                                                                                                                                                                                                              | Revisá los permisos de la carpeta y que PowerShell esté disponible                                                                                                                                                                                                                                                  |
 | `PDF_PLUGIN_INSTALL_ERROR`            | ninguno                                                                                                                                                              | Ya no sale: no hay plugin que instalar. Se saca en la 3.0.0                                                                                                                                                                                                                                                                                                                                                                                                   | No hace falta                                                                                                                                                                                                                                                                                                       |
 | `PDF_PLUGIN_MISSING`                  | ninguno                                                                                                                                                              | Ya no sale: los PDF se generan sin plugin. Se saca en la 3.0.0                                                                                                                                                                                                                                                                                                                                                                                                | No hace falta                                                                                                                                                                                                                                                                                                       |
+| `PENDING_NOT_DISCARDED`               | `pendientes descartar`                                                                                                                                               | Alguno de los pedidos no se descartó                                                                                                                                                                                                                                                                                                                                                                                                                          | Mirá el `motivo` de cada uno en `resultados`, en stdout                                                                                                                                                                                                                                                             |
 | `PDF_ISSUER_INCOMPLETE`               | `pdf generar`                                                                                                                                                        | Faltan datos del emisor                                                                                                                                                                                                                                                                                                                                                                                                                                       | Cargalos con los comandos de `sugerencia`                                                                                                                                                                                                                                                                           |
 | `PDF_GENERATION_ERROR`                | `pdf generar`                                                                                                                                                        | No se pudo generar o escribir el PDF, o lo emitió otro sistema con otros tributos o con CAEA, que ARCLI todavía no dibuja; el comprobante no cambia                                                                                                                                                                                                                                                                                                           | Lo que diga `error`. El de otro sistema, pedilo ahí                                                                                                                                                                                                                                                                 |
 | `PDF_*` en `pdf.error`                | facturación con PDF                                                                                                                                                  | No es un error del comando: el comprobante se emitió y falló solo el PDF                                                                                                                                                                                                                                                                                                                                                                                      | Ver [errores del PDF](#errores-del-pdf); no reemitas                                                                                                                                                                                                                                                                |

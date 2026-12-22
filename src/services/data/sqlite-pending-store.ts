@@ -32,6 +32,7 @@ import {
   insertPending,
   readFullPendings,
   readOpenPendings,
+  readPendingsByStart,
   readRivals,
   updatePending,
 } from './pending-rows';
@@ -75,7 +76,8 @@ export interface SqlitePendingStoreOptions {
 /**
  * La cola de pendientes en SQLite, una base por CUIT y entorno. Como los otros stores: cada operación abre, hace lo suyo
  * y cierra. Cada cambio lee y escribe la fila en el mismo `BEGIN IMMEDIATE`, así que de dos procesos que toman el mismo
- * pendiente gana uno. Una base dañada se aparta y se crea vacía al escribir; leerla da `damaged` sin tocarla.
+ * pendiente gana uno. Una base dañada se aparta y se crea vacía al escribir; leerla o vaciar los cerrados da error sin
+ * tocarla.
  */
 export function openSqlitePendingStore(options: SqlitePendingStoreOptions): PendingStore {
   const migrations = [...PENDING_MIGRATIONS, ...(options.extraMigrations ?? [])];
@@ -117,6 +119,9 @@ export function openSqlitePendingStore(options: SqlitePendingStoreOptions): Pend
       throw error;
     }
   }
+
+  /** Para vaciar los cerrados, que es limpieza: una dañada, o sin su tabla, da el error y queda como está. */
+  const openForCleaning = (driver: SqliteDriver) => openExistingDatabase(driver, spec(), context());
 
   async function write<T, C extends SqliteConnection | undefined>(
     open: (driver: SqliteDriver) => Promise<C>,
@@ -196,7 +201,7 @@ export function openSqlitePendingStore(options: SqlitePendingStoreOptions): Pend
     },
 
     async emptyClosed() {
-      const count = await write(openForChanging, (connection, now) => {
+      const count = await write(openForCleaning, (connection, now) => {
         const all = readFullPendings(connection);
         const ids = new Set(idsToEmpty(all, now));
 
@@ -214,6 +219,13 @@ export function openSqlitePendingStore(options: SqlitePendingStoreOptions): Pend
       const pending = await read((connection) => findPending(connection, id));
 
       return pending && asRead(pending, options.clock.now());
+    },
+
+    async findByStart(start) {
+      const found = (await read((connection) => readPendingsByStart(connection, start))) ?? [];
+      const now = options.clock.now();
+
+      return found.map((pending) => asRead(pending, now));
     },
 
     async list() {
