@@ -1,0 +1,8 @@
+id: texto-nd
+language: typescript
+severity: error
+message: '"N/D" no dice si el dato falta, no aplica o falló (docs/design-system.md, "Dato ausente"). Sacá la fila o decí qué pasa.'
+rule:
+  kind: string_fragment
+  regex: \bN/D\b
+ignores: ["**/__tests__/**", "**/testing/**", "**/*.test.ts"]

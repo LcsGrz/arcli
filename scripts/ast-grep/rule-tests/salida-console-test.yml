@@ -1,0 +1,9 @@
+id: salida-console
+valid:
+  - writeTerminal('hola');
+  - "// console.log('comentario')"
+  - logger.console('hola');
+invalid:
+  - console.log('hola');
+  - console.error(error);
+  - items.forEach(console.log);

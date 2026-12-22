@@ -1,0 +1,10 @@
+id: formato-to-locale
+valid:
+  - text.toLocaleUpperCase('es-AR');
+  - new Intl.NumberFormat('es-AR').format(amount);
+  - date.toISOString();
+invalid:
+  - amount.toLocaleString();
+  - "amount.toLocaleString('es-AR', { minimumFractionDigits: 2 });"
+  - new Date(time).toLocaleDateString('es-AR');
+  - date.toLocaleTimeString();
