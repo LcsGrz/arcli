@@ -407,8 +407,8 @@ Si el archivo contiene un array, ARCLI procesa un lote del mismo comando. **Un a
     "total": 4,
     "codigoCausa": "EMISSION_UNCERTAIN"
   },
-  "error": "El lote se interrumpió en el comprobante #3: ...\nProcesados: 2 de 4.\nSin procesar: #4.\nEl #3 puede haberse emitido: verificalo con `arcli ultimos fc --pv 3 --testing` antes de reintentarlo.",
-  "sugerencia": "Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. Verificá el #3 antes de reintentarlo: si figura el número 44, compará su receptor y su total con los que mandaste. Si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Después reintentá únicamente los que quedaron sin procesar."
+  "error": "El lote se interrumpió en el comprobante #3: ...\nProcesados: 2 de 4.\nSin procesar: #4.\nEl #3 puede haberse emitido: verificalo con `arcli consultar fc 44 --pv 3 --testing` antes de reintentarlo.",
+  "sugerencia": "Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. Verificá el #3 antes de reintentarlo. Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión. Después reintentá únicamente los que quedaron sin procesar."
 }
 ```
 
@@ -1675,7 +1675,7 @@ Los pasos previos no cuentan: si falla el login en WSAA (por ejemplo, un certifi
   "codigo": "EMISSION_UNCERTAIN",
   "detalles": { "causa": "socket hang up", "numero": 42, "entorno": "testing", "puntoVenta": 3, "tipoArca": 11 },
   "error": "No se pudo confirmar la emisión: socket hang up",
-  "sugerencia": "Puede haberse emitido igual. Antes de reintentar, verificá con `arcli ultimos fc --pv 3 --testing`: si figura el número 42, compará su receptor y su total con los que mandaste. Si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número."
+  "sugerencia": "Puede haberse emitido igual. Antes de reintentar, verificá con `arcli consultar fc 42 --pv 3 --testing`. Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión."
 }
 ```
 
@@ -1697,7 +1697,7 @@ En la E el número ya está fijado en la solicitud, y ARCA no autoriza dos compr
 }
 ```
 
-Si la verificación con `ultimos` o `consultar` da un error que no es `VOUCHER_NOT_FOUND` (`ARCA_VOUCHER_QUERY_ERROR`, `ARCA_LAST_VOUCHER_ERROR`, `ARCA_EXPORT_ERROR`, `TRANSIENT_ERROR` o uno de red), todavía no se sabe: repetí la consulta, no la emisión. La excepción es uno que existe y no se pudo leer: `error` lo dice, con su CAE, y ya está emitido.
+La verificación va con `consultar` y no con `ultimos`: si después se emitieron más comprobantes que las filas de la lista, el número no aparece y parece no emitido. Solo `VOUCHER_NOT_FOUND` dice que ARCA no lo tiene. Con cualquier otro error (`ARCA_VOUCHER_QUERY_ERROR`, `ARCA_EXPORT_ERROR`, `TRANSIENT_ERROR` o uno de red) todavía no se sabe: repetí la consulta, no la emisión. La excepción es uno que existe y no se pudo leer: `error` lo dice, con su CAE, y ya está emitido.
 
 En un lote, el mismo caso corta el lote sin reintentar y sale como `BATCH_EMISSION_ERROR` con `detalles.sinConfirmar` (el índice que hay que verificar) y `detalles.numero` (el de ese comprobante).
 

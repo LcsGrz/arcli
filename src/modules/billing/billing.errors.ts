@@ -2,7 +2,7 @@ import { AppError } from '../../lib/errors/app-error';
 
 import { describeEmissionFailure } from './emission-response';
 
-/** A, B y C: el numero es el proximo a autorizar, se conoce antes de emitir. Se verifica con `arcli ultimos`. */
+/** A, B y C: el numero es el proximo a autorizar, se conoce antes de emitir. */
 interface WsfeUncertainTarget {
   readonly arcaType: number;
   readonly environment: 'produccion' | 'testing';
@@ -14,7 +14,7 @@ interface WsfeUncertainTarget {
 
 /**
  * La E: el numero ya esta fijado en la solicitud y ARCA no autoriza dos comprobantes con el mismo tipo, punto de venta
- * y numero, asi que reintentar con los mismos numeros no puede duplicarla. Tambien se verifica con `arcli consultar`.
+ * y numero, asi que reintentar con los mismos numeros no puede duplicarla.
  */
 interface WsfexUncertainTarget {
   readonly arcaType: number;
@@ -40,6 +40,9 @@ type EmissionUncertainDetails = {
   readonly tipoArca: number;
 };
 
+const VERIFY_COMPARISON =
+  'Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión.';
+
 /**
  * Fallo la llamada que emite en ARCA (red, timeout, ARCA) o no se pudo leer su respuesta. No se sabe si el comprobante
  * quedo autorizado: pudo emitirse y perderse la respuesta. Reintentar sin verificar puede duplicarlo.
@@ -48,29 +51,24 @@ export class EmissionUncertainError extends AppError {
   declare public readonly details: EmissionUncertainDetails;
 
   /**
-   * Con que verificarlo: `ultimos` en A, B y C, `consultar` en la E. Lleva el entorno: sin el, `ultimos` consulta el de la config, y si se emitio con
-   * `--produccion` y la config dice testing el comprobante "no figura" y se reintenta, duplicandolo.
+   * Con que verificarlo: `consultar` con su numero. `ultimos` no alcanza: si despues se emitieron mas que las filas de la
+   * lista, el numero no aparece, parece no emitido y se duplica. Lleva el entorno: sin el se consulta el de la config, y
+   * si se emitio con `--produccion` y la config dice testing, "no existe" y tambien se duplica.
    */
   public readonly verifyCommand: string;
 
   /**
-   * Que mirar del que figura. En A, B y C el numero no queda reservado: otro programa pudo emitir a la vez en el mismo
-   * punto de venta y quedarse con el, asi que verlo no alcanza. La E no lo lleva: la protegen su numero y su solicitud.
+   * Como leer lo que contesta. En A, B y C el numero no queda reservado: otro programa pudo emitir a la vez en el mismo
+   * punto de venta y quedarse con el, asi que verlo no alcanza. Solo "no existe" (`VOUCHER_NOT_FOUND`) dice que no se
+   * emitio. La E no lo lleva: la protegen su numero y su solicitud.
    */
   public readonly verifyComparison?: string;
 
   public constructor(options: { readonly cause: unknown } & SentVoucher) {
     const failure = describeEmissionFailure(options.cause);
     const reason = failure.message;
-    const verifyCommand =
-      'requestId' in options
-        ? `arcli consultar ${options.shortcut} ${options.voucherNumber} --pv ${options.pointOfSale} --${options.environment}`
-        : `arcli ultimos ${options.shortcut} --pv ${options.pointOfSale} --${options.environment}`;
-
-    const verifyComparison =
-      'requestId' in options
-        ? undefined
-        : `si figura el número ${options.voucherNumber}, compará su receptor y su total con los que mandaste. Si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número.`;
+    const verifyCommand = `arcli consultar ${options.shortcut} ${options.voucherNumber} --pv ${options.pointOfSale} --${options.environment}`;
+    const verifyComparison = 'requestId' in options ? undefined : VERIFY_COMPARISON;
 
     super(`No se pudo confirmar la emisión: ${reason}`, {
       code: 'EMISSION_UNCERTAIN',
@@ -85,7 +83,7 @@ export class EmissionUncertainError extends AppError {
       suggestion:
         'requestId' in options
           ? `Puede haberse emitido igual. Verificalo con \`${verifyCommand}\`: si figura, ya está emitido. Si reintentás, usá el mismo número y la misma solicitud (\`--numero ${options.voucherNumber} --id-solicitud ${options.requestId} --pv ${options.pointOfSale} --${options.environment}\`): si ya se había emitido, ARCA no lo autoriza dos veces.`
-          : `Puede haberse emitido igual. Antes de reintentar, verificá con \`${verifyCommand}\`: ${verifyComparison}`,
+          : `Puede haberse emitido igual. Antes de reintentar, verificá con \`${verifyCommand}\`. ${verifyComparison}`,
     });
     this.name = 'EmissionUncertainError';
     this.cause = failure;

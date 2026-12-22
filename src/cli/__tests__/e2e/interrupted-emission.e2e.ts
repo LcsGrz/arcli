@@ -582,7 +582,7 @@ describe.skipIf(process.platform === 'win32')('un comprobante interrumpido', () 
   });
 
   it.each([
-    ['fc', INVOICE, 'createVoucher', '42', 'arcli ultimos fc --pv 3 --testing'],
+    ['fc', INVOICE, 'createVoucher', '42', 'arcli consultar fc 42 --pv 3 --testing'],
     ['fe', EXPORT_INVOICE, 'authorize', '9', 'arcli consultar fe 9 --pv 3 --testing'],
   ] as const)(
     'dos señales (%s): dice que no se sabe, con qué verificarlo, y corta',
@@ -820,7 +820,7 @@ describe.skipIf(process.platform === 'win32')('el cursor que escondió el spinne
       signals: ['SIGINT', 'SIGINT'],
     });
 
-    expect(plain(result.stderr)).toContain('arcli ultimos fc --pv 3 --testing');
+    expect(plain(result.stderr)).toContain('arcli consultar fc 42 --pv 3 --testing');
     expect(cursor(result)).toBe('\u001B[?25h');
     expect(cutBySignal(result)).toBe(true);
   });

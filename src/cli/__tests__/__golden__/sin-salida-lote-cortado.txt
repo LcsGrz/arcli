@@ -65,7 +65,7 @@ exit: 1
     "total": 2,
     "codigoCausa": "EMISSION_UNCERTAIN"
   },
-  "error": "El lote se interrumpió en el comprobante #2: No se pudo confirmar la emisión: socket hang up\nProcesados: 1 de 2.\nEl #2 puede haberse emitido: verificalo con `arcli ultimos fc --pv 3 --testing` antes de reintentarlo.",
-  "sugerencia": "Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. Verificá el #2 antes de reintentarlo: si figura el número 42, compará su receptor y su total con los que mandaste. Si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. No se pudo escribir toda la salida: no queda espacio en el disco. Se emitió: Factura C del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`."
+  "error": "El lote se interrumpió en el comprobante #2: No se pudo confirmar la emisión: socket hang up\nProcesados: 1 de 2.\nEl #2 puede haberse emitido: verificalo con `arcli consultar fc 42 --pv 3 --testing` antes de reintentarlo.",
+  "sugerencia": "Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. Verificá el #2 antes de reintentarlo. Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión. No se pudo escribir toda la salida: no queda espacio en el disco. Se emitió: Factura C del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`."
 }
 

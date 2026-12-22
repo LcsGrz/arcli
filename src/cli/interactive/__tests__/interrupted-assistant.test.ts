@@ -102,13 +102,13 @@ const FAMILIES: readonly Family[] = [
     ...wsfe,
     name: 'Factura C',
     steps: [[MENU, 'Emitir factura'], ...FC_STEPS],
-    verify: 'arcli ultimos fc --pv 3 --testing',
+    verify: 'arcli consultar fc 42 --pv 3 --testing',
   },
   {
     ...wsfe,
     name: 'Factura A',
     steps: [[MENU, 'Emitir factura'], ...FA_STEPS],
-    verify: 'arcli ultimos fa --pv 3 --testing',
+    verify: 'arcli consultar fa 42 --pv 3 --testing',
   },
   {
     ...wsfe,
@@ -123,7 +123,7 @@ const FAMILIES: readonly Family[] = [
       [/Alias del CBU/, ''],
       NO_OPTIONALS,
     ],
-    verify: 'arcli ultimos fcea --pv 3 --testing',
+    verify: 'arcli consultar fcea 42 --pv 3 --testing',
   },
   {
     ...wsfe,
@@ -136,7 +136,7 @@ const FAMILIES: readonly Family[] = [
       [/Monto total/, '1000'],
       NO_OPTIONALS,
     ],
-    verify: 'arcli ultimos rc --pv 3 --testing',
+    verify: 'arcli consultar rc 42 --pv 3 --testing',
   },
   {
     ...wsfe,
@@ -148,7 +148,7 @@ const FAMILIES: readonly Family[] = [
       [/Total o parcial/, 'Anular el total'],
       NO_OPTIONALS,
     ],
-    verify: 'arcli ultimos ncc --pv 3 --testing',
+    verify: 'arcli consultar ncc 42 --pv 3 --testing',
   },
   {
     ...wsfe,
@@ -162,7 +162,7 @@ const FAMILIES: readonly Family[] = [
       [/Condición frente al IVA/, 'Responsable inscripto'],
       NO_OPTIONALS,
     ],
-    verify: 'arcli ultimos nda --pv 3 --testing',
+    verify: 'arcli consultar nda 42 --pv 3 --testing',
   },
   {
     ...wsfe,
@@ -176,7 +176,7 @@ const FAMILIES: readonly Family[] = [
       [/Período del servicio/, 'Un solo día'],
       NO_OPTIONALS,
     ],
-    verify: 'arcli ultimos fc --pv 3 --testing',
+    verify: 'arcli consultar fc 42 --pv 3 --testing',
   },
   {
     ...wsfex,

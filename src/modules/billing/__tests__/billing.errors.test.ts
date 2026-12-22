@@ -40,19 +40,28 @@ function batch(cause: unknown): BatchEmissionError {
   return new BatchEmissionError({ cause, emitted: 1, failedIndex: 2, total: 3 });
 }
 
-/** Otro programa pudo quedarse con el 42: que figure no alcanza para darlo por emitido. */
+/** Los tres resultados de `consultar` (figura, no existe, falló) y, si figura, que el 42 puede ser de otro programa. */
 const COMPARE =
-  'si figura el número 42, compará su receptor y su total con los que mandaste. Si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número.';
+  'Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión.';
 
 describe('la sugerencia de una emisión sin confirmar', () => {
-  it.each(WSFE)('%s: pide comparar receptor y total del que figura', (shortcut, arcaType) => {
+  it.each(WSFE)('%s: dice cómo leer cada resultado de la verificación', (shortcut, arcaType) => {
     expect(wsfe(shortcut, arcaType).suggestion).toBe(
-      `Puede haberse emitido igual. Antes de reintentar, verificá con \`arcli ultimos ${shortcut} --pv 3 --testing\`: ${COMPARE}`,
+      `Puede haberse emitido igual. Antes de reintentar, verificá con \`arcli consultar ${shortcut} 42 --pv 3 --testing\`. ${COMPARE}`,
     );
   });
 
-  it('verifica en el entorno donde se emitió', () => {
-    expect(wsfe('fc', 11, 'produccion').suggestion).toContain('`arcli ultimos fc --pv 3 --produccion`');
+  // `ultimos` puede no mostrar el número y, sin el entorno, se consulta el de la config: los dos terminan en un duplicado.
+  it.each(
+    WSFE.flatMap(([shortcut, arcaType]) =>
+      (['testing', 'produccion'] as const).map((env) => [shortcut, env, arcaType] as const),
+    ),
+  )('%s en %s: el comando lleva tipo, número, punto de venta y entorno', (shortcut, environment, arcaType) => {
+    const error = wsfe(shortcut, arcaType, environment);
+
+    expect(error.verifyCommand).toBe(`arcli consultar ${shortcut} 42 --pv 3 --${environment}`);
+    expect(error.suggestion).toContain(`\`${error.verifyCommand}\``);
+    expect(batch(error).message).toContain(`\`${error.verifyCommand}\``);
   });
 
   it('la E no cambia: su número y su solicitud ya la protegen', () => {
@@ -63,14 +72,14 @@ describe('la sugerencia de una emisión sin confirmar', () => {
 });
 
 describe('el aviso del lote con uno sin confirmar', () => {
-  it('pide la misma comparación que un comprobante solo', () => {
+  it('dice lo mismo que un comprobante solo', () => {
     const error = batch(wsfe('fc', 11));
 
     expect(error.message).toContain(
-      'El #2 puede haberse emitido: verificalo con `arcli ultimos fc --pv 3 --testing` antes de reintentarlo.',
+      'El #2 puede haberse emitido: verificalo con `arcli consultar fc 42 --pv 3 --testing` antes de reintentarlo.',
     );
     expect(error.suggestion).toBe(
-      `Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. Verificá el #2 antes de reintentarlo: ${COMPARE} Después reintentá únicamente los que quedaron sin procesar.`,
+      `Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. Verificá el #2 antes de reintentarlo. ${COMPARE} Después reintentá únicamente los que quedaron sin procesar.`,
     );
   });
 

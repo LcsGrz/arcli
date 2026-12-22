@@ -1206,7 +1206,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
       codigo: 'EMISSION_UNCERTAIN',
       detalles: { causa, entorno: 'testing', numero: 42, puntoVenta: 3, tipoArca: 11 },
       error: `No se pudo confirmar la emisión: ${causa}`,
-      sugerencia: expect.stringContaining('`arcli ultimos fc --pv 3 --testing`'),
+      sugerencia: expect.stringContaining('`arcli consultar fc 42 --pv 3 --testing`'),
     });
     expect(sdk.wsfe.createVoucher).toHaveBeenCalledTimes(1);
   });
@@ -1219,7 +1219,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
 
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('EMISIÓN SIN CONFIRMAR');
-    expect(result.stderr.replace(/[│┃\s]+/g, ' ')).toContain('arcli ultimos fc --pv 3 --testing');
+    expect(result.stderr.replace(/[│┃\s]+/g, ' ')).toContain('arcli consultar fc 42 --pv 3 --testing');
   });
 
   it.each(READABLE)('fc, %s: se ve el CAE', async (_name, answer, expected) => {
@@ -1297,7 +1297,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
     expect(await uncertain(args)).toMatchObject({
       codigo: 'EMISSION_UNCERTAIN',
       detalles: { causa: CAUSE, numero: 42 },
-      sugerencia: expect.stringContaining(`\`arcli ultimos ${shortcut} --pv 3 --testing\``),
+      sugerencia: expect.stringContaining(`\`arcli consultar ${shortcut} 42 --pv 3 --testing\``),
     });
   });
 
@@ -1641,7 +1641,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
 
       const error = await uncertainCause(FC, causa);
 
-      expect(error.sugerencia).toContain('`arcli ultimos fc --pv 3 --testing`');
+      expect(error.sugerencia).toContain('`arcli consultar fc 42 --pv 3 --testing`');
       expect(sdk.wsfe.createVoucher).toHaveBeenCalledTimes(1);
     });
 
@@ -1669,7 +1669,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
       sdk.wsfe.createVoucher.mockResolvedValue(withErrors(INTERNAL));
 
       expect((await uncertainCause(args, INTERNAL_CAUSE)).sugerencia).toContain(
-        `\`arcli ultimos ${shortcut} --pv 3 --testing\``,
+        `\`arcli consultar ${shortcut} 42 --pv 3 --testing\``,
       );
     });
 
@@ -1682,7 +1682,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
     });
 
     it.each<[string, string[], string]>([
-      ['fc', FC, 'arcli ultimos fc --pv 3'],
+      ['fc', FC, 'arcli consultar fc 42 --pv 3'],
       ['fe', FE_APPROVABLE, 'arcli consultar fe 8 --pv 4'],
     ])('%s en la terminal: el mismo error y el comando, sin la respuesta cruda', async (_name, args, command) => {
       sdk.wsfe.createVoucher.mockResolvedValue(empty({ secreto: 'crudo' }));
@@ -4066,7 +4066,7 @@ describe('lo que suma el JSON de error (REV-49)', () => {
     expect(sugerencia).toBe(
       [
         'Los procesados con CAE ya se emitieron: recordá no volver a cargarlos.',
-        'Verificá el #2 antes de reintentarlo: si figura el número 42, compará su receptor y su total con los que mandaste. Si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número.',
+        'Verificá el #2 antes de reintentarlo. Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión.',
         'Después reintentá únicamente los que quedaron sin procesar.',
         'No se pudo escribir toda la salida: no queda espacio en el disco.',
         'Se emitió: Factura C del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`.',
