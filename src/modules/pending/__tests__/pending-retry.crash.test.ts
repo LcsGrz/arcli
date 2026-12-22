@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { RetryOptions } from '../pending-retry';
+import type { RetryOptions } from '../pending-retry.types';
 import type { StoredPending } from '../pending-store';
 
 import {
@@ -87,8 +87,7 @@ const stored = async ({ id }: StoredPending) => (await queue().find(id))!;
 
 describe.each(SERVICES)('$name: el proceso muere al reintentar', (sale) => {
   describe.each(STARTS)('$name', ({ start }) => {
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails.each([
+    it.each([
       { authorized: 0, death: 'tomar', name: 'antes de tomarlo' },
       { authorized: 0, death: 'tomado', name: 'entre tomarlo y mandarlo' },
       { authorized: 0, death: 'arca', name: 'esperando a ARCA, que no la recibió' },
@@ -107,8 +106,7 @@ describe.each(SERVICES)('$name: el proceso muere al reintentar', (sale) => {
       await expectIssuedOnce(pending);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('esperando a ARCA, que la autorizó: el próximo la reconoce', async () => {
+    it('esperando a ARCA, que la autorizó: el próximo la reconoce', async () => {
       const pending = await start(sale);
 
       nextDay();
@@ -120,8 +118,7 @@ describe.each(SERVICES)('$name: el proceso muere al reintentar', (sale) => {
       await expectIssuedOnce(pending);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('esperando a ARCA, que la procesa recién cuando el próximo ya consultó', async () => {
+    it('esperando a ARCA, que la procesa recién cuando el próximo ya consultó', async () => {
       const pending = await start(sale);
 
       nextDay();
@@ -143,8 +140,7 @@ describe.each(SERVICES)('$name: el proceso muere al reintentar', (sale) => {
       expect(outcomeOf(result)).toBe('ya-emitido');
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('esperando a ARCA: hasta que venza ese envío, el próximo no lo toca', async () => {
+    it('esperando a ARCA: hasta que venza ese envío, el próximo no lo toca', async () => {
       const pending = await start(sale);
 
       nextDay();
@@ -160,8 +156,7 @@ describe.each(SERVICES)('$name: el proceso muere al reintentar', (sale) => {
 });
 
 describe.each(SERVICES)('$name: dos reintentos a la vez', (sale) => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(STARTS)('$name: los dos lo consultaron y confirmaron, y lo manda uno', async ({ start }) => {
+  it.each(STARTS)('$name: los dos lo consultaron y confirmaron, y lo manda uno', async ({ start }) => {
     const pending = await start(sale);
     const emission = EMISSIONS[sale.servicio];
     let waiting = 0;

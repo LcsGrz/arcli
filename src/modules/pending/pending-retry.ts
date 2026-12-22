@@ -1,124 +1,282 @@
-import type { Clock } from '../../lib/time/clock';
-import type { BillingPreviewGateways } from '../billing/billing.preview';
-import type { BillingExecutionResult, BillingGateway, BillingRuntime } from '../billing/billing.types.internal';
-import type { EmissionInterruption } from '../billing/emission-interruption';
-import type { ArcliConfig } from '../config/config.schemas';
-import type { ExportGateway } from '../export/export.gateway';
-import type { ExportExecutionResult } from '../export/export.types';
-import type { LocalDataErrorReason } from '../local-data/local-data-error';
-import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
+import { arcaDateToIsoDate, formatDateAsArcaDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
+import { createLocalRecorder } from '../vouchers/voucher-record-saving';
 
-import type { PendingStore, StoredPending } from './pending-store';
+import { type Look, lookUp } from './pending-lookup';
+import { createPendingRecorder, type PendingSending } from './pending-recorder';
+import type { RetriedVoucher, RetryItem, RetryOptions, RetryResult } from './pending-retry.types';
+import {
+  type Candidate,
+  findMisdated,
+  groupOf,
+  type Ready,
+  resolveDates,
+  sendingOrder,
+  toAccepted,
+} from './pending-retry-dates';
+import { failedBefore, isInDoubt, notEmitted, readSending, settled } from './pending-retry-results';
+import { saleFrom } from './pending-retry-sales';
+import type { StoredPending } from './pending-store';
+import { MAX_RETRY_SENDS } from './pending-times';
 
 /*
  * Reintentar los pendientes: volver a mandar con su mismo número los que no se sabe si salieron, y con uno nuevo los que
  * nunca se mandaron o perdieron el suyo. Antes de mandar uno que ya se mandó, consulta su número.
- */
-
-/**
- * Por qué uno no se emitió:
  *
- * - `arca-no-contesta`: no se pudo consultar lo que hacía falta antes de mandarlo. No se mandó.
- * - `base-no-disponible`: no se pudo tomar en la cola (`failure`). No se mandó.
- * - `cancelado`: se contestó que no, se cortó o pasó demasiado desde que se tomó (`cause`). No se mandó.
- * - `dudoso`: lo que hay en su número coincide a medias. Lo decide la persona.
- * - `entrada-invalida`: rearmado, ya no pasa los controles (`cause`). No se mandó.
- * - `fecha`: ARCA no la acepta (`accepted`) y no se eligió otra. No se mandó.
- * - `otro-arcli-lo-emite`: lo tomó otro ARCLI. No se mandó.
- * - `rechazado`: ARCA lo rechazó (`pending.error`) y su número sigue libre.
- * - `sin-confirmar`: se mandó y no se sabe si salió.
- * - `ya-descartado`.
+ * Dos defensas evitan facturar dos veces, y ninguna reemplaza a la otra: el mismo número (ARCA autoriza una sola de todas
+ * las solicitudes de esa venta) y tomar la fila (de dos ARCLI, la manda uno). Si no se puede tomar, no se manda.
  */
-type NotRetriedReason =
-  | 'arca-no-contesta'
-  | 'base-no-disponible'
-  | 'cancelado'
-  | 'dudoso'
-  | 'entrada-invalida'
-  | 'fecha'
-  | 'otro-arcli-lo-emite'
-  | 'rechazado'
-  | 'sin-confirmar'
-  | 'ya-descartado';
 
-/** Las fechas que ARCA acepta, `YYYY-MM-DD`: su ventana, sin las anteriores a la del último autorizado. */
-interface AcceptedDates {
-  readonly from: string;
-  readonly to: string;
-}
-
-/** El comprobante, con el resultado de siempre: el que dan `emitBilling` y `emitExport`. */
-type RetriedVoucher =
-  | { readonly result: BillingExecutionResult; readonly servicio: 'wsfe' }
-  | { readonly result: ExportExecutionResult; readonly servicio: 'wsfex' };
-
-/** Lo que pasó con uno. `pending` es como quedó; si perdió su número, el perdido está en `pending.hallazgo`. */
-export type RetryResult = { readonly pending: StoredPending } & (
-  | {
-      readonly cae: string;
-      /** ARCA lo autorizó en esta corrida, también si se cortó la respuesta y se confirmó al consultarlo. */
-      readonly kind: 'emitido';
-      readonly voucher: RetriedVoucher;
-    }
-  | {
-      readonly cae?: string;
-      /** Ya estaba autorizado: por una solicitud anterior, o lo cerró otro ARCLI (sin `voucher`). */
-      readonly kind: 'ya-emitido';
-      readonly voucher?: RetriedVoucher;
-    }
-  | {
-      readonly accepted?: AcceptedDates;
-      readonly cause?: unknown;
-      readonly failure?: LocalDataErrorReason;
-      readonly kind: 'sin-emitir';
-      readonly reason: NotRetriedReason;
-    }
-);
-
-/** Uno que se va a mandar. */
-export interface RetryItem {
-  /** Con qué fecha, `YYYY-MM-DD`: la suya o la que se eligió. */
-  readonly fecha: string;
-  readonly pending: StoredPending;
-}
-
-/** Los de un tipo y punto de venta cuya fecha ARCA ya no acepta. */
-interface RetryDateQuestion {
-  readonly accepted: AcceptedDates;
-  readonly pendings: readonly StoredPending[];
-}
-
-export interface RetryOptions extends EmissionInterruption {
-  /**
-   * La fecha (`YYYY-MM-DD`) para los que la tienen vencida, una vez por tipo y punto de venta. Sin respuesta, o sin
-   * esto, no se mandan y vuelven con el motivo `fecha`.
-   */
-  readonly chooseDate?: (question: RetryDateQuestion) => Promise<string | undefined>;
-  readonly clock: Clock;
-  /**
-   * Una sola vez, con todos los que se van a mandar, ya consultados y con su fecha; si no hay ninguno, no se llama. Es
-   * obligatoria para que nadie emita sin decidirlo: quien solo quiere saber qué se emitiría contesta que no.
-   */
-  readonly confirm: (toSend: readonly RetryItem[]) => Promise<boolean>;
-  readonly gateways: Omit<BillingPreviewGateways, 'billing'> & {
-    readonly billing: BillingGateway;
-    readonly exportation: ExportGateway;
-  };
-  /** Los comprobantes de esta computadora: el que tiene CAE se guarda antes de cerrar su pendiente. */
-  readonly records?: VoucherRecordStore;
-  readonly runtime: BillingRuntime & { readonly config: ArcliConfig };
-  readonly store: PendingStore;
-}
+const toItem = ({ fecha, pending, prepared: { vencimiento } }: Ready): RetryItem => ({
+  fecha: arcaDateToIsoDate(fecha),
+  pending,
+  ...(vencimiento && { vencimiento: arcaDateToIsoDate(vencimiento) }),
+});
 
 /**
  * Reintenta esos pendientes y dice qué pasó con cada uno, en el orden en que se pidieron. Los manda por tipo y punto de
- * venta, primero los que ya tienen número y después por fecha. Lo que falla en uno vuelve en su resultado.
+ * venta, primero los que ya tienen número y después por fecha. Lo que falla en uno vuelve en su resultado; si uno queda sin
+ * confirmar, los que siguen de su tipo y punto de venta no se mandan.
  *
  * @internal Todavía no la llama ningún comando.
  */
 export async function retryPendings(
-  _pendings: readonly StoredPending[],
-  _options: RetryOptions,
+  pendings: readonly StoredPending[],
+  options: RetryOptions,
 ): Promise<readonly RetryResult[]> {
-  throw new Error('sin implementar');
+  const { chooseDate, clock, confirm, gateways, runtime, store } = options;
+  const results = new Map<string, RetryResult>();
+  const recorder = createLocalRecorder(options.records, options);
+  const today = () => formatDateAsArcaDate(clock.now());
+  let hasGivenUp = false;
+
+  void options.abandoned?.then(() => (hasGivenUp = true));
+
+  const isStopped = () => hasGivenUp || options.shouldStop?.() === true;
+  /** Los que quedaron con su número en duda: los que siguen de su grupo no se mandan. */
+  const doubtful: Array<Pick<Candidate, 'fecha' | 'pending'>> = [];
+  const fechaOf = ({ fecha }: StoredPending) => (fecha === undefined ? today() : isoDateToArcaDate(fecha));
+  const reread = ({ id }: StoredPending): Promise<StoredPending | undefined> => store.find(id).catch(() => undefined);
+
+  function finish(result: RetryResult): void {
+    const { pending } = result;
+
+    results.set(pending.id, result);
+
+    if (isInDoubt(result)) {
+      doubtful.push({ fecha: fechaOf(pending), pending });
+    }
+  }
+
+  const followsDoubtful = (candidate: Candidate): boolean =>
+    doubtful.some(
+      (other) => groupOf(other.pending) === groupOf(candidate.pending) && sendingOrder(other, candidate) <= 0,
+    );
+
+  const toCandidate = (pending: StoredPending): Candidate => ({
+    fecha: fechaOf(pending),
+    pending,
+    sale: saleFrom(pending, options),
+  });
+
+  /** El resultado, o un paso siguiente; una falla es su resultado y no corta a los demás. */
+  async function attempt<T>(pending: StoredPending, step: () => Promise<RetryResult | T>): Promise<T | undefined> {
+    const outcome = await step().catch((error: unknown) => failedBefore(error, pending));
+
+    if (typeof outcome === 'object' && outcome !== null && 'kind' in outcome) {
+      finish(outcome as RetryResult);
+
+      return undefined;
+    }
+
+    return outcome as T;
+  }
+
+  /** Está emitido: primero se guarda el comprobante y después se cierra, para que un corte en el medio no lo pierda. */
+  async function closeIssued(
+    pending: StoredPending,
+    look: Extract<Look, { readonly kind: 'issued' }>,
+    sending: PendingSending,
+  ): Promise<RetryResult> {
+    const { cae, numero, toRecord } = look;
+    const localRecord = await recorder.save(toRecord);
+    const pendingRecord = await sending.answered(() => ({ cae, numero }));
+    const now = (await reread(pending)) ?? pending;
+
+    if (pendingRecord?.closing === 'other-sale') {
+      return settled(now) ?? notEmitted('sin-confirmar', now);
+    }
+
+    // Ya está emitido: si no se puede armar para mostrarlo, alcanza con su CAE.
+    const voucher = await Promise.resolve()
+      .then(() => saleFrom(pending, options).issued(look))
+      .catch(() => undefined);
+
+    return {
+      cae,
+      kind: 'ya-emitido',
+      pending: now,
+      ...(voucher && {
+        voucher: {
+          ...voucher,
+          result: { ...voucher.result, ...(localRecord && { localRecord }), ...(pendingRecord && { pendingRecord }) },
+        } as RetriedVoucher,
+      }),
+    };
+  }
+
+  /** Si se mandó alguna vez, consulta su número; vuelve el pendiente si después de eso hay que mandarlo. */
+  async function consult(pending: StoredPending): Promise<RetryResult | { readonly toSend: StoredPending }> {
+    const done = settled(pending);
+
+    if (done) {
+      return done;
+    }
+
+    if (isStopped()) {
+      return notEmitted('cancelado', pending);
+    }
+
+    if (!pending.solicitud) {
+      return { toSend: pending };
+    }
+
+    const sending = createPendingRecorder(store, options).track(pending);
+    const look = await lookUp(pending, sending, {
+      ...options,
+      emisor: runtime.config.emisor,
+      exportHistory: gateways.exportation,
+      history: gateways.history,
+    });
+
+    switch (look.kind) {
+      case 'issued':
+        return closeIssued(pending, look, sending);
+      case 'number-in-flight':
+        return notEmitted('sin-confirmar', pending);
+      case 'unknown':
+        return isStopped()
+          ? notEmitted('cancelado', pending)
+          : notEmitted('arca-no-contesta', pending, { cause: look.cause });
+      case 'seen': {
+        const outcome = await store.record(pending, look.event);
+
+        if (outcome.kind === 'not-found') {
+          return notEmitted('base-no-disponible', pending);
+        }
+
+        const { pending: now } = outcome;
+
+        // Con otro intento, lo tomó otro ARCLI después de leerlo.
+        return settled(now) ?? (outcome.kind === 'done' ? { toSend: now } : notEmitted('otro-arcli-lo-emite', now));
+      }
+    }
+  }
+
+  /** Los de un grupo que se pueden mandar, en orden y con su fecha. */
+  async function withDates(group: readonly Candidate[]): Promise<readonly Candidate[]> {
+    let last: string | undefined;
+
+    try {
+      last = await group[0]?.sale.lastDate();
+    } catch (error) {
+      group.forEach(({ pending }) => finish(failedBefore(error, pending)));
+
+      return [];
+    }
+
+    const { misdated, sendable } = await resolveDates(group, { chooseDate, last, today: today() });
+
+    misdated.forEach(({ accepted, pending }) => finish(notEmitted('fecha', pending, { accepted })));
+
+    return sendable;
+  }
+
+  /** Lo manda y, si otro programa tomó su número, otra vez con uno nuevo. */
+  async function send(first: Ready): Promise<RetryResult> {
+    const { fecha } = first;
+    let { pending, prepared } = first;
+
+    for (let sends = 1; ; sends += 1) {
+      let wasAlreadyIssued = false;
+      const outcome = await prepared.send({ onAlreadyIssued: () => (wasAlreadyIssued = true), pending });
+      const result = readSending(outcome, pending, await reread(pending), wasAlreadyIssued);
+
+      if (!('lost' in result)) {
+        return result;
+      }
+
+      pending = result.lost;
+
+      if (sends >= MAX_RETRY_SENDS) {
+        return notEmitted('numero-tomado', pending);
+      }
+
+      if (isStopped()) {
+        return notEmitted('cancelado', pending);
+      }
+
+      try {
+        const { sale } = toCandidate(pending);
+        // El que tomó el número puede tener una fecha posterior.
+        const range = findMisdated([{ fecha, pending, sale }], await sale.lastDate(), today()).get(pending.id);
+
+        if (range) {
+          return notEmitted('fecha', pending, { accepted: toAccepted(range) });
+        }
+
+        prepared = await sale.prepare(fecha);
+      } catch (error) {
+        return failedBefore(error, pending);
+      }
+    }
+  }
+
+  const groups = new Map<string, Candidate[]>();
+
+  for (const pending of pendings) {
+    const consulted = await attempt(pending, () => consult(pending));
+    const candidate = consulted && (await attempt(consulted.toSend, async () => toCandidate(consulted.toSend)));
+
+    if (candidate) {
+      groups.set(groupOf(pending), [...(groups.get(groupOf(pending)) ?? []), candidate]);
+    }
+  }
+
+  /** Si uno anterior de su grupo quedó con el número en duda, es su resultado. */
+  function isBlocked(candidate: Candidate): boolean {
+    const isAfter = followsDoubtful(candidate);
+
+    if (isAfter) {
+      finish(notEmitted('otro-sin-confirmar', candidate.pending));
+    }
+
+    return isAfter;
+  }
+
+  const ready: Ready[] = [];
+
+  for (const group of groups.values()) {
+    for (const candidate of await withDates(group.filter((item) => !isBlocked(item)))) {
+      // Preparar uno anterior también puede fallar y dejar su número en duda.
+      if (!isBlocked(candidate)) {
+        const prepared = await attempt(candidate.pending, async () => ({
+          prepared: await candidate.sale.prepare(candidate.fecha),
+        }));
+
+        ready.push(...(prepared ? [{ ...candidate, ...prepared }] : []));
+      }
+    }
+  }
+
+  const isConfirmed = ready.length > 0 && (await confirm(ready.map(toItem)));
+
+  for (const item of ready) {
+    if (!isConfirmed || isStopped()) {
+      finish(notEmitted('cancelado', item.pending));
+    } else if (!isBlocked(item)) {
+      finish(await send(item));
+    }
+  }
+
+  return pendings.map(({ id }) => results.get(id)!);
 }

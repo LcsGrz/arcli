@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { readTag } from '../../../testing/arca-soap';
 import { pendingDatabaseFile } from '../../../testing/pending-database';
 import { LocalDataError } from '../../local-data/local-data-error';
-import type { RetryOptions } from '../pending-retry';
+import type { RetryOptions } from '../pending-retry.types';
 import type { PendingEvent, StoredPending } from '../pending-store';
 import { MAX_SENDING_DELAY_MS } from '../pending-times';
 
@@ -57,8 +57,7 @@ const noConfirm = () => vi.fn<RetryOptions['confirm']>().mockResolvedValue(true)
 const UNTOUCHED = { 'sin confirmar': ['sin-confirmar', NEXT], 'sin enviar': ['sin-enviar', null] } as const;
 
 describe.each(SERVICES)('$name: antes de mandar uno sin confirmar se consulta su número', (sale) => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('ARCA no contesta: sigue sin confirmar y no se manda', async () => {
+  it('ARCA no contesta: sigue sin confirmar y no se manda', async () => {
     const pending = await unconfirmed(sale);
     const confirm = noConfirm();
 
@@ -71,8 +70,7 @@ describe.each(SERVICES)('$name: antes de mandar uno sin confirmar se consulta su
     expect(confirm).not.toHaveBeenCalled();
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('es el nuestro: guarda el comprobante, después lo cierra y no manda nada', async () => {
+  it('es el nuestro: guarda el comprobante, después lo cierra y no manda nada', async () => {
     const pending = await unconfirmed(sale);
     const confirm = noConfirm();
     const steps: string[] = [];
@@ -100,8 +98,7 @@ describe.each(SERVICES)('$name: antes de mandar uno sin confirmar se consulta su
     await expectIssuedOnce(pending);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('coincide a medias: queda a revisar y no se manda', async () => {
+  it('coincide a medias: queda a revisar y no se manda', async () => {
     const pending = await unconfirmed(sale);
     const confirm = noConfirm();
 
@@ -140,8 +137,7 @@ describe.each(SERVICES)('$name: ARCA lo rechaza al reintentar', (sale) => {
   // `undefined` es el código de ARCA: 10016 o 1535.
   const CODES = [undefined, 10_015] as const;
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(CODES)('la vieja llegó justo antes (código %s): se reconoce y queda una sola', async (code) => {
+  it.each(CODES)('la vieja llegó justo antes (código %s): se reconoce y queda una sola', async (code) => {
     const pending = await prepared();
 
     rejectFirst(code, () => deliver(pending));
@@ -152,8 +148,7 @@ describe.each(SERVICES)('$name: ARCA lo rechaza al reintentar', (sale) => {
     expect(outcomeOf(result)).toBe('ya-emitido');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(CODES)('otro programa tomó el número (código %s): avisa cuál y sigue con uno nuevo', async (code) => {
+  it.each(CODES)('otro programa tomó el número (código %s): avisa cuál y sigue con uno nuevo', async (code) => {
     const pending = await prepared();
 
     rejectFirst(code, () => sellElsewhere(pending.solicitud!, OTHER_SALE));
@@ -165,8 +160,7 @@ describe.each(SERVICES)('$name: ARCA lo rechaza al reintentar', (sale) => {
     await expectIssuedOnce(pending, NEXT + 1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('lo que hay en su número coincide a medias: queda a revisar y no se manda otra', async () => {
+  it('lo que hay en su número coincide a medias: queda a revisar y no se manda otra', async () => {
     const pending = await prepared();
 
     rejectFirst(undefined, () => sellElsewhere(pending.solicitud!, HALF_MATCH));
@@ -177,8 +171,7 @@ describe.each(SERVICES)('$name: ARCA lo rechaza al reintentar', (sale) => {
     expect(authorizedNumbers()).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(STARTS)('$name y el número libre: queda a revisar, con el motivo de ARCA', async ({ start }) => {
+  it.each(STARTS)('$name y el número libre: queda a revisar, con el motivo de ARCA', async ({ start }) => {
     const pending = await prepared(start);
 
     rejectFirst(10_015);
@@ -191,30 +184,25 @@ describe.each(SERVICES)('$name: ARCA lo rechaza al reintentar', (sale) => {
     expect(ledger().received).toHaveLength(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(STARTS)(
-    '$name y no se puede consultar: no se da por rechazado, sigue sin confirmar',
-    async ({ start }) => {
-      const pending = await prepared(start);
+  it.each(STARTS)('$name y no se puede consultar: no se da por rechazado, sigue sin confirmar', async ({ start }) => {
+    const pending = await prepared(start);
 
-      arca().respond((operation, call) => {
-        if (operation === emission && call === first) {
-          return { rechaza: 10_015 };
-        }
+    arca().respond((operation, call) => {
+      if (operation === emission && call === first) {
+        return { rechaza: 10_015 };
+      }
 
-        return operation === LOOKS[sale.servicio] && arca().count(emission) >= first
-          ? { corta: () => undefined }
-          : undefined;
-      });
+      return operation === LOOKS[sale.servicio] && arca().count(emission) >= first
+        ? { corta: () => undefined }
+        : undefined;
+    });
 
-      expect(outcomeOf(await retryOne(pending))).toBe('sin-emitir: sin-confirmar');
-      expect(stateOf(pending)).toEqual(['sin-confirmar', NEXT]);
-      expect(ledger().received).toHaveLength(1);
-    },
-  );
+    expect(outcomeOf(await retryOne(pending))).toBe('sin-emitir: sin-confirmar');
+    expect(stateOf(pending)).toEqual(['sin-confirmar', NEXT]);
+    expect(ledger().received).toHaveLength(1);
+  });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno rechazado que se reintenta sale con su mismo número', async () => {
+  it('uno rechazado que se reintenta sale con su mismo número', async () => {
     const pending = await prepared();
 
     rejectFirst(10_015);
@@ -225,8 +213,7 @@ describe.each(SERVICES)('$name: ARCA lo rechaza al reintentar', (sale) => {
     await expectIssuedOnce(pending);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si ARCA contesta con el CAE que ya tenía, no hay dos', async () => {
+  it('si ARCA contesta con el CAE que ya tenía, no hay dos', async () => {
     const pending = await prepared();
 
     ledger().repeatCae();
@@ -238,8 +225,7 @@ describe.each(SERVICES)('$name: ARCA lo rechaza al reintentar', (sale) => {
 });
 
 describe.each(SERVICES)('$name: ARCA no contesta al reintentar', (sale) => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(STARTS)('$name y la autorizó: se confirma al consultar y queda emitida', async ({ start }) => {
+  it.each(STARTS)('$name y la autorizó: se confirma al consultar y queda emitida', async ({ start }) => {
     const pending = await start(sale);
 
     nextDay();
@@ -251,8 +237,7 @@ describe.each(SERVICES)('$name: ARCA no contesta al reintentar', (sale) => {
     await expectIssuedOnce(pending);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(STARTS)(
+  it.each(STARTS)(
     '$name y no le llegó: queda sin confirmar, y el próximo reintento usa el mismo número',
     async (from) => {
       const pending = await from.start(sale);
@@ -273,8 +258,7 @@ describe.each(SERVICES)('$name: ARCA no contesta al reintentar', (sale) => {
 });
 
 describe.each(STARTS)('$name: si no se puede tomar en la cola, no se manda', ({ name, start }) => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('$name, con la base tomada por otro', async (sale) => {
+  it.each(SERVICES)('$name, con la base tomada por otro', async (sale) => {
     const pending = await start(sale);
 
     nextDay();
@@ -300,8 +284,7 @@ describe.each(STARTS)('$name: si no se puede tomar en la cola, no se manda', ({ 
     expect(stateOf(pending)).toEqual(UNTOUCHED[name]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('$name, con el disco lleno', async (sale) => {
+  it.each(SERVICES)('$name, con el disco lleno', async (sale) => {
     const pending = await start(sale);
     const store = hookedQueue({
       beforeTake: () => {
@@ -322,8 +305,7 @@ describe.each(STARTS)('$name: si no se puede tomar en la cola, no se manda', ({ 
 });
 
 describe.each(STARTS)('$name: cortado entre tomarlo y mandarlo', ({ name, start }) => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('$name, con la computadora suspendida: no se manda y vuelve a como estaba', async (sale) => {
+  it.each(SERVICES)('$name, con la computadora suspendida: no se manda y vuelve a como estaba', async (sale) => {
     const pending = await start(sale);
     const store = hookedQueue({ afterTake: () => void advance(MAX_SENDING_DELAY_MS + 1) });
 
@@ -334,8 +316,7 @@ describe.each(STARTS)('$name: cortado entre tomarlo y mandarlo', ({ name, start 
     expect(ledger().received).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('$name, con Ctrl+C: no se manda y vuelve a como estaba', async (sale) => {
+  it.each(SERVICES)('$name, con Ctrl+C: no se manda y vuelve a como estaba', async (sale) => {
     const pending = await start(sale);
     let isStopped = false;
     const store = hookedQueue({ afterTake: () => void (isStopped = true) });
@@ -349,8 +330,7 @@ describe.each(STARTS)('$name: cortado entre tomarlo y mandarlo', ({ name, start 
 });
 
 describe('Ctrl+C', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('$name: si se deja de esperar a ARCA, queda sin confirmar con su número', async (sale) => {
+  it.each(SERVICES)('$name: si se deja de esperar a ARCA, queda sin confirmar con su número', async (sale) => {
     const pending = await unconfirmed(sale);
     let looks = 0;
     let abandon: () => void = () => undefined;
@@ -375,8 +355,7 @@ describe('Ctrl+C', () => {
     expect(arca().count(LOOKS[sale.servicio]), 'no se consulta de nuevo').toBe(looks);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('después de uno, los que faltan no se mandan', async () => {
+  it('después de uno, los que faltan no se mandan', async () => {
     const first = await unconfirmed(saleOf('fc'));
     const second = await unconfirmed(saleOf('fb'));
     let isStopped = false;
@@ -396,8 +375,7 @@ describe('Ctrl+C', () => {
 });
 
 describe('la confirmación', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(STARTS)('$name: sin confirmar no se manda nada, y todo queda como estaba', async ({ name, start }) => {
+  it.each(STARTS)('$name: sin confirmar no se manda nada, y todo queda como estaba', async ({ name, start }) => {
     const pendings = [await start(saleOf('fc')), await start(saleOf('fe'))];
 
     nextDay();
@@ -410,8 +388,7 @@ describe('la confirmación', () => {
     expect(pendings.map(stateOf)).toEqual([UNTOUCHED[name], UNTOUCHED[name]]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('se pide una sola vez, solo por los que se van a mandar, y antes de mandar el primero', async () => {
+  it('se pide una sola vez, solo por los que se van a mandar, y antes de mandar el primero', async () => {
     const issued = await unconfirmed(saleOf('fb'));
     const free = await unconfirmed(saleOf('fc'));
     const fresh = await unsent(saleOf('fe'));
@@ -449,8 +426,7 @@ describe('la fecha', () => {
   } as const;
   const NEW_DATE = '2026-11-29';
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('$name: fuera de la ventana de ARCA, no se manda y dice cuáles acepta', async (sale) => {
+  it.each(SERVICES)('$name: fuera de la ventana de ARCA, no se manda y dice cuáles acepta', async (sale) => {
     const pendings = [await unconfirmed(sale), await unsent(sale)];
 
     advance(LATE);
@@ -464,8 +440,7 @@ describe('la fecha', () => {
     expect(pendings.map(stateOf)).toEqual([UNTOUCHED['sin confirmar'], UNTOUCHED['sin enviar']]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('$name: anterior a la del último autorizado, no se manda', async (sale) => {
+  it.each(SERVICES)('$name: anterior a la del último autorizado, no se manda', async (sale) => {
     const pending = await unsent(sale);
     const later = await unconfirmed(sale);
 
@@ -478,8 +453,7 @@ describe('la fecha', () => {
     expect(ledger().received).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('$name: la misma del último autorizado sirve', async (sale) => {
+  it.each(SERVICES)('$name: la misma del último autorizado sirve', async (sale) => {
     const pending = await unsent(sale);
     const later = await unconfirmed(sale);
 
@@ -490,8 +464,7 @@ describe('la fecha', () => {
     await expectIssuedOnce(pending, NEXT + 1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('a los 6 días, uno de servicios sale y uno de productos no', async () => {
+  it('a los 6 días, uno de servicios sale y uno de productos no', async () => {
     const services = await unconfirmed(saleOf('fc'));
     const products = await unconfirmed(saleOf('fb'), { concepto: 'productos' });
 
@@ -503,8 +476,7 @@ describe('la fecha', () => {
     await expectIssuedOnce(services);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('se pregunta una vez por tipo y punto de venta, con todos los suyos', async () => {
+  it('se pregunta una vez por tipo y punto de venta, con todos los suyos', async () => {
     const invoices = [await unconfirmed(saleOf('fc')), await unsent(saleOf('fc'))];
     const exported = await unconfirmed(saleOf('fe'));
     const chooseDate = vi.fn<NonNullable<RetryOptions['chooseDate']>>().mockResolvedValue(NEW_DATE);
@@ -524,8 +496,7 @@ describe('la fecha', () => {
     expect(ledger().authorizations.every(({ date }) => date === '20261129')).toBe(true);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con otra fecha, uno sin confirmar conserva su número y el período de servicio', async () => {
+  it('con otra fecha, uno sin confirmar conserva su número y el período de servicio', async () => {
     const pending = await unconfirmed(saleOf('fc'));
 
     advance(LATE);
@@ -543,8 +514,7 @@ describe('la fecha', () => {
     await expectIssuedOnce(pending);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con otra fecha, una E sin confirmar conserva su número y su Id', async () => {
+  it('con otra fecha, una E sin confirmar conserva su número y su Id', async () => {
     const pending = await unconfirmed(saleOf('fe'));
 
     advance(LATE);
@@ -557,32 +527,27 @@ describe('la fecha', () => {
     await expectIssuedOnce(pending);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)(
-    '$name: con otra fecha, si la vieja llega igual, no hay dos: queda a revisar',
-    async (sale) => {
-      const pending = await unconfirmed(sale);
+  it.each(SERVICES)('$name: con otra fecha, si la vieja llega igual, no hay dos: queda a revisar', async (sale) => {
+    const pending = await unconfirmed(sale);
 
-      advance(LATE);
+    advance(LATE);
 
-      const result = await retryOne(pending, {
-        chooseDate: async () => NEW_DATE,
-        confirm: async () => {
-          // La recibió ARCA antes de que se venciera la fecha: la autoriza con la que tenía.
-          await deliver(pending);
+    const result = await retryOne(pending, {
+      chooseDate: async () => NEW_DATE,
+      confirm: async () => {
+        // La recibió ARCA antes de que se venciera la fecha: la autoriza con la que tenía.
+        await deliver(pending);
 
-          return true;
-        },
-      });
+        return true;
+      },
+    });
 
-      expect(authorizedNumbers()).toEqual([NEXT]);
-      expect(outcomeOf(result)).toBe('sin-emitir: dudoso');
-      expect(stateOf(pending)).toEqual(['a-revisar (dudoso)', NEXT]);
-    },
-  );
+    expect(authorizedNumbers()).toEqual([NEXT]);
+    expect(outcomeOf(result)).toBe('sin-emitir: dudoso');
+    expect(stateOf(pending)).toEqual(['a-revisar (dudoso)', NEXT]);
+  });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('$name: si la elegida tampoco sirve, no se manda', async (sale) => {
+  it.each(SERVICES)('$name: si la elegida tampoco sirve, no se manda', async (sale) => {
     const pending = await unconfirmed(sale);
 
     advance(LATE);
@@ -591,8 +556,7 @@ describe('la fecha', () => {
     expect(ledger().received).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('$name: uno que ya estaba emitido se cierra sin preguntar la fecha', async (sale) => {
+  it.each(SERVICES)('$name: uno que ya estaba emitido se cierra sin preguntar la fecha', async (sale) => {
     const pending = await unconfirmed(sale);
     const chooseDate = vi.fn<NonNullable<RetryOptions['chooseDate']>>().mockResolvedValue(NEW_DATE);
 
@@ -606,28 +570,23 @@ describe('la fecha', () => {
 });
 
 describe('el orden', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)(
-    '$name: primero el que tiene número y después por fecha, sin ningún rechazo',
-    async (sale) => {
-      const last = await unsent(sale, { fechaComprobante: '18/11/2026', montoTotal: 3000 });
-      const second = await unsent(sale, { fechaComprobante: '17/11/2026', montoTotal: 2000 });
-      const first = await unconfirmed(sale);
+  it.each(SERVICES)('$name: primero el que tiene número y después por fecha, sin ningún rechazo', async (sale) => {
+    const last = await unsent(sale, { fechaComprobante: '18/11/2026', montoTotal: 3000 });
+    const second = await unsent(sale, { fechaComprobante: '17/11/2026', montoTotal: 2000 });
+    const first = await unconfirmed(sale);
 
-      nextDay();
+    nextDay();
 
-      const { results } = await retry([last, second, first]);
+    const { results } = await retry([last, second, first]);
 
-      expect(results.map(outcomeOf)).toEqual(['emitido', 'emitido', 'emitido']);
-      // Los resultados, en el orden en que se pidieron.
-      expect(results.map(({ pending }) => pending.id)).toEqual([last.id, second.id, first.id]);
-      expect([first, second, last].map(({ id }) => rowOf(id).numero)).toEqual([NEXT, NEXT + 1, NEXT + 2]);
-      expect(ledger().received).toHaveLength(3);
-    },
-  );
+    expect(results.map(outcomeOf)).toEqual(['emitido', 'emitido', 'emitido']);
+    // Los resultados, en el orden en que se pidieron.
+    expect(results.map(({ pending }) => pending.id)).toEqual([last.id, second.id, first.id]);
+    expect([first, second, last].map(({ id }) => rowOf(id).numero)).toEqual([NEXT, NEXT + 1, NEXT + 2]);
+    expect(ledger().received).toHaveLength(3);
+  });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno que falla no frena a los de otro tipo ni a los de otro punto de venta', async () => {
+  it('uno que falla no frena a los de otro tipo ni a los de otro punto de venta', async () => {
     const failing = await unconfirmed(saleOf('fc'));
     const others = [
       await unconfirmed(saleOf('fb')),
@@ -648,8 +607,7 @@ describe('el orden', () => {
     expect(ledger().authorizations).toHaveLength(3);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno que ya no pasa los controles tampoco: vuelve con el error y sin mandarse', async () => {
+  it('uno que ya no pasa los controles tampoco: vuelve con el error y sin mandarse', async () => {
     const good = await unsent(saleOf('fc'));
     // El CUIT no tiene bien el dígito verificador.
     const bad = await queue().create({
@@ -682,8 +640,7 @@ describe('el orden', () => {
 });
 
 describe.each(SERVICES)('$name: dos pendientes con el mismo número', (sale) => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('dos ventas distintas: cada una sale una vez, con su número', async () => {
+  it('dos ventas distintas: cada una sale una vez, con su número', async () => {
     const pendings = [await unconfirmed(sale), await unconfirmed(sale, { montoTotal: 2000 })];
 
     nextDay();
@@ -699,8 +656,7 @@ describe.each(SERVICES)('$name: dos pendientes con el mismo número', (sale) => 
     );
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('dos iguales: sale una, y la otra la decide la persona', async () => {
+  it('dos iguales: sale una, y la otra la decide la persona', async () => {
     const pendings = [await unconfirmed(sale), await unconfirmed(sale)];
 
     nextDay();
@@ -721,8 +677,7 @@ describe('los que no se mandan', () => {
     }
   };
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno dudoso, aunque su número figure libre', async () => {
+  it('uno dudoso, aunque su número figure libre', async () => {
     const pending = await unconfirmed(saleOf('fc'));
 
     await record(pending, HALF);
@@ -733,8 +688,7 @@ describe('los que no se mandan', () => {
     expect(ledger().received).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno descartado', async () => {
+  it('uno descartado', async () => {
     const pending = await unconfirmed(saleOf('fc'));
 
     await record(pending, { hecho: 'numero-libre' }, { hecho: 'descartado' });
@@ -744,8 +698,7 @@ describe('los que no se mandan', () => {
     expect(ledger().received).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno que ya se emitió, con el CAE que tiene', async () => {
+  it('uno que ya se emitió, con el CAE que tiene', async () => {
     const pending = await unconfirmed(saleOf('fc'));
 
     await record(pending, { cae: '75999999999999', fuente: 'respuesta', hecho: 'emitido', numero: NEXT });

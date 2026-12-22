@@ -30,7 +30,8 @@ import type { ExportJsonInput } from '../../export/export.json-input';
 import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind, isExportNote } from '../../export/export.kinds';
 import { pendingFromExport } from '../../export/export.pending';
 import type { ExportVoucherPayload } from '../../export/export.types';
-import { type RetryItem, type RetryOptions, retryPendings, type RetryResult } from '../pending-retry';
+import { retryPendings } from '../pending-retry';
+import type { RetryItem, RetryOptions, RetryResult } from '../pending-retry.types';
 import type { NewPending, PendingEvent, PendingRequest, PendingStore, StoredPending } from '../pending-store';
 import { SENDING_EXPIRES_MS, VERIFY_RECHECK_MS } from '../pending-times';
 
@@ -197,6 +198,8 @@ export const LOOKS = { wsfe: 'FECompConsultar', wsfex: 'FEXGetCMP' } as const;
 /** Los datos que comparten las dos entradas. */
 interface SaleChanges {
   readonly fechaComprobante?: string;
+  /** Solo la E. */
+  readonly fechaPago?: string;
   readonly montoTotal?: number;
   readonly puntoVenta?: number;
 }
@@ -206,6 +209,7 @@ export interface BillingChanges extends SaleChanges {
   readonly concepto?: 'productos' | 'servicios';
   readonly servicioDesde?: string;
   readonly servicioHasta?: string;
+  readonly vencimientoPago?: string;
 }
 
 /** El pendiente que guarda ARCLI de esa venta al estar por mandarla, con el número que se le dé. */

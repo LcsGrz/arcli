@@ -70,8 +70,7 @@ describe.each(SALES)('$name', (sale) => {
     await expectIssuedOnce(rows()[0] as unknown as StoredPending);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('sin confirmar y libre: manda la solicitud guardada tal cual, con su número', async () => {
+  it('sin confirmar y libre: manda la solicitud guardada tal cual, con su número', async () => {
     const pending = await unconfirmed(sale);
 
     // Otro día: rearmarla desde la entrada le cambiaría la fecha.
@@ -85,8 +84,7 @@ describe.each(SALES)('$name', (sale) => {
     await expectIssuedOnce(pending);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('la solicitud vieja llega recién consultado el número: queda una sola, con ese CAE', async () => {
+  it('la solicitud vieja llega recién consultado el número: queda una sola, con ese CAE', async () => {
     const pending = await unconfirmed(sale);
 
     nextDay();
@@ -104,8 +102,7 @@ describe.each(SALES)('$name', (sale) => {
     expect(result).toMatchObject({ cae: ledger().authorizations[0]?.cae, voucher: { servicio: sale.servicio } });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('el número es de otro: pide uno nuevo, y el del otro no se toma por propio', async () => {
+  it('el número es de otro: pide uno nuevo, y el del otro no se toma por propio', async () => {
     const pending = await unconfirmed(sale);
 
     sellElsewhere(pending.solicitud!, OTHER_SALE);
@@ -119,8 +116,7 @@ describe.each(SALES)('$name', (sale) => {
     await expectIssuedOnce(pending, NEXT + 1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('sin enviar: se rearma desde la entrada y toma el número que sigue', async () => {
+  it('sin enviar: se rearma desde la entrada y toma el número que sigue', async () => {
     const pending = await unsent(sale);
 
     nextDay();

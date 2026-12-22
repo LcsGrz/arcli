@@ -248,8 +248,7 @@ afterEach(async () => {
 });
 
 describe.each(FAMILIES)('$name: la primera emisión murió esperando a ARCA', (family) => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('dos procesos la reintentan a la vez: la manda uno, y el otro dice que la emite otro ARCLI', async () => {
+  it('dos procesos la reintentan a la vez: la manda uno, y el otro dice que la emite otro ARCLI', async () => {
     await emitAndDie(family);
 
     const runs = [startRetry(LATER_MIN), startRetry(LATER_MIN)];
@@ -285,8 +284,7 @@ describe.each(FAMILIES)('$name: la primera emisión murió esperando a ARCA', (f
     expectIssuedOnce();
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     { arrives: false, name: 'que no la recibió', outcome: 'emitido' },
     { arrives: true, name: 'que la procesa después', outcome: 'ya-emitido' },
   ])(

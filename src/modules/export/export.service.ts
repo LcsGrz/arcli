@@ -45,8 +45,21 @@ export interface ExportRuntime {
   readonly environment: 'produccion' | 'testing';
 }
 
-/** El numero del comprobante y el ID de la solicitud: los escritos o los siguientes a los ultimos que tiene ARCA. */
-async function resolveExportNumbers({ input, pointOfSale, voucherKind }: ExportRequest, gateway: ExportPreviewGateway) {
+/**
+ * El numero del comprobante y el ID de la solicitud: los escritos o los siguientes a los ultimos que tiene ARCA.
+ *
+ * @internal Lo usa el reintento de la cola, que todavia no tiene comando.
+ */
+export async function resolveExportNumbers(
+  {
+    input,
+    pointOfSale,
+    voucherKind,
+  }: Pick<ExportRequest, 'pointOfSale' | 'voucherKind'> & {
+    readonly input: Pick<ExportVoucherInput, 'requestId' | 'voucherNumber'>;
+  },
+  gateway: Pick<ExportPreviewGateway, 'getLastRequestId' | 'getLastVoucherNumber'>,
+): Promise<{ readonly requestId: number; readonly voucherNumber: number }> {
   // WSFEX numera por punto de venta y tipo. Sin `--numero`, el siguiente al ultimo que tiene ARCA: es una lectura.
   const voucherNumber = resolveExportNumber({
     code: 1520,
