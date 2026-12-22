@@ -188,12 +188,13 @@ describe.skipIf(Boolean(process.env.CI) || !POINT_OF_SALE)('La cola de pendiente
     ['recibo A', ['ra', '-m', '1210', '--cs', ...RECEIVER]],
     ['recibo B', ['rb', '-m', '1000', '--cs', '--cfinal']],
     ['recibo C', ['rc', '-m', '100', '--cs', '--cfinal']],
+    // No una NC C ni una ND C: `arca-limits.arca.ts` las emite con fecha pasada y una de hoy las traba (10016).
     [
-      'NC C por período',
+      'NC B por período',
       [
-        'ncc',
+        'ncb',
         '-m',
-        '1',
+        '1000',
         '--cs',
         '--cfinal',
         '--periodo-desde',
