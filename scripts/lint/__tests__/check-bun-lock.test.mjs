@@ -49,6 +49,22 @@ describe('check-bun-lock', () => {
     ]);
   });
 
+  it('acepta un paquete del repo solo si es uno de sus workspaces, con el mismo nombre', () => {
+    const workspaces = { '': { name: 'raiz' }, 'packages/pdf': { name: '@arcli/pdf' } };
+    const withWorkspaces = (packages) => ({ ...lock(packages), workspaces });
+
+    expect(findBunLockProblems(withWorkspaces({ '@arcli/pdf': ['@arcli/pdf@workspace:packages/pdf'] }))).toEqual([]);
+    expect(findBunLockProblems(withWorkspaces({ '@arcli/pdf': ['@arcli/pdf@workspace:../otro'] }))).toEqual([
+      expect.stringContaining('no es un workspace de este repo'),
+    ]);
+    expect(findBunLockProblems(withWorkspaces({ otro: ['otro@workspace:packages/pdf'] }))).toEqual([
+      expect.stringContaining('no es un workspace de este repo'),
+    ]);
+    expect(findBunLockProblems(lock({ '@arcli/pdf': ['@arcli/pdf@workspace:packages/pdf'] }))).toEqual([
+      expect.stringContaining('no es un workspace de este repo'),
+    ]);
+  });
+
   it('un lock sin paquetes falla', () => {
     expect(findBunLockProblems({})).toEqual(['no tiene "packages"']);
   });

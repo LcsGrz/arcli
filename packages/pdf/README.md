@@ -1,0 +1,53 @@
+# @arcli/pdf
+
+El PDF de los comprobantes electrónicos de ARCA, dibujado con [PDFKit](https://pdfkit.org): sin navegador, sin red y sin plantilla HTML. Dibuja las facturas, las notas de crédito y débito y los recibos A, B y C, sus versiones de Factura de Crédito Electrónica MiPyME (FCE) y la factura de exportación E con sus notas.
+
+**Estado:** todavía no se publica en npm ni lo usa ARCLI para generar sus PDF.
+
+```js
+import { generateInvoicePdf } from '@arcli/pdf';
+
+const pdf = await generateInvoicePdf(data, { copies: ['ORIGINAL', 'DUPLICADO'], footerText: 'Pie' });
+```
+
+`data` es un `InvoicePdfData`: la forma de `@arcasdk/pdf` 0.2.x más lo que ese paquete no traía (tributos, FCE y moneda). Va en texto plano, sin escapar HTML.
+
+## Moneda
+
+`moneda` es el código de ARCA. Los pesos salen con `$`, el dólar (`DOL` y `002`) con `US$` y las demás con su código ISO: `EUR 15.000,00`.
+
+El paquete conoce solo las más usadas (euro, real, peso uruguayo, chileno y boliviano, guaraní y libra). De cualquier otra, mandá también `monedaIso` y `monedaNombre`; sin eso, sale el código de ARCA tal como vino, nunca `$`:
+
+```js
+{ moneda: '009', monedaIso: 'CHF', monedaNombre: 'Francos suizos' }
+```
+
+## Tema
+
+`options.theme` cambia colores, fuentes, medidas y textos sobre `DEFAULT_THEME`, parte por parte. La letra, el código del comprobante, el CAE, el QR y las leyendas no dependen del tema.
+
+`resolveTheme` y `generateInvoicePdf` rechazan con un error el tema que deja datos ilegibles:
+
+- los colores van en hexadecimal y los de texto necesitan un contraste de 4,5 o más con su fondo (WCAG 2, nivel AA);
+- cada cuerpo de letra va de 6 puntos a una vez y media el del tema por defecto;
+- el interlineado, los márgenes y los grosores tienen un rango;
+- `texts.conversion` tiene que incluir `{cotizacion}`.
+
+Un tributo que vino en los datos sale siempre, aunque `texts.taxes.rows` no lo nombre.
+
+## Qué más hace
+
+- **QR:** la misma dirección y los mismos datos que `@arcasdk/pdf` (RG 4892/2020, versión 1 del JSON), dibujado como vector.
+- **Saltos de página:** el detalle se corta entre ítems y repite su encabezado. Un ítem más alto que una página sigue en la siguiente, con los importes una sola vez. Los totales, el QR y el CAE van juntos al pie de la última.
+- **Fuente:** Arimo (la métrica de Arial, licencia OFL-1.1), incrustada con solo los caracteres usados. Cubre latín, griego, cirílico y hebreo. Lo que no tiene (chino, japonés, árabe, emojis) sale como un recuadro `□`; para esos nombres, pasá otra fuente en `theme.fonts`.
+
+## Desarrollo
+
+Es un workspace de Bun del repo de ARCLI: `bun install` en la raíz instala sus dependencias, `bun run typecheck`, `bun run lint` y `bun run test` lo incluyen, y `bun run build` lo compila antes que ARCLI.
+
+```sh
+bun run build                              # dist/ con los tipos
+bun run test                               # sus pruebas, con el vitest de la raíz
+bun run ejemplo salida.pdf                 # una factura C de ejemplo, con tiempos
+UPDATE_GOLDEN=1 bun run test               # regenera los golden; revisá el diff
+```

@@ -2,8 +2,20 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
-    "rootDir": "."
+    "rootDir": ".",
+    "paths": {
+      "@arcli/pdf": [
+        "./packages/pdf/src/index.ts"
+      ]
+    }
   },
-  "include": ["src/**/*", "scripts/**/*.ts", "scripts/**/*.mts"],
-  "exclude": ["node_modules"]
+  "include": [
+    "src/**/*",
+    "scripts/**/*.ts",
+    "scripts/**/*.mts",
+    "packages/*/src/**/*"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
 }
