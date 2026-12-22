@@ -115,7 +115,14 @@ function createClosing(pdf: 'nunca' | 'siempre' = 'nunca') {
     generatePdf: vi.fn(async () => undefined),
     localSave: () => undefined,
     preview,
-    runtime: { config: { pdf } as CliArcaRuntime['config'], environment: 'testing' },
+    runtime: {
+      config: {
+        cuit: '20111111112',
+        emisor: { domicilio: 'Calle 1', inicioActividades: '20200301', razonSocial: 'Yo' },
+        pdf,
+      } as unknown as CliArcaRuntime['config'],
+      environment: 'testing',
+    },
   };
 
   // Como los flujos: el contexto que recibe `confirm` llega tal cual al cierre.

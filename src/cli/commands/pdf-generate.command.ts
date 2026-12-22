@@ -25,6 +25,8 @@ import { attentionNoticesPanel } from '../../ui';
 import { writeCommandOutput } from '../command-output';
 import { registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createPdfGenerateHelp } from '../help';
+import { completeIssuer } from '../interactive/issuer';
+import { isInteractiveTerminal } from '../interactive-terminal';
 import { serializeOrigin } from '../voucher-lookup-output';
 import {
   addPointOfSaleOptions,
@@ -96,7 +98,15 @@ async function generateIssuedPdf({
         () => waiting.stop(),
       )
     : {};
-  const { config, notices, voucher } = preparePdf(detail, { config: local.config, record, typed });
+  const prepared = preparePdf(detail, { config: local.config, record, typed });
+  const { notices, voucher } = prepared;
+  let { config } = prepared;
+
+  // En una terminal se piden los datos del emisor que faltan; con Esc, el error de siempre.
+  if (!local.outputJson && isInteractiveTerminal()) {
+    waiting.stop();
+    config = await completeIssuer(config, 'no generar el PDF');
+  }
   const [outcome] = await generatePdfs({
     config,
     createExporter: () => createPdfExporter(config, defaultPdfStepDependencies),

@@ -11,6 +11,7 @@ import { withPdfRetry } from '../../modules/pdf/pdf-retry';
 import { createPdfFileExporter } from '../../services/pdf/pdf-file-exporter';
 import { type PdfRenderer, pdfRenderer } from '../../services/pdf/pdf-renderer';
 import { withConfigService } from '../config-service';
+import { completeIssuer } from '../interactive/issuer';
 import { confirm, isPromptCancellation } from '../interactive/prompts';
 import { type DeliveryInterruption, isCutting, type WhileAskingOptions } from '../interruption';
 import { startSpinner } from '../spinner';
@@ -20,6 +21,8 @@ export const PDF_ONLY_FLAGS_WARNING =
   '`--descripcion`, `--condicion-venta`, `--receptor-nombre` y `--receptor-domicilio` solo se usan en el PDF; no se generó ninguno.';
 
 export interface PdfStepDependencies {
+  /** Pide los datos del emisor que faltan cuando se dice que sí al PDF después de emitir. */
+  readonly completeIssuer?: (config: ArcliConfig) => Promise<ArcliConfig>;
   readonly confirm: (message: string, yesLabel: string, noLabel?: string) => Promise<boolean>;
   /** Una señal deja de esperar el PDF. Sin esto (el asistente), corta como siempre. */
   readonly interruption?: DeliveryInterruption;
@@ -28,6 +31,7 @@ export interface PdfStepDependencies {
 }
 
 export const defaultPdfStepDependencies: PdfStepDependencies = {
+  completeIssuer: (config) => completeIssuer(config),
   confirm: (message, yesLabel, noLabel) => confirm(message, yesLabel, noLabel),
   renderer: () => pdfRenderer,
   resolveFolder: (config) => {
@@ -72,6 +76,7 @@ export function interruptiblePdfSteps(
 
   return {
     ...deps,
+    completeIssuer: async (config) => (await interruption.whileAsking(() => completeIssuer(config), asking)) ?? config,
     confirm: async (...args) => (await interruption.whileAsking(() => deps.confirm(...args), asking)) ?? false,
     interruption,
   };
@@ -181,6 +186,33 @@ export async function confirmPdfs(
   return answerPdfDecisions(decisions, accepted);
 }
 
+/**
+ * La config del PDF: si alguno se eligió recién en la pregunta de después de emitir, con los datos del emisor que
+ * faltaban. Con Esc o Ctrl+C queda como estaba, y el PDF sale con su error.
+ */
+export async function completeIssuerAfterAsking(
+  config: ArcliConfig,
+  decisions: readonly PdfDecision[],
+  answers: readonly PdfDecision[],
+  deps: PdfStepDependencies,
+): Promise<ArcliConfig> {
+  const accepted = decisions.some((decision, index) => decision === 'preguntar' && answers[index] === 'generar');
+
+  if (!accepted || !deps.completeIssuer) {
+    return config;
+  }
+
+  try {
+    return await deps.completeIssuer(config);
+  } catch (error) {
+    if (isPromptCancellation(error)) {
+      return config;
+    }
+
+    throw error;
+  }
+}
+
 /** Gira mientras dura `run`; al cortar se detiene enseguida, antes de que se escriba nada. */
 async function withPdfSpinner<T>(text: string, deps: PdfStepDependencies, run: () => Promise<T>): Promise<T> {
   const spinner = startSpinner(text);
@@ -222,15 +254,14 @@ export async function attachPdfs(
   defaultDeps: PdfStepDependencies = defaultPdfStepDependencies,
 ): Promise<BillingExecutionResult[]> {
   const deps = withCancellationAsNo(defaultDeps);
-  const { config, inputs, interactive, results } = options;
-  const decisions = await confirmPdfs(
-    decidePdfs({
-      interactive,
-      mode: config.pdf,
-      vouchers: results.map((result, index) => ({ flag: inputs[index]?.pdf, result })),
-    }),
-    deps,
-  );
+  const { inputs, interactive, results } = options;
+  const planned = decidePdfs({
+    interactive,
+    mode: options.config.pdf,
+    vouchers: results.map((result, index) => ({ flag: inputs[index]?.pdf, result })),
+  });
+  const decisions = await confirmPdfs(planned, deps);
+  const config = await completeIssuerAfterAsking(options.config, planned, decisions, deps);
   // Hay una decision por resultado: se recorren los resultados para no buscarlos por indice.
   const targets = results.flatMap((result, index) => (decisions[index] === 'generar' ? [{ index, result }] : []));
   const outcomes = await generatePdfs({

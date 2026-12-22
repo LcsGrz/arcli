@@ -34,7 +34,8 @@ import { waitingSpinner } from '../voucher-query';
 
 import { waitForArca } from './arca-wait';
 import { orShowQueryError } from './invoice-picker';
-import { askPdfDescription, askReceiverAddress, askReceiverName, askSaleCondition, completeIssuer } from './pdf.flow';
+import { completeIssuer } from './issuer';
+import { askPdfDescription, askReceiverAddress, askReceiverName, askSaleCondition } from './pdf.flow';
 import { askText, confirm } from './prompts';
 import type { InteractiveSession } from './session';
 
@@ -127,7 +128,7 @@ export async function offerIssuedPdf(
   }
 
   const issued = issuedPdf({ ...prepared, typed: answers });
-  const config = await completeIssuer(issued.config);
+  const config = await completeIssuer(issued.config, 'no generar el PDF');
 
   warnPdfNotices(describeIssuedPdf(issued, { namesOptions: false }));
   await writePdf(billingPdfVoucher(issued.result, issued.input, config), config);
@@ -211,7 +212,7 @@ export async function offerIssuedExportPdf(
 
   const prepared = { config: runtime.config, detail, record: saved.record };
   const issued = issuedExportPdf({ ...prepared, typed: await askExportTexts(issuedExportPdf(prepared)) });
-  const config = await completeIssuer(issued.config);
+  const config = await completeIssuer(issued.config, 'no generar el PDF');
 
   warnPdfNotices(describeIssuedExportPdf(issued, { namesOptions: false }));
   await writePdf({ family: 'export', result: issued.result }, config);

@@ -19,7 +19,7 @@ import type { CliArcaRuntime } from '../../arca-runtime';
 import { resetEmittedInThisRun } from '../../emitted-vouchers';
 import { guardEmission, REPEATED_SIGNAL_MS, ResentSignalError } from '../../interruption';
 import { emitExportVoucher } from '../export.flow';
-import { askText, chooseOne, chooseOrTypeStep } from '../prompts';
+import { askText, askTextStep, chooseOne, chooseOrTypeStep } from '../prompts';
 import { type InteractiveSession, previewAndEmit } from '../session';
 
 /**
@@ -241,8 +241,8 @@ describe('el asistente guarda lo que emite (LIBRO-1 PR 2)', () => {
     expect(await stored(CAE)).toMatchObject({ fuente: 'emitido', receptorNombre: 'ACME LLC', servicio: 'wsfex' });
   });
 
-  // Lo del PDF se pregunta después del CAE: lo elegido ahí (condición de venta, emisor "solo esta vez") gana sobre lo
-  // guardado al emitir.
+  // La condición de venta se pregunta después del CAE: lo elegido ahí gana sobre lo guardado al emitir. El emisor se
+  // pide antes, y con ese se guarda.
   it('A, B y C con PDF: la condición de venta elegida y el emisor completado en el PDF quedan guardados', async () => {
     exportPdf.generated = true;
     vi.mocked(chooseOne).mockResolvedValue('emitir-con-pdf');
@@ -250,7 +250,9 @@ describe('el asistente guarda lo que emite (LIBRO-1 PR 2)', () => {
     vi.mocked(askText)
       .mockResolvedValueOnce('Horas de diciembre')
       .mockResolvedValueOnce('Ana Ficticia')
-      .mockResolvedValueOnce('')
+      .mockResolvedValueOnce('');
+    // Los del emisor se piden antes de emitir.
+    vi.mocked(askTextStep)
       .mockResolvedValueOnce('Empresa de Prueba SA')
       .mockResolvedValueOnce('Calle 123, Ciudad')
       .mockResolvedValueOnce('1/03/2020');
@@ -274,10 +276,11 @@ describe('el asistente guarda lo que emite (LIBRO-1 PR 2)', () => {
     expect(saved).not.toHaveProperty('receptorDomicilio');
   });
 
-  // El emisor se pregunta en el PDF, después del CAE: lo completado "solo esta vez" corrige lo guardado al emitir.
+  // El emisor se pide antes de emitir: lo completado queda guardado con el comprobante.
   it('la E con el emisor completado en el PDF: queda guardado el que usó el PDF', async () => {
     exportPdf.generated = true;
-    vi.mocked(askText)
+    vi.mocked(chooseOne).mockResolvedValue('emitir-con-pdf');
+    vi.mocked(askTextStep)
       .mockResolvedValueOnce('Empresa de Prueba SA')
       .mockResolvedValueOnce('Calle 123, Ciudad')
       .mockResolvedValueOnce('1/03/2020');

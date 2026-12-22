@@ -11,11 +11,11 @@ import type { VoucherKindDefinition } from '../../modules/billing/billing.types'
 import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
 import { isEnvironmentError } from '../../modules/billing/voucher-review';
 import { canCompleteSavedClientFromPadron } from '../../modules/clients/saved-client';
+import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { isEquivalentCommandShown, isPadronLookupEnabled } from '../../modules/config/config.schemas';
 import { fileVoucherKindGroups } from '../../modules/interactive/associated-kinds';
 import { buildFileEquivalentCommand } from '../../modules/interactive/equivalent-command';
 import { BACK, type Back } from '../../modules/interactive/wizard';
-import { planEmissionConfirmation } from '../../modules/pdf/pdf-decision';
 import { readJsonFile } from '../../services/files/read-json-file';
 import { systemClock } from '../../services/time/system-clock';
 import { commandPanel, noticePanel, writeTerminalOutput } from '../../ui';
@@ -32,6 +32,7 @@ import { reviewBatch } from './batch-review';
 import { chooseDataToEdit, closeWithEmission } from './emission-closing';
 import { askEmission, EDIT_DATA } from './emission-prompt';
 import { askEdits, editableRows, fileEdits, toJsonKeys } from './file-load-edits';
+import { createEmissionIssuer, type IssuerMemo } from './issuer';
 import { chooseKindInTwoSteps } from './kind-two-steps';
 import { assertOutputVisible } from './output-guard';
 import { askPathStep } from './prompts';
@@ -248,7 +249,11 @@ function fileCommand(session: InteractiveSession, file: LoadedFile): string {
  * sacar ni editar ninguno) y "¿Emitimos?"; Esc ahí vuelve a la vista con lo marcado. Emite los marcados como `--cargar`
  * y muestra el resultado del lote con la misma vista. El banner de testing va una sola vez, al abrir la vista.
  */
-async function reviewAndEmitBatch(session: InteractiveSession, file: LoadedFile): Promise<void> {
+async function reviewAndEmitBatch(
+  session: InteractiveSession,
+  file: LoadedFile,
+  issuerMemo: IssuerMemo,
+): Promise<void> {
   const { runtime } = session;
   let items = file.items;
   let kept: readonly number[] | undefined;
@@ -302,15 +307,22 @@ async function reviewAndEmitBatch(session: InteractiveSession, file: LoadedFile)
     }
 
     const count = chosen.length;
-    const choice = await askEmission(
-      formatEmissionQuestion(
-        count > 1 ? `los ${count} comprobantes` : formatVoucherWithArticle(file.kind),
-        runtime.environment,
+    const issuer = createEmissionIssuer(
+      runtime.config,
+      chosen.map(({ input }) => input.pdf),
+      issuerMemo,
+    );
+    const choice = await issuer.confirm((plan) =>
+      askEmission(
+        formatEmissionQuestion(
+          count > 1 ? `los ${count} comprobantes` : formatVoucherWithArticle(file.kind),
+          runtime.environment,
+        ),
+        plan,
+        'volver',
+        // Con el comando arriba, la tecla c lo copia, como en un comprobante suelto.
+        { ...(command === undefined ? {} : { copyCommand: () => command }), editable: false },
       ),
-      planEmissionConfirmation({ flags: chosen.map(({ input }) => input.pdf), mode: runtime.config.pdf }),
-      'volver',
-      // Con el comando arriba, la tecla c lo copia, como en un comprobante suelto.
-      { ...(command === undefined ? {} : { copyCommand: () => command }), editable: false },
     );
 
     // Sin `editable` no se ofrece "No, editar datos": en el lote se edita desde la vista.
@@ -325,6 +337,7 @@ async function reviewAndEmitBatch(session: InteractiveSession, file: LoadedFile)
     }
 
     await emitBatch(session, file, {
+      config: issuer.config(),
       decided: applyEmitDecision(chosen, choice),
       excluded: items.filter((item) => !chosen.includes(item)).map(({ index }) => index),
     });
@@ -337,10 +350,15 @@ async function reviewAndEmitBatch(session: InteractiveSession, file: LoadedFile)
 async function emitBatch(
   session: InteractiveSession,
   file: LoadedFile,
-  chosen: { readonly decided: ReturnType<typeof applyEmitDecision>; readonly excluded: readonly number[] },
+  chosen: {
+    /** Con los datos del emisor completados antes de emitir. */
+    readonly config: ArcliConfig;
+    readonly decided: ReturnType<typeof applyEmitDecision>;
+    readonly excluded: readonly number[];
+  },
 ): Promise<void> {
   const { runtime } = session;
-  const { decided, excluded } = chosen;
+  const { config, decided, excluded } = chosen;
   const { isBatch, total } = file.plan;
   const pendings = openLocalPendings(runtime);
 
@@ -361,7 +379,7 @@ async function emitBatch(
         },
         pending: pendings.store,
         records: openLocalVoucherRecords(runtime, { onWaiting: () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT) }),
-        runtime,
+        runtime: { ...runtime, config },
         scope: { excluded, isBatch, total },
       }),
     (outcome, interruption) =>
@@ -369,7 +387,7 @@ async function emitBatch(
         outcome,
         {
           batchViewShown: true,
-          config: runtime.config,
+          config,
           excluded,
           inputs: decided.map(({ input }) => input),
           interactive: true,
@@ -393,7 +411,11 @@ async function emitBatch(
  * "No, editar datos". Un array de uno se emite como lote de uno ("1 de 1"), como `--cargar`. Esc en "¿Emitimos?"
  * devuelve BACK: se elige el archivo de nuevo.
  */
-async function emitSingle(session: InteractiveSession, file: LoadedFile): Promise<Back | undefined> {
+async function emitSingle(
+  session: InteractiveSession,
+  file: LoadedFile,
+  issuerMemo: IssuerMemo,
+): Promise<Back | undefined> {
   const edits = fileEdits(file.kind);
   let [item] = file.items;
   let edited = false;
@@ -408,7 +430,7 @@ async function emitSingle(session: InteractiveSession, file: LoadedFile): Promis
         preview: () => Promise.resolve(shown),
         savedClients: file.savedClients,
       }),
-      { editable: editableRows(edits, shown.input), fixed: 'archivo' },
+      { editable: editableRows(edits, shown.input), fixed: 'archivo', issuerMemo },
     );
 
     if (result === BACK) {
@@ -446,6 +468,8 @@ export async function runFileLoadFlow(session: InteractiveSession): Promise<void
 
 /** El archivo del comprobante elegido y su emision; `BACK` vuelve a elegir el comprobante. */
 async function askFileAndEmit(session: InteractiveSession, picked: VoucherKindDefinition): Promise<Back | true> {
+  const issuerMemo: IssuerMemo = { declined: false };
+
   for (;;) {
     const answer = await askPathStep(FILE_QUESTION, { extensions: FILE_EXTENSIONS, validate: validateFilePath });
 
@@ -461,12 +485,12 @@ async function askFileAndEmit(session: InteractiveSession, picked: VoucherKindDe
     }
 
     if (file.items.length > 1) {
-      await reviewAndEmitBatch(session, file);
+      await reviewAndEmitBatch(session, file, issuerMemo);
 
       return true;
     }
 
-    if ((await emitSingle(session, file)) !== BACK) {
+    if ((await emitSingle(session, file, issuerMemo)) !== BACK) {
       return true;
     }
   }

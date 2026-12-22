@@ -110,6 +110,7 @@ export function emissionStep<S, P>(
   let authorized = false;
   let emitted: EmittedVoucher | undefined;
   let kept: { readonly previewed: P; readonly state: S } | undefined;
+  const issuerMemo = { declined: false };
 
   return {
     authorized: () => authorized,
@@ -125,6 +126,7 @@ export function emissionStep<S, P>(
       const result = await emit(state, {
         ...context,
         ...(options.fixed ? { fixed: options.fixed } : {}),
+        issuerMemo,
         keepPreview: (preview) => {
           kept = { previewed: preview, state };
         },
@@ -243,7 +245,7 @@ export function billingEmissionClosing(
   const pendings = openLocalPendings(runtime);
 
   return {
-    emit: async (item, interruption, onWaiting) => {
+    emit: async (item, interruption, onWaiting, config) => {
       const usesClients = Boolean(item.input.savedClient ?? item.input.saveClient);
 
       clients = !savedClients && usesClients ? openLocalClients(runtime.config) : undefined;
@@ -266,7 +268,7 @@ export function billingEmissionClosing(
         },
         pending: pendings.store,
         records: openLocalVoucherRecords(runtime, { onWaiting }),
-        runtime,
+        runtime: { ...runtime, config },
         scope: batch ? BATCH_OF_ONE : SINGLE,
       });
 
@@ -290,8 +292,12 @@ export function billingEmissionClosing(
       }
     },
     pendingNotices: pendings.writeNotices,
-    generatePdf: (result, { input }, pdf, delivery) =>
-      offerPdf(runtime.config, { ...input, pdf }, result, delivery, () => openLocalVoucherRecords(runtime)),
+    generatePdf: (result, { input }, pdf, delivery, issuer) => {
+      const records = () => openLocalVoucherRecords(runtime);
+      const args = [issuer.config(), { ...input, pdf }, result, delivery, records] as const;
+
+      return issuer.declined() ? offerPdf(...args, true) : offerPdf(...args);
+    },
     pdf: options.pdf,
     receiver: (_result, { input }, written) => clientDataFromBillingInput(input, systemClock.now(), written),
     preview: options.preview,

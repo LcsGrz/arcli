@@ -249,8 +249,7 @@ const COMMANDS: ReadonlyArray<readonly [name: string, args: readonly string[]]> 
 ];
 
 describe.each(COMMANDS)('comando en una terminal: %s', (_name, args) => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con --exportar-pdf, los pide antes de "¿Emitimos?", los guarda y el PDF sale con ellos', async () => {
+  it('con --exportar-pdf, los pide antes de "¿Emitimos?", los guarda y el PDF sale con ellos', async () => {
     const run = await runCommand([...args, '--exportar-pdf'], { steps: [EMIT] });
 
     expect(issuer.events).toEqual([...ALL_FIELDS, '¿Emitimos?']);
@@ -273,8 +272,7 @@ describe.each(COMMANDS)('comando en una terminal: %s', (_name, args) => {
 });
 
 describe('comando en una terminal', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con pdf = siempre en la config, los pide igual, antes de "¿Emitimos?"', async () => {
+  it('con pdf = siempre en la config, los pide igual, antes de "¿Emitimos?"', async () => {
     configure({ pdf: 'siempre' });
 
     const run = await runCommand(FC_ARGS, { steps: [EMIT_WITH_PDF] });
@@ -284,8 +282,7 @@ describe('comando en una terminal', () => {
     expect(drawn).toHaveLength(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si el PDF se elige recién en "¿Emitimos?", los pide ahí, antes de emitir', async () => {
+  it('si el PDF se elige recién en "¿Emitimos?", los pide ahí, antes de emitir', async () => {
     const run = await runCommand(FC_ARGS, { steps: [EMIT_WITH_PDF] });
 
     expect(issuer.events).toEqual(['¿Emitimos?', ...ALL_FIELDS]);
@@ -295,8 +292,7 @@ describe('comando en una terminal', () => {
     expect(drawn).toHaveLength(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('pide solo los que faltan y no toca el que estaba', async () => {
+  it('pide solo los que faltan y no toca el que estaba', async () => {
     configure({ emisor: { razonSocial: 'La De Siempre SA' } });
 
     const run = await runCommand([...FC_ARGS, '--exportar-pdf'], { steps: [EMIT] });
@@ -306,8 +302,7 @@ describe('comando en una terminal', () => {
     expect(savedIssuer()).toEqual({ ...COMPLETE, razonSocial: 'La De Siempre SA' });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('los valida como la config: ni vacíos ni una fecha que no existe', async () => {
+  it('los valida como la config: ni vacíos ni una fecha que no existe', async () => {
     await runCommand([...FC_ARGS, '--exportar-pdf'], { steps: [EMIT] });
 
     expect(Object.keys(issuer.validators)).toEqual(ALL_FIELDS);
@@ -317,18 +312,17 @@ describe('comando en una terminal', () => {
     expect(issuer.validators.inicioActividades?.(ISSUER_ANSWERS.inicioActividades)).toBe(true);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con --emitir también los pide, antes de emitir', async () => {
+  // En una terminal `--emitir` no hace ninguna pregunta: un script corrido a mano quedaría esperando.
+  it('con --emitir no pregunta: emite y lo dice en los avisos', async () => {
     const run = await runCommand([...FC_ARGS, '--exportar-pdf', '--emitir'], { steps: [] });
 
-    expect(issuer.events).toEqual(ALL_FIELDS);
+    expect(issuer.events).toEqual([]);
     expectFinished(run, []);
     expect(run.requests).toHaveLength(1);
-    expect(drawn).toHaveLength(1);
+    expect(shown(run)).toMatch(ISSUER_NOTICE);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['Factura C', FC_ARGS, 'fc 42'],
     ['Factura E', FE_ARGS, 'fe 8'],
   ])('%s: con Esc emite igual, sin PDF, y dice cómo generarlo después', async (_name, args, voucher) => {
@@ -345,8 +339,7 @@ describe('comando en una terminal', () => {
     expect(savedIssuer() ?? {}).toEqual({});
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['Factura C', FC_ARGS],
     ['Factura E', FE_ARGS],
   ])('%s: Ctrl+C mientras pregunta corta sin emitir ni guardar nada', async (_name, args) => {
@@ -360,8 +353,7 @@ describe('comando en una terminal', () => {
     expect(savedIssuer() ?? {}).toEqual({});
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si no se pueden guardar, el PDF sale igual con lo respondido y lo avisa', async () => {
+  it('si no se pueden guardar, el PDF sale igual con lo respondido y lo avisa', async () => {
     const failure = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
 
     for (const method of ['setValue', 'changeValues'] as const) {
@@ -381,8 +373,7 @@ describe('comando en una terminal', () => {
 });
 
 describe('comando en una terminal: un lote', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('los pide una sola vez para todos', async () => {
+  it('los pide una sola vez para todos', async () => {
     const run = await runCommand(['fc', '--cargar', writeVouchers({}, { montoTotal: 2000 }), '--exportar-pdf'], {
       steps: [EMIT],
     });
@@ -396,8 +387,7 @@ describe('comando en una terminal: un lote', () => {
     ]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con que uno solo lleve PDF alcanza para pedirlos', async () => {
+  it('con que uno solo lleve PDF alcanza para pedirlos', async () => {
     const run = await runCommand(['fc', '--cargar', writeVouchers({ pdf: false }, { pdf: true })], { steps: [EMIT] });
 
     expect(issuer.events).toEqual([...ALL_FIELDS, '¿Emitimos?']);
@@ -452,20 +442,15 @@ describe('sin nadie que responda', () => {
     ['Factura E', FE_ARGS],
   ] as const;
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(FAMILIES)(
-    '%s con --json: la vista previa ya lo dice en `avisos`, sin preguntar',
-    async (_name, args) => {
-      const preview = await runJson([...args, '--exportar-pdf']);
+  it.each(FAMILIES)('%s con --json: la vista previa ya lo dice en `avisos`, sin preguntar', async (_name, args) => {
+    const preview = await runJson([...args, '--exportar-pdf']);
 
-      expect(issuer.events).toEqual([]);
-      expect(emissions()).toBe(0);
-      expect(noticesOf(preview)).toContainEqual(expect.stringMatching(ISSUER_NOTICE));
-    },
-  );
+    expect(issuer.events).toEqual([]);
+    expect(emissions()).toBe(0);
+    expect(noticesOf(preview)).toContainEqual(expect.stringMatching(ISSUER_NOTICE));
+  });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(FAMILIES)('%s con --json --emitir: emite, lo dice en `avisos` y no pregunta', async (_name, args) => {
+  it.each(FAMILIES)('%s con --json --emitir: emite, lo dice en `avisos` y no pregunta', async (_name, args) => {
     const issued = await runJson([...args, '--exportar-pdf', '--emitir']);
 
     expect(issuer.events).toEqual([]);
@@ -490,8 +475,7 @@ describe('sin nadie que responda', () => {
     expect(savedIssuer() ?? {}).toEqual({});
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con --json, pdf = siempre en la config también lo avisa', async () => {
+  it('con --json, pdf = siempre en la config también lo avisa', async () => {
     configure({ pdf: 'siempre' });
 
     expect(noticesOf(await runJson(FC_ARGS))).toContainEqual(expect.stringMatching(ISSUER_NOTICE));
@@ -507,16 +491,14 @@ describe('sin nadie que responda', () => {
     expect(noticesOf(await runJson([...FC_ARGS, ...flags])).filter((text) => ISSUER_NOTICE.test(text))).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un lote con --json lo dice en los `avisos` de la vista previa', async () => {
+  it('un lote con --json lo dice en los `avisos` de la vista previa', async () => {
     const batch = (await runJson(['fc', '--cargar', writeVouchers({}, {}), '--exportar-pdf'])) as unknown[];
 
     expect(batch).toHaveLength(2);
     expect(batch.flatMap(noticesOf)).toContainEqual(expect.stringMatching(ISSUER_NOTICE));
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en texto y sin terminal, la vista previa lo avisa', async () => {
+  it('en texto y sin terminal, la vista previa lo avisa', async () => {
     withoutTerminal();
 
     const run = await runCommand([...FC_ARGS, '--exportar-pdf'], { steps: [] });
@@ -630,8 +612,7 @@ const FLOWS: ReadonlyArray<readonly [string, AssistantFlow]> = [
 describe.each(FLOWS)('asistente: %s', (name, { after, flow, steps }) => {
   const vouchers = name === 'Cargar un lote' ? 2 : 1;
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con pdf = siempre, los pide antes de "¿Emitimos?" una sola vez y el PDF sale con ellos', async () => {
+  it('con pdf = siempre, los pide antes de "¿Emitimos?" una sola vez y el PDF sale con ellos', async () => {
     configure({ pdf: 'siempre' });
 
     const script = [...steps(), EMIT_WITH_PDF, ...after];
@@ -646,8 +627,7 @@ describe.each(FLOWS)('asistente: %s', (name, { after, flow, steps }) => {
     );
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si el PDF se elige en "¿Emitimos?", los pide ahí, antes de emitir', async () => {
+  it('si el PDF se elige en "¿Emitimos?", los pide ahí, antes de emitir', async () => {
     const script = [...steps(), EMIT_WITH_PDF, ...after];
     const run = await runAssistant(flow, { steps: script });
 
@@ -671,8 +651,7 @@ describe.each(FLOWS)('asistente: %s', (name, { after, flow, steps }) => {
 });
 
 describe('asistente', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['Factura C', FC_STEPS, 'fc 42'],
     ['Factura E', FE_STEPS, 'fe 8'],
   ] as const)('%s: con Esc emite igual, sin PDF, y dice cómo generarlo después', async (_name, steps, voucher) => {
@@ -688,8 +667,7 @@ describe('asistente', () => {
     expect(shown(run)).toContain(`arcli pdf generar ${voucher}`);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['Factura C', FC_STEPS],
     ['Factura E', FE_STEPS],
   ] as const)('%s: Ctrl+C mientras pregunta corta sin emitir ni guardar nada', async (_name, steps) => {
@@ -703,8 +681,31 @@ describe('asistente', () => {
     expect(savedIssuer() ?? {}).toEqual({});
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('el segundo comprobante de la misma sesión ya no los pide', async () => {
+  it('tras un Esc, volver atrás y llegar otra vez a "¿Emitimos?" no los vuelve a pedir; la emisión siguiente, sí', async () => {
+    configure({ pdf: 'siempre' });
+    issuer.answer = 'omitir';
+    const session = createInteractiveSession({});
+    const script: Steps = [...FC_STEPS, [/Emitimos/, BACK], NO_OPTIONALS, EMIT];
+    const twice = async () => {
+      await runInvoiceFlow(session);
+      await runInvoiceFlow(session);
+    };
+    const run = await runAssistant(twice, { steps: [...script, ...script] });
+
+    expectFinished(run, [...script, ...script]);
+    expect(issuer.events).toEqual([
+      'razonSocial',
+      '¿Emitimos?',
+      '¿Emitimos?',
+      'razonSocial (ya emitido)',
+      '¿Emitimos? (ya emitido)',
+      '¿Emitimos? (ya emitido)',
+    ]);
+    expect(run.requests).toHaveLength(2);
+    expect(drawn).toEqual([]);
+  });
+
+  it('el segundo comprobante de la misma sesión ya no los pide', async () => {
     const session = createInteractiveSession({});
     const script = [...FC_STEPS, EMIT_WITH_PDF, ...PDF_QUESTIONS];
     const twice = async () => {
@@ -726,8 +727,7 @@ describe('pdf generar', () => {
     answerAssociated({ DocNro: CLIENT_CUIT, DocTipo: 80, ImpIVA: 21_000, ImpNeto: 100_000, ImpTotal: 121_000 });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en una terminal, los pide, los guarda y genera el PDF', async () => {
+  it('en una terminal, los pide, los guarda y genera el PDF', async () => {
     const run = await runCommand(GENERATE, { steps: [] });
 
     expect(issuer.events).toEqual(ALL_FIELDS);

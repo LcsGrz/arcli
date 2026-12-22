@@ -11,7 +11,6 @@ import type { LocalSaveSubject } from '../../modules/local-data/local-save.prese
 import {
   type EmissionChoice,
   type EmissionConfirmationPlan,
-  planEmissionConfirmation,
   resolvePdfAfterConfirmation,
 } from '../../modules/pdf/pdf-decision';
 import { VoucherQueryError } from '../../modules/vouchers/voucher-history';
@@ -24,6 +23,7 @@ import { LOCAL_RECORDS_WAITING_TEXT, writeLocalSaveNotices } from '../local-reco
 import { actionChoice } from './action-choice';
 import { emitWaitingForArca } from './arca-wait';
 import { askEmission, EDIT_DATA, type EditData, type EmissionPromptOptions } from './emission-prompt';
+import { createEmissionIssuer, type EmissionIssuer, type IssuerMemo } from './issuer';
 import { assertOutputVisible } from './output-guard';
 import { BACK_CHOICE, chooseManyStep, chooseOne } from './prompts';
 import { showAssistantError } from './show-assistant-error';
@@ -98,7 +98,7 @@ export async function chooseDataToEdit(
  */
 async function decideEmission(
   question: string,
-  plan: EmissionConfirmationPlan,
+  issuer: EmissionIssuer,
   context: WizardConfirmContext & Pick<EmissionContext<never>, 'fixed'>,
   onReopenReturn: () => void,
   copyCommand: (() => string) | undefined,
@@ -120,10 +120,12 @@ async function decideEmission(
       }
     }
 
-    const choice = await confirmEmission(question, plan, {
-      ...(copyCommand ? { copyCommand } : {}),
-      editable: context.editable.length > 0,
-    });
+    const choice = await issuer.confirm((plan) =>
+      confirmEmission(question, plan, {
+        ...(copyCommand ? { copyCommand } : {}),
+        editable: context.editable.length > 0,
+      }),
+    );
 
     if (choice !== EDIT_DATA) {
       return choice;
@@ -195,6 +197,8 @@ export interface EmissionContext<P> extends WizardConfirmContext {
   readonly fixed?: FixedData;
   /** Con `reopen`, la vista previa de la llamada anterior, si fue para el mismo estado. */
   readonly previewed?: P;
+  /** Ver `IssuerMemo`. */
+  readonly issuerMemo?: IssuerMemo;
   /** Guarda la vista previa recien hecha, para reusarla si se vuelve con `reopen`. */
   readonly keepPreview?: (previewed: P) => void;
   /** Con CAE, despues del PDF: lo emitido y su receptor, para ofrecer guardarlo como cliente (CLIENTES-1 PR 5). */
@@ -229,6 +233,8 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
     previewed: P,
     interruption: EmissionInterruption,
     onWaiting: () => void,
+    /** La config con los datos del emisor completados antes de emitir: lo que se guarda con el comprobante. */
+    config: CliArcaRuntime['config'],
   ) => Promise<EmissionOutcome<R>>;
   /**
    * Sale de la entrada, como la escribiria quien usa el CLI. Sin comando (`undefined`: un comprobante de un archivo que
@@ -254,6 +260,7 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
     previewed: P,
     pdf: boolean,
     delivery: DeliveryInterruption,
+    issuer: EmissionIssuer,
   ) => Promise<WrittenReceiver | undefined | void>;
   /** El PDF de la entrada, si ya viene decidido. */
   readonly pdf?: boolean;
@@ -433,9 +440,10 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
   }
 
   const label = formatVoucherWithArticle(previewed.preview.voucherKind);
+  const issuer = createEmissionIssuer(runtime.config, [pdf], context.issuerMemo);
   const choice = await decideEmission(
     formatEmissionQuestion(label, runtime.environment),
-    planEmissionConfirmation({ flags: [pdf], mode: runtime.config.pdf }),
+    issuer,
     context,
     // Con la vista previa guardada, se vuelve a mostrar (sin consultar ARCA): lo ultimo en pantalla es lo que se emite.
     kept ? showPreview : () => undefined,
@@ -455,7 +463,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
   await emitWaitingForArca(
     `Emitiendo ${label} en ARCA...`,
     (interruption, setSpinnerText) =>
-      closing.emit(previewed, interruption, () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT)),
+      closing.emit(previewed, interruption, () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT), issuer.config()),
     async (outcome, delivery) => {
       // Lo muestra el menu, como cualquier error de un flujo.
       if ('error' in outcome) {
@@ -480,7 +488,13 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
       writeLocalSaveNotices([closing.localSave(result)]);
       await closing.notices?.(outcome.results);
       await closing.pendingNotices?.();
-      const written = await closing.generatePdf(result, previewed, resolvePdfAfterConfirmation(pdf, choice), delivery);
+      const written = await closing.generatePdf(
+        result,
+        previewed,
+        resolvePdfAfterConfirmation(pdf, choice),
+        delivery,
+        issuer,
+      );
 
       authorized = isAuthorized(result.response);
 

@@ -5,6 +5,7 @@ import { generatePdfs } from '../../modules/pdf/pdf-generation';
 import { withPdfRetry } from '../../modules/pdf/pdf-retry';
 
 import {
+  completeIssuerAfterAsking,
   confirmPdfs,
   createPdfExporter,
   defaultPdfStepDependencies,
@@ -15,7 +16,7 @@ import {
 export interface ExportPdfOptions {
   readonly config: ArcliConfig;
   readonly input: ExportVoucherInput;
-  /** Modo interactivo: pide los datos del emisor que faltan antes de generar el PDF. */
+  /** Modo interactivo: pide los datos del emisor que falten antes de generar el PDF. */
   readonly completeConfig?: (config: ArcliConfig) => Promise<ArcliConfig>;
   /** Hay alguien para responder preguntas: terminal interactiva y sin --json. */
   readonly interactive: boolean;
@@ -32,20 +33,21 @@ export async function attachExportPdf(
 ): Promise<ExportExecutionResult> {
   const deps = withCancellationAsNo(defaultDeps);
 
-  const [decision] = await confirmPdfs(
-    decidePdfs({
-      interactive: options.interactive,
-      mode: options.config.pdf,
-      vouchers: [{ flag: options.input.pdf, result }],
-    }),
-    deps,
-  );
+  const planned = decidePdfs({
+    interactive: options.interactive,
+    mode: options.config.pdf,
+    vouchers: [{ flag: options.input.pdf, result }],
+  });
+  const decisions = await confirmPdfs(planned, deps);
+  const [decision] = decisions;
 
   if (decision === 'omitir') {
     return result;
   }
 
-  const config = options.completeConfig ? await options.completeConfig(options.config) : options.config;
+  const config = options.completeConfig
+    ? await options.completeConfig(options.config)
+    : await completeIssuerAfterAsking(options.config, planned, decisions, deps);
   const [pdf] = await generatePdfs({
     config,
     createExporter: () => createPdfExporter(config, deps),

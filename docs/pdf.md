@@ -35,7 +35,7 @@ arcli config establecer pdf siempre
 
 ### Errores comunes
 
-- faltan datos del emisor (`PDF_ISSUER_INCOMPLETE`): el comprobante se emite igual, sin PDF
+- faltan datos del emisor: en una terminal ARCLI los [pide antes de emitir](#si-faltan-los-datos-del-emisor); sin nadie que responda, el comprobante se emite igual, sin PDF (`PDF_ISSUER_INCOMPLETE`)
 - pasar `--descripcion` sin `--emitir`: en la vista previa no hay PDF
 
 Detalle completo en [PDF de comprobantes](pdf.md).
@@ -114,13 +114,24 @@ Nunca se genera un PDF de una vista previa (sin `--emitir`) ni de un comprobante
 
 En un lote (`--cargar` con un array) se genera un PDF por comprobante. La respuesta a "¿Emitimos?", o a la pregunta del PDF después de emitir, vale para todo el lote. Cada ítem del JSON puede traer `"pdf": true` o `"pdf": false`, que le gana a esa respuesta.
 
+## Si faltan los datos del emisor
+
+Si el comprobante va con PDF y faltan la razón social, el domicilio o el inicio de actividades, ARCLI los resuelve antes de emitir. La condición de IVA, Ingresos Brutos y el logo no son obligatorios y no se piden.
+
+- **Cuando confirmás la emisión** (en una terminal, o en el asistente): pide solo los que faltan, con las mismas reglas que la config, y los guarda en ella sin preguntar. Con `--exportar-pdf`, `"pdf": true` o `pdf siempre` los pide antes de "¿Emitimos…?"; si el PDF lo elegís en esa pregunta, justo después, todavía sin emitir. Un lote los pide una sola vez.
+- **Esc** sigue sin PDF: no guarda ninguno, el comprobante se emite y el resultado dice cómo generarlo después. Con `pdf siempre`, "¿Emitimos…?" ya no vuelve a ofrecer el PDF. Si en el asistente volvés atrás y llegás otra vez a la pregunta, no los vuelve a pedir; en el comprobante siguiente, sí. `Ctrl+C` corta sin emitir.
+- **Sin nadie que confirme** (`--json`, sin terminal, `--emitir`, `emitir true` o `--previsualizar`) no pregunta: cada comprobante que lleva PDF lo dice en `avisos`, ya desde la vista previa, y al emitir `pdf.error` es `PDF_ISSUER_INCOMPLETE`. La excepción es `pdf preguntar` en una terminal: si después de emitir decís que sí al PDF, los pide ahí.
+- **[`arcli pdf generar`](#pdf-de-un-comprobante-ya-emitido)** en una terminal también los pide y los guarda; con Esc, `--json` o sin terminal da `PDF_ISSUER_INCOMPLETE`.
+
+Si no se pueden guardar en la config, un aviso lo dice y sirven igual para ese PDF.
+
 ## Si el PDF falla, el comprobante ya está emitido
 
 El PDF se arma **después** de emitir. En texto, en todos los comprobantes, primero se ve el resultado con su CAE y después va el PDF: la pregunta y el archivo. Con `--json` la salida es un solo documento que incluye el PDF, así que sale recién cuando el PDF termina.
 
 Con `Ctrl+C` (o `SIGTERM`) mientras se genera un PDF no se lo espera más: el resultado sale completo, con `PDF_GENERATION_ERROR` ("Se cortó antes de generar el PDF.") en cada PDF que faltaba, y el código de salida de siempre. En un lote, los que ya se generaron quedan. Otro `Ctrl+C` termina por la señal, después de escribir el resultado (si quien lee la salida no la lee, se espera hasta dos segundos y puede quedar cortada). En las preguntas del PDF, `Ctrl+C` es "No". Otra señal (`SIGTERM`, un `kill -INT`) con la pregunta de un lote abierta termina el proceso como siempre, pero antes dice en stderr lo emitido, con el comando para verificarlo, y el error si el lote se cortó. En el asistente, `Ctrl+C` mientras se genera también deja de generarlo, sin perder el CAE, y el asistente sigue hasta el menú. Si el proceso se termina de otra forma (la terminal que se cierra), el comprobante ya está emitido aunque no haya JSON: verificalo con `arcli ultimos` o `arcli consultar` antes de reintentar.
 
-Si algo falla (faltan datos del emisor, no se puede escribir en la carpeta, el logo no es una imagen PNG o JPG), el comprobante igual queda emitido: se muestra con su CAE, seguido de un aviso con el error, cómo resolverlo y el comando para generar el PDF después. No lo vuelvas a emitir para obtener el PDF: quedaría duplicado en ARCA. Arreglá la causa y generalo con [`arcli pdf generar`](#pdf-de-un-comprobante-ya-emitido). El código de salida no cambia. En JSON, el error va en `pdf.error`.
+Si algo falla (quedaron sin completar los datos del emisor, no se puede escribir en la carpeta, el logo no es una imagen PNG o JPG), el comprobante igual queda emitido: se muestra con su CAE, seguido de un aviso con el error, cómo resolverlo y el comando para generar el PDF después. No lo vuelvas a emitir para obtener el PDF: quedaría duplicado en ARCA. Arreglá la causa y generalo con [`arcli pdf generar`](#pdf-de-un-comprobante-ya-emitido). El código de salida no cambia. En JSON, el error va en `pdf.error`.
 
 ## PDF de un comprobante ya emitido
 
@@ -186,7 +197,7 @@ ARCA solo guarda números: no tiene el nombre del emisor, ni el del cliente, ni 
 | `emisor.condicionIva`      | no          | Por defecto sale de la letra: `A` y `B` → responsable inscripto, `C` → responsable monotributo |
 | `emisor.logo`              | no          | Ruta a una imagen PNG o JPG. Se mira el contenido: un WebP llamado `logo.png` no se acepta     |
 
-El CUIT es el de siempre (`cuit`). Si falta algún dato obligatorio, el PDF no se genera y el error `PDF_ISSUER_INCOMPLETE` lista los comandos para completarlos. En el modo interactivo se preguntan y se ofrece guardarlos.
+El CUIT es el de siempre (`cuit`). En una terminal los que falten [se piden antes de emitir](#si-faltan-los-datos-del-emisor); si quedan sin completar, el PDF no se genera y el error `PDF_ISSUER_INCOMPLETE` lista los comandos para cargarlos.
 
 ### Del comprobante (flags opcionales)
 

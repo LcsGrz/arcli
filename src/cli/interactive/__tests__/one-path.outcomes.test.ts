@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BACK } from '../../../modules/interactive/wizard';
 import { mockPdfRender } from '../../../testing/pdf-renderer';
@@ -408,33 +408,35 @@ describe('"Sí, emitir y generar el PDF"', () => {
     expect(assistant.after).toHaveLength(command.after.length);
   });
 
-  it.each([
-    [FC, /Descripción/],
-    [FE, /domicilio|Domicilio/],
-  ])('$name: Ctrl+C mientras se piden los datos del PDF dice que ya quedó emitido', async (family, question) => {
-    const render = fakePdf();
+  // Solo A, B y C: la E no pregunta nada del PDF después de emitir (los datos del emisor van antes, ver
+  // `issuer-before-emission.test.ts`).
+  it.each([[FC, /Descripción/]])(
+    '$name: Ctrl+C mientras se piden los datos del PDF dice que ya quedó emitido',
+    async (family, question) => {
+      const render = fakePdf();
 
-    withIssuer({ razonSocial: 'Yo' });
+      withIssuer();
 
-    let confirmed = false;
-    const assistant = await runAssistant(invoiceFlow, {
-      onAsk: (message) => {
-        if (confirmed && question.test(message)) {
-          throw ctrlC();
-        }
+      let confirmed = false;
+      const assistant = await runAssistant(invoiceFlow, {
+        onAsk: (message) => {
+          if (confirmed && question.test(message)) {
+            throw ctrlC();
+          }
 
-        confirmed ||= /Emitimos/.test(message);
-      },
-      steps: [...family.steps, EMIT_WITH_PDF],
-    });
+          confirmed ||= /Emitimos/.test(message);
+        },
+        steps: [...family.steps, EMIT_WITH_PDF],
+      });
 
-    expect(assistant.error).toBeUndefined();
-    expect(assistant.requests).toHaveLength(1);
-    expect(assistant.emitted).toHaveLength(1);
-    expect(text(assistant.after)).toContain('El comprobante ya quedó emitido; no se generó el PDF.');
-    expect(text(assistant.after)).not.toContain('No se emitió nada');
-    expect(render).not.toHaveBeenCalled();
-  });
+      expect(assistant.error).toBeUndefined();
+      expect(assistant.requests).toHaveLength(1);
+      expect(assistant.emitted).toHaveLength(1);
+      expect(text(assistant.after)).toContain('El comprobante ya quedó emitido; no se generó el PDF.');
+      expect(text(assistant.after)).not.toContain('No se emitió nada');
+      expect(render).not.toHaveBeenCalled();
+    },
+  );
 
   describe('con "¿Guardamos a … como cliente?" prendida (CLIENTES-1 PR 5)', () => {
     const withOffer = () =>
@@ -550,6 +552,16 @@ describe('el asistente emite por los casos de uso de modules', () => {
     expect(assistant.emitted).toEqual([]);
     expect(assistant.after).toEqual([]);
   };
+
+  /** Con los datos del emisor: "emitir y generar el PDF" no pide nada antes de llegar a la emisión. */
+  beforeEach(() => {
+    profile.writeConfig(
+      profile.configWith(profile.healthy, {
+        ...CLOCK_ASSISTANT_CONFIG,
+        emisor: { domicilio: 'Calle 1', inicioActividades: '20200301', razonSocial: 'Yo' },
+      }),
+    );
+  });
 
   it('Factura E: si la entrada no pide emitir, no llega a ARCA', async () => {
     const assistant = await forcing('neverEmit', () =>
