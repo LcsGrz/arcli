@@ -404,6 +404,7 @@ Si el archivo contiene un array, ARCLI procesa un lote del mismo comando. **Un a
     "sinProcesar": [4],
     "sinConfirmar": 3,
     "numero": 44,
+    "pendiente": "3f0c1f5e-7a52-4c1b-9d55-0b8f4f1f2a10",
     "total": 4,
     "codigoCausa": "EMISSION_UNCERTAIN"
   },
@@ -1696,13 +1697,13 @@ Si falla la llamada que emite en ARCA (red, 120 segundos sin contestar, transacc
 
 Antes de dar este error, ARCLI consulta en ARCA el número que mandó, sin volver a mandar nada:
 
-| Lo que hay en ese número                    | Qué sale                                                                                                                                          |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tu comprobante                              | El resultado de siempre, con su CAE y exit code `0`. Un aviso (en `avisos`) dice que se confirmó consultando a ARCA. Un lote sigue con el próximo |
-| Otro comprobante                            | Este error, y `error` dice que el número lo ocupa otro                                                                                            |
-| Uno que puede ser el tuyo o no se pudo leer | Este error, y `error` pide revisarlo                                                                                                              |
-| Nada (se vuelve a mirar a los segundos)     | Este error, sin decir que no se emitió: ARCA puede tardar en mostrarlo                                                                            |
-| ARCA no contesta la consulta                | Este error                                                                                                                                        |
+| Lo que hay en ese número                                                           | Qué sale                                                                                                                                          |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tu comprobante                                                                     | El resultado de siempre, con su CAE y exit code `0`. Un aviso (en `avisos`) dice que se confirmó consultando a ARCA. Un lote sigue con el próximo |
+| Otro comprobante                                                                   | Este error, y `error` dice que el número lo ocupa otro                                                                                            |
+| Uno que puede ser el tuyo, que ARCA no informa como aprobado o que no se pudo leer | Este error, y `error` pide revisarlo                                                                                                              |
+| Nada (se vuelve a mirar a los segundos)                                            | Este error, sin decir que no se emitió: ARCA puede tardar en mostrarlo                                                                            |
+| ARCA no contesta la consulta                                                       | Este error                                                                                                                                        |
 
 La consulta suma, como mucho, 30 segundos, con el login incluido. Un rechazo no se consulta. Con un consumidor final sin identificar, el aviso aclara que una venta igual de otro programa con ese número no se distingue de la tuya: si facturás con otro, revisalo. En una emisión confirmada así, con `--bruto`, `respuesta` trae solo un `mensaje`, porque la de ARCA no llegó; en la `E` tampoco salen las observaciones de ARCA.
 
@@ -1740,6 +1741,7 @@ En la E el número ya está fijado en la solicitud, y ARCA no autoriza dos compr
     "idSolicitud": 42,
     "numero": 7,
     "entorno": "testing",
+    "pendiente": "3f0c1f5e-7a52-4c1b-9d55-0b8f4f1f2a10",
     "puntoVenta": 3,
     "tipoArca": 19
   },
