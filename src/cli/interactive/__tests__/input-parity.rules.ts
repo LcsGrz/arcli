@@ -79,35 +79,17 @@ const DATE_ROWS: readonly Row[] = [
   },
 ];
 
-/** Lo que hoy dice distinto cada dato entero: los flags no dicen "positivo", y zod tiene sus textos. */
-interface IntegerTexts {
-  readonly decimals?: string;
-  readonly negative?: string;
-  /** El 0 por el flag y por el JSON, que llega al esquema con el mismo texto. */
-  readonly zeroInFlag?: string;
-}
-
-function integerRows(flag: string, configKey?: string, json: IntegerTexts = {}): readonly Row[] {
+/** `configKey`: `config establecer` todavía dice "un entero positivo válido". */
+function integerRows(configKey?: string): readonly Row[] {
   const values: readonly Value[] = [0, -1, 1.5, '', '3a', '3 4', '1.000'];
 
-  return values.map((value) => {
-    const typed = typedText(value);
-    const jsonText = value === 0 ? json.zeroInFlag : value === -1 ? json.negative : json.decimals;
-    const flagText =
-      value === 0 ? json.zeroInFlag : `\`${flag}\` "${typed}" no es válido: tiene que ser un número entero.`;
-
-    return {
-      hoy: {
-        ...(configKey
-          ? { config: `\`${configKey}\` no acepta "${typed}": tiene que ser un entero positivo válido.` }
-          : {}),
-        ...(flagText ? { flag: flagText } : {}),
-        ...(typeof value === 'number' && jsonText ? { json: jsonText } : {}),
-      },
-      motivo: POSITIVE_INTEGER,
-      value,
-    };
-  });
+  return values.map((value) => ({
+    ...(configKey && {
+      hoy: { config: `\`${configKey}\` no acepta "${typedText(value)}": tiene que ser un entero positivo válido.` },
+    }),
+    motivo: POSITIVE_INTEGER,
+    value,
+  }));
 }
 
 /** Lo que se tipea mal escrito, con el motivo de un monto: igual en el flag, el asistente y la config. */
@@ -310,7 +292,7 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
         flag: (typed) => throughFlags([...FC, `--pv=${typed}`]),
         json: (_typed, value) => json('fc', { ...JSON_FC, puntoVenta: value }),
       },
-      rows: integerRows('--pv', 'puntoVenta', { decimals: 'Punto de venta tiene que ser un entero.' }),
+      rows: integerRows('puntoVenta'),
       subject: /`--pv`|`puntoVenta`|El punto de venta/,
     },
     'entero: el punto de venta (E)': {
@@ -326,7 +308,7 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
         flag: (typed) => throughFlags([...FE, `--pv=${typed}`]),
         json: (_typed, value) => json('fe', { ...JSON_FE, puntoVenta: value }),
       },
-      rows: integerRows('--pv'),
+      rows: integerRows(),
       subject: /`--pv`|El punto de venta/,
     },
     'entero: la actividad (E)': {
@@ -341,7 +323,7 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
         json: (_typed, value) => json('fe', { ...JSON_FE, actividad: value }),
       },
       // Vacía, en el asistente es "Sin actividad".
-      rows: integerRows('--actividad').filter(({ value }) => value !== ''),
+      rows: integerRows().filter(({ value }) => value !== ''),
       subject: /`--actividad`|La actividad/,
     },
     'entero: el número del comprobante asociado': {
@@ -359,11 +341,7 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
         json: (_typed, value) =>
           json('ncc', { ...JSON_FC, comprobanteAsociado: { atajo: 'fc', numero: value, puntoVenta: 3 } }),
       },
-      rows: integerRows('--ar', undefined, {
-        decimals: '`comprobanteAsociado.numero` tiene que ser un entero.',
-        negative: '`comprobanteAsociado.numero` debe ser mayor a 0.',
-        zeroInFlag: '`comprobanteAsociado.numero` debe ser mayor a 0.',
-      }),
+      rows: integerRows(),
       subject: /`--ar`|`comprobanteAsociado.numero`|El número/,
     },
     'CUIT del receptor': {

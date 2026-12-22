@@ -41,6 +41,7 @@ const ZOD_PATH_LABELS: Record<string, string> = {
 
 /** El dato con su articulo, para un valor que no cumple su regla. Los demas, con la clave del JSON. */
 const INVALID_VALUE_SUBJECTS: Readonly<Record<string, string>> = {
+  dueDay: 'El día de vencimiento',
   exchangeRate: 'La cotización',
   exemptAmount: 'El importe exento',
   totalAmount: 'El monto',
@@ -135,18 +136,20 @@ function humanizeZodIssue(issue: ZodInputIssue, label: string): string {
   const invalidValue: unknown = issue.code === 'custom' ? issue.params?.invalidValue : undefined;
 
   if (typeof invalidValue === 'number' || typeof invalidValue === 'string') {
-    const subject = INVALID_VALUE_SUBJECTS[formatZodIssuePath(issue.path)] ?? describeSubject(issue);
+    const path = formatZodIssuePath(issue.path);
+
+    // El mismo texto que las consultas y que un punto de venta mal guardado.
+    if (path === 'pointOfSale') {
+      return INVALID_POINT_OF_SALE_MESSAGE;
+    }
+
+    const subject = INVALID_VALUE_SUBJECTS[path] ?? describeSubject(issue);
 
     return describeInvalidInput(subject, issue.message, invalidValue);
   }
 
   if (issue.code === 'too_small' && typeof issue.minimum === 'number') {
-    switch (formatZodIssuePath(issue.path)) {
-      case 'pointOfSale':
-        return INVALID_POINT_OF_SALE_MESSAGE;
-      default:
-        return `${describeSubject(issue)} ${describeLimit(issue, issue.minimum)}`;
-    }
+    return `${describeSubject(issue)} ${describeLimit(issue, issue.minimum)}`;
   }
 
   // El maximo de un numero trae su mensaje en el esquema (por ejemplo, con el error de ARCA).

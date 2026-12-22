@@ -9,6 +9,7 @@ import {
   EXCHANGE_RATE_DECIMALS,
   formatArgentineAmount,
 } from '../../lib/numbers/argentine-amount';
+import { isPositiveInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 
 import { DEFAULT_CURRENCY_CODE } from './billing.constants';
 import { PDF_DESCRIPTION_MAX } from './pdf-description';
@@ -135,11 +136,26 @@ export function amountLimitProblem(label: string, value: number): string | undef
 }
 
 /** Un punto de venta en cero o negativo: lo mismo al facturar, en la E y en las consultas. */
-export const INVALID_POINT_OF_SALE_MESSAGE = 'El punto de venta tiene que ser un número entero positivo.';
+export const INVALID_POINT_OF_SALE_MESSAGE = `El punto de venta ${POSITIVE_INTEGER_REASON}.`;
 
-/** El mensaje del punto de venta fuera de rango, igual en la entrada y en la config. */
-export function describePointOfSaleOutOfRange(label: string, value: unknown, code: number): string {
-  return `${label} va de 1 a ${MAX_WSFE_POINT_OF_SALE}: ARCA rechaza ${String(value)} (error ${code}).`;
+/** Un punto de venta mayor al que acepta WSFEv1, igual en la entrada, en la config y en las preguntas del asistente. */
+export function pointOfSaleLimitProblem(label: string, value: number, code: number): string | undefined {
+  return value > MAX_WSFE_POINT_OF_SALE
+    ? `${label} va de 1 a ${MAX_WSFE_POINT_OF_SALE}: ARCA rechaza ${value} (error ${code}).`
+    : undefined;
+}
+
+/** Un entero mayor a 0. `limitProblem` es el tope de ARCA, con su mensaje: va antes, asi un numero enorme dice el tope. */
+function positiveIntegerSchema(limitProblem: (value: number) => string | undefined = () => undefined) {
+  return z.number().superRefine((value, context) => {
+    const problem = Number.isInteger(value) ? limitProblem(value) : undefined;
+
+    if (problem) {
+      context.addIssue({ code: 'custom', message: problem });
+    } else if (!isPositiveInteger(value) || !Number.isSafeInteger(value)) {
+      context.addIssue(invalidValueIssue(value, POSITIVE_INTEGER_REASON));
+    }
+  });
 }
 
 /** Una alicuota con el importe que le corresponde, IVA incluido (igual que --monto). */
@@ -168,26 +184,16 @@ const billingAssociatedVoucherSchema = z
       })
       .optional(),
     fecha: z.string().trim().optional(),
-    numero: z
-      .number()
-      .int()
-      .positive()
-      .max(MAX_WSFE_VOUCHER_NUMBER, {
-        error: (issue) =>
-          `El número del comprobante asociado va de 1 a ${MAX_WSFE_VOUCHER_NUMBER}: ARCA rechaza ${String(issue.input)} (error 10059).`,
-      })
-      .optional(),
-    puntoVenta: z
-      .number()
-      .int()
-      .positive()
-      .max(MAX_WSFE_POINT_OF_SALE, {
-        error: (issue) =>
-          describePointOfSaleOutOfRange('El punto de venta del comprobante asociado', issue.input, 10058),
-      })
-      .optional(),
+    numero: positiveIntegerSchema((value) =>
+      value > MAX_WSFE_VOUCHER_NUMBER
+        ? `El número del comprobante asociado va de 1 a ${MAX_WSFE_VOUCHER_NUMBER}: ARCA rechaza ${value} (error 10059).`
+        : undefined,
+    ).optional(),
+    puntoVenta: positiveIntegerSchema((value) =>
+      pointOfSaleLimitProblem('El punto de venta del comprobante asociado', value, 10058),
+    ).optional(),
     shortcut: z.string().trim().min(1).optional(),
-    tipo: z.number().int().positive().optional(),
+    tipo: positiveIntegerSchema().optional(),
   })
   .optional();
 
@@ -245,7 +251,9 @@ export const billingCommandSchema = z.object({
   exemptAmount: billingAmountSchema('El importe exento').optional(),
   ivaRate: billingIvaRateSchema.optional(),
   ivaRateAmounts: z.array(billingIvaRateAmountSchema).min(1).optional(),
-  dueDay: z.number().int().min(1).max(31, 'Día de vencimiento debe ser 31 o menos.').optional(),
+  dueDay: positiveIntegerSchema((value) =>
+    value > 31 ? 'El día de vencimiento debe ser 31 o menos.' : undefined,
+  ).optional(),
   ivaCondition: billingIvaConditionSchema,
   /**
    * De donde salio `ivaCondition`; sin definir, la indico el usuario (flag, JSON o modo interactivo). Con `default`
@@ -268,14 +276,7 @@ export const billingCommandSchema = z.object({
   pdf: z.boolean().optional(),
   /** Solo para el PDF: ARCA no guarda descripcion ni datos del receptor. */
   pdfDescription: z.string().trim().min(1).max(PDF_DESCRIPTION_MAX).optional(),
-  pointOfSale: z
-    .number()
-    .int()
-    .positive()
-    .max(MAX_WSFE_POINT_OF_SALE, {
-      error: (issue) => describePointOfSaleOutOfRange('El punto de venta', issue.input, 10004),
-    })
-    .optional(),
+  pointOfSale: positiveIntegerSchema((value) => pointOfSaleLimitProblem('El punto de venta', value, 10_004)).optional(),
   receiverAddress: z.string().trim().min(1).max(200).optional(),
   /** Datos que salieron del JSON de `--cargar` y no de un flag: los avisos nombran la clave del JSON. */
   fromFile: z

@@ -2,7 +2,7 @@ import { InputValidationError } from '../lib/errors/app-error';
 import { describeInvalidInput } from '../lib/errors/input-issue';
 import { parseCuit } from '../lib/identity/cuit';
 import { amountFlagReason, parseArgentineAmount } from '../lib/numbers/argentine-amount';
-import { parseDocumentNumber, parseStrictInteger } from '../lib/numbers/strict-integer';
+import { parseDocumentNumber, parseStrictInteger, POSITIVE_INTEGER_REASON } from '../lib/numbers/strict-integer';
 
 /** Montos como en Argentina: punto para miles y coma para decimales. Mayores a 0, salvo con `allowZero`. */
 export function amountOption(
@@ -21,13 +21,13 @@ export function amountOption(
   };
 }
 
-/** Entero solo con digitos: `--pv 3a` es un error, no un 3. */
+/** Entero solo con digitos: `--pv 3a` es un error, no un 3. El 0 pasa de aca y lo rechaza la regla de cada dato. */
 export function integerOption(flag: string): (value: string) => number {
   return (value) => {
     const parsed = parseStrictInteger(value);
 
     if (parsed === undefined) {
-      throw new InputValidationError(`\`${flag}\` "${value}" no es válido: tiene que ser un número entero.`);
+      throw new InputValidationError(describeInvalidInput(`\`${flag}\``, POSITIVE_INTEGER_REASON, value));
     }
 
     return parsed;

@@ -8,7 +8,7 @@ import { describeInvalidCbuAlias, parseCbuAlias } from '../../lib/identity/cbu-a
 import { parseCuit } from '../../lib/identity/cuit';
 import { parseDni } from '../../lib/identity/dni';
 import { EXCHANGE_RATE_DECIMALS, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
-import { parseStrictInteger } from '../../lib/numbers/strict-integer';
+import { isPositiveInteger, parseStrictInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { findRuleFailure } from '../../lib/rules/rules';
 import { BILLING_DATE_WINDOW_RULE } from '../billing/billing.rules';
 import type { BillingConcept } from '../billing/billing.schemas';
@@ -144,11 +144,7 @@ export function validateOptionalDate(value: string, now: Date): string | true {
 
 /** Un entero mayor a 0 (punto de venta, numero de comprobante, actividad); `label` nombra el dato en el error. */
 export function validatePositiveInteger(label: string): (value: string) => string | true {
-  return (value) => {
-    const number = parseStrictInteger(value);
-
-    return number !== undefined && number >= 1 ? true : `${label} tiene que ser un número entero positivo.`;
-  };
+  return (value) => (isPositiveInteger(parseStrictInteger(value)) ? true : `${label} ${POSITIVE_INTEGER_REASON}.`);
 }
 
 export const validatePointOfSale = validatePositiveInteger('El punto de venta');
