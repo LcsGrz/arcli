@@ -36,7 +36,7 @@ export const orNull = <T>(value: T | undefined): T | null => value ?? null;
 const inPesosOrCurrency = (cents: number | undefined, currency: string | undefined) =>
   cents === undefined ? undefined : formatMoneyLabel(fromCents(cents), currency);
 /** Sin moneda es una nota E sin enviar, que toma la del asociado: no se dice que son pesos. */
-const totalLabel = ({ moneda, servicio, totalCentavos }: StoredPending) =>
+export const totalLabel = ({ moneda, servicio, totalCentavos }: StoredPending) =>
   servicio === 'wsfex' && moneda === undefined && totalCentavos !== undefined
     ? `${formatArgentineAmount(fromCents(totalCentavos))} en la moneda del asociado`
     : inPesosOrCurrency(totalCentavos, moneda);
@@ -152,7 +152,18 @@ export function otherEnvironmentNotice(count: number, environment: ArcliEnvironm
   return `También hay ${count} ${noun} en ${formatEnvironmentLabel(environment)}: miralos con ${listCommand(environment)}.`;
 }
 
-export function formatPendingsAsText(pendings: readonly StoredPending[], environment: ArcliEnvironment): string {
+export function formatPendingsAsText(
+  pendings: readonly StoredPending[],
+  environment: ArcliEnvironment,
+  {
+    legend = [
+      `Para emitirlos: ${retryCommand(environment)}`,
+      `Para sacar uno de la lista: ${discardCommand(environment)}`,
+      'Los dos consultan primero en ARCA: uno que ya está emitido se guarda con su CAE; si no, te preguntan antes de seguir.',
+    ],
+    title = 'Comprobantes pendientes',
+  }: { readonly legend?: readonly string[]; readonly title?: string } = {},
+): string {
   if (pendings.length === 0) {
     return noticePanel(`No hay comprobantes pendientes en ${formatEnvironmentLabel(environment)}.`, 'muted');
   }
@@ -172,17 +183,9 @@ export function formatPendingsAsText(pendings: readonly StoredPending[], environ
     ].join('\n');
   });
 
-  return listingPanel(
-    `Comprobantes pendientes ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`,
-    blocks.join('\n\n'),
-    {
-      legend: [
-        `Para emitirlos: ${retryCommand(environment)}`,
-        `Para sacar uno de la lista: ${discardCommand(environment)}`,
-        'Los dos consultan primero en ARCA: uno que ya está emitido se guarda con su CAE; si no, te preguntan antes de seguir.',
-      ],
-    },
-  );
+  return listingPanel(`${title} ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`, blocks.join('\n\n'), {
+    legend: [...legend],
+  });
 }
 
 /** El `--json` de `arcli pendientes`: todas las claves siempre, y lo que no hay, en `null`. */

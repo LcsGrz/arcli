@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 import {
   arcaLedger,
   authorized,
+  DAY,
+  emissions,
   FC,
+  FC_ELSEWHERE,
   FE,
   NEXT,
   savedState,
@@ -62,8 +65,7 @@ async function confirmAll(): Promise<void> {
 }
 
 describe('Ctrl+C mientras se emiten los pendientes', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('consultando en ARCA, antes de confirmar: vuelve sin emitir y no se cierra', async () => {
+  it('consultando en ARCA, antes de confirmar: vuelve sin emitir y no se cierra', async () => {
     const pending = await unconfirmed(FC);
 
     await openAssistant();
@@ -87,8 +89,35 @@ describe('Ctrl+C mientras se emiten los pendientes', () => {
     await leave();
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con uno mandado: espera su respuesta, lo dice, y no manda el que sigue', async () => {
+  it('consultando, con uno que ya se había guardado al consultarlo: lo dice igual', async () => {
+    // Más viejo: se consulta primero.
+    const arrived = await unconfirmed(FC, { ago: DAY + 60_000 });
+    const other = await unconfirmed(FC_ELSEWHERE);
+
+    await openAssistant();
+    await openPendings({ isVerified: true });
+    // La solicitud que se había mandado llega tarde: ARCA la autoriza ahora.
+    arcaLedger().answer('FECAESolicitar', emissions().at(-2)!.body);
+
+    const before = looks();
+    // Solo la consulta del otro, que es del punto de venta 4.
+    const release = holdLooks((body) => /PtoVta>4</.test(body));
+
+    await choose(/Emitir todos/i);
+    await until(() => expect(looks()).toBeGreaterThan(before + 1));
+    await until(() => expect(savedState(arrived)[0]).toBe('emitido'));
+    interrupt();
+    await backToMenu();
+    release();
+
+    expect(savedState(arrived)[0]).toBe('emitido');
+    expect(savedState(other)[0]).toBe('sin-confirmar');
+    expect(seenText()).toContain(arcaLedger().authorizations[0]?.cae);
+    expect(seenText()).not.toMatch(DENIED);
+    expect(sentByAssistant()).toEqual([]);
+  });
+
+  it('con uno mandado: espera su respuesta, lo dice, y no manda el que sigue', async () => {
     const pendings = [await unconfirmed(FC), await unsent(FE)];
     const states = () => pendings.map((pending) => savedState(pending)[0]);
 
@@ -113,8 +142,7 @@ describe('Ctrl+C mientras se emiten los pendientes', () => {
     expect(aboveMenu()).toEqual([expect.stringMatching(/^1 comprobante pendiente(?!s)/)]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('dos veces: deja de esperar, dice que puede estar emitido y termina', async () => {
+  it('dos veces: deja de esperar, dice que puede estar emitido y termina', async () => {
     const pending = await unconfirmed(FC);
 
     await openAssistant();

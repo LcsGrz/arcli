@@ -114,4 +114,9 @@ export interface RetryOptions extends EmissionInterruption {
   readonly records?: VoucherRecordStore;
   readonly runtime: BillingRuntime & { readonly config: ArcliConfig };
   readonly store: PendingStore;
+  /**
+   * Solo consulta el número de los que se mandaron y cierra los que resultaron emitidos: no prepara ni manda ninguno.
+   * El que ya consultó se guarda entero, aunque se deje de consultar (`abandoned`).
+   */
+  readonly verifyOnly?: boolean;
 }

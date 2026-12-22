@@ -101,8 +101,7 @@ function otherInArca({ solicitud }: StoredPending, changes: Readonly<Record<stri
 }
 
 describe('el botón', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con uno: "1 comprobante pendiente", arriba de las opciones de siempre', async () => {
+  it('con uno: "1 comprobante pendiente", arriba de las opciones de siempre', async () => {
     await unsent(FC);
     await openAssistant();
     await buttonShown();
@@ -111,8 +110,7 @@ describe('el botón', () => {
     expect(options().slice(1)).toEqual(OPTIONS);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con varios los cuenta a todos: sin enviar, dudosos y rechazados', async () => {
+  it('con varios los cuenta a todos: sin enviar, dudosos y rechazados', async () => {
     await unsent(FC);
     await doubtful(FC_ELSEWHERE);
     await rejected(['rc', '-m', '1000', '--cs', '--cfinal']);
@@ -122,8 +120,7 @@ describe('el botón', () => {
     expect(aboveMenu()).toEqual([expect.stringMatching(/^3 comprobantes pendientes/)]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('al volver al menú se cuenta de nuevo', async () => {
+  it('al volver al menú se cuenta de nuevo', async () => {
     const first = await unsent(FC);
 
     await openAssistant();
@@ -148,8 +145,7 @@ describe('el botón', () => {
     await until(() => expect(aboveMenu()).toEqual([]));
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('cuenta los del entorno activo, también si cambia en Configuración', async () => {
+  it('cuenta los del entorno activo, también si cambia en Configuración', async () => {
     await unsent(FC);
     await unsent(FC, { environment: 'produccion' });
     await unsent(FC_ELSEWHERE, { environment: 'produccion' });
@@ -167,8 +163,7 @@ describe('el botón', () => {
     await until(() => expect(button()).toMatch(/^2 comprobantes pendientes/));
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con --produccion, los de producción', async () => {
+  it('con --produccion, los de producción', async () => {
     await unsent(FC);
     await unsent(FC, { environment: 'produccion' });
     await unsent(FC_ELSEWHERE, { environment: 'produccion' });
@@ -178,8 +173,7 @@ describe('el botón', () => {
     expect(aboveMenu()).toEqual([expect.stringMatching(/^2 comprobantes pendientes/)]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si lleva la marca de las nuevas, no queda en la respuesta', async () => {
+  it('si lleva la marca de las nuevas, no queda en la respuesta', async () => {
     await unsent(FC);
     await openAssistant();
     await openPendings();
@@ -205,8 +199,7 @@ describe('en una terminal de 80x24', () => {
     expect(times(/elegir.*salir/)).toBe(1);
   }
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('entran la barra, el de actualizar, el de pendientes y todas las opciones', async () => {
+  it('entran la barra, el de actualizar, el de pendientes y todas las opciones', async () => {
     await unsent(FC);
     newVersion();
     await openAssistant({ columns: 80, rows: 24 });
@@ -220,8 +213,7 @@ describe('en una terminal de 80x24', () => {
     expect(options().slice(2)).toEqual(OPTIONS);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('también si la versión nueva llega con el menú abierto', async () => {
+  it('también si la versión nueva llega con el menú abierto', async () => {
     await unsent(FC);
     await openAssistant({ columns: 80, rows: 24 });
     await buttonShown();
@@ -229,8 +221,7 @@ describe('en una terminal de 80x24', () => {
     await until(expectWholeMenu);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('verificando y con dos cifras, el botón ocupa una sola línea', async () => {
+  it('verificando y con dos cifras, el botón ocupa una sola línea', async () => {
     await unconfirmed(FC);
     for (let count = 1; count < 12; count += 1) {
       await neverSent();
@@ -247,8 +238,7 @@ describe('en una terminal de 80x24', () => {
 });
 
 describe('al abrir se verifican los que están sin confirmar', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('no demora el menú, y mientras dura el botón lo dice', async () => {
+  it('no demora el menú, y mientras dura el botón lo dice', async () => {
     const pending = await unconfirmed(FC);
     const before = looks();
     const release = holdLooks();
@@ -271,8 +261,7 @@ describe('al abrir se verifican los que están sin confirmar', () => {
     expect(sentByAssistant()).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each<[string, (pending: StoredPending) => void, string]>([
+  it.each<[string, (pending: StoredPending) => void, string]>([
     ['ARCA no lo tiene', () => undefined, 'sin-confirmar'],
     ['su número es de otro', (pending) => otherInArca(pending, { ImpTotal: 5000 }), 'sin-enviar'],
     ['puede ser ese', (pending) => otherInArca(pending, { CbteFch: '20261116' }), 'a-revisar (dudoso)'],
@@ -294,8 +283,7 @@ describe('al abrir se verifican los que están sin confirmar', () => {
     expect(sentByAssistant()).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('ARCA no contesta: queda como estaba, y el menú también', async () => {
+  it('ARCA no contesta: queda como estaba, y el menú también', async () => {
     const pending = await unconfirmed(FC);
     const before = looks();
 
@@ -311,8 +299,7 @@ describe('al abrir se verifican los que están sin confirmar', () => {
     await leave();
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('una sola vez por sesión', async () => {
+  it('una sola vez por sesión', async () => {
     await unconfirmed(FC);
     await openAssistant();
     await buttonShown();
@@ -331,8 +318,7 @@ describe('al abrir se verifican los que están sin confirmar', () => {
     expect(button()).not.toMatch(VERIFYING);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('los que no están sin confirmar no se consultan', async () => {
+  it('los que no están sin confirmar no se consultan', async () => {
     await unsent(FE);
     await doubtful(FC_ELSEWHERE);
     await rejected(FC);
@@ -348,8 +334,7 @@ describe('al abrir se verifican los que están sin confirmar', () => {
     expect(button()).not.toMatch(VERIFYING);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si no se puede consultar (falta el certificado), el menú y el botón salen igual', async () => {
+  it('si no se puede consultar (falta el certificado), el menú y el botón salen igual', async () => {
     const pending = await unconfirmed(FC);
     const missing = `${location().dataDirectory}-no-existe.pem`;
 
@@ -363,8 +348,7 @@ describe('al abrir se verifican los que están sin confirmar', () => {
     expect(seenText()).toContain('¡Hasta la próxima!');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['sigue pendiente', false],
     ['resultó emitido', true],
   ])('al terminar, la opción marcada no cambia (%s)', async (_name, arrives) => {
@@ -382,8 +366,7 @@ describe('al abrir se verifican los que están sin confirmar', () => {
     expect(marked()).toEqual([expect.stringMatching(/^Clientes/)]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('salir no la espera', async () => {
+  it('salir no la espera', async () => {
     const pending = await unconfirmed(FC);
 
     holdLooks();
@@ -398,9 +381,43 @@ describe('al abrir se verifican los que están sin confirmar', () => {
   });
 });
 
+describe('al cambiar de entorno en la sesión', () => {
+  it('verifica los del nuevo, una vez por entorno', async () => {
+    const other = await unconfirmed(FC, { arrives: true, environment: 'produccion' });
+
+    await unconfirmed(FC_ELSEWHERE);
+    await openAssistant();
+    await buttonShown();
+    await verified();
+
+    async function changeTo(environment: 'produccion' | 'testing'): Promise<void> {
+      await choose(/^Configuración/);
+      await asked();
+      writeConfig({ entornoPorDefecto: environment });
+      await backToMenu();
+    }
+
+    expect(savedState(other, 'produccion')[0]).toBe('sin-confirmar');
+    await changeTo('produccion');
+    await until(() => expect(seenText()).toContain(caeOf()));
+    expect(savedState(other, 'produccion')[0]).toBe('emitido');
+
+    const before = looks();
+
+    await changeTo('testing');
+    await changeTo('produccion');
+    await changeTo('testing');
+    await buttonShown();
+    await verified();
+    await pause(100);
+
+    expect(looks()).toBe(before);
+    expect(sentByAssistant()).toEqual([]);
+  });
+});
+
 describe('uno resultó emitido: se guarda y se dice siempre', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     { ...SERVICES[0], says: ['Factura C', '00003-00000042', 'Consumidor final', /\$ ?1\.000/] },
     { ...SERVICES[1], says: ['Factura', '00003-00000042', 'ACME LLC', /1\.500(,00)? USD|USD 1\.500/] },
   ])('$name: con el menú abierto y sin tocar nada, y era el único', async ({ args, says }) => {
@@ -419,8 +436,7 @@ describe('uno resultó emitido: se guarda y se dice siempre', () => {
     expect(sentByAssistant()).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([/^Emitir factura/, /^Repetir/, /^Consultas/, /^Clientes/, /^Configuración/])(
+  it.each([/^Emitir factura/, /^Repetir/, /^Consultas/, /^Clientes/, /^Configuración/])(
     'si antes elige %s, al volver al menú lo dice',
     async (option) => {
       const pending = await unconfirmed(FC, { arrives: true });
@@ -446,8 +462,7 @@ describe('uno resultó emitido: se guarda y se dice siempre', () => {
     },
   );
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si lo que eligió lo corta con Ctrl+C, también', async () => {
+  it('si lo que eligió lo corta con Ctrl+C, también', async () => {
     const pending = await unconfirmed(FC, { arrives: true });
     const release = holdLooks();
 
@@ -461,8 +476,7 @@ describe('uno resultó emitido: se guarda y se dice siempre', () => {
     await until(() => expect(seenText()).toContain(caeOf()));
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si cambia de entorno mientras se verifica, también', async () => {
+  it('si cambia de entorno mientras se verifica, también', async () => {
     const pending = await unconfirmed(FC, { arrives: true });
     const release = holdLooks();
 
@@ -478,8 +492,7 @@ describe('uno resultó emitido: se guarda y se dice siempre', () => {
     await leave();
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si entra a los pendientes mientras se verifica el único, también, y no se manda', async () => {
+  it('si entra a los pendientes mientras se verifica el único, también, y no se manda', async () => {
     const pending = await unconfirmed(FC, { arrives: true });
     const release = holdLooks();
 
@@ -494,8 +507,7 @@ describe('uno resultó emitido: se guarda y se dice siempre', () => {
     expect(sentByAssistant()).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si sale con otra consulta en curso, el que ya se guardó se dijo', async () => {
+  it('si sale con otra consulta en curso, el que ya se guardó se dijo', async () => {
     const pendings = [await unconfirmed(FC, { arrives: true }), await unconfirmed(FC_ELSEWHERE, { arrives: true })];
     const states = () => pendings.map((pending) => savedState(pending)[0]);
     let asks = 0;
@@ -513,30 +525,25 @@ describe('uno resultó emitido: se guarda y se dice siempre', () => {
     expect(seenText()).toContain(caeOf(states().indexOf('emitido')));
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([0, 5, 20, 60])(
-    'si sale justo cuando ARCA contesta (%i ms), o sigue pendiente o se dijo',
-    async (wait) => {
-      const pending = await unconfirmed(FC, { arrives: true });
-      const release = holdLooks();
+  it.each([0, 5, 20, 60])('si sale justo cuando ARCA contesta (%i ms), o sigue pendiente o se dijo', async (wait) => {
+    const pending = await unconfirmed(FC, { arrives: true });
+    const release = holdLooks();
 
-      await openAssistant();
-      await verifying();
-      await goTo(/^Salir$/);
-      release();
-      await pause(wait);
-      await press(ENTER);
-      await until(() => expect(ended()).toBe(true));
+    await openAssistant();
+    await verifying();
+    await goTo(/^Salir$/);
+    release();
+    await pause(wait);
+    await press(ENTER);
+    await until(() => expect(ended()).toBe(true));
 
-      expect([savedState(pending)[0], seenText().includes(caeOf())]).toBeOneOf([
-        ['sin-confirmar', false],
-        ['emitido', true],
-      ]);
-    },
-  );
+    expect([savedState(pending)[0], seenText().includes(caeOf())]).toBeOneOf([
+      ['sin-confirmar', false],
+      ['emitido', true],
+    ]);
+  });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con otro que sigue pendiente: lo dice y el botón cuenta el que queda', async () => {
+  it('con otro que sigue pendiente: lo dice y el botón cuenta el que queda', async () => {
     await unconfirmed(FC, { arrives: true });
     const left = await unconfirmed(FE);
 
@@ -549,8 +556,7 @@ describe('uno resultó emitido: se guarda y se dice siempre', () => {
     expect(sentByAssistant()).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('dos: dice los dos, una vez cada uno', async () => {
+  it('dos: dice los dos, una vez cada uno', async () => {
     await unconfirmed(FC, { arrives: true });
     await unconfirmed(FE, { arrives: true });
     await openAssistant();

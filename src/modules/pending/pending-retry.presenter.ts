@@ -278,7 +278,11 @@ function missingEmitText(reports: readonly RetryReport[], environment: ArcliEnvi
 }
 
 /** Lo que pasó con todos: cuántos de cada resultado y, de cada uno, su CAE o por qué no. */
-export function formatRetryAsText(reports: readonly RetryReport[], environment: ArcliEnvironment): string {
+export function formatRetryAsText(
+  reports: readonly RetryReport[],
+  environment: ArcliEnvironment,
+  title = 'Reintentar pendientes',
+): string {
   if (reports.length === 0) {
     return noticePanel(
       `No hay comprobantes pendientes para reintentar en ${formatEnvironmentLabel(environment)}.`,
@@ -293,7 +297,7 @@ export function formatRetryAsText(reports: readonly RetryReport[], environment: 
   );
 
   return sheetPanel(
-    `Reintentar pendientes ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`,
+    `${title} ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`,
     [summary.map((line) => bold(line)).join('\n'), ...reports.map((report) => block(report, environment))].join('\n\n'),
   );
 }

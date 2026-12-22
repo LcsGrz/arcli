@@ -96,8 +96,7 @@ async function outcome(): Promise<string> {
 const lateArrival = () => arcaLedger().answer('FECAESolicitar', emissions().at(-1)!.body);
 
 describe('la lista', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each<[string, () => Promise<StoredPending>, readonly RegExp[]]>([
+  it.each<[string, () => Promise<StoredPending>, readonly RegExp[]]>([
     [
       'sin confirmar',
       () => unconfirmed(FC),
@@ -126,8 +125,7 @@ describe('la lista', () => {
     expect(sentByAssistant()).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('están todos, con "Emitir todos" y volver', async () => {
+  it('están todos, con "Emitir todos" y volver', async () => {
     await unconfirmed(FC);
     await unsent(FE);
     await doubtful(RC);
@@ -142,8 +140,7 @@ describe('la lista', () => {
     expect(sentByAssistant()).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('los del otro entorno: una línea que los nombra, y no se tocan', async () => {
+  it('los del otro entorno: una línea que los nombra, y no se tocan', async () => {
     const other = [
       await unconfirmed(FC, { environment: 'produccion' }),
       await unsent(FC_ELSEWHERE, { environment: 'produccion' }),
@@ -168,8 +165,7 @@ describe('la lista', () => {
 });
 
 describe('ver uno', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)(
+  it.each(SERVICES)(
     '$name: se emite ese solo, después de confirmarlo, y se dice con su CAE',
     async ({ args, name }) => {
       const pending = await unconfirmed(args);
@@ -196,8 +192,7 @@ describe('ver uno', () => {
     },
   );
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno rechazado, que "Emitir todos" deja afuera, se vuelve a mandar desde acá', async () => {
+  it('uno rechazado, que "Emitir todos" deja afuera, se vuelve a mandar desde acá', async () => {
     const pending = await rejected(FC);
 
     await openList();
@@ -207,8 +202,7 @@ describe('ver uno', () => {
     await until(() => expect(savedState(pending)).toEqual(['emitido', NEXT]));
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     [/^\W*Sí/, 'descartado (persona)', 0],
     [/^\W*No/, 'sin-enviar', 1],
   ])('descartarlo pregunta: %s', async (answer, state, left) => {
@@ -226,8 +220,7 @@ describe('ver uno', () => {
     expect(sentByAssistant()).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('descartar uno que mientras tanto quedó en ARCA no lo descarta: lo guarda y lo dice', async () => {
+  it('descartar uno que mientras tanto quedó en ARCA no lo descarta: lo guarda y lo dice', async () => {
     const pending = await unconfirmed(FC);
 
     await openAssistant();
@@ -244,8 +237,7 @@ describe('ver uno', () => {
 });
 
 describe('uno dudoso', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('muestra lo que ARCA tiene en su número, y solo ofrece emitirlo como otra venta o descartarlo', async () => {
+  it('muestra lo que ARCA tiene en su número, y solo ofrece emitirlo como otra venta o descartarlo', async () => {
     await doubtful(FC);
     await openList();
     await choose(/Factura C/);
@@ -258,8 +250,7 @@ describe('uno dudoso', () => {
     expect(await offers(/^\W*Emitir/i)).toBe(false);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('$name: "Es otra venta" lo confirma y sale con un número nuevo', async ({ args, name }) => {
+  it.each(SERVICES)('$name: "Es otra venta" lo confirma y sale con un número nuevo', async ({ args, name }) => {
     const pending = await doubtful(args);
 
     await openList();
@@ -275,8 +266,7 @@ describe('uno dudoso', () => {
     expect(await outcome()).toContain(caes()[0]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si en la confirmación vuelve, sigue dudoso', async () => {
+  it('si en la confirmación vuelve, sigue dudoso', async () => {
     const pending = await doubtful(FC);
 
     await openList();
@@ -289,8 +279,7 @@ describe('uno dudoso', () => {
     expect(sentByAssistant()).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('descartarlo muestra lo que tiene ARCA y pregunta', async () => {
+  it('descartarlo muestra lo que tiene ARCA y pregunta', async () => {
     const pending = await doubtful(FC);
 
     await openList();
@@ -304,8 +293,7 @@ describe('uno dudoso', () => {
 });
 
 describe('"Emitir todos": una sola confirmación', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con cuántos son, el total de cada moneda, las notas de crédito aparte y la cotización', async () => {
+  it('con cuántos son, el total de cada moneda, las notas de crédito aparte y la cotización', async () => {
     const pendings = [await unconfirmed(FC), await unsent(FC_ELSEWHERE), await unconfirmed(NCC), await unconfirmed(FE)];
 
     await openList();
@@ -331,8 +319,7 @@ describe('"Emitir todos": una sola confirmación', () => {
     expect(aboveMenu()).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('arranca en "Volver": un Enter de más no manda nada', async () => {
+  it('arranca en "Volver": un Enter de más no manda nada', async () => {
     const pendings = [await unconfirmed(FC), await unsent(FE)];
     const before = pendings.map((pending) => savedState(pending));
 
@@ -348,8 +335,7 @@ describe('"Emitir todos": una sola confirmación', () => {
     expect(aboveMenu()).toEqual([expect.stringMatching(/^2 comprobantes pendientes/)]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('`emitir true` en la config no la saltea', async () => {
+  it('`emitir true` en la config no la saltea', async () => {
     await unconfirmed(FC);
     writeConfig({ output: { emitirPorDefecto: true } });
     await openList();
@@ -361,8 +347,7 @@ describe('"Emitir todos": una sola confirmación', () => {
     expect(sentByAssistant()).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('deja afuera los que hay que revisar, y lo dice', async () => {
+  it('deja afuera los que hay que revisar, y lo dice', async () => {
     const pending = await unconfirmed(FC);
     const left = [await doubtful(FC_ELSEWHERE), await rejected(RC)];
 
@@ -380,8 +365,7 @@ describe('"Emitir todos": una sola confirmación', () => {
     expect(aboveMenu()).toEqual([expect.stringMatching(/^2 comprobantes pendientes/)]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en producción lo dice, y manda a producción', async () => {
+  it('en producción lo dice, y manda a producción', async () => {
     const pending = await unconfirmed(FC, { environment: 'produccion' });
 
     await openList({ produccion: true });
@@ -392,14 +376,23 @@ describe('"Emitir todos": una sola confirmación', () => {
     await until(() => expect(savedState(pending, 'produccion')[0]).toBe('emitido'));
     expect(sentByAssistant().map(({ host }) => host)).toEqual(['servicios1.afip.gov.ar']);
   });
+
+  it('no se ofrece si solo hay para revisar', async () => {
+    await doubtful(FC);
+    await rejected(RC);
+    await openList();
+
+    expect(await offers(EMIT_ALL)).toBe(false);
+    expect(await offers(/Factura C/)).toBe(true);
+    expect(await offers(/Recibo C/)).toBe(true);
+  });
 });
 
 describe('la fecha que ARCA ya no acepta', () => {
   /** La pregunta por la fecha, antes que la confirmación. */
   const dateQuestion = () => until(() => expect(shownText()).toMatch(/ARCA ya no acepta la fecha/));
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con la de hoy: la pregunta, después la confirmación, y va con esa', async () => {
+  it('con la de hoy: la pregunta, después la confirmación, y va con esa', async () => {
     const pending = await unconfirmed(FC, { ago: TOO_OLD });
 
     await openList();
@@ -415,8 +408,7 @@ describe('la fecha que ARCA ya no acepta', () => {
     expect(arcaLedger().authorizations).toMatchObject([{ date: '20261118' }]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con otra: la que se escribe, y una que no sirve no la acepta', async () => {
+  it('con otra: la que se escribe, y una que no sirve no la acepta', async () => {
     await unconfirmed(FC, { ago: TOO_OLD });
     await openList();
     await choose(EMIT_ALL);
@@ -431,8 +423,7 @@ describe('la fecha que ARCA ya no acepta', () => {
     await until(() => expect(arcaLedger().authorizations).toMatchObject([{ date: '20261116' }]));
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('dejarlo pendiente: ese no se manda y los demás sí', async () => {
+  it('dejarlo pendiente: ese no se manda y los demás sí', async () => {
     const old = await unconfirmed(FC, { ago: TOO_OLD });
     const good = await unconfirmed(FE);
 
@@ -451,8 +442,7 @@ describe('la fecha que ARCA ya no acepta', () => {
 });
 
 describe('al final', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('cuántos se emitieron y cuántos no, con su CAE o el motivo, y se ve el detalle', async () => {
+  it('cuántos se emitieron y cuántos no, con su CAE o el motivo, y se ve el detalle', async () => {
     const emitted = [await unconfirmed(FC), await unconfirmed(FC_ELSEWHERE)];
     const refused = await unconfirmed(FE);
 
@@ -477,8 +467,7 @@ describe('al final', () => {
     expect(aboveMenu()).toEqual([expect.stringMatching(/^1 comprobante pendiente(?!s)/)]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si ARCA no contesta, no se manda, lo dice y siguen pendientes', async () => {
+  it('si ARCA no contesta, no se manda, lo dice y siguen pendientes', async () => {
     const pendings = [await unconfirmed(FC), await unconfirmed(FE)];
 
     arcaIsDown();
@@ -515,8 +504,7 @@ describe('Esc y Ctrl+C vuelven sin emitir', () => {
     ],
   ];
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(
+  it.each(
     PLACES.flatMap(([place, reach]) => [
       { key: ESCAPE, name: 'Esc', place, reach },
       { key: CTRL_C, name: 'Ctrl+C', place, reach },
@@ -540,8 +528,7 @@ describe('Esc y Ctrl+C vuelven sin emitir', () => {
     await leave();
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('después de emitir, cortar lo que sigue no dice que no se emitió nada', async () => {
+  it('después de emitir, cortar lo que sigue no dice que no se emitió nada', async () => {
     const pending = await unconfirmed(FC);
 
     await unsent(FE, { ago: DAY });
@@ -558,8 +545,7 @@ describe('Esc y Ctrl+C vuelven sin emitir', () => {
 });
 
 describe('con otro ARCLI abierto', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno que otro tomó mientras se confirmaba no se manda, y lo dice; los demás sí', async () => {
+  it('uno que otro tomó mientras se confirmaba no se manda, y lo dice; los demás sí', async () => {
     const taken = await unconfirmed(FC);
     const mine = await unconfirmed(FE);
 
@@ -575,8 +561,7 @@ describe('con otro ARCLI abierto', () => {
     expect(stateOf(taken)).toBe('enviando');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno que se emitió con la lista abierta no se manda otra vez', async () => {
+  it('uno que se emitió con la lista abierta no se manda otra vez', async () => {
     const pending = await unconfirmed(FC);
 
     await openAssistant();
@@ -592,8 +577,7 @@ describe('con otro ARCLI abierto', () => {
     expect(seenText()).toContain(caes()[0]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('emitir mientras todavía se verifica al abrir manda uno solo', async () => {
+  it('emitir mientras todavía se verifica al abrir manda uno solo', async () => {
     const pending = await unconfirmed(FC);
     const release = holdLooks();
 
