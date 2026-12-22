@@ -1,7 +1,6 @@
-import { MONOTRIBUTO_CATEGORIES_URL } from './monotributo';
+import { MONOTRIBUTO_FETCH_TIMEOUT_MS } from '../../lib/time/times';
 
-/** Corto: la pagina es chica y, si ARCA no contesta, hay tabla guardada o incluida. */
-const MONOTRIBUTO_FETCH_TIMEOUT_MS = 5000;
+import { MONOTRIBUTO_CATEGORIES_URL } from './monotributo';
 
 export type MonotributoPageFetch =
   | { readonly html: string; readonly ok: true }

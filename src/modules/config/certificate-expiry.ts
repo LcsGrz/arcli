@@ -9,6 +9,7 @@ import {
   isCertificateExpiringSoon,
   readCertificateExpiry,
 } from '../../lib/security/certificate';
+import { CERTIFICATE_EXPIRY_WARNING_DAYS } from '../../lib/time/times';
 
 import {
   type ArcliConfig,
@@ -16,14 +17,6 @@ import {
   arcliEnvironmentSchema,
   formatEnvironmentLabel,
 } from './config.schemas';
-
-/**
- * A lo sumo a estos dias de vencer, el certificado se avisa en cada comando, en `config revisar` y en "Certificados de
- * ARCA". Se usa con `isCertificateExpiryWarning`.
- *
- * @internal Exportado para los tests.
- */
-export const CERTIFICATE_EXPIRY_WARNING_DAYS = 30;
 
 /** El propio de WSFEX (`exportacion.cert`); sin definir, el general (`cert`). */
 type CertificateUse = 'exportacion';

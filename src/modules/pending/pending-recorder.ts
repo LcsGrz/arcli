@@ -1,6 +1,7 @@
 import { setImmediate } from 'node:timers/promises';
 
 import type { Clock } from '../../lib/time/clock';
+import { MAX_SENDING_DELAY_MS } from '../../lib/time/times';
 import { failureOf, isLasting, type LocalSaveFailureReason, notifySaving } from '../vouchers/voucher-record-saving';
 
 import type {
@@ -13,7 +14,6 @@ import type {
   PendingStore,
   StoredPending,
 } from './pending-store';
-import { MAX_SENDING_DELAY_MS } from './pending-times';
 
 /*
  * Guardar en la cola lo que se está por mandar a ARCA y cerrarlo con lo que conteste. Nunca lanza ni cambia la emisión:

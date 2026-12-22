@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, truncat
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
-import { EMPTY_AFTER_MS, SENDING_EXPIRES_MS } from '../../../modules/pending/pending-times';
+import { EMPTY_AFTER_MS, SENDING_EXPIRES_MS } from '../../../lib/time/times';
 import type { SqlitePendingStoreOptions } from '../../../services/data';
 import { pendingDatabaseFile } from '../../../testing/pending-database';
 
