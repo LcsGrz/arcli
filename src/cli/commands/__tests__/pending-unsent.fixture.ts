@@ -5,7 +5,7 @@ import { beforeEach, expect, vi } from 'vitest';
 
 import { listSelect } from '../../interactive/list-select';
 
-import { location, plain, rows, type Run, run, usePendingCommands, writeConfig } from './pendientes.fixture';
+import { arca, location, plain, rows, type Run, run, usePendingCommands, writeConfig } from './pendientes.fixture';
 
 /**
  * Lo común de los tests de dejar pendiente lo que no se llegó a mandar: el programa entero contra el ARCA falso, con una
@@ -21,7 +21,7 @@ export const NO = 'No';
 export const LEAVE_ONE = '¿Lo dejamos pendiente?';
 export const leaveMany = (count: number) => `¿Dejamos pendientes los ${count} que faltan?`;
 
-const CLIENT_CUIT = '30709965812';
+export const CLIENT_CUIT = '30709965812';
 export const FC = ['fc', '-m', '1000', '--cs', '--cfinal'];
 export const FC_IN_DOLLARS = [...FC, '--moneda', 'DOL', '--misma-moneda'];
 export const FA = ['fa', '-m', '1210', '--cs', '--cuit', CLIENT_CUIT, '--ir-ri'];
@@ -78,10 +78,10 @@ const seenSoFar = () =>
   );
 
 /**
- * Hay una terminal. Contesta las preguntas en orden: el texto de un botón, `Esc` o `Ctrl+C`. Una de más corta el
- * comando, y queda anotada igual.
+ * Hay una terminal. Contesta las preguntas en orden: el texto de un botón (o cómo empieza, con una expresión), `Esc` o
+ * `Ctrl+C`. Una de más corta el comando, y queda anotada igual.
  */
-export function inTerminal(...answers: readonly string[]): Question[] {
+export function inTerminal(...answers: ReadonlyArray<RegExp | string>): Question[] {
   const asked: Question[] = [];
   const queue = [...answers];
 
@@ -109,7 +109,7 @@ export function inTerminal(...answers: readonly string[]): Question[] {
       throw Object.assign(new Error('Prompt was aborted'), { name: 'AbortPromptError' });
     }
 
-    const button = buttons.find(({ label }) => label === answer);
+    const button = buttons.find(({ label }) => (answer instanceof RegExp ? answer.test(label) : label === answer));
 
     if (!button) {
       throw new Error(`el test no respondió "${message}"`);
@@ -128,6 +128,53 @@ export async function withAndWithout(args: readonly string[]) {
   const savedWithout = unsent().length;
 
   return { savedWithout, with: await run(...script, LEAVE), without };
+}
+
+/** El comprobante 12 que ajustan las notas: sin él, ARCA no puede decir su fecha. */
+export function keepAssociated(isElectronicCredit: boolean, letter: string): void {
+  arca().keep('FECAESolicitar', 12, {
+    CbteDesde: 12,
+    CbteFch: '20261105',
+    CodAutorizacion: '75123456789000',
+    Concepto: 2,
+    DocNro: isElectronicCredit || letter === 'a' ? Number(CLIENT_CUIT) : 0,
+    DocTipo: isElectronicCredit || letter === 'a' ? 80 : 99,
+    FchVto: '20261115',
+    ImpIVA: 0,
+    ImpNeto: 5_000_000,
+    ImpOpEx: 0,
+    ImpTotConc: 0,
+    ImpTotal: 5_000_000,
+    ImpTrib: 0,
+    MonCotiz: 1,
+    MonId: 'PES',
+    Resultado: 'A',
+  });
+}
+
+/** La factura E 1 que ajustan sus notas. Salió con otra actividad que la de la config (620100). */
+export const ASSOCIATED_ACTIVITY = 620900;
+
+export function keepExportInvoice(): void {
+  arca().keep('FEXAuthorize', 1, {
+    Actividades: { Actividad: { Id: ASSOCIATED_ACTIVITY } },
+    Cae: '75123456789001',
+    Cbte_nro: 1,
+    Cbte_tipo: 19,
+    Cliente: 'ACME LLC',
+    Cuit_pais_cliente: 55000002126,
+    Domicilio_cliente: '123 Main St',
+    Dst_cmp: 212,
+    Fecha_cbte: '20261030',
+    Forma_pago: 'Transferencia Internacional',
+    Idioma_cbte: 1,
+    Imp_total: 1500,
+    Moneda_Id: 'PES',
+    Moneda_ctz: 1,
+    Punto_vta: 3,
+    Resultado: 'A',
+    Tipo_expo: 2,
+  });
 }
 
 /** Registra los hooks, con lo que hace falta en la config para la E. */
