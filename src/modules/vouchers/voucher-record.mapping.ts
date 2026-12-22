@@ -12,6 +12,7 @@ import {
   type ExportExecutionResult,
   type ExportIssuedItem,
   type ExportIssuedVoucher,
+  type ExportSavedDisplay,
   type ExportType,
 } from '../export/export.types';
 
@@ -156,7 +157,7 @@ export function recordFromBillingEmission(
  * va en `extras` (voucher-record-export-extras.ts).
  */
 export function recordFromExportEmission(
-  result: Pick<ExportExecutionResult, 'display' | 'dryRun' | 'payload' | 'response'>,
+  result: { readonly display: ExportSavedDisplay } & Pick<ExportExecutionResult, 'dryRun' | 'payload' | 'response'>,
   options: RecordFromEmissionOptions = {},
 ): VoucherRecord | undefined {
   const { payload, response } = result;

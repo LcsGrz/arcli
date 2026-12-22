@@ -166,7 +166,10 @@ describe('discardPending', () => {
 
     now = START + 1000;
 
-    await expect(discardPending(pending, options)).resolves.toEqual({ kind: 'descartado' });
+    await expect(discardPending(pending, options)).resolves.toMatchObject({
+      kind: 'descartado',
+      seen: { hallazgo: { cae: CAE }, kind: 'otro' },
+    });
     await expect(store.find(pending.id)).resolves.toMatchObject({ estado: 'descartado' });
   });
 

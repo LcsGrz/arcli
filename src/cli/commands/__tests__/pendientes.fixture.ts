@@ -133,11 +133,16 @@ export const FAMILIES: ReadonlyArray<{ readonly name: string; readonly request: 
 const shortcutOf = (type: number) =>
   [...Object.values(VOUCHER_KIND_MAP), ...EXPORT_VOUCHER_KINDS].find(({ arcaType }) => arcaType === type)?.shortcut;
 
-function pendingFrom(request: SentRequest, extra: Pick<NewPending, 'contexto' | 'lote'>): NewPending {
+interface PendingExtras extends Pick<NewPending, 'contexto' | 'lote'> {
+  /** Lo que se suma a la entrada. */
+  readonly entrada?: { readonly guardarCliente?: string | true };
+}
+
+function pendingFrom(request: SentRequest, { entrada, ...extra }: PendingExtras): NewPending {
   return isBilling(request)
     ? {
         atajo: shortcutOf(request.CbteTipo),
-        entrada: { montoTotal: request.ImpTotal, puntoVenta: request.PtoVta },
+        entrada: { montoTotal: request.ImpTotal, puntoVenta: request.PtoVta, ...entrada },
         origen: 'emision',
         puntoVenta: request.PtoVta,
         receptor: request.DocNro === 0 ? undefined : String(request.DocNro),
@@ -148,7 +153,7 @@ function pendingFrom(request: SentRequest, extra: Pick<NewPending, 'contexto' | 
       }
     : {
         atajo: shortcutOf(request.Cbte_Tipo),
-        entrada: { puntoVenta: request.Punto_vta, receptorNombre: request.Cliente },
+        entrada: { puntoVenta: request.Punto_vta, receptorNombre: request.Cliente, ...entrada },
         origen: 'emision',
         puntoVenta: request.Punto_vta,
         receptor: request.Cliente,
@@ -176,7 +181,7 @@ export async function mustRecord(store: PendingStore, pending: StoredPending, ev
   return outcome.pending;
 }
 
-export interface SentOptions extends Pick<NewPending, 'contexto' | 'lote'> {
+export interface SentOptions extends PendingExtras {
   /** Cuánto hace que se mandó. Por defecto, ya no puede estar viajando. */
   readonly agoMs?: number;
   readonly environment?: ArcliEnvironment;

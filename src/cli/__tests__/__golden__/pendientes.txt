@@ -17,6 +17,7 @@ exit: 0
       "total": 1234.35,
       "moneda": "PES",
       "creadoEl": "2026-11-18T14:39:56.000Z",
+      "hallazgo": null,
       "error": {
         "codigo": null,
         "texto": "socket hang up"
@@ -35,6 +36,14 @@ exit: 0
       "total": 100.5,
       "moneda": "DOL",
       "creadoEl": "2026-11-18T14:44:57.000Z",
+      "hallazgo": {
+        "numero": 7,
+        "cae": "75123456789012",
+        "fecha": "2026-11-17",
+        "receptor": null,
+        "total": null,
+        "moneda": null
+      },
       "error": {
         "codigo": null,
         "texto": "socket hang up"
@@ -53,6 +62,7 @@ exit: 0
       "total": 1000,
       "moneda": "PES",
       "creadoEl": "2026-11-18T14:49:58.000Z",
+      "hallazgo": null,
       "error": {
         "codigo": "ARCA_UNAVAILABLE",
         "texto": "ARCA no contesta"
@@ -71,6 +81,7 @@ exit: 0
       "total": 1234.35,
       "moneda": "PES",
       "creadoEl": "2026-11-18T14:54:59.000Z",
+      "hallazgo": null,
       "error": null
     }
   ],

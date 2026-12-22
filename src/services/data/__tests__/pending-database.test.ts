@@ -1,7 +1,7 @@
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, renameSync, truncateSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { ArcliEnvironment } from '../../../modules/config/config.schemas';
 import {
@@ -163,6 +163,26 @@ describe('pendientes.db dañada o perdida', () => {
       expect(readFileSync(recoveries[0]!.setAside!)).toHaveLength(100);
     },
   );
+
+  it.each<[string, (file: string) => void]>([
+    ['dañada', (file) => truncateSync(file, 100)],
+    ['sin su tabla', (file) => inspect(file, (database) => database.exec('DROP TABLE pendientes'))],
+  ])('vaciar los cerrados con la base %s no la repone ni la toca', async (_name, damage) => {
+    const { dataDirectory, file } = await withPending();
+    const repaired = vi.fn();
+
+    damage(file);
+    makeOld(file);
+
+    const before = fingerprint(file);
+    const store = openPending(dataDirectory, { onRecovered: repaired, onTablesRestored: repaired });
+
+    await expect(store.emptyClosed()).rejects.toThrow();
+    await expectLocalDataError(store.list(), 'damaged');
+    expect(fingerprint(file)).toEqual(before);
+    expect(readdirSync(dirname(file))).toEqual(['pendientes.db']);
+    expect(repaired).not.toHaveBeenCalled();
+  });
 
   it.each(['rota', 'reemplazada'])('si falta y quedó una %s o una copia, tampoco la revive', async (reason) => {
     const { dataDirectory, file } = await withPending();

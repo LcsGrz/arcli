@@ -1410,6 +1410,7 @@ Los errores son `LOCAL_DATA_ERROR` (con `detalles.motivo`) y `LOCAL_DATA_RESTORE
       "total": 1234.35,
       "moneda": "PES",
       "creadoEl": "2026-11-18T14:39:56.000Z",
+      "hallazgo": null,
       "error": { "codigo": null, "texto": "socket hang up" }
     }
   ],
@@ -1417,16 +1418,17 @@ Los errores son `LOCAL_DATA_ERROR` (con `detalles.motivo`) y `LOCAL_DATA_RESTORE
 }
 ```
 
-| Campo                      | Tipo             | Descripción                                                                                                            |
-| -------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `pendientes[].estado`      | `string`         | `sin-confirmar` (se envió y no se sabe), `a-revisar` (lo tiene que mirar una persona) o `sin-enviar` (no está emitido) |
-| `pendientes[].motivo`      | `string \| null` | En `a-revisar`: `dudoso` (ARCA tiene uno que puede ser este) o `rechazado`                                             |
-| `pendientes[].numero`      | `number \| null` | El número con que se envió; `null` si nunca se envió o si lo ocupó otro comprobante                                    |
-| `pendientes[].idSolicitud` | `number \| null` | En la `E`, el de la solicitud                                                                                          |
-| `pendientes[].receptor`    | `string \| null` | El documento en A, B y C, o el nombre en la `E`; `null` si no está identificado                                        |
-| `pendientes[].total`       | `number \| null` | En `moneda`, con el código de ARCA (`PES`, `DOL`)                                                                      |
-| `pendientes[].error`       | `object \| null` | Lo último que falló                                                                                                    |
-| `avisos`                   | `string[]`       | Si hay pendientes en el otro entorno                                                                                   |
+| Campo                      | Tipo             | Descripción                                                                                                                                               |
+| -------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pendientes[].estado`      | `string`         | `sin-confirmar` (se envió y no se sabe), `a-revisar` (lo tiene que mirar una persona) o `sin-enviar` (no está emitido)                                    |
+| `pendientes[].motivo`      | `string \| null` | En `a-revisar`: `dudoso` (ARCA tiene uno que puede ser este) o `rechazado`                                                                                |
+| `pendientes[].numero`      | `number \| null` | El número con que se envió; `null` si nunca se envió o si lo ocupó otro comprobante                                                                       |
+| `pendientes[].idSolicitud` | `number \| null` | En la `E`, el de la solicitud                                                                                                                             |
+| `pendientes[].receptor`    | `string \| null` | El documento en A, B y C, o el nombre en la `E`; `null` si no está identificado                                                                           |
+| `pendientes[].total`       | `number \| null` | En `moneda`, con el código de ARCA (`PES`, `DOL`)                                                                                                         |
+| `pendientes[].hallazgo`    | `object \| null` | Lo que ARCA mostró en su número, si no era este o puede serlo: `numero`, `cae`, `fecha`, `receptor`, `total` y `moneda`, cada uno en `null` si no se sabe |
+| `pendientes[].error`       | `object \| null` | Lo último que falló                                                                                                                                       |
+| `avisos`                   | `string[]`       | Si hay pendientes en el otro entorno                                                                                                                      |
 
 `arcli pendientes descartar <id...> --confirmar --json`, siempre en stdout, con un resultado por pendiente:
 
@@ -1466,7 +1468,7 @@ Los errores son `LOCAL_DATA_ERROR` (con `detalles.motivo`) y `LOCAL_DATA_RESTORE
 | `ambiguo`              | Más de uno empieza así                                                                  |
 | `base-no-disponible`   | No se pudo usar la base de pendientes                                                   |
 
-`mensaje` es para leer, no para comparar. En `avisos` van los ids repetidos y lo que pasó al guardar uno ya emitido. Si alguno quedó `sin-descartar`, el código de salida es `1` y en stderr va `PENDING_NOT_DISCARDED`; sin `--confirmar`, `INPUT_VALIDATION_ERROR` y nada en stdout.
+`numero` es el que tenía al pedirlo, aunque en ARCA sea de otro comprobante. `mensaje` es para leer, no para comparar. En `avisos` van los ids repetidos y lo que pasó al guardar uno ya emitido (también si habías pedido guardar el cliente: no se guarda, y dice cómo agregarlo). Si alguno quedó `sin-descartar`, el código de salida es `1` y en stderr va `PENDING_NOT_DISCARDED`; sin `--confirmar`, `INPUT_VALIDATION_ERROR` y nada en stdout.
 
 ## Clientes (`clientes`)
 

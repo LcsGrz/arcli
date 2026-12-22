@@ -3,12 +3,15 @@ import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { attentionPanel, listingPanel, noticePanel } from '../../ui/components';
 import { bold, colorize, panelContentWidth, uiSymbol, wrapPlainText } from '../../ui/primitives';
+import { documentTypeFromCode } from '../billing/arca-codes';
 import { formatMoneyLabel, formatNumericLabel } from '../billing/billing.labels';
 import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
 import type { VoucherRequest } from '../billing/voucher-request';
+import { commandSafeAlias } from '../clients/client-rules';
 import { clientVoucherName } from '../clients/clients.presenter';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import { getExportVoucherKindByArcaType } from '../export/export.kinds';
+import type { ExportVoucherPayload } from '../export/export.types';
 import { describeLocalSave, reasonText } from '../local-data/local-save.presenter';
 import { formatReceiver } from '../vouchers/voucher-history.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
@@ -37,13 +40,26 @@ const joinParts = (parts: ReadonlyArray<string | undefined>) =>
 const documentText = (receiver: string) =>
   /^\d{1,10}$/.test(receiver) ? formatNumericLabel(Number(receiver)) : formatCuit(receiver);
 
-/** `Factura C 00002-00000041`, con el que se mandó aunque lo haya perdido; sin número, el punto de venta y el id. */
-function voucherLabel({ hallazgo, id, numero = hallazgo?.numero, puntoVenta, tipo }: StoredPending): string {
-  const name = clientVoucherName(tipo);
+/** `Factura C 00002-00000041`: con su número. */
+const numberedLabel = ({ puntoVenta, tipo }: StoredPending, numero: number) =>
+  `${clientVoucherName(tipo)} ${formatVoucherNumber(puntoVenta, numero)}`;
 
-  return numero === undefined
-    ? `${name} del punto de venta ${puntoVenta} (${id.slice(0, SHORT_ID_LENGTH)})`
-    : `${name} ${formatVoucherNumber(puntoVenta, numero)}`;
+/** `Factura C del punto de venta 2 (1a2b3c4d)`: sin número, o si el suyo es de otro. */
+const unnumberedLabel = ({ id, puntoVenta, tipo }: StoredPending, ...details: ReadonlyArray<string | undefined>) =>
+  `${clientVoucherName(tipo)} del punto de venta ${puntoVenta} (${joinParts([id.slice(0, SHORT_ID_LENGTH), ...details])})`;
+
+/** Lo mismo, con a quién y por cuánto. Uno vaciado ya no lo tiene. */
+function saleLabel(pending: StoredPending): string {
+  const total = inPesosOrCurrency(pending.totalCentavos, pending.moneda);
+
+  return unnumberedLabel(pending, total && receiverLabel(pending), total);
+}
+
+/** Cómo se nombra. Con el número que es de otro no: ese comprobante existe, y no es este. */
+function voucherLabel(pending: StoredPending, seen?: NumberSeen): string {
+  return pending.numero === undefined || seen?.kind === 'otro'
+    ? saleLabel(pending)
+    : numberedLabel(pending, pending.numero);
 }
 
 function receiverLabel({ contexto, receptor, servicio, solicitud }: StoredPending): string {
@@ -167,11 +183,25 @@ export function serializePendings(
       total: pending.totalCentavos === undefined ? null : fromCents(pending.totalCentavos),
       moneda: orNull(pending.moneda),
       creadoEl: pending.creadoEl,
+      hallazgo: pending.hallazgo
+        ? {
+            numero: pending.hallazgo.numero,
+            cae: orNull(pending.hallazgo.cae),
+            fecha: orNull(pending.hallazgo.fecha),
+            receptor: orNull(pending.hallazgo.receptor),
+            total: pending.hallazgo.totalCentavos === undefined ? null : fromCents(pending.hallazgo.totalCentavos),
+            moneda: orNull(pending.hallazgo.moneda),
+          }
+        : null,
       error: pending.error ? { codigo: orNull(pending.error.codigo), texto: pending.error.texto } : null,
     })),
     avisos: [...avisos],
   };
 }
+
+/** El que se consultó, aunque ya lo haya perdido. */
+const sentNumber = ({ hallazgo, numero = hallazgo?.numero, puntoVenta }: StoredPending) =>
+  numero === undefined ? '' : formatVoucherNumber(puntoVenta, numero);
 
 /** Lo que se vio en su número, para decidir si se descarta. */
 function seenText(pending: StoredPending, seen: NumberSeen | undefined): string {
@@ -185,7 +215,7 @@ function seenText(pending: StoredPending, seen: NumberSeen | undefined): string 
     case 'libre':
       return 'Consultamos su número y ARCA no lo tiene: no está emitido.';
     case 'otro':
-      return `Consultamos su número y lo ocupa otro comprobante: ${findingText(seen.hallazgo)}. Este no se emitió con ese número.`;
+      return `Se envió con el número ${sentNumber(pending)}, que en ARCA es de otro comprobante: ${findingText(seen.hallazgo)}. Este no está emitido.`;
     case 'dudoso':
       return `${MAY_BE_THIS}: ${findingText(seen.hallazgo)}. Comparalo con el tuyo: si es el mismo, ya está emitido y no hay que repetirlo.`;
     case 'repetido':
@@ -196,7 +226,7 @@ function seenText(pending: StoredPending, seen: NumberSeen | undefined): string 
 /** Lo que se muestra arriba de la pregunta. */
 export function formatDiscardQuestionAsText({ pending, seen }: DiscardQuestion): string {
   return attentionPanel('Descartar un pendiente', [
-    bold(voucherLabel(pending)),
+    bold(pending.numero === undefined ? unnumberedLabel(pending) : numberedLabel(pending, pending.numero)),
     saleLine(pending),
     '',
     seenText(pending, seen),
@@ -240,7 +270,7 @@ function notDiscardedText(
   }
 
   const { pending } = requested;
-  const label = voucherLabel(pending);
+  const label = voucherLabel(pending, seen);
 
   switch (reason) {
     case 'arca-no-contesta':
@@ -256,7 +286,7 @@ function notDiscardedText(
         ? `${label}: no se descartó, porque otro comprobante de esta computadora se está enviando con el mismo número. Probá de nuevo en unos minutos.`
         : `${label}: no se descartó, porque se envió hace poco y todavía puede llegar a ARCA. Probá de nuevo en ${waitText(left)}.`;
     case 'ya-descartado':
-      return `${label}: ya estaba descartado.`;
+      return `${saleLabel(pending)}: ya estaba descartado.`;
     case 'ambiguo':
     case 'no-existe':
     case 'otro-arcli-lo-cambio':
@@ -275,7 +305,17 @@ function discardMessage(report: DiscardReport): string {
   const label = voucherLabel(requested.pending);
 
   if (result.kind === 'descartado') {
-    return `${label}: se descartó, ya no figura entre los pendientes.`;
+    if (!result.seen || result.seen.kind === 'libre') {
+      return `${label}: se descartó, ya no figura entre los pendientes.`;
+    }
+
+    const number = sentNumber(requested.pending);
+    const inArca =
+      result.seen.kind === 'otro'
+        ? `El número ${number} es de otro comprobante, que sigue emitido.`
+        : `El comprobante ${number} que tiene ARCA sigue emitido.`;
+
+    return `${saleLabel(requested.pending)}: la venta pendiente se descartó, ya no figura en la lista. ${inArca}`;
   }
 
   const cae = result.cae ? ` (CAE ${result.cae})` : '';
@@ -291,7 +331,32 @@ function discardMessage(report: DiscardReport): string {
   return `${label}: ya está emitido en ARCA${cae}, así que no se descartó${saved === 'failed' || saved === 'skipped' ? '' : ' y quedó guardado en esta computadora'}. No lo repitas.`;
 }
 
-/** Los avisos de uno que se confirmó recién: el guardado, y si puede ser de otro programa. */
+/** Se había pedido guardar a quién se le facturó: eso lo hace la emisión, y esta no llegó a terminar. */
+function unsavedClientNotice(pending: StoredPending): string[] {
+  const guardarCliente = pending.entrada?.guardarCliente;
+
+  if (!guardarCliente) {
+    return [];
+  }
+
+  const { Dst_cmp } = (pending.solicitud ?? {}) as Partial<ExportVoucherPayload>;
+  const { DocNro, DocTipo } = (pending.solicitud ?? {}) as Partial<VoucherRequest>;
+  const document = DocTipo === undefined ? undefined : documentTypeFromCode(DocTipo);
+  const alias = typeof guardarCliente === 'string' ? commandSafeAlias(guardarCliente) : undefined;
+  const command = [
+    'arcli clientes agregar',
+    document && document !== 'consumidor-final' ? `--${document} ${DocNro}` : undefined,
+    '--nombre "<nombre>"',
+    Dst_cmp === undefined ? undefined : `--pais-destino ${Dst_cmp}`,
+    alias && `--alias ${alias}`,
+  ];
+
+  return [
+    `${voucherLabel(pending)}: el cliente que habías pedido guardar no se guardó. Si todavía no lo tenés, agregalo con \`${command.filter(Boolean).join(' ')}\`.`,
+  ];
+}
+
+/** Los avisos de uno que se confirmó recién: el guardado, el cliente, y si puede ser de otro programa. */
 export function discardNotices({ environment, requested, result }: DiscardReport): string[] {
   if (!('pending' in requested) || result.kind !== 'ya-emitido' || !result.recovered) {
     return [];
@@ -315,6 +380,7 @@ export function discardNotices({ environment, requested, result }: DiscardReport
           shortcut,
         })
       : []),
+    ...unsavedClientNotice(pending),
   ];
 }
 

@@ -31,6 +31,7 @@ const common = {
   atajo: nonEmpty.optional(),
   contexto: z
     .strictObject({
+      asociadoFecha: z.iso.date().optional(),
       clienteId: nonEmpty.optional(),
       condicionVenta: nonEmpty.optional(),
       descripcion: nonEmpty.optional(),

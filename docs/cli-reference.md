@@ -1261,6 +1261,7 @@ arcli pendientes descartar 1a2b3c4d 5e6f7a8b --confirmar --json
 - **Preguntas:** una por cada uno, con "No" marcado; `Ctrl+C` corta las que faltan. Si otro ARCLI lo cambia mientras tanto, no se descarta y lo dice.
 - **Sin terminal o con `--json`** hace falta `--confirmar`; si no, `INPUT_VALIDATION_ERROR` sin consultar nada. Con `--confirmar`, uno que recién ahora puede estar emitido no se descarta: queda para revisar, y se descarta si lo volvés a pedir.
 - **Código de salida:** `0` si todos se descartaron o ya estaban emitidos; si no, `1`, y con `--json` también `PENDING_NOT_DISCARDED` en stderr. El formato está en [Entrada y salida](input-output.md#comprobantes-pendientes-pendientes).
+- **Base dañada:** los dos comandos dan `LOCAL_DATA_ERROR` y no la tocan. No tiene copias: revisá en ARCA los que no se confirmaron.
 - Descartar no anula nada: en ARCA no cambia nada.
 
 ## Configuración

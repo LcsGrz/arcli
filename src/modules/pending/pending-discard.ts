@@ -1,3 +1,4 @@
+import { isoDateToArcaDate } from '../../lib/dates/arca-date';
 import type { Clock } from '../../lib/time/clock';
 import { confirmedBillingResponse } from '../billing/billing-response';
 import type { VoucherRequest } from '../billing/voucher-request';
@@ -44,7 +45,11 @@ export type NumberSeen =
   | { readonly kind: 'libre' };
 
 export type DiscardResult =
-  | { readonly kind: 'descartado' }
+  | {
+      readonly kind: 'descartado';
+      /** Lo que había en su número, si se consultó. */
+      readonly seen?: NumberSeen;
+    }
   | {
       /** Falta solo si no se guardó. */
       readonly cae?: string;
@@ -78,9 +83,6 @@ export type RequestedPending =
   | { readonly pending: StoredPending; readonly reason?: undefined }
   | { readonly reason: 'ambiguo' | 'no-existe'; readonly typed: string };
 
-/** Un id entero o su principio. Uno vacío no es el principio de ninguno. */
-const ID_START = /^[0-9a-f][0-9a-f-]*$/;
-
 /** Los pendientes de esos ids, enteros o abreviados, en el orden en que se pidieron. `repeated`: lo escrito de más. */
 export async function findRequestedPendings(
   store: Pick<PendingStore, 'findByStart'>,
@@ -91,7 +93,9 @@ export async function findRequestedPendings(
 
   for (const typed of ids) {
     const start = typed.trim().toLowerCase();
-    const [pending, another] = ID_START.test(start) ? await store.findByStart(start) : [];
+    // Se busca siempre, así una base que no se puede leer no pasa por "no existe". Uno vacío no es el principio de ninguno.
+    const matches = await store.findByStart(start);
+    const [pending, another] = start === '' ? [] : matches;
     const found: RequestedPending =
       pending && !another ? { pending } : { reason: another ? 'ambiguo' : 'no-existe', typed };
     const key = 'pending' in found ? found.pending.id : typed;
@@ -211,13 +215,13 @@ async function decide(
   const answer = ask ? await ask({ pending, seen }) : 'yes';
 
   if (answer !== 'yes') {
-    return notDiscarded('cancelado', { stopped: answer === 'stop' });
+    return notDiscarded('cancelado', { seen, stopped: answer === 'stop' });
   }
 
   const { estado, hallazgo, motivo } = pending;
   const outcome = await store.record(pending, { hecho: 'descartado', visto: { estado, hallazgo, motivo } });
 
-  return outcome.kind === 'done' ? { kind: 'descartado' } : changedByOther(outcome);
+  return outcome.kind === 'done' ? { kind: 'descartado', seen } : changedByOther(outcome);
 }
 
 /** Otro ARCLI lo cambió entre que se leyó y se registró: vale lo que haya quedado. */
@@ -329,7 +333,13 @@ function lookUp(pending: StoredPending, sending: PendingSending, options: Discar
       toRecord: ({ cae, voucher }) =>
         recordFromExportEmission(
           {
-            display: { countryName: contexto.paisNombre, unitNames: {} },
+            display: {
+              associatedVoucher: contexto.asociadoFecha
+                ? { date: isoDateToArcaDate(contexto.asociadoFecha) }
+                : undefined,
+              countryName: contexto.paisNombre,
+              unitNames: {},
+            },
             dryRun: false,
             payload: sent,
             response: confirmedExportResponse(cae, voucher.caeExpiration),

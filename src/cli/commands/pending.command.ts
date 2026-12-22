@@ -32,7 +32,7 @@ import { ArcaVoucherHistoryGateway } from '../../services/arca/arca-voucher-hist
 import { withCancellableQueries } from '../../services/arca/query-cancellation';
 import { systemClock } from '../../services/time/system-clock';
 import { attentionNoticesPanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
-import { certificateWarnings, resolveArcaRuntime } from '../arca-runtime';
+import { certificateWarnings, exportCertificateWarnings, resolveArcaRuntime } from '../arca-runtime';
 import { writeCommandOutput } from '../command-output';
 import { withConfigService } from '../config-service';
 import { confirmBelow } from '../confirm-below';
@@ -72,18 +72,22 @@ function createContext(command: Command): PendingsContext {
   };
 }
 
-/** Vacía los cerrados viejos y lee: vaciar es limpieza, y que falle no frena nada. */
+/** Lee y después vacía los cerrados viejos: vaciar es limpieza, y que falle no frena nada. */
 async function readPendings<T>(
   { environment, pendings }: PendingsContext,
   read: (store: PendingStore) => Promise<T>,
 ): Promise<T> {
-  await pendings.store.emptyClosed().catch(() => undefined);
+  let found: T;
 
   try {
-    return await read(pendings.store);
+    found = await read(pendings.store);
   } catch (error) {
     throw toLocalDataAppError(error, 'read', { base: 'pendientes', environment });
   }
+
+  await pendings.store.emptyClosed().catch(() => undefined);
+
+  return found;
 }
 
 function writeNotices(notices: readonly string[]): void {
@@ -177,7 +181,8 @@ function openArca(command: Command, requested: readonly RequestedPending[], json
       },
       json,
     ),
-    warnings: certificateWarnings(runtime),
+    // Los de A, B y C ya incluyen el de exportación.
+    warnings: services.has('wsfe') ? certificateWarnings(runtime) : exportCertificateWarnings(runtime),
   };
 }
 

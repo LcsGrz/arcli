@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, truncateSync, utimesSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { EMPTY_AFTER_MS, SENDING_EXPIRES_MS } from '../../../modules/pending/pending-times';
@@ -293,6 +293,69 @@ describe('al abrirlo se vacían los cerrados viejos', () => {
     } finally {
       data.failsToEmpty = false;
     }
+  });
+});
+
+describe('con la base dañada', () => {
+  // Dañada hace rato: una recién cortada puede ser otra que se está copiando, y se espera.
+  function damage(): string {
+    const file = pendingDatabaseFile(location());
+
+    truncateSync(file, 100);
+    utimesSync(file, 1, 1);
+
+    return file;
+  }
+
+  it.each<[string, (id: string) => readonly string[]]>([
+    ['la lista', () => ['pendientes']],
+    ['descartar', (id) => ['pendientes', 'descartar', id, '--confirmar']],
+    ['descartar uno que no parece un id', () => ['pendientes', 'descartar', 'no-es-un-id', '--confirmar']],
+  ])('%s da el error, también la segunda vez, y no toca el archivo', async (_name, argsFor) => {
+    const { id } = await sent(invoice(), {
+      agoMs: EMPTY_AFTER_MS + EXPIRED,
+      events: [{ cae: CAE, fuente: 'respuesta', hecho: 'emitido', numero: 41 }],
+    });
+    const file = damage();
+    const before = readFileSync(file);
+
+    for (const flags of [[], ['--json'], ['--json'], []]) {
+      const result = await run(...argsFor(id), ...flags);
+
+      expect(result).toMatchObject({ code: 1, stdout: '' });
+
+      if (flags.length > 0) {
+        expect(JSON.parse(result.stderr)).toMatchObject({
+          codigo: 'LOCAL_DATA_ERROR',
+          detalles: { motivo: 'danada' },
+        });
+      } else {
+        expect(plain(result.stderr)).toContain('La base de pendientes de testing está dañada');
+      }
+    }
+
+    expect(readFileSync(file)).toEqual(before);
+    expect(readdirSync(dirname(file))).toEqual(['pendientes.db']);
+    expect(arca().requests).toEqual([]);
+  });
+
+  it('una de otro entorno no se reemplaza: no promete que se empieza otra y dice qué hacer', async () => {
+    await sent(invoice());
+
+    const target = pendingDatabaseFile(location('produccion'));
+
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(pendingDatabaseFile(location()), target);
+
+    const { code, stderr } = await run('pendientes', '--produccion', '--json');
+    const error = JSON.parse(stderr) as Record<string, string>;
+
+    expect(code).toBe(1);
+    expect(error).toMatchObject({ codigo: 'LOCAL_DATA_ERROR', detalles: { motivo: 'otra-base' } });
+    expect(error.sugerencia).not.toMatch(/se empieza una nueva/);
+    expect(error.sugerencia).toMatch(/no se guardan .*`pendientes\.db`/);
+    // Lo mismo en `arcli datos`.
+    expect(seen(await run('datos', '--produccion'))).toContain(plain(error.sugerencia!));
   });
 });
 

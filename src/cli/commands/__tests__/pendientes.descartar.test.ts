@@ -1,5 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { X509Certificate } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import {
+  createSelfSignedCertificate,
+  OPENSSL_WARM_UP_TIMEOUT_MS,
+  removeSelfSignedCertificates,
+} from '../../../lib/security/__tests__/self-signed-certificate';
 import { MAX_SENDING_DELAY_MS, SENDING_EXPIRES_MS } from '../../../modules/pending/pending-times';
 import type { VoucherRecordStore } from '../../../modules/vouchers/voucher-record-store';
 import { failingVoucherRecordStore } from '../../../testing/voucher-record-stores';
@@ -34,6 +40,7 @@ import {
   sent,
   stateOf,
   usePendingCommands,
+  writeConfig,
 } from './pendientes.fixture';
 
 /**
@@ -463,6 +470,142 @@ describe('su número lo ocupa otro, o es dudoso: muestra qué hay y pregunta', (
 
     expect((await discard(id)).json.resultados).toMatchObject([{ motivo: 'en-viaje', resultado: 'sin-descartar' }]);
     expect([stateOf(id), stateOf(rival.id)]).toEqual(['sin-confirmar', 'enviando']);
+  });
+});
+
+describe('el mensaje nombra la venta, no un comprobante que existe y es de otra', () => {
+  const NAMED = { contexto: { receptorNombre: 'Juana Prueba' } };
+
+  it('una que perdió su número: sin ese número, con a quién y por cuánto', async () => {
+    const { id } = await sent(invoice(), {
+      ...NAMED,
+      events: [NO_ANSWER, { hallazgo: { cae: CAE }, hecho: 'numero-de-otro' }],
+    });
+
+    answering(false);
+
+    const refused = seen(await descartar(id));
+
+    vi.mocked(confirm).mockResolvedValue(true);
+
+    const discarded = seen(await descartar(id));
+
+    for (const text of [refused, discarded]) {
+      expect(text).not.toMatch(/0*2-0*41\b/);
+      expect(text).toContain(id.slice(0, 8));
+      expect(text).toContain('Factura C del punto de venta 2');
+      expect(text).toContain('Juana Prueba');
+      expect(text).toContain('$ 1.234,35');
+    }
+
+    // Y después, al volver a pedirla.
+    expect(seen(await descartar(id))).toMatch(/Factura C del punto de venta 2 .*: ya estaba descartado/);
+  });
+
+  it.each([
+    ['es de otro', { ImpTotal: 99_999 }],
+    ['puede ser el mismo', { CbteFch: '20261117' }],
+  ])('su número %s: dice que lo descartado es la venta pendiente y que ese sigue emitido', async (_name, changes) => {
+    const { id } = await sent(invoice(), NAMED);
+
+    inArca(invoice(), changes);
+    answering(true);
+
+    const text = plain((await descartar(id)).stdout);
+
+    expect(text).toMatch(/Factura C del punto de venta 2 .*Juana Prueba.*: la venta pendiente se descartó/);
+    // La pregunta puede nombrar el que se mandó; lo que se descartó, no.
+    expect(text).not.toMatch(/Factura C 0*2-0*41:/);
+    expect(text).toMatch(/00002-00000041.* sigue emitido/);
+  });
+
+  it('si se contesta que no, tampoco la nombra con el número de otro', async () => {
+    const { id } = await sent(invoice(), NAMED);
+
+    inArca(invoice(), { ImpTotal: 99_999 });
+    answering(false);
+
+    expect(seen(await descartar(id))).not.toMatch(/Factura C 0*2-0*41/);
+  });
+
+  it('con el número libre, lo nombra', async () => {
+    const { id } = await sent(invoice(), NAMED);
+
+    expect((await discard(id)).json.resultados[0]?.mensaje).toMatch(/^Factura C 00002-00000041: se descartó/);
+  });
+});
+
+describe('avisa el certificado que usa', () => {
+  const GENERAL = 'El certificado de testing vence';
+  const OWN = 'El certificado de exportación de testing vence';
+
+  beforeAll(() => {
+    createSelfSignedCertificate(10);
+    createSelfSignedCertificate(12);
+  }, OPENSSL_WARM_UP_TIMEOUT_MS);
+  afterAll(removeSelfSignedCertificates);
+
+  it.each([
+    { expected: [OWN], hasOwn: true, name: 'solo la E, con certificado propio', requests: [exportInvoice] },
+    { expected: [GENERAL], hasOwn: false, name: 'solo la E, sin certificado propio', requests: [exportInvoice] },
+    { expected: [GENERAL], hasOwn: false, name: 'A, B y C', requests: [invoice] },
+    { expected: [GENERAL], hasOwn: false, name: 'las dos con el mismo: una vez', requests: [invoice, exportInvoice] },
+    { expected: [GENERAL, OWN], hasOwn: true, name: 'las dos: los dos', requests: [exportInvoice, invoice] },
+  ])('$name', async ({ expected, hasOwn, requests }) => {
+    const general = createSelfSignedCertificate(10);
+    const own = createSelfSignedCertificate(12);
+
+    // Los certificados de prueba vencen contando desde hoy, no desde el reloj quieto.
+    vi.setSystemTime(new Date(new X509Certificate(general.pem).validTo).getTime() - 5 * 24 * 60 * MINUTE);
+
+    const ids: string[] = [];
+
+    for (const request of requests) {
+      ids.push((await sent(request())).id);
+    }
+
+    writeConfig({
+      cert: { testing: general.certPath },
+      exportacion: hasOwn ? { cert: { testing: own.certPath }, key: { testing: own.keyPath } } : {},
+      key: { testing: general.keyPath },
+    });
+
+    const { stdout } = await run('pendientes', 'descartar', ...ids, '--confirmar', '--json');
+    const { avisos } = JSON.parse(stdout) as { readonly avisos: readonly string[] };
+
+    expect([...avisos].sort()).toEqual([...expected].sort().map((text) => expect.stringContaining(text) as string));
+  });
+});
+
+describe('se había pedido guardar al receptor como cliente', () => {
+  it.each([
+    { guardarCliente: true, how: /`arcli clientes agregar --dni 12345678 /, name: 'fc', request: invoice },
+    { guardarCliente: 'juana', how: /--dni 12345678 .*--alias juana/, name: 'fc, con alias', request: invoice },
+    {
+      guardarCliente: true,
+      how: /`arcli clientes agregar --nombre .*--pais-destino \d+/,
+      name: 'fe',
+      request: exportInvoice,
+    },
+  ] as const)(
+    '$name: al recuperarlo avisa que no se guardó y cómo agregarlo',
+    async ({ guardarCliente, how, request }) => {
+      const { id } = await sent(request(), { entrada: { guardarCliente } });
+
+      inArca(request());
+
+      const { json } = await discard(id);
+
+      expect(json.resultados).toMatchObject([{ resultado: 'ya-emitido' }]);
+      expect(json.avisos).toEqual([expect.stringMatching(/cliente.* no se guardó/)]);
+      expect(json.avisos[0]).toMatch(how);
+    },
+  );
+
+  it('si se descarta, no', async () => {
+    const { id } = await sent(invoice(), { entrada: { guardarCliente: true } });
+
+    expect((await discard(id)).json.avisos).toEqual([]);
   });
 });
 

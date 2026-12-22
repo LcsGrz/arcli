@@ -60,6 +60,8 @@ interface PendingFinding extends PendingFindingInput {
 
 /** Lo que ARCA no tiene y hace falta para guardar el comprobante emitido y mostrarlo. */
 interface PendingContext {
+  /** E: la fecha del asociado que dio ARCA (`YYYY-MM-DD`), que se imprime. La de la entrada, si se escribió, no se usa. */
+  readonly asociadoFecha?: string;
   readonly clienteId?: string;
   readonly condicionVenta?: string;
   readonly descripcion?: string;

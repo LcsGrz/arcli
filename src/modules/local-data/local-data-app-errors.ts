@@ -53,6 +53,10 @@ function mismatchText(database: AnyLocalDatabaseRef | undefined): string {
 const LOST_PENDINGS_ADVICE =
   'No tiene copias: la próxima vez que emitas se empieza una nueva, vacía. Antes de repetir uno que no se confirmó, revisalo en ARCA con `arcli ultimos`.';
 
+/** Una de otro CUIT o entorno no se reemplaza nunca: mientras esté, al emitir no se guarda nada. */
+const FOREIGN_PENDINGS_ADVICE =
+  'Mientras esté ahí, los comprobantes que emitas no se guardan entre los pendientes. Mové `pendientes.db` a la carpeta del CUIT y el entorno que le corresponden: la de este se crea al emitir. Con `arcli datos` ves la carpeta.';
+
 /**
  * Qué se dice de cada motivo. Al restaurar, `damaged`, `mismatch`, `newer-version` y `unavailable` son de la copia (la
  * base actual se aparta igual, sana o dañada); al mirar, de la base. Con la base, las sugerencias llevan su comando
@@ -84,7 +88,7 @@ function failureText(
     case 'mismatch':
       return {
         message: `${subject} ${mismatchText(database)}${outcome}.`,
-        suggestion: restoring ? otherCopy : backToCopy,
+        suggestion: restoring ? otherCopy : database?.base === 'pendientes' ? FOREIGN_PENDINGS_ADVICE : backToCopy,
       };
     case 'newer-version':
       return {

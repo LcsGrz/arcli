@@ -2,9 +2,9 @@ import type { ExportGateway } from './export.gateway';
 import type {
   ExportCountryCuit,
   ExportCurrency,
-  ExportDisplayInfo,
   ExportIssuedVoucher,
   ExportPrintedNames,
+  ExportSavedDisplay,
   ExportUnit,
   ExportVoucherPayload,
 } from './export.types';
@@ -32,7 +32,7 @@ function usedUnits(
 }
 
 /** Los que se mostraron al emitir, para guardarlos con el comprobante. */
-export function printedNamesOf(display: ExportDisplayInfo, payload: ExportVoucherPayload): ExportPrintedNames {
+export function printedNamesOf(display: ExportSavedDisplay, payload: ExportVoucherPayload): ExportPrintedNames {
   return {
     associatedDate: display.associatedVoucher?.date,
     country: display.countryName,
