@@ -473,7 +473,7 @@ Campo por campo de `CmpReq`. "Obligatorio" es lo que dice el manual: el WSDL mar
 
 Otras reglas de la consulta:
 
-- **Un solo documento del receptor:** `--cuit`, `--cuil` o `--dni`, no dos (propia: `DocTipoReceptor` es uno solo). El DNI, de 6 a 8 dígitos, como al emitir (propia).
+- **Un solo documento del receptor:** `--cuit`, `--cuil` o `--dni`, no dos (propia: `DocTipoReceptor` es uno solo). El DNI, de 6 a 8 dígitos, con o sin guiones, puntos o espacios, como al emitir (propia).
 - **El tope del receptor es "más de", no "desde":** el de $ 10.000.000 justos va sin receptor, a diferencia del de consumidor final al emitir (RG 5700, "o más"). Con `--qr`, solo si el QR está en pesos o no dice la moneda; en otra, lo decide ARCA.
 - **El importe coincide con un margen:** error relativo de hasta 0,01 % o absoluto de hasta $ 1 (obs. 110, §2.8). En homologación, $ 999 contra $ 1000 da A y $ 990, R 110.
 - **Lo que ARCA rechaza de la consulta es error de entrada:** si igual llega, un error de formato (1 a 10) o una observación de un dato de la consulta (101 y 113 a 118) sale `INPUT_VALIDATION_ERROR` con su código y su mensaje, y exit `1`. Una observación de entrada que llega junto con la 100 sale como error de entrada: la consulta estaba mal armada. Las 150 a 153 (`Opcionales`, que ARCLI nunca manda) salen como `ARCA_VOUCHER_CHECK_ERROR`, igual que un error de formato junto con uno de ARCA (500 a 503). El "no constatado" (exit `2`) es solo 100 y 102 a 112: no existe o no coincide.
