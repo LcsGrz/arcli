@@ -1,8 +1,10 @@
 import type { EmitDecisionSource } from '../billing/billing.emit-decision';
 import { ARCA_DOLLAR_CODE } from '../billing/currency-codes';
+import type { EmissionRejection } from '../billing/emission-response';
 import type { EmittedClientSave, SaveClientRequest } from '../clients/client-to-save';
 import type { SavedClientLink } from '../clients/saved-client';
 import type { PdfOutcome } from '../pdf/pdf.types';
+import type { PendingSaveReport } from '../pending/pending-recorder';
 import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
 import type { ExportVoucherKind } from './export.kinds';
@@ -492,6 +494,8 @@ export interface ExportResponseSummary {
   readonly observacion: string | null;
   readonly observaciones: readonly string[];
   readonly raw: unknown;
+  /** Por qué lo rechazó ARCA, para guardarlo. Solo en un rechazo. */
+  readonly rejection?: EmissionRejection;
   readonly resultado: string | null;
   readonly status: 'aprobado' | 'observado' | 'previsualizacion' | 'rechazado';
   readonly suggestions: readonly string[];
@@ -508,6 +512,8 @@ export interface ExportExecutionResult {
   readonly payload: ExportVoucherPayload;
   /** Solo si se intento generar el PDF. */
   readonly pdf?: PdfOutcome;
+  /** Lo que no se pudo hacer en la cola de pendientes con uno que se mandó: solo para avisarlo. */
+  readonly pendingRecord?: PendingSaveReport;
   readonly response: ExportResponseSummary;
   /** El cliente guardado al que se facturó (`--cliente`): `clienteGuardado` en el `--json`, como en A, B y C. */
   readonly savedClient?: SavedClientLink;

@@ -10,12 +10,15 @@ import {
 import { describeSaveClientSkip } from '../clients/client-warnings.presenter';
 import { markSavedClientUse } from '../clients/saved-client-use';
 import type { ArcliConfig } from '../config/config.schemas';
+import { createPendingRecorder, pendingAnswerOf, type PendingSaveReport } from '../pending/pending-recorder';
+import type { PendingStore } from '../pending/pending-store';
 import { recordFromBillingEmission } from '../vouchers/voucher-record.mapping';
 import { createLocalRecorder, type LocalSaveReport, withLocalRecords } from '../vouchers/voucher-record-saving';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
 import { type BatchScope, type EmissionOutcome, emitBatch, notifyEmitted, type OnEmitted } from './billing.batch-run';
 import { shouldEmit } from './billing.emit-decision';
+import { pendingFromBilling } from './billing.pending';
 import type { BillingPreviewItem } from './billing.preview';
 import { clientDataFromBillingInput } from './billing.save-client';
 import type { BillingCommandInput } from './billing.schemas';
@@ -71,6 +74,11 @@ export interface EmitBillingOptions extends EmissionInterruption {
   /** Cada comprobante, apenas ARCA lo responde y antes de seguir con el proximo. Tambien un rechazo. Ver `OnEmitted`. */
   readonly onEmitted?: OnEmitted<BillingExecutionResult>;
   /**
+   * La cola de pendientes: cada comprobante se guarda antes de mandarlo a ARCA y se cierra con lo que conteste. Si no se
+   * puede guardar o cerrar, la emisión no cambia y vuelve en `pendingRecord`. Sin cola, no se guarda.
+   */
+  readonly pending?: PendingStore;
+  /**
    * La base de esta computadora (LIBRO-1): cada comprobante con CAE se guarda apenas ARCA contesta, antes de seguir con
    * el próximo, y lo que pasó vuelve en `localRecord`. Un guardado que falla no cambia la emisión. Sin base, no se guarda.
    */
@@ -98,6 +106,12 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
   });
   const reports = new Map<BillingExecutionResult, LocalSaveReport>();
   const useFailures = new Map<BillingExecutionResult, unknown>();
+  const pendingReports = new Map<BillingExecutionResult, PendingSaveReport>();
+  const pending = options.pending && {
+    answerOf: ({ response, voucherNumber }: BillingExecutionResult) => pendingAnswerOf(response, voucherNumber!),
+    onReport: (result: BillingExecutionResult, report: PendingSaveReport) => pendingReports.set(result, report),
+    recorder: createPendingRecorder(options.pending, options),
+  };
   // Como el guardado del comprobante: afuera de la carrera de `emitBatch` y con Ctrl+C se deja de esperar.
   const saveClient = createClientSaver(
     { clients: options.clients, vouchers: options.records },
@@ -107,14 +121,30 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
   const skips = new Map<BillingExecutionResult, SaveClientSkipReason>();
 
   const outcome = await emitBatch({
-    emit: async (item, _position, beforeSending) => {
+    emit: async (item, _position, beforeSending, saveBeforeSending) => {
       if (item.kind === 'preview') {
         return item.result;
       }
 
-      const { input, preview, warnings } = item;
+      const { index, input, preview, warnings } = item;
 
-      return service.emit({ beforeSending, gateway, input, preview, runtime, warnings });
+      return service.emit({
+        beforeSending,
+        gateway,
+        input,
+        preview,
+        runtime,
+        saveBeforeSending: (request) =>
+          saveBeforeSending(() =>
+            pendingFromBilling({
+              config: runtime.config,
+              input,
+              lote: loteId === undefined ? undefined : { id: loteId, orden: index },
+              request,
+            }),
+          ),
+        warnings,
+      });
     },
     interruption: options,
     isIssued: ({ dryRun, response }) => !dryRun && Boolean(response.cae),
@@ -164,12 +194,13 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
         useFailures.set(result, useFailure);
       }
     },
+    pending,
     scope,
   });
 
   return {
     ...outcome,
-    results: withLocalRecords(outcome.results, reports).map((result, position) => {
+    results: withLocalRecords(outcome.results, reports, pendingReports).map((result, position) => {
       const answered = outcome.results[position]!;
       const failure = useFailures.get(answered);
       const clientSave = clientSaves.get(answered);

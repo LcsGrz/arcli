@@ -2,10 +2,12 @@ import type { EmittedClientSave, SaveClientSkipReason } from '../clients/client-
 import type { SavedClientLink } from '../clients/saved-client';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { PdfOutcome } from '../pdf/pdf.types';
+import type { PendingSaveReport } from '../pending/pending-recorder';
 import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
 import type { BillingAuthorizationAnswer } from './authorization-answer';
 import type { VoucherKindDefinition } from './billing.types';
+import type { EmissionRejection } from './emission-response';
 import type { UnnumberedVoucherRequest, VoucherRequest } from './voucher-request';
 
 /** Quien emite y donde: lo que facturar necesita del perfil de ARCA. */
@@ -42,6 +44,8 @@ export interface BillingResponseSummary {
   readonly observaciones: string[];
   readonly observacion: string | null;
   readonly raw: unknown;
+  /** Por qué lo rechazó ARCA, para guardarlo. Solo en un rechazo. */
+  readonly rejection?: EmissionRejection;
   readonly resultado: string | null;
   readonly suggestions: string[];
   readonly status: 'aprobado' | 'observado' | 'previsualizacion' | 'rechazado';
@@ -60,6 +64,8 @@ export interface BillingExecutionResult {
   readonly payload: UnnumberedVoucherRequest;
   /** Solo si se intento generar el PDF. */
   readonly pdf?: PdfOutcome;
+  /** Lo que no se pudo hacer en la cola de pendientes con uno que se mandó: solo para avisarlo. */
+  readonly pendingRecord?: PendingSaveReport;
   /** Solo para mostrar: ARCA no recibe el nombre del receptor. */
   readonly receiver?: {
     readonly ivaConditionFromPadron: boolean;

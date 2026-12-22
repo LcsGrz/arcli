@@ -45,7 +45,7 @@ El CAE en pantalla o en JSON, y el [PDF](pdf.md) con el QR si lo pediste. Si el 
 
 ## Qué queda en tu computadora
 
-Cada comprobante que sale con CAE queda guardado en esta computadora, con el receptor y los importes. También tus [clientes](clientes.md), si los guardás. Nada de eso se manda a otro lado.
+Cada comprobante que sale con CAE queda guardado en esta computadora, con el receptor y los importes. Antes de enviarlo a ARCA también se guarda, para no perderlo si se corta la luz o internet. También tus [clientes](clientes.md), si los guardás. Nada de eso se manda a otro lado.
 
 - **Dónde:** en `datos/`, dentro de la carpeta de la config. `arcli datos` te dice cuál es y qué hay guardado.
 - **Copias:** una por día, y quedan las últimas 7. Si algo se rompe, `arcli datos restaurar` vuelve a una ([cómo](cli-reference.md#datos-locales)).

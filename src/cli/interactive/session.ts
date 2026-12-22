@@ -25,7 +25,7 @@ import { createBillingGateways } from '../billing-gateways';
 import { formatBillingOutputs } from '../commands/billing.command.output';
 import { recordEmission } from '../emitted-vouchers';
 import { openLocalClients, type SavedClientsAccess, writeSavedClientNotices } from '../local-clients';
-import { batchIdFor, openLocalVoucherRecords } from '../local-records';
+import { batchIdFor, openLocalPendings, openLocalVoucherRecords } from '../local-records';
 import type { GlobalCliOptions } from '../types';
 
 import { waitForArca } from './arca-wait';
@@ -240,6 +240,7 @@ export function billingEmissionClosing(
   const { batch = false, savedClients } = options;
   // La base de clientes que abrió la emisión: sus avisos salen después del resultado (`notices`).
   let clients: ReturnType<typeof openLocalClients> | undefined;
+  const pendings = openLocalPendings(runtime);
 
   return {
     emit: async (item, interruption, onWaiting) => {
@@ -262,6 +263,7 @@ export function billingEmissionClosing(
         onEmitted: (result) => {
           recordEmission(result);
         },
+        pending: pendings.store,
         records: openLocalVoucherRecords(runtime, { onWaiting }),
         runtime,
         scope: batch ? BATCH_OF_ONE : SINGLE,
@@ -286,6 +288,7 @@ export function billingEmissionClosing(
         writeSavedClientUseNotices(results, clients);
       }
     },
+    pendingNotices: pendings.writeNotices,
     generatePdf: (result, { input }, pdf, delivery) =>
       offerPdf(runtime.config, { ...input, pdf }, result, delivery, () => openLocalVoucherRecords(runtime)),
     pdf: options.pdf,

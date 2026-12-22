@@ -4,6 +4,7 @@ import type { Clock } from '../../lib/time/clock';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { LocalDataError } from '../../modules/local-data/local-data-error';
 import type { PendingOutcome, PendingRef, PendingStore, StoredPending } from '../../modules/pending/pending-store';
+import { PENDING_BUSY_TIMEOUT_MS } from '../../modules/pending/pending-times';
 import {
   asRead,
   decideEvent,
@@ -34,7 +35,6 @@ import { loadSqliteDriver, type SqliteConnection, type SqliteDriver } from './sq
 import { readExistingDatabase } from './store-operations';
 import { withWriteRetry, type WriteRetryOptions } from './write-retry';
 
-/** @internal Hasta que lo conecte la emisión (ver index.ts). */
 export interface SqlitePendingStoreOptions {
   readonly clock: Clock;
   readonly cuit: string;
@@ -52,6 +52,12 @@ export interface SqlitePendingStoreOptions {
   readonly onTablesRestored: (tables: readonly string[]) => void;
   /** La base está tomada por otro proceso y se la va a volver a intentar. */
   readonly onWaiting?: () => void;
+  /**
+   * Para la emisión, con el número ya pedido: si la base está tomada espera `PENDING_BUSY_TIMEOUT_MS` en total, y no hasta
+   * `WRITE_RETRY_BUDGET_MS`. Son intentos cortos con pausas que no bloquean el proceso: un Ctrl+C se atiende mientras se
+   * espera. La pausa va siempre después de un intento que falló: entre guardar y volver, ninguna señal se atiende.
+   */
+  readonly responsive?: boolean;
   /** @internal Solo tests: la espera de cada sentencia si la base está tomada, por intento, en ms. */
   readonly busyTimeoutMs?: number;
   /** @internal Solo tests: el reintento con la base tomada, para no esperar los 30 s. */
@@ -64,14 +70,16 @@ export interface SqlitePendingStoreOptions {
  * La cola de pendientes en SQLite, una base por CUIT y entorno. Como los otros stores: cada operación abre, hace lo suyo
  * y cierra. Cada cambio lee y escribe la fila en el mismo `BEGIN IMMEDIATE`, así que de dos procesos que toman el mismo
  * pendiente gana uno. Una base dañada se aparta y se crea vacía al escribir; leerla da `damaged` sin tocarla.
- *
- * @internal Hasta que lo conecte la emisión (ver index.ts).
  */
 export function openSqlitePendingStore(options: SqlitePendingStoreOptions): PendingStore {
   const migrations = [...PENDING_MIGRATIONS, ...(options.extraMigrations ?? [])];
   const spec = (): DatabaseSpec => pendingDatabaseSpec(options, migrations);
   const context = (): MigrationContext => ({ now: options.clock.now().toISOString(), version: options.version });
-  const retry: WriteRetryOptions = { ...options.writeRetry, onRetry: options.onWaiting ?? options.writeRetry?.onRetry };
+  const retry: WriteRetryOptions = {
+    ...options.writeRetry,
+    onRetry: options.onWaiting ?? options.writeRetry?.onRetry,
+    ...(options.responsive ? { budgetMs: PENDING_BUSY_TIMEOUT_MS } : {}),
+  };
 
   const read = <T>(query: (connection: SqliteConnection) => T): Promise<T | undefined> =>
     readExistingDatabase(spec(), context, query, retry);
