@@ -101,6 +101,25 @@ describe('uno nuevo', () => {
   });
 });
 
+it.each(['exento', 'noGravado'])('una E nueva con todo en %s queda solo con el total', async (column) => {
+  const voucher = invoiceC(5, { [column]: 100_000, tipo: 19 });
+
+  expect(await importAll([mine, voucher])).toMatchObject({ nuevos: 1 });
+
+  const saved = base();
+
+  expect(saved?.comprobantes?.find(({ cae }) => cae === voucher.cae)).toMatchObject({
+    detalle_completo: 0,
+    exento_centavos: null,
+    iva_centavos: null,
+    neto_centavos: null,
+    no_gravado_centavos: null,
+    total_centavos: 100_000,
+    tributos_centavos: null,
+  });
+  expect(saved?.alicuotas_iva?.filter(({ cae }) => cae === voucher.cae)).toEqual([]);
+});
+
 describe('uno que ya estaba', () => {
   it('se llena lo que tenía vacío, y nada más', async () => {
     const mineToo = invoiceC(2);

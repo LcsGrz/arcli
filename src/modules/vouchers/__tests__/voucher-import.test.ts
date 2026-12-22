@@ -183,6 +183,28 @@ describe('si la suma no da el total, los importes parciales no se guardan', () =
   });
 });
 
+describe('de una E se guarda solo el total', () => {
+  it.each(
+    [19, 20, 21].flatMap((tipo) => [
+      [tipo, 'exento', { exento: 169_210 }] as const,
+      [tipo, 'no gravado', { noGravado: 169_210 }] as const,
+      [tipo, 'gravado', { alicuotas: { '0%': { neto: 169_210 } }, neto: 169_210 }] as const,
+    ]),
+  )('tipo %i, con todo en %s', async (tipo, _column, amounts) => {
+    const record = await recordOf({ ...invoiceC, ...amounts, tipo });
+
+    expect(record.totalCentavos).toBe(169_210);
+    expect([
+      record.netoCentavos,
+      record.ivaCentavos,
+      record.exentoCentavos,
+      record.noGravadoCentavos,
+      record.tributosCentavos,
+      record.alicuotasIva,
+    ]).toEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
+  });
+});
+
 describe('el documento del receptor', () => {
   it.each([
     ['con letras', { 'Nro. Doc. Receptor': 'AB-123' }],

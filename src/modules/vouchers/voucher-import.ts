@@ -132,10 +132,15 @@ function aliquotsOf(cells: DetailCells): VoucherRecord['alicuotasIva'] {
 }
 
 /**
- * Los importes, solo si suman el total: si no, falta alguno y no se sabe cuál. En una B, C o E, el neto y el IVA los dos
- * en 0 no son un dato: el archivo no los informa.
+ * Los importes, solo si suman el total: si no, falta alguno y no se sabe cuál. En una B o C, el neto y el IVA los dos en
+ * 0 no son un dato: el archivo no los informa. De una E, ninguno: su total no se discrimina, y uno guardado se sumaría
+ * otra vez en el Libro IVA.
  */
 function amountsOf(cells: DetailCells & RequiredCells) {
+  if (isExportVoucherType(cells['Tipo de Comprobante'])) {
+    return {};
+  }
+
   const base = { ivaCentavos: cells['Total IVA'], netoCentavos: cells['Imp. Neto Gravado Total'] };
   const others = {
     exentoCentavos: cells['Imp. Op. Exentas'],
