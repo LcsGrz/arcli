@@ -186,7 +186,8 @@ describe('repetir una venta que se cortó y que ARCA autorizó', () => {
 
   // Tests primero: pasa a it() al implementarlo.
   it.fails('con Ctrl+C mientras se la consulta no se manda nada', async () => {
-    await cutSale(FC);
+    // Con el número libre: si no la frena la señal, sale.
+    await cutSale(FC, { arrives: false });
     arca().respond((operation) => {
       if (operation === 'FECompConsultar') {
         process.emit('SIGINT', 'SIGINT');
@@ -197,8 +198,8 @@ describe('repetir una venta que se cortó y que ARCA autorizó', () => {
 
     const { code } = await emit(FC);
 
-    expect(authorizedNumbers()).toEqual([NEXT]);
-    expect(code).toBe(1);
+    expect(authorizedNumbers()).toEqual([]);
+    expect(code).toBe(130);
   });
 });
 

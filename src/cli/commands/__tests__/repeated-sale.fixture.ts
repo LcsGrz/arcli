@@ -1,4 +1,4 @@
-import { beforeEach, expect } from 'vitest';
+import { beforeEach, expect, vi } from 'vitest';
 
 import { VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
 import type { VoucherRequest } from '../../../modules/billing/voucher-request';
@@ -94,6 +94,8 @@ export async function cutSale(
   const { codigo, detalles, error } = errorOf(await emit(args));
 
   arca().respond(() => undefined);
+  // La que se corte después es más nueva: la cola las da por antigüedad.
+  vi.setSystemTime(Date.now() + 1000);
   expect(codigo, error).toBe('EMISSION_UNCERTAIN');
   expect(ledger.authorizations.length - authorized, 'lo que autorizó ARCA de la cortada').toBe(arrives ? 1 : 0);
 
