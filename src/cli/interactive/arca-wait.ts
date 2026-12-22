@@ -63,10 +63,11 @@ export function waitForArca<T>(
 
 /**
  * Espera algo de esta computadora que ya está en curso y no se corta (lo que sigue guardándose al cerrar el asistente),
- * con un spinner que arranca solo si tarda. No es una espera a ARCA: Ctrl+C no se ataja y corta ARCLI como siempre.
+ * con un spinner que arranca solo si tarda (`setText` le cambia el texto). No es una espera a ARCA: Ctrl+C no se ataja
+ * y corta ARCLI como siempre.
  */
-export function waitForLocalSaves<T>(text: string, run: () => Promise<T>): Promise<T> {
-  return withPendingSpinner(text, () => run());
+export function waitForLocalSaves<T>(text: string, run: (setText: (text: string) => void) => Promise<T>): Promise<T> {
+  return withPendingSpinner(text, run);
 }
 
 /**

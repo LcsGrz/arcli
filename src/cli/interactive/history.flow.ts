@@ -1,3 +1,5 @@
+import { Separator } from '@inquirer/core';
+
 import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
 import { VOUCHER_KIND_MAP, VOUCHER_SHORTCUTS } from '../../modules/billing/voucher-kind-map';
 import { formatVoucherLabel } from '../../modules/billing/voucher-names';
@@ -7,15 +9,35 @@ import { voucherKindKeywords } from '../../modules/interactive/choices';
 import { BACK } from '../../modules/interactive/wizard';
 import { formatVoucherDetailAsText, savedLegend } from '../../modules/vouchers/voucher-history.presenter';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
-import { writeTerminalOutput } from '../../ui';
+import { uiSymbol, writeTerminalOutput } from '../../ui';
 import { type ExportCountryNames, readExportCountryNames } from '../export-country-names';
 
 import { waitForArca } from './arca-wait';
+import { runImportVouchersFlow } from './import-vouchers.flow';
 import { pickExportVoucher, pickInvoice } from './invoice-picker';
 import { offerIssuedExportPdf, offerIssuedPdf } from './issued-pdf.flow';
+import { markIfNew } from './new-mark';
 import { requirePointOfSale } from './point-of-sale';
-import { chooseStep } from './prompts';
+import { type Choice, chooseStep } from './prompts';
 import type { InteractiveSession } from './session';
+
+const IMPORT = 'importar';
+
+/** Solo en producción: lo de Mis Comprobantes es de ahí. */
+function importChoices(): Array<Choice<typeof IMPORT> | Separator> {
+  return [
+    markIfNew(
+      {
+        description: 'Sumá lo que emitiste por fuera de ARCLI, desde el CSV de Mis Comprobantes',
+        name: `+ Importar de ARCA${uiSymbol('ellipsis')}`,
+        short: 'Importar de ARCA',
+        value: IMPORT,
+      },
+      'importar-comprobantes',
+    ),
+    new Separator(),
+  ];
+}
 
 const COUNTRIES_TEXT = 'Consultando los países de WSFEX...';
 
@@ -85,16 +107,21 @@ async function browseExportVouchers(
  * bloqueados y los de baja: sirve para buscar comprobantes viejos); Esc ahi vuelve al tipo.
  */
 export async function runHistoryFlow(baseSession: InteractiveSession): Promise<void> {
-  let selected: HistoryVoucherKind | undefined;
+  const imports = baseSession.runtime.environment === 'produccion' ? importChoices() : [];
+  // Con "Importar de ARCA" arriba, lo marcado al abrir sigue siendo el primer tipo.
+  let selected: HistoryVoucherKind | undefined = imports.length > 0 ? HISTORY_VOUCHER_KINDS[0] : undefined;
 
   for (;;) {
-    const answer = await chooseStep(
+    const answer = await chooseStep<HistoryVoucherKind | typeof IMPORT>(
       '¿Qué comprobantes querés consultar?',
-      HISTORY_VOUCHER_KINDS.map((option) => ({
-        keywords: voucherKindKeywords(option.kind),
-        name: option.kind.displayName,
-        value: option,
-      })),
+      [
+        ...imports,
+        ...HISTORY_VOUCHER_KINDS.map((option) => ({
+          keywords: voucherKindKeywords(option.kind),
+          name: option.kind.displayName,
+          value: option,
+        })),
+      ],
       selected,
       undefined,
       { filter: true },
@@ -102,6 +129,11 @@ export async function runHistoryFlow(baseSession: InteractiveSession): Promise<v
 
     if (answer === BACK) {
       return;
+    }
+
+    if (answer === IMPORT) {
+      await runImportVouchersFlow(baseSession);
+      continue;
     }
 
     selected = answer;

@@ -1,6 +1,5 @@
 import { AppError, InputValidationError } from '../lib/errors/app-error';
 import { describeFileError } from '../lib/files/file-error';
-import { normalizeDroppedPath } from '../lib/paths/dropped-path';
 import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
 import { readIssuedVouchersFile } from '../modules/vouchers/voucher-import';
 import { checkFileOwner, type FileOwner, type OwnerArca } from '../modules/vouchers/voucher-import.owner';
@@ -26,9 +25,8 @@ import { openLocalVoucherRecords } from './local-records';
 
 export const OWNER_CHECK_TEXT = 'Comprobando en ARCA de quién es el archivo...';
 
-export function readImportFile(file: string): ReturnType<typeof readIssuedVouchersFile> {
-  const path = normalizeDroppedPath(file, process.platform);
-
+/** `path`, ya sin las comillas ni los escapes de lo arrastrado. */
+export function readImportFile(path: string): ReturnType<typeof readIssuedVouchersFile> {
   try {
     return readIssuedVouchersFile(nodeLocalFiles.readBytes(path));
   } catch (error) {
@@ -39,6 +37,8 @@ export function readImportFile(file: string): ReturnType<typeof readIssuedVouche
 }
 
 export interface ImportPorts {
+  /** Lo que se sugiere sin mandar a escribir comandos. */
+  readonly assistant?: boolean;
   /** Espera la consulta a ARCA de quién es el archivo. */
   readonly checkingOwner: (check: () => Promise<FileOwner>) => Promise<FileOwner>;
   /** La base está tomada por otro ARCLI: para cambiar el texto del spinner. */
@@ -91,7 +91,7 @@ export async function planImport(
     : await ports.checkingOwner(() => checkFileOwner(comparable, ports.openArca));
 
   if (owner.kind === 'ajeno') {
-    throw foreignFileError(owner, cuit);
+    throw foreignFileError(owner, cuit, ports.assistant);
   }
 
   // Los comandos sugeridos llevan el entorno solo si no es el de la config.

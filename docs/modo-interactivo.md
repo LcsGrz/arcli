@@ -363,7 +363,7 @@ Lo que el CLI consulta con `ultimos`, `consultar`, `comprobantes`, `padron`, `co
 
 | Opción                            | Qué hace                                                                                                                                                                                                                |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Mis comprobantes                  | Los últimos emitidos de cada tipo, o uno por número ([abajo](#mis-comprobantes))                                                                                                                                        |
+| Mis comprobantes                  | Los últimos emitidos de cada tipo, uno por número ([abajo](#mis-comprobantes)) o, en producción, [importar de ARCA](#importar-de-arca)                                                                                  |
 | Comprobantes de un período        | Los de un día, una semana, un mes, un año o entre dos fechas, con su total ([abajo](#comprobantes-de-un-período))                                                                                                       |
 | Libro IVA                         | Los dos archivos de ventas del Libro IVA Digital de un mes, como `arcli libro-iva` ([abajo](#libro-iva))                                                                                                                |
 | Datos de un CUIT                  | Pide el CUIT y muestra lo mismo que `arcli padron`. Después ofrece **Emitir una factura a este CUIT** y **Guardarlo como cliente** (o **Ver el cliente**, si ya está)                                                   |
@@ -452,6 +452,14 @@ Al elegir uno se muestra lo mismo que `arcli consultar`: CAE, vencimiento, impor
 
 En uno con CAE, debajo del detalle pregunta **¿Generamos el PDF del comprobante?**, con **No** marcado: con Enter seguís en la lista. Si elegís **Sí, generar el PDF**, usa lo guardado al emitir y pregunta solo lo que falta, como al emitir (descripción, nombre y domicilio del receptor, condición de venta y tus datos de emisor). Lo que contestás del comprobante va solo a ese PDF; tus datos de emisor quedan guardados en la config. En la `E`, que ya lleva esos datos, pregunta solo tus datos de emisor que falten y, si ARCA puede haberles cambiado letras (vienen con `¿`), el nombre y el domicilio del cliente y la descripción, cuando hay un solo ítem. Antes dice por qué, y Enter deja lo que está. Lo que falta o puede seguir cambiado sale en un aviso, en todos los tipos. Es lo mismo que `arcli pdf generar`. Si no se puede leer lo guardado al emitir, un aviso lo dice antes de preguntar. En uno que otro sistema emitió con otros tributos o con CAEA no pregunta: una línea dice por qué. Ver [PDF de un comprobante ya emitido](pdf.md#pdf-de-un-comprobante-ya-emitido).
 
+#### Importar de ARCA
+
+En producción, arriba de los tipos está **+ Importar de ARCA…**, que hace lo mismo que [`arcli comprobantes importar`](cli-reference.md#importar-comprobantes-de-arca): suma a esta computadora lo que emitiste por fuera de ARCLI. En testing no aparece, porque esos comprobantes son de producción. No emite nada.
+
+Explica cómo bajar el CSV de Mis Comprobantes, con el link a la [guía](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca), y pide el archivo como **Cargar un archivo**: se recorren las carpetas, se arrastra a la terminal o se escribe la ruta. Si no sirve (un ZIP, un Excel, el de recibidos, uno vacío, otro CSV o el de otro CUIT), dice por qué y elegís otro.
+
+Antes de guardar muestra cuántos son nuevos, cuántos se completan, cuáles ya estaban y cuáles no se importan, con el período y los avisos, y pregunta **¿Los importamos?**, con **No, dejarlo** marcado. **No**, `Esc` y `Ctrl+C` no guardan nada. Sin nada nuevo, lo dice y no pregunta. Después queda el resultado, con los que no entraron y por qué, y el comando equivalente hasta **← Volver a Mis comprobantes**.
+
 #### Lo guardado en esta computadora
 
 Como `arcli ultimos` y `arcli consultar` ([Consultas](consultas.md#comprobantes-emitidos)), en producción la lista sale primero de lo guardado en esta computadora (ver [Datos locales](configuration.md#datos-locales)): a ARCA se le pide siempre el último número y, de la lista, solo los que no están guardados. Lo mismo con **Cargar más…** e **Ingresar el número a mano…**. Lo que trae de ARCA se guarda. Si guardó alguno que no estaba, debajo de la lista dice cuántos, sumando cada tanda que trajo ("3 traídos de ARCA y guardados en esta computadora"); si todo salió de lo guardado, no. El detalle de uno guardado lleva al pie "Guardado en esta computadora el 18/11/2026". Es el mismo selector de "Repetir" y de las notas, que también toman lo guardado, sin la leyenda; las notas `E`, no: su asociado sale siempre de ARCA y de lo guardado se toman solo los textos ([Textos de la E](#textos-de-la-e)).
@@ -530,7 +538,6 @@ Si la agenda no se puede leer (dañada, tomada por otro ARCLI), lo avisa con có
 
 - La factura E desde un archivo: sigue siendo `arcli fe --cargar` con su JSON.
 - Revisar sin emitir: sigue siendo `--revisar`; en el asistente, la vista previa ya valida cada comprobante antes de preguntar.
-- El CSV de emitidos de ARCA se importa solo con el comando: [`arcli comprobantes importar`](cli-reference.md#importar-comprobantes-de-arca).
 - Monedas que ARCA publica solo con un código numérico (`002`, dólar libre, y `049`, oro): van con `--moneda` en el CLI.
 
 ## Ver también

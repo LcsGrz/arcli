@@ -1,3 +1,5 @@
+import { formatShellCommand } from '../../lib/shell/shell-argument';
+
 import { voucherShortcutByArcaType } from './voucher-fetch-command';
 import type { ImportableRow, NotImportedRow, readIssuedVouchers } from './voucher-import';
 import { type ImportOutcome, repeatedCodes } from './voucher-import.plan';
@@ -94,6 +96,17 @@ export const notImportedCommand = (
   commandEnvironment?: 'produccion',
 ): string | undefined =>
   voucher && motivo !== 'codigo-repetido' ? fetchVoucherCommand(voucher, commandEnvironment) : undefined;
+
+/** El comando que importa ese archivo, para el comando equivalente del asistente. */
+export const importVouchersCommand = (
+  file: string,
+  commandEnvironment: 'produccion' | undefined,
+  platform: NodeJS.Platform,
+): string =>
+  formatShellCommand(
+    ['arcli', 'comprobantes', 'importar', file, ...(commandEnvironment ? [`--${commandEnvironment}`] : [])],
+    platform,
+  );
 
 /** El `--json` de `comprobantes importar`. `avisos`, los que también van en texto. */
 export function serializeImport(

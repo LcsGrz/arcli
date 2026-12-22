@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 
 import { InputValidationError } from '../../lib/errors/app-error';
+import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
 import { resolveCuit } from '../../modules/config/arca-profile';
 import { describeLocalLookup } from '../../modules/local-data/local-save.presenter';
 import type { OwnerArca } from '../../modules/vouchers/voucher-import.owner';
@@ -103,7 +104,7 @@ async function importVouchers(file: string, confirmed: boolean, command: Command
   }
 
   const cuit = resolveCuit(config);
-  const rows = readImportFile(file);
+  const rows = readImportFile(normalizeDroppedPath(file, process.platform));
   const waiting = waitingSpinner(runtime);
   const { hasChanges, planned, preview, save } = await planImport(runtime, cuit, rows, {
     checkingOwner: (check) => queryWithSpinner(json ? null : OWNER_CHECK_TEXT, check),

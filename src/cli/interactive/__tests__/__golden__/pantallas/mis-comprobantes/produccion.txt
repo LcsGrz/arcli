@@ -1,6 +1,8 @@
 ? [lista] ¿Qué comprobantes querés consultar?
-  arranca en: (ninguna)
-  · Factura A
+  arranca en: Factura A
+  · + Importar de ARCA… (nuevo) — Sumá lo que emitiste por fuera de ARCLI, desde el CSV de Mis Comprobantes
+    --- ──────────────
+  > Factura A
   · Factura B
   · Factura C
   · Nota de crédito A

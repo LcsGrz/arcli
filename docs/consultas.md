@@ -51,6 +51,8 @@ Para tener en esta computadora también lo que no hiciste con ARCLI:
 arcli comprobantes importar emitidos.csv
 ```
 
+Sin escribir comandos: en el asistente (`arcli`), **Consultas > Mis comprobantes > + Importar de ARCA…** hace lo mismo y te deja elegir el archivo ([detalle](modo-interactivo.md#importar-de-arca)).
+
 Antes de guardar muestra cuántos son nuevos, cuántos se completan, cuáles ya estaban y cuáles no se importan, y pregunta. Son comprobantes de producción: si tu config está en testing, sumá `--produccion`.
 
 **Lo que ya tenés guardado no cambia.** Solo se llena lo que faltaba, y podés importar el mismo archivo dos veces. Si un número ya está con otro CAE, queda como está y te lo dice.
