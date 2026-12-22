@@ -161,6 +161,11 @@ function humanizeZodIssue(issue: ZodInputIssue, label: string): string {
   }
 
   if (issue.code === 'invalid_value') {
+    // La alicuota de un comprobante trae su mensaje, con los nombres que se aceptan (`billingIvaRateSchema`).
+    if (/^(?:ivaRate|ivaRateAmounts\.\d+\.rate)$/.test(formatZodIssuePath(issue.path))) {
+      return issue.message;
+    }
+
     const allowedValues = issue.values.map((value) => String(value)).join(', ');
     const problem = issue.path.length === 0 ? 'no está entre los soportados' : 'tiene un valor no soportado';
 

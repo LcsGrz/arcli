@@ -67,24 +67,23 @@ export const IVA_RATE_ALIASES: Readonly<Record<string, (typeof IVA_RATE_VALUES)[
 
 export const IVA_RATE_HINT = 'general (21), reducida (10.5), incrementada (27), cero (0), 5 o 2.5';
 
-/** Acepta el alias o el numero: "reducida", "10,5", "10.5" o "10.5%". */
+/** Acepta el alias o el numero: "reducida", "10,5", "10.5" o "10.5%". Otro valor queda como se escribio, para el error. */
 function normalizeIvaRateInput(value: unknown): unknown {
-  if (typeof value === 'number') {
-    return String(value);
-  }
-
-  if (typeof value !== 'string') {
+  if (typeof value !== 'number' && typeof value !== 'string') {
     return value;
   }
 
-  const normalized = value.trim().toLowerCase();
+  const normalized = String(value).trim().toLowerCase();
+  const rate = IVA_RATE_ALIASES[normalized] ?? normalized.replace(',', '.').replace(/%$/, '');
 
-  return IVA_RATE_ALIASES[normalized] ?? normalized.replace(',', '.').replace(/%$/, '');
+  return IVA_RATE_VALUES.find((known) => known === rate) ?? value;
 }
 
 export const billingIvaRateSchema = z.preprocess(
   normalizeIvaRateInput,
-  z.enum(IVA_RATE_VALUES, { message: `La alícuota debe ser ${IVA_RATE_HINT}.` }),
+  z.enum(IVA_RATE_VALUES, {
+    error: (issue) => `La alícuota "${String(issue.input)}" no es válida. Usá ${IVA_RATE_HINT}.`,
+  }),
 );
 
 /**

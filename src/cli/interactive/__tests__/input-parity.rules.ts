@@ -521,10 +521,6 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
       },
       jsonText: true,
       rows: [22, -21, '', 'abc', '21,0'].map((value) => ({
-        hoy: {
-          flag: 'Alícuota de IVA tiene un valor no soportado. Valores válidos: 0, 5, 21, 27, 2.5, 10.5.',
-          json: 'Alícuota de IVA tiene un valor no soportado. Valores válidos: 0, 5, 21, 27, 2.5, 10.5.',
-        },
         motivo: IVA_RATES,
         value,
       })),
