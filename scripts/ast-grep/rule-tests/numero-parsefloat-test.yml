@@ -1,0 +1,9 @@
+id: numero-parsefloat
+valid:
+  - Number(value);
+  - Number.parseInt(value, 10);
+  - const message = 'parseFloat(value)';
+invalid:
+  - parseFloat(value);
+  - Number.parseFloat(value);
+  - values.map(parseFloat);

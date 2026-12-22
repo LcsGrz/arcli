@@ -3,7 +3,7 @@ import { setTimeout } from 'node:timers/promises';
 import { WRITE_RETRY_BUDGET_MS, WRITE_RETRY_PAUSE_MS } from '../../lib/time/times';
 import { LocalDataError } from '../../modules/local-data/local-data-error';
 
-import { isSqliteDatabaseMoved } from './sqlite-errors';
+import { isSqliteDatabaseMoved, isSqliteOpenedReadOnly } from './sqlite-errors';
 
 /**
  * Cuántas veces se corre la unidad si cada vez encuentra la base movida por otro (ARQ-37): las mismas que se vuelve a
@@ -47,6 +47,10 @@ export interface WriteRetryOptions {
  * que esta tenía abierta) también se vuelve a correr, enseguida y sin contar el presupuesto, hasta `MOVED_ATTEMPTS`
  * veces en total: el intento siguiente abre la que quedó (ARQ-37). Después sale como vino: `read-only`, o `unavailable`
  * con el 6922 (SQLITE_IOERR_VNODE) del SQLite de Apple, que usa bun en macOS.
+ *
+ * Una que se abrió en solo lectura (`isSqliteOpenedReadOnly`) también, las mismas veces y con la pausa: si otro la tenía
+ * agarrada un instante, la vuelta siguiente la abre bien; si es un permiso, sale el mismo `read-only` después de dos
+ * pausas.
  */
 export async function withWriteRetry<T>(
   unit: () => Promise<T> | T,
@@ -64,12 +68,20 @@ export async function withWriteRetry<T>(
 
   const started = now();
   let moved = 0;
+  let openedReadOnly = 0;
+  const wait = () =>
+    pause(Math.round(WRITE_RETRY_PAUSE_MS.min + random() * (WRITE_RETRY_PAUSE_MS.max - WRITE_RETRY_PAUSE_MS.min)));
 
   for (;;) {
     try {
       return await unit();
     } catch (error) {
       if (isSqliteDatabaseMoved(error) && (moved += 1) < MOVED_ATTEMPTS) {
+        continue;
+      }
+
+      if (isSqliteOpenedReadOnly(error) && (openedReadOnly += 1) < MOVED_ATTEMPTS) {
+        await wait();
         continue;
       }
 
@@ -84,8 +96,6 @@ export async function withWriteRetry<T>(
       // Es un aviso: no cambia el reintento.
     }
 
-    await pause(
-      Math.round(WRITE_RETRY_PAUSE_MS.min + random() * (WRITE_RETRY_PAUSE_MS.max - WRITE_RETRY_PAUSE_MS.min)),
-    );
+    await wait();
   }
 }

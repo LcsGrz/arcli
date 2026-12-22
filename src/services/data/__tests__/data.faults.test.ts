@@ -114,22 +114,47 @@ describe('una copia diaria que falla a la mitad no deja nada suelto (ARQ-12 PR 4
   });
 
   // Reservar el nombre de la copia falla por otra cosa que "ya está": sale (no se queda probando nombres).
-  it('si reservar el nombre falla sin permiso, save lo dice y no queda nada', async () => {
+  it.each(['EACCES', 'EPERM'])(
+    'si reservar el nombre falla siempre con %s, save lo dice y no queda nada',
+    async (code) => {
+      const dataDirectory = temporaryDataDirectory();
+
+      vi.mocked(fs.openSync).mockImplementation(((path: fs.PathLike, flags?: fs.OpenMode, mode?: fs.Mode) => {
+        if (flags === 'wx' && /^comprobantes-.*\.db$/.test(basename(String(path)))) {
+          throw Object.assign(new Error('permission denied, open'), { code });
+        }
+
+        return actualFs.openSync(path, flags ?? 'r', mode);
+      }) as typeof fs.openSync);
+
+      await expect(openStore(dataDirectory, { backups: ON }).save(NEXT)).resolves.toEqual({
+        backupFailed: { reason: 'read-only' },
+        kind: 'saved',
+      });
+      expect(backupNames(dataDirectory)).toEqual([]);
+    },
+  );
+
+  // En Windows, el nombre de una copia que otro proceso está borrando da EPERM, no EEXIST (CI del 15/12: uno de 8
+  // procesos que migraban a la vez no pudo copiar la base y no migró).
+  it('si otro proceso está borrando una copia con ese nombre, usa el siguiente', async () => {
     const dataDirectory = temporaryDataDirectory();
+    let beingDeleted: string | undefined;
 
     vi.mocked(fs.openSync).mockImplementation(((path: fs.PathLike, flags?: fs.OpenMode, mode?: fs.Mode) => {
       if (flags === 'wx' && /^comprobantes-.*\.db$/.test(basename(String(path)))) {
-        throw Object.assign(new Error('permission denied, open'), { code: 'EACCES' });
+        beingDeleted ??= String(path);
+
+        if (path === beingDeleted) {
+          throw Object.assign(new Error('operation not permitted, open'), { code: 'EPERM' });
+        }
       }
 
       return actualFs.openSync(path, flags ?? 'r', mode);
     }) as typeof fs.openSync);
 
-    await expect(openStore(dataDirectory, { backups: ON }).save(NEXT)).resolves.toEqual({
-      backupFailed: { reason: 'read-only' },
-      kind: 'saved',
-    });
-    expect(backupNames(dataDirectory)).toEqual([]);
+    await expect(openStore(dataDirectory, { backups: ON }).save(NEXT)).resolves.toEqual({ kind: 'saved' });
+    expect(backupNames(dataDirectory)).toEqual([basename(beingDeleted ?? '').replace(/\.db$/, '-2.db')]);
   });
 
   it('si el rename a la reserva falla, la reserva vacía se saca', async () => {

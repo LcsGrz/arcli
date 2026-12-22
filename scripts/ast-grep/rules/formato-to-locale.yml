@@ -1,0 +1,10 @@
+id: formato-to-locale
+language: typescript
+severity: error
+message: toLocale*String cambia según la máquina y se aparta de los formatos de ARCLI. Usá los formatos de src/lib/numbers o src/lib/dates.
+rule:
+  any:
+    - pattern: $VALUE.toLocaleString
+    - pattern: $VALUE.toLocaleDateString
+    - pattern: $VALUE.toLocaleTimeString
+ignores: ["**/__tests__/**", "**/testing/**", "**/*.test.ts"]

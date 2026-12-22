@@ -29,7 +29,7 @@ El alcance de comprobantes es Factura, Nota de Crédito y Nota de Débito A, B y
 2. Hacé cambios chicos y fáciles de revisar.
 3. Agregá o ajustá tests cuando cambie el comportamiento.
 4. Actualizá la documentación que corresponda (ver abajo).
-5. Abrí el PR contra `dev`: GitHub propone `main` porque es la rama default, así que cambiá la base. La plantilla trae el checklist.
+5. Abrí el PR contra `dev`: GitHub propone `main` porque es la rama default, así que cambiá la base. La plantilla trae el checklist. Si todavía está a medias, abrilo en borrador: el CI corre solo lo rápido, y al pasarlo a listo corre todo (ver [Trabajar en borrador](docs/development.md#trabajar-en-borrador)).
 
 ## Convenciones
 
@@ -69,7 +69,7 @@ Si el cambio le afecta a quien usa el CLI, sumá una entrada en "Sin publicar" d
 ## Checklist del PR
 
 - [ ] `bun run typecheck`
-- [ ] `bun run lint`
+- [ ] `bun run lint` (incluye las reglas de ast-grep, `lint:ast-grep`; para buscar código repetido entre `billing`, `export` y `pending`, `bun run lint:ast-grep:reporte`, que no bloquea: [ast-grep](docs/development.md#ast-grep))
 - [ ] `bun run test`
 - [ ] `bun run build` y `bun run pack:check` (o `bun run open-source:check`, que corre lo mismo que el CI)
 - [ ] Documentación y `CHANGELOG.md` al día
