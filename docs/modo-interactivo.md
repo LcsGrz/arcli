@@ -513,7 +513,7 @@ Si la agenda no se puede leer (dañada, tomada por otro ARCLI), lo avisa con có
 
 - La factura E desde un archivo: sigue siendo `arcli fe --cargar` con su JSON.
 - Revisar sin emitir: sigue siendo `--revisar`; en el asistente, la vista previa ya valida cada comprobante antes de preguntar.
-- Los comprobantes pendientes se ven y se descartan solo con comandos: [`arcli pendientes`](cli-reference.md#comprobantes-pendientes).
+- Los comprobantes pendientes se ven, se reintentan y se descartan solo con comandos: [`arcli pendientes`](cli-reference.md#comprobantes-pendientes).
 - Monedas que ARCA publica solo con un código numérico (`002`, dólar libre, y `049`, oro): van con `--moneda` en el CLI.
 
 ## Ver también
