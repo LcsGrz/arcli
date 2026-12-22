@@ -579,7 +579,7 @@ describe('ARCA no contestó claro: se consulta el número antes de mostrar nada'
 
       expect(plain(stderr)).toMatch(/otro comprobante/i);
       expect(plain(stderr)).not.toContain(rows()[0]?.id);
-      expect(plain(stderr)).not.toMatch(/pendiente/i);
+      expect(plain(stderr)).not.toMatch(/pendiente:/i);
     });
 
     it('número libre: vuelve a mirar y, si sigue libre, no se sabe', async () => {
@@ -721,5 +721,76 @@ describe('ARCA no contestó claro: se consulta el número antes de mostrar nada'
       expect(sent).toHaveLength(2);
       expect(events.at(-1)).toBe('fin: exit 1');
     });
+  });
+});
+
+describe('sin confirmar, en texto: dónde quedó', () => {
+  const EMISSIONS = [
+    ['fc', (options: RunOptions) => runBilling([...FC, '--emitir'], options)],
+    ['fe', (options: RunOptions) => runExport([...FE, '--emitir'], options)],
+    ['un lote', (options: RunOptions) => runBilling(['--cargar', batch(3), '--emitir'], options)],
+  ] as const;
+  const COMMAND = /arcli pendientes\b/;
+
+  // Tests primero: pasa a it() al implementarlo.
+  it.fails.each(EMISSIONS)('%s: el error menciona `arcli pendientes`, y el --json sigue igual', async (_name, run) => {
+    const text = await run({ arca: ['incierta'] });
+
+    expect(plain(text.stderr)).toMatch(COMMAND);
+    expect(states()).toEqual(['sin-confirmar']);
+
+    // La `sugerencia` de hoy, entera, en los archivos dorados de json-golden.test.ts.
+    expect((await run({ arca: ['incierta'], json: true })).stderr).not.toMatch(COMMAND);
+  });
+
+  // Tests primero: pasa a it() al implementarlo.
+  it.fails.each(EMISSIONS)(
+    '%s: si tampoco se pudo guardar en la cola, lo dice y no manda a buscarlo ahí',
+    async (_name, run) => {
+      data.pending = ({ clock }) =>
+        observedPendingStore(clock, {
+          beforeCreate: () => {
+            throw new LocalDataError('disk-full', 'base falsa: disk-full');
+          },
+        });
+
+      const text = plain((await run({ arca: ['incierta'] })).stderr);
+
+      expect(text).toMatch(/no (se pudo guardar|quedó guardado|quedó) [^.]*pendientes/i);
+      expect(text).not.toMatch(COMMAND);
+
+      const { detalles } = JSON.parse((await run({ arca: ['incierta'], json: true })).stderr) as {
+        readonly detalles: object;
+      };
+
+      expect(detalles).not.toHaveProperty('pendiente');
+    },
+  );
+
+  // Tests primero: pasa a it() al implementarlo.
+  it.fails('si se pudo guardar recién después del corte, queda en la cola y el error la menciona', async () => {
+    const { openSqlitePendingStore } =
+      await vi.importActual<typeof import('../../../services/data')>('../../../services/data');
+    let attempts = 0;
+
+    data.pending = (options) => {
+      const store = openSqlitePendingStore(options);
+
+      return {
+        ...store,
+        create: (pending) => {
+          attempts += 1;
+
+          return attempts === 1
+            ? Promise.reject(new LocalDataError('locked', 'base falsa: locked'))
+            : store.create(pending);
+        },
+      };
+    };
+
+    const { stderr } = await runBilling([...FC, '--emitir'], { arca: ['incierta'] });
+
+    expect(states()).toEqual(['sin-confirmar']);
+    expect(plain(stderr)).toMatch(COMMAND);
   });
 });

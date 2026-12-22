@@ -1,0 +1,78 @@
+$ arcli pendientes --json
+exit: 0
+--- stdout ---
+{
+  "entorno": "testing",
+  "pendientes": [
+    {
+      "id": "<id-1>",
+      "estado": "sin-confirmar",
+      "motivo": null,
+      "tipoArca": 11,
+      "puntoVenta": 2,
+      "numero": 41,
+      "idSolicitud": null,
+      "fecha": "2026-11-18",
+      "receptor": "12345678",
+      "total": 1234.35,
+      "moneda": "PES",
+      "creadoEl": "2026-11-18T14:39:56.000Z",
+      "error": {
+        "codigo": null,
+        "texto": "socket hang up"
+      }
+    },
+    {
+      "id": "<id-2>",
+      "estado": "a-revisar",
+      "motivo": "dudoso",
+      "tipoArca": 19,
+      "puntoVenta": 3,
+      "numero": 7,
+      "idSolicitud": 9001,
+      "fecha": "2026-11-18",
+      "receptor": "Acme Inc.",
+      "total": 100.5,
+      "moneda": "DOL",
+      "creadoEl": "2026-11-18T14:44:57.000Z",
+      "error": {
+        "codigo": null,
+        "texto": "socket hang up"
+      }
+    },
+    {
+      "id": "<id-3>",
+      "estado": "sin-enviar",
+      "motivo": null,
+      "tipoArca": 11,
+      "puntoVenta": 3,
+      "numero": null,
+      "idSolicitud": null,
+      "fecha": "2026-11-18",
+      "receptor": null,
+      "total": 1000,
+      "moneda": "PES",
+      "creadoEl": "2026-11-18T14:49:58.000Z",
+      "error": {
+        "codigo": "ARCA_UNAVAILABLE",
+        "texto": "ARCA no contesta"
+      }
+    },
+    {
+      "id": "<id-4>",
+      "estado": "sin-confirmar",
+      "motivo": null,
+      "tipoArca": 11,
+      "puntoVenta": 2,
+      "numero": 42,
+      "idSolicitud": null,
+      "fecha": "2026-11-18",
+      "receptor": null,
+      "total": 1234.35,
+      "moneda": "PES",
+      "creadoEl": "2026-11-18T14:54:59.000Z",
+      "error": null
+    }
+  ]
+}
+--- stderr ---
