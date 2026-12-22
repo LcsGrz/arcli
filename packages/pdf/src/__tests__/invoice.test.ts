@@ -381,10 +381,17 @@ describe('datos que no pueden faltar ni pisarse', () => {
     'unos Ingresos Brutos largos ocupan dos renglones sin pisar el inicio de actividades',
     async () => {
       const data = FAMILIES['factura-c'];
-      const iibb = 'Convenio Multilateral 901-123456-7, CABA, Buenos Aires, Córdoba, Santa Fe';
+      const iibb = 'Convenio Multilateral 901-123456-7, jurisdicciones CABA, Buenos Aires, Córdoba, Santa Fe y Mendoza';
       const { texts } = await generate({ ...data, emisor: { ...data.emisor, iibb } });
 
       expect(squash(allText(texts))).toContain(squash(iibb));
+      // El renglón de abajo es solo del inicio de actividades.
+      const y = texts.find((entry) => entry.text.startsWith('Fecha de Inicio'))?.y;
+
+      expect(texts.filter((entry) => entry.y === y).map((entry) => entry.text.trim())).toEqual([
+        'Fecha de Inicio de Actividades:',
+        '01/03/2020',
+      ]);
       expect(overlaps(texts)).toEqual([]);
     },
     PDF_TIMEOUT,
