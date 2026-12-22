@@ -47,6 +47,8 @@ function openPending(dataDirectory: string, options: Partial<SqlitePendingStoreO
     clock: movableClock(),
     cuit: CUIT,
     environment: 'testing',
+    onRecovered: () => undefined,
+    onTablesRestored: () => undefined,
     version: VERSION,
     ...options,
     dataDirectory,
@@ -282,7 +284,7 @@ describe('lo que nunca queda en pendientes.db', () => {
     const file = pendingFile(dataDirectory);
     const created = await store.create(emissionPending());
 
-    await store.record(created, { cae: '76123456789012', hecho: 'emitido', numero: 41 });
+    await store.record(created, { cae: '76000000000001', fuente: 'respuesta', hecho: 'emitido', numero: 41 });
     expect(readFileSync(file).includes('Juana Prueba')).toBe(true);
 
     clock.set('2027-01-26T15:00:00.000Z');
@@ -290,7 +292,7 @@ describe('lo que nunca queda en pendientes.db', () => {
 
     const bytes = readFileSync(file);
 
-    for (const text of ['Juana Prueba', 'Clases de noviembre', '12345678', '76123456789012']) {
+    for (const text of ['Juana Prueba', 'Clases de noviembre', '12345678']) {
       expect(bytes.includes(text), text).toBe(false);
     }
 

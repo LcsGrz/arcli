@@ -111,6 +111,28 @@ export function findPending(connection: SqliteConnection, id: string): StoredPen
   return row === undefined ? undefined : decodeRow(row);
 }
 
+/** Los otros que pueden tener el mismo comprobante que `pending`: con ese CAE, o con su tipo, punto de venta y número. */
+export function readRivals(
+  connection: SqliteConnection,
+  pending: StoredPending,
+  cae: string,
+): readonly StoredPending[] {
+  return connection
+    .all(
+      `SELECT ${COLUMN_NAMES.join(', ')} FROM pendientes WHERE id <> :id AND servicio = :servicio
+        AND (cae = :cae OR (tipo_arca = :tipo_arca AND punto_venta = :punto_venta AND numero = :numero))`,
+      {
+        cae,
+        id: pending.id,
+        numero: pending.numero ?? null,
+        punto_venta: pending.puntoVenta,
+        servicio: pending.servicio,
+        tipo_arca: pending.tipo,
+      },
+    )
+    .map(decodeRow);
+}
+
 export function readOpenPendings(connection: SqliteConnection): readonly StoredPending[] {
   return connection
     .all(`SELECT ${COLUMN_NAMES.join(', ')} FROM pendientes WHERE estado NOT IN ('emitido', 'descartado')`)

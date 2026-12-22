@@ -46,7 +46,8 @@ export function memoryPendingStore(clock: Clock): PendingStore {
     },
     find: async (id) => readAll().find((pending) => pending.id === id),
     list: async () => readAll().filter(isInQueue).sort(oldestFirst),
-    record: async (ref, event) => saveIfDone(decideEvent(rows.get(ref.id), ref, event, clock.now())),
+    record: async (ref, event) =>
+      saveIfDone(decideEvent(rows.get(ref.id), ref, event, [...rows.values()], clock.now())),
     take: async (ref, solicitud) => saveIfDone(decideTake(rows.get(ref.id), ref, solicitud, clock.now())),
   };
 }

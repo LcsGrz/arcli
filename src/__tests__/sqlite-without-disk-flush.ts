@@ -23,6 +23,7 @@ type RelaxedSqlState = { [RELAXED_SQL]?: ReadonlyMap<string, string> };
 
 const WITHOUT_SYNC = [
   ['PRAGMA synchronous = FULL', 'PRAGMA synchronous = OFF'],
+  ['PRAGMA synchronous = EXTRA', 'PRAGMA synchronous = OFF'],
   ['PRAGMA fullfsync = 1', 'PRAGMA fullfsync = 0'],
 ] as const;
 

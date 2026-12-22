@@ -3,11 +3,12 @@ import { z } from 'zod';
 import { billingJsonInputSchema } from '../../modules/billing/billing.json-input';
 import { exportJsonInputSchema } from '../../modules/export/export.json-input';
 import type { NewPending, PendingEvent } from '../../modules/pending/pending-store';
+import { cleanEvent, cleanNewPending } from '../../modules/pending/pending-texts';
 
 import { parseAtBoundary } from './boundary-validation';
 
 /**
- * Lo que entra a pendientes.db, validado antes de abrirla. Los objetos son estrictos: una clave de más (el `Auth`, la
+ * Lo que entra a pendientes.db, validado antes de abrirla y ya sin los textos vacíos (pending-texts.ts). Los objetos son estrictos: una clave de más (el `Auth`, la
  * respuesta cruda, un objeto de error) no se guarda, se rechaza. Lo que sale de la solicitud lo arma y lo controla
  * src/modules/pending/pending-request.ts.
  */
@@ -55,7 +56,12 @@ const newPendingSchema = z.union([
 ]);
 
 const eventSchema = z.discriminatedUnion('hecho', [
-  z.strictObject({ cae: digits, hecho: z.literal('emitido'), numero: voucherNumber }),
+  z.strictObject({
+    cae: digits,
+    fuente: z.enum(['consulta', 'respuesta']),
+    hecho: z.literal('emitido'),
+    numero: voucherNumber,
+  }),
   z.strictObject({ error, hecho: z.literal('rechazado') }),
   z.strictObject({ dejarPendiente: z.boolean(), hecho: z.literal('cortado') }),
   z.strictObject({ error, hecho: z.literal('sin-respuesta') }),
@@ -67,9 +73,9 @@ const eventSchema = z.discriminatedUnion('hecho', [
 ]);
 
 export function validateNewPending(pending: NewPending): void {
-  parseAtBoundary(newPendingSchema, pending, 'El pendiente a guardar');
+  parseAtBoundary(newPendingSchema, cleanNewPending(pending), 'El pendiente a guardar');
 }
 
 export function validatePendingEvent(event: PendingEvent): void {
-  parseAtBoundary(eventSchema, event, 'El cambio del pendiente');
+  parseAtBoundary(eventSchema, cleanEvent(event), 'El cambio del pendiente');
 }

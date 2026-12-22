@@ -100,6 +100,8 @@ async function openPending() {
     cuit: CUIT,
     dataDirectory: target,
     environment: 'testing',
+    onRecovered: () => undefined,
+    onTablesRestored: () => undefined,
     version: '9.9.9-test',
   });
 }

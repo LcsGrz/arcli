@@ -12,6 +12,27 @@ type RequestData = Pick<
   'fecha' | 'huella' | 'idSolicitud' | 'moneda' | 'numero' | 'solicitud' | 'totalCentavos'
 >;
 
+/** Los campos de una solicitud que dicen qué venta es: no cambian al reintentarla. */
+function saleOf(request: PendingRequest): readonly unknown[] {
+  return 'CbteTipo' in request
+    ? [request.CbteDesde, request.DocTipo, request.DocNro, toCents(request.ImpTotal), request.MonId]
+    : [
+        request.Cbte_nro,
+        request.Id,
+        request.Cliente,
+        request.Dst_cmp,
+        request.Cuit_pais_cliente,
+        request.Id_impositivo,
+        toCents(request.Imp_total),
+        request.Moneda_Id,
+      ];
+}
+
+/** Si las dos mandan la misma venta con el mismo número; la fecha y lo que depende de ella pueden diferir. */
+export function isSameSale(a: PendingRequest, b: PendingRequest): boolean {
+  return JSON.stringify(saleOf(a)) === JSON.stringify(saleOf(b));
+}
+
 /** Los campos que cambian al mandar la misma venta con otro número: no entran en la huella. */
 const NUMBER_FIELDS = new Set(['CbteDesde', 'CbteHasta', 'Cbte_nro', 'Id']);
 

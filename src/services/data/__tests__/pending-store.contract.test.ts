@@ -28,6 +28,8 @@ const STORES: ReadonlyArray<readonly [string, (clock: TestClock) => PendingStore
         cuit: CUIT,
         dataDirectory: temporaryDataDirectory(),
         environment: 'testing',
+        onRecovered: () => undefined,
+        onTablesRestored: () => undefined,
         version: VERSION,
       }),
   ],
@@ -40,11 +42,16 @@ const ERROR = { codigo: '10016', texto: 'El número no es el siguiente' };
 const TIMEOUT = { texto: 'ARCA no contestó a tiempo' };
 const FINDING = { cae: '76999999999999', diferencias: ['total'], receptor: '20333333334', totalCentavos: 500 };
 
-const EVENTS: Readonly<Record<PendingEvent['hecho'], PendingEvent>> = {
+const CAE = '76123456789012';
+
+/** Cada hecho; `emitido`, por la respuesta de ARCA y por haber consultado el número. */
+type EventName = PendingEvent['hecho'] | 'emitido (consulta)';
+const EVENTS: Readonly<Record<EventName, PendingEvent>> = {
   cortado: { dejarPendiente: true, hecho: 'cortado' },
   descartado: { hecho: 'descartado' },
   dudoso: { hallazgo: FINDING, hecho: 'dudoso' },
-  emitido: { cae: '76123456789012', hecho: 'emitido', numero: 41 },
+  emitido: { cae: CAE, fuente: 'respuesta', hecho: 'emitido', numero: 41 },
+  'emitido (consulta)': { cae: CAE, fuente: 'consulta', hecho: 'emitido', numero: 41 },
   'es-otra-venta': { hecho: 'es-otra-venta' },
   'numero-de-otro': { hallazgo: FINDING, hecho: 'numero-de-otro' },
   'numero-libre': { hecho: 'numero-libre' },
@@ -76,10 +83,12 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
     };
     const unconfirmed = async (from: NewPending = emissionPending()) =>
       apply(await store.create(from), EVENTS['sin-respuesta']);
+    /** Uno sin confirmar con su número visto libre. */
+    const verified = async (from?: NewPending) => apply(await unconfirmed(from), EVENTS['numero-libre']);
     /** Uno ya mandado una vez que se está reintentando con el mismo número. */
-    const retrying = async () => take(await apply(await unconfirmed(), EVENTS['numero-libre']));
+    const retrying = async () => take(await verified());
 
-    return { advance, apply, retrying, store, take, unconfirmed };
+    return { advance, apply, retrying, store, take, unconfirmed, verified };
   }
 
   describe('guardar y leer', () => {
@@ -189,7 +198,7 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
     const FROM: Readonly<Record<string, (context: Setup) => Promise<StoredPending>>> = {
       'a-revisar (dudoso)': async ({ apply, unconfirmed }) => apply(await unconfirmed(), EVENTS.dudoso),
       'a-revisar (rechazado)': async ({ apply, retrying }) => apply(await retrying(), EVENTS.rechazado),
-      descartado: async ({ apply, unconfirmed }) => apply(await unconfirmed(), EVENTS.descartado),
+      descartado: async ({ apply, verified }) => apply(await verified(), EVENTS.descartado),
       emitido: async ({ apply, store }) => apply(await store.create(emissionPending()), EVENTS.emitido),
       'enviando (primera emisión)': ({ store }) => store.create(emissionPending()),
       'enviando (reintento)': ({ retrying }) => retrying(),
@@ -202,17 +211,33 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
         return pending;
       },
       'sin-confirmar': ({ unconfirmed }) => unconfirmed(),
+      'sin-confirmar (verificado)': ({ verified }) => verified(),
       'sin-enviar': ({ store }) => store.create(queuedPending()),
     };
     /** Lo que no está acá se rechaza sin cambiar nada. */
-    const ALLOWED: Readonly<Record<string, Partial<Record<PendingEvent['hecho'], string>>>> = {
-      'a-revisar (dudoso)': { descartado: 'descartado', emitido: 'emitido', 'es-otra-venta': 'sin-enviar' },
-      'a-revisar (rechazado)': { descartado: 'descartado', emitido: 'emitido' },
-      descartado: {},
-      emitido: {},
+    const ALLOWED: Readonly<Record<string, Partial<Record<EventName, string>>>> = {
+      'a-revisar (dudoso)': {
+        descartado: 'descartado',
+        emitido: 'emitido',
+        'emitido (consulta)': 'emitido',
+        'es-otra-venta': 'sin-enviar',
+        'numero-de-otro': 'sin-enviar',
+      },
+      'a-revisar (rechazado)': {
+        descartado: 'descartado',
+        dudoso: 'a-revisar',
+        emitido: 'emitido',
+        'emitido (consulta)': 'emitido',
+        'numero-de-otro': 'sin-enviar',
+        'numero-libre': 'a-revisar',
+      },
+      descartado: { emitido: 'emitido' },
+      emitido: { emitido: 'emitido', 'emitido (consulta)': 'emitido' },
       'enviando (primera emisión)': {
         cortado: 'sin-enviar',
         emitido: 'emitido',
+        'emitido (consulta)': 'emitido',
+        'numero-de-otro': 'sin-enviar',
         rechazado: 'descartado',
         'sin-respuesta': 'sin-confirmar',
       },
@@ -220,6 +245,7 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
         cortado: 'sin-confirmar',
         dudoso: 'a-revisar',
         emitido: 'emitido',
+        'emitido (consulta)': 'emitido',
         'numero-de-otro': 'sin-enviar',
         rechazado: 'a-revisar',
         'sin-respuesta': 'sin-confirmar',
@@ -228,39 +254,50 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
         cortado: 'sin-enviar',
         dudoso: 'a-revisar',
         emitido: 'emitido',
+        'emitido (consulta)': 'emitido',
         'numero-de-otro': 'sin-enviar',
         rechazado: 'a-revisar',
         'sin-respuesta': 'sin-confirmar',
       },
       'enviando hace más de 5 minutos': {
         cortado: 'sin-confirmar',
-        descartado: 'descartado',
         dudoso: 'a-revisar',
         emitido: 'emitido',
+        'emitido (consulta)': 'emitido',
         'numero-de-otro': 'sin-enviar',
         'numero-libre': 'sin-confirmar',
         rechazado: 'a-revisar',
         'sin-respuesta': 'sin-confirmar',
       },
       'sin-confirmar': {
-        descartado: 'descartado',
         dudoso: 'a-revisar',
         emitido: 'emitido',
+        'emitido (consulta)': 'emitido',
         'numero-de-otro': 'sin-enviar',
         'numero-libre': 'sin-confirmar',
       },
-      'sin-enviar': { descartado: 'descartado', emitido: 'emitido' },
+      'sin-confirmar (verificado)': {
+        descartado: 'descartado',
+        dudoso: 'a-revisar',
+        emitido: 'emitido',
+        'emitido (consulta)': 'emitido',
+        'numero-de-otro': 'sin-enviar',
+        'numero-libre': 'sin-confirmar',
+      },
+      'sin-enviar': { descartado: 'descartado' },
     };
 
     it.each(
       Object.keys(FROM).flatMap((from) =>
-        Object.values(EVENTS).map((event) => [from, event.hecho, ALLOWED[from]?.[event.hecho] ?? 'no vale'] as const),
+        (Object.keys(EVENTS) as EventName[]).map(
+          (event) => [from, event, ALLOWED[from]?.[event] ?? 'no vale'] as const,
+        ),
       ),
-    )('%s + %s: %s', async (from, hecho, expected) => {
+    )('%s + %s: %s', async (from, event, expected) => {
       const context = setup();
       const before = await FROM[from]!(context);
       const stored = await context.store.find(before.id);
-      const outcome = await context.store.record(before, EVENTS[hecho]);
+      const outcome = await context.store.record(before, EVENTS[event]);
 
       if (expected === 'no vale') {
         expect(outcome).toEqual({ kind: 'not-allowed', pending: stored });
@@ -434,16 +471,234 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
     });
 
     it.each(['a-revisar', 'descartado', 'emitido', 'enviando'] as const)('uno %s no se puede tomar', async (state) => {
-      const { apply, retrying, store, unconfirmed } = setup();
+      const { apply, retrying, store, verified } = setup();
       const pending =
         state === 'enviando'
           ? await retrying()
           : await apply(
-              await unconfirmed(),
+              await verified(),
               { 'a-revisar': EVENTS.dudoso, descartado: EVENTS.descartado, emitido: EVENTS.emitido }[state],
             );
 
       await expect(store.take(pending, billingRequest())).resolves.toEqual({ kind: 'not-allowed', pending });
+    });
+  });
+
+  describe('tomar uno que pudo haber salido: tiene que ser la misma venta', () => {
+    const queuedExport: NewPending = {
+      entrada: { puntoVenta: 3, receptorNombre: 'Acme Inc.' },
+      origen: 'cola',
+      puntoVenta: 3,
+      servicio: 'wsfex',
+      tipo: 19,
+    };
+
+    it.each([
+      ['el total', billingRequest({ ImpTotal: 999 })],
+      ['el documento del receptor', billingRequest({ DocNro: 87654321 })],
+      ['el tipo de documento', billingRequest({ DocTipo: 80 })],
+      ['la moneda', billingRequest({ MonId: 'DOL' })],
+    ])('A, B y C: con otro valor en %s no vale', async (_field, solicitud) => {
+      const { store, verified } = setup();
+      const pending = await verified();
+
+      await expect(store.take(pending, solicitud)).resolves.toEqual({ kind: 'not-allowed', pending });
+      await expect(store.find(pending.id)).resolves.toEqual(pending);
+    });
+
+    it.each([
+      ['el Id', exportRequest({ Id: 9002 })],
+      ['el total', exportRequest({ Imp_total: 999 })],
+      ['el cliente', exportRequest({ Cliente: 'Otra Inc.' })],
+      ['el país', exportRequest({ Dst_cmp: 203 })],
+    ])('E: con otro valor en %s no vale', async (_field, solicitud) => {
+      const { store, verified } = setup();
+      const pending = await verified(exportPending());
+
+      await expect(store.take(pending, solicitud)).resolves.toEqual({ kind: 'not-allowed', pending });
+    });
+
+    it('E: con otra fecha y la cotización de ese día, sí', async () => {
+      const { store, verified } = setup();
+      const solicitud = exportRequest({ Fecha_cbte: '20261201', Moneda_ctz: 1510 });
+
+      await expect(store.take(await verified(exportPending()), solicitud)).resolves.toMatchObject({
+        kind: 'done',
+        pending: { estado: 'enviando', fecha: '2026-12-01', idSolicitud: 9001, intento: 2, numero: 7 },
+      });
+    });
+
+    it('E: una de la cola, sin número, se toma con cualquier solicitud', async () => {
+      const { store } = setup();
+      const pending = await store.create(queuedExport);
+
+      await expect(store.take(pending, exportRequest({ Id: 9005, Imp_total: 3 }))).resolves.toMatchObject({
+        kind: 'done',
+        pending: { idSolicitud: 9005, intento: 1, numero: 7, totalCentavos: 300 },
+      });
+    });
+  });
+
+  describe('dos ventas iguales con el mismo número', () => {
+    it('la que se cierra por consulta no se queda con el CAE de la otra, y puede soltar el número', async () => {
+      const { apply, store, unconfirmed } = setup();
+      const first = await unconfirmed();
+
+      await apply(await store.create(emissionPending()), EVENTS.emitido);
+
+      await expect(store.record(first, EVENTS['emitido (consulta)'])).resolves.toEqual({
+        kind: 'cae-of-other-pending',
+        pending: first,
+      });
+      await expect(store.find(first.id)).resolves.toEqual(first);
+      expect(await apply(first, EVENTS['numero-de-otro'])).toMatchObject({ estado: 'sin-enviar' });
+    });
+
+    it('las dos sin confirmar: la primera que cierra se queda con el CAE', async () => {
+      const { apply, store, unconfirmed } = setup();
+      const [first, second] = [await unconfirmed(), await unconfirmed()];
+
+      await apply(first, EVENTS['emitido (consulta)']);
+      await expect(store.record(second, EVENTS['emitido (consulta)'])).resolves.toMatchObject({
+        kind: 'cae-of-other-pending',
+      });
+    });
+
+    it('con la otra todavía enviando hay que esperar; vencida ya no', async () => {
+      const { advance, apply, store, unconfirmed } = setup();
+      const first = await unconfirmed();
+
+      await store.create(emissionPending());
+
+      await expect(store.record(first, EVENTS['emitido (consulta)'])).resolves.toEqual({
+        kind: 'number-in-flight',
+        pending: first,
+      });
+      await expect(store.find(first.id)).resolves.toEqual(first);
+      advance(5 * MINUTE + 1);
+      expect(await apply(first, EVENTS['emitido (consulta)'])).toMatchObject({ cae: CAE, estado: 'emitido' });
+    });
+
+    it('otro número enviando, o el mismo CAE en el otro servicio, no molestan', async () => {
+      const { apply, store, unconfirmed } = setup();
+      const first = await unconfirmed();
+
+      await store.create(emissionPending(billingRequest({ CbteDesde: 42 })));
+      await apply(await store.create(exportPending()), { ...EVENTS.emitido, numero: 7 } as PendingEvent);
+      await apply(first, EVENTS['emitido (consulta)']);
+    });
+
+    it('sigue viendo el CAE de uno ya vaciado', async () => {
+      const { advance, apply, store, unconfirmed } = setup();
+
+      await apply(await store.create(emissionPending()), EVENTS.emitido);
+      advance(30 * DAY);
+      await expect(store.emptyClosed()).resolves.toBe(1);
+      await expect(store.record(await unconfirmed(), EVENTS['emitido (consulta)'])).resolves.toMatchObject({
+        kind: 'cae-of-other-pending',
+      });
+    });
+  });
+
+  describe('un CAE que llega para uno cerrado o con otro número', () => {
+    it('la respuesta a uno descartado lo pasa a emitido', async () => {
+      const { apply, verified } = setup();
+      const discarded = await apply(await verified(), EVENTS.descartado);
+      const issued = await apply(discarded, EVENTS.emitido);
+
+      expect(issued).toMatchObject({ cae: CAE, estado: 'emitido', numero: 41 });
+      expect(issued).not.toHaveProperty('motivo');
+    });
+
+    it('sobre uno emitido: el mismo CAE no cambia nada y otro se avisa', async () => {
+      const { advance, apply, store } = setup();
+      const pending = await apply(await store.create(emissionPending()), EVENTS.emitido);
+
+      advance(MINUTE);
+      expect(await apply(pending, EVENTS.emitido)).toEqual(pending);
+
+      for (const fuente of ['consulta', 'respuesta'] as const) {
+        await expect(
+          store.record(pending, { cae: '76999999999999', fuente, hecho: 'emitido', numero: 41 }),
+        ).resolves.toEqual({ kind: 'issued-with-other-cae', pending });
+      }
+
+      await expect(store.find(pending.id)).resolves.toEqual(pending);
+    });
+
+    it('por consulta, solo su número actual; por respuesta, el que diga ARCA', async () => {
+      const { apply, store, unconfirmed } = setup();
+      const pending = await unconfirmed();
+      const other = { cae: CAE, hecho: 'emitido', numero: 42 } as const;
+
+      await expect(store.record(pending, { ...other, fuente: 'consulta' })).resolves.toMatchObject({
+        kind: 'not-allowed',
+      });
+      expect(await apply(pending, { ...other, fuente: 'respuesta' })).toMatchObject({ numero: 42 });
+    });
+
+    it('uno que nunca se mandó no puede estar emitido, tampoco tomado y cortado', async () => {
+      const { apply, store, take } = setup();
+      const cut = await apply(await take(await store.create(queuedPending())), EVENTS.cortado);
+
+      await expect(store.record(cut, EVENTS.emitido)).resolves.toMatchObject({ kind: 'not-allowed' });
+    });
+  });
+
+  it('uno rechazado al reintentar no queda encerrado: con el número libre se manda con otra fecha', async () => {
+    const { apply, retrying, store } = setup();
+    const rejected = await apply(await retrying(), EVENTS.rechazado);
+
+    await expect(store.take(rejected, billingRequest())).resolves.toMatchObject({ kind: 'not-allowed' });
+
+    const free = await apply(rejected, EVENTS['numero-libre']);
+
+    expect(free).toMatchObject({ estado: 'a-revisar', motivo: 'rechazado', verificadoEl: NOW });
+    await expect(store.take(free, billingRequest({ ImpTotal: 1 }))).resolves.toMatchObject({ kind: 'not-allowed' });
+
+    const outcome = await store.take(free, billingRequest({ CbteFch: '20261201' }));
+
+    expect(outcome).toMatchObject({ kind: 'done', pending: { enviadoAntes: true, estado: 'enviando', numero: 41 } });
+    expect((outcome as { pending: StoredPending }).pending).not.toHaveProperty('motivo');
+  });
+
+  describe('textos vacíos', () => {
+    it('los opcionales vacíos o con solo espacios no se guardan', async () => {
+      const { apply, store } = setup();
+      const created = await store.create({
+        ...queuedPending(),
+        atajo: '',
+        contexto: { descripcion: 'Clases', receptorDomicilio: '  ', receptorNombre: '' },
+        error: { codigo: '', texto: 'sin red' },
+        receptor: ' ',
+      });
+
+      expect(created).toMatchObject({ contexto: { descripcion: 'Clases' }, error: { texto: 'sin red' } });
+      expect(created.contexto).toEqual({ descripcion: 'Clases' });
+      expect(created.error).toEqual({ texto: 'sin red' });
+      expect(created).not.toHaveProperty('atajo');
+      expect(created).not.toHaveProperty('receptor');
+      await expect(store.find(created.id)).resolves.toEqual(created);
+
+      const sent = await apply(await store.create(emissionPending()), EVENTS['sin-respuesta']);
+      const other = await apply(sent, {
+        hallazgo: { cae: '', diferencias: ['total', ''], receptor: ' ' },
+        hecho: 'numero-de-otro',
+      });
+
+      expect(other.hallazgo).toEqual({ diferencias: ['total'], numero: 41 });
+    });
+
+    // El `AggregateError` de Node cuando ninguna dirección contesta viene con el mensaje vacío.
+    it.each(['', '  '])('un error sin texto (%j) guarda uno genérico', async (texto) => {
+      const { apply, store } = setup();
+      const error = { codigo: 'ECONNREFUSED', texto };
+      const generic = { codigo: 'ECONNREFUSED', texto: 'Error sin detalle' };
+
+      expect((await store.create({ ...queuedPending(), error })).error).toEqual(generic);
+      expect((await apply(await store.create(emissionPending()), { error, hecho: 'sin-respuesta' })).error).toEqual(
+        generic,
+      );
     });
   });
 
@@ -484,6 +739,7 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
       advance(1);
       await expect(store.emptyClosed()).resolves.toBe(1);
       await expect(store.find(id)).resolves.toEqual({
+        cae: CAE,
         cerradoEl: NOW,
         creadoEl: NOW,
         enviadoAntes: false,
@@ -526,7 +782,7 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
       // El mismo número en otro punto de venta no cuenta.
       const elsewhere = await apply(
         await store.create({ ...emissionPending(billingRequest({ PtoVta: 5 })), puntoVenta: 5 }),
-        EVENTS.emitido,
+        { cae: '76000000000005', fuente: 'respuesta', hecho: 'emitido', numero: 41 },
       );
 
       advance(31 * DAY);
@@ -534,7 +790,7 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
       await expect(store.find(closed.id)).resolves.toEqual(closed);
       await expect(store.find(elsewhere.id)).resolves.toHaveProperty('vaciadoEl');
 
-      await apply(open, EVENTS.descartado);
+      await apply(await apply(open, EVENTS['numero-libre']), EVENTS.descartado);
       await expect(store.emptyClosed()).resolves.toBe(1);
     });
   });

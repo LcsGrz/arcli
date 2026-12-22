@@ -554,6 +554,8 @@ describe('la cola de pendientes con procesos reales', () => {
       cuit: '20111111112',
       dataDirectory,
       environment: 'testing',
+      onRecovered: () => undefined,
+      onTablesRestored: () => undefined,
       version: '9.9.9-test',
     });
 
@@ -605,7 +607,7 @@ describe('la cola de pendientes con procesos reales', () => {
 
   // Lo guardado antes de mandar tiene que estar en el disco al volver; lo vaciado, no quedar en el archivo. Acá y no en
   // los unitarios, que apagan la espera al disco (sqlite-without-disk-flush.ts).
-  it('escribe con synchronous FULL, fullfsync y secure_delete', async () => {
+  it('escribe con synchronous EXTRA, fullfsync y secure_delete', async () => {
     const driver = await loadSqliteDriver();
     const spec = pendingDatabaseSpec({
       cuit: '20111111112',
@@ -618,7 +620,7 @@ describe('la cola de pendientes con procesos reales', () => {
     );
 
     try {
-      expect(connection.get('PRAGMA synchronous')).toEqual({ synchronous: 2 });
+      expect(connection.get('PRAGMA synchronous')).toEqual({ synchronous: 3 });
       expect(connection.get('PRAGMA fullfsync')).toEqual({ fullfsync: 1 });
       expect(connection.get('PRAGMA secure_delete')).toEqual({ secure_delete: 1 });
     } finally {

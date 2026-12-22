@@ -20,7 +20,14 @@ import { openRecoveringDatabase } from './damaged';
 import { type DatabaseSpec, openExistingDatabase, toLocalDataError } from './database-file';
 import { inImmediateTransaction, type MigrationContext, type SqliteMigration } from './migrations';
 import { pendingDatabaseSpec } from './pending-database';
-import { findPending, insertPending, readFullPendings, readOpenPendings, updatePending } from './pending-rows';
+import {
+  findPending,
+  insertPending,
+  readFullPendings,
+  readOpenPendings,
+  readRivals,
+  updatePending,
+} from './pending-rows';
 import { PENDING_MIGRATIONS } from './pending-schema';
 import { validateNewPending, validatePendingEvent } from './pending-validation';
 import { loadSqliteDriver, type SqliteConnection, type SqliteDriver } from './sqlite-driver';
@@ -38,11 +45,11 @@ export interface SqlitePendingStoreOptions {
   readonly version: string;
   /**
    * La base estaba dañada (o se había perdido) y al escribir se apartó y se creó vacía: lo que había en la cola ya no
-   * se ve, y hay que avisar que se revise en ARCA. Sin indicar, no se avisa.
+   * se ve, y hay que avisar que se revise en ARCA. Obligatorio: perder la cola sin avisar no puede ser un olvido.
    */
-  readonly onRecovered?: (recovered: LocalDataRecovery) => void;
+  readonly onRecovered: (recovered: LocalDataRecovery) => void;
   /** Faltaba la tabla y se volvió a crear vacía: la cola se perdió igual, sin una base apartada. */
-  readonly onTablesRestored?: (tables: readonly string[]) => void;
+  readonly onTablesRestored: (tables: readonly string[]) => void;
   /** La base está tomada por otro proceso y se la va a volver a intentar. */
   readonly onWaiting?: () => void;
   /** @internal Solo tests: la espera de cada sentencia si la base está tomada, por intento, en ms. */
@@ -124,10 +131,10 @@ export function openSqlitePendingStore(options: SqlitePendingStoreOptions): Pend
   /** Lee el pendiente, decide y guarda, sin que otro escriba en el medio. */
   async function changeOne(
     ref: PendingRef,
-    decide: (stored: StoredPending | undefined, now: Date) => PendingOutcome,
+    decide: (stored: StoredPending | undefined, now: Date, connection: SqliteConnection) => PendingOutcome,
   ): Promise<PendingOutcome> {
     const outcome = await write(openForChanging, (connection, now) => {
-      const decided = decide(findPending(connection, ref.id), now);
+      const decided = decide(findPending(connection, ref.id), now, connection);
 
       if (decided.kind === 'done') {
         updatePending(connection, decided.pending, options.version);
@@ -186,7 +193,11 @@ export function openSqlitePendingStore(options: SqlitePendingStoreOptions): Pend
     async record(ref, event) {
       validatePendingEvent(event);
 
-      return changeOne(ref, (stored, now) => decideEvent(stored, ref, event, now));
+      return changeOne(ref, (stored, now, connection) => {
+        const others = stored && event.hecho === 'emitido' ? readRivals(connection, stored, event.cae) : [];
+
+        return decideEvent(stored, ref, event, others, now);
+      });
     },
 
     take: (ref, solicitud) => changeOne(ref, (stored, now) => decideTake(stored, ref, solicitud, now)),

@@ -1,6 +1,6 @@
 import { defined } from '../../lib/objects/defined';
 
-import { requestData } from './pending-request';
+import { isSameSale, requestData } from './pending-request';
 import type {
   NewPending,
   PendingEvent,
@@ -10,6 +10,7 @@ import type {
   PendingState,
   StoredPending,
 } from './pending-store';
+import { cleanEvent, cleanNewPending } from './pending-texts';
 
 /**
  * Las transiciones de la cola, en un solo lugar y puras: cada implementación de `PendingStore` lee el pendiente, pregunta
@@ -24,9 +25,13 @@ const SENDING_EXPIRES_MS = 5 * 60 * 1000;
 const EMPTY_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
 type NextPending = StoredPending | undefined;
+type Issued = Extract<PendingEvent, { hecho: 'emitido' }>;
 type Changes = { readonly [K in keyof StoredPending]?: StoredPending[K] | undefined };
 
 const isClosed = ({ estado }: Pick<StoredPending, 'estado'>) => estado === 'emitido' || estado === 'descartado';
+
+const sameVoucher = (a: StoredPending, b: StoredPending) =>
+  a.tipo === b.tipo && a.puntoVenta === b.puntoVenta && a.numero === b.numero;
 
 /** El estado como se lee: `enviando` hace más de 5 minutos es `sin-confirmar` (el proceso pudo haber muerto). */
 function readState({ enviadoEl, estado }: StoredPending, now: Date): PendingState {
@@ -52,7 +57,8 @@ export function oldestFirst(a: StoredPending, b: StoredPending): number {
 }
 
 /** Uno nuevo: con solicitud, ya `enviando` en el intento 1; de la cola, `sin-enviar` en el 0. */
-export function newPending(pending: NewPending, id: string, now: Date): StoredPending {
+export function newPending(input: NewPending, id: string, now: Date): StoredPending {
+  const pending = cleanNewPending(input);
   const at = now.toISOString();
   const base = { ...pending, creadoEl: at, enviadoAntes: false, id };
 
@@ -86,27 +92,66 @@ function afterCut(pending: StoredPending, keep: boolean, at: string): StoredPend
     : change(pending, { ...WITHOUT_NUMBER, enviadoEl: undefined, estado: 'sin-enviar' });
 }
 
+/**
+ * Un CAE para `pending`. Por consulta, el comprobante puede ser de otro pendiente igual: si ese ya lo tiene, no es de
+ * este, y si está mandando con el mismo número hay que esperar. Uno `sin-confirmar` no frena: dos iguales quedarían
+ * trabados para siempre, y el primero que cierra se queda con el CAE.
+ */
+function decideIssued(
+  pending: StoredPending,
+  { cae, fuente, numero }: Issued,
+  others: readonly StoredPending[],
+  now: Date,
+): PendingOutcome {
+  const unchanged = (kind: PendingOutcome['kind'] & string) =>
+    ({ kind, pending: asRead(pending, now) }) as PendingOutcome;
+
+  if (pending.estado === 'emitido') {
+    return unchanged(pending.cae === cae ? 'done' : 'issued-with-other-cae');
+  }
+
+  if (pending.enviadoEl === undefined) {
+    return unchanged('not-allowed');
+  }
+
+  if (fuente === 'consulta') {
+    const rivals = others.filter(({ id, servicio }) => id !== pending.id && servicio === pending.servicio);
+
+    if (isClosed(pending) || numero !== pending.numero) {
+      return unchanged('not-allowed');
+    }
+
+    if (rivals.some((rival) => rival.cae === cae)) {
+      return unchanged('cae-of-other-pending');
+    }
+
+    if (rivals.some((rival) => sameVoucher(rival, pending) && readState(rival, now) === 'enviando')) {
+      return unchanged('number-in-flight');
+    }
+  }
+
+  return {
+    kind: 'done',
+    pending: change(pending, {
+      cae,
+      cerradoEl: now.toISOString(),
+      error: undefined,
+      estado: 'emitido',
+      motivo: undefined,
+      numero,
+    }),
+  };
+}
+
 /** A dónde lleva cada hecho; `undefined` si no vale desde su estado. */
-function afterEvent(pending: StoredPending, event: PendingEvent, now: Date): NextPending {
+function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>, now: Date): NextPending {
   const at = now.toISOString();
   const state = readState(pending, now);
   // Quien lo mandó sigue siendo quien sabe qué pasó, aunque hayan pasado los 5 minutos.
   const sending = pending.estado === 'enviando';
-  // Mirar el número: de uno sin confirmar o, tras un rechazo, de uno que no es la primera emisión.
-  const checkable = state === 'sin-confirmar' || (sending && !isFirstEmission(pending));
+  const rejected = state === 'a-revisar' && pending.motivo === 'rechazado';
 
   switch (event.hecho) {
-    case 'emitido':
-      return isClosed(pending)
-        ? undefined
-        : change(pending, {
-            cae: event.cae,
-            cerradoEl: at,
-            error: undefined,
-            estado: 'emitido',
-            motivo: undefined,
-            numero: event.numero,
-          });
     case 'rechazado':
       if (!sending) {
         return undefined;
@@ -122,17 +167,21 @@ function afterEvent(pending: StoredPending, event: PendingEvent, now: Date): Nex
     case 'sin-respuesta':
       return sending ? change(pending, { error: event.error, estado: 'sin-confirmar' }) : undefined;
     case 'numero-libre':
-      return state === 'sin-confirmar' ? change(pending, { estado: 'sin-confirmar', verificadoEl: at }) : undefined;
+      return state === 'sin-confirmar' || rejected ? change(pending, { estado: state, verificadoEl: at }) : undefined;
     case 'numero-de-otro':
-      return checkable && pending.numero !== undefined
+      // Desde cualquier estado abierto: si el número es de otro, nuestra solicitud ya no puede salir.
+      return !isClosed(pending) && pending.numero !== undefined
         ? change(pending, {
             ...WITHOUT_NUMBER,
             estado: 'sin-enviar',
             hallazgo: { ...event.hallazgo, numero: pending.numero },
+            motivo: undefined,
           })
         : undefined;
     case 'dudoso':
-      return checkable && pending.numero !== undefined
+      // De la primera emisión, recién cuando está sin confirmar: rechazada, se descarta.
+      return (state === 'sin-confirmar' || rejected || (sending && !isFirstEmission(pending))) &&
+        pending.numero !== undefined
         ? change(pending, {
             estado: 'a-revisar',
             hallazgo: { ...event.hallazgo, numero: pending.numero },
@@ -144,9 +193,11 @@ function afterEvent(pending: StoredPending, event: PendingEvent, now: Date): Nex
         ? change(pending, { ...WITHOUT_NUMBER, estado: 'sin-enviar', motivo: undefined })
         : undefined;
     case 'descartado':
-      return isClosed(pending) || state === 'enviando'
-        ? undefined
-        : change(pending, { cerradoEl: at, estado: 'descartado', motivo: 'persona' });
+      return state === 'sin-enviar' ||
+        state === 'a-revisar' ||
+        (state === 'sin-confirmar' && pending.verificadoEl !== undefined)
+        ? change(pending, { cerradoEl: at, estado: 'descartado', motivo: 'persona' })
+        : undefined;
   }
 }
 
@@ -154,9 +205,14 @@ function afterEvent(pending: StoredPending, event: PendingEvent, now: Date): Nex
 function afterTake(pending: StoredPending, request: PendingRequest, now: Date): NextPending {
   const state = readState(pending, now);
   const data = requestData(pending, request);
-  const free = pending.verificadoEl !== undefined && data.numero === pending.numero;
+  // Uno que pudo haber salido se reintenta igual: con otro receptor, total o `Id` serían dos ventas.
+  const retry =
+    (state === 'sin-confirmar' || (state === 'a-revisar' && pending.motivo === 'rechazado')) &&
+    pending.verificadoEl !== undefined &&
+    pending.solicitud !== undefined &&
+    isSameSale(pending.solicitud, request);
 
-  return state === 'sin-enviar' || (state === 'sin-confirmar' && free)
+  return state === 'sin-enviar' || retry
     ? change(pending, {
         ...WITHOUT_NUMBER,
         ...data,
@@ -165,40 +221,39 @@ function afterTake(pending: StoredPending, request: PendingRequest, now: Date): 
         error: undefined,
         estado: 'enviando',
         intento: pending.intento + 1,
+        motivo: undefined,
       })
     : undefined;
 }
 
-function decide(
+const outcomeOf = (stored: StoredPending, next: NextPending, now: Date): PendingOutcome =>
+  next === undefined ? { kind: 'not-allowed', pending: asRead(stored, now) } : { kind: 'done', pending: next };
+
+/**
+ * `PendingStore.record` sobre lo guardado: con `done`, `pending` es lo que hay que guardar. `others` son los pendientes
+ * que pueden tener el mismo comprobante (los que tienen ese CAE o el mismo número); puede traer de más.
+ */
+export function decideEvent(
   stored: StoredPending | undefined,
+  ref: PendingRef,
+  rawEvent: PendingEvent,
+  others: readonly StoredPending[],
   now: Date,
-  isCurrent: (stored: StoredPending) => boolean,
-  next: (stored: StoredPending) => NextPending,
 ): PendingOutcome {
+  const event = cleanEvent(rawEvent);
+
   if (stored === undefined) {
     return { kind: 'not-found' };
   }
 
-  if (!isCurrent(stored)) {
-    return { kind: 'taken-by-other', pending: asRead(stored, now) };
+  // Un CAE no depende del intento: ARCA ya lo autorizó, lo haya mandado el que lo haya mandado.
+  if (event.hecho === 'emitido') {
+    return decideIssued(stored, event, others, now);
   }
 
-  const pending = next(stored);
-
-  return pending === undefined ? { kind: 'not-allowed', pending: asRead(stored, now) } : { kind: 'done', pending };
-}
-
-/** `PendingStore.record` sobre lo guardado: con `done`, `pending` es lo que hay que guardar. */
-export function decideEvent(
-  stored: StoredPending | undefined,
-  ref: PendingRef,
-  event: PendingEvent,
-  now: Date,
-): PendingOutcome {
-  // Un CAE vale siempre: ARCA ya lo autorizó, lo haya mandado el intento que lo haya mandado.
-  const isCurrent = ({ intento }: StoredPending) => event.hecho === 'emitido' || intento === ref.intento;
-
-  return decide(stored, now, isCurrent, (pending) => afterEvent(pending, event, now));
+  return stored.intento === ref.intento
+    ? outcomeOf(stored, afterEvent(stored, event, now), now)
+    : { kind: 'taken-by-other', pending: asRead(stored, now) };
 }
 
 /** `PendingStore.take` sobre lo guardado: con `done`, `pending` es lo que hay que guardar. */
@@ -208,12 +263,13 @@ export function decideTake(
   request: PendingRequest,
   now: Date,
 ): PendingOutcome {
-  return decide(
-    stored,
-    now,
-    ({ intento }) => intento === ref.intento,
-    (pending) => afterTake(pending, request, now),
-  );
+  if (stored === undefined) {
+    return { kind: 'not-found' };
+  }
+
+  return stored.intento === ref.intento
+    ? outcomeOf(stored, afterTake(stored, request, now), now)
+    : { kind: 'taken-by-other', pending: asRead(stored, now) };
 }
 
 /** Lo que se mira de cada uno para saber si se vacía. */
@@ -238,12 +294,16 @@ export function idsToEmpty(all: readonly EmptyCandidate[], now: Date): readonly 
     .map(({ id }) => id);
 }
 
-/** Lo que queda de uno vaciado: qué comprobante era, cómo terminó y cuándo. */
+/**
+ * Lo que queda de uno vaciado: qué comprobante era, cómo terminó y cuándo. Con el CAE, para que otro pendiente igual no
+ * se quede con el mismo.
+ */
 export function emptied(pending: StoredPending, now: Date): StoredPending {
-  const { cerradoEl, creadoEl, enviadoAntes, enviadoEl, estado, id, intento, motivo, numero } = pending;
+  const { cae, cerradoEl, creadoEl, enviadoAntes, enviadoEl, estado, id, intento, motivo, numero } = pending;
   const { origen, puntoVenta, servicio, tipo, verificadoEl } = pending;
 
   return defined({
+    cae,
     cerradoEl,
     creadoEl,
     enviadoAntes,
