@@ -24,7 +24,8 @@ type HistoryVoucherKind =
   | { readonly kind: VoucherKindDefinition; readonly service: 'wsfe' }
   | { readonly kind: ExportVoucherKind; readonly service: 'wsfex' };
 
-const HISTORY_VOUCHER_KINDS: readonly HistoryVoucherKind[] = [
+/** Todos los que se consultan: también los ofrece el filtro por tipo de "Comprobantes de un período". */
+export const HISTORY_VOUCHER_KINDS: readonly HistoryVoucherKind[] = [
   ...VOUCHER_SHORTCUTS.map((shortcut) => ({ kind: VOUCHER_KIND_MAP[shortcut], service: 'wsfe' as const })),
   ...EXPORT_VOUCHER_KINDS.map((kind) => ({ kind, service: 'wsfex' as const })),
 ];

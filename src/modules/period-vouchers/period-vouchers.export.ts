@@ -4,6 +4,7 @@ import type { ArcliEnvironment } from '../config/config.schemas';
 import { voucherShortcutByArcaType } from '../vouchers/voucher-fetch-command';
 import { fromCents, fromDecimalText, optionalPesos } from '../vouchers/voucher-record.values';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
+import type { VoucherDateRange } from '../vouchers/voucher-series';
 import { isExportVoucherType, namedVoucherKind, voucherKindOfType } from '../vouchers/voucher-types';
 
 import { type PeriodVouchers, signedCents } from './period-vouchers';
@@ -173,6 +174,11 @@ export function exportFormatOf(path: string): ExportFormat {
   }
 
   return extension;
+}
+
+/** El nombre que propone el asistente, con los días del período. */
+export function exportFileName({ desde, hasta }: VoucherDateRange, format: ExportFormat): string {
+  return `comprobantes-${desde}${desde === hasta ? '' : `-a-${hasta}`}.${format}`;
 }
 
 /** Lo que lleva el archivo. */

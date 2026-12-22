@@ -49,6 +49,8 @@ export interface LocalClients {
 export interface OpenLocalClientsOptions {
   /** Sin spinner aunque la base esté tomada: con `--json`. Sin terminal, `startSpinner` ya no muestra nada. */
   readonly quiet?: boolean;
+  /** La base está tomada: para que lo diga el spinner de quien llama. */
+  readonly onWaiting?: () => void;
 }
 
 /** Cada método del store, con los errores de la base traducidos y el spinner detenido al terminar. */
@@ -161,6 +163,8 @@ export function openLocalClients(
     onBackupFailed: ({ reason }) => backupWarnings.push(describeBackupFailure(reason)),
     onTablesRestored: (tables) => backupWarnings.push(restoredTablesText(tables, CLIENTS_DATABASE)),
     onWaiting: () => {
+      options.onWaiting?.();
+
       if (!spinner && !options.quiet) {
         spinner = startSpinner(LOCAL_RECORDS_BUSY_TEXT);
       }
