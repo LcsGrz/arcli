@@ -1,26 +1,13 @@
 import type { Command } from 'commander';
 
-import { AppError, InputValidationError } from '../../lib/errors/app-error';
-import { describeFileError } from '../../lib/files/file-error';
+import { InputValidationError } from '../../lib/errors/app-error';
 import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
 import { resolveCuit } from '../../modules/config/arca-profile';
-import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
 import { describeLocalLookup } from '../../modules/local-data/local-save.presenter';
-import { readIssuedVouchersFile } from '../../modules/vouchers/voucher-import';
-import { checkFileOwner, type FileOwner, type OwnerArca } from '../../modules/vouchers/voucher-import.owner';
-import {
-  caesOf,
-  importableRows,
-  type ImportReport,
-  importReport,
-  recordsOf,
-  repeatedIn,
-  serializeImport,
-} from '../../modules/vouchers/voucher-import.report';
-import type { VoucherRecord } from '../../modules/vouchers/voucher-record-store';
+import type { OwnerArca } from '../../modules/vouchers/voucher-import.owner';
+import { serializeImport } from '../../modules/vouchers/voucher-import.report';
 import { ArcaParametersGateway } from '../../services/arca/arca-parameters.gateway';
 import { ArcaVoucherHistoryGateway } from '../../services/arca/arca-voucher-history.gateway';
-import { nodeLocalFiles } from '../../services/files/local-files';
 import { writeTerminalOutput } from '../../ui';
 import { createArcaQuery, createExportQuery } from '../arca-query';
 import { loadLocalRuntime } from '../arca-runtime';
@@ -29,17 +16,15 @@ import { confirmBelow } from '../confirm-below';
 import { getGlobalOptions, registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createImportVouchersHelp } from '../help';
 import {
-  foreignFileError,
   formatImportAsText,
   importCancelledPanel,
   importHintPanel,
-  importNotices,
-  type ImportView,
   nothingToImportPanel,
 } from '../import-vouchers-output';
+import { OWNER_CHECK_TEXT, planImport, readImportFile } from '../import-vouchers-run';
 import { isPromptCancellation } from '../interactive/prompts';
 import { isInteractiveTerminal } from '../interactive-terminal';
-import { openLocalVoucherRecords, writeLocalDataNoticesAfterJson } from '../local-records';
+import { writeLocalDataNoticesAfterJson } from '../local-records';
 import { queryWithSpinner } from '../spinner';
 import { waitingSpinner } from '../voucher-query';
 
@@ -63,18 +48,6 @@ export function registerImportVouchersCommand(parent: Command): void {
   configureSpanishHelp(command);
 }
 
-function readFile(file: string) {
-  const path = normalizeDroppedPath(file, process.platform);
-
-  try {
-    return readIssuedVouchersFile(nodeLocalFiles.readBytes(path));
-  } catch (error) {
-    const described = describeFileError(error);
-
-    throw described ? new InputValidationError(described.message, undefined, described.suggestion, error) : error;
-  }
-}
-
 /** Lo que se le pregunta a ARCA, con el certificado del servicio del comprobante. */
 function openOwnerArca(command: Command, service: string): OwnerArca {
   if (service === 'wsfex') {
@@ -96,18 +69,6 @@ function openOwnerArca(command: Command, service: string): OwnerArca {
     pointsOfSale: async () => (await gateway.parameters.getSalesPoints()).map(({ number }) => number),
     query: ({ numero, puntoVenta, tipo }) => gateway.history.getVoucher(numero, puntoVenta, tipo),
   };
-}
-
-/** El error de la base al guardar: es una transacción, así que no quedó ninguno. */
-function nothingSaved(error: unknown): unknown {
-  return error instanceof AppError
-    ? new AppError(error.message, {
-        cause: error,
-        code: error.code,
-        details: error.details,
-        suggestion: ['No se importó nada.', error.suggestion].filter(Boolean).join(' '),
-      })
-    : error;
 }
 
 /** Commander le da a `comprobantes` los flags que conoce, aunque vayan después de `importar`: ahí no hacen nada. */
@@ -143,45 +104,20 @@ async function importVouchers(file: string, confirmed: boolean, command: Command
   }
 
   const cuit = resolveCuit(config);
-  const rows = readFile(file);
-  const records = recordsOf(importableRows(rows));
-  const repeated = repeatedIn(rows);
+  const rows = readImportFile(normalizeDroppedPath(file, process.platform));
   const waiting = waitingSpinner(runtime);
-  const store = openLocalVoucherRecords({ config, cuit, environment }, { onWaiting: waiting.onWaiting });
-  const usingStore = async <T>(run: () => Promise<T>): Promise<T> => {
-    try {
-      return await run();
-    } catch (error) {
-      throw toLocalDataAppError(error, 'read', { base: 'comprobantes', environment });
-    } finally {
-      waiting.stop();
-    }
-  };
-  const planned = importReport(rows, await usingStore(() => store.previewImport(records, repeated)));
-  const hasChanges = planned.nuevos + planned.completados > 0;
-  // Con un CAEA, que ARCA no lo informe no dice de quién es.
-  const comparable = records.filter(({ cae }) => !repeated.has(cae));
-  const owner = await ownerOf(comparable, {
-    // Sin nada para guardar no hace falta saberlo.
-    known: !hasChanges || (await usingStore(() => store.hasAnyCae(caesOf(rows)))),
-    open: (service) => openOwnerArca(command, service),
-    spinner: json ? null : 'Comprobando en ARCA de quién es el archivo...',
+  const { hasChanges, planned, preview, save } = await planImport(runtime, cuit, rows, {
+    checkingOwner: (check) => queryWithSpinner(json ? null : OWNER_CHECK_TEXT, check),
+    onWaiting: waiting.onWaiting,
+    openArca: (service) => openOwnerArca(command, service),
+    waiting: async (_step, run) => {
+      try {
+        return await run();
+      } finally {
+        waiting.stop();
+      }
+    },
   });
-
-  if (owner.kind === 'ajeno') {
-    throw foreignFileError(owner, cuit);
-  }
-
-  // Los comandos sugeridos llevan el entorno solo si no es el de la config.
-  const commandEnvironment = config.entornoPorDefecto === environment ? undefined : environment;
-  const view = (report: ImportReport, stage: ImportView['stage']): ImportView => ({
-    avisos: importNotices(report, owner, { commandEnvironment, cuit }),
-    commandEnvironment,
-    cuit,
-    report,
-    stage,
-  });
-  const preview = view(planned, hasChanges ? 'vista' : 'sin-cambios');
   const asks = !confirmed && !json && isInteractiveTerminal();
 
   if (!hasChanges || (!confirmed && !asks)) {
@@ -202,35 +138,13 @@ async function importVouchers(file: string, confirmed: boolean, command: Command
     return;
   }
 
-  const { outcomes, ...effects } = await usingStore(() => store.importAll(records, repeated)).catch(
-    (error: unknown) => {
-      throw nothingSaved(error);
-    },
-  );
-  // Con lo que se guardó, no con la vista previa: otro ARCLI pudo guardar en el medio.
-  const result = view(importReport(rows, outcomes), 'importado');
+  const { effects, result } = await save();
 
   writeCommandOutput(json, {
     json: () => serializeImport(result.report, { ...result, importado: true }),
     text: () => formatImportAsText(result),
   });
   await writeLocalDataNoticesAfterJson(describeLocalLookup(effects, { environment, pointOfSale: 0, shortcut: '' }));
-}
-
-/** Con alguno ya guardado de este CUIT alcanza; si no, lo dice ARCA. */
-function ownerOf(
-  records: readonly VoucherRecord[],
-  {
-    known,
-    open,
-    spinner,
-  }: {
-    readonly known: boolean;
-    readonly open: (service: string) => OwnerArca;
-    readonly spinner: string | null;
-  },
-): Promise<FileOwner> {
-  return known ? Promise.resolve({ kind: 'propio' }) : queryWithSpinner(spinner, () => checkFileOwner(records, open));
 }
 
 async function askToImport(preview: string): Promise<boolean> {

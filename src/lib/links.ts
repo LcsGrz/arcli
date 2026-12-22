@@ -28,6 +28,9 @@ export const EXPORT_CERTIFICATE_GUIDE_URL = `${DOCS_SITE_URL}/referencia/configu
 /** Seccion de la guia completa de produccion que explica como ver o crear un punto de venta para web service. */
 export const POINT_OF_SALE_GUIDE_URL = `${DOCS_SITE_URL}/empezar/certificado-produccion-completo/#punto-de-venta-para-web-service`;
 
+/** Cómo bajar de ARCA el CSV de emitidos e importarlo. */
+export const IMPORT_VOUCHERS_GUIDE_URL = `${DOCS_SITE_URL}/mas/consultas/#importar-lo-que-facturaste-en-la-web-de-arca`;
+
 /** Problemas frecuentes, con la tabla de rechazos de ARCA por codigo. */
 export const TROUBLESHOOTING_URL = `${DOCS_SITE_URL}/ayuda/problemas-frecuentes/`;
 

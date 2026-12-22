@@ -1,6 +1,7 @@
 import { formatArgentineDate } from '../lib/dates/argentine-date-time';
 import { AppError, InputValidationError } from '../lib/errors/app-error';
 import { formatCuit } from '../lib/identity/format-cuit';
+import { IMPORT_VOUCHERS_GUIDE_URL } from '../lib/links';
 import { formatIndexRuns } from '../modules/billing/billing.batch';
 import { formatVoucherWithArticle } from '../modules/billing/voucher-names';
 import type { ImportProblem, NotImportedRow } from '../modules/vouchers/voucher-import';
@@ -14,9 +15,12 @@ import {
 import { formatVoucherNumber } from '../modules/vouchers/voucher-number';
 import type { VoucherNumber } from '../modules/vouchers/voucher-record-store';
 import { namedVoucherKind } from '../modules/vouchers/voucher-types';
-import { attentionNoticesPanel, noticePanel, renderKeyValueRows, sheetPanel, withLegend } from '../ui';
+import { attentionNoticesPanel, colorize, noticePanel, renderKeyValueRows, sheetPanel, withLegend } from '../ui';
 
-/* Lo que ve quien corre `arcli comprobantes importar`: la vista previa y el resultado, con la misma ficha. */
+/*
+ * Lo que ve quien corre `arcli comprobantes importar` o "Importar de ARCA" del asistente: la vista previa y el
+ * resultado, con la misma ficha. Con `assistant`, sin mandar a escribir un comando para lo que se hace ahí mismo.
+ */
 
 /** Cuántos de cada motivo se listan; el resto se cuenta. */
 const MAX_LISTED = 10;
@@ -39,28 +43,49 @@ const PROBLEM_TEXTS: Readonly<Record<ImportProblem, string>> = {
 const withArticle = ({ numero, puntoVenta, tipo }: VoucherNumber) =>
   `${formatVoucherWithArticle(namedVoucherKind(tipo))} ${formatVoucherNumber(puntoVenta, numero)}`;
 
-function limited(items: readonly string[]): string[] {
-  const more = items.length - MAX_LISTED;
+/** Los pasos para bajar el archivo, antes de pedirlo. La guía va afuera de la ficha: adentro el link se parte. */
+export function formatImportInstructions(): string {
+  const panel = sheetPanel('Importar de ARCA', [
+    'Sumá a esta computadora lo que emitiste por fuera de ARCLI:',
+    '',
+    '1.  Entrá a la web de ARCA con tu clave fiscal.',
+    '2.  En Mis Comprobantes, entrá a Emitidos y elegí el período.',
+    '3.  Bajá el CSV. Si baja un ZIP, descomprimilo.',
+    '4.  Elegí acá ese CSV, sin abrirlo ni guardarlo desde Excel.',
+  ]);
 
-  return more > 0 ? [...items.slice(0, MAX_LISTED), `${more} más: están todos en \`--json\``] : [...items];
+  return [panel, colorize('Guía:', 'muted'), colorize(IMPORT_VOUCHERS_GUIDE_URL, 'info')].join('\n');
 }
 
-function problemItems(rows: readonly NotImportedRow[], commandEnvironment?: 'produccion'): string[] {
+function limited(items: readonly string[], assistant = false): string[] {
+  const more = items.length - MAX_LISTED;
+  const all = assistant ? 'con `arcli comprobantes importar <archivo> --json`' : 'están todos en `--json`';
+
+  return more > 0 ? [...items.slice(0, MAX_LISTED), `${more} más: ${all}`] : [...items];
+}
+
+function problemItems(
+  rows: readonly NotImportedRow[],
+  { assistant, commandEnvironment }: Pick<ImportView, 'assistant' | 'commandEnvironment'>,
+): string[] {
   const unread = formatIndexRuns(rows.filter(({ voucher }) => !voucher).map(({ linea }) => linea));
 
-  return limited([
-    ...rows.flatMap((row) => {
-      const { linea, voucher } = row;
-      const command = notImportedCommand(row, commandEnvironment);
+  return limited(
+    [
+      ...rows.flatMap((row) => {
+        const { linea, voucher } = row;
+        const command = notImportedCommand(row, commandEnvironment);
 
-      return voucher ? [`línea ${linea}: ${importedVoucherLabel(voucher)}${command ? `, \`${command}\`` : ''}`] : [];
-    }),
-    // `#3 a #7` son líneas del archivo.
-    ...unread.map((run) => `${run.includes(' a ') ? 'líneas' : 'línea'} ${run.replaceAll('#', '')}`),
-  ]);
+        return voucher ? [`línea ${linea}: ${importedVoucherLabel(voucher)}${command ? `, \`${command}\`` : ''}`] : [];
+      }),
+      // `#3 a #7` son líneas del archivo.
+      ...unread.map((run) => `${run.includes(' a ') ? 'líneas' : 'línea'} ${run.replaceAll('#', '')}`),
+    ],
+    assistant,
+  );
 }
 
-function notImportedPanel({ noImportados }: ImportReport, commandEnvironment?: 'produccion'): string[] {
+function notImportedPanel({ report: { noImportados }, ...view }: ImportView): string[] {
   if (noImportados.length === 0) {
     return [];
   }
@@ -71,9 +96,7 @@ function notImportedPanel({ noImportados }: ImportReport, commandEnvironment?: '
       (Object.keys(PROBLEM_TEXTS) as ImportProblem[]).flatMap((problem) => {
         const rows = noImportados.filter(({ motivo }) => motivo === problem);
 
-        return rows.length === 0
-          ? []
-          : [{ items: problemItems(rows, commandEnvironment), text: PROBLEM_TEXTS[problem] }];
+        return rows.length === 0 ? [] : [{ items: problemItems(rows, view), text: PROBLEM_TEXTS[problem] }];
       }),
     ),
   ];
@@ -113,15 +136,22 @@ function unverifiedText({ cause, record }: Extract<FileOwner, { kind: 'sin-compr
 }
 
 /** ARCA dice que el archivo no es de este CUIT. */
-export function foreignFileError({ cae, record }: Extract<FileOwner, { kind: 'ajeno' }>, cuit: number): AppError {
+export function foreignFileError(
+  { cae, record }: Extract<FileOwner, { kind: 'ajeno' }>,
+  cuit: number,
+  assistant = false,
+): AppError {
+  const change = assistant ? 'en Configuración > Modificar configuración' : 'con `arcli config establecer cuit <CUIT>`';
+
   return new InputValidationError(
     `El archivo no es del CUIT ${formatCuit(cuit)}: ARCA ${cae === undefined ? 'no tiene' : 'tiene con otro CAE'} ${withArticle(record)}. No se importó nada.`,
     undefined,
-    'Bajá el archivo de Mis Comprobantes con ese CUIT o, si es de otro, cambiá el de ARCLI con `arcli config establecer cuit <CUIT>`.',
+    `Bajá el archivo de Mis Comprobantes con ese CUIT o, si es de otro, cambiá el de ARCLI ${change}.`,
   );
 }
 
 export interface ImportView {
+  readonly assistant?: boolean;
   readonly avisos: readonly string[];
   readonly commandEnvironment?: 'produccion';
   readonly cuit: number;
@@ -141,7 +171,8 @@ const formatDays = ({ desde, hasta }: NonNullable<ImportReport['periodo']>) =>
   [...new Set([desde, hasta])].map((day) => formatArgentineDate(day)).join(' a ');
 
 /** La ficha con los números, lo que no se importa y los avisos. */
-export function formatImportAsText({ avisos, commandEnvironment, cuit, report, stage }: ImportView): string {
+export function formatImportAsText(view: ImportView): string {
+  const { assistant = false, avisos, cuit, report, stage } = view;
   const { completados, iguales, noImportados, nuevos, periodo } = report;
   const done = stage === 'importado';
   const sheet = sheetPanel(
@@ -162,10 +193,14 @@ export function formatImportAsText({ avisos, commandEnvironment, cuit, report, s
       ? sheet
       : withLegend(sheet, [
           'El archivo de ARCA no trae todo: el PDF y el Libro IVA piden el resto a ARCA, que puede no tenerlo.',
-          ...(done ? ['Los ves con `arcli comprobantes`.'] : ['Lo que ya tenés guardado no cambia.']),
+          done
+            ? assistant
+              ? 'Los ves en "Comprobantes de un período", en Consultas.'
+              : 'Los ves con `arcli comprobantes`.'
+            : 'Lo que ya tenés guardado no cambia.',
         ]),
-    ...notImportedPanel(report, commandEnvironment),
-    ...(avisos.length === 0 ? [] : [attentionNoticesPanel('Avisos', limited(avisos))]),
+    ...notImportedPanel(view),
+    ...(avisos.length === 0 ? [] : [attentionNoticesPanel('Avisos', limited(avisos, assistant))]),
   ].join('\n\n');
 }
 

@@ -7,6 +7,7 @@ import {
   CERTIFICATE_GUIDE_URL,
   CHANGELOG_PAGE_URL,
   DOCS_SITE_URL,
+  IMPORT_VOUCHERS_GUIDE_URL,
   POINT_OF_SALE_GUIDE_URL,
   PRODUCTION_RENEWAL_GUIDE_URL,
   TROUBLESHOOTING_URL,
@@ -19,6 +20,7 @@ const PAGE_SOURCES: Record<string, string> = {
   '/empezar/certificado-produccion/': 'docs/certificado-produccion.md',
   '/empezar/certificado-produccion-completo/': 'docs/certificado-produccion-completa.md',
   '/empezar/certificado-testing/': 'docs/certificado-testing.md',
+  '/mas/consultas/': 'docs/consultas.md',
 };
 
 describe('links del CLI al sitio', () => {
@@ -29,6 +31,7 @@ describe('links del CLI al sitio', () => {
     ['punto de venta', POINT_OF_SALE_GUIDE_URL],
     ['problemas frecuentes', TROUBLESHOOTING_URL],
     ['novedades', CHANGELOG_PAGE_URL],
+    ['importar de ARCA', IMPORT_VOUCHERS_GUIDE_URL],
   ])('%s apunta a una página del sitio y a un título que existe', (_name, url) => {
     expect(url.startsWith(`${DOCS_SITE_URL}/`)).toBe(true);
 
