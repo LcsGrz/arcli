@@ -45,29 +45,31 @@ Con `ARCLI_CONFIG_DIR` definida, `bun run dev` usa esa carpeta (con el mismo fre
 
 ## Scripts
 
-| Script                        | Qué hace                                                                                                                                                |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bun run dev`                 | Corre el CLI desde el código fuente, con la [config de desarrollo](#config-de-desarrollo)                                                               |
-| `bun run dev:prod`            | Lo mismo, con tu configuración real de ARCLI                                                                                                            |
-| `bun run datos:ejemplo`       | Siembra datos de ejemplo (solo testing); sin `ARCLI_CONFIG_DIR`, en tu carpeta de datos real                                                            |
-| `bun run build`               | Compila TypeScript a `dist/`                                                                                                                            |
-| `bun run typecheck`           | Chequeo de tipos de código y tests                                                                                                                      |
-| `bun run test`                | Suite de Vitest                                                                                                                                         |
-| `bun run test:coverage`       | Suite con cobertura (falla si baja de los pisos configurados)                                                                                           |
-| `bun run test:bun`            | La misma suite con el runner de Bun (`bun test --parallel`); el CI la corre una vez para que siga andando en los dos                                    |
-| `bun run test:e2e`            | Tests de punta a punta sobre el `dist/` compilado (antes, `bun run build`)                                                                              |
-| `bun run test:arca`           | Tests contra ARCA testing con tu config; solo local (antes, `bun run build`)                                                                            |
-| `bun run lint`                | `bun lint` (las reglas de `eslint.config.mjs`), `bun fmt` (formato de Prettier) y los guardarraíles (`lint:eslint`, `lint:prettier`, `lint:guardrails`) |
-| `bun run lint:guardrails`     | Código muerto, duplicación, ciclos, lockfile y licencias (ver [Guardarraíles](#guardarraíles))                                                          |
-| `bun run check:repo`          | Los tests del formato del CHANGELOG y de las docs al día con el código                                                                                  |
-| `bun run lint:eslint:fix`     | Corrige lo que `bun lint` puede arreglar solo                                                                                                           |
-| `bun run lint:prettier:fix`   | Formatea con `bun fmt`                                                                                                                                  |
-| `bun run docs:comprobantes`   | Escribe `docs/comprobantes/` desde `scripts/docs/comprobantes.ts`                                                                                       |
-| `bun run docs:readme-iconos`  | Escribe `docs/assets/iconos/` desde `site/src/icons.ts` y los títulos del README                                                                        |
-| `bun run contrato:actualizar` | Regenera la lista del contrato público (`src/cli/__tests__/public-contract.txt`)                                                                        |
-| `bun run monotributo:tabla`   | Actualiza la tabla de categorías incluida desde la página de ARCA (ver abajo)                                                                           |
-| `bun run pack:check`          | Empaqueta `arcli` y `@arcli/pdf`, los instala en una carpeta temporal, dibuja un PDF y corre `arcli --version` y `--ayuda`                              |
-| `bun run open-source:check`   | `typecheck`, `test:coverage`, `build`, publint de los dos paquetes, `test:e2e` y `pack:check`                                                           |
+| Script                          | Qué hace                                                                                                                                                |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run dev`                   | Corre el CLI desde el código fuente, con la [config de desarrollo](#config-de-desarrollo)                                                               |
+| `bun run dev:prod`              | Lo mismo, con tu configuración real de ARCLI                                                                                                            |
+| `bun run datos:ejemplo`         | Siembra datos de ejemplo (solo testing); sin `ARCLI_CONFIG_DIR`, en tu carpeta de datos real                                                            |
+| `bun run build`                 | Compila TypeScript a `dist/`                                                                                                                            |
+| `bun run typecheck`             | Chequeo de tipos de código y tests                                                                                                                      |
+| `bun run test`                  | Suite de Vitest                                                                                                                                         |
+| `bun run test:coverage`         | Suite con cobertura (falla si baja de los pisos configurados)                                                                                           |
+| `bun run test:bun`              | La misma suite con el runner de Bun (`bun test --parallel`); el CI la corre una vez para que siga andando en los dos                                    |
+| `bun run test:e2e`              | Tests de punta a punta sobre el `dist/` compilado (antes, `bun run build`)                                                                              |
+| `bun run test:arca`             | Tests contra ARCA testing con tu config; solo local (antes, `bun run build`)                                                                            |
+| `bun run lint`                  | `bun lint` (las reglas de `eslint.config.mjs`), `bun fmt` (formato de Prettier) y los guardarraíles (`lint:eslint`, `lint:prettier`, `lint:guardrails`) |
+| `bun run lint:guardrails`       | Código muerto, duplicación, ciclos, ast-grep, lockfile y licencias (ver [Guardarraíles](#guardarraíles))                                                |
+| `bun run lint:ast-grep`         | Las reglas de ARCLI que no cubre ESLint, con sus casos de prueba; falla si aparece una coincidencia                                                     |
+| `bun run lint:ast-grep:reporte` | Lista para explorar, sin bloquear: aserciones, errores genéricos y funciones espejo entre familias (ver [ast-grep](#ast-grep))                          |
+| `bun run check:repo`            | Los tests del formato del CHANGELOG y de las docs al día con el código                                                                                  |
+| `bun run lint:eslint:fix`       | Corrige lo que `bun lint` puede arreglar solo                                                                                                           |
+| `bun run lint:prettier:fix`     | Formatea con `bun fmt`                                                                                                                                  |
+| `bun run docs:comprobantes`     | Escribe `docs/comprobantes/` desde `scripts/docs/comprobantes.ts`                                                                                       |
+| `bun run docs:readme-iconos`    | Escribe `docs/assets/iconos/` desde `site/src/icons.ts` y los títulos del README                                                                        |
+| `bun run contrato:actualizar`   | Regenera la lista del contrato público (`src/cli/__tests__/public-contract.txt`)                                                                        |
+| `bun run monotributo:tabla`     | Actualiza la tabla de categorías incluida desde la página de ARCA (ver abajo)                                                                           |
+| `bun run pack:check`            | Empaqueta `arcli` y `@arcli/pdf`, los instala en una carpeta temporal, dibuja un PDF y corre `arcli --version` y `--ayuda`                              |
+| `bun run open-source:check`     | `typecheck`, `test:coverage`, `build`, publint de los dos paquetes, `test:e2e` y `pack:check`                                                           |
 
 `tsconfig.json` tiene `noUncheckedIndexedAccess` (ARQ-15): leer `lista[i]` o `registro[clave]` da `T | undefined`, también en los tests. En los tests, `at`, `first` y `entry` de `src/testing/indices.ts` devuelven el elemento o fallan con un mensaje claro; no se tapa el `undefined` con `!` ni con `as`.
 
@@ -82,9 +84,19 @@ Controles baratos que corren con `bun run lint` (en el CI, en el job `lint y tip
 | knip               | Archivos, exports y dependencias sin usar, y dependencias usadas sin declarar. Una segunda corrida (`--production`) no cuenta los tests: falla con un export que solo usa un test                                                                                                                                                                    | `knip.jsonc`                          | Borrá lo que sobra (`bun run knip --fix` saca los `export` sin uso). Si el export existe para testear, marcalo con `/** @internal */`. Si es a propósito, sumalo a `ignore*` con el motivo en el PR |
 | jscpd              | Copias textuales en `src/` (sin tests): falla si pasan del 0,4 % de las líneas (hoy 0,35 %)                                                                                                                                                                                                                                                          | `.jscpd.json`                         | Unificá la copia nueva. No detecta la misma lógica escrita distinto: eso se busca a mano ([estandares.md](estandares.md))                                                                           |
 | dependency-cruiser | Ciclos de imports en `src/` que existen al ejecutar (no los de `import type`)                                                                                                                                                                                                                                                                        | `.dependency-cruiser.cjs`             | Mové lo compartido a un módulo que no dependa de ninguno de los dos. Las capas las controla ESLint                                                                                                  |
+| ast-grep           | Formas de código que ESLint no controla: `console`, `parseFloat`, `toLocale*String` y el texto `N/D`, en `src/` y `packages/pdf/src` (sin tests). Antes corre los casos de prueba de cada regla                                                                                                                                                      | `sgconfig.yml`, `scripts/ast-grep/`   | El mensaje dice qué usar. Ver [ast-grep](#ast-grep)                                                                                                                                                 |
 | lockfiles          | Que `bun.lock` y `site/bun.lock` (`scripts/lint/check-bun-lock.mjs`) solo bajen paquetes del registro de npm, con su integridad                                                                                                                                                                                                                      | script `lint:guardrails`              | Un paquete de otro origen en el lockfile: revisalo antes de aceptarlo                                                                                                                               |
 | licencias          | Que toda dependencia de producción, también las indirectas y las de cada paquete de `packages/`, tenga una licencia de la lista permitida (`LICENCIAS_PERMITIDAS` en el script). Falla con GPL, AGPL, LGPL, SSPL, `UNLICENSED` o sin licencia declarada. Con `OR` alcanza una opción permitida (así pasa `node-forge`, que se usa bajo BSD-3-Clause) | `scripts/licenses/check-licenses.mjs` | Buscá otra dependencia. Si no hay, la excepción va en `EXCEPCIONES` del script, con la licencia exacta, la fecha y el motivo (`{ licencia, fecha, motivo }`), y la aprueba quien mantiene ARCLI     |
 | publint            | Que el paquete publicado esté bien formado (`exports`, `bin`, archivos)                                                                                                                                                                                                                                                                              | —                                     | Corre en el CI y en `open-source:check`, después del build                                                                                                                                          |
+
+#### ast-grep
+
+[ast-grep](https://ast-grep.github.io/) busca por la forma del código y no por el texto. Tiene dos usos:
+
+- **`bun run lint:ast-grep` bloquea** y tarda menos de un segundo. Las reglas están en `scripts/ast-grep/rules/` y sus casos (`valid`, lo que no marca; `invalid`, lo que marca) en `scripts/ast-grep/rule-tests/`. Una regla nueva entra solo si ESLint no la tiene, no da ninguna coincidencia hoy y no marca código válido. Lleva sus casos.
+- **`bun run lint:ast-grep:reporte` informa** y nunca falla por lo que encuentra. Correlo al planificar un cambio en una familia o al buscar qué juntar: muestra las aserciones de tipo, los errores nuevos en un `catch` sin `cause`, los `Error` genéricos del núcleo, las escrituras directas a stdout, los `JSON.parse` sin validar y las funciones que están con el mismo nombre en `billing`, `export` y `pending`. Cada línea es algo para leer, no un error. Muestra hasta 10 archivos por regla; con `--completo`, todos.
+
+`@ast-grep/cli` trae un `postinstall` que copia el binario de la plataforma. No está en `trustedDependencies`, así que Bun no lo corre: `scripts/ast-grep/binary.mjs` usa el binario directo del paquete de la plataforma, y un test lo prueba en Linux, macOS y Windows. Por eso `bunx ast-grep` no anda en este repo: usá los dos comandos.
 
 En GitHub, el workflow `Seguridad` corre CodeQL (consultas `security-extended`) en cada PR, en `main`, en `dev` y los lunes, y en los PRs revisa las dependencias nuevas, de producción y de desarrollo: falla con una vulnerabilidad alta o una licencia GPL, AGPL o SSPL (el control completo de las de producción es el guardarraíl de licencias). El repo tiene activados secret scanning y push protection. La publicación en npm usa trusted publishing (OIDC desde el workflow `Release`, sin token guardado), con procedencia, y cada release de GitHub lleva el SBOM de las dependencias de producción (ver [CI y publicación](#ci-y-publicación)).
 
@@ -234,6 +246,14 @@ Los workflows de `.github/workflows/`:
 
 - **Docs** (`docs.yml`): construye el [sitio de documentación](#sitio-de-documentación) en los PRs que tocan docs (falla si hay links internos rotos) y lo publica en GitHub Pages al publicar una release o a mano desde `main`.
 
+- **Dependabot** (`dependabot.yml`): una vez por mes, PRs agrupados para las actions y las dependencias de npm.
+
+Las actions están fijadas por SHA (con la versión en un comentario), para que un tag movido no cambie lo que corre. Para actualizarlas, reemplazá el SHA por el del tag nuevo. Los workflows tienen permisos mínimos (`contents: read`): en el release, `publish` suma `id-token: write` y `sbom` suma `contents: write` para adjuntar el archivo, sin checkout ni código del repo.
+
+`Release` publica con [npm Trusted Publishers](https://docs.npmjs.com/trusted-publishers) (OIDC), sin `NPM_TOKEN`. Los paquetes `arcli` y `@arcli/pdf` en npm tienen que tener este repo y `release.yml` como publicador de confianza. El job `publish` necesita `id-token: write` y npm 11.5.1 o superior (Node 24). Publica con `--provenance`: npm firma de qué commit y workflow salió el paquete (se ve en la página de npm y con `npm audit signatures`), y si no puede firmar, no publica.
+
+El SBOM (`arcli-sbom.cdx.json`, CycloneDX) lista las dependencias de producción con las versiones de `bun.lock`, con las que se probó el paquete. Lo arma `node scripts/licenses/check-licenses.mjs --sbom`, el mismo control de licencias de `bun run lint`, con el árbol de producción que arma desde `node_modules` (sin peers opcionales) y las licencias de `npm sbom`. No usa `npm sbom --omit dev`, que sobre el árbol de bun run pierde dependencias de producción compartidas con las de desarrollo; el porqué, en el comentario del script. Queda como archivo de la release de GitHub.
+
 ### Qué corre en cada caso
 
 | Job             | PR a `dev` y push a `dev`                        | PR a `main` (la release) y push a `main`                |
@@ -259,14 +279,6 @@ Una falla que no tiene que ver con el cambio se arregla de raíz: no hay reinten
 - **Esperas reales.** Un test que mide cuánto tarda algo, o que espera segundos de verdad, falla en una máquina lenta. Se inyecta la espera o el reloj, o se afirma otra cosa: cuántas consultas hace, no cuántos milisegundos. Una base dañada recién escrita se vuelve a mirar 3 s antes de apartarla: en los tests va con fecha vieja.
 - **El disco de Windows.** El temporal del sistema está en `C:`, donde sincronizar tarda unas 10 veces más que en `D:` (medido el 22/12), y a veces una escritura quedaba trabada unos 30 s: el CI lo pasa a `D:` (`RUNNER_TEMP`), y los procesos de `data.e2e.ts` no esperan a que se sincronice.
 - **Un campo del asistente que queda abierto.** Al terminar el proceso rechaza su promesa y la corrida sale en rojo con todos los tests en verde: el test lo cierra con un `AbortController`.
-
-- **Dependabot** (`dependabot.yml`): una vez por mes, PRs agrupados para las actions y las dependencias de npm.
-
-Las actions están fijadas por SHA (con la versión en un comentario), para que un tag movido no cambie lo que corre. Para actualizarlas, reemplazá el SHA por el del tag nuevo. Los workflows tienen permisos mínimos (`contents: read`): en el release, `publish` suma `id-token: write` y `sbom` suma `contents: write` para adjuntar el archivo, sin checkout ni código del repo.
-
-`Release` publica con [npm Trusted Publishers](https://docs.npmjs.com/trusted-publishers) (OIDC), sin `NPM_TOKEN`. Los paquetes `arcli` y `@arcli/pdf` en npm tienen que tener este repo y `release.yml` como publicador de confianza. El job `publish` necesita `id-token: write` y npm 11.5.1 o superior (Node 24). Publica con `--provenance`: npm firma de qué commit y workflow salió el paquete (se ve en la página de npm y con `npm audit signatures`), y si no puede firmar, no publica.
-
-El SBOM (`arcli-sbom.cdx.json`, CycloneDX) lista las dependencias de producción con las versiones de `bun.lock`, con las que se probó el paquete. Lo arma `node scripts/licenses/check-licenses.mjs --sbom`, el mismo control de licencias de `bun run lint`, con el árbol de producción que arma desde `node_modules` (sin peers opcionales) y las licencias de `npm sbom`. No usa `npm sbom --omit dev`, que sobre el árbol de bun run pierde dependencias de producción compartidas con las de desarrollo; el porqué, en el comentario del script. Queda como archivo de la release de GitHub.
 
 ### Sacar una versión
 

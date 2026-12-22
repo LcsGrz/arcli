@@ -1,0 +1,11 @@
+id: tipos-as
+language: typescript
+severity: info
+message: Aserciones de tipo, `as` y `!` (sin `as const` ni `as unknown`)
+rule:
+  any:
+    - kind: as_expression
+      not:
+        regex: \bas\s+(const|unknown)$
+    - kind: non_null_expression
+ignores: ["**/__tests__/**", "**/testing/**", "**/*.test.ts"]

@@ -1,0 +1,8 @@
+id: error-generico
+language: typescript
+severity: info
+message: Error genérico en el núcleo, sin código estable (vale solo para bugs de programación)
+rule:
+  pattern: throw new Error($$$)
+files: ["**/src/modules/**", "**/src/lib/**"]
+ignores: ["**/__tests__/**", "**/testing/**", "**/*.test.ts"]
