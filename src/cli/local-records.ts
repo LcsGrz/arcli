@@ -77,7 +77,7 @@ export interface LocalPendings {
 
 /**
  * La cola de pendientes del CUIT y el entorno de `runtime`, para los cinco lugares que emiten: cada comprobante se
- * guarda ahí antes de mandarlo. No abre nada hasta el primero. Con la base tomada espera un solo intento (`PENDING_BUSY_TIMEOUT_MS`).
+ * guarda ahí antes de mandarlo. No abre nada hasta el primero. Con la base tomada espera `PENDING_BUSY_TIMEOUT_MS` en total, y un Ctrl+C la corta.
  */
 export function openLocalPendings(runtime: {
   readonly cuit: number;
@@ -93,7 +93,7 @@ export function openLocalPendings(runtime: {
       environment: runtime.environment,
       onRecovered: (recovered) => notices.push(describeLostPendings(recovered)),
       onTablesRestored: () => notices.push(describeLostPendings()),
-      singleAttempt: true,
+      responsive: true,
       version: CLI_VERSION,
     }),
     writeNotices: () => writeLocalDataNoticesAfterJson(notices.splice(0)),

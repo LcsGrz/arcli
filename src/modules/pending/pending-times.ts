@@ -19,7 +19,7 @@ export const MAX_SENDING_DELAY_MS = MINUTE;
 /** Desde cuándo un `enviando` sin respuesta se da por cortado y se lee `sin-confirmar`: quien lo mandó pudo haber muerto. */
 export const SENDING_EXPIRES_MS = 5 * MINUTE;
 
-/** Cuánto se espera la base tomada por otro ARCLI en cada intento. Al emitir hay uno solo: el número ya está pedido. */
+/** Cuánto se espera la base tomada por otro ARCLI. Al emitir es la espera total: el número ya está pedido. */
 export const PENDING_BUSY_TIMEOUT_MS = 5 * SECOND;
 
 /** Cuándo se vacían los datos de un pendiente cerrado, desde que se cerró. */

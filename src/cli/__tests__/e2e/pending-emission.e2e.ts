@@ -235,6 +235,138 @@ describe('esperando la respuesta de ARCA', () => {
   );
 });
 
+/** Otro proceso que tiene `pendientes.db` tomada entera hasta que se lo mata con la función que devuelve. */
+async function holdPendings(): Promise<() => Promise<void>> {
+  const holder = spawn(
+    process.execPath,
+    [
+      '--no-warnings',
+      '-e',
+      `const { DatabaseSync } = require('node:sqlite');
+       const database = new DatabaseSync(${JSON.stringify(pendingDatabaseFile(location()))});
+       database.exec('BEGIN EXCLUSIVE');
+       process.stdout.write('tomada\\n');
+       setInterval(() => undefined, 1000);`,
+    ],
+    { stdio: ['ignore', 'pipe', 'inherit'] },
+  );
+
+  children.push(holder);
+
+  const [chunk] = (await once(holder.stdout, 'data')) as [Buffer];
+
+  expect(chunk.toString()).toContain('tomada');
+
+  return async () => {
+    holder.kill('SIGKILL');
+    await once(holder, 'close');
+  };
+}
+
+// En Windows `child.kill` mata sin avisar.
+describe.skipIf(process.platform === 'win32')('Ctrl+C mientras se espera la base tomada', () => {
+  const NUMBER_QUERIES = { fc: 'FECompUltimoAutorizado', fe: 'FEXGetLast_CMP' } as const;
+  /** Ya terminó de pedir el número y está esperando la base. */
+  const WAITING_MS = 1000;
+
+  /** La promesa, cuando ARCA recibe `operation`. */
+  const receives = (operation: string) =>
+    new Promise<void>((received) => {
+      server.respond((name) => {
+        if (name === operation) {
+          received();
+        }
+
+        return undefined;
+      });
+    });
+
+  function writeBatch(): string {
+    writeFileSync(
+      file('lote.json'),
+      JSON.stringify([1000, 2000, 3000].map((montoTotal) => ({ concepto: 'servicios', montoTotal }))),
+    );
+
+    return file('lote.json');
+  }
+
+  it.each(FAMILIES)('$name: no se manda ni queda pendiente', async (family) => {
+    // Crea la base.
+    expect((await start(family.args).closed).code).toBe(0);
+
+    const release = await holdPendings();
+    const asked = receives(NUMBER_QUERIES[family.name]);
+    const { child, closed } = start(family.args);
+
+    await asked;
+    await pause(WAITING_MS);
+    child.kill('SIGINT');
+
+    const { stdout } = await closed;
+
+    await release();
+    expect(server.count(family.operation)).toBe(1);
+    expect(stdout).toBe('');
+    expect(child.signalCode).toBe('SIGINT');
+    expect(rows().map(({ estado }) => estado)).toEqual(['emitido']);
+  });
+
+  it('un lote, esperando por el primero: no se manda ninguno', async () => {
+    expect((await start(FAMILIES[0].args).closed).code).toBe(0);
+
+    const release = await holdPendings();
+    const asked = receives('FECompUltimoAutorizado');
+    const { child, closed } = start(['fc', '--cargar', writeBatch(), '--cfinal', '--emitir', '--json']);
+
+    await asked;
+    await pause(WAITING_MS);
+    child.kill('SIGINT');
+    await closed;
+    await release();
+
+    expect(server.count('FECAESolicitar')).toBe(1);
+    expect(rows()).toHaveLength(1);
+  });
+
+  it('un lote, cerrando el primero con CAE: no se manda ninguno más', async () => {
+    expect((await start(FAMILIES[0].args).closed).code).toBe(0);
+
+    const ANSWERS_MS = 2000;
+    const received = new Promise<void>((resolveReceived) => {
+      server.respond((name) => {
+        if (name !== 'FECAESolicitar') {
+          return undefined;
+        }
+
+        resolveReceived();
+
+        return ANSWERS_MS;
+      });
+    });
+    const { child, closed } = start(['fc', '--cargar', writeBatch(), '--cfinal', '--emitir', '--json']);
+
+    await received;
+
+    const release = await holdPendings();
+
+    await pause(ANSWERS_MS + WAITING_MS);
+    child.kill('SIGINT');
+
+    const { code, stderr, stdout } = await closed;
+
+    await release();
+    // El de antes y el primero del lote.
+    expect(server.count('FECAESolicitar')).toBe(2);
+    expect(JSON.parse(stdout)).toMatchObject([{ cae: '75123456789012' }]);
+    // Antes del JSON va el aviso de que no se pudo cerrar.
+    expect(JSON.parse(stderr.slice(stderr.indexOf('{')))).toMatchObject({
+      codigo: 'BATCH_EMISSION_ERROR',
+      detalles: { codigoCausa: 'CANCELLED', procesados: 1, sinProcesar: [2, 3] },
+    });
+    expect(code).toBe(1);
+  });
+});
+
 describe('lo que nunca queda en pendientes.db', () => {
   /** Los bytes de la base y de lo que SQLite deje al lado. */
   function storedBytes(): string {

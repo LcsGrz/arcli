@@ -14,7 +14,12 @@ import type {
 } from '../../modules/vouchers/voucher-record-store';
 
 import { openRecoveringDatabase } from './damaged';
-import { type DatabaseSpec, DEFAULT_BUSY_TIMEOUT_MS, toLocalDataError } from './database-file';
+import {
+  type DatabaseSpec,
+  DEFAULT_BUSY_TIMEOUT_MS,
+  RESPONSIVE_BUSY_TIMEOUT_MS,
+  toLocalDataError,
+} from './database-file';
 import { inImmediateTransaction, latestVersion, type MigrationContext, type SqliteMigration } from './migrations';
 import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
 import { dailyBackup, readExistingDatabase } from './store-operations';
@@ -77,14 +82,6 @@ export interface SqliteVoucherRecordStoreOptions {
   /** @internal Solo tests: pasos que se corren después del esquema v1 (una "menor" de prueba). */
   readonly extraMigrations?: readonly SqliteMigration[];
 }
-
-/**
- * La espera de cada sentencia por intento con `responsive`, en ms: bastante menos que lo que se nota en una pantalla
- * (unos 200 ms), la misma que el turno de database-lock.ts (`LOCK_BUSY_TIMEOUT_MS`). Medido el 8/12 en macOS con otro
- * hilo teniendo la base 3 s y 8 s: con los 5 s de siempre el proceso quedaba bloqueado 3,1 s y 5 s; con 50 ms, a lo
- * sumo 89 y 98 ms (con 100 ms, 131 y 159 ms), y lo traído se guardó apenas el otro soltó.
- */
-const RESPONSIVE_BUSY_TIMEOUT_MS = 50;
 
 const sameNumber = (number: VoucherNumber, row: Readonly<Record<string, unknown>>) =>
   row.tipo_arca === number.tipo && row.punto_venta === number.puntoVenta && row.numero === number.numero;

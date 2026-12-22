@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { memoryPendingStore } from '../../../testing/pending-stores';
+import { LocalDataError } from '../../local-data/local-data-error';
 import { createPendingRecorder } from '../pending-recorder';
 import type { PendingOutcome, PendingStore } from '../pending-store';
 import { newPending } from '../pending-transitions';
@@ -53,4 +54,45 @@ describe('createPendingRecorder', () => {
       }),
     ).toEqual({ closing: 'unexpected' });
   });
+
+  // En Windows `process.kill` no manda la señal: termina el proceso.
+  it.skipIf(process.platform === 'win32')(
+    'una señal que llegó con el proceso bloqueado: si no se pudo guardar se atiende antes de mandar; si se guardó, no',
+    async () => {
+      const onSignal = vi.fn();
+      const saveWith = async (fails: boolean) => {
+        const store = memoryPendingStore(clock);
+        const recorder = createPendingRecorder(
+          {
+            ...store,
+            create: async (pending) => {
+              process.kill(process.pid, 'SIGUSR2');
+
+              if (fails) {
+                throw new LocalDataError('locked', 'base falsa: locked');
+              }
+
+              return store.create(pending);
+            },
+          },
+          { clock },
+        );
+
+        await recorder.track().save(emissionPending);
+      };
+
+      process.on('SIGUSR2', onSignal);
+
+      try {
+        await saveWith(true);
+        expect(onSignal).toHaveBeenCalledTimes(1);
+
+        await saveWith(false);
+        expect(onSignal).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => expect(onSignal).toHaveBeenCalledTimes(2));
+      } finally {
+        process.off('SIGUSR2', onSignal);
+      }
+    },
+  );
 });

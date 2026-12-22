@@ -1,3 +1,5 @@
+import { setImmediate } from 'node:timers/promises';
+
 import type { Clock } from '../../lib/time/clock';
 import { failureOf, isLasting, type LocalSaveFailureReason, notifySaving } from '../vouchers/voucher-record-saving';
 
@@ -15,6 +17,12 @@ import { MAX_SENDING_DELAY_MS } from './pending-times';
  * Guardar en la cola lo que se está por mandar a ARCA y cerrarlo con lo que conteste. Nunca lanza ni cambia la emisión:
  * lo que no se pudo guardar vuelve como dato (`PendingSaveReport`) y se avisa.
  */
+
+/** Una vuelta entera del event loop: el segundo turno corre siempre después de atender las señales. */
+async function attendSignals(): Promise<void> {
+  await setImmediate();
+  await setImmediate();
+}
 
 type PendingError = NonNullable<StoredPending['error']>;
 
@@ -66,12 +74,19 @@ export function createPendingRecorder(
   let lasting: LocalSaveFailureReason | undefined;
   const interrupted = abandoned?.then(() => 'interrupted' as const);
 
-  function failed(error: unknown): LocalSaveFailureReason {
+  /**
+   * Antes de seguir atiende las señales: el último intento de la base bloquea el proceso, y un Ctrl+C de ese momento
+   * tiene que frenar el envío. Solo si algo falló: con la fila recién guardada, una señal cortaría el proceso con un
+   * `enviando` de algo que nunca se mandó.
+   */
+  async function failed(error: unknown): Promise<LocalSaveFailureReason> {
     const { reason } = failureOf(error);
 
     if (isLasting(reason)) {
       lasting = reason;
     }
+
+    await attendSignals();
 
     return reason;
   }
@@ -95,7 +110,7 @@ export function createPendingRecorder(
           await store.record(ref, event);
         }
       } catch (error) {
-        failed(error);
+        await failed(error);
       }
     }
 
@@ -149,7 +164,7 @@ export function createPendingRecorder(
         try {
           return await close(ref, read);
         } catch (error) {
-          return { closing: failed(error) };
+          return { closing: await failed(error) };
         }
       },
       cut: () => recordQuietly({ dejarPendiente: false, hecho: 'cortado' }),
@@ -169,7 +184,7 @@ export function createPendingRecorder(
         try {
           await create(toPending);
         } catch (error) {
-          before = failed(error);
+          before = await failed(error);
         }
       },
       async unanswered(error) {

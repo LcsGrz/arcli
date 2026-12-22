@@ -4,6 +4,7 @@ import type { Clock } from '../../lib/time/clock';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { LocalDataError } from '../../modules/local-data/local-data-error';
 import type { PendingOutcome, PendingRef, PendingStore, StoredPending } from '../../modules/pending/pending-store';
+import { PENDING_BUSY_TIMEOUT_MS } from '../../modules/pending/pending-times';
 import {
   asRead,
   decideEvent,
@@ -52,10 +53,11 @@ export interface SqlitePendingStoreOptions {
   /** La base está tomada por otro proceso y se la va a volver a intentar. */
   readonly onWaiting?: () => void;
   /**
-   * Un solo intento por operación, de `PENDING_BUSY_TIMEOUT_MS`: si la base sigue tomada, `locked`, sin los reintentos de hasta
-   * `WRITE_RETRY_BUDGET_MS`. Para la emisión, que no puede esperar 30 s con el número ya pedido.
+   * Para la emisión, con el número ya pedido: si la base está tomada espera `PENDING_BUSY_TIMEOUT_MS` en total, y no hasta
+   * `WRITE_RETRY_BUDGET_MS`. Son intentos cortos con pausas que no bloquean el proceso: un Ctrl+C se atiende mientras se
+   * espera. La pausa va siempre después de un intento que falló: entre guardar y volver, ninguna señal se atiende.
    */
-  readonly singleAttempt?: boolean;
+  readonly responsive?: boolean;
   /** @internal Solo tests: la espera de cada sentencia si la base está tomada, por intento, en ms. */
   readonly busyTimeoutMs?: number;
   /** @internal Solo tests: el reintento con la base tomada, para no esperar los 30 s. */
@@ -76,7 +78,7 @@ export function openSqlitePendingStore(options: SqlitePendingStoreOptions): Pend
   const retry: WriteRetryOptions = {
     ...options.writeRetry,
     onRetry: options.onWaiting ?? options.writeRetry?.onRetry,
-    ...(options.singleAttempt ? { budgetMs: 0 } : {}),
+    ...(options.responsive ? { budgetMs: PENDING_BUSY_TIMEOUT_MS } : {}),
   };
 
   const read = <T>(query: (connection: SqliteConnection) => T): Promise<T | undefined> =>

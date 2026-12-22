@@ -1735,7 +1735,7 @@ En un lote, el mismo caso corta el lote sin reintentar y sale como `BATCH_EMISSI
 
 ### Cortar mientras se emite
 
-`Ctrl+C` (o `SIGTERM`) con un comprobante ya enviado a ARCA no corta en el momento: se espera la respuesta, para no dejar la emisión sin confirmar. En texto, un aviso en stderr lo dice; con `--json` no hay aviso. La llamada que emite nunca se cancela ni se repite. Si todavía no se envió nada (la vista previa, las preguntas, el login, el primer número), corta como siempre.
+`Ctrl+C` (o `SIGTERM`) con un comprobante ya enviado a ARCA no corta en el momento: se espera la respuesta, para no dejar la emisión sin confirmar. En texto, un aviso en stderr lo dice; con `--json` no hay aviso. La llamada que emite nunca se cancela ni se repite. Si todavía no se envió nada (la vista previa, las preguntas, el login, el primer número, la espera si otro ARCLI tiene tomada la base de pendientes), corta como siempre.
 
 - **Un comprobante:** si ARCA contesta, la salida y el exit code son los de siempre.
 - **Un lote:** termina el que está en curso y no empieza el siguiente. Muestra los ya procesados y sale con `1` y `BATCH_EMISSION_ERROR`, con `detalles.codigoCausa` en `CANCELLED`: lo de `detalles.sinProcesar` (también una vista previa pendiente) no se emitió y se puede reintentar. Si no quedó ninguno pendiente, la salida y el exit code son los de siempre. En la terminal, los procesados salen seguidos debajo del resumen, sin abrir la vista del resultado.
