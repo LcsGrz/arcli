@@ -31,19 +31,19 @@ export const validateAmount = amountValidator('El monto');
 export function validateCuit(value: string): string | true {
   const result = parseCuit(value);
 
-  return result.ok ? true : `El CUIT no es válido: ${result.reason}.`;
+  return result.ok ? true : describeInvalidInput('El CUIT', result.reason);
 }
 
 export function validateCuil(value: string): string | true {
   const result = parseCuit(value);
 
-  return result.ok ? true : `El CUIL no es válido: ${result.reason}.`;
+  return result.ok ? true : describeInvalidInput('El CUIL', result.reason);
 }
 
 export function validateDni(value: string): string | true {
   const result = parseDni(value);
 
-  return result.ok ? true : `El DNI tiene ${result.reason}.`;
+  return result.ok ? true : describeInvalidInput('El DNI', result.reason);
 }
 
 export function validateCbu(value: string): string | true {

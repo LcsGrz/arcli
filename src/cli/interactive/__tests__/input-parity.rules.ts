@@ -368,20 +368,14 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
         { motivo: CUIT_CHECK_DIGIT, value: 20123456785 },
         { motivo: CUIT_CHECK_DIGIT, value: '20-12345678-5' },
         {
-          hoy: {
-            flag: '`--cuit` "1,5" no es válido: usá solo números, con o sin guiones.',
-            json: 'Número de documento tiene que ser un entero.',
-          },
           motivo: CUIT_LENGTH,
           value: 1.5,
         },
         {
-          hoy: { flag: '`--cuit` "" no es válido: usá solo números, con o sin guiones.' },
           motivo: CUIT_LENGTH,
           value: '',
         },
         {
-          hoy: { flag: '`--cuit` "30/70996581/2" no es válido: usá solo números, con o sin guiones.' },
           motivo: CUIT_LENGTH,
           value: '30/70996581/2',
         },
@@ -416,24 +410,14 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
       },
       rows: [
         ...[0, 12345, 123456789].map((value) => ({
-          hoy: { asistente: 'El DNI tiene de 6 a 8 dígitos.' },
           motivo: DNI_LENGTH,
           value,
         })),
         {
-          hoy: {
-            asistente: 'El DNI tiene de 6 a 8 dígitos.',
-            flag: '`--dni` "1,5" no es válido: usá solo números, con o sin guiones.',
-            json: 'Número de documento tiene que ser un entero.',
-          },
           motivo: DNI_LENGTH,
           value: 1.5,
         },
         {
-          hoy: {
-            asistente: 'El DNI tiene de 6 a 8 dígitos.',
-            flag: '`--dni` "abc" no es válido: usá solo números, con o sin guiones.',
-          },
           motivo: DNI_LENGTH,
           value: 'abc',
         },

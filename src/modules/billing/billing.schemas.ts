@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 import { describeInvalidCbu, parseCbu } from '../../lib/identity/cbu';
 import { describeInvalidCbuAlias, parseCbuAlias } from '../../lib/identity/cbu-alias';
-import { parseCuit } from '../../lib/identity/cuit';
+import { CUIT_LENGTH_REASON, parseCuit } from '../../lib/identity/cuit';
+import { DNI_LENGTH_REASON } from '../../lib/identity/dni';
 import {
   AMOUNT_DECIMALS,
   amountReason,
@@ -87,10 +88,10 @@ export const billingIvaRateSchema = z.preprocess(
 
 /**
  * Un valor que no cumple su regla: el mensaje es solo el motivo (el de `src/lib`, el mismo que en los flags y en el
- * asistente), y `describeZodIssues` le pone el dato y el valor.
+ * asistente), y `describeZodIssues` le pone el dato (`subject`, si depende de otro dato) y el valor.
  */
-function invalidValueIssue(value: number | string, reason: string) {
-  return { code: 'custom' as const, message: reason, params: { invalidValue: value } };
+function invalidValueIssue(value: number | string, reason: string, subject?: string) {
+  return { code: 'custom' as const, message: reason, params: { invalidValue: value, subject } };
 }
 
 /** Importe positivo con los decimales que acepta ARCA: 2 en importes y 6 en la cotizacion. */
@@ -230,7 +231,15 @@ export const cbuAliasSchema = z.string().transform((value, context) => {
   return result.value;
 });
 
-export const billingCommandSchema = z.object({
+/** Cómo se nombra el documento de cada tipo y su motivo, si no es un entero. */
+const DOCUMENT_NUMBER_RULES: Readonly<Record<z.infer<typeof billingDocumentTypeSchema>, readonly [string, string]>> = {
+  'consumidor-final': ['El número de documento', POSITIVE_INTEGER_REASON],
+  cuil: ['El CUIL', CUIT_LENGTH_REASON],
+  cuit: ['El CUIT', CUIT_LENGTH_REASON],
+  dni: ['El DNI', DNI_LENGTH_REASON],
+};
+
+const billingCommandFields = z.object({
   associatedPeriod: billingAssociatedPeriodSchema,
   associatedVoucher: billingAssociatedVoucherSchema,
   /**
@@ -244,7 +253,8 @@ export const billingCommandSchema = z.object({
   cbuAlias: cbuAliasSchema.optional(),
   concept: billingConceptSchema,
   currencyCode: z.string().trim().length(3).default(DEFAULT_CURRENCY_CODE),
-  documentNumber: z.number().int().nonnegative().optional(),
+  /** Que sea un entero se mira con el tipo de documento (`DOCUMENT_NUMBER_RULES`); su largo, en `validateDocumentIdentity`. */
+  documentNumber: z.number().optional(),
   documentType: billingDocumentTypeSchema.default('consumidor-final'),
   emit: z.boolean().default(false),
   exchangeRate: positiveAmountSchema(EXCHANGE_RATE_DECIMALS).optional(),
@@ -333,6 +343,16 @@ export const billingCommandSchema = z.object({
     .toLowerCase()
     .pipe(z.enum(['adc', 'sca']))
     .optional(),
+});
+
+export const billingCommandSchema = billingCommandFields.superRefine(({ documentNumber, documentType }, context) => {
+  if (documentNumber === undefined || (Number.isSafeInteger(documentNumber) && documentNumber >= 0)) {
+    return;
+  }
+
+  const [subject, reason] = DOCUMENT_NUMBER_RULES[documentType];
+
+  context.addIssue({ ...invalidValueIssue(documentNumber, reason, subject), path: ['documentNumber'] });
 });
 
 export type BillingConcept = z.infer<typeof billingConceptSchema>;

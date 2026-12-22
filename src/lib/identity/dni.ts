@@ -1,11 +1,8 @@
 export type DniParseResult =
   { readonly ok: true; readonly value: string } | { readonly ok: false; readonly reason: string };
 
-/**
- * El motivo de un DNI invalido. Es un complemento ("de 6 a 8 dígitos") y no una oracion, para que cada superficie
- * ponga su verbo: "`--dni` debe tener …" en los flags, "El DNI tiene …" en el asistente.
- */
-const DNI_LENGTH_REASON = 'de 6 a 8 dígitos';
+/** El motivo de un DNI invalido. */
+export const DNI_LENGTH_REASON = 'debe tener de 6 a 8 dígitos';
 
 /**
  * DNI de 6 a 8 dígitos, con o sin puntos (`30.123.456`). Regla propia: ARCA acepta cualquier DocNro de hasta 11

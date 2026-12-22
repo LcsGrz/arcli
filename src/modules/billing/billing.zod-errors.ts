@@ -133,7 +133,8 @@ function humanizeZodIssue(issue: ZodInputIssue, label: string): string {
   }
 
   // Los esquemas de facturacion dan solo el motivo (`invalidValueIssue`): el mismo que los flags y el asistente.
-  const invalidValue: unknown = issue.code === 'custom' ? issue.params?.invalidValue : undefined;
+  const params = issue.code === 'custom' ? issue.params : undefined;
+  const invalidValue: unknown = params?.invalidValue;
 
   if (typeof invalidValue === 'number' || typeof invalidValue === 'string') {
     const path = formatZodIssuePath(issue.path);
@@ -143,7 +144,8 @@ function humanizeZodIssue(issue: ZodInputIssue, label: string): string {
       return INVALID_POINT_OF_SALE_MESSAGE;
     }
 
-    const subject = INVALID_VALUE_SUBJECTS[path] ?? describeSubject(issue);
+    const subject =
+      typeof params?.subject === 'string' ? params.subject : (INVALID_VALUE_SUBJECTS[path] ?? describeSubject(issue));
 
     return describeInvalidInput(subject, issue.message, invalidValue);
   }

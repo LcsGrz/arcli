@@ -2294,7 +2294,7 @@ describe('un dato local inválido corta antes de ARCA (ERR-11)', () => {
     expect(await localError(args)).toEqual({
       codigo: 'INPUT_VALIDATION_ERROR',
       detalles: null,
-      error: expect.stringMatching(/--cui[tl]` 20168598205 no es válido en .*dígito verificador/),
+      error: expect.stringMatching(/El CUI[TL] "20168598205" no es válido en .*dígito verificador/),
       sugerencia: null,
     });
   });
@@ -2311,7 +2311,7 @@ describe('un dato local inválido corta antes de ARCA (ERR-11)', () => {
 
     expect(await localError(['fb', '--cargar', writeInput('fb.json', item)])).toMatchObject({
       codigo: 'INPUT_VALIDATION_ERROR',
-      error: expect.stringContaining('20168598205 no es válido'),
+      error: expect.stringContaining('20168598205" no es válido'),
     });
   });
 

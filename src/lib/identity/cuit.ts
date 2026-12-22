@@ -1,5 +1,8 @@
 const CHECK_DIGIT_WEIGHTS = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2] as const;
 
+/** El motivo de un CUIT o CUIL que no son 11 dígitos. */
+export const CUIT_LENGTH_REASON = 'debe tener 11 dígitos, con o sin guiones';
+
 export type CuitParseResult =
   { readonly ok: true; readonly value: string } | { readonly ok: false; readonly reason: string };
 
@@ -25,7 +28,7 @@ export function parseCuit(raw: number | string): CuitParseResult {
     .replace(/[-.\s]/g, '');
 
   if (!/^\d{11}$/.test(value)) {
-    return { ok: false, reason: 'debe tener 11 dígitos, con o sin guiones' };
+    return { ok: false, reason: CUIT_LENGTH_REASON };
   }
 
   if (computeCheckDigit(value.slice(0, 10)) !== Number(value[10])) {

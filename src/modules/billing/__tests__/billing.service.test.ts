@@ -665,7 +665,7 @@ describe('billing.service', () => {
         }),
         createRuntime(),
       ),
-    ).toThrow(/`--cuit` 2012345678 no es válido .*: debe tener 11 dígitos/);
+    ).toThrow(/El CUIT "2012345678" no es válido .*: debe tener 11 dígitos/);
   });
 
   it('rejects a cuit or cuil with a wrong check digit', () => {
@@ -680,7 +680,7 @@ describe('billing.service', () => {
         }),
         createRuntime(),
       ),
-    ).toThrow(/`--cuil` 20333333335 no es válido .*dígito verificador/);
+    ).toThrow(/El CUIL "20333333335" no es válido .*dígito verificador/);
   });
 
   it('rejects dni with invalid length', () => {
@@ -689,7 +689,7 @@ describe('billing.service', () => {
     for (const documentNumber of [12345, 123456789]) {
       expect(() =>
         service.buildVoucherPayload(createBillingInput({ documentNumber, documentType: 'dni' }), createRuntime()),
-      ).toThrow(/`--dni` debe tener de 6 a 8 dígitos/);
+      ).toThrow(/El DNI "[^"]*" no es válido en .*: debe tener de 6 a 8 dígitos/);
     }
   });
 

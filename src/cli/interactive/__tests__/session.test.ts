@@ -521,7 +521,7 @@ describe('previewAndEmit: cancelar y ARCA que falla en cada momento', () => {
       }),
     ).resolves.toBe(BACK);
     expect(getTaxpayerDetails).not.toHaveBeenCalled();
-    expect(vi.mocked(process.stderr.write).mock.calls.join('')).toContain('20168598205 no es válido');
+    expect(vi.mocked(process.stderr.write).mock.calls.join('')).toContain('20168598205" no es válido');
   });
 
   it('si ARCA falla al pedir la cotización oficial para la vista previa, no pregunta nada', async () => {

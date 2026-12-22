@@ -207,7 +207,7 @@ export function parseReceiverDni(raw: string): string {
   const dni = parseDni(raw);
 
   if (!dni.ok) {
-    throw new InputValidationError(`El DNI "${raw}" no es válido: debe tener ${dni.reason}.`);
+    throw new InputValidationError(`El DNI "${raw}" no es válido: ${dni.reason}.`);
   }
 
   return dni.value;

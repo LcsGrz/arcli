@@ -40,20 +40,20 @@ export function cuitOption(flag: string): (value: string) => string {
     const result = parseCuit(value);
 
     if (!result.ok) {
-      throw new InputValidationError(`\`${flag}\` "${value}" no es válido: ${result.reason}.`);
+      throw new InputValidationError(describeInvalidInput(`\`${flag}\``, result.reason, value));
     }
 
     return result.value;
   };
 }
 
-/** CUIT, CUIL o DNI: acepta guiones, puntos y espacios (`20-11111111-2`). */
-export function documentNumberOption(flag: string): (value: string) => number {
+/** CUIT, CUIL o DNI: acepta guiones, puntos y espacios (`20-11111111-2`). `reason` es el motivo de su regla. */
+export function documentNumberOption(flag: string, reason: string): (value: string) => number {
   return (value) => {
     const parsed = parseDocumentNumber(value);
 
     if (parsed === undefined) {
-      throw new InputValidationError(`\`${flag}\` "${value}" no es válido: usá solo números, con o sin guiones.`);
+      throw new InputValidationError(describeInvalidInput(`\`${flag}\``, reason, value));
     }
 
     return parsed;
