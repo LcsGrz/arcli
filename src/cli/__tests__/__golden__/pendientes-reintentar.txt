@@ -1,0 +1,206 @@
+$ arcli pendientes reintentar <id…> --emitir --json
+exit: 1
+--- stdout ---
+{
+  "entorno": "testing",
+  "emitidos": 1,
+  "yaEmitidos": 1,
+  "sinEmitir": 3,
+  "resultados": [
+    {
+      "id": "<id-1>",
+      "resultado": "ya-emitido",
+      "motivo": null,
+      "cae": "75000000000001",
+      "comprobante": {
+        "atajo": "fc",
+        "avisos": [
+          "Ya estaba emitido de un envío anterior: consultamos su número en ARCA y no se emitió otro. Como el receptor no está identificado, no se distingue de una venta igual de otro programa con ese mismo número: si facturás con otro, revisalo."
+        ],
+        "cae": "75000000000001",
+        "caeVencimiento": "20991231",
+        "comprobante": "Factura C",
+        "entorno": "testing",
+        "errores": [],
+        "estado": "aprobado",
+        "eventos": [],
+        "guardadoLocal": {
+          "guardado": true
+        },
+        "observaciones": [],
+        "observacion": null,
+        "numero": 42,
+        "puntoVenta": 3,
+        "solicitud": {
+          "CantReg": 1,
+          "CbteFch": "20261117",
+          "CbteTipo": 11,
+          "Concepto": 2,
+          "CondicionIVAReceptorId": 5,
+          "DocTipo": 99,
+          "FchServDesde": "20261117",
+          "FchServHasta": "20261117",
+          "FchVtoPago": "20261117",
+          "ImpIVA": 0,
+          "ImpNeto": 1000,
+          "ImpOpEx": 0,
+          "ImpTotConc": 0,
+          "ImpTotal": 1000,
+          "ImpTrib": 0,
+          "MonCotiz": 1,
+          "MonId": "PES",
+          "PtoVta": 3,
+          "DocNro": 0,
+          "CbteDesde": 42,
+          "CbteHasta": 42
+        },
+        "previsualizacion": false,
+        "resultado": "A",
+        "sugerencias": [],
+        "tipoArca": 11
+      },
+      "mensaje": "Factura C 00003-00000042: ya estaba emitido, no se volvió a mandar (CAE 75000000000001)."
+    },
+    {
+      "id": "<id-2>",
+      "resultado": "emitido",
+      "motivo": null,
+      "cae": "75000000000002",
+      "comprobante": {
+        "atajo": "fe",
+        "avisos": [],
+        "cae": "75000000000002",
+        "caeVencimiento": "20991231",
+        "comprobante": "Factura de exportación E",
+        "entorno": "testing",
+        "errores": [],
+        "estado": "aprobado",
+        "eventos": [],
+        "exportacion": {
+          "actividad": [
+            620100
+          ],
+          "cliente": "ACME LLC",
+          "comprobanteAsociado": null,
+          "cuitPaisCliente": 55000002126,
+          "destino": {
+            "codigo": 212,
+            "nombre": "ESTADOS UNIDOS"
+          },
+          "domicilioCliente": "123 Main St",
+          "formaPago": "Transferencia Internacional",
+          "idImpositivo": null,
+          "idioma": 1,
+          "incoterm": null,
+          "incotermDescripcion": null,
+          "items": [
+            {
+              "cantidad": 1,
+              "codigo": null,
+              "descripcion": "Consultoría",
+              "precioUnitario": 1500,
+              "total": 1500,
+              "unidad": "unidades",
+              "unidadCodigo": 7
+            }
+          ],
+          "mismaMoneda": false,
+          "permisos": [],
+          "verificacionPermisos": [],
+          "tipoExpo": 2
+        },
+        "guardadoLocal": {
+          "guardado": true
+        },
+        "numero": 42,
+        "observaciones": [],
+        "observacion": null,
+        "previsualizacion": false,
+        "puntoVenta": 3,
+        "resultado": "A",
+        "solicitud": {
+          "Actividades": {
+            "Actividad": [
+              {
+                "Id": 620100
+              }
+            ]
+          },
+          "CanMisMonExt": "N",
+          "Cbte_nro": 42,
+          "Cbte_Tipo": 19,
+          "Cliente": "ACME LLC",
+          "Cuit_pais_cliente": 55000002126,
+          "Domicilio_cliente": "123 Main St",
+          "Dst_cmp": 212,
+          "Fecha_cbte": "20261117",
+          "Fecha_pago": "20261117",
+          "Forma_pago": "Transferencia Internacional",
+          "Id": 1001,
+          "Id_impositivo": "",
+          "Idioma_cbte": 1,
+          "Imp_total": 1500,
+          "Incoterms": "",
+          "Incoterms_Ds": "",
+          "Items": {
+            "Item": [
+              {
+                "Pro_bonificacion": 0,
+                "Pro_codigo": "",
+                "Pro_ds": "Consultoría",
+                "Pro_precio_uni": 1500,
+                "Pro_qty": 1,
+                "Pro_total_item": 1500,
+                "Pro_umed": 7
+              }
+            ]
+          },
+          "Moneda_ctz": 1450,
+          "Moneda_Id": "DOL",
+          "Obs": "",
+          "Obs_comerciales": "",
+          "Permiso_existente": "",
+          "Punto_vta": 3,
+          "Tipo_expo": 2
+        },
+        "sugerencias": [],
+        "tipoArca": 19
+      },
+      "mensaje": "Factura de exportación E 00003-00000042: se emitió (CAE 75000000000002)."
+    },
+    {
+      "id": "<id-3>",
+      "resultado": "sin-emitir",
+      "motivo": "fecha",
+      "cae": null,
+      "comprobante": null,
+      "mensaje": "Factura C 00004-00000042: no se mandó, porque ARCA no acepta su fecha (06/11/2026). Acepta del 08/11/2026 al 28/11/2026: elegí una con `--fecha`. Sigue pendiente."
+    },
+    {
+      "id": "<id-4>",
+      "resultado": "sin-emitir",
+      "motivo": "dudoso",
+      "cae": null,
+      "comprobante": null,
+      "mensaje": "Factura C 00005-00000042: no se mandó. ARCA tiene en ese número un comprobante que puede ser este: del 16/11/2026, con CAE 76000000000002. Comparalo con el tuyo: si es el mismo, ya está emitido y lo sacás de la lista con `arcli pendientes descartar <id-4> --testing`. Si es otra venta, emitilo con `arcli pendientes reintentar <id-4> --es-otra-venta --testing`."
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000000",
+      "resultado": "sin-emitir",
+      "motivo": "no-existe",
+      "cae": null,
+      "comprobante": null,
+      "mensaje": "No hay un pendiente con el id \"00000000-0000-4000-8000-000000000000\" en testing. Mirá los que hay con `arcli pendientes --testing`."
+    }
+  ],
+  "avisos": []
+}
+--- stderr ---
+
+{
+  "codigo": "PENDING_NOT_EMITTED",
+  "detalles": null,
+  "error": "Siguen sin resolver 3 de 5 pendientes.",
+  "sugerencia": "El motivo de cada uno está en `resultados`."
+}
+

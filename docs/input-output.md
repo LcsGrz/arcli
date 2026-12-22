@@ -1470,6 +1470,51 @@ Los errores son `LOCAL_DATA_ERROR` (con `detalles.motivo`) y `LOCAL_DATA_RESTORE
 
 `numero` es el que tenía al pedirlo, aunque en ARCA sea de otro comprobante. `mensaje` es para leer, no para comparar. En `avisos` van los ids repetidos y lo que pasó al guardar uno ya emitido (también si habías pedido guardar el cliente: no se guarda, y dice cómo agregarlo). Si alguno quedó `sin-descartar`, el código de salida es `1` y en stderr va `PENDING_NOT_DISCARDED`; sin `--confirmar`, `INPUT_VALIDATION_ERROR` y nada en stdout.
 
+`arcli pendientes reintentar [id...] --emitir --json`, con un resultado por pendiente, en el orden en que se pidieron:
+
+```json
+{
+  "entorno": "produccion",
+  "emitidos": 0,
+  "yaEmitidos": 0,
+  "sinEmitir": 1,
+  "resultados": [
+    {
+      "id": "1a2b3c4d-0000-4000-8000-000000000001",
+      "resultado": "sin-emitir",
+      "motivo": "falta-emitir",
+      "cae": null,
+      "comprobante": null,
+      "mensaje": "Factura C 00002-00000041: no está emitido y se puede emitir. Falta `--emitir`."
+    }
+  ],
+  "avisos": []
+}
+```
+
+`resultado` es `emitido` (ARCA lo autorizó en esta corrida), `ya-emitido` (ya lo estaba, y no se volvió a mandar) o `sin-emitir`. `comprobante` es el mismo objeto que da emitirlo con su comando y `--json`, con sus `avisos` y `guardadoLocal`; es `null` si no se emitió, y puede serlo en un `ya-emitido`: el `cae` va igual, si se sabe. En `sin-emitir`, el `motivo`:
+
+| `motivo`               | Qué pasó                                                                                           |
+| ---------------------- | -------------------------------------------------------------------------------------------------- |
+| `falta-emitir`         | Se puede emitir, pero no se pasó `--emitir`: no se mandó                                           |
+| `fecha`                | ARCA no acepta su fecha, y no se pasó `--fecha` o la que se pasó tampoco sirve: no se mandó        |
+| `arca-no-contesta`     | No se pudo consultar lo que hacía falta: no se mandó, y puede estar emitido si ya se había enviado |
+| `sin-confirmar`        | No se sabe si salió: **puede estar emitido**                                                       |
+| `dudoso`               | ARCA tiene en su número uno que puede ser este: lo decide una persona                              |
+| `rechazado`            | ARCA lo rechazó; el código y el texto van en `mensaje`                                             |
+| `otro-arcli-lo-emite`  | Lo está emitiendo otro ARCLI                                                                       |
+| `otro-sin-confirmar`   | Uno anterior de su tipo y punto de venta quedó en duda: no se mandó                                |
+| `numero-tomado`        | Otro programa ocupó cada número con que se mandó                                                   |
+| `entrada-invalida`     | Lo que se había cargado ya no pasa los controles: no se mandó                                      |
+| `distinto-del-enviado` | Con los datos de ahora quedaría con otro receptor o total que el que se había enviado: no se mandó |
+| `cancelado`            | Se cortó antes de mandarlo, se contestó que no o iría con otra cotización que la confirmada        |
+| `ya-descartado`        | Ya estaba descartado                                                                               |
+| `no-existe`            | Ningún pendiente de ese entorno tiene ese id                                                       |
+| `ambiguo`              | Más de uno empieza así                                                                             |
+| `base-no-disponible`   | No se pudo usar la base de pendientes: no se mandó                                                 |
+
+Con `--json` no se pregunta nunca. En `avisos` van los ids repetidos, los que quedaron afuera porque hay que revisarlos y lo del certificado. Código de salida: `0` si no quedó ninguno `sin-emitir`; `2` si ARCA rechazó alguno; si no, `1`. En `1` y `2` va `PENDING_NOT_EMITTED` en stderr. Una `--fecha` que no se entiende, o `--es-otra-venta` sin un solo id dudoso, es `INPUT_VALIDATION_ERROR` y nada en stdout.
+
 ## Clientes (`clientes`)
 
 Los comandos de la [agenda de clientes](clientes.md). Un cliente (`Cliente`) tiene siempre todas sus claves, con lo vacío en `null` (los emails, en `[]`). Las fechas son ISO 8601 en UTC. `arcli clientes ver acme --json`:
@@ -1618,7 +1663,7 @@ Los errores son `CLIENT_NOT_FOUND`, `CLIENT_ALREADY_EXISTS` (con `detalles.campo
 
 ## Formato de errores
 
-Los errores salen en JSON con `--json` o, sin el flag, si la config tiene `json=true`. Van a stderr y el proceso termina con exit code `1`.
+Los errores salen en JSON con `--json` o, sin el flag, si la config tiene `json=true`. Van a stderr y el proceso termina con exit code `1` (`PENDING_NOT_EMITTED`, con `2` si ARCA rechazó alguno).
 
 Todos tienen las mismas cuatro claves:
 
@@ -1742,6 +1787,7 @@ Si no se puede escribir la salida por otro motivo, como el disco lleno, ARCLI ta
 | `PDF_PLUGIN_INSTALL_ERROR`            | ninguno                                                                                                                                                              | Ya no sale: no hay plugin que instalar. Se saca en la 3.0.0                                                                                                                                                                                                                                                                                                                                                                                                   | No hace falta                                                                                                                                                                                                                                                                                                       |
 | `PDF_PLUGIN_MISSING`                  | ninguno                                                                                                                                                              | Ya no sale: los PDF se generan sin plugin. Se saca en la 3.0.0                                                                                                                                                                                                                                                                                                                                                                                                | No hace falta                                                                                                                                                                                                                                                                                                       |
 | `PENDING_NOT_DISCARDED`               | `pendientes descartar`                                                                                                                                               | Alguno de los pedidos no se descartó                                                                                                                                                                                                                                                                                                                                                                                                                          | Mirá el `motivo` de cada uno en `resultados`, en stdout                                                                                                                                                                                                                                                             |
+| `PENDING_NOT_EMITTED`                 | `pendientes reintentar`                                                                                                                                              | Alguno de los pedidos no se emitió o no se sabe si se emitió; con exit code `2` si ARCA rechazó alguno. El resultado sale igual en stdout                                                                                                                                                                                                                                                                                                                     | Mirá el `motivo` de cada uno en `resultados`, en stdout                                                                                                                                                                                                                                                             |
 | `PDF_ISSUER_INCOMPLETE`               | `pdf generar`                                                                                                                                                        | Faltan datos del emisor                                                                                                                                                                                                                                                                                                                                                                                                                                       | Cargalos con los comandos de `sugerencia`                                                                                                                                                                                                                                                                           |
 | `PDF_GENERATION_ERROR`                | `pdf generar`                                                                                                                                                        | No se pudo generar o escribir el PDF, o lo emitió otro sistema con otros tributos o con CAEA, que ARCLI todavía no dibuja; el comprobante no cambia                                                                                                                                                                                                                                                                                                           | Lo que diga `error`. El de otro sistema, pedilo ahí                                                                                                                                                                                                                                                                 |
 | `PDF_*` en `pdf.error`                | facturación con PDF                                                                                                                                                  | No es un error del comando: el comprobante se emitió y falló solo el PDF                                                                                                                                                                                                                                                                                                                                                                                      | Ver [errores del PDF](#errores-del-pdf); no reemitas                                                                                                                                                                                                                                                                |
@@ -1920,14 +1966,14 @@ En un lote, el mismo caso corta el lote sin reintentar y sale como `BATCH_EMISSI
 
 ### Dejar pendiente al emitir
 
-Con `--dejar-pendiente`, si ARCA no contesta antes de mandar el comprobante (la vista previa, el login o el último número), queda en los [pendientes](#comprobantes-pendientes-pendientes) de esta computadora con sus datos, en estado `sin-enviar`. El error, su `codigo` y el exit code son los de siempre, con el id en `detalles`:
+Con `--dejar-pendiente`, si ARCA no contesta antes de mandar el comprobante (la vista previa, el login o el último número), queda en los [pendientes](#comprobantes-pendientes-pendientes) de esta computadora con sus datos, en estado `sin-enviar`. Cuando ARCA conteste se emite con `arcli pendientes reintentar`, sin cargarlo de nuevo. El error, su `codigo` y el exit code son los de siempre, con el id en `detalles`:
 
 ```json
 {
   "codigo": "UNEXPECTED_ERROR",
   "detalles": { "pendiente": "3f0c1f5e-7a52-4c1b-9d55-0b8f4f1f2a10" },
   "error": "socket hang up",
-  "sugerencia": "Quedó pendiente en esta computadora (3f0c1f5e): no está emitido y no hace falta cargarlo de nuevo. Lo ves con `arcli pendientes --testing`."
+  "sugerencia": "Quedó pendiente en esta computadora (3f0c1f5e): no está emitido y no hace falta cargarlo de nuevo. Lo ves con `arcli pendientes --testing` y, cuando ARCA conteste, lo emitís con `arcli pendientes reintentar 3f0c1f5e --testing`."
 }
 ```
 

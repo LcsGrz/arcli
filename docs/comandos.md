@@ -29,7 +29,8 @@ No emiten nada.
 | Comando                              | Qué hace                                                  |
 | ------------------------------------ | --------------------------------------------------------- |
 | `arcli ultimos <tipo>`               | Los últimos comprobantes emitidos en ARCA                 |
-| `arcli pendientes`                   | Los que se enviaron y no se sabe si se emitieron          |
+| `arcli pendientes`                   | Los que no se sabe si se emitieron y los que dejaste ahí  |
+| `arcli pendientes reintentar`        | Los consulta en ARCA y emite los que no salieron          |
 | `arcli consultar <tipo> <número>`    | El detalle de un comprobante emitido                      |
 | `arcli padron <cuit>`                | Nombre, domicilio y condición IVA de un CUIT              |
 | `arcli fce-obligado <cuit>`          | Si un receptor está obligado a recibir FCE                |

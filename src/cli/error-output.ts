@@ -315,7 +315,11 @@ export function reportCliError(
     writeTerminalError(() => formatErrorPanel(error));
   }
 
-  return usageError ? error.exitCode : 1;
+  if (usageError) {
+    return error.exitCode;
+  }
+
+  return (error instanceof AppError && error.exitCode) || 1;
 }
 
 function addOutputFailure(report: SerializedError, outputFailures: OutputFailures): SerializedError {

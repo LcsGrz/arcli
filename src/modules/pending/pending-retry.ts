@@ -1,4 +1,6 @@
 import { arcaDateToIsoDate, formatDateAsArcaDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
+import { AppError } from '../../lib/errors/app-error';
+import { defined } from '../../lib/objects/defined';
 import { createLocalRecorder } from '../vouchers/voucher-record-saving';
 
 import { type Look, lookUp } from './pending-lookup';
@@ -26,18 +28,23 @@ import { MAX_RETRY_SENDS } from './pending-times';
  * las solicitudes de esa venta) y tomar la fila (de dos ARCLI, la manda uno). Si no se puede tomar, no se manda.
  */
 
-const toItem = ({ fecha, pending, prepared: { vencimiento } }: Ready): RetryItem => ({
+/** Con lo que se supo al armarlo, para decir a quién y por cuánto, se emita o no. */
+const completed = (pending: StoredPending, { delAsociado }: Ready['prepared']): StoredPending => ({
+  ...delAsociado,
+  ...defined(pending),
+});
+
+const toItem = ({ fecha, pending, prepared }: Ready): RetryItem => ({
+  ...(prepared.cotizacion !== undefined && { cotizacion: prepared.cotizacion }),
   fecha: arcaDateToIsoDate(fecha),
-  pending,
-  ...(vencimiento && { vencimiento: arcaDateToIsoDate(vencimiento) }),
+  pending: completed(pending, prepared),
+  ...(prepared.vencimiento && { vencimiento: arcaDateToIsoDate(prepared.vencimiento) }),
 });
 
 /**
  * Reintenta esos pendientes y dice qué pasó con cada uno, en el orden en que se pidieron. Los manda por tipo y punto de
  * venta, primero los que ya tienen número y después por fecha. Lo que falla en uno vuelve en su resultado; si uno queda sin
  * confirmar, los que siguen de su tipo y punto de venta no se mandan.
- *
- * @internal Todavía no la llama ningún comando.
  */
 export async function retryPendings(
   pendings: readonly StoredPending[],
@@ -225,6 +232,14 @@ export async function retryPendings(
         }
 
         prepared = await sale.prepare(fecha);
+
+        if (prepared.cotizacion !== first.prepared.cotizacion) {
+          return notEmitted('cancelado', pending, {
+            cause: new AppError('otro programa ocupó su número y ahora iría con otra cotización', {
+              code: 'CANCELLED',
+            }),
+          });
+        }
       } catch (error) {
         return failedBefore(error, pending);
       }
@@ -276,6 +291,10 @@ export async function retryPendings(
     } else if (!isBlocked(item)) {
       finish(await send(item));
     }
+
+    const result = results.get(item.pending.id)!;
+
+    results.set(item.pending.id, { ...result, pending: completed(result.pending, item.prepared) });
   }
 
   return pendings.map(({ id }) => results.get(id)!);

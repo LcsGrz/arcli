@@ -85,8 +85,6 @@ export interface BillingServiceOptions {
 
 /**
  * Lo que muestra el resultado: la solicitud sin el numero, que va aparte.
- *
- * @internal Lo usa el reintento de la cola, que todavia no tiene comando.
  */
 export const withoutNumber = ({
   CbteDesde: _from,

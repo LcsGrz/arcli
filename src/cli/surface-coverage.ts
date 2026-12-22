@@ -89,6 +89,7 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'pendientes-dejar': { en: withFlag([...WSFE, ...WSFEX], '--dejar-pendiente') },
   'pendientes-descartar': { en: ['pendientes descartar'] },
   'pendientes-listar': { en: ['pendientes'] },
+  'pendientes-reintentar': { en: ['pendientes reintentar'] },
   previsualizar: { en: withFlag([...WSFE, ...WSFEX], '--previsualizar') },
   'revisar-comprobantes': { en: withFlag([...WSFE, ...WSFEX], '--revisar') },
   'repetir-comprobante': {
@@ -98,7 +99,8 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   },
 };
 
-const ONLY_COMMANDS = 'docs/modo-interactivo.md: Los comprobantes pendientes se ven y se descartan solo con comandos';
+const ONLY_COMMANDS =
+  'docs/modo-interactivo.md: Los comprobantes pendientes se ven, se reintentan y se descartan solo con comandos';
 
 /** Ver, editar y eliminar se hacen desde la ficha del cliente que se busca. */
 const CLIENTS_SEARCH = ['Clientes > Buscar un cliente'];
@@ -163,6 +165,7 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'pendientes-dejar': { en: EMISSION_SCREENS },
   'pendientes-descartar': { en: [], excepcion: ONLY_COMMANDS },
   'pendientes-listar': { en: [], excepcion: ONLY_COMMANDS },
+  'pendientes-reintentar': { en: [], excepcion: ONLY_COMMANDS },
   previsualizar: { en: EMISSION_SCREENS },
   'repetir-comprobante': { en: ['Repetir un comprobante anterior'] },
   'revisar-comprobantes': {

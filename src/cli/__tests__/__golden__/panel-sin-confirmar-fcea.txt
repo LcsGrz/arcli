@@ -16,7 +16,8 @@ exit: 1
 ┃  cualquier otro error todavía no se sabe: repetí la consulta, no la emisión.             │
 ┃                                                                                          │
 ┃  Quedó entre los comprobantes pendientes de esta computadora: los ves con `arcli         │
-┃  pendientes --testing`.                                                                  │
+┃  pendientes --testing`. Con `arcli pendientes reintentar --testing` lo consultamos en    │
+┃  ARCA y, si no está emitido, te preguntamos antes de emitirlo.                           │
 ┃                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯
 

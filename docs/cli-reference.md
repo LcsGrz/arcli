@@ -1236,19 +1236,24 @@ arcli datos restaurar comprobantes-2026-11-26-120000.db --testing --reemplazar
 
 Los comprobantes que se enviaron a ARCA sin una respuesta clara (se cortó internet o la luz, ARCA no contestó) quedan guardados en esta computadora: pueden estar emitidos, así que no hay que repetirlos sin revisarlos. También están los que [dejaste pendientes](#dejar-pendiente-lo-que-no-se-llegó-a-mandar) porque ARCA no contestó antes de mandarlos: esos no están emitidos. Usan el CUIT de la config; sin CUIT, `CONFIGURATION_ERROR`.
 
-| Comando                                                                      | Descripción                                                                                           |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `arcli pendientes [--testing\|--produccion]`                                 | La lista, del más viejo al más nuevo: id, comprobante, receptor, fecha, total y qué pasó con cada uno |
-| `arcli pendientes descartar <id...> [--testing\|--produccion] [--confirmar]` | Consulta cada uno en ARCA y, si no está emitido, lo saca de la lista                                  |
+| Comando                                                                                                        | Descripción                                                                                           |
+| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `arcli pendientes [--testing\|--produccion]`                                                                   | La lista, del más viejo al más nuevo: id, comprobante, receptor, fecha, total y qué pasó con cada uno |
+| `arcli pendientes reintentar [id...] [--testing\|--produccion] [--emitir] [--fecha <fecha>] [--es-otra-venta]` | Consulta cada uno en ARCA y emite los que no están emitidos, con una sola confirmación                |
+| `arcli pendientes descartar <id...> [--testing\|--produccion] [--confirmar]`                                   | Consulta cada uno en ARCA y, si no está emitido, lo saca de la lista                                  |
 
 ```bash
 arcli pendientes
 arcli pendientes --produccion --json
+arcli pendientes reintentar
+arcli pendientes reintentar 1a2b3c4d
+arcli pendientes reintentar --emitir --fecha hoy --json
 arcli pendientes descartar 1a2b3c4d
 arcli pendientes descartar 1a2b3c4d 5e6f7a8b --confirmar --json
 ```
 
 - **La lista** mira solo esta computadora: no consulta ARCA ni necesita el certificado. Es del entorno de `--testing`/`--produccion` o del de la config; si hay pendientes en el otro, un aviso lo dice. Uno que se está enviando aparece a los 5 minutos, si no hubo respuesta.
+- **Reintentar** emite en ARCA, y va aparte más abajo: [Reintentar los pendientes](#reintentar-los-pendientes).
 - **Descartar** acepta varios ids, enteros o su principio (si alcanza para saber cuál es). Uno que falla no frena a los demás. Antes consulta el número de cada uno en ARCA, con el certificado:
 
 | Lo que hay en su número                       | Qué hace                                                                     |
@@ -1263,15 +1268,16 @@ arcli pendientes descartar 1a2b3c4d 5e6f7a8b --confirmar --json
 - **Preguntas:** una por cada uno, con "No" marcado; `Ctrl+C` corta las que faltan. Si otro ARCLI lo cambia mientras tanto, no se descarta y lo dice.
 - **Sin terminal o con `--json`** hace falta `--confirmar`; si no, `INPUT_VALIDATION_ERROR` sin consultar nada. Con `--confirmar`, uno que recién ahora puede estar emitido no se descarta: queda para revisar, y se descarta si lo volvés a pedir.
 - **Código de salida:** `0` si todos se descartaron o ya estaban emitidos; si no, `1`, y con `--json` también `PENDING_NOT_DISCARDED` en stderr. El formato está en [Entrada y salida](input-output.md#comprobantes-pendientes-pendientes).
-- **Base dañada:** los dos comandos dan `LOCAL_DATA_ERROR` y no la tocan. No tiene copias: revisá en ARCA los que no se confirmaron.
+- **Base dañada:** los tres comandos dan `LOCAL_DATA_ERROR` y no la tocan. No tiene copias: revisá en ARCA los que no se confirmaron.
 - Descartar no anula nada: en ARCA no cambia nada.
 
 ### Dejar pendiente lo que no se llegó a mandar
 
-Si ARCA (o su login) no contesta antes de mandar el comprobante, no se emitió nada. Después del error, la terminal pregunta **¿Lo dejamos pendiente?** y, si decís que sí, lo guarda en esta computadora con todos sus datos y su fecha. En un lote pregunta una sola vez por los que faltan, también los que fallaron porque ARCA no contestó. No van los ya emitidos, los sin confirmar ni los que tienen un error para corregir: el mensaje dice cuáles hay que volver a cargar.
+Si ARCA (o su login) no contesta antes de mandar el comprobante, no se emitió nada. Después del error, la terminal pregunta **¿Lo dejamos pendiente?** y, si decís que sí, lo guarda en esta computadora con todos sus datos y su fecha. Cuando ARCA conteste, lo emitís con [`arcli pendientes reintentar`](#reintentar-los-pendientes), sin cargarlo de nuevo. En un lote pregunta una sola vez por los que faltan, también los que fallaron porque ARCA no contestó. No van los ya emitidos, los sin confirmar ni los que tienen un error para corregir: el mensaje dice cuáles hay que volver a cargar.
 
 ```bash
 arcli fc -m 15000 --cs --consumidor-final --emitir --dejar-pendiente
+arcli pendientes reintentar
 ```
 
 - **`--dejar-pendiente`** lo guarda sin preguntar. En un script (con `--json` o sin terminal) hace falta: sin el flag no se guarda nada. El error y el código de salida son los mismos, y el id va en `detalles` ([formato](input-output.md#dejar-pendiente-al-emitir)).
@@ -1280,6 +1286,28 @@ arcli fc -m 15000 --cs --consumidor-final --emitir --dejar-pendiente
 - **Lo que no se pudo consultar no se inventa:** el número y la cotización oficial se piden al emitirlo.
 - **En la E, un cliente guardado con el país escrito por nombre** (`--cliente acme --pais-destino "Estados Unidos"`): si ARCA no llegó a confirmar qué país es, no se deja pendiente, porque de eso dependen su ID impositivo y su CUIT del país. Con el flag, lo dice: escribí el país por código.
 - Si no se pudo guardar, lo dice.
+
+### Reintentar los pendientes
+
+`arcli pendientes reintentar` consulta en ARCA el número de cada uno que ya se había enviado, muestra los que va a emitir con el total de cada moneda (las notas de crédito, aparte) y la cotización de los que van en moneda extranjera, y pregunta **una sola vez** para todos, con "Volver" marcado. Si mientras tanto los facturaste por otro lado (la web de ARCA u otro programa), no los emitas de nuevo.
+
+| Cómo está                                              | Qué hace                                                                   |
+| ------------------------------------------------------ | -------------------------------------------------------------------------- |
+| Ya está emitido                                        | No lo manda: lo guarda con su CAE y sale de los pendientes                 |
+| Se había enviado y ARCA no lo tiene                    | Lo manda con el mismo número: ARCA no autoriza dos veces el mismo          |
+| Nunca se envió, o su número es de otro comprobante     | Lo manda con un número nuevo                                               |
+| ARCA tiene en su número uno que puede ser este         | No lo manda: hay que compararlo, y después `--es-otra-venta` o `descartar` |
+| ARCA lo rechaza                                        | Muestra el código y el texto de ARCA, y queda para revisar                 |
+| ARCA no contesta, o lo está emitiendo otro ARCLI       | No lo manda y sigue pendiente                                              |
+| Uno anterior de su tipo y punto de venta quedó en duda | No lo manda: primero hay que saber qué pasó con ese                        |
+
+- **Cuáles:** los de los ids que nombres, enteros o su principio. Sin ids, los que quedaron sin confirmar o sin enviar; los que hay que revisar (rechazados o que ARCA puede tener) van solo por su id, y un aviso dice cuántos quedaron afuera. Los de testing y producción no se mezclan.
+- **Quién confirma:** en una terminal, la pregunta. Sin terminal o con `--json` hace falta `--emitir`, que no pregunta nada; sin él solo consulta y dice qué emitiría. `emitir true` en la config no alcanza.
+- **Fechas:** si ARCA ya no acepta la fecha de alguno (por vieja, o porque después se emitió otro con una fecha posterior), pregunta una vez por tipo y punto de venta: hoy, otra o dejarlos pendientes. `--fecha` da la fecha para esos, sin preguntar (`hoy` o `DD/MM/AAAA`); los demás conservan la suya. Sin `--fecha` y sin quien conteste, quedan pendientes y dice qué fechas sirven. El vencimiento de pago se corre solo si quedaba antes de lo que ARCA acepta, y se ve antes de confirmar. El período de servicio no cambia.
+- **`--es-otra-venta`:** con el id de uno solo que ARCA puede tener ya emitido, para decir que no es el mismo. Va con un número nuevo. Sin emitirlo sigue para revisar.
+- **`Ctrl+C`:** en una pregunta, no emite nada. Mientras se emite, el primero espera la respuesta de ARCA y no manda los que siguen; el segundo deja de esperar, y ese sigue sin confirmar con su número.
+- **Lo que no hace:** no genera el PDF (dice con qué `arcli pdf generar`), no guarda el cliente que habías pedido guardar (avisa y dice cómo agregarlo) ni anota su último uso.
+- **Código de salida:** `0` si no quedó ninguno de los pedidos; `2` si ARCA rechazó alguno; `1` si alguno sigue pendiente. Con `--json`, en `1` y `2` va `PENDING_NOT_EMITTED` en stderr y el resultado sale igual en stdout. El formato está en [Entrada y salida](input-output.md#comprobantes-pendientes-pendientes).
 
 ## Configuración
 

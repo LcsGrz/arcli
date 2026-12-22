@@ -198,6 +198,7 @@ export const LOOKS = { wsfe: 'FECompConsultar', wsfex: 'FEXGetCMP' } as const;
 
 /** Los datos que comparten las dos entradas. */
 interface SaleChanges {
+  readonly codigoMoneda?: string;
   readonly fechaComprobante?: string;
   /** Solo la E. */
   readonly fechaPago?: string;
@@ -395,7 +396,7 @@ export interface Retried {
 }
 
 /** Las opciones de siempre, confirmando que sí. */
-const retryOptions = (changes: Partial<RetryOptions> = {}): RetryOptions => ({
+export const retryOptions = (changes: Partial<RetryOptions> = {}): RetryOptions => ({
   clock,
   confirm: async () => true,
   gateways,

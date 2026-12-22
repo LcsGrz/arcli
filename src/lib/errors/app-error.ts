@@ -6,6 +6,8 @@ export const HELP_SUGGESTION = 'Usá `arcli ayuda` o `arcli <comando> --ayuda` p
 export class AppError extends Error {
   public readonly code: ErrorCode;
   public readonly details?: Record<string, unknown>;
+  /** Con qué sale el proceso, si no es 1. */
+  public readonly exitCode?: number;
   /** Que hacer ahora; sale como "Sugerencia" en texto y `sugerencia` en JSON. */
   public readonly suggestion?: string;
   /** Algo mas para quien lo lee en la pantalla, despues de la sugerencia. No sale en el JSON. */
@@ -17,6 +19,7 @@ export class AppError extends Error {
       cause?: unknown;
       code: ErrorCode;
       details?: Record<string, unknown>;
+      exitCode?: number;
       screenNote?: string;
       suggestion?: string;
     },
@@ -25,6 +28,7 @@ export class AppError extends Error {
     this.name = 'AppError';
     this.code = options.code;
     this.details = options.details;
+    this.exitCode = options.exitCode;
     this.screenNote = options.screenNote;
     this.suggestion = options.suggestion;
   }

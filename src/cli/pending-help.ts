@@ -1,6 +1,6 @@
 import { compactList, section } from './help-format';
 
-/* La ayuda de `arcli pendientes` y `pendientes descartar`. */
+/* La ayuda de `arcli pendientes`, `pendientes reintentar` y `pendientes descartar`. */
 
 export function createPendingsHelp(): string {
   return [
@@ -20,6 +20,7 @@ export function createPendingsHelp(): string {
         'arcli pendientes',
         'arcli pendientes --produccion',
         'arcli pendientes --json',
+        'arcli pendientes reintentar',
         'arcli pendientes descartar 1a2b3c4d',
       ]),
     ),
@@ -47,6 +48,34 @@ export function createDiscardPendingsHelp(): string {
         'arcli pendientes descartar 1a2b3c4d',
         'arcli pendientes descartar 1a2b3c4d 5e6f7a8b --produccion',
         'arcli pendientes descartar 1a2b3c4d --confirmar --json',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createRetryPendingsHelp(): string {
+  return [
+    '',
+    section(
+      'Qué pasa',
+      compactList([
+        'Primero consulta en ARCA el número de cada uno que ya se había enviado. Si está emitido, se guarda con su CAE y no se manda.',
+        'Después muestra los que va a emitir, con el total, y pregunta una sola vez para todos.',
+        'Sin ids van los que quedaron sin confirmar o sin enviar. Los que hay que revisar, porque ARCA los rechazó o puede tenerlos, van solo si nombrás su id.',
+        'Si ARCA ya no acepta la fecha de alguno, pregunta con cuál emitirlo. Con --fecha no pregunta, y sin terminal ese queda pendiente.',
+        'Sin terminal o con --json, hace falta --emitir: sin él solo consulta y dice qué emitiría, aunque tengas `emitir` en la config.',
+        'No genera el PDF ni guarda el cliente: el PDF se genera después con `arcli pdf generar`.',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList([
+        'arcli pendientes reintentar',
+        'arcli pendientes reintentar 1a2b3c4d --produccion',
+        'arcli pendientes reintentar --emitir --fecha hoy --json',
+        'arcli pendientes reintentar 1a2b3c4d --es-otra-venta',
       ]),
     ),
     '',
