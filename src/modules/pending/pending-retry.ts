@@ -28,11 +28,17 @@ import { MAX_RETRY_SENDS } from './pending-times';
  * las solicitudes de esa venta) y tomar la fila (de dos ARCLI, la manda uno). Si no se puede tomar, no se manda.
  */
 
-const toItem = ({ fecha, pending, prepared: { cotizacion, delAsociado, vencimiento } }: Ready): RetryItem => ({
-  ...(cotizacion !== undefined && { cotizacion }),
+/** Con lo que se supo al armarlo, para decir a quién y por cuánto, se emita o no. */
+const completed = (pending: StoredPending, { delAsociado }: Ready['prepared']): StoredPending => ({
+  ...delAsociado,
+  ...defined(pending),
+});
+
+const toItem = ({ fecha, pending, prepared }: Ready): RetryItem => ({
+  ...(prepared.cotizacion !== undefined && { cotizacion: prepared.cotizacion }),
   fecha: arcaDateToIsoDate(fecha),
-  pending: { ...delAsociado, ...defined(pending) },
-  ...(vencimiento && { vencimiento: arcaDateToIsoDate(vencimiento) }),
+  pending: completed(pending, prepared),
+  ...(prepared.vencimiento && { vencimiento: arcaDateToIsoDate(prepared.vencimiento) }),
 });
 
 /**
@@ -285,6 +291,10 @@ export async function retryPendings(
     } else if (!isBlocked(item)) {
       finish(await send(item));
     }
+
+    const result = results.get(item.pending.id)!;
+
+    results.set(item.pending.id, { ...result, pending: completed(result.pending, item.prepared) });
   }
 
   return pendings.map(({ id }) => results.get(id)!);

@@ -9,7 +9,7 @@ import type { PendingRequest, StoredPending } from './pending-store';
 /** Lo que un pendiente guarda de su solicitud: qué comprobante es, lo que se lista y la huella. */
 type RequestData = Pick<
   StoredPending,
-  'fecha' | 'huella' | 'idSolicitud' | 'moneda' | 'numero' | 'solicitud' | 'totalCentavos'
+  'fecha' | 'huella' | 'idSolicitud' | 'moneda' | 'numero' | 'receptor' | 'solicitud' | 'totalCentavos'
 >;
 
 /** Los campos de una solicitud que dicen qué venta es: no cambian al reintentarla. */
@@ -75,6 +75,8 @@ export function requestData(
             idSolicitud: solicitud.Id,
             moneda: solicitud.Moneda_Id,
             numero: solicitud.Cbte_nro,
+            // Una nota sin enviar pudo quedar sin él: sale de su asociado.
+            receptor: solicitud.Cliente,
             totalCentavos: toCents(solicitud.Imp_total),
           },
         ] as const);

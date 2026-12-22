@@ -440,14 +440,24 @@ describe('cuánto se va a emitir', () => {
     arcaIsDown([]);
     expect(rows()).toMatchObject([{ estado: 'sin-enviar', moneda: null, receptor: null }]);
 
+    // Sin emitirla también dice de quién es, en los dos formatos.
+    const [notConfirmed] = resultsOf((await retryJson()).json);
+
+    expect(notConfirmed).toMatchObject({ mensaje: expect.stringMatching(/ACME LLC · 500 USD/) as string });
+
+    const refused = person({ emit: false });
+
+    expect(plain((await reintentar()).stdout)).toMatch(/ACME LLC · 500 USD\): no se mandó/);
+    expect(refused).toHaveLength(1);
+
     const questions = person();
-
-    await reintentar();
-
+    const result = await reintentar();
     const shown = plain(questions[0]?.shown ?? '');
 
     expect(shown).toContain('por 500 USD en notas de crédito.');
     expect(shown).toMatch(/ACME LLC · 18\/11\/2026 · 500 USD · cotización 1\.450/);
+    expect(plain(result.stdout)).toMatch(/ACME LLC · 18\/11\/2026 · 500 USD CAE 75/);
+    expect(rows()).toMatchObject([{ estado: 'emitido', receptor: 'ACME LLC' }]);
     expect(authorized()).toEqual([NEXT]);
   });
 
