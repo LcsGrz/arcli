@@ -261,6 +261,20 @@ export function writeBackup(
   return path;
 }
 
+/** Cuántos nombres seguidos pueden dar `EPERM` antes de creer que no es el nombre sino la carpeta. */
+const DELETING_NAMES = 20;
+
+/**
+ * Si el nombre no está libre. En Windows, el de un archivo que otro proceso está borrando da `EPERM` y no `EEXIST`
+ * hasta que se cierra del todo: pasa cuando varios migran a la vez y uno descarta su copia. En la carpeta se puede
+ * escribir (el temporal se creó ahí recién), así que lo que falla es el nombre.
+ */
+const isNameTaken = (error: unknown, counter: number) => {
+  const { code } = error as NodeJS.ErrnoException;
+
+  return code === 'EEXIST' || (code === 'EPERM' && counter < DELETING_NAMES);
+};
+
 /**
  * Le pone a la copia terminada un nombre libre sin pisar otra: el nombre se reserva con `wx`, que falla si otro
  * proceso lo tomó en el mismo segundo (varios migran a la vez), y se prueba el siguiente (`-2`, `-3`). El rename
@@ -273,7 +287,7 @@ function claimName(temporary: string, folder: string, base: string): string {
     try {
       closeSync(openSync(path, 'wx', 0o600));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+      if (isNameTaken(error, counter)) {
         continue;
       }
 
