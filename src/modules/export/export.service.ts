@@ -2,8 +2,10 @@ import type { Clock } from '../../lib/time/clock';
 import { EmissionUncertainError, type SentVoucher } from '../billing/billing.errors';
 import type { BeforeSending, SaveBeforeSending } from '../billing/emission-interruption';
 import type { ArcliConfig } from '../config/config.schemas';
+import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
 import { resolveExportDestinationCountry } from './export.catalogs';
+import { withArcaTexts } from './export.free-texts';
 import type { ExportEmissionGateway, ExportPreviewGateway } from './export.gateway';
 import { completeExportAmount } from './export.items';
 import { EXPORT_VOUCHER_KIND } from './export.kinds';
@@ -95,15 +97,23 @@ export interface ExportServiceOptions {
    * El asistente pasa `false`: con tablas que no contestaron a tiempo, ofrece seguir o volver a consultar.
    */
   readonly countsTableDeadlines?: boolean;
+  /** Si los avisos nombran la opcion para corregir un dato. El asistente pasa `false`: no tiene opciones. */
+  readonly namesOptions?: boolean;
+  /** La base de esta computadora: la nota toma de ella los textos de su asociado, que ARCA puede haber cambiado. */
+  readonly records?: Pick<VoucherRecordStore, 'findByNumber'>;
 }
 
 export class ExportService {
   private readonly clock: Clock;
   private readonly countsTableDeadlines: boolean;
+  private readonly namesOptions: boolean;
+  private readonly records: ExportServiceOptions['records'];
 
   public constructor(options: ExportServiceOptions) {
     this.clock = options.clock;
     this.countsTableDeadlines = options.countsTableDeadlines ?? true;
+    this.namesOptions = options.namesOptions ?? true;
+    this.records = options.records;
   }
 
   /**
@@ -119,14 +129,17 @@ export class ExportService {
   ): Promise<ResolvedExportVoucher> {
     const now = this.clock.now();
     const voucherKind = given.voucherKind ?? EXPORT_VOUCHER_KIND;
-    // Con items y sin monto, el total es su suma (EXPO-14).
-    const rawInput = completeExportAmount(given);
+    // Los textos, desde aca, como se mandan. Con items y sin monto, el total es su suma (EXPO-14).
+    const rawInput = completeExportAmount(withArcaTexts(given));
 
     assertExportLocalFields(rawInput, voucherKind);
 
     // La nota completa con su asociado lo que no vino por flag: cliente, destino, moneda, cotizacion, tipo.
     // Sin asociado (solo en notas de bienes y otros, 2047) la nota lleva todo por flag.
-    const associated = await resolveExportAssociated(rawInput, gateway, runtime, voucherKind, read);
+    const associated = await resolveExportAssociated(rawInput, gateway, runtime, voucherKind, {
+      read,
+      records: this.records,
+    });
     const written = resolveExportRequest({ associated, config: runtime.config, now, rawInput, voucherKind });
     // Siempre hace falta, tambien con el pais por codigo: el CUIT del pais se compara con su nombre.
     const countryList = await gateway.getDestinationCountries();
@@ -191,7 +204,7 @@ export class ExportService {
       display: buildExportDisplay(resolution),
       payload,
       voucherKind,
-      warnings: buildExportWarnings(resolution),
+      warnings: buildExportWarnings(resolution, { namesOptions: this.namesOptions }),
     };
   }
 

@@ -1,3 +1,5 @@
+import { PLAIN_SIGNS } from './plain-signs';
+
 /*
  * Campos de ancho fijo de los diseños de registro de ARCA y su codificación. Las reglas son las de las Especificaciones
  * del Libro IVA Digital (consideraciones generales): "numéricos con ceros a la izquierda, alfanuméricos con blancos a la
@@ -75,27 +77,11 @@ export function rate(cotizacion: string): string {
  * equivalente (`€` → `EUR`, comillas y rayas) es una elección de ARCLI, no de la fuente.
  */
 const LATIN1_EQUIVALENTS: Readonly<Record<string, string>> = {
+  ...PLAIN_SIGNS,
   '\u0152': 'OE',
   '\u0153': 'oe',
-  '\u2010': '-',
-  '\u2011': '-',
-  '\u2012': '-',
-  '\u2013': '-',
-  '\u2014': '-',
-  '\u2015': '-',
-  '\u2018': "'",
-  '\u2019': "'",
-  '\u201a': "'",
-  '\u201b': "'",
-  '\u201c': '"',
-  '\u201d': '"',
-  '\u201e': '"',
-  '\u201f': '"',
   '\u2026': '...',
-  '\u2032': "'",
-  '\u2033': '"',
   '\u20ac': 'EUR',
-  '\u2212': '-',
 };
 
 /** Un salto de línea o una tabulación en un nombre separa palabras: va un blanco. Los demás de control se sacan. */

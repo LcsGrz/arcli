@@ -40,6 +40,8 @@ Hasta la 3.0, `--cliente` con un nombre que no es un cliente guardado y `--domic
 
 ### Resultado esperado
 
+- los apóstrofos, comillas, rayas y espacios copiados de una web o de Word van a ARCA como los simples (`O’Neill` como `O'Neill`)
+- si un texto tiene letras que ARCA no guarda (`Ł`, `€`, otros alfabetos), un aviso dice cuáles y en qué dato: se puede emitir igual, pero en ARCA quedan como `¿`
 - va en dólares (`DOL`) con la cotización de aduana que publica ARCA, salvo `--moneda` o `--cotizacion-moneda`
 - la vista previa muestra cliente, destino, ítems y la solicitud de WSFEX: primero los datos hasta las fechas, después los ítems con su importe a la derecha y al pie el importe total (en una terminal angosta, cada ítem va con la descripción arriba y el importe debajo)
 
@@ -111,7 +113,7 @@ arcli nce --item "Ajuste de precio|1|500" --ar 1 --apv 4
 
 ### Resultado esperado
 
-- cliente, destino, moneda, cotización y actividad salen de la factura, que ARCLI consulta en ARCA
+- cliente, destino, moneda, cotización y actividad salen de la factura, que ARCLI consulta en ARCA; los textos, de lo guardado en esta computadora si está. Si no, y ARCA los devuelve con `¿`, un aviso dice cuáles revisar
 - la vista previa muestra la factura asociada con su fecha y su total
 
 ### Errores comunes

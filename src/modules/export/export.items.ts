@@ -10,6 +10,7 @@ import {
   tooManyDecimalsReason,
 } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
+import { toArcaText } from '../../lib/text/arca-rewrite';
 import { roundAmount } from '../billing/billing.amounts';
 import { formatMoneyLabel } from '../billing/billing.labels';
 
@@ -38,14 +39,14 @@ function textLength(value: string): number {
   return [...value].length;
 }
 
-/** El error de un texto mas largo que lo que acepta ARCA, o `undefined` si entra. */
+/** El error de un texto mas largo que lo que acepta ARCA, o `undefined` si entra. Cuenta lo que se manda. */
 export function exportTextLengthError(options: {
   readonly code?: number;
   readonly label: string;
   readonly max: number;
   readonly value: string | undefined;
 }): string | undefined {
-  const length = textLength(options.value?.trim() ?? '');
+  const length = textLength(toArcaText(options.value ?? '').trim());
 
   if (length <= options.max) {
     return undefined;

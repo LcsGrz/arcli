@@ -622,7 +622,15 @@ export async function emitExportVoucher(
       preview: async () => {
         const before = timeouts?.log().length ?? 0;
         const previewed = await waitForArca('Consultando WSFEX...', () =>
-          previewExport({ associated, clock: systemClock, countsTableDeadlines: false, gateway, input, runtime }),
+          previewExport({
+            associated,
+            clock: systemClock,
+            countsTableDeadlines: false,
+            gateway,
+            input,
+            namesOptions: false,
+            runtime,
+          }),
         );
 
         timedOut = [...new Set(timeouts?.log().slice(before))];

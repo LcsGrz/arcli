@@ -13,6 +13,7 @@ import {
   getExportVoucherKindByArcaType,
 } from '../../modules/export/export.kinds';
 import { assertExportNoteMatchesAssociated } from '../../modules/export/export.notes';
+import { completeWithSavedTexts } from '../../modules/export/export.saved-texts';
 import { BILLS_EXPORT_TYPE, type ExportIssuedVoucher } from '../../modules/export/export.types';
 import { copyExportItems } from '../../modules/interactive/export-copy';
 import {
@@ -142,6 +143,8 @@ export function exportNoteSteps(
             return valid === true ? undefined : valid;
           },
           arcaOnly: true,
+          // ARCA cambia letras en sus textos: los de la nota salen de los guardados, si estan.
+          complete: completeWithSavedTexts,
           message: `¿Sobre qué ${formatVoucherLabel(associatedKind)}?`,
           pointOfSale,
           previous: chosen && { number: chosen.number, pointOfSale: chosen.pointOfSale },

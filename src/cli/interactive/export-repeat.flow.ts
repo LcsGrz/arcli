@@ -3,6 +3,7 @@ import { resolveExportClientCountryCuit } from '../../modules/export/export.coun
 import type { ExportPreview } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { EXPORT_VOUCHER_KIND } from '../../modules/export/export.kinds';
+import { completeWithSavedTexts } from '../../modules/export/export.saved-texts';
 import {
   BILLS_EXPORT_TYPE,
   DEFAULT_EXPORT_CURRENCY_CODE,
@@ -10,7 +11,12 @@ import {
   type ExportCountry,
   type ExportCountryCuit,
 } from '../../modules/export/export.types';
-import { copyExportInvoice, copyExportItems, type ExportInvoiceCopy } from '../../modules/interactive/export-copy';
+import {
+  copiedTextsWarnings,
+  copyExportInvoice,
+  copyExportItems,
+  type ExportInvoiceCopy,
+} from '../../modules/interactive/export-copy';
 import { type ExportOptions, isCountryCuitMissing } from '../../modules/interactive/export-optionals';
 import {
   buildExportRepeatInput,
@@ -116,6 +122,8 @@ export function exportRepeatSteps(
             countryOf(invoice)
               ? undefined
               : `El destino de la factura (${invoice.destinationCountry}) ya no está en la tabla de países de ARCA. Usá \`arcli fe\` con otro destino.`,
+          // Como en las notas: los textos guardados ganan a los de ARCA, que cambia letras.
+          complete: completeWithSavedTexts,
           message: '¿Cuál repetimos?',
           pointOfSale,
           previous: previous?.original,
@@ -138,8 +146,8 @@ export function exportRepeatSteps(
           ),
         );
 
-        if (limitation) {
-          writeTerminalOutput(noticePanel(limitation, 'warning'));
+        for (const warning of [...(limitation ? [limitation] : []), ...copiedTextsWarnings(original)]) {
+          writeTerminalOutput(noticePanel(warning, 'warning'));
         }
 
         return { copy: input, country, options: optionsOf(input), original };
