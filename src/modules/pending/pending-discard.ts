@@ -1,26 +1,11 @@
-import { isoDateToArcaDate } from '../../lib/dates/arca-date';
 import type { Clock } from '../../lib/time/clock';
-import { confirmedBillingResponse } from '../billing/billing-response';
-import type { VoucherRequest } from '../billing/voucher-request';
-import type { ArcliConfig } from '../config/config.schemas';
-import { confirmedExportResponse } from '../export/export.response';
-import type { ExportIssuedVoucher, ExportVoucherPayload, ExportVoucherQuery } from '../export/export.types';
 import { LocalDataError, type LocalDataErrorReason } from '../local-data/local-data-error';
-import type { IssuedVoucher, VoucherHistoryGateway } from '../vouchers/voucher-history';
-import { recordFromBillingEmission, recordFromExportEmission } from '../vouchers/voucher-record.mapping';
 import type { LocalRecorder, LocalSaveReport } from '../vouchers/voucher-record-saving';
-import type { VoucherRecord } from '../vouchers/voucher-record-store';
 
-import {
-  createPendingRecorder,
-  type PendingLook,
-  type PendingSaveReport,
-  type PendingSending,
-} from './pending-recorder';
-import type { PendingFindingInput, PendingOutcome, PendingStore, StoredPending } from './pending-store';
+import { type Look, lookUp, type LookUpOptions, type NumberSeen } from './pending-lookup';
+import { createPendingRecorder, type PendingSaveReport, type PendingSending } from './pending-recorder';
+import type { PendingOutcome, PendingStore, StoredPending } from './pending-store';
 import { sendingTimeLeft } from './pending-times';
-import { type ConfirmedVoucher, type RunCancellable, verifySent } from './pending-verification';
-import { matchVoucher, type VoucherMatch } from './voucher-match';
 
 /*
  * `arcli pendientes descartar`: sacar de la cola uno que ya se resolvió. Antes consulta su número en ARCA: si está
@@ -38,11 +23,6 @@ type NotDiscardedReason =
   | 'no-existe'
   | 'otro-arcli-lo-cambio'
   | 'ya-descartado';
-
-/** Lo que se vio en su número: nada, otro comprobante, uno que puede ser este, o uno que ya es de otro pendiente. */
-export type NumberSeen =
-  | { readonly hallazgo: PendingFindingInput; readonly kind: 'dudoso' | 'otro' | 'repetido' }
-  | { readonly kind: 'libre' };
 
 export type DiscardResult =
   | {
@@ -122,14 +102,10 @@ export interface DiscardQuestion {
   readonly seen?: NumberSeen;
 }
 
-export interface DiscardOptions {
+export interface DiscardOptions extends Omit<LookUpOptions, 'abandoned'> {
   /** `stop`: cortó la pregunta. Sin esto (`--confirmar`) no pregunta, y uno que recién ahora es dudoso no se descarta. */
   readonly ask?: (question: DiscardQuestion) => Promise<'no' | 'stop' | 'yes'>;
-  readonly cancellable?: RunCancellable;
   readonly clock: Clock;
-  readonly emisor?: ArcliConfig['emisor'];
-  readonly exportHistory: { getVoucher(query: ExportVoucherQuery): Promise<ExportIssuedVoucher | null> };
-  readonly history: Pick<VoucherHistoryGateway, 'getVoucher'>;
   /** El de toda la corrida. */
   readonly recorder: LocalRecorder;
   readonly store: PendingStore;
@@ -233,146 +209,6 @@ function changedByOther(outcome: PendingOutcome): DiscardResult {
   }
 
   return notDiscarded(pending?.estado === 'descartado' ? 'ya-descartado' : 'otro-arcli-lo-cambio');
-}
-
-type Look =
-  | { readonly cause: unknown; readonly kind: 'unknown' }
-  | { readonly event: PendingLook; readonly kind: 'seen'; readonly seen: NumberSeen }
-  | {
-      readonly cae: string;
-      readonly kind: 'issued';
-      readonly numero: number;
-      readonly toRecord: () => undefined | VoucherRecord;
-      readonly unidentifiedReceiver: boolean;
-    }
-  | { readonly kind: 'number-in-flight' };
-
-function seenIn(event: PendingLook, isRepeated: boolean): NumberSeen {
-  if (event.hecho === 'numero-libre') {
-    return { kind: 'libre' };
-  }
-
-  return {
-    hallazgo: event.hallazgo,
-    kind: isRepeated ? 'repetido' : event.hecho === 'dudoso' ? 'dudoso' : 'otro',
-  };
-}
-
-/** Qué tiene ARCA en su número. No lo registra, salvo que el CAE ya sea de otro pendiente (`confirmed`). */
-async function verify<V extends ExportIssuedVoucher | IssuedVoucher>(
-  sending: PendingSending,
-  cancellable: RunCancellable | undefined,
-  query: {
-    readonly find: () => Promise<V | null | undefined>;
-    readonly match: (voucher: V) => VoucherMatch;
-    readonly toRecord: (confirmed: ConfirmedVoucher<V>) => undefined | VoucherRecord;
-  },
-): Promise<Look> {
-  let blocker: Awaited<ReturnType<PendingSending['confirmed']>>;
-  let cause: unknown;
-  let event: PendingLook | undefined;
-
-  const { confirmed } = await verifySent<V>({
-    cancellable,
-    find: async () => {
-      try {
-        return await query.find();
-      } catch (error) {
-        cause = error;
-        throw error;
-      }
-    },
-    match: query.match,
-    queued: {
-      async confirmed(issued, stop) {
-        blocker = await sending.confirmed(issued, stop);
-
-        if (blocker === 'cae-of-other-pending') {
-          event = { hallazgo: issued.hallazgo, hecho: 'dudoso' };
-        }
-
-        return blocker;
-      },
-      async looked(seen) {
-        event = seen;
-      },
-    },
-  });
-
-  if (confirmed) {
-    const { cae, unidentifiedReceiver, voucher } = confirmed;
-
-    return {
-      cae,
-      kind: 'issued',
-      numero: voucher.number,
-      toRecord: () => query.toRecord(confirmed),
-      unidentifiedReceiver,
-    };
-  }
-
-  if (event) {
-    return { event, kind: 'seen', seen: seenIn(event, blocker !== undefined) };
-  }
-
-  return blocker === 'number-in-flight' ? { kind: 'number-in-flight' } : { cause, kind: 'unknown' };
-}
-
-function lookUp(pending: StoredPending, sending: PendingSending, options: DiscardOptions): Promise<Look> {
-  const { cancellable, emisor, exportHistory, history } = options;
-  const { contexto = {}, lote, servicio } = pending;
-
-  // El servicio y la solicitud se guardan juntos: el tipo no lo sabe.
-  if (servicio === 'wsfex') {
-    const sent = pending.solicitud as ExportVoucherPayload;
-
-    return verify<ExportIssuedVoucher>(sending, cancellable, {
-      find: () =>
-        exportHistory.getVoucher({ arcaType: sent.Cbte_Tipo, number: sent.Cbte_nro, pointOfSale: sent.Punto_vta }),
-      match: (arca) => matchVoucher({ arca, sent, service: 'wsfex' }),
-      toRecord: ({ cae, voucher }) =>
-        recordFromExportEmission(
-          {
-            display: {
-              associatedVoucher: contexto.asociadoFecha
-                ? { date: isoDateToArcaDate(contexto.asociadoFecha) }
-                : undefined,
-              countryName: contexto.paisNombre,
-              unitNames: {},
-            },
-            dryRun: false,
-            payload: sent,
-            response: confirmedExportResponse(cae, voucher.caeExpiration),
-          },
-          { clienteId: contexto.clienteId, emisor },
-        ),
-    });
-  }
-
-  const sent = pending.solicitud as VoucherRequest;
-
-  return verify<IssuedVoucher>(sending, cancellable, {
-    find: () => history.getVoucher(sent.CbteDesde, sent.PtoVta, sent.CbteTipo),
-    match: (arca) => matchVoucher({ arca, sent, service: 'wsfe' }),
-    toRecord: ({ cae, voucher }) =>
-      recordFromBillingEmission(
-        {
-          dryRun: false,
-          payload: sent,
-          response: confirmedBillingResponse(cae, voucher),
-          voucherNumber: sent.CbteDesde,
-        },
-        {
-          clienteId: contexto.clienteId,
-          condicionVenta: contexto.condicionVenta,
-          descripcion: contexto.descripcion,
-          emisor,
-          loteId: lote?.id,
-          receptorDomicilio: contexto.receptorDomicilio,
-          receptorNombre: contexto.receptorNombre,
-        },
-      ),
-  });
 }
 
 /** Está emitido: primero se guarda el comprobante y después se cierra, para que un corte en el medio no lo pierda. */

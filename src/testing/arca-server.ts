@@ -5,6 +5,9 @@ import https from 'node:https';
 import net, { type AddressInfo, type Socket } from 'node:net';
 import forge from 'node-forge';
 
+import { type ArcaLedger, createArcaLedger } from './arca-ledger';
+import { escapeXml, FEX_OK, fieldsToXml, readTag, SENT_VOUCHERS, VOUCHER_QUERIES } from './arca-soap';
+
 /**
  * Un ARCA local por HTTPS, con las direcciones reales del SDK: lo que va a un servidor de ARCA se conecta a 127.0.0.1 y
  * cualquier otra conexion o consulta de DNS falla y queda en `blocked`. Arriba corre todo de verdad (SDK, node-soap,
@@ -30,14 +33,22 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * ARCA recibe la emision y corta la conexion sin contestar. `corta` recibe el comprobante como lo devolveria la consulta
- * (el XML de `ResultGet` o de `FEXResultGet`) y da lo que queda en ese numero: el mismo, otro, o nada.
+ * (el XML de `ResultGet` o de `FEXResultGet`) y da lo que queda en ese numero: el mismo, otro, o nada. Con la numeracion
+ * de verdad (`useLedger`), si da algo la autoriza como se mando, si corresponde.
  */
 interface ArcaCut {
   readonly corta: (voucher: string) => string | undefined;
 }
 
+/** ARCA procesa el pedido recien cuando se resuelve `demora`; con `rechaza`, no autoriza la emision y da ese codigo. */
+interface ArcaAnswer {
+  readonly demora?: Promise<unknown>;
+  /** Solo con la numeracion de verdad (`useLedger`). */
+  readonly rechaza?: number;
+}
+
 /** `cuelga`: no contesta. `gotea`: manda un espacio cada tanto, sin terminar. Un numero: contesta a los tantos ms. */
-export type ArcaBehavior = 'cuelga' | 'gotea' | ArcaCut | number;
+export type ArcaBehavior = 'cuelga' | 'gotea' | ArcaAnswer | ArcaCut | number;
 
 interface ArcaRequest {
   readonly body: string;
@@ -68,8 +79,10 @@ export interface ArcaServer {
   /** Deja en ARCA un comprobante en ese numero de la operacion que lo emite: `voucher`, con los nombres de la consulta. */
   keep(emission: 'FECAESolicitar' | 'FEXAuthorize', number: number, voucher: Readonly<Record<string, unknown>>): void;
   /** Como responde un pedido; sin definir, contesta bien. `call` es cuantas veces llego esa operacion, desde 1. */
-  respond(behavior: (operation: string, call: number) => ArcaBehavior | undefined): void;
+  respond(behavior: (operation: string, call: number, body: string) => ArcaBehavior | undefined): void;
   stop(): Promise<void>;
+  /** Desde ahora ARCA numera y rechaza como la de verdad, con un registro nuevo de lo que autoriza (ver `ArcaLedger`). */
+  useLedger(today?: () => string): ArcaLedger;
 }
 
 function createCertificate(): { readonly cert: string; readonly key: string } {
@@ -93,34 +106,12 @@ function createCertificate(): { readonly cert: string; readonly key: string } {
   return { cert: forge.pki.certificateToPem(cert), key: pair.privateKey };
 }
 
-const escapeXml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-/** Un valor como XML: una lista repite su elemento y lo que no esta no va. */
-function toXml(tag: string, value: unknown): string {
-  if (value === undefined || value === null) {
-    return '';
-  }
-
-  if (Array.isArray(value)) {
-    return value.map((item) => toXml(tag, item)).join('');
-  }
-
-  return `<${tag}>${typeof value === 'object' ? fieldsToXml(value) : escapeXml(String(value as number | string))}</${tag}>`;
-}
-
-const fieldsToXml = (fields: object): string =>
-  Object.entries(fields)
-    .map(([tag, value]) => toXml(tag, value))
-    .join('');
-
 /** El ticket que da WSAA: un XML adentro de otro. */
 function loginAnswer(): string {
   const ticket = `<loginTicketResponse version="1.0"><header><source>wsaa</source><destination>arcli-test</destination><uniqueId>1</uniqueId><generationTime>2026-01-01T00:00:00.000-03:00</generationTime><expirationTime>${new Date(Date.now() + DAY_MS).toISOString()}</expirationTime></header><credentials><token>token</token><sign>firma</sign></credentials></loginTicketResponse>`;
 
   return `<loginCmsReturn>${escapeXml(ticket)}</loginCmsReturn>`;
 }
-
-const FEX_OK = '<FEXErr><ErrCode>0</ErrCode><ErrMsg>OK</ErrMsg></FEXErr>';
 
 const FEX_TABLES: ReadonlyMap<string, string> = new Map(
   Object.entries({
@@ -137,43 +128,6 @@ const FEX_TABLES: ReadonlyMap<string, string> = new Map(
       '<ClsFEXResponse_Inc><Inc_Id>FOB</Inc_Id><Inc_Ds>Free on Board</Inc_Ds></ClsFEXResponse_Inc>',
     FEXGetPARAM_MON: '<ClsFEXResponse_Mon><Mon_Id>DOL</Mon_Id><Mon_Ds>Dolar</Mon_Ds></ClsFEXResponse_Mon>',
     FEXGetPARAM_UMed: '<ClsFEXResponse_UMed><Umed_Id>7</Umed_Id><Umed_Ds>unidades</Umed_Ds></ClsFEXResponse_UMed>',
-  }),
-);
-
-const readTag = (xml: string, tag: string): string => new RegExp(`<(?:\\w+:)?${tag}>([^<]*)<`).exec(xml)?.[1] ?? '';
-
-/** El contenido de un elemento, sin prefijos ni atributos. */
-const readInner = (xml: string, tag: string): string =>
-  new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(xml.replace(/<(\/?)(?:\w+:)?(\w+)[^>]*>/g, '<$1$2>'))?.[1] ?? '';
-
-/** Lo que se mando a emitir, como lo devuelve la consulta de su numero. */
-const SENT_VOUCHERS: ReadonlyMap<string, (xml: string) => string> = new Map([
-  [
-    'FECAESolicitar',
-    (xml) =>
-      `${readInner(xml, 'FECAEDetRequest')}<Resultado>A</Resultado><CodAutorizacion>75123456789012</CodAutorizacion><EmisionTipo>CAE</EmisionTipo><FchVto>20991231</FchVto><PtoVta>${readTag(xml, 'PtoVta')}</PtoVta><CbteTipo>${readTag(xml, 'CbteTipo')}</CbteTipo>`,
-  ],
-  [
-    'FEXAuthorize',
-    (xml) =>
-      `${readInner(xml, 'Cmp').replace(/(<\/?)Cbte_Tipo>/g, '$1Cbte_tipo>')}<Resultado>A</Resultado><Cae>75123456789012</Cae><Fch_venc_Cae>20991231</Fch_venc_Cae>`,
-  ],
-]);
-
-/** Las consultas de un numero: la operacion que lo emite, donde va el numero y como se contesta. */
-const VOUCHER_QUERIES = new Map(
-  Object.entries({
-    FECompConsultar: {
-      answer: (voucher: string) => `<FECompConsultarResult><ResultGet>${voucher}</ResultGet></FECompConsultarResult>`,
-      emission: 'FECAESolicitar',
-      number: 'CbteNro',
-    },
-    FEXGetCMP: {
-      answer: (voucher: string) =>
-        `<FEXGetCMPResult><FEXResultGet>${voucher}</FEXResultGet>${FEX_OK}</FEXGetCMPResult>`,
-      emission: 'FEXAuthorize',
-      number: 'Cbte_nro',
-    },
   }),
 );
 
@@ -290,7 +244,8 @@ export async function startArcaServer({ redirect }: { readonly redirect: boolean
   const kept = new Map<string, string>();
   // Los de verdad, aunque el test acorte los plazos: ver `trackDeadlines`.
   const { clearTimeout: stopTimer, setTimeout: startTimer } = globalThis;
-  let behave: (operation: string, call: number) => ArcaBehavior | undefined = () => undefined;
+  let behave: Parameters<ArcaServer['respond']>[0] = () => undefined;
+  let ledger: ArcaLedger | undefined;
 
   const count = (operation: string): number => requests.filter((request) => request.operation === operation).length;
 
@@ -298,7 +253,7 @@ export async function startArcaServer({ redirect }: { readonly redirect: boolean
     // En wsfecred, el elemento se llama como la operacion mas `Request`.
     const operation = /<(?:\w+:)?Body[^>]*>\s*<(?:\w+:)?(\w+?)(?:Request)?[\s/>]/.exec(body)?.[1] ?? '?';
     const emitted = count('FECAESolicitar');
-    const behavior = behave(operation, count(operation) + 1);
+    const behavior = behave(operation, count(operation) + 1, body);
     const entry: ArcaRequest = {
       body,
       closed: false,
@@ -316,12 +271,15 @@ export async function startArcaServer({ redirect }: { readonly redirect: boolean
       entry.dropped = !response.writableFinished;
     });
 
-    const send = (): void => {
+    const send = (rejection?: number): void => {
+      const numbered = ledger?.answer(operation, body, rejection);
       const query = VOUCHER_QUERIES.get(operation);
       const voucher = query && kept.get(`${query.emission} ${readTag(body, query.number)}`);
 
       response.writeHead(200, { 'Content-Type': 'text/xml; charset=utf-8' });
-      response.end(envelope(operation, voucher ? query.answer(voucher) : successAnswer(operation, body, emitted)));
+      response.end(
+        envelope(operation, numbered ?? (voucher ? query.answer(voucher) : successAnswer(operation, body, emitted))),
+      );
     };
     const drip = (): void => {
       if (!response.destroyed) {
@@ -332,11 +290,15 @@ export async function startArcaServer({ redirect }: { readonly redirect: boolean
 
     if (behavior === undefined) {
       send();
+    } else if (typeof behavior === 'object' && !('corta' in behavior)) {
+      void Promise.resolve(behavior.demora).then(() => send(behavior.rechaza));
     } else if (typeof behavior === 'object') {
       const readSent = SENT_VOUCHERS.get(operation);
       const voucher = behavior.corta(typeof readSent === 'function' ? readSent(body) : '');
 
-      if (voucher !== undefined) {
+      if (voucher !== undefined && ledger) {
+        ledger.answer(operation, body);
+      } else if (voucher !== undefined) {
         kept.set(`${operation} ${readTag(body, 'CbteDesde') || readTag(body, 'Cbte_nro')}`, voucher);
       }
 
@@ -345,7 +307,7 @@ export async function startArcaServer({ redirect }: { readonly redirect: boolean
       response.writeHead(200, { 'Content-Type': 'text/xml; charset=utf-8' });
       drip();
     } else if (behavior !== 'cuelga') {
-      timers.add(startTimer(send, behavior));
+      timers.add(startTimer(() => send(), behavior));
     }
   }
 
@@ -392,6 +354,7 @@ export async function startArcaServer({ redirect }: { readonly redirect: boolean
       await closed;
       restoreNetwork();
     },
+    useLedger: (today) => (ledger = createArcaLedger(today)),
   };
 }
 

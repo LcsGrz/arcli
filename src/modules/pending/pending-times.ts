@@ -1,5 +1,5 @@
 /*
- * Los tiempos de la cola de pendientes, en ms. Van todos acá: el que necesite uno lo importa, no repite el número.
+ * Los tiempos y topes de la cola de pendientes; los tiempos, en ms. Van todos acá: el que necesite uno lo importa, no repite el número.
  *
  * De los dos primeros depende no facturar dos veces: `MAX_SENDING_DELAY_MS` más lo máximo que se espera a ARCA al emitir
  * (`SOAP_OPERATIONS`, en services/arca/soap-deadline.ts) tiene que ser menor que `SENDING_EXPIRES_MS`. Si no, otro ARCLI
@@ -31,6 +31,14 @@ export const VERIFY_RECHECK_MS = 3 * SECOND;
 
 /** Cuánto se espera la base tomada por otro ARCLI. Al emitir es la espera total: el número ya está pedido. */
 export const PENDING_BUSY_TIMEOUT_MS = 5 * SECOND;
+
+/**
+ * Cuántas veces se manda uno en un reintento, cada una con un número nuevo porque otro programa tomó el anterior. Después
+ * queda pendiente.
+ *
+ * @internal Lo usa el reintento de la cola, que todavía no tiene comando.
+ */
+export const MAX_RETRY_SENDS = 4;
 
 /** Cuándo se vacían los datos de un pendiente cerrado, desde que se cerró. */
 export const EMPTY_AFTER_MS = 30 * DAY;

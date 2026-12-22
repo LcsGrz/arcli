@@ -517,7 +517,6 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
     });
 
     it.each([
-      ['el Id', exportRequest({ Id: 9002 })],
       ['el total', exportRequest({ Imp_total: 999 })],
       ['el cliente', exportRequest({ Cliente: 'Otra Inc.' })],
       ['el país', exportRequest({ Dst_cmp: 203 })],
@@ -526,6 +525,15 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
       const pending = await verified(exportPending());
 
       await expect(store.take(pending, solicitud)).resolves.toEqual({ kind: 'not-allowed', pending });
+    });
+
+    it('E: con otro Id sí, si otra usó el suyo: del duplicado protege el número', async () => {
+      const { store, verified } = setup();
+
+      await expect(store.take(await verified(exportPending()), exportRequest({ Id: 9002 }))).resolves.toMatchObject({
+        kind: 'done',
+        pending: { estado: 'enviando', idSolicitud: 9002, intento: 2, numero: 7, solicitud: { Id: 9002 } },
+      });
     });
 
     it('E: con otra fecha y la cotización de ese día, sí', async () => {

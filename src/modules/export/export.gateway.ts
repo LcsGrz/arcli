@@ -1,5 +1,5 @@
 import type { LastNumberPurpose } from '../../lib/errors/query-error';
-import type { AuthorizationAnswer } from '../billing/authorization-answer';
+import type { ExportAuthorizationAnswer } from '../billing/authorization-answer';
 import type { SalesPoint } from '../parameters/parameters';
 
 import type {
@@ -18,7 +18,7 @@ import type {
 
 /** Lo que el modulo necesita de ARCA. `authorize` es la unica llamada que emite. */
 export interface ExportGateway {
-  authorize(payload: ExportVoucherPayload): Promise<AuthorizationAnswer>;
+  authorize(payload: ExportVoucherPayload): Promise<ExportAuthorizationAnswer>;
   /** Tabla de actividades de WSFEX: el `Cmp` solo acepta estos codigos, no los del padron. */
   getActivities(): Promise<readonly ExportActivity[]>;
   /**

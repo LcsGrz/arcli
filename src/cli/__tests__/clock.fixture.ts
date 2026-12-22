@@ -224,7 +224,11 @@ function resetSdk(): void {
     consultarMontoObligadoRecepcionReturn: { montoDesde: 3958316, obligado: 'N' },
   });
   sdk.wsfex.authorize.mockImplementation(
-    async ({ Cmp }: { Cmp: { Cbte_nro: number; Cbte_Tipo: number; Fecha_cbte: string; Id: number } }) => ({
+    async ({
+      Cmp,
+    }: {
+      Cmp: { Cbte_nro: number; Cbte_Tipo: number; Fecha_cbte: string; Id: number; Punto_vta: number };
+    }) => ({
       FEXAuthorizeResult: {
         ...OK,
         FEXResultAuth: {
@@ -236,7 +240,7 @@ function resetSdk(): void {
           Fch_venc_Cae: '20261121',
           Id: Cmp.Id,
           Motivos_Obs: '',
-          Punto_vta: 3,
+          Punto_vta: Cmp.Punto_vta,
           Reproceso: 'N',
           Resultado: 'A',
         },

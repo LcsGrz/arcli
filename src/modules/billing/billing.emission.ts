@@ -12,14 +12,21 @@ import { markSavedClientUse } from '../clients/saved-client-use';
 import type { ArcliConfig } from '../config/config.schemas';
 import { createPendingRecorder, pendingAnswerOf, type PendingSaveReport } from '../pending/pending-recorder';
 import type { PendingStore } from '../pending/pending-store';
-import { confirmedByQueryNotice, verifySent } from '../pending/pending-verification';
+import { verifySent } from '../pending/pending-verification';
 import { matchVoucher } from '../pending/voucher-match';
 import type { VoucherHistoryGateway } from '../vouchers/voucher-history';
 import { recordFromBillingEmission } from '../vouchers/voucher-record.mapping';
 import { createLocalRecorder, type LocalSaveReport, withLocalRecords } from '../vouchers/voucher-record-saving';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
-import { type BatchScope, type EmissionOutcome, emitBatch, notifyEmitted, type OnEmitted } from './billing.batch-run';
+import {
+  type BatchScope,
+  type EmissionOutcome,
+  emitBatch,
+  notifyEmitted,
+  type OnEmitted,
+  type RetriedPending,
+} from './billing.batch-run';
 import { shouldEmit } from './billing.emit-decision';
 import { pendingFromBilling } from './billing.pending';
 import type { BillingPreviewItem } from './billing.preview';
@@ -47,7 +54,9 @@ export type BillingEmissionItem =
       readonly input: BillingCommandInput;
       readonly kind: 'emission';
       /** La que se confirmo. Sin ella se arma al emitir. */
-      readonly preview?: BillingExecutionResult;
+      readonly preview?: Pick<BillingExecutionResult, 'payload'>;
+      /** El numero con que ya se mando, si se reintenta. Sin el, se pide al emitir. */
+      readonly voucherNumber?: number;
       readonly warnings: readonly string[];
     }
   | { readonly index: number; readonly kind: 'preview'; readonly result: BillingExecutionResult };
@@ -89,6 +98,8 @@ export interface EmitBillingOptions extends EmissionInterruption {
    * el próximo, y lo que pasó vuelve en `localRecord`. Un guardado que falla no cambia la emisión. Sin base, no se guarda.
    */
   readonly records?: VoucherRecordStore;
+  /** El unico comprobante ya estaba en `pending` y se reintenta. Ver `emitBatch`. */
+  readonly retried?: RetriedPending;
   /**
    * Con la config de la corrida: el emisor y la condición de venta por defecto, que van en el PDF y ARCA no tiene, se
    * guardan con cada comprobante como estaban al emitir.
@@ -117,6 +128,7 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
     answerOf: ({ response, voucherNumber }: BillingExecutionResult) => pendingAnswerOf(response, voucherNumber!),
     onReport: (result: BillingExecutionResult, report: PendingSaveReport) => pendingReports.set(result, report),
     recorder: createPendingRecorder(options.pending, options),
+    retried: options.retried,
   };
   // Como el guardado del comprobante: afuera de la carrera de `emitBatch` y con Ctrl+C se deja de esperar.
   const saveClient = createClientSaver(
@@ -135,7 +147,7 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
         return item.result;
       }
 
-      const { index, input, preview, warnings } = item;
+      const { index, input, preview, voucherNumber, warnings } = item;
 
       return service.emit({
         beforeSending,
@@ -155,6 +167,7 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
             }),
           );
         },
+        voucherNumber,
         warnings,
       });
     },
@@ -210,7 +223,7 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
     scope,
     verify:
       history &&
-      (async (item, { cause, queued }) => {
+      (async (item, { notice, queued }) => {
         const request = requests.get(item);
 
         if (item.kind !== 'emission' || !request) {
@@ -231,10 +244,12 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
         }
 
         const { cae, unidentifiedReceiver, voucher } = confirmed;
-        const notice = confirmedByQueryNotice(cause, unidentifiedReceiver);
 
         return {
-          confirmed: service.confirmedResult({ input, runtime, warnings }, { cae, notice, request, voucher }),
+          confirmed: service.confirmedResult(
+            { input, runtime, warnings },
+            { cae, notice: notice(unidentifiedReceiver), request, voucher },
+          ),
         };
       }),
   });
