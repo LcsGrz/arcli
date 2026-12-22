@@ -3,13 +3,23 @@ import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
 
-import { checkDniByAssistant, checkDniByFlag, FC, FE, JSON_FC, JSON_FE, throughJson } from './input-parity.fixture';
+import {
+  checkDniByAssistant,
+  checkDniByFlag,
+  FC,
+  FE,
+  JSON_FC,
+  JSON_FE,
+  NCC,
+  throughJson,
+} from './input-parity.fixture';
 import {
   DO_NOT_EMIT,
   EMIT,
   expectFinished,
   invoiceFlow,
   NO_OPTIONALS,
+  noteEArgs,
   runAssistant,
   runCommand,
   SERVICES,
@@ -115,6 +125,10 @@ describe('la fecha del comprobante vacía', () => {
     ['--fecha con espacios en una E', () => [...FE, '--fecha', '  '], FLAG],
     ['la clave vacía en una C', () => ['fc', '--cargar', json({ ...JSON_FC, fechaComprobante: '' })], FILE],
     ['la clave vacía en una E', () => ['fe', '--cargar', json({ ...JSON_FE, fechaComprobante: '' })], FILE],
+    ['la clave con espacios en una C', () => ['fc', '--cargar', json({ ...JSON_FC, fechaComprobante: '  ' })], FILE],
+    ['la clave con espacios en una E', () => ['fe', '--cargar', json({ ...JSON_FE, fechaComprobante: '  ' })], FILE],
+    ['--fecha con espacios en una nota C', () => [...NCC, '--ar', '41', '--fecha', '  '], FLAG],
+    ['--fecha con espacios en una nota E', () => [...noteEArgs('nce'), '--fecha', '  '], FLAG],
     [
       '--fecha "" sobre la fecha del JSON',
       () => ['fc', '--cargar', json({ ...JSON_FC, fechaComprobante: '09/11/2026' }), '--fecha', ''],
@@ -153,7 +167,12 @@ describe('la fecha del comprobante vacía', () => {
   });
 
   it('en un lote avisa solo por el comprobante que la trae vacía', async () => {
-    const path = json([{ ...JSON_FC, fechaComprobante: '' }, { ...JSON_FC, fechaComprobante: '10/11/2026' }, JSON_FC]);
+    const path = json([
+      { ...JSON_FC, fechaComprobante: '' },
+      { ...JSON_FC, fechaComprobante: '10/11/2026' },
+      JSON_FC,
+      { ...JSON_FC, fechaComprobante: '  ' },
+    ]);
     const { after, before, error } = await runCommand(['fc', '--cargar', path, '--previsualizar', '--json'], {
       steps: [],
     });
@@ -166,6 +185,7 @@ describe('la fecha del comprobante vacía', () => {
       [FILE],
       [],
       [],
+      [FILE],
     ]);
   });
 });
