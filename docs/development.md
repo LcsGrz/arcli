@@ -246,6 +246,14 @@ Los workflows de `.github/workflows/`:
 
 - **Docs** (`docs.yml`): construye el [sitio de documentación](#sitio-de-documentación) en los PRs que tocan docs (falla si hay links internos rotos) y lo publica en GitHub Pages al publicar una release o a mano desde `main`.
 
+- **Dependabot** (`dependabot.yml`): una vez por mes, PRs agrupados para las actions y las dependencias de npm.
+
+Las actions están fijadas por SHA (con la versión en un comentario), para que un tag movido no cambie lo que corre. Para actualizarlas, reemplazá el SHA por el del tag nuevo. Los workflows tienen permisos mínimos (`contents: read`): en el release, `publish` suma `id-token: write` y `sbom` suma `contents: write` para adjuntar el archivo, sin checkout ni código del repo.
+
+`Release` publica con [npm Trusted Publishers](https://docs.npmjs.com/trusted-publishers) (OIDC), sin `NPM_TOKEN`. Los paquetes `arcli` y `@arcli/pdf` en npm tienen que tener este repo y `release.yml` como publicador de confianza. El job `publish` necesita `id-token: write` y npm 11.5.1 o superior (Node 24). Publica con `--provenance`: npm firma de qué commit y workflow salió el paquete (se ve en la página de npm y con `npm audit signatures`), y si no puede firmar, no publica.
+
+El SBOM (`arcli-sbom.cdx.json`, CycloneDX) lista las dependencias de producción con las versiones de `bun.lock`, con las que se probó el paquete. Lo arma `node scripts/licenses/check-licenses.mjs --sbom`, el mismo control de licencias de `bun run lint`, con el árbol de producción que arma desde `node_modules` (sin peers opcionales) y las licencias de `npm sbom`. No usa `npm sbom --omit dev`, que sobre el árbol de bun run pierde dependencias de producción compartidas con las de desarrollo; el porqué, en el comentario del script. Queda como archivo de la release de GitHub.
+
 ### Qué corre en cada caso
 
 | Job             | PR a `dev` y push a `dev`                        | PR a `main` (la release) y push a `main`                |
@@ -271,14 +279,6 @@ Una falla que no tiene que ver con el cambio se arregla de raíz: no hay reinten
 - **Esperas reales.** Un test que mide cuánto tarda algo, o que espera segundos de verdad, falla en una máquina lenta. Se inyecta la espera o el reloj, o se afirma otra cosa: cuántas consultas hace, no cuántos milisegundos. Una base dañada recién escrita se vuelve a mirar 3 s antes de apartarla: en los tests va con fecha vieja.
 - **El disco de Windows.** El temporal del sistema está en `C:`, donde sincronizar tarda unas 10 veces más que en `D:` (medido el 22/12), y a veces una escritura quedaba trabada unos 30 s: el CI lo pasa a `D:` (`RUNNER_TEMP`), y los procesos de `data.e2e.ts` no esperan a que se sincronice.
 - **Un campo del asistente que queda abierto.** Al terminar el proceso rechaza su promesa y la corrida sale en rojo con todos los tests en verde: el test lo cierra con un `AbortController`.
-
-- **Dependabot** (`dependabot.yml`): una vez por mes, PRs agrupados para las actions y las dependencias de npm.
-
-Las actions están fijadas por SHA (con la versión en un comentario), para que un tag movido no cambie lo que corre. Para actualizarlas, reemplazá el SHA por el del tag nuevo. Los workflows tienen permisos mínimos (`contents: read`): en el release, `publish` suma `id-token: write` y `sbom` suma `contents: write` para adjuntar el archivo, sin checkout ni código del repo.
-
-`Release` publica con [npm Trusted Publishers](https://docs.npmjs.com/trusted-publishers) (OIDC), sin `NPM_TOKEN`. Los paquetes `arcli` y `@arcli/pdf` en npm tienen que tener este repo y `release.yml` como publicador de confianza. El job `publish` necesita `id-token: write` y npm 11.5.1 o superior (Node 24). Publica con `--provenance`: npm firma de qué commit y workflow salió el paquete (se ve en la página de npm y con `npm audit signatures`), y si no puede firmar, no publica.
-
-El SBOM (`arcli-sbom.cdx.json`, CycloneDX) lista las dependencias de producción con las versiones de `bun.lock`, con las que se probó el paquete. Lo arma `node scripts/licenses/check-licenses.mjs --sbom`, el mismo control de licencias de `bun run lint`, con el árbol de producción que arma desde `node_modules` (sin peers opcionales) y las licencias de `npm sbom`. No usa `npm sbom --omit dev`, que sobre el árbol de bun run pierde dependencias de producción compartidas con las de desarrollo; el porqué, en el comentario del script. Queda como archivo de la release de GitHub.
 
 ### Sacar una versión
 
