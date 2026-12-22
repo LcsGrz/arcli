@@ -1,8 +1,5 @@
 import type { Command } from 'commander';
 
-import { resolveCuit, resolveEnvironment } from '../../modules/config/arca-profile';
-import type { ArcliConfig, ArcliEnvironment } from '../../modules/config/config.schemas';
-import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
 import {
   type DiscardOptions,
   discardPending,
@@ -12,7 +9,6 @@ import {
   needsArca,
   type RequestedPending,
 } from '../../modules/pending/pending-discard';
-import type { PendingStore } from '../../modules/pending/pending-store';
 import {
   discardConfirmationError,
   discardNotices,
@@ -31,70 +27,31 @@ import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { ArcaVoucherHistoryGateway } from '../../services/arca/arca-voucher-history.gateway';
 import { withCancellableQueries } from '../../services/arca/query-cancellation';
 import { systemClock } from '../../services/time/system-clock';
-import { attentionNoticesPanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
-import { certificateWarnings, exportCertificateWarnings, resolveArcaRuntime } from '../arca-runtime';
+import { writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { writeCommandOutput } from '../command-output';
-import { withConfigService } from '../config-service';
 import { confirmBelow } from '../confirm-below';
-import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
+import { registerEnvironmentOptions, registerJsonOption } from '../global-options';
 import { configureSpanishHelp } from '../help';
 import { isPromptCancellation } from '../interactive/prompts';
 import { isInteractiveTerminal } from '../interactive-terminal';
-import { type LocalPendings, openLocalPendings, openLocalVoucherRecords } from '../local-records';
-import { createDiscardPendingsHelp, createPendingsHelp } from '../pending-help';
+import { openLocalPendings, openLocalVoucherRecords } from '../local-records';
+import { createDiscardPendingsHelp, createPendingsHelp, createRetryPendingsHelp } from '../pending-help';
 import { queryWithSpinner } from '../spinner';
+
+import {
+  createPendingsContext,
+  type PendingsContext,
+  readPendings,
+  resolvePendingsRuntime,
+  writePendingNotices,
+} from './pending.command.shared';
+import { retryPendingsCommand, type RetryPendingsOptions } from './pending-retry.command';
 
 /*
  * `arcli pendientes` y `arcli pendientes descartar`: la cola de esta computadora. La lista no va a ARCA; descartar
- * consulta el número de cada uno y decide en src/modules/pending/pending-discard.ts.
+ * consulta el número de cada uno y decide en src/modules/pending/pending-discard.ts. `reintentar`, en
+ * pending-retry.command.ts.
  */
-
-interface PendingsContext {
-  readonly config: ArcliConfig;
-  readonly cuit: number;
-  readonly environment: ArcliEnvironment;
-  readonly json: boolean;
-  readonly pendings: LocalPendings;
-}
-
-/** Sin CUIT, `CONFIGURATION_ERROR` antes de tocar nada. */
-function createContext(command: Command): PendingsContext {
-  const config = withConfigService((service) => service.getConfig());
-  const environment = resolveEnvironment(getGlobalOptions(command), config);
-  const cuit = resolveCuit(config);
-
-  return {
-    config,
-    cuit,
-    environment,
-    json: resolveOutputJson(command, config),
-    pendings: openLocalPendings({ cuit, environment }),
-  };
-}
-
-/** Lee y después vacía los cerrados viejos: vaciar es limpieza, y que falle no frena nada. */
-async function readPendings<T>(
-  { environment, pendings }: PendingsContext,
-  read: (store: PendingStore) => Promise<T>,
-): Promise<T> {
-  let found: T;
-
-  try {
-    found = await read(pendings.store);
-  } catch (error) {
-    throw toLocalDataAppError(error, 'read', { base: 'pendientes', environment });
-  }
-
-  await pendings.store.emptyClosed().catch(() => undefined);
-
-  return found;
-}
-
-function writeNotices(notices: readonly string[]): void {
-  if (notices.length > 0) {
-    writeTerminalError(() => attentionNoticesPanel('Avisos', notices));
-  }
-}
 
 /** Los que hay en el otro entorno. Que no se pueda leer no frena la lista de este. */
 async function otherEnvironmentNotices({ cuit, environment }: PendingsContext): Promise<string[]> {
@@ -110,7 +67,7 @@ async function otherEnvironmentNotices({ cuit, environment }: PendingsContext): 
 }
 
 async function listPendings(command: Command): Promise<void> {
-  const context = createContext(command);
+  const context = createPendingsContext(command);
   const { environment, json, pendings } = context;
   const found = await readPendings(context, (store) => store.list());
   const notices = await otherEnvironmentNotices(context);
@@ -121,7 +78,7 @@ async function listPendings(command: Command): Promise<void> {
   });
 
   if (!json) {
-    writeNotices(notices);
+    writePendingNotices(notices);
   }
 
   await pendings.writeNotices();
@@ -170,7 +127,7 @@ function openArca(command: Command, requested: readonly RequestedPending[], json
     return { gateways: { exportHistory: notNeeded, history: notNeeded }, warnings: [] };
   }
 
-  const runtime = resolveArcaRuntime(getGlobalOptions(command), { service: services.has('wsfe') ? 'wsfe' : 'wsfex' });
+  const { runtime, warnings } = resolvePendingsRuntime(command, services);
   const factory = new ArcaClientFactory();
 
   return {
@@ -181,8 +138,7 @@ function openArca(command: Command, requested: readonly RequestedPending[], json
       },
       json,
     ),
-    // Los de A, B y C ya incluyen el de exportación.
-    warnings: services.has('wsfe') ? certificateWarnings(runtime) : exportCertificateWarnings(runtime),
+    warnings,
   };
 }
 
@@ -194,11 +150,11 @@ function writeResult(report: DiscardReport): void {
     writeTerminalOutput(formatDiscardAsText(report));
   }
 
-  writeNotices(discardNotices(report));
+  writePendingNotices(discardNotices(report));
 }
 
 async function discardPendings(ids: readonly string[], confirmed: boolean, command: Command): Promise<void> {
-  const context = createContext(command);
+  const context = createPendingsContext(command);
   const { config, cuit, environment, json, pendings } = context;
 
   if (!confirmed && (json || !isInteractiveTerminal())) {
@@ -220,7 +176,7 @@ async function discardPendings(ids: readonly string[], confirmed: boolean, comma
   let isStopped = false;
 
   if (!json) {
-    writeNotices(repeatedIdsNotice(repeated));
+    writePendingNotices(repeatedIdsNotice(repeated));
   }
 
   for (const item of requested) {
@@ -268,7 +224,7 @@ export function registerPendingsCommand(program: Command): void {
     registerEnvironmentOptions(
       program
         .command('pendientes')
-        .description('los comprobantes que se enviaron y no se sabe si se emitieron, y descartarlos'),
+        .description('los comprobantes que quedaron sin confirmar o sin enviar: verlos, reintentarlos o descartarlos'),
     ),
   )
     .addHelpText('after', createPendingsHelp())
@@ -291,4 +247,22 @@ export function registerPendingsCommand(program: Command): void {
     );
 
   configureSpanishHelp(discardCommand);
+
+  const retryCommand = registerJsonOption(
+    registerEnvironmentOptions(
+      pendingsCommand
+        .command('reintentar')
+        .argument('[id...]', 'los ids de `arcli pendientes`, enteros o su principio; sin ids, todos')
+        .description('emitir los pendientes: antes consulta en ARCA que no estén emitidos'),
+    ),
+  )
+    .option('--emitir', 'emitir sin preguntar (sin terminal o con --json, hace falta)')
+    .option('--fecha <fecha>', 'fecha para los que tienen una que ARCA ya no acepta, como hoy o DD/MM/AAAA')
+    .option('--es-otra-venta', 'emitir con un número nuevo uno que ARCA puede tener ya emitido (con un solo id)')
+    .addHelpText('after', createRetryPendingsHelp())
+    .action((ids: string[], options: RetryPendingsOptions, command: Command) =>
+      retryPendingsCommand(ids, options, command),
+    );
+
+  configureSpanishHelp(retryCommand);
 }

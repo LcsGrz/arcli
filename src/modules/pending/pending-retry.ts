@@ -36,8 +36,6 @@ const toItem = ({ fecha, pending, prepared: { vencimiento } }: Ready): RetryItem
  * Reintenta esos pendientes y dice qué pasó con cada uno, en el orden en que se pidieron. Los manda por tipo y punto de
  * venta, primero los que ya tienen número y después por fecha. Lo que falla en uno vuelve en su resultado; si uno queda sin
  * confirmar, los que siguen de su tipo y punto de venta no se mandan.
- *
- * @internal Todavía no la llama ningún comando.
  */
 export async function retryPendings(
   pendings: readonly StoredPending[],

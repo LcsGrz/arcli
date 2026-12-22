@@ -240,7 +240,7 @@ export class BatchEmissionError extends AppError {
           total: options.total,
           ...causeDetails(options.cause),
         } satisfies BatchEmissionDetails,
-        screenNote: uncertain?.screenNote,
+        screenNote: uncertain?.queuedNote,
         suggestion: describeNextSteps({
           emitted: stopped ? stopped.issued.length : options.emitted,
           pending,

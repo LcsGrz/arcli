@@ -248,7 +248,12 @@ describe('comandos', () => {
 
   it('un flag de emisión no está en otros comandos', () => {
     for (const flag of ['--emitir', '--previsualizar', '--exportar-pdf', '--revisar', '--cargar']) {
-      expect(commands.paths.filter((path) => commands.flags.get(path)?.includes(flag)).sort()).toEqual([...all].sort());
+      // `pendientes reintentar` emite lo que ya se había cargado.
+      const others = flag === '--emitir' ? ['pendientes reintentar'] : [];
+
+      expect(commands.paths.filter((path) => commands.flags.get(path)?.includes(flag)).sort()).toEqual(
+        [...all, ...others].sort(),
+      );
     }
   });
 

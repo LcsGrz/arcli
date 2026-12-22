@@ -95,8 +95,7 @@ const emitDecisions = (questions: ReturnType<typeof person>) => questions.filter
 const dateQuestions = (questions: ReturnType<typeof person>) => questions.filter(({ about }) => about === 'fecha');
 
 describe('en una terminal', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('$name: pregunta, lo emite con su número y lo dice con su CAE', async ({ args }) => {
+  it.each(SERVICES)('$name: pregunta, lo emite con su número y lo dice con su CAE', async ({ args }) => {
     const pending = await unconfirmed(args);
     const questions = person();
     const result = await reintentar();
@@ -111,8 +110,7 @@ describe('en una terminal', () => {
     expect(await savedVoucher(cae)).toMatchObject({ cae, numero: NEXT });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('varios: una sola pregunta, con cuántos son y el total de cada moneda', async () => {
+  it('varios: una sola pregunta, con cuántos son y el total de cada moneda', async () => {
     const pendings = [await unconfirmed(FC), await unsent(FC_ELSEWHERE), await unconfirmed(FE)];
     const questions = person();
     const result = await reintentar();
@@ -129,8 +127,7 @@ describe('en una terminal', () => {
     expect(result.code).toBe(0);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each<[string, NonNullable<Answers['emit']>]>([
+  it.each<[string, NonNullable<Answers['emit']>]>([
     ['No', false],
     ['Ctrl+C', CTRL_C],
   ])('con %s no se manda ninguno y siguen pendientes', async (_name, emit) => {
@@ -148,8 +145,7 @@ describe('en una terminal', () => {
     expect(code).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('`emitir true` en la config no saltea la pregunta', async () => {
+  it('`emitir true` en la config no saltea la pregunta', async () => {
     await unconfirmed(FC);
     writeConfig({ output: { emitirPorDefecto: true } });
 
@@ -161,8 +157,7 @@ describe('en una terminal', () => {
     expect(authorized()).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con --emitir no pregunta nada, tampoco por una fecha vencida', async () => {
+  it('con --emitir no pregunta nada, tampoco por una fecha vencida', async () => {
     const good = await unconfirmed(FC);
     const old = await unconfirmed(FC_ELSEWHERE, { ago: TOO_OLD });
     const questions = person();
@@ -174,8 +169,7 @@ describe('en una terminal', () => {
     expect(code).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con --json no pregunta ni emite', async () => {
+  it('con --json no pregunta ni emite', async () => {
     await unconfirmed(FC);
 
     const questions = person();
@@ -186,8 +180,7 @@ describe('en una terminal', () => {
     expect(json).toMatchObject({ emitidos: 0, sinEmitir: 1 });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno que ya estaba en ARCA: no hay nada que emitir, así que no pregunta', async () => {
+  it('uno que ya estaba en ARCA: no hay nada que emitir, así que no pregunta', async () => {
     const pending = await unconfirmed(FC, { arrives: true });
     const questions = person();
     const result = await reintentar();
@@ -200,8 +193,7 @@ describe('en una terminal', () => {
     expect(result.code).toBe(0);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en producción, la pregunta lo dice', async () => {
+  it('en producción, la pregunta lo dice', async () => {
     await unconfirmed(FC, { environment: 'produccion' });
 
     const questions = person({ emit: false });
@@ -211,8 +203,7 @@ describe('en una terminal', () => {
     expect(questions[0]?.shown).toMatch(/producción/i);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('al final: cuántos se emitieron, cuántos ya estaban y cuántos no, con su CAE o por qué', async () => {
+  it('al final: cuántos se emitieron, cuántos ya estaban y cuántos no, con su CAE o por qué', async () => {
     const already = await unconfirmed(FC, { arrives: true });
     const emitted = [await unconfirmed(FC_ELSEWHERE), await unsent([...FC, '--pv', '5'])];
     const failed = await unconfirmed(FE);
@@ -235,8 +226,7 @@ describe('en una terminal', () => {
     expect(result.code).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('sin pendientes lo dice, no va a ARCA y sale 0', async () => {
+  it('sin pendientes lo dice, no va a ARCA y sale 0', async () => {
     const result = await reintentar();
 
     expect(result.code).toBe(0);
@@ -246,8 +236,7 @@ describe('en una terminal', () => {
 });
 
 describe('sin terminal y sin --emitir: consulta y dice qué emitiría', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['', {}],
     [', ni con `emitir true` en la config', { output: { emitirPorDefecto: true } }],
   ])('no se manda nada%s', async (_name, config) => {
@@ -271,8 +260,7 @@ describe('sin terminal y sin --emitir: consulta y dice qué emitiría', () => {
     expect(result.code).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con --json, cada uno queda sin emitir con un motivo y el error nombra --emitir', async () => {
+  it('con --json, cada uno queda sin emitir con un motivo y el error nombra --emitir', async () => {
     const pending = await unconfirmed(FC);
     const { code, json, stderr } = await retryJson();
 
@@ -290,8 +278,7 @@ describe('sin terminal y sin --emitir: consulta y dice qué emitiría', () => {
     expect(code).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno que ya estaba en ARCA se cierra igual: consultarlo no emite', async () => {
+  it('uno que ya estaba en ARCA se cierra igual: consultarlo no emite', async () => {
     const pending = await unconfirmed(FC, { arrives: true });
     const { code, json } = await retryJson();
 
@@ -303,8 +290,7 @@ describe('sin terminal y sin --emitir: consulta y dice qué emitiría', () => {
 });
 
 describe('--json con --emitir', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('$name: `comprobante` es el mismo que da emitirlo con su comando', async ({ args }) => {
+  it.each(SERVICES)('$name: `comprobante` es el mismo que da emitirlo con su comando', async ({ args }) => {
     // El mismo día y en otro punto de venta, que ARCA numera aparte.
     const common = await backThen(DAY, () => run(...args, '--pv', '4', '--emitir', '--json'));
     const pending = await unconfirmed(args);
@@ -328,8 +314,7 @@ describe('--json con --emitir', () => {
     expect([code, stderr]).toEqual([0, '']);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno de cada resultado, en el orden en que se pidieron, y el resultado sale aunque falle', async () => {
+  it('uno de cada resultado, en el orden en que se pidieron, y el resultado sale aunque falle', async () => {
     const already = await unconfirmed(FC, { arrives: true });
     const old = await unconfirmed(FC_ELSEWHERE, { ago: TOO_OLD });
     const good = await unconfirmed(FE);
@@ -346,8 +331,7 @@ describe('--json con --emitir', () => {
     expect(code).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('sin pendientes: todo en cero, 0 y sin ir a ARCA', async () => {
+  it('sin pendientes: todo en cero, 0 y sin ir a ARCA', async () => {
     const { code, json, stderr } = await retryJson(...EMIT);
 
     expect(json).toMatchObject({ emitidos: 0, resultados: [], sinEmitir: 0, yaEmitidos: 0 });
@@ -355,8 +339,7 @@ describe('--json con --emitir', () => {
     expect(arca().requests).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno que ya se había emitido lo dice con su CAE, sin mandarlo', async () => {
+  it('uno que ya se había emitido lo dice con su CAE, sin mandarlo', async () => {
     const { id } = await unconfirmed(FC);
 
     await reintentar(...EMIT);
@@ -372,8 +355,7 @@ describe('--json con --emitir', () => {
 });
 
 describe('ARCA lo rechaza', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(['en texto', 'con --json'])('%s: el código y el texto de ARCA, y sale 2', async (mode) => {
+  it.each(['en texto', 'con --json'])('%s: el código y el texto de ARCA, y sale 2', async (mode) => {
     const pending = await unconfirmed(FC);
 
     arcaRejects(10_048);
@@ -391,8 +373,7 @@ describe('ARCA lo rechaza', () => {
     }
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con otro que sigue pendiente por otra cosa, también 2', async () => {
+  it('con otro que sigue pendiente por otra cosa, también 2', async () => {
     await unconfirmed(FC);
     await unconfirmed(FE, { ago: TOO_OLD });
     arcaRejects(10_048);
@@ -405,26 +386,21 @@ describe('ARCA lo rechaza', () => {
 });
 
 describe('la fecha que ARCA ya no acepta', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)(
-    '$name: con --emitir y sin --fecha no se manda, y dice qué fechas sirven',
-    async ({ args }) => {
-      const pending = await unconfirmed(args, { ago: TOO_OLD });
-      const before = emissions().length;
-      const result = await reintentar(...EMIT);
+  it.each(SERVICES)('$name: con --emitir y sin --fecha no se manda, y dice qué fechas sirven', async ({ args }) => {
+    const pending = await unconfirmed(args, { ago: TOO_OLD });
+    const before = emissions().length;
+    const result = await reintentar(...EMIT);
 
-      expect(emissions()).toHaveLength(before);
-      expect(savedState(pending)).toEqual(['sin-confirmar', NEXT]);
-      expect(seen(result)).toMatch(/fecha/i);
-      expect(seen(result)).toContain('--fecha');
-      // La más vieja que acepta: 10 días en servicios, 5 en la E.
-      expect(seen(result)).toContain(args[0] === 'fc' ? '08/11/2026' : '13/11/2026');
-      expect(result.code).toBe(1);
-    },
-  );
+    expect(emissions()).toHaveLength(before);
+    expect(savedState(pending)).toEqual(['sin-confirmar', NEXT]);
+    expect(seen(result)).toMatch(/fecha/i);
+    expect(seen(result)).toContain('--fecha');
+    // La más vieja que acepta: 10 días en servicios, 5 en la E.
+    expect(seen(result)).toContain(args[0] === 'fc' ? '08/11/2026' : '13/11/2026');
+    expect(result.code).toBe(1);
+  });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['hoy', '20261118'],
     ['16/11/2026', '20261116'],
   ])('--fecha %s: va con esa, con el mismo número', async (fecha, sent) => {
@@ -437,8 +413,7 @@ describe('la fecha que ARCA ya no acepta', () => {
     expect(code).toBe(0);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('--fecha es solo para las vencidas: otra que sirve conserva la suya', async () => {
+  it('--fecha es solo para las vencidas: otra que sirve conserva la suya', async () => {
     await unconfirmed(FC, { ago: TOO_OLD });
     await unconfirmed(FE);
     await reintentar(...EMIT, '--fecha', 'hoy');
@@ -452,8 +427,7 @@ describe('la fecha que ARCA ya no acepta', () => {
     expect(arcaLedger().authorizations).toHaveLength(2);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['anterior a lo que acepta', '07/11/2026'],
     ['futura de más', '29/11/2026'],
   ])('--fecha %s no se manda, y dice cuáles sirven', async (_name, fecha) => {
@@ -468,8 +442,7 @@ describe('la fecha que ARCA ya no acepta', () => {
     expect(result.code).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(['mañana-o-pasado', '31/02/2026', ''])('--fecha "%s" es un error de entrada', async (fecha) => {
+  it.each(['mañana-o-pasado', '31/02/2026', ''])('--fecha "%s" es un error de entrada', async (fecha) => {
     await unconfirmed(FC, { ago: TOO_OLD });
 
     const before = emissions().length;
@@ -481,8 +454,7 @@ describe('la fecha que ARCA ya no acepta', () => {
   });
 
   describe('en una terminal', () => {
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('una pregunta por grupo y después una sola para emitir', async () => {
+    it('una pregunta por grupo y después una sola para emitir', async () => {
       // Dos del mismo tipo y punto de venta, y una de otro.
       await unsent(FC, { ago: TOO_OLD });
       await unsent(FC, { ago: TOO_OLD - DAY });
@@ -500,8 +472,7 @@ describe('la fecha que ARCA ya no acepta', () => {
       expect(code).toBe(0);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('otra fecha: la que se escribe, y se ve antes de emitir', async () => {
+    it('otra fecha: la que se escribe, y se ve antes de emitir', async () => {
       // De productos: sin vencimiento de pago, que también se correría a esa fecha.
       await unconfirmed(['fc', '-m', '1000', '--cp', '--cfinal'], { ago: TOO_OLD });
 
@@ -513,8 +484,7 @@ describe('la fecha que ARCA ya no acepta', () => {
       expect(arcaLedger().authorizations).toMatchObject([{ date: '20261116', number: NEXT }]);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('una que ARCA no acepta no se manda', async () => {
+    it('una que ARCA no acepta no se manda', async () => {
       const pending = await unconfirmed(FC, { ago: TOO_OLD });
       const before = emissions().length;
 
@@ -527,8 +497,7 @@ describe('la fecha que ARCA ya no acepta', () => {
       expect(code).toBe(1);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('dejarlos pendientes: los demás se emiten igual', async () => {
+    it('dejarlos pendientes: los demás se emiten igual', async () => {
       const old = await unconfirmed(FC, { ago: TOO_OLD });
       const good = await unconfirmed(FE);
       const questions = person({ fecha: 'dejar' });
@@ -540,8 +509,7 @@ describe('la fecha que ARCA ya no acepta', () => {
       expect(code).toBe(1);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('con --fecha no pregunta por la fecha, y sí si se emite', async () => {
+    it('con --fecha no pregunta por la fecha, y sí si se emite', async () => {
       await unconfirmed(FC, { ago: TOO_OLD });
 
       const questions = person();
@@ -553,8 +521,7 @@ describe('la fecha que ARCA ya no acepta', () => {
     });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un vencimiento de pago que se corre se ve antes de emitir', async () => {
+  it('un vencimiento de pago que se corre se ve antes de emitir', async () => {
     const receiver = ['--cuit', '30709965812', '--ir-ri'];
 
     // Del 17/11 y vencía ese día; ARCA pide que no sea anterior a hoy, 18/11.
@@ -573,8 +540,7 @@ describe('la fecha que ARCA ya no acepta', () => {
 });
 
 describe('cuáles', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('sin ids van los sin confirmar y los sin enviar; los rechazados y los dudosos no, y lo dice', async () => {
+  it('sin ids van los sin confirmar y los sin enviar; los rechazados y los dudosos no, y lo dice', async () => {
     const sentOnes = [await unconfirmed(FE), await unsent(FC_ELSEWHERE)];
     const left = [await rejected(['rc', '-m', '1000', '--cs', '--cfinal']), await doubtful(FC)];
     const { code, json, stderr, stdout } = await retryJson(...EMIT);
@@ -588,8 +554,7 @@ describe('cuáles', () => {
     expect(`${stdout}${stderr}`).toMatch(/revis|rechaz|dudos/i);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si solo hay de esos, no pregunta ni manda nada y dice que están', async () => {
+  it('si solo hay de esos, no pregunta ni manda nada y dice que están', async () => {
     await doubtful(FC);
 
     const before = emissions().length;
@@ -602,8 +567,7 @@ describe('cuáles', () => {
     expect(result.code).toBe(0);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un rechazado, con su id, se vuelve a mandar con su número', async () => {
+  it('un rechazado, con su id, se vuelve a mandar con su número', async () => {
     const pending = await rejected(FC);
     const { code, json } = await retryJson(pending.id, ...EMIT);
 
@@ -612,8 +576,7 @@ describe('cuáles', () => {
     expect(code).toBe(0);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un dudoso, con su id, no se manda: dice que hay que mirarlo y con qué seguir', async () => {
+  it('un dudoso, con su id, no se manda: dice que hay que mirarlo y con qué seguir', async () => {
     const pending = await doubtful(FC);
     const before = emissions().length;
     const text = seen(await reintentar(pending.id, ...EMIT));
@@ -626,8 +589,7 @@ describe('cuáles', () => {
     expect(code).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con un id va ese solo', async () => {
+  it('con un id va ese solo', async () => {
     const other = await unconfirmed(FE);
     const { id } = await unconfirmed(FC);
     const { json } = await retryJson(id, ...EMIT);
@@ -637,8 +599,7 @@ describe('cuáles', () => {
     expect(authorized()).toEqual([NEXT]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('abreviado y repetido va una vez, con el id entero', async () => {
+  it('abreviado y repetido va una vez, con el id entero', async () => {
     const { id } = await unconfirmed(FC);
     const { code, json, stderr, stdout } = await retryJson(id.slice(0, 8), id, id.slice(0, 8), ...EMIT);
 
@@ -648,8 +609,7 @@ describe('cuáles', () => {
     expect(code).toBe(0);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en texto nombra el que no existe, y los demás se emiten', async () => {
+  it('en texto nombra el que no existe, y los demás se emiten', async () => {
     const { id } = await unconfirmed(FC);
     const result = await reintentar('no-es-un-id', id, ...EMIT);
 
@@ -658,8 +618,7 @@ describe('cuáles', () => {
     expect(result.code).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('abreviado y ambiguo no manda ninguno', async () => {
+  it('abreviado y ambiguo no manda ninguno', async () => {
     const byStart = new Map<string, string>();
     let ambiguous: string | undefined;
 
@@ -680,8 +639,7 @@ describe('cuáles', () => {
     expect(code).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(['', ' ', '%'])('"%s" no quiere decir todos', async (typed) => {
+  it.each(['', ' ', '%'])('"%s" no quiere decir todos', async (typed) => {
     const pending = await unconfirmed(FC);
     const before = emissions().length;
     const { code } = await reintentar(typed, ...EMIT);
@@ -693,8 +651,7 @@ describe('cuáles', () => {
 });
 
 describe('--es-otra-venta', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('$name: el dudoso sale con un número nuevo', async ({ args }) => {
+  it.each(SERVICES)('$name: el dudoso sale con un número nuevo', async ({ args }) => {
     const pending = await doubtful(args);
     const { code, json } = await retryJson(pending.id, '--es-otra-venta', ...EMIT);
 
@@ -704,8 +661,7 @@ describe('--es-otra-venta', () => {
     expect(code).toBe(0);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each<[string, Answers | undefined]>([
+  it.each<[string, Answers | undefined]>([
     ['sin terminal y sin --emitir', undefined],
     ['contestando que no', { emit: false }],
   ])('%s sigue dudoso y no se manda', async (_name, answers) => {
@@ -723,8 +679,7 @@ describe('--es-otra-venta', () => {
     expect(code).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['uno sin confirmar', unconfirmed],
     ['uno sin enviar', unsent],
     ['uno rechazado', rejected],
@@ -740,8 +695,7 @@ describe('--es-otra-venta', () => {
     expect(code).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('sin un id es un error de entrada', async () => {
+  it('sin un id es un error de entrada', async () => {
     await doubtful(FC);
 
     const before = emissions().length;
@@ -754,8 +708,7 @@ describe('--es-otra-venta', () => {
 });
 
 describe('cada entorno, por su lado', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('desde testing no se emite uno de producción, ni nombrándolo', async () => {
+  it('desde testing no se emite uno de producción, ni nombrándolo', async () => {
     const pending = await unconfirmed(FC, { environment: 'produccion' });
     const before = emissions().length;
     const all = await retryJson(...EMIT);
@@ -767,8 +720,7 @@ describe('cada entorno, por su lado', () => {
     expect(savedState(pending, 'produccion')[0]).toBe('sin-confirmar');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con --produccion emite en producción, y no toca los de testing', async () => {
+  it('con --produccion emite en producción, y no toca los de testing', async () => {
     const pending = await unconfirmed(FC, { environment: 'produccion' });
     const testing = await unconfirmed(FC_ELSEWHERE);
     const before = emissions().length;
@@ -786,8 +738,7 @@ describe('cada entorno, por su lado', () => {
 });
 
 describe('lo que no hace al reintentar', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('no genera el PDF, aunque la config lo pida, y dice con qué comando', async () => {
+  it('no genera el PDF, aunque la config lo pida, y dice con qué comando', async () => {
     const pdfCarpeta = join(location().dataDirectory, 'pdf');
 
     await unconfirmed(FC);
@@ -800,8 +751,7 @@ describe('lo que no hace al reintentar', () => {
     expect(existsSync(pdfCarpeta) ? readdirSync(pdfCarpeta) : []).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('no guarda al receptor como cliente, aunque se haya pedido al emitir', async () => {
+  it('no guarda al receptor como cliente, aunque se haya pedido al emitir', async () => {
     await unconfirmed(['fc', '-m', '1000', '--cs', '--dni', '12345678', '--ir-cf', '--guardar-cliente', 'juana']);
     await reintentar(...EMIT);
 
@@ -811,8 +761,7 @@ describe('lo que no hace al reintentar', () => {
 });
 
 describe('algo falla antes de mandarlo', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('$name: ARCA no contesta la consulta: sigue pendiente y no se manda', async ({ args }) => {
+  it.each(SERVICES)('$name: ARCA no contesta la consulta: sigue pendiente y no se manda', async ({ args }) => {
     const pending = await unconfirmed(args);
     const before = emissions().length;
 
@@ -826,8 +775,7 @@ describe('algo falla antes de mandarlo', () => {
     expect(code).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con la base dañada da el error, no "no hay pendientes"', async () => {
+  it('con la base dañada da el error, no "no hay pendientes"', async () => {
     await unconfirmed(FC);
 
     const file = pendingDatabaseFile(location());
@@ -883,8 +831,7 @@ describe('cada motivo tiene su valor en el --json y su texto en la terminal', ()
     }
   };
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en la terminal: qué pasó, sin nombres internos y distinto en cada uno', async () => {
+  it('en la terminal: qué pasó, sin nombres internos y distinto en cada uno', async () => {
     const { id } = await unconfirmed(FC);
     const texts = new Map<NotRetriedReason, string>();
 
@@ -901,8 +848,7 @@ describe('cada motivo tiene su valor en el --json y su texto en la terminal', ()
     expect(new Set(texts.values()).size).toBe(NAMES.length);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con --json: su valor en `motivo`, y nada emitido', async () => {
+  it('con --json: su valor en `motivo`, y nada emitido', async () => {
     const { id } = await unconfirmed(FC);
 
     for (const reason of NAMES) {
@@ -918,8 +864,7 @@ describe('cada motivo tiene su valor en el --json y su texto en la terminal', ()
 });
 
 describe('dónde se cuenta que existe', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(['testing', 'produccion'] as const)('la lista dice cómo reintentarlos, en %s', async (environment) => {
+  it.each(['testing', 'produccion'] as const)('la lista dice cómo reintentarlos, en %s', async (environment) => {
     await unconfirmed(FC, { environment });
 
     const text = seen(await run('pendientes', `--${environment}`));
@@ -927,8 +872,7 @@ describe('dónde se cuenta que existe', () => {
     expect(text).toMatch(new RegExp(`arcli pendientes reintentar[^\`]*--${environment}`));
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('$name: el error de una emisión sin confirmar lo nombra', async ({ args }) => {
+  it.each(SERVICES)('$name: el error de una emisión sin confirmar lo nombra', async ({ args }) => {
     arcaIsDown(['FECAESolicitar', 'FEXAuthorize', 'FECompConsultar', 'FEXGetCMP']);
 
     const result = await run(...args, '--emitir');
@@ -936,8 +880,7 @@ describe('dónde se cuenta que existe', () => {
     expect(seen(result)).toMatch(/arcli pendientes reintentar[^`]*--testing/);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('la ayuda, con sus flags y que consulta antes de emitir', async () => {
+  it('la ayuda, con sus flags y que consulta antes de emitir', async () => {
     const list = seen(await run('pendientes', '--ayuda'));
     const help = seen(await reintentar('--ayuda'));
 
@@ -948,8 +891,7 @@ describe('dónde se cuenta que existe', () => {
     expect(help).toMatch(/consulta/i);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('__completar lo ofrece, con sus flags', async () => {
+  it('__completar lo ofrece, con sus flags', async () => {
     const complete = async (...words: readonly string[]) =>
       (await run('__completar', '--', ...words)).stdout.split('\n');
 

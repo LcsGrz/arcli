@@ -395,7 +395,7 @@ export interface Retried {
 }
 
 /** Las opciones de siempre, confirmando que sí. */
-const retryOptions = (changes: Partial<RetryOptions> = {}): RetryOptions => ({
+export const retryOptions = (changes: Partial<RetryOptions> = {}): RetryOptions => ({
   clock,
   confirm: async () => true,
   gateways,

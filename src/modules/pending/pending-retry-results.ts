@@ -20,7 +20,7 @@ export const notEmitted = (
   extra: Pick<NotEmitted, 'accepted' | 'cause' | 'failure'> = {},
 ): RetryResult => ({ ...extra, kind: 'sin-emitir', pending, reason });
 
-const isDoubtful = ({ estado, motivo }: StoredPending) => estado === 'a-revisar' && motivo === 'dudoso';
+export const isDoubtful = ({ estado, motivo }: StoredPending) => estado === 'a-revisar' && motivo === 'dudoso';
 
 /** Si su número puede terminar autorizado y no se sabe: se mandó, o no se pudo consultar. */
 export const isInDoubt = (result: RetryResult) =>

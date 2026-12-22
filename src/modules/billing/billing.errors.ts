@@ -67,6 +67,10 @@ function describeQueued(
     : `Quedó entre los comprobantes pendientes de esta computadora: los ves con \`arcli pendientes --${environment}\`.`;
 }
 
+/** Con qué seguir, si quedó en la cola. */
+const describeRetry = (environment: WsfeUncertainTarget['environment']): string =>
+  `Con \`arcli pendientes reintentar --${environment}\` lo consultamos en ARCA y, si no está emitido, te preguntamos antes de emitirlo.`;
+
 /** En la E: como verificar y con que reintentar. Con el `Id` que ya uso otro, ARCA contestaria siempre lo mismo. */
 function suggestExport(
   { environment, pointOfSale, requestId, voucherNumber }: WsfexUncertainTarget,
@@ -101,6 +105,9 @@ export class EmissionUncertainError extends AppError {
    */
   public readonly verifyComparison?: string;
 
+  /** Donde quedo en esta computadora, sin como seguir: es lo que suma el error de un lote. */
+  public readonly queuedNote?: string;
+
   /** Lo que se vio al consultar el numero, si alcanza para decir algo. Tambien va en el mensaje. */
   public readonly findingText?: string;
 
@@ -118,6 +125,7 @@ export class EmissionUncertainError extends AppError {
     const verifyComparison = 'requestId' in options ? undefined : VERIFY_COMPARISON;
 
     const message = `No se pudo confirmar la emisión: ${reason}`;
+    const queuedNote = describeQueued(options.pendingId, options.environment);
     const findingText = options.finding && describeFinding(options.finding, options.voucherNumber);
 
     super(findingText ? `${message.replace(/\.$/, '')}. ${findingText}` : message, {
@@ -131,7 +139,7 @@ export class EmissionUncertainError extends AppError {
         tipoArca: options.arcaType,
         ...(options.pendingId ? { pendiente: options.pendingId } : {}),
       } satisfies EmissionUncertainDetails,
-      screenNote: describeQueued(options.pendingId, options.environment),
+      screenNote: options.pendingId ? `${queuedNote} ${describeRetry(options.environment)}` : queuedNote,
       suggestion:
         'requestId' in options
           ? suggestExport(options, options.cause, verifyCommand)
@@ -140,6 +148,7 @@ export class EmissionUncertainError extends AppError {
     this.name = 'EmissionUncertainError';
     this.cause = failure;
     this.findingText = findingText;
+    this.queuedNote = queuedNote;
     this.verifyCommand = verifyCommand;
     this.verifyComparison = verifyComparison;
   }

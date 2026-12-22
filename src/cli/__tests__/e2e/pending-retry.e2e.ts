@@ -402,8 +402,7 @@ globalThis.setTimeout = Object.assign(
       }),
     ]);
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(FAMILIES)('$name: dos a la vez dan una sola autorización, y el otro lo dice', async (family) => {
+  it.each(FAMILIES)('$name: dos a la vez dan una sola autorización, y el otro lo dice', async (family) => {
     await emitAndDie(family);
 
     const sentBefore = server.count(family.emission);
@@ -441,8 +440,7 @@ globalThis.setTimeout = Object.assign(
     expectIssuedOnce();
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(FAMILIES)('$name: sin terminal y sin --emitir no manda nada', async (family) => {
+  it.each(FAMILIES)('$name: sin terminal y sin --emitir no manda nada', async (family) => {
     await emitAndDie(family);
 
     const sentBefore = server.count(family.emission);
@@ -456,8 +454,7 @@ globalThis.setTimeout = Object.assign(
 
   // En Windows `child.kill` mata sin avisar.
   describe.skipIf(process.platform === 'win32')('Ctrl+C esperando a ARCA', () => {
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('con uno espera ese comprobante, no manda los que siguen y dice cómo quedó cada uno', async () => {
+    it('con uno espera ese comprobante, no manda los que siguen y dice cómo quedó cada uno', async () => {
       const [fc, fe] = FAMILIES;
 
       await emitAndDie(fc);
@@ -478,8 +475,7 @@ globalThis.setTimeout = Object.assign(
       expect(rows().map(({ estado }) => estado)).toEqual(['emitido', 'sin-confirmar']);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('con dos deja de esperar, y sigue sin confirmar con su número', async () => {
+    it('con dos deja de esperar, y sigue sin confirmar con su número', async () => {
       const [fc] = FAMILIES;
 
       await emitAndDie(fc);

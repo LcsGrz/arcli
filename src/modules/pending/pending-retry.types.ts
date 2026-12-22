@@ -86,7 +86,7 @@ export interface RetryItem {
 }
 
 /** Los de un tipo y punto de venta cuya fecha ARCA ya no acepta. `accepted`: las que sirven para todos ellos. */
-interface RetryDateQuestion {
+export interface RetryDateQuestion {
   readonly accepted: AcceptedDates;
   readonly pendings: readonly StoredPending[];
 }
