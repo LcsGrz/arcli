@@ -266,7 +266,12 @@ Hoy hay uno, `packages/pdf` (`@arcli/pdf`): dibuja el PDF de los comprobantes si
 
 **Si cambió algo en `packages/pdf/src` desde la última release:** subí `version` en `packages/pdf/package.json` y, a la misma, `@arcli/pdf` en `dependencies` de la raíz; después, `bun install`. Va en el PR que hace el cambio o en el de la release. Si falta, el job `build` de `Release` frena: esa versión ya está en npm con otro código. La dependencia no puede ser `workspace:*`: npm no la entiende y el paquete no se podría instalar.
 
-**La primera versión de `@arcli/pdf`** la sube a mano quien mantiene ARCLI, antes de la release de `arcli` que lo estrena: npm no deja configurar un publicador de confianza en un paquete que no existe. Hasta que esté y tenga ese publicador, no se puede sacar la release.
+**La primera versión de `@arcli/pdf`** la sube a mano quien mantiene ARCLI, antes de la release de `arcli` que lo estrena: npm no deja configurar un publicador de confianza en un paquete que no existe. Hasta que esté y tenga ese publicador, no se puede sacar la release. Es una sola vez, con la verificación en dos pasos activada en la cuenta de npm:
+
+1. Con la release cerca, desde `dev` actualizada y sin cambios: `bun install --frozen-lockfile` y `bun run build`.
+2. `npm login` y `npm publish ./packages/pdf --access public`. Comprobalo con `npm view @arcli/pdf version`.
+3. En npmjs.com, en el paquete: Settings → Trusted publisher → GitHub Actions, con usuario `LcsGrz`, repo `arcli`, workflow `release.yml`, environment `npm` y el permiso para `npm publish` marcado.
+4. En los 2 días siguientes, sacar la release de `arcli` con una versión nueva de `@arcli/pdf` (por ejemplo, de `0.1.0` a `0.1.1`), aunque su código no haya cambiado: npm da de baja al publicador si no publica nada en ese plazo, y `Release` saltea una versión que ya está. Si venció, se crea de nuevo.
 
 ## Trabajar con agentes
 
