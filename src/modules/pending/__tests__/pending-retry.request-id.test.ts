@@ -9,6 +9,7 @@ import type { NewPending, StoredPending } from '../pending-store';
 import {
   advance,
   arca,
+  arcaGateways,
   arcaIsDown,
   authorizedNumbers,
   DAY,
@@ -174,6 +175,35 @@ describe('al reintentar una E sin confirmar', () => {
 
     expect(outcomeOf(await retryOne(pending))).toBe('emitido');
     await expectIssuedOnce(pending);
+  });
+
+  it('sale con su CAE aunque no se pueda leer el número de la respuesta', async () => {
+    const pending = await unconfirmed(fe);
+    const { exportation, ...others } = arcaGateways();
+    const unreadable = Object.assign(Object.create(exportation) as typeof exportation, {
+      authorize: async (request: ExportVoucherPayload) => {
+        const { cae, caeExpiration, result } = await exportation.authorize(request);
+
+        return {
+          cae,
+          caeExpiration,
+          errors: undefined,
+          events: undefined,
+          observations: undefined,
+          raw: null,
+          result,
+          get voucherNumber(): number {
+            throw new Error('ilegible');
+          },
+        };
+      },
+    });
+
+    nextDay();
+
+    const result = await retryOne(pending, { gateways: { ...others, exportation: unreadable } });
+
+    expect(result).toMatchObject({ cae: ledger().authorizations[0]?.cae, kind: 'emitido' });
   });
 
   it('si ARCA no dice el último Id, no se manda', async () => {

@@ -114,10 +114,11 @@ export function confirmedExportResponse(cae: string, caeExpiration: string | und
 /**
  * Corta si la respuesta es de otro comprobante. El `Id` de solicitud es del emisor, no del punto de venta: con uno que ya
  * uso otra E, ARCA contesta aprobado, sin error y con el CAE de esa (probado en testing). Si la otra tiene ademas el
- * mismo numero, lo unico que lo dice es `Reproceso`.
+ * mismo numero, lo unico que lo dice es `Reproceso`. Sin CAE no hay uno ajeno que tomar: un rechazo sigue siendo un
+ * rechazo.
  */
 export function assertAnswersSent({ answered, cae }: ExportAuthorizationAnswer, sent: ExportVoucherPayload): void {
-  if (!answered) {
+  if (!answered || readRejectedCae(cae) === null) {
     return;
   }
 
@@ -134,7 +135,7 @@ export function assertAnswersSent({ answered, cae }: ExportAuthorizationAnswer, 
     throw new ReusedRequestIdError(`ARCA contestó con otro comprobante (${other.filter(Boolean).join(', ')})`);
   }
 
-  if (wasAuthorizedBefore && readRejectedCae(cae) !== null) {
+  if (wasAuthorizedBefore) {
     throw new ReusedRequestIdError('ARCA contestó con un comprobante que ya había autorizado con ese ID de solicitud');
   }
 }

@@ -2111,6 +2111,8 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
       ['con ceros como texto', { Cbte_nro: '0', Cbte_tipo: '0', Punto_vta: '0' }],
       ['vacío', { Cbte_nro: '', Cbte_tipo: '', Punto_vta: '' }],
       ['sin esos datos', { Cbte_nro: undefined, Cbte_tipo: undefined, Punto_vta: undefined }],
+      ['con otro número', { Cbte_nro: 72 }],
+      ['con otro tipo y punto de venta', { Cbte_tipo: 21, Punto_vta: 9 }],
       ['marcado como repetido', { Reproceso: 'S' }],
     ])('fe rechazada, el comprobante de la respuesta %s: es un rechazo, con exit 2', async (_name, answered) => {
       sdk.wsfex.authorize.mockImplementation(approvedExport({ Cae: '', Resultado: 'R', ...answered }));

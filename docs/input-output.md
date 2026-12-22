@@ -1891,7 +1891,7 @@ Los pasos previos no cuentan: si falla el login en WSAA (por ejemplo, un certifi
 }
 ```
 
-En la E el número ya está fijado en la solicitud, y ARCA no autoriza dos comprobantes con el mismo número. Por eso la `sugerencia` manda a verificar ese número con `arcli consultar` y, si hay que reintentar, a usar los mismos `--numero` e `--id-solicitud`, que también vienen en `detalles`:
+En la E el número ya está fijado en la solicitud, y ARCA no autoriza dos comprobantes con el mismo número. Por eso la `sugerencia` manda a verificar ese número con `arcli consultar` y, si hay que reintentar, a usar los mismos `--numero` e `--id-solicitud`, que también vienen en `detalles` (sin `--id-solicitud` si `causa` dice que ARCA contestó con otro comprobante o con uno que ya había autorizado, como se explica abajo):
 
 ```json
 {
@@ -1910,7 +1910,7 @@ En la E el número ya está fijado en la solicitud, y ARCA no autoriza dos compr
 }
 ```
 
-El ID de la solicitud es de todo el emisor, no de un punto de venta: si dos programas emiten una E a la vez, pueden mandar el mismo, y ARCA le contesta al segundo con el comprobante del primero, aprobado y sin ningún error. ARCLI no lo toma como propio: si ARCA contesta con otro tipo, punto de venta o número, o dice que ya lo había autorizado, consulta el número y, si no está el tuyo, sale este error. `causa` lo dice (`ARCA contestó con otro comprobante (tipo 19, punto de venta 4, número 72)`) y la `sugerencia` manda a reintentar sin `--id-solicitud`: con el mismo, ARCA contestaría siempre lo mismo.
+El ID de la solicitud es de todo el emisor, no de un punto de venta: si dos programas emiten una E a la vez, pueden mandar el mismo, y ARCA le contesta al segundo con el comprobante del primero, aprobado y sin ningún error. ARCLI no lo toma como propio: si ARCA contesta con un CAE y otro tipo, punto de venta o número, o dice que ya lo había autorizado, consulta el número y, si no está el tuyo, sale este error. `causa` lo dice (`ARCA contestó con otro comprobante (tipo 19, punto de venta 4, número 72)`) y la `sugerencia` manda a reintentar sin `--id-solicitud`: con el mismo, ARCA contestaría siempre lo mismo.
 
 La verificación va con `consultar` y no con `ultimos`: si después se emitieron más comprobantes que las filas de la lista, el número no aparece y parece no emitido. Solo `VOUCHER_NOT_FOUND` dice que ARCA no lo tiene. Con cualquier otro error (`ARCA_VOUCHER_QUERY_ERROR`, `ARCA_EXPORT_ERROR`, `TRANSIENT_ERROR` o uno de red) todavía no se sabe: repetí la consulta, no la emisión. La excepción es uno que existe y no se pudo leer: `error` lo dice, con su CAE, y ya está emitido.
 

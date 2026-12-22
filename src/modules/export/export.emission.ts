@@ -166,6 +166,7 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
       return withInputLinks(result, input);
     },
     interruption: options,
+    isIssued: ({ response }) => Boolean(response.cae),
     items: [{ index: 1 }],
     onAnswered: async (_item, result, position) => {
       await notifyEmitted(onEmitted, result, position);
