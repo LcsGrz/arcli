@@ -58,16 +58,16 @@ describe('createPendingRecorder', () => {
       expect(store.record).toHaveBeenCalledTimes(1);
     });
 
-    it('si se deja de esperar la base, es nuestro igual y vuelve como interrumpido', async () => {
+    it('si se deja de esperar la base antes de cerrarlo, es nuestro igual y después se cierra sin avisar nada', async () => {
       const onSaving = vi.fn();
-      const store = storeAnswering(() => new Promise(() => undefined));
+      const store = { ...memoryPendingStore(clock), check: () => new Promise<never>(() => undefined) };
       const sending = createPendingRecorder(store, { clock, onSaving }).track();
 
       await sending.save(emissionPending);
 
       expect(await sending.confirmed(confirmed, Promise.resolve())).toBeUndefined();
-      expect(await sending.answered(issued)).toEqual({ closing: 'interrupted' });
-      expect(onSaving.mock.calls).toEqual([[true], [false]]);
+      expect(await sending.answered(issued)).toBeUndefined();
+      expect(onSaving.mock.calls).toEqual([[true], [false], [true], [false]]);
     });
   });
 

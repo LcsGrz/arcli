@@ -234,6 +234,8 @@ export interface PendingStore {
    */
   take(ref: PendingRef, solicitud: PendingRequest): Promise<PendingOutcome>;
   record(ref: PendingRef, event: PendingEvent): Promise<PendingOutcome>;
+  /** Lo que contestaría `record` en este momento, sin cambiar nada: después puede contestar otra cosa. */
+  check(ref: PendingRef, event: PendingEvent): Promise<PendingOutcome['kind']>;
   find(id: string): Promise<StoredPending | undefined>;
   /** Los que se ven en la cola: `sin-enviar`, `sin-confirmar` y `a-revisar`, del más viejo al más nuevo. */
   list(): Promise<readonly StoredPending[]>;

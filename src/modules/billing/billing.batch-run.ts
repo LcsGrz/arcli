@@ -123,8 +123,8 @@ export interface UnansweredSending {
  * Lo que se deja de esperar (`abandoned`) no se envia despues ni llama a `onAnswered`, aunque ARCA conteste tarde.
  *
  * Con `pending`, cada uno queda en la cola antes de enviarse y se cierra con lo que paso: uno sin confirmar, antes de
- * devolver el error; uno con CAE, despues de `onAnswered`, que guarda el comprobante (si el proceso muere en el medio,
- * queda abierto y se consulta su numero).
+ * devolver el error; uno con CAE, tambien si lo confirmo `verify`, despues de `onAnswered`, que guarda el comprobante (si
+ * el proceso muere en el medio, queda abierto y se consulta su numero).
  */
 export async function emitBatch<T extends { readonly index: number }, R>(options: {
   /**

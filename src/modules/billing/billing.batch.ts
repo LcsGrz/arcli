@@ -216,6 +216,8 @@ export class BatchEmissionError extends AppError {
         `Procesados: ${options.emitted} de ${emitting}.`,
         ...describePending(pending),
         ...describeExcluded([...excluded].sort((left, right) => left - right)),
+        // Con el corte de quien lo corrio, el mensaje de la causa no va: lo que se vio en su numero, si.
+        ...(stopped && uncertain?.findingText ? [uncertain.findingText] : []),
         ...(uncertain
           ? [
               `El #${options.failedIndex} puede haberse emitido: verificalo con \`${uncertain.verifyCommand}\` antes de reintentarlo.`,

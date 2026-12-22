@@ -298,6 +298,40 @@ describe('ARCA autoriza y corta sin contestar: se consulta el número', () => {
     expect(rows()[1]).toMatchObject({ cae: '75123456789043', estado: 'emitido', numero: 43 });
   });
 
+  it.each(FAMILIES)(
+    '$name: si el proceso muere esperando para guardar el comprobante, la venta sigue en la cola',
+    async (family) => {
+      // Crea las bases.
+      expect((await start(family.args).closed).code).toBe(0);
+
+      const release = await holdPendings(file('datos', CUIT, 'testing', 'comprobantes.db'));
+      const asked = new Promise<void>((received) => {
+        server.respond((name) => {
+          if (name === LOOKS[family.name]) {
+            received();
+          }
+
+          // Otro CAE: el de la primera ya está en la cola.
+          return name === family.operation
+            ? { corta: (voucher) => voucher.replace('75123456789012', '75123456789043') }
+            : undefined;
+        });
+      });
+      const { child, closed } = start(family.args);
+
+      await asked;
+      // Ya contestó la consulta: espera `comprobantes.db`.
+      await pause(2000);
+      child.kill('SIGKILL');
+
+      const { stdout } = await closed;
+
+      await release();
+      expect(stdout).toBe('');
+      expect(rows()).toMatchObject([{ estado: 'emitido' }, { cae: null, estado: 'sin-confirmar' }]);
+    },
+  );
+
   // En Windows `child.kill` mata sin avisar.
   describe.skipIf(process.platform === 'win32')('Ctrl+C mientras se consulta', () => {
     /** Emite, se corta y la consulta no contesta. `asked`, cuando ARCA la recibe (o el proceso termina antes). */
@@ -359,15 +393,15 @@ describe('ARCA autoriza y corta sin contestar: se consulta el número', () => {
   });
 });
 
-/** Otro proceso que tiene `pendientes.db` tomada entera hasta que se lo mata con la función que devuelve. */
-async function holdPendings(): Promise<() => Promise<void>> {
+/** Otro proceso que tiene una base (`pendientes.db`) tomada entera hasta que se lo mata con la función que devuelve. */
+async function holdPendings(path = pendingDatabaseFile(location())): Promise<() => Promise<void>> {
   const holder = spawn(
     process.execPath,
     [
       '--no-warnings',
       '-e',
       `const { DatabaseSync } = require('node:sqlite');
-       const database = new DatabaseSync(${JSON.stringify(pendingDatabaseFile(location()))});
+       const database = new DatabaseSync(${JSON.stringify(path)});
        database.exec('BEGIN EXCLUSIVE');
        process.stdout.write('tomada\\n');
        setInterval(() => undefined, 1000);`,

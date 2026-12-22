@@ -31,6 +31,7 @@ type WsfeMatchField =
   | 'paymentDueDate'
   | 'receiver'
   | 'receiverIvaCondition'
+  | 'result'
   | 'sameCurrency'
   | 'servicePeriod'
   | 'taxesAmount'
@@ -55,6 +56,7 @@ type ExportMatchField =
   | 'paymentTerms'
   | 'permits'
   | 'requestId'
+  | 'result'
   | 'sameCurrency'
   | 'total';
 
@@ -142,6 +144,10 @@ const knownDate = (value: string | undefined) => (value && isValidArcaDate(value
 
 const rowKey = (...parts: ReadonlyArray<number | string>) => JSON.stringify(parts);
 
+/** El `Resultado` de la consulta. No se manda: sin él no hay nada que comparar. Uno que no es `A` no está autorizado. */
+const isApproved = (_sent: unknown, { result }: { readonly result?: string }): boolean =>
+  result === undefined || result === 'A';
+
 type WsfeRule = MatchRule<VoucherRequest, IssuedVoucher, WsfeMatchField>;
 
 /** El valor, o `undefined` si el gateway lo completó porque ARCA no lo informó. */
@@ -204,6 +210,7 @@ const WSFE_RULES: readonly WsfeRule[] = [
     required: true,
     same: (sent, arca) => compareCurrency(sent.MonId, arca.currency),
   },
+  { field: 'result', same: isApproved },
   { field: 'date', same: (sent, arca) => compareDate(sent.CbteFch, arca.date) },
   { field: 'concept', same: (sent, arca) => compare(sent.Concepto, known(arca.concept)) },
   { field: 'netAmount', same: (sent, arca) => compareCents(sent.ImpNeto, informed(arca, 'netAmount')) },
@@ -321,6 +328,7 @@ const EXPORT_RULES: readonly ExportRule[] = [
     required: true,
     same: (sent, arca) => compareCurrency(sent.Moneda_Id, arca.currencyCode),
   },
+  { field: 'result', same: isApproved },
   { field: 'date', same: (sent, arca) => compareDate(sent.Fecha_cbte, arca.date) },
   { field: 'exchangeRate', same: (sent, arca) => compareRate(sent.Moneda_ctz, arca.exchangeRate) },
   { field: 'sameCurrency', same: (sent, arca) => compareSameCurrency(sent.CanMisMonExt, arca.sameCurrency) },
@@ -391,7 +399,7 @@ function applyRules<Sent, Arca, Field extends VoucherMatchField>(
  * Compara lo que se mandó con lo que ARCA tiene en ese número. `otro` si difiere el receptor, el total o la moneda; en
  * la E, si difiere el país, el total o la moneda, o el cliente y el Id de solicitud a la vez. `propio` si coincide todo
  * lo que ARCA informa (en los textos de la E, salvo por las letras que cambia por `¿`). `dudoso` en el resto: difiere
- * otra cosa, ARCA no informa el receptor, el total o la moneda, o del nombre solo quedaron `¿` y no informa el Id.
+ * otra cosa, el resultado no es `A`, ARCA no informa el receptor, el total o la moneda, o del nombre solo quedaron `¿` y no informa el Id.
  *
  * Lo que tiene que cuidar quien la use:
  * - `propio` no asegura que ARCA haya informado el CAE: hay que mirarlo antes de cerrar la venta;

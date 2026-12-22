@@ -571,6 +571,24 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
       expect(doubtful).not.toHaveProperty('cae');
     });
 
+    it('`check` contesta lo mismo que `record`, sin cambiar nada', async () => {
+      const { apply, store } = setup();
+      const issued = EVENTS['emitido (consulta)'];
+      const first = await apply(await store.create(emissionPending()), EVENTS['sin-respuesta']);
+
+      await expect(store.check(first, issued)).resolves.toBe('done');
+      await expect(store.find(first.id)).resolves.toEqual(first);
+
+      const rival = await store.create(emissionPending());
+
+      await expect(store.check(first, issued)).resolves.toBe('number-in-flight');
+      await apply(rival, EVENTS.emitido);
+      await expect(store.check(first, issued)).resolves.toBe('cae-of-other-pending');
+      await expect(store.check({ ...first, intento: 9 }, issued)).resolves.toBe('taken-by-other');
+      await expect(store.check({ id: 'ninguno', intento: 1 }, issued)).resolves.toBe('not-found');
+      await expect(store.find(first.id)).resolves.toEqual(first);
+    });
+
     it('las dos sin confirmar: la primera que cierra se queda con el CAE', async () => {
       const { apply, store, unconfirmed } = setup();
       const [first, second] = [await unconfirmed(), await unconfirmed()];

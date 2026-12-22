@@ -74,6 +74,9 @@ export class EmissionUncertainError extends AppError {
    */
   public readonly verifyComparison?: string;
 
+  /** Lo que se vio al consultar el numero, si alcanza para decir algo. Tambien va en el mensaje. */
+  public readonly findingText?: string;
+
   public constructor(
     options: { readonly cause: unknown; readonly finding?: SentFinding; readonly pendingId?: string } & SentVoucher,
   ) {
@@ -83,30 +86,27 @@ export class EmissionUncertainError extends AppError {
     const verifyComparison = 'requestId' in options ? undefined : VERIFY_COMPARISON;
 
     const message = `No se pudo confirmar la emisión: ${reason}`;
+    const findingText = options.finding && describeFinding(options.finding, options.voucherNumber);
 
-    super(
-      options.finding
-        ? `${message.replace(/\.$/, '')}. ${describeFinding(options.finding, options.voucherNumber)}`
-        : message,
-      {
-        code: 'EMISSION_UNCERTAIN',
-        details: {
-          causa: reason,
-          ...('requestId' in options ? { idSolicitud: options.requestId } : {}),
-          numero: options.voucherNumber,
-          entorno: options.environment,
-          puntoVenta: options.pointOfSale,
-          tipoArca: options.arcaType,
-          ...(options.pendingId === undefined ? {} : { pendiente: options.pendingId }),
-        } satisfies EmissionUncertainDetails,
-        suggestion:
-          'requestId' in options
-            ? `Puede haberse emitido igual. Verificalo con \`${verifyCommand}\`: si figura, ya está emitido. Si reintentás, usá el mismo número y la misma solicitud (\`--numero ${options.voucherNumber} --id-solicitud ${options.requestId} --pv ${options.pointOfSale} --${options.environment}\`): si ya se había emitido, ARCA no lo autoriza dos veces.`
-            : `Puede haberse emitido igual. Antes de reintentar, verificá con \`${verifyCommand}\`. ${verifyComparison}`,
-      },
-    );
+    super(findingText ? `${message.replace(/\.$/, '')}. ${findingText}` : message, {
+      code: 'EMISSION_UNCERTAIN',
+      details: {
+        causa: reason,
+        ...('requestId' in options ? { idSolicitud: options.requestId } : {}),
+        numero: options.voucherNumber,
+        entorno: options.environment,
+        puntoVenta: options.pointOfSale,
+        tipoArca: options.arcaType,
+        ...(options.pendingId === undefined ? {} : { pendiente: options.pendingId }),
+      } satisfies EmissionUncertainDetails,
+      suggestion:
+        'requestId' in options
+          ? `Puede haberse emitido igual. Verificalo con \`${verifyCommand}\`: si figura, ya está emitido. Si reintentás, usá el mismo número y la misma solicitud (\`--numero ${options.voucherNumber} --id-solicitud ${options.requestId} --pv ${options.pointOfSale} --${options.environment}\`): si ya se había emitido, ARCA no lo autoriza dos veces.`
+          : `Puede haberse emitido igual. Antes de reintentar, verificá con \`${verifyCommand}\`. ${verifyComparison}`,
+    });
     this.name = 'EmissionUncertainError';
     this.cause = failure;
+    this.findingText = findingText;
     this.verifyCommand = verifyCommand;
     this.verifyComparison = verifyComparison;
   }

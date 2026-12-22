@@ -2,7 +2,7 @@ import { setImmediate } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { arcaRewrite } from '../../../lib/text/arca-rewrite';
-import { observedPendingStore } from '../../../testing/pending-stores';
+import { type ObservedPendingStore, observedPendingStore } from '../../../testing/pending-stores';
 import { fakeVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { EmissionUncertainError } from '../../billing/billing.errors';
 import { LocalDataError } from '../../local-data/local-data-error';
@@ -270,6 +270,96 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
     expect(outcome.results).toEqual([]);
     expect(onEmitted).not.toHaveBeenCalled();
     expect(records.saved).toEqual([]);
+  });
+
+  it('confirmado: primero se guarda el comprobante y recién después se cierra la fila', async () => {
+    const pending = observedPendingStore(clock);
+    const whileSaving: string[][] = [];
+    const records = fakeVoucherRecordStore(async () => {
+      whileSaving.push(await states(pending));
+
+      return { kind: 'saved' };
+    });
+
+    await cut(family, ['propio'], { pending, records });
+
+    expect(whileSaving).toEqual([['sin-confirmar']]);
+    expect(await states(pending)).toEqual(['emitido']);
+  });
+
+  describe('si otra venta se queda con ese número mientras se guarda el comprobante', () => {
+    /** `rival` corre con el comprobante a medio guardar. */
+    async function cutWhile(rival: (pending: ObservedPendingStore) => Promise<unknown>) {
+      const pending = observedPendingStore(clock);
+      const records = fakeVoucherRecordStore(async () => {
+        await rival(pending);
+
+        return { kind: 'saved' };
+      });
+      const { outcome } = await cut(family, ['propio'], { pending, records });
+
+      return { outcome, pending };
+    }
+
+    it('y ya tiene ese CAE: sale con un aviso, y la fila la decide la persona', async () => {
+      const { outcome, pending } = await cutWhile((store) => run(family.emit({ clock, pending: store })));
+
+      expect(outcome.results).toMatchObject([
+        { pendingRecord: { closing: 'other-sale' }, response: { cae: caeOf(42) } },
+      ]);
+      expect(await pending.rows()).toMatchObject([
+        { estado: 'a-revisar', hallazgo: { cae: caeOf(42), totalCentavos: family.row.totalCentavos } },
+        { estado: 'emitido' },
+      ]);
+    });
+
+    it('y la está mandando: sale con un aviso, y la fila queda sin confirmar', async () => {
+      const { outcome, pending } = await cutWhile(async (store) => {
+        // Esta no termina nunca.
+        void family.emit({ clock, onReceived: () => new Promise<void>(() => undefined), pending: store });
+        await vi.waitFor(async () => expect(await states(store)).toContain('enviando'));
+      });
+
+      expect(outcome.results).toMatchObject([{ pendingRecord: { closing: 'other-sale' } }]);
+      expect(await states(pending)).toEqual(['sin-confirmar', 'enviando']);
+    });
+  });
+
+  it('si vence el plazo esperando la cola, sale emitido y no dice que alguien lo cortó', async () => {
+    const pending = observedPendingStore(clock);
+    const slowly = async <T>(work: () => Promise<T>): Promise<T> => {
+      await new Promise((resolve) => setTimeout(resolve, LIMIT_MS + 10 * SECOND));
+
+      return work();
+    };
+    const { outcome } = await cut(family, ['propio'], {
+      pending: {
+        ...pending,
+        check: (ref, event) => slowly(() => pending.check(ref, event)),
+        record: (ref, event) =>
+          event.hecho === 'emitido' ? slowly(() => pending.record(ref, event)) : pending.record(ref, event),
+      },
+    });
+
+    expect(outcome.results).toMatchObject([{ response: { cae: caeOf(42) } }]);
+    expect(outcome.results[0]).not.toHaveProperty('pendingRecord');
+    expect(await states(pending)).toEqual(['emitido']);
+  });
+
+  it('si coincide y ARCA no lo da por aprobado, lo decide la persona', async () => {
+    const { outcome, pending } = await cut(family, [{ Resultado: 'R' }]);
+
+    expect(await pending.rows()).toMatchObject([
+      { estado: 'a-revisar', hallazgo: { diferencias: ['result'] }, motivo: 'dudoso' },
+    ]);
+    expect(errorOf(outcome)).toMatchObject({ code: 'EMISSION_UNCERTAIN' });
+  });
+
+  it('si coincide y ARCA no informa el resultado, es el nuestro', async () => {
+    const { outcome, pending } = await cut(family, [{ Resultado: '' }]);
+
+    expect(errorOf(outcome)).toBeUndefined();
+    expect(await states(pending)).toEqual(['emitido']);
   });
 
   it('si otro ARCLI está mandando con el mismo número, no se lo queda', async () => {
@@ -545,6 +635,26 @@ describe('un lote', () => {
       total: 3,
     });
     expect(sent).toBe(2);
+  });
+
+  it('con el segundo Ctrl+C, si ya se vio que el número es de otro, lo dice', async () => {
+    let abandon: () => void = () => undefined;
+    const { outcome } = await batch(['otro'], {
+      abandoned: new Promise<void>((resolve) => {
+        abandon = resolve;
+      }),
+      pending: observedPendingStore(clock, {
+        beforeRecord: ({ hecho }) => {
+          if (hecho === 'numero-de-otro') {
+            abandon();
+          }
+        },
+      }),
+      stopMessage: () => 'Cortaste el lote con Ctrl+C.',
+    });
+
+    expect(errorOf(outcome)).toMatchObject({ code: 'BATCH_EMISSION_ERROR', details: { sinConfirmar: 2 } });
+    expect(errorOf(outcome)?.message).toMatch(/^Cortaste el lote[^]*lo ocupa otro comprobante/);
   });
 
   it('con un Ctrl+C, confirma el que ya se mandó y no manda el que sigue', async () => {

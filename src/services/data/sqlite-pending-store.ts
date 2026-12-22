@@ -3,7 +3,13 @@ import { randomUUID } from 'node:crypto';
 import type { Clock } from '../../lib/time/clock';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { LocalDataError } from '../../modules/local-data/local-data-error';
-import type { PendingOutcome, PendingRef, PendingStore, StoredPending } from '../../modules/pending/pending-store';
+import type {
+  PendingEvent,
+  PendingOutcome,
+  PendingRef,
+  PendingStore,
+  StoredPending,
+} from '../../modules/pending/pending-store';
 import { PENDING_BUSY_TIMEOUT_MS } from '../../modules/pending/pending-times';
 import {
   asRead,
@@ -154,7 +160,29 @@ export function openSqlitePendingStore(options: SqlitePendingStoreOptions): Pend
     return outcome ?? { kind: 'not-found' };
   }
 
+  function decideRecord(
+    stored: StoredPending | undefined,
+    ref: PendingRef,
+    event: PendingEvent,
+    now: Date,
+    connection: SqliteConnection,
+  ): PendingOutcome {
+    const others = stored && event.hecho === 'emitido' ? readRivals(connection, stored, event.cae) : [];
+
+    return decideEvent(stored, ref, event, others, now);
+  }
+
   return {
+    async check(ref, event) {
+      validatePendingEvent(event);
+
+      const outcome = await read((connection) =>
+        decideRecord(findPending(connection, ref.id), ref, event, options.clock.now(), connection),
+      );
+
+      return outcome?.kind ?? 'not-found';
+    },
+
     async create(pending) {
       validateNewPending(pending);
 
@@ -201,11 +229,7 @@ export function openSqlitePendingStore(options: SqlitePendingStoreOptions): Pend
     async record(ref, event) {
       validatePendingEvent(event);
 
-      return changeOne(ref, (stored, now, connection) => {
-        const others = stored && event.hecho === 'emitido' ? readRivals(connection, stored, event.cae) : [];
-
-        return decideEvent(stored, ref, event, others, now);
-      });
+      return changeOne(ref, (stored, now, connection) => decideRecord(stored, ref, event, now, connection));
     },
 
     take: (ref, solicitud) => changeOne(ref, (stored, now) => decideTake(stored, ref, solicitud, now)),

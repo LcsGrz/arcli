@@ -190,6 +190,12 @@ describe('la cola de pendientes', () => {
     ]);
   });
 
+  it('otra venta usa ese número: que las revise antes de repetir', () => {
+    expect(describeLocalSave(subject(42, saved, { pending: { closing: 'other-sale' } }))).toEqual([
+      expect.stringMatching(/CAE 75123456789042.+otra venta.+[Rr]evisá las dos/),
+    ]);
+  });
+
   it('fallaron las dos bases: el aviso de siempre y el de la cola', () => {
     const report = { kind: 'failed', reason: 'disk-full' } as const;
 

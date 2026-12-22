@@ -140,13 +140,13 @@ export async function verifySent<V extends ExportIssuedVoucher | IssuedVoucher>(
       return { finding: 'dudoso' };
     }
 
-    const closing = await queued?.confirmed({ cae, hallazgo, numero: voucher.number }, stop);
+    const blocker = await queued?.confirmed({ cae, hallazgo, numero: voucher.number }, stop);
 
-    if (closing === 'cae-of-other-pending') {
+    if (blocker === 'cae-of-other-pending') {
       return { finding: 'dudoso' };
     }
 
-    return closing === 'number-in-flight' ? {} : { confirmed: { cae, unidentifiedReceiver, voucher } };
+    return blocker === 'number-in-flight' ? {} : { confirmed: { cae, unidentifiedReceiver, voucher } };
   } finally {
     clearTimeout(limit);
     clearTimeout(recheck);
