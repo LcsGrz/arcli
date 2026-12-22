@@ -86,7 +86,7 @@ describe('--cargar', () => {
     [
       'fb',
       { ...ITEM, alicuotas: [{ monto: -1, tasa: 21 }] },
-      '`alicuotas.0.monto` debe ser mayor a 0.',
+      '`alicuotas.0.monto` "-1" no es válido: tiene que ser mayor a 0.',
       ['ivaRateAmounts', '0', 'amount'],
     ],
   ])('%s %j: nombra la clave del JSON; `ruta` no cambia', async (command, item, mensaje, ruta) => {

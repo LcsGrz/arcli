@@ -2,6 +2,7 @@ import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/d
 import { dateInputHint } from '../../lib/dates/date-input-text';
 import { parseDateInputAsArcaDate } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
+import { describeInvalidInput } from '../../lib/errors/input-issue';
 import { describeInvalidCbu, parseCbu } from '../../lib/identity/cbu';
 import { describeInvalidCbuAlias, parseCbuAlias } from '../../lib/identity/cbu-alias';
 import { parseCuit } from '../../lib/identity/cuit';
@@ -16,11 +17,16 @@ import { assertExportVoucherDate } from '../export/export.dates';
 import { exportItemPriceProblem, unsupportedUnitProblem } from '../export/export.items';
 import type { ExportType } from '../export/export.types';
 
-export function validateAmount(value: string): string | true {
-  const result = parseArgentineAmount(value);
+/** Un monto como en los flags; `label` nombra el dato en el error. */
+export function amountValidator(label: string): (value: string) => string | true {
+  return (value) => {
+    const result = parseArgentineAmount(value);
 
-  return result.ok ? true : `Monto inválido: ${result.reason}. Por ejemplo 150000, 150.000 o 1.500,50.`;
+    return result.ok ? true : describeInvalidInput(label, result.reason);
+  };
 }
+
+export const validateAmount = amountValidator('El monto');
 
 export function validateCuit(value: string): string | true {
   const result = parseCuit(value);
@@ -148,8 +154,10 @@ export function validatePositiveInteger(label: string): (value: string) => strin
 export const validatePointOfSale = validatePositiveInteger('El punto de venta');
 
 /** Monto opcional: vacio es "no", si no tiene que ser un monto valido. */
-export function validateOptionalAmount(value: string): string | true {
-  return value.trim() === '' ? true : validateAmount(value);
+export function optionalAmountValidator(label: string): (value: string) => string | true {
+  const validate = amountValidator(label);
+
+  return (value) => (value.trim() === '' ? true : validate(value));
 }
 
 export function validateExchangeRate(value: string): string | true {
@@ -168,10 +176,10 @@ export function validateItemNumber(label: string): (value: string) => string | t
     const parsed = parseArgentineAmount(value, { maxDecimals: EXCHANGE_RATE_DECIMALS });
 
     if (!parsed.ok) {
-      return `${label} no tiene un formato válido: ${parsed.reason}.`;
+      return describeInvalidInput(label, parsed.reason);
     }
 
-    return parsed.value > 0 ? true : `${label} tiene que ser mayor a 0.`;
+    return true;
   };
 }
 
@@ -188,7 +196,7 @@ export function validateExportItemPrice(item: {
     const parsed = parseArgentineAmount(value, { allowNegative: true, maxDecimals: EXCHANGE_RATE_DECIMALS });
 
     if (!parsed.ok) {
-      return `El precio no tiene un formato válido: ${parsed.reason}.`;
+      return describeInvalidInput('El precio', parsed.reason);
     }
 
     return exportItemPriceProblem({ ...item, unitPrice: parsed.value }) ?? true;

@@ -10,7 +10,7 @@ exit: 1
     "comprobantes": [
       {
         "codigo": "INPUT_VALIDATION_ERROR",
-        "error": "El monto debe ser mayor a 0.",
+        "error": "El monto \"-5\" no es válido: tiene que ser mayor a 0.",
         "indice": 2,
         "sugerencia": null
       },
@@ -22,7 +22,7 @@ exit: 1
       }
     ]
   },
-  "error": "2 de 3 comprobantes del lote tienen errores. No se emitió ninguno.\n\n#2: El monto debe ser mayor a 0.\n#3: Falta el concepto. Usá `--concepto <tipo>`, o bien `--cs`/`--cp`/`--csp`, o configurá uno por defecto con `arcli config establecer concepto servicios`.",
+  "error": "2 de 3 comprobantes del lote tienen errores. No se emitió ninguno.\n\n#2: El monto \"-5\" no es válido: tiene que ser mayor a 0.\n#3: Falta el concepto. Usá `--concepto <tipo>`, o bien `--cs`/`--cp`/`--csp`, o configurá uno por defecto con `arcli config establecer concepto servicios`.",
   "sugerencia": null
 }
 

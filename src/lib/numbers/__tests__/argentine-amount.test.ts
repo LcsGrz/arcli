@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  amountReason,
   EXCHANGE_RATE_DECIMALS,
   formatArgentineAmount,
   formatArgentineAmountInput,
@@ -39,16 +40,41 @@ describe('parseArgentineAmount', () => {
     ['1500,555', 'usá hasta 2 decimales'],
     ['0', 'tiene que ser mayor a 0'],
     ['0,00', 'tiene que ser mayor a 0'],
+    ['-10', 'tiene que ser mayor a 0'],
+    ['-$ 1.500,50', 'tiene que ser mayor a 0'],
+    ['-10,555', 'usá hasta 2 decimales'],
   ])('rechaza %s: %s', (raw, reason) => {
     expect(parseArgentineAmount(raw)).toEqual({ ok: false, reason });
   });
 
-  it.each(['', 'abc', '12abc', '1,5,0', '-10', '10e3', '1500.555', '1.50.000', '1.500.', ',50', 'Infinity'])(
-    'rechaza %s por formato',
-    (raw) => {
-      expect(parseArgentineAmount(raw)).toEqual({ ok: false, reason: expect.stringContaining('punto para miles') });
-    },
-  );
+  it.each([
+    '',
+    'abc',
+    '12abc',
+    '1,5,0',
+    '--10',
+    '-1500.5a',
+    '10e3',
+    '1500.555',
+    '1.50.000',
+    '1.500.',
+    ',50',
+    'Infinity',
+  ])('rechaza %s por formato', (raw) => {
+    expect(parseArgentineAmount(raw)).toEqual({ ok: false, reason: expect.stringContaining('punto para miles') });
+  });
+
+  it.each<[number, number | undefined, string | undefined]>([
+    [10.55, undefined, undefined],
+    [10.555, undefined, 'usá hasta 2 decimales'],
+    [10.555, 6, undefined],
+    [-10.555, undefined, 'usá hasta 2 decimales'],
+    [0, undefined, 'tiene que ser mayor a 0'],
+    [-1, 6, 'tiene que ser mayor a 0'],
+    [Number.NaN, undefined, 'tiene que ser mayor a 0'],
+  ])('un número (el JSON) da el mismo motivo: %s con %s decimales', (value, maxDecimals, reason) => {
+    expect(amountReason(value, maxDecimals)).toBe(reason);
+  });
 
   // PowerShell parte `-m 1500,50` en una lista y al programa le llega `1500 50`: no se puede leer como 150050.
   it.each(['1500 50', '1500 5', '1.5 50', '15 000', '1 500,50', '$ 1500 50', '1500\u00a050', '1500, 50'])(

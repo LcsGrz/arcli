@@ -9,6 +9,13 @@ export const EXCHANGE_RATE_DECIMALS = 6;
 export type ArgentineAmountResult =
   { readonly ok: true; readonly value: number } | { readonly ok: false; readonly reason: string };
 
+/** El motivo de un monto o una cotizacion en 0 o negativos. */
+export const GREATER_THAN_ZERO_REASON = 'tiene que ser mayor a 0';
+
+function decimalsReason(maxDecimals: number): string {
+  return `usá hasta ${maxDecimals} decimales`;
+}
+
 const FORMAT_HINT = 'usá punto para miles y coma para decimales, por ejemplo 15000, 15.000 o 1.500,50';
 
 /**
@@ -22,6 +29,15 @@ export function amountFlagReason(reason: string): string {
   return reason === SPACED_AMOUNT_REASON
     ? `${reason}. En PowerShell, un monto con coma va entre comillas: "1500,50"`
     : reason;
+}
+
+/** El motivo por el que no sirve un importe que ya es un numero (el JSON de `--cargar`): los de `parseArgentineAmount`. */
+export function amountReason(value: number, maxDecimals = AMOUNT_DECIMALS): string | undefined {
+  if (Number.isFinite(value) && !hasAtMostDecimals(value, maxDecimals)) {
+    return decimalsReason(maxDecimals);
+  }
+
+  return value > 0 ? undefined : GREATER_THAN_ZERO_REASON;
 }
 
 /**
@@ -47,7 +63,7 @@ export function parseArgentineAmount(
     .trim()
     .replace(/^[-$\s]+/, (prefix) => prefix.replace(/\s/g, ''))
     .replace(/^\$/, '');
-  const negative = Boolean(options.allowNegative) && unsigned.startsWith('-');
+  const negative = unsigned.startsWith('-');
   const value = negative ? unsigned.slice(1).replace(/^\$/, '') : unsigned;
 
   if (/[\d.,]\s+[\d.,]/.test(value)) {
@@ -63,7 +79,7 @@ export function parseArgentineAmount(
   const [, integerPart = '', decimalPart = ''] = match;
 
   if (decimalPart.length > maxDecimals) {
-    return { ok: false, reason: `usá hasta ${maxDecimals} decimales` };
+    return { ok: false, reason: decimalsReason(maxDecimals) };
   }
 
   const amount = Number(`${integerPart.replace(/\./g, '')}.${decimalPart || '0'}`);
@@ -72,8 +88,8 @@ export function parseArgentineAmount(
     return { ok: true, value: negative && amount !== 0 ? -amount : amount };
   }
 
-  if (!Number.isFinite(amount) || amount < 0 || (amount === 0 && !options.allowZero)) {
-    return { ok: false, reason: options.allowZero ? 'tiene que ser 0 o más' : 'tiene que ser mayor a 0' };
+  if (!Number.isFinite(amount) || negative || (amount === 0 && !options.allowZero)) {
+    return { ok: false, reason: options.allowZero ? 'tiene que ser 0 o más' : GREATER_THAN_ZERO_REASON };
   }
 
   return { ok: true, value: amount };

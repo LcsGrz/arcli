@@ -199,7 +199,7 @@ describe('completeExportAmount', () => {
 
   it('valida cada ítem antes de sumar: el error es el del ítem', () => {
     expect(() => completeExportAmount({ items: [{ description: 'Uno', quantity: 0, unitPrice: 100 }] })).toThrow(
-      'La cantidad del ítem "Uno" tiene que ser mayor a 0.',
+      'La cantidad del ítem "Uno" no es válida: tiene que ser mayor a 0.',
     );
     expect(() => completeExportAmount({ items: [{ description: ' ', quantity: 1, unitPrice: 100 }] })).toThrow(
       'Cada ítem necesita una descripción.',

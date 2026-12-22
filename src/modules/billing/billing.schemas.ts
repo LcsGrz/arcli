@@ -5,9 +5,9 @@ import { describeInvalidCbuAlias, parseCbuAlias } from '../../lib/identity/cbu-a
 import { parseCuit } from '../../lib/identity/cuit';
 import {
   AMOUNT_DECIMALS,
+  amountReason,
   EXCHANGE_RATE_DECIMALS,
   formatArgentineAmount,
-  hasAtMostDecimals,
 } from '../../lib/numbers/argentine-amount';
 
 import { DEFAULT_CURRENCY_CODE } from './billing.constants';
@@ -84,12 +84,23 @@ export const billingIvaRateSchema = z.preprocess(
   z.enum(IVA_RATE_VALUES, { message: `La alícuota debe ser ${IVA_RATE_HINT}.` }),
 );
 
+/**
+ * Un valor que no cumple su regla: el mensaje es solo el motivo (el de `src/lib`, el mismo que en los flags y en el
+ * asistente), y `describeZodIssues` le pone el dato y el valor.
+ */
+function invalidValueIssue(value: number | string, reason: string) {
+  return { code: 'custom' as const, message: reason, params: { invalidValue: value } };
+}
+
 /** Importe positivo con los decimales que acepta ARCA: 2 en importes y 6 en la cotizacion. */
 function positiveAmountSchema(decimals = AMOUNT_DECIMALS) {
-  return z
-    .number()
-    .positive()
-    .refine((value) => hasAtMostDecimals(value, decimals), { message: `Usá hasta ${decimals} decimales.` });
+  return z.number().superRefine((value, context) => {
+    const reason = amountReason(value, decimals);
+
+    if (reason) {
+      context.addIssue(invalidValueIssue(value, reason));
+    }
+  });
 }
 
 /** Tope de los importes de WSFEv1: Double (13+2), menos que 10^13. */
@@ -107,9 +118,20 @@ const MAX_WSFE_VOUCHER_NUMBER = 99_999_999;
  * total o de las alicuotas, asi que alcanza con topear lo que entra.
  */
 function billingAmountSchema(label: string) {
-  return positiveAmountSchema().refine((value) => value < WSFE_AMOUNT_LIMIT, {
-    message: `${label} supera el máximo de ARCA: hasta 13 enteros (${formatArgentineAmount(WSFE_AMOUNT_LIMIT - 0.01)}).`,
+  return positiveAmountSchema().superRefine((value, context) => {
+    const problem = amountLimitProblem(label, value);
+
+    if (problem) {
+      context.addIssue({ code: 'custom', message: problem });
+    }
   });
+}
+
+/** Lo que dice un importe que no entra en 13 enteros, igual en la entrada y en las preguntas del asistente. */
+export function amountLimitProblem(label: string, value: number): string | undefined {
+  return value < WSFE_AMOUNT_LIMIT
+    ? undefined
+    : `${label} supera el máximo de ARCA: hasta 13 enteros (${formatArgentineAmount(WSFE_AMOUNT_LIMIT - 0.01)}).`;
 }
 
 /** Un punto de venta en cero o negativo: lo mismo al facturar, en la E y en las consultas. */

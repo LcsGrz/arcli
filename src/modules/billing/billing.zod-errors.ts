@@ -1,7 +1,7 @@
 import { type output, ZodError, ZodRealError, type ZodType } from 'zod';
 
 import { InputIssuesError } from '../../lib/errors/app-error';
-import { INPUT_ISSUES_MESSAGE, type InputIssue } from '../../lib/errors/input-issue';
+import { describeInvalidInput, INPUT_ISSUES_MESSAGE, type InputIssue } from '../../lib/errors/input-issue';
 import { describeExpected } from '../../lib/json/json-input-issues';
 import { upperFirst } from '../../lib/text/title-case';
 
@@ -37,6 +37,14 @@ const ZOD_PATH_LABELS: Record<string, string> = {
   totalAmount: 'monto',
   transferMode: 'modalidad de transferencia',
   untaxedAmount: 'importe no gravado',
+};
+
+/** El dato con su articulo, para un valor que no cumple su regla. Los demas, con la clave del JSON. */
+const INVALID_VALUE_SUBJECTS: Readonly<Record<string, string>> = {
+  exchangeRate: 'La cotización',
+  exemptAmount: 'El importe exento',
+  totalAmount: 'El monto',
+  untaxedAmount: 'El importe no gravado',
 };
 
 function formatZodIssuePath(path: PropertyKey[]): string {
@@ -123,12 +131,19 @@ function humanizeZodIssue(issue: ZodInputIssue, label: string): string {
       : `${describeSubject(issue)} tiene que ser ${describeExpected(issue.expected)}.`;
   }
 
+  // Los esquemas de facturacion dan solo el motivo (`invalidValueIssue`): el mismo que los flags y el asistente.
+  const invalidValue: unknown = issue.code === 'custom' ? issue.params?.invalidValue : undefined;
+
+  if (typeof invalidValue === 'number' || typeof invalidValue === 'string') {
+    const subject = INVALID_VALUE_SUBJECTS[formatZodIssuePath(issue.path)] ?? describeSubject(issue);
+
+    return describeInvalidInput(subject, issue.message, invalidValue);
+  }
+
   if (issue.code === 'too_small' && typeof issue.minimum === 'number') {
     switch (formatZodIssuePath(issue.path)) {
       case 'pointOfSale':
         return INVALID_POINT_OF_SALE_MESSAGE;
-      case 'totalAmount':
-        return 'El monto debe ser mayor a 0.';
       default:
         return `${describeSubject(issue)} ${describeLimit(issue, issue.minimum)}`;
     }

@@ -1,4 +1,5 @@
 import { InputValidationError } from '../lib/errors/app-error';
+import { describeInvalidInput } from '../lib/errors/input-issue';
 import { parseCuit } from '../lib/identity/cuit';
 import { amountFlagReason, parseArgentineAmount } from '../lib/numbers/argentine-amount';
 import { parseDocumentNumber, parseStrictInteger } from '../lib/numbers/strict-integer';
@@ -13,7 +14,7 @@ export function amountOption(
     const result = parseArgentineAmount(value, { allowZero: options.allowZero, maxDecimals });
 
     if (!result.ok) {
-      throw new InputValidationError(`\`${flag}\` "${value}" no es válido: ${amountFlagReason(result.reason)}.`);
+      throw new InputValidationError(describeInvalidInput(`\`${flag}\``, amountFlagReason(result.reason), value));
     }
 
     return result.value;

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { getVoucherKindByShortcut } from '../../billing/voucher-kind-map';
 import {
+  optionalAmountValidator,
   validateAmount,
   validateBillingDate,
   validateCbu,
@@ -14,7 +15,6 @@ import {
   validateExportItemPrice,
   validateExportUnitCode,
   validateExportVoucherDate,
-  validateOptionalAmount,
   validateOptionalCbuAlias,
   validateOptionalDate,
   validatePointOfSale,
@@ -94,8 +94,10 @@ describe('lo que una persona tipea mal', () => {
     expect(validateCuil('20123456786')).toBe(true);
     expect(validateOptionalCbuAlias('')).toBe(true);
     expect(validateOptionalCbuAlias('mi.alias-cbu')).toBe(true);
-    expect(validateOptionalAmount('  ')).toBe(true);
-    expect(validateOptionalAmount('x')).toEqual(expect.any(String));
+    const validate = optionalAmountValidator('El importe exento');
+
+    expect(validate('  ')).toBe(true);
+    expect(validate('x')).toEqual(expect.any(String));
     expect(validateExchangeRate('1.185,50')).toBe(true);
   });
 
@@ -161,6 +163,6 @@ describe('validateExportItemPrice: el precio de un ítem contra su unidad, como 
   });
 
   it('con un formato inválido, dice por qué', () => {
-    expect(item(7)('1.5')).toBe('El precio no tiene un formato válido: usá coma para los decimales.');
+    expect(item(7)('1.5')).toBe('El precio no es válido: usá coma para los decimales.');
   });
 });

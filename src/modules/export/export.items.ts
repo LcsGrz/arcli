@@ -1,7 +1,13 @@
 import Big from 'big.js';
 
 import { InputValidationError } from '../../lib/errors/app-error';
-import { formatArgentineAmount, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
+import { describeInvalidInput } from '../../lib/errors/input-issue';
+import {
+  EXCHANGE_RATE_DECIMALS,
+  formatArgentineAmount,
+  GREATER_THAN_ZERO_REASON,
+  parseArgentineAmount,
+} from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
 import { roundAmount } from '../billing/billing.amounts';
 import { formatMoneyLabel } from '../billing/billing.labels';
@@ -130,10 +136,13 @@ export interface ExportItemsResult {
 }
 
 function parseItemAmount(part: string, field: string, raw: string, options: { allowNegative?: boolean } = {}): number {
-  const parsed = parseArgentineAmount(part, { allowNegative: options.allowNegative, maxDecimals: 6 });
+  const parsed = parseArgentineAmount(part, {
+    allowNegative: options.allowNegative,
+    maxDecimals: EXCHANGE_RATE_DECIMALS,
+  });
 
   if (!parsed.ok) {
-    throw new InputValidationError(`${field} del ítem "${raw}" no tiene un formato válido: ${parsed.reason}.`);
+    throw new InputValidationError(describeInvalidInput(`${field} del ítem "${raw}"`, parsed.reason));
   }
 
   return parsed.value;
@@ -328,7 +337,9 @@ function assertExportItemValues(item: ExportItemInput, unit = knownUnitCode(item
   }
 
   if (new Big(item.quantity).lte(0)) {
-    throw new InputValidationError(`La cantidad del ítem "${item.description}" tiene que ser mayor a 0.`);
+    throw new InputValidationError(
+      describeInvalidInput(`La cantidad del ítem "${item.description}"`, GREATER_THAN_ZERO_REASON),
+    );
   }
 
   if (!Number.isFinite(item.unitPrice)) {

@@ -435,7 +435,13 @@ Con `--json` sale siempre un solo objeto en stdout, también si hay errores (no 
       "indice": 3,
       "estado": "con-errores",
       "avisos": [],
-      "errores": [{ "codigo": "INPUT_VALIDATION_ERROR", "error": "El monto debe ser mayor a 0.", "sugerencia": null }]
+      "errores": [
+        {
+          "codigo": "INPUT_VALIDATION_ERROR",
+          "error": "El monto \"0\" no es válido: tiene que ser mayor a 0.",
+          "sugerencia": null
+        }
+      ]
     }
   ]
 }

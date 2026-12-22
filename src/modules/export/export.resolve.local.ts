@@ -4,7 +4,8 @@ import {
   parseArgentineDateInputAsArcaDate,
 } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
-import { AMOUNT_DECIMALS, hasAtMostDecimals } from '../../lib/numbers/argentine-amount';
+import { describeInvalidInput } from '../../lib/errors/input-issue';
+import { amountReason } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
 import type { ArcliConfig } from '../config/config.schemas';
 
@@ -32,13 +33,11 @@ export function assertExportLocalFields(input: ExportVoucherInput, kind: ExportV
     );
   }
 
-  if (typeof input.amount !== 'number' || !(input.amount > 0)) {
-    throw new InputValidationError('Falta el monto total o no es válido. Usá `--monto`.');
-  }
-
   // Como en A, B y C: con mas decimales se redondearia en silencio y el total no coincidiria con el item.
-  if (!hasAtMostDecimals(input.amount, AMOUNT_DECIMALS)) {
-    throw new InputValidationError(`El monto total no puede tener más de ${AMOUNT_DECIMALS} decimales.`);
+  const reason = amountReason(input.amount);
+
+  if (reason) {
+    throw new InputValidationError(describeInvalidInput('El monto total', reason, input.amount));
   }
 
   if (isExportNote(kind)) {
