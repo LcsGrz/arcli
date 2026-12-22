@@ -16,6 +16,7 @@ interface VoucherRow {
   readonly cae: string;
   readonly comprobante: string;
   readonly cotizacion: number | null;
+  readonly exento: number | null;
   /** `YYYY-MM-DD`. */
   readonly fecha: string;
   readonly iva: number | null;
@@ -23,13 +24,16 @@ interface VoucherRow {
   /** El código de ARCA (`PES`, `DOL`), como en `ultimos`. */
   readonly moneda: string;
   readonly neto: number | null;
+  readonly noGravado: number | null;
   readonly numero: number;
-  readonly numeroDocumento: number | null;
+  /** En la E, el ID impositivo o la CUIT del país, como texto: puede tener letras. */
+  readonly numeroDocumento: number | string | null;
   readonly puntoVenta: number;
   readonly receptor: string | null;
   readonly tipoArca: number;
   readonly tipoDocumento: number | null;
   readonly total: number;
+  readonly tributos: number | null;
 }
 
 /** El `--json` del comando, que es también el archivo `.json` que exporta. */
@@ -41,7 +45,8 @@ export interface PeriodVouchersJson {
   readonly faltantes: ReadonlyArray<{ readonly comando: string }>;
   /** Lo que se pidió; `null` es "todos". */
   readonly filtros: {
-    readonly cliente: { readonly alias: string | null } | null;
+    /** `alias` es `null` si se filtró por un documento que no está guardado, o si el cliente no tiene. */
+    readonly cliente: { readonly alias: string | null; readonly numeroDocumento: number | null } | null;
     readonly puntoVenta: number | null;
     readonly tipoArca: number | null;
   };
@@ -196,7 +201,10 @@ const CSV_COLUMNS = [
   'moneda',
   'cotización',
   'neto',
+  'no gravado',
+  'exento',
   'iva',
+  'tributos',
   'total',
   'cae',
 ] as const;

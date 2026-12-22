@@ -79,7 +79,11 @@ describe('arcli comprobantes: los filtros', () => {
 
     expect(keysOf(result)).toEqual(['6 5-1']);
     expect(result.totales).toEqual([{ cantidad: 1, moneda: 'PES', total: 100 }]);
-    expect(result.filtros).toMatchObject({ cliente: { alias: 'loro' }, puntoVenta: 5, tipoArca: 6 });
+    expect(result.filtros).toEqual({
+      cliente: { alias: 'loro', numeroDocumento: 30711111111 },
+      puntoVenta: 5,
+      tipoArca: 6,
+    });
   });
 
   // Tests primero: pasa a it() al implementarlo.
@@ -132,8 +136,27 @@ describe('arcli comprobantes: los filtros', () => {
   });
 
   // Tests primero: pasa a it() al implementarlo.
-  it.fails('un cliente que no está guardado es CLIENT_NOT_FOUND, como al facturar', async () => {
-    const error = jsonError(await comprobantes('--cliente', 'nadie', '--json'));
+  it.fails.each([
+    ['un CUIT', '27-22222222-8', '27222222228', 80],
+    ['un DNI', '12.345.678', '12345678', 96],
+  ])('--cliente con %s que no está en la agenda filtra por ese documento', async (_name, ref, documento, tipo) => {
+    await seed([
+      voucherFor(6, 10_000, { numero: 1, receptorNumeroDocumento: documento, receptorTipoDocumento: tipo }),
+      voucherFor(6, 10_000, { ...LORO, numero: 2 }),
+    ]);
+
+    const result = await november('--cliente', ref);
+
+    expect(keysOf(result)).toEqual(['6 3-1']);
+    expect(result.filtros.cliente).toEqual({ alias: null, numeroDocumento: Number(documento) });
+  });
+
+  // Tests primero: pasa a it() al implementarlo.
+  it.fails.each([
+    ['un alias', 'nadie'],
+    ['un número que no es un documento', '123'],
+  ])('%s que no está guardado es CLIENT_NOT_FOUND, como al facturar', async (_name, ref) => {
+    const error = jsonError(await comprobantes('--cliente', ref, '--json'));
 
     expect(error.codigo).toBe('CLIENT_NOT_FOUND');
   });

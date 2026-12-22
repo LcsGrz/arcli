@@ -111,20 +111,29 @@ describe('arcli comprobantes --exportar: CSV', () => {
     expect(rows).toHaveLength(3);
     expect(rows.find(({ cae }) => cae === '86000000000001')).toMatchObject({
       documento: '30711111111',
+      exento: '0,00',
       fecha: '03/11/2026',
       iva: '2100,00',
       letra: 'A',
       moneda: 'PES',
       neto: '10000,00',
+      'no gravado': '0,00',
       número: '101',
       'punto de venta': '3',
       receptor: 'ACME S.A.',
       total: '12100,00',
+      tributos: '0,00',
     });
 
     const exportRow = rows.find(({ cae }) => cae === '86000000000009');
 
-    expect(exportRow).toMatchObject({ letra: 'E', moneda: 'DOL', receptor: 'Acme Inc.', total: '2500,00' });
+    expect(exportRow).toMatchObject({
+      documento: '12-3456789',
+      letra: 'E',
+      moneda: 'DOL',
+      receptor: 'Acme Inc.',
+      total: '2500,00',
+    });
     expect(csvNumber(exportRow?.cotización ?? '')).toBe(1450.5);
   });
 
@@ -139,6 +148,85 @@ describe('arcli comprobantes --exportar: CSV', () => {
       total: '-1210,00',
     });
   });
+
+  // Tests primero: pasa a it() al implementarlo.
+  it.fails(
+    'las partes dan el total: neto, no gravado, exento, IVA y tributos, también en una nota de crédito',
+    async () => {
+      const parts = {
+        exentoCentavos: 30_000,
+        ivaCentavos: 21_000,
+        netoCentavos: 100_000,
+        noGravadoCentavos: 20_050,
+        totalCentavos: 176_050,
+        tributos: [{ importeCentavos: 5000, tributoId: 2 }],
+        tributosCentavos: 5000,
+      } as const;
+
+      await seed([voucher({ ...parts, fecha: '2026-11-03', numero: 1, tipo: 6 })]);
+      await seed([voucher({ ...parts, fecha: '2026-11-04', numero: 1, tipo: 8 })]);
+      await exportNovember('noviembre.csv');
+
+      const rows = csvRows('noviembre.csv');
+
+      expect(rows).toEqual([
+        expect.objectContaining({
+          exento: '300,00',
+          iva: '210,00',
+          neto: '1000,00',
+          'no gravado': '200,50',
+          total: '1760,50',
+          tributos: '50,00',
+        }),
+        expect.objectContaining({
+          exento: '-300,00',
+          iva: '-210,00',
+          neto: '-1000,00',
+          'no gravado': '-200,50',
+          total: '-1760,50',
+          tributos: '-50,00',
+        }),
+      ]);
+    },
+  );
+
+  // Tests primero: pasa a it() al implementarlo.
+  it.fails(
+    'el documento de la E es el ID impositivo o, sin ese, la CUIT del país; consumidor final, vacío',
+    async () => {
+      await seed([
+        voucherFor(19, 10_000, { cae: '86000000000101', numero: 1, receptorIdImpositivo: 'US-000-TEST' }),
+        without(
+          voucherFor(19, 10_000, { cae: '86000000000102', numero: 2, receptorCuitPais: '55000002126' }),
+          'receptorIdImpositivo',
+        ),
+        voucherFor(6, 10_000, {
+          cae: '86000000000103',
+          numero: 1,
+          receptorNumeroDocumento: '0',
+          receptorTipoDocumento: 99,
+        }),
+      ]);
+      await exportNovember('noviembre.csv');
+      await exportNovember('noviembre.json');
+
+      const byCae = Object.fromEntries(csvRows('noviembre.csv').map(({ cae, documento }) => [cae, documento]));
+
+      expect(byCae).toEqual({
+        '86000000000101': 'US-000-TEST',
+        '86000000000102': '55000002126',
+        '86000000000103': '',
+      });
+
+      const { comprobantes: saved } = JSON.parse(exported('noviembre.json')) as PeriodVouchersJson;
+
+      expect(Object.fromEntries(saved.map(({ cae, numeroDocumento }) => [cae, numeroDocumento]))).toEqual({
+        '86000000000101': 'US-000-TEST',
+        '86000000000102': '55000002126',
+        '86000000000103': null,
+      });
+    },
+  );
 
   // Tests primero: pasa a it() al implementarlo.
   it.fails('con todos los tipos, la suma de la columna Total es el total, y cada tipo se distingue', async () => {
@@ -212,11 +300,13 @@ describe('arcli comprobantes: el JSON', () => {
           cae: '86000000000001',
           comprobante: 'Factura A',
           cotizacion: 1,
+          exento: 0,
           fecha: '2026-11-03',
           iva: 2100,
           letra: 'A',
           moneda: 'PES',
           neto: 10_000,
+          noGravado: 0,
           numero: 101,
           numeroDocumento: 30711111111,
           puntoVenta: 3,
@@ -224,16 +314,19 @@ describe('arcli comprobantes: el JSON', () => {
           tipoArca: 1,
           tipoDocumento: 80,
           total: 12_100,
+          tributos: 0,
         },
         {
           cae: '86000000000004',
           comprobante: 'Nota de crédito A',
           cotizacion: 1,
+          exento: 0,
           fecha: '2026-11-10',
           iva: -210,
           letra: 'A',
           moneda: 'PES',
           neto: -1000,
+          noGravado: 0,
           numero: 15,
           numeroDocumento: 30711111111,
           puntoVenta: 3,
@@ -241,24 +334,28 @@ describe('arcli comprobantes: el JSON', () => {
           tipoArca: 3,
           tipoDocumento: 80,
           total: -1210,
+          tributos: 0,
         },
         {
           cae: '86000000000009',
           comprobante: 'Factura de exportación E',
           cotizacion: 1450.5,
+          // WSFEX informa solo el total.
+          exento: null,
           fecha: '2026-11-21',
-          // WSFEX no informa neto ni IVA.
           iva: null,
           letra: 'E',
           moneda: 'DOL',
           neto: null,
+          noGravado: null,
           numero: 31,
-          numeroDocumento: null,
+          numeroDocumento: '12-3456789',
           puntoVenta: 4,
           receptor: 'Acme Inc.',
           tipoArca: 19,
           tipoDocumento: null,
           total: 2500,
+          tributos: null,
         },
       ],
       cuit: Number(CUIT),
@@ -328,6 +425,27 @@ describe('arcli comprobantes --exportar: el archivo', () => {
       expect(writtenEntries()).toEqual([name]);
     },
   );
+
+  // Tests primero: pasa a it() al implementarlo.
+  it.fails('sin comprobantes escribe igual el archivo, vacío, y lo dice', async () => {
+    const csv = await exportNovember('noviembre.csv');
+
+    expect(csvRows('noviembre.csv')).toEqual([]);
+    expect(seen(csv)).toContain('noviembre.csv');
+    expect(seen(csv)).toMatch(/vac[ií]o|sin comprobantes/i);
+
+    await exportNovember('noviembre.json');
+
+    expect(JSON.parse(exported('noviembre.json'))).toMatchObject({ comprobantes: [], faltantes: [], totales: [] });
+  });
+
+  // Tests primero: pasa a it() al implementarlo.
+  it.fails('--reemplazar sin --exportar es un error de entrada que nombra los dos', async () => {
+    const error = await inputError(...NOVEMBER, '--reemplazar');
+
+    expect(error).toContain('--reemplazar');
+    expect(error).toContain('--exportar');
+  });
 
   /** El disco se llena a mitad de escribir cualquier archivo de la carpeta de salida. */
   function fillDisk(): void {
