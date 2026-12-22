@@ -2,6 +2,7 @@ import { Separator } from '@inquirer/core';
 
 import { errorText } from '../../lib/files/file-error';
 import { DOCS_SITE_URL } from '../../lib/links';
+import { formatBytes } from '../../lib/numbers/format-bytes';
 import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
 import {
   formatCompletionResultAsText,
@@ -22,7 +23,12 @@ import {
   formatConfigDoctorAsText,
   formatConfigValue,
 } from '../../modules/config/config.presenter';
-import { type ArcliConfig, type ArcliEnvironment, formatEnvironmentLabel } from '../../modules/config/config.schemas';
+import {
+  type ArcliConfig,
+  type ArcliEnvironment,
+  formatEnvironmentLabel,
+  PDF_BROWSER_DEPRECATION_WARNING,
+} from '../../modules/config/config.schemas';
 import { CONFIG_SECTIONS } from '../../modules/config/config.sections';
 import { type ConfigService, validateConfigValue } from '../../modules/config/config.service';
 import { buildConfigDoctorReport } from '../../modules/config/config-doctor';
@@ -38,14 +44,22 @@ import {
 import { changesArcaAccess } from '../../modules/interactive/config-lists';
 import { inspectProductionCredentials } from '../../modules/interactive/production-credentials';
 import { BACK, type Back, runWizard, type WizardStep } from '../../modules/interactive/wizard';
-import { formatPdfPluginStatusAsText } from '../../modules/pdf/pdf.presenter';
 import { nodeLocalFiles } from '../../services/files/local-files';
-import { attentionPanel, bold, noticePanel, productionBanner, uiSymbol, withIcon, writeTerminalOutput } from '../../ui';
+import { hasOldPdfPlugin, readOldPdfPlugin, removeOldPdfPlugin } from '../../services/pdf/old-pdf-plugin';
+import {
+  attentionNoticesPanel,
+  attentionPanel,
+  bold,
+  noticePanel,
+  productionBanner,
+  uiSymbol,
+  withIcon,
+  writeTerminalOutput,
+} from '../../ui';
 import { buildRuntimeChecks } from '../commands/config.command';
-import { openPdfPlugin, withConfigService } from '../config-service';
+import { oldPdfPluginPath, withConfigService } from '../config-service';
 import { ResentSignalError } from '../interruption';
 import { isPromptCancellation } from '../prompt-cancellation';
-import { startSpinner } from '../spinner';
 import type { GlobalCliOptions } from '../types';
 
 import { actionChoice } from './action-choice';
@@ -457,80 +471,38 @@ async function runChangeField(flags: EnvironmentFlags): Promise<void> {
           result === 'sin-cambios' ? 'muted' : 'success',
         ),
       );
+
+      if (field.key === 'pdfNavegador' && result === 'guardado') {
+        writeTerminalOutput(attentionNoticesPanel('Avisos', [PDF_BROWSER_DEPRECATION_WARNING]));
+      }
     }
   }
 }
 
-async function runPdfPluginMenu(): Promise<void> {
-  const plugin = withConfigService((service) => openPdfPlugin(service, service.getConfig().pdfNavegador));
-  const status = plugin.getStatus();
+/** El plugin de PDF de una versión anterior: ya no se usa, así que lo único que queda es borrarlo. */
+async function removeOldPlugin(): Promise<void> {
+  const { bytes = 0, path } = readOldPdfPlugin(withConfigService(oldPdfPluginPath));
 
-  writeTerminalOutput(formatPdfPluginStatusAsText(status));
+  writeTerminalOutput(
+    attentionPanel(
+      'Plugin de PDF',
+      `ARCLI ya no lo usa: genera los PDF sin él. Ocupa ${formatBytes(bytes)}, con el navegador que haya descargado.`,
+    ),
+  );
 
-  const action = await chooseStep<'desinstalar' | 'instalar'>('¿Qué hacemos con el plugin de PDF?', [
-    ...(status.installed && !status.staleInstall
-      ? []
-      : [
-          {
-            description: '~160 MB, o ~360 MB si no tenés Chrome',
-            name: status.installedVersion ? 'Actualizar' : 'Instalar',
-            value: 'instalar' as const,
-          },
-        ]),
-    ...(status.installed
-      ? [
-          {
-            description: 'Borra el plugin y el navegador descargado',
-            name: 'Desinstalar',
-            value: 'desinstalar' as const,
-          },
-        ]
-      : []),
-  ]);
-
-  if (action === BACK) {
-    return;
-  }
-
-  if (action === 'desinstalar') {
-    // Volver a bajarlo son ~160 MB, o ~360 MB con el navegador: arranca en "No", como las otras que borran.
-    writeTerminalOutput(
-      attentionPanel(
-        'Desinstalar el plugin de PDF',
-        `Se borra el plugin de esta computadora${status.browserSource === 'descargado' ? ', con el navegador que descargó' : ''}. Para volver a generar PDF hay que instalarlo de nuevo (~160 MB, o ~360 MB si no tenés Chrome).`,
-      ),
-    );
-
-    if (
-      !(await confirm('¿Lo desinstalamos?', 'Sí, desinstalar', 'No, dejarlo', undefined, {
-        compactTop: true,
-        defaultAnswer: false,
-      }))
-    ) {
-      writeTerminalOutput(noticePanel('No se desinstaló nada: el plugin sigue instalado.', 'muted'));
-
-      return;
-    }
-
-    plugin.uninstall();
-    writeTerminalOutput(noticePanel('Plugin de PDF desinstalado.', 'success'));
+  if (
+    !(await confirm('¿Lo borramos?', 'Sí, borrarlo', 'No, dejarlo', undefined, {
+      compactTop: true,
+      defaultAnswer: false,
+    }))
+  ) {
+    writeTerminalOutput(noticePanel('No se borró nada.', 'muted'));
 
     return;
   }
 
-  const spinner = startSpinner('Instalando el plugin de PDF...');
-
-  try {
-    await plugin.install((message) => {
-      if (spinner) {
-        spinner.text = message;
-      }
-    });
-  } finally {
-    spinner?.stop();
-  }
-
-  writeTerminalOutput(formatPdfPluginStatusAsText(plugin.getStatus(), 'Plugin de PDF instalado'));
+  removeOldPdfPlugin(path);
+  writeTerminalOutput(noticePanel('Plugin de PDF desinstalado. Los PDF se siguen generando sin él.', 'success'));
 }
 
 async function runCompletionMenu(): Promise<void> {
@@ -635,7 +607,9 @@ export async function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void>
           },
           'cuentas-bancarias',
         ),
-        { description: 'Estado, instalar o desinstalar', name: 'Plugin de PDF', value: 'pdf' },
+        ...(hasOldPdfPlugin(withConfigService(oldPdfPluginPath))
+          ? [{ description: 'Ya no se usa: ver cuánto ocupa y borrarlo', name: 'Plugin de PDF', value: 'pdf' as const }]
+          : []),
         markIfNew(
           {
             description: 'Dónde están tus comprobantes y clientes, sus copias y volver a una',
@@ -690,7 +664,15 @@ async function runConfigOption(option: Exclude<ConfigOption, 'volver'>, flags: E
     const config = readConfig();
 
     writeTerminalOutput(
-      formatConfigDoctorAsText(buildConfigDoctorReport(config, new Date(), nodeLocalFiles, buildRuntimeChecks(config))),
+      formatConfigDoctorAsText(
+        buildConfigDoctorReport(
+          config,
+          new Date(),
+          nodeLocalFiles,
+          buildRuntimeChecks(config),
+          readOldPdfPlugin(withConfigService(oldPdfPluginPath)).bytes,
+        ),
+      ),
     );
   }
 
@@ -698,7 +680,7 @@ async function runConfigOption(option: Exclude<ConfigOption, 'volver'>, flags: E
   if (option === 'cambiar') await runChangeField(flags);
   if (option === 'certificados') await runCertificateMenu();
   if (option === 'cuentas') await runBankAccountsMenu();
-  if (option === 'pdf') await runPdfPluginMenu();
+  if (option === 'pdf') await removeOldPlugin();
   if (option === 'datos') await runLocalDataMenu(flags);
   if (option === 'completado') await runCompletionMenu();
   if (option === 'acceso-directo') runDesktopShortcut();

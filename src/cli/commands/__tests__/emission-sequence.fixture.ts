@@ -18,9 +18,9 @@ import {
   wsfeLookup,
 } from '../../../modules/pending/__tests__/number-lookup.fixture';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
-import { PdfPlugin } from '../../../services/pdf/pdf-plugin';
 import { billingAnswer, exportAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, fakeExportGateway } from '../../../testing/arca-gateways';
+import { mockPdfRender } from '../../../testing/pdf-renderer';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { describeEmittedInThisRun, resetEmittedInThisRun } from '../../emitted-vouchers';
@@ -69,10 +69,7 @@ export const EMIT = 'Sí, emitir ahora';
 export const EMIT_WITH_PDF = 'Sí, emitir y generar el PDF';
 export const DO_NOT_EMIT = 'No, dejar sin emitir';
 export const MAKE_PDF = 'Sí, generar el PDF';
-export const INSTALL = 'Sí, instalar';
 export const PDF_QUESTION = 'pregunta: ¿Generamos el PDF del comprobante?';
-export const INSTALL_QUESTION =
-  'pregunta: Para generar PDFs hay que descargar un componente (~160 MB, o ~360 MB si no tenés Chrome). ¿Instalarlo ahora?';
 
 /** Cómo responde ARCA a cada emisión. `sin numero` falla antes de emitir; `incierta`, después de mandarla. */
 type ArcaStep = 'A' | 'ilegible' | 'incierta' | 'R' | 'sin numero';
@@ -84,7 +81,7 @@ type ArcaStep = 'A' | 'ilegible' | 'incierta' | 'R' | 'sin numero';
 type Answer = Error | string;
 
 /** El paso del PDF que falla; `generar 42`, solo el de ese comprobante. */
-type PdfFailure = 'cargar' | 'generar' | `generar ${number}` | 'instalar';
+type PdfFailure = 'generar' | `generar ${number}`;
 
 export interface RunOptions extends LookOptions {
   readonly answers?: readonly Answer[];
@@ -107,10 +104,9 @@ export interface RunOptions extends LookOptions {
   readonly onArcaCall?: (method: string, args: readonly unknown[]) => Promise<void> | void;
   /** En cada evento, apenas pasa: para mirar el estado del proceso en ese momento. */
   readonly onEvent?: (text: string) => void;
-  /** Corre (y se espera) en cada paso del PDF, `instalar` o `generar 42`: para interrumpir en ese momento. */
+  /** Corre (y se espera) al dibujar cada PDF, con `generar 42`: para interrumpir en ese momento. */
   readonly onPdfStep?: (step: string) => Promise<void> | void;
   readonly pdfFailure?: PdfFailure;
-  readonly pluginInstalled?: boolean;
   /** `bruto` en la config. */
   readonly raw?: boolean;
   /** Si stdin y stdout son una terminal; con un par, cada una por separado. */
@@ -486,35 +482,17 @@ function prepareAnswers(answers: readonly Answer[]): void {
 }
 
 function preparePdf(options: RunOptions): void {
-  let installed = options.pluginInstalled ?? true;
-  const failIf = (step: string) => {
-    if (options.pdfFailure === step || options.pdfFailure === step.split(' ')[0]) {
+  mockPdfRender(async ({ cbteDesde }) => {
+    const step = `generar ${cbteDesde}`;
+
+    event(`PDF ${step}`);
+    await options.onPdfStep?.(step);
+
+    if (options.pdfFailure === 'generar' || options.pdfFailure === step) {
       throw new Error(`falló ${step}`);
     }
-  };
 
-  vi.spyOn(PdfPlugin.prototype, 'getStatus').mockImplementation(() => ({ installed }) as never);
-  vi.spyOn(PdfPlugin.prototype, 'install').mockImplementation(async () => {
-    event('PDF instalar');
-    await options.onPdfStep?.('instalar');
-    failIf('instalar');
-    installed = true;
-
-    return { installed } as never;
-  });
-  vi.spyOn(PdfPlugin.prototype, 'load').mockImplementation(() => {
-    event('PDF cargar');
-    failIf('cargar');
-
-    return {
-      render: async ({ cbteDesde }) => {
-        event(`PDF generar ${cbteDesde}`);
-        await options.onPdfStep?.(`generar ${cbteDesde}`);
-        failIf(`generar ${cbteDesde}`);
-
-        return new Uint8Array([1]);
-      },
-    };
+    return new Uint8Array([1]);
   });
 }
 

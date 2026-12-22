@@ -12,11 +12,11 @@ Alcance de comprobantes (no ampliar sin pedido explícito): Factura, Nota de Cr�
 
 - `src/cli/`: registro de comandos, ayuda y modo interactivo (`interactive/`). Sin lógica de negocio: las reglas del modo interactivo van en `src/modules/interactive/`.
 - `src/modules/`: lógica por dominio (`billing`, `config`, `pdf`, `parameters`, `vouchers`, `fce`, etc.).
-- `src/services/`: adaptadores sobre `@arcasdk/core` (`arca/`) y el plugin de PDF (`pdf/`).
+- `src/services/`: adaptadores sobre `@arcasdk/core` (`arca/`) y los archivos PDF (`pdf/`).
 - `src/ui/`: primitivas, componentes y presenters de terminal.
 - `src/lib/`: utilidades puras.
 - Tests colocados en `src/**/__tests__/`.
-- `packages/pdf/`: `@arcli/pdf`, el PDF de los comprobantes dibujado sin navegador. Es un paquete aparte (workspace de Bun): no importa nada de `src/` y ARCLI todavía usa solo sus tipos. Ver su [README](packages/pdf/README.md).
+- `packages/pdf/`: `@arcli/pdf`, el PDF de los comprobantes dibujado sin navegador. Es un paquete aparte (workspace de Bun): no importa nada de `src/` y ARCLI lo usa como dependencia, con la versión exacta; va a npm antes que `arcli`. Ver su [README](packages/pdf/README.md).
 - `src/testing/`: helpers compartidos de los tests (gateways falsos). No entra en el build y producción no lo importa.
 - `site/`: sitio de documentación (Starlight, GitHub Pages) con su propio `package.json`. Sus páginas se generan desde `docs/`: se edita `docs/`, nunca lo generado en `site/`.
 

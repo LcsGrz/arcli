@@ -398,10 +398,19 @@ describe('leyendas obligatorias en el PDF', () => {
     expect(mapBillingResultToPdfData(note, issuer).observaciones).toContain('IVA Contenido: $ 21,00');
   });
 
-  it('uses the currency code for foreign currency', () => {
-    const invoice = createResult('fb', { ImpIVA: 21, ImpNeto: 100, ImpTotal: 121, MonCotiz: 1000, MonId: 'DOL' });
+  it.each([
+    ['DOL', 'US$'],
+    ['002', 'US$'],
+    ['060', 'EUR'],
+    ['009', 'CHF'],
+    // El oro no tiene código ISO en la lista de ARCLI.
+    ['049', '049'],
+  ])('en moneda extranjera %s, los importes de la leyenda van en %s', (MonId, symbol) => {
+    const invoice = createResult('fb', { ImpIVA: 21, ImpNeto: 100, ImpTotal: 121, MonCotiz: 1000, MonId });
+    const legends = mapBillingResultToPdfData(invoice, issuer).observaciones;
 
-    expect(mapBillingResultToPdfData(invoice, issuer).observaciones).toContain('IVA Contenido: DOL 21,00');
+    expect(legends).toContain(`IVA Contenido: ${symbol} 21,00`);
+    expect(legends).toContain(`Indirectos: ${symbol} 0,00`);
   });
 
   it.each([6, 13, 16])('adds the RG 5003 legend to an A voucher for monotributo condition %i', (condition) => {

@@ -1158,7 +1158,7 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
   it.each([
     ['cortado por la salida rota', true, cancelled, 1],
     ['cancelado con Ctrl+C', false, cancelled, 0],
-    ['que falló', false, { error: { code: 'PDF_PLUGIN_MISSING', message: 'x' } }, 1],
+    ['que falló', false, { error: { code: 'PDF_GENERATION_ERROR', message: 'x' } }, 1],
     ['generado', false, { path: '/x.pdf' }, 0],
   ])('un PDF %s: lo que dice el aviso de la salida (ERR-18)', async (_name, lost, outcome, missing) => {
     vi.mocked(attachExportPdf).mockImplementationOnce(async (result) => {

@@ -21,7 +21,7 @@ jobs:
         os: [ubuntu-latest]
         node-version: [22, 24, 26]
         # Windows y macOS solo con la version del release: alcanza para el codigo propio de cada SO (portapapeles,
-        # navegador del PDF, spawn con shell, permisos de archivos).
+        # spawn con shell, permisos de archivos).
         # macOS no corre en el push a dev: el PR ya lo corrio sobre el mismo codigo y GitHub suele dejar esos jobs sin
         # maquina, que se cancelan a los 15 min y dejan la corrida en rojo (decidido el 8/12). Sigue en los PR y en el
         # push a main. La lista nunca queda vacia: Windows va siempre.
@@ -75,23 +75,15 @@ jobs:
       # Lo que publint ve en el paquete (exports, bin, tipos, archivos) igual que lo verá npm.
       - name: Paquete bien formado
         if: runner.os == 'Linux'
-        run: bun run publint --strict --pack npm
+        run: bun run publint --strict --pack npm && bun run publint packages/pdf --strict --pack npm
 
       # El dist/ compilado como proceso aparte: salida, JSON y exit code, sin red ni certificados.
       - name: Tests de punta a punta
         run: bun run test:e2e
 
-      - name: El paquete se instala y arranca
+      # Los dos .tgz (`arcli` y `@arcli/pdf`) instalados como desde npm, y un PDF dibujado con ellos.
+      - name: Los paquetes se instalan y andan
         run: bun run pack:check
-
-      # Con red: `arcli pdf instalar` con el lockfile del plugin (npm.cmd ci) y un PDF de ejemplo con el Chrome del
-      # runner; después, sin navegador del sistema, la descarga de chrome-headless-shell con su SHA-256 verificado y
-      # otro PDF con él. Solo en Windows: es donde el spawn de npm difiere; en macOS y Linux se prueba a mano al subir
-      # el lockfile.
-      - name: Plugin de PDF de punta a punta
-        if: runner.os == 'Windows'
-        timeout-minutes: 20
-        run: bun run pdf:probar
 
   # Los datos locales en SQLite (ARQ-12): node:sqlite cambia entre versiones de Node (el aviso de 22, `defensive`,
   # `undefined` en 26) y el bloqueo de archivos entre sistemas, asi que van en los 3 SO x 4 Node. 22.22.1 es el minimo

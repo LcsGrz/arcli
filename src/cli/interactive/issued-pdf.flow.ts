@@ -28,7 +28,7 @@ import {
 import { isArcaOnly, lookupVoucher, savedRecordOf } from '../../modules/vouchers/voucher-lookup';
 import type { VoucherDetail } from '../../modules/vouchers/voucher-query';
 import { attentionNoticesPanel, noticePanel, writeTerminalOutput } from '../../ui';
-import { defaultPdfStepDependencies, loadPdfExporter, withCancellationAsNo } from '../commands/billing.command.pdf';
+import { createPdfExporter, defaultPdfStepDependencies } from '../commands/billing.command.pdf';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 import { waitingSpinner } from '../voucher-query';
 
@@ -71,7 +71,7 @@ const wantsPdf = async (cae: string | undefined): Promise<boolean> =>
 async function writePdf(voucher: PdfVoucher, config: ArcliConfig): Promise<void> {
   const outcomes = await generatePdfs({
     config,
-    loadExporter: () => loadPdfExporter(config, true, withCancellationAsNo(defaultPdfStepDependencies)),
+    createExporter: () => createPdfExporter(config, defaultPdfStepDependencies),
     vouchers: [voucher],
   });
 

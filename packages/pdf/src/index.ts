@@ -1,4 +1,5 @@
 export { generateInvoicePdf } from './invoice.js';
+export { findMissingCharacters } from './missing-characters.js';
 export { buildArcaQrUrl } from './qr.js';
 export type { FontSource, PageSize, PdfTheme, PdfThemeOverrides, PdfThemeTexts } from './theme.js';
 export { DEFAULT_THEME, resolveTheme } from './theme.js';
@@ -9,6 +10,7 @@ export type {
   InvoicePdfIssuer,
   InvoicePdfItem,
   InvoicePdfIva,
+  InvoicePdfMissingCharacters,
   InvoicePdfOptions,
   InvoicePdfReceiver,
   InvoicePdfTax,

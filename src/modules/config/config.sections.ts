@@ -102,7 +102,7 @@ export const CONFIG_LABELS: Record<ConfigPublicKey, string> = {
   'monotributo.tope': 'Tope de ingresos anuales propio',
   pdf: 'Cuándo generar el PDF',
   pdfCarpeta: 'Carpeta de PDFs',
-  pdfNavegador: 'Navegador para PDFs',
+  pdfNavegador: 'Navegador para PDFs (deprecado)',
   puntoVenta: 'Punto de venta',
   ticketPath: 'Carpeta de tickets WSAA',
   verificarFce: 'Verificar régimen FCE del receptor',

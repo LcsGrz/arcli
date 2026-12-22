@@ -59,8 +59,7 @@ describe('los textos de la E (testing, 22/12/2026)', () => {
 
     expect(wsfexSent()).toEqual([expect.objectContaining({ Cliente: "O'Neill" })]);
     expect(result.solicitud).toMatchObject({ Cliente: "O'Neill" });
-    // El mapeo del PDF escapa el HTML.
-    expect(receivers()).toEqual([expect.objectContaining({ razonSocial: 'O&#39;Neill' })]);
+    expect(receivers()).toEqual([expect.objectContaining({ razonSocial: "O'Neill" })]);
     expect(savedVoucherRows(fixture.vouchersFile())).toEqual([expect.objectContaining({ receptor_nombre: "O'Neill" })]);
     expect(lostIn(result)).toEqual([]);
   });

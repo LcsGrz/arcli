@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -203,8 +203,8 @@ describe('config-doctor', () => {
   });
 });
 
-describe('config revisar: plugin de PDF', () => {
-  const pluginCheck = (pdf: 'nunca' | 'preguntar' | 'siempre', plugin: Parameters<typeof buildConfigDoctorReport>[4]) =>
+describe('config revisar: el plugin de PDF de antes', () => {
+  const review = (oldPdfPluginBytes?: number) =>
     buildConfigDoctorReport(
       {
         cert: {},
@@ -212,49 +212,79 @@ describe('config revisar: plugin de PDF', () => {
         entornoPorDefecto: 'testing',
         key: {},
         output: { brutoPorDefecto: false, emitirPorDefecto: false, jsonPorDefecto: false },
-        pdf,
+        pdf: 'siempre',
       },
       new Date(),
       nodeLocalFiles,
       [],
-      plugin,
-    ).checks.find((check) => check.label === 'Plugin de PDF');
+      oldPdfPluginBytes,
+    );
+  const pluginCheck = (bytes?: number) => review(bytes).checks.find((check) => check.label === 'Plugin de PDF');
 
-  it('instalado, con la versión de arcli y un navegador: ok', () => {
-    expect(
-      pluginCheck('preguntar', { browser: '/usr/bin/chromium', installedVersion: '0.2.1', version: '0.2.1' }),
-    ).toMatchObject({ category: 'ok', section: 'pdf', value: '0.2.1' });
-  });
-
-  it.each([
-    ['sin instalar', { version: '0.2.1' }, /arcli pdf instalar/],
-    ['otra versión', { browser: '/b', installedVersion: '0.1.0', version: '0.2.1' }, /0\.1\.0.*0\.2\.1/],
-    ['sin navegador', { installedVersion: '0.2.1', version: '0.2.1' }, /pdfNavegador/],
-  ])('%s: aviso', (_case, plugin, detail) => {
-    expect(pluginCheck('siempre', plugin)).toMatchObject({
-      category: 'warning',
-      detail: expect.stringMatching(detail),
-    });
-  });
-
-  it('instalado con otra versión de ARCLI: recomienda reinstalarlo, sin ser un aviso', () => {
-    expect(
-      pluginCheck('siempre', { browser: '/b', installedVersion: '0.2.1', staleInstall: true, version: '0.2.1' }),
-    ).toMatchObject({
+  it('si quedó, dice cuánto ocupa y cómo borrarlo; es un consejo, no un aviso', () => {
+    expect(pluginCheck(380_000_000)).toMatchObject({
       category: 'ok',
-      detail: expect.stringMatching(/otra versión de ARCLI: te conviene correr `arcli pdf instalar`/),
+      detail: expect.stringMatching(/362 MB.*`arcli pdf desinstalar`/),
+      section: 'pdf',
+      value: '362 MB',
     });
   });
 
-  it('con pdf=nunca no lo revisa', () => {
-    expect(pluginCheck('nunca', { version: '0.2.1' })).toBeUndefined();
+  it('si no está, no aparece', () => {
+    expect(pluginCheck()).toBeUndefined();
   });
+});
 
-  it('con pdf=preguntar, sin instalar no avisa (así `ok` no cae) e instalado sí lo revisa', () => {
-    expect(pluginCheck('preguntar', { version: '0.2.1' })).toBeUndefined();
-    expect(pluginCheck('preguntar', { installedVersion: '0.1.0', version: '0.2.1' })).toMatchObject({
+describe('config revisar: el logo y la clave del navegador', () => {
+  const review = (extra: { readonly emisor?: { readonly logo: string }; readonly pdfNavegador?: string }) =>
+    buildConfigDoctorReport(
+      {
+        cert: {},
+        emisor: {},
+        entornoPorDefecto: 'testing',
+        key: {},
+        output: { brutoPorDefecto: false, emitirPorDefecto: false, jsonPorDefecto: false },
+        ...extra,
+      },
+      new Date(),
+      nodeLocalFiles,
+    ).checks;
+  const logoCheck = (logo: string) => review({ emisor: { logo } }).find(({ label }) => label === 'Logo');
+  const writeLogo = (content: Buffer | string) => {
+    const directory = mkdtempSync(join(tmpdir(), 'arcli-config-doctor-test-'));
+
+    temporaryDirectories.push(directory);
+    writeFileSync(join(directory, 'logo.png'), content);
+
+    return join(directory, 'logo.png');
+  };
+
+  it('un logo que no es PNG ni JPG de verdad se avisa antes de emitir', () => {
+    expect(logoCheck(writeLogo('RIFF\0\0\0\0WEBPVP8 '))).toMatchObject({
       category: 'warning',
+      detail: expect.stringMatching(/no es una imagen PNG o JPG.*`arcli config establecer emisor\.logo <ruta>`/),
+      section: 'pdf',
     });
+  });
+
+  it('uno que ya no está, también', () => {
+    expect(logoCheck('/no/existe/logo.png')).toMatchObject({ category: 'warning', section: 'pdf' });
+  });
+
+  it('con un PNG o sin logo no aparece', () => {
+    expect(logoCheck(writeLogo(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d])))).toBeUndefined();
+    expect(review({}).some(({ label }) => label === 'Logo')).toBe(false);
+  });
+
+  it('`pdfNavegador` guardada: dice que no se usa y cómo sacarla, sin dejar de estar bien', () => {
+    expect(review({ pdfNavegador: '/usr/bin/chrome' })).toContainEqual(
+      expect.objectContaining({
+        category: 'ok',
+        detail: expect.stringContaining('`arcli config eliminar pdfNavegador`'),
+        section: 'pdf',
+      }),
+    );
+    expect(JSON.stringify(review({}))).not.toContain('pdfNavegador');
   });
 });
 

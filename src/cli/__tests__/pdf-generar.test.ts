@@ -6,8 +6,8 @@ import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-d
 import type { InvoicePdfData, InvoicePdfOptions } from '../../modules/pdf/pdf.types';
 import type { VoucherRecord } from '../../modules/vouchers/voucher-record-store';
 import { openSqliteVoucherRecordStore } from '../../services/data';
-import { PdfPlugin } from '../../services/pdf/pdf-plugin';
 import { at } from '../../testing/indices';
+import { mockPdfRender } from '../../testing/pdf-renderer';
 import { stripAnsi } from '../../ui';
 import { reportCliError } from '../error-output';
 import { createProgram } from '../program';
@@ -223,17 +223,14 @@ beforeEach(() => {
   computer = profile.configDirectory;
   configure();
   mirrorArca();
-  vi.spyOn(PdfPlugin.prototype, 'getStatus').mockReturnValue({ installed: true } as never);
-  vi.spyOn(PdfPlugin.prototype, 'load').mockReturnValue({
-    render: async (data, options) => {
-      if (drawingFails) {
-        throw new Error('el navegador no arranca');
-      }
+  mockPdfRender(async (data, options) => {
+    if (drawingFails) {
+      throw new Error('no se pudo abrir la fuente');
+    }
 
-      drawn.push({ data, options: options ?? {} });
+    drawn.push({ data, options });
 
-      return new Uint8Array([drawn.length]);
-    },
+    return new Uint8Array([drawn.length]);
   });
 });
 
@@ -384,22 +381,6 @@ describe('pdf generar: lo que contesta', () => {
     expect(result.error).toMatchObject({ codigo: 'PDF_GENERATION_ERROR' });
     expect(result.stdout).toBe('');
     expect(savedPdfs()).toHaveLength(1);
-  });
-});
-
-describe('pdf generar: sin el plugin', () => {
-  it('con --json no lo instala: PDF_PLUGIN_MISSING y cómo instalarlo', async () => {
-    await emit('fa', FA);
-    vi.spyOn(PdfPlugin.prototype, 'load').mockRestore();
-    vi.spyOn(PdfPlugin.prototype, 'getStatus').mockReturnValue({ installed: false } as never);
-
-    const install = vi.spyOn(PdfPlugin.prototype, 'install');
-    const result = await generate('fa', '42', '--json');
-
-    expect(result.error).toMatchObject({ codigo: 'PDF_PLUGIN_MISSING' });
-    expect(result.error?.sugerencia).toContain('arcli pdf instalar');
-    expect(result.stdout).toBe('');
-    expect(install).not.toHaveBeenCalled();
   });
 });
 
@@ -747,7 +728,7 @@ describe('pdf generar: la base de esta computadora falla', () => {
 
       expect(result.code).toBe(1);
       expect(flat(result.stderr)).toMatch(SET_ASIDE);
-      expect(flat(result.stderr)).toContain('el navegador no arranca');
+      expect(flat(result.stderr)).toContain('no se pudo abrir la fuente');
     });
 
     it('con --json, va en la `sugerencia`: stderr sigue siendo un solo JSON', async () => {
@@ -921,7 +902,7 @@ describe('pdf generar: la E y sus notas', () => {
         const notices = noticesOf(json);
 
         expect(json).toMatchObject({ origen });
-        expect(data.receptor.razonSocial).toBe('¿ód¿ O&#39;Neill');
+        expect(data.receptor.razonSocial).toBe("¿ód¿ O'Neill");
         expect(notices).toMatch(/nombre.*"¿ód¿ O'Neill".*--receptor-nombre/);
         expect(notices).toMatch(/domicilio.*--receptor-domicilio/);
         expect(notices).toMatch(/descripción.*"Us¿uga".*--descripcion/);
@@ -1048,7 +1029,7 @@ describe('pdf generar: la E y sus notas', () => {
         const { data, json } = await regenerate('fe', '42');
 
         expect(json).toMatchObject({ origen });
-        expect(data.receptor.razonSocial).toBe('¿ód¿ O&#39;Neill');
+        expect(data.receptor.razonSocial).toBe("¿ód¿ O'Neill");
         expect(json.avisos).toHaveLength(1);
         expect(noticesOf(json)).toMatch(/nombre.*"¿ód¿ O'Neill".*--receptor-nombre/);
       }
@@ -1066,7 +1047,7 @@ describe('pdf generar: la E y sus notas', () => {
         destinoComprobante: '212',
         divisa: 'USD',
         formaPago: 'Przelew - 30 dni',
-        receptor: { razonSocial: 'Łódź O&#39;Neill' },
+        receptor: { razonSocial: "Łódź O'Neill" },
       });
       expect(json.avisos).toHaveLength(1);
       expect(noticesOf(json)).toMatch(/No se pudo leer de ARCA.*país de destino.*moneda/);

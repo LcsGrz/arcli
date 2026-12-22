@@ -69,17 +69,49 @@ jobs:
       - name: Build
         run: bun run build
 
+      # Una carpeta por paquete: `arcli-*.tgz` también agarraría a `arcli-pdf-*.tgz`.
       - name: Pack
-        run: npm pack --ignore-scripts
+        run: |
+          mkdir -p paquetes/arcli paquetes/pdf
+          npm pack --ignore-scripts --pack-destination paquetes/arcli
+          npm pack ./packages/pdf --ignore-scripts --pack-destination paquetes/pdf
 
-      - name: El paquete se instala y arranca
-        run: node scripts/check-package.mjs arcli-*.tgz
+      - name: Los paquetes se instalan y andan
+        run: node scripts/check-package.mjs paquetes/arcli/*.tgz paquetes/pdf/*.tgz
 
-      - name: Guardar el paquete
+      # Si esa versión de @arcli/pdf ya está en npm no se vuelve a publicar: tiene que ser el mismo código, con las
+      # mismas dependencias. Si no, faltó subirla, y ARCLI saldría con el PDF de antes. Solo un E404 es "no está": con
+      # otro error de npm (la red, por ejemplo) no se sabe, y frena.
+      - name: '@arcli/pdf es una versión nueva, o la misma que está en npm'
+        run: |
+          version="$(node -p "require('./packages/pdf/package.json').version")"
+          if ! salida="$(npm view "@arcli/pdf@$version" version 2>&1)"; then
+            if grep -q E404 <<<"$salida"; then
+              echo "@arcli/pdf $version no está en npm: la publica este release."
+              exit 0
+            fi
+            echo "$salida"
+            echo "::error::No se pudo saber si @arcli/pdf $version está en npm."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/publicado" "$RUNNER_TEMP/nuevo"
+          npm pack "@arcli/pdf@$version" --pack-destination "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP"/arcli-pdf-*.tgz -C "$RUNNER_TEMP/publicado"
+          tar -xzf paquetes/pdf/*.tgz -C "$RUNNER_TEMP/nuevo"
+          for paquete in publicado nuevo; do
+            jq -S '{dependencies, optionalDependencies, peerDependencies}' \
+              "$RUNNER_TEMP/$paquete/package/package.json" > "$RUNNER_TEMP/$paquete/package/dist/dependencias.json"
+          done
+          if ! diff -r "$RUNNER_TEMP/publicado/package/dist" "$RUNNER_TEMP/nuevo/package/dist"; then
+            echo "::error::@arcli/pdf $version ya está en npm con otro código u otras dependencias: subí su versión."
+            exit 1
+          fi
+
+      - name: Guardar los paquetes
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: paquete
-          path: arcli-*.tgz
+          name: paquetes
+          path: paquetes
           if-no-files-found: error
           retention-days: 7
 
@@ -117,7 +149,7 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: gh release upload "$TAG" arcli-sbom.cdx.json --clobber --repo "$GITHUB_REPOSITORY"
 
-  # Solo publica el .tgz que armo `build`: no hace checkout ni instala nada.
+  # Solo publica los .tgz que armo `build`: no hace checkout ni instala nada.
   # El environment `npm` solo acepta tags `v*` y espera la aprobación de quien mantiene el repo.
   publish:
     needs: build
@@ -134,12 +166,28 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
 
-      - name: Bajar el paquete
+      - name: Bajar los paquetes
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: paquete
+          name: paquetes
 
       # Con trusted publishing npm ya genera la procedencia; --provenance la vuelve obligatoria: si no se puede firmar
       # (repo privado, sin id-token), falla en vez de publicar sin ella.
-      - name: Publish to npm
-        run: npm publish --provenance ./arcli-*.tgz
+      #
+      # @arcli/pdf va primero: arcli depende de esa versión exacta y sin ella no se puede instalar. Si ya está (no
+      # cambió desde el release anterior, o es un "Re-run jobs"), se saltea.
+      - name: Publicar @arcli/pdf si su versión no está
+        run: |
+          version="$(tar -xzOf pdf/*.tgz package/package.json | jq -r .version)"
+          if salida="$(npm view "@arcli/pdf@$version" version 2>&1)"; then
+            echo "@arcli/pdf $version ya está en npm."
+          elif ! grep -q E404 <<<"$salida"; then
+            echo "$salida"
+            echo "::error::No se pudo saber si @arcli/pdf $version está en npm."
+            exit 1
+          else
+            npm publish --provenance ./pdf/*.tgz
+          fi
+
+      - name: Publicar arcli
+        run: npm publish --provenance ./arcli/*.tgz

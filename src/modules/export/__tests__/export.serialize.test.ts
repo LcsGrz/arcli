@@ -209,11 +209,11 @@ describe('serializeExportResult', () => {
     expect(
       serializeExportResult(
         result({
-          pdf: { error: { code: 'PDF_PLUGIN_MISSING', message: 'Falta el plugin.', suggestion: 'Instalelo.' } },
+          pdf: { error: { code: 'PDF_GENERATION_ERROR', message: 'No se pudo.', suggestion: 'Generalo.' } },
         }),
       ),
     ).toMatchObject({
-      pdf: { error: { codigo: 'PDF_PLUGIN_MISSING', mensaje: 'Falta el plugin.', sugerencia: 'Instalelo.' } },
+      pdf: { error: { codigo: 'PDF_GENERATION_ERROR', mensaje: 'No se pudo.', sugerencia: 'Generalo.' } },
     });
   });
 

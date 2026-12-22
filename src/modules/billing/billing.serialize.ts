@@ -1,6 +1,7 @@
 import { DEPRECATED_BILLING_RESPONSE_KEYS } from '../../lib/json/deprecations';
 import { serializeSavedClientLink } from '../clients/saved-client';
 import { serializeLocalSave } from '../local-data/local-save.presenter';
+import { missingCharacterNotices } from '../pdf/missing-characters';
 import { serializePdfOutcome } from '../pdf/pdf.serialize';
 
 import type { BillingExecutionResult } from './billing.types.internal';
@@ -31,7 +32,7 @@ function formatVoucherSummary(result: BillingExecutionResult): Record<string, un
 
   return {
     atajo: result.voucherKind.shortcut,
-    avisos: result.warnings ?? [],
+    avisos: [...(result.warnings ?? []), ...missingCharacterNotices(result.pdf)],
     cae: result.response.cae,
     caeVencimiento: result.response.caeVencimiento,
     // CLIENTES-1 PR 3: solo si se facturó a un cliente guardado (aditivo).

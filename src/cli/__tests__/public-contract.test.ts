@@ -168,10 +168,13 @@ describe('códigos de error documentados', () => {
     expect(inSource.length).toBeGreaterThan(10);
   });
 
-  it('cada código de ERROR_CODES se usa en src/', () => {
+  /** Los del plugin de PDF ya no salen: siguen en la lista hasta la 3.0, para quien los nombra en un script. */
+  const DEPRECATED = ['PDF_PLUGIN_INSTALL_ERROR', 'PDF_PLUGIN_MISSING'];
+
+  it('cada código de ERROR_CODES se usa en src/, salvo los deprecados', () => {
     const source = sourceText();
 
-    expect(inSource.filter((code) => !source.includes(`'${code}'`))).toEqual([]);
+    expect(inSource.filter((code) => !source.includes(`'${code}'`) && !DEPRECATED.includes(code))).toEqual([]);
   });
 
   it('cada código de la tabla de docs/input-output.md existe en src/', () => {

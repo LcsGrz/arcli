@@ -234,6 +234,20 @@ describe('sbomDeProduccion', () => {
     expect(compartida.licenses).toBeUndefined();
   });
 
+  it('un workspace que npm 10 y 11 nombran por su carpeta sale con el nombre del paquete', () => {
+    const clave = '@arcli/pdf@0.1.0';
+    const { components } = sbomDeProduccion(
+      {
+        bomFormat: 'CycloneDX',
+        components: [{ 'bom-ref': clave, name: 'pdf', purl: 'pkg:npm/%40arcli/pdf@0.1.0', version: '0.1.0' }],
+        metadata: { component: { 'bom-ref': 'arcli@1.0.0' } },
+      },
+      { directas: [clave], nodos: new Map([[clave, { dependsOn: [], requerido: true }]]) },
+    );
+
+    expect(components).toMatchObject([{ name: '@arcli/pdf', scope: 'required' }]);
+  });
+
   it('falla si el SBOM no trae un paquete del árbol', () => {
     const nodos = new Map(arbol.nodos).set(ref('fantasma'), { requerido: true, dependsOn: [] });
     expect(() => sbomDeProduccion(sbom(), { ...arbol, nodos })).toThrow(/fantasma/);

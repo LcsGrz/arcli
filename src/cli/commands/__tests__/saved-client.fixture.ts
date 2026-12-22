@@ -1,12 +1,12 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { beforeEach, expect, vi } from 'vitest';
+import { beforeEach, expect } from 'vitest';
 
 import { serializeError } from '../../../lib/errors/serialize-error';
 import type { ClientData, StoredClient } from '../../../modules/clients/client-store';
 import type { InvoicePdfData } from '../../../modules/pdf/pdf.types';
-import { PdfPlugin } from '../../../services/pdf/pdf-plugin';
+import { mockPdfRender } from '../../../testing/pdf-renderer';
 import { type ArcaProfileFixture, PROFILE_CUIT } from '../../__tests__/arca-profile.fixture';
 import * as clients from '../../__tests__/clients-seed.fixture';
 import { CLOCK_CONFIG, sdk, useClockFixture } from '../../__tests__/clock.fixture';
@@ -228,18 +228,11 @@ export function capturePdfData(fixture: SavedClientFixture, extra: Json = {}): (
   const rendered: InvoicePdfData[] = [];
 
   fixture.configure({ ...ISSUER, pdf: 'siempre', pdfCarpeta: join(fixture.profile.configDirectory, 'pdfs'), ...extra });
-  vi.spyOn(PdfPlugin.prototype, 'getStatus').mockReturnValue({
-    installed: true,
-    path: join(fixture.profile.configDirectory, 'plugins', 'pdf'),
-    version: '25.0.0',
-  } as never);
-  vi.spyOn(PdfPlugin.prototype, 'load').mockReturnValue({
-    render: async (data: InvoicePdfData) => {
-      rendered.push(data);
+  mockPdfRender(async (data) => {
+    rendered.push(data);
 
-      return new Uint8Array([1]);
-    },
-  } as never);
+    return new Uint8Array([1]);
+  });
 
   return () => [...rendered];
 }
