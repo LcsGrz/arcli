@@ -58,9 +58,9 @@ ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.m
 
 El PDF de los recibos (`ra`, `rb`, `rc`) usa la plantilla de factura con el título `RECIBO A`, `RECIBO B` o `RECIBO C`, no el formato de recibo del portal de ARCA (sin "Recibí(mos) la suma de").
 
-### PDF de un comprobante ya emitido: la E todavía no
+### PDF de un comprobante ya emitido: qué queda afuera
 
-`arcli pdf generar` vuelve a generar el PDF de los comprobantes A, B y C (también FCE, notas y recibos), pero no el de la factura de exportación `E` ni sus notas: ese se genera solo al emitir. Los nombres, el domicilio y la descripción no los tiene ARCA: si el comprobante no se emitió con ARCLI en esta computadora, hay que pasarlos. Ver [PDF de un comprobante ya emitido](pdf.md#pdf-de-un-comprobante-ya-emitido).
+`arcli pdf generar` vuelve a generar el PDF de los comprobantes A, B y C (también FCE, notas y recibos), pero no el de la factura de exportación `E` ni sus notas: ese se genera solo al emitir. Tampoco el de los que emitió otro sistema con otros tributos (percepciones, por ejemplo) o con CAEA. Los nombres, el domicilio y la descripción no los tiene ARCA: si el comprobante no se emitió con ARCLI en esta computadora, hay que pasarlos. Ver [PDF de un comprobante ya emitido](pdf.md#pdf-de-un-comprobante-ya-emitido).
 
 ### Sin ítems detallados en el PDF de A, B y C
 

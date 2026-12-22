@@ -419,7 +419,7 @@ arcli pdf generar fb 14 --pv 3 --receptor-nombre "Cliente SA" --descripcion "Ser
 - Flags: `--pv` / `--punto-venta`, `--arca`, `--descripcion <texto>`, `--condicion-venta <tipo>` (`--cv`), `--receptor-nombre <texto>`, `--receptor-domicilio <texto>`, `--testing`, `--produccion` y `--json`.
 - Busca el comprobante como `consultar`. Los datos del PDF son los guardados al emitir; los flags ganan y van solo a ese PDF.
 - Si falta algún dato que ARCA no tiene, lo avisa y genera el PDF igual. Si el PDF no sale, termina con error.
-- La `E` y sus notas todavía no: es `INPUT_VALIDATION_ERROR`.
+- La `E` y sus notas todavía no: es `INPUT_VALIDATION_ERROR`. Uno que otro sistema emitió con otros tributos o con CAEA tampoco: es `PDF_GENERATION_ERROR`.
 
 Detalle en [PDF de un comprobante ya emitido](pdf.md#pdf-de-un-comprobante-ya-emitido).
 

@@ -775,4 +775,5 @@ arcli config establecer emisor.inicioActividades 1/03/2020
 
 - **Síntoma:** "No se pudo generar el PDF".
 - **Causa habitual:** el navegador no arranca. Pasa en servidores sin entorno gráfico o con un Chrome muy viejo. Si nombra un archivo o una carpeta, es la de los PDF o el logo: ver [No se pudo abrir, leer o escribir un archivo](#no-se-pudo-abrir-leer-o-escribir-un-archivo).
+- **Con `arcli pdf generar`:** si dice que el comprobante tiene otros tributos o que está autorizado con CAEA, lo emitió otro sistema y ARCLI todavía no arma ese PDF: pedilo en ese sistema.
 - **Solución:** probá con otro navegador (`arcli config establecer pdfNavegador <ruta>`) o borrá esa config para que ARCLI use el que descargó el plugin.
