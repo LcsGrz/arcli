@@ -403,6 +403,7 @@ export async function executeBillingCommand(
           clients: savedClients.touchStore(),
           clock: systemClock,
           gateway: gateways.billing,
+          history: gateways.history,
           items: planBillingEmission(preview.items),
           loteId: batchIdFor(plan.isBatch),
           onEmitted: (result) => {

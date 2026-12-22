@@ -233,14 +233,22 @@ describe('vencido el login que el SDK pide dentro de la llamada que emite', () =
     async (_name, args, last, emission, numero) => {
       let expired = false;
 
-      // El ticket deja de estar después de pedir los números: la emisión vuelve a pedir el login.
+      // El ticket deja de estar después de pedir los números: la emisión vuelve a pedir el login. El que pide después la
+      // verificación contesta: colgado también, su plazo y el de la verificación corren juntos y acá no vence ninguno
+      // (`canExpire` espera un pedido colgado por plazo). Ese caso está en arca-deadlines.e2e.ts.
       arca.server.respond((operation) => {
         if (operation === last) {
           rmSync(join(profile.configDirectory, 'tickets'), { force: true, recursive: true });
           expired = true;
         }
 
-        return expired && operation === 'loginCms' ? 'cuelga' : undefined;
+        if (!expired || operation !== 'loginCms') {
+          return undefined;
+        }
+
+        expired = false;
+
+        return 'cuelga';
       });
 
       const result = await run([...args, '--emitir']);

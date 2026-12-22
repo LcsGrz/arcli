@@ -19,6 +19,16 @@ export const MAX_SENDING_DELAY_MS = MINUTE;
 /** Desde cuándo un `enviando` sin respuesta se da por cortado y se lee `sin-confirmar`: quien lo mandó pudo haber muerto. */
 export const SENDING_EXPIRES_MS = 5 * MINUTE;
 
+/**
+ * Lo máximo que se consulta el número de uno que se mandó sin respuesta clara, con el login y lo que se anota en la cola.
+ * Mientras tanto ya está `sin-confirmar`; si no se pudo anotar sigue `enviando`, así que también entra en
+ * `SENDING_EXPIRES_MS`.
+ */
+export const VERIFY_LIMIT_MS = 30 * SECOND;
+
+/** Cuánto se espera para volver a mirar un número que ARCA dice que está libre. */
+export const VERIFY_RECHECK_MS = 3 * SECOND;
+
 /** Cuánto se espera la base tomada por otro ARCLI. Al emitir es la espera total: el número ya está pedido. */
 export const PENDING_BUSY_TIMEOUT_MS = 5 * SECOND;
 

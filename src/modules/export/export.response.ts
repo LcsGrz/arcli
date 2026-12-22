@@ -96,6 +96,20 @@ export function createDryRunExportResponse(): ExportResponseSummary {
   };
 }
 
+/** Lo mismo que `confirmedBillingResponse`. Las observaciones de ARCA (`Motivos_Obs`) no estan en la consulta que leemos. */
+export function confirmedExportResponse(cae: string, caeExpiration: string | undefined): ExportResponseSummary {
+  return mapExportResponse({
+    cae,
+    caeExpiration,
+    errors: undefined,
+    events: undefined,
+    observations: undefined,
+    raw: null,
+    result: 'A',
+    voucherNumber: undefined,
+  });
+}
+
 /** WSFEX informa el rechazo en `Resultado` y los errores duros en `FEXErr`, sin lanzar excepcion. */
 export function mapExportResponse(answer: AuthorizationAnswer): ExportResponseSummary {
   // Nada de esto puede costar el CAE: se acepta suelto, en lista, nulo o de otro tipo (ERR-16).

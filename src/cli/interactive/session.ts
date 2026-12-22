@@ -258,6 +258,7 @@ export function billingEmissionClosing(
         clients: savedClients ? savedClients.touchStore() : clients?.store,
         clock: systemClock,
         gateway: session.billingGateway,
+        history: session.historyGateway,
         items: planBillingEmission([{ ...item, confirmed: true, input: { ...item.input, emit: true } }]),
         loteId: batchIdFor(batch),
         onEmitted: (result) => {

@@ -287,6 +287,12 @@ function pendingNotices({ cae, pending }: LocalSaveSubject): string[] {
     ];
   }
 
+  if (pending?.closing === 'other-sale') {
+    return [
+      `ARCA tiene el comprobante (CAE ${cae}), pero otra venta de esta computadora usa ese mismo número y puede ser de ella, o la misma cargada dos veces. Revisá las dos antes de volver a emitir.`,
+    ];
+  }
+
   if (pending?.closing) {
     return [
       `El comprobante está emitido (CAE ${cae}), pero en esta computadora quedó anotado como pendiente: ${FAILURE_TEXTS[pending.closing]}. No lo vuelvas a emitir.`,

@@ -90,4 +90,6 @@ export interface BillingExecutionResult {
   readonly voucherNumber?: number;
   readonly voucherKind: VoucherKindDefinition;
   readonly warnings?: readonly string[];
+  /** De `warnings`, los que aparecieron al emitir y no estaban en la vista previa. */
+  readonly warningsOnEmission?: readonly string[];
 }

@@ -1,7 +1,11 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { VoucherRequest } from '../../../modules/billing/voucher-request';
+import type { ExportVoucherPayload } from '../../../modules/export/export.types';
+import { exportRow, type Row, wsfeRow } from '../../../modules/pending/__tests__/voucher-match.fixtures';
 import { type PendingRow, readPendingRows } from '../../../testing/pending-database';
+import { stripAnsi } from '../../../ui';
 import { PROFILE_CUIT } from '../../__tests__/arca-profile.fixture';
 import { sdk } from '../../__tests__/clock.fixture';
 import { dataDirectory } from '../../data-directory';
@@ -30,7 +34,7 @@ vi.mock('../batch-review', () => ({
   reviewBatchResult: vi.fn(async () => undefined),
 }));
 
-useOnePathFixture();
+const profile = useOnePathFixture();
 
 const MENU = /Qué querés hacer/;
 const EXIT: Steps[number] = [MENU, 'Salir'];
@@ -122,5 +126,90 @@ describe('al mandarla ya está guardada', () => {
     expect(sendings.map((saved) => saved.at(-1)?.estado)).toEqual(['enviando', 'enviando']);
     expect(rows().map(({ lote_orden: orden }) => orden)).toEqual([1, 2]);
     expect(new Set(rows().map(({ lote_id: id }) => id)).size).toBe(1);
+  });
+});
+
+describe('ARCA no contestó: se consulta el número antes de seguir', () => {
+  /** La solicitud `call` (desde 1) se corta; la consulta de su número contesta lo que se mandó, con `changes`. */
+  async function cutRun(
+    steps: Steps,
+    { call = 1, changes = {} }: { readonly call?: number; readonly changes?: Row } = {},
+  ) {
+    let sent = 0;
+    let looks = 0;
+    let row: Row | undefined;
+    const run = await runAssistant(() => runInteractiveMode({}), {
+      prepare: () => {
+        const query = sdk.generic.call.getMockImplementation()!;
+
+        for (const [method, rowOf] of [
+          [sdk.wsfe.createVoucher, (request: unknown) => wsfeRow(request as VoucherRequest)],
+          [sdk.wsfex.authorize, (request: unknown) => exportRow((request as { Cmp: ExportVoucherPayload }).Cmp)],
+        ] as const) {
+          const answer = method.getMockImplementation()!;
+
+          method.mockImplementation(async (request: unknown) => {
+            sent += 1;
+
+            if (sent === call) {
+              row = { ...rowOf(request), ...changes };
+
+              throw new Error('socket hang up');
+            }
+
+            return answer(request) as unknown;
+          });
+        }
+
+        sdk.wsfe.getLastVoucher.mockImplementation(async () => ({ cbteNro: 41 + sent }));
+        sdk.generic.call.mockImplementation(async (...args: unknown[]) => {
+          if (args[1] === 'FECompConsultar' && row) {
+            looks += 1;
+
+            return { FECompConsultarResult: { ResultGet: row } };
+          }
+
+          return query(...args) as unknown;
+        });
+        sdk.wsfex.getCmp.mockImplementation(async () => {
+          looks += 1;
+
+          return { FEXGetCMPResult: { FEXErr: { ErrCode: 0 }, FEXResultGet: row } };
+        });
+      },
+      steps,
+    });
+
+    expectFinished(run, steps);
+
+    return { looks, sent, text: stripAnsi(run.after.join('') + profile.stderr).replace(/[│┃║╏╎┊▎\s]+/g, ' ') };
+  }
+
+  it.each([
+    ['Factura C', INVOICE, '75123456789012'],
+    ['Factura E', EXPORT_INVOICE, '76453017205088'],
+  ] as const)('%s: es la nuestra, sale con su CAE y vuelve al menú', async (_name, steps, cae) => {
+    const { looks, sent, text } = await cutRun(steps);
+
+    expect(rows()).toMatchObject([{ cae, estado: 'emitido' }]);
+    expect(text).toContain(cae);
+    expect(text).toMatch(/se cortó la conexión.*consult/i);
+    expect(text).not.toMatch(/No se pudo confirmar/i);
+    expect([sent, looks]).toEqual([1, 1]);
+  });
+
+  it('un lote de "Cargar un archivo": confirma el primero y emite el segundo', async () => {
+    const { looks, sent } = await cutRun(BATCH);
+
+    expect(rows().map(({ estado }) => estado)).toEqual(['emitido', 'emitido']);
+    expect([sent, looks]).toEqual([2, 1]);
+  });
+
+  it('si lo ocupa otro comprobante, lo dice y vuelve al menú', async () => {
+    const { sent, text } = await cutRun(INVOICE, { changes: { ImpTotal: 5000 } });
+
+    expect(rows()).toMatchObject([{ cae: null, estado: 'sin-enviar' }]);
+    expect(text).toMatch(/otro comprobante/i);
+    expect(sent).toBe(1);
   });
 });

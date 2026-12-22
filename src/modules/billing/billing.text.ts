@@ -14,6 +14,7 @@ export function formatBillingResultAsText(result: BillingExecutionResult, option
       summary: formatResultSummary(result),
       title: result.voucherKind.displayName,
       warnings: result.warnings ?? [],
+      warningsOnEmission: result.warningsOnEmission,
     },
     options,
   );

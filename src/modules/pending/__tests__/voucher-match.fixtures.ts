@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
 import { ArcaVoucherHistoryGateway } from '../../../services/arca/arca-voucher-history.gateway';
 import type { VoucherRequest } from '../../billing/voucher-request';
-import type { ExportVoucherPayload } from '../../export/export.types';
+import type { ExportIssuedVoucher, ExportVoucherPayload } from '../../export/export.types';
+import type { IssuedVoucher } from '../../vouchers/voucher-history';
 import { matchVoucher, type VoucherMatch } from '../voucher-match';
 
 /*
@@ -12,7 +13,7 @@ import { matchVoucher, type VoucherMatch } from '../voucher-match';
  * lo mismo que va a comparar la cola, con sus textos, sus listas ausentes y sus ceros.
  */
 
-type Row = Record<string, unknown>;
+export type Row = Record<string, unknown>;
 type SdkClient = ConstructorParameters<typeof ArcaVoucherHistoryGateway>[0];
 
 const GOLDEN = join(import.meta.dirname, '../../../cli/__tests__/__golden__/solicitudes');
@@ -78,8 +79,8 @@ export function exportRow(sent: ExportVoucherPayload): Row {
   };
 }
 
-/** Compara la solicitud con lo que el gateway lee de esa fila. */
-export async function matchWsfe(sent: VoucherRequest, row: Row = wsfeRow(sent)): Promise<VoucherMatch> {
+/** El comprobante como lo lee el gateway de verdad de esa fila. */
+export async function readWsfe(sent: VoucherRequest, row: Row = wsfeRow(sent)): Promise<IssuedVoucher> {
   const arca = {
     genericService: { call: async () => ({ FECompConsultarResult: { ResultGet: row } }) },
   } as unknown as SdkClient;
@@ -89,10 +90,10 @@ export async function matchWsfe(sent: VoucherRequest, row: Row = wsfeRow(sent)):
     throw new Error('El gateway no leyó el comprobante.');
   }
 
-  return matchVoucher({ arca: voucher, sent, service: 'wsfe' });
+  return voucher;
 }
 
-export async function matchExport(sent: ExportVoucherPayload, row: Row = exportRow(sent)): Promise<VoucherMatch> {
+export async function readExport(sent: ExportVoucherPayload, row: Row = exportRow(sent)): Promise<ExportIssuedVoucher> {
   const arca = {
     wsfexService: { getCmp: async () => ({ FEXGetCMPResult: { FEXErr: { ErrCode: 0 }, FEXResultGet: row } }) },
   } as unknown as SdkClient;
@@ -106,5 +107,12 @@ export async function matchExport(sent: ExportVoucherPayload, row: Row = exportR
     throw new Error('El gateway no leyó el comprobante.');
   }
 
-  return matchVoucher({ arca: voucher, sent, service: 'wsfex' });
+  return voucher;
 }
+
+/** Compara la solicitud con lo que el gateway lee de esa fila. */
+export const matchWsfe = async (sent: VoucherRequest, row?: Row): Promise<VoucherMatch> =>
+  matchVoucher({ arca: await readWsfe(sent, row), sent, service: 'wsfe' });
+
+export const matchExport = async (sent: ExportVoucherPayload, row?: Row): Promise<VoucherMatch> =>
+  matchVoucher({ arca: await readExport(sent, row), sent, service: 'wsfex' });

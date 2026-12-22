@@ -87,6 +87,8 @@ type BatchEmissionDetails = {
   readonly sinConfirmar?: number;
   /** El numero del que quedo sin confirmar: solo con `sinConfirmar`. */
   readonly numero?: number;
+  /** El id de su fila en la cola de pendientes, si se pudo guardar: solo con `sinConfirmar`. */
+  readonly pendiente?: string;
   readonly total: number;
   /** El `codigo` que daria solo el comprobante que fallo; `CANCELLED` si no se llego a enviar (una señal o una demora). */
   readonly codigoCausa: ErrorCode;
@@ -214,6 +216,8 @@ export class BatchEmissionError extends AppError {
         `Procesados: ${options.emitted} de ${emitting}.`,
         ...describePending(pending),
         ...describeExcluded([...excluded].sort((left, right) => left - right)),
+        // Con el corte de quien lo corrio, el mensaje de la causa no va: lo que se vio en su numero, si.
+        ...(stopped && uncertain?.findingText ? [uncertain.findingText] : []),
         ...(uncertain
           ? [
               `El #${options.failedIndex} puede haberse emitido: verificalo con \`${uncertain.verifyCommand}\` antes de reintentarlo.`,
@@ -226,7 +230,13 @@ export class BatchEmissionError extends AppError {
           procesados: options.emitted,
           fallo: options.failedIndex,
           sinProcesar: pending,
-          ...(uncertain ? { sinConfirmar: options.failedIndex, numero: uncertain.details.numero } : {}),
+          ...(uncertain
+            ? {
+                sinConfirmar: options.failedIndex,
+                numero: uncertain.details.numero,
+                ...(uncertain.details.pendiente === undefined ? {} : { pendiente: uncertain.details.pendiente }),
+              }
+            : {}),
           total: options.total,
           ...causeDetails(options.cause),
         } satisfies BatchEmissionDetails,

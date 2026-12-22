@@ -14,6 +14,7 @@ export interface PendingRow {
   readonly error_codigo: string | null;
   readonly error_texto: string | null;
   readonly estado: string;
+  readonly id: string;
   readonly id_solicitud: number | null;
   readonly intento: number;
   readonly lote_id: string | null;

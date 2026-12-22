@@ -6,6 +6,7 @@ import { failureOf, isLasting, type LocalSaveFailureReason, notifySaving } from 
 import type {
   NewPending,
   PendingEvent,
+  PendingFindingInput,
   PendingOutcome,
   PendingRef,
   PendingStore,
@@ -33,9 +34,14 @@ export type PendingAnswer = { readonly cae: string; readonly numero: number } | 
 export interface PendingSaveReport {
   /** No se pudo guardar antes de mandarlo. */
   readonly before?: LocalSaveFailureReason;
-  /** Tiene CAE y no se pudo cerrar; `other-cae`: ya estaba emitido con otro CAE. */
-  readonly closing?: LocalSaveFailureReason | 'other-cae';
+  /**
+   * Tiene CAE y no se pudo cerrar; `other-cae`: ya estaba emitido con otro CAE. `other-sale`: confirmado al consultar su
+   * número, y al cerrarlo ese CAE ya era de otro pendiente, u otro ARCLI estaba mandando con el mismo número.
+   */
+  readonly closing?: LocalSaveFailureReason | 'other-cae' | 'other-sale';
 }
+
+type PendingLook = Extract<PendingEvent, { hecho: 'dudoso' | 'numero-de-otro' | 'numero-libre' }>;
 
 /** Un comprobante de la corrida, desde que tiene número. Sin `save`, lo demás no hace nada. */
 export interface PendingSending {
@@ -47,6 +53,19 @@ export interface PendingSending {
   readonly cut: () => Promise<void>;
   /** Se mandó y no se sabe qué pasó. Si no se había podido guardar, se intenta otra vez. */
   readonly unanswered: (error: PendingError) => Promise<void>;
+  /** El id de su fila, si se pudo guardar. */
+  readonly id: () => string | undefined;
+  /** Lo que se vio al consultar su número, si no es el nuestro. Si se resuelve `stop`, se deja de esperar la base. */
+  readonly looked: (event: PendingLook, stop: Promise<unknown>) => Promise<void>;
+  /**
+   * Al consultar su número está el nuestro. No lo cierra: eso lo hace `answered`, con el comprobante ya guardado, para
+   * que si el proceso muere antes siga en la cola. Vuelve solo lo que impide darlo por emitido (ver `PendingOutcome`);
+   * una falla de la base, o dejar de esperarla (`stop`), no lo impide.
+   */
+  readonly confirmed: (
+    issued: { readonly cae: string; readonly hallazgo: PendingFindingInput; readonly numero: number },
+    stop: Promise<unknown>,
+  ) => Promise<'cae-of-other-pending' | 'number-in-flight' | undefined>;
   /** ARCA contestó. Con CAE, va después de guardar el comprobante. */
   readonly answered: (read: () => PendingAnswer) => Promise<PendingSaveReport | undefined>;
 }
@@ -96,6 +115,8 @@ export function createPendingRecorder(
     let ref: PendingRef | undefined;
     let before: LocalSaveFailureReason | undefined;
     let startedAt = 0;
+    /** Lo que se vio al consultar su número, si es el nuestro. */
+    let seen: PendingFindingInput | undefined;
 
     async function create(toPending: () => NewPending): Promise<void> {
       const { id, intento } = await store.create(toPending());
@@ -120,15 +141,24 @@ export function createPendingRecorder(
       cae: string,
       numero: number,
     ): Promise<PendingSaveReport['closing'] | undefined> {
-      const { kind }: PendingOutcome = await store.record(sent, { cae, fuente: 'respuesta', hecho: 'emitido', numero });
+      const fuente = seen ? 'consulta' : 'respuesta';
+      const { kind }: PendingOutcome = await store.record(sent, { cae, fuente, hecho: 'emitido', numero });
 
-      if (kind === 'cae-of-other-pending') {
+      if (seen && kind === 'cae-of-other-pending') {
+        await store.record(sent, { hallazgo: seen, hecho: 'dudoso' });
+      } else if (kind === 'cae-of-other-pending') {
         // Puede ser la misma venta cargada otra vez: decide la persona (ver PendingOutcome).
         await store.record(sent, {
           error: { texto: `ARCA contestó con el CAE ${cae}, que ya es de otro pendiente` },
           hecho: 'sin-respuesta',
         });
         await store.record(sent, { hallazgo: { cae }, hecho: 'dudoso' });
+      }
+
+      // Lo que se vio antes de guardar el comprobante (`confirmed`) cambió mientras tanto. Por respuesta no se avisa: ARCA
+      // le contestó a este.
+      if (seen && (kind === 'cae-of-other-pending' || kind === 'number-in-flight')) {
+        return 'other-sale';
       }
 
       return kind === 'issued-with-other-cae' ? 'other-cae' : undefined;
@@ -167,8 +197,37 @@ export function createPendingRecorder(
           return { closing: await failed(error) };
         }
       },
+      async confirmed({ cae, hallazgo, numero }, stop) {
+        seen = hallazgo;
+
+        if (!ref) {
+          return undefined;
+        }
+
+        notifySaving(onSaving, true);
+
+        try {
+          const checking = store
+            .check(ref, { cae, fuente: 'consulta', hecho: 'emitido', numero })
+            .catch(async (error: unknown) => void (await failed(error)));
+          const kind = await Promise.race([checking, stop.then(() => undefined)]);
+
+          if (kind === 'cae-of-other-pending') {
+            // Puede ser la misma venta cargada otra vez: decide la persona.
+            await Promise.race([recordQuietly({ hallazgo, hecho: 'dudoso' }), stop]);
+          }
+
+          return kind === 'cae-of-other-pending' || kind === 'number-in-flight' ? kind : undefined;
+        } finally {
+          notifySaving(onSaving, false);
+        }
+      },
       cut: () => recordQuietly({ dejarPendiente: false, hecho: 'cortado' }),
+      id: () => ref?.id,
       isLate: () => ref !== undefined && clock.now().getTime() - startedAt > MAX_SENDING_DELAY_MS,
+      async looked(event, stop) {
+        await Promise.race([recordQuietly(event), stop]);
+      },
       async save(toPending) {
         build = toPending;
 

@@ -1,4 +1,5 @@
 import { asArray } from '../../lib/arrays/as-array';
+import type { IssuedVoucher } from '../vouchers/voucher-history';
 
 import { ARCA_REJECTIONS, suggestFromRejections } from './arca-rejections';
 import type { BillingAuthorizationAnswer } from './authorization-answer';
@@ -72,6 +73,29 @@ export function mapBillingResponse(answer: BillingAuthorizationAnswer): BillingR
     suggestions: buildResponseSuggestions({ emitted: status !== 'rechazado', errors, observations }),
     status,
   };
+}
+
+/**
+ * Lo que habria contestado ARCA, con lo que informa al consultar un comprobante. Con CAE esta autorizado. Sin respuesta
+ * cruda: la de la emision no llego, y otra no la reemplaza.
+ */
+export function confirmedBillingResponse(
+  cae: string,
+  { caeExpiration, observations }: Pick<IssuedVoucher, 'caeExpiration' | 'observations'>,
+): BillingResponseSummary {
+  return mapBillingResponse({
+    cae,
+    caeExpiration,
+    detailCae: undefined,
+    detailCaeExpiration: undefined,
+    errors: undefined,
+    events: undefined,
+    headerResult: undefined,
+    observations: observations?.map((Msg) => ({ Msg })),
+    raw: null,
+    result: 'A',
+    voucherNumber: undefined,
+  });
 }
 
 /** Lo que no es `{ Code, Msg }` (un texto suelto, un nulo), con la forma que tiene en el JSON. */

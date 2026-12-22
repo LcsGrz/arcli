@@ -1,4 +1,5 @@
 import { AppError } from '../../lib/errors/app-error';
+import type { SentFinding } from '../pending/pending-verification';
 
 import { describeEmissionFailure } from './emission-response';
 
@@ -38,10 +39,19 @@ type EmissionUncertainDetails = {
   readonly entorno: 'produccion' | 'testing';
   readonly puntoVenta: number;
   readonly tipoArca: number;
+  /** El id de su fila en la cola de pendientes, si se pudo guardar. */
+  readonly pendiente?: string;
 };
 
 const VERIFY_COMPARISON =
   'Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión.';
+
+/** Lo que se vio al consultar el numero, si no alcanza para darlo por emitido. */
+function describeFinding(finding: SentFinding, number: number): string {
+  return finding === 'otro'
+    ? `Consultamos el número ${number} en ARCA y lo ocupa otro comprobante.`
+    : `Consultamos el número ${number} en ARCA y lo que hay puede ser este comprobante, pero no lo pudimos confirmar: revisalo antes de emitirlo de nuevo.`;
+}
 
 /**
  * Fallo la llamada que emite en ARCA (red, timeout, ARCA) o no se pudo leer su respuesta. No se sabe si el comprobante
@@ -64,13 +74,21 @@ export class EmissionUncertainError extends AppError {
    */
   public readonly verifyComparison?: string;
 
-  public constructor(options: { readonly cause: unknown } & SentVoucher) {
+  /** Lo que se vio al consultar el numero, si alcanza para decir algo. Tambien va en el mensaje. */
+  public readonly findingText?: string;
+
+  public constructor(
+    options: { readonly cause: unknown; readonly finding?: SentFinding; readonly pendingId?: string } & SentVoucher,
+  ) {
     const failure = describeEmissionFailure(options.cause);
     const reason = failure.message;
     const verifyCommand = `arcli consultar ${options.shortcut} ${options.voucherNumber} --pv ${options.pointOfSale} --${options.environment}`;
     const verifyComparison = 'requestId' in options ? undefined : VERIFY_COMPARISON;
 
-    super(`No se pudo confirmar la emisión: ${reason}`, {
+    const message = `No se pudo confirmar la emisión: ${reason}`;
+    const findingText = options.finding && describeFinding(options.finding, options.voucherNumber);
+
+    super(findingText ? `${message.replace(/\.$/, '')}. ${findingText}` : message, {
       code: 'EMISSION_UNCERTAIN',
       details: {
         causa: reason,
@@ -79,6 +97,7 @@ export class EmissionUncertainError extends AppError {
         entorno: options.environment,
         puntoVenta: options.pointOfSale,
         tipoArca: options.arcaType,
+        ...(options.pendingId === undefined ? {} : { pendiente: options.pendingId }),
       } satisfies EmissionUncertainDetails,
       suggestion:
         'requestId' in options
@@ -87,6 +106,7 @@ export class EmissionUncertainError extends AppError {
     });
     this.name = 'EmissionUncertainError';
     this.cause = failure;
+    this.findingText = findingText;
     this.verifyCommand = verifyCommand;
     this.verifyComparison = verifyComparison;
   }

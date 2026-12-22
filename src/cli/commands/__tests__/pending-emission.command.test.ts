@@ -1,4 +1,5 @@
 import { existsSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,9 +9,12 @@ import { EXPORT_VOUCHER_KINDS, isExportNote } from '../../../modules/export/expo
 import { LocalDataError } from '../../../modules/local-data/local-data-error';
 import { emissionPending } from '../../../modules/pending/__tests__/pending-store.fixtures';
 import type { PendingStore } from '../../../modules/pending/pending-store';
-import type { SqlitePendingStoreOptions } from '../../../services/data';
+import type { VoucherRecordStore } from '../../../modules/vouchers/voucher-record-store';
+import { openSqliteVoucherRecordStore, type SqlitePendingStoreOptions } from '../../../services/data';
 import { pendingDatabaseFile, type PendingRow, readPendingRows } from '../../../testing/pending-database';
 import { observedPendingStore, type PendingStoreHooks } from '../../../testing/pending-stores';
+import { removeFolder } from '../../../testing/remove-folder';
+import { failingVoucherRecordStore, findSavedByCae } from '../../../testing/voucher-record-stores';
 import { stripAnsi } from '../../../ui';
 import { argsForKind } from '../../__tests__/voucher-args.fixture';
 
@@ -20,6 +24,7 @@ import {
   CLIENT_CUIT,
   configDirectory,
   E_NOTE,
+  EMIT,
   FC,
   FE,
   type Run,
@@ -41,9 +46,10 @@ import {
 vi.mock('../../spinner', () => ({ startSpinner: () => null }));
 vi.mock('../../interactive/list-select', () => ({ listSelect: vi.fn() }));
 
-/** Si está, abre esta cola en lugar de la de verdad. */
+/** Si están, abre estas bases en lugar de las de verdad. */
 const data = vi.hoisted(() => ({
   pending: undefined as undefined | ((options: SqlitePendingStoreOptions) => PendingStore),
+  records: undefined as undefined | VoucherRecordStore,
 }));
 
 vi.mock('../../../services/data', async (original) => {
@@ -53,6 +59,8 @@ vi.mock('../../../services/data', async (original) => {
     ...actual,
     openSqlitePendingStore: (options: SqlitePendingStoreOptions) =>
       data.pending?.(options) ?? actual.openSqlitePendingStore(options),
+    openSqliteVoucherRecordStore: (options: Parameters<typeof actual.openSqliteVoucherRecordStore>[0]) =>
+      data.records ?? actual.openSqliteVoucherRecordStore(options),
   };
 });
 
@@ -60,6 +68,7 @@ useEmissionSequence();
 
 afterEach(() => {
   data.pending = undefined;
+  data.records = undefined;
 });
 
 const CUIT = '20111111112';
@@ -323,6 +332,18 @@ describe('si la cola falla, la emisión sale igual y se avisa', () => {
     return { added: result.avisos.filter((notice) => !working.avisos.includes(notice)), stderr: plain(failed.stderr) };
   }
 
+  it.each([
+    ['fc', (options: RunOptions) => runBilling([...FC, '--bruto', '--emitir'], options)],
+    ['fe', (options: RunOptions) => runExport([...FE, '--bruto', '--emitir'], options)],
+  ] as const)('%s con `--bruto`: no dice que no se emitió', async (_name, run) => {
+    const { stdout } = await run({ arca: ['incierta'], json: true, looks: ['propio'] });
+
+    expect(JSON.parse(stdout)).toMatchObject({
+      cae: CAE,
+      respuesta: { mensaje: expect.stringMatching(/consultar el número/) as string },
+    });
+  });
+
   describe.each(EMISSIONS)('%s', (_name, run) => {
     it.each(['disk-full', 'locked', 'read-only'] as const)(
       'no se pudo guardar antes de mandar (%s): un aviso en `avisos`',
@@ -456,4 +477,249 @@ it.each([
   expect(events.at(-1)).toBe('fin: exit 0');
   expect(states()).toEqual(['emitido']);
   expect(plain(stderr)).toMatch(/pendientes de esta computadora estaba dañada.*revisalo en ARCA/);
+});
+
+describe('ARCA no contestó claro: se consulta el número antes de mostrar nada', () => {
+  const EMISSIONS = [
+    ['fc', (options: RunOptions) => runBilling([...FC, '--emitir'], options)],
+    ['fe', (options: RunOptions) => runExport([...FE, '--emitir'], options)],
+  ] as const;
+  /** Lo que se le dice cuando ARCA confirmó por consulta. */
+  const CONFIRMED = /se cortó la conexión.*consult/i;
+  const LOOK = 'ARCA getVoucher';
+
+  const forgetEverything = () => removeFolder(join(configDirectory(), 'datos'));
+  const savedVoucher = (environment: Environment = 'testing') =>
+    findSavedByCae(
+      openSqliteVoucherRecordStore({
+        backups: { enabled: false },
+        clock: { now: () => new Date() },
+        ...location(environment),
+        version: '0.0.0-test',
+      }),
+      CAE,
+    );
+  /** Los pasos desde que se mandó: la consulta, lo que se escribió y cómo terminó. */
+  const afterSending = ({ events }: Run) =>
+    events.slice(events.findIndex((text) => /^ARCA (authorize|createVoucher)/.test(text)) + 1);
+
+  interface Shown {
+    readonly avisos: readonly string[];
+  }
+
+  it.each(FAMILIES)(
+    '$name: es el nuestro, y sale lo mismo que en una emisión sin corte, con un aviso',
+    async ({ run }) => {
+      for (const environment of ENVIRONMENTS) {
+        const normal = JSON.parse((await run({ environment, json: true })).stdout) as Shown;
+
+        // Otra computadora: con la misma cola, ese CAE ya sería de otro pendiente.
+        await forgetEverything();
+
+        const verified = await run({ arca: ['incierta'], environment, json: true, looks: ['propio'] });
+
+        expect(verified.events.at(-1), environment).toBe('fin: exit 0');
+
+        const shown = JSON.parse(verified.stdout) as Shown;
+
+        expect({ ...shown, avisos: [] }).toEqual({ ...normal, avisos: [] });
+        expect(shown.avisos.filter((notice) => !normal.avisos.includes(notice))).toEqual([
+          expect.stringMatching(CONFIRMED),
+        ]);
+        expect(verified.sent).toHaveLength(1);
+        expect(afterSending(verified).filter((text) => text === LOOK)).toHaveLength(1);
+        expect(rows(environment)).toMatchObject([{ cae: CAE, estado: 'emitido', numero: 42 }]);
+        expect(await savedVoucher(environment)).toMatchObject({ cae: CAE, numero: 42 });
+
+        await forgetEverything();
+      }
+    },
+  );
+
+  describe.each(EMISSIONS)('%s', (_name, run) => {
+    it('en texto: el CAE y el aviso, sin el error', async () => {
+      const { events, stderr, stdout } = await run({ arca: ['incierta'], looks: ['propio'] });
+
+      expect(events.at(-1)).toBe('fin: exit 0');
+      expect(stdout).toContain(CAE);
+      expect(plain(stdout + stderr)).toMatch(CONFIRMED);
+      expect(plain(stdout + stderr)).not.toMatch(/No se pudo confirmar/i);
+    });
+
+    it('con una respuesta que no se entiende, también', async () => {
+      const { events, sent, stdout } = await run({ arca: ['ilegible'], json: true, looks: ['propio'] });
+
+      expect(events.at(-1)).toBe('fin: exit 0');
+      expect(JSON.parse(stdout)).toMatchObject({ cae: CAE, estado: 'aprobado' });
+      expect(sent).toHaveLength(1);
+    });
+
+    it.each([
+      ['otro', 'sin-enviar', /otro comprobante/i],
+      ['dudoso', 'a-revisar (dudoso)', /\b(mir|revis)(a|á|e|o|ar|alo|arlo|ala|arla)\b/i],
+    ] as const)('%s: EMISSION_UNCERTAIN y exit 1, con el id de la fila (%s)', async (look, estado, text) => {
+      const result = await run({ arca: ['incierta'], json: true, looks: [look] });
+      const [saved] = rows();
+      const error = JSON.parse(result.stderr) as { readonly detalles: object; readonly error: string };
+
+      expect(states()).toEqual([estado]);
+      expect(error).toMatchObject({
+        codigo: 'EMISSION_UNCERTAIN',
+        detalles: { numero: 42, pendiente: saved?.id, puntoVenta: 3 },
+        error: expect.stringMatching(text),
+        sugerencia: expect.stringMatching(/`arcli consultar f[ce] 42 --pv 3 --testing`/),
+      });
+      expect(result.stdout).toBe('');
+      expect(result.sent).toHaveLength(1);
+      expect(afterSending(result)).toEqual([LOOK, 'error: EMISSION_UNCERTAIN', 'fin: exit 1']);
+    });
+
+    it('en texto, el error no muestra el id de la fila', async () => {
+      const { stderr } = await run({ arca: ['incierta'], looks: ['otro'] });
+
+      expect(plain(stderr)).toMatch(/otro comprobante/i);
+      expect(plain(stderr)).not.toContain(rows()[0]?.id);
+      expect(plain(stderr)).not.toMatch(/pendiente/i);
+    });
+
+    it('número libre: vuelve a mirar y, si sigue libre, no se sabe', async () => {
+      const { setTimeout: wait } = globalThis;
+
+      // Los segundos entre las dos miradas; el plazo de 30 no se toca.
+      vi.spyOn(globalThis, 'setTimeout').mockImplementation(((callback: () => void, ms = 0) =>
+        wait(callback, ms >= 1000 && ms <= 10_000 ? 0 : ms)) as typeof setTimeout);
+
+      const result = await run({ arca: ['incierta'], json: true, looks: ['libre'] });
+
+      expect(states()).toEqual(['sin-confirmar']);
+      expect(JSON.parse(result.stderr)).toMatchObject({
+        codigo: 'EMISSION_UNCERTAIN',
+        detalles: { pendiente: rows()[0]?.id },
+      });
+      expect(result.sent).toHaveLength(1);
+      expect(afterSending(result)).toEqual([LOOK, LOOK, 'error: EMISSION_UNCERTAIN', 'fin: exit 1']);
+    });
+
+    it('confirmado y sin poder guardar en comprobantes.db: sale emitido, con el aviso de hoy', async () => {
+      data.records = failingVoucherRecordStore('disk-full');
+
+      const today = JSON.parse((await run({ json: true })).stdout) as Shown;
+
+      await forgetEverything();
+
+      const { events, stdout } = await run({ arca: ['incierta'], json: true, looks: ['propio'] });
+
+      expect(events.at(-1)).toBe('fin: exit 0');
+
+      const { avisos, ...shown } = JSON.parse(stdout) as Shown;
+
+      expect({ ...shown, avisos: [] }).toEqual({ ...today, avisos: [] });
+      expect(today.avisos.length).toBeGreaterThan(0);
+      expect(avisos).toEqual(expect.arrayContaining([...today.avisos, expect.stringMatching(CONFIRMED)]));
+      expect(states()).toEqual(['emitido']);
+    });
+  });
+
+  // Con la vista previa ya vista no se repiten sus avisos: este es nuevo.
+  it.each([
+    ['fc', (options: RunOptions) => runBilling(FC, options)],
+    ['fe', (options: RunOptions) => runExport(FE, options)],
+  ] as const)('%s: respondiendo "¿Emitimos?", el aviso también se ve', async (_name, run) => {
+    const { events, stderr, stdout } = await run({ answers: [EMIT], arca: ['incierta'], looks: ['propio'], tty: true });
+
+    expect(events.at(-1)).toBe('fin: exit 0');
+    expect(stdout).toContain(CAE);
+    expect(plain(stdout + stderr)).toMatch(CONFIRMED);
+  });
+
+  it.each([
+    [
+      'fc',
+      (options: RunOptions) =>
+        runBilling(
+          [
+            ...['-m', '1000', '--cs', '--cuit', String(CLIENT_CUIT), '--ir-ri', '--receptor-nombre', 'ACME S.A.'],
+            ...['--guardar-cliente', 'acme', '--pdf', '--emitir'],
+          ],
+          options,
+        ),
+    ],
+    ['fe', (options: RunOptions) => runExport([...FE, '--guardar-cliente', 'acme', '--pdf', '--emitir'], options)],
+  ] as const)('%s: el PDF y --guardar-cliente andan igual', async (_name, run) => {
+    const { events, stdout } = await run({ arca: ['incierta'], json: true, looks: ['propio'] });
+
+    expect(events.at(-1)).toBe('fin: exit 0');
+    expect(JSON.parse(stdout)).toMatchObject({
+      cae: CAE,
+      clienteGuardado: { alias: 'acme', nuevo: true },
+      pdf: { ruta: expect.any(String) },
+    });
+    expect(events).toContain('PDF generar 42');
+    expect((await savedVoucher())?.clienteId).toEqual(expect.any(String));
+  });
+
+  describe('por --cargar', () => {
+    const exportFile = () =>
+      writeInput({
+        codigoMoneda: 'PES',
+        items: [{ cantidad: 1, descripcion: 'Consultoría', precioUnitario: 1500 }],
+        paisDestino: 212,
+        receptorDomicilio: '123 Main St',
+        receptorNombre: 'ACME LLC',
+      });
+
+    it('la E: confirma el suyo', async () => {
+      const { events, sent, stdout } = await runExport(['--cargar', exportFile(), '--emitir'], {
+        arca: ['incierta'],
+        json: true,
+        looks: ['propio'],
+      });
+
+      expect(events.at(-1)).toBe('fin: exit 0');
+      expect(JSON.parse(stdout)).toMatchObject({ cae: CAE });
+      expect(sent).toHaveLength(1);
+    });
+
+    it('un lote: confirma el cortado y sigue con el próximo, con un envío por cada uno', async () => {
+      const { events, sent, stdout } = await runBilling(['--cargar', batch(3), '--emitir'], {
+        arca: ['A', 'incierta', 'A'],
+        distinctCaes: true,
+        json: true,
+        looks: ['propio'],
+      });
+
+      expect(events.at(-1)).toBe('fin: exit 0');
+
+      const items = JSON.parse(stdout) as Shown[];
+
+      expect(items).toMatchObject([42, 43, 44].map((numero) => ({ cae: caeFor(numero, true), numero })));
+      // Solo lo dice el que se cortó.
+      expect(items.map(({ avisos }) => CONFIRMED.test(avisos.join('\n')))).toEqual([false, true, false]);
+      expect(sent.map(({ CbteDesde }) => CbteDesde)).toEqual([42, 43, 44]);
+      expect(states()).toEqual(['emitido', 'emitido', 'emitido']);
+    });
+
+    it('un lote que no se pudo confirmar: el error de hoy más el id de la fila', async () => {
+      const { events, sent, stderr, stdout } = await runBilling(['--cargar', batch(3), '--emitir'], {
+        arca: ['A', 'incierta'],
+        distinctCaes: true,
+        json: true,
+      });
+      const [, saved] = rows();
+
+      expect(JSON.parse(stdout)).toMatchObject([{ numero: 42 }]);
+      expect((JSON.parse(stderr) as { readonly detalles: object }).detalles).toEqual({
+        codigoCausa: 'EMISSION_UNCERTAIN',
+        fallo: 2,
+        numero: 43,
+        pendiente: saved?.id,
+        procesados: 1,
+        sinConfirmar: 2,
+        sinProcesar: [3],
+        total: 3,
+      });
+      expect(sent).toHaveLength(2);
+      expect(events.at(-1)).toBe('fin: exit 1');
+    });
+  });
 });
