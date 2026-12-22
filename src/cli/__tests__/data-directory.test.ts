@@ -11,9 +11,6 @@ import { dataDirectory } from '../data-directory';
 import { loadMonotributoReport } from '../monotributo-report';
 import { checkCliUpdate } from '../update-check';
 
-vi.mock('env-paths', () => ({
-  default: (name: string, options: { suffix: string }) => ({ config: `/de-siempre/${name}${options.suffix}` }),
-}));
 vi.mock('../../modules/update-check/update-check.service', () => ({ checkForUpdate: vi.fn(async () => null) }));
 vi.mock('../../modules/monotributo/monotributo.service', () => ({
   loadMonotributoTable: vi.fn(async () => ({})),
@@ -33,10 +30,11 @@ afterEach(() => {
 });
 
 describe('dataDirectory', () => {
-  it.each([undefined, '', '  '])('con ARCLI_CONFIG_DIR en %j, es la de siempre', (value) => {
+  // Que sin la variable sea la de siempre lo prueba data-directory.e2e.ts, con el ARCLI compilado.
+  it.each([undefined, '', '  '])('en un test, con ARCLI_CONFIG_DIR en %j, falla en vez de usar la real', (value) => {
     vi.stubEnv('ARCLI_CONFIG_DIR', value);
 
-    expect(dataDirectory()).toBe('/de-siempre/arcli');
+    expect(() => dataDirectory()).toThrow('ARCLI_CONFIG_DIR');
   });
 
   it('con la variable, esa sin espacios alrededor, y se lee en cada llamada', () => {
