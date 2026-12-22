@@ -340,3 +340,39 @@ describe('withWriteRetry (ARQ-37): una base que otro movió después de abrirla 
     expect(unit).toHaveBeenCalledTimes(1);
   });
 });
+
+/** SQLITE_READONLY (8) como sale de la unidad: la conexión se abrió en solo lectura. */
+const openedReadOnly = () =>
+  new LocalDataError('read-only', 'attempt to write a readonly database', {
+    cause: Object.assign(new Error('attempt to write a readonly database'), { code: 'ERR_SQLITE_ERROR', errcode: 8 }),
+  });
+
+// En Windows, SQLite abre en solo lectura una base que otro proceso tiene agarrada en ese instante (CI del 22/12: 4
+// procesos con la base dañada a la vez, y uno no guardó).
+describe('withWriteRetry: una base que se abrió en solo lectura se vuelve a abrir', () => {
+  it('una vez: espera la pausa, la corre de nuevo y no avisa que está tomada', async () => {
+    const { options, pause } = pauses();
+    const onRetry = vi.fn();
+    const unit = vi
+      .fn<() => string>()
+      .mockImplementationOnce(() => {
+        throw openedReadOnly();
+      })
+      .mockReturnValue('guardado');
+
+    await expect(withWriteRetry(unit, { ...options, budgetMs: 0, onRetry })).resolves.toBe('guardado');
+    expect(unit).toHaveBeenCalledTimes(2);
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+
+  it(`cada vez (es un permiso): a los ${MOVED_ATTEMPTS} intentos sale read-only`, async () => {
+    const { options } = pauses();
+    const unit = vi.fn<() => string>(() => {
+      throw openedReadOnly();
+    });
+
+    await expect(withWriteRetry(unit, options)).rejects.toMatchObject({ reason: 'read-only' });
+    expect(unit).toHaveBeenCalledTimes(MOVED_ATTEMPTS);
+  });
+});
