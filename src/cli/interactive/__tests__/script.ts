@@ -149,6 +149,16 @@ export function enterOnChooseOrType<T>(
   return valid === true ? { value: options.parse(term.trim()) } : { error: valid };
 }
 
+/** La última respuesta del guion no pasó el validador de su pregunta: `reason` es el texto que ve quien usa el asistente. */
+export class RejectedAnswerError extends Error {
+  public constructor(
+    message: string,
+    public readonly reason: string,
+  ) {
+    super(message);
+  }
+}
+
 interface ScriptStep {
   readonly answer: ScriptedAnswer;
   readonly question: RegExp;
@@ -284,7 +294,7 @@ export function createScript(steps: ReadonlyArray<readonly [RegExp, ScriptedAnsw
       const valid = options.validate?.(answer) ?? true;
 
       if (valid !== true) {
-        throw new Error(`"${answer}" no pasa la validacion de "${message}": ${valid}`);
+        throw new RejectedAnswerError(`"${answer}" no pasa la validacion de "${message}": ${valid}`, valid);
       }
 
       return answer;
@@ -352,7 +362,7 @@ export function createScript(steps: ReadonlyArray<readonly [RegExp, ScriptedAnsw
       const result = enterOnChooseOrType(rows, options, term, answer === '' && term !== '');
 
       if ('error' in result) {
-        throw new Error(`"${term}" no cierra "${message}": ${result.error}`);
+        throw new RejectedAnswerError(`"${term}" no cierra "${message}": ${result.error}`, result.error);
       }
 
       return result.value;
