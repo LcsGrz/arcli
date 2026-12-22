@@ -1,7 +1,12 @@
+import { markQueryError } from '../../lib/errors/query-error';
+import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
 import { describeLocalLookup } from '../../modules/local-data/local-save.presenter';
 import type { PeriodVouchers } from '../../modules/period-vouchers/period-vouchers';
 import {
+  BACKWARD_LIMIT,
   countNumbers,
+  type FetchedMissing,
+  type FetchFailure,
   fetchMissingVouchers,
   type FetchReport,
   type NumberRange,
@@ -10,15 +15,18 @@ import {
 import { voucherShortcut } from '../../modules/vouchers/voucher-fetch-command';
 import { isArcaOnly } from '../../modules/vouchers/voucher-lookup';
 import { resolveQueryableVoucher, type VoucherSource } from '../../modules/vouchers/voucher-query';
+import { bySeries } from '../../modules/vouchers/voucher-series';
 import { voucherRangeLabel } from '../../modules/vouchers/voucher-types';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
-import { noticePanel, writeTerminalOutput } from '../../ui';
-import { openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
+import { attentionNoticesPanel, noticePanel, writeTerminalOutput } from '../../ui';
+import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 import { plural } from '../output-texts';
+import { isPromptCancellation } from '../prompt-cancellation';
 
-import { waitForArca } from './arca-wait';
+import { type ArcaWaitOptions, waitForArca } from './arca-wait';
 import type { PeriodContext } from './period-vouchers.flow';
 import { confirm } from './prompts';
+import { showAssistantError } from './show-assistant-error';
 
 /*
  * "Traer de ARCA los que faltan", de "Comprobantes de un período".
@@ -27,7 +35,7 @@ import { confirm } from './prompts';
 /** Con más, se avisa que puede tardar y se pregunta. */
 const ASK_BEFORE_FETCHING = 50;
 
-/** Cuántos se nombran de los que ARCA no dio; el resto se cuenta. */
+/** Cuántos rangos se nombran de los que ARCA no dio; el resto se cuenta. */
 const MAX_NAMED = 10;
 
 /** El gateway del servicio de ese tipo, como `ultimos`. */
@@ -41,9 +49,24 @@ function sourcesOf({ session }: PeriodContext): (tipo: number) => VoucherSource 
   };
 }
 
-function namedNumbers(ranges: readonly NumberRange[]): string {
-  const names = ranges.slice(0, MAX_NAMED).map((range) => voucherRangeLabel(range.tipo, range.puntoVenta, range.desde));
-  const more = ranges.length - MAX_NAMED;
+/** Los números seguidos de una serie, juntos: `Facturas A 103 a 104 del pv 3`. */
+function namedNumbers(numbers: readonly NumberRange[]): string {
+  const ranges: NumberRange[] = [];
+
+  for (const range of numbers.toSorted((left, right) => bySeries(left, right) || left.desde - right.desde)) {
+    const last = ranges.at(-1);
+
+    if (last && bySeries(last, range) === 0 && range.desde === last.hasta + 1) {
+      ranges[ranges.length - 1] = { ...last, hasta: range.hasta };
+    } else {
+      ranges.push(range);
+    }
+  }
+
+  const names = ranges
+    .slice(0, MAX_NAMED)
+    .map((range) => voucherRangeLabel(range.tipo, range.puntoVenta, range.desde, range.hasta));
+  const more = countNumbers(ranges.slice(MAX_NAMED));
 
   return [...names, ...(more > 0 ? [`${more} más`] : [])].join(', ');
 }
@@ -61,83 +84,244 @@ function writeFetchNotices({ owner }: PeriodContext, reports: readonly FetchRepo
   writeLocalDataNotices([...new Map(notices.map((notice) => [notice.text, notice])).values()]);
 }
 
+/** Lo que no salió, para debajo del resultado nuevo. */
+type Outcome = Pick<
+  FetchedMissing,
+  'failures' | 'notFound' | 'notStored' | 'reports' | 'saved' | 'stopped' | 'unreadable'
+>;
+
+function problemsOf({ failures, notFound, notStored, saved, stopped, unreadable }: Outcome): string[] {
+  const kept =
+    saved === 0
+      ? 'no se llegó a guardar ninguno'
+      : `se ${saved === 1 ? 'llegó' : 'llegaron'} a guardar ${plural(saved, 'comprobante', 'comprobantes')}`;
+
+  return [
+    ...(stopped ? [`La base no deja guardar, así que no se pidió nada más: ${kept}.`] : []),
+    ...(!stopped && failures.length > 0 ? [`No se pudo traer todo: ${kept}.`] : []),
+    ...(notFound.length > 0 ? [`ARCA no tiene: ${namedNumbers(notFound)}.`] : []),
+    ...(unreadable.length > 0 ? [`Existen en ARCA y ARCLI no los pudo leer: ${namedNumbers(unreadable)}.`] : []),
+    ...(notStored.length > 0
+      ? [
+          `ARCA los tiene y ARCLI no los guarda, porque no tienen CAE o ARCA no dice cómo se autorizaron: ${namedNumbers(notStored)}. Por eso van a seguir figurando como faltantes.`,
+        ]
+      : []),
+  ];
+}
+
 /** Lo que se avisa debajo del resultado nuevo, para que quede a la vista. */
-export type AfterFetch = () => void;
+export type AfterFetch = () => Promise<void>;
+
+function afterFetch(context: PeriodContext, outcome: Outcome): AfterFetch {
+  return async () => {
+    for (const { error } of outcome.failures) {
+      await showAssistantError(markQueryError(error));
+    }
+
+    const problems = problemsOf(outcome);
+
+    if (problems.length > 0) {
+      writeTerminalOutput(attentionNoticesPanel('Avisos', problems));
+    }
+
+    writeFetchNotices(context, outcome.reports);
+  };
+}
+
+/** La base de comprobantes, y las esperas cuyo spinner dice si está tomada. */
+function fetchStore({ owner, runtime }: PeriodContext) {
+  let busy: () => void = () => undefined;
+  const records = openLocalVoucherRecords(
+    { config: runtime.config, cuit: owner.cuit, environment: owner.environment },
+    { onWaiting: () => busy() },
+  );
+  const waiting = <T>(
+    text: string,
+    run: (signal: AbortSignal, setText: (text: string) => void) => Promise<T>,
+    options: ArcaWaitOptions,
+  ): Promise<T> =>
+    waitForArca(
+      text,
+      (signal, setText) => {
+        busy = () => setText(LOCAL_RECORDS_BUSY_TEXT);
+
+        return run(signal, setText);
+      },
+      options,
+    );
+
+  return { records, waiting };
+}
 
 /**
- * Trae de ARCA los que faltan: dice cuántos va a pedir (si no se sabe hasta cuál, primero pregunta el último), con
- * muchos pide confirmación, y muestra cuántos van. Devuelve con qué avisar lo que no salió, o `undefined` si no se
- * quiso traer (el resultado no cambió).
+ * Antes de pedirle nada a ARCA, que la base se pueda leer: lo que se traiga sin poder guardarlo se pierde. Si no se puede,
+ * lo dice.
  */
-export async function fetchMissing(context: PeriodContext, result: PeriodVouchers): Promise<AfterFetch | undefined> {
-  const { owner, runtime } = context;
-  const sourceOf = sourcesOf(context);
-  const records = openLocalVoucherRecords({ config: runtime.config, cuit: owner.cuit, environment: owner.environment });
-  const { ranges, reports } = await waitForArca(
-    'Preguntando a ARCA cuál es el último...',
-    () =>
-      resolveMissingRanges(
-        result.faltantes,
-        ({ puntoVenta, tipo }) => {
-          const source = sourceOf(tipo);
+async function canStore(
+  { owner }: PeriodContext,
+  { records, waiting }: ReturnType<typeof fetchStore>,
+  { desde, puntoVenta, tipo }: PeriodVouchers['faltantes'][number],
+): Promise<boolean> {
+  try {
+    await waiting(
+      'Leyendo lo guardado en esta computadora...',
+      () => records.findByNumbers(tipo, puntoVenta, [desde]),
+      { pending: true },
+    );
 
-          return source.service === 'wsfex'
-            ? source.gateway.getLastVoucherNumber(tipo, puntoVenta)
-            : source.gateway.getLastNumber(puntoVenta, tipo);
-        },
-        records,
-      ),
-    { pending: true, query: true },
-  );
-  const total = countNumbers(ranges);
+    return true;
+  } catch (error) {
+    if (isPromptCancellation(error)) {
+      throw error;
+    }
 
-  if (total === 0) {
-    return () => {
-      writeTerminalOutput(noticePanel('ARCA no tiene más comprobantes para traer.', 'muted'));
-      writeFetchNotices(context, reports);
-    };
+    await showAssistantError(
+      toLocalDataAppError(error, 'read', { base: 'comprobantes', environment: owner.environment }),
+    );
+    writeTerminalOutput(noticePanel('No se pidió nada a ARCA ni se guardó nada.', 'warning'));
+
+    return false;
   }
+}
 
+/** Cuántos se van a pedir; con muchos, pregunta. */
+async function confirmFetch(ranges: readonly NumberRange[]): Promise<boolean> {
+  const total = countNumbers(ranges);
   const many = total > ASK_BEFORE_FETCHING;
-  const count = plural(total, 'comprobante', 'comprobantes');
+  const open = ranges.some((range) => range.haciaAtras)
+    ? ', y puede haber más hacia atrás: se sigue hasta uno anterior al período'
+    : '';
 
   writeTerminalOutput(
     noticePanel(
-      `Vamos a pedirle a ARCA ${count}.${many ? ' Son muchos: puede tardar.' : ''}`,
+      `Vamos a pedirle a ARCA ${plural(total, 'comprobante', 'comprobantes')}${open}.${many ? ' Son muchos: puede tardar.' : ''}`,
       many ? 'warning' : 'info',
     ),
   );
 
-  if (many && !(await confirm('¿Los traemos?', 'Sí, traerlos', 'No, volver'))) {
+  return !many || confirm('¿Los traemos?', 'Sí, traerlos', 'No, volver');
+}
+
+/** Hacia atrás no apareció el principio: pregunta si seguir buscando. */
+async function confirmKeepLooking(pending: readonly NumberRange[]): Promise<boolean> {
+  const series = pending.map(({ hasta, puntoVenta, tipo }) => voucherRangeLabel(tipo, puntoVenta, hasta));
+
+  writeTerminalOutput(
+    noticePanel(
+      `Ya se pidieron ${BACKWARD_LIMIT} hacia atrás y todavía no apareció uno anterior al período. Seguiría desde: ${series.join(', ')}.`,
+      'warning',
+    ),
+  );
+
+  return confirm('¿Seguimos buscando?', 'Sí, seguir', 'No, dejar acá');
+}
+
+/** Pide los rangos y, hacia atrás, sigue mientras se quiera. */
+async function fetchRanges(
+  context: PeriodContext,
+  result: PeriodVouchers,
+  { records, waiting }: ReturnType<typeof fetchStore>,
+  ranges: readonly NumberRange[],
+  sourceOf: (tipo: number) => VoucherSource,
+  failures: readonly FetchFailure[],
+): Promise<Outcome> {
+  const open = ranges.some((range) => range.haciaAtras);
+  const total = countNumbers(ranges);
+  const progress = (done: number) =>
+    open ? `Trayendo de ARCA: van ${done}...` : `Trayendo de ARCA: ${done} de ${total}...`;
+  let outcome: Outcome = {
+    failures,
+    notFound: [],
+    notStored: [],
+    reports: [],
+    saved: 0,
+    stopped: false,
+    unreadable: [],
+  };
+  let pending = ranges;
+  let done = 0;
+
+  for (;;) {
+    const before = done;
+    const fetched = await waiting(
+      progress(before),
+      (signal, setText) =>
+        fetchMissingVouchers({
+          environment: context.owner.environment,
+          failures: outcome.failures,
+          lookup: { arcaOnly: isArcaOnly({}, context.runtime), records },
+          onProgress: (count) => {
+            done = before + count;
+            setText(progress(done));
+          },
+          periodo: result.periodo,
+          ranges: pending,
+          signal,
+          sourceOf,
+        }),
+      { query: true },
+    );
+
+    outcome = {
+      failures: fetched.failures,
+      notFound: [...outcome.notFound, ...fetched.notFound],
+      notStored: [...outcome.notStored, ...fetched.notStored],
+      reports: [...outcome.reports, ...fetched.reports],
+      saved: outcome.saved + fetched.saved,
+      stopped: fetched.stopped,
+      unreadable: [...outcome.unreadable, ...fetched.unreadable],
+    };
+    pending = fetched.pending;
+
+    if (pending.length === 0 || fetched.stopped || !(await confirmKeepLooking(pending))) {
+      return outcome;
+    }
+  }
+}
+
+/**
+ * Trae de ARCA los que faltan: dice cuántos va a pedir (si no se sabe hasta cuál, primero pregunta el último), con
+ * muchos pide confirmación, y muestra cuántos van. Devuelve con qué avisar lo que no salió, o `undefined` si el
+ * resultado no cambió (no se quiso o no se podía guardar).
+ */
+export async function fetchMissing(context: PeriodContext, result: PeriodVouchers): Promise<AfterFetch | undefined> {
+  const sourceOf = sourcesOf(context);
+  const store = fetchStore(context);
+  const [first] = result.faltantes;
+
+  if (!first || !(await canStore(context, store, first))) {
     return undefined;
   }
 
-  const progress = (done: number) => `Trayendo de ARCA: ${done} de ${total}...`;
-  const fetched = await waitForArca(
-    progress(0),
-    (signal, setText) =>
-      fetchMissingVouchers({
-        environment: owner.environment,
-        lookup: { arcaOnly: isArcaOnly({}, runtime), records },
-        onProgress: (done) => setText(progress(done)),
-        ranges,
-        signal,
-        sourceOf,
-      }),
-    { query: true },
+  const { failures, ranges, reports } = await store.waiting(
+    'Preguntando a ARCA cuál es el último...',
+    () => resolveMissingRanges(result.faltantes, sourceOf, store.records),
+    { pending: true, query: true },
   );
-  const problems = [
-    ...(fetched.notFound.length > 0 ? [`ARCA no tiene: ${namedNumbers(fetched.notFound)}.`] : []),
-    ...(fetched.unreadable.length > 0
-      ? [`Existen en ARCA y ARCLI no los pudo leer: ${namedNumbers(fetched.unreadable)}.`]
-      : []),
-  ];
 
-  return () => {
-    if (problems.length > 0) {
-      writeTerminalOutput(noticePanel(problems.join('\n'), 'warning'));
+  if (ranges.length === 0) {
+    const nothing: Outcome = {
+      failures,
+      notFound: [],
+      notStored: [],
+      reports,
+      saved: 0,
+      stopped: false,
+      unreadable: [],
+    };
+
+    if (failures.length === 0) {
+      writeTerminalOutput(noticePanel('ARCA no tiene más comprobantes para traer.', 'muted'));
     }
 
-    writeFetchNotices(context, [...reports, ...fetched.reports]);
-  };
+    return afterFetch(context, nothing);
+  }
+
+  if (!(await confirmFetch(ranges))) {
+    return undefined;
+  }
+
+  const outcome = await fetchRanges(context, result, store, ranges, sourceOf, failures);
+
+  return afterFetch(context, { ...outcome, reports: [...reports, ...outcome.reports] });
 }

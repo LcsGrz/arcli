@@ -40,8 +40,8 @@ import { displayPath, plural } from './output-texts';
  */
 
 /** Siempre: sin esto, el total se lee como todo lo facturado. */
-const SAVED_ONLY =
-  'Son los guardados en esta computadora: lo emitido por fuera de ARCLI no está hasta que lo traigas con `arcli ultimos`.';
+const savedOnly = (assistant: boolean) =>
+  `Son los guardados en esta computadora: lo emitido por fuera de ARCLI no está hasta que lo traigas con ${assistant ? '"Mis comprobantes", en Consultas' : '`arcli ultimos`'}.`;
 
 /** Cuántos números que faltan se listan; el resto se cuenta. */
 const MAX_LISTED_MISSING = 10;
@@ -117,48 +117,53 @@ function summarySheet({ filtros, periodo, records, totales }: PeriodVouchers, fi
   );
 }
 
-function missingText({ comando, desde, hasta, puntoVenta, tipo }: MissingVouchers): string {
+function missingText({ comando, desde, hasta, puntoVenta, tipo }: MissingVouchers, assistant: boolean): string {
   const what =
     hasta === null
       ? `${formatVoucherPlural(namedVoucherKind(tipo))} del pv ${puntoVenta}, desde el número ${desde}, si hay`
       : voucherRangeLabel(tipo, puntoVenta, desde, hasta);
 
-  return `${what}: \`${comando}\``;
+  return assistant ? what : `${what}: \`${comando}\``;
 }
 
-function missingPanel({ faltantes, filtros }: PeriodVouchers): string {
+/** En el asistente no se mandan comandos: se traen con su opción. */
+function missingPanel({ faltantes, filtros }: PeriodVouchers, assistant: boolean): string {
   const more = faltantes.length - MAX_LISTED_MISSING;
 
   return attentionNoticesPanel('Avisos', [
     {
       items: [
-        ...faltantes.slice(0, MAX_LISTED_MISSING).map(missingText),
-        ...(more > 0 ? [`${more} más: están todos en \`--json\``] : []),
+        ...faltantes.slice(0, MAX_LISTED_MISSING).map((missing) => missingText(missing, assistant)),
+        ...(more > 0 ? [assistant ? `${more} más` : `${more} más: están todos en \`--json\``] : []),
       ],
-      text: `Pueden faltar comprobantes del período${filtros.cliente ? ', de cualquier receptor' : ''}: estos números no están guardados. Los traés con su comando.`,
+      text: `Pueden faltar comprobantes del período${filtros.cliente ? ', de cualquier receptor' : ''}: estos números no están guardados. ${assistant ? 'Se traen con "Traer de ARCA los que faltan".' : 'Los traés con su comando.'}`,
     },
   ]);
 }
 
-/** `file`: el archivo que se escribió. */
+/** `file`: el archivo que se escribió. `assistant`: en el asistente, sin mandar a escribir comandos para traer. */
 export function formatPeriodVouchersAsText(
   result: PeriodVouchers,
-  { environment, file }: Pick<PeriodVouchersOwner, 'environment'> & { readonly file?: string },
+  {
+    assistant = false,
+    environment,
+    file,
+  }: Pick<PeriodVouchersOwner, 'environment'> & { readonly assistant?: boolean; readonly file?: string },
 ): string {
   const { faltantes, periodo, records } = result;
   const where = file === undefined ? undefined : displayPath(file);
-  const missing = faltantes.length === 0 ? [] : [missingPanel(result)];
+  const missing = faltantes.length === 0 ? [] : [missingPanel(result, assistant)];
 
   if (records.length === 0) {
     const filtered = Object.values(result.filtros).some((filter) => filter !== undefined);
     const empty = `No hay comprobantes guardados${filtered ? ' con esos filtros' : ''}: ${formatRange(periodo)}, ${formatEnvironmentLabel(environment)}.`;
     const written = where === undefined ? '' : `\n\nSe creó ${where}, sin comprobantes.`;
 
-    return [withLegend(noticePanel(`${empty}${written}`, 'muted'), [SAVED_ONLY]), ...missing].join('\n\n');
+    return [withLegend(noticePanel(`${empty}${written}`, 'muted'), [savedOnly(assistant)]), ...missing].join('\n\n');
   }
 
   const legend = [
-    SAVED_ONLY,
+    savedOnly(assistant),
     ...(records.some(({ tipo }) => isCreditNoteType(tipo)) ? ['Las notas de crédito restan.'] : []),
   ];
   const summary = summarySheet(result, where);

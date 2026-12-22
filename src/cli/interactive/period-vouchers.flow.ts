@@ -16,7 +16,7 @@ import {
   periodVouchersFile,
   type PeriodVouchersOwner,
 } from '../../modules/period-vouchers/period-vouchers.export';
-import { commandPanel, noticePanel, writeTerminalOutput } from '../../ui';
+import { attentionPanel, commandPanel, writeTerminalOutput } from '../../ui';
 import { savedClientsAccess } from '../local-clients';
 import { LOCAL_RECORDS_BUSY_TEXT, writeLocalDataNotices } from '../local-records';
 import { formatPeriodVouchersAsText } from '../period-vouchers-output';
@@ -44,23 +44,31 @@ function contextOf(session: InteractiveSession) {
   const { runtime } = session;
   const { environment } = runtime;
   const owner: PeriodVouchersOwner = { cuit: resolveCuit(runtime.config), environment };
-
-  const clients = savedClientsAccess(runtime.config, { quiet: true });
-  /** Lee el período; con la base tomada por otro ARCLI, el spinner lo dice. */
-  const load = (period: Period, filtros: Filters): Promise<PeriodVouchers> =>
+  /** Le dice al spinner de la lectura en curso que la base está tomada. */
+  let busy: () => void = () => undefined;
+  const clients = savedClientsAccess(runtime.config, { onWaiting: () => busy(), quiet: true });
+  /** Lee de esta computadora; con la base tomada por otro ARCLI, el spinner lo dice. */
+  const reading = <T>(text: string, run: () => Promise<T>): Promise<T> =>
     waitForArca(
-      'Leyendo lo guardado en esta computadora...',
-      (_signal, setText) =>
-        readPeriodVouchers(
-          runtime,
-          owner,
-          { clients: clients.list, filtros, now: new Date(), periodo: period.range },
-          () => setText(LOCAL_RECORDS_BUSY_TEXT),
-        ),
+      text,
+      (_signal, setText) => {
+        busy = () => setText(LOCAL_RECORDS_BUSY_TEXT);
+
+        return run();
+      },
       { pending: true },
     );
+  const load = (period: Period, filtros: Filters): Promise<PeriodVouchers> =>
+    reading('Leyendo lo guardado en esta computadora...', () =>
+      readPeriodVouchers(
+        runtime,
+        owner,
+        { clients: clients.list, filtros, now: new Date(), periodo: period.range },
+        () => busy(),
+      ),
+    );
 
-  return { clients, load, owner, runtime, session };
+  return { clients, load, owner, reading, runtime, session };
 }
 
 export type PeriodContext = ReturnType<typeof contextOf>;
@@ -106,7 +114,7 @@ async function exportPeriod(
       '¿En qué formato?',
       [
         { description: 'Para Excel', name: 'CSV', value: 'csv' },
-        { description: 'Con la forma de `--json`', name: 'JSON', value: 'json' },
+        { description: 'Para usar en otro programa', name: 'JSON', value: 'json' },
       ],
       format,
     );
@@ -135,7 +143,7 @@ async function exportPeriod(
     const replace = written.kind === 'exists';
 
     if (replace) {
-      writeTerminalOutput(noticePanel(`Ya existe ${basename(written.path)} en esa carpeta.`, 'warning'));
+      writeTerminalOutput(attentionPanel('Reemplazar archivo', `Ya existe ${basename(written.path)} en esa carpeta.`));
 
       const confirmed = await confirm('¿Lo reemplazamos?', 'Sí, reemplazar', 'No, dejar el que está', undefined, {
         compactTop: true,
@@ -149,7 +157,9 @@ async function exportPeriod(
       written = writePeriodVouchersExport(file, content, true);
     }
 
-    writeTerminalOutput(formatPeriodVouchersAsText(result, { environment: owner.environment, file: written.path }));
+    writeTerminalOutput(
+      formatPeriodVouchersAsText(result, { assistant: true, environment: owner.environment, file: written.path }),
+    );
     writeLocalDataNotices(leftoverNotices(written.leftovers));
 
     return commandOf(context, period, filters, { exportar: written.path, reemplazar: replace });
@@ -170,32 +180,72 @@ function actionsOf(result: PeriodVouchers): Array<Choice<Action>> {
   ];
 }
 
+/** Lo que está en pantalla y lo que falta leer. */
+interface Shown {
+  readonly filters: Filters;
+  readonly period: Period;
+  readonly result: PeriodVouchers;
+}
+
 /**
- * El resultado de un período y lo que se puede hacer con él, hasta que se pide otro período (`periodo`) o volver a
- * Consultas (`BACK`). Los filtros quedan para el siguiente.
+ * Lee y muestra el período, con lo que se avisa debajo. Si no se puede leer y ya había un resultado, lo dice y deja ese.
  */
-async function browsePeriod(
+async function showPeriod(
   context: PeriodContext,
-  period: Period,
-  initial: Filters,
-): Promise<{ readonly filters: Filters; readonly next: Back | 'periodo' }> {
-  let filters = initial;
-  let result: PeriodVouchers | undefined;
+  wanted: Omit<Shown, 'result'>,
+  previous: Shown | undefined,
+  afterResult: AfterFetch | undefined,
+): Promise<{ readonly command?: string; readonly shown: Shown }> {
+  let result: PeriodVouchers;
+
+  try {
+    result = await context.load(wanted.period, wanted.filters);
+  } catch (error) {
+    if (!previous || isPromptCancellation(error)) {
+      throw error;
+    }
+
+    await showAssistantError(error);
+    await afterResult?.();
+
+    return { shown: previous };
+  }
+
+  writeTerminalOutput(formatPeriodVouchersAsText(result, { assistant: true, environment: context.owner.environment }));
+  await afterResult?.();
+  writeLocalDataNotices(context.clients.notices());
+
+  const command = commandOf(context, wanted.period, wanted.filters);
+
+  writeCommand(context, command);
+
+  return { command, shown: { ...wanted, result } };
+}
+
+/**
+ * El resultado de un período y lo que se puede hacer con él, hasta volver a Consultas. Los filtros quedan al cambiar el
+ * período.
+ */
+async function browsePeriod(context: PeriodContext, initial: Period): Promise<void> {
+  let wanted: Omit<Shown, 'result'> = { filters: {}, period: initial };
+  let shown: Shown | undefined;
+  let stale = true;
   let command = '';
   let last: Action | undefined;
   let afterResult: AfterFetch | undefined;
 
   for (;;) {
-    if (!result) {
-      result = await context.load(period, filters);
-      writeTerminalOutput(formatPeriodVouchersAsText(result, { environment: context.owner.environment }));
-      afterResult?.();
+    if (stale || !shown) {
+      const loaded = await showPeriod(context, wanted, shown, afterResult);
+
+      shown = loaded.shown;
+      wanted = { filters: shown.filters, period: shown.period };
+      command = loaded.command ?? command;
       afterResult = undefined;
-      writeLocalDataNotices(context.clients.notices());
-      command = commandOf(context, period, filters);
-      writeCommand(context, command);
+      stale = false;
     }
 
+    const { filters, period, result } = shown;
     const actions = actionsOf(result);
     const shownCommand = command;
     const action = await chooseOne<Action | typeof BACK>(
@@ -211,23 +261,26 @@ async function browsePeriod(
     );
 
     if (action === BACK) {
-      return { filters, next: BACK };
+      return;
     }
 
     last = action;
 
-    if (action === 'periodo') {
-      return { filters, next: 'periodo' };
-    }
-
     // Un error al exportar o al traer se muestra y deja el resultado a mano.
     try {
-      if (action === 'filtrar') {
+      if (action === 'periodo') {
+        const chosen = await askPeriod(period);
+
+        if (chosen !== BACK) {
+          wanted = { filters, period: chosen };
+          stale = true;
+        }
+      } else if (action === 'filtrar') {
         const chosen = await askFilter(context, period, filters);
 
         if (chosen !== BACK) {
-          filters = chosen;
-          result = undefined;
+          wanted = { filters: chosen, period };
+          stale = true;
         }
       } else if (action === 'exportar') {
         const exported = await exportPeriod(context, period, filters, result);
@@ -238,10 +291,7 @@ async function browsePeriod(
         }
       } else {
         afterResult = await fetchMissing(context, result);
-
-        if (afterResult) {
-          result = undefined;
-        }
+        stale = afterResult !== undefined;
       }
     } catch (error) {
       if (isPromptCancellation(error)) {
@@ -251,9 +301,7 @@ async function browsePeriod(
       await showAssistantError(error);
 
       // Lo que se haya traído antes del error ya cuenta.
-      if (action === 'traer') {
-        result = undefined;
-      }
+      stale = action === 'traer';
     }
   }
 }
@@ -264,24 +312,9 @@ async function browsePeriod(
  */
 export async function runPeriodVouchersQuery(session: InteractiveSession): Promise<void> {
   const context = contextOf(session);
-  let period: Period | undefined;
-  let filters: Filters = {};
+  const period = await askPeriod(undefined);
 
-  for (;;) {
-    const chosen = await askPeriod(period);
-
-    if (chosen === BACK) {
-      return;
-    }
-
-    period = chosen;
-
-    const browsed = await browsePeriod(context, period, filters);
-
-    if (browsed.next === BACK) {
-      return;
-    }
-
-    filters = browsed.filters;
+  if (period !== BACK) {
+    await browsePeriod(context, period);
   }
 }

@@ -148,7 +148,8 @@ export async function askPeriod(previous: Period | undefined): Promise<Back | Pe
 
       input = { periodo: `${from.slice(4, 6)}/${from.slice(0, 4)}` };
     } else {
-      input = { periodo: option };
+      // Sin ñ: el comando equivalente se puede escribir en cualquier teclado.
+      input = { periodo: option === 'año' ? 'anio' : option };
     }
 
     return { input, option, range: parsePeriodRange(input, now) };

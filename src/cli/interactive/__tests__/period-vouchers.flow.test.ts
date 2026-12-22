@@ -173,6 +173,12 @@ const fromArcaExport = (number: number, date: string) => ({
   total: 100,
 });
 
+/** Los archivos de la base de comprobantes, para romperla en el medio. */
+const databases = () =>
+  (readdirSync(dataDirectory(), { recursive: true }) as string[])
+    .filter((file) => /comprobantes[^/\\]*\.db$/.test(file))
+    .map((file) => join(dataDirectory(), file));
+
 function createSession(testing = false): InteractiveSession {
   const runtime = loadLocalRuntime(testing ? { testing: true } : {});
 
@@ -337,7 +343,7 @@ describe('el menú y el período', () => {
     ['Esta semana', ['--periodo', 'semana']],
     ['Este mes', ['--periodo', 'mes']],
     ['Mes anterior', ['--periodo', '11/2026']],
-    ['Este año', ['--periodo', 'año']],
+    ['Este año', ['--periodo', 'anio']],
   ])('%s: muestra enseguida lo mismo que el comando y su equivalente', async (answer, flags) => {
     await seedSample();
 
@@ -346,7 +352,7 @@ describe('el menú y el período', () => {
 
     expect(screen.error).toBeUndefined();
     expectSameResult(screen.out, expected);
-    expect(equivalentArgs(screen.out)).toEqual(flags.map((flag) => (flag === 'año' ? "'año'" : flag)));
+    expect(equivalentArgs(screen.out)).toEqual(flags);
   });
 
   it('Otro mes valida el mes al escribirlo', async () => {
@@ -671,7 +677,7 @@ describe('traer de ARCA: el principio del período sin ninguno anterior', () => 
   const askedNumbers = () => getVoucher.mock.calls.map(([number]) => number).toSorted((a, b) => a - b);
   const lastResult = (out: string) => flat(out.slice(out.lastIndexOf('Totales')));
 
-  it.fails('con un solo "Traer" sigue hacia atrás hasta uno anterior al período', async () => {
+  it('con un solo "Traer" sigue hacia atrás hasta uno anterior al período', async () => {
     await seedOpenStart();
     getVoucher.mockImplementation(async (number) => fromArca(number, number < 95 ? '20261030' : '20261102'));
 
@@ -683,17 +689,17 @@ describe('traer de ARCA: el principio del período sin ninguno anterior', () => 
     expect(lastResult(screen.out)).not.toContain('Pueden faltar');
   });
 
-  it.fails('para en uno que ARCA no tiene', async () => {
+  it('para en uno que ARCA no tiene', async () => {
     await seedOpenStart();
     getVoucher.mockImplementation(async (number) => (number < 99 ? undefined : fromArca(number, '20261102')));
 
     const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
 
     expect(askedNumbers()).toEqual([97, 98, 99, 100]);
-    expect(flat(screen.out)).toContain('ARCA no tiene: Facturas A 97 a 98 del pv 3');
+    expect(flat(screen.out)).toContain('ARCA no tiene: facturas A 97 a 98 del pv 3');
   });
 
-  it.fails('para en el número 1', async () => {
+  it('para en el número 1', async () => {
     await seedOpenStart(3);
     getVoucher.mockImplementation(async (number) => fromArca(number, '20261102'));
 
@@ -703,7 +709,7 @@ describe('traer de ARCA: el principio del período sin ninguno anterior', () => 
     expect(lastResult(screen.out)).not.toContain('Pueden faltar');
   });
 
-  it.fails('a los 50 frena y pregunta si seguir', async () => {
+  it('a los 50 frena y pregunta si seguir', async () => {
     await seedOpenStart(201);
     getVoucher.mockImplementation(async (number) => fromArca(number, number < 121 ? '20261030' : '20261102'));
 
@@ -721,7 +727,7 @@ describe('traer de ARCA: el principio del período sin ninguno anterior', () => 
     expect(lastResult(screen.out)).not.toContain('Pueden faltar');
   });
 
-  it.fails('en la E sigue hasta uno que ya no puede cruzar el período', async () => {
+  it('en la E sigue hasta uno que ya no puede cruzar el período', async () => {
     const facturaE = (numero: number, fecha: string) => exportVoucher({ fecha, numero, puntoVenta: 4, tipo: 19 });
 
     await seed([
@@ -746,7 +752,7 @@ describe('traer de ARCA: el final del período', () => {
   const seedOpenEnd = () =>
     seed([...facturasA(101), ...neighbors({ desde: 101, hasta: 101, puntoVenta: 3, tipo: 1 }, 'siguiente')]);
 
-  it.fails('pide en orden y para en el primero de una fecha posterior', async () => {
+  it('pide en orden y para en el primero de una fecha posterior', async () => {
     await seedOpenEnd();
     getLastNumber.mockResolvedValue(130);
     getVoucher.mockImplementation(async (number) => fromArca(number, number > 104 ? '20261202' : '20261120'));
@@ -762,12 +768,7 @@ describe('traer de ARCA: el final del período', () => {
 describe('traer de ARCA: lo que no se pudo guardar', () => {
   const series = { desde: 101, hasta: 110, puntoVenta: 3, tipo: 1 };
   const seedGap = () => seed([...facturasA(101, 102, 111), ...neighbors({ ...series, hasta: 111 })]);
-  const databases = () =>
-    (readdirSync(dataDirectory(), { recursive: true }) as string[])
-      .filter((file) => /comprobantes[^/\\]*\.db$/.test(file))
-      .map((file) => join(dataDirectory(), file));
-
-  it.fails('con la base que no se puede leer, no pregunta nada a ARCA y dice que no se guardó', async () => {
+  it('con la base que no se puede leer, no pregunta nada a ARCA y dice que no se guardó', async () => {
     await seedGap();
     getVoucher.mockImplementation(async (number) => fromArca(number));
     afterAnswer = (answer) => {
@@ -786,7 +787,7 @@ describe('traer de ARCA: lo que no se pudo guardar', () => {
     expect(flat(screen.out)).toContain('No se pidió nada a ARCA ni se guardó nada');
   });
 
-  it.fails('avisa cuáles no guarda por no tener CAE y que van a seguir figurando', async () => {
+  it('avisa cuáles no guarda por no tener CAE y que van a seguir figurando', async () => {
     await seed([...facturasA(101, 102, 105), ...neighbors({ ...series, hasta: 105 })]);
     getVoucher.mockImplementation(async (number) => ({
       ...fromArca(number),
@@ -796,31 +797,28 @@ describe('traer de ARCA: lo que no se pudo guardar', () => {
     const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
 
     expect(flat(screen.out)).toContain('ARCLI no los guarda');
-    expect(flat(screen.out)).toContain('Facturas A 103 a 104 del pv 3');
+    expect(flat(screen.out)).toContain('facturas A 103 a 104 del pv 3');
     expect(flat(screen.out)).toContain('van a seguir figurando');
   });
 
-  it.fails(
-    'con ARCA caída a la mitad, el error va debajo del resultado nuevo y dice cuántos se guardaron',
-    async () => {
-      await seedGap();
-      getVoucher.mockImplementation(async (number) => {
-        if (number > 106) {
-          throw new Error('ARCA se cayó');
-        }
+  it('con ARCA caída a la mitad, el error va debajo del resultado nuevo y dice cuántos se guardaron', async () => {
+    await seedGap();
+    getVoucher.mockImplementation(async (number) => {
+      if (number > 106) {
+        throw new Error('ARCA se cayó');
+      }
 
-        return fromArca(number);
-      });
+      return fromArca(number);
+    });
 
-      const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
+    const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
 
-      expect(screen.error).toBeUndefined();
-      expect(screen.out.indexOf('ARCA se cayó')).toBeGreaterThan(screen.out.lastIndexOf('Totales'));
-      expect(flat(screen.out)).toContain('se llegaron a guardar 4 comprobantes');
-    },
-  );
+    expect(screen.error).toBeUndefined();
+    expect(screen.out.indexOf('ARCA se cayó')).toBeGreaterThan(screen.out.lastIndexOf('Totales'));
+    expect(flat(screen.out)).toContain('se llegaron a guardar 4 comprobantes');
+  });
 
-  it.fails('si falla WSFEX, sigue con los de WSFEv1', async () => {
+  it('si falla WSFEX, sigue con los de WSFEv1', async () => {
     const facturaE = (numero: number, fecha: string) => exportVoucher({ fecha, numero, puntoVenta: 1, tipo: 19 });
 
     await seed([
@@ -837,7 +835,45 @@ describe('traer de ARCA: lo que no se pudo guardar', () => {
 
     expect(getVoucher).toHaveBeenCalledWith(102, 3, 1);
     expect(flat(screen.out)).toContain('WSFEX no contesta');
-    expect(flat(screen.out)).toContain('se llegaron a guardar 1 comprobante');
+    expect(flat(screen.out)).toContain('se llegó a guardar 1 comprobante');
+  });
+});
+
+describe('traer de ARCA: cuando no se puede', () => {
+  it('si ARCA no contesta cuál es el último, lo dice debajo y el resultado queda', async () => {
+    await seed([...facturasA(101), ...neighbors({ desde: 101, hasta: 101, puntoVenta: 3, tipo: 1 }, 'siguiente')]);
+    getLastNumber.mockRejectedValue(new Error('ARCA no contesta'));
+
+    const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
+
+    expect(screen.error).toBeUndefined();
+    expect(screen.out.indexOf('ARCA no contesta')).toBeGreaterThan(screen.out.lastIndexOf('Totales'));
+    expect(flat(screen.out)).toContain('no se llegó a guardar ninguno');
+    expect(getVoucher).not.toHaveBeenCalled();
+  });
+
+  it('si al volver a leer la base ya no se puede, queda el resultado que estaba', async () => {
+    await seedSample();
+    afterAnswer = (answer) => {
+      if (answer === 'filtrar') {
+        for (const file of databases()) {
+          writeFileSync(file, 'esto no es una base');
+        }
+      }
+    };
+
+    const screen = await assistant([
+      ...month,
+      [NEXT, 'Filtrar'],
+      [FILTER, 'Tipo'],
+      [KIND, 'Factura A'],
+      [NEXT, BACK],
+      [MENU, BACK],
+    ]);
+
+    expect(screen.error).toBeUndefined();
+    expect(script.remaining()).toBe(0);
+    expect(equivalentArgs(screen.out)).toEqual(['--periodo', 'mes']);
   });
 });
 
@@ -856,7 +892,7 @@ describe('las esperas', () => {
     expect(spinnerTexts()).toContain('Trayendo de ARCA: 2 de 2...');
   });
 
-  it.fails('con la base tomada al traer, el spinner lo dice', async () => {
+  it('con la base tomada al traer, el spinner lo dice', async () => {
     await seed([...facturasA(101, 102, 105), ...neighbors({ desde: 101, hasta: 105, puntoVenta: 3, tipo: 1 })]);
     getVoucher.mockImplementation(async (number) => fromArca(number));
     afterAnswer = (answer) => {
@@ -878,7 +914,7 @@ describe('las esperas', () => {
     expect(fetching).toContain(LOCAL_RECORDS_BUSY_TEXT);
   });
 
-  it.fails('con la base de clientes tomada, el spinner lo dice', async () => {
+  it('con la base de clientes tomada, el spinner lo dice', async () => {
     await seedSample();
     afterAnswer = (answer) => {
       if (answer === 'filtrar') {
@@ -896,7 +932,7 @@ describe('las esperas', () => {
 describe('la pantalla', () => {
   const series = { desde: 101, hasta: 105, puntoVenta: 3, tipo: 1 };
 
-  it.fails('Esc en "Cambiar el período" vuelve al resultado que estaba, con sus filtros', async () => {
+  it('Esc en "Cambiar el período" vuelve al resultado que estaba, con sus filtros', async () => {
     await seedSample();
 
     const screen = await assistant([
@@ -916,21 +952,21 @@ describe('la pantalla', () => {
     expect(equivalentArgs(screen.out)).toEqual(['fa', '--periodo', 'anio']);
   });
 
-  it.fails('el aviso de faltantes no manda a escribir comandos', async () => {
+  it('el aviso de faltantes no manda a escribir comandos', async () => {
     await seed([...facturasA(101, 102, 105), ...neighbors(series)]);
 
     const screen = await assistant([...NOVEMBER, ...leave]);
     const text = flat(screen.out);
 
     expect(text).toContain('Pueden faltar');
-    expect(text).toContain('Facturas A 103 a 104 del pv 3');
+    expect(text).toContain('facturas A 103 a 104 del pv 3');
     expect(text).toContain('Se traen con "Traer de ARCA los que faltan"');
     expect(text).not.toContain('arcli ultimos');
     expect(text).not.toMatch(/arcli consultar fa 10/);
     expect(await command('--periodo', '11/2026')).toContain('arcli ultimos');
   });
 
-  it.fails('el filtro de tipo se encuentra por el atajo y el JSON dice para qué es', async () => {
+  it('el filtro de tipo se encuentra por el atajo y el JSON dice para qué es', async () => {
     await seedSample();
     await assistant([
       ...month,
@@ -953,7 +989,7 @@ describe('la pantalla', () => {
     expect(onlyChoices(formats?.[1] as never).at(-1)?.description).toBe('Para usar en otro programa');
   });
 
-  it.fails('para reemplazar un archivo, el panel de atención con su título', async () => {
+  it('para reemplazar un archivo, el panel de atención con su título', async () => {
     await seedSample();
     writeFileSync(join(outFolder(), 'comprobantes-2026-12-01-a-2026-12-31.csv'), 'no me pises');
 
@@ -966,7 +1002,7 @@ describe('la pantalla', () => {
       ...leave,
     ]);
 
-    expect(flat(screen.out)).toContain('Reemplazar archivo');
+    expect(flat(screen.out)).toContain('REEMPLAZAR ARCHIVO');
   });
 
   it('si no se puede escribir el archivo, lo dice y el resultado sigue a mano', async () => {
@@ -984,13 +1020,20 @@ describe('la pantalla', () => {
     expect(equivalentArgs(screen.out)).toEqual(['--periodo', 'mes']);
   });
 
-  it.fails.each([
+  it.each([
     ['linux', `'o'\\''brien y hnos'`, `mis exportados de 'Lucas'`],
     ['win32', `'o''brien y hnos'`, `mis exportados de 'Lucas'`],
   ] as const)(
     'en %s, el alias y la carpeta con espacios y comillas van entre comillas',
     async (platform, alias, dir) => {
-      await seedSample();
+      await seed([
+        voucher({
+          fecha: '2026-11-02',
+          numero: 101,
+          receptorNumeroDocumento: '30712222227',
+          receptorTipoDocumento: 80,
+        }),
+      ]);
       await seedClient({
         alias: "o'brien y hnos",
         ivaCondition: 'responsable-inscripto',
@@ -1007,7 +1050,7 @@ describe('la pantalla', () => {
 
       try {
         const screen = await assistant([
-          ...month,
+          ...NOVEMBER,
           [NEXT, 'Filtrar'],
           [FILTER, 'Cliente'],
           [CLIENT, "O'Brien"],
@@ -1016,7 +1059,7 @@ describe('la pantalla', () => {
           [FOLDER, folder],
           ...leave,
         ]);
-        const file = join(folder, 'comprobantes-2026-12-01-a-2026-12-31.csv');
+        const file = join(folder, 'comprobantes-2026-11-01-a-2026-11-30.csv');
         const quoted = quoteShellArgument(file, platform);
 
         expect(screen.error).toBeUndefined();

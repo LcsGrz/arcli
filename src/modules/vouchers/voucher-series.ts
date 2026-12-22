@@ -86,6 +86,8 @@ export interface SeriesEdge extends VoucherSeries {
   readonly desde: number;
   /** `null`: no se sabe cuál es el último. */
   readonly hasta: number | null;
+  /** No hay ninguno anterior guardado: puede faltar más de uno hacia atrás. */
+  readonly haciaAtras?: true;
   /** `inicio`: puede haber antes del primero; `fin`: después del último; `mes`: no hay del período y no se sabe. */
   readonly lado: 'fin' | 'inicio' | 'mes';
 }
@@ -433,6 +435,7 @@ export function exportEdgesOf(
       // Con un anterior guardado, faltan todos los del medio; sin uno, solo se sabe de este.
       desde: before === 0 ? hasta : before + 1,
       hasta,
+      ...(before === 0 ? { haciaAtras: true as const } : {}),
       lado: hasMonth ? 'inicio' : 'mes',
     });
   }

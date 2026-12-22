@@ -32,6 +32,8 @@ export interface MissingVouchers extends VoucherSeries {
   readonly desde: number;
   /** `null`: no se sabe si hay más ni hasta cuál. */
   readonly hasta: number | null;
+  /** No hay ninguno anterior guardado: puede faltar más de uno hacia atrás. No sale en `--json`. */
+  readonly haciaAtras?: true;
 }
 
 export interface PeriodNumbering {
@@ -80,13 +82,20 @@ export function checkPeriodNumbering(input: VoucherSeriesInput, today: string): 
   const reach = exportReach(input.periodo);
   const series = collectSeries(input);
   const faltantes = series
-    .flatMap((facts) => [
+    .flatMap((facts): MissingVouchers[] => [
       ...gapsOf(facts),
       ...(facts.isExport
         ? exportEdgesOf(facts, reach, { asksForLast: !open, isTrusted }).map((edge) => withRangeCommand(facts, edge))
         : [...startOf(facts), ...endOf(facts, open, isTrusted)]),
     ])
-    .map(({ comando, desde, hasta, puntoVenta, tipo }) => ({ comando, desde, hasta, puntoVenta, tipo }))
+    .map(({ comando, desde, haciaAtras, hasta, puntoVenta, tipo }) => ({
+      comando,
+      desde,
+      hasta,
+      puntoVenta,
+      tipo,
+      ...(haciaAtras ? { haciaAtras } : {}),
+    }))
     .toSorted((left, right) => bySeries(left, right) || left.desde - right.desde);
 
   return { completo: series.length > 0 && faltantes.length === 0 && isDeadlineOver(input.periodo, today), faltantes };
@@ -113,10 +122,12 @@ function startOf(facts: SeriesFacts): MissingVouchers[] {
   }
 
   // Uno mayor es de una numeración que volvió a empezar (una homologación reiniciada).
-  const desde = previous !== undefined && previous < first ? previous + 1 : first - 1;
+  const known = previous !== undefined && previous < first;
+  const desde = known ? previous + 1 : first - 1;
   const hasta = first - 1;
+  const missing = { comando: gapCommand(facts, desde, hasta), desde, hasta, puntoVenta, tipo };
 
-  return [{ comando: gapCommand(facts, desde, hasta), desde, hasta, puntoVenta, tipo }];
+  return [known ? missing : { ...missing, haciaAtras: true }];
 }
 
 /**
@@ -137,7 +148,7 @@ function endOf(facts: SeriesFacts, open: boolean, isTrusted: (lastNumber: LastNu
 
     // Sin nada guardado hasta el período, el más cercano: el anterior al primero de después.
     return known === 0
-      ? [oneMissing(series, next - 1)]
+      ? [{ ...oneMissing(series, next - 1), haciaAtras: true }]
       : [{ ...series, comando: gapCommand(facts, known + 1, next - 1), desde: known + 1, hasta: next - 1 }];
   }
 

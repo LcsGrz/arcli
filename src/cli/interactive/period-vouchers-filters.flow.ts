@@ -2,6 +2,7 @@ import { parseCuit } from '../../lib/identity/cuit';
 import { parseDni } from '../../lib/identity/dni';
 import { parseClientRef } from '../../modules/clients/client-rules';
 import type { StoredClient } from '../../modules/clients/client-store';
+import { voucherKindKeywords } from '../../modules/interactive/choices';
 import { validatePointOfSale } from '../../modules/interactive/validators';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { type ClientFilter, resolveClientFilter } from '../../modules/period-vouchers/period-vouchers.client';
@@ -23,7 +24,11 @@ async function askKind(current: number | undefined): Promise<Back | { readonly t
     '¿Qué comprobantes?',
     [
       { name: 'Todos', value: 'todos' },
-      ...HISTORY_VOUCHER_KINDS.map(({ kind }) => ({ name: kind.displayName, value: kind.arcaType })),
+      ...HISTORY_VOUCHER_KINDS.map(({ kind }) => ({
+        keywords: voucherKindKeywords(kind),
+        name: kind.displayName,
+        value: kind.arcaType,
+      })),
     ],
     current ?? 'todos',
     undefined,
@@ -56,9 +61,11 @@ async function askSalesPoint(
   return answer === BACK ? BACK : { puntoVenta: answer };
 }
 
-async function listClients({ clients }: PeriodContext): Promise<readonly StoredClient[]> {
+const READING_CLIENTS = 'Leyendo los clientes guardados...';
+
+async function listClients({ clients, reading }: PeriodContext): Promise<readonly StoredClient[]> {
   try {
-    return await clients.list();
+    return await reading(READING_CLIENTS, () => clients.list());
   } catch (error) {
     if (!isUnreadableClients(error)) {
       throw error;
@@ -109,7 +116,7 @@ async function askClient(
     return { cliente: { alias, id, nombre, numeroDocumento } };
   }
 
-  return { cliente: await resolveClientFilter(answer, context.clients.find) };
+  return { cliente: await context.reading(READING_CLIENTS, () => resolveClientFilter(answer, context.clients.find)) };
 }
 
 type FilterField = 'cliente' | 'puntoVenta' | 'tipo';

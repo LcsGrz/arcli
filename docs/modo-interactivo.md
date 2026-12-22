@@ -361,16 +361,27 @@ Lo que el CLI consulta con `ultimos`, `consultar`, `comprobantes`, `padron`, `co
 
 ### Comprobantes de un período
 
-Lo mismo que `arcli comprobantes` ([Consultas](consultas.md#comprobantes-de-un-período)), de lo guardado en esta computadora. Pregunta **¿De qué período?**: Hoy, Ayer, Esta semana, Este mes (marcado), Mes anterior, Este año, Otro mes o Entre dos fechas. Las fechas y el mes se validan al escribirlos. Enseguida muestra la tabla, los totales y los avisos del comando, con su comando equivalente (**c** lo copia).
+Lo mismo que `arcli comprobantes` ([Consultas](consultas.md#comprobantes-de-un-período)), de lo guardado en esta computadora. Pregunta **¿De qué período?**: Hoy, Ayer, Esta semana, Este mes (marcado), Mes anterior, Este año, Otro mes o Entre dos fechas. Las fechas y el mes se validan al escribirlos. Enseguida muestra la tabla, los totales y los avisos, con su comando equivalente (**c** lo copia). A diferencia del comando, los avisos no mandan a escribir nada: los números que faltan se traen desde acá.
 
 En **¿Y ahora?** podés:
 
-- **Filtrar** por tipo, punto de venta (uno con comprobantes en el período, o escrito) y cliente (guardado, o su CUIT, CUIL o DNI). Se combinan, y **Todos** saca cada uno.
+- **Filtrar** por tipo (también por su atajo, como `fce b`), punto de venta (uno con comprobantes en el período, o escrito) y cliente (guardado, o su CUIT, CUIL o DNI). Se combinan, y **Todos** saca cada uno.
 - **Exportar** a CSV o JSON en la carpeta que digas, como `comprobantes-2026-11-01-a-2026-11-30.csv`. Si ya existe, pregunta antes de reemplazarlo.
-- **Traer de ARCA los que faltan**, solo si pueden faltar números. Dice cuántos va a pedir (si no sabe hasta cuál, primero le pregunta a ARCA el último), con más de 50 pregunta antes, muestra cuántos van y al terminar vuelve a mostrar el período. Se guarda de a pocos: con `Ctrl+C` queda lo ya guardado. Uno que ARCA no tiene no frena a los demás, y uno que resulta ser de otro período se guarda y no suma en este.
-- **Cambiar el período**, conservando los filtros.
+- **Traer de ARCA los que faltan**, solo si pueden faltar números ([abajo](#traer-de-arca-los-que-faltan)).
+- **Cambiar el período**, conservando los filtros. **Esc** ahí vuelve al resultado que estaba.
 
 **Esc** vuelve un paso, y en **¿Y ahora?**, a Consultas. Sin nada guardado en el período, lo explica y ofrece cambiarlo. No emite nada.
+
+#### Traer de ARCA los que faltan
+
+Dice cuántos va a pedir (si no sabe hasta cuál, primero le pregunta a ARCA el último), con más de 50 pregunta antes, muestra cuántos van y al terminar vuelve a mostrar el período, con lo que no salió debajo. Uno que resulta ser de otro período se guarda y no suma en este.
+
+- **Al principio del período**, sin ninguno anterior guardado, no se sabe cuántos faltan: sigue hacia atrás hasta uno de una fecha anterior al período (en la E, hasta uno de al menos 10 días antes), el número 1 o uno que ARCA no tiene. Cada 50 pregunta si seguir.
+- **Al final del período**, en A, B, C, FCE y recibos pide en orden y para en el primero de una fecha posterior. En la E no, porque ahí las fechas pueden bajar.
+- **Se guarda de a pocos**: con `Ctrl+C` queda lo ya guardado.
+- **Si ARCA no contesta**, muestra el error y cuántos se llegaron a guardar. Si falla la exportación (WSFEX) o la facturación local, sigue con la otra.
+- **Si la base de esta computadora no se puede usar**, frena sin pedirle nada más a ARCA y lo dice.
+- **Los que no tienen CAE** (autorizados con CAEA), o sin el tipo de autorización, no se guardan: avisa cuáles son, y van a seguir figurando como faltantes. Uno que ARCA no tiene no frena a los demás.
 
 ### Libro IVA
 
