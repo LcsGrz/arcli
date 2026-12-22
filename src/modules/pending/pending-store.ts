@@ -57,7 +57,7 @@ export interface PendingFindingInput {
  * El hallazgo guardado, con el número que se consultó (el que se perdió, si era de otro) o, en uno que ya se repitió, el
  * de la otra venta.
  */
-export interface PendingFinding extends PendingFindingInput {
+interface PendingFinding extends PendingFindingInput {
   readonly numero: number;
 }
 

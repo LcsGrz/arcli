@@ -94,6 +94,8 @@ Después muestra la vista previa (la misma de `--previsualizar`), el comando equ
 
 **Si ARCA no contesta antes de mandarlo,** después del error pregunta **¿Lo dejamos pendiente?**: con "Sí" queda guardado en esta computadora con sus datos ([pendientes](cli-reference.md#dejar-pendiente-lo-que-no-se-llegó-a-mandar)) y volvés al menú. Cuando ARCA conteste lo emitís con el comando `arcli pendientes reintentar`. En "Cargar un archivo" pregunta una vez por los que faltan.
 
+**Si una venta igual ya está emitida,** no se manda nada. Pasa cuando una emisión quedó sin confirmar y la cargás de nuevo: al confirmar, ARCLI consulta esa en ARCA y, si salió, muestra su número y su CAE y pregunta **¿Es otra venta?**. Con "No, ya está emitida" (la marcada; también Esc y Ctrl+C) volvés al menú; con "Sí, emitir otra" se emite. En "Cargar un archivo" pregunta una vez por todas ([detalle](input-output.md#una-venta-igual-que-ya-está-emitida)).
+
 **Copiar el comando equivalente.** Con el comando equivalente en pantalla, la tecla **c** en "¿Emitimos?" lo pone en el portapapeles (la ayuda de teclas dice **c** copiar el comando) y, debajo de las opciones, avisa `✓ Comando copiado.`; la pregunta sigue abierta. Usa la herramienta del sistema: `pbcopy` en macOS, `clip.exe` en Windows y `wl-copy`, `xclip` o `xsel` en Linux. Si no se pudo, dice `No se pudo copiar: seleccioná el comando de arriba y copialo a mano.` y el comando sigue arriba. Con `asistente.comandoEquivalente` en no, no hay comando ni tecla.
 
 ### Un cliente guardado
