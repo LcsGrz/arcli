@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { withFilePath } from '../../lib/files/file-error';
+import { imageType } from '../../lib/files/image-type';
 import { shortenPath } from '../../lib/paths/mask-path';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
@@ -23,24 +24,21 @@ import type { PdfRenderer } from './pdf-renderer';
 
 const TESTING_FOOTER = 'COMPROBANTE DE PRUEBA - SIN VALIDEZ FISCAL';
 
-/** El principio de un PNG y de un JPEG: `@arcli/pdf` mira el contenido, no la extensión. */
-const IMAGE_SIGNATURES = [Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from([0xff, 0xd8])] as const;
-
 function readLogoAsDataUrl(path: string | undefined): string | undefined {
   if (!path) {
     return undefined;
   }
 
   const image = withFilePath(path, () => readFileSync(path));
-  const type = IMAGE_SIGNATURES.findIndex((signature) => image.subarray(0, signature.length).equals(signature));
+  const type = imageType(image);
 
-  if (type === -1) {
+  if (!type) {
     throw new PdfError('PDF_GENERATION_ERROR', `El logo (${shortenPath(path)}) no es una imagen PNG o JPG.`, {
       suggestion: 'Exportalo de nuevo como PNG o JPG y elegilo con `arcli config establecer emisor.logo <ruta>`.',
     });
   }
 
-  return `data:image/${type === 0 ? 'png' : 'jpeg'};base64,${image.toString('base64')}`;
+  return `data:image/${type};base64,${image.toString('base64')}`;
 }
 
 /**

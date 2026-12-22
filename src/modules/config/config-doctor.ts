@@ -1,11 +1,13 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { errorText } from '../../lib/files/file-error';
+import { imageType } from '../../lib/files/image-type';
 import type { LocalFiles } from '../../lib/files/local-files';
 import { formatBytes } from '../../lib/numbers/format-bytes';
+import { shortenPath } from '../../lib/paths/mask-path';
 import { readCertificateExpiry } from '../../lib/security/certificate';
 import { readPemFile } from '../../lib/security/pem';
 import { privateKeyPermissionWarning } from '../../lib/security/private-key-permissions';
-import { describeOldPdfPlugin } from '../pdf/old-pdf-plugin';
+import { BROWSER_KEY_NOTICE, describeOldPdfPlugin } from '../pdf/old-pdf-plugin';
 import { listMissingIssuerKeys } from '../pdf/pdf-issuer';
 
 import { describeBankAccounts, listBankAccounts } from './bank-accounts';
@@ -140,7 +142,25 @@ function buildPrivateKeyPermissionChecks(
   return checks;
 }
 
-/** `files` lee los certificados configurados, para el vencimiento; `oldPdfPluginBytes`, si quedó el plugin de antes. */
+/** Por qué el PDF va a fallar por el logo: ya no está, no se puede leer o no es la imagen que dice su nombre. */
+function describeLogoProblem(path: string, files: LocalFiles): string | undefined {
+  const fix =
+    'Hasta que lo cambies, los PDF no salen. Elegí otro con `arcli config establecer emisor.logo <ruta>`, o sacalo con `arcli config eliminar emisor.logo`.';
+
+  if (!files.exists(path)) {
+    return `No se encontró el logo (${shortenPath(path)}). ${fix}`;
+  }
+
+  try {
+    return imageType(files.readBytes(path))
+      ? undefined
+      : `El logo (${shortenPath(path)}) no es una imagen PNG o JPG. ${fix}`;
+  } catch {
+    return `No se pudo leer el logo (${shortenPath(path)}). ${fix}`;
+  }
+}
+
+/** `files` lee el logo y los certificados configurados, para el vencimiento; `oldPdfPluginBytes`, si quedó el plugin de antes. */
 export function buildConfigDoctorReport(
   config: ArcliConfig,
   now: Date,
@@ -337,7 +357,13 @@ export function buildConfigDoctorReport(
     });
   }
 
-  // Es un consejo, no un aviso: no impide nada, y un `warning` dejaria `ok` en false.
+  const logoProblem = config.emisor.logo && describeLogoProblem(config.emisor.logo, files);
+
+  if (logoProblem) {
+    checks.push({ category: 'warning', detail: logoProblem, label: 'Logo', section: 'pdf' });
+  }
+
+  // Estos dos son un consejo, no un aviso: no impiden nada, y un `warning` dejaria `ok` en false.
   if (oldPdfPluginBytes !== undefined) {
     checks.push({
       category: 'ok',
@@ -346,6 +372,10 @@ export function buildConfigDoctorReport(
       section: 'pdf',
       value: formatBytes(oldPdfPluginBytes),
     });
+  }
+
+  if (config.pdfNavegador) {
+    checks.push({ category: 'ok', detail: BROWSER_KEY_NOTICE, label: 'Navegador del PDF', section: 'pdf' });
   }
 
   for (const runtimeCheck of runtimeChecks) {

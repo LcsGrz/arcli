@@ -35,6 +35,17 @@ describe('estado de los PDF', () => {
   });
 });
 
+describe('estado de los PDF con `pdfNavegador` guardada', () => {
+  it('dice que no se usa y cómo sacarla, en el texto y en el JSON', () => {
+    const status = { browserKey: true, oldPlugin: { path: '/plugins/pdf' }, version: '0.1.0' };
+
+    expect(serializePdfStatus(status).avisos).toEqual([
+      expect.stringContaining('`arcli config eliminar pdfNavegador`'),
+    ]);
+    expect(flat(formatPdfStatusAsText(status))).toContain('pdfNavegador');
+  });
+});
+
 describe('formatPdfOutcomeAsText', () => {
   it('un PDF guardado, con lo que no pudo dibujar', () => {
     const missingCharacters = { itemCount: 1, texts: [{ characters: ['王'], field: 'receptor.razonSocial' }] };

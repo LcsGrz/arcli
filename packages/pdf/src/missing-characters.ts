@@ -8,6 +8,9 @@ interface OpenFont {
   readonly font: { hasGlyphForCodePoint(codePoint: number): boolean };
 }
 
+/** Los saltos de renglón y lo que no se ve, como el selector que sigue a ™ en `™️`: no dejan un recuadro. */
+const UNDRAWN = /[\n\r\p{Default_Ignorable_Code_Point}]/u;
+
 const CHARACTERS = new Intl.Segmenter('es', { granularity: 'grapheme' });
 
 /** Cada texto de los datos con su camino: `receptor.razonSocial`, `items.0.descripcion`. */
@@ -41,12 +44,9 @@ export function findMissingCharacters(
     (source) => (doc.font(source) as unknown as { readonly _font: OpenFont })._font.font,
   );
   const isMissing = (character: string) =>
-    [...character].some((point) => {
-      // Un salto de renglón se dibuja como tal, no como un carácter.
-      return (
-        point !== '\n' && point !== '\r' && !fonts.every((font) => font.hasGlyphForCodePoint(point.codePointAt(0) ?? 0))
-      );
-    });
+    [...character].some(
+      (point) => !UNDRAWN.test(point) && !fonts.every((font) => font.hasGlyphForCodePoint(point.codePointAt(0) ?? 0)),
+    );
 
   return texts.flatMap(([field, text]) => {
     const characters = [...CHARACTERS.segment(text)].map(({ segment }) => segment).filter(isMissing);

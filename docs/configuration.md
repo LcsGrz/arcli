@@ -285,7 +285,8 @@ arcli config revisar --json
 - el vencimiento de los certificados de los dos entornos
 - la validación real (CUIT, certificado y clave legibles) del entorno por defecto y de cualquier otro que tenga `cert` o `key` configurados
 - los permisos de las claves privadas (`key.*` y `exportacion.key.*`): en macOS y Linux, un aviso por cada una que pueden leer otros usuarios, con el `chmod 600` exacto. Con los permisos bien, o en Windows, no suma chequeos
-- si quedó el plugin de PDF de una versión anterior, que ARCLI ya no usa: cuánto ocupa y que se borra con `arcli pdf desinstalar`. Es solo informativo.
+- si quedó el plugin de PDF de una versión anterior, que ARCLI ya no usa: cuánto ocupa y que se borra con `arcli pdf desinstalar`. Es solo informativo, igual que si quedó guardada `pdfNavegador`, que ya no se usa
+- el logo (`emisor.logo`): un aviso si el archivo no está, no se puede leer o no es una imagen PNG o JPG de verdad, porque con ese logo los PDF no salen
 
 No recibe `--testing` ni `--produccion`: revisa los dos entornos de una vez.
 

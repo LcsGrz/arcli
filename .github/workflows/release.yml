@@ -79,21 +79,31 @@ jobs:
       - name: Los paquetes se instalan y andan
         run: node scripts/check-package.mjs paquetes/arcli/*.tgz paquetes/pdf/*.tgz
 
-      # Si esa versión de @arcli/pdf ya está en npm no se vuelve a publicar: tiene que ser el mismo código. Si no,
-      # faltó subirla, y ARCLI saldría con el PDF de antes.
+      # Si esa versión de @arcli/pdf ya está en npm no se vuelve a publicar: tiene que ser el mismo código, con las
+      # mismas dependencias. Si no, faltó subirla, y ARCLI saldría con el PDF de antes. Solo un E404 es "no está": con
+      # otro error de npm (la red, por ejemplo) no se sabe, y frena.
       - name: '@arcli/pdf es una versión nueva, o la misma que está en npm'
         run: |
           version="$(node -p "require('./packages/pdf/package.json').version")"
-          if [ -z "$(npm view "@arcli/pdf@$version" version 2>/dev/null)" ]; then
-            echo "@arcli/pdf $version no está en npm: la publica este release."
-            exit 0
+          if ! salida="$(npm view "@arcli/pdf@$version" version 2>&1)"; then
+            if grep -q E404 <<<"$salida"; then
+              echo "@arcli/pdf $version no está en npm: la publica este release."
+              exit 0
+            fi
+            echo "$salida"
+            echo "::error::No se pudo saber si @arcli/pdf $version está en npm."
+            exit 1
           fi
           mkdir -p "$RUNNER_TEMP/publicado" "$RUNNER_TEMP/nuevo"
           npm pack "@arcli/pdf@$version" --pack-destination "$RUNNER_TEMP"
           tar -xzf "$RUNNER_TEMP"/arcli-pdf-*.tgz -C "$RUNNER_TEMP/publicado"
           tar -xzf paquetes/pdf/*.tgz -C "$RUNNER_TEMP/nuevo"
+          for paquete in publicado nuevo; do
+            jq -S '{dependencies, optionalDependencies, peerDependencies}' \
+              "$RUNNER_TEMP/$paquete/package/package.json" > "$RUNNER_TEMP/$paquete/package/dist/dependencias.json"
+          done
           if ! diff -r "$RUNNER_TEMP/publicado/package/dist" "$RUNNER_TEMP/nuevo/package/dist"; then
-            echo "::error::@arcli/pdf $version ya está en npm con otro código: subí su versión."
+            echo "::error::@arcli/pdf $version ya está en npm con otro código u otras dependencias: subí su versión."
             exit 1
           fi
 
@@ -169,8 +179,12 @@ jobs:
       - name: Publicar @arcli/pdf si su versión no está
         run: |
           version="$(tar -xzOf pdf/*.tgz package/package.json | jq -r .version)"
-          if [ -n "$(npm view "@arcli/pdf@$version" version 2>/dev/null)" ]; then
+          if salida="$(npm view "@arcli/pdf@$version" version 2>&1)"; then
             echo "@arcli/pdf $version ya está en npm."
+          elif ! grep -q E404 <<<"$salida"; then
+            echo "$salida"
+            echo "::error::No se pudo saber si @arcli/pdf $version está en npm."
+            exit 1
           else
             npm publish --provenance ./pdf/*.tgz
           fi

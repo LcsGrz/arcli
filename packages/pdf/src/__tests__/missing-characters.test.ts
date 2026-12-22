@@ -43,6 +43,23 @@ describe('findMissingCharacters', () => {
     ]);
   });
 
+  it.each([
+    ['™️', 'Marca\u2122\ufe0f'],
+    ['U+200B', 'uno\u200bdos'],
+    ['U+FEFF', '\ufeffuno'],
+    ['U+00AD', 'uno\u00addos'],
+    ['U+2060', 'uno\u2060dos'],
+    ['U+200D y selectores sueltos', 'a\u200d\ufe0eb'],
+  ])('lo que no se dibuja no falta: %s', (_name, text) => {
+    expect(findMissingCharacters(withTexts(text, text))).toEqual([]);
+  });
+
+  it('un emoji con selector de variante sigue faltando', () => {
+    expect(findMissingCharacters(withTexts('Torta \u{1f382}\ufe0f'))).toEqual([
+      { characters: ['\u{1f382}\ufe0f'], field: 'receptor.razonSocial' },
+    ]);
+  });
+
   it.each(['Łódź Żółć', 'Жуков', 'Ωμέγα', 'שלום', 'Muñoz & Pérez <“x”> – € 5°', 'Jose\u0301', 'uno\ndos'])(
     'dibuja %s',
     (text) => {

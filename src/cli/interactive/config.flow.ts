@@ -23,7 +23,12 @@ import {
   formatConfigDoctorAsText,
   formatConfigValue,
 } from '../../modules/config/config.presenter';
-import { type ArcliConfig, type ArcliEnvironment, formatEnvironmentLabel } from '../../modules/config/config.schemas';
+import {
+  type ArcliConfig,
+  type ArcliEnvironment,
+  formatEnvironmentLabel,
+  PDF_BROWSER_DEPRECATION_WARNING,
+} from '../../modules/config/config.schemas';
 import { CONFIG_SECTIONS } from '../../modules/config/config.sections';
 import { type ConfigService, validateConfigValue } from '../../modules/config/config.service';
 import { buildConfigDoctorReport } from '../../modules/config/config-doctor';
@@ -41,7 +46,16 @@ import { inspectProductionCredentials } from '../../modules/interactive/producti
 import { BACK, type Back, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { hasOldPdfPlugin, readOldPdfPlugin, removeOldPdfPlugin } from '../../services/pdf/old-pdf-plugin';
-import { attentionPanel, bold, noticePanel, productionBanner, uiSymbol, withIcon, writeTerminalOutput } from '../../ui';
+import {
+  attentionNoticesPanel,
+  attentionPanel,
+  bold,
+  noticePanel,
+  productionBanner,
+  uiSymbol,
+  withIcon,
+  writeTerminalOutput,
+} from '../../ui';
 import { buildRuntimeChecks } from '../commands/config.command';
 import { oldPdfPluginPath, withConfigService } from '../config-service';
 import { ResentSignalError } from '../interruption';
@@ -457,6 +471,10 @@ async function runChangeField(flags: EnvironmentFlags): Promise<void> {
           result === 'sin-cambios' ? 'muted' : 'success',
         ),
       );
+
+      if (field.key === 'pdfNavegador' && result === 'guardado') {
+        writeTerminalOutput(attentionNoticesPanel('Avisos', [PDF_BROWSER_DEPRECATION_WARNING]));
+      }
     }
   }
 }

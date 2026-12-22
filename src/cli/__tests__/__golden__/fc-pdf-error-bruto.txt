@@ -23,7 +23,7 @@ exit: 0
     "error": {
       "codigo": "PDF_GENERATION_ERROR",
       "mensaje": "no se pudo abrir la fuente",
-      "sugerencia": "Después, generalo con `arcli pdf generar fc 42 --pv 3 --testing`."
+      "sugerencia": "Generalo con `arcli pdf generar fc 42 --pv 3 --testing`."
     }
   },
   "solicitud": {

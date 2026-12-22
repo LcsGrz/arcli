@@ -55,7 +55,7 @@ exit: 0
     "error": {
       "codigo": "PDF_GENERATION_ERROR",
       "mensaje": "no se pudo abrir la fuente",
-      "sugerencia": "Después, generalo con `arcli pdf generar fe 8 --pv 4 --testing`."
+      "sugerencia": "Generalo con `arcli pdf generar fe 8 --pv 4 --testing`."
     }
   },
   "previsualizacion": false,

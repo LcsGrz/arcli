@@ -14,14 +14,19 @@ import { registerPdfGenerateCommand } from './pdf-generate.command';
 const INSTALL_NOT_NEEDED = '`arcli pdf instalar` ya no hace falta: ARCLI genera los PDF sin instalar nada.';
 
 const createContext = (command: Command) =>
-  withConfigService((service) => ({
-    json: resolveOutputJson(command, service.getConfig()),
-    path: oldPdfPluginPath(service),
-  }));
+  withConfigService((service) => {
+    const config = service.getConfig();
+
+    return {
+      browserKey: config.pdfNavegador !== undefined,
+      json: resolveOutputJson(command, config),
+      path: oldPdfPluginPath(service),
+    };
+  });
 
 function printStatus(command: Command, notices: readonly string[] = []): void {
-  const { json, path } = createContext(command);
-  const status = { oldPlugin: readOldPdfPlugin(path), version: pdfRendererVersion() };
+  const { browserKey, json, path } = createContext(command);
+  const status = { browserKey, oldPlugin: readOldPdfPlugin(path), version: pdfRendererVersion() };
 
   writeCommandOutput(json, {
     json: () => serializePdfStatus(status, notices),

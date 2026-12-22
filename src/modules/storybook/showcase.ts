@@ -419,12 +419,15 @@ function buildBillingScene(fromApp: readonly string[] = []): string {
 /** Una fecha fija, para que las escenas no cambien con los dias. */
 const SAMPLE_NOW = new Date('2026-03-26T12:00:00-03:00');
 
+function failToRead(path: string): never {
+  throw new Error(`La muestra no lee archivos: ${path}`);
+}
+
 /** Los certificados de la config de muestra no existen: la escena no depende del disco de quien la mira. */
 const SAMPLE_FILES: LocalFiles = {
   exists: () => false,
-  readText: (path) => {
-    throw new Error(`La muestra no lee archivos: ${path}`);
-  },
+  readBytes: failToRead,
+  readText: failToRead,
 };
 
 function buildConfigScene(): string {

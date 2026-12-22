@@ -231,7 +231,7 @@ export class ConfigService {
     return defaultTicketPathFor(this.store.path);
   }
 
-  /** Carpeta donde se instala el plugin de PDF, junto a config.json. */
+  /** Carpeta donde las versiones anteriores instalaban el plugin de PDF, junto a config.json. */
   public getPluginsPath(): string {
     return join(dirname(this.store.path), 'plugins');
   }

@@ -329,6 +329,30 @@ describe('runConfigMenu', () => {
     expect(store.condicionVenta).toBe('Billetera virtual');
   });
 
+  it('al cargar el navegador del PDF avisa que ya no se usa', async () => {
+    script = createScript([]);
+    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+    chooseStepMock
+      .mockImplementationOnce(
+        async (_message, choices) => onlyChoices(choices).find((choice) => /^Navegador/.test(choice.name))?.value,
+      )
+      .mockResolvedValueOnce(BACK);
+    askTextMock.mockResolvedValueOnce('/usr/bin/chrome');
+
+    let printed = '';
+
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      printed += String(chunk);
+      return true;
+    });
+
+    await runConfigMenu();
+
+    expect(store.pdfNavegador).toBe('/usr/bin/chrome');
+    expect(stripAnsi(printed)).toContain('Guardado.');
+    expect(stripAnsi(printed)).toMatch(/"pdfNavegador"\s+está\s+deprecada/);
+  });
+
   it('muestra toda la configuracion', async () => {
     store.cuit = '20333333334';
     vi.mocked(chooseOne).mockResolvedValueOnce('ver').mockResolvedValueOnce('volver');

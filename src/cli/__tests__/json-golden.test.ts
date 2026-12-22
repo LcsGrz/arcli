@@ -3851,7 +3851,7 @@ describe('el PDF en el resultado (REV-49)', () => {
   it.each<[string, string[]]>([
     ['fc-pdf-error-bruto', FC],
     ['fe-pdf-error-bruto', APPROVED_FE],
-  ])('%s: pdf.error con sugerencia null', (name, args) => {
+  ])('%s: pdf.error sin sugerencia propia, con el comando para generarlo', (name, args) => {
     broken();
 
     return golden(name, [...args, ...PDF, '--bruto'], withIssuer());

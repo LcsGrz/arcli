@@ -212,7 +212,7 @@ describe('attachPdfs', () => {
         error: {
           code: 'PDF_GENERATION_ERROR',
           message: 'se cayó',
-          suggestion: 'Después, generalo con `arcli pdf generar fc 125 --pv 3 --produccion`.',
+          suggestion: 'Generalo con `arcli pdf generar fc 125 --pv 3 --produccion`.',
         },
       },
       {

@@ -395,7 +395,7 @@ Para el PDF: `pdf` (`siempre`/`preguntar`/`nunca`), `pdfCarpeta` (por defecto `~
 por CUIT emisor, los de testing en `testing/<CUIT>/`, y nunca se pisa un PDF existente: se suma `-2`, `-3`), `pdfNavegador` (deprecada: se ignora), `condicionVenta` (default de `--condicion-venta`; se omite por comprobante con `--sin-condicion-venta` o JSON `null`), `emisor.razonSocial`, `emisor.domicilio`,
 `emisor.inicioActividades` (fecha con año), `emisor.iibb`, `emisor.condicionIva`, `emisor.logo` (PNG o JPG).
 
-`config revisar` también avisa si un certificado ya venció o vence en menos de 30 días, y si quedó el plugin de PDF de una versión anterior (chequeo "Plugin de PDF", `ok`: cuánto ocupa). Con `--json` devuelve
+`config revisar` también avisa si un certificado ya venció o vence en menos de 30 días, y si quedó el plugin de PDF de una versión anterior (chequeo "Plugin de PDF", `ok`: cuánto ocupa) o la clave `pdfNavegador` ("Navegador del PDF", `ok`), y si el logo no está o no es PNG ni JPG de verdad ("Logo", `warning`). Con `--json` devuelve
 `{ok, chequeos: [{categoria: "ok"|"warning"|"error", etiqueta, detalle}]}`; `ok: false` sale igual con exit code `0`.
 `arcli config --json` devuelve la config con las rutas enmascaradas (`asistente`, `cert`, `key`, `emisor` y `exportacion` como objetos). Si `filasPorLista` tiene valor, también trae `comprobantesPorLista` con el mismo (deprecada) y `deprecado`.
 Además, a menos de 30 días de vencer cualquiera de los certificados configurados (testing o producción, sin importar el entorno

@@ -34,7 +34,7 @@ const CUT = {
   error: {
     codigo: 'PDF_GENERATION_ERROR',
     mensaje: 'Se cortó antes de generar el PDF.',
-    sugerencia: expect.stringMatching(/^Después, generalo con `arcli pdf generar \w+ 4\d --pv 3 --testing`\.$/),
+    sugerencia: expect.stringMatching(/^Generalo con `arcli pdf generar \w+ 4\d --pv 3 --testing`\.$/),
   },
 };
 

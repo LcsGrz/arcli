@@ -9,7 +9,7 @@ import type { ExportPrintedNames } from '../export/export.types';
 import type { IssuedExportPdf } from './issued-export-pdf';
 import type { IssuedPdf, MissingPdfData } from './issued-pdf';
 import { missingCharacterNotices } from './missing-characters';
-import { describeOldPdfPlugin } from './old-pdf-plugin';
+import { BROWSER_KEY_NOTICE, describeOldPdfPlugin } from './old-pdf-plugin';
 import type { PdfOutcome } from './pdf.types';
 
 /** La pregunta del PDF de un comprobante, igual en los comandos y en el asistente. */
@@ -136,19 +136,24 @@ export function describeIssuedExportPdf(
 }
 
 export interface PdfStatusView {
+  /** La config tiene `pdfNavegador`, que ya no se usa. */
+  readonly browserKey?: boolean;
   /** El plugin que instalaban las versiones anteriores: ya no se usa. `bytes`, lo que ocupa si todavía está. */
   readonly oldPlugin: { readonly bytes?: number; readonly path: string };
   /** La versión de `@arcli/pdf`. */
   readonly version: string;
 }
 
-const oldPluginNotices = ({ oldPlugin }: PdfStatusView): string[] =>
-  oldPlugin.bytes === undefined ? [] : [describeOldPdfPlugin(oldPlugin.bytes)];
+/** Lo que quedó de cuando había un plugin y se puede sacar. */
+const leftoverNotices = ({ browserKey, oldPlugin }: PdfStatusView): string[] => [
+  ...(oldPlugin.bytes === undefined ? [] : [describeOldPdfPlugin(oldPlugin.bytes)]),
+  ...(browserKey ? [BROWSER_KEY_NOTICE] : []),
+];
 
 /** Los campos de cuando había un plugin siguen hasta la 3.0: siempre instalado, y sin navegador porque no usa. */
 export function serializePdfStatus(status: PdfStatusView, notices: readonly string[] = []) {
   return {
-    avisos: [...notices, ...oldPluginNotices(status)],
+    avisos: [...notices, ...leftoverNotices(status)],
     instalado: true,
     navegador: null,
     origenNavegador: null,
@@ -163,7 +168,7 @@ export function formatPdfStatusAsText(status: PdfStatusView, notices: readonly s
     ['Estado', 'listo, sin instalar nada'],
     ['Versión', status.version],
   ] as const;
-  const allNotices = [...notices, ...oldPluginNotices(status)];
+  const allNotices = [...notices, ...leftoverNotices(status)];
 
   return [
     sheetPanel('PDF', renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('standard', rows) }), {

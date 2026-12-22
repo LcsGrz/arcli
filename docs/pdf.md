@@ -74,7 +74,7 @@ Eso borra la carpeta `plugins/pdf/`, junto al archivo de configuración, con el 
 Lo que se usaba con el plugin se sigue aceptando hasta la 3.0.0, para no romper scripts:
 
 - `arcli pdf instalar` no descarga nada: dice que ya no hace falta y sale con `0`.
-- La clave `pdfNavegador` no cambia nada, y al guardarla sale un aviso. Para sacarla: `arcli config eliminar pdfNavegador`. La variable `PUPPETEER_EXECUTABLE_PATH` tampoco se usa.
+- La clave `pdfNavegador` no cambia nada, y al guardarla sale un aviso. Si ya la tenías, `arcli pdf` y `arcli config revisar` lo dicen. Para sacarla: `arcli config eliminar pdfNavegador`. La variable `PUPPETEER_EXECUTABLE_PATH` tampoco se usa.
 - Los errores `PDF_PLUGIN_MISSING` y `PDF_PLUGIN_INSTALL_ERROR` ya no salen.
 
 ## Cuándo se genera
@@ -184,7 +184,7 @@ ARCA solo guarda números: no tiene el nombre del emisor, ni el del cliente, ni 
 | `emisor.inicioActividades` | sí          | Fecha con año, por ejemplo `1/03/2020`                                                         |
 | `emisor.iibb`              | no          | Número de Ingresos Brutos, o `Exento`. Si falta, sale "-"                                      |
 | `emisor.condicionIva`      | no          | Por defecto sale de la letra: `A` y `B` → responsable inscripto, `C` → responsable monotributo |
-| `emisor.logo`              | no          | Ruta a una imagen PNG o JPG                                                                    |
+| `emisor.logo`              | no          | Ruta a una imagen PNG o JPG. Se mira el contenido: un WebP llamado `logo.png` no se acepta     |
 
 El CUIT es el de siempre (`cuit`). Si falta algún dato obligatorio, el PDF no se genera y el error `PDF_ISSUER_INCOMPLETE` lista los comandos para completarlos. En el modo interactivo se preguntan y se ofrece guardarlos.
 

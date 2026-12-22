@@ -19,8 +19,13 @@ export function withPdfRetry(
     return outcome;
   }
 
-  const retry = `Después, generalo con \`arcli pdf generar ${shortcut} ${number} --pv ${pointOfSale} --${environment}\`.`;
+  const command = `\`arcli pdf generar ${shortcut} ${number} --pv ${pointOfSale} --${environment}\``;
   const { suggestion } = outcome.error;
 
-  return { error: { ...outcome.error, suggestion: suggestion ? `${suggestion}\n${retry}` : retry } };
+  return {
+    error: {
+      ...outcome.error,
+      suggestion: suggestion ? `${suggestion}\nDespués, generalo con ${command}.` : `Generalo con ${command}.`,
+    },
+  };
 }
