@@ -14,6 +14,7 @@ export {
   createLocalDataHelp,
   createMonotributoHelp,
   createPadronHelp,
+  createPdfGenerateHelp,
   createStorybookHelp,
   createVatBookHelp,
   createVoucherCheckHelp,

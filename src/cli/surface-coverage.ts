@@ -80,6 +80,7 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'estado-arca': { en: ['estado'] },
   'exportar-libro-iva': { en: ['libro-iva'] },
   'generar-pdf': { en: withFlag([...WSFE, ...WSFEX], '--exportar-pdf') },
+  'generar-pdf-emitido': { en: ['pdf generar'] },
   'listar-ultimos': { en: ['ultimos'] },
   'pdf-desinstalar': { en: ['pdf desinstalar'] },
   'pdf-estado': { en: ['pdf', 'pdf estado'] },
@@ -144,6 +145,7 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'exportar-libro-iva': { en: ['Consultas > Libro IVA'] },
   // Se elige en "¿Emitimos?".
   'generar-pdf': { en: EMISSION_SCREENS },
+  'generar-pdf-emitido': { en: ['Consultas > Mis comprobantes'] },
   'listar-ultimos': { en: ['Consultas > Mis comprobantes'] },
   'pdf-desinstalar': { en: ['Configuración > Plugin de PDF'] },
   'pdf-estado': { en: ['Configuración > Plugin de PDF'] },

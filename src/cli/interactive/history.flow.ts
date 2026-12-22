@@ -12,6 +12,7 @@ import { type ExportCountryNames, readExportCountryNames } from '../export-count
 
 import { waitForArca } from './arca-wait';
 import { pickExportVoucher, pickInvoice } from './invoice-picker';
+import { offerIssuedPdf } from './issued-pdf.flow';
 import { requirePointOfSale } from './point-of-sale';
 import { chooseStep } from './prompts';
 import type { InteractiveSession } from './session';
@@ -73,7 +74,7 @@ async function browseExportVouchers(
 
 /**
  * Consultar comprobantes de cualquier tipo, tambien la E: la lista de los ultimos, cargar mas o buscar por numero.
- * Al elegir uno muestra el detalle y vuelve a la lista. Como `ultimos` y `consultar`: lo guardado en esta computadora
+ * Al elegir uno muestra el detalle, ofrece su PDF (salvo en la E) y vuelve a la lista. Como `ultimos` y `consultar`: lo guardado en esta computadora
  * primero, con la leyenda de origenes bajo la lista y el pie "Guardado en esta computadora" en el detalle. Sin punto de
  * venta en la config, despues del tipo se elige de la lista de WSFE o de WSFEX (TUI-38), con todos (tambien los
  * bloqueados y los de baja: sirve para buscar comprobantes viejos); Esc ahi vuelve al tipo.
@@ -125,18 +126,19 @@ async function browseVouchers(
 
   await pickInvoice(session, {
     message: `¿Qué ${formatVoucherLabel(voucherKind)} querés ver?`,
-    onPick: (picked) =>
-      writeTerminalOutput(
-        formatVoucherDetailAsText(
-          {
-            environment: session.runtime.environment,
-            pointOfSale: picked.pointOfSale,
-            voucher: picked.invoice,
-            voucherKind,
-          },
-          { legend: savedLegend(picked.origin) },
-        ),
-      ),
+    onPick: async (picked) => {
+      const detail = {
+        environment: session.runtime.environment,
+        pointOfSale: picked.pointOfSale,
+        service: 'wsfe' as const,
+        voucher: picked.invoice,
+        voucherKind,
+      };
+
+      writeTerminalOutput(formatVoucherDetailAsText(detail, { legend: savedLegend(picked.origin) }));
+      // En la E, todavía no (`assertIssuedPdfSupported`).
+      await offerIssuedPdf(session, detail);
+    },
     pointOfSale,
     showOrigins: true,
     voucherKind,

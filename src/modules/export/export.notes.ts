@@ -1,6 +1,7 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
+import { isPositiveInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { assertRules } from '../../lib/rules/rules';
 import { upperFirst } from '../../lib/text/title-case';
 import { creditNoteOverTotalError, isCreditNoteOverTotal } from '../billing/billing.associated-lookup';
@@ -21,7 +22,7 @@ import {
   getExportVoucherKindByArcaType,
   getExportVoucherKindByShortcut,
 } from './export.kinds';
-import { assertExportPointOfSaleRange } from './export.numbering';
+import { assertExportPointOfSaleRange, EXPORT_ASSOCIATED_POINT_OF_SALE_LABEL } from './export.numbering';
 import type { ExportRule, ExportRuleContext } from './export.rule-types';
 import { isSameExportClient, isSameExportCountry, isSameExportIncoterm } from './export.same';
 import {
@@ -131,19 +132,17 @@ export function resolveExportAssociatedQuery(options: {
     throw missingAssociatedNumberError(kind);
   }
 
-  if (!Number.isInteger(input.number) || input.number < 1) {
-    throw new InputValidationError('El número del comprobante asociado tiene que ser un número entero positivo.');
+  if (!isPositiveInteger(input.number)) {
+    throw new InputValidationError(`El número del comprobante asociado ${POSITIVE_INTEGER_REASON}.`);
   }
 
   const pointOfSale = input.pointOfSale ?? options.pointOfSale;
 
-  if (!Number.isInteger(pointOfSale) || pointOfSale < 1) {
-    throw new InputValidationError(
-      'El punto de venta del comprobante asociado tiene que ser un número entero positivo.',
-    );
+  if (!isPositiveInteger(pointOfSale)) {
+    throw new InputValidationError(`El punto de venta del comprobante asociado ${POSITIVE_INTEGER_REASON}.`);
   }
 
-  assertExportPointOfSaleRange(pointOfSale, 'El punto de venta del comprobante asociado');
+  assertExportPointOfSaleRange(pointOfSale, EXPORT_ASSOCIATED_POINT_OF_SALE_LABEL);
 
   if (isForeignAssociated(input.cuit, emitterCuit)) {
     throw new InputValidationError(

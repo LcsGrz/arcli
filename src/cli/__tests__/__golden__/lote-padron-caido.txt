@@ -10,7 +10,7 @@ exit: 1
     "comprobantes": [
       {
         "codigo": "INPUT_VALIDATION_ERROR",
-        "error": "El monto debe ser mayor a 0.",
+        "error": "El monto \"-5\" no es válido: tiene que ser mayor a 0.",
         "indice": 1,
         "sugerencia": null
       },
@@ -23,7 +23,7 @@ exit: 1
       }
     ]
   },
-  "error": "2 de 2 comprobantes del lote tienen errores. No se emitió ninguno.\n\n#1: El monto debe ser mayor a 0.\n#2: Falta IVA receptor. No se pudo consultar el padrón de ARCA: connect ETIMEDOUT. Usá `--ir <tipo>` o un flag `--ir-*`, o configurá uno por defecto con `arcli config establecer ivaReceptor <tipo>`.",
+  "error": "2 de 2 comprobantes del lote tienen errores. No se emitió ninguno.\n\n#1: El monto \"-5\" no es válido: tiene que ser mayor a 0.\n#2: Falta IVA receptor. No se pudo consultar el padrón de ARCA: connect ETIMEDOUT. Usá `--ir <tipo>` o un flag `--ir-*`, o configurá uno por defecto con `arcli config establecer ivaReceptor <tipo>`.",
   "sugerencia": null
 }
 

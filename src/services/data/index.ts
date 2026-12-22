@@ -18,6 +18,10 @@ export type { DescribeVoucherDatabaseOptions } from './database-description';
 export { openSqliteClientStore } from './sqlite-client-store';
 /** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-clients.ts. */
 export type { SqliteClientStoreOptions } from './sqlite-client-store';
+/** @internal Todavía no lo usa producción: lo conecta la emisión, en el próximo paso de la cola de pendientes. */
+export { openSqlitePendingStore } from './sqlite-pending-store';
+/** @internal Como `openSqlitePendingStore`. */
+export type { SqlitePendingStoreOptions } from './sqlite-pending-store';
 export { openSqliteVoucherRecordStore } from './sqlite-voucher-record-store';
 /** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-records.ts. */
 export type { SqliteVoucherRecordStoreOptions } from './sqlite-voucher-record-store';

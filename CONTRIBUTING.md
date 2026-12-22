@@ -13,7 +13,7 @@ Requiere Node.js 22.22.1 o superior y Bun 1.5. El setup, los scripts y los tests
 ```bash
 git clone https://github.com/LcsGrz/arcli.git
 cd arcli
-bun run install
+bun install
 bun run dev --ayuda
 ```
 
@@ -45,7 +45,7 @@ Actualizá la documentación que describe lo que cambiaste:
 | Si cambia                                    | Revisá                                                                                                 |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | Comandos o flags                             | [referencia del CLI](docs/cli-reference.md), `llms.txt` y `README.md` si sale en sus ejemplos          |
-| Opciones de un comprobante                   | `scripts/docs/comprobantes.ts` y `bun run docs:comprobantes` (escribe `docs/comprobantes/`)               |
+| Opciones de un comprobante                   | `scripts/docs/comprobantes.ts` y `bun run docs:comprobantes` (escribe `docs/comprobantes/`)            |
 | Claves de config o variables de entorno      | [configuración](docs/configuration.md), `llms.txt`                                                     |
 | JSON de entrada o salida, códigos de error   | [entrada y salida](docs/input-output.md), `llms.txt`                                                   |
 | Validaciones                                 | [reglas de validación](docs/validation-rules.md), `llms.txt`                                           |

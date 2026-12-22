@@ -197,7 +197,7 @@ describe('exportItemsStep (NAV-10)', () => {
       [/ítem 1/, { answer: 'Jugo', rejected: [['Jugo | naranja', /"\|"/]] }],
       [/^Cantidad/, { answer: '0,125', rejected: [['0', /mayor a 0/]] }],
       [/^Unidad/, 'litros'],
-      [/^(?:Importe|Precio)/, { answer: '1.000,123456', rejected: [['1,1234567', /formato/]] }],
+      [/^(?:Importe|Precio)/, { answer: '1.000,123456', rejected: [['1,1234567', /hasta 6 decimales/]] }],
       [/ítem 2/, ''],
       [TOTAL, 'Confirmar'],
     ]);
@@ -701,7 +701,7 @@ describe('exportItemsStep (NAV-10)', () => {
 
 /** La cantidad del segundo ítem no tiene valor por defecto: vacía, se rechaza. */
 function rejectingEmpty(answer: string) {
-  return { answer, rejected: [['', /formato/]] as const };
+  return { answer, rejected: [['', /punto para miles/]] as const };
 }
 
 describe('itemsCount', () => {

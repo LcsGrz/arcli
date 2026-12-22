@@ -4,6 +4,7 @@ import type { PadronGateway } from '../padron/padron';
 
 import { exchangeRateWarnings } from './billing.currency';
 import { DUE_DAY_DEPRECATION_WARNING, DUE_DAY_FILE_DEPRECATION_WARNING } from './billing.date-range';
+import { emptyVoucherDateWarning } from './billing.dates';
 import { ignoredHabitualWarnings } from './billing.saved-client';
 import type { BillingCommandInput } from './billing.schemas';
 import type { BillingService } from './billing.service';
@@ -49,7 +50,10 @@ export function withQuotationsOncePerBatch<G extends BillingPreparationGateways>
 
 export interface PreparedBillingInput {
   readonly input: BillingCommandInput;
-  /** Avisos de la entrada: `--dia` deprecado, cotizacion oficial (o que no se pudo comparar) y lo que encontro el padron. */
+  /**
+   * Avisos de la entrada: `--dia` deprecado, la fecha vacia, cotizacion oficial (o que no se pudo comparar) y lo que
+   * encontro el padron.
+   */
   readonly warnings: readonly string[];
 }
 
@@ -80,6 +84,9 @@ export async function prepareBillingInput(
     warnings: [
       ...(resolved.dueDay
         ? [resolved.fromFile?.includes('dueDay') ? DUE_DAY_FILE_DEPRECATION_WARNING : DUE_DAY_DEPRECATION_WARNING]
+        : []),
+      ...(resolved.billingDate === ''
+        ? [emptyVoucherDateWarning(resolved.fromFile?.includes('billingDate') ? 'file' : 'flag', service.today())]
         : []),
       ...ignoredHabitualWarnings(resolved),
       ...exchangeRateWarnings(resolved),

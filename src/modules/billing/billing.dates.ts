@@ -28,6 +28,17 @@ export function resolveBillingDate(input: Pick<Partial<BillingCommandInput>, 'bi
 }
 
 /**
+ * El aviso de la fecha del comprobante escrita pero vacia (`--fecha ""` o su clave del JSON), en A, B, C y E: va la de
+ * hoy (`today`, yyyymmdd), como sin escribirla, hasta la 3.0.0.
+ */
+export function emptyVoucherDateWarning(source: 'file' | 'flag', today: string): string {
+  const [where, remove] =
+    source === 'file' ? ['"fechaComprobante" del JSON de `--cargar`', 'la clave'] : ['`--fecha`', '`--fecha`'];
+
+  return `La fecha del comprobante vino vacía en ${where}: va la de hoy (${formatArcaDateAsArgentineDate(today)}). En la 3.0.0 va a ser un error: para usar la de hoy, sacá ${remove}.`;
+}
+
+/**
  * Fecha ARCA del proximo `dueDay`, contando desde `todayArcaDate`. La cuenta va en UTC para no cruzar zonas y
  * arranca del dia 1: sumar un mes al 31/03 daria el 1/05. Si el dia no existe en ese mes (31 en abril), es un error.
  */

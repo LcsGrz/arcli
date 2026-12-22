@@ -368,7 +368,9 @@ describe('billing.service', () => {
         createBillingInput({ currencyCode: 'USD', documentNumber: 0, exchangeRate: 1 }),
         createRuntime(),
       ),
-    ).toThrow(/La cotización de USD no puede ser 1/);
+    ).toThrow(
+      'La cotización de USD no puede ser 1. Pasá la real con `--cm` (o `cotizacionMoneda` del JSON de `--cargar`), o sacala para usar la oficial de ARCA.',
+    );
   });
 
   it('rejects an exchange rate other than 1 for pesos', () => {
@@ -665,7 +667,7 @@ describe('billing.service', () => {
         }),
         createRuntime(),
       ),
-    ).toThrow(/`--cuit` 2012345678 no es válido .*: debe tener 11 dígitos/);
+    ).toThrow(/El CUIT "2012345678" no es válido .*: debe tener 11 dígitos/);
   });
 
   it('rejects a cuit or cuil with a wrong check digit', () => {
@@ -680,7 +682,7 @@ describe('billing.service', () => {
         }),
         createRuntime(),
       ),
-    ).toThrow(/`--cuil` 20333333335 no es válido .*dígito verificador/);
+    ).toThrow(/El CUIL "20333333335" no es válido .*dígito verificador/);
   });
 
   it('rejects dni with invalid length', () => {
@@ -689,7 +691,7 @@ describe('billing.service', () => {
     for (const documentNumber of [12345, 123456789]) {
       expect(() =>
         service.buildVoucherPayload(createBillingInput({ documentNumber, documentType: 'dni' }), createRuntime()),
-      ).toThrow(/`--dni` debe tener de 6 a 8 dígitos/);
+      ).toThrow(/El DNI "[^"]*" no es válido en .*: debe tener de 6 a 8 dígitos/);
     }
   });
 
@@ -1651,7 +1653,7 @@ describe('billing.service', () => {
     await expect(run).rejects.toMatchObject({
       code: 'EMISSION_UNCERTAIN',
       details: { numero: 42 },
-      suggestion: expect.stringContaining('arcli ultimos fb --pv 3 --testing'),
+      suggestion: expect.stringContaining('arcli consultar fb 42 --pv 3 --testing'),
     });
   });
 

@@ -50,10 +50,7 @@ const ISSUER_FIELDS = arcliConfigSchema.shape.emisor.unwrap().omit({ logo: true 
  * `resolvePdfIssuer` como si fuera la config de ese momento. Cada dato se valida solo, con la validación de la config
  * de hoy (`extras` es JSON libre, y otra versión pudo cambiar lo que acepta): el que no pasa no está, y los demás sí.
  * Sin ninguno válido (lo de la 2.8, lo traído de ARCA), `undefined`. Lo que falte, quien rehace el PDF lo saca de la
- * config de hoy.
- *
- * @internal Exportada para los tests: la va a usar el PDF de un comprobante ya emitido, que todavía no existe. Está acá,
- * al lado de `issuerExtras`, para que la forma guardada se escriba y se lea en un solo lugar.
+ * config de hoy (modules/pdf/issued-pdf.ts).
  */
 export function savedIssuerOf(record: Pick<VoucherRecord, 'extras'>): SavedIssuer | undefined {
   const saved = record.extras?.[ISSUER_EXTRAS_KEY];

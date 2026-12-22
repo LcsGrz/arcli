@@ -1,4 +1,5 @@
 import { InputValidationError } from '../../lib/errors/app-error';
+import { isPositiveInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { normalizeSearchText, searchWords } from '../../lib/text/search';
 
 import { EXPORT_VOUCHER_KIND } from './export.kinds';
@@ -54,8 +55,8 @@ export function exportActivityProblem(
  * con la codificacion rota, por eso los mensajes solo dan codigos.
  */
 export function resolveExportActivity(value: number, activities: readonly ExportActivity[] = []): number {
-  if (!Number.isInteger(value) || value < 1) {
-    throw new InputValidationError('La actividad tiene que ser un número entero positivo. Usá `--actividad`.');
+  if (!isPositiveInteger(value)) {
+    throw new InputValidationError(`La actividad ${POSITIVE_INTEGER_REASON}. Usá \`--actividad\`.`);
   }
 
   const problem = exportActivityProblem(value, activities);
