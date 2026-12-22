@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { quoteShellArgument } from '../../../lib/shell/shell-argument';
 import { issuedCsv, receivedCsv } from '../../../testing/issued-csv';
 import { removeFolder } from '../../../testing/remove-folder';
 import { visibleWidth } from '../../../ui';
@@ -138,7 +139,8 @@ const said = (message: string) => until(() => expect(seenText()).toContain(messa
 
 const nothingImported = async () => expect((await saved()).size).toBe(0);
 
-const equivalent = (path: string) => `arcli comprobantes importar ${path}`;
+/** En Windows, la ruta va entre comillas. */
+const equivalent = (path: string) => `arcli comprobantes importar ${quoteShellArgument(path, process.platform)}`;
 
 describe('dónde está (criterio 1)', () => {
   it('en producción, Mis comprobantes ofrece importar, a la vista sin desplazar', async () => {
