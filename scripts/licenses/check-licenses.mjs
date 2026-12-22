@@ -2,8 +2,9 @@
 // Falla si una dependencia de producción (lo que se instala con `arcli`) tiene una licencia que no está en la lista
 // permitida: GPL, AGPL, LGPL, SSPL, sin licencia declarada, UNLICENSED o cualquier otra que no esté abajo. Cuenta
 // también las dependencias de las dependencias. Corre en `bun run lint` (guardarraíles): en el CI, en el release y antes
-// de cada push. Con `--sbom <archivo>` guarda además el SBOM CycloneDX de ese mismo árbol (el que se adjunta a cada
-// release).
+// de cada push. Controla también las de producción de cada workspace (`packages/*`), que se publican aparte: ARCLI puede
+// no depender todavía de ese paquete, o tenerlo en desarrollo. Con `--sbom <archivo>` guarda además el SBOM CycloneDX del árbol
+// de ARCLI, sin lo que solo usan los workspaces (es el que se adjunta a cada release).
 //
 // El árbol de producción lo arma este script desde node_modules, resolviendo como Node cada `dependencies`,
 // `optionalDependencies` y peer obligatorio desde `dependencies` y `optionalDependencies` de package.json (un peer
@@ -23,7 +24,7 @@
 //
 // Uso: node scripts/licenses/check-licenses.mjs [--sbom archivo.cdx.json] [carpeta del proyecto]
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, globSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -188,9 +189,9 @@ function dependenciasDe(manifiesto) {
  * Arma el árbol de producción instalado en `carpeta`: `{ directas, nodos }`, con `nodos` de `nombre@versión` a
  * `{ requerido, dependsOn }`. `requerido` es falso si solo se llega por `optionalDependencies`. Las copias repetidas
  * de un mismo `nombre@versión` suman sus dependencias. Falla si falta una dependencia que no es opcional, o una
- * opcional directa.
+ * opcional directa. Con `workspace` (la carpeta de uno), el árbol sale de su package.json y no del de la raíz.
  */
-export function arbolDeProduccion(carpeta) {
+export function arbolDeProduccion(carpeta, workspace = carpeta) {
   const raiz = realpathSync(carpeta);
   const nodos = new Map();
   const visitadas = new Set();
@@ -218,8 +219,10 @@ export function arbolDeProduccion(carpeta) {
     return lista;
   }
 
-  const paquete = leerJson(join(raiz, 'package.json'));
-  const pendientes = hijos(raiz, paquete, 'package.json', true).map((hijo) => ({ ...hijo, requerido: !hijo.opcional }));
+  const origen = realpathSync(workspace);
+  const paquete = leerJson(join(origen, 'package.json'));
+  const deQuien = join(relative(raiz, origen), 'package.json');
+  const pendientes = hijos(origen, paquete, deQuien, true).map((hijo) => ({ ...hijo, requerido: !hijo.opcional }));
   const directas = [];
   for (const { dir } of pendientes) directas.push(claveDe(leerJson(join(dir, 'package.json'))));
 
@@ -246,6 +249,18 @@ export function arbolDeProduccion(carpeta) {
     }
   }
   return { directas: [...new Set(directas)], nodos };
+}
+
+/** Las carpetas de los workspaces de `carpeta`. Falla si un patrón de `workspaces` no encuentra ninguno. */
+export function carpetasDeWorkspaces(carpeta) {
+  const { workspaces = [] } = leerJson(join(carpeta, 'package.json'));
+  const patrones = Array.isArray(workspaces) ? workspaces : (workspaces.packages ?? []);
+
+  return patrones.flatMap((patron) => {
+    const encontrados = globSync(`${patron}/package.json`, { cwd: carpeta });
+    if (encontrados.length === 0) throw new Error(`no hay ningún workspace en ${patron}.`);
+    return encontrados.map((archivo) => join(carpeta, dirname(archivo)));
+  });
 }
 
 const ETIQUETAS_DE_NPM = new Set(['cdx:npm:package:development', 'cdx:npm:package:extraneous']);
@@ -339,18 +354,22 @@ function main() {
   const { values, positionals } = parseArgs({ options: { sbom: { type: 'string' } }, allowPositionals: true });
   const carpeta = positionals[0] ?? process.cwd();
   let sbom;
-  let arbol;
+  let nodos;
   try {
     const completo = sbomCompleto(carpeta);
-    arbol = arbolDeProduccion(carpeta);
+    const arbol = arbolDeProduccion(carpeta);
     sbom = sbomDeProduccion(completo, arbol);
+    nodos = new Map(arbol.nodos);
+    for (const workspace of carpetasDeWorkspaces(carpeta)) {
+      for (const [clave, nodo] of arbolDeProduccion(carpeta, workspace).nodos) nodos.set(clave, nodo);
+    }
   } catch (error) {
     console.error(`No se pudo armar el árbol de dependencias de producción: ${error.message}`);
     console.error('Qué hacer, en el comentario de scripts/licenses/check-licenses.mjs.');
     process.exit(1);
   }
   // La licencia del control es la del package.json instalado, no la del SBOM: así da lo mismo con npm 10, 11 o 12.
-  const componentes = [...arbol.nodos.values()].map(({ nombre, version, licencia }) => ({
+  const componentes = [...nodos.values()].map(({ nombre, version, licencia }) => ({
     name: nombre,
     version,
     licenses: licencia === undefined ? [] : [{ expression: licencia }],
