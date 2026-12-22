@@ -313,7 +313,8 @@ export async function startArcaServer({ redirect }: { readonly redirect: boolean
     if (behavior === undefined) {
       send();
     } else if (typeof behavior === 'object') {
-      const voucher = behavior.corta(SENT_VOUCHERS.get(operation)?.(body) ?? '');
+      const readSent = SENT_VOUCHERS.get(operation);
+      const voucher = behavior.corta(typeof readSent === 'function' ? readSent(body) : '');
 
       if (voucher !== undefined) {
         kept.set(`${operation} ${readTag(body, 'CbteDesde') || readTag(body, 'Cbte_nro')}`, voucher);
