@@ -25,12 +25,19 @@ interface RawEvent {
  * WSFEX informa los errores en `FEXErr` y los avisos en `FEXEvents`, con el codigo en 0 cuando no hay nada que
  * decir: en la autorizacion exitosa manda `ErrCode: 0` con `ErrMsg: "OK"`, que no es un error.
  */
-function toEntry(code: number | undefined, message: unknown): ExportResponseError[] {
-  if (!code) {
-    return [];
+function toEventEntry(event: unknown): ExportResponseError[] {
+  if (typeof event !== 'object' || event === null) {
+    return toTextEntry(event);
   }
 
-  return [{ code, message: readResponseText(message)?.trim() || NO_DETAIL_TEXT }];
+  const { EventCode: code, EventMsg } = event as RawEvent;
+
+  // Sin codigo se muestra el texto, como en A, B y C; sin codigo ni texto no hay evento.
+  if (!code) {
+    return code === 0 ? [] : toTextEntry(EventMsg);
+  }
+
+  return [{ code, message: readResponseText(EventMsg)?.trim() || NO_DETAIL_TEXT }];
 }
 
 /**
@@ -92,10 +99,7 @@ export function createDryRunExportResponse(): ExportResponseSummary {
 export function mapExportResponse(answer: AuthorizationAnswer): ExportResponseSummary {
   // Nada de esto puede costar el CAE: se acepta suelto, en lista, nulo o de otro tipo (ERR-16).
   const errors = asArray<unknown>(answer.errors).flatMap(toErrorEntry);
-  const events = asArray(answer.events as RawEvent | RawEvent[] | null | undefined).flatMap((event) => [
-    ...toEntry(event?.EventCode, event?.EventMsg),
-    ...toTextEntry(event),
-  ]);
+  const events = asArray<unknown>(answer.events).flatMap(toEventEntry);
   const observaciones = asArray<unknown>(answer.observations).flatMap(
     (motivo) => readResponseText(motivo)?.trim() ?? [],
   );

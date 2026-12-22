@@ -455,7 +455,7 @@ describe('E', () => {
     ['un error con el código como texto', fex({ FEXErr: { ErrCode: '1601', ErrMsg: 'x' } }), rejected()],
 
     // Los eventos.
-    ...[undefined, null, [], [null], '', {}, { EventCode: 0, EventMsg: 'x' }, { EventMsg: 'x' }].map(
+    ...[undefined, null, [], [null], '', {}, { EventCode: 0, EventMsg: 'x' }, { EventMsg: ' ' }].map(
       (FEXEvents): readonly [string, unknown, Expected] => [
         `los eventos ${JSON.stringify(FEXEvents)} no son un evento`,
         approved({}, { FEXEvents }),
@@ -473,6 +473,13 @@ describe('E', () => {
         ],
       }),
     ],
+    ...[{ EventMsg: ' x ' }, { EventCode: null, EventMsg: 'x' }].map(
+      (FEXEvents): readonly [string, unknown, Expected] => [
+        `un evento sin código ${JSON.stringify(FEXEvents)}: sale su texto`,
+        approved({}, { FEXEvents }),
+        asApproved({ eventos: [{ codigo: null, mensaje: 'x' }] }),
+      ],
+    ),
     [
       'un evento con el código como texto: sale como vino',
       approved({}, { FEXEvents: { EventCode: '1', EventMsg: 'x' } }),
