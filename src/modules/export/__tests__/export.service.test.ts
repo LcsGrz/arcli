@@ -608,7 +608,7 @@ describe('ExportService.resolve', () => {
   it('rechaza un monto con más de 2 decimales, como A, B y C, en lugar de redondearlo', async () => {
     await expect(
       service.resolve({ ...INPUT, amount: 1500.005, items: undefined }, createGateway(), RUNTIME),
-    ).rejects.toThrow(/más de 2 decimales/);
+    ).rejects.toThrow(/usá hasta 2 decimales/);
   });
 
   it('no consulta el ID de solicitud si el usuario lo informa', async () => {
@@ -716,10 +716,10 @@ describe('ExportService.resolve', () => {
     const gateway = createGateway();
 
     await expect(service.resolve({ ...INPUT, amount: 0 }, gateway, RUNTIME)).rejects.toThrow(
-      /Falta el monto total o no es válido/,
+      /El monto total "0" no es válido: tiene que ser mayor a 0/,
     );
     await expect(service.resolve({ ...INPUT, amount: -1500 }, gateway, RUNTIME)).rejects.toThrow(
-      /Falta el monto total o no es válido/,
+      /El monto total "-1500" no es válido: tiene que ser mayor a 0/,
     );
     await expect(service.resolve({ ...INPUT, clientAddress: ' ' }, gateway, RUNTIME)).rejects.toThrow(
       /--receptor-domicilio/,

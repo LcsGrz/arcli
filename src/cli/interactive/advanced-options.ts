@@ -14,7 +14,7 @@ import { completeDateInput } from '../../modules/interactive/date-input';
 import { optionalGroup } from '../../modules/interactive/optional-group';
 import { scopedRuleValidator } from '../../modules/interactive/rule-validator';
 import type { Lens } from '../../modules/interactive/steps/lens';
-import { validateBillingDate, validateDate, validateOptionalAmount } from '../../modules/interactive/validators';
+import { optionalAmountValidator, validateBillingDate, validateDate } from '../../modules/interactive/validators';
 import { BACK, type WizardStep } from '../../modules/interactive/wizard';
 
 import { markIfNew } from './new-mark';
@@ -109,7 +109,7 @@ const QUESTIONS: BillingOptionalQuestions = {
             'exemptAmount',
             current,
             (value) => ({ exemptAmount: parseAmountInput(value) }),
-            validateOptionalAmount,
+            optionalAmountValidator('El importe exento'),
           ),
         });
 
@@ -127,7 +127,7 @@ const QUESTIONS: BillingOptionalQuestions = {
             'untaxedAmount',
             current,
             (value) => ({ untaxedAmount: parseAmountInput(value) }),
-            validateOptionalAmount,
+            optionalAmountValidator('El importe no gravado'),
           ),
         });
 

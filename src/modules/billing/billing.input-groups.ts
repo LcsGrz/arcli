@@ -371,6 +371,7 @@ export function resolveFceFields(layers: BillingInputLayers) {
 type FileField = NonNullable<BillingCommandInput['fromFile']>[number];
 
 const FILE_FIELD_KEYS: Readonly<Record<FileField, keyof BillingJsonInput>> = {
+  billingDate: 'fechaComprobante',
   dueDay: 'dia',
   exchangeRate: 'cotizacionMoneda',
   pdfDescription: 'descripcion',
@@ -387,6 +388,11 @@ export function resolveFileFields({ file, flags }: BillingInputLayers): FileFiel
 
   const fields = (Object.keys(FILE_FIELD_KEYS) as FileField[]).filter((field) => {
     const key = FILE_FIELD_KEYS[field];
+
+    // La fecha avisa solo si vino vacia.
+    if (field === 'billingDate' && file.fechaComprobante?.trim()) {
+      return false;
+    }
 
     return !isOverridden(key) && file[key] !== undefined && file[key] !== null;
   });

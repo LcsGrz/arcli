@@ -41,7 +41,12 @@ function voucherReviewSample(): string {
   return formatVoucherReviewAsText(
     buildVoucherReview({
       errors: [
-        { code: 'INPUT_VALIDATION_ERROR', index: 2, message: 'El monto debe ser mayor a 0.', suggestion: null },
+        {
+          code: 'INPUT_VALIDATION_ERROR',
+          index: 2,
+          message: 'El monto "0" no es válido: tiene que ser mayor a 0.',
+          suggestion: null,
+        },
         {
           code: 'INPUT_VALIDATION_ERROR',
           index: 5,

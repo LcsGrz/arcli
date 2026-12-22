@@ -1,4 +1,5 @@
 import { InputValidationError } from '../../lib/errors/app-error';
+import { isPositiveInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { INVALID_POINT_OF_SALE_MESSAGE } from '../billing/billing.schemas';
 import { type ArcliConfig, MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
 
@@ -7,11 +8,20 @@ import { MAX_EXPORT_POINT_OF_SALE } from './export.types';
 type ExportConfig = Pick<ArcliConfig, 'puntoVentaPorDefecto'>;
 
 /** 1510 (WSFEX v3.1.0): el punto de venta de la E va de 1 a 99.998. */
+export function exportPointOfSaleLimitProblem(label: string, pointOfSale: number): string | undefined {
+  return pointOfSale > MAX_EXPORT_POINT_OF_SALE
+    ? `${label} de la E va de 1 a ${MAX_EXPORT_POINT_OF_SALE}: ARCA rechaza ${pointOfSale} (error 1510).`
+    : undefined;
+}
+
+/** El punto de venta del asociado de una nota E, igual en la entrada y en la pregunta del asistente. */
+export const EXPORT_ASSOCIATED_POINT_OF_SALE_LABEL = 'El punto de venta del comprobante asociado';
+
 export function assertExportPointOfSaleRange(pointOfSale: number, label: string): void {
-  if (pointOfSale > MAX_EXPORT_POINT_OF_SALE) {
-    throw new InputValidationError(
-      `${label} de la E va de 1 a ${MAX_EXPORT_POINT_OF_SALE}: ARCA rechaza ${pointOfSale} (error 1510).`,
-    );
+  const problem = exportPointOfSaleLimitProblem(label, pointOfSale);
+
+  if (problem) {
+    throw new InputValidationError(problem);
   }
 }
 
@@ -22,7 +32,7 @@ export function resolveExportPointOfSale(value: number | undefined, config: Expo
     throw new InputValidationError(MISSING_POINT_OF_SALE_MESSAGE);
   }
 
-  if (!Number.isInteger(pointOfSale) || pointOfSale < 1) {
+  if (!isPositiveInteger(pointOfSale)) {
     throw new InputValidationError(INVALID_POINT_OF_SALE_MESSAGE);
   }
 
@@ -45,8 +55,8 @@ export function resolveExportNumber(options: {
 }): number {
   const value = options.provided ?? (Number.isFinite(options.last) ? options.last : 0) + 1;
 
-  if (options.provided !== undefined && (!Number.isInteger(options.provided) || options.provided < 1)) {
-    throw new InputValidationError(`${options.label} tiene que ser un número entero positivo.`);
+  if (options.provided !== undefined && !isPositiveInteger(options.provided)) {
+    throw new InputValidationError(`${options.label} ${POSITIVE_INTEGER_REASON}.`);
   }
 
   if (value > options.max) {
