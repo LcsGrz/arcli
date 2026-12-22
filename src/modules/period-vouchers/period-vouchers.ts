@@ -1,12 +1,14 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
+import type { StoredClient } from '../clients/client-store';
 import type { ArcliEnvironment } from '../config/config.schemas';
+import { lacksClientName, withClientName } from '../vouchers/voucher-client-name';
 import type { StoredVoucherRecord, VoucherRecordStore } from '../vouchers/voucher-record-store';
 import { readOutOfPeriod, type VoucherDateRange, type VoucherSeries } from '../vouchers/voucher-series';
 import { isCreditNoteType } from '../vouchers/voucher-types';
 
-import { type ClientFilter, isFromClient } from './period-vouchers.client';
-import { findMissingVouchers, type MissingVouchers, missingVouchersLookups } from './period-vouchers.missing';
+import { type ClientFilter, recordsOfClient } from './period-vouchers.client';
+import { checkPeriodNumbering, missingVouchersLookups, type PeriodNumbering } from './period-vouchers.missing';
 
 /*
  * El caso de uso de `arcli comprobantes`: los comprobantes guardados de un período, cuánto suman y qué números pueden
@@ -29,8 +31,7 @@ interface CurrencyTotal {
   readonly totalCentavos: number;
 }
 
-export interface PeriodVouchers {
-  readonly faltantes: readonly MissingVouchers[];
+export interface PeriodVouchers extends PeriodNumbering {
   readonly filtros: PeriodVouchersFilter;
   readonly periodo: VoucherDateRange;
   /** Del más viejo al más nuevo. */
@@ -40,6 +41,11 @@ export interface PeriodVouchers {
 }
 
 export interface FindPeriodVouchersInput {
+  /**
+   * Los clientes guardados: el nombre de lo guardado sin él y las E de uno del exterior. Se piden solo si hacen falta, y
+   * si no se pueden leer sale igual, sin eso.
+   */
+  readonly clients: () => Promise<readonly StoredClient[]>;
   /** El entorno que llevan los comandos sugeridos (`--testing`) cuando no es el de la config. */
   readonly commandEnvironment?: ArcliEnvironment;
   readonly filtros: PeriodVouchersFilter;
@@ -49,6 +55,7 @@ export interface FindPeriodVouchersInput {
 }
 
 export async function findPeriodVouchers({
+  clients,
   commandEnvironment,
   filtros,
   now,
@@ -70,12 +77,17 @@ export async function findPeriodVouchers({
   const outside = await readOutOfPeriod(store, (found) => missingVouchersLookups({ ...series, ...found }, today));
   const suffix = commandEnvironment === undefined ? '' : ` --${commandEnvironment}`;
   const { cliente } = filtros;
-  const records = series.records
-    .filter((record) => cliente === undefined || isFromClient(cliente, record))
-    .toSorted(oldestFirst);
+  const needsClients = cliente?.id !== undefined || series.records.some(lacksClientName);
+  const saved = needsClients ? await clients().catch(() => []) : [];
+  const asked = cliente === undefined ? series.records : recordsOfClient(cliente, series.records, saved);
+  const byDocument = new Map(saved.map((client) => [client.numeroDocumento, client]));
+  const named = await Promise.all(asked.map((record) => withClientName(record, async (doc) => byDocument.get(doc))));
+  const records = named.toSorted(oldestFirst);
+  const { completo, faltantes } = checkPeriodNumbering({ ...series, ...outside }, today);
 
   return {
-    faltantes: findMissingVouchers({ ...series, ...outside }, today).map((missing) => ({
+    completo,
+    faltantes: faltantes.map((missing) => ({
       ...missing,
       comando: `${missing.comando}${suffix}`,
     })),

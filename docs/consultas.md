@@ -34,7 +34,7 @@ Muestra los comprobantes de esos días, cuántos son y el total de cada moneda, 
 
 **Son los guardados en esta computadora.** No va a ARCA ni necesita el certificado: ve lo que emitiste con ARCLI y lo que trajiste con `arcli ultimos` o `arcli consultar`. Un tipo o punto de venta que nunca usaste con ARCLI no aparece.
 
-**Si pueden faltar comprobantes, avisa** y dice con qué comando traer cada uno (`arcli consultar fa 102 --pv 3`, `arcli ultimos fb --pv 3`). El total sale igual, con lo que hay. En un período que todavía no terminó, el final se avisa solo si ARCA ya informó un número mayor que el último guardado.
+**Si pueden faltar comprobantes, avisa** y dice con qué comando traer cada uno (`arcli consultar fa 102 --pv 3`, `arcli ultimos fb --pv 3`). El total sale igual, con lo que hay. En un período que todavía no terminó, el final se avisa solo si ARCA ya informó un número mayor que el último guardado. ARCA deja fechar un comprobante hasta 10 días antes de emitirlo: para confirmar un mes, corré `arcli ultimos` desde el día 11 del siguiente. Un comprobante autorizado con CAEA no se puede traer con `arcli consultar`: su número sigue apareciendo como faltante.
 
 **Exportar.** `--exportar` escribe un `.csv` (con las columnas separadas por `;` y coma decimal, para Excel en español) o un `.json`, según cómo termina el nombre. En los dos, las notas de crédito van en negativo. El archivo queda solo para tu usuario, porque tiene datos de tus clientes, y si ya existe no lo pisa salvo con `--reemplazar`. Excel puede mostrar el CAE en notación científica: para verlo entero, dale formato de número sin decimales a la columna.
 

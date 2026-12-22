@@ -39,7 +39,7 @@ interface PeriodVouchersOptions {
 
 /**
  * `arcli comprobantes`: los comprobantes guardados en esta computadora de un período, con su total, y exportarlos. Sin
- * ARCA ni certificado: solo la config (CUIT y entorno), la base de comprobantes y clientes.db con `--cliente`.
+ * ARCA ni certificado: solo la config (CUIT y entorno), la base de comprobantes y clientes.db (`--cliente` y los nombres que faltan).
  */
 export function registerPeriodVouchersCommand(program: Command): void {
   const allPointsOfSale = 'solo ese punto de venta (por defecto, todos)';
@@ -78,14 +78,15 @@ export function registerPeriodVouchersCommand(program: Command): void {
 
     const runtime = loadLocalRuntime(getGlobalOptions(self));
     const owner: PeriodVouchersOwner = { cuit: resolveCuit(runtime.config), environment: runtime.environment };
+    const savedClients = savedClientsAccess(runtime.config, { quiet: runtime.outputJson });
     const cliente =
-      options.cliente === undefined
-        ? undefined
-        : await resolveClientFilter(
-            options.cliente,
-            savedClientsAccess(runtime.config, { quiet: runtime.outputJson }).find,
-          );
-    const result = await readPeriodVouchers(runtime, owner, { filtros: { cliente, puntoVenta, tipo }, now, periodo });
+      options.cliente === undefined ? undefined : await resolveClientFilter(options.cliente, savedClients.find);
+    const result = await readPeriodVouchers(runtime, owner, {
+      clients: savedClients.list,
+      filtros: { cliente, puntoVenta, tipo },
+      now,
+      periodo,
+    });
     const written =
       options.exportar === undefined || format === undefined
         ? undefined
@@ -106,7 +107,7 @@ export function registerPeriodVouchersCommand(program: Command): void {
 async function readPeriodVouchers(
   runtime: CliLocalRuntime,
   { cuit, environment }: PeriodVouchersOwner,
-  query: Pick<Parameters<typeof findPeriodVouchers>[0], 'filtros' | 'now' | 'periodo'>,
+  query: Pick<Parameters<typeof findPeriodVouchers>[0], 'clients' | 'filtros' | 'now' | 'periodo'>,
 ): Promise<PeriodVouchers> {
   const waiting = waitingSpinner(runtime);
 

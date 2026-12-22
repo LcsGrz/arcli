@@ -1,15 +1,20 @@
 import { AppError } from '../../lib/errors/app-error';
 import { parseCuit } from '../../lib/identity/cuit';
 import { parseDni } from '../../lib/identity/dni';
+import { findSameForeignClient, type ForeignReceiver, taxIdKey } from '../clients/client-country';
 import { parseClientRef } from '../clients/client-rules';
 import type { StoredClient } from '../clients/client-store';
+import { isForeignClient } from '../clients/saved-client';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
+import { isExportVoucherType } from '../vouchers/voucher-types';
 
 /** De quién son los comprobantes: un cliente guardado, o solo un documento si no está en la agenda. */
 export interface ClientFilter {
   readonly alias?: string;
   /** El id del cliente guardado: encuentra los que se le facturaron con `--cliente` y no tienen documento (la E). */
   readonly id?: string;
+  /** La razón social, si es uno guardado. */
+  readonly nombre?: string;
   /** Solo dígitos. */
   readonly numeroDocumento?: string;
 }
@@ -30,9 +35,9 @@ export async function resolveClientFilter(
   find: (ref: string) => Promise<StoredClient>,
 ): Promise<ClientFilter> {
   try {
-    const { alias, id, numeroDocumento } = await find(ref);
+    const { alias, id, nombre, numeroDocumento } = await find(ref);
 
-    return { alias, id, numeroDocumento };
+    return { alias, id, nombre, numeroDocumento };
   } catch (error) {
     const numeroDocumento = documentOf(ref);
 
@@ -44,13 +49,79 @@ export async function resolveClientFilter(
   }
 }
 
+/** Los de ese cliente. `clients`: los guardados, para reconocer las E de uno del exterior que se trajeron de ARCA. */
+export function recordsOfClient(
+  filter: ClientFilter,
+  records: readonly StoredVoucherRecord[],
+  clients: readonly StoredClient[],
+): StoredVoucherRecord[] {
+  const fromArca = foreignRecordsOf(filter, records, clients);
+
+  return records.filter((record) => isFromClient(filter, record) || fromArca.has(record));
+}
+
 /** La misma regla que `findByReceiver`: por el documento, o facturado a ese cliente guardado. */
-export function isFromClient(
-  { id, numeroDocumento }: ClientFilter,
-  record: Pick<StoredVoucherRecord, 'clienteId' | 'receptorNumeroDocumento'>,
-): boolean {
+function isFromClient({ id, numeroDocumento }: ClientFilter, record: StoredVoucherRecord): boolean {
   return (
     (numeroDocumento !== undefined && record.receptorNumeroDocumento === numeroDocumento) ||
     (id !== undefined && record.clienteId === id)
   );
+}
+
+/**
+ * Las E sin cliente anotado (las traídas de ARCA, o emitidas sin `--cliente`) que son de este cliente del exterior,
+ * según `findSameForeignClient`. Solo las seguras, porque suman en su total: una que también puede ser de otro cliente
+ * guardado no entra, y las que coinciden sin el ID impositivo, tampoco si entre ellas hay más de una empresa.
+ */
+function foreignRecordsOf(
+  { id }: ClientFilter,
+  records: readonly StoredVoucherRecord[],
+  clients: readonly StoredClient[],
+): ReadonlySet<StoredVoucherRecord> {
+  const client = clients.find((saved) => saved.id === id);
+
+  if (!client || !isForeignClient(client)) {
+    return new Set();
+  }
+
+  const same = records
+    .filter(({ clienteId, tipo }) => clienteId === undefined && isExportVoucherType(tipo))
+    .map((record) => ({ receiver: foreignReceiverOf(record), record }))
+    .filter(({ receiver }) => isOnlyClient(client, receiver, clients));
+  const byTaxId = same.filter(({ receiver }) => hasSameTaxId(client, receiver));
+  const byName = same.filter(({ receiver }) => !hasSameTaxId(client, receiver));
+  // Muchas tienen los mismos datos: se comparan los receptores distintos.
+  const receivers = [...new Map(byName.map(({ receiver }) => [JSON.stringify(receiver), receiver])).values()];
+  const isOneCompany = receivers.every((left, index) =>
+    receivers.slice(index + 1).every((right) => findSameForeignClient([left], right) !== undefined),
+  );
+
+  return new Set([...byTaxId, ...(isOneCompany ? byName : [])].map(({ record }) => record));
+}
+
+function foreignReceiverOf(record: StoredVoucherRecord): ForeignReceiver {
+  return {
+    cuitPais: record.receptorCuitPais,
+    domicilio: record.receptorDomicilio,
+    idImpositivo: record.receptorIdImpositivo,
+    nombre: record.receptorNombre,
+    pais: record.receptorPais,
+  };
+}
+
+function hasSameTaxId({ idImpositivo }: ForeignReceiver, receiver: ForeignReceiver): boolean {
+  return (
+    !!idImpositivo?.trim() &&
+    receiver.idImpositivo !== undefined &&
+    taxIdKey(idImpositivo) === taxIdKey(receiver.idImpositivo)
+  );
+}
+
+/** Si el receptor es este cliente y no puede ser otro de los guardados. El mismo ID impositivo gana al nombre. */
+function isOnlyClient(client: StoredClient, receiver: ForeignReceiver, clients: readonly StoredClient[]): boolean {
+  const same = clients.filter((saved) => findSameForeignClient([saved], receiver) !== undefined);
+  const byTaxId = same.filter((saved) => hasSameTaxId(saved, receiver));
+  const [only, ...others] = byTaxId.length > 0 ? byTaxId : same;
+
+  return only?.id === client.id && others.length === 0;
 }

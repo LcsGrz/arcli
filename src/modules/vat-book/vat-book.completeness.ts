@@ -1,13 +1,7 @@
-import {
-  addDaysToArcaDate,
-  arcaDateToIsoDate,
-  formatDateAsArcaDate,
-  isoDateToArcaDate,
-} from '../../lib/dates/arca-date';
-import { LONGEST_BILLING_DAYS_BEFORE } from '../billing/billing.rules';
-import { EXPORT_DATE_WINDOW_DAYS } from '../export/export.dates';
+import { arcaDateToIsoDate } from '../../lib/dates/arca-date';
 import type { LastNumber, VoucherNumber } from '../vouchers/voucher-record-store';
 import {
+  afterLastEmission,
   byNumber,
   collectSeries,
   consultCommand,
@@ -15,6 +9,7 @@ import {
   exportEdgesOf,
   exportSeriesLookups,
   gapsOf,
+  lastEmissionDayOf,
   recentCommand,
   type SeriesEdge,
   type SeriesFacts,
@@ -92,13 +87,6 @@ export type VatBookCompleteness =
     });
 
 /**
- * ARCA deja fechar un comprobante unos días antes del día en que se emite: después del fin del mes todavía pueden
- * aparecer comprobantes con fecha del mes. Hasta 10 días en WSFEv1 (servicios; 5 en productos y FCE, error 10016) y 5
- * en WSFEX (error 1500). Se usa la mayor para todos: la base no siempre sabe el concepto.
- */
-const LATE_EMISSION_DAYS = Math.max(LONGEST_BILLING_DAYS_BEFORE, EXPORT_DATE_WINDOW_DAYS);
-
-/**
  * Pura: qué falta para que el mes esté entero. `revisado`, los tipos y puntos de venta que miró: los que
  * aparecen en lo guardado o en los últimos números y entran en el libro (una C vieja de cuando era monotributista no
  * frena el libro de un inscripto).
@@ -171,18 +159,6 @@ function onlyInVatBook<T extends VoucherSeriesInput>(input: T): T {
 
 function seriesKey({ puntoVenta, tipo }: VoucherSeries): string {
   return `${puntoVenta}-${tipo}`;
-}
-
-/** El último día en que todavía se pudo emitir un comprobante con fecha del mes (yyyymmdd). */
-function lastEmissionDayOf(periodo: VoucherDateRange): string {
-  return addDaysToArcaDate(isoDateToArcaDate(periodo.hasta), LATE_EMISSION_DAYS);
-}
-
-/** Si ARCA dijo el último cuando ya no se podía fechar en el mes: el día en la Argentina, como fecha ARCA. */
-function afterLastEmission(periodo: VoucherDateRange): (lastNumber: LastNumber) => boolean {
-  const lastEmissionDay = lastEmissionDayOf(periodo);
-
-  return (lastNumber) => formatDateAsArcaDate(new Date(lastNumber.consultadoEl)) > lastEmissionDay;
 }
 
 /**

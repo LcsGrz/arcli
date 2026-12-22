@@ -104,6 +104,16 @@ describe('la E sin comprobantes en el mes', () => {
 });
 
 describe('la cadena de la E: bordes de fecha y de número', () => {
+  it('un último de ARCA menor que lo guardado quedó viejo: no frena la búsqueda de los siguientes', () => {
+    const parts = {
+      boundaries: [vecinos({ fecha: '2026-10-10', numero: 30 }, { fecha: '2026-12-02', numero: 33 })],
+      lastNumbers: [ultimo(32)],
+      records: [e(31, '2026-11-15'), e(32, '2026-11-20')],
+    };
+
+    expect(first(exportLookups(input(parts))).numeros).toContain(34);
+  });
+
   it('un anterior justo 10 días antes del mes (22/10) no confirma el inicio: pudo haber uno después con fecha del mes', () => {
     const result = incomplete({
       boundaries: [vecinos({ fecha: '2026-10-22', numero: 30 }, { fecha: '2026-12-25', numero: 32 })],

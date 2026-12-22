@@ -258,6 +258,13 @@ describe('arcli comprobantes --exportar: CSV', () => {
     },
   );
 
+  it('el ID impositivo de la E tampoco es una fórmula en la columna Documento', async () => {
+    await seed([voucherFor(19, 10_000, { numero: 1, receptorIdImpositivo: '=1+1' })]);
+    await exportNovember('noviembre.csv');
+
+    expect(csvRows('noviembre.csv').map(({ documento }) => documento)).toEqual(["'=1+1"]);
+  });
+
   it('un dato que no está guardado queda vacío, no en cero', async () => {
     await seed([
       without(without(voucherFor(6, 10_000, { detalleCompleto: false, numero: 1 }), 'netoCentavos'), 'ivaCentavos'),
@@ -282,6 +289,7 @@ describe('arcli comprobantes: el JSON', () => {
     }).toEqual({
       comprobantes: [
         {
+          atajo: 'fa',
           cae: '86000000000001',
           comprobante: 'Factura A',
           cotizacion: 1,
@@ -302,6 +310,7 @@ describe('arcli comprobantes: el JSON', () => {
           tributos: 0,
         },
         {
+          atajo: 'nca',
           cae: '86000000000004',
           comprobante: 'Nota de crédito A',
           cotizacion: 1,
@@ -322,6 +331,7 @@ describe('arcli comprobantes: el JSON', () => {
           tributos: 0,
         },
         {
+          atajo: 'fe',
           cae: '86000000000009',
           comprobante: 'Factura de exportación E',
           cotizacion: 1450.5,
@@ -343,6 +353,7 @@ describe('arcli comprobantes: el JSON', () => {
           tributos: null,
         },
       ],
+      completo: true,
       cuit: Number(CUIT),
       entorno: 'produccion',
       faltantes: [],

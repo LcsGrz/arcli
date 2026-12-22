@@ -13,6 +13,7 @@ import { exportVoucher, jsonError, outFolder, type Run, run, voucher } from './l
 
 /** Un comprobante del `--json`. Los importes, con el signo que suman: los de una nota de crédito van en negativo. */
 interface VoucherRow {
+  readonly atajo: string | null;
   readonly cae: string;
   readonly comprobante: string;
   readonly cotizacion: number | null;
@@ -38,6 +39,8 @@ interface VoucherRow {
 
 /** El `--json` del comando, que es también el archivo `.json` que exporta. */
 export interface PeriodVouchersJson {
+  /** `true` solo si no falta ninguno y el final del período está confirmado. */
+  readonly completo: boolean;
   readonly comprobantes: readonly VoucherRow[];
   readonly cuit: number;
   readonly entorno: string;
@@ -46,7 +49,11 @@ export interface PeriodVouchersJson {
   /** Lo que se pidió; `null` es "todos". */
   readonly filtros: {
     /** `alias` es `null` si se filtró por un documento que no está guardado, o si el cliente no tiene. */
-    readonly cliente: { readonly alias: string | null; readonly numeroDocumento: number | null } | null;
+    readonly cliente: {
+      readonly alias: string | null;
+      readonly nombre: string | null;
+      readonly numeroDocumento: number | null;
+    } | null;
     readonly puntoVenta: number | null;
     readonly tipoArca: number | null;
   };

@@ -20,6 +20,9 @@ export interface PeriodRangeInput {
 /** Las palabras de `--periodo`: también las ofrece el autocompletado. */
 export const PERIOD_WORDS = ['hoy', 'ayer', 'semana', 'mes', 'año'] as const;
 
+/** El primer año de `--periodo`: uno de antes está mal escrito (`1026` por `2026`). Regla propia de ARCLI. */
+const FIRST_YEAR = '2000';
+
 function yearPeriod(year: string): MonthPeriod {
   return { from: `${year}0101`, to: `${year}1231` };
 }
@@ -109,6 +112,10 @@ export function parsePeriodRange({ desde, hasta, periodo }: PeriodRangeInput, no
   }
 
   const { from, to } = desde === undefined ? parsePeriod(periodo ?? 'mes', now) : parseFromTo(desde, hasta, now);
+
+  if (periodo !== undefined && from.slice(0, 4) < FIRST_YEAR) {
+    throw new InputValidationError(`\`--periodo\` "${periodo}" es de antes de ${FIRST_YEAR}: revisá el año.`);
+  }
 
   return { desde: arcaDateToIsoDate(from), hasta: arcaDateToIsoDate(to) };
 }

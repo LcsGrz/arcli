@@ -77,9 +77,12 @@ function tableRows(records: readonly StoredVoucherRecord[]): VoucherTableRow[] {
   }));
 }
 
-function clientLabel({ alias, numeroDocumento }: ClientFilter): string | undefined {
-  if (alias !== undefined || numeroDocumento === undefined) {
-    return alias;
+/** El alias; sin alias, la razón social, y el documento de quien no está guardado. */
+function clientLabel({ alias, nombre, numeroDocumento }: ClientFilter): string | undefined {
+  const name = alias ?? nombre;
+
+  if (name !== undefined || numeroDocumento === undefined) {
+    return name;
   }
 
   return numeroDocumento.length === 11 ? formatCuit(numeroDocumento) : formatArgentineNumber(Number(numeroDocumento));

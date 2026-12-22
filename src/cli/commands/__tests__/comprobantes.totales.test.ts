@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -5,7 +6,9 @@ import {
   companyClient,
   foreignClient,
 } from '../../../modules/clients/__tests__/client-store.fixtures';
-import { runCli } from '../../__tests__/config-keys.fixture';
+import type { VoucherRecord } from '../../../modules/vouchers/voucher-record-store';
+import { localDataPathsFor } from '../../../testing/local-data-seed';
+import { runCli, testFolder } from '../../__tests__/config-keys.fixture';
 
 import {
   comprobantes,
@@ -20,6 +23,7 @@ import {
 } from './comprobantes.fixture';
 import {
   arcaCalls,
+  CUIT,
   exportVoucher,
   facturasA,
   json,
@@ -79,7 +83,7 @@ describe('arcli comprobantes: los filtros', () => {
     expect(keysOf(result)).toEqual(['6 5-1']);
     expect(result.totales).toEqual([{ cantidad: 1, moneda: 'PES', total: 100 }]);
     expect(result.filtros).toEqual({
-      cliente: { alias: 'loro', numeroDocumento: 30711111111 },
+      cliente: { alias: 'loro', nombre: 'Distribuidora Ñandú SRL', numeroDocumento: 30711111111 },
       puntoVenta: 5,
       tipoArca: 6,
     });
@@ -130,6 +134,80 @@ describe('arcli comprobantes: los filtros', () => {
     expect(keysOf(await november('--cliente', 'acme-us'))).toEqual(['19 4-1']);
   });
 
+  describe('--cliente del exterior: las E traídas de ARCA, sin el cliente anotado', () => {
+    /** Una E como la trae ARCA para ese receptor. */
+    const fromArca = (numero: number, receiver: Partial<VoucherRecord> = {}) =>
+      voucherFor(19, 10_000, {
+        numero,
+        receptorCuitPais: undefined,
+        receptorDomicilio: '1 Main St, Springfield',
+        receptorIdImpositivo: undefined,
+        receptorNombre: 'Acme Inc.',
+        receptorPais: 212,
+        ...receiver,
+      });
+
+    it('por el ID impositivo, aunque el nombre esté escrito distinto; otro ID es otro cliente', async () => {
+      await seedClient(foreignClient());
+      await seed([
+        fromArca(1, { receptorIdImpositivo: 'us 000 test', receptorNombre: 'ACME INCORPORATED' }),
+        fromArca(2, { receptorIdImpositivo: 'US-999-TEST' }),
+        fromArca(3, { receptorPais: 203 }),
+      ]);
+
+      expect(keysOf(await november('--cliente', 'acme-us'))).toEqual(['19 4-1']);
+    });
+
+    it('sin ID impositivo, por el país, el nombre y el domicilio', async () => {
+      await seedClient(foreignClient());
+      await seed([fromArca(1), fromArca(2, { receptorDomicilio: '9 Other Rd' })]);
+
+      expect(keysOf(await november('--cliente', 'acme-us'))).toEqual(['19 4-1']);
+    });
+
+    it('si puede ser de dos clientes guardados, no se suma a ninguno', async () => {
+      await seedClient(foreignClient());
+      await seedClient(foreignClient({ alias: 'acme-2', idImpositivo: 'US-222-TEST' }));
+      await seed([fromArca(1), fromArca(2, { receptorIdImpositivo: 'US-222-TEST' })]);
+
+      expect(keysOf(await november('--cliente', 'acme-us'))).toEqual([]);
+      expect(keysOf(await november('--cliente', 'acme-2'))).toEqual(['19 4-2']);
+    });
+
+    it('si hay dos empresas distintas con el nombre del cliente, no se suma ninguna', async () => {
+      await seedClient(foreignClient({ cuitPais: undefined, domicilio: undefined, idImpositivo: undefined }));
+      await seed([
+        fromArca(1, { receptorIdImpositivo: 'US-111-TEST' }),
+        fromArca(2, { receptorIdImpositivo: 'US-222-TEST' }),
+      ]);
+
+      expect(keysOf(await november('--cliente', 'acme-us'))).toEqual([]);
+    });
+
+    it('la que se le facturó a otro cliente guardado es del otro', async () => {
+      await seedClient(foreignClient());
+
+      const { id } = await seedClient(foreignClient({ alias: 'otro', idImpositivo: 'US-333-TEST', nombre: 'Otro' }));
+
+      await seed([fromArca(1, { clienteId: id })]);
+
+      expect(keysOf(await november('--cliente', 'acme-us'))).toEqual([]);
+    });
+
+    it('sin alias ni documento: la salida dice de quién es', async () => {
+      const { id } = await seedClient(foreignClient({ alias: undefined }));
+
+      await seed([fromArca(1)]);
+
+      expect((await november('--cliente', id)).filtros.cliente).toEqual({
+        alias: null,
+        nombre: 'Acme Inc.',
+        numeroDocumento: null,
+      });
+      expect(seen(await comprobantes(...NOVEMBER, '--cliente', id))).toMatch(/Cliente Acme Inc\./);
+    });
+  });
+
   it.each([
     ['un CUIT', '27-22222222-8', '27222222228', 80],
     ['un DNI', '12.345.678', '12345678', 96],
@@ -142,7 +220,7 @@ describe('arcli comprobantes: los filtros', () => {
     const result = await november('--cliente', ref);
 
     expect(keysOf(result)).toEqual(['6 3-1']);
-    expect(result.filtros.cliente).toEqual({ alias: null, numeroDocumento: Number(documento) });
+    expect(result.filtros.cliente).toEqual({ alias: null, nombre: null, numeroDocumento: Number(documento) });
   });
 
   it.each([
@@ -168,6 +246,34 @@ describe('arcli comprobantes: los filtros', () => {
     expect([testing.entorno, keysOf(testing)]).toEqual(['testing', ['1 3-7']]);
     expect([production.entorno, keysOf(production)]).toEqual(['produccion', ['1 3-5']]);
     expect(arcaCalls.count).toBe(0);
+  });
+});
+
+describe('arcli comprobantes: el receptor sin nombre guardado', () => {
+  const UNNAMED = { ...LORO, receptorNombre: undefined } as const;
+
+  it('en lo traído de ARCA va el nombre del cliente guardado con ese documento', async () => {
+    await seedClient(companyClient());
+    await seed([
+      voucherFor(1, 10_000, { ...UNNAMED, numero: 1 }),
+      voucherFor(1, 10_000, { ...UNNAMED, numero: 2, receptorNumeroDocumento: '27222222228' }),
+      voucherFor(1, 10_000, { ...LORO, numero: 3, receptorNombre: 'El de la factura' }),
+    ]);
+
+    expect((await november()).comprobantes.map(({ receptor }) => receptor)).toEqual([
+      'Distribuidora Ñandú SRL',
+      null,
+      'El de la factura',
+    ]);
+    expect(seen(await comprobantes(...NOVEMBER))).toContain('Distribuidora Ñandú SRL');
+  });
+
+  it('si la base de clientes está dañada, sale igual sin los nombres', async () => {
+    await seedClient(companyClient());
+    await seed([voucherFor(1, 10_000, { ...UNNAMED, numero: 1 })]);
+    writeFileSync(localDataPathsFor(testFolder(), CUIT).clientsFile(), 'esto no es una base');
+
+    expect((await november()).comprobantes.map(({ receptor }) => receptor)).toEqual([null]);
   });
 });
 
@@ -245,6 +351,32 @@ describe('arcli comprobantes: los totales', () => {
 
 describe('arcli comprobantes: si faltan números', () => {
   const FA_101_A_103 = { desde: 101, hasta: 103, puntoVenta: 3, tipo: 1 } as const;
+
+  it('ARCA dijo el último el 1/12 y el 3/12 se pudo emitir otro con fecha 30/11: el 15/12 avisa', async () => {
+    await seed([...facturasA(101, 102, 103), ...neighbors(FA_101_A_103, 'siguiente')]);
+    await seedLastNumber({ numero: 103, puntoVenta: 3, tipo: 1 }, '2026-12-01T15:00:00.000Z');
+
+    const before = await november();
+
+    expect(before.completo).toBe(false);
+    expect(before.faltantes.map(({ comando }) => comando)).toEqual(['arcli ultimos fa --pv 3']);
+
+    await seedLastNumber({ numero: 103, puntoVenta: 3, tipo: 1 }, '2026-12-14T15:00:00.000Z');
+
+    expect(await november()).toMatchObject({ completo: true, faltantes: [] });
+  });
+
+  it('la E: lo guardado después de que ARCA dijera el último no falta', async () => {
+    await seed([
+      ...[5, 6].map((numero) => voucherFor(19, 10_000, { fecha: '2026-11-28', numero })),
+      ...[7, 8, 9].map((numero) => voucherFor(19, 10_000, { fecha: '2026-12-02', numero })),
+      voucherFor(19, 10_000, { fecha: '2026-12-13', numero: 10 }),
+      voucherFor(19, 10_000, { fecha: '2026-10-15', numero: 4 }),
+    ]);
+    await seedLastNumber({ numero: 6, puntoVenta: 4, tipo: 19 }, '2026-12-11T15:00:00.000Z');
+
+    expect(await november()).toMatchObject({ completo: true, faltantes: [] });
+  });
 
   it('uno en el medio: lo dice con el comando que lo trae, y muestra igual los que hay', async () => {
     await seed([...facturasA(101, 103), ...neighbors(FA_101_A_103)]);

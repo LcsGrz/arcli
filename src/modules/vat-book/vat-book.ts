@@ -4,6 +4,7 @@ import { documentTypeFromCode, isMonotributoIvaCondition } from '../billing/arca
 import type { BillingIvaCondition } from '../billing/billing.schemas';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import type { ArcliEnvironment } from '../config/config.schemas';
+import { withClientName } from '../vouchers/voucher-client-name';
 import { voucherShortcut } from '../vouchers/voucher-fetch-command';
 import type { StoredVoucherRecord, VoucherNumber, VoucherRecordStore } from '../vouchers/voucher-record-store';
 import { readOutOfPeriod } from '../vouchers/voucher-series';
@@ -168,7 +169,9 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
   const searched = await readOutOfPeriod(input.store, (found) => exportLookups({ ...read, ...found, periodo: range }));
   const completeness = checkVatBookCompleteness({ ...read, ...searched, periodo: range });
   const savedWithoutName = new Set<string>();
-  const named = await Promise.all(inBook.map((record) => withClientName(record, input.findClient, savedWithoutName)));
+  const named = await Promise.all(
+    inBook.map((record) => withClientName(record, input.findClient, (document) => savedWithoutName.add(document))),
+  );
   const files = vatBookFiles(named);
   const suffix = input.commandEnvironment === undefined ? '' : ` --${input.commandEnvironment}`;
   // Las claves en orden alfabético, como el resto del `--json`.
@@ -231,28 +234,6 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
   }
 
   return { files: { alicuotas: files.alicuotas, cbte: files.cbte }, kind: 'book', summary };
-}
-
-/** Los guardados sin nombre (lo traído de ARCA en A y B no lo trae), con el de clientes.db si está. */
-async function withClientName(
-  record: StoredVoucherRecord,
-  findClient: BuildVatBookInput['findClient'],
-  savedWithoutName: Set<string>,
-): Promise<StoredVoucherRecord> {
-  const document = record.receptorNumeroDocumento;
-
-  if (record.receptorNombre?.trim() || !document || /^0*$/.test(document)) {
-    return record;
-  }
-
-  const client = await findClient(document);
-  const name = client?.nombre?.trim();
-
-  if (client && !name) {
-    savedWithoutName.add(document);
-  }
-
-  return name ? { ...record, receptorNombre: name } : record;
 }
 
 /** Lo que hay que reemplazar en los comandos sugeridos: el nombre no lo sabe ARCLI. */

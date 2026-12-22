@@ -184,6 +184,16 @@ describe('arcli comprobantes: un período que no se entiende', () => {
     },
   );
 
+  it.each(['1999', '1026', '11/1999', '15/11/1999'])(
+    '--periodo %s es de antes del 2000: error de entrada',
+    async (periodo) => {
+      const error = await inputError('--periodo', periodo);
+
+      expect(error).toContain(periodo);
+      expect(error).toContain('2000');
+    },
+  );
+
   it('--hasta solo: pide el --desde', async () => {
     expect(await inputError('--hasta', '5/11/2026')).toContain('--desde');
   });

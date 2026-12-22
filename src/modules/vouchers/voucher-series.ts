@@ -1,3 +1,7 @@
+import { addDaysToArcaDate, formatDateAsArcaDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
+import { LONGEST_BILLING_DAYS_BEFORE } from '../billing/billing.rules';
+import { EXPORT_DATE_WINDOW_DAYS } from '../export/export.dates';
+
 import { fetchRangeCommand, voucherShortcut } from './voucher-fetch-command';
 import type {
   LastNumber,
@@ -86,6 +90,25 @@ export interface SeriesEdge extends VoucherSeries {
   readonly lado: 'fin' | 'inicio' | 'mes';
 }
 
+/**
+ * ARCA deja fechar un comprobante unos días antes del día en que se emite: después del fin del mes todavía pueden
+ * aparecer comprobantes con fecha del mes. Hasta 10 días en WSFEv1 (servicios; 5 en productos y FCE, error 10016) y 5
+ * en WSFEX (error 1500). Se usa la mayor para todos: la base no siempre sabe el concepto.
+ */
+const LATE_EMISSION_DAYS = Math.max(LONGEST_BILLING_DAYS_BEFORE, EXPORT_DATE_WINDOW_DAYS);
+
+/** El último día en que todavía se pudo emitir un comprobante con fecha del período (yyyymmdd). */
+export function lastEmissionDayOf(periodo: VoucherDateRange): string {
+  return addDaysToArcaDate(isoDateToArcaDate(periodo.hasta), LATE_EMISSION_DAYS);
+}
+
+/** Si ARCA dijo el último cuando ya no se podía fechar en el período: el día en la Argentina, como fecha ARCA. */
+export function afterLastEmission(periodo: VoucherDateRange): (lastNumber: LastNumber) => boolean {
+  const lastEmissionDay = lastEmissionDayOf(periodo);
+
+  return (lastNumber) => formatDateAsArcaDate(new Date(lastNumber.consultadoEl)) > lastEmissionDay;
+}
+
 /** Lo que se busca en la base de una serie de la E, fuera del período. */
 type SeriesLookup = VoucherSeries & { readonly numeros: readonly number[] };
 
@@ -137,9 +160,14 @@ export function exportSeriesLookups(
             .slice(0, MAX_OUT_OF_ORDER_LOOKUPS)
         : [];
       const chains = exportChains(facts, reach);
-      // Hacia adelante, no más allá del último de ARCA, si sirve para este período: uno de antes pudo quedar viejo.
+      // Hacia adelante, no más allá del último de ARCA, si sirve para este período: uno de antes, o menor que alguno
+      // guardado, quedó viejo.
       const latest =
-        facts.lastNumber !== undefined && isTrusted(facts.lastNumber) ? facts.lastNumber.numero : undefined;
+        facts.lastNumber !== undefined &&
+        isTrusted(facts.lastNumber) &&
+        [...facts.numbers, ...facts.stored.keys()].every((numero) => numero <= (facts.lastNumber?.numero ?? 0))
+          ? facts.lastNumber.numero
+          : undefined;
       const numeros = [
         ...new Set([
           ...gaps,
@@ -396,11 +424,15 @@ export function exportEdgesOf(
   const edges: SeriesEdge[] = [];
 
   if (chains.back.kind === 'missing') {
+    const hasta = chains.back.numero;
+    const before = Math.max(0, ...[...facts.stored.keys()].filter((numero) => numero < hasta));
+
     edges.push({
       ...series,
-      comando: consultCommand(tipo, chains.back.numero, puntoVenta),
-      desde: chains.back.numero,
-      hasta: chains.back.numero,
+      comando: consultCommand(tipo, hasta, puntoVenta),
+      // Con un anterior guardado, faltan todos los del medio; sin uno, solo se sabe de este.
+      desde: before === 0 ? hasta : before + 1,
+      hasta,
       lado: hasMonth ? 'inicio' : 'mes',
     });
   }

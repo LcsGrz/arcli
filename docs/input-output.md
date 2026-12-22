@@ -994,8 +994,10 @@ Los importes son números en pesos. Con `--categoria E`, `categorias` trae solo 
 
 ```json
 {
+  "completo": false,
   "comprobantes": [
     {
+      "atajo": "fa",
       "cae": "86000000000001",
       "comprobante": "Factura A",
       "cotizacion": 1,
@@ -1030,6 +1032,7 @@ Los importes son números en pesos. Con `--categoria E`, `categorias` trae solo 
   "filtros": {
     "cliente": {
       "alias": "loro",
+      "nombre": "Distribuidora Ñandú SRL",
       "numeroDocumento": 30711111111
     },
     "puntoVenta": 3,
@@ -1049,11 +1052,13 @@ Los importes son números en pesos. Con `--categoria E`, `categorias` trae solo 
 }
 ```
 
-- `comprobantes`: `fecha`, `desde` y `hasta` del período en `AAAA-MM-DD`. Los importes van en la moneda del comprobante y **en negativo en las notas de crédito**. Un dato que no está guardado (por ejemplo, los importes de uno sin el detalle completo) es `null`, no `0`.
+- `completo`: `true` si en los tipos y puntos de venta guardados no falta ningún número y ya no puede aparecer otro. Es `false` si hay `faltantes`, si el período no terminó, si todavía se puede emitir con fecha de esos días (hasta 10 días después del último) o si no hay nada guardado. Lo emitido por fuera de ARCLI con otro tipo o punto de venta no se ve, tampoco con `true`.
+- `comprobantes`: `atajo` es el tipo como se escribe en los comandos (`fa`, `nca`, `fe`). `fecha`, `desde` y `hasta` del período en `AAAA-MM-DD`. Los importes van en la moneda del comprobante y **en negativo en las notas de crédito**. Un dato que no está guardado (por ejemplo, los importes de uno sin el detalle completo) es `null`, no `0`.
 - `numeroDocumento`: un número en A, B y C. En la E es un texto, el ID impositivo del cliente o, si no tiene, la CUIT del país. En un consumidor final sin identificar es `null`.
-- `totales`: uno por moneda, con las notas de crédito restando; los pesos, primero.
-- `filtros`: lo que se pidió, con `null` en lo que no. En `cliente`, `alias` es `null` si el documento no es de un cliente guardado.
-- `faltantes`: números que no están guardados y pueden ser del período, con el `comando` que los trae. `hasta` es `null` si no se sabe hasta cuál llegan. Vacío, no falta ninguno en los tipos y puntos de venta guardados: lo emitido por fuera de ARCLI con otros no se ve.
+- `totales`: uno por moneda, con las notas de crédito restando; los pesos, primero. `moneda` es `null` en los que se guardaron sin la moneda.
+- `receptor`: el nombre guardado con el comprobante o, sin ese, el del cliente guardado con su documento. `null` si no está en ninguno.
+- `filtros`: lo que se pidió, con `null` en lo que no. En `cliente`, `alias` es `null` si el cliente no tiene, y `nombre` y `alias` son `null` si el documento no es de un cliente guardado.
+- `faltantes`: números que no están guardados y pueden ser del período, con el `comando` que los trae. `hasta` es `null` si no se sabe hasta cuál llegan. Vacío no quiere decir que esté todo: para eso está `completo`.
 - Sin comprobantes en el período: exit 0, con `comprobantes` y `totales` en `[]`.
 
 Con `--exportar`, la salida es la misma y el archivo `.json` lleva ese mismo objeto. El `.csv` es UTF-8 con BOM, con `;` entre columnas y coma decimal, y una fila por comprobante: `Fecha` (`DD/MM/AAAA`), `Tipo`, `Letra`, `Punto de venta`, `Número`, `Documento`, `Receptor`, `Moneda`, `Cotización`, `Neto`, `No gravado`, `Exento`, `IVA`, `Tributos`, `Total` y `CAE`. Lo que no está guardado va vacío. Un receptor o documento que empieza con `=`, `+`, `-` o `@` lleva un apóstrofo adelante, para que la planilla no lo tome como una fórmula.

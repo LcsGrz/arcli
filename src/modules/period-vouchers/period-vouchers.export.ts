@@ -1,6 +1,7 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { InputValidationError } from '../../lib/errors/app-error';
 import type { ArcliEnvironment } from '../config/config.schemas';
+import { voucherShortcutByArcaType } from '../vouchers/voucher-fetch-command';
 import { fromCents, fromDecimalText, optionalPesos } from '../vouchers/voucher-record.values';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
 import { isExportVoucherType, namedVoucherKind, voucherKindOfType } from '../vouchers/voucher-types';
@@ -38,6 +39,7 @@ function serializeRecord(record: StoredVoucherRecord) {
   const amount = (cents: number | undefined) => orNull(optionalPesos(signedCents(tipo, cents)));
 
   return {
+    atajo: orNull(voucherShortcutByArcaType(tipo)),
     cae: record.cae,
     comprobante: namedVoucherKind(tipo).displayName,
     cotizacion: orNull(fromDecimalText(record.cotizacion)),
@@ -67,12 +69,13 @@ export interface PeriodVouchersOwner {
 
 /** El `--json` de `arcli comprobantes`, que es también el `.json` que exporta. */
 export function serializePeriodVouchers(
-  { faltantes, filtros, periodo, records, totales }: PeriodVouchers,
+  { completo, faltantes, filtros, periodo, records, totales }: PeriodVouchers,
   { cuit, environment }: PeriodVouchersOwner,
 ) {
   const { cliente } = filtros;
 
   return {
+    completo,
     comprobantes: records.map(serializeRecord),
     cuit,
     entorno: environment,
@@ -87,6 +90,7 @@ export function serializePeriodVouchers(
       cliente: cliente
         ? {
             alias: orNull(cliente.alias),
+            nombre: orNull(cliente.nombre),
             numeroDocumento: cliente.numeroDocumento === undefined ? null : Number(cliente.numeroDocumento),
           }
         : null,

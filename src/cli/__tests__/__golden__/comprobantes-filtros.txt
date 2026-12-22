@@ -3,8 +3,10 @@ exit: 0
 --- stdout ---
 
 {
+  "completo": false,
   "comprobantes": [
     {
+      "atajo": "fa",
       "cae": "86000000000001",
       "comprobante": "Factura A",
       "cotizacion": 1,
@@ -39,6 +41,7 @@ exit: 0
   "filtros": {
     "cliente": {
       "alias": "loro",
+      "nombre": "Distribuidora Ñandú SRL",
       "numeroDocumento": 30711111111
     },
     "puntoVenta": 3,
