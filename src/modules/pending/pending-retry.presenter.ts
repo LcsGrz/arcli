@@ -2,6 +2,7 @@ import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { joinWithAnd } from '../../lib/text/join-with-and';
+import { lowerFirst } from '../../lib/text/title-case';
 import { attentionPanel, batchOutcomeMark, noticePanel, sheetPanel } from '../../ui/components';
 import { bold, codeSpans, panelContentWidth, uiSymbol, wrapPlainText } from '../../ui/primitives';
 import { formatArcaMessages, formatMoneyLabel } from '../billing/billing.labels';
@@ -147,7 +148,7 @@ export function formatRetryDatesAsText({ accepted, pendings }: RetryDateQuestion
 export const notAcceptedDateText = (accepted: AcceptedDates) => `ARCA acepta ${datesText(accepted)}.`;
 
 function notEmittedText(
-  { accepted, cause, failure, pending, reason }: NotEmitted,
+  { accepted, cause, failure, pending, reason, waitsFor }: NotEmitted,
   environment: ArcliEnvironment,
 ): string {
   const label = voucherLabel(pending);
@@ -178,7 +179,9 @@ function notEmittedText(
     case 'otro-arcli-lo-emite':
       return `${label}: no se mandó, porque lo está emitiendo otro ARCLI. Mirá cómo quedó con ${listCommand(environment)}.`;
     case 'otro-sin-confirmar':
-      return `${label}: no se mandó, porque uno anterior de su tipo y punto de venta quedó en duda. Sigue pendiente: primero hay que saber qué pasó con ese.`;
+      return waitsFor
+        ? `${label}: no se mandó. Después de cargarlo se envió una venta igual, que puede ser la misma, y no se sabe si se emitió: ${lowerFirst(voucherLabel(waitsFor))}. Sigue pendiente: primero resolvé esa con ${retryCommand(environment, shortId(waitsFor))}.`
+        : `${label}: no se mandó, porque uno anterior de su tipo y punto de venta quedó en duda. Sigue pendiente: primero hay que saber qué pasó con ese.`;
     case 'rechazado':
       return `${label}: ARCA lo rechazó${rejectionText(pending)}, así que no está emitido. Quedó para revisar: para volver a mandarlo, ${retryCommand(environment, id)}; para sacarlo de la lista, ${discardCommand(environment, id)}.`;
     case 'sin-confirmar':

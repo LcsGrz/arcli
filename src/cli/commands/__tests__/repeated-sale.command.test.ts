@@ -534,6 +534,40 @@ describe('en una terminal', () => {
   });
 });
 
+/** Así lo pide la sugerencia de la E sin confirmar: ARCA no autoriza dos veces el mismo número. */
+describe('fe con el número y el Id de la que quedó sin confirmar', () => {
+  const sameAs = ({ id_solicitud: requestId, numero }: Awaited<ReturnType<typeof cutSale>>) => ({
+    id: ['--id-solicitud', String(requestId)],
+    number: ['--numero', String(numero)],
+  });
+
+  it.each([
+    ['ya estaba en ARCA', true],
+    ['no había llegado', false],
+  ])('%s: no frena, sale con su CAE y ARCA autoriza una', async (_name, arrives) => {
+    const pending = await cutSale(FE, { arrives });
+    const { id, number } = sameAs(pending);
+    const { code, stderr, stdout } = await emit([...FE, ...number, ...id]);
+
+    expect(code, stderr).toBe(0);
+    expect(JSON.parse(stdout)).toMatchObject({ cae: caeOf(), numero: NEXT });
+    expect(authorizedNumbers()).toEqual([NEXT]);
+
+    // El pendiente viejo no vuelve a salir, ni solo ni por su id.
+    await run('pendientes', 'reintentar', '--emitir', '--json');
+    await run('pendientes', 'reintentar', pending.id, '--emitir', '--json');
+    expect(authorizedNumbers()).toEqual([NEXT]);
+    expect(states()).toEqual([`a-revisar (dudoso) ${NEXT}`, `emitido ${NEXT}`]);
+  });
+
+  it.each(['id', 'number'] as const)('con uno solo de los dos (%s), frena', async (which) => {
+    const pending = await cutSale(FE);
+
+    expectStopped(await emit([...FE, ...sameAs(pending)[which]]), pending);
+    expect(authorizedNumbers()).toEqual([NEXT]);
+  });
+});
+
 describe('lo que no cambia', () => {
   it.each(SERVICES)('%s sin nada en la cola: ninguna consulta de más', async (_name, args) => {
     expect((await emit(args)).code).toBe(0);
@@ -548,12 +582,15 @@ describe('lo que no cambia', () => {
   ])('%s no mira la cola', async (_name, args) => {
     const pending = await cutSale(args.slice(0, -1));
     const looked = queries().length;
-
-    hooks.list = () => {
+    // Contado y no solo tirando: el error se lo traga el freno.
+    const readings = vi.fn(() => {
       throw new Error('No tenía que leer la cola.');
-    };
+    });
+
+    hooks.list = readings;
 
     expect((await run(...args, '--json')).code).toBe(0);
+    expect(readings).not.toHaveBeenCalled();
     expect(queries().length - looked).toBe(0);
     expect(rowOf(pending.id)).toEqual(pending);
   });

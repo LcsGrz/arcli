@@ -28,18 +28,20 @@ import { MAX_RETRY_SENDS } from './pending-times';
  * Dos defensas evitan facturar dos veces, y ninguna reemplaza a la otra: el mismo número (ARCA autoriza una sola de todas
  * las solicitudes de esa venta) y tomar la fila (de dos ARCLI, la manda uno). Si no se puede tomar, no se manda.
  *
- * Uno que la persona ya cargó de nuevo y salió tampoco se manda: puede ser la misma venta, así que decide ella.
+ * Uno que la persona ya cargó de nuevo tampoco se manda: si la nueva salió, puede ser la misma venta y decide ella; si
+ * quedó en duda, primero hay que resolver esa. Cada una retiene a un solo pendiente, porque a lo sumo es uno de ellos.
  */
 
-/** Si `other` es la venta de `pending` cargada otra vez y emitida: igual, de una emisión posterior y no de su mismo lote. */
+/** Si `other` puede ser la venta de `pending` cargada otra vez: igual, de una emisión posterior y no de su mismo lote. */
 const isRepetitionOf = (pending: StoredPending, other: StoredPending, request: SaleRequest): boolean =>
   other.id !== pending.id &&
-  other.estado === 'emitido' &&
   other.origen === 'emision' &&
   other.creadoEl > pending.creadoEl &&
   (pending.lote === undefined || other.lote?.id !== pending.lote.id) &&
   other.solicitud !== undefined &&
   isEqualSale(other.solicitud, request);
+
+const isUncertain = ({ estado }: StoredPending) => estado === 'sin-confirmar' || estado === 'enviando';
 
 /** Con lo que se supo al armarlo, para decir a quién y por cuánto, se emita o no. */
 const completed = (pending: StoredPending, { delAsociado }: Ready['prepared']): StoredPending => ({
@@ -193,27 +195,50 @@ export async function retryPendings(
     }
   }
 
-  /** Los que emitió esta corrida: varios pendientes iguales salen todos. */
-  const isIssuedHere = ({ id }: StoredPending) => results.get(id)?.kind === 'emitido';
+  const asked = new Set(pendings.map(({ id }) => id));
+  /** Qué pendiente retuvo cada una que quedó en duda, por su id. */
+  const waiting = new Map<string, string>();
+
+  /**
+   * Una de esta corrida que ya se emitió o que se consultó, no está en ARCA y se va a mandar: varios pendientes iguales
+   * salen todos. Si mientras tanto la tomó o la cerró otro ARCLI, no.
+   */
+  const goesHere = ({ estado, id }: StoredPending) =>
+    results.get(id)?.kind === 'emitido' || (estado === 'sin-confirmar' && asked.has(id) && !results.has(id));
 
   /**
    * Si una venta igual, cargada después que `pending`, ya se emitió, queda para que decida la persona, con el número y el
-   * CAE de la otra. Una falla de la cola tira: sin saberlo, no se manda.
+   * CAE de la otra; si no se sabe si se emitió, espera a que se resuelva. La que ya retuvo a otro no cuenta: su CAE está en
+   * el hallazgo de ese, también después de resolverlo. Una falla de la cola tira: sin saberlo, no se manda.
    */
   async function leftIfRepeated(pending: StoredPending, request: SaleRequest): Promise<RetryResult | undefined> {
     if (isOtherSale) {
       return undefined;
     }
 
-    const later = (await store.findAlike([saleKeyOf(request)])).filter((other) =>
-      isRepetitionOf(pending, other, request),
-    );
-    // Ya se le mostró una y dijo que es otra venta.
-    const isDecided = later.some(({ cae }) => cae !== undefined && cae === pending.hallazgo?.cae);
-    const repetition = later.filter((other) => !isIssuedHere(other)).at(-1);
+    const alike = await store.findAlike([saleKeyOf(request)]);
+    const later = alike.filter((other) => isRepetitionOf(pending, other, request));
 
-    if (!repetition || isDecided) {
+    // Ya se le mostró una y dijo que es otra venta.
+    if (later.some(({ cae }) => cae !== undefined && cae === pending.hallazgo?.cae)) {
       return undefined;
+    }
+
+    const isTaken = ({ cae, receptor }: StoredPending) =>
+      alike.some((other) => other.receptor === receptor && other.hallazgo?.cae === cae);
+    // La más vieja que sirva: las posteriores pueden hacer falta para un pendiente más nuevo.
+    const repetition = later.find((other) => other.estado === 'emitido' && !goesHere(other) && !isTaken(other));
+
+    if (!repetition) {
+      const waitsFor = later.find(
+        (other) => isUncertain(other) && !goesHere(other) && (waiting.get(other.id) ?? pending.id) === pending.id,
+      );
+
+      if (waitsFor) {
+        waiting.set(waitsFor.id, pending.id);
+      }
+
+      return waitsFor && notEmitted('otro-sin-confirmar', pending, { waitsFor });
     }
 
     const { cae, fecha, moneda, numero, receptor, totalCentavos } = repetition;

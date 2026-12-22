@@ -23,7 +23,8 @@ import type { PendingStore, StoredPending } from './pending-store';
  * - `fecha`: ARCA no la acepta (`accepted`) y no se eligió otra. No se mandó.
  * - `numero-tomado`: otro programa tomó cada número con que se mandó (`MAX_RETRY_SENDS`). Quedó sin enviar.
  * - `otro-arcli-lo-emite`: lo tomó otro ARCLI. No se mandó.
- * - `otro-sin-confirmar`: uno anterior de su tipo y punto de venta quedó sin confirmar, y su número está en duda. No se mandó.
+ * - `otro-sin-confirmar`: uno anterior de su tipo y punto de venta quedó sin confirmar, y su número está en duda; o la que
+ *   está sin confirmar es una venta igual cargada después (`waitsFor`). No se mandó.
  * - `rechazado`: ARCA lo rechazó (`pending.error`) y su número sigue libre.
  * - `sin-confirmar`: se mandó y no se sabe si salió.
  * - `ya-descartado`.
@@ -74,6 +75,8 @@ export type RetryResult = { readonly pending: StoredPending } & (
       readonly failure?: LocalDataErrorReason;
       readonly kind: 'sin-emitir';
       readonly reason: NotRetriedReason;
+      /** La venta igual que se cargó después y no se sabe si salió: primero hay que resolver esa. */
+      readonly waitsFor?: StoredPending;
     }
 );
 

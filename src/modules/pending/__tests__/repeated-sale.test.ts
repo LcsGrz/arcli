@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BatchEmissionError, RepeatedBatchError } from '../../billing/billing.batch';
 import { RepeatedSaleError } from '../../billing/repeated-sale.errors';
 import { LocalDataError } from '../../local-data/local-data-error';
+import * as lookup from '../pending-lookup';
 import type { PendingStore, StoredPending } from '../pending-store';
 
 import {
@@ -147,6 +148,27 @@ describe.each(SERVICES)('$name', (sale) => {
     expect(stateOf(pending)).toEqual(['sin-confirmar', NEXT]);
   });
 
+  it.each(['lookUp', 'findAlike'])('algo inesperado falla al mirar (%s): no tira y se emite', async (where) => {
+    const pending = await unconfirmed(sale);
+    const store = queue();
+    const broken = {
+      ...pending,
+      solicitud: { ...pending.solicitud!, DocNro: undefined, ImpTotal: NaN, Imp_total: NaN },
+    };
+
+    vi.spyOn(lookup, 'lookUp').mockRejectedValue(new TypeError('inesperado'));
+
+    const outcome = await emitFirst(sale, {
+      pending: {
+        ...store,
+        findAlike: async (keys) => (where === 'lookUp' ? store.findAlike(keys) : [broken as StoredPending]),
+      },
+    });
+
+    expect(outcome).not.toHaveProperty('error');
+    expect(authorizedNumbers()).toEqual([NEXT]);
+  });
+
   it('la cortada llega después de pedir el número: ARCA autoriza una sola', async () => {
     const pending = await unconfirmed(sale);
 
@@ -164,33 +186,69 @@ describe.each(SERVICES)('$name', (sale) => {
 
     expect(authorizedNumbers()).toEqual([NEXT]);
   });
+});
 
-  it('el número libre que se vio ya es de otra venta cuando se pide el nuevo: se mira de nuevo, y sale', async () => {
-    const pending = await unconfirmed(sale);
-    const store = queue();
-    const outcome = await emitFirst(sale, {
-      pending: {
-        ...store,
-        async record(ref, event) {
-          const recorded = await store.record(ref, event);
+it('fc: el número libre que se vio ya es de otra venta cuando se pide el nuevo: se mira de nuevo, y sale', async () => {
+  const sale = saleOf('fc');
+  const pending = await unconfirmed(sale);
+  const store = queue();
+  const outcome = await emitFirst(sale, {
+    pending: {
+      ...store,
+      async record(ref, event) {
+        const recorded = await store.record(ref, event);
 
-          if (event.hecho === 'numero-libre') {
-            sellElsewhere(pending.solicitud!, OTHER_SALE);
-          }
+        if (event.hecho === 'numero-libre') {
+          sellElsewhere(pending.solicitud!, OTHER_SALE);
+        }
 
-          return recorded;
-        },
+        return recorded;
+      },
+    },
+  });
+
+  expect(outcome).not.toHaveProperty('error');
+  expect(authorizedNumbers()).toEqual([NEXT + 1]);
+});
+
+describe('fc: ARCA no contesta la primera consulta', () => {
+  const fc = saleOf('fc');
+
+  /** `answers`: si ARCA contesta la consulta que sigue. La cortada llega recién al pedir el número. */
+  async function repeatUnanswered(answers: boolean) {
+    const pending = await unconfirmed(fc);
+    let looks = 0;
+    let isOver = false;
+
+    arca().respond((operation) => {
+      looks += operation === LOOKS.wsfe ? 1 : 0;
+
+      return operation === LOOKS.wsfe && !isOver ? { corta: () => undefined } : undefined;
+    });
+
+    const outcome = await emitBatchOf([1000], {
+      async beforeNumber() {
+        await deliver(pending);
+        isOver = answers;
       },
     });
 
-    if (sale.servicio === 'wsfe') {
-      expect(outcome).not.toHaveProperty('error');
-      expect(authorizedNumbers()).toEqual([NEXT + 1]);
-    } else {
-      // La E ya tenía el número de la vista previa, que ahora es de otra: ARCA no la autoriza.
-      expect(outcome).toMatchObject({ error: { code: 'EMISSION_UNCERTAIN' }, results: [] });
-      expect(authorizedNumbers()).toEqual([]);
-    }
+    return { looks, outcome, pending };
+  }
+
+  it('con otro número por mandar se mira de nuevo: si salió, no se manda', async () => {
+    const { outcome, pending } = await repeatUnanswered(true);
+
+    expect(outcome).toMatchObject({ repeated: [{ cae: caeOf(), pending: { id: pending.id } }], results: [] });
+    expect(authorizedNumbers()).toEqual([NEXT]);
+  });
+
+  it('una sola vez: si sigue sin contestar, se emite', async () => {
+    const { looks, outcome } = await repeatUnanswered(false);
+
+    expect(outcome).not.toHaveProperty('error');
+    expect(looks).toBe(2);
+    expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1]);
   });
 });
 
@@ -232,12 +290,89 @@ describe('un lote', () => {
         sinConfirmar: 1,
         sinProcesar: [2],
         total: 3,
-        yaEmitidos: [
+        ventasIguales: [
           { cae: caeOf(0), indice: 1, numero: NEXT, pendiente: first.id },
           { cae: caeOf(1), indice: 3, numero: NEXT + 1, pendiente: third.id },
         ],
       },
     });
+  });
+
+  it('dos iguales, cortado mientras se consulta la segunda: ninguna se cierra sin mostrarla, y repetir frena', async () => {
+    const first = await unconfirmed(fc);
+
+    advance(1000);
+
+    const second = await unconfirmed(fc, { montoTotal: 2000 }, NEXT + 1);
+    let looks = 0;
+
+    await deliver(first);
+    arca().respond((operation) => {
+      looks += operation === LOOKS.wsfe ? 1 : 0;
+
+      return undefined;
+    });
+
+    expect(await emitBatchOf([1000, 2000], { shouldStop: () => looks > 1 })).toMatchObject({
+      error: { details: { codigoCausa: 'CANCELLED' } },
+      results: [],
+    });
+    expect([stateOf(first), stateOf(second)]).toEqual([
+      ['sin-confirmar', NEXT],
+      ['sin-confirmar', NEXT + 1],
+    ]);
+
+    expect(await emitBatchOf([1000, 2000])).toMatchObject({ repeated: [{ cae: caeOf(), index: 1 }], results: [] });
+    expect(authorizedNumbers()).toEqual([NEXT]);
+  });
+
+  it('dos iguales al pedir el número, cortado mientras se consulta la segunda: tampoco', async () => {
+    const first = await unconfirmed(fc);
+
+    advance(1000);
+
+    const second = await unconfirmed(fc, { montoTotal: 2000 }, NEXT + 1);
+    let looks: number | undefined;
+
+    arca().respond((operation) => {
+      if (looks !== undefined && operation === LOOKS.wsfe) {
+        looks += 1;
+      }
+
+      return undefined;
+    });
+
+    const outcome = await emitBatchOf([1000, 2000], {
+      async beforeNumber() {
+        await deliver(first);
+        await deliver(second);
+        looks = 0;
+      },
+      shouldStop: () => (looks ?? 0) > 1,
+    });
+
+    expect(outcome).toMatchObject({ error: { details: { codigoCausa: 'CANCELLED' } }, results: [] });
+    expect([stateOf(first), stateOf(second)]).toEqual([
+      ['sin-confirmar', NEXT],
+      ['sin-confirmar', NEXT + 1],
+    ]);
+    expect(await emitBatchOf([1000, 2000])).toMatchObject({ repeated: [{ index: 1 }, { index: 2 }], results: [] });
+    expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1]);
+  });
+
+  it('dos pendientes con el mismo número son un solo comprobante: no se le da a dos ventas del lote', async () => {
+    const first = await unconfirmed(fc);
+
+    advance(1000);
+    await unconfirmed(fc);
+    await deliver(first);
+
+    expect(await emitBatchOf([1000, 1000])).toMatchObject({
+      repeated: [{ index: 1, pending: { id: first.id } }],
+      results: [],
+    });
+    expect(await emitBatchOf([1000, 1000])).not.toHaveProperty('error');
+    expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1, NEXT + 2]);
   });
 
   it('con una ya mandada, se corta en la que salió y no la da por procesable', async () => {
@@ -273,7 +408,7 @@ describe('un lote', () => {
         fallo: 2,
         procesados: 1,
         sinProcesar: [3],
-        yaEmitidos: [{ cae: '76000000000009', indice: 2 }],
+        ventasIguales: [{ cae: '76000000000009', indice: 2 }],
       },
       suggestion: expect.stringContaining('El #2 ya está emitido') as string,
     });

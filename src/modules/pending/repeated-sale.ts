@@ -11,7 +11,8 @@ import type { PendingRequest, PendingStore, StoredPending } from './pending-stor
  * ARCA la tiene, se guarda, se cierra su pendiente y no se manda nada: puede ser la misma cargada otra vez. Frena una sola
  * vez por cada venta cortada, porque ya cerrada no vuelve a frenar.
  *
- * Con el número libre no frena: la nueva pide ese mismo número, y de las dos ARCA autoriza una.
+ * Con el número libre no frena: la nueva pide ese mismo número, y de las dos ARCA autoriza una. Por lo mismo no se mira la E
+ * que se repite con el número y el `Id` de la cortada, como pide su sugerencia.
  */
 
 /** Una venta que se iba a mandar, y la igual que ya está emitida. */
@@ -35,8 +36,8 @@ export interface RepeatedSaleGuard {
   /** Antes de mandar la primera: las que ya salieron, a lo sumo una por cada venta. */
   readonly check: (sales: readonly SaleToSend[]) => Promise<readonly RepeatedSale[]>;
   /**
-   * Con el número ya pedido y antes de mandarla: si no es el de una que se vio libre, esa pudo llegar a ARCA recién, y se
-   * mira de nuevo, una vez. `onlyThis`: ya se mandó alguna del lote, así que se miran solo las de esta.
+   * Con el número ya pedido y antes de mandarla: si no es el de una que se vio libre, o que ARCA no contestó, esa pudo
+   * llegar a ARCA recién, y se mira de nuevo, una vez. `onlyThis`: ya se mandó alguna del lote, así que se miran solo las de esta.
    */
   readonly recheck: (index: number, request: PendingRequest, onlyThis: boolean) => Promise<readonly RepeatedSale[]>;
 }
@@ -54,26 +55,46 @@ export interface RepeatedSaleOptions extends LookUpOptions {
 const isUncertain = ({ estado, solicitud }: StoredPending) =>
   solicitud !== undefined && (estado === 'sin-confirmar' || estado === 'enviando');
 
+/** Una que no se puede comparar no frena. */
+function isEqualTo({ solicitud }: StoredPending, request: SaleRequest): boolean {
+  try {
+    return solicitud !== undefined && isEqualSale(solicitud, request);
+  } catch {
+    return false;
+  }
+}
+
 const numberOf = (request: PendingRequest) => ('CbteTipo' in request ? request.CbteDesde : request.Cbte_nro);
 
-/** Nunca tira: si la cola o ARCA no contestan, no frena. */
+/** La misma solicitud de una E, con su número y su `Id`: ARCA no la autoriza dos veces. */
+const isSameSubmission = (pending: PendingRequest, request: SaleRequest) =>
+  'Id' in pending && 'Id' in request && pending.Cbte_nro === request.Cbte_nro && pending.Id === request.Id;
+
+/** Una que ya salió, todavía sin guardar ni cerrar. */
+interface Found {
+  /** Nunca tira. */
+  readonly save: () => Promise<IssuedSave>;
+  readonly sale: RepeatedSale;
+}
+
+/** Nunca tira: si la cola o ARCA no contestan, o algo inesperado falla, no frena. */
 export function createRepeatedSaleGuard(options: RepeatedSaleOptions): RepeatedSaleGuard {
   const { abandoned, recorder, store } = options;
   const pendingRecorder = createPendingRecorder(store, options);
   const givenUp = abandoned ?? new Promise<never>(() => undefined);
   let hasGivenUp = false;
-  /** Las que se vieron con su número libre, con el lugar de la venta que se va a mandar. */
-  let free: ReadonlyArray<{ readonly index: number; readonly pending: StoredPending }> = [];
+  /** Las que se vieron con su número libre, o ARCA no contestó, con el lugar de la venta que se va a mandar. */
+  let unresolved: ReadonlyArray<{ readonly index: number; readonly pending: StoredPending }> = [];
 
   void abandoned?.then(() => (hasGivenUp = true));
 
   const isStopped = () => hasGivenUp || options.shouldStop?.() === true;
 
-  async function look(index: number, pending: StoredPending): Promise<RepeatedSale | undefined> {
+  /** No guarda ni cierra la que encuentra: eso va al final (`saved`). */
+  async function look(index: number, pending: StoredPending): Promise<Found | undefined> {
     const sending = pendingRecorder.track(pending);
-    const seen = await lookUp(pending, sending, options);
+    const seen = await lookUp(pending, sending, options).catch(() => ({ kind: 'unknown' }) as const);
 
-    // Cortada: no se cierra sin haberla mostrado, o la próxima vez no frenaría.
     if (isStopped()) {
       return undefined;
     }
@@ -82,11 +103,14 @@ export function createRepeatedSaleGuard(options: RepeatedSaleOptions): RepeatedS
       case 'issued': {
         const { cae, numero, unidentifiedReceiver } = seen;
 
-        return { ...(await saveIssued(seen, sending, recorder)), cae, index, numero, pending, unidentifiedReceiver };
+        return {
+          sale: { cae, index, numero, pending, unidentifiedReceiver },
+          save: () => saveIssued(seen, sending, recorder).catch(() => ({})),
+        };
       }
       case 'number-in-flight':
         // La está mandando otro ARCLI: la cierra él.
-        return { cae: seen.cae, index, numero: seen.numero, pending };
+        return { sale: { cae: seen.cae, index, numero: seen.numero, pending }, save: async () => ({}) };
       case 'seen':
         // Lo que se vio de una que se está mandando lo anota quien la manda.
         if (pending.estado !== 'enviando') {
@@ -94,37 +118,67 @@ export function createRepeatedSaleGuard(options: RepeatedSaleOptions): RepeatedS
         }
 
         if (seen.seen.kind === 'libre') {
-          free = [...free, { index, pending }];
+          unresolved = [...unresolved, { index, pending }];
         }
 
         return undefined;
       case 'unknown':
+        unresolved = [...unresolved, { index, pending }];
+
         return undefined;
     }
   }
 
+  /**
+   * Las guarda y las cierra, con todas ya consultadas. Si se cortó, ninguna: cerrada sin haberla mostrado, la próxima vez
+   * no frenaría.
+   */
+  async function saved(found: readonly Found[]): Promise<readonly RepeatedSale[]> {
+    if (isStopped()) {
+      return [];
+    }
+
+    const sales: RepeatedSale[] = [];
+
+    for (const { sale, save } of found) {
+      sales.push({ ...sale, ...(await save()) });
+    }
+
+    return sales;
+  }
+
+  /** Dos pendientes con el mismo número son un solo comprobante: no vale por dos ventas del lote. */
+  const isNew = (found: readonly Found[], { sale }: Found) => found.every((other) => other.sale.cae !== sale.cae);
+
   return {
     async check(sales) {
-      const alike = await Promise.race([
-        store.findAlike(sales.map(({ request }) => saleKeyOf(request))).catch(() => []),
-        givenUp.then(() => []),
-      ]);
-      const left = new Set(alike.filter((pending) => isUncertain(pending) && !options.seen?.includes(pending.id)));
-      const found: RepeatedSale[] = [];
+      if (sales.length === 0) {
+        return [];
+      }
+
+      const read = async () => {
+        const keys = sales.map(({ request }) => saleKeyOf(request));
+
+        return (await store.findAlike(keys)).filter(
+          (pending) => isUncertain(pending) && !options.seen?.includes(pending.id),
+        );
+      };
+      const left = new Set(await Promise.race([read().catch(() => []), givenUp.then(() => [])]));
+      const found: Found[] = [];
 
       for (const { index, request } of sales) {
         for (const pending of left) {
           if (isStopped()) {
-            return found;
+            return [];
           }
 
-          if (isEqualSale(pending.solicitud!, request)) {
+          if (isEqualTo(pending, request)) {
             // Cada una vale por una sola venta: dos iguales del lote no se frenan con la misma.
             left.delete(pending);
 
-            const repeated = await look(index, pending);
+            const repeated = isSameSubmission(pending.solicitud!, request) ? undefined : await look(index, pending);
 
-            if (repeated) {
+            if (repeated && isNew(found, repeated)) {
               found.push(repeated);
               break;
             }
@@ -132,39 +186,39 @@ export function createRepeatedSaleGuard(options: RepeatedSaleOptions): RepeatedS
         }
       }
 
-      return found;
+      return saved(found);
     },
 
     async recheck(index, request, onlyThis) {
       const { puntoVenta, tipo } = saleKeyOf(request);
-      const isStale = ({ index: other, pending }: (typeof free)[number]) =>
+      const isStale = ({ index: other, pending }: (typeof unresolved)[number]) =>
         pending.tipo === tipo &&
         pending.puntoVenta === puntoVenta &&
         pending.numero !== numberOf(request) &&
         (!onlyThis || other === index);
-      const stale = free.filter(isStale);
-      const found: RepeatedSale[] = [];
+      const stale = unresolved.filter(isStale);
+      const found: Found[] = [];
 
-      free = free.filter((other) => !isStale(other));
+      unresolved = unresolved.filter((other) => !isStale(other));
 
       for (const other of stale) {
         if (isStopped()) {
-          break;
+          return [];
         }
 
-        const repeated = found.some((one) => one.index === other.index)
+        const repeated = found.some(({ sale }) => sale.index === other.index)
           ? undefined
           : await look(other.index, other.pending);
 
-        if (repeated) {
+        if (repeated && isNew(found, repeated)) {
           found.push(repeated);
         }
       }
 
-      // Lo que se vuelve a ver libre no se mira otra vez.
-      free = free.filter(({ pending }) => !stale.some((other) => other.pending === pending));
+      // Una sola vez: lo que se vuelve a ver libre, o sin respuesta, no se mira otra vez.
+      unresolved = unresolved.filter(({ pending }) => !stale.some((other) => other.pending === pending));
 
-      return found;
+      return saved(found);
     },
   };
 }

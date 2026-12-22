@@ -99,14 +99,14 @@ type BatchEmissionDetails = {
   readonly procesados: number;
   readonly fallo: number;
   readonly sinProcesar: readonly number[];
-  /** Solo si el que fallo puede haberse emitido, o una venta igual ya está emitida (`yaEmitidos`). */
+  /** Solo si el que fallo puede haberse emitido, o una venta igual ya está emitida (`ventasIguales`). */
   readonly sinConfirmar?: number;
   /** El numero del que quedo sin confirmar: solo con `sinConfirmar`. */
   readonly numero?: number;
   /** El id de su fila en la cola de pendientes, si se pudo guardar: solo con `sinConfirmar`. */
   readonly pendiente?: string;
   /** Las que no se mandaron porque una igual, que había quedado sin confirmar, ya está emitida. */
-  readonly yaEmitidos?: ReadonlyArray<{
+  readonly ventasIguales?: ReadonlyArray<{
     readonly cae: string;
     readonly indice: number;
     readonly numero: number;
@@ -213,7 +213,7 @@ function repeatedDetails(sales: readonly RepeatedSale[]) {
 
   return {
     ...(first && { numero: first.numero, pendiente: first.pending.id, sinConfirmar: first.index }),
-    yaEmitidos: sales.map(({ cae, index, numero, pending }) => ({
+    ventasIguales: sales.map(({ cae, index, numero, pending }) => ({
       cae,
       indice: index,
       numero,

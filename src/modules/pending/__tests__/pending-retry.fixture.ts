@@ -322,7 +322,13 @@ export async function emitFirst(
 /** Un lote de facturas C de esos totales. `beforeNumber`, antes de pedir cada número (desde 1). */
 export async function emitBatchOf(
   totals: readonly number[],
-  { beforeNumber }: { readonly beforeNumber?: (call: number) => Promise<void> | void } = {},
+  {
+    beforeNumber,
+    ...changes
+  }: Pick<EmissionInterruption, 'shouldStop'> & {
+    readonly beforeNumber?: (call: number) => Promise<void> | void;
+    readonly pending?: PendingStore;
+  } = {},
 ): Promise<EmissionOutcome<unknown>> {
   const { entrada, kind } = saleOf('fc') as Extract<Sale, { servicio: 'wsfe' }>;
   const plan = resolveBillingInputPlan({
@@ -351,6 +357,7 @@ export async function emitBatchOf(
     records: vouchers(),
     runtime,
     scope: plan,
+    ...changes,
   });
 }
 
