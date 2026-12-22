@@ -1,7 +1,9 @@
 import { addDaysToArcaDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
+import { describeInvalidInput } from '../../lib/errors/input-issue';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { centsInPesos } from '../../lib/numbers/pesos';
+import { CURRENCY_CODE_REASON } from '../../lib/text/currency-code';
 import { fromCents, toCents } from '../vouchers/voucher-record.values';
 
 import { DEFAULT_EXCHANGE_RATE } from './billing.constants';
@@ -263,8 +265,13 @@ export function assertCurrencyInTable(options: {
     return;
   }
 
+  const requested = options.requested.trim();
+
   throw new InputValidationError(
-    `La moneda ${options.requested.trim().toUpperCase()} no está en la tabla de monedas de ARCA: la rechaza al emitir (error ${UNKNOWN_CURRENCY_ERROR[options.service]}).`,
+    // En A, B y C ya lo miró el esquema; en la E, recién acá, con la tabla: si ARCA no la informa, decide ARCA.
+    requested.length !== 3
+      ? describeInvalidInput('La moneda', CURRENCY_CODE_REASON, requested)
+      : `La moneda ${requested.toUpperCase()} no está en la tabla de monedas de ARCA: la rechaza al emitir (error ${UNKNOWN_CURRENCY_ERROR[options.service]}).`,
     undefined,
     `Revisá \`--moneda\` (o \`codigoMoneda\` del JSON de \`--cargar\`): ${currencyCodeHint(options)}`,
   );

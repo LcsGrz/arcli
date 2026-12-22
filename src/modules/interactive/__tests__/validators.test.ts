@@ -27,7 +27,7 @@ describe('validateCurrencyCode (ARQ-22)', () => {
   });
 
   it.each(['', '  ', 'EU', 'EURO', '60', 'E R', 'E-R', 'ñan'])('rechaza "%s"', (value) => {
-    expect(validateCurrencyCode(value)).toMatch(/código de tres caracteres/);
+    expect(validateCurrencyCode(value)).toMatch(/tiene que tener 3 caracteres/);
   });
 });
 

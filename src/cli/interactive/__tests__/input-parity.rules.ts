@@ -508,11 +508,6 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
       },
       jsonText: true,
       rows: ['XX', 'XXXX'].map((value) => ({
-        hoy: {
-          asistente: 'La moneda va con su código de tres caracteres: el ISO, como EUR, o el de ARCA, como 060.',
-          flag: `La moneda ${value} no está en la tabla de monedas de ARCA: la rechaza al emitir (error 1590).`,
-          json: `La moneda ${value} no está en la tabla de monedas de ARCA: la rechaza al emitir (error 1590).`,
-        },
         motivo: CURRENCY_LENGTH,
         value,
       })),

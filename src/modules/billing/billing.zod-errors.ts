@@ -41,6 +41,7 @@ const ZOD_PATH_LABELS: Record<string, string> = {
 
 /** El dato con su articulo, para un valor que no cumple su regla. Los demas, con la clave del JSON. */
 const INVALID_VALUE_SUBJECTS: Readonly<Record<string, string>> = {
+  currencyCode: 'La moneda',
   dueDay: 'El día de vencimiento',
   exchangeRate: 'La cotización',
   exemptAmount: 'El importe exento',

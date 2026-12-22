@@ -11,6 +11,7 @@ import {
   formatArgentineAmount,
 } from '../../lib/numbers/argentine-amount';
 import { isPositiveInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
+import { CURRENCY_CODE_REASON } from '../../lib/text/currency-code';
 
 import { DEFAULT_CURRENCY_CODE } from './billing.constants';
 import { PDF_DESCRIPTION_MAX } from './pdf-description';
@@ -252,7 +253,15 @@ const billingCommandFields = z.object({
   cbu: cbuSchema.optional(),
   cbuAlias: cbuAliasSchema.optional(),
   concept: billingConceptSchema,
-  currencyCode: z.string().trim().length(3).default(DEFAULT_CURRENCY_CODE),
+  currencyCode: z
+    .string()
+    .trim()
+    .superRefine((value, context) => {
+      if (value.length !== 3) {
+        context.addIssue(invalidValueIssue(value, CURRENCY_CODE_REASON));
+      }
+    })
+    .default(DEFAULT_CURRENCY_CODE),
   /** Que sea un entero se mira con el tipo de documento (`DOCUMENT_NUMBER_RULES`); su largo, en `validateDocumentIdentity`. */
   documentNumber: z.number().optional(),
   documentType: billingDocumentTypeSchema.default('consumidor-final'),

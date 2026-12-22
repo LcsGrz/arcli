@@ -10,6 +10,7 @@ import { parseDni } from '../../lib/identity/dni';
 import { EXCHANGE_RATE_DECIMALS, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { isPositiveInteger, parseStrictInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { findRuleFailure } from '../../lib/rules/rules';
+import { CURRENCY_CODE_REASON } from '../../lib/text/currency-code';
 import { BILLING_DATE_WINDOW_RULE } from '../billing/billing.rules';
 import type { BillingConcept } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
@@ -217,5 +218,5 @@ export function validateExportUnitCode(value: string): string | true {
 export function validateCurrencyCode(value: string): string | true {
   return /^[a-z0-9]{3}$/i.test(value.trim())
     ? true
-    : 'La moneda va con su código de tres caracteres: el ISO, como EUR, o el de ARCA, como 060.';
+    : `${describeInvalidInput('La moneda', CURRENCY_CODE_REASON)} Va el ISO, como EUR, o el código de ARCA, como 060.`;
 }

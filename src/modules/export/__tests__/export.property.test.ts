@@ -240,14 +240,14 @@ describe('ExportService.resolve (propiedades)', () => {
       amount: 1,
       clientAddress: '!',
       clientName: '!',
-      currencyCode: 'brasil',
+      currencyCode: 'bra',
       destinationCountry: 'brasil',
       emit: false,
     };
 
     await expect(service.resolve(fields, createGateway(), RUNTIME)).rejects.toMatchObject({
       code: 'INPUT_VALIDATION_ERROR',
-      message: expect.stringMatching(/La moneda BRASIL no está en la tabla de monedas de ARCA.*1590/),
+      message: expect.stringMatching(/La moneda BRA no está en la tabla de monedas de ARCA.*1590/),
     });
   });
 

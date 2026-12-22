@@ -1619,7 +1619,7 @@ describe('runExportFlow: el cobro y la moneda (ARQ-22)', () => {
   ])('con la tabla de monedas %s ofrece dólares, pesos o escribir el código', async (_case, fail) => {
     fail();
     script = exportOf('Servicios', [
-      [/Moneda del comprobante/, rejecting('eur', ['euros', /código de tres caracteres/])],
+      [/Moneda del comprobante/, rejecting('eur', ['euros', /tiene que tener 3 caracteres/])],
       [/Cómo te pagan/, 'En euros'],
     ]);
 
