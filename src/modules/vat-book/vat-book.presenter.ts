@@ -11,10 +11,10 @@ import { joinWithAnd } from '../../lib/text/join-with-and';
 import { attentionPanel } from '../../ui/components';
 import { formatVoucherLabel, formatVoucherPlural } from '../billing/voucher-names';
 import type { ArcliEnvironment } from '../config/config.schemas';
+import { namedVoucherKind } from '../vouchers/voucher-types';
 
 import type { VatBookIncompleteDetails, VatBookSeries, VatBookSummary } from './vat-book';
 import type { VatBookUnrepresentableReason } from './vat-book.records';
-import { vatBookVoucherKind } from './vat-book.voucher-types';
 
 /*
  * Lo que dice `arcli libro-iva`, sin pantalla: el `--json`, los avisos (los mismos en el texto y en `avisos`) y los
@@ -58,18 +58,14 @@ export function vatBookFolderName(cuit: number, periodo: string, environment: Ar
 
 // --- Nombres ----------------------------------------------------------------------------------------------------------
 
-function kindOf(tipo: number) {
-  return vatBookVoucherKind(tipo) ?? { displayName: `Comprobante ${tipo}`, family: 'factura' as const };
-}
-
 /** `factura A 125 del pv 3`. */
 function voucherLabel(tipo: number, puntoVenta: number, numero: number): string {
-  return `${formatVoucherLabel(kindOf(tipo))} ${numero} del pv ${puntoVenta}`;
+  return `${formatVoucherLabel(namedVoucherKind(tipo))} ${numero} del pv ${puntoVenta}`;
 }
 
 /** `factura A`: para una fila del panel. */
 export function vatBookKindLabel(tipo: number): string {
-  return formatVoucherLabel(kindOf(tipo));
+  return formatVoucherLabel(namedVoucherKind(tipo));
 }
 
 /** `facturas A y notas de crédito A del pv 3, y facturas de exportación E del pv 4`. */
@@ -83,7 +79,7 @@ function seriesList(series: readonly VatBookSeries[]): string {
   return joinWithAnd(
     [...byPointOfSale.entries()].map(
       ([puntoVenta, tipos]) =>
-        `${joinWithAnd(tipos.map((tipo) => formatVoucherPlural(kindOf(tipo))))} del pv ${puntoVenta}`,
+        `${joinWithAnd(tipos.map((tipo) => formatVoucherPlural(namedVoucherKind(tipo))))} del pv ${puntoVenta}`,
     ),
     ', y ',
   );
@@ -292,7 +288,7 @@ export function vatBookIncompleteError(details: VatBookIncompleteDetails, rerun:
   const gaps = details.huecos.map(({ comando, desde, hasta, puntoVenta, tipo }) =>
     desde === hasta
       ? `${voucherLabel(tipo, puntoVenta, desde)}: \`${comando}\``
-      : `${formatVoucherPlural(kindOf(tipo))} ${desde} a ${hasta} del pv ${puntoVenta}: \`${comando}\``,
+      : `${formatVoucherPlural(namedVoucherKind(tipo))} ${desde} a ${hasta} del pv ${puntoVenta}: \`${comando}\``,
   );
   const introduced = new Set<string>();
   const edges = details.bordes.map((edge) => {
@@ -301,11 +297,11 @@ export function vatBookIncompleteError(details: VatBookIncompleteDetails, rerun:
 
     introduced.add(series);
 
-    return `${formatVoucherPlural(kindOf(edge.tipo))} del pv ${edge.puntoVenta}: ${edgeText(edge, details.ultimosDespuesDel, intro)}`;
+    return `${formatVoucherPlural(namedVoucherKind(edge.tipo))} del pv ${edge.puntoVenta}: ${edgeText(edge, details.ultimosDespuesDel, intro)}`;
   });
   const unreviewed = details.sinRevisar.map(
     ({ puntoVenta, tipo }) =>
-      `${formatVoucherPlural(kindOf(tipo))} del pv ${puntoVenta}: hay demasiados comprobantes seguidos cerca del mes para revisarlos desde ARCLI. Revisalos en el Portal IVA.`,
+      `${formatVoucherPlural(namedVoucherKind(tipo))} del pv ${puntoVenta}: hay demasiados comprobantes seguidos cerca del mes para revisarlos desde ARCLI. Revisalos en el Portal IVA.`,
   );
   const missingDetail = details.sinDetalle.map(
     ({ comando, numero, puntoVenta, tipo }) => `${voucherLabel(tipo, puntoVenta, numero)}: \`${comando}\``,

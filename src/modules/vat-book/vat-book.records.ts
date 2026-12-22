@@ -3,8 +3,9 @@ import { alpha, amount, latin1Lines, numeric, rate, toLatin1 } from '../../lib/t
 import { documentTypeFromCode, ivaRateFromId } from '../billing/arca-codes';
 import { ARCA_CURRENCIES, ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import type { StoredVoucherRecord, VoucherNumber } from '../vouchers/voucher-record-store';
+import { isExportVoucherType } from '../vouchers/voucher-types';
 
-import { isExportVoucherType, isVatBookVoucherType, lacksFullDetail } from './vat-book.voucher-types';
+import { isVatBookVoucherType, lacksFullDetail } from './vat-book.voucher-types';
 
 /*
  * Un comprobante guardado a las líneas de LIBRO_IVA_DIGITAL_VENTAS_CBTE (266) y LIBRO_IVA_DIGITAL_VENTAS_ALICUOTAS (62),

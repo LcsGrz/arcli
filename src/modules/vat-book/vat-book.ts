@@ -4,18 +4,15 @@ import { documentTypeFromCode, isMonotributoIvaCondition } from '../billing/arca
 import type { BillingIvaCondition } from '../billing/billing.schemas';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import type { ArcliEnvironment } from '../config/config.schemas';
+import { voucherShortcut } from '../vouchers/voucher-fetch-command';
 import type { StoredVoucherRecord, VoucherNumber, VoucherRecordStore } from '../vouchers/voucher-record-store';
+import { readOutOfPeriod } from '../vouchers/voucher-series';
+import { isCreditNoteType } from '../vouchers/voucher-types';
 
-import {
-  checkVatBookCompleteness,
-  exportLookups,
-  type OutOfOrderSeries,
-  type PeriodVoucher,
-  type VatBookCompletenessInput,
-} from './vat-book.completeness';
+import { checkVatBookCompleteness, exportLookups, type OutOfOrderSeries } from './vat-book.completeness';
 import type { VatBookPeriod } from './vat-book.period';
 import { vatBookAmounts, vatBookFiles, type VatBookUnrepresentableReason } from './vat-book.records';
-import { isCreditNoteType, isVatBookVoucherType, vatBookShortcut } from './vat-book.voucher-types';
+import { isVatBookVoucherType } from './vat-book.voucher-types';
 
 /*
  * El caso de uso del Libro IVA Digital de ventas (`arcli libro-iva`): lee el mes de la base en una sola lectura,
@@ -168,7 +165,7 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
   }
 
   const range = { desde, hasta };
-  const searched = await readOutOfPeriod(input.store, { ...read, periodo: range });
+  const searched = await readOutOfPeriod(input.store, (found) => exportLookups({ ...read, ...found, periodo: range }));
   const completeness = checkVatBookCompleteness({ ...read, ...searched, periodo: range });
   const savedWithoutName = new Set<string>();
   const named = await Promise.all(inBook.map((record) => withClientName(record, input.findClient, savedWithoutName)));
@@ -236,52 +233,6 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
   return { files: { alicuotas: files.alicuotas, cbte: files.cbte }, kind: 'book', summary };
 }
 
-/**
- * Cuántas vueltas de búsqueda fuera del mes como mucho (de a 1000 números por cadena): una serie que no se terminó de
- * revisar va a `sinRevisar`.
- */
-const MAX_LOOKUP_ROUNDS = 20;
-
-/**
- * En la E, lo guardado fuera del mes que hace falta para cerrar el mes (`exportLookups`): las cadenas de anteriores y
- * siguientes y, en una serie desordenada, los números que faltan en el mes. Se busca de a tandas hasta que no se pide
- * nada más. Son lecturas después de `readPeriod`: si otro proceso guarda en el medio, uno con fecha del mes no cuenta
- * como de afuera y uno nuevo solo puede alargar la cadena, así que a lo sumo se pide de más.
- */
-async function readOutOfPeriod(
-  store: Pick<VoucherRecordStore, 'findByNumbers'>,
-  input: VatBookCompletenessInput,
-): Promise<Pick<VatBookCompletenessInput, 'buscados' | 'outOfPeriod' | 'sinTerminar'>> {
-  const outOfPeriod: PeriodVoucher[] = [];
-  const buscados: VoucherNumber[] = [];
-
-  for (let round = 0; ; round += 1) {
-    const lookups = exportLookups({ ...input, buscados, outOfPeriod });
-
-    if (lookups.length === 0) {
-      return { buscados, outOfPeriod };
-    }
-
-    if (round === MAX_LOOKUP_ROUNDS) {
-      // Lo que todavía pedía no se pudo revisar: se dice así, no se pide un número que tal vez está guardado.
-      return {
-        buscados,
-        outOfPeriod,
-        sinTerminar: lookups.map(({ puntoVenta, tipo }) => ({ puntoVenta, tipo })),
-      };
-    }
-
-    const found = await Promise.all(
-      lookups.map(({ numeros, puntoVenta, tipo }) => store.findByNumbers(tipo, puntoVenta, numeros)),
-    );
-
-    outOfPeriod.push(...found.flat());
-    buscados.push(
-      ...lookups.flatMap(({ numeros, puntoVenta, tipo }) => numeros.map((numero) => ({ numero, puntoVenta, tipo }))),
-    );
-  }
-}
-
 /** Los guardados sin nombre (lo traído de ARCA en A y B no lo trae), con el de clientes.db si está. */
 async function withClientName(
   record: StoredVoucherRecord,
@@ -336,7 +287,7 @@ function unrepresentableEntry(
   if (entry.motivo === 'sin-dato-de-cabecera') {
     return {
       ...entry,
-      comando: `arcli consultar ${vatBookShortcut(entry.tipo)} ${entry.numero} --pv ${entry.puntoVenta} --arca${suffix}`,
+      comando: `arcli consultar ${voucherShortcut(entry.tipo)} ${entry.numero} --pv ${entry.puntoVenta} --arca${suffix}`,
     };
   }
 
