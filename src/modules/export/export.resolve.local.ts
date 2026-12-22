@@ -11,7 +11,7 @@ import { foreignExchangeRateReason } from '../billing/billing.currency';
 import type { ArcliConfig } from '../config/config.schemas';
 
 import { resolveExportType } from './export.catalogs';
-import { isForeignExportCurrency } from './export.currency';
+import { isForeignExportCurrency, writtenRateHint } from './export.currency';
 import { resolveExportVoucherDate } from './export.dates';
 import { assertExportIncoterm } from './export.incoterm';
 import { assertExportItemsTotal, assertExportItemTexts, assertExportItemValuesBeforeTables } from './export.items';
@@ -47,7 +47,11 @@ export function assertExportLocalFields(input: ExportVoucherInput, kind: ExportV
   const rateReason = rate === undefined ? undefined : tooManyDecimalsReason(rate, EXCHANGE_RATE_DECIMALS);
 
   if (rateReason) {
-    throw new InputValidationError(describeInvalidInput('La cotización', rateReason, rate));
+    throw new InputValidationError(
+      describeInvalidInput('La cotización', rateReason, rate),
+      undefined,
+      writtenRateHint(input),
+    );
   }
 
   if (isExportNote(kind)) {

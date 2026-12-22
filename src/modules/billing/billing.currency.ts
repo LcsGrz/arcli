@@ -148,13 +148,16 @@ export function describeExchangeRateRange(options: {
   return `La cotización de ${code} (${formatExchangeRate(rate)}) está fuera de ${source}: entre el ${limits.minRatio * 100} % y el ${limits.maxRatio * 100} % de la oficial (${formatExchangeRate(official)}), o sea de ${formatExchangeRate(official * limits.minRatio)} a ${formatExchangeRate(official * limits.maxRatio)}.`;
 }
 
+/** La cotizacion que vino de `--cargar`, para nombrarla en un mensaje de A, B, C o E. */
+export const EXCHANGE_RATE_JSON_KEY = '`"cotizacionMoneda"` del JSON de `--cargar`';
+
 /** Que dato poner en la sugerencia cuando la cotizacion esta fuera de rango. */
 function describeExchangeRateSource(input: Pick<BillingCommandInput, 'exchangeRateSource' | 'fromFile'>): string {
   if (input.exchangeRateSource === 'config') {
     return 'la clave `cotizacion` de la config (`arcli config eliminar cotizacion`)';
   }
 
-  return input.fromFile?.includes('exchangeRate') ? '`"cotizacionMoneda"` del JSON de `--cargar`' : '`--cm`';
+  return input.fromFile?.includes('exchangeRate') ? EXCHANGE_RATE_JSON_KEY : '`--cm`';
 }
 
 /**

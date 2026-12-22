@@ -444,6 +444,8 @@ export interface ExportVoucherInput {
   readonly emit: boolean;
   readonly exchangeRate?: number;
   readonly exportType?: ExportType;
+  /** Datos que salieron del JSON de `--cargar` y no de un flag: los mensajes nombran la clave, como en A, B y C. */
+  readonly fromFile?: ReadonlyArray<'exchangeRate'>;
   readonly incoterm?: string;
   readonly incotermDescription?: string;
   readonly items?: readonly ExportItemInput[];
