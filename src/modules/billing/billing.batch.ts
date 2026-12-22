@@ -6,10 +6,13 @@ import type { ErrorCode } from '../../lib/errors/error-codes';
 import { causeCodeOf, causeDetails, summarizeError } from '../../lib/errors/error-summary';
 import { errorText } from '../../lib/files/file-error';
 import { joinWithAnd } from '../../lib/text/join-with-and';
+import type { ArcliEnvironment } from '../config/config.schemas';
+import type { RepeatedSale } from '../pending/repeated-sale';
 
 import { EmissionUncertainError } from './billing.errors';
 import { summarizeZodError } from './billing.zod-errors';
 import { EmissionStoppedError } from './emission-interruption';
+import { RepeatedSaleError, repeatedSaleLine, repeatedSaleNotices, repeatedSalesTitle } from './repeated-sale.errors';
 
 export interface BatchItemError {
   /** El `detalles.codigoCausa` que daria ese comprobante solo, si lo trae. */
@@ -96,12 +99,19 @@ type BatchEmissionDetails = {
   readonly procesados: number;
   readonly fallo: number;
   readonly sinProcesar: readonly number[];
-  /** Solo si el que fallo puede haberse emitido. */
+  /** Solo si el que fallo puede haberse emitido, o una venta igual ya está emitida (`yaEmitidos`). */
   readonly sinConfirmar?: number;
   /** El numero del que quedo sin confirmar: solo con `sinConfirmar`. */
   readonly numero?: number;
   /** El id de su fila en la cola de pendientes, si se pudo guardar: solo con `sinConfirmar`. */
   readonly pendiente?: string;
+  /** Las que no se mandaron porque una igual, que había quedado sin confirmar, ya está emitida. */
+  readonly yaEmitidos?: ReadonlyArray<{
+    readonly cae: string;
+    readonly indice: number;
+    readonly numero: number;
+    readonly pendiente: string;
+  }>;
   readonly total: number;
   /** El `codigo` que daria solo el comprobante que fallo; `CANCELLED` si no se llego a enviar (una señal o una demora). */
   readonly codigoCausa: ErrorCode;
@@ -197,6 +207,63 @@ function describeNextSteps(batch: {
     : { retry: 'No se emitió ninguno: podés reintentar los que quedaron sin procesar.' };
 }
 
+/** `sinConfirmar`, `numero` y `pendiente` son del primero, como en un lote cortado. */
+function repeatedDetails(sales: readonly RepeatedSale[]) {
+  const [first] = sales;
+
+  return {
+    ...(first && { numero: first.numero, pendiente: first.pending.id, sinConfirmar: first.index }),
+    yaEmitidos: sales.map(({ cae, index, numero, pending }) => ({
+      cae,
+      indice: index,
+      numero,
+      pendiente: pending.id,
+    })),
+  };
+}
+
+/**
+ * No se mando ninguno del lote: en la cola habia ventas iguales a algunos, sin confirmar, y ya estan emitidas. La proxima
+ * vez no frenan, y salen todos.
+ */
+export class RepeatedBatchError extends AppError {
+  declare public readonly details: BatchEmissionDetails;
+
+  public constructor(options: {
+    readonly environment: ArcliEnvironment;
+    readonly excluded?: readonly number[];
+    /** Al menos una, por su lugar. */
+    readonly sales: readonly RepeatedSale[];
+    readonly total: number;
+  }) {
+    const { environment, sales, total } = options;
+    const skipped = new Set([...(options.excluded ?? []), ...sales.map(({ index }) => index)]);
+    const notices = sales.flatMap((sale) => repeatedSaleNotices(sale, environment));
+
+    super(
+      [`No se mandó ninguno. ${repeatedSalesTitle(sales.length)}.`, '', ...sales.map(repeatedSaleLine)].join('\n'),
+      {
+        code: 'BATCH_EMISSION_ERROR',
+        details: {
+          procesados: 0,
+          fallo: sales[0]!.index,
+          sinProcesar: Array.from({ length: total }, (_, offset) => offset + 1).filter((index) => !skipped.has(index)),
+          ...repeatedDetails(sales),
+          total,
+          codigoCausa: 'EMISSION_UNCERTAIN',
+        } satisfies BatchEmissionDetails,
+        suggestion: [
+          sales.length === 1
+            ? 'Si es la misma, ya está emitida: sacala del archivo. Si es otra venta, repetí el comando y salen todas.'
+            : 'Las que sean las mismas ya están emitidas: sacalas del archivo. Si son otras ventas, repetí el comando y salen todas.',
+          ...new Set(notices),
+        ].join(' '),
+      },
+    );
+    this.name = 'RepeatedBatchError';
+  }
+}
+
 /**
  * La emision se corto a mitad del lote (red, ARCA). Los resultados ya emitidos se imprimen antes que este
  * error, para que nadie los vuelva a cargar y los duplique.
@@ -222,8 +289,10 @@ export class BatchEmissionError extends AppError {
   }) {
     const { stopped } = options;
     const uncertain = options.cause instanceof EmissionUncertainError ? options.cause : undefined;
-    // Si el fallo fue antes de la llamada que emite (login, ultimo numero), ese comprobante tampoco se proceso.
-    const firstPending = uncertain ? options.failedIndex + 1 : options.failedIndex;
+    const repeated = options.cause instanceof RepeatedSaleError ? options.cause.sale : undefined;
+    // Si el fallo fue antes de la llamada que emite (login, ultimo numero), ese comprobante tampoco se proceso. Uno que ya
+    // esta emitido no queda sin procesar: reintentarlo lo duplicaria.
+    const firstPending = uncertain || repeated ? options.failedIndex + 1 : options.failedIndex;
     const excluded = new Set(options.excluded);
     const pending = Array.from(
       { length: options.total - firstPending + 1 },
@@ -269,11 +338,18 @@ export class BatchEmissionError extends AppError {
                 ...(uncertain.details.pendiente === undefined ? {} : { pendiente: uncertain.details.pendiente }),
               }
             : {}),
+          ...(repeated ? repeatedDetails([repeated]) : {}),
           total: options.total,
           ...causeDetails(options.cause),
         } satisfies BatchEmissionDetails,
         screenNote: uncertain?.queuedNote,
-        suggestion: [nextSteps.done, nextSteps.retry].filter(Boolean).join(' '),
+        suggestion: [
+          nextSteps.done,
+          nextSteps.retry,
+          repeated && `El #${options.failedIndex} ya está emitido: si es otra venta, volvé a cargarlo.`,
+        ]
+          .filter(Boolean)
+          .join(' '),
       },
     );
     this.name = 'BatchEmissionError';

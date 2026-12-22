@@ -239,7 +239,7 @@ export async function emitExportInvoice({
     ...rest,
     clock,
     gateway,
-    history: looks && { getVoucher },
+    history: looks && { ...gateway, getVoucher },
     input,
     resolved,
     runtime,

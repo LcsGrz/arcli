@@ -3,8 +3,9 @@ import { AppError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
 import { createLocalRecorder } from '../vouchers/voucher-record-saving';
 
-import { type Look, lookUp } from './pending-lookup';
+import { type Look, lookUp, saveIssued } from './pending-lookup';
 import { createPendingRecorder, type PendingSending } from './pending-recorder';
+import { isEqualSale, saleKeyOf, type SaleRequest } from './pending-request';
 import type { RetriedVoucher, RetryItem, RetryOptions, RetryResult } from './pending-retry.types';
 import {
   type Candidate,
@@ -26,7 +27,19 @@ import { MAX_RETRY_SENDS } from './pending-times';
  *
  * Dos defensas evitan facturar dos veces, y ninguna reemplaza a la otra: el mismo número (ARCA autoriza una sola de todas
  * las solicitudes de esa venta) y tomar la fila (de dos ARCLI, la manda uno). Si no se puede tomar, no se manda.
+ *
+ * Uno que la persona ya cargó de nuevo y salió tampoco se manda: puede ser la misma venta, así que decide ella.
  */
+
+/** Si `other` es la venta de `pending` cargada otra vez y emitida: igual, de una emisión posterior y no de su mismo lote. */
+const isRepetitionOf = (pending: StoredPending, other: StoredPending, request: SaleRequest): boolean =>
+  other.id !== pending.id &&
+  other.estado === 'emitido' &&
+  other.origen === 'emision' &&
+  other.creadoEl > pending.creadoEl &&
+  (pending.lote === undefined || other.lote?.id !== pending.lote.id) &&
+  other.solicitud !== undefined &&
+  isEqualSale(other.solicitud, request);
 
 /** Con lo que se supo al armarlo, para decir a quién y por cuánto, se emita o no. */
 const completed = (pending: StoredPending, { delAsociado }: Ready['prepared']): StoredPending => ({
@@ -44,11 +57,13 @@ const toItem = ({ fecha, pending, prepared }: Ready): RetryItem => ({
 /**
  * Reintenta esos pendientes y dice qué pasó con cada uno, en el orden en que se pidieron. Los manda por tipo y punto de
  * venta, primero los que ya tienen número y después por fecha. Lo que falla en uno vuelve en su resultado; si uno queda sin
- * confirmar, los que siguen de su tipo y punto de venta no se mandan.
+ * confirmar, los que siguen de su tipo y punto de venta no se mandan. `isOtherSale`: la persona dijo que lo es, así que no
+ * se mira si ya se repitió.
  */
 export async function retryPendings(
   pendings: readonly StoredPending[],
   options: RetryOptions,
+  { isOtherSale = false }: { readonly isOtherSale?: boolean } = {},
 ): Promise<readonly RetryResult[]> {
   const { chooseDate, clock, confirm, gateways, runtime, store } = options;
   const results = new Map<string, RetryResult>();
@@ -98,18 +113,17 @@ export async function retryPendings(
     return outcome as T;
   }
 
-  /** Está emitido: primero se guarda el comprobante y después se cierra, para que un corte en el medio no lo pierda. */
+  /** Está emitido. */
   async function closeIssued(
     pending: StoredPending,
     look: Extract<Look, { readonly kind: 'issued' }>,
     sending: PendingSending,
   ): Promise<RetryResult> {
-    const { cae, numero, toRecord } = look;
-    const localRecord = await recorder.save(toRecord);
-    const pendingRecord = await sending.answered(() => ({ cae, numero }));
+    const { cae } = look;
+    const saved = await saveIssued(look, sending, recorder);
     const now = (await reread(pending)) ?? pending;
 
-    if (pendingRecord?.closing === 'other-sale') {
+    if (saved.pendingRecord?.closing === 'other-sale') {
       return settled(now) ?? notEmitted('sin-confirmar', now);
     }
 
@@ -125,7 +139,7 @@ export async function retryPendings(
       ...(voucher && {
         voucher: {
           ...voucher,
-          result: { ...voucher.result, ...(localRecord && { localRecord }), ...(pendingRecord && { pendingRecord }) },
+          result: { ...voucher.result, ...saved },
         } as RetriedVoucher,
       }),
     };
@@ -177,6 +191,40 @@ export async function retryPendings(
         return settled(now) ?? (outcome.kind === 'done' ? { toSend: now } : notEmitted('otro-arcli-lo-emite', now));
       }
     }
+  }
+
+  /** Los que emitió esta corrida: varios pendientes iguales salen todos. */
+  const isIssuedHere = ({ id }: StoredPending) => results.get(id)?.kind === 'emitido';
+
+  /**
+   * Si una venta igual, cargada después que `pending`, ya se emitió, queda para que decida la persona, con el número y el
+   * CAE de la otra. Una falla de la cola tira: sin saberlo, no se manda.
+   */
+  async function leftIfRepeated(pending: StoredPending, request: SaleRequest): Promise<RetryResult | undefined> {
+    if (isOtherSale) {
+      return undefined;
+    }
+
+    const later = (await store.findAlike([saleKeyOf(request)])).filter((other) =>
+      isRepetitionOf(pending, other, request),
+    );
+    // Ya se le mostró una y dijo que es otra venta.
+    const isDecided = later.some(({ cae }) => cae !== undefined && cae === pending.hallazgo?.cae);
+    const repetition = later.filter((other) => !isIssuedHere(other)).at(-1);
+
+    if (!repetition || isDecided) {
+      return undefined;
+    }
+
+    const { cae, fecha, moneda, numero, receptor, totalCentavos } = repetition;
+    const outcome = await store.record(pending, {
+      hallazgo: { ...defined({ cae, fecha, moneda, receptor, totalCentavos }), numero: numero! },
+      hecho: 'repetida',
+    });
+
+    return outcome.kind === 'not-found'
+      ? notEmitted('base-no-disponible', pending)
+      : (settled(outcome.pending) ?? notEmitted('otro-arcli-lo-emite', outcome.pending));
   }
 
   /** Los de un grupo que se pueden mandar, en orden y con su fecha. */
@@ -274,9 +322,11 @@ export async function retryPendings(
     for (const candidate of await withDates(group.filter((item) => !isBlocked(item)))) {
       // Preparar uno anterior también puede fallar y dejar su número en duda.
       if (!isBlocked(candidate)) {
-        const prepared = await attempt(candidate.pending, async () => ({
-          prepared: await candidate.sale.prepare(candidate.fecha),
-        }));
+        const prepared = await attempt(candidate.pending, async () => {
+          const sale = await candidate.sale.prepare(candidate.fecha);
+
+          return (await leftIfRepeated(candidate.pending, sale.request)) ?? { prepared: sale };
+        });
 
         ready.push(...(prepared ? [{ ...candidate, ...prepared }] : []));
       }
@@ -289,7 +339,14 @@ export async function retryPendings(
     if (!isConfirmed || isStopped()) {
       finish(notEmitted('cancelado', item.pending));
     } else if (!isBlocked(item)) {
-      finish(await send(item));
+      // Otra vez: mientras se confirmaba, o al mandar los anteriores, pudo salir desde otra ventana.
+      const sent = await attempt(item.pending, async () => ({
+        result: (await leftIfRepeated(item.pending, item.prepared.request)) ?? (await send(item)),
+      }));
+
+      if (sent) {
+        finish(sent.result);
+      }
     }
 
     const result = results.get(item.pending.id)!;

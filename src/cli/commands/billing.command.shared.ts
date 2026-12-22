@@ -37,6 +37,7 @@ import {
 } from '../local-records';
 import { withPendingSpinner } from '../pending-spinner';
 import type { CorrectableRecords } from '../record-correction';
+import { emitUnlessRepeated } from '../repeated-sale';
 import { startSpinner } from '../spinner';
 
 import { showsBatchResult, writeBatchResult } from './billing.command.batch-result';
@@ -309,7 +310,8 @@ export async function executeBillingCommand(
   dependencies: BillingCommandDependencies = DEFAULT_DEPENDENCIES,
 ): Promise<void> {
   const globalOptions = getGlobalOptions(command);
-  let spinner: ReturnType<typeof startSpinner> = null;
+  // Con el tipo así, TypeScript no lo da por `null` al atajar un error: se asigna en otra función.
+  let spinner = null as ReturnType<typeof startSpinner>;
   const voucherKind = getVoucherKindByShortcut(shortcut);
 
   try {
@@ -413,10 +415,6 @@ export async function executeBillingCommand(
           ? formatVoucherWithArticle(voucherKind)
           : 'el comprobante';
 
-    spinner = runtime.outputJson
-      ? null
-      : startSpinner(emitting ? `Emitiendo ${emittedVouchers} en ARCA...` : 'Preparando la vista previa...');
-
     const deliveryOptions = {
       batchViewShown: preview.batchViewShown,
       config,
@@ -445,42 +443,62 @@ export async function executeBillingCommand(
       },
     });
 
-    await guardEmission(
-      { json: runtime.outputJson, onCut: () => spinner?.stop() },
-      (interruption) =>
-        emitBilling({
-          ...interruption,
-          clients: savedClients.touchStore(),
-          clock: systemClock,
-          gateway: gateways.billing,
-          history: gateways.history,
-          items: planBillingEmission(preview.items),
-          loteId,
-          onEmitted: (result) => {
-            recordEmission(result);
+    await emitUnlessRepeated(
+      {
+        // La persona que confirmó la vista previa.
+        asks: asksEmission({ items: previewed, modeSource: plan.modeSource, runtime }),
+        environment: runtime.environment,
+        isBatch: plan.isBatch,
+        writeNotices: pendings.writeNotices,
+      },
+      async ({ seenSales, willAsk: asksIfRepeated }) => {
+        spinner = runtime.outputJson
+          ? null
+          : startSpinner(emitting ? `Emitiendo ${emittedVouchers} en ARCA...` : 'Preparando la vista previa...');
+
+        await guardEmission(
+          { json: runtime.outputJson, onCut: () => spinner?.stop() },
+          (interruption) =>
+            emitBilling({
+              ...interruption,
+              clients: savedClients.touchStore(),
+              clock: systemClock,
+              gateway: gateways.billing,
+              history: gateways.history,
+              items: planBillingEmission(preview.items),
+              loteId,
+              onEmitted: (result) => {
+                recordEmission(result);
+              },
+              pending: pendings.store,
+              records,
+              runtime: { ...runtime, config },
+              scope: { ...plan, excluded },
+              seenSales,
+            }),
+          async (outcome, interruption) => {
+            spinner?.stop();
+
+            if (asksIfRepeated(outcome)) {
+              return;
+            }
+
+            if (!('error' in outcome)) {
+              setExitCodeForResults(outcome.results);
+            }
+
+            try {
+              await deliverBillingOutcome(outcome, { ...deliveryOptions, interruption }, savedClients);
+            } catch (error) {
+              // Con lo ya emitido a la vista. Un error de la entrega no deja nada pendiente.
+              const unsent = 'error' in outcome && error === outcome.error ? (outcome.unsent ?? []) : [];
+
+              await failLeavingPending(error, { ...leaving, unsent, whileAsking: interruption.whileAsking });
+            } finally {
+              await pendings.writeNotices();
+            }
           },
-          pending: pendings.store,
-          records,
-          runtime: { ...runtime, config },
-          scope: { ...plan, excluded },
-        }),
-      async (outcome, interruption) => {
-        spinner?.stop();
-
-        if (!('error' in outcome)) {
-          setExitCodeForResults(outcome.results);
-        }
-
-        try {
-          await deliverBillingOutcome(outcome, { ...deliveryOptions, interruption }, savedClients);
-        } catch (error) {
-          // Con lo ya emitido a la vista. Un error de la entrega no deja nada pendiente.
-          const unsent = 'error' in outcome && error === outcome.error ? (outcome.unsent ?? []) : [];
-
-          await failLeavingPending(error, { ...leaving, unsent, whileAsking: interruption.whileAsking });
-        } finally {
-          await pendings.writeNotices();
-        }
+        );
       },
     );
   } catch (error) {

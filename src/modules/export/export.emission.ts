@@ -19,6 +19,7 @@ import { markSavedClientUse, rememberSavedClientCountry } from '../clients/saved
 import { createPendingRecorder, pendingAnswerOf, type PendingSaveReport } from '../pending/pending-recorder';
 import type { PendingStore } from '../pending/pending-store';
 import { verifySent } from '../pending/pending-verification';
+import { createRepeatedSaleGuard } from '../pending/repeated-sale';
 import { matchVoucher } from '../pending/voucher-match';
 import { recordFromExportEmission } from '../vouchers/voucher-record.mapping';
 import { createLocalRecorder, type LocalSaveReport, withLocalRecords } from '../vouchers/voucher-record-saving';
@@ -27,7 +28,7 @@ import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 import type { ExportEmissionGateway, ExportGateway, ExportPreviewGateway } from './export.gateway';
 import { pendingFromExport } from './export.pending';
 import { clientDataFromExportResult } from './export.save-client';
-import { type ExportRuntime, ExportService } from './export.service';
+import { type ExportRuntime, ExportService, resolveExportNumbers } from './export.service';
 import type {
   ExportExecutionResult,
   ExportIssuedVoucher,
@@ -102,8 +103,11 @@ export interface EmitExportOptions extends EmissionInterruption, Pick<ExportPrev
   readonly clients?: Pick<ClientStore, 'touch'> &
     Partial<Pick<ClientStore, 'create' | 'findByDocument' | 'findById' | 'list' | 'update'>>;
   readonly gateway: ExportEmissionGateway;
-  /** Con que consultar en ARCA el numero si no contesto claro, como en `emitBilling`. */
-  readonly history?: Pick<ExportGateway, 'getVoucher'>;
+  /**
+   * Con que consultar en ARCA el numero si no contesto claro, como en `emitBilling`, y con que pedir otro si la persona dijo
+   * que es otra venta (`seenSales`).
+   */
+  readonly history?: Pick<ExportGateway, 'getLastRequestId' | 'getLastVoucherNumber' | 'getVoucher'>;
   /**
    * La entrada completa, con la respuesta a "¿Emitimos?" si hubo pregunta: tiene que pedir emitir. En la cola se guarda
    * entera. `savedClient`, el cliente
@@ -121,6 +125,31 @@ export interface EmitExportOptions extends EmissionInterruption, Pick<ExportPrev
   /** Ya estaba en `pending` y se reintenta, como en `emitBilling`. */
   readonly retried?: RetriedPending;
   readonly runtime: ExportRuntime;
+  /** Como en `emitBilling`. */
+  readonly seenSales?: readonly string[];
+}
+
+/**
+ * Los numeros de la vista previa pudo ocuparlos la venta igual que ya salio: si la persona dijo que esta es otra, se piden
+ * de nuevo. Los que se escribieron quedan.
+ */
+async function withFreshNumbers({
+  history,
+  input,
+  resolved,
+  seenSales = [],
+}: Pick<EmitExportOptions, 'history' | 'input' | 'resolved' | 'seenSales'>): Promise<ResolvedExportVoucher> {
+  if (!history || seenSales.length === 0) {
+    return resolved;
+  }
+
+  const { payload, voucherKind } = resolved;
+  const { requestId, voucherNumber } = await resolveExportNumbers(
+    { input, pointOfSale: payload.Punto_vta, voucherKind },
+    history,
+  );
+
+  return { ...resolved, payload: { ...payload, Cbte_nro: voucherNumber, Id: requestId } };
 }
 
 /**
@@ -128,7 +157,15 @@ export interface EmitExportOptions extends EmissionInterruption, Pick<ExportPrev
  * una entrada que no pide emitir, que es de quien llama y no de quien factura.
  */
 export async function emitExport(options: EmitExportOptions): Promise<EmissionOutcome<ExportExecutionResult>> {
-  const { gateway, history, input, onEmitted, resolved, runtime, warnings } = options;
+  const { gateway, history, input, onEmitted, runtime, warnings } = options;
+  let resolved: ResolvedExportVoucher;
+
+  try {
+    resolved = await withFreshNumbers(options);
+  } catch (error) {
+    return { error, results: [] };
+  }
+
   const service = new ExportService({ clock: options.clock });
   // Como en `emitBilling`: afuera de la carrera con `abandoned`.
   const recorder = createLocalRecorder(options.records, {
@@ -150,6 +187,18 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
     { abandoned: options.abandoned, onSaving: options.onSaving },
   );
   const clientSaves = new Map<ExportExecutionResult, EmittedClientSave>();
+  const guard =
+    options.pending && history && !options.retried
+      ? createRepeatedSaleGuard({
+          ...options,
+          emisor: runtime.config.emisor,
+          exportHistory: history,
+          history: undefined,
+          recorder,
+          seen: options.seenSales,
+          store: options.pending,
+        })
+      : undefined;
 
   const outcome = await emitBatch<{ readonly index: number }, ExportExecutionResult>({
     emit: async (_item, _position, beforeSending, saveBeforeSending) => {
@@ -162,7 +211,7 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
         gateway,
         resolved,
         runtime,
-        saveBeforeSending: () => saveBeforeSending(() => pendingFromExport(input, resolved)),
+        saveBeforeSending: (request) => saveBeforeSending(() => pendingFromExport(input, resolved), request),
         warnings,
       });
 
@@ -211,6 +260,11 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
       }
     },
     pending,
+    repeated: guard && {
+      check: () => guard.check([{ index: 1, request: resolved.payload }]),
+      environment: runtime.environment,
+      recheck: ({ index }, request, onlyThis) => guard.recheck(index, request, onlyThis),
+    },
     scope: { isBatch: false, total: 1 },
     verify:
       history &&
@@ -253,7 +307,7 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
   return {
     // Sin `unsent`: los numeros ya se pidieron en la vista previa, asi que lo unico que habla con ARCA es la llamada que
     // emite (`unsentAfterExportPreview`).
-    ...('error' in outcome ? { error: outcome.error } : {}),
+    ...('error' in outcome ? { error: outcome.error, ...(outcome.repeated && { repeated: outcome.repeated }) } : {}),
     results: withLocalRecords(outcome.results, reports, pendingReports).map((result, position) => {
       const answered = outcome.results[position]!;
       const useFailure = useFailures.get(answered);

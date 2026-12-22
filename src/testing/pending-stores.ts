@@ -7,6 +7,7 @@ import {
   decideEvent,
   decideTake,
   emptied,
+  findAlike,
   idsToEmpty,
   isInQueue,
   newPending,
@@ -49,6 +50,7 @@ export function memoryPendingStore(clock: Clock): PendingStore {
       return ids.length;
     },
     find: async (id) => readAll().find((pending) => pending.id === id),
+    findAlike: async (keys) => structuredClone(findAlike([...rows.values()], keys, clock.now())),
     findByStart: async (start) => readAll().filter(({ id }) => id.startsWith(start)),
     list: async () => readAll().filter(isInQueue).sort(oldestFirst),
     record: async (ref, event) => saveIfDone(await decide(ref, event)),

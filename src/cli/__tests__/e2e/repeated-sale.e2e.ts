@@ -88,8 +88,7 @@ async function cutByDeath(family: Family): Promise<void> {
 }
 
 describe.each(FAMILIES)('$name', (family) => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['se cortó la conexión', cutByConnection],
     ['murió el proceso', cutByDeath],
   ])('%s: repetirla no manda nada, y repetirla otra vez la emite', async (_name, cut) => {

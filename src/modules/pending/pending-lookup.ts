@@ -6,9 +6,10 @@ import { confirmedExportResponse } from '../export/export.response';
 import type { ExportIssuedVoucher, ExportVoucherPayload, ExportVoucherQuery } from '../export/export.types';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../vouchers/voucher-history';
 import { recordFromBillingEmission, recordFromExportEmission } from '../vouchers/voucher-record.mapping';
+import type { LocalRecorder, LocalSaveReport } from '../vouchers/voucher-record-saving';
 import type { VoucherRecord } from '../vouchers/voucher-record-store';
 
-import type { PendingLook, PendingSending } from './pending-recorder';
+import type { PendingLook, PendingSaveReport, PendingSending } from './pending-recorder';
 import type { PendingFindingInput, StoredPending } from './pending-store';
 import { type ConfirmedVoucher, type RunCancellable, verifySent } from './pending-verification';
 import { matchVoucher, type VoucherMatch } from './voucher-match';
@@ -22,7 +23,10 @@ export type NumberSeen =
   | { readonly hallazgo: PendingFindingInput; readonly kind: 'dudoso' | 'otro' | 'repetido' }
   | { readonly kind: 'libre' };
 
-/** `unknown`: no se pudo saber. `number-in-flight`: otro pendiente se está mandando con el mismo número. */
+/**
+ * `unknown`: no se pudo saber. `number-in-flight`: lo que hay en su número coincide, pero otro pendiente se está mandando
+ * con el mismo número y puede ser suyo.
+ */
 export type Look =
   | { readonly cause: unknown; readonly kind: 'unknown' }
   | { readonly event: PendingLook; readonly kind: 'seen'; readonly seen: NumberSeen }
@@ -34,7 +38,7 @@ export type Look =
       readonly unidentifiedReceiver: boolean;
       readonly voucher: ExportIssuedVoucher | IssuedVoucher;
     }
-  | { readonly kind: 'number-in-flight' };
+  | { readonly cae: string; readonly kind: 'number-in-flight'; readonly numero: number };
 
 function seenIn(event: PendingLook, isRepeated: boolean): NumberSeen {
   if (event.hecho === 'numero-libre') {
@@ -58,6 +62,7 @@ async function verify<V extends ExportIssuedVoucher | IssuedVoucher>(
   },
 ): Promise<Look> {
   let blocker: Awaited<ReturnType<PendingSending['confirmed']>>;
+  let inFlight: Extract<Look, { kind: 'number-in-flight' }> | undefined;
   let cause: unknown;
   let event: PendingLook | undefined;
 
@@ -79,6 +84,8 @@ async function verify<V extends ExportIssuedVoucher | IssuedVoucher>(
 
         if (blocker === 'cae-of-other-pending') {
           event = { hallazgo: issued.hallazgo, hecho: 'dudoso' };
+        } else if (blocker === 'number-in-flight') {
+          inFlight = { cae: issued.cae, kind: blocker, numero: issued.numero };
         }
 
         return blocker;
@@ -106,7 +113,25 @@ async function verify<V extends ExportIssuedVoucher | IssuedVoucher>(
     return { event, kind: 'seen', seen: seenIn(event, blocker !== undefined) };
   }
 
-  return blocker === 'number-in-flight' ? { kind: 'number-in-flight' } : { cause, kind: 'unknown' };
+  return inFlight ?? { cause, kind: 'unknown' };
+}
+
+/** Lo que pasó al guardar en esta computadora uno que ya estaba emitido, y al cerrar su pendiente. */
+export interface IssuedSave {
+  readonly localRecord?: LocalSaveReport;
+  readonly pendingRecord?: PendingSaveReport;
+}
+
+/** Está emitido: primero se guarda el comprobante y después se cierra, para que un corte en el medio no lo pierda. */
+export async function saveIssued(
+  { cae, numero, toRecord }: Extract<Look, { readonly kind: 'issued' }>,
+  sending: PendingSending,
+  recorder: LocalRecorder,
+): Promise<IssuedSave> {
+  const localRecord = await recorder.save(toRecord);
+  const pendingRecord = await sending.answered(() => ({ cae, numero }));
+
+  return { ...(localRecord && { localRecord }), ...(pendingRecord && { pendingRecord }) };
 }
 
 export interface LookUpOptions {
@@ -114,8 +139,17 @@ export interface LookUpOptions {
   readonly abandoned?: Promise<unknown>;
   readonly cancellable?: RunCancellable;
   readonly emisor?: ArcliConfig['emisor'];
-  readonly exportHistory: { getVoucher(query: ExportVoucherQuery): Promise<ExportIssuedVoucher | null> };
-  readonly history: Pick<VoucherHistoryGateway, 'getVoucher'>;
+  /** El de la E y el de los demás: sin el del pendiente, no se sabe (`unknown`). */
+  readonly exportHistory?: { getVoucher(query: ExportVoucherQuery): Promise<ExportIssuedVoucher | null> };
+  readonly history?: Pick<VoucherHistoryGateway, 'getVoucher'>;
+}
+
+function required<G>(gateway: G | undefined): G {
+  if (gateway === undefined) {
+    throw new Error('Falta con qué consultar el número de ese pendiente en ARCA.');
+  }
+
+  return gateway;
 }
 
 /** Consulta el número con que se mandó `pending`, que tiene que tener su solicitud. Lo que vea lo registra quien llama. */
@@ -129,7 +163,11 @@ export function lookUp(pending: StoredPending, sending: PendingSending, options:
 
     return verify<ExportIssuedVoucher>(sending, options, {
       find: () =>
-        exportHistory.getVoucher({ arcaType: sent.Cbte_Tipo, number: sent.Cbte_nro, pointOfSale: sent.Punto_vta }),
+        required(exportHistory).getVoucher({
+          arcaType: sent.Cbte_Tipo,
+          number: sent.Cbte_nro,
+          pointOfSale: sent.Punto_vta,
+        }),
       match: (arca) => matchVoucher({ arca, resent: pending.enviadoAntes ? {} : undefined, sent, service: 'wsfex' }),
       toRecord: ({ cae, voucher }) =>
         recordFromExportEmission(
@@ -153,7 +191,7 @@ export function lookUp(pending: StoredPending, sending: PendingSending, options:
   const sent = pending.solicitud as VoucherRequest;
 
   return verify<IssuedVoucher>(sending, options, {
-    find: () => history.getVoucher(sent.CbteDesde, sent.PtoVta, sent.CbteTipo),
+    find: () => required(history).getVoucher(sent.CbteDesde, sent.PtoVta, sent.CbteTipo),
     match: (arca) => matchVoucher({ arca, sent, service: 'wsfe' }),
     toRecord: ({ cae, voucher }) =>
       recordFromBillingEmission(

@@ -9,6 +9,7 @@ import { systemClock } from '../../../services/time/system-clock';
 import { billingAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
+import { useFreshDataDirectory } from '../../__tests__/fresh-data-directory.fixture';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { outputState } from '../../closed-output';
 import { describeEmittedInThisRun, resetEmittedInThisRun } from '../../emitted-vouchers';
@@ -17,6 +18,8 @@ import { offerPdf } from '../pdf.flow';
 import { requirePointOfSale } from '../point-of-sale';
 import { askTextStep, chooseOne, confirm } from '../prompts';
 import { type InteractiveSession, previewAndEmit } from '../session';
+
+useFreshDataDirectory();
 
 // El comando equivalente sale con las comillas de la shell del SO: POSIX fijo para que el CI en Windows espere lo mismo.
 vi.mock('../../../lib/shell/shell-argument', async (importOriginal) => {

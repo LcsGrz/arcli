@@ -53,8 +53,11 @@ export interface PendingFindingInput {
   readonly totalCentavos?: number;
 }
 
-/** El hallazgo guardado, con el número que se consultó: el que se perdió, si era de otro. */
-interface PendingFinding extends PendingFindingInput {
+/**
+ * El hallazgo guardado, con el número que se consultó (el que se perdió, si era de otro) o, en uno que ya se repitió, el
+ * de la otra venta.
+ */
+export interface PendingFinding extends PendingFindingInput {
   readonly numero: number;
 }
 
@@ -188,6 +191,12 @@ export type PendingEvent =
   | { readonly hecho: 'numero-de-otro'; readonly hallazgo: PendingFindingInput }
   /** Lo que hay en su número coincide a medias, o es de otro pendiente (`cae-of-other-pending`): decide la persona. */
   | { readonly hecho: 'dudoso'; readonly hallazgo: PendingFindingInput }
+  /**
+   * Antes de reintentarlo se vio que una venta igual, cargada después, ya se emitió: puede ser esta misma, así que decide
+   * la persona (`dudoso`, con el número y el CAE de la otra en el hallazgo). Vale en uno que se podría mandar: `sin-enviar`,
+   * o con su número visto libre.
+   */
+  | { readonly hecho: 'repetida'; readonly hallazgo: PendingFinding }
   /** La persona dijo que lo dudoso es otra venta: pierde el número. */
   | { readonly hecho: 'es-otra-venta' }
   /**
@@ -233,6 +242,15 @@ export type PendingOutcome =
     }
   | { readonly kind: 'not-found' };
 
+/** Con qué se buscan las ventas iguales: es solo un filtro, y si dos lo son lo dice `isEqualSale` (pending-request.ts). */
+export interface SaleKey {
+  readonly moneda: string;
+  readonly puntoVenta: number;
+  /** El código de ARCA. */
+  readonly tipo: number;
+  readonly totalCentavos: number;
+}
+
 /** Cuando una operación vuelve, lo que cambió ya está guardado aunque el proceso muera enseguida. */
 export interface PendingStore {
   create(pending: NewPending): Promise<StoredPending>;
@@ -251,8 +269,14 @@ export interface PendingStore {
   /** Los que se ven en la cola: `sin-enviar`, `sin-confirmar` y `a-revisar`, del más viejo al más nuevo. */
   list(): Promise<readonly StoredPending[]>;
   /**
+   * Los que tienen alguna de esas claves, en cualquier estado (también `enviando` y los cerrados, sin los vaciados), del
+   * más viejo al más nuevo.
+   */
+  findAlike(keys: readonly SaleKey[]): Promise<readonly StoredPending[]>;
+  /**
    * Vacía los datos de los cerrados hace 30 días o más (queda qué comprobante era, su CAE, su estado y
-   * sus momentos), salvo que haya uno abierto con el mismo tipo, punto de venta y número. Devuelve cuántos vació.
+   * sus momentos), salvo que haya uno abierto con el mismo tipo, punto de venta y número, o uno abierto que puede ser la
+   * misma venta (`SaleKey`): sin los datos del emitido, ese saldría otra vez. Devuelve cuántos vació.
    */
   emptyClosed(): Promise<number>;
 }

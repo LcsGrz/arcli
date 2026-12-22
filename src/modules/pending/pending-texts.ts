@@ -44,7 +44,7 @@ export function cleanEvent(event: PendingEvent): PendingEvent {
         ...withoutBlanks(event.hallazgo),
         diferencias: diferencias?.filter((difference) => !isBlank(difference)),
       }),
-    };
+    } as PendingEvent;
   }
 
   return event;

@@ -1,6 +1,6 @@
 import { defined } from '../../lib/objects/defined';
 
-import { isSameSale, requestData } from './pending-request';
+import { isSameSale, requestData, saleKeyText } from './pending-request';
 import type {
   NewPending,
   PendingEvent,
@@ -8,6 +8,7 @@ import type {
   PendingRef,
   PendingRequest,
   PendingState,
+  SaleKey,
   SeenPending,
   StoredPending,
 } from './pending-store';
@@ -152,6 +153,10 @@ function isAsSeen(pending: StoredPending, seen: SeenPending, now: Date): boolean
   return key(asRead(pending, now)) === key(seen);
 }
 
+/** Si lo que lo hace dudoso no está en su número, sino en el de una venta igual que ya se emitió (`repetida`). */
+export const isRepeated = ({ estado, hallazgo, motivo, numero }: StoredPending) =>
+  estado === 'a-revisar' && motivo === 'dudoso' && hallazgo !== undefined && hallazgo.numero !== numero;
+
 /** A dónde lleva cada hecho; `undefined` si no vale desde su estado. */
 function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>, now: Date): NextPending {
   const at = now.toISOString();
@@ -196,6 +201,10 @@ function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>
             hallazgo: { ...event.hallazgo, numero: pending.numero },
             motivo: 'dudoso',
           })
+        : undefined;
+    case 'repetida':
+      return state === 'sin-enviar' || ((state === 'sin-confirmar' || rejected) && pending.verificadoEl !== undefined)
+        ? change(pending, { estado: 'a-revisar', hallazgo: event.hallazgo, motivo: 'dudoso' })
         : undefined;
     case 'es-otra-venta':
       return state === 'a-revisar' && pending.motivo === 'dudoso'
@@ -289,13 +298,37 @@ export function decideTake(
 /** Lo que se mira de cada uno para saber si se vacía. */
 export type EmptyCandidate = Pick<
   StoredPending,
-  'cerradoEl' | 'estado' | 'id' | 'numero' | 'puntoVenta' | 'tipo' | 'vaciadoEl'
+  'cerradoEl' | 'estado' | 'id' | 'moneda' | 'numero' | 'puntoVenta' | 'tipo' | 'totalCentavos' | 'vaciadoEl'
 >;
+
+/** La clave de su venta (`saleKeyText`), si se sabe: una nota E sin enviar pudo quedar sin su total. */
+function storedKeyOf({ moneda, puntoVenta, tipo, totalCentavos }: EmptyCandidate): readonly string[] {
+  return moneda === undefined || totalCentavos === undefined
+    ? []
+    : [saleKeyText({ moneda, puntoVenta, tipo, totalCentavos })];
+}
+
+/** `PendingStore.findAlike`, entre los guardados. */
+export function findAlike(
+  all: readonly StoredPending[],
+  keys: readonly SaleKey[],
+  now: Date,
+): readonly StoredPending[] {
+  const wanted = new Set(keys.map(saleKeyText));
+
+  return all
+    .filter((pending) => pending.vaciadoEl === undefined && storedKeyOf(pending).some((key) => wanted.has(key)))
+    .map((pending) => asRead(pending, now))
+    .sort(oldestFirst);
+}
 
 /** Los ids que toca vaciar (`PendingStore.emptyClosed`), entre todos los guardados. */
 export function idsToEmpty(all: readonly EmptyCandidate[], now: Date): readonly string[] {
   const voucher = ({ numero, puntoVenta, tipo }: EmptyCandidate) => `${tipo}/${puntoVenta}/${numero}`;
-  const open = new Set(all.filter((pending) => !isClosed(pending) && pending.numero !== undefined).map(voucher));
+  const isOpen = (pending: EmptyCandidate) => !isClosed(pending);
+  const open = new Set(all.filter((pending) => isOpen(pending) && pending.numero !== undefined).map(voucher));
+  // Uno abierto puede ser la misma venta que un emitido: antes de reintentarlo se comparan sus solicitudes.
+  const openSales = new Set(all.filter(isOpen).flatMap(storedKeyOf));
 
   return all
     .filter(
@@ -303,7 +336,8 @@ export function idsToEmpty(all: readonly EmptyCandidate[], now: Date): readonly 
         pending.vaciadoEl === undefined &&
         pending.cerradoEl !== undefined &&
         now.getTime() - Date.parse(pending.cerradoEl) >= EMPTY_AFTER_MS &&
-        !open.has(voucher(pending)),
+        !open.has(voucher(pending)) &&
+        !(pending.estado === 'emitido' && storedKeyOf(pending).some((key) => openSales.has(key))),
     )
     .map(({ id }) => id);
 }

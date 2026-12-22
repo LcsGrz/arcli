@@ -33,6 +33,7 @@ import {
   MAY_BE_THIS,
   orNull,
   rejectionText,
+  repetitionText,
   retryCommand,
   saleLabel,
   saleLine,
@@ -126,7 +127,9 @@ export function formatRetryConfirmationAsText(
     ...(otherSale?.hallazgo
       ? [
           '',
-          `En su número, ARCA tiene un comprobante ${findingText(otherSale.hallazgo)}. Este va como otra venta, con un número nuevo.`,
+          repetitionText(otherSale)
+            ? `${repetitionText(otherSale)}. Este va como otra venta.`
+            : `En su número, ARCA tiene un comprobante ${findingText(otherSale.hallazgo)}. Este va como otra venta, con un número nuevo.`,
         ]
       : []),
   ]);
@@ -161,7 +164,7 @@ function notEmittedText(
     case 'distinto-del-enviado':
       return `${label}: no se mandó, porque con los datos de ahora quedaría con otro receptor o total que el que ya se había enviado. Sigue pendiente: si lo querés emitir distinto, primero descartalo con ${discardCommand(environment, id)}.`;
     case 'dudoso':
-      return `${label}: no se mandó. ${MAY_BE_THIS}${pending.hallazgo ? `: ${findingText(pending.hallazgo)}` : ''}. Comparalo con el tuyo: si es el mismo, ya está emitido y lo sacás de la lista con ${discardCommand(environment, id)}. Si es otra venta, emitilo con ${retryCommand(environment, id, '--es-otra-venta')}.`;
+      return `${label}: no se mandó. ${repetitionText(pending) ?? `${MAY_BE_THIS}${pending.hallazgo ? `: ${findingText(pending.hallazgo)}` : ''}`}. Comparalo con el tuyo: si es el mismo, ya está emitido y lo sacás de la lista con ${discardCommand(environment, id)}. Si es otra venta, emitilo con ${retryCommand(environment, id, '--es-otra-venta')}.`;
     case 'entrada-invalida':
       return `${label}: no se mandó, porque los datos cargados ya no son válidos${causeText(cause)}. Sigue pendiente: descartalo con ${discardCommand(environment, id)} y emitilo de nuevo corregido.`;
     case 'fecha':

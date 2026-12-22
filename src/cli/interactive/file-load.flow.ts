@@ -27,6 +27,7 @@ import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-text
 import { recordEmission } from '../emitted-vouchers';
 import { savedClientsAccess } from '../local-clients';
 import { batchIdFor, LOCAL_RECORDS_WAITING_TEXT, openLocalPendings, openLocalVoucherRecords } from '../local-records';
+import { emitUnlessRepeated } from '../repeated-sale';
 import { ReportedError } from '../reported-error';
 
 import { emitWaitingForArca, waitForArca } from './arca-wait';
@@ -401,57 +402,66 @@ async function emitBatch(
   const pendings = openLocalPendings(runtime);
 
   await assertOutputVisible();
-  await emitWaitingForArca(
-    `Emitiendo ${decided.length > 1 ? `${decided.length} comprobantes` : formatVoucherWithArticle(file.kind)} en ARCA...`,
-    (interruption, setSpinnerText) =>
-      emitBilling({
-        ...interruption,
-        clients: file.savedClients.touchStore(),
-        clock: systemClock,
-        gateway: session.billingGateway,
-        history: session.historyGateway,
-        items: planBillingEmission(decided),
-        loteId: batchIdFor(isBatch),
-        onEmitted: (result) => {
-          recordEmission(result);
-        },
-        pending: pendings.store,
-        records: openLocalVoucherRecords(runtime, { onWaiting: () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT) }),
-        runtime: { ...runtime, config },
-        scope: { excluded, isBatch, total },
-      }),
-    async (outcome, interruption) => {
-      const delivery = deliverBillingOutcome(
-        outcome,
-        {
-          batchViewShown: true,
-          config,
-          excluded,
-          inputs: decided.map(({ input }) => input),
-          interactive: true,
-          interruption,
-          output: {
-            batch: isBatch,
-            environment: runtime.environment,
-            outputJson: false,
-            positions: isBatch ? decided.map(({ index }) => ({ index, total })) : undefined,
-            previewShown: false,
-            raw: false,
-          },
-        },
-        file.savedClients,
-      ).finally(pendings.writeNotices);
+  await emitUnlessRepeated(
+    { asks: true, environment: runtime.environment, isBatch, writeNotices: pendings.writeNotices },
+    ({ seenSales, willAsk }) =>
+      emitWaitingForArca(
+        `Emitiendo ${decided.length > 1 ? `${decided.length} comprobantes` : formatVoucherWithArticle(file.kind)} en ARCA...`,
+        (interruption, setSpinnerText) =>
+          emitBilling({
+            ...interruption,
+            clients: file.savedClients.touchStore(),
+            clock: systemClock,
+            gateway: session.billingGateway,
+            history: session.historyGateway,
+            items: planBillingEmission(decided),
+            loteId: batchIdFor(isBatch),
+            onEmitted: (result) => {
+              recordEmission(result);
+            },
+            pending: pendings.store,
+            records: openLocalVoucherRecords(runtime, { onWaiting: () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT) }),
+            runtime: { ...runtime, config },
+            scope: { excluded, isBatch, total },
+            seenSales,
+          }),
+        async (outcome, interruption) => {
+          if (willAsk(outcome)) {
+            return;
+          }
 
-      await delivery.catch((error: unknown) =>
-        failOfferingPending(error, {
-          environment: runtime.environment,
-          isBatch: total > 1,
-          pendings,
-          unsent: 'error' in outcome && error === outcome.error ? (outcome.unsent ?? []) : [],
-          whileAsking: interruption.whileAsking,
-        }),
-      );
-    },
+          const delivery = deliverBillingOutcome(
+            outcome,
+            {
+              batchViewShown: true,
+              config,
+              excluded,
+              inputs: decided.map(({ input }) => input),
+              interactive: true,
+              interruption,
+              output: {
+                batch: isBatch,
+                environment: runtime.environment,
+                outputJson: false,
+                positions: isBatch ? decided.map(({ index }) => ({ index, total })) : undefined,
+                previewShown: false,
+                raw: false,
+              },
+            },
+            file.savedClients,
+          ).finally(pendings.writeNotices);
+
+          await delivery.catch((error: unknown) =>
+            failOfferingPending(error, {
+              environment: runtime.environment,
+              isBatch: total > 1,
+              pendings,
+              unsent: 'error' in outcome && error === outcome.error ? (outcome.unsent ?? []) : [],
+              whileAsking: interruption.whileAsking,
+            }),
+          );
+        },
+      ),
   );
 }
 

@@ -573,7 +573,7 @@ export async function emitExportVoucher(
 
   return closeWithEmission<ExportExecutionResult, ExportPreview>(
     {
-      emit: async ({ resolved, warnings }, interruption, onWaiting, config) => {
+      emit: async ({ resolved, warnings }, interruption, onWaiting, config, seenSales) => {
         clients = input.savedClient ? openLocalClients(runtime.config) : undefined;
 
         return emitExport({
@@ -590,6 +590,7 @@ export async function emitExportVoucher(
           records: openLocalVoucherRecords(runtime, { onWaiting }),
           resolved,
           runtime: { ...runtime, config },
+          seenSales,
           warnings,
         });
       },

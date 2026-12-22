@@ -171,8 +171,7 @@ const seenIn = (run: Awaited<ReturnType<typeof runMenu>>) =>
   stripAnsi(run.after.join('') + profile.stderr).replace(/[│┃║╏╎┊▎\s]+/g, ' ');
 
 describe('repetir una venta que se cortó y que ARCA autorizó', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(FLOWS)('%s, no es otra: no manda nada y vuelve al menú', async (_name, flow) => {
+  it.each(FLOWS)('%s, no es otra: no manda nada y vuelve al menú', async (_name, flow) => {
     flow.prepare?.();
 
     const steps = upToEmit(flow.steps());
@@ -188,8 +187,7 @@ describe('repetir una venta que se cortó y que ARCA autorizó', () => {
 
   const DEFAULTS = FLOWS.filter(([name]) => name === 'Factura C' || name.startsWith('Factura E'));
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(DEFAULTS)('%s, es otra: sale con un número nuevo; Esc y Ctrl+C son no', async (_name, flow) => {
+  it.each(DEFAULTS)('%s, es otra: sale con un número nuevo; Esc y Ctrl+C son no', async (_name, flow) => {
     const steps = upToEmit(flow.steps());
     const sales = await cutFlow(steps);
     const yes = await runMenu([...steps, YES, EXIT]);
@@ -225,8 +223,7 @@ describe('repetir una venta que se cortó y que ARCA autorizó', () => {
 describe('un lote de "Cargar un archivo" con una que ya salió', () => {
   const BATCH: Steps = [...fileSteps(BATCH_FILE), EMIT];
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['no', NO, 2],
     ['sí', YES, 4],
   ] as const)('pregunta una sola vez, antes de mandar la primera: %s', async (_name, answer, authorized) => {

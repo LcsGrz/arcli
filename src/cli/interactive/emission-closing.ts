@@ -21,6 +21,7 @@ import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-text
 import type { DeliveryInterruption } from '../interruption';
 import { type LeavePendingOptions, offerToLeavePending } from '../leave-pending';
 import { LOCAL_RECORDS_WAITING_TEXT, type LocalPendings, writeLocalSaveNotices } from '../local-records';
+import { emitUnlessRepeated } from '../repeated-sale';
 import { ReportedError } from '../reported-error';
 
 import { actionChoice } from './action-choice';
@@ -255,6 +256,8 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
     onWaiting: () => void,
     /** La config con los datos del emisor completados antes de emitir: lo que se guarda con el comprobante. */
     config: CliArcaRuntime['config'],
+    /** Ver `RepeatedSalesRun`. */
+    seenSales: readonly string[],
   ) => Promise<EmissionOutcome<R>>;
   /**
    * Sale de la entrada, como la escribiria quien usa el CLI. Sin comando (`undefined`: un comprobante de un archivo que
@@ -508,58 +511,80 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
 
   let authorized = false;
 
-  await emitWaitingForArca(
-    `Emitiendo ${label} en ARCA...`,
-    (interruption, setSpinnerText) =>
-      closing.emit(previewed, interruption, () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT), issuer.config()),
-    async (outcome, delivery) => {
-      // Lo muestra el menu, como cualquier error de un flujo.
-      if ('error' in outcome) {
-        await closing.pendingNotices?.();
-
-        if (!leavePending) {
-          throw outcome.error;
-        }
-
-        return failOfferingPending(outcome.error, {
-          environment: runtime.environment,
-          isBatch: false,
-          pendings: leavePending.pendings,
-          unsent: outcome.unsent ?? [],
-          whileAsking: delivery.whileAsking,
-        });
-      }
-
-      const [result] = outcome.results;
-
-      // Se emite un solo comprobante y, sin error, su resultado siempre esta.
-      if (!result) {
-        throw new Error('La emisión del asistente terminó sin resultado.');
-      }
-
-      // Error de quien llama: una vista previa nunca se muestra como emitida ni lleva PDF.
-      if (result.dryRun) {
-        throw new Error('El cierre del asistente recibió una entrada que no pide emitir.');
-      }
-
-      writeTerminalOutput(closing.format(result, { previewShown: true }));
-      writeLocalSaveNotices([closing.localSave(result)]);
-      await closing.notices?.(outcome.results);
-      await closing.pendingNotices?.();
-      const written = await closing.generatePdf(
-        result,
-        previewed,
-        resolvePdfAfterConfirmation(pdf, choice),
-        delivery,
-        issuer,
-      );
-
-      authorized = isAuthorized(result.response);
-
-      if (authorized && result.response.cae && closing.receiver && context.onEmitted) {
-        context.onEmitted({ cae: result.response.cae, receiver: closing.receiver(result, previewed, written ?? {}) });
-      }
+  await emitUnlessRepeated(
+    {
+      asks: true,
+      environment: runtime.environment,
+      isBatch: false,
+      writeNotices: async () => closing.pendingNotices?.(),
     },
+    ({ seenSales, willAsk }) =>
+      emitWaitingForArca(
+        `Emitiendo ${label} en ARCA...`,
+        (interruption, setSpinnerText) =>
+          closing.emit(
+            previewed,
+            interruption,
+            () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT),
+            issuer.config(),
+            seenSales,
+          ),
+        async (outcome, delivery) => {
+          if (willAsk(outcome)) {
+            return;
+          }
+
+          // Lo muestra el menu, como cualquier error de un flujo.
+          if ('error' in outcome) {
+            await closing.pendingNotices?.();
+
+            if (!leavePending) {
+              throw outcome.error;
+            }
+
+            return failOfferingPending(outcome.error, {
+              environment: runtime.environment,
+              isBatch: false,
+              pendings: leavePending.pendings,
+              unsent: outcome.unsent ?? [],
+              whileAsking: delivery.whileAsking,
+            });
+          }
+
+          const [result] = outcome.results;
+
+          // Se emite un solo comprobante y, sin error, su resultado siempre esta.
+          if (!result) {
+            throw new Error('La emisión del asistente terminó sin resultado.');
+          }
+
+          // Error de quien llama: una vista previa nunca se muestra como emitida ni lleva PDF.
+          if (result.dryRun) {
+            throw new Error('El cierre del asistente recibió una entrada que no pide emitir.');
+          }
+
+          writeTerminalOutput(closing.format(result, { previewShown: true }));
+          writeLocalSaveNotices([closing.localSave(result)]);
+          await closing.notices?.(outcome.results);
+          await closing.pendingNotices?.();
+          const written = await closing.generatePdf(
+            result,
+            previewed,
+            resolvePdfAfterConfirmation(pdf, choice),
+            delivery,
+            issuer,
+          );
+
+          authorized = isAuthorized(result.response);
+
+          if (authorized && result.response.cae && closing.receiver && context.onEmitted) {
+            context.onEmitted({
+              cae: result.response.cae,
+              receiver: closing.receiver(result, previewed, written ?? {}),
+            });
+          }
+        },
+      ),
   );
 
   return authorized;

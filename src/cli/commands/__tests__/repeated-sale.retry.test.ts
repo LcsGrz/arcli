@@ -92,8 +92,7 @@ describe('la repetida ocupó el número de la cortada', () => {
 });
 
 describe('el número de la cortada lo ocupó otra venta, y la repetida salió con el que sigue', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('%s: reintentar no emite la misma venta otra vez', async (_name, args) => {
+  it.each(SERVICES)('%s: reintentar no emite la misma venta otra vez', async (_name, args) => {
     takeNumber(await cutSale(args, { arrives: false }), { Imp_total: 99_999, ImpTotal: 99_999 });
     expect((await emit(args)).code).toBe(0);
     expect(authorizedNumbers(), 'la repetida').toEqual([NEXT + 1]);

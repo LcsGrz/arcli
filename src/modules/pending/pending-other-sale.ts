@@ -19,31 +19,35 @@ export async function retryOtherSale(doubtful: StoredPending, options: RetryOpti
   let isReleased = false;
   let notReleased: RetryResult | undefined;
 
-  const [result] = await retryPendings([released.pending], {
-    ...options,
-    async confirm(toSend) {
-      if (!(await options.confirm(toSend))) {
-        return false;
-      }
-
-      try {
-        const outcome = await options.store.record(doubtful, { hecho: 'es-otra-venta' });
-
-        isReleased = outcome.kind === 'done';
-
-        if (!isReleased) {
-          // Otro ARCLI lo cambió desde que se leyó: vale lo que haya quedado, y no se manda.
-          const now = outcome.kind === 'not-found' ? doubtful : outcome.pending;
-
-          notReleased = settled(now) ?? notEmitted('otro-arcli-lo-emite', now);
+  const [result] = await retryPendings(
+    [released.pending],
+    {
+      ...options,
+      async confirm(toSend) {
+        if (!(await options.confirm(toSend))) {
+          return false;
         }
-      } catch (error) {
-        notReleased = failedBefore(error, doubtful);
-      }
 
-      return isReleased;
+        try {
+          const outcome = await options.store.record(doubtful, { hecho: 'es-otra-venta' });
+
+          isReleased = outcome.kind === 'done';
+
+          if (!isReleased) {
+            // Otro ARCLI lo cambió desde que se leyó: vale lo que haya quedado, y no se manda.
+            const now = outcome.kind === 'not-found' ? doubtful : outcome.pending;
+
+            notReleased = settled(now) ?? notEmitted('otro-arcli-lo-emite', now);
+          }
+        } catch (error) {
+          notReleased = failedBefore(error, doubtful);
+        }
+
+        return isReleased;
+      },
     },
-  });
+    { isOtherSale: true },
+  );
 
   // `retryPendings` da un resultado por pendiente.
   return notReleased ?? (isReleased ? result! : { ...result!, pending: doubtful });

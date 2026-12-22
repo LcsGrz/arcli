@@ -23,6 +23,7 @@ import {
   run,
   savedVoucher,
   seen,
+  writeConfig,
 } from './pendientes.fixture';
 import { batchArgs, CLIENT_CUIT, errorOf, FC, FE, inputFile, inTerminal } from './pending-unsent.fixture';
 import {
@@ -78,6 +79,7 @@ vi.mock('../../../services/data', async (original) => {
 
       return {
         ...store,
+        findAlike: async (keys) => hooks.list?.() ?? store.findAlike(keys),
         list: async () => hooks.list?.() ?? store.list(),
         async record(ref, event) {
           await hooks.beforeRecord?.(event);
@@ -119,30 +121,25 @@ const FE_INPUT = {
 };
 
 describe('repetir una venta que se cortó y que ARCA autorizó', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(FAMILIES)(
-    '$name: no manda nada y da su CAE; repetida otra vez, sale',
-    async ({ args, keepAssociated }) => {
-      keepAssociated();
+  it.each(FAMILIES)('$name: no manda nada y da su CAE; repetida otra vez, sale', async ({ args, keepAssociated }) => {
+    keepAssociated();
 
-      const pending = await cutSale(args);
-      const repeated = await emit(args);
+    const pending = await cutSale(args);
+    const repeated = await emit(args);
 
-      expect(authorizedNumbers(), 'autorizaciones al repetirla').toEqual([NEXT]);
-      expectStopped(repeated, pending);
-      expect(rows()).toMatchObject([{ cae: caeOf(), estado: 'emitido', id: pending.id, numero: NEXT }]);
-      expect(await savedVoucher(caeOf())).toMatchObject({ cae: caeOf(), numero: NEXT });
+    expect(authorizedNumbers(), 'autorizaciones al repetirla').toEqual([NEXT]);
+    expectStopped(repeated, pending);
+    expect(rows()).toMatchObject([{ cae: caeOf(), estado: 'emitido', id: pending.id, numero: NEXT }]);
+    expect(await savedVoucher(caeOf())).toMatchObject({ cae: caeOf(), numero: NEXT });
 
-      const again = await emit(args);
+    const again = await emit(args);
 
-      expect(again.code, again.stderr).toBe(0);
-      expect(authorizedNumbers(), 'autorizaciones al repetirla otra vez').toEqual([NEXT, NEXT + 1]);
-      expect(JSON.parse(again.stdout)).toMatchObject({ cae: caeOf(1), numero: NEXT + 1 });
-    },
-  );
+    expect(again.code, again.stderr).toBe(0);
+    expect(authorizedNumbers(), 'autorizaciones al repetirla otra vez').toEqual([NEXT, NEXT + 1]);
+    expect(JSON.parse(again.stdout)).toMatchObject({ cae: caeOf(1), numero: NEXT + 1 });
+  });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('%s sin --json: muestra el CAE y dice que ya está emitida', async (_name, args) => {
+  it.each(SERVICES)('%s sin --json: muestra el CAE y dice que ya está emitida', async (_name, args) => {
     await cutSale(args);
 
     const result = await run(...args, '--emitir');
@@ -154,8 +151,7 @@ describe('repetir una venta que se cortó y que ARCA autorizó', () => {
     expect(seen(result)).toMatch(/otra venta/i);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['fc', FC, ['fc'], FC_INPUT],
     ['fe', FE, ['fe'], FE_INPUT],
   ] as const)('%s: cortada por flags y repetida con --cargar', async (_name, cut, args, input) => {
@@ -168,8 +164,7 @@ describe('repetir una venta que se cortó y que ARCA autorizó', () => {
     expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('%s: el comprobante ya está guardado cuando el pendiente se cierra', async (_name, args) => {
+  it.each(SERVICES)('%s: el comprobante ya está guardado cuando el pendiente se cierra', async (_name, args) => {
     let savedAtClose: unknown;
 
     await cutSale(args);
@@ -184,8 +179,7 @@ describe('repetir una venta que se cortó y que ARCA autorizó', () => {
     expect(savedAtClose).toMatchObject({ cae: caeOf(), numero: NEXT });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con Ctrl+C mientras se la consulta no se manda nada', async () => {
+  it('con Ctrl+C mientras se la consulta no se manda nada', async () => {
     // Con el número libre: si no la frena la señal, sale.
     await cutSale(FC, { arrives: false });
     arca().respond((operation) => {
@@ -206,8 +200,7 @@ describe('repetir una venta que se cortó y que ARCA autorizó', () => {
 describe('cuál es igual', () => {
   const FC_PRODUCTS = ['fc', '-m', '1000', '--cp', '--cfinal'];
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each<[string, readonly string[], readonly string[], () => void]>([
+  it.each<[string, readonly string[], readonly string[], () => void]>([
     ['fc, otro día', FC, FC, tomorrow],
     ['fe, otro día', FE, FE, tomorrow],
     ['fc, con otra fecha escrita', FC, [...FC, '--fecha', '20/11/2026'], () => undefined],
@@ -226,8 +219,7 @@ describe('cuál es igual', () => {
     expect(authorizedNumbers()).toEqual([NEXT]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('%s: también si el proceso que la mandó murió y su envío ya venció', async (_name, args) => {
+  it.each(SERVICES)('%s: también si el proceso que la mandó murió y su envío ya venció', async (_name, args) => {
     const pending = await cutSale(args);
     const database = new DatabaseSync(pendingDatabaseFile(location()));
 
@@ -309,8 +301,7 @@ describe('su número está libre: ARCA no la recibió', () => {
     },
   );
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si la cortada llega a ARCA después de verlo libre y antes de pedir el número, sale una sola', async () => {
+  it('si la cortada llega a ARCA después de verlo libre y antes de pedir el número, sale una sola', async () => {
     await cutSale(FC, { arrives: false });
 
     const late = arca().requests.findLast(({ operation }) => operation === 'FECAESolicitar')!;
@@ -332,8 +323,7 @@ describe('no se sabe si es la suya: no frena, y queda anotado lo que se vio', ()
   const OTHER = { Imp_total: 99_999, ImpTotal: 99_999 };
   const HALF_MATCH = { CbteFch: '20261117', Fecha_cbte: '20261117' };
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['fc, lo ocupa otra', FC, OTHER, 'sin-enviar -'],
     ['fc, coincide a medias', FC, HALF_MATCH, `a-revisar (dudoso) ${NEXT}`],
     ['fe, lo ocupa otra', FE, OTHER, 'sin-enviar -'],
@@ -360,8 +350,7 @@ describe('no se sabe si es la suya: no frena, y queda anotado lo que se vio', ()
 });
 
 describe('dos iguales sin confirmar', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('%s, las dos en ARCA: frena una vez por cada una', async (_name, args) => {
+  it.each(SERVICES)('%s, las dos en ARCA: frena una vez por cada una', async (_name, args) => {
     const first = await cutSale(args);
     const second = await cutSale(args, { blind: true });
 
@@ -374,8 +363,7 @@ describe('dos iguales sin confirmar', () => {
     expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1, NEXT + 2]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si la primera no es la que salió, mira la segunda', async () => {
+  it('si la primera no es la que salió, mira la segunda', async () => {
     takeNumber(await cutSale(FC, { arrives: false }), { ImpTotal: 99_999 });
 
     const second = await cutSale(FC, { blind: true });
@@ -396,8 +384,7 @@ describe('un lote', () => {
     return batchArgs({}, {}, {});
   }
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['la segunda', [2], ['#2'], ['#1', '#3']],
     ['la primera y la última', [1, 3], ['#1', '#3'], ['#2']],
   ] as const)('ya salió %s: no se manda ninguna, y repetido salen todas', async (_name, cut, named, others) => {
@@ -441,8 +428,7 @@ describe('un lote', () => {
   });
 
   describe('en una terminal', () => {
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails.each([
+    it.each([
       ['no', /^No/, 2],
       ['sí', /^Sí/, 5],
     ] as const)('con dos que ya salieron pregunta una sola vez: %s', async (_name, answer, authorized) => {
@@ -457,6 +443,19 @@ describe('un lote', () => {
       expect(asked[1]?.marked).toMatch(/^No/);
       [0, 1].forEach((position) => expect(asked[1]?.seenBefore).toContain(caeOf(position)));
       expect(rows().slice(0, 2)).toMatchObject([{ estado: 'emitido' }, { estado: 'emitido' }]);
+    });
+
+    it('con varias, la pregunta y las respuestas van en plural', async () => {
+      const args = await batchAfterCutting(1, 3);
+      const asked = inTerminal(YES, /^No/);
+
+      vi.mocked(reviewBatch).mockResolvedValue([1, 2, 3]);
+
+      expect((await run(...args)).code).toBe(0);
+      expect(asked[1]).toMatchObject({
+        labels: ['Sí, emitir todas', 'No, ya están emitidas'],
+        message: '¿Son otras ventas?',
+      });
     });
 
     it('la que se sacó en la vista no se mira', async () => {
@@ -474,8 +473,7 @@ describe('un lote', () => {
 });
 
 describe('en una terminal', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['fc, no', FC, ALREADY_ISSUED],
     ['fc, Esc', FC, 'Esc'],
     ['fc, Ctrl+C', FC, 'Ctrl+C'],
@@ -499,8 +497,7 @@ describe('en una terminal', () => {
     expect(states()).toEqual([`emitido ${NEXT}`]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('%s, es otra venta: sale en la misma corrida', async (_name, args) => {
+  it.each(SERVICES)('%s, es otra venta: sale en la misma corrida', async (_name, args) => {
     await cutSale(args);
 
     const asked = inTerminal(YES, ISSUE_ANOTHER);
@@ -513,8 +510,19 @@ describe('en una terminal', () => {
     expect(states()).toEqual([`emitido ${NEXT}`, `emitido ${NEXT + 1}`]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('%s con --emitir: no pregunta, es el error de un script', async (_name, args) => {
+  it.each(SERVICES)('%s con `emitir` en la config: como con --emitir', async (_name, args) => {
+    await cutSale(args);
+    writeConfig({ exportacion: { actividad: 620100 }, output: { emitirPorDefecto: true }, pdf: 'nunca' });
+
+    const asked = inTerminal();
+    const { code } = await run(...args);
+
+    expect(authorizedNumbers()).toEqual([NEXT]);
+    expect(asked).toEqual([]);
+    expect(code).toBe(1);
+  });
+
+  it.each(SERVICES)('%s con --emitir: no pregunta, es el error de un script', async (_name, args) => {
     await cutSale(args);
 
     const asked = inTerminal();

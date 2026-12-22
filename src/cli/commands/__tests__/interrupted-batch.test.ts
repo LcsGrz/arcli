@@ -8,10 +8,13 @@ import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import { rethrowIfWsfeNotAuthorized } from '../../../services/arca/last-voucher';
 import { billingAnswer } from '../../../testing/arca-answers';
 import { stripAnsi } from '../../../ui';
+import { useFreshDataDirectory } from '../../__tests__/fresh-data-directory.fixture';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { reportCliError } from '../../error-output';
 import { listSelect } from '../../interactive/list-select';
 import { executeBillingCommand, registerBillingCommandOptions } from '../billing.command.shared';
+
+useFreshDataDirectory();
 
 /** Un lote cortado, por el comando real y con lo que se ve en la terminal (ERR-3 y ERR-14). */
 vi.mock('../../spinner', () => ({ startSpinner: () => null }));
