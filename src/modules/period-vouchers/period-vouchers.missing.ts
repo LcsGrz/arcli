@@ -32,8 +32,11 @@ export interface MissingVouchers extends VoucherSeries {
   readonly desde: number;
   /** `null`: no se sabe si hay más ni hasta cuál. */
   readonly hasta: number | null;
-  /** No hay ninguno anterior guardado: puede faltar más de uno hacia atrás. No sale en `--json`. */
-  readonly haciaAtras?: true;
+  /**
+   * Es el principio del período: se pide desde `hasta` hacia atrás hasta salir del período, sin bajar de este número.
+   * No sale en `--json`.
+   */
+  readonly haciaAtras?: number;
 }
 
 export interface PeriodNumbering {
@@ -125,9 +128,9 @@ function startOf(facts: SeriesFacts): MissingVouchers[] {
   const known = previous !== undefined && previous < first;
   const desde = known ? previous + 1 : first - 1;
   const hasta = first - 1;
-  const missing = { comando: gapCommand(facts, desde, hasta), desde, hasta, puntoVenta, tipo };
+  const comando = gapCommand(facts, desde, hasta);
 
-  return [known ? missing : { ...missing, haciaAtras: true }];
+  return [{ comando, desde, haciaAtras: known ? desde : 1, hasta, puntoVenta, tipo }];
 }
 
 /**
@@ -140,6 +143,8 @@ function endOf(facts: SeriesFacts, open: boolean, isTrusted: (lastNumber: LastNu
   const series = { puntoVenta, tipo };
   const known = numbers.at(-1) ?? boundary?.previous?.numero ?? 0;
   const next = boundary?.next?.numero;
+  // Sin nada guardado hasta el período no se sabe dónde empieza: se busca hacia atrás desde el final.
+  const backwards = known === 0 ? { haciaAtras: 1 } : {};
 
   if (next !== undefined && next > known) {
     if (next === known + 1) {
@@ -148,19 +153,21 @@ function endOf(facts: SeriesFacts, open: boolean, isTrusted: (lastNumber: LastNu
 
     // Sin nada guardado hasta el período, el más cercano: el anterior al primero de después.
     return known === 0
-      ? [{ ...oneMissing(series, next - 1), haciaAtras: true }]
+      ? [{ ...oneMissing(series, next - 1), ...backwards }]
       : [{ ...series, comando: gapCommand(facts, known + 1, next - 1), desde: known + 1, hasta: next - 1 }];
   }
 
   if (lastNumber !== undefined && lastNumber.numero > known) {
     const { numero } = lastNumber;
 
-    return [{ ...series, comando: rangeCommand(series, known + 1, numero), desde: known + 1, hasta: numero }];
+    const comando = rangeCommand(series, known + 1, numero);
+
+    return [{ ...series, ...backwards, comando, desde: known + 1, hasta: numero }];
   }
 
   return open || (lastNumber?.numero === known && isTrusted(lastNumber))
     ? []
-    : [{ ...series, comando: recentCommand(series), desde: known + 1, hasta: null }];
+    : [{ ...series, ...backwards, comando: recentCommand(series), desde: known + 1, hasta: null }];
 }
 
 function oneMissing({ puntoVenta, tipo }: VoucherSeries, numero: number): MissingVouchers {

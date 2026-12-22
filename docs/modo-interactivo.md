@@ -374,13 +374,14 @@ En **¿Y ahora?** podés:
 
 #### Traer de ARCA los que faltan
 
-Dice cuántos va a pedir (si no sabe hasta cuál, primero le pregunta a ARCA el último), con más de 50 pregunta antes, muestra cuántos van y al terminar vuelve a mostrar el período, con lo que no salió debajo. Uno que resulta ser de otro período se guarda y no suma en este.
+Dice cuántos va a pedir como mucho (si no sabe hasta cuál, primero le pregunta a ARCA el último), muestra cuántos van y al terminar vuelve a mostrar el período, con lo que no salió debajo. Se frena al salir del período, así que suele pedir menos. Uno que resulta ser de otro período se guarda y no suma en este.
 
-- **Al principio del período**, sin ninguno anterior guardado, no se sabe cuántos faltan: sigue hacia atrás hasta uno de una fecha anterior al período (en la E, hasta uno de al menos 10 días antes), el número 1 o uno que ARCA no tiene. Cada 50 pregunta si seguir.
-- **Al final del período**, en A, B, C, FCE y recibos pide en orden y para en el primero de una fecha posterior. En la E no, porque ahí las fechas pueden bajar.
+- **El principio del período** se busca hacia atrás desde el primero: para en uno de una fecha anterior al período (en la E, de al menos 10 días antes), en el que ya está guardado, en el número 1 o en uno que ARCA no tiene. Lo mismo cuando no hay nada guardado hasta el período y solo se sabe de uno posterior o del último número. Cada 50 pedidos, entre todos los tipos y puntos de venta, pregunta si seguir.
+- **El resto** se pide en orden y para en el primero de una fecha posterior al período (en la E, de al menos 10 días después). Si para eso hay más de 50, pregunta antes.
 - **Se guarda de a pocos**: con `Ctrl+C` queda lo ya guardado.
-- **Si ARCA no contesta**, muestra el error y cuántos se llegaron a guardar. Si falla la exportación (WSFEX) o la facturación local, sigue con la otra.
-- **Si la base de esta computadora no se puede usar**, frena sin pedirle nada más a ARCA y lo dice.
+- **Si ARCA rechaza un tipo y punto de venta** (dado de baja, o un número que siempre contesta con error), lo saltea, sigue con los demás y lo nombra con su motivo.
+- **Si no se llega a ARCA o el certificado no está autorizado**, deja ese servicio (exportación o facturación local), sigue con el otro y dice cuáles no pidió y cuántos se llegaron a guardar.
+- **Si la base de esta computadora no deja guardar**, frena sin pedirle nada más a ARCA y lo dice.
 - **Los que no tienen CAE** (autorizados con CAEA), o sin el tipo de autorización, no se guardan: avisa cuáles son, y van a seguir figurando como faltantes. Uno que ARCA no tiene no frena a los demás.
 
 ### Libro IVA

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AppError } from '../../../lib/errors/app-error';
 import { quoteShellArgument } from '../../../lib/shell/shell-argument';
 import { BACK } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
@@ -17,6 +18,7 @@ import {
   run,
   seed,
   seedClient,
+  seedLastNumber,
   useVatBookCommand,
   voucher,
 } from '../../commands/__tests__/libro-iva.fixture';
@@ -54,6 +56,8 @@ vi.mock('../../../services/arca/arca-client.factory', () => ({
 
 /** Con `records` o `clients`, esa base contesta como tomada por otro ARCLI: avisa que espera y tarda. */
 const busy = vi.hoisted(() => ({ clients: false, records: false }));
+/** La base de comprobantes se lee y no deja escribir. */
+const readOnly = vi.hoisted(() => ({ records: false }));
 
 vi.mock('../../../services/data', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../../services/data')>();
@@ -63,6 +67,12 @@ vi.mock('../../../services/data', async (importOriginal) => {
         const method = Reflect.get(target, property) as (...args: unknown[]) => Promise<unknown>;
 
         return async (...args: unknown[]) => {
+          if (base === 'records' && readOnly.records && /^(record|save)/.test(String(property))) {
+            const { LocalDataError } = await import('../../../modules/local-data/local-data-error');
+
+            throw new LocalDataError('read-only', 'La base es de solo lectura.');
+          }
+
           if (busy[base]) {
             onWaiting?.();
             await new Promise((resolve) => setTimeout(resolve, 5));
@@ -139,6 +149,7 @@ beforeEach(() => {
   exportGateway.getVoucher.mockReset();
   afterAnswer = undefined;
   Object.assign(busy, { clients: false, records: false });
+  readOnly.records = false;
   resetSpinners();
 });
 
@@ -178,6 +189,17 @@ const databases = () =>
   (readdirSync(dataDirectory(), { recursive: true }) as string[])
     .filter((file) => /comprobantes[^/\\]*\.db$/.test(file))
     .map((file) => join(dataDirectory(), file));
+
+/** Dónde empieza el último panel de totales; falla si no hay ninguno. */
+function lastTotals(out: string): number {
+  const at = out.lastIndexOf('TOTALES');
+
+  expect(at, out).toBeGreaterThan(-1);
+
+  return at;
+}
+
+const fromLastTotals = (out: string) => out.slice(lastTotals(out));
 
 function createSession(testing = false): InteractiveSession {
   const runtime = loadLocalRuntime(testing ? { testing: true } : {});
@@ -563,7 +585,7 @@ describe('traer de ARCA los que faltan', () => {
 
     const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
 
-    expect(flat(screen.out)).toContain('Vamos a pedirle a ARCA 2 comprobantes');
+    expect(flat(screen.out)).toContain('Vamos a pedirle a ARCA como mucho 2 comprobantes');
     expect(getVoucher.mock.calls.map(([number]) => number).toSorted()).toEqual([103, 104]);
     expectSameResult(screen.out, await command('--periodo', '11/2026'));
     // En el resultado nuevo ya no falta ninguno.
@@ -600,7 +622,7 @@ describe('traer de ARCA los que faltan', () => {
 
     expect(getLastNumber).toHaveBeenCalledWith(3, 1);
     expect(getVoucher.mock.calls.map(([number]) => number).toSorted()).toEqual([103, 104]);
-    expect(flat(screen.out)).toContain('Vamos a pedirle a ARCA 2 comprobantes');
+    expect(flat(screen.out)).toContain('Vamos a pedirle a ARCA como mucho 2 comprobantes');
     // Con el último anotado, no vuelve a avisar.
     expect(await command('--periodo', '11/2026', '--json')).toContain('"faltantes": []');
   });
@@ -612,7 +634,7 @@ describe('traer de ARCA los que faltan', () => {
 
     const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], [FETCH, 'No'], ...leave]);
 
-    expect(flat(screen.out)).toContain('Vamos a pedirle a ARCA 59 comprobantes');
+    expect(flat(screen.out)).toContain('Vamos a pedirle a ARCA como mucho 59 comprobantes');
     expect(flat(screen.out)).toContain('puede tardar');
     expect(getVoucher).not.toHaveBeenCalled();
     expect(asked().filter((message) => FETCH.test(message))).toHaveLength(1);
@@ -675,7 +697,7 @@ describe('traer de ARCA: el principio del período sin ninguno anterior', () => 
       ...neighbors({ desde: from, hasta: from + 1, puntoVenta: 3, tipo: 1 }, 'anterior'),
     ]);
   const askedNumbers = () => getVoucher.mock.calls.map(([number]) => number).toSorted((a, b) => a - b);
-  const lastResult = (out: string) => flat(out.slice(out.lastIndexOf('Totales')));
+  const lastResult = (out: string) => flat(fromLastTotals(out));
 
   it('con un solo "Traer" sigue hacia atrás hasta uno anterior al período', async () => {
     await seedOpenStart();
@@ -683,7 +705,9 @@ describe('traer de ARCA: el principio del período sin ninguno anterior', () => 
 
     const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
 
-    expect(flat(screen.out)).toContain('Vamos a pedirle a ARCA 1 comprobante, y puede haber más hacia atrás');
+    expect(flat(screen.out)).toContain(
+      'Vamos a pedirle a ARCA como mucho 100 comprobantes: se frena al salir del período',
+    );
     expect(Math.max(...askedNumbers())).toBe(100);
     expect(Math.min(...askedNumbers())).toBeGreaterThanOrEqual(91);
     expect(lastResult(screen.out)).not.toContain('Pueden faltar');
@@ -761,7 +785,7 @@ describe('traer de ARCA: el final del período', () => {
 
     expect(screen.error).toBeUndefined();
     expect(getVoucher.mock.calls.map(([number]) => number).toSorted()).toEqual([102, 103, 104, 105]);
-    expect(flat(screen.out.slice(screen.out.lastIndexOf('Totales')))).not.toContain('Pueden faltar');
+    expect(flat(fromLastTotals(screen.out))).not.toContain('Pueden faltar');
   });
 });
 
@@ -805,7 +829,7 @@ describe('traer de ARCA: lo que no se pudo guardar', () => {
     await seedGap();
     getVoucher.mockImplementation(async (number) => {
       if (number > 106) {
-        throw new Error('ARCA se cayó');
+        throw new Error('read ECONNRESET');
       }
 
       return fromArca(number);
@@ -814,7 +838,7 @@ describe('traer de ARCA: lo que no se pudo guardar', () => {
     const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
 
     expect(screen.error).toBeUndefined();
-    expect(screen.out.indexOf('ARCA se cayó')).toBeGreaterThan(screen.out.lastIndexOf('Totales'));
+    expect(screen.out.indexOf('ECONNRESET')).toBeGreaterThan(lastTotals(screen.out));
     expect(flat(screen.out)).toContain('se llegaron a guardar 4 comprobantes');
   });
 
@@ -828,13 +852,13 @@ describe('traer de ARCA: lo que no se pudo guardar', () => {
       ...facturasA(101, 103),
       ...neighbors({ ...series, hasta: 103 }),
     ]);
-    exportGateway.getVoucher.mockRejectedValue(new Error('WSFEX no contesta'));
+    exportGateway.getVoucher.mockRejectedValue(new Error('connect ETIMEDOUT 200.1.2.3:443'));
     getVoucher.mockImplementation(async (number) => fromArca(number));
 
     const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
 
     expect(getVoucher).toHaveBeenCalledWith(102, 3, 1);
-    expect(flat(screen.out)).toContain('WSFEX no contesta');
+    expect(flat(screen.out)).toContain('ETIMEDOUT');
     expect(flat(screen.out)).toContain('se llegó a guardar 1 comprobante');
   });
 });
@@ -842,12 +866,12 @@ describe('traer de ARCA: lo que no se pudo guardar', () => {
 describe('traer de ARCA: cuando no se puede', () => {
   it('si ARCA no contesta cuál es el último, lo dice debajo y el resultado queda', async () => {
     await seed([...facturasA(101), ...neighbors({ desde: 101, hasta: 101, puntoVenta: 3, tipo: 1 }, 'siguiente')]);
-    getLastNumber.mockRejectedValue(new Error('ARCA no contesta'));
+    getLastNumber.mockRejectedValue(new Error('connect ECONNREFUSED 200.1.2.3:443'));
 
     const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
 
     expect(screen.error).toBeUndefined();
-    expect(screen.out.indexOf('ARCA no contesta')).toBeGreaterThan(screen.out.lastIndexOf('Totales'));
+    expect(screen.out.indexOf('ECONNREFUSED')).toBeGreaterThan(lastTotals(screen.out));
     expect(flat(screen.out)).toContain('no se llegó a guardar ninguno');
     expect(getVoucher).not.toHaveBeenCalled();
   });
@@ -888,8 +912,8 @@ describe('las esperas', () => {
 
     await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave], { terminal: true });
 
-    expect(spinnerTexts()).toContain('Trayendo de ARCA: 0 de 2...');
-    expect(spinnerTexts()).toContain('Trayendo de ARCA: 2 de 2...');
+    expect(spinnerTexts()).toContain('Trayendo de ARCA: 0 de como mucho 2...');
+    expect(spinnerTexts()).toContain('Trayendo de ARCA: 2 de como mucho 2...');
   });
 
   it('con la base tomada al traer, el spinner lo dice', async () => {
@@ -906,8 +930,8 @@ describe('las esperas', () => {
 
     const texts = spinnerTexts();
     const fetching = texts.slice(
-      texts.indexOf('Trayendo de ARCA: 0 de 2...'),
-      texts.indexOf('Trayendo de ARCA: 2 de 2...'),
+      texts.indexOf('Trayendo de ARCA: 0 de como mucho 2...'),
+      texts.indexOf('Trayendo de ARCA: 2 de como mucho 2...'),
     );
 
     // Mientras guarda lo traído, no solo al volver a leer.
@@ -1070,4 +1094,219 @@ describe('la pantalla', () => {
       }
     },
   );
+});
+
+describe('traer de ARCA: una serie que falla no frena a las demás', () => {
+  const series = { desde: 101, hasta: 101, puntoVenta: 1, tipo: 1 };
+  const seedTwo = () =>
+    seed([
+      voucher({ fecha: '2026-11-03', numero: 101, puntoVenta: 1, tipo: 1 }),
+      ...neighbors(series, 'siguiente'),
+      ...facturasA(101),
+      ...neighbors({ ...series, puntoVenta: 3 }, 'siguiente'),
+    ]);
+  const disabled = () =>
+    new AppError('ARCA devolvió un error al pedir el último comprobante del punto de venta 1: 11002 dado de baja', {
+      code: 'ARCA_LAST_VOUCHER_ERROR',
+    });
+
+  it('un punto de venta que ARCA rechaza se saltea y se nombra con su motivo', async () => {
+    await seedTwo();
+    getLastNumber.mockImplementation(async (pointOfSale) => {
+      if (pointOfSale === 1) {
+        throw disabled();
+      }
+
+      return 102;
+    });
+    getVoucher.mockImplementation(async (number) => fromArca(number));
+
+    const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
+
+    expect(getVoucher).toHaveBeenCalledWith(102, 3, 1);
+    expect(flat(fromLastTotals(screen.out))).toContain('No se pudieron traer las facturas A del pv 1');
+    expect(flat(fromLastTotals(screen.out))).toContain('11002');
+  });
+
+  it('un número que ARCA siempre contesta con error no deja afuera a las otras series', async () => {
+    await seedTwo();
+    getLastNumber.mockResolvedValue(102);
+    getVoucher.mockImplementation(async (number, pointOfSale) => {
+      if (pointOfSale === 1) {
+        throw new Error('ARCA contestó 500 al consultar ese número');
+      }
+
+      return fromArca(number);
+    });
+
+    const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
+
+    expect(getVoucher).toHaveBeenCalledWith(102, 3, 1);
+    expect(flat(fromLastTotals(screen.out))).toContain('No se pudieron traer las facturas A del pv 1');
+    expect(flat(fromLastTotals(screen.out))).toContain('contestó 500');
+  });
+
+  it('sin autorización, no se sigue con ese servicio y se dice qué quedó sin pedir', async () => {
+    await seedTwo();
+    getLastNumber.mockRejectedValue(
+      new AppError('El certificado no está autorizado para facturar (servicio wsfe).', {
+        code: 'WSFE_SERVICE_NOT_AUTHORIZED',
+      }),
+    );
+
+    const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
+
+    expect(getLastNumber).toHaveBeenCalledTimes(1);
+    expect(flat(fromLastTotals(screen.out))).toContain(
+      'Por eso no se pidieron: facturas A del pv 1, facturas A del pv 3',
+    );
+  });
+
+  it('con la conexión caída a la mitad de preguntar, lo ya resuelto se nombra y no se pide', async () => {
+    await seedTwo();
+    getLastNumber.mockImplementation(async (pointOfSale) => {
+      if (pointOfSale === 3) {
+        throw new Error('connect ECONNREFUSED 200.1.2.3:443');
+      }
+
+      return 102;
+    });
+
+    const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
+
+    expect(getVoucher).not.toHaveBeenCalled();
+    expect(flat(screen.out)).not.toContain('Vamos a pedirle');
+    expect(flat(fromLastTotals(screen.out))).toContain(
+      'Por eso no se pidieron: facturas A del pv 1, facturas A del pv 3',
+    );
+  });
+
+  it('si no se puede anotar el último, no se pregunta ni se pide nada más', async () => {
+    await seedTwo();
+    getLastNumber.mockResolvedValue(160);
+    afterAnswer = (answer) => {
+      if (answer === 'traer') {
+        readOnly.records = true;
+      }
+    };
+
+    const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
+
+    expect(screen.error).toBeUndefined();
+    expect(getLastNumber).toHaveBeenCalledTimes(1);
+    expect(getVoucher).not.toHaveBeenCalled();
+    expect(flat(screen.out)).not.toContain('Vamos a pedirle');
+    expect(flat(fromLastTotals(screen.out))).toContain('La base no deja guardar');
+  });
+});
+
+describe('traer de ARCA: hacia atrás', () => {
+  const askedOf = (pointOfSale: number) =>
+    getVoucher.mock.calls.filter(([, pv]) => pv === pointOfSale).map(([number]) => number);
+  const from = (numero: number, puntoVenta = 3) => voucher({ fecha: '2026-11-03', numero, puntoVenta, tipo: 1 });
+
+  it('los 50 se cuentan entre todas las series y el aviso dice cuántos van', async () => {
+    await seed([
+      from(201, 1),
+      ...neighbors({ desde: 201, hasta: 201, puntoVenta: 1, tipo: 1 }, 'anterior'),
+      from(201),
+      ...neighbors({ desde: 201, hasta: 201, puntoVenta: 3, tipo: 1 }, 'anterior'),
+    ]);
+    // Cada serie termina a los 40: la primera pregunta llega en la segunda.
+    getVoucher.mockImplementation(async (number) => fromArca(number, number <= 161 ? '20261030' : '20261102'));
+
+    const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], [KEEP, 'No'], ...leave]);
+
+    expect(getVoucher).toHaveBeenCalledTimes(50);
+    expect(askedOf(1)).toHaveLength(40);
+    expect(askedOf(3)).toHaveLength(10);
+    expect(flat(screen.out)).toContain('Ya se pidieron 50 hacia atrás');
+  });
+
+  it('en la segunda pregunta dice el total de la corrida', async () => {
+    await seed([from(201), ...neighbors({ desde: 201, hasta: 201, puntoVenta: 3, tipo: 1 }, 'anterior')]);
+    getVoucher.mockImplementation(async (number) => fromArca(number, '20261102'));
+
+    const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], [KEEP, 'Sí'], [KEEP, 'No'], ...leave]);
+
+    expect(flat(screen.out)).toContain('Ya se pidieron 100 hacia atrás');
+  });
+
+  it('con un anterior guardado muy viejo, pide desde el primero del período y para al salir', async () => {
+    await seed([voucher({ fecha: '2026-01-10', numero: 10, tipo: 1 }), from(1000)]);
+    await seed([voucher({ fecha: '2026-12-01', numero: 1001, tipo: 1 })]);
+    getVoucher.mockImplementation(async (number) => fromArca(number, number < 995 ? '20261030' : '20261102'));
+
+    const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
+
+    expect(Math.max(...askedOf(3))).toBe(999);
+    expect(Math.min(...askedOf(3))).toBeGreaterThanOrEqual(991);
+    expect(flat(fromLastTotals(screen.out))).not.toContain('Pueden faltar');
+  });
+
+  it('si llega antes al que ya está guardado, para ahí', async () => {
+    await seed([voucher({ fecha: '2026-10-30', numero: 990, tipo: 1 }), from(1000)]);
+    await seed([voucher({ fecha: '2026-12-01', numero: 1001, tipo: 1 })]);
+    getVoucher.mockImplementation(async (number) => fromArca(number, '20261102'));
+
+    await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
+
+    expect(askedOf(3).toSorted((a, b) => a - b)).toEqual([991, 992, 993, 994, 995, 996, 997, 998, 999]);
+  });
+
+  it('sabiendo solo el último número, se busca desde ahí hacia atrás', async () => {
+    await seedLastNumber({ numero: 500, puntoVenta: 3, tipo: 1 }, '2026-11-01T12:00:00.000Z');
+    getLastNumber.mockResolvedValue(500);
+    getVoucher.mockImplementation(async (number) => fromArca(number, number < 495 ? '20261030' : '20261102'));
+
+    await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
+
+    expect(Math.max(...askedOf(3))).toBe(500);
+    expect(Math.min(...askedOf(3))).toBeGreaterThanOrEqual(493);
+  });
+});
+
+describe('traer de ARCA: dónde corta hacia adelante', () => {
+  it('uno del último día del período no corta', async () => {
+    await seed([...facturasA(101), ...neighbors({ desde: 101, hasta: 101, puntoVenta: 3, tipo: 1 }, 'siguiente')]);
+    getLastNumber.mockResolvedValue(110);
+    getVoucher.mockImplementation(async (number) => fromArca(number, number > 108 ? '20261201' : '20261130'));
+
+    await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
+
+    // El 109 es de diciembre: ahí corta, y los de fin de mes no habían cortado.
+    expect(getVoucher).toHaveBeenCalledTimes(8);
+  });
+
+  it('la E no corta en la primera fecha posterior, sino cuando ya no puede cruzar', async () => {
+    const facturaE = (numero: number, fecha: string) => exportVoucher({ fecha, numero, puntoVenta: 4, tipo: 19 });
+
+    await seed([
+      facturaE(31, '2026-11-05'),
+      ...neighbors({ desde: 31, hasta: 31, puntoVenta: 4, tipo: 19 }, 'siguiente'),
+    ]);
+    exportGateway.getLastVoucherNumber.mockResolvedValue(60);
+    // Del 32 al 35 son de diciembre pero cerca; desde el 36, lejos.
+    exportGateway.getVoucher.mockImplementation(async ({ number }: { number: number }) =>
+      fromArcaExport(number, number < 36 ? '20261204' : '20261220'),
+    );
+
+    await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
+
+    const numbers = exportGateway.getVoucher.mock.calls.map(([query]) => (query as { number: number }).number);
+
+    expect(Math.max(...numbers)).toBe(39);
+  });
+});
+
+describe('la leyenda en el asistente', () => {
+  it('dice dónde ver el detalle sin mandar a escribir un comando', async () => {
+    await seedSample();
+
+    const screen = await assistant([...month, ...leave]);
+
+    expect(flat(screen.out)).toContain('El detalle de uno, con su CAE: "Mis comprobantes", en Consultas.');
+    expect(screen.out).not.toContain('arcli consultar');
+    expect(await command('--periodo', 'mes')).toContain('arcli consultar <tipo>');
+  });
 });

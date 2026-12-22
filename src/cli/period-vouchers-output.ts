@@ -176,7 +176,12 @@ export function formatPeriodVouchersAsText(
   const listing = listingPanel(
     ['Comprobantes', formatRange(periodo), formatEnvironmentLabel(environment)].join(separator),
     formatVoucherTableLines(tableRows(records), 'Receptor'),
-    { legend: [...legend, 'El detalle de uno, con su CAE: `arcli consultar <tipo> <número> --pv <punto de venta>`.'] },
+    {
+      legend: [
+        ...legend,
+        `El detalle de uno, con su CAE: ${assistant ? '"Mis comprobantes", en Consultas' : '`arcli consultar <tipo> <número> --pv <punto de venta>`'}.`,
+      ],
+    },
   );
 
   return [listing, summary, ...missing].join('\n\n');

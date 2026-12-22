@@ -86,8 +86,8 @@ export interface SeriesEdge extends VoucherSeries {
   readonly desde: number;
   /** `null`: no se sabe cuál es el último. */
   readonly hasta: number | null;
-  /** No hay ninguno anterior guardado: puede faltar más de uno hacia atrás. */
-  readonly haciaAtras?: true;
+  /** Es el principio: se puede buscar desde `hasta` hacia atrás, sin bajar de este número. */
+  readonly haciaAtras?: number;
   /** `inicio`: puede haber antes del primero; `fin`: después del último; `mes`: no hay del período y no se sabe. */
   readonly lado: 'fin' | 'inicio' | 'mes';
 }
@@ -415,12 +415,14 @@ export function exportEdgesOf(
   if (!chains) {
     // Solo un último de ARCA: confirma un mes sin comprobantes si dice que no hubo ninguno.
     if (latest !== undefined && latest > 0 && !asksForLast) {
-      return [{ ...series, comando: rangeCommand(facts, 1, latest), desde: 1, hasta: latest, lado: 'mes' }];
+      const comando = rangeCommand(facts, 1, latest);
+
+      return [{ ...series, comando, desde: 1, haciaAtras: 1, hasta: latest, lado: 'mes' }];
     }
 
     return latest === 0 || !asksForLast
       ? []
-      : [{ ...series, comando: recentCommand(series), desde: 1, hasta: null, lado: 'mes' }];
+      : [{ ...series, comando: recentCommand(series), desde: 1, haciaAtras: 1, hasta: null, lado: 'mes' }];
   }
 
   const edges: SeriesEdge[] = [];
@@ -435,7 +437,7 @@ export function exportEdgesOf(
       // Con un anterior guardado, faltan todos los del medio; sin uno, solo se sabe de este.
       desde: before === 0 ? hasta : before + 1,
       hasta,
-      ...(before === 0 ? { haciaAtras: true as const } : {}),
+      haciaAtras: before + 1,
       lado: hasMonth ? 'inicio' : 'mes',
     });
   }

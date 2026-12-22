@@ -1,4 +1,6 @@
 import { isoDateToArcaDate } from '../../lib/dates/arca-date';
+import { AppError } from '../../lib/errors/app-error';
+import { isUnreachableError } from '../../lib/errors/connection-error';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { ListedVoucher } from '../vouchers/voucher-history';
 import {
@@ -11,7 +13,7 @@ import type { VoucherSource } from '../vouchers/voucher-query';
 import { recordFromExportIssuedVoucher, recordFromIssuedVoucher } from '../vouchers/voucher-record.mapping';
 import { failureOf, isLasting } from '../vouchers/voucher-record-saving';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
-import type { VoucherDateRange, VoucherSeries } from '../vouchers/voucher-series';
+import { bySeries, type VoucherDateRange, type VoucherSeries } from '../vouchers/voucher-series';
 import { exportReach } from '../vouchers/voucher-series.export-chain';
 import { isExportVoucherType } from '../vouchers/voucher-types';
 
@@ -25,15 +27,15 @@ import type { MissingVouchers } from './period-vouchers.missing';
 /** Cuántos se piden juntos: los que `fetchVoucherNumbers` consulta a la vez. */
 const CHUNK = 4;
 
-/** Hacia atrás, sin saber dónde está el principio, cada cuántos pedidos se frena para preguntar. */
-export const BACKWARD_LIMIT = 50;
+/** Hacia atrás, sin saber dónde está el principio, cada cuántos pedidos (entre todas las series) se frena a preguntar. */
+const BACKWARD_LIMIT = 50;
 
 /** Números seguidos para pedir, con su último conocido. */
 export interface NumberRange extends VoucherSeries {
   readonly desde: number;
   readonly hasta: number;
-  /** Desde `hasta` hacia atrás, sin saber cuántos son (`MissingVouchers.haciaAtras`). */
-  readonly haciaAtras?: true;
+  /** Se pide desde `hasta` hacia atrás, sin bajar de este número (`MissingVouchers.haciaAtras`). */
+  readonly haciaAtras?: number;
 }
 
 /** Lo que pasó con la base al traer una serie. */
@@ -41,13 +43,16 @@ export interface FetchReport extends VoucherSeries {
   readonly local: LocalLookupReport;
 }
 
-/** ARCA no contestó: el servicio, que no se vuelve a pedir, y el error. */
+/** Un error de ARCA: con `series`, solo esa quedó afuera; sin ella, no se le pide nada más al servicio. */
 export interface FetchFailure {
   readonly error: unknown;
+  readonly series?: VoucherSeries;
   readonly service: VoucherSource['service'];
 }
 
 export interface FetchedMissing {
+  /** Cuántos se pidieron hacia atrás. */
+  readonly askedBackward: number;
   readonly failures: readonly FetchFailure[];
   /** Los que ARCA dijo que no existen. */
   readonly notFound: readonly NumberRange[];
@@ -58,19 +63,45 @@ export interface FetchedMissing {
   readonly reports: readonly FetchReport[];
   /** Cuántos entraron nuevos a la base. */
   readonly saved: number;
+  /** Las series que no se pidieron enteras porque su servicio dejó de contestar. */
+  readonly skipped: readonly VoucherSeries[];
   /** La base no deja guardar: no se pidió nada más. */
   readonly stopped: boolean;
   /** Los que existen y no se pudieron leer. */
   readonly unreadable: readonly NumberRange[];
 }
 
+/** Cuántos se pueden llegar a pedir: hacia atrás, hasta su piso. */
 export const countNumbers = (ranges: readonly NumberRange[]): number =>
-  ranges.reduce((total, { desde, hasta }) => total + hasta - desde + 1, 0);
+  ranges.reduce((total, { desde, haciaAtras, hasta }) => total + hasta - (haciaAtras ?? desde) + 1, 0);
+
+/** Lo que vale para todo el servicio: no se llegó a ARCA o el certificado no está autorizado. */
+const cutsService = (error: unknown): boolean =>
+  isUnreachableError(error) || (error instanceof AppError && error.code.endsWith('_SERVICE_NOT_AUTHORIZED'));
+
+function failureFor(error: unknown, { service }: VoucherSource, { puntoVenta, tipo }: VoucherSeries): FetchFailure {
+  return cutsService(error) ? { error, service } : { error, series: { puntoVenta, tipo }, service };
+}
+
+/** Si el servicio entero quedó afuera. */
+const isServiceDown = (failures: readonly FetchFailure[], { service }: VoucherSource): boolean =>
+  failures.some((failure) => failure.service === service && !failure.series);
+
+/** Si no hay que pedirle nada más a esa serie. */
+const isBlocked = (failures: readonly FetchFailure[], source: VoucherSource, series: VoucherSeries): boolean =>
+  isServiceDown(failures, source) ||
+  failures.some((failure) => failure.series && bySeries(failure.series, series) === 0);
+
+/** Cada serie una vez. */
+const uniqueSeries = (series: readonly VoucherSeries[]): VoucherSeries[] =>
+  [...new Map(series.map(({ puntoVenta, tipo }) => [`${puntoVenta} ${tipo}`, { puntoVenta, tipo }])).values()].toSorted(
+    bySeries,
+  );
 
 /**
  * Los rangos a pedir. De lo que no se sabe hasta cuál falta, le pregunta a ARCA el último y lo anota, como `ultimos`:
- * con eso se sabe si falta algo. Si no se puede anotar, se pide igual y el reporte lo dice. Si un servicio no contesta,
- * sus series quedan afuera y las del otro siguen.
+ * con eso se sabe si falta algo. Si no se puede anotar por algo que dura, no pregunta más (`stopped`). Un error saltea
+ * esa serie, o el servicio entero si no se llegó a ARCA o no está autorizado (`skipped`).
  */
 export async function resolveMissingRanges(
   faltantes: readonly MissingVouchers[],
@@ -80,16 +111,19 @@ export async function resolveMissingRanges(
   readonly failures: readonly FetchFailure[];
   readonly ranges: readonly NumberRange[];
   readonly reports: readonly FetchReport[];
+  readonly skipped: readonly VoucherSeries[];
+  readonly stopped: boolean;
 }> {
   const failures: FetchFailure[] = [];
   const ranges: NumberRange[] = [];
   const reports: FetchReport[] = [];
+  let stopped = false;
 
   for (const { desde, haciaAtras, hasta, puntoVenta, tipo } of faltantes) {
     const source = sourceOf(tipo);
     let last = hasta;
 
-    if (failures.some((failure) => failure.service === source.service)) {
+    if (stopped || isBlocked(failures, source, { puntoVenta, tipo })) {
       continue;
     }
 
@@ -100,14 +134,17 @@ export async function resolveMissingRanges(
             ? await source.gateway.getLastVoucherNumber(tipo, puntoVenta)
             : await source.gateway.getLastNumber(puntoVenta, tipo);
       } catch (error) {
-        failures.push({ error, service: source.service });
+        failures.push(failureFor(error, source, { puntoVenta, tipo }));
         continue;
       }
 
       try {
         await store.recordLastNumber(tipo, puntoVenta, last);
       } catch (error) {
-        reports.push({ local: { saveFailed: failureOf(error).reason }, puntoVenta, tipo });
+        const { reason } = failureOf(error);
+
+        reports.push({ local: { saveFailed: reason }, puntoVenta, tipo });
+        stopped = isLasting(reason);
       }
     }
 
@@ -116,12 +153,18 @@ export async function resolveMissingRanges(
     }
   }
 
-  return { failures, ranges, reports };
+  return {
+    failures,
+    ranges: stopped ? [] : ranges.filter((range) => !isBlocked(failures, sourceOf(range.tipo), range)),
+    reports,
+    skipped: uniqueSeries(faltantes.filter(({ tipo }) => isServiceDown(failures, sourceOf(tipo)))),
+    stopped,
+  };
 }
 
 export interface FetchMissingInput {
   readonly environment: ArcliEnvironment;
-  /** Los servicios que ya no contestaron (`resolveMissingRanges`): no se les pide nada. */
+  /** Lo que ya falló (`resolveMissingRanges` y las vueltas anteriores): no se le vuelve a pedir. */
   readonly failures?: readonly FetchFailure[];
   readonly lookup: VoucherLookupOptions;
   /** Cuántos van pedidos. */
@@ -157,9 +200,10 @@ const dateOf = (voucher: ListedVoucher<{ readonly date: string; readonly unreada
 
 /**
  * Cada rango, de a tandas y en orden. Uno que ARCA no tiene no frena a los demás. Frenan: una base que no deja guardar,
- * todo; ARCA que no contesta, lo de ese servicio. Fuera de la E las fechas no bajan con el número (error 10016 del
- * manual WSFEv1): un rango termina en el primero de una fecha posterior al período. Hacia atrás se sigue hasta uno
- * anterior al período (en la E, a lo que WSFEX ya no deja cruzar), el 1 o uno que ARCA no tiene.
+ * todo; un error de ARCA, esa serie; no llegar a ARCA o no estar autorizado, lo de ese servicio. Hacia adelante un rango
+ * termina en el primero de una fecha posterior al período: fuera de la E las fechas no bajan con el número (error 10016
+ * del manual WSFEv1). Hacia atrás se sigue hasta uno anterior al período, el piso o uno que ARCA no tiene. En la E el
+ * período es, de los dos lados, lo que WSFEX todavía deja cruzar (`exportReach`).
  */
 export async function fetchMissingVouchers({
   environment,
@@ -177,6 +221,8 @@ export async function fetchMissingVouchers({
   const pending: NumberRange[] = [];
   const reports: FetchReport[] = [];
   const unreadable: NumberRange[] = [];
+  const skipped: VoucherSeries[] = [];
+  let askedBackward = 0;
   let requested = 0;
   let saved = 0;
   let stopped = false;
@@ -193,7 +239,11 @@ export async function fetchMissingVouchers({
       );
     } catch (error) {
       if (!signal.aborted) {
-        failures.push({ error, service: source.service });
+        failures.push(failureFor(error, source, series));
+
+        if (isServiceDown(failures, source)) {
+          skipped.push(series);
+        }
       }
 
       return undefined;
@@ -235,12 +285,12 @@ export async function fetchMissingVouchers({
   }
 
   async function fetchForward(source: VoucherSource, range: NumberRange): Promise<void> {
-    const last = isExportVoucherType(range.tipo) ? undefined : isoDateToArcaDate(periodo.hasta);
+    const last = isoDateToArcaDate(isExportVoucherType(range.tipo) ? exportReach(periodo).hasta : periodo.hasta);
 
     for (let start = range.desde; start <= range.hasta && !signal.aborted; start += CHUNK) {
       const chunk = await fetchChunk(source, range, start, Math.min(start + CHUNK - 1, range.hasta));
 
-      if (!chunk || (last !== undefined && chunk.dates.some((date) => date > last))) {
+      if (!chunk || chunk.dates.some((date) => date > last)) {
         return;
       }
     }
@@ -248,24 +298,26 @@ export async function fetchMissingVouchers({
 
   async function fetchBackward(source: VoucherSource, range: NumberRange): Promise<void> {
     const first = isoDateToArcaDate(isExportVoucherType(range.tipo) ? exportReach(periodo).desde : periodo.desde);
-    let asked = 0;
+    const floor = range.haciaAtras ?? 1;
 
-    for (let end = range.hasta; end >= 1 && !signal.aborted;) {
-      const size = Math.min(CHUNK, BACKWARD_LIMIT - asked, end);
+    for (let end = range.hasta; end >= floor && !signal.aborted;) {
+      if (askedBackward >= BACKWARD_LIMIT) {
+        pending.push({ ...range, desde: end, hasta: end });
+
+        return;
+      }
+
+      const size = Math.min(CHUNK, BACKWARD_LIMIT - askedBackward, end - floor + 1);
+
+      askedBackward += size;
+
       const chunk = await fetchChunk(source, range, end - size + 1, end);
 
       if (!chunk || !chunk.isComplete || chunk.dates.some((date) => date < first)) {
         return;
       }
 
-      asked += size;
       end -= size;
-
-      if (asked >= BACKWARD_LIMIT && end >= 1) {
-        pending.push({ ...range, desde: end, hasta: end });
-
-        return;
-      }
     }
   }
 
@@ -276,10 +328,26 @@ export async function fetchMissingVouchers({
       break;
     }
 
-    if (!failures.some((failure) => failure.service === source.service)) {
+    if (isServiceDown(failures, source)) {
+      skipped.push(range);
+    } else if (!isBlocked(failures, source, range)) {
       await (range.haciaAtras ? fetchBackward : fetchForward)(source, range);
     }
   }
 
-  return { failures, notFound, notStored, pending, reports, saved, stopped, unreadable };
+  // Lo que quedó para después de un servicio que ya no contesta no se ofrece seguir: se dice que no se pidió.
+  const cut = pending.filter((range) => isServiceDown(failures, sourceOf(range.tipo)));
+
+  return {
+    askedBackward,
+    failures,
+    notFound,
+    notStored,
+    pending: pending.filter((range) => !cut.includes(range)),
+    reports,
+    saved,
+    skipped: uniqueSeries([...skipped, ...cut]),
+    stopped,
+    unreadable,
+  };
 }
