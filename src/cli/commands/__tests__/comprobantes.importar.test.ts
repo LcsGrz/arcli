@@ -59,8 +59,7 @@ beforeEach(async () => {
 });
 
 describe('uno nuevo', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('se guarda como importado y sin el detalle completo; el neto y el IVA de una C, vacíos', async () => {
+  it('se guarda como importado y sin el detalle completo; el neto y el IVA de una C, vacíos', async () => {
     const [a, c, note] = [invoiceA({ cae: nextCae(), numero: 7 }), invoiceC(12), invoiceC(2, { tipo: 13 })];
 
     expect(await importAll([mine, a, c, note])).toMatchObject({
@@ -103,8 +102,7 @@ describe('uno nuevo', () => {
 });
 
 describe('uno que ya estaba', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('se llena lo que tenía vacío, y nada más', async () => {
+  it('se llena lo que tenía vacío, y nada más', async () => {
     const mineToo = invoiceC(2);
 
     await store().save(emitted(mineToo, { descripcion: 'Clases de octubre' }));
@@ -127,8 +125,7 @@ describe('uno que ya estaba', () => {
     });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(['emitido', 'arca', 'importado'])('de fuente %s, el archivo no cambia lo que dice', async (fuente) => {
+  it.each(['emitido', 'arca', 'importado'])('de fuente %s, el archivo no cambia lo que dice', async (fuente) => {
     const other = invoiceC(2);
 
     await store().save(emitted(other, { fuente, receptorNombre: 'EL DE SIEMPRE' }));
@@ -151,8 +148,15 @@ describe('uno que ya estaba', () => {
     expectNothingLost(before, base());
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('importar dos veces: la segunda no toca la base', async () => {
+  it('con otro total u otra fecha queda lo guardado, cuenta como igual y lo avisa', async () => {
+    const before = base();
+    const result = await importAll([{ ...mine, total: mine.total + 100 }]);
+
+    expect(result).toMatchObject({ avisos: [expect.stringContaining('Línea 2')], iguales: 1, noImportados: [] });
+    expect(base()).toEqual(before);
+  });
+
+  it('importar dos veces: la segunda no toca la base', async () => {
     const vouchers = [mine, invoiceA({ cae: nextCae(), numero: 7 }), invoiceC(12), invoiceC(13, { moneda: 'USD' })];
 
     expect(countsOf(await importAll(vouchers))).toEqual({ completados: 0, iguales: 1, noImportados: 1, nuevos: 2 });
@@ -169,8 +173,7 @@ describe('uno que ya estaba', () => {
 describe('lo que no se importa', () => {
   const good = () => invoiceC(50);
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each<readonly [string, string, () => Partial<CsvVoucher>]>([
+  it.each<readonly [string, string, () => Partial<CsvVoucher>]>([
     ['en otra moneda', 'moneda-extranjera', () => ({ cotizacion: '1450,5', moneda: 'USD' })],
     ['un número guardado con otro CAE', 'otro-cae', () => ({ numero: 1 })],
     ['un CAE guardado con otro número', 'cae-en-otro-numero', () => ({ cae: mine.cae })],
@@ -188,8 +191,7 @@ describe('lo que no se importa', () => {
     expect([...(await saved()).keys()].toSorted()).toEqual([mine.cae, first.cae, last.cae].toSorted());
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un CAE que otro reemplazó no vuelve a valer', async () => {
+  it('un CAE que otro reemplazó no vuelve a valer', async () => {
     const [old, current] = [invoiceC(2), invoiceC(2)];
 
     await store().save(emitted(old));
@@ -201,18 +203,23 @@ describe('lo que no se importa', () => {
     expect(base()).toEqual(before);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('el archivo trae dos CAE para el mismo número: ninguno reemplaza al otro', async () => {
-    await importAll([mine, invoiceC(2), invoiceC(2)]);
+  it('el archivo trae dos CAE para el mismo número: ninguno reemplaza al otro', async () => {
+    const first = invoiceC(2);
+
+    expect(await importAll([mine, first, invoiceC(2)])).toMatchObject({
+      noImportados: [{ linea: 4, motivo: 'otro-cae' }],
+      nuevos: 1,
+    });
 
     const rows = base()?.comprobantes ?? [];
+
+    expect(rows.some(({ cae }) => cae === first.cae)).toBe(true);
 
     expect(rows.filter(({ reemplazado_por }) => reemplazado_por !== null)).toEqual([]);
     expect(rows.filter(({ numero }) => numero === 2).length).toBeLessThanOrEqual(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('el archivo trae la misma fila dos veces: se guarda una', async () => {
+  it('el archivo trae la misma fila dos veces: se guarda una', async () => {
     const twice = invoiceC(2);
 
     expect(await importAll([mine, twice, twice])).toMatchObject({ nuevos: 1 });
@@ -232,8 +239,7 @@ describe('el comando que trae de ARCA lo que no se importó', () => {
     expect(queries()).toHaveLength(1);
   }
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en dólares: queda guardado en dólares', async () => {
+  it('en dólares: queda guardado en dólares', async () => {
     const dollars = invoiceC(20, { moneda: 'USD', puntoVenta: 4, tipo: 6, total: 145_050_00 });
 
     arcaHas(dollars, { ImpNeto: 100, ImpTotal: 100, MonCotiz: 1450.5, MonId: 'DOL' });
@@ -244,8 +250,7 @@ describe('el comando que trae de ARCA lo que no se importó', () => {
     expect((await saved()).get(dollars.cae)).toMatchObject({ moneda: 'DOL', tipo: 6, totalCentavos: 10_000 });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('otro CAE: lo guardado está completo, y aun así va a ARCA', async () => {
+  it('otro CAE: lo guardado está completo, y aun así va a ARCA', async () => {
     const other = invoiceC(1);
 
     arcaHas(other);
@@ -255,8 +260,7 @@ describe('el comando que trae de ARCA lo que no se importó', () => {
     await runSuggested(noImportados[0]?.comando);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con la config en testing, va a producción', async () => {
+  it('con la config en testing, va a producción', async () => {
     writeConfig({ entornoPorDefecto: 'testing' });
 
     const dollars = invoiceC(20, { moneda: 'USD' });
@@ -270,8 +274,7 @@ describe('el comando que trae de ARCA lo que no se importó', () => {
     expect(base('testing')).toBeNull();
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un tipo que ARCLI no conoce no tiene comando', async () => {
+  it('un tipo que ARCLI no conoce no tiene comando', async () => {
     const { noImportados } = await importAll([mine, invoiceC(20, { tipo: 51 })]);
 
     expect(noImportados).toMatchObject([{ comando: null }]);
@@ -279,8 +282,7 @@ describe('el comando que trae de ARCA lo que no se importó', () => {
 });
 
 describe('todo o nada', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si uno falla al guardarse, no queda ninguno', async () => {
+  it('si uno falla al guardarse, no queda ninguno', async () => {
     const database = new DatabaseSync(vouchersFile());
 
     database.exec(`CREATE TRIGGER falla BEFORE INSERT ON comprobantes WHEN NEW.numero = 12
@@ -295,8 +297,7 @@ describe('todo o nada', () => {
     expect(base()).toEqual(before);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('mientras se preguntaba, otro ARCLI guardó ese número con otro CAE: vale el suyo', async () => {
+  it('mientras se preguntaba, otro ARCLI guardó ese número con otro CAE: vale el suyo', async () => {
     const [mineToo, theirs] = [invoiceC(2), invoiceC(2)];
 
     answering(true, () => store().save(emitted(theirs)));
@@ -308,8 +309,7 @@ describe('todo o nada', () => {
     expect(rows.some(({ cae }) => cae === mineToo.cae)).toBe(false);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con la base tomada por otro ARCLI, el error de siempre', async () => {
+  it('con la base tomada por otro ARCLI, el error de siempre', async () => {
     data.records = new Proxy({} as VoucherRecordStore, {
       get: () => () => Promise.reject(new LocalDataError('locked', 'base tomada de prueba')),
     });
@@ -317,8 +317,7 @@ describe('todo o nada', () => {
     expect(errorOf(await importar([mine, invoiceC(2)], '--confirmar', '--json')).codigo).toBe('LOCAL_DATA_ERROR');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con la base dañada, el error de siempre y sin empezar otra vacía', async () => {
+  it('con la base dañada, el error de siempre y sin empezar otra vacía', async () => {
     writeFileSync(vouchersFile(), 'esto no es una base de SQLite'.repeat(200));
 
     expect(errorOf(await importar([mine, invoiceC(2)], '--confirmar', '--json')).codigo).toBe('LOCAL_DATA_ERROR');

@@ -43,6 +43,7 @@ const REQUIRED_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
   'certificado importar': [fileURLToPath(import.meta.url)],
   'clientes editar': ['acme'],
   'clientes ver': ['acme'],
+  'comprobantes importar': [fileURLToPath(import.meta.url)],
   // Los argumentos son opcionales (va `--qr` o los datos), pero sin ellos corta antes la validación.
   constatar: ['fb', '3-1', '--emisor', '30709965812', '-f', '1/11/2026', '-m', '1', '--cae', '76463926585341'],
   consultar: ['fc', '1'],

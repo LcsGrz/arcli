@@ -265,6 +265,7 @@ export function createPeriodVouchersHelp(): string {
         'arcli comprobantes --desde 1/10/2026 --hasta 15/11/2026 --cliente acme',
         'arcli comprobantes --periodo 2026 --exportar 2026.csv',
         'arcli comprobantes --periodo ayer --json',
+        'arcli comprobantes importar emitidos.csv',
       ]),
     ),
     '',
@@ -276,6 +277,41 @@ export function createPeriodVouchersHelp(): string {
         'La semana va de lunes a domingo.',
         'Las notas de crédito restan. Cada moneda se suma aparte, sin convertir a pesos.',
         'No pisa un archivo que ya existe, salvo con --reemplazar.',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createImportVouchersHelp(): string {
+  return [
+    '',
+    section(
+      'Para qué sirve',
+      compactList([
+        'Tener en esta computadora todo lo que facturaste, también lo que hiciste desde la web de ARCA.',
+        'En Mis Comprobantes de ARCA, entrá a Emitidos, elegí el período y bajá el CSV. Si baja un ZIP, descomprimilo.',
+      ]),
+    ),
+    '',
+    section(
+      'Qué pasa',
+      compactList([
+        'Muestra cuántos son nuevos, cuántos se completan y cuáles no se importan, y pregunta antes de guardar.',
+        'Lo que ya tenés guardado no cambia: solo se llena lo que faltaba. Importar dos veces el mismo archivo no cambia nada.',
+        'El archivo no dice de quién es. Si ninguno está guardado, consulta uno en ARCA con tu certificado: si es de otro CUIT, no importa nada.',
+        'Los que están en moneda extranjera no se importan: te da el comando que los trae de ARCA.',
+        'El archivo no trae todo. Para el PDF o el Libro IVA de un importado, antes hay que traerlo con `arcli consultar`.',
+        'Sin terminal o con --json, hace falta --confirmar: sin él muestra lo que haría y no guarda nada.',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList([
+        'arcli comprobantes importar emitidos.csv',
+        'arcli comprobantes importar emitidos.csv --produccion',
+        'arcli comprobantes importar emitidos.csv --confirmar --json',
       ]),
     ),
     '',

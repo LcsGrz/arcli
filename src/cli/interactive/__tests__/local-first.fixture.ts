@@ -53,7 +53,10 @@ export function withLocalData(actual: typeof DataModule): typeof DataModule {
     openSqliteVoucherRecordStore: (options) => {
       localData.options = options;
 
-      return localData.store?.(options) ?? memoryVoucherRecordStore();
+      // Sin lo de importar un archivo: el asistente no lo usa.
+      return (localData.store?.(options) ?? memoryVoucherRecordStore()) as ReturnType<
+        typeof actual.openSqliteVoucherRecordStore
+      >;
     },
   };
 }

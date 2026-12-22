@@ -90,6 +90,8 @@ export interface ChildTable {
    * el detalle completo, en el otro servicio no aparece vacía, porque no aplica.
    */
   readonly service?: 'wsfe' | 'wsfex';
+  /** ARCA puede dar las mismas filas en otro orden que lo guardado: se comparan ordenadas por esta columna. */
+  readonly sortedBy?: string;
   readonly columns: ReadonlyArray<readonly [field: string, column: string, kind: ColumnKind]>;
 }
 
@@ -103,6 +105,7 @@ export const CHILD_TABLES: readonly ChildTable[] = [
     ],
     field: 'alicuotasIva',
     service: 'wsfe',
+    sortedBy: 'alicuota_id',
     table: 'alicuotas_iva',
   },
   {
@@ -412,7 +415,13 @@ export function completeRecord(
       const hasRows = connection.get(`SELECT cae FROM ${table.table} WHERE cae = :cae LIMIT 1`, { cae: record.cae });
 
       if (hasRows) {
-        skipped ||= record[table.field] !== undefined && !matchesStoredRows(connection, table, record);
+        const matches = record[table.field] === undefined || matchesStoredRows(connection, table, record);
+
+        skipped ||= !matches;
+
+        if (matches && fromArca && table.sortedBy) {
+          reorderRows(connection, table, record);
+        }
       } else if (insertChildren(connection, table, record)) {
         completed.push(table.table);
       }
@@ -445,6 +454,23 @@ export function completeRecord(
   return { completed, differences };
 }
 
+/**
+ * Si `completeRecord` le llenaría algo a uno guardado con lo que trae un archivo: una columna vacía o las alícuotas, que
+ * es la única lista que trae. No escribe.
+ */
+export function lacksFromImport(
+  connection: SqliteConnection,
+  stored: Readonly<Record<string, unknown>>,
+  record: VoucherRecord,
+): boolean {
+  return (
+    SCALAR_COLUMNS.some(({ column, field }) => stored[column] === null && record[field] !== undefined) ||
+    (stored.detalle_completo === 0 &&
+      (record.alicuotasIva ?? []).length > 0 &&
+      connection.get('SELECT cae FROM alicuotas_iva WHERE cae = :cae LIMIT 1', { cae: record.cae }) === undefined)
+  );
+}
+
 // --- Hijas ------------------------------------------------------------------------------------------------------
 
 /** Las filas de una tabla hija como se escriben (`encode`), en el orden de `orden`. */
@@ -457,18 +483,36 @@ function encodedRows(table: ChildTable, record: VoucherRecord): Array<Record<str
   );
 }
 
+const inOrder = ({ sortedBy }: ChildTable, rows: ReadonlyArray<Readonly<Record<string, unknown>>>) =>
+  sortedBy === undefined ? rows : rows.toSorted((a, b) => Number(a[sortedBy]) - Number(b[sortedBy]));
+
+/** Deja las filas en el orden en que las da ARCA. Son las mismas: no se borra ni se agrega ninguna. */
+function reorderRows(connection: SqliteConnection, table: ChildTable, record: VoucherRecord): void {
+  encodedRows(table, record).forEach((row, index) => {
+    connection.run(
+      `UPDATE ${table.table} SET ${Object.keys(row)
+        .map((column) => `${column} = :${column}`)
+        .join(', ')} WHERE cae = :cae AND orden = :orden`,
+      { ...row, cae: record.cae, orden: index + 1 },
+    );
+  });
+}
+
 /**
- * Si lo que llega para una tabla que ya tiene filas dice lo mismo: las mismas filas, en el mismo orden, y en cada una lo
+ * Si lo que llega para una tabla que ya tiene filas dice lo mismo: las mismas filas, en el mismo orden (salvo `sortedBy`), y en cada una lo
  * que informa (no NULL) igual a lo guardado. Lo que no informa no cuenta: lo que solo guarda ARCLI (como el ID de la
  * solicitud de la E) no lo trae ARCA.
  */
 function matchesStoredRows(connection: SqliteConnection, table: ChildTable, record: VoucherRecord): boolean {
-  const incoming = encodedRows(table, record);
-  const stored = connection.all(
-    `SELECT ${table.columns.map(([, column]) => column).join(', ')} FROM ${table.table} WHERE cae = :cae${
-      table.single ? '' : ' ORDER BY orden'
-    }`,
-    { cae: record.cae },
+  const incoming = inOrder(table, encodedRows(table, record));
+  const stored = inOrder(
+    table,
+    connection.all(
+      `SELECT ${table.columns.map(([, column]) => column).join(', ')} FROM ${table.table} WHERE cae = :cae${
+        table.single ? '' : ' ORDER BY orden'
+      }`,
+      { cae: record.cae },
+    ),
   );
 
   return (

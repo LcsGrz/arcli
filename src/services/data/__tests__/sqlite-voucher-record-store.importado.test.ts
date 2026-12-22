@@ -50,16 +50,7 @@ describe('un importado con el CAE de uno guardado', () => {
 describe('un importado con otro CAE para un número guardado', () => {
   const other = imported({ cae: '86999999999999' });
 
-  // Lo que pasa hoy. Al implementar la importación, este test se borra y vale el de abajo.
-  it('hoy: reemplaza al guardado, como si lo hubiera informado ARCA', async () => {
-    const { store } = await withSaved(voucherRecord());
-
-    expect(await store.save(other)).toEqual({ kind: 'replaced', previousCae: '76123456789012' });
-    expect((await store.findByNumber(other))?.cae).toBe('86999999999999');
-  });
-
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('no reemplaza nada: el guardado sigue vigente', async () => {
+  it('no reemplaza nada: el guardado sigue vigente', async () => {
     const { snapshot, store } = await withSaved(voucherRecord());
     const before = snapshot();
 

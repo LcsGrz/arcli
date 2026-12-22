@@ -5,6 +5,7 @@ import { expect, vi } from 'vitest';
 import type { ArcliEnvironment } from '../../../modules/config/config.schemas';
 import type { VoucherRecord } from '../../../modules/vouchers/voucher-record-store';
 import { openSqliteVoucherRecordStore } from '../../../services/data';
+import { soapAnswer } from '../../../testing/arca-server';
 import { databaseSnapshot } from '../../../testing/database-snapshot';
 import { type CsvVoucher, issuedCsv } from '../../../testing/issued-csv';
 import { localDataPathsFor } from '../../../testing/local-data-seed';
@@ -22,6 +23,7 @@ import { arca, location, plain, type Run, run } from './pendientes.fixture';
 type Motive = 'cae-en-otro-numero' | 'ilegible' | 'moneda-extranjera' | 'otro-cae' | 'rango' | 'tipo-desconocido';
 
 export interface ImportJson {
+  readonly avisos: readonly string[];
   readonly completados: number;
   readonly iguales: number;
   readonly importado: boolean;
@@ -127,6 +129,20 @@ export function arcaHas(voucher: CsvVoucher, changes: Readonly<Record<string, un
     ...changes,
   });
 }
+
+/** ARCA informa esos puntos de venta para web services. Sin esto, no informa ninguno. */
+export const arcaInformsPoints = (...numbers: readonly number[]): void =>
+  arca().respond((operation) =>
+    operation === 'FEParamGetPtosVenta'
+      ? {
+          cuerpo: soapAnswer(
+            operation,
+            `<FEParamGetPtosVentaResult><ResultGet>${numbers.map((Nro) => `<PtoVenta><Nro>${Nro}</Nro><EmisionTipo>CAE</EmisionTipo><Bloqueado>N</Bloqueado><FchBaja>NULL</FchBaja></PtoVenta>`).join('')}</ResultGet></FEParamGetPtosVentaResult>`,
+          ),
+          estado: 200,
+        }
+      : undefined,
+  );
 
 /** Escribe el archivo y devuelve su ruta. */
 export function csvFile(content: Buffer | readonly CsvVoucher[] | string, name = 'emitidos.csv'): string {

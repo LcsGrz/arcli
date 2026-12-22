@@ -7,6 +7,7 @@ import { confirm } from '../../interactive/prompts';
 
 import {
   arcaHas,
+  arcaInformsPoints,
   asked,
   base,
   countsOf,
@@ -70,19 +71,22 @@ const UNKNOWN = [
         estado: 200,
       }),
   ],
+  ['ARCA dice que no existe, en un punto de venta que no informa', () => arcaInformsPoints(8)],
+  [
+    'no hay certificado de producción',
+    () => writeConfig({ cert: { testing: 'cert.pem' }, key: { testing: 'key.pem' } }),
+  ],
 ] as const;
 
 describe('de quién es', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con un CAE ya guardado de este CUIT alcanza: no va a ARCA', async () => {
+  it('con un CAE ya guardado de este CUIT alcanza: no va a ARCA', async () => {
     await store().save(emitted(vouchers[1]!));
 
     expect(await importAll(vouchers)).toMatchObject({ importado: true, nuevos: 2 });
     expect(arca().requests).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('sin ninguno guardado, consulta uno en ARCA y con ese CAE importa todos', async () => {
+  it('sin ninguno guardado, consulta uno en ARCA y con ese CAE importa todos', async () => {
     vouchers.forEach((voucher) => arcaHas(voucher));
 
     expect(await importAll(vouchers)).toMatchObject({ importado: true, nuevos: 3 });
@@ -90,10 +94,9 @@ describe('de quién es', () => {
     expect((await saved()).size).toBe(3);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['ARCA tiene otro CAE en ese número', () => vouchers.forEach((voucher) => arcaHas({ ...voucher, cae: nextCae() }))],
-    ['ARCA dice que no existe', () => undefined],
+    ['ARCA dice que no existe, en un punto de venta que informa', () => arcaInformsPoints(3)],
   ])('%s: no se importa nada, ni con --confirmar ni preguntando', async (_name, prepare) => {
     prepare();
     answering(true);
@@ -109,8 +112,18 @@ describe('de quién es', () => {
     expect(base()).toBeNull();
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno guardado en testing no dice de quién es', async () => {
+  it('consulta uno de un punto de venta que ARCA informa, aunque haya más nuevos de otro', async () => {
+    const online = invoiceC(90, { fecha: '2026-11-10', puntoVenta: 8 });
+
+    arcaInformsPoints(3);
+    vouchers.forEach((voucher) => arcaHas(voucher));
+
+    expect(await importAll([online, ...vouchers])).toMatchObject({ avisos: [], importado: true, nuevos: 4 });
+    expect(queries()).toHaveLength(1);
+    expect(queries()[0]?.body).toContain('PtoVta>3<');
+  });
+
+  it('uno guardado en testing no dice de quién es', async () => {
     await store('testing').save(emitted(vouchers[0]!));
     vouchers.forEach((voucher) => arcaHas({ ...voucher, cae: nextCae() }));
 
@@ -119,8 +132,7 @@ describe('de quién es', () => {
   });
 
   describe.each(UNKNOWN)('no se puede comprobar: %s', (_name, prepare) => {
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails.each([
+    it.each([
       ['Sí', 3, true],
       ['No', 0, false],
     ])('en una terminal pregunta con el CUIT a la vista; con %s, quedan %i', async (_answer, count, answer) => {
@@ -134,11 +146,12 @@ describe('de quién es', () => {
       expect((await saved()).size).toBe(count);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('en un script hace falta --confirmar', async () => {
+    it('en un script hace falta --confirmar', async () => {
       prepare();
 
-      expect(await importJson(vouchers)).toMatchObject({ importado: false });
+      const preview = await importJson(vouchers);
+
+      expect(preview).toMatchObject({ avisos: [expect.stringContaining('20-11111111-2')], importado: false });
       expect(base()).toBeNull();
       expect(await importAll(vouchers)).toMatchObject({ importado: true, nuevos: 3 });
       expect((await saved()).size).toBe(3);
@@ -158,8 +171,7 @@ describe('antes de guardar', () => {
 
   const EXPECTED = { completados: 1, iguales: 1, noImportados: 1, nuevos: 5 };
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con --json sin --confirmar dice lo que haría, y es lo que después hace', async () => {
+  it('con --json sin --confirmar dice lo que haría, y es lo que después hace', async () => {
     const before = base();
     const preview = await importJson(vouchers);
 
@@ -169,8 +181,7 @@ describe('antes de guardar', () => {
     expect(await importAll(vouchers)).toEqual({ ...preview, importado: true });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('sin terminal muestra lo mismo en texto, no guarda y dice cómo hacerlo', async () => {
+  it('sin terminal muestra lo mismo en texto, no guarda y dice cómo hacerlo', async () => {
     const before = base();
     const result = await importar(vouchers);
     const text = seen(result);
@@ -184,8 +195,40 @@ describe('antes de guardar', () => {
     expect(base()).toEqual(before);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en una terminal pregunta con la base sin tocar, y con Sí importa', async () => {
+  it('un período de un solo día va con una sola fecha', async () => {
+    const text = seen(await importar([invoiceC(30)], '--confirmar'));
+
+    expect(text).toContain('05/10/2026');
+    expect(text).not.toContain('05/10/2026 a');
+  });
+
+  it('a 40 columnas, sin color y en ASCII, entra y se lee', async () => {
+    const columns = Object.getOwnPropertyDescriptor(process.stdout, 'columns');
+
+    vi.stubEnv('NO_COLOR', '1');
+    vi.stubEnv('ARCLI_ASCII', '1');
+    Object.defineProperty(process.stdout, 'columns', { configurable: true, value: 40, writable: true });
+
+    try {
+      const result = await importar(vouchers);
+
+      expect(result.stdout.split('\n').filter((line) => line.length > 40)).toEqual([]);
+      expect(result.stdout).not.toMatch(/[─-╿•✓-✖⚠]/);
+      expect(result.stdout).not.toContain('\u001B');
+      // El comando no entra en un renglón: sigue en el de abajo.
+      expect(seen(result).replaceAll(' | | ', ' ')).toContain('arcli consultar fc 15 --pv 3 --arca');
+    } finally {
+      vi.unstubAllEnvs();
+
+      if (columns) {
+        Object.defineProperty(process.stdout, 'columns', columns);
+      } else {
+        Reflect.deleteProperty(process.stdout, 'columns');
+      }
+    }
+  });
+
+  it('en una terminal pregunta con la base sin tocar, y con Sí importa', async () => {
     const before = base();
     let whenAsked: unknown;
 
@@ -202,8 +245,7 @@ describe('antes de guardar', () => {
     expect((await saved()).size).toBe(7);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['No', false],
     ['Ctrl+C', CTRL_C],
   ])('con %s no guarda nada', async (_name, answer) => {
@@ -216,8 +258,7 @@ describe('antes de guardar', () => {
     expect(base()).toEqual(before);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con --confirmar no pregunta, aunque haya una terminal', async () => {
+  it('con --confirmar no pregunta, aunque haya una terminal', async () => {
     answering(false);
     expect((await importar(vouchers, '--confirmar')).code).toBe(0);
     expect(confirm).not.toHaveBeenCalled();
@@ -247,8 +288,7 @@ describe('el archivo no es', () => {
     ['otro CSV', () => csvFile('nombre;saldo\nAna;100\n'), /emitidos/i],
   ];
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(FILES)('%s: dice qué hacer y no toca nada', async (_name, path, says) => {
+  it.each(FILES)('%s: dice qué hacer y no toca nada', async (_name, path, says) => {
     const { codigo, texto } = errorOf(await run('comprobantes', 'importar', path(), '--confirmar', '--json'));
 
     expect(codigo).toBe('INPUT_VALIDATION_ERROR');
@@ -259,8 +299,7 @@ describe('el archivo no es', () => {
 });
 
 describe('solo producción', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['con --testing', 'produccion', ['--testing']],
     ['con la config en testing y sin escribir el entorno', 'testing', []],
   ])('%s: lo explica y no guarda en ninguno', async (_name, entornoPorDefecto, flags) => {
@@ -275,8 +314,7 @@ describe('solo producción', () => {
     expect(arca().requests).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con la config en testing y --produccion, importa', async () => {
+  it('con la config en testing y --produccion, importa', async () => {
     writeConfig({ entornoPorDefecto: 'testing' });
     vouchers.forEach((voucher) => arcaHas(voucher));
 

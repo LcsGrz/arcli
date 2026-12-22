@@ -9,7 +9,7 @@ import {
   type LocalSaveSubject,
 } from '../modules/local-data/local-save.presenter';
 import type { PendingStore } from '../modules/pending/pending-store';
-import type { VoucherRecordStore } from '../modules/vouchers/voucher-record-store';
+import type { VoucherImportStore, VoucherRecordStore } from '../modules/vouchers/voucher-record-store';
 import { openSqlitePendingStore, openSqliteVoucherRecordStore } from '../services/data';
 import { systemClock } from '../services/time/system-clock';
 import { attentionNoticesPanel, writeTerminalError } from '../ui';
@@ -55,7 +55,7 @@ export function openLocalVoucherRecords(
     readonly environment: ArcliEnvironment;
   },
   options: LocalRecordsOptions = {},
-): VoucherRecordStore {
+): VoucherImportStore & VoucherRecordStore {
   return openSqliteVoucherRecordStore({
     backups: { enabled: areBackupsEnabled(runtime.config) },
     clock: systemClock,

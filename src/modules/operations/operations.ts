@@ -22,6 +22,7 @@ export const OPERATIONS = [
   'consultar-comprobante',
   'listar-ultimos',
   'listar-periodo',
+  'importar-comprobantes',
   'consultar-padron',
   'consultar-fce-obligado',
   'constatar-comprobante',

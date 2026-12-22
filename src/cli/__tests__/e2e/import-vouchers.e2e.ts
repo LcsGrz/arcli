@@ -131,8 +131,7 @@ afterEach(async () => {
 });
 
 describe('arcli comprobantes importar', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('lo importado lo ve otro proceso, y la segunda vez la base queda igual', async () => {
+  it('lo importado lo ve otro proceso, y la segunda vez la base queda igual', async () => {
     const path = csv('emitidos.csv', [...invoices(3), { cae: '86499999999999', numero: 1, tipo: 13, total: 500 }]);
 
     expect(await importFile(path)).toMatchObject({ importado: true, nuevos: 4 });
@@ -146,8 +145,7 @@ describe('arcli comprobantes importar', () => {
     expect(databaseSnapshot(vouchersFile())).toEqual(before);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails(`${MANY} comprobantes entran en segundos`, async () => {
+  it(`${MANY} comprobantes entran en segundos`, async () => {
     const path = csv('emitidos.csv', invoices(MANY));
     const start = performance.now();
 
@@ -156,8 +154,7 @@ describe('arcli comprobantes importar', () => {
     expect(rows()).toHaveLength(MANY);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si muere mientras guarda, quedan todos o ninguno, y volver a importar los completa', async () => {
+  it('si muere mientras guarda, quedan todos o ninguno, y volver a importar los completa', async () => {
     // Con la base ya creada, el `-journal` es el de la importación.
     await importFile(csv('primero.csv', invoices(1)));
 
@@ -179,8 +176,7 @@ describe('arcli comprobantes importar', () => {
     expect(rows()).toHaveLength(MANY);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('dos a la vez con archivos que se pisan: cada comprobante queda una vez', async () => {
+  it('dos a la vez con archivos que se pisan: cada comprobante queda una vez', async () => {
     const paths = [csv('enero.csv', invoices(300)), csv('febrero.csv', invoices(300, 151))];
     const results = await Promise.all(paths.map(importFile));
 

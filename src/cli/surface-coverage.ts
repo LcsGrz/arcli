@@ -82,6 +82,7 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'generar-pdf': { en: withFlag([...WSFE, ...WSFEX], '--exportar-pdf') },
   'generar-pdf-emitido': { en: ['pdf generar'] },
   'listar-ultimos': { en: ['ultimos'] },
+  'importar-comprobantes': { en: ['comprobantes importar'] },
   'listar-periodo': { en: ['comprobantes'] },
   'pdf-desinstalar': { en: ['pdf desinstalar'] },
   'pdf-estado': { en: ['pdf', 'pdf estado'] },
@@ -155,6 +156,10 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'generar-pdf': { en: EMISSION_SCREENS },
   'generar-pdf-emitido': { en: ['Consultas > Mis comprobantes'] },
   'listar-ultimos': { en: ['Consultas > Mis comprobantes'] },
+  'importar-comprobantes': {
+    en: [],
+    excepcion: 'docs/modo-interactivo.md: El CSV de emitidos de ARCA se importa solo con el comando',
+  },
   'listar-periodo': { en: ['Consultas > Comprobantes de un período'] },
   'pdf-desinstalar': { en: ['Configuración > Plugin de PDF'] },
   'pdf-estado': { en: ['Configuración > Plugin de PDF'] },

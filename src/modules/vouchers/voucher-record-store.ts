@@ -1,5 +1,7 @@
 import type { LocalDataErrorReason } from '../local-data/local-data-error';
 
+import type { ImportOutcome } from './voucher-import.plan';
+
 /**
  * El puerto de los comprobantes guardados en esta computadora (ARQ-12). El adaptador sobre SQLite está en
  * src/services/data; lo usa LIBRO-1. Un comprobante se identifica por su CAE, y tipo + punto de venta + número es
@@ -197,7 +199,8 @@ interface RecordDifference {
  *   con lo guardado, vale lo de ARCA y vuelve en `differences` (evento `diferencia` con lo anterior), salvo un texto que
  *   solo cambió en las letras que ARCA no guarda (`isArcaRewrite`): queda el guardado. Las listas solo se
  *   escriben si lo guardado no tenía el detalle completo. Si ese CAE fue reemplazado, no se toca y `replacedBy` es el
- *   CAE vigente de ese número: el reemplazado no vuelve a valer.
+ *   CAE vigente de ese número: el reemplazado no vuelve a valer. Lo mismo, sin guardar nada, si llega de un archivo
+ *   (`fuente = 'importado'`) otro CAE para un número guardado: un archivo no reemplaza.
  * - `cae-on-other-number`: el CAE ya estaba con otro número; no se pisa (queda un evento `conflicto-numero`, uno por
  *   CAE y número aunque llegue varias veces).
  * - `replaced`: el número tenía otro CAE; el anterior queda marcado como reemplazado (evento `reemplazo`).
@@ -398,4 +401,19 @@ export interface VoucherRecordStore {
    * una escritura: devuelve lo que pasó además (`recovered`, `backupFailed`), como `save`.
    */
   recordLastNumber(tipo: number, puntoVenta: number, numero: number): Promise<SaveSideEffects>;
+}
+
+/**
+ * Lo que usa importar un archivo (`fuente = 'importado'`), del mismo adaptador. Cada comprobante se crea o se completa:
+ * ninguno cambia un dato guardado ni reemplaza a otro (`planImport`).
+ */
+export interface VoucherImportStore {
+  /** Lo que haría `importAll`, sin escribir. Sin base, todos son nuevos y no se crea. */
+  previewImport(records: readonly VoucherRecord[]): Promise<readonly ImportOutcome[]>;
+  /** Todos en una transacción: si uno falla, no queda ninguno. Decide de nuevo, con lo que haya en ese momento. */
+  importAll(
+    records: readonly VoucherRecord[],
+  ): Promise<SaveSideEffects & { readonly outcomes: readonly ImportOutcome[] }>;
+  /** Si alguno de esos CAE está guardado, aunque esté reemplazado. */
+  hasAnyCae(caes: readonly string[]): Promise<boolean>;
 }

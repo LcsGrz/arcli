@@ -91,8 +91,7 @@ describe('con lo que guarda la base hoy', () => {
 });
 
 describe('importados con el comando', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('`comprobantes` los suma con los emitidos, y las notas de crédito restan', async () => {
+  it('`comprobantes` los suma con los emitidos, y las notas de crédito restan', async () => {
     const mine = invoiceC(11, { total: 5000 });
 
     await store().save(emitted(mine));
@@ -101,8 +100,7 @@ describe('importados con el comando', () => {
     expect((await october()).totales).toEqual([{ cantidad: 3, moneda: 'PES', total: 750 }]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['consultar', ['consultar', 'fa', '42', '--pv', '3']],
     ['ultimos', ['ultimos', 'fa', '--pv', '3', '--cantidad', '1']],
   ])('`%s` completa una A de dos alícuotas, aunque ARCA las dé en otro orden', async (_name, command) => {
@@ -133,6 +131,7 @@ describe('importados con el comando', () => {
     const record = (await saved()).get(voucher.cae);
 
     expect(record).toMatchObject({ detalleCompleto: true, receptorNombre: 'CLIENTE DE PRUEBA SA' });
-    expect(record?.alicuotasIva).toHaveLength(2);
+    // En el orden en que las da ARCA.
+    expect(record?.alicuotasIva?.map(({ alicuotaId }) => alicuotaId)).toEqual([5, 4]);
   });
 });

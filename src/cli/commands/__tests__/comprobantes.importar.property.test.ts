@@ -67,35 +67,30 @@ const record: fc.Arbitrary<VoucherRecord> = fc
     emitted(from, { fuente, ...(from.tipo === 19 ? { servicio: 'wsfex' } : {}), ...changes }),
   );
 
-// Tests primero: pasa a it() al implementarlo.
-it.fails(
-  'nada de lo guardado cambia, y la segunda vez no cambia nada',
-  async () => {
-    await fc.assert(
-      fc.asyncProperty(
-        fc.array(record, { maxLength: 8 }),
-        fc.array(voucher, { maxLength: 12 }),
-        async (records, vouchers) => {
-          rmSync(dirname(vouchersFile()), { force: true, recursive: true });
-          await store().saveAll([emitted(OWNER), ...records]);
+it('nada de lo guardado cambia, y la segunda vez no cambia nada', async () => {
+  await fc.assert(
+    fc.asyncProperty(
+      fc.array(record, { maxLength: 8 }),
+      fc.array(voucher, { maxLength: 12 }),
+      async (records, vouchers) => {
+        rmSync(dirname(vouchersFile()), { force: true, recursive: true });
+        await store().saveAll([emitted(OWNER), ...records]);
 
-          const before = base();
-          const file = [OWNER, ...vouchers];
-          const first = await importAll(file);
-          const after = base();
+        const before = base();
+        const file = [OWNER, ...vouchers];
+        const first = await importAll(file);
+        const after = base();
 
-          expectNothingLost(before, after);
-          expect(first.nuevos).toBe((after?.comprobantes ?? []).length - (before?.comprobantes ?? []).length);
+        expectNothingLost(before, after);
+        expect(first.nuevos).toBe((after?.comprobantes ?? []).length - (before?.comprobantes ?? []).length);
 
-          const second = await importAll(file);
+        const second = await importAll(file);
 
-          expect(base()).toEqual(after);
-          expect([second.nuevos, second.completados]).toEqual([0, 0]);
-          expect(second.noImportados.length).toBe(first.noImportados.length);
-        },
-      ),
-      { numRuns: 40, seed: 20_261_222 },
-    );
-  },
-  30_000,
-);
+        expect(base()).toEqual(after);
+        expect([second.nuevos, second.completados]).toEqual([0, 0]);
+        expect(second.noImportados.length).toBe(first.noImportados.length);
+      },
+    ),
+    { numRuns: 40, seed: 20_261_222 },
+  );
+}, 30_000);
