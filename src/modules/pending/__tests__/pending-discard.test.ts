@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SENDING_EXPIRES_MS, VERIFY_RECHECK_MS } from '../../../lib/time/times';
 import { observedPendingStore, type PendingStoreHooks } from '../../../testing/pending-stores';
 import { fakeVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { LocalDataError } from '../../local-data/local-data-error';
 import { createLocalRecorder } from '../../vouchers/voucher-record-saving';
 import { type DiscardOptions, discardPending, findRequestedPendings } from '../pending-discard';
 import type { PendingEvent, StoredPending } from '../pending-store';
-import { SENDING_EXPIRES_MS, VERIFY_RECHECK_MS } from '../pending-times';
 
 import { billingRequest, emissionPending } from './pending-store.fixtures';
 import { readWsfe, type Row, wsfeRow } from './voucher-match.fixtures';

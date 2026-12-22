@@ -2,12 +2,12 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SENDING_EXPIRES_MS } from '../../lib/time/times';
 import type { VoucherRequest } from '../../modules/billing/voucher-request';
 import type { ExportVoucherPayload } from '../../modules/export/export.types';
 import { exportRow, readExport, readWsfe, wsfeRow } from '../../modules/pending/__tests__/voucher-match.fixtures';
 import { discardPending } from '../../modules/pending/pending-discard';
 import type { NewPending } from '../../modules/pending/pending-store';
-import { SENDING_EXPIRES_MS } from '../../modules/pending/pending-times';
 import { createLocalRecorder } from '../../modules/vouchers/voucher-record-saving';
 import type { StoredVoucherRecord } from '../../modules/vouchers/voucher-record-store';
 import { openSqlitePendingStore, openSqliteVoucherRecordStore } from '../../services/data';

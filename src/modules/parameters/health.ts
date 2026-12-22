@@ -1,3 +1,5 @@
+import { ARCA_SLOW_MS } from '../../lib/time/times';
+
 import type { ParametersGateway } from './parameters';
 import { areServersOk, probeServers } from './server-status';
 
@@ -9,8 +11,6 @@ import { areServersOk, probeServers } from './server-status';
  * - sin-respuesta: error de red o no contesto en `timeoutMs`
  */
 export type ArcaHealth = 'con-demoras' | 'con-problemas' | 'funcionando' | 'sin-respuesta';
-
-const ARCA_SLOW_MS = 3000;
 
 export async function checkArcaHealth(options: {
   readonly gateway: Pick<ParametersGateway, 'getServerStatus'>;

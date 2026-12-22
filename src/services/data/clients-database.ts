@@ -1,9 +1,10 @@
 import { basename, dirname, join } from 'node:path';
 
+import { DEFAULT_BUSY_TIMEOUT_MS } from '../../lib/time/times';
 import { resolveClientsDatabaseFile } from '../../modules/local-data/local-data-files';
 
 import { CLIENTS_MIGRATIONS } from './clients-schema';
-import { type DatabaseSpec, DEFAULT_BUSY_TIMEOUT_MS } from './database-file';
+import type { DatabaseSpec } from './database-file';
 import type { SqliteMigration } from './migrations';
 
 /**

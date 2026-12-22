@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 
+import { SENDING_EXPIRES_MS, VERIFY_RECHECK_MS } from '../../../lib/time/times';
 import { VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
 import type { VoucherRequest } from '../../../modules/billing/voucher-request';
 import type { ArcliEnvironment } from '../../../modules/config/config.schemas';
@@ -18,7 +19,6 @@ import {
   wsfeRow,
 } from '../../../modules/pending/__tests__/voucher-match.fixtures';
 import type { NewPending, PendingEvent, PendingStore, StoredPending } from '../../../modules/pending/pending-store';
-import { SENDING_EXPIRES_MS, VERIFY_RECHECK_MS } from '../../../modules/pending/pending-times';
 import { openSqlitePendingStore, openSqliteVoucherRecordStore } from '../../../services/data';
 import { type ArcaBehavior, type ArcaServer, startArcaServer } from '../../../testing/arca-server';
 import { type PendingRow, readPendingRows } from '../../../testing/pending-database';

@@ -1,6 +1,7 @@
 import { isUnreachableError } from '../../lib/errors/connection-error';
 import { QueryCancelledError } from '../../lib/errors/query-cancelled';
 import { defined } from '../../lib/objects/defined';
+import { VERIFY_LIMIT_MS, VERIFY_RECHECK_MS } from '../../lib/time/times';
 import { readRejectedCae } from '../billing/emission-response';
 import type { ExportIssuedVoucher } from '../export/export.types';
 import { type IssuedVoucher, VoucherQueryError } from '../vouchers/voucher-history';
@@ -8,7 +9,6 @@ import { isoDate, toCents } from '../vouchers/voucher-record.values';
 
 import type { PendingSending } from './pending-recorder';
 import type { PendingFindingInput } from './pending-store';
-import { VERIFY_LIMIT_MS, VERIFY_RECHECK_MS } from './pending-times';
 import type { VoucherMatch } from './voucher-match';
 
 /*
