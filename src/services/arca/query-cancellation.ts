@@ -16,8 +16,9 @@ const either = (outer: AbortSignal | undefined, signal: AbortSignal): AbortSigna
  * lo que arranco adentro y sigue (una promesa compartida, como la cache de tablas de la E o la cotizacion) lleva el
  * contexto con el que arranco y se sigue cortando con esta señal. La usan las esperas del asistente (`waitForArca`).
  *
- * Con `login`, tambien corta el login que pidan esas consultas: solo para verificar una emision, que tiene un plazo total
- * y despues termina el proceso. Un login cortado puede dejar en WSAA un ticket que nadie recibio.
+ * Sin `login`, un login que pidan esas consultas se deja de esperar pero sigue y guarda su ticket (`installSharedLogin`).
+ * Con `login` se corta el pedido: solo en los comandos, al verificar una emision, que tiene un plazo total y despues
+ * termina el proceso. Un login cortado puede dejar en WSAA un ticket que nadie recibio.
  */
 export async function withCancellableQueries<T>(
   signal: AbortSignal,

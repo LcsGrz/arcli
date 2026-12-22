@@ -13,9 +13,10 @@ permissions:
   contents: read
 
 # Un push nuevo a un PR corta la corrida anterior de ese PR. Los push a `dev` y a `main` van cada uno en su grupo (el
-# id de la corrida): no se cortan nunca.
+# id de la corrida): no se cortan nunca. Un borrador tiene su propio grupo: si el push y el paso a listo llegan juntos, su
+# corrida, que se saltea entera, cortaba la completa y el PR quedaba trabado sin CI.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}${{ github.event.pull_request.draft && '-borrador' || '' }}
   cancel-in-progress: true
 
 # En un PR en borrador no corre ningún job de acá: lo rápido lo hace `borrador.yml`. Los demás jobs cuelgan de `previo`.

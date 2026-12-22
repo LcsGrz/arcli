@@ -11,8 +11,9 @@ import {
   ResentSignalError,
 } from '../interruption';
 import { withPendingSpinner } from '../pending-spinner';
+import { createProgress } from '../progress';
 import { isPromptCancellation } from '../prompt-cancellation';
-import { startSpinner, withSpinner } from '../spinner';
+import { withSpinner } from '../spinner';
 
 import { showAssistantError } from './show-assistant-error';
 
@@ -77,27 +78,25 @@ export function waitForLocalSaves<T>(text: string, run: () => Promise<T>): Promi
  */
 export async function emitWaitingForArca<R>(
   text: string,
-  emit: (interruption: EmissionInterruption, setSpinnerText: (text: string) => void) => Promise<EmissionOutcome<R>>,
+  emit: (
+    interruption: EmissionInterruption,
+    setSpinnerText: (text: string) => void,
+    /** Para lo que pregunta en el medio: saca el spinner y lo vuelve a poner. */
+    progress: ReturnType<typeof createProgress>,
+  ) => Promise<EmissionOutcome<R>>,
   deliver: (outcome: EmissionOutcome<R>, delivery: DeliveryInterruption) => Promise<void>,
 ): Promise<void> {
-  const spinner = startSpinner(text);
-  const stop = (): void => {
-    spinner?.stop();
-  };
+  const progress = createProgress(false);
+  const stop = progress.stop;
+
+  progress.show(text);
 
   let failure: { readonly error: unknown } | undefined;
 
   try {
     await guardEmission(
       { beforeNotice: stop, cancelBeforeSending: true, json: false, onCut: stop },
-      (interruption, queries) =>
-        withCancellableQueries(queries, () =>
-          emit(interruption, (next) => {
-            if (spinner) {
-              spinner.text = next;
-            }
-          }),
-        ),
+      (interruption, queries) => withCancellableQueries(queries, () => emit(interruption, progress.setText, progress)),
       async (outcome, delivery) => {
         stop();
         await deliver(outcome, delivery);
