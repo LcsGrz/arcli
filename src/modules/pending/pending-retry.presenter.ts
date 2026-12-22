@@ -109,10 +109,6 @@ function changesText({ fecha, pending, vencimiento }: RetryItem): string[] {
 
 const ENVIRONMENT_IN_QUESTION = { produccion: 'PRODUCCIÓN', testing: 'testing' } as const;
 
-/** Con varios iguales no se sabe cuál es la emitida: hay que compararla con todos. */
-const othersText = (count: number) =>
-  `Cargaste también ${plural(count, 'otro igual', `otros ${count} iguales`)}, y la emitida puede ser cualquiera de los ${count + 1}.`;
-
 /** Lo que se muestra arriba de la confirmación. `otherSale`: el dudoso que se va a emitir como otra venta. */
 export function formatRetryConfirmationAsText(
   items: readonly RetryItem[],
@@ -136,11 +132,7 @@ export function formatRetryConfirmationAsText(
       ? [
           '',
           repetitionText(otherSale)
-            ? [
-                `${repetitionText(otherSale)}.`,
-                ...(items[0]?.others ? [othersText(items[0].others)] : []),
-                items[0]?.others ? 'Emitilo solo si no es ninguno.' : 'Este va como otra venta.',
-              ].join(' ')
+            ? `${repetitionText(otherSale)}. Este va como otra venta.`
             : `En su número, ARCA tiene un comprobante ${findingText(otherSale.hallazgo)}. Este va como otra venta, con un número nuevo.`,
         ]
       : []),
@@ -183,7 +175,7 @@ function waitingText(
 }
 
 function notEmittedText(
-  { accepted, cause, failure, others, pending, reason, waitsFor }: NotEmitted,
+  { accepted, cause, failure, pending, reason, waitsFor }: NotEmitted,
   environment: ArcliEnvironment,
   surface: Surface,
 ): string {
@@ -211,10 +203,8 @@ function notEmittedText(
         : `emitilo con ${retryCommand(environment, id, '--es-otra-venta')}`;
 
       return `${label}: no se mandó. ${found}. ${
-        others
-          ? `${othersText(others)} ${inAssistant ? `${upperFirst(choose)}. ` : ''}Si es alguno, ya está emitida y sacás este de la lista con ${discard}. Si no es ninguno, ${emit}.`
-          : `${inAssistant ? `Comparalo con el tuyo y ${choose}. Si` : 'Comparalo con el tuyo: si'} es el mismo, ya está emitido y lo sacás de la lista con ${discard}. Si es otra venta, ${emit}.`
-      }`;
+        inAssistant ? `Comparalo con el tuyo y ${choose}. Si` : 'Comparalo con el tuyo: si'
+      } es el mismo, ya está emitido y lo sacás de la lista con ${discard}. Si es otra venta, ${emit}.`;
     }
     case 'entrada-invalida':
       return `${label}: no se mandó, porque los datos cargados ya no son válidos${causeText(cause)}. Sigue pendiente: ${inAssistant ? `${choose}, "Descartarlo",` : `descartalo con ${discardCommand(environment, id)}`} y emitilo de nuevo corregido.`;

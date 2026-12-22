@@ -61,6 +61,8 @@ interface PendingFinding extends PendingFindingInput {
   /** En uno que ya se repitió: la otra se había cargado antes, y seguía abierta. */
   readonly anterior?: true;
   readonly numero: number;
+  /** Los CAE que se le mostraron a la persona y dijo que son otra venta: no se le preguntan de nuevo. */
+  readonly otras?: readonly string[];
 }
 
 /** Lo que ARCA no tiene y hace falta para guardar el comprobante emitido y mostrarlo. */

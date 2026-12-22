@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { stripAnsi } from '../../../ui/primitives';
 import { LocalDataError } from '../../local-data/local-data-error';
 import { retryOtherSale } from '../pending-other-sale';
-import { formatRetryConfirmationAsText, serializeRetry } from '../pending-retry.presenter';
+import { serializeRetry } from '../pending-retry.presenter';
 import type { NewPending } from '../pending-store';
 
 import {
@@ -25,7 +24,6 @@ import {
   retryOne,
   retryOptions,
   rowOf,
-  rows,
   type Sale,
   saleOf,
   SALES,
@@ -269,6 +267,7 @@ describe.each(SERVICES)('$name: uno que nunca salió y ya se cargó de nuevo a m
   it('varios iguales entre sí salen todos, también de a uno', async () => {
     const [first, second, third] = [await unsent(sale), await unsent(sale), await unsent(sale)];
 
+    advance(1000);
     expect((await retry([first, second])).results.map(outcomeOf)).toEqual(['emitido', 'emitido']);
     expect(outcomeOf(await retryOne(third))).toBe('emitido');
     expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1, NEXT + 2]);
@@ -288,130 +287,169 @@ describe.each(SERVICES)('$name: uno que nunca salió y ya se cargó de nuevo a m
   });
 });
 
-/** Cada venta emitida después retiene a uno solo de los pendientes iguales: es, a lo sumo, uno de ellos. */
-describe.each(SERVICES)('$name: tres iguales sin enviar', (sale) => {
-  async function threeAndThen(repetitions: number) {
+/** La emitida puede ser cualquiera de ellos: por cada uno decide la persona. */
+describe.each(SERVICES)('$name: tres iguales sin enviar y una emitida después', (sale) => {
+  const LEFT = 'sin-emitir: dudoso';
+
+  async function threeAndOne() {
     const pendings = [await unsent(sale), await unsent(sale), await unsent(sale)];
 
-    for (let sold = 0; sold < repetitions; sold += 1) {
-      advance(1000);
-      await emitFirst(sale);
-    }
-
+    advance(1000);
+    await emitFirst(sale);
     advance(1000);
 
     return pendings;
   }
-  const outcomes = async (pendings: Awaited<ReturnType<typeof threeAndThen>>) =>
-    (await retry(pendings)).results.map(outcomeOf).sort();
-  const LEFT = 'sin-emitir: dudoso';
 
-  it('una emitida después: salen dos y queda uno; en la corrida siguiente, igual', async () => {
-    const pendings = await threeAndThen(1);
+  it('quedan los tres con su CAE, juntos o de a uno', async () => {
+    const pendings = await threeAndOne();
 
-    expect(await outcomes(pendings)).toEqual(['emitido', 'emitido', LEFT]);
-    expect(authorizedNumbers()).toHaveLength(3);
-    expect(await outcomes(pendings)).toEqual([LEFT, 'ya-emitido', 'ya-emitido']);
-    expect(authorizedNumbers()).toHaveLength(3);
-  });
-
-  it('dice que la emitida puede ser cualquiera de los tres, también en otra corrida y al confirmar', async () => {
-    const pendings = await threeAndThen(1);
-    const messageOf = (result: Awaited<ReturnType<typeof retryOne>>) =>
-      serializeRetry([{ kind: 'reintentado', result }], 'testing', []).resultados[0]?.mensaje;
-    const EXPECTED =
-      /Cargaste también otros 2 iguales, y la emitida puede ser cualquiera de los 3\. Si es alguno, .*descartar .*Si no es ninguno, .*--es-otra-venta/;
-    const { results } = await retry(pendings);
-    const left = results.find(({ kind }) => kind === 'sin-emitir')!;
-
-    expect(messageOf(left)).toMatch(EXPECTED);
-    expect(messageOf(await retryOne(left.pending))).toMatch(EXPECTED);
-
-    let shown = '';
-
-    await retryOtherSale(
-      left.pending,
-      retryOptions({
-        async confirm(items) {
-          shown = stripAnsi(formatRetryConfirmationAsText(items, 'testing', left.pending)).replace(/[\s│╏]+/g, ' ');
-
-          return false;
-        },
-      }),
+    expect(outcomeOf(await retryOne(pendings[2]!))).toBe(LEFT);
+    expect((await retry(pendings)).results.map(outcomeOf)).toEqual([LEFT, LEFT, LEFT]);
+    expect(await Promise.all(pendings.map(({ id }) => hallazgoOf(id)))).toEqual(
+      Array.from({ length: 3 }, () => ledger().authorizations[0]?.cae),
     );
-    expect(shown).toContain('la emitida puede ser cualquiera de los 3. Emitilo solo si no es ninguno.');
+    expect(authorizedNumbers()).toEqual([NEXT]);
   });
 
-  it('con uno solo, el texto no habla de otros', async () => {
+  it('uno era esa y los otros dos, otras ventas: descartado el primero, salen los otros', async () => {
+    const [first, ...others] = await threeAndOne();
+
+    await queue().record((await retryOne(first!)).pending, { hecho: 'descartado' });
+
+    for (const other of others) {
+      expect(outcomeOf(await retryOtherSale((await retryOne(other)).pending, retryOptions()))).toBe('emitido');
+    }
+
+    expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1, NEXT + 2]);
+  });
+});
+
+/** "Es otra venta" se contesta mirando una emitida. */
+describe.each(SERVICES)('$name: contestó que es otra venta y después aparece una más', (sale) => {
+  /** Uno retenido por una que es otra venta de verdad. */
+  async function heldByOther() {
     const pending = await unsent(sale);
 
     advance(1000);
     await emitFirst(sale);
+    advance(1000);
 
-    const result = await retryOne(pending);
-    const { mensaje } = serializeRetry([{ kind: 'reintentado', result }], 'testing', []).resultados[0]!;
+    return (await retryOne(pending)).pending;
+  }
+  const caeOf = (position: number) => ledger().authorizations[position]?.cae;
 
-    expect(mensaje).toContain('Comparalo con el tuyo: si es el mismo');
-    expect(mensaje).not.toContain('Cargaste');
+  it('la cargó de nuevo y salió: al emitirlo como otra venta no sale, y se pregunta por la segunda', async () => {
+    const held = await heldByOther();
+
+    await emitFirst(sale);
+    advance(1000);
+
+    const again = await retryOtherSale(held, retryOptions());
+
+    expect(outcomeOf(again)).toBe('sin-emitir: dudoso');
+    expect(again.pending.hallazgo?.cae).toBe(caeOf(1));
+    expect(outcomeOf(await retryOne(held))).toBe('sin-emitir: dudoso');
+    expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1]);
+
+    // También es otra: ninguna de las dos se le vuelve a preguntar.
+    expect(outcomeOf(await retryOtherSale(again.pending, retryOptions()))).toBe('emitido');
+    expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1, NEXT + 2]);
   });
 
-  it('dos emitidas después: queda uno por cada una', async () => {
-    const pendings = await threeAndThen(2);
+  it('ARCA se cortó antes de mandarlo, y la cargó de nuevo y salió: tampoco sale', async () => {
+    const held = await heldByOther();
+    const confirm = async () => {
+      arca().respond(() => ({ corta: () => undefined }));
 
-    expect(await outcomes(pendings)).toEqual(['emitido', LEFT, LEFT]);
-    expect(authorizedNumbers()).toHaveLength(3);
+      return true;
+    };
 
-    const caes = rows().flatMap(({ estado, id }) =>
-      estado === 'a-revisar' ? [pendings.some((pending) => pending.id === id) && hallazgoOf(id)] : [],
-    );
-
-    expect(new Set(await Promise.all(caes)), 'cada uno con la suya').toEqual(
-      new Set(
-        ledger()
-          .authorizations.slice(0, 2)
-          .map(({ cae }) => cae),
-      ),
-    );
-  });
-
-  it('de a uno, en corridas separadas: queda el primero y salen los otros', async () => {
-    const [first, second, third] = await threeAndThen(1);
-
-    expect(outcomeOf(await retryOne(first!))).toBe(LEFT);
-    expect(outcomeOf(await retryOne(second!))).toBe('emitido');
-    expect(outcomeOf(await retryOne(third!))).toBe('emitido');
-    expect(authorizedNumbers()).toHaveLength(3);
-  });
-
-  it.each(['emitido', 'descartado'])('resuelto el que quedó (%s), no retiene a otro', async (how) => {
-    const [first, second] = await threeAndThen(1);
-    const doubtful = (await retryOne(first!)).pending;
-
-    if (how === 'emitido') {
-      expect(outcomeOf(await retryOtherSale(doubtful, retryOptions()))).toBe('emitido');
-    } else {
-      await queue().record(doubtful, { hecho: 'descartado' });
-    }
-
-    expect(outcomeOf(await retryOne(second!))).toBe('emitido');
-  });
-
-  it('dos pendientes de momentos distintos, con una repetida cada uno: quedan los dos', async () => {
-    const first = await unsent(sale);
-
+    expect(outcomeOf(await retryOtherSale(held, retryOptions({ confirm })))).toBe('sin-emitir: arca-no-contesta');
+    arca().respond(() => undefined);
+    expect(stateOf(held)).toEqual(['sin-enviar', null]);
     advance(1000);
     await emitFirst(sale);
     advance(1000);
 
-    const second = await unsent(sale);
+    const again = await retryOne(held);
 
+    expect(outcomeOf(again)).toBe('sin-emitir: dudoso');
+    expect(again.pending.hallazgo?.cae).toBe(caeOf(1));
+    expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1]);
+  });
+
+  it('la segunda quedó en duda: la espera sin mandarlo, y no olvida la respuesta', async () => {
+    const held = await heldByOther();
+    const cut = await unconfirmed(sale, {}, NEXT + 1);
+
+    await deliver(cut);
     advance(1000);
-    await emitFirst(sale);
 
-    expect(await outcomes([first, second])).toEqual([LEFT, LEFT]);
-    expect(authorizedNumbers()).toHaveLength(2);
+    const waiting = await retryOtherSale(held, retryOptions());
+
+    expect(outcomeOf(waiting)).toBe('sin-emitir: otro-sin-confirmar');
+    expect(waiting).toMatchObject({ waitsFor: { id: cut.id } });
+    expire();
+    expect(outcomeOf(await retryOne(cut))).toBe('ya-emitido');
+
+    const again = await retryOne(held);
+
+    expect(outcomeOf(again)).toBe('sin-emitir: dudoso');
+    expect(again.pending.hallazgo?.cae).toBe(caeOf(1));
+    expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1]);
   });
 });
+
+describe.each(SERVICES)(
+  '$name: las dos se dejaron pendientes, y la primera ya se había mandado al cargar la otra',
+  (sale) => {
+    /** Se manda y se corta, y tampoco se puede consultar. */
+    async function sendAndCut(pending: Awaited<ReturnType<typeof unsent>>, arrives: boolean) {
+      const emission = EMISSIONS[sale.servicio];
+      const first = arca().count(emission) + 1;
+
+      expire();
+      arca().respond((operation) => {
+        if (operation === emission) {
+          return { corta: (voucher) => (arrives ? voucher : undefined) };
+        }
+
+        return operation === LOOKS[sale.servicio] && arca().count(emission) >= first
+          ? { corta: () => undefined }
+          : undefined;
+      });
+      expect(outcomeOf(await retryOne(pending))).toBe('sin-emitir: sin-confirmar');
+      arca().respond(() => undefined);
+      advance(1000);
+    }
+
+    it('llegó: guarda esa y pregunta por la segunda', async () => {
+      const first = await unsent(sale);
+
+      await sendAndCut(first, true);
+
+      const second = await unsent(sale);
+
+      expire();
+      expect((await retry([first, second])).results.map(outcomeOf)).toEqual(['ya-emitido', 'sin-emitir: dudoso']);
+      expect(authorizedNumbers()).toEqual([NEXT]);
+    });
+
+    it('no llegó, y la que llegó se mandó después de cargar la otra: también', async () => {
+      const first = await unsent(sale);
+
+      await sendAndCut(first, false);
+
+      const second = await unsent(sale);
+
+      await sendAndCut(first, true);
+      expire();
+      expect((await retry([first, second])).results.map(outcomeOf)).toEqual(['ya-emitido', 'sin-emitir: dudoso']);
+      expect(authorizedNumbers()).toEqual([NEXT]);
+    });
+  },
+);
 
 /** La repetida a mano también se cortó: puede haber salido. */
 describe.each(SERVICES)('$name: la que se cargó de nuevo quedó en duda', (sale) => {
@@ -449,14 +487,14 @@ describe.each(SERVICES)('$name: la que se cargó de nuevo quedó en duda', (sale
     expect(authorizedNumbers()).toEqual([NEXT]);
   });
 
-  it('retiene a uno solo de los iguales', async () => {
+  it('retiene a todos los iguales', async () => {
     const pendings = [await unsent(sale), await unsent(sale)];
 
     advance(1000);
     await deliver(await unconfirmed(sale));
 
-    expect((await retry(pendings)).results.map(outcomeOf)).toEqual([BLOCKED, 'emitido']);
-    expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1]);
+    expect((await retry(pendings)).results.map(outcomeOf)).toEqual([BLOCKED, BLOCKED]);
+    expect(authorizedNumbers()).toEqual([NEXT]);
   });
 
   it('juntas, si ARCA no contesta por esa: tampoco se manda la otra, aunque tenga un número anterior', async () => {

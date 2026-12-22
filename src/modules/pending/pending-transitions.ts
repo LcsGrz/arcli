@@ -67,6 +67,14 @@ export function newPending(input: NewPending, id: string, now: Date): StoredPend
     : { ...base, estado: 'sin-enviar', intento: 0 };
 }
 
+/** El hallazgo nuevo, con las emitidas que la persona ya había dicho que son otra venta. */
+const withAnswers = ({ hallazgo }: StoredPending, found: NonNullable<StoredPending['hallazgo']>) =>
+  defined({ ...found, otras: hallazgo?.otras });
+
+/** El hallazgo con la que se le mostró sumada a esas. */
+const withOtherSale = ({ hallazgo }: StoredPending) =>
+  hallazgo?.cae === undefined ? hallazgo : { ...hallazgo, otras: [...(hallazgo.otras ?? []), hallazgo.cae] };
+
 const change = (pending: StoredPending, changes: Changes): StoredPending =>
   defined({ ...pending, ...changes }) as StoredPending;
 
@@ -190,7 +198,7 @@ function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>
         ? change(pending, {
             ...WITHOUT_NUMBER,
             estado: 'sin-enviar',
-            hallazgo: { ...event.hallazgo, numero: pending.numero },
+            hallazgo: withAnswers(pending, { ...event.hallazgo, numero: pending.numero }),
             motivo: undefined,
           })
         : undefined;
@@ -198,17 +206,22 @@ function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>
       return checkable && pending.numero !== undefined
         ? change(pending, {
             estado: 'a-revisar',
-            hallazgo: { ...event.hallazgo, numero: pending.numero },
+            hallazgo: withAnswers(pending, { ...event.hallazgo, numero: pending.numero }),
             motivo: 'dudoso',
           })
         : undefined;
     case 'repetida':
       return state === 'sin-enviar' || ((state === 'sin-confirmar' || rejected) && pending.verificadoEl !== undefined)
-        ? change(pending, { estado: 'a-revisar', hallazgo: event.hallazgo, motivo: 'dudoso' })
+        ? change(pending, { estado: 'a-revisar', hallazgo: withAnswers(pending, event.hallazgo), motivo: 'dudoso' })
         : undefined;
     case 'es-otra-venta':
       return state === 'a-revisar' && pending.motivo === 'dudoso'
-        ? change(pending, { ...WITHOUT_NUMBER, estado: 'sin-enviar', motivo: undefined })
+        ? change(pending, {
+            ...WITHOUT_NUMBER,
+            estado: 'sin-enviar',
+            hallazgo: withOtherSale(pending),
+            motivo: undefined,
+          })
         : undefined;
     case 'descartado':
       return state === 'sin-enviar' ||

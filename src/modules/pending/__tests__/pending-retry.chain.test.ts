@@ -8,7 +8,6 @@ import {
   authorizedNumbers,
   deliver,
   emitFirst,
-  expire,
   ledger,
   NEXT,
   nextDay,
@@ -18,7 +17,6 @@ import {
   retryOne,
   retryOptions,
   rowOf,
-  rows,
   type Sale,
   saleOf,
   SERVICES,
@@ -450,131 +448,4 @@ describe.each(SERVICES)('$name: la que se cargó antes estaba en duda', (sale) =
       expect(authorizedNumbers()).toEqual([NEXT]);
     });
   });
-});
-
-/** Cómo se carga una venta. Con la conexión cortada no se sabe si salió. */
-const LOADS: Readonly<Record<string, (sale: Sale) => Promise<unknown>>> = {
-  'cortada, que llegó': async (sale) => deliver(await unconfirmed(sale, {}, nextNumber())),
-  'cortada, que no llegó': (sale) => unconfirmed(sale, {}, nextNumber()),
-  'cortada, que perdió su número': async (sale) =>
-    record(await unconfirmed(sale, {}, nextNumber()), { hallazgo: ELSEWHERE, hecho: 'numero-de-otro' }),
-  'dejada pendiente': unsent,
-  // Si ARCLI la frena porque una igual ya salió, la persona no insiste.
-  emitida: (sale) => emitFirst(sale),
-};
-const nextNumber = () => NEXT + ledger().authorizations.length;
-const isOpen = ({ estado }: { readonly estado: string }) => estado !== 'emitido' && estado !== 'descartado';
-
-/** Todas las formas de cargar entre dos y `length` ventas iguales, en todos los órdenes. */
-const ordersOf = (length: number): readonly string[][] =>
-  length === 1 ? Object.keys(LOADS).map((load) => [load]) : withOneMore(ordersOf(length - 1));
-const withOneMore = (orders: readonly string[][]) =>
-  orders.flatMap((order) => Object.keys(LOADS).map((load) => [...order, load]));
-
-/**
- * Las carga y dice cuántos comprobantes puede haber como mucho: las ventas que son como mínimo, o los que ya autorizó
- * ARCA al cargarlas, si son más. Una se pudo cargar de nuevo si la de antes seguía abierta, salvo que las dos se hayan
- * dejado pendientes, porque ahí se sabe que ninguna salió. Se calcula acá, sin las reglas de ARCLI.
- */
-async function loadAll(sale: Sale, order: readonly string[]): Promise<number> {
-  const loaded: Array<{ readonly id: string; readonly isLeft: boolean }> = [];
-  let openBefore = new Set<string>();
-  let pairs = 0;
-
-  for (const load of order) {
-    const before = new Set(rows().map(({ id }) => id));
-
-    await LOADS[load]!(sale);
-
-    // Una igual que ya salió frena a la nueva: no se cargó otra, y esa quedó cerrada antes.
-    const row = rows().find(({ id }) => !before.has(id));
-    const isLeft = load === 'dejada pendiente';
-
-    if (row) {
-      pairs += loaded.filter((other) => openBefore.has(other.id) && !(other.isLeft && isLeft)).length;
-      loaded.push({ id: row.id, isLeft });
-    }
-
-    openBefore = new Set(
-      rows()
-        .filter(isOpen)
-        .map(({ id }) => id),
-    );
-    advance(1000);
-  }
-
-  // Con tres, dos pares que comparten una son dos ventas; los tres pares, una.
-  const sales = loaded.length === 3 ? [3, 2, 2, 1][pairs]! : loaded.length - pairs;
-
-  return Math.max(sales, authorizedNumbers().length);
-}
-
-type Answer = 'descartar' | 'es otra venta';
-
-/** Qué se reintenta en cada corrida, de los que siguen abiertos, del más viejo al más nuevo. */
-const PICKS: Readonly<Record<string, (open: readonly StoredPending[], run: number) => readonly StoredPending[]>> = {
-  'de a uno, del más nuevo al más viejo': (open, run) => open.slice(open.length - 1 - (run % open.length)).slice(0, 1),
-  'de a uno, del más viejo al más nuevo': (open, run) => open.slice(run % open.length).slice(0, 1),
-  todos: (open) => open,
-};
-/** De sobra para resolver tres. */
-const MAX_RUNS = 12;
-const openOnes = async () => (await queue().list()).toSorted((a, b) => a.creadoEl.localeCompare(b.creadoEl));
-
-/** Reintenta hasta que no quede ninguna; la persona contesta por las dudosas. Devuelve cuántas dijo que son otra venta. */
-async function resolveAll(pick: string, answer: Answer, check: (answered: number) => void): Promise<number> {
-  let answered = 0;
-
-  for (let turn = 0; turn < MAX_RUNS; turn += 1) {
-    const open = await openOnes();
-
-    if (open.length === 0) {
-      return answered;
-    }
-
-    for (const { kind, pending, ...result } of (await retry(PICKS[pick]!(open, turn))).results) {
-      check(answered);
-
-      if (kind === 'sin-emitir' && 'reason' in result && result.reason === 'dudoso') {
-        if (answer === 'descartar') {
-          await record(pending, { hecho: 'descartado' });
-        } else {
-          answered += 1;
-          expect(outcomeOf(await retryOtherSale(pending, retryOptions()))).toBe('emitido');
-        }
-      }
-    }
-
-    check(answered);
-    // Lo que se mandó recién ya no puede llegar.
-    expire();
-  }
-
-  throw new Error(`Quedaron trabadas: ${JSON.stringify(rows().filter(isOpen), undefined, 2)}`);
-}
-
-const ORDERS = [
-  ...[...ordersOf(2), ...ordersOf(3)].map((order) => ({ order, sale: FC })),
-  ...ordersOf(2).map((order) => ({ order, sale: FE })),
-].map((one) => ({ ...one, name: `${one.sale.name}: ${one.order.join('; ')}` }));
-
-describe.each(Object.keys(PICKS))('todos los órdenes de carga, reintentando %s', (pick) => {
-  it.each(ORDERS)('$name: no salen de más y ninguna queda trabada', async ({ order, sale }) => {
-    const sales = await loadAll(sale, order);
-
-    await resolveAll(pick, 'descartar', () =>
-      expect(authorizedNumbers().length, 'no más que las ventas').toBeLessThanOrEqual(sales),
-    );
-    expect(authorizedNumbers().length, 'ninguna venta se pierde').toBe(sales);
-  });
-});
-
-it.each(ORDERS)('$name: diciendo siempre que es otra venta, sale una por cada una', async ({ order, sale }) => {
-  const sales = await loadAll(sale, order);
-  const loaded = rows().length;
-
-  await resolveAll('todos', 'es otra venta', (answered) =>
-    expect(authorizedNumbers().length).toBeLessThanOrEqual(sales + answered),
-  );
-  expect(authorizedNumbers()).toHaveLength(loaded);
 });

@@ -172,38 +172,6 @@ describe.each(SERVICES)('$name: uno que después se cargó de nuevo y se emitió
   });
 });
 
-it('con varios iguales, dice que la emitida puede ser cualquiera, también al confirmar que es otra venta', async () => {
-  const pendings = [await leave(FC), await leave(FC)];
-  const cae = await emitByHand(FC);
-
-  await openAssistant();
-  await openPendings();
-  await choose(EMIT_ALL);
-  await confirmation();
-  await choose(/Emitirlo/);
-  await until(() => expect(pendings.map(stateOf).sort()).toEqual([HELD, 'emitido']));
-
-  const EVERY = 'Cargaste también otro igual, y la emitida puede ser cualquiera de los 2.';
-
-  await until(() => expect(seenText()).toContain(EVERY));
-
-  const message = saidAfter(EVERY);
-
-  expectForAssistant(message);
-  expect(message).toMatch(
-    /Elegilo en los pendientes del menú\. Si es alguno.*"Descartarlo".*Si no es ninguno.*"Es otra venta, emitirla"/,
-  );
-
-  await backToMenu();
-  await openPendings();
-  await choose(/Factura C/, OTHER_SALE);
-  await confirmation();
-  expect(shownText()).toContain(cae);
-  expect(shownText()).toContain(`${EVERY} Emitilo solo si no es ninguno.`);
-  expect(sentByAssistant()).toHaveLength(1);
-  expect(authorized()).toEqual([NEXT, NEXT + 1]);
-});
-
 it('si la igual está sin confirmar, no sale y dice que primero se resuelva esa', async () => {
   const pending = await unsent(FC, TODAY);
   // Recién mandada: aunque su número figure libre, todavía puede llegar.
