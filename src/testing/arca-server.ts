@@ -36,8 +36,17 @@ interface ArcaCut {
   readonly corta: (voucher: string) => string | undefined;
 }
 
+/**
+ * ARCA contesta con ese codigo HTTP y ese cuerpo, sin procesar el pedido. Sin `cuerpo`, una pagina de error: lo que da
+ * un 502 o 503. `cuerpo` es la respuesta SOAP entera, como un `Fault`, que tambien llega con un 500 (`soapFault`).
+ */
+interface ArcaStatus {
+  readonly cuerpo?: string;
+  readonly estado: number;
+}
+
 /** `cuelga`: no contesta. `gotea`: manda un espacio cada tanto, sin terminar. Un numero: contesta a los tantos ms. */
-export type ArcaBehavior = 'cuelga' | 'gotea' | ArcaCut | number;
+export type ArcaBehavior = 'cuelga' | 'gotea' | ArcaCut | ArcaStatus | number;
 
 interface ArcaRequest {
   readonly body: string;
@@ -227,6 +236,13 @@ function envelope(operation: string, answer: string): string {
   return `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><${operation}Response>${answer}</${operation}Response></soap:Body></soap:Envelope>`;
 }
 
+/** Un rechazo de WSAA (`cms.cert.expired`, `coe.notAuthorized`): ARCA contesto, y dice que esta mal. */
+export const soapFault = (code: string, text: string): string =>
+  `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><soapenv:Fault><faultcode xmlns:ns1="http://xml.apache.org/axis/">ns1:${code}</faultcode><faultstring>${escapeXml(text)}</faultstring></soapenv:Fault></soapenv:Body></soapenv:Envelope>`;
+
+/** La respuesta entera de una operacion, para `ArcaStatus.cuerpo`: `answer` es lo que va adentro. */
+export const soapAnswer = (operation: string, answer: string): string => envelope(operation, answer);
+
 interface ConnectOptions {
   readonly host?: string;
   readonly path?: string;
@@ -315,6 +331,15 @@ export async function startArcaServer({ redirect }: { readonly redirect: boolean
       entry.closed = true;
       entry.dropped = !response.writableFinished;
     });
+
+    if (typeof behavior === 'object' && 'estado' in behavior) {
+      const { cuerpo = `<html><body><h1>${behavior.estado}</h1></body></html>`, estado } = behavior;
+
+      response.writeHead(estado, { 'Content-Type': behavior.cuerpo ? 'text/xml; charset=utf-8' : 'text/html' });
+      response.end(cuerpo);
+
+      return;
+    }
 
     const send = (): void => {
       const query = VOUCHER_QUERIES.get(operation);
