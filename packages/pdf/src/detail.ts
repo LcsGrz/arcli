@@ -40,7 +40,7 @@ function columnsFor(data: InvoicePdfData, texts: PdfThemeTexts['columns']): read
     // "$ Bonif.": el "$" es el de la moneda del comprobante.
     {
       align: 'right',
-      label: texts.bonusAmount.replace('$', () => currencySymbol(data)),
+      label: texts.bonusAmount.replaceAll('$', () => currencySymbol(data)),
       value: (item) => money(bonusAmount(item)),
       width: amount,
     },
