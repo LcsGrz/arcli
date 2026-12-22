@@ -167,6 +167,34 @@ describe('B y C con el neto y el IVA en 0: no se informaron', () => {
   });
 });
 
+describe('si la suma no da el total, los importes parciales no se guardan', () => {
+  it.each([1, 6, 11, 19])('tipo %i: queda solo el total', async (tipo) => {
+    const record = await recordOf(invoiceA({ cae: CAE, numero: 7, tipo, total: 121_001 }));
+
+    expect(record.totalCentavos).toBe(121_001);
+    expect([
+      record.netoCentavos,
+      record.ivaCentavos,
+      record.exentoCentavos,
+      record.noGravadoCentavos,
+      record.tributosCentavos,
+      record.alicuotasIva,
+    ]).toEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
+  });
+});
+
+describe('el documento del receptor', () => {
+  it.each([
+    ['con letras', { 'Nro. Doc. Receptor': 'AB-123' }],
+    ['con un tipo que no es un número', { 'Tipo Doc. Receptor': 'CUIT' }],
+  ])('%s: el comprobante se guarda sin documento', async (_name, raw) => {
+    const record = await recordOf(invoiceA({ cae: CAE, numero: 7, raw }));
+
+    expect(record).toMatchObject({ netoCentavos: 100_000, receptorNombre: 'CLIENTE DE PRUEBA SA' });
+    expect([record.receptorNumeroDocumento, record.receptorTipoDocumento]).toEqual([undefined, undefined]);
+  });
+});
+
 describe('las columnas van por nombre', () => {
   const vouchers = [invoiceA({ cae: CAE, numero: 7 }), { ...invoiceC, cae: '86400000000002' }];
 
@@ -219,6 +247,16 @@ describe('las filas que no se importan', () => {
     ['con el número en 0', { numero: 0 }, 'ilegible'],
     ['sin total', { raw: { 'Imp. Total': '' } }, 'ilegible'],
     ['con un total con tres decimales', { raw: { 'Imp. Total': '1692,105' } }, 'ilegible'],
+    ['con un total enorme', { raw: { 'Imp. Total': '9'.repeat(400) } }, 'ilegible'],
+    ['con un IVA enorme', { raw: { 'Total IVA': '9'.repeat(400) } }, 'ilegible'],
+    ['con un tipo de cambio enorme', { raw: { 'Tipo Cambio': '9'.repeat(400) } }, 'ilegible'],
+    [
+      'una E en dólares con un documento con letras',
+      { moneda: 'USD', raw: { 'Nro. Doc. Receptor': 'AB-123' }, tipo: 19 },
+      'moneda-extranjera',
+    ],
+    ['un rango con el IVA mal escrito', { numeroHasta: 15, raw: { 'Total IVA': 'x' } }, 'rango'],
+    ['de un tipo desconocido con el IVA mal escrito', { raw: { 'Total IVA': 'x' }, tipo: 51 }, 'tipo-desconocido'],
   ])('%s: dice la línea y el motivo, y las demás siguen', async (_name, changes, motivo) => {
     const rows = await readRows(issuedCsv([good, { ...invoiceC, ...changes }, { ...good, cae: CAE, numero: 10 }]));
 

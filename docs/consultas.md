@@ -57,7 +57,7 @@ Antes de guardar muestra cuántos son nuevos, cuántos se completan, cuáles ya 
 
 **Es solo para tus comprobantes.** El archivo no dice de quién es. Si alguno ya está guardado, alcanza; si no, ARCLI consulta uno en ARCA con tu certificado. Si es de otro CUIT, no importa nada. Si no lo puede comprobar, te avisa antes de preguntar.
 
-**El archivo no trae todo.** En `arcli comprobantes` los importados se listan y suman, pero para el PDF o el Libro IVA de uno antes hay que traerlo de ARCA con `arcli consultar`. Los que están en moneda extranjera no se importan, porque el archivo trae los importes en pesos: te da el comando que los trae.
+**El archivo no trae todo.** En `arcli comprobantes` los importados se listan y suman, pero para el PDF o el Libro IVA de uno hace falta el detalle, que `arcli consultar` le pide a ARCA. ARCA puede no tenerlo, y sin él el Libro IVA puede no armarse: si importás A o B, te avisa antes de confirmar. Los que están en moneda extranjera no se importan, porque el archivo trae los importes en pesos: te da el comando para pedirlos a ARCA.
 
 Detalle: [referencia](cli-reference.md#importar-comprobantes-de-arca) y [JSON](input-output.md#importar-comprobantes-de-arca-comprobantes-importar).
 
@@ -102,7 +102,7 @@ Arma los dos archivos de ventas del Libro IVA Digital de un mes (`LIBRO_IVA_DIGI
 
 **Si falta algo, no escribe nada.** Revisa, para cada tipo y punto de venta, que estén todos los números del mes, que el anterior al primero y el siguiente al último estén guardados (o que `arcli ultimos` diga cuál es el último, corrido después de que terminó el plazo para fechar en ese mes), que cada comprobante tenga el detalle completo y que se pueda escribir como pide ARCA. Dice todo lo que falta junto, con el comando que lo completa (`arcli consultar fa 102 --pv 3`, `arcli ultimos fb --pv 3`, `arcli consultar fb 201 --pv 3 --arca`, `arcli clientes agregar --cuit … --nombre "<nombre>"` para un receptor sin nombre, o `clientes editar` si ya está guardado sin nombre). Corrés esos comandos y lo volvés a generar con el comando que dice la sugerencia (el mismo mes y la misma carpeta).
 
-**Solo ve lo que pasó por ARCLI.** Un tipo o punto de venta que nunca usaste con ARCLI (por ejemplo, uno que solo usás en Comprobantes en línea) no aparece: la salida dice siempre qué tipos y puntos de venta revisó, y lo de otros lo traés antes con `arcli ultimos`.
+**Solo ve lo que pasó por ARCLI.** Un tipo o punto de venta que nunca usaste con ARCLI (por ejemplo, uno que solo usás en Comprobantes en línea) no aparece: la salida dice siempre qué tipos y puntos de venta revisó, y lo de otros lo sumás antes: con `arcli ultimos`, si ARCA lo informa, o [importándolo de ARCA](#importar-lo-que-facturaste-en-la-web-de-arca). De un importado, el libro va a pedir el detalle a ARCA, que puede no tenerlo si lo hiciste en la web.
 
 Un mes sin comprobantes no escribe archivos: si de verdad no emitiste nada (ARCLI solo cuenta lo emitido o consultado con él), en el Portal se informa como "Sin movimiento". En testing lo arma igual, desde la base de testing, con un aviso: no son comprobantes válidos para presentar.
 

@@ -14,6 +14,7 @@ import {
   type ImportReport,
   importReport,
   recordsOf,
+  repeatedIn,
   serializeImport,
 } from '../../modules/vouchers/voucher-import.report';
 import type { VoucherRecord } from '../../modules/vouchers/voucher-record-store';
@@ -109,7 +110,27 @@ function nothingSaved(error: unknown): unknown {
     : error;
 }
 
+/** Commander le da a `comprobantes` los flags que conoce, aunque vayan después de `importar`: ahí no hacen nada. */
+function rejectListingFlags(command: Command): void {
+  const { parent } = command;
+  const ignored = parent?.options.find(
+    (option) =>
+      parent.getOptionValueSource(option.attributeName()) === 'cli' &&
+      !command.options.some(({ long }) => long === option.long),
+  );
+
+  if (ignored) {
+    throw new InputValidationError(
+      `\`${ignored.long}\` no va con \`comprobantes importar\`, que importa el archivo entero.`,
+      undefined,
+      'Sacalo. Para filtrar o exportar, usá `arcli comprobantes` después de importar.',
+    );
+  }
+}
+
 async function importVouchers(file: string, confirmed: boolean, command: Command): Promise<void> {
+  rejectListingFlags(command);
+
   const runtime = loadLocalRuntime(getGlobalOptions(command));
   const { config, environment, outputJson: json } = runtime;
 
@@ -124,6 +145,7 @@ async function importVouchers(file: string, confirmed: boolean, command: Command
   const cuit = resolveCuit(config);
   const rows = readFile(file);
   const records = recordsOf(importableRows(rows));
+  const repeated = repeatedIn(rows);
   const waiting = waitingSpinner(runtime);
   const store = openLocalVoucherRecords({ config, cuit, environment }, { onWaiting: waiting.onWaiting });
   const usingStore = async <T>(run: () => Promise<T>): Promise<T> => {
@@ -135,9 +157,11 @@ async function importVouchers(file: string, confirmed: boolean, command: Command
       waiting.stop();
     }
   };
-  const planned = importReport(rows, await usingStore(() => store.previewImport(records)));
+  const planned = importReport(rows, await usingStore(() => store.previewImport(records, repeated)));
   const hasChanges = planned.nuevos + planned.completados > 0;
-  const owner = await ownerOf(records, {
+  // Con un CAEA, que ARCA no lo informe no dice de quién es.
+  const comparable = records.filter(({ cae }) => !repeated.has(cae));
+  const owner = await ownerOf(comparable, {
     // Sin nada para guardar no hace falta saberlo.
     known: !hasChanges || (await usingStore(() => store.hasAnyCae(caesOf(rows)))),
     open: (service) => openOwnerArca(command, service),
@@ -178,9 +202,11 @@ async function importVouchers(file: string, confirmed: boolean, command: Command
     return;
   }
 
-  const { outcomes, ...effects } = await usingStore(() => store.importAll(records)).catch((error: unknown) => {
-    throw nothingSaved(error);
-  });
+  const { outcomes, ...effects } = await usingStore(() => store.importAll(records, repeated)).catch(
+    (error: unknown) => {
+      throw nothingSaved(error);
+    },
+  );
   // Con lo que se guardó, no con la vista previa: otro ARCLI pudo guardar en el medio.
   const result = view(importReport(rows, outcomes), 'importado');
 

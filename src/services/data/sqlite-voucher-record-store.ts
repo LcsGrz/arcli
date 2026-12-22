@@ -181,9 +181,10 @@ const NOTHING_SAVED: SavedVouchers = { byCae: () => undefined, currentCae: () =>
 function importInTransaction(
   connection: SqliteConnection,
   records: readonly VoucherRecord[],
+  repeated: ReadonlySet<string>,
   context: SaveContext,
 ): readonly ImportOutcome[] {
-  const outcomes = planImport(records, savedVouchers(connection));
+  const outcomes = planImport(records, repeated, savedVouchers(connection));
 
   records.forEach((record, index) => {
     const { kind } = outcomes[index] ?? {};
@@ -590,20 +591,20 @@ export function openSqliteVoucherRecordStore(
       return result.map((outcome) => ({ ...outcome, ...effects }));
     },
 
-    async previewImport(records) {
+    async previewImport(records, repeated) {
       records.forEach(validateRecord);
 
       return (
-        (await read((connection) => planImport(records, savedVouchers(connection)))) ??
-        planImport(records, NOTHING_SAVED)
+        (await read((connection) => planImport(records, repeated, savedVouchers(connection)))) ??
+        planImport(records, repeated, NOTHING_SAVED)
       );
     },
 
-    async importAll(records) {
+    async importAll(records, repeated) {
       records.forEach(validateRecord);
 
       const { effects, result } = await write((connection, saveContext) =>
-        importInTransaction(connection, records, saveContext),
+        importInTransaction(connection, records, repeated, saveContext),
       );
 
       return { ...effects, outcomes: result };

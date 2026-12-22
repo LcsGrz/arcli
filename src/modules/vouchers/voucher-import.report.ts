@@ -1,9 +1,9 @@
 import { voucherShortcutByArcaType } from './voucher-fetch-command';
 import type { ImportableRow, NotImportedRow, readIssuedVouchers } from './voucher-import';
-import type { ImportOutcome } from './voucher-import.plan';
+import { type ImportOutcome, repeatedCodes } from './voucher-import.plan';
 import { formatVoucherNumber } from './voucher-number';
 import type { VoucherNumber, VoucherRecord } from './voucher-record-store';
-import { namedVoucherKind } from './voucher-types';
+import { namedVoucherKind, voucherKindOfType } from './voucher-types';
 
 /* Lo que se hizo, o se haría, con un archivo de emitidos: los números de la vista previa, del resultado y del `--json`. */
 
@@ -12,15 +12,25 @@ export interface ImportReport {
   /** Los que ya estaban con otro total u otra fecha: quedaron como estaban. */
   readonly distintos: readonly ImportableRow[];
   readonly iguales: number;
+  /** Si entra alguna A o B nueva: el Libro IVA va a pedir su detalle. */
+  readonly libroIva: boolean;
   readonly noImportados: readonly NotImportedRow[];
   readonly nuevos: number;
-  /** El que abarcan los que se pueden importar, los dos días incluidos. */
+  /** El que abarcan los nuevos, los que se completan y los iguales, los dos días incluidos. */
   readonly periodo?: { readonly desde: string; readonly hasta: string };
 }
 
 type Rows = ReturnType<typeof readIssuedVouchers>;
 
 export const importableRows = (rows: Rows): ImportableRow[] => rows.filter((row) => row.kind === 'comprobante');
+
+/** Los códigos que el archivo repite en varios números, contando los que no se importan por otra cosa. */
+export const repeatedIn = (rows: Rows): ReadonlySet<string> =>
+  repeatedCodes(
+    rows.flatMap((row): Array<NonNullable<NotImportedRow['voucher']>> =>
+      row.kind === 'comprobante' ? [row.record] : row.voucher ? [row.voucher] : [],
+    ),
+  );
 
 /** Los CAE que se pudieron leer, también los de los que no se importan. */
 export const caesOf = (rows: Rows): string[] =>
@@ -36,7 +46,9 @@ export function importReport(rows: Rows, outcomes: readonly ImportOutcome[]): Im
       ? [{ kind: 'no-importable', linea: row.linea, motivo: outcome.motivo, voucher: row.record }]
       : [],
   );
-  const dates = importable.map(({ record }) => record.fecha).toSorted();
+  const dates = results
+    .flatMap(({ outcome, row }) => (outcome?.kind === 'no-importable' ? [] : [row.record.fecha]))
+    .toSorted();
   const [desde] = dates;
   const hasta = dates.at(-1);
 
@@ -44,6 +56,10 @@ export function importReport(rows: Rows, outcomes: readonly ImportOutcome[]): Im
     completados: count('completado'),
     distintos: results.flatMap(({ outcome, row }) => (outcome && 'differs' in outcome && outcome.differs ? [row] : [])),
     iguales: count('igual'),
+    libroIva: results.some(
+      ({ outcome, row }) =>
+        outcome?.kind === 'nuevo' && ['a', 'b'].includes(voucherKindOfType(row.record.tipo)?.letter ?? ''),
+    ),
     noImportados: [...rows.filter((row) => row.kind === 'no-importable'), ...rejected].toSorted(
       (a, b) => a.linea - b.linea,
     ),
@@ -72,6 +88,13 @@ export function fetchVoucherCommand(
   );
 }
 
+/** El comando para una fila que no se importa. Un CAEA no se consulta con `arcli consultar`. */
+export const notImportedCommand = (
+  { motivo, voucher }: NotImportedRow,
+  commandEnvironment?: 'produccion',
+): string | undefined =>
+  voucher && motivo !== 'codigo-repetido' ? fetchVoucherCommand(voucher, commandEnvironment) : undefined;
+
 /** El `--json` de `comprobantes importar`. `avisos`, los que también van en texto. */
 export function serializeImport(
   { completados, iguales, noImportados, nuevos, periodo }: ImportReport,
@@ -87,11 +110,11 @@ export function serializeImport(
     nuevos,
     completados,
     iguales,
-    noImportados: noImportados.map(({ linea, motivo, voucher }) => ({
-      linea,
-      comprobante: voucher ? importedVoucherLabel(voucher) : null,
-      motivo,
-      comando: (voucher && fetchVoucherCommand(voucher, commandEnvironment)) ?? null,
+    noImportados: noImportados.map((row) => ({
+      linea: row.linea,
+      comprobante: row.voucher ? importedVoucherLabel(row.voucher) : null,
+      motivo: row.motivo,
+      comando: notImportedCommand(row, commandEnvironment) ?? null,
     })),
     avisos: [...avisos],
   };

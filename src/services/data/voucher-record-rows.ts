@@ -90,8 +90,8 @@ export interface ChildTable {
    * el detalle completo, en el otro servicio no aparece vacía, porque no aplica.
    */
   readonly service?: 'wsfe' | 'wsfex';
-  /** ARCA puede dar las mismas filas en otro orden que lo guardado: se comparan ordenadas por esta columna. */
-  readonly sortedBy?: string;
+  /** Si la trae el archivo de emitidos de ARCA: en un importado sin el detalle completo, vale la que da ARCA. */
+  readonly importable?: true;
   readonly columns: ReadonlyArray<readonly [field: string, column: string, kind: ColumnKind]>;
 }
 
@@ -105,7 +105,7 @@ export const CHILD_TABLES: readonly ChildTable[] = [
     ],
     field: 'alicuotasIva',
     service: 'wsfe',
-    sortedBy: 'alicuota_id',
+    importable: true,
     table: 'alicuotas_iva',
   },
   {
@@ -350,8 +350,8 @@ export interface Completion {
  * Completa sin pisar un comprobante guardado con el mismo CAE y número (diseño de LIBRO-1, 2.2): lo que estaba NULL se
  * llena; lo que no coincide vale lo de ARCA solo si lo que llega es de ARCA y el dato lo informa ARCA; lo que solo
  * tiene ARCLI no se toca. Las hijas se escriben solo si lo guardado no tenía el detalle completo, y en una tabla sin
- * filas de ese CAE (nunca se borran filas); de la de una sola fila (`exportacion`), si vino de ARCA, se llena lo que
- * estaba NULL: una versión anterior no leía todo. Los documentos se suman si no estaban.
+ * filas de ese CAE (no se borran filas, salvo las alícuotas de un importado: valen las de ARCA); de la de una sola fila
+ * (`exportacion`), si vino de ARCA, se llena lo que estaba NULL: una versión anterior no leía todo. Los documentos se suman si no estaban.
  */
 export function completeRecord(
   connection: SqliteConnection,
@@ -406,9 +406,9 @@ export function completeRecord(
   }
 
   if (stored.detalle_completo === 0) {
-    // Una tabla que ya tenía filas no se toca (no se borran filas). Si lo que llega para ella dice lo mismo que esas
-    // filas, ya está entera (lo de una tabla repuesta o de la migración 1001, que perdió otra lista); si dice otra cosa,
-    // queda afuera y el detalle sigue incompleto.
+    // Una tabla que ya tenía filas no se toca (no se borran filas), salvo las que trajo un archivo (`importable`). Si lo
+    // que llega para ella dice lo mismo que esas filas, ya está entera (lo de una tabla repuesta o de la migración 1001,
+    // que perdió otra lista); si dice otra cosa, queda afuera y el detalle sigue incompleto.
     let skipped = false;
 
     for (const table of CHILD_TABLES) {
@@ -417,10 +417,12 @@ export function completeRecord(
       if (hasRows) {
         const matches = record[table.field] === undefined || matchesStoredRows(connection, table, record);
 
-        skipped ||= !matches;
-
-        if (matches && fromArca && table.sortedBy) {
-          reorderRows(connection, table, record);
+        if (!matches && fromArca && stored.fuente === 'importado' && table.importable) {
+          connection.run(`DELETE FROM ${table.table} WHERE cae = :cae`, { cae: record.cae });
+          insertChildren(connection, table, record);
+          completed.push(table.table);
+        } else {
+          skipped ||= !matches;
         }
       } else if (insertChildren(connection, table, record)) {
         completed.push(table.table);
@@ -483,36 +485,18 @@ function encodedRows(table: ChildTable, record: VoucherRecord): Array<Record<str
   );
 }
 
-const inOrder = ({ sortedBy }: ChildTable, rows: ReadonlyArray<Readonly<Record<string, unknown>>>) =>
-  sortedBy === undefined ? rows : rows.toSorted((a, b) => Number(a[sortedBy]) - Number(b[sortedBy]));
-
-/** Deja las filas en el orden en que las da ARCA. Son las mismas: no se borra ni se agrega ninguna. */
-function reorderRows(connection: SqliteConnection, table: ChildTable, record: VoucherRecord): void {
-  encodedRows(table, record).forEach((row, index) => {
-    connection.run(
-      `UPDATE ${table.table} SET ${Object.keys(row)
-        .map((column) => `${column} = :${column}`)
-        .join(', ')} WHERE cae = :cae AND orden = :orden`,
-      { ...row, cae: record.cae, orden: index + 1 },
-    );
-  });
-}
-
 /**
- * Si lo que llega para una tabla que ya tiene filas dice lo mismo: las mismas filas, en el mismo orden (salvo `sortedBy`), y en cada una lo
+ * Si lo que llega para una tabla que ya tiene filas dice lo mismo: las mismas filas, en el mismo orden, y en cada una lo
  * que informa (no NULL) igual a lo guardado. Lo que no informa no cuenta: lo que solo guarda ARCLI (como el ID de la
  * solicitud de la E) no lo trae ARCA.
  */
 function matchesStoredRows(connection: SqliteConnection, table: ChildTable, record: VoucherRecord): boolean {
-  const incoming = inOrder(table, encodedRows(table, record));
-  const stored = inOrder(
-    table,
-    connection.all(
-      `SELECT ${table.columns.map(([, column]) => column).join(', ')} FROM ${table.table} WHERE cae = :cae${
-        table.single ? '' : ' ORDER BY orden'
-      }`,
-      { cae: record.cae },
-    ),
+  const incoming = encodedRows(table, record);
+  const stored = connection.all(
+    `SELECT ${table.columns.map(([, column]) => column).join(', ')} FROM ${table.table} WHERE cae = :cae${
+      table.single ? '' : ' ORDER BY orden'
+    }`,
+    { cae: record.cae },
   );
 
   return (

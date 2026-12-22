@@ -64,7 +64,7 @@ const shown = (result: Parameters<typeof seen>[0]) => `${seen(result)} ${asked()
 const UNKNOWN = [
   ['ARCA no contesta', () => arcaIsDown()],
   [
-    'es de un punto de venta que no se consulta por web service',
+    'ARCA contesta con un error',
     () =>
       arcaIsDown(['FECompConsultar'], {
         cuerpo: `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><FECompConsultarResponse><FECompConsultarResult><Errors><Err><Code>11002</Code><Msg>El punto de venta no se encuentra habilitado</Msg></Err></Errors></FECompConsultarResult></FECompConsultarResponse></soap:Body></soap:Envelope>`,
@@ -118,7 +118,11 @@ describe('de quién es', () => {
     arcaInformsPoints(3);
     vouchers.forEach((voucher) => arcaHas(voucher));
 
-    expect(await importAll([online, ...vouchers])).toMatchObject({ avisos: [], importado: true, nuevos: 4 });
+    expect(await importAll([online, ...vouchers])).toMatchObject({
+      avisos: [expect.stringContaining('Libro IVA')],
+      importado: true,
+      nuevos: 4,
+    });
     expect(queries()).toHaveLength(1);
     expect(queries()[0]?.body).toContain('PtoVta>3<');
   });
@@ -151,7 +155,10 @@ describe('de quién es', () => {
 
       const preview = await importJson(vouchers);
 
-      expect(preview).toMatchObject({ avisos: [expect.stringContaining('20-11111111-2')], importado: false });
+      expect(preview).toMatchObject({
+        avisos: [expect.stringContaining('20-11111111-2'), expect.stringContaining('Libro IVA')],
+        importado: false,
+      });
       expect(base()).toBeNull();
       expect(await importAll(vouchers)).toMatchObject({ importado: true, nuevos: 3 });
       expect((await saved()).size).toBe(3);
@@ -193,6 +200,51 @@ describe('antes de guardar', () => {
     expect(text).toContain('--confirmar');
     expect(confirm).not.toHaveBeenCalled();
     expect(base()).toEqual(before);
+  });
+
+  describe('importa A o B: el Libro IVA va a pedir el detalle', () => {
+    const NOTICE = /Libro IVA.*A y B.*puede no tenerlo/;
+
+    it.each([1, 6, 3, 201])('tipo %i: lo dice antes de confirmar, y en el --json', async (tipo) => {
+      const file = [vouchers[0]!, invoiceA({ cae: nextCae(), numero: 8, tipo })];
+
+      expect(seen(await importar(file))).toMatch(NOTICE);
+      expect((await importJson(file)).avisos).toEqual([expect.stringMatching(NOTICE)]);
+    });
+
+    it('si son C, o si la A ya estaba, no', async () => {
+      const saved = invoiceA({ cae: nextCae(), numero: 8 });
+
+      await store().save(emitted(saved));
+
+      expect((await importJson([vouchers[0]!, vouchers[1]!, saved])).avisos).toEqual([]);
+    });
+  });
+
+  it('con más de 10 avisos, el --json los trae todos y el texto se corta', async () => {
+    const many = Array.from({ length: 12 }, (_, index) => invoiceC(100 + index));
+
+    await store().saveAll(many.map((voucher) => emitted(voucher)));
+
+    const file = many.map((voucher) => ({ ...voucher, total: voucher.total + 100 }));
+    const { avisos } = await importJson(file);
+
+    expect(avisos).toHaveLength(12);
+    expect(avisos.filter((notice) => !notice.startsWith('Línea '))).toEqual([]);
+
+    const text = seen(await importar(file));
+
+    expect(text).toContain('2 más');
+    expect(text).not.toContain('Línea 13');
+  });
+
+  it('sin ninguno importable, el período es null', async () => {
+    await store().save(emitted(vouchers[0]!));
+
+    expect(await importJson([{ ...vouchers[0]!, cae: nextCae() }])).toMatchObject({
+      noImportados: [{ motivo: 'otro-cae' }],
+      periodo: null,
+    });
   });
 
   it('un período de un solo día va con una sola fecha', async () => {
@@ -295,6 +347,27 @@ describe('el archivo no es', () => {
     expect(texto).toMatch(says);
     expect(base()).toBeNull();
     expect(arca().requests).toEqual([]);
+  });
+});
+
+describe('los filtros de `comprobantes` no van con `importar`', () => {
+  it.each([
+    ['--periodo', '10/2026'],
+    ['--desde', '1/10/2026'],
+    ['--hasta', '31/10/2026'],
+    ['--pv', '3'],
+    ['--punto-venta', '3'],
+    ['--cliente', 'acme'],
+    ['--exportar', 'salida.csv'],
+    ['--reemplazar'],
+  ])('%s: lo dice, sin leer ni escribir', async (flag, ...value) => {
+    const { codigo, texto } = errorOf(await importar(vouchers, '--confirmar', '--json', flag, ...value));
+
+    expect(codigo).toBe('INPUT_VALIDATION_ERROR');
+    expect(texto).toContain(flag);
+    expect(texto).toContain('importar');
+    expect(arca().requests).toEqual([]);
+    expect(base()).toBeNull();
   });
 });
 

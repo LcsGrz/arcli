@@ -8,15 +8,14 @@ import type { VoucherNumber, VoucherRecord } from './voucher-record-store';
 /**
  * - `nuevo`: no estaba.
  * - `completado`: estaba con ese CAE y le faltaba algo que el archivo trae.
- * - `igual`: estaba, o ya vino más arriba en el archivo.
- * - `no-importable`: el número tiene otro CAE, o el CAE otro número.
- *
- * `differs`: el archivo dice otro total u otra fecha que lo guardado, que queda como estaba.
+ * - `igual`: estaba, o ya vino más arriba en el archivo. `differs`: el archivo dice otro total u otra fecha, así que nada
+ *   de esa fila se usa y queda como estaba.
+ * - `no-importable`: el número tiene otro CAE, el CAE guardado es de otro número o el archivo lo trae en varios.
  */
 export type ImportOutcome =
-  | { readonly differs: boolean; readonly kind: 'completado' | 'igual' }
-  | { readonly kind: 'no-importable'; readonly motivo: 'cae-en-otro-numero' | 'otro-cae' }
-  | { readonly kind: 'nuevo' };
+  | { readonly differs: boolean; readonly kind: 'igual' }
+  | { readonly kind: 'completado' | 'nuevo' }
+  | { readonly kind: 'no-importable'; readonly motivo: 'cae-en-otro-numero' | 'codigo-repetido' | 'otro-cae' };
 
 /** Lo guardado con un CAE. */
 interface SavedVoucher extends Pick<VoucherRecord, 'fecha' | 'totalCentavos'>, VoucherNumber {
@@ -34,37 +33,66 @@ export interface SavedVouchers {
 
 const numberKey = ({ numero, puntoVenta, tipo }: VoucherNumber) => `${tipo}-${puntoVenta}-${numero}`;
 
-/** Un resultado por comprobante, en el mismo orden. Si el archivo repite un CAE o un número, vale el primero. */
-export function planImport(records: readonly VoucherRecord[], saved: SavedVouchers): readonly ImportOutcome[] {
-  const caes = new Map<string, string>();
+/** Los códigos que el archivo trae en más de un número, como un CAEA: con uno así no se sabe cuál es cada comprobante. */
+export function repeatedCodes(
+  vouchers: ReadonlyArray<Pick<VoucherRecord, 'cae'> & VoucherNumber>,
+): ReadonlySet<string> {
+  const numbers = new Map<string, string>();
+
+  return new Set(
+    vouchers.flatMap((voucher) => {
+      const key = numberKey(voucher);
+      const first = numbers.get(voucher.cae) ?? key;
+
+      numbers.set(voucher.cae, first);
+
+      return first === key ? [] : [voucher.cae];
+    }),
+  );
+}
+
+/**
+ * Un resultado por comprobante, en el mismo orden. Si el archivo trae dos CAE para un número, vale el primero. `repeated`,
+ * los de `repeatedCodes`.
+ */
+export function planImport(
+  records: readonly VoucherRecord[],
+  repeated: ReadonlySet<string>,
+  saved: SavedVouchers,
+): readonly ImportOutcome[] {
+  const caes = new Set<string>();
   const numbers = new Set<string>();
 
   return records.map((record): ImportOutcome => {
     const { cae } = record;
     const key = numberKey(record);
     const existing = saved.byCae(cae);
-    const earlier = caes.get(cae);
-    const owner = existing ? numberKey(existing) : earlier;
-
-    if (owner !== undefined && owner !== key) {
-      return { kind: 'no-importable', motivo: 'cae-en-otro-numero' };
-    }
+    const seen = caes.has(cae);
 
     if (existing) {
+      if (numberKey(existing) !== key) {
+        return { kind: 'no-importable', motivo: 'cae-en-otro-numero' };
+      }
+
       if (existing.replaced) {
         return { kind: 'no-importable', motivo: 'otro-cae' };
       }
 
-      caes.set(cae, key);
+      if (existing.fecha !== record.fecha || existing.totalCentavos !== record.totalCentavos) {
+        return { differs: true, kind: 'igual' };
+      }
 
-      return {
-        differs: existing.fecha !== record.fecha || existing.totalCentavos !== record.totalCentavos,
-        // Lo que falta ya lo completó la primera.
-        kind: earlier === undefined && existing.lacks(record) ? 'completado' : 'igual',
-      };
+      caes.add(cae);
+
+      // Lo que falta ya lo completó la primera.
+      return !seen && existing.lacks(record) ? { kind: 'completado' } : { differs: false, kind: 'igual' };
     }
 
-    if (earlier !== undefined) {
+    if (repeated.has(cae)) {
+      return { kind: 'no-importable', motivo: 'codigo-repetido' };
+    }
+
+    if (seen) {
       return { differs: false, kind: 'igual' };
     }
 
@@ -72,7 +100,7 @@ export function planImport(records: readonly VoucherRecord[], saved: SavedVouche
       return { kind: 'no-importable', motivo: 'otro-cae' };
     }
 
-    caes.set(cae, key);
+    caes.add(cae);
     numbers.add(key);
 
     return { kind: 'nuevo' };

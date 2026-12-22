@@ -408,11 +408,15 @@ export interface VoucherRecordStore {
  * ninguno cambia un dato guardado ni reemplaza a otro (`planImport`).
  */
 export interface VoucherImportStore {
-  /** Lo que haría `importAll`, sin escribir. Sin base, todos son nuevos y no se crea. */
-  previewImport(records: readonly VoucherRecord[]): Promise<readonly ImportOutcome[]>;
+  /**
+   * Lo que haría `importAll`, sin escribir. Sin base, no hay nada guardado y no se crea. `repeated`, los códigos que el
+   * archivo trae en varios números (`repeatedCodes`).
+   */
+  previewImport(records: readonly VoucherRecord[], repeated: ReadonlySet<string>): Promise<readonly ImportOutcome[]>;
   /** Todos en una transacción: si uno falla, no queda ninguno. Decide de nuevo, con lo que haya en ese momento. */
   importAll(
     records: readonly VoucherRecord[],
+    repeated: ReadonlySet<string>,
   ): Promise<SaveSideEffects & { readonly outcomes: readonly ImportOutcome[] }>;
   /** Si alguno de esos CAE está guardado, aunque esté reemplazado. */
   hasAnyCae(caes: readonly string[]): Promise<boolean>;

@@ -134,4 +134,29 @@ describe('importados con el comando', () => {
     // En el orden en que las da ARCA.
     expect(record?.alicuotasIva?.map(({ alicuotaId }) => alicuotaId)).toEqual([5, 4]);
   });
+
+  it('con otras alícuotas que las del archivo, valen las de ARCA y queda completo', async () => {
+    const mine = invoiceC(11);
+    const voucher = invoiceA({ cae: nextCae(), numero: 42 });
+
+    await store().save(emitted(mine));
+    await importAll([mine, voucher]);
+    arcaHas(voucher, {
+      Iva: {
+        AlicIva: [
+          { BaseImp: 600, Id: 5, Importe: 126 },
+          { BaseImp: 400, Id: 6, Importe: 84 },
+        ],
+      },
+    });
+    await json('consultar', 'fa', '42', '--pv', '3');
+
+    expect((await saved()).get(voucher.cae)).toMatchObject({
+      alicuotasIva: [
+        { alicuotaId: 5, baseCentavos: 60_000, importeCentavos: 12_600 },
+        { alicuotaId: 6, baseCentavos: 40_000, importeCentavos: 8400 },
+      ],
+      detalleCompleto: true,
+    });
+  });
 });

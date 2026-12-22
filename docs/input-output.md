@@ -1097,19 +1097,20 @@ Con `--exportar`, la salida es la misma y el archivo `.json` lleva ese mismo obj
 ```
 
 - `importado`: `false` sin `--confirmar` (los números son lo que haría) o si no hay ninguno para guardar. Con `--confirmar` es `true` también si ya estaban todos.
-- `periodo`: el que abarcan los comprobantes que se leyeron, en `AAAA-MM-DD`. `null` si no hay ninguno.
+- `periodo`: el que abarcan los nuevos, los completados y los iguales, en `AAAA-MM-DD`. `null` si no hay ninguno: los de `noImportados` no cuentan.
 - `nuevos`, `completados` (les faltaba algo que el archivo trae) e `iguales` (no cambian).
 - `noImportados`: `linea` es la del archivo. `comprobante` es `null` si no se pudo leer, y `comando`, si no hay uno que sirva.
-- `avisos`: si no se pudo comprobar que el archivo sea de tu CUIT, y los que ya estaban con otro total u otra fecha.
+- `avisos`: si no se pudo comprobar que el archivo sea de tu CUIT, si hay A o B nuevas (el Libro IVA va a pedir su detalle a ARCA, que puede no tenerlo) y cada uno que ya estaba con otro total u otra fecha. Van todos; en pantalla, hasta 10.
 
-| `motivo`             | Qué pasa                                                                   |
-| -------------------- | -------------------------------------------------------------------------- |
-| `otro-cae`           | Ese número ya tiene otro CAE, guardado o más arriba en el archivo          |
-| `cae-en-otro-numero` | Ese CAE ya está con otro número, guardado o más arriba en el archivo       |
-| `moneda-extranjera`  | El archivo trae los importes en pesos y no en la moneda del comprobante    |
-| `rango`              | Un solo comprobante con varios números                                     |
-| `tipo-desconocido`   | ARCLI no maneja ese tipo de comprobante                                    |
-| `ilegible`           | No se pudo leer la fila, por ejemplo porque el archivo se guardó con Excel |
+| `motivo`             | Qué pasa                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------- |
+| `otro-cae`           | Ese número ya tiene otro CAE, guardado o más arriba en el archivo                           |
+| `cae-en-otro-numero` | Ese CAE ya está guardado con otro número                                                    |
+| `codigo-repetido`    | El archivo trae el mismo código en varios números: puede ser un CAEA, y ARCLI no los guarda |
+| `moneda-extranjera`  | El archivo trae los importes en pesos y no en la moneda del comprobante                     |
+| `rango`              | Un solo comprobante con varios números                                                      |
+| `tipo-desconocido`   | ARCLI no maneja ese tipo de comprobante                                                     |
+| `ilegible`           | No se pudo leer la fila, por ejemplo porque el archivo se guardó con Excel                  |
 
 Un archivo que no es el CSV de emitidos, uno de otro CUIT o el entorno de testing es `INPUT_VALIDATION_ERROR` (exit 1), sin guardar nada.
 

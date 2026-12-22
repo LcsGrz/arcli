@@ -17,7 +17,13 @@ import { isExportVoucherType, voucherKindOfType } from './voucher-types';
 
 /** Por qué una fila no se importa. Es el `motivo` del `--json`: contrato. */
 export type ImportProblem =
-  'cae-en-otro-numero' | 'ilegible' | 'moneda-extranjera' | 'otro-cae' | 'rango' | 'tipo-desconocido';
+  | 'cae-en-otro-numero'
+  | 'codigo-repetido'
+  | 'ilegible'
+  | 'moneda-extranjera'
+  | 'otro-cae'
+  | 'rango'
+  | 'tipo-desconocido';
 
 /** Un comprobante del archivo. `linea` es la del archivo: 1 es el encabezado. */
 export interface ImportableRow {
@@ -54,11 +60,11 @@ const decimal = (pattern: RegExp) =>
   z
     .string()
     .regex(pattern)
-    .transform((value) => Number(value.replace(',', '.')));
+    .transform((value) => Number(value.replace(',', '.')))
+    // Uno más grande no entra exacto en la base, ya en centavos.
+    .pipe(z.number().max(Number.MAX_SAFE_INTEGER / 100));
 /** `1692,10`: coma decimal, sin separador de miles y a lo sumo dos decimales. */
-const cents = decimal(/^\d+(?:,\d{1,2})?$/)
-  .transform(toCents)
-  .pipe(z.number().max(Number.MAX_SAFE_INTEGER));
+const cents = decimal(/^\d+(?:,\d{1,2})?$/).transform(toCents);
 
 /** Una celda vacía, o una columna que no está, es "no se sabe". */
 const optional = <T extends z.ZodType>(schema: T) =>
@@ -88,26 +94,31 @@ const aliquotCells = Object.fromEntries(
   ]),
 ) as Record<`Imp. Neto Gravado IVA ${AliquotName}` | `IVA ${AliquotName}`, ReturnType<typeof optional<typeof cents>>>;
 
-const cellsSchema = requiredCells.extend({
+const detailCells = z.object({
   ...aliquotCells,
   'Denominación Receptor': optional(z.string()),
   'Imp. Neto Gravado Total': optional(cents),
   'Imp. Neto No Gravado': optional(cents),
   'Imp. Op. Exentas': optional(cents),
-  'Nro. Doc. Receptor': optional(z.string().regex(/^\d+$/)),
   'Otros Tributos': optional(cents),
   'Tipo Cambio': optional(decimal(/^\d+(?:,\d+)?$/)),
-  'Tipo Doc. Receptor': optional(integer(0, 999)),
   'Total IVA': optional(cents),
 });
 
-type Cells = z.output<typeof cellsSchema>;
+/** Aparte: si no se entiende, el comprobante se guarda sin documento. */
+const documentCells = z.object({
+  'Nro. Doc. Receptor': optional(z.string().regex(/^\d+$/)),
+  'Tipo Doc. Receptor': optional(integer(0, 999)),
+});
+
+type RequiredCells = z.output<typeof requiredCells>;
+type DetailCells = z.output<typeof detailCells>;
 
 /**
  * El IVA por alícuota. Una vacía, o con todo en 0, no es una alícuota del comprobante. Con una a medias (el neto sin su
  * IVA) no se guarda ninguna: faltaría un dato y no se vería.
  */
-function aliquotsOf(cells: Cells): VoucherRecord['alicuotasIva'] {
+function aliquotsOf(cells: DetailCells): VoucherRecord['alicuotasIva'] {
   const read = ALIQUOTS.map(([name, rate]) => ({
     alicuotaId: ivaRateId(rate),
     baseCentavos: cells[`Imp. Neto Gravado IVA ${name}`],
@@ -121,32 +132,34 @@ function aliquotsOf(cells: Cells): VoucherRecord['alicuotasIva'] {
 }
 
 /**
- * Los importes, menos los que el archivo trae en 0 porque no los informa. Con el neto y el IVA en 0 y un total que no es
- * 0: en una A valen si la suma da el total (toda exenta); en las demás el neto y el IVA nunca, y lo exento, lo no gravado
- * y los tributos solo si la suma da.
+ * Los importes, solo si suman el total: si no, falta alguno y no se sabe cuál. En una B, C o E, el neto y el IVA los dos
+ * en 0 no son un dato: el archivo no los informa.
  */
-function amountsOf(cells: Cells) {
-  const total = cells['Imp. Total'];
+function amountsOf(cells: DetailCells & RequiredCells) {
   const base = { ivaCentavos: cells['Total IVA'], netoCentavos: cells['Imp. Neto Gravado Total'] };
   const others = {
     exentoCentavos: cells['Imp. Op. Exentas'],
     noGravadoCentavos: cells['Imp. Neto No Gravado'],
     tributosCentavos: cells['Otros Tributos'],
   };
+  const total = cells['Imp. Total'];
+  const sum = Object.values({ ...base, ...others }).reduce<number>((partial, value) => partial + (value ?? 0), 0);
 
-  if (base.ivaCentavos || base.netoCentavos || total === 0) {
-    return { ...base, ...others, alicuotasIva: aliquotsOf(cells) };
-  }
-
-  if (Object.values(others).reduce<number>((sum, value) => sum + (value ?? 0), 0) !== total) {
+  if (sum !== total) {
     return {};
   }
 
-  return voucherKindOfType(cells['Tipo de Comprobante'])?.letter === 'a' ? { ...base, ...others } : others;
+  const informed =
+    base.ivaCentavos ||
+    base.netoCentavos ||
+    total === 0 ||
+    voucherKindOfType(cells['Tipo de Comprobante'])?.letter === 'a';
+
+  return informed ? { ...base, ...others, alicuotasIva: aliquotsOf(cells) } : others;
 }
 
 /** Con qué no se importa una fila que se pudo leer. */
-function problemOf(cells: Cells): ImportProblem | undefined {
+function problemOf(cells: RequiredCells): ImportProblem | undefined {
   if (!voucherKindOfType(cells['Tipo de Comprobante'])) {
     return 'tipo-desconocido';
   }
@@ -160,29 +173,35 @@ function problemOf(cells: Cells): ImportProblem | undefined {
 }
 
 function readRow({ cells: written, line: linea }: CsvRow, columns: readonly string[]): ImportedRow {
-  const parsed =
-    written.length === columns.length
-      ? cellsSchema.safeParse(Object.fromEntries(columns.map((column, index) => [column, written[index]?.trim()])))
-      : undefined;
+  const cells = Object.fromEntries(columns.map((column, index) => [column, written[index]?.trim()]));
+  const required = written.length === columns.length ? requiredCells.safeParse(cells) : undefined;
 
-  if (!parsed?.success) {
+  if (!required?.success) {
     return { kind: 'no-importable', linea, motivo: 'ilegible' };
   }
 
-  const { data } = parsed;
-  const tipo = data['Tipo de Comprobante'];
+  const tipo = required.data['Tipo de Comprobante'];
   const voucher = {
-    cae: data['Cód. Autorización'],
-    numero: data['Número Desde'],
-    puntoVenta: data['Punto de Venta'],
+    cae: required.data['Cód. Autorización'],
+    numero: required.data['Número Desde'],
+    puntoVenta: required.data['Punto de Venta'],
     tipo,
   };
-  const motivo = problemOf(data);
+  // Antes que el resto de la fila: el motivo no puede depender de un dato opcional.
+  const motivo = problemOf(required.data);
 
   if (motivo) {
     return { kind: 'no-importable', linea, motivo, voucher };
   }
 
+  const detail = detailCells.safeParse(cells);
+
+  if (!detail.success) {
+    return { kind: 'no-importable', linea, motivo: 'ilegible' };
+  }
+
+  const data = { ...required.data, ...detail.data };
+  const document = documentCells.safeParse(cells).data;
   const rate = data['Tipo Cambio'];
 
   return {
@@ -196,8 +215,8 @@ function readRow({ cells: written, line: linea }: CsvRow, columns: readonly stri
       fuente: 'importado',
       moneda: 'PES',
       receptorNombre: data['Denominación Receptor'],
-      receptorNumeroDocumento: data['Nro. Doc. Receptor'],
-      receptorTipoDocumento: data['Tipo Doc. Receptor'],
+      receptorNumeroDocumento: document?.['Nro. Doc. Receptor'],
+      receptorTipoDocumento: document?.['Tipo Doc. Receptor'],
       servicio: isExportVoucherType(tipo) ? 'wsfex' : 'wsfe',
       totalCentavos: data['Imp. Total'],
     }),

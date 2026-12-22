@@ -156,6 +156,21 @@ describe('uno que ya estaba', () => {
     expect(base()).toEqual(before);
   });
 
+  it.each([
+    ['otro total', { total: 100_100 }],
+    ['otra fecha', { fecha: '2026-10-20' }],
+  ])('con %s no se completa nada de esa fila, aunque le falte algo', async (_name, changes) => {
+    const other = invoiceC(2);
+
+    await store().save(emitted(other));
+
+    const before = base();
+    const result = await importAll([{ ...other, receptorNombre: 'NOMBRE DEL ARCHIVO', ...changes }]);
+
+    expect(result).toMatchObject({ avisos: [expect.stringContaining('Línea 2')], completados: 0, iguales: 1 });
+    expect(base()).toEqual(before);
+  });
+
   it('importar dos veces: la segunda no toca la base', async () => {
     const vouchers = [mine, invoiceA({ cae: nextCae(), numero: 7 }), invoiceC(12), invoiceC(13, { moneda: 'USD' })];
 
@@ -217,6 +232,28 @@ describe('lo que no se importa', () => {
 
     expect(rows.filter(({ reemplazado_por }) => reemplazado_por !== null)).toEqual([]);
     expect(rows.filter(({ numero }) => numero === 2).length).toBeLessThanOrEqual(1);
+  });
+
+  it('el archivo trae un código en varios números: puede ser un CAEA y no se guarda ninguno', async () => {
+    const cae = nextCae();
+    // El tercero no se importa por otra cosa, pero dice que el código se repite.
+    const [first, second] = [invoiceC(20, { cae }), invoiceC(22, { cae: nextCae() })];
+    const before = base();
+    const result = await importAll([
+      mine,
+      first,
+      invoiceC(21, { cae }),
+      second,
+      invoiceC(23, { cae: second.cae, moneda: 'USD' }),
+    ]);
+
+    expect(result.noImportados).toEqual([
+      { comando: null, comprobante: 'Factura C 00003-00000020', linea: 3, motivo: 'codigo-repetido' },
+      { comando: null, comprobante: 'Factura C 00003-00000021', linea: 4, motivo: 'codigo-repetido' },
+      { comando: null, comprobante: 'Factura C 00003-00000022', linea: 5, motivo: 'codigo-repetido' },
+      expect.objectContaining({ linea: 6, motivo: 'moneda-extranjera' }),
+    ]);
+    expect(base()).toEqual(before);
   });
 
   it('el archivo trae la misma fila dos veces: se guarda una', async () => {

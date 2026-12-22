@@ -39,8 +39,9 @@ ARCLI emite la factura `E` y sus notas de crédito y débito (`nce`, `nde`). No 
 
 ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.md#datos-locales)), pero no es un registro completo de tu facturación:
 
-- Lo emitido fuera de ARCLI (en el portal de ARCA o con otro sistema) no está guardado hasta que lo consultás con `arcli consultar` o `arcli ultimos`, o lo importás con [`arcli comprobantes importar`](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca).
-- De un importado falta lo que el archivo de ARCA no trae: para el PDF o el Libro IVA hay que traerlo antes con `arcli consultar`.
+- Lo emitido fuera de ARCLI (en el portal de ARCA o con otro sistema) no está guardado hasta que lo sumás: con [`arcli comprobantes importar`](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca) o, si ARCA lo informa, con `arcli consultar` o `arcli ultimos`.
+- De un importado falta lo que el archivo de ARCA no trae: para el PDF o el Libro IVA hace falta el detalle, que `arcli consultar` le pide a ARCA y ARCA puede no tener.
+- Los comprobantes con CAEA no se guardan: si el archivo trae el mismo código en varios números, no se importan. Uno solo con CAEA no se distingue de uno con CAE.
 - Los comprobantes y los [clientes](clientes.md) no se sincronizan entre computadoras: cada una tiene los suyos. Un comando con `--cliente` pegado en otra computadora necesita la misma agenda.
 - Las copias quedan en la misma carpeta: si se pierde el disco, se pierden con él, salvo que la carpeta de la config esté en iCloud, OneDrive, Dropbox o similar.
 
@@ -52,7 +53,7 @@ ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.m
 - Un comprobante con tributos (percepciones, impuestos internos) no se puede escribir todavía: hace falta saber en qué campo va cada tributo. ARCLI no informa tributos al emitir, así que solo pasa con lo emitido en otro sistema.
 - El libro de los sujetos exentos (con comprobantes C) va con otro diseño de registro y todavía no está. Los monotributistas no presentan el Libro IVA.
 - Un receptor con un tipo de documento distinto de CUIT, CUIL, DNI o consumidor final queda afuera hasta probarlo en el Portal.
-- Lo emitido con un tipo o punto de venta que nunca pasó por ARCLI no se ve: hay que traerlo antes con `arcli ultimos`.
+- Lo emitido con un tipo o punto de venta que nunca pasó por ARCLI no se ve hasta que lo sumás, con `arcli ultimos` (si ARCA lo informa) o importándolo. Sin el detalle de un importado, que ARCA puede no tener, el libro puede no armarse.
 - Falta confirmar en el Portal el fin de línea (CRLF), cómo va el importe de la E y el código de las monedas numéricas (`060`).
 
 ### Recibos con la plantilla de factura

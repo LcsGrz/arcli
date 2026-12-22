@@ -9,6 +9,7 @@ import {
   fetchVoucherCommand,
   importedVoucherLabel,
   type ImportReport,
+  notImportedCommand,
 } from '../modules/vouchers/voucher-import.report';
 import { formatVoucherNumber } from '../modules/vouchers/voucher-number';
 import type { VoucherNumber } from '../modules/vouchers/voucher-record-store';
@@ -24,10 +25,11 @@ const MAX_LISTED = 10;
 const PROBLEM_TEXTS: Readonly<Record<ImportProblem, string>> = {
   'otro-cae':
     'Ese número ya tiene otro CAE en esta computadora o más arriba en el archivo: no se tocó. Con su comando ves cuál vale en ARCA.',
-  'cae-en-otro-numero':
-    'Ese CAE ya está con otro número en esta computadora o más arriba en el archivo: no se tocó. Revisalo con su comando.',
+  'cae-en-otro-numero': 'Ese CAE ya está con otro número en esta computadora: no se tocó. Revisalo con su comando.',
+  'codigo-repetido':
+    'El mismo código de autorización está en varios números del archivo: puede ser un CAEA, y ARCLI no los guarda.',
   'moneda-extranjera':
-    'En moneda extranjera: el archivo trae los importes en pesos y no en su moneda. Traelos de ARCA con su comando.',
+    'En moneda extranjera: el archivo trae los importes en pesos y no en su moneda. Pedilos a ARCA con su comando.',
   rango: 'Un solo comprobante con varios números: ARCLI los guarda de a uno. Miralo en ARCA con su comando.',
   'tipo-desconocido': 'De un tipo que ARCLI no maneja.',
   ilegible:
@@ -47,8 +49,9 @@ function problemItems(rows: readonly NotImportedRow[], commandEnvironment?: 'pro
   const unread = formatIndexRuns(rows.filter(({ voucher }) => !voucher).map(({ linea }) => linea));
 
   return limited([
-    ...rows.flatMap(({ linea, voucher }) => {
-      const command = voucher && fetchVoucherCommand(voucher, commandEnvironment);
+    ...rows.flatMap((row) => {
+      const { linea, voucher } = row;
+      const command = notImportedCommand(row, commandEnvironment);
 
       return voucher ? [`línea ${linea}: ${importedVoucherLabel(voucher)}${command ? `, \`${command}\`` : ''}`] : [];
     }),
@@ -76,19 +79,24 @@ function notImportedPanel({ noImportados }: ImportReport, commandEnvironment?: '
   ];
 }
 
-/** Si no se pudo comprobar de quién es, y lo que el archivo dice distinto de lo guardado. */
+const VAT_BOOK_NOTICE =
+  'El Libro IVA va a pedir a ARCA el detalle de los comprobantes A y B de este archivo, y ARCA puede no tenerlo. Sin ese detalle, el libro puede no armarse.';
+
+/**
+ * Si no se pudo comprobar de quién es, lo que el Libro IVA va a pedir y lo que el archivo dice distinto de lo guardado.
+ * Van todos en `--json`.
+ */
 export function importNotices(
-  { distintos }: ImportReport,
+  { distintos, libroIva }: ImportReport,
   owner: FileOwner,
   { commandEnvironment, cuit }: { readonly commandEnvironment?: 'produccion'; readonly cuit: number },
 ): string[] {
   return [
     ...(owner.kind === 'sin-comprobar' ? [unverifiedText(owner, cuit)] : []),
-    ...limited(
-      distintos.map(
-        ({ linea, record }) =>
-          `Línea ${linea}: ${withArticle(record)} ya estaba con otro total u otra fecha. Queda lo guardado; compará con ARCA con \`${fetchVoucherCommand(record, commandEnvironment)}\`.`,
-      ),
+    ...(libroIva ? [VAT_BOOK_NOTICE] : []),
+    ...distintos.map(
+      ({ linea, record }) =>
+        `Línea ${linea}: ${withArticle(record)} ya estaba con otro total u otra fecha. Queda lo guardado; compará con ARCA con \`${fetchVoucherCommand(record, commandEnvironment)}\`.`,
     ),
   ];
 }
@@ -153,11 +161,11 @@ export function formatImportAsText({ avisos, commandEnvironment, cuit, report, s
     nuevos === 0
       ? sheet
       : withLegend(sheet, [
-          'El archivo de ARCA no trae todo: el PDF y el Libro IVA piden antes el resto a ARCA.',
+          'El archivo de ARCA no trae todo: el PDF y el Libro IVA piden el resto a ARCA, que puede no tenerlo.',
           ...(done ? ['Los ves con `arcli comprobantes`.'] : ['Lo que ya tenés guardado no cambia.']),
         ]),
     ...notImportedPanel(report, commandEnvironment),
-    ...(avisos.length === 0 ? [] : [attentionNoticesPanel('Avisos', avisos)]),
+    ...(avisos.length === 0 ? [] : [attentionNoticesPanel('Avisos', limited(avisos))]),
   ].join('\n\n');
 }
 

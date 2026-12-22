@@ -47,6 +47,34 @@ describe('un importado con el CAE de uno guardado', () => {
   });
 });
 
+describe('lo de ARCA para uno sin el detalle, con otras alícuotas', () => {
+  const [fromFile, fromArca] = [
+    [{ alicuotaId: 5, baseCentavos: 100, importeCentavos: 21 }],
+    [{ alicuotaId: 4, baseCentavos: 200, importeCentavos: 21 }],
+  ];
+
+  it.each([
+    ['importado', fromArca, true],
+    ['emitido', fromFile, false],
+    ['arca', fromFile, false],
+  ] as const)('de fuente %s', async (fuente, alicuotasIva, detalleCompleto) => {
+    const { snapshot, store } = await withSaved(voucherRecord({ alicuotasIva: fromFile, fuente }));
+
+    await store.save(voucherRecord({ alicuotasIva: fromArca, detalleCompleto: true, fuente: 'arca' }));
+
+    expect(await store.findByCae('76123456789012')).toMatchObject({ alicuotasIva });
+    expect(snapshot()?.comprobantes).toMatchObject([{ detalle_completo: detalleCompleto ? 1 : 0 }]);
+  });
+
+  it('si ARCA dice que no tiene ninguna, no queda ninguna', async () => {
+    const { store } = await withSaved(imported({ alicuotasIva: fromFile }));
+
+    await store.save(voucherRecord({ alicuotasIva: [], detalleCompleto: true, fuente: 'arca' }));
+
+    expect(await store.findByCae('76123456789012')).toMatchObject({ alicuotasIva: [], detalleCompleto: true });
+  });
+});
+
 describe('un importado con otro CAE para un número guardado', () => {
   const other = imported({ cae: '86999999999999' });
 
