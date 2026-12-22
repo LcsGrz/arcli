@@ -1,7 +1,6 @@
-import type { ServerStatus } from './parameters';
+import { ARCA_STATUS_TIMEOUT_MS } from '../../lib/time/times';
 
-/** Cuanto se espera un estado que no frena nada: pasado eso, es como si ARCA no contestara. */
-const ARCA_TIMEOUT_MS = 5000;
+import type { ServerStatus } from './parameters';
 
 const SERVER_OK = 'OK';
 
@@ -12,7 +11,7 @@ export function areServersOk(servers: ServerStatus): boolean {
 /** El estado, o `undefined` si la consulta falla o no contesta en `timeoutMs`. */
 export async function probeServers(
   getStatus: () => Promise<ServerStatus>,
-  timeoutMs: number = ARCA_TIMEOUT_MS,
+  timeoutMs: number = ARCA_STATUS_TIMEOUT_MS,
 ): Promise<ServerStatus | undefined> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<undefined>((resolve) => {

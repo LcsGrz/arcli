@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { WRITE_RETRY_BUDGET_MS, WRITE_RETRY_PAUSE_MS } from '../../../lib/time/times';
 import { LocalDataError } from '../../../modules/local-data/local-data-error';
-import { MOVED_ATTEMPTS, RETRY_PAUSE_MS, withWriteRetry, WRITE_RETRY_BUDGET_MS } from '../write-retry';
+import { MOVED_ATTEMPTS, withWriteRetry } from '../write-retry';
 
 const locked = () => new LocalDataError('locked', 'tomada por otro proceso');
 
@@ -248,7 +249,7 @@ describe('withWriteRetry: la pausa entre intentos, para que los procesos que esp
       })
       .mockReturnValue('guardado');
 
-    expect(RETRY_PAUSE_MS).toEqual({ max: 300, min: 50 });
+    expect(WRITE_RETRY_PAUSE_MS).toEqual({ max: 300, min: 50 });
     await withWriteRetry(unit, options);
     expect(pause).toHaveBeenCalledWith(ms);
   });
@@ -289,7 +290,7 @@ describe('withWriteRetry: la pausa entre intentos, para que los procesos que esp
       clearInterval(ticking);
     }
 
-    expect(performance.now() - started).toBeGreaterThanOrEqual(RETRY_PAUSE_MS.min - 5);
+    expect(performance.now() - started).toBeGreaterThanOrEqual(WRITE_RETRY_PAUSE_MS.min - 5);
     expect(ticks).toBeGreaterThan(0);
   });
 });
