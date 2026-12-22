@@ -21,6 +21,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 > - `arcli --testing` o `arcli --produccion` sin comando, en una terminal, abre el asistente; antes mostraba la ayuda con exit 1. `arcli completado instalar` con la config rota sale con 0.
 > - Un corte al emitir que ARCLI confirma consultando a ARCA sale con exit 0, el CAE y un aviso en `avisos`; antes era `EMISSION_UNCERTAIN` con exit 1. En un lote, ese comprobante sale en el array y el lote sigue; antes cortaba con `BATCH_EMISSION_ERROR`.
 > - Si ARCA no contesta claro al emitir, el comando puede tardar hasta 30 segundos más: revisá el timeout de tu script.
+> - Repetir una venta que quedó sin confirmar y ya estaba emitida da `EMISSION_UNCERTAIN` con `detalles.cae` (en un lote, `BATCH_EMISSION_ERROR` con `detalles.ventasIguales`) y no emite otra. Repetida de nuevo, sale: mirá `detalles.cae` antes.
 > - `CANCELLED` puede salir como `codigo` de un comprobante solo, o como `codigoCausa` de un lote, sin que nadie lo corte: pasó más de un minuto antes de enviarlo (por ejemplo, la computadora se suspendió). No se emitió y se puede repetir.
 > - `pdf instalar` ya no descarga nada y sale con 0, y los códigos `PDF_PLUGIN_*` ya no salen. En `pdf estado --json` y `pdf instalar --json`, `instalado` siempre es `true` y `navegador` y `origenNavegador`, `null`.
 > - Un logo que no es PNG ni JPG de verdad se rechaza al configurarlo (`INPUT_VALIDATION_ERROR`) y al generar el PDF (`PDF_GENERATION_ERROR`). `config revisar --json` da `ok: false` si el logo no está o no sirve.
@@ -39,6 +40,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### ✨ Agregado
 
 - **Facturas:** si ARCA no contesta claro al emitir, ARCLI consulta el número y, si es tu comprobante, muestra su CAE (#522).
+- **Facturas:** si cargás de nuevo una venta que se cortó y estaba emitida, ARCLI no la manda y muestra su CAE; si es otra, repetila (#534).
+- **Facturas:** si ARCA no contesta antes de mandar un comprobante, lo podés dejar pendiente con sus datos; en scripts, con `--dejar-pendiente` (#531).
+- **Facturas:** `arcli pendientes reintentar` emite lo que quedó pendiente: primero lo consulta en ARCA y pregunta una sola vez antes de mandarlo (#532).
+- **Asistente:** con comprobantes pendientes, un botón arriba del menú dice cuántos hay y deja verlos, emitirlos o descartarlos (#536).
+- **Consultas:** `arcli comprobantes importar` guarda en tu computadora los emitidos que bajás de Mis Comprobantes de ARCA, también los hechos en la web (#538).
+- **Asistente:** importar de ARCA desde Consultas › Mis comprobantes, con los pasos para bajar el CSV y vista previa antes de guardar (#543).
 - **Consultas:** `arcli comprobantes` muestra los comprobantes de un período con su total por moneda, avisa si falta alguno y los exporta a CSV o JSON (#523).
 - **Asistente:** Consultas suma Comprobantes de un período: verlos con sus totales, filtrarlos, exportarlos y traer de ARCA los que faltan (#526).
 - **PDF:** `arcli pdf generar <tipo> <numero>` vuelve a generar el PDF de un comprobante ya emitido, sin emitir nada; también desde Mis comprobantes (#510).
@@ -61,6 +68,16 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **El emisor, con cada comprobante.** Con cada comprobante emitido con CAE, con flags, `--cargar` o el asistente, quedan guardados la razón social, el domicilio, los ingresos brutos, el inicio de actividades y la condición de IVA de tu config de ese momento, y la condición de venta que llevó. Si después te mudás o cambiás la config, lo guardado sigue diciendo lo de entonces. En el asistente, lo que contestás en las preguntas del PDF (la condición de venta, la descripción y los datos del emisor que faltaban) es lo que queda guardado. La base no cambia de versión: la 2.8 la sigue abriendo.
 
 **Consultar después de un corte.** Antes, si se cortaba la conexión después de enviar un comprobante, ARCLI daba `EMISSION_UNCERTAIN` y la consulta quedaba para vos. Ahora consulta ese número en ARCA, con flags, `--cargar` o el asistente: si es el tuyo, sale el resultado de siempre con su CAE, exit 0 y un aviso en `avisos`, y un lote sigue con el próximo. Si lo ocupa otro comprobante o hay que revisarlo, el error lo dice. Si no se puede saber, sale el error de siempre. Suma 30 segundos como máximo y nunca lo envía de nuevo. Para eso, cada comprobante se guarda en esta computadora antes de enviarlo (#519), y `EMISSION_UNCERTAIN` y `BATCH_EMISSION_ERROR` suman `detalles.pendiente`, el id con que quedó guardado. Si no se puede guardar, se emite igual, con un aviso. El detalle está en [docs/input-output.md](docs/input-output.md#emisión-sin-confirmar).
+
+**Una venta repetida después de un corte.** Antes, si se cortaba la conexión al emitir y cargabas la venta de nuevo, podían salir dos facturas. Ahora, antes de mandarla, ARCLI busca en esta computadora una igual sin confirmar (mismo tipo, punto de venta, receptor, total y moneda) y la consulta en ARCA. Si está emitida, no manda nada y guarda ese comprobante. En la terminal y en el asistente pregunta "¿Es otra venta?"; con `--emitir` o `--json` sale `EMISSION_UNCERTAIN` con `detalles.cae`, y en un lote, `BATCH_EMISSION_ERROR` con `detalles.ventasIguales` y sin mandar ninguno. Frena una sola vez: si es otra venta, repetí el comando. Si ARCA no contesta esa consulta, no frena.
+
+**Dejar pendiente lo que no se mandó.** Si ARCA o su login no contestan antes de recibir el comprobante, la terminal y el asistente preguntan si dejarlo pendiente, uno solo o los que faltan de un lote. Queda en esta computadora con sus datos y su fecha, y se ve con `arcli pendientes`. En un script hace falta `--dejar-pendiente`: el código de error y el de salida son los mismos, con el id en `detalles.pendiente` o, con un array, en `detalles.pendientes`, y la `sugerencia` dice cuáles quedaron y cuáles hay que volver a cargar. Si no se pudo guardar, lo dice. No se ofrece con un dato inválido, un problema del certificado, un rechazo o uno sin confirmar.
+
+**Reintentar los pendientes.** Sin ids, `arcli pendientes reintentar` toma todos menos los que hay que revisar. Si ARCA ya no acepta la fecha, pregunta cuál usar (o `--fecha`). Con `--emitir` no pregunta, y sin `--emitir` ni terminal no emite nada. Uno que puede ser la misma venta que otra ya emitida no sale solo: queda para revisar con el CAE de la otra, y se emite con `--es-otra-venta` o se saca con `arcli pendientes descartar`. Si varios pueden ser la que ya salió, quedan todos y decidís por cada uno. `--json` da el resultado, el motivo y el CAE de cada uno, y el código `PENDING_NOT_EMITTED` si queda alguno (exit 1, o 2 si ARCA rechazó alguno).
+
+**Los pendientes en el asistente.** Al abrirlo consulta en ARCA los que quedaron sin confirmar, sin emitir nada: si uno ya estaba emitido, lo guarda y te avisa con su CAE. "Emitir todos" pide una sola confirmación y deja afuera los que hay que revisar, que se resuelven de a uno con "Es otra venta, emitirla" o "Descartarlo".
+
+**Importar los comprobantes de ARCA.** `arcli comprobantes importar <archivo>` lee el CSV de emitidos de Mis Comprobantes, solo en producción. Antes de guardar muestra cuántos son nuevos, cuántos se completan, cuántos ya estaban y cuáles no entran, con su motivo, y pregunta; sin terminal o con `--json` hace falta `--confirmar`. Completa lo que ya tenías sin cambiar ningún dato, se guardan todos o ninguno, e importarlo de nuevo no cambia nada. Un archivo de otro CUIT no se importa. No guarda los de moneda extranjera ni los que chocan con un CAE guardado. El archivo no trae todo: de una E se guarda solo el total, y si importás A o B avisa que el Libro IVA va a pedir su detalle a ARCA, que puede no tenerlo. En el asistente, **+ Importar de ARCA…** hace lo mismo, solo en producción: explica cómo bajar el archivo, deja elegirlo y termina con el comando equivalente.
 
 **Comprobantes de un período.** `arcli comprobantes` lee lo guardado en esta computadora, sin ir a ARCA. El período es `hoy`, `ayer`, `semana`, `mes`, `año`, un día, un mes o un año, o `--desde` y `--hasta`; se combina con el tipo, `--pv` y `--cliente`. Las notas de crédito restan y cada moneda se suma aparte. Si pueden faltar números, dice con qué comando traerlos; en el `--json`, `completo` dice si está todo. `--exportar` escribe un `.csv` para Excel en español o un `.json`, y no pisa uno que ya existe salvo con `--reemplazar`. En el asistente, Consultas › Comprobantes de un período muestra lo mismo, con su comando equivalente, y trae de ARCA los que faltan.
 
@@ -133,6 +150,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### 🐛 Corregido
 
 - **Errores:** si una emisión queda sin confirmar, la sugerencia usa `arcli consultar` con su número y pide comparar receptor y total (#512).
+- **Factura E:** si dos programas emiten a la vez, el CAE del otro ya no se toma como propio: queda sin confirmar (#529).
+- **Datos locales:** en Windows, guardar ya no falla por "solo lectura" si otro programa tiene la base abierta un instante (#541).
+- **Datos locales:** en Windows, varios ARCLI que actualizan la base a la vez ya no fallan al hacer la copia previa (#539).
 - **Factura E:** los apóstrofos, comillas y rayas tipográficos se mandan como los simples, y se avisa qué otras letras ARCA cambiaría por `¿` (#521).
 - **Certificados:** volver a importar el certificado activo ya no pisa el respaldo `.anterior` con el actual (#470).
 - **Certificados:** un certificado que vence mañana dice "vence mañana" en todas las pantallas; antes "Certificados de ARCA" decía "vence hoy" y `config revisar`, "1 días" (#471).
@@ -166,6 +186,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Consultas:** `arcli libro-iva` ya no pide facturas E que están guardadas cuando el último número que dijo ARCA quedó viejo (#523).
 
 <details><summary>Detalle</summary>
+
+**La base en Windows.** Un antivirus, OneDrive u otro ARCLI podían tener agarrado el archivo justo al abrirlo, y Windows lo abría en solo lectura: ahora ARCLI espera un momento y vuelve a intentar. Al actualizar la base, si otro ARCLI estaba borrando una copia con el mismo nombre, la nueva usa el nombre siguiente en vez de dar error.
 
 **Respaldo del certificado anterior.** `arcli certificado importar` movía siempre el certificado activo a `.anterior.crt`, aunque se importara el mismo: el respaldo del que de verdad era el anterior se perdía. Ahora, si el certificado importado es el que ya está activo (aunque cambien los saltos de línea o los espacios), el archivo no se mueve ni se reescribe. Importar uno distinto sigue guardando el activo como `.anterior.crt`.
 
