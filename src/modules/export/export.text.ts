@@ -204,6 +204,7 @@ export function formatExportResultAsText(result: ExportExecutionResult, options:
       summary: formatExportResultSummary(result),
       title: result.voucherKind.displayName,
       warnings: result.warnings ?? [],
+      warningsOnEmission: result.warningsOnEmission,
     },
     options,
   );

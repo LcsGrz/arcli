@@ -6,6 +6,7 @@ import type { Clock } from '../../lib/time/clock';
 import { MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
 import { evaluateFceObligation, type FceObligationGateway, shouldCheckFceObligation } from '../fce/fce-obligation';
 import type { PadronGateway } from '../padron/padron';
+import type { IssuedVoucher } from '../vouchers/voucher-history';
 
 import { conceptCode, documentTypeCode, ivaConditionCode } from './arca-codes';
 import { resolveTaxAmounts, sumTaxAmounts } from './billing.amounts';
@@ -37,7 +38,7 @@ import type {
   BillingRuntime,
 } from './billing.types.internal';
 import { validateDocumentIdentity, validateUncategorizedReceiver } from './billing.validation';
-import { createDryRunResponse, mapBillingResponse } from './billing-response';
+import { confirmedBillingResponse, createDryRunResponse, mapBillingResponse } from './billing-response';
 import { findArcaCurrency, resolveBillingCurrencyCode } from './currency-codes';
 import type { BeforeSending, SaveBeforeSending } from './emission-interruption';
 import { getVoucherKindByShortcut } from './voucher-kind-map';
@@ -76,6 +77,10 @@ function describeReceiver(input: BillingCommandInput): BillingExecutionResult['r
 export interface BillingServiceOptions {
   readonly clock: Clock;
 }
+
+/** Lo que muestra el resultado: la solicitud sin el numero, que va aparte. */
+const withoutNumber = ({ CbteDesde: _from, CbteHasta: _to, ...payload }: VoucherRequest): UnnumberedVoucherRequest =>
+  payload;
 
 export class BillingService {
   private readonly clock: Clock;
@@ -251,17 +256,52 @@ export class BillingService {
       throw new EmissionUncertainError({ ...sent, cause: error });
     }
 
+    return this.issuedResult(options, { payload, response, voucherNumber });
+  }
+
+  /**
+   * El resultado de uno que se mando sin respuesta clara y que ARCA confirmo al consultar su numero: el mismo que habria
+   * dado `emit`, con `notice` entre sus avisos.
+   */
+  public confirmedResult(
+    options: Pick<BillingEmitOptions, 'input' | 'runtime' | 'warnings'>,
+    confirmed: {
+      readonly cae: string;
+      readonly notice: string;
+      readonly request: VoucherRequest;
+      readonly voucher: IssuedVoucher;
+    },
+  ): BillingExecutionResult {
+    const { request } = confirmed;
+    const response = confirmedBillingResponse(confirmed.cae, confirmed.voucher);
+    const result = this.issuedResult(options, {
+      payload: withoutNumber(request),
+      response,
+      voucherNumber: request.CbteDesde,
+    });
+
+    return {
+      ...result,
+      warnings: [...(result.warnings ?? []), confirmed.notice],
+      warningsOnEmission: [confirmed.notice],
+    };
+  }
+
+  private issuedResult(
+    { input, runtime, warnings = [] }: Pick<BillingEmitOptions, 'input' | 'runtime' | 'warnings'>,
+    issued: Required<Pick<BillingExecutionResult, 'payload' | 'response' | 'voucherNumber'>>,
+  ): BillingExecutionResult {
     return {
       dryRun: false,
-      environment: options.runtime.environment,
-      payload,
-      receiver: describeReceiver(options.input),
-      ...(options.input.bankAccount ? { bankAccount: options.input.bankAccount } : {}),
-      ...(options.input.savedClient ? { savedClient: options.input.savedClient } : {}),
-      response,
-      voucherNumber,
-      voucherKind,
-      warnings: options.warnings ?? [],
+      environment: runtime.environment,
+      payload: issued.payload,
+      receiver: describeReceiver(input),
+      ...(input.bankAccount ? { bankAccount: input.bankAccount } : {}),
+      ...(input.savedClient ? { savedClient: input.savedClient } : {}),
+      response: issued.response,
+      voucherNumber: issued.voucherNumber,
+      voucherKind: this.requireVoucherKind(input.shortcut),
+      warnings,
     };
   }
 

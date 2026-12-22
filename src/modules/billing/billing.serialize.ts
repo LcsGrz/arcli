@@ -5,19 +5,14 @@ import { missingCharacterNotices } from '../pdf/missing-characters';
 import { serializePdfOutcome } from '../pdf/pdf.serialize';
 
 import type { BillingExecutionResult } from './billing.types.internal';
+import { describeMissingRawResponse } from './emission-response';
 
 interface BillingSerializeOptions {
   readonly raw?: boolean;
 }
 
 export function formatRawResponse(result: BillingExecutionResult): unknown {
-  if (result.response.raw) {
-    return result.response.raw;
-  }
-
-  return {
-    mensaje: 'Sin emisión real. Usá `--emitir` para obtener una respuesta de ARCA.',
-  };
+  return result.response.raw || describeMissingRawResponse(result);
 }
 
 /** ARCA informa `Code` y `Msg`: se suman `codigo` y `mensaje`, como en el resto del JSON. */

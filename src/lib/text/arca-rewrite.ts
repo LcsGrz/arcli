@@ -30,11 +30,7 @@ export function isArcaRewrite(sent: string, received: string): boolean {
   return sent !== received && arcaRewrite(sent) === received;
 }
 
-/**
- * Si de `received` no quedó ninguna letra ni número, solo `¿`: puede ser cualquier texto del mismo largo.
- *
- * @internal Exportada para comparar los comprobantes pendientes (`matchVoucher`), que todavía no tiene uso.
- */
+/** Si de `received` no quedó ninguna letra ni número, solo `¿`: puede ser cualquier texto del mismo largo. */
 export function isAllLostInArca(received: string): boolean {
   return received.includes(ARCA_LOST_LETTER) && !/[\p{L}\p{N}]/u.test(received);
 }

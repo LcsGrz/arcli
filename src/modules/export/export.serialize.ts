@@ -1,4 +1,5 @@
 import { DEPRECATED_EXPORT_RESPONSE_KEYS } from '../../lib/json/deprecations';
+import { describeMissingRawResponse } from '../billing/emission-response';
 import { serializeSavedClientLink } from '../clients/saved-client';
 import { serializeLocalSave } from '../local-data/local-save.presenter';
 import { missingCharacterNotices } from '../pdf/missing-characters';
@@ -12,7 +13,7 @@ interface ExportSerializeOptions {
 }
 
 export function formatRawResponse(result: ExportExecutionResult): unknown {
-  return result.response.raw ?? { mensaje: 'Sin emisión real. Usá `--emitir` para obtener una respuesta de ARCA.' };
+  return result.response.raw ?? describeMissingRawResponse(result);
 }
 
 /** Lo que WSFEX tiene y wsfe no: destino, incoterm, permisos, items reales y el asociado de las notas. */

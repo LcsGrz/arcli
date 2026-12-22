@@ -365,7 +365,7 @@ Si el archivo contiene un array, ARCLI procesa un lote del mismo comando. **Un a
 **Antes de emitir el primer comprobante, ARCLI valida todos los del lote**: la forma del JSON, las consultas a ARCA que se hacen antes de emitir (IVA receptor desde el padrón, cotización oficial) y las reglas de negocio (IVA receptor por letra, fechas, FCE, montos…).
 
 - Si alguno es inválido o falla su consulta, **no se emite ninguno** y el error `BATCH_VALIDATION_ERROR` lista **todos** los ítems con problemas, con su índice (desde 1), el motivo y los mismos `codigo` y `sugerencia` que daría ese comprobante solo. Con `TRANSIENT_ERROR` no hay nada que corregir en el archivo: esperá y reintentá. Con `UNEXPECTED_ERROR` tampoco, y si es la red alcanza con reintentar; pero si `error` habla del certificado o del login (`cms.cert.untrusted`, `LoginFault`), no reintentes: revisá el certificado. Si el error de ese comprobante solo traería `detalles.codigoCausa` (falló una consulta a ARCA), el ítem trae `codigoCausa` con el mismo valor; puede ser `UNEXPECTED_ERROR`, por ejemplo sin red. Los demás `detalles` no van. Un ítem con el documento del receptor o el punto de venta inválido no consulta a ARCA; los demás sí, para listar todo junto.
-- Si la emisión se corta a mitad del lote (red, ARCA), ARCLI **muestra primero los comprobantes ya procesados** (en texto, con el [resumen del lote](lotes-y-json.md#el-resultado-del-lote-en-texto) arriba), con su PDF si corresponde (según `pdf` o `--exportar-pdf`, igual que en un lote completo; en `--json`, cada uno con su campo `pdf`), y después el error `BATCH_EMISSION_ERROR`, que indica en qué ítem falló y cuáles quedaron sin procesar. **No vuelvas a cargar los ya emitidos** (los que tienen CAE). Si viene `detalles.sinConfirmar`, el que falló puede haberse emitido igual: verificalo con el comando que trae `error` antes de reintentarlo; `detalles.numero` es el número que se le pidió a ARCA. En A, B y C, que ese número figure no alcanza: compará el receptor y el total ([por qué](#emisión-sin-confirmar)). Si no viene, el que falló no se emitió y está en `detalles.sinProcesar`. Después reintentá los de `sinProcesar`. `detalles.codigoCausa` es el `codigo` que daría solo el comprobante que falló, por ejemplo `EMISSION_UNCERTAIN`, `TRANSIENT_ERROR` o `UNEXPECTED_ERROR` (sin red). `sugerencia` dice qué hacer con el lote y es la misma que muestra el panel; la de la causa no se copia. En `error`, tres o más sin procesar salen como rango (`Sin procesar: #3 a #100 (98).`); `detalles.sinProcesar` trae siempre la lista completa.
+- Si la emisión se corta a mitad del lote (red, ARCA), ARCLI **muestra primero los comprobantes ya procesados** (en texto, con el [resumen del lote](lotes-y-json.md#el-resultado-del-lote-en-texto) arriba), con su PDF si corresponde (según `pdf` o `--exportar-pdf`, igual que en un lote completo; en `--json`, cada uno con su campo `pdf`), y después el error `BATCH_EMISSION_ERROR`, que indica en qué ítem falló y cuáles quedaron sin procesar. **No vuelvas a cargar los ya emitidos** (los que tienen CAE). Si viene `detalles.sinConfirmar`, el que falló puede haberse emitido igual: verificalo con el comando que trae `error` antes de reintentarlo; `detalles.numero` es el número que se le pidió a ARCA y `detalles.pendiente`, su id en los pendientes de esta computadora. En A, B y C, que ese número figure no alcanza: compará el receptor y el total ([por qué](#emisión-sin-confirmar)). Si no viene, el que falló no se emitió y está en `detalles.sinProcesar`. Después reintentá los de `sinProcesar`. `detalles.codigoCausa` es el `codigo` que daría solo el comprobante que falló, por ejemplo `EMISSION_UNCERTAIN`, `TRANSIENT_ERROR` o `UNEXPECTED_ERROR` (sin red). `sugerencia` dice qué hacer con el lote y es la misma que muestra el panel; la de la causa no se copia. En `error`, tres o más sin procesar salen como rango (`Sin procesar: #3 a #100 (98).`); `detalles.sinProcesar` trae siempre la lista completa.
 - Si sacaste comprobantes en la [vista del lote](lotes-y-json.md#la-vista-del-lote-en-la-terminal) (solo en la terminal, sin `--json`), no se emiten ni quedan sin procesar: `Procesados: 1 de 2.` cuenta solo los que se iban a emitir, `Sin procesar` y `detalles.sinProcesar` no los traen, y una línea aparte los nombra (`No se emiten porque los sacaste: #2 a #5 (4).`). `detalles.total` sigue siendo el total del archivo.
 - Si lo cortás con `Ctrl+C` (o con `SIGTERM`), sale el mismo error con lo emitido y lo que falta ([detalle](#cortar-mientras-se-emite)).
 
@@ -404,6 +404,7 @@ Si el archivo contiene un array, ARCLI procesa un lote del mismo comando. **Un a
     "sinProcesar": [4],
     "sinConfirmar": 3,
     "numero": 44,
+    "pendiente": "3f0c1f5e-7a52-4c1b-9d55-0b8f4f1f2a10",
     "total": 4,
     "codigoCausa": "EMISSION_UNCERTAIN"
   },
@@ -1499,9 +1500,9 @@ Las formas de `detalles`, por código; los códigos que no están lo traen siemp
 | `ARCA_EXPORT_ERROR`        | `{ errores: [{ codigo, mensaje }] }`                                           |                                                                                                                                                                                                               |
 |                            | `{ errores: [] }`                                                              | WSFEX contestó sin errores, pero sin el último número o el último ID de solicitud                                                                                                                             |
 | `FCE_OBLIGATION_ERROR`     | `{ deprecado, errores: [{ codigo, mensaje }], errors }`                        |                                                                                                                                                                                                               |
-| `EMISSION_UNCERTAIN`       | `{ causa, numero, entorno, puntoVenta, tipoArca }`                             | En la `E`, también `idSolicitud` ([detalle](#emisión-sin-confirmar))                                                                                                                                          |
+| `EMISSION_UNCERTAIN`       | `{ causa, numero, entorno, puntoVenta, tipoArca }`                             | En la `E`, también `idSolicitud`. `pendiente`, si quedó guardado en esta computadora ([detalle](#emisión-sin-confirmar))                                                                                      |
 | `BATCH_VALIDATION_ERROR`   | `{ comprobantes: [{ codigo, error, indice, sugerencia }] }`                    | Cada uno suma `codigoCausa` si falló una consulta ([detalle](#validación-y-errores-del-lote))                                                                                                                 |
-| `BATCH_EMISSION_ERROR`     | `{ procesados, fallo, sinProcesar, total, codigoCausa }`                       | Y `sinConfirmar` y `numero`, si hay que verificar. `codigoCausa` es `CANCELLED` si se cortó con una señal o si uno no se envió por la demora ([detalle](#validación-y-errores-del-lote))                      |
+| `BATCH_EMISSION_ERROR`     | `{ procesados, fallo, sinProcesar, total, codigoCausa }`                       | Y `sinConfirmar`, `numero` y `pendiente`, si hay que verificar. `codigoCausa` es `CANCELLED` si se cortó con una señal o si uno no se envió por la demora ([detalle](#validación-y-errores-del-lote))         |
 | `CERTIFICATE_EXPIRED`      | `{ entorno, vencimiento }` o `null`                                            | `null` en `certificado importar`                                                                                                                                                                              |
 | `PDF_PLUGIN_INSTALL_ERROR` | `{ salida }` o `{}`                                                            | Ya no sale; se saca en la 3.0.0                                                                                                                                                                               |
 | `CLIENT_ALREADY_EXISTS`    | `{ campo }`                                                                    | `documento` o `alias`: el dato que ya tiene otro cliente guardado. `documento` también para uno del exterior que ya está (el mismo país y el mismo ID impositivo o, si no lo tienen los dos, el mismo nombre) |
@@ -1696,18 +1697,37 @@ Si el vencido es el propio de exportación (`exportacion.cert.<entorno>`), el `c
 
 Si falla la llamada que emite en ARCA (red, 120 segundos sin contestar, transacción activa, también si viene en la respuesta como error 502) o de lo que contestó no se puede saber si se emitió, no se sabe si el comprobante quedó autorizado: pudo emitirse y perderse la respuesta. **No reintentes sin verificar**, porque se duplicaría.
 
+Antes de dar este error, ARCLI consulta en ARCA el número que mandó, sin volver a mandar nada:
+
+| Lo que hay en ese número                                                           | Qué sale                                                                                                                                          |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tu comprobante                                                                     | El resultado de siempre, con su CAE y exit code `0`. Un aviso (en `avisos`) dice que se confirmó consultando a ARCA. Un lote sigue con el próximo |
+| Otro comprobante                                                                   | Este error, y `error` dice que el número lo ocupa otro                                                                                            |
+| Uno que puede ser el tuyo, que ARCA no informa como aprobado o que no se pudo leer | Este error, y `error` pide revisarlo                                                                                                              |
+| Nada (se vuelve a mirar a los segundos)                                            | Este error, sin decir que no se emitió: ARCA puede tardar en mostrarlo                                                                            |
+| ARCA no contesta la consulta                                                       | Este error                                                                                                                                        |
+
+La consulta suma, como mucho, 30 segundos, con el login incluido. Un rechazo no se consulta. Con un consumidor final sin identificar, el aviso aclara que una venta igual de otro programa con ese número no se distingue de la tuya: si facturás con otro, revisalo. En una emisión confirmada así, con `--bruto`, `respuesta` trae solo un `mensaje`, porque la de ARCA no llegó; en la `E` tampoco salen las observaciones de ARCA.
+
 También sale si ARCA contesta y no dice si emitió: con un CAE que no se puede leer; sin CAE (también en ceros), sin resultado y sin errores; con un resultado que no es un rechazo y sin CAE; rechazado y con CAE, que se contradice (el CAE va en `detalles.causa`); o sin CAE ni resultado y con errores internos (500, 501 y 502; en la `E`, también 1000) o sin código. `error` y `detalles.causa` dicen qué contestó, por ejemplo `ARCA contestó sin CAE, sin resultado y con errores: 501 Error interno de base de datos`. Cualquier otro error con código, sin CAE ni resultado, es un rechazo, aunque venga junto con uno interno.
 
 Si el CAE se lee, no es este caso: el comprobante se muestra con su CAE aunque ARCA informe también un error (`estado: "observado"`, exit code `0`, con el error en `errores`) o aunque un evento, una observación o el vencimiento vengan con otra forma (`caeVencimiento` es `null` si no es una fecha; un texto suelto en `errores` o `eventos`, o en la `E` uno sin código, sale como `{"codigo": null, "mensaje": "…"}`).
 
-`detalles` trae además `numero` (el que se le pidió a ARCA), `entorno`, `puntoVenta` y `tipoArca` (el código de ARCA del comprobante), para conciliarlo sin leer la `sugerencia`. En A, B y C ese número no queda reservado: si otro programa emitió a la vez, puede figurar con un comprobante suyo. Por eso la `sugerencia` pide comparar el receptor y el total: si son de otro, el tuyo no salió con ese número.
+`detalles` trae además `numero` (el que se le pidió a ARCA), `entorno`, `puntoVenta` y `tipoArca` (el código de ARCA del comprobante), para conciliarlo sin leer la `sugerencia`. `pendiente` es el id con que quedó guardado en los [datos locales](configuration.md#datos-locales); si no se pudo guardar, no está. En A, B y C ese número no queda reservado: si otro programa emitió a la vez, puede figurar con un comprobante suyo. Por eso la `sugerencia` pide comparar el receptor y el total: si son de otro, el tuyo no salió con ese número.
 
 Los pasos previos no cuentan: si falla el login en WSAA (por ejemplo, un certificado no autorizado; uno vencido corta antes, con [`CERTIFICATE_EXPIRED`](#certificado-vencido)) o el pedido del último número, no se envió nada: sale como `ARCA_LAST_VOUCHER_ERROR` si ARCA devolvió errores, o como `UNEXPECTED_ERROR` o `TRANSIENT_ERROR` si falló o no contestó a tiempo la red o WSAA. La excepción es el ticket que vence justo entre esos pasos y la emisión: ese login va en la misma llamada que emite, y si falla o no contesta a tiempo sale `EMISSION_UNCERTAIN`: verificá antes de repetirla.
 
 ```json
 {
   "codigo": "EMISSION_UNCERTAIN",
-  "detalles": { "causa": "socket hang up", "numero": 42, "entorno": "testing", "puntoVenta": 3, "tipoArca": 11 },
+  "detalles": {
+    "causa": "socket hang up",
+    "numero": 42,
+    "entorno": "testing",
+    "pendiente": "3f0c1f5e-7a52-4c1b-9d55-0b8f4f1f2a10",
+    "puntoVenta": 3,
+    "tipoArca": 11
+  },
   "error": "No se pudo confirmar la emisión: socket hang up",
   "sugerencia": "Puede haberse emitido igual. Antes de reintentar, verificá con `arcli consultar fc 42 --pv 3 --testing`. Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión."
 }
@@ -1723,6 +1743,7 @@ En la E el número ya está fijado en la solicitud, y ARCA no autoriza dos compr
     "idSolicitud": 42,
     "numero": 7,
     "entorno": "testing",
+    "pendiente": "3f0c1f5e-7a52-4c1b-9d55-0b8f4f1f2a10",
     "puntoVenta": 3,
     "tipoArca": 19
   },
@@ -1733,15 +1754,15 @@ En la E el número ya está fijado en la solicitud, y ARCA no autoriza dos compr
 
 La verificación va con `consultar` y no con `ultimos`: si después se emitieron más comprobantes que las filas de la lista, el número no aparece y parece no emitido. Solo `VOUCHER_NOT_FOUND` dice que ARCA no lo tiene. Con cualquier otro error (`ARCA_VOUCHER_QUERY_ERROR`, `ARCA_EXPORT_ERROR`, `TRANSIENT_ERROR` o uno de red) todavía no se sabe: repetí la consulta, no la emisión. La excepción es uno que existe y no se pudo leer: `error` lo dice, con su CAE, y ya está emitido.
 
-En un lote, el mismo caso corta el lote sin reintentar y sale como `BATCH_EMISSION_ERROR` con `detalles.sinConfirmar` (el índice que hay que verificar) y `detalles.numero` (el de ese comprobante).
+En un lote, el mismo caso corta el lote sin reintentar y sale como `BATCH_EMISSION_ERROR` con `detalles.sinConfirmar` (el índice que hay que verificar), `detalles.numero` (el de ese comprobante) y `detalles.pendiente`.
 
 ### Cortar mientras se emite
 
 `Ctrl+C` (o `SIGTERM`) con un comprobante ya enviado a ARCA no corta en el momento: se espera la respuesta, para no dejar la emisión sin confirmar. En texto, un aviso en stderr lo dice; con `--json` no hay aviso. La llamada que emite nunca se cancela ni se repite. Si todavía no se envió nada (la vista previa, las preguntas, el login, el primer número, la espera si otro ARCLI tiene tomada la base de pendientes), corta como siempre.
 
-- **Un comprobante:** si ARCA contesta, la salida y el exit code son los de siempre.
+- **Un comprobante:** si ARCA contesta, o si lo confirma la [consulta](#emisión-sin-confirmar) que sigue cuando no contesta claro, la salida y el exit code son los de siempre.
 - **Un lote:** termina el que está en curso y no empieza el siguiente. Muestra los ya procesados y sale con `1` y `BATCH_EMISSION_ERROR`, con `detalles.codigoCausa` en `CANCELLED`: lo de `detalles.sinProcesar` (también una vista previa pendiente) no se emitió y se puede reintentar. Si no quedó ninguno pendiente, la salida y el exit code son los de siempre. En la terminal, los procesados salen seguidos debajo del resumen, sin abrir la vista del resultado.
-- **Segundo `Ctrl+C`:** deja de esperar (a menos de medio segundo del primero cuenta como el mismo, porque `npx` lo reenvía). Un comprobante sale como [`EMISSION_UNCERTAIN`](#emisión-sin-confirmar), con su comando para verificarlo. Un lote, como `BATCH_EMISSION_ERROR`: si el que estaba en curso se había enviado, va en `detalles.sinConfirmar` con su `numero` y `codigoCausa` es `EMISSION_UNCERTAIN`; si no, `CANCELLED`. Los PDF no se generan (`pdf.error`), y después de escribir todo el proceso termina por la señal (`130` con `Ctrl+C` en la mayoría de las shells).
+- **Segundo `Ctrl+C`:** deja de esperar, también la consulta (a menos de medio segundo del primero cuenta como el mismo, porque `npx` lo reenvía). Un comprobante sale como [`EMISSION_UNCERTAIN`](#emisión-sin-confirmar), con su comando para verificarlo. Un lote, como `BATCH_EMISSION_ERROR`: si el que estaba en curso se había enviado, va en `detalles.sinConfirmar` con su `numero` y `codigoCausa` es `EMISSION_UNCERTAIN`; si no, `CANCELLED`. Los PDF no se generan (`pdf.error`), y después de escribir todo el proceso termina por la señal (`130` con `Ctrl+C` en la mayoría de las shells).
 - **Más de 1 minuto sin enviarlo:** si entre guardar el comprobante en esta computadora y enviarlo pasa más de 1 minuto (se suspendió justo ahí), no se envía. Uno solo sale con `1` y `codigo` `CANCELLED`; en un lote, `BATCH_EMISSION_ERROR` con `codigoCausa` `CANCELLED`, `error` con el motivo y el resto en `detalles.sinProcesar`. Se puede repetir.
 
 ```json

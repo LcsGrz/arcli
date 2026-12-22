@@ -496,6 +496,7 @@ describe('lo que se dice de un lote cortado', () => {
       codigoCausa: 'EMISSION_UNCERTAIN',
       fallo: 2,
       numero: 43,
+      pendiente: expect.any(String) as string,
       procesados: 1,
       sinConfirmar: 2,
       sinProcesar: [3],

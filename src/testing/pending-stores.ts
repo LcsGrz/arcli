@@ -34,7 +34,11 @@ export function memoryPendingStore(clock: Clock): PendingStore {
   };
   const readAll = () => [...rows.values()].map((pending) => structuredClone(asRead(pending, clock.now())));
 
+  const decide: PendingStore['record'] = async (ref, event) =>
+    decideEvent(rows.get(ref.id), ref, event, [...rows.values()], clock.now());
+
   return {
+    check: async (ref, event) => (await decide(ref, event)).kind,
     create: async (pending) => save(newPending(pending, randomUUID(), clock.now())),
     async emptyClosed() {
       const now = clock.now();
@@ -46,8 +50,7 @@ export function memoryPendingStore(clock: Clock): PendingStore {
     },
     find: async (id) => readAll().find((pending) => pending.id === id),
     list: async () => readAll().filter(isInQueue).sort(oldestFirst),
-    record: async (ref, event) =>
-      saveIfDone(decideEvent(rows.get(ref.id), ref, event, [...rows.values()], clock.now())),
+    record: async (ref, event) => saveIfDone(await decide(ref, event)),
     take: async (ref, solicitud) => saveIfDone(decideTake(rows.get(ref.id), ref, solicitud, clock.now())),
   };
 }

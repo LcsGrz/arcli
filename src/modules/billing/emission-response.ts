@@ -212,3 +212,12 @@ export function readCaeExpiration(value: unknown): string | null {
 
   return /^20\d{6}$/.test(digits) && addDaysToArcaDate(digits, 0) === digits ? digits : null;
 }
+
+/** Lo que va en `--bruto` si no hay respuesta de ARCA: no se emitio, o se confirmo consultando el numero. */
+export function describeMissingRawResponse({ dryRun }: { readonly dryRun: boolean }): { readonly mensaje: string } {
+  return {
+    mensaje: dryRun
+      ? 'Sin emisión real. Usá `--emitir` para obtener una respuesta de ARCA.'
+      : 'La respuesta de ARCA a la emisión no llegó completa: el CAE sale de consultar el número.',
+  };
+}

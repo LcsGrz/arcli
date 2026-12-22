@@ -1,5 +1,6 @@
 import { AppError } from '../../lib/errors/app-error';
 import { maxSendingDelayText } from '../pending/pending-times';
+import type { RunCancellable } from '../pending/pending-verification';
 
 import type { SentVoucher } from './billing.errors';
 
@@ -10,6 +11,11 @@ import type { SentVoucher } from './billing.errors';
 export interface EmissionInterruption {
   /** Si se resuelve se deja de esperar a ARCA: lo que se envio queda sin confirmar y no se envia nada mas. */
   readonly abandoned?: Promise<unknown>;
+  /**
+   * Con que cortar las consultas que verifican una emision sin respuesta clara. Nunca envuelve la llamada que emite. Sin
+   * esto se las deja de esperar igual, pero siguen hasta su propio plazo.
+   */
+  readonly cancellable?: RunCancellable;
   /**
    * Empieza (`true`) o termina (`false`) el guardado en esta computadora de lo que ARCA ya autorizó (LIBRO-1): para que
    * un aviso de Ctrl+C diga que ARCA ya contestó. No puede fallar: un error se ignora.

@@ -42,7 +42,7 @@ interface PendingError {
 }
 
 /** Lo que ARCA mostró en el número con que se mandó, si no es el nuestro o coincide a medias. */
-interface PendingFindingInput {
+export interface PendingFindingInput {
   readonly cae?: string;
   /** Los campos que no coinciden. */
   readonly diferencias?: readonly string[];
@@ -234,6 +234,8 @@ export interface PendingStore {
    */
   take(ref: PendingRef, solicitud: PendingRequest): Promise<PendingOutcome>;
   record(ref: PendingRef, event: PendingEvent): Promise<PendingOutcome>;
+  /** Lo que contestaría `record` en este momento, sin cambiar nada: después puede contestar otra cosa. */
+  check(ref: PendingRef, event: PendingEvent): Promise<PendingOutcome['kind']>;
   find(id: string): Promise<StoredPending | undefined>;
   /** Los que se ven en la cola: `sin-enviar`, `sin-confirmar` y `a-revisar`, del más viejo al más nuevo. */
   list(): Promise<readonly StoredPending[]>;

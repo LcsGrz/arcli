@@ -110,6 +110,14 @@ async function runBoth(family: Family, ending: Steps, onAsk?: (message: string) 
 
 const text = (chunks: readonly string[]) => stripAnsi(chunks.join(''));
 
+/** El error como sale en `--json`. El id del pendiente es al azar en cada corrida: solo se mira que esté. */
+function withoutPendingId(error: unknown): unknown {
+  const output = serializeCliError(error);
+  const details = output.detalles as Record<string, unknown>;
+
+  return { ...output, detalles: { ...details, pendiente: typeof details.pendiente } };
+}
+
 describe.each(FAMILIES)('$name: la emisión falla', (family) => {
   it.each<[string, () => void, string]>([
     ['se corta la conexión', () => family.emit.mockRejectedValue(new Error('ECONNRESET')), 'ECONNRESET'],
@@ -122,7 +130,7 @@ describe.each(FAMILIES)('$name: la emisión falla', (family) => {
     expect(assistant.requests).toHaveLength(1);
     expect(assistant.requests).toEqual(command.requests);
     expect(serializeCliError(assistant.error)).toMatchObject({ codigo: 'EMISSION_UNCERTAIN' });
-    expect(serializeCliError(assistant.error)).toEqual(serializeCliError(command.error));
+    expect(withoutPendingId(assistant.error)).toEqual(withoutPendingId(command.error));
     expect(JSON.stringify(serializeCliError(assistant.error))).toContain(cause);
     expect([assistant.emitted, command.emitted]).toEqual([[], []]);
     expect([assistant.after, command.after]).toEqual([[], []]);

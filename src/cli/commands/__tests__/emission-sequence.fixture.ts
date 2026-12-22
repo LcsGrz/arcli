@@ -6,10 +6,17 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, vi } from 'vitest';
 
 import type { VoucherShortcut } from '../../../modules/billing/billing.types';
+import type { VoucherRequest } from '../../../modules/billing/voucher-request';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/export/export.kinds';
-import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
+import type { ExportIssuedVoucher, ExportVoucherPayload } from '../../../modules/export/export.types';
+import {
+  exportLookup,
+  isTaken,
+  type LookOptions,
+  wsfeLookup,
+} from '../../../modules/pending/__tests__/number-lookup.fixture';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import { billingAnswer, exportAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, fakeExportGateway } from '../../../testing/arca-gateways';
@@ -76,7 +83,7 @@ type Answer = Error | string;
 /** El paso del PDF que falla; `generar 42`, solo el de ese comprobante. */
 type PdfFailure = 'generar' | `generar ${number}`;
 
-export interface RunOptions {
+export interface RunOptions extends LookOptions {
   readonly answers?: readonly Answer[];
   readonly arca?: readonly ArcaStep[];
   /** Los avisos del certificado por vencer del perfil (`certificateNotices`). */
@@ -91,6 +98,8 @@ export interface RunOptions {
   /** Si el receptor está obligado a recibir FCE (con `verificarFce`). Por defecto, no. */
   readonly fceObligated?: boolean;
   readonly json?: boolean;
+  /** Lo que contesta la consulta del número después de una `incierta` o `ilegible`. Por defecto, tampoco responde. */
+  readonly looks?: LookOptions['looks'];
   /** Corre (y se espera) cuando ARCA ya recibió la llamada y todavía no contestó: para interrumpir en ese momento. */
   readonly onArcaCall?: (method: string, args: readonly unknown[]) => Promise<void> | void;
   /** En cada evento, apenas pasa: para mirar el estado del proceso en ese momento. */
@@ -298,20 +307,33 @@ function billingGateways(
   issued: Partial<IssuedVoucher> = {},
   distinctCaes = false,
   fceObligated = false,
+  looks: LookOptions = {},
 ): BillingCommandGateways {
   let position = 0;
   let next = 42;
+  /** La que se mandó y ARCA no contestó claro: se puede consultar su número. */
+  let unconfirmed: VoucherRequest | undefined;
+  const lookUp = wsfeLookup(
+    looks,
+    () => unconfirmed!,
+    (number) => ({ CodAutorizacion: caeFor(number, distinctCaes), FchVto: '20261130' }),
+  );
 
   return {
     billing: watched(
       fakeBillingGateway({
-        createVoucher: async () => {
+        createVoucher: async (request) => {
           const step = steps[position] ?? 'A';
+          const number = next;
 
           position += 1;
 
+          if (step === 'incierta' || step === 'ilegible') {
+            unconfirmed = request;
+            next += isTaken(looks.looks) ? 1 : 0;
+          }
+
           const result = answerStep(step, 'FeDetResp');
-          const number = next;
 
           next += result === 'A' ? 1 : 0;
 
@@ -334,19 +356,31 @@ function billingGateways(
     ),
     fce: watched({ getObligation: async () => ({ minimumAmount: 1, obligated: fceObligated }) }) as never,
     fceRegistry: watched({ getVoucherState: async () => 'Rechazado' as const }),
-    history: watched({ getLastNumber: async () => 12, getVoucher: async () => ({ ...ISSUED, ...issued }) }),
+    history: watched({
+      getLastNumber: async () => 12,
+      getVoucher: async (...query) =>
+        unconfirmed?.CbteDesde === query[0] ? lookUp(...query) : { ...ISSUED, ...issued },
+    }),
     padron: watched({
       getTaxpayer: async () => ({ address: null, ivaCondition: 'responsable-inscripto', name: null }) as never,
     }),
   };
 }
 
-export function exportGateway(steps: readonly ArcaStep[] = []): ExportGateway {
+export function exportGateway(steps: readonly ArcaStep[] = [], looks: LookOptions = {}): ExportGateway {
   const step = steps[0] ?? 'A';
+  let sentPayload: ExportVoucherPayload | undefined;
+  const lookUp = exportLookup(
+    looks,
+    () => sentPayload!,
+    (number) => ({ Cae: caeFor(number), Fch_venc_Cae: '20261130' }),
+  );
 
   return watched(
     fakeExportGateway({
       authorize: async (payload) => {
+        sentPayload = payload;
+
         const result = answerStep(step, 'FEXResultAuth');
 
         return exportAnswer({
@@ -376,7 +410,7 @@ export function exportGateway(steps: readonly ArcaStep[] = []): ExportGateway {
 
         return 41;
       },
-      getVoucher: async () => ISSUED_EXPORT,
+      getVoucher: async (query) => (sentPayload?.Cbte_nro === query.number ? lookUp(query) : ISSUED_EXPORT),
     }),
   );
 }
@@ -522,7 +556,7 @@ export async function runBilling(
         {},
         {
           createGateways: () =>
-            billingGateways(options.arca ?? [], options.issued, options.distinctCaes, options.fceObligated),
+            billingGateways(options.arca ?? [], options.issued, options.distinctCaes, options.fceObligated, options),
           resolveRuntime: () => emissionRuntime(options),
         },
       ),
@@ -552,7 +586,10 @@ export async function runExport(
         { voucherKind },
         options.defaultDependencies
           ? undefined
-          : { createGateway: () => exportGateway(options.arca), resolveRuntime: () => emissionRuntime(options) },
+          : {
+              createGateway: () => exportGateway(options.arca, options),
+              resolveRuntime: () => emissionRuntime(options),
+            },
       ),
     options,
   );
