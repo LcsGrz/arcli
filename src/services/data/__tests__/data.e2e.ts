@@ -58,13 +58,20 @@ afterEach(async () => {
   }
 });
 
-function start(args: readonly (number | string)[], barrier?: string): Child {
+/**
+ * Los procesos no esperan al disco (`ARCLI_TEST_WITHOUT_FLUSH`): en Windows, el CI a veces se queda unos 30 s en una
+ * sola escritura, y el test cortaba por tiempo o el guardado salía `locked`. Lo que se prueba acá, los bloqueos entre
+ * procesos y lo que queda si uno muere, no depende de eso: lo escrito lo tiene el sistema, no el proceso. Sincronizar
+ * protege de un corte de luz, que ningún test arma.
+ */
+function start(args: readonly (number | string)[], barrier?: string, withoutFlush = true): Child {
   const child = spawn(process.execPath, [CHILD, ...args.map(String)], {
     env: {
       ...process.env,
       ARCLI_CONFIG_DIR: temporaryDataDirectory('arcli-e2e-datos-config-'),
       ARCLI_TEST_BARRIER: barrier ?? '',
       ARCLI_TEST_DIST: DIST,
+      ARCLI_TEST_WITHOUT_FLUSH: withoutFlush ? '1' : '',
       FORCE_COLOR: '0',
       NO_UPDATE_NOTIFIER: '1',
     },
@@ -214,7 +221,7 @@ describe('datos locales con procesos reales (ARQ-12 PR 4a)', () => {
     }
   });
 
-  // Lo que el proceso llegó a decir que guardó está, aunque lo maten enseguida (synchronous=FULL).
+  // Lo que el proceso llegó a decir que guardó está, aunque lo maten enseguida.
   it('un proceso que guarda sin parar y muere no pierde lo que avisó', async () => {
     const { dataDirectory, file } = await baseWith(1);
     const writer = start(['confirmador', dataDirectory, 100]);
@@ -317,14 +324,15 @@ describe('datos locales con procesos reales (ARQ-12 PR 4a)', () => {
 
   // Node 22 avisa "SQLite is an experimental feature" al cargarlo: se oculta ese y solo ese. 24 y 26 no avisan.
   it('guardar no escribe nada en stderr, en ningún Node', async () => {
-    const child = start(['guardar', temporaryDataDirectory('arcli-e2e-datos-'), 1, 1]);
+    // Tal cual lo corre el CLI: para no esperar al disco hay que cargar SQLite antes, y ahí se perdería el aviso.
+    const child = start(['guardar', temporaryDataDirectory('arcli-e2e-datos-'), 1, 1], undefined, false);
 
     expect(await result(child)).toMatchObject({ errors: [], outcomes: { saved: 1 } });
     expect(child.output.stderr).toBe('');
   });
 
   it('los demás avisos siguen saliendo: otro experimental, uno de "SQLite" de otro tipo y uno común', async () => {
-    const child = start(['avisos', temporaryDataDirectory('arcli-e2e-datos-')]);
+    const child = start(['avisos', temporaryDataDirectory('arcli-e2e-datos-')], undefined, false);
 
     await child.closed;
 
