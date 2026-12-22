@@ -135,6 +135,12 @@ const SAME_ACCEPTANCE: readonly AcceptanceRow[] = [
     rule: 'cotización (E)',
     value: 1200.1234567,
   },
+  {
+    dato: 'una cotización 1 en una E en dólares',
+    hoy: { asistente: REJECTS, flag: REJECTS, json: REJECTS },
+    rule: 'cotización (E)',
+    value: 1,
+  },
 ];
 
 describe('un valor vale o no vale en todas las entradas', () => {
@@ -156,12 +162,6 @@ const DIFFERENT_ACCEPTANCE: readonly AcceptanceRow[] = [
     hoy: { asistente: ACCEPTS, flag: REJECTS, json: REJECTS },
     rule: 'monto: el de cada alícuota (A, B)',
     value: 10_000_000_000_000,
-  },
-  {
-    dato: 'una cotización 1 en una E en dólares',
-    hoy: { asistente: REJECTS, flag: ACCEPTS, json: ACCEPTS },
-    rule: 'cotización (E)',
-    value: 1,
   },
   {
     dato: 'un punto de venta mayor a 99998',

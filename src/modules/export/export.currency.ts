@@ -1,6 +1,7 @@
 import { addDaysToArcaDate, formatArcaDateAsArgentineDate, minArcaDate } from '../../lib/dates/arca-date';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { assertRules } from '../../lib/rules/rules';
+import { isForeignCurrency } from '../billing/billing.currency';
 import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../billing/currency-codes';
 
 import type { ExportRule } from './export.rule-types';
@@ -14,7 +15,12 @@ import {
 } from './export.types';
 
 /** ARCA no acepta cotizaciones en pesos distintas de 1. */
-const LOCAL_EXCHANGE_RATE = 1;
+export const LOCAL_EXCHANGE_RATE = 1;
+
+/** Si la E va en moneda extranjera: sin moneda, en dolares. */
+export function isForeignExportCurrency(currencyCode: string | undefined): boolean {
+  return isForeignCurrency({ currencyCode: currencyCode?.trim() || DEFAULT_EXPORT_CURRENCY_CODE });
+}
 
 /**
  * La cotizacion escrita (`--cotizacion-moneda`): en pesos, 1; en moneda extranjera, mayor a 0 (errores 1600 y 1602,

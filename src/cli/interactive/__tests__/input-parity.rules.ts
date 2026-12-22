@@ -269,6 +269,7 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
         json: (_typed, value) => json('fe', { ...JSON_FE_GOODS, cotizacionMoneda: value }),
       },
       rows: [
+        { motivo: 'no puede ser 1', value: 1 },
         { motivo: SIX_DECIMALS, value: 1200.1234567 },
         { motivo: MORE_THAN_ZERO, value: 0 },
         {
