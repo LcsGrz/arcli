@@ -51,6 +51,18 @@ export const FE = [
   ...['fe', '--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212'],
   ...['--item', 'Consultoría|1|1500', '--moneda', 'DOL', '--cotizacion-moneda', '1450'],
 ] as const;
+/** Una nota de crédito C de $ 1.000, que en los totales va aparte. */
+export const NCC = [
+  'ncc',
+  '-m',
+  '1000',
+  '--cs',
+  '--cfinal',
+  '--periodo-desde',
+  '01/11/2026',
+  '--periodo-hasta',
+  '15/11/2026',
+] as const;
 /** Una por servicio de ARCA. */
 export const SERVICES = [
   { args: FC, name: 'fc' },
@@ -312,8 +324,11 @@ export function useRetryCommand(): void {
   usePendingCommands({ emits: true });
 
   beforeEach(() => {
+    // En el asistente son las de verdad (src/cli/interactive/__tests__/pending-menu.fixture.ts).
     for (const prompt of [askText, askTextStep, chooseOne, chooseStep, confirm]) {
-      vi.mocked(prompt).mockReset();
+      if (vi.isMockFunction(prompt)) {
+        vi.mocked(prompt).mockReset();
+      }
     }
 
     ledger = arca().useLedger(() => formatDateAsArcaDate(new Date()));

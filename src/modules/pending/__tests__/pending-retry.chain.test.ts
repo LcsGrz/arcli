@@ -329,3 +329,66 @@ it('de tres cargas de la misma venta, dos en duda: cada una espera a la que sigu
 
   expect(authorizedNumbers()).toEqual([NEXT]);
 });
+
+/** Lo que hace el asistente al abrir: solo consulta. */
+describe.each(SERVICES)('$name: solo verificando', (sale) => {
+  it('uno retenido no se consulta, no sale y sigue para que lo decida la persona', async () => {
+    const p = await unsent(sale);
+
+    advance(1000);
+    await emitThird(sale);
+    advance(1000);
+    expect(outcomeOf(await retryOne(p))).toBe('sin-emitir: dudoso');
+
+    const [held, before] = [rowOf(p.id), authorizedNumbers()];
+    const result = await retryOne(p, { verifyOnly: true });
+
+    expect(outcomeOf(result)).toBe('sin-emitir: dudoso');
+    expect(result).not.toHaveProperty('close');
+    expect(rowOf(p.id)).toEqual(held);
+    expect(authorizedNumbers()).toEqual(before);
+  });
+
+  it.each([
+    ['sin enviar', unsent],
+    ['sin confirmar, con su número libre', (one: Sale) => unconfirmed(one, {}, APART)],
+  ])('uno %s que ya se cargó de nuevo no sale ni se cierra, y al emitirlo queda retenido', async (_state, makeP) => {
+    const p = await makeP(sale);
+
+    advance(1000);
+    await emitThird(sale, p);
+    advance(1000);
+
+    const { estado } = rowOf(p.id);
+    const before = authorizedNumbers();
+
+    expect(outcomeOf(await retryOne(p, { verifyOnly: true }))).toBe('sin-emitir: cancelado');
+    expect(rowOf(p.id).estado).toBe(estado);
+    expect(outcomeOf(await retryOne(p))).toBe('sin-emitir: dudoso');
+    expect(authorizedNumbers()).toEqual(before);
+  });
+
+  it('si la que se cargó después resultó emitida y todavía no se dijo, el viejo la espera; dicha, queda retenido', async () => {
+    const p = await unsent(sale);
+
+    advance(1000);
+
+    const later = await unconfirmed(sale);
+
+    await deliver(later);
+    advance(1000);
+
+    const verified = await retryOne(later, { verifyOnly: true });
+
+    expect(outcomeOf(verified)).toBe('ya-emitido');
+    expect(outcomeOf(await retryOne(p))).toBe('sin-emitir: otro-sin-confirmar');
+
+    if (verified.kind === 'ya-emitido') {
+      await verified.close?.();
+    }
+
+    expect(rowOf(later.id).estado).toBe('emitido');
+    expect(outcomeOf(await retryOne(p))).toBe('sin-emitir: dudoso');
+    expect(authorizedNumbers()).toEqual([NEXT]);
+  });
+});

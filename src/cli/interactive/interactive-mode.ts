@@ -5,7 +5,7 @@ import { listMissingSetupKeys, resolveActiveEnvironment } from '../../modules/in
 import { CONFIG_MENU_NEW_OPTIONS } from '../../modules/interactive/new-options';
 import type { SalesPointsCache } from '../../modules/interactive/sales-points';
 import type { UpdateCheckResult } from '../../modules/update-check/update-check.service';
-import { colorize, noticePanel, renderLogo, writeTerminalOutput, writeTerminalRaw } from '../../ui';
+import { colorize, noticePanel, renderLogo, uiSymbol, writeTerminalOutput, writeTerminalRaw } from '../../ui';
 import { withConfigService } from '../config-service';
 import { CANCELLED, CANCELLED_NOTICE } from '../emission-texts';
 import { ResentSignalError } from '../interruption';
@@ -24,6 +24,8 @@ import { liveListFits } from './live-list';
 import { markIfNew } from './new-mark';
 import { runNoteFlow } from './note.flow';
 import { finishPageSaves, showUndeliveredPageSaves } from './page-saves';
+import { runPendingsFlow } from './pending.flow';
+import { createPendingWatch, type PendingWatch } from './pending-watch';
 import { createAssistantSalesPoints } from './point-of-sale';
 import { type Choice, chooseOne, confirm, fitPageSize, isPromptCancellation, type LiveChoices } from './prompts';
 import { runQueriesMenu } from './queries.flow';
@@ -42,9 +44,13 @@ type MenuOption =
   | 'factura'
   | 'nota-credito'
   | 'nota-debito'
+  | 'pendientes'
   | 'recibo'
   | 'repetir'
   | 'salir';
+
+/** El menú se vuelve a dibujar: cambió algo de los pendientes, o llegó la versión nueva con su botón en pantalla. */
+const REDRAW = 'redibujar';
 
 /**
  * Las opciones que pueden emitir: cancelar ahi dice que no se emitio nada. En las demas, solo "Cancelado.". Desde
@@ -84,7 +90,7 @@ async function resolveSession(
 
 /** Devuelve si la opcion corrio: sin una sesion, no. */
 async function runOption(
-  option: Exclude<MenuOption, 'actualizar' | 'clientes' | 'config' | 'salir'>,
+  option: Exclude<MenuOption, 'actualizar' | 'clientes' | 'config' | 'pendientes' | 'salir'>,
   options: GlobalCliOptions,
   salesPoints: SalesPointsCache,
   /** "Estado de ARCA" en Consultas ya mostro como esta ARCA. */
@@ -111,6 +117,23 @@ function updateChoice(update: UpdateCheckResult) {
   const name = `Actualizar a la versión ${update.latestVersion}`;
 
   return { name: colorize(name, 'highlight'), short: name, value: 'actualizar' as const };
+}
+
+/** El botón de los comprobantes pendientes, arriba del menú junto al de actualizar. */
+function pendingChoices(watch: PendingWatch): Array<Choice<MenuOption> | Separator> {
+  const button = watch.button();
+
+  if (!button) {
+    return [];
+  }
+
+  const { count, verifying } = button;
+  const short = `${count} ${count === 1 ? 'comprobante pendiente' : 'comprobantes pendientes'}`;
+  const name = verifying
+    ? `${short} ${uiSymbol('separator')} Verificando en ARCA si se emitió${uiSymbol('ellipsis')}`
+    : short;
+
+  return [{ name: colorize(name, 'highlight'), short, value: 'pendientes' }, new Separator(' ')];
 }
 
 /** Un turno, para que lo que no espera nada (`NO_UPDATE_NOTIFIER`) ya se sepa antes de dibujar. */
@@ -229,6 +252,7 @@ export async function runInteractiveMode(options: GlobalCliOptions = {}): Promis
     null,
   );
   const headers: StatusHeader[] = [];
+  const watch = createPendingWatch(options);
   const openHeader = (margin?: string): StatusHeader => {
     const header = openStatusHeader(options, margin);
 
@@ -238,11 +262,14 @@ export async function runInteractiveMode(options: GlobalCliOptions = {}): Promis
   };
 
   try {
-    await runAssistant(options, updateQuery, openHeader);
+    await runAssistant(options, updateQuery, openHeader, watch);
   } catch (error) {
     // Con la segunda señal no se escribe nada más. Con otro error, primero el error (lo escribe quien llama, apenas
     // esto rechaza) y después la espera de lo que sigue guardándose, que igual deja el proceso vivo hasta terminar.
     if (!(error instanceof ResentSignalError)) {
+      // Lo que resultó emitido y no se dijo, se dice antes del error.
+      await watch.close();
+      await watch.flush();
       void finishPageSaves();
     }
 
@@ -250,6 +277,7 @@ export async function runInteractiveMode(options: GlobalCliOptions = {}): Promis
   } finally {
     // Sin esto, una consulta colgada deja el proceso vivo hasta que vence su plazo.
     updateQuery.cancel();
+    void watch.close();
     headers.forEach((header) => header.cancel());
   }
 }
@@ -258,6 +286,7 @@ async function runAssistant(
   options: GlobalCliOptions,
   updateQuery: BackgroundQuery<null | UpdateCheckResult>,
   openHeader: (margin?: string) => StatusHeader,
+  watch: PendingWatch,
 ): Promise<void> {
   // Dos lineas en blanco entre el logo y la barra. Debajo, una linea en blanco fija: al responder el menu, @inquirer
   // saca las lineas de su prefijo y sin esta la respuesta quedaria pegada a la barra (ver `compactTop` en el menu).
@@ -301,9 +330,17 @@ async function runAssistant(
   await nextTurn();
 
   const choices = menuChoices();
-  // La primera vez, si no entra lo que falta, se espera a npm como a ARCA: despues, recien en el proximo menu.
-  const waitsForUpdate = !liveListFits(choices, header.possibleTexts());
-  let headerIsLive = await prepareHeader(header, choices);
+  // Cuenta los pendientes y empieza a verificar los que están sin confirmar, sin esperarlo.
+  const menu = async () => {
+    await watch.refresh();
+
+    return [...pendingChoices(watch), ...choices];
+  };
+  const first = await menu();
+  // La primera vez, si no entra lo que falta, se espera a npm como a ARCA: despues, recien en el proximo menu. Con el
+  // botón de los pendientes no hace falta: el menú se dibuja de nuevo cuando contesta.
+  const waitsForUpdate = first.length === choices.length && !liveListFits(choices, header.possibleTexts());
+  let headerIsLive = await prepareHeader(header, first);
 
   if (waitsForUpdate) {
     await updateQuery.settled;
@@ -330,41 +367,87 @@ async function runAssistant(
       }
     }
 
-    headerIsLive = await prepareHeader(header, choices);
+    headerIsLive = await prepareHeader(header, await menu());
   }
 
-  for (;;) {
-    let option: MenuOption;
+  // La marcada del menú, si se está volviendo a dibujar.
+  let marked: MenuOption | undefined;
 
+  for (;;) {
     // Lo de "Cargar más" que terminó de guardarse con su lista ya cerrada, si algo pasó con la base.
     showUndeliveredPageSaves();
 
+    if (watch.hasNews()) {
+      if (headerIsLive && !header.settled()) {
+        writeTerminalRaw(topBlock(header.settle()));
+      }
+
+      await watch.flush();
+      menuUnderHeader = false;
+    }
+
     // La que ya se sabe es una opcion mas; la que llega despues aparece con el menu abierto, si entra.
     const update = updateQuery.value() ?? undefined;
-    const updateIsLive = updateQuery.value() === undefined && liveListFits(choices, header.possibleTexts());
+    const pending = pendingChoices(watch);
+    const updateMayArrive = updateQuery.value() === undefined;
+    // Con el botón de los pendientes abajo, la versión nueva no entra como opción viva: el menú se dibuja de nuevo.
+    const updateIsLive = updateMayArrive && pending.length === 0 && liveListFits(choices, header.possibleTexts());
+    const shown = [
+      ...(update ? [updateChoice(update), ...(pending.length > 0 ? [] : [new Separator(' ')])] : []),
+      ...pending,
+      ...choices,
+    ];
+    const redraw = new AbortController();
+    const stops = [
+      watch.subscribe(() => redraw.abort()),
+      updateMayArrive && pending.length > 0
+        ? updateQuery.subscribe(() => {
+            if (updateQuery.value()) {
+              redraw.abort();
+            }
+          })
+        : undefined,
+    ];
+    const live = headerIsLive || updateIsLive ? liveMenu(header, updateIsLive ? updateQuery : undefined) : undefined;
+    // La marcada no se mueve al volver a dibujarlo.
+    let current = marked ?? shown.find((item): item is Choice<MenuOption> => 'value' in item)?.value;
+    let chosen: MenuOption | typeof REDRAW;
 
     try {
-      option = await chooseOne<MenuOption>(
-        '¿Qué querés hacer?',
-        [...(update ? [updateChoice(update), new Separator(' ')] : []), ...choices],
-        undefined,
-        {
-          compactTop: menuUnderHeader,
-          escapeLabel: 'salir',
-          escapeValue: 'salir',
-          live: headerIsLive || updateIsLive ? liveMenu(header, updateIsLive ? updateQuery : undefined) : undefined,
-          // Entero, con la versión nueva arriba (llega o no con el menú abierto), si entra en la terminal.
-          pageSize: fitPageSize(choices.length + UPDATE_ROWS, { back: false }),
+      chosen = await chooseOne<MenuOption | typeof REDRAW>('¿Qué querés hacer?', shown, marked, {
+        compactTop: menuUnderHeader,
+        escapeLabel: 'salir',
+        escapeValue: 'salir',
+        interrupt: { signal: redraw.signal, value: REDRAW },
+        // Un Enter apretado mientras se redibuja elige lo que estaba marcado, si sigue ahí.
+        keepTyped: marked !== undefined && shown.some((item) => 'value' in item && item.value === marked),
+        // Si se cierra para dibujarlo de nuevo, la barra sigue arriba de la pregunta que viene.
+        live: live && { ...live, settleTop: () => (redraw.signal.aborted ? '' : live.settleTop()) },
+        onChange: ({ value }) => {
+          current = value as MenuOption | undefined;
         },
-      );
-      menuUnderHeader = false;
+        // Entero, con la versión nueva arriba (llega o no con el menú abierto), si entra en la terminal.
+        pageSize: fitPageSize(choices.length + pending.length + UPDATE_ROWS, { back: false }),
+      });
     } catch (error) {
       if (isPromptCancellation(error)) {
         break;
       }
 
       throw error;
+    } finally {
+      stops.forEach((stop) => stop?.());
     }
+
+    if (chosen === REDRAW) {
+      marked = current;
+      continue;
+    }
+
+    const option: MenuOption = chosen;
+
+    marked = undefined;
+    menuUnderHeader = false;
 
     if (option === 'salir') {
       break;
@@ -375,12 +458,16 @@ async function runAssistant(
         const chosen = updateQuery.value();
 
         if (chosen && (await runUpdateFlow(chosen))) {
+          await watch.close();
+          await watch.flush();
           await finishPageSaves();
 
           return;
         }
       } else if (option === 'config') {
         await runAndReopenHeader(() => runConfigMenu(options));
+      } else if (option === 'pendientes') {
+        await runPendingsFlow(options, watch);
       } else if (option === 'clientes') {
         // La agenda es local: no pide el certificado hasta emitir o consultar el padrón (revisión de #367).
         await runClientsMenu(options, salesPoints);
@@ -401,9 +488,12 @@ async function runAssistant(
       }
     }
 
-    headerIsLive = await prepareHeader(header, choices);
+    headerIsLive = await prepareHeader(header, await menu());
   }
 
+  // Lo que resultó emitido y todavía no se dijo. No espera las consultas: se cortan.
+  await watch.close();
+  await watch.flush();
   // Lo de "Cargar más" que sigue guardándose: se espera y se avisa antes de la despedida.
   await finishPageSaves();
   writeTerminalOutput(colorize(`¡Hasta la próxima! Guías y ayuda: ${DOCS_SITE_URL}`, 'muted'));

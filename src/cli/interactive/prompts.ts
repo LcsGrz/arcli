@@ -134,11 +134,30 @@ export async function chooseOne<T>(
     readonly filter?: boolean;
     /** Teclas propias de la lista, como "c copiar el comando" (`ListSelectKey`). */
     readonly keys?: readonly ListSelectKey[];
+    /** Cierra la lista desde afuera para volver a dibujarla (con `escapeValue`): devuelve `value`. */
+    readonly interrupt?: { readonly signal: AbortSignal; readonly value: T };
+    /**
+     * Al volver a dibujarla: lo que se escribió mientras tanto vale para esta. Sin esto, @inquirer descarta lo que llega
+     * antes de que la pregunta esté en pantalla.
+     */
+    readonly keepTyped?: boolean;
     readonly live?: LiveChoices<T>;
+    /** La marcada despues de cada flecha, para volver a dibujarla en la misma. */
+    readonly onChange?: (state: ListSelectState<T>) => void;
     readonly pageSize?: number;
   } = {},
 ): Promise<T> {
-  const { back, compactTop = false, escapeLabel = 'volver', escapeValue, filter, keys, live } = options;
+  const {
+    back,
+    compactTop = false,
+    escapeLabel = 'volver',
+    escapeValue,
+    filter,
+    interrupt,
+    keepTyped,
+    keys,
+    live,
+  } = options;
   const prefix = compactTop ? COMPACT_PROMPT_PREFIX : PROMPT_PREFIX;
   const config = {
     back,
@@ -148,6 +167,7 @@ export async function chooseOne<T>(
     keys,
     live,
     message,
+    onChange: options.onChange,
     pageSize: options.pageSize ?? MIN_PAGE_SIZE,
     theme:
       escapeValue === undefined
@@ -162,7 +182,19 @@ export async function chooseOne<T>(
   const result = await runStepPrompt(
     async (context) => {
       try {
-        return await listSelect<T, T>(config, context);
+        const answer = listSelect<T, T>(config, context);
+
+        if (keepTyped) {
+          // @inquirer dibuja en el próximo `setImmediate` y tira lo que se lee antes: la entrada espera hasta después.
+          process.stdin.pause();
+          setImmediate(() => {
+            if (!context.signal.aborted) {
+              process.stdin.resume();
+            }
+          });
+        }
+
+        return await answer;
       } finally {
         if (live) {
           writeTerminalRaw(topBlock(live.settleTop()));
@@ -173,7 +205,12 @@ export async function chooseOne<T>(
       answer: back && answer === back.value ? back.label : choiceName([...liveChoice(live), ...choices], answer),
       message,
     }),
+    interrupt?.signal,
   );
+
+  if (!('answer' in result) && interrupt?.signal.aborted) {
+    return interrupt.value;
+  }
 
   return 'answer' in result && result.answer !== BACK ? result.answer : escapeValue;
 }

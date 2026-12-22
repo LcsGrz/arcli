@@ -108,6 +108,11 @@ export interface DiscardOptions
     Required<Pick<LookUpOptions, 'exportHistory' | 'history'>> {
   /** `stop`: cortó la pregunta. Sin esto (`--confirmar`) no pregunta, y uno que recién ahora es dudoso no se descarta. */
   readonly ask?: (question: DiscardQuestion) => Promise<'no' | 'stop' | 'yes'>;
+  /**
+   * Envuelve toda la consulta del número, con la espera entre las dos: una sola espera para quien la muestra. `abandoned`
+   * resuelto, se deja de consultar.
+   */
+  readonly consulting?: <T>(consult: (abandoned?: Promise<unknown>) => Promise<T>) => Promise<T>;
   readonly clock: Clock;
   /** El de toda la corrida. */
   readonly recorder: LocalRecorder;
@@ -145,7 +150,8 @@ async function discardSent(pending: StoredPending, options: DiscardOptions): Pro
   // Antes de consultar: lo que ARCA vio libre pudo ser bastante antes de que llegue su respuesta.
   const askedAt = clock.now();
   const sending = createPendingRecorder(store, { clock }).track(pending);
-  const look = await lookUp(pending, sending, options);
+  const { consulting = (consult) => consult() } = options;
+  const look = await consulting((abandoned) => lookUp(pending, sending, { ...options, abandoned }));
 
   switch (look.kind) {
     case 'issued':

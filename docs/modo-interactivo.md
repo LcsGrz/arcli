@@ -34,7 +34,7 @@ El modo interactivo no agrega comandos de emisión ni cambia flags, claves de co
 9. **Configuración**
 10. **Salir**
 
-Si hay una versión nueva de ARCLI, el menú suma arriba de todo **Actualizar a la versión X.Y.Z** (ver [Actualizar](#actualizar)).
+Si hay una versión nueva de ARCLI, el menú suma arriba de todo **Actualizar a la versión X.Y.Z** (ver [Actualizar](#actualizar)). Si quedaron comprobantes sin emitir o sin confirmar, suma **N comprobantes pendientes** (ver [Comprobantes pendientes](#comprobantes-pendientes)).
 
 **Opciones nuevas.** Lo que se sumó en las últimas versiones lleva `(nuevo)` al final, en color: Cargar un archivo, Emitir recibo (y adentro los recibos A y B), Clientes (y adentro Agregar desde tus comprobantes), Consultas y sus consultas nuevas (Comprobantes de un período, Libro IVA, Constatar un comprobante recibido y Categorías del monotributo), Certificados de ARCA, Acceso directo en el escritorio y Datos locales en Configuración, y, al elegir sobre qué comprobante va una nota, los tipos con opciones nuevas y esas opciones adentro (las notas sobre otras notas, las de exportación E y los recibos A y B). Configuración también lo lleva mientras tenga alguna opción nueva adentro. La marca se va sola dos versiones menores después de la que trajo la opción.
 
@@ -72,6 +72,21 @@ Al abrir el asistente se consulta npm por una versión nueva (no aparece con `CI
 
 Con el asistente, el aviso de nueva versión no se repite al salir. En los comandos con flags aparece al final, sin esperar a npm: si todavía no contestó, la consulta se cancela y la hace el próximo comando.
 
+## Comprobantes pendientes
+
+El botón está arriba del menú solo si hay alguno en el entorno activo, y se cuentan de nuevo cada vez que volvés.
+
+**Al abrir el asistente** se consultan en ARCA los que quedaron sin confirmar, sin emitir nada y sin demorar el menú (el botón dice "Verificando en ARCA si se emitió…"). Se hace una vez por entorno en la sesión. **Si alguno ya estaba emitido,** se guarda en esta computadora y lo ves arriba del menú con su tipo, número, receptor, total y CAE: no lo vuelvas a cargar. Con otra pregunta abierta, el aviso espera a que vuelvas al menú. Sigue en la cola hasta que se escribe el aviso: si ARCLI se cierra antes, la próxima vez se vuelve a consultar y lo ves entonces. Si ARCA no contesta, queda como estaba. Si la base de pendientes está dañada, el asistente lo avisa una vez.
+
+**Adentro** está la lista, con el receptor, la fecha, el total y qué pasó con cada uno, y una línea si hay pendientes en el otro entorno. Podés:
+
+- **Emitir todos.** Los que hay que revisar quedan afuera y te lo dice.
+- **Elegir uno** para ver el detalle y emitirlo o descartarlo. Uno que ARCA puede tener ya emitido muestra lo que hay en su número y ofrece **Es otra venta, emitirla** o descartarlo. Lo mismo si después de cargarlo emitiste una venta igual: no sale, muestra el número y el CAE de la otra y lo decidís ahí. Si había varios iguales, la emitida puede ser cualquiera: es otra venta solo si no es ninguno. Si la que cargaste después quedó sin confirmar, primero resolvé esa.
+
+Antes de emitir se consulta cada uno, se pregunta una fecha si ARCA ya no acepta la que tenía y hay **una sola confirmación** para todos, que arranca en "Volver". Si mientras tanto cambiaste el entorno o el CUIT desde otra terminal, no se manda nada y volvés a la lista. Si al verificarlo uno pasa a estar para revisar, tampoco se manda: lo ves así en la lista. Al terminar ves cuántos se emitieron y, de cada uno, su CAE o por qué no. Son los mismos pasos que [`arcli pendientes`](cli-reference.md#comprobantes-pendientes) con `reintentar` y `descartar`, pero `emitir true` en la config no saltea la confirmación.
+
+`Esc` y `Ctrl+C` vuelven sin emitir. Con un comprobante ya enviado, `Ctrl+C` espera la respuesta de ARCA y no manda los que siguen; con otro `Ctrl+C`, ARCLI se cierra sin esperarla. Al cortar o al salir, un pedido de ingreso a ARCA que esté en curso no se corta: termina por detrás y guarda su ticket.
+
 ## Emitir factura
 
 **Punto de venta.** Factura, recibo, factura E, notas, repetir y consultar usan el punto de venta de la config sin preguntar. Si la config no tiene uno, lo piden después de elegir el comprobante, de la lista de ARCA: los habilitados de A, B y C (`3   CAE - RECE`) o, en la `E` y sus notas, los de exportación; en Mis comprobantes, todos, también los bloqueados y los de baja, para buscar comprobantes viejos. Para otro número, escribilo y elegí **Usar lo escrito**. Si ARCA no tiene puntos para mostrar, se escribe el número; si no se pudo traer la lista (sin certificado, sin red o con ARCA caído), una línea lo dice antes. La lista se consulta una vez mientras dura el asistente (de nuevo al volver de Configuración), y si falló, se vuelve a consultar la próxima vez. Esc vuelve al comprobante, y Esc en la primera pregunta de la `E` o de su nota vuelve a la lista, con el elegido marcado. El comando equivalente lleva el punto de venta con `--pv`. Después de emitir con CAE una factura, recibo o nota A, B, C o FCE, el asistente pregunta "¿Guardamos el punto de venta 3 en la configuración?", para no elegirlo cada vez. Después de una `E` no lo pregunta: la config tiene un solo punto de venta, y guardar el de exportación haría que A, B y C salgan por ese.
@@ -92,7 +107,7 @@ Después, **una sola pregunta con todos los opcionales** (ver abajo). Enter sin 
 
 Después muestra la vista previa (la misma de `--previsualizar`), el comando equivalente (salvo con `asistente.comandoEquivalente` en no) y pregunta si emitir, con los mismos botones que los comandos con flags: **Sí, emitir ahora**, **Sí, emitir y generar el PDF** (ver [PDF](#pdf)) o **No, dejar sin emitir**, más **No, editar datos**, que cambia solo los datos que marques y vuelve a la vista previa ([Editar datos antes de emitir](#volver-cancelar-y-salir)). En **producción** pregunta una sola vez, como el CLI con flags, y la pregunta lo dice: `¿Emitimos la factura C en PRODUCCIÓN?`. Al confirmar se emite lo que mostró la vista previa, con las mismas fechas aunque ya sea otro día; si ARCA ya no acepta la fecha, la rechaza y no se emite. Esc en "¿Emitimos…?" no es "no": vuelve a la última pregunta con todo lo respondido ([Volver desde la confirmación](#volver-cancelar-y-salir)).
 
-**Si ARCA no contesta antes de mandarlo,** después del error pregunta **¿Lo dejamos pendiente?**: con "Sí" queda guardado en esta computadora con sus datos ([pendientes](cli-reference.md#dejar-pendiente-lo-que-no-se-llegó-a-mandar)) y volvés al menú. Cuando ARCA conteste lo emitís con el comando `arcli pendientes reintentar`. En "Cargar un archivo" pregunta una vez por los que faltan.
+**Si ARCA no contesta antes de mandarlo,** después del error pregunta **¿Lo dejamos pendiente?**: con "Sí" queda guardado en esta computadora con sus datos ([pendientes](cli-reference.md#dejar-pendiente-lo-que-no-se-llegó-a-mandar)) y volvés al menú. Cuando ARCA conteste lo emitís desde [Comprobantes pendientes](#comprobantes-pendientes) o con `arcli pendientes reintentar`. En "Cargar un archivo" pregunta una vez por los que faltan.
 
 **Si una venta igual ya está emitida,** no se manda nada. Pasa cuando una emisión quedó sin confirmar y la cargás de nuevo: al confirmar, ARCLI consulta esa en ARCA y, si salió, muestra su número y su CAE y pregunta **¿Es otra venta?**. Con "No, ya está emitida" (la marcada; también Esc y Ctrl+C) volvés al menú; con "Sí, emitir otra" se emite. En "Cargar un archivo" pregunta una vez por todas ([detalle](input-output.md#una-venta-igual-que-ya-está-emitida)).
 
@@ -517,7 +532,6 @@ Si la agenda no se puede leer (dañada, tomada por otro ARCLI), lo avisa con có
 
 - La factura E desde un archivo: sigue siendo `arcli fe --cargar` con su JSON.
 - Revisar sin emitir: sigue siendo `--revisar`; en el asistente, la vista previa ya valida cada comprobante antes de preguntar.
-- Los comprobantes pendientes se ven, se reintentan y se descartan solo con comandos: [`arcli pendientes`](cli-reference.md#comprobantes-pendientes).
 - Monedas que ARCA publica solo con un código numérico (`002`, dólar libre, y `049`, oro): van con `--moneda` en el CLI.
 
 ## Ver también
