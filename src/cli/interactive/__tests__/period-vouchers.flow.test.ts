@@ -533,11 +533,16 @@ describe('exportar', () => {
     expect(existsSync(file)).toBe(true);
 
     const written = readFileSync(file, 'utf8');
-    const args = equivalentArgs(screen.out);
 
-    expect(args).toEqual(['--periodo', 'mes', '--exportar', file]);
+    // En Windows la carpeta temporal puede llevar `~`, que va entre comillas.
+    expect(equivalentArgs(screen.out)).toEqual([
+      '--periodo',
+      'mes',
+      '--exportar',
+      quoteShellArgument(file, process.platform),
+    ]);
 
-    await command(...args, '--reemplazar');
+    await command('--periodo', 'mes', '--exportar', file, '--reemplazar');
 
     expect(readFileSync(file, 'utf8')).toBe(written);
   });
@@ -1044,10 +1049,13 @@ describe('la pantalla', () => {
     expect(equivalentArgs(screen.out)).toEqual(['--periodo', 'mes']);
   });
 
-  it.each([
+  const platforms = [
     ['linux', `'o'\\''brien y hnos'`, `mis exportados de 'Lucas'`],
     ['win32', `'o''brien y hnos'`, `mis exportados de 'Lucas'`],
-  ] as const)(
+  ] as const;
+
+  // Una ruta de Windows leída como en Linux pierde sus barras: ahí ese caso no existe.
+  it.each(platforms.filter(([platform]) => platform === 'win32' || process.platform !== 'win32'))(
     'en %s, el alias y la carpeta con espacios y comillas van entre comillas',
     async (platform, alias, dir) => {
       await seed([
