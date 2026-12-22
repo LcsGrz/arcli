@@ -1,0 +1,78 @@
+páginas: 1
+1 | ORIGINAL
+1 | Razón social:
+1 | Taller Ñandú S.R.L.
+1 | Domicilio:
+1 | Av. Corrientes 1234, piso 5, CABA
+1 | FACTURA B
+1 | Nro.:00003-00000231
+1 | Fecha: 08/11/2026
+1 | B
+1 | COD.6
+1 | Condición frente al IVA: 
+1 | IVA Responsable Inscripto
+1 | CUIT:  
+1 | 30-71111111-7
+1 | Ingresos Brutos:  
+1 | 901-123456-7
+1 | Fecha de Inicio de Actividades:  
+1 | 15/03/2018
+1 | Apellido y nombre / Razón Social: 
+1 | José Pérez
+1 | Domicilio: 
+1 | Mitre 450, Rosario
+1 | DNI: 
+1 | 30111222    
+1 | Condición frente al IVA: 
+1 | Consumidor Final
+1 | Cond. Venta: 
+1 | Contado
+1 | Cantidad
+1 | Producto / Servicio
+1 | Precio unit
+1 | %Bonif.
+1 | EUR Bonif.
+1 | Subtotal
+1 | 1 unidad
+1 | Reparación de heladera
+1 | EUR 12.100,00
+1 | 0%
+1 | EUR 0,00
+1 | EUR 12.100,00
+1 | Otros Tributos
+1 | Descripción
+1 | Detalle
+1 | Alíc. %
+1 | Importe
+1 | Per./Ret. de Impuesto 
+1 | a las Ganancias
+1 | EUR 0,00
+1 | Per./Ret. de IVA
+1 | EUR 0,00
+1 | Per./Ret. Ingresos 
+1 | Brutos
+1 | EUR 0,00
+1 | Impuestos Internos
+1 | EUR 0,00
+1 | Impuestos Municipales
+1 | EUR 0,00
+1 | Importe Otros Tributos: EUR
+1 | EUR 0,00
+1 | Moneda: EUROS
+1 | Subtotal:
+1 | EUR 12.100,00
+1 | Importe Otros Tributos:
+1 | EUR 0,00
+1 | Importe Total:
+1 | EUR 12.100,00
+1 | Son EUROS (EUR) DOCE MIL CIEN CON 00/100
+1 | El total de este comprobante expresado en moneda de curso legal - Pesos Argentinos - considerándose un tipo de cambio consignado de 1700,000 asciende 
+1 | a: 
+1 | $ 20.570.000,00
+1 | ARCA
+1 | AGENCIA DE RECAUDACIÓN
+1 | Y CONTROL ADUANERO
+1 | Comprobante Autorizado
+1 | Esta Administración Federal no se responsabiliza por los datos ingresados en el detalle de la operación.
+1 | CAE N°: 86451064378488    Fecha de Vto. de CAE: 18/11/2026
+1 | Pág. 1/1

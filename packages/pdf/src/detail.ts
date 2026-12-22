@@ -1,5 +1,16 @@
-import { type Align, BOLD, type Ctx, FONT, PX, useFont, writeSegments } from './context.js';
-import { amountToWords, currencyIso, currencyName, formatDecimal, formatMoney } from './format.js';
+import {
+  type Align,
+  BOLD,
+  type Ctx,
+  FONT,
+  type FontRole,
+  line,
+  PX,
+  useFont,
+  wrapLines,
+  writeSegments,
+} from './context.js';
+import { amountToWords, currencyIso, currencyName, currencySymbol, formatDecimal, formatMoney } from './format.js';
 import type { PdfThemeTexts } from './theme.js';
 import type { InvoicePdfData, InvoicePdfItem } from './types.js';
 
@@ -17,7 +28,7 @@ function bonusAmount(item: InvoicePdfItem): number {
 
 /** Las columnas del detalle de cada letra, como en la plantilla de `@arcasdk/pdf` 0.2.x. */
 function columnsFor(data: InvoicePdfData, texts: PdfThemeTexts['columns']): readonly Column[] {
-  const money = (value: number) => formatMoney(value, data.moneda);
+  const money = (value: number) => formatMoney(value, data);
   const quantity: Column = {
     align: 'left',
     label: texts.quantity,
@@ -26,7 +37,13 @@ function columnsFor(data: InvoicePdfData, texts: PdfThemeTexts['columns']): read
   };
   const bonus = (percent: number, amount: number): Column[] => [
     { align: 'right', label: texts.bonusPercent, value: (item) => `${item.bonificacion ?? 0}%`, width: percent },
-    { align: 'right', label: texts.bonusAmount, value: (item) => money(bonusAmount(item)), width: amount },
+    // "$ Bonif.": el "$" es el de la moneda del comprobante.
+    {
+      align: 'right',
+      label: texts.bonusAmount.replace('$', () => currencySymbol(data)),
+      value: (item) => money(bonusAmount(item)),
+      width: amount,
+    },
   ];
 
   switch (data.cbteLetra) {
@@ -46,7 +63,7 @@ function columnsFor(data: InvoicePdfData, texts: PdfThemeTexts['columns']): read
       ];
     case 'E': {
       // Como la E de ARCA: cantidad y precio sin símbolo y con 6 decimales; el total del ítem, en la moneda.
-      const iso = currencyIso(data.moneda);
+      const iso = currencyIso(data);
 
       return [
         {
@@ -55,7 +72,6 @@ function columnsFor(data: InvoicePdfData, texts: PdfThemeTexts['columns']): read
           value: (item, index) => (item.codigo ?? String(index + 1)).padStart(4, '0'),
           width: 0.07,
         },
-        // La unidad va en su columna: PDFKit 0.21 mide mal una celda con saltos de línea y la corta.
         { align: 'left', label: texts.description, value: (item) => item.descripcion, width: 0.33 },
         { align: 'right', label: texts.quantity, value: (item) => formatDecimal(item.cantidad, 6), width: 0.12 },
         { align: 'left', label: texts.unit, value: (item) => item.unidadMedida, width: 0.1 },
@@ -87,43 +103,103 @@ function columnsFor(data: InvoicePdfData, texts: PdfThemeTexts['columns']): read
   }
 }
 
+/** Los renglones de texto de cada celda de una fila. */
+type RowLines = readonly (readonly string[])[];
+
 /**
- * La tabla del detalle. PDFKit la corta entre renglones cuando no entra y repite el encabezado arriba de la página
- * nueva. No se puede medir sin dibujar: va en el flujo, nunca en modo `dry`.
+ * La tabla del detalle. No usa `doc.table` de PDFKit porque corta con "…" lo que no entra en una página. Una fila que
+ * no entra en lo que queda pasa entera a la página siguiente; si es más alta que una página, sigue en las que hagan
+ * falta. El encabezado se repite en cada una. No se puede medir sin dibujar: nunca va en modo `dry`.
  */
 export function drawItems(ctx: Ctx, data: InvoicePdfData, y: number): number {
   const { doc, page, theme } = ctx;
   const size = theme.sizes.table;
+  const step = size * theme.lineHeight;
+  const pad = { x: 4 * PX, y: 5 * PX };
   const columns = columnsFor(data, theme.texts.columns);
-  const padding = { bottom: 5 * PX, left: 4 * PX, right: 4 * PX, top: 5 * PX };
-  const lineGap = size * theme.lineHeight - useFont(ctx, FONT).fontSize(size).currentLineHeight(true);
+  const widths = columns.map((column) => column.width * page.inner);
+  const xs = widths.map((_, index) => page.left + widths.slice(0, index).reduce((sum, width) => sum + width, 0));
+  const wrapRow = (texts: readonly string[], font: FontRole): RowLines =>
+    texts.map((text, index) => wrapLines(ctx, text, { font, size, width: (widths[index] ?? 0) - 2 * pad.x }));
+  const lineCount = (row: RowLines) => Math.max(...row.map((lines) => lines.length));
+  const rowHeight = (row: RowLines) => lineCount(row) * step + 2 * pad.y;
 
-  doc.table({
-    columnStyles: columns.map((column) => ({ align: { x: column.align, y: 'top' }, width: column.width * page.inner })),
-    data: [
-      columns.map((column) => column.label),
-      ...data.items.map((item, index) => columns.map((column) => column.value(item, index))),
-    ],
-    defaultStyle: {
-      font: { size, src: theme.fonts.regular },
-      padding,
-      textColor: theme.colors.text,
-      textOptions: { lineGap },
-    },
-    headerRows: 1,
-    position: { x: page.left, y },
-    rowStyles: (row: number) =>
-      row === 0
-        ? {
-            backgroundColor: theme.colors.tableHeader,
-            border: theme.lines.border,
-            borderColor: theme.colors.border,
-            font: { size, src: theme.fonts.bold },
-          }
-        : { border: [0, 0, theme.lines.rowDivider, 0], borderColor: theme.colors.rowDivider },
+  const drawCell = (lines: readonly string[], index: number, top: number, font: FontRole) => {
+    const x = (xs[index] ?? 0) + pad.x;
+    const width = (widths[index] ?? 0) - 2 * pad.x;
+
+    useFont(ctx, font).fontSize(size).fillColor(theme.colors.text);
+    lines.forEach((text, lineIndex) => {
+      const left = columns[index]?.align === 'right' ? x + width - doc.widthOfString(text) : x;
+
+      doc.text(text, left, top + pad.y + lineIndex * step, { lineBreak: false });
+    });
+  };
+
+  const header = wrapRow(
+    columns.map((column) => column.label),
+    BOLD,
+  );
+  const headerHeight = rowHeight(header);
+  let cursor = y;
+
+  const drawTableHeader = () => {
+    header.forEach((lines, index) => {
+      const cell = [xs[index] ?? 0, cursor, widths[index] ?? 0, headerHeight] as const;
+
+      doc.rect(...cell).fill(theme.colors.tableHeader);
+      doc
+        .lineWidth(theme.lines.border)
+        .strokeColor(theme.colors.border)
+        .rect(...cell)
+        .stroke();
+      drawCell(lines, index, cursor, BOLD);
+    });
+    cursor += headerHeight;
+  };
+  const nextPage = () => {
+    doc.addPage();
+    cursor = page.top;
+    drawTableHeader();
+  };
+
+  if (cursor + headerHeight + step + 2 * pad.y > page.bottom) {
+    doc.addPage();
+    cursor = page.top;
+  }
+
+  drawTableHeader();
+
+  data.items.forEach((item, itemIndex) => {
+    let row = wrapRow(
+      columns.map((column) => column.value(item, itemIndex)),
+      FONT,
+    );
+
+    while (cursor + rowHeight(row) > page.bottom) {
+      const fresh = cursor === page.top + headerHeight;
+      const tallerThanPage = page.top + headerHeight + rowHeight(row) > page.bottom;
+      const fits = Math.floor((page.bottom - cursor - 2 * pad.y) / step);
+
+      if (!fresh && (!tallerThanPage || fits < 1)) {
+        nextPage();
+        continue;
+      }
+
+      // Al menos un renglón por página, para que siempre avance.
+      const count = Math.max(1, Math.min(fits, lineCount(row) - 1));
+
+      row.forEach((lines, index) => drawCell(lines.slice(0, count), index, cursor, FONT));
+      row = row.map((lines) => lines.slice(count));
+      nextPage();
+    }
+
+    row.forEach((lines, index) => drawCell(lines, index, cursor, FONT));
+    cursor += rowHeight(row);
+    line(ctx, page.left, cursor, page.right, cursor, theme.lines.rowDivider, theme.colors.rowDivider);
   });
 
-  return doc.y + 4 * PX;
+  return cursor + 4 * PX;
 }
 
 /**
@@ -136,7 +212,7 @@ export function drawReceipt(ctx: Ctx, data: InvoicePdfData, y: number): number {
   const x = page.left + 8 * PX;
   const width = page.inner - 16 * PX;
   const style = { size: theme.sizes.receiver, width };
-  const amount = `${currencyName(data.moneda)} ${amountToWords(data.importeTotal)} (${formatMoney(data.importeTotal, data.moneda)})`;
+  const amount = `${currencyName(data)} ${amountToWords(data.importeTotal)} (${formatMoney(data.importeTotal, data)})`;
   let cursor = y + 4 * PX;
 
   cursor += writeSegments(

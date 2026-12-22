@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { amountToWords, formatMoney } from '../format.js';
-import { buildArcaQrUrl } from '../index.js';
+import { buildArcaQrUrl, generateInvoicePdf } from '../index.js';
 import { qrMatrix } from '../qr.js';
-import type { InvoicePdfData } from '../types.js';
+import type { InvoicePdfData, InvoicePdfItem, InvoicePdfOptions } from '../types.js';
 
-import { generateAndRecord, pageCount } from './recorder.js';
+import { FAMILIES } from './fixtures.js';
+import { drawnQr, MISSING_GLYPH, type PdfText, readPdf, squash } from './read-pdf.js';
 
 /** Generar un PDF tarda décimas de segundo; con la máquina cargada, más. */
 const PDF_TIMEOUT = 30_000;
@@ -39,6 +40,39 @@ const FACTURA_C: InvoicePdfData = {
     documentoTipo: 'CUIT',
     razonSocial: 'ACME SA',
   },
+};
+
+async function generate(data: InvoicePdfData, options?: InvoicePdfOptions) {
+  return readPdf(await generateInvoicePdf(data, options));
+}
+
+function allText(texts: readonly PdfText[]): string {
+  return texts.map((entry) => entry.text).join('\n');
+}
+
+/** Los pares de textos de la misma página que se pisan. */
+function overlaps(texts: readonly PdfText[]): string[] {
+  return texts.flatMap((a, index) =>
+    texts
+      .slice(index + 1)
+      .filter(
+        (b) =>
+          a.page === b.page &&
+          Math.abs(a.y - b.y) < Math.min(a.size, b.size) * 0.7 &&
+          a.x + a.width > b.x + 0.5 &&
+          b.x + b.width > a.x + 0.5,
+      )
+      .map((b) => `${a.text} / ${b.text}`),
+  );
+}
+
+const ITEM: InvoicePdfItem = {
+  cantidad: 1,
+  codigo: 'SRV1',
+  descripcion: 'Servicio',
+  precioUnitario: 4000,
+  subtotal: 4000,
+  unidadMedida: 'unidad',
 };
 
 function qrJson(url: string): Record<string, unknown> {
@@ -103,24 +137,31 @@ describe('textos', () => {
 
   it('formatea los importes con punto de miles y coma decimal', () => {
     expect(formatMoney(1234567.891)).toBe('$ 1.234.567,89');
-    expect(formatMoney(10, 'DOL')).toBe('US$ 10,00');
+    expect(formatMoney(10, { moneda: 'DOL' })).toBe('US$ 10,00');
   });
 });
 
 describe('generateInvoicePdf', () => {
   it(
-    'dibuja una factura C de una página',
+    'dibuja una factura C de una página, con el QR de sus datos en cada copia',
     async () => {
-      const { pdf } = await generateAndRecord(FACTURA_C);
+      const buffer = await generateInvoicePdf(FACTURA_C, { copies: ['ORIGINAL', 'DUPLICADO'] });
+      const pdf = readPdf(buffer);
+      const json =
+        '{"ver":1,"fecha":"2026-11-08","cuit":20111111112,"ptoVta":3,"tipoCmp":11,"nroCmp":118,"importe":15000,' +
+        '"moneda":"PES","ctz":1,"tipoDocRec":80,"nroDocRec":30711111117,"tipoCodAut":"E","codAut":86451064378488}';
+      const expected = qrMatrix(`https://www.afip.gob.ar/fe/qr/?p=${Buffer.from(json).toString('base64')}`);
 
-      expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
-      expect(pageCount(pdf)).toBe(1);
+      expect(buffer.subarray(0, 5).toString()).toBe('%PDF-');
+      expect(pdf.pages).toBe(2);
+      expect(drawnQr(pdf, 1)).toEqual(expected);
+      expect(drawnQr(pdf, 2)).toEqual(expected);
     },
     PDF_TIMEOUT,
   );
 
   it(
-    'corta un detalle largo en varias páginas y repite las copias',
+    'corta un detalle largo en varias páginas, sin perder ni repetir ítems, y repite las copias',
     async () => {
       const items = Array.from({ length: 40 }, (_, index) => ({
         cantidad: 1,
@@ -130,16 +171,21 @@ describe('generateInvoicePdf', () => {
         unidadMedida: 'unidad',
       }));
       const data = { ...FACTURA_C, importeNetoGravado: 4000, importeTotal: 4000, items };
-      const single = await generateAndRecord(data);
-      const copies = await generateAndRecord(data, { copies: ['ORIGINAL', 'DUPLICADO'] });
-      const pages = pageCount(single.pdf);
+      const single = await generate(data);
+      const copies = await generate(data, { copies: ['ORIGINAL', 'DUPLICADO'] });
+      const { pages } = single;
       const lastPage = single.texts.filter((entry) => entry.page === pages).map((entry) => entry.text);
 
       expect(pages).toBeGreaterThan(1);
-      expect(pageCount(copies.pdf)).toBe(pages * 2);
+      expect(copies.pages).toBe(pages * 2);
+      expect([...allText(single.texts).matchAll(/Ítem (\d+)/g)].map(([, number]) => Number(number))).toEqual(
+        items.map((_, index) => index + 1),
+      );
+      expect(overlaps(single.texts)).toEqual([]);
       // Totales, CAE y QR juntos en la última página, con el encabezado de la tabla repetido arriba.
       expect(lastPage).toEqual(expect.arrayContaining(['Importe Total:', 'Cantidad', `Pág. ${pages}/${pages}`]));
       expect(lastPage.some((text) => text.startsWith('CAE N°: 86451064378488'))).toBe(true);
+      expect(drawnQr(single, pages)).toEqual(qrMatrix(buildArcaQrUrl(data)));
     },
     PDF_TIMEOUT,
   );
@@ -147,20 +193,248 @@ describe('generateInvoicePdf', () => {
   it(
     'un tema cambia lo visual, pero lo obligatorio de ARCA sigue en negro',
     async () => {
-      const { texts } = await generateAndRecord(FACTURA_C, {
-        theme: { colors: { text: '#ffffff' }, texts: { totals: { total: 'TOTAL:' } } },
+      const { texts } = await generate(FACTURA_C, {
+        theme: { colors: { text: '#0000ff' }, texts: { totals: { total: 'TOTAL:' } } },
       });
-      const colorOf = (predicate: (text: string) => boolean) => texts.find((entry) => predicate(entry.text))?.color;
+      const colorOf = (start: string) => texts.find((entry) => entry.text.startsWith(start))?.color;
 
-      expect(colorOf((text) => text === 'TOTAL:')).toBe('#ffffff');
-      expect(colorOf((text) => text === 'C')).toBe('#000000');
-      expect(colorOf((text) => text === 'COD.11')).toBe('#000000');
-      expect(colorOf((text) => text.startsWith('CAE N°'))).toBe('#000000');
+      expect(colorOf('TOTAL:')).toBe('0 0 1');
+      expect(texts.find((entry) => entry.text === 'C')?.color).toBe('0 0 0');
+      expect(colorOf('COD.11')).toBe('0 0 0');
+      expect(colorOf('CAE N°')).toBe('0 0 0');
     },
     PDF_TIMEOUT,
   );
 
   it('rechaza las letras que no conoce', async () => {
-    await expect(generateAndRecord({ ...FACTURA_C, cbteLetra: 'M', cbteTipo: 51 })).rejects.toThrow(/letra M/);
+    await expect(generate({ ...FACTURA_C, cbteLetra: 'M', cbteTipo: 51 })).rejects.toThrow(/letra M/);
   });
+});
+
+describe('moneda extranjera', () => {
+  /** El único "$" que puede salir: el del total convertido a pesos. */
+  const pesos = (texts: readonly PdfText[]) =>
+    texts.map((entry) => entry.text).filter((text) => /(?<!US)\$/.test(text));
+
+  it.each([
+    ['A', FAMILIES['factura-a']],
+    ['B', { ...FAMILIES['factura-b'], observaciones: undefined }],
+    ['C', FAMILIES['factura-c']],
+    ['recibo C', FAMILIES['recibo-c']],
+    ['E', { ...FAMILIES['factura-e'], divisa: undefined }],
+  ])(
+    'la %s en euros dice EUR en cada importe, nunca "$" ni el 060',
+    async (_, data) => {
+      const { texts } = await generate({ ...data, cotizacion: undefined, moneda: '060' });
+      const text = allText(texts);
+
+      expect(pesos(texts)).toEqual([]);
+      expect(text).not.toContain('060');
+      expect(text).toMatch(/EUR \d/);
+
+      if (data.cbteLetra !== 'E') {
+        expect(text).toContain('Moneda: EUROS');
+        expect(text).toContain('Son EUROS (EUR) ');
+      }
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'con cotización, el total convertido es lo único en pesos',
+    async () => {
+      const { texts } = await generate({ ...FAMILIES['factura-c'], cotizacion: 1700, moneda: '060' });
+
+      expect(pesos(texts)).toEqual([expect.stringMatching(/^(a: )?\$ 25\.500\.000,00$/)]);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it('el 002 es dólar', () => {
+    expect(formatMoney(10, { moneda: '002' })).toBe('US$ 10,00');
+  });
+
+  it('una que el paquete no conoce sale con el código ISO y el nombre que mandan', () => {
+    expect(formatMoney(10, { moneda: '009', monedaIso: 'CHF' })).toBe('CHF 10,00');
+  });
+
+  it('sin el código ISO sale el que vino, sin "$"', () => {
+    expect(formatMoney(10, { moneda: 'XYZ' })).toBe('XYZ 10,00');
+  });
+
+  it('los pesos son pesos aunque el código ISO diga otra cosa', () => {
+    expect(formatMoney(10, { moneda: 'PES', monedaIso: 'EUR' })).toBe('$ 10,00');
+  });
+});
+
+describe('textos largos en el detalle', () => {
+  const FACTURA_E = FAMILIES['factura-e'];
+  const words = Array.from({ length: 600 }, (_, index) => `palabra${index + 1}`).join(' ');
+
+  /** Lo que quedó impreso en la columna de la descripción, sin el encabezado, y lo de las demás columnas. */
+  async function detail(descripcion: string) {
+    const pdf = await generate({ ...FACTURA_E, items: [{ ...ITEM, descripcion }] });
+    const header = pdf.texts.find((entry) => entry.text === 'Descripción');
+    const column = pdf.texts.filter((entry) => entry.x === header?.x && entry.text !== 'Descripción');
+
+    return { column: column.map((entry) => entry.text), pdf };
+  }
+
+  it(
+    'una descripción más alta que una página sigue en las siguientes, entera y con los importes una sola vez',
+    async () => {
+      const { column, pdf } = await detail(words);
+      const count = (text: string) => pdf.texts.filter((entry) => entry.text === text).length;
+
+      expect(squash(column.join(''))).toBe(squash(words));
+      expect(pdf.pages).toBe(3);
+      expect(count('Descripción')).toBe(3);
+      expect([count('SRV1'), count('4000,000000'), count('US$ 4.000,00')]).toEqual([1, 1, 1]);
+      expect(overlaps(pdf.texts)).toEqual([]);
+      // Nada invade el pie de página.
+      expect(pdf.texts.filter((entry) => entry.y > 791 && !entry.text.startsWith('Pág.'))).toEqual([]);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it.each([
+    [
+      'párrafos',
+      'Primer párrafo del servicio.\n\nSegundo párrafo, más largo, que ocupa más de un renglón.\r\nTercero.',
+    ],
+    ['guiones y barras', `${'desarrollo/mantenimiento-preventivo/correctivo '.repeat(12)}fin`],
+    ['una palabra larguísima', `Código ${'ABCDEFGHIJ0123456789'.repeat(30)} fin`],
+    ['4.000 caracteres sin espacios', 'x'.repeat(4000)],
+    [
+      '4.000 caracteres en párrafos',
+      Array.from({ length: 100 }, (_, i) => `Renglón ${i} de cuarenta letras ....`).join('\n'),
+    ],
+  ])(
+    'no pierde nada con %s',
+    async (_, descripcion) => {
+      const { column, pdf } = await detail(descripcion);
+
+      expect(squash(column.join(''))).toBe(squash(descripcion));
+      expect(overlaps(pdf.texts)).toEqual([]);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'la última palabra de cada renglón no se pierde con ningún ancho',
+    async () => {
+      // De a una letra más por palabra, para que el corte caiga en todos los lugares posibles.
+      const items = Array.from({ length: 40 }, (_, index) => ({
+        ...ITEM,
+        descripcion: `${'i'.repeat(index)} uno dos-tres/cuatro cinco ${'m'.repeat(index % 7)} seis siete ocho\nnueve diez`,
+      }));
+      const pdf = await generate({ ...FACTURA_E, items });
+      const header = pdf.texts.find((entry) => entry.text === 'Descripción');
+      const column = pdf.texts.filter((entry) => entry.x === header?.x && entry.text !== 'Descripción');
+
+      expect(squash(column.map((entry) => entry.text).join(''))).toBe(
+        squash(items.map((item) => item.descripcion).join('')),
+      );
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'el concepto de un recibo tampoco se corta',
+    async () => {
+      const recibo = FAMILIES['recibo-c'];
+      const { texts } = await generate({
+        ...recibo,
+        items: [{ ...ITEM, descripcion: `${words} ${words}` }],
+      });
+
+      expect(squash(allText(texts))).toContain('palabra600palabra1palabra2');
+      expect(allText(texts).match(/palabra\d+/g)).toHaveLength(1200);
+    },
+    PDF_TIMEOUT,
+  );
+});
+
+describe('datos que no pueden faltar ni pisarse', () => {
+  it(
+    'el vencimiento de pago sale también sin condición de venta',
+    async () => {
+      const { texts } = await generate({ ...FAMILIES['factura-c'], condicionVenta: undefined });
+
+      expect(squash(allText(texts))).toContain('Vencimientodepago:18/11/2026');
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'la fecha de pago y el incoterm de la E salen también sin forma de pago',
+    async () => {
+      const text = allText((await generate({ ...FAMILIES['factura-e'], formaPago: undefined })).texts);
+
+      expect(text).toContain('08/12/2026');
+      expect(text).toContain('FOB - Free On Board');
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'unos Ingresos Brutos largos ocupan dos renglones sin pisar el inicio de actividades',
+    async () => {
+      const data = FAMILIES['factura-c'];
+      const iibb = 'Convenio Multilateral 901-123456-7, CABA, Buenos Aires, Córdoba, Santa Fe';
+      const { texts } = await generate({ ...data, emisor: { ...data.emisor, iibb } });
+
+      expect(squash(allText(texts))).toContain(squash(iibb));
+      expect(overlaps(texts)).toEqual([]);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'un total muy grande no se parte ni pisa su etiqueta',
+    async () => {
+      const importeTotal = 123_456_789_012.34;
+      const { texts } = await generate({ ...FAMILIES['factura-c'], importeTotal, moneda: '029' });
+
+      expect(texts.map((entry) => entry.text)).toContain('PYG 123.456.789.012,34');
+      expect(overlaps(texts)).toEqual([]);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'un tributo sale aunque el tema saque su renglón o venga repetido',
+    async () => {
+      const { texts } = await generate(
+        {
+          ...FAMILIES['factura-a'],
+          importeTributos: 60,
+          tributos: [
+            { descripcion: 'Impuestos Internos', importe: 10 },
+            { descripcion: 'Impuestos Internos', importe: 20 },
+            { descripcion: 'Tasa municipal', importe: 30 },
+          ],
+        },
+        { theme: { texts: { taxes: { rows: [] } } } },
+      );
+
+      expect(texts.map((entry) => entry.text)).toEqual(
+        expect.arrayContaining(['$ 10,00', '$ 20,00', 'Tasa municipal', '$ 30,00', '$ 60,00']),
+      );
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'un carácter que la fuente no tiene sale como un recuadro, sin correr ni pisar lo demás',
+    async () => {
+      const data = FAMILIES['factura-e'];
+      const razonSocial = '李明 Trading 😀 Иван';
+      const { texts } = await generate({ ...data, receptor: { ...data.receptor, razonSocial } });
+
+      expect(squash(allText(texts))).toContain(squash(`${MISSING_GLYPH.repeat(2)}Trading${MISSING_GLYPH}Иван`));
+      expect(overlaps(texts)).toEqual([]);
+    },
+    PDF_TIMEOUT,
+  );
 });

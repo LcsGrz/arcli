@@ -53,7 +53,9 @@ function logoBox(ctx: Ctx, logo: string | undefined, column: number) {
     return undefined;
   }
 
-  const { align, width } = ctx.theme.logo;
+  const { align } = ctx.theme.logo;
+  // Nunca más ancho que su columna: taparía la letra del comprobante.
+  const width = Math.min(ctx.theme.logo.width, column);
   const image = ctx.doc.openImage(logo);
   const offset = align === 'left' ? 0 : align === 'center' ? (column - width) / 2 : column - width;
 
@@ -167,8 +169,11 @@ function drawFiscalRow(ctx: Ctx, data: InvoicePdfData, y: number): number {
     ],
   ];
   const factsWidth = half - 20 * PX;
-  const factHeight = lineHeight(ctx, size) + PX;
-  const height = Math.max(36 * PX, ivaHeight + 10 * PX, facts.length * factHeight + 8 * PX);
+  // Un dato largo (los Ingresos Brutos de un convenio multilateral) ocupa los renglones que necesite.
+  const factStyle = { align: 'right', size, width: factsWidth } as const;
+  const factHeights = facts.map((segments) => writeSegments({ ...ctx, dry: true }, segments, 0, 0, factStyle) + PX);
+  const factsHeight = factHeights.reduce((sum, factHeight) => sum + factHeight, 0);
+  const height = Math.max(36 * PX, ivaHeight + 10 * PX, factsHeight + 8 * PX);
   let ivaY = y + (height - ivaHeight) / 2;
 
   ivaY += writeSegments(ctx, ivaSegments, page.left + 8 * PX, ivaY, { size, width: ivaWidth });
@@ -178,10 +183,11 @@ function drawFiscalRow(ctx: Ctx, data: InvoicePdfData, y: number): number {
     write(ctx, exportLegend, page.left + 8 * PX, ivaY, { color: ARCA_MARKS.color, font: BOLD, size, width: ivaWidth });
   }
 
-  facts.forEach((segments, index) => {
-    const factY = y + (height - facts.length * factHeight) / 2 + index * factHeight;
+  let factY = y + (height - factsHeight) / 2;
 
-    writeSegments(ctx, segments, page.left + half + 10 * PX, factY, { align: 'right', size, width: factsWidth });
+  facts.forEach((segments, index) => {
+    writeSegments(ctx, segments, page.left + half + 10 * PX, factY, factStyle);
+    factY += factHeights[index] ?? 0;
   });
   line(ctx, page.left + half, y, page.left + half, y + height);
 

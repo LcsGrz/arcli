@@ -18,6 +18,8 @@ function receiverRows(ctx: Ctx, data: InvoicePdfData): Segment[][] {
     const due = data.fechaVtoPago ? ` (Vencimiento: ${formatDate(data.fechaVtoPago)})` : '';
 
     document.push([FONT, GAP], [BOLD, `${texts.saleCondition} `], [FONT, `${data.condicionVenta}${due}`]);
+  } else if (data.fechaVtoPago) {
+    document.push([FONT, GAP], [BOLD, `${texts.paymentDue} `], [FONT, formatDate(data.fechaVtoPago)]);
   }
 
   const rows: Segment[][] = [
@@ -97,7 +99,7 @@ export function drawExportReceiver(ctx: Ctx, data: InvoicePdfData, y: number): n
   line(ctx, x, cursor, x + width, cursor);
   cursor += 8 * PX;
 
-  return data.formaPago ? drawExportPayment(ctx, data, cursor) : cursor;
+  return data.formaPago || data.fechaPago || data.incoterms ? drawExportPayment(ctx, data, cursor) : cursor;
 }
 
 /** Forma de pago, fecha de pago e incoterms de la E, en una fila de tres celdas. */

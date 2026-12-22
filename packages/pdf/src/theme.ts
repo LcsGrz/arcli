@@ -3,7 +3,8 @@ import { createRequire } from 'node:module';
 /**
  * El tema: todo lo visual del PDF que se puede cambiar sin tocar lo que exige ARCA. Lo obligatorio (letra y código del
  * comprobante, CAE y su vencimiento, QR y leyendas) no sale de acá: tiene medidas y color fijos en `arca.ts`, para que
- * ningún tema lo pueda esconder.
+ * ningún tema lo pueda esconder. Los demás datos (emisor, receptor, número, importes) sí toman su color y su cuerpo del
+ * tema, así que `resolveTheme` rechaza el que los deje ilegibles.
  *
  * Las medidas van en puntos (72 por pulgada), salvo los márgenes de la página, en milímetros.
  */
@@ -12,6 +13,7 @@ export type FontSource = Buffer | string;
 export type PageSize = 'A4' | 'LEGAL' | 'LETTER';
 
 export interface PdfTheme {
+  /** En hexadecimal: "#1f4e79" o "#333". */
   readonly colors: {
     /** Bordes de los recuadros y de la tabla. */
     readonly border: string;
@@ -70,6 +72,7 @@ export interface PdfThemeTexts {
     readonly unit: string;
     readonly unitPrice: string;
   };
+  /** Con `{cotizacion}`, que se reemplaza por la del comprobante. */
   readonly conversion: string;
   readonly copy: string;
   readonly disclaimer: string;
@@ -96,6 +99,8 @@ export interface PdfThemeTexts {
   readonly ivaCondition: string;
   readonly observations: string;
   readonly page: string;
+  /** El vencimiento del pago cuando no hay condición de venta. */
+  readonly paymentDue: string;
   readonly receipt: { readonly concept: string; readonly received: string };
   readonly receiverName: string;
   readonly saleCondition: string;
@@ -105,6 +110,7 @@ export interface PdfThemeTexts {
     readonly description: string;
     readonly detail: string;
     readonly rate: string;
+    /** Los que salen siempre, en cero si no vinieron. Uno que vino y no está acá se agrega abajo. */
     readonly rows: readonly string[];
     readonly title: string;
   };
@@ -207,6 +213,7 @@ export const DEFAULT_THEME: PdfTheme = {
     ivaCondition: 'Condición frente al IVA:',
     observations: 'Observaciones:',
     page: 'Pág.',
+    paymentDue: 'Vencimiento de pago:',
     receipt: { concept: 'en concepto de:', received: 'Recibí(mos) la suma de' },
     receiverName: 'Apellido y nombre / Razón Social:',
     saleCondition: 'Cond. Venta:',
@@ -258,7 +265,99 @@ function merge<T>(base: T, overrides: unknown): T {
   return result as T;
 }
 
-/** El tema por defecto con lo que traiga `overrides` encima, parte por parte. */
+/** Contraste mínimo de un texto con su fondo: el nivel AA de WCAG 2 (1.4.3) para texto normal. */
+const MIN_CONTRAST = 4.5;
+/** Cuerpo mínimo de la letra, en puntos: apenas menos que el más chico del tema por defecto. */
+const MIN_FONT_SIZE = 6;
+/** Hasta cuánto se puede agrandar cada cuerpo: más, y los importes se parten. */
+const MAX_FONT_SCALE = 1.5;
+const PAPER = '#ffffff';
+
+function themeError(message: string): never {
+  throw new Error(`El tema del PDF no se puede usar: ${message}`);
+}
+
+/** Luminancia relativa de un color hexadecimal (WCAG 2). */
+function luminance(color: string): number {
+  const digits = color.slice(1);
+  const full = digits.length === 3 ? digits.replace(/./g, '$&$&') : digits;
+  const [red = 0, green = 0, blue = 0] = [0, 2, 4].map((start) => {
+    const channel = Number.parseInt(full.slice(start, start + 2), 16) / 255;
+
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+function contrast(left: string, right: string): number {
+  const [light = 0, dark = 0] = [luminance(left), luminance(right)].sort((a, b) => b - a);
+
+  return (light + 0.05) / (dark + 0.05);
+}
+
+function assertReadable(name: string, color: string, backgroundName: string, background: string): void {
+  const value = contrast(color, background);
+
+  if (value < MIN_CONTRAST) {
+    // Truncado, no redondeado: 4,49 no puede decir "4.5 y hace falta 4.5".
+    themeError(
+      `${name} (${color}) no se lee sobre ${backgroundName} (${background}): el contraste es ${Math.floor(value * 10) / 10} y hace falta ${MIN_CONTRAST} o más.`,
+    );
+  }
+}
+
+function assertRange(name: string, value: number, min: number, max: number): void {
+  if (!(value >= min && value <= max)) {
+    themeError(`${name} es ${value} y tiene que estar entre ${min} y ${max}.`);
+  }
+}
+
+/** Rechaza un tema que deje ilegible o saque de la hoja algún dato del comprobante. */
+function assertLegible(theme: PdfTheme): void {
+  const { colors, lines, page, sizes } = theme;
+
+  for (const [name, color] of Object.entries(colors)) {
+    if (!/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(color)) {
+      themeError(`colors.${name} es "${color}" y tiene que ser un color hexadecimal, como "#1f4e79".`);
+    }
+  }
+
+  assertReadable('colors.text', colors.text, 'el papel', PAPER);
+  assertReadable('colors.secondary', colors.secondary, 'el papel', PAPER);
+  assertReadable('colors.text', colors.text, 'colors.tableHeader', colors.tableHeader);
+
+  for (const [name, size] of Object.entries(sizes)) {
+    assertRange(
+      `sizes.${name}`,
+      size,
+      MIN_FONT_SIZE,
+      DEFAULT_THEME.sizes[name as keyof PdfTheme['sizes']] * MAX_FONT_SCALE,
+    );
+  }
+
+  for (const [name, width] of Object.entries(lines)) {
+    assertRange(`lines.${name}`, width, 0, 3);
+  }
+
+  assertRange('lineHeight', theme.lineHeight, 1, 2);
+  assertRange('page.margin', page.margin, 5, 25);
+  // El pie ("Pág. 1/1") ocupa los últimos 9 mm.
+  assertRange('page.bottomMargin', page.bottomMargin, 10, 50);
+
+  if (!theme.texts.conversion.includes('{cotizacion}')) {
+    themeError('texts.conversion tiene que incluir {cotizacion}, el tipo de cambio del comprobante.');
+  }
+}
+
+/**
+ * El tema por defecto con lo que traiga `overrides` encima, parte por parte. Falla si el resultado deja algo ilegible:
+ * un color de texto sin contraste, un cuerpo demasiado chico o un texto que saca la cotización.
+ */
 export function resolveTheme(overrides?: PdfThemeOverrides): PdfTheme {
-  return merge(DEFAULT_THEME, overrides);
+  const theme = merge(DEFAULT_THEME, overrides);
+
+  assertLegible(theme);
+
+  return theme;
 }

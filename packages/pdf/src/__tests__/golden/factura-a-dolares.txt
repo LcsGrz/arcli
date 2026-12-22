@@ -33,7 +33,7 @@ páginas: 1
 1 | Producto / Servicio
 1 | Precio unit
 1 | %Bonif.
-1 | $ Bonif.
+1 | US$ Bonif.
 1 | %IVA
 1 | Subtotal s/IVA
 1 | 1 unidad
@@ -48,11 +48,13 @@ páginas: 1
 1 | Detalle
 1 | Alíc. %
 1 | Importe
-1 | Per./Ret. de Impuesto a las Ganancias
+1 | Per./Ret. de Impuesto 
+1 | a las Ganancias
 1 | US$ 0,00
 1 | Per./Ret. de IVA
 1 | US$ 0,00
-1 | Per./Ret. Ingresos Brutos
+1 | Per./Ret. Ingresos 
+1 | Brutos
 1 | US$ 0,00
 1 | Impuestos Internos
 1 | US$ 0,00
@@ -80,7 +82,8 @@ páginas: 1
 1 | Importe Total:
 1 | US$ 1.210,00
 1 | Son DÓLARES ESTADOUNIDENSES (USD) MIL DOSCIENTOS DIEZ CON 00/100
-1 | El total de este comprobante expresado en moneda de curso legal - Pesos Argentinos - considerándose un tipo de cambio consignado de 1515,500 asciende a: 
+1 | El total de este comprobante expresado en moneda de curso legal - Pesos Argentinos - considerándose un tipo de cambio consignado de 1515,500 asciende 
+1 | a: 
 1 | $ 1.833.755,00
 1 | ARCA
 1 | AGENCIA DE RECAUDACIÓN

@@ -40,12 +40,37 @@ const RECEIPT_TYPES: ReadonlySet<number> = new Set([4, 9, 15]);
 /** Facturas y notas de crédito electrónica MiPyME. */
 const FCE_TYPES: ReadonlySet<number> = new Set([201, 202, 203, 206, 207, 208, 211, 212, 213]);
 
-const CURRENCY_SYMBOLS: Readonly<Record<string, string>> = { DOL: 'US$', PES: '$' };
-const CURRENCY_NAMES: Readonly<Record<string, string>> = {
-  DOL: 'DÓLARES ESTADOUNIDENSES (USD)',
-  PES: 'PESOS ARGENTINOS (ARS)',
-};
-const CURRENCY_ISO: Readonly<Record<string, string>> = { DOL: 'USD', PES: 'ARS' };
+const LOCAL_CURRENCY = 'PES';
+
+interface KnownCurrency {
+  readonly iso: string;
+  readonly name?: string;
+}
+
+/**
+ * Las monedas que se imprimen bien aunque quien llama no mande `monedaIso` ni `monedaNombre`: las más usadas de la
+ * tabla de ARCA. No es la lista completa a propósito: la tiene quien llama.
+ */
+const KNOWN_CURRENCIES: ReadonlyMap<string, KnownCurrency> = new Map([
+  [LOCAL_CURRENCY, { iso: 'ARS', name: 'Pesos argentinos' }],
+  ['DOL', { iso: 'USD', name: 'Dólares estadounidenses' }],
+  // "Dólar libre EEUU": es la misma moneda, con otro código en la tabla de ARCA.
+  ['002', { iso: 'USD', name: 'Dólares estadounidenses' }],
+  ['011', { iso: 'UYU', name: 'Pesos uruguayos' }],
+  ['012', { iso: 'BRL', name: 'Reales' }],
+  ['021', { iso: 'GBP', name: 'Libras esterlinas' }],
+  ['029', { iso: 'PYG', name: 'Guaraníes' }],
+  ['031', { iso: 'BOB', name: 'Pesos bolivianos' }],
+  ['033', { iso: 'CLP', name: 'Pesos chilenos' }],
+  ['060', { iso: 'EUR', name: 'Euros' }],
+]);
+
+/** Los campos de `InvoicePdfData` que dicen la moneda. */
+export interface CurrencyData {
+  readonly moneda?: string;
+  readonly monedaIso?: string;
+  readonly monedaNombre?: string;
+}
 
 export function isReceipt(type: number): boolean {
   return RECEIPT_TYPES.has(type);
@@ -102,22 +127,49 @@ function formatNumber(value: number): string {
   return `${integer.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${decimals}`;
 }
 
-export function formatMoney(value: number, currency?: string): string {
-  return `${(currency && CURRENCY_SYMBOLS[currency]) || '$'} ${formatNumber(value)}`;
+function resolveCurrency(data: CurrencyData): KnownCurrency {
+  const code = data.moneda || LOCAL_CURRENCY;
+
+  return KNOWN_CURRENCIES.get(code) ?? { iso: data.monedaIso || code, name: data.monedaNombre };
 }
 
-export function currencyName(currency?: string): string {
-  return (currency && CURRENCY_NAMES[currency]) || (currency ? currency : 'PESOS ARGENTINOS (ARS)');
+export function isForeignCurrency(data: CurrencyData): boolean {
+  return Boolean(data.moneda) && data.moneda !== LOCAL_CURRENCY;
+}
+
+/** El código ISO de la moneda, o el de ARCA si no se conoce. */
+export function currencyIso(data: CurrencyData): string {
+  return resolveCurrency(data).iso;
+}
+
+/** "$" solo para los pesos argentinos, "US$" para el dólar y el código ISO para las demás. */
+export function currencySymbol(data: CurrencyData): string {
+  if (!isForeignCurrency(data)) {
+    return '$';
+  }
+
+  const iso = currencyIso(data);
+
+  return iso === 'USD' ? 'US$' : iso;
+}
+
+/** El importe con el símbolo de su moneda; sin `data`, en pesos. */
+export function formatMoney(value: number, data: CurrencyData = {}): string {
+  return `${currencySymbol(data)} ${formatNumber(value)}`;
 }
 
 /** "DÓLARES ESTADOUNIDENSES" (sin el código), para "Moneda:". */
-export function currencyShortName(currency?: string): string {
-  return currencyName(currency).split(' (')[0] ?? '';
+export function currencyShortName(data: CurrencyData): string {
+  const { iso, name } = resolveCurrency(data);
+
+  return name?.toUpperCase() ?? iso;
 }
 
-/** El código ISO de la moneda de ARCA, o el código de ARCA si no se conoce. */
-export function currencyIso(currency?: string): string {
-  return (currency && CURRENCY_ISO[currency]) || currency || 'ARS';
+/** "DÓLARES ESTADOUNIDENSES (USD)"; sin nombre, solo el código. */
+export function currencyName(data: CurrencyData): string {
+  const { iso, name } = resolveCurrency(data);
+
+  return name ? `${name.toUpperCase()} (${iso})` : iso;
 }
 
 /** Un número con coma decimal, sin separador de miles y con `digits` decimales: "1515,500000", como la E de ARCA. */

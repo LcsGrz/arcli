@@ -66,7 +66,23 @@ export type Segment = readonly [font: FontRole, text: string];
  * anterior por su origen).
  */
 export function useFont(ctx: Ctx, role: FontRole): Doc {
-  return ctx.doc.font(ctx.theme.fonts[role]);
+  const doc = ctx.doc.font(ctx.theme.fonts[role]);
+  const { _font: font } = doc as unknown as { readonly _font: EmbeddedFont };
+
+  // PDFKit 0.21 declara sin escalar el ancho del recuadro que va en vez de un carácter que la fuente no tiene: sin
+  // esto, cada uno corre el resto del renglón y lo pisa con lo que sigue.
+  if (font.widths) {
+    font.widths[0] = font.font.getGlyph(0).advanceWidth * font.scale;
+  }
+
+  return doc;
+}
+
+/** Lo que se usa de la fuente incrustada de PDFKit, que no está en su API pública. */
+interface EmbeddedFont {
+  readonly font: { getGlyph(id: number): { readonly advanceWidth: number } };
+  readonly scale: number;
+  readonly widths?: number[];
 }
 
 /** La fuente activa de PDFKit: su ascendente y descendente (en milésimas del cuerpo) no están en la API pública. */
@@ -87,6 +103,25 @@ function lineMetrics(ctx: Ctx, size: number): { readonly gap: number; readonly o
     gap: line - doc.currentLineHeight(true),
     offset: (line - ((ascender - descender) / 1000) * size) / 2,
   };
+}
+
+/** `text` cortado en los renglones que entran en el ancho, con el mismo corte que `write`. No pierde nada. */
+export function wrapLines(ctx: Ctx, text: string, style: TextStyle): string[] {
+  const { doc } = ctx;
+  const { x, y } = doc;
+  const lines: string[] = [];
+
+  useFont(ctx, style.font ?? FONT).fontSize(style.size);
+  // Es lo que hace `heightOfString`, que solo devuelve el alto: PDFKit no tiene una función pública para los renglones.
+  (
+    doc as unknown as {
+      _text(text: string, x: number, y: number, options: object, onLine: (line: string) => void): void;
+    }
+  )._text(text, x, y, { height: Infinity, width: style.width }, (line) => lines.push(line.trimEnd()));
+  doc.x = x;
+  doc.y = y;
+
+  return lines;
 }
 
 /** Alto del texto, en renglones del tema. */

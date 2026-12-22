@@ -221,15 +221,76 @@ const FACTURA_E: InvoicePdfData = {
   },
 };
 
+const NOTA_DEBITO_A: InvoicePdfData = {
+  ...FACTURA_A,
+  cbteDesde: 4,
+  cbteHasta: 4,
+  cbteTipo: 2,
+  cbtesAsociados: [{ fecha: '20261108', numero: 51, puntoVenta: 3, tipo: 1 }],
+};
+
+const FACTURA_B_EUROS: InvoicePdfData = {
+  ...FACTURA_B,
+  cbteDesde: 231,
+  cbteHasta: 231,
+  cotizacion: 1700,
+  moneda: '060',
+  observaciones: undefined,
+};
+
+/** Una moneda que el paquete no conoce: el código ISO y el nombre los manda quien llama. */
+const FACTURA_C_FRANCOS: InvoicePdfData = {
+  ...FACTURA_C,
+  cbteDesde: 119,
+  cbteHasta: 119,
+  cotizacion: 1810.25,
+  moneda: '009',
+  monedaIso: 'CHF',
+  monedaNombre: 'Francos suizos',
+};
+
+const FCE_B: InvoicePdfData = {
+  ...FACTURA_B,
+  cbteDesde: 5,
+  cbteHasta: 5,
+  cbteTipo: 206,
+  condicionVenta: undefined,
+  fce: { cbu: '0170099220000067797370', transferencia: 'ADC - Agente de Depósito Colectivo' },
+  fechaVtoPago: '20261220',
+};
+
+const NOTA_CREDITO_E: InvoicePdfData = {
+  ...FACTURA_E,
+  cbteDescripcion: 'NOTA DE CRÉDITO DE EXPORTACIÓN',
+  cbteDesde: 2,
+  cbteHasta: 2,
+  cbteTipo: 21,
+  cbtesAsociados: [{ cuit: '30711111117', fecha: '20261108', numero: 9, puntoVenta: 3, tipo: 19 }],
+};
+
+const NOTA_DEBITO_E: InvoicePdfData = {
+  ...NOTA_CREDITO_E,
+  cbteDescripcion: 'NOTA DE DÉBITO DE EXPORTACIÓN',
+  cbteDesde: 1,
+  cbteHasta: 1,
+  cbteTipo: 20,
+};
+
 /** Todas, por nombre de archivo. */
-export const FAMILIES: Readonly<Record<string, InvoicePdfData>> = {
+export const FAMILIES = {
   'factura-a': FACTURA_A,
   'factura-a-dolares': FACTURA_A_DOLARES,
   'factura-b': FACTURA_B,
+  'factura-b-euros': FACTURA_B_EUROS,
   'factura-c': FACTURA_C,
+  'factura-c-francos': FACTURA_C_FRANCOS,
   'factura-e': FACTURA_E,
   'fce-a': FCE_A,
+  'fce-b': FCE_B,
   'nota-credito-c': NOTA_CREDITO_C,
+  'nota-credito-e': NOTA_CREDITO_E,
   'nota-credito-fce-a': NOTA_CREDITO_FCE_A,
+  'nota-debito-a': NOTA_DEBITO_A,
+  'nota-debito-e': NOTA_DEBITO_E,
   'recibo-c': RECIBO_C,
-};
+} as const satisfies Readonly<Record<string, InvoicePdfData>>;

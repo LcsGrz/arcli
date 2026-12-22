@@ -107,6 +107,7 @@ export interface InvoicePdfData {
   readonly fechaPago?: string;
   readonly fechaServicioDesde?: string;
   readonly fechaServicioHasta?: string;
+  /** Vencimiento del pago de A, B y C; en la E es `fechaPago`. */
   readonly fechaVtoPago?: string;
   readonly formaPago?: string;
   readonly importeExento?: number;
@@ -119,8 +120,15 @@ export interface InvoicePdfData {
   readonly incoterms?: string;
   readonly items: readonly InvoicePdfItem[];
   readonly iva?: readonly InvoicePdfIva[];
-  /** Código de moneda de ARCA (`PES`, `DOL`). */
+  /** Código de moneda de ARCA (`PES`, `DOL`, `060`); sin esto, pesos. */
   readonly moneda?: string;
+  /**
+   * El código ISO de `moneda` ("CHF"), que es el que se imprime: el de ARCA suele ser un número que nadie reconoce. El
+   * paquete solo conoce las más usadas (ver `format.ts`); de otra sin esto sale el código de ARCA.
+   */
+  readonly monedaIso?: string;
+  /** El nombre de `moneda` en plural ("Francos suizos"), para el importe en letras y "Moneda:". */
+  readonly monedaNombre?: string;
   /** Debajo del CAE: las leyendas que exige la normativa y las observaciones. */
   readonly observaciones?: string;
   readonly puntoVenta: number;
