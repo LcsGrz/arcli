@@ -1,12 +1,12 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it, vi } from 'vitest';
 
+import { MAX_SENDING_DELAY_MS } from '../../../lib/time/times';
 import { readTag } from '../../../testing/arca-soap';
 import { pendingDatabaseFile } from '../../../testing/pending-database';
 import { LocalDataError } from '../../local-data/local-data-error';
 import type { RetryOptions } from '../pending-retry.types';
 import type { PendingEvent, StoredPending } from '../pending-store';
-import { MAX_SENDING_DELAY_MS } from '../pending-times';
 
 import {
   advance,
