@@ -28,8 +28,16 @@ export const PROXY_VARIABLES: readonly string[] = ['http_proxy', 'https_proxy', 
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * ARCA recibe la emision y corta la conexion sin contestar. `corta` recibe el comprobante como lo devolveria la consulta
+ * (el XML de `ResultGet` o de `FEXResultGet`) y da lo que queda en ese numero: el mismo, otro, o nada.
+ */
+interface ArcaCut {
+  readonly corta: (voucher: string) => string | undefined;
+}
+
 /** `cuelga`: no contesta. `gotea`: manda un espacio cada tanto, sin terminar. Un numero: contesta a los tantos ms. */
-export type ArcaBehavior = 'cuelga' | 'gotea' | number;
+export type ArcaBehavior = 'cuelga' | 'gotea' | ArcaCut | number;
 
 interface ArcaRequest {
   readonly body: string;
@@ -114,6 +122,41 @@ const FEX_TABLES: ReadonlyMap<string, string> = new Map(
 
 const readTag = (xml: string, tag: string): string => new RegExp(`<(?:\\w+:)?${tag}>([^<]*)<`).exec(xml)?.[1] ?? '';
 
+/** El contenido de un elemento, sin prefijos ni atributos. */
+const readInner = (xml: string, tag: string): string =>
+  new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(xml.replace(/<(\/?)(?:\w+:)?(\w+)[^>]*>/g, '<$1$2>'))?.[1] ?? '';
+
+/** Lo que se mando a emitir, como lo devuelve la consulta de su numero. */
+const SENT_VOUCHERS: ReadonlyMap<string, (xml: string) => string> = new Map([
+  [
+    'FECAESolicitar',
+    (xml) =>
+      `${readInner(xml, 'FECAEDetRequest')}<Resultado>A</Resultado><CodAutorizacion>75123456789012</CodAutorizacion><EmisionTipo>CAE</EmisionTipo><FchVto>20991231</FchVto><PtoVta>${readTag(xml, 'PtoVta')}</PtoVta><CbteTipo>${readTag(xml, 'CbteTipo')}</CbteTipo>`,
+  ],
+  [
+    'FEXAuthorize',
+    (xml) =>
+      `${readInner(xml, 'Cmp').replace(/(<\/?)Cbte_Tipo>/g, '$1Cbte_tipo>')}<Resultado>A</Resultado><Cae>75123456789012</Cae><Fch_venc_Cae>20991231</Fch_venc_Cae>`,
+  ],
+]);
+
+/** Las consultas de un numero: la operacion que lo emite, donde va el numero y como se contesta. */
+const VOUCHER_QUERIES = new Map(
+  Object.entries({
+    FECompConsultar: {
+      answer: (voucher: string) => `<FECompConsultarResult><ResultGet>${voucher}</ResultGet></FECompConsultarResult>`,
+      emission: 'FECAESolicitar',
+      number: 'CbteNro',
+    },
+    FEXGetCMP: {
+      answer: (voucher: string) =>
+        `<FEXGetCMPResult><FEXResultGet>${voucher}</FEXResultGet>${FEX_OK}</FEXGetCMPResult>`,
+      emission: 'FEXAuthorize',
+      number: 'Cbte_nro',
+    },
+  }),
+);
+
 const servers = (operation: string): string =>
   `<${operation}Result><AppServer>OK</AppServer><DbServer>OK</DbServer><AuthServer>OK</AuthServer></${operation}Result>`;
 
@@ -137,6 +180,8 @@ const ANSWERS = new Map<string, (xml: string, emitted: number) => string>(
     FEXAuthorize: (xml: string) =>
       `<FEXAuthorizeResult><FEXResultAuth><Id>${readTag(xml, 'Id')}</Id><Cbte_tipo>19</Cbte_tipo><Punto_vta>3</Punto_vta><Cbte_nro>${readTag(xml, 'Cbte_nro')}</Cbte_nro><Cae>75123456789012</Cae><Fch_venc_Cae>20991231</Fch_venc_Cae><Resultado>A</Resultado></FEXResultAuth>${FEX_OK}</FEXAuthorizeResult>`,
     FEXDummy: () => servers('FEXDummy'),
+    FEXGetCMP: () =>
+      '<FEXGetCMPResult><FEXErr><ErrCode>1020</ErrCode><ErrMsg>Comprobante inexistente</ErrMsg></FEXErr></FEXGetCMPResult>',
     FEXGetLast_CMP: () =>
       `<FEXGetLast_CMPResult><FEXResult_LastCMP><Cbte_nro>7</Cbte_nro></FEXResult_LastCMP>${FEX_OK}</FEXGetLast_CMPResult>`,
     consultarMontoObligadoRecepcion: () =>
@@ -158,8 +203,8 @@ function successAnswer(operation: string, xml: string, emitted: number): string 
   return typeof answer === 'function' ? answer(xml, emitted) : `<${operation}Result></${operation}Result>`;
 }
 
-function envelope(operation: string, xml: string, emitted: number): string {
-  return `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><${operation}Response>${successAnswer(operation, xml, emitted)}</${operation}Response></soap:Body></soap:Envelope>`;
+function envelope(operation: string, answer: string): string {
+  return `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><${operation}Response>${answer}</${operation}Response></soap:Body></soap:Envelope>`;
 }
 
 interface ConnectOptions {
@@ -221,6 +266,8 @@ export async function startArcaServer({ redirect }: { readonly redirect: boolean
   const requests: ArcaRequest[] = [];
   const sockets = new Set<Socket>();
   const timers = new Set<NodeJS.Timeout>();
+  /** Lo que quedo en ARCA de cada emision cortada (`ArcaCut`), por operacion y numero. */
+  const kept = new Map<string, string>();
   // Los de verdad, aunque el test acorte los plazos: ver `trackDeadlines`.
   const { clearTimeout: stopTimer, setTimeout: startTimer } = globalThis;
   let behave: (operation: string, call: number) => ArcaBehavior | undefined = () => undefined;
@@ -250,8 +297,11 @@ export async function startArcaServer({ redirect }: { readonly redirect: boolean
     });
 
     const send = (): void => {
+      const query = VOUCHER_QUERIES.get(operation);
+      const voucher = query && kept.get(`${query.emission} ${readTag(body, query.number)}`);
+
       response.writeHead(200, { 'Content-Type': 'text/xml; charset=utf-8' });
-      response.end(envelope(operation, body, emitted));
+      response.end(envelope(operation, voucher ? query.answer(voucher) : successAnswer(operation, body, emitted)));
     };
     const drip = (): void => {
       if (!response.destroyed) {
@@ -262,6 +312,14 @@ export async function startArcaServer({ redirect }: { readonly redirect: boolean
 
     if (behavior === undefined) {
       send();
+    } else if (typeof behavior === 'object') {
+      const voucher = behavior.corta(SENT_VOUCHERS.get(operation)?.(body) ?? '');
+
+      if (voucher !== undefined) {
+        kept.set(`${operation} ${readTag(body, 'CbteDesde') || readTag(body, 'Cbte_nro')}`, voucher);
+      }
+
+      request.socket.destroy();
     } else if (behavior === 'gotea') {
       response.writeHead(200, { 'Content-Type': 'text/xml; charset=utf-8' });
       drip();

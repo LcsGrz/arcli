@@ -235,6 +235,135 @@ describe('esperando la respuesta de ARCA', () => {
   );
 });
 
+describe('ARCA autoriza y corta sin contestar: se consulta el número', () => {
+  const LOOKS = { fc: 'FECompConsultar', fe: 'FEXGetCMP' } as const;
+  /** Muy por debajo de los 30 segundos de la verificación: si algo quedara esperando, el proceso no terminaría antes. */
+  const SOON_MS = 20_000;
+
+  /** Corta la emisión `call` (desde 1) y deja en su número lo que diga `keep`. */
+  const cutAt = (operation: string, call: number, keep: (voucher: string) => string | undefined) =>
+    server.respond((name, times) => (name === operation && times === call ? { corta: keep } : undefined));
+
+  // Tests primero: pasa a it() al implementarlo.
+  it.fails.each(FAMILIES)('$name: es el nuestro, sale con su CAE y el proceso termina enseguida', async (family) => {
+    cutAt(family.operation, 1, (voucher) => voucher);
+
+    const startedAt = performance.now();
+    const { code, stderr, stdout } = await start(family.args).closed;
+
+    expect([code, stderr]).toEqual([0, '']);
+
+    const result = JSON.parse(stdout) as { readonly avisos: string[] };
+
+    expect(performance.now() - startedAt).toBeLessThan(SOON_MS);
+    expect(result).toMatchObject({ cae: '75123456789012', estado: 'aprobado', numero: family.numero });
+    expect(result.avisos.join('\n')).toMatch(/se cortó la conexión.*consult/is);
+    expect([server.count(family.operation), server.count(LOOKS[family.name])]).toEqual([1, 1]);
+    expect(rows()).toMatchObject([{ cae: '75123456789012', estado: 'emitido', numero: family.numero }]);
+
+    // Quedó guardado en esta computadora: se lee sin ARCA.
+    expect(existsSync(file('datos', CUIT, 'testing', 'comprobantes.db'))).toBe(true);
+  });
+
+  // Tests primero: pasa a it() al implementarlo.
+  it.fails.each([
+    { ...FAMILIES[0], keep: (voucher: string) => voucher.replace(/<ImpTotal>[^<]*/, '<ImpTotal>5000') },
+    { ...FAMILIES[1], keep: (voucher: string) => voucher.replace(/<Imp_total>[^<]*/, '<Imp_total>5000') },
+  ])('$name: si lo ocupa otro, el error lo dice y no se manda de nuevo', async (family) => {
+    cutAt(family.operation, 1, family.keep);
+
+    const { code, stderr, stdout } = await start(family.args).closed;
+    const [saved] = rows();
+
+    expect(saved).toMatchObject({ cae: null, estado: 'sin-enviar', numero: null });
+    expect(JSON.parse(stderr)).toMatchObject({
+      codigo: 'EMISSION_UNCERTAIN',
+      detalles: { numero: family.numero, pendiente: saved?.id },
+      error: expect.stringMatching(/otro comprobante/i),
+    });
+    expect([code, stdout]).toEqual([1, '']);
+    expect([server.count(family.operation), server.count(LOOKS[family.name])]).toEqual([1, 1]);
+  });
+
+  // Tests primero: pasa a it() al implementarlo.
+  it.fails('un lote cortado en el 2.º: lo confirma y emite el 3.º, sin repetir ninguno', async () => {
+    writeFileSync(
+      file('lote.json'),
+      JSON.stringify([1000, 2000, 3000].map((montoTotal) => ({ concepto: 'servicios', montoTotal }))),
+    );
+    // El ARCA falso da siempre el mismo CAE, que en la cola no se repite: el cortado queda con otro.
+    cutAt('FECAESolicitar', 2, (voucher) => voucher.replace('75123456789012', '75123456789043'));
+
+    const { stdout } = await start(['fc', '--cargar', file('lote.json'), '--cfinal', '--emitir', '--json']).closed;
+
+    expect((JSON.parse(stdout) as Array<{ numero: number }>).map(({ numero }) => numero)).toEqual([42, 43, 44]);
+    expect([server.count('FECAESolicitar'), server.count('FECompConsultar')]).toEqual([3, 1]);
+    expect(rows()[1]).toMatchObject({ cae: '75123456789043', estado: 'emitido', numero: 43 });
+  });
+
+  // En Windows `child.kill` mata sin avisar.
+  describe.skipIf(process.platform === 'win32')('Ctrl+C mientras se consulta', () => {
+    /** Emite, se corta y la consulta no contesta. `asked`, cuando ARCA la recibe (o el proceso termina antes). */
+    function startHeld(family: (typeof FAMILIES)[number], behavior: 'cuelga' | number) {
+      const asked = new Promise<void>((received) => {
+        server.respond((name) => {
+          if (name === family.operation) {
+            return { corta: (voucher) => voucher };
+          }
+
+          if (name === LOOKS[family.name]) {
+            received();
+
+            return behavior;
+          }
+
+          return undefined;
+        });
+      });
+      const { child, closed } = start(family.args);
+
+      return { asked: Promise.race([asked, closed]), child, closed };
+    }
+
+    // Tests primero: pasa a it() al implementarlo.
+    it.fails.each(FAMILIES)('$name: con el segundo sale el error de hoy, sin demora', async (family) => {
+      const { asked, child, closed } = startHeld(family, 'cuelga');
+
+      await asked;
+      expect(server.count(LOOKS[family.name])).toBe(1);
+      child.kill('SIGINT');
+      await pause(SIGNAL_MS);
+      child.kill('SIGINT');
+
+      const cutAtMs = performance.now();
+      const { stderr, stdout } = await closed;
+
+      expect(performance.now() - cutAtMs).toBeLessThan(5000);
+      expect(JSON.parse(stderr)).toMatchObject({
+        codigo: 'EMISSION_UNCERTAIN',
+        detalles: { pendiente: rows()[0]?.id },
+      });
+      expect(stdout).toBe('');
+      expect(child.signalCode).toBe('SIGINT');
+      expect(rows()).toMatchObject([{ estado: 'sin-confirmar', numero: family.numero }]);
+      expect(server.count(family.operation)).toBe(1);
+    });
+
+    // Tests primero: pasa a it() al implementarlo.
+    it.fails('con uno solo espera la consulta y sale el CAE', async () => {
+      const [family] = FAMILIES;
+      const { asked, child, closed } = startHeld(family, 2000);
+
+      await asked;
+      expect(server.count(LOOKS[family.name])).toBe(1);
+      child.kill('SIGINT');
+
+      expect(JSON.parse((await closed).stdout)).toMatchObject({ cae: '75123456789012', numero: family.numero });
+      expect(rows()).toMatchObject([{ estado: 'emitido' }]);
+    });
+  });
+});
+
 /** Otro proceso que tiene `pendientes.db` tomada entera hasta que se lo mata con la función que devuelve. */
 async function holdPendings(): Promise<() => Promise<void>> {
   const holder = spawn(
