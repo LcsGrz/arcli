@@ -400,11 +400,11 @@ export default defineConfig([
   }),
 
   // =========================
-  // Scripts en Node: los de sync-docs (site/), los del repo (scripts/) y el que corre `arcli pdf instalar` (assets/).
-  // Los componentes .astro no pasan por ESLint
+  // Scripts en Node: los de sync-docs (site/), los del repo (scripts/), los de los paquetes (packages/*/scripts) y el
+  // que corre `arcli pdf instalar` (assets/). Los componentes .astro no pasan por ESLint
   // =========================
   {
-    files: ['site/scripts/**/*.mjs', 'scripts/**/*.mjs', 'assets/**/*.mjs'],
+    files: ['site/scripts/**/*.mjs', 'scripts/**/*.mjs', 'assets/**/*.mjs', 'packages/*/scripts/**/*.mjs'],
     languageOptions: {
       globals: {
         AbortSignal: 'readonly',
@@ -412,6 +412,7 @@ export default defineConfig([
         URL: 'readonly',
         console: 'readonly',
         fetch: 'readonly',
+        performance: 'readonly',
         process: 'readonly',
       },
     },

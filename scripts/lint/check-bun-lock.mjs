@@ -7,7 +7,8 @@
 // Cada entrada de `packages` es `[ "nombre@versión", registro, { dependencias }, "sha512-…" ]`. Se exige que la versión
 // sea semver (no `github:`, `git+`, `file:`, `link:` ni una URL), que el nombre coincida con el final de la clave (la
 // clave de una copia anidada es `padre/…/nombre`), que el registro sea el de siempre (vacío o el de npm) y que el hash
-// sea sha512.
+// sea sha512. La única excepción son los paquetes del propio repo (`nombre@workspace:carpeta`): la carpeta tiene que
+// ser uno de los `workspaces` del mismo lockfile, con ese nombre.
 //
 // Uso: node scripts/lint/check-bun-lock.mjs bun.lock [site/bun.lock …]
 import { readFileSync } from 'node:fs';
@@ -25,13 +26,27 @@ export function parseBunLock(text) {
 export function findBunLockProblems(lock) {
   if (typeof lock?.packages !== 'object' || lock.packages === null) return ['no tiene "packages"'];
 
-  return Object.entries(lock.packages).flatMap(([key, entry]) => entryProblems(key, entry));
+  return Object.entries(lock.packages).flatMap(([key, entry]) => entryProblems(key, entry, lock.workspaces ?? {}));
 }
 
-function entryProblems(key, entry) {
+/** `nombre@workspace:carpeta` vale solo si la carpeta es un workspace del lockfile con ese nombre. */
+function workspaceProblems(key, spec, workspaces) {
+  const [name, folder] = spec.split('@workspace:');
+
+  if (key !== name || workspaces[folder]?.name !== name) {
+    return [`${key}: "${spec}" no es un workspace de este repo`];
+  }
+
+  return [];
+}
+
+function entryProblems(key, entry, workspaces) {
   if (!Array.isArray(entry) || typeof entry[0] !== 'string') return [`${key}: la entrada no tiene "nombre@versión"`];
 
   const [spec, registry, , integrity] = entry;
+
+  if (spec.includes('@workspace:')) return workspaceProblems(key, spec, workspaces);
+
   const at = spec.lastIndexOf('@');
   const name = spec.slice(0, at);
   const version = spec.slice(at + 1);

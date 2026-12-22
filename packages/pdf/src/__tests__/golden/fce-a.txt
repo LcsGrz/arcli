@@ -1,0 +1,96 @@
+páginas: 1
+1 | ORIGINAL
+1 | Razón social:
+1 | Taller Ñandú S.R.L.
+1 | Domicilio:
+1 | Av. Corrientes 1234, piso 5, CABA
+1 | FACTURA DE CRÉDITO 
+1 | ELECTRÓNICA MiPyME A
+1 | Nro.:00003-00000012
+1 | Fecha: 08/11/2026
+1 | A
+1 | COD.201
+1 | Condición frente al IVA: 
+1 | IVA Responsable Inscripto
+1 | CUIT:  
+1 | 30-71111111-7
+1 | Ingresos Brutos:  
+1 | 901-123456-7
+1 | Fecha de Inicio de Actividades:  
+1 | 15/03/2018
+1 | Apellido y nombre / Razón Social: 
+1 | Distribuidora Pingüino S.A.
+1 | Domicilio: 
+1 | Calle 50 N° 742, La Plata
+1 | CUIT: 
+1 | 30-72222222-9    
+1 | Condición frente al IVA: 
+1 | IVA Responsable Inscripto
+1 | Cond. Venta: 
+1 | Cuenta Corriente (Vencimiento: 20/11/2026)
+1 | Factura de Crédito Electrónica MiPyME (Ley 27.440)
+1 | CBU del Emisor: 
+1 | 0170099220000067797370
+1 | Alias CBU: 
+1 | TALLER.NANDU.CUENTA
+1 | Opción de Transferencia: 
+1 | SCA - Sistema de Circulación Abierta
+1 | Cantidad
+1 | Producto / Servicio
+1 | Precio unit
+1 | %Bonif.
+1 | $ Bonif.
+1 | %IVA
+1 | Subtotal s/IVA
+1 | 1 unidad
+1 | Provisión de equipos industriales
+1 | $ 2.500.000,00
+1 | 0%
+1 | $ 0,00
+1 | 21%
+1 | $ 2.500.000,00
+1 | Otros Tributos
+1 | Descripción
+1 | Detalle
+1 | Alíc. %
+1 | Importe
+1 | Per./Ret. de Impuesto 
+1 | a las Ganancias
+1 | $ 0,00
+1 | Per./Ret. de IVA
+1 | $ 0,00
+1 | Per./Ret. Ingresos 
+1 | Brutos
+1 | $ 0,00
+1 | Impuestos Internos
+1 | $ 0,00
+1 | Impuestos Municipales
+1 | $ 0,00
+1 | Importe Otros Tributos:
+1 | $ 0,00
+1 | Importe Neto Gravado:
+1 | $ 2.500.000,00
+1 | IVA 27%:
+1 | $ 0,00
+1 | IVA 21%:
+1 | $ 525.000,00
+1 | IVA 10.5%:
+1 | $ 0,00
+1 | IVA 5%:
+1 | $ 0,00
+1 | IVA 2.5%:
+1 | $ 0,00
+1 | IVA 0%:
+1 | $ 0,00
+1 | Importe Otros Tributos:
+1 | $ 0,00
+1 | Importe Total:
+1 | $ 3.025.000,00
+1 | Son PESOS ARGENTINOS (ARS) TRES MILLONES VEINTICINCO MIL CON 00/100
+1 | ARCA
+1 | AGENCIA DE RECAUDACIÓN
+1 | Y CONTROL ADUANERO
+1 | Comprobante Autorizado
+1 | Esta Administración Federal no se responsabiliza por los datos ingresados en el detalle de la operación.
+1 | CAE N°: 86451064378488    Fecha de Vto. de CAE: 18/11/2026
+1 | Pág. 1/1

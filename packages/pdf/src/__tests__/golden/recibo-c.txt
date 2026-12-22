@@ -1,0 +1,47 @@
+páginas: 1
+1 | ORIGINAL
+1 | Razón social:
+1 | Ana Gómez
+1 | Domicilio:
+1 | Av. Siempreviva 742, CABA
+1 | RECIBO C
+1 | Nro.:00003-00000040
+1 | Fecha: 08/11/2026
+1 | C
+1 | COD.15
+1 | Condición frente al IVA: 
+1 | Responsable Monotributo
+1 | CUIT:  
+1 | 20-11111111-2
+1 | Ingresos Brutos:  
+1 | -
+1 | Fecha de Inicio de Actividades:  
+1 | 01/03/2020
+1 | Apellido y nombre / Razón Social: 
+1 | Juan Pérez
+1 | Domicilio: 
+1 | Calle Falsa 123, CABA
+1 | Documento: 
+1 | -    
+1 | Condición frente al IVA: 
+1 | Consumidor Final
+1 | Cond. Venta: 
+1 | Contado (Vencimiento: 18/11/2026)
+1 | Período facturado: 
+1 | 01/10/2026 al 31/10/2026
+1 | Recibí(mos) la suma de 
+1 | PESOS ARGENTINOS (ARS) VEINTICINCO MIL CON 00/100 ($ 25.000,00)
+1 | en concepto de: 
+1 | Cuota de noviembre del taller de cerámica
+1 | Subtotal:
+1 | $ 25.000,00
+1 | Importe Total:
+1 | $ 25.000,00
+1 | Son PESOS ARGENTINOS (ARS) VEINTICINCO MIL CON 00/100
+1 | ARCA
+1 | AGENCIA DE RECAUDACIÓN
+1 | Y CONTROL ADUANERO
+1 | Comprobante Autorizado
+1 | Esta Administración Federal no se responsabiliza por los datos ingresados en el detalle de la operación.
+1 | CAE N°: 86451064378488    Fecha de Vto. de CAE: 18/11/2026
+1 | Pág. 1/1

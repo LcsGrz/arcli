@@ -42,17 +42,17 @@
     "llms.txt"
   ],
   "scripts": {
-    "build": "node ./scripts/clean-dist.mjs && tsc --project tsconfig.json && node ./scripts/fix-esm-extensions.mjs",
+    "build": "bun run --filter @arcli/pdf build && node ./scripts/clean-dist.mjs && tsc --project tsconfig.json && node ./scripts/fix-esm-extensions.mjs",
     "check:repo": "vitest run src/cli/__tests__/changelog-format.test.ts src/cli/__tests__/docs-sync.test.ts",
     "clean": "node ./scripts/clean-dist.mjs",
     "dev": "node scripts/dev/dev.mjs dev",
     "dev:prod": "node scripts/dev/dev.mjs prod",
     "datos:ejemplo": "tsx scripts/dev/datos-ejemplo.ts",
     "lint": "bun run lint:eslint && bun run lint:prettier && bun run lint:guardrails",
-    "lint:eslint": "bun lint --no-script --type-aware --tsconfig tsconfig.typecheck.json 'src/**/*.{js,jsx,ts,tsx,json}' 'site/scripts/**/*.mjs' 'site/src/**/*.ts' 'scripts/**/*.{ts,mts,mjs}'",
-    "lint:eslint:fix": "bun lint --no-script --type-aware --tsconfig tsconfig.typecheck.json --fix 'src/**/*.{js,jsx,ts,tsx,json}' 'site/scripts/**/*.mjs' 'site/src/**/*.ts' 'scripts/**/*.{ts,mts,mjs}'",
-    "lint:prettier": "bun fmt --no-script --check 'src/**/*.{js,jsx,ts,tsx,json,md}' 'docs/**/*.md' 'scripts/**/*.{ts,mts,mjs}' site/astro.config.mjs AGENTS.md README.md package.json",
-    "lint:prettier:fix": "bun fmt --no-script 'src/**/*.{js,jsx,ts,tsx,json,md}' 'docs/**/*.md' 'scripts/**/*.{ts,mts,mjs}' site/astro.config.mjs AGENTS.md README.md package.json",
+    "lint:eslint": "bun lint --no-script --type-aware --tsconfig tsconfig.typecheck.json 'src/**/*.{js,jsx,ts,tsx,json}' 'packages/*/src/**/*.ts' 'packages/*/scripts/**/*.mjs' 'site/scripts/**/*.mjs' 'site/src/**/*.ts' 'scripts/**/*.{ts,mts,mjs}'",
+    "lint:eslint:fix": "bun lint --no-script --type-aware --tsconfig tsconfig.typecheck.json --fix 'src/**/*.{js,jsx,ts,tsx,json}' 'packages/*/src/**/*.ts' 'packages/*/scripts/**/*.mjs' 'site/scripts/**/*.mjs' 'site/src/**/*.ts' 'scripts/**/*.{ts,mts,mjs}'",
+    "lint:prettier": "bun fmt --no-script --check 'src/**/*.{js,jsx,ts,tsx,json,md}' 'packages/*/{src,scripts}/**/*.{ts,mjs}' 'packages/*/*.{json,md}' 'docs/**/*.md' 'scripts/**/*.{ts,mts,mjs}' site/astro.config.mjs AGENTS.md README.md package.json",
+    "lint:prettier:fix": "bun fmt --no-script 'src/**/*.{js,jsx,ts,tsx,json,md}' 'packages/*/{src,scripts}/**/*.{ts,mjs}' 'packages/*/*.{json,md}' 'docs/**/*.md' 'scripts/**/*.{ts,mts,mjs}' site/astro.config.mjs AGENTS.md README.md package.json",
     "lint:guardrails": "knip --no-progress && knip --no-progress --production --include exports,types --tags=-internal && jscpd --silent && depcruise src --validate --output-type err && node ./scripts/lint/check-bun-lock.mjs bun.lock site/bun.lock && lockfile-lint --path assets/plugin-pdf/package-lock.json --type npm --allowed-hosts npm --validate-https --validate-integrity --validate-package-names && node ./scripts/licenses/check-licenses.mjs",
     "open-source:check": "bun run typecheck && bun run test:coverage && bun run build && publint --strict --pack npm && bun run test:e2e && bun run pack:check",
     "prepack": "bun run build",
@@ -73,17 +73,17 @@
     "pdf:probar": "node --import tsx scripts/pdf/probar-plugin.ts"
   },
   "lint-staged": {
-    "src/**/*.{ts,tsx}": [
+    "{src,packages/*/src}/**/*.{ts,tsx}": [
       "bun check --no-script --no-follow-imports -p tsconfig.typecheck.json"
     ],
-    "src/**/*.{js,jsx,ts,tsx,json}": [
+    "{src/**/*.{js,jsx,ts,tsx,json},packages/*/src/**/*.ts,packages/*/scripts/**/*.mjs}": [
       "bun lint --no-script --type-aware --tsconfig tsconfig.typecheck.json --fix",
       "bun fmt --no-script"
     ],
-    "{src/**/*.md,docs/**/*.md,scripts/**/*.{ts,mts,mjs},site/astro.config.mjs,AGENTS.md,README.md,package.json}": [
+    "{src/**/*.md,docs/**/*.md,scripts/**/*.{ts,mts,mjs},site/astro.config.mjs,AGENTS.md,README.md,package.json,packages/*/*.{json,md}}": [
       "bun fmt --no-script"
     ],
-    "src/**/*.{js,jsx,ts,tsx}": [
+    "{src,packages/*/src}/**/*.{js,jsx,ts,tsx}": [
       "vitest related --config vitest.related.config.ts --silent --passWithNoTests --run"
     ]
   },
@@ -101,6 +101,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@arcli/pdf": "workspace:*",
     "@eslint/js": "10.0.1",
     "@eslint/json": "2.1.1",
     "@types/big.js": "7.0.0",
@@ -128,6 +129,9 @@
   "engines": {
     "node": ">=22.22.1"
   },
+  "workspaces": [
+    "packages/*"
+  ],
   "publishConfig": {
     "access": "public"
   },

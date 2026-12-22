@@ -1,0 +1,148 @@
+import type { PdfThemeOverrides } from './theme.js';
+
+/**
+ * Los datos del comprobante que se dibuja. Tienen la forma de los de `@arcasdk/pdf` 0.2.x, más lo que ese paquete no
+ * traía (tributos y datos de la FCE). Fechas en `yyyymmdd`, importes en la moneda del comprobante.
+ */
+export interface InvoicePdfIssuer {
+  readonly condicionIva: string;
+  readonly cuit: string;
+  readonly domicilioComercial: string;
+  /** yyyymmdd */
+  readonly fechaInicioActividades: string;
+  readonly iibb: string;
+  readonly razonSocial: string;
+}
+
+export interface InvoicePdfReceiver {
+  readonly condicionIva: string;
+  /** CUIT del país de destino con su descripción, como lo informa WSFEX. Solo en la letra E. */
+  readonly cuitPais?: string;
+  readonly documentoNro: string;
+  /** "CUIT", "CUIL", "DNI" u otro: define el tipo de documento del QR. */
+  readonly documentoTipo: string;
+  readonly domicilio?: string;
+  /** ID impositivo del receptor en el país de destino. Solo en la letra E. */
+  readonly idImpositivo?: string;
+  readonly razonSocial: string;
+}
+
+export interface InvoicePdfItem {
+  readonly alicuotaIva?: number;
+  /** Porcentaje de bonificación. */
+  readonly bonificacion?: number;
+  readonly cantidad: number;
+  /** Código del producto; la letra E lo imprime en el detalle. */
+  readonly codigo?: string;
+  readonly descripcion: string;
+  /** Importe bonificado; sin esto se calcula con el porcentaje. */
+  readonly importeBonificacion?: number;
+  readonly precioUnitario: number;
+  readonly subtotal: number;
+  readonly unidadMedida: string;
+}
+
+export interface InvoicePdfIva {
+  readonly baseImponible: number;
+  /** La alícuota como texto con punto: "21%", "10.5%". */
+  readonly descripcion: string;
+  readonly id: number;
+  readonly importe: number;
+}
+
+export interface InvoicePdfTax {
+  readonly alicuota?: number;
+  /** Uno de los renglones de "Otros Tributos" del tema ("Impuestos Internos", "Per./Ret. de IVA"). */
+  readonly descripcion: string;
+  readonly detalle?: string;
+  readonly importe: number;
+}
+
+export interface InvoicePdfAssociatedVoucher {
+  readonly cuit?: string;
+  readonly fecha?: string;
+  readonly numero: number;
+  readonly puntoVenta: number;
+  readonly tipo: number;
+}
+
+/** Datos de la Factura de Crédito Electrónica MiPyME (los `Opcionales` de WSFEv1). */
+export interface InvoicePdfFce {
+  /** Solo en las notas de crédito y débito FCE. */
+  readonly anulacion?: boolean;
+  readonly cbu?: string;
+  readonly cbuAlias?: string;
+  /** "SCA - Sistema de Circulación Abierta" o "ADC - Agente de Depósito Colectivo". */
+  readonly transferencia?: string;
+}
+
+export interface InvoicePdfData {
+  readonly cae: string;
+  /** yyyymmdd */
+  readonly caeFechaVencimiento: string;
+  readonly cbteDesde: number;
+  /** yyyymmdd */
+  readonly cbteFecha: string;
+  readonly cbteHasta: number;
+  /** Título del comprobante; sin esto sale el nombre del tipo ("FACTURA"). */
+  readonly cbteDescripcion?: string;
+  readonly cbteLetra: string;
+  readonly cbteTipo: number;
+  readonly cbtesAsociados?: readonly InvoicePdfAssociatedVoucher[];
+  /** 1 productos, 2 servicios, 3 los dos. Con 2 o 3 se muestra el período facturado. */
+  readonly concepto: number;
+  /** Leyenda de IVA de la E, debajo de la condición del emisor. */
+  readonly condicionIvaExportacion?: string;
+  /** Condición de venta impresa ("Contado", "Cuenta Corriente"). Solo A, B y C. */
+  readonly condicionVenta?: string;
+  readonly cotizacion?: number;
+  /** País de destino de la E. */
+  readonly destinoComprobante?: string;
+  /** Moneda de la E con su código ISO y su nombre: "USD - Dólar Estadounidense". */
+  readonly divisa?: string;
+  readonly emisor: InvoicePdfIssuer;
+  /** Solo en los comprobantes de crédito electrónica (tipos 201 a 213). */
+  readonly fce?: InvoicePdfFce;
+  /** yyyymmdd. Solo E: forma, fecha de pago e incoterm van juntos en una tabla. */
+  readonly fechaPago?: string;
+  readonly fechaServicioDesde?: string;
+  readonly fechaServicioHasta?: string;
+  /** Vencimiento del pago de A, B y C; en la E es `fechaPago`. */
+  readonly fechaVtoPago?: string;
+  readonly formaPago?: string;
+  readonly importeExento?: number;
+  readonly importeIva: number;
+  /** En la A, el neto gravado; en la B, el subtotal con IVA; en la C, el subtotal. */
+  readonly importeNetoGravado: number;
+  readonly importeNetoNoGravado?: number;
+  readonly importeTotal: number;
+  readonly importeTributos?: number;
+  readonly incoterms?: string;
+  readonly items: readonly InvoicePdfItem[];
+  readonly iva?: readonly InvoicePdfIva[];
+  /** Código de moneda de ARCA (`PES`, `DOL`, `060`); sin esto, pesos. */
+  readonly moneda?: string;
+  /**
+   * El código ISO de `moneda` ("CHF"), que es el que se imprime: el de ARCA suele ser un número que nadie reconoce. El
+   * paquete solo conoce las más usadas (ver `format.ts`); de otra sin esto sale el código de ARCA.
+   */
+  readonly monedaIso?: string;
+  /** El nombre de `moneda` en plural ("Francos suizos"), para el importe en letras y "Moneda:". */
+  readonly monedaNombre?: string;
+  /** Debajo del CAE: las leyendas que exige la normativa y las observaciones. */
+  readonly observaciones?: string;
+  readonly puntoVenta: number;
+  readonly receptor: InvoicePdfReceiver;
+  readonly tributos?: readonly InvoicePdfTax[];
+}
+
+export interface InvoicePdfOptions {
+  /** Una tanda de páginas por copia ("ORIGINAL", "DUPLICADO"); sin esto, una sola con `theme.texts.copy`. */
+  readonly copies?: readonly string[];
+  /** Texto a la izquierda del pie de cada página. */
+  readonly footerText?: string;
+  /** Data URL de una imagen PNG o JPEG. */
+  readonly logo?: string;
+  /** Cambios al tema por defecto: fuentes, colores, medidas y textos. Lo obligatorio de ARCA no cambia. */
+  readonly theme?: PdfThemeOverrides;
+}
