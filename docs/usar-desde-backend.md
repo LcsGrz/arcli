@@ -93,7 +93,7 @@ ARCLI_CONFIG_DIR=/srv/arcli/20123456786 arcli consultar fc 42 --pv 3 --testing -
 
 La Factura E y sus notas se verifican igual y, si hay que reintentar, van con el mismo `--numero` e `--id-solicitud` que traen `detalles` y `sugerencia` (sin `--id-solicitud` si `causa` dice que ARCA contestó con otro comprobante o con uno que ya había autorizado). En un lote cortado, el error es `BATCH_EMISSION_ERROR`, con el que hay que verificar en `detalles.sinConfirmar` ([lotes](input-output.md#validación-y-errores-del-lote)).
 
-**Si `detalles` trae `cae`,** esta vez no se mandó nada: una venta igual (tipo, punto de venta, receptor, total y moneda) había quedado sin confirmar y ya está emitida, con ese número y ese CAE. Si es la misma, guardá esos datos y no la repitas. Si es otra venta (el mismo cliente compró dos veces lo mismo), corré el comando de nuevo: no vuelve a frenar por esa. Para saberlo, guardá en tu sistema qué venta quedó sin confirmar y su `pendiente`: es el mismo id que vuelve acá. En un lote no se manda ninguno y van en `detalles.yaEmitidos` ([detalle](input-output.md#una-venta-igual-que-ya-está-emitida)).
+**Si `detalles` trae `cae`,** esta vez no se mandó nada: una venta igual (tipo, punto de venta, receptor, total y moneda) había quedado sin confirmar y ya está emitida, con ese número y ese CAE. Si es la misma, guardá esos datos y no la repitas. Si es otra venta (el mismo cliente compró dos veces lo mismo), corré el comando de nuevo: no vuelve a frenar por esa. Para saberlo, guardá en tu sistema qué venta quedó sin confirmar y su `pendiente`: es el mismo id que vuelve acá. En un lote no se manda ninguno y van en `detalles.ventasIguales` ([detalle](input-output.md#una-venta-igual-que-ya-está-emitida)).
 
 ## Ejemplos
 

@@ -1291,20 +1291,23 @@ arcli pendientes reintentar
 
 `arcli pendientes reintentar` consulta en ARCA el número de cada uno que ya se había enviado, muestra los que va a emitir con el total de cada moneda (las notas de crédito, aparte) y la cotización de los que van en moneda extranjera, y pregunta **una sola vez** para todos, con "Volver" marcado. Si mientras tanto los facturaste por otro lado (la web de ARCA u otro programa), no los emitas de nuevo.
 
-| Cómo está                                              | Qué hace                                                                   |
-| ------------------------------------------------------ | -------------------------------------------------------------------------- |
-| Ya está emitido                                        | No lo manda: lo guarda con su CAE y sale de los pendientes                 |
-| Se había enviado y ARCA no lo tiene                    | Lo manda con el mismo número: ARCA no autoriza dos veces el mismo          |
-| Nunca se envió, o su número es de otro comprobante     | Lo manda con un número nuevo                                               |
-| ARCA tiene en su número uno que puede ser este         | No lo manda: hay que compararlo, y después `--es-otra-venta` o `descartar` |
-| ARCA lo rechaza                                        | Muestra el código y el texto de ARCA, y queda para revisar                 |
-| ARCA no contesta, o lo está emitiendo otro ARCLI       | No lo manda y sigue pendiente                                              |
-| Uno anterior de su tipo y punto de venta quedó en duda | No lo manda: primero hay que saber qué pasó con ese                        |
+| Cómo está                                              | Qué hace                                                                                               |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| Ya está emitido                                        | No lo manda: lo guarda con su CAE y sale de los pendientes                                             |
+| Se había enviado y ARCA no lo tiene                    | Lo manda con el mismo número: ARCA no autoriza dos veces el mismo                                      |
+| Nunca se envió, o su número es de otro comprobante     | Lo manda con un número nuevo                                                                           |
+| ARCA tiene en su número uno que puede ser este         | No lo manda: hay que compararlo, y después `--es-otra-venta` o `descartar`                             |
+| Después de cargarlo se emitió una venta igual          | No lo manda: puede ser la misma. Muestra su número y su CAE, y después `--es-otra-venta` o `descartar` |
+| La venta igual que cargaste después quedó en duda      | No lo manda y dice cuál es: primero hay que resolver esa                                               |
+| ARCA lo rechaza                                        | Muestra el código y el texto de ARCA, y queda para revisar                                             |
+| ARCA no contesta, o lo está emitiendo otro ARCLI       | No lo manda y sigue pendiente                                                                          |
+| Uno anterior de su tipo y punto de venta quedó en duda | No lo manda: primero hay que saber qué pasó con ese                                                    |
 
 - **Cuáles:** los de los ids que nombres, enteros o su principio. Sin ids, los que quedaron sin confirmar o sin enviar; los que hay que revisar (rechazados o que ARCA puede tener) van solo por su id, y un aviso dice cuántos quedaron afuera. Los de testing y producción no se mezclan.
 - **Quién confirma:** en una terminal, la pregunta. Sin terminal o con `--json` hace falta `--emitir`, que no pregunta nada; sin él solo consulta y dice qué emitiría. `emitir true` en la config no alcanza.
 - **Fechas:** si ARCA ya no acepta la fecha de alguno (por vieja, o porque después se emitió otro con una fecha posterior), pregunta una vez por tipo y punto de venta: hoy, otra o dejarlos pendientes. `--fecha` da la fecha para esos, sin preguntar (`hoy` o `DD/MM/AAAA`); los demás conservan la suya. Sin `--fecha` y sin quien conteste, quedan pendientes y dice qué fechas sirven. El vencimiento de pago se corre solo si quedaba antes de lo que ARCA acepta, y se ve antes de confirmar. El período de servicio no cambia.
-- **`--es-otra-venta`:** con el id de uno solo que ARCA puede tener ya emitido, para decir que no es el mismo. Va con un número nuevo. Sin emitirlo sigue para revisar.
+- **Una venta igual** tiene el mismo tipo, punto de venta, receptor, total y moneda, con cualquier fecha. Cada una que se emitió después retiene a un solo pendiente: con tres iguales y una emitida a mano, salen dos y queda uno para revisar. Varios pendientes iguales entre sí salen todos.
+- **`--es-otra-venta`:** con el id de uno solo que ARCA puede tener ya emitido, o que ya cargaste de nuevo y se emitió, para decir que no es el mismo. Va con un número nuevo. Sin emitirlo sigue para revisar.
 - **`Ctrl+C`:** en una pregunta, no emite nada. Mientras se emite, el primero espera la respuesta de ARCA y no manda los que siguen; el segundo deja de esperar, y ese sigue sin confirmar con su número.
 - **Lo que no hace:** no genera el PDF (dice con qué `arcli pdf generar`), no guarda el cliente que habías pedido guardar (avisa y dice cómo agregarlo) ni anota su último uso.
 - **Código de salida:** `0` si no quedó ninguno de los pedidos; `2` si ARCA rechazó alguno; `1` si alguno sigue pendiente. Con `--json`, en `1` y `2` va `PENDING_NOT_EMITTED` en stderr y el resultado sale igual en stdout. El formato está en [Entrada y salida](input-output.md#comprobantes-pendientes-pendientes).
