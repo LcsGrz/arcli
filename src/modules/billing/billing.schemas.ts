@@ -245,7 +245,8 @@ const DOCUMENT_NUMBER_RULES: Readonly<Record<z.infer<typeof billingDocumentTypeS
   dni: ['El DNI', DNI_LENGTH_REASON],
 };
 
-const billingCommandFields = z.object({
+/** Los campos sin el control del documento, para elegir algunos: zod no deja `pick` en un esquema con `superRefine`. */
+export const billingCommandFields = z.object({
   associatedPeriod: billingAssociatedPeriodSchema,
   associatedVoucher: billingAssociatedVoucherSchema,
   /**
