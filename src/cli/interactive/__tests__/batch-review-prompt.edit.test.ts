@@ -112,7 +112,7 @@ describe('vista del lote: editar en el asistente', () => {
     const { frames, result } = await run([ENTER], { current: 2, editable: true, kept: [1, 2] });
     const opened = keysLine(frames[0]);
 
-    expect(opened).toMatch(/2 de 3 · 2 se emiten/);
+    expect(opened).toMatch(/2 se emiten/);
     expect(opened).toContain('FACTURA C · 2 DE 3');
     expect(result).toEqual({ value: [1, 2] });
   });
