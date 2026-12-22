@@ -27,10 +27,10 @@ export function savedPendingsText({ saved }: LeftPendings, { environment, isBatc
   const command = `\`arcli pendientes --${environment}\``;
 
   if (saved.length > 1) {
-    return `Quedaron pendientes en esta computadora ${places(saved)}: no están emitidos. Los ves con ${command}.`;
+    return `Quedaron pendientes en esta computadora ${places(saved)}: no están emitidos y no hace falta cargarlos de nuevo. Los ves con ${command}.`;
   }
 
-  return `Quedó pendiente en esta computadora${isBatch ? ` el ${places(saved)}` : ''} ${id}: no está emitido. Lo ves con ${command}.`;
+  return `Quedó pendiente en esta computadora${isBatch ? ` el ${places(saved)}` : ''} ${id}: no está emitido y no hace falta cargarlo de nuevo. Lo ves con ${command}.`;
 }
 
 /** Los que no se pudieron guardar y por qué, o `undefined`. */
