@@ -1651,7 +1651,7 @@ describe('billing.service', () => {
     await expect(run).rejects.toMatchObject({
       code: 'EMISSION_UNCERTAIN',
       details: { numero: 42 },
-      suggestion: expect.stringContaining('arcli ultimos fb --pv 3 --testing'),
+      suggestion: expect.stringContaining('arcli consultar fb 42 --pv 3 --testing'),
     });
   });
 

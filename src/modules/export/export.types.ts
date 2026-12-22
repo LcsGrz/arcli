@@ -333,6 +333,8 @@ export interface ExportIssuedVoucher {
    */
   readonly permits?: readonly ExportIssuedPermit[];
   readonly pointOfSale: number;
+  /** `Id`: el de la solicitud con que se emitió. Sin definir si ARCA no lo informa o si sale de lo guardado. */
+  readonly requestId?: number;
   /** `A` aprobado, `R` rechazado. */
   readonly result?: string;
   /** `CanMisMonExt`: `true` si se cobro en la misma moneda extranjera. Solo en la factura. */

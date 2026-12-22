@@ -20,7 +20,7 @@ import type { LookedUpVoucherDetail, LookedUpVoucherList, VoucherOrigin } from '
  */
 
 /** `origen` y, si salió de la base, `guardadoEl` (ISO UTC). */
-function serializeOrigin(origin: VoucherOrigin | undefined): Record<string, unknown> {
+export function serializeOrigin(origin: VoucherOrigin | undefined): Record<string, unknown> {
   return origin?.kind === 'local' ? { origen: 'local', guardadoEl: origin.savedAt } : { origen: 'arca' };
 }
 

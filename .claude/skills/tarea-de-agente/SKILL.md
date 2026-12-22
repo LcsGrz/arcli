@@ -17,7 +17,7 @@ Te llama el orquestador (la sesión principal) con un brief: el pedido, el nivel
    git log --oneline -1 HEAD; git merge-base --is-ancestor origin/dev HEAD && echo ok
    ```
 
-   Si no da `ok` y todavía no hiciste commits, `git switch -C <rama> origin/dev`. La rama se llama `<tipo>/<tema>` (`fix/docnro-cf`), sin el id del ticket: los tickets son privados. Después `bun run install --frozen-lockfile`.
+   Si no da `ok` y todavía no hiciste commits, `git switch -C <rama> origin/dev`. La rama se llama `<tipo>/<tema>` (`fix/docnro-cf`), sin el id del ticket: los tickets son privados. Después `bun install --frozen-lockfile`.
 
 2. **Leé** `AGENTS.md`, [docs/estandares.md](../../../docs/estandares.md) y lo que tu definición dice para tu capa. Si el brief contradice algo de eso, frená y decilo en el informe en vez de elegir.
 
@@ -27,7 +27,7 @@ Te llama el orquestador (la sesión principal) con un brief: el pedido, el nivel
 
 - Si el plan resulta incorrecto o el cambio toca algo del contrato público (comando, flag, clave de config, campo de `--json`, un default) que el brief no autoriza, **frená y devolvé el informe** con la pregunta. No improvises una decisión de producto.
 - Nada contra ARCA producción. Contra testing, solo si el brief lo autoriza. Nunca leas ni muestres certificados, claves ni tickets, y nunca toques la config real (`~/Library/Preferences/arcli`): los comandos del CLI van con `ARCLI_CONFIG_DIR=$(mktemp -d)`. `bun run dev` ya no usa la real por defecto (usa la carpeta `arcli-dev`, solo testing), pero igual va con la temporal; `bun run dev:prod` no se corre.
-- Commits chicos con mensaje convencional en español (`fix: …`, `feat: …`, `test: …`), terminados en `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Commits chicos con mensaje convencional en español (`fix: …`, `feat: …`, `test: …`), terminados en la línea `Co-Authored-By` del modelo que hace el trabajo (la que indica tu recordatorio de atribución).
 - No abras el PR ni mergees salvo que el brief lo pida. Si lo pide, `gh pr create --base dev` y el cuerpo termina en `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
 
 ## Antes de terminar

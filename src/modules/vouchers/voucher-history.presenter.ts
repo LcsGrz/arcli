@@ -324,7 +324,8 @@ function serializeVoucherExtras(voucher: IssuedVoucher): Record<string, unknown>
   };
 }
 
-function serializeVoucherKind(voucherKind: VoucherKindDefinition): Record<string, unknown> {
+/** El tipo de un comprobante en el `--json` de `ultimos`, `consultar` y `pdf generar`. */
+export function serializeVoucherKind(voucherKind: VoucherKindDefinition): Record<string, unknown> {
   return { atajo: voucherKind.shortcut, comprobante: voucherKind.displayName, tipoArca: voucherKind.arcaType };
 }
 

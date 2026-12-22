@@ -173,6 +173,8 @@ function mapIssuedVoucher(row: Record<string, unknown> | null | undefined): Expo
     // Como los items: sin `Permisos`, no tiene (ARCA devuelve el comprobante entero).
     permits: readRows(row.Permisos, 'Permiso').flatMap(mapIssuedPermit),
     pointOfSale: readNumber(row.Punto_vta) ?? 0,
+    // El WSDL lo hace obligatorio (`ClsFEXGetCMPR`): un 0 es que ARCA no lo tiene.
+    requestId: readNumber(row.Id) || undefined,
     result: readOptionalText(row.Resultado),
     sameCurrency: readSameCurrency(row.CanMisMonExt),
     total: readNumber(row.Imp_total) ?? 0,

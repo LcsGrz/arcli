@@ -11,7 +11,7 @@ Requiere Node.js 22.22.1 o superior y [Bun 1.5](https://bun.com/). Bun instala l
 ```bash
 git clone https://github.com/LcsGrz/arcli.git
 cd arcli
-bun run install
+bun install
 bun run dev --ayuda
 ```
 
@@ -158,6 +158,8 @@ También compara las tablas que ARCLI copia (IVA receptor por letra y alícuotas
 - Con `ARCLI_ARCA_PV_E`: una E de bienes con todos los textos en su largo máximo (cliente, domicilio, observaciones, observaciones comerciales, descripción, forma de pago, ID impositivo y descripción del incoterm).
 
 No prueba del lado de adentro las fechas futuras (una aprobada obliga a que las siguientes de ese tipo tengan esa fecha o una posterior, 10016 y 1535), las fechas pasadas de la E y de FCE (los flujos los emiten con fecha de hoy), el fin de mes de la E (solo se puede a 5 días o menos del fin de mes), ni el punto de venta 99998 y el número 99999999 de la E (crean un punto de venta o una numeración nuevos).
+
+`arca-pending.arca.ts` comprueba lo que la cola de comprobantes pendientes (todavía sin publicar) supone de ARCA: que repetir una solicitud ya autorizada con su número no autoriza otra (en la C y en la E), que lo recién emitido se consulta enseguida, que `matchVoucher` lo reconoce como propio en cada familia y que `FEXGetCMP` devuelve el Id de la solicitud. Emite en los puntos de venta de `ARCLI_ARCA_PV` y `ARCLI_ARCA_PV_E` e imprime lo que contestó ARCA; sin la variable, lo de ese servicio se saltea.
 
 ```bash
 bun run build && ARCLI_ARCA_PV=9 ARCLI_ARCA_PV_E=4 bun run test:arca
@@ -375,7 +377,7 @@ Para asistentes de IA, el build publica en la raíz del sitio `llms.txt` (el mis
 
 ```bash
 cd site
-bun run install
+bun install
 bun run dev       # genera las páginas y abre el sitio en localhost:4321
 bun run build     # genera, construye y revisa los links internos y las descripciones (scripts/check-links.mjs)
 ```

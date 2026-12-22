@@ -1,7 +1,17 @@
 import { errorPanel, noticePanel, sheetPanel } from '../../ui/components';
 import { pathLink, renderKeyValueRows, resolveKeyValueLabelWidth, supportsHyperlinks } from '../../ui/primitives';
+import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
+import { formatSaleCondition } from '../billing/sale-condition';
 
+import type { IssuedPdf, MissingPdfData } from './issued-pdf';
 import type { PdfOutcome } from './pdf.types';
+
+/** La pregunta del PDF de un comprobante, igual en los comandos y en el asistente. */
+export const PDF_QUESTION = {
+  message: '¿Generamos el PDF del comprobante?',
+  no: 'No',
+  yes: 'Sí, generar el PDF',
+} as const;
 
 /** Texto que sigue al comprobante emitido: la ruta del PDF o por que no se genero. */
 export function formatPdfOutcomeAsText(outcome: PdfOutcome, label?: string): string {
@@ -19,6 +29,29 @@ export function formatPdfOutcomeAsText(outcome: PdfOutcome, label?: string): str
     .join('\n');
 
   return errorPanel(`${prefix}PDF no generado`, outcome.error.message, [], hint);
+}
+
+function describeMissingData(data: MissingPdfData, config: IssuedPdf['config']): string {
+  switch (data) {
+    case 'condicionVenta': {
+      const used = formatSaleCondition(config.condicionVenta);
+
+      return used
+        ? `No se sabe con qué condición de venta se emitió: el PDF dice "${used}", la de la config. Si es otra, pasala con \`--condicion-venta\`.`
+        : 'Falta la condición de venta: pasala con `--condicion-venta`.';
+    }
+    case 'descripcion':
+      return `Falta la descripción del comprobante: el PDF dice "${DEFAULT_PDF_DESCRIPTION}". Pasala con \`--descripcion\`.`;
+    case 'receptorDomicilio':
+      return 'Falta el domicilio del receptor: pasalo con `--receptor-domicilio`.';
+    case 'receptorNombre':
+      return 'Falta el nombre o razón social del receptor: pasalo con `--receptor-nombre`.';
+  }
+}
+
+/** Los avisos del PDF de uno ya emitido (`arcli pdf generar`): lo que falta, con la opción para pasarlo. */
+export function describeIssuedPdf({ config, missing }: Pick<IssuedPdf, 'config' | 'missing'>): string[] {
+  return missing.map((data) => describeMissingData(data, config));
 }
 
 export interface PdfPluginStatusView {

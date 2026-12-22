@@ -45,7 +45,7 @@ Si algo de eso aparece y no se explica por lo que dice el PR, frená y mostráse
 git fetch origin dev pull/<N>/head:revision/pr-<N>
 git worktree add .claude/worktrees/pr-<N> revision/pr-<N>
 cd .claude/worktrees/pr-<N>
-bun run install --frozen-lockfile --ignore-scripts
+bun install --frozen-lockfile --ignore-scripts
 git merge-tree --write-tree --name-only origin/dev HEAD
 ```
 
