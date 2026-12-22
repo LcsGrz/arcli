@@ -2,7 +2,9 @@ import type { Command } from 'commander';
 import type { Ora } from 'ora';
 
 import { AppError } from '../lib/errors/app-error';
+import { withPrintedNames } from '../modules/export/export.printed-names';
 import { describeLocalLookup } from '../modules/local-data/local-save.presenter';
+import { lacksPrintedNames } from '../modules/pdf/issued-export-pdf';
 import {
   isArcaOnly,
   type LocalLookupReport,
@@ -57,9 +59,18 @@ interface OpenedVoucherQuery {
   readonly source: VoucherSource;
 }
 
-export function openVoucherQuery(command: Command, voucher: QueryableVoucher): OpenedVoucherQuery {
+/** `forPdf`: la E se trae con los nombres que imprime su PDF, y el detalle no se muestra. */
+export function openVoucherQuery(
+  command: Command,
+  voucher: QueryableVoucher,
+  { forPdf = false }: { readonly forPdf?: boolean } = {},
+): OpenedVoucherQuery {
   if (voucher.service === 'wsfex') {
     const { gateway, runtime } = createExportQuery(command);
+
+    if (forPdf) {
+      return { runtime, source: { ...voucher, gateway: withPrintedNames(gateway) } };
+    }
 
     return {
       // Con `--json` no se muestra: no se consulta.
@@ -172,7 +183,11 @@ export interface CommandLookup {
 export async function lookupDetailForCommand(
   command: Command,
   options: ArcaOption & PointOfSaleOptions,
-  { number, voucher }: { readonly number: number; readonly voucher: QueryableVoucher },
+  {
+    forPdf = false,
+    number,
+    voucher,
+  }: { readonly forPdf?: boolean; readonly number: number; readonly voucher: QueryableVoucher },
 ): Promise<CommandLookup> {
   // Primero lo guardado, sin leer el certificado: el runtime de ARCA se arma solo si hay que ir a ARCA.
   const local = loadLocalRuntime(getGlobalOptions(command));
@@ -190,11 +205,12 @@ export async function lookupDetailForCommand(
     { environment: local.environment, number, pointOfSale },
     {
       arcaOnly: isArcaOnly(options, local),
+      lacks: forPdf ? lacksPrintedNames : undefined,
       queryArca: (run) => {
         // Lo que se esperó al leer ya pasó: el aviso del certificado y el spinner de ARCA van limpios.
         waiting.stop();
 
-        const opened = openVoucherQuery(command, voucher);
+        const opened = openVoucherQuery(command, voucher, { forPdf });
 
         return withQuerySpinner(opened.runtime, async (spinner) => {
           waiting.follow(spinner);

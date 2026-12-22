@@ -399,13 +399,13 @@ Estos flags controlan el PDF del comprobante emitido. Los datos que se pasan ac�
 
 Genera el PDF de un comprobante ya emitido, e instala o revisa el plugin que genera los PDFs. El plugin no viene con ARCLI porque pesa unos 160 MB.
 
-| Comando                             | Descripción                                                          |
-| ----------------------------------- | -------------------------------------------------------------------- |
-| `arcli pdf`                         | Estado del plugin: instalado o no, versión y navegador               |
-| `arcli pdf estado`                  | Igual que `arcli pdf`                                                |
-| `arcli pdf instalar`                | Descarga el plugin (y un navegador si no hay Chrome)                 |
-| `arcli pdf desinstalar`             | Borra el plugin y el navegador que haya descargado                   |
-| `arcli pdf generar <tipo> <numero>` | Genera el PDF de un comprobante A, B o C ya emitido, sin emitir nada |
+| Comando                             | Descripción                                                 |
+| ----------------------------------- | ----------------------------------------------------------- |
+| `arcli pdf`                         | Estado del plugin: instalado o no, versión y navegador      |
+| `arcli pdf estado`                  | Igual que `arcli pdf`                                       |
+| `arcli pdf instalar`                | Descarga el plugin (y un navegador si no hay Chrome)        |
+| `arcli pdf desinstalar`             | Borra el plugin y el navegador que haya descargado          |
+| `arcli pdf generar <tipo> <numero>` | Genera el PDF de un comprobante ya emitido, sin emitir nada |
 
 Todos aceptan `--json`. El formato está en [Entrada y salida](input-output.md#plugin-de-pdf-pdf-estado).
 
@@ -414,12 +414,14 @@ Todos aceptan `--json`. El formato está en [Entrada y salida](input-output.md#p
 ```bash
 arcli pdf generar fc 125
 arcli pdf generar fb 14 --pv 3 --receptor-nombre "Cliente SA" --descripcion "Servicios de septiembre"
+arcli pdf generar fe 12
 ```
 
 - Flags: `--pv` / `--punto-venta`, `--arca`, `--descripcion <texto>`, `--condicion-venta <tipo>` (`--cv`), `--receptor-nombre <texto>`, `--receptor-domicilio <texto>`, `--testing`, `--produccion` y `--json`.
 - Busca el comprobante como `consultar`. Los datos del PDF son los guardados al emitir; los flags ganan y van solo a ese PDF.
 - Si falta algún dato que ARCA no tiene, lo avisa y genera el PDF igual. Si el PDF no sale, termina con error.
-- La `E` y sus notas todavía no: es `INPUT_VALIDATION_ERROR`. Uno que otro sistema emitió con otros tributos o con CAEA tampoco: es `PDF_GENERATION_ERROR`.
+- En la `E` y sus notas, `--condicion-venta` es un error (llevan forma de pago), y `--descripcion` también si hay más de un ítem. Avisa los textos en los que ARCA puede haber cambiado letras por `¿`.
+- Uno que otro sistema emitió con otros tributos o con CAEA todavía no: es `PDF_GENERATION_ERROR`.
 
 Detalle en [PDF de un comprobante ya emitido](pdf.md#pdf-de-un-comprobante-ya-emitido).
 

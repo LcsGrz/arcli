@@ -2,10 +2,11 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
 import { BACK } from '../../../modules/interactive/wizard';
 import { LocalDataError } from '../../../modules/local-data/local-data-error';
 import type { InvoicePdfData } from '../../../modules/pdf/pdf.types';
-import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
+import { type IssuedVoucher, VoucherQueryError } from '../../../modules/vouchers/voucher-history';
 import { issuerExtras } from '../../../modules/vouchers/voucher-record-issuer';
 import type { StoredVoucherRecord } from '../../../modules/vouchers/voucher-record-store';
 import { PdfPlugin } from '../../../services/pdf/pdf-plugin';
@@ -19,7 +20,9 @@ import {
   CUIT,
   issuedInvoice,
   localData,
+  storedEmittedExportVoucher,
   storedEmittedInvoice,
+  storedExportVoucher,
   storedInvoice,
   useTerminalCapture,
 } from './local-first.fixture';
@@ -67,6 +70,47 @@ vi.mock('../../../services/data', async (original) =>
   (await import('./local-first.fixture')).withLocalData(await original()),
 );
 vi.mock('ora', async () => (await import('./fake-ora')).fakeOra());
+
+/** Una E como la devuelve FEXGetCMP: con `¿` en las letras que ARCA no guarda. */
+const EXPORT_FROM_ARCA: ExportIssuedVoucher = {
+  activities: [],
+  arcaType: 19,
+  cae: '76443017205075',
+  caeExpiration: '20261109',
+  clientAddress: '123 Main St',
+  clientCountryCuit: 55000002126,
+  clientName: '¿ód¿ Inc',
+  currencyCode: 'DOL',
+  date: '20261030',
+  destinationCountry: 212,
+  exchangeRate: 1174.5,
+  exportType: 2,
+  items: [{ description: 'Consultoría', discount: 0, quantity: 1, total: 1500, unit: 7, unitPrice: 1500 }],
+  number: 1,
+  paymentTerms: '30 días ¿ banco',
+  pointOfSale: 4,
+  result: 'A',
+  total: 1500,
+};
+
+const exportGateway = {
+  getCurrencies: vi.fn(async () => [{ code: 'DOL', name: 'Dólar Estadounidense' }]),
+  getDestinationCountries: vi.fn(async () => [{ code: 212, name: 'ESTADOS UNIDOS' }]),
+  getDestinationCountryCuits: vi.fn(async () => [
+    { countryName: 'ESTADOS UNIDOS - Persona Jurídica', cuit: 55000002126 },
+  ]),
+  getLastVoucherNumber: vi.fn(async () => 1),
+  getUnits: vi.fn(async () => [{ id: 7, name: 'unidades' }]),
+  getVoucher: vi.fn(async (): Promise<ExportIssuedVoucher> => EXPORT_FROM_ARCA),
+};
+
+vi.mock('../../../services/arca/arca-client.factory', () => ({
+  ArcaClientFactory: class {
+    public createExportGateway() {
+      return exportGateway;
+    }
+  },
+}));
 
 const terminal = useTerminalCapture();
 
@@ -259,5 +303,90 @@ describe('Mis comprobantes: el PDF del que se está viendo', () => {
 
     expect(terminal.text()).toContain('el navegador no arranca');
     expect(savedPdfs()).toEqual([]);
+  });
+});
+
+describe('Mis comprobantes: el PDF de una E', () => {
+  const NAMES = {
+    country: 'ESTADOS UNIDOS',
+    countryCuit: 'ESTADOS UNIDOS - Persona Jurídica',
+    currency: 'Dólar Estadounidense',
+    units: { 7: 'unidades' },
+  };
+  const EMITTED_EXPORT: StoredVoucherRecord = {
+    ...storedEmittedExportVoucher({ ...EXPORT_FROM_ARCA, clientName: 'Łódź Inc', paymentTerms: '30 días – banco' }),
+    extras: {
+      ...issuerExtras(ISSUER),
+      ...storedExportVoucher({ ...EXPORT_FROM_ARCA, printedNames: NAMES }).extras,
+    },
+  };
+
+  async function viewExport(
+    answer: string,
+    saved: StoredVoucherRecord,
+    steps: ReadonlyArray<readonly [RegExp, ScriptedAnswer]> = [],
+  ) {
+    vi.clearAllMocks();
+
+    const store = memoryVoucherRecordStore([saved]);
+
+    localData.store = () => store;
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura de exportación E'],
+      [/Qué factura de exportación E querés ver/, '00004-00000001'],
+      [PDF_QUESTION, answer],
+      ...steps,
+      [/Qué factura de exportación E querés ver/, BACK],
+    ]);
+    await runHistoryFlow(
+      createLocalFirstSession('produccion', arcaHistory([]), {
+        config: { emisor: ISSUER, pdfCarpeta: pdfFolder() },
+        pointOfSale: 4,
+      }),
+    );
+  }
+
+  it('emitida con ARCLI: con lo guardado, sin preguntas ni pedirla a ARCA', async () => {
+    await viewExport(MAKE_PDF, EMITTED_EXPORT);
+
+    expect(at(drawn, 0)).toMatchObject({
+      destinoComprobante: 'ESTADOS UNIDOS',
+      divisa: 'USD - Dólar Estadounidense',
+      formaPago: '30 días – banco',
+      receptor: { cuitPais: '55000002126 (ESTADOS UNIDOS - Persona Jurídica)', razonSocial: 'Łódź Inc' },
+    });
+    expect(savedPdfs()).toEqual([`${CUIT}/factura-e_0004-00000001.pdf`]);
+    expect(terminal.text()).toContain('PDF guardado en');
+    expect(exportGateway.getVoucher).not.toHaveBeenCalled();
+    expect(exportGateway.getUnits).not.toHaveBeenCalled();
+  });
+
+  it('con "No" vuelve a la lista sin generarlo', async () => {
+    await viewExport(NO_PDF, EMITTED_EXPORT);
+
+    expect(drawn).toEqual([]);
+  });
+
+  it('traída de ARCA: pregunta el nombre que puede venir cambiado y avisa de lo que no se puede corregir', async () => {
+    await viewExport(MAKE_PDF, storedExportVoucher(EXPORT_FROM_ARCA), [
+      [/^Nombre o razón social del receptor/, 'Łódź Inc'],
+    ]);
+
+    expect(at(drawn, 0)).toMatchObject({
+      destinoComprobante: 'ESTADOS UNIDOS',
+      receptor: { domicilio: '123 Main St', razonSocial: 'Łódź Inc' },
+    });
+    expect(terminal.text()).toMatch(/forma de pago/);
+    expect(terminal.text()).not.toContain('--receptor-nombre');
+  });
+
+  it('si ARCA contesta con un error al buscarla, lo dice y sigue en la lista', async () => {
+    exportGateway.getVoucher.mockRejectedValueOnce(
+      new VoucherQueryError('ARCA no contestó bien', {}, 'Volvé a consultar.', 'prueba'),
+    );
+    await viewExport(MAKE_PDF, storedExportVoucher(EXPORT_FROM_ARCA));
+
+    expect(drawn).toEqual([]);
+    expect(terminal.text()).toContain('ARCA no contestó bien');
   });
 });

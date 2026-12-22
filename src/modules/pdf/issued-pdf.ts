@@ -1,4 +1,3 @@
-import { InputValidationError } from '../../lib/errors/app-error';
 import { conceptCode, CONSUMER_DOCUMENT_TYPE_CODE } from '../billing/arca-codes';
 import { formatMoneyLabel } from '../billing/billing.labels';
 import { billingCommandSchema } from '../billing/billing.schemas';
@@ -7,7 +6,7 @@ import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import type { UnnumberedVoucherRequest } from '../billing/voucher-request';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
-import type { QueryableVoucher, VoucherDetail } from '../vouchers/voucher-query';
+import type { VoucherDetail } from '../vouchers/voucher-query';
 import { savedIssuerOf } from '../vouchers/voucher-record-issuer';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
 
@@ -16,7 +15,7 @@ import type { BillingPdfInput } from './pdf-generation';
 import { listMissingIssuerKeys } from './pdf-issuer';
 
 /*
- * El PDF de un comprobante ya emitido (`arcli pdf generar` y Mis comprobantes). No es otro camino: arma lo mismo que
+ * El PDF de un A, B o C ya emitido (`arcli pdf generar` y Mis comprobantes); el de la E, en issued-export-pdf.ts. No es otro camino: arma lo mismo que
  * tiene quien acaba de emitir (el resultado, los datos que solo van en el PDF y la config con el emisor), y de ahí en
  * más es el PDF de siempre (`billingPdfVoucher` y `generatePdfs`).
  */
@@ -38,17 +37,9 @@ export function issuedPdfObstacle({ currency, emissionType, taxesAmount = 0 }: I
     : undefined;
 }
 
-/** El único lugar que rechaza un comprobante: la E, antes de buscarlo, y ya consultado, `issuedPdfObstacle`. */
-export function assertIssuedPdfSupported<T extends QueryableVoucher | VoucherDetail>(
-  voucher: T,
-): asserts voucher is Extract<T, { service: 'wsfe' }> {
-  if (voucher.service === 'wsfex') {
-    throw new InputValidationError(
-      `Todavía no se puede volver a generar el PDF de un comprobante de exportación (${voucher.voucherKind.shortcut}): solo el de los A, B y C, que incluyen FCE, notas y recibos.`,
-    );
-  }
-
-  const obstacle = 'voucher' in voucher ? issuedPdfObstacle(voucher.voucher) : undefined;
+/** El único lugar que rechaza un comprobante ya consultado. En la E no hay qué rechazar: WSFEX no tiene CAEA ni tributos. */
+export function assertIssuedPdfSupported(voucher: IssuedVoucher): void {
+  const obstacle = issuedPdfObstacle(voucher);
 
   if (obstacle) {
     throw new PdfError('PDF_GENERATION_ERROR', obstacle, {
@@ -151,7 +142,7 @@ function resultOfIssued(detail: IssuedDetail, cuit: string | undefined): Billing
  * no estaba configurado, y no se completa con lo de hoy. Si le falta alguno, o no se guardó, lo que falta sale de la
  * config. El logo, siempre de la config: no se guarda.
  */
-function issuerAtEmission(config: ArcliConfig, record: StoredVoucherRecord | undefined): ArcliConfig['emisor'] {
+export function issuerAtEmission(config: ArcliConfig, record: StoredVoucherRecord | undefined): ArcliConfig['emisor'] {
   const saved = record && savedIssuerOf(record);
 
   if (!saved) {

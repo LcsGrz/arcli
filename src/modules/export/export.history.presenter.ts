@@ -12,6 +12,7 @@ import {
   formatEmptyVoucherList,
   formatUnreadableVouchers,
   serializeUnreadable,
+  serializeVoucherKind,
 } from '../vouchers/voucher-history.presenter';
 import { formatVoucherListingPanel, type VoucherPickerColumns } from '../vouchers/voucher-list.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
@@ -197,10 +198,6 @@ export function formatExportVoucherDetailAsText(
   return withLegend(ticket, legend);
 }
 
-function serializeKind(voucherKind: ExportVoucherKind): Record<string, unknown> {
-  return { atajo: voucherKind.shortcut, comprobante: voucherKind.displayName, tipoArca: voucherKind.arcaType };
-}
-
 /** Con las mismas claves que `exportacion` del JSON al emitir, donde coinciden. */
 function serializeVoucher(voucher: ExportIssuedVoucher): Record<string, unknown> {
   const associated = voucher.associatedVoucher;
@@ -239,7 +236,7 @@ function serializeVoucher(voucher: ExportIssuedVoucher): Record<string, unknown>
 
 export function serializeExportVoucherList(report: ExportVoucherListReport) {
   return {
-    ...serializeKind(report.voucherKind),
+    ...serializeVoucherKind(report.voucherKind),
     comprobantes: report.vouchers.map((voucher) =>
       voucher.unreadable ? serializeUnreadable(voucher) : serializeVoucher(voucher),
     ),
@@ -250,7 +247,7 @@ export function serializeExportVoucherList(report: ExportVoucherListReport) {
 
 export function serializeExportVoucherDetail(report: ExportVoucherDetailReport): Record<string, unknown> {
   return {
-    ...serializeKind(report.voucherKind),
+    ...serializeVoucherKind(report.voucherKind),
     ...serializeVoucher(report.voucher),
     entorno: report.environment,
     puntoVenta: report.pointOfSale,

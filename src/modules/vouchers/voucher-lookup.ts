@@ -175,6 +175,8 @@ function detailOfRecord(
 }
 
 type LookupVoucherOptions = VoucherLookupOptions & {
+  /** Si a lo guardado con el detalle completo le falta algo que quien llama necesita: va a ARCA. Sin indicar, alcanza. */
+  readonly lacks?: (saved: VoucherDetail) => boolean;
   readonly queryArca: <T>(run: (source: VoucherSource) => Promise<T>) => Promise<T>;
 };
 
@@ -231,11 +233,11 @@ async function lookupDetail<Missing>(
     );
 
     if (read.ok && isComplete(read.value)) {
-      return {
-        ...detailOfRecord(voucher, scope, read.value),
-        local,
-        origin: { kind: 'local', savedAt: read.value.savedAt },
-      };
+      const saved = detailOfRecord(voucher, scope, read.value);
+
+      if (!options.lacks?.(saved)) {
+        return { ...saved, local, origin: { kind: 'local', savedAt: read.value.savedAt } };
+      }
     }
 
     if (!read.ok) {

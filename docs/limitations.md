@@ -60,7 +60,7 @@ El PDF de los recibos (`ra`, `rb`, `rc`) usa la plantilla de factura con el tít
 
 ### PDF de un comprobante ya emitido: qué queda afuera
 
-`arcli pdf generar` vuelve a generar el PDF de los comprobantes A, B y C (también FCE, notas y recibos), pero no el de la factura de exportación `E` ni sus notas: ese se genera solo al emitir. Tampoco el de los que emitió otro sistema con otros tributos (percepciones, por ejemplo) o con CAEA. Los nombres, el domicilio y la descripción no los tiene ARCA: si el comprobante no se emitió con ARCLI en esta computadora, hay que pasarlos. Ver [PDF de un comprobante ya emitido](pdf.md#pdf-de-un-comprobante-ya-emitido).
+`arcli pdf generar` vuelve a generar el PDF de un comprobante ya emitido, pero no el de los que emitió otro sistema con otros tributos (percepciones, por ejemplo) o con CAEA. En A, B y C, los nombres, el domicilio y la descripción no los tiene ARCA: si el comprobante no se emitió con ARCLI en esta computadora, hay que pasarlos. En la `E` sí los tiene, pero cambia por `¿` las letras que no son Latin-1. Ver [PDF de un comprobante ya emitido](pdf.md#pdf-de-un-comprobante-ya-emitido).
 
 ### Sin ítems detallados en el PDF de A, B y C
 

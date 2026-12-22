@@ -1159,7 +1159,7 @@ Si en el archivo hay otras claves inválidas, `config establecer` y `config elim
 }
 ```
 
-`origen` y `guardadoEl` son los de [`consultar`](#comprobantes-emitidos-ultimos-y-consultar). `avisos` está siempre: un texto por cada dato que ARCA no tiene y no se sabe, y uno si no se pudo leer lo guardado en esta computadora; `[]` si no hay nada que avisar. Si el PDF no se genera, no hay salida en stdout: es el error del comando (ver [Errores del PDF](#errores-del-pdf)).
+`origen` y `guardadoEl` son los de [`consultar`](#comprobantes-emitidos-ultimos-y-consultar). `avisos` está siempre: un texto por cada dato que ARCA no tiene y no se sabe; en la `E`, uno por cada texto en el que ARCA puede haber cambiado letras por `¿` y uno si no contestó una tabla de nombres; y uno si no se pudo leer lo guardado en esta computadora; `[]` si no hay nada que avisar. Si el PDF no se genera, no hay salida en stdout: es el error del comando (ver [Errores del PDF](#errores-del-pdf)).
 
 ## Certificados (`certificado`)
 

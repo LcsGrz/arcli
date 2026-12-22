@@ -132,7 +132,8 @@ export interface VoucherRecord extends VoucherNumber {
   readonly exportacion?: RecordExport;
   /**
    * Lo que no tiene columna, con espacio de nombres (`{ "wsfex": { "fechaPago": "2026-11-30" } }`). El emisor de la
-   * config al emitir va en `arcli.emisor` (voucher-record-issuer.ts).
+   * config al emitir va en `arcli.emisor` (voucher-record-issuer.ts) y los nombres que imprime el PDF de la E, en
+   * `arcli.exportacion` (voucher-record-export-extras.ts).
    */
   readonly extras?: Readonly<Record<string, unknown>>;
   readonly items?: readonly RecordItem[];
@@ -193,7 +194,8 @@ interface RecordDifference {
  * - `saved`: era nuevo.
  * - `already-saved`: ya estaba con el mismo CAE y número. Se completa sin pisar: lo que faltaba se llena (evento
  *   `completado`), lo que solo tiene ARCLI no se toca y, si lo que llega es de ARCA (`fuente = 'arca'`) y no coincide
- *   con lo guardado, vale lo de ARCA y vuelve en `differences` (evento `diferencia` con lo anterior). Las listas solo se
+ *   con lo guardado, vale lo de ARCA y vuelve en `differences` (evento `diferencia` con lo anterior), salvo un texto que
+ *   solo cambió en las letras que ARCA no guarda (`isArcaRewrite`): queda el guardado. Las listas solo se
  *   escriben si lo guardado no tenía el detalle completo. Si ese CAE fue reemplazado, no se toca y `replacedBy` es el
  *   CAE vigente de ese número: el reemplazado no vuelve a valer.
  * - `cae-on-other-number`: el CAE ya estaba con otro número; no se pisa (queda un evento `conflicto-numero`, uno por

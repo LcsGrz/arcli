@@ -127,7 +127,7 @@ Si no generaste el PDF al emitir, si falló o si lo perdiste, `arcli pdf generar
 arcli pdf generar fc 125
 ```
 
-Busca el comprobante como `arcli consultar`: en producción, primero lo guardado en esta computadora; en testing o con `--arca`, siempre en ARCA. Sirve para A, B y C, también FCE, notas y recibos; para la `E` todavía no.
+Busca el comprobante como `arcli consultar`: en producción, primero lo guardado en esta computadora; en testing o con `--arca`, siempre en ARCA. Sirve para todos los comprobantes: A, B y C, también FCE, notas y recibos, y la `E` con sus notas ([más abajo](#la-e-y-sus-notas)).
 
 - **Emitido con ARCLI en esta computadora:** la descripción, el nombre y el domicilio del receptor y la condición de venta salen como quedaron guardados al emitir.
 - **Emitido en otro sistema o en otra computadora:** ARCA no tiene esos datos. La condición de venta sale de la config; lo demás, de las opciones. ARCLI avisa cada dato que falta, y qué condición de venta tomó de la config, y genera el PDF igual. No consulta el padrón: con el CUIT y sin nombre, lo avisa. A un consumidor final sin identificar no le faltan el nombre ni el domicilio.
@@ -138,13 +138,13 @@ arcli pdf generar fb 14 --pv 3 --descripcion "Servicios de septiembre" \
   --receptor-nombre "Cliente SA" --receptor-domicilio "Calle 123" --condicion-venta contado
 ```
 
-| Opción                              | Para qué                                                                      |
-| ----------------------------------- | ----------------------------------------------------------------------------- |
-| `--descripcion <texto>`             | Detalle del comprobante. Si no está guardado, "Según detalle"                 |
-| `--receptor-nombre <texto>`         | Nombre o razón social del receptor                                            |
-| `--receptor-domicilio <texto>`      | Domicilio del receptor                                                        |
-| `--condicion-venta <tipo>` (`--cv`) | Condición de venta. Si no se sabe con cuál se emitió, la de la config         |
-| `--pv`, `--arca`, `--json`, entorno | Como en [`arcli consultar`](cli-reference.md#consultar-comprobantes-emitidos) |
+| Opción                              | Para qué                                                                               |
+| ----------------------------------- | -------------------------------------------------------------------------------------- |
+| `--descripcion <texto>`             | Detalle del comprobante. Si no está guardado, "Según detalle"                          |
+| `--receptor-nombre <texto>`         | Nombre o razón social del receptor                                                     |
+| `--receptor-domicilio <texto>`      | Domicilio del receptor                                                                 |
+| `--condicion-venta <tipo>` (`--cv`) | Condición de venta, salvo en la `E`. Si no se sabe con cuál se emitió, la de la config |
+| `--pv`, `--arca`, `--json`, entorno | Como en [`arcli consultar`](cli-reference.md#consultar-comprobantes-emitidos)          |
 
 Lo que pasás por opción gana y va solo a este PDF: lo guardado no cambia. El PDF se guarda en la misma carpeta y con el mismo nombre que al emitir, sin pisar el que ya esté. Si el PDF no se puede generar, el comando termina con error.
 
@@ -153,6 +153,20 @@ Si lo guardado en esta computadora no se puede leer (por ejemplo, porque la base
 Si lo emitió otro sistema con otros tributos (percepciones, por ejemplo) o con CAEA, no se genera: `PDF_GENERATION_ERROR` dice por qué. ARCLI no emite ninguno de los dos, y el PDF diría algo distinto de lo que ARCA autorizó.
 
 En el modo interactivo está en [Mis comprobantes](modo-interactivo.md#mis-comprobantes), al ver el detalle.
+
+### La E y sus notas
+
+```bash
+arcli pdf generar fe 12
+```
+
+El cliente, los ítems, la forma de pago y las observaciones van en el comprobante, así que salen de lo guardado o de ARCA sin que tengas que pasarlos.
+
+- **Emitida con ARCLI en esta computadora:** el PDF dice lo mismo que al emitir, sin consultar a ARCA en producción. Una emitida con una versión anterior a la 2.9 se consulta una vez, para completar los nombres del país, la moneda y las unidades.
+- **Traída de ARCA:** ARCA cambia por `¿` las letras que no guarda (las que no son Latin-1, como `Ł` o `’`): `Łódź` vuelve como `¿ód¿`. Si un texto viene con `¿`, ARCLI avisa cuál es. El nombre y el domicilio del cliente se corrigen con `--receptor-nombre` y `--receptor-domicilio`, y la descripción, si hay un solo ítem, con `--descripcion`. Los demás textos no tienen opción.
+- **Si ARCA no contesta una de sus tablas:** el PDF sale con el código en lugar del nombre (`212` por el país), y un aviso lo dice. Volvé a generarlo más tarde.
+
+`--condicion-venta` no va en la `E`, que lleva forma de pago: es un error. Los permisos de embarque y el idioma no se imprimen, igual que al emitir.
 
 ## Datos que ARCA no guarda
 
@@ -265,7 +279,6 @@ Códigos posibles: `PDF_PLUGIN_MISSING`, `PDF_PLUGIN_INSTALL_ERROR`, `PDF_ISSUER
 
 ## Qué no hace (todavía)
 
-- **Volver a generar el PDF de una `E` ya emitida.** `arcli pdf generar` es para A, B y C (también FCE, notas y recibos). El de la `E` y sus notas se genera solo al emitir.
 - **El PDF de un comprobante con otros tributos o con CAEA**, que emitió otro sistema.
 - Ítems detallados en A, B y C (cantidad × precio unitario). La factura de exportación `E` sí los imprime porque WSFEX los recibe y los devuelve en la respuesta.
 - Duplicado y triplicado, plantilla propia y envío por mail.
