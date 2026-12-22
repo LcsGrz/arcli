@@ -7,7 +7,11 @@ import { describeInvalidCbu, parseCbu } from '../../lib/identity/cbu';
 import { describeInvalidCbuAlias, parseCbuAlias } from '../../lib/identity/cbu-alias';
 import { parseCuit } from '../../lib/identity/cuit';
 import { parseDni } from '../../lib/identity/dni';
-import { EXCHANGE_RATE_DECIMALS, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
+import {
+  EXCHANGE_RATE_DECIMALS,
+  LOCAL_RATE_IN_FOREIGN_CURRENCY_REASON,
+  parseArgentineAmount,
+} from '../../lib/numbers/argentine-amount';
 import { isPositiveInteger, parseStrictInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { findRuleFailure } from '../../lib/rules/rules';
 import { CURRENCY_CODE_REASON } from '../../lib/text/currency-code';
@@ -164,10 +168,12 @@ export function validateExchangeRate(value: string): string | true {
   const result = parseArgentineAmount(value, { maxDecimals: EXCHANGE_RATE_DECIMALS });
 
   if (!result.ok) {
-    return `Cotización inválida: ${result.reason}. Por ejemplo 1200 o 1.185,50.`;
+    return describeInvalidInput('La cotización', result.reason);
   }
 
-  return result.value !== 1 ? true : 'Ingresá la cotización acordada, por ejemplo 1200 o 1.185,50.';
+  return result.value !== 1
+    ? true
+    : `La cotización ${LOCAL_RATE_IN_FOREIGN_CURRENCY_REASON}. Escribí la que acordaste, por ejemplo 1200 o 1.185,50.`;
 }
 
 /** Cantidad o precio de un item de la E, como `--item`: hasta seis decimales y mayor a 0. */

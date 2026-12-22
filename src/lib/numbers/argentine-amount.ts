@@ -12,6 +12,9 @@ export type ArgentineAmountResult =
 /** El motivo de un monto o una cotizacion en 0 o negativos. */
 export const GREATER_THAN_ZERO_REASON = 'tiene que ser mayor a 0';
 
+/** El motivo de la cotizacion 1 en moneda extranjera: 1 es la del peso, casi seguro un error de tipeo. */
+export const LOCAL_RATE_IN_FOREIGN_CURRENCY_REASON = 'no puede ser 1';
+
 function decimalsReason(maxDecimals: number): string {
   return `usá hasta ${maxDecimals} decimales`;
 }

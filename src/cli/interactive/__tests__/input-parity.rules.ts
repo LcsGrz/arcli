@@ -247,7 +247,6 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
       },
       rows: [
         {
-          hoy: { asistente: 'Ingresá la cotización acordada, por ejemplo 1200 o 1.185,50.' },
           motivo: 'no puede ser 1.',
           value: 1,
         },

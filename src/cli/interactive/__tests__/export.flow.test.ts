@@ -1240,7 +1240,7 @@ describe('runExportFlow: la cotización después de la moneda (NAV-9)', () => {
   });
 
   it('valida como `--cm`: 0 y 1 no son cotizaciones', async () => {
-    script = goodsIn('Dólares', rejecting('1.300', ['0', /mayor a 0|acordada/], ['1', /acordada/]));
+    script = goodsIn('Dólares', rejecting('1.300', ['0', /mayor a 0/], ['1', /no puede ser 1/]));
 
     await runExportFlow(createSession({ exportacion: { actividad: 620100 } }));
 

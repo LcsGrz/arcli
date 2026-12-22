@@ -1,7 +1,7 @@
 import { addDaysToArcaDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
-import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
+import { formatExchangeRate, LOCAL_RATE_IN_FOREIGN_CURRENCY_REASON } from '../../lib/numbers/argentine-amount';
 import { centsInPesos } from '../../lib/numbers/pesos';
 import { CURRENCY_CODE_REASON } from '../../lib/text/currency-code';
 import { fromCents, toCents } from '../vouchers/voucher-record.values';
@@ -215,7 +215,7 @@ export function resolveBillingCurrencyFields(input: CurrencyInput): BillingCurre
   // 1 es la cotizacion del peso: en moneda extranjera es casi seguro un error de tipeo, y ARCA la rechaza.
   if (input.exchangeRate === DEFAULT_EXCHANGE_RATE) {
     throw new InputValidationError(
-      `La cotización de ${inputCurrencyCode} no puede ser 1. Pasá la cotización real con \`--cm\`, o sacá \`--cm\` para usar la oficial de ARCA.`,
+      `La cotización de ${inputCurrencyCode} ${LOCAL_RATE_IN_FOREIGN_CURRENCY_REASON}. Pasá la cotización real con \`--cm\`, o sacá \`--cm\` para usar la oficial de ARCA.`,
     );
   }
 
