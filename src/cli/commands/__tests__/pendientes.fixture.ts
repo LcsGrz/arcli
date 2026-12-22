@@ -20,7 +20,7 @@ import {
 import type { NewPending, PendingEvent, PendingStore, StoredPending } from '../../../modules/pending/pending-store';
 import { SENDING_EXPIRES_MS, VERIFY_RECHECK_MS } from '../../../modules/pending/pending-times';
 import { openSqlitePendingStore, openSqliteVoucherRecordStore } from '../../../services/data';
-import { type ArcaServer, startArcaServer } from '../../../testing/arca-server';
+import { type ArcaBehavior, type ArcaServer, startArcaServer } from '../../../testing/arca-server';
 import { type PendingRow, readPendingRows } from '../../../testing/pending-database';
 import { removeFolder } from '../../../testing/remove-folder';
 import { findSavedByCae } from '../../../testing/voucher-record-stores';
@@ -243,9 +243,11 @@ const QUERIES = ['FECompConsultar', 'FEXGetCMP'];
 /** Las consultas de un número que recibió ARCA. */
 export const queries = () => server.requests.filter(({ operation }) => QUERIES.includes(operation));
 
-/** ARCA corta la conexión en `operations` (por defecto, las consultas de un número). */
-export const arcaIsDown = (operations: readonly string[] = QUERIES) =>
-  server.respond((operation) => (operations.includes(operation) ? { corta: () => undefined } : undefined));
+/** ARCA no contesta en `operations` (por defecto, las consultas de un número): corta la conexión, o lo que se pida. */
+export const arcaIsDown = (
+  operations: readonly string[] = QUERIES,
+  behavior: ArcaBehavior = { corta: () => undefined },
+) => server.respond((operation) => (operations.includes(operation) ? behavior : undefined));
 
 export interface Run {
   readonly code: number;
@@ -334,8 +336,11 @@ export function answering(answer: boolean | Error, during: () => Promise<unknown
   });
 }
 
-/** Registra los hooks: carpeta de config, ARCA falso, reloj quieto y sin terminal, por test. */
-export function usePendingCommands(): void {
+/**
+ * Registra los hooks: carpeta de config, ARCA falso, reloj quieto y sin terminal, por test. Al terminar comprueba que no
+ * se mandó ningún comprobante, salvo en los tests que emiten (`emits`).
+ */
+export function usePendingCommands({ emits = false }: { readonly emits?: boolean } = {}): void {
   const originalTty = [process.stdin.isTTY, process.stdout.isTTY] as const;
 
   beforeEach(async () => {
@@ -370,13 +375,20 @@ export function usePendingCommands(): void {
   afterEach(async () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
-    vi.mocked(confirm).mockReset();
+
+    if (vi.isMockFunction(confirm)) {
+      vi.mocked(confirm).mockReset();
+    }
+
     vi.unstubAllEnvs();
     process.exitCode = 0;
     [process.stdin.isTTY, process.stdout.isTTY] = originalTty;
     await server.stop();
     await removeFolder(directory);
     expect(server.blocked, 'algo intentó salir a la red').toEqual([]);
-    expect(server.count('FECAESolicitar') + server.count('FEXAuthorize'), 'nunca se manda de nuevo').toBe(0);
+
+    if (!emits) {
+      expect(server.count('FECAESolicitar') + server.count('FEXAuthorize'), 'nunca se manda de nuevo').toBe(0);
+    }
   });
 }

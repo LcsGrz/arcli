@@ -176,13 +176,14 @@ Esta sección describe qué existe. Más abajo vas a encontrar qué hace falta e
 
 Estos flags controlan si ARCLI previsualiza o emite de verdad.
 
-| Flag              | Alias   | Tipo      | Valor por defecto                                             | Descripción                                                                                                      |
-| ----------------- | ------- | --------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `--previsualizar` | ninguno | `boolean` | lo contrario de `emitir`, resuelto desde flags, JSON o config | Muestra la solicitud sin emitir                                                                                  |
-| `--emitir`        | ninguno | `boolean` | `config.emitir` (`false` por defecto)                         | Emite realmente en ARCA                                                                                          |
-| `--revisar`       | ninguno | `boolean` | `false`                                                       | Revisa el comprobante o el lote de `--cargar` con la validación de antes de emitir, sin emitir nada ni preguntar |
+| Flag                | Alias   | Tipo      | Valor por defecto                                             | Descripción                                                                                                                                              |
+| ------------------- | ------- | --------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--previsualizar`   | ninguno | `boolean` | lo contrario de `emitir`, resuelto desde flags, JSON o config | Muestra la solicitud sin emitir                                                                                                                          |
+| `--emitir`          | ninguno | `boolean` | `config.emitir` (`false` por defecto)                         | Emite realmente en ARCA                                                                                                                                  |
+| `--revisar`         | ninguno | `boolean` | `false`                                                       | Revisa el comprobante o el lote de `--cargar` con la validación de antes de emitir, sin emitir nada ni preguntar                                         |
+| `--dejar-pendiente` | ninguno | `boolean` | `false`                                                       | Al emitir, si ARCA no contesta antes de mandar el comprobante, lo deja pendiente sin preguntar ([detalle](#dejar-pendiente-lo-que-no-se-llegó-a-mandar)) |
 
-`--revisar` muestra arriba un resumen (válidos, con avisos, con errores) y después cada comprobante con avisos o errores, con su índice, su código y su mensaje. Sale con `0` si ninguno tiene errores y con `1` si alguno tiene. No va con `--emitir`, `--previsualizar`, `--exportar-pdf` ni `--guardar-cliente`, que solo sirven al emitir. La salida `--json` está en [Revisar sin emitir](input-output.md#revisar-sin-emitir).
+`--revisar` muestra arriba un resumen (válidos, con avisos, con errores) y después cada comprobante con avisos o errores, con su índice, su código y su mensaje. Sale con `0` si ninguno tiene errores y con `1` si alguno tiene. No va con `--emitir`, `--previsualizar`, `--exportar-pdf`, `--guardar-cliente` ni `--dejar-pendiente`, que solo sirven al emitir. La salida `--json` está en [Revisar sin emitir](input-output.md#revisar-sin-emitir).
 
 Lo que se emite con CAE se guarda en esta computadora, con la descripción, la condición de venta y el nombre y domicilio del receptor que pasaste, y los datos del emisor de tu config (ver [Datos locales](configuration.md#datos-locales)); un lote de `--cargar` queda con un mismo identificador de lote. Si no se puede guardar, la emisión sale igual, con un aviso en stderr (con `--json`, también en `avisos` y en `guardadoLocal`, ver [Guardado local](input-output.md#guardado-local)): no la repitas. Si otro ARCLI tiene la base tomada, después del primer intento (que puede tardar hasta 5 s) el spinner dice que espera, hasta unos 35 s en total. Con dos `Ctrl+C` mientras se guarda, deja de esperar: el comprobante queda emitido, se ve el aviso de no guardado y ARCLI corta ahí, sin PDF ni el resto del lote.
 
@@ -1233,7 +1234,7 @@ arcli datos restaurar comprobantes-2026-11-26-120000.db --testing --reemplazar
 
 ## Comprobantes pendientes
 
-Los comprobantes que se enviaron a ARCA sin una respuesta clara (se cortó internet o la luz, ARCA no contestó) quedan guardados en esta computadora: pueden estar emitidos, así que no hay que repetirlos sin revisarlos. Usan el CUIT de la config; sin CUIT, `CONFIGURATION_ERROR`.
+Los comprobantes que se enviaron a ARCA sin una respuesta clara (se cortó internet o la luz, ARCA no contestó) quedan guardados en esta computadora: pueden estar emitidos, así que no hay que repetirlos sin revisarlos. También están los que [dejaste pendientes](#dejar-pendiente-lo-que-no-se-llegó-a-mandar) porque ARCA no contestó antes de mandarlos: esos no están emitidos. Usan el CUIT de la config; sin CUIT, `CONFIGURATION_ERROR`.
 
 | Comando                                                                      | Descripción                                                                                           |
 | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -1264,6 +1265,21 @@ arcli pendientes descartar 1a2b3c4d 5e6f7a8b --confirmar --json
 - **Código de salida:** `0` si todos se descartaron o ya estaban emitidos; si no, `1`, y con `--json` también `PENDING_NOT_DISCARDED` en stderr. El formato está en [Entrada y salida](input-output.md#comprobantes-pendientes-pendientes).
 - **Base dañada:** los dos comandos dan `LOCAL_DATA_ERROR` y no la tocan. No tiene copias: revisá en ARCA los que no se confirmaron.
 - Descartar no anula nada: en ARCA no cambia nada.
+
+### Dejar pendiente lo que no se llegó a mandar
+
+Si ARCA (o su login) no contesta antes de mandar el comprobante, no se emitió nada. Después del error, la terminal pregunta **¿Lo dejamos pendiente?** y, si decís que sí, lo guarda en esta computadora con todos sus datos y su fecha. En un lote pregunta una sola vez por los que faltan, también los que fallaron porque ARCA no contestó. No van los ya emitidos, los sin confirmar ni los que tienen un error para corregir: el mensaje dice cuáles hay que volver a cargar.
+
+```bash
+arcli fc -m 15000 --cs --consumidor-final --emitir --dejar-pendiente
+```
+
+- **`--dejar-pendiente`** lo guarda sin preguntar. En un script (con `--json` o sin terminal) hace falta: sin el flag no se guarda nada. El error y el código de salida son los mismos, y el id va en `detalles` ([formato](input-output.md#dejar-pendiente-al-emitir)).
+- **Solo si ARCA no contesta:** sin conexión, un plazo vencido o ARCA caída. Un dato inválido, un problema del certificado, un rechazo o un comprobante sin confirmar no se dejan pendientes así.
+- **Pide emitir:** con `--revisar`, con `--previsualizar` o sin nada que pida emitir, es un `INPUT_VALIDATION_ERROR`.
+- **Lo que no se pudo consultar no se inventa:** el número y la cotización oficial se piden al emitirlo.
+- **En la E, un cliente guardado con el país escrito por nombre** (`--cliente acme --pais-destino "Estados Unidos"`): si ARCA no llegó a confirmar qué país es, no se deja pendiente, porque de eso dependen su ID impositivo y su CUIT del país. Con el flag, lo dice: escribí el país por código.
+- Si no se pudo guardar, lo dice.
 
 ## Configuración
 

@@ -55,7 +55,7 @@ Las claves del JSON son las de [Formato de input](input-output.md#formato-de-inp
 El detalle de cada caso está en [Formato de errores](input-output.md#formato-de-errores) y la lista de códigos, en [Códigos de error](input-output.md#códigos-de-error). Para decidir si reintentar alcanza con esto:
 
 - **Verificá antes de reintentar:** `EMISSION_UNCERTAIN`, `OUTPUT_WRITE_ERROR`, un stdout que no es un JSON completo, o un exit code distinto de `0`, `1` y `2`. El comprobante puede estar emitido.
-- **Reintentá igual, más tarde:** `TRANSIENT_ERROR`, `ARCA_LAST_VOUCHER_ERROR` (salvo un punto de venta no habilitado) y `UNEXPECTED_ERROR` de red. No se emitió nada.
+- **Reintentá igual, más tarde:** `TRANSIENT_ERROR`, `ARCA_LAST_VOUCHER_ERROR` (salvo un punto de venta no habilitado) y `UNEXPECTED_ERROR` de red. No se emitió nada. Si preferís no perder los datos, con `--dejar-pendiente` el comprobante queda guardado en esa computadora y su id va en `detalles.pendiente` ([detalle](input-output.md#dejar-pendiente-al-emitir)): con ese id no lo vuelvas a cargar, o lo facturarías dos veces cuando se emita el pendiente.
 - **Corregí antes:** `INPUT_VALIDATION_ERROR`, `CONFIGURATION_ERROR`, `CERTIFICATE_*` y los `*_NOT_AUTHORIZED`. No se emitió nada; si habla del certificado, no se arregla reintentando.
 
 No le pongas al proceso un timeout corto: ARCLI ya tiene los suyos (30 segundos por consulta, 60 el login en WSAA, 120 la emisión y 30 más para consultar el número si la respuesta no fue clara). Si igual lo cortás, mandale `SIGTERM`: con un comprobante ya enviado, ARCLI espera la respuesta de ARCA antes de salir ([cortar mientras se emite](input-output.md#cortar-mientras-se-emite)). Si lo matás de otra forma, tratalo como una emisión sin confirmar.

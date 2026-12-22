@@ -23,3 +23,38 @@ export function isConnectionError(error: unknown): boolean {
 
   return ![error.message, config?.url, hostname].some((text) => text?.toLowerCase().includes('wsaa'));
 }
+
+/** Una respuesta SOAP, aunque sea un rechazo (`Fault`, que llega con un HTTP 500): ARCA contesto. */
+const SOAP_ENVELOPE = /<(?:[\w-]+:)?Envelope[\s>]/;
+
+/** Contesto el servidor pero no ARCA: un 5xx, o una pagina web con un 200. node-soap deja la respuesta en el error. */
+function isAnswerWithoutSoap({ body, response }: { body?: unknown; response?: { status?: number } }): boolean {
+  const status = response?.status;
+
+  return (
+    status !== undefined &&
+    (status >= 500 || (status >= 200 && status < 300)) &&
+    !(typeof body === 'string' && SOAP_ENVELOPE.test(body))
+  );
+}
+
+/**
+ * ARCA (o el login en WSAA) no contesta: por la red, por el plazo o porque en su lugar contesto otra cosa que no es SOAP.
+ * Tambien si es la causa del error (`cause`). Dice por que fallo, no si algo se mando: eso lo sabe `emitBatch`. Es mas
+ * amplia que `isUnreachableError`, de la que dependen los avisos y las tablas de la E: usarla solo para dejar pendiente.
+ */
+export function isArcaDown(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+
+  // Si ninguna direccion contesta, el error de Node trae el codigo y el mensaje vacio.
+  const { cause, code } = error as { cause?: unknown; code?: unknown };
+
+  return (
+    isUnreachableError(error) ||
+    CONNECTION_ERROR.test(`connect ${String(code)}`) ||
+    isAnswerWithoutSoap(error) ||
+    isArcaDown(cause)
+  );
+}

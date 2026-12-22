@@ -40,6 +40,15 @@ interface ArcaCut {
   readonly corta: (voucher: string) => string | undefined;
 }
 
+/**
+ * ARCA contesta con ese codigo HTTP y ese cuerpo, sin procesar el pedido. Sin `cuerpo`, una pagina de error: lo que da
+ * un 502 o 503. `cuerpo` es la respuesta SOAP entera, como un `Fault`, que tambien llega con un 500 (`soapFault`).
+ */
+interface ArcaStatus {
+  readonly cuerpo?: string;
+  readonly estado: number;
+}
+
 /** ARCA procesa el pedido recien cuando se resuelve `demora`; con `rechaza`, no autoriza la emision y da ese codigo. */
 interface ArcaAnswer {
   readonly demora?: Promise<unknown>;
@@ -48,7 +57,7 @@ interface ArcaAnswer {
 }
 
 /** `cuelga`: no contesta. `gotea`: manda un espacio cada tanto, sin terminar. Un numero: contesta a los tantos ms. */
-export type ArcaBehavior = 'cuelga' | 'gotea' | ArcaAnswer | ArcaCut | number;
+export type ArcaBehavior = 'cuelga' | 'gotea' | ArcaAnswer | ArcaCut | ArcaStatus | number;
 
 interface ArcaRequest {
   readonly body: string;
@@ -118,7 +127,7 @@ const FEX_TABLES: ReadonlyMap<string, string> = new Map(
     FEXCheck_Permiso: '<Status>OK</Status>',
     FEXGetLast_ID: '<Id>41</Id>',
     FEXGetPARAM_Actividades:
-      '<ClsFEXResponse_ActividadTipo><Id>620100</Id><Desc>CONSULTORES</Desc></ClsFEXResponse_ActividadTipo>',
+      '<ClsFEXResponse_ActividadTipo><Id>620100</Id><Desc>CONSULTORES</Desc></ClsFEXResponse_ActividadTipo><ClsFEXResponse_ActividadTipo><Id>620900</Id><Desc>SERVICIOS DE INFORMATICA</Desc></ClsFEXResponse_ActividadTipo>',
     FEXGetPARAM_DST_CUIT:
       '<ClsFEXResponse_DST_cuit><DST_CUIT>55000002126</DST_CUIT><DST_Ds>ESTADOS UNIDOS - Persona Juridica</DST_Ds></ClsFEXResponse_DST_cuit>',
     FEXGetPARAM_DST_pais:
@@ -152,7 +161,7 @@ const ANSWERS = new Map<string, (xml: string, emitted: number) => string>(
     FEParamGetPtosVenta: () =>
       '<FEParamGetPtosVentaResult><Errors><Err><Code>602</Code><Msg>Sin Resultados</Msg></Err></Errors></FEParamGetPtosVentaResult>',
     FEXAuthorize: (xml: string) =>
-      `<FEXAuthorizeResult><FEXResultAuth><Id>${readTag(xml, 'Id')}</Id><Cbte_tipo>19</Cbte_tipo><Punto_vta>3</Punto_vta><Cbte_nro>${readTag(xml, 'Cbte_nro')}</Cbte_nro><Cae>75123456789012</Cae><Fch_venc_Cae>20991231</Fch_venc_Cae><Resultado>A</Resultado></FEXResultAuth>${FEX_OK}</FEXAuthorizeResult>`,
+      `<FEXAuthorizeResult><FEXResultAuth><Id>${readTag(xml, 'Id')}</Id><Cbte_tipo>${readTag(xml, 'Cbte_Tipo')}</Cbte_tipo><Punto_vta>${readTag(xml, 'Punto_vta')}</Punto_vta><Cbte_nro>${readTag(xml, 'Cbte_nro')}</Cbte_nro><Cae>75123456789012</Cae><Fch_venc_Cae>20991231</Fch_venc_Cae><Resultado>A</Resultado></FEXResultAuth>${FEX_OK}</FEXAuthorizeResult>`,
     FEXDummy: () => servers('FEXDummy'),
     FEXGetCMP: () =>
       '<FEXGetCMPResult><FEXErr><ErrCode>1020</ErrCode><ErrMsg>Comprobante inexistente</ErrMsg></FEXErr></FEXGetCMPResult>',
@@ -180,6 +189,13 @@ function successAnswer(operation: string, xml: string, emitted: number): string 
 function envelope(operation: string, answer: string): string {
   return `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><${operation}Response>${answer}</${operation}Response></soap:Body></soap:Envelope>`;
 }
+
+/** Un rechazo de WSAA (`cms.cert.expired`, `coe.notAuthorized`): ARCA contesto, y dice que esta mal. */
+export const soapFault = (code: string, text: string): string =>
+  `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><soapenv:Fault><faultcode xmlns:ns1="http://xml.apache.org/axis/">ns1:${code}</faultcode><faultstring>${escapeXml(text)}</faultstring></soapenv:Fault></soapenv:Body></soapenv:Envelope>`;
+
+/** La respuesta entera de una operacion, para `ArcaStatus.cuerpo`: `answer` es lo que va adentro. */
+export const soapAnswer = (operation: string, answer: string): string => envelope(operation, answer);
 
 interface ConnectOptions {
   readonly host?: string;
@@ -270,6 +286,15 @@ export async function startArcaServer({ redirect }: { readonly redirect: boolean
       entry.closed = true;
       entry.dropped = !response.writableFinished;
     });
+
+    if (typeof behavior === 'object' && 'estado' in behavior) {
+      const { cuerpo = `<html><body><h1>${behavior.estado}</h1></body></html>`, estado } = behavior;
+
+      response.writeHead(estado, { 'Content-Type': behavior.cuerpo ? 'text/xml; charset=utf-8' : 'text/html' });
+      response.end(cuerpo);
+
+      return;
+    }
 
     const send = (rejection?: number): void => {
       const numbered = ledger?.answer(operation, body, rejection);

@@ -9,12 +9,14 @@ import { clientDataFromBillingInput } from '../../modules/billing/billing.save-c
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import { BillingService } from '../../modules/billing/billing.service';
 import type { BillingExecutionResult, BillingGateway } from '../../modules/billing/billing.types.internal';
+import { unsentAfterBillingPreview } from '../../modules/billing/billing.unsent';
 import { listBankAccounts } from '../../modules/config/bank-accounts';
 import { buildEquivalentCommand } from '../../modules/interactive/equivalent-command';
 import type { SalesPointsCache } from '../../modules/interactive/sales-points';
 import type { SavedClientChoice } from '../../modules/interactive/saved-client-choice';
 import { BACK, type Back, type WizardConfirmContext, type WizardConfirmResult } from '../../modules/interactive/wizard';
 import { localSaveOfBilling } from '../../modules/local-data/local-save.presenter';
+import type { UnsentVoucher } from '../../modules/pending/unsent';
 import type { VoucherHistoryGateway } from '../../modules/vouchers/voucher-history';
 import { ArcaBillingGateway } from '../../services/arca/arca-billing.gateway';
 import { type ArcaClient, ArcaClientFactory } from '../../services/arca/arca-client.factory';
@@ -204,6 +206,14 @@ export async function previewAndEmit(
 
         return item;
       },
+      unsentAfterPreview: (error) =>
+        unsentAfterBillingPreview(error, {
+          clock: systemClock,
+          loteId: undefined,
+          plan: { ...SINGLE, inputs: [entry] },
+          runtime,
+          wasForEmission: () => true,
+        }),
     }),
     context,
   );
@@ -236,6 +246,8 @@ export function billingEmissionClosing(
     readonly pdf: boolean | undefined;
     readonly preview: () => Promise<BillingPreviewItem>;
     readonly savedClients?: SavedClientsAccess;
+    /** Ver `EmissionClosing.leavePending`. */
+    readonly unsentAfterPreview?: (error: unknown) => readonly UnsentVoucher[];
   },
 ): EmissionClosing<BillingExecutionResult, BillingPreviewItem> {
   const { runtime } = session;
@@ -291,6 +303,7 @@ export function billingEmissionClosing(
         writeSavedClientUseNotices(results, clients);
       }
     },
+    leavePending: { pendings, unsentAfterPreview: options.unsentAfterPreview },
     pendingNotices: pendings.writeNotices,
     generatePdf: (result, { input }, pdf, delivery, issuer) => {
       const records = () => openLocalVoucherRecords(runtime);
