@@ -1,0 +1,33 @@
+$ arcli comprobantes --periodo 11/2026 --exportar noviembre.csv
+exit: 0
+--- stdout ---
+
++---------------------------------- TOTALES -----------------------------------+
+|                                                                              |
+|  Período                        01/11/2026 a 30/11/2026                      |
+|  Cantidad                       5 comprobantes                               |
+|  Pesos argentinos (ARS)         $ 23.489,50 - 4 comprobantes                 |
+|  Dólares estadounidenses (USD)  2.500 USD - 1 comprobante                    |
+|  Archivo                        ./noviembre.csv                              |
+|                                                                              |
++------------------------------------------------------------------------------+
+|                                                                              |
+|                                  EXPORTADO                                   |
+|                                                                              |
++------------------------------------------------------------------------------+
+
+  Son los guardados en esta computadora: lo emitido por fuera de ARCLI no está
+                   hasta que lo traigas con `arcli ultimos`.
+                          Las notas de crédito restan.
+
++----------------------------------- AVISOS -----------------------------------+
+|                                                                              |
+|  Pueden faltar comprobantes del período: estos números no están guardados.   |
+|  Los traés con su comando.                                                   |
+|  - factura A 102 del pv 3: `arcli consultar fa 102 --pv 3`                   |
+|  - recibos C del pv 3, desde el número 2, si hay: `arcli ultimos rc --pv 3`  |
+|                                                                              |
++------------------------------------------------------------------------------+
+
+
+--- stderr ---

@@ -257,7 +257,7 @@ export interface PeriodNeighbor {
 
 /**
  * Un tipo y punto de venta con algún comprobante vigente guardado, y sus vecinos fuera de un período, para controlar
- * los bordes del Libro IVA Digital (`vat-book.completeness.ts`). Cada vecino está solo si lo hay.
+ * los bordes del Libro IVA Digital (`voucher-series.ts`). Cada vecino está solo si lo hay.
  */
 export interface PeriodBoundary {
   readonly puntoVenta: number;

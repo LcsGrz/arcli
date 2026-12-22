@@ -17,6 +17,7 @@ const ERROR_TITLES: Readonly<Partial<Record<ErrorCode, string>>> = {
   CERTIFICATE_EXPIRED: 'Certificado vencido',
   CONFIGURATION_ERROR: 'Error de configuración',
   EMISSION_UNCERTAIN: 'Emisión sin confirmar',
+  FILE_REPLACE_CONFIRMATION: 'El archivo ya existe',
   INPUT_VALIDATION_ERROR: 'Error de entrada',
   PDF_GENERATION_ERROR: 'PDF no generado',
   PDF_ISSUER_INCOMPLETE: 'PDF no generado',

@@ -1,5 +1,5 @@
-import { arcaDateToIsoDate, toArgentineCalendarDate } from '../../lib/dates/arca-date';
-import { MONTH_NAMES, monthArcaPeriod } from '../../lib/dates/periods';
+import { arcaDateToIsoDate } from '../../lib/dates/arca-date';
+import { MONTH_NAMES, monthArcaPeriod, type MonthPeriod, parseMonthInput } from '../../lib/dates/periods';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { upperFirst } from '../../lib/text/title-case';
 
@@ -9,13 +9,6 @@ export interface VatBookPeriod {
   readonly hasta: string;
   readonly periodo: string;
 }
-
-/** `MM/AAAA` (como muestra ARCLI los períodos), `AAAA-MM` y `AAAAMM`. */
-const PERIOD_FORMATS: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray) => readonly [string, string]]> = [
-  [/^(\d{1,2})\/(\d{4})$/, (match) => [match[2] ?? '', match[1] ?? '']],
-  [/^(\d{4})-(\d{2})$/, (match) => [match[1] ?? '', match[2] ?? '']],
-  [/^(\d{4})(\d{2})$/, (match) => [match[1] ?? '', match[2] ?? '']],
-];
 
 /** `noviembre de 2026`. */
 export function formatVatBookMonth(periodo: string): string {
@@ -30,25 +23,7 @@ function invalidPeriod(raw: string): InputValidationError {
   );
 }
 
-/** El año y el mes escritos, o `undefined` si no tienen ninguna de las formas. */
-function readYearMonth(raw: string): { readonly month: number; readonly year: number } | undefined {
-  for (const [pattern, pick] of PERIOD_FORMATS) {
-    const match = pattern.exec(raw.trim());
-
-    if (match) {
-      const [year, month] = pick(match);
-
-      return { month: Number(month), year: Number(year) };
-    }
-  }
-
-  return undefined;
-}
-
-function periodOf(year: number, month: number): VatBookPeriod {
-  // El 15 al mediodía argentino: cae en ese mes en cualquier huso.
-  const { from, to } = monthArcaPeriod(new Date(Date.UTC(year, month - 1, 15, 15)), 0);
-
+function toVatBookPeriod({ from, to }: MonthPeriod): VatBookPeriod {
   return { desde: arcaDateToIsoDate(from), hasta: arcaDateToIsoDate(to), periodo: arcaDateToIsoDate(from).slice(0, 7) };
 }
 
@@ -58,24 +33,21 @@ function periodOf(year: number, month: number): VatBookPeriod {
  * base: la de memoria no valida el período.
  */
 export function parseVatBookPeriod(raw: string | undefined, now: Date): VatBookPeriod {
-  if (raw === undefined) {
-    const { from } = monthArcaPeriod(now, 1);
+  const previous = toVatBookPeriod(monthArcaPeriod(now, 1));
 
-    return periodOf(Number(from.slice(0, 4)), Number(from.slice(4, 6)));
+  if (raw === undefined) {
+    return previous;
   }
 
-  const written = readYearMonth(raw);
+  const written = parseMonthInput(raw);
 
-  if (!written || written.month < 1 || written.month > 12 || written.year < 1000) {
+  if (!written) {
     throw invalidPeriod(raw);
   }
 
-  const today = toArgentineCalendarDate(now);
-  const period = periodOf(written.year, written.month);
+  const period = toVatBookPeriod(written);
 
-  if (written.year * 12 + written.month >= today.year * 12 + today.month) {
-    const previous = periodOf(...previousMonth(today));
-
+  if (written.from >= monthArcaPeriod(now, 0).from) {
     throw new InputValidationError(
       `${upperFirst(formatVatBookMonth(period.periodo))} todavía no terminó.`,
       undefined,
@@ -84,8 +56,4 @@ export function parseVatBookPeriod(raw: string | undefined, now: Date): VatBookP
   }
 
   return period;
-}
-
-function previousMonth({ month, year }: { readonly month: number; readonly year: number }): [number, number] {
-  return month === 1 ? [year - 1, 12] : [year, month - 1];
 }

@@ -1,5 +1,3 @@
-import { isAbsolute, relative } from 'node:path';
-
 import { formatCuit } from '../lib/identity/format-cuit';
 import { formatBytes } from '../lib/numbers/format-bytes';
 import { formatMoneyLabel } from '../modules/billing/billing.labels';
@@ -25,6 +23,8 @@ import {
   withLegend,
 } from '../ui';
 
+import { displayPath, plural } from './output-texts';
+
 /*
  * Lo que ve quien corre `arcli libro-iva`: el libro escrito en una ficha con los archivos,
  * los comprobantes por tipo y los totales en pesos, y debajo la opción que hay que elegir al importar y lo que se
@@ -33,17 +33,6 @@ import {
  */
 
 const pesos = (centavos: number) => formatMoneyLabel(centavos / 100);
-
-/** Adentro de la carpeta actual (lo de siempre, sin `--carpeta`), desde ahí: `./libro-iva-…`; si no, la ruta entera. */
-function displayFolder(folder: string): string {
-  const fromHere = relative(process.cwd(), folder);
-
-  return fromHere && !fromHere.startsWith('..') && !isAbsolute(fromHere) ? `./${fromHere}` : folder;
-}
-
-function plural(count: number, singular: string, many: string): string {
-  return `${count} ${count === 1 ? singular : many}`;
-}
 
 /** El libro escrito, o el aviso de que no hubo movimiento. */
 export function formatVatBookAsText(output: VatBookOutput): string {
@@ -62,7 +51,7 @@ export function formatVatBookAsText(output: VatBookOutput): string {
   const header: KeyValueRow[] = [
     ['Período', `${formatPeriod(summary.periodo)}${separator}${formatEnvironmentLabel(output.entorno)}`],
     ['CUIT', formatCuit(output.cuit)],
-    ['Carpeta', displayFolder(output.carpeta)],
+    ['Carpeta', displayPath(output.carpeta)],
   ];
   const files: KeyValueRow[] = [
     [

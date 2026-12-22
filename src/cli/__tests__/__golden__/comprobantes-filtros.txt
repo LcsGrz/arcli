@@ -1,0 +1,64 @@
+$ arcli comprobantes --periodo 11/2026 fa --pv 3 --cliente loro --json
+exit: 0
+--- stdout ---
+
+{
+  "completo": false,
+  "comprobantes": [
+    {
+      "atajo": "fa",
+      "cae": "86000000000001",
+      "comprobante": "Factura A",
+      "cotizacion": 1,
+      "exento": 0,
+      "fecha": "2026-11-03",
+      "iva": 2100,
+      "letra": "A",
+      "moneda": "PES",
+      "neto": 10000,
+      "noGravado": 0,
+      "numero": 101,
+      "numeroDocumento": 30711111111,
+      "puntoVenta": 3,
+      "receptor": "ACME S.A.",
+      "tipoArca": 1,
+      "tipoDocumento": 80,
+      "total": 12100,
+      "tributos": 0
+    }
+  ],
+  "cuit": 20111111112,
+  "entorno": "produccion",
+  "faltantes": [
+    {
+      "comando": "arcli consultar fa 102 --pv 3",
+      "desde": 102,
+      "hasta": 102,
+      "puntoVenta": 3,
+      "tipoArca": 1
+    }
+  ],
+  "filtros": {
+    "cliente": {
+      "alias": "loro",
+      "nombre": "Distribuidora Ñandú SRL",
+      "numeroDocumento": 30711111111
+    },
+    "puntoVenta": 3,
+    "tipoArca": 1
+  },
+  "periodo": {
+    "desde": "2026-11-01",
+    "hasta": "2026-11-30"
+  },
+  "totales": [
+    {
+      "cantidad": 1,
+      "moneda": "PES",
+      "total": 12100
+    }
+  ]
+}
+
+
+--- stderr ---

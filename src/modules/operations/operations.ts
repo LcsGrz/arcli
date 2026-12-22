@@ -21,6 +21,7 @@ export const OPERATIONS = [
   'generar-pdf-emitido',
   'consultar-comprobante',
   'listar-ultimos',
+  'listar-periodo',
   'consultar-padron',
   'consultar-fce-obligado',
   'constatar-comprobante',
