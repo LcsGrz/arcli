@@ -21,7 +21,8 @@ export interface PdfExporter {
   export(voucher: PdfVoucher, config: PdfIssuerConfig): Promise<string>;
 }
 
-type BillingPdfInput = Pick<
+/** Lo que quien factura escribe solo para el PDF de un A, B o C. */
+export type BillingPdfInput = Pick<
   BillingCommandInput,
   'pdfDescription' | 'receiverAddress' | 'receiverName' | 'saleCondition'
 >;

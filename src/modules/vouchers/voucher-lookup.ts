@@ -258,6 +258,43 @@ async function lookupDetail<Missing>(
   });
 }
 
+/** Lo guardado de un comprobante. Sin nada es que no estaba; `readFailed`, que no se pudo leer. */
+export interface SavedRecordRead {
+  readonly readFailed?: LocalSaveFailureReason;
+  readonly record?: StoredVoucherRecord;
+}
+
+/**
+ * Lo guardado de un comprobante ya consultado, con lo que ARCA no tiene (descripción, domicilio, condición de venta,
+ * emisor): también en testing o con `--arca`, que contestan con ARCA. Tiene que ser el mismo CAE: el número puede ser de
+ * otro si ARCA reinició la homologación y no se pudo guardar. `lookup` es lo que pasó con la base al consultarlo: si leer
+ * falló por algo que dura, o guardar porque estaba tomada, no se vuelve a esperar. Con las demás fallas de guardar (sin
+ * lugar, solo lectura) todavía se puede leer.
+ */
+export async function savedRecordOf(
+  records: Pick<VoucherRecordStore, 'findByNumber'>,
+  voucher: { readonly arcaType: number; readonly cae?: string; readonly number: number; readonly pointOfSale: number },
+  lookup: LocalLookupReport = {},
+): Promise<SavedRecordRead> {
+  if (lookup.readFailed && isLasting(lookup.readFailed)) {
+    return { readFailed: lookup.readFailed };
+  }
+
+  if (lookup.saveFailed === 'locked') {
+    return { readFailed: 'locked' };
+  }
+
+  const read = await attempt(() =>
+    records.findByNumber({ numero: voucher.number, puntoVenta: voucher.pointOfSale, tipo: voucher.arcaType }),
+  );
+
+  if (!read.ok) {
+    return { readFailed: read.reason };
+  }
+
+  return read.value?.cae === voucher.cae ? { record: read.value } : {};
+}
+
 /**
  * Guarda un A, B o C que trajo de ARCA quien llama (el asistente, al verificar el asociado guardado de una nota), como
  * `lookupVoucher` guarda lo suyo: lo que pasó vuelve como dato y nunca falla. CAEA o sin tipo de emisión, no se guarda.

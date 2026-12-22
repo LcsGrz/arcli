@@ -40,6 +40,16 @@ Al confirmar, elegí **Sí, emitir y generar el PDF**. Con un comando, sumá `--
 | `siempre`                 | Lo genera con cada comprobante       |
 | `nunca`                   | No lo genera; `--pdf` lo pide igual  |
 
+## Si ya lo emitiste
+
+Generás el PDF cuando quieras, sin emitir de nuevo. Con el tipo y el número:
+
+```bash
+arcli pdf generar fc 125
+```
+
+En el asistente, está en **Consultas > Mis comprobantes**. Para la factura E todavía no se puede.
+
 ## Dónde queda
 
 En una carpeta por CUIT, con el tipo y el número en el nombre:
@@ -51,6 +61,6 @@ En una carpeta por CUIT, con el tipo y el número en el nombre:
 Los de testing van dentro de `testing/`, para no mezclarlos con los reales.
 
 > [!NOTE]
-> **Si el PDF falla, el comprobante ya está emitido.** El PDF se arma después de que ARCA aprueba: si falla, el comprobante sigue siendo válido y no hay que volver a emitirlo. Qué hacer, en [problemas frecuentes](troubleshooting.md#pdf).
+> **Si el PDF falla, el comprobante ya está emitido.** El PDF se arma después de que ARCA aprueba: si falla, el comprobante sigue siendo válido y no hay que volver a emitirlo. Cuando lo resuelvas, generá el PDF con `arcli pdf generar`. Qué hacer, en [problemas frecuentes](troubleshooting.md#pdf).
 
 Leyendas obligatorias, datos opcionales, la factura E y la salida en JSON, en la [guía completa del PDF](pdf.md).

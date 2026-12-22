@@ -35,10 +35,16 @@ import { createScript, onlyChoices } from './script';
  * la consulta: cae a ARCA con el panel "Datos locales".
  */
 
+/** Después del detalle de un A, B o C con CAE. */
+const PDF_QUESTION = /¿Generamos el PDF/;
+const NO_PDF = 'No';
+
 let script = createScript([]);
 
 vi.mock('../prompts', () => ({
   askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
+  // La pregunta del PDF consume el guion sin contar como una lista (`listTexts` mira las llamadas a `chooseStep`).
+  confirm: async (message: string, yes: string) => (await script.askTextStep(message)) === yes,
   chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
   chooseStepWhileLoading: (...args: Parameters<typeof script.chooseStepWhileLoading>) =>
     script.chooseStepWhileLoading(...args),
@@ -186,6 +192,7 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura C'],
       [/Qué factura C querés ver/, 'Cargar más'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura C querés ver/, BACK],
     ]);
     // Mientras carga, se elige la 6: la tanda llega y se guarda, pero no se muestra.
@@ -212,6 +219,7 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura C'],
       [/Qué factura C querés ver/, '00003-00000005'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura C querés ver/, BACK],
     ]);
 
@@ -227,6 +235,7 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura C'],
       [/Qué factura C querés ver/, '00003-00000006'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura C querés ver/, BACK],
     ]);
 
@@ -245,6 +254,7 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
       [/Qué factura C querés ver/, 'Ingresar el número a mano'],
       [/Punto de venta/, '3'],
       [/^Número/, '3'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura C querés ver/, BACK],
     ]);
 
@@ -334,6 +344,7 @@ describe('Mis comprobantes en testing (LIBRO-1 PR 3b, decisión 10)', () => {
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura C'],
       [/Qué factura C querés ver/, '00003-00000005'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura C querés ver/, BACK],
     ]);
 
@@ -350,6 +361,7 @@ describe('Mis comprobantes en testing (LIBRO-1 PR 3b, decisión 10)', () => {
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura C'],
       [/Qué factura C querés ver/, '00003-00000005'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura C querés ver/, BACK],
     ]);
 
@@ -399,6 +411,7 @@ describe('la base no hace fallar Mis comprobantes (LIBRO-1 PR 3b)', () => {
       script = createScript([
         [/Qué comprobantes querés consultar/, 'Factura C'],
         [/Qué factura C querés ver/, '00003-00000005'],
+        [PDF_QUESTION, NO_PDF],
         [/Qué factura C querés ver/, BACK],
       ]);
 
@@ -483,6 +496,7 @@ describe('la base no hace fallar Mis comprobantes (LIBRO-1 PR 3b)', () => {
         [/Qué factura C querés ver/, 'Ingresar el número a mano'],
         [/Punto de venta/, '3'],
         [/^Número/, '3'],
+        [PDF_QUESTION, NO_PDF],
         [/Qué factura C querés ver/, BACK],
       ]);
 
@@ -526,6 +540,7 @@ describe('Mis comprobantes en producción: lo que el selector deja en la base y 
       [/Qué factura C querés ver/, 'Ingresar el número a mano'],
       [/Punto de venta/, '3'],
       [/^Número/, '3'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura C querés ver/, BACK],
     ]);
 
@@ -578,6 +593,7 @@ describe('Mis comprobantes en producción: lo que el selector deja en la base y 
       [/Qué factura C querés ver/, 'Ingresar el número a mano'],
       [/Punto de venta/, '3'],
       [/^Número/, '3'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura C querés ver/, BACK],
     ]);
 

@@ -692,7 +692,7 @@ ARCLI_ASCII=1 arcli fc -m 1000 --cs --cfinal
 - **Severidad:** ocasional, crítico al emitir
 - **Síntoma:** "No se pudo escribir toda la salida: no queda espacio en el disco." (o un código del sistema, como `EIO`), y el comando sale con `1`, o con `2` si hubo un rechazo. Si lo que falló es stderr, "No se pudieron escribir todos los avisos y errores: …". Con `--json` y stdout roto, `OUTPUT_WRITE_ERROR`, o el error que el comando ya daba con esto en su `sugerencia`. Si solo entró una parte, la salida puede quedar cortada sin ningún aviso.
 - **Causa:** la salida va a un archivo en un disco lleno, o la terminal o el archivo dejaron de aceptar escrituras.
-- **Solución:** el comando terminó igual lo que hacía (el asistente, en cambio, para: no emite nada más ni genera el PDF si falta preguntar sus datos, y el aviso dice de cuál no se generó; no se puede generar después): si emitió, el aviso dice los números con CAE y el comando para verlos (`arcli ultimos <tipo> --pv <n> --cantidad <n> --<entorno>`), y cuál se quedó sin el PDF que elegiste. **No los vuelvas a emitir.** Liberá espacio y buscalos con ese comando. Si no hay aviso, o hay también un `EMISSION_UNCERTAIN` o un lote cortado con uno sin confirmar, no se sabe: verificá con `arcli ultimos` antes de reintentar.
+- **Solución:** el comando terminó igual lo que hacía (el asistente, en cambio, para: no emite nada más ni genera el PDF si falta preguntar sus datos, y el aviso dice de cuál no se generó: después lo generás con `arcli pdf generar`, salvo en la `E`): si emitió, el aviso dice los números con CAE y el comando para verlos (`arcli ultimos <tipo> --pv <n> --cantidad <n> --<entorno>`), y cuál se quedó sin el PDF que elegiste. **No los vuelvas a emitir.** Liberá espacio y buscalos con ese comando. Si no hay aviso, o hay también un `EMISSION_UNCERTAIN` o un lote cortado con uno sin confirmar, no se sabe: verificá con `arcli ultimos` antes de reintentar.
 - **Documentación relacionada:** [Entrada y salida](input-output.md#formato-de-errores)
 
 ## Acceso directo
@@ -741,7 +741,7 @@ arcli acceso-directo ~/Documentos
 
 ## PDF
 
-Un error del PDF no deshace la emisión: el comprobante ya tiene CAE. **No lo vuelvas a emitir para obtener el PDF**, porque quedaría duplicado en ARCA. Arreglá la causa para los próximos. Regenerar el PDF de un comprobante ya emitido todavía no está disponible. Ver [PDF de comprobantes](pdf.md#qué-no-hace-todavía).
+Un error del PDF no deshace la emisión: el comprobante ya tiene CAE. **No lo vuelvas a emitir para obtener el PDF**, porque quedaría duplicado en ARCA. Arreglá la causa y generalo con `arcli pdf generar <tipo> <numero>` (en la `E`, todavía no). Ver [PDF de un comprobante ya emitido](pdf.md#pdf-de-un-comprobante-ya-emitido).
 
 ### `PDF_PLUGIN_MISSING`
 
@@ -775,4 +775,5 @@ arcli config establecer emisor.inicioActividades 1/03/2020
 
 - **Síntoma:** "No se pudo generar el PDF".
 - **Causa habitual:** el navegador no arranca. Pasa en servidores sin entorno gráfico o con un Chrome muy viejo. Si nombra un archivo o una carpeta, es la de los PDF o el logo: ver [No se pudo abrir, leer o escribir un archivo](#no-se-pudo-abrir-leer-o-escribir-un-archivo).
+- **Con `arcli pdf generar`:** si dice que el comprobante tiene otros tributos o que está autorizado con CAEA, lo emitió otro sistema y ARCLI todavía no arma ese PDF: pedilo en ese sistema.
 - **Solución:** probá con otro navegador (`arcli config establecer pdfNavegador <ruta>`) o borrá esa config para que ARCLI use el que descargó el plugin.

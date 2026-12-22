@@ -51,6 +51,7 @@ const REQUIRED_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
   padron: ['20123456786'],
   // Sin tabla, lista las que hay: no usa el entorno (ver abajo).
   parametros: ['comprobantes'],
+  'pdf generar': ['fc', '1'],
   ultimos: ['fc'],
 };
 

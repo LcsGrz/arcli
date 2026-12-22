@@ -4,6 +4,7 @@ import type { BillingCommandInput } from '../../modules/billing/billing.schemas'
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { interruptedPdfError, PDF_INSTALL_SUGGESTION, PdfError } from '../../modules/pdf/pdf.errors';
+import { PDF_QUESTION } from '../../modules/pdf/pdf.presenter';
 import { answerPdfDecisions, canHavePdf, decidePdfs, type PdfDecision } from '../../modules/pdf/pdf-decision';
 import { billingPdfVoucher, generatePdfs, type PdfExporter } from '../../modules/pdf/pdf-generation';
 import { createPdfFileExporter } from '../../services/pdf/pdf-file-exporter';
@@ -175,9 +176,9 @@ export async function confirmPdfs(
   }
 
   const accepted = await deps.confirm(
-    pending === 1 ? '¿Generamos el PDF del comprobante?' : `¿Generamos los PDFs de los ${pending} comprobantes?`,
-    pending === 1 ? 'Sí, generar el PDF' : 'Sí, generar los PDFs',
-    'No',
+    pending === 1 ? PDF_QUESTION.message : `¿Generamos los PDFs de los ${pending} comprobantes?`,
+    pending === 1 ? PDF_QUESTION.yes : 'Sí, generar los PDFs',
+    PDF_QUESTION.no,
   );
 
   return answerPdfDecisions(decisions, accepted);

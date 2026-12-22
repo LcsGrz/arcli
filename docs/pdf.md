@@ -117,7 +117,42 @@ El PDF se arma **después** de emitir. En texto, en todos los comprobantes, prim
 
 Con `Ctrl+C` (o `SIGTERM`) mientras se instala el plugin o se genera un PDF no se lo espera más: el resultado sale completo, con `PDF_GENERATION_ERROR` ("Se cortó antes de generar el PDF.") en cada PDF que faltaba, y el código de salida de siempre. En un lote, los que ya se generaron quedan. Otro `Ctrl+C` termina por la señal, después de escribir el resultado (si quien lee la salida no la lee, se espera hasta dos segundos y puede quedar cortada). Si se corta la instalación, el plugin no queda instalado y la próxima empieza de cero. En las preguntas del PDF, `Ctrl+C` es "No". Otra señal (`SIGTERM`, un `kill -INT`) con la pregunta de un lote abierta termina el proceso como siempre, pero antes dice en stderr lo emitido, con el comando para verificarlo, y el error si el lote se cortó. En el asistente, `Ctrl+C` mientras se genera también deja de generarlo, sin perder el CAE, y el asistente sigue hasta el menú. Si el proceso se termina de otra forma (la terminal que se cierra), el comprobante ya está emitido aunque no haya JSON: verificalo con `arcli ultimos` o `arcli consultar` antes de reintentar.
 
-Si algo falla (falta el plugin, faltan datos del emisor, el navegador no arranca), el comprobante igual queda emitido: se muestra con su CAE, seguido de un aviso con el error y cómo resolverlo. No lo vuelvas a emitir para obtener el PDF: quedaría duplicado en ARCA. El código de salida no cambia. En JSON, el error va en `pdf.error`.
+Si algo falla (falta el plugin, faltan datos del emisor, el navegador no arranca), el comprobante igual queda emitido: se muestra con su CAE, seguido de un aviso con el error y cómo resolverlo. No lo vuelvas a emitir para obtener el PDF: quedaría duplicado en ARCA. Arreglá la causa y generalo con [`arcli pdf generar`](#pdf-de-un-comprobante-ya-emitido). El código de salida no cambia. En JSON, el error va en `pdf.error`.
+
+## PDF de un comprobante ya emitido
+
+Si no generaste el PDF al emitir, si falló o si lo perdiste, `arcli pdf generar` lo vuelve a hacer. No emite nada.
+
+```bash
+arcli pdf generar fc 125
+```
+
+Busca el comprobante como `arcli consultar`: en producción, primero lo guardado en esta computadora; en testing o con `--arca`, siempre en ARCA. Sirve para A, B y C, también FCE, notas y recibos; para la `E` todavía no.
+
+- **Emitido con ARCLI en esta computadora:** la descripción, el nombre y el domicilio del receptor y la condición de venta salen como quedaron guardados al emitir.
+- **Emitido en otro sistema o en otra computadora:** ARCA no tiene esos datos. La condición de venta sale de la config; lo demás, de las opciones. ARCLI avisa cada dato que falta, y qué condición de venta tomó de la config, y genera el PDF igual. No consulta el padrón: con el CUIT y sin nombre, lo avisa. A un consumidor final sin identificar no le faltan el nombre ni el domicilio.
+- **Tus datos de emisor:** salen como estaban al emitir si quedaron guardados con el comprobante, aunque después hayas cambiado la config; si no, los de la config de hoy. El logo es siempre el de hoy.
+
+```bash
+arcli pdf generar fb 14 --pv 3 --descripcion "Servicios de septiembre" \
+  --receptor-nombre "Cliente SA" --receptor-domicilio "Calle 123" --condicion-venta contado
+```
+
+| Opción                              | Para qué                                                                      |
+| ----------------------------------- | ----------------------------------------------------------------------------- |
+| `--descripcion <texto>`             | Detalle del comprobante. Si no está guardado, "Según detalle"                 |
+| `--receptor-nombre <texto>`         | Nombre o razón social del receptor                                            |
+| `--receptor-domicilio <texto>`      | Domicilio del receptor                                                        |
+| `--condicion-venta <tipo>` (`--cv`) | Condición de venta. Si no se sabe con cuál se emitió, la de la config         |
+| `--pv`, `--arca`, `--json`, entorno | Como en [`arcli consultar`](cli-reference.md#consultar-comprobantes-emitidos) |
+
+Lo que pasás por opción gana y va solo a este PDF: lo guardado no cambia. El PDF se guarda en la misma carpeta y con el mismo nombre que al emitir, sin pisar el que ya esté. Si el PDF no se puede generar, el comando termina con error.
+
+Si lo guardado en esta computadora no se puede leer (por ejemplo, porque la base está tomada por otro ARCLI), el PDF sale igual con lo de ARCA y la config, y un aviso lo dice.
+
+Si lo emitió otro sistema con otros tributos (percepciones, por ejemplo) o con CAEA, no se genera: `PDF_GENERATION_ERROR` dice por qué. ARCLI no emite ninguno de los dos, y el PDF diría algo distinto de lo que ARCA autorizó.
+
+En el modo interactivo está en [Mis comprobantes](modo-interactivo.md#mis-comprobantes), al ver el detalle.
 
 ## Datos que ARCA no guarda
 
@@ -230,7 +265,8 @@ Códigos posibles: `PDF_PLUGIN_MISSING`, `PDF_PLUGIN_INSTALL_ERROR`, `PDF_ISSUER
 
 ## Qué no hace (todavía)
 
-- **Regenerar el PDF de un comprobante ya emitido.** La consulta de ARCA que usa el SDK no devuelve el detalle de IVA, los comprobantes asociados ni las fechas de servicio, así que el PDF saldría incompleto. Por ahora el PDF se genera al emitir.
+- **Volver a generar el PDF de una `E` ya emitida.** `arcli pdf generar` es para A, B y C (también FCE, notas y recibos). El de la `E` y sus notas se genera solo al emitir.
+- **El PDF de un comprobante con otros tributos o con CAEA**, que emitió otro sistema.
 - Ítems detallados en A, B y C (cantidad × precio unitario). La factura de exportación `E` sí los imprime porque WSFEX los recibe y los devuelve en la respuesta.
 - Duplicado y triplicado, plantilla propia y envío por mail.
 - Completar los datos del emisor desde el padrón de ARCA (los del receptor sí se completan; ver [Del comprobante](#del-comprobante-flags-opcionales)).

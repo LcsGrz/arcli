@@ -13,7 +13,7 @@ src/cli (commander)
   -> parseo de flags y carga del JSON (--cargar)
   -> src/modules/billing: mezcla flags > JSON > config > defaults, valida, arma la solicitud
   -> src/services/arca: gateway contra ARCA (emite con --emitir; la vista previa también consulta: padrón, cotización, tablas de WSFEX)
-  -> src/modules/pdf + src/services/pdf: PDF opcional, después de emitir
+  -> src/modules/pdf + src/services/pdf: PDF opcional, después de emitir o de uno ya emitido
   -> presenter del módulo (billing.presenter.ts) con los paneles de src/ui (o JSON)
 ```
 
@@ -27,7 +27,7 @@ La factura de exportación `E` y sus notas recorren el mismo camino con otro mó
 
 El asistente usa estos mismos casos de uso (REV-53): `closeWithEmission` (`cli/interactive/emission-closing.ts`) es el cierre de todos sus flujos, también los de la `E` (vista previa, comando equivalente, "¿Emitimos?", emisión, salida y PDF), y cada familia le pasa lo suyo (`previewAndEmit` y `emitExportVoucher`). No llama a `BillingService` ni a `ExportService` para emitir. `one-path.*.test.ts` pasa la misma entrada por el comando y por el asistente y compara la solicitud a ARCA, los avisos, lo anotado como emitido y la salida.
 
-El PDF también es del núcleo (REV-51), con el mismo camino en todas las familias: `decidePdfs` (pura) dice qué hacer con cada comprobante y `generatePdfs` (`modules/pdf/pdf-generation.ts`) genera los elegidos con el puerto `PdfExporter`, sin preguntas, spinner ni rutas, y nunca lanza: un PDF que falla es un dato y no cambia la emisión. `services/pdf` es el adaptador (el plugin y los archivos). El CLI resuelve la carpeta, pregunta, instala y muestra. `PUPPETEER_EXECUTABLE_PATH` se escribe solo en `services/pdf/pdf-plugin.ts`, porque `@arcasdk/pdf` no recibe la ruta del navegador; es de todo el proceso, así que generar dos PDF a la vez con navegadores distintos no es seguro (API-1).
+El PDF también es del núcleo (REV-51), con el mismo camino en todas las familias: `decidePdfs` (pura) dice qué hacer con cada comprobante y `generatePdfs` (`modules/pdf/pdf-generation.ts`) genera los elegidos con el puerto `PdfExporter`, sin preguntas, spinner ni rutas, y nunca lanza: un PDF que falla es un dato y no cambia la emisión. `services/pdf` es el adaptador (el plugin y los archivos). El CLI resuelve la carpeta, pregunta, instala y muestra. El de uno ya emitido (`arcli pdf generar` y Mis comprobantes) usa ese mismo camino: `issuedPdf` (`modules/pdf/issued-pdf.ts`, pura) arma, con lo consultado y lo guardado, el mismo resultado, datos y emisor que hay al emitir, y es el único lugar que rechaza la `E`. `PUPPETEER_EXECUTABLE_PATH` se escribe solo en `services/pdf/pdf-plugin.ts`, porque `@arcasdk/pdf` no recibe la ruta del navegador; es de todo el proceso, así que generar dos PDF a la vez con navegadores distintos no es seguro (API-1).
 
 El comportamiento visible de cada paso está en el [modelo mental](mental-model.md).
 

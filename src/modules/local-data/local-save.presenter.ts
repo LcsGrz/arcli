@@ -397,6 +397,11 @@ export function describeLocalLookup(report: LocalLookupReport, scope: LocalLooku
   return texts.map((text) => ({ text }));
 }
 
+/** Lo guardado al emitir no se pudo leer para rehacer el PDF: no es lo mismo que no tenerlo. */
+export function describeUnreadSavedData(reason: LocalSaveFailureReason): string {
+  return `No se pudieron leer los datos guardados en esta computadora: ${readFailureText(reason)}. El PDF no lleva lo que se guardó al emitir.`;
+}
+
 /** `la factura B 00003-00000014`; uno que ARCLI no conoce, `el comprobante 00003-00000014`. */
 function associatedLabel({ arcaType, number, pointOfSale }: AssociatedVerification): string {
   const kind = getVoucherKindByArcaType(arcaType);
