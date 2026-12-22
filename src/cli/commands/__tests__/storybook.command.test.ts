@@ -48,8 +48,9 @@ describe('arcli storybook', () => {
 
     const items = vi.mocked(showStorybookScenes).mock.calls[0]?.[0] ?? [];
 
-    expect(items.map(({ label }) => label)).toEqual(STORYBOOK_SCENE_ORDER);
+    expect(items.map(({ index }) => index)).toEqual(STORYBOOK_SCENE_ORDER.map((_, position) => position + 1));
     expect(items[0]?.panel).toBe(renderStorybookShowcase('colores'));
+    expect(items[1]?.panel).toBe(renderStorybookShowcase(STORYBOOK_SCENE_ORDER[1]));
   });
 
   it('sin terminal (a un archivo o un pipe) imprime todas las escenas seguidas, como siempre', async () => {

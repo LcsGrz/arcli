@@ -786,7 +786,7 @@ export async function showBatchResultPanels(items: readonly BatchReviewItem[], o
 }
 
 /**
- * Las escenas de `arcli storybook`, una por vez, con su nombre (`label`) en el paginador, hasta que se cierra con q,
+ * Las escenas de `arcli storybook`, una por vez, hasta que se cierra con q,
  * Esc o Enter. No deja nada en pantalla.
  */
 export async function showStorybookScenes(items: readonly BatchReviewItem[]): Promise<void> {

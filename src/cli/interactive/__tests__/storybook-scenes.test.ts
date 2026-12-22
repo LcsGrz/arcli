@@ -16,10 +16,9 @@ const END = '\u001B[F';
 
 const tick = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Tres escenas chicas, con su nombre: el paginador lo muestra antes del lugar. */
+/** Tres escenas chicas; el nombre de cada una es la primera línea. */
 const SCENES: BatchReviewConfig['items'] = ['colores', 'bordes', 'errores'].map((label, position) => ({
   index: position + 1,
-  label,
   panel: [label.toUpperCase(), `fila de ${label}`].join('\n'),
 }));
 
@@ -65,7 +64,7 @@ async function run(
   return { frames, result: await answer };
 }
 
-/** El paginador en una línea: la posición y las marcas. */
+/** El paginador (las marcas) y la primera línea de la escena. */
 const pagerOf = (frame: readonly string[] | undefined) =>
   (frame ?? [])
     .slice(0, 2)
@@ -73,11 +72,10 @@ const pagerOf = (frame: readonly string[] | undefined) =>
     .join('  ');
 
 describe('la vista de escenas del storybook', () => {
-  it('muestra una escena por vez, con su nombre y su lugar en el paginador y las teclas debajo', async () => {
+  it('muestra una escena por vez, con las marcas arriba y las teclas debajo', async () => {
     const { frames } = await run([Q]);
 
     expect(frames[0]?.map((line) => line.trim())).toEqual([
-      'colores · 1 de 3',
       '◉ ● ●',
       'COLORES',
       'fila de colores',
@@ -89,14 +87,14 @@ describe('la vista de escenas del storybook', () => {
     const { frames, result } = await run([LEFT, RIGHT, RIGHT, RIGHT, LEFT, Q]);
 
     expect(frames.map(pagerOf)).toEqual([
-      'colores · 1 de 3  ◉ ● ●',
+      '◉ ● ●  COLORES',
       // ← en la primera no hace nada.
-      'colores · 1 de 3  ◉ ● ●',
-      'bordes · 2 de 3  ● ◉ ●',
-      'errores · 3 de 3  ● ● ◉',
+      '◉ ● ●  COLORES',
+      '● ◉ ●  BORDES',
+      '● ● ◉  ERRORES',
       // → en la última tampoco.
-      'errores · 3 de 3  ● ● ◉',
-      'bordes · 2 de 3  ● ◉ ●',
+      '● ● ◉  ERRORES',
+      '● ◉ ●  BORDES',
       '',
     ]);
     expect(frames[3]).toContain('ERRORES');
@@ -111,24 +109,17 @@ describe('la vista de escenas del storybook', () => {
   });
 
   it('una escena más alta que la terminal sale entera, y la línea de teclas no nombra las de bajar', async () => {
-    const tall = [
-      { index: 1, label: 'consultas', panel: Array.from({ length: 40 }, (_, row) => `fila ${row + 1}`).join('\n') },
-    ];
+    const tall = [{ index: 1, panel: Array.from({ length: 40 }, (_, row) => `fila ${row + 1}`).join('\n') }];
     const { frames } = await run([DOWN, PAGE_DOWN, SPACE, END, Q], { items: tall, rows: 12 });
 
-    expect(frames[0]?.map((line) => line.trim()).slice(-4)).toEqual([
-      'fila 40',
-      'consultas · 1 de 1',
-      '◉',
-      '←→ otra escena · q salir',
-    ]);
+    expect(frames[0]?.map((line) => line.trim()).slice(-3)).toEqual(['fila 40', '◉', '←→ otra escena · q salir']);
     // Se recorre con la rueda de la terminal: esas teclas ya no hacen nada.
     expect(frames.slice(1, 5)).toEqual([frames[0], frames[0], frames[0], frames[0]]);
     expect(frames.at(-1)).toEqual([]);
   });
 
   it('una línea más ancha que la terminal se corta con …, para que partida no desarme el recuadro', async () => {
-    const wide = [{ index: 1, label: 'certificados', panel: `${'x'.repeat(100)}\nfin` }];
+    const wide = [{ index: 1, panel: `${'x'.repeat(100)}\nfin` }];
     const { frames } = await run([Q], { columns: 60, items: wide });
 
     expect(frames[0]).toContain(`${'x'.repeat(59)}…`);

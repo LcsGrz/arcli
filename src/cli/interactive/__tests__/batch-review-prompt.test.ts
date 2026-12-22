@@ -106,27 +106,25 @@ async function run(
 /** `text` centrado en `width`, como el paginador: espacios a la izquierda. */
 const centered = (text: string, width = 80) => `${' '.repeat(Math.floor((width - text.length) / 2))}${text}`;
 
-/**
- * Las lineas del paginador, arriba del recuadro y sin el centrado: la posicion (una o mas lineas) y la tira de marcas.
- */
+/** Las lineas del paginador, arriba del recuadro y sin el centrado: cuantos se emiten (si va) y la tira de marcas. */
 function pagerLines(frame: readonly string[] | undefined): string[] {
   const lines = frame ?? [];
-  const start = lines.findIndex((line) => /^\s*\d+ de \d+/.test(line));
+  const strip = lines.findIndex((line) => /^\s*(?:[←<] \d+ )?\[?[●○◉◎✓✕!◌*vxo-]\]?(?: |$)/.test(line));
 
-  if (start < 0) {
+  if (strip < 0) {
     return [];
   }
 
-  const end = lines.findIndex((line, index) => index > start && /^\s*[●○◉◎✓✕!◌←<*vxo[-]/.test(line));
+  const start = /se emiten?$/.test(lines[strip - 1] ?? '') ? strip - 1 : strip;
 
-  return lines.slice(start, end + 1).map((line) => line.trim());
+  return lines.slice(start, strip + 1).map((line) => line.trim());
 }
 
-/** El paginador en una linea, para comparar de un vistazo: las marcas y despues la posicion. */
+/** El paginador en una linea, para comparar de un vistazo: las marcas y despues cuantos se emiten. */
 const stripOf = (frame: readonly string[] | undefined) => {
   const lines = pagerLines(frame);
 
-  return lines.length === 0 ? undefined : `${lines.at(-1)}  ${lines.slice(0, -1).join(' ')}`;
+  return lines.length === 0 ? undefined : [lines.at(-1), ...lines.slice(0, -1)].join('  ');
 };
 
 describe('la vista del lote', () => {
@@ -136,14 +134,14 @@ describe('la vista del lote', () => {
     const { frames } = await run([ENTER]);
 
     expect(frames[0]).toEqual([
-      centered('1 de 3 · 3 se emiten'),
+      centered('3 se emiten'),
       centered('◉ ● ●'),
       'FACTURA C · 1 DE 3',
       'fila 1 del #1',
       'fila 2 del #1',
       '←→ otro comprobante · espacio no emitir · ⏎ seguir · esc salir',
     ]);
-    expect(frames[0]?.[0]).toBe(`${' '.repeat(30)}1 de 3 · 3 se emiten`);
+    expect(frames[0]?.[0]).toBe(`${' '.repeat(34)}3 se emiten`);
   });
 
   it('el paginador tiene el mismo aire arriba y abajo: dos líneas en blanco hasta el recuadro', async () => {
@@ -155,7 +153,7 @@ describe('la vista del lote', () => {
 
     expect(screen.slice(marks - 2, marks + 4).map((line) => line.trim())).toEqual([
       '',
-      '1 de 3 · 3 se emiten',
+      '3 se emiten',
       '◉ ● ●',
       '',
       '',
@@ -168,7 +166,7 @@ describe('la vista del lote', () => {
 
     const { frames } = await run([ENTER], { columns: 160 });
 
-    expect(frames[0]?.slice(0, 2)).toEqual([centered('1 de 3 · 3 se emiten', 92), centered('◉ ● ●', 92)]);
+    expect(frames[0]?.slice(0, 2)).toEqual([centered('3 se emiten', 92), centered('◉ ● ●', 92)]);
   });
 
   it('el paginador queda en el mismo lugar aunque el recuadro cambie de alto', async () => {
@@ -183,9 +181,9 @@ describe('la vista del lote', () => {
     const { frames } = await run([RIGHT, LEFT, ENTER], { config });
 
     expect(frames.slice(0, 3).map((frame) => frame.slice(0, 2).map((line) => line.trim()))).toEqual([
-      ['1 de 2 · 2 se emiten', '◉ ●'],
-      ['2 de 2 · 2 se emiten', '● ◉'],
-      ['1 de 2 · 2 se emiten', '◉ ●'],
+      ['2 se emiten', '◉ ●'],
+      ['2 se emiten', '● ◉'],
+      ['2 se emiten', '◉ ●'],
     ]);
   });
 
@@ -195,14 +193,14 @@ describe('la vista del lote', () => {
     const { frames, result } = await run([LEFT, RIGHT, RIGHT, RIGHT, LEFT, ENTER]);
 
     expect(frames.map(stripOf)).toEqual([
-      '◉ ● ●  1 de 3 · 3 se emiten',
+      '◉ ● ●  3 se emiten',
       // ← en el primero no hace nada.
-      '◉ ● ●  1 de 3 · 3 se emiten',
-      '● ◉ ●  2 de 3 · 3 se emiten',
-      '● ● ◉  3 de 3 · 3 se emiten',
+      '◉ ● ●  3 se emiten',
+      '● ◉ ●  3 se emiten',
+      '● ● ◉  3 se emiten',
       // → en el último tampoco.
-      '● ● ◉  3 de 3 · 3 se emiten',
-      '● ◉ ●  2 de 3 · 3 se emiten',
+      '● ● ◉  3 se emiten',
+      '● ◉ ●  3 se emiten',
       // Enter: queda la línea final, sin la tira.
       undefined,
     ]);
@@ -216,12 +214,12 @@ describe('la vista del lote', () => {
     const { frames, result } = await run([RIGHT, SPACE, RIGHT, SPACE, SPACE, ENTER]);
 
     expect(frames.map(stripOf).slice(0, 6)).toEqual([
-      '◉ ● ●  1 de 3 · 3 se emiten',
-      '● ◉ ●  2 de 3 · 3 se emiten',
-      '● ◎ ●  2 de 3 · 2 se emiten',
-      '● ○ ◉  3 de 3 · 2 se emiten',
-      '● ○ ◎  3 de 3 · 1 se emite',
-      '● ○ ◉  3 de 3 · 2 se emiten',
+      '◉ ● ●  3 se emiten',
+      '● ◉ ●  3 se emiten',
+      '● ◎ ●  2 se emiten',
+      '● ○ ◉  2 se emiten',
+      '● ○ ◎  1 se emite',
+      '● ○ ◉  2 se emiten',
     ]);
     // Con el actual sacado, la tecla dice que lo vuelve a sumar.
     expect(frames[2]?.at(-1)).toContain('espacio emitir');
@@ -248,8 +246,8 @@ describe('la vista del lote', () => {
   });
 
   it.each([
-    ['NO_COLOR', { ARCLI_ASCII: '', NO_COLOR: '1' }, '◎ ● ●  1 de 3 · 2 se emiten'],
-    ['ARCLI_ASCII', { ARCLI_ASCII: '1', NO_COLOR: '1' }, '[-] * *  1 de 3 - 2 se emiten'],
+    ['NO_COLOR', { ARCLI_ASCII: '', NO_COLOR: '1' }, '◎ ● ●  2 se emiten'],
+    ['ARCLI_ASCII', { ARCLI_ASCII: '1', NO_COLOR: '1' }, '[-] * *  2 se emiten'],
   ])('sin color (%s), el sacado lo dice con texto', async (_name, env, strip) => {
     for (const [key, value] of Object.entries(env)) {
       vi.stubEnv(key, value);
@@ -270,8 +268,8 @@ describe('la vista del lote', () => {
 
     const { frames } = await run([RIGHT, SPACE, ENTER]);
 
-    expect(stripOf(frames[1])).toBe('* [*] *  2 de 3 - 3 se emiten');
-    expect(stripOf(frames[2])).toBe('* [-] *  2 de 3 - 2 se emiten');
+    expect(stripOf(frames[1])).toBe('* [*] *  3 se emiten');
+    expect(stripOf(frames[2])).toBe('* [-] *  2 se emiten');
     expect(frames[1]?.at(-1)).toBe('<> otro comprobante - espacio no emitir - enter seguir - esc salir');
   });
 });
@@ -282,9 +280,9 @@ describe('salir de la vista', () => {
 
     const { frames, result } = await run([SPACE, RIGHT, SPACE, RIGHT, SPACE, ENTER, SPACE, ENTER]);
 
-    expect(stripOf(frames[5])).toBe('○ ○ ◎  3 de 3 · ninguno se emite');
+    expect(stripOf(frames[5])).toBe('○ ○ ◎  ninguno se emite');
     expect(frames[6]).toContain(`> ${NOTHING_MARKED}`);
-    expect(stripOf(frames[6])).toBe('○ ○ ◎  3 de 3 · ninguno se emite');
+    expect(stripOf(frames[6])).toBe('○ ○ ◎  ninguno se emite');
     // La próxima tecla borra el aviso.
     expect(frames[7]).not.toContain(`> ${NOTHING_MARKED}`);
     expect(result).toEqual({ value: [3] });
@@ -309,7 +307,7 @@ describe('salir de la vista', () => {
 });
 
 describe('terminales chicas', () => {
-  it('a 40 columnas, nada pasa del ancho: la posición baja a su línea y las teclas se parten', async () => {
+  it('a 40 columnas, nada pasa del ancho: las teclas se parten', async () => {
     withoutColor();
 
     const { frames, terminal } = await run([SPACE, ENTER], {
@@ -318,11 +316,11 @@ describe('terminales chicas', () => {
     });
 
     expect(frames[0]?.slice(0, 3)).toEqual([
-      centered('1 de 7 · 7 se emiten', 40),
+      centered('7 se emiten', 40),
       centered('◉ ● ● ● ● ● ●', 40),
       'FACTURA C · 1 DE 7',
     ]);
-    expect(frames[1]?.slice(0, 2)).toEqual([centered('1 de 7 · 6 se emiten', 40), centered('◎ ● ● ● ● ● ●', 40)]);
+    expect(frames[1]?.slice(0, 2)).toEqual([centered('6 se emiten', 40), centered('◎ ● ● ● ● ● ●', 40)]);
     expect(terminal.history().every((line) => line.length <= 40)).toBe(true);
   });
 
@@ -354,11 +352,11 @@ describe('terminales chicas', () => {
     });
 
     expect(frames[5]?.slice(0, 2)).toEqual([
-      centered('6 de 30 · 30 se emiten', 40),
+      centered('30 se emiten', 40),
       centered('● ● ● ● ● ◉ ● ● ● ● ● ● ● ● ● 15 →', 40),
     ]);
     // Más adelante, quedan marcas de los dos lados y el actual en el medio.
-    expect(pagerLines(frames[16])).toEqual(['17 de 30 · 30 se emiten', '← 9 ● ● ● ● ● ● ● ◉ ● ● ● ● ● ● ● 6 →']);
+    expect(pagerLines(frames[16])).toEqual(['30 se emiten', '← 9 ● ● ● ● ● ● ● ◉ ● ● ● ● ● ● ● 6 →']);
   });
 
   it('la línea final junta los seguidos en rangos, como "Sin procesar"', async () => {
@@ -385,7 +383,7 @@ describe('el resultado del lote', () => {
     } as Partial<BatchReviewConfig>;
   }
 
-  /** El paginador del resultado: marcas de los que salieron bien, con problemas, el actual y la posición. */
+  /** El paginador del resultado: marcas de los que salieron bien, con problemas y el actual. */
   const resultStrip = stripOf;
 
   it('muestra un comprobante por vez: el paginador arriba marca los que tuvieron problemas y las teclas no ofrecen sacar', async () => {
@@ -394,7 +392,6 @@ describe('el resultado del lote', () => {
     const { frames } = await run([ENTER], { config: resultConfig([2]) });
 
     expect(frames[0]).toEqual([
-      centered('1 de 3'),
       centered('[✓] ✕ ✓'),
       'FACTURA C · 1 DE 3',
       'fila 1 del #1',
@@ -403,17 +400,12 @@ describe('el resultado del lote', () => {
     ]);
   });
 
-  it('←→ recorren el resultado; la posición dice solo dónde se está (lo demás, el resumen y las marcas)', async () => {
+  it('←→ recorren el resultado; el paginador son solo las marcas (dónde se está lo dice el recuadro)', async () => {
     withoutColor();
 
     const { frames } = await run([RIGHT, RIGHT, LEFT, ENTER], { config: resultConfig([2, 3]) });
 
-    expect(frames.slice(0, 4).map(resultStrip)).toEqual([
-      '[✓] ✕ ✕  1 de 3',
-      '✓ [✕] ✕  2 de 3',
-      '✓ ✕ [✕]  3 de 3',
-      '✓ [✕] ✕  2 de 3',
-    ]);
+    expect(frames.slice(0, 4).map(resultStrip)).toEqual(['[✓] ✕ ✕', '✓ [✕] ✕', '✓ ✕ [✕]', '✓ [✕] ✕']);
     expect(frames[2]).toContain('FACTURA C · 3 DE 3');
   });
 
@@ -422,12 +414,7 @@ describe('el resultado del lote', () => {
 
     const { frames } = await run([SPACE, RIGHT, SPACE, ENTER], { config: resultConfig([2]) });
 
-    expect(frames.slice(0, 4).map(resultStrip)).toEqual([
-      '[✓] ✕ ✓  1 de 3',
-      '[✓] ✕ ✓  1 de 3',
-      '✓ [✕] ✓  2 de 3',
-      '✓ [✕] ✓  2 de 3',
-    ]);
+    expect(frames.slice(0, 4).map(resultStrip)).toEqual(['[✓] ✕ ✓', '[✓] ✕ ✓', '✓ [✕] ✓', '✓ [✕] ✓']);
     expect(frames.slice(0, 4).join('\n')).not.toMatch(/se emite|no emitir/);
   });
 
@@ -437,7 +424,7 @@ describe('el resultado del lote', () => {
     const { frames, raw } = await run([ENTER], { config: resultConfig([2]) });
 
     expect(raw).toContain(colorize(uiSymbol('batchKept'), 'danger'));
-    expect(resultStrip(frames[0])).toBe('◉ ● ●  1 de 3');
+    expect(resultStrip(frames[0])).toBe('◉ ● ●');
   });
 
   /** Como `resultConfig`, y los de `withWarnings` tienen avisos. */
@@ -463,7 +450,7 @@ describe('el resultado del lote', () => {
     ].join(' ');
 
     expect(raw).toContain(strip);
-    expect(resultStrip(frames[0])).toBe('◉ ● ● ●  1 de 4');
+    expect(resultStrip(frames[0])).toBe('◉ ● ● ●');
   });
 
   it.each([
@@ -488,15 +475,15 @@ describe('el resultado del lote', () => {
 
     const { frames } = await run([RIGHT, ENTER], { config: withWarnings([2], [3]) });
 
-    expect(resultStrip(frames[1])).toBe('v [x] ! v  2 de 4');
+    expect(resultStrip(frames[1])).toBe('v [x] ! v');
   });
 
-  it('sin color, la posición tampoco suma el estado del actual: lo dice su ícono', async () => {
+  it('sin color, el estado del actual lo dice su ícono', async () => {
     withoutColor();
 
     const { frames } = await run([RIGHT, RIGHT, ENTER], { config: withWarnings([2], [3]) });
 
-    expect(resultStrip(frames[2])).toBe('✓ ✕ [!] ✓  3 de 4');
+    expect(resultStrip(frames[2])).toBe('✓ ✕ [!] ✓');
   });
 
   it('con ARCLI_ASCII, la tira y las teclas van en ASCII', async () => {
@@ -505,8 +492,8 @@ describe('el resultado del lote', () => {
 
     const { frames } = await run([RIGHT, ENTER], { config: resultConfig([2]) });
 
-    expect(resultStrip(frames[0])).toBe('[v] x v  1 de 3');
-    expect(resultStrip(frames[1])).toBe('v [x] v  2 de 3');
+    expect(resultStrip(frames[0])).toBe('[v] x v');
+    expect(resultStrip(frames[1])).toBe('v [x] v');
     expect(frames[0]?.at(-1)).toBe('<> otro comprobante - enter salir');
   });
 
@@ -586,10 +573,10 @@ describe.each([24, 50])('una página más alta que una terminal de %i filas', (r
     const history = terminal.history();
 
     expect(copies(history, 1)).toEqual({ first: 1, whole: true });
-    expect(history.filter((line) => line.trim() === '1 de 3 · 3 se emiten')).toHaveLength(2);
-    // Lo que se ve es el final: dónde estás y las teclas, sin las de una ventana que ya no está.
+    expect(history.filter((line) => line.trim() === '3 se emiten')).toHaveLength(2);
+    // Lo que se ve es el final: el paginador y las teclas, sin las de una ventana que ya no está.
     expect(frames[0]?.map((line) => line.trim()).slice(-3)).toEqual([
-      '1 de 3 · 3 se emiten',
+      '3 se emiten',
       '◉ ● ●',
       '←→ otro comprobante · espacio no emitir · ⏎ seguir · esc salir',
     ]);
@@ -614,7 +601,7 @@ describe.each([24, 50])('una página más alta que una terminal de %i filas', (r
       expect(visible.every((line) => line.startsWith(`#${index} `))).toBe(true);
     }
     // La baja empieza arriba de la pantalla, como si se abriera sola.
-    expect(frames[1]?.[0]?.trim()).toBe('2 de 3 · 3 se emiten');
+    expect(frames[1]?.[0]?.trim()).toBe('3 se emiten');
 
     const history = terminal.history();
 

@@ -41,8 +41,6 @@ const DEFAULT_COLUMNS = 80;
 export interface BatchReviewItem {
   /** Su lugar en el archivo, desde 1. */
   readonly index: number;
-  /** Solo en las escenas: su nombre, que va antes de "6 de 12" en el paginador. */
-  readonly label?: string;
   /** El recuadro del comprobante, ya dibujado (`formatBillingOutputs`), con su "· 3 de 7" en el titulo. */
   readonly panel: string;
   /** Solo en la vista previa: el recuadro si se saca ("NO SE EMITIRÁ"); sin el, el mismo `panel`. */
@@ -57,7 +55,7 @@ export interface BatchReviewItem {
 
 /**
  * `review`, la vista previa del lote: se sacan los que no se emiten. `result`, el resultado: solo se recorre, y la tira
- * marca como salio cada uno. `scenes`, las escenas de `arcli storybook`: solo se recorren, con su nombre en el paginador.
+ * marca como salio cada uno. `scenes`, las escenas de `arcli storybook`: solo se recorren.
  */
 type BatchReviewMode = 'result' | 'review' | 'scenes';
 
@@ -99,19 +97,14 @@ type Flags = readonly boolean[];
 
 /** Lo que cambia de un modo a otro: las marcas del paginador, su texto, las teclas y como se ve el recuadro. */
 interface ModeView {
+  /** El texto sobre las marcas; cual se esta viendo ya lo dice el titulo de su recuadro ("· 3 de 7"). */
+  readonly caption?: (flags: Flags) => string;
   /** Las teclas propias del modo, despues de ←→; `editable`, con la de editar. */
   readonly keys: (flag: boolean, editable: boolean) => ReadonlyArray<readonly [string, string]>;
   /** `item`, el comprobante de la marca: en el resultado, su ícono sale de cómo salió (`batchResultOutcome`). */
   readonly mark: (flag: boolean, isCurrent: boolean, item: BatchReviewItem | undefined) => string;
   /** `columns`, el ancho de la terminal. */
   readonly panelLines: (item: BatchReviewItem | undefined, flag: boolean, columns: number) => string[];
-  /** La posicion en partes, a partir de `count` ("3 de 7"). */
-  readonly position: (
-    count: string,
-    flag: boolean,
-    flags: Flags,
-    item: BatchReviewItem | undefined,
-  ) => readonly string[];
   /** Lo que hace ←→ en la linea de teclas. */
   readonly side: string;
 }
@@ -147,11 +140,10 @@ const MODES: Record<BatchReviewMode, ModeView> = {
     // Un punto del color de como salio cada uno (el actual, ◉); sin color, el icono de su estado, que alcanza solo.
     mark: (_problem, isCurrent, item) => batchOutcomeMark(batchResultOutcome(item), { current: isCurrent, dot: true }),
     panelLines: (item) => (item?.panel ?? '').split('\n'),
-    // Solo "2 de 3": cuántos tuvieron problemas o avisos ya lo dicen el resumen de arriba y las marcas.
-    position: (count) => [count],
     side: 'otro comprobante',
   },
   review: {
+    caption: keptCountText,
     keys: (kept, editable) => [
       ['espacio', kept ? 'no emitir' : 'emitir'],
       ...(editable ? [['e', 'editar'] as const] : []),
@@ -172,8 +164,6 @@ const MODES: Record<BatchReviewMode, ModeView> = {
 
       return (kept || !shouldUseColor() ? panel : colorize(stripAnsi(panel), 'muted')).split('\n');
     },
-    // "3 de 7 · 6 se emiten": si el actual se saco lo dice su recuadro.
-    position: (count, _kept, flags) => [count, keptCountText(flags)],
     side: 'otro comprobante',
   },
   scenes: {
@@ -183,21 +173,19 @@ const MODES: Record<BatchReviewMode, ModeView> = {
     // Hay escenas mas anchas que la terminal: cortada por la terminal, una linea partida desarma el recuadro.
     panelLines: (item, _flag, columns) =>
       (item?.panel ?? '').split('\n').map((line) => truncateVisible(line, columns, uiSymbol('ellipsis'))),
-    // "comprobantes · 6 de 12".
-    position: (count, _flag, _flags, item) => [...(item?.label ? [item.label] : []), count],
     side: 'otra escena',
   },
 };
 
 /**
- * El paginador de arriba del recuadro: la posicion ("3 de 7 · 6 se emiten") y debajo una marca por comprobante (el
+ * El paginador de arriba del recuadro: cuantos se emiten (solo en la vista previa) y una marca por comprobante (el
  * actual, los que se emiten y los sacados, o como salio cada uno), centrados.
  */
 function formatBatchPager(view: ModeView, items: readonly BatchReviewItem[], current: number, flags: Flags): string[] {
   return pager({
     current,
     marks: flags.map((flag, position) => view.mark(flag, position === current, items[position])),
-    position: view.position(`${current + 1} de ${flags.length}`, flags[current] === true, flags, items[current]),
+    caption: view.caption?.(flags),
     // Centrado sobre el recuadro, que va centrado en el ancho de las cajas de ARCLI, no sobre una terminal ancha.
     width: panelAreaWidth(),
   });
@@ -280,7 +268,7 @@ const isQuit = (key: KeypressEvent) => key.name === 'q' && !key.ctrl;
 type Status = 'cancelled' | 'done' | 'idle';
 
 /**
- * El lote de `--cargar` en la terminal, un comprobante por vez: arriba el paginador (la posicion y una tira de marcas),
+ * El lote de `--cargar` en la terminal, un comprobante por vez: arriba el paginador (una tira de marcas),
  * siempre en el mismo lugar aunque el recuadro cambie de alto; debajo el recuadro del actual y una linea de teclas. ←/→
  * pasan de uno a otro (no pasan del primero ni del ultimo).
  *
@@ -295,9 +283,8 @@ type Status = 'cancelled' | 'done' | 'idle';
  * - En el resultado (`result`), la tira marca como salio cada uno (bien, con avisos, con problemas, sin emitir) y no hay nada que sacar: Enter o Esc cierran
  *   (`false`) sin dejar nada en pantalla: quien la abrio escribio arriba el resumen, y lo repite si hubo una pantalla
  *   alta.
- * - En las escenas de `arcli storybook` (`scenes`), el paginador dice el nombre de cada una ("comprobantes · 6 de 12")
- *   y no hay nada que sacar: q, Esc o Enter cierran (`false`) sin dejar nada en pantalla. Las lineas mas anchas que la
- *   terminal se cortan con "…".
+ * - En las escenas de `arcli storybook` (`scenes`) no hay nada que sacar: q, Esc o Enter cierran (`false`) sin dejar
+ *   nada en pantalla. Las lineas mas anchas que la terminal se cortan con "…".
  *
  * Ctrl+C lo corta como a cualquier pregunta. Se abre con `reviewBatchPanels` o `showBatchResultPanels` de `prompts`,
  * como toda pregunta.
