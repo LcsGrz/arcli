@@ -134,7 +134,7 @@ Lo que va impreso en el PDF y dónde se guarda.
 | -------------------------- | ------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pdf`                      | `siempre \| preguntar \| nunca` | `preguntar`            | Cuándo generar el PDF del comprobante emitido. Ver [PDF](pdf.md)                                                                                                                                                                                |
 | `pdfCarpeta`               | string                          | `~/arcli/comprobantes` | Carpeta donde se guardan los PDFs                                                                                                                                                                                                               |
-| `pdfNavegador`             | string                          | automático             | Ruta a Chrome, Chromium o Edge para generar los PDFs                                                                                                                                                                                            |
+| `pdfNavegador`             | string                          | no se usa              | Deprecada: se acepta y se ignora hasta la 3.0.0, porque los PDF ya no usan navegador ([PDF](pdf.md#si-tenías-el-plugin))                                                                                                                        |
 | `emisor.razonSocial`       | string                          | ninguno                | Nombre o razón social del emisor (solo PDF)                                                                                                                                                                                                     |
 | `emisor.domicilio`         | string                          | ninguno                | Domicilio comercial del emisor (solo PDF)                                                                                                                                                                                                       |
 | `emisor.inicioActividades` | fecha                           | ninguno                | Inicio de actividades, con año: `1/03/2020` (solo PDF)                                                                                                                                                                                          |
@@ -235,7 +235,7 @@ El ticket permite operar en ARCA como tu CUIT mientras dure, así que ARCLI le s
 
 ### PDF y datos del emisor
 
-Las claves `pdf`, `pdfCarpeta`, `pdfNavegador`, `condicionVenta` y `emisor.*` solo se usan para generar el PDF. ARCA no recibe los datos del emisor: van impresos en el PDF. Cómo completarlos y qué hace cada clave: [PDF de comprobantes](pdf.md#datos-que-arca-no-guarda).
+Las claves `pdf`, `pdfCarpeta`, `condicionVenta` y `emisor.*` solo se usan para generar el PDF. ARCA no recibe los datos del emisor: van impresos en el PDF. Cómo completarlos y qué hace cada clave: [PDF de comprobantes](pdf.md#datos-que-arca-no-guarda).
 
 ## Prioridad de fuentes
 
@@ -285,7 +285,7 @@ arcli config revisar --json
 - el vencimiento de los certificados de los dos entornos
 - la validación real (CUIT, certificado y clave legibles) del entorno por defecto y de cualquier otro que tenga `cert` o `key` configurados
 - los permisos de las claves privadas (`key.*` y `exportacion.key.*`): en macOS y Linux, un aviso por cada una que pueden leer otros usuarios, con el `chmod 600` exacto. Con los permisos bien, o en Windows, no suma chequeos
-- el plugin de PDF, como `arcli pdf estado`: si está instalado, si es la versión que usa ARCLI y si encontró un navegador. Con `pdf=siempre` avisa si falta; con `preguntar` (por defecto) lo revisa solo si está instalado, y con `nunca`, no lo revisa. El plugin nunca bloquea la emisión.
+- si quedó el plugin de PDF de una versión anterior, que ARCLI ya no usa: cuánto ocupa y que se borra con `arcli pdf desinstalar`. Es solo informativo.
 
 No recibe `--testing` ni `--produccion`: revisa los dos entornos de una vez.
 
@@ -293,7 +293,7 @@ En `arcli config`, las rutas (certificados, claves, tickets, PDFs) se abren con 
 
 En la terminal agrupa los chequeos por sección (Cuenta, Al facturar, Certificados, Salida, PDF y Validaciones), con lo que falta en amarillo o rojo. El JSON trae los mismos chequeos, sin las secciones. Si falta el CUIT, la terminal lo muestra una sola vez, en rojo; el JSON trae los dos chequeos (`CUIT` y `Validación testing`).
 
-Con problemas sale igual con exit code `0`. `ok` es `true` solo si todos los chequeos están bien, y también queda en `false` por sugerencias opcionales (concepto o IVA receptor por defecto sin configurar, sin certificado de producción, el plugin de PDF): para saber si un entorno puede emitir, mirá que no haya chequeos `error`. Revisa la config localmente: no prueba el certificado contra ARCA (para eso, `arcli estado`). La forma del JSON de `config` y `config revisar` está en [Entrada y salida](input-output.md#configuración-config-y-config-revisar).
+Con problemas sale igual con exit code `0`. `ok` es `true` solo si todos los chequeos están bien, y también queda en `false` por sugerencias opcionales (concepto o IVA receptor por defecto sin configurar, sin certificado de producción): para saber si un entorno puede emitir, mirá que no haya chequeos `error`. Revisa la config localmente: no prueba el certificado contra ARCA (para eso, `arcli estado`). La forma del JSON de `config` y `config revisar` está en [Entrada y salida](input-output.md#configuración-config-y-config-revisar).
 
 `arcli config --ayuda` y `arcli config establecer --ayuda` listan todas las claves con sus valores.
 
@@ -328,16 +328,15 @@ La ruta se guarda absoluta, así que podés pasarla relativa a la carpeta donde 
 
 No son claves de config. Las de color, `FORCE_HYPERLINK` y `ARCLI_ASCII` cambian solo cómo se ve la salida humana; el JSON no cambia.
 
-| Variable                    | Efecto                                                                                                                                                                                                                                                                |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NO_COLOR`                  | Desactiva los colores                                                                                                                                                                                                                                                 |
-| `FORCE_COLOR`               | `1` fuerza los colores aunque la salida no sea una terminal (por defecto, con la salida redirigida no hay colores); `0` o `false` los apaga. Los comandos entre backticks se pintan solo en una terminal: forzados a un pipe o a un archivo, quedan con los backticks |
-| `TERM=dumb`                 | Desactiva los colores, como en terminales que no entienden códigos de escape (Emacs `M-x shell`, algunas consolas de CI). `FORCE_COLOR` gana sobre `TERM=dumb` y `NO_COLOR` gana sobre los dos                                                                        |
-| `ARCLI_ASCII=1`             | Dibuja los paneles y los símbolos con ASCII puro (`+`, `-`, `\|`), para terminales o fuentes que no muestran los caracteres de caja Unicode. Las tildes y la `ñ` se mantienen. Los comandos dentro de un texto quedan entre backticks, sin su color                   |
-| `FORCE_HYPERLINK=0`         | Apaga los links clickeables en las rutas (con `1` los fuerza). Por defecto se usan en terminales que los soportan, como VS Code, iTerm2, Warp o Windows Terminal                                                                                                      |
-| `ARCLI_CONFIG_DIR`          | Usa otra carpeta de config, con su `config.json`, tickets, plugins y certificados. Sirve para tener una config aparte (otro CUIT, pruebas) sin tocar la de siempre. `arcli config ruta` muestra la que se está usando                                                 |
-| `NO_UPDATE_NOTIFIER`        | Desactiva el aviso de nueva versión, también en el modo interactivo. Tampoco aparece con `CI`, con `--json` ni si stderr no es una terminal                                                                                                                           |
-| `PUPPETEER_EXECUTABLE_PATH` | Ruta del navegador para el PDF (ver [PDF](pdf.md#el-plugin-de-pdf))                                                                                                                                                                                                   |
+| Variable             | Efecto                                                                                                                                                                                                                                                                |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NO_COLOR`           | Desactiva los colores                                                                                                                                                                                                                                                 |
+| `FORCE_COLOR`        | `1` fuerza los colores aunque la salida no sea una terminal (por defecto, con la salida redirigida no hay colores); `0` o `false` los apaga. Los comandos entre backticks se pintan solo en una terminal: forzados a un pipe o a un archivo, quedan con los backticks |
+| `TERM=dumb`          | Desactiva los colores, como en terminales que no entienden códigos de escape (Emacs `M-x shell`, algunas consolas de CI). `FORCE_COLOR` gana sobre `TERM=dumb` y `NO_COLOR` gana sobre los dos                                                                        |
+| `ARCLI_ASCII=1`      | Dibuja los paneles y los símbolos con ASCII puro (`+`, `-`, `\|`), para terminales o fuentes que no muestran los caracteres de caja Unicode. Las tildes y la `ñ` se mantienen. Los comandos dentro de un texto quedan entre backticks, sin su color                   |
+| `FORCE_HYPERLINK=0`  | Apaga los links clickeables en las rutas (con `1` los fuerza). Por defecto se usan en terminales que los soportan, como VS Code, iTerm2, Warp o Windows Terminal                                                                                                      |
+| `ARCLI_CONFIG_DIR`   | Usa otra carpeta de config, con su `config.json`, tickets, plugins y certificados. Sirve para tener una config aparte (otro CUIT, pruebas) sin tocar la de siempre. `arcli config ruta` muestra la que se está usando                                                 |
+| `NO_UPDATE_NOTIFIER` | Desactiva el aviso de nueva versión, también en el modo interactivo. Tampoco aparece con `CI`, con `--json` ni si stderr no es una terminal                                                                                                                           |
 
 ## Qué conviene guardar
 

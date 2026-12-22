@@ -63,8 +63,7 @@ export function isCutting(): boolean {
  * `when-exit` (lo trae `conf`) reenvia la señal apenas llega: seria una segunda que nadie mando. Nunca queda la señal
  * sin nadie que la ataje en el medio. Se guardan los originales (`rawListeners`) para no perder los `once`.
  *
- * Los que se agregan despues tambien se apartan: el de Puppeteer, con SIGINT, sale del proceso antes de que se escriba
- * nada. Se reponen solo si `keepsAdded`: si su dueño ya termino (un `off` de un apartado no hace nada), taparian la señal.
+ * Los que se agregan despues tambien se apartan: uno podria salir del proceso antes de que se escriba nada. Se reponen solo si `keepsAdded`: si su dueño ya termino (un `off` de un apartado no hace nada), taparian la señal.
  * Sin `stealsAdded`, ya no se apartan: solo queda atajar el eco, y lo que se agrega es de la pregunta que sigue (el de
  * signal-exit de @inquirer), que no corta mientras haya otro listener.
  */
@@ -478,7 +477,7 @@ export async function guardEmission<R>(
 }
 
 /**
- * La señal, ya sin los listeners propios. Con un PDF abandonado, el listener del plugin, ya repuesto, puede quedarse
+ * La señal, ya sin los listeners propios. Con un PDF abandonado, un listener ajeno, ya repuesto, puede quedarse
  * con ella sin terminar el proceso: ahi se sale con `exit`.
  */
 async function resend(signal: NodeJS.Signals, exit?: () => void): Promise<void> {
@@ -491,12 +490,12 @@ async function resend(signal: NodeJS.Signals, exit?: () => void): Promise<void> 
   exit?.();
 }
 
-/** Lo que se le da al plugin abandonado para terminar solo antes de salir igual. */
+/** Lo que se le da al PDF abandonado para terminar solo antes de salir igual. */
 const ABANDONED_PDF_MS = 200;
 
 /**
  * Con todo escrito, corta por la segunda señal, como si nunca se hubiera atajado. Con una sola, el proceso termina solo;
- * si se abandono un PDF, con `exit`, para que el plugin cierre su navegador. Sin señales ni error no hace nada.
+ * si se abandono un PDF, con `exit`, para no esperarlo. Sin señales ni error no hace nada.
  * Devuelve la señal que reenvio, si corto: el proceso esta por terminar y no se escribe nada mas.
  */
 export async function finishCut(

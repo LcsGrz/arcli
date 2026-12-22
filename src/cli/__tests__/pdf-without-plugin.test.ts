@@ -16,8 +16,6 @@ import { CLIENT_CUIT, CLOCK_CONFIG, sdk, useClockFixture } from './clock.fixture
 /**
  * Los PDF salen sin instalar nada: ni plugin ni navegador. Entra por el CLI entero con una carpeta de datos vacía y un
  * ARCA falso, dibuja de verdad y mira el PDF terminado: su texto y su QR.
- *
- * Tests primero: fallan hasta que ARCLI dibuje con `@arcli/pdf`.
  */
 
 vi.mock('@arcasdk/core', async (original) =>
@@ -223,7 +221,7 @@ function expectedQrUrl(json: Json): string {
 }
 
 describe.each(FAMILIES)('$shortcut sin plugin ni navegador', ({ args, contains, invoice, shortcut }) => {
-  it.fails('sale al emitir y con `pdf generar`, con los datos y el QR de lo emitido', async () => {
+  it('sale al emitir y con `pdf generar`, con los datos y el QR de lo emitido', async () => {
     if (invoice) {
       await emit(...invoice);
     }
@@ -243,7 +241,7 @@ describe.each(FAMILIES)('$shortcut sin plugin ni navegador', ({ args, contains, 
 });
 
 describe('moneda extranjera: el código ISO o US$, nunca el de ARCA', () => {
-  it.fails.each([
+  it.each([
     ['fa', 'EUR', '060', 'EUR 210,00'],
     ['fb', 'EUR', '060', 'IVA Contenido: EUR 210,00'],
     ['fb', 'USD', 'DOL', 'IVA Contenido: US$ 210,00'],
@@ -260,7 +258,7 @@ describe('moneda extranjera: el código ISO o US$, nunca el de ARCA', () => {
 describe('los textos salen tal cual', () => {
   const NAME = `O'Neill & Hijos "El <Bueno>" SRL`;
 
-  it.fails.each([
+  it.each([
     ['fa', ['-m', '12100', ...CLIENT, '--descripcion', NAME]],
     ['fe', [...FE, '--forma-pago', 'Contado & <30 días>']],
   ])('%s con &, comillas y <', async (shortcut, args) => {
@@ -277,7 +275,7 @@ describe('los textos salen tal cual', () => {
 describe('los caracteres que la fuente no puede dibujar', () => {
   const noticesOf = (json: Json) => (json.avisos as string[]).filter((notice) => notice.includes('recuadro'));
 
-  it.fails.each([
+  it.each([
     ['fa', ['-m', '12100', ...CLIENT, '--descripcion', 'Diseño 😀']],
     ['fe', ['--pais-destino', '212', '--cm', '1450,25', '--receptor-domicilio', 'Main 1', '--item', 'Diseño 😀|1|100']],
   ])('%s: un solo aviso dice cuáles y en qué dato, y el PDF sale igual', async (shortcut, args) => {
@@ -294,7 +292,7 @@ describe('los caracteres que la fuente no puede dibujar', () => {
     }
   });
 
-  it.fails.each([
+  it.each([
     ['fa', ['-m', '12100', ...CLIENT, '--descripcion', 'Diseño 😀']],
     ['fe', ['--pais-destino', '212', '--cm', '1450,25', '--receptor-domicilio', 'Main 1', '--item', 'Diseño 😀|1|100']],
   ])('%s en texto: también, una sola vez', async (shortcut, args) => {
@@ -305,7 +303,7 @@ describe('los caracteres que la fuente no puede dibujar', () => {
     expect(flat(result.stdout).match(/recuadro/g)).toHaveLength(1);
   });
 
-  it.fails('con cirílico, griego, polaco o tildes no avisa', async () => {
+  it('con cirílico, griego, polaco o tildes no avisa', async () => {
     const name = 'Łódź Żółć Молоко Ελλάδα Ñandú Güemes';
     const json = await emit('fa', ['-m', '12100', ...CLIENT, '--receptor-nombre', name]);
 
@@ -318,7 +316,7 @@ describe('si el PDF falla después de emitir', () => {
   /** No se puede crear la carpeta: en su lugar hay un archivo. */
   const blockFolder = () => writeFileSync(pdfFolder(), 'no es una carpeta');
 
-  it.fails.each([
+  it.each([
     ['fc', ['-m', '1000', ...CONSUMER]],
     ['fe', FE],
   ])('%s con --json: emitido, con su CAE, y cómo generar el PDF después', async (shortcut, args) => {
@@ -333,7 +331,7 @@ describe('si el PDF falla después de emitir', () => {
     );
   });
 
-  it.fails.each([
+  it.each([
     ['fc', ['-m', '1000', ...CONSUMER]],
     ['fe', FE],
   ])('%s en texto: lo mismo', async (shortcut, args) => {
@@ -347,7 +345,7 @@ describe('si el PDF falla después de emitir', () => {
     expect(flat(stdout)).toContain(`arcli pdf generar ${shortcut} 42 --pv 3 --produccion`);
   });
 
-  it.fails('el comando que dice anda cuando se arregla lo que falló', async () => {
+  it('el comando que dice anda cuando se arregla lo que falló', async () => {
     blockFolder();
     await emit('fc', ['-m', '1000', ...CONSUMER]);
     configure({ pdfCarpeta: join(profile.configDirectory, 'otra') });
@@ -371,13 +369,13 @@ describe('el plugin viejo y su navegador', () => {
 
   const STATUS_KEYS = ['instalado', 'navegador', 'origenNavegador', 'ruta', 'version', 'versionInstalada'];
 
-  it.fails('aunque esté instalado no se usa', async () => {
+  it('aunque esté instalado no se usa', async () => {
     installOldPlugin();
 
     expect(pdfOf(await emit('fc', ['-m', '15000', ...CONSUMER])).text).toContain(squash('FACTURA C'));
   });
 
-  it.fails('`pdf estado`: listo sin instalar nada, con los campos de siempre', async () => {
+  it('`pdf estado`: listo sin instalar nada, con los campos de siempre', async () => {
     const status = await runJson('pdf', 'estado');
 
     expect(status).toMatchObject({ avisos: [], instalado: true, navegador: null, origenNavegador: null });
@@ -387,27 +385,24 @@ describe('el plugin viejo y su navegador', () => {
     expect(flat((await run('pdf', 'estado')).stdout)).not.toMatch(/pdf (?:des)?instalar/);
   });
 
-  it.fails(
-    '`pdf estado` y `config revisar`: dicen cuánto ocupa la carpeta vieja y cómo borrarla, sin dejar de estar bien',
-    async () => {
-      installOldPlugin();
+  it('`pdf estado` y `config revisar`: dicen cuánto ocupa la carpeta vieja y cómo borrarla, sin dejar de estar bien', async () => {
+    installOldPlugin();
 
-      const { ok } = await runJson('config', 'revisar').then((report) => report as { ok: boolean });
-      const report = await runJson('config', 'revisar');
-      const [notice] = (await runJson('pdf', 'estado')).avisos as string[];
+    const { ok } = await runJson('config', 'revisar').then((report) => report as { ok: boolean });
+    const report = await runJson('config', 'revisar');
+    const [notice] = (await runJson('pdf', 'estado')).avisos as string[];
 
-      for (const text of [notice, JSON.stringify(report), flat((await run('pdf', 'estado')).stdout)]) {
-        expect(text).toMatch(/2 MB/);
-        expect(text).toContain('`arcli pdf desinstalar`'.replaceAll('`', text?.includes('`') ? '`' : ''));
-      }
+    for (const text of [notice, JSON.stringify(report), flat((await run('pdf', 'estado')).stdout)]) {
+      expect(text).toMatch(/2 MB/);
+      expect(text).toContain('arcli pdf desinstalar');
+    }
 
-      // Igual que sin la carpeta: es un consejo, no un problema.
-      await run('pdf', 'desinstalar');
-      expect((await runJson('config', 'revisar')).ok).toBe(ok);
-    },
-  );
+    // Igual que sin la carpeta: es un consejo, no un problema.
+    await run('pdf', 'desinstalar');
+    expect((await runJson('config', 'revisar')).ok).toBe(ok);
+  });
 
-  it.fails('`pdf instalar`: no descarga nada, dice que no hace falta y sale con 0', async () => {
+  it('`pdf instalar`: no descarga nada, dice que no hace falta y sale con 0', async () => {
     const status = await runJson('pdf', 'instalar');
 
     expect(status).toMatchObject({ instalado: true });
@@ -421,7 +416,7 @@ describe('el plugin viejo y su navegador', () => {
     expect(flat(text.stdout)).toContain('ya no hace falta');
   });
 
-  it.fails('`pdf desinstalar`: borra la carpeta con su navegador, y los PDF siguen saliendo', async () => {
+  it('`pdf desinstalar`: borra la carpeta con su navegador, y los PDF siguen saliendo', async () => {
     installOldPlugin();
 
     expect(await runJson('pdf', 'desinstalar')).toEqual({ desinstalado: true, ruta: oldPlugin() });
@@ -430,7 +425,7 @@ describe('el plugin viejo y su navegador', () => {
     expect((await run('pdf', 'desinstalar')).code, 'sin nada que borrar').toBe(0);
   });
 
-  it.fails('`pdfNavegador`: se guarda y avisa que ya no se usa; no cambia el PDF', async () => {
+  it('`pdfNavegador`: se guarda y avisa que ya no se usa; no cambia el PDF', async () => {
     const browser = join(profile.configDirectory, 'chrome');
 
     writeFileSync(browser, '');
@@ -445,7 +440,7 @@ describe('el plugin viejo y su navegador', () => {
   });
 });
 
-it.fails('en un lote, cada comprobante sale con su PDF', async () => {
+it('en un lote, cada comprobante sale con su PDF', async () => {
   const path = join(profile.configDirectory, 'lote.json');
   const item = { concepto: 'servicios', ivaReceptor: 'consumidor-final', tipoDocumento: 'consumidor-final' };
   let last = 41;

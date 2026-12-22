@@ -70,11 +70,11 @@ export async function settleOutput(
 }
 
 const PENDING_OUTPUT_STEP_MS = 200;
-/** Un lector que nunca lee no puede dejar vivo el navegador del plugin de PDF. */
+/** Un lector que nunca lee no puede dejar vivo el proceso. */
 const PENDING_OUTPUT_TIMEOUT_MS = 30_000;
 
 /**
- * Sale del proceso: se abandono un PDF, y Puppeteer cierra el navegador al salir. Antes espera a quien lee las salidas,
+ * Sale del proceso: se abandono un PDF, y no hay que esperarlo. Antes espera a quien lee las salidas,
  * hasta un tope: vencido, lo que falta se pierde y no sale con 0.
  */
 export async function exitWhenWritten(

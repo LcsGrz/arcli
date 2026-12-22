@@ -9,8 +9,8 @@ import type { InvoicePdfData } from '../../../modules/pdf/pdf.types';
 import { type IssuedVoucher, VoucherQueryError } from '../../../modules/vouchers/voucher-history';
 import { issuerExtras } from '../../../modules/vouchers/voucher-record-issuer';
 import type { StoredVoucherRecord } from '../../../modules/vouchers/voucher-record-store';
-import { PdfPlugin } from '../../../services/pdf/pdf-plugin';
 import { at } from '../../../testing/indices';
+import { mockPdfRender } from '../../../testing/pdf-renderer';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { runHistoryFlow } from '../history.flow';
 
@@ -139,13 +139,10 @@ const savedPdfs = () =>
 
 beforeEach(() => {
   drawn = [];
-  vi.spyOn(PdfPlugin.prototype, 'getStatus').mockReturnValue({ installed: true } as never);
-  vi.spyOn(PdfPlugin.prototype, 'load').mockReturnValue({
-    render: async (data) => {
-      drawn.push(data);
+  mockPdfRender(async (data) => {
+    drawn.push(data);
 
-      return new Uint8Array([1]);
-    },
+    return new Uint8Array([1]);
   });
 });
 
@@ -322,15 +319,13 @@ describe('Mis comprobantes: el PDF del que se está viendo', () => {
   });
 
   it('si no se puede generar, lo dice y sigue en la lista', async () => {
-    vi.spyOn(PdfPlugin.prototype, 'load').mockReturnValue({
-      render: async () => {
-        throw new Error('el navegador no arranca');
-      },
+    mockPdfRender(async () => {
+      throw new Error('no se pudo abrir la fuente');
     });
 
     await viewSecondInvoice(MAKE_PDF);
 
-    expect(terminal.text()).toContain('el navegador no arranca');
+    expect(terminal.text()).toContain('no se pudo abrir la fuente');
     expect(savedPdfs()).toEqual([]);
   });
 });

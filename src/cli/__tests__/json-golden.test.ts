@@ -6,8 +6,9 @@ import forge from 'node-forge';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDesktopShortcut } from '../../modules/desktop-shortcut/installer';
-import { PdfPlugin } from '../../services/pdf/pdf-plugin';
+import { pdfRendererVersion } from '../../services/pdf/pdf-renderer';
 import { at } from '../../testing/indices';
+import { mockPdfRender } from '../../testing/pdf-renderer';
 import { type OutputFailures, outputState } from '../closed-output';
 import { resetEmittedInThisRun } from '../emitted-vouchers';
 import { reportCliError, reportOutputFailure, shouldPrintErrorAsJson } from '../error-output';
@@ -597,6 +598,7 @@ function normalize(text: string): string {
   return forms
     .reduce((result, path) => result.split(path).join('<config>'), text)
     .replace(/-----BEGIN CERTIFICATE REQUEST-----.*?-----END CERTIFICATE REQUEST-----/g, '<csr>')
+    .replaceAll(`"${pdfRendererVersion()}"`, '"<versión de @arcli/pdf>"')
     .replace(/<config>(?:\\{1,2}[\w.-]+)+/g, (match) => match.replace(/\\{1,2}/g, '/'));
 }
 
@@ -810,8 +812,8 @@ describe('A, B y C', () => {
   it('el aviso del certificado por vencer va en avisos y en stderr', () =>
     golden('fc-certificado-por-vencer', [...FC, '--emitir', '--json'], { cert: certificate('2026-11-27') }));
 
-  it('fc con --exportar-pdf sin el plugin: pdf.error, exit 0', () =>
-    golden('fc-pdf-sin-plugin', [...FC, '--emitir', '--exportar-pdf', '--json']));
+  it('fc con --exportar-pdf sin los datos del emisor: pdf.error, exit 0', () =>
+    golden('fc-pdf-sin-emisor', [...FC, '--emitir', '--exportar-pdf', '--json'], { config: { emisor: {} } }));
 });
 
 describe('FCE', () => {
@@ -1245,7 +1247,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
   ])('%s con --exportar-pdf y sin el vencimiento: el CAE, y por qué no hay PDF', async (_name, answer, args) => {
     const render = vi.fn();
 
-    vi.spyOn(PdfPlugin.prototype, 'load').mockResolvedValue({ render });
+    mockPdfRender(render);
     answer();
     prepareConfig({
       config: {
@@ -1714,7 +1716,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
     ])('%s: no se genera el PDF', async (_name, args) => {
       const render = vi.fn();
 
-      vi.spyOn(PdfPlugin.prototype, 'load').mockResolvedValue({ render });
+      mockPdfRender(render);
       sdk.wsfe.createVoucher.mockResolvedValue(empty({}));
       sdk.wsfex.authorize.mockResolvedValue({});
 
@@ -1824,7 +1826,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
     ])('%s con CAE y un error: lleva PDF', async (_name, answer, args) => {
       const render = vi.fn(async () => Buffer.from('%PDF-1.4'));
 
-      vi.spyOn(PdfPlugin.prototype, 'load').mockResolvedValue({ render } as never);
+      mockPdfRender(render);
       answer();
       prepareConfig({
         config: {
@@ -3555,18 +3557,6 @@ describe('certificado (CERTIFICATE_*)', () => {
 // Lo que faltaba fijar antes de REV-49 (el JSON como objetos): byte a byte, por el comando entero.
 
 describe('consultas y comandos sin dorado (REV-49)', () => {
-  function pdfStatus(overrides: Partial<ReturnType<PdfPlugin['getStatus']>> = {}): void {
-    vi.spyOn(PdfPlugin.prototype, 'getStatus').mockReturnValue({
-      browser: '/opt/chrome',
-      browserSource: 'sistema',
-      installed: true,
-      installedVersion: '25.0.0',
-      path: join(configDir, 'plugins', 'pdf'),
-      version: '25.0.0',
-      ...overrides,
-    });
-  }
-
   it('parametros: la lista de tablas', () => golden('parametros', ['parametros', '--json']));
 
   it('parametros de una tabla, con y sin detalle y vigencia', () => {
@@ -3722,32 +3712,16 @@ describe('consultas y comandos sin dorado (REV-49)', () => {
       config: { cuit: '123', filasPorLista: 'x', pdfCarpeta: join(configDir, 'pdfs') },
     }));
 
-  it('config revisar', () => {
-    pdfStatus();
-
-    return golden('config-revisar', ['config', 'revisar', '--json'], {
+  it('config revisar', () =>
+    golden('config-revisar', ['config', 'revisar', '--json'], {
       config: { pdfCarpeta: join(configDir, 'pdfs') },
-    });
-  });
+    }));
 
-  it('pdf estado, instalado', () => {
-    pdfStatus();
+  it('pdf estado', () => golden('pdf-estado', ['pdf', 'estado', '--json']));
 
-    return golden('pdf-estado', ['pdf', 'estado', '--json']);
-  });
+  it('pdf instalar', () => golden('pdf-instalar', ['pdf', 'instalar', '--json']));
 
-  it('pdf, sin instalar', () => {
-    pdfStatus({ browser: undefined, browserSource: undefined, installed: false, installedVersion: undefined });
-
-    return golden('pdf-sin-instalar', ['pdf', '--json']);
-  });
-
-  it('pdf desinstalar', () => {
-    pdfStatus();
-    vi.spyOn(PdfPlugin.prototype, 'uninstall').mockReturnValue(undefined);
-
-    return golden('pdf-desinstalar', ['pdf', 'desinstalar', '--json']);
-  });
+  it('pdf desinstalar', () => golden('pdf-desinstalar', ['pdf', 'desinstalar', '--json']));
 
   it.each([
     ['completado', ['completado']],
@@ -3808,20 +3782,10 @@ describe('el PDF en el resultado (REV-49)', () => {
   const APPROVED_FE = [...FE, '--pv', '4', '--cuit-pais', '55000002126'];
   const PDF = ['--emitir', '--exportar-pdf', '--json'];
 
-  /** El plugin, instalado: escribe un PDF o falla al generarlo. */
-  function plugin(render: () => Promise<Uint8Array>): void {
-    vi.spyOn(PdfPlugin.prototype, 'getStatus').mockReturnValue({
-      installed: true,
-      path: join(configDir, 'plugins', 'pdf'),
-      version: '25.0.0',
-    });
-    vi.spyOn(PdfPlugin.prototype, 'load').mockReturnValue({ render } as never);
-  }
-
-  const saved = () => plugin(async () => new Uint8Array([1]));
+  const saved = () => mockPdfRender(async () => new Uint8Array([1]));
   const broken = () =>
-    plugin(async () => {
-      throw new Error('el navegador se cerró');
+    mockPdfRender(async () => {
+      throw new Error('no se pudo abrir la fuente');
     });
 
   it.each<[string, string[]]>([

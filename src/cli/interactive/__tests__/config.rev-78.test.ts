@@ -175,7 +175,7 @@ const UNSAVED_VALUES = {
   'monotributo.tope': 'el de tu categoría',
   pdf: 'preguntar (por defecto)',
   pdfCarpeta: '.../arcli/comprobantes (por defecto)',
-  pdfNavegador: 'automático',
+  pdfNavegador: 'no se usa',
   ticketPath: '.../config/tickets (por defecto)',
   verificarFce: 'no (por defecto)',
 } as const satisfies Partial<Record<ConfigPublicKey, string>>;

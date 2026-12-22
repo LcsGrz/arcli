@@ -13,9 +13,6 @@ import {
   EMIT_WITH_PDF,
   FC,
   FE,
-  INSTALL,
-  INSTALL_QUESTION,
-  MAKE_PDF,
   PDF_QUESTION,
   type Run,
   runBilling,
@@ -34,7 +31,11 @@ vi.mock('../../interactive/list-select', () => ({ listSelect: vi.fn() }));
 const STEP_MS = 1500;
 const CAE = '75123456789012';
 const CUT = {
-  error: { codigo: 'PDF_GENERATION_ERROR', mensaje: 'Se cortó antes de generar el PDF.', sugerencia: null },
+  error: {
+    codigo: 'PDF_GENERATION_ERROR',
+    mensaje: 'Se cortó antes de generar el PDF.',
+    sugerencia: expect.stringMatching(/^Después, generalo con `arcli pdf generar \w+ 4\d --pv 3 --testing`\.$/),
+  },
 };
 
 type Signal = 'SIGINT' | 'SIGTERM';
@@ -165,7 +166,7 @@ describe.each(FAMILIES)('un comprobante (%s)', (_name, run) => {
     expect(result.stdout.split(CAE)).toHaveLength(2);
     expect(plain(result.stdout)).toContain('Se cortó antes de generar el PDF.');
     expect(plain(result.stdout)).toContain('El comprobante ya está emitido: solo faltó el PDF.');
-    expect(result.stdout).not.toContain('arcli pdf');
+    expect(plain(result.stdout)).toContain('arcli pdf generar');
     expect(result.exit).toBe('fin: exit 0');
   });
 });
@@ -184,7 +185,7 @@ describe('un lote cortado en el 2.º PDF', () => {
     expect(existsSync(first.pdf?.ruta ?? '')).toBe(true);
     expect([second.pdf, third.pdf]).toEqual([CUT, CUT]);
     expect(items(result).map(({ cae }) => cae)).toEqual([CAE, CAE, CAE]);
-    expect(generated(result)).toEqual(['PDF cargar', 'PDF generar 42', 'PDF generar 43']);
+    expect(generated(result)).toEqual(['PDF generar 42', 'PDF generar 43']);
     // El que se abandonó no deja un archivo que se informó como no generado.
     expect(readdirSync(dirname(first.pdf?.ruta ?? ''))).toHaveLength(1);
     expect(result.exit).toBe('fin: exit 0');
@@ -332,55 +333,22 @@ describe('otra después de la que llegó mientras se esperaba a ARCA', () => {
   });
 });
 
-it('justo después de la respuesta de ARCA, antes del PDF: no se genera', async () => {
-  const result = await runBilling([...FC, '--emitir'], {
-    config: { pdf: 'siempre' },
-    json: true,
-    onEvent: (text) => {
-      if (text === 'PDF cargar') {
-        process.emit('SIGINT', 'SIGINT');
-      }
-    },
-  });
-
-  expect(items(result)).toMatchObject([{ cae: CAE, pdf: CUT }]);
-  expect(generated(result)).toEqual(['PDF cargar']);
-  expect(result.events.at(-1)).toBe('fin: exit 0');
-});
-
-describe.each([
+it.each([
   ['fc', (options: RunOptions) => runBilling([...FC, '--emitir'], options)],
   ['fe', (options: RunOptions) => runExport([...FE, '--emitir'], options)],
-] as const)('instalando el plugin (%s)', (_name, run) => {
-  it('no se espera: el CAE y el aviso, sin generar', async () => {
-    const result = await cut({ signals: ['SIGINT'], step: 'instalar' }, (hook) =>
-      run({ ...hook, answers: [INSTALL], config: { pdf: 'siempre' }, pluginInstalled: false, tty: true }),
-    );
-
-    expect(generated(result)).toEqual(['PDF instalar']);
-    expect(plain(result.stdout)).toContain('Se cortó antes de generar el PDF.');
-    expect(result.exit).toBe('fin: exit 0');
+] as const)('%s: en la pregunta del PDF nadie ataja, y Ctrl+C sigue siendo "No"', async (_name, run) => {
+  const seen: Array<readonly [string, ReturnType<typeof listeners>]> = [];
+  const result = await run({
+    answers: ['Ctrl+C'],
+    config: { pdf: 'preguntar' },
+    onEvent: (text) => {
+      seen.push([text, listeners()]);
+    },
+    tty: true,
   });
 
-  it('las preguntas del PDF: nadie ataja, y Ctrl+C sigue siendo "No"', async () => {
-    const seen: Array<readonly [string, ReturnType<typeof listeners>]> = [];
-    const result = await run({
-      answers: [MAKE_PDF, 'Ctrl+C'],
-      config: { pdf: 'preguntar' },
-      onEvent: (text) => {
-        seen.push([text, listeners()]);
-      },
-      pluginInstalled: false,
-      tty: true,
-    });
-
-    expect(seen.filter(([text]) => text.startsWith('pregunta'))).toEqual([
-      [PDF_QUESTION, signals],
-      [INSTALL_QUESTION, signals],
-    ]);
-    expect(plain(result.stdout)).toContain('No se instaló el plugin de PDF.');
-    expect(result.events.at(-1)).toBe('fin: exit 0');
-  });
+  expect(seen.filter(([text]) => text.startsWith('pregunta'))).toEqual([[PDF_QUESTION, signals]]);
+  expect(result.events.at(-1)).toBe('fin: exit 0');
 });
 
 it.each([

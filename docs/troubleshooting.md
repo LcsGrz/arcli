@@ -759,21 +759,17 @@ arcli acceso-directo ~/Documentos
 
 Un error del PDF no deshace la emisión: el comprobante ya tiene CAE. **No lo vuelvas a emitir para obtener el PDF**, porque quedaría duplicado en ARCA. Arreglá la causa y generalo con `arcli pdf generar <tipo> <numero>`. Ver [PDF de un comprobante ya emitido](pdf.md#pdf-de-un-comprobante-ya-emitido).
 
-### `PDF_PLUGIN_MISSING`
+### `PDF_PLUGIN_MISSING` y `PDF_PLUGIN_INSTALL_ERROR`
 
-- **Síntoma:** "Para generar PDFs falta instalar el plugin de PDF", o "El plugin de PDF está en la versión … y ARCLI usa la …".
-- **Causa:** el plugin no se descarga solo con `--json` o sin terminal. También aparece si una versión nueva de ARCLI usa otra versión del plugin. Si la versión es la misma, el plugin que ya tenías sigue andando: `arcli pdf` te recomienda reinstalarlo para tener las versiones que fija ARCLI, pero no hace falta.
-- **Solución:** `arcli pdf instalar`. Para ver qué hay instalado: `arcli pdf`.
+- **Síntoma:** ARCLI pide instalar el plugin de PDF, o no lo puede instalar.
+- **Causa:** es la versión 2.8 o una anterior. Desde entonces los PDF se generan sin plugin ni navegador.
+- **Solución:** actualizá ARCLI ([Instalar](instalar.md)) y generá el PDF con `arcli pdf generar <tipo> <numero>`. Si el plugin había quedado instalado, borralo con `arcli pdf desinstalar`.
 
-### `PDF_PLUGIN_INSTALL_ERROR`
+### El PDF tiene recuadros en lugar de letras
 
-- **Síntoma:** `arcli pdf instalar` falla y muestra las últimas líneas de npm, o se corta con "no terminó en 5 minutos" (15 para el navegador).
-- **Causa:** sin internet, un proxy corporativo o un registro de npm privado. Si el proxy no responde, la instalación se corta por tiempo en lugar de quedar colgada.
-- **Solución:** revisá `npm config get proxy` y `npm config get registry` y volvé a correr `arcli pdf instalar`. Si lo que falla es la descarga del navegador y ya tenés Chrome, Chromium o Edge, indicá su ruta:
-
-```bash
-arcli config establecer pdfNavegador "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-```
+- **Síntoma:** un aviso dice que el PDF tiene un recuadro en lugar de algunos caracteres.
+- **Causa:** la fuente no tiene chino, japonés, árabe ni emojis.
+- **Solución:** el comprobante emitido no cambia. Para otro PDF sin recuadros, pasá ese dato de otra forma: `arcli pdf generar <tipo> <numero> --receptor-nombre "…"` (también `--receptor-domicilio` y `--descripcion`).
 
 ### `PDF_ISSUER_INCOMPLETE`
 
@@ -790,6 +786,6 @@ arcli config establecer emisor.inicioActividades 1/03/2020
 ### `PDF_GENERATION_ERROR`
 
 - **Síntoma:** "No se pudo generar el PDF".
-- **Causa habitual:** el navegador no arranca. Pasa en servidores sin entorno gráfico o con un Chrome muy viejo. Si nombra un archivo o una carpeta, es la de los PDF o el logo: ver [No se pudo abrir, leer o escribir un archivo](#no-se-pudo-abrir-leer-o-escribir-un-archivo).
+- **Causa habitual:** no se puede escribir en la carpeta de los PDF, o el logo no es una imagen PNG o JPG de verdad (por ejemplo, un WebP con la extensión cambiada). Si nombra un archivo o una carpeta: ver [No se pudo abrir, leer o escribir un archivo](#no-se-pudo-abrir-leer-o-escribir-un-archivo).
 - **Con `arcli pdf generar`:** si dice que el comprobante tiene otros tributos o que está autorizado con CAEA, lo emitió otro sistema y ARCLI todavía no arma ese PDF: pedilo en ese sistema.
-- **Solución:** probá con otro navegador (`arcli config establecer pdfNavegador <ruta>`) o borrá esa config para que ARCLI use el que descargó el plugin.
+- **Solución:** arreglá lo que diga el error y generá el PDF con el comando que lo acompaña. Para seguir sin logo: `arcli config eliminar emisor.logo`.

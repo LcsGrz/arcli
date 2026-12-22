@@ -15,6 +15,8 @@ import { writeNotice } from './aviso.mjs';
 
 export const DEV_APP_NAME = 'arcli-dev';
 const VARIABLE = 'ARCLI_CONFIG_DIR';
+// Sus `paths` llevan `@arcli/pdf` al fuente de packages/pdf: así `dev` anda sin compilar el paquete.
+const TSCONFIG = fileURLToPath(new URL('../../tsconfig.typecheck.json', import.meta.url));
 const CLI_ENTRY = fileURLToPath(new URL('../../src/cli/index.ts', import.meta.url));
 
 /** Claves de la config que apuntan a producción. Con alguna, la carpeta de dev deja de ser solo testing. */
@@ -134,7 +136,7 @@ async function main() {
   }
 
   const child = spawn(process.execPath, ['--import', import.meta.resolve('tsx'), CLI_ENTRY, ...args], {
-    env,
+    env: { ...env, TSX_TSCONFIG_PATH: TSCONFIG },
     stdio: 'inherit',
   });
   // Ctrl+C en la terminal le llega también al CLI, que decide cómo cerrar: acá solo se espera a que termine. Un

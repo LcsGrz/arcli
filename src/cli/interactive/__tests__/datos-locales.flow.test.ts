@@ -1,5 +1,5 @@
 import { Separator } from '@inquirer/core';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -152,13 +152,10 @@ afterEach(() => {
 describe('el guion (guarda de los tests de DATOS-1)', () => {
   // Vale hoy: el guion entra a un submenú de Configuración, vuelve y sale.
   it('entra a Plugin de PDF, ve su pregunta y vuelve', async () => {
-    await runScript(['Plugin de PDF']);
+    mkdirSync(join(directory, 'plugins', 'pdf'), { recursive: true });
+    await runScript(['Plugin de PDF', 'No, dejarlo']);
 
-    expect(questions.map(({ message }) => message)).toEqual([
-      'Configuración',
-      '¿Qué hacemos con el plugin de PDF?',
-      'Configuración',
-    ]);
+    expect(questions.map(({ message }) => message)).toEqual(['Configuración', '¿Lo borramos?', 'Configuración']);
   });
 });
 

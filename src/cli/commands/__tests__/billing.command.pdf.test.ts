@@ -11,7 +11,7 @@ import { companyClient } from '../../../modules/clients/__tests__/client-store.f
 import { findClient } from '../../../modules/clients/client-actions';
 import type { ArcliConfig } from '../../../modules/config/config.schemas';
 import { PdfError } from '../../../modules/pdf/pdf.errors';
-import type { PdfPlugin } from '../../../services/pdf/pdf-plugin';
+import type { PdfRenderer } from '../../../services/pdf/pdf-renderer';
 import { memoryClientStore } from '../../../testing/client-stores';
 import { at, first } from '../../../testing/indices';
 import {
@@ -87,20 +87,16 @@ function input(overrides: Partial<BillingCommandInput> = {}): BillingCommandInpu
   return { ...({} as BillingCommandInput), ...overrides };
 }
 
-function createDeps(options: { installed?: boolean; answers?: boolean[] } = {}) {
+function createDeps(options: { answers?: boolean[] } = {}) {
   const answers = [...(options.answers ?? [])];
-  const plugin = {
-    getStatus: vi.fn(() => ({ installed: options.installed ?? true })),
-    install: vi.fn(async () => ({ installed: true })),
-    load: vi.fn(() => ({ render: vi.fn(async () => new Uint8Array([1])) })),
-  };
+  const render = vi.fn<PdfRenderer['render']>(async () => ({ bytes: new Uint8Array([1]), missingCharacters: [] }));
   const deps: PdfStepDependencies = {
     confirm: vi.fn(async () => answers.shift() ?? false),
-    createPlugin: () => plugin as unknown as PdfPlugin,
+    renderer: () => ({ render }),
     resolveFolder: () => '/pdfs',
   };
 
-  return { deps, plugin };
+  return { deps, render };
 }
 
 /** `attachPdfs` con un solo comprobante: su resultado. */
@@ -109,39 +105,14 @@ async function attachOne(...args: Parameters<typeof attachPdfs>) {
 }
 
 describe('attachPdfs', () => {
-  it('cortado antes de la pregunta de instalar: no instala, y el error es el del corte', async () => {
-    const controller = new AbortController();
-    const { deps, plugin } = createDeps({ installed: false });
-
-    plugin.getStatus.mockImplementation(() => {
-      controller.abort();
-
-      return { installed: false };
-    });
-
-    const result = await attachOne(
-      { config: CONFIG, inputs: [input({ pdf: true })], interactive: true, results: [createResult()] },
-      {
-        ...deps,
-        interruption: { signal: controller.signal, signaled: () => false, whileAsking: async () => undefined },
-      },
-    );
-
-    expect(result.pdf).toEqual({
-      error: { code: 'PDF_GENERATION_ERROR', message: 'Se cortó antes de generar el PDF.', suggestion: undefined },
-    });
-    expect(plugin.install).not.toHaveBeenCalled();
-    expect(plugin.load).not.toHaveBeenCalled();
-  });
-
   it.each(['genera', 'falla'])('un PDF que %s no deja nada escuchando el corte', async (how) => {
     const { signal } = new AbortController();
     const added = vi.spyOn(signal, 'addEventListener');
     const removed = vi.spyOn(signal, 'removeEventListener');
-    const { deps, plugin } = createDeps();
+    const { deps, render } = createDeps();
 
     if (how === 'falla') {
-      plugin.load.mockReturnValue({ render: vi.fn().mockRejectedValue(new Error('x')) });
+      render.mockRejectedValue(new Error('x'));
     }
 
     await attachPdfs(
@@ -156,14 +127,14 @@ describe('attachPdfs', () => {
   });
 
   it('does nothing without flag in a non interactive run with the default config', async () => {
-    const { deps, plugin } = createDeps();
+    const { deps, render } = createDeps();
     const results = await attachPdfs(
       { config: CONFIG, inputs: [input()], interactive: false, results: [createResult()] },
       deps,
     );
 
     expect(at(results, 0).pdf).toBeUndefined();
-    expect(plugin.load).not.toHaveBeenCalled();
+    expect(render).not.toHaveBeenCalled();
   });
 
   it('generates with --exportar-pdf and returns the path', async () => {
@@ -177,7 +148,7 @@ describe('attachPdfs', () => {
   });
 
   it('treats Ctrl+C in the PDF question as no, because the voucher is already issued', async () => {
-    const { deps, plugin } = createDeps();
+    const { deps, render } = createDeps();
 
     vi.mocked(deps.confirm).mockRejectedValueOnce(
       Object.assign(new Error('User force closed the prompt'), { name: 'ExitPromptError' }),
@@ -189,7 +160,7 @@ describe('attachPdfs', () => {
     );
 
     expect(result.pdf).toBeUndefined();
-    expect(plugin.load).not.toHaveBeenCalled();
+    expect(render).not.toHaveBeenCalled();
   });
 
   it('asks once for the whole batch when the config says preguntar', async () => {
@@ -223,39 +194,39 @@ describe('attachPdfs', () => {
     expect(results.map((result) => result.pdf)).toEqual([undefined, undefined]);
   });
 
-  it('reports a missing plugin without downloading when nobody can answer', async () => {
-    const { deps, plugin } = createDeps({ installed: false });
+  it('un PDF que falla dice cómo generarlo después, además de lo que sugiera el error', async () => {
+    const { deps, render } = createDeps();
+    const options = {
+      config: { ...CONFIG, pdf: 'siempre' as const },
+      inputs: [input(), input()],
+      interactive: false,
+      results: [createResult({ environment: 'produccion' }), createResult({ environment: 'testing' })],
+    };
 
-    plugin.load.mockImplementation(() => {
-      throw new PdfError('PDF_PLUGIN_MISSING', 'falta', {
-        suggestion: 'Instalalo con `arcli pdf instalar`.',
-      });
-    });
+    render
+      .mockRejectedValueOnce(new Error('se cayó'))
+      .mockRejectedValueOnce(new PdfError('PDF_GENERATION_ERROR', 'sin logo', { suggestion: 'Elegí otro.' }));
 
-    const result = await attachOne(
-      { config: { ...CONFIG, pdf: 'siempre' }, inputs: [input()], interactive: false, results: [createResult()] },
-      deps,
-    );
-
-    expect(plugin.install).not.toHaveBeenCalled();
-    expect(result.pdf).toEqual({
-      error: { code: 'PDF_PLUGIN_MISSING', message: 'falta', suggestion: 'Instalalo con `arcli pdf instalar`.' },
-    });
+    expect((await attachPdfs(options, deps)).map(({ pdf }) => pdf)).toEqual([
+      {
+        error: {
+          code: 'PDF_GENERATION_ERROR',
+          message: 'se cayó',
+          suggestion: 'Después, generalo con `arcli pdf generar fc 125 --pv 3 --produccion`.',
+        },
+      },
+      {
+        error: {
+          code: 'PDF_GENERATION_ERROR',
+          message: 'sin logo',
+          suggestion: 'Elegí otro.\nDespués, generalo con `arcli pdf generar fc 125 --pv 3 --testing`.',
+        },
+      },
+    ]);
   });
 
-  it('offers to install the plugin in a terminal', async () => {
-    const { deps, plugin } = createDeps({ answers: [true], installed: false });
-    const result = await attachOne(
-      { config: CONFIG, inputs: [input({ pdf: true })], interactive: true, results: [createResult()] },
-      deps,
-    );
-
-    expect(plugin.install).toHaveBeenCalled();
-    expect(result.pdf).toEqual({ path: join('/pdfs', '20123456786', 'factura-c_0003-00000125.pdf') });
-  });
-
-  it('checks the issuer before downloading anything', async () => {
-    const { deps, plugin } = createDeps({ installed: false });
+  it('sin los datos del emisor no dibuja nada', async () => {
+    const { deps, render } = createDeps();
     const result = await attachOne(
       {
         config: { ...CONFIG, emisor: {} },
@@ -266,23 +237,20 @@ describe('attachPdfs', () => {
       deps,
     );
 
-    expect(deps.confirm).not.toHaveBeenCalled();
-    expect(plugin.install).not.toHaveBeenCalled();
+    expect(render).not.toHaveBeenCalled();
     expect(result.pdf).toMatchObject({ error: { code: 'PDF_ISSUER_INCOMPLETE' } });
   });
 
   it('prints the sale condition of the voucher, or the one in the config', async () => {
     const renderedSaleCondition = async (config: ArcliConfig, saleCondition?: string | null) => {
-      const { deps, plugin } = createDeps();
+      const { deps, render } = createDeps();
 
       await attachPdfs(
         { config, inputs: [input({ pdf: true, saleCondition })], interactive: false, results: [createResult()] },
         deps,
       );
 
-      const { render } = at(plugin.load.mock.results, 0).value as { render: ReturnType<typeof vi.fn> };
-
-      return (at(render.mock.calls, 0)[0] as { condicionVenta?: string }).condicionVenta;
+      return at(render.mock.calls, 0)[0].condicionVenta;
     };
 
     expect(await renderedSaleCondition({ ...CONFIG, condicionVenta: 'contado' })).toBe('Contado');

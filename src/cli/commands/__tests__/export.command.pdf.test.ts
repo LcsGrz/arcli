@@ -4,14 +4,13 @@ import type { ArcliConfig } from '../../../modules/config/config.schemas';
 import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
 import type { ExportExecutionResult, ExportVoucherInput } from '../../../modules/export/export.types';
 import { exportExportacionPdf } from '../../../services/pdf/pdf-exporter';
-import type { PdfPlugin } from '../../../services/pdf/pdf-plugin';
 import type { PdfStepDependencies } from '../billing.command.pdf';
 import { attachExportPdf } from '../export.command.pdf';
 
 vi.mock('../../spinner', () => ({ startSpinner: () => null }));
 vi.mock('../../../services/pdf/pdf-exporter', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../services/pdf/pdf-exporter')>()),
-  exportExportacionPdf: vi.fn(async () => '/tmp/factura-e.pdf'),
+  exportExportacionPdf: vi.fn(async () => ({ path: '/tmp/factura-e.pdf' })),
 }));
 
 const COMPLETE_ISSUER = { domicilio: 'Calle 123', inicioActividades: '20200301', razonSocial: 'Ana Gomez' };
@@ -28,6 +27,8 @@ const CONFIG = {
 
 const RESULT = {
   dryRun: false,
+  environment: 'testing',
+  payload: { Cbte_nro: 42, Punto_vta: 3 },
   response: { cae: '76123456789012', status: 'aprobado' },
   voucherKind: EXPORT_VOUCHER_KIND,
 } as unknown as ExportExecutionResult;
@@ -37,8 +38,7 @@ const INPUT = {} as ExportVoucherInput;
 function createDeps(answers: boolean[] = []): PdfStepDependencies {
   return {
     confirm: async () => answers.shift() ?? false,
-    createPlugin: () =>
-      ({ getStatus: () => ({ installed: true }), load: async () => ({ render: vi.fn() }) }) as unknown as PdfPlugin,
+    renderer: () => ({ render: vi.fn() }),
     resolveFolder: () => '/tmp',
   };
 }

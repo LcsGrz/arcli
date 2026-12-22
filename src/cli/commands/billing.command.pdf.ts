@@ -3,13 +3,14 @@ import { upperFirst } from '../../lib/text/title-case';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
-import { interruptedPdfError, PDF_INSTALL_SUGGESTION, PdfError } from '../../modules/pdf/pdf.errors';
+import { interruptedPdfError } from '../../modules/pdf/pdf.errors';
 import { PDF_QUESTION } from '../../modules/pdf/pdf.presenter';
 import { answerPdfDecisions, canHavePdf, decidePdfs, type PdfDecision } from '../../modules/pdf/pdf-decision';
 import { billingPdfVoucher, generatePdfs, type PdfExporter } from '../../modules/pdf/pdf-generation';
+import { withPdfRetry } from '../../modules/pdf/pdf-retry';
 import { createPdfFileExporter } from '../../services/pdf/pdf-file-exporter';
-import type { PdfPlugin, PdfRenderer } from '../../services/pdf/pdf-plugin';
-import { openPdfPlugin, withConfigService } from '../config-service';
+import { type PdfRenderer, pdfRenderer } from '../../services/pdf/pdf-renderer';
+import { withConfigService } from '../config-service';
 import { confirm, isPromptCancellation } from '../interactive/prompts';
 import { type DeliveryInterruption, isCutting, type WhileAskingOptions } from '../interruption';
 import { startSpinner } from '../spinner';
@@ -20,19 +21,15 @@ export const PDF_ONLY_FLAGS_WARNING =
 
 export interface PdfStepDependencies {
   readonly confirm: (message: string, yesLabel: string, noLabel?: string) => Promise<boolean>;
-  readonly createPlugin: (config: ArcliConfig) => PdfPlugin;
   /** Una señal deja de esperar el PDF. Sin esto (el asistente), corta como siempre. */
   readonly interruption?: DeliveryInterruption;
+  readonly renderer: () => PdfRenderer;
   readonly resolveFolder: (config: ArcliConfig) => string;
 }
 
 export const defaultPdfStepDependencies: PdfStepDependencies = {
   confirm: (message, yesLabel, noLabel) => confirm(message, yesLabel, noLabel),
-  createPlugin: (config) => {
-    return withConfigService((service) => {
-      return openPdfPlugin(service, config.pdfNavegador);
-    });
-  },
+  renderer: () => pdfRenderer,
   resolveFolder: (config) => {
     return withConfigService((service) => {
       return service.resolvePdfFolder(config);
@@ -85,7 +82,7 @@ export function withoutGeneratingPdfs(deps: PdfStepDependencies): PdfStepDepende
   return {
     ...deps,
     confirm: async () => false,
-    createPlugin: () => {
+    renderer: () => {
       throw interruptedPdfError();
     },
   };
@@ -185,11 +182,7 @@ export async function confirmPdfs(
 }
 
 /** Gira mientras dura `run`; al cortar se detiene enseguida, antes de que se escriba nada. */
-async function withPdfSpinner<T>(
-  text: string,
-  deps: PdfStepDependencies,
-  run: (spinner: ReturnType<typeof startSpinner>) => Promise<T>,
-): Promise<T> {
+async function withPdfSpinner<T>(text: string, deps: PdfStepDependencies, run: () => Promise<T>): Promise<T> {
   const spinner = startSpinner(text);
   const signal = deps.interruption?.signal;
   const stop = () => spinner?.stop();
@@ -197,62 +190,25 @@ async function withPdfSpinner<T>(
   signal?.addEventListener('abort', stop, { once: true });
 
   try {
-    return await run(spinner);
+    return await run();
   } finally {
     signal?.removeEventListener('abort', stop);
     stop();
   }
 }
 
-/** Si falta el plugin, en una terminal se ofrece instalarlo; sin terminal nunca se descarga solo. */
-async function loadPdfRenderer(
-  plugin: PdfPlugin,
-  interactive: boolean,
-  deps: PdfStepDependencies,
-): Promise<PdfRenderer> {
-  if (!plugin.getStatus().installed && interactive) {
-    const install = await deps.confirm(
-      'Para generar PDFs hay que descargar un componente (~160 MB, o ~360 MB si no tenés Chrome). ¿Instalarlo ahora?',
-      'Sí, instalar',
-      'No',
-    );
-
-    if (!install) {
-      throw new PdfError('PDF_PLUGIN_MISSING', 'No se instaló el plugin de PDF.', {
-        suggestion: PDF_INSTALL_SUGGESTION,
-      });
-    }
-
-    await withPdfSpinner('Instalando el plugin de PDF...', deps, (spinner) =>
-      plugin.install((message) => {
-        if (spinner) {
-          spinner.text = message;
-        }
-      }, deps.interruption?.signal),
-    );
-
-    if (deps.interruption?.signal.aborted) {
-      throw interruptedPdfError();
-    }
-  }
-
-  return plugin.load();
-}
-
 function withSpinner(exporter: PdfExporter, deps: PdfStepDependencies): PdfExporter {
   return { export: (...args) => withPdfSpinner('Generando PDF...', deps, () => exporter.export(...args)) };
 }
 
-/** El plugin cargado, con la carpeta de la config: el exportador que usa `generatePdfs`, con un spinner por PDF. */
-export async function loadPdfExporter(
-  config: ArcliConfig,
-  interactive: boolean,
-  deps: PdfStepDependencies,
-): Promise<PdfExporter> {
-  const renderer = await loadPdfRenderer(deps.createPlugin(config), interactive, deps);
-
+/** El exportador que usa `generatePdfs`, con la carpeta de la config y un spinner por PDF. */
+export function createPdfExporter(config: ArcliConfig, deps: PdfStepDependencies): PdfExporter {
   return withSpinner(
-    createPdfFileExporter({ folder: deps.resolveFolder(config), renderer, signal: deps.interruption?.signal }),
+    createPdfFileExporter({
+      folder: deps.resolveFolder(config),
+      renderer: deps.renderer(),
+      signal: deps.interruption?.signal,
+    }),
     deps,
   );
 }
@@ -279,7 +235,7 @@ export async function attachPdfs(
   const targets = results.flatMap((result, index) => (decisions[index] === 'generar' ? [{ index, result }] : []));
   const outcomes = await generatePdfs({
     config,
-    loadExporter: () => loadPdfExporter(config, interactive, deps),
+    createExporter: () => createPdfExporter(config, deps),
     signal: deps.interruption?.signal,
     vouchers: targets.map(({ index, result }) => {
       const input = inputs[index];
@@ -297,7 +253,15 @@ export async function attachPdfs(
     const pdf = outcomes[targets.findIndex((target) => target.index === index)];
 
     if (pdf) {
-      return { ...result, pdf };
+      return {
+        ...result,
+        pdf: withPdfRetry(pdf, {
+          environment: result.environment,
+          number: result.voucherNumber ?? result.response.arcaNumber,
+          pointOfSale: result.payload.PtoVta,
+          shortcut: result.voucherKind.shortcut,
+        }),
+      };
     }
 
     // Avisa que esos datos no quedaron en ningun lado: ARCA no los recibe.

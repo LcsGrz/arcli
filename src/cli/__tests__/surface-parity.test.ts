@@ -1,6 +1,6 @@
 import { Separator } from '@inquirer/core';
 import type { Command } from 'commander';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -142,6 +142,8 @@ const directory = mkdtempSync(join(tmpdir(), 'arcli-paridad-'));
 
 beforeAll(async () => {
   vi.stubEnv('ARCLI_CONFIG_DIR', directory);
+  // Con el plugin de PDF de una versión anterior: Configuración lo ofrece solo si está.
+  mkdirSync(join(directory, 'plugins', 'pdf'), { recursive: true });
   vi.spyOn(process.stdout, 'write').mockReturnValue(true);
   vi.spyOn(process.stderr, 'write').mockReturnValue(true);
 

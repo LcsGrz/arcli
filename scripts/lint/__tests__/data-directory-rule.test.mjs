@@ -88,7 +88,7 @@ describe('dónde aplica', () => {
     'src/services/files/conf-config-store.ts',
     'src/services/files/monotributo-file-store.ts',
     'src/modules/update-check/update-check.service.ts',
-    'src/services/pdf/pdf-plugin.ts',
+    'src/services/pdf/pdf-exporter.ts',
     'src/lib/links.ts',
     'src/ui/index.ts',
     'src/cli/index.ts',

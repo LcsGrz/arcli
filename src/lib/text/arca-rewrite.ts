@@ -1,3 +1,4 @@
+import { INVISIBLE, letterCode } from './describe-letters';
 import { withPlainSigns } from './plain-signs';
 
 /** Lo que ARCA pone en lugar de una letra que no guarda. */
@@ -5,9 +6,6 @@ export const ARCA_LOST_LETTER = '¿';
 
 /** Lo que no es Latin-1, por unidad UTF-16 (sin `u`): un emoji son dos y vuelve como dos `¿`. */
 const OUTSIDE_LATIN1 = /[\u0100-\uffff]/g;
-
-/** Lo que no se ve: se nombra por su código. */
-const INVISIBLE = /^[\p{Default_Ignorable_Code_Point}\p{C}\p{Z}]+$/u;
 
 const LETTERS = new Intl.Segmenter('es', { granularity: 'grapheme' });
 
@@ -65,9 +63,7 @@ export function lettersLostInArca(text: string): string[] {
       return outside ? [segment] : [];
     }
 
-    return [...outside].map(
-      (character) => `U+${character.codePointAt(0)?.toString(16).toUpperCase().padStart(4, '0')}`,
-    );
+    return [...outside].map(letterCode);
   });
 
   return [...new Set(lost)];

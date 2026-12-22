@@ -16,6 +16,12 @@ export const FCE_OPTIONAL_IDS = {
   transferMode: '27',
 } as const;
 
+/** Las modalidades de transferencia (Opcional 27: `SCA` o `ADC`), con el nombre que les da ARCA. */
+export const FCE_TRANSFER_MODE_NAMES = {
+  adc: 'Agente de depósito colectivo',
+  sca: 'Sistema de circulación abierta',
+} as const;
+
 const DEFAULT_FCE_TRANSFER_MODE = 'sca';
 
 /**

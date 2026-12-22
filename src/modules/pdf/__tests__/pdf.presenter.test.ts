@@ -1,32 +1,47 @@
 import { describe, expect, it } from 'vitest';
 
 import { stripAnsi } from '../../../ui/primitives';
-import { formatPdfPluginStatusAsText, serializePdfPluginStatus } from '../pdf.presenter';
+import { formatPdfOutcomeAsText, formatPdfStatusAsText, serializePdfStatus } from '../pdf.presenter';
 
-describe('formatPdfPluginStatusAsText', () => {
-  const base = { browser: '/chrome', browserSource: 'sistema', path: '/plugins/pdf', version: '0.2.1' } as const;
+const flat = (text: string) => stripAnsi(text).replaceAll(/[│╏┃\s]+/g, ' ');
 
-  it('instalado con otra versión de ARCLI: está listo y recomienda reinstalarlo', () => {
-    const text = stripAnsi(
-      formatPdfPluginStatusAsText({ ...base, installed: true, installedVersion: '0.2.1', staleInstall: true }),
+describe('estado de los PDF', () => {
+  const path = '/plugins/pdf';
+
+  it('listo, sin nada que instalar ni que borrar', () => {
+    const status = { oldPlugin: { path }, version: '0.1.0' };
+
+    expect(flat(formatPdfStatusAsText(status))).toContain('0.1.0');
+    expect(flat(formatPdfStatusAsText(status))).not.toMatch(/instalar`|Avisos/i);
+    // Los campos de cuando había un plugin son contrato hasta la 3.0; `avisos` es el único que se suma.
+    expect(serializePdfStatus(status)).toEqual({
+      avisos: [],
+      instalado: true,
+      navegador: null,
+      origenNavegador: null,
+      ruta: path,
+      version: '0.1.0',
+      versionInstalada: '0.1.0',
+    });
+  });
+
+  it('con el plugin de antes: cuánto ocupa y cómo borrarlo, en el texto y en el JSON', () => {
+    const status = { oldPlugin: { bytes: 380_000_000, path }, version: '0.1.0' };
+    const notice =
+      'ARCLI ya no usa el plugin de PDF que habías instalado, y ocupa 362 MB. Borralo con `arcli pdf desinstalar`.';
+
+    expect(serializePdfStatus(status, ['otro']).avisos).toEqual(['otro', notice]);
+    expect(flat(formatPdfStatusAsText(status))).toContain('ocupa 362 MB');
+  });
+});
+
+describe('formatPdfOutcomeAsText', () => {
+  it('un PDF guardado, con lo que no pudo dibujar', () => {
+    const missingCharacters = { itemCount: 1, texts: [{ characters: ['王'], field: 'receptor.razonSocial' }] };
+
+    expect(formatPdfOutcomeAsText({ path: '/a.pdf' })).not.toMatch(/avisos/i);
+    expect(flat(formatPdfOutcomeAsText({ missingCharacters, path: '/a.pdf' }))).toContain(
+      '"王" en el nombre del receptor',
     );
-
-    expect(text).toContain('0.2.1 (instalada con otra versión de ARCLI)');
-    expect(text).toContain('Listo para generar PDFs. Te conviene correr `arcli pdf instalar`');
-  });
-
-  it('sin instalar sigue pidiendo instalarlo', () => {
-    const text = stripAnsi(formatPdfPluginStatusAsText({ ...base, installed: false }));
-
-    expect(text).toContain('no instalada (ARCLI usa la 0.2.1)');
-    expect(text).toContain('Instalalo con `arcli pdf instalar`.');
-  });
-
-  it('el JSON no suma campos', () => {
-    expect(
-      Object.keys(
-        serializePdfPluginStatus({ ...base, installed: true, installedVersion: '0.2.1', staleInstall: true }),
-      ),
-    ).toEqual(['instalado', 'navegador', 'origenNavegador', 'ruta', 'version', 'versionInstalada']);
   });
 });

@@ -326,6 +326,7 @@ pdfNavegador
     - 	}
     + 	},
     + 	"pdfNavegador": "<config>/navegador"
+    aviso: AVISOS La clave "pdfNavegador" está deprecada y se va a sacar en la 3.0.0: ARCLI genera los PDF sin navegador, así que no cambia nada.
   eliminar
     igual
 puntoVenta

@@ -1,6 +1,7 @@
 import { DEPRECATED_EXPORT_RESPONSE_KEYS } from '../../lib/json/deprecations';
 import { serializeSavedClientLink } from '../clients/saved-client';
 import { serializeLocalSave } from '../local-data/local-save.presenter';
+import { missingCharacterNotices } from '../pdf/missing-characters';
 import { serializePdfOutcome } from '../pdf/pdf.serialize';
 
 import { getExportVoucherKindByArcaType } from './export.kinds';
@@ -82,7 +83,7 @@ export function serializeExportResult(
   ];
   const summary: Record<string, unknown> = {
     atajo: result.voucherKind.shortcut,
-    avisos: result.warnings ?? [],
+    avisos: [...(result.warnings ?? []), ...missingCharacterNotices(result.pdf)],
     cae: result.response.cae,
     caeVencimiento: result.response.caeVencimiento,
     // CLIENTES-1 PR 3: solo si se facturó a un cliente guardado (aditivo).

@@ -13,15 +13,17 @@ import {
   type ArcliConfig,
   type ArcliEnvironment,
   COTIZACION_DEPRECATION_WARNING,
+  PDF_BROWSER_DEPRECATION_WARNING,
 } from '../../modules/config/config.schemas';
 import { type ConfigChange, type ConfigService, deprecatedConfigKeyWarning } from '../../modules/config/config.service';
 import { buildConfigDoctorReport, type ConfigDoctorRuntimeCheck } from '../../modules/config/config-doctor';
 import { acceptsAlias } from '../../modules/config/config-keys';
 import { nodeLocalFiles } from '../../services/files/local-files';
+import { readOldPdfPlugin } from '../../services/pdf/old-pdf-plugin';
 import { attentionNoticesPanel, writeTerminalNotice } from '../../ui';
 import { checkProfileFromConfig } from '../arca-runtime';
 import { writeCommandOutput } from '../command-output';
-import { openConfigService, openPdfPlugin, withConfigService } from '../config-service';
+import { oldPdfPluginPath, openConfigService, withConfigService } from '../config-service';
 import { registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp, createConfigAddAccountHelp, createConfigHelp, createConfigSetHelp } from '../help';
 import { removedAccountsClientWarnings } from '../local-clients';
@@ -54,12 +56,13 @@ function printConfigChange(
   }
 }
 
-/** Una clave deprecada (`comprobantesPorLista`, `cbu`, `cotizacion`) sigue andando: se avisa para que la cambien. */
+/** Una clave deprecada (`comprobantesPorLista`, `cbu`, `cotizacion`, `pdfNavegador`) sigue andando: se avisa para que la cambien. */
 function deprecationWarnings(key: string, action: 'eliminar' | 'establecer'): string[] {
   const warning = deprecatedConfigKeyWarning(key, action);
 
   return [
     ...(action === 'establecer' && key === 'cotizacion' ? [COTIZACION_DEPRECATION_WARNING] : []),
+    ...(action === 'establecer' && key === 'pdfNavegador' ? [PDF_BROWSER_DEPRECATION_WARNING] : []),
     ...(warning ? [warning] : []),
   ];
 }
@@ -138,13 +141,12 @@ export function registerConfigCommand(program: Command): void {
         const config = service.getConfig();
         const useJson = resolveOutputJson(command, config);
         spinner = useJson ? null : startSpinner('Generando revisión...');
-        const pdfPlugin = openPdfPlugin(service, config.pdfNavegador).getStatus();
         const report = buildConfigDoctorReport(
           config,
           new Date(),
           nodeLocalFiles,
           buildRuntimeChecks(config),
-          pdfPlugin,
+          readOldPdfPlugin(oldPdfPluginPath(service)).bytes,
         );
         spinner?.stop();
         writeCommandOutput(useJson, {

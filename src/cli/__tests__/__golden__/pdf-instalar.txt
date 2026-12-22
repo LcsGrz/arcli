@@ -1,0 +1,18 @@
+$ arcli pdf instalar --json
+exit: 0
+--- stdout ---
+
+{
+  "avisos": [
+    "`arcli pdf instalar` ya no hace falta: ARCLI genera los PDF sin instalar nada."
+  ],
+  "instalado": true,
+  "navegador": null,
+  "origenNavegador": null,
+  "ruta": "<config>/plugins/pdf",
+  "version": "<versión de @arcli/pdf>",
+  "versionInstalada": "<versión de @arcli/pdf>"
+}
+
+
+--- stderr ---
