@@ -85,11 +85,18 @@ const NOTES = [
 
 async function preview(
   input: ExportVoucherInput,
-  options: { readonly namesOptions?: boolean; readonly records?: VoucherRecordStore } = {},
+  {
+    fromArca = FROM_ARCA,
+    ...options
+  }: {
+    readonly fromArca?: ExportIssuedVoucher;
+    readonly namesOptions?: boolean;
+    readonly records?: VoucherRecordStore;
+  } = {},
 ) {
   const { resolved, warnings } = await previewExport({
     clock: { now: () => new Date('2026-12-22T15:00:00.000Z') },
-    gateway: fakeExportGateway({ getVoucher: async () => FROM_ARCA }),
+    gateway: fakeExportGateway({ getVoucher: async () => fromArca }),
     input,
     runtime: {
       config: arcliConfigSchema.parse({ cuit: '20111111112', puntoVentaPorDefecto: 3 }),
@@ -209,6 +216,10 @@ describe.each(NOTES)('%s: los textos que toma del asociado', (_kind, input) => {
     ['con otro CAE en ese número', memoryVoucherRecordStore([emitted('76443017205076')])],
     ['con la base ilegible', memoryVoucherRecordStore([], { findByNumber: new Error('rota') })],
     [
+      'con un registro que no se puede convertir',
+      memoryVoucherRecordStore([{ ...emitted(), fecha: undefined } as unknown as StoredVoucherRecord]),
+    ],
+    [
       'guardada desde ARCA',
       memoryVoucherRecordStore([
         storedRecord(recordFromExportIssuedVoucher(FROM_ARCA, { puntoVenta: 3, tipo: 19 }), SAVED_AT),
@@ -233,15 +244,36 @@ describe.each(NOTES)('%s: los textos que toma del asociado', (_kind, input) => {
     expect(warnings[0]).not.toContain('--');
   });
 
-  it('con el nombre corregido conserva el domicilio y el ID impositivo, y no avisa por el nombre', async () => {
-    const { payload, warnings } = await preview({ ...input, clientName: "Lodz O'Neill" });
+  it.each([
+    ['sin la factura guardada', undefined, 'ul. ¿wi¿tego 5'],
+    ['con la factura guardada', memoryVoucherRecordStore([emitted()]), 'ul. Świętego 5'],
+  ])(
+    'con el nombre corregido conserva el domicilio y el ID impositivo, y no avisa por el nombre: %s',
+    async (_name, records, address) => {
+      const { payload, warnings } = await preview({ ...input, clientName: "Lodz O'Neill" }, { records });
 
-    // "Lodz" no es "¿ód¿" letra por letra, pero se comparan sin tildes.
-    expect(payload).toMatchObject({ Cliente: "Lodz O'Neill", Id_impositivo: 'PL-1' });
-    expect(warnings).toEqual([expect.not.stringContaining('--receptor-nombre')]);
+      // "Lodz" no es "¿ód¿" letra por letra, pero se comparan sin tildes.
+      expect(payload).toMatchObject({ Cliente: "Lodz O'Neill", Domicilio_cliente: address, Id_impositivo: 'PL-1' });
+      expect(warnings).toEqual([expect.not.stringMatching(/--receptor-nombre|nombre del receptor/)]);
+    },
+  );
+
+  it.each([
+    ['sin la factura guardada', undefined],
+    ['con la factura guardada', memoryVoucherRecordStore([emitted()])],
+  ])('con otro cliente no hereda su domicilio: %s', async (_name, records) => {
+    await expect(preview({ ...input, clientName: 'Otro SA' }, { records })).rejects.toThrow('Falta el domicilio');
   });
 
-  it('con otro cliente no hereda su domicilio', async () => {
-    await expect(preview({ ...input, clientName: 'Otro SA' })).rejects.toThrow('Falta el domicilio');
-  });
+  it.each(['¿¿¿¿', '¿¿ ¿¿¿'])(
+    'un nombre que ARCA devolvió como "%s" no es el de cualquiera del mismo largo',
+    async (name) => {
+      const fromArca = { ...FROM_ARCA, clientName: name };
+      const written = { ...input, clientName: name.length === 4 ? 'ACME' : 'AB CDE' };
+
+      await expect(preview(written, { fromArca })).rejects.toThrow('Falta el domicilio');
+      // Sin escribir el nombre, es el mismo cliente.
+      expect((await preview(input, { fromArca })).payload).toMatchObject({ Cliente: name, Id_impositivo: 'PL-1' });
+    },
+  );
 });

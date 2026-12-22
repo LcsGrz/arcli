@@ -71,4 +71,10 @@ describe('fitsArcaRewrite', () => {
     expect(fitsArcaRewrite('Lodz SA', '¿od¿ SRL')).toBe(false);
     expect(fitsArcaRewrite('ACME', '¿ACME')).toBe(false);
   });
+
+  it('con solo ¿, espacios y signos no se sabe', () => {
+    expect(fitsArcaRewrite('ACME', '¿¿¿¿')).toBe(false);
+    expect(fitsArcaRewrite('AB-CD.', '¿¿-¿¿.')).toBe(false);
+    expect(fitsArcaRewrite('Жук 7', '¿¿¿ 7')).toBe(true);
+  });
 });

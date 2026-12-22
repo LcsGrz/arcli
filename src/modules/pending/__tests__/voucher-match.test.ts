@@ -309,6 +309,32 @@ describe('matchVoucher en la E', () => {
       ] as const)('es dudosa si además difiere %s', async (_name, changes, field) => {
         expect(await matchExport(written, { ...stored, ...changes })).toEqual(outcome('dudoso', field));
       });
+
+      describe('con un nombre del que ARCA no guardó ninguna letra', () => {
+        const onlyLost = { ...written, Cliente: 'Жук 株式会社' };
+        const row = { ...stored, Cliente: '¿¿¿ ¿¿¿¿' };
+
+        it('es propia con el mismo Id de solicitud', async () => {
+          expect(await matchExport(onlyLost, row)).toEqual(outcome('propio'));
+        });
+
+        it('es dudosa si ARCA no informa el Id: puede ser de otro cliente', async () => {
+          expect(await matchExport(onlyLost, { ...row, Id: 0 })).toEqual({
+            differences: [],
+            notCompared: ['requestId', 'client'],
+            outcome: 'dudoso',
+            unidentifiedReceiver: false,
+          });
+        });
+
+        it('es dudosa con otro Id', async () => {
+          expect((await matchExport(onlyLost, { ...row, Id: written.Id + 1 })).outcome).toBe('dudoso');
+        });
+      });
+
+      it('sin Id informado es propia si del nombre quedó alguna letra', async () => {
+        expect(await matchExport(written, { ...stored, Id: 0 })).toMatchObject({ outcome: 'propio' });
+      });
     });
 
     it('con el nombre alterado y sin Id informado es dudoso', async () => {

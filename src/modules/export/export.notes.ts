@@ -3,7 +3,7 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { isPositiveInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { assertRules } from '../../lib/rules/rules';
-import { fitsArcaRewrite } from '../../lib/text/arca-rewrite';
+import { arcaRewrite, fitsArcaRewrite } from '../../lib/text/arca-rewrite';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { normalizeSearchText } from '../../lib/text/search';
 import { upperFirst } from '../../lib/text/title-case';
@@ -233,11 +233,15 @@ export function associatedTextsWarnings(
   );
 }
 
-/** El mismo cliente, tambien si se escribio bien el nombre que ARCA guardo con `¿`: no se pierde lo que depende de el. */
+/**
+ * El mismo cliente, tambien si se corrigio el nombre que ARCA guardo con `¿`: no se pierde lo que depende de el. Se
+ * compara con el nombre como lo devuelve ARCA: da lo mismo si el asociado esta guardado en esta computadora (con sus
+ * letras) o no.
+ */
 function isAssociatedClient(written: string, associated: string): boolean {
   return (
     isSameExportClient(written, associated) ||
-    fitsArcaRewrite(normalizeSearchText(written).trim(), normalizeSearchText(associated).trim())
+    fitsArcaRewrite(normalizeSearchText(written).trim(), normalizeSearchText(arcaRewrite(associated)).trim())
   );
 }
 

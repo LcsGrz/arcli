@@ -22,8 +22,6 @@ export function toArcaText(text: string): string {
 /**
  * `sent` como lo devuelve WSFEX: con `¿` en lo que no es Latin-1 y lo demás igual. No está en el manual: visto en
  * testing el 22/12/2026 (se mandó "Łódź O’Neill" y volvió "¿ód¿ O¿Neill"; un emoji, "¿¿").
- *
- * @internal Exportada para comparar los comprobantes pendientes (`matchVoucher`), que todavía no tiene uso.
  */
 export function arcaRewrite(sent: string): string {
   return sent.replace(OUTSIDE_LATIN1, ARCA_LOST_LETTER);
@@ -34,12 +32,25 @@ export function isArcaRewrite(sent: string, received: string): boolean {
   return sent !== received && arcaRewrite(sent) === received;
 }
 
-/** Si `text` puede ser lo que ARCA guardó como `received`: lo mismo, con una letra cualquiera donde hay un `¿`. */
+/**
+ * Si de `received` no quedó ninguna letra ni número, solo `¿`: puede ser cualquier texto del mismo largo.
+ *
+ * @internal Exportada para comparar los comprobantes pendientes (`matchVoucher`), que todavía no tiene uso.
+ */
+export function isAllLostInArca(received: string): boolean {
+  return received.includes(ARCA_LOST_LETTER) && !/[\p{L}\p{N}]/u.test(received);
+}
+
+/**
+ * Si `text` puede ser lo que ARCA guardó como `received`: lo mismo, con una letra cualquiera donde hay un `¿`. Si solo
+ * quedaron `¿` no se sabe: no.
+ */
 export function fitsArcaRewrite(text: string, received: string): boolean {
   const letters = [...text];
   const stored = [...received];
 
   return (
+    !isAllLostInArca(received) &&
     letters.length === stored.length &&
     stored.every((letter, index) => letter === ARCA_LOST_LETTER || letter === letters[index])
   );

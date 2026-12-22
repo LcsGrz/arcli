@@ -27,18 +27,36 @@ function withTextsOf(voucher: ExportIssuedVoucher, saved: ExportIssuedVoucher): 
   };
 }
 
+/** El guardado de ese comprobante, y si es como se mandó. Uno que no se puede leer o convertir es como no tenerlo. */
+async function savedVoucherOf(
+  records: Pick<VoucherRecordStore, 'findByNumber'>,
+  voucher: ExportIssuedVoucher,
+): Promise<{ readonly saved?: ExportIssuedVoucher; readonly sent: boolean }> {
+  const { record } = await savedRecordOf(records, voucher);
+
+  try {
+    return record
+      ? {
+          saved: exportIssuedVoucherFromRecord(record),
+          sent: record.fuente === 'emitido' && record.detalleCompleto === true,
+        }
+      : { sent: false };
+  } catch {
+    return { sent: false };
+  }
+}
+
 /**
  * Un comprobante E para copiar sus datos en otro (el asociado de una nota, "Repetir"): los textos guardados en esta
  * computadora ganan a los de ARCA, que cambia letras por `¿`. Tiene que ser el mismo CAE. `doubtfulTexts` son los que
- * quedaron con `¿`. Si la base no se puede leer valen los de ARCA.
+ * quedaron con `¿`. Si lo guardado no se puede leer valen los de ARCA.
  */
 export async function completeWithSavedTexts(
   voucher: ExportIssuedVoucher,
   records?: Pick<VoucherRecordStore, 'findByNumber'>,
 ): Promise<ExportIssuedVoucher> {
-  const { record } = records ? await savedRecordOf(records, voucher) : {};
-  const completed = withArcaTexts(record ? withTextsOf(voucher, exportIssuedVoucherFromRecord(record)) : voucher);
-  const sent = record?.fuente === 'emitido' && record.detalleCompleto === true;
+  const { saved, sent } = records ? await savedVoucherOf(records, voucher) : { sent: false };
+  const completed = withArcaTexts(saved ? withTextsOf(voucher, saved) : voucher);
 
   return { ...completed, doubtfulTexts: doubtfulExportTexts(completed, sent) };
 }

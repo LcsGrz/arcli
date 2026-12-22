@@ -96,6 +96,26 @@ describe('los textos de la E (testing, 22/12/2026)', () => {
     expect(await fixture.store().list()).toHaveLength(1);
   });
 
+  it('--guardar-cliente reconoce al guardado con un guion tipográfico en el ID impositivo: no lo duplica', async () => {
+    await seed(foreignClient({ idImpositivo: 'US–000–TEST' }));
+    json(
+      await run(
+        'fe',
+        ...ITEM,
+        '--receptor-nombre',
+        'ACME Incorporated',
+        '--id-impositivo',
+        'US–000–TEST',
+        ...FLAGS,
+        '--guardar-cliente',
+        ...EMIT,
+      ),
+    );
+
+    expect(wsfexSent()).toEqual([expect.objectContaining({ Id_impositivo: 'US-000-TEST' })]);
+    expect(await fixture.store().list()).toHaveLength(1);
+  });
+
   it.each(['nce', 'nde'])('%s toma el nombre guardado al emitir la factura y no el que devuelve ARCA', async (kind) => {
     const invoice = json<{ readonly cae: string; readonly numero: number }>(
       await run('fe', ...ITEM, '--receptor-nombre', 'Łódź', ...FLAGS, ...EMIT),
