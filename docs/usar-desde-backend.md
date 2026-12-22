@@ -58,7 +58,7 @@ El detalle de cada caso está en [Formato de errores](input-output.md#formato-de
 - **Reintentá igual, más tarde:** `TRANSIENT_ERROR`, `ARCA_LAST_VOUCHER_ERROR` (salvo un punto de venta no habilitado) y `UNEXPECTED_ERROR` de red. No se emitió nada.
 - **Corregí antes:** `INPUT_VALIDATION_ERROR`, `CONFIGURATION_ERROR`, `CERTIFICATE_*` y los `*_NOT_AUTHORIZED`. No se emitió nada; si habla del certificado, no se arregla reintentando.
 
-No le pongas al proceso un timeout corto: ARCLI ya tiene los suyos (30 segundos por consulta, 60 el login en WSAA y 120 la emisión). Si igual lo cortás, mandale `SIGTERM`: con un comprobante ya enviado, ARCLI espera la respuesta de ARCA antes de salir ([cortar mientras se emite](input-output.md#cortar-mientras-se-emite)). Si lo matás de otra forma, tratalo como una emisión sin confirmar.
+No le pongas al proceso un timeout corto: ARCLI ya tiene los suyos (30 segundos por consulta, 60 el login en WSAA, 120 la emisión y 30 más para consultar el número si la respuesta no fue clara). Si igual lo cortás, mandale `SIGTERM`: con un comprobante ya enviado, ARCLI espera la respuesta de ARCA antes de salir ([cortar mientras se emite](input-output.md#cortar-mientras-se-emite)). Si lo matás de otra forma, tratalo como una emisión sin confirmar.
 
 ## Una carpeta de config por CUIT
 
@@ -81,7 +81,7 @@ ARCLI no lo frena: **poné un candado en tu sistema**, con la clave CUIT + punto
 
 ## Verificar antes de reintentar
 
-Con `EMISSION_UNCERTAIN`, ARCA pudo autorizar el comprobante y perderse la respuesta: reintentar a ciegas lo duplicaría. El error trae en `detalles` el `numero` que se le pidió a ARCA, el `puntoVenta`, el `tipoArca` y el `entorno` ([detalle](input-output.md#emisión-sin-confirmar)), y `sugerencia` trae el comando para verificarlo:
+Con `EMISSION_UNCERTAIN`, ARCA pudo autorizar el comprobante y perderse la respuesta: reintentar a ciegas lo duplicaría. ARCLI ya consultó ese número una vez: si era tu comprobante, no sale este error sino el resultado de siempre, con su CAE y un aviso en `avisos`. El error trae en `detalles` el `numero` que se le pidió a ARCA, el `puntoVenta`, el `tipoArca`, el `entorno` y, si quedó guardado en esa computadora, el id `pendiente` ([detalle](input-output.md#emisión-sin-confirmar)), y `sugerencia` trae el comando para verificarlo:
 
 ```bash
 ARCLI_CONFIG_DIR=/srv/arcli/20123456786 arcli consultar fc 42 --pv 3 --testing --json
