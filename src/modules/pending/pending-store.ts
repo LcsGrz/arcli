@@ -58,6 +58,8 @@ export interface PendingFindingInput {
  * de la otra venta.
  */
 interface PendingFinding extends PendingFindingInput {
+  /** En uno que ya se repitió: la otra se había cargado antes, y seguía abierta. */
+  readonly anterior?: true;
   readonly numero: number;
 }
 
@@ -192,8 +194,8 @@ export type PendingEvent =
   /** Lo que hay en su número coincide a medias, o es de otro pendiente (`cae-of-other-pending`): decide la persona. */
   | { readonly hecho: 'dudoso'; readonly hallazgo: PendingFindingInput }
   /**
-   * Antes de reintentarlo se vio que una venta igual, cargada después, ya se emitió: puede ser esta misma, así que decide
-   * la persona (`dudoso`, con el número y el CAE de la otra en el hallazgo). Vale en uno que se podría mandar: `sin-enviar`,
+   * Antes de reintentarlo se vio que una venta igual, cargada después o abierta cuando se cargó esta, ya se emitió: puede
+   * ser esta misma, así que decide la persona (`dudoso`, con el número y el CAE de la otra en el hallazgo). Vale en uno que se podría mandar: `sin-enviar`,
    * o con su número visto libre.
    */
   | { readonly hecho: 'repetida'; readonly hallazgo: PendingFinding }

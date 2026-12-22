@@ -457,7 +457,7 @@ describe('la fecha que ARCA ya no acepta', () => {
     it('una pregunta por grupo y después una sola para emitir', async () => {
       // Dos del mismo tipo y punto de venta, y una de otro.
       await unsent(FC, { ago: TOO_OLD });
-      await unsent(FC, { ago: TOO_OLD - DAY });
+      await unsent(['fc', '-m', '2000', '--cs', '--cfinal'], { ago: TOO_OLD - DAY });
       await unsent(FE, { ago: TOO_OLD });
 
       const questions = person({ fecha: 'hoy' });

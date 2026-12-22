@@ -119,9 +119,15 @@ export const MAY_BE_THIS = 'ARCA tiene en ese número un comprobante que puede s
 export function repetitionText(pending: StoredPending): string | undefined {
   const { hallazgo, puntoVenta } = pending;
 
-  return hallazgo && isRepeated(pending)
-    ? `Después de cargarlo se emitió una venta igual, que puede ser la misma: el número ${formatVoucherNumber(puntoVenta, hallazgo.numero)}, ${findingText(hallazgo)}`
-    : undefined;
+  if (!hallazgo || !isRepeated(pending)) {
+    return undefined;
+  }
+
+  const issued = `el número ${formatVoucherNumber(puntoVenta, hallazgo.numero)}, ${findingText(hallazgo)}`;
+
+  return hallazgo.anterior
+    ? `Cuando lo cargaste había una venta igual pendiente, que puede ser la misma, y ya está emitida: ${issued}`
+    : `Después de cargarlo se emitió una venta igual, que puede ser la misma: ${issued}`;
 }
 
 /** ` (el texto de ARCA)`, que ya trae su código. */

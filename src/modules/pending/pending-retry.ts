@@ -5,7 +5,7 @@ import { createLocalRecorder } from '../vouchers/voucher-record-saving';
 
 import { type IssuedSave, type Look, lookUp, saveIssued } from './pending-lookup';
 import { createPendingRecorder, type PendingSending } from './pending-recorder';
-import { countOthersLike, isTakenByOther, isUncertain, mayRepeat, repetitionsOf } from './pending-repetition';
+import { countOthersLike, isTakenByOther, isUncertain, mayBeSame, sameSalesOf } from './pending-repetition';
 import { saleKeyOf, type SaleRequest } from './pending-request';
 import type { RetriedVoucher, RetryItem, RetryOptions, RetryResult } from './pending-retry.types';
 import {
@@ -30,9 +30,9 @@ import { isRepeated } from './pending-transitions';
  * Dos defensas evitan facturar dos veces, y ninguna reemplaza a la otra: el mismo número (ARCA autoriza una sola de todas
  * las solicitudes de esa venta) y tomar la fila (de dos ARCLI, la manda uno). Si no se puede tomar, no se manda.
  *
- * Uno que la persona ya cargó de nuevo tampoco se manda: si la nueva salió, puede ser la misma venta y decide ella; si
- * quedó en duda, primero hay que resolver esa. Cada una retiene a un solo pendiente, porque a lo sumo es uno de ellos, salvo
- * que uno también pueda ser el otro cargado de nuevo.
+ * Uno que puede ser la misma venta que otra, cargada antes o después, tampoco se manda: si la otra salió, decide la
+ * persona; si está en duda, primero hay que resolver esa. Cada una retiene a un solo pendiente, porque a lo sumo es uno de
+ * ellos, salvo que uno también pueda ser el otro cargado de nuevo.
  */
 
 /** Con lo que se supo al armarlo, para decir a quién y por cuánto, se emita o no. */
@@ -196,21 +196,17 @@ export async function retryPendings(
     }
   }
 
-  const asked = new Set(pendings.map(({ id }) => id));
-  /** Los pendientes que esperan a cada una que quedó en duda, por su id. */
+  /** Los pendientes que esperan a cada una que está en duda o que va a salir, por su id. */
   const waiting = new Map<string, readonly StoredPending[]>();
 
-  /**
-   * Una de esta corrida que ya se emitió o que se consultó, no está en ARCA y se va a mandar: varios pendientes iguales
-   * salen todos. Si mientras tanto la tomó o la cerró otro ARCLI, no.
-   */
-  const goesHere = ({ estado, id }: StoredPending) =>
-    results.get(id)?.kind === 'emitido' || (estado === 'sin-confirmar' && asked.has(id) && !results.has(id));
+  /** Los que se van a mandar en esta corrida, por su id: sin la solicitud guardada, hace falta la que se armó. */
+  const going = new Map<string, Ready>();
+  const goesHere = ({ id }: StoredPending) => going.has(id) && !results.has(id);
 
   /**
-   * Si una venta igual, cargada después que `pending`, ya se emitió, queda para que decida la persona, con el número y el
-   * CAE de la otra; si no se sabe si se emitió, espera a que se resuelva. La que ya retuvo a otro no cuenta: su CAE está en
-   * el hallazgo de ese, también después de resolverlo. Una falla de la cola tira: sin saberlo, no se manda.
+   * Si otra que puede ser la misma venta (`mayBeSame`) ya se emitió, queda para que decida la persona, con el número y el
+   * CAE de la otra; si no se sabe si se emitió o va a salir en esta corrida, la espera. La que ya retuvo a otro no cuenta:
+   * su CAE está en el hallazgo de ese, también después de resolverlo. Una falla de la cola tira: sin saberlo, no se manda.
    */
   async function leftIfRepeated(pending: StoredPending, request: SaleRequest): Promise<RetryResult | undefined> {
     if (isOtherSale) {
@@ -218,24 +214,26 @@ export async function retryPendings(
     }
 
     const alike = await store.findAlike([saleKeyOf(request)]);
-    const later = repetitionsOf(pending, request, alike);
+    const same = sameSalesOf(
+      pending,
+      request,
+      alike,
+      ({ id, solicitud }) => going.get(id)?.prepared.request ?? solicitud,
+    );
 
     // Ya se le mostró una y dijo que es otra venta.
-    if (later.some(({ cae }) => cae !== undefined && cae === pending.hallazgo?.cae)) {
+    if (same.some(({ cae }) => cae !== undefined && cae === pending.hallazgo?.cae)) {
       return undefined;
     }
 
     // La más vieja que sirva: las posteriores pueden hacer falta para un pendiente más nuevo.
-    const repetition = later.find(
-      (other) => other.estado === 'emitido' && !goesHere(other) && !isTakenByOther(other, pending, alike),
-    );
+    const repetition = same.find((other) => other.estado === 'emitido' && !isTakenByOther(other, pending, alike));
 
     if (!repetition) {
-      const waitsFor = later.find(
+      const waitsFor = same.find(
         (other) =>
-          isUncertain(other) &&
-          !goesHere(other) &&
-          (waiting.get(other.id) ?? []).every((held) => held.id === pending.id || mayRepeat(pending, held)),
+          (goesHere(other) || isUncertain(other, pending)) &&
+          (waiting.get(other.id) ?? []).every((held) => held.id === pending.id || mayBeSame(pending, held)),
       );
 
       if (waitsFor) {
@@ -245,9 +243,13 @@ export async function retryPendings(
       return waitsFor && notEmitted('otro-sin-confirmar', pending, { waitsFor });
     }
 
-    const { cae, fecha, moneda, numero, receptor, totalCentavos } = repetition;
+    const { cae, creadoEl, fecha, moneda, numero, receptor, totalCentavos } = repetition;
     const outcome = await store.record(pending, {
-      hallazgo: { ...defined({ cae, fecha, moneda, receptor, totalCentavos }), numero: numero! },
+      hallazgo: {
+        ...defined({ cae, fecha, moneda, receptor, totalCentavos }),
+        ...(creadoEl <= pending.creadoEl && { anterior: true }),
+        numero: numero!,
+      },
       hecho: 'repetida',
     });
 
@@ -317,6 +319,13 @@ export async function retryPendings(
             }),
           });
         }
+
+        // Sin su número ya no alcanza con que ARCA autorice uno solo.
+        const left = await leftIfRepeated(pending, prepared.request);
+
+        if (left) {
+          return left;
+        }
       } catch (error) {
         return failedBefore(error, pending);
       }
@@ -352,6 +361,8 @@ export async function retryPendings(
   }
 
   const ready: Ready[] = [];
+  /** Los que esperan a otra. */
+  const held: Array<{ readonly pending: StoredPending; readonly request: SaleRequest }> = [];
 
   /** Si se cortó, los que faltan preparar se informan como cortados y no se consulta nada más. */
   function isCut(group: readonly Candidate[]): boolean {
@@ -374,13 +385,22 @@ export async function retryPendings(
     for (const candidate of await withDates(unblocked)) {
       // Preparar uno anterior también puede fallar y dejar su número en duda.
       if (!isBlocked(candidate) && !isCut([candidate])) {
-        const prepared = await attempt(candidate.pending, async () => {
-          const sale = await candidate.sale.prepare(candidate.fecha);
+        const { pending } = candidate;
+        const checked = await attempt(pending, async () => {
+          const prepared = await candidate.sale.prepare(candidate.fecha);
 
-          return (await leftIfRepeated(candidate.pending, sale.request)) ?? { prepared: sale };
+          return { left: await leftIfRepeated(pending, prepared.request), prepared };
         });
 
-        ready.push(...(prepared ? [{ ...candidate, ...prepared }] : []));
+        if (checked?.left) {
+          finish(checked.left);
+          held.push({ pending, request: checked.prepared.request });
+        } else if (checked) {
+          const item = { ...candidate, prepared: checked.prepared };
+
+          ready.push(item);
+          going.set(pending.id, item);
+        }
       }
     }
   }
@@ -421,6 +441,15 @@ export async function retryPendings(
     const result = results.get(item.pending.id)!;
 
     results.set(item.pending.id, { ...result, pending: completed(result.pending, item.prepared) });
+
+    // Los que esperaban a esa: si salió, queda dicho con su CAE.
+    for (const { pending, request } of held) {
+      const before = results.get(pending.id);
+
+      if (before?.kind === 'sin-emitir' && before.waitsFor?.id === item.pending.id) {
+        await attempt(pending, () => leftIfRepeated(pending, request));
+      }
+    }
   }
 
   return Promise.all(

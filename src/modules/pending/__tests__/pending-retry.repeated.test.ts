@@ -18,6 +18,7 @@ import {
   LOOKS,
   NEXT,
   nextDay,
+  OTHER_SALE,
   outcomeOf,
   queue,
   retry,
@@ -101,21 +102,90 @@ describe('la venta repetida ocupó el número del pendiente: no se puede emitir 
   });
 });
 
-describe.each(SERVICES)('$name: reintentar un pendiente no mira si hay otro igual', (sale) => {
-  it('sale aunque otra venta igual, también sin confirmar, ya esté en ARCA', async () => {
+describe.each(SERVICES)('$name: la segunda se cargó con la primera en duda', (sale) => {
+  const messageOf = (result: Awaited<ReturnType<typeof retryOne>>) =>
+    serializeRetry([{ kind: 'reintentado', result }], 'testing', []).resultados[0]?.mensaje;
+
+  it('la espera, y cuando se sabe que salió queda retenida: el texto dice que era la de antes', async () => {
     const issued = await unconfirmed(sale);
+
+    advance(1000);
+
     const retried = await unconfirmed(sale, {}, NEXT + 1);
 
     await deliver(issued);
     nextDay();
 
     const before = arca().count(EMISSIONS[sale.servicio]);
+    const waiting = await retryOne(retried);
 
-    expect(outcomeOf(await retryOne(retried))).toBe('emitido');
-    expect(arca().count(EMISSIONS[sale.servicio]) - before).toBe(1);
-    expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1]);
+    expect(outcomeOf(waiting)).toBe('sin-emitir: otro-sin-confirmar');
+    expect(messageOf(waiting)).toContain('Cuando lo cargaste había una venta igual');
+    expect(messageOf(waiting)).toContain(`reintentar ${issued.id.slice(0, 8)}`);
     expect(stateOf(issued), 'la otra queda como estaba').toEqual(['sin-confirmar', NEXT]);
+
+    expect(outcomeOf(await retryOne(issued))).toBe('ya-emitido');
+
+    const held = await retryOne(retried);
+
+    expect(outcomeOf(held)).toBe('sin-emitir: dudoso');
+    expect(messageOf(held)).toMatch(
+      /Cuando lo cargaste había una venta igual pendiente, que puede ser la misma, y ya está emitida: el número 00003-00000042, .*CAE/,
+    );
+    expect(messageOf(held)).not.toContain('Después de cargarlo');
+    expect(arca().count(EMISSIONS[sale.servicio])).toBe(before);
+    expect(authorizedNumbers()).toEqual([NEXT]);
   });
+
+  it('las dos cortadas y ninguna en ARCA: sale una y la otra queda retenida, en cualquier orden', async () => {
+    const pendings = [await unconfirmed(sale), await unconfirmed(sale, {}, NEXT + 1)];
+
+    nextDay();
+
+    expect((await retry(pendings.toReversed())).results.map(outcomeOf).toSorted()).toEqual([
+      'emitido',
+      'sin-emitir: dudoso',
+    ]);
+    expect(authorizedNumbers()).toEqual([NEXT]);
+  });
+
+  it('la que se espera no se confirma: la otra sigue pendiente y dice cuál es', async () => {
+    const cut = await unconfirmed(sale);
+
+    advance(1000);
+
+    const left = await unsent(sale);
+
+    nextDay();
+
+    const { confirmed, results } = await retry([cut, left], { confirm: async () => false });
+
+    expect(confirmed.map((items) => items.map(({ pending }) => pending.id))).toEqual([[cut.id]]);
+    expect(results.map(outcomeOf)).toEqual(['sin-emitir: cancelado', 'sin-emitir: otro-sin-confirmar']);
+    expect(results[1]).toMatchObject({ waitsFor: { id: cut.id } });
+    expect(authorizedNumbers()).toEqual([]);
+  });
+});
+
+it('otro programa toma su número y mientras tanto sale una igual: con un número nuevo no se manda', async () => {
+  const sale = saleOf('fc');
+  const pending = await unconfirmed(sale);
+
+  expire();
+
+  const first = arca().count(EMISSIONS.wsfe) + 1;
+
+  arca().respond((operation, call) => {
+    const meanwhile = async () => {
+      sellElsewhere(pending.solicitud!, OTHER_SALE);
+      await emitFirst(sale);
+    };
+
+    return operation === EMISSIONS.wsfe && call === first ? { demora: meanwhile() } : undefined;
+  });
+
+  expect(outcomeOf(await retryOne(pending))).toBe('sin-emitir: dudoso');
+  expect(authorizedNumbers()).toEqual([NEXT + 1]);
 });
 
 describe.each(SERVICES)('$name: uno que nunca salió y ya se cargó de nuevo a mano', (sale) => {
@@ -204,7 +274,7 @@ describe.each(SERVICES)('$name: uno que nunca salió y ya se cargó de nuevo a m
     expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1, NEXT + 2]);
   });
 
-  it('uno sin enviar y otro cortado después, iguales, reintentados juntos: salen los dos', async () => {
+  it('uno sin enviar y otro cortado después, iguales, reintentados juntos: sale uno', async () => {
     const first = await unsent(sale);
 
     advance(1000);
@@ -213,8 +283,8 @@ describe.each(SERVICES)('$name: uno que nunca salió y ya se cargó de nuevo a m
 
     nextDay();
 
-    expect((await retry([first, cut])).results.map(outcomeOf)).toEqual(['emitido', 'emitido']);
-    expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1]);
+    expect((await retry([first, cut])).results.map(outcomeOf)).toEqual(['sin-emitir: dudoso', 'emitido']);
+    expect(authorizedNumbers()).toEqual([NEXT]);
   });
 });
 
@@ -367,8 +437,8 @@ describe.each(SERVICES)('$name: la que se cargó de nuevo quedó en duda', (sale
     expect(result).toMatchObject({ waitsFor: { id: repeated.id } });
     expect(
       serializeRetry([{ kind: 'reintentado', result }], 'testing', []).resultados[0]?.mensaje,
-      'el id de la que hay que resolver',
-    ).toContain(`reintentar ${repeated.id.slice(0, 8)}`);
+      'cuál hay que resolver, o que se está enviando',
+    ).toContain(state === 'enviando' ? 'se está enviando' : `reintentar ${repeated.id.slice(0, 8)}`);
     expect(stateOf(first)).toEqual(['sin-enviar', null]);
     expect(authorizedNumbers()).toEqual([NEXT]);
 
@@ -413,7 +483,12 @@ describe.each(SERVICES)('$name: la que se cargó de nuevo quedó en duda', (sale
 it('uno emitido de su mismo lote es otra venta: el que faltaba sale', async () => {
   const sale = saleOf('fc');
   const store = queue();
-  const { atajo, entrada, fecha, moneda, puntoVenta, solicitud, tipo, totalCentavos } = await unconfirmed(sale);
+  const model = await unconfirmed(sale);
+  const { atajo, entrada, fecha, moneda, puntoVenta, solicitud, tipo, totalCentavos } = model;
+
+  await store.record(model, { hecho: 'numero-libre' });
+  await store.record(model, { hecho: 'descartado' });
+
   const common = { atajo, entrada, fecha, moneda, puntoVenta, servicio: 'wsfe', tipo, totalCentavos };
   const inBatch = (orden: number, rest: object) =>
     store.create({ ...common, ...rest, lote: { id: 'lote-1', orden } } as NewPending);

@@ -63,7 +63,7 @@ async function emitByHand(args: readonly string[]): Promise<string> {
 
 /** ARCA no contestó antes de mandarla y se dejó pendiente. */
 async function leave(args: readonly string[]): Promise<StoredPending> {
-  arcaIsDown(['FECompUltimoAutorizado']);
+  arcaIsDown(['FECompConsultar', 'FECompUltimoAutorizado']);
 
   const known = new Set(rows().map(({ id }) => id));
 
@@ -191,7 +191,7 @@ it('con varios iguales, dice que la emitida puede ser cualquiera, también al co
 
   expectForAssistant(message);
   expect(message).toMatch(
-    /Elegilo en los pendientes del menú: si es alguno.*"Descartarlo".*Si no es ninguno.*"Es otra venta, emitirla"/,
+    /Elegilo en los pendientes del menú\. Si es alguno.*"Descartarlo".*Si no es ninguno.*"Es otra venta, emitirla"/,
   );
 
   await backToMenu();
@@ -206,7 +206,8 @@ it('con varios iguales, dice que la emitida puede ser cualquiera, también al co
 
 it('si la igual está sin confirmar, no sale y dice que primero se resuelva esa', async () => {
   const pending = await unsent(FC, TODAY);
-  const later = await unconfirmed(FC, { ago: 60 * MINUTE });
+  // Recién mandada: aunque su número figure libre, todavía puede llegar.
+  const later = await unconfirmed(FC, { ago: MINUTE });
 
   await openAssistant();
   await verified();
@@ -214,11 +215,11 @@ it('si la igual está sin confirmar, no sale y dice que primero se resuelva esa'
   // El que no tiene número es el que se cargó antes.
   await choose(/Factura C del punto de venta/, /^\W*Emitirlo/);
 
-  const WAITS = 'Después de cargarlo se envió una venta igual';
+  const WAITS = 'Después de cargarlo se cargó una venta igual';
 
   await until(() => expect(seenText()).toContain(WAITS));
   await asked();
-  expect(saidAfter(WAITS)).toContain('primero resolvé esa: elegila en los pendientes del menú.');
+  expect(saidAfter(WAITS)).toContain('Primero resolvé esa: elegila en los pendientes del menú.');
   expectForAssistant(saidAfter(WAITS));
   expect([stateOf(pending), stateOf(later)]).toEqual(['sin-enviar', 'sin-confirmar']);
   expect(sentByAssistant()).toEqual([]);
@@ -248,4 +249,24 @@ it('cargar de nuevo la que se verificó emitida y todavía no se dijo: no se man
   expect(authorized()).toEqual([NEXT]);
   expect(savedState(pending)).toEqual(['emitido', NEXT]);
   expect(aboveMenu()).toEqual([]);
+});
+
+it('se cortó una que salió y con ARCA caída se dejó pendiente la misma: "Emitir todos" no manda otra', async () => {
+  const cut = await unconfirmed(FC, { ago: 180 * MINUTE, arrives: true });
+  const pending = await leave(FC);
+
+  await openAssistant();
+  await openPendings();
+  await choose(EMIT_ALL);
+  await until(() => expect([stateOf(cut), stateOf(pending)]).toEqual(['emitido', HELD]));
+
+  const FOUND = 'Cuando lo cargaste había una venta igual pendiente';
+
+  await until(() => expect(seenText()).toContain(FOUND));
+  await asked();
+  expect(saidAfter(FOUND)).toContain(lastCae());
+  expect(saidAfter(FOUND)).toContain('Comparalo con el tuyo y elegilo en los pendientes del menú. Si es el mismo');
+  expectForAssistant(saidAfter(FOUND));
+  expect(sentByAssistant()).toEqual([]);
+  expect(authorized()).toEqual([NEXT]);
 });

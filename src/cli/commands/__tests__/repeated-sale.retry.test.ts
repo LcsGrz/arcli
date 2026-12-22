@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { rowOf, run } from './pendientes.fixture';
+import { arca, arcaIsDown, rowOf, rows, run } from './pendientes.fixture';
 import { FC, FE, inTerminal } from './pending-unsent.fixture';
 import {
   authorizedNumbers,
@@ -100,5 +100,29 @@ describe('el número de la cortada lo ocupó otra venta, y la repetida salió co
     await retry('--emitir', '--json');
 
     expect(authorizedNumbers(), 'después de reintentar').toEqual([NEXT + 1]);
+  });
+});
+
+describe('se cortó una que salió y, con ARCA caída, se dejó pendiente la misma', () => {
+  it.each(SERVICES)('%s: reintentar guarda la primera y no emite otra', async (_name, args) => {
+    const cut = await cutSale(args);
+
+    arcaIsDown(['FECompConsultar', 'FECompUltimoAutorizado', 'FEXGetCMP', 'FEXGetLast_CMP', 'FEXGetLast_ID']);
+
+    const left = await emit([...args, '--dejar-pendiente']);
+
+    arca().respond(() => undefined);
+    expect(left.code).toBe(1);
+    expect(rows().map(({ estado, origen }) => [estado, origen])).toEqual([
+      ['sin-confirmar', 'emision'],
+      ['sin-enviar', 'cola'],
+    ]);
+
+    const result = await retry('--emitir', '--json');
+
+    expect(outcomes(result)).toEqual(['ya-emitido: null', 'sin-emitir: dudoso']);
+    expect(result.stdout).toContain('Cuando lo cargaste había una venta igual pendiente');
+    expect(authorizedNumbers()).toEqual([NEXT]);
+    expect(rowOf(cut.id).estado).toBe('emitido');
   });
 });

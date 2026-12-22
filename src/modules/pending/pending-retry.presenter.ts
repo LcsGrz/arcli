@@ -158,6 +158,30 @@ export function formatRetryDatesAsText({ accepted, pendings }: RetryDateQuestion
 /** Una fecha escrita que ARCA no acepta. */
 export const notAcceptedDateText = (accepted: AcceptedDates) => `ARCA acepta ${datesText(accepted)}.`;
 
+/** La venta igual que hay que resolver antes: cuál es y cómo. */
+function waitingText(
+  pending: StoredPending,
+  other: StoredPending,
+  environment: ArcliEnvironment,
+  surface: Surface,
+): string {
+  const name = lowerFirst(voucherLabel(other));
+
+  // No está en la lista hasta que se sabe si se cortó.
+  if (other.estado === 'enviando') {
+    return `Una venta igual, que puede ser la misma, se está enviando: ${name}. Sigue pendiente: probá de nuevo en unos minutos.`;
+  }
+
+  const found =
+    other.creadoEl > pending.creadoEl
+      ? 'Después de cargarlo se cargó una venta igual, que puede ser la misma y sigue pendiente'
+      : 'Cuando lo cargaste había una venta igual, que puede ser la misma y sigue pendiente';
+
+  return `${found}: ${name}. Primero resolvé esa${
+    surface === 'asistente' ? `: elegila ${IN_ASSISTANT_PENDINGS}` : ` con ${retryCommand(environment, shortId(other))}`
+  }.`;
+}
+
 function notEmittedText(
   { accepted, cause, failure, others, pending, reason, waitsFor }: NotEmitted,
   environment: ArcliEnvironment,
@@ -181,7 +205,6 @@ function notEmittedText(
     case 'dudoso': {
       const found =
         repetitionText(pending) ?? `${MAY_BE_THIS}${pending.hallazgo ? `: ${findingText(pending.hallazgo)}` : ''}`;
-      const where = inAssistant ? `${choose}: ` : '';
       const discard = inAssistant ? '"Descartarlo"' : discardCommand(environment, id);
       const emit = inAssistant
         ? 'elegí "Es otra venta, emitirla"'
@@ -189,8 +212,8 @@ function notEmittedText(
 
       return `${label}: no se mandó. ${found}. ${
         others
-          ? `${othersText(others)} ${upperFirst(`${where}si es alguno`)}, ya está emitida y sacás este de la lista con ${discard}. Si no es ninguno, ${emit}.`
-          : `Comparalo con el tuyo: ${where}si es el mismo, ya está emitido y lo sacás de la lista con ${discard}. Si es otra venta, ${emit}.`
+          ? `${othersText(others)} ${inAssistant ? `${upperFirst(choose)}. ` : ''}Si es alguno, ya está emitida y sacás este de la lista con ${discard}. Si no es ninguno, ${emit}.`
+          : `${inAssistant ? `Comparalo con el tuyo y ${choose}. Si` : 'Comparalo con el tuyo: si'} es el mismo, ya está emitido y lo sacás de la lista con ${discard}. Si es otra venta, ${emit}.`
       }`;
     }
     case 'entrada-invalida':
@@ -206,9 +229,11 @@ function notEmittedText(
     case 'otro-arcli-lo-emite':
       return `${label}: no se mandó, porque lo está emitiendo otro ARCLI. Mirá cómo quedó ${inAssistant ? IN_ASSISTANT_PENDINGS : `con ${listCommand(environment)}`}.`;
     case 'otro-sin-confirmar':
-      return waitsFor
-        ? `${label}: no se mandó. Después de cargarlo se envió una venta igual, que puede ser la misma, y no se sabe si se emitió: ${lowerFirst(voucherLabel(waitsFor))}. Sigue pendiente: primero resolvé esa${inAssistant ? `: elegila ${IN_ASSISTANT_PENDINGS}` : ` con ${retryCommand(environment, shortId(waitsFor))}`}.`
-        : `${label}: no se mandó, porque uno anterior de su tipo y punto de venta quedó en duda. Sigue pendiente: primero hay que saber qué pasó con ese.`;
+      return `${label}: no se mandó${
+        waitsFor
+          ? `. ${waitingText(pending, waitsFor, environment, surface)}`
+          : ', porque uno anterior de su tipo y punto de venta quedó en duda. Sigue pendiente: primero hay que saber qué pasó con ese.'
+      }`;
     case 'rechazado':
       return `${label}: ARCA lo rechazó${rejectionText(pending)}, así que no está emitido. Quedó para revisar: ${
         inAssistant

@@ -1444,7 +1444,7 @@ Los errores son `LOCAL_DATA_ERROR` (con `detalles.motivo`) y `LOCAL_DATA_RESTORE
 | Campo                      | Tipo             | Descripción                                                                                                                                               |
 | -------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pendientes[].estado`      | `string`         | `sin-confirmar` (se envió y no se sabe), `a-revisar` (lo tiene que mirar una persona) o `sin-enviar` (no está emitido)                                    |
-| `pendientes[].motivo`      | `string \| null` | En `a-revisar`: `dudoso` (ARCA tiene uno que puede ser este, o después se emitió una venta igual) o `rechazado`                                           |
+| `pendientes[].motivo`      | `string \| null` | En `a-revisar`: `dudoso` (ARCA tiene uno que puede ser este, o se emitió una venta igual) o `rechazado`                                                   |
 | `pendientes[].numero`      | `number \| null` | El número con que se envió; `null` si nunca se envió o si lo ocupó otro comprobante                                                                       |
 | `pendientes[].idSolicitud` | `number \| null` | En la `E`, el de la solicitud                                                                                                                             |
 | `pendientes[].receptor`    | `string \| null` | El documento en A, B y C, o el nombre en la `E`; `null` si no está identificado o, en una nota `E` sin enviar, si no se sabe                              |
@@ -1517,24 +1517,24 @@ Los errores son `LOCAL_DATA_ERROR` (con `detalles.motivo`) y `LOCAL_DATA_RESTORE
 
 `resultado` es `emitido` (ARCA lo autorizó en esta corrida), `ya-emitido` (ya lo estaba, y no se volvió a mandar) o `sin-emitir`. `comprobante` es el mismo objeto que da emitirlo con su comando y `--json`, con sus `avisos` y `guardadoLocal`; es `null` si no se emitió, y puede serlo en un `ya-emitido`: el `cae` va igual, si se sabe. En `sin-emitir`, el `motivo`:
 
-| `motivo`               | Qué pasó                                                                                                                                                                    |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `falta-emitir`         | Se puede emitir, pero no se pasó `--emitir`: no se mandó                                                                                                                    |
-| `fecha`                | ARCA no acepta su fecha, y no se pasó `--fecha` o la que se pasó tampoco sirve: no se mandó                                                                                 |
-| `arca-no-contesta`     | No se pudo consultar lo que hacía falta: no se mandó, y puede estar emitido si ya se había enviado                                                                          |
-| `sin-confirmar`        | No se sabe si salió: **puede estar emitido**                                                                                                                                |
-| `dudoso`               | ARCA tiene en su número uno que puede ser este, o después de cargarlo se emitió una venta igual (`hallazgo` trae su número y su CAE en `pendientes`): lo decide una persona |
-| `rechazado`            | ARCA lo rechazó; el código y el texto van en `mensaje`                                                                                                                      |
-| `otro-arcli-lo-emite`  | Lo está emitiendo otro ARCLI                                                                                                                                                |
-| `otro-sin-confirmar`   | Uno anterior de su tipo y punto de venta quedó en duda, o una venta igual que cargaste después (`mensaje` dice cuál): no se mandó, primero hay que resolver ese             |
-| `numero-tomado`        | Otro programa ocupó cada número con que se mandó                                                                                                                            |
-| `entrada-invalida`     | Lo que se había cargado ya no pasa los controles: no se mandó                                                                                                               |
-| `distinto-del-enviado` | Con los datos de ahora quedaría con otro receptor o total que el que se había enviado: no se mandó                                                                          |
-| `cancelado`            | Se cortó antes de mandarlo, se contestó que no o iría con otra cotización que la confirmada                                                                                 |
-| `ya-descartado`        | Ya estaba descartado                                                                                                                                                        |
-| `no-existe`            | Ningún pendiente de ese entorno tiene ese id                                                                                                                                |
-| `ambiguo`              | Más de uno empieza así                                                                                                                                                      |
-| `base-no-disponible`   | No se pudo usar la base de pendientes: no se mandó                                                                                                                          |
+| `motivo`               | Qué pasó                                                                                                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `falta-emitir`         | Se puede emitir, pero no se pasó `--emitir`: no se mandó                                                                                                                       |
+| `fecha`                | ARCA no acepta su fecha, y no se pasó `--fecha` o la que se pasó tampoco sirve: no se mandó                                                                                    |
+| `arca-no-contesta`     | No se pudo consultar lo que hacía falta: no se mandó, y puede estar emitido si ya se había enviado                                                                             |
+| `sin-confirmar`        | No se sabe si salió: **puede estar emitido**                                                                                                                                   |
+| `dudoso`               | ARCA tiene en su número uno que puede ser este, o se emitió una venta igual que puede ser la misma (`hallazgo` trae su número y su CAE en `pendientes`): lo decide una persona |
+| `rechazado`            | ARCA lo rechazó; el código y el texto van en `mensaje`                                                                                                                         |
+| `otro-arcli-lo-emite`  | Lo está emitiendo otro ARCLI                                                                                                                                                   |
+| `otro-sin-confirmar`   | Uno anterior de su tipo y punto de venta quedó en duda, o una venta igual que puede ser la misma (`mensaje` dice cuál): no se mandó, primero hay que resolver ese              |
+| `numero-tomado`        | Otro programa ocupó cada número con que se mandó                                                                                                                               |
+| `entrada-invalida`     | Lo que se había cargado ya no pasa los controles: no se mandó                                                                                                                  |
+| `distinto-del-enviado` | Con los datos de ahora quedaría con otro receptor o total que el que se había enviado: no se mandó                                                                             |
+| `cancelado`            | Se cortó antes de mandarlo, se contestó que no o iría con otra cotización que la confirmada                                                                                    |
+| `ya-descartado`        | Ya estaba descartado                                                                                                                                                           |
+| `no-existe`            | Ningún pendiente de ese entorno tiene ese id                                                                                                                                   |
+| `ambiguo`              | Más de uno empieza así                                                                                                                                                         |
+| `base-no-disponible`   | No se pudo usar la base de pendientes: no se mandó                                                                                                                             |
 
 Con `--json` no se pregunta nunca. En `avisos` van los ids repetidos, los que quedaron afuera porque hay que revisarlos y lo del certificado. Código de salida: `0` si no quedó ninguno `sin-emitir`; `2` si ARCA rechazó alguno; si no, `1`. En `1` y `2` va `PENDING_NOT_EMITTED` en stderr. Una `--fecha` que no se entiende, o `--es-otra-venta` sin un solo id dudoso, es `INPUT_VALIDATION_ERROR` y nada en stdout.
 

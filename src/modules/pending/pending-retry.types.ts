@@ -24,7 +24,7 @@ import type { PendingStore, StoredPending } from './pending-store';
  * - `numero-tomado`: otro programa tomó cada número con que se mandó (`MAX_RETRY_SENDS`). Quedó sin enviar.
  * - `otro-arcli-lo-emite`: lo tomó otro ARCLI. No se mandó.
  * - `otro-sin-confirmar`: uno anterior de su tipo y punto de venta quedó sin confirmar, y su número está en duda; o la que
- *   está sin confirmar es una venta igual cargada después (`waitsFor`). No se mandó.
+ *   está en duda, o va a salir en esta corrida, es una venta igual que puede ser esta (`waitsFor`). No se mandó.
  * - `rechazado`: ARCA lo rechazó (`pending.error`) y su número sigue libre.
  * - `sin-confirmar`: se mandó y no se sabe si salió.
  * - `ya-descartado`.
@@ -76,10 +76,10 @@ export type RetryResult = { readonly pending: StoredPending } & (
       readonly cause?: unknown;
       readonly failure?: LocalDataErrorReason;
       readonly kind: 'sin-emitir';
-      /** En uno `dudoso` por una venta igual que se emitió después: cuántos pendientes iguales más podían ser esa. */
+      /** En uno `dudoso` por una venta igual que ya se emitió: cuántos pendientes iguales más podían ser esa. */
       readonly others?: number;
       readonly reason: NotRetriedReason;
-      /** La venta igual que se cargó después y no se sabe si salió: primero hay que resolver esa. */
+      /** La venta igual que puede ser esta y no está resuelta: primero hay que resolver esa. */
       readonly waitsFor?: StoredPending;
     }
 );

@@ -69,7 +69,10 @@ const eventSchema = z.discriminatedUnion('hecho', [
   z.strictObject({ hecho: z.literal('numero-libre') }),
   z.strictObject({ hallazgo, hecho: z.literal('numero-de-otro') }),
   z.strictObject({ hallazgo, hecho: z.literal('dudoso') }),
-  z.strictObject({ hallazgo: hallazgo.extend({ numero: voucherNumber }), hecho: z.literal('repetida') }),
+  z.strictObject({
+    hallazgo: hallazgo.extend({ anterior: z.literal(true).optional(), numero: voucherNumber }),
+    hecho: z.literal('repetida'),
+  }),
   z.strictObject({ hecho: z.literal('es-otra-venta') }),
   // `visto` no se guarda: solo se compara.
   z.strictObject({ hecho: z.literal('descartado'), visto: z.record(z.string(), z.unknown()).optional() }),
