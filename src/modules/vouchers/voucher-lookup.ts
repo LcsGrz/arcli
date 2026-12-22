@@ -259,6 +259,22 @@ async function lookupDetail<Missing>(
 }
 
 /**
+ * Lo guardado de un comprobante ya consultado, con lo que ARCA no tiene (descripción, domicilio, condición de venta,
+ * emisor): también en testing o con `--arca`, que contestan con ARCA. Tiene que ser el mismo CAE: el número puede ser de
+ * otro si ARCA reinició la homologación y no se pudo guardar. Si no está o no se puede leer, `undefined`.
+ */
+export async function savedRecordOf(
+  records: Pick<VoucherRecordStore, 'findByNumber'>,
+  voucher: { readonly arcaType: number; readonly cae?: string; readonly number: number; readonly pointOfSale: number },
+): Promise<StoredVoucherRecord | undefined> {
+  const read = await attempt(() =>
+    records.findByNumber({ numero: voucher.number, puntoVenta: voucher.pointOfSale, tipo: voucher.arcaType }),
+  );
+
+  return read.ok && read.value?.cae === voucher.cae ? read.value : undefined;
+}
+
+/**
  * Guarda un A, B o C que trajo de ARCA quien llama (el asistente, al verificar el asociado guardado de una nota), como
  * `lookupVoucher` guarda lo suyo: lo que pasó vuelve como dato y nunca falla. CAEA o sin tipo de emisión, no se guarda.
  */
