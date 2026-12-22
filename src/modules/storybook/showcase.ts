@@ -458,7 +458,7 @@ function buildLocalDataScene(): string {
   return [
     sceneTitle('Datos locales', 'Estado, copias, restaurar una copia y comprobantes pendientes'),
     ...buildLocalDataSamples(),
-    ...buildPendingSamples(),
+    ...buildPendingSamples(createBillingResult()),
   ].join('\n\n');
 }
 

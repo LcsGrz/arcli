@@ -92,7 +92,7 @@ Después, **una sola pregunta con todos los opcionales** (ver abajo). Enter sin 
 
 Después muestra la vista previa (la misma de `--previsualizar`), el comando equivalente (salvo con `asistente.comandoEquivalente` en no) y pregunta si emitir, con los mismos botones que los comandos con flags: **Sí, emitir ahora**, **Sí, emitir y generar el PDF** (ver [PDF](#pdf)) o **No, dejar sin emitir**, más **No, editar datos**, que cambia solo los datos que marques y vuelve a la vista previa ([Editar datos antes de emitir](#volver-cancelar-y-salir)). En **producción** pregunta una sola vez, como el CLI con flags, y la pregunta lo dice: `¿Emitimos la factura C en PRODUCCIÓN?`. Al confirmar se emite lo que mostró la vista previa, con las mismas fechas aunque ya sea otro día; si ARCA ya no acepta la fecha, la rechaza y no se emite. Esc en "¿Emitimos…?" no es "no": vuelve a la última pregunta con todo lo respondido ([Volver desde la confirmación](#volver-cancelar-y-salir)).
 
-**Si ARCA no contesta antes de mandarlo,** después del error pregunta **¿Lo dejamos pendiente?**: con "Sí" queda guardado en esta computadora con sus datos ([pendientes](cli-reference.md#dejar-pendiente-lo-que-no-se-llegó-a-mandar)) y volvés al menú. En "Cargar un archivo" pregunta una vez por los que faltan.
+**Si ARCA no contesta antes de mandarlo,** después del error pregunta **¿Lo dejamos pendiente?**: con "Sí" queda guardado en esta computadora con sus datos ([pendientes](cli-reference.md#dejar-pendiente-lo-que-no-se-llegó-a-mandar)) y volvés al menú. Cuando ARCA conteste lo emitís con el comando `arcli pendientes reintentar`. En "Cargar un archivo" pregunta una vez por los que faltan.
 
 **Copiar el comando equivalente.** Con el comando equivalente en pantalla, la tecla **c** en "¿Emitimos?" lo pone en el portapapeles (la ayuda de teclas dice **c** copiar el comando) y, debajo de las opciones, avisa `✓ Comando copiado.`; la pregunta sigue abierta. Usa la herramienta del sistema: `pbcopy` en macOS, `clip.exe` en Windows y `wl-copy`, `xclip` o `xsel` en Linux. Si no se pudo, dice `No se pudo copiar: seleccioná el comando de arriba y copialo a mano.` y el comando sigue arriba. Con `asistente.comandoEquivalente` en no, no hay comando ni tecla.
 
@@ -515,7 +515,7 @@ Si la agenda no se puede leer (dañada, tomada por otro ARCLI), lo avisa con có
 
 - La factura E desde un archivo: sigue siendo `arcli fe --cargar` con su JSON.
 - Revisar sin emitir: sigue siendo `--revisar`; en el asistente, la vista previa ya valida cada comprobante antes de preguntar.
-- Los comprobantes pendientes se ven y se descartan solo con comandos: [`arcli pendientes`](cli-reference.md#comprobantes-pendientes).
+- Los comprobantes pendientes se ven, se reintentan y se descartan solo con comandos: [`arcli pendientes`](cli-reference.md#comprobantes-pendientes).
 - Monedas que ARCA publica solo con un código numérico (`002`, dólar libre, y `049`, oro): van con `--moneda` en el CLI.
 
 ## Ver también

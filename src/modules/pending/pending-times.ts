@@ -35,8 +35,6 @@ export const PENDING_BUSY_TIMEOUT_MS = 5 * SECOND;
 /**
  * Cuántas veces se manda uno en un reintento, cada una con un número nuevo porque otro programa tomó el anterior. Después
  * queda pendiente.
- *
- * @internal Lo usa el reintento de la cola, que todavía no tiene comando.
  */
 export const MAX_RETRY_SENDS = 4;
 

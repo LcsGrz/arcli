@@ -1,11 +1,13 @@
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import { LAST_NUMBER } from '../../../testing/arca-ledger';
+
 import { arca, arcli, errorOf, FC, FE, file, stopArca, useArcliProcesses } from './arcli-process.fixture';
 
 /**
  * Dejar pendiente lo que no se llegó a mandar, con el `arcli` compilado y un proceso por comando: con ARCA caída de verdad
- * (nadie escucha en su puerto), uno lo deja y otro lo lista, lo descarta o lo vuelve a cargar. Nada sale a la red. Los
+ * (nadie escucha en su puerto), uno lo deja y otro lo lista, lo descarta o lo emite. Nada sale a la red. Los
  * casos, en pending-unsent.command.test.ts.
  */
 useArcliProcesses();
@@ -39,6 +41,39 @@ describe('con ARCA caída', () => {
     expect((await arcli('pendientes', 'descartar', listed[0]?.id ?? '', '--confirmar', '--json')).code).toBe(0);
     expect(await list()).toEqual([]);
   });
+
+  it.each([
+    ['fc', FC, 'FECAESolicitar', 11],
+    ['fe', FE, 'FEXAuthorize', 19],
+  ])(
+    '%s: cuando vuelve, `reintentar --emitir` lo emite una vez y sale de la lista',
+    async (_name, args, emission, type) => {
+      const ledger = arca().useLedger();
+
+      // Caída con 503 y no apagada: al volver es el mismo servidor.
+      arca().respond(() => ({ estado: 503 }));
+
+      const left = errorOf((await arcli(...args, '--emitir', '--json', '--dejar-pendiente')).stderr);
+      const id = left.detalles?.pendiente;
+
+      expect(id).toEqual(expect.any(String));
+      expect(arca().count(emission)).toBe(0);
+
+      arca().respond(() => undefined);
+
+      const { code, stderr, stdout } = await arcli('pendientes', 'reintentar', '--emitir', '--json');
+
+      expect(ledger.authorizations).toMatchObject([{ number: LAST_NUMBER + 1, type }]);
+      expect(arca().count(emission)).toBe(1);
+      expect(JSON.parse(stdout)).toMatchObject({
+        emitidos: 1,
+        resultados: [{ cae: ledger.authorizations[0]?.cae, id, resultado: 'emitido' }],
+        sinEmitir: 0,
+      });
+      expect([code, stderr]).toEqual([0, '']);
+      expect(await list()).toEqual([]);
+    },
+  );
 
   it('sin el flag no queda nada', async () => {
     await stopArca();

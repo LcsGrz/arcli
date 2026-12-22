@@ -1,7 +1,13 @@
+import type { BillingExecutionResult } from '../billing/billing.types.internal';
+import {
+  formatRetryAsText,
+  formatRetryConfirmationAsText,
+  formatRetryDatesAsText,
+} from '../pending/pending-retry.presenter';
 import type { StoredPending } from '../pending/pending-store';
 import { formatDiscardAsText, formatDiscardQuestionAsText, formatPendingsAsText } from '../pending/pendings.presenter';
 
-/* Los comprobantes pendientes del storybook: la lista, la pregunta y lo que pasó al descartar. Datos ficticios. */
+/* Los comprobantes pendientes del storybook: la lista, y lo que se pregunta y lo que pasó al descartar y al reintentar. Datos ficticios. */
 
 const UNCERTAIN: StoredPending = {
   atajo: 'fc',
@@ -45,7 +51,19 @@ const DOUBTFUL: StoredPending = {
   totalCentavos: 10_050,
 };
 
-export function buildPendingSamples(): string[] {
+const EMITTED: StoredPending = { ...UNCERTAIN, cae: FOUND.cae, estado: 'emitido' };
+const REJECTED: StoredPending = {
+  ...UNCERTAIN,
+  error: { codigo: '10016', texto: '10016 El número o la fecha del comprobante no es el próximo a autorizar.' },
+  estado: 'a-revisar',
+  id: '9a0b1c2d-0000-4000-8000-000000000003',
+  motivo: 'rechazado',
+  numero: 42,
+};
+const ACCEPTED = { from: '2026-11-19', to: '2026-12-09' };
+
+/** `emitted`: el comprobante de los que se emitieron al reintentar. */
+export function buildPendingSamples(emitted: BillingExecutionResult): string[] {
   const environment = 'produccion';
   const requested = { pending: UNCERTAIN };
 
@@ -69,5 +87,34 @@ export function buildPendingSamples(): string[] {
       requested: { pending: DOUBTFUL },
       result: { kind: 'sin-descartar', reason: 'dudoso', seen: { hallazgo: FOUND, kind: 'dudoso' } },
     }),
+    formatRetryDatesAsText({ accepted: ACCEPTED, pendings: [UNCERTAIN, { ...UNCERTAIN, numero: 42 }] }),
+    formatRetryConfirmationAsText(
+      [
+        { fecha: '2026-11-29', pending: UNCERTAIN, vencimiento: '2026-11-29' },
+        { cotizacion: 1450, fecha: '2026-11-18', pending: DOUBTFUL },
+      ],
+      environment,
+      DOUBTFUL,
+    ),
+    formatRetryAsText(
+      [
+        {
+          kind: 'reintentado',
+          result: { cae: FOUND.cae, kind: 'emitido', pending: EMITTED, voucher: { result: emitted, servicio: 'wsfe' } },
+        },
+        {
+          kind: 'reintentado',
+          result: { cae: '75123456789013', kind: 'ya-emitido', pending: { ...EMITTED, numero: 40 } },
+        },
+        { kind: 'reintentado', result: { kind: 'sin-emitir', pending: REJECTED, reason: 'rechazado' } },
+        {
+          kind: 'reintentado',
+          result: { accepted: ACCEPTED, kind: 'sin-emitir', pending: UNCERTAIN, reason: 'fecha' },
+        },
+      ],
+      environment,
+    ),
+    formatRetryAsText([{ item: { fecha: '2026-11-18', pending: UNCERTAIN }, kind: 'falta-emitir' }], environment),
+    formatRetryAsText([], environment),
   ];
 }

@@ -53,8 +53,6 @@ export interface ExportRuntime {
 
 /**
  * El numero del comprobante y el ID de la solicitud: los escritos o los siguientes a los ultimos que tiene ARCA.
- *
- * @internal Lo usa el reintento de la cola, que todavia no tiene comando.
  */
 export async function resolveExportNumbers(
   {

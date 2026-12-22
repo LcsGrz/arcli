@@ -62,8 +62,6 @@ export function earliestExportVoucherDate(today: string): string {
 /**
  * La fecha mas tardia que ARCA acepta para la E (1500, WSFEX v3.1.0), la otra punta de la misma ventana: hoy + 5 y, en
  * servicios, no despues del fin de mes.
- *
- * @internal Lo usa el reintento de la cola, que todavia no tiene comando.
  */
 export function latestExportVoucherDate(exportType: ExportType, today: string): string {
   const windowEnd = addDaysToArcaDate(today, EXPORT_DATE_WINDOW_DAYS);

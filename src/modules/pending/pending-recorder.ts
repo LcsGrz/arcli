@@ -24,8 +24,6 @@ import { MAX_SENDING_DELAY_MS } from './pending-times';
 /**
  * No se pudo tomar uno que ya estaba en la cola: no se mandó. A diferencia de la primera emisión no hay apuro, porque ya
  * está guardado, y mandarlo sin tomarlo podría duplicarlo con otro ARCLI.
- *
- * @internal Lo usa el reintento de la cola, que todavía no tiene comando.
  */
 export class PendingNotTakenError extends Error {
   override readonly name = 'PendingNotTakenError';

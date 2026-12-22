@@ -272,7 +272,7 @@ export class BatchEmissionError extends AppError {
           total: options.total,
           ...causeDetails(options.cause),
         } satisfies BatchEmissionDetails,
-        screenNote: uncertain?.screenNote,
+        screenNote: uncertain?.queuedNote,
         suggestion: [nextSteps.done, nextSteps.retry].filter(Boolean).join(' '),
       },
     );

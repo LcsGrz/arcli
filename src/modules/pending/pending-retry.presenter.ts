@@ -1,0 +1,445 @@
+import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
+import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
+import { joinWithAnd } from '../../lib/text/join-with-and';
+import { attentionPanel, batchOutcomeMark, noticePanel, sheetPanel } from '../../ui/components';
+import { bold, codeSpans, panelContentWidth, uiSymbol, wrapPlainText } from '../../ui/primitives';
+import { formatArcaMessages, formatMoneyLabel } from '../billing/billing.labels';
+import { serializeBillingResult } from '../billing/billing.serialize';
+import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
+import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
+import { getExportVoucherKindByArcaType } from '../export/export.kinds';
+import { serializeExportResult } from '../export/export.serialize';
+import { reasonText } from '../local-data/local-save.presenter';
+import { fromCents } from '../vouchers/voucher-record.values';
+import { isCreditNoteType } from '../vouchers/voucher-types';
+
+import type { RequestedPending } from './pending-discard';
+import type {
+  AcceptedDates,
+  NotRetriedReason,
+  RetriedVoucher,
+  RetryDateQuestion,
+  RetryItem,
+  RetryResult,
+} from './pending-retry.types';
+import type { StoredPending } from './pending-store';
+import {
+  causeText,
+  discardCommand,
+  findingText,
+  joinParts,
+  listCommand,
+  MAY_BE_THIS,
+  orNull,
+  rejectionText,
+  retryCommand,
+  saleLabel,
+  saleLine,
+  shortId,
+  shortLabel,
+  unknownIdText,
+  unsavedClientNotice,
+  voucherLabel,
+} from './pendings.presenter';
+
+/*
+ * Cómo se ve el reintento de los pendientes: la pregunta de la fecha, la confirmación y lo que pasó con cada uno, en
+ * texto y en el `--json`.
+ */
+
+type NotEmitted = Extract<RetryResult, { readonly kind: 'sin-emitir' }>;
+type UnknownId = Extract<RequestedPending, { readonly typed: string }>;
+
+/** Lo que pasó con uno de los pedidos. */
+export type RetryReport =
+  | {
+      /** Se habría emitido así, pero nadie lo confirmó ni se pasó `--emitir`. */
+      readonly item: RetryItem;
+      readonly kind: 'falta-emitir';
+    }
+  | { readonly kind: 'id-desconocido'; readonly requested: UnknownId }
+  | { readonly kind: 'reintentado'; readonly result: RetryResult };
+
+const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
+const voucherCount = (count: number) => `${count} ${plural(count, 'comprobante', 'comprobantes')}`;
+const datesText = ({ from, to }: AcceptedDates) => `del ${formatArgentineDate(from)} al ${formatArgentineDate(to)}`;
+
+/** `$ 3.000 y 1.500 USD`: el total de cada moneda; vacío, si no se sabe. */
+function totalsText(items: readonly RetryItem[]): string {
+  const totals = new Map<string, number>();
+
+  for (const { pending } of items) {
+    if (pending.moneda !== undefined && pending.totalCentavos !== undefined) {
+      totals.set(pending.moneda, (totals.get(pending.moneda) ?? 0) + pending.totalCentavos);
+    }
+  }
+
+  return joinWithAnd([...totals].map(([currency, cents]) => formatMoneyLabel(fromCents(cents), currency)));
+}
+
+/** ` por $ 3.000, y notas de crédito por $ 1.000`: las notas de crédito restan, así que no se suman con lo demás. */
+function amountText(items: readonly RetryItem[]): string {
+  const isCredit = ({ pending }: RetryItem) => isCreditNoteType(pending.tipo);
+  const charged = totalsText(items.filter((item) => !isCredit(item)));
+  const credited = totalsText(items.filter(isCredit));
+
+  if (!charged) {
+    return credited && ` por ${credited} en notas de crédito`;
+  }
+
+  return ` por ${charged}${credited && `, y notas de crédito por ${credited}`}`;
+}
+
+const rateText = ({ cotizacion }: RetryItem) =>
+  cotizacion === undefined ? undefined : `cotización ${formatExchangeRate(cotizacion)}`;
+
+/** Lo que cambia respecto de lo que se había cargado: la fecha y el vencimiento de pago. */
+function changesText({ fecha, pending, vencimiento }: RetryItem): string[] {
+  return [
+    ...(fecha === pending.fecha ? [] : [`Va con fecha ${formatArgentineDate(fecha)}.`]),
+    ...(vencimiento ? [`El vencimiento de pago pasa al ${formatArgentineDate(vencimiento)}.`] : []),
+  ];
+}
+
+const ENVIRONMENT_IN_QUESTION = { produccion: 'PRODUCCIÓN', testing: 'testing' } as const;
+
+/** Lo que se muestra arriba de la confirmación. `otherSale`: el dudoso que se va a emitir como otra venta. */
+export function formatRetryConfirmationAsText(
+  items: readonly RetryItem[],
+  environment: ArcliEnvironment,
+  otherSale?: StoredPending,
+): string {
+  const isOne = items.length === 1;
+
+  return attentionPanel(plural(items.length, 'Emitir un pendiente', 'Emitir los pendientes'), [
+    `Si mientras tanto ${isOne ? 'lo' : 'los'} facturaste por otro lado, como la web de ARCA u otro programa, no ${isOne ? 'lo' : 'los'} emitas de nuevo.`,
+    '',
+    bold(
+      `Vamos a emitir ${voucherCount(items.length)} en ${ENVIRONMENT_IN_QUESTION[environment]}${amountText(items)}.`,
+    ),
+    ...items.flatMap((item) => [
+      '',
+      shortLabel(item.pending),
+      ...[joinParts([saleLine(item.pending), rateText(item)]), ...changesText(item)].map((line) => `  ${line}`),
+    ]),
+    ...(otherSale?.hallazgo
+      ? [
+          '',
+          `En su número, ARCA tiene un comprobante ${findingText(otherSale.hallazgo)}. Este va como otra venta, con un número nuevo.`,
+        ]
+      : []),
+  ]);
+}
+
+/** Lo que se muestra arriba de la pregunta por la fecha. */
+export function formatRetryDatesAsText({ accepted, pendings }: RetryDateQuestion): string {
+  return attentionPanel(plural(pendings.length, 'Fecha vencida', 'Fechas vencidas'), [
+    `ARCA ya no acepta la fecha de ${plural(pendings.length, 'este comprobante', `estos ${pendings.length} comprobantes`)}. Acepta ${datesText(accepted)}.`,
+    ...pendings.flatMap((pending) => ['', shortLabel(pending), `  ${saleLine(pending)}`]),
+  ]);
+}
+
+/** Una fecha escrita que ARCA no acepta. */
+export const notAcceptedDateText = (accepted: AcceptedDates) => `ARCA acepta ${datesText(accepted)}.`;
+
+function notEmittedText(
+  { accepted, cause, failure, pending, reason }: NotEmitted,
+  environment: ArcliEnvironment,
+): string {
+  const label = voucherLabel(pending);
+  const id = shortId(pending);
+
+  // Exhaustivo: un motivo nuevo del motor no compila sin su texto.
+  switch (reason) {
+    case 'arca-no-contesta':
+      return `${label}: no se mandó, porque no pudimos consultar ARCA${causeText(cause)}. Sigue pendiente${pending.numero === undefined ? '' : ' y puede estar emitido'}: probá de nuevo en unos minutos. Con \`arcli estado\` ves si ARCA responde.`;
+    case 'base-no-disponible':
+      return `${label}: no se mandó, porque no se pudo usar la base de pendientes de esta computadora${failure ? `: ${reasonText(failure)}` : ''}. Sigue pendiente.`;
+    case 'cancelado':
+      return `${label}: no se mandó${causeText(cause)}, sigue pendiente.`;
+    case 'distinto-del-enviado':
+      return `${label}: no se mandó, porque con los datos de ahora quedaría con otro receptor o total que el que ya se había enviado. Sigue pendiente: si lo querés emitir distinto, primero descartalo con ${discardCommand(environment, id)}.`;
+    case 'dudoso':
+      return `${label}: no se mandó. ${MAY_BE_THIS}${pending.hallazgo ? `: ${findingText(pending.hallazgo)}` : ''}. Comparalo con el tuyo: si es el mismo, ya está emitido y lo sacás de la lista con ${discardCommand(environment, id)}. Si es otra venta, emitilo con ${retryCommand(environment, id, '--es-otra-venta')}.`;
+    case 'entrada-invalida':
+      return `${label}: no se mandó, porque los datos cargados ya no son válidos${causeText(cause)}. Sigue pendiente: descartalo con ${discardCommand(environment, id)} y emitilo de nuevo corregido.`;
+    case 'fecha':
+      return `${label}: no se mandó, porque ARCA no acepta su fecha${pending.fecha ? ` (${formatArgentineDate(pending.fecha)})` : ''}. ${
+        accepted
+          ? `Acepta ${datesText(accepted)}: elegí una con \`--fecha\`.`
+          : 'Hoy ninguna sirve, porque el último emitido de su tipo y punto de venta tiene una fecha posterior a las que acepta: probá otro día.'
+      } Sigue pendiente.`;
+    case 'numero-tomado':
+      return `${label}: no se emitió, porque otro programa ocupó cada número con que lo mandamos. Sigue pendiente: probá de nuevo cuando el otro programa termine.`;
+    case 'otro-arcli-lo-emite':
+      return `${label}: no se mandó, porque lo está emitiendo otro ARCLI. Mirá cómo quedó con ${listCommand(environment)}.`;
+    case 'otro-sin-confirmar':
+      return `${label}: no se mandó, porque uno anterior de su tipo y punto de venta quedó en duda. Sigue pendiente: primero hay que saber qué pasó con ese.`;
+    case 'rechazado':
+      return `${label}: ARCA lo rechazó${rejectionText(pending)}, así que no está emitido. Quedó para revisar: para volver a mandarlo, ${retryCommand(environment, id)}; para sacarlo de la lista, ${discardCommand(environment, id)}.`;
+    case 'sin-confirmar':
+      return `${label}: no se sabe si se emitió, puede estar emitido. No lo repitas por otro lado: en unos minutos corré ${retryCommand(environment, id)}, que primero lo consulta en ARCA.`;
+    case 'ya-descartado':
+      return `${label}: ya estaba descartado, así que no se mandó.`;
+  }
+}
+
+/** El que ya no tiene sus datos (`emptyClosed`) no tiene a quién ni cuánto. */
+const saleLines = (pending: StoredPending) => (pending.totalCentavos === undefined ? [] : [saleLine(pending)]);
+
+/** Qué pasó con uno, en una frase: el `mensaje` del `--json`, y en texto si no se emitió. */
+function retryMessage(report: RetryReport, environment: ArcliEnvironment): string {
+  switch (report.kind) {
+    case 'falta-emitir': {
+      const { item } = report;
+      const rate = rateText(item);
+
+      return `${[`${voucherLabel(item.pending)}: no está emitido y se puede emitir${rate ? `, con ${rate}` : ''}.`, ...changesText(item)].join(' ')} Falta \`--emitir\`.`;
+    }
+    case 'id-desconocido':
+      return unknownIdText(report.requested, environment);
+    case 'reintentado': {
+      const { result } = report;
+
+      if (result.kind === 'sin-emitir') {
+        return notEmittedText(result, environment);
+      }
+
+      const cae = result.cae ? ` (CAE ${result.cae})` : '';
+
+      return `${voucherLabel(result.pending)}: ${result.kind === 'emitido' ? 'se emitió' : 'ya estaba emitido, no se volvió a mandar'}${cae}.`;
+    }
+  }
+}
+
+type Outcome = RetryResult['kind'];
+
+const outcomeOf = (report: RetryReport): Outcome => (report.kind === 'reintentado' ? report.result.kind : 'sin-emitir');
+const countOf = (reports: readonly RetryReport[], outcome: Outcome) =>
+  reports.filter((report) => outcomeOf(report) === outcome).length;
+
+/** Con qué generar el PDF, que al reintentar no se genera. */
+function pdfCommand({ numero, puntoVenta, tipo }: StoredPending, environment: ArcliEnvironment): string[] {
+  const { shortcut } = getVoucherKindByArcaType(tipo) ?? getExportVoucherKindByArcaType(tipo) ?? {};
+
+  return shortcut === undefined || numero === undefined
+    ? []
+    : [`PDF: \`arcli pdf generar ${shortcut} ${numero} --pv ${puntoVenta} --${environment}\``];
+}
+
+/** El ícono con su texto al lado, alineado al partirse. */
+function block(report: RetryReport, environment: ArcliEnvironment): string {
+  const indent = '  ';
+  const width = panelContentWidth('wide') - indent.length;
+  const wrap = (text: string) => wrapPlainText(codeSpans(text), width);
+  const withMark = (mark: string, lines: readonly string[]) =>
+    lines.map((line, index) => (index === 0 ? `${mark} ${line}` : `${indent}${line}`)).join('\n');
+
+  if (report.kind === 'reintentado' && report.result.kind !== 'sin-emitir') {
+    const { cae, kind, pending } = report.result;
+
+    return withMark(batchOutcomeMark('ok'), [
+      ...wrap(`${voucherLabel(pending)}${kind === 'ya-emitido' ? ' (ya estaba emitido)' : ''}`).map((line) =>
+        bold(line),
+      ),
+      ...[...saleLines(pending), ...(cae ? [`CAE ${cae}`] : []), ...pdfCommand(pending, environment)].flatMap(wrap),
+    ]);
+  }
+
+  const isRejected = report.kind === 'reintentado' && isRejection(report.result);
+  const mark = report.kind === 'falta-emitir' ? 'pending' : isRejected ? 'problem' : 'warning';
+
+  return withMark(batchOutcomeMark(mark), wrap(retryMessage(report, environment)));
+}
+
+/** `Se emitieron 2, 1 ya estaba emitido y 1 sigue sin resolver.` Uno sin confirmar no se da por no emitido. */
+function countsText(reports: readonly RetryReport[]): string {
+  const emitted = countOf(reports, 'emitido');
+  const already = countOf(reports, 'ya-emitido');
+  const left = countOf(reports, 'sin-emitir');
+
+  return `${joinWithAnd([
+    ...(emitted > 0 ? [`${plural(emitted, 'Se emitió', 'Se emitieron')} ${emitted}`] : []),
+    ...(already > 0 ? [`${already} ya ${plural(already, 'estaba emitido', 'estaban emitidos')}`] : []),
+    ...(left > 0 ? [`${left} ${plural(left, 'sigue', 'siguen')} sin resolver`] : []),
+  ])}.`;
+}
+
+/** Cuántos se emitirían y por cuánto, sin `--emitir`. */
+function missingEmitText(reports: readonly RetryReport[], environment: ArcliEnvironment): string[] {
+  const items = reports.flatMap((report) => (report.kind === 'falta-emitir' ? [report.item] : []));
+
+  return items.length === 0
+    ? []
+    : [
+        `${plural(items.length, 'Se puede', 'Se pueden')} emitir ${voucherCount(items.length)} en ${formatEnvironmentLabel(environment)}${amountText(items)}. No se mandó nada: si no los facturaste por otro lado, sumá \`--emitir\`.`,
+      ];
+}
+
+/** Lo que pasó con todos: cuántos de cada resultado y, de cada uno, su CAE o por qué no. */
+export function formatRetryAsText(reports: readonly RetryReport[], environment: ArcliEnvironment): string {
+  if (reports.length === 0) {
+    return noticePanel(
+      `No hay comprobantes pendientes para reintentar en ${formatEnvironmentLabel(environment)}.`,
+      'muted',
+    );
+  }
+
+  const width = panelContentWidth('wide');
+  const isOnlyMissing = reports.every(({ kind }) => kind === 'falta-emitir');
+  const summary = [...(isOnlyMissing ? [] : [countsText(reports)]), ...missingEmitText(reports, environment)].flatMap(
+    (text) => wrapPlainText(codeSpans(text), width),
+  );
+
+  return sheetPanel(
+    `Reintentar pendientes ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`,
+    [summary.map((line) => bold(line)).join('\n'), ...reports.map((report) => block(report, environment))].join('\n\n'),
+  );
+}
+
+/** Sin ids quedan afuera los que tiene que mirar una persona. */
+export function leftForReviewNotice(count: number, environment: ArcliEnvironment): string[] {
+  return count === 0
+    ? []
+    : [
+        `${plural(count, 'Quedó 1 afuera', `Quedaron ${count} afuera`)} porque ${plural(count, 'hay que revisarlo', 'hay que revisarlos')} antes: ARCA ${plural(count, 'lo', 'los')} rechazó o puede tener${plural(count, 'lo', 'los')}. ${plural(count, 'Miralo', 'Miralos')} con ${listCommand(environment)} y, para reintentar uno, nombrá su id.`,
+      ];
+}
+
+/** En texto, los avisos y las observaciones de ARCA de los que tienen CAE. En el `--json` van en su `comprobante`. */
+export function retryVoucherNotices(reports: readonly RetryReport[]): string[] {
+  return reports.flatMap((report) => {
+    if (report.kind !== 'reintentado' || report.result.kind === 'sin-emitir' || !report.result.voucher) {
+      return [];
+    }
+
+    const { pending, voucher } = report.result;
+    const { response, warnings = [] } = voucher.result;
+    const fromArca: readonly unknown[] = [
+      ...response.observaciones.map((text) => ({ mensaje: text })),
+      ...response.errors,
+      ...response.events,
+    ];
+
+    return [
+      ...warnings.map((warning) => `${voucherLabel(pending)}. ${warning}`),
+      ...(fromArca.length > 0
+        ? [`${voucherLabel(pending)}: está emitido, y ARCA avisó:\n${formatArcaMessages(fromArca)}`]
+        : []),
+    ];
+  });
+}
+
+/** El cliente que se había pedido guardar al emitir: reintentar no lo guarda. */
+export const retryClientNotices = (reports: readonly RetryReport[]): string[] =>
+  reports.flatMap((report) =>
+    report.kind === 'reintentado' && report.result.kind !== 'sin-emitir' && report.result.voucher
+      ? unsavedClientNotice(report.result.pending)
+      : [],
+  );
+
+const serializeVoucher = (voucher: RetriedVoucher | undefined) =>
+  voucher === undefined
+    ? null
+    : voucher.servicio === 'wsfe'
+      ? serializeBillingResult(voucher.result)
+      : serializeExportResult(voucher.result);
+
+/** Los `motivo` del `--json`, que son contrato: los del motor y los del comando. */
+type RetryReason = 'ambiguo' | 'falta-emitir' | 'no-existe' | NotRetriedReason;
+
+function reasonOf(report: RetryReport): null | RetryReason {
+  switch (report.kind) {
+    case 'falta-emitir':
+      return 'falta-emitir';
+    case 'id-desconocido':
+      return report.requested.reason;
+    case 'reintentado':
+      return report.result.kind === 'sin-emitir' ? report.result.reason : null;
+  }
+}
+
+function idOf(report: RetryReport): string {
+  switch (report.kind) {
+    case 'falta-emitir':
+      return report.item.pending.id;
+    case 'id-desconocido':
+      return report.requested.typed;
+    case 'reintentado':
+      return report.result.pending.id;
+  }
+}
+
+/** El `--json` de `reintentar`: un resultado por pendiente, con todas las claves siempre. */
+export function serializeRetry(
+  reports: readonly RetryReport[],
+  environment: ArcliEnvironment,
+  avisos: readonly string[],
+) {
+  return {
+    entorno: environment,
+    emitidos: countOf(reports, 'emitido'),
+    yaEmitidos: countOf(reports, 'ya-emitido'),
+    sinEmitir: countOf(reports, 'sin-emitir'),
+    resultados: reports.map((report) => {
+      const issued = report.kind === 'reintentado' && report.result.kind !== 'sin-emitir' ? report.result : undefined;
+
+      return {
+        id: idOf(report),
+        resultado: outcomeOf(report),
+        motivo: reasonOf(report),
+        cae: orNull(issued?.cae),
+        comprobante: serializeVoucher(issued?.voucher),
+        mensaje: retryMessage(report, environment),
+      };
+    }),
+    avisos: [...avisos],
+  };
+}
+
+const isRejection = (result: RetryResult) => result.kind === 'sin-emitir' && result.reason === 'rechazado';
+
+/** Si ARCA rechazó alguno: sale con otro código. */
+export const hasRejection = (reports: readonly RetryReport[]) =>
+  reports.some((report) => report.kind === 'reintentado' && isRejection(report.result));
+
+/** Si no quedó ninguno de los pedidos. */
+export const isAllIssued = (reports: readonly RetryReport[]) => countOf(reports, 'sin-emitir') === 0;
+
+/** Alguno de los pedidos no se emitió, o no se sabe. */
+export function notEmittedError(reports: readonly RetryReport[], exitCode: number): AppError {
+  const left = countOf(reports, 'sin-emitir');
+  const suggestion = 'El motivo de cada uno está en `resultados`.';
+
+  return new AppError(
+    reports.length === 1
+      ? 'El pendiente sigue sin resolver.'
+      : `${plural(left, 'Sigue', 'Siguen')} sin resolver ${left} de ${reports.length} pendientes.`,
+    {
+      code: 'PENDING_NOT_EMITTED',
+      exitCode,
+      suggestion: reports.some(({ kind }) => kind === 'falta-emitir')
+        ? `Para emitir hace falta \`--emitir\`. ${suggestion}`
+        : suggestion,
+    },
+  );
+}
+
+/** `--es-otra-venta` sin un solo id. */
+export function otherSaleIdError(): InputValidationError {
+  return new InputValidationError(
+    '`--es-otra-venta` va con el id de un solo pendiente: no se consultó ni se emitió nada.',
+    undefined,
+    'Mirá los ids con `arcli pendientes` y resolvé de a uno: `arcli pendientes reintentar <id> --es-otra-venta`.',
+  );
+}
+
+/** `--es-otra-venta` con uno que no está en duda. */
+export function notDoubtfulError(pending: StoredPending, environment: ArcliEnvironment): InputValidationError {
+  return new InputValidationError(
+    `${saleLabel(pending)}: \`--es-otra-venta\` es solo para uno que ARCA puede tener ya emitido, y este no está en duda. No se emitió nada.`,
+    undefined,
+    `Para reintentarlo, sacá \`--es-otra-venta\`: ${retryCommand(environment, shortId(pending))}.`,
+  );
+}

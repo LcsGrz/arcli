@@ -89,8 +89,6 @@ function resolveBillingDateWindow(
 
 /**
  * La fecha mas temprana que ARCA acepta para el comprobante (10016, WSFEv1 v4.7): la otra punta de `latestBillingDate`.
- *
- * @internal Lo usa el reintento de la cola, que todavia no tiene comando.
  */
 export function earliestBillingDate(
   concept: BillingCommandInput['concept'] | undefined,
@@ -103,8 +101,6 @@ export function earliestBillingDate(
 /**
  * La fecha mas tardia que ARCA acepta para el comprobante (10016 y 10152, WSFEv1 v4.7), la misma ventana que
  * `BILLING_DATE_WINDOW_RULE`. Sin concepto, la mas amplia (servicios).
- *
- * @internal Lo usa el reintento de la cola, que todavia no tiene comando.
  */
 export function latestBillingDate(
   concept: BillingCommandInput['concept'] | undefined,

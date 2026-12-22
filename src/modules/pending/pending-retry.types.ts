@@ -15,7 +15,8 @@ import type { PendingStore, StoredPending } from './pending-store';
  *
  * - `arca-no-contesta`: no se pudo consultar lo que hacía falta antes de mandarlo. No se mandó.
  * - `base-no-disponible`: no se pudo tomar en la cola (`failure`). No se mandó.
- * - `cancelado`: se contestó que no, se cortó o pasó demasiado desde que se tomó (`cause`). No se mandó.
+ * - `cancelado`: se contestó que no, se cortó, pasó demasiado desde que se tomó o iría con otra cotización que la confirmada
+ *   (`cause`). No se mandó.
  * - `distinto-del-enviado`: rearmado, quedó con otro receptor o total que el que se mandó. No se mandó.
  * - `dudoso`: lo que hay en su número coincide a medias. Lo decide la persona.
  * - `entrada-invalida`: rearmado, ya no pasa los controles (`cause`). No se mandó.
@@ -78,6 +79,8 @@ export type RetryResult = { readonly pending: StoredPending } & (
 
 /** Uno que se va a mandar. */
 export interface RetryItem {
+  /** La cotización con la que va, de la solicitud ya armada; en pesos, nada. */
+  readonly cotizacion?: number;
   /** Con qué fecha, `YYYY-MM-DD`: la suya o la que se eligió. */
   readonly fecha: string;
   readonly pending: StoredPending;
@@ -86,7 +89,7 @@ export interface RetryItem {
 }
 
 /** Los de un tipo y punto de venta cuya fecha ARCA ya no acepta. `accepted`: las que sirven para todos ellos. */
-interface RetryDateQuestion {
+export interface RetryDateQuestion {
   readonly accepted: AcceptedDates;
   readonly pendings: readonly StoredPending[];
 }

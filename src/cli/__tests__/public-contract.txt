@@ -111,6 +111,7 @@ comando arcli pdf generar
 comando arcli pdf instalar
 comando arcli pendientes
 comando arcli pendientes descartar
+comando arcli pendientes reintentar
 comando arcli ra
 comando arcli rb
 comando arcli rc
@@ -2479,6 +2480,12 @@ flag arcli pendientes descartar --confirmar
 flag arcli pendientes descartar --json
 flag arcli pendientes descartar --produccion
 flag arcli pendientes descartar --testing
+flag arcli pendientes reintentar --emitir
+flag arcli pendientes reintentar --es-otra-venta
+flag arcli pendientes reintentar --fecha
+flag arcli pendientes reintentar --json
+flag arcli pendientes reintentar --produccion
+flag arcli pendientes reintentar --testing
 flag arcli ra --ac
 flag arcli ra --acuit
 flag arcli ra --afecha

@@ -70,6 +70,7 @@ const BEFORE_SENDING: ReadonlyArray<readonly [string, readonly string[], string]
 /** Lo mismo con el flag y sin él: igual, con el id de lo guardado de más y, en la sugerencia, que quedó. */
 function expectSameErrorPlusId({ savedWithout, with: after, without }: Awaited<ReturnType<typeof withAndWithout>>) {
   const [before, now] = [errorOf(without), errorOf(after)];
+  const shortId = unsentIds()[0]?.slice(0, 8);
 
   expect(savedWithout).toBe(0);
   expectFailed(without);
@@ -80,7 +81,7 @@ function expectSameErrorPlusId({ savedWithout, with: after, without }: Awaited<R
     detalles: { ...before.detalles, pendiente: unsentIds()[0] },
     sugerencia: [
       before.sugerencia,
-      `Quedó pendiente en esta computadora (${unsentIds()[0]?.slice(0, 8)}): no está emitido y no hace falta cargarlo de nuevo. Lo ves con \`arcli pendientes --testing\`.`,
+      `Quedó pendiente en esta computadora (${shortId}): no está emitido y no hace falta cargarlo de nuevo. Lo ves con \`arcli pendientes --testing\` y, cuando ARCA conteste, lo emitís con \`arcli pendientes reintentar ${shortId} --testing\`.`,
     ]
       .filter(Boolean)
       .join(' '),
@@ -466,7 +467,8 @@ describe('si no se puede guardar', () => {
 });
 
 describe('un lote', () => {
-  const NOT_AGAIN = 'no están emitidos y no hace falta cargarlos de nuevo. Los ves con `arcli pendientes --testing`.';
+  const NOT_AGAIN =
+    'no están emitidos y no hace falta cargarlos de nuevo. Los ves con `arcli pendientes --testing` y, cuando ARCA conteste, los emitís con `arcli pendientes reintentar --testing`.';
   /** Mandar a cargar otra vez los que quedaron. */
   const RELOAD = /reintent(á únicamente|ar los que)|lote completo/;
   const savedTotals = () => unsent().map(({ entrada }) => (entrada as { montoTotal: number }).montoTotal);
@@ -893,7 +895,10 @@ describe('dónde se documenta', () => {
     ]);
 
   it('lo tiene cada comando que emite', () => {
-    const emitting = flagsOf(createProgram()).filter(([, flags]) => flags.includes('--emitir'));
+    // `pendientes reintentar` no: lo que no sale sigue en la cola.
+    const emitting = flagsOf(createProgram()).filter(
+      ([name, flags]) => flags.includes('--emitir') && name !== 'reintentar',
+    );
 
     expect(emitting.length).toBeGreaterThan(20);
     expect(emitting.filter(([, flags]) => !flags.includes(LEAVE)).map(([name]) => name)).toEqual([]);
