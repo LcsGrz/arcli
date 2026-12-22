@@ -58,6 +58,16 @@ export function isSqliteDatabaseMoved(error: unknown): boolean {
 }
 
 /**
+ * SQLITE_READONLY (8) sin código extendido, también en `cause`: la conexión quedó en solo lectura al abrirla. En Windows
+ * no siempre es un permiso: si otro proceso tiene agarrado el archivo en ese instante (otro ARCLI que cambia una base
+ * dañada por la nueva, un antivirus, OneDrive), SQLite no espera y lo abre así (`winOpen` en os_win.c). Abriendo de nuevo
+ * se escribe.
+ */
+export function isSqliteOpenedReadOnly(error: unknown): boolean {
+  return extendedCodeOf(error) === 8 || (error instanceof Error && extendedCodeOf(error.cause) === 8);
+}
+
+/**
  * SQLITE_BUSY (5): otra conexión tiene la base y se puede volver a probar. SQLITE_LOCKED (6) no: es un conflicto
  * adentro de la misma conexión, que esperar no arregla.
  */
