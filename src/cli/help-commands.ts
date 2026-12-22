@@ -325,7 +325,7 @@ export function createPdfGenerateHelp(): string {
         '  - Lo que pasás por opción va solo al PDF: no cambia lo guardado.',
         '  - El emisor sale como estaba al emitir, si quedó guardado; si no, de la config.',
         '  - Si el archivo ya existe no lo pisa: el nuevo lleva -2.',
-        '  - Todavía no hace los de exportación (fe, nce y nde).',
+        '  - Todavía no hace los de exportación (fe, nce y nde) ni los que otro sistema emitió con CAEA o con otros tributos.',
       ].join('\n'),
     ),
     '',

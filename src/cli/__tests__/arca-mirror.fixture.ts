@@ -22,6 +22,13 @@ export function arcaObserves(next: Observations): void {
   observations = next;
 }
 
+let consultedAs: Json = {};
+
+/** Cómo contesta FECompConsultar desde ahora, además de lo emitido: lo que ARCLI no manda (CAEA, tributos). */
+export function arcaAnswersWith(fields: Json): void {
+  consultedAs = fields;
+}
+
 /** ARCA deja de tener lo emitido hasta ahora: contesta 602, como si no existiera. */
 export function arcaForgets(): void {
   emitted.clear();
@@ -36,6 +43,7 @@ export function mirrorArca(): void {
 
   emitted.clear();
   observations = [];
+  consultedAs = {};
   sdk.wsfe.createVoucher.mockImplementation(async (request: Json) => {
     const cae = nextCae();
 
@@ -86,6 +94,7 @@ export function mirrorArca(): void {
           FchVto: '20261211',
           ...(observations.length > 0 ? { Observaciones: { Obs: observations } } : {}),
           Resultado: 'A',
+          ...consultedAs,
         },
       },
     };

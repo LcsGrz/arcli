@@ -8,7 +8,6 @@ import { recordFromIssuedVoucher } from '../../vouchers/voucher-record.mapping';
 import { issuerExtras } from '../../vouchers/voucher-record-issuer';
 import type { StoredVoucherRecord } from '../../vouchers/voucher-record-store';
 import { issuedPdf } from '../issued-pdf';
-import { describeIssuedPdf } from '../pdf.presenter';
 import { mapBillingResultToPdfData } from '../pdf-data.mapper';
 import { resolvePdfIssuer } from '../pdf-issuer';
 
@@ -97,34 +96,32 @@ describe('issuedPdf: la condición de venta', () => {
   it('guardada, esa; guardado el emisor sin ella, no llevaba; si no, no se sabe y vale la de la config', () => {
     expect(issue({ config, record: recordWith({ condicionVenta: 'contado' }) })).toMatchObject({
       input: { saleCondition: 'contado' },
-      saleConditionKnown: true,
     });
     expect(issue({ config, record: recordWith({ extras: issuerExtras(EMISOR) }) })).toMatchObject({
       input: { saleCondition: null },
-      saleConditionKnown: true,
     });
+    expect(issue({ config, record: recordWith({ extras: issuerExtras(EMISOR) }) }).missing).not.toContain(
+      'condicionVenta',
+    );
+    expect(issue({ config, record: recordWith() }).missing).toContain('condicionVenta');
     expect(issue({ config, record: recordWith() })).toMatchObject({
       input: { saleCondition: undefined },
-      saleConditionKnown: false,
     });
   });
 });
 
 describe('issuedPdf: lo que falta', () => {
-  it('a consumidor final sin identificar no le falta el nombre; a uno con DNI, sí', () => {
+  it('a consumidor final sin identificar no le faltan el nombre ni el domicilio; a uno con DNI, sí', () => {
     expect(issue({ voucher: { documentNumber: 0, documentTypeCode: 99 } }).missing).toEqual([
       'descripcion',
-      'receptorDomicilio',
+      'condicionVenta',
     ]);
-    expect(issue({ voucher: { documentNumber: 30_123_456, documentTypeCode: 96 } }).missing).toContain(
+    expect(issue({ voucher: { documentNumber: 30_123_456, documentTypeCode: 96 } }).missing).toEqual([
+      'descripcion',
       'receptorNombre',
-    );
-  });
-
-  // ARCLI no manda tributos: solo en uno emitido con otro sistema en el mismo punto de venta.
-  it('con tributos avisa que el PDF no los detalla', () => {
-    expect(describeIssuedPdf(issue({ voucher: { taxesAmount: 50, total: 1260 } })).join(' ')).toMatch(/tributos por/);
-    expect(describeIssuedPdf(issue({})).join(' ')).not.toMatch(/tributos/);
+      'receptorDomicilio',
+      'condicionVenta',
+    ]);
   });
 });
 

@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import type { Ora } from 'ora';
 
+import { AppError } from '../lib/errors/app-error';
 import { describeLocalLookup } from '../modules/local-data/local-save.presenter';
 import {
   isArcaOnly,
@@ -100,25 +101,53 @@ export function waitingSpinner(runtime: Pick<CliLocalRuntime, 'outputJson'>) {
   };
 }
 
+type LookupWithReport = { readonly local: LocalLookupReport } & Pick<
+  LookedUpVoucherList,
+  'environment' | 'pointOfSale' | 'voucherKind'
+>;
+
+const localLookupNotices = ({ environment, local, pointOfSale, voucherKind }: LookupWithReport) =>
+  describeLocalLookup(local, { environment, pointOfSale, shortcut: voucherKind.shortcut });
+
 /** Lo que pasó con la base, en stderr. Con `--json`, después del JSON y solo si stdout no falló. */
 export async function warnLocalLookup(
   runtime: Pick<CliLocalRuntime, 'outputJson'>,
-  lookup: { readonly local: LocalLookupReport } & Pick<
-    LookedUpVoucherList,
-    'environment' | 'pointOfSale' | 'voucherKind'
-  >,
+  lookup: LookupWithReport,
 ): Promise<void> {
-  const notices = describeLocalLookup(lookup.local, {
-    environment: lookup.environment,
-    pointOfSale: lookup.pointOfSale,
-    shortcut: lookup.voucherKind.shortcut,
-  });
+  const notices = localLookupNotices(lookup);
 
   if (runtime.outputJson) {
     await writeLocalDataNoticesAfterJson(notices);
   } else {
     writeLocalDataNotices(notices);
   }
+}
+
+/**
+ * El error de un comando que ya consultó, sin perder lo que pasó con la base: en texto, el panel de siempre antes del
+ * error; con `--json`, al final de su `sugerencia`, para que stderr siga siendo un solo JSON (como `OUTPUT_WRITE_ERROR`).
+ */
+export function withLocalLookupNotices(
+  error: unknown,
+  runtime: Pick<CliLocalRuntime, 'outputJson'>,
+  lookup: LookupWithReport,
+): unknown {
+  const notices = localLookupNotices(lookup);
+
+  if (!runtime.outputJson) {
+    writeLocalDataNotices(notices);
+
+    return error;
+  }
+
+  return error instanceof AppError && notices.length > 0
+    ? new AppError(error.message, {
+        cause: error,
+        code: error.code,
+        details: error.details,
+        suggestion: [error.suggestion, ...notices.map(({ text }) => text)].filter(Boolean).join('\n'),
+      })
+    : error;
 }
 
 export function addPointOfSaleOptions(command: Command): Command {
@@ -129,7 +158,7 @@ export function addPointOfSaleOptions(command: Command): Command {
 }
 
 /** Lo que trajo `lookupDetailForCommand`, y la base con que se buscó, por si hay que leer algo más. */
-interface CommandLookup {
+export interface CommandLookup {
   /** En la E, si contestó ARCA. */
   readonly countryNames?: ExportCountryNames;
   readonly detail: LookedUpVoucherDetail;

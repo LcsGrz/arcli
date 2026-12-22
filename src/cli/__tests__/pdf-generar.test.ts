@@ -2,6 +2,7 @@ import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-data/local-data-error';
 import type { InvoicePdfData, InvoicePdfOptions } from '../../modules/pdf/pdf.types';
 import type { VoucherRecord } from '../../modules/vouchers/voucher-record-store';
 import { openSqliteVoucherRecordStore } from '../../services/data';
@@ -11,7 +12,7 @@ import { stripAnsi } from '../../ui';
 import { reportCliError } from '../error-output';
 import { createProgram } from '../program';
 
-import { arcaForgets, mirrorArca } from './arca-mirror.fixture';
+import { arcaAnswersWith, arcaForgets, mirrorArca } from './arca-mirror.fixture';
 import { PROFILE_CUIT } from './arca-profile.fixture';
 import { CLIENT_CUIT, CLOCK_CONFIG, sdk, useClockFixture } from './clock.fixture';
 
@@ -25,12 +26,43 @@ vi.mock('@arcasdk/core', async (original) =>
   (await import('./clock.fixture')).fakeArcaSdk(await original<Record<string, unknown>>()),
 );
 
+/** Las operaciones de la base que fallan a propósito, y las que se llamaron. */
+const base = vi.hoisted(() => ({ calls: [] as string[], faults: {} as Partial<Record<string, Error>> }));
+
+// La base real, con cada operación anotada y la falla que pida el test.
+vi.mock('../../services/data', async (original) => {
+  const actual = await original<typeof import('../../services/data')>();
+
+  return {
+    ...actual,
+    openSqliteVoucherRecordStore: (options: Parameters<typeof actual.openSqliteVoucherRecordStore>[0]) =>
+      new Proxy(actual.openSqliteVoucherRecordStore(options), {
+        get(target, property, receiver) {
+          const value = Reflect.get(target, property, receiver) as unknown;
+
+          return typeof value !== 'function' || typeof property !== 'string'
+            ? value
+            : async (...args: unknown[]) => {
+                base.calls.push(property);
+
+                if (base.faults[property]) {
+                  throw base.faults[property];
+                }
+
+                return (value as (...values: unknown[]) => Promise<unknown>).apply(target, args);
+              };
+        },
+      }),
+  };
+});
+
 /*
  * El contrato propuesto, en un solo lugar: lo que todavía no existe en ningún otro comando.
  */
 
 /** Los avisos de lo que ARCA no tiene nombran la opción para pasarlo. */
 const PDF_DATA = {
+  condicionVenta: ['--condicion-venta', 'contado'],
   descripcion: ['--descripcion', 'Servicios de noviembre'],
   domicilio: ['--receptor-domicilio', 'Calle Falsa 123'],
   nombre: ['--receptor-nombre', 'Cliente de Prueba SA'],
@@ -39,7 +71,7 @@ const PDF_DATA = {
 const EXPORT_NOT_YET = /exportación/i;
 
 const ALL_PDF_DATA = [...PDF_DATA.descripcion, ...PDF_DATA.domicilio, ...PDF_DATA.nombre];
-const SALE_CONDITION = ['--condicion-venta', 'contado'];
+const SALE_CONDITION = PDF_DATA.condicionVenta;
 
 const profile = useClockFixture();
 
@@ -188,6 +220,8 @@ const noticesOf = (json: Json) => (json.avisos as string[]).join('\n');
 beforeEach(() => {
   drawn = [];
   drawingFails = false;
+  base.calls.length = 0;
+  base.faults = {};
   computer = profile.configDirectory;
   configure();
   mirrorArca();
@@ -214,6 +248,8 @@ interface Family {
   readonly args: readonly string[];
   /** Lo que ajusta una nota: se emite antes, con el número 42. */
   readonly invoice?: readonly [shortcut: string, args: readonly string[]];
+  /** Si el tipo se repite, qué cambia. */
+  readonly name?: string;
   readonly shortcut: string;
 }
 
@@ -235,41 +271,70 @@ const FAMILIES: readonly Family[] = [
   },
   { args: ['-m', '12100', ...CLIENT], shortcut: 'ra' },
   { args: ['-m', '1000', ...CONSUMER], shortcut: 'rc' },
+  { args: ['-m', '12100', ...CONSUMER], shortcut: 'rb' },
+  // Productos: sin período de servicio ni vencimiento.
+  { args: ['-m', '12100', '--cp', '--cfinal'], name: 'fb de productos', shortcut: 'fb' },
+  {
+    args: ['-m', '2315', ...CLIENT, '--alicuota', '21:1210', '--alicuota', '10.5:1105'],
+    name: 'fa con dos alícuotas',
+    shortcut: 'fa',
+  },
+  {
+    args: ['-m', '2315', ...CONSUMER, '--alicuota', '21:1210', '--alicuota', '10.5:1105'],
+    name: 'fb con dos alícuotas',
+    shortcut: 'fb',
+  },
+  {
+    args: ['-m', '1210', ...CONSUMER, '--periodo-desde', '1/10/2026', '--periodo-hasta', '31/10/2026'],
+    name: 'ncb por período',
+    shortcut: 'ncb',
+  },
+  // Lleva la leyenda del crédito fiscal.
+  {
+    args: ['-m', '12100', '--cs', '--cuit', String(CLIENT_CUIT), '--ir-rm'],
+    name: 'fa a un monotributista',
+    shortcut: 'fa',
+  },
+  { args: ['-m', '5000000', '--cs', '--cuit', String(CLIENT_CUIT), '--ir-se', ...CBU], shortcut: 'fceb' },
+  { args: ['-m', '5000000', ...CLIENT, ...CBU], shortcut: 'fcec' },
 ];
 
-describe.each(FAMILIES)('pdf generar $shortcut: el mismo contenido que el PDF que salió al emitir', (family) => {
-  const { args, invoice, shortcut } = family;
+describe.each(FAMILIES.map((family) => ({ ...family, name: family.name ?? family.shortcut })))(
+  'pdf generar $name: el mismo contenido que el PDF que salió al emitir',
+  (family) => {
+    const { args, invoice, shortcut } = family;
 
-  async function emitFamily(): Promise<DrawnPdf> {
-    if (invoice) {
-      await emit(...invoice);
+    async function emitFamily(): Promise<DrawnPdf> {
+      if (invoice) {
+        await emit(...invoice);
+      }
+
+      return emit(shortcut, [...args, ...ALL_PDF_DATA, ...SALE_CONDITION]);
     }
 
-    return emit(shortcut, [...args, ...ALL_PDF_DATA, ...SALE_CONDITION]);
-  }
+    it('guardado en esta computadora: sin una sola llamada a ARCA', async () => {
+      const original = await emitFamily();
+      const before = arcaCalls();
+      const again = await regenerate(shortcut, '42');
 
-  it('guardado en esta computadora: sin una sola llamada a ARCA', async () => {
-    const original = await emitFamily();
-    const before = arcaCalls();
-    const again = await regenerate(shortcut, '42');
+      expect(arcaCalls(), 'no le pide nada a ARCA').toBe(before);
+      expect(again.data).toEqual(original.data);
+      expect(again.options).toEqual(original.options);
+    });
 
-    expect(arcaCalls(), 'no le pide nada a ARCA').toBe(before);
-    expect(again.data).toEqual(original.data);
-    expect(again.options).toEqual(original.options);
-  });
+    it('desde otra computadora: sale de ARCA, con lo que ARCA no tiene pasado por opción', async () => {
+      const original = await emitFamily();
 
-  it('desde otra computadora: sale de ARCA, con lo que ARCA no tiene pasado por opción', async () => {
-    const original = await emitFamily();
+      otherComputer();
 
-    otherComputer();
+      const again = await regenerate(shortcut, '42', ...ALL_PDF_DATA, ...SALE_CONDITION);
 
-    const again = await regenerate(shortcut, '42', ...ALL_PDF_DATA, ...SALE_CONDITION);
-
-    expect(arcaQueries()).toBeGreaterThan(0);
-    expect(again.data).toEqual(original.data);
-    expect(again.options).toEqual(original.options);
-  });
-});
+      expect(arcaQueries()).toBeGreaterThan(0);
+      expect(again.data).toEqual(original.data);
+      expect(again.options).toEqual(original.options);
+    });
+  },
+);
 
 describe('pdf generar: lo que contesta', () => {
   it('con --json: qué comprobante es, de dónde salió, la ruta del archivo y sin avisos', async () => {
@@ -401,6 +466,41 @@ describe('pdf generar: lo que ARCA no tiene', () => {
     for (const [flag] of Object.values(PDF_DATA)) {
       expect(noticesOf(json)).toContain(flag);
     }
+  });
+
+  it('la condición de venta que no se sabe: el aviso dice la de la config, o que falta', async () => {
+    await emit('fa', FA);
+    otherComputer({ condicionVenta: 'cuenta-corriente' });
+
+    const fromConfig = await regenerate('fa', '42');
+
+    expect(fromConfig.data.condicionVenta).toBe('Cuenta Corriente');
+    expect(noticesOf(fromConfig.json)).toMatch(/"Cuenta Corriente".*--condicion-venta/);
+
+    otherComputer();
+
+    const missing = await regenerate('fa', '42');
+
+    expect(missing.data.condicionVenta).toBeUndefined();
+    expect(noticesOf(missing.json)).toMatch(/Falta la condición de venta.*--condicion-venta/);
+  });
+
+  it('a consumidor final sin identificar no le faltan el nombre ni el domicilio; a uno con DNI, sí', async () => {
+    await emit('fb', ['-m', '1000', ...CONSUMER]);
+    otherComputer();
+
+    const unidentified = noticesOf((await regenerate('fb', '42')).json);
+
+    expect(unidentified).toContain('--descripcion');
+    expect(unidentified).not.toMatch(/--receptor/);
+
+    arcaAnswersWith({ DocNro: 30_111_222, DocTipo: 96 });
+    otherComputer();
+
+    const identified = noticesOf((await regenerate('fb', '42')).json);
+
+    expect(identified).toContain('--receptor-nombre');
+    expect(identified).toContain('--receptor-domicilio');
   });
 
   it('solo avisa de lo que falta', async () => {
@@ -561,5 +661,117 @@ describe('pdf generar: errores de entrada, sin llamar a ARCA', () => {
     expect(result.error?.error).toMatch(message);
     expect(arcaCalls()).toBe(0);
     expect(savedPdfs()).toEqual([]);
+  });
+});
+
+describe('pdf generar: los que ARCLI todavía no puede dibujar bien', () => {
+  it.each<[string, string, Json, RegExp]>([
+    ['una B con tributos', 'fb', { ImpTotal: 1050, ImpTrib: 50 }, /otros tributos.* \$ 50\./],
+    ['una C con tributos', 'fc', { ImpTotal: 1050, ImpTrib: 50 }, /otros tributos.* \$ 50\./],
+    ['uno con CAEA', 'fc', { EmisionTipo: 'CAEA' }, /CAEA/],
+  ])('%s: error claro, sin PDF', async (_name, shortcut, fields, message) => {
+    await emit(shortcut, ['-m', '1000', ...CONSUMER]);
+    otherComputer();
+    arcaAnswersWith(fields);
+
+    const before = drawn.length;
+    const result = await generate(shortcut, '42', '--json');
+
+    expect(result.error).toMatchObject({ codigo: 'PDF_GENERATION_ERROR' });
+    expect(result.error?.error).toMatch(message);
+    expect(result.stdout).toBe('');
+    expect(drawn).toHaveLength(before);
+    expect(savedPdfs()).toEqual([]);
+  });
+});
+
+describe('pdf generar: la base de esta computadora falla', () => {
+  const UNREADABLE = /No se pudieron leer los datos guardados en esta computadora/;
+  const fault = (reason: LocalDataErrorReason) => new LocalDataError(reason, `falla de prueba: ${reason}`);
+  const reads = () => base.calls.filter((method) => method === 'findByNumber').length;
+
+  it('si no se puede leer lo guardado, lo dice en `avisos`: no es lo mismo que no tenerlo', async () => {
+    await emit('fa', FA);
+    base.faults = { findByNumber: fault('unavailable') };
+
+    expect(noticesOf((await regenerate('fa', '42')).json)).toMatch(UNREADABLE);
+
+    otherComputer();
+    base.faults = {};
+
+    expect(noticesOf((await regenerate('fa', '42')).json)).not.toMatch(UNREADABLE);
+  });
+
+  it('tomada al leer: no la espera otra vez', async () => {
+    await emit('fa', FA);
+    base.calls.length = 0;
+    base.faults = { findByNumber: fault('locked') };
+
+    expect(noticesOf((await regenerate('fa', '42')).json)).toMatch(UNREADABLE);
+    expect(base.calls).toEqual(['findByNumber']);
+  });
+
+  it('tomada al guardar lo de ARCA: no la espera otra vez para leer', async () => {
+    await emit('fa', FA);
+    base.calls.length = 0;
+    base.faults = { save: fault('locked') };
+
+    expect(noticesOf((await regenerate('fa', '42', '--arca')).json)).toMatch(UNREADABLE);
+    expect(base.calls).toEqual(['save']);
+  });
+
+  // Sin lugar no se puede escribir, pero sí leer: lo guardado al emitir se usa igual.
+  it('sin lugar en el disco al guardar: usa lo guardado', async () => {
+    const original = await emit('fa', FA);
+
+    base.faults = { save: fault('disk-full') };
+
+    const { data, json } = await regenerate('fa', '42', '--arca');
+
+    expect(data).toEqual(original.data);
+    expect(json.avisos).toEqual([]);
+    expect(reads()).toBeGreaterThan(0);
+  });
+
+  describe('y el PDF tampoco sale', () => {
+    const SET_ASIDE = /comprobantes\.rota-/;
+
+    async function damagedBase(): Promise<void> {
+      await emit('fa', FA);
+      writeFileSync(join(computer, 'datos', PROFILE_CUIT, 'produccion', 'comprobantes.db'), 'esto no es una base');
+      drawingFails = true;
+    }
+
+    it('en texto, el aviso de la base sale igual, además del error', async () => {
+      await damagedBase();
+
+      const result = await generate('fa', '42');
+
+      expect(result.code).toBe(1);
+      expect(flat(result.stderr)).toMatch(SET_ASIDE);
+      expect(flat(result.stderr)).toContain('el navegador no arranca');
+    });
+
+    it('con --json, va en la `sugerencia`: stderr sigue siendo un solo JSON', async () => {
+      await damagedBase();
+
+      const result = await generate('fa', '42', '--json');
+
+      expect(result.error).toMatchObject({ codigo: 'PDF_GENERATION_ERROR' });
+      expect(result.error?.sugerencia).toMatch(SET_ASIDE);
+      expect(result.stdout).toBe('');
+    });
+
+    it('sin poder leer el emisor guardado, el error de que falta lo explica', async () => {
+      await emit('fa', FA);
+      configure({ emisor: {} });
+      base.faults = { findByNumber: fault('unavailable') };
+
+      const result = await generate('fa', '42', '--json');
+
+      expect(result.error).toMatchObject({ codigo: 'PDF_ISSUER_INCOMPLETE' });
+      expect(result.error?.sugerencia).toContain('arcli config establecer emisor');
+      expect(result.error?.sugerencia).toContain('No se pudo leer lo guardado en esta computadora');
+    });
   });
 });

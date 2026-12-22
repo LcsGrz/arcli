@@ -1,14 +1,17 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { conceptCode, CONSUMER_DOCUMENT_TYPE_CODE } from '../billing/arca-codes';
+import { formatMoneyLabel } from '../billing/billing.labels';
 import { billingCommandSchema } from '../billing/billing.schemas';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import type { UnnumberedVoucherRequest } from '../billing/voucher-request';
 import type { ArcliConfig } from '../config/config.schemas';
+import type { IssuedVoucher } from '../vouchers/voucher-history';
 import type { QueryableVoucher, VoucherDetail } from '../vouchers/voucher-query';
 import { savedIssuerOf } from '../vouchers/voucher-record-issuer';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
 
+import { PdfError } from './pdf.errors';
 import type { BillingPdfInput } from './pdf-generation';
 import { listMissingIssuerKeys } from './pdf-issuer';
 
@@ -20,8 +23,23 @@ import { listMissingIssuerKeys } from './pdf-issuer';
 
 type IssuedDetail = Extract<VoucherDetail, { service: 'wsfe' }>;
 
-/** La E todavía no: es el único lugar que la rechaza. */
-export function assertIssuedPdfSupported<T extends QueryableVoucher>(
+/**
+ * Por qué ARCLI no arma el PDF de un A, B o C ya emitido, o `undefined` si lo arma. ARCLI no emite ninguno de estos
+ * (vienen de otro sistema) y el PDF diría algo distinto de lo que ARCA autorizó: el de un CAEA saldría como CAE, también
+ * en el QR, y el de uno con tributos, sin detallarlos.
+ */
+export function issuedPdfObstacle({ currency, emissionType, taxesAmount = 0 }: IssuedVoucher): string | undefined {
+  if (emissionType === 'CAEA') {
+    return 'ARCLI todavía no arma el PDF de un comprobante autorizado con CAEA.';
+  }
+
+  return taxesAmount > 0
+    ? `ARCLI todavía no arma el PDF de un comprobante con otros tributos, como percepciones: este tiene ${formatMoneyLabel(taxesAmount, currency ?? ARCA_LOCAL_CURRENCY_CODE)}.`
+    : undefined;
+}
+
+/** El único lugar que rechaza un comprobante: la E, antes de buscarlo, y ya consultado, `issuedPdfObstacle`. */
+export function assertIssuedPdfSupported<T extends QueryableVoucher | VoucherDetail>(
   voucher: T,
 ): asserts voucher is Extract<T, { service: 'wsfe' }> {
   if (voucher.service === 'wsfex') {
@@ -29,10 +47,18 @@ export function assertIssuedPdfSupported<T extends QueryableVoucher>(
       `Todavía no se puede volver a generar el PDF de un comprobante de exportación (${voucher.voucherKind.shortcut}): solo el de los A, B y C, que incluyen FCE, notas y recibos.`,
     );
   }
+
+  const obstacle = 'voucher' in voucher ? issuedPdfObstacle(voucher.voucher) : undefined;
+
+  if (obstacle) {
+    throw new PdfError('PDF_GENERATION_ERROR', obstacle, {
+      suggestion: 'El comprobante está emitido: pedí el PDF en el sistema con el que lo emitiste.',
+    });
+  }
 }
 
-/** Lo que lleva el PDF y ARCA no tiene. */
-export type MissingPdfData = 'descripcion' | 'receptorDomicilio' | 'receptorNombre';
+/** Lo que lleva el PDF, ARCA no tiene y no se sabe. */
+export type MissingPdfData = 'condicionVenta' | 'descripcion' | 'receptorDomicilio' | 'receptorNombre';
 
 /** Lo que pasa quien pide el PDF: la descripción, el receptor y la condición de venta, con las reglas de la emisión. */
 export const issuedPdfInputSchema = billingCommandSchema.pick({
@@ -46,10 +72,9 @@ export interface IssuedPdf {
   /** La de hoy, con el emisor de cuando se emitió. */
   readonly config: ArcliConfig;
   readonly input: BillingPdfInput;
+  /** Con `condicionVenta`, no se sabe si llevaba una: `input` no la trae y vale la de la config, si hay. */
   readonly missing: readonly MissingPdfData[];
   readonly result: BillingExecutionResult;
-  /** Se sabe qué condición de venta llevaba, o que no llevaba. Si no, `input` no la trae y vale la de la config. */
-  readonly saleConditionKnown: boolean;
 }
 
 /**
@@ -161,7 +186,7 @@ export function issuedPdf(options: {
     receiverName: typed.receiverName ?? record?.receptorNombre,
     saleCondition: typed.saleCondition ?? record?.condicionVenta ?? (saleConditionKnown ? null : undefined),
   };
-  // A consumidor final sin identificar no le falta el nombre: el PDF dice "Consumidor Final".
+  // A consumidor final sin identificar no le faltan el nombre ni el domicilio: el PDF dice "Consumidor Final".
   const unidentified = documentTypeCode === CONSUMER_DOCUMENT_TYPE_CODE && documentNumber === 0;
 
   return {
@@ -170,9 +195,9 @@ export function issuedPdf(options: {
     missing: [
       ...(input.pdfDescription ? [] : (['descripcion'] as const)),
       ...(input.receiverName || unidentified ? [] : (['receptorNombre'] as const)),
-      ...(input.receiverAddress ? [] : (['receptorDomicilio'] as const)),
+      ...(input.receiverAddress || unidentified ? [] : (['receptorDomicilio'] as const)),
+      ...(saleConditionKnown ? [] : (['condicionVenta'] as const)),
     ],
     result: resultOfIssued(detail, config.cuit),
-    saleConditionKnown,
   };
 }

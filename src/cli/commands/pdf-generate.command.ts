@@ -2,15 +2,16 @@ import type { Command } from 'commander';
 
 import { AppError } from '../../lib/errors/app-error';
 import { parseZodInput } from '../../modules/billing/billing.zod-errors';
+import { describeUnreadSavedData } from '../../modules/local-data/local-save.presenter';
 import { assertIssuedPdfSupported, issuedPdf, issuedPdfInputSchema } from '../../modules/pdf/issued-pdf';
 import { describeIssuedPdf, formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
 import { serializePdfOutcome } from '../../modules/pdf/pdf.serialize';
-import { billingPdfVoucher, generatePdfs } from '../../modules/pdf/pdf-generation';
+import type { PdfOutcome } from '../../modules/pdf/pdf.types';
+import { type BillingPdfInput, billingPdfVoucher, generatePdfs } from '../../modules/pdf/pdf-generation';
 import { serializeVoucherKind } from '../../modules/vouchers/voucher-history.presenter';
-import { savedRecordOf } from '../../modules/vouchers/voucher-lookup';
+import { savedRecordOf, type SavedRecordRead } from '../../modules/vouchers/voucher-lookup';
 import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
 import { parseQueriedNumber, resolveQueryableVoucher } from '../../modules/vouchers/voucher-query';
-import { isLasting } from '../../modules/vouchers/voucher-record-saving';
 import { attentionNoticesPanel } from '../../ui';
 import { writeCommandOutput } from '../command-output';
 import { registerQueryOptions } from '../global-options';
@@ -20,9 +21,11 @@ import { serializeOrigin } from '../voucher-lookup-output';
 import {
   addPointOfSaleOptions,
   type ArcaOption,
+  type CommandLookup,
   lookupDetailForCommand,
   type PointOfSaleOptions,
   warnLocalLookup,
+  withLocalLookupNotices,
 } from '../voucher-query';
 
 import { defaultPdfStepDependencies, loadPdfExporter, withCancellationAsNo } from './billing.command.pdf';
@@ -33,6 +36,54 @@ interface PdfGenerateOptions extends ArcaOption, PointOfSaleOptions {
   readonly descripcion?: string;
   readonly receptorDomicilio?: string;
   readonly receptorNombre?: string;
+}
+
+/** El PDF de lo consultado, con sus avisos. Si no sale, lanza su error: es lo único que se pidió. */
+async function generateIssuedPdf({
+  detail,
+  local,
+  records,
+  typed,
+  waiting,
+}: Omit<CommandLookup, 'countryNames'> & { readonly typed: BillingPdfInput }): Promise<{
+  readonly notices: readonly string[];
+  readonly outcome: PdfOutcome;
+}> {
+  assertIssuedPdfSupported(detail);
+
+  const { arcaType } = detail.voucherKind;
+  const { cae, number } = detail.voucher;
+  const { readFailed, record }: SavedRecordRead = records
+    ? await savedRecordOf(records, { arcaType, cae, number, pointOfSale: detail.pointOfSale }, detail.local).finally(
+        () => waiting.stop(),
+      )
+    : {};
+  const issued = issuedPdf({ config: local.config, detail, record, typed });
+  const [outcome] = await generatePdfs({
+    config: issued.config,
+    loadExporter: () =>
+      loadPdfExporter(
+        issued.config,
+        isInteractiveTerminal() && !local.outputJson,
+        withCancellationAsNo(defaultPdfStepDependencies),
+      ),
+    vouchers: [billingPdfVoucher(issued.result, issued.input, issued.config)],
+  });
+
+  if (!outcome) {
+    throw new Error('La generación del PDF terminó sin resultado.');
+  }
+
+  if ('error' in outcome) {
+    const { code, message, suggestion } = outcome.error;
+
+    throw new AppError(message, { code, suggestion });
+  }
+
+  return {
+    notices: [...(readFailed ? [describeUnreadSavedData(readFailed)] : []), ...describeIssuedPdf(issued)],
+    outcome,
+  };
 }
 
 /**
@@ -74,46 +125,15 @@ export function registerPdfGenerateCommand(pdfCommand: Command): void {
     });
     const { detail, local, records, waiting } = await lookupDetailForCommand(self, options, { number, voucher });
 
-    assertIssuedPdfSupported(detail);
-
-    const { readFailed } = detail.local;
-    const record =
-      // Una base que no se pudo leer por algo que dura (tomada por otro ARCLI) no se vuelve a esperar.
-      records && !(readFailed && isLasting(readFailed))
-        ? await savedRecordOf(records, {
-            arcaType: voucher.voucherKind.arcaType,
-            cae: detail.voucher.cae,
-            number,
-            pointOfSale: detail.pointOfSale,
-          }).finally(() => waiting.stop())
-        : undefined;
-    const issued = issuedPdf({ config: local.config, detail, record, typed });
-    const [outcome] = await generatePdfs({
-      config: issued.config,
-      loadExporter: () =>
-        loadPdfExporter(
-          issued.config,
-          isInteractiveTerminal() && !local.outputJson,
-          withCancellationAsNo(defaultPdfStepDependencies),
-        ),
-      vouchers: [billingPdfVoucher(issued.result, issued.input, issued.config)],
-    });
-
-    if (!outcome) {
-      throw new Error('La generación del PDF terminó sin resultado.');
-    }
-
-    if ('error' in outcome) {
-      const { code, message, suggestion } = outcome.error;
-
-      throw new AppError(message, { code, suggestion });
-    }
-
-    const notices = describeIssuedPdf(issued);
+    const { notices, outcome } = await generateIssuedPdf({ detail, local, records, typed, waiting }).catch(
+      (error: unknown) => {
+        throw withLocalLookupNotices(error, local, detail);
+      },
+    );
 
     writeCommandOutput(local.outputJson, {
       json: () => ({
-        ...serializeVoucherKind(detail.voucherKind),
+        ...serializeVoucherKind(voucher.voucherKind),
         entorno: detail.environment,
         puntoVenta: detail.pointOfSale,
         numero: number,
