@@ -53,6 +53,20 @@ function describeFinding(finding: SentFinding, number: number): string {
     : `Consultamos el número ${number} en ARCA y lo que hay puede ser este comprobante, pero no lo pudimos confirmar: revisalo antes de emitirlo de nuevo.`;
 }
 
+/** Donde quedo en esta computadora, para la pantalla. Sin cola de pendientes, nada. */
+function describeQueued(
+  queued: false | string | undefined,
+  environment: WsfeUncertainTarget['environment'],
+): string | undefined {
+  if (queued === undefined) {
+    return undefined;
+  }
+
+  return queued === false
+    ? 'Además, no se pudo guardar entre los comprobantes pendientes de esta computadora: anotá su número.'
+    : `Quedó entre los comprobantes pendientes de esta computadora: los ves con \`arcli pendientes --${environment}\`.`;
+}
+
 /**
  * Fallo la llamada que emite en ARCA (red, timeout, ARCA) o no se pudo leer su respuesta. No se sabe si el comprobante
  * quedo autorizado: pudo emitirse y perderse la respuesta. Reintentar sin verificar puede duplicarlo.
@@ -78,7 +92,12 @@ export class EmissionUncertainError extends AppError {
   public readonly findingText?: string;
 
   public constructor(
-    options: { readonly cause: unknown; readonly finding?: SentFinding; readonly pendingId?: string } & SentVoucher,
+    options: {
+      readonly cause: unknown;
+      readonly finding?: SentFinding;
+      /** El id de su fila en la cola de pendientes; `false` si no se pudo guardar. */
+      readonly pendingId?: false | string;
+    } & SentVoucher,
   ) {
     const failure = describeEmissionFailure(options.cause);
     const reason = failure.message;
@@ -97,8 +116,9 @@ export class EmissionUncertainError extends AppError {
         entorno: options.environment,
         puntoVenta: options.pointOfSale,
         tipoArca: options.arcaType,
-        ...(options.pendingId === undefined ? {} : { pendiente: options.pendingId }),
+        ...(options.pendingId ? { pendiente: options.pendingId } : {}),
       } satisfies EmissionUncertainDetails,
+      screenNote: describeQueued(options.pendingId, options.environment),
       suggestion:
         'requestId' in options
           ? `Puede haberse emitido igual. Verificalo con \`${verifyCommand}\`: si figura, ya está emitido. Si reintentás, usá el mismo número y la misma solicitud (\`--numero ${options.voucherNumber} --id-solicitud ${options.requestId} --pv ${options.pointOfSale} --${options.environment}\`): si ya se había emitido, ARCA no lo autoriza dos veces.`

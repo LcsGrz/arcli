@@ -85,6 +85,8 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'pdf-desinstalar': { en: ['pdf desinstalar'] },
   'pdf-estado': { en: ['pdf', 'pdf estado'] },
   'pdf-instalar': { en: ['pdf instalar'] },
+  'pendientes-descartar': { en: ['pendientes descartar'] },
+  'pendientes-listar': { en: ['pendientes'] },
   previsualizar: { en: withFlag([...WSFE, ...WSFEX], '--previsualizar') },
   'revisar-comprobantes': { en: withFlag([...WSFE, ...WSFEX], '--revisar') },
   'repetir-comprobante': {
@@ -93,6 +95,8 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
       'docs/architecture.md: repetir un comprobante está solo en el asistente, porque en la terminal alcanza con el historial',
   },
 };
+
+const ONLY_COMMANDS = 'docs/modo-interactivo.md: Los comprobantes pendientes se ven y se descartan solo con comandos';
 
 /** Ver, editar y eliminar se hacen desde la ficha del cliente que se busca. */
 const CLIENTS_SEARCH = ['Clientes > Buscar un cliente'];
@@ -150,6 +154,8 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'pdf-desinstalar': { en: ['Configuración > Plugin de PDF'] },
   'pdf-estado': { en: ['Configuración > Plugin de PDF'] },
   'pdf-instalar': { en: ['Configuración > Plugin de PDF'] },
+  'pendientes-descartar': { en: [], excepcion: ONLY_COMMANDS },
+  'pendientes-listar': { en: [], excepcion: ONLY_COMMANDS },
   previsualizar: { en: EMISSION_SCREENS },
   'repetir-comprobante': { en: ['Repetir un comprobante anterior'] },
   'revisar-comprobantes': {

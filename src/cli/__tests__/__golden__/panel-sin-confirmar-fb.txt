@@ -15,5 +15,8 @@ exit: 1
 ┃  con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con  │
 ┃  cualquier otro error todavía no se sabe: repetí la consulta, no la emisión.             │
 ┃                                                                                          │
+┃  Quedó entre los comprobantes pendientes de esta computadora: los ves con `arcli         │
+┃  pendientes --testing`.                                                                  │
+┃                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯
 

@@ -73,8 +73,7 @@ const listed = async (...args: readonly string[]) => listOf(await run('pendiente
 const numbers = async (...args: readonly string[]) => (await listed(...args)).pendientes.map(({ numero }) => numero);
 
 describe('arcli pendientes', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('sin ninguno lo dice, sale 0 y no crea la base', async () => {
+  it('sin ninguno lo dice, sale 0 y no crea la base', async () => {
     const result = await run('pendientes');
 
     expect(result.code).toBe(0);
@@ -84,8 +83,7 @@ describe('arcli pendientes', () => {
     expect(existsSync(join(location().dataDirectory, 'datos'))).toBe(false);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en texto: qué comprobante es, a quién, por cuánto, cuándo y qué pasó', async () => {
+  it('en texto: qué comprobante es, a quién, por cuánto, cuándo y qué pasó', async () => {
     const uncertain = await sent(invoice(), {
       agoMs: 4 * EXPIRED,
       contexto: { receptorNombre: 'Juana Prueba' },
@@ -115,8 +113,7 @@ describe('arcli pendientes', () => {
     }
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('no consulta a ARCA: anda sin conexión y sin el certificado', async () => {
+  it('no consulta a ARCA: anda sin conexión y sin el certificado', async () => {
     await sent(invoice());
     await sent(invoice(42), { agoMs: IN_FLIGHT, events: [] });
     arcaIsDown(['loginCms', 'FECompConsultar']);
@@ -127,8 +124,7 @@ describe('arcli pendientes', () => {
     expect(arca().requests).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('del más viejo al más nuevo, sin importar el número ni el estado', async () => {
+  it('del más viejo al más nuevo, sin importar el número ni el estado', async () => {
     await sent(invoice(43), { agoMs: 2 * EXPIRED });
     await sent(exportInvoice(7), { agoMs: 4 * EXPIRED });
     await neverSent(3 * EXPIRED);
@@ -137,8 +133,7 @@ describe('arcli pendientes', () => {
     expect(await numbers()).toEqual([7, null, 43, 41]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['más nuevo que el límite no figura', SENDING_EXPIRES_MS - 1000, []],
     ['más viejo figura como sin confirmar', SENDING_EXPIRES_MS + 1000, [{ estado: 'sin-confirmar', numero: 41 }]],
   ])('uno que se está enviando: %s', async (_name, agoMs, expected) => {
@@ -150,16 +145,14 @@ describe('arcli pendientes', () => {
     expect(pendientes).toMatchObject(expected);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('los emitidos y los descartados no figuran', async () => {
+  it('los emitidos y los descartados no figuran', async () => {
     await sent(invoice(41), { events: [{ cae: CAE, fuente: 'respuesta', hecho: 'emitido', numero: 41 }] });
     await sent(invoice(42), { events: [NO_ANSWER, { hecho: 'numero-libre' }, { hecho: 'descartado' }] });
 
     expect(await listed()).toEqual({ avisos: [], entorno: 'testing', pendientes: [] });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('los del otro entorno no se mezclan, y una línea dice que hay', async () => {
+  it('los del otro entorno no se mezclan, y una línea dice que hay', async () => {
     await sent(invoice(41));
     await sent(invoice(42), { agoMs: 2 * EXPIRED, environment: 'produccion' });
     await sent(invoice(43), { environment: 'produccion' });
@@ -176,16 +169,14 @@ describe('arcli pendientes', () => {
     expect(text).toContain('arcli pendientes --produccion');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('sin ninguno en este entorno, la línea del otro sale igual; sin ninguno en el otro, no sale', async () => {
+  it('sin ninguno en este entorno, la línea del otro sale igual; sin ninguno en el otro, no sale', async () => {
     await sent(invoice(42), { environment: 'produccion' });
 
     expect(seen(await run('pendientes'))).toContain('arcli pendientes --produccion');
     expect(seen(await run('pendientes', '--produccion'))).not.toContain('arcli pendientes --testing');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con --json, los del otro entorno van en `avisos`', async () => {
+  it('con --json, los del otro entorno van en `avisos`', async () => {
     await sent(invoice(42), { environment: 'produccion' });
 
     const { avisos } = await listed();
@@ -196,8 +187,7 @@ describe('arcli pendientes', () => {
 });
 
 describe('el --json, byte a byte', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('pendientes: cada estado, con todas las claves', async () => {
+  it('pendientes: cada estado, con todas las claves', async () => {
     const pendings = [
       await sent(invoice(), { agoMs: 4 * EXPIRED }),
       await sent(exportInvoice(), { agoMs: 3 * EXPIRED, events: [NO_ANSWER, HALF_MATCH] }),
@@ -219,8 +209,7 @@ describe('el --json, byte a byte', () => {
     ).toMatchFileSnapshot('../../__tests__/__golden__/pendientes.txt');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('descartar: uno de cada resultado, con todas las claves', async () => {
+  it('descartar: uno de cada resultado, con todas las claves', async () => {
     const free = await sent(invoice(41));
     const recent = await sent(invoice(42), { agoMs: IN_FLIGHT });
     const issued = await sent(invoice(43), {
@@ -270,8 +259,7 @@ describe('al abrirlo se vacían los cerrados viejos', () => {
       events: [{ cae: CAE, fuente: 'respuesta', hecho: 'emitido', numero: number }],
     });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['la lista', ['pendientes']],
     ['descartar', ['pendientes', 'descartar', 'no-es-un-id', '--confirmar']],
   ])('%s: los que pasaron el plazo, y los otros no', async (_name, args) => {
@@ -293,8 +281,7 @@ describe('al abrirlo se vacían los cerrados viejos', () => {
     expect(rowOf(recent.id).entrada).not.toBeNull();
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si falla, lista y descarta igual', async () => {
+  it('si falla, lista y descarta igual', async () => {
     const { id } = await sent(invoice());
 
     data.failsToEmpty = true;
@@ -310,8 +297,7 @@ describe('al abrirlo se vacían los cerrados viejos', () => {
 });
 
 describe('arcli datos', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('muestra pendientes.db de cada entorno, con cuántos siguen pendientes', async () => {
+  it('muestra pendientes.db de cada entorno, con cuántos siguen pendientes', async () => {
     await sent(invoice(41));
     await sent(invoice(42), { events: [{ cae: CAE, fuente: 'respuesta', hecho: 'emitido', numero: 42 }] });
     await sent(invoice(43), { environment: 'produccion' });
@@ -332,8 +318,7 @@ describe('arcli datos', () => {
     expect(seen(await run('datos'))).toMatch(/pendientes/i);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('la muestra solo donde existe', async () => {
+  it('la muestra solo donde existe', async () => {
     await sent(invoice(), { environment: 'produccion' });
 
     const { bases } = JSON.parse((await run('datos', '--json')).stdout) as {
@@ -346,8 +331,7 @@ describe('arcli datos', () => {
 });
 
 describe('la ayuda y el autocompletado', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('pendientes y descartar, con sus flags', async () => {
+  it('pendientes y descartar, con sus flags', async () => {
     const list = seen(await run('pendientes', '--ayuda'));
     const discarding = seen(await run('pendientes', 'descartar', '--ayuda'));
 
@@ -359,8 +343,7 @@ describe('la ayuda y el autocompletado', () => {
     expect(discarding).toMatch(/consulta/i);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('__completar los ofrece', async () => {
+  it('__completar los ofrece', async () => {
     expect((await run('__completar', '--', 'pend')).stdout.split('\n')).toContain('pendientes');
     expect((await run('__completar', '--', 'pendientes', 'desc')).stdout.split('\n')).toContain('descartar');
   });

@@ -12,7 +12,7 @@
 export { listClientBackups, listVoucherBackups, restoreClientBackup, restoreVoucherBackup } from './backups';
 /** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-data.ts. */
 export type { ClientBackupsOptions } from './backups';
-export { describeClientDatabase, describeVoucherDatabase } from './database-description';
+export { describeClientDatabase, describePendingDatabase, describeVoucherDatabase } from './database-description';
 /** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-data.ts. */
 export type { DescribeVoucherDatabaseOptions } from './database-description';
 export { openSqliteClientStore } from './sqlite-client-store';

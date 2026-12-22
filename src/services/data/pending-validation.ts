@@ -69,7 +69,8 @@ const eventSchema = z.discriminatedUnion('hecho', [
   z.strictObject({ hallazgo, hecho: z.literal('numero-de-otro') }),
   z.strictObject({ hallazgo, hecho: z.literal('dudoso') }),
   z.strictObject({ hecho: z.literal('es-otra-venta') }),
-  z.strictObject({ hecho: z.literal('descartado') }),
+  // `visto` no se guarda: solo se compara.
+  z.strictObject({ hecho: z.literal('descartado'), visto: z.record(z.string(), z.unknown()).optional() }),
 ]);
 
 export function validateNewPending(pending: NewPending): void {

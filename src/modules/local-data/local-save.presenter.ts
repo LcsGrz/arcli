@@ -136,7 +136,7 @@ function failureText(reason: LocalSaveFailureReason, subjects: readonly LocalSav
 }
 
 /** Lo de `failureText` con el CUIT inválido ya sabido. */
-function reasonText(reason: LocalSaveFailureReason, cuit: string | undefined): string {
+export function reasonText(reason: LocalSaveFailureReason, cuit?: string): string {
   return reason === 'invalid-cuit'
     ? `el CUIT de la configuración${cuit ? ` (${cuit})` : ''} no es válido. Corregilo con \`arcli config establecer cuit <CUIT>\``
     : FAILURE_TEXTS[reason];
@@ -300,9 +300,7 @@ function pendingNotices({ cae, pending }: LocalSaveSubject): string[] {
   }
 
   return pending?.before
-    ? [
-        `No se pudo guardar en esta computadora antes de enviar a ARCA: ${reasonText(pending.before, undefined)}. Se emitió igual.`,
-      ]
+    ? [`No se pudo guardar en esta computadora antes de enviar a ARCA: ${reasonText(pending.before)}. Se emitió igual.`]
     : [];
 }
 

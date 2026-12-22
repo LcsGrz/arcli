@@ -549,6 +549,20 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
     });
   });
 
+  it('busca por el principio del id, también entre los cerrados, y `%` y `_` no son comodines', async () => {
+    const { apply, store, verified } = setup();
+    const open = await verified();
+    const closed = await verified();
+
+    await apply(closed, { hecho: 'descartado' });
+
+    await expect(store.findByStart(closed.id)).resolves.toMatchObject([{ estado: 'descartado', id: closed.id }]);
+    await expect(store.findByStart(open.id.slice(0, 13))).resolves.toMatchObject([{ id: open.id }]);
+    await expect(store.findByStart('')).resolves.toHaveLength(2);
+    await expect(store.findByStart('%')).resolves.toEqual([]);
+    await expect(store.findByStart('_')).resolves.toEqual([]);
+  });
+
   describe('descartar solo lo que vio la persona', () => {
     /** Lo que se le mostró, y otro ARCLI que lo cambia después sin tomarlo: sigue en el mismo intento. */
     const seenBy = (pending: StoredPending): PendingEvent =>
@@ -557,8 +571,18 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
         visto: { estado: pending.estado, hallazgo: pending.hallazgo, motivo: pending.motivo },
       }) as PendingEvent;
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('otro vio que puede estar emitido: no se descarta', async () => {
+    it('sin cambios se descarta, también si otro volvió a ver el número libre', async () => {
+      const { advance, apply, store, verified } = setup();
+      const seen = await verified();
+
+      advance(MINUTE);
+      await apply(seen, EVENTS['numero-libre']);
+
+      await expect(store.record(seen, seenBy(seen))).resolves.toMatchObject({ kind: 'done' });
+      await expect(store.find(seen.id)).resolves.toMatchObject({ estado: 'descartado', motivo: 'persona' });
+    });
+
+    it('otro vio que puede estar emitido: no se descarta', async () => {
       const { apply, store, verified } = setup();
       const seen = await verified();
       const doubtful = await apply(seen, EVENTS.dudoso);
@@ -568,8 +592,7 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
       await expect(store.find(seen.id)).resolves.toEqual(doubtful);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('lo que hay en su número no es lo que se le mostró: no se descarta', async () => {
+    it('lo que hay en su número no es lo que se le mostró: no se descarta', async () => {
       const { apply, store, unconfirmed } = setup();
       const doubtful = await apply(await unconfirmed(), EVENTS.dudoso);
       const other = { ...doubtful, hallazgo: { ...doubtful.hallazgo!, totalCentavos: 1 } };

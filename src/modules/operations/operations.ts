@@ -44,6 +44,8 @@ export const OPERATIONS = [
   'datos-ver',
   'datos-copias',
   'datos-restaurar',
+  'pendientes-listar',
+  'pendientes-descartar',
   'clientes-listar',
   'clientes-ver',
   'clientes-agregar',

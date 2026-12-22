@@ -5,7 +5,7 @@ import { formatEnvironmentLabel } from '../config/config.schemas';
 
 import { backupsCommandFor, restoreCommandFor } from './local-data-commands';
 import { LocalDataError, type LocalDataErrorReason } from './local-data-error';
-import type { LocalDatabaseRef } from './local-data-status';
+import type { AnyLocalDatabaseRef, LocalDatabaseRef } from './local-data-status';
 import { serializeLocalDataReason } from './local-save.presenter';
 import { LOCKED_RETRY_ADVICE } from './locked-advice';
 
@@ -31,21 +31,27 @@ interface FailureText {
 }
 
 /** De qué base son, en minúscula: `comprobantes de testing`, `clientes`. */
-export function databaseNoun(database: LocalDatabaseRef): string {
-  return database.base === 'clientes' ? 'clientes' : `comprobantes de ${formatEnvironmentLabel(database.environment)}`;
+export function databaseNoun(database: AnyLocalDatabaseRef): string {
+  return database.base === 'clientes'
+    ? 'clientes'
+    : `${database.base} de ${formatEnvironmentLabel(database.environment)}`;
 }
 
 /** La base que falló, con su nombre si se sabe cuál es: `la base de clientes`. */
-function baseOf(database: LocalDatabaseRef | undefined): string {
+function baseOf(database: AnyLocalDatabaseRef | undefined): string {
   return database === undefined ? 'la base' : `la base de ${databaseNoun(database)}`;
 }
 
 /** De quién no es una base o una copia que no corresponde: clientes.db no tiene entorno. */
-function mismatchText(database: LocalDatabaseRef | undefined): string {
+function mismatchText(database: AnyLocalDatabaseRef | undefined): string {
   return database?.base === 'clientes'
     ? 'es de otro CUIT o no es una base de clientes'
-    : 'es de otro CUIT, de otro entorno o no es una base de comprobantes';
+    : `es de otro CUIT, de otro entorno o no es una base de ${database?.base ?? 'comprobantes'}`;
 }
+
+/** Una base de pendientes que no se puede leer: no tiene copias, y la próxima emisión empieza otra. */
+const LOST_PENDINGS_ADVICE =
+  'No tiene copias: la próxima vez que emitas se empieza una nueva, vacía. Antes de repetir uno que no se confirmó, revisalo en ARCA con `arcli ultimos`.';
 
 /**
  * Qué se dice de cada motivo. Al restaurar, `damaged`, `mismatch`, `newer-version` y `unavailable` son de la copia (la
@@ -55,19 +61,22 @@ function mismatchText(database: LocalDatabaseRef | undefined): string {
 function failureText(
   reason: LocalDataErrorReason,
   operation: LocalDataOperation,
-  database?: LocalDatabaseRef,
+  database?: AnyLocalDatabaseRef,
 ): FailureText {
   const restoring = operation === 'restore';
   // Con la base, dice cuál (LOCAL_DATA_ERROR de `arcli clientes` o de `consultar`: hay una por entorno y la de clientes).
   const base = upperFirst(baseOf(database));
   const subject = restoring ? 'La copia' : base;
   const outcome = restoring ? `: ${NOTHING_TOUCHED}` : '';
-  const listCommand = database === undefined ? '`arcli datos copias`' : backupsCommandFor(database);
+  const withBackups = database?.base === 'pendientes' ? undefined : database;
+  const listCommand = withBackups === undefined ? '`arcli datos copias`' : backupsCommandFor(withBackups);
   const otherCopy = `Elegí otra con ${listCommand}.`;
   const backToCopy =
-    database === undefined
-      ? `Mirá las copias con ${listCommand}.`
-      : `Volvé a la última copia con ${restoreCommandFor(database)}.`;
+    database?.base === 'pendientes'
+      ? LOST_PENDINGS_ADVICE
+      : withBackups === undefined
+        ? `Mirá las copias con ${listCommand}.`
+        : `Volvé a la última copia con ${restoreCommandFor(withBackups)}.`;
 
   switch (reason) {
     case 'damaged':
@@ -119,14 +128,14 @@ const PROBLEM_STATUS: Readonly<Record<LocalDataErrorReason, string>> = {
  */
 export function localDataProblemText(
   reason: LocalDataErrorReason,
-  database: LocalDatabaseRef,
+  database: AnyLocalDatabaseRef,
   hasBackup: boolean,
 ): {
   readonly notice: string;
   readonly status: string;
 } {
   const { message, suggestion } = failureText(reason, 'read', database);
-  const restorable = reason === 'damaged' || reason === 'mismatch';
+  const restorable = database.base !== 'pendientes' && (reason === 'damaged' || reason === 'mismatch');
   const advice = restorable && !hasBackup ? 'No hay copias para volver a una.' : suggestion;
 
   return { notice: advice === undefined ? message : `${message} ${advice}`, status: PROBLEM_STATUS[reason] };
@@ -139,7 +148,7 @@ export function localDataProblemText(
 function localDataAppError(
   error: LocalDataError,
   operation: LocalDataOperation,
-  database?: LocalDatabaseRef,
+  database?: AnyLocalDatabaseRef,
 ): AppError {
   const { message, suggestion } = failureText(error.reason, operation, database);
 
@@ -158,7 +167,7 @@ function localDataAppError(
 export function toLocalDataAppError(
   error: unknown,
   operation: LocalDataOperation,
-  database?: LocalDatabaseRef,
+  database?: AnyLocalDatabaseRef,
 ): unknown {
   return error instanceof LocalDataError ? localDataAppError(error, operation, database) : error;
 }

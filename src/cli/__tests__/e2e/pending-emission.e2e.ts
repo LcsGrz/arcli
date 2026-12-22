@@ -648,8 +648,7 @@ describe('arcli pendientes descartar, con otro ARCLI trabajando a la vez', () =>
       });
     });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(FAMILIES)(
+  it.each(FAMILIES)(
     '$name: mientras otro espera la respuesta de ARCA no se descarta, y la venta termina con su CAE',
     async (family) => {
       const ANSWERS_MS = 12_000;
@@ -686,8 +685,7 @@ describe('arcli pendientes descartar, con otro ARCLI trabajando a la vez', () =>
     },
   );
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si otro lo vuelve a mandar mientras se consulta, no se descarta', async () => {
+  it('si otro lo vuelve a mandar mientras se consulta, no se descarta', async () => {
     const pending = await oldUncertain();
     const asked = holdQueries(1, 2000);
     const discarding = startDiscard(pending.id);
@@ -700,8 +698,7 @@ describe('arcli pendientes descartar, con otro ARCLI trabajando a la vez', () =>
     expect(rows()).toMatchObject([{ estado: 'enviando', intento: 2 }]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('dos a la vez: lo descarta uno solo, y el otro lo dice', async () => {
+  it('dos a la vez: lo descarta uno solo, y el otro lo dice', async () => {
     const { id } = await oldUncertain();
     const asked = holdQueries(2, 2000);
     const both = [startDiscard(id), startDiscard(id)];
@@ -715,34 +712,30 @@ describe('arcli pendientes descartar, con otro ARCLI trabajando a la vez', () =>
     expect(rows()).toMatchObject([{ estado: 'descartado', motivo: 'persona' }]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails(
-    'está en ARCA y el proceso muere antes de guardar el comprobante: sigue en la cola y se recupera',
-    async () => {
-      const OTHER_CAE = '75123456789043';
+  it('está en ARCA y el proceso muere antes de guardar el comprobante: sigue en la cola y se recupera', async () => {
+    const OTHER_CAE = '75123456789043';
 
-      // Crea las bases.
-      expect((await start(FAMILIES[0].args).closed).code).toBe(0);
+    // Crea las bases.
+    expect((await start(FAMILIES[0].args).closed).code).toBe(0);
 
-      const { id } = await oldUncertain();
-      const request = billingRequest();
+    const { id } = await oldUncertain();
+    const request = billingRequest();
 
-      server.keep('FECAESolicitar', request.CbteDesde, { ...wsfeRow(request), CodAutorizacion: OTHER_CAE });
+    server.keep('FECAESolicitar', request.CbteDesde, { ...wsfeRow(request), CodAutorizacion: OTHER_CAE });
 
-      const release = await holdPendings(file('datos', CUIT, 'testing', 'comprobantes.db'));
-      const asked = holdQueries(1, 0);
-      const { child, closed } = startDiscard(id);
+    const release = await holdPendings(file('datos', CUIT, 'testing', 'comprobantes.db'));
+    const asked = holdQueries(1, 0);
+    const { child, closed } = startDiscard(id);
 
-      await Promise.race([asked, closed]);
-      // Ya contestó la consulta: espera `comprobantes.db`.
-      await pause(2000);
-      child.kill('SIGKILL');
-      await closed;
-      await release();
+    await Promise.race([asked, closed]);
+    // Ya contestó la consulta: espera `comprobantes.db`.
+    await pause(2000);
+    child.kill('SIGKILL');
+    await closed;
+    await release();
 
-      expect(rows()[1]).toMatchObject({ cae: null, estado: 'sin-confirmar', id });
-      expect(await resultOf(startDiscard(id))).toMatchObject({ cae: OTHER_CAE, code: 0, resultado: 'ya-emitido' });
-      expect(rows()[1]).toMatchObject({ cae: OTHER_CAE, estado: 'emitido' });
-    },
-  );
+    expect(rows()[1]).toMatchObject({ cae: null, estado: 'sin-confirmar', id });
+    expect(await resultOf(startDiscard(id))).toMatchObject({ cae: OTHER_CAE, code: 0, resultado: 'ya-emitido' });
+    expect(rows()[1]).toMatchObject({ cae: OTHER_CAE, estado: 'emitido' });
+  });
 });

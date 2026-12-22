@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 
 import type {
+  AnyLocalDatabaseRef,
   LocalDataBackupView,
   LocalDatabaseDescription,
   LocalDatabaseRef,
@@ -11,13 +12,13 @@ import type {
 /** Un `LocalDataPort` en memoria: lo que describe y lista cada base, y lo que se le pidió restaurar. */
 export interface FakeLocalDataPort extends LocalDataPort {
   readonly calls: {
-    readonly describe: Array<{ readonly database: LocalDatabaseRef; readonly since?: string }>;
+    readonly describe: Array<{ readonly database: AnyLocalDatabaseRef; readonly since?: string }>;
     readonly restore: Array<{ readonly backup: string; readonly database: LocalDatabaseRef }>;
   };
 }
 
-const keyOf = (database: LocalDatabaseRef): string =>
-  database.base === 'clientes' ? 'clientes' : `comprobantes-${database.environment}`;
+const keyOf = (database: AnyLocalDatabaseRef): string =>
+  database.base === 'clientes' ? 'clientes' : `${database.base}-${database.environment}`;
 
 export const FOLDER = join('/', 'Users', 'ana-ficticia', 'arcli', 'datos', '20111111112');
 

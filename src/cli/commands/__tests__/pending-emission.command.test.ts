@@ -732,8 +732,7 @@ describe('sin confirmar, en texto: dónde quedó', () => {
   ] as const;
   const COMMAND = /arcli pendientes\b/;
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(EMISSIONS)('%s: el error menciona `arcli pendientes`, y el --json sigue igual', async (_name, run) => {
+  it.each(EMISSIONS)('%s: el error menciona `arcli pendientes`, y el --json sigue igual', async (_name, run) => {
     const text = await run({ arca: ['incierta'] });
 
     expect(plain(text.stderr)).toMatch(COMMAND);
@@ -743,8 +742,7 @@ describe('sin confirmar, en texto: dónde quedó', () => {
     expect((await run({ arca: ['incierta'], json: true })).stderr).not.toMatch(COMMAND);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(EMISSIONS)(
+  it.each(EMISSIONS)(
     '%s: si tampoco se pudo guardar en la cola, lo dice y no manda a buscarlo ahí',
     async (_name, run) => {
       data.pending = ({ clock }) =>
@@ -767,8 +765,7 @@ describe('sin confirmar, en texto: dónde quedó', () => {
     },
   );
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si se pudo guardar recién después del corte, queda en la cola y el error la menciona', async () => {
+  it('si se pudo guardar recién después del corte, queda en la cola y el error la menciona', async () => {
     const { openSqlitePendingStore } =
       await vi.importActual<typeof import('../../../services/data')>('../../../services/data');
     let attempts = 0;

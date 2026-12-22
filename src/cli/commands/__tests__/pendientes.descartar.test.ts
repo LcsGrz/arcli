@@ -80,8 +80,7 @@ const SERVICES = [
 const descartar = (...args: readonly string[]) => run('pendientes', 'descartar', ...args);
 
 describe('cada familia', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(FAMILIES)(
+  it.each(FAMILIES)(
     '$name: el que está en ARCA queda emitido, el que no está se descarta y el del número de otro también',
     async ({ request }) => {
       const issued = await sent(request(41));
@@ -131,8 +130,7 @@ describe('cada familia', () => {
 });
 
 describe('está en ARCA y es el nuestro: nunca se descarta', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('%s: en una terminal lo dice con su CAE, sin preguntar', async (_name, request) => {
+  it.each(SERVICES)('%s: en una terminal lo dice con su CAE, sin preguntar', async (_name, request) => {
     const { id } = await sent(request());
 
     inArca(request());
@@ -147,8 +145,7 @@ describe('está en ARCA y es el nuestro: nunca se descarta', () => {
     expect(seen(result)).toContain(CAE);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['ya se había visto su número libre', { events: [NO_ANSWER, FREE_SEEN] }],
     ['estaba a revisar por dudoso', { events: [NO_ANSWER, HALF_MATCH] }],
     ['el proceso murió esperando la respuesta', { events: [] }],
@@ -166,8 +163,7 @@ describe('está en ARCA y es el nuestro: nunca se descarta', () => {
     expect(await savedVoucher()).toMatchObject({ cae: CAE, numero: 41 });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('ARCA lo había rechazado en un reintento, pero salió el envío anterior', async () => {
+  it('ARCA lo había rechazado en un reintento, pero salió el envío anterior', async () => {
     const first = await sent(invoice(), { agoMs: 3 * EXPIRED, events: [NO_ANSWER, FREE_SEEN] });
     const again = await resend(first, 2 * EXPIRED);
 
@@ -178,37 +174,32 @@ describe('está en ARCA y es el nuestro: nunca se descarta', () => {
     expect(stateOf(first.id)).toBe('emitido');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails(
-    'el comprobante se guarda con lo que ARCA no tiene: la descripción, el nombre, el cliente y el lote',
-    async () => {
-      const { id } = await sent(invoice(), {
-        contexto: {
-          clienteId: 'cliente-1',
-          condicionVenta: 'Contado',
-          descripcion: 'Clases de noviembre',
-          receptorDomicilio: 'Calle Ficticia 123',
-          receptorNombre: 'Juana Prueba',
-        },
-        lote: { id: 'lote-1', orden: 1 },
-      });
-
-      inArca(invoice());
-      await discard(id);
-
-      expect(await savedVoucher()).toMatchObject({
+  it('el comprobante se guarda con lo que ARCA no tiene: la descripción, el nombre, el cliente y el lote', async () => {
+    const { id } = await sent(invoice(), {
+      contexto: {
         clienteId: 'cliente-1',
         condicionVenta: 'Contado',
         descripcion: 'Clases de noviembre',
-        loteId: 'lote-1',
         receptorDomicilio: 'Calle Ficticia 123',
         receptorNombre: 'Juana Prueba',
-      });
-    },
-  );
+      },
+      lote: { id: 'lote-1', orden: 1 },
+    });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('a un consumidor final sin identificar avisa que puede ser una venta igual de otro programa', async () => {
+    inArca(invoice());
+    await discard(id);
+
+    expect(await savedVoucher()).toMatchObject({
+      clienteId: 'cliente-1',
+      condicionVenta: 'Contado',
+      descripcion: 'Clases de noviembre',
+      loteId: 'lote-1',
+      receptorDomicilio: 'Calle Ficticia 123',
+      receptorNombre: 'Juana Prueba',
+    });
+  });
+
+  it('a un consumidor final sin identificar avisa que puede ser una venta igual de otro programa', async () => {
     const request = invoice(41, { DocNro: 0, DocTipo: 99 });
     const { id } = await sent(request);
 
@@ -220,8 +211,7 @@ describe('está en ARCA y es el nuestro: nunca se descarta', () => {
     expect(json.avisos).toEqual([expect.stringMatching(/venta igual de otro programa/)]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(['disk-full', 'locked'] as const)(
+  it.each(['disk-full', 'locked'] as const)(
     'sin poder guardarlo en comprobantes.db (%s) da el CAE y lo avisa',
     async (reason) => {
       const { id } = await sent(invoice());
@@ -243,8 +233,7 @@ describe('está en ARCA y es el nuestro: nunca se descarta', () => {
 });
 
 describe('su número está libre', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(SERVICES)('%s: pregunta, con el "no" marcado, y lo descarta', async (_name, request) => {
+  it.each(SERVICES)('%s: pregunta, con el "no" marcado, y lo descarta', async (_name, request) => {
     const { id } = await sent(request());
     let whenAsked = '';
 
@@ -262,8 +251,7 @@ describe('su número está libre', () => {
     expect(seen(result)).toMatch(/descart/i);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['No', false],
     ['Ctrl+C', Object.assign(new Error('User force closed the prompt'), { name: 'ExitPromptError' })],
   ])('con %s sigue pendiente y el exit code lo dice', async (_name, answer) => {
@@ -275,8 +263,7 @@ describe('su número está libre', () => {
     expect(stateOf(id)).toBe('sin-confirmar');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno que ARCA rechazó en un reintento también se descarta', async () => {
+  it('uno que ARCA rechazó en un reintento también se descarta', async () => {
     const first = await sent(invoice(), { agoMs: 3 * EXPIRED, events: [NO_ANSWER, FREE_SEEN] });
 
     await mustRecord(queue(2 * EXPIRED), await resend(first, 2 * EXPIRED), REJECTED);
@@ -289,8 +276,7 @@ describe('su número está libre', () => {
 describe('todavía puede estar viajando a ARCA: no se descarta', () => {
   const left = (SENDING_EXPIRES_MS - IN_FLIGHT) / MINUTE;
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(
+  it.each(
     SERVICES.flatMap(([name, request]) => [
       [name, 'enviando', request, []] as const,
       [name, 'sin confirmar', request, [NO_ANSWER]] as const,
@@ -310,8 +296,7 @@ describe('todavía puede estar viajando a ARCA: no se descarta', () => {
     expect(stateOf(id)).toBe(before);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('--confirmar no lo saltea', async () => {
+  it('--confirmar no lo saltea', async () => {
     const { id } = await sent(invoice(), { agoMs: IN_FLIGHT });
     const { code, json, stderr } = await discard(id);
 
@@ -332,8 +317,7 @@ describe('todavía puede estar viajando a ARCA: no se descarta', () => {
     expect(stateOf(id)).toBe('sin-confirmar');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['un segundo antes del límite, no', SENDING_EXPIRES_MS - 1000, 'sin-descartar'],
     ['un segundo después, sí', SENDING_EXPIRES_MS + 1000, 'descartado'],
   ])('%s', async (_name, agoMs, resultado) => {
@@ -342,8 +326,7 @@ describe('todavía puede estar viajando a ARCA: no se descarta', () => {
     expect((await discard(id)).json.resultados).toMatchObject([{ resultado }]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['otro', { ImpTotal: 99_999 }],
     ['uno dudoso', { CbteFch: '20261117' }],
   ])('si se está enviando y su número lo tiene %s, tampoco: lo dice quien lo mandó', async (_name, changes) => {
@@ -360,8 +343,7 @@ describe('todavía puede estar viajando a ARCA: no se descarta', () => {
     expect(stateOf(id)).toBe('enviando');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('cuenta desde el último envío, no desde el primero', async () => {
+  it('cuenta desde el último envío, no desde el primero', async () => {
     const first = await sent(invoice(), { agoMs: 10 * EXPIRED, events: [NO_ANSWER, FREE_SEEN] });
 
     await mustRecord(queue(IN_FLIGHT), await resend(first, IN_FLIGHT), NO_ANSWER);
@@ -370,8 +352,7 @@ describe('todavía puede estar viajando a ARCA: no se descarta', () => {
     expect(stateOf(first.id)).toBe('sin-confirmar');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('cuenta hasta que se consultó, no hasta que ARCA contestó', async () => {
+  it('cuenta hasta que se consultó, no hasta que ARCA contestó', async () => {
     const { id } = await sent(invoice(), { agoMs: SENDING_EXPIRES_MS - 1000 });
 
     // Lo que ARCA vio libre fue antes del límite, aunque la respuesta llegue después.
@@ -387,8 +368,7 @@ describe('todavía puede estar viajando a ARCA: no se descarta', () => {
     expect(stateOf(id)).toBe('sin-confirmar');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un rechazo no alcanza: antes de ese envío pudo haber otro, y se espera igual', async () => {
+  it('un rechazo no alcanza: antes de ese envío pudo haber otro, y se espera igual', async () => {
     const first = await sent(invoice(), { agoMs: MAX_SENDING_DELAY_MS * 2, events: [NO_ANSWER, FREE_SEEN] });
 
     await mustRecord(queue(MINUTE), await resend(first, MINUTE), REJECTED);
@@ -406,8 +386,7 @@ describe('su número lo ocupa otro, o es dudoso: muestra qué hay y pregunta', (
     ['fe, otra fecha', exportInvoice, { Fecha_cbte: '20261117' }, /17\/11\/2026/],
   ] as const;
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(OTHER)('%s: con "sí" se descarta', async (_name, request, changes, shown) => {
+  it.each(OTHER)('%s: con "sí" se descarta', async (_name, request, changes, shown) => {
     const { id } = await sent(request());
 
     inArca(request(), changes);
@@ -422,8 +401,7 @@ describe('su número lo ocupa otro, o es dudoso: muestra qué hay y pregunta', (
     expect(await savedVoucher()).toBeUndefined();
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(OTHER)('%s: con "no" sigue en la cola', async (_name, request, changes) => {
+  it.each(OTHER)('%s: con "no" sigue en la cola', async (_name, request, changes) => {
     const { id } = await sent(request());
 
     inArca(request(), changes);
@@ -439,24 +417,19 @@ describe('su número lo ocupa otro, o es dudoso: muestra qué hay y pregunta', (
     ['coincide, pero sin CAE', { CodAutorizacion: '' }],
   ] as const;
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(DOUBTFUL)(
-    'con --confirmar, uno que recién ahora es dudoso no se descarta: %s',
-    async (_name, changes) => {
-      const { id } = await sent(invoice());
+  it.each(DOUBTFUL)('con --confirmar, uno que recién ahora es dudoso no se descarta: %s', async (_name, changes) => {
+    const { id } = await sent(invoice());
 
-      inArca(invoice(), changes);
+    inArca(invoice(), changes);
 
-      const { code, json } = await discard(id);
+    const { code, json } = await discard(id);
 
-      expect(json.resultados).toMatchObject([{ motivo: 'dudoso', resultado: 'sin-descartar' }]);
-      expect(code).toBe(1);
-      expect(stateOf(id)).toBe('a-revisar (dudoso)');
-    },
-  );
+    expect(json.resultados).toMatchObject([{ motivo: 'dudoso', resultado: 'sin-descartar' }]);
+    expect(code).toBe(1);
+    expect(stateOf(id)).toBe('a-revisar (dudoso)');
+  });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con --confirmar, uno que ya estaba a revisar por dudoso se descarta', async () => {
+  it('con --confirmar, uno que ya estaba a revisar por dudoso se descarta', async () => {
     const { id } = await sent(invoice(), { events: [NO_ANSWER, HALF_MATCH] });
 
     inArca(invoice(), { CbteFch: '20261117' });
@@ -466,8 +439,7 @@ describe('su número lo ocupa otro, o es dudoso: muestra qué hay y pregunta', (
     expect(stateOf(id)).toBe('descartado (persona)');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('la misma venta cargada dos veces, y ARCA tiene una: esa queda emitida y la otra, a revisar', async () => {
+  it('la misma venta cargada dos veces, y ARCA tiene una: esa queda emitida y la otra, a revisar', async () => {
     const first = await sent(invoice(), { agoMs: 2 * EXPIRED });
     const second = await sent(invoice());
 
@@ -483,8 +455,7 @@ describe('su número lo ocupa otro, o es dudoso: muestra qué hay y pregunta', (
     expect([stateOf(first.id), stateOf(second.id)]).toEqual(['emitido', 'a-revisar (dudoso)']);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('otro pendiente se está mandando con el mismo número: no se sabe de cuál es, y se espera', async () => {
+  it('otro pendiente se está mandando con el mismo número: no se sabe de cuál es, y se espera', async () => {
     const { id } = await sent(invoice());
     const rival = await sent(invoice(), { agoMs: IN_FLIGHT, events: [] });
 
@@ -496,8 +467,7 @@ describe('su número lo ocupa otro, o es dudoso: muestra qué hay y pregunta', (
 });
 
 describe('ARCA no contesta: no se descarta', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['la consulta', undefined],
     ['el login', ['loginCms']],
   ])('%s, aunque antes se haya visto el número libre', async (_name, operations) => {
@@ -518,8 +488,7 @@ describe('ARCA no contesta: no se descarta', () => {
     ]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en una terminal no pregunta', async () => {
+  it('en una terminal no pregunta', async () => {
     const { id } = await sent(invoice());
 
     arcaIsDown();
@@ -535,8 +504,7 @@ describe('ARCA no contesta: no se descarta', () => {
 });
 
 describe('uno que nunca se mandó', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('no consulta a ARCA ni espera', async () => {
+  it('no consulta a ARCA ni espera', async () => {
     const { id } = await neverSent();
 
     arcaIsDown(['loginCms', 'FECompConsultar']);
@@ -546,8 +514,7 @@ describe('uno que nunca se mandó', () => {
     expect(stateOf(id)).toBe('descartado (persona)');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en una terminal pregunta igual', async () => {
+  it('en una terminal pregunta igual', async () => {
     const { id } = await neverSent();
 
     answering(false);
@@ -559,8 +526,7 @@ describe('uno que nunca se mandó', () => {
 });
 
 describe('otro ARCLI lo cambió con la pregunta abierta: no se descarta y se avisa', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each<[string, (id: string) => Promise<unknown>, string]>([
+  it.each<[string, (id: string) => Promise<unknown>, string]>([
     ['lo volvió a mandar', async (id) => await resend((await queue().find(id))!), 'enviando'],
     [
       'lo volvió a mandar y tampoco hubo respuesta',
@@ -598,8 +564,7 @@ describe('otro ARCLI lo cambió con la pregunta abierta: no se descarta y se avi
     expect(result.code).toBe(state === 'emitido' ? 0 : 1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno que nunca se había mandado, y otro ARCLI lo mandó', async () => {
+  it('uno que nunca se había mandado, y otro ARCLI lo mandó', async () => {
     const pending = await neverSent();
 
     answering(true, () => queue().take(pending, invoice(41, { PtoVta: 3 })));
@@ -610,8 +575,7 @@ describe('otro ARCLI lo cambió con la pregunta abierta: no se descarta y se avi
 });
 
 describe('sin terminal, o con --json, hace falta --confirmar', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['sin terminal', [], false],
     ['--json en una terminal', ['--json'], true],
   ])('%s: error de entrada, sin consultar ni tocar nada', async (_name, args, terminal) => {
@@ -635,8 +599,7 @@ describe('sin terminal, o con --json, hace falta --confirmar', () => {
     }
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('--confirmar en una terminal no pregunta', async () => {
+  it('--confirmar en una terminal no pregunta', async () => {
     const { id } = await sent(invoice());
 
     answering(false);
@@ -648,8 +611,7 @@ describe('sin terminal, o con --json, hace falta --confirmar', () => {
 });
 
 describe('los ids', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno que falla no frena a los demás', async () => {
+  it('uno que falla no frena a los demás', async () => {
     const recent = await sent(invoice(41), { agoMs: IN_FLIGHT });
     const free = await sent(invoice(42));
     const missing = '00000000-0000-4000-8000-000000000000';
@@ -669,8 +631,7 @@ describe('los ids', () => {
     expect(stateOf(free.id)).toBe('descartado (persona)');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('en texto nombra el que no existe', async () => {
+  it('en texto nombra el que no existe', async () => {
     await sent(invoice());
 
     const result = await descartar('no-es-un-id', '--confirmar');
@@ -680,8 +641,7 @@ describe('los ids', () => {
     expect(rows().map(({ estado }) => estado)).toEqual(['sin-confirmar']);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('repetido, entero o abreviado, se hace una vez y se avisa', async () => {
+  it('repetido, entero o abreviado, se hace una vez y se avisa', async () => {
     const { id } = await sent(invoice());
     const { code, json } = await discard(id, id.slice(0, 8), id);
 
@@ -691,15 +651,13 @@ describe('los ids', () => {
     expect(code).toBe(0);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('abreviado, el resultado trae el id entero', async () => {
+  it('abreviado, el resultado trae el id entero', async () => {
     const { id } = await sent(invoice());
 
     expect((await discard(id.slice(0, 8))).json.resultados).toMatchObject([{ id, resultado: 'descartado' }]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('abreviado y ambiguo no descarta ninguno', async () => {
+  it('abreviado y ambiguo no descarta ninguno', async () => {
     const byStart = new Map<string, string>();
     let ambiguous: string | undefined;
 
@@ -720,16 +678,14 @@ describe('los ids', () => {
   });
 
   // `descartar "$ID"` con la variable vacía: todos los ids empiezan con nada.
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([[''], [' '], ['%'], ['_']])('"%s" no es la abreviatura del único que hay', async (typed) => {
+  it.each([[''], [' '], ['%'], ['_']])('"%s" no es la abreviatura del único que hay', async (typed) => {
     const { id } = await sent(invoice());
 
     expect((await descartar(typed, '--confirmar')).code).toBe(1);
     expect(stateOf(id)).toBe('sin-confirmar');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno que ya se había descartado lo dice, sin consultar', async () => {
+  it('uno que ya se había descartado lo dice, sin consultar', async () => {
     const { id } = await sent(invoice(), { events: [NO_ANSWER, FREE_SEEN, { hecho: 'descartado' }] });
     const { code, json } = await discard(id);
 
@@ -738,8 +694,7 @@ describe('los ids', () => {
     expect(arca().requests).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('varios en una terminal: una pregunta por cada uno, y cada respuesta vale para el suyo', async () => {
+  it('varios en una terminal: una pregunta por cada uno, y cada respuesta vale para el suyo', async () => {
     const first = await sent(invoice(41));
     const second = await sent(invoice(42));
 
@@ -753,8 +708,7 @@ describe('los ids', () => {
     expect(result.code).toBe(1);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('Ctrl+C en una pregunta no sigue con los demás', async () => {
+  it('Ctrl+C en una pregunta no sigue con los demás', async () => {
     const first = await sent(invoice(41));
     const second = await sent(invoice(42));
 
@@ -765,8 +719,7 @@ describe('los ids', () => {
     expect([stateOf(first.id), stateOf(second.id)]).toEqual(['sin-confirmar', 'sin-confirmar']);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno que ya se había emitido lo dice con su CAE, sin consultar', async () => {
+  it('uno que ya se había emitido lo dice con su CAE, sin consultar', async () => {
     const { id } = await sent(invoice(), {
       events: [{ cae: CAE, fuente: 'respuesta', hecho: 'emitido', numero: 41 }],
     });
@@ -780,8 +733,7 @@ describe('los ids', () => {
 });
 
 describe('cada entorno, por su lado', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno de producción no se encuentra desde testing', async () => {
+  it('uno de producción no se encuentra desde testing', async () => {
     const { id } = await sent(invoice(), { environment: 'produccion' });
     const { json } = await discard(id);
 
@@ -789,8 +741,7 @@ describe('cada entorno, por su lado', () => {
     expect(stateOf(id, 'produccion')).toBe('sin-confirmar');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['fc', invoice, 'servicios1.afip.gov.ar'],
     ['fe', exportInvoice, 'servicios1.afip.gov.ar'],
   ] as const)('%s con --produccion: consulta en producción', async (_name, request, host) => {

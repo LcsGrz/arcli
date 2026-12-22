@@ -41,7 +41,7 @@ export interface PendingSaveReport {
   readonly closing?: LocalSaveFailureReason | 'other-cae' | 'other-sale';
 }
 
-type PendingLook = Extract<PendingEvent, { hecho: 'dudoso' | 'numero-de-otro' | 'numero-libre' }>;
+export type PendingLook = Extract<PendingEvent, { hecho: 'dudoso' | 'numero-de-otro' | 'numero-libre' }>;
 
 /** Un comprobante de la corrida, desde que tiene número. Sin `save`, lo demás no hace nada. */
 export interface PendingSending {
@@ -71,7 +71,8 @@ export interface PendingSending {
 }
 
 export interface PendingRecorder {
-  readonly track: () => PendingSending;
+  /** Con `existing`, uno que ya está guardado y se mandó antes: no hay que llamar a `save`. */
+  readonly track: (existing?: PendingRef) => PendingSending;
 }
 
 export interface PendingRecorderOptions {
@@ -110,9 +111,9 @@ export function createPendingRecorder(
     return reason;
   }
 
-  function track(): PendingSending {
+  function track(existing?: PendingRef): PendingSending {
     let build: (() => NewPending) | undefined;
-    let ref: PendingRef | undefined;
+    let ref = existing;
     let before: LocalSaveFailureReason | undefined;
     let startedAt = 0;
     /** Lo que se vio al consultar su número, si es el nuestro. */

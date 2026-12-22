@@ -19,6 +19,7 @@ import { registerMonotributoCommand } from './commands/monotributo.command';
 import { registerPadronCommand } from './commands/padron.command';
 import { registerParametersCommands } from './commands/parameters.command';
 import { registerPdfCommand } from './commands/pdf.command';
+import { registerPendingsCommand } from './commands/pending.command';
 import { registerStorybookCommand } from './commands/storybook.command';
 import { registerVatBookCommand } from './commands/vat-book.command';
 import { registerVoucherCheckCommand } from './commands/voucher-check.command';
@@ -59,6 +60,7 @@ export function createProgram(): Command {
   registerCompletionCommands(program);
   registerConfigCommand(program);
   registerLocalDataCommand(program);
+  registerPendingsCommand(program);
   registerDesktopShortcutCommand(program);
   registerExamplesCommand(program);
   registerExportShortcutCommand(program);

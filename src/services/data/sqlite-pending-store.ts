@@ -32,6 +32,7 @@ import {
   insertPending,
   readFullPendings,
   readOpenPendings,
+  readPendingsByStart,
   readRivals,
   updatePending,
 } from './pending-rows';
@@ -214,6 +215,13 @@ export function openSqlitePendingStore(options: SqlitePendingStoreOptions): Pend
       const pending = await read((connection) => findPending(connection, id));
 
       return pending && asRead(pending, options.clock.now());
+    },
+
+    async findByStart(start) {
+      const found = (await read((connection) => readPendingsByStart(connection, start))) ?? [];
+      const now = options.clock.now();
+
+      return found.map((pending) => asRead(pending, now));
     },
 
     async list() {

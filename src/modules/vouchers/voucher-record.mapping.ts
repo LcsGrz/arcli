@@ -74,7 +74,7 @@ export interface RecordFromBillingEmissionOptions extends RecordFromEmissionOpti
  * ARCA. Sin CAE (vista previa, rechazo) no se guarda; el observado con CAE sí.
  */
 export function recordFromBillingEmission(
-  result: BillingExecutionResult,
+  result: Pick<BillingExecutionResult, 'dryRun' | 'payload' | 'receiver' | 'response' | 'voucherNumber'>,
   options: RecordFromBillingEmissionOptions = {},
 ): VoucherRecord | undefined {
   const { payload, response } = result;
@@ -156,7 +156,7 @@ export function recordFromBillingEmission(
  * va en `extras` (voucher-record-export-extras.ts).
  */
 export function recordFromExportEmission(
-  result: ExportExecutionResult,
+  result: Pick<ExportExecutionResult, 'display' | 'dryRun' | 'payload' | 'response'>,
   options: RecordFromEmissionOptions = {},
 ): VoucherRecord | undefined {
   const { payload, response } = result;
