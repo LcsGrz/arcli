@@ -1,0 +1,15 @@
+$ arcli comprobantes --periodo 11/2026
+exit: 0
+--- stdout ---
+
++------------------------------------------------------------------------------+
+|                                                                              |
+|     No hay comprobantes guardados: 01/11/2026 a 30/11/2026, producción.      |
+|                                                                              |
++------------------------------------------------------------------------------+
+
+  Son los guardados en esta computadora: lo emitido por fuera de ARCLI no está
+                   hasta que lo traigas con `arcli ultimos`.
+
+
+--- stderr ---
