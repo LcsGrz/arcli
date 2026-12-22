@@ -150,6 +150,33 @@ describe('cada familia, por comando', () => {
   );
 });
 
+describe('los textos de la E: la fila tiene lo mismo que se manda', () => {
+  const texts = ['--receptor-nombre', 'Łódź O’Neill', '--receptor-domicilio', '5–7 “Main” St'];
+  const invoice = {
+    items: [{ cantidad: 1, descripcion: 'Children’s books', precioUnitario: 1500 }],
+    codigoMoneda: 'PES',
+    paisDestino: 212,
+    receptorDomicilio: '5–7 “Main” St',
+    receptorNombre: 'Łódź O’Neill',
+  };
+
+  it.each([
+    ['fe', () => [...FE.slice(4), ...texts]],
+    ['fe por --cargar', () => ['--cargar', writeInput(invoice)]],
+    ['nce', () => [...E_NOTE, ...texts]],
+    ['nde', () => [...E_NOTE, ...texts]],
+  ] as const)('%s', async (name, args) => {
+    const kind = EXPORT_VOUCHER_KINDS.find(({ shortcut }) => name.startsWith(shortcut));
+    const { onArcaCall, sendings } = watchSendings();
+    const { sent } = await runExport([...args(), '--emitir'], { json: true, kind, onArcaCall });
+
+    expect(sent).toMatchObject([{ Cliente: "Łódź O'Neill", Domicilio_cliente: '5-7 "Main" St' }]);
+    expect(sendings).toMatchObject([
+      [{ estado: 'enviando', receptor: "Łódź O'Neill", solicitud: JSON.parse(JSON.stringify(sent[0])) }],
+    ]);
+  });
+});
+
 describe('por --cargar', () => {
   it('uno solo de A, B y C: guarda lo que se cargó', async () => {
     const { onArcaCall, sendings } = watchSendings();
