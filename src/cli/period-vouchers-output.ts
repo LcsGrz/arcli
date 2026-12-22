@@ -41,7 +41,9 @@ import { displayPath, plural } from './output-texts';
 
 /** Siempre: sin esto, el total se lee como todo lo facturado. */
 const savedOnly = (assistant: boolean) =>
-  `Son los guardados en esta computadora: lo emitido por fuera de ARCLI no está hasta que lo traigas con ${assistant ? '"Mis comprobantes", en Consultas' : '`arcli ultimos`'}.`;
+  assistant
+    ? 'Son los guardados en esta computadora: puede faltar lo que hiciste por fuera de ARCLI.'
+    : 'Son los guardados en esta computadora. Para sumar lo que hiciste por fuera de ARCLI, bajalo de ARCA e importalo con `arcli comprobantes importar`.';
 
 /** Cuántos números que faltan se listan; el resto se cuenta. */
 const MAX_LISTED_MISSING = 10;

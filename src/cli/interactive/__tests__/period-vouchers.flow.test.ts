@@ -990,9 +990,9 @@ describe('la pantalla', () => {
     expect(text).toContain('Pueden faltar');
     expect(text).toContain('facturas A 103 a 104 del pv 3');
     expect(text).toContain('Se traen con "Traer de ARCA los que faltan"');
-    expect(text).not.toContain('arcli ultimos');
+    expect(text).not.toContain('arcli comprobantes importar');
     expect(text).not.toMatch(/arcli consultar fa 10/);
-    expect(await command('--periodo', '11/2026')).toContain('arcli ultimos');
+    expect(await command('--periodo', '11/2026')).toContain('arcli comprobantes importar');
   });
 
   it('el filtro de tipo se encuentra por el atajo y el JSON dice para qué es', async () => {

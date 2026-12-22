@@ -505,7 +505,7 @@ describe('arcli comprobantes: sin nada guardado', () => {
 
     expect(result.code).toBe(0);
     expect(seen(result)).toMatch(/guardad/i);
-    expect(seen(result)).toContain('arcli ultimos');
+    expect(seen(result)).toContain('arcli comprobantes importar');
   });
 
   it('--json: las listas vacías', async () => {
