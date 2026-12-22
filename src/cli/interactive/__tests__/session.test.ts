@@ -440,7 +440,7 @@ describe('previewAndEmit: cancelar y ARCA que falla en cada momento', () => {
     await expect(previewAndEmit(session, input)).rejects.toMatchObject({
       code: 'EMISSION_UNCERTAIN',
       details: { causa: 'hubo un error inesperado al emitir (Cannot read properties of undefined)' },
-      verifyCommand: 'arcli ultimos fc --pv 3 --testing',
+      verifyCommand: 'arcli consultar fc 1 --pv 3 --testing',
     });
     expect(session.createVoucher).toHaveBeenCalledTimes(1);
     expect(offerPdf).not.toHaveBeenCalled();
@@ -455,7 +455,7 @@ describe('previewAndEmit: cancelar y ARCA que falla en cada momento', () => {
     await expect(previewAndEmit(session, input)).rejects.toMatchObject({
       code: 'EMISSION_UNCERTAIN',
       details: { causa: 'ARCA contestó sin CAE, sin resultado y sin errores' },
-      verifyCommand: 'arcli ultimos fc --pv 3 --testing',
+      verifyCommand: 'arcli consultar fc 1 --pv 3 --testing',
     });
     expect(session.createVoucher).toHaveBeenCalledTimes(1);
     expect(offerPdf).not.toHaveBeenCalled();

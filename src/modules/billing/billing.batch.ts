@@ -152,6 +152,8 @@ function describeNextSteps(batch: {
   readonly emitted: number;
   readonly pending: readonly number[];
   readonly uncertainIndex?: number;
+  /** Como leer la verificacion (`verifyComparison`): en la E no hay. */
+  readonly uncertainComparison?: string;
 }): string {
   const emitted = 'Los procesados con CAE ya se emitieron: recordá no volver a cargarlos.';
 
@@ -159,6 +161,7 @@ function describeNextSteps(batch: {
     return [
       ...(batch.emitted > 0 ? [emitted] : []),
       `Verificá el #${batch.uncertainIndex} antes de reintentarlo.`,
+      ...(batch.uncertainComparison ? [batch.uncertainComparison] : []),
       ...(batch.pending.length > 0 ? ['Después reintentá únicamente los que quedaron sin procesar.'] : []),
     ].join(' ');
   }
@@ -227,6 +230,7 @@ export class BatchEmissionError extends AppError {
           emitted: stopped ? stopped.issued.length : options.emitted,
           pending,
           uncertainIndex: uncertain ? options.failedIndex : undefined,
+          uncertainComparison: uncertain?.verifyComparison,
         }),
       },
     );
