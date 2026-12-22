@@ -33,10 +33,10 @@ export function createStorybookHelp(): string {
     section(
       'Cómo se recorre',
       [
-        // Las flechas del tema, como en la línea de teclas de la vista: en ARCLI_ASCII, `<>` y `arriba/abajo`.
+        // Las flechas del tema, como en la línea de teclas de la vista: en ARCLI_ASCII, `<>`.
         `  - En una terminal, sin escena, se ve una por vez: ${uiSymbol('keysSide')} pasan de una a otra,`,
-        `    ${uiSymbol('keysMove')} recorren una alta, pgup/pgdn o espacio de a una pantalla,`,
-        '    inicio/fin van a las puntas y q o esc salen.',
+        '    y q o esc salen. Una más alta que la terminal sale entera: se recorre',
+        '    con la rueda o la barra de la terminal.',
         '  - Con `--completo`, o si la salida va a un archivo o un pipe, van todas seguidas.',
       ].join('\n'),
     ),

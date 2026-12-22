@@ -777,16 +777,16 @@ export async function reviewBatchPanels(
 
 /**
  * El resultado de un lote: un comprobante por vez, con sus avisos y problemas debajo, hasta que se cierra con Enter o
- * Esc. No deja nada en pantalla.
+ * Esc. No deja nada en pantalla. `onTallPage`: alguno salió más alto que la terminal.
  */
-export async function showBatchResultPanels(items: readonly BatchReviewItem[]): Promise<void> {
-  const config = { items, mode: 'result' } as const;
+export async function showBatchResultPanels(items: readonly BatchReviewItem[], onTallPage?: () => void): Promise<void> {
+  const config = { items, mode: 'result', onTallPage } as const;
 
   await openPrompt((signal) => (signal ? batchReviewPrompt(config, { signal }) : batchReviewPrompt(config)));
 }
 
 /**
- * Las escenas de `arcli storybook`, una por vez, con su nombre (`label`) en el paginador, hasta que se cierra con q,
+ * Las escenas de `arcli storybook`, una por vez, hasta que se cierra con q,
  * Esc o Enter. No deja nada en pantalla.
  */
 export async function showStorybookScenes(items: readonly BatchReviewItem[]): Promise<void> {

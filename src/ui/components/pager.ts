@@ -1,4 +1,3 @@
-import { uiSymbol } from '../primitives/symbols';
 import { colorize, visibleWidth } from '../primitives/text';
 
 import { moreHint } from './moreHint';
@@ -14,8 +13,8 @@ export interface PagerOptions {
    * sin color.
    */
   readonly marks: readonly string[];
-  /** Lo que dice dónde se está, en partes ("3 de 7", "6 se emiten"): van juntas con ` · ` y se parten entre una y otra. */
-  readonly position: readonly string[];
+  /** Un texto sobre las marcas ("6 se emiten"). Dónde se está no va acá: lo dicen la marca del actual y lo que se pagina. */
+  readonly caption?: string;
   /** El ancho en el que se dibuja: el de la terminal. */
   readonly width: number;
 }
@@ -25,24 +24,6 @@ function aligned(line: string, width: number, align: 'center' | 'left'): string 
   const room = width - visibleWidth(line);
 
   return align === 'center' && room > 1 ? `${' '.repeat(Math.floor(room / 2))}${line}` : line;
-}
-
-/** Las partes de la posición, juntas mientras entren; la que no entra baja entera, nunca partida al medio. */
-function positionLines(parts: readonly string[], width: number): string[] {
-  const separator = ` ${uiSymbol('separator')} `;
-  const lines: string[] = [];
-
-  for (const part of parts) {
-    const last = lines.at(-1);
-
-    if (last !== undefined && visibleWidth(`${last}${separator}${part}`) <= width) {
-      lines[lines.length - 1] = `${last}${separator}${part}`;
-    } else {
-      lines.push(part);
-    }
-  }
-
-  return lines;
 }
 
 /** Lo que queda afuera de un lado: `← 12` o `25 →` (`< 12` y `25 >` en ASCII), atenuado. */
@@ -67,10 +48,10 @@ function marksThatFit(marks: readonly string[], current: number, width: number):
 }
 
 /**
- * Un paginador de una lista que se ve de a uno: arriba, dónde se está ("3 de 7 · 6 se emiten"); debajo, una marca por
- * elemento, con el actual distinto. Si las marcas no entran a lo ancho, se ven las de alrededor del actual y a cada
+ * Un paginador de una lista que se ve de a uno: una marca por elemento, con el actual distinto, y
+ * arriba, si hace falta, un texto ("6 se emiten"). Si las marcas no entran a lo ancho, se ven las de alrededor del actual y a cada
  * costado cuántas quedan afuera (`← 12`, `25 →`, con `moreHint`, como el resto de ARCLI). Cada línea va centrada en
- * `width` (o a la izquierda), y ninguna pasa del ancho salvo una parte de la posición que sola ya no entra.
+ * `width` (o a la izquierda), y ninguna pasa del ancho salvo un texto que no entra.
  *
  * Va arriba de lo que se pagina: así queda en el mismo lugar aunque lo de abajo cambie de alto.
  */
@@ -85,5 +66,5 @@ export function pager(options: PagerOptions): string[] {
     ...(range.end < marks.length ? [hiddenMark('right', marks.length - range.end)] : []),
   ].join(' ');
 
-  return [...positionLines(options.position, width), strip].map((line) => aligned(line, width, align));
+  return [...(options.caption ? [options.caption] : []), strip].map((line) => aligned(line, width, align));
 }

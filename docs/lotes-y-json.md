@@ -80,7 +80,7 @@ Sale con `0` si ninguno tiene errores (los avisos no son errores) y con `1` si a
 Con un lote de más de un ítem en una terminal, y sin `--json`, `--emitir` ni `--previsualizar`, la vista previa muestra un comprobante por vez:
 
 ```text
-                     3 de 7 · 6 se emiten
+                         6 se emiten
                          ● ● ◉ ○ ● ● ●
 
 (el recuadro de la vista previa, "Factura C · 3 de 7")
@@ -88,7 +88,7 @@ Con un lote de más de un ítem en una terminal, y sin `--json`, `--emitir` ni `
 ←→ otro comprobante · espacio no emitir · ⏎ seguir · esc salir
 ```
 
-Arriba va el paginador: la posición (`3 de 7 · 6 se emiten`) y debajo una marca por comprobante, centrados sobre el recuadro (en el ancho de las cajas de ARCLI, o en el de la terminal si es más angosta), con dos líneas en blanco hasta el recuadro. Quedan siempre en el mismo lugar, aunque el recuadro de abajo cambie de alto. En una terminal angosta, la posición baja a otra línea entre una parte y otra, y si las marcas no entran se ven las de alrededor del actual, y a cada costado cuántas quedan afuera (`← 12`, `25 →`; `< 12` y `25 >` con `ARCLI_ASCII=1`).
+Arriba va el paginador: cuántos se emiten (`6 se emiten`) y debajo una marca por comprobante, centrados sobre el recuadro (en el ancho de las cajas de ARCLI, o en el de la terminal si es más angosta), con dos líneas en blanco hasta el recuadro. Quedan siempre en el mismo lugar, aunque el recuadro de abajo cambie de alto. Cuál estás viendo lo dice el título del recuadro (`· 3 de 7`). En una terminal angosta, si las marcas no entran se ven las de alrededor del actual, y a cada costado cuántas quedan afuera (`← 12`, `25 →`; `< 12` y `25 >` con `ARCLI_ASCII=1`).
 
 - `←` y `→` pasan de un comprobante a otro (no pasan del primero ni del último).
 - `espacio` saca el comprobante actual del lote o lo vuelve a sumar. El pie del recuadro dice `SE EMITIRÁ` o, si lo sacaste, `NO SE EMITIRÁ` (y se ve atenuado). Una vista previa suelta o con `--previsualizar` sigue diciendo `SIN EMITIR`.
@@ -103,7 +103,7 @@ Arriba va el paginador: la posición (`3 de 7 · 6 se emiten`) y debajo una marc
 
 - `⏎` (`enter`) sigue con los marcados: pregunta `¿Emitimos los 2 comprobantes en testing?` (con uno solo, por ese comprobante) y emite solo esos, en el orden del archivo. Sin ninguno marcado no sigue: dice `Marcá al menos uno para emitir.`
 - `esc` sale sin emitir nada, como `No` en `¿Emitimos?`; `Ctrl+C` corta igual que ahí.
-- Si el recuadro no entra en la terminal, `↑` y `↓` lo recorren de a una línea, `PgUp` y `PgDn` de a una pantalla, e `Inicio` y `Fin` van al principio y al final. En una terminal muy baja se dejan de ver las líneas en blanco y, si hace falta, la de teclas.
+- Si el recuadro no entra en la terminal, sale entero y se recorre con la rueda o la barra de la terminal, con el paginador repetido abajo, junto a las teclas. Cada vez que pasás de comprobante o lo sacás, lo que había queda completo en el historial de la terminal.
 - Al seguir, queda una línea con los elegidos, con rangos: `✔ Lote: se emiten 99 de 100: #1 a #49 y #51 a #100`. La vista se borra: el resultado vuelve a mostrar cada comprobante con sus avisos.
 - En testing, el banner sale una sola vez, arriba de la vista, no en cada recuadro.
 - En el asistente, **Cargar un archivo** abre la misma vista y además edita el comprobante que se ve con `e` ([detalle](modo-interactivo.md#cargar-un-archivo)).
@@ -140,7 +140,6 @@ Si en la terminal pasaste por la vista previa del lote, el resultado se recorre 
 RESULTADO DEL LOTE
 (el resumen, como arriba)
 
-                             2 de 5
                            ● ◉ ● ● ●
 
 (el recuadro del resultado, "Factura C · 2 de 5", con sus avisos y problemas debajo)
@@ -156,9 +155,9 @@ RESULTADO DEL LOTE
 | `◌`   | `o`             | Atenuado | Quedó sin emitir (en un lote mixto)   |
 | `○`   | `-`             | Atenuado | Se sacó del lote (solo en el resumen) |
 
-Con color, el paginador marca cada comprobante con un punto del color de cómo salió (`●` verde, amarillo o rojo; el actual, `◉` en negrita), y los íconos de la tabla van adelante de cada línea del resumen, también en su color. Sin color (`NO_COLOR`) o con `ARCLI_ASCII=1`, el paginador va con los íconos, que se distinguen solos: `✓ [✕] ✕ ! ✕`, con el actual entre corchetes y en negrita (`[✓]`, `[!]`, `[✕]`, `[◌]`; `[v]`, `[!]`, `[x]`, `[o]` con `ARCLI_ASCII=1`). Los que sacaste no se recorren: no se emitieron. La posición dice solo dónde estás (`2 de 5`).
+Con color, el paginador marca cada comprobante con un punto del color de cómo salió (`●` verde, amarillo o rojo; el actual, `◉` en negrita), y los íconos de la tabla van adelante de cada línea del resumen, también en su color. Sin color (`NO_COLOR`) o con `ARCLI_ASCII=1`, el paginador va con los íconos, que se distinguen solos: `✓ [✕] ✕ ! ✕`, con el actual entre corchetes y en negrita (`[✓]`, `[!]`, `[✕]`, `[◌]`; `[v]`, `[!]`, `[x]`, `[o]` con `ARCLI_ASCII=1`). Los que sacaste no se recorren: no se emitieron. Cuál estás viendo lo dice el título de su recuadro (`· 2 de 5`).
 
-`←` y `→` pasan de uno a otro, `↑` y `↓` recorren un recuadro alto y `⏎` (o `esc`) cierra la vista. Al cerrarla, los recuadros se borran y queda el resumen, con lo emitido. Sale todo seguido, el resumen y después cada comprobante con lo suyo debajo, si no pasaste por la vista previa del lote (sin terminal, con `--emitir`, con `"emitir": true` o con una config que emite sin preguntar) y si llegó `Ctrl+C` o `SIGTERM` mientras se emitía o se generaban los PDF, aunque no haya cortado nada (con el último en curso, por ejemplo): así no queda esperando una tecla. El banner de testing sale una sola vez por corrida: si ya salió arriba de la vista previa del lote, el resultado no lo repite. Un lote de un solo ítem sale como siempre, sin resumen; `--json` no cambia.
+`←` y `→` pasan de uno a otro y `⏎` (o `esc`) cierra la vista. Un recuadro más alto que la terminal sale entero y se recorre con la rueda o la barra de la terminal, como en la vista previa. Al cerrarla queda el resumen, con lo emitido: si algún recuadro fue más alto que la terminal, se vuelve a escribir, y lo recorrido sigue en el historial. Sale todo seguido, el resumen y después cada comprobante con lo suyo debajo, si no pasaste por la vista previa del lote (sin terminal, con `--emitir`, con `"emitir": true` o con una config que emite sin preguntar) y si llegó `Ctrl+C` o `SIGTERM` mientras se emitía o se generaban los PDF, aunque no haya cortado nada (con el último en curso, por ejemplo): así no queda esperando una tecla. El banner de testing sale una sola vez por corrida: si ya salió arriba de la vista previa del lote, el resultado no lo repite. Un lote de un solo ítem sale como siempre, sin resumen; `--json` no cambia.
 
 ### Lotes de ejemplo
 
