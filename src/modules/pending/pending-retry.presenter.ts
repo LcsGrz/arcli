@@ -2,6 +2,7 @@ import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { joinWithAnd } from '../../lib/text/join-with-and';
+import { upperFirst } from '../../lib/text/title-case';
 import { attentionPanel, batchOutcomeMark, noticePanel, sheetPanel } from '../../ui/components';
 import { bold, codeSpans, panelContentWidth, uiSymbol, wrapPlainText } from '../../ui/primitives';
 import { formatArcaMessages, formatMoneyLabel } from '../billing/billing.labels';
@@ -26,8 +27,10 @@ import type {
 import type { StoredPending } from './pending-store';
 import {
   causeText,
+  checkArcaText,
   discardCommand,
   findingText,
+  IN_ASSISTANT_PENDINGS,
   joinParts,
   listCommand,
   MAY_BE_THIS,
@@ -38,6 +41,7 @@ import {
   saleLine,
   shortId,
   shortLabel,
+  type Surface,
   unknownIdText,
   unsavedClientNotice,
   voucherLabel,
@@ -146,40 +150,55 @@ export const notAcceptedDateText = (accepted: AcceptedDates) => `ARCA acepta ${d
 function notEmittedText(
   { accepted, cause, failure, pending, reason }: NotEmitted,
   environment: ArcliEnvironment,
+  surface: Surface,
 ): string {
   const label = voucherLabel(pending);
   const id = shortId(pending);
+  const inAssistant = surface === 'asistente';
+  const choose = `elegilo ${IN_ASSISTANT_PENDINGS}`;
 
   // Exhaustivo: un motivo nuevo del motor no compila sin su texto.
   switch (reason) {
     case 'arca-no-contesta':
-      return `${label}: no se mandó, porque no pudimos consultar ARCA${causeText(cause)}. Sigue pendiente${pending.numero === undefined ? '' : ' y puede estar emitido'}: probá de nuevo en unos minutos. Con \`arcli estado\` ves si ARCA responde.`;
+      return `${label}: no se mandó, porque no pudimos consultar ARCA${causeText(cause)}. Sigue pendiente${pending.numero === undefined ? '' : ' y puede estar emitido'}: probá de nuevo en unos minutos. ${upperFirst(checkArcaText(surface))} ves si ARCA responde.`;
     case 'base-no-disponible':
       return `${label}: no se mandó, porque no se pudo usar la base de pendientes de esta computadora${failure ? `: ${reasonText(failure)}` : ''}. Sigue pendiente.`;
     case 'cancelado':
       return `${label}: no se mandó${causeText(cause)}, sigue pendiente.`;
     case 'distinto-del-enviado':
-      return `${label}: no se mandó, porque con los datos de ahora quedaría con otro receptor o total que el que ya se había enviado. Sigue pendiente: si lo querés emitir distinto, primero descartalo con ${discardCommand(environment, id)}.`;
+      return `${label}: no se mandó, porque con los datos de ahora quedaría con otro receptor o total que el que ya se había enviado. Sigue pendiente: si lo querés emitir distinto, primero ${inAssistant ? `${choose} y "Descartarlo"` : `descartalo con ${discardCommand(environment, id)}`}.`;
     case 'dudoso':
-      return `${label}: no se mandó. ${MAY_BE_THIS}${pending.hallazgo ? `: ${findingText(pending.hallazgo)}` : ''}. Comparalo con el tuyo: si es el mismo, ya está emitido y lo sacás de la lista con ${discardCommand(environment, id)}. Si es otra venta, emitilo con ${retryCommand(environment, id, '--es-otra-venta')}.`;
+      return `${label}: no se mandó. ${MAY_BE_THIS}${pending.hallazgo ? `: ${findingText(pending.hallazgo)}` : ''}. Comparalo con el tuyo: ${
+        inAssistant
+          ? `${choose}: si es el mismo, ya está emitido y lo sacás de la lista con "Descartarlo". Si es otra venta, elegí "Es otra venta, emitirla".`
+          : `si es el mismo, ya está emitido y lo sacás de la lista con ${discardCommand(environment, id)}. Si es otra venta, emitilo con ${retryCommand(environment, id, '--es-otra-venta')}.`
+      }`;
     case 'entrada-invalida':
-      return `${label}: no se mandó, porque los datos cargados ya no son válidos${causeText(cause)}. Sigue pendiente: descartalo con ${discardCommand(environment, id)} y emitilo de nuevo corregido.`;
+      return `${label}: no se mandó, porque los datos cargados ya no son válidos${causeText(cause)}. Sigue pendiente: ${inAssistant ? `${choose}, "Descartarlo",` : `descartalo con ${discardCommand(environment, id)}`} y emitilo de nuevo corregido.`;
     case 'fecha':
       return `${label}: no se mandó, porque ARCA no acepta su fecha${pending.fecha ? ` (${formatArgentineDate(pending.fecha)})` : ''}. ${
         accepted
-          ? `Acepta ${datesText(accepted)}: elegí una con \`--fecha\`.`
+          ? `Acepta ${datesText(accepted)}: ${inAssistant ? `para emitirlo con una de esas, ${choose} y "Elegir otra fecha"` : 'elegí una con `--fecha`'}.`
           : 'Hoy ninguna sirve, porque el último emitido de su tipo y punto de venta tiene una fecha posterior a las que acepta: probá otro día.'
       } Sigue pendiente.`;
     case 'numero-tomado':
       return `${label}: no se emitió, porque otro programa ocupó cada número con que lo mandamos. Sigue pendiente: probá de nuevo cuando el otro programa termine.`;
     case 'otro-arcli-lo-emite':
-      return `${label}: no se mandó, porque lo está emitiendo otro ARCLI. Mirá cómo quedó con ${listCommand(environment)}.`;
+      return `${label}: no se mandó, porque lo está emitiendo otro ARCLI. Mirá cómo quedó ${inAssistant ? IN_ASSISTANT_PENDINGS : `con ${listCommand(environment)}`}.`;
     case 'otro-sin-confirmar':
       return `${label}: no se mandó, porque uno anterior de su tipo y punto de venta quedó en duda. Sigue pendiente: primero hay que saber qué pasó con ese.`;
     case 'rechazado':
-      return `${label}: ARCA lo rechazó${rejectionText(pending)}, así que no está emitido. Quedó para revisar: para volver a mandarlo, ${retryCommand(environment, id)}; para sacarlo de la lista, ${discardCommand(environment, id)}.`;
+      return `${label}: ARCA lo rechazó${rejectionText(pending)}, así que no está emitido. Quedó para revisar: ${
+        inAssistant
+          ? `para volver a mandarlo, ${choose} y "Emitirlo"; para sacarlo de la lista, "Descartarlo".`
+          : `para volver a mandarlo, ${retryCommand(environment, id)}; para sacarlo de la lista, ${discardCommand(environment, id)}.`
+      }`;
     case 'sin-confirmar':
-      return `${label}: no se sabe si se emitió, puede estar emitido. No lo repitas por otro lado: en unos minutos corré ${retryCommand(environment, id)}, que primero lo consulta en ARCA.`;
+      return `${label}: no se sabe si se emitió, puede estar emitido. No lo repitas por otro lado: en unos minutos ${
+        inAssistant
+          ? `${choose} y "Emitirlo", que primero lo consulta en ARCA.`
+          : `corré ${retryCommand(environment, id)}, que primero lo consulta en ARCA.`
+      }`;
     case 'ya-descartado':
       return `${label}: ya estaba descartado, así que no se mandó.`;
   }
@@ -189,7 +208,7 @@ function notEmittedText(
 const saleLines = (pending: StoredPending) => (pending.totalCentavos === undefined ? [] : [saleLine(pending)]);
 
 /** Qué pasó con uno, en una frase: el `mensaje` del `--json`, y en texto si no se emitió. */
-function retryMessage(report: RetryReport, environment: ArcliEnvironment): string {
+function retryMessage(report: RetryReport, environment: ArcliEnvironment, surface: Surface = 'comando'): string {
   switch (report.kind) {
     case 'falta-emitir': {
       const { item } = report;
@@ -203,7 +222,7 @@ function retryMessage(report: RetryReport, environment: ArcliEnvironment): strin
       const { result } = report;
 
       if (result.kind === 'sin-emitir') {
-        return notEmittedText(result, environment);
+        return notEmittedText(result, environment, surface);
       }
 
       const cae = result.cae ? ` (CAE ${result.cae})` : '';
@@ -229,7 +248,7 @@ function pdfCommand({ numero, puntoVenta, tipo }: StoredPending, environment: Ar
 }
 
 /** El ícono con su texto al lado, alineado al partirse. */
-function block(report: RetryReport, environment: ArcliEnvironment): string {
+function block(report: RetryReport, environment: ArcliEnvironment, surface: Surface): string {
   const indent = '  ';
   const width = panelContentWidth('wide') - indent.length;
   const wrap = (text: string) => wrapPlainText(codeSpans(text), width);
@@ -250,7 +269,7 @@ function block(report: RetryReport, environment: ArcliEnvironment): string {
   const isRejected = report.kind === 'reintentado' && isRejection(report.result);
   const mark = report.kind === 'falta-emitir' ? 'pending' : isRejected ? 'problem' : 'warning';
 
-  return withMark(batchOutcomeMark(mark), wrap(retryMessage(report, environment)));
+  return withMark(batchOutcomeMark(mark), wrap(retryMessage(report, environment, surface)));
 }
 
 /** `Se emitieron 2, 1 ya estaba emitido y 1 sigue sin resolver.` Uno sin confirmar no se da por no emitido. */
@@ -282,6 +301,7 @@ export function formatRetryAsText(
   reports: readonly RetryReport[],
   environment: ArcliEnvironment,
   title = 'Reintentar pendientes',
+  surface: Surface = 'comando',
 ): string {
   if (reports.length === 0) {
     return noticePanel(
@@ -298,16 +318,27 @@ export function formatRetryAsText(
 
   return sheetPanel(
     `${title} ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`,
-    [summary.map((line) => bold(line)).join('\n'), ...reports.map((report) => block(report, environment))].join('\n\n'),
+    [
+      summary.map((line) => bold(line)).join('\n'),
+      ...reports.map((report) => block(report, environment, surface)),
+    ].join('\n\n'),
   );
 }
 
 /** Sin ids quedan afuera los que tiene que mirar una persona. */
-export function leftForReviewNotice(count: number, environment: ArcliEnvironment): string[] {
+export function leftForReviewNotice(
+  count: number,
+  environment: ArcliEnvironment,
+  surface: Surface = 'comando',
+): string[] {
   return count === 0
     ? []
     : [
-        `${plural(count, 'Quedó 1 afuera', `Quedaron ${count} afuera`)} porque ${plural(count, 'hay que revisarlo', 'hay que revisarlos')} antes: ARCA ${plural(count, 'lo', 'los')} rechazó o puede tener${plural(count, 'lo', 'los')}. ${plural(count, 'Miralo', 'Miralos')} con ${listCommand(environment)} y, para reintentar uno, nombrá su id.`,
+        `${plural(count, 'Quedó 1 afuera', `Quedaron ${count} afuera`)} porque ${plural(count, 'hay que revisarlo', 'hay que revisarlos')} antes: ARCA ${plural(count, 'lo', 'los')} rechazó o puede tener${plural(count, 'lo', 'los')}. ${plural(count, 'Miralo', 'Miralos')} ${
+          surface === 'asistente'
+            ? `${IN_ASSISTANT_PENDINGS} y, para reintentar uno, elegilo.`
+            : `con ${listCommand(environment)} y, para reintentar uno, nombrá su id.`
+        }`,
       ];
 }
 

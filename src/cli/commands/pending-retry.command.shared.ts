@@ -23,6 +23,7 @@ import {
 } from '../../modules/pending/pending-retry.presenter';
 import type { RetriedVoucher, RetryItem, RetryOptions, RetryResult } from '../../modules/pending/pending-retry.types';
 import type { PendingStore, StoredPending } from '../../modules/pending/pending-store';
+import type { Surface } from '../../modules/pending/pendings.presenter';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { systemClock } from '../../services/time/system-clock';
 import { writeTerminalOutput, writeTerminalRaw } from '../../ui';
@@ -226,9 +227,13 @@ export function recordEmitted(results: readonly RetryResult[]): void {
 export function writeRetryReport(
   reports: readonly RetryReport[],
   environment: ArcliEnvironment,
-  { notices = [], title }: { readonly notices?: readonly string[]; readonly title?: string } = {},
+  {
+    notices = [],
+    surface,
+    title,
+  }: { readonly notices?: readonly string[]; readonly surface?: Surface; readonly title?: string } = {},
 ): void {
-  writeTerminalOutput(formatRetryAsText(reports, environment, title));
+  writeTerminalOutput(formatRetryAsText(reports, environment, title, surface));
   writePendingNotices([...notices, ...retryVoucherNotices(reports), ...retryClientNotices(reports)]);
   writeLocalSaveNotices(
     vouchersOf(reports.flatMap((report) => (report.kind === 'reintentado' ? [report.result] : []))).map(localSaveOf),

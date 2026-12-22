@@ -11,6 +11,7 @@ import {
   formatDiscardAsText,
   formatDiscardQuestionAsText,
   otherEnvironmentNotice,
+  type Surface,
 } from '../../modules/pending/pendings.presenter';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { ArcaVoucherHistoryGateway } from '../../services/arca/arca-voucher-history.gateway';
@@ -54,7 +55,7 @@ export function createPendingsContext(command: Command): PendingsContext {
 
 /** Lee y después vacía los cerrados viejos: vaciar es limpieza, y que falle no frena nada. */
 export async function readPendings<T>(
-  { environment, pendings }: PendingsContext,
+  { environment, pendings }: Pick<PendingsContext, 'environment' | 'pendings'>,
   read: (store: PendingStore) => Promise<T>,
 ): Promise<T> {
   let found: T;
@@ -157,11 +158,11 @@ function withQueries(gateways: Pick<DiscardOptions, 'exportHistory' | 'history'>
 }
 
 /** En texto, cada resultado sale apenas se sabe: el próximo puede tardar, o preguntar. */
-export function writeDiscardResult(report: DiscardReport): void {
+export function writeDiscardResult(report: DiscardReport, surface?: Surface): void {
   if (report.result.kind === 'sin-descartar') {
-    writeTerminalError(() => formatDiscardAsText(report));
+    writeTerminalError(() => formatDiscardAsText(report, surface));
   } else {
-    writeTerminalOutput(formatDiscardAsText(report));
+    writeTerminalOutput(formatDiscardAsText(report, surface));
   }
 
   writePendingNotices(discardNotices(report));

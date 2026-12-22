@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 
+import type { VoucherRequest } from '../../../modules/billing/voucher-request';
 import type { ArcliEnvironment } from '../../../modules/config/config.schemas';
+import { wsfeRow } from '../../../modules/pending/__tests__/voucher-match.fixtures';
+import type { StoredPending } from '../../../modules/pending/pending-store';
 import { checkForUpdate, type UpdateCheckResult } from '../../../modules/update-check/update-check.service';
 import { arca, location, plain, rows, writeConfig } from '../../commands/__tests__/pendientes.fixture';
-import { emissions, useRetryCommand } from '../../commands/__tests__/pendientes.reintentar.fixture';
+import { arcaLedger, emissions, useRetryCommand } from '../../commands/__tests__/pendientes.reintentar.fixture';
 import type { GlobalCliOptions } from '../../types';
 
 import {
@@ -200,6 +203,20 @@ function hold(operations: readonly string[], only: (body: string) => boolean): (
   );
 
   return () => gate.resolve();
+}
+
+/** ARCA no contesta el login hasta que se llama a lo que devuelve. */
+export const holdLogin = () => hold(['loginCms'], () => true);
+
+/** En ARCA, su número lo tiene otro comprobante, o uno con esos cambios. */
+export function otherInArca({ solicitud }: StoredPending, changes: Readonly<Record<string, unknown>>): void {
+  const sent = solicitud as VoucherRequest;
+
+  arcaLedger().keep(
+    'wsfe',
+    { number: sent.CbteDesde, pointOfSale: sent.PtoVta, type: sent.CbteTipo },
+    { ...wsfeRow(sent), CodAutorizacion: '76000000000009', ...changes },
+  );
 }
 
 /** Las consultas de un número que recibió ARCA. */

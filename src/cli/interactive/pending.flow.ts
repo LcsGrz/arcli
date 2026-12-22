@@ -1,5 +1,6 @@
 import { Separator } from '@inquirer/core';
 
+import { asQuery } from '../../lib/errors/query-error';
 import { BACK } from '../../modules/interactive/wizard';
 import { discardPending, needsArca } from '../../modules/pending/pending-discard';
 import { leftForReviewNotice } from '../../modules/pending/pending-retry.presenter';
@@ -17,14 +18,14 @@ import {
 import { createLocalRecorder } from '../../modules/vouchers/voucher-record-saving';
 import { withCancellableQueries } from '../../services/arca/query-cancellation';
 import { systemClock } from '../../services/time/system-clock';
-import { writeTerminalOutput } from '../../ui';
-import { loadArcaRuntime } from '../arca-runtime';
+import { noticePanel, writeTerminalOutput } from '../../ui';
 import {
   askToDiscard,
   createDiscardGateways,
   NOT_NEEDED,
   otherEnvironmentNotices,
   QUERYING_NUMBER,
+  readPendings,
   writeDiscardResult,
 } from '../commands/pending.command.shared';
 import {
@@ -43,7 +44,7 @@ import type { GlobalCliOptions } from '../types';
 
 import { actionChoice } from './action-choice';
 import { emitWaitingForArca, waitForArca } from './arca-wait';
-import { openPendingScope, type PendingScope } from './pending-scope';
+import { loadScopeRuntime, openPendingScope, type PendingScope } from './pending-scope';
 import type { PendingWatch } from './pending-watch';
 import { chooseStep, fitPageSize, isPromptCancellation } from './prompts';
 
@@ -62,7 +63,24 @@ interface Flow {
 /** Antes de tocar uno: que termine lo que se verifica al abrir, así no se consulta dos veces a la vez. */
 async function settle({ watch }: Flow): Promise<void> {
   await waitForArca('Verificando en ARCA si se emitió...', () => watch.settled(), { pending: true });
-  watch.flush();
+  await watch.flush();
+}
+
+const listPendings = (scope: PendingScope) => readPendings(scope, (store) => store.list());
+
+const tell = (text: string) => writeTerminalOutput(noticePanel(text, 'warning'));
+
+const SCOPE_CHANGED = 'Cambió el entorno o el CUIT mientras mirabas la lista: no se mandó nada. Volvé a elegir.';
+
+/** El perfil para consultar o mandar lo que se mostró; si ya no es ese, lo dice y no hay nada que hacer. */
+function runtimeFor({ options }: Flow, scope: PendingScope) {
+  const runtime = loadScopeRuntime(options, scope);
+
+  if (!runtime) {
+    tell(SCOPE_CHANGED);
+  }
+
+  return runtime;
 }
 
 const listPanel = (scope: PendingScope, pendings: readonly StoredPending[], notices: readonly string[]) =>
@@ -77,15 +95,20 @@ const optionName = (pending: StoredPending) => joinParts([shortLabel(pending), t
 
 const isIssued = (result: RetryResult) => result.kind !== 'sin-emitir';
 
-/** Emite esos pendientes. Devuelve `false` si se contestó que no en la confirmación: se vuelve a la lista. */
+/** Emite esos pendientes. Devuelve `false` si no se mandó porque se contestó que no o cambió el entorno: se vuelve a la lista. */
 async function emitPendings(
-  { options }: Flow,
+  flow: Flow,
   scope: PendingScope,
   pendings: readonly StoredPending[],
   { left = 0, otherSale }: { readonly left?: number; readonly otherSale?: StoredPending },
 ): Promise<boolean> {
   const { environment } = scope;
-  const runtime = loadArcaRuntime(options);
+  const runtime = runtimeFor(flow, scope);
+
+  if (!runtime) {
+    return false;
+  }
+
   const asking = untilCancelled();
   let isDeclined = false;
   let known: readonly RetryResult[] = [];
@@ -100,7 +123,7 @@ async function emitPendings(
       writeRetryReport(
         shown.map((result) => ({ kind: 'reintentado', result })),
         environment,
-        { notices: isCancelled ? [] : leftForReviewNotice(left, environment) },
+        { notices: isCancelled ? [] : leftForReviewNotice(left, environment, 'asistente'), surface: 'asistente' },
       );
     }
 
@@ -166,38 +189,43 @@ async function emitPendings(
 }
 
 /** Descarta uno, como `arcli pendientes descartar`: antes consulta su número. */
-async function discard({ options }: Flow, scope: PendingScope, pending: StoredPending): Promise<void> {
+async function discard(flow: Flow, scope: PendingScope, pending: StoredPending): Promise<void> {
   const { config, cuit, environment, pendings } = scope;
-  let isCut = false;
-  const gateways = needsArca(pending)
-    ? createDiscardGateways(loadArcaRuntime(options), new Set([pending.servicio]), (run) =>
-        waitForArca(QUERYING_NUMBER, run, { query: true }).catch((error: unknown) => {
-          isCut ||= isPromptCancellation(error);
-          throw error;
-        }),
-      )
-    : { exportHistory: NOT_NEEDED, history: NOT_NEEDED };
+  let gateways = { exportHistory: NOT_NEEDED, history: NOT_NEEDED } as ReturnType<typeof createDiscardGateways>;
+
+  if (needsArca(pending)) {
+    const runtime = runtimeFor(flow, scope);
+
+    if (!runtime) {
+      return;
+    }
+
+    gateways = createDiscardGateways(runtime, new Set([pending.servicio]), asQuery);
+  }
+
   const result = await discardPending(pending, {
     ...gateways,
     ask: askToDiscard,
-    cancellable: (signal, run) => withCancellableQueries(signal, run, { login: true }),
+    cancellable: (signal, run) => withCancellableQueries(signal, run),
     clock: systemClock,
+    consulting: (consult) => waitForArca(QUERYING_NUMBER, (signal) => consult(once(signal)), { query: true }),
     emisor: config.emisor,
     recorder: createLocalRecorder(openLocalVoucherRecords({ config, cuit, environment })),
     store: pendings.store,
   });
 
-  if (isCut && result.kind === 'sin-descartar') {
-    throw promptCancellation();
-  }
-
-  writeDiscardResult({ environment, requested: { pending }, result });
+  writeDiscardResult({ environment, requested: { pending }, result }, 'asistente');
   await pendings.writeNotices();
 
   if (result.kind === 'sin-descartar' && result.stopped) {
     throw promptCancellation();
   }
 }
+
+const once = (signal: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
+    signal.addEventListener('abort', () => resolve(), { once: true });
+  });
 
 /** El detalle de uno y lo que se puede hacer. Devuelve si hay que volver al menú. */
 async function showPending(flow: Flow, scope: PendingScope, chosen: StoredPending): Promise<boolean> {
@@ -217,7 +245,7 @@ async function showPending(flow: Flow, scope: PendingScope, chosen: StoredPendin
   await settle(flow);
 
   // Pudo haber cambiado desde que se mostró.
-  const pending = (await scope.pendings.store.list()).find(({ id }) => id === chosen.id);
+  const pending = (await listPendings(scope)).find(({ id }) => id === chosen.id);
 
   if (!pending) {
     return false;
@@ -225,6 +253,15 @@ async function showPending(flow: Flow, scope: PendingScope, chosen: StoredPendin
 
   if (action === 'descartar') {
     await discard(flow, scope, pending);
+
+    return false;
+  }
+
+  // "Emitirlo" no es "Es otra venta": si mientras tanto pasó a estar para revisar, se mira antes.
+  const needsReview = pending.estado === 'a-revisar' && (chosen.estado !== 'a-revisar' || isDoubtful(pending));
+
+  if (needsReview && !isDoubtful(chosen)) {
+    tell('Cambió mientras lo verificábamos: ahora está para revisar, así que no se mandó. Miralo antes de elegir.');
 
     return false;
   }
@@ -237,8 +274,11 @@ export async function runPendingsFlow(options: GlobalCliOptions, watch: PendingW
   const flow: Flow = { options, watch };
 
   for (;;) {
+    // Lo que resultó emitido se dice (y se cierra) antes de armar la lista.
+    await watch.flush();
+
     const scope = openPendingScope(options);
-    const found = await scope.pendings.store.list();
+    const found = await listPendings(scope);
 
     await scope.pendings.writeNotices();
 
@@ -275,7 +315,7 @@ export async function runPendingsFlow(options: GlobalCliOptions, watch: PendingW
     await settle(flow);
 
     const ids = new Set(sendable.map(({ id }) => id));
-    const now = await scope.pendings.store.list();
+    const now = await listPendings(scope);
     const toSend = now.filter(({ estado, id }) => ids.has(id) && estado !== 'a-revisar');
     const left = now.filter(({ estado }) => estado === 'a-revisar').length;
 

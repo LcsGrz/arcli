@@ -2,8 +2,6 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { VoucherRequest } from '../../../modules/billing/voucher-request';
-import { wsfeRow } from '../../../modules/pending/__tests__/voucher-match.fixtures';
 import type { StoredPending } from '../../../modules/pending/pending-store';
 import { pendingDatabaseFile } from '../../../testing/pending-database';
 import {
@@ -47,6 +45,7 @@ import {
   noNewVersion,
   openAssistant,
   openPendings,
+  otherInArca,
   seenText,
   sentByAssistant,
   shownText,
@@ -88,17 +87,6 @@ const options = () =>
     .map((line) => line.slice(2).replace(' (nuevo)', ''));
 
 const caeOf = (index = 0) => arcaLedger().authorizations[index]?.cae ?? 'ninguno';
-
-/** En ARCA, su número lo tiene otro comprobante, o uno con esos cambios. */
-function otherInArca({ solicitud }: StoredPending, changes: Readonly<Record<string, unknown>>): void {
-  const sent = solicitud as VoucherRequest;
-
-  arcaLedger().keep(
-    'wsfe',
-    { number: sent.CbteDesde, pointOfSale: sent.PtoVta, type: sent.CbteTipo },
-    { ...wsfeRow(sent), CodAutorizacion: '76000000000009', ...changes },
-  );
-}
 
 describe('el botón', () => {
   it('con uno: "1 comprobante pendiente", arriba de las opciones de siempre', async () => {
@@ -450,13 +438,14 @@ describe('uno resultó emitido: se guarda y se dice siempre', () => {
       const before = writes();
 
       release();
-      await until(() => expect(savedState(pending)[0]).toBe('emitido'));
+      await until(async () => expect(await savedVoucher(caeOf())).toBeTruthy());
       await pause(50);
       // Con otra pregunta abierta no se escribe nada: la rompería.
       expect(writes()).toBe(before);
 
       await backToMenu();
       await until(() => expect(seenText()).toContain(caeOf()));
+      await until(() => expect(savedState(pending)[0]).toBe('emitido'));
       expect(seenText()).toContain('00003-00000042');
       expect(aboveMenu()).toEqual([]);
     },
@@ -470,10 +459,11 @@ describe('uno resultó emitido: se guarda y se dice siempre', () => {
     await buttonShown();
     await choose(/^Emitir factura/);
     release();
-    await until(() => expect(savedState(pending)[0]).toBe('emitido'));
+    await until(async () => expect(await savedVoucher(caeOf())).toBeTruthy());
     await press(CTRL_C);
     await inMenu();
     await until(() => expect(seenText()).toContain(caeOf()));
+    await until(() => expect(savedState(pending)[0]).toBe('emitido'));
   });
 
   it('si cambia de entorno mientras se verifica, también', async () => {
@@ -486,9 +476,10 @@ describe('uno resultó emitido: se guarda y se dice siempre', () => {
     await asked();
     writeConfig({ entornoPorDefecto: 'produccion' });
     release();
-    await until(() => expect(savedState(pending)[0]).toBe('emitido'));
+    await until(async () => expect(await savedVoucher(caeOf())).toBeTruthy());
     await backToMenu();
     await until(() => expect(seenText()).toContain(caeOf()));
+    await until(() => expect(savedState(pending)[0]).toBe('emitido'));
     await leave();
   });
 
@@ -499,9 +490,10 @@ describe('uno resultó emitido: se guarda y se dice siempre', () => {
     await openAssistant();
     await openPendings();
     release();
-    await until(() => expect(savedState(pending)[0]).toBe('emitido'));
+    await until(async () => expect(await savedVoucher(caeOf())).toBeTruthy());
     await backToMenu();
     await until(() => expect(seenText()).toContain(caeOf()));
+    await until(() => expect(savedState(pending)[0]).toBe('emitido'));
 
     expect(aboveMenu()).toEqual([]);
     expect(sentByAssistant()).toEqual([]);
@@ -604,14 +596,16 @@ describe('sin nada que mostrar, el menú es el de siempre', () => {
     expect(seenText()).not.toMatch(/pendiente/i);
   });
 
-  it.each<[string, (file: string) => void]>([
-    ['está dañada', (file) => writeFileSync(file, 'esto no es una base de datos')],
-    ['no se puede abrir', (file) => mkdirSync(file)],
-  ])('con la cola ilegible: %s', async (_name, breakFile) => {
+  it.each<[string, (file: string) => void, number]>([
+    ['está dañada', (file) => writeFileSync(file, 'esto no es una base de datos'), 1],
+    ['no se puede abrir', (file) => mkdirSync(file), 0],
+  ])('con la cola ilegible: %s', async (_name, breakFile, notices) => {
     const file = pendingDatabaseFile(location());
 
     mkdirSync(dirname(file), { recursive: true });
     breakFile(file);
     await expectUsualMenu();
+    // Una sola vez en la sesión, aunque se haya vuelto al menú, y con el texto del comando.
+    expect([...seenText().matchAll(/La base de pendientes de testing está dañada\./g)]).toHaveLength(notices);
   });
 });

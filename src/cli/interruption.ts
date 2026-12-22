@@ -382,7 +382,8 @@ export async function guardEmission<R>(
       outcome = await emit(
         {
           abandoned,
-          cancellable: (signal, run) => withCancellableQueries(signal, run, { login: true }),
+          // En el asistente el proceso sigue: el login no se corta, o su ticket se perdería.
+          cancellable: (signal, run) => withCancellableQueries(signal, run, { login: !options.cancelBeforeSending }),
           onSaving: (saving) => {
             isSaving = saving;
           },

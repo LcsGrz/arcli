@@ -100,7 +100,10 @@ export async function retryPendings(
     return outcome as T;
   }
 
-  /** Está emitido: primero se guarda el comprobante y después se cierra, para que un corte en el medio no lo pierda. */
+  /**
+   * Está emitido: primero se guarda el comprobante y después se cierra, para que un corte en el medio no lo pierda. Al
+   * solo verificar no se cierra: lo hace quien lo dice, así uno que no se llegó a decir se vuelve a verificar.
+   */
   async function closeIssued(
     pending: StoredPending,
     look: Extract<Look, { readonly kind: 'issued' }>,
@@ -108,7 +111,8 @@ export async function retryPendings(
   ): Promise<RetryResult> {
     const { cae, numero, toRecord } = look;
     const localRecord = await recorder.save(toRecord);
-    const pendingRecord = await sending.answered(() => ({ cae, numero }));
+    const close = () => sending.answered(() => ({ cae, numero }));
+    const pendingRecord = options.verifyOnly ? undefined : await close();
     const now = (await reread(pending)) ?? pending;
 
     if (pendingRecord?.closing === 'other-sale') {
@@ -124,6 +128,7 @@ export async function retryPendings(
       cae,
       kind: 'ya-emitido',
       pending: now,
+      ...(options.verifyOnly && { close }),
       ...(voucher && {
         voucher: {
           ...voucher,

@@ -269,7 +269,7 @@ export async function runInteractiveMode(options: GlobalCliOptions = {}): Promis
     if (!(error instanceof ResentSignalError)) {
       // Lo que resultó emitido y no se dijo, se dice antes del error.
       await watch.close();
-      watch.flush();
+      await watch.flush();
       void finishPageSaves();
     }
 
@@ -382,7 +382,7 @@ async function runAssistant(
         writeTerminalRaw(topBlock(header.settle()));
       }
 
-      watch.flush();
+      await watch.flush();
       menuUnderHeader = false;
     }
 
@@ -459,7 +459,7 @@ async function runAssistant(
 
         if (chosen && (await runUpdateFlow(chosen))) {
           await watch.close();
-          watch.flush();
+          await watch.flush();
           await finishPageSaves();
 
           return;
@@ -493,7 +493,7 @@ async function runAssistant(
 
   // Lo que resultó emitido y todavía no se dijo. No espera las consultas: se cortan.
   await watch.close();
-  watch.flush();
+  await watch.flush();
   // Lo de "Cargar más" que sigue guardándose: se espera y se avisa antes de la despedida.
   await finishPageSaves();
   writeTerminalOutput(colorize(`¡Hasta la próxima! Guías y ayuda: ${DOCS_SITE_URL}`, 'muted'));

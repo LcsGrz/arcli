@@ -76,16 +76,16 @@ Con el asistente, el aviso de nueva versión no se repite al salir. En los coman
 
 El botón está arriba del menú solo si hay alguno en el entorno activo, y se cuentan de nuevo cada vez que volvés.
 
-**Al abrir el asistente** se consultan en ARCA los que quedaron sin confirmar, sin emitir nada y sin demorar el menú (el botón dice "Verificando en ARCA si se emitió…"). Se hace una vez por entorno en la sesión. **Si alguno ya estaba emitido,** se guarda en esta computadora y lo ves arriba del menú con su tipo, número, receptor, total y CAE: no lo vuelvas a cargar. Con otra pregunta abierta, el aviso espera a que vuelvas al menú. Si ARCA no contesta, queda como estaba.
+**Al abrir el asistente** se consultan en ARCA los que quedaron sin confirmar, sin emitir nada y sin demorar el menú (el botón dice "Verificando en ARCA si se emitió…"). Se hace una vez por entorno en la sesión. **Si alguno ya estaba emitido,** se guarda en esta computadora y lo ves arriba del menú con su tipo, número, receptor, total y CAE: no lo vuelvas a cargar. Con otra pregunta abierta, el aviso espera a que vuelvas al menú. Sigue en la cola hasta que se escribe el aviso: si ARCLI se cierra antes, la próxima vez se vuelve a consultar y lo ves entonces. Si ARCA no contesta, queda como estaba. Si la base de pendientes está dañada, el asistente lo avisa una vez.
 
 **Adentro** está la lista, con el receptor, la fecha, el total y qué pasó con cada uno, y una línea si hay pendientes en el otro entorno. Podés:
 
 - **Emitir todos.** Los que hay que revisar quedan afuera y te lo dice.
 - **Elegir uno** para ver el detalle y emitirlo o descartarlo. Uno que ARCA puede tener ya emitido muestra lo que hay en su número y ofrece **Es otra venta, emitirla** o descartarlo.
 
-Antes de emitir se consulta cada uno, se pregunta una fecha si ARCA ya no acepta la que tenía y hay **una sola confirmación** para todos, que arranca en "Volver". Al terminar ves cuántos se emitieron y, de cada uno, su CAE o por qué no. Son los mismos pasos que [`arcli pendientes`](cli-reference.md#comprobantes-pendientes) con `reintentar` y `descartar`, pero `emitir true` en la config no saltea la confirmación.
+Antes de emitir se consulta cada uno, se pregunta una fecha si ARCA ya no acepta la que tenía y hay **una sola confirmación** para todos, que arranca en "Volver". Si mientras tanto cambiaste el entorno o el CUIT desde otra terminal, no se manda nada y volvés a la lista. Si al verificarlo uno pasa a estar para revisar, tampoco se manda: lo ves así en la lista. Al terminar ves cuántos se emitieron y, de cada uno, su CAE o por qué no. Son los mismos pasos que [`arcli pendientes`](cli-reference.md#comprobantes-pendientes) con `reintentar` y `descartar`, pero `emitir true` en la config no saltea la confirmación.
 
-`Esc` y `Ctrl+C` vuelven sin emitir. Con un comprobante ya enviado, `Ctrl+C` espera la respuesta de ARCA y no manda los que siguen; con otro, ARCLI se cierra sin esperarla.
+`Esc` y `Ctrl+C` vuelven sin emitir. Con un comprobante ya enviado, `Ctrl+C` espera la respuesta de ARCA y no manda los que siguen; con otro `Ctrl+C`, ARCLI se cierra sin esperarla. Al cortar o al salir, un pedido de ingreso a ARCA que esté en curso no se corta: termina por detrás y guarda su ticket.
 
 ## Emitir factura
 
@@ -530,7 +530,6 @@ Si la agenda no se puede leer (dañada, tomada por otro ARCLI), lo avisa con có
 
 - La factura E desde un archivo: sigue siendo `arcli fe --cargar` con su JSON.
 - Revisar sin emitir: sigue siendo `--revisar`; en el asistente, la vista previa ya valida cada comprobante antes de preguntar.
-- Los comprobantes pendientes se ven, se reintentan y se descartan solo con comandos: [`arcli pendientes`](cli-reference.md#comprobantes-pendientes).
 - Monedas que ARCA publica solo con un código numérico (`002`, dólar libre, y `049`, oro): van con `--moneda` en el CLI.
 
 ## Ver también

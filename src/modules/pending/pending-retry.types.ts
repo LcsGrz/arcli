@@ -64,6 +64,8 @@ export type RetryResult = { readonly pending: StoredPending } & (
     }
   | {
       readonly cae?: string;
+      /** Con `verifyOnly`: su fila sigue abierta hasta que quien llama lo dice y la cierra con esto. */
+      readonly close?: () => Promise<unknown>;
       /** Ya estaba autorizado: por una solicitud anterior, o lo cerró otro ARCLI (sin `voucher`). */
       readonly kind: 'ya-emitido';
       readonly voucher?: RetriedVoucher;
@@ -115,8 +117,8 @@ export interface RetryOptions extends EmissionInterruption {
   readonly runtime: BillingRuntime & { readonly config: ArcliConfig };
   readonly store: PendingStore;
   /**
-   * Solo consulta el número de los que se mandaron y cierra los que resultaron emitidos: no prepara ni manda ninguno.
-   * El que ya consultó se guarda entero, aunque se deje de consultar (`abandoned`).
+   * Solo consulta el número de los que se mandaron y guarda los que resultaron emitidos: no prepara ni manda ninguno, y
+   * no los cierra (`close`). El que ya consultó se guarda entero, aunque se deje de consultar (`abandoned`).
    */
   readonly verifyOnly?: boolean;
 }

@@ -1,5 +1,6 @@
 import { resolveCuit, resolveEnvironment } from '../../modules/config/arca-profile';
 import type { ArcliConfig, ArcliEnvironment } from '../../modules/config/config.schemas';
+import { type CliArcaRuntime, loadArcaRuntime } from '../arca-runtime';
 import { withConfigService } from '../config-service';
 import { type LocalPendings, openLocalPendings } from '../local-records';
 import type { GlobalCliOptions } from '../types';
@@ -19,4 +20,17 @@ export function openPendingScope(options: GlobalCliOptions): PendingScope {
   const cuit = resolveCuit(config);
 
   return { config, cuit, environment, pendings: openLocalPendings({ cuit, environment }) };
+}
+
+/**
+ * El perfil de ARCA para lo que se mostró. Si desde entonces cambió el entorno o el CUIT (otra terminal), nada: lo
+ * confirmado para uno no puede ir al otro.
+ */
+export function loadScopeRuntime(
+  options: GlobalCliOptions,
+  { cuit, environment }: PendingScope,
+): CliArcaRuntime | undefined {
+  const runtime = loadArcaRuntime(options);
+
+  return runtime.environment === environment && resolveCuit(runtime.config) === cuit ? runtime : undefined;
 }
