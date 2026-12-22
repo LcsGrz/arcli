@@ -1,0 +1,238 @@
+import { FEX_OK, fieldsToXml, readTag, SENT_VOUCHERS, VOUCHER_QUERIES } from './arca-soap';
+
+/**
+ * La numeracion de ARCA para el servidor falso (`ArcaServer.useLedger`): por tipo y punto de venta autoriza solo el
+ * numero que sigue al ultimo y con una fecha que no sea anterior a la de ese. Lo demas lo rechaza con el mismo codigo,
+ * sea por el numero o por la fecha, como ARCA. Cada autorizacion tiene su CAE.
+ */
+
+/** El ultimo autorizado de cada tipo y punto de venta al empezar, de otro programa. */
+export const LAST_NUMBER = 41;
+const LAST_DATE = '20261101';
+const LAST_REQUEST_ID = 1000;
+/** El numero o la fecha no es el proximo a autorizar. */
+const NOT_NEXT = { FECAESolicitar: 10_016, FEXAuthorize: 1535 } as const;
+
+type Emission = keyof typeof NOT_NEXT;
+
+interface VoucherKey {
+  readonly number: number;
+  readonly pointOfSale: number;
+  readonly type: number;
+}
+
+/** Una emision que llego a ARCA. */
+interface ArcaEmission extends VoucherKey {
+  readonly date: string;
+  /** El `Id` de la E; en A, B y C, 0. */
+  readonly requestId: number;
+}
+
+export interface ArcaLedger {
+  /** Lo que ARCA autorizo de lo que se le mando, en orden. Lo de otro programa (`keep`) no esta. */
+  readonly authorizations: ReadonlyArray<ArcaEmission & { readonly cae: string }>;
+  /** Todas las emisiones que ARCA proceso, tambien las rechazadas. */
+  readonly received: readonly ArcaEmission[];
+  /** Lo que contesta a esa operacion; nada, si no depende de la numeracion. Con `rejection`, no autoriza. */
+  answer(operation: string, xml: string, rejection?: number): string | undefined;
+  /** Otro programa emitio ese numero: `voucher`, con los nombres de la consulta, su fecha y su CAE. */
+  keep(service: 'wsfe' | 'wsfex', key: VoucherKey, voucher: Readonly<Record<string, unknown>>): void;
+  /** Desde ahora, repetir una ya autorizada da el mismo CAE en lugar de un rechazo. */
+  repeatCae(): void;
+}
+
+interface Kept extends ArcaEmission {
+  readonly cae: string;
+  readonly xml: string;
+}
+
+const TAGS = {
+  FECAESolicitar: { date: 'CbteFch', number: 'CbteDesde', pointOfSale: 'PtoVta', type: 'CbteTipo' },
+  FECompConsultar: { date: '', number: 'CbteNro', pointOfSale: 'PtoVta', type: 'CbteTipo' },
+  FECompUltimoAutorizado: { date: '', number: '', pointOfSale: 'PtoVta', type: 'CbteTipo' },
+  FEXAuthorize: { date: 'Fecha_cbte', number: 'Cbte_nro', pointOfSale: 'Punto_vta', type: 'Cbte_Tipo' },
+  FEXGetCMP: { date: '', number: 'Cbte_nro', pointOfSale: 'Punto_vta', type: 'Cbte_tipo' },
+  FEXGetLast_CMP: { date: '', number: '', pointOfSale: 'Pto_venta', type: 'Cbte_Tipo' },
+} as const;
+
+const isNumbered = (operation: string): operation is keyof typeof TAGS => Object.hasOwn(TAGS, operation);
+const isEmission = (operation: string): operation is Emission => Object.hasOwn(NOT_NEXT, operation);
+const emissionOf = (operation: keyof typeof TAGS): Emission =>
+  operation.startsWith('FEX') ? 'FEXAuthorize' : 'FECAESolicitar';
+
+function readEmission(operation: keyof typeof TAGS, xml: string): ArcaEmission {
+  const { date, number, pointOfSale, type } = TAGS[operation];
+
+  return {
+    date: date && readTag(xml, date),
+    number: number ? Number(readTag(xml, number)) : 0,
+    pointOfSale: Number(readTag(xml, pointOfSale)),
+    requestId: operation === 'FEXAuthorize' ? Number(readTag(xml, 'Id')) : 0,
+    type: Number(readTag(xml, type)),
+  };
+}
+
+/** El ultimo de antes, como lo da la consulta: lo minimo para que se lea. */
+function previousVoucher(emission: Emission, { pointOfSale, type }: VoucherKey): string {
+  return fieldsToXml(
+    emission === 'FECAESolicitar'
+      ? {
+          CbteDesde: LAST_NUMBER,
+          CbteFch: LAST_DATE,
+          CbteHasta: LAST_NUMBER,
+          CbteTipo: type,
+          CodAutorizacion: '74000000000041',
+          DocNro: 0,
+          DocTipo: 99,
+          EmisionTipo: 'CAE',
+          ImpTotal: 1,
+          MonId: 'PES',
+          PtoVta: pointOfSale,
+          Resultado: 'A',
+        }
+      : {
+          Cae: '74000000000041',
+          Cbte_nro: LAST_NUMBER,
+          Cbte_tipo: type,
+          Cliente: 'OTRO CLIENTE',
+          Dst_cmp: 203,
+          Fecha_cbte: LAST_DATE,
+          Id: LAST_REQUEST_ID,
+          Imp_total: 1,
+          Moneda_Id: 'DOL',
+          Punto_vta: pointOfSale,
+          Resultado: 'A',
+          Tipo_expo: 2,
+        },
+  );
+}
+
+function authorized(operation: Emission, { number, requestId }: ArcaEmission, cae: string, repeated: boolean): string {
+  return operation === 'FECAESolicitar'
+    ? `<FECAESolicitarResult><FeCabResp><Resultado>A</Resultado></FeCabResp><FeDetResp><FECAEDetResponse><CbteDesde>${number}</CbteDesde><CbteHasta>${number}</CbteHasta><Resultado>A</Resultado><CAE>${cae}</CAE><CAEFchVto>20991231</CAEFchVto></FECAEDetResponse></FeDetResp></FECAESolicitarResult>`
+    : `<FEXAuthorizeResult><FEXResultAuth><Id>${requestId}</Id><Cbte_nro>${number}</Cbte_nro><Cae>${cae}</Cae><Fch_venc_Cae>20991231</Fch_venc_Cae><Resultado>A</Resultado><Reproceso>${repeated ? 'S' : 'N'}</Reproceso></FEXResultAuth>${FEX_OK}</FEXAuthorizeResult>`;
+}
+
+function rejected(operation: Emission, { number, requestId }: ArcaEmission, code: number): string {
+  const text = `Rechazo de prueba ${code}`;
+
+  return operation === 'FECAESolicitar'
+    ? `<FECAESolicitarResult><FeCabResp><Resultado>R</Resultado></FeCabResp><FeDetResp><FECAEDetResponse><CbteDesde>${number}</CbteDesde><CbteHasta>${number}</CbteHasta><Resultado>R</Resultado><Observaciones><Obs><Code>${code}</Code><Msg>${text}</Msg></Obs></Observaciones><CAE></CAE></FECAEDetResponse></FeDetResp></FECAESolicitarResult>`
+    : `<FEXAuthorizeResult><FEXResultAuth><Id>${requestId}</Id><Cbte_nro>${number}</Cbte_nro><Cae></Cae><Resultado>R</Resultado></FEXResultAuth><FEXErr><ErrCode>${code}</ErrCode><ErrMsg>${text}</ErrMsg></FEXErr></FEXAuthorizeResult>`;
+}
+
+export function createArcaLedger(): ArcaLedger {
+  const kept = new Map<string, Kept>();
+  const authorizations: Array<ArcaEmission & { readonly cae: string }> = [];
+  const received: ArcaEmission[] = [];
+  let repeats = false;
+
+  const keyOf = (emission: Emission, { number, pointOfSale, type }: VoucherKey) =>
+    [emission, type, pointOfSale, number].join(' ');
+
+  function find(emission: Emission, key: VoucherKey): Kept | undefined {
+    return (
+      kept.get(keyOf(emission, key)) ??
+      (key.number === LAST_NUMBER
+        ? {
+            ...key,
+            cae: '74000000000041',
+            date: LAST_DATE,
+            requestId: LAST_REQUEST_ID,
+            xml: previousVoucher(emission, key),
+          }
+        : undefined)
+    );
+  }
+
+  function last(emission: Emission, key: VoucherKey): Kept {
+    let number = LAST_NUMBER;
+
+    while (find(emission, { ...key, number: number + 1 })) {
+      number += 1;
+    }
+
+    return find(emission, { ...key, number })!;
+  }
+
+  function authorize(operation: Emission, xml: string, rejection: number | undefined): string {
+    const emission = readEmission(operation, xml);
+    const previous = last(operation, emission);
+    const same = find(operation, emission);
+
+    received.push(emission);
+
+    if (rejection !== undefined) {
+      return rejected(operation, emission, rejection);
+    }
+
+    if (repeats && same && authorizations.some(({ cae }) => cae === same.cae)) {
+      return authorized(operation, emission, same.cae, true);
+    }
+
+    if (emission.number !== previous.number + 1 || emission.date < previous.date) {
+      return rejected(operation, emission, NOT_NEXT[operation]);
+    }
+
+    const cae = `75${String(authorizations.length + 1).padStart(12, '0')}`;
+
+    authorizations.push({ ...emission, cae });
+    kept.set(keyOf(operation, emission), {
+      ...emission,
+      cae,
+      xml: SENT_VOUCHERS.get(operation)!(xml).replace(/75123456789012/g, cae),
+    });
+
+    return authorized(operation, emission, cae, false);
+  }
+
+  return {
+    answer(operation, xml, rejection) {
+      if (operation === 'FEXGetLast_ID') {
+        const ids = [...kept.values()].map(({ requestId }) => requestId);
+
+        return `<FEXGetLast_IDResult><FEXResultGet><Id>${Math.max(LAST_REQUEST_ID, ...ids)}</Id></FEXResultGet>${FEX_OK}</FEXGetLast_IDResult>`;
+      }
+
+      if (!isNumbered(operation)) {
+        return undefined;
+      }
+
+      if (isEmission(operation)) {
+        return authorize(operation, xml, rejection);
+      }
+
+      const key = readEmission(operation, xml);
+      const emission = emissionOf(operation);
+
+      if (operation === 'FECompUltimoAutorizado') {
+        return `<FECompUltimoAutorizadoResult><PtoVta>${key.pointOfSale}</PtoVta><CbteTipo>${key.type}</CbteTipo><CbteNro>${last(emission, key).number}</CbteNro></FECompUltimoAutorizadoResult>`;
+      }
+
+      if (operation === 'FEXGetLast_CMP') {
+        return `<FEXGetLast_CMPResult><FEXResult_LastCMP><Cbte_nro>${last(emission, key).number}</Cbte_nro></FEXResult_LastCMP>${FEX_OK}</FEXGetLast_CMPResult>`;
+      }
+
+      const voucher = find(emission, key);
+
+      // Sin el, la respuesta de siempre: no existe.
+      return voucher && VOUCHER_QUERIES.get(operation)?.answer(voucher.xml);
+    },
+    authorizations,
+    keep(service, key, voucher) {
+      const emission = service === 'wsfe' ? 'FECAESolicitar' : 'FEXAuthorize';
+
+      kept.set(keyOf(emission, key), {
+        ...key,
+        cae: String(voucher.CodAutorizacion ?? voucher.Cae),
+        date: String(voucher.CbteFch ?? voucher.Fecha_cbte),
+        requestId: Number(voucher.Id ?? 0),
+        xml: fieldsToXml(voucher),
+      });
+    },
+    received,
+    repeatCae: () => {
+      repeats = true;
+    },
+  };
+}
