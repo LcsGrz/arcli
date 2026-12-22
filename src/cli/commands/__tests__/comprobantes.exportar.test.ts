@@ -99,8 +99,7 @@ const seedThree = () =>
   ]);
 
 describe('arcli comprobantes --exportar: CSV', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('UTF-8 con BOM, una fila por comprobante y cada dato en su columna, con coma decimal', async () => {
+  it('UTF-8 con BOM, una fila por comprobante y cada dato en su columna, con coma decimal', async () => {
     await seedThree();
     await exportNovember('noviembre.csv');
 
@@ -137,8 +136,7 @@ describe('arcli comprobantes --exportar: CSV', () => {
     expect(csvNumber(exportRow?.cotización ?? '')).toBe(1450.5);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('las notas de crédito van en negativo, con su neto y su IVA', async () => {
+  it('las notas de crédito van en negativo, con su neto y su IVA', async () => {
     await seedThree();
     await exportNovember('noviembre.csv');
 
@@ -149,87 +147,78 @@ describe('arcli comprobantes --exportar: CSV', () => {
     });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails(
-    'las partes dan el total: neto, no gravado, exento, IVA y tributos, también en una nota de crédito',
-    async () => {
-      const parts = {
-        exentoCentavos: 30_000,
-        ivaCentavos: 21_000,
-        netoCentavos: 100_000,
-        noGravadoCentavos: 20_050,
-        totalCentavos: 176_050,
-        tributos: [{ importeCentavos: 5000, tributoId: 2 }],
-        tributosCentavos: 5000,
-      } as const;
+  it('las partes dan el total: neto, no gravado, exento, IVA y tributos, también en una nota de crédito', async () => {
+    const parts = {
+      exentoCentavos: 30_000,
+      ivaCentavos: 21_000,
+      netoCentavos: 100_000,
+      noGravadoCentavos: 20_050,
+      totalCentavos: 176_050,
+      tributos: [{ importeCentavos: 5000, tributoId: 2 }],
+      tributosCentavos: 5000,
+    } as const;
 
-      await seed([voucher({ ...parts, fecha: '2026-11-03', numero: 1, tipo: 6 })]);
-      await seed([voucher({ ...parts, fecha: '2026-11-04', numero: 1, tipo: 8 })]);
-      await exportNovember('noviembre.csv');
+    await seed([voucher({ ...parts, fecha: '2026-11-03', numero: 1, tipo: 6 })]);
+    await seed([voucher({ ...parts, fecha: '2026-11-04', numero: 1, tipo: 8 })]);
+    await exportNovember('noviembre.csv');
 
-      const rows = csvRows('noviembre.csv');
+    const rows = csvRows('noviembre.csv');
 
-      expect(rows).toEqual([
-        expect.objectContaining({
-          exento: '300,00',
-          iva: '210,00',
-          neto: '1000,00',
-          'no gravado': '200,50',
-          total: '1760,50',
-          tributos: '50,00',
-        }),
-        expect.objectContaining({
-          exento: '-300,00',
-          iva: '-210,00',
-          neto: '-1000,00',
-          'no gravado': '-200,50',
-          total: '-1760,50',
-          tributos: '-50,00',
-        }),
-      ]);
-    },
-  );
+    expect(rows).toEqual([
+      expect.objectContaining({
+        exento: '300,00',
+        iva: '210,00',
+        neto: '1000,00',
+        'no gravado': '200,50',
+        total: '1760,50',
+        tributos: '50,00',
+      }),
+      expect.objectContaining({
+        exento: '-300,00',
+        iva: '-210,00',
+        neto: '-1000,00',
+        'no gravado': '-200,50',
+        total: '-1760,50',
+        tributos: '-50,00',
+      }),
+    ]);
+  });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails(
-    'el documento de la E es el ID impositivo o, sin ese, la CUIT del país; consumidor final, vacío',
-    async () => {
-      await seed([
-        voucherFor(19, 10_000, { cae: '86000000000101', numero: 1, receptorIdImpositivo: 'US-000-TEST' }),
-        without(
-          voucherFor(19, 10_000, { cae: '86000000000102', numero: 2, receptorCuitPais: '55000002126' }),
-          'receptorIdImpositivo',
-        ),
-        voucherFor(6, 10_000, {
-          cae: '86000000000103',
-          numero: 1,
-          receptorNumeroDocumento: '0',
-          receptorTipoDocumento: 99,
-        }),
-      ]);
-      await exportNovember('noviembre.csv');
-      await exportNovember('noviembre.json');
+  it('el documento de la E es el ID impositivo o, sin ese, la CUIT del país; consumidor final, vacío', async () => {
+    await seed([
+      voucherFor(19, 10_000, { cae: '86000000000101', numero: 1, receptorIdImpositivo: 'US-000-TEST' }),
+      without(
+        voucherFor(19, 10_000, { cae: '86000000000102', numero: 2, receptorCuitPais: '55000002126' }),
+        'receptorIdImpositivo',
+      ),
+      voucherFor(6, 10_000, {
+        cae: '86000000000103',
+        numero: 1,
+        receptorNumeroDocumento: '0',
+        receptorTipoDocumento: 99,
+      }),
+    ]);
+    await exportNovember('noviembre.csv');
+    await exportNovember('noviembre.json');
 
-      const byCae = Object.fromEntries(csvRows('noviembre.csv').map(({ cae, documento }) => [cae, documento]));
+    const byCae = Object.fromEntries(csvRows('noviembre.csv').map(({ cae, documento }) => [cae, documento]));
 
-      expect(byCae).toEqual({
-        '86000000000101': 'US-000-TEST',
-        '86000000000102': '55000002126',
-        '86000000000103': '',
-      });
+    expect(byCae).toEqual({
+      '86000000000101': 'US-000-TEST',
+      '86000000000102': '55000002126',
+      '86000000000103': '',
+    });
 
-      const { comprobantes: saved } = JSON.parse(exported('noviembre.json')) as PeriodVouchersJson;
+    const { comprobantes: saved } = JSON.parse(exported('noviembre.json')) as PeriodVouchersJson;
 
-      expect(Object.fromEntries(saved.map(({ cae, numeroDocumento }) => [cae, numeroDocumento]))).toEqual({
-        '86000000000101': 'US-000-TEST',
-        '86000000000102': '55000002126',
-        '86000000000103': null,
-      });
-    },
-  );
+    expect(Object.fromEntries(saved.map(({ cae, numeroDocumento }) => [cae, numeroDocumento]))).toEqual({
+      '86000000000101': 'US-000-TEST',
+      '86000000000102': '55000002126',
+      '86000000000103': null,
+    });
+  });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con todos los tipos, la suma de la columna Total es el total, y cada tipo se distingue', async () => {
+  it('con todos los tipos, la suma de la columna Total es el total, y cada tipo se distingue', async () => {
     await seed(oneOfEachType());
     await exportNovember('noviembre.csv');
 
@@ -240,8 +229,7 @@ describe('arcli comprobantes --exportar: CSV', () => {
     expect(new Set(rows.map(({ letra, tipo }) => `${tipo} ${letra}`)).size).toBe(EVERY_TYPE.length);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un nombre con el separador, comillas o un salto de línea queda entero en su celda', async () => {
+  it('un nombre con el separador, comillas o un salto de línea queda entero en su celda', async () => {
     const names = ['Pérez; Hijos', 'El "Ñandú" SRL', 'Dos\nrenglones'];
 
     await seed(names.map((receptorNombre, index) => voucherFor(6, 10_000, { numero: index + 1, receptorNombre })));
@@ -254,8 +242,7 @@ describe('arcli comprobantes --exportar: CSV', () => {
     ).toEqual(names.toSorted());
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(['=1+1', '+54 Servicios', '-Descuentos SA', '@SUMA(A1)'])(
+  it.each(['=1+1', '+54 Servicios', '-Descuentos SA', '@SUMA(A1)'])(
     'un receptor que se llama %s no es una fórmula al abrirlo en Excel',
     async (receptorNombre) => {
       // Una nota de crédito: su importe negativo sí tiene que seguir siendo un número.
@@ -271,8 +258,7 @@ describe('arcli comprobantes --exportar: CSV', () => {
     },
   );
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un dato que no está guardado queda vacío, no en cero', async () => {
+  it('un dato que no está guardado queda vacío, no en cero', async () => {
     await seed([
       without(without(voucherFor(6, 10_000, { detalleCompleto: false, numero: 1 }), 'netoCentavos'), 'ivaCentavos'),
     ]);
@@ -283,8 +269,7 @@ describe('arcli comprobantes --exportar: CSV', () => {
 });
 
 describe('arcli comprobantes: el JSON', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('--json: la forma entera, campo por campo', async () => {
+  it('--json: la forma entera, campo por campo', async () => {
     await seedThree();
 
     const result = json<PeriodVouchersJson>(await comprobantes(...NOVEMBER, '--json'));
@@ -370,8 +355,7 @@ describe('arcli comprobantes: el JSON', () => {
     });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('el .json exportado es el mismo documento que --json', async () => {
+  it('el .json exportado es el mismo documento que --json', async () => {
     await seedThree();
     await exportNovember('noviembre.json');
 
@@ -381,8 +365,7 @@ describe('arcli comprobantes: el JSON', () => {
     expect(JSON.parse(exported('noviembre.json'))).toEqual(printed);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('--json con --exportar: escribe el archivo y la salida sigue siendo un solo JSON', async () => {
+  it('--json con --exportar: escribe el archivo y la salida sigue siendo un solo JSON', async () => {
     await seedThree();
 
     const result = json<PeriodVouchersJson>(await exportNovember('noviembre.csv', '--json'));
@@ -393,22 +376,17 @@ describe('arcli comprobantes: el JSON', () => {
 });
 
 describe('arcli comprobantes --exportar: el archivo', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(['noviembre.xlsx', 'noviembre'])(
-    '%s no es .csv ni .json: error de entrada, sin escribir',
-    async (name) => {
-      await seedThree();
+  it.each(['noviembre.xlsx', 'noviembre'])('%s no es .csv ni .json: error de entrada, sin escribir', async (name) => {
+    await seedThree();
 
-      const error = await inputError(...NOVEMBER, '--exportar', exportPath(name));
+    const error = await inputError(...NOVEMBER, '--exportar', exportPath(name));
 
-      expect(error).toContain('.csv');
-      expect(error).toContain('.json');
-      expect(writtenEntries()).toEqual([]);
-    },
-  );
+    expect(error).toContain('.csv');
+    expect(error).toContain('.json');
+    expect(writtenEntries()).toEqual([]);
+  });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(['noviembre.csv', 'noviembre.json'])(
+  it.each(['noviembre.csv', 'noviembre.json'])(
     '%s ya existe: no lo pisa y sugiere --reemplazar; con --reemplazar, sí',
     async (name) => {
       await seedThree();
@@ -426,8 +404,7 @@ describe('arcli comprobantes --exportar: el archivo', () => {
     },
   );
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('sin comprobantes escribe igual el archivo, vacío, y lo dice', async () => {
+  it('sin comprobantes escribe igual el archivo, vacío, y lo dice', async () => {
     const csv = await exportNovember('noviembre.csv');
 
     expect(csvRows('noviembre.csv')).toEqual([]);
@@ -439,8 +416,7 @@ describe('arcli comprobantes --exportar: el archivo', () => {
     expect(JSON.parse(exported('noviembre.json'))).toMatchObject({ comprobantes: [], faltantes: [], totales: [] });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('--reemplazar sin --exportar es un error de entrada que nombra los dos', async () => {
+  it('--reemplazar sin --exportar es un error de entrada que nombra los dos', async () => {
     const error = await inputError(...NOVEMBER, '--reemplazar');
 
     expect(error).toContain('--reemplazar');
@@ -464,8 +440,7 @@ describe('arcli comprobantes --exportar: el archivo', () => {
     });
   }
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si la escritura se corta, falla y no deja un archivo a medias', async () => {
+  it('si la escritura se corta, falla y no deja un archivo a medias', async () => {
     await seedThree();
     fillDisk();
 
@@ -475,8 +450,7 @@ describe('arcli comprobantes --exportar: el archivo', () => {
     expect(readdirSync(outFolder())).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('si se corta con --reemplazar, queda el de antes', async () => {
+  it('si se corta con --reemplazar, queda el de antes', async () => {
     await seedThree();
     writeFileSync(exportPath('noviembre.csv'), 'el de antes');
     fillDisk();

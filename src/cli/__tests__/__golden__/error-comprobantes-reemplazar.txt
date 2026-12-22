@@ -1,0 +1,15 @@
+$ arcli comprobantes --periodo 11/2026 --exportar noviembre.csv --json
+exit: 1
+--- stdout ---
+
+--- stderr ---
+
+{
+  "codigo": "FILE_REPLACE_CONFIRMATION",
+  "detalles": {
+    "ruta": "<carpeta>/noviembre.csv"
+  },
+  "error": "Ya existe <carpeta>/noviembre.csv: no se tocó.",
+  "sugerencia": "Para pisarlo, sumá `--reemplazar`; para dejarlo, exportá con otro nombre."
+}
+

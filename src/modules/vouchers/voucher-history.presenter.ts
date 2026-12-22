@@ -55,7 +55,7 @@ export interface VoucherDetailReport {
   readonly voucherKind: VoucherKindDefinition;
 }
 
-export function formatReceiver(voucher: IssuedVoucher): string {
+export function formatReceiver(voucher: Pick<IssuedVoucher, 'documentNumber' | 'documentTypeCode'>): string {
   if (voucher.documentTypeCode === CONSUMER_DOCUMENT_TYPE_CODE) {
     return 'Consumidor final';
   }

@@ -11,7 +11,7 @@ import { joinWithAnd } from '../../lib/text/join-with-and';
 import { attentionPanel } from '../../ui/components';
 import { formatVoucherLabel, formatVoucherPlural } from '../billing/voucher-names';
 import type { ArcliEnvironment } from '../config/config.schemas';
-import { namedVoucherKind } from '../vouchers/voucher-types';
+import { namedVoucherKind, voucherRangeLabel } from '../vouchers/voucher-types';
 
 import type { VatBookIncompleteDetails, VatBookSeries, VatBookSummary } from './vat-book';
 import type { VatBookUnrepresentableReason } from './vat-book.records';
@@ -57,11 +57,6 @@ export function vatBookFolderName(cuit: number, periodo: string, environment: Ar
 }
 
 // --- Nombres ----------------------------------------------------------------------------------------------------------
-
-/** `factura A 125 del pv 3`. */
-function voucherLabel(tipo: number, puntoVenta: number, numero: number): string {
-  return `${formatVoucherLabel(namedVoucherKind(tipo))} ${numero} del pv ${puntoVenta}`;
-}
 
 /** `factura A`: para una fila del panel. */
 export function vatBookKindLabel(tipo: number): string {
@@ -151,7 +146,7 @@ export function vatBookWarnings(summary: VatBookSummary): string[] {
       : []),
     ...summary.cambiados.map(
       ({ escrito, numero, original, puntoVenta, tipo }) =>
-        `En ${voucherLabel(tipo, puntoVenta, numero)}, el nombre del receptor se escribió "${escrito}" (está guardado como "${original}").`,
+        `En ${voucherRangeLabel(tipo, puntoVenta, numero)}, el nombre del receptor se escribió "${escrito}" (está guardado como "${original}").`,
     ),
   ];
 }
@@ -285,10 +280,9 @@ export interface VatBookRerun {
  * mensaje es también el `error` del `--json`.
  */
 export function vatBookIncompleteError(details: VatBookIncompleteDetails, rerun: VatBookRerun): AppError {
-  const gaps = details.huecos.map(({ comando, desde, hasta, puntoVenta, tipo }) =>
-    desde === hasta
-      ? `${voucherLabel(tipo, puntoVenta, desde)}: \`${comando}\``
-      : `${formatVoucherPlural(namedVoucherKind(tipo))} ${desde} a ${hasta} del pv ${puntoVenta}: \`${comando}\``,
+  const gaps = details.huecos.map(
+    ({ comando, desde, hasta, puntoVenta, tipo }) =>
+      `${voucherRangeLabel(tipo, puntoVenta, desde, hasta)}: \`${comando}\``,
   );
   const introduced = new Set<string>();
   const edges = details.bordes.map((edge) => {
@@ -304,11 +298,11 @@ export function vatBookIncompleteError(details: VatBookIncompleteDetails, rerun:
       `${formatVoucherPlural(namedVoucherKind(tipo))} del pv ${puntoVenta}: hay demasiados comprobantes seguidos cerca del mes para revisarlos desde ARCLI. Revisalos en el Portal IVA.`,
   );
   const missingDetail = details.sinDetalle.map(
-    ({ comando, numero, puntoVenta, tipo }) => `${voucherLabel(tipo, puntoVenta, numero)}: \`${comando}\``,
+    ({ comando, numero, puntoVenta, tipo }) => `${voucherRangeLabel(tipo, puntoVenta, numero)}: \`${comando}\``,
   );
   const unrepresentable = details.noRepresentables.map(
     ({ comando, motivo, numero, puntoVenta, tipo }) =>
-      `${voucherLabel(tipo, puntoVenta, numero)}: ${UNREPRESENTABLE_TEXTS[motivo]}${comando ? `. \`${comando}\`` : '.'}`,
+      `${voucherRangeLabel(tipo, puntoVenta, numero)}: ${UNREPRESENTABLE_TEXTS[motivo]}${comando ? `. \`${comando}\`` : '.'}`,
   );
   let counter = 0;
   const numbered = (title: string, items: readonly string[]) =>

@@ -1,4 +1,5 @@
 import { getVoucherKindByArcaType, noteSide } from '../billing/voucher-kind-map';
+import { formatVoucherLabel, formatVoucherPlural } from '../billing/voucher-names';
 import { getExportVoucherKindByArcaType } from '../export/export.kinds';
 
 /*
@@ -23,4 +24,13 @@ export function isExportVoucherType(tipo: number): boolean {
 /** Una nota de crédito, común, FCE o E: en los totales que muestra ARCLI resta. */
 export function isCreditNoteType(tipo: number): boolean {
   return noteSide(voucherKindOfType(tipo)) === 'credito';
+}
+
+/** `factura A 125 del pv 3`, o `facturas A 102 a 104 del pv 3` si son varios. */
+export function voucherRangeLabel(tipo: number, puntoVenta: number, desde: number, hasta = desde): string {
+  const kind = namedVoucherKind(tipo);
+
+  return desde === hasta
+    ? `${formatVoucherLabel(kind)} ${desde} del pv ${puntoVenta}`
+    : `${formatVoucherPlural(kind)} ${desde} a ${hasta} del pv ${puntoVenta}`;
 }

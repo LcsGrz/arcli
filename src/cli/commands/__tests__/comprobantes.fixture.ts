@@ -55,17 +55,7 @@ export interface PeriodVouchersJson {
   readonly totales: ReadonlyArray<{ readonly cantidad: number; readonly moneda: string; readonly total: number }>;
 }
 
-/**
- * `arcli comprobantes`. Mientras no exista, todos los tests fallan acá y por eso: no por la siembra (va antes) ni por
- * una aserción que se cumple con el error de un comando desconocido.
- */
-export async function comprobantes(...args: readonly string[]): Promise<Run> {
-  const result = await run(['comprobantes', ...args]);
-
-  expect(result.stderr, 'el comando no existe').not.toContain('comando desconocido `comprobantes`');
-
-  return result;
-}
+export const comprobantes = (...args: readonly string[]): Promise<Run> => run(['comprobantes', ...args]);
 
 /** El error de entrada del `--json`, con su mensaje. */
 export async function inputError(...args: readonly string[]): Promise<string> {

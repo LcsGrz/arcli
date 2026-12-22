@@ -915,6 +915,37 @@ arcli consultar fb 14 --arca      # en ARCA, aunque esté guardado en esta compu
 
 **Primero lo guardado.** En producción, `consultar` contesta con lo guardado en esta computadora (lo emitido con ARCLI y lo ya consultado), sin ir a ARCA ni leer el certificado, y lo dice al pie ("Guardado en esta computadora el DD/MM/AAAA"); si no está, lo pide a ARCA y lo guarda. `ultimos` pide siempre a ARCA el último número y, de la lista, solo lo que no está guardado, y lo guarda; si en esa consulta guardó alguno que no estaba, debajo de la lista dice cuántos (si todo salió de lo guardado, no). `--arca` va siempre a ARCA (y guarda lo que trae); en testing van siempre a ARCA. Con `--arca` o en testing, lo que ya estaba guardado no cuenta en esa línea. Con `--json`, cada comprobante trae `origen` (`"local"` o `"arca"`) y, si es local, `guardadoEl`. Si la base no se puede leer o guardar, la consulta sale igual con un aviso en stderr. Un CAEA no se guarda.
 
+## Comprobantes de un período
+
+`arcli comprobantes [tipo]` lista los comprobantes de un período con su total por moneda y los exporta, desde lo guardado en esta computadora, sin ir a ARCA ni leer el certificado. Cómo se usa: [Consultas](consultas.md#comprobantes-de-un-período).
+
+```bash
+arcli comprobantes
+arcli comprobantes --periodo ayer --json
+arcli comprobantes fb --periodo 11/2026 --pv 3
+arcli comprobantes --desde 1/10/2026 --hasta 15/11/2026 --cliente acme
+arcli comprobantes --periodo 2026 --exportar 2026.csv --reemplazar
+```
+
+| Flag                                  | Alias   | Descripción                                                                                                                                                                           |
+| ------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--periodo <periodo>`                 | ninguno | `hoy`, `ayer`, `semana`, `mes`, `año` (o `anio`), un día (`15/11/2026`), un mes (`11/2026`, `2026-11` o `202611`) o un año (`2026`). Por defecto, el mes en curso (hora de Argentina) |
+| `--desde <fecha>`                     | ninguno | Primer día, en lugar de `--periodo`. Acepta las mismas [fechas](input-output.md#campos-soportados) que al facturar: `hoy`, `ayer`, `-N`, `mes-actual`, `mes-pasado`                   |
+| `--hasta <fecha>`                     | ninguno | Último día, con `--desde`. Por defecto, hoy                                                                                                                                           |
+| `--punto-venta <n>`                   | `--pv`  | Solo ese punto de venta. Por defecto, todos: no usa el de la config                                                                                                                   |
+| `--cliente <cliente>`                 | ninguno | Solo los de un cliente guardado (alias o documento) o de un CUIT, CUIL o DNI, esté o no en tus clientes                                                                               |
+| `--exportar <archivo>`                | ninguno | Escribirlos en un `.csv` o un `.json`, según la extensión                                                                                                                             |
+| `--reemplazar`                        | ninguno | Pisar el archivo de `--exportar` si ya existe. Sin `--exportar` es un error                                                                                                           |
+| `--json`, `--testing`, `--produccion` | ninguno | Flags globales                                                                                                                                                                        |
+
+- **Tipo:** el atajo del comprobante (`fb`, `nca`, `rc`, `fcea`, `fe`…). Sin él, todos.
+- **Período:** la semana va de lunes a domingo. `--periodo` no se combina con `--desde` ni `--hasta`. Un período mal escrito es `INPUT_VALIDATION_ERROR` y no se abre la base.
+- **Total:** uno por moneda, sin convertir a pesos. Las notas de crédito restan.
+- **Lo que puede faltar:** números sin guardar entre los del período, o antes del primero y después del último, con el comando que los trae. Es un aviso: el listado y el archivo salen igual (exit 0). Los comandos llevan `--testing` o `--produccion` si el entorno no es el de la config. En un período que no terminó, el final se avisa solo si ARCA ya informó un número mayor. Con `--cliente` se controla la numeración entera, porque de un número que no está no se sabe el receptor.
+- **Exportar:** en pantalla van los totales y dónde quedó el archivo, sin la lista. Un período sin comprobantes escribe el archivo igual y lo dice. Se escribe entero o nada, con permiso solo para tu usuario; si la carpeta no existe, la crea. Si el archivo ya existe, `FILE_REPLACE_CONFIRMATION` (con la ruta en `detalles.ruta`), sin tocarlo.
+- **Cliente:** un alias que no está guardado es `CLIENT_NOT_FOUND`.
+- El JSON y las columnas del CSV están en [Entrada y salida](input-output.md#comprobantes-de-un-período-comprobantes).
+
 ## Consultar el régimen FCE
 
 `arcli fce-obligado <cuit>` le pregunta a ARCA si un receptor está obligado a recibir Factura de Crédito Electrónica y desde qué monto. Con eso sabés si corresponde `fa/fb/fc` o `fcea/fceb/fcec`.

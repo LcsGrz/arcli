@@ -3,7 +3,7 @@ import { uiSymbol } from '../ui';
 import { compactList, section } from './help-format';
 
 /*
- * La ayuda de los comandos sueltos: storybook, ejemplos, padrón, revisar, monotributo, libro de IVA, datos,
+ * La ayuda de los comandos sueltos: storybook, ejemplos, padrón, revisar, monotributo, libro de IVA, comprobantes de un período, datos,
  * completado y consultas de comprobantes.
  */
 
@@ -239,6 +239,43 @@ export function createVatBookHelp(): string {
       'Qué no hace',
       compactList([
         'Compras, comprobantes anulados, tributos ni el libro de los sujetos exentos. Los monotributistas no presentan el Libro IVA.',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createPeriodVouchersHelp(): string {
+  return [
+    '',
+    section(
+      'Para qué sirve',
+      compactList([
+        'Ver lo que emitiste en un día, una semana, un mes, un año o entre dos fechas, con cuántos son y el total de cada moneda.',
+        'Exportarlo para una planilla (.csv) o para otro programa (.json).',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList([
+        'arcli comprobantes',
+        'arcli comprobantes --periodo semana',
+        'arcli comprobantes fb --periodo 11/2026 --pv 3',
+        'arcli comprobantes --desde 1/10/2026 --hasta 15/11/2026 --cliente acme',
+        'arcli comprobantes --periodo 2026 --exportar 2026.csv',
+        'arcli comprobantes --periodo ayer --json',
+      ]),
+    ),
+    '',
+    section(
+      'Detalles',
+      compactList([
+        'Lee lo guardado en esta computadora, sin ir a ARCA. Si pueden faltar números, avisa con el comando que los trae.',
+        'Sin --pv entran todos los puntos de venta, no solo el de la config.',
+        'La semana va de lunes a domingo.',
+        'Las notas de crédito restan. Cada moneda se suma aparte, sin convertir a pesos.',
+        'No pisa un archivo que ya existe, salvo con --reemplazar.',
       ]),
     ),
     '',

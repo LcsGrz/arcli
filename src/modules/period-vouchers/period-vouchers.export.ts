@@ -1,0 +1,179 @@
+import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
+import { InputValidationError } from '../../lib/errors/app-error';
+import type { ArcliEnvironment } from '../config/config.schemas';
+import { fromCents, fromDecimalText, optionalPesos } from '../vouchers/voucher-record.values';
+import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
+import { isExportVoucherType, namedVoucherKind, voucherKindOfType } from '../vouchers/voucher-types';
+
+import { type PeriodVouchers, signedCents } from './period-vouchers';
+
+/*
+ * Lo que se lleva quien consulta un período: el JSON (el de `--json` y el del archivo, el mismo) y el CSV para una
+ * planilla en español.
+ */
+
+const orNull = <T>(value: T | undefined): T | null => value ?? null;
+
+/** La letra en mayúscula. */
+function letterOf(tipo: number): string | undefined {
+  return voucherKindOfType(tipo)?.letter.toUpperCase();
+}
+
+/**
+ * El documento del receptor. La E no lleva uno de la tabla de ARCA: va el ID impositivo o, sin ese, la CUIT del país,
+ * como texto porque puede tener letras. Un consumidor final sin identificar (documento 99, número 0) no tiene.
+ */
+function documentOf(record: StoredVoucherRecord): number | string | undefined {
+  if (isExportVoucherType(record.tipo)) {
+    return record.receptorIdImpositivo ?? record.receptorCuitPais;
+  }
+
+  return Number(record.receptorNumeroDocumento ?? 0) || undefined;
+}
+
+// --- JSON -------------------------------------------------------------------------------------------------------------
+
+function serializeRecord(record: StoredVoucherRecord) {
+  const { tipo } = record;
+  const amount = (cents: number | undefined) => orNull(optionalPesos(signedCents(tipo, cents)));
+
+  return {
+    cae: record.cae,
+    comprobante: namedVoucherKind(tipo).displayName,
+    cotizacion: orNull(fromDecimalText(record.cotizacion)),
+    exento: amount(record.exentoCentavos),
+    fecha: record.fecha,
+    iva: amount(record.ivaCentavos),
+    letra: orNull(letterOf(tipo)),
+    moneda: orNull(record.moneda),
+    neto: amount(record.netoCentavos),
+    noGravado: amount(record.noGravadoCentavos),
+    numero: record.numero,
+    numeroDocumento: orNull(documentOf(record)),
+    puntoVenta: record.puntoVenta,
+    receptor: orNull(record.receptorNombre),
+    tipoArca: tipo,
+    tipoDocumento: orNull(record.receptorTipoDocumento),
+    total: fromCents(signedCents(tipo, record.totalCentavos)),
+    tributos: amount(record.tributosCentavos),
+  };
+}
+
+/** De quién y de dónde es lo guardado. */
+export interface PeriodVouchersOwner {
+  readonly cuit: number;
+  readonly environment: ArcliEnvironment;
+}
+
+/** El `--json` de `arcli comprobantes`, que es también el `.json` que exporta. */
+export function serializePeriodVouchers(
+  { faltantes, filtros, periodo, records, totales }: PeriodVouchers,
+  { cuit, environment }: PeriodVouchersOwner,
+) {
+  const { cliente } = filtros;
+
+  return {
+    comprobantes: records.map(serializeRecord),
+    cuit,
+    entorno: environment,
+    faltantes: faltantes.map(({ comando, desde, hasta, puntoVenta, tipo }) => ({
+      comando,
+      desde,
+      hasta,
+      puntoVenta,
+      tipoArca: tipo,
+    })),
+    filtros: {
+      cliente: cliente
+        ? {
+            alias: orNull(cliente.alias),
+            numeroDocumento: cliente.numeroDocumento === undefined ? null : Number(cliente.numeroDocumento),
+          }
+        : null,
+      puntoVenta: orNull(filtros.puntoVenta),
+      tipoArca: orNull(filtros.tipo),
+    },
+    periodo: { desde: periodo.desde, hasta: periodo.hasta },
+    totales: totales.map(({ cantidad, moneda, totalCentavos }) => ({
+      cantidad,
+      moneda: orNull(moneda),
+      total: fromCents(totalCentavos),
+    })),
+  };
+}
+
+// --- CSV --------------------------------------------------------------------------------------------------------------
+
+/** Un importe como lo lee una planilla en español: `-1210,00`, sin separador de miles. */
+function csvAmount(cents: number | undefined): string {
+  return cents === undefined ? '' : fromCents(cents).toFixed(2).replace('.', ',');
+}
+
+/** `1450.500000` como `1450,5`. */
+function csvRate(rate: string | undefined): string {
+  return rate === undefined ? '' : String(Number(rate)).replace('.', ',');
+}
+
+/**
+ * Un texto de afuera (el nombre del receptor, su ID): si empieza como una fórmula, con un apóstrofo adelante, para que
+ * la planilla no la ejecute. Las comillas del CSV no alcanzan: las saca antes de mirar el primer carácter.
+ */
+function csvText(text: string): string {
+  return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+}
+
+/** Entre comillas si tiene el separador, comillas o un salto de línea. */
+function csvCell(cell: string): string {
+  return /[;"\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+}
+
+const CSV_COLUMNS: ReadonlyArray<readonly [title: string, cell: (record: StoredVoucherRecord) => string]> = [
+  ['Fecha', ({ fecha }) => formatArgentineDate(fecha)],
+  ['Tipo', ({ tipo }) => namedVoucherKind(tipo).displayName],
+  ['Letra', ({ tipo }) => letterOf(tipo) ?? ''],
+  ['Punto de venta', ({ puntoVenta }) => String(puntoVenta)],
+  ['Número', ({ numero }) => String(numero)],
+  ['Documento', (record) => csvText(String(documentOf(record) ?? ''))],
+  ['Receptor', ({ receptorNombre }) => csvText(receptorNombre ?? '')],
+  ['Moneda', ({ moneda }) => moneda ?? ''],
+  ['Cotización', ({ cotizacion }) => csvRate(cotizacion)],
+  ['Neto', ({ netoCentavos, tipo }) => csvAmount(signedCents(tipo, netoCentavos))],
+  ['No gravado', ({ noGravadoCentavos, tipo }) => csvAmount(signedCents(tipo, noGravadoCentavos))],
+  ['Exento', ({ exentoCentavos, tipo }) => csvAmount(signedCents(tipo, exentoCentavos))],
+  ['IVA', ({ ivaCentavos, tipo }) => csvAmount(signedCents(tipo, ivaCentavos))],
+  ['Tributos', ({ tipo, tributosCentavos }) => csvAmount(signedCents(tipo, tributosCentavos))],
+  ['Total', ({ tipo, totalCentavos }) => csvAmount(signedCents(tipo, totalCentavos))],
+  ['CAE', ({ cae }) => cae],
+];
+
+/** Con BOM, para que Excel lea las tildes, y `;` entre columnas, que es lo que separa un Excel en español. */
+export function periodVouchersCsv(records: readonly StoredVoucherRecord[]): string {
+  const rows = [
+    CSV_COLUMNS.map(([title]) => title),
+    ...records.map((record) => CSV_COLUMNS.map(([, cell]) => cell(record))),
+  ];
+
+  return `\uFEFF${rows.map((cells) => `${cells.map(csvCell).join(';')}\r\n`).join('')}`;
+}
+
+// --- El archivo -------------------------------------------------------------------------------------------------------
+
+export type ExportFormat = 'csv' | 'json';
+
+/** El formato, por la extensión del archivo. */
+export function exportFormatOf(path: string): ExportFormat {
+  const extension = /\.(csv|json)$/i.exec(path)?.[1]?.toLowerCase();
+
+  if (extension !== 'csv' && extension !== 'json') {
+    throw new InputValidationError(`\`--exportar\` "${path}" tiene que terminar en .csv o .json.`);
+  }
+
+  return extension;
+}
+
+/** Lo que lleva el archivo. */
+export function periodVouchersFile(format: ExportFormat, result: PeriodVouchers, owner: PeriodVouchersOwner): string {
+  return format === 'csv'
+    ? periodVouchersCsv(result.records)
+    : `${JSON.stringify(serializePeriodVouchers(result, owner), null, 2)}\n`;
+}

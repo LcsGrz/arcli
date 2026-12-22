@@ -149,23 +149,19 @@ const LATE_NIGHT: readonly PeriodCase[] = [
 ];
 
 describe('arcli comprobantes: el período', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(PERIODS)('$name', async ({ args, desde, hasta }) => {
+  it.each(PERIODS)('$name', async ({ args, desde, hasta }) => {
     expect(await periodAt(TUESDAY, ...args)).toEqual({ desde, hasta });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(CALENDAR_EDGES)('$name', async ({ args, desde, hasta, now = TUESDAY }) => {
+  it.each(CALENDAR_EDGES)('$name', async ({ args, desde, hasta, now = TUESDAY }) => {
     expect(await periodAt(now, ...args)).toEqual({ desde, hasta });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(LATE_NIGHT)('a las 23:30 argentinas: $name', async ({ args, desde, hasta, now = TUESDAY }) => {
+  it.each(LATE_NIGHT)('a las 23:30 argentinas: $name', async ({ args, desde, hasta, now = TUESDAY }) => {
     expect(await periodAt(now, ...args)).toEqual({ desde, hasta });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['--periodo', ['--periodo', '11/2026']],
     ['--desde y --hasta', ['--desde', '1/11/2026', '--hasta', '30/11/2026']],
   ])('%s: entran el primer y el último día, y no los de al lado', async (_name, args) => {
@@ -181,21 +177,18 @@ describe('arcli comprobantes: el período', () => {
 });
 
 describe('arcli comprobantes: un período que no se entiende', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(['13/2026', '2026-13', '202600', '31/11/2026', 'quincena'])(
+  it.each(['13/2026', '2026-13', '202600', '31/11/2026', 'quincena'])(
     '--periodo %s es un error de entrada que lo nombra',
     async (periodo) => {
       expect(await inputError('--periodo', periodo)).toContain(periodo);
     },
   );
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('--hasta solo: pide el --desde', async () => {
+  it('--hasta solo: pide el --desde', async () => {
     expect(await inputError('--hasta', '5/11/2026')).toContain('--desde');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['--desde', ['--desde', '1/11/2026']],
     ['--hasta', ['--desde', '1/11/2026', '--hasta', '5/11/2026']],
   ])('--periodo con %s: no se sabe cuál vale', async (flag, args) => {
@@ -205,16 +198,14 @@ describe('arcli comprobantes: un período que no se entiende', () => {
     expect(error).toContain(flag);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['mayor que --hasta', ['--desde', '6/11/2026', '--hasta', '5/11/2026']],
     ['después de hoy y sin --hasta', ['--desde', '16/12/2026']],
   ])('--desde %s es un error de entrada', async (_name, args) => {
     expect(await inputError(...args)).toContain('--desde');
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('una fecha que no existe en --desde es un error de entrada que la nombra', async () => {
+  it('una fecha que no existe en --desde es un error de entrada que la nombra', async () => {
     expect(await inputError('--desde', '31/11/2026', '--hasta', '5/12/2026')).toContain('31/11/2026');
   });
 });

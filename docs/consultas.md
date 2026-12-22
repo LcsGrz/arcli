@@ -20,6 +20,26 @@ arcli consultar fb 14             # detalle de la factura B número 14
 - Con `--json`, cada comprobante dice de dónde salió en `origen` (`"local"` o `"arca"`) y, si es local, cuándo se guardó en `guardadoEl`. Ver [Entrada y salida](input-output.md#comprobantes-emitidos-ultimos-y-consultar).
 - Si la base no se puede leer o guardar, la consulta sale igual, desde ARCA, con un aviso.
 
+## Comprobantes de un período
+
+```bash
+arcli comprobantes                                     # los del mes en curso
+arcli comprobantes --periodo semana                    # también hoy, ayer, mes o año
+arcli comprobantes fb --periodo 11/2026 --pv 3         # las facturas B de noviembre del punto de venta 3
+arcli comprobantes --desde 1/10/2026 --hasta 15/11/2026 --cliente acme
+arcli comprobantes --periodo 2026 --exportar 2026.csv  # para abrirlo en Excel
+```
+
+Muestra los comprobantes de esos días, cuántos son y el total de cada moneda, sin pasar nada a pesos. Las notas de crédito restan. El tipo, `--pv` y `--cliente` se combinan; sin `--pv` entran todos los puntos de venta, no solo el de la config. Por ahora está solo como comando: en el asistente todavía no está.
+
+**Son los guardados en esta computadora.** No va a ARCA ni necesita el certificado: ve lo que emitiste con ARCLI y lo que trajiste con `arcli ultimos` o `arcli consultar`. Un tipo o punto de venta que nunca usaste con ARCLI no aparece.
+
+**Si pueden faltar comprobantes, avisa** y dice con qué comando traer cada uno (`arcli consultar fa 102 --pv 3`, `arcli ultimos fb --pv 3`). El total sale igual, con lo que hay. En un período que todavía no terminó, el final se avisa solo si ARCA ya informó un número mayor que el último guardado.
+
+**Exportar.** `--exportar` escribe un `.csv` (con las columnas separadas por `;` y coma decimal, para Excel en español) o un `.json`, según cómo termina el nombre. En los dos, las notas de crédito van en negativo. El archivo queda solo para tu usuario, porque tiene datos de tus clientes, y si ya existe no lo pisa salvo con `--reemplazar`. Excel puede mostrar el CAE en notación científica: para verlo entero, dale formato de número sin decimales a la columna.
+
+Detalle: [referencia](cli-reference.md#comprobantes-de-un-período) y [JSON y CSV](input-output.md#comprobantes-de-un-período-comprobantes).
+
 ## Estado de ARCA y tablas
 
 ```bash
