@@ -10,17 +10,9 @@ ARCLI arma el PDF de cada comprobante emitido, con el código QR de ARCA y tus d
 
 <!-- arcli: pasos -->
 
-### 1. Instalá el plugin
+### 1. Cargá tus datos de emisor
 
-Una sola vez. Se descarga aparte para que ARCLI siga siendo liviano.
-
-```bash
-arcli pdf instalar
-```
-
-### 2. Cargá tus datos de emisor
-
-ARCA no los guarda, así que el PDF los toma de tu config.
+Una sola vez: ARCA no los guarda, así que el PDF los toma de tu config. No hay que instalar nada.
 
 ```bash
 arcli config establecer emisor.razonSocial "Tu Nombre o Empresa"
@@ -28,7 +20,7 @@ arcli config establecer emisor.domicilio "Calle 123, Ciudad"
 arcli config establecer emisor.inicioActividades 1/03/2020
 ```
 
-### 3. Emití
+### 2. Emití
 
 Al confirmar, elegí **Sí, emitir y generar el PDF**. Con un comando, sumá `--pdf`.
 

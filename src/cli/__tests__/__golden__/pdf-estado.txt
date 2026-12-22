@@ -3,12 +3,13 @@ exit: 0
 --- stdout ---
 
 {
+  "avisos": [],
   "instalado": true,
-  "navegador": "/opt/chrome",
-  "origenNavegador": "sistema",
+  "navegador": null,
+  "origenNavegador": null,
   "ruta": "<config>/plugins/pdf",
-  "version": "25.0.0",
-  "versionInstalada": "25.0.0"
+  "version": "<versión de @arcli/pdf>",
+  "versionInstalada": "<versión de @arcli/pdf>"
 }
 
 

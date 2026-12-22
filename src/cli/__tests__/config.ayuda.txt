@@ -72,7 +72,7 @@ Claves
   PDF
     - pdf: Cuándo generar el PDF (siempre, preguntar, nunca)
     - pdfCarpeta: Carpeta de PDFs (ruta)
-    - pdfNavegador: Navegador para PDFs (ruta)
+    - pdfNavegador: Navegador para PDFs (deprecado) (ruta)
     - condicionVenta: Condición de venta (PDF de A, B y C) (contado, tarjeta-debito, tarjeta-credito, cuenta-corriente, cheque, transferencia, otros-medios-electronicos, otra)
   Salida y listados
     - filasPorLista: Filas por lista (1 a 50, por defecto 15)
@@ -160,7 +160,7 @@ Claves
   PDF
     - pdf: Cuándo generar el PDF (siempre, preguntar, nunca)
     - pdfCarpeta: Carpeta de PDFs (ruta)
-    - pdfNavegador: Navegador para PDFs (ruta)
+    - pdfNavegador: Navegador para PDFs (deprecado) (ruta)
     - condicionVenta: Condición de venta (PDF de A, B y C) (contado, tarjeta-debito, tarjeta-credito, cuenta-corriente, cheque, transferencia, otros-medios-electronicos, otra)
   Salida y listados
     - filasPorLista: Filas por lista (1 a 50, por defecto 15)

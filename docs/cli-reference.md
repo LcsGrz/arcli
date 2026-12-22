@@ -397,17 +397,17 @@ Estos flags controlan el PDF del comprobante emitido. Los datos que se pasan ac�
 
 ### Comando `arcli pdf`
 
-Genera el PDF de un comprobante ya emitido, e instala o revisa el plugin que genera los PDFs. El plugin no viene con ARCLI porque pesa unos 160 MB.
+Genera el PDF de un comprobante ya emitido y dice con qué se dibujan. No hay que instalar nada: los PDF salen con ARCLI, sin navegador.
 
-| Comando                             | Descripción                                                 |
-| ----------------------------------- | ----------------------------------------------------------- |
-| `arcli pdf`                         | Estado del plugin: instalado o no, versión y navegador      |
-| `arcli pdf estado`                  | Igual que `arcli pdf`                                       |
-| `arcli pdf instalar`                | Descarga el plugin (y un navegador si no hay Chrome)        |
-| `arcli pdf desinstalar`             | Borra el plugin y el navegador que haya descargado          |
-| `arcli pdf generar <tipo> <numero>` | Genera el PDF de un comprobante ya emitido, sin emitir nada |
+| Comando                             | Descripción                                                                |
+| ----------------------------------- | -------------------------------------------------------------------------- |
+| `arcli pdf`                         | Con qué versión se generan los PDF y si quedó el plugin de antes           |
+| `arcli pdf estado`                  | Igual que `arcli pdf`                                                      |
+| `arcli pdf instalar`                | Ya no hace falta: no descarga nada (deprecado, se saca en la 3.0.0)        |
+| `arcli pdf desinstalar`             | Borra el plugin de una versión anterior y el navegador que haya descargado |
+| `arcli pdf generar <tipo> <numero>` | Genera el PDF de un comprobante ya emitido, sin emitir nada                |
 
-Todos aceptan `--json`. El formato está en [Entrada y salida](input-output.md#plugin-de-pdf-pdf-estado).
+Todos aceptan `--json`. El formato está en [Entrada y salida](input-output.md#estado-del-pdf-pdf-estado).
 
 #### `arcli pdf generar`
 
@@ -1110,7 +1110,7 @@ arcli completado desinstalar
 | bash  | `~/.bashrc`; en macOS, el primero que exista de `~/.bash_profile`, `~/.bash_login` y `~/.profile`                                                   |
 | fish  | `~/.config/fish/completions/arcli.fish`, o `$XDG_CONFIG_HOME/fish/completions/arcli.fish` si está definida (archivo propio; `desinstalar` lo borra) |
 
-Pedir el comando ya es la confirmación: no vuelve a preguntar, como `arcli pdf instalar`. Con `--json` devuelve `{ "cambio", "instalado", "ruta", "shell" }`. Si no se puede saber el shell, da `INPUT_VALIDATION_ERROR` y hay que indicarlo. No necesita la config: con la config rota instala igual (y, sin `--json`, sale en texto). Un programa no puede cambiar la terminal que ya está abierta: después de instalar, abrí una nueva.
+Pedir el comando ya es la confirmación: no vuelve a preguntar. Con `--json` devuelve `{ "cambio", "instalado", "ruta", "shell" }`. Si no se puede saber el shell, da `INPUT_VALIDATION_ERROR` y hay que indicarlo. No necesita la config: con la config rota instala igual (y, sin `--json`, sale en texto). Un programa no puede cambiar la terminal que ya está abierta: después de instalar, abrí una nueva.
 
 `arcli completado <bash|zsh|fish>` solo imprime el script, para instalarlo a mano. Cada Tab le pregunta a la versión instalada qué sigue, así que después de actualizar ARCLI no hay que reinstalar nada. En el modo interactivo está en Configuración → Autocompletado.
 

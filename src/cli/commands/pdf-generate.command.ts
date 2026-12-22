@@ -6,6 +6,7 @@ import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { describeUnreadSavedData } from '../../modules/local-data/local-save.presenter';
 import { type ExportPdfInput, issuedExportPdf, parseExportPdfInput } from '../../modules/pdf/issued-export-pdf';
 import { assertIssuedPdfSupported, issuedPdf, issuedPdfInputSchema } from '../../modules/pdf/issued-pdf';
+import { missingCharacterNotices } from '../../modules/pdf/missing-characters';
 import { describeIssuedExportPdf, describeIssuedPdf, formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
 import { serializePdfOutcome } from '../../modules/pdf/pdf.serialize';
 import type { PdfOutcome } from '../../modules/pdf/pdf.types';
@@ -24,7 +25,6 @@ import { attentionNoticesPanel } from '../../ui';
 import { writeCommandOutput } from '../command-output';
 import { registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createPdfGenerateHelp } from '../help';
-import { isInteractiveTerminal } from '../interactive-terminal';
 import { serializeOrigin } from '../voucher-lookup-output';
 import {
   addPointOfSaleOptions,
@@ -36,7 +36,7 @@ import {
   withLocalLookupNotices,
 } from '../voucher-query';
 
-import { defaultPdfStepDependencies, loadPdfExporter, withCancellationAsNo } from './billing.command.pdf';
+import { createPdfExporter, defaultPdfStepDependencies } from './billing.command.pdf';
 
 interface PdfGenerateOptions extends ArcaOption, PointOfSaleOptions {
   readonly condicionVenta?: string;
@@ -99,12 +99,7 @@ async function generateIssuedPdf({
   const { config, notices, voucher } = preparePdf(detail, { config: local.config, record, typed });
   const [outcome] = await generatePdfs({
     config,
-    loadExporter: () =>
-      loadPdfExporter(
-        config,
-        isInteractiveTerminal() && !local.outputJson,
-        withCancellationAsNo(defaultPdfStepDependencies),
-      ),
+    createExporter: () => createPdfExporter(config, defaultPdfStepDependencies),
     vouchers: [voucher],
   });
 
@@ -179,7 +174,7 @@ export function registerPdfGenerateCommand(pdfCommand: Command): void {
         numero: number,
         ...serializeOrigin(detail.origin),
         ...serializePdfOutcome(outcome),
-        avisos: notices,
+        avisos: [...notices, ...missingCharacterNotices(outcome)],
       }),
       text: () =>
         [

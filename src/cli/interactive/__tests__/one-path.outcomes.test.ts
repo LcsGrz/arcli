@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { BACK } from '../../../modules/interactive/wizard';
-import { PdfPlugin } from '../../../services/pdf/pdf-plugin';
+import { mockPdfRender } from '../../../testing/pdf-renderer';
 import { stripAnsi } from '../../../ui';
 import { CLOCK_ASSISTANT_CONFIG, CLOCK_CONFIG, sdk } from '../../__tests__/clock.fixture';
 import { describeEmittedInThisRun } from '../../emitted-vouchers';
@@ -369,8 +369,7 @@ describe('"Sí, emitir y generar el PDF"', () => {
   function fakePdf() {
     const render = vi.fn(async (_data: unknown) => new Uint8Array());
 
-    vi.spyOn(PdfPlugin.prototype, 'getStatus').mockReturnValue({ installed: true } as never);
-    vi.spyOn(PdfPlugin.prototype, 'load').mockReturnValue({ render } as never);
+    mockPdfRender(render);
 
     return render;
   }

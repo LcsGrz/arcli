@@ -1,6 +1,13 @@
+import { fileURLToPath } from 'node:url';
 import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  // Desde el fuente, como el typecheck: los tests corren sin compilar packages/pdf.
+  resolve: {
+    alias: [
+      { find: /^@arcli\/pdf$/, replacement: fileURLToPath(new URL('packages/pdf/src/index.ts', import.meta.url)) },
+    ],
+  },
   test: {
     // Los worktrees de revisión y los sandbox de Stryker viven adentro del repo y traen su propia copia de los tests.
     exclude: [...configDefaults.exclude, '.claude/worktrees/**', '.stryker-tmp/**'],

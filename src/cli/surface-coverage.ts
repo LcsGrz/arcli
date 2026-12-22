@@ -151,7 +151,10 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'listar-periodo': { en: ['Consultas > Comprobantes de un período'] },
   'pdf-desinstalar': { en: ['Configuración > Plugin de PDF'] },
   'pdf-estado': { en: ['Configuración > Plugin de PDF'] },
-  'pdf-instalar': { en: ['Configuración > Plugin de PDF'] },
+  'pdf-instalar': {
+    en: [],
+    excepcion: 'docs/modo-interactivo.md: `arcli pdf instalar` está solo en los comandos, porque ya no hace falta',
+  },
   previsualizar: { en: EMISSION_SCREENS },
   'repetir-comprobante': { en: ['Repetir un comprobante anterior'] },
   'revisar-comprobantes': {

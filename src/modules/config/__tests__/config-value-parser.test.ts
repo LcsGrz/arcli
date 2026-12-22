@@ -18,14 +18,17 @@ function enumRejection(value: string, values: readonly string[]) {
   });
 }
 
-function writePemFile(filename: string, content: string): string {
+/** Alcanza con el principio: el resto del archivo no se mira. */
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+
+function writePemFile(filename: string, content: Buffer | string): string {
   const directory = mkdtempSync(join(tmpdir(), 'arcli-config-value-parser-'));
 
   temporaryDirectories.push(directory);
 
   const fullPath = join(directory, filename);
 
-  writeFileSync(fullPath, content, 'utf8');
+  writeFileSync(fullPath, content);
 
   return fullPath;
 }
@@ -236,12 +239,20 @@ describe('config-value-parser', () => {
   });
 
   it('accepts only existing PNG or JPG logos', () => {
-    const logoPath = writePemFile('logo.png', 'png');
+    const logoPath = writePemFile('logo.png', PNG);
     const textPath = writePemFile('logo.txt', 'txt');
 
     expect(parseConfigValue('emisor.logo', logoPath, nodeLocalFiles)).toBe(logoPath);
     expect(() => parseConfigValue('emisor.logo', textPath, nodeLocalFiles)).toThrow(/PNG o JPG/);
     expect(() => parseConfigValue('emisor.logo', '/no/existe.png', nodeLocalFiles)).toThrow(/No se encontró el logo/);
+  });
+
+  it('mira el contenido del logo, no solo la extensión', () => {
+    const jpg = writePemFile('logo.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+    const webp = writePemFile('foto.png', 'RIFF\0\0\0\0WEBPVP8 ');
+
+    expect(parseConfigValue('emisor.logo', jpg, nodeLocalFiles)).toBe(jpg);
+    expect(() => parseConfigValue('emisor.logo', webp, nodeLocalFiles)).toThrow(/no es una imagen PNG o JPG/);
   });
 
   it('rejects a browser path that does not exist', () => {

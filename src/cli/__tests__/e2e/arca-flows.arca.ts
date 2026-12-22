@@ -476,15 +476,7 @@ describe.skipIf(Boolean(process.env.CI) || !POINT_OF_SALE)('Flujos de WSFE contr
     });
   });
 
-  it('PDF de una factura emitida, si el plugin está instalado', (context) => {
-    const plugin = arcli('pdf', 'estado');
-
-    if (plugin.json.instalado !== true) {
-      context.skip('El plugin de PDF no está instalado (`arcli pdf instalar`).');
-
-      return;
-    }
-
+  it('PDF de una factura emitida', () => {
     const issued = emit('fc', '-m', '1', '--cs', '--cfinal', '--pdf');
     const pdf = issued.pdf as { error?: { codigo: string }; ruta?: string } | undefined;
     const issuer = (arcli('config').json.emisor ?? {}) as Json;

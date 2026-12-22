@@ -2,9 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
   closeSync,
-  cpSync,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   openSync,
   readdirSync,
@@ -23,7 +21,6 @@ import {
   OPENSSL_WARM_UP_TIMEOUT_MS,
   removeSelfSignedCertificates,
 } from '../../../lib/security/__tests__/self-signed-certificate';
-import { PDF_PLUGIN_LOCK_FOLDER, PDF_PLUGIN_VERSION } from '../../../services/pdf/pdf-plugin';
 
 /**
  * ARQ-16: quien lee la salida la corta (`arcli ayuda | head`). El `arcli` compilado, con el extremo de lectura ya
@@ -175,23 +172,6 @@ function fakeArca({ failsAt = 0, result = 'A' }: { failsAt?: number; result?: 'A
   );
 }
 
-/** Un plugin de PDF que tarda: cuando termina, el comprobante ya se escribio en stdout. */
-function fakePdfPlugin(): void {
-  const folder = join(directory, 'plugins', 'pdf', 'node_modules', '@arcasdk', 'pdf');
-
-  // Como lo deja `arcli pdf instalar`, con el lockfile de arcli al lado.
-  cpSync(PDF_PLUGIN_LOCK_FOLDER, join(directory, 'plugins', 'pdf'), { recursive: true });
-
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, 'package.json'), JSON.stringify({ main: 'index.js', version: PDF_PLUGIN_VERSION }));
-  writeFileSync(
-    join(folder, 'index.js'),
-    `exports.InvoicePdfGenerator = class {
-       async generate() { await new Promise((done) => setTimeout(done, 100)); return Buffer.from('%PDF-falso'); }
-     };`,
-  );
-}
-
 function configure(options: { readonly days?: number; readonly pdf?: 'nunca' | 'siempre' } = {}): void {
   const { certPath, keyPath } = createSelfSignedCertificate(options.days ?? HEALTHY_DAYS);
 
@@ -204,7 +184,6 @@ function configure(options: { readonly days?: number; readonly pdf?: 'nunca' | '
       key: { testing: keyPath },
       pdf: options.pdf ?? 'nunca',
       pdfCarpeta: file('pdfs'),
-      pdfNavegador: process.execPath,
       puntoVentaPorDefecto: 3,
     }),
   );
@@ -382,7 +361,6 @@ describe('con stdout cerrado', () => {
 
   it('un lote que falla a la mitad: PDF de los emitidos, su error en stderr y exit 1', async () => {
     configure({ pdf: 'siempre' });
-    fakePdfPlugin();
     writeBatch();
 
     const result = await runClosing(
@@ -411,7 +389,6 @@ describe('con stdout cerrado', () => {
 
   it('lo que sigue a la escritura se completa: el comprobante emitido tiene su PDF', async () => {
     configure({ pdf: 'siempre' });
-    fakePdfPlugin();
 
     const result = await runClosing(['stdout'], INVOICE, [fakeArca()]);
 
@@ -457,7 +434,6 @@ describe('con stderr cerrado', () => {
 describe('con las dos salidas cerradas', () => {
   it('la emisión y el PDF terminan, con el código del comando', async () => {
     configure({ days: EXPIRING_DAYS, pdf: 'siempre' });
-    fakePdfPlugin();
 
     const result = await runClosing(['stdout', 'stderr'], INVOICE, [fakeArca()]);
 
@@ -520,7 +496,6 @@ describe('con stdout que no se puede escribir', () => {
 
   it('el PDF, que va después de escribir, se guarda', async () => {
     configure({ pdf: 'siempre' });
-    fakePdfPlugin();
 
     const result = await runFailing(INVOICE, [fakeArca()]);
 
@@ -532,7 +507,6 @@ describe('con stdout que no se puede escribir', () => {
 
   it('un lote se emite entero, con sus PDF', async () => {
     configure({ pdf: 'siempre' });
-    fakePdfPlugin();
     writeBatch();
 
     const result = await runFailing(['fc', '--cargar', file('lote.json'), '--emitir'], [fakeArca()]);
@@ -561,7 +535,6 @@ describe('con stdout que no se puede escribir', () => {
 
   it('la E', async () => {
     configure({ pdf: 'siempre' });
-    fakePdfPlugin();
 
     const result = await runFailing(EXPORT_INVOICE, [fakeWsfex()]);
 
@@ -724,7 +697,6 @@ describe('con stderr que no se puede escribir', () => {
 
   it('un comprobante: sale entero y, después, el aviso con lo emitido', async () => {
     configure({ days: EXPIRING_DAYS, pdf: 'siempre' });
-    fakePdfPlugin();
 
     const result = await runClosing([], INVOICE, [failOutput(['stderr']), fakeArca()]);
     const stdout = plain(result.stdout);
@@ -739,7 +711,6 @@ describe('con stderr que no se puede escribir', () => {
 
   it('un lote completo: salen los tres y el aviso', async () => {
     configure({ days: EXPIRING_DAYS, pdf: 'siempre' });
-    fakePdfPlugin();
     writeBatch();
 
     const result = await runClosing(
@@ -757,7 +728,6 @@ describe('con stderr que no se puede escribir', () => {
 
   it('la E', async () => {
     configure({ days: EXPIRING_DAYS, pdf: 'siempre' });
-    fakePdfPlugin();
 
     const result = await runClosing([], EXPORT_INVOICE, [failOutput(['stderr']), fakeWsfex()]);
 
@@ -841,7 +811,6 @@ describe('con stderr que no se puede escribir', () => {
 describe('con las dos salidas que no se pueden escribir', () => {
   it('se emite lo mismo y sale con 1', async () => {
     configure({ days: EXPIRING_DAYS, pdf: 'siempre' });
-    fakePdfPlugin();
 
     const result = await runClosing([], INVOICE, [failOutput(['stdout', 'stderr']), fakeArca()]);
 
@@ -1032,7 +1001,6 @@ describe('el asistente con `json=true` en la config: no tiene salida JSON', () =
 describe('el asistente con el PDF elegido, si stdout se rompe después de emitir', () => {
   it('no lo genera sin preguntar los datos y el aviso lo dice', async () => {
     configure({ pdf: 'siempre' });
-    fakePdfPlugin();
 
     const result = await runClosing(
       [],

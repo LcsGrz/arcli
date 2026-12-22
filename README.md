@@ -103,7 +103,7 @@ Opcional: [autocompletado](https://arcli.com.ar/referencia/comandos-completo/#au
 ## <img src="https://raw.githubusercontent.com/LcsGrz/arcli/main/docs/assets/iconos/escudo.svg" width="24" height="24" alt="" align="absmiddle"> Seguridad
 
 - **Arranca en testing,** sin validez fiscal. Producción la elegís vos.
-- **Tu certificado y tu clave quedan en tu computadora,** y tus comprobantes solo van a ARCA. Lo emitido y tus clientes también quedan guardados en tu computadora, en la carpeta de la configuración: ARCLI no los manda a ningún otro lado. Aparte, ARCLI consulta npm y GitHub para avisarte de versiones nuevas, y baja el plugin de PDF solo si lo pedís.
+- **Tu certificado y tu clave quedan en tu computadora,** y tus comprobantes solo van a ARCA. Lo emitido y tus clientes también quedan guardados en tu computadora, en la carpeta de la configuración: ARCLI no los manda a ningún otro lado. Aparte, ARCLI consulta npm y GitHub para avisarte de versiones nuevas.
 - **Código abierto:** podés revisar todo lo que hace.
 
 <a id="documentación"></a>
@@ -156,7 +156,7 @@ No pegues certificados, claves, tickets ni la salida de `--bruto` en ningún lad
 
 ## <img src="https://raw.githubusercontent.com/LcsGrz/arcli/main/docs/assets/iconos/estrella.svg" width="24" height="24" alt="" align="absmiddle"> Agradecimientos
 
-- [`@arcasdk/core`](https://github.com/ralcorta/arcasdk) y [`@arcasdk/pdf`](https://www.afipts.com/packages/pdf), de [Rodrigo Alcorta](https://github.com/ralcorta).
+- [`@arcasdk/core`](https://github.com/ralcorta/arcasdk), de [Rodrigo Alcorta](https://github.com/ralcorta).
 - [Arpit Bhayani](https://github.com/arpitbbhayani), por ceder el nombre `arcli` en npm.
 - [Manuel Aller](https://github.com/itManuel), por la factura de exportación E.
 - [Guillermo Britos](https://github.com/guillermobr), por el Recibo C.

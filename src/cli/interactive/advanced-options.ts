@@ -1,3 +1,4 @@
+import { FCE_TRANSFER_MODE_NAMES } from '../../modules/billing/billing.fce';
 import { BILLING_RULES } from '../../modules/billing/billing.rules';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import { pdfDescriptionError } from '../../modules/billing/pdf-description';
@@ -197,10 +198,10 @@ const QUESTIONS: BillingOptionalQuestions = {
           [
             {
               description: 'La opción habitual',
-              name: 'Sistema de circulación abierta (SCA)',
+              name: `${FCE_TRANSFER_MODE_NAMES.sca} (SCA)`,
               value: 'sca' as const,
             },
-            { name: 'Agente de depósito colectivo (ADC)', value: 'adc' as const },
+            { name: `${FCE_TRANSFER_MODE_NAMES.adc} (ADC)`, value: 'adc' as const },
           ],
           previous?.transferMode ?? current.transferMode ?? 'sca',
         );

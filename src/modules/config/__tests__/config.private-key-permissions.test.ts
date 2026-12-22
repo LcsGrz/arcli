@@ -103,7 +103,8 @@ describe.skipIf(process.platform === 'win32')('clave privada legible por otros u
   });
 
   it('config revisar no avisa si los archivos no dicen permisos (Windows)', () => {
-    const files: LocalFiles = { exists: nodeLocalFiles.exists, readText: nodeLocalFiles.readText };
+    const { exists, readBytes, readText } = nodeLocalFiles;
+    const files: LocalFiles = { exists, readBytes, readText };
 
     expect(permissionChecks(configWithKeys({ testing: fakeKey(0o644) }), files)).toEqual([]);
   });

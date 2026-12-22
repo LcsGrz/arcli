@@ -288,12 +288,9 @@ describe('Ctrl+C en "¿Emitimos?": no se emitió nada y sale con 1', () => {
   });
 });
 
-/** La pregunta del PDF (o la de instalar el componente) llega con el comprobante ya emitido. */
+/** La pregunta del PDF llega con el comprobante ya emitido. */
 describe('Ctrl+C con el comprobante ya emitido: no dice que no se emitió nada y sale con 0', () => {
-  const QUESTIONS: ReadonlyArray<[string, Record<string, unknown>]> = [
-    ['la pregunta del PDF', { pdf: 'preguntar' }],
-    ['instalar el componente de PDF', { pdf: 'siempre' }],
-  ];
+  const config = { pdf: 'preguntar' };
 
   function expectEmitted(): void {
     expect(listSelect).toHaveBeenCalledTimes(1);
@@ -303,14 +300,14 @@ describe('Ctrl+C con el comprobante ya emitido: no dice que no se emitió nada y
     expect(process.exitCode ?? 0).toBe(0);
   }
 
-  it.each(QUESTIONS)('A, B y C: %s', async (_name, config) => {
+  it('A, B y C', async () => {
     const used = await runBilling([...BILLING, '--emitir'], { config });
 
     expect(used.billing.createVoucher).toHaveBeenCalledTimes(1);
     expectEmitted();
   });
 
-  it.each(QUESTIONS)('lote: %s', async (_name, config) => {
+  it('lote', async () => {
     const used = await runBilling(['--cargar', batchFile(), '--emitir'], { config });
 
     expect(used.billing.createVoucher).toHaveBeenCalledTimes(2);
@@ -338,7 +335,7 @@ describe('Ctrl+C con el comprobante ya emitido: no dice que no se emitió nada y
     expectEmitted();
   });
 
-  it.each(QUESTIONS)('E: %s', async (_name, config) => {
+  it('E', async () => {
     const used = await runExport([...EXPORT, '--emitir'], { config });
 
     expect(used.authorize).toHaveBeenCalledTimes(1);

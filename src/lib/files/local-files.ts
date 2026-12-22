@@ -1,5 +1,5 @@
 /**
- * Lo que el núcleo lee de los archivos que indica quien usa el CLI (certificados, claves, logo, navegador). El núcleo
+ * Lo que el núcleo lee de los archivos que indica quien usa el CLI (certificados, claves, logo). El núcleo
  * no importa `node:fs`: lo recibe como dependencia y la app pasa el adaptador de `src/services/files`.
  */
 export interface LocalFiles {
@@ -9,6 +9,8 @@ export interface LocalFiles {
    * es un archivo o si no se puede leer: quien pregunta no avisa.
    */
   permissions?(path: string): number | undefined;
+  /** El contenido tal cual. Si no se puede leer, tira el error del sistema con la ruta del archivo. */
+  readBytes(path: string): Uint8Array;
   /** El contenido en UTF-8. Si no se puede leer, tira el error del sistema con la ruta del archivo. */
   readText(path: string): string;
 }

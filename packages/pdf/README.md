@@ -2,7 +2,11 @@
 
 El PDF de los comprobantes electrónicos de ARCA, dibujado con [PDFKit](https://pdfkit.org): sin navegador, sin red y sin plantilla HTML. Dibuja las facturas, las notas de crédito y débito y los recibos A, B y C, sus versiones de Factura de Crédito Electrónica MiPyME (FCE) y la factura de exportación E con sus notas.
 
-**Estado:** todavía no se publica en npm ni lo usa ARCLI para generar sus PDF.
+Es el que usa [ARCLI](https://arcli.com.ar) para sus PDF. Necesita Node 22.22.1 o posterior.
+
+```sh
+npm install @arcli/pdf
+```
 
 ```js
 import { generateInvoicePdf } from '@arcli/pdf';
@@ -40,6 +44,12 @@ Un tributo que vino en los datos sale siempre, aunque `texts.taxes.rows` no lo n
 - **QR:** la misma dirección y los mismos datos que `@arcasdk/pdf` (RG 4892/2020, versión 1 del JSON), dibujado como vector.
 - **Saltos de página:** el detalle se corta entre ítems y repite su encabezado. Un ítem más alto que una página sigue en la siguiente, con los importes una sola vez. Los totales, el QR y el CAE van juntos al pie de la última.
 - **Fuente:** Arimo (la métrica de Arial, licencia OFL-1.1), incrustada con solo los caracteres usados. Cubre latín, griego, cirílico y hebreo. Lo que no tiene (chino, japonés, árabe, emojis) sale como un recuadro `□`; para esos nombres, pasá otra fuente en `theme.fonts`.
+
+`findMissingCharacters(data, { theme })` dice qué caracteres van a salir como un recuadro y en qué dato, para avisarlo:
+
+```js
+findMissingCharacters(data); // [{ characters: '株式', field: 'receptor.razonSocial' }]
+```
 
 ## Desarrollo
 

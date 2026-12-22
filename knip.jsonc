@@ -8,8 +8,6 @@
       "entry": ["scripts/**/*.{mjs,mts,ts}"],
       // Los helpers de los tests no son producción: `!…!` los saca solo de `--production`.
       "project": ["src/**/*.ts!", "!src/**/__tests__/**!", "!src/testing/**!", "scripts/**/*.{mjs,mts,ts}"],
-      // Lo resuelve el plugin de PDF desde su propia carpeta (<config>/plugins/pdf), no desde el proyecto.
-      "ignoreDependencies": ["puppeteer"],
     },
     // El paquete del PDF: lo que exporta `src/index.ts` es su API pública.
     "packages/pdf": {
