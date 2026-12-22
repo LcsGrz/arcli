@@ -2,7 +2,7 @@ import { formatArgentineAmountWithCents } from '../../lib/numbers/argentine-amou
 import { isMonotributoIvaCondition, ivaConditionCode } from '../billing/arca-codes';
 import { billingIvaConditionSchema } from '../billing/billing.schemas';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
+import { ARCA_DOLLAR_CODE, ARCA_LOCAL_CURRENCY_CODE, toIsoCurrencyCode } from '../billing/currency-codes';
 
 /** RG 5614 (Ley 27.743): titulo y datos del regimen de transparencia fiscal, en comprobantes a consumidor final. */
 const TRANSPARENCY_TITLE = 'Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)';
@@ -18,13 +18,20 @@ const MONOTRIBUTO_CONDITION_CODES: ReadonlySet<number> = new Set(
   billingIvaConditionSchema.options.filter(isMonotributoIvaCondition).map(ivaConditionCode),
 );
 
+/** ARCA tiene dos códigos para el dólar: `DOL` y `002` ("Dólar libre EEUU"), que no tiene ISO en la lista de ARCLI. */
+const DOLLAR_CODES: ReadonlySet<string> = new Set([ARCA_DOLLAR_CODE, '002']);
+
+/** La moneda como en el resto del PDF (`currencySymbol` de `@arcli/pdf`): `$`, `US$` o el código ISO. */
 function formatAmount(value: number, currency: string): string {
-  return `${currency === ARCA_LOCAL_CURRENCY_CODE ? '$' : currency} ${formatArgentineAmountWithCents(value)}`;
+  const symbol =
+    currency === ARCA_LOCAL_CURRENCY_CODE ? '$' : DOLLAR_CODES.has(currency) ? 'US$' : toIsoCurrencyCode(currency);
+
+  return `${symbol} ${formatArgentineAmountWithCents(value)}`;
 }
 
 /**
- * Leyendas que la normativa exige en el comprobante y la plantilla de `@arcasdk/pdf` 0.2.x no trae.
- * Van en texto plano: la plantilla las muestra como observaciones, debajo del CAE.
+ * Leyendas que la normativa exige en el comprobante y `@arcli/pdf` no arma solo.
+ * Van en texto plano: el PDF las muestra como observaciones, debajo del CAE.
  */
 export function buildPdfLegends(result: BillingExecutionResult): string | undefined {
   const { payload, voucherKind } = result;

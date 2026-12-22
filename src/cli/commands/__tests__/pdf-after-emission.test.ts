@@ -4,8 +4,6 @@ import {
   batch,
   FC,
   FE,
-  INSTALL,
-  MAKE_PDF,
   type Run,
   runBilling,
   runExport,
@@ -31,30 +29,15 @@ type Case = readonly [name: string, options: () => RunOptions];
 
 /** Sin nadie que responda: pasa en texto y con `--json`. */
 const FAILURES: readonly Case[] = [
-  ['falta el componente', () => ({ config: ALWAYS, pluginInstalled: false, pdfFailure: 'cargar' })],
-  ['el componente no carga', () => ({ config: ALWAYS, pdfFailure: 'cargar' })],
   ['falla al generarlo', () => ({ config: ALWAYS, pdfFailure: 'generar' })],
   ['faltan los datos del emisor', () => ({ config: { ...ALWAYS, emisor: {} } })],
   ['no se puede escribir en la carpeta', () => ({ config: blockedFolder() })],
 ];
 
-const QUESTIONS: readonly Case[] = [
-  ...(['No', 'Esc', 'Ctrl+C'].flatMap((answer) => [
-    [`${answer} en la pregunta del PDF`, () => ({ answers: [answer], config: ASK, tty: true })],
-    [
-      `${answer} al instalar el componente`,
-      () => ({ answers: [answer], config: ALWAYS, pluginInstalled: false, tty: true }),
-    ],
-    [
-      `Sí al PDF y ${answer} al instalar`,
-      () => ({ answers: [MAKE_PDF, answer], config: ASK, pluginInstalled: false, tty: true }),
-    ],
-  ]) as Case[]),
-  [
-    'falla la instalación',
-    () => ({ answers: [INSTALL], config: ALWAYS, pdfFailure: 'instalar', pluginInstalled: false, tty: true }),
-  ],
-];
+const QUESTIONS: readonly Case[] = ['No', 'Esc', 'Ctrl+C'].map((answer) => [
+  `${answer} en la pregunta del PDF`,
+  () => ({ answers: [answer], config: ASK, tty: true }),
+]);
 
 const COMMANDS: ReadonlyArray<
   readonly [name: string, run: (options: RunOptions) => Promise<Run>, emission: readonly unknown[], document: string]
@@ -108,8 +91,8 @@ describe.each(COMMANDS)('%s', (_command, run, emission, document) => {
     expect(result.events.filter((text) => text.startsWith('PDF generar'))).toEqual([]);
   });
 
-  it('con --json no pregunta ni instala, aunque haya una terminal', async () => {
-    const result = await run({ config: ASK, json: true, pluginInstalled: false, tty: true });
+  it('con --json no pregunta ni genera, aunque haya una terminal', async () => {
+    const result = await run({ config: ASK, json: true, tty: true });
 
     expect(outputs(result)).toBe('salida: JSON aprobado 42');
     expect(result.events.filter((text) => /^(pregunta|PDF)/.test(text))).toEqual([]);
@@ -121,8 +104,7 @@ describe('un lote', () => {
     const result = await runBilling(['--cargar', batch(2), '--emitir'], { config: ALWAYS, pdfFailure: 'generar 42' });
 
     // El resultado sale después de los PDF, con lo de cada uno debajo de su recuadro.
-    expect(withoutNotes(result).slice(-5)).toEqual([
-      'PDF cargar',
+    expect(withoutNotes(result).slice(-4)).toEqual([
       'PDF generar 42',
       'PDF generar 43',
       'salida: resumen del lote, CAE, PDF no generado, CAE, PDF guardado',

@@ -3,6 +3,7 @@ import type { z } from 'zod';
 
 import { parseFullArgentineDateAsArcaDate } from '../../lib/dates/arca-date';
 import { InputIssuesError, InputValidationError } from '../../lib/errors/app-error';
+import { imageType } from '../../lib/files/image-type';
 import type { LocalFiles } from '../../lib/files/local-files';
 import { describeInvalidCbu, parseCbu } from '../../lib/identity/cbu';
 import { describeInvalidCbuAlias, parseCbuAlias } from '../../lib/identity/cbu-alias';
@@ -243,6 +244,13 @@ function parseLogoPath(value: string, files: LocalFiles): string {
 
   if (!/\.(png|jpe?g)$/i.test(path)) {
     throw new InputValidationError('El logo debe ser un archivo PNG o JPG.');
+  }
+
+  // Sin esto recién se sabría al generar el PDF, con el comprobante ya emitido.
+  if (!imageType(files.readBytes(path))) {
+    throw new InputValidationError(
+      'El logo no es una imagen PNG o JPG, aunque el archivo se llame así. Exportalo de nuevo en uno de esos formatos.',
+    );
   }
 
   return path;

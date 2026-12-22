@@ -53,8 +53,8 @@
     "lint:eslint:fix": "bun lint --no-script --type-aware --tsconfig tsconfig.typecheck.json --fix 'src/**/*.{js,jsx,ts,tsx,json}' 'packages/*/src/**/*.ts' 'packages/*/scripts/**/*.mjs' 'site/scripts/**/*.mjs' 'site/src/**/*.ts' 'scripts/**/*.{ts,mts,mjs}'",
     "lint:prettier": "bun fmt --no-script --check 'src/**/*.{js,jsx,ts,tsx,json,md}' 'packages/*/{src,scripts}/**/*.{ts,mjs}' 'packages/*/*.{json,md}' 'docs/**/*.md' 'scripts/**/*.{ts,mts,mjs}' site/astro.config.mjs AGENTS.md README.md package.json",
     "lint:prettier:fix": "bun fmt --no-script 'src/**/*.{js,jsx,ts,tsx,json,md}' 'packages/*/{src,scripts}/**/*.{ts,mjs}' 'packages/*/*.{json,md}' 'docs/**/*.md' 'scripts/**/*.{ts,mts,mjs}' site/astro.config.mjs AGENTS.md README.md package.json",
-    "lint:guardrails": "knip --no-progress && knip --no-progress --production --include exports,types --tags=-internal && jscpd --silent && depcruise src --validate --output-type err && node ./scripts/lint/check-bun-lock.mjs bun.lock site/bun.lock && lockfile-lint --path assets/plugin-pdf/package-lock.json --type npm --allowed-hosts npm --validate-https --validate-integrity --validate-package-names && node ./scripts/licenses/check-licenses.mjs",
-    "open-source:check": "bun run typecheck && bun run test:coverage && bun run build && publint --strict --pack npm && bun run test:e2e && bun run pack:check",
+    "lint:guardrails": "knip --no-progress && knip --no-progress --production --include exports,types --tags=-internal && jscpd --silent && depcruise src --validate --output-type err && node ./scripts/lint/check-bun-lock.mjs bun.lock site/bun.lock && node ./scripts/licenses/check-licenses.mjs",
+    "open-source:check": "bun run typecheck && bun run test:coverage && bun run build && publint --strict --pack npm && publint packages/pdf --strict --pack npm && bun run test:e2e && bun run pack:check",
     "prepack": "bun run build",
     "pack:check": "node ./scripts/check-package.mjs",
     "prepare": "husky",
@@ -64,13 +64,11 @@
     "typecheck": "bun check --no-script -p tsconfig.typecheck.json",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "test:arca": "vitest run --config vitest.arca.config.ts",
-    "test:bun": "bun test --parallel",
+    "test:bun": "bun test --parallel --tsconfig-override tsconfig.typecheck.json",
     "docs:comprobantes": "tsx scripts/docs/generar-comprobantes.ts",
     "docs:readme-iconos": "tsx scripts/docs/generar-readme-iconos.ts",
     "contrato:actualizar": "node ./scripts/update-contract.mjs",
-    "monotributo:tabla": "tsx scripts/monotributo/actualizar-tabla.ts",
-    "pdf:lockfile": "node ./scripts/pdf/regenerar-lockfile.mjs",
-    "pdf:probar": "node --import tsx scripts/pdf/probar-plugin.ts"
+    "monotributo:tabla": "tsx scripts/monotributo/actualizar-tabla.ts"
   },
   "lint-staged": {
     "{src,packages/*/src}/**/*.{ts,tsx}": [
@@ -89,6 +87,7 @@
   },
   "dependencies": {
     "@arcasdk/core": "2.0.2",
+    "@arcli/pdf": "0.1.0",
     "@inquirer/core": "12.1.1",
     "big.js": "7.0.1",
     "boxen": "9.0.0",
@@ -101,7 +100,6 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@arcli/pdf": "workspace:*",
     "@eslint/js": "10.0.1",
     "@eslint/json": "2.1.1",
     "@types/big.js": "7.0.0",
@@ -117,7 +115,6 @@
     "jscpd": "5.4.3",
     "knip": "6.49.0",
     "lint-staged": "17.6.2",
-    "lockfile-lint": "5.1.1",
     "prettier": "3.10.1",
     "publint": "0.3.25",
     "tsx": "4.23.15",

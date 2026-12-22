@@ -1,22 +1,15 @@
-// Una Factura C de $ 15.000 a consumidor final, con datos ficticios y sin consultar ARCA, generada con el plugin de PDF
-// de `pluginPath`. La usan scripts/demo/pdf-sample.mts (la imagen del README) y scripts/pdf/probar-plugin.ts (CI).
+// Una Factura C de $ 15.000 a consumidor final, con datos ficticios y sin consultar ARCA, generada con `@arcli/pdf`.
+// La usa scripts/demo/pdf-sample.mts (la imagen del README).
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { getVoucherKindByShortcut } from '../../src/modules/billing/voucher-kind-map';
 import { exportBillingPdf } from '../../src/services/pdf/pdf-exporter';
-import { PdfPlugin, type PdfPluginOptions } from '../../src/services/pdf/pdf-plugin';
+import { pdfRenderer } from '../../src/services/pdf/pdf-renderer';
 
-/**
- * Devuelve la ruta del PDF, en una carpeta temporal nueva. `options` cambia como elige el navegador (por ejemplo, para
- * usar el descargado aunque haya uno en el sistema).
- */
-export async function generateSamplePdf(
-  pluginPath: string,
-  options: Omit<PdfPluginOptions, 'path'> = {},
-): Promise<string> {
-  const renderer = new PdfPlugin({ ...options, path: pluginPath }).load();
+/** Devuelve la ruta del PDF, en una carpeta temporal nueva. */
+export async function generateSamplePdf(): Promise<string> {
   const folder = mkdtempSync(join(tmpdir(), 'arcli-pdf-sample-'));
   const voucherKind = getVoucherKindByShortcut('fc');
 
@@ -24,7 +17,7 @@ export async function generateSamplePdf(
     throw new Error('fc');
   }
 
-  return exportBillingPdf({
+  const { path } = await exportBillingPdf({
     config: {
       cuit: '20111111112',
       emisor: { domicilio: 'Av. Siempreviva 742, CABA', inicioActividades: '20200301', razonSocial: 'Ana Gómez' },
@@ -35,7 +28,7 @@ export async function generateSamplePdf(
       receptorNombre: 'Juan Pérez',
     },
     folder,
-    renderer,
+    renderer: pdfRenderer,
     result: {
       dryRun: false,
       environment: 'produccion',
@@ -80,4 +73,6 @@ export async function generateSamplePdf(
       voucherKind,
     },
   });
+
+  return path;
 }

@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -12,7 +12,6 @@ import {
   OPENSSL_WARM_UP_TIMEOUT_MS,
   removeSelfSignedCertificates,
 } from '../../../lib/security/__tests__/self-signed-certificate';
-import { PDF_PLUGIN_LOCK_FOLDER, PDF_PLUGIN_VERSION } from '../../../services/pdf/pdf-plugin';
 import { at } from '../../../testing/indices';
 
 /**
@@ -45,7 +44,7 @@ interface RunOptions {
   /** ARCA contesta después de las señales. Sin esto no contesta nunca. */
   readonly answers?: boolean;
   readonly closeStdout?: boolean;
-  /** La llamada que se demora, y cuál (desde 1). También un paso del PDF (`writePdfPlugin`). */
+  /** La llamada que se demora, y cuál (desde 1). También el dibujo de un PDF (`pdf`). */
   readonly hold: readonly [method: string, call: number];
   /** El lector de stdout no lee nada hasta después de las señales. */
   readonly lateReader?: boolean;
@@ -151,82 +150,23 @@ function fakeArca([method, call]: RunOptions['hold']): string {
   );
 }
 
-/**
- * Un plugin falso con lo que hace el de verdad (puppeteer 25) con las señales: abre un navegador (acá, un Node que no
- * hace nada) en otro grupo de procesos, con SIGINT lo cierra y sale con 130, y con SIGTERM y al salir lo cierra, lo
- * abran con las opciones que lo abran. Es otra instancia, la del SDK, y no se le puede reemplazar nada. Se demora al abrirlo (`navegador`), al generar (`pdf`) o no termina nunca (`colgado`).
- */
-function writePdfPlugin([step, call]: RunOptions['hold']): void {
-  const modules = join(directory, 'plugins', 'pdf', 'node_modules');
-
-  // Como lo deja `arcli pdf instalar`, con el lockfile de arcli al lado.
-  cpSync(PDF_PLUGIN_LOCK_FOLDER, join(directory, 'plugins', 'pdf'), { recursive: true });
-  const write = (name: string, version: string, source: string): void => {
-    mkdirSync(join(modules, name), { recursive: true });
-    writeFileSync(join(modules, name, 'package.json'), JSON.stringify({ main: 'index.js', name, version }));
-    writeFileSync(join(modules, name, 'index.js'), source);
-  };
-
-  write(
-    '@arcasdk/pdf/node_modules/puppeteer',
-    '25.0.2',
-    `const { spawn } = require('node:child_process');
-     const { appendFileSync, existsSync, writeFileSync } = require('node:fs');
-     const { setTimeout } = require('node:timers/promises');
+/** El dibujo de los PDF, que se demora en el que diga `hold` (`pdf`, desde 1) y después sigue de verdad. */
+function holdPdf([step, call]: RunOptions['hold']): string {
+  return writePreload(
+    'pdf.mjs',
+    `import { existsSync, writeFileSync } from 'node:fs';
+     import { setTimeout } from 'node:timers/promises';
+     import { pdfRenderer } from ${JSON.stringify(pathToFileURL(resolve('dist/services/pdf/pdf-renderer.js')).href)};
+     const { render } = pdfRenderer;
      let calls = 0;
-     const hold = async (name) => {
-       if (name !== ${JSON.stringify(step)} || (calls += 1) !== ${call}) return;
-       writeFileSync(${JSON.stringify(file('llego'))}, '');
-       while (!existsSync(${JSON.stringify(file('seguir'))})) await setTimeout(10);
-     };
-     module.exports = Object.freeze({ hold, default: Object.freeze({
-       launch: async () => {
-         const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
-         appendFileSync(${JSON.stringify(file('navegadores.txt'))}, child.pid + '\\n');
-         const kill = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch {} };
-         const onSigint = () => { kill(); process.exit(130); };
-         process.on('exit', kill);
-         process.on('SIGINT', onSigint).on('SIGTERM', kill);
-         const died = new Promise((_resolve, reject) => child.once('exit', () => {
-           process.off('exit', kill).off('SIGINT', onSigint).off('SIGTERM', kill);
-           reject(new Error('se cerró el navegador'));
-         }));
-         died.catch(() => {});
-         await Promise.race([died, hold('navegador')]);
-         return { close: () => { kill(); return died.catch(() => {}); }, died };
-       },
-     }) });`,
-  );
-  write(
-    '@arcasdk/pdf',
-    PDF_PLUGIN_VERSION,
-    `const puppeteer = require('puppeteer');
-     exports.InvoicePdfGenerator = class {
-       async generate() {
-         const browser = await puppeteer.default.launch({ headless: true });
-         try {
-           await puppeteer.hold('colgado');
-           await Promise.race([browser.died, puppeteer.hold('pdf')]);
-           return Buffer.from('%PDF');
-         } finally {
-           await browser.close();
-         }
+     pdfRenderer.render = async (...args) => {
+       if (${JSON.stringify(step)} === 'pdf' && (calls += 1) === ${call}) {
+         writeFileSync(${JSON.stringify(file('llego'))}, '');
+         while (!existsSync(${JSON.stringify(file('seguir'))})) await setTimeout(10);
        }
+       return render(...args);
      };`,
   );
-}
-
-/** Los navegadores que siguen vivos: ninguno tiene que quedar. */
-function aliveBrowsers(): number[] {
-  return (existsSync(file('navegadores.txt')) ? readFileSync(file('navegadores.txt'), 'utf8').trim().split('\n') : [])
-    .map(Number)
-    .filter((pid) => {
-      try {
-        return process.kill(pid, 0);
-      } catch {
-        return false;
-      }
-    });
 }
 
 /**
@@ -302,11 +242,13 @@ function killRunning(): void {
 
 /** Corre `arcli`, espera a que ARCA reciba la llamada que se demora y manda las señales. */
 async function run(args: readonly string[], options: RunOptions): Promise<Interrupted> {
-  if (/^(colgado|navegador|pdf)$/.test(options.hold[0])) {
-    writePdfPlugin(options.hold);
-  }
-
-  const preloads = [blockNetwork(), noteSignals(), fakeArca(options.hold), ...(options.preloads ?? [])];
+  const preloads = [
+    blockNetwork(),
+    noteSignals(),
+    fakeArca(options.hold),
+    holdPdf(options.hold),
+    ...(options.preloads ?? []),
+  ];
   const node = [...preloads.flatMap((preload) => ['--import', preload]), CLI, ...args];
   const [command, commandArgs] = options.npx
     ? ['npm', ['exec', '--offline', '-c', [process.execPath, ...node].map((part) => `'${part}'`).join(' ')]]
@@ -425,7 +367,6 @@ beforeEach(() => {
       emisor: { domicilio: 'Calle 1', inicioActividades: '20200101', razonSocial: 'Prueba' },
       key: { testing: keyPath },
       pdf: 'nunca',
-      pdfNavegador: process.execPath,
       puntoVentaPorDefecto: 3,
     }),
   );
@@ -434,13 +375,6 @@ beforeEach(() => {
 
 afterEach(() => {
   killRunning();
-  aliveBrowsers().forEach((pid) => {
-    try {
-      process.kill(pid, 'SIGKILL');
-    } catch {
-      // Terminó entre que se miró y ahora (en CI de macOS, ESRCH): ya no queda.
-    }
-  });
   running = undefined;
   rmSync(directory, { force: true, recursive: true });
 });
@@ -630,15 +564,12 @@ describe.skipIf(process.platform === 'win32')('mientras se genera el PDF', () =>
   it.each([
     ['generando', 'pdf', 'SIGINT', INVOICE],
     ['generando', 'pdf', 'SIGTERM', INVOICE],
-    ['abriendo el navegador', 'navegador', 'SIGINT', INVOICE],
-    ['abriendo el navegador', 'navegador', 'SIGTERM', INVOICE],
     ['la E', 'pdf', 'SIGINT', EXPORT_INVOICE],
-  ] as const)('%s (%s, %s): el CAE con pdf.error, exit 0 y sin navegadores', async (_name, step, signal, args) => {
+  ] as const)('%s (%s, %s): el CAE con pdf.error, exit 0', async (_name, step, signal, args) => {
     const result = await run([...args, '--pdf', '--json'], { hold: [step, 1], signals: [signal] });
 
     expect(JSON.parse(result.stdout)).toMatchObject({ cae: '75123456789012', pdf: CUT });
     expect(result).toMatchObject({ code: 0, killed: false, signal: null, stderr: '' });
-    await waitFor(() => aliveBrowsers().length === 0, 'que se cierre el navegador');
   });
 
   it('en texto: el CAE, el aviso y el cursor', async () => {
@@ -662,7 +593,6 @@ describe.skipIf(process.platform === 'win32')('mientras se genera el PDF', () =>
     expect(items).toMatchObject([{ pdf: { ruta: expect.any(String) } }, { pdf: CUT }, { pdf: CUT }]);
     expect(existsSync(at(items, 0).pdf.ruta ?? '')).toBe(true);
     expect(result).toMatchObject({ code: 0, killed: false, signal: null, stderr: '' });
-    await waitFor(() => aliveBrowsers().length === 0, 'que se cierre el navegador');
   });
 
   it('dos señales casi juntas son una: exit 0', async () => {
@@ -693,16 +623,6 @@ describe.skipIf(process.platform === 'win32')('mientras se genera el PDF', () =>
     if (process.platform === 'darwin') {
       expect(result).toMatchObject({ code: 0, signal: null });
     }
-
-    await waitFor(() => aliveBrowsers().length === 0, 'que se cierre el navegador');
-  });
-
-  it('con el plugin colgado: el CAE, exit 0 y sin navegadores', async () => {
-    const result = await run([...INVOICE, '--pdf', '--json'], { hold: ['colgado', 1], signals: ['SIGINT'] });
-
-    expect(JSON.parse(result.stdout)).toMatchObject({ cae: '75123456789012', pdf: CUT });
-    expect(result).toMatchObject({ code: 0, killed: false, signal: null });
-    await waitFor(() => aliveBrowsers().length === 0, 'que se cierre el navegador');
   });
 
   /** Con 200, más de lo que entra en un pipe: queda sin escribir hasta que alguien lea. */
@@ -712,11 +632,11 @@ describe.skipIf(process.platform === 'win32')('mientras se genera el PDF', () =>
     writeFileSync(file('lote.json'), JSON.stringify(Array.from({ length: count }, () => item)));
   };
 
-  it('con el plugin colgado, un lote grande y quien lee stdout después de dos segundos: completo y exit 0', async () => {
+  it('con un PDF que no termina, un lote grande y quien lee stdout después de dos segundos: completo y exit 0', async () => {
     resizeBatch(200);
 
     const result = await run([...batch(), '--pdf', '--json'], {
-      hold: ['colgado', 1],
+      hold: ['pdf', 1],
       lateReader: true,
       signalMs: 3000,
       signals: ['SIGINT'],
@@ -725,7 +645,6 @@ describe.skipIf(process.platform === 'win32')('mientras se genera el PDF', () =>
     expect(result.stdout.length).toBeGreaterThan(65_536);
     expect(JSON.parse(result.stdout)).toHaveLength(200);
     expect(result).toMatchObject({ code: 0, killed: false, signal: null, stderr: '' });
-    await waitFor(() => aliveBrowsers().length === 0, 'que se cierre el navegador');
   });
 
   it('un lote de 20 PDF: todos, sin avisos en stderr', async () => {
@@ -751,10 +670,9 @@ describe.skipIf(process.platform === 'win32')('mientras se genera el PDF', () =>
     expect(JSON.parse(result.stdout)).toHaveLength(200);
     expect(cutBySignal(result)).toBe(true);
     expect(result.killed).toBe(false);
-    await waitFor(() => aliveBrowsers().length === 0, 'que se cierre el navegador');
   });
 
-  it('con stdout cerrado: termina con 0 y sin navegadores', async () => {
+  it('con stdout cerrado: termina con 0', async () => {
     const result = await run([...INVOICE, '--pdf', '--json'], {
       closeStdout: true,
       hold: ['pdf', 1],
@@ -762,15 +680,13 @@ describe.skipIf(process.platform === 'win32')('mientras se genera el PDF', () =>
     });
 
     expect(result).toMatchObject({ code: 0, killed: false, signal: null });
-    await waitFor(() => aliveBrowsers().length === 0, 'que se cierre el navegador');
   });
 
-  it('sin señal: la ruta, y el navegador cerrado', async () => {
+  it('sin señal: la ruta', async () => {
     const result = await run([...INVOICE, '--pdf', '--json'], { answers: true, hold: ['pdf', 1], signals: [] });
 
     expect(JSON.parse(result.stdout)).toMatchObject({ cae: '75123456789012', pdf: { ruta: expect.any(String) } });
     expect(result).toMatchObject({ code: 0, stderr: '' });
-    await waitFor(() => aliveBrowsers().length === 0, 'que se cierre el navegador');
   });
 
   it('la E sin PDF: el CAE', async () => {

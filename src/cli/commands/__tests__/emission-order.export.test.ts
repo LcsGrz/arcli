@@ -18,8 +18,6 @@ import {
   exportGateway,
   FE,
   FE_READS,
-  INSTALL,
-  INSTALL_QUESTION,
   MAKE_PDF,
   PDF_QUESTION,
   type Run,
@@ -52,7 +50,7 @@ const ALWAYS = { pdf: 'siempre' };
 const QUESTION = 'pregunta: ¿Emitimos la factura de exportación E en testing?';
 const AUTHORIZED = ['ARCA authorize 42 por 1500', 'anotado: Factura de exportación E del punto de venta 3, 42'];
 const EMITTED = [...FE_READS, ...AUTHORIZED];
-const MAKE = ['PDF cargar', 'PDF generar 42'];
+const MAKE = ['PDF generar 42'];
 
 describe('una factura E', () => {
   it.each([
@@ -213,9 +211,9 @@ interface PdfOrderCase {
 
 const PDF_ORDER: readonly PdfOrderCase[] = [
   {
-    expected: ['salida: CAE', PDF_QUESTION, INSTALL_QUESTION, 'PDF instalar', ...MAKE, 'salida: PDF guardado'],
-    name: 'preguntar, instalar y generar',
-    options: { answers: [MAKE_PDF, INSTALL], config: ASK, pluginInstalled: false, tty: true },
+    expected: ['salida: CAE', PDF_QUESTION, ...MAKE, 'salida: PDF guardado'],
+    name: 'preguntar y generar',
+    options: { answers: [MAKE_PDF], config: ASK, tty: true },
   },
   {
     expected: ['salida: CAE', ...MAKE, 'salida: PDF guardado'],
@@ -231,11 +229,6 @@ const PDF_ORDER: readonly PdfOrderCase[] = [
     expected: ['salida: CAE', PDF_QUESTION],
     name: 'Ctrl+C en la pregunta del PDF',
     options: { answers: ['Ctrl+C'], config: ASK, tty: true },
-  },
-  {
-    expected: ['salida: CAE', INSTALL_QUESTION, 'salida: PDF no generado'],
-    name: 'no instalar el componente',
-    options: { answers: ['No'], config: ALWAYS, pluginInstalled: false, tty: true },
   },
 ];
 
@@ -253,7 +246,7 @@ async function runProgram(argv: readonly string[], options: RunOptions): Promise
   return runSequence(() => createProgram().parseAsync(['node', 'arcli', ...argv]), options);
 }
 
-// La E, como las demás: el CAE antes de preguntar, instalar y generar el PDF.
+// La E, como las demás: el CAE antes de preguntar y generar el PDF.
 describe('E en texto con PDF, primero el CAE', () => {
   it.each(PDF_ORDER)('$name', async ({ expected, options }) => {
     expect(afterEmission(await runExport([...FE, '--emitir'], options))).toEqual([...expected, 'fin: exit 0']);
@@ -285,23 +278,14 @@ describe('E en texto con PDF, primero el CAE', () => {
     ['factura e', ['factura', 'e', ...FE]],
     ['nota-credito e', ['nota-credito', 'e', ...E_NOTE]],
     ['nota-debito e', ['nota-debito', 'e', ...E_NOTE]],
-  ])('`arcli %s`: el CAE, y después preguntar, instalar y generar', async (_name, argv) => {
+  ])('`arcli %s`: el CAE, y después preguntar y generar', async (_name, argv) => {
     const run = await runProgram([...argv, '--emitir'], {
-      answers: [MAKE_PDF, INSTALL],
+      answers: [MAKE_PDF],
       config: ASK,
-      pluginInstalled: false,
       tty: true,
     });
 
-    expect(afterEmission(run)).toEqual([
-      'salida: CAE',
-      PDF_QUESTION,
-      INSTALL_QUESTION,
-      'PDF instalar',
-      ...MAKE,
-      'salida: PDF guardado',
-      'fin: exit 0',
-    ]);
+    expect(afterEmission(run)).toEqual(['salida: CAE', PDF_QUESTION, ...MAKE, 'salida: PDF guardado', 'fin: exit 0']);
   });
 
   it.each([

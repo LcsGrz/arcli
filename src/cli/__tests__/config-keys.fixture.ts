@@ -22,7 +22,7 @@ const ALIAS = 'mi.alias.cbu';
 
 const pem = (kind: string) => `-----BEGIN ${kind}-----\nficticio\n-----END ${kind}-----\n`;
 
-const FILES: Readonly<Record<string, string>> = {
+const FILES: Readonly<Record<string, Buffer | string>> = {
   'cert-produccion.pem': pem('CERTIFICATE'),
   'cert-testing.pem': pem('CERTIFICATE'),
   'cifrada.pem': pem('ENCRYPTED PRIVATE KEY'),
@@ -33,7 +33,8 @@ const FILES: Readonly<Record<string, string>> = {
   'key-produccion.pem': pem('PRIVATE KEY'),
   'key-testing.pem': pem('PRIVATE KEY'),
   'logo.gif': 'ficticio',
-  'logo.png': 'ficticio',
+  // La firma de un PNG, que es lo que se mira.
+  'logo.png': Buffer.from([0x89, 0x50, 0x4e, 0x47]),
   navegador: 'ficticio',
   'sin-pem.txt': 'ficticio',
 };

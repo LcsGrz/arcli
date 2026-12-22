@@ -434,7 +434,7 @@ describe('mientras se entrega', () => {
   it.each<readonly [string, readonly Signal[]]>([
     ['sin cortar, no se repone', []],
     ['al cortar, se repone', ['SIGINT']],
-  ])('el listener que otro agrega, como el de Puppeteer, se aparta: %s', async (_name, sent) => {
+  ])('el listener que otro agrega se aparta: %s', async (_name, sent) => {
     const added = vi.fn();
     const alone: number[] = [];
 
@@ -495,7 +495,7 @@ describe('mientras se entrega', () => {
     const added = vi.fn();
     const exitCodes: Array<typeof process.exitCode> = [];
 
-    // Como el de Puppeteer con SIGTERM: cierra el navegador y nada más.
+    // Un listener ajeno que ataja la señal y no termina el proceso.
     vi.mocked(process.kill).mockImplementation(() => true);
 
     try {

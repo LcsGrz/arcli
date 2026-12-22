@@ -20,7 +20,6 @@ import {
   EMIT_WITH_PDF,
   FC,
   FE,
-  INSTALL,
   MAKE_PDF,
   type Run,
   runBilling,
@@ -118,10 +117,9 @@ describe.each(FAMILIES)('$shortcut', ({ args, run, shortcut }) => {
   it('en texto: el PDF que falla queda anotado antes de mostrarlo', async () => {
     const { events } = await emit(BROKEN);
 
-    expect(events.slice(-7)).toEqual([
+    expect(events.slice(-6)).toEqual([
       `anotado: ${emitted(shortcut)}`,
       'salida: CAE',
-      'PDF cargar',
       'PDF generar 42',
       `anotado: ${emitted(shortcut)}; ${missing(shortcut)}`,
       'salida: PDF no generado',
@@ -132,9 +130,8 @@ describe.each(FAMILIES)('$shortcut', ({ args, run, shortcut }) => {
   it('con --json: queda anotado antes de escribir el resultado', async () => {
     const { events } = await emit({ ...BROKEN, json: true });
 
-    expect(events.slice(-6)).toEqual([
+    expect(events.slice(-5)).toEqual([
       `anotado: ${emitted(shortcut)}`,
-      'PDF cargar',
       'PDF generar 42',
       `anotado: ${emitted(shortcut)}; ${missing(shortcut)}`,
       'salida: JSON aprobado 42 PDF no generado',
@@ -166,18 +163,11 @@ describe.each(COMMANDS)('$shortcut: cualquier PDF elegido que falla', ({ args, r
   const emit = (options: RunOptions) => run([...args, '--emitir'], options);
 
   it.each<[string, () => RunOptions]>([
-    ['falta el componente', () => ({ config: ALWAYS, pdfFailure: 'cargar', pluginInstalled: false })],
-    ['el componente no carga', () => ({ config: ALWAYS, pdfFailure: 'cargar' })],
+    ['falla al generarlo', () => ({ config: ALWAYS, pdfFailure: 'generar' })],
     ['faltan los datos del emisor', () => ({ config: { ...ALWAYS, emisor: {} } })],
     // Un archivo donde va la carpeta: no se puede crear.
     ['no se puede escribir en la carpeta', () => ({ config: { ...ALWAYS, pdfCarpeta: batch(1) } })],
     ['elegido en la pregunta', () => ({ answers: [MAKE_PDF], config: ASK, pdfFailure: 'generar', tty: true })],
-    ['No al instalar', () => ({ answers: ['No'], config: ALWAYS, pluginInstalled: false, tty: true })],
-    ['Ctrl+C al instalar', () => ({ answers: ['Ctrl+C'], config: ALWAYS, pluginInstalled: false, tty: true })],
-    [
-      'falla la instalación',
-      () => ({ answers: [INSTALL], config: ALWAYS, pdfFailure: 'instalar', pluginInstalled: false, tty: true }),
-    ],
   ])('%s', async (_name, options) => {
     const result = await emit(options());
 
@@ -255,7 +245,7 @@ describe('un lote', () => {
   });
 
   it('si fallan todos, en una línea', async () => {
-    await runBatch({ pdfFailure: 'cargar' });
+    await runBatch({ pdfFailure: 'generar' });
 
     expect(lostOutputNotice()).toContain(missing('fc', 'del 42 al 44'));
   });

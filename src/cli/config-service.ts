@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { ConfigService } from '../modules/config/config.service';
 import { openConfigFileStore } from '../services/files/conf-config-store';
 import { nodeLocalFiles } from '../services/files/local-files';
-import { PdfPlugin } from '../services/pdf/pdf-plugin';
 
 import { dataDirectory } from './data-directory';
 
@@ -17,10 +16,7 @@ export function withConfigService<T>(run: (service: ConfigService) => T): T {
   return run(openConfigService());
 }
 
-/** El plugin de PDF de la carpeta de datos, con el navegador de `pdfNavegador`. */
-export function openPdfPlugin(
-  service: Pick<ConfigService, 'getPluginsPath'>,
-  configuredBrowser: string | undefined,
-): PdfPlugin {
-  return new PdfPlugin({ configuredBrowser, path: join(service.getPluginsPath(), 'pdf') });
+/** Donde las versiones anteriores instalaban el plugin de PDF. */
+export function oldPdfPluginPath(service: Pick<ConfigService, 'getPluginsPath'>): string {
+  return join(service.getPluginsPath(), 'pdf');
 }

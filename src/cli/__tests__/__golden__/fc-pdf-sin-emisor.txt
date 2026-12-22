@@ -23,7 +23,7 @@ exit: 0
     "error": {
       "codigo": "PDF_ISSUER_INCOMPLETE",
       "mensaje": "Faltan datos del emisor para el PDF: emisor.razonSocial, emisor.domicilio, emisor.inicioActividades.",
-      "sugerencia": "Configuralos una vez con:\narcli config establecer emisor.razonSocial \"Tu Nombre o Empresa\"\narcli config establecer emisor.domicilio \"Calle 123, Ciudad\"\narcli config establecer emisor.inicioActividades 1/03/2020"
+      "sugerencia": "Configuralos una vez con:\narcli config establecer emisor.razonSocial \"Tu Nombre o Empresa\"\narcli config establecer emisor.domicilio \"Calle 123, Ciudad\"\narcli config establecer emisor.inicioActividades 1/03/2020\nDespués, generalo con `arcli pdf generar fc 42 --pv 3 --testing`."
     }
   },
   "solicitud": {

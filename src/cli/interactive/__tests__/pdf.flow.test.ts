@@ -148,7 +148,7 @@ describe('offerPdf', () => {
   });
 
   it.each([
-    [{ error: { code: 'PDF_PLUGIN_MISSING', message: 'x' } }, 1],
+    [{ error: { code: 'PDF_GENERATION_ERROR', message: 'x' } }, 1],
     [{ path: '/x.pdf' }, 0],
   ])('con el resultado %j quedan %i sin PDF (ERR-18)', async (pdf, missing) => {
     confirmMock.mockResolvedValueOnce(true);

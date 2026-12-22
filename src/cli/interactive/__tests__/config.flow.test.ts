@@ -32,8 +32,6 @@ vi.mock('../prompts', () => ({
 }));
 
 const store: Record<string, string> = {};
-const install = vi.fn(async () => ({ installed: true }));
-const uninstall = vi.fn();
 const createShortcut = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../modules/desktop-shortcut/installer', () => ({
@@ -92,16 +90,12 @@ vi.mock('../../../modules/config/config.service', () => ({
     }
   },
 }));
-const pluginStatus = vi.hoisted(() =>
-  vi.fn((): Record<string, unknown> => ({ installed: false, path: '/tmp/plugins/pdf', version: '0.2.1' })),
-);
+const oldPlugin = vi.hoisted(() => ({ exists: false, remove: vi.fn() }));
 
-vi.mock('../../../services/pdf/pdf-plugin', () => ({
-  PdfPlugin: class {
-    public getStatus = pluginStatus;
-    public install = install;
-    public uninstall = uninstall;
-  },
+vi.mock('../../../services/pdf/old-pdf-plugin', () => ({
+  hasOldPdfPlugin: () => oldPlugin.exists,
+  readOldPdfPlugin: (path: string) => (oldPlugin.exists ? { bytes: 380_000_000, path } : { path }),
+  removeOldPdfPlugin: oldPlugin.remove,
 }));
 vi.mock('../../spinner', () => ({
   startSpinner: () => null,
@@ -335,6 +329,30 @@ describe('runConfigMenu', () => {
     expect(store.condicionVenta).toBe('Billetera virtual');
   });
 
+  it('al cargar el navegador del PDF avisa que ya no se usa', async () => {
+    script = createScript([]);
+    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+    chooseStepMock
+      .mockImplementationOnce(
+        async (_message, choices) => onlyChoices(choices).find((choice) => /^Navegador/.test(choice.name))?.value,
+      )
+      .mockResolvedValueOnce(BACK);
+    askTextMock.mockResolvedValueOnce('/usr/bin/chrome');
+
+    let printed = '';
+
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      printed += String(chunk);
+      return true;
+    });
+
+    await runConfigMenu();
+
+    expect(store.pdfNavegador).toBe('/usr/bin/chrome');
+    expect(stripAnsi(printed)).toContain('Guardado.');
+    expect(stripAnsi(printed)).toMatch(/"pdfNavegador"\s+está\s+deprecada/);
+  });
+
   it('muestra toda la configuracion', async () => {
     store.cuit = '20333333334';
     vi.mocked(chooseOne).mockResolvedValueOnce('ver').mockResolvedValueOnce('volver');
@@ -378,16 +396,6 @@ describe('runConfigMenu', () => {
     await runConfigMenu();
 
     expect(runCertificateMenu).toHaveBeenCalled();
-  });
-
-  it('instala el plugin de PDF desde configuracion', async () => {
-    vi.mocked(chooseOne).mockResolvedValueOnce('pdf').mockResolvedValueOnce('volver');
-    chooseStepMock.mockResolvedValueOnce('instalar');
-
-    await runConfigMenu();
-
-    expect(install).toHaveBeenCalledTimes(1);
-    expect(uninstall).not.toHaveBeenCalled();
   });
 
   it('crea el acceso directo desde configuracion', async () => {
@@ -705,103 +713,70 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
     expect(chooseStepMock).toHaveBeenCalledWith('¿Ya tenés el certificado de producción de ARCA?', expect.anything());
   });
 
-  describe('plugin de PDF', () => {
-    it('instalado, ofrece desinstalarlo', async () => {
-      pluginStatus.mockReturnValue({ installed: true, installedVersion: '0.2.1', path: '/tmp/plugins/pdf' });
-      vi.mocked(chooseOne).mockResolvedValueOnce('pdf').mockResolvedValueOnce('volver');
-      chooseStepMock.mockImplementationOnce(async (_message, choices) => {
-        expect(onlyChoices(choices).map((choice) => choice.name)).toEqual(['Desinstalar']);
+  describe('el plugin de PDF de una versión anterior', () => {
+    beforeEach(() => {
+      oldPlugin.exists = true;
+      oldPlugin.remove.mockReset();
+    });
 
-        return 'desinstalar' as never;
-      });
+    afterEach(() => {
+      oldPlugin.exists = false;
+    });
+
+    it('Configuración lo ofrece solo si está', async () => {
+      const offered = async (exists: boolean) => {
+        oldPlugin.exists = exists;
+        vi.mocked(chooseOne).mockReset();
+        vi.mocked(chooseOne).mockResolvedValueOnce('volver');
+        await runConfigMenu();
+
+        return onlyChoices(vi.mocked(chooseOne).mock.calls[0]?.[1] as never).some(({ value }) => value === 'pdf');
+      };
+
+      expect(await offered(true)).toBe(true);
+      expect(await offered(false)).toBe(false);
+    });
+
+    it('dice cuánto ocupa y lo borra si se confirma', async () => {
+      vi.mocked(chooseOne).mockResolvedValueOnce('pdf').mockResolvedValueOnce('volver');
       vi.mocked(confirm).mockResolvedValueOnce(true);
 
-      try {
-        await runConfigMenu();
-      } finally {
-        pluginStatus.mockReset();
-        pluginStatus.mockReturnValue({ installed: false, path: '/tmp/plugins/pdf', version: '0.2.1' });
-      }
+      await runConfigMenu();
 
-      expect(confirm).toHaveBeenCalledWith('¿Lo desinstalamos?', 'Sí, desinstalar', 'No, dejarlo', undefined, {
+      expect(confirm).toHaveBeenCalledWith('¿Lo borramos?', 'Sí, borrarlo', 'No, dejarlo', undefined, {
         compactTop: true,
         defaultAnswer: false,
       });
-      expect(printed()).toContain('DESINSTALAR EL PLUGIN DE PDF');
-      expect(printed()).toContain('Se borra el plugin de esta computadora.');
-      expect(uninstall).toHaveBeenCalledOnce();
-      expect(install).not.toHaveBeenCalled();
+      expect(printed()).toContain('362 MB');
+      expect(oldPlugin.remove).toHaveBeenCalledWith(join('/tmp/plugins', 'pdf'));
       expect(printed()).toContain('Plugin de PDF desinstalado.');
     });
 
-    it('desinstalar pide confirmación: "No" lo deja como estaba', async () => {
-      pluginStatus.mockReturnValue({ installed: true, installedVersion: '0.2.1', path: '/tmp/plugins/pdf' });
+    it('"No" lo deja como estaba', async () => {
       vi.mocked(chooseOne).mockResolvedValueOnce('pdf').mockResolvedValueOnce('volver');
-      chooseStepMock.mockResolvedValueOnce('desinstalar');
       vi.mocked(confirm).mockResolvedValueOnce(false);
 
-      try {
-        await runConfigMenu();
-      } finally {
-        pluginStatus.mockReset();
-        pluginStatus.mockReturnValue({ installed: false, path: '/tmp/plugins/pdf', version: '0.2.1' });
-      }
+      await runConfigMenu();
 
-      expect(confirm).toHaveBeenCalledOnce();
-      expect(uninstall).not.toHaveBeenCalled();
-      expect(printed()).toContain('DESINSTALAR EL PLUGIN DE PDF');
-      expect(printed()).toContain('No se desinstaló nada: el plugin sigue instalado.');
-      expect(printed()).not.toContain('Plugin de PDF desinstalado.');
+      expect(oldPlugin.remove).not.toHaveBeenCalled();
+      expect(printed()).toContain('No se borró nada.');
     });
 
-    it('si la instalación falla, muestra el error y sigue en Configuración', async () => {
+    it('si no se puede borrar, muestra el error y sigue en Configuración', async () => {
       const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
 
-      install.mockRejectedValueOnce(new ConfigurationError('No se pudo descargar el navegador.'));
+      oldPlugin.remove.mockImplementationOnce(() => {
+        throw new ConfigurationError('Lo está usando otro programa.');
+      });
       vi.mocked(chooseOne).mockResolvedValueOnce('pdf').mockResolvedValueOnce('volver');
-      chooseStepMock.mockResolvedValueOnce('instalar');
+      vi.mocked(confirm).mockResolvedValueOnce(true);
 
       await runConfigMenu();
 
       expect(stripAnsi(stderr.mock.calls.map(([chunk]) => String(chunk)).join(''))).toContain(
-        'No se pudo descargar el navegador.',
+        'Lo está usando otro programa.',
       );
       expect(vi.mocked(chooseOne).mock.calls.map(([message]) => message)).toEqual(['Configuración', 'Configuración']);
-    });
-
-    it('instalado con otra version de arcli, ofrece actualizarlo o desinstalarlo', async () => {
-      pluginStatus.mockReturnValueOnce({
-        installed: true,
-        installedVersion: '0.2.1',
-        path: '/tmp/plugins/pdf',
-        staleInstall: true,
-      });
-      vi.mocked(chooseOne).mockResolvedValueOnce('pdf').mockResolvedValueOnce('volver');
-      chooseStepMock.mockImplementationOnce(async (_message, choices) => {
-        expect(onlyChoices(choices).map((choice) => choice.name)).toEqual(['Actualizar', 'Desinstalar']);
-
-        return 'instalar' as never;
-      });
-
-      await runConfigMenu();
-
-      expect(install).toHaveBeenCalledOnce();
-      expect(uninstall).not.toHaveBeenCalled();
-    });
-
-    it('con una version vieja ofrece actualizar; volver no instala nada', async () => {
-      pluginStatus.mockReturnValueOnce({ installed: false, installedVersion: '0.1.0', path: '/tmp/plugins/pdf' });
-      vi.mocked(chooseOne).mockResolvedValueOnce('pdf').mockResolvedValueOnce('volver');
-      chooseStepMock.mockImplementationOnce(async (_message, choices) => {
-        expect(onlyChoices(choices).map((choice) => choice.name)).toEqual(['Actualizar']);
-
-        return BACK as never;
-      });
-
-      await runConfigMenu();
-
-      expect(install).not.toHaveBeenCalled();
-      expect(uninstall).not.toHaveBeenCalled();
     });
   });
 
@@ -859,7 +834,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
 
     vi.mocked(chooseOne).mockResolvedValueOnce('pdf');
-    chooseStepMock.mockRejectedValueOnce(new ResentSignalError('SIGINT'));
+    vi.mocked(confirm).mockRejectedValueOnce(new ResentSignalError('SIGINT'));
 
     await expect(runConfigMenu()).rejects.toBeInstanceOf(ResentSignalError);
     expect(stderr).not.toHaveBeenCalled();
@@ -868,7 +843,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
 
   it('Ctrl+C adentro de una opción sale de Configuración, como siempre', async () => {
     vi.mocked(chooseOne).mockResolvedValueOnce('pdf');
-    chooseStepMock.mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'ExitPromptError' }));
+    vi.mocked(confirm).mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'ExitPromptError' }));
 
     await expect(runConfigMenu()).rejects.toThrow('x');
   });

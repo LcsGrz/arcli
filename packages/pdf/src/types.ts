@@ -136,6 +136,13 @@ export interface InvoicePdfData {
   readonly tributos?: readonly InvoicePdfTax[];
 }
 
+/** Un texto de los datos con caracteres que las fuentes del tema no tienen. */
+export interface InvoicePdfMissingCharacters {
+  readonly characters: readonly string[];
+  /** El camino en `InvoicePdfData`: `receptor.razonSocial`, `items.0.descripcion`. */
+  readonly field: string;
+}
+
 export interface InvoicePdfOptions {
   /** Una tanda de páginas por copia ("ORIGINAL", "DUPLICADO"); sin esto, una sola con `theme.texts.copy`. */
   readonly copies?: readonly string[];

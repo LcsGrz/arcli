@@ -2,24 +2,24 @@ import { interruptedPdfError } from '../../modules/pdf/pdf.errors';
 import type { PdfExporter } from '../../modules/pdf/pdf-generation';
 
 import { exportBillingPdf, exportExportacionPdf } from './pdf-exporter';
-import type { PdfRenderer } from './pdf-plugin';
+import type { PdfRenderer } from './pdf-renderer';
 
-/** El exportador de siempre: renderiza con el plugin y guarda en `folder`, sin pisar un archivo existente. */
+/** El exportador de siempre: dibuja con `renderer` y guarda en `folder`, sin pisar un archivo existente. */
 export function createPdfFileExporter(options: {
   readonly folder: string;
   readonly renderer: PdfRenderer;
-  /** Abortado mientras se renderizaba, no se escribe el archivo: ya se informo como no generado. */
+  /** Abortado mientras se dibujaba, no se escribe el archivo: ya se informo como no generado. */
   readonly signal?: AbortSignal;
 }): PdfExporter {
   const renderer: PdfRenderer = {
     render: async (...args) => {
-      const bytes = await options.renderer.render(...args);
+      const rendered = await options.renderer.render(...args);
 
       if (options.signal?.aborted) {
         throw interruptedPdfError();
       }
 
-      return bytes;
+      return rendered;
     },
   };
   const { folder } = options;

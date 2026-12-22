@@ -1,15 +1,26 @@
 {
   "name": "@arcli/pdf",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "PDF de los comprobantes electrónicos de ARCA, sin navegador.",
+  "homepage": "https://arcli.com.ar",
+  "bugs": {
+    "url": "https://github.com/LcsGrz/arcli/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LcsGrz/arcli.git",
+    "directory": "packages/pdf"
+  },
   "license": "MIT",
+  "author": "LcsGrz",
+  "sideEffects": false,
   "type": "module",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -19,7 +30,7 @@
     "README.md"
   ],
   "engines": {
-    "node": ">=22"
+    "node": ">=22.22.1"
   },
   "scripts": {
     "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.json",
@@ -35,5 +46,8 @@
     "@types/node": "22.20.7",
     "@types/pdfkit": "0.17.7",
     "typescript": "6.0.3"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

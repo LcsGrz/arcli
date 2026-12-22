@@ -302,15 +302,14 @@ export default defineConfig([
     patterns: [SDK_OUTSIDE_SERVICES, SDK_TYPES_OUTSIDE_ARCA],
   }),
   // En el asistente, toda espera a ARCA va por `waitForArca` (arca-wait.ts), que ataja Ctrl+C (ARQ-11): el spinner no
-  // se importa directo, asi una espera nueva no queda sin Ctrl+C. Las excepciones esperan a npm, no a ARCA, y Ctrl+C
-  // ahi corta como siempre: config.flow.ts (instalar el plugin de PDF) y update.flow.ts (las novedades de la version).
+  // se importa directo, asi una espera nueva no queda sin Ctrl+C. La excepcion no espera a ARCA, y Ctrl+C ahi corta
+  // como siempre: update.flow.ts (las novedades de la version).
   ...layerImports({
     files: ['src/cli/interactive/**/*.ts'],
     ignores: [
       'src/ui/**',
       'src/services/**',
       'src/cli/interactive/arca-wait.ts',
-      'src/cli/interactive/config.flow.ts',
       'src/cli/interactive/update.flow.ts',
       ...TEST_FILES,
     ],
@@ -400,11 +399,11 @@ export default defineConfig([
   }),
 
   // =========================
-  // Scripts en Node: los de sync-docs (site/), los del repo (scripts/), los de los paquetes (packages/*/scripts) y el
-  // que corre `arcli pdf instalar` (assets/). Los componentes .astro no pasan por ESLint
+  // Scripts en Node: los de sync-docs (site/), los del repo (scripts/), los de los paquetes (packages/*/scripts).
+  // Los componentes .astro no pasan por ESLint
   // =========================
   {
-    files: ['site/scripts/**/*.mjs', 'scripts/**/*.mjs', 'assets/**/*.mjs', 'packages/*/scripts/**/*.mjs'],
+    files: ['site/scripts/**/*.mjs', 'scripts/**/*.mjs', 'packages/*/scripts/**/*.mjs'],
     languageOptions: {
       globals: {
         AbortSignal: 'readonly',

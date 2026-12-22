@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
-import { PdfPlugin } from '../../../services/pdf/pdf-plugin';
+import { mockPdfRender } from '../../../testing/pdf-renderer';
 import { answerAssociated, CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG, sdk } from '../../__tests__/clock.fixture';
 import { REPEATED_SIGNAL_MS, ResentSignalError } from '../../interruption';
 
@@ -560,8 +560,7 @@ describe('el PDF', () => {
   function fakePdf() {
     const render = vi.fn(async (_data: unknown) => new Uint8Array([37, 80, 68, 70]));
 
-    vi.spyOn(PdfPlugin.prototype, 'getStatus').mockReturnValue({ installed: true } as never);
-    vi.spyOn(PdfPlugin.prototype, 'load').mockReturnValue({ render } as never);
+    mockPdfRender(render);
 
     return render;
   }

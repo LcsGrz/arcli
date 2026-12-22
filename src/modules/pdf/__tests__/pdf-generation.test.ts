@@ -81,7 +81,7 @@ describe('billingPdfVoucher', () => {
 });
 
 describe('generatePdfs', () => {
-  it('carga una vez y genera de a uno y en orden, con la misma config, en todas las familias', async () => {
+  it('se arma una vez y genera de a uno y en orden, con la misma config, en todas las familias', async () => {
     let running = 0;
     const exporter = {
       export: vi.fn<PdfExporter['export']>(async (voucher) => {
@@ -90,17 +90,17 @@ describe('generatePdfs', () => {
         await Promise.resolve();
         running -= 1;
 
-        return `/pdf/${voucher.family}`;
+        return { path: `/pdf/${voucher.family}` };
       }),
     };
-    const loadExporter = vi.fn(async () => exporter);
+    const createExporter = vi.fn(() => exporter);
 
-    expect(await generatePdfs({ config: CONFIG, loadExporter, vouchers: VOUCHERS })).toEqual([
+    expect(await generatePdfs({ config: CONFIG, createExporter, vouchers: VOUCHERS })).toEqual([
       { path: '/pdf/billing' },
       { path: '/pdf/export' },
       { path: '/pdf/billing' },
     ]);
-    expect(loadExporter).toHaveBeenCalledTimes(1);
+    expect(createExporter).toHaveBeenCalledTimes(1);
     expect(exporter.export.mock.calls).toEqual(VOUCHERS.map((voucher) => [voucher, CONFIG]));
   });
 
@@ -108,16 +108,16 @@ describe('generatePdfs', () => {
     const exporter: PdfExporter = {
       export: async (voucher) => {
         if (voucher.family === 'export') {
-          throw new PdfError('PDF_GENERATION_ERROR', 'se cayó el navegador', { suggestion: 'probá con otro' });
+          throw new PdfError('PDF_GENERATION_ERROR', 'se cayó', { suggestion: 'probá de nuevo' });
         }
 
-        return '/pdf';
+        return { path: '/pdf' };
       },
     };
 
-    expect(await generatePdfs({ config: CONFIG, loadExporter: async () => exporter, vouchers: VOUCHERS })).toEqual([
+    expect(await generatePdfs({ config: CONFIG, createExporter: () => exporter, vouchers: VOUCHERS })).toEqual([
       { path: '/pdf' },
-      { error: { code: 'PDF_GENERATION_ERROR', message: 'se cayó el navegador', suggestion: 'probá con otro' } },
+      { error: { code: 'PDF_GENERATION_ERROR', message: 'se cayó', suggestion: 'probá de nuevo' } },
       { path: '/pdf' },
     ]);
   });
@@ -126,31 +126,33 @@ describe('generatePdfs', () => {
     ['un error de ARCLI', new InputValidationError('no'), { code: 'INPUT_VALIDATION_ERROR', message: 'no' }],
     ['cualquier otro', new Error('boom'), { code: 'PDF_GENERATION_ERROR', message: 'boom' }],
     ['lo que no es un error', 'boom', { code: 'PDF_GENERATION_ERROR', message: 'boom' }],
-  ])('si falla la carga con %s, ninguno tiene PDF y no lanza', async (_name, cause, error) => {
+  ])('si falla al armarlo con %s, ninguno tiene PDF y no lanza', async (_name, cause, error) => {
     const outcomes = await generatePdfs({
       config: CONFIG,
-      loadExporter: () => Promise.reject(cause),
+      createExporter: () => {
+        throw cause;
+      },
       vouchers: VOUCHERS,
     });
 
     expect(outcomes).toEqual([{ error }, { error }, { error }]);
   });
 
-  it('sin los datos del emisor no carga nada', async () => {
-    const loadExporter = vi.fn();
-    const outcomes = await generatePdfs({ config: { ...CONFIG, emisor: {} }, loadExporter, vouchers: VOUCHERS });
+  it('sin los datos del emisor no arma nada', async () => {
+    const createExporter = vi.fn();
+    const outcomes = await generatePdfs({ config: { ...CONFIG, emisor: {} }, createExporter, vouchers: VOUCHERS });
 
     expect(outcomes).toEqual(
       VOUCHERS.map(() => ({ error: expect.objectContaining({ code: 'PDF_ISSUER_INCOMPLETE' }) })),
     );
-    expect(loadExporter).not.toHaveBeenCalled();
+    expect(createExporter).not.toHaveBeenCalled();
   });
 
-  it('sin comprobantes no carga nada', async () => {
-    const loadExporter = vi.fn();
+  it('sin comprobantes no arma nada', async () => {
+    const createExporter = vi.fn();
 
-    expect(await generatePdfs({ config: CONFIG, loadExporter, vouchers: [] })).toEqual([]);
-    expect(loadExporter).not.toHaveBeenCalled();
+    expect(await generatePdfs({ config: CONFIG, createExporter, vouchers: [] })).toEqual([]);
+    expect(createExporter).not.toHaveBeenCalled();
   });
 });
 
@@ -162,7 +164,7 @@ describe('generatePdfs al cortar', () => {
     const controller = new AbortController();
     const exported = vi
       .fn<PdfExporter['export']>()
-      .mockResolvedValueOnce('/pdf/42.pdf')
+      .mockResolvedValueOnce({ path: '/pdf/42.pdf' })
       .mockImplementationOnce(() => {
         controller.abort();
 
@@ -172,7 +174,7 @@ describe('generatePdfs al cortar', () => {
     expect(
       await generatePdfs({
         config: CONFIG,
-        loadExporter: async () => ({ export: exported }),
+        createExporter: () => ({ export: exported }),
         signal: controller.signal,
         vouchers: VOUCHERS,
       }),
@@ -180,29 +182,13 @@ describe('generatePdfs al cortar', () => {
     expect(exported).toHaveBeenCalledTimes(2);
   });
 
-  it('mientras se carga el plugin: espera a que se corte, y el error es el del corte', async () => {
-    const controller = new AbortController();
-    const outcomes = generatePdfs({
-      config: CONFIG,
-      loadExporter: async () => {
-        controller.abort();
-
-        throw new Error('npm no pudo instalar');
-      },
-      signal: controller.signal,
-      vouchers: VOUCHERS,
-    });
-
-    expect(await outcomes).toEqual([CUT, CUT, CUT]);
-  });
-
-  it('cortado de antes, no carga nada', async () => {
-    const loadExporter = vi.fn(never);
+  it('cortado de antes, no arma nada', async () => {
+    const createExporter = vi.fn();
 
     expect(
-      await generatePdfs({ config: CONFIG, loadExporter, signal: AbortSignal.abort(), vouchers: VOUCHERS }),
+      await generatePdfs({ config: CONFIG, createExporter, signal: AbortSignal.abort(), vouchers: VOUCHERS }),
     ).toEqual([CUT, CUT, CUT]);
-    expect(loadExporter).not.toHaveBeenCalled();
+    expect(createExporter).not.toHaveBeenCalled();
   });
 
   it('un error de antes de cortar queda con su motivo', async () => {
@@ -218,7 +204,7 @@ describe('generatePdfs al cortar', () => {
     expect(
       await generatePdfs({
         config: CONFIG,
-        loadExporter: async () => ({ export: failed }),
+        createExporter: () => ({ export: failed }),
         signal: controller.signal,
         vouchers: VOUCHERS,
       }),

@@ -2,11 +2,12 @@ import type { ArcliConfig } from '../../modules/config/config.schemas';
 import type { ExportExecutionResult, ExportVoucherInput } from '../../modules/export/export.types';
 import { decidePdfs } from '../../modules/pdf/pdf-decision';
 import { generatePdfs } from '../../modules/pdf/pdf-generation';
+import { withPdfRetry } from '../../modules/pdf/pdf-retry';
 
 import {
   confirmPdfs,
+  createPdfExporter,
   defaultPdfStepDependencies,
-  loadPdfExporter,
   type PdfStepDependencies,
   withCancellationAsNo,
 } from './billing.command.pdf';
@@ -47,10 +48,20 @@ export async function attachExportPdf(
   const config = options.completeConfig ? await options.completeConfig(options.config) : options.config;
   const [pdf] = await generatePdfs({
     config,
-    loadExporter: () => loadPdfExporter(config, options.interactive, deps),
+    createExporter: () => createPdfExporter(config, deps),
     signal: deps.interruption?.signal,
     vouchers: [{ family: 'export', result }],
   });
 
-  return { ...result, pdf };
+  return {
+    ...result,
+    pdf:
+      pdf &&
+      withPdfRetry(pdf, {
+        environment: result.environment,
+        number: result.response.arcaNumber || result.payload.Cbte_nro,
+        pointOfSale: result.payload.Punto_vta,
+        shortcut: result.voucherKind.shortcut,
+      }),
+  };
 }

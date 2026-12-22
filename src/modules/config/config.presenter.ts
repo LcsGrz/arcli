@@ -322,7 +322,7 @@ const DEFAULT_TEXTS: Partial<Record<ConfigPublicKey, ConfigDefault>> = {
   'monotributo.tope': unmarked('el de tu categoría'),
   pdf: marked(() => 'preguntar'),
   pdfCarpeta: marked((paths) => maskPath(paths.pdfFolder)),
-  pdfNavegador: unmarked('automático'),
+  pdfNavegador: unmarked('no se usa'),
   ticketPath: marked((paths) => maskPath(paths.ticketPath)),
   verificarFce: marked(() => yesNo(false)),
 };

@@ -1,4 +1,5 @@
 import { ARCA_LOST_LETTER, lettersLostInArca, toArcaText } from '../../lib/text/arca-rewrite';
+import { describeLetters } from '../../lib/text/describe-letters';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 
 import { EXPORT_TEXT_LIMITS, type ExportTextField } from './export.text-fields';
@@ -83,16 +84,6 @@ function textsOfPayload(payload: ExportVoucherPayload): ExportFreeTextValue[] {
     { field: 'observations', value: payload.Obs },
     { field: 'commercialObservations', value: payload.Obs_comerciales },
   ];
-}
-
-/** Un texto entero en otro alfabeto tiene cientos de letras: con estas se entiende cuál es. */
-const MAX_LISTED_LETTERS = 10;
-
-function describeLetters(letters: readonly string[]): string {
-  const listed = letters.slice(0, MAX_LISTED_LETTERS).map((letter) => `"${letter}"`);
-  const more = letters.length - listed.length;
-
-  return joinWithAnd(more > 0 ? [...listed, `${more} más`] : listed);
 }
 
 /** Un solo aviso con las letras de la solicitud que ARCA cambia por `¿` y en qué dato está cada una. */

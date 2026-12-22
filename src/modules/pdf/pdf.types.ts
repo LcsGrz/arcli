@@ -1,10 +1,19 @@
-import type { ErrorCode } from '../../lib/errors/error-codes';
-
 /**
  * Los datos y las opciones del PDF son los de `@arcli/pdf`, el paquete que lo dibuja (packages/pdf): se importan solo
  * como tipos, así que este módulo no carga el paquete.
  */
-export type { InvoicePdfData, InvoicePdfIssuer, InvoicePdfItem, InvoicePdfIva, InvoicePdfOptions } from '@arcli/pdf';
+import type { InvoicePdfMissingCharacters } from '@arcli/pdf';
+
+import type { ErrorCode } from '../../lib/errors/error-codes';
+
+export type {
+  InvoicePdfData,
+  InvoicePdfFce,
+  InvoicePdfIssuer,
+  InvoicePdfItem,
+  InvoicePdfIva,
+  InvoicePdfOptions,
+} from '@arcli/pdf';
 
 /** Datos que no estan en ARCA y se pasan por flag o en el JSON de --cargar. Solo se usan en el PDF. */
 export interface PdfVoucherExtras {
@@ -15,7 +24,18 @@ export interface PdfVoucherExtras {
   readonly receptorNombre?: string;
 }
 
-/** Resultado de generar el PDF de un comprobante: la ruta del archivo o el error, que no frena la emision. */
+/** Lo que el PDF no pudo dibujar: qué caracteres y en qué dato (`receptor.razonSocial`, `items.0.descripcion`). */
+export interface PdfMissingCharacters {
+  readonly itemCount: number;
+  readonly texts: readonly InvoicePdfMissingCharacters[];
+}
+
+/** Un PDF guardado. */
+export interface SavedPdf {
+  readonly missingCharacters?: PdfMissingCharacters;
+  readonly path: string;
+}
+
+/** Resultado de generar el PDF de un comprobante: el archivo o el error, que no frena la emision. */
 export type PdfOutcome =
-  | { readonly path: string }
-  | { readonly error: { readonly code: ErrorCode; readonly message: string; readonly suggestion?: string } };
+  SavedPdf | { readonly error: { readonly code: ErrorCode; readonly message: string; readonly suggestion?: string } };

@@ -87,7 +87,7 @@ import {
   formatQuotationAsText,
   formatStatusAsText,
 } from '../parameters/parameters.presenter';
-import { formatPdfPluginStatusAsText } from '../pdf/pdf.presenter';
+import { formatPdfStatusAsText } from '../pdf/pdf.presenter';
 import { renderUpdateDetails, renderUpdateNoticePanel } from '../update-check/update-check.presenter';
 import type { UpdateCheckResult } from '../update-check/update-check.service';
 import { formatVatBookReplacementAsText } from '../vat-book/vat-book.presenter';
@@ -420,12 +420,15 @@ function buildBillingScene(fromApp: readonly string[] = []): string {
 /** Una fecha fija, para que las escenas no cambien con los dias. */
 const SAMPLE_NOW = new Date('2026-03-26T12:00:00-03:00');
 
+function failToRead(path: string): never {
+  throw new Error(`La muestra no lee archivos: ${path}`);
+}
+
 /** Los certificados de la config de muestra no existen: la escena no depende del disco de quien la mira. */
 const SAMPLE_FILES: LocalFiles = {
   exists: () => false,
-  readText: (path) => {
-    throw new Error(`La muestra no lee archivos: ${path}`);
-  },
+  readBytes: failToRead,
+  readText: failToRead,
 };
 
 function buildConfigScene(): string {
@@ -537,7 +540,7 @@ function buildQueriesScene(): string {
   return [
     sceneTitle(
       'Consultas',
-      'Padrón, FCE, constatación, estado, listados, parámetros, cotización, monotributo, libro IVA, config y plugin de PDF',
+      'Padrón, FCE, constatación, estado, listados, parámetros, cotización, monotributo, libro IVA, config y PDF',
     ),
     formatPadronAsText({
       environment: 'testing',
@@ -678,15 +681,8 @@ function buildQueriesScene(): string {
     formatMonotributoCategoryAsText(monotributo, 'E'),
     formatMonotributoFullAsText(monotributo),
     formatVatBookReplacementAsText('/ruta/a/libro-iva-20333333334-202611', '2026-11'),
-    formatPdfPluginStatusAsText({
-      browser: '/ruta/al/navegador',
-      browserSource: 'sistema',
-      installed: true,
-      installedVersion: '0.2.1',
-      path: '/ruta/a/plugins/pdf',
-      version: '0.2.1',
-    }),
-    formatPdfPluginStatusAsText({ installed: false, path: '/ruta/a/plugins/pdf', version: '0.2.1' }),
+    formatPdfStatusAsText({ oldPlugin: { path: '/ruta/a/plugins/pdf' }, version: '0.1.0' }),
+    formatPdfStatusAsText({ oldPlugin: { bytes: 380_000_000, path: '/ruta/a/plugins/pdf' }, version: '0.1.0' }),
   ].join('\n\n');
 }
 
