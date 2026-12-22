@@ -263,6 +263,15 @@ export function carpetasDeWorkspaces(carpeta) {
   });
 }
 
+/**
+ * El nombre del paquete de un componente. npm 10 y 11 le ponen a un workspace el de su carpeta (`pdf` por
+ * `@arcli/pdf`); el del `purl` (`pkg:npm/%40arcli/pdf@0.1.0`) es siempre el del paquete.
+ */
+function nombreDeComponente({ name, purl }) {
+  const [, nombre] = /^pkg:npm\/(.+)@/.exec(purl ?? '') ?? [];
+  return nombre === undefined ? name : decodeURIComponent(nombre);
+}
+
 const ETIQUETAS_DE_NPM = new Set(['cdx:npm:package:development', 'cdx:npm:package:extraneous']);
 
 /**
@@ -280,8 +289,9 @@ export function sbomDeProduccion(sbom, arbol) {
   if (arbol.nodos.size === 0) throw new Error('el SBOM vino sin componentes de producción.');
   const porClave = new Map();
   for (const componente of sbom.components) {
-    const clave = `${componente.name}@${componente.version}`;
-    if (!porClave.has(clave)) porClave.set(clave, componente);
+    const name = nombreDeComponente(componente);
+    const clave = `${name}@${componente.version}`;
+    if (!porClave.has(clave)) porClave.set(clave, { ...componente, name });
   }
   const faltantes = [...arbol.nodos.keys()].filter((clave) => !porClave.has(clave));
   if (faltantes.length > 0) throw new Error(`el SBOM no trae: ${faltantes.join(', ')}.`);
