@@ -1,8 +1,8 @@
 import { Command } from 'commander';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { dirname, join } from 'node:path';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
 import { stripAnsi } from '../../../ui';
@@ -68,6 +68,10 @@ const crtFile = (() => {
 
   return path;
 })();
+
+afterAll(() => {
+  rmSync(dirname(crtFile), { force: true, recursive: true });
+});
 
 async function run(argv: string[]): Promise<{ error?: unknown; stdout: string }> {
   const program = new Command().exitOverride();

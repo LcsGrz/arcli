@@ -13,8 +13,6 @@ vi.mock('../../../services/pdf/pdf-exporter', async (importOriginal) => ({
   exportExportacionPdf: vi.fn(async () => ({ path: '/tmp/factura-e.pdf' })),
 }));
 
-const COMPLETE_ISSUER = { domicilio: 'Calle 123', inicioActividades: '20200301', razonSocial: 'Ana Gomez' };
-
 const CONFIG = {
   cert: {},
   cuit: '20123456786',
@@ -52,47 +50,6 @@ describe('attachExportPdf', () => {
     const result = await attachExportPdf(RESULT, { config: CONFIG, input: INPUT, interactive: true }, createDeps());
 
     expect(result.pdf).toMatchObject({ error: { code: 'PDF_ISSUER_INCOMPLETE' } });
-    expect(exportExportacionPdf).not.toHaveBeenCalled();
-  });
-
-  it('en el modo interactivo genera el PDF con los datos que se completaron', async () => {
-    const completed = { ...CONFIG, emisor: COMPLETE_ISSUER };
-    const completeConfig = vi.fn(async () => completed);
-
-    const result = await attachExportPdf(
-      RESULT,
-      { completeConfig, config: CONFIG, input: INPUT, interactive: true },
-      createDeps(),
-    );
-
-    expect(completeConfig).toHaveBeenCalledWith(CONFIG);
-    expect(result.pdf).toEqual({ path: '/tmp/factura-e.pdf' });
-    expect(vi.mocked(exportExportacionPdf).mock.calls[0]?.[0]).toMatchObject({ config: completed });
-  });
-
-  it('no pide los datos del emisor si se responde que no al PDF', async () => {
-    const completeConfig = vi.fn(async () => CONFIG);
-
-    const result = await attachExportPdf(
-      RESULT,
-      { completeConfig, config: { ...CONFIG, pdf: 'preguntar' }, input: INPUT, interactive: true },
-      createDeps([false]),
-    );
-
-    expect(completeConfig).not.toHaveBeenCalled();
-    expect(result.pdf).toBeUndefined();
-  });
-
-  it('deja pasar la cancelacion mientras se piden los datos, sin generar nada', async () => {
-    const cancelled = new Error('cancelado');
-
-    await expect(
-      attachExportPdf(
-        RESULT,
-        { completeConfig: async () => Promise.reject(cancelled), config: CONFIG, input: INPUT, interactive: true },
-        createDeps(),
-      ),
-    ).rejects.toBe(cancelled);
     expect(exportExportacionPdf).not.toHaveBeenCalled();
   });
 });

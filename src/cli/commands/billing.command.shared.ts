@@ -3,7 +3,7 @@ import type { Command } from 'commander';
 import { BatchEmissionError } from '../../modules/billing/billing.batch';
 import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
-import { previewBilling, reviewBilling } from '../../modules/billing/billing.preview';
+import { type BillingPreviewItem, previewBilling, reviewBilling } from '../../modules/billing/billing.preview';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import type { VoucherShortcut } from '../../modules/billing/billing.types';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
@@ -13,6 +13,7 @@ import { buildVoucherReview } from '../../modules/billing/voucher-review';
 import { canCompleteSavedClientFromPadron } from '../../modules/clients/saved-client';
 import { type ArcliConfig, isPadronLookupEnabled } from '../../modules/config/config.schemas';
 import { localSaveOfBilling } from '../../modules/local-data/local-save.presenter';
+import { missingIssuerWarning } from '../../modules/pdf/pdf-issuer-warning';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { systemClock } from '../../services/time/system-clock';
 import { certificateWarnings, type CliArcaRuntime, resolveArcaRuntime } from '../arca-runtime';
@@ -33,10 +34,11 @@ import {
   writeLocalSaveNoticesAfterJson,
 } from '../local-records';
 import { withPendingSpinner } from '../pending-spinner';
+import type { CorrectableRecords } from '../record-correction';
 import { startSpinner } from '../spinner';
 
 import { showsBatchResult, writeBatchResult } from './billing.command.batch-result';
-import { runInteractiveBillingPreview } from './billing.command.interactive-preview';
+import { asksEmission, runInteractiveBillingPreview } from './billing.command.interactive-preview';
 import { writeBillingCommandResults, writePartialResultsFailure, writePdfOutcomes } from './billing.command.output';
 import { loadBillingCommandPlan, registerBillingOptions } from './billing.command.parser';
 import {
@@ -91,6 +93,8 @@ export async function writeResultsWithPdfs(
     readonly inputs: readonly BillingCommandInput[];
     readonly interactive: boolean;
     readonly interruption: DeliveryInterruption;
+    /** Ver `PdfStepOptions.records`. */
+    readonly records?: CorrectableRecords;
     readonly output: Parameters<typeof writeBillingCommandResults>[1];
   },
 ): Promise<boolean> {
@@ -162,13 +166,17 @@ export async function writeResultsWithPdfs(
 /** Los resultados con su PDF. Tras la segunda señal no se espera ni se pregunta nada: solo se muestra lo que se sabe. */
 async function attachPdfsOf(
   results: BillingExecutionResult[],
-  options: Pick<Parameters<typeof writeResultsWithPdfs>[1], 'config' | 'inputs' | 'interactive' | 'interruption'>,
+  options: Pick<
+    Parameters<typeof writeResultsWithPdfs>[1],
+    'config' | 'inputs' | 'interactive' | 'interruption' | 'records'
+  >,
   asking: WhileAskingOptions = {},
 ): Promise<BillingExecutionResult[]> {
   const pdfOptions = {
     config: options.config,
     inputs: options.inputs.slice(0, results.length),
     interactive: options.interactive,
+    records: options.records,
     results,
   };
 
@@ -260,6 +268,18 @@ export async function deliverBillingOutcome(
   }
 }
 
+function withMissingIssuerWarning(item: BillingPreviewItem, config: ArcliConfig): BillingPreviewItem {
+  const warning = missingIssuerWarning(config, item.input.pdf);
+
+  if (!warning) {
+    return item;
+  }
+
+  const warnings = [...item.warnings, warning];
+
+  return { ...item, preview: { ...item.preview, warnings }, warnings };
+}
+
 export interface BillingCommandOptions {
   /** Avisos que arma quien llama, como los flags de la E salteados en `arcli factura a`. */
   readonly extraWarnings?: readonly string[];
@@ -333,9 +353,13 @@ export async function executeBillingCommand(
       return;
     }
 
-    const items = await withPendingSpinner(runtime.outputJson ? null : 'Consultando ARCA...', () =>
+    const previewed = await withPendingSpinner(runtime.outputJson ? null : 'Consultando ARCA...', () =>
       previewBilling(previewOptions),
     );
+    // Sin nadie que confirme no se piden los datos del emisor: cada comprobante que pide PDF lo avisa.
+    const items = asksEmission({ items: previewed, modeSource: plan.modeSource, runtime })
+      ? previewed
+      : previewed.map((item) => withMissingIssuerWarning(item, runtime.config));
 
     const preview = await runInteractiveBillingPreview({
       batch: plan.isBatch,
@@ -353,6 +377,7 @@ export async function executeBillingCommand(
     const { excluded, previewShown } = preview;
     // Con comprobantes sacados en la vista del lote, `preview.items` trae solo los que se emiten, en orden.
     const inputs = preview.items.map(({ input }) => input);
+    const config = preview.completedConfig ?? runtime.config;
 
     const emitting = inputs.some((input) => input.emit);
     const emittedVouchers =
@@ -368,10 +393,11 @@ export async function executeBillingCommand(
 
     const deliveryOptions = {
       batchViewShown: preview.batchViewShown,
-      config: runtime.config,
+      config,
       excluded,
       inputs,
       interactive: !runtime.outputJson && isInteractiveTerminal(),
+      records: () => openLocalVoucherRecords(runtime),
       output: {
         batch: plan.isBatch,
         environment: runtime.environment,
@@ -411,7 +437,7 @@ export async function executeBillingCommand(
           },
           pending: pendings.store,
           records,
-          runtime,
+          runtime: { ...runtime, config },
           scope: { ...plan, excluded },
         }),
       async (outcome, interruption) => {

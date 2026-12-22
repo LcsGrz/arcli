@@ -362,6 +362,7 @@ export function createPdfGenerateHelp(): string {
         '  - En A, B y C, ARCA no tiene la descripción ni el nombre y el domicilio del receptor: si faltan, avisa con qué opción pasarlos.',
         '  - Lo que pasás por opción va solo al PDF: no cambia lo guardado.',
         '  - El emisor sale como estaba al emitir, si quedó guardado; si no, de la config.',
+        '  - En una terminal, si faltan datos del emisor, los pide y los guarda en la config.',
         '  - Si el archivo ya existe no lo pisa: el nuevo lleva -2.',
         '  - En la E (fe, nce y nde), ARCA puede cambiar por "¿" letras de los textos: si no están guardados, avisa cuáles revisar.',
         '  - Todavía no hace los que otro sistema emitió con CAEA o con otros tributos.',

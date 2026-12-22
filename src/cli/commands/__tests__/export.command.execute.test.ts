@@ -87,6 +87,7 @@ function runtime(outputJson: boolean, config: Record<string, unknown>): CliArcaR
     certificateNotices: [],
     config: arcliConfigSchema.parse({
       cuit: '20111111112',
+      emisor: { domicilio: 'Calle 1', inicioActividades: '20200301', razonSocial: 'Yo' },
       exportacion: { actividad: 620100 },
       pdf: 'nunca',
       puntoVentaPorDefecto: 4,

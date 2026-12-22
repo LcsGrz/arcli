@@ -146,7 +146,12 @@ function createSession(config: Record<string, unknown> = {}): InteractiveSession
     billingGateway: fakeBillingGateway(),
     historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
     runtime: {
-      config: arcliConfigSchema.parse({ cuit: '20111111112', puntoVentaPorDefecto: 4, ...config }),
+      config: arcliConfigSchema.parse({
+        cuit: '20111111112',
+        emisor: { domicilio: 'Calle 1', inicioActividades: '20200301', razonSocial: 'Yo' },
+        puntoVentaPorDefecto: 4,
+        ...config,
+      }),
       cuit: 20111111112,
       environment: 'testing',
       pointOfSale: 4,

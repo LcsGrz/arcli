@@ -1,16 +1,13 @@
 import type { BillingDecidedItem } from '../../modules/billing/billing.emission';
 import type { EmitDecisionSource } from '../../modules/billing/billing.emit-decision';
 import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
-import {
-  type EmissionChoice,
-  planEmissionConfirmation,
-  resolvePdfAfterConfirmation,
-} from '../../modules/pdf/pdf-decision';
+import { type EmissionChoice, resolvePdfAfterConfirmation } from '../../modules/pdf/pdf-decision';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import type { CliArcaRuntime } from '../arca-runtime';
 import { EmissionCancelledError } from '../emission-cancelled';
 import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-texts';
 import { reviewBatch } from '../interactive/batch-review';
+import { createEmissionIssuer } from '../interactive/issuer';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { isPromptCancellation } from '../prompt-cancellation';
 
@@ -18,6 +15,8 @@ import { formatBillingOutputs } from './billing.command.output';
 import { confirmEmissionOrNotify } from './confirm-emission';
 
 export interface InteractiveBillingPreviewOutcome {
+  /** La config con los datos del emisor completados antes de emitir. Sin haberlos pedido, no va: vale la de `runtime`. */
+  readonly completedConfig?: CliArcaRuntime['config'];
   /**
    * Se eligió en la vista del lote de la terminal (que ya mostró el banner de testing): el resultado se recorre con la
    * misma vista. Sin ella (sin terminal, `--emitir`, un solo comprobante), el resultado sale todo seguido.
@@ -47,6 +46,20 @@ export function applyEmitDecision(items: readonly BillingPreviewItem[], choice: 
   }));
 }
 
+/** Si hay alguien que confirme la emisión: sin flags de emisión, con algo sin emitir, en una terminal y sin --json. */
+export function asksEmission(options: {
+  readonly items: readonly BillingPreviewItem[];
+  readonly modeSource: EmitDecisionSource;
+  readonly runtime: Pick<CliArcaRuntime, 'outputJson'>;
+}): boolean {
+  return (
+    options.modeSource === 'default' &&
+    options.items.some(({ input }) => !input.emit) &&
+    !options.runtime.outputJson &&
+    isInteractiveTerminal()
+  );
+}
+
 export async function runInteractiveBillingPreview(options: {
   /** Entro un array en `--cargar`: la vista previa lleva "· 1 de 1" igual que la emision. */
   readonly batch?: boolean;
@@ -56,13 +69,7 @@ export async function runInteractiveBillingPreview(options: {
   readonly useRaw: boolean;
   readonly voucherLabel: string;
 }): Promise<InteractiveBillingPreviewOutcome> {
-  const shouldPromptForEmit =
-    options.modeSource === 'default' &&
-    options.items.some(({ input }) => !input.emit) &&
-    !options.runtime.outputJson &&
-    isInteractiveTerminal();
-
-  if (!shouldPromptForEmit) {
+  if (!asksEmission(options)) {
     return {
       batchViewShown: false,
       excluded: [],
@@ -90,9 +97,14 @@ export async function runInteractiveBillingPreview(options: {
 
   const excluded = options.items.filter((item) => !chosen.includes(item)).map(({ index }) => index);
   const count = chosen.length;
+  const { config } = options.runtime;
+  const issuer = createEmissionIssuer(
+    config,
+    chosen.map(({ input }) => input.pdf),
+  );
   const choice = await confirmEmissionOrNotify(
     formatEmissionQuestion(count > 1 ? `los ${count} comprobantes` : options.voucherLabel, options.runtime.environment),
-    planEmissionConfirmation({ flags: chosen.map(({ input }) => input.pdf), mode: options.runtime.config.pdf }),
+    issuer,
   );
 
   if (!choice) {
@@ -107,6 +119,7 @@ export async function runInteractiveBillingPreview(options: {
 
   return {
     batchViewShown: inBatchView,
+    ...(issuer.config() === config ? {} : { completedConfig: issuer.config() }),
     excluded,
     items: applyEmitDecision(chosen, choice),
     previewShown,

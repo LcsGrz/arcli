@@ -11,7 +11,8 @@ import { serializeExportResult } from '../../modules/export/export.serialize';
 import type { ExportExecutionResult } from '../../modules/export/export.types';
 import { localSaveOfExport } from '../../modules/local-data/local-save.presenter';
 import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
-import { planEmissionConfirmation, resolvePdfAfterConfirmation } from '../../modules/pdf/pdf-decision';
+import { resolvePdfAfterConfirmation } from '../../modules/pdf/pdf-decision';
+import { missingIssuerWarning } from '../../modules/pdf/pdf-issuer-warning';
 import { systemClock } from '../../services/time/system-clock';
 import { writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { type CliArcaRuntime, exportCertificateWarnings, resolveArcaRuntime } from '../arca-runtime';
@@ -19,6 +20,7 @@ import { formatEmissionQuestion } from '../emission-texts';
 import { recordExportEmission, recordFailedExportPdf } from '../emitted-vouchers';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import { getGlobalOptions } from '../global-options';
+import { createEmissionIssuer } from '../interactive/issuer';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { guardEmission } from '../interruption';
 import { savedClientsAccess, writeSavedClientNotices } from '../local-clients';
@@ -200,12 +202,21 @@ export async function executeExportCommand(
     const interactive = !runtime.outputJson && isInteractiveTerminal();
     const gateway = dependencies.createGateway(runtime);
 
+    // Sin flags de emision y con terminal hay alguien que confirme; si no, lo que falta del emisor se avisa.
+    const asks = !plan.input.emit && plan.modeSource === 'default' && interactive;
+    const issuerWarning = asks ? undefined : missingIssuerWarning(runtime.config, plan.input.pdf);
+
     spinner = runtime.outputJson ? null : startSpinner('Consultando WSFEX...');
 
     const { preview, resolved, warnings } = await previewExport({
       clock: systemClock,
       // Los avisos de la resolucion (por ejemplo, la cotizacion de un dia anterior) van despues de estos.
-      extraWarnings: [...exportCertificateWarnings(runtime), ...plan.warnings, ...(options.extraWarnings ?? [])],
+      extraWarnings: [
+        ...exportCertificateWarnings(runtime),
+        ...plan.warnings,
+        ...(options.extraWarnings ?? []),
+        ...(issuerWarning ? [issuerWarning] : []),
+      ],
       gateway,
       input: plan.input,
       records: previewRecords(runtime, spinner),
@@ -217,11 +228,12 @@ export async function executeExportCommand(
 
     let previewShown = false;
     let { input } = plan;
+    let { config } = runtime;
 
     if (!plan.input.emit) {
       // Sin flags de emision y con terminal: se muestra la vista previa y se pregunta. Con --json o sin
       // terminal nadie puede responder, asi que queda en vista previa.
-      if (plan.modeSource !== 'default' || !interactive) {
+      if (!asks) {
         writeExportResult(preview, {
           environment: runtime.environment,
           outputJson: runtime.outputJson,
@@ -235,9 +247,10 @@ export async function executeExportCommand(
       writeTerminalOutput(formatExportResultAsText(preview, { environment: runtime.environment, raw: useRaw }));
 
       // Esc cuenta como no, igual que en A, B y C. Si ningun flag decidio el PDF, la pregunta tambien lo decide.
+      const issuer = createEmissionIssuer(runtime.config, [plan.input.pdf]);
       const choice = await confirmEmissionOrNotify(
         formatEmissionQuestion(formatVoucherWithArticle(voucherKind), runtime.environment),
-        planEmissionConfirmation({ flags: [plan.input.pdf], mode: runtime.config.pdf }),
+        issuer,
       );
 
       if (!choice) {
@@ -246,6 +259,7 @@ export async function executeExportCommand(
 
       input = { ...plan.input, emit: true, pdf: resolvePdfAfterConfirmation(plan.input.pdf, choice) };
       previewShown = true;
+      config = issuer.config();
     }
 
     spinner = runtime.outputJson ? null : startSpinner(`Emitiendo ${formatVoucherWithArticle(voucherKind)} en ARCA...`);
@@ -277,7 +291,7 @@ export async function executeExportCommand(
           pending: pendings.store,
           records,
           resolved,
-          runtime,
+          runtime: { ...runtime, config },
           warnings,
         }),
       async (outcome, interruption) => {
@@ -320,7 +334,7 @@ export async function executeExportCommand(
 
         const withPdf = await attachExportPdf(
           result,
-          { config: runtime.config, input, interactive },
+          { config, input, interactive, records: () => openLocalVoucherRecords(runtime) },
           interruptiblePdfSteps(interruption),
         );
 

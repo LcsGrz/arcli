@@ -1960,6 +1960,8 @@ Con `--json` el PDF se genera antes de escribir la salida, para ir en el mismo d
 
 Un error del PDF **no** es un error del comando: el comprobante ya se emitió, así que el error va dentro del resultado, en `pdf.error`, y el código de salida no cambia. Los códigos son `PDF_ISSUER_INCOMPLETE` y `PDF_GENERATION_ERROR`, y `sugerencia` termina con el comando para generar el PDF después. Ver [PDF de comprobantes](pdf.md#salida).
 
+Cuando no hay nadie que confirme la emisión y faltan los datos del emisor, cada comprobante que lleva PDF lo dice además en `avisos`, ya desde la vista previa ([detalle](pdf.md#si-faltan-los-datos-del-emisor)).
+
 En `arcli pdf generar` el PDF es lo único que se pide, así que esos mismos códigos sí son el error del comando: van a stderr, con stdout vacío y código de salida `1`. Si además pasó algo con la base de esta computadora (por ejemplo, estaba dañada y se apartó), va al final de `sugerencia`.
 
 ## Diferencias entre modos

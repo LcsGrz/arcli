@@ -72,13 +72,17 @@ describe.each(COMMANDS)('%s', (_command, run, emission, document) => {
     expect(outputs(result)).toMatch(/^salida: CAE, (salida: )?PDF no generado$/);
   });
 
-  it.each(FAILURES)('con --json, %s: el mismo resultado, con `pdf.error`, y exit 0', async (_name, options) => {
+  it.each(FAILURES)('con --json, %s: el mismo resultado, con `pdf.error`, y exit 0', async (name, options) => {
     const withoutPdf = JSON.parse((await run({ json: true })).stdout) as Record<string, unknown>;
     const result = await run({ ...options(), json: true });
 
     expect(result.events).toEqual(expect.arrayContaining([...emission, `salida: ${document}`, 'fin: exit 0']));
     expect(JSON.parse(result.stdout)).toEqual({
       ...withoutPdf,
+      // Sin los datos del emisor, además lo dice en `avisos`: nadie los puede cargar antes de emitir.
+      ...(name === 'faltan los datos del emisor'
+        ? { avisos: [expect.stringContaining('Faltan datos del emisor para el PDF')] }
+        : {}),
       pdf: { error: expect.objectContaining({ codigo: expect.stringMatching(/^(CONFIG|INPUT|PDF)_/) }) },
     });
   });

@@ -49,6 +49,7 @@ import { createExportVoucherGateway } from '../export-voucher-gateway';
 import type { DeliveryInterruption } from '../interruption';
 import { openLocalClients } from '../local-clients';
 import { openLocalPendings, openLocalVoucherRecords } from '../local-records';
+import { type CorrectableRecords, correctRecordAfterPdf } from '../record-correction';
 
 import { waitForArca } from './arca-wait';
 import { editable, optionalsEdit } from './editable-data';
@@ -88,7 +89,6 @@ import {
 } from './export-saved-client';
 import { withFinalizeNotice } from './finalize-notice';
 import { exportExchangeRateLoader } from './official-exchange-rate';
-import { completeIssuer, type CorrectableRecords, correctRecordAfterPdf } from './pdf.flow';
 import { type ChosenExportPointOfSale, withExportPointOfSale } from './point-of-sale';
 import { askTextStep, chooseOrTypeStep, chooseStep, isPromptCancellation } from './prompts';
 import { offerSavingClient } from './save-client.flow';
@@ -497,10 +497,7 @@ function invoiceOptionals(
   });
 }
 
-/**
- * El PDF elegido en "¿Emitimos?". Ya se emitio: un Ctrl+C mientras se piden los datos del emisor no puede terminar en
- * "No se emitio nada".
- */
+/** El PDF elegido en "¿Emitimos?". Ya se emitio: un Ctrl+C no puede terminar en "No se emitio nada". */
 async function offerExportPdf(
   config: ArcliConfig,
   input: ExportVoucherInput,
@@ -508,23 +505,10 @@ async function offerExportPdf(
   delivery: DeliveryInterruption,
   records?: CorrectableRecords,
 ): Promise<void> {
-  // El emisor que usó el PDF: el de la config con lo que se completó "solo esta vez".
-  let used = config;
-
   try {
     const withPdf = await attachExportPdf(
       result,
-      {
-        // Ya cortado no se pregunta: el PDF sale como cortado antes de generarse.
-        completeConfig: async (current) => {
-          used = (await delivery.whileAsking(() => completeIssuer(current))) ?? current;
-
-          return used;
-        },
-        config,
-        input,
-        interactive: true,
-      },
+      { config, input, interactive: true },
       interruptiblePdfSteps(delivery),
     );
 
@@ -538,7 +522,7 @@ async function offerExportPdf(
       await correctRecordAfterPdf(
         records,
         { cae: result.response.cae, environment: result.environment, localRecord: result.localRecord },
-        exportPdfCorrection(used),
+        exportPdfCorrection(config),
       );
     }
   } catch (error) {
@@ -585,7 +569,7 @@ export async function emitExportVoucher(
 
   return closeWithEmission<ExportExecutionResult, ExportPreview>(
     {
-      emit: async ({ resolved, warnings }, interruption, onWaiting) => {
+      emit: async ({ resolved, warnings }, interruption, onWaiting, config) => {
         clients = input.savedClient ? openLocalClients(runtime.config) : undefined;
 
         return emitExport({
@@ -601,7 +585,7 @@ export async function emitExportVoucher(
           pending: pendings.store,
           records: openLocalVoucherRecords(runtime, { onWaiting }),
           resolved,
-          runtime,
+          runtime: { ...runtime, config },
           warnings,
         });
       },
@@ -617,8 +601,8 @@ export async function emitExportVoucher(
       localSave: localSaveOfExport,
       notices: (results) => writeSavedClientUseNotices(results, clients),
       pendingNotices: pendings.writeNotices,
-      generatePdf: (result, _previewed, pdf, delivery) =>
-        offerExportPdf(runtime.config, { ...input, pdf }, result, delivery, () => openLocalVoucherRecords(runtime)),
+      generatePdf: (result, _previewed, pdf, delivery, issuer) =>
+        offerExportPdf(issuer.config(), { ...input, pdf }, result, delivery, () => openLocalVoucherRecords(runtime)),
       pdf: input.pdf,
       preview: async () => {
         const before = timeouts?.log().length ?? 0;
