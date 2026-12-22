@@ -1,6 +1,6 @@
 import { conceptCode, CONSUMER_DOCUMENT_TYPE_CODE } from '../billing/arca-codes';
 import { formatMoneyLabel } from '../billing/billing.labels';
-import { billingCommandSchema } from '../billing/billing.schemas';
+import { billingCommandFields } from '../billing/billing.schemas';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import type { UnnumberedVoucherRequest } from '../billing/voucher-request';
@@ -52,7 +52,7 @@ export function assertIssuedPdfSupported(voucher: IssuedVoucher): void {
 export type MissingPdfData = 'condicionVenta' | 'descripcion' | 'receptorDomicilio' | 'receptorNombre';
 
 /** Lo que pasa quien pide el PDF: la descripción, el receptor y la condición de venta, con las reglas de la emisión. */
-export const issuedPdfInputSchema = billingCommandSchema.pick({
+export const issuedPdfInputSchema = billingCommandFields.pick({
   pdfDescription: true,
   receiverAddress: true,
   receiverName: true,

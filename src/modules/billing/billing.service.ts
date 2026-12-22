@@ -28,7 +28,7 @@ import { resolveElectronicCreditOptionals } from './billing.fce';
 import { missingIvaReceiverMessage, validateIvaConditionForVoucher } from './billing.iva-receptor';
 import { type PadronResolution, resolveIvaConditionFromPadron } from './billing.padron';
 import { CONSUMER_IDENTIFICATION_THRESHOLD_RULE } from './billing.rules';
-import { type BillingCommandInput, describePointOfSaleOutOfRange, MAX_WSFE_POINT_OF_SALE } from './billing.schemas';
+import { type BillingCommandInput, pointOfSaleLimitProblem } from './billing.schemas';
 import type { VoucherKindDefinition } from './billing.types';
 import type {
   BillingExecutionResult,
@@ -376,7 +376,7 @@ export class BillingService {
   }
 
   /** Hoy en Argentina (yyyymmdd), leido en cada operacion. */
-  private today(): string {
+  today(): string {
     return formatDateAsArcaDate(this.clock.now());
   }
 
@@ -388,8 +388,10 @@ export class BillingService {
     }
 
     // El de `--pv` lo frena la entrada; el de la config, aca.
-    if (pointOfSale > MAX_WSFE_POINT_OF_SALE) {
-      throw new InputValidationError(describePointOfSaleOutOfRange('El punto de venta', pointOfSale, 10004));
+    const problem = pointOfSaleLimitProblem('El punto de venta', pointOfSale, 10_004);
+
+    if (problem) {
+      throw new InputValidationError(problem);
     }
 
     return pointOfSale;

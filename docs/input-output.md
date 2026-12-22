@@ -32,7 +32,7 @@ arcli fc --cargar ./voucher.json
 | `mismaMoneda`         | boolean         | no                                               | El pago se cancela en la moneda extranjera                                                                                                                                                                                                                            |
 | `dia`                 | number          | no                                               | Deprecado: usá `vencimientoPago`. Vence el próximo día con ese número                                                                                                                                                                                                 |
 | `emitir`              | boolean         | no                                               | Emisión real                                                                                                                                                                                                                                                          |
-| `fechaComprobante`    | string          | no                                               | Fecha del comprobante                                                                                                                                                                                                                                                 |
+| `fechaComprobante`    | string          | no                                               | Fecha del comprobante; vacía es la de hoy, con un aviso hasta la 3.0.0, que la va a rechazar                                                                                                                                                                          |
 | `guardarCliente`      | boolean, string | no                                               | Con CAE, guardar el receptor como cliente: `true` sin alias o el alias (ver [Guardar el cliente](cli-reference.md#guardar-el-cliente)); `--guardar-cliente` gana                                                                                                      |
 | `importeExento`       | number          | no                                               | Parte exenta del total (A y B)                                                                                                                                                                                                                                        |
 | `importeNoGravado`    | number          | no                                               | Parte no gravada del total (A y B)                                                                                                                                                                                                                                    |
@@ -203,8 +203,8 @@ La factura `E` (`arcli fe` o `arcli factura e`) y sus notas de crédito y débit
 | `permisos`, `permisoExistente`              | string[], boolean | no                                | IDs de permiso de embarque y si ya están informados en ARCA; solo con `tipoExpo: 1`                                                                                                                                                                                        |
 | `idSolicitud`                               | number            | no                                | ID de la solicitud; si falta se pide a WSFEX                                                                                                                                                                                                                               |
 | `puntoVenta`                                | number            | no                                | Por defecto, el de la config                                                                                                                                                                                                                                               |
-| `fechaComprobante`, `fechaPago`             | string            | no                                | Formato argentino: `27/10/2026`, `27-10-26` o solo día y mes, o `hoy`, `ayer`, `+N`, `-N`. `fechaPago` no va en bienes (`tipoExpo: 1`): se ignora con un aviso                                                                                                             |
-| `codigoMoneda`, `cotizacionMoneda`          | string, number    | no                                | `USD` viaja como `DOL` (por defecto); sin cotización se usa la de aduana que publica ARCA                                                                                                                                                                                  |
+| `fechaComprobante`, `fechaPago`             | string            | no                                | Formato argentino: `27/10/2026`, `27-10-26` o solo día y mes, o `hoy`, `ayer`, `+N`, `-N`. `fechaComprobante` vacía es la de hoy, con un aviso hasta la 3.0.0. `fechaPago` no va en bienes (`tipoExpo: 1`): se ignora con un aviso                                         |
+| `codigoMoneda`, `cotizacionMoneda`          | string, number    | no                                | `USD` viaja como `DOL` (por defecto); sin cotización se usa la de aduana que publica ARCA; escrita, hasta 6 decimales y distinta de 1 en moneda extranjera                                                                                                                 |
 | `mismaMoneda`                               | boolean           | no                                | Pago en la misma moneda extranjera (`CanMisMonExt` en `S`). No cambia la cotización: sale de `cotizacionMoneda` o, sin ella, de la de aduana                                                                                                                               |
 | `observaciones`, `observacionesComerciales` | string            | no                                | Van a `Obs` y `Obs_comerciales`                                                                                                                                                                                                                                            |
 | `descripcion`                               | string            | no                                | Descripción del renglón único cuando no hay `items`; por defecto `Según detalle`                                                                                                                                                                                           |
@@ -213,13 +213,13 @@ La factura `E` (`arcli fe` o `arcli factura e`) y sus notas de crédito y débit
 
 Cada ítem:
 
-| Campo            | Tipo             | Requerido | Descripción                                                                                                    |
-| ---------------- | ---------------- | --------- | -------------------------------------------------------------------------------------------------------------- |
-| `cantidad`       | number           | sí        | `Pro_qty`, mayor a 0                                                                                           |
-| `descripcion`    | string           | sí        | `Pro_ds`                                                                                                       |
-| `precioUnitario` | number           | sí        | `Pro_precio_uni`, 0 o más; negativo solo con la unidad `99` o `97`. El total del renglón lo calcula ARCLI      |
-| `codigo`         | string           | no        | `Pro_codigo`                                                                                                   |
-| `unidad`         | string \| number | no        | Código de ARCA o nombre de la tabla (`7`, `"kilogramos"`); `99` (bonificación) y `97` (seña o anticipo), abajo |
+| Campo            | Tipo             | Requerido | Descripción                                                                                                                      |
+| ---------------- | ---------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `cantidad`       | number           | sí        | `Pro_qty`, mayor a 0, con hasta 6 decimales                                                                                      |
+| `descripcion`    | string           | sí        | `Pro_ds`                                                                                                                         |
+| `precioUnitario` | number           | sí        | `Pro_precio_uni`, 0 o más, con hasta 6 decimales; negativo solo con la unidad `99` o `97`. El total del renglón lo calcula ARCLI |
+| `codigo`         | string           | no        | `Pro_codigo`                                                                                                                     |
+| `unidad`         | string \| number | no        | Código de ARCA o nombre de la tabla (`7`, `"kilogramos"`); `99` (bonificación) y `97` (seña o anticipo), abajo                   |
 
 Un descuento va con `"unidad": 99` y el importe en negativo (`"cantidad": 1, "precioUnitario": -10`), y una seña o anticipo con `"unidad": 97`, con cualquier signo, como en [`--item`](cli-reference.md#ítems). ARCA los recibe con `Pro_qty` y `Pro_precio_uni` en 0 y el importe en `Pro_total_item`, y así salen en `exportacion.items` (`cantidad` y `precioUnitario` en 0, el importe en `total`).
 
@@ -435,7 +435,13 @@ Con `--json` sale siempre un solo objeto en stdout, también si hay errores (no 
       "indice": 3,
       "estado": "con-errores",
       "avisos": [],
-      "errores": [{ "codigo": "INPUT_VALIDATION_ERROR", "error": "El monto debe ser mayor a 0.", "sugerencia": null }]
+      "errores": [
+        {
+          "codigo": "INPUT_VALIDATION_ERROR",
+          "error": "El monto \"0\" no es válido: tiene que ser mayor a 0.",
+          "sugerencia": null
+        }
+      ]
     }
   ]
 }

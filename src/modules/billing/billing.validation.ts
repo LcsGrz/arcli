@@ -177,7 +177,7 @@ export function validateDocumentIdentity(
 
     if (!result.ok) {
       throw new InputValidationError(
-        `\`${formatDocumentFlag(input.documentType)}\` ${input.documentNumber} no es válido en ${formatVoucherWithArticle(voucherKind)}: ${result.reason}.`,
+        `El ${DOCUMENT_LABELS[input.documentType]} "${input.documentNumber}" no es válido en ${formatVoucherWithArticle(voucherKind)}: ${result.reason}.`,
       );
     }
 
@@ -189,7 +189,9 @@ export function validateDocumentIdentity(
   const dni = input.documentType === 'dni' ? parseDni(input.documentNumber) : undefined;
 
   if (dni && !dni.ok) {
-    throw new InputValidationError(`\`--dni\` debe tener ${dni.reason} en ${formatVoucherWithArticle(voucherKind)}.`);
+    throw new InputValidationError(
+      `El DNI "${input.documentNumber}" no es válido en ${formatVoucherWithArticle(voucherKind)}: ${dni.reason}.`,
+    );
   }
 
   return input.documentNumber;

@@ -1,4 +1,9 @@
+import { withoutDocumentSeparators } from '../numbers/strict-integer';
+
 const CHECK_DIGIT_WEIGHTS = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2] as const;
+
+/** El motivo de un CUIT o CUIL que no son 11 dígitos. */
+export const CUIT_LENGTH_REASON = 'debe tener 11 dígitos, con o sin guiones';
 
 export type CuitParseResult =
   { readonly ok: true; readonly value: string } | { readonly ok: false; readonly reason: string };
@@ -20,12 +25,10 @@ function computeCheckDigit(firstTen: string): number | undefined {
  * Devuelve los 11 dígitos si el formato y el dígito verificador son validos, o el motivo si no.
  */
 export function parseCuit(raw: number | string): CuitParseResult {
-  const value = String(raw)
-    .trim()
-    .replace(/[-.\s]/g, '');
+  const value = withoutDocumentSeparators(String(raw));
 
   if (!/^\d{11}$/.test(value)) {
-    return { ok: false, reason: 'debe tener 11 dígitos, con o sin guiones' };
+    return { ok: false, reason: CUIT_LENGTH_REASON };
   }
 
   if (computeCheckDigit(value.slice(0, 10)) !== Number(value[10])) {

@@ -576,7 +576,7 @@ describe('golden de pantallas: agregar clientes desde tus comprobantes', () => {
     expect(await savedClientByDocument('30700000008')).toBeDefined();
     expect(await savedClientByDocument('20201797064')).toBeDefined();
     expect(await savedClientByDocument('30700000009')).toBeUndefined();
-    expect(errors).toContain('Mal Cargado SA: el CUIT 30700000009 no es válido');
+    expect(errors).toContain('Mal Cargado SA: el CUIT "30700000009" no es válido');
     // En el asistente no se nombran flags.
     expect(errors).not.toContain('`--');
     expect(errors.split('En testing no se consulta el padrón').length - 1).toBe(1);

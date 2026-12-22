@@ -96,7 +96,7 @@ describe('clientDataFromInput', () => {
     ['una razón social vacía', { nombre: '  ' }, 'nombre', /^La razón social no puede estar vacía\.$/],
     ['unas notas vacías', { notas: '' }, 'notas', /^Las notas no pueden estar vacías\.$/],
     ['un teléfono vacío', { telefono: ' ' }, 'telefono', /^El teléfono no puede estar vacío\.$/],
-    ['un DNI con letras', { dni: '12A45678' }, 'dni', /solo números/],
+    ['un DNI con letras', { dni: '12A45678' }, 'dni', /de 6 a 8 dígitos/],
     ['un DNI vacío', { dni: ' ' }, 'dni', /^`--dni` vacío no es un documento válido\.$/],
     ['un CUIT del país corto', { cuitPais: '123', paisDestino: '212' }, 'cuitPais', /11 dígitos/],
     ['Argentina como país', { paisDestino: '200' }, 'paisDestino', /Argentina/],

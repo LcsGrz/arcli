@@ -7,7 +7,7 @@ exit: 1
 {
   "codigo": "INPUT_VALIDATION_ERROR",
   "detalles": null,
-  "error": "`--cuit` 20168598205 no es válido en la factura B: el dígito verificador no coincide; revisá que esté bien escrito.",
+  "error": "El CUIT \"20168598205\" no es válido en la factura B: el dígito verificador no coincide; revisá que esté bien escrito.",
   "sugerencia": null
 }
 

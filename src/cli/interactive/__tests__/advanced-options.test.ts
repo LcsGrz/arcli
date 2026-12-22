@@ -384,7 +384,7 @@ describe('askAdvancedOptions: lo respondido se ve en la seleccion', () => {
       [OPTIONALS, ['Moneda extranjera', 'Importe exento', 'Período', 'Vencimiento']],
       [/Moneda del comprobante/, 'Euro'],
       [/Cómo te pagan/, 'En pesos'],
-      [/Cotización de EUR/, rejecting('1.600,5', ['1', /cotización acordada/], ['abc', /inválida/])],
+      [/Cotización de EUR/, rejecting('1.600,5', ['1', /no puede ser 1/], ['abc', /no es válida/])],
       [/exenta/, '100'],
       [/no gravada/, '20,50'],
       [/Servicio desde/, '01/10/2026'],

@@ -799,7 +799,10 @@ describe('los valores habituales de un cliente, en Agregar y Editar', () => {
       [/^Concepto habitual/, 'Servicios'],
       [/^Alícuota habitual/, '10,5%'],
       // La misma validación que `--moneda`: un código de 3 caracteres.
-      [/^Moneda habitual/, rejecting('(USD)', ['ABCD', /^La moneda "ABCD" no es válida: .*código de 3 caracteres/])],
+      [
+        /^Moneda habitual/,
+        rejecting('(USD)', ['ABCD', /^La moneda "ABCD" no es válida: tiene que tener 3 caracteres/]),
+      ],
       [/^Condición de venta habitual/, 'Contado'],
       ...toMenu,
     ]);

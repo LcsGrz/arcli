@@ -1,7 +1,8 @@
 import { InputValidationError } from '../../lib/errors/app-error';
-import { parseCuit } from '../../lib/identity/cuit';
-import { parseDni } from '../../lib/identity/dni';
-import { parseDocumentNumber } from '../../lib/numbers/strict-integer';
+import { describeInvalidInput } from '../../lib/errors/input-issue';
+import { CUIT_LENGTH_REASON, parseCuit } from '../../lib/identity/cuit';
+import { DNI_LENGTH_REASON, parseDni, parseDniNumber } from '../../lib/identity/dni';
+import { parseDocumentNumber, withoutDocumentSeparators } from '../../lib/numbers/strict-integer';
 import { defined } from '../../lib/objects/defined';
 import { documentTypeCode, ivaConditionCode } from '../billing/arca-codes';
 import { billingIvaConditionSchema } from '../billing/billing.schemas';
@@ -132,12 +133,15 @@ function parseDocument(input: ClientInput): Pick<ClientData, 'numeroDocumento' |
     throw invalid(field, `\`--${field}\` vacío no es un documento válido.`);
   }
 
-  // Como `--dni`, `--cuit` y `--cuil` al facturar (`parseDocumentNumber`): con guiones, puntos o espacios, y sin los
+  // Como `--dni`, `--cuit` y `--cuil` al facturar (`parseDniNumber`, `parseDocumentNumber`): con guiones, puntos o espacios, y sin los
   // ceros de adelante, que ARCA no guarda (`DocNro` es un número). Así `findByReceiver` encuentra lo emitido.
-  const parsed = parseDocumentNumber(raw);
+  const parsed = field === 'dni' ? parseDniNumber(raw) : parseDocumentNumber(raw);
 
   if (parsed === undefined) {
-    throw invalid(field, `\`--${field}\` ${raw} no es válido: usá solo números, con o sin guiones.`);
+    throw invalid(
+      field,
+      describeInvalidInput(`\`--${field}\``, field === 'dni' ? DNI_LENGTH_REASON : CUIT_LENGTH_REASON, raw),
+    );
   }
 
   const digits = String(parsed);
@@ -146,7 +150,7 @@ function parseDocument(input: ClientInput): Pick<ClientData, 'numeroDocumento' |
     const dni = parseDni(digits);
 
     if (!dni.ok) {
-      throw invalid('dni', `\`--dni\` ${raw} no es válido: tiene que tener ${dni.reason}.`);
+      throw invalid('dni', describeInvalidInput('`--dni`', dni.reason, raw));
     }
 
     return { numeroDocumento: dni.value, tipoDocumento: documentTypeCode('dni') };
@@ -155,7 +159,7 @@ function parseDocument(input: ClientInput): Pick<ClientData, 'numeroDocumento' |
   const cuit = parseCuit(digits);
 
   if (!cuit.ok) {
-    throw invalid(field, `\`--${field}\` ${raw} no es válido: ${cuit.reason}.`);
+    throw invalid(field, describeInvalidInput(`\`--${field}\``, cuit.reason, raw));
   }
 
   return { numeroDocumento: cuit.value, tipoDocumento: documentTypeCode(field) };
@@ -212,7 +216,7 @@ function parseCountryCuit(raw: string | undefined): string | undefined {
     return undefined;
   }
 
-  const digits = raw.replace(/[-.\s]/g, '');
+  const digits = withoutDocumentSeparators(raw);
 
   if (!/^\d{11}$/.test(digits)) {
     throw invalid('cuitPais', `\`--cuit-pais\` ${raw.trim()} no es válido: tiene que tener 11 dígitos.`);
