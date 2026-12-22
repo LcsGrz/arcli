@@ -7,7 +7,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { VERIFY_RECHECK_MS } from '../../../modules/pending/pending-times';
+import { VERIFY_RECHECK_MS } from '../../../lib/time/times';
 import { type ArcaLedger, LAST_NUMBER } from '../../../testing/arca-ledger';
 import { writeArcaPreload } from '../../../testing/arca-preload';
 import { type ArcaBehavior, type ArcaServer, PROXY_VARIABLES, startArcaServer } from '../../../testing/arca-server';
@@ -65,7 +65,7 @@ const { ArcaVoucherHistoryGateway } = await load('services/arca/arca-voucher-his
 const { openSqlitePendingStore, openSqliteVoucherRecordStore } = await load('services/data/index.js');
 const { arcliConfigSchema } = await load('modules/config/config.schemas.js');
 const { retryPendings } = await load('modules/pending/pending-retry.js');
-const { VERIFY_RECHECK_MS } = await load('modules/pending/pending-times.js');
+const { VERIFY_RECHECK_MS } = await load('lib/time/times.js');
 
 // Volver a mirar un número libre, sin esperar de verdad.
 const wait = globalThis.setTimeout;

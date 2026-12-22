@@ -2,6 +2,7 @@ import { existsSync, renameSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 
+import { RECENT_DAMAGE_MS, RECENT_DAMAGE_WAIT_MS } from '../../lib/time/times';
 import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-data/local-data-error';
 import type { LocalDataRecovery } from '../../modules/vouchers/voucher-record-store';
 
@@ -48,10 +49,7 @@ import type { SqliteConnection, SqliteDriver } from './sqlite-driver';
 
 type OnTablesRestored = OpenVerifiedOptions['onTablesRestored'];
 
-/** Una base cortada con menos de esto puede ser otra que se está copiando a su lugar (sin hard links). */
-const RECENT_DAMAGE_MS = 10_000;
-/** Cuánto se vuelve a mirar una base cortada muy reciente antes de apartarla, y cada cuánto. */
-const RECENT_DAMAGE_WAIT_MS = 3000;
+/** Cada cuánto se vuelve a mirar una base cortada muy reciente, hasta `RECENT_DAMAGE_WAIT_MS`. */
 const RECENT_DAMAGE_POLL_MS = 250;
 
 /** Anota en la base nueva de dónde salió: el evento `base-repuesta` (sin CAE), con los nombres de los archivos. */

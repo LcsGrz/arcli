@@ -1,9 +1,9 @@
+import { CHANGELOG_FETCH_TIMEOUT_MS } from '../../lib/time/times';
 import { uiSymbol } from '../../ui/primitives';
 
 import { isNewerVersion } from './update-check.service';
 
 const CHANGELOG_URL = (version: string) => `https://raw.githubusercontent.com/LcsGrz/arcli/v${version}/CHANGELOG.md`;
-const FETCH_TIMEOUT_MS = 3000;
 // Lo que entra en un renglon del panel junto a la etiqueta ("nuevo", "arreglo"), en una terminal de 92 columnas.
 const MAX_LEAD_LENGTH = 70;
 // Una categoria ("Modo interactivo", "Datos locales") es corta: una mas larga deja poco renglon para el texto, asi que
@@ -200,7 +200,7 @@ export function extractChangelog(markdown: string, currentVersion: string, lates
 /** El CHANGELOG.md publicado con esa version; `undefined` si no se pudo bajar. */
 export async function fetchChangelog(version: string): Promise<string | undefined> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), CHANGELOG_FETCH_TIMEOUT_MS);
 
   try {
     const response = await fetch(CHANGELOG_URL(version), { signal: controller.signal });

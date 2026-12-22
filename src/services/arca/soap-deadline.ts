@@ -1,6 +1,7 @@
 import { SoapClient } from '@arcasdk/core';
 
 import { ArcaDeadlineError } from '../../lib/errors/deadline-error';
+import { ARCA_EMISSION_TIMEOUT_MS, ARCA_LOGIN_TIMEOUT_MS, ARCA_QUERY_TIMEOUT_MS } from '../../lib/time/times';
 
 import { currentLoginSignal, currentQuerySignal } from './query-cancellation';
 
@@ -23,13 +24,13 @@ interface SoapOperation {
  * @internal Exportada para los tests, que fijan por tipo que esas tres no se cancelan.
  */
 export const SOAP_OPERATIONS = {
-  FECAESolicitar: { cancellable: false, ms: 120_000 },
-  FEXAuthorize: { cancellable: false, ms: 120_000 },
-  [LOGIN_OPERATION]: { cancellable: false, ms: 60_000 },
+  FECAESolicitar: { cancellable: false, ms: ARCA_EMISSION_TIMEOUT_MS },
+  FEXAuthorize: { cancellable: false, ms: ARCA_EMISSION_TIMEOUT_MS },
+  [LOGIN_OPERATION]: { cancellable: false, ms: ARCA_LOGIN_TIMEOUT_MS },
 } as const satisfies Readonly<Record<string, SoapOperation>>;
 
 /** Lo que no esta en `SOAP_OPERATIONS`. */
-const QUERY: SoapOperation = { cancellable: true, ms: 30_000 };
+const QUERY: SoapOperation = { cancellable: true, ms: ARCA_QUERY_TIMEOUT_MS };
 
 function operationOf(name: string): SoapOperation {
   return Object.hasOwn(SOAP_OPERATIONS, name) ? SOAP_OPERATIONS[name as keyof typeof SOAP_OPERATIONS] : QUERY;

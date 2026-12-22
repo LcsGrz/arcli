@@ -1,6 +1,7 @@
 import { basename, dirname, join } from 'node:path';
 
 import type { Clock } from '../../lib/time/clock';
+import { DEFAULT_BUSY_TIMEOUT_MS, RESPONSIVE_BUSY_TIMEOUT_MS } from '../../lib/time/times';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { resolveLocalDataFiles } from '../../modules/local-data/local-data-files';
 import type {
@@ -14,12 +15,7 @@ import type {
 } from '../../modules/vouchers/voucher-record-store';
 
 import { openRecoveringDatabase } from './damaged';
-import {
-  type DatabaseSpec,
-  DEFAULT_BUSY_TIMEOUT_MS,
-  RESPONSIVE_BUSY_TIMEOUT_MS,
-  toLocalDataError,
-} from './database-file';
+import { type DatabaseSpec, toLocalDataError } from './database-file';
 import { inImmediateTransaction, latestVersion, type MigrationContext, type SqliteMigration } from './migrations';
 import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
 import { dailyBackup, readExistingDatabase } from './store-operations';
