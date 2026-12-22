@@ -361,85 +361,6 @@ describe('terminales chicas', () => {
     expect(pagerLines(frames[16])).toEqual(['17 de 30 · 30 se emiten', '← 9 ● ● ● ● ● ● ● ◉ ● ● ● ● ● ● ● 6 →']);
   });
 
-  it('un recuadro más alto que la terminal se ve por una ventana que ↑↓ recorren', async () => {
-    withoutColor();
-
-    const { frames, terminal } = await run([DOWN, DOWN, UP, ...Array.from({ length: 30 }, () => DOWN), RIGHT, ENTER], {
-      config: { items: items(2, 30) },
-      rows: 12,
-    });
-
-    expect(frames[0]).toEqual([
-      centered('1 de 2 · 2 se emiten'),
-      centered('◉ ●'),
-      'FACTURA C · 1 DE 2',
-      'fila 1 del #1',
-      'fila 2 del #1',
-      'fila 3 del #1',
-      'fila 4 del #1',
-      'fila 5 del #1',
-      '  ↓ 24 más',
-      '←→ otro comprobante · ↑↓ ver más · espacio no emitir · ⏎ seguir · esc salir',
-    ]);
-    expect(frames[2]?.slice(2, 4)).toEqual(['  ↑ 2 más', 'fila 2 del #1']);
-    expect(frames[3]?.slice(2, 4)).toEqual(['  ↑ 1 más', 'fila 1 del #1']);
-    // ↓ de más no pasa del final.
-    expect(frames[33]?.slice(2, 6)).toEqual(['  ↑ 24 más', 'fila 24 del #1', 'fila 25 del #1', 'fila 26 del #1']);
-    // Otro comprobante arranca desde arriba.
-    expect(frames[34]?.[2]).toBe('FACTURA C · 2 DE 2');
-    // Lo que se ve nunca pasa del alto: @inquirer puede borrarlo entero en cada tecla.
-    expect(terminal.history().filter((line) => line.includes('FACTURA C · 1 DE 2'))).toHaveLength(0);
-  });
-
-  it('PgDn y PgUp mueven la ventana de a una pantalla, Inicio y Fin a las puntas; espacio sigue sacando', async () => {
-    withoutColor();
-
-    const { frames } = await run([PAGE_DOWN, END, PAGE_UP, HOME, SPACE, ENTER], {
-      config: { items: items(2, 30) },
-      rows: 12,
-    });
-
-    expect(frames.slice(1, 5).map((frame) => frame.slice(2, 4))).toEqual([
-      ['  ↑ 6 más', 'fila 6 del #1'],
-      // Fin: como ↓ hasta el final.
-      ['  ↑ 24 más', 'fila 24 del #1'],
-      ['  ↑ 18 más', 'fila 18 del #1'],
-      ['FACTURA C · 1 DE 2', 'fila 1 del #1'],
-    ]);
-    // En la vista previa espacio no baja: saca el actual.
-    expect(stripOf(frames[5])).toBe('◎ ●  1 de 2 · 1 se emite');
-    expect(frames[5]?.[2]).toBe('FACTURA C · 1 DE 2');
-    // La línea de teclas del lote no cambia: las nombra solo la vista de escenas.
-    expect(frames[1]?.at(-1)).toBe('←→ otro comprobante · ↑↓ ver más · espacio no emitir · ⏎ seguir · esc salir');
-  });
-
-  // Lo dibujado nunca pasa del alto, contando la línea del cursor: si pasara, cada tecla dejaría una copia arriba.
-  it.each([10, 12])('a %i filas, con el error de Enter sin ninguno, no deja copias arriba', async (rows) => {
-    withoutColor();
-
-    const { frames, terminal } = await run([SPACE, RIGHT, SPACE, DOWN, ENTER, DOWN, LEFT, SPACE, ENTER], {
-      config: { items: items(2, 30) },
-      rows,
-    });
-
-    expect(frames[5]).toContain(`> ${NOTHING_MARKED}`);
-    expect(terminal.history().length).toBeLessThanOrEqual(rows);
-    expect(terminal.history().filter((line) => line.includes('de 2 ·'))).toHaveLength(0);
-  });
-
-  it('a 30 columnas, la tira partida en dos filas cuenta las dos', async () => {
-    withoutColor();
-
-    const { terminal } = await run([SPACE, RIGHT, SPACE, LEFT, SPACE, ENTER], {
-      columns: 30,
-      config: { items: items(2, 30) },
-      rows: 12,
-    });
-
-    expect(terminal.history().length).toBeLessThanOrEqual(12);
-    expect(terminal.history().filter((line) => line.includes('de 2 ·'))).toHaveLength(0);
-  });
-
   it('la línea final junta los seguidos en rangos, como "Sin procesar"', async () => {
     withoutColor();
 
@@ -617,16 +538,6 @@ describe('el resultado del lote', () => {
     },
   );
 
-  it('un recuadro alto se recorre con ↑↓, como en la vista previa', async () => {
-    withoutColor();
-
-    const { frames, terminal } = await run([DOWN, DOWN, ENTER], { config: resultConfig([1], 2, 30), rows: 12 });
-
-    expect(frames[0]?.at(-1)).toBe('←→ otro comprobante · ↑↓ ver más · ⏎ salir');
-    expect(frames[2]?.slice(2, 4)).toEqual(['  ↑ 2 más', 'fila 2 del #1']);
-    expect(terminal.history().length).toBeLessThanOrEqual(12);
-  });
-
   /** Lo que queda en pantalla al cerrar: ni los recuadros ni la línea de la vista previa (el resumen va arriba). */
   async function closeWith(key: string) {
     withoutColor();
@@ -642,4 +553,146 @@ describe('el resultado del lote', () => {
   it('Enter cierra el resultado sin dejar los recuadros en pantalla', () => closeWith(ENTER));
 
   it('Esc también lo cierra, sin dejar los recuadros', () => closeWith(ESCAPE));
+});
+
+/*
+ * Una página más alta que la terminal se imprime entera y se recorre con la rueda o la barra de la terminal. La
+ * terminal virtual guarda el historial: ahí cada dibujo tiene que quedar entero, y en lo visible nada del anterior.
+ */
+describe.each([24, 50])('una página más alta que una terminal de %i filas', (rows) => {
+  /** Alta: el #1 y el #3; baja: el #2. */
+  const MIXED: BatchReviewConfig['items'] = [1, 2, 3].map((index) => {
+    const lines = index === 2 ? 3 : rows * 2;
+    const panel = Array.from({ length: lines }, (_, row) => `#${index} fila ${row + 1}`).join('\n');
+
+    return { index, panel, skippedPanel: `${panel}\n#${index} NO SE EMITIRÁ` };
+  });
+
+  /** Cuántas veces quedó cada recuadro, entero y seguido, en el historial: cuenta su primera y su última fila. */
+  const copies = (history: readonly string[], index: number) => {
+    const first = history.filter((line) => line === `#${index} fila 1`).length;
+    const rowsSeen = history.filter((line) => line.startsWith(`#${index} fila `)).length;
+
+    return { first, whole: rowsSeen === first * (index === 2 ? 3 : rows * 2) };
+  };
+
+  const view = (keys: readonly string[], config: Partial<BatchReviewConfig> = {}) =>
+    run(keys, { config: { items: MIXED, ...config }, rows });
+
+  it('sale entera, con el paginador arriba y otra vez abajo, junto a las teclas', async () => {
+    withoutColor();
+
+    const { frames, terminal } = await view([CTRL_C]);
+    const history = terminal.history();
+
+    expect(copies(history, 1)).toEqual({ first: 1, whole: true });
+    expect(history.filter((line) => line.trim() === '1 de 3 · 3 se emiten')).toHaveLength(2);
+    // Lo que se ve es el final: dónde estás y las teclas, sin las de una ventana que ya no está.
+    expect(frames[0]?.map((line) => line.trim()).slice(-3)).toEqual([
+      '1 de 3 · 3 se emiten',
+      '◉ ● ●',
+      '←→ otro comprobante · espacio no emitir · ⏎ seguir · esc salir',
+    ]);
+    expect(frames[0]?.join('\n')).not.toMatch(/↑|↓|ver más/);
+  });
+
+  it('←→ no dejan en pantalla nada de la anterior, y en el historial cada una queda entera', async () => {
+    withoutColor();
+
+    const { frames, raw, terminal } = await view([RIGHT, RIGHT, LEFT, LEFT, CTRL_C]);
+
+    // Alta a baja, baja a alta, y vuelta.
+    for (const [frame, index] of [
+      [1, 2],
+      [2, 3],
+      [3, 2],
+      [4, 1],
+    ] as const) {
+      const visible = frames[frame]?.filter((line) => line.startsWith('#')) ?? [];
+
+      expect(visible.length).toBeGreaterThan(0);
+      expect(visible.every((line) => line.startsWith(`#${index} `))).toBe(true);
+    }
+    // La baja empieza arriba de la pantalla, como si se abriera sola.
+    expect(frames[1]?.[0]?.trim()).toBe('2 de 3 · 3 se emiten');
+
+    const history = terminal.history();
+
+    expect(copies(history, 1)).toEqual({ first: 2, whole: true });
+    expect(copies(history, 3)).toEqual({ first: 1, whole: true });
+    // La baja entra en la pantalla: al pasar de ella se borra como siempre.
+    expect(copies(history, 2)).toEqual({ first: 0, whole: true });
+    // Nunca se borra el historial de la persona.
+    expect(raw).not.toContain('\u001B[3J');
+    expect(raw).not.toContain('\u001B[2J');
+  });
+
+  it('una tecla que no cambia nada no la vuelve a imprimir', async () => {
+    withoutColor();
+
+    const { raw, terminal } = await view([LEFT, UP, DOWN, PAGE_UP, PAGE_DOWN, HOME, END, 'x', CTRL_C]);
+
+    expect(copies(terminal.history(), 1)).toEqual({ first: 1, whole: true });
+    expect(raw.split('#1 fila 1\n').length).toBeLessThanOrEqual(2);
+  });
+
+  it('espacio saca el actual y lo vuelve a sumar; Enter sigue y deja la línea final', async () => {
+    withoutColor();
+
+    const { frames, result, terminal } = await view([SPACE, SPACE, SPACE, ENTER]);
+
+    expect(frames[1]?.join('\n')).toContain('#1 NO SE EMITIRÁ');
+    expect(frames[2]?.join('\n')).not.toContain('NO SE EMITIRÁ');
+    expect(result).toEqual({ value: [2, 3] });
+    expect(frames.at(-1)).toEqual(['✔ Lote: se emiten 2 de 3: #2 y #3']);
+    expect(copies(terminal.history(), 1)).toEqual({ first: 4, whole: true });
+  });
+
+  it('el aviso de Enter sin ninguno marcado se ve, y no se vuelve a imprimir por repetirlo ni por una tecla sin efecto', async () => {
+    withoutColor();
+
+    const { frames, terminal } = await view([SPACE, RIGHT, SPACE, RIGHT, SPACE, ENTER, ENTER, UP, CTRL_C]);
+
+    expect(frames[6]).toContain(`> ${NOTHING_MARKED}`);
+    expect(frames[8]).toContain(`> ${NOTHING_MARKED}`);
+    // #3: al llegar, al sacarlo y con el aviso.
+    expect(copies(terminal.history(), 3)).toEqual({ first: 3, whole: true });
+  });
+
+  it('`e` la cierra para editar y no queda nada a medias', async () => {
+    withoutColor();
+
+    const { result, terminal } = await view(['e'], { editable: true });
+
+    expect(result).toEqual({ value: { edit: 1, kept: [1, 2, 3] } });
+    expect(terminal.screen().join('')).toBe('');
+    expect(copies(terminal.history(), 1)).toEqual({ first: 1, whole: true });
+  });
+
+  it.each([
+    ['Esc en la vista previa', ESCAPE, 'review'],
+    ['Enter en el resultado', ENTER, 'result'],
+    ['Esc en el resultado', ESCAPE, 'result'],
+    ['q en las escenas', 'q', 'scenes'],
+  ] as const)(
+    '%s la cierra: la pantalla queda limpia y la página, entera en el historial',
+    async (_name, key, mode) => {
+      withoutColor();
+
+      const { result, terminal } = await view([key], { mode });
+
+      expect(result).toEqual({ value: false });
+      expect(terminal.screen().join('')).toBe('');
+      expect(copies(terminal.history(), 1)).toEqual({ first: 1, whole: true });
+    },
+  );
+
+  it('Ctrl+C la corta y la página queda entera, sin borrar a medias', async () => {
+    withoutColor();
+
+    const { result, terminal } = await view([CTRL_C]);
+
+    expect(result).toEqual({ error: expect.objectContaining({ name: 'ExitPromptError' }) });
+    expect(copies(terminal.history(), 1)).toEqual({ first: 1, whole: true });
+  });
 });
