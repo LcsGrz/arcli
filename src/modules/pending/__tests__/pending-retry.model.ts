@@ -48,7 +48,7 @@ const ENTRY = {
 } as const;
 
 /** Qué hace la conexión al mandar. `sin número`: ARCA se cae antes de dar el número, y no se manda nada. */
-export type Line = 'bien' | 'llega y se corta' | 'no llega' | 'sin número';
+type Line = 'bien' | 'llega y se corta' | 'no llega' | 'sin número';
 export type Label = 'a' | 'b' | 'c';
 
 /** La persona contesta la verdad sobre la emitida que se le muestra, en la dudosa más vieja. */
@@ -57,7 +57,7 @@ export type Step =
   | { readonly contesta: Line }
   | { readonly reintenta: 'la más nueva' | 'la más vieja' | 'todas'; readonly line: Line };
 
-export function stepText(step: Step): string {
+function stepText(step: Step): string {
   if ('carga' in step) {
     return `carga ${step.carga} (${step.line})`;
   }
