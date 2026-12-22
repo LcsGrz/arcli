@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -717,7 +717,12 @@ describe('pdf generar: la base de esta computadora falla', () => {
 
     async function damagedBase(): Promise<void> {
       await emit('fa', FA);
-      writeFileSync(join(computer, 'datos', PROFILE_CUIT, 'produccion', 'comprobantes.db'), 'esto no es una base');
+
+      const file = join(computer, 'datos', PROFILE_CUIT, 'produccion', 'comprobantes.db');
+
+      writeFileSync(file, 'esto no es una base');
+      // Con fecha vieja: a una recién escrita ARCLI la vuelve a mirar 3 s antes de apartarla (puede estar copiándose).
+      utimesSync(file, 0, 0);
       drawingFails = true;
     }
 

@@ -1,5 +1,5 @@
 import type { Command } from 'commander';
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -464,6 +464,21 @@ function createTestProgram(): Command {
   return program;
 }
 
+const folders: string[] = [];
+
+/** Una carpeta temporal que se borra al terminar el archivo. */
+function temporaryFolder(prefix: string): string {
+  const folder = mkdtempSync(join(tmpdir(), prefix));
+
+  folders.push(folder);
+
+  return folder;
+}
+
+afterAll(() => {
+  for (const folder of folders.splice(0)) rmSync(folder, { force: true, recursive: true });
+});
+
 const configs = new Map<string, ReturnType<ConfigService['getConfig']>>();
 
 /**
@@ -478,7 +493,7 @@ function createConfig(settings: readonly Setting[]) {
 
   const service = new ConfigService({
     files: nodeLocalFiles,
-    store: openConfigFileStore(mkdtempSync(join(tmpdir(), 'arcli-ejemplos-'))),
+    store: openConfigFileStore(temporaryFolder('arcli-ejemplos-')),
   });
 
   for (const [key, value, alias, nombre] of [...BASE_CONFIG, ...settings] as Setting[]) {
@@ -608,7 +623,7 @@ describe.each(EPOCHS)('ejemplos de facturacion validos, a %s', (_epoch, now) => 
     const invalid: string[] = [];
 
     for (const example of collectJsonExamples()) {
-      const path = join(mkdtempSync(join(tmpdir(), 'arcli-ejemplo-')), 'comprobante.json');
+      const path = join(temporaryFolder('arcli-ejemplo-'), 'comprobante.json');
 
       // La E toma un objeto, nunca un lote.
       const isExport = EXPORT_VOUCHER_KINDS.some((kind) => kind.shortcut === example.shortcut);

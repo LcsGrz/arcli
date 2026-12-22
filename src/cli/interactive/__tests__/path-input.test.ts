@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -30,6 +30,17 @@ vi.mock('node:os', async (importOriginal) => {
   const patched = { ...original, homedir: () => home.path || original.homedir() };
 
   return { ...patched, default: patched };
+});
+
+// La ruta entera entra letra por letra y el campo lista cada carpeta por la que pasa. La temporal del sistema se ve
+// vacía: con miles de carpetas de otros programas, cada letra las leía todas. Lo de adentro se lee de verdad.
+vi.mock('node:fs', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:fs')>();
+  const { tmpdir: systemTemporary } = await import('node:os');
+  const readdirSync = ((path: string, ...rest: []) =>
+    path === resolve(systemTemporary()) ? [] : original.readdirSync(path, ...rest)) as typeof original.readdirSync;
+
+  return { ...original, readdirSync };
 });
 
 const ENTER = '\r';
