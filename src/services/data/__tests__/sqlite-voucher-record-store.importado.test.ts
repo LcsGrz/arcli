@@ -66,12 +66,30 @@ describe('lo de ARCA para uno sin el detalle, con otras alícuotas', () => {
     expect(snapshot()?.comprobantes).toMatchObject([{ detalle_completo: detalleCompleto ? 1 : 0 }]);
   });
 
-  it('si ARCA dice que no tiene ninguna, no queda ninguna', async () => {
+  it('si ARCA da más, se suman, y queda anotado lo que decía el archivo', async () => {
+    const { snapshot, store } = await withSaved(imported({ alicuotasIva: fromFile }));
+    const alicuotasIva = [...fromArca, { alicuotaId: 6, baseCentavos: 300, importeCentavos: 81 }];
+
+    await store.save(voucherRecord({ alicuotasIva, detalleCompleto: true, fuente: 'arca' }));
+
+    expect(await store.findByCae('76123456789012')).toMatchObject({ alicuotasIva, detalleCompleto: true });
+
+    const events = JSON.stringify(snapshot()?.eventos);
+
+    expect(events).toContain('diferencia');
+    expect(events).toContain('alicuotas_iva');
+  });
+
+  // No se borran filas de la base: con menos, no se sabe cuál sobra.
+  it('si ARCA da menos, no se toca ninguna y sigue sin el detalle completo', async () => {
     const { store } = await withSaved(imported({ alicuotasIva: fromFile }));
 
     await store.save(voucherRecord({ alicuotasIva: [], detalleCompleto: true, fuente: 'arca' }));
 
-    expect(await store.findByCae('76123456789012')).toMatchObject({ alicuotasIva: [], detalleCompleto: true });
+    const saved = await store.findByCae('76123456789012');
+
+    expect(saved?.alicuotasIva).toEqual(fromFile);
+    expect(saved?.detalleCompleto).toBeUndefined();
   });
 });
 
