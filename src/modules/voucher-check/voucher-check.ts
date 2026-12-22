@@ -3,6 +3,7 @@ import { parseDateInputAsArcaDate } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { parseDni } from '../../lib/identity/dni';
 import { AMOUNT_DECIMALS, formatArgentineAmount, hasAtMostDecimals } from '../../lib/numbers/argentine-amount';
+import { withoutDocumentSeparators } from '../../lib/numbers/strict-integer';
 import { type ArcaQrValue, parseArcaQrUrl } from '../../lib/qr/arca-qr';
 import { assertRules, findRuleFailure, type Rule } from '../../lib/rules/rules';
 import { documentTypeCode, documentTypeFromCode, documentTypeLabel } from '../billing/arca-codes';
@@ -202,9 +203,9 @@ export function parseAuthorizationCode(raw: string, mode: AuthorizationMode): st
   return code;
 }
 
-/** Propia, la misma que al emitir (`parseDni`): de 6 a 8 dígitos. */
+/** Propia, la misma que al emitir (`parseDni`): de 6 a 8 dígitos, con guiones, puntos o espacios. Va con sus ceros. */
 export function parseReceiverDni(raw: string): string {
-  const dni = parseDni(raw);
+  const dni = parseDni(withoutDocumentSeparators(raw));
 
   if (!dni.ok) {
     throw new InputValidationError(`El DNI "${raw}" no es válido: ${dni.reason}.`);

@@ -165,18 +165,20 @@ const SAME_ACCEPTANCE: readonly AcceptanceRow[] = [
     rule: 'entero: el número del comprobante asociado',
     value: 100_000_000,
   },
-  ...['30.111.222', '30-111-222', '30 111 222', '05123456', '05.123.456'].map((value): AcceptanceRow => ({
-    dato: `el DNI ${value}`,
-    hoy: { asistente: ACCEPTS, flag: ACCEPTS },
-    rule: 'DNI del receptor',
-    value,
-  })),
-  ...['030111222', '0.30.111.222'].map((value): AcceptanceRow => ({
-    dato: `el DNI ${value}, con un cero de más`,
-    hoy: { asistente: REJECTS, flag: REJECTS },
-    rule: 'DNI del receptor',
-    value,
-  })),
+  ...['DNI del receptor', 'DNI del receptor al constatar'].flatMap((rule) => [
+    ...['30.111.222', '30-111-222', '30 111 222', '05123456', '05.123.456'].map((value): AcceptanceRow => ({
+      dato: `${rule}: ${value}`,
+      hoy: { asistente: ACCEPTS, flag: ACCEPTS },
+      rule,
+      value,
+    })),
+    ...['030111222', '0.30.111.222'].map((value): AcceptanceRow => ({
+      dato: `${rule}: ${value}, con un cero de más`,
+      hoy: { asistente: REJECTS, flag: REJECTS },
+      rule,
+      value,
+    })),
+  ]),
 ];
 
 describe('un valor vale o no vale en todas las entradas', () => {

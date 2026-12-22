@@ -1,6 +1,6 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { parseStrictInteger } from '../../lib/numbers/strict-integer';
-import { CURRENCY_CODE_REASON } from '../../lib/text/currency-code';
+import { currencyCodeLengthReason } from '../../lib/text/currency-code';
 import { billingCommandSchema, billingIvaRateSchema, IVA_RATE_HINT } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { saleConditionSchema } from '../billing/sale-condition';
@@ -138,11 +138,12 @@ function parseHabitualValue(key: HabitualKey, raw: string, naming: Naming = { na
     }
     case 'codigoMoneda': {
       const code = text(key, raw, naming).toUpperCase();
+      const reason = currencyCodeLengthReason(code);
 
-      if (code.length !== 3) {
+      if (reason) {
         throw invalid(
           key,
-          `${subject} "${raw.trim()}" no es válida: ${CURRENCY_CODE_REASON}, como PES, DOL o USD.`,
+          `${subject} "${raw.trim()}" no es válida: ${reason}, como PES, DOL o USD.`,
           'Los ves con `arcli parametros monedas`.',
         );
       }

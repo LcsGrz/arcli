@@ -5,17 +5,13 @@ import {
 } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
-import {
-  amountReason,
-  EXCHANGE_RATE_DECIMALS,
-  LOCAL_RATE_IN_FOREIGN_CURRENCY_REASON,
-  tooManyDecimalsReason,
-} from '../../lib/numbers/argentine-amount';
+import { amountReason, EXCHANGE_RATE_DECIMALS, tooManyDecimalsReason } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
+import { foreignExchangeRateReason } from '../billing/billing.currency';
 import type { ArcliConfig } from '../config/config.schemas';
 
 import { resolveExportType } from './export.catalogs';
-import { isForeignExportCurrency, LOCAL_EXCHANGE_RATE } from './export.currency';
+import { isForeignExportCurrency } from './export.currency';
 import { resolveExportVoucherDate } from './export.dates';
 import { assertExportIncoterm } from './export.incoterm';
 import { assertExportItemsTotal, assertExportItemTexts, assertExportItemValuesBeforeTables } from './export.items';
@@ -117,9 +113,11 @@ export function resolveExportRequest(options: {
   assertRequiredFields(input);
 
   // Como el asistente, que no deja escribirla. Solo la escrita: una nota puede heredar la de su asociado.
-  if (rawInput.exchangeRate === LOCAL_EXCHANGE_RATE && isForeignExportCurrency(input.currencyCode)) {
+  const localRateReason = foreignExchangeRateReason(rawInput.exchangeRate);
+
+  if (localRateReason && isForeignExportCurrency(input.currencyCode)) {
     throw new InputValidationError(
-      `La cotización ${LOCAL_RATE_IN_FOREIGN_CURRENCY_REASON} en moneda extranjera. Pasá la real con \`--cotizacion-moneda\`, o sacala para usar la ${isExportNote(voucherKind) ? 'del comprobante asociado' : 'de aduana que publica ARCA'}.`,
+      `La cotización ${localRateReason} en moneda extranjera. Pasá la real con \`--cotizacion-moneda\` (o \`cotizacionMoneda\` del JSON de \`--cargar\`), o sacala para usar la ${isExportNote(voucherKind) ? 'del comprobante asociado' : 'de aduana que publica ARCA'}.`,
     );
   }
 

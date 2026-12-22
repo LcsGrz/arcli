@@ -14,6 +14,9 @@ export function exportPointOfSaleLimitProblem(label: string, pointOfSale: number
     : undefined;
 }
 
+/** El punto de venta del asociado de una nota E, igual en la entrada y en la pregunta del asistente. */
+export const EXPORT_ASSOCIATED_POINT_OF_SALE_LABEL = 'El punto de venta del comprobante asociado';
+
 export function assertExportPointOfSaleRange(pointOfSale: number, label: string): void {
   const problem = exportPointOfSaleLimitProblem(label, pointOfSale);
 

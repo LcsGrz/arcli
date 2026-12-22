@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
 
-import { FC, FE, JSON_FC, JSON_FE, throughJson } from './input-parity.fixture';
+import { checkDniByAssistant, checkDniByFlag, FC, FE, JSON_FC, JSON_FE, throughJson } from './input-parity.fixture';
 import {
   DO_NOT_EMIT,
   EMIT,
@@ -83,6 +83,19 @@ describe('el DNI que recibe ARCA', () => {
   });
 });
 
+describe('el DNI que recibe ARCA al constatar', () => {
+  // El comando manda lo escrito sin separadores, con el cero; el asistente, el número.
+  it.each([
+    ['05123456', '05123456', '5123456'],
+    ['05.123.456', '05123456', '5123456'],
+    ['30-111-222', '30111222', '30111222'],
+    ['30 111 222', '30111222', '30111222'],
+  ])('%s', async (typed, byFlag, byAssistant) => {
+    expect((await checkDniByFlag(typed)).sent).toBe(byFlag);
+    expect((await checkDniByAssistant(typed)).sent).toBe(byAssistant);
+  });
+});
+
 describe('la fecha del comprobante vacía', () => {
   const warning = (where: string, remove: string) =>
     `La fecha del comprobante vino vacía en ${where}: va la de hoy (10/11/2026). En la 3.0.0 va a ser un error: para usar la de hoy, sacá ${remove}.`;
@@ -137,5 +150,22 @@ describe('la fecha del comprobante vacía', () => {
 
     expectFinished(result, steps);
     expect(shown.includes('vino vacía')).toBe(expected !== undefined);
+  });
+
+  it('en un lote avisa solo por el comprobante que la trae vacía', async () => {
+    const path = json([{ ...JSON_FC, fechaComprobante: '' }, { ...JSON_FC, fechaComprobante: '10/11/2026' }, JSON_FC]);
+    const { after, before, error } = await runCommand(['fc', '--cargar', path, '--previsualizar', '--json'], {
+      steps: [],
+    });
+    const comprobantes = JSON.parse(stripVTControlCharacters([...before, ...after].join(''))) as ReadonlyArray<{
+      readonly avisos?: readonly string[];
+    }>;
+
+    expect(error).toBeUndefined();
+    expect(comprobantes.map(({ avisos = [] }) => avisos.filter((aviso) => aviso.includes('vino vacía')))).toEqual([
+      [FILE],
+      [],
+      [],
+    ]);
   });
 });

@@ -96,7 +96,7 @@ describe('la cotización 1', () => {
 
     await expect(resolve({ ...input, exchangeRate: 1 }, { getQuotations })).rejects.toMatchObject({
       code: 'INPUT_VALIDATION_ERROR',
-      message: `${REASON} Pasá la real con \`--cotizacion-moneda\`, o sacala para usar la ${instead}.`,
+      message: `${REASON} Pasá la real con \`--cotizacion-moneda\` (o \`cotizacionMoneda\` del JSON de \`--cargar\`), o sacala para usar la ${instead}.`,
     });
     expect(getQuotations).not.toHaveBeenCalled();
   });

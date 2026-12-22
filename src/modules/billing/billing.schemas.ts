@@ -11,7 +11,7 @@ import {
   formatArgentineAmount,
 } from '../../lib/numbers/argentine-amount';
 import { isPositiveInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
-import { CURRENCY_CODE_REASON } from '../../lib/text/currency-code';
+import { currencyCodeLengthReason } from '../../lib/text/currency-code';
 
 import { DEFAULT_CURRENCY_CODE } from './billing.constants';
 import { PDF_DESCRIPTION_MAX } from './pdf-description';
@@ -263,8 +263,10 @@ export const billingCommandFields = z.object({
     .string()
     .trim()
     .superRefine((value, context) => {
-      if (value.length !== 3) {
-        context.addIssue(invalidValueIssue(value, CURRENCY_CODE_REASON));
+      const reason = currencyCodeLengthReason(value);
+
+      if (reason) {
+        context.addIssue(invalidValueIssue(value, reason));
       }
     })
     .default(DEFAULT_CURRENCY_CODE),

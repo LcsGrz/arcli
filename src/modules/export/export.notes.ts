@@ -22,7 +22,7 @@ import {
   getExportVoucherKindByArcaType,
   getExportVoucherKindByShortcut,
 } from './export.kinds';
-import { assertExportPointOfSaleRange } from './export.numbering';
+import { assertExportPointOfSaleRange, EXPORT_ASSOCIATED_POINT_OF_SALE_LABEL } from './export.numbering';
 import type { ExportRule, ExportRuleContext } from './export.rule-types';
 import { isSameExportClient, isSameExportCountry, isSameExportIncoterm } from './export.same';
 import {
@@ -142,7 +142,7 @@ export function resolveExportAssociatedQuery(options: {
     throw new InputValidationError(`El punto de venta del comprobante asociado ${POSITIVE_INTEGER_REASON}.`);
   }
 
-  assertExportPointOfSaleRange(pointOfSale, 'El punto de venta del comprobante asociado');
+  assertExportPointOfSaleRange(pointOfSale, EXPORT_ASSOCIATED_POINT_OF_SALE_LABEL);
 
   if (isForeignAssociated(input.cuit, emitterCuit)) {
     throw new InputValidationError(

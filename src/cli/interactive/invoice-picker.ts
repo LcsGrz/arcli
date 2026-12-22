@@ -430,7 +430,11 @@ function invoiceSource(session: InteractiveSession, voucherKind: VoucherKindDefi
 export async function pickExportVoucher(
   session: InteractiveSession,
   gateway: Pick<ExportGateway, 'getLastVoucherNumber' | 'getVoucher'>,
-  options: PickVoucherOptions<ExportIssuedVoucher> & { readonly voucherKind: ExportVoucherKind },
+  options: PickVoucherOptions<ExportIssuedVoucher> & {
+    /** Lo que se acepta escrito a mano: la nota pasa los topes de su asociado. */
+    readonly validate?: VoucherNumberValidators;
+    readonly voucherKind: ExportVoucherKind;
+  },
 ): Promise<Back | PickedVoucher<ExportIssuedVoucher>> {
   const { arcaType } = options.voucherKind;
 
@@ -438,6 +442,7 @@ export async function pickExportVoucher(
     formatRows: (_pointOfSale, vouchers, separator, width) => formatExportVoucherPickerRows(vouchers, separator, width),
     getLastNumber: (pointOfSale) => gateway.getLastVoucherNumber(arcaType, pointOfSale),
     lookup: { gateway, service: 'wsfex', voucherKind: options.voucherKind },
+    validate: options.validate,
     voucherOf: (detail) => (detail.service === 'wsfex' ? detail.voucher : undefined),
     vouchersOf: (list) => (list.service === 'wsfex' ? list.vouchers : []),
   });

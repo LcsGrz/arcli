@@ -368,7 +368,9 @@ describe('billing.service', () => {
         createBillingInput({ currencyCode: 'USD', documentNumber: 0, exchangeRate: 1 }),
         createRuntime(),
       ),
-    ).toThrow(/La cotización de USD no puede ser 1/);
+    ).toThrow(
+      'La cotización de USD no puede ser 1. Pasá la real con `--cm` (o `cotizacionMoneda` del JSON de `--cargar`), o sacala para usar la oficial de ARCA.',
+    );
   });
 
   it('rejects an exchange rate other than 1 for pesos', () => {

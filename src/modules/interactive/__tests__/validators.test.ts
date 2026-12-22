@@ -28,8 +28,12 @@ describe('validateCurrencyCode (ARQ-22)', () => {
     expect(validateCurrencyCode(value)).toBe(true);
   });
 
-  it.each(['', '  ', 'EU', 'EURO', '60', 'E R', 'E-R', 'ñan'])('rechaza "%s"', (value) => {
-    expect(validateCurrencyCode(value)).toMatch(/tiene que tener 3 caracteres/);
+  it.each(['', '  ', 'EU', 'EURO', '60', 'U$'])('rechaza "%s" por el largo', (value) => {
+    expect(validateCurrencyCode(value)).toMatch(/^La moneda no es válida: tiene que tener 3 caracteres\./);
+  });
+
+  it.each(['U$S', 'E R', 'E-R', 'ñan'])('rechaza "%s", de 3 caracteres, por lo que lleva', (value) => {
+    expect(validateCurrencyCode(value)).toMatch(/^La moneda no es válida: solo puede tener letras y números\./);
   });
 });
 

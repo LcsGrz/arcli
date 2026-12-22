@@ -12,8 +12,10 @@ export type ArgentineAmountResult =
 /** El motivo de un monto o una cotizacion en 0 o negativos. */
 const GREATER_THAN_ZERO_REASON = 'tiene que ser mayor a 0';
 
-/** El motivo de la cotizacion 1 en moneda extranjera: 1 es la del peso, casi seguro un error de tipeo. */
-export const LOCAL_RATE_IN_FOREIGN_CURRENCY_REASON = 'no puede ser 1';
+/** El motivo de un numero que tiene que ser mayor a 0 y no lo es, o `undefined`. */
+export function greaterThanZeroReason(value: number): string | undefined {
+  return value > 0 ? undefined : GREATER_THAN_ZERO_REASON;
+}
 
 function decimalsReason(maxDecimals: number): string {
   return `usá hasta ${maxDecimals} decimales`;
@@ -41,7 +43,7 @@ export function amountFlagReason(reason: string): string {
 
 /** El motivo por el que no sirve un importe que ya es un numero (el JSON de `--cargar`): los de `parseArgentineAmount`. */
 export function amountReason(value: number, maxDecimals = AMOUNT_DECIMALS): string | undefined {
-  return tooManyDecimalsReason(value, maxDecimals) ?? (value > 0 ? undefined : GREATER_THAN_ZERO_REASON);
+  return tooManyDecimalsReason(value, maxDecimals) ?? greaterThanZeroReason(value);
 }
 
 /**

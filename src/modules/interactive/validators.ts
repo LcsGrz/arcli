@@ -7,11 +7,7 @@ import { describeInvalidCbu, parseCbu } from '../../lib/identity/cbu';
 import { describeInvalidCbuAlias, parseCbuAlias } from '../../lib/identity/cbu-alias';
 import { parseCuit } from '../../lib/identity/cuit';
 import { parseDni, parseDniNumber } from '../../lib/identity/dni';
-import {
-  EXCHANGE_RATE_DECIMALS,
-  LOCAL_RATE_IN_FOREIGN_CURRENCY_REASON,
-  parseArgentineAmount,
-} from '../../lib/numbers/argentine-amount';
+import { EXCHANGE_RATE_DECIMALS, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import {
   isPositiveInteger,
   parseStrictInteger,
@@ -19,7 +15,8 @@ import {
   withoutDocumentSeparators,
 } from '../../lib/numbers/strict-integer';
 import { findRuleFailure } from '../../lib/rules/rules';
-import { CURRENCY_CODE_REASON } from '../../lib/text/currency-code';
+import { currencyCodeLengthReason } from '../../lib/text/currency-code';
+import { foreignExchangeRateReason } from '../billing/billing.currency';
 import { BILLING_DATE_WINDOW_RULE } from '../billing/billing.rules';
 import {
   amountLimitProblem,
@@ -31,7 +28,7 @@ import {
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { assertExportVoucherDate } from '../export/export.dates';
 import { exportItemPriceProblem, unsupportedUnitProblem } from '../export/export.items';
-import { exportPointOfSaleLimitProblem } from '../export/export.numbering';
+import { EXPORT_ASSOCIATED_POINT_OF_SALE_LABEL, exportPointOfSaleLimitProblem } from '../export/export.numbering';
 import type { ExportType } from '../export/export.types';
 
 /** Un monto como en los flags, hasta los 13 enteros que acepta ARCA; `label` nombra el dato en el error. */
@@ -208,6 +205,14 @@ export const validateAssociatedVoucher: VoucherNumberValidators = {
   pointOfSale: validatePositiveInteger('El punto de venta', associatedPointOfSaleLimitProblem),
 };
 
+/** Los del asociado de una nota E, con el tope de `--apv`. El numero no tiene tope, como `--ar`. */
+export const validateExportAssociatedVoucher: VoucherNumberValidators = {
+  number: validateSearchedVoucher.number,
+  pointOfSale: validatePositiveInteger('El punto de venta', (value) =>
+    exportPointOfSaleLimitProblem(EXPORT_ASSOCIATED_POINT_OF_SALE_LABEL, value),
+  ),
+};
+
 /** Monto opcional: vacio es "no", si no tiene que ser un monto valido. */
 export function optionalAmountValidator(label: string): (value: string) => string | true {
   const validate = amountValidator(label);
@@ -222,9 +227,9 @@ export function validateExchangeRate(value: string): string | true {
     return describeInvalidInput('La cotización', result.reason);
   }
 
-  return result.value !== 1
-    ? true
-    : `La cotización ${LOCAL_RATE_IN_FOREIGN_CURRENCY_REASON}. Escribí la que acordaste, por ejemplo 1200 o 1.185,50.`;
+  const reason = foreignExchangeRateReason(result.value);
+
+  return reason ? `La cotización ${reason}. Escribí la que acordaste, por ejemplo 1200 o 1.185,50.` : true;
 }
 
 /** Cantidad o precio de un item de la E, como `--item`: hasta seis decimales y mayor a 0. */
@@ -273,7 +278,11 @@ export function validateExportUnitCode(value: string): string | true {
 
 /** Un codigo de moneda escrito a mano, si no se tiene la tabla de ARCA para compararlo. */
 export function validateCurrencyCode(value: string): string | true {
-  return /^[a-z0-9]{3}$/i.test(value.trim())
-    ? true
-    : `${describeInvalidInput('La moneda', CURRENCY_CODE_REASON)} Va el ISO, como EUR, o el código de ARCA, como 060.`;
+  const code = value.trim();
+  const reason =
+    currencyCodeLengthReason(code) ?? (/^[a-z0-9]+$/i.test(code) ? undefined : 'solo puede tener letras y números');
+
+  return reason
+    ? `${describeInvalidInput('La moneda', reason)} Va el ISO, como EUR, o el código de ARCA, como 060.`
+    : true;
 }

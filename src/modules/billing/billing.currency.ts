@@ -1,9 +1,9 @@
 import { addDaysToArcaDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
-import { formatExchangeRate, LOCAL_RATE_IN_FOREIGN_CURRENCY_REASON } from '../../lib/numbers/argentine-amount';
+import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { centsInPesos } from '../../lib/numbers/pesos';
-import { CURRENCY_CODE_REASON } from '../../lib/text/currency-code';
+import { currencyCodeLengthReason } from '../../lib/text/currency-code';
 import { fromCents, toCents } from '../vouchers/voucher-record.values';
 
 import { DEFAULT_EXCHANGE_RATE } from './billing.constants';
@@ -20,6 +20,14 @@ type CurrencyInput = Pick<BillingCommandInput, 'currencyCode' | 'exchangeRate' |
 
 export function isForeignCurrency(input: { readonly currencyCode?: string }): boolean {
   return resolveBillingCurrencyCode(input.currencyCode) !== ARCA_LOCAL_CURRENCY_CODE;
+}
+
+/**
+ * El motivo de una cotizacion escrita en moneda extranjera que es la del peso, o `undefined`, para A, B, C, la E y el
+ * asistente: 1 es casi seguro un error de tipeo, y ARCA la rechaza. Que la moneda sea extranjera lo sabe quien llama.
+ */
+export function foreignExchangeRateReason(rate: number | undefined): string | undefined {
+  return rate === DEFAULT_EXCHANGE_RATE ? 'no puede ser 1' : undefined;
 }
 
 /**
@@ -212,10 +220,11 @@ export function resolveBillingCurrencyFields(input: CurrencyInput): BillingCurre
     };
   }
 
-  // 1 es la cotizacion del peso: en moneda extranjera es casi seguro un error de tipeo, y ARCA la rechaza.
-  if (input.exchangeRate === DEFAULT_EXCHANGE_RATE) {
+  const localRateReason = foreignExchangeRateReason(input.exchangeRate);
+
+  if (localRateReason) {
     throw new InputValidationError(
-      `La cotización de ${inputCurrencyCode} ${LOCAL_RATE_IN_FOREIGN_CURRENCY_REASON}. Pasá la cotización real con \`--cm\`, o sacá \`--cm\` para usar la oficial de ARCA.`,
+      `La cotización de ${inputCurrencyCode} ${localRateReason}. Pasá la real con \`--cm\` (o \`cotizacionMoneda\` del JSON de \`--cargar\`), o sacala para usar la oficial de ARCA.`,
     );
   }
 
@@ -266,11 +275,12 @@ export function assertCurrencyInTable(options: {
   }
 
   const requested = options.requested.trim();
+  const lengthReason = currencyCodeLengthReason(requested);
 
   throw new InputValidationError(
     // En A, B y C ya lo miró el esquema; en la E, recién acá, con la tabla: si ARCA no la informa, decide ARCA.
-    requested.length !== 3
-      ? describeInvalidInput('La moneda', CURRENCY_CODE_REASON, requested)
+    lengthReason
+      ? describeInvalidInput('La moneda', lengthReason, requested)
       : `La moneda ${requested.toUpperCase()} no está en la tabla de monedas de ARCA: la rechaza al emitir (error ${UNKNOWN_CURRENCY_ERROR[options.service]}).`,
     undefined,
     `Revisá \`--moneda\` (o \`codigoMoneda\` del JSON de \`--cargar\`): ${currencyCodeHint(options)}`,

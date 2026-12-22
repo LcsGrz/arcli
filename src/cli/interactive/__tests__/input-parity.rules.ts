@@ -2,6 +2,8 @@ import type { ArcaProfileFixture } from '../../__tests__/arca-profile.fixture';
 import { CLOCK_ASSISTANT_CONFIG, sdk } from '../../__tests__/clock.fixture';
 
 import {
+  checkDniByAssistant,
+  checkDniByFlag,
   emptyTable,
   EXPORT_ITEM,
   EXPORT_PAYMENT,
@@ -28,7 +30,7 @@ import {
   typedText,
   type Value,
 } from './input-parity.fixture';
-import { noteFlow, over, TO_INVOICE } from './one-path.fixture';
+import { NOTE_E_STEPS, noteFlow, over, TO_INVOICE } from './one-path.fixture';
 
 /**
  * Las reglas de entrada de `input-parity.test.ts`: por dónde entra cada dato, cómo lo nombra cada entrada y el motivo
@@ -353,6 +355,31 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
       ],
       subject: /`--ar`|`comprobanteAsociado.numero`|El número(?: del comprobante asociado)?/,
     },
+    'entero: el punto de venta del comprobante asociado': {
+      entries: {
+        asistente: (typed) =>
+          throughAssistant(
+            [...over('Factura C', TO_INVOICE, 'Ingresar el número a mano'), [/^Punto de venta:/, typed]],
+            noteFlow('credito'),
+          ),
+        flag: (typed) => throughFlags(['ncc', ...FC.slice(1), '--ac', 'fc', '--ar', '41', `--apv=${typed}`]),
+        json: (_typed, value) =>
+          json('ncc', { ...JSON_FC, comprobanteAsociado: { atajo: 'fc', numero: 41, puntoVenta: value } }),
+      },
+      rows: [...integerRows(), { motivo: 'va de 1 a 99998: ARCA rechaza 99999 (error 10058).', value: 99_999 }],
+      subject: /`--apv`|`comprobanteAsociado.puntoVenta`|El punto de venta(?: del comprobante asociado)?/,
+    },
+    'entero: el punto de venta del comprobante asociado (E)': {
+      entries: {
+        asistente: (typed) =>
+          throughAssistant([...NOTE_E_STEPS.slice(0, 3), [/^Punto de venta:/, typed]], noteFlow('credito')),
+        flag: (typed) => throughFlags(['nce', '--ar', '1', `--apv=${typed}`, ...FE_ITEM]),
+        json: (_typed, value) =>
+          json('nce', { comprobanteAsociado: { numero: 1, puntoVenta: value }, items: [JSON_ITEM] }),
+      },
+      rows: [...integerRows(), { motivo: 'de la E va de 1 a 99998: ARCA rechaza 99999 (error 1510).', value: 99_999 }],
+      subject: /`--apv`|`comprobanteAsociado.puntoVenta`|El punto de venta(?: del comprobante asociado)?/,
+    },
     'CUIT del receptor': {
       entries: {
         asistente: (typed) =>
@@ -390,6 +417,23 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
         },
       ],
       subject: /`--cuit`|El CUIT/,
+    },
+    'CUIL del receptor': {
+      entries: {
+        asistente: (typed) =>
+          throughAssistant([
+            [/comprobante/, 'Factura B'],
+            [/A quién/, 'CUIL'],
+            [/CUIL del receptor/, typed],
+          ]),
+        flag: (typed) => throughFlags(['fb', '--cs', '--ir-cf', '-m', '1000', `--cuil=${typed}`]),
+        json: (_typed, value) => json('fb', { ...JSON_FC, numeroDocumento: value, tipoDocumento: 'cuil' }),
+      },
+      rows: [
+        ...[0, 2012345678, 1.5, '', '30/70996581/2'].map((value) => ({ motivo: CUIT_LENGTH, value })),
+        ...[20123456785, '20-12345678-5'].map((value) => ({ motivo: CUIT_CHECK_DIGIT, value })),
+      ],
+      subject: /`--cuil`|El CUIL/,
     },
     'CUIT del comprobante asociado, sin pregunta en el asistente': {
       entries: {
@@ -432,6 +476,14 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
           value: 'abc',
         },
       ],
+      subject: /`--dni`|El DNI/,
+    },
+    'DNI del receptor al constatar': {
+      entries: {
+        asistente: async (typed) => (await checkDniByAssistant(typed)).message,
+        flag: async (typed) => (await checkDniByFlag(typed)).message,
+      },
+      rows: ['12345', '030111222', '123456789', 'abc', ''].map((value) => ({ motivo: DNI_LENGTH, value })),
       subject: /`--dni`|El DNI/,
     },
     'fecha del comprobante (A, B, C)': {

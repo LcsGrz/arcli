@@ -3,9 +3,12 @@ import { join } from 'node:path';
 
 import { INPUT_ISSUES_MESSAGE } from '../../../lib/errors/input-issue';
 import type { ArcaProfileFixture } from '../../__tests__/arca-profile.fixture';
+import { sdk } from '../../__tests__/clock.fixture';
 import { serializeCliError } from '../../error-output';
+import { createInteractiveSession } from '../session';
+import { runVoucherCheckQuery } from '../voucher-check.flow';
 
-import { invoiceFlow, runAssistant, runCommand } from './one-path.fixture';
+import { invoiceFlow, type OnePathRun, runAssistant, runCommand } from './one-path.fixture';
 import type { Steps } from './one-path.prompts';
 import { RejectedAnswerError } from './script';
 
@@ -42,6 +45,52 @@ export function throughJson(profile: ArcaProfileFixture, shortcut: string, vouch
   writeFileSync(path, JSON.stringify(voucher));
 
   return throughProgram([shortcut, '--cargar', path, '--previsualizar']);
+}
+
+const CHECK = { cae: '76463926585341', date: '10/11/2026', issuer: '30709965812', total: '1000', voucher: '3-1234' };
+
+/** Constatar una C a un DNI: si el dato pasa, el pedido llega a WSCDC, y `sent` es su `DocNroReceptor`. */
+async function throughCheck(run: () => Promise<OnePathRun>): Promise<{ message: string; sent?: string }> {
+  sdk.wscdc.request.mockReset().mockResolvedValue('');
+
+  const { error } = await run();
+  const xml = sdk.wscdc.request.mock.calls[0]?.[0];
+
+  if (xml !== undefined) {
+    return { message: VALID, sent: /DocNroReceptor>([^<]*)</.exec(xml)?.[1] };
+  }
+
+  return { message: error instanceof RejectedAnswerError ? error.reason : shownError(error) };
+}
+
+export function checkDniByFlag(typed: string): Promise<{ message: string; sent?: string }> {
+  return throughCheck(() =>
+    runCommand(
+      [
+        ...['constatar', 'fc', CHECK.voucher, '--emisor', CHECK.issuer, '-f', CHECK.date, '-m', CHECK.total],
+        ...['--cae', CHECK.cae, `--dni=${typed}`],
+      ],
+      { steps: [] },
+    ),
+  );
+}
+
+export function checkDniByAssistant(typed: string): Promise<{ message: string; sent?: string }> {
+  return throughCheck(() =>
+    runAssistant(() => runVoucherCheckQuery(createInteractiveSession({})), {
+      steps: [
+        [/Tenés la URL del QR/, 'Cargar los datos'],
+        [/CUIT del emisor/, CHECK.issuer],
+        [/Qué tipo de comprobante/, 'Factura C'],
+        [/Punto de venta y número/, CHECK.voucher],
+        [/Fecha del comprobante/, CHECK.date],
+        [/Monto total/, CHECK.total],
+        [/^CAE/, CHECK.cae],
+        [/Con qué documento/, 'DNI'],
+        [/DNI del receptor/, typed],
+      ],
+    }),
+  );
 }
 
 export function throughConfig(key: string, value: string): Promise<string> {

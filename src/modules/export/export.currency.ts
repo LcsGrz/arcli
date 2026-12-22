@@ -1,5 +1,6 @@
 import { addDaysToArcaDate, formatArcaDateAsArgentineDate, minArcaDate } from '../../lib/dates/arca-date';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import { greaterThanZeroReason } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
 import { isForeignCurrency } from '../billing/billing.currency';
 import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../billing/currency-codes';
@@ -15,7 +16,7 @@ import {
 } from './export.types';
 
 /** ARCA no acepta cotizaciones en pesos distintas de 1. */
-export const LOCAL_EXCHANGE_RATE = 1;
+const LOCAL_EXCHANGE_RATE = 1;
 
 /** Si la E va en moneda extranjera: sin moneda, en dolares. */
 export function isForeignExportCurrency(currencyCode: string | undefined): boolean {
@@ -46,7 +47,9 @@ export const EXPORT_EXCHANGE_RATE_RULE: ExportRule = {
           };
     }
 
-    return rate > 0 ? undefined : `La cotización de ${requested.toUpperCase()} tiene que ser mayor a 0.`;
+    const reason = greaterThanZeroReason(rate);
+
+    return reason && `La cotización de ${requested.toUpperCase()} ${reason}.`;
   },
   fields: ['exchangeRate'],
   id: 'export-exchange-rate',
