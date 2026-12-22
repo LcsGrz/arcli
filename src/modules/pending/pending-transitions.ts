@@ -11,6 +11,7 @@ import type {
   StoredPending,
 } from './pending-store';
 import { cleanEvent, cleanNewPending } from './pending-texts';
+import { EMPTY_AFTER_MS, SENDING_EXPIRES_MS } from './pending-times';
 
 /**
  * Las transiciones de la cola, en un solo lugar y puras: cada implementación de `PendingStore` lee el pendiente, pregunta
@@ -21,9 +22,6 @@ import { cleanEvent, cleanNewPending } from './pending-texts';
  * autoriza una sola.
  */
 
-const SENDING_EXPIRES_MS = 5 * 60 * 1000;
-const EMPTY_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
-
 type NextPending = StoredPending | undefined;
 type Issued = Extract<PendingEvent, { hecho: 'emitido' }>;
 type Changes = { readonly [K in keyof StoredPending]?: StoredPending[K] | undefined };
@@ -33,7 +31,7 @@ const isClosed = ({ estado }: Pick<StoredPending, 'estado'>) => estado === 'emit
 const sameVoucher = (a: StoredPending, b: StoredPending) =>
   a.tipo === b.tipo && a.puntoVenta === b.puntoVenta && a.numero === b.numero;
 
-/** El estado como se lee: `enviando` hace más de 5 minutos es `sin-confirmar` (el proceso pudo haber muerto). */
+/** El estado como se lee: `enviando` hace más de `SENDING_EXPIRES_MS` es `sin-confirmar` (el proceso pudo haber muerto). */
 function readState({ enviadoEl, estado }: StoredPending, now: Date): PendingState {
   const expired =
     estado === 'enviando' && enviadoEl !== undefined && now.getTime() - Date.parse(enviadoEl) > SENDING_EXPIRES_MS;
@@ -149,7 +147,7 @@ function decideIssued(
 function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>, now: Date): NextPending {
   const at = now.toISOString();
   const state = readState(pending, now);
-  // Quien lo mandó sigue siendo quien sabe qué pasó, aunque hayan pasado los 5 minutos.
+  // Quien lo mandó sigue siendo quien sabe qué pasó, aunque se haya dado por cortado.
   const sending = pending.estado === 'enviando';
   const rejected = state === 'a-revisar' && pending.motivo === 'rechazado';
   // Lo que se vio en su número: de la primera emisión, recién cuando está sin confirmar (rechazada, se descarta); de uno

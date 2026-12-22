@@ -2,8 +2,9 @@ import { basename, dirname, join } from 'node:path';
 
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { resolveLocalDataFiles } from '../../modules/local-data/local-data-files';
+import { PENDING_BUSY_TIMEOUT_MS } from '../../modules/pending/pending-times';
 
-import { type DatabaseSpec, DEFAULT_BUSY_TIMEOUT_MS } from './database-file';
+import type { DatabaseSpec } from './database-file';
 import type { SqliteMigration } from './migrations';
 import { PENDING_MIGRATIONS } from './pending-schema';
 
@@ -31,7 +32,7 @@ export function pendingDatabaseSpec(
 
   return {
     backups: { folder: files.backups, prefix: 'pendientes' },
-    busyTimeoutMs: options.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS,
+    busyTimeoutMs: options.busyTimeoutMs ?? PENDING_BUSY_TIMEOUT_MS,
     connectionPragmas: ['PRAGMA synchronous = EXTRA', 'PRAGMA secure_delete = ON'],
     eventLog: false,
     file: files.pending,
