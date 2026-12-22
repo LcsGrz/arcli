@@ -36,7 +36,7 @@ export const orNull = <T>(value: T | undefined): T | null => value ?? null;
 const inPesosOrCurrency = (cents: number | undefined, currency: string | undefined) =>
   cents === undefined ? undefined : formatMoneyLabel(fromCents(cents), currency);
 /** Sin moneda es una nota E sin enviar, que toma la del asociado: no se dice que son pesos. */
-const totalLabel = ({ moneda, servicio, totalCentavos }: StoredPending) =>
+export const totalLabel = ({ moneda, servicio, totalCentavos }: StoredPending) =>
   servicio === 'wsfex' && moneda === undefined && totalCentavos !== undefined
     ? `${formatArgentineAmount(fromCents(totalCentavos))} en la moneda del asociado`
     : inPesosOrCurrency(totalCentavos, moneda);
@@ -145,6 +145,15 @@ export const retryCommand = (environment: ArcliEnvironment, ...args: readonly st
   `\`${['arcli pendientes reintentar', ...args, `--${environment}`].join(' ')}\``;
 export const listCommand = (environment: ArcliEnvironment) => `\`arcli pendientes --${environment}\``;
 
+/** Quién muestra el texto: adentro del asistente se dice qué opción elegir, y no un comando. */
+export type Surface = 'asistente' | 'comando';
+
+/** Dónde están, adentro del asistente, las opciones que nombran esos textos. */
+export const IN_ASSISTANT_PENDINGS = 'en los pendientes del menú';
+/** Cómo se sabe si ARCA responde. */
+export const checkArcaText = (surface: Surface) =>
+  surface === 'asistente' ? 'en Consultas > Estado de ARCA' : 'con `arcli estado`';
+
 /** El aviso de los que hay en el otro entorno. */
 export function otherEnvironmentNotice(count: number, environment: ArcliEnvironment): string {
   const noun = count === 1 ? 'comprobante pendiente' : 'comprobantes pendientes';
@@ -152,7 +161,18 @@ export function otherEnvironmentNotice(count: number, environment: ArcliEnvironm
   return `También hay ${count} ${noun} en ${formatEnvironmentLabel(environment)}: miralos con ${listCommand(environment)}.`;
 }
 
-export function formatPendingsAsText(pendings: readonly StoredPending[], environment: ArcliEnvironment): string {
+export function formatPendingsAsText(
+  pendings: readonly StoredPending[],
+  environment: ArcliEnvironment,
+  {
+    legend = [
+      `Para emitirlos: ${retryCommand(environment)}`,
+      `Para sacar uno de la lista: ${discardCommand(environment)}`,
+      'Los dos consultan primero en ARCA: uno que ya está emitido se guarda con su CAE; si no, te preguntan antes de seguir.',
+    ],
+    title = 'Comprobantes pendientes',
+  }: { readonly legend?: readonly string[]; readonly title?: string } = {},
+): string {
   if (pendings.length === 0) {
     return noticePanel(`No hay comprobantes pendientes en ${formatEnvironmentLabel(environment)}.`, 'muted');
   }
@@ -172,17 +192,9 @@ export function formatPendingsAsText(pendings: readonly StoredPending[], environ
     ].join('\n');
   });
 
-  return listingPanel(
-    `Comprobantes pendientes ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`,
-    blocks.join('\n\n'),
-    {
-      legend: [
-        `Para emitirlos: ${retryCommand(environment)}`,
-        `Para sacar uno de la lista: ${discardCommand(environment)}`,
-        'Los dos consultan primero en ARCA: uno que ya está emitido se guarda con su CAE; si no, te preguntan antes de seguir.',
-      ],
-    },
-  );
+  return listingPanel(`${title} ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`, blocks.join('\n\n'), {
+    legend: [...legend],
+  });
 }
 
 /** El `--json` de `arcli pendientes`: todas las claves siempre, y lo que no hay, en `null`. */
@@ -259,8 +271,8 @@ export function formatDiscardQuestionAsText({ pending, seen }: DiscardQuestion):
 }
 
 /** Lo que pasó con uno, en texto. */
-export function formatDiscardAsText(report: DiscardReport): string {
-  const message = discardMessage(report);
+export function formatDiscardAsText(report: DiscardReport, surface: Surface = 'comando'): string {
+  const message = discardMessage(report, surface);
   const { result } = report;
 
   if (result.kind !== 'sin-descartar') {
@@ -295,6 +307,7 @@ export function unknownIdText(
 
 function notDiscardedText(
   { environment, requested }: DiscardReport,
+  surface: Surface,
   { cause, failure, left, reason, seen }: Extract<DiscardResult, { kind: 'sin-descartar' }>,
 ): string {
   if (!('pending' in requested)) {
@@ -306,13 +319,17 @@ function notDiscardedText(
 
   switch (reason) {
     case 'arca-no-contesta':
-      return `${label}: no se descartó, porque no pudimos consultar su número en ARCA${causeText(cause)} y puede estar emitido. Probá de nuevo en unos minutos; con \`arcli estado\` ves si ARCA responde.`;
+      return `${label}: no se descartó, porque no pudimos consultar su número en ARCA${causeText(cause)} y puede estar emitido. Probá de nuevo en unos minutos; ${checkArcaText(surface)} ves si ARCA responde.`;
     case 'base-no-disponible':
       return `${label}: no se descartó, porque no se pudo usar la base de pendientes de esta computadora${failure ? `: ${reasonText(failure)}` : ''}.`;
     case 'cancelado':
       return `${label}: no se descartó, sigue pendiente.`;
     case 'dudoso':
-      return `${label}: no se descartó. ${seenText(pending, seen)} Quedó para revisar: si no es el tuyo, descartalo con ${discardCommand(environment, shortId(pending))}.`;
+      return `${label}: no se descartó. ${seenText(pending, seen)} Quedó para revisar: si no es el tuyo, ${
+        surface === 'asistente'
+          ? `elegilo ${IN_ASSISTANT_PENDINGS} y "Descartarlo"`
+          : `descartalo con ${discardCommand(environment, shortId(pending))}`
+      }.`;
     case 'en-viaje':
       return left === undefined
         ? `${label}: no se descartó, porque otro comprobante de esta computadora se está enviando con el mismo número. Probá de nuevo en unos minutos.`
@@ -322,16 +339,18 @@ function notDiscardedText(
     case 'ambiguo':
     case 'no-existe':
     case 'otro-arcli-lo-cambio':
-      return `${label}: no se descartó, porque otro ARCLI lo cambió mientras tanto. Mirá cómo quedó con ${listCommand(environment)}.`;
+      return `${label}: no se descartó, porque otro ARCLI lo cambió mientras tanto. Mirá cómo quedó ${
+        surface === 'asistente' ? IN_ASSISTANT_PENDINGS : `con ${listCommand(environment)}`
+      }.`;
   }
 }
 
 /** Qué pasó con uno, en una frase: el `mensaje` del `--json` y el aviso en texto. */
-function discardMessage(report: DiscardReport): string {
+function discardMessage(report: DiscardReport, surface: Surface = 'comando'): string {
   const { requested, result } = report;
 
   if (result.kind === 'sin-descartar' || !('pending' in requested)) {
-    return result.kind === 'sin-descartar' ? notDiscardedText(report, result) : '';
+    return result.kind === 'sin-descartar' ? notDiscardedText(report, surface, result) : '';
   }
 
   const label = voucherLabel(requested.pending);

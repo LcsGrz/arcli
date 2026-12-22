@@ -1,6 +1,6 @@
 import { Separator } from '@inquirer/core';
 import type { Command } from 'commander';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -8,9 +8,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { VOUCHER_KIND_MAP } from '../../modules/billing/voucher-kind-map';
 import { EXPORT_VOUCHER_KINDS } from '../../modules/export/export.kinds';
 import { type Operation, OPERATIONS, type SurfaceCoverage } from '../../modules/operations/operations';
+import { queuedPending } from '../../modules/pending/__tests__/pending-store.fixtures';
 import { stripAnsi } from '../../ui';
 import { runInteractiveMode } from '../interactive/interactive-mode';
 import { listSelect } from '../interactive/list-select';
+import { openLocalPendings } from '../local-records';
 import { createProgram } from '../program';
 import { APP_COMMANDS, APP_SCREENS, ASSISTANT_COVERAGE, COMMAND_COVERAGE } from '../surface-coverage';
 
@@ -59,6 +61,8 @@ const isDeclaredParent = (screen: string) =>
 /** Lo que muestra el menú, sin color, sin "(nuevo)" ni el número de versión. */
 const screenName = (name: string) =>
   stripAnsi(name)
+    // El botón dice cuántos hay.
+    .replace(/^\d+ comprobantes? pendientes?$/, 'Comprobantes pendientes')
     .replace(/ \(nuevo\)$/, '')
     .replace(/ \d+\.\d+\.\d+$/, '');
 
@@ -142,6 +146,9 @@ const directory = mkdtempSync(join(tmpdir(), 'arcli-paridad-'));
 
 beforeAll(async () => {
   vi.stubEnv('ARCLI_CONFIG_DIR', directory);
+  // Con un pendiente: el botón del menú está solo si hay.
+  writeFileSync(join(directory, 'config.json'), JSON.stringify({ cuit: '20111111112' }));
+  await openLocalPendings({ cuit: 20111111112, environment: 'testing' }).store.create(queuedPending());
   // Con el plugin de PDF de una versión anterior: Configuración lo ofrece solo si está.
   mkdirSync(join(directory, 'plugins', 'pdf'), { recursive: true });
   vi.spyOn(process.stdout, 'write').mockReturnValue(true);

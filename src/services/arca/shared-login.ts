@@ -1,5 +1,7 @@
 import { type AccessTicket, type ArcaServiceName, AuthRepository } from '@arcasdk/core';
 
+import { currentLoginSignal, currentQuerySignal } from './query-cancellation';
+
 type Login = (this: AuthRepository, serviceName: ArcaServiceName) => Promise<AccessTicket>;
 
 /** Queda en el metodo envuelto y no en una variable del modulo: vale aunque el modulo se cargue dos veces. */
@@ -14,6 +16,27 @@ const inFlight = new WeakMap<object, Map<ArcaServiceName, Promise<AccessTicket>>
  */
 function ownerOf(auth: AuthRepository): object {
   return (auth as unknown as { readonly ticketStorage?: object }).ticketStorage ?? auth;
+}
+
+/**
+ * El login de una consulta cancelable que no pidió cortarlo se deja de esperar con su señal, pero sigue: el SDK guarda el
+ * ticket cuando WSAA contesta. Cortado, puede quedar en WSAA un ticket que nadie recibió. El que sí lo pidió
+ * (`withCancellableQueries` con `login`) corta el pedido mismo, en `soap-deadline`.
+ */
+function awaited(login: Promise<AccessTicket>): Promise<AccessTicket> {
+  const signal = currentLoginSignal() ? undefined : currentQuerySignal();
+
+  // Con la señal ya cortada se espera igual: el que emite pide su ticket en el mismo contexto, y eso no se corta.
+  if (!signal || signal.aborted) {
+    return login;
+  }
+
+  return new Promise((resolve, reject) => {
+    const leave = (): void => reject(signal.reason);
+
+    signal.addEventListener('abort', leave, { once: true });
+    void login.then(resolve, reject).finally(() => signal.removeEventListener('abort', leave));
+  });
 }
 
 /**
@@ -43,7 +66,7 @@ export function installSharedLogin(): void {
     const pending = logins.get(serviceName);
 
     if (pending) {
-      return pending;
+      return awaited(pending);
     }
 
     const started = login.call(this, serviceName).finally(() => {
@@ -53,7 +76,7 @@ export function installSharedLogin(): void {
     logins.set(serviceName, started);
     inFlight.set(owner, logins);
 
-    return started;
+    return awaited(started);
   }
 
   prototype.login = Object.assign(sharedLogin, { [INSTALLED]: true });

@@ -17,6 +17,7 @@ import {
   FC,
   FC_ELSEWHERE,
   FE,
+  NCC,
   NEXT,
   outcomesOf,
   person,
@@ -99,7 +100,8 @@ describe('el --json, byte a byte', () => {
         stderr,
       ].join('\n'),
     ).toMatchFileSnapshot('../../__tests__/__golden__/pendientes-reintentar.txt');
-  });
+    // Son cinco comandos enteros: con la máquina cargada pasan los 5 s por defecto.
+  }, 30_000);
 });
 
 describe('sin --emitir y sin nadie que confirme', () => {
@@ -359,18 +361,6 @@ describe('cada servicio, con su certificado', () => {
 });
 
 describe('cuánto se va a emitir', () => {
-  const NCC = [
-    'ncc',
-    '-m',
-    '1000',
-    '--cs',
-    '--cfinal',
-    '--periodo-desde',
-    '01/11/2026',
-    '--periodo-hasta',
-    '15/11/2026',
-  ];
-
   it.each([
     ['una factura y una nota de crédito', [FC, NCC], /en testing por \$ 1\.000, y notas de crédito por \$ 1\.000\./],
     ['solo notas de crédito', [NCC], /en testing por \$ 1\.000 en notas de crédito\./],

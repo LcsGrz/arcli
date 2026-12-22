@@ -3,7 +3,6 @@ import type { Command } from 'commander';
 import {
   type DiscardOptions,
   discardPending,
-  type DiscardQuestion,
   type DiscardResult,
   findRequestedPendings,
   needsArca,
@@ -13,36 +12,34 @@ import {
   discardConfirmationError,
   discardNotices,
   type DiscardReport,
-  formatDiscardAsText,
-  formatDiscardQuestionAsText,
   formatPendingsAsText,
   notDiscardedError,
-  otherEnvironmentNotice,
   repeatedIdsNotice,
   serializeDiscards,
   serializePendings,
 } from '../../modules/pending/pendings.presenter';
 import { createLocalRecorder } from '../../modules/vouchers/voucher-record-saving';
-import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
-import { ArcaVoucherHistoryGateway } from '../../services/arca/arca-voucher-history.gateway';
 import { withCancellableQueries } from '../../services/arca/query-cancellation';
 import { systemClock } from '../../services/time/system-clock';
-import { writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
+import { writeTerminalJson } from '../../ui';
 import { writeCommandOutput } from '../command-output';
-import { confirmBelow } from '../confirm-below';
 import { registerEnvironmentOptions, registerJsonOption } from '../global-options';
 import { configureSpanishHelp } from '../help';
-import { isPromptCancellation } from '../interactive/prompts';
 import { isInteractiveTerminal } from '../interactive-terminal';
-import { openLocalPendings, openLocalVoucherRecords } from '../local-records';
+import { openLocalVoucherRecords } from '../local-records';
 import { createDiscardPendingsHelp, createPendingsHelp, createRetryPendingsHelp } from '../pending-help';
 import { queryWithSpinner } from '../spinner';
 
 import {
+  askToDiscard,
+  createDiscardGateways,
   createPendingsContext,
-  type PendingsContext,
+  NOT_NEEDED,
+  otherEnvironmentNotices,
+  QUERYING_NUMBER,
   readPendings,
   resolvePendingsRuntime,
+  writeDiscardResult,
   writePendingNotices,
 } from './pending.command.shared';
 import { retryPendingsCommand, type RetryPendingsOptions } from './pending-retry.command';
@@ -52,19 +49,6 @@ import { retryPendingsCommand, type RetryPendingsOptions } from './pending-retry
  * consulta el número de cada uno y decide en src/modules/pending/pending-discard.ts. `reintentar`, en
  * pending-retry.command.ts.
  */
-
-/** Los que hay en el otro entorno. Que no se pueda leer no frena la lista de este. */
-async function otherEnvironmentNotices({ cuit, environment }: PendingsContext): Promise<string[]> {
-  const other = environment === 'testing' ? 'produccion' : 'testing';
-  const count = await openLocalPendings({ cuit, environment: other })
-    .store.list()
-    .then(
-      ({ length }) => length,
-      () => 0,
-    );
-
-  return count === 0 ? [] : [otherEnvironmentNotice(count, other)];
-}
 
 async function listPendings(command: Command): Promise<void> {
   const context = createPendingsContext(command);
@@ -84,73 +68,22 @@ async function listPendings(command: Command): Promise<void> {
   await pendings.writeNotices();
 }
 
-/** Pregunta por uno. Ctrl+C corta todas las que faltan. */
-async function askToDiscard(question: DiscardQuestion): Promise<'no' | 'stop' | 'yes'> {
-  try {
-    const confirmed = await confirmBelow(
-      formatDiscardQuestionAsText(question),
-      '¿Lo descartamos?',
-      'Sí, descartar',
-      'No, dejarlo',
-    );
-
-    return confirmed ? 'yes' : 'no';
-  } catch (error) {
-    if (isPromptCancellation(error)) {
-      return 'stop';
-    }
-
-    throw error;
-  }
-}
-
-/** Con la consulta del número, el spinner: termina antes de preguntar. */
-function withQueries(gateways: Pick<DiscardOptions, 'exportHistory' | 'history'>, json: boolean) {
-  const query = <T>(run: () => Promise<T>) => queryWithSpinner(json ? null : 'Consultando su número en ARCA...', run);
-
-  return {
-    exportHistory: {
-      getVoucher: (...args) => query(() => gateways.exportHistory.getVoucher(...args)),
-    },
-    history: { getVoucher: (...args) => query(() => gateways.history.getVoucher(...args)) },
-  } satisfies typeof gateways;
-}
-
 /** Lo que consulta en ARCA. Con el certificado o la config mal, falla antes de tocar un pendiente. */
 function openArca(command: Command, requested: readonly RequestedPending[], json: boolean) {
   const services = new Set(
     requested.flatMap((item) => ('pending' in item && needsArca(item.pending) ? [item.pending.servicio] : [])),
   );
-  const notNeeded = { getVoucher: () => Promise.reject(new Error('Ningún pendiente se consulta en este servicio.')) };
 
   if (services.size === 0) {
-    return { gateways: { exportHistory: notNeeded, history: notNeeded }, warnings: [] };
+    return { gateways: { exportHistory: NOT_NEEDED, history: NOT_NEEDED }, warnings: [] };
   }
 
   const { runtime, warnings } = resolvePendingsRuntime(command, services);
-  const factory = new ArcaClientFactory();
 
   return {
-    gateways: withQueries(
-      {
-        exportHistory: services.has('wsfex') ? factory.createExportGateway(runtime) : notNeeded,
-        history: services.has('wsfe') ? new ArcaVoucherHistoryGateway(factory.create(runtime)) : notNeeded,
-      },
-      json,
-    ),
+    gateways: createDiscardGateways(runtime, services, (run) => queryWithSpinner(json ? null : QUERYING_NUMBER, run)),
     warnings,
   };
-}
-
-/** En texto, cada resultado sale apenas se sabe: el próximo puede tardar, o preguntar. */
-function writeResult(report: DiscardReport): void {
-  if (report.result.kind === 'sin-descartar') {
-    writeTerminalError(() => formatDiscardAsText(report));
-  } else {
-    writeTerminalOutput(formatDiscardAsText(report));
-  }
-
-  writePendingNotices(discardNotices(report));
 }
 
 async function discardPendings(ids: readonly string[], confirmed: boolean, command: Command): Promise<void> {
@@ -191,7 +124,7 @@ async function discardPendings(ids: readonly string[], confirmed: boolean, comma
     reports.push(report);
 
     if (!json) {
-      writeResult(report);
+      writeDiscardResult(report);
     }
   }
 
