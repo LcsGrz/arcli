@@ -3,8 +3,9 @@ import { formatNextVouchers } from '../billing/voucher-names';
 
 import { exportEmptyTableWarning } from './export.catalogs';
 import { exportTypeTakesPaymentDate } from './export.dates';
+import { lostLettersWarnings } from './export.free-texts';
 import { isExportNote } from './export.kinds';
-import { exportAssociatedVoucherWarnings } from './export.notes';
+import { associatedTextsWarnings, exportAssociatedVoucherWarnings } from './export.notes';
 import type { checkExportPermits } from './export.permits';
 import { findCountryCuitName, findCurrencyName } from './export.printed-names';
 import { describeAssociated } from './export.resolve.associated';
@@ -60,8 +61,11 @@ export function buildExportDisplay(resolution: ExportResolution): ExportDisplayI
 }
 
 /** Los avisos de la resolucion, en su orden. */
-export function buildExportWarnings(resolution: ExportResolution): string[] {
-  const { activities, catalogs, money, permitChecks, request } = resolution;
+export function buildExportWarnings(
+  resolution: ExportResolution,
+  { namesOptions }: { readonly namesOptions: boolean },
+): string[] {
+  const { activities, catalogs, money, payload, permitChecks, request } = resolution;
   const { activity, activityTable } = activities;
   const { clientCountryCuit, countryCuitTable, incoterm, incotermTable, languageId, languageTable, unitTable } =
     catalogs;
@@ -86,6 +90,8 @@ export function buildExportWarnings(resolution: ExportResolution): string[] {
     ...quotationWarnings,
     ...exchangeRateWarnings,
     ...exportAssociatedVoucherWarnings(rawInput.associatedVoucher),
+    ...(associated ? associatedTextsWarnings(associated.voucher, { input, namesOptions, rawInput }) : []),
+    ...lostLettersWarnings(payload),
     ...futureDateWarnings({
       code: 1535,
       next: formatNextVouchers(voucherKind),

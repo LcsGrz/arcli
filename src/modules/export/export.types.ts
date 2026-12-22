@@ -7,6 +7,7 @@ import type { PdfOutcome } from '../pdf/pdf.types';
 import type { PendingSaveReport } from '../pending/pending-recorder';
 import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
+import type { ExportFreeTextValue } from './export.free-texts';
 import type { ExportVoucherKind } from './export.kinds';
 
 /** Tabla FEXGetPARAM_Tipo_Expo. */
@@ -335,6 +336,8 @@ export interface ExportIssuedVoucher {
   /** yyyymmdd */
   readonly date: string;
   readonly destinationCountry: number;
+  /** Los textos que quedaron con `¿`. Solo si se buscaron los guardados (`completeWithSavedTexts`). */
+  readonly doubtfulTexts?: readonly ExportFreeTextValue[];
   readonly exchangeRate: number;
   readonly exportType: ExportType;
   readonly incoterm?: string;

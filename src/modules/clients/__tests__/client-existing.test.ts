@@ -114,11 +114,14 @@ describe('findExistingClient', () => {
     ]);
   });
 
-  it('uno del exterior por su ID impositivo escrito de otra forma: no es diferencia; el nombre sí', async () => {
+  it.each([
+    ['con espacios y en minúsculas', 'us 000 test'],
+    ['con guiones tipográficos', 'US–000‑TEST'],
+  ])('uno del exterior por su ID impositivo %s: no es diferencia; el nombre sí', async (_name, idImpositivo) => {
     const store = memoryClientStore([foreignClient()]);
     const existing = await findExistingClient(
       store,
-      { idImpositivo: 'us 000 test', nombre: 'Acme Incorporated', paisDestino: '212' },
+      { idImpositivo, nombre: 'Acme Incorporated', paisDestino: '212' },
       OPTIONS,
     );
 

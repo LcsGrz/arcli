@@ -1,6 +1,7 @@
 import { InputValidationError } from '../../lib/errors/app-error';
-import { ARCA_LOST_LETTER } from '../../lib/text/arca-rewrite';
+import { toArcaText } from '../../lib/text/arca-rewrite';
 import type { ArcliConfig } from '../config/config.schemas';
+import { doubtfulExportTexts, type ExportFreeTextValue } from '../export/export.free-texts';
 import { missingPrintedNames } from '../export/export.printed-names';
 import { EXPORT_TEXT_LIMITS, exportTextFieldError } from '../export/export.text-fields';
 import {
@@ -26,29 +27,11 @@ export type IssuedExportDetail = Extract<VoucherDetail, { service: 'wsfex' }>;
 /** Lo que se puede pasar para el PDF de la E: los textos del cliente y la descripción de su único ítem. */
 export type ExportPdfInput = Pick<BillingPdfInput, 'pdfDescription' | 'receiverAddress' | 'receiverName'>;
 
-/** Los textos libres que van en el PDF; `item`, la descripción de uno. */
-export type ExportPdfText =
-  | 'clientAddress'
-  | 'clientName'
-  | 'clientTaxId'
-  | 'commercialObservations'
-  | 'incotermDescription'
-  | 'item'
-  | 'observations'
-  | 'paymentTerms';
-
-/** Un texto que trajo ARCA con `¿`: puede haber cambiado letras (`isArcaRewrite`). */
-export interface DoubtfulExportText {
-  readonly field: ExportPdfText;
-  /** Solo en `item`: cuál es, desde 1, y si es el único (se puede pasar con `--descripcion`). */
-  readonly item?: { readonly only: boolean; readonly position: number };
-  readonly value: string;
-}
-
 export interface IssuedExportPdf {
   /** La de hoy, con el emisor de cuando se emitió. */
   readonly config: ArcliConfig;
-  readonly doubtful: readonly DoubtfulExportText[];
+  /** Los que trajo ARCA con `¿`: puede haber cambiado letras (`isArcaRewrite`). */
+  readonly doubtful: readonly ExportFreeTextValue[];
   /** Lo que no se consiguió de las tablas de ARCA: el PDF lleva el código, o nada. */
   readonly missingNames: ReadonlyArray<keyof ExportPrintedNames>;
   /** Lo del cliente que ARCA no informó. */
@@ -69,10 +52,12 @@ export function parseExportPdfInput(options: {
     );
   }
 
+  // Como al emitir: el mismo texto da el mismo PDF.
+  const text = (value: string | undefined) => (value === undefined ? undefined : toArcaText(value).trim());
   const typed = {
-    clientAddress: options.receiverAddress?.trim(),
-    clientName: options.receiverName?.trim(),
-    description: options.description?.trim(),
+    clientAddress: text(options.receiverAddress),
+    clientName: text(options.receiverName),
+    description: text(options.description),
   };
 
   for (const field of ['clientAddress', 'clientName', 'description'] as const) {
@@ -111,27 +96,14 @@ function withTyped(voucher: ExportIssuedVoucher, typed: ExportPdfInput): ExportI
 }
 
 /** Los textos con `¿` que no se pasaron a mano. `sent`: los demás son los que se mandaron al emitir. */
-function doubtfulTexts(voucher: ExportIssuedVoucher, typed: ExportPdfInput, sent: boolean): DoubtfulExportText[] {
-  const { items = [] } = voucher;
-  // Una versión anterior reemplazaba estos tres con lo de ARCA también en lo emitido (`completeRecord`).
-  const client: DoubtfulExportText[] = [
-    { field: 'clientName', value: typed.receiverName ? '' : voucher.clientName },
-    { field: 'clientAddress', value: typed.receiverAddress ? '' : voucher.clientAddress },
-    { field: 'clientTaxId', value: voucher.clientTaxId ?? '' },
-  ];
-  const others: DoubtfulExportText[] = [
-    ...items.map(({ description }, index) => ({
-      field: 'item' as const,
-      item: { only: items.length === 1, position: index + 1 },
-      value: typed.pdfDescription ? '' : description,
-    })),
-    { field: 'paymentTerms', value: voucher.paymentTerms ?? '' },
-    { field: 'incotermDescription', value: voucher.incotermDescription ?? '' },
-    { field: 'commercialObservations', value: voucher.commercialObservations ?? '' },
-    { field: 'observations', value: voucher.observations ?? '' },
-  ];
+function doubtfulTexts(voucher: ExportIssuedVoucher, typed: ExportPdfInput, sent: boolean): ExportFreeTextValue[] {
+  const written: Partial<Record<ExportFreeTextValue['field'], string>> = {
+    clientAddress: typed.receiverAddress,
+    clientName: typed.receiverName,
+    item: typed.pdfDescription,
+  };
 
-  return [...client, ...(sent ? [] : others)].filter(({ value }) => value.includes(ARCA_LOST_LETTER));
+  return doubtfulExportTexts(voucher, sent).filter(({ field }) => !written[field]);
 }
 
 /** Lo consultado con la forma del resultado de la emisión. */

@@ -432,6 +432,30 @@ describe('runExportRepeatFlow', () => {
     expect(printed()).toContain('--fecha-pago 12/11/2026');
   });
 
+  it('avisa de los textos que ARCA trae con ¿ y no estaban guardados', async () => {
+    vi.mocked(gateway.getVoucher).mockImplementationOnce(async () => ({
+      ...INVOICE,
+      cae: '76443017205099',
+      clientName: '¿ód¿',
+      observations: '¿Dudas?',
+    }));
+    script = createScript([
+      [/Cuál repetimos/, '00004-00000001'],
+      ...KEEP_EXPORT_ITEMS,
+      [/Cómo te pagan/, 'En dólares'],
+      [/Permisos de embarque/, ''],
+      [/Agregamos algún opcional/, []],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
+
+    await runExportRepeatFlow(createSession(), 4);
+
+    const text = printed().replace(/[│┃\s]+/g, ' ');
+
+    expect(text).toContain('Se copian de la factura el nombre del receptor ("¿ód¿"): ARCA puede haber cambiado');
+    expect(text).not.toContain('¿Dudas?');
+  });
+
   it('copia la seña o anticipo (97) como 1 x su importe y la repite con `--item` (1775, 1810)', async () => {
     const withAdvance: ExportIssuedVoucher = {
       ...INVOICE,
