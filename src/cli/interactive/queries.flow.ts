@@ -355,7 +355,7 @@ export async function runQueriesMenu(
         },
         markIfNew(
           {
-            description: 'Los de un día, una semana, un mes o entre dos fechas, con su total y para exportar',
+            description: 'Por día, semana, mes, año o fechas, con su total y para exportar',
             name: 'Comprobantes de un período',
             value: 'periodo',
           },
