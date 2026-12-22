@@ -8,7 +8,7 @@ import { assertUsualDirectoryUnused } from './config-isolation';
 
 /**
  * vitest y `bun test` buscan su config solo en la carpeta donde se corren: desde otra (`src`, la de arriba del repo) no
- * cargan setup.ts, y los tests abren la carpeta de datos real. Acá un test que abre la config corre en un proceso
+ * cargan setup.ts: `dataDirectory()` falla en vez de abrir la carpeta de datos real. Acá un test que abre la config corre en un proceso
  * aparte, en una carpeta sin config y con un HOME de prueba.
  */
 const PROBE = 'sonda.test.ts';
@@ -73,15 +73,10 @@ it('sin el setup, con ARCLI_CONFIG_DIR, un test abre esa carpeta', () => {
   assertUsualDirectoryUnused(home);
 }, 30_000);
 
-// Tests primero: pasa a it() al implementarlo.
-it.fails(
-  'sin el setup ni ARCLI_CONFIG_DIR, un test que abre datos falla y no crea la carpeta de siempre',
-  () => {
-    const { output, status } = runProbe();
+it('sin el setup ni ARCLI_CONFIG_DIR, un test que abre datos falla y no crea la carpeta de siempre', () => {
+  const { output, status } = runProbe();
 
-    assertUsualDirectoryUnused(home);
-    expect(status, output).toBe(1);
-    expect(output).toContain('ARCLI_CONFIG_DIR');
-  },
-  30_000,
-);
+  assertUsualDirectoryUnused(home);
+  expect(status, output).toBe(1);
+  expect(output).toContain('ARCLI_CONFIG_DIR');
+}, 30_000);
