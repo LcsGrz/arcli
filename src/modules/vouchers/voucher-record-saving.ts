@@ -1,5 +1,6 @@
 import { LocalDataError, type LocalDataErrorReason } from '../local-data/local-data-error';
 import { InvalidLocalDataCuitError } from '../local-data/local-data-files';
+import type { PendingSaveReport } from '../pending/pending-recorder';
 
 import type { SaveOutcome, VoucherRecord, VoucherRecordStore } from './voucher-record-store';
 
@@ -144,18 +145,18 @@ export function createLocalRecorder(
           },
         );
 
-      notify(options.onSaving, true);
+      notifySaving(options.onSaving, true);
 
       try {
         return await (abandoned ? Promise.race([attempt, abandoned]) : attempt);
       } finally {
-        notify(options.onSaving, false);
+        notifySaving(options.onSaving, false);
       }
     },
   };
 }
 
-function notify(onSaving: LocalRecorderOptions['onSaving'], saving: boolean): void {
+export function notifySaving(onSaving: LocalRecorderOptions['onSaving'], saving: boolean): void {
   try {
     onSaving?.(saving);
   } catch {
@@ -163,14 +164,18 @@ function notify(onSaving: LocalRecorderOptions['onSaving'], saving: boolean): vo
   }
 }
 
-/** Los resultados con lo que pasó al guardar cada uno (`localRecord`), en el mismo orden. */
+/** Los resultados con lo que pasó al guardar cada uno (`localRecord` y, en la cola, `pendingRecord`), en el mismo orden. */
 export function withLocalRecords<R extends object>(
   results: readonly R[],
   reports: ReadonlyMap<R, LocalSaveReport>,
+  pendingReports: ReadonlyMap<R, PendingSaveReport>,
 ): R[] {
   return results.map((result) => {
     const localRecord = reports.get(result);
+    const pendingRecord = pendingReports.get(result);
 
-    return localRecord ? { ...result, localRecord } : result;
+    return localRecord || pendingRecord
+      ? { ...result, ...(localRecord ? { localRecord } : {}), ...(pendingRecord ? { pendingRecord } : {}) }
+      : result;
   });
 }

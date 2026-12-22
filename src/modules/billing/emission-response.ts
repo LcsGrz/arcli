@@ -102,6 +102,18 @@ export function resolveEmissionStatus(answer: {
   );
 }
 
+/** Por que rechazo ARCA, para guardarlo: el primer codigo y todos los motivos. */
+export interface EmissionRejection {
+  readonly codigo?: string;
+  readonly texto: string;
+}
+
+export function describeRejection(reasons: readonly EmissionAnswerError[]): EmissionRejection {
+  const code = reasons.map((reason) => readErrorCode(reason.code)).find((value) => value !== undefined);
+
+  return { ...(code === undefined ? {} : { codigo: String(code) }), texto: describeErrors(reasons) };
+}
+
 /** Una linea, sin pasarse del largo. */
 function shortenReason(text: string): string {
   return text.replace(/\s+/g, ' ').trim().slice(0, MAX_REASON_LENGTH);

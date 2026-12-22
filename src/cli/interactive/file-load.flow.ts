@@ -25,7 +25,7 @@ import { deliverBillingOutcome } from '../commands/billing.command.shared';
 import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-texts';
 import { recordEmission } from '../emitted-vouchers';
 import { savedClientsAccess } from '../local-clients';
-import { batchIdFor, LOCAL_RECORDS_WAITING_TEXT, openLocalVoucherRecords } from '../local-records';
+import { batchIdFor, LOCAL_RECORDS_WAITING_TEXT, openLocalPendings, openLocalVoucherRecords } from '../local-records';
 
 import { emitWaitingForArca, waitForArca } from './arca-wait';
 import { reviewBatch } from './batch-review';
@@ -342,6 +342,7 @@ async function emitBatch(
   const { runtime } = session;
   const { decided, excluded } = chosen;
   const { isBatch, total } = file.plan;
+  const pendings = openLocalPendings(runtime);
 
   await assertOutputVisible();
   await emitWaitingForArca(
@@ -357,6 +358,7 @@ async function emitBatch(
         onEmitted: (result) => {
           recordEmission(result);
         },
+        pending: pendings.store,
         records: openLocalVoucherRecords(runtime, { onWaiting: () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT) }),
         runtime,
         scope: { excluded, isBatch, total },
@@ -381,7 +383,7 @@ async function emitBatch(
           },
         },
         file.savedClients,
-      ),
+      ).finally(pendings.writeNotices),
   );
 }
 

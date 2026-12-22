@@ -39,10 +39,10 @@ import type {
 import { validateDocumentIdentity, validateUncategorizedReceiver } from './billing.validation';
 import { createDryRunResponse, mapBillingResponse } from './billing-response';
 import { findArcaCurrency, resolveBillingCurrencyCode } from './currency-codes';
-import type { BeforeSending } from './emission-interruption';
+import type { BeforeSending, SaveBeforeSending } from './emission-interruption';
 import { getVoucherKindByShortcut } from './voucher-kind-map';
 import { formatNextVouchers, formatVoucherSubject } from './voucher-names';
-import type { UnnumberedVoucherRequest } from './voucher-request';
+import type { UnnumberedVoucherRequest, VoucherRequest } from './voucher-request';
 
 export interface BillingPreviewOptions {
   readonly input: BillingCommandInput;
@@ -61,6 +61,7 @@ export interface BillingEmitOptions extends BillingPreviewOptions {
    * y solo se pide el numero. Sin ella (`--emitir`, `--json`), se arma al emitir.
    */
   readonly preview?: Pick<BillingExecutionResult, 'payload'>;
+  readonly saveBeforeSending?: SaveBeforeSending<VoucherRequest>;
 }
 
 type ExchangeRateInput = Pick<
@@ -233,17 +234,16 @@ export class BillingService {
       shortcut: voucherKind.shortcut,
       voucherNumber,
     };
+    const request: VoucherRequest = { ...payload, CbteDesde: voucherNumber, CbteHasta: voucherNumber };
     let response: BillingResponseSummary;
+
+    await options.saveBeforeSending?.(request);
 
     // Tambien fuera del try: si frena, no se envio. Sin `await` entre esto y la llamada que emite.
     options.beforeSending?.(sent);
 
     try {
-      const answer = await options.gateway.createVoucher({
-        ...payload,
-        CbteDesde: voucherNumber,
-        CbteHasta: voucherNumber,
-      });
+      const answer = await options.gateway.createVoucher(request);
 
       // Adentro del try: lo que no se puede leer es una emision sin confirmar (ERR-16).
       response = mapBillingResponse(answer);

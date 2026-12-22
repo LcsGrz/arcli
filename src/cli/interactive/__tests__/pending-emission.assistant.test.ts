@@ -77,8 +77,7 @@ async function sendingsOf(steps: Steps, environment: Environment = 'testing') {
 }
 
 describe('al mandarla ya está guardada', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(['testing', 'produccion'] as const)('Factura C (%s)', async (environment) => {
+  it.each(['testing', 'produccion'] as const)('Factura C (%s)', async (environment) => {
     const { requests, sendings } = await sendingsOf(INVOICE, environment);
 
     expect(sendings).toMatchObject([
@@ -97,8 +96,7 @@ describe('al mandarla ya está guardada', () => {
     expect(rows(environment === 'testing' ? 'produccion' : 'testing')).toEqual([]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('Factura E', async () => {
+  it('Factura E', async () => {
     const { requests, sendings } = await sendingsOf(EXPORT_INVOICE);
 
     expect(sendings).toMatchObject([
@@ -117,8 +115,7 @@ describe('al mandarla ya está guardada', () => {
     expect(rows()).toMatchObject([{ cae: '76463926585399', estado: 'emitido' }]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un lote de "Cargar un archivo": los dos elegidos, cada uno recién al mandarlo', async () => {
+  it('un lote de "Cargar un archivo": los dos elegidos, cada uno recién al mandarlo', async () => {
     const { sendings } = await sendingsOf(BATCH);
 
     expect(sendings.map((saved) => saved.length)).toEqual([1, 2]);

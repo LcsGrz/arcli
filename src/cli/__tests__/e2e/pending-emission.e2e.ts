@@ -188,8 +188,7 @@ afterEach(async () => {
 });
 
 describe('esperando la respuesta de ARCA', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(FAMILIES)('$name: si el proceso muere (SIGKILL), la venta queda y se lee después', async (family) => {
+  it.each(FAMILIES)('$name: si el proceso muere (SIGKILL), la venta queda y se lee después', async (family) => {
     const received = holdEmission(family.operation);
     const { child, closed } = start(family.args);
     const atSending = await received;
@@ -217,8 +216,7 @@ describe('esperando la respuesta de ARCA', () => {
   });
 
   // En Windows `child.kill` mata sin avisar.
-  // Tests primero: pasa a it() al implementarlo.
-  it.skipIf(process.platform === 'win32').fails.each(FAMILIES)(
+  it.skipIf(process.platform === 'win32').each(FAMILIES)(
     '$name: con dos Ctrl+C queda sin confirmar',
     async (family) => {
       const received = holdEmission(family.operation);
@@ -254,8 +252,7 @@ describe('lo que nunca queda en pendientes.db', () => {
   /** Un renglón del medio del PEM: el encabezado solo no alcanza para encontrarlo. */
   const pemLine = (pem: string) => pem.split(/\r?\n/)[5] ?? '';
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(FAMILIES)(
+  it.each(FAMILIES)(
     '$name: el ticket, la firma, el certificado ni la clave, con CAE y con un corte',
     async (family) => {
       expect((await start(family.args).closed).code).toBe(0);
@@ -284,8 +281,7 @@ describe('lo que nunca queda en pendientes.db', () => {
 
 describe('si no se puede guardar', () => {
   // En Windows un permiso de solo lectura en la carpeta no impide crear archivos, y como root tampoco.
-  // Tests primero: pasa a it() al implementarlo.
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0).fails.each(FAMILIES)(
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0).each(FAMILIES)(
     '$name: con la carpeta de solo lectura se manda igual, con un aviso, y no cambia el exit code',
     async (family) => {
       mkdirSync(file('datos', CUIT, 'testing'), { recursive: true });

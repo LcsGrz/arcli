@@ -1,6 +1,6 @@
 import type { Clock } from '../../lib/time/clock';
 import { EmissionUncertainError, type SentVoucher } from '../billing/billing.errors';
-import type { BeforeSending } from '../billing/emission-interruption';
+import type { BeforeSending, SaveBeforeSending } from '../billing/emission-interruption';
 import type { ArcliConfig } from '../config/config.schemas';
 
 import { resolveExportDestinationCountry } from './export.catalogs';
@@ -214,6 +214,7 @@ export class ExportService {
     readonly gateway: ExportEmissionGateway;
     readonly resolved: ResolvedExportVoucher;
     readonly runtime: ExportRuntime;
+    readonly saveBeforeSending?: SaveBeforeSending<ExportVoucherPayload>;
     readonly warnings?: readonly string[];
   }): Promise<ExportExecutionResult> {
     const { payload } = options.resolved;
@@ -226,6 +227,8 @@ export class ExportService {
       voucherNumber: payload.Cbte_nro,
     };
     let response: ExportResponseSummary;
+
+    await options.saveBeforeSending?.(payload);
 
     // Fuera del try: si frena, no se envio. Sin `await` entre esto y la llamada que emite.
     options.beforeSending?.(sent);

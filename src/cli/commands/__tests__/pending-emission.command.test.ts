@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -116,8 +116,7 @@ const FAMILIES: readonly Family[] = [
 ];
 
 describe('cada familia, por comando', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each(FAMILIES)(
+  it.each(FAMILIES)(
     '$name: al mandarla ya está guardada, en la base de su entorno y no en la otra',
     async ({ name, run, servicio, tipo }) => {
       for (const environment of ENVIRONMENTS) {
@@ -152,8 +151,7 @@ describe('cada familia, por comando', () => {
 });
 
 describe('por --cargar', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('uno solo de A, B y C: guarda lo que se cargó', async () => {
+  it('uno solo de A, B y C: guarda lo que se cargó', async () => {
     const { onArcaCall, sendings } = watchSendings();
     const file = writeInput({
       concepto: 'servicios',
@@ -181,8 +179,7 @@ describe('por --cargar', () => {
     ]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('la E: guarda lo que se cargó y su Id de solicitud', async () => {
+  it('la E: guarda lo que se cargó y su Id de solicitud', async () => {
     const { onArcaCall, sendings } = watchSendings();
     const item = { cantidad: 1, descripcion: 'Consultoría', precioUnitario: 1500 };
     const file = writeInput({
@@ -200,8 +197,7 @@ describe('por --cargar', () => {
     ]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un lote: una fila por comprobante, recién al mandarlo, con el mismo lote', async () => {
+  it('un lote: una fila por comprobante, recién al mandarlo, con el mismo lote', async () => {
     const { onArcaCall, sendings } = watchSendings();
 
     await runBilling(['--cargar', batch(4), '--emitir'], {
@@ -228,8 +224,7 @@ describe('por --cargar', () => {
 });
 
 describe('sin confirmar', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each([
+  it.each([
     ['fc', (options: RunOptions) => runBilling([...FC, '--emitir'], options)],
     ['fe', (options: RunOptions) => runExport([...FE, '--emitir'], options)],
   ] as const)('%s: ya está guardado cuando sale EMISSION_UNCERTAIN', async (_name, run) => {
@@ -302,8 +297,7 @@ describe('si la cola falla, la emisión sale igual y se avisa', () => {
   }
 
   describe.each(EMISSIONS)('%s', (_name, run) => {
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails.each(['disk-full', 'locked', 'read-only'] as const)(
+    it.each(['disk-full', 'locked', 'read-only'] as const)(
       'no se pudo guardar antes de mandar (%s): un aviso en `avisos`',
       async (reason) => {
         const { added } = await compareJson(run, { beforeCreate: failsWith(reason) });
@@ -312,8 +306,7 @@ describe('si la cola falla, la emisión sale igual y se avisa', () => {
       },
     );
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('no se pudo guardar antes de mandar, en texto: el CAE en stdout y el aviso en stderr', async () => {
+    it('no se pudo guardar antes de mandar, en texto: el CAE en stdout y el aviso en stderr', async () => {
       failingAt({ beforeCreate: failsWith('disk-full') });
 
       const { events, stderr, stdout } = await run({});
@@ -323,8 +316,7 @@ describe('si la cola falla, la emisión sale igual y se avisa', () => {
       expect(events.at(-1)).toBe('fin: exit 0');
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('no se pudo cerrar después del CAE: el mismo resultado y un aviso', async () => {
+    it('no se pudo cerrar después del CAE: el mismo resultado y un aviso', async () => {
       const { added } = await compareJson(run, { beforeRecord: failsWith('disk-full') });
 
       expect(added).toHaveLength(1);
@@ -333,8 +325,7 @@ describe('si la cola falla, la emisión sale igual y se avisa', () => {
       expect(added[0]).toMatch(/No (lo|la) vuelvas a emitir/);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('no se pudo cerrar después del CAE, en texto: el CAE en stdout y el aviso en stderr', async () => {
+    it('no se pudo cerrar después del CAE, en texto: el CAE en stdout y el aviso en stderr', async () => {
       failingAt({ beforeRecord: failsWith('disk-full') });
 
       const { events, stderr, stdout } = await run({});
@@ -347,8 +338,7 @@ describe('si la cola falla, la emisión sale igual y se avisa', () => {
 });
 
 describe('con la base tomada por otro proceso', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('espera unos 5 segundos y no 30, manda y avisa', async () => {
+  it('espera unos 5 segundos y no 30, manda y avisa', async () => {
     const { openSqlitePendingStore } =
       await vi.importActual<typeof import('../../../services/data')>('../../../services/data');
 
@@ -396,9 +386,47 @@ describe('con la base tomada por otro proceso', () => {
   });
 });
 
-// Tests primero: pasa a it() al implementarlo.
-it.fails('el CAE de cada uno de un lote queda en su fila', async () => {
+it('el CAE de cada uno de un lote queda en su fila', async () => {
   await runBilling(['--cargar', batch(2), '--emitir'], { distinctCaes: true, json: true });
 
   expect(rows().map(({ cae }) => cae)).toEqual([caeFor(42, true), caeFor(43, true)]);
+});
+
+it('un lote con uno que pasó el minuto no es un corte por señal: el motivo, los emitidos y cómo seguir', async () => {
+  let created = 0;
+
+  data.pending = ({ clock }) =>
+    observedPendingStore(clock, {
+      afterCreate: () => {
+        created += 1;
+
+        if (created === 2) {
+          vi.setSystemTime(Date.now() + 61_000);
+        }
+      },
+    });
+
+  const { events, stderr, stdout } = await runBilling(['--cargar', batch(3), '--emitir'], { json: true });
+
+  expect(JSON.parse(stdout)).toHaveLength(1);
+  expect(JSON.parse(stderr)).toMatchObject({
+    codigo: 'BATCH_EMISSION_ERROR',
+    detalles: { codigoCausa: 'CANCELLED', fallo: 2, procesados: 1, sinProcesar: [2, 3] },
+    error: expect.stringContaining('No se envió nada de este comprobante a ARCA'),
+  });
+  expect(events.at(-1)).toBe('fin: exit 1');
+});
+
+it.each([
+  ['fc', () => runBilling([...FC, '--emitir'], { json: true })],
+  ['fe', () => runExport([...FE, '--emitir'], { json: true })],
+])('%s: si la base de pendientes estaba dañada, se emite, se guarda en una nueva y se avisa', async (_name, run) => {
+  await run();
+  writeFileSync(pendingDatabaseFile(location()), 'esto no es una base');
+
+  const { events, stderr } = await run();
+
+  expect(events.at(-1)).toBe('fin: exit 0');
+  expect(states()).toEqual(['emitido']);
+  expect(plain(stderr)).toMatch(/pendientes de esta computadora estaba dañada.*revisalo en ARCA/);
 });
