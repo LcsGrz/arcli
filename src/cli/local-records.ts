@@ -4,11 +4,13 @@ import { type ArcliConfig, type ArcliEnvironment, areBackupsEnabled } from '../m
 import {
   describeLocalSave,
   describeLocalSaves,
+  describeLostPendings,
   type LocalSaveNotice,
   type LocalSaveSubject,
 } from '../modules/local-data/local-save.presenter';
+import type { PendingStore } from '../modules/pending/pending-store';
 import type { VoucherRecordStore } from '../modules/vouchers/voucher-record-store';
-import { openSqliteVoucherRecordStore } from '../services/data';
+import { openSqlitePendingStore, openSqliteVoucherRecordStore } from '../services/data';
 import { systemClock } from '../services/time/system-clock';
 import { attentionNoticesPanel, writeTerminalError } from '../ui';
 
@@ -65,6 +67,37 @@ export function openLocalVoucherRecords(
     singleAttempt: options.singleAttempt,
     version: CLI_VERSION,
   });
+}
+
+export interface LocalPendings {
+  readonly store: PendingStore;
+  /** Si la base estaba dañada y se empezó otra vacía, lo avisa en stderr (después del JSON). Sin nada que avisar, nada. */
+  readonly writeNotices: () => Promise<void>;
+}
+
+/**
+ * La cola de pendientes del CUIT y el entorno de `runtime`, para los cinco lugares que emiten: cada comprobante se
+ * guarda ahí antes de mandarlo. No abre nada hasta el primero. Con la base tomada espera `PENDING_BUSY_TIMEOUT_MS` en total, y un Ctrl+C la corta.
+ */
+export function openLocalPendings(runtime: {
+  readonly cuit: number;
+  readonly environment: ArcliEnvironment;
+}): LocalPendings {
+  const notices: LocalSaveNotice[] = [];
+
+  return {
+    store: openSqlitePendingStore({
+      clock: systemClock,
+      cuit: String(runtime.cuit),
+      dataDirectory: dataDirectory(),
+      environment: runtime.environment,
+      onRecovered: (recovered) => notices.push(describeLostPendings(recovered)),
+      onTablesRestored: () => notices.push(describeLostPendings()),
+      responsive: true,
+      version: CLI_VERSION,
+    }),
+    writeNotices: () => writeLocalDataNoticesAfterJson(notices.splice(0)),
+  };
 }
 
 /** El `lote_id` de un `--cargar` con un array: uno por corrida, el mismo para todos. Uno suelto va sin lote. */

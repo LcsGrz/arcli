@@ -25,6 +25,7 @@ import { savedClientsAccess, writeSavedClientNotices } from '../local-clients';
 import {
   LOCAL_RECORDS_BUSY_TEXT,
   LOCAL_RECORDS_WAITING_TEXT,
+  openLocalPendings,
   openLocalVoucherRecords,
   withLocalSaveWarnings,
   writeLocalSaveNotices,
@@ -258,6 +259,8 @@ export async function executeExportCommand(
       },
     });
 
+    const pendings = openLocalPendings(runtime);
+
     await guardEmission(
       { json: runtime.outputJson, onCut: () => spinner?.stop() },
       (interruption) =>
@@ -270,6 +273,7 @@ export async function executeExportCommand(
           onEmitted: (result) => {
             recordExportEmission(result);
           },
+          pending: pendings.store,
           records,
           resolved,
           runtime,
@@ -281,6 +285,7 @@ export async function executeExportCommand(
         if ('error' in outcome) {
           // Como en A, B y C: lo que no se pudo anotar del cliente guardado se avisa antes del error.
           await writeSavedClientNotices(outcome.results, savedClients, runtime.outputJson);
+          await pendings.writeNotices();
 
           throw outcome.error;
         }
@@ -328,6 +333,7 @@ export async function executeExportCommand(
         }
 
         await writeSavedClientNotices([emitted], savedClients, runtime.outputJson);
+        await pendings.writeNotices();
       },
     );
   } catch (error) {

@@ -1,8 +1,13 @@
+import { errorText } from '../../lib/files/file-error';
+import type { PendingAnswer, PendingRecorder, PendingSaveReport, PendingSending } from '../pending/pending-recorder';
+import type { NewPending } from '../pending/pending-store';
+
 import { BatchEmissionError, type BatchItemError, BatchValidationError, toBatchItemError } from './billing.batch';
 import { EmissionUncertainError, type SentVoucher } from './billing.errors';
 import {
   ABANDONED_REASON,
   type BeforeSending,
+  EmissionDelayedError,
   type EmissionInterruption,
   EmissionStoppedError,
 } from './emission-interruption';
@@ -108,19 +113,38 @@ const GIVEN_UP = Symbol('se dejo de esperar');
  * cual y cuales faltan; uno suelto, con su propio error. `index` es el lugar de cada uno en el lote, desde 1.
  *
  * Lo que se deja de esperar (`abandoned`) no se envia despues ni llama a `onAnswered`, aunque ARCA conteste tarde.
+ *
+ * Con `pending`, cada uno queda en la cola antes de enviarse y se cierra con lo que paso: uno sin confirmar, antes de
+ * devolver el error; uno con CAE, despues de `onAnswered`, que guarda el comprobante (si el proceso muere en el medio,
+ * queda abierto y se consulta su numero).
  */
 export async function emitBatch<T extends { readonly index: number }, R>(options: {
-  /** Tiene que llamar a `beforeSending` justo antes de la llamada que emite. */
-  readonly emit: (item: T, position: number, beforeSending: BeforeSending) => Promise<R>;
+  /**
+   * Con el numero pedido tiene que llamar a `saveBeforeSending` y, justo antes de la llamada que emite y sin nada
+   * asincronico en el medio, a `beforeSending`.
+   */
+  readonly emit: (
+    item: T,
+    position: number,
+    beforeSending: BeforeSending,
+    saveBeforeSending: (build: () => NewPending) => Promise<void>,
+  ) => Promise<R>;
   readonly interruption?: EmissionInterruption;
   /** Si ese resultado tiene CAE. */
   readonly isIssued?: (result: R) => boolean;
   readonly items: readonly T[];
   /** Cada resultado, antes de seguir con el proximo. */
   readonly onAnswered?: (item: T, result: R, position: number) => Promise<unknown>;
+  /** La cola de pendientes. Sin ella, no se guarda nada antes de enviar. */
+  readonly pending?: {
+    readonly answerOf: (result: R) => PendingAnswer;
+    /** Lo que no se pudo guardar o cerrar en la cola, para avisarlo. */
+    readonly onReport: (result: R, report: PendingSaveReport) => void;
+    readonly recorder: PendingRecorder;
+  };
   readonly scope: BatchScope;
 }): Promise<EmissionOutcome<R>> {
-  const { emit, interruption = {}, isIssued, items, onAnswered, scope } = options;
+  const { emit, interruption = {}, isIssued, items, onAnswered, pending, scope } = options;
   const results: R[] = [];
   /** La posicion en el lote de cada resultado con CAE, en orden. */
   const issued: number[] = [];
@@ -138,32 +162,64 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
   }
 
   /** Corre un item y, si se abandona, deja de esperarlo. */
-  async function emitOrGiveUp(item: T, position: number): Promise<R> {
+  async function emitOrGiveUp(item: T, position: number, queued: PendingSending | undefined): Promise<R> {
     const sent: SentVoucher[] = [];
 
     assertNotStopped();
 
-    const emission = emit(item, position, (voucher) => {
-      assertNotStopped();
-      interruption.onSending?.(voucher);
-      sent.push(voucher);
-    });
-    const result = await (givenUp ? Promise.race([emission, givenUp]) : emission);
+    try {
+      const emission = emit(
+        item,
+        position,
+        (voucher) => {
+          assertNotStopped();
 
-    if (result !== GIVEN_UP) {
-      return result as R;
+          if (queued?.isLate()) {
+            throw new EmissionDelayedError();
+          }
+
+          interruption.onSending?.(voucher);
+          sent.push(voucher);
+        },
+        async (build) => {
+          assertNotStopped();
+          await queued?.save(build);
+        },
+      ).catch(async (error: unknown) => {
+        // Aca y no despues de la carrera: si se dejo de esperar mientras se guardaba, igual no queda pendiente.
+        if (sent.length === 0) {
+          await queued?.cut();
+        }
+
+        throw error;
+      });
+      const result = await (givenUp ? Promise.race([emission, givenUp]) : emission);
+
+      if (result !== GIVEN_UP) {
+        return result as R;
+      }
+
+      const [inFlight] = sent;
+
+      throw inFlight
+        ? new EmissionUncertainError({ ...inFlight, cause: new Error(ABANDONED_REASON) })
+        : new EmissionStoppedError();
+    } catch (error) {
+      if (sent.length > 0) {
+        await queued?.unanswered({
+          texto: error instanceof EmissionUncertainError ? error.details.causa : errorText(error),
+        });
+      }
+
+      throw error;
     }
-
-    const [inFlight] = sent;
-
-    throw inFlight
-      ? new EmissionUncertainError({ ...inFlight, cause: new Error(ABANDONED_REASON) })
-      : new EmissionStoppedError();
   }
 
   for (const [position, item] of items.entries()) {
+    const queued = pending?.recorder.track();
+
     try {
-      const result = await emitOrGiveUp(item, position);
+      const result = await emitOrGiveUp(item, position, queued);
 
       results.push(result);
 
@@ -172,6 +228,14 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
       }
 
       await onAnswered?.(item, result, position);
+
+      if (pending) {
+        const report = await queued?.answered(() => pending.answerOf(result));
+
+        if (report) {
+          pending.onReport(result, report);
+        }
+      }
     } catch (error) {
       if (!scope.isBatch) {
         return { error, results };

@@ -2,6 +2,7 @@ import { asArray } from '../../lib/arrays/as-array';
 import { suggestFromRejections } from '../billing/arca-rejections';
 import type { AuthorizationAnswer } from '../billing/authorization-answer';
 import {
+  describeRejection,
   NO_DETAIL_TEXT,
   readCae,
   readCaeExpiration,
@@ -138,6 +139,14 @@ export function mapExportResponse(answer: AuthorizationAnswer): ExportResponseSu
     observacion: observaciones.join(' | ') || null,
     observaciones,
     raw: answer.raw,
+    ...(emitted
+      ? {}
+      : {
+          rejection: describeRejection([
+            ...errors,
+            ...observaciones.map((message) => ({ code: readObservationCodes(message)[0], message })),
+          ]),
+        }),
     resultado,
     status,
     suggestions,

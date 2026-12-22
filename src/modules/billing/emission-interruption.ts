@@ -1,4 +1,5 @@
 import { AppError } from '../../lib/errors/app-error';
+import { maxSendingDelayText } from '../pending/pending-times';
 
 import type { SentVoucher } from './billing.errors';
 
@@ -25,6 +26,12 @@ export interface EmissionInterruption {
 /** Se llama justo antes de la llamada que emite, sin nada asincronico en el medio. Si tira, no se envia. */
 export type BeforeSending = (voucher: SentVoucher) => void;
 
+/**
+ * Con el numero ya pedido y antes de `BeforeSending`: guarda en esta computadora la solicitud que se esta por mandar. Si
+ * tira, no se envia.
+ */
+export type SaveBeforeSending<Q> = (request: Q) => Promise<void>;
+
 /** El motivo de lo que se envio y no se espero. */
 export const ABANDONED_REASON = 'se cortó antes de que ARCA contestara';
 
@@ -33,5 +40,22 @@ export class EmissionStoppedError extends AppError {
   public constructor() {
     super('Se cortó antes de enviarlo a ARCA.', { code: 'CANCELLED' });
     this.name = 'EmissionStoppedError';
+  }
+}
+
+/**
+ * Paso demasiado entre guardar el comprobante y enviarlo (la computadora se suspendio): no se envio. Con el codigo de
+ * algo cortado antes de enviarse, pero no lo corto nadie: por eso no es un `EmissionStoppedError`.
+ */
+export class EmissionDelayedError extends AppError {
+  public constructor() {
+    super(
+      `No se envió nada de este comprobante a ARCA: pasó más de ${maxSendingDelayText()} desde que se guardó en esta computadora.`,
+      {
+        code: 'CANCELLED',
+        suggestion: 'Podés repetir la emisión. Suele pasar si la computadora se suspende justo antes de enviarlo.',
+      },
+    );
+    this.name = 'EmissionDelayedError';
   }
 }

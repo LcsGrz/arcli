@@ -26,6 +26,7 @@ import { savedClientsAccess, writeSavedClientNotices } from '../local-clients';
 import {
   batchIdFor,
   LOCAL_RECORDS_WAITING_TEXT,
+  openLocalPendings,
   openLocalVoucherRecords,
   withLocalSaveWarnings,
   writeLocalSaveNotices,
@@ -176,9 +177,9 @@ async function attachPdfsOf(
     : attachPdfs(pdfOptions, interruptiblePdfSteps(options.interruption, asking));
 }
 
-/** Un lote cortado con Ctrl+C o `SIGTERM`: antes de enviar el que seguía (`CANCELLED`). */
+/** Un lote cortado con Ctrl+C o `SIGTERM`, antes de enviar el que seguía. */
 function isCutBySignal(error: unknown): boolean {
-  return error instanceof BatchEmissionError && error.details.codigoCausa === 'CANCELLED';
+  return error instanceof BatchEmissionError && error.isCutBySignal;
 }
 
 /** Si tampoco se puede escribir el aviso, lo que importa es el error de emision. */
@@ -392,6 +393,8 @@ export async function executeBillingCommand(
       },
     });
 
+    const pendings = openLocalPendings(runtime);
+
     await guardEmission(
       { json: runtime.outputJson, onCut: () => spinner?.stop() },
       (interruption) =>
@@ -405,6 +408,7 @@ export async function executeBillingCommand(
           onEmitted: (result) => {
             recordEmission(result);
           },
+          pending: pendings.store,
           records,
           runtime,
           scope: { ...plan, excluded },
@@ -416,7 +420,11 @@ export async function executeBillingCommand(
           setExitCodeForResults(outcome.results);
         }
 
-        await deliverBillingOutcome(outcome, { ...deliveryOptions, interruption }, savedClients);
+        try {
+          await deliverBillingOutcome(outcome, { ...deliveryOptions, interruption }, savedClients);
+        } finally {
+          await pendings.writeNotices();
+        }
       },
     );
   } catch (error) {

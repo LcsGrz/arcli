@@ -6,6 +6,7 @@ import {
   describeLocalLookup,
   describeLocalSave,
   describeLocalSaves,
+  describeLostPendings,
   type LocalLookupScope,
   localSaveOfBilling,
   localSaveOfExport,
@@ -157,6 +158,50 @@ describe('describeLocalSave', () => {
 
     expect(describeLocalSave(subject(42, report))).toEqual([]);
     expect(describeLocalSave(subject(42, report, { environment: 'produccion' }))).toHaveLength(1);
+  });
+});
+
+describe('la cola de pendientes', () => {
+  const saved = { kind: 'saved' } as const;
+
+  it('no se pudo guardar antes: en un lote, un solo aviso aunque sean varios', () => {
+    const notices = describeLocalSaves([
+      subject(42, saved, { pending: { before: 'locked' } }),
+      subject(43, saved, { pending: { before: 'locked' } }),
+    ]);
+
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.text).toMatch(
+      /^No se pudo guardar en esta computadora antes de enviar a ARCA: .+ Se emitió igual\.$/,
+    );
+  });
+
+  it('no se pudo cerrar: con el CAE y que no hay que repetirlo', () => {
+    expect(describeLocalSave(subject(42, saved, { pending: { closing: 'disk-full' } }))).toEqual([
+      expect.stringMatching(
+        /está emitido \(CAE 75123456789042\), pero .+ quedó anotado como pendiente: .+ No lo vuelvas a emitir\.$/,
+      ),
+    ]);
+  });
+
+  it('ya emitido con otro CAE: puede estar dos veces', () => {
+    expect(describeLocalSave(subject(42, saved, { pending: { closing: 'other-cae' } }))).toEqual([
+      expect.stringContaining('puede estar dos veces en ARCA'),
+    ]);
+  });
+
+  it('fallaron las dos bases: el aviso de siempre y el de la cola', () => {
+    const report = { kind: 'failed', reason: 'disk-full' } as const;
+
+    expect(describeLocalSave(subject(42, report, { pending: { closing: 'disk-full' } }))).toHaveLength(2);
+  });
+
+  it.each<[Parameters<typeof describeLostPendings>[0], RegExp]>([
+    [{ setAside: 'datos/pendientes.rota-1.db' }, /estaba dañada .+ apartada como `pendientes\.rota-1\.db`/],
+    [{ missing: true }, /no estaba y se empezó una nueva, vacía\. Si tenías/],
+    [undefined, /no estaba y se empezó una nueva, vacía\. Si tenías/],
+  ])('se perdió la cola (%j): lo dice y manda a revisar en ARCA', (recovered, text) => {
+    expect(describeLostPendings(recovered).text).toMatch(text);
   });
 });
 

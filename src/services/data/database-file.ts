@@ -35,6 +35,14 @@ import { classifySqliteError } from './sqlite-errors';
 export const DEFAULT_BUSY_TIMEOUT_MS = 5000;
 
 /**
+ * La espera de cada sentencia por intento con `responsive`, en ms: bastante menos que lo que se nota en una pantalla
+ * (unos 200 ms), la misma que el turno de database-lock.ts (`LOCK_BUSY_TIMEOUT_MS`). Medido el 8/12 en macOS con otro
+ * hilo teniendo la base 3 s y 8 s: con los 5 s de siempre el proceso quedaba bloqueado 3,1 s y 5 s; con 50 ms, a lo
+ * sumo 89 y 98 ms (con 100 ms, 131 y 159 ms), y lo traído se guardó apenas el otro soltó.
+ */
+export const RESPONSIVE_BUSY_TIMEOUT_MS = 50;
+
+/**
  * En Windows SQLite no abre rutas de 259 caracteres o más (medido en el CI del 25/11 con Node 22, 24 y 26: 250 abre y
  * escribe, con un `-journal` de 258; 259 da SQLITE_CANTOPEN). La base tiene que dejar lugar a su `-journal` (8 más):
  * 250 es lo medido. El temporal donde se arma tiene el mismo largo que la base (database-temporary.ts). Se dice

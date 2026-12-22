@@ -48,7 +48,7 @@ import { recordExportEmission, recordFailedExportPdf, recordMissingExportPdf } f
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import type { DeliveryInterruption } from '../interruption';
 import { openLocalClients } from '../local-clients';
-import { openLocalVoucherRecords } from '../local-records';
+import { openLocalPendings, openLocalVoucherRecords } from '../local-records';
 
 import { waitForArca } from './arca-wait';
 import { editable, optionalsEdit } from './editable-data';
@@ -581,6 +581,7 @@ export async function emitExportVoucher(
   const input: ExportVoucherInput = { ...rawInput, pointOfSale: rawInput.pointOfSale ?? session.typedPointOfSale };
   // La base de clientes que abrió la emisión: sus avisos salen después del resultado, con el spinner parado (`notices`).
   let clients: ReturnType<typeof openLocalClients> | undefined;
+  const pendings = openLocalPendings(runtime);
 
   return closeWithEmission<ExportExecutionResult, ExportPreview>(
     {
@@ -592,10 +593,11 @@ export async function emitExportVoucher(
           clients: clients?.store,
           clock: systemClock,
           gateway,
-          input: { emit: true, savedClient: input.savedClient },
+          input: { ...input, emit: true },
           onEmitted: (result) => {
             recordExportEmission(result);
           },
+          pending: pendings.store,
           records: openLocalVoucherRecords(runtime, { onWaiting }),
           resolved,
           runtime,
@@ -613,6 +615,7 @@ export async function emitExportVoucher(
         formatExportResultAsText(result, { environment: runtime.environment, previewShown, raw: false }),
       localSave: localSaveOfExport,
       notices: (results) => writeSavedClientUseNotices(results, clients),
+      pendingNotices: pendings.writeNotices,
       generatePdf: (result, _previewed, pdf, delivery) =>
         offerExportPdf(runtime.config, { ...input, pdf }, result, delivery, () => openLocalVoucherRecords(runtime)),
       pdf: input.pdf,

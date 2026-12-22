@@ -1,0 +1,126 @@
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it, vi } from 'vitest';
+
+import { type PendingRow, readPendingRows } from '../../../testing/pending-database';
+import { PROFILE_CUIT } from '../../__tests__/arca-profile.fixture';
+import { sdk } from '../../__tests__/clock.fixture';
+import { dataDirectory } from '../../data-directory';
+import { runInteractiveMode } from '../interactive-mode';
+
+import { EMIT, expectFinished, FC_STEPS, FE_STEPS, runAssistant, useOnePathFixture } from './one-path.fixture';
+import type { Steps } from './one-path.prompts';
+
+/**
+ * La venta guardada antes de mandarla a ARCA, desde el menú del asistente: los tres lugares que emiten (A, B, C, notas y
+ * Repetir; la E; y "Cargar un archivo"), con la base de verdad, que se lee cuando ARCA (falso) recibe la solicitud. Cada
+ * familia, en pending-emission.command.test.ts.
+ */
+vi.mock('@arcasdk/core', async (original) =>
+  (await import('../../__tests__/clock.fixture')).fakeArcaSdk(await original<Record<string, unknown>>()),
+);
+vi.mock('../prompts', async (original) =>
+  (await import('./one-path.prompts')).scriptedPrompts(await original<typeof import('../prompts')>()),
+);
+vi.mock('ora', async () => (await import('./fake-ora')).fakeOra());
+vi.mock('../../../modules/parameters/health', () => ({ checkArcaHealth: vi.fn(async () => 'funcionando') }));
+vi.mock('../../../modules/update-check/update-check.service', () => ({ checkForUpdate: vi.fn(async () => null) }));
+// La vista del lote marca los dos primeros; la del resultado se cierra.
+vi.mock('../batch-review', () => ({
+  reviewBatch: vi.fn(async () => [1, 2]),
+  reviewBatchResult: vi.fn(async () => undefined),
+}));
+
+useOnePathFixture();
+
+const MENU = /Qué querés hacer/;
+const EXIT: Steps[number] = [MENU, 'Salir'];
+const INVOICE: Steps = [[MENU, 'Emitir factura'], ...FC_STEPS, EMIT, EXIT];
+const EXPORT_INVOICE: Steps = [[MENU, 'Emitir factura'], ...FE_STEPS, EMIT, EXIT];
+const BATCH: Steps = [
+  [MENU, 'Cargar un archivo'],
+  [/Qué comprobante querés emitir/, 'Facturas'],
+  [/Qué factura/, 'Factura C'],
+  [/archivo/, fileURLToPath(new URL('../../../../ejemplos/lote-facturas.json', import.meta.url))],
+  EMIT,
+  EXIT,
+];
+
+type Environment = 'produccion' | 'testing';
+
+const rows = (environment: Environment = 'testing') =>
+  readPendingRows({ cuit: PROFILE_CUIT, dataDirectory: dataDirectory(), environment });
+
+/** Corre el menú y devuelve lo que había guardado cada vez que ARCA recibió una solicitud. */
+async function sendingsOf(steps: Steps, environment: Environment = 'testing') {
+  const sendings: Array<readonly PendingRow[]> = [];
+  const requests: unknown[] = [];
+  const run = await runAssistant(() => runInteractiveMode({ produccion: environment === 'produccion' }), {
+    prepare: () => {
+      for (const method of [sdk.wsfe.createVoucher, sdk.wsfex.authorize]) {
+        const answer = method.getMockImplementation()!;
+
+        method.mockImplementation(async (request: { readonly Cmp?: unknown }) => {
+          sendings.push(rows(environment));
+          requests.push(structuredClone(request.Cmp ?? request));
+
+          return answer(request) as unknown;
+        });
+      }
+    },
+    steps,
+  });
+
+  expectFinished(run, steps);
+  expect(run.exitCode).toBe(0);
+
+  return { requests, sendings };
+}
+
+describe('al mandarla ya está guardada', () => {
+  it.each(['testing', 'produccion'] as const)('Factura C (%s)', async (environment) => {
+    const { requests, sendings } = await sendingsOf(INVOICE, environment);
+
+    expect(sendings).toMatchObject([
+      [
+        {
+          atajo: 'fc',
+          entrada: { concepto: 'servicios', montoTotal: 1000 },
+          estado: 'enviando',
+          numero: 42,
+          servicio: 'wsfe',
+          solicitud: requests[0],
+        },
+      ],
+    ]);
+    expect(rows(environment)).toMatchObject([{ cae: '76463926585341', estado: 'emitido' }]);
+    expect(rows(environment === 'testing' ? 'produccion' : 'testing')).toEqual([]);
+  });
+
+  it('Factura E', async () => {
+    const { requests, sendings } = await sendingsOf(EXPORT_INVOICE);
+
+    expect(sendings).toMatchObject([
+      [
+        {
+          atajo: 'fe',
+          entrada: { receptorNombre: 'ACME LLC' },
+          estado: 'enviando',
+          id_solicitud: 42,
+          numero: 8,
+          servicio: 'wsfex',
+          solicitud: requests[0],
+        },
+      ],
+    ]);
+    expect(rows()).toMatchObject([{ cae: '76463926585399', estado: 'emitido' }]);
+  });
+
+  it('un lote de "Cargar un archivo": los dos elegidos, cada uno recién al mandarlo', async () => {
+    const { sendings } = await sendingsOf(BATCH);
+
+    expect(sendings.map((saved) => saved.length)).toEqual([1, 2]);
+    expect(sendings.map((saved) => saved.at(-1)?.estado)).toEqual(['enviando', 'enviando']);
+    expect(rows().map(({ lote_orden: orden }) => orden)).toEqual([1, 2]);
+    expect(new Set(rows().map(({ lote_id: id }) => id)).size).toBe(1);
+  });
+});
