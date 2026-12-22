@@ -12,9 +12,10 @@ import { exportRow, readExport, readWsfe, type Row, wsfeRow } from './voucher-ma
 
 /**
  * Lo que contesta ARCA cuando se consulta el número después de un corte. `propio`, `otro` y `dudoso` son lo que tiene en
- * ese número: lo mismo que se mandó, otro total u otra fecha. `corte` falla y `cuelga` no contesta nunca.
+ * ese número: lo mismo que se mandó, otro total u otra fecha. `ilegible` está, pero no se puede leer. `corte` falla y
+ * `cuelga` no contesta nunca.
  */
-export type Look = 'corte' | 'cuelga' | 'dudoso' | 'libre' | 'otro' | 'propio' | 'sin CAE' | Row;
+export type Look = 'corte' | 'cuelga' | 'dudoso' | 'ilegible' | 'libre' | 'otro' | 'propio' | 'sin CAE' | Row;
 
 /** Dónde se consultó. */
 export interface LookedVoucher {
@@ -37,7 +38,7 @@ export const isTaken = (looks: readonly Look[] = []) =>
 /** Contesta las consultas del número; `read` lee, con el gateway de verdad, la fila de ARCA con esos cambios. */
 function lookUp<T>(
   { looks = [], onLook }: LookOptions,
-  changes: Readonly<Record<'dudoso' | 'otro' | 'propio' | 'sin CAE', Row>>,
+  changes: Readonly<Record<'dudoso' | 'ilegible' | 'otro' | 'propio' | 'sin CAE', Row>>,
   read: (changed: Row) => Promise<T>,
 ) {
   let position = 0;
@@ -68,7 +69,13 @@ export function wsfeLookup(
 ): VoucherHistoryGateway['getVoucher'] {
   const look = lookUp(
     options,
-    { dudoso: { CbteFch: '20261117' }, otro: { ImpTotal: 99_999 }, propio: {}, 'sin CAE': { CodAutorizacion: '' } },
+    {
+      dudoso: { CbteFch: '20261117' },
+      ilegible: { CbteFch: 'x' },
+      otro: { ImpTotal: 99_999 },
+      propio: {},
+      'sin CAE': { CodAutorizacion: '' },
+    },
     (changed) => readWsfe(sent(), { ...wsfeRow(sent()), ...issued(sent().CbteDesde), ...changed }),
   );
 
@@ -83,7 +90,13 @@ export function exportLookup(
 ): ExportGateway['getVoucher'] {
   const look = lookUp(
     options,
-    { dudoso: { Fecha_cbte: '20261117' }, otro: { Imp_total: 99_999 }, propio: {}, 'sin CAE': { Cae: '' } },
+    {
+      dudoso: { Fecha_cbte: '20261117' },
+      ilegible: { Moneda_Id: '' },
+      otro: { Imp_total: 99_999 },
+      propio: {},
+      'sin CAE': { Cae: '' },
+    },
     (changed) => readExport(sent(), { ...exportRow(sent()), ...issued(sent().Cbte_nro), ...changed }),
   );
 

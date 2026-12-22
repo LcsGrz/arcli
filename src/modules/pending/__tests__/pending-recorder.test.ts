@@ -42,6 +42,35 @@ describe('createPendingRecorder', () => {
     expect(onSaving.mock.calls).toEqual([[true], [false]]);
   });
 
+  describe('confirmado al consultar su número', () => {
+    const confirmed = { cae: '75123456789012', hallazgo: { cae: '75123456789012' }, numero: 41 };
+    const never = new Promise(() => undefined);
+
+    it('ya estaba emitido con otro CAE: es nuestro igual, y lo informa para avisar', async () => {
+      const other = newPending(emissionPending(), 'otro', clock.now());
+      const store = storeAnswering(async () => ({ kind: 'issued-with-other-cae', pending: other }));
+      const sending = createPendingRecorder(store, { clock }).track();
+
+      await sending.save(emissionPending);
+
+      expect(await sending.confirmed(confirmed, never)).toBeUndefined();
+      expect(await sending.answered(issued)).toEqual({ closing: 'other-cae' });
+      expect(store.record).toHaveBeenCalledTimes(1);
+    });
+
+    it('si se deja de esperar la base, es nuestro igual y vuelve como interrumpido', async () => {
+      const onSaving = vi.fn();
+      const store = storeAnswering(() => new Promise(() => undefined));
+      const sending = createPendingRecorder(store, { clock, onSaving }).track();
+
+      await sending.save(emissionPending);
+
+      expect(await sending.confirmed(confirmed, Promise.resolve())).toBeUndefined();
+      expect(await sending.answered(issued)).toEqual({ closing: 'interrupted' });
+      expect(onSaving.mock.calls).toEqual([[true], [false]]);
+    });
+  });
+
   it('leer la respuesta de ARCA nunca lanza: el que la lee mal queda sin cerrar', async () => {
     const store = memoryPendingStore(clock);
     const sending = createPendingRecorder(store, { clock }).track();

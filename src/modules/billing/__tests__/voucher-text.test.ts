@@ -50,4 +50,14 @@ describe('formatVoucherText', () => {
     expect(text).not.toContain(WARNING);
     expect(text).not.toContain(PREVIEW);
   });
+
+  it('con la vista previa ya mostrada, el aviso que recién se supo al emitir sale igual, una vez', () => {
+    const text = formatVoucherText(
+      { ...PARTS, warnings: [WARNING, 'Lo confirmamos'], warningsOnEmission: ['Lo confirmamos'] },
+      { previewShown: true },
+    );
+
+    expect(text.split('Lo confirmamos')).toHaveLength(2);
+    expect(text).not.toContain(WARNING);
+  });
 });

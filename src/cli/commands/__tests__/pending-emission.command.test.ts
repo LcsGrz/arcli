@@ -332,6 +332,18 @@ describe('si la cola falla, la emisión sale igual y se avisa', () => {
     return { added: result.avisos.filter((notice) => !working.avisos.includes(notice)), stderr: plain(failed.stderr) };
   }
 
+  it.each([
+    ['fc', (options: RunOptions) => runBilling([...FC, '--bruto', '--emitir'], options)],
+    ['fe', (options: RunOptions) => runExport([...FE, '--bruto', '--emitir'], options)],
+  ] as const)('%s con `--bruto`: no dice que no se emitió', async (_name, run) => {
+    const { stdout } = await run({ arca: ['incierta'], json: true, looks: ['propio'] });
+
+    expect(JSON.parse(stdout)).toMatchObject({
+      cae: CAE,
+      respuesta: { mensaje: expect.stringMatching(/consultar el número/) as string },
+    });
+  });
+
   describe.each(EMISSIONS)('%s', (_name, run) => {
     it.each(['disk-full', 'locked', 'read-only'] as const)(
       'no se pudo guardar antes de mandar (%s): un aviso en `avisos`',
@@ -560,6 +572,14 @@ describe('ARCA no contestó claro: se consulta el número antes de mostrar nada'
       expect(result.stdout).toBe('');
       expect(result.sent).toHaveLength(1);
       expect(afterSending(result)).toEqual([LOOK, 'error: EMISSION_UNCERTAIN', 'fin: exit 1']);
+    });
+
+    it('en texto, el error no muestra el id de la fila', async () => {
+      const { stderr } = await run({ arca: ['incierta'], looks: ['otro'] });
+
+      expect(plain(stderr)).toMatch(/otro comprobante/i);
+      expect(plain(stderr)).not.toContain(rows()[0]?.id);
+      expect(plain(stderr)).not.toMatch(/pendiente/i);
     });
 
     it('número libre: vuelve a mirar y, si sigue libre, no se sabe', async () => {

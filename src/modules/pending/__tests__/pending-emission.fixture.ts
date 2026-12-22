@@ -177,7 +177,15 @@ export async function emitInvoices(options: BatchOptions) {
 }
 
 /** Una Factura E: número 42, solicitud 8. */
-async function emitExportInvoice({ answers = [], clock, looks, onLook, onReceived, ...rest }: EmitOptions) {
+export async function emitExportInvoice({
+  answers = [],
+  clientName = 'ACME LLC',
+  clock,
+  looks,
+  onLook,
+  onReceived,
+  ...rest
+}: EmitOptions & { readonly clientName?: string }) {
   const [answer = 'A'] = answers;
   const runtime = {
     config: arcliConfigSchema.parse({ cuit: String(CUIT), puntoVentaPorDefecto: 3 }),
@@ -187,7 +195,7 @@ async function emitExportInvoice({ answers = [], clock, looks, onLook, onReceive
   const input = {
     amount: 1500,
     clientAddress: '123 Main St',
-    clientName: 'ACME LLC',
+    clientName,
     currencyCode: 'PES',
     destinationCountry: '212',
     emit: true,

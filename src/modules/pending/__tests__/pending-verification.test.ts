@@ -1,13 +1,24 @@
 import { setImmediate } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { arcaRewrite } from '../../../lib/text/arca-rewrite';
 import { observedPendingStore } from '../../../testing/pending-stores';
 import { fakeVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { EmissionUncertainError } from '../../billing/billing.errors';
 import { LocalDataError } from '../../local-data/local-data-error';
+import type { VoucherRecord } from '../../vouchers/voucher-record-store';
 
 import type { Look, LookedVoucher } from './number-lookup.fixture';
-import { caeOf, emitInvoices, type EmitOptions, FAMILIES, SECOND, START, states } from './pending-emission.fixture';
+import {
+  caeOf,
+  emitExportInvoice,
+  emitInvoices,
+  type EmitOptions,
+  FAMILIES,
+  SECOND,
+  START,
+  states,
+} from './pending-emission.fixture';
 
 /**
  * Se mandó y ARCA no contestó claro: ARCLI consulta el número antes de decir nada. En las dos familias, con la cola en
@@ -200,6 +211,45 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
     expect(queried).not.toEqual([]);
     expect(errorOf(outcome)).toMatchObject({ code: 'EMISSION_UNCERTAIN' });
     expect(await states(pending)).toEqual(['a-revisar (dudoso)']);
+  });
+
+  it('si existe y no se puede leer, lo decide la persona, con su CAE', async () => {
+    const { outcome, pending, queried } = await cut(family, ['ilegible']);
+
+    expect(await pending.rows()).toMatchObject([
+      { estado: 'a-revisar', hallazgo: { cae: caeOf(42) }, motivo: 'dudoso', numero: 42 },
+    ]);
+    expect(errorOf(outcome)).toMatchObject({ code: 'EMISSION_UNCERTAIN' });
+    expect(errorOf(outcome)?.message).toMatch(/revisalo/);
+    expect(queried).toHaveLength(1);
+  });
+
+  it('confirmado, queda guardado como si ARCA hubiera contestado: de ahí sale el PDF', async () => {
+    const answered = fakeVoucherRecordStore();
+    const confirmed = fakeVoucherRecordStore();
+
+    await run(family.emit({ clock, records: answered }));
+    await cut(family, ['propio'], { records: confirmed });
+
+    const [{ documentos: expectedDocuments, ...expected }] = answered.saved as [VoucherRecord];
+    const [{ documentos, ...saved }] = confirmed.saved as [VoucherRecord];
+
+    // El vencimiento es el que informa cada respuesta falsa.
+    expect(saved).toEqual({ ...expected, caeVencimiento: '2026-11-20' });
+    expect(saved.fuente).toBe('emitido');
+    // La respuesta no llegó: solo está lo que se mandó.
+    expect(expectedDocuments?.map(({ clase }) => clase)).toEqual(['solicitud', 'respuesta']);
+    expect(documentos).toEqual(expectedDocuments?.slice(0, 1));
+  });
+
+  it.each([
+    ['corte', /^Se cortó la conexión/],
+    ['ilegible', /^ARCA no dio una respuesta clara/],
+  ] as const)('el aviso dice qué pasó al enviarlo (%s)', async (answer, start) => {
+    const { outcome } = await cut(family, ['propio'], { answers: [answer] });
+    const [result] = outcome.results as ReadonlyArray<{ readonly warnings: readonly string[] }>;
+
+    expect(result?.warnings.at(-1)).toMatch(start);
   });
 
   it('si ese CAE ya es de otro pendiente, lo decide la persona', async () => {
@@ -440,6 +490,17 @@ it('la E con otro Id de solicitud no es la nuestra: lo decide la persona', async
     { estado: 'a-revisar', hallazgo: { diferencias: ['requestId'] }, idSolicitud: 8, motivo: 'dudoso' },
   ]);
   expect(errorOf(outcome)).toMatchObject({ code: 'EMISSION_UNCERTAIN' });
+});
+
+it('la E con letras que ARCA cambia por ¿ en el nombre es la nuestra', async () => {
+  const { outcome, pending } = await cut(
+    { emit: (options) => emitExportInvoice({ ...options, clientName: 'Łódź Şirket' }) },
+    [{ Cliente: arcaRewrite('Łódź Şirket') }],
+  );
+
+  expect(arcaRewrite('Łódź Şirket')).toContain('¿');
+  expect(errorOf(outcome)).toBeUndefined();
+  expect(await states(pending)).toEqual(['emitido']);
 });
 
 describe('un lote', () => {
