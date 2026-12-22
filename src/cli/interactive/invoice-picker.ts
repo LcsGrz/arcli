@@ -10,7 +10,11 @@ import { formatExportVoucherPickerRows } from '../../modules/export/export.histo
 import type { ExportVoucherKind } from '../../modules/export/export.kinds';
 import type { ExportIssuedVoucher } from '../../modules/export/export.types';
 import type { OtherSystemInvoice } from '../../modules/interactive/note-input';
-import { validatePositiveInteger } from '../../modules/interactive/validators';
+import {
+  validateAssociatedVoucher,
+  validateSearchedVoucher,
+  type VoucherNumberValidators,
+} from '../../modules/interactive/validators';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { describeLocalLookup } from '../../modules/local-data/local-save.presenter';
 import {
@@ -85,6 +89,8 @@ interface MissingVoucher<M> {
  * filas. `M` es lo que se devuelve si un comprobante que no existe igual sirve.
  */
 interface VoucherSource<T extends { readonly number: number; readonly unreadable?: undefined }, M = never> {
+  /** Lo que se acepta escrito a mano. Sin esto, cualquier entero positivo (`validateSearchedVoucher`). */
+  readonly validate?: VoucherNumberValidators;
   /** El tipo con su gateway, para `voucher-lookup`. */
   readonly lookup: VoucherLookupSource;
   getLastNumber(pointOfSale: number): Promise<number>;
@@ -180,7 +186,8 @@ export function legendSeparators(legend: readonly string[]): Separator[] {
 async function askPointOfSaleAndNumber(
   salesPoints: PointOfSaleList,
   defaultPointOfSale: number,
-  previous?: { readonly number: number; readonly pointOfSale: number },
+  previous: { readonly number: number; readonly pointOfSale: number } | undefined,
+  validate: VoucherNumberValidators = validateSearchedVoucher,
 ): Promise<{ readonly number: number; readonly pointOfSale: number } | undefined> {
   let chosen = previous?.pointOfSale;
 
@@ -190,7 +197,7 @@ async function askPointOfSaleAndNumber(
       include: 'all',
       message: 'Punto de venta:',
       previous: chosen,
-      validate: validatePositiveInteger('El punto de venta'),
+      validate: validate.pointOfSale,
     });
 
     if (pointOfSale === BACK) {
@@ -201,7 +208,7 @@ async function askPointOfSaleAndNumber(
 
     const number = await askTextStep('Número:', {
       previousAnswer: previous ? String(previous.number) : undefined,
-      validate: validatePositiveInteger('El número'),
+      validate: validate.number,
     });
 
     if (number !== BACK) {
@@ -258,7 +265,7 @@ async function askVoucherByNumber<T extends { readonly number: number; readonly 
   defaultPointOfSale: number,
   previous?: { readonly number: number; readonly pointOfSale: number },
 ): Promise<Back | PickedVoucher<T> | { readonly accepted: M }> {
-  const typed = await askPointOfSaleAndNumber(lookup.salesPoints, defaultPointOfSale, previous);
+  const typed = await askPointOfSaleAndNumber(lookup.salesPoints, defaultPointOfSale, previous, source.validate);
 
   if (!typed) {
     return BACK;
@@ -372,6 +379,7 @@ export async function pickNoteInvoice(
 
   return pickVoucher(session, options, {
     ...invoiceSource(session, voucherKind),
+    validate: validateAssociatedVoucher,
     describeMissing: async (pointOfSale: number, number: number, queryError?: VoucherQueryError) => {
       if (queryError?.exists) {
         return {

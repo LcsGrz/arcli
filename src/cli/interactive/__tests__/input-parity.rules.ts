@@ -59,6 +59,7 @@ const MORE_THAN_ZERO = 'tiene que ser mayor a 0.';
 const AMOUNT_FORMAT = 'usá punto para miles y coma para decimales, por ejemplo 15000, 15.000 o 1.500,50.';
 const DECIMAL_COMMA = 'usá coma para los decimales.';
 const NO_SPACES = 'no puede tener espacios entre los números.';
+const AMOUNT_LIMIT = 'supera el máximo de ARCA: hasta 13 enteros (9.999.999.999.999,99).';
 const POSITIVE_INTEGER = 'tiene que ser un número entero positivo.';
 const CUIT_LENGTH = 'debe tener 11 dígitos, con o sin guiones.';
 const CUIT_CHECK_DIGIT = 'el dígito verificador no coincide; revisá que esté bien escrito.';
@@ -112,6 +113,7 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
         json: (_typed, value) => json('fc', { ...JSON_FC, montoTotal: value }),
       },
       rows: [
+        { motivo: AMOUNT_LIMIT, value: 10_000_000_000_000 },
         { motivo: MORE_THAN_ZERO, value: 0 },
         {
           motivo: MORE_THAN_ZERO,
@@ -130,6 +132,7 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
         json: (_typed, value) => json('fb', { ...JSON_FC, importeExento: value }),
       },
       rows: [
+        { motivo: AMOUNT_LIMIT, value: 10_000_000_000_000 },
         {
           motivo: MORE_THAN_ZERO,
           value: -1,
@@ -152,6 +155,7 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
         json: (_typed, value) => json('fb', { ...JSON_FC, alicuotas: [{ monto: value, tasa: 21 }] }),
       },
       rows: [
+        { motivo: AMOUNT_LIMIT, value: 10_000_000_000_000 },
         { motivo: MORE_THAN_ZERO, value: 0 },
         {
           motivo: MORE_THAN_ZERO,
@@ -310,7 +314,7 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
         flag: (typed) => throughFlags([...FE, `--pv=${typed}`]),
         json: (_typed, value) => json('fe', { ...JSON_FE, puntoVenta: value }),
       },
-      rows: integerRows(),
+      rows: [...integerRows(), { motivo: 'de la E va de 1 a 99998: ARCA rechaza 99999 (error 1510).', value: 99_999 }],
       subject: /`--pv`|El punto de venta/,
     },
     'entero: la actividad (E)': {
@@ -343,8 +347,11 @@ export function inputRules(profile: ArcaProfileFixture): Readonly<Record<string,
         json: (_typed, value) =>
           json('ncc', { ...JSON_FC, comprobanteAsociado: { atajo: 'fc', numero: value, puntoVenta: 3 } }),
       },
-      rows: integerRows(),
-      subject: /`--ar`|`comprobanteAsociado.numero`|El número/,
+      rows: [
+        ...integerRows(),
+        { motivo: 'va de 1 a 99999999: ARCA rechaza 100000000 (error 10059).', value: 100_000_000 },
+      ],
+      subject: /`--ar`|`comprobanteAsociado.numero`|El número(?: del comprobante asociado)?/,
     },
     'CUIT del receptor': {
       entries: {

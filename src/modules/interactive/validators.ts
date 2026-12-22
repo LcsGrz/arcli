@@ -16,18 +16,25 @@ import { isPositiveInteger, parseStrictInteger, POSITIVE_INTEGER_REASON } from '
 import { findRuleFailure } from '../../lib/rules/rules';
 import { CURRENCY_CODE_REASON } from '../../lib/text/currency-code';
 import { BILLING_DATE_WINDOW_RULE } from '../billing/billing.rules';
-import type { BillingConcept } from '../billing/billing.schemas';
+import {
+  amountLimitProblem,
+  associatedNumberLimitProblem,
+  associatedPointOfSaleLimitProblem,
+  type BillingConcept,
+  pointOfSaleLimitProblem,
+} from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { assertExportVoucherDate } from '../export/export.dates';
 import { exportItemPriceProblem, unsupportedUnitProblem } from '../export/export.items';
+import { exportPointOfSaleLimitProblem } from '../export/export.numbering';
 import type { ExportType } from '../export/export.types';
 
-/** Un monto como en los flags; `label` nombra el dato en el error. */
+/** Un monto como en los flags, hasta los 13 enteros que acepta ARCA; `label` nombra el dato en el error. */
 export function amountValidator(label: string): (value: string) => string | true {
   return (value) => {
     const result = parseArgentineAmount(value);
 
-    return result.ok ? true : describeInvalidInput(label, result.reason);
+    return result.ok ? (amountLimitProblem(label, result.value) ?? true) : describeInvalidInput(label, result.reason);
   };
 }
 
@@ -150,12 +157,50 @@ export function validateOptionalDate(value: string, now: Date): string | true {
   return value.trim() ? validateDate(value, now) : true;
 }
 
-/** Un entero mayor a 0 (punto de venta, numero de comprobante, actividad); `label` nombra el dato en el error. */
-export function validatePositiveInteger(label: string): (value: string) => string | true {
-  return (value) => (isPositiveInteger(parseStrictInteger(value)) ? true : `${label} ${POSITIVE_INTEGER_REASON}.`);
+/**
+ * Un entero mayor a 0 (punto de venta, numero de comprobante, actividad); `label` nombra el dato en el error.
+ * `limitProblem` es el tope de ARCA, si lo tiene, con su mensaje.
+ */
+export function validatePositiveInteger(
+  label: string,
+  limitProblem: (value: number) => string | undefined = () => undefined,
+): (value: string) => string | true {
+  return (value) => {
+    const parsed = parseStrictInteger(value);
+
+    return isPositiveInteger(parsed) ? (limitProblem(parsed) ?? true) : `${label} ${POSITIVE_INTEGER_REASON}.`;
+  };
 }
 
 export const validatePointOfSale = validatePositiveInteger('El punto de venta');
+
+/** El punto de venta con el que se emite, con el tope de cada servicio: el que rechazan `--pv` y el JSON. */
+export const validateIssuingPointOfSale = {
+  wsfe: validatePositiveInteger('El punto de venta', (value) =>
+    pointOfSaleLimitProblem('El punto de venta', value, 10_004),
+  ),
+  wsfex: validatePositiveInteger('El punto de venta', (value) =>
+    exportPointOfSaleLimitProblem('El punto de venta', value),
+  ),
+} as const;
+
+/** Punto de venta y numero de un comprobante escritos a mano. */
+export interface VoucherNumberValidators {
+  readonly number: (value: string) => string | true;
+  readonly pointOfSale: (value: string) => string | true;
+}
+
+/** Los de un comprobante que se busca: sin tope, como en las consultas. */
+export const validateSearchedVoucher: VoucherNumberValidators = {
+  number: validatePositiveInteger('El número'),
+  pointOfSale: validatePointOfSale,
+};
+
+/** Los del asociado de una nota A, B, C o FCE, con los topes de `--apv` y `--ar`. */
+export const validateAssociatedVoucher: VoucherNumberValidators = {
+  number: validatePositiveInteger('El número', associatedNumberLimitProblem),
+  pointOfSale: validatePositiveInteger('El punto de venta', associatedPointOfSaleLimitProblem),
+};
 
 /** Monto opcional: vacio es "no", si no tiene que ser un monto valido. */
 export function optionalAmountValidator(label: string): (value: string) => string | true {

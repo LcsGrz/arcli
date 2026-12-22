@@ -8,11 +8,17 @@ import { MAX_EXPORT_POINT_OF_SALE } from './export.types';
 type ExportConfig = Pick<ArcliConfig, 'puntoVentaPorDefecto'>;
 
 /** 1510 (WSFEX v3.1.0): el punto de venta de la E va de 1 a 99.998. */
+export function exportPointOfSaleLimitProblem(label: string, pointOfSale: number): string | undefined {
+  return pointOfSale > MAX_EXPORT_POINT_OF_SALE
+    ? `${label} de la E va de 1 a ${MAX_EXPORT_POINT_OF_SALE}: ARCA rechaza ${pointOfSale} (error 1510).`
+    : undefined;
+}
+
 export function assertExportPointOfSaleRange(pointOfSale: number, label: string): void {
-  if (pointOfSale > MAX_EXPORT_POINT_OF_SALE) {
-    throw new InputValidationError(
-      `${label} de la E va de 1 a ${MAX_EXPORT_POINT_OF_SALE}: ARCA rechaza ${pointOfSale} (error 1510).`,
-    );
+  const problem = exportPointOfSaleLimitProblem(label, pointOfSale);
+
+  if (problem) {
+    throw new InputValidationError(problem);
   }
 }
 

@@ -141,6 +141,30 @@ const SAME_ACCEPTANCE: readonly AcceptanceRow[] = [
     rule: 'cotización (E)',
     value: 1,
   },
+  {
+    dato: 'un total de más de 13 enteros',
+    hoy: { asistente: REJECTS, flag: REJECTS, json: REJECTS },
+    rule: 'monto: el total (A, B, C)',
+    value: 10_000_000_000_000,
+  },
+  {
+    dato: 'una alícuota con un monto de más de 13 enteros',
+    hoy: { asistente: REJECTS, flag: REJECTS, json: REJECTS },
+    rule: 'monto: el de cada alícuota (A, B)',
+    value: 10_000_000_000_000,
+  },
+  {
+    dato: 'un punto de venta de la E mayor a 99998',
+    hoy: { asistente: REJECTS, flag: REJECTS, json: REJECTS },
+    rule: 'entero: el punto de venta (E)',
+    value: 99_999,
+  },
+  {
+    dato: 'un número de comprobante asociado de más de 8 dígitos',
+    hoy: { asistente: REJECTS, flag: REJECTS, json: REJECTS },
+    rule: 'entero: el número del comprobante asociado',
+    value: 100_000_000,
+  },
 ];
 
 describe('un valor vale o no vale en todas las entradas', () => {
@@ -152,34 +176,10 @@ describe('un valor vale o no vale en todas las entradas', () => {
 /** Un valor que una entrada acepta y otra no. Cuál tiene razón lo decide quien mantiene el proyecto, no el test. */
 const DIFFERENT_ACCEPTANCE: readonly AcceptanceRow[] = [
   {
-    dato: 'un total de más de 13 enteros',
-    hoy: { asistente: ACCEPTS, flag: REJECTS, json: REJECTS },
-    rule: 'monto: el total (A, B, C)',
-    value: 10_000_000_000_000,
-  },
-  {
-    dato: 'una alícuota con un monto de más de 13 enteros',
-    hoy: { asistente: ACCEPTS, flag: REJECTS, json: REJECTS },
-    rule: 'monto: el de cada alícuota (A, B)',
-    value: 10_000_000_000_000,
-  },
-  {
     dato: 'un punto de venta mayor a 99998',
-    hoy: { asistente: ACCEPTS, config: ACCEPTS, flag: REJECTS, json: REJECTS },
+    hoy: { asistente: REJECTS, config: ACCEPTS, flag: REJECTS, json: REJECTS },
     rule: 'entero: el punto de venta (A, B, C)',
     value: 99_999,
-  },
-  {
-    dato: 'un punto de venta de la E mayor a 99998',
-    hoy: { asistente: ACCEPTS, flag: REJECTS, json: REJECTS },
-    rule: 'entero: el punto de venta (E)',
-    value: 99_999,
-  },
-  {
-    dato: 'un número de comprobante asociado de más de 8 dígitos',
-    hoy: { asistente: ACCEPTS, flag: REJECTS, json: REJECTS },
-    rule: 'entero: el número del comprobante asociado',
-    value: 100_000_000,
   },
   ...['30-111-222', '30 111 222', '030111222'].map((value): AcceptanceRow => ({
     dato: `el DNI ${value}`,

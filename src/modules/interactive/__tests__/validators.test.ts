@@ -4,6 +4,7 @@ import { getVoucherKindByShortcut } from '../../billing/voucher-kind-map';
 import {
   optionalAmountValidator,
   validateAmount,
+  validateAssociatedVoucher,
   validateBillingDate,
   validateCbu,
   validateCuil,
@@ -15,6 +16,7 @@ import {
   validateExportItemPrice,
   validateExportUnitCode,
   validateExportVoucherDate,
+  validateIssuingPointOfSale,
   validateOptionalCbuAlias,
   validateOptionalDate,
   validatePointOfSale,
@@ -45,6 +47,16 @@ describe('validatePositiveInteger', () => {
   it('el punto de venta usa la misma regla', () => {
     expect(validatePointOfSale('0')).toBe('El punto de venta tiene que ser un número entero positivo.');
     expect(validatePointOfSale('4')).toBe(true);
+    // El de una consulta no tiene tope; el que emite y el del asociado, el de ARCA.
+    expect(validatePointOfSale('99999')).toBe(true);
+    expect(validateIssuingPointOfSale.wsfe('99998')).toBe(true);
+    expect(validateIssuingPointOfSale.wsfe('99999')).toBe(
+      'El punto de venta va de 1 a 99998: ARCA rechaza 99999 (error 10004).',
+    );
+    expect(validateAssociatedVoucher.pointOfSale('99999')).toBe(
+      'El punto de venta del comprobante asociado va de 1 a 99998: ARCA rechaza 99999 (error 10058).',
+    );
+    expect(validateAssociatedVoucher.number('99999999')).toBe(true);
   });
 });
 

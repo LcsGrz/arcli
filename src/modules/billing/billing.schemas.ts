@@ -146,6 +146,18 @@ export function pointOfSaleLimitProblem(label: string, value: number, code: numb
     : undefined;
 }
 
+/** El punto de venta del asociado de una nota, igual en la entrada y en la pregunta del asistente. */
+export function associatedPointOfSaleLimitProblem(value: number): string | undefined {
+  return pointOfSaleLimitProblem('El punto de venta del comprobante asociado', value, 10_058);
+}
+
+/** El numero del asociado de una nota, igual en la entrada y en la pregunta del asistente. */
+export function associatedNumberLimitProblem(value: number): string | undefined {
+  return value > MAX_WSFE_VOUCHER_NUMBER
+    ? `El número del comprobante asociado va de 1 a ${MAX_WSFE_VOUCHER_NUMBER}: ARCA rechaza ${value} (error 10059).`
+    : undefined;
+}
+
 /** Un entero mayor a 0. `limitProblem` es el tope de ARCA, con su mensaje: va antes, asi un numero enorme dice el tope. */
 function positiveIntegerSchema(limitProblem: (value: number) => string | undefined = () => undefined) {
   return z.number().superRefine((value, context) => {
@@ -185,14 +197,8 @@ const billingAssociatedVoucherSchema = z
       })
       .optional(),
     fecha: z.string().trim().optional(),
-    numero: positiveIntegerSchema((value) =>
-      value > MAX_WSFE_VOUCHER_NUMBER
-        ? `El número del comprobante asociado va de 1 a ${MAX_WSFE_VOUCHER_NUMBER}: ARCA rechaza ${value} (error 10059).`
-        : undefined,
-    ).optional(),
-    puntoVenta: positiveIntegerSchema((value) =>
-      pointOfSaleLimitProblem('El punto de venta del comprobante asociado', value, 10058),
-    ).optional(),
+    numero: positiveIntegerSchema(associatedNumberLimitProblem).optional(),
+    puntoVenta: positiveIntegerSchema(associatedPointOfSaleLimitProblem).optional(),
     shortcut: z.string().trim().min(1).optional(),
     tipo: positiveIntegerSchema().optional(),
   })
