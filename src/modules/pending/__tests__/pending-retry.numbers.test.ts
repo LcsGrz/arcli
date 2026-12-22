@@ -28,6 +28,7 @@ import {
   sellElsewhere,
   SERVICES,
   stateOf,
+  TODAY,
   unconfirmed,
   unsent,
   useRetries,
@@ -142,6 +143,50 @@ describe.each(SERVICES)('$name: otro programa sigue tomando los números', (sale
 
     expect(outcomeOf(await retryOne(pending))).toBe('emitido');
     await expectIssuedOnce(pending, NEXT + 3);
+  });
+});
+
+describe.each(SERVICES)('$name: otro programa tomó el número justo antes', (sale) => {
+  /** Lo toma cuando llega el nuestro, con esos cambios; `then`, después de tomarlo. */
+  const takeOnce = ({ solicitud }: StoredPending, changes: object, then: () => void = () => undefined) => {
+    const first = arca().count(EMISSIONS[sale.servicio]) + 1;
+
+    arca().respond((operation, call) => {
+      if (operation === EMISSIONS[sale.servicio] && call === first) {
+        sellElsewhere(solicitud!, { ...OTHER_SALE, ...changes });
+        then();
+      }
+
+      return undefined;
+    });
+  };
+
+  it('con una fecha posterior: no se manda con la suya, y dice desde cuál', async () => {
+    const pending = await unconfirmed(sale);
+
+    nextDay();
+    takeOnce(pending, { CbteFch: '20261118', Fecha_cbte: '20261118' });
+
+    expect(await retryOne(pending)).toMatchObject({ accepted: { from: TODAY }, kind: 'sin-emitir', reason: 'fecha' });
+    expect(stateOf(pending)).toEqual(['sin-enviar', null]);
+    expect(ledger().received).toHaveLength(1);
+  });
+
+  it('y se cortó con Ctrl+C: no se manda otra ni se le consulta nada más a ARCA', async () => {
+    const pending = await unconfirmed(sale);
+    const lastNumbers = () => arca().count('FECompUltimoAutorizado') + arca().count('FEXGetLast_CMP');
+    let asked = 0;
+    let isStopped = false;
+
+    nextDay();
+    takeOnce(pending, {}, () => {
+      asked = lastNumbers();
+      isStopped = true;
+    });
+
+    expect(outcomeOf(await retryOne(pending, { shouldStop: () => isStopped }))).toBe('sin-emitir: cancelado');
+    expect(lastNumbers()).toBe(asked);
+    expect(ledger().received).toHaveLength(1);
   });
 });
 
