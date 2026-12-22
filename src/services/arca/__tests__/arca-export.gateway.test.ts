@@ -143,7 +143,7 @@ describe('ArcaExportGateway.getVoucher', () => {
     await expect(gateway.getVoucher({ arcaType: 20, number: 1, pointOfSale: 4 })).resolves.toEqual({
       activities: [620100],
       arcaType: 20,
-      associatedVoucher: { arcaType: 19, number: 1, pointOfSale: 4 },
+      associatedVoucher: { arcaType: 19, cuit: 20409509763, number: 1, pointOfSale: 4 },
       cae: '76453017205088',
       caeExpiration: '20261109',
       clientAddress: '123 Main St, Miami, FL',
@@ -179,6 +179,25 @@ describe('ArcaExportGateway.getVoucher', () => {
     const voucher = await createGateway({ getCmp }).getVoucher({ arcaType: 20, number: 1, pointOfSale: 4 });
 
     expect(voucher?.requestId).toBe(requestId);
+  });
+
+  it.each([
+    [
+      { Fecha_pago: '20261130', Obs: ' Pedido 7 ', Obs_comerciales: 'Sin devolución' },
+      { commercialObservations: 'Sin devolución', observations: 'Pedido 7', paymentDate: '20261130' },
+    ],
+    [
+      { Fecha_pago: '', Obs: '', Obs_comerciales: '' },
+      { commercialObservations: undefined, observations: undefined, paymentDate: undefined },
+    ],
+  ])('lee la fecha de pago y las observaciones: %j', async (fields, expected) => {
+    const getCmp = vi.fn(async () => ({
+      FEXGetCMPResult: { ...EMPTY_RESULT, FEXResultGet: { ...DEBIT_NOTE, ...fields } },
+    }));
+
+    await expect(
+      createGateway({ getCmp }).getVoucher({ arcaType: 20, number: 1, pointOfSale: 4 }),
+    ).resolves.toMatchObject(expected);
   });
 
   it('mapea los ítems y CanMisMonExt de una factura, para repetirla', async () => {

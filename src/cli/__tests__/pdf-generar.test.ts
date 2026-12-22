@@ -67,8 +67,6 @@ const PDF_DATA = {
   domicilio: ['--receptor-domicilio', 'Calle Falsa 123'],
   nombre: ['--receptor-nombre', 'Cliente de Prueba SA'],
 } as const;
-/** La E todavía no: el error dice que es de exportación. */
-const EXPORT_NOT_YET = /exportación/i;
 
 const ALL_PDF_DATA = [...PDF_DATA.descripcion, ...PDF_DATA.domicilio, ...PDF_DATA.nombre];
 const SALE_CONDITION = PDF_DATA.condicionVenta;
@@ -646,9 +644,9 @@ describe('pdf generar: testing y producción no se mezclan', () => {
 
 describe('pdf generar: errores de entrada, sin llamar a ARCA', () => {
   it.each<[string, readonly string[], RegExp]>([
-    ['fe todavía no', ['fe', '42'], EXPORT_NOT_YET],
-    ['nce todavía no', ['nce', '42'], EXPORT_NOT_YET],
-    ['nde todavía no', ['nde', '42'], EXPORT_NOT_YET],
+    // La E lleva forma de pago, que ya va en el comprobante.
+    ['una condición de venta en la E', ['fe', '42', '--cv', 'contado'], /--condicion-venta.*forma de pago/],
+    ['el nombre de la E de más de 200 (1651)', ['fe', '42', '--receptor-nombre', 'x'.repeat(201)], /200.*1651/],
     // Los mismos textos que `consultar`.
     ['un tipo que no existe', ['zz', '42'], /El tipo "zz" no es válido/],
     ['un número que no es', ['fa', '0'], /El número "0" no es válido/],
@@ -773,5 +771,328 @@ describe('pdf generar: la base de esta computadora falla', () => {
       expect(result.error?.sugerencia).toContain('arcli config establecer emisor');
       expect(result.error?.sugerencia).toContain('No se pudo leer lo guardado en esta computadora');
     });
+  });
+});
+
+/** Un cliente con letras que no son Latin-1: WSFEX las devuelve como `¿`. */
+const FOREIGN = ['--receptor-nombre', 'Łódź O’Neill', '--receptor-domicilio', 'Ulica Świętej 1'];
+const PLAIN_FOREIGN = ['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St'];
+const EXPORT_BASE = ['--pais-destino', '212', '--cm', '1450,25'];
+const EXPORT_ITEMS = ['--item', 'S-1|Consultoría|2,5|600|unidades', '--item', '|Café molido|1|100|kilogramos'];
+const FE = [...PLAIN_FOREIGN, ...EXPORT_BASE, ...EXPORT_ITEMS];
+const exportNoteOn = ['--ac', 'fe', '--apv', '3', '--ar', '42', '--item', 'Ajuste|1|100'];
+
+/** Las consultas a WSFEX, sin contar la emisión. */
+const wsfexTables = () => [sdk.wsfex.getParamDstPais, sdk.wsfex.getParamMon, sdk.wsfex.getParamUMed];
+
+describe('pdf generar: la E y sus notas', () => {
+  beforeEach(() => {
+    sdk.wsfex.getLastCmp.mockResolvedValue({
+      FEXGetLast_CMPResult: { FEXErr: { ErrCode: 0, ErrMsg: 'OK' }, FEXResult_LastCMP: { Cbte_nro: 41 } },
+    });
+    sdk.wsfex.getParamUMed.mockResolvedValue({
+      FEXGetPARAM_UMedResult: {
+        FEXErr: { ErrCode: 0, ErrMsg: 'OK' },
+        FEXResultGet: {
+          ClsFEXResponse_UMed: [
+            { Umed_Ds: 'kilogramos', Umed_Id: 1 },
+            { Umed_Ds: 'unidades', Umed_Id: 7 },
+          ],
+        },
+      },
+    });
+  });
+
+  const EXPORT_FAMILIES: ReadonlyArray<Family & { readonly name: string }> = [
+    {
+      args: [...FE, '--observaciones', 'Pedido 7', '--obs-comerciales', 'Sin devolución', '--fecha-pago', '31/12/2099'],
+      name: 'fe de servicios, con observaciones y fecha de pago',
+      shortcut: 'fe',
+    },
+    {
+      args: [
+        ...FE,
+        ...['--tipo-expo', '1', '--incoterm', 'FOB', '--permiso-existente', '--permiso', '26001EC01000001A'],
+        ...['--id-impositivo', '12-3456789', '--forma-pago', 'Carta de crédito', '--actividad', '620100'],
+      ],
+      name: 'fe de bienes, con permiso, incoterm y forma de pago',
+      shortcut: 'fe',
+    },
+    { args: exportNoteOn, invoice: ['fe', FE], name: 'nce', shortcut: 'nce' },
+    { args: exportNoteOn, invoice: ['fe', FE], name: 'nde', shortcut: 'nde' },
+  ];
+
+  describe.each(EXPORT_FAMILIES)('$name: el mismo contenido que al emitir', ({ args, invoice, shortcut }) => {
+    async function emitFamily(...extra: readonly string[]): Promise<DrawnPdf> {
+      if (invoice) {
+        await emit(invoice[0], [...invoice[1], ...extra]);
+      }
+
+      return emit(shortcut, [...args, ...extra]);
+    }
+
+    it('guardado en esta computadora: sin una sola llamada a ARCA', async () => {
+      const original = await emitFamily();
+      const before = arcaCalls();
+      const again = await regenerate(shortcut, '42');
+
+      expect(arcaCalls(), 'no le pide nada a ARCA').toBe(before);
+      expect(again.json).toMatchObject({ atajo: shortcut, avisos: [], numero: 42, origen: 'local' });
+      expect(again.data).toEqual(original.data);
+      expect(again.options).toEqual(original.options);
+    });
+
+    it('desde otra computadora: sale de ARCA, se guarda y el próximo ya no la consulta', async () => {
+      const original = await emitFamily();
+
+      otherComputer();
+
+      const fromArca = await regenerate(shortcut, '42');
+
+      expect(fromArca.json).toMatchObject({ avisos: [], origen: 'arca' });
+      expect(fromArca.data).toEqual(original.data);
+
+      const before = arcaCalls();
+      const saved = await regenerate(shortcut, '42');
+
+      expect(arcaCalls()).toBe(before);
+      expect(saved.json).toMatchObject({ avisos: [], origen: 'local' });
+      expect(saved.data).toEqual(original.data);
+    });
+
+    it('en testing, que siempre consulta a ARCA', async () => {
+      const original = await emitFamily('--testing');
+      const again = await regenerate(shortcut, '42', '--testing');
+
+      expect(again.json).toMatchObject({ avisos: [], entorno: 'testing', origen: 'arca' });
+      expect(again.data).toEqual(original.data);
+      expect(again.options).toEqual(original.options);
+    });
+  });
+
+  it('en pesos y sin CUIT del país, desde ARCA: el cliente va con su ID impositivo', async () => {
+    sdk.wsfex.getParamMon.mockResolvedValue({
+      FEXGetPARAM_MONResult: {
+        FEXErr: { ErrCode: 0, ErrMsg: 'OK' },
+        FEXResultGet: { ClsFEXResponse_Mon: [{ Mon_Ds: 'Pesos Argentinos', Mon_Id: 'PES' }] },
+      },
+    });
+    sdk.wsfex.getParamDstCuit.mockResolvedValue({
+      FEXGetPARAM_DST_CUITResult: { FEXErr: { ErrCode: 0, ErrMsg: 'OK' }, FEXResultGet: {} },
+    });
+
+    const original = await emit('fe', [
+      ...PLAIN_FOREIGN,
+      ...['--pais-destino', '212', '--moneda', 'PES', '--id-impositivo', '12-3456789', '--item', 'Consultoría|1|100'],
+    ]);
+
+    otherComputer();
+
+    const { data, json } = await regenerate('fe', '42');
+
+    expect(json.avisos).toEqual([]);
+    expect(data).toEqual(original.data);
+    expect(data.receptor.documentoNro).toBe('12-3456789');
+  });
+
+  describe('las letras que ARCA cambia por ¿', () => {
+    const ITEM = ['--item', 'Usługa|1|100'];
+    const LODZ = [...FOREIGN, ...EXPORT_BASE, ...ITEM];
+
+    it.each(['--arca', '--testing'])('con %s vale lo guardado al emitir, también la segunda vez', async (flag) => {
+      const original = await emit('fe', [...LODZ, ...(flag === '--testing' ? [flag] : [])]);
+
+      for (const time of ['primera', 'segunda']) {
+        const { data, json } = await regenerate('fe', '42', flag);
+
+        expect(json, time).toMatchObject({ avisos: [], origen: 'arca' });
+        expect(data).toEqual(original.data);
+      }
+    });
+
+    it('sin lo guardado, avisa cada texto con la opción para pasarlo, y con la opción ya no', async () => {
+      const original = await emit('fe', [...LODZ, '--forma-pago', 'Przelew – 30 dni']);
+
+      otherComputer();
+
+      // Traído de ARCA y ya guardado: sigue siendo el texto de ARCA.
+      for (const origen of ['arca', 'local']) {
+        const { data, json } = await regenerate('fe', '42');
+        const notices = noticesOf(json);
+
+        expect(json).toMatchObject({ origen });
+        expect(data.receptor.razonSocial).toBe('¿ód¿ O¿Neill');
+        expect(notices).toMatch(/nombre.*"¿ód¿ O¿Neill".*--receptor-nombre/);
+        expect(notices).toMatch(/domicilio.*--receptor-domicilio/);
+        expect(notices).toMatch(/descripción.*"Us¿uga".*--descripcion/);
+        expect(notices).toMatch(/forma de pago.*"Przelew ¿ 30 dni"/);
+      }
+
+      const typed = await regenerate('fe', '42', ...FOREIGN, '--descripcion', 'Usługa');
+
+      expect(typed.data).toEqual({ ...original.data, formaPago: 'Przelew ¿ 30 dni' });
+      expect(typed.json.avisos).toHaveLength(1);
+    });
+  });
+
+  it('--descripcion con más de un ítem es un error: no se sabe cuál cambia', async () => {
+    await emit('fe', FE);
+
+    const result = await generate('fe', '42', '--descripcion', 'Otra', '--json');
+
+    expect(result.error).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
+    expect(result.error?.error).toMatch(/2 ítems/);
+    expect(savedPdfs()).toHaveLength(1);
+  });
+
+  it('si ARCA no contesta las tablas, sale con los códigos, avisa y la próxima las vuelve a pedir', async () => {
+    const original = await emit('fe', FE);
+
+    otherComputer();
+
+    for (const table of wsfexTables()) {
+      table.mockRejectedValueOnce(new Error('ARCA no contesta'));
+    }
+
+    const { data, json } = await regenerate('fe', '42');
+
+    expect(data).toMatchObject({ destinoComprobante: '212', divisa: 'USD' });
+    expect(noticesOf(json)).toMatch(/país de destino.*moneda.*unidad/);
+
+    const again = await regenerate('fe', '42');
+
+    expect(again.json.avisos).toEqual([]);
+    expect(again.data).toEqual(original.data);
+  });
+
+  // Hasta la 2.8 no se guardaban los nombres de las tablas ni, de lo traído de ARCA, las observaciones y la fecha de pago.
+  it('traído de ARCA por una versión anterior: se completa una vez y queda', async () => {
+    const original = await emit('fe', [...FE, '--observaciones', 'Pedido 7', '--obs-comerciales', 'Sin devolución']);
+
+    otherComputer();
+    await openSqliteVoucherRecordStore({
+      clock: { now: () => new Date() },
+      cuit: PROFILE_CUIT,
+      dataDirectory: computer,
+      environment: 'produccion',
+      version: '2.8.1',
+    }).save({
+      cae: original.data.cae,
+      detalleCompleto: true,
+      exportacion: { formaPago: original.data.formaPago, tipoExpo: 2 },
+      fecha: '2026-11-10',
+      fuente: 'arca',
+      items: [],
+      numero: 42,
+      puntoVenta: 3,
+      servicio: 'wsfex',
+      tipo: 19,
+      totalCentavos: 160_000,
+    });
+
+    expect((await regenerate('fe', '42')).data).toEqual(original.data);
+    expect(await regenerate('fe', '42')).toMatchObject({
+      data: { observaciones: 'Sin devolución · Pedido 7' },
+      json: { origen: 'local' },
+    });
+  });
+
+  describe('emitida con la 2.8.1, que no guardaba los nombres de las tablas', () => {
+    const LODZ = [...FOREIGN, ...EXPORT_BASE, '--item', 'Usługa|1|100', '--forma-pago', 'Przelew – 30 dni'];
+    const store = (version?: string) =>
+      openSqliteVoucherRecordStore({
+        clock: { now: () => new Date() },
+        cuit: PROFILE_CUIT,
+        dataDirectory: computer,
+        environment: 'produccion',
+        ...(version ? { version } : {}),
+      } as Parameters<typeof openSqliteVoucherRecordStore>[0]);
+
+    /** Emite y deja lo guardado como lo dejaba la 2.8.1. */
+    async function emittedBefore(changes: Partial<VoucherRecord> = {}): Promise<DrawnPdf> {
+      const original = await emit('fe', LODZ);
+      const saved = await store('2.8.1').findByNumber({ numero: 42, puntoVenta: 3, tipo: 19 });
+
+      if (!saved) {
+        throw new Error('La emisión no quedó guardada.');
+      }
+
+      const { 'arcli.exportacion': names, ...extras } = saved.extras ?? {};
+
+      expect(names, 'lo que la 2.8.1 no guardaba').toBeDefined();
+      otherComputer();
+      await store('2.8.1').save({ ...saved, extras, ...changes });
+
+      return original;
+    }
+
+    it('consulta una vez, completa los nombres, conserva los textos y después sale de lo guardado', async () => {
+      const original = await emittedBefore();
+      const first = await regenerate('fe', '42');
+
+      expect(first.json).toMatchObject({ avisos: [], origen: 'arca' });
+      expect(first.data).toEqual(original.data);
+
+      const before = arcaCalls();
+      const second = await regenerate('fe', '42');
+
+      expect(arcaCalls()).toBe(before);
+      expect(second.json).toMatchObject({ avisos: [], origen: 'local' });
+      expect(second.data).toEqual(original.data);
+    });
+
+    it('con el nombre ya reemplazado por el de ARCA, avisa', async () => {
+      await emittedBefore({ receptorNombre: '¿ód¿ O¿Neill' });
+
+      for (const origen of ['arca', 'local']) {
+        const { data, json } = await regenerate('fe', '42');
+
+        expect(json).toMatchObject({ origen });
+        expect(data.receptor.razonSocial).toBe('¿ód¿ O¿Neill');
+        expect(json.avisos).toHaveLength(1);
+        expect(noticesOf(json)).toMatch(/nombre.*"¿ód¿ O¿Neill".*--receptor-nombre/);
+      }
+    });
+
+    it('si ARCA no contesta, sale con lo guardado, los códigos y el aviso; la próxima se completa', async () => {
+      const original = await emittedBefore();
+
+      sdk.wsfex.getCmp.mockRejectedValueOnce(new Error('connect ECONNREFUSED 200.1.116.1:443'));
+
+      const { data, json } = await regenerate('fe', '42');
+
+      expect(json).toMatchObject({ origen: 'local' });
+      expect(data).toMatchObject({
+        destinoComprobante: '212',
+        divisa: 'USD',
+        formaPago: 'Przelew – 30 dni',
+        receptor: { razonSocial: 'Łódź O’Neill' },
+      });
+      expect(json.avisos).toHaveLength(1);
+      expect(noticesOf(json)).toMatch(/No se pudo leer de ARCA.*país de destino.*moneda/);
+      expect((await regenerate('fe', '42')).data).toEqual(original.data);
+    });
+
+    it.each<[string, Partial<VoucherRecord>, readonly string[]]>([
+      ['con --arca', {}, ['--arca']],
+      ['sin el detalle completo', { detalleCompleto: false }, []],
+    ])('si ARCA no contesta, %s es un error', async (_name, changes, flags) => {
+      await emittedBefore(changes);
+      sdk.wsfex.getCmp.mockRejectedValueOnce(new Error('connect ECONNREFUSED 200.1.116.1:443'));
+
+      const pdfs = savedPdfs();
+      const result = await generate('fe', '42', '--json', ...flags);
+
+      expect(result.code).toBe(1);
+      expect(result.stdout).toBe('');
+      expect(savedPdfs()).toEqual(pdfs);
+    });
+  });
+
+  it('un número que ARCA no tiene: VOUCHER_NOT_FOUND', async () => {
+    const result = await generate('nce', '42', '--json');
+
+    expect(result.error).toMatchObject({ codigo: 'VOUCHER_NOT_FOUND' });
+    expect(savedPdfs()).toEqual([]);
   });
 });

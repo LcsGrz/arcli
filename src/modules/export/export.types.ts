@@ -299,6 +299,20 @@ export interface ExportIssuedPermit {
 }
 
 /**
+ * Lo que el PDF de la E imprime y `FEXGetCMP` no trae: los nombres de las tablas de ARCA y la fecha del asociado. Al
+ * emitir ya se consultaron; de uno traído de ARCA los agrega `withPrintedNames` (export.printed-names.ts).
+ */
+export interface ExportPrintedNames {
+  /** yyyymmdd. Solo en las notas. */
+  readonly associatedDate?: string;
+  readonly country?: string;
+  readonly countryCuit?: string;
+  readonly currency?: string;
+  /** Solo las de los ítems. */
+  readonly units?: Readonly<Record<number, string>>;
+}
+
+/**
  * Un comprobante E ya autorizado, como lo devuelve `FEXGetCMP`. La nota toma de aca los datos del cliente, el
  * destino y la moneda, y ARCA compara varios contra los del asociado (errores 2049 a 2053).
  */
@@ -308,7 +322,7 @@ export interface ExportIssuedVoucher {
   readonly activities: readonly number[];
   readonly arcaType: number;
   /** El comprobante que este ajusta, si es una nota: ARCA mira su tipo en la ND de servicios (error 2055). */
-  readonly associatedVoucher?: ExportVoucherQuery;
+  readonly associatedVoucher?: ExportVoucherQuery & { readonly cuit?: number };
   readonly cae?: string;
   /** yyyymmdd */
   readonly caeExpiration?: string;
@@ -316,6 +330,7 @@ export interface ExportIssuedVoucher {
   readonly clientCountryCuit?: number;
   readonly clientName: string;
   readonly clientTaxId?: string;
+  readonly commercialObservations?: string;
   readonly currencyCode: string;
   /** yyyymmdd */
   readonly date: string;
@@ -328,6 +343,9 @@ export interface ExportIssuedVoucher {
   readonly items?: readonly ExportIssuedItem[];
   readonly language?: number;
   readonly number: number;
+  readonly observations?: string;
+  /** `Fecha_pago`, yyyymmdd. Solo en la factura de servicios u otros. */
+  readonly paymentDate?: string;
   readonly paymentTerms?: string;
   /**
    * Los permisos de embarque (`Permisos.Permiso`): vacío si no tiene. Sin indicar, no se sabe (un guardado sin el
@@ -335,6 +353,8 @@ export interface ExportIssuedVoucher {
    */
   readonly permits?: readonly ExportIssuedPermit[];
   readonly pointOfSale: number;
+  /** Solo si se pidieron o quedaron guardados al emitir. */
+  readonly printedNames?: ExportPrintedNames;
   /** `Id`: el de la solicitud con que se emitió. Sin definir si ARCA no lo informa o si sale de lo guardado. */
   readonly requestId?: number;
   /** `A` aprobado, `R` rechazado. */

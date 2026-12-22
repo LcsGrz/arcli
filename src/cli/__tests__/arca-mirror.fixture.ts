@@ -37,6 +37,12 @@ export function arcaForgets(): void {
 /** Las listas que FECAESolicitar recibe como arrays y FECompConsultar devuelve envueltas. */
 const WRAPPED = { CbtesAsoc: 'CbteAsoc', Iva: 'AlicIva', Opcionales: 'Opcional', Tributos: 'Tributo' } as const;
 
+/** Los textos como los devuelve FEXGetCMP: con `¿` en cada letra que no es Latin-1 (visto en testing el 22/12/2026). */
+const asWsfexText = <T>(value: T): T =>
+  JSON.parse(JSON.stringify(value), (_key, entry: unknown) =>
+    typeof entry === 'string' ? entry.replace(/[^\p{ASCII}\u0080-\u00ff]/gu, '¿') : entry,
+  ) as T;
+
 /** ARCA, que contesta FECompConsultar y FEXGetCMP con lo mismo que recibió al emitir. Va en `beforeEach`. */
 export function mirrorArca(): void {
   const fallback = sdk.generic.call.getMockImplementation();
@@ -135,7 +141,15 @@ export function mirrorArca(): void {
     return {
       FEXGetCMPResult: {
         FEXErr: { ErrCode: 0, ErrMsg: 'OK' },
-        FEXResultGet: { ...rest, Cae: cae, Cbte_tipo: type, Fch_venc_Cae: '20261211', Resultado: 'A' },
+        // `Cuit_pais_cliente` es obligatorio en el WSDL: sin CUIT del pais viene en 0.
+        FEXResultGet: {
+          Cuit_pais_cliente: 0,
+          ...asWsfexText(rest),
+          Cae: cae,
+          Cbte_tipo: type,
+          Fch_venc_Cae: '20261211',
+          Resultado: 'A',
+        },
       },
     };
   });

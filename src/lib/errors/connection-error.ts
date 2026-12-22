@@ -4,13 +4,18 @@ import { ArcaDeadlineError } from './deadline-error';
 const CONNECTION_ERROR =
   /^(?:(?:connect|read|write|getaddrinfo) (?:EAI_AGAIN|ECONNABORTED|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|ENOTFOUND|EPIPE|ETIMEDOUT)\b|socket hang up$|timeout of \d+ms exceeded$|fetch failed$)/;
 
-/** Un error claro de conexion con ARCA, o un pedido que vencio; el login en WSAA no cuenta. */
+/** Un error claro de conexion con ARCA o con el login en WSAA, o un pedido que vencio. */
+export function isUnreachableError(error: unknown): boolean {
+  return error instanceof ArcaDeadlineError || (error instanceof Error && CONNECTION_ERROR.test(error.message));
+}
+
+/** Como `isUnreachableError`, pero el login en WSAA no cuenta. */
 export function isConnectionError(error: unknown): boolean {
   if (error instanceof ArcaDeadlineError) {
     return error.service !== 'WSAA';
   }
 
-  if (!(error instanceof Error) || !CONNECTION_ERROR.test(error.message)) {
+  if (!(error instanceof Error) || !isUnreachableError(error)) {
     return false;
   }
 

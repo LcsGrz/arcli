@@ -16,6 +16,8 @@ let script = createScript([]);
 vi.mock('../prompts', () => ({
   askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
   chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
+  // La pregunta del PDF: acá siempre es "No" (la prueba history.flow.pdf.test.ts).
+  confirm: async () => false,
   chooseStepWhileLoading: (...args: Parameters<typeof script.chooseStepWhileLoading>) =>
     script.chooseStepWhileLoading(...args),
   eraseLastAnswer: () => undefined,

@@ -52,7 +52,7 @@ import { configureSpanishHelp, createCompletionHelp } from '../help';
 /** No se ofrecen: herramientas internas. */
 const INTERNAL_COMMANDS = new Set([COMPLETE_COMMAND, 'storybook']);
 
-/** Los atajos de `ultimos` y `consultar`: A, B, C, FCE, recibos y las E (`fe`, `nde`, `nce`). `constatar` y `pdf generar` van sin la E. */
+/** Los atajos de `ultimos` y `consultar`: A, B, C, FCE, recibos y las E (`fe`, `nde`, `nce`). `constatar` va sin la E. */
 const ALL_SHORTCUTS = [...VOUCHER_SHORTCUTS, ...EXPORT_VOUCHER_KINDS.map((kind) => kind.shortcut)];
 
 const IVA_RATES = [...new Set([...Object.values(IVA_RATE_ALIASES), '5', '2.5', ...Object.keys(IVA_RATE_ALIASES)])];
@@ -159,8 +159,7 @@ function optionValues(command: Command, flag: string | undefined): CompletionVal
 /** Las letras de cada familia: `factura` y las notas tambien aceptan la E (exportacion). */
 function argumentValues(command: Command, name: string): CompletionValues | undefined {
   // `constatar` acepta la E pero no la ofrece: WSCDC en testing no la encuentra (ver `resolveType`).
-  // `pdf generar` todavía no hace los de la E (`assertIssuedPdfSupported`).
-  if (['constatar', 'generar'].includes(command.name()) && name === 'tipo') {
+  if (command.name() === 'constatar' && name === 'tipo') {
     return VOUCHER_SHORTCUTS;
   }
 
