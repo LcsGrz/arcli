@@ -61,19 +61,30 @@ export interface ReviewBatchResultOptions {
    * avisos.
    */
   readonly items: readonly BatchReviewItem[];
+  /** El resumen que quien llama escribió arriba de la vista. */
+  readonly summary: string;
 }
 
 /**
  * El resultado de un lote en la terminal, con la misma vista: un comprobante por vez, y la tira marca los que tuvieron
  * problemas. Quien llama ya escribio arriba el resumen (y el banner de testing). Enter o Esc la cierran sin dejar los
- * recuadros; Ctrl+C también: ya no hay nada que cortar.
+ * recuadros; Ctrl+C también: ya no hay nada que cortar. Si alguno fue más alto que la terminal, el resumen quedó arriba
+ * de todo lo que se recorrió: al cerrar se vuelve a escribir.
  */
 export async function reviewBatchResult(options: ReviewBatchResultOptions): Promise<void> {
+  let tall = false;
+
   try {
-    await showBatchResultPanels(options.items);
+    await showBatchResultPanels(options.items, () => {
+      tall = true;
+    });
   } catch (error) {
     if (!isPromptCancellation(error)) {
       throw error;
     }
+  }
+
+  if (tall) {
+    writeTerminalOutput(options.summary);
   }
 }

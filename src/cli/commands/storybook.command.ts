@@ -86,10 +86,9 @@ export function registerStorybookCommand(program: Command): void {
       // En una terminal, de a una escena con ←/→: todas seguidas no dejan ver el comienzo. A un archivo o un pipe, todas.
       if (!scene && !options.completo && isInteractiveTerminal()) {
         await showStorybookScenes(
-          STORYBOOK_SCENE_ORDER.map((label, position) => ({
+          STORYBOOK_SCENE_ORDER.map((name, position) => ({
             index: position + 1,
-            label,
-            panel: renderStorybookShowcase(label, CLI_VERSION, fromApp),
+            panel: renderStorybookShowcase(name, CLI_VERSION, fromApp),
           })),
         );
 
