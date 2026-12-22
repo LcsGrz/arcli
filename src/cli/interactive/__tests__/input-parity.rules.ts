@@ -73,7 +73,6 @@ const DATE_ROWS: readonly Row[] = [
     value,
   })),
   {
-    hoy: { asistente: `Fecha inválida. ${DATE_FORMAT} (días desde hoy, hasta 999).` },
     motivo: 'está demasiado lejos: `+N` y `-N` van hasta 999 días.',
     value: '+1000',
   },

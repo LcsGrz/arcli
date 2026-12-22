@@ -1,6 +1,6 @@
 import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { dateInputHint } from '../../lib/dates/date-input-text';
-import { parseDateInputAsArcaDate } from '../../lib/dates/relative-date';
+import { parseDateInputAsArcaDate, relativeDateTooFarReason } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
 import { describeInvalidCbu, parseCbu } from '../../lib/identity/cbu';
@@ -71,7 +71,8 @@ export function normalizeDocumentNumber(value: string): number {
  * Las fechas reciben `now` de quien pregunta: el núcleo no lee el reloj.
  *
  * Una fecha como en los flags: escrita a mano (`5`, `15/11`, `15/11/2026`) o relativa (`hoy`, `ayer`, `+N`, `-N`).
- * El error es uno solo, con los formatos de `dateInputHint` y sin flags: el de una palabra de mes nombra `--sd` (TUI-18).
+ * El error da los formatos de `dateInputHint`, sin flags (el de una palabra de mes nombra `--sd`, TUI-18), salvo un `+N`
+ * demasiado lejano, que dice el tope.
  */
 export function validateDate(value: string, now: Date): string | true {
   try {
@@ -80,7 +81,9 @@ export function validateDate(value: string, now: Date): string | true {
     return true;
   } catch (error) {
     if (error instanceof InputValidationError) {
-      return `Fecha inválida. ${dateInputHint()}`;
+      const tooFar = relativeDateTooFarReason(value);
+
+      return tooFar ? `La fecha ${tooFar}.` : `Fecha inválida. ${dateInputHint()}`;
     }
 
     throw error;

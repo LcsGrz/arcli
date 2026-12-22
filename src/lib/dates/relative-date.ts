@@ -20,6 +20,15 @@ function looksRelative(value: string): boolean {
   return /^[+-]/.test(value) || /^[a-zñáéíóú-]+$/.test(value);
 }
 
+/** El motivo de un `+N` o `-N` que pasa el tope, o `undefined`: igual en los flags, en `--cargar` y en el asistente. */
+export function relativeDateTooFarReason(value: string): string | undefined {
+  const days = /^[+-](\d+)$/.exec(value.trim())?.[1];
+
+  return days !== undefined && Number(days) > MAX_RELATIVE_DAYS
+    ? `está demasiado lejos: \`+N\` y \`-N\` van hasta ${MAX_RELATIVE_DAYS} días`
+    : undefined;
+}
+
 /**
  * La fecha ARCA (yyyymmdd) de una fecha relativa (`hoy`, `ayer`, `+N`, `-N`, `mes-actual`, `mes-pasado`), sin
  * distinguir mayusculas. `now` es la referencia: "hoy" es su fecha argentina. Devuelve `undefined` si el valor no es
@@ -62,13 +71,13 @@ export function parseRelativeDateAsArcaDate(value: string, role: DateInputRole, 
     throw new InputValidationError(`La fecha "${value.trim()}" no es válida. ${dateInputHint(role)}`);
   }
 
-  const days = Number(offset[2]);
+  const tooFar = relativeDateTooFarReason(normalized);
 
-  if (days > MAX_RELATIVE_DAYS) {
-    throw new InputValidationError(
-      `La fecha "${value.trim()}" está demasiado lejos: \`+N\` y \`-N\` van hasta ${MAX_RELATIVE_DAYS} días.`,
-    );
+  if (tooFar) {
+    throw new InputValidationError(`La fecha "${value.trim()}" ${tooFar}.`);
   }
+
+  const days = Number(offset[2]);
 
   return addDaysToArcaDate(today, offset[1] === '-' ? -days : days);
 }
