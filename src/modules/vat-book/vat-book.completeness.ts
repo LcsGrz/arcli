@@ -15,7 +15,6 @@ import {
   exportEdgesOf,
   exportSeriesLookups,
   gapsOf,
-  type PeriodVoucher,
   recentCommand,
   type SeriesEdge,
   type SeriesFacts,
@@ -74,8 +73,6 @@ export interface OutOfOrderSeries extends VoucherSeries {
 interface OutOfOrder {
   readonly desordenadas?: readonly OutOfOrderSeries[];
 }
-
-export type { PeriodVoucher };
 
 export type VatBookCompleteness =
   | (OutOfOrder & { readonly completo: true; readonly revisado: readonly VoucherSeries[] })

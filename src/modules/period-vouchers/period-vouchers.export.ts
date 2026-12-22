@@ -147,7 +147,7 @@ const CSV_COLUMNS: ReadonlyArray<readonly [title: string, cell: (record: StoredV
 ];
 
 /** Con BOM, para que Excel lea las tildes, y `;` entre columnas, que es lo que separa un Excel en español. */
-export function periodVouchersCsv(records: readonly StoredVoucherRecord[]): string {
+function periodVouchersCsv(records: readonly StoredVoucherRecord[]): string {
   const rows = [
     CSV_COLUMNS.map(([title]) => title),
     ...records.map((record) => CSV_COLUMNS.map(([, cell]) => cell(record))),

@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { first } from '../../../testing/indices';
 import type { LastNumber, PeriodBoundary } from '../../vouchers/voucher-record-store';
+import type { PeriodVoucher } from '../../vouchers/voucher-series';
 import {
   checkVatBookCompleteness,
   exportLookups,
-  type PeriodVoucher,
   type VatBookCompleteness,
   type VatBookCompletenessInput,
 } from '../vat-book.completeness';

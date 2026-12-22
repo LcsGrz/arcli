@@ -14,7 +14,7 @@ import { findMissingVouchers, type MissingVouchers, missingVouchersLookups } fro
  */
 
 /** Lo que se pidió; sin indicar, todos. */
-export interface PeriodVouchersFilter {
+interface PeriodVouchersFilter {
   readonly cliente?: ClientFilter;
   readonly puntoVenta?: number;
   /** El código de ARCA. */
@@ -22,7 +22,7 @@ export interface PeriodVouchersFilter {
 }
 
 /** Lo que suma una moneda, con las notas de crédito restando. */
-export interface CurrencyTotal {
+interface CurrencyTotal {
   readonly cantidad: number;
   /** El código de ARCA (`PES`); `undefined` si el comprobante se guardó sin la moneda. */
   readonly moneda?: string;

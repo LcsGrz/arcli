@@ -40,7 +40,11 @@ export interface VoucherSeries {
   readonly tipo: number;
 }
 
-/** Un comprobante vigente del período (lo que hace falta de `readPeriod`). */
+/**
+ * Un comprobante vigente del período (lo que hace falta de `readPeriod`).
+ *
+ * @internal Exportado para los tests.
+ */
 export interface PeriodVoucher extends VoucherNumber {
   readonly detalleCompleto?: boolean;
   readonly fecha: string;
