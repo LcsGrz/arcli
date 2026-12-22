@@ -130,7 +130,7 @@ export function lookUp(pending: StoredPending, sending: PendingSending, options:
     return verify<ExportIssuedVoucher>(sending, options, {
       find: () =>
         exportHistory.getVoucher({ arcaType: sent.Cbte_Tipo, number: sent.Cbte_nro, pointOfSale: sent.Punto_vta }),
-      match: (arca) => matchVoucher({ arca, sent, service: 'wsfex' }),
+      match: (arca) => matchVoucher({ arca, resent: pending.enviadoAntes ? {} : undefined, sent, service: 'wsfex' }),
       toRecord: ({ cae, voucher }) =>
         recordFromExportEmission(
           {

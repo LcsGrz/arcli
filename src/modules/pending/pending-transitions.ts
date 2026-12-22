@@ -214,7 +214,7 @@ function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>
 function afterTake(pending: StoredPending, request: PendingRequest, now: Date): NextPending {
   const state = readState(pending, now);
   const data = requestData(pending, request);
-  // Uno que pudo haber salido se reintenta igual: con otro receptor, total o `Id` serían dos ventas.
+  // Uno que pudo haber salido se reintenta igual: con otro receptor o total serían dos ventas.
   const retry =
     (state === 'sin-confirmar' || (state === 'a-revisar' && pending.motivo === 'rechazado')) &&
     pending.verificadoEl !== undefined &&

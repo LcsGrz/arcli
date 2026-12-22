@@ -78,6 +78,33 @@ it('una FCE sin enviar no va con un vencimiento anterior a hoy, aunque conserve 
   expect(rowOf(pending.id).solicitud).toMatchObject({ CbteFch: '20261117', FchVtoPago: '20261118' });
 });
 
+describe.each(['fcea', 'fceb', 'fcec'])('%s sin confirmar, reintentada otro día', (name) => {
+  it('con el vencimiento ya pasado: pasa a hoy, se muestra, y conserva el número y la fecha', async () => {
+    const pending = await unconfirmed(saleOf(name));
+
+    nextDay();
+
+    const { confirmed, results } = await retry([pending]);
+
+    expect(results.map(outcomeOf)).toEqual(['emitido']);
+    expect(confirmed).toEqual([[expect.objectContaining({ fecha: SOLD_ON, vencimiento: TODAY })]]);
+    expect(rowOf(pending.id).solicitud).toEqual({ ...pending.solicitud, FchVtoPago: '20261118' });
+    await expectIssuedOnce(pending);
+  });
+
+  it('con un vencimiento que sirve: va tal cual', async () => {
+    const pending = await unconfirmed(saleOf(name), { vencimientoPago: '20/11/2026' });
+
+    nextDay();
+
+    const { confirmed } = await retry([pending]);
+
+    expect(confirmed[0]?.[0]).not.toHaveProperty('vencimiento');
+    expect(rowOf(pending.id).solicitud).toEqual(pending.solicitud);
+    await expectIssuedOnce(pending);
+  });
+});
+
 it('uno sin enviar que cambia de fecha conserva el período de servicio, aunque no estuviera escrito', async () => {
   const pending = await unsent(saleOf('fc'));
 

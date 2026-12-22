@@ -16,6 +16,7 @@ import type { PendingStore, StoredPending } from './pending-store';
  * - `arca-no-contesta`: no se pudo consultar lo que hacía falta antes de mandarlo. No se mandó.
  * - `base-no-disponible`: no se pudo tomar en la cola (`failure`). No se mandó.
  * - `cancelado`: se contestó que no, se cortó o pasó demasiado desde que se tomó (`cause`). No se mandó.
+ * - `distinto-del-enviado`: rearmado, quedó con otro receptor o total que el que se mandó. No se mandó.
  * - `dudoso`: lo que hay en su número coincide a medias. Lo decide la persona.
  * - `entrada-invalida`: rearmado, ya no pasa los controles (`cause`). No se mandó.
  * - `fecha`: ARCA no la acepta (`accepted`) y no se eligió otra. No se mandó.
@@ -30,6 +31,7 @@ export type NotRetriedReason =
   | 'arca-no-contesta'
   | 'base-no-disponible'
   | 'cancelado'
+  | 'distinto-del-enviado'
   | 'dudoso'
   | 'entrada-invalida'
   | 'fecha'
@@ -79,7 +81,7 @@ export interface RetryItem {
   /** Con qué fecha, `YYYY-MM-DD`: la suya o la que se eligió. */
   readonly fecha: string;
   readonly pending: StoredPending;
-  /** El vencimiento de pago, `YYYY-MM-DD`, solo si hubo que correrlo porque quedaba antes de la fecha del comprobante. */
+  /** El vencimiento de pago, `YYYY-MM-DD`, solo si hubo que correrlo: quedaba antes de la fecha del comprobante o, en la factura FCE, de hoy. */
   readonly vencimiento?: string;
 }
 

@@ -263,7 +263,9 @@ const NO_FEX_ERROR = { FEXErr: { ErrCode: 0, ErrMsg: 'OK' }, FEXEvents: { EventC
 
 /** `FEXAuthorize`: la E 4-8 con su CAE, o rechazada con el motivo. */
 function wsfexAnswer(result: 'A' | 'R') {
-  return async (input: { Cmp: { Cbte_nro: number; Cbte_Tipo: number; Fecha_cbte: string; Id: number } }) => ({
+  return async (input: {
+    Cmp: { Cbte_nro: number; Cbte_Tipo: number; Fecha_cbte: string; Id: number; Punto_vta: number };
+  }) => ({
     FEXAuthorizeResult: {
       ...NO_FEX_ERROR,
       FEXResultAuth: {
@@ -275,7 +277,7 @@ function wsfexAnswer(result: 'A' | 'R') {
         Fch_venc_Cae: result === 'A' ? '20261127' : '',
         Id: input.Cmp.Id,
         Motivos_Obs: result === 'R' ? '1560: El campo Dst_cmp no es valido.' : '',
-        Punto_vta: 4,
+        Punto_vta: input.Cmp.Punto_vta,
         Reproceso: 'N',
         Resultado: result,
       },
@@ -2102,6 +2104,22 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
         caeVencimiento: null,
         estado: 'rechazado',
       });
+    });
+
+    it.each([
+      ['con ceros', { Cbte_nro: 0, Cbte_tipo: 0, Punto_vta: 0 }],
+      ['con ceros como texto', { Cbte_nro: '0', Cbte_tipo: '0', Punto_vta: '0' }],
+      ['vacío', { Cbte_nro: '', Cbte_tipo: '', Punto_vta: '' }],
+      ['sin esos datos', { Cbte_nro: undefined, Cbte_tipo: undefined, Punto_vta: undefined }],
+      ['marcado como repetido', { Reproceso: 'S' }],
+    ])('fe rechazada, el comprobante de la respuesta %s: es un rechazo, con exit 2', async (_name, answered) => {
+      sdk.wsfex.authorize.mockImplementation(approvedExport({ Cae: '', Resultado: 'R', ...answered }));
+      prepareConfig({});
+
+      const { code, stdout } = await runCli([...FE_APPROVABLE, '--emitir', '--json']);
+
+      expect(code).toBe(2);
+      expect(JSON.parse(stdout)).toMatchObject({ cae: null, estado: 'rechazado', numero: 8 });
     });
 
     it('R con un CAE legible y un error: el motivo trae los dos', async () => {

@@ -64,7 +64,16 @@ type VoucherMatchField = ExportMatchField | WsfeMatchField;
 
 /** Lo que se mandó y lo que ARCA devolvió para ese mismo número, tipo y punto de venta. */
 export type VoucherMatchInput =
-  | { readonly arca: ExportIssuedVoucher; readonly sent: ExportVoucherPayload; readonly service: 'wsfex' }
+  | {
+      readonly arca: ExportIssuedVoucher;
+      /**
+       * Se mandó más de una vez, quizá con otro Id de solicitud (`previousId`, si se sabe). Entonces un Id distinto no es
+       * un indicio de que sea de otro: puede ser una solicitud anterior, que llegó tarde.
+       */
+      readonly resent?: { readonly previousId?: number };
+      readonly sent: ExportVoucherPayload;
+      readonly service: 'wsfex';
+    }
   | { readonly arca: IssuedVoucher; readonly sent: VoucherRequest; readonly service: 'wsfe' };
 
 export interface VoucherMatch {
@@ -259,6 +268,13 @@ const WSFE_RULES: readonly WsfeRule[] = [
 
 type ExportRule = MatchRule<ExportVoucherPayload, ExportIssuedVoucher, ExportMatchField>;
 
+const requestIdRule = (resent: { readonly previousId?: number } | undefined): ExportRule => ({
+  field: 'requestId',
+  principal: resent ? undefined : 'indicio',
+  same: (sent, { requestId }) =>
+    (requestId !== undefined && requestId === resent?.previousId) || compare(sent.Id, requestId),
+});
+
 /** `FEXGetCMP` devuelve textos libres: se comparan como los busca ARCLI, sin mayúsculas, tildes ni espacios de más. */
 const itemKey = (
   item: Readonly<Record<'quantity' | 'total' | 'unit' | 'unitPrice', number>> & {
@@ -301,9 +317,8 @@ const compareItems = (
  * reconocer el comprobante alcanza con los de abajo.
  */
 const EXPORT_RULES: readonly ExportRule[] = [
-  // Indicios: ARCA puede devolver cambiado un carácter del nombre, y una solicitud rehecha lleva otro Id. Un `otro`
-  // equivocado termina en una factura doble.
-  { field: 'requestId', principal: 'indicio', same: (sent, arca) => compare(sent.Id, arca.requestId) },
+  // Un indicio, junto con el Id: ARCA puede devolver cambiado un carácter del nombre, y una solicitud rehecha lleva otro
+  // Id. Un `otro` equivocado termina en una factura doble.
   {
     field: 'client',
     principal: 'indicio',
@@ -404,11 +419,13 @@ function applyRules<Sent, Arca, Field extends VoucherMatchField>(
  * Lo que tiene que cuidar quien la use:
  * - `propio` no asegura que ARCA haya informado el CAE: hay que mirarlo antes de cerrar la venta;
  * - dos ventas iguales al mismo cliente dan `propio` las dos: hay que controlar que ese CAE no sea ya de otra;
- * - el reintento de una E conserva el Id de solicitud: con otro, la propia da `dudoso`.
+ * - el reintento de una E puede llevar otro Id de solicitud: con `resent`, la anterior no da `otro`.
  */
 export function matchVoucher(input: VoucherMatchInput): VoucherMatch {
   if (input.service === 'wsfex') {
-    return { ...applyRules(EXPORT_RULES, input.sent, input.arca), unidentifiedReceiver: false };
+    const rules = [requestIdRule(input.resent), ...EXPORT_RULES];
+
+    return { ...applyRules(rules, input.sent, input.arca), unidentifiedReceiver: false };
   }
 
   const { arca, sent } = input;

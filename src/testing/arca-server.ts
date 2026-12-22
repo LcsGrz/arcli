@@ -82,7 +82,7 @@ export interface ArcaServer {
   respond(behavior: (operation: string, call: number, body: string) => ArcaBehavior | undefined): void;
   stop(): Promise<void>;
   /** Desde ahora ARCA numera y rechaza como la de verdad, con un registro nuevo de lo que autoriza (ver `ArcaLedger`). */
-  useLedger(): ArcaLedger;
+  useLedger(today?: () => string): ArcaLedger;
 }
 
 function createCertificate(): { readonly cert: string; readonly key: string } {
@@ -354,7 +354,7 @@ export async function startArcaServer({ redirect }: { readonly redirect: boolean
       await closed;
       restoreNetwork();
     },
-    useLedger: () => (ledger = createArcaLedger()),
+    useLedger: (today) => (ledger = createArcaLedger(today)),
   };
 }
 

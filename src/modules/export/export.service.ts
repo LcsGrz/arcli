@@ -23,7 +23,12 @@ import {
   type StartedExportTables,
   startExportTables,
 } from './export.resolve.tables';
-import { confirmedExportResponse, createDryRunExportResponse, mapExportResponse } from './export.response';
+import {
+  assertAnswersSent,
+  confirmedExportResponse,
+  createDryRunExportResponse,
+  mapExportResponse,
+} from './export.response';
 import { createExportTableReader } from './export.tables';
 import {
   type ExportCountry,
@@ -286,6 +291,7 @@ export class ExportService {
     try {
       const answer = await options.gateway.authorize(payload);
 
+      assertAnswersSent(answer, payload);
       // Adentro del try: lo que no se puede leer es una emision sin confirmar (ERR-16).
       response = mapExportResponse(answer);
     } catch (error) {

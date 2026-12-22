@@ -110,7 +110,10 @@ function notTaken({ failure }: PendingNotTakenError, pending: StoredPending): Re
     });
   }
 
-  return settled(pending) ?? notEmitted('otro-arcli-lo-emite', pending);
+  return (
+    settled(pending) ??
+    notEmitted(failure.outcome === 'not-allowed' ? 'distinto-del-enviado' : 'otro-arcli-lo-emite', pending)
+  );
 }
 
 /** Se mandó y no hay un CAE: manda cómo quedó en la cola después de consultar su número. */

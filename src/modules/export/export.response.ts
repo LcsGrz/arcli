@@ -1,6 +1,6 @@
 import { asArray } from '../../lib/arrays/as-array';
 import { suggestFromRejections } from '../billing/arca-rejections';
-import type { AuthorizationAnswer } from '../billing/authorization-answer';
+import type { AuthorizationAnswer, ExportAuthorizationAnswer } from '../billing/authorization-answer';
 import {
   describeRejection,
   NO_DETAIL_TEXT,
@@ -10,11 +10,12 @@ import {
   readRejectedCae,
   readResponseText,
   resolveEmissionStatus,
+  ReusedRequestIdError,
   WSFEX_INTERNAL_ERRORS,
 } from '../billing/emission-response';
 
 import { EXPORT_REJECTIONS } from './export.rejections';
-import type { ExportResponseError, ExportResponseSummary } from './export.types';
+import type { ExportResponseError, ExportResponseSummary, ExportVoucherPayload } from './export.types';
 
 /** El codigo sale como vino: ARCA manda un numero. */
 interface RawEvent {
@@ -108,6 +109,34 @@ export function confirmedExportResponse(cae: string, caeExpiration: string | und
     result: 'A',
     voucherNumber: undefined,
   });
+}
+
+/**
+ * Corta si la respuesta es de otro comprobante. El `Id` de solicitud es del emisor, no del punto de venta: con uno que ya
+ * uso otra E, ARCA contesta aprobado, sin error y con el CAE de esa (probado en testing). Si la otra tiene ademas el
+ * mismo numero, lo unico que lo dice es `Reproceso`.
+ */
+export function assertAnswersSent({ answered, cae }: ExportAuthorizationAnswer, sent: ExportVoucherPayload): void {
+  if (!answered) {
+    return;
+  }
+
+  const { arcaType, number, pointOfSale, wasAuthorizedBefore } = answered;
+  const isOther = (value: number | undefined, expected: number) => value !== undefined && value !== expected;
+
+  if (isOther(arcaType, sent.Cbte_Tipo) || isOther(pointOfSale, sent.Punto_vta) || isOther(number, sent.Cbte_nro)) {
+    const other = [
+      arcaType && `tipo ${arcaType}`,
+      pointOfSale && `punto de venta ${pointOfSale}`,
+      number && `número ${number}`,
+    ];
+
+    throw new ReusedRequestIdError(`ARCA contestó con otro comprobante (${other.filter(Boolean).join(', ')})`);
+  }
+
+  if (wasAuthorizedBefore && readRejectedCae(cae) !== null) {
+    throw new ReusedRequestIdError('ARCA contestó con un comprobante que ya había autorizado con ese ID de solicitud');
+  }
 }
 
 /** WSFEX informa el rechazo en `Resultado` y los errores duros en `FEXErr`, sin lanzar excepcion. */

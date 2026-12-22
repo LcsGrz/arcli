@@ -212,6 +212,7 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
       history &&
       (async (_item, { notice, queued }) => {
         const { payload } = resolved;
+        const previous = options.retried?.pending.solicitud;
         const { confirmed, ...check } = await verifySent({
           abandoned: options.abandoned,
           cancellable: options.cancellable,
@@ -221,7 +222,13 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
               number: payload.Cbte_nro,
               pointOfSale: payload.Punto_vta,
             }),
-          match: (arca) => matchVoucher({ arca, sent: payload, service: 'wsfex' }),
+          match: (arca) =>
+            matchVoucher({
+              arca,
+              resent: previous && { previousId: 'Id' in previous ? previous.Id : undefined },
+              sent: payload,
+              service: 'wsfex',
+            }),
           queued,
         });
 

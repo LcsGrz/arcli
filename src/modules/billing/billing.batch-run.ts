@@ -1,6 +1,6 @@
 import { errorText } from '../../lib/files/file-error';
 import type { PendingAnswer, PendingRecorder, PendingSaveReport, PendingSending } from '../pending/pending-recorder';
-import type { NewPending, PendingRef } from '../pending/pending-store';
+import type { NewPending, StoredPending } from '../pending/pending-store';
 import { alreadyIssuedNotice, confirmedByQueryNotice, type SentCheck } from '../pending/pending-verification';
 
 import { BatchEmissionError, type BatchItemError, BatchValidationError, toBatchItemError } from './billing.batch';
@@ -12,6 +12,7 @@ import {
   type EmissionInterruption,
   EmissionStoppedError,
 } from './emission-interruption';
+import { ReusedRequestIdError } from './emission-response';
 
 /** Si es un lote y de cuantos: lo que hace falta al emitir. */
 export interface BatchScope {
@@ -118,9 +119,10 @@ export interface UnansweredSending {
 
 /** Un comprobante que ya estaba en la cola y se vuelve a mandar. */
 export interface RetriedPending {
-  /** ARCA lo rechazó porque ya estaba autorizado: el resultado es el de ese, y no se emitió otro. */
+  /** ARCA contestó que ya estaba autorizado: el resultado es el de ese, y no se emitió otro. */
   readonly onAlreadyIssued: () => void;
-  readonly pending: PendingRef;
+  /** Con `solicitud`, ya se había mandado con el mismo número. */
+  readonly pending: Pick<StoredPending, 'id' | 'intento' | 'solicitud'>;
 }
 
 /**
@@ -254,15 +256,17 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
     queued: PendingSending | undefined,
   ): Promise<R> {
     const { cause } = error;
+    /** ARCA no autorizo este envio: si el numero es el nuestro, es de uno anterior. */
+    const retried = cause instanceof ReusedRequestIdError ? pending?.retried : undefined;
+    const notice = retried
+      ? alreadyIssuedNotice
+      : (unidentified: boolean) => confirmedByQueryNotice(cause, unidentified);
     // Una falla al verificar no puede tapar que la emision quedo sin confirmar.
-    const check: SentCheck<R> =
-      verify && !hasGivenUp
-        ? await verify(item, { notice: (unidentified) => confirmedByQueryNotice(cause, unidentified), queued }).catch(
-            () => ({}),
-          )
-        : {};
+    const check: SentCheck<R> = verify && !hasGivenUp ? await verify(item, { notice, queued }).catch(() => ({})) : {};
 
     if ('confirmed' in check && check.confirmed !== undefined) {
+      retried?.onAlreadyIssued();
+
       return check.confirmed;
     }
 
@@ -281,9 +285,14 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
     { answerOf, retried }: NonNullable<typeof pending>,
     queued: PendingSending,
   ): Promise<{ readonly isAnswer: boolean; readonly result: R }> {
+    // La primera emision, y una con CAE, se leen recien al cerrarla (`answered`): ahi un dato ilegible no cuesta el CAE.
+    if (!retried || isIssued?.(result)) {
+      return { isAnswer: true, result };
+    }
+
     const answer = answerOf(result);
 
-    if (!retried || !('rechazo' in answer)) {
+    if (!('rechazo' in answer)) {
       return { isAnswer: true, result };
     }
 

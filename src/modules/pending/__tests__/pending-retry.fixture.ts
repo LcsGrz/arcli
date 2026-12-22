@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from 'vitest';
 
+import { formatDateAsArcaDate } from '../../../lib/dates/arca-date';
 import { ArcaBillingGateway } from '../../../services/arca/arca-billing.gateway';
 import { ArcaClientFactory } from '../../../services/arca/arca-client.factory';
 import type { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
@@ -480,7 +481,7 @@ export function useRetries(): void {
   beforeEach(() => {
     directory = mkdtempSync(join(folder, 'datos-'));
     now = SENT_AT;
-    arcaLedger = server.useLedger();
+    arcaLedger = server.useLedger(() => formatDateAsArcaDate(clock.now()));
     server.respond(() => undefined);
 
     // El comprobante que ajustan las notas.

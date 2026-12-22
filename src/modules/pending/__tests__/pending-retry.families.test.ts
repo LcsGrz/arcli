@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { isFceInvoice } from '../../billing/voucher-kind-map';
 import type { PendingRequest, StoredPending } from '../pending-store';
 
 import {
@@ -70,6 +71,9 @@ describe.each(SALES)('$name', (sale) => {
     await expectIssuedOnce(rows()[0] as unknown as StoredPending);
   });
 
+  /** En la factura FCE el vencimiento de pago no puede ser anterior a hoy (10164): es lo único que cambia. */
+  const isFce = sale.servicio === 'wsfe' && isFceInvoice(sale.kind);
+
   it('sin confirmar y libre: manda la solicitud guardada tal cual, con su número', async () => {
     const pending = await unconfirmed(sale);
 
@@ -80,14 +84,17 @@ describe.each(SALES)('$name', (sale) => {
     const result = await retryOne(pending, { gateways });
 
     expect(outcomeOf(result)).toBe('emitido');
-    expect(sent).toEqual([pending.solicitud]);
+    expect(sent).toEqual([{ ...pending.solicitud, ...(isFce && { FchVtoPago: '20261118' }) }]);
     await expectIssuedOnce(pending);
   });
 
   it('la solicitud vieja llega recién consultado el número: queda una sola, con ese CAE', async () => {
     const pending = await unconfirmed(sale);
 
-    nextDay();
+    // Al otro día, ARCA rechazaría la vieja de una factura FCE por su vencimiento.
+    if (!isFce) {
+      nextDay();
+    }
 
     const result = await retryOne(pending, {
       confirm: async () => {

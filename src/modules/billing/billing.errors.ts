@@ -1,7 +1,7 @@
 import { AppError } from '../../lib/errors/app-error';
 import type { SentFinding } from '../pending/pending-verification';
 
-import { describeEmissionFailure } from './emission-response';
+import { describeEmissionFailure, ReusedRequestIdError } from './emission-response';
 
 /** A, B y C: el numero es el proximo a autorizar, se conoce antes de emitir. */
 interface WsfeUncertainTarget {
@@ -67,6 +67,19 @@ function describeQueued(
     : `Quedó entre los comprobantes pendientes de esta computadora: los ves con \`arcli pendientes --${environment}\`.`;
 }
 
+/** En la E: como verificar y con que reintentar. Con el `Id` que ya uso otro, ARCA contestaria siempre lo mismo. */
+function suggestExport(
+  { environment, pointOfSale, requestId, voucherNumber }: WsfexUncertainTarget,
+  cause: unknown,
+  verifyCommand: string,
+): string {
+  const target = `--pv ${pointOfSale} --${environment}`;
+
+  return cause instanceof ReusedRequestIdError
+    ? `Ese ID de solicitud ya lo usó otro envío. Verificá el número con \`${verifyCommand}\`: si figura y es el tuyo, ya está emitido. Si no existe, reintentá con el mismo número y sin \`--id-solicitud\` (\`--numero ${voucherNumber} ${target}\`). Si es de otro, reintentá sin ninguno de los dos.`
+    : `Puede haberse emitido igual. Verificalo con \`${verifyCommand}\`: si figura, ya está emitido. Si reintentás, usá el mismo número y la misma solicitud (\`--numero ${voucherNumber} --id-solicitud ${requestId} ${target}\`): si ya se había emitido, ARCA no lo autoriza dos veces.`;
+}
+
 /**
  * Fallo la llamada que emite en ARCA (red, timeout, ARCA) o no se pudo leer su respuesta. No se sabe si el comprobante
  * quedo autorizado: pudo emitirse y perderse la respuesta. Reintentar sin verificar puede duplicarlo.
@@ -121,7 +134,7 @@ export class EmissionUncertainError extends AppError {
       screenNote: describeQueued(options.pendingId, options.environment),
       suggestion:
         'requestId' in options
-          ? `Puede haberse emitido igual. Verificalo con \`${verifyCommand}\`: si figura, ya está emitido. Si reintentás, usá el mismo número y la misma solicitud (\`--numero ${options.voucherNumber} --id-solicitud ${options.requestId} --pv ${options.pointOfSale} --${options.environment}\`): si ya se había emitido, ARCA no lo autoriza dos veces.`
+          ? suggestExport(options, options.cause, verifyCommand)
           : `Puede haberse emitido igual. Antes de reintentar, verificá con \`${verifyCommand}\`. ${verifyComparison}`,
     });
     this.name = 'EmissionUncertainError';

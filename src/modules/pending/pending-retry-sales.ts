@@ -153,14 +153,25 @@ function billingSale(pending: StoredPending, options: SaleOptions): RetriedSale 
   const request = pending.solicitud as undefined | VoucherRequest;
 
   async function arm(fecha: string) {
+    const today = formatDateAsArcaDate(clock.now());
+
     if (request && keepsDate(pending, fecha)) {
-      return { item: { input, preview: { payload: withoutNumber(request) }, warnings: [] } };
+      const { FchVtoPago: dueDate } = request;
+      // En la factura FCE no puede ser anterior a hoy (10164): sin correrlo, ARCA la rechazaría en cada intento.
+      const vencimiento = dueDate && maxArcaDate(dueDate, minimumPaymentDueDate(fecha, today, kind));
+      const isMoved = vencimiento !== dueDate;
+      const payload = { ...withoutNumber(request), ...(isMoved && { FchVtoPago: vencimiento }) };
+
+      return {
+        item: { input, preview: { payload }, warnings: [] },
+        vencimiento: isMoved ? vencimiento : undefined,
+      };
     }
 
     const { input: redated, vencimiento } = redateBilling(input, kind, {
       day: formatDateAsArcaDate(loadedAt),
       fecha,
-      today: formatDateAsArcaDate(clock.now()),
+      today,
     });
     const [item] = await previewBilling({
       clock,
@@ -247,7 +258,7 @@ function redateExport(
 }
 
 function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
-  const { clock, gateways, runtime } = options;
+  const { clock, gateways, records, runtime } = options;
   const gateway = gateways.exportation;
   const loadedAt = new Date(pending.creadoEl);
   const voucherKind = getExportVoucherKindByArcaType(pending.tipo)!;
@@ -271,7 +282,7 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
 
   /** La guardada, con los nombres de las tablas de ARCA, que no se guardan. Se arma con el día en que se cargó. */
   async function asSent(sent: ExportVoucherPayload) {
-    const preview = await previewExport({ clock: { now: () => loadedAt }, gateway, input, runtime });
+    const preview = await previewExport({ clock: { now: () => loadedAt }, gateway, input, records, runtime });
 
     return { input, ...preview, resolved: { ...preview.resolved, payload: sent } };
   }
@@ -284,7 +295,7 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
     const { input: redated, vencimiento } = redateExport(input, loadedAt, fecha);
 
     return {
-      ready: { input: redated, ...(await previewExport({ clock, gateway, input: redated, runtime })) },
+      ready: { input: redated, ...(await previewExport({ clock, gateway, input: redated, records, runtime })) },
       vencimiento,
     };
   }
@@ -316,18 +327,17 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
         async send(retried) {
           let { payload } = ready.resolved;
 
-          // Los de la vista previa pudieron quedar tomados: por los que se mandaron antes, o mientras se confirmaba.
-          if (!request) {
-            try {
-              const { requestId, voucherNumber } = await resolveExportNumbers(
-                { input: {}, pointOfSale: pending.puntoVenta, voucherKind },
-                gateway,
-              );
+          // Los de la vista previa pudieron quedar tomados: por los que se mandaron antes, o mientras se confirmaba. El
+          // `Id` guardado también: es de todo el emisor, y si lo usó otra E, ARCA contestaría con esa.
+          try {
+            const { requestId, voucherNumber } = await resolveExportNumbers(
+              { input: { voucherNumber: request?.Cbte_nro }, pointOfSale: pending.puntoVenta, voucherKind },
+              gateway,
+            );
 
-              payload = { ...payload, Cbte_nro: voucherNumber, Id: requestId };
-            } catch (error) {
-              return { error };
-            }
+            payload = { ...payload, Cbte_nro: voucherNumber, Id: Math.max(requestId, request?.Id ?? 0) };
+          } catch (error) {
+            return { error };
           }
 
           return outcomeOf(
