@@ -1,6 +1,6 @@
 import { DEPRECATED_EXPORT_RESPONSE_KEYS } from '../../lib/json/deprecations';
-import { describeMissingRawResponse } from '../billing/emission-response';
 import { serializeSavedClientLink } from '../clients/saved-client';
+import { rawResponseOrNotice } from '../emission/emission-result';
 import { serializeLocalSave } from '../local-data/local-save.presenter';
 import { missingCharacterNotices } from '../pdf/missing-characters';
 import { serializePdfOutcome } from '../pdf/pdf.serialize';
@@ -10,10 +10,6 @@ import type { ExportExecutionResult, ExportResponseError } from './export.types'
 
 interface ExportSerializeOptions {
   readonly raw?: boolean;
-}
-
-export function formatRawResponse(result: ExportExecutionResult): unknown {
-  return result.response.raw ?? describeMissingRawResponse(result);
 }
 
 /** Lo que WSFEX tiene y wsfe no: destino, incoterm, permisos, items reales y el asociado de las notas. */
@@ -110,5 +106,5 @@ export function serializeExportResult(
     tipoArca: result.voucherKind.arcaType,
   };
 
-  return options.raw ? { ...summary, respuesta: formatRawResponse(result) } : summary;
+  return options.raw ? { ...summary, respuesta: rawResponseOrNotice(result) } : summary;
 }

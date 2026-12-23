@@ -1,18 +1,14 @@
 import { DEPRECATED_BILLING_RESPONSE_KEYS } from '../../lib/json/deprecations';
 import { serializeSavedClientLink } from '../clients/saved-client';
+import { rawResponseOrNotice } from '../emission/emission-result';
 import { serializeLocalSave } from '../local-data/local-save.presenter';
 import { missingCharacterNotices } from '../pdf/missing-characters';
 import { serializePdfOutcome } from '../pdf/pdf.serialize';
 
 import type { BillingExecutionResult } from './billing.types.internal';
-import { describeMissingRawResponse } from './emission-response';
 
 interface BillingSerializeOptions {
   readonly raw?: boolean;
-}
-
-export function formatRawResponse(result: BillingExecutionResult): unknown {
-  return result.response.raw || describeMissingRawResponse(result);
 }
 
 /** ARCA informa `Code` y `Msg`: se suman `codigo` y `mensaje`, como en el resto del JSON. */
@@ -73,7 +69,7 @@ export function serializeBillingResult(
     return summary;
   }
 
-  return { ...summary, respuesta: formatRawResponse(result) };
+  return { ...summary, respuesta: rawResponseOrNotice(result) };
 }
 
 /** @internal Exportado para los tests. */

@@ -9,6 +9,7 @@ import { fromCents, toCents } from '../vouchers/voucher-record.values';
 import { DEFAULT_EXCHANGE_RATE } from './billing.constants';
 import type { BillingCommandInput } from './billing.schemas';
 import { ARCA_CURRENCIES, ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from './currency-codes';
+import { assertNotSameCurrencyInPesos, pesoRateFailure } from './peso-rules';
 
 export interface BillingCurrencyFields {
   readonly CanMisMonExt?: 'N' | 'S';
@@ -193,17 +194,14 @@ export function resolveBillingCurrencyFields(input: CurrencyInput): BillingCurre
   const inputCurrencyCode = input.currencyCode.trim().toUpperCase();
 
   if (currencyCode === ARCA_LOCAL_CURRENCY_CODE) {
-    if (input.sameCurrency) {
-      throw new InputValidationError('`--misma-moneda` solo aplica a comprobantes en moneda extranjera.');
+    assertNotSameCurrencyInPesos(input.sameCurrency);
+
+    const rateFailure = pesoRateFailure(input.exchangeRate);
+
+    if (rateFailure) {
+      throw new InputValidationError(rateFailure.message);
     }
 
-    if (typeof input.exchangeRate === 'number' && input.exchangeRate !== DEFAULT_EXCHANGE_RATE) {
-      throw new InputValidationError(
-        'En pesos la cotización tiene que ser 1. Sacá `--cotizacion-moneda` o usá `--cm 1`.',
-      );
-    }
-
-    // ARCA rechaza CanMisMonExt cuando MonId = PES (error 10241, WSFEv1 v4.7); MonCotiz 1 en pesos es la 10039.
     return {
       MonCotiz: DEFAULT_EXCHANGE_RATE,
       MonId: currencyCode,

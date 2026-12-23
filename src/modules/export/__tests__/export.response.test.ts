@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { EMITTED_WITH_OBSERVATION_SUGGESTION } from '../../billing/emission-response';
-import { createDryRunExportResponse } from '../export.response';
+import { createDryRunResponse as createDryRunExportResponse } from '../../emission/emission-result';
 
 import { emitWithExportAnswer } from './export-answer.fixture';
 

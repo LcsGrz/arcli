@@ -4,6 +4,7 @@ import { errorText } from '../../lib/files/file-error';
 import { assertRules } from '../../lib/rules/rules';
 import type { Clock } from '../../lib/time/clock';
 import { MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
+import { createDryRunResponse } from '../emission/emission-result';
 import { evaluateFceObligation, type FceObligationGateway, shouldCheckFceObligation } from '../fce/fce-obligation';
 import type { PadronGateway } from '../padron/padron';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
@@ -38,7 +39,7 @@ import type {
   BillingRuntime,
 } from './billing.types.internal';
 import { validateDocumentIdentity, validateUncategorizedReceiver } from './billing.validation';
-import { confirmedBillingResponse, createDryRunResponse, mapBillingResponse } from './billing-response';
+import { confirmedBillingResponse, mapBillingResponse } from './billing-response';
 import { findArcaCurrency, resolveBillingCurrencyCode } from './currency-codes';
 import type { BeforeSending, SaveBeforeSending } from './emission-interruption';
 import { getVoucherKindByShortcut } from './voucher-kind-map';

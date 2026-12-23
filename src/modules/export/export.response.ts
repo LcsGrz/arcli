@@ -81,22 +81,6 @@ function readObservationCodes(text: string): number[] {
   return [...new Set([leading, ...listed])].flatMap((code) => readErrorCode(code) ?? []);
 }
 
-export function createDryRunExportResponse(): ExportResponseSummary {
-  return {
-    cae: null,
-    caeVencimiento: null,
-    errors: [],
-    events: [],
-    observacion: null,
-    observaciones: [],
-    raw: null,
-    resultado: null,
-    // Sin emision no hay resultado de ARCA: `estado` lo dice, en lugar de un "observado" que no paso.
-    status: 'previsualizacion',
-    suggestions: [],
-  };
-}
-
 /** Lo mismo que `confirmedBillingResponse`. Las observaciones de ARCA (`Motivos_Obs`) no estan en la consulta que leemos. */
 export function confirmedExportResponse(cae: string, caeExpiration: string | undefined): ExportResponseSummary {
   return mapExportResponse({

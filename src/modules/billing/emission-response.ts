@@ -1,4 +1,5 @@
 import { addDaysToArcaDate } from '../../lib/dates/arca-date';
+import type { EmissionRejection } from '../emission/emission-result';
 
 /*
  * Lo que contesta ARCA a la llamada que emite, A, B, C y E: si hay CAE, el resultado se muestra aunque un dato accesorio
@@ -110,12 +111,6 @@ export function resolveEmissionStatus(answer: {
   );
 }
 
-/** Por que rechazo ARCA, para guardarlo: el primer codigo y todos los motivos. */
-export interface EmissionRejection {
-  readonly codigo?: string;
-  readonly texto: string;
-}
-
 export function describeRejection(reasons: readonly EmissionAnswerError[]): EmissionRejection {
   const code = reasons.map((reason) => readErrorCode(reason.code)).find((value) => value !== undefined);
 
@@ -219,13 +214,4 @@ export function readCaeExpiration(value: unknown): string | null {
   const digits = (readResponseText(value) ?? '').replace(/\D/g, '').slice(0, 8);
 
   return /^20\d{6}$/.test(digits) && addDaysToArcaDate(digits, 0) === digits ? digits : null;
-}
-
-/** Lo que va en `--bruto` si no hay respuesta de ARCA: no se emitio, o se confirmo consultando el numero. */
-export function describeMissingRawResponse({ dryRun }: { readonly dryRun: boolean }): { readonly mensaje: string } {
-  return {
-    mensaje: dryRun
-      ? 'Sin emisión real. Usá `--emitir` para obtener una respuesta de ARCA.'
-      : 'La respuesta de ARCA a la emisión no llegó completa: el CAE sale de consultar el número.',
-  };
 }

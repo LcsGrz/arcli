@@ -2,15 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import { emitWithBillingAnswer } from '../../billing/__tests__/billing-answer.fixture';
 import { serializeBillingResult } from '../../billing/billing.serialize';
-import { createDryRunResponse } from '../../billing/billing-response';
 import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
 import type { UnnumberedVoucherRequest } from '../../billing/voucher-request';
 import { emitWithExportAnswer } from '../../export/__tests__/export-answer.fixture';
 import { EXPORT_VOUCHER_KIND } from '../../export/export.kinds';
-import { createDryRunExportResponse } from '../../export/export.response';
 import { serializeExportResult } from '../../export/export.serialize';
 import type { ExportVoucherPayload } from '../../export/export.types';
 import type { PdfOutcome } from '../../pdf/pdf.types';
+import { createDryRunResponse } from '../emission-result';
 
 /** Lo que sale de una emisión, con los mismos casos en las dos familias. */
 
@@ -46,7 +45,6 @@ const FAMILIES = {
         },
         { raw },
       ),
-    noEmission: createDryRunResponse,
     voucher: { atajo: 'fc', comprobante: 'Factura C' },
   },
   E: {
@@ -58,7 +56,7 @@ const FAMILIES = {
           display: { unitNames: {} },
           payload: { Items: { Item: [] }, Punto_vta: 3 } as unknown as ExportVoucherPayload,
           response: {
-            ...createDryRunExportResponse(),
+            ...createDryRunResponse(),
             errors: errors.map(([code, message]) => ({ code, message })),
             events: events.map(([code, message]) => ({ code, message })),
           },
@@ -67,27 +65,26 @@ const FAMILIES = {
         },
         { raw },
       ),
-    noEmission: createDryRunExportResponse,
     voucher: { atajo: 'fe', comprobante: 'Factura de exportación E' },
   },
 };
 
-describe.each(Object.entries(FAMILIES))('%s', (_family, { emit, json, noEmission, voucher }) => {
-  it('sin emisión: todo vacío y el estado lo dice', () => {
-    expect(noEmission()).toStrictEqual({
-      cae: null,
-      caeVencimiento: null,
-      errors: [],
-      events: [],
-      observacion: null,
-      observaciones: [],
-      raw: null,
-      resultado: null,
-      status: 'previsualizacion',
-      suggestions: [],
-    });
+it('sin emisión: todo vacío y el estado lo dice', () => {
+  expect(createDryRunResponse()).toStrictEqual({
+    cae: null,
+    caeVencimiento: null,
+    errors: [],
+    events: [],
+    observacion: null,
+    observaciones: [],
+    raw: null,
+    resultado: null,
+    status: 'previsualizacion',
+    suggestions: [],
   });
+});
 
+describe.each(Object.entries(FAMILIES))('%s', (_family, { emit, json, voucher }) => {
   // Por eso `respuesta` solo puede ser lo que contestó ARCA o `null`: con otra cosa vacía no hay resultado que mostrar.
   it.each([
     ['', 'texto vacío'],
