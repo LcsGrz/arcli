@@ -1,6 +1,9 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
+import { resolveBillingCurrencyCode } from '../catalog/currency-codes';
+import { resolveSaleCondition } from '../catalog/sale-condition';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import { type ArcliConfig, MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
 import type { NewPending } from '../pending/pending-store';
 import { pendingErrorOf } from '../pending/unsent';
@@ -10,9 +13,6 @@ import { resolveBillingDateRange } from './billing.date-range';
 import { parseBillingDateInput } from './billing.dates';
 import type { BillingJsonInput } from './billing.json-input';
 import type { BillingCommandInput } from './billing.schemas';
-import type { VoucherKindDefinition } from './billing.types';
-import { resolveBillingCurrencyCode } from './currency-codes';
-import { resolveSaleCondition } from './sale-condition';
 import type { VoucherRequest } from './voucher-request';
 
 /** Todas las claves de `--cargar`: una nueva no compila hasta decidir qué se guarda de ella. */

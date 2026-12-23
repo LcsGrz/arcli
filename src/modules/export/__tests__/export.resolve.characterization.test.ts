@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
 import { at } from '../../../testing/indices';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../../catalog/export-kinds';
 import type { ExportGateway } from '../export.gateway';
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../export.kinds';
 import type { ExportVoucherInput } from '../export.types';
 
 import {

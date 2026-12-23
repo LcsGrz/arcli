@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { parseCuit } from '../../lib/identity/cuit';
 import { parseDni } from '../../lib/identity/dni';
-import { documentTypeCode } from '../../modules/billing/arca-codes';
+import { documentTypeCode } from '../../modules/catalog/arca-codes';
 import { normalizeClientAlias } from '../../modules/clients/client-rules';
 import type { ClientChanges, ClientData } from '../../modules/clients/client-store';
 

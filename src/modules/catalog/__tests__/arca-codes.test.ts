@@ -20,7 +20,7 @@ import {
   billingDocumentTypeSchema,
   billingIvaConditionSchema,
   type BillingIvaRate,
-} from '../billing.schemas';
+} from '../voucher-values';
 
 // Los esquemas de concepto y alicuota son preprocess (aceptan alias), asi que no exponen `options`.
 const CONCEPTS: readonly BillingConcept[] = ['productos', 'productos-servicios', 'servicios'];

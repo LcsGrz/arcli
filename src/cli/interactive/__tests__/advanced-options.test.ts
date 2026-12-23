@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { formatDateAsArcaDate } from '../../../lib/dates/arca-date';
-import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
+import { getVoucherKindByShortcut } from '../../../modules/catalog/voucher-kind-map';
 import {
   type AdvancedOptions,
   type BillingOptionalsContext,

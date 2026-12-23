@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatDecimalLabel, formatMoneyLabel, formatTaxIdLabel } from '../billing.labels';
+import { formatDecimalLabel, formatMoneyLabel, formatTaxIdLabel } from '../labels';
 
 describe('formatMoneyLabel', () => {
   it.each([

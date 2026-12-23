@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isFceInvoice } from '../../billing/voucher-kind-map';
+import { isFceInvoice } from '../../catalog/voucher-kind-map';
 import type { PendingRequest, StoredPending } from '../pending-store';
 
 import {

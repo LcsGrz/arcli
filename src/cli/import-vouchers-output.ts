@@ -3,7 +3,8 @@ import { AppError, InputValidationError } from '../lib/errors/app-error';
 import { formatCuit } from '../lib/identity/format-cuit';
 import { IMPORT_VOUCHERS_GUIDE_URL } from '../lib/links';
 import { formatIndexRuns } from '../modules/billing/billing.batch';
-import { formatVoucherWithArticle } from '../modules/billing/voucher-names';
+import { formatVoucherWithArticle } from '../modules/catalog/voucher-names';
+import { namedVoucherKind } from '../modules/catalog/voucher-types';
 import type { ImportProblem, NotImportedRow } from '../modules/vouchers/voucher-import';
 import type { FileOwner } from '../modules/vouchers/voucher-import.owner';
 import {
@@ -14,7 +15,6 @@ import {
 } from '../modules/vouchers/voucher-import.report';
 import { formatVoucherNumber } from '../modules/vouchers/voucher-number';
 import type { VoucherNumber } from '../modules/vouchers/voucher-record-store';
-import { namedVoucherKind } from '../modules/vouchers/voucher-types';
 import { attentionNoticesPanel, colorize, noticePanel, renderKeyValueRows, sheetPanel, withLegend } from '../ui';
 
 /*

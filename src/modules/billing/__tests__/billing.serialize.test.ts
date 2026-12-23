@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
 import { serializeBillingBatch, serializeBillingOutput, serializeBillingResult } from '../billing.serialize';
 import type { BillingExecutionResult } from '../billing.types.internal';
-import { VOUCHER_KIND_MAP } from '../voucher-kind-map';
 import type { UnnumberedVoucherRequest } from '../voucher-request';
 
 import { emitWithBillingAnswer } from './billing-answer.fixture';

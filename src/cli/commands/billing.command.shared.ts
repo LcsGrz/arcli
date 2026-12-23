@@ -5,12 +5,12 @@ import { billingDefaultsFromConfig } from '../../modules/billing/billing.default
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
 import { type BillingPreviewItem, previewBilling, reviewBilling } from '../../modules/billing/billing.preview';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
-import type { VoucherShortcut } from '../../modules/billing/billing.types';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import { unsentAfterBillingPreview } from '../../modules/billing/billing.unsent';
-import { getVoucherKindByShortcut } from '../../modules/billing/voucher-kind-map';
-import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
 import { buildVoucherReview } from '../../modules/billing/voucher-review';
+import type { VoucherShortcut } from '../../modules/catalog/voucher-kind.types';
+import { getVoucherKindByShortcut } from '../../modules/catalog/voucher-kind-map';
+import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import { canCompleteSavedClientFromPadron } from '../../modules/clients/saved-client';
 import { type ArcliConfig, isPadronLookupEnabled } from '../../modules/config/config.schemas';
 import { localSaveOfBilling } from '../../modules/local-data/local-save.presenter';

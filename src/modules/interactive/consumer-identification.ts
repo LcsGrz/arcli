@@ -1,8 +1,9 @@
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { isForeignCurrency, totalInPesos } from '../billing/billing.currency';
 import { CONSUMER_IDENTIFICATION_THRESHOLD, requiresConsumerIdentification } from '../billing/billing.iva-receptor';
-import { formatMoneyLabel, formatNumericLabel } from '../billing/billing.labels';
-import type { BillingCommandInput, BillingDocumentType } from '../billing/billing.schemas';
+import type { BillingCommandInput } from '../billing/billing.schemas';
+import { formatMoneyLabel, formatNumericLabel } from '../catalog/labels';
+import type { BillingDocumentType } from '../catalog/voucher-values';
 
 import type { InteractiveChoice } from './choices';
 import { receiverDocumentNumber } from './receiver-document';

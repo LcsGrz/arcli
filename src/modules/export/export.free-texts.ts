@@ -1,8 +1,8 @@
 import { ARCA_LOST_LETTER, lettersLostInArca, toArcaText } from '../../lib/text/arca-rewrite';
 import { describeLetters } from '../../lib/text/describe-letters';
 import { joinWithAnd } from '../../lib/text/join-with-and';
+import { EXPORT_TEXT_LIMITS, type ExportTextField } from '../catalog/export-texts';
 
-import { EXPORT_TEXT_LIMITS, type ExportTextField } from './export.text-fields';
 import type { ExportIssuedVoucher, ExportVoucherPayload } from './export.types';
 
 /*

@@ -1,16 +1,16 @@
 import { roundToCents } from '../../lib/numbers/argentine-amount';
-import { conceptCode, CONSUMER_DOCUMENT_TYPE_CODE, documentTypeLabel } from '../billing/arca-codes';
 import { resolveIvaRateLabel } from '../billing/billing.amounts';
 import { FCE_OPTIONAL_IDS, FCE_TRANSFER_MODE_NAMES } from '../billing/billing.fce';
-import { formatIvaConditionLabel } from '../billing/billing.labels';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
-import { findArcaCurrency, toIsoCurrencyCode } from '../billing/currency-codes';
 import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
-import { formatSaleCondition } from '../billing/sale-condition';
-import { discriminatesIva, isReceipt } from '../billing/voucher-kind-map';
 import type { VoucherRequestIva, VoucherRequestOptional } from '../billing/voucher-request';
+import { conceptCode, CONSUMER_DOCUMENT_TYPE_CODE, documentTypeLabel } from '../catalog/arca-codes';
+import { findArcaCurrency, toIsoCurrencyCode } from '../catalog/currency-codes';
+import { DEFAULT_EXPORT_UNIT_CODE, SERVICES_EXPORT_TYPE } from '../catalog/export-values';
+import { formatIvaConditionLabel } from '../catalog/labels';
+import { formatSaleCondition } from '../catalog/sale-condition';
+import { discriminatesIva, isReceipt } from '../catalog/voucher-kind-map';
 import type { ExportExecutionResult } from '../export/export.types';
-import { DEFAULT_EXPORT_UNIT_CODE, SERVICES_EXPORT_TYPE } from '../export/export.types';
 
 import { PdfError } from './pdf.errors';
 import type {

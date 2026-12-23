@@ -1,12 +1,12 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { isSameCurrency } from '../../billing/currency-codes';
+import { isSameCurrency } from '../../catalog/currency-codes';
+import { EXPORT_CREDIT_NOTE_KIND } from '../../catalog/export-kinds';
 import { companyClient, foreignClient } from '../../clients/__tests__/client-store.fixtures';
 import type { ClientData, StoredClient } from '../../clients/client-store';
 import { resolveExportInput } from '../export.input';
 import type { ExportFlagInput, ExportJsonInput } from '../export.json-input';
-import { EXPORT_CREDIT_NOTE_KIND } from '../export.kinds';
 import type { ExportSavedClient } from '../export.saved-client';
 
 /**

@@ -6,7 +6,7 @@ import { resolveBillingInputPlan } from '../../../modules/billing/billing.input-
 import { lookupBillingSavedClients } from '../../../modules/billing/billing.saved-client';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import type { BillingExecutionResult } from '../../../modules/billing/billing.types.internal';
-import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
+import { getVoucherKindByShortcut } from '../../../modules/catalog/voucher-kind-map';
 import { companyClient } from '../../../modules/clients/__tests__/client-store.fixtures';
 import { findClient } from '../../../modules/clients/client-actions';
 import type { ArcliConfig } from '../../../modules/config/config.schemas';

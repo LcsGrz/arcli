@@ -1,6 +1,6 @@
 import { BILLING_RULES } from '../../../modules/billing/billing.rules';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
-import type { VoucherKindDefinition, VoucherLetter } from '../../../modules/billing/billing.types';
+import type { VoucherKindDefinition, VoucherLetter } from '../../../modules/catalog/voucher-kind.types';
 import type { BillingHabitual } from '../../../modules/clients/client-habitual';
 import { clientDisplayName } from '../../../modules/clients/client-rules';
 import type { StoredClient } from '../../../modules/clients/client-store';

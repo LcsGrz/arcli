@@ -9,9 +9,9 @@ import { AppError } from '../../lib/errors/app-error';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { attentionPanel } from '../../ui/components';
-import { formatVoucherLabel, formatVoucherPlural } from '../billing/voucher-names';
+import { formatVoucherLabel, formatVoucherPlural } from '../catalog/voucher-names';
+import { namedVoucherKind, voucherRangeLabel } from '../catalog/voucher-types';
 import type { ArcliEnvironment } from '../config/config.schemas';
-import { namedVoucherKind, voucherRangeLabel } from '../vouchers/voucher-types';
 
 import type { VatBookIncompleteDetails, VatBookSeries, VatBookSummary } from './vat-book';
 import type { VatBookUnrepresentableReason } from './vat-book.records';

@@ -1,4 +1,5 @@
 import { asArray } from '../../lib/arrays/as-array';
+import { WSFE_INTERNAL_ERRORS } from '../catalog/arca-codes';
 import { readResponseText } from '../emission/emission-failure';
 import {
   describeRejection,
@@ -12,7 +13,6 @@ import {
 import { suggestFromRejections } from '../emission/rejection-suggestions';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
 
-import { WSFE_INTERNAL_ERRORS } from './arca-codes';
 import { ARCA_REJECTIONS } from './arca-rejections';
 import type { BillingAuthorizationAnswer, BillingResponseSummary } from './billing.types.internal';
 

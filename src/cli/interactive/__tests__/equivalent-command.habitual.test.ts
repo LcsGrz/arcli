@@ -2,12 +2,12 @@ import type { Command } from 'commander';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
+import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/catalog/export-kinds';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { companyClient, foreignClient } from '../../../modules/clients/__tests__/client-store.fixtures';
 import { findClient } from '../../../modules/clients/client-actions';
 import type { ClientData, StoredClient } from '../../../modules/clients/client-store';
 import { savedClientLink } from '../../../modules/clients/saved-client';
-import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/export/export.kinds';
 import type { ExportVoucherInput } from '../../../modules/export/export.types';
 import { buildEquivalentCommand } from '../../../modules/interactive/equivalent-command';
 import { buildExportEquivalentCommand } from '../../../modules/interactive/export-equivalent-command';

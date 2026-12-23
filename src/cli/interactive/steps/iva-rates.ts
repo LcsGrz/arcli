@@ -1,5 +1,6 @@
-import { formatMoneyLabel } from '../../../modules/billing/billing.labels';
-import type { BillingCommandInput, BillingIvaRate } from '../../../modules/billing/billing.schemas';
+import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
+import { formatMoneyLabel } from '../../../modules/catalog/labels';
+import type { BillingIvaRate } from '../../../modules/catalog/voucher-values';
 import { amountInputText, parseAmountInput } from '../../../modules/interactive/amount-input';
 import { ivaRateChoices } from '../../../modules/interactive/choices';
 import {

@@ -2,8 +2,8 @@ import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 
 import { billingJsonInputSchema } from '../../../modules/billing/billing.json-input';
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
-import { VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
+import { VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
 
 import { BILLING_BASE, BILLING_FIELDS, CBU_A, CBU_B, CUIT_A } from './billing-fields.fixtures';
 import { billingInput, billingPlan, describePrecedence, type Json, mergeJson } from './input-precedence.fixtures';

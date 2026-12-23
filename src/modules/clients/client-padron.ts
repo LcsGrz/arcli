@@ -4,7 +4,7 @@ import { isQueryCancelled } from '../../lib/errors/query-cancelled';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { defined } from '../../lib/objects/defined';
 import type { Clock } from '../../lib/time/clock';
-import { documentTypeCode, ivaConditionCode } from '../billing/arca-codes';
+import { documentTypeCode, ivaConditionCode } from '../catalog/arca-codes';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { padronFailureParts, type PadronGateway, type Taxpayer, taxpayerNotFoundError } from '../padron/padron';
 

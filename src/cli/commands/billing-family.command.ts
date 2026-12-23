@@ -2,14 +2,14 @@ import type { Command, Option } from 'commander';
 
 import { InputValidationError } from '../../lib/errors/app-error';
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import type { VoucherLetter } from '../../modules/billing/billing.types';
+import { getExportVoucherKindByFamily } from '../../modules/catalog/export-kinds';
+import type { VoucherLetter } from '../../modules/catalog/voucher-kind.types';
 import {
   getVoucherFamilyLetters,
   getVoucherKindByFamilyAndLetter,
   VOUCHER_FAMILIES,
   VOUCHER_KIND_MAP,
-} from '../../modules/billing/voucher-kind-map';
-import { getExportVoucherKindByFamily } from '../../modules/export/export.kinds';
+} from '../../modules/catalog/voucher-kind-map';
 import { configureSpanishHelp, createFamilyHelp } from '../help';
 import { GLOBAL_OPTION_FLAGS } from '../ignored-global-options';
 import { findPassedOptions, formatSkippedOptionsWarning } from '../skipped-options';

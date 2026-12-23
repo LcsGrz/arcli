@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
+import { VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
 import type { IssuedVoucher } from '../../vouchers/voucher-history';
 import {
   asksOwnNoteData,

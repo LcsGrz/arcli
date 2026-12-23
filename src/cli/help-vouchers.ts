@@ -1,22 +1,22 @@
-import type { VoucherFamily, VoucherShortcut } from '../modules/billing/billing.types';
+import {
+  EXPORT_VOUCHER_KIND,
+  type ExportVoucherKind,
+  getExportVoucherKindByFamily,
+  isExportNote,
+} from '../modules/catalog/export-kinds';
+import type { VoucherFamily, VoucherShortcut } from '../modules/catalog/voucher-kind.types';
 import {
   discriminatesIva,
   getVoucherFamilyLetters,
   getVoucherKindByFamilyAndLetter,
   getVoucherKindByShortcut,
   VOUCHER_LETTERS,
-} from '../modules/billing/voucher-kind-map';
+} from '../modules/catalog/voucher-kind-map';
 import {
   buildMinimalFamilyExample,
   buildMinimalShortcutExample,
   exportMinimalExample,
 } from '../modules/examples/examples';
-import {
-  EXPORT_VOUCHER_KIND,
-  type ExportVoucherKind,
-  getExportVoucherKindByFamily,
-  isExportNote,
-} from '../modules/export/export.kinds';
 
 import { compactList, section } from './help-format';
 import { familyScope, shortcutScope, type VoucherScope } from './voucher-scope';

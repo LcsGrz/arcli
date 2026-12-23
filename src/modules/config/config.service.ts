@@ -7,8 +7,8 @@ import { withFilePath } from '../../lib/files/file-error';
 import type { LocalFiles } from '../../lib/files/local-files';
 import { parseCbu } from '../../lib/identity/cbu';
 import { deleteAtPath, setAtPath } from '../../lib/json/object-path';
+import { parseZodInput } from '../../lib/json/zod-issues';
 import { privateKeyPermissionWarning } from '../../lib/security/private-key-permissions';
-import { describeZodIssues, parseZodInput } from '../billing/billing.zod-errors';
 
 import {
   addBankAccount,
@@ -30,6 +30,7 @@ import {
   plannedChangeNotes,
 } from './bank-accounts.file';
 import { type ArcliConfig, arcliConfigSchema, CONFIG_DEFAULTS } from './config.schemas';
+import { describeConfigIssues } from './config-issues';
 import {
   type AccountStoredKey,
   type CanonicalConfigKey,
@@ -541,7 +542,7 @@ export class ConfigService {
     if (!result.success) {
       throw new InputIssuesError(
         `La clave \`${key}\` no existe.`,
-        describeZodIssues(result.error),
+        describeConfigIssues(result.error),
         CONFIG_SET_HELP_SUGGESTION,
       );
     }

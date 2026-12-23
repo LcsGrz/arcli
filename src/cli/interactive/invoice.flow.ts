@@ -1,10 +1,10 @@
 import { isIvaConditionAllowed } from '../../modules/billing/billing.iva-receptor';
 import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
-import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
-import { isReceipt } from '../../modules/billing/voucher-kind-map';
+import type { ExportVoucherKind } from '../../modules/catalog/export-kinds';
+import type { VoucherKindDefinition } from '../../modules/catalog/voucher-kind.types';
+import { isReceipt } from '../../modules/catalog/voucher-kind-map';
 import type { StoredClient } from '../../modules/clients/client-store';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
-import type { ExportVoucherKind } from '../../modules/export/export.kinds';
 import { amountInputText } from '../../modules/interactive/amount-input';
 import { initialAdvancedOptions } from '../../modules/interactive/billing-optionals';
 import {

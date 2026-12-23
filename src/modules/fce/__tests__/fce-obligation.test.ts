@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
+import { VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
 import { evaluateFceObligation, shouldCheckFceObligation } from '../fce-obligation';
 
 const obligated = { minimumAmount: 3_958_316, obligated: true };

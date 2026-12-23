@@ -1,11 +1,11 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import { isCreditNoteType } from '../catalog/voucher-types';
 import type { StoredClient } from '../clients/client-store';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { lacksClientName, withClientName } from '../vouchers/voucher-client-name';
 import type { StoredVoucherRecord, VoucherRecordStore } from '../vouchers/voucher-record-store';
 import { readOutOfPeriod, type VoucherDateRange, type VoucherSeries } from '../vouchers/voucher-series';
-import { isCreditNoteType } from '../vouchers/voucher-types';
 
 import { type ClientFilter, recordsOfClient } from './period-vouchers.client';
 import { checkPeriodNumbering, missingVouchersLookups, type PeriodNumbering } from './period-vouchers.missing';

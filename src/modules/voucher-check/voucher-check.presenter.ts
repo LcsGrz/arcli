@@ -3,10 +3,10 @@ import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { attentionPanel, errorListPanel, sheetPanel } from '../../ui/components';
 import { renderKeyValueRows, resolveKeyValueLabelWidth } from '../../ui/primitives';
-import { documentTypeFromCode, documentTypeLabel, isTaxIdDocumentType } from '../billing/arca-codes';
-import { formatArcaMessages, formatMoneyLabel, formatNumericLabel } from '../billing/billing.labels';
-import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
-import { getExportVoucherKindByArcaType } from '../export/export.kinds';
+import { documentTypeFromCode, documentTypeLabel, isTaxIdDocumentType } from '../catalog/arca-codes';
+import { getExportVoucherKindByArcaType } from '../catalog/export-kinds';
+import { formatArcaMessages, formatMoneyLabel, formatNumericLabel } from '../catalog/labels';
+import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
 import { type ArcaMessage, isChecked, type VoucherCheckReceiver, type VoucherCheckReport } from './voucher-check';

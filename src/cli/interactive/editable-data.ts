@@ -1,6 +1,6 @@
-import { ivaConditionCode } from '../../modules/billing/arca-codes';
-import { formatIvaConditionLabel, formatMoneyLabel } from '../../modules/billing/billing.labels';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
+import { ivaConditionCode } from '../../modules/catalog/arca-codes';
+import { formatIvaConditionLabel, formatMoneyLabel } from '../../modules/catalog/labels';
 import type { AdvancedOptions } from '../../modules/interactive/billing-optionals';
 import { choiceName, conceptChoices } from '../../modules/interactive/choices';
 import { describeConsumerIdentity } from '../../modules/interactive/consumer-identification';

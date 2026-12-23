@@ -6,7 +6,7 @@ import {
   SALE_CONDITION_KEYS,
   SALE_CONDITION_LABELS,
   type SaleConditionKey,
-} from '../../modules/billing/sale-condition';
+} from '../../modules/catalog/sale-condition';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { PDF_QUESTION } from '../../modules/pdf/pdf.presenter';

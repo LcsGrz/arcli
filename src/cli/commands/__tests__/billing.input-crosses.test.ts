@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import { BillingService } from '../../../modules/billing/billing.service';
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { systemClock } from '../../../services/time/system-clock';
 import type { CliArcaRuntime } from '../../arca-runtime';
 

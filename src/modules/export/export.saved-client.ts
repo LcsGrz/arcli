@@ -1,5 +1,6 @@
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { upperFirst } from '../../lib/text/title-case';
+import { type ExportVoucherKind, isExportNote } from '../catalog/export-kinds';
 import { clientCommandRef } from '../clients/client-rules';
 import type { StoredClient } from '../clients/client-store';
 import { describeUnreadableClientsForName } from '../clients/client-warnings.presenter';
@@ -7,7 +8,6 @@ import { type SavedClientLink, savedClientLink, type SavedClientRef, writtenClie
 import { LocalDataError } from '../local-data/local-data-error';
 
 import type { ExportJsonInput } from './export.json-input';
-import { type ExportVoucherKind, isExportNote } from './export.kinds';
 import { isSameExportCountry } from './export.same';
 import type { ExportSavedClientCountry } from './export.types';
 

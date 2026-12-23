@@ -1,14 +1,14 @@
 import { z } from 'zod';
 
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import { saleConditionSchema } from '../catalog/sale-condition';
 import {
   billingConceptValueSchema,
   billingIvaConditionSchema,
   billingIvaRateSchema,
   cbuAliasSchema,
   cbuSchema,
-} from '../billing/billing.schemas';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
-import { saleConditionSchema } from '../billing/sale-condition';
+} from '../catalog/voucher-values';
 import { MAX_RECENT_VOUCHERS, RECENT_VOUCHERS_LIMIT } from '../vouchers/voucher-history';
 
 import { describeInvalidBankAccountName, parseBankAccountName } from './bank-accounts';

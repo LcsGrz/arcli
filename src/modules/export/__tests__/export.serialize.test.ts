@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
 import { resolveExportInput } from '../export.input';
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../export.kinds';
 import { serializeExportResult } from '../export.serialize';
 import type { ExportExecutionResult, ExportVoucherPayload } from '../export.types';
 

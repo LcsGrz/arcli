@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../../../modules/export/export.kinds';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../../../modules/catalog/export-kinds';
 import type { LocalDataErrorReason } from '../../../modules/local-data/local-data-error';
 import { resolveLocalDataFiles } from '../../../modules/local-data/local-data-files';
 import type { SaveOutcome, VoucherRecordStore } from '../../../modules/vouchers/voucher-record-store';

@@ -1,7 +1,7 @@
 import { formatExchangeRate } from '../../../lib/numbers/argentine-amount';
-import { DEFAULT_CURRENCY_CODE } from '../../../modules/billing/billing.constants';
 import { isForeignCurrency } from '../../../modules/billing/billing.currency';
-import { ARCA_LOCAL_CURRENCY_CODE, toIsoCurrencyCode } from '../../../modules/billing/currency-codes';
+import { ARCA_LOCAL_CURRENCY_CODE, toIsoCurrencyCode } from '../../../modules/catalog/currency-codes';
+import { DEFAULT_CURRENCY_CODE } from '../../../modules/catalog/currency-defaults';
 import { amountInputText, parseExchangeRateInput } from '../../../modules/interactive/amount-input';
 import { currencyName, type ExchangeRateSuggestion } from '../../../modules/interactive/billing-optionals';
 import { currencyChoices } from '../../../modules/interactive/choices';

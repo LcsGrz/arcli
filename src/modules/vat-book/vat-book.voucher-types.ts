@@ -1,7 +1,7 @@
-import { discriminatesIva, getVoucherKindByArcaType } from '../billing/voucher-kind-map';
+import { discriminatesIva, getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
+import { isExportVoucherType } from '../catalog/voucher-types';
 import { fileAmountsAddUp } from '../vouchers/voucher-import.amounts';
 import type { VoucherRecord } from '../vouchers/voucher-record-store';
-import { isExportVoucherType } from '../vouchers/voucher-types';
 
 /** Lo que decide si hace falta el detalle de ARCA. */
 export type VoucherDetail = Parameters<typeof fileAmountsAddUp>[0] &

@@ -1,4 +1,5 @@
 import { formatShellCommand } from '../../lib/shell/shell-argument';
+import { namedVoucherKind, voucherKindOfType } from '../catalog/voucher-types';
 
 import { voucherShortcutByArcaType } from './voucher-fetch-command';
 import type { ImportableRow, NotImportedRow, readIssuedVouchers } from './voucher-import';
@@ -6,7 +7,6 @@ import { fileAmountsAddUp } from './voucher-import.amounts';
 import { type ImportCandidate, type ImportOutcome, repeatedCodes } from './voucher-import.plan';
 import { formatVoucherNumber } from './voucher-number';
 import type { VoucherNumber, VoucherRecord } from './voucher-record-store';
-import { namedVoucherKind, voucherKindOfType } from './voucher-types';
 
 /* Lo que se hizo, o se haría, con un archivo de emitidos: los números de la vista previa, del resultado y del `--json`. */
 

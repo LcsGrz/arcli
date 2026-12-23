@@ -1,7 +1,7 @@
 import { BILLING_JSON_KEY_BY_INTERNAL_KEY } from '../../modules/billing/billing.json-input';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
-import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
-import { isReceipt } from '../../modules/billing/voucher-kind-map';
+import type { VoucherKindDefinition } from '../../modules/catalog/voucher-kind.types';
+import { isReceipt } from '../../modules/catalog/voucher-kind-map';
 import { conceptChoices, ivaConditionChoices } from '../../modules/interactive/choices';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { BACK, type Back, stepMemo, type WizardEditable } from '../../modules/interactive/wizard';

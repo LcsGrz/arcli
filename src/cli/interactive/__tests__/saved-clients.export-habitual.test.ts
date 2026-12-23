@@ -1,10 +1,10 @@
 import type { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/catalog/export-kinds';
 import { findClient } from '../../../modules/clients/client-actions';
 import type { ClientData } from '../../../modules/clients/client-store';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
-import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/export/export.kinds';
 import { ExportService } from '../../../modules/export/export.service';
 import type { ExportVoucherPayload, ResolvedExportVoucher } from '../../../modules/export/export.types';
 import { BACK } from '../../../modules/interactive/wizard';

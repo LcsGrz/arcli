@@ -1,3 +1,4 @@
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import type { EmittedClientSave, SaveClientSkipReason } from '../clients/client-to-save';
 import type { SavedClientLink } from '../clients/saved-client';
 import type { ArcliEnvironment } from '../config/config.schemas';
@@ -7,7 +8,6 @@ import type { PdfOutcome } from '../pdf/pdf.types';
 import type { PendingSaveReport } from '../pending/pending-recorder';
 import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
-import type { VoucherKindDefinition } from './billing.types';
 import type { UnnumberedVoucherRequest, VoucherRequest } from './voucher-request';
 
 /** Quien emite y donde: lo que facturar necesita del perfil de ARCA. */

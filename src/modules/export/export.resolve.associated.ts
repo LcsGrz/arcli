@@ -1,8 +1,8 @@
+import { type ExportVoucherKind, getExportVoucherKindByArcaType, isExportNote } from '../catalog/export-kinds';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
 import type { ExportPreviewGateway } from './export.gateway';
-import { type ExportVoucherKind, getExportVoucherKindByArcaType, isExportNote } from './export.kinds';
 import {
   exportNoteHasAssociated,
   fetchExportAssociatedVoucher,

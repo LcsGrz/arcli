@@ -1,4 +1,4 @@
-import { discriminatesIva, getVoucherKindByArcaType } from '../billing/voucher-kind-map';
+import { discriminatesIva, getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
 
 import type { VoucherRecord } from './voucher-record-store';
 

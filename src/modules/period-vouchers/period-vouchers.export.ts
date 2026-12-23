@@ -1,11 +1,11 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { InputValidationError } from '../../lib/errors/app-error';
+import { isExportVoucherType, namedVoucherKind, voucherKindOfType } from '../catalog/voucher-types';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { voucherShortcutByArcaType } from '../vouchers/voucher-fetch-command';
 import { fromCents, fromDecimalText, optionalPesos } from '../vouchers/voucher-record.values';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
 import type { VoucherDateRange } from '../vouchers/voucher-series';
-import { isExportVoucherType, namedVoucherKind, voucherKindOfType } from '../vouchers/voucher-types';
 
 import { type PeriodVouchers, signedCents } from './period-vouchers';
 

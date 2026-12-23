@@ -1,4 +1,4 @@
-import { resolveSaleCondition } from '../../modules/billing/sale-condition';
+import { resolveSaleCondition } from '../../modules/catalog/sale-condition';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { withPrintedNames } from '../../modules/export/export.printed-names';

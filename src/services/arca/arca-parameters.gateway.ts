@@ -1,7 +1,7 @@
 import type { Arca } from '@arcasdk/core';
 
 import { AppError } from '../../lib/errors/app-error';
-import { resolveBillingCurrencyCode } from '../../modules/billing/currency-codes';
+import { resolveBillingCurrencyCode } from '../../modules/catalog/currency-codes';
 import type {
   ParameterEntry,
   ParametersGateway,

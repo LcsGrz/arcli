@@ -22,14 +22,14 @@ import {
   amountLimitProblem,
   associatedNumberLimitProblem,
   associatedPointOfSaleLimitProblem,
-  type BillingConcept,
   pointOfSaleLimitProblem,
 } from '../billing/billing.schemas';
-import type { VoucherKindDefinition } from '../billing/billing.types';
+import type { ExportType } from '../catalog/export-values';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import type { BillingConcept } from '../catalog/voucher-values';
 import { assertExportVoucherDate } from '../export/export.dates';
 import { exportItemPriceProblem, unsupportedUnitProblem } from '../export/export.items';
 import { EXPORT_ASSOCIATED_POINT_OF_SALE_LABEL, exportPointOfSaleLimitProblem } from '../export/export.numbering';
-import type { ExportType } from '../export/export.types';
 
 /** Un monto como en los flags, hasta los 13 enteros que acepta ARCA; `label` nombra el dato en el error. */
 export function amountValidator(label: string): (value: string) => string | true {

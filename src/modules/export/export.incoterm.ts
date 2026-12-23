@@ -1,6 +1,7 @@
 import { InputValidationError } from '../../lib/errors/app-error';
+import { BILLS_EXPORT_TYPE, type ExportType } from '../catalog/export-values';
 
-import { BILLS_EXPORT_TYPE, type ExportIncoterm, type ExportType } from './export.types';
+import type { ExportIncoterm } from './export.types';
 
 /**
  * El incoterm de la E (WSFEX v3.1.0): obligatorio en la factura de bienes (1640) y la descripcion solo con incoterm

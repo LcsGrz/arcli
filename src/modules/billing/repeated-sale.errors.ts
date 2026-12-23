@@ -1,12 +1,11 @@
 import { AppError } from '../../lib/errors/app-error';
+import { formatVoucherWithArticle } from '../catalog/voucher-names';
+import { isExportVoucherType, namedVoucherKind, voucherKindOfType } from '../catalog/voucher-types';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { describeLocalSave } from '../local-data/local-save.presenter';
 import { UNIDENTIFIED_RECEIVER_NOTICE } from '../pending/pending-verification';
 import type { RepeatedSale } from '../pending/repeated-sale';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
-import { isExportVoucherType, namedVoucherKind, voucherKindOfType } from '../vouchers/voucher-types';
-
-import { formatVoucherWithArticle } from './voucher-names';
 
 /*
  * Se iba a mandar una venta y en la cola había una igual que ya salió: no se manda, y se dice cuál es.

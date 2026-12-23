@@ -2,7 +2,7 @@ import { joinWithAnd } from '../../lib/text/join-with-and';
 import { attentionNoticesPanel, errorPanel, noticePanel, sheetPanel } from '../../ui/components';
 import { pathLink, renderKeyValueRows, resolveKeyValueLabelWidth, supportsHyperlinks } from '../../ui/primitives';
 import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
-import { formatSaleCondition } from '../billing/sale-condition';
+import { formatSaleCondition } from '../catalog/sale-condition';
 import { type ExportFreeText, exportFreeTextName, type ExportFreeTextValue } from '../export/export.free-texts';
 import type { ExportPrintedNames } from '../export/export.types';
 

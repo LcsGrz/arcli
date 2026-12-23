@@ -2,7 +2,7 @@ import { FCE_TRANSFER_MODE_NAMES } from '../../modules/billing/billing.fce';
 import { BILLING_RULES } from '../../modules/billing/billing.rules';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import { pdfDescriptionError } from '../../modules/billing/pdf-description';
-import { SALE_CONDITION_KEYS, SALE_CONDITION_LABELS, saleConditionSchema } from '../../modules/billing/sale-condition';
+import { SALE_CONDITION_KEYS, SALE_CONDITION_LABELS, saleConditionSchema } from '../../modules/catalog/sale-condition';
 import { amountInputText, parseAmountInput } from '../../modules/interactive/amount-input';
 import {
   advancedInputFields,

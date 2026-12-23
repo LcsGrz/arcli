@@ -1,5 +1,5 @@
 import { uiSymbol } from '../../ui/primitives';
-import { formatMoneyLabel } from '../billing/billing.labels';
+import { formatMoneyLabel } from '../catalog/labels';
 import type { MonotributoCategoryLetter, MonotributoTable } from '../monotributo/monotributo';
 import {
   enterMonotributoColumnWindow,

@@ -1,9 +1,9 @@
 import { currentMonthPeriod, previousMonthPeriod, type ServicePeriod } from '../../lib/dates/periods';
-import { DEFAULT_CURRENCY_CODE } from '../../modules/billing/billing.constants';
-import { formatMoneyLabel } from '../../modules/billing/billing.labels';
 import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
 import { BILLING_RULES } from '../../modules/billing/billing.rules';
-import { discriminatesIva } from '../../modules/billing/voucher-kind-map';
+import { DEFAULT_CURRENCY_CODE } from '../../modules/catalog/currency-defaults';
+import { formatMoneyLabel } from '../../modules/catalog/labels';
+import { discriminatesIva } from '../../modules/catalog/voucher-kind-map';
 import {
   advancedInputFields,
   describeCurrency,

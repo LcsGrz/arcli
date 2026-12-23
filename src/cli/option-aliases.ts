@@ -3,8 +3,8 @@ import type { Command, Option } from 'commander';
 import type { DateInputRole } from '../lib/dates/date-input-text';
 import { parseDateInputAsArcaDate } from '../lib/dates/relative-date';
 import { InputValidationError } from '../lib/errors/app-error';
-import { toArcaCurrencyCode } from '../modules/billing/currency-codes';
-import { formatSaleCondition } from '../modules/billing/sale-condition';
+import { toArcaCurrencyCode } from '../modules/catalog/currency-codes';
+import { formatSaleCondition } from '../modules/catalog/sale-condition';
 import { systemClock } from '../services/time/system-clock';
 
 /**

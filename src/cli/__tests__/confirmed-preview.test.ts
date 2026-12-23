@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { VOUCHER_KIND_MAP } from '../../modules/billing/voucher-kind-map';
+import { VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
 import { first } from '../../testing/indices';
 import { mockPdfRender } from '../../testing/pdf-renderer';
 import { stripAnsi } from '../../ui';

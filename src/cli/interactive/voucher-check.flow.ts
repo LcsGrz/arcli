@@ -1,5 +1,5 @@
-import { documentTypeCode, documentTypeLabel } from '../../modules/billing/arca-codes';
-import { getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../../modules/billing/voucher-kind-map';
+import { documentTypeCode, documentTypeLabel } from '../../modules/catalog/arca-codes';
+import { getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../../modules/catalog/voucher-kind-map';
 import { amountInputText } from '../../modules/interactive/amount-input';
 import { voucherKindKeywords } from '../../modules/interactive/choices';
 import { fieldLens } from '../../modules/interactive/steps/lens';

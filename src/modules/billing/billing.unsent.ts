@@ -1,6 +1,7 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { isArcaDown } from '../../lib/errors/connection-error';
 import type { Clock } from '../../lib/time/clock';
+import { getVoucherKindByShortcut } from '../catalog/voucher-kind-map';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { UnsentVoucher } from '../pending/unsent';
 
@@ -9,7 +10,6 @@ import type { BatchPlan } from './billing.batch-run';
 import { needsPadronLookup } from './billing.padron';
 import { unsentFromBilling } from './billing.pending';
 import type { BillingCommandInput } from './billing.schemas';
-import { getVoucherKindByShortcut } from './voucher-kind-map';
 
 export interface UnsentBillingOptions {
   readonly clock: Clock;

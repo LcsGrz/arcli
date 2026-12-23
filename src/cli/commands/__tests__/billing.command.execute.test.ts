@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import { billingAnswer } from '../../../testing/arca-answers';

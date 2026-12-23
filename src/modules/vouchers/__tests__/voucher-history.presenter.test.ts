@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { containsSearchWords, sortBySearchRank } from '../../../lib/text/search';
 import { at, first } from '../../../testing/indices';
 import { stripAnsi } from '../../../ui/primitives';
-import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
+import { VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
 import type { IssuedVoucher } from '../voucher-history';
 import {
   formatReceiver,

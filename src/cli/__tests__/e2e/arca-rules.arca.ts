@@ -3,11 +3,11 @@ import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { formatDateAsArcaDate } from '../../../lib/dates/arca-date';
-import { BILLING_IVA_RATES, ivaConditionCode, ivaRateId } from '../../../modules/billing/arca-codes';
 import { listAllowedIvaConditions } from '../../../modules/billing/billing.iva-receptor';
-import type { BillingIvaCondition } from '../../../modules/billing/billing.schemas';
-import type { VoucherLetter } from '../../../modules/billing/billing.types';
 import type { VoucherRequest } from '../../../modules/billing/voucher-request';
+import { BILLING_IVA_RATES, ivaConditionCode, ivaRateId } from '../../../modules/catalog/arca-codes';
+import type { VoucherLetter } from '../../../modules/catalog/voucher-kind.types';
+import type { BillingIvaCondition } from '../../../modules/catalog/voucher-values';
 import { readCae } from '../../../modules/emission/emission-response';
 import { mapExportResponse } from '../../../modules/export/export.response';
 import type { ExportVoucherPayload } from '../../../modules/export/export.types';

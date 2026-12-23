@@ -1,8 +1,8 @@
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { causeDetails } from '../../lib/errors/error-summary';
+import { ivaConditionCode, ivaConditionLabel } from '../catalog/arca-codes';
 import { padronFailureParts, type PadronGateway, type Taxpayer } from '../padron/padron';
 
-import { ivaConditionCode, ivaConditionLabel } from './arca-codes';
 import { missingIvaReceiverMessage } from './billing.iva-receptor';
 import type { BillingCommandInput } from './billing.schemas';
 

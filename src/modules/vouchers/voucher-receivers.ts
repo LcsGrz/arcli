@@ -1,4 +1,4 @@
-import { documentTypeCode } from '../billing/arca-codes';
+import { documentTypeCode } from '../catalog/arca-codes';
 
 import type { ReceiverVoucher } from './voucher-record-store';
 

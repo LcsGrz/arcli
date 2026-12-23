@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { billingCommandSchema } from '../../../modules/billing/billing.schemas';
 import { BillingService } from '../../../modules/billing/billing.service';
+import { EXPORT_VOUCHER_KIND } from '../../../modules/catalog/export-kinds';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
-import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
 import type { ExportVoucherInput } from '../../../modules/export/export.types';
 import type { VoucherRecordStore } from '../../../modules/vouchers/voucher-record-store';
 import type { SqliteVoucherRecordStoreOptions } from '../../../services/data';

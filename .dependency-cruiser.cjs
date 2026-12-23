@@ -10,14 +10,18 @@ module.exports = {
       to: { circular: true },
     },
     {
-      name: 'emission-sin-familias',
+      name: 'catalog-sin-modulos',
+      severity: 'error',
+      comment: 'src/modules/catalog son los datos de ARCA que usan todos: solo depende de src/lib.',
+      from: { path: '^src/modules/catalog/', pathNot: '/__tests__/' },
+      to: { path: '^src/', pathNot: '^src/(lib|modules/catalog)/', reachable: true },
+    },
+    {
+      name: 'comun-sin-familias',
       severity: 'error',
       comment:
-        'src/modules/emission es lo común a todas las familias: no llega a billing ni a export, tampoco a través de otro módulo. Las dos excepciones usan los datos de los clientes y de la config, que leen los catálogos de billing y export: no sumes otra.',
-      from: {
-        path: '^src/modules/emission/',
-        pathNot: ['/__tests__/', '^src/modules/emission/(after-emission|emission-json)[.]ts$'],
-      },
+        'clients, config y emission los usan todas las familias: no llegan a billing ni a export, tampoco a través de otro módulo. Un valor o un código de ARCA va en catalog; lo propio de una familia se recibe como parámetro.',
+      from: { path: '^src/modules/(clients|config|emission)/', pathNot: '/__tests__/' },
       to: { path: '^src/modules/(billing|export)/', reachable: true },
     },
   ],

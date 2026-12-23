@@ -1,8 +1,9 @@
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
-import { formatCurrencyLabel, formatDateLabel, formatMoneyLabel, MISSING_CAE_TEXT } from '../billing/billing.labels';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import { formatVoucherText, type VoucherTextOptions } from '../billing/voucher-text';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import { EXPORT_TYPES } from '../catalog/export-values';
+import { formatCurrencyLabel, formatDateLabel, formatMoneyLabel, MISSING_CAE_TEXT } from '../catalog/labels';
 import { rawResponseOrNotice } from '../emission/emission-result';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
@@ -15,7 +16,7 @@ import {
   formatExportLanguageLabel,
   formatExportTicketContent,
 } from './export.text-rows';
-import { EXPORT_TYPES, type ExportExecutionResult, type ExportPermitCheckStatus } from './export.types';
+import type { ExportExecutionResult, ExportPermitCheckStatus } from './export.types';
 
 export type ExportTextOptions = VoucherTextOptions;
 

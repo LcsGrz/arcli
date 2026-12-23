@@ -48,8 +48,8 @@ import {
 import type { UiBorderType } from '../../ui/theme';
 import { formatBillingResultAsText } from '../billing/billing.presenter';
 import { serializeBillingResult } from '../billing/billing.serialize';
-import type { VoucherKindDefinition } from '../billing/billing.types';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import {
   formatCertificateReplacementAsText,
   formatCertificateStatusAsText,

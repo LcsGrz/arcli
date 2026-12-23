@@ -1,8 +1,8 @@
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { portableShellArgument } from '../../lib/shell/shell-argument';
 import { containsSearchWords, normalizeSearchText } from '../../lib/text/search';
-import { documentTypeLabel, isTaxIdDocumentType } from '../billing/arca-codes';
-import { formatNumericLabel } from '../billing/billing.labels';
+import { documentTypeLabel, isTaxIdDocumentType } from '../catalog/arca-codes';
+import { formatNumericLabel } from '../catalog/labels';
 
 import type { ClientData, StoredClient } from './client-store';
 

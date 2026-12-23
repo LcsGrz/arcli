@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
 import { resolveExportCurrency } from '../export.currency';
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../export.kinds';
 import { buildExportPayload } from '../export.payload';
 
 describe('buildExportPayload', () => {

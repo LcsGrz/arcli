@@ -1,5 +1,6 @@
 import { maxArcaDate } from '../../lib/dates/arca-date';
 import { assertRules } from '../../lib/rules/rules';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 
 import {
   minimumPaymentDueDate,
@@ -15,7 +16,6 @@ import {
   SERVICE_DATE_ORDER_RULE,
 } from './billing.rules';
 import type { BillingCommandInput } from './billing.schemas';
-import type { VoucherKindDefinition } from './billing.types';
 import { validateConceptDateInputs } from './billing.validation';
 
 export interface BillingDateRange {

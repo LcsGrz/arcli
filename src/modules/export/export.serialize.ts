@@ -1,10 +1,10 @@
 import { DEPRECATED_EXPORT_RESPONSE_KEYS } from '../../lib/json/deprecations';
+import { getExportVoucherKindByArcaType } from '../catalog/export-kinds';
 import { emissionJsonHeader } from '../emission/emission-json';
 import { rawResponseOrNotice } from '../emission/emission-result';
 import { serializeLocalSave } from '../local-data/local-save.presenter';
 import { serializePdfOutcome } from '../pdf/pdf.serialize';
 
-import { getExportVoucherKindByArcaType } from './export.kinds';
 import type { ExportExecutionResult, ExportResponseError } from './export.types';
 
 interface ExportSerializeOptions {

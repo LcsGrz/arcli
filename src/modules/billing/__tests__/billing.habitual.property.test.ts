@@ -2,20 +2,20 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { memoryClientStore } from '../../../testing/client-stores';
+import { isSameCurrency } from '../../catalog/currency-codes';
+import { DEFAULT_CURRENCY_CODE } from '../../catalog/currency-defaults';
+import type { VoucherShortcut } from '../../catalog/voucher-kind.types';
 import { CLIENT_CUIT, companyClient } from '../../clients/__tests__/client-store.fixtures';
 import { findClient } from '../../clients/client-actions';
 import type { ClientData } from '../../clients/client-store';
 import { billingPdfVoucher } from '../../pdf/pdf-generation';
-import { DEFAULT_CURRENCY_CODE } from '../billing.constants';
 import { isForeignCurrency } from '../billing.currency';
 import type { BillingDefaults } from '../billing.defaults';
 import type { BillingFlags } from '../billing.input';
 import { resolveBillingInputPlan } from '../billing.input-plan';
 import type { BillingJsonInput } from '../billing.json-input';
 import { ignoredHabitualWarnings, lookupBillingSavedClients } from '../billing.saved-client';
-import type { VoucherShortcut } from '../billing.types';
 import type { BillingExecutionResult } from '../billing.types.internal';
-import { isSameCurrency } from '../currency-codes';
 
 /**
  * Los valores habituales del cliente guardado como capa: flags > `--cargar` > cliente > config, clave por clave, para

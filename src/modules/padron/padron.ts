@@ -1,7 +1,7 @@
 import { AppError } from '../../lib/errors/app-error';
 import { errorText } from '../../lib/files/file-error';
 import { lowerFirst } from '../../lib/text/title-case';
-import type { BillingIvaCondition } from '../billing/billing.schemas';
+import type { BillingIvaCondition } from '../catalog/voucher-values';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 
 /**

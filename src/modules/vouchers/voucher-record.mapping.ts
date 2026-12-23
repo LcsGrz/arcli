@@ -3,17 +3,19 @@ import Big from 'big.js';
 import { arcaDateToIsoDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
 import { defined } from '../../lib/objects/defined';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
-import type { ArcliConfig } from '../config/config.schemas';
-import { printedNamesOf } from '../export/export.printed-names';
 import {
   DEFAULT_EXPORT_TYPE,
   DEFAULT_EXPORT_UNIT_CODE,
   EXPORT_TYPE_VALUES,
-  type ExportExecutionResult,
-  type ExportIssuedItem,
-  type ExportIssuedVoucher,
-  type ExportSavedDisplay,
   type ExportType,
+} from '../catalog/export-values';
+import type { ArcliConfig } from '../config/config.schemas';
+import { printedNamesOf } from '../export/export.printed-names';
+import type {
+  ExportExecutionResult,
+  ExportIssuedItem,
+  ExportIssuedVoucher,
+  ExportSavedDisplay,
 } from '../export/export.types';
 
 import type { IssuedVoucher } from './voucher-history';

@@ -22,16 +22,16 @@ import {
   documentTypeLabel,
   ivaConditionFromCode,
   ivaConditionLabel,
-} from '../billing/arca-codes';
-import { formatCurrencyLabel, formatMoneyLabel } from '../billing/billing.labels';
-import type { BillingConcept } from '../billing/billing.schemas';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
-import { formatSaleCondition } from '../billing/sale-condition';
-import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
+} from '../catalog/arca-codes';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import { getExportVoucherKindByArcaType } from '../catalog/export-kinds';
+import { EXPORT_LANGUAGES, EXPORT_TYPES } from '../catalog/export-values';
+import { formatCurrencyLabel, formatMoneyLabel } from '../catalog/labels';
+import { formatSaleCondition } from '../catalog/sale-condition';
+import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
+import type { BillingConcept } from '../catalog/voucher-values';
 import { type BankAccount, findBankAccount } from '../config/bank-accounts';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
-import { getExportVoucherKindByArcaType } from '../export/export.kinds';
-import { EXPORT_LANGUAGES, EXPORT_TYPES } from '../export/export.types';
 import { formatVoucherTableLines } from '../vouchers/voucher-list.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';

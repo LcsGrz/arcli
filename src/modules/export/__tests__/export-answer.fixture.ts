@@ -1,7 +1,7 @@
 import { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
 import { systemClock } from '../../../services/time/system-clock';
+import { EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
 import { arcliConfigSchema } from '../../config/config.schemas';
-import { EXPORT_VOUCHER_KIND } from '../export.kinds';
 import { ExportService } from '../export.service';
 import type { ExportResponseSummary, ExportVoucherPayload } from '../export.types';
 

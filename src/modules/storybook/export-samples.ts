@@ -1,5 +1,5 @@
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../catalog/export-kinds';
 import { formatExportVoucherDetailAsText, formatExportVoucherListAsText } from '../export/export.history.presenter';
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../export/export.kinds';
 import { formatExportResultAsText } from '../export/export.presenter';
 import type { ExportExecutionResult, ExportIssuedVoucher } from '../export/export.types';
 

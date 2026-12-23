@@ -1,10 +1,10 @@
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import {
   EXPORT_CREDIT_NOTE_KIND,
   EXPORT_DEBIT_NOTE_KIND,
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
-} from '../export/export.kinds';
+} from '../catalog/export-kinds';
 import { applyExportAssociatedDefaults, exportAssociatedRuleContext } from '../export/export.notes';
 import type { ExportRuleContext } from '../export/export.rule-types';
 import { EXPORT_RULES } from '../export/export.rules';
