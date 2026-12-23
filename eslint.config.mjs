@@ -112,11 +112,17 @@ const CORE_ON_SERVICES = {
   message:
     'El núcleo no conoce los adaptadores: usá tipos propios y recibí el gateway como dependencia; la traducción a los tipos del SDK vive en src/services/arca.',
 };
-/** Lo común a todas las familias no conoce a ninguna: `billing` y `export` lo usan, no al revés. */
-const EMISSION_ON_FAMILIES = {
+/** Los datos de ARCA no conocen a quién los usa: de afuera de su carpeta, `catalog` solo importa `src/lib`. */
+const CATALOG_ON_MODULES = {
+  regex: '^\\.\\./(?!\\.\\./lib/)',
+  message: 'src/modules/catalog son los datos de ARCA que usan todos: solo importa src/lib y sus propios archivos.',
+};
+/** Lo común a todas las familias no conoce a ninguna, tampoco sus tipos: `billing` y `export` lo usan, no al revés. */
+const SHARED_MODULES = ['clients', 'config', 'emission'].map((name) => `src/modules/${name}/**/*.ts`);
+const SHARED_ON_FAMILIES = {
   regex: '(^|/)(billing|export)(/|$)',
   message:
-    'src/modules/emission es lo común a A, B, C, FCE y la E: no importa billing ni export. Recibí lo de cada familia como parámetro, o dejalo en su módulo.',
+    'clients, config y emission los usan A, B, C, FCE y la E: no importan billing ni export. Un valor o un código de ARCA va en src/modules/catalog; lo de cada familia, recibilo como parámetro o dejalo en su módulo.',
 };
 const CORE_ON_PROMPTS = {
   regex: '^@inquirer/',
@@ -347,9 +353,14 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/modules/emission/**/*.ts'],
+    files: SHARED_MODULES,
     ignores: TEST_FILES,
-    rules: coreImportRules([...CORE_ON_FS, CORE_ON_CONF, ...processModule(PROCESS_MESSAGE)], [EMISSION_ON_FAMILIES]),
+    rules: coreImportRules([...CORE_ON_FS, CORE_ON_CONF, ...processModule(PROCESS_MESSAGE)], [SHARED_ON_FAMILIES]),
+  },
+  {
+    files: ['src/modules/catalog/**/*.ts'],
+    ignores: TEST_FILES,
+    rules: coreImportRules([...CORE_ON_FS, CORE_ON_CONF, ...processModule(PROCESS_MESSAGE)], [CATALOG_ON_MODULES]),
   },
   {
     files: APP_MODULES,

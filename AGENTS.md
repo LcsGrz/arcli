@@ -11,7 +11,7 @@ Alcance de comprobantes (no ampliar sin pedido explícito): Factura, Nota de Cr�
 ## Mapa del código
 
 - `src/cli/`: registro de comandos, ayuda y modo interactivo (`interactive/`). Sin lógica de negocio: las reglas del modo interactivo van en `src/modules/interactive/`.
-- `src/modules/`: lógica por dominio (`billing`, `config`, `pdf`, `parameters`, `vouchers`, `fce`, etc.).
+- `src/modules/`: lógica por dominio (`catalog`, `billing`, `config`, `pdf`, `parameters`, `vouchers`, `fce`, etc.).
 - `src/services/`: adaptadores sobre `@arcasdk/core` (`arca/`) y los archivos PDF (`pdf/`).
 - `src/ui/`: primitivas, componentes y presenters de terminal.
 - `src/lib/`: utilidades puras.

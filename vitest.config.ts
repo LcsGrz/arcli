@@ -28,8 +28,8 @@ export default defineConfig({
       reporter: ['text', 'lcov'],
       // Un punto debajo de lo que mide el CI de dev, redondeado hacia abajo, para que una baja se note sin que la
       // diferencia entre sistemas operativos rompa el CI. Medido el 22/12/2026 en Windows, que da lo más bajo: 94,2
-      // ramas, 98,4 funciones, 98,0 líneas y 98,0 sentencias; billing 96,8, 99,4, 99,0 y 98,9. Si la cobertura sube,
-      // subilos.
+      // ramas, 98,4 funciones, 98,0 líneas y 98,0 sentencias; billing 96,8, 99,4, 99,0 y 98,9. catalog, el 23/12 en
+      // macOS (son datos y funciones puras): 95,1, 100, 98,3 y 98,3. Si la cobertura sube, subilos.
       thresholds: {
         branches: 93,
         functions: 97,
@@ -39,6 +39,12 @@ export default defineConfig({
           branches: 95,
           functions: 98,
           lines: 98,
+          statements: 97,
+        },
+        'src/modules/catalog/**': {
+          branches: 94,
+          functions: 99,
+          lines: 97,
           statements: 97,
         },
       },
