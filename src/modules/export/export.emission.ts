@@ -1,5 +1,4 @@
 import type { Clock } from '../../lib/time/clock';
-import { emitBatch, type RetriedPending } from '../billing/billing.batch-run';
 import type { ClientStore } from '../clients/client-store';
 import { rememberSavedClientCountry } from '../clients/saved-client-use';
 import {
@@ -10,6 +9,7 @@ import {
 } from '../emission/after-emission';
 import type { EmissionInterruption } from '../emission/emission-interruption';
 import { type EmissionOutcome, notifyEmitted, type OnEmitted } from '../emission/emission-outcome';
+import { emitBatch, type RetriedPending } from '../emission/emit-batch';
 import { shouldEmit } from '../emission/emit-decision';
 import { createPendingRecorder, pendingAnswerOf, type PendingSaveReport } from '../pending/pending-recorder';
 import type { PendingStore } from '../pending/pending-store';

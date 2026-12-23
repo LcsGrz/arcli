@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { BatchEmissionError, RepeatedBatchError } from '../../billing/billing.batch';
+import { BatchEmissionError, RepeatedBatchError } from '../../emission/batch.errors';
 import { RepeatedSaleError } from '../../emission/repeated-sale.errors';
 import { LocalDataError } from '../../local-data/local-data-error';
 import * as lookup from '../pending-lookup';
