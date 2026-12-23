@@ -102,6 +102,10 @@ describe('QR', () => {
     ]);
   });
 
+  it('el importe va con sus centavos', () => {
+    expect(qrJson(buildArcaQrUrl({ ...FACTURA_C, importeTotal: 15000.57 })).importe).toBe(15000.57);
+  });
+
   it('un consumidor final sin documento va como 99 y 0', () => {
     const json = qrJson(
       buildArcaQrUrl({

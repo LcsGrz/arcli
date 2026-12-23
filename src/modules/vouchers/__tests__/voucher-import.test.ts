@@ -153,6 +153,27 @@ describe('B y C con el neto y el IVA en 0: no se informaron', () => {
     expect((await recordOf(invoiceA({ cae: CAE, numero: 7, raw: { 'IVA 21%': '' } }))).alicuotasIva).toBeUndefined();
   });
 
+  it.each([
+    ['sin su IVA', 'IVA 10,5%'],
+    ['sin su neto', 'Imp. Neto Gravado IVA 10,5%'],
+  ])('con una alícuota completa y otra %s, tampoco se guarda la completa', async (_name, emptyColumn) => {
+    const record = await recordOf(
+      invoiceA({
+        alicuotas: { '10,5%': { iva: 1050, neto: 10_000 }, '21%': { iva: 21_000, neto: 100_000 } },
+        cae: CAE,
+        iva: 22_050,
+        neto: 110_000,
+        numero: 7,
+        raw: { [emptyColumn]: '' },
+        total: 132_050,
+      }),
+    );
+
+    // La suma da el total: lo único que falta es ese dato de la alícuota.
+    expect(record).toMatchObject({ ivaCentavos: 22_050, netoCentavos: 110_000 });
+    expect(record.alicuotasIva).toBeUndefined();
+  });
+
   it('una B que sí los trae los guarda', async () => {
     expect(await recordOf(invoiceA({ cae: CAE, numero: 7, tipo: 6 }))).toMatchObject({
       ivaCentavos: 21_000,

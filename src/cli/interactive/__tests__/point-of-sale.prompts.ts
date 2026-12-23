@@ -2,7 +2,7 @@ import { BACK } from '../../../modules/interactive/wizard';
 import { stripAnsi } from '../../../ui';
 import type { FilterListRow } from '../prompts';
 
-import { type ChooseOrTypeStepOptions, createScript, type ScriptedAnswer } from './script';
+import { type ChooseOrTypeStepOptions, createScript, failOnUnusedAnswers, type ScriptedAnswer } from './script';
 
 /**
  * Las preguntas de los tests de TUI-38 (punto de venta desde la lista de ARCA): cada pregunta se responde por lo que
@@ -35,16 +35,31 @@ interface State {
 
 const state: State = { answers: [], asked: [], failures: [], onAsk: () => undefined, stdout: () => '' };
 
-/** Empieza un guion nuevo. `stdout` da lo escrito hasta ahora; `onAsk` corre antes de responder y, si lanza, corta. */
+const withQueues = (answers: Answers): State['answers'] =>
+  answers.map(([question, queue]) => ({ question, queue: [...queue] }));
+
+/**
+ * Empieza un guion nuevo. `stdout` da lo escrito hasta ahora; `onAsk` corre antes de responder y, si lanza, corta. El
+ * test falla si queda una respuesta sin usar, salvo las de `optional`: las de preguntas que pueden no hacerse, que
+ * responden si ninguna de `answers` coincide.
+ */
 export function startAnswers(
   answers: Answers,
-  options: { readonly onAsk?: (message: string) => void; readonly stdout: () => string },
+  options: {
+    readonly onAsk?: (message: string) => void;
+    readonly optional?: Answers;
+    readonly stdout: () => string;
+  },
 ): State {
-  state.answers = answers.map(([question, queue]) => ({ question, queue: [...queue] }));
+  const required = withQueues(answers);
+
+  state.answers = [...required, ...withQueues(options.optional ?? [])];
   state.asked = [];
   state.failures = [];
   state.onAsk = options.onAsk ?? (() => undefined);
   state.stdout = options.stdout;
+
+  failOnUnusedAnswers(() => required.flatMap(({ question, queue }) => queue.map(() => String(question))));
 
   return state;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
+import { BACK } from '../../../modules/interactive/wizard';
 import { fetchMonotributoPage } from '../../../modules/monotributo/monotributo.source';
 import { fetchWsfeServerStatus } from '../../../services/arca/wsfe-status';
 import { CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG, sdk } from '../../__tests__/clock.fixture';
@@ -330,7 +331,8 @@ describe('las señales mientras se consulta', () => {
       },
       times: 0,
     });
-    await runMenu([...STATUS.steps, EXIT]);
+    // ARCA contesta: sigue en Consultas.
+    await runMenu([...STATUS.steps, [QUERY, BACK], EXIT]);
 
     expect(whileWaiting?.SIGTERM).toEqual(listeners.SIGTERM);
   });

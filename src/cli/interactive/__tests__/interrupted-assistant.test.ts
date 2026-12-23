@@ -222,6 +222,9 @@ const script = (family: Family, emit: Steps[number] = EMIT): Steps => [
   EXIT,
 ];
 
+/** El guion de un proceso que se corta al emitir: después no se pregunta nada, ni el menú. */
+const scriptUntilCut = (family: Family): Steps => [...family.steps, EMIT];
+
 describe.each(FAMILIES)('$name', (family) => {
   it('sin señales: el guion entero, con su CAE', async () => {
     const run = await runMenu(script(family), { prepare: family.prepare });
@@ -263,7 +266,7 @@ describe.each(FAMILIES)('$name', (family) => {
     });
 
     // Cortado el proceso, ya no se pregunta nada.
-    const run = await runMenu(script(family), {
+    const run = await runMenu(scriptUntilCut(family), {
       onAsk: () => {
         if (atKill !== undefined) {
           throw ctrlC();
@@ -392,7 +395,6 @@ describe('Factura C: SIGTERM antes de enviar', () => {
 
   it('antes de enviar: no vuelve al menú, se reenvía como en los comandos y no se envía nada', async () => {
     const number = ctrlCDuring(family.lastNumber(), { call: family.numberCall, signal: 'SIGTERM' });
-    const steps: Steps = [...family.steps, ...(family.numberInPreview ? [] : [EMIT]), EXIT];
     let killed = false;
 
     vi.mocked(process.kill).mockImplementation(() => {
@@ -401,7 +403,7 @@ describe('Factura C: SIGTERM antes de enviar', () => {
       return true;
     });
 
-    const run = await runMenu(steps, {
+    const run = await runMenu(scriptUntilCut(family), {
       onAsk: () => {
         if (killed) {
           throw ctrlC();
@@ -431,7 +433,7 @@ describe.each([FC, FE])('$name: SIGTERM corta como siempre', (family) => {
       return true;
     });
 
-    const run = await runMenu(script(family), {
+    const run = await runMenu(scriptUntilCut(family), {
       onAsk: () => {
         if (atKill !== undefined) {
           throw ctrlC();
@@ -484,7 +486,7 @@ describe('Consultas → "Datos de un CUIT" → emitirle una factura', () => {
       return true;
     });
 
-    const run = await runMenu([...TO_EMISSION, EMIT, EXIT], {
+    const run = await runMenu([...TO_EMISSION, EMIT], {
       onAsk: () => {
         if (atKill !== undefined) {
           throw ctrlC();

@@ -2194,7 +2194,19 @@ describe('flujos del modo interactivo', () => {
     it('volver sale sin consultar', async () => {
       script = createScript([[/Qué comprobantes/, BACK]]);
 
-      await runHistoryFlow(createSession([invoice()]));
+      const session = createSession([invoice()]);
+      const getLastNumber = vi.spyOn(session.historyGateway, 'getLastNumber');
+      const getVoucher = vi.spyOn(session.historyGateway, 'getVoucher');
+      const getSalesPoints = vi.spyOn(session.salesPoints, 'get');
+      const printed = capture();
+
+      await runHistoryFlow(session);
+
+      expect(script.asked).toHaveLength(1);
+      expect(getLastNumber).not.toHaveBeenCalled();
+      expect(getVoucher).not.toHaveBeenCalled();
+      expect(getSalesPoints).not.toHaveBeenCalled();
+      expect(printed()).toBe('');
     });
   });
 });
