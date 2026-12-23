@@ -14,10 +14,10 @@ import { openLocalClients } from '../local-clients';
 import { openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 
 import { actionChoice } from './action-choice';
-import { askAlias } from './client-add.flow';
 import type { EmittedVoucher } from './emission-closing';
 import { askTextStep, type Choice, chooseOne, isPromptCancellation } from './prompts';
 import { isUnreadableClients } from './saved-clients';
+import { askAlias } from './steps/client-add';
 
 /*
  * "¿Guardamos a … como cliente para la próxima?" después de emitir (CLIENTES-1 PR 5, docs/backlog/diseno-clientes-1-5.md
