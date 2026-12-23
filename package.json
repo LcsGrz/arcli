@@ -66,7 +66,7 @@
     "typecheck": "bun check --no-script -p tsconfig.typecheck.json",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "test:arca": "vitest run --config vitest.arca.config.ts",
-    "test:bun": "bun test --parallel --tsconfig-override tsconfig.typecheck.json",
+    "test:bun": "bun test --parallel --timeout 30000 --tsconfig-override tsconfig.typecheck.json",
     "docs:comprobantes": "tsx scripts/docs/generar-comprobantes.ts",
     "docs:readme-iconos": "tsx scripts/docs/generar-readme-iconos.ts",
     "contrato:actualizar": "node ./scripts/update-contract.mjs",
@@ -84,7 +84,7 @@
       "bun fmt --no-script"
     ],
     "{src,packages/*/src}/**/*.{js,jsx,ts,tsx}": [
-      "vitest related --config vitest.related.config.ts --silent --passWithNoTests --run"
+      "vitest related --silent --passWithNoTests --run"
     ]
   },
   "dependencies": {

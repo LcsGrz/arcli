@@ -81,7 +81,7 @@ describe('inspectConfiguredCertificates', () => {
 
     expect(notices.map((notice) => notice.environment)).toEqual(['testing', 'produccion']);
     expect(notices.every((notice) => !notice.expired)).toBe(true);
-  }, 10_000);
+  });
 
   it('warns about the other environment even when the active certificate is fine', () => {
     const testing = createSelfSignedCertificate(365);
@@ -95,7 +95,7 @@ describe('inspectConfiguredCertificates', () => {
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({ environment: 'produccion', expired: false });
     expect(notices[0]?.summary).toMatch(/^El certificado de producción vence el/);
-  }, 10_000);
+  });
 
   it('uses the active certificate already read instead of reading its file again', () => {
     const production = createSelfSignedCertificate(10);
@@ -107,7 +107,7 @@ describe('inspectConfiguredCertificates', () => {
 
     expect(notices).toHaveLength(1);
     expect(notices[0]?.environment).toBe('produccion');
-  }, 10_000);
+  });
 
   it('skips certificates that are not configured or cannot be read', () => {
     expect(
@@ -137,7 +137,7 @@ describe('el certificado propio de exportacion (ARQ-22)', () => {
     expect(notice).toMatchObject({ environment: 'testing', expired: false, use: 'exportacion' });
     expect(notice?.message).toMatch(/^El certificado de exportación de testing vence el .* Renovalo: /);
     expect(notice?.message).toContain(EXPORT_CERTIFICATE_GUIDE_URL);
-  }, 10_000);
+  });
 
   it('sin la clave, o si es el mismo archivo que el general, no suma un aviso', () => {
     const { certPath } = createSelfSignedCertificate(10);
@@ -150,7 +150,7 @@ describe('el certificado propio de exportacion (ARQ-22)', () => {
         ({ use }) => use,
       ),
     ).toEqual([undefined]);
-  }, 10_000);
+  });
 
   it('vencido, la sugerencia es cargarlo en la config', () => {
     const notice = describeCertificateExpiry(

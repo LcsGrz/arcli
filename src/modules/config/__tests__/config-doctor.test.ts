@@ -88,7 +88,7 @@ describe('config-doctor', () => {
     expect(report.checks.find((item) => item.label === 'Validación producción')?.category).toBe('ok');
     expect(report.checks.find((item) => item.label === 'Vencimiento cert. testing')?.category).toBe('ok');
     expect(report.checks.find((item) => item.label === 'Vencimiento cert. producción')?.category).toBe('ok');
-  }, 10_000);
+  });
 
   it('warns when key defaults are still missing', () => {
     const report = buildConfigDoctorReport(
@@ -137,7 +137,7 @@ describe('config-doctor', () => {
 
     expect(check?.category).toBe('warning');
     expect(check?.detail).toMatch(/vence en \d+ días/);
-  }, 10_000);
+  });
 
   it('dice "vence mañana" con un día, no "1 días"', () => {
     const report = buildConfigDoctorReport(
@@ -156,7 +156,7 @@ describe('config-doctor', () => {
 
     expect(check?.category).toBe('warning');
     expect(check?.detail).toMatch(/^El certificado de testing vence mañana \(\d{2}\/\d{2}\/\d{4}\)\./);
-  }, 10_000);
+  });
 
   it('reports an error when a certificate path cannot be read', () => {
     const report = buildConfigDoctorReport(
@@ -315,7 +315,7 @@ describe('config revisar: huecos de Stryker (TEST-21)', () => {
     expect(report.ok).toBe(false);
     expect(check).toMatchObject({ category: 'error', detail: expect.stringContaining('venció el') });
     expect(check?.detail).toContain(check?.value ?? '-');
-  }, 10_000);
+  });
 
   it.each([
     ['solo el certificado', { produccion: '/c.crt' }, {}],
@@ -357,7 +357,7 @@ describe('config revisar: huecos de Stryker (TEST-21)', () => {
       expect.objectContaining({ category: 'ok' }),
     ]);
     expect(find(buildConfigDoctorReport(base, new Date(), nodeLocalFiles), 'Credenciales WSFEX')).toEqual([]);
-  }, 10_000);
+  });
 
   it('el certificado de exportación por vencer no manda a renovar el general (ARQ-22)', () => {
     const report = buildConfigDoctorReport(
@@ -369,7 +369,7 @@ describe('config revisar: huecos de Stryker (TEST-21)', () => {
 
     expect(check.detail).toContain('`arcli config establecer exportacion.cert.testing <ruta>`');
     expect(check.detail).not.toContain('arcli certificado');
-  }, 10_000);
+  });
 
   it('con los datos del emisor completos el PDF está ok, aunque pdf no sea siempre', () => {
     const report = buildConfigDoctorReport(
