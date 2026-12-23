@@ -19,7 +19,7 @@ import { buildFileEquivalentCommand } from '../../modules/interactive/equivalent
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { readJsonFile } from '../../services/files/read-json-file';
 import { systemClock } from '../../services/time/system-clock';
-import { commandPanel, noticePanel, writeTerminalOutput } from '../../ui';
+import { noticePanel, writeTerminalOutput } from '../../ui';
 import { applyEmitDecision } from '../commands/billing.command.interactive-preview';
 import { loadBillingSourcePlan } from '../commands/billing.command.parser';
 import { deliverBillingOutcome } from '../commands/billing.command.shared';
@@ -34,6 +34,7 @@ import { emitWaitingForArca, waitForArca } from './arca-wait';
 import { reviewBatch } from './batch-review';
 import { chooseDataToEdit, closeWithEmission } from './emission-closing';
 import { askEmission, EDIT_DATA } from './emission-prompt';
+import { equivalentCommandPanel } from './equivalent-command-panel';
 import { askEdits, editableRows, fileEdits, toJsonKeys } from './file-load-edits';
 import { createEmissionIssuer, type IssuerMemo } from './issuer';
 import { chooseKindInTwoSteps } from './kind-two-steps';
@@ -342,7 +343,7 @@ async function reviewAndEmitBatch(
         : undefined;
 
     if (command !== undefined) {
-      writeTerminalOutput(commandPanel('Esto equivale a:', command));
+      writeTerminalOutput(equivalentCommandPanel(command));
     }
 
     const count = chosen.length;

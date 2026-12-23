@@ -9,6 +9,7 @@ import {
   bold,
   codeSpans,
   colorize,
+  keysHelpSeparator,
   type RowActionsListRow,
   uiSymbol,
   usesAsciiBorders,
@@ -60,7 +61,7 @@ function keysHelpTip(extra: readonly HelpKey[]): (keys: HelpKey[]) => string {
   return (keys) =>
     [...keys.map(([key, action]): HelpKey => HELP_TRANSLATIONS[`${key} ${action}`] ?? [key, action]), ...extra]
       .map(([key, action]) => `${bold(key)} ${colorize(action, 'muted')}`)
-      .join(colorize(` ${uiSymbol('bullet')} `, 'muted'));
+      .join(colorize(keysHelpSeparator(), 'muted'));
 }
 
 /**
@@ -789,7 +790,7 @@ export async function browseBlocks<B extends string, V = never>(
           blocks,
           help: keys
             .map(([key, action]) => `${bold(key)} ${colorize(action, 'muted')}`)
-            .join(colorize(` ${uiSymbol('separator')} `, 'muted')),
+            .join(colorize(keysHelpSeparator(), 'muted')),
           message,
           render,
           theme: STEP_THEME,

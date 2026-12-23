@@ -188,6 +188,7 @@ describe('"Todas las columnas" cuando un bloque no entra (TUI-27)', { timeout: T
 
     expect(windowOf(frames[1] ?? '')).toMatchObject({ first: 2 });
     // La ayuda dice que ←/→ corren las columnas y, después de la última, cambian de bloque.
+    expect(frames[0]?.replace(/\s+/g, ' ')).toContain('cambiar de bloque • ⏎ volver al menú');
     expect(frames[0]).toContain('←→ mover columnas; después de la última, cambiar de bloque');
     // Despues de Esc el guion sigue en "¿Y ahora?" (volver): `afterEach` controla que se respondió.
     expect(script.chooseStep).toHaveBeenCalledTimes(2);

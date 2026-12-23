@@ -79,7 +79,7 @@ describe('la vista de escenas del storybook', () => {
       '◉ ● ●',
       'COLORES',
       'fila de colores',
-      '←→ otra escena · q salir',
+      '←→ otra escena • q salir',
     ]);
   });
 
@@ -112,7 +112,7 @@ describe('la vista de escenas del storybook', () => {
     const tall = [{ index: 1, panel: Array.from({ length: 40 }, (_, row) => `fila ${row + 1}`).join('\n') }];
     const { frames } = await run([DOWN, PAGE_DOWN, SPACE, END, Q], { items: tall, rows: 12 });
 
-    expect(frames[0]?.map((line) => line.trim()).slice(-3)).toEqual(['fila 40', '◉', '←→ otra escena · q salir']);
+    expect(frames[0]?.map((line) => line.trim()).slice(-3)).toEqual(['fila 40', '◉', '←→ otra escena • q salir']);
     // Se recorre con la rueda de la terminal: esas teclas ya no hacen nada.
     expect(frames.slice(1, 5)).toEqual([frames[0], frames[0], frames[0], frames[0]]);
     expect(frames.at(-1)).toEqual([]);

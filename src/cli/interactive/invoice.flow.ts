@@ -4,13 +4,12 @@ import type { VoucherKindDefinition } from '../../modules/billing/billing.types'
 import { isReceipt } from '../../modules/billing/voucher-kind-map';
 import type { StoredClient } from '../../modules/clients/client-store';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
-import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/export/export.kinds';
+import type { ExportVoucherKind } from '../../modules/export/export.kinds';
 import { amountInputText } from '../../modules/interactive/amount-input';
 import { initialAdvancedOptions } from '../../modules/interactive/billing-optionals';
 import {
   conceptChoices,
   exportInvoiceChoice,
-  initialVoucherKind,
   invoiceKindChoices,
   receiverChoices,
   reciboChoices,
@@ -39,7 +38,6 @@ import {
 import { type ConsumerAmount, type ConsumerContext, consumerContext } from '../../modules/interactive/steps/consumer';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { BACK, type Back, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
-import { noticePanel, writeTerminalOutput } from '../../ui';
 
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
 import {
@@ -76,6 +74,7 @@ import {
   receiverSteps,
   withHabitualAdvanced,
 } from './steps/receiver';
+import { voucherKindStep } from './voucher-kind-step';
 
 const ivaConditionFromQueryFits = (state: InvoiceState): boolean =>
   Boolean(
@@ -168,46 +167,19 @@ export function invoiceSteps(
 
   const pickVoucherKind: WizardStep<InvoiceState> = {
     name: 'comprobante',
-    run: async (state, { previous }) => {
-      // Volver desde el primer paso de la E vuelve a este selector, con la E marcada.
-      let picked: ExportVoucherKind | VoucherKindDefinition | undefined = previous?.voucherKind;
+    run: (state, { previous }) =>
+      voucherKindStep({
+        choices: () => voucherKindChoices(state),
+        message: state.receipt ? '¿Qué recibo querés emitir?' : '¿Qué comprobante querés emitir?',
+        previous: previous?.voucherKind,
+        // El cliente del menu Clientes con una condicion que no va en esa letra: la regla del comando, y otra letra.
+        problem: (voucherKind) => {
+          const problem = menuClient && savedClientConditionProblem(menuClient, voucherKind);
 
-      for (;;) {
-        const choices = voucherKindChoices(state);
-        const voucherKind: Back | ExportVoucherKind | VoucherKindDefinition = await chooseStep<
-          ExportVoucherKind | VoucherKindDefinition
-        >(
-          state.receipt ? '¿Qué recibo querés emitir?' : '¿Qué comprobante querés emitir?',
-          choices,
-          picked ?? initialVoucherKind(choices),
-          undefined,
-          { filter: true },
-        );
-
-        if (voucherKind === BACK) {
-          return BACK;
-        }
-
-        if (voucherKind !== EXPORT_VOUCHER_KIND) {
-          // El cliente del menu Clientes con una condicion que no va en esa letra: la regla del comando, y otra letra.
-          const problem = menuClient && savedClientConditionProblem(menuClient, voucherKind as VoucherKindDefinition);
-
-          if (problem) {
-            writeTerminalOutput(noticePanel(`${problem.error} Elegí otro comprobante.`, 'warning'));
-            picked = voucherKind;
-            continue;
-          }
-
-          return { voucherKind: voucherKind as VoucherKindDefinition };
-        }
-
-        if ((await runExportFlow(session, undefined, exportPointOfSale)) !== BACK) {
-          return { exported: true };
-        }
-
-        picked = voucherKind;
-      }
-    },
+          return problem ? `${problem.error} Elegí otro comprobante.` : undefined;
+        },
+        runExport: () => runExportFlow(session, undefined, exportPointOfSale),
+      }),
     // Con el comprobante ya elegido no se pregunta.
     skip: (state) => Boolean(state.voucherKind),
   };
@@ -338,6 +310,29 @@ function invoiceStateForSavedClient(client: StoredClient, config: ArcliConfig): 
 }
 
 /**
+ * El control del total antes de "¿Emitimos?", en "Emitir factura" y "Repetir": con varias alicuotas se propone el que
+ * dan las bases; si no, `finalize` del monto (ver `invoiceFinalize`).
+ */
+export function invoiceTotalFinalize<S extends InvoiceState>(
+  session: InteractiveSession,
+  retry: AmountCurrencyRetry<S>,
+) {
+  const env = () => billingRuleEnv(session.runtime, new Date());
+
+  return retry.finalize(
+    totalProposal(
+      (current: S) => ({
+        currency: current.advanced.currencyCode,
+        input: { ...current.advanced, totalAmount: current.totalAmount },
+        mark: current.advanced.useRatesTotal,
+        validate: (total) => billingAmountValidator(invoiceRuleScope(current, env))(amountInputText(total) ?? ''),
+      }),
+      invoiceFinalize<S>(env),
+    ),
+  );
+}
+
+/**
  * "Emitir factura" pregunta entre las facturas y "Emitir recibo" (`receipt`), entre los recibos. Con `receiver` arranca
  * con el CUIT y la condicion IVA del padron; con `savedClient`, con el cliente guardado. Devuelve BACK si se volvio
  * antes de la vista previa.
@@ -372,20 +367,7 @@ export async function runInvoiceFlow(
     undefined,
     {
       confirm: emission.confirm,
-      finalize: retry.finalize(
-        totalProposal(
-          (current: InvoiceState) => ({
-            currency: current.advanced.currencyCode,
-            input: { ...current.advanced, totalAmount: current.totalAmount },
-            mark: current.advanced.useRatesTotal,
-            validate: (total) =>
-              billingAmountValidator(invoiceRuleScope(current, () => billingRuleEnv(session.runtime, new Date())))(
-                amountInputText(total) ?? '',
-              ),
-          }),
-          invoiceFinalize(() => billingRuleEnv(session.runtime, new Date())),
-        ),
-      ),
+      finalize: invoiceTotalFinalize(session, retry),
     },
   );
 

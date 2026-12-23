@@ -85,7 +85,7 @@ Con un lote de más de un ítem en una terminal, y sin `--json`, `--emitir` ni `
 
 (el recuadro de la vista previa, "Factura C · 3 de 7")
 
-←→ otro comprobante · espacio no emitir · ⏎ seguir · esc salir
+←→ otro comprobante • espacio no emitir • ⏎ seguir • esc salir
 ```
 
 Arriba va el paginador: cuántos se emiten (`6 se emiten`) y debajo una marca por comprobante, centrados sobre el recuadro (en el ancho de las cajas de ARCLI, o en el de la terminal si es más angosta), con dos líneas en blanco hasta el recuadro. Quedan siempre en el mismo lugar, aunque el recuadro de abajo cambie de alto. Cuál estás viendo lo dice el título del recuadro (`· 3 de 7`). En una terminal angosta, si las marcas no entran se ven las de alrededor del actual, y a cada costado cuántas quedan afuera (`← 12`, `25 →`; `< 12` y `25 >` con `ARCLI_ASCII=1`).
@@ -144,7 +144,7 @@ RESULTADO DEL LOTE
 
 (el recuadro del resultado, "Factura C · 2 de 5", con sus avisos y problemas debajo)
 
-←→ otro comprobante · ⏎ salir
+←→ otro comprobante • ⏎ salir
 ```
 
 | Ícono | `ARCLI_ASCII=1` | Color    | Qué es                                |

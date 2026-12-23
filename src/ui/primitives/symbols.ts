@@ -14,6 +14,11 @@ export function uiSymbol(name: UiSymbolName): string {
   return usesAsciiBorders() ? ascii : unicode;
 }
 
+/** Lo que va entre dos teclas en la ayuda de teclas, el mismo en todas las pantallas. */
+export function keysHelpSeparator(): string {
+  return ` ${uiSymbol('bullet')} `;
+}
+
 /**
  * Los iconos de un boton de accion: confirmar (`check`), dejar como esta (`cross`), editar (`edit`), volver (`back`) y
  * reintentar (`retry`).
