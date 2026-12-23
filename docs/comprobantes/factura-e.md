@@ -55,9 +55,9 @@ El CUIT del país sale solo de la tabla de ARCA.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
-| `--pais-destino <código\|nombre>` |  | Por código (203) o nombre (Brasil) |
+| `--pais-destino <código\|nombre>` |  | Por código (212) o nombre ("Estados Unidos") |
 
-Ej.: `--pais-destino Brasil`
+Ej.: `--pais-destino "Estados Unidos"`
 
 ## Opcional
 
@@ -194,7 +194,7 @@ Ej.: `--produccion`
 
 ### PDF
 
-Aunque la config diga otra cosa.
+Aunque la config diga otra cosa. El de uno ya emitido sale con `arcli pdf generar`.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
@@ -224,6 +224,7 @@ Ej.: `--cargar facturas.json`
 
 - El CUIT del país de destino sale solo de la tabla de ARCA.
 - Sin `--numero`, ARCLI toma el que sigue en ARCA para ese punto de venta.
+- Si se corta al emitir, no lo cargues de nuevo sin mirar: [qué hacer](../consultas.md#si-se-cortó-al-emitir).
 
 ## No aplica
 

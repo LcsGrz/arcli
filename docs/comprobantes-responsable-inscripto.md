@@ -69,3 +69,13 @@ arcli rb -m 12100 --cs --cfinal
 
 - en el A, un receptor sin CUIT o consumidor final: como en la Factura A, no se admite
 - pasar un comprobante asociado: el recibo no lleva
+
+## Después de emitir
+
+```bash
+arcli comprobantes --periodo mes      # lo del mes, con su total
+arcli libro-iva                       # los archivos de ventas del mes anterior
+arcli pdf generar fa 42               # el PDF de una ya emitida
+```
+
+Cómo se usan, en [consultas](consultas.md): ahí está también cómo [importar lo que hiciste en la web de ARCA](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca). Si algo se cortó al emitir, [mirá qué hacer](consultas.md#si-se-cortó-al-emitir) antes de cargarlo de nuevo.
