@@ -1,7 +1,10 @@
 import { Separator } from '@inquirer/core';
 
 import { asQuery } from '../../lib/errors/query-error';
-import { classifyAssociatedPointOfSale, describeQueryFailure } from '../../modules/billing/billing.associated-lookup';
+import {
+  classifyAssociatedPointOfSale,
+  describeFailedVoucherQuery,
+} from '../../modules/billing/billing.associated-lookup';
 import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
 import {
   formatSavedVoucher,
@@ -374,7 +377,7 @@ export function missingNonWebServiceInvoiceNotice(
   const label = `${formatVoucherWithArticle(voucherKind)} N° ${formatVoucherNumber(pointOfSale, number)}`;
   const what =
     queryReason !== undefined
-      ? describeQueryFailure(label, queryReason)
+      ? describeFailedVoucherQuery(label, queryReason)
       : saved
         ? savedWithoutDetail(voucherKind, pointOfSale, number)
         : `ARCA no tiene ${label}`;

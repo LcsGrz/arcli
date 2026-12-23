@@ -2,7 +2,7 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { isQueryCancelled } from '../../lib/errors/query-cancelled';
 
 import type { ExportGateway } from './export.gateway';
-import { describeQueryFailure } from './export.tables';
+import { queryFailureReason } from './export.tables';
 import type { ExportPermitCheck, ExportPermitCheckStatus, ExportVoucherPayload } from './export.types';
 
 /** `Status` de `FEXCheck_Permiso`. */
@@ -76,7 +76,7 @@ export async function checkExportPermits(
 
       checks.push({ permit: permit.Id_permiso, status: 'sin-verificar' });
       warnings.push(
-        `No se pudo verificar el permiso de embarque ${permit.Id_permiso} en ARCA (${describeQueryFailure(error)}): revisalo antes de emitir.`,
+        `No se pudo verificar el permiso de embarque ${permit.Id_permiso} en ARCA (${queryFailureReason(error)}): revisalo antes de emitir.`,
       );
     }
   }
