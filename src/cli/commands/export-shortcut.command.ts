@@ -4,7 +4,6 @@ import { EXPORT_VOUCHER_KINDS } from '../../modules/catalog/export-kinds';
 import { registerGlobalOptions } from '../global-options';
 import { configureSpanishHelp, createExportShortcutHelp } from '../help';
 
-import { executeExportCommand } from './export.command';
 import { registerExportOptions } from './export.command.options';
 
 /**
@@ -22,9 +21,7 @@ export function registerExportShortcutCommand(program: Command): void {
     registerGlobalOptions(command);
     registerExportOptions(command, voucherKind);
 
-    command.action(async () => {
-      await executeExportCommand(command, { voucherKind });
-    });
+    command.action(async () => (await import('./export.command')).executeExportCommand(command, { voucherKind }));
 
     command.addHelpText('after', createExportShortcutHelp(voucherKind));
   }

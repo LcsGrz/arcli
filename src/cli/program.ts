@@ -3,6 +3,7 @@ import { Command } from 'commander';
 import { configPublicKeySchema } from '../modules/config/config-key-table';
 import { registerConfigKeySpans } from '../ui/primitives';
 
+import { configureCommandExits, configureUsageErrors, matchVersionByLongFlagOnly } from './command-exits';
 import { registerBillingFamilyCommands } from './commands/billing-family.command';
 import { registerBillingShortcutCommands } from './commands/billing-shortcuts.command';
 import { registerCertificateCommand } from './commands/certificate.command';
@@ -26,7 +27,6 @@ import { registerSummaryCommand } from './commands/summary.command';
 import { registerVatBookCommand } from './commands/vat-book.command';
 import { registerVoucherCheckCommand } from './commands/voucher-check.command';
 import { registerVoucherQueryCommands } from './commands/vouchers.command';
-import { configureCommandExits, configureUsageErrors, matchVersionByLongFlagOnly } from './error-output';
 import { registerGlobalOptions } from './global-options';
 import { configureSpanishHelp, createProgramHeader, createProgramHelp } from './help';
 import { warnAboutIgnoredGlobalOptions } from './ignored-global-options';

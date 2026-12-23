@@ -1,19 +1,9 @@
 import type { Command } from 'commander';
 
-import { parseVatBookPeriod } from '../../modules/vat-book/vat-book.period';
-import { serializeVatBook, vatBookReplaceError } from '../../modules/vat-book/vat-book.presenter';
-import { writeQueryOutput } from '../arca-query';
-import { loadLocalRuntime } from '../arca-runtime';
-import { getGlobalOptions, registerQueryOptions } from '../global-options';
+import { registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createVatBookHelp } from '../help';
-import { formatVatBookAsText } from '../vat-book-output';
-import { prepareVatBook, writeVatBook } from '../vat-book-run';
 
-interface VatBookCommandOptions {
-  readonly carpeta?: string;
-  readonly periodo?: string;
-  readonly reemplazar?: boolean;
-}
+import type { VatBookCommandOptions } from './vat-book.action';
 
 /**
  * `arcli libro-iva`: los dos TXT del Libro IVA Digital de ventas de un mes, desde lo guardado en esta computadora. Sin
@@ -31,26 +21,7 @@ export function registerVatBookCommand(program: Command): void {
   registerQueryOptions(command);
   configureSpanishHelp(command);
 
-  command.action(async (options: VatBookCommandOptions, self: Command) => {
-    // Antes de abrir nada: un mes mal escrito o que no terminó no toca la base.
-    const period = parseVatBookPeriod(options.periodo, new Date());
-    const runtime = loadLocalRuntime(getGlobalOptions(self));
-    const replace = options.reemplazar === true;
-    const prepared = await prepareVatBook({
-      ...(options.carpeta === undefined ? {} : { carpeta: options.carpeta }),
-      period,
-      reemplazar: replace,
-      runtime,
-    });
-    const result = writeVatBook(prepared, replace);
-
-    if (result.kind === 'exists') {
-      throw vatBookReplaceError(result.folder, result.periodo);
-    }
-
-    writeQueryOutput(runtime, {
-      json: () => serializeVatBook(result.output),
-      text: () => formatVatBookAsText(result.output),
-    });
-  });
+  command.action(async (options: VatBookCommandOptions, self: Command) =>
+    (await import('./vat-book.action')).generateVatBook(options, self),
+  );
 }

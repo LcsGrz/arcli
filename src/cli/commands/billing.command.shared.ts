@@ -21,7 +21,7 @@ import { certificateWarnings, type CliArcaRuntime, resolveArcaRuntime } from '..
 import { type BillingGateways, createBillingGateways } from '../billing-gateways';
 import { recordEmission, recordFailedPdfs } from '../emitted-vouchers';
 import { reportCliError } from '../error-output';
-import { getGlobalOptions, registerGlobalOptions } from '../global-options';
+import { getGlobalOptions } from '../global-options';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { type DeliveryInterruption, guardEmission, isCutting, type WhileAskingOptions } from '../interruption';
 import { failLeavingPending } from '../leave-pending';
@@ -43,7 +43,7 @@ import { startSpinner } from '../spinner';
 import { showsBatchResult, writeBatchResult } from './billing.command.batch-result';
 import { asksEmission, runInteractiveBillingPreview } from './billing.command.interactive-preview';
 import { writeBillingCommandResults, writePartialResultsFailure, writePdfOutcomes } from './billing.command.output';
-import { loadBillingCommandPlan, registerBillingOptions } from './billing.command.parser';
+import { loadBillingCommandPlan } from './billing.command.parser';
 import {
   attachPdfs,
   defaultPdfStepDependencies,
@@ -66,11 +66,6 @@ export function setExitCodeForResults(results: readonly BillingExecutionResult[]
   if (results.some((result) => !result.dryRun && result.response.status === 'rechazado')) {
     process.exitCode = REJECTED_EXIT_CODE;
   }
-}
-
-export function registerBillingCommandOptions(command: Command): void {
-  registerGlobalOptions(command);
-  registerBillingOptions(command);
 }
 
 /**

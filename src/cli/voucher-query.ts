@@ -26,25 +26,16 @@ import {
   writeLocalDataNotices,
   writeLocalDataNoticesAfterJson,
 } from './local-records';
-import { integerOption } from './option-parsers';
 import { startSpinner } from './spinner';
+import type { VoucherQueryOptions } from './voucher-query-options';
 
 /*
  * Lo común de los comandos que miran comprobantes emitidos (`ultimos`, `consultar` y `pdf generar`): el punto de venta y
  * `--arca`, el gateway de cada servicio, la espera de la base y los avisos de lo que pasó con ella.
  */
 
-export interface PointOfSaleOptions {
-  readonly pv?: number;
-  readonly puntoVenta?: number;
-}
-
-export interface ArcaOption {
-  readonly arca?: boolean;
-}
-
 export function requestedPointOfSale(
-  { pv, puntoVenta }: PointOfSaleOptions,
+  { pv, puntoVenta }: VoucherQueryOptions,
   runtime: Pick<CliLocalRuntime, 'pointOfSale'>,
 ): number {
   return resolveQueryPointOfSale(pv ?? puntoVenta, runtime.pointOfSale);
@@ -161,13 +152,6 @@ export function withLocalLookupNotices(
     : error;
 }
 
-export function addPointOfSaleOptions(command: Command): Command {
-  return command
-    .option('--pv <numero>', 'punto de venta; por defecto el de la config', integerOption('--pv'))
-    .option('--punto-venta <numero>', 'punto de venta; por defecto el de la config', integerOption('--punto-venta'))
-    .option('--arca', 'consultar en ARCA aunque esté guardado en esta computadora');
-}
-
 /** Lo que trajo `lookupDetailForCommand`, y la base con que se buscó, por si hay que leer algo más. */
 export interface CommandLookup {
   /** En la E, si contestó ARCA. */
@@ -182,7 +166,7 @@ export interface CommandLookup {
 /** Un comprobante para un comando: primero lo guardado y, si no está, ARCA (`lookupVoucher`), con sus spinners. */
 export async function lookupDetailForCommand(
   command: Command,
-  options: ArcaOption & PointOfSaleOptions,
+  options: VoucherQueryOptions,
   {
     forPdf = false,
     number,

@@ -2,7 +2,8 @@ import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { pathToFileURL } from 'node:url';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EXPORT_VOUCHER_KINDS } from '../../../modules/catalog/export-kinds';
 import { VOUCHER_SHORTCUTS } from '../../../modules/catalog/voucher-kind-map';
@@ -166,5 +167,62 @@ describe('config en ARCLI_CONFIG_DIR', () => {
 
     expect(result.code).toBe(0);
     expect(json(result.stdout)).toMatchObject({ ok: false });
+  });
+});
+
+/** Lo que tarda en cargar y solo hace falta al correr un comando: ARCA, las preguntas y los módulos de facturación. */
+const ACTION_ONLY =
+  /node_modules\/(@arcasdk|@inquirer|node-forge|ora)\/|dist\/modules\/(billing|emission|export|pending)\//;
+
+/** Los módulos de `ACTION_ONLY` que cargó de verdad el proceso, anotados por un hook de Node. */
+function loadedForActions(...args: string[]): string[] {
+  const preload = join(configDir, 'anotar-modulos.mjs');
+  const log = join(configDir, 'modulos.txt');
+
+  writeFileSync(log, '');
+  writeFileSync(
+    preload,
+    `import { appendFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+
+registerHooks({
+  load(url, context, next) {
+    appendFileSync(${JSON.stringify(log)}, url + '\\n');
+
+    return next(url, context);
+  },
+});
+`,
+  );
+  vi.stubEnv('NODE_OPTIONS', `--import=${pathToFileURL(preload).href}`);
+
+  try {
+    run(...args);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+
+  const loaded = readFileSync(log, 'utf8').split('\n');
+
+  expect(loaded).toContain(pathToFileURL(CLI).href);
+
+  return loaded.filter((url) => ACTION_ONLY.test(url));
+}
+
+describe('cada comando se carga recién al usarlo', () => {
+  it.each([
+    ['--version', ['--version']],
+    ['--ayuda', ['--ayuda']],
+    ['la ayuda de un comando', ['fc', '--ayuda']],
+    ['el autocompletado', ['__completar', '--', 'nca', '--ac', '']],
+  ])('%s no carga ARCA ni facturación', (_name, args) => {
+    expect(loadedForActions(...args)).toEqual([]);
+  });
+
+  it('facturar sí los carga (si no, los de arriba no probarían nada)', () => {
+    const loaded = loadedForActions('fc', '-m', '1000', '--cs', '--cfinal').join('\n');
+
+    expect(loaded).toContain('node_modules/@arcasdk/core/');
+    expect(loaded).toContain('dist/modules/billing/');
   });
 });

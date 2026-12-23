@@ -10,11 +10,11 @@ import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import { billingAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway } from '../../../testing/arca-gateways';
 import type { CliArcaRuntime } from '../../arca-runtime';
+import { registerBillingCommandOptions } from '../billing.command.options';
 import {
   type BillingCommandDependencies,
   type BillingCommandGateways,
   executeBillingCommand,
-  registerBillingCommandOptions,
 } from '../billing.command.shared';
 
 const spinner = { stop: vi.fn() };
