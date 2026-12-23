@@ -3,6 +3,7 @@ import { isArcaDown } from '../../lib/errors/connection-error';
 import { defined } from '../../lib/objects/defined';
 import { resolveBillingCurrencyCode } from '../catalog/currency-codes';
 import { EXPORT_VOUCHER_KIND, isExportNote } from '../catalog/export-kinds';
+import { DEFAULT_EXPORT_CURRENCY_CODE } from '../catalog/export-values';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { NewPending } from '../pending/pending-store';
 import { pendingErrorOf, type UnsentVoucher } from '../pending/unsent';
@@ -14,7 +15,6 @@ import type { ExportJsonInput } from './export.json-input';
 import { exportNoteHasAssociated } from './export.notes';
 import { resolveExportPointOfSale } from './export.numbering';
 import {
-  DEFAULT_EXPORT_CURRENCY_CODE,
   type ExportReadSoFar,
   type ExportVoucherInput,
   type ResolvedExportVoucher,

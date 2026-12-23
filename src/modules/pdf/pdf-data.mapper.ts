@@ -6,11 +6,11 @@ import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
 import type { VoucherRequestIva, VoucherRequestOptional } from '../billing/voucher-request';
 import { conceptCode, CONSUMER_DOCUMENT_TYPE_CODE, documentTypeLabel } from '../catalog/arca-codes';
 import { findArcaCurrency, toIsoCurrencyCode } from '../catalog/currency-codes';
+import { DEFAULT_EXPORT_UNIT_CODE, SERVICES_EXPORT_TYPE } from '../catalog/export-values';
 import { formatIvaConditionLabel } from '../catalog/labels';
 import { formatSaleCondition } from '../catalog/sale-condition';
 import { discriminatesIva, isReceipt } from '../catalog/voucher-kind-map';
 import type { ExportExecutionResult } from '../export/export.types';
-import { DEFAULT_EXPORT_UNIT_CODE, SERVICES_EXPORT_TYPE } from '../export/export.types';
 
 import { PdfError } from './pdf.errors';
 import type {

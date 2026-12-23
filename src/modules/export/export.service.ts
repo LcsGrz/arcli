@@ -1,12 +1,13 @@
 import type { Clock } from '../../lib/time/clock';
+import { type ExportCountry, resolveExportDestinationCountry } from '../catalog/export-country';
 import { EXPORT_VOUCHER_KIND } from '../catalog/export-kinds';
+import { MAX_EXPORT_REQUEST_ID, MAX_EXPORT_VOUCHER_NUMBER } from '../catalog/export-values';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { SentVoucher } from '../emission/emission.errors';
 import { createDryRunResponse } from '../emission/emission-result';
 import { type BeforeSending, type SaveBeforeSending, sendVoucher } from '../emission/send-voucher';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
-import { resolveExportDestinationCountry } from './export.catalogs';
 import { withArcaTexts } from './export.free-texts';
 import type { ExportAuthorizationAnswer, ExportEmissionGateway, ExportPreviewGateway } from './export.gateway';
 import { completeExportAmount } from './export.items';
@@ -27,15 +28,12 @@ import {
 import { assertAnswersSent, confirmedExportResponse, mapExportResponse } from './export.response';
 import { createExportTableReader } from './export.tables';
 import {
-  type ExportCountry,
   type ExportExecutionResult,
   type ExportIssuedVoucher,
   type ExportReadSoFar,
   type ExportResponseSummary,
   type ExportVoucherInput,
   type ExportVoucherPayload,
-  MAX_EXPORT_REQUEST_ID,
-  MAX_EXPORT_VOUCHER_NUMBER,
   type ResolvedExportVoucher,
   withoutOtherCountryData,
 } from './export.types';

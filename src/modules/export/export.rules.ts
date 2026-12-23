@@ -1,5 +1,6 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { EXPORT_VOUCHER_KIND, isExportNote } from '../catalog/export-kinds';
+import { DEFAULT_EXPORT_TYPE } from '../catalog/export-values';
 
 import { EXPORT_EXCHANGE_RATE_RULE } from './export.currency';
 import {
@@ -11,7 +12,6 @@ import {
 import { EXPORT_ITEMS_TOTAL_RULE } from './export.items';
 import { EXPORT_NOTE_AFTER_ASSOCIATED_RULE } from './export.notes';
 import type { ExportRule } from './export.rule-types';
-import { DEFAULT_EXPORT_TYPE } from './export.types';
 
 /**
  * 1674 (WSFEX v3.1.0): en la factura de servicios y otros, la fecha de pago es igual o posterior a la del comprobante

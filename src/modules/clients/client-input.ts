@@ -4,10 +4,9 @@ import { CUIT_LENGTH_REASON, parseCuit } from '../../lib/identity/cuit';
 import { DNI_LENGTH_REASON, parseDni, parseDniNumber } from '../../lib/identity/dni';
 import { parseDocumentNumber, withoutDocumentSeparators } from '../../lib/numbers/strict-integer';
 import { defined } from '../../lib/objects/defined';
-import { billingIvaConditionSchema } from '../billing/billing.schemas';
 import { documentTypeCode, ivaConditionCode } from '../catalog/arca-codes';
-import { ARGENTINA_COUNTRY_CODE, resolveExportDestinationCountry } from '../export/export.catalogs';
-import type { ExportCountry } from '../export/export.types';
+import { ARGENTINA_COUNTRY_CODE, type ExportCountry, resolveExportDestinationCountry } from '../catalog/export-country';
+import { billingIvaConditionSchema } from '../catalog/voucher-values';
 
 import { type HabitualChanges, type HabitualKey, parseHabitualInput } from './client-habitual';
 import { normalizeClientAlias, normalizeClientEmail } from './client-rules';

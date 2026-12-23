@@ -1,5 +1,11 @@
 import { isForeignCurrency } from '../../modules/billing/billing.currency';
 import { EXPORT_VOUCHER_KIND } from '../../modules/catalog/export-kinds';
+import {
+  BILLS_EXPORT_TYPE,
+  DEFAULT_EXPORT_CURRENCY_CODE,
+  DEFAULT_EXPORT_TYPE,
+  type ExportType,
+} from '../../modules/catalog/export-values';
 import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import type { StoredClient } from '../../modules/clients/client-store';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
@@ -11,17 +17,13 @@ import { formatExportResultAsText } from '../../modules/export/export.presenter'
 import { clientDataFromExportResult } from '../../modules/export/export.save-client';
 import type { CachedExportGateway } from '../../modules/export/export.table-cache';
 import { isRetryableTableError, queryFailureReason } from '../../modules/export/export.tables';
-import {
-  BILLS_EXPORT_TYPE,
-  DEFAULT_EXPORT_CURRENCY_CODE,
-  DEFAULT_EXPORT_TYPE,
-  type ExportActivity,
-  type ExportCurrency,
-  type ExportExecutionResult,
-  type ExportIssuedVoucher,
-  type ExportReadSoFar,
-  type ExportType,
-  type ExportVoucherInput,
+import type {
+  ExportActivity,
+  ExportCurrency,
+  ExportExecutionResult,
+  ExportIssuedVoucher,
+  ExportReadSoFar,
+  ExportVoucherInput,
 } from '../../modules/export/export.types';
 import { exportTypeChoices } from '../../modules/interactive/choices';
 import { buildExportEquivalentCommand } from '../../modules/interactive/export-equivalent-command';

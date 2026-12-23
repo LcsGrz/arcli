@@ -9,14 +9,14 @@ import {
   parseFullArgentineDateAsArcaDate,
 } from '../../lib/dates/arca-date';
 import { assertRules } from '../../lib/rules/rules';
-
-import type { ExportRule } from './export.rule-types';
 import {
   DEFAULT_EXPORT_TYPE,
   EXPORT_TYPES_WITH_PAYMENT_DATE,
   type ExportType,
   SERVICES_EXPORT_TYPE,
-} from './export.types';
+} from '../catalog/export-values';
+
+import type { ExportRule } from './export.rule-types';
 
 /** La fecha del comprobante, en formato ARCA: por defecto hoy en Argentina. */
 export function resolveExportVoucherDate(value: string | undefined, now: Date): string {

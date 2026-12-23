@@ -1,10 +1,6 @@
 import { upperFirst } from '../../lib/text/title-case';
-import type {
-  BillingConcept,
-  BillingDocumentType,
-  BillingIvaCondition,
-  BillingIvaRate,
-} from '../billing/billing.schemas';
+
+import type { BillingConcept, BillingDocumentType, BillingIvaCondition, BillingIvaRate } from './voucher-values';
 
 /**
  * Los codigos de ARCA (FEParamGetTipos*) de lo que arcli escribe con nombre: concepto, tipo de documento, condicion

@@ -2,9 +2,10 @@ import type { Command } from 'commander';
 
 import { AppError } from '../../lib/errors/app-error';
 import { type ExportVoucherKind, isExportNote } from '../../modules/catalog/export-kinds';
+import type { ExportType } from '../../modules/catalog/export-values';
 import type { ExportFlags } from '../../modules/export/export.input';
 import type { ExportJsonInput } from '../../modules/export/export.json-input';
-import type { ExportItemInput, ExportType } from '../../modules/export/export.types';
+import type { ExportItemInput } from '../../modules/export/export.types';
 import { resolvePdfFlag } from '../../modules/pdf/pdf-decision';
 
 import { type OptionValues, pickNumber, pickString, pickSwitch, pickSwitchOrString } from './option-values';

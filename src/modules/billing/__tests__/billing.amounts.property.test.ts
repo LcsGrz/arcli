@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { hasAtMostDecimals } from '../../../lib/numbers/argentine-amount';
 import { BILLING_IVA_RATES, ivaRateFactor, ivaRateFromId, ivaRateId } from '../../catalog/arca-codes';
 import { VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
+import type { BillingIvaRate } from '../../catalog/voucher-values';
 import { resolveTaxAmounts, sumTaxAmounts } from '../billing.amounts';
-import type { BillingIvaRate } from '../billing.schemas';
 
 /** Hoy (yyyymmdd): las reglas de los importes no lo usan. */
 const TODAY = '20261118';

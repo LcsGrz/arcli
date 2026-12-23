@@ -18,6 +18,8 @@ import {
   getExportVoucherKindByArcaType,
   getExportVoucherKindByShortcut,
 } from '../catalog/export-kinds';
+import { EXPORT_TEXT_LIMITS } from '../catalog/export-texts';
+import { DEFAULT_EXPORT_TYPE, SERVICES_EXPORT_TYPE } from '../catalog/export-values';
 import { formatVoucherSubject, formatVoucherWithArticle } from '../catalog/voucher-names';
 import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
 import { VoucherQueryError, voucherQueryErrorMessage } from '../vouchers/voucher-history';
@@ -30,14 +32,11 @@ import type { ExportGateway } from './export.gateway';
 import { assertExportPointOfSaleRange, EXPORT_ASSOCIATED_POINT_OF_SALE_LABEL } from './export.numbering';
 import type { ExportRule, ExportRuleContext } from './export.rule-types';
 import { isSameExportClient, isSameExportCountry, isSameExportIncoterm } from './export.same';
-import { EXPORT_TEXT_LIMITS } from './export.text-fields';
-import {
-  DEFAULT_EXPORT_TYPE,
-  type ExportAssociatedVoucherInput,
-  type ExportIssuedVoucher,
-  type ExportVoucherInput,
-  type ExportVoucherQuery,
-  SERVICES_EXPORT_TYPE,
+import type {
+  ExportAssociatedVoucherInput,
+  ExportIssuedVoucher,
+  ExportVoucherInput,
+  ExportVoucherQuery,
 } from './export.types';
 
 const ASSOCIATED_SHORTCUTS = EXPORT_VOUCHER_KINDS.map((kind) => `\`${kind.shortcut}\``)

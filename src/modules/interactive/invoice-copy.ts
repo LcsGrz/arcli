@@ -3,17 +3,17 @@ import Big from 'big.js';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { isForeignCurrency } from '../billing/billing.currency';
 import { FCE_OPTIONAL_IDS } from '../billing/billing.fce';
-import type {
-  BillingConcept,
-  BillingDocumentType,
-  BillingIvaCondition,
-  BillingIvaRate,
-} from '../billing/billing.schemas';
 import { conceptFromCode, ivaRateFromId } from '../catalog/arca-codes';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import { discriminatesIva } from '../catalog/voucher-kind-map';
 import { formatVoucherSubject } from '../catalog/voucher-names';
+import type {
+  BillingConcept,
+  BillingDocumentType,
+  BillingIvaCondition,
+  BillingIvaRate,
+} from '../catalog/voucher-values';
 import { inferIvaRate, type IssuedVoucher, resolveDocumentType } from '../vouchers/voucher-history';
 import { formatReceiver } from '../vouchers/voucher-history.presenter';
 

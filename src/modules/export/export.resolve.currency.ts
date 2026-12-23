@@ -9,6 +9,7 @@ import {
 } from '../billing/billing.currency';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import { isExportNote } from '../catalog/export-kinds';
+import { type ExportType, SERVICES_EXPORT_TYPE } from '../catalog/export-values';
 
 import {
   describeWrittenRate,
@@ -21,7 +22,7 @@ import type { ExportPreviewGateway } from './export.gateway';
 import type { ExportRequest } from './export.resolve.local';
 import type { StartedExportTables } from './export.resolve.tables';
 import { type ExportTableReader, queryFailureReason } from './export.tables';
-import { type ExportQuotation, type ExportType, type ExportVoucherInput, SERVICES_EXPORT_TYPE } from './export.types';
+import type { ExportQuotation, ExportVoucherInput } from './export.types';
 
 /**
  * En la factura de servicios en moneda extranjera ARCA exige exactamente la cotizacion de aduana del dia habil anterior

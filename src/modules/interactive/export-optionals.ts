@@ -1,13 +1,9 @@
 import { formatCuit } from '../../lib/identity/format-cuit';
+import type { ExportCountry } from '../catalog/export-country';
+import type { ExportType } from '../catalog/export-values';
 import { resolveExportClientCountryCuit } from '../export/export.country-cuit';
 import type { ExportRuleContext } from '../export/export.rule-types';
-import type {
-  ExportCountry,
-  ExportCountryCuit,
-  ExportLanguage,
-  ExportType,
-  ExportVoucherInput,
-} from '../export/export.types';
+import type { ExportCountryCuit, ExportLanguage, ExportVoucherInput } from '../export/export.types';
 
 import type { OptionalDef } from './optional-group';
 import type { RuleScope } from './rule-validator';

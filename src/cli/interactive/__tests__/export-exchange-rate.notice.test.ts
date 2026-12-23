@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { BILLS_EXPORT_TYPE, type ExportType, SERVICES_EXPORT_TYPE } from '../../../modules/export/export.types';
+import { BILLS_EXPORT_TYPE, type ExportType, SERVICES_EXPORT_TYPE } from '../../../modules/catalog/export-values';
 import { fieldLens } from '../../../modules/interactive/steps/lens';
 import { stripAnsi } from '../../../ui';
 import { exportExchangeRateStep } from '../steps/export';

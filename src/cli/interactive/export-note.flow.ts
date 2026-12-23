@@ -8,13 +8,14 @@ import {
   type ExportVoucherKind,
   getExportVoucherKindByArcaType,
 } from '../../modules/catalog/export-kinds';
+import { BILLS_EXPORT_TYPE } from '../../modules/catalog/export-values';
 import { formatMoneyLabel } from '../../modules/catalog/labels';
 import { formatVoucherLabel, formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import type { ExportPreview } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { assertExportNoteMatchesAssociated } from '../../modules/export/export.notes';
 import { completeWithSavedTexts } from '../../modules/export/export.saved-texts';
-import { BILLS_EXPORT_TYPE, type ExportIssuedVoucher } from '../../modules/export/export.types';
+import type { ExportIssuedVoucher } from '../../modules/export/export.types';
 import { copyExportItems } from '../../modules/interactive/export-copy';
 import {
   buildExportNoteInput,

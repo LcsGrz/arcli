@@ -3,14 +3,10 @@ import { expect } from 'vitest';
 
 import { resolveBillingCurrencyCode } from '../../../modules/catalog/currency-codes';
 import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/catalog/export-kinds';
+import { DEFAULT_EXPORT_TYPE, DEFAULT_EXPORT_UNIT_CODE } from '../../../modules/catalog/export-values';
 import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { DEFAULT_EXPORT_PAYMENT_TERMS } from '../../../modules/export/export.payload';
-import {
-  DEFAULT_EXPORT_TYPE,
-  DEFAULT_EXPORT_UNIT_CODE,
-  type ExportItemInput,
-  type ExportVoucherInput,
-} from '../../../modules/export/export.types';
+import type { ExportItemInput, ExportVoucherInput } from '../../../modules/export/export.types';
 import { createProgram } from '../../program';
 
 /**

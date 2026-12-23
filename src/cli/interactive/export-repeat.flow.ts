@@ -1,16 +1,16 @@
+import type { ExportCountry } from '../../modules/catalog/export-country';
 import { EXPORT_VOUCHER_KIND } from '../../modules/catalog/export-kinds';
+import {
+  BILLS_EXPORT_TYPE,
+  DEFAULT_EXPORT_CURRENCY_CODE,
+  DEFAULT_EXPORT_TYPE,
+} from '../../modules/catalog/export-values';
 import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import { resolveExportClientCountryCuit } from '../../modules/export/export.country-cuit';
 import type { ExportPreview } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { completeWithSavedTexts } from '../../modules/export/export.saved-texts';
-import {
-  BILLS_EXPORT_TYPE,
-  DEFAULT_EXPORT_CURRENCY_CODE,
-  DEFAULT_EXPORT_TYPE,
-  type ExportCountry,
-  type ExportCountryCuit,
-} from '../../modules/export/export.types';
+import type { ExportCountryCuit } from '../../modules/export/export.types';
 import {
   copiedTextsWarnings,
   copyExportInvoice,

@@ -1,10 +1,10 @@
 import { isSameCurrency } from '../catalog/currency-codes';
 import { type ExportVoucherKind, isExportNote } from '../catalog/export-kinds';
+import { DEFAULT_EXPORT_CURRENCY_CODE } from '../catalog/export-values';
 import { type Discards, dropOverridden } from '../vouchers/overridden-input';
 
 import type { ExportJsonInput } from './export.json-input';
 import { isSameExportClient, isSameExportCountry, isSameExportIncoterm } from './export.same';
-import { DEFAULT_EXPORT_CURRENCY_CODE } from './export.types';
 
 interface Levels {
   /** Los valores habituales del cliente guardado del exterior (`exportHabitualOf`). */

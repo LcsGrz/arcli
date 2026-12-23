@@ -1,4 +1,5 @@
 import type { AppError } from '../../lib/errors/app-error';
+import { parseZodInput } from '../../lib/json/zod-issues';
 import type { VoucherShortcut } from '../catalog/voucher-kind.types';
 import { getVoucherKindByShortcut, isFceInvoice } from '../catalog/voucher-kind-map';
 import type { StoredClient } from '../clients/client-store';
@@ -29,7 +30,6 @@ import {
   savedClientReceiverOrigin,
 } from './billing.saved-client';
 import { type BillingCommandInput, billingCommandSchema } from './billing.schemas';
-import { parseZodInput } from './billing.zod-errors';
 
 /** Los grupos de flags que pueden ser incompatibles entre sí, en el orden en que se informan. */
 export type BillingFlagGroup =

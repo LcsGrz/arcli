@@ -2,8 +2,8 @@ import Big from 'big.js';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import type { BillingIvaRate } from '../../billing/billing.schemas';
 import { BILLING_IVA_RATES, ivaRateFactor } from '../../catalog/arca-codes';
+import type { BillingIvaRate } from '../../catalog/voucher-values';
 import { inferIvaRate } from '../voucher-history';
 
 /**

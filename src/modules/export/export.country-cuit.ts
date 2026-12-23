@@ -1,6 +1,7 @@
 import { InputValidationError } from '../../lib/errors/app-error';
+import type { ExportCountry } from '../catalog/export-country';
 
-import type { ExportCountry, ExportCountryCuit } from './export.types';
+import type { ExportCountryCuit } from './export.types';
 
 /**
  * DST_CUIT repite cada pais tres veces, con el tipo de entidad pegado al nombre: "BRASIL - Persona Jurídica".

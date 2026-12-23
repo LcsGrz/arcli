@@ -1,13 +1,9 @@
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { DEFAULT_CURRENCY_CODE } from '../catalog/currency-defaults';
+import { DEFAULT_EXPORT_UNIT_CODE } from '../catalog/export-values';
 import { formatMoneyLabel } from '../catalog/labels';
 import { DEFAULT_EXPORT_ITEM_DESCRIPTION, sumExportItems } from '../export/export.items';
-import {
-  DEFAULT_EXPORT_UNIT_CODE,
-  type ExportItemInput,
-  type ExportUnit,
-  type ExportVoucherInput,
-} from '../export/export.types';
+import type { ExportItemInput, ExportUnit, ExportVoucherInput } from '../export/export.types';
 
 import { applyRowEdits, type RowEdits } from './row-marks';
 import { amountCurrencyCode } from './steps/amount';

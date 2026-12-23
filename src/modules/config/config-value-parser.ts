@@ -16,9 +16,8 @@ import {
 } from '../../lib/numbers/argentine-amount';
 import { parseStrictInteger } from '../../lib/numbers/strict-integer';
 import { readPemFile } from '../../lib/security/pem';
-import { IVA_RATE_HINT } from '../billing/billing.schemas';
-import { describeZodIssues } from '../billing/billing.zod-errors';
 import { saleConditionSchema } from '../catalog/sale-condition';
+import { IVA_RATE_HINT } from '../catalog/voucher-values';
 import { MAX_RECENT_VOUCHERS } from '../vouchers/voucher-history';
 
 import {
@@ -29,6 +28,7 @@ import {
   arcliEnvironmentSchema,
   arcliPdfModeSchema,
 } from './config.schemas';
+import { describeConfigIssues } from './config-issues';
 import type { ValueConfigKey } from './config-key-table';
 
 /**
@@ -53,7 +53,7 @@ function parseChoice<T extends string>(
     // `detalles` del `--json` queda como antes de mejorar el mensaje: los problemas de zod.
     throw new InputIssuesError(
       `${subject} "${value}". Valores válidos: ${schema.options.join(', ')}.`,
-      describeZodIssues(result.error),
+      describeConfigIssues(result.error),
     );
   }
 
@@ -113,7 +113,7 @@ function parseSaleCondition(value: string, displayKey?: string): string {
   if (!result.success) {
     const reason = value.trim() ? 'no puede tener más de 100 caracteres' : 'no puede estar vacío';
 
-    throw new InputIssuesError(`${subjectOf(displayKey)} ${reason}.`, describeZodIssues(result.error));
+    throw new InputIssuesError(`${subjectOf(displayKey)} ${reason}.`, describeConfigIssues(result.error));
   }
 
   return result.data;
@@ -129,7 +129,7 @@ function parseCurrencyCode(value: string, displayKey?: string): string {
   if (!result.success) {
     throw new InputIssuesError(
       `${displayKey ? `\`${displayKey}\` no acepta "${value}"` : `El código de moneda "${value}" no es válido`}: tiene que ser un código de moneda de 3 caracteres, como PES o DOL. Los ves con \`arcli parametros monedas\`.`,
-      describeZodIssues(result.error),
+      describeConfigIssues(result.error),
     );
   }
 

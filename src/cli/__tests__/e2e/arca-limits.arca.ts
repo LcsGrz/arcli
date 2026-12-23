@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { addDaysToArcaDate, formatDateAsArcaDate, maxArcaDate } from '../../../lib/dates/arca-date';
 import { FCE_OPTIONAL_IDS } from '../../../modules/billing/billing.fce';
-import { billingDocumentTypeSchema, billingIvaConditionSchema } from '../../../modules/billing/billing.schemas';
 import {
   BILLING_IVA_RATES,
   conceptCode,
@@ -13,15 +12,16 @@ import {
 } from '../../../modules/catalog/arca-codes';
 import { ARCA_CURRENCIES } from '../../../modules/catalog/currency-codes';
 import { EXPORT_VOUCHER_KINDS } from '../../../modules/catalog/export-kinds';
-import { VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
-import { EXPORT_TEXT_LIMITS } from '../../../modules/export/export.text-fields';
+import { EXPORT_TEXT_LIMITS } from '../../../modules/catalog/export-texts';
 import {
   DEFAULT_EXPORT_LANGUAGE,
   DEFAULT_EXPORT_UNIT_CODE,
   EXPORT_AMOUNT_ONLY_UNIT_CODES,
   EXPORT_TYPE_VALUES,
   EXPORT_UNSUPPORTED_UNIT_CODE,
-} from '../../../modules/export/export.types';
+} from '../../../modules/catalog/export-values';
+import { VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
+import { billingDocumentTypeSchema, billingIvaConditionSchema } from '../../../modules/catalog/voucher-values';
 import { type ArcaClient, ArcaClientFactory } from '../../../services/arca/arca-client.factory';
 import type { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
 import { loadArcaRuntime } from '../../arca-runtime';

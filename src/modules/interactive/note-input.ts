@@ -3,8 +3,9 @@ import type { AssociatedPointOfSaleOrigin, ReadAssociated } from '../billing/bil
 import type { VerifiedAssociated } from '../billing/billing.associated-verify';
 import { resolveRequiredCancellation } from '../billing/billing.associated-vouchers';
 import { BILLING_RULES, type BillingRuleContext } from '../billing/billing.rules';
-import { type BillingCommandInput, billingCommandSchema, type BillingConcept } from '../billing/billing.schemas';
+import { type BillingCommandInput, billingCommandSchema } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import type { BillingConcept } from '../catalog/voucher-values';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
 

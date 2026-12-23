@@ -13,6 +13,7 @@ import { formatMoneyLabel } from '../catalog/labels';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import { discriminatesIva } from '../catalog/voucher-kind-map';
 import { formatVoucherSubject, formatVoucherWithArticle } from '../catalog/voucher-names';
+import type { BillingDocumentType } from '../catalog/voucher-values';
 
 import { totalInPesos } from './billing.currency';
 import {
@@ -23,7 +24,7 @@ import {
   shouldSendPaymentDueDate,
 } from './billing.dates';
 import { CONSUMER_IDENTIFICATION_THRESHOLD, requiresConsumerIdentification } from './billing.iva-receptor';
-import type { BillingCommandInput, BillingDocumentType } from './billing.schemas';
+import type { BillingCommandInput } from './billing.schemas';
 
 /**
  * Lo que una regla de A, B y C necesita ademas de la entrada: hoy (yyyymmdd), el comprobante, el CUIT emisor y la

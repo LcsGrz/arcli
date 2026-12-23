@@ -1,4 +1,4 @@
-import type { BillingIvaCondition } from '../../../modules/billing/billing.schemas';
+import type { BillingIvaCondition } from '../../../modules/catalog/voucher-values';
 import type { HabitualFamily } from '../../../modules/clients/client-habitual';
 import type { ClientInput } from '../../../modules/clients/client-input';
 import type { BankAccounts } from '../../../modules/config/bank-accounts';

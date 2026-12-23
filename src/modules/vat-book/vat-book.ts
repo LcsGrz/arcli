@@ -1,9 +1,9 @@
 import { AppError } from '../../lib/errors/app-error';
 import { centsInPesos, partsInPesos } from '../../lib/numbers/pesos';
-import type { BillingIvaCondition } from '../billing/billing.schemas';
 import { documentTypeFromCode, isMonotributoIvaCondition } from '../catalog/arca-codes';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import { isCreditNoteType } from '../catalog/voucher-types';
+import type { BillingIvaCondition } from '../catalog/voucher-values';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { withClientName } from '../vouchers/voucher-client-name';
 import { voucherShortcut } from '../vouchers/voucher-fetch-command';

@@ -1,15 +1,11 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { toArcaText } from '../../lib/text/arca-rewrite';
+import { EXPORT_TEXT_LIMITS, exportTextFieldError } from '../catalog/export-texts';
+import { DEFAULT_EXPORT_UNIT_CODE } from '../catalog/export-values';
 import type { ArcliConfig } from '../config/config.schemas';
 import { doubtfulExportTexts, type ExportFreeTextValue } from '../export/export.free-texts';
 import { missingPrintedNames } from '../export/export.printed-names';
-import { EXPORT_TEXT_LIMITS, exportTextFieldError } from '../export/export.text-fields';
-import {
-  DEFAULT_EXPORT_UNIT_CODE,
-  type ExportExecutionResult,
-  type ExportIssuedVoucher,
-  type ExportPrintedNames,
-} from '../export/export.types';
+import type { ExportExecutionResult, ExportIssuedVoucher, ExportPrintedNames } from '../export/export.types';
 import type { VoucherDetail } from '../vouchers/voucher-query';
 import { exportIssuedVoucherFromRecord } from '../vouchers/voucher-record.mapping';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';

@@ -1,8 +1,8 @@
 import { Separator } from '@inquirer/core';
 
-import type { BillingIvaCondition } from '../../modules/billing/billing.schemas';
 import { ivaConditionCode } from '../../modules/catalog/arca-codes';
 import { formatIvaConditionLabel } from '../../modules/catalog/labels';
+import type { BillingIvaCondition } from '../../modules/catalog/voucher-values';
 import type { ClientInput } from '../../modules/clients/client-input';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { colorize, uiSymbol } from '../../ui';

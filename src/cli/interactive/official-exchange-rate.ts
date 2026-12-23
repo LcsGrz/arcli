@@ -1,10 +1,10 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { resolveBillingCurrencyCode } from '../../modules/catalog/currency-codes';
+import type { ExportType } from '../../modules/catalog/export-values';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { resolveExportQuotation, resolveExportQuotationDate } from '../../modules/export/export.currency';
 import { resolveExportVoucherDate } from '../../modules/export/export.dates';
 import type { ExportGateway } from '../../modules/export/export.gateway';
-import type { ExportType } from '../../modules/export/export.types';
 import { configExchangeRateFor, type ExchangeRateSuggestion } from '../../modules/interactive/billing-optionals';
 import { isPromptCancellation } from '../prompt-cancellation';
 

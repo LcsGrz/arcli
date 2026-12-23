@@ -3,17 +3,16 @@ import { formatExchangeRate } from '../../../lib/numbers/argentine-amount';
 import { parseStrictInteger } from '../../../lib/numbers/strict-integer';
 import { isForeignCurrency } from '../../../modules/billing/billing.currency';
 import { toArcaCurrencyCode, toIsoCurrencyCode } from '../../../modules/catalog/currency-codes';
+import type { ExportCountry } from '../../../modules/catalog/export-country';
+import {
+  DEFAULT_EXPORT_CURRENCY_CODE,
+  EXPORT_TYPES_WITH_PAYMENT_DATE,
+  type ExportType,
+} from '../../../modules/catalog/export-values';
 import { exportActivityProblem } from '../../../modules/export/export.catalogs';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { EXPORT_RULES } from '../../../modules/export/export.rules';
-import type {
-  ExportActivity,
-  ExportCountry,
-  ExportCountryCuit,
-  ExportCurrency,
-  ExportType,
-} from '../../../modules/export/export.types';
-import { DEFAULT_EXPORT_CURRENCY_CODE, EXPORT_TYPES_WITH_PAYMENT_DATE } from '../../../modules/export/export.types';
+import type { ExportActivity, ExportCountryCuit, ExportCurrency } from '../../../modules/export/export.types';
 import { parseExchangeRateInput } from '../../../modules/interactive/amount-input';
 import type { ExchangeRateSuggestion } from '../../../modules/interactive/billing-optionals';
 import { availableChoice, exportCurrencyChoices } from '../../../modules/interactive/choices';

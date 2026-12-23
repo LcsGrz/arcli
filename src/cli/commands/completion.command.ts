@@ -2,7 +2,6 @@ import type { Command } from 'commander';
 
 import { InputValidationError } from '../../lib/errors/app-error';
 import { listAssociableFamilies } from '../../modules/billing/billing.associated-vouchers';
-import { billingIvaConditionSchema, IVA_RATE_ALIASES } from '../../modules/billing/billing.schemas';
 import { ISO_CURRENCY_ALIASES } from '../../modules/catalog/currency-codes';
 import {
   EXPORT_VOUCHER_KINDS,
@@ -22,6 +21,7 @@ import {
   VOUCHER_LETTERS,
   VOUCHER_SHORTCUTS,
 } from '../../modules/catalog/voucher-kind-map';
+import { billingIvaConditionSchema, IVA_RATE_ALIASES } from '../../modules/catalog/voucher-values';
 import { completeWords, type CompletionCommand, type CompletionValues } from '../../modules/completion/completion';
 import {
   formatCompletionResultAsText,

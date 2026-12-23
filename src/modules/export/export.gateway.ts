@@ -1,10 +1,10 @@
 import type { LastNumberPurpose } from '../../lib/errors/query-error';
+import type { ExportCountry } from '../catalog/export-country';
 import type { AuthorizationAnswer } from '../emission/authorization-answer';
 import type { SalesPoint } from '../parameters/parameters';
 
 import type {
   ExportActivity,
-  ExportCountry,
   ExportCountryCuit,
   ExportCurrency,
   ExportIncoterm,

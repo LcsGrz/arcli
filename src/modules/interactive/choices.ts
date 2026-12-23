@@ -1,12 +1,6 @@
 import { formatArgentinePercentage } from '../../lib/numbers/argentine-amount';
 import { listAssociableFamilies } from '../billing/billing.associated-vouchers';
 import { listAllowedIvaConditions } from '../billing/billing.iva-receptor';
-import type {
-  BillingConcept,
-  BillingDocumentType,
-  BillingIvaCondition,
-  BillingIvaRate,
-} from '../billing/billing.schemas';
 import { ivaConditionCode } from '../catalog/arca-codes';
 import {
   ARCA_CURRENCIES,
@@ -20,6 +14,13 @@ import {
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
 } from '../catalog/export-kinds';
+import {
+  BILLS_EXPORT_TYPE,
+  DEFAULT_EXPORT_CURRENCY_CODE,
+  type ExportType,
+  OTHER_EXPORT_TYPE,
+  SERVICES_EXPORT_TYPE,
+} from '../catalog/export-values';
 import { formatIvaConditionLabel } from '../catalog/labels';
 import type { VoucherKindDefinition, VoucherLetter, VoucherShortcut } from '../catalog/voucher-kind.types';
 import {
@@ -28,13 +29,12 @@ import {
   VOUCHER_FAMILIES,
   VOUCHER_KIND_MAP,
 } from '../catalog/voucher-kind-map';
-import {
-  BILLS_EXPORT_TYPE,
-  DEFAULT_EXPORT_CURRENCY_CODE,
-  type ExportType,
-  OTHER_EXPORT_TYPE,
-  SERVICES_EXPORT_TYPE,
-} from '../export/export.types';
+import type {
+  BillingConcept,
+  BillingDocumentType,
+  BillingIvaCondition,
+  BillingIvaRate,
+} from '../catalog/voucher-values';
 
 export interface InteractiveChoice<T> {
   readonly description?: string;

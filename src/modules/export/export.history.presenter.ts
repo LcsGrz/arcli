@@ -3,6 +3,12 @@ import { formatCuit } from '../../lib/identity/format-cuit';
 import { ticketPanel, withLegend } from '../../ui/components';
 import { uiSymbol } from '../../ui/primitives';
 import { type ExportVoucherKind, getExportVoucherKindByArcaType } from '../catalog/export-kinds';
+import {
+  DEFAULT_EXPORT_UNIT_CODE,
+  EXPORT_AMOUNT_ONLY_UNIT_NAMES,
+  EXPORT_LANGUAGES,
+  EXPORT_TYPES,
+} from '../catalog/export-values';
 import { formatMoneyLabel, MISSING_CAE_TEXT } from '../catalog/labels';
 import { formatLatestVouchersTitle } from '../catalog/voucher-names';
 import { formatEnvironmentLabel } from '../config/config.schemas';
@@ -27,13 +33,7 @@ import {
   formatExportLanguageLabel,
   formatExportTicketContent,
 } from './export.text-rows';
-import {
-  DEFAULT_EXPORT_UNIT_CODE,
-  EXPORT_AMOUNT_ONLY_UNIT_NAMES,
-  EXPORT_LANGUAGES,
-  EXPORT_TYPES,
-  type ExportIssuedVoucher,
-} from './export.types';
+import type { ExportIssuedVoucher } from './export.types';
 
 interface ExportReport {
   readonly environment: 'produccion' | 'testing';

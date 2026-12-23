@@ -1,14 +1,10 @@
 import { parseStrictInteger } from '../../../lib/numbers/strict-integer';
 import { DEFAULT_CURRENCY_CODE } from '../../../modules/catalog/currency-defaults';
+import { exportTextFieldError } from '../../../modules/catalog/export-texts';
+import { DEFAULT_EXPORT_UNIT_CODE, EXPORT_UNSUPPORTED_UNIT_CODE } from '../../../modules/catalog/export-values';
 import { formatMoneyLabel, formatNumericLabel } from '../../../modules/catalog/labels';
 import { exportItemsTotalProblem, sumExportItems } from '../../../modules/export/export.items';
-import { exportTextFieldError } from '../../../modules/export/export.text-fields';
-import {
-  DEFAULT_EXPORT_UNIT_CODE,
-  EXPORT_UNSUPPORTED_UNIT_CODE,
-  type ExportItemInput,
-  type ExportUnit,
-} from '../../../modules/export/export.types';
+import type { ExportItemInput, ExportUnit } from '../../../modules/export/export.types';
 import {
   amountInputText,
   parseExchangeRateInput,

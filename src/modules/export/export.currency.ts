@@ -5,17 +5,11 @@ import { assertRules } from '../../lib/rules/rules';
 import { EXCHANGE_RATE_JSON_KEY, isForeignCurrency } from '../billing/billing.currency';
 import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../catalog/currency-codes';
 import { DEFAULT_EXCHANGE_RATE } from '../catalog/currency-defaults';
+import { DEFAULT_EXPORT_CURRENCY_CODE, type ExportType, SERVICES_EXPORT_TYPE } from '../catalog/export-values';
 import { assertNotSameCurrencyInPesos, pesoRateFailure } from '../emission/peso-rules';
 
 import type { ExportRule } from './export.rule-types';
-import {
-  DEFAULT_EXPORT_CURRENCY_CODE,
-  type ExportCurrencyResolution,
-  type ExportQuotation,
-  type ExportType,
-  type ExportVoucherInput,
-  SERVICES_EXPORT_TYPE,
-} from './export.types';
+import type { ExportCurrencyResolution, ExportQuotation, ExportVoucherInput } from './export.types';
 
 /** Si la E va en moneda extranjera: sin moneda, en dolares. */
 export function isForeignExportCurrency(currencyCode: string | undefined): boolean {
