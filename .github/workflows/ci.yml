@@ -130,16 +130,14 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile --ignore-scripts
 
-      # En Windows el runner a veces se frena hasta unos 20 s y varios tests o beforeEach cortan juntos por el límite
-      # (ARQ-23; el 4/12 un test de 0,8 s tardó 15,5 s y beforeEach de 1 s pasaron los 10 s): ahí, 30 s para los dos.
       - name: Test with coverage
-        run: bun run test:coverage ${{ runner.os == 'Windows' && '--testTimeout=30000 --hookTimeout=30000' || '' }}
+        run: bun run test:coverage
 
       # La misma suite con el runner de Bun, para que siga andando en los dos. No depende del Node: va en Linux y en
-      # Windows (con el mismo límite de 30 s que vitest ahí), una vez por SO.
+      # Windows, una vez por SO.
       - name: Tests con bun test
         if: matrix.node-version == '24' && runner.os != 'macOS'
-        run: bun run test:bun ${{ runner.os == 'Windows' && '--timeout 30000' || '' }}
+        run: bun run test:bun
 
       - name: Build
         run: bun run build
@@ -199,9 +197,8 @@ jobs:
       - name: Build
         run: bun run build
 
-      # En Windows el runner a veces se frena hasta unos 20 s (ARQ-23): ahí, 30 s, igual que en `test`.
       - name: Tests de los datos locales
-        run: bun run vitest run src/services/data src/modules/local-data ${{ runner.os == 'Windows' && '--testTimeout=30000 --hookTimeout=30000' || '' }}
+        run: bun run vitest run src/services/data src/modules/local-data
 
       # Procesos reales sobre dist/: concurrencia, SIGKILL, migraciones y el aviso de Node 22.
       - name: Datos locales con procesos reales

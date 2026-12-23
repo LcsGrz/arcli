@@ -73,7 +73,7 @@ Con `ARCLI_CONFIG_DIR` definida, `bun run dev` usa esa carpeta (con el mismo fre
 
 `tsconfig.json` tiene `noUncheckedIndexedAccess` (ARQ-15): leer `lista[i]` o `registro[clave]` da `T | undefined`, también en los tests. En los tests, `at`, `first` y `entry` de `src/testing/indices.ts` devuelven el elemento o fallan con un mensaje claro; no se tapa el `undefined` con `!` ni con `as`.
 
-Husky corre `lint-staged` en cada commit: chequeo de tipos, ESLint, Prettier y los tests relacionados con lo modificado, con 30 s por test y por hook (`beforeEach`, `beforeAll` y los demás), de `vitest.related.config.ts`: miran qué hacen los tests, y con la máquina cargada uno de 1 s pasaba los 5 s de vitest y frenaba el commit de quien no lo tocó. Antes de cada push corre `lint:guardrails` y `check:repo` (unos 10 segundos), que miran el repo entero; no corre al borrar una rama ni al subir un tag. Los errores que solo aparecen en otro sistema operativo o en otra versión de Node los encuentra el CI.
+Husky corre `lint-staged` en cada commit: chequeo de tipos, ESLint, Prettier y los tests relacionados con lo modificado, con el límite de siempre: 30 s por test y por hook (`beforeEach`, `beforeAll` y los demás), igual en el CI (`vitest.config.ts`). Antes de cada push corre `lint:guardrails` y `check:repo` (unos 10 segundos), que miran el repo entero; no corre al borrar una rama ni al subir un tag. Los errores que solo aparecen en otro sistema operativo o en otra versión de Node los encuentra el CI.
 
 ### Guardarraíles
 
@@ -132,7 +132,7 @@ Sirven para lo que los tests unitarios no ven: el empaquetado de ESM, los errore
 
 ### Datos locales
 
-Los datos locales en SQLite (ARQ-12) tienen su propio job en el CI, `datos-locales`: `node:sqlite` cambia entre versiones de Node y el bloqueo de archivos entre sistemas, así que tiene su propia lista de combinaciones, con el mínimo de `engines` (22.22.1) y la última versión también en `dev` (ver [Qué corre en cada caso](#qué-corre-en-cada-caso)), y usa `check-latest`. Hace `bun run build`, los unitarios de `src/services/data` y `src/modules/local-data`, y `src/services/data/__tests__/data.e2e.ts`, que lanza procesos reales sobre `dist/` (fixtures/data-child.mjs): varios guardando a la vez, uno que muere con SIGKILL en medio de una escritura o de una migración, y el aviso de Node 22. En Windows esos unitarios, y los del job `test` (`bun run test:coverage`), corren con `--testTimeout=30000 --hookTimeout=30000`, porque el runner a veces se frena hasta unos 20 s y cortan tests y `beforeEach` (ARQ-23); en Linux y macOS el límite sigue siendo el de vitest, y los e2e tienen el suyo (`vitest.e2e.config.ts`). `validate` espera a este job y a `test`. En local:
+Los datos locales en SQLite (ARQ-12) tienen su propio job en el CI, `datos-locales`: `node:sqlite` cambia entre versiones de Node y el bloqueo de archivos entre sistemas, así que tiene su propia lista de combinaciones, con el mínimo de `engines` (22.22.1) y la última versión también en `dev` (ver [Qué corre en cada caso](#qué-corre-en-cada-caso)), y usa `check-latest`. Hace `bun run build`, los unitarios de `src/services/data` y `src/modules/local-data`, y `src/services/data/__tests__/data.e2e.ts`, que lanza procesos reales sobre `dist/` (fixtures/data-child.mjs): varios guardando a la vez, uno que muere con SIGKILL en medio de una escritura o de una migración, y el aviso de Node 22. Los e2e tienen su propio límite de tiempo (`vitest.e2e.config.ts`). `validate` espera a este job y a `test`. En local:
 
 ```bash
 bun run build && bun run vitest run --config vitest.e2e.config.ts src/services/data
@@ -321,7 +321,7 @@ Las instrucciones para agentes están en [AGENTS.md](../AGENTS.md) y la referenc
 `scripts/agent/stop-check.mjs` corre cada vez que Claude termina una respuesta:
 
 - Si `src/` no cambió desde la última verificación verde de la sesión, sale enseguida (~0,1 s).
-- Si cambió, corre `eslint --fix` y `vitest related` (con `vitest.related.config.ts`, como el pre-commit) sobre los archivos cambiados y `tsc` sobre todo el proyecto (~3 s). Si algo falla, le pasa a Claude las primeras 40 líneas de cada error y Claude sigue trabajando.
+- Si cambió, corre `eslint --fix` y `vitest related`, como el pre-commit, sobre los archivos cambiados y `tsc` sobre todo el proyecto (~3 s). Si algo falla, le pasa a Claude las primeras 40 líneas de cada error y Claude sigue trabajando.
 - Nunca bloquea dos veces por el mismo diff: si Claude vuelve a terminar sin cambiar nada, solo te muestra un aviso.
 - Si cambió `src/cli/` o `src/modules/` (salvo tests, `storybook/` y `*.internal.ts`) y en la rama no se tocó ningún doc (`docs/`, `README.md`, `llms.txt`, `CHANGELOG.md`), le recuerda a Claude la [tabla de documentación](../CONTRIBUTING.md#documentación). Una vez por sesión.
 

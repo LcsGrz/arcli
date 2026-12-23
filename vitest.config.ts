@@ -16,6 +16,11 @@ export default defineConfig({
     // (el runner de Stryker usa threads) cambia; el setup igual fija ARCLI_CONFIG_DIR y lo controla (TEST-14).
     pool: 'forks',
     setupFiles: ['src/__tests__/setup.ts'],
+    // 30 s por test y por hook en todos lados: el CI, el pre-commit y el hook Stop. Los tests miran qué hace el código y
+    // no cuánto tarda. Con el runner frenado (hasta unos 20 s en Windows, ARQ-23) o varios agentes corriendo la suite,
+    // uno de 1 s pasaba los 5 s de vitest y cortaba un cambio que no lo tocaba.
+    hookTimeout: 30_000,
+    testTimeout: 30_000,
     coverage: {
       exclude: ['src/**/__tests__/**', 'src/testing/**', 'src/modules/storybook/**'],
       include: ['src/**/*.ts'],

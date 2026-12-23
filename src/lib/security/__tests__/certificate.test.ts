@@ -31,7 +31,7 @@ describe('readCertificateExpiry', () => {
 
     expect(expiry.isExpired).toBe(false);
     expect(expiry.daysRemaining).toBeGreaterThan(300);
-  }, 10_000);
+  });
 
   it('calcula los dias restantes de un certificado a punto de vencer', () => {
     const { pem } = createSelfSignedCertificate(10);
@@ -40,7 +40,7 @@ describe('readCertificateExpiry', () => {
     expect(expiry.isExpired).toBe(false);
     expect(expiry.daysRemaining).toBeLessThanOrEqual(10);
     expect(expiry.daysRemaining).toBeGreaterThan(0);
-  }, 10_000);
+  });
 });
 
 describe('computeCertificateExpiry', () => {
