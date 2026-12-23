@@ -1,8 +1,8 @@
 import { formatArgentineAmountWithCents } from '../../lib/numbers/argentine-amount';
-import { isMonotributoIvaCondition, ivaConditionCode } from '../billing/arca-codes';
 import { billingIvaConditionSchema } from '../billing/billing.schemas';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
-import { ARCA_DOLLAR_CODE, ARCA_LOCAL_CURRENCY_CODE, toIsoCurrencyCode } from '../billing/currency-codes';
+import { isMonotributoIvaCondition, ivaConditionCode } from '../catalog/arca-codes';
+import { ARCA_DOLLAR_CODE, ARCA_LOCAL_CURRENCY_CODE, toIsoCurrencyCode } from '../catalog/currency-codes';
 
 /** RG 5614 (Ley 27.743): titulo y datos del regimen de transparencia fiscal, en comprobantes a consumidor final. */
 const TRANSPARENCY_TITLE = 'Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)';

@@ -1,5 +1,5 @@
 import { asArray } from '../../lib/arrays/as-array';
-import { WSFE_INTERNAL_ERRORS } from '../billing/arca-codes';
+import { WSFE_INTERNAL_ERRORS } from '../catalog/arca-codes';
 import type { AuthorizationAnswer } from '../emission/authorization-answer';
 import { readResponseText, ReusedRequestIdError } from '../emission/emission-failure';
 import {

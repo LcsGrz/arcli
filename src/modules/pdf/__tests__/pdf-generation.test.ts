@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { InputValidationError } from '../../../lib/errors/app-error';
 import type { BillingExecutionResult } from '../../billing/billing.types.internal';
-import { getVoucherKindByShortcut } from '../../billing/voucher-kind-map';
-import { EXPORT_VOUCHER_KIND } from '../../export/export.kinds';
+import { EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
+import { getVoucherKindByShortcut } from '../../catalog/voucher-kind-map';
 import type { ExportExecutionResult } from '../../export/export.types';
 import { PdfError } from '../pdf.errors';
 import { answerPdfDecisions, decidePdfs } from '../pdf-decision';

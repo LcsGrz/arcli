@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { fakeExportGateway } from '../../../testing/arca-gateways';
+import { EXPORT_CREDIT_NOTE_KIND } from '../../catalog/export-kinds';
 import { arcliConfigSchema } from '../../config/config.schemas';
 import type { ExportGateway } from '../export.gateway';
-import { EXPORT_CREDIT_NOTE_KIND } from '../export.kinds';
 import { ExportService } from '../export.service';
 import type { ExportIssuedVoucher, ExportVoucherInput } from '../export.types';
 

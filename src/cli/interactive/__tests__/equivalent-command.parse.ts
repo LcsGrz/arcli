@@ -1,9 +1,9 @@
 import type { Command } from 'commander';
 import { expect } from 'vitest';
 
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
-import { resolveBillingCurrencyCode } from '../../../modules/billing/currency-codes';
-import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/export/export.kinds';
+import { resolveBillingCurrencyCode } from '../../../modules/catalog/currency-codes';
+import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/catalog/export-kinds';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { DEFAULT_EXPORT_PAYMENT_TERMS } from '../../../modules/export/export.payload';
 import {
   DEFAULT_EXPORT_TYPE,

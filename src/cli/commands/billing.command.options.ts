@@ -3,7 +3,7 @@ import { type Command, Option } from 'commander';
 import { CUIT_LENGTH_REASON } from '../../lib/identity/cuit';
 import { DNI_LENGTH_REASON, parseDniNumber } from '../../lib/identity/dni';
 import { EXCHANGE_RATE_DECIMALS } from '../../lib/numbers/argentine-amount';
-import { discriminatesIva } from '../../modules/billing/voucher-kind-map';
+import { discriminatesIva } from '../../modules/catalog/voucher-kind-map';
 import { amountOption, cuitOption, documentNumberOption, integerOption } from '../option-parsers';
 import type { VoucherScope } from '../voucher-scope';
 

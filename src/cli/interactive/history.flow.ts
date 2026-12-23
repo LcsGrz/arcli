@@ -1,10 +1,10 @@
 import { Separator } from '@inquirer/core';
 
-import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
-import { VOUCHER_KIND_MAP, VOUCHER_SHORTCUTS } from '../../modules/billing/voucher-kind-map';
-import { formatVoucherLabel } from '../../modules/billing/voucher-names';
+import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/catalog/export-kinds';
+import type { VoucherKindDefinition } from '../../modules/catalog/voucher-kind.types';
+import { VOUCHER_KIND_MAP, VOUCHER_SHORTCUTS } from '../../modules/catalog/voucher-kind-map';
+import { formatVoucherLabel } from '../../modules/catalog/voucher-names';
 import { formatExportVoucherDetailAsText } from '../../modules/export/export.history.presenter';
-import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/export/export.kinds';
 import { voucherKindKeywords } from '../../modules/interactive/choices';
 import { BACK } from '../../modules/interactive/wizard';
 import { formatVoucherDetailAsText, savedLegend } from '../../modules/vouchers/voucher-history.presenter';

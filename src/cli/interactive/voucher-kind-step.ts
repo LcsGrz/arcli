@@ -1,5 +1,5 @@
-import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
-import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/export/export.kinds';
+import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/catalog/export-kinds';
+import type { VoucherKindDefinition } from '../../modules/catalog/voucher-kind.types';
 import { initialVoucherKind } from '../../modules/interactive/choices';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { noticePanel, writeTerminalOutput } from '../../ui';

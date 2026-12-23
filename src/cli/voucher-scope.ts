@@ -1,5 +1,5 @@
-import type { VoucherFamily, VoucherKindDefinition, VoucherLetter } from '../modules/billing/billing.types';
-import { getVoucherFamilyLetters, getVoucherKindByFamilyAndLetter, isNote } from '../modules/billing/voucher-kind-map';
+import type { VoucherFamily, VoucherKindDefinition, VoucherLetter } from '../modules/catalog/voucher-kind.types';
+import { getVoucherFamilyLetters, getVoucherKindByFamilyAndLetter, isNote } from '../modules/catalog/voucher-kind-map';
 
 /** Qué comprobantes cubre un comando: un atajo es una letra; una familia, todas las suyas. */
 export interface VoucherScope {

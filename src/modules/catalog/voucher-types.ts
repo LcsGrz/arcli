@@ -1,6 +1,6 @@
-import { getVoucherKindByArcaType, noteSide } from '../billing/voucher-kind-map';
-import { formatVoucherLabel, formatVoucherPlural } from '../billing/voucher-names';
-import { getExportVoucherKindByArcaType } from '../export/export.kinds';
+import { getExportVoucherKindByArcaType } from './export-kinds';
+import { getVoucherKindByArcaType, noteSide } from './voucher-kind-map';
+import { formatVoucherLabel, formatVoucherPlural } from './voucher-names';
 
 /*
  * Qué es un comprobante guardado, por su código de ARCA, sea de A, B y C (WSFEv1) o de la E (WSFEX).

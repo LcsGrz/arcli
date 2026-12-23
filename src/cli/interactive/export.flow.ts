@@ -1,10 +1,10 @@
 import { isForeignCurrency } from '../../modules/billing/billing.currency';
-import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import { EXPORT_VOUCHER_KIND } from '../../modules/catalog/export-kinds';
+import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import type { StoredClient } from '../../modules/clients/client-store';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { emitExport, type ExportPreview, previewExport } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
-import { EXPORT_VOUCHER_KIND } from '../../modules/export/export.kinds';
 import { EXPORT_PAYMENT_TERMS_SUGGESTIONS } from '../../modules/export/export.payload';
 import { unsentAfterExportPreview } from '../../modules/export/export.pending';
 import { formatExportResultAsText } from '../../modules/export/export.presenter';

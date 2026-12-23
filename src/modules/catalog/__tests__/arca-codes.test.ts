@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  type BillingConcept,
+  billingDocumentTypeSchema,
+  billingIvaConditionSchema,
+  type BillingIvaRate,
+} from '../../billing/billing.schemas';
+import {
   BILLING_IVA_RATES,
   conceptCode,
   conceptFromCode,
@@ -15,12 +21,6 @@ import {
   ivaRateFromId,
   ivaRateId,
 } from '../arca-codes';
-import {
-  type BillingConcept,
-  billingDocumentTypeSchema,
-  billingIvaConditionSchema,
-  type BillingIvaRate,
-} from '../billing.schemas';
 
 // Los esquemas de concepto y alicuota son preprocess (aceptan alias), asi que no exponen `options`.
 const CONCEPTS: readonly BillingConcept[] = ['productos', 'productos-servicios', 'servicios'];

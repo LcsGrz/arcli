@@ -1,3 +1,4 @@
+import { DEFAULT_EXCHANGE_RATE } from '../catalog/currency-defaults';
 import {
   automaticBankAccountName,
   type BankAccount,
@@ -7,7 +8,6 @@ import {
 } from '../config/bank-accounts';
 import { type ArcliConfig, isPadronLookupEnabled } from '../config/config.schemas';
 
-import { DEFAULT_EXCHANGE_RATE } from './billing.constants';
 import type { BillingCommandInput } from './billing.schemas';
 
 /** Lo que la config completa cuando no lo dicen ni los flags ni el JSON. */

@@ -2,8 +2,9 @@ import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { ticketPanel, withLegend } from '../../ui/components';
 import { uiSymbol } from '../../ui/primitives';
-import { formatMoneyLabel, MISSING_CAE_TEXT } from '../billing/billing.labels';
-import { formatLatestVouchersTitle } from '../billing/voucher-names';
+import { type ExportVoucherKind, getExportVoucherKindByArcaType } from '../catalog/export-kinds';
+import { formatMoneyLabel, MISSING_CAE_TEXT } from '../catalog/labels';
+import { formatLatestVouchersTitle } from '../catalog/voucher-names';
 import { formatEnvironmentLabel } from '../config/config.schemas';
 import type { ListedVoucher } from '../vouchers/voucher-history';
 import {
@@ -17,7 +18,6 @@ import {
 import { formatVoucherListingPanel, type VoucherPickerColumns } from '../vouchers/voucher-list.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
-import { type ExportVoucherKind, getExportVoucherKindByArcaType } from './export.kinds';
 import {
   type ExportItemLine,
   type ExportTextRow,

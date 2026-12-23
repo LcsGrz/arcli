@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
 import { ArcaDeadlineError } from '../../../lib/errors/deadline-error';
+import { EXPORT_VOUCHER_KIND } from '../../../modules/catalog/export-kinds';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
-import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
 import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
 import { BACK } from '../../../modules/interactive/wizard';
 import { exportAnswer } from '../../../testing/arca-answers';

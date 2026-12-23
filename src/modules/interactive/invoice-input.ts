@@ -1,8 +1,8 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { BILLING_RULES, type BillingRuleContext } from '../billing/billing.rules';
 import { type BillingCommandInput, billingCommandSchema } from '../billing/billing.schemas';
-import type { VoucherKindDefinition } from '../billing/billing.types';
-import { discriminatesIva, isFceInvoice } from '../billing/voucher-kind-map';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { discriminatesIva, isFceInvoice } from '../catalog/voucher-kind-map';
 import { resolveBankAccountChoice } from '../config/bank-account-choice';
 import { listBankAccounts } from '../config/bank-accounts';
 import type { ArcliConfig } from '../config/config.schemas';

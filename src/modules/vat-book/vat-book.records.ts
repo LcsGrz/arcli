@@ -1,9 +1,9 @@
 import { isoDateToArcaDate, isValidArcaDate } from '../../lib/dates/arca-date';
 import { alpha, amount, latin1Lines, numeric, rate, toLatin1 } from '../../lib/text/fixed-width';
-import { documentTypeFromCode, ivaRateFromId } from '../billing/arca-codes';
-import { ARCA_CURRENCIES, ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
+import { documentTypeFromCode, ivaRateFromId } from '../catalog/arca-codes';
+import { ARCA_CURRENCIES, ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import { isExportVoucherType } from '../catalog/voucher-types';
 import type { StoredVoucherRecord, VoucherNumber } from '../vouchers/voucher-record-store';
-import { isExportVoucherType } from '../vouchers/voucher-types';
 
 import { isVatBookVoucherType, lacksFullDetail } from './vat-book.voucher-types';
 

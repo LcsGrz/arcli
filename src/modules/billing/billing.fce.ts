@@ -1,11 +1,11 @@
 import { InputValidationError } from '../../lib/errors/app-error';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { isFceInvoice } from '../catalog/voucher-kind-map';
+import { formatVoucherSubject } from '../catalog/voucher-names';
 import { type BankAccount, describeBankAccounts } from '../config/bank-accounts';
 
 import type { HabitualAccountLayer } from './billing.saved-client';
 import type { BillingCommandInput } from './billing.schemas';
-import type { VoucherKindDefinition } from './billing.types';
-import { isFceInvoice } from './voucher-kind-map';
-import { formatVoucherSubject } from './voucher-names';
 import type { VoucherRequestOptional } from './voucher-request';
 
 /** Codigos de "Adicionales por R.G." que usa FCE (FEParamGetTiposOpcional). */

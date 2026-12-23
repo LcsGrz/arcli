@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
+import { VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
 import { buildInvoiceInput, type InvoiceState, isFceInvoiceState } from '../invoice-input';
 
 const PESOS = { currencyCode: 'ARS', sameCurrency: false } as const;

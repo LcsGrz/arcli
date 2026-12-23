@@ -1,14 +1,14 @@
 import { AppError } from '../../lib/errors/app-error';
 import { centsInPesos, partsInPesos } from '../../lib/numbers/pesos';
-import { documentTypeFromCode, isMonotributoIvaCondition } from '../billing/arca-codes';
 import type { BillingIvaCondition } from '../billing/billing.schemas';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
+import { documentTypeFromCode, isMonotributoIvaCondition } from '../catalog/arca-codes';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import { isCreditNoteType } from '../catalog/voucher-types';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { withClientName } from '../vouchers/voucher-client-name';
 import { voucherShortcut } from '../vouchers/voucher-fetch-command';
 import type { StoredVoucherRecord, VoucherNumber, VoucherRecordStore } from '../vouchers/voucher-record-store';
 import { readOutOfPeriod } from '../vouchers/voucher-series';
-import { isCreditNoteType } from '../vouchers/voucher-types';
 
 import { checkVatBookCompleteness, exportLookups, type OutOfOrderSeries } from './vat-book.completeness';
 import type { VatBookPeriod } from './vat-book.period';

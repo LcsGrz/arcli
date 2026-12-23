@@ -1,6 +1,6 @@
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
-import { DEFAULT_CURRENCY_CODE } from '../billing/billing.constants';
-import { formatMoneyLabel } from '../billing/billing.labels';
+import { DEFAULT_CURRENCY_CODE } from '../catalog/currency-defaults';
+import { formatMoneyLabel } from '../catalog/labels';
 import { DEFAULT_EXPORT_ITEM_DESCRIPTION, sumExportItems } from '../export/export.items';
 import {
   DEFAULT_EXPORT_UNIT_CODE,

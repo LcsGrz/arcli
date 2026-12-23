@@ -1,5 +1,5 @@
 import { AppError } from '../../lib/errors/app-error';
-import { ivaConditionFromCode } from '../billing/arca-codes';
+import { ivaConditionFromCode } from '../catalog/arca-codes';
 import type { ExportCountry } from '../export/export.types';
 import type { Taxpayer } from '../padron/padron';
 import { newestVoucherFirst, RECEIVER_DOCUMENT_TYPES } from '../vouchers/voucher-receivers';

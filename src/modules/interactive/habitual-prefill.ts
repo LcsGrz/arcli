@@ -1,8 +1,8 @@
-import { DEFAULT_CURRENCY_CODE } from '../billing/billing.constants';
 import { isForeignCurrency } from '../billing/billing.currency';
 import type { BillingCommandInput, BillingConcept, BillingIvaRate } from '../billing/billing.schemas';
-import type { VoucherKindDefinition } from '../billing/billing.types';
-import { isSameCurrency, toIsoCurrencyCode } from '../billing/currency-codes';
+import { isSameCurrency, toIsoCurrencyCode } from '../catalog/currency-codes';
+import { DEFAULT_CURRENCY_CODE } from '../catalog/currency-defaults';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import { type BillingHabitual, billingHabitualFor } from '../clients/client-habitual';
 import type { ArcliConfig } from '../config/config.schemas';
 

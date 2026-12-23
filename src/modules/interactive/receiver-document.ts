@@ -1,5 +1,5 @@
-import { CONSUMER_DOCUMENT_NUMBER } from '../billing/arca-codes';
 import type { BillingCommandInput, BillingIvaCondition } from '../billing/billing.schemas';
+import { CONSUMER_DOCUMENT_NUMBER } from '../catalog/arca-codes';
 
 import { activeSavedClient, type SavedClientChoice } from './saved-client-choice';
 

@@ -3,12 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppError } from '../../../lib/errors/app-error';
 import { memoryClientStore } from '../../../testing/client-stores';
 import { failureOf } from '../../../testing/failures';
+import { EXPORT_CREDIT_NOTE_KIND } from '../../catalog/export-kinds';
 import { companyClient, foreignClient } from '../../clients/__tests__/client-store.fixtures';
 import { findClient } from '../../clients/client-actions';
 import { LocalDataError } from '../../local-data/local-data-error';
 import { type ExportInputOptions, resolveExportInput } from '../export.input';
 import type { ExportJsonInput } from '../export.json-input';
-import { EXPORT_CREDIT_NOTE_KIND } from '../export.kinds';
 import { lookupExportSavedClient } from '../export.saved-client';
 
 /**

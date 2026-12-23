@@ -1,8 +1,8 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { isPositiveInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { normalizeSearchText, searchWords } from '../../lib/text/search';
+import { EXPORT_VOUCHER_KIND } from '../catalog/export-kinds';
 
-import { EXPORT_VOUCHER_KIND } from './export.kinds';
 import { requireText } from './export.text-fields';
 import {
   DEFAULT_EXPORT_LANGUAGE,

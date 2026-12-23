@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { asArray } from '../../../lib/arrays/as-array';
 import { emitWithBillingAnswer } from '../../billing/__tests__/billing-answer.fixture';
-import { formatArcaMessages } from '../../billing/billing.labels';
+import { formatArcaMessages } from '../../catalog/labels';
 import { emitWithExportAnswer } from '../../export/__tests__/export-answer.fixture';
 import { EmissionUncertainError } from '../emission.errors';
 import { readCae, readCaeExpiration } from '../emission-response';

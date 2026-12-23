@@ -1,5 +1,5 @@
 import { DOCS_SITE_URL } from '../lib/links';
-import { VOUCHER_FAMILIES } from '../modules/billing/voucher-kind-map';
+import { VOUCHER_FAMILIES } from '../modules/catalog/voucher-kind-map';
 import { resolveUpdateCommand } from '../modules/update-check/package-manager';
 import { renderLogo, uiSymbol } from '../ui';
 

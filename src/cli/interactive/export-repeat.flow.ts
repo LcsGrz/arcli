@@ -1,8 +1,8 @@
-import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import { EXPORT_VOUCHER_KIND } from '../../modules/catalog/export-kinds';
+import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import { resolveExportClientCountryCuit } from '../../modules/export/export.country-cuit';
 import type { ExportPreview } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
-import { EXPORT_VOUCHER_KIND } from '../../modules/export/export.kinds';
 import { completeWithSavedTexts } from '../../modules/export/export.saved-texts';
 import {
   BILLS_EXPORT_TYPE,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
 import {
   buildExportItems,
   completeExportAmount,
@@ -7,7 +8,6 @@ import {
   parseExportItemArgument,
   resolveUnitCode,
 } from '../export.items';
-import { EXPORT_VOUCHER_KIND } from '../export.kinds';
 import { assertExportLocalFields } from '../export.resolve.local';
 import type { ExportUnit } from '../export.types';
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { InputValidationError } from '../../../lib/errors/app-error';
-import { getVoucherKindByShortcut } from '../../billing/voucher-kind-map';
+import { getVoucherKindByShortcut } from '../../catalog/voucher-kind-map';
 import {
   applyHabitualChanges,
   billingHabitualFor,

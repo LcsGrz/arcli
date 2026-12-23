@@ -7,7 +7,7 @@
  */
 import { listAllowedIvaConditions } from '../../src/modules/billing/billing.iva-receptor';
 import type { BillingIvaCondition } from '../../src/modules/billing/billing.schemas';
-import type { VoucherLetter as BillingLetter } from '../../src/modules/billing/billing.types';
+import type { VoucherLetter as BillingLetter } from '../../src/modules/catalog/voucher-kind.types';
 
 /** A, B y C (wsfe) y E (wsfex). */
 export type VoucherLetter = BillingLetter | 'e';

@@ -1,5 +1,5 @@
-import { discriminatesIva, getVoucherKindByArcaType } from '../billing/voucher-kind-map';
-import { isExportVoucherType } from '../vouchers/voucher-types';
+import { discriminatesIva, getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
+import { isExportVoucherType } from '../catalog/voucher-types';
 
 /**
  * Lo que entra en el Libro IVA Digital de ventas: A y B (facturas, notas, recibos y FCE) y la E con sus notas. Los

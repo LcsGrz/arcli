@@ -1,7 +1,7 @@
-import { DEFAULT_CURRENCY_CODE } from '../../billing/billing.constants';
 import { isForeignCurrency } from '../../billing/billing.currency';
 import type { BillingCommandInput } from '../../billing/billing.schemas';
-import { toIsoCurrencyCode } from '../../billing/currency-codes';
+import { toIsoCurrencyCode } from '../../catalog/currency-codes';
+import { DEFAULT_CURRENCY_CODE } from '../../catalog/currency-defaults';
 import type { ExportType } from '../../export/export.types';
 import { SERVICES_EXPORT_TYPE } from '../../export/export.types';
 

@@ -1,4 +1,5 @@
 import type { Clock } from '../../lib/time/clock';
+import { resolveSaleCondition } from '../catalog/sale-condition';
 import type { ClientStore } from '../clients/client-store';
 import type { SaveClientSkipReason } from '../clients/client-to-save';
 import { describeSaveClientSkip } from '../clients/client-warnings.presenter';
@@ -29,7 +30,6 @@ import type { BillingCommandInput } from './billing.schemas';
 import { type BillingEmissionGateway, BillingService } from './billing.service';
 import type { BillingExecutionResult, BillingRuntime } from './billing.types.internal';
 import { toUnsentBilling } from './billing.unsent';
-import { resolveSaleCondition } from './sale-condition';
 import type { VoucherRequest } from './voucher-request';
 
 /** Un comprobante previsualizado, despues de preguntar (o no) si se emite. */

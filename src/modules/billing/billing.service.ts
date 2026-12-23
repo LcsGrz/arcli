@@ -3,6 +3,11 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { errorText } from '../../lib/files/file-error';
 import { assertRules } from '../../lib/rules/rules';
 import type { Clock } from '../../lib/time/clock';
+import { conceptCode, documentTypeCode, ivaConditionCode } from '../catalog/arca-codes';
+import { findArcaCurrency, resolveBillingCurrencyCode } from '../catalog/currency-codes';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { getVoucherKindByShortcut } from '../catalog/voucher-kind-map';
+import { formatNextVouchers, formatVoucherSubject } from '../catalog/voucher-names';
 import { MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
 import type { SentVoucher } from '../emission/emission.errors';
 import { createDryRunResponse } from '../emission/emission-result';
@@ -12,7 +17,6 @@ import { evaluateFceObligation, type FceObligationGateway, shouldCheckFceObligat
 import type { PadronGateway } from '../padron/padron';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
 
-import { conceptCode, documentTypeCode, ivaConditionCode } from './arca-codes';
 import { resolveTaxAmounts, sumTaxAmounts } from './billing.amounts';
 import { resolveAssociatedPeriod } from './billing.associated-period';
 import { resolveAssociatedVouchers } from './billing.associated-vouchers';
@@ -32,13 +36,9 @@ import { missingIvaReceiverMessage, validateIvaConditionForVoucher } from './bil
 import { type PadronResolution, resolveIvaConditionFromPadron } from './billing.padron';
 import { CONSUMER_IDENTIFICATION_THRESHOLD_RULE } from './billing.rules';
 import { type BillingCommandInput, pointOfSaleLimitProblem } from './billing.schemas';
-import type { VoucherKindDefinition } from './billing.types';
 import type { BillingExecutionResult, BillingGateway, BillingRuntime } from './billing.types.internal';
 import { validateDocumentIdentity, validateUncategorizedReceiver } from './billing.validation';
 import { confirmedBillingResponse, mapBillingResponse } from './billing-response';
-import { findArcaCurrency, resolveBillingCurrencyCode } from './currency-codes';
-import { getVoucherKindByShortcut } from './voucher-kind-map';
-import { formatNextVouchers, formatVoucherSubject } from './voucher-names';
 import type { UnnumberedVoucherRequest, VoucherRequest } from './voucher-request';
 
 export interface BillingPreviewOptions {

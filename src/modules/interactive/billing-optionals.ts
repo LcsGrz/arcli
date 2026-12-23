@@ -1,15 +1,15 @@
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
-import { DEFAULT_CURRENCY_CODE } from '../billing/billing.constants';
 import { isForeignCurrency, resolveConfigExchangeRate } from '../billing/billing.currency';
 import { billingVoucherDefaults } from '../billing/billing.defaults';
-import { formatMoneyLabel } from '../billing/billing.labels';
 import type { BillingRuleContext } from '../billing/billing.rules';
 import type { BillingCommandInput } from '../billing/billing.schemas';
-import type { VoucherKindDefinition } from '../billing/billing.types';
-import { findArcaCurrency, toIsoCurrencyCode } from '../billing/currency-codes';
 import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
-import { formatSaleCondition, resolveSaleCondition } from '../billing/sale-condition';
-import { discriminatesIva, isFceInvoice } from '../billing/voucher-kind-map';
+import { findArcaCurrency, toIsoCurrencyCode } from '../catalog/currency-codes';
+import { DEFAULT_CURRENCY_CODE } from '../catalog/currency-defaults';
+import { formatMoneyLabel } from '../catalog/labels';
+import { formatSaleCondition, resolveSaleCondition } from '../catalog/sale-condition';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { discriminatesIva, isFceInvoice } from '../catalog/voucher-kind-map';
 import type { ArcliConfig } from '../config/config.schemas';
 
 import {

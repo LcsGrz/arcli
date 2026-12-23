@@ -1,6 +1,6 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
-import { toIsoCurrencyCode } from '../../modules/billing/currency-codes';
+import { toIsoCurrencyCode } from '../../modules/catalog/currency-codes';
 import { resolveRowsPerList } from '../../modules/config/config.schemas';
 import { formatFceObligationAsText } from '../../modules/fce/fce-obligation.presenter';
 import { normalizeDocumentNumber, validateCuit } from '../../modules/interactive/validators';

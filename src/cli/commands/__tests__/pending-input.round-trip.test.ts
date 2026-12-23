@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
-import { VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
-import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind, isExportNote } from '../../../modules/export/export.kinds';
+import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind, isExportNote } from '../../../modules/catalog/export-kinds';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
+import { VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
 import { readPendingRows } from '../../../testing/pending-database';
 import { argsForKind } from '../../__tests__/voucher-args.fixture';
 

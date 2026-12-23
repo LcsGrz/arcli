@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolveExportPayload } from '../../../modules/export/__tests__/export-note.fixture';
 import {
   EXPORT_CREDIT_NOTE_KIND,
   EXPORT_DEBIT_NOTE_KIND,
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
-} from '../../../modules/export/export.kinds';
+} from '../../../modules/catalog/export-kinds';
+import { resolveExportPayload } from '../../../modules/export/__tests__/export-note.fixture';
 
 import { exportInput, exportPlan, type Json, pick, type Written } from './input-precedence.fixtures';
 

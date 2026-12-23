@@ -1,6 +1,5 @@
 import { InputValidationError } from '../../lib/errors/app-error';
-
-import { DEFAULT_EXCHANGE_RATE } from './billing.constants';
+import { DEFAULT_EXCHANGE_RATE } from '../catalog/currency-defaults';
 
 /** Las reglas de un comprobante en pesos, para A, B, C, FCE y la E. Que la moneda sea el peso lo sabe quien llama. */
 

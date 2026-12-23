@@ -1,6 +1,6 @@
 import type { Command } from 'commander';
 
-import { VOUCHER_KIND_MAP, VOUCHER_SHORTCUTS } from '../../modules/billing/voucher-kind-map';
+import { VOUCHER_KIND_MAP, VOUCHER_SHORTCUTS } from '../../modules/catalog/voucher-kind-map';
 import { configureSpanishHelp, createShortcutHelp } from '../help';
 import { shortcutScope } from '../voucher-scope';
 

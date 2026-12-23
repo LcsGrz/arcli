@@ -1,8 +1,8 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { roundToCents } from '../../lib/numbers/argentine-amount';
+import { type ExportVoucherKind, isExportNote } from '../catalog/export-kinds';
 
 import { exportTypeTakesPaymentDate } from './export.dates';
-import { type ExportVoucherKind, isExportNote } from './export.kinds';
 import { requireText } from './export.text-fields';
 import {
   EXPORT_TYPES,

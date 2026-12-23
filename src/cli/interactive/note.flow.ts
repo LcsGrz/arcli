@@ -1,12 +1,12 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { creditNoteOverTotalHint, isCreditNoteOverTotal } from '../../modules/billing/billing.associated-lookup';
 import { verifyStoredAssociated } from '../../modules/billing/billing.associated-verify';
-import { formatMoneyLabel } from '../../modules/billing/billing.labels';
 import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
-import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
-import { discriminatesIva, isNote, isReceipt, noteSide } from '../../modules/billing/voucher-kind-map';
-import { formatVoucherLabel, formatVoucherWithArticle } from '../../modules/billing/voucher-names';
-import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/export/export.kinds';
+import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/catalog/export-kinds';
+import { formatMoneyLabel } from '../../modules/catalog/labels';
+import type { VoucherKindDefinition } from '../../modules/catalog/voucher-kind.types';
+import { discriminatesIva, isNote, isReceipt, noteSide } from '../../modules/catalog/voucher-kind-map';
+import { formatVoucherLabel, formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import { amountInputText, parseAmountInput } from '../../modules/interactive/amount-input';
 import { type AssociatedKind, associatedKindGroups } from '../../modules/interactive/associated-kinds';
 import {

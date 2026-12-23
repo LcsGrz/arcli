@@ -18,7 +18,7 @@ import { parseStrictInteger } from '../../lib/numbers/strict-integer';
 import { readPemFile } from '../../lib/security/pem';
 import { IVA_RATE_HINT } from '../billing/billing.schemas';
 import { describeZodIssues } from '../billing/billing.zod-errors';
-import { saleConditionSchema } from '../billing/sale-condition';
+import { saleConditionSchema } from '../catalog/sale-condition';
 import { MAX_RECENT_VOUCHERS } from '../vouchers/voucher-history';
 
 import {

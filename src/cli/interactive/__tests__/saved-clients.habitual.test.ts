@@ -5,7 +5,7 @@ import { billingDefaultsFromConfig } from '../../../modules/billing/billing.defa
 import { prepareBillingInput } from '../../../modules/billing/billing.prepare';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import { BillingService } from '../../../modules/billing/billing.service';
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { findClient } from '../../../modules/clients/client-actions';
 import type { ClientData } from '../../../modules/clients/client-store';
 import { BACK } from '../../../modules/interactive/wizard';

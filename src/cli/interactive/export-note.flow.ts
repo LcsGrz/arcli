@@ -1,17 +1,17 @@
 import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { errorText } from '../../lib/files/file-error';
 import { creditNoteOverTotalHint, isCreditNoteOverTotal } from '../../modules/billing/billing.associated-lookup';
-import { formatMoneyLabel } from '../../modules/billing/billing.labels';
-import { formatVoucherLabel, formatVoucherWithArticle } from '../../modules/billing/voucher-names';
-import type { ExportPreview } from '../../modules/export/export.emission';
-import type { ExportGateway } from '../../modules/export/export.gateway';
 import {
   EXPORT_CREDIT_NOTE_KIND,
   EXPORT_DEBIT_NOTE_KIND,
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
   getExportVoucherKindByArcaType,
-} from '../../modules/export/export.kinds';
+} from '../../modules/catalog/export-kinds';
+import { formatMoneyLabel } from '../../modules/catalog/labels';
+import { formatVoucherLabel, formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
+import type { ExportPreview } from '../../modules/export/export.emission';
+import type { ExportGateway } from '../../modules/export/export.gateway';
 import { assertExportNoteMatchesAssociated } from '../../modules/export/export.notes';
 import { completeWithSavedTexts } from '../../modules/export/export.saved-texts';
 import { BILLS_EXPORT_TYPE, type ExportIssuedVoucher } from '../../modules/export/export.types';

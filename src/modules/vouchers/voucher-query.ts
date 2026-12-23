@@ -3,12 +3,12 @@ import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
 import { isPositiveInteger, parseStrictInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { INVALID_POINT_OF_SALE_MESSAGE } from '../billing/billing.schemas';
-import type { VoucherKindDefinition } from '../billing/billing.types';
-import { getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../billing/voucher-kind-map';
-import { formatSavedVoucher, formatVoucherWithArticle } from '../billing/voucher-names';
+import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind, getExportVoucherKindByShortcut } from '../catalog/export-kinds';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../catalog/voucher-kind-map';
+import { formatSavedVoucher, formatVoucherWithArticle } from '../catalog/voucher-names';
 import { type ArcliEnvironment, formatEnvironmentLabel, MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
 import type { ExportGateway } from '../export/export.gateway';
-import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind, getExportVoucherKindByShortcut } from '../export/export.kinds';
 import type { ExportIssuedVoucher } from '../export/export.types';
 
 import {

@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { afterAll, expect, it, vi } from 'vitest';
 
 import { billingDefaultsFromConfig } from '../../../modules/billing/billing.defaults';
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
+import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/catalog/export-kinds';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
-import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/export/export.kinds';
 import { readJsonFile } from '../../../services/files/read-json-file';
 import { parseBillingCommandPlan, registerBillingOptions } from '../billing.command.parser';
 import { registerExportOptions } from '../export.command.options';

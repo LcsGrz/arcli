@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BillingService } from '../../../modules/billing/billing.service';
-import type { VoucherKindDefinition, VoucherShortcut } from '../../../modules/billing/billing.types';
-import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
+import type { VoucherKindDefinition, VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
+import { getVoucherKindByShortcut } from '../../../modules/catalog/voucher-kind-map';
 import type { NoteState } from '../../../modules/interactive/note-input';
 import type { StepMemo } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';

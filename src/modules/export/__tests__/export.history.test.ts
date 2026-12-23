@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { stripAnsi } from '../../../ui/primitives';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
 import { lookupVoucherList } from '../../vouchers/voucher-lookup';
 import { resolveQueryableVoucher, type VoucherSource } from '../../vouchers/voucher-query';
 import type { ExportGateway } from '../export.gateway';
@@ -11,7 +12,6 @@ import {
   serializeExportVoucherDetail,
   serializeExportVoucherList,
 } from '../export.history.presenter';
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../export.kinds';
 import type { ExportIssuedVoucher } from '../export.types';
 
 /** La nota de credito E 4-1 de testing, como la devuelve FEXGetCMP. */

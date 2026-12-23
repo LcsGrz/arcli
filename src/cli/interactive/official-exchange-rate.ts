@@ -1,5 +1,5 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
-import { resolveBillingCurrencyCode } from '../../modules/billing/currency-codes';
+import { resolveBillingCurrencyCode } from '../../modules/catalog/currency-codes';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { resolveExportQuotation, resolveExportQuotationDate } from '../../modules/export/export.currency';
 import { resolveExportVoucherDate } from '../../modules/export/export.dates';

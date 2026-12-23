@@ -12,14 +12,15 @@ import {
   withLegend,
 } from '../../ui/components';
 import { renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol, visibleWidth } from '../../ui/primitives';
+import { resolveIvaRateLabel } from '../billing/billing.amounts';
 import {
   CONSUMER_DOCUMENT_TYPE_CODE,
   CONSUMER_IVA_CONDITION_CODE,
   documentTypeFromCode,
   documentTypeLabel,
   isTaxIdDocumentType,
-} from '../billing/arca-codes';
-import { resolveIvaRateLabel } from '../billing/billing.amounts';
+} from '../catalog/arca-codes';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import {
   formatConceptLabel,
   formatCurrencyLabel,
@@ -29,11 +30,10 @@ import {
   formatNumericLabel,
   formatTaxIdLabel,
   MISSING_CAE_TEXT,
-} from '../billing/billing.labels';
-import type { VoucherKindDefinition } from '../billing/billing.types';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
-import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
-import { formatLatestVouchersTitle, formatNoVouchersEmitted, type NamedVoucher } from '../billing/voucher-names';
+} from '../catalog/labels';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
+import { formatLatestVouchersTitle, formatNoVouchersEmitted, type NamedVoucher } from '../catalog/voucher-names';
 import { formatEnvironmentLabel } from '../config/config.schemas';
 
 import type { IssuedVoucher, ListedVoucher, UnreadableVoucher } from './voucher-history';

@@ -5,17 +5,17 @@ import {
   classifyAssociatedPointOfSale,
   describeFailedVoucherQuery,
 } from '../../modules/billing/billing.associated-lookup';
-import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
+import type { ExportVoucherKind } from '../../modules/catalog/export-kinds';
+import type { VoucherKindDefinition } from '../../modules/catalog/voucher-kind.types';
 import {
   formatSavedVoucher,
   formatVoucherSubject,
   formatVoucherWithArticle,
   type NamedVoucher,
-} from '../../modules/billing/voucher-names';
+} from '../../modules/catalog/voucher-names';
 import { type ArcliEnvironment, resolveRowsPerList } from '../../modules/config/config.schemas';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { formatExportVoucherPickerRows } from '../../modules/export/export.history.presenter';
-import type { ExportVoucherKind } from '../../modules/export/export.kinds';
 import type { ExportIssuedVoucher } from '../../modules/export/export.types';
 import type { OtherSystemInvoice } from '../../modules/interactive/note-input';
 import {

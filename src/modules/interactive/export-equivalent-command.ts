@@ -1,7 +1,7 @@
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
-import { isSameCurrency } from '../billing/currency-codes';
-import { EXPORT_VOUCHER_KIND, isExportNote } from '../export/export.kinds';
+import { isSameCurrency } from '../catalog/currency-codes';
+import { EXPORT_VOUCHER_KIND, isExportNote } from '../catalog/export-kinds';
 import { DEFAULT_EXPORT_PAYMENT_TERMS } from '../export/export.payload';
 import {
   DEFAULT_EXPORT_CURRENCY_CODE,

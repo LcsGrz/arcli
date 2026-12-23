@@ -1,4 +1,5 @@
-import { ARCA_DOLLAR_CODE } from '../billing/currency-codes';
+import { ARCA_DOLLAR_CODE } from '../catalog/currency-codes';
+import type { ExportVoucherKind } from '../catalog/export-kinds';
 import type { EmittedClientSave, SaveClientRequest } from '../clients/client-to-save';
 import type { SavedClientLink } from '../clients/saved-client';
 import type { EmissionResponse } from '../emission/emission-result';
@@ -8,7 +9,6 @@ import type { PendingSaveReport } from '../pending/pending-recorder';
 import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
 import type { ExportFreeTextValue } from './export.free-texts';
-import type { ExportVoucherKind } from './export.kinds';
 
 /** Tabla FEXGetPARAM_Tipo_Expo. */
 export const EXPORT_TYPES = {

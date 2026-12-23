@@ -1,6 +1,6 @@
 import { parseStrictInteger } from '../../../lib/numbers/strict-integer';
-import { DEFAULT_CURRENCY_CODE } from '../../../modules/billing/billing.constants';
-import { formatMoneyLabel, formatNumericLabel } from '../../../modules/billing/billing.labels';
+import { DEFAULT_CURRENCY_CODE } from '../../../modules/catalog/currency-defaults';
+import { formatMoneyLabel, formatNumericLabel } from '../../../modules/catalog/labels';
 import { exportItemsTotalProblem, sumExportItems } from '../../../modules/export/export.items';
 import { exportTextFieldError } from '../../../modules/export/export.text-fields';
 import {

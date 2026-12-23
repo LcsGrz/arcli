@@ -4,12 +4,12 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
 import { type CsvRow, readCsv } from '../../lib/text/csv';
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { ivaRateId } from '../billing/arca-codes';
+import { ivaRateId } from '../catalog/arca-codes';
+import { isExportVoucherType, voucherKindOfType } from '../catalog/voucher-types';
 
 import type { ForeignVoucher } from './voucher-import.plan';
 import { toCents, toSixDecimals } from './voucher-record.values';
 import type { VoucherRecord } from './voucher-record-store';
-import { isExportVoucherType, voucherKindOfType } from './voucher-types';
 
 /*
  * El CSV de emitidos de "Mis Comprobantes" de ARCA, pasado a comprobantes para guardar. Sin base ni ARCA: lo que depende

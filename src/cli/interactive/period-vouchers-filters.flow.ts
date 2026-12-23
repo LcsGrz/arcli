@@ -1,12 +1,12 @@
 import { parseCuit } from '../../lib/identity/cuit';
 import { parseDni } from '../../lib/identity/dni';
+import { namedVoucherKind } from '../../modules/catalog/voucher-types';
 import { parseClientRef } from '../../modules/clients/client-rules';
 import type { StoredClient } from '../../modules/clients/client-store';
 import { voucherKindKeywords } from '../../modules/interactive/choices';
 import { validatePointOfSale } from '../../modules/interactive/validators';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { type ClientFilter, resolveClientFilter } from '../../modules/period-vouchers/period-vouchers.client';
-import { namedVoucherKind } from '../../modules/vouchers/voucher-types';
 
 import { SAVED_CLIENTS_HELP, savedClientRows } from './client-rows';
 import { HISTORY_VOUCHER_KINDS } from './history.flow';

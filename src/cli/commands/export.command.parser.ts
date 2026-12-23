@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 
 import type { Clock } from '../../lib/time/clock';
 import { isEnvironmentError } from '../../modules/billing/voucher-review';
+import { EXPORT_VOUCHER_KIND } from '../../modules/catalog/export-kinds';
 import type { StoredClient } from '../../modules/clients/client-store';
 import {
   assertNotWithSavedClient,
@@ -10,7 +11,6 @@ import {
 } from '../../modules/clients/client-to-save';
 import { type ExportInputOptions, type ExportInputPlan, resolveExportInput } from '../../modules/export/export.input';
 import { type ExportJsonInput, readExportJsonInput } from '../../modules/export/export.json-input';
-import { EXPORT_VOUCHER_KIND } from '../../modules/export/export.kinds';
 import { type ExportSavedClient, lookupExportSavedClient } from '../../modules/export/export.saved-client';
 import { readJsonFile } from '../../services/files/read-json-file';
 import { systemClock } from '../../services/time/system-clock';

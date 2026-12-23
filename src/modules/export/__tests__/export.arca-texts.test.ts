@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { fakeExportGateway } from '../../../testing/arca-gateways';
 import { memoryVoucherRecordStore, storedRecord } from '../../../testing/voucher-record-stores';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
 import { arcliConfigSchema } from '../../config/config.schemas';
 import { exportResult } from '../../vouchers/__tests__/voucher-record.fixtures';
 import { recordFromExportEmission, recordFromExportIssuedVoucher } from '../../vouchers/voucher-record.mapping';
 import type { StoredVoucherRecord, VoucherRecordStore } from '../../vouchers/voucher-record-store';
 import { previewExport } from '../export.emission';
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../export.kinds';
 import type { ExportIssuedVoucher, ExportVoucherInput } from '../export.types';
 
 /*

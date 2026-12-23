@@ -12,10 +12,10 @@ import {
 } from '../../lib/numbers/argentine-amount';
 import { isPositiveInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { currencyCodeLengthReason } from '../../lib/text/currency-code';
+import { DEFAULT_CURRENCY_CODE } from '../catalog/currency-defaults';
+import { saleConditionSchema } from '../catalog/sale-condition';
 
-import { DEFAULT_CURRENCY_CODE } from './billing.constants';
 import { PDF_DESCRIPTION_MAX } from './pdf-description';
-import { saleConditionSchema } from './sale-condition';
 
 const BILLING_CONCEPT_ALIASES = {
   p: 'productos',

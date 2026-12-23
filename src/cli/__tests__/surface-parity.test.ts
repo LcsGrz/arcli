@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { VOUCHER_KIND_MAP } from '../../modules/billing/voucher-kind-map';
-import { EXPORT_VOUCHER_KINDS } from '../../modules/export/export.kinds';
+import { EXPORT_VOUCHER_KINDS } from '../../modules/catalog/export-kinds';
+import { VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
 import { type Operation, OPERATIONS, type SurfaceCoverage } from '../../modules/operations/operations';
 import { queuedPending } from '../../modules/pending/__tests__/pending-store.fixtures';
 import { stripAnsi } from '../../ui';

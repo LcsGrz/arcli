@@ -1,8 +1,8 @@
 import { AppError } from '../../lib/errors/app-error';
 import { upperFirst } from '../../lib/text/title-case';
-import { ivaConditionCode } from '../../modules/billing/arca-codes';
-import { formatIvaConditionLabel } from '../../modules/billing/billing.labels';
 import { type BillingIvaCondition, billingIvaConditionSchema } from '../../modules/billing/billing.schemas';
+import { ivaConditionCode } from '../../modules/catalog/arca-codes';
+import { formatIvaConditionLabel } from '../../modules/catalog/labels';
 import type { ClientCountries } from '../../modules/clients/client-input';
 import type { ClientPadronOptions } from '../../modules/clients/client-padron';
 import { normalizeClientEmail } from '../../modules/clients/client-rules';

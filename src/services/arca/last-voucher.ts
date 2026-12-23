@@ -9,9 +9,9 @@ import {
 } from '../../lib/errors/query-error';
 import { CERTIFICATE_GUIDE_URL, POINT_OF_SALE_GUIDE_URL } from '../../lib/links';
 import { MAX_WSFE_VOUCHER_NUMBER } from '../../modules/billing/billing.schemas';
-import { getVoucherKindByArcaType } from '../../modules/billing/voucher-kind-map';
-import { formatVoucherLabel } from '../../modules/billing/voucher-names';
-import { getExportVoucherKindByArcaType } from '../../modules/export/export.kinds';
+import { getExportVoucherKindByArcaType } from '../../modules/catalog/export-kinds';
+import { getVoucherKindByArcaType } from '../../modules/catalog/voucher-kind-map';
+import { formatVoucherLabel } from '../../modules/catalog/voucher-names';
 
 import { arcaErrorDetails } from './arca-error-details';
 import { rethrowIfNotAuthorized } from './not-authorized';

@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { billingAnswer, exportAnswer } from '../../../testing/arca-answers';
 import { billingCommandSchema } from '../../billing/billing.schemas';
 import { type BillingEmissionGateway, BillingService } from '../../billing/billing.service';
+import { EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
 import { arcliConfigSchema } from '../../config/config.schemas';
 import type { ExportEmissionGateway } from '../../export/export.gateway';
-import { EXPORT_VOUCHER_KIND } from '../../export/export.kinds';
 import { ExportService } from '../../export/export.service';
 import type { ExportVoucherPayload } from '../../export/export.types';
 import {

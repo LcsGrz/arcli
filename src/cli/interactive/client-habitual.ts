@@ -1,6 +1,6 @@
 import { errorText } from '../../lib/files/file-error';
 import { pdfDescriptionError } from '../../modules/billing/pdf-description';
-import { SALE_CONDITION_KEYS, SALE_CONDITION_LABELS } from '../../modules/billing/sale-condition';
+import { SALE_CONDITION_KEYS, SALE_CONDITION_LABELS } from '../../modules/catalog/sale-condition';
 import {
   HABITUAL_KEYS,
   type HabitualFamily,

@@ -1,9 +1,9 @@
 import type { Command } from 'commander';
 
 import { AppError } from '../../lib/errors/app-error';
+import { type ExportVoucherKind, isExportNote } from '../../modules/catalog/export-kinds';
 import type { ExportFlags } from '../../modules/export/export.input';
 import type { ExportJsonInput } from '../../modules/export/export.json-input';
-import { type ExportVoucherKind, isExportNote } from '../../modules/export/export.kinds';
 import type { ExportItemInput, ExportType } from '../../modules/export/export.types';
 import { resolvePdfFlag } from '../../modules/pdf/pdf-decision';
 

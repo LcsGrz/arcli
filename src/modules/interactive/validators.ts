@@ -25,7 +25,7 @@ import {
   type BillingConcept,
   pointOfSaleLimitProblem,
 } from '../billing/billing.schemas';
-import type { VoucherKindDefinition } from '../billing/billing.types';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import { assertExportVoucherDate } from '../export/export.dates';
 import { exportItemPriceProblem, unsupportedUnitProblem } from '../export/export.items';
 import { EXPORT_ASSOCIATED_POINT_OF_SALE_LABEL, exportPointOfSaleLimitProblem } from '../export/export.numbering';

@@ -12,7 +12,7 @@ import {
 import { assertRules } from '../../lib/rules/rules';
 import { toArcaText } from '../../lib/text/arca-rewrite';
 import { roundAmount } from '../billing/billing.amounts';
-import { formatMoneyLabel } from '../billing/billing.labels';
+import { formatMoneyLabel } from '../catalog/labels';
 
 import type { ExportRule } from './export.rule-types';
 import {

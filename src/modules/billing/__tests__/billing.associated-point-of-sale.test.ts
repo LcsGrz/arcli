@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import type { VoucherShortcut } from '../../catalog/voucher-kind.types';
 import { checkAssociatedInArca, checkFceCancellationInRegistry } from '../billing.associated-lookup';
 import { resolveBillingInput } from '../billing.input';
 import type { BillingFlagInput } from '../billing.json-input';
 import { BillingService } from '../billing.service';
-import type { VoucherShortcut } from '../billing.types';
 import type { BillingRuntime } from '../billing.types.internal';
 
 /** ARQ-22 (14): sin `--apv`, el punto de venta del asociado es el de la nota, como en la E. */

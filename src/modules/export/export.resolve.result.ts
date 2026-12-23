@@ -1,10 +1,10 @@
 import { futureDateWarnings } from '../billing/billing.dates';
-import { formatNextVouchers } from '../billing/voucher-names';
+import { isExportNote } from '../catalog/export-kinds';
+import { formatNextVouchers } from '../catalog/voucher-names';
 
 import { exportEmptyTableWarning } from './export.catalogs';
 import { exportTypeTakesPaymentDate } from './export.dates';
 import { lostLettersWarnings } from './export.free-texts';
-import { isExportNote } from './export.kinds';
 import { associatedTextsWarnings, exportAssociatedVoucherWarnings } from './export.notes';
 import type { checkExportPermits } from './export.permits';
 import { findCountryCuitName, findCurrencyName } from './export.printed-names';

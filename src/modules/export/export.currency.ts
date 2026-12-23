@@ -2,10 +2,10 @@ import { addDaysToArcaDate, formatArcaDateAsArgentineDate, minArcaDate } from '.
 import { AppError } from '../../lib/errors/app-error';
 import { greaterThanZeroReason } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
-import { DEFAULT_EXCHANGE_RATE } from '../billing/billing.constants';
 import { EXCHANGE_RATE_JSON_KEY, isForeignCurrency } from '../billing/billing.currency';
-import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../billing/currency-codes';
-import { assertNotSameCurrencyInPesos, pesoRateFailure } from '../billing/peso-rules';
+import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../catalog/currency-codes';
+import { DEFAULT_EXCHANGE_RATE } from '../catalog/currency-defaults';
+import { assertNotSameCurrencyInPesos, pesoRateFailure } from '../emission/peso-rules';
 
 import type { ExportRule } from './export.rule-types';
 import {

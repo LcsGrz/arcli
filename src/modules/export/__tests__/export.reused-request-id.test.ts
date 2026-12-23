@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { systemClock } from '../../../services/time/system-clock';
 import { exportAnswer } from '../../../testing/arca-answers';
+import { EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
 import { arcliConfigSchema } from '../../config/config.schemas';
-import { EXPORT_VOUCHER_KIND } from '../export.kinds';
 import { ExportService } from '../export.service';
 import type { ExportVoucherPayload } from '../export.types';
 

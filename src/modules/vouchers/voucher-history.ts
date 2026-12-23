@@ -2,8 +2,8 @@ import Big from 'big.js';
 
 import { AppError } from '../../lib/errors/app-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
-import { BILLING_IVA_RATES, documentTypeFromCode, ivaRateFactor } from '../billing/arca-codes';
 import type { BillingDocumentType, BillingIvaRate } from '../billing/billing.schemas';
+import { BILLING_IVA_RATES, documentTypeFromCode, ivaRateFactor } from '../catalog/arca-codes';
 
 /** Un comprobante asociado (`CbtesAsoc`): el que ajusta una nota. */
 export interface IssuedAssociatedVoucher {

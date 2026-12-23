@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 
 import { SENDING_EXPIRES_MS, VERIFY_RECHECK_MS } from '../../../lib/time/times';
-import { VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
 import type { VoucherRequest } from '../../../modules/billing/voucher-request';
+import { EXPORT_VOUCHER_KINDS } from '../../../modules/catalog/export-kinds';
+import { VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
 import type { ArcliEnvironment } from '../../../modules/config/config.schemas';
-import { EXPORT_VOUCHER_KINDS } from '../../../modules/export/export.kinds';
 import type { ExportVoucherPayload } from '../../../modules/export/export.types';
 import { billingRequest, exportRequest } from '../../../modules/pending/__tests__/pending-store.fixtures';
 import {

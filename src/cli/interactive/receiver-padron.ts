@@ -1,6 +1,6 @@
 import { isIvaConditionAllowed } from '../../modules/billing/billing.iva-receptor';
 import type { BillingCommandInput, BillingIvaCondition } from '../../modules/billing/billing.schemas';
-import type { VoucherLetter } from '../../modules/billing/billing.types';
+import type { VoucherLetter } from '../../modules/catalog/voucher-kind.types';
 import { isPadronLookupEnabled } from '../../modules/config/config.schemas';
 import { availableChoice, ivaConditionChoices } from '../../modules/interactive/choices';
 import type { ReceiverFromPadron } from '../../modules/interactive/receiver-document';

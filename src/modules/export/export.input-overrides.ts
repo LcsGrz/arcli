@@ -1,8 +1,8 @@
-import { isSameCurrency } from '../billing/currency-codes';
+import { isSameCurrency } from '../catalog/currency-codes';
+import { type ExportVoucherKind, isExportNote } from '../catalog/export-kinds';
 import { type Discards, dropOverridden } from '../vouchers/overridden-input';
 
 import type { ExportJsonInput } from './export.json-input';
-import { type ExportVoucherKind, isExportNote } from './export.kinds';
 import { isSameExportClient, isSameExportCountry, isSameExportIncoterm } from './export.same';
 import { DEFAULT_EXPORT_CURRENCY_CODE } from './export.types';
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
 import { resolveIvaRateLabel, resolveTaxAmounts, sumTaxAmounts } from '../billing.amounts';
 import { billingCommandSchema, billingIvaRateSchema } from '../billing.schemas';
-import { VOUCHER_KIND_MAP } from '../voucher-kind-map';
 
 /** Hoy (yyyymmdd): las reglas de los importes no lo usan. */
 const TODAY = '20261118';

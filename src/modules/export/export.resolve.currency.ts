@@ -7,7 +7,8 @@ import {
   isExchangeRateInRange,
   officialExchangeRateWarning,
 } from '../billing/billing.currency';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import { isExportNote } from '../catalog/export-kinds';
 
 import {
   describeWrittenRate,
@@ -17,7 +18,6 @@ import {
   resolveExportQuotationDate,
 } from './export.currency';
 import type { ExportPreviewGateway } from './export.gateway';
-import { isExportNote } from './export.kinds';
 import type { ExportRequest } from './export.resolve.local';
 import type { StartedExportTables } from './export.resolve.tables';
 import { type ExportTableReader, queryFailureReason } from './export.tables';

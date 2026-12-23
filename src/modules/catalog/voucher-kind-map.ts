@@ -1,4 +1,4 @@
-import type { VoucherFamily, VoucherKindDefinition, VoucherLetter, VoucherShortcut } from './billing.types';
+import type { VoucherFamily, VoucherKindDefinition, VoucherLetter, VoucherShortcut } from './voucher-kind.types';
 
 export const VOUCHER_KIND_MAP: Record<VoucherShortcut, VoucherKindDefinition> = {
   fa: {

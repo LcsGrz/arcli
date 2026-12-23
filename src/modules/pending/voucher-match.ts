@@ -1,8 +1,8 @@
 import { isValidArcaDate } from '../../lib/dates/arca-date';
 import { arcaRewrite, isAllLostInArca } from '../../lib/text/arca-rewrite';
 import { normalizeSearchText, sameSearch } from '../../lib/text/search';
-import { CONSUMER_DOCUMENT_NUMBER, CONSUMER_DOCUMENT_TYPE_CODE } from '../billing/arca-codes';
 import type { VoucherRequest } from '../billing/voucher-request';
+import { CONSUMER_DOCUMENT_NUMBER, CONSUMER_DOCUMENT_TYPE_CODE } from '../catalog/arca-codes';
 import { isSameExportClient } from '../export/export.same';
 import type { ExportIssuedVoucher, ExportVoucherPayload } from '../export/export.types';
 import type { IssuedVoucher } from '../vouchers/voucher-history';

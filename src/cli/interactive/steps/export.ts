@@ -2,7 +2,7 @@ import { formatDateAsArcaDate } from '../../../lib/dates/arca-date';
 import { formatExchangeRate } from '../../../lib/numbers/argentine-amount';
 import { parseStrictInteger } from '../../../lib/numbers/strict-integer';
 import { isForeignCurrency } from '../../../modules/billing/billing.currency';
-import { toArcaCurrencyCode, toIsoCurrencyCode } from '../../../modules/billing/currency-codes';
+import { toArcaCurrencyCode, toIsoCurrencyCode } from '../../../modules/catalog/currency-codes';
 import { exportActivityProblem } from '../../../modules/export/export.catalogs';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { EXPORT_RULES } from '../../../modules/export/export.rules';

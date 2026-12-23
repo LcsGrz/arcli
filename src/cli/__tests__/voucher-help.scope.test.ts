@@ -1,7 +1,7 @@
 import type { Command, Option } from 'commander';
 import { expect, it } from 'vitest';
 
-import { VOUCHER_FAMILIES } from '../../modules/billing/voucher-kind-map';
+import { VOUCHER_FAMILIES } from '../../modules/catalog/voucher-kind-map';
 import { createProgram } from '../program';
 import { familyScope } from '../voucher-scope';
 
