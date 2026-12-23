@@ -3,6 +3,7 @@ import type { HabitualFamily } from '../../../modules/clients/client-habitual';
 import type { ClientInput } from '../../../modules/clients/client-input';
 import type { BankAccounts } from '../../../modules/config/bank-accounts';
 import { BACK, type Back } from '../../../modules/interactive/wizard';
+import { EDIT_LABELS } from '../client-edit.flow';
 import { askNewHabitual } from '../client-habitual';
 import { ivaConditionChoices, splitEmails, validateEmails } from '../clients-shared';
 import { askTextStep, chooseStep } from '../prompts';
@@ -21,13 +22,13 @@ export const EXTRA_FIELDS: ReadonlyArray<{
   readonly id: ExtraField;
   readonly label: string;
 }> = [
-  { id: 'nombreFantasia', label: 'Nombre de fantasía' },
-  { id: 'condicionIva', label: 'Condición frente al IVA' },
-  { id: 'domicilio', label: 'Domicilio' },
-  { id: 'emails', label: 'Emails' },
-  { id: 'telefono', label: 'Teléfono' },
-  { id: 'contacto', label: 'Persona de contacto' },
-  { id: 'notas', label: 'Notas' },
+  { id: 'nombreFantasia', label: EDIT_LABELS.nombreFantasia },
+  { id: 'condicionIva', label: EDIT_LABELS.condicionIva },
+  { id: 'domicilio', label: EDIT_LABELS.domicilio },
+  { id: 'emails', label: EDIT_LABELS.emails },
+  { id: 'telefono', label: EDIT_LABELS.telefono },
+  { id: 'contacto', label: EDIT_LABELS.contacto },
+  { id: 'notas', label: EDIT_LABELS.notas },
   { description: 'Lo que casi siempre le facturás', id: 'habitual', label: 'Valores habituales' },
 ];
 
@@ -72,9 +73,8 @@ async function askExtra(
     return condition === BACK ? BACK : { condicionIva: condition };
   }
 
-  const label = EXTRA_FIELDS.find((entry) => entry.id === field)?.label ?? field;
   const answered = field === 'emails' ? answers.emails?.join(', ') : answers[field];
-  const answer = await askTextStep(`${field === 'emails' ? 'Emails, separados por coma' : label}:`, {
+  const answer = await askTextStep(`${field === 'emails' ? 'Emails, separados por coma' : EDIT_LABELS[field]}:`, {
     hint: SKIP_HINT,
     previousAnswer: answered ?? (field === 'domicilio' ? defaults.domicilio : undefined),
     validate: field === 'emails' ? validateEmails : undefined,
