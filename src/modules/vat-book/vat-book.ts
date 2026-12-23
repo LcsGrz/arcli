@@ -99,7 +99,7 @@ export type VatBookResult =
   | { readonly kind: 'empty'; readonly summary: VatBookSummary }
   | {
       readonly details: VatBookIncompleteDetails;
-      /** Las series que salieron enteras de un archivo de ARCA: lo que les falta antes se importa. */
+      /** Las series que salieron enteras de un archivo de ARCA: lo que les falta en un borde se importa. */
       readonly importadas: readonly VatBookSeries[];
       readonly kind: 'incomplete';
     };

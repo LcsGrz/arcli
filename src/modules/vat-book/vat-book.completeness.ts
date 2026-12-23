@@ -155,28 +155,35 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
   };
 }
 
-/** Si todo lo leído de la serie (lo del mes y el anterior al mes) salió de un archivo de ARCA: se hizo en la web. */
+/** Si todo lo leído de la serie (lo del mes y sus vecinos) salió de un archivo de ARCA: se hizo en la web. */
 export function isImportedSeries(
   { boundaries, records }: Pick<VatBookCompletenessInput, 'boundaries' | 'records'>,
   series: VoucherSeries,
 ): boolean {
   const key = seriesKey(series);
-  const previous = boundaries.find((boundary) => seriesKey(boundary) === key)?.previous;
-  const vouchers = [...records.filter((voucher) => seriesKey(voucher) === key), ...(previous ? [previous] : [])];
+  const { next, previous } = boundaries.find((boundary) => seriesKey(boundary) === key) ?? {};
+  const vouchers = [
+    ...records.filter((voucher) => seriesKey(voucher) === key),
+    ...[previous, next].filter((neighbor) => neighbor !== undefined),
+  ];
 
   return vouchers.length > 0 && vouchers.every(({ fuente }) => fuente === 'importado');
 }
 
 /**
  * El último guardado de una serie hecha en la web, si el borde es que ARCA nunca informó cuál es el último (o informó
- * 0): por web service puede no conocerla, así que `arcli ultimos` no lo arregla y el libro avisa en vez de frenar.
+ * 0): por web service puede no conocerla, así que `arcli ultimos` no lo arregla y el libro avisa en vez de frenar. Con
+ * uno guardado después del mes, no: se sabe que hay más, y alguno de los que faltan puede ser del mes.
  */
 function unconfirmedLast(
   input: VatBookCompletenessInput,
   facts: SeriesFacts,
   { comando }: VatBookEdge,
 ): number | undefined {
-  return comando === recentCommand(facts) && !facts.lastNumber?.numero && isImportedSeries(input, facts)
+  return comando === recentCommand(facts) &&
+    !facts.lastNumber?.numero &&
+    !facts.boundary?.next &&
+    isImportedSeries(input, facts)
     ? (facts.numbers.at(-1) ?? facts.boundary?.previous?.numero)
     : undefined;
 }

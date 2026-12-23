@@ -24,6 +24,7 @@ describe('vatBookIncompleteError: el comando para volver a generar el libro', ()
     const error = vatBookIncompleteError(DETAILS, {
       carpeta,
       commandEnvironment: 'testing',
+      entorno: 'testing',
       platform,
       reemplazar: true,
     });
@@ -34,7 +35,7 @@ describe('vatBookIncompleteError: el comando para volver a generar el libro', ()
   });
 
   it('sin --carpeta ni --reemplazar, el comando lleva solo el mes', () => {
-    expect(vatBookIncompleteError(DETAILS, { platform: 'win32' }).suggestion).toBe(
+    expect(vatBookIncompleteError(DETAILS, { entorno: 'produccion', platform: 'win32' }).suggestion).toBe(
       'Corré esos comandos y volvé a `arcli libro-iva --periodo 11/2026`.',
     );
   });
@@ -99,7 +100,7 @@ describe('los avisos de lo importado', () => {
     expect(vatBookWarnings({ ...SUMMARY, delArchivo })).toEqual([expect.stringContaining(texto)]);
   });
 
-  it('lo de antes de una serie importada se importa, con el entorno; lo de otra se consulta', () => {
+  it('lo que falta de una serie importada se importa, con el entorno; lo de otra se consulta', () => {
     const bordes = [1, 6].map((tipo) => ({
       comando: `arcli consultar ${tipo === 1 ? 'fa' : 'fb'} 100 --pv 3 --produccion`,
       lado: 'inicio' as const,
@@ -108,7 +109,7 @@ describe('los avisos de lo importado', () => {
     }));
     const { message } = vatBookIncompleteError(
       { ...DETAILS, bordes },
-      { commandEnvironment: 'produccion', platform: 'linux' },
+      { commandEnvironment: 'produccion', entorno: 'produccion', platform: 'linux' },
       [{ puntoVenta: 3, tipo: 1 }],
     );
 
@@ -133,7 +134,8 @@ describe('vatBookIncompleteError: cómo se lee cada problema', () => {
     tipo,
   });
   const message = (details: Partial<VatBookIncompleteDetails>) =>
-    vatBookIncompleteError({ ...DETAILS, huecos: [], ...details }, { platform: 'linux' }).message;
+    vatBookIncompleteError({ ...DETAILS, huecos: [], ...details }, { entorno: 'produccion', platform: 'linux' })
+      .message;
 
   it.each([
     ['inicio', 'arcli consultar fa 100 --pv 3', 'no sé si hubo del mes antes de lo guardado'],

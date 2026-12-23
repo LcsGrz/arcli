@@ -164,7 +164,7 @@ export async function november(...args: readonly string[]) {
 
   expect(arcaCalls.count).toBe(0);
 
-  return { ...book, notices: book.avisos.filter((notice) => notice !== reviewedNotice(book.revisado)) };
+  return { ...book, notices: book.avisos.filter((notice) => notice !== reviewedNotice(book.revisado, book.entorno)) };
 }
 
 /** Lo que falta de noviembre, que tiene que frenar sin escribir nada ni ir a ARCA. */

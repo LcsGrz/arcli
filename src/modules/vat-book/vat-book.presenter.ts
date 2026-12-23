@@ -83,13 +83,18 @@ function seriesList(series: readonly VatBookSeries[]): string {
 // --- Avisos -----------------------------------------------------------------------------------------------------------
 
 const IMPORT_COMMAND = 'arcli comprobantes importar <archivo>';
-const FETCH_BEFORE = `traelo antes con \`${IMPORT_COMMAND}\``;
 
-/** Qué tipos y puntos de venta se revisaron, y que lo de otros no se ve: avisa, no frena. */
-export function reviewedNotice(revisado: readonly VatBookSeries[]): string {
+/**
+ * Qué tipos y puntos de venta se revisaron, y que lo de otros no se ve: avisa, no frena. Importar es solo de producción:
+ * en testing se trae con `arcli ultimos`.
+ */
+export function reviewedNotice(revisado: readonly VatBookSeries[], entorno: ArcliEnvironment): string {
+  const command = entorno === 'testing' ? 'arcli ultimos <atajo> --pv <punto de venta>' : IMPORT_COMMAND;
+  const fetchBefore = `traelo antes con \`${command}\``;
+
   return revisado.length === 0
-    ? `ARCLI no tiene comprobantes guardados para revisar. Si emitiste con otro tipo o punto de venta (por ejemplo, desde Comprobantes en línea), ${FETCH_BEFORE}.`
-    : `Revisé ${seriesList(revisado)}. Si emitiste con otro tipo o punto de venta (por ejemplo, desde Comprobantes en línea), ${FETCH_BEFORE}.`;
+    ? `ARCLI no tiene comprobantes guardados para revisar. Si emitiste con otro tipo o punto de venta (por ejemplo, desde Comprobantes en línea), ${fetchBefore}.`
+    : `Revisé ${seriesList(revisado)}. Si emitiste con otro tipo o punto de venta (por ejemplo, desde Comprobantes en línea), ${fetchBefore}.`;
 }
 
 export const TESTING_NOTICE = 'Son comprobantes de prueba (testing): no los subas al Portal IVA.';
@@ -123,7 +128,7 @@ function vatBookNotices({ entorno, restos, summary }: Pick<VatBookOutput, 'entor
     ...(summary.cantidad === 0 ? [noMovementNotice(summary)] : []),
     ...vatBookWarnings(summary),
     ...leftoverNotices(restos),
-    reviewedNotice(summary.revisado),
+    reviewedNotice(summary.revisado, entorno),
   ];
 }
 
@@ -228,8 +233,8 @@ const UNREPRESENTABLE_TEXTS: Readonly<Record<VatBookUnrepresentableReason, strin
 /**
  * Qué no se sabe de un borde y el comando que lo confirma. El día desde el que sirve va solo con `arcli ultimos`, que es
  * el que depende de cuándo se corre. Sin comprobantes del mes, "no hay ninguno guardado del mes" va una vez por serie
- * (`intro`), y cada borde dice lo suyo. Lo de antes de una serie importada (`importCommand`) se trae con otro archivo: por
- * web service, ARCA puede no tenerlo.
+ * (`intro`), y cada borde dice lo suyo. Lo que falta de una serie importada (`importCommand`) se trae con otro archivo:
+ * por web service, ARCA puede no tenerlo.
  */
 function edgeText(
   { comando, lado }: Pick<VatBookIncompleteDetails['bordes'][number], 'comando' | 'lado'>,
@@ -242,14 +247,12 @@ function edgeText(
   const before = 'no sé si hubo del mes antes de lo guardado';
   const after = 'no sé si hubo después de lo guardado';
   const what = lado === 'inicio' || (lado === 'mes' && !recent) ? before : after;
-
-  if (lado === 'inicio' && importCommand) {
-    return `${before}. Importá un archivo de ARCA que incluya los días anteriores: \`${importCommand}\``;
-  }
-
   const prefix = lado === 'mes' && intro ? 'no hay ninguno guardado del mes y ' : '';
+  const fix = importCommand
+    ? `Importá un archivo de ARCA que incluya los días que faltan: \`${importCommand}\``
+    : `\`${comando}\`${from}`;
 
-  return `${prefix}${what}. \`${comando}\`${from}`;
+  return `${prefix}${what}. ${fix}`;
 }
 
 /** El título del grupo de bordes: cuando todos son del fin del mes. */
@@ -288,6 +291,8 @@ export interface VatBookRerun {
   /** Absoluta: el comando se puede pegar desde otra carpeta. */
   readonly carpeta?: string;
   readonly commandEnvironment?: ArcliEnvironment;
+  /** El del libro. */
+  readonly entorno: ArcliEnvironment;
   /** Para qué shell van las comillas de la carpeta. */
   readonly platform: NodeJS.Platform;
   /** Si se pidió `--reemplazar`, el comando lo conserva. */
@@ -342,7 +347,7 @@ export function vatBookIncompleteError(
     ...numbered('No se pueden pasar al libro', unrepresentable),
     ...numbered('No se pudieron revisar', unreviewed),
     '',
-    reviewedNotice(details.revisado),
+    reviewedNotice(details.revisado, rerun.entorno),
   ];
 
   return new AppError(lines.join('\n'), {

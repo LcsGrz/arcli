@@ -74,6 +74,7 @@ export async function prepareVatBook({
         ...(carpeta === undefined ? {} : { carpeta: resolve(carpeta) }),
         ...(reemplazar ? { reemplazar: true } : {}),
         ...(commandEnvironment === undefined ? {} : { commandEnvironment }),
+        entorno: runtime.environment,
         platform: process.platform,
       },
       result.importadas,

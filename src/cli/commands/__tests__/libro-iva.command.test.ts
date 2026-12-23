@@ -463,6 +463,23 @@ describe('arcli libro-iva: testing', () => {
     ]);
   });
 
+  it('para lo que falta manda a `arcli ultimos`: importar es solo de producción', async () => {
+    const fetchBefore = /traelo antes con `?arcli ultimos <atajo> --pv <punto de venta>/;
+
+    await seed([...facturasA(7), ...neighbors({ desde: 7, hasta: 7, puntoVenta: 3, tipo: 1 })], 'testing');
+
+    const book = json<VatBookJson>(await libroIva('--periodo', '11/2026', '--testing', '--json'));
+
+    expect(book.avisos.at(-1)).toMatch(fetchBefore);
+    expect(seen(await libroIva('--periodo', '11/2026', '--testing', '--reemplazar'))).toMatch(fetchBefore);
+
+    // Sin el siguiente, el mismo aviso va en el error.
+    const { error } = jsonError(await libroIva('--periodo', '10/2026', '--testing', '--json'));
+
+    expect(error).toMatch(fetchBefore);
+    expect(error).not.toContain('importar');
+  });
+
   it('en texto, el aviso de testing también se ve', async () => {
     await seed([...facturasA(7), ...neighbors({ desde: 7, hasta: 7, puntoVenta: 3, tipo: 1 })], 'testing');
 

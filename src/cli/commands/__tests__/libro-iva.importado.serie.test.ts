@@ -45,6 +45,16 @@ const inFile = (numero: number, fecha: string): CsvVoucher => invoiceA({ cae: ca
 /** La 100, de octubre, y la 101 y la 102, de noviembre: la serie entera, sin nada que confirme que la 102 es la última. */
 const SERIES = [inFile(100, '2026-10-20'), inFile(101, '2026-11-03'), inFile(102, '2026-11-20')];
 
+/** Una E del pv 4 en el archivo. */
+const exportInFile = (numero: number, fecha: string): CsvVoucher => ({
+  cae: cae(numero),
+  fecha,
+  numero,
+  puntoVenta: 4,
+  tipo: 19,
+  total: 100_000,
+});
+
 const AFTER_WINDOW = '2026-12-15T12:00:00.000Z';
 
 /** El aviso de una serie sin confirmar: uno solo, con la serie, hasta qué número y contra qué compararlo. */
@@ -98,15 +108,6 @@ describe('toda importada, con el último número sin confirmar: sale con un avis
   });
 
   describe('la E', () => {
-    const exportInFile = (numero: number, fecha: string): CsvVoucher => ({
-      cae: cae(numero),
-      fecha,
-      numero,
-      puntoVenta: 4,
-      tipo: 19,
-      total: 100_000,
-    });
-
     it('con uno del mes que ARCA completó', async () => {
       await importIssued([exportInFile(30, '2026-10-10'), exportInFile(31, '2026-11-10')]);
       await seed([
@@ -186,6 +187,33 @@ describe('frena', () => {
     expect((await incompleteNovember()).huecos).toMatchObject([
       { comando: 'arcli consultar fa 103 --pv 3', desde: 103, hasta: 103, puntoVenta: 3, tipo: 1 },
     ]);
+  });
+
+  describe('toda importada, y el texto manda a importar los días que faltan', () => {
+    it.each<[string, readonly CsvVoucher[], 'fin' | 'mes', string]>([
+      ['uno guardado después, que no es el siguiente', [...SERIES, inFile(140, '2026-12-20')], 'fin', 'fa --pv 3'],
+      [
+        'el mes vacío, con uno antes y otro después que no es el siguiente',
+        [inFile(102, '2026-10-20'), inFile(140, '2026-12-20')],
+        'mes',
+        'fa --pv 3',
+      ],
+      ['comprobantes solo después del mes', [inFile(140, '2026-12-20')], 'mes', 'fa --pv 3'],
+      [
+        'una E con otra más adelante',
+        [exportInFile(30, '2026-10-10'), exportInFile(35, '2026-12-20')],
+        'mes',
+        'fe --pv 4',
+      ],
+    ])('%s', async (_name, rows, lado, series) => {
+      await importIssued(rows);
+
+      const { bordes, error } = await incompleteNovember();
+
+      expect(bordes).toEqual([expect.objectContaining({ comando: `arcli ultimos ${series}`, lado })]);
+      expect(error).toMatch(/^1\. .*los días que faltan: `arcli comprobantes importar <archivo>`/m);
+      expect(error).not.toContain('arcli ultimos');
+    });
   });
 
   it('toda importada, sin el anterior al primero', async () => {
