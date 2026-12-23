@@ -5,9 +5,8 @@ import { listSelect } from '../list-select';
 import { runLocalDataMenu } from '../local-data.flow';
 
 /**
- * DATOS-1: Configuración > Datos locales muestra un error de ARCLI (`AppError`) y sigue
- * (datos-locales.flow.test.ts); un error que no es de ARCLI (un bug) no se esconde en el menú: corta el asistente, que
- * lo reporta. Para tener un bug a mano, `readLocalData` lo lanza.
+ * Configuración > Datos locales muestra cualquier error y sigue en su menú, como los demás menús de gestión
+ * (datos-locales.flow.test.ts cubre los de ARCLI). Para tener un bug a mano, `readLocalData` lo lanza.
  */
 
 vi.mock('../list-select', async (original) => ({
@@ -31,8 +30,8 @@ afterEach(() => {
   vi.mocked(listSelect).mockReset();
 });
 
-describe('Configuración > Datos locales ante un bug (DATOS-1)', () => {
-  it('un error que no es de ARCLI sale como vino y no vuelve a preguntar', async () => {
+describe('Configuración > Datos locales ante un bug', () => {
+  it('un error que no es de ARCLI se muestra y vuelve a preguntar', async () => {
     const bug = new TypeError('se rompió');
 
     vi.mocked(readLocalData).mockRejectedValue(bug);
@@ -44,7 +43,7 @@ describe('Configuración > Datos locales ante un bug (DATOS-1)', () => {
       return Promise.resolve((first && ver && 'value' in ver ? ver.value : back?.value) as never);
     });
 
-    await expect(runLocalDataMenu()).rejects.toBe(bug);
-    expect(listSelect).toHaveBeenCalledTimes(1);
+    await expect(runLocalDataMenu()).resolves.toBeUndefined();
+    expect(listSelect).toHaveBeenCalledTimes(2);
   });
 });

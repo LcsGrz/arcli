@@ -491,7 +491,7 @@ Lo que solo va en el PDF (descripción, nombre y domicilio del receptor y condic
 
 Los PDF se generan sin instalar nada: `arcli pdf instalar` está solo en los comandos, porque ya no hace falta.
 
-Si una opción falla (por ejemplo, escribir el autocompletado sin permiso), el error se muestra y seguís en Configuración. Al volver al menú, con **← Volver** o con `Ctrl+C`, la barra y los puntos de venta se consultan de nuevo.
+Configuración, Certificados de ARCA, Datos locales y Cuentas bancarias vuelven con la última opción marcada. Si una opción falla (por ejemplo, escribir el autocompletado sin permiso), el error se muestra y seguís en el mismo menú. En las preguntas que borran o reemplazan, decir que no (o Esc) avisa que no se hizo nada. Al volver al menú, con **← Volver** o con `Ctrl+C`, la barra y los puntos de venta se consultan de nuevo.
 
 Cada respuesta se valida igual que en `arcli config establecer` y se guarda en el momento: si cortás a mitad, lo ya respondido queda guardado. En las rutas del certificado y de la clave podés arrastrar el archivo a la terminal. Si en la guiada dejás el certificado para después, al terminar te dice que falta cargarlo y dónde. Al volver al menú, la barra se actualiza con lo que cambiaste.
 
