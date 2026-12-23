@@ -26,11 +26,11 @@ Si el archivo no existe, `arcli config` lo crea automáticamente.
 
 En macOS y Linux, `config.json` (tu CUIT y tus cuentas bancarias) y `monotributo.json` quedan solo para vos (permisos `600`) cada vez que ARCLI los guarda. Al emitir y en `arcli config revisar`, ARCLI también deja la carpeta de datos en `700` y un `config.json` de una versión vieja en `600`, sin reescribirlo. En Windows no cambia nada.
 
-ARCLI escribe `config.json` al guardar un cambio (`arcli config establecer`, `eliminar`, `agregar cuenta`, `arcli certificado` cuando guarda `cert.<entorno>` y `key.<entorno>`, o el asistente) y para completar los valores por defecto que le falten. Desde la 2.8.0, abrir ARCLI o mirar la config no lo toca, y las claves que esa versión no conoce (las de una versión más nueva, si volviste a una anterior) quedan en el archivo al guardar otro cambio, también las de adentro de cada cuenta de `cuentas`, aunque no salgan en `arcli config` ni en `--json`. Con una versión anterior a la 2.8.0, alcanza con abrir el asistente o `arcli config` para perder lo que no conoce.
+ARCLI escribe `config.json` al guardar un cambio (`arcli config establecer`, `eliminar`, `agregar cuenta`, `arcli certificado` cuando guarda `cert.<entorno>` y `key.<entorno>`, o el asistente) y para completar los valores por defecto que le falten. Abrir ARCLI o mirar la config no lo toca. Las claves que tu versión no conoce (por ejemplo, las de una más nueva, si volviste a una anterior) quedan en el archivo al guardar otro cambio, también las de adentro de cada cuenta de `cuentas`, aunque no salgan en `arcli config` ni en `--json`. Ojo: con una versión anterior a la 2.8.0, alcanza con abrir el asistente o `arcli config` para perderlas.
 
-En esa carpeta también quedan `certificados/<CUIT>/` (con la clave privada), `tickets/`, `plugins/` y `monotributo.json` (la tabla de categorías que guarda [`arcli monotributo`](cli-reference.md#categorías-del-monotributo); si la borrás, se vuelve a leer). **Respaldala:** si perdés la clave privada, el certificado deja de servir y hay que sacar otro.
+En esa carpeta también quedan `certificados/<CUIT>/` (con la clave privada), `tickets/`, `datos/` (ver [Datos locales](#datos-locales)) y `monotributo.json` (la tabla de categorías que guarda [`arcli monotributo`](cli-reference.md#categorías-del-monotributo); si la borrás, se vuelve a leer). **Respaldala:** si perdés la clave privada, el certificado deja de servir y hay que sacar otro.
 
-`arcli config` muestra los datos agrupados en secciones: cuenta, certificados, al facturar, FCE, factura de exportación (E), monotributo, datos del emisor (PDF), PDF, salida y listados, y asistente. Son las mismas secciones, en el mismo orden, que "Modificar configuración" del [modo interactivo](modo-interactivo.md). Cada dato se muestra igual en las dos pantallas: lo guardado o, si no guardaste nada, el valor que se usa con "(por defecto)" al lado (`21% (por defecto)`), o "sin configurar" si no hay uno. Los que no tienen un valor fijo dicen qué se usa: "automático" (navegador), "según la letra" (condición de IVA) y "el de tu categoría" (tope del monotributo). `--json` no cambia: trae lo guardado, o el valor por defecto donde ya lo traía.
+`arcli config` muestra los datos agrupados en secciones: cuenta, certificados, al facturar, FCE, factura de exportación (E), monotributo, datos del emisor (PDF), PDF, salida y listados, y asistente. Son las mismas secciones, en el mismo orden, que "Modificar configuración" del [modo interactivo](modo-interactivo.md). Cada dato se muestra igual en las dos pantallas: lo guardado o, si no guardaste nada, el valor que se usa con "(por defecto)" al lado (`21% (por defecto)`), o "sin configurar" si no hay uno. Los que no tienen un valor fijo dicen qué se usa: "según la letra" (condición de IVA) y "el de tu categoría" (tope del monotributo). `--json` no cambia: trae lo guardado, o el valor por defecto donde ya lo traía.
 
 ## Claves soportadas
 
@@ -235,7 +235,7 @@ El ticket permite operar en ARCA como tu CUIT mientras dure, así que ARCLI le s
 
 ### PDF y datos del emisor
 
-Las claves `pdf`, `pdfCarpeta`, `condicionVenta` y `emisor.*` solo se usan para generar el PDF. ARCA no recibe los datos del emisor: van impresos en el PDF. Cómo completarlos y qué hace cada clave: [PDF de comprobantes](pdf.md#datos-que-arca-no-guarda).
+Las claves `pdf`, `pdfCarpeta`, `condicionVenta` y `emisor.*` solo se usan para generar el PDF. ARCA no recibe los datos del emisor: van impresos en el PDF. Si un comprobante va con PDF y faltan la razón social, el domicilio o el inicio de actividades, ARCLI los pide antes de emitir y los guarda ([cuándo](pdf.md#si-faltan-los-datos-del-emisor)). Cómo completarlos y qué hace cada clave: [PDF de comprobantes](pdf.md#datos-que-arca-no-guarda).
 
 ## Prioridad de fuentes
 
@@ -336,7 +336,7 @@ No son claves de config. Las de color, `FORCE_HYPERLINK` y `ARCLI_ASCII` cambian
 | `TERM=dumb`          | Desactiva los colores, como en terminales que no entienden códigos de escape (Emacs `M-x shell`, algunas consolas de CI). `FORCE_COLOR` gana sobre `TERM=dumb` y `NO_COLOR` gana sobre los dos                                                                        |
 | `ARCLI_ASCII=1`      | Dibuja los paneles y los símbolos con ASCII puro (`+`, `-`, `\|`), para terminales o fuentes que no muestran los caracteres de caja Unicode. Las tildes y la `ñ` se mantienen. Los comandos dentro de un texto quedan entre backticks, sin su color                   |
 | `FORCE_HYPERLINK=0`  | Apaga los links clickeables en las rutas (con `1` los fuerza). Por defecto se usan en terminales que los soportan, como VS Code, iTerm2, Warp o Windows Terminal                                                                                                      |
-| `ARCLI_CONFIG_DIR`   | Usa otra carpeta de config, con su `config.json`, tickets, plugins y certificados. Sirve para tener una config aparte (otro CUIT, pruebas) sin tocar la de siempre. `arcli config ruta` muestra la que se está usando                                                 |
+| `ARCLI_CONFIG_DIR`   | Usa otra carpeta de config, con su `config.json`, tickets, certificados y datos locales. Sirve para tener una config aparte (otro CUIT, pruebas) sin tocar la de siempre. `arcli config ruta` muestra la que se está usando                                           |
 | `NO_UPDATE_NOTIFIER` | Desactiva el aviso de nueva versión, también en el modo interactivo. Tampoco aparece con `CI`, con `--json` ni si stderr no es una terminal                                                                                                                           |
 
 ## Qué conviene guardar
@@ -353,6 +353,6 @@ Si guardás:
 arcli config establecer emitir true
 ```
 
-ARCLI va a emitir por defecto cuando no pases `--previsualizar`, sin preguntar. Es cómodo, pero también hace más fácil emitir sin querer en flujos repetitivos. Si no estás seguro, dejalo en `false`.
+ARCLI va a emitir por defecto cuando no pases `--previsualizar`, sin preguntar. Vale para los comandos de emisión: el asistente y `arcli pendientes reintentar` piden confirmación igual. Es cómodo, pero también hace más fácil emitir sin querer en flujos repetitivos. Si no estás seguro, dejalo en `false`.
 
 Combinado con `entorno produccion`, un comando sin flags emite un comprobante real en producción. Si usás esa combinación, pasá `--previsualizar` cuando solo quieras ver la solicitud.
