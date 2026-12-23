@@ -437,6 +437,8 @@ Muestra la tabla de `arcli monotributo`, con tu categoría marcada si el padrón
 | Actualizar desde ARCA      | Vuelve a leer la tabla en la página de ARCA y tu categoría en el padrón, como `arcli monotributo --actualizar`, y la muestra de nuevo                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ← Volver                   | Vuelve a Consultas                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
+Para saber [cuánto te queda del tope](consultas.md#cuánto-te-queda-del-tope-del-monotributo), `arcli resumen` todavía está solo en los comandos.
+
 ### Tablas de ARCA
 
 La lista muestra el nombre de cada tabla, y la línea de abajo, para qué sirve su código en ARCLI. Cada tabla se muestra con una fila de encabezado (`CÓDIGO` o `NÚMERO`, la descripción y, si la tabla tiene, una tercera columna, como las letras que admite cada condición IVA) y esa misma ayuda.

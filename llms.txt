@@ -56,6 +56,7 @@ necesitan el certificado configurado.
 | Agenda de clientes | `arcli clientes` |
 | Si ARCA anda y el punto de venta sirve | `arcli estado` |
 | Categorías del monotributo | `arcli monotributo` |
+| Cuánto queda del tope del monotributo (experimental) | `arcli resumen` |
 
 ARCLI no manda emails ni tiene un comando para repetir una factura: se busca la anterior y se emite otra.
 
@@ -811,6 +812,22 @@ Las categorías A a K, con topes anuales y cuota mensual, de la página pública
 tabla guardada o la incluida: lo dicen `fuente` y `avisos`. `tuCategoria` es la del CUIT de la config, o `null`.
 
 `{vigenteDesde, fuente: "arca"|"guardada"|"incluida", consultadaEl, url, tuCategoria, categorias: [{categoria, ingresosBrutosHasta, superficieHastaM2, energiaHastaKwh, alquileresHasta, precioUnitarioMaximo, impuestoIntegrado: {servicios, ventas}, aporteSipa, obraSocial, cuotaMensual: {servicios, ventas}}], avisos}`
+
+### `arcli resumen [--anterior] [--todo-importado]`
+
+Experimental. Lo facturado en los 12 meses que ARCA mira en la recategorización y, solo si se comprobó que no falta ningún
+comprobante, el tope de la categoría y lo que queda. Lee la base local y consulta ARCA; no escribe ni emite. `--anterior`, los
+12 meses que ya cerraron: los que cuentan en enero, febrero, julio y agosto.
+
+- Con `completo: false`, `total` es parcial y `tope`, `porcentaje` y `resto` son `null`: no los calcules por tu cuenta. Corré
+  los `comando` de `faltantes` y volvé a pedirlo.
+- `--todo-importado` afirma que ya se importó todo lo hecho en la web de ARCA o con otro programa. No lo pases por tu
+  cuenta: preguntale a la persona. Sin él, con `--json` nunca está completo.
+- Pasale siempre los `avisos`: el número hay que compararlo con el del Portal Monotributo antes de decidir.
+- Exit `0` aunque no esté completo. En testing nunca lo está.
+
+`{anterior, avisos, cantidad, categoria, completo, cuit, entorno, faltantes: [{comando, desde, detalle, hasta, motivo: "numeracion"|"consulta-fallida"|"sin-confirmar"|"sin-cotizacion"|"sin-total"|"testing", puntoVenta, tipoArca}], periodo: {cierre, desde, hasta}, porcentaje, posteriores: {cantidad, total}, resto, sinTope: "incompleto"|"no-monotributista"|"categoria-desconocida"|null, tope, topeOrigen: "categoria"|"config"|null, total}`
+(`resto` negativo: se pasó)
 
 ### `arcli clientes`
 

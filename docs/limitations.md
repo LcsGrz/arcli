@@ -57,6 +57,16 @@ ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.m
 - Lo emitido con un tipo o punto de venta que nunca pasó por ARCLI no se ve hasta que lo sumás, con `arcli ultimos` (si ARCA lo informa) o importándolo. Si los importes de un importado no cierran, hace falta su detalle, que ARCA puede no tener: sin él, el libro no se arma.
 - Falta confirmar en el Portal el fin de línea (CRLF), cómo va el importe de la E y el código de las monedas numéricas (`060`).
 
+### Resumen del monotributo
+
+`arcli resumen` ([consultas](consultas.md#cuánto-te-queda-del-tope-del-monotributo)) es experimental:
+
+- No ve lo hecho en la web de ARCA ni con otro programa: te lo pregunta, y cree lo que contestás.
+- Si ARCA contesta con un error al pedirle el último número de un punto de venta de la web, no lo da por completo, aunque hayas importado todo.
+- Una factura E solo se controla si ya hay alguna guardada de ese punto de venta.
+- No proyecta a 12 meses lo de quien se inscribió hace poco, y no mira superficie, luz ni alquiler.
+- No está en el asistente.
+
 ### Recibos con la plantilla de factura
 
 El PDF de los recibos (`ra`, `rb`, `rc`) usa la plantilla de factura con el título `RECIBO A`, `RECIBO B` o `RECIBO C`, no el formato de recibo del portal de ARCA (sin "Recibí(mos) la suma de").
