@@ -2,13 +2,17 @@ import type { LocalDatabaseRef } from './local-data-status';
 
 /*
  * Los comandos que se sugieren sobre una base (DATOS-1). Siempre con la base explícita: `--clientes`, o el entorno de
- * los comprobantes. Sin él, `restaurar ultima` usaría el entorno de la config, y con una base de testing dañada y la
+ * los comprobantes, con `--recibidos` si son los recibidos. Sin él, `restaurar ultima` usaría el entorno de la config, y con una base de testing dañada y la
  * config en producción restauraría producción.
  */
 
-/** `--clientes`, `--testing` o `--produccion`. */
+/** `--clientes`, `--testing` o `--recibidos --produccion`. */
 function databaseFlag(database: LocalDatabaseRef): string {
-  return database.base === 'clientes' ? '--clientes' : `--${database.environment}`;
+  if (database.base === 'clientes') {
+    return '--clientes';
+  }
+
+  return `${database.base === 'recibidos' ? '--recibidos ' : ''}--${database.environment}`;
 }
 
 /** `` `arcli datos restaurar ultima --testing` ``, o con el nombre de una copia (`<copia>`). */

@@ -21,8 +21,10 @@ const positive = z.number().int().min(0);
 /**
  * Lo que entra a la base, validado en el borde del adaptador con los mismos límites que los CHECK del esquema: uno
  * inválido lanza un error claro con el campo, y no un CHECK crudo de SQLite. Lo vacío no se guarda como `''`: no va.
+ *
+ * @internal Exportada para sqlite-received-store.ts.
  */
-const recordSchema = z.object({
+export const recordSchema = z.object({
   actividades: z.array(z.number().int()).optional(),
   alicuotasIva: z
     .array(z.object({ alicuotaId: z.number().int(), baseCentavos: cents, importeCentavos: cents }))

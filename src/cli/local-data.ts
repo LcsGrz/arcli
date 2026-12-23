@@ -13,10 +13,13 @@ import {
 import {
   describeClientDatabase,
   describePendingDatabase,
+  describeReceivedDatabase,
   describeVoucherDatabase,
   listClientBackups,
+  listReceivedBackups,
   listVoucherBackups,
   restoreClientBackup,
+  restoreReceivedBackup,
   restoreVoucherBackup,
 } from '../services/data';
 import { systemClock } from '../services/time/system-clock';
@@ -55,6 +58,10 @@ function openLocalDataPort(cuit: string, onWaiting: () => void): LocalDataPort {
         return { ...rest, records: pendings };
       }
 
+      if (database.base === 'recibidos') {
+        return describeReceivedDatabase({ ...vouchers(database.environment), onWaiting, ...since(from) });
+      }
+
       const { vouchers: records, ...rest } = await describeVoucherDatabase({
         ...vouchers(database.environment),
         onWaiting,
@@ -64,14 +71,21 @@ function openLocalDataPort(cuit: string, onWaiting: () => void): LocalDataPort {
       return { ...rest, records };
     },
     listBackups(database) {
-      return database.base === 'clientes'
-        ? listClientBackups(base)
-        : listVoucherBackups(vouchers(database.environment));
+      if (database.base === 'clientes') {
+        return listClientBackups(base);
+      }
+
+      return (database.base === 'recibidos' ? listReceivedBackups : listVoucherBackups)(vouchers(database.environment));
     },
     restore(database, backup) {
-      return database.base === 'clientes'
-        ? restoreClientBackup(base, backup)
-        : restoreVoucherBackup(vouchers(database.environment), backup);
+      if (database.base === 'clientes') {
+        return restoreClientBackup(base, backup);
+      }
+
+      return (database.base === 'recibidos' ? restoreReceivedBackup : restoreVoucherBackup)(
+        vouchers(database.environment),
+        backup,
+      );
     },
   };
 }
@@ -126,7 +140,7 @@ export async function withLocalDataWaiting<T>(localData: LocalData, run: () => P
   }
 }
 
-/** `arcli datos`: las bases de comprobantes de `environments` (sin, las dos) y la de clientes. */
+/** `arcli datos`: las bases de `environments` (sin, los dos) y la de clientes. */
 export function readLocalData(
   localData: LocalData,
   environments?: readonly ArcliEnvironment[],

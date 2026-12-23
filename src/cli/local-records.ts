@@ -9,8 +9,9 @@ import {
   type LocalSaveSubject,
 } from '../modules/local-data/local-save.presenter';
 import type { PendingStore } from '../modules/pending/pending-store';
+import type { ReceivedVoucherStore } from '../modules/vouchers/received-store';
 import type { VoucherImportStore, VoucherRecordStore } from '../modules/vouchers/voucher-record-store';
-import { openSqlitePendingStore, openSqliteVoucherRecordStore } from '../services/data';
+import { openSqlitePendingStore, openSqliteReceivedStore, openSqliteVoucherRecordStore } from '../services/data';
 import { systemClock } from '../services/time/system-clock';
 import { attentionNoticesPanel, writeTerminalError } from '../ui';
 
@@ -65,6 +66,22 @@ export function openLocalVoucherRecords(
     onWaiting: options.onWaiting,
     responsive: options.responsive,
     singleAttempt: options.singleAttempt,
+    version: CLI_VERSION,
+  });
+}
+
+/** Los comprobantes recibidos del CUIT y el entorno de `runtime`, en su propia base. */
+export function openLocalReceivedVouchers(
+  runtime: Parameters<typeof openLocalVoucherRecords>[0],
+  onWaiting: () => void,
+): ReceivedVoucherStore {
+  return openSqliteReceivedStore({
+    backups: { enabled: areBackupsEnabled(runtime.config) },
+    clock: systemClock,
+    cuit: String(runtime.cuit),
+    dataDirectory: dataDirectory(),
+    environment: runtime.environment,
+    onWaiting,
     version: CLI_VERSION,
   });
 }

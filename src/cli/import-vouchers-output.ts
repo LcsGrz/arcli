@@ -3,9 +3,11 @@ import { AppError, InputValidationError } from '../lib/errors/app-error';
 import { formatCuit } from '../lib/identity/format-cuit';
 import { IMPORT_VOUCHERS_GUIDE_URL } from '../lib/links';
 import { formatIndexRuns } from '../lib/text/format-index-runs';
+import { upperFirst } from '../lib/text/title-case';
 import { formatVoucherWithArticle } from '../modules/catalog/voucher-names';
 import { namedVoucherKind } from '../modules/catalog/voucher-types';
-import type { ImportProblem, NotImportedRow } from '../modules/vouchers/voucher-import';
+import type { ReceivedVoucher } from '../modules/vouchers/received-store';
+import type { ImportedFileKind, ImportProblem, NotImportedRow } from '../modules/vouchers/voucher-import.csv';
 import type { FileOwner } from '../modules/vouchers/voucher-import.owner';
 import {
   fetchVoucherCommand,
@@ -40,6 +42,15 @@ const PROBLEM_TEXTS: Readonly<Record<ImportProblem, string>> = {
     'No se pudieron leer. Si abriste el archivo con Excel y lo guardaste, bajalo de nuevo de ARCA e importalo como viene.',
 };
 
+/** En los recibidos no hay un comando que lo traiga, que es de otro, y se importan todos los tipos de ARCA. */
+const RECEIVED_PROBLEM_TEXTS: Partial<typeof PROBLEM_TEXTS> = {
+  rango: 'Un solo comprobante con varios números: ARCLI los guarda de a uno.',
+  'tipo-desconocido': 'De un tipo que ARCLI no conoce: no sabe si suma o resta.',
+};
+
+const problemText = (problem: ImportProblem, archivo: ImportedFileKind): string =>
+  (archivo === 'recibidos' ? RECEIVED_PROBLEM_TEXTS[problem] : undefined) ?? PROBLEM_TEXTS[problem];
+
 const withArticle = ({ numero, puntoVenta, tipo }: VoucherNumber) =>
   `${formatVoucherWithArticle(namedVoucherKind(tipo))} ${formatVoucherNumber(puntoVenta, numero)}`;
 
@@ -66,7 +77,7 @@ function limited(items: readonly string[], assistant = false): string[] {
 
 function problemItems(
   rows: readonly NotImportedRow[],
-  { assistant, commandEnvironment }: Pick<ImportView, 'assistant' | 'commandEnvironment'>,
+  { archivo, assistant, commandEnvironment }: Pick<ImportView, 'archivo' | 'assistant' | 'commandEnvironment'>,
 ): string[] {
   const unread = formatIndexRuns(rows.filter(({ voucher }) => !voucher).map(({ linea }) => linea));
 
@@ -74,9 +85,11 @@ function problemItems(
     [
       ...rows.flatMap((row) => {
         const { linea, voucher } = row;
-        const command = notImportedCommand(row, commandEnvironment);
+        const command = notImportedCommand(row, archivo, commandEnvironment);
 
-        return voucher ? [`línea ${linea}: ${importedVoucherLabel(voucher)}${command ? `, \`${command}\`` : ''}`] : [];
+        return voucher
+          ? [`línea ${linea}: ${importedVoucherLabel(voucher, archivo)}${command ? `, \`${command}\`` : ''}`]
+          : [];
       }),
       // `#3 a #7` son líneas del archivo.
       ...unread.map((run) => `${run.includes(' a ') ? 'líneas' : 'línea'} ${run.replaceAll('#', '')}`),
@@ -96,7 +109,7 @@ function notImportedPanel({ report: { noImportados }, ...view }: ImportView): st
       (Object.keys(PROBLEM_TEXTS) as ImportProblem[]).flatMap((problem) => {
         const rows = noImportados.filter(({ motivo }) => motivo === problem);
 
-        return rows.length === 0 ? [] : [{ items: problemItems(rows, view), text: PROBLEM_TEXTS[problem] }];
+        return rows.length === 0 ? [] : [{ items: problemItems(rows, view), text: problemText(problem, view.archivo) }];
       }),
     ),
   ];
@@ -124,6 +137,24 @@ export function importNotices(
   ];
 }
 
+/** Si el archivo no dice de quién es, y los que ya estaban distintos. Van todos en `--json`. */
+export function receivedImportNotices(
+  { distintos }: ImportReport<ReceivedVoucher>,
+  { cuit, unowned }: { readonly cuit: number; readonly unowned: boolean },
+): string[] {
+  return [
+    ...(unowned
+      ? [
+          `El archivo no dice de quién es: ningún comprobante trae el CUIT del receptor. Importalo solo si lo bajaste con el CUIT ${formatCuit(cuit)}.`,
+        ]
+      : []),
+    ...distintos.map(
+      ({ linea, record }) =>
+        `Línea ${linea}: ${importedVoucherLabel(record, 'recibidos')} de ${record.emisorNombre ?? formatCuit(record.emisorNumeroDocumento)} ya estaba con otro total u otra fecha. Queda lo guardado.`,
+    ),
+  ];
+}
+
 function unverifiedText({ cause, record }: Extract<FileOwner, { kind: 'sin-comprobar' }>, cuit: number): string {
   const reason =
     cause === undefined
@@ -135,22 +166,37 @@ function unverifiedText({ cause, record }: Extract<FileOwner, { kind: 'sin-compr
   return `El archivo no dice de quién es y no pudimos comprobar que sea del CUIT ${formatCuit(cuit)}: ${reason}. Importalo solo si lo bajaste con ese CUIT.`;
 }
 
+function foreignError(problem: string, assistant: boolean): AppError {
+  const change = assistant ? 'en Configuración > Modificar configuración' : 'con `arcli config establecer cuit <CUIT>`';
+
+  return new InputValidationError(
+    `${problem}. No se importó nada.`,
+    undefined,
+    `Bajá el archivo de Mis Comprobantes con ese CUIT o, si es de otro, cambiá el de ARCLI ${change}.`,
+  );
+}
+
+/** El archivo de recibidos dice otro CUIT. */
+export const foreignReceivedError = (receptor: string, cuit: number): AppError =>
+  foreignError(
+    `El archivo no es del CUIT ${formatCuit(cuit)}: tiene comprobantes hechos al ${formatCuit(receptor)}`,
+    false,
+  );
+
 /** ARCA dice que el archivo no es de este CUIT. */
 export function foreignFileError(
   { cae, record }: Extract<FileOwner, { kind: 'ajeno' }>,
   cuit: number,
   assistant = false,
 ): AppError {
-  const change = assistant ? 'en Configuración > Modificar configuración' : 'con `arcli config establecer cuit <CUIT>`';
-
-  return new InputValidationError(
-    `El archivo no es del CUIT ${formatCuit(cuit)}: ARCA ${cae === undefined ? 'no tiene' : 'tiene con otro CAE'} ${withArticle(record)}. No se importó nada.`,
-    undefined,
-    `Bajá el archivo de Mis Comprobantes con ese CUIT o, si es de otro, cambiá el de ARCLI ${change}.`,
+  return foreignError(
+    `El archivo no es del CUIT ${formatCuit(cuit)}: ARCA ${cae === undefined ? 'no tiene' : 'tiene con otro CAE'} ${withArticle(record)}`,
+    assistant,
   );
 }
 
 export interface ImportView {
+  readonly archivo: ImportedFileKind;
   readonly assistant?: boolean;
   readonly avisos: readonly string[];
   readonly commandEnvironment?: 'produccion';
@@ -170,14 +216,39 @@ const SHEET_STATUS: Readonly<Record<ImportView['stage'], NonNullable<Parameters<
 const formatDays = ({ desde, hasta }: NonNullable<ImportReport['periodo']>) =>
   [...new Set([desde, hasta])].map((day) => formatArgentineDate(day)).join(' a ');
 
+/** Lo que va debajo de la ficha si hay alguno nuevo. */
+function legendOf({ archivo, assistant, commandEnvironment, stage }: ImportView): string[] {
+  const done = stage === 'importado';
+  const environmentFlag = commandEnvironment ? ` --${commandEnvironment}` : '';
+
+  if (archivo === 'recibidos') {
+    return [
+      'Son los que te hicieron otros: van aparte y nunca suman en lo que facturaste.',
+      done
+        ? `Los ves con \`arcli comprobantes --recibidos${environmentFlag}\`.`
+        : 'Lo que ya tenés guardado no cambia.',
+    ];
+  }
+
+  return [
+    'El archivo de ARCA no trae todo: el PDF pide el resto a ARCA, y el Libro IVA también si los importes no cierran. ARCA puede no tenerlo.',
+    done
+      ? assistant
+        ? 'Los ves en "Comprobantes de un período", en Consultas.'
+        : `Los ves con \`arcli comprobantes${environmentFlag}\`.`
+      : 'Lo que ya tenés guardado no cambia.',
+  ];
+}
+
 /** La ficha con los números, lo que no se importa y los avisos. */
 export function formatImportAsText(view: ImportView): string {
-  const { assistant = false, avisos, cuit, report, stage } = view;
+  const { archivo, assistant = false, avisos, cuit, report, stage } = view;
   const { completados, iguales, noImportados, nuevos, periodo } = report;
   const done = stage === 'importado';
   const sheet = sheetPanel(
     'Importar comprobantes',
     renderKeyValueRows([
+      ['Archivo', upperFirst(archivo)],
       ['CUIT', formatCuit(cuit)],
       ['Período', periodo && formatDays(periodo)],
       ['Nuevos', String(nuevos)],
@@ -189,16 +260,7 @@ export function formatImportAsText(view: ImportView): string {
   );
 
   return [
-    nuevos === 0
-      ? sheet
-      : withLegend(sheet, [
-          'El archivo de ARCA no trae todo: el PDF pide el resto a ARCA, y el Libro IVA también si los importes no cierran. ARCA puede no tenerlo.',
-          done
-            ? assistant
-              ? 'Los ves en "Comprobantes de un período", en Consultas.'
-              : 'Los ves con `arcli comprobantes`.'
-            : 'Lo que ya tenés guardado no cambia.',
-        ]),
+    nuevos === 0 ? sheet : withLegend(sheet, legendOf(view)),
     ...notImportedPanel(view),
     ...(avisos.length === 0 ? [] : [attentionNoticesPanel('Avisos', limited(avisos, assistant))]),
   ].join('\n\n');

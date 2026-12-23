@@ -940,6 +940,7 @@ arcli comprobantes --periodo ayer --json
 arcli comprobantes fb --periodo 11/2026 --pv 3
 arcli comprobantes --desde 1/10/2026 --hasta 15/11/2026 --cliente acme
 arcli comprobantes --periodo 2026 --exportar 2026.csv --reemplazar
+arcli comprobantes --recibidos --periodo 11/2026
 ```
 
 | Flag                                  | Alias   | Descripción                                                                                                                                                                                                 |
@@ -949,6 +950,7 @@ arcli comprobantes --periodo 2026 --exportar 2026.csv --reemplazar
 | `--hasta <fecha>`                     | ninguno | Último día, con `--desde`. Por defecto, hoy                                                                                                                                                                 |
 | `--punto-venta <n>`                   | `--pv`  | Solo ese punto de venta. Por defecto, todos: no usa el de la config                                                                                                                                         |
 | `--cliente <cliente>`                 | ninguno | Solo los de un cliente guardado (alias o documento) o de un CUIT, CUIL o DNI, esté o no en tus clientes                                                                                                     |
+| `--recibidos`                         | ninguno | Los que te hicieron otros, importados de ARCA, en lugar de los emitidos. No va con `--pv` ni `--cliente`                                                                                                    |
 | `--exportar <archivo>`                | ninguno | Escribirlos en un `.csv` o un `.json`, según la extensión                                                                                                                                                   |
 | `--reemplazar`                        | ninguno | Pisar el archivo de `--exportar` si ya existe. Sin `--exportar` es un error                                                                                                                                 |
 | `--json`, `--testing`, `--produccion` | ninguno | Flags globales                                                                                                                                                                                              |
@@ -960,16 +962,18 @@ arcli comprobantes --periodo 2026 --exportar 2026.csv --reemplazar
 - **Exportar:** en pantalla van los totales y dónde quedó el archivo, sin la lista. Un período sin comprobantes escribe el archivo igual y lo dice. Se escribe entero o nada, con permiso solo para tu usuario; si la carpeta no existe, la crea. Si el archivo ya existe, `FILE_REPLACE_CONFIRMATION` (con la ruta en `detalles.ruta`), sin tocarlo.
 - **Cliente:** un alias que no está guardado es `CLIENT_NOT_FOUND`. De uno del exterior entran también las `E` traídas de ARCA con su país y su ID impositivo o, sin ese, su nombre. Una que puede ser de otro no entra: por ejemplo, si hay dos clientes guardados con ese nombre.
 - **Receptor:** en A, B y C, ARCA no informa el nombre: va el del [cliente guardado](clientes.md) con ese documento.
+- **Recibidos:** con `--recibidos`, los que importaste con el [CSV de Recibidos](#importar-comprobantes-de-arca), con su emisor. Van aparte: sin el flag no aparecen, y nunca suman en lo emitido ni en el Libro IVA. No se controla la numeración: dice siempre que son los importados y hasta qué fecha llega el último. El total va en pesos, también el de los hechos en moneda extranjera, como los trae el archivo. `--pv` y `--cliente` filtran los emitidos: con `--recibidos` son `INPUT_VALIDATION_ERROR`. Uno que ARCLI no emite va con su código de ARCA en lugar del atajo, con el nombre debajo de la lista. Se importan en producción, así que en testing la lista sale vacía.
 - El JSON y las columnas del CSV están en [Entrada y salida](input-output.md#comprobantes-de-un-período-comprobantes).
 
 ## Importar comprobantes de ARCA
 
-`arcli comprobantes importar <archivo>` guarda en esta computadora los comprobantes del CSV de emitidos que se baja de Mis Comprobantes, también los que hiciste en la web de ARCA. Paso a paso: [Consultas](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca).
+`arcli comprobantes importar <archivo>` guarda en esta computadora los comprobantes de un CSV de Mis Comprobantes: el de emitidos, con lo que hiciste en la web de ARCA, o el de recibidos, con lo que te hicieron otros. Paso a paso: [Consultas](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca).
 
 ```bash
 arcli comprobantes importar emitidos.csv
 arcli comprobantes importar emitidos.csv --produccion
 arcli comprobantes importar emitidos.csv --confirmar --json
+arcli comprobantes importar recibidos.csv
 ```
 
 | Flag                                  | Alias   | Descripción                                                                                                   |
@@ -977,7 +981,14 @@ arcli comprobantes importar emitidos.csv --confirmar --json
 | `--confirmar`                         | ninguno | Importar sin preguntar. Sin terminal o con `--json` hace falta: sin él, muestra lo que haría y no guarda nada |
 | `--json`, `--testing`, `--produccion` | ninguno | Flags globales. Solo importa en producción: en testing es un error                                            |
 
-- **Archivo:** el CSV de emitidos, como lo baja ARCA. Las columnas se buscan por su nombre. Un ZIP, un Excel, el CSV de recibidos u otro archivo es `INPUT_VALIDATION_ERROR`, con lo que hay que hacer.
+- **Archivo:** el CSV de emitidos o el de recibidos, como lo baja ARCA. Cuál es sale de sus columnas, que se buscan por su nombre, y lo primero que muestra es eso. Un ZIP, un Excel u otro archivo es `INPUT_VALIDATION_ERROR`, con lo que hay que hacer.
+- **Recibidos:** van a una base aparte (`recibidos.db`) y se ven con [`arcli comprobantes --recibidos`](#comprobantes-de-un-período). No consulta ARCA. Lo que sigue vale para los dos, salvo esto:
+  - **De quién es:** el archivo trae el CUIT del receptor. Si algún comprobante dice otro CUIT, no importa nada (`INPUT_VALIDATION_ERROR`). Los que no traen un CUIT no frenan; si ninguno lo trae, avisa.
+  - **Lo guardado:** dos son el mismo si coinciden el emisor, el tipo, el punto de venta y el número. No se compara el código de autorización: varios con el mismo se importan.
+  - **Moneda extranjera:** se importan, con los pesos que trae el archivo; la moneda y la cotización quedan anotadas.
+  - **Importes:** si no suman el total, por ejemplo en una B o C con el neto y el IVA en 0, queda solo el total.
+  - **Tipos:** todos los de la [tabla de comprobantes de ARCA](https://www.arca.gob.ar/fe/documentos/TABLACOMPROBANTES.xls) y los que suma la del Libro IVA Digital, también los que ARCLI no emite (tiques, liquidaciones). Las notas de crédito de cualquier tipo restan. Si un tipo no estaba en una versión anterior, volvé a importar el archivo: se suma sin duplicar el resto.
+  - **No se importan** los que abarcan varios números, los de un código que no está en esa tabla, porque no se sabe si suman o restan, y las filas que no se pudieron leer.
 - **Lo guardado no cambia:** uno nuevo se guarda; en uno que ya estaba con ese CAE se llena solo lo que faltaba. Si estaba con otro total u otra fecha, no se usa nada de esa fila: queda como estaba y avisa. En moneda extranjera los importes no se comparan, porque el archivo los trae en pesos: si el CAE ya está con ese número, cuenta como que ya estaba.
 - **No se importan**, y dice por qué: los de un número que ya tiene otro CAE, los de un CAE que ya está guardado en otro número, los de un código que el archivo repite en varios números (puede ser un CAEA, y ARCLI no los guarda), los de moneda extranjera que no estén guardados, los que abarcan varios números, los de un tipo que ARCLI no maneja y las filas que no se pudieron leer. Los demás se importan igual (exit 0). Cuando sirve, va el `arcli consultar` para pedirlo a ARCA.
 - **De quién es:** si ningún CAE del archivo está guardado de tu CUIT, consulta uno en ARCA con tu certificado. Si ARCA lo tiene con otro CAE, o no lo tiene y es de un punto de venta que ARCA informa como tuyo, no importa nada y sale con error. Si no se puede comprobar, avisa: en la terminal decidís al confirmar, y en un script `--confirmar` lo importa igual.
@@ -985,7 +996,7 @@ arcli comprobantes importar emitidos.csv --confirmar --json
 - **Importes:** el neto, el IVA y los demás se guardan solo si suman el total. Si no, queda solo el total: por ejemplo, en una B o C que el archivo trae con el neto y el IVA en 0. De una E se guarda siempre solo el total.
 - **Receptor:** un documento que no es un número no frena la fila: se guarda sin él.
 - **Sin el detalle completo:** para el PDF hace falta el resto, que `arcli consultar` le pide a ARCA. ARCA puede no tenerlo. El [Libro IVA](#libro-iva-digital) usa los importes del archivo si cierran; si importás A o B que no cierran, avisa antes de confirmar que va a pedir su detalle. Cuando ARCA lo da, valen sus alícuotas y no las del archivo.
-- **Los flags de `arcli comprobantes`** (`--periodo`, `--desde`, `--hasta`, `--pv`, `--cliente`, `--exportar`, `--reemplazar`) no van con `importar`: es `INPUT_VALIDATION_ERROR`.
+- **Los flags de `arcli comprobantes`** (`--periodo`, `--desde`, `--hasta`, `--pv`, `--cliente`, `--recibidos`, `--exportar`, `--reemplazar`) no van con `importar`: es `INPUT_VALIDATION_ERROR`.
 - El JSON y los motivos están en [Entrada y salida](input-output.md#importar-comprobantes-de-arca-comprobantes-importar).
 
 ## Consultar el régimen FCE
@@ -1248,24 +1259,25 @@ arcli clientes eliminar acme --confirmar --json
 
 Lo que ARCLI guarda en esta computadora (ver [Datos locales](configuration.md#datos-locales)): dónde está, cuánto ocupa, sus copias y cómo volver a una. No consulta ARCA. Usan el CUIT de la config; sin CUIT, `CONFIGURATION_ERROR`.
 
-| Comando                                                                                       | Descripción                                                                                                                        |
-| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `arcli datos [--testing\|--produccion]`                                                       | La carpeta, si las copias diarias están prendidas y, por base, su tamaño, cuántos registros tiene, su última copia y las apartadas |
-| `arcli datos copias [--testing\|--produccion] [--clientes]`                                   | Las copias de una base, de la más nueva a la más vieja: nombre, fecha y hora, tipo y tamaño (las de comprobantes, por tipo)        |
-| `arcli datos restaurar <copia\|ultima> [--testing\|--produccion] [--clientes] [--reemplazar]` | Vuelve a una copia: la base actual queda apartada como `….reemplazada-<día>-<hora>.db`, no se borra                                |
+| Comando                                                                                                    | Descripción                                                                                                                        |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `arcli datos [--testing\|--produccion]`                                                                    | La carpeta, si las copias diarias están prendidas y, por base, su tamaño, cuántos registros tiene, su última copia y las apartadas |
+| `arcli datos copias [--testing\|--produccion] [--clientes\|--recibidos]`                                   | Las copias de una base, de la más nueva a la más vieja: nombre, fecha y hora, tipo y tamaño (las de comprobantes, por tipo)        |
+| `arcli datos restaurar <copia\|ultima> [--testing\|--produccion] [--clientes\|--recibidos] [--reemplazar]` | Vuelve a una copia: la base actual queda apartada como `….reemplazada-<día>-<hora>.db`, no se borra                                |
 
 ```bash
 arcli datos
 arcli datos copias
 arcli datos copias --clientes
+arcli datos copias --recibidos
 arcli datos restaurar ultima
 arcli datos restaurar comprobantes-2026-11-26-120000.db --testing --reemplazar
 ```
 
-- **Las bases:** comprobantes, una por entorno (`datos/<CUIT>/<entorno>/comprobantes.db`), y clientes, una para los dos entornos (`datos/<CUIT>/clientes.db`). `arcli datos` muestra las tres y, donde haya, la de [comprobantes pendientes](#comprobantes-pendientes) (`pendientes.db`, una por entorno), que no tiene copias. `--testing` o `--produccion` deja solo las de ese entorno (clientes sale siempre). Mirar no crea nada.
+- **Las bases:** comprobantes, una por entorno (`datos/<CUIT>/<entorno>/comprobantes.db`), y clientes, una para los dos entornos (`datos/<CUIT>/clientes.db`). `arcli datos` muestra las tres y, donde haya, la de comprobantes recibidos (`recibidos.db`) y la de [comprobantes pendientes](#comprobantes-pendientes) (`pendientes.db`), una por entorno. La de pendientes no tiene copias. `--testing` o `--produccion` deja solo las de ese entorno (clientes sale siempre). Mirar no crea nada.
 - **Las copias:** una diaria (la primera vez que ARCLI guarda algo en el día) y otra antes de actualizar ARCLI; quedan las últimas 7 diarias y 2 de antes de actualizar. La diaria se apaga con `arcli config establecer copias no`.
-- `datos copias` y `datos restaurar` usan los comprobantes del entorno de `--testing`/`--produccion` o, sin flag, el de la config. Con `--clientes`, la base de clientes. Una base que no se puede leer no corta `arcli datos`: sale con el motivo y, debajo del panel, un aviso con cuál es y cómo volver a una copia.
-- **Restaurar** es por el nombre de una copia de `datos copias` (no una ruta) o `ultima`, la más nueva. Con un nombre `clientes-….db`, la base sale del nombre; `ultima` es de comprobantes salvo con `--clientes`. Restaurar en testing no toca producción.
+- `datos copias` y `datos restaurar` usan los comprobantes del entorno de `--testing`/`--produccion` o, sin flag, el de la config. Con `--clientes`, la base de clientes; con `--recibidos`, la de recibidos. Los dos juntos son `INPUT_VALIDATION_ERROR`. Una base que no se puede leer no corta `arcli datos`: sale con el motivo y, debajo del panel, un aviso con cuál es y cómo volver a una copia.
+- **Restaurar** es por el nombre de una copia de `datos copias` (no una ruta) o `ultima`, la más nueva. Sin flag, con un nombre `clientes-….db` o `recibidos-….db` la base sale del nombre; `ultima` es de comprobantes salvo con `--clientes` o `--recibidos`. Restaurar en testing no toca producción.
 - Antes de restaurar, en una terminal muestra la fecha de la copia, que la actual queda apartada, cuántos comprobantes se guardaron después de la copia (quedan solo en la apartada; se vuelven a traer con `arcli consultar`) y que hay que cerrar los otros ARCLI, y pregunta con "No" marcado: un Enter de más no restaura. Sin terminal o con `--json`, hace falta `--reemplazar`; si no, `LOCAL_DATA_RESTORE_CONFIRMATION` y no toca nada.
 - Una copia que no está da `LOCAL_DATA_ERROR` con `detalles.motivo: "no-existe"`; una dañada, de otra base o de un ARCLI más nuevo, `LOCAL_DATA_ERROR` con su motivo, sin tocar la base.
 - Los tres aceptan `--json`, con las rutas enmascaradas como en `arcli config --json`. El formato está en [Entrada y salida](input-output.md#datos-locales-datos).

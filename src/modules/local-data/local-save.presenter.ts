@@ -193,18 +193,17 @@ function listNames(names: readonly string[]): string {
 
 /**
  * A la base le faltaban tablas (alguien las borró) y al guardar se volvieron a crear vacías (`restoredTables`). En la
- * de comprobantes, lo que informa ARCA se completa al consultar cada comprobante; lo demás, y en la de clientes todo
- * (los contactos no salen de ARCA), solo volviendo a una copia.
+ * de comprobantes, lo que informa ARCA se completa al consultar cada comprobante; lo demás, y en las de clientes y
+ * recibidos todo, solo volviendo a una copia.
  */
 export function restoredTablesText(tables: readonly string[], database: LocalDatabaseRef): string {
   const plural = tables.length > 1;
-  const noun = database.base === 'clientes' ? 'clientes' : 'comprobantes';
   const what = plural
-    ? `Faltaban las tablas ${listNames(tables)} en la base de ${noun} y se volvieron a crear vacías.`
-    : `Faltaba la tabla ${listNames(tables)} en la base de ${noun} y se volvió a crear vacía.`;
+    ? `Faltaban las tablas ${listNames(tables)} en la base de ${database.base} y se volvieron a crear vacías.`
+    : `Faltaba la tabla ${listNames(tables)} en la base de ${database.base} y se volvió a crear vacía.`;
   const copies = `mirá cuáles hay con ${backupsCommandFor(database)} y volvé a una con ${restoreCommandFor(database, '<copia>')}`;
 
-  return database.base === 'clientes'
+  return database.base !== 'comprobantes'
     ? `${what} Lo que ${plural ? 'tenían' : 'tenía'} se recupera volviendo a una copia: ${copies}.`
     : `${what} Lo que informa ARCA se completa la próxima vez que consultes cada comprobante; lo demás se recupera volviendo a una copia: ${copies}.`;
 }
@@ -215,12 +214,10 @@ export function describeBackupFailure(reason: LocalSaveFailureReason): string {
 }
 
 /** Lo que pasó además en la base al escribir (guardar o corregir): la base repuesta, las tablas repuestas y la copia. */
-function sideEffectNotices(effects: SaveSideEffects, environment: ArcliEnvironment): string[] {
+export function describeSideEffects(effects: SaveSideEffects, database: LocalDatabaseRef): string[] {
   return [
     ...(effects.recovered ? [recoveryText(effects.recovered)] : []),
-    ...(effects.restoredTables
-      ? [restoredTablesText(effects.restoredTables, { base: 'comprobantes', environment })]
-      : []),
+    ...(effects.restoredTables ? [restoredTablesText(effects.restoredTables, database)] : []),
     ...(effects.backupFailed ? [describeBackupFailure(effects.backupFailed.reason)] : []),
   ];
 }
@@ -233,7 +230,7 @@ function sideNotices(subject: LocalSaveSubject): string[] {
     return [];
   }
 
-  const notices = sideEffectNotices(report, subject.environment);
+  const notices = describeSideEffects(report, { base: 'comprobantes', environment: subject.environment });
 
   // En testing ARCA reinicia la homologación y los números vuelven con otro CAE: sería ruido (decisión P7).
   if (subject.environment !== 'produccion') {
@@ -322,7 +319,7 @@ export function describeRecordCorrection(report: RecordCorrectionReport, environ
     ];
   }
 
-  return sideEffectNotices(report, environment);
+  return describeSideEffects(report, { base: 'comprobantes', environment });
 }
 
 /** `42, 43 y 44`, en orden. */

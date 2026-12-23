@@ -460,7 +460,7 @@ En uno con CAE, debajo del detalle pregunta **¿Generamos el PDF del comprobante
 
 En producción, arriba de los tipos está **+ Importar de ARCA…**, que hace lo mismo que [`arcli comprobantes importar`](cli-reference.md#importar-comprobantes-de-arca): suma a esta computadora lo que emitiste por fuera de ARCLI. En testing no aparece, porque esos comprobantes son de producción. No emite nada.
 
-Explica cómo bajar el CSV de Mis Comprobantes, con el link a la [guía](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca), y pide el archivo como **Cargar un archivo**: se recorren las carpetas, se arrastra a la terminal o se escribe la ruta. Si no sirve (un ZIP, un Excel, el de recibidos, uno vacío, otro CSV o el de otro CUIT), dice por qué y elegís otro.
+Explica cómo bajar el CSV de Mis Comprobantes, con el link a la [guía](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca), y pide el archivo como **Cargar un archivo**: se recorren las carpetas, se arrastra a la terminal o se escribe la ruta. Si no sirve (un ZIP, un Excel, uno vacío, otro CSV o el de otro CUIT), dice por qué y elegís otro. Con el de [recibidos](consultas.md#comprobantes-recibidos), dice con qué comando se importa.
 
 Antes de guardar muestra cuántos son nuevos, cuántos se completan, cuáles ya estaban y cuáles no se importan, con el período y los avisos, y pregunta **¿Los importamos?**, con **No, dejarlo** marcado. **No**, `Esc` y `Ctrl+C` no guardan nada. Sin nada nuevo, lo dice y no pregunta. Después queda el resultado, con los que no entraron y por qué, y el comando equivalente hasta **← Volver a Mis comprobantes**.
 

@@ -10,12 +10,13 @@ import { resolveLocalDataFolder } from './local-data-files';
  * arma la app sobre los adaptadores de src/services/data (`describeVoucherDatabase`, `listVoucherBackups`, …).
  */
 
-/** Las bases con copias (comprobantes.db, una por entorno, y clientes.db, una para los dos) y pendientes.db, sin copias. */
-export type LocalDatabaseName = 'clientes' | 'comprobantes' | 'pendientes';
+/** Las bases con copias (comprobantes.db y recibidos.db, una por entorno, y clientes.db, una para los dos) y pendientes.db, sin copias. */
+export type LocalDatabaseName = 'clientes' | 'comprobantes' | 'pendientes' | 'recibidos';
 
-/** Qué base con copias: comprobantes de un entorno, o clientes. */
+/** Qué base con copias: comprobantes o recibidos de un entorno, o clientes. */
 export type LocalDatabaseRef =
-  { readonly base: 'clientes' } | { readonly base: 'comprobantes'; readonly environment: ArcliEnvironment };
+  | { readonly base: 'clientes' }
+  | { readonly base: 'comprobantes' | 'recibidos'; readonly environment: ArcliEnvironment };
 
 /**
  * Cualquiera, para mostrarla. La de pendientes va aparte porque no tiene copias ni se restaura: una vieja reviviría como
@@ -45,7 +46,7 @@ export interface LocalDatabaseDescription {
   readonly sizeBytes?: number;
   /** Por qué no se pudo leer: con un problema, `records` no vale (no se sabe) y no hay `savedSince`. */
   readonly problem?: LocalDataErrorReason;
-  /** Comprobantes vigentes, clientes sin eliminar o pendientes sin resolver. */
+  /** Comprobantes vigentes, clientes sin eliminar, recibidos o pendientes sin resolver. */
   readonly records: number;
   /** Lo guardado o cambiado después de `since`; solo si se pidió. */
   readonly savedSince?: number;
@@ -119,8 +120,8 @@ export function environmentOf(database: AnyLocalDatabaseRef): ArcliEnvironment |
 }
 
 /**
- * Cómo están las bases de un CUIT: comprobantes de cada entorno y clientes, cada una con su última copia, y pendientes
- * solo donde ya hay una (es lo normal que no haya). Sin base no
+ * Cómo están las bases de un CUIT: comprobantes de cada entorno y clientes, cada una con su última copia, y recibidos y
+ * pendientes solo donde ya hay una (es lo normal que no haya). Sin base no
  * se crea nada; una que existe se abre como en cualquier lectura y, si es de un ARCLI más viejo, se migra (con su copia
  * de antes de migrar). Un CUIT inválido es `InvalidLocalDataCuitError` antes de tocar el puerto. Una base que no se
  * puede leer (dañada, de otro CUIT, sin permiso, tomada) no corta: va con su `problem` y lo que se sabe sin abrirla;
@@ -143,6 +144,7 @@ async function readStatus(port: LocalDataPort, request: LocalDataStatusRequest):
   const databases: readonly AnyLocalDatabaseRef[] = [
     ...environments.map((environment) => ({ base: 'comprobantes', environment }) as const),
     { base: 'clientes' },
+    ...environments.map((environment) => ({ base: 'recibidos', environment }) as const),
     ...environments.map((environment) => ({ base: 'pendientes', environment }) as const),
   ];
   const statuses: LocalDatabaseStatus[] = [];
@@ -151,11 +153,12 @@ async function readStatus(port: LocalDataPort, request: LocalDataStatusRequest):
   for (const database of databases) {
     const description = await port.describe(database);
 
-    if (database.base === 'pendientes' && !description.exists && description.setAside.length === 0) {
+    const [lastBackup] = database.base === 'pendientes' ? [] : await port.listBackups(database);
+    const isOptional = database.base === 'pendientes' || database.base === 'recibidos';
+
+    if (isOptional && !description.exists && description.setAside.length === 0 && lastBackup === undefined) {
       continue;
     }
-
-    const [lastBackup] = database.base === 'pendientes' ? [] : await port.listBackups(database);
 
     statuses.push({
       base: database.base,

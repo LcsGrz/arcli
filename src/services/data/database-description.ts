@@ -9,6 +9,7 @@ import { latestVersion } from './migrations';
 import { pendingDatabaseSpec } from './pending-database';
 import { listSetAsideFiles } from './set-aside';
 import type { SqliteConnection } from './sqlite-driver';
+import { receivedDatabaseSpec } from './sqlite-received-store';
 import { vouchersDatabaseSpec } from './sqlite-voucher-record-store';
 import { readExistingDatabase } from './store-operations';
 
@@ -128,6 +129,14 @@ export async function describePendingDatabase(
   });
 
   return { ...rest, pendings: records };
+}
+
+/** Cómo está recibidos.db, con las mismas reglas. */
+export function describeReceivedDatabase(options: DescribeVoucherDatabaseOptions): Promise<DatabaseDescription> {
+  return describeDatabase(receivedDatabaseSpec(options), options, {
+    records: 'SELECT count(*) AS cantidad FROM recibidos',
+    since: 'SELECT count(*) AS cantidad FROM recibidos WHERE guardado_el > :since',
+  });
 }
 
 interface DatabaseDescription {

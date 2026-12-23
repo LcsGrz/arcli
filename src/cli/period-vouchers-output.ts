@@ -49,7 +49,7 @@ const savedOnly = (assistant: boolean) =>
 const MAX_LISTED_MISSING = 10;
 
 /** `15/11/2026`, o `01/11/2026 a 30/11/2026`. */
-function formatRange({ desde, hasta }: VoucherDateRange): string {
+export function formatRange({ desde, hasta }: VoucherDateRange): string {
   return desde === hasta ? formatArgentineDate(desde) : `${formatArgentineDate(desde)} a ${formatArgentineDate(hasta)}`;
 }
 
@@ -68,12 +68,14 @@ function receiverOf(record: StoredVoucherRecord): string {
 }
 
 /** Cada fila arranca con el atajo: con el número alcanza para `arcli consultar`. */
-function tableRows(records: readonly StoredVoucherRecord[]): VoucherTableRow[] {
+export function tableRows<
+  R extends Pick<StoredVoucherRecord, 'fecha' | 'moneda' | 'numero' | 'puntoVenta' | 'tipo' | 'totalCentavos'>,
+>(records: readonly R[], detailOf: (record: R) => string): VoucherTableRow[] {
   const width = Math.max(...records.map(({ tipo }) => voucherShortcut(tipo).length));
 
   return records.map((record) => ({
     date: formatArgentineDate(record.fecha),
-    detail: receiverOf(record),
+    detail: detailOf(record),
     number: `${voucherShortcut(record.tipo).padEnd(width)} ${formatVoucherNumber(record.puntoVenta, record.numero)}`,
     total: formatMoneyLabel(fromCents(signedCents(record.tipo, record.totalCentavos)), record.moneda),
   }));
@@ -90,8 +92,12 @@ function clientLabel({ alias, nombre, numeroDocumento }: ClientFilter): string |
   return numeroDocumento.length === 11 ? formatCuit(numeroDocumento) : formatArgentineNumber(Number(numeroDocumento));
 }
 
-/** Los filtros y los totales. Con una sola moneda, su cantidad es la de arriba. */
-function summarySheet({ filtros, periodo, records, totales }: PeriodVouchers, file: string | undefined): string {
+/** Lo que se pidió (`asked`) y los totales. Con una sola moneda, su cantidad es la de arriba. */
+export function totalsSheet(
+  asked: readonly KeyValueRow[],
+  { cantidad: found, totales }: Pick<PeriodVouchers, 'totales'> & { readonly cantidad: number },
+  file: string | undefined,
+): string {
   const separator = ` ${uiSymbol('separator')} `;
   const count = (cantidad: number) => plural(cantidad, 'comprobante', 'comprobantes');
   const totals = totales.map(({ cantidad, moneda, totalCentavos }): KeyValueRow => {
@@ -101,21 +107,26 @@ function summarySheet({ filtros, periodo, records, totales }: PeriodVouchers, fi
       ? ['Total', total]
       : [formatCurrencyLabel(moneda) ?? 'Sin la moneda guardada', `${total}${separator}${count(cantidad)}`];
   });
-  const rows: KeyValueRow[] = [
-    // También con la tabla: en una terminal angosta el título no lo muestra.
-    ['Período', formatRange(periodo)],
-    ['Tipo', filtros.tipo === undefined ? undefined : namedVoucherKind(filtros.tipo).displayName],
-    ['Punto de venta', filtros.puntoVenta],
-    ['Cliente', filtros.cliente && clientLabel(filtros.cliente)],
-    ['Cantidad', count(records.length)],
-    ...totals,
-    ['Archivo', file],
-  ];
+  const rows: KeyValueRow[] = [...asked, ['Cantidad', count(found)], ...totals, ['Archivo', file]];
 
   return sheetPanel(
     'Totales',
     renderKeyValueRows(rows),
     file === undefined ? undefined : { footer: 'EXPORTADO', tone: 'success' },
+  );
+}
+
+function summarySheet({ filtros, periodo, records, totales }: PeriodVouchers, file: string | undefined): string {
+  return totalsSheet(
+    [
+      // También con la tabla: en una terminal angosta el título no lo muestra.
+      ['Período', formatRange(periodo)],
+      ['Tipo', filtros.tipo === undefined ? undefined : namedVoucherKind(filtros.tipo).displayName],
+      ['Punto de venta', filtros.puntoVenta],
+      ['Cliente', filtros.cliente && clientLabel(filtros.cliente)],
+    ],
+    { cantidad: records.length, totales },
+    file,
   );
 }
 
@@ -177,7 +188,7 @@ export function formatPeriodVouchersAsText(
   const separator = ` ${uiSymbol('separator')} `;
   const listing = listingPanel(
     ['Comprobantes', formatRange(periodo), formatEnvironmentLabel(environment)].join(separator),
-    formatVoucherTableLines(tableRows(records), 'Receptor'),
+    formatVoucherTableLines(tableRows(records, receiverOf), 'Receptor'),
     {
       legend: [
         ...legend,

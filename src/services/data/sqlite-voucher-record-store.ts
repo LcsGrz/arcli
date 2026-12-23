@@ -12,9 +12,7 @@ import {
   type SavedVouchers,
 } from '../../modules/vouchers/voucher-import.plan';
 import type {
-  LocalDataRecovery,
   SaveOutcome,
-  SaveSideEffects,
   StoredVoucherRecord,
   VoucherImportStore,
   VoucherNumber,
@@ -22,11 +20,11 @@ import type {
   VoucherRecordStore,
 } from '../../modules/vouchers/voucher-record-store';
 
-import { openRecoveringDatabase } from './damaged';
-import { type DatabaseSpec, toLocalDataError } from './database-file';
-import { inImmediateTransaction, latestVersion, type MigrationContext, type SqliteMigration } from './migrations';
-import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
-import { dailyBackup, readExistingDatabase } from './store-operations';
+import type { DatabaseSpec } from './database-file';
+import { latestVersion, type MigrationContext, type SqliteMigration } from './migrations';
+import type { SqliteConnection } from './sqlite-driver';
+import { readExistingDatabase } from './store-operations';
+import { writeRecoveringDatabase } from './store-write';
 import { correctionChanges, readCorrectable } from './voucher-record-correction';
 import { markIncompleteAfterLostTables } from './voucher-record-lost-tables';
 import { readPeriod } from './voucher-record-period';
@@ -41,7 +39,7 @@ import {
   validateRecord,
 } from './voucher-record-validation';
 import { VOUCHERS_MIGRATIONS } from './vouchers-schema';
-import { withWriteRetry, type WriteRetryOptions } from './write-retry';
+import type { WriteRetryOptions } from './write-retry';
 
 export interface SqliteVoucherRecordStoreOptions {
   readonly clock: Clock;
@@ -353,53 +351,8 @@ export function openSqliteVoucherRecordStore(
 ): VoucherImportStore & VoucherRecordStore {
   const { context, read, retry, spec } = vouchersAccess(options);
 
-  /**
-   * Una escritura en un `BEGIN IMMEDIATE`, creando la base o reponiendo una dañada si hace falta, con la copia diaria
-   * después del COMMIT. Devuelve también lo que pasó además (`recovered`, `backupFailed`).
-   */
-  async function write<T>(
-    work: (connection: SqliteConnection, saveContext: SaveContext) => T,
-  ): Promise<{ readonly effects: SaveSideEffects; readonly result: T }> {
-    const databaseSpec = spec();
-    const driver = await loadSqliteDriver();
-    // Si se repuso la base y después la escritura se reintenta (tomada, también al abrir la repuesta), el reintento
-    // ya la encuentra sana: el dato de la recuperación es del primero, anotado apenas se repuso.
-    let recovered: LocalDataRecovery | undefined;
-    // Lo mismo con las tablas repuestas: un reintento ya las encuentra.
-    let restoredTables: readonly string[] | undefined;
-
-    return withWriteRetry(async () => {
-      const saveContext = context();
-      const { connection } = await openRecoveringDatabase(
-        driver,
-        databaseSpec,
-        saveContext,
-        (now) => {
-          recovered ??= now;
-        },
-        (tables) => {
-          restoredTables = [...new Set([...(restoredTables ?? []), ...tables])];
-        },
-      );
-
-      try {
-        const result = inImmediateTransaction(connection, () => work(connection, saveContext));
-        const backup = options.backups?.enabled ? dailyBackup(connection, databaseSpec, new Date(saveContext.now)) : {};
-
-        const effects: SaveSideEffects = {
-          ...(recovered === undefined ? {} : { recovered }),
-          ...(restoredTables === undefined ? {} : { restoredTables }),
-          ...backup,
-        };
-
-        return { effects, result };
-      } catch (error) {
-        throw toLocalDataError(error);
-      } finally {
-        connection.close();
-      }
-    }, retry);
-  }
+  const write = <T>(work: (connection: SqliteConnection, saveContext: SaveContext) => T) =>
+    writeRecoveringDatabase({ backups: options.backups, context, retry, spec: spec() }, work);
 
   return {
     async findByNumber(number) {

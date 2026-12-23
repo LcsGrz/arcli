@@ -9,10 +9,22 @@
  * lo marcaría.
  */
 
-export { listClientBackups, listVoucherBackups, restoreClientBackup, restoreVoucherBackup } from './backups';
+export {
+  listClientBackups,
+  listReceivedBackups,
+  listVoucherBackups,
+  restoreClientBackup,
+  restoreReceivedBackup,
+  restoreVoucherBackup,
+} from './backups';
 /** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-data.ts. */
 export type { ClientBackupsOptions } from './backups';
-export { describeClientDatabase, describePendingDatabase, describeVoucherDatabase } from './database-description';
+export {
+  describeClientDatabase,
+  describePendingDatabase,
+  describeReceivedDatabase,
+  describeVoucherDatabase,
+} from './database-description';
 /** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-data.ts. */
 export type { DescribeVoucherDatabaseOptions } from './database-description';
 export { openSqliteClientStore } from './sqlite-client-store';
@@ -21,6 +33,7 @@ export type { SqliteClientStoreOptions } from './sqlite-client-store';
 export { openSqlitePendingStore } from './sqlite-pending-store';
 /** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-records.ts. */
 export type { SqlitePendingStoreOptions } from './sqlite-pending-store';
+export { openSqliteReceivedStore } from './sqlite-received-store';
 export { openSqliteVoucherRecordStore } from './sqlite-voucher-record-store';
 /** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-records.ts. */
 export type { SqliteVoucherRecordStoreOptions } from './sqlite-voucher-record-store';

@@ -1087,12 +1087,73 @@ Los importes son números en pesos. Con `--categoria E`, `categorias` trae solo 
 
 Con `--exportar`, la salida es la misma y el archivo `.json` lleva ese mismo objeto. El `.csv` es UTF-8 con BOM, con `;` entre columnas y coma decimal, y una fila por comprobante: `Fecha` (`DD/MM/AAAA`), `Tipo`, `Letra`, `Punto de venta`, `Número`, `Documento`, `Receptor`, `Moneda`, `Cotización`, `Neto`, `No gravado`, `Exento`, `IVA`, `Tributos`, `Total` y `CAE`. Lo que no está guardado va vacío. Un receptor o documento que empieza con `=`, `+`, `-` o `@` lleva un apóstrofo adelante, para que la planilla no lo tome como una fórmula.
 
+### Recibidos
+
+Con `--recibidos`, los [comprobantes recibidos](consultas.md#comprobantes-recibidos) que importaste. `arcli comprobantes --recibidos --periodo 11/2026 --produccion --json`:
+
+```json
+{
+  "comprobantes": [
+    {
+      "atajo": "fa",
+      "cae": "86000000000009",
+      "comprobante": "Factura A",
+      "cotizacion": null,
+      "emisor": "PROVEEDOR DE PRUEBA SA",
+      "exento": 0,
+      "fecha": "2026-11-05",
+      "iva": 2100,
+      "letra": "A",
+      "moneda": "PES",
+      "monedaOriginal": null,
+      "neto": 10000,
+      "noGravado": 0,
+      "numero": 7,
+      "numeroDocumento": 30712345671,
+      "puntoVenta": 4,
+      "tipoArca": 1,
+      "tipoDocumento": 80,
+      "total": 12100,
+      "tributos": 0
+    }
+  ],
+  "cuit": 20111111112,
+  "entorno": "produccion",
+  "filtros": {
+    "tipoArca": null
+  },
+  "periodo": {
+    "desde": "2026-11-01",
+    "hasta": "2026-11-30"
+  },
+  "recibidos": true,
+  "totales": [
+    {
+      "cantidad": 1,
+      "moneda": "PES",
+      "total": 12100
+    }
+  ],
+  "ultimoImportado": "2026-11-05"
+}
+```
+
+- `recibidos`: siempre `true`. Sin el flag, la clave no está.
+- No hay `completo` ni `faltantes`: ARCLI no sabe si falta alguno. `ultimoImportado` es la fecha del más nuevo que importaste, de cualquier período, o `null` si no hay ninguno.
+- `emisor`, `tipoDocumento` y `numeroDocumento` son de quien lo hizo. No hay `receptor`: sos vos.
+- `moneda` es siempre `PES`, porque el archivo de ARCA trae los importes en pesos. `monedaOriginal` y `cotizacion` dicen en qué moneda se hizo y a cuánto; en uno en pesos son `null`.
+- `atajo` y `letra` son `null` en los que ARCLI no emite, por ejemplo un tique factura: `tipoArca` dice el código y `comprobante`, el nombre.
+- Las notas de crédito, de cualquier tipo, van en negativo, y lo que el archivo no informa, en `null`, como en los emitidos.
+
+En el `.csv` va `Emisor` en lugar de `Receptor` y, al final, una columna más: `Moneda original`.
+
 ## Importar comprobantes de ARCA (`comprobantes importar`)
 
 `arcli comprobantes importar emitidos.csv --confirmar --json`:
 
 ```json
 {
+  "archivo": "emitidos",
   "importado": true,
   "periodo": {
     "desde": "2026-10-01",
@@ -1119,11 +1180,13 @@ Con `--exportar`, la salida es la misma y el archivo `.json` lleva ese mismo obj
 }
 ```
 
+- `archivo`: `emitidos` o `recibidos`, según las columnas del archivo.
 - `importado`: `false` sin `--confirmar` (los números son lo que haría) o si no hay ninguno para guardar. Con `--confirmar` es `true` también si ya estaban todos.
 - `periodo`: el que abarcan los nuevos, los completados y los iguales, en `AAAA-MM-DD`. `null` si no hay ninguno: los de `noImportados` no cuentan.
 - `nuevos`, `completados` (les faltaba algo que el archivo trae) e `iguales` (no cambian). Uno en moneda extranjera que ya está guardado con ese CAE y ese número va en `iguales`.
 - `noImportados`: `linea` es la del archivo. `comprobante` es `null` si no se pudo leer, y `comando`, si no hay uno que sirva.
-- `avisos`: si no se pudo comprobar que el archivo sea de tu CUIT, si hay A o B nuevas con importes que no cierran (el Libro IVA va a pedir su detalle a ARCA, que puede no tenerlo) y cada uno que ya estaba con otro total u otra fecha. Van todos; en pantalla, hasta 10.
+- `avisos`: si no se pudo comprobar que el archivo sea de tu CUIT, si hay A o B nuevas con importes que no cierran (el Libro IVA va a pedir su detalle a ARCA, que puede no tenerlo) y cada uno que ya estaba con otro total u otra fecha. Van todos; en pantalla, hasta 10. En los recibidos, solo si ninguno trae el CUIT del receptor y cada uno que ya estaba con otro total u otra fecha.
+- En los recibidos, `comando` es siempre `null`, y los motivos son `rango`, `tipo-desconocido` e `ilegible`.
 
 | `motivo`             | Qué pasa                                                                                    |
 | -------------------- | ------------------------------------------------------------------------------------------- |
@@ -1132,10 +1195,10 @@ Con `--exportar`, la salida es la misma y el archivo `.json` lleva ese mismo obj
 | `codigo-repetido`    | El archivo trae el mismo código en varios números: puede ser un CAEA, y ARCLI no los guarda |
 | `moneda-extranjera`  | No está guardado, y el archivo trae los importes en pesos y no en su moneda                 |
 | `rango`              | Un solo comprobante con varios números                                                      |
-| `tipo-desconocido`   | ARCLI no maneja ese tipo de comprobante                                                     |
+| `tipo-desconocido`   | ARCLI no maneja ese tipo. En los recibidos, el código no está en la tabla de ARCA           |
 | `ilegible`           | No se pudo leer la fila, por ejemplo porque el archivo se guardó con Excel                  |
 
-Un archivo que no es el CSV de emitidos, uno de otro CUIT o el entorno de testing es `INPUT_VALIDATION_ERROR` (exit 1), sin guardar nada.
+Un archivo que no es el CSV de emitidos ni el de recibidos, uno de otro CUIT o el entorno de testing es `INPUT_VALIDATION_ERROR` (exit 1), sin guardar nada.
 
 ## Libro IVA Digital (`libro-iva`)
 
@@ -1413,17 +1476,17 @@ Las rutas van enmascaradas, como en `arcli config --json`: solo la carpeta y el 
 | --------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `carpeta`             | `string`         | `datos/<CUIT>/`, enmascarada                                                                                                                                               |
 | `copias`              | `boolean`        | La clave `copias`: si se hace la copia diaria                                                                                                                              |
-| `bases[]`             | `array`          | Comprobantes de producción y de testing (con `--testing` o `--produccion`, solo ese), clientes y, donde haya, pendientes                                                   |
-| `bases[].base`        | `string`         | `comprobantes`, `clientes` o `pendientes`                                                                                                                                  |
+| `bases[]`             | `array`          | Comprobantes de producción y de testing (con `--testing` o `--produccion`, solo ese), clientes y, donde haya, recibidos y pendientes                                       |
+| `bases[].base`        | `string`         | `comprobantes`, `clientes`, `recibidos` o `pendientes`                                                                                                                     |
 | `bases[].entorno`     | `string \| null` | `produccion` o `testing`; `null` en clientes, que es una para los dos                                                                                                      |
 | `bases[].existe`      | `boolean`        | Si hay base (se crea al emitir, consultar o guardar un cliente)                                                                                                            |
 | `bases[].bytes`       | `number \| null` | Tamaño del archivo; `null` si no hay base                                                                                                                                  |
-| `bases[].registros`   | `number \| null` | Comprobantes vigentes, clientes sin eliminar o pendientes sin resolver; `null` si la base no se pudo leer                                                                  |
+| `bases[].registros`   | `number \| null` | Comprobantes vigentes o recibidos, clientes sin eliminar o pendientes sin resolver; `null` si la base no se pudo leer                                                      |
 | `bases[].problema`    | `string \| null` | Por qué no se pudo leer, con el vocabulario de `motivo` de [Guardado local](#guardado-local) (`danada`, `otra-base`, `version-nueva`, `base-tomada`, …); `null` si se leyó |
 | `bases[].ultimaCopia` | `object \| null` | La copia más nueva: `nombre`, `fecha`, `tipo` (`diaria` o `antes-de-migrar`) y `bytes`; `null` si no hay, y siempre en `pendientes`                                        |
 | `bases[].apartadas`   | `string[]`       | Los nombres de los archivos de las bases apartadas (`….rota-…`, `….reemplazada-…` y las `….danada-…` de antes de la 2.8), de la más vieja a la más nueva. Nunca se borran  |
 
-`arcli datos copias --json` (con `--clientes`, `base: "clientes"` y `entorno: null`):
+`arcli datos copias --json` (con `--clientes`, `base: "clientes"` y `entorno: null`; con `--recibidos`, `base: "recibidos"`):
 
 ```json
 {

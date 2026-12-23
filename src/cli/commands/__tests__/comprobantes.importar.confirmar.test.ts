@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type CsvVoucher, invoiceA, issuedCsv, receivedCsv } from '../../../testing/issued-csv';
+import { type CsvVoucher, invoiceA, issuedCsv } from '../../../testing/issued-csv';
 import { confirm } from '../../interactive/prompts';
 
 import {
@@ -336,7 +336,6 @@ describe('el archivo no es', () => {
     ['un ZIP', () => csvFile(Buffer.from('PK\u0003\u0004emitidos.csv'), 'comprobantes.zip'), /descompr|extra/i],
     ['un ZIP con nombre de CSV', () => csvFile(Buffer.from('PK\u0003\u0004emitidos.csv')), /descompr|extra/i],
     ['un Excel', () => csvFile(Buffer.from('PK\u0003\u0004[Content_Types].xml'), 'emitidos.xlsx'), /CSV/],
-    ['el de recibidos', () => csvFile(receivedCsv(vouchers)), /emitidos/i],
     ['uno vacío', () => csvFile(''), /vac[ií]o/i],
     ['uno que no está', () => join(location().dataDirectory, 'no-esta.csv'), /no-esta\.csv/],
     [
