@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
@@ -11,8 +11,12 @@ import {
   storedExportRecord,
   storedRecord,
 } from '../../../modules/vat-book/__tests__/fixtures/vat-book-records';
+import type { VatBookIncompleteDetails } from '../../../modules/vat-book/vat-book';
+import type { VatBookJson } from '../../../modules/vat-book/vat-book.presenter';
+import { reviewedNotice } from '../../../modules/vat-book/vat-book.presenter';
 import type { StoredVoucherRecord, VoucherRecord } from '../../../modules/vouchers/voucher-record-store';
 import { openSqliteVoucherRecordStore } from '../../../services/data';
+import { type CsvVoucher, issuedCsv } from '../../../testing/issued-csv';
 import {
   localDataPathsFor,
   movableClock,
@@ -154,6 +158,38 @@ const plain = (text: string) => stripAnsi(text).replace(/[│┃║╏╎┊▎�
 /** stdout y stderr juntos, en texto plano: lo que ve la persona sin importar por dónde salió. */
 export const seen = ({ stderr, stdout }: Run) => plain(`${stdout}\n${stderr}`);
 
+/** Noviembre, que tiene que salir y sin ir a ARCA: el JSON y los avisos, sin el que dice qué se revisó. */
+export async function november(...args: readonly string[]) {
+  const book = json<VatBookJson>(await libroIva('--periodo', '11/2026', '--json', ...args));
+
+  expect(arcaCalls.count).toBe(0);
+
+  return { ...book, notices: book.avisos.filter((notice) => notice !== reviewedNotice(book.revisado)) };
+}
+
+/** Lo que falta de noviembre, que tiene que frenar sin escribir nada ni ir a ARCA. */
+export async function incompleteNovember(): Promise<VatBookIncompleteDetails & { readonly error: string }> {
+  const { codigo, detalles, error } = jsonError<VatBookIncompleteDetails>(
+    await libroIva('--periodo', '11/2026', '--json'),
+  );
+
+  expect(codigo).toBe('VAT_BOOK_INCOMPLETE');
+  expect(writtenEntries()).toEqual([]);
+  expect(arcaCalls.count).toBe(0);
+
+  return { ...detalles, error };
+}
+
+/** El aviso está también en el texto de noviembre, y el comando sale con 0. */
+export async function expectNoticeInText(notice: string | undefined): Promise<void> {
+  const result = await libroIva('--periodo', '11/2026', '--reemplazar');
+  const bare = (text: string) => text.replaceAll('`', '');
+
+  expect(result.code).toBe(0);
+  expect(notice).toBeTruthy();
+  expect(bare(seen(result))).toContain(bare(plain(notice ?? '')));
+}
+
 // --- Siembra ----------------------------------------------------------------------------------------------------------
 
 const paths = (environment: ArcliEnvironment = 'produccion') => ({
@@ -199,6 +235,28 @@ export async function seedLastNumber(
     environment,
     version: SEED_VERSION,
   }).recordLastNumber(tipo, puntoVenta, numero);
+}
+
+/** Importa en producción, como `comprobantes importar --confirmar`, un CSV de emitidos con esos comprobantes. */
+export async function importIssued(vouchers: readonly CsvVoucher[]) {
+  const folder = mkdtempSync(join(tmpdir(), 'arcli-emitidos-'));
+  const file = join(folder, 'emitidos.csv');
+
+  try {
+    writeFileSync(file, issuedCsv(vouchers));
+
+    const imported = json<{ readonly importado: boolean; readonly noImportados: readonly unknown[] }>(
+      await run(['comprobantes', 'importar', file, '--confirmar', '--json']),
+    );
+
+    expect(imported).toMatchObject({ importado: true, noImportados: [] });
+
+    return imported;
+  } finally {
+    // Importar puede preguntarle a ARCA de quién es el archivo: lo que se cuenta es lo que hace el libro.
+    arcaCalls.count = 0;
+    rmSync(folder, { force: true, recursive: true });
+  }
 }
 
 /** Un cliente guardado en clientes.db. */
