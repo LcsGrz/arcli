@@ -2,9 +2,11 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { readPendingRows } from '../../testing/pending-database';
 import { reportCliError } from '../error-output';
 import { createProgram } from '../program';
 
+import { PROFILE_CUIT } from './arca-profile.fixture';
 import { approveWsfe, CLOCK_CONFIG, sdk, setClock, useClockFixture, type WsfeRequest } from './clock.fixture';
 
 /**
@@ -234,10 +236,21 @@ describe('A, B y C', () => {
       noCae(details([{ Resultado: 0 }], { FeCabResp: { Resultado: 'R' } })),
       uncertain('ARCA contestó sin CAE, con el resultado 0 y sin errores'),
     ],
+    ['un R con espacios es un R', noCae(details([{ Resultado: ' R ' }])), rejected({ resultado: 'R' })],
     [
-      'un R con espacios no es un R',
-      noCae(details([{ Resultado: ' R ' }])),
-      uncertain('ARCA contestó sin CAE, con el resultado R y sin errores'),
+      'un R con espacios y con CAE: no se sabe si se emitió',
+      approved({ Resultado: ' R ' }),
+      uncertain(`ARCA contestó rechazado y con el CAE ${CAE}`),
+    ],
+    [
+      'una A con espacios es una A',
+      approved({ Resultado: ' A ' }),
+      emitted({ caeVencimiento: DUE, estado: 'aprobado', resultado: 'A' }),
+    ],
+    [
+      'la cabecera en R con espacios, sin el resultado del detalle',
+      noCae({ FeCabResp: { Resultado: ' R ' } }),
+      rejected({ resultado: null }),
     ],
 
     // Los errores.
@@ -558,5 +571,39 @@ describe('E', () => {
 
   it('sin --bruto no sale la respuesta', async () => {
     expect((await run(FE)).output).not.toHaveProperty('respuesta');
+  });
+});
+
+describe('el último número ya es el máximo de ARCA', () => {
+  beforeEach(() => {
+    sdk.wsfe.getLastVoucher.mockResolvedValue({ cbteNro: 99_999_999 });
+    sdk.wsfex.getLastCmp.mockResolvedValue({ FEXGetLast_CMPResult: { FEXResult_LastCMP: { Cbte_nro: 99_999_999 } } });
+  });
+
+  it.each([
+    ['A, B y C', FC],
+    ['E', FE],
+  ])('%s: es un error de entrada, no se manda y no queda pendiente', async (_name, args) => {
+    const { code, error, output } = await run([...args, '--dejar-pendiente']);
+
+    expect({ code, output }).toEqual({ code: 1, output: null });
+    expect(error).toMatchObject({
+      codigo: 'INPUT_VALIDATION_ERROR',
+      error: expect.stringContaining('supera el máximo de ARCA (99999999)'),
+    });
+    expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
+    expect(sdk.wsfex.authorize).not.toHaveBeenCalled();
+    expect(
+      readPendingRows({ cuit: PROFILE_CUIT, dataDirectory: profile.configDirectory, environment: 'testing' }),
+    ).toEqual([]);
+  });
+
+  it('A, B y C: dice de qué comprobante y punto de venta, y que uses otro', async () => {
+    expect((await run(FC)).error).toMatchObject({
+      error:
+        'El próximo número de factura C del punto de venta 3 supera el máximo de ARCA (99999999): ya no se pueden emitir más ahí.',
+      sugerencia:
+        'Usá otro punto de venta: los habilitados salen con `arcli parametros puntos-venta`. Si no tenés otro, creá uno para web service en ARCA.',
+    });
   });
 });
