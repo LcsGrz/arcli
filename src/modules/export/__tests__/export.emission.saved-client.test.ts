@@ -1,117 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { exportAnswer } from '../../../testing/arca-answers';
-import { fakeExportGateway } from '../../../testing/arca-gateways';
 import { memoryClientStore } from '../../../testing/client-stores';
 import { failingVoucherRecordStore, fakeVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { clientCountryName } from '../../clients/client-country';
 import type { ClientStore } from '../../clients/client-store';
 import { describeSavedClientUses } from '../../clients/client-warnings.presenter';
-import { arcliConfigSchema } from '../../config/config.schemas';
-import type { VoucherRecordStore } from '../../vouchers/voucher-record-store';
-import { emitExport, type EmitExportOptions, previewExport } from '../export.emission';
-import type { ExportGateway, ExportPreviewGateway } from '../export.gateway';
-import { EXPORT_VOUCHER_KIND } from '../export.kinds';
+import { previewExport } from '../export.emission';
 import { serializeExportResult } from '../export.serialize';
-import type { ExportIssuedVoucher, ExportVoucherInput } from '../export.types';
+import type { ExportVoucherInput } from '../export.types';
+
+import { clock, emit, gatewayWith, INVOICE, readsOnly, runtime } from './export-emission.fixture';
 
 /**
  * La E a un cliente guardado (CLIENTES-1 PR 3), como en A, B y C: `clienteGuardado` en el `--json`, `cliente_id` en lo
- * guardado y el último uso después del CAE (no si ARCA rechaza). El arnés es el de export.emission.local-records.test.ts.
+ * guardado y el último uso después del CAE (no si ARCA rechaza).
  */
-
-const clock = { now: () => new Date('2026-11-18T15:00:00.000Z') };
-const runtime = {
-  config: arcliConfigSchema.parse({ cuit: '20111111112', puntoVentaPorDefecto: 3 }),
-  cuit: 20111111112,
-  environment: 'testing' as const,
-};
-
-const INVOICE: ExportVoucherInput = {
-  amount: 1500,
-  clientAddress: '123 Main St',
-  clientName: 'ACME LLC',
-  currencyCode: 'PES',
-  destinationCountry: '212',
-  emit: true,
-  voucherKind: EXPORT_VOUCHER_KIND,
-};
-
-const ISSUED: ExportIssuedVoucher = {
-  activities: [],
-  arcaType: 19,
-  clientAddress: '123 Main St',
-  clientCountryCuit: 55000002126,
-  clientName: 'ACME LLC',
-  currencyCode: 'PES',
-  date: '20261030',
-  destinationCountry: 212,
-  exchangeRate: 1,
-  exportType: 2,
-  language: 1,
-  number: 1,
-  pointOfSale: 3,
-  result: 'A',
-  total: 1500,
-};
-
-function gatewayWith(result: 'A' | 'incierta' | 'R'): ExportGateway {
-  return fakeExportGateway({
-    authorize: vi.fn(async (payload) => {
-      if (result === 'incierta') {
-        throw new Error('socket hang up');
-      }
-
-      return exportAnswer({
-        FEXAuthorizeResult: {
-          FEXErr: result === 'R' ? { ErrCode: 1500, ErrMsg: 'fecha' } : { ErrCode: 0, ErrMsg: '' },
-          FEXEvents: { EventCode: 0, EventMsg: '' },
-          FEXResultAuth: {
-            Cae: result === 'A' ? '75123456789012' : '',
-            Cbte_nro: payload.Cbte_nro,
-            Cbte_tipo: payload.Cbte_Tipo,
-            Cuit: 20111111112,
-            Fch_cbte: payload.Fecha_cbte,
-            Fch_venc_Cae: '20261130',
-            Id: payload.Id,
-            Motivos_Obs: '',
-            Punto_vta: payload.Punto_vta,
-            Reproceso: 'N',
-            Resultado: result,
-          },
-        },
-      });
-    }),
-    getVoucher: vi.fn(async () => ISSUED),
-  });
-}
-
-/** El gateway de la vista previa, de verdad sin la llamada que emite. */
-function readsOnly({ authorize: _authorize, ...reads }: ExportGateway): ExportPreviewGateway {
-  return reads;
-}
-
-async function emit(
-  input: ExportVoucherInput,
-  result: 'A' | 'incierta' | 'R',
-  records?: VoucherRecordStore,
-  extra: Partial<Pick<EmitExportOptions, 'abandoned' | 'clients' | 'onSaving'>> = {},
-) {
-  const gateway = gatewayWith(result);
-  const { resolved, warnings } = await previewExport({ clock, gateway: readsOnly(gateway), input, runtime });
-  const options: EmitExportOptions = {
-    clock,
-    gateway,
-    input,
-    records,
-    resolved,
-    runtime,
-    warnings,
-    ...extra,
-  };
-
-  return emitExport(options);
-}
 
 const LINK = { alias: 'acme-us', id: 'cliente-1' };
 const TO_SAVED: ExportVoucherInput = { ...INVOICE, savedClient: LINK };
