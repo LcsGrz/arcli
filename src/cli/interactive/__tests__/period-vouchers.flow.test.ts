@@ -433,7 +433,7 @@ describe('el menú y el período', () => {
 
 describe('sin nada guardado', () => {
   it('lo explica y ofrece cambiar el período, sin exportar ni traer', async () => {
-    const screen = await assistant([...month, [NEXT, 'Cambiar el período'], [PERIOD, BACK], [MENU, BACK]]);
+    const screen = await assistant([...month, [NEXT, 'Cambiar el período'], [PERIOD, BACK], ...leave]);
 
     expect(flat(screen.out)).toContain('No hay comprobantes guardados');
     expect(actionsAsked()).toEqual(['Cambiar el período']);
@@ -748,9 +748,9 @@ describe('traer de ARCA: el principio del período sin ninguno anterior', () => 
 
     getVoucher.mockClear();
 
-    const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], [KEEP, 'Sí'], ...leave]);
+    // Al traer otra vez sigue desde el 150 hasta el primero de octubre: son menos de 50, no vuelve a preguntar.
+    const screen = await assistant([...NOVEMBER, [NEXT, 'Traer'], ...leave]);
 
-    // Sigue desde el 150 hasta el primero de octubre.
     expect(Math.max(...askedNumbers())).toBe(150);
     expect(askedNumbers().length).toBeGreaterThan(29);
     expect(lastResult(screen.out)).not.toContain('Pueden faltar');

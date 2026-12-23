@@ -14,6 +14,8 @@ import { runConfigMenu } from '../config.flow';
 import { filterRows } from '../filter-list';
 import { askTextStep, type Choice, chooseFromFilterList, chooseOne, chooseStep, confirm } from '../prompts';
 
+import { failOnUnusedAnswers } from './script';
+
 vi.mock('../prompts', () => ({
   askTextStep: vi.fn(),
   chooseFromFilterList: vi.fn(),
@@ -80,6 +82,7 @@ let menus: string[][] = [];
  * `chooseStep` (por defecto, Volver) y una lista sin cuentas pregunta si se agrega una: eso lo responde `confirm`.
  */
 function openAccounts(...picks: string[]): void {
+  failOnUnusedAnswers(() => picks);
   vi.mocked(chooseOne).mockImplementation(async (message, choices, _default, options) => {
     if (message === 'Configuración') {
       return (

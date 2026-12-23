@@ -309,7 +309,7 @@ describe.each(FAMILIES)('$name: no se confirma', (family) => {
   });
 
   it('Ctrl+C: el comando sale con EmissionCancelledError y al asistente le llega la cancelación', async () => {
-    const { assistant, command } = await runBoth(family, [EMIT], (message) => {
+    const { assistant, command } = await runBoth(family, [], (message) => {
       if (/Emitimos/.test(message)) {
         throw ctrlC();
       }
