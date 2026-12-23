@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { InputValidationError } from '../../../lib/errors/app-error';
+import { EmissionUncertainError } from '../../emission/emission.errors';
 import { BatchEmissionError, type BatchItemError, BatchValidationError } from '../billing.batch';
 import { type EmissionOutcome, emitBatch, prepareBatch } from '../billing.batch-run';
-import { EmissionUncertainError } from '../billing.errors';
 
 const batch = (total: number, invalidItems: BatchItemError[] = []) => ({
   inputIndexes: Array.from({ length: total - invalidItems.length }, (_, position) => position + 1),

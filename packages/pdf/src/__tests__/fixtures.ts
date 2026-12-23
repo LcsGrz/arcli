@@ -36,7 +36,6 @@ function item(descripcion: string, subtotal: number, extra: Partial<InvoicePdfIt
 const FACTURA_A: InvoicePdfData = {
   ...BASE,
   cbteDesde: 51,
-  cbteHasta: 51,
   cbteLetra: 'A',
   cbteTipo: 1,
   concepto: 3,
@@ -46,7 +45,6 @@ const FACTURA_A: InvoicePdfData = {
   fechaServicioHasta: '20261031',
   fechaVtoPago: '20261120',
   importeExento: 500,
-  importeIva: 2310,
   importeNetoGravado: 12000,
   importeNetoNoGravado: 300,
   importeTotal: 15110,
@@ -57,8 +55,8 @@ const FACTURA_A: InvoicePdfData = {
     item('Concepto no gravado', 300),
   ],
   iva: [
-    { baseImponible: 10000, descripcion: '21%', id: 5, importe: 2100 },
-    { baseImponible: 2000, descripcion: '10.5%', id: 4, importe: 210 },
+    { descripcion: '21%', id: 5, importe: 2100 },
+    { descripcion: '10.5%', id: 4, importe: 210 },
   ],
   receptor: {
     condicionIva: 'IVA Responsable Inscripto',
@@ -72,27 +70,23 @@ const FACTURA_A: InvoicePdfData = {
 const FACTURA_A_DOLARES: InvoicePdfData = {
   ...FACTURA_A,
   cbteDesde: 52,
-  cbteHasta: 52,
   cotizacion: 1515.5,
   importeExento: undefined,
-  importeIva: 210,
   importeNetoGravado: 1000,
   importeNetoNoGravado: undefined,
   importeTotal: 1210,
   items: [item('Licencia anual de software', 1000, { alicuotaIva: 21 })],
-  iva: [{ baseImponible: 1000, descripcion: '21%', id: 5, importe: 210 }],
+  iva: [{ descripcion: '21%', id: 5, importe: 210 }],
   moneda: 'DOL',
 };
 
 const FACTURA_B: InvoicePdfData = {
   ...BASE,
   cbteDesde: 230,
-  cbteHasta: 230,
   cbteLetra: 'B',
   cbteTipo: 6,
   condicionVenta: 'Contado',
   emisor: EMISOR,
-  importeIva: 2100,
   importeNetoGravado: 12100,
   importeTotal: 12100,
   items: [item('Reparación de heladera', 12100)],
@@ -110,7 +104,6 @@ const FACTURA_B: InvoicePdfData = {
 const FACTURA_C: InvoicePdfData = {
   ...BASE,
   cbteDesde: 118,
-  cbteHasta: 118,
   cbteLetra: 'C',
   cbteTipo: 11,
   concepto: 2,
@@ -119,7 +112,6 @@ const FACTURA_C: InvoicePdfData = {
   fechaServicioDesde: '20261001',
   fechaServicioHasta: '20261031',
   fechaVtoPago: '20261118',
-  importeIva: 0,
   importeNetoGravado: 15000,
   importeTotal: 15000,
   items: [item('Desarrollo de software - octubre', 15000)],
@@ -135,7 +127,6 @@ const FACTURA_C: InvoicePdfData = {
 const NOTA_CREDITO_C: InvoicePdfData = {
   ...FACTURA_C,
   cbteDesde: 7,
-  cbteHasta: 7,
   cbteTipo: 13,
   cbtesAsociados: [{ fecha: '20261108', numero: 118, puntoVenta: 3, tipo: 11 }],
   importeNetoGravado: 5000,
@@ -143,11 +134,27 @@ const NOTA_CREDITO_C: InvoicePdfData = {
   items: [item('Descuento por pago anticipado', 5000)],
 };
 
+/** Ajusta un período en vez de un comprobante. */
+const NOTA_CREDITO_C_PERIODO: InvoicePdfData = {
+  ...NOTA_CREDITO_C,
+  cbteDesde: 8,
+  cbtesAsociados: undefined,
+  items: [item('Descuento por lo facturado en octubre', 5000)],
+  periodoAsociado: { desde: '20261001', hasta: '20261031' },
+};
+
+const FACTURA_C_TRIBUTOS: InvoicePdfData = {
+  ...FACTURA_C,
+  cbteDesde: 120,
+  importeTotal: 15450,
+  importeTributos: 450,
+  tributos: [{ alicuota: 3, descripcion: 'Per./Ret. Ingresos Brutos', detalle: 'CABA', importe: 450 }],
+};
+
 const RECIBO_C: InvoicePdfData = {
   ...FACTURA_C,
   cbteDescripcion: 'RECIBO',
   cbteDesde: 40,
-  cbteHasta: 40,
   cbteTipo: 15,
   importeNetoGravado: 25000,
   importeTotal: 25000,
@@ -157,7 +164,6 @@ const RECIBO_C: InvoicePdfData = {
 const FCE_A: InvoicePdfData = {
   ...FACTURA_A,
   cbteDesde: 12,
-  cbteHasta: 12,
   cbteTipo: 201,
   concepto: 1,
   fce: {
@@ -168,20 +174,18 @@ const FCE_A: InvoicePdfData = {
   fechaServicioDesde: undefined,
   fechaServicioHasta: undefined,
   importeExento: undefined,
-  importeIva: 525000,
   importeNetoGravado: 2500000,
   importeNetoNoGravado: undefined,
   importeTotal: 3025000,
   items: [item('Provisión de equipos industriales', 2500000, { alicuotaIva: 21 })],
-  iva: [{ baseImponible: 2500000, descripcion: '21%', id: 5, importe: 525000 }],
+  iva: [{ descripcion: '21%', id: 5, importe: 525000 }],
 };
 
 const NOTA_CREDITO_FCE_A: InvoicePdfData = {
   ...FCE_A,
   cbteDesde: 3,
-  cbteHasta: 3,
   cbteTipo: 203,
-  cbtesAsociados: [{ cuit: '30711111117', fecha: '20261108', numero: 12, puntoVenta: 3, tipo: 201 }],
+  cbtesAsociados: [{ fecha: '20261108', numero: 12, puntoVenta: 3, tipo: 201 }],
   fce: { anulacion: false },
 };
 
@@ -189,7 +193,6 @@ const FACTURA_E: InvoicePdfData = {
   ...BASE,
   cbteDescripcion: 'FACTURA DE EXPORTACIÓN',
   cbteDesde: 9,
-  cbteHasta: 9,
   cbteLetra: 'E',
   cbteTipo: 19,
   concepto: 2,
@@ -200,7 +203,6 @@ const FACTURA_E: InvoicePdfData = {
   emisor: EMISOR,
   fechaPago: '20261208',
   formaPago: 'Transferencia bancaria',
-  importeIva: 0,
   importeNetoGravado: 4250,
   importeTotal: 4250,
   incoterms: 'FOB - Free On Board',
@@ -224,7 +226,6 @@ const FACTURA_E: InvoicePdfData = {
 const NOTA_DEBITO_A: InvoicePdfData = {
   ...FACTURA_A,
   cbteDesde: 4,
-  cbteHasta: 4,
   cbteTipo: 2,
   cbtesAsociados: [{ fecha: '20261108', numero: 51, puntoVenta: 3, tipo: 1 }],
 };
@@ -232,7 +233,6 @@ const NOTA_DEBITO_A: InvoicePdfData = {
 const FACTURA_B_EUROS: InvoicePdfData = {
   ...FACTURA_B,
   cbteDesde: 231,
-  cbteHasta: 231,
   cotizacion: 1700,
   moneda: '060',
   observaciones: undefined,
@@ -242,7 +242,6 @@ const FACTURA_B_EUROS: InvoicePdfData = {
 const FACTURA_C_FRANCOS: InvoicePdfData = {
   ...FACTURA_C,
   cbteDesde: 119,
-  cbteHasta: 119,
   cotizacion: 1810.25,
   moneda: '009',
   monedaIso: 'CHF',
@@ -252,7 +251,6 @@ const FACTURA_C_FRANCOS: InvoicePdfData = {
 const FCE_B: InvoicePdfData = {
   ...FACTURA_B,
   cbteDesde: 5,
-  cbteHasta: 5,
   cbteTipo: 206,
   condicionVenta: undefined,
   fce: { cbu: '0170099220000067797370', transferencia: 'ADC - Agente de Depósito Colectivo' },
@@ -263,16 +261,14 @@ const NOTA_CREDITO_E: InvoicePdfData = {
   ...FACTURA_E,
   cbteDescripcion: 'NOTA DE CRÉDITO DE EXPORTACIÓN',
   cbteDesde: 2,
-  cbteHasta: 2,
   cbteTipo: 21,
-  cbtesAsociados: [{ cuit: '30711111117', fecha: '20261108', numero: 9, puntoVenta: 3, tipo: 19 }],
+  cbtesAsociados: [{ fecha: '20261108', numero: 9, puntoVenta: 3, tipo: 19 }],
 };
 
 const NOTA_DEBITO_E: InvoicePdfData = {
   ...NOTA_CREDITO_E,
   cbteDescripcion: 'NOTA DE DÉBITO DE EXPORTACIÓN',
   cbteDesde: 1,
-  cbteHasta: 1,
   cbteTipo: 20,
 };
 
@@ -284,10 +280,12 @@ export const FAMILIES = {
   'factura-b-euros': FACTURA_B_EUROS,
   'factura-c': FACTURA_C,
   'factura-c-francos': FACTURA_C_FRANCOS,
+  'factura-c-tributos': FACTURA_C_TRIBUTOS,
   'factura-e': FACTURA_E,
   'fce-a': FCE_A,
   'fce-b': FCE_B,
   'nota-credito-c': NOTA_CREDITO_C,
+  'nota-credito-c-periodo': NOTA_CREDITO_C_PERIODO,
   'nota-credito-e': NOTA_CREDITO_E,
   'nota-credito-fce-a': NOTA_CREDITO_FCE_A,
   'nota-debito-a': NOTA_DEBITO_A,

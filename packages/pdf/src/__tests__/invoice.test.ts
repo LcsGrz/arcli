@@ -16,7 +16,6 @@ const FACTURA_C: InvoicePdfData = {
   caeFechaVencimiento: '20261118',
   cbteDesde: 118,
   cbteFecha: '20261108',
-  cbteHasta: 118,
   cbteLetra: 'C',
   cbteTipo: 11,
   concepto: 1,
@@ -28,7 +27,6 @@ const FACTURA_C: InvoicePdfData = {
     iibb: '-',
     razonSocial: 'Ana Gómez',
   },
-  importeIva: 0,
   importeNetoGravado: 15000,
   importeTotal: 15000,
   items: [{ cantidad: 1, descripcion: 'Clase', precioUnitario: 15000, subtotal: 15000, unidadMedida: 'unidad' }],
@@ -102,6 +100,10 @@ describe('QR', () => {
       ['tipoCodAut', 'E'],
       ['codAut', 86451064378488],
     ]);
+  });
+
+  it('el importe va con sus centavos', () => {
+    expect(qrJson(buildArcaQrUrl({ ...FACTURA_C, importeTotal: 15000.57 })).importe).toBe(15000.57);
   });
 
   it('un consumidor final sin documento va como 99 y 0', () => {
@@ -441,6 +443,168 @@ describe('datos que no pueden faltar ni pisarse', () => {
 
       expect(squash(allText(texts))).toContain(squash(`${MISSING_GLYPH.repeat(2)}Trading${MISSING_GLYPH}Иван`));
       expect(overlaps(texts)).toEqual([]);
+    },
+    PDF_TIMEOUT,
+  );
+});
+
+describe('importes que tienen que cerrar', () => {
+  const FACTURA_A = FAMILIES['factura-a'];
+
+  /** Los renglones de los importes, con la etiqueta y lo que tiene a su derecha. */
+  function amounts(texts: readonly PdfText[]): string[] {
+    return texts.flatMap((label) => {
+      const amount = texts.find((entry) => entry.y === label.y && entry.x > label.x && entry.text.startsWith('$ '));
+
+      return label.text.endsWith(':') && amount ? [`${label.text} ${amount.text}`] : [];
+    });
+  }
+
+  it(
+    'cada alícuota de la A sale por su código de ARCA, diga lo que diga su descripción',
+    async () => {
+      const iva = [
+        { descripcion: '27 %', id: 6, importe: 27 },
+        { descripcion: '21 %', id: 5, importe: 21 },
+        { descripcion: '10,5%', id: 4, importe: 10.5 },
+        { descripcion: 'cinco', id: 8, importe: 5 },
+        { descripcion: '2,50', id: 9, importe: 2.5 },
+        { descripcion: 'IVA 0', id: 3, importe: 0 },
+      ];
+
+      expect(amounts((await generate({ ...FACTURA_A, iva })).texts).filter((row) => row.startsWith('IVA'))).toEqual([
+        'IVA 27%: $ 27,00',
+        'IVA 21%: $ 21,00',
+        'IVA 10.5%: $ 10,50',
+        'IVA 5%: $ 5,00',
+        'IVA 2.5%: $ 2,50',
+        'IVA 0%: $ 0,00',
+      ]);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'una alícuota que no se reconoce sale con su descripción, y una repetida, las dos veces',
+    async () => {
+      const iva = [
+        { descripcion: '21%', id: 5, importe: 100 },
+        { descripcion: '21%', id: 5, importe: 200 },
+        { descripcion: '13,5%', id: 77, importe: 135 },
+      ];
+      const { texts } = await generate({ ...FACTURA_A, iva });
+
+      expect(amounts(texts)).toEqual(
+        expect.arrayContaining(['IVA 21%: $ 100,00', 'IVA 21%: $ 200,00', 'IVA 13,5%: $ 135,00']),
+      );
+      expect(overlaps(texts)).toEqual([]);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it.each(['factura-c', 'nota-credito-c', 'recibo-c'] as const)(
+    'la %s con tributos los muestra: subtotal, tributos y total cierran',
+    async (family) => {
+      const data = FAMILIES[family];
+      const { pages, texts } = await generate({
+        ...data,
+        importeNetoGravado: 15000,
+        importeTotal: 15450,
+        importeTributos: 450,
+        tributos: [{ alicuota: 3, descripcion: 'Per./Ret. Ingresos Brutos', detalle: 'CABA', importe: 450 }],
+      });
+
+      expect(pages).toBe(1);
+      expect(amounts(texts)).toEqual(
+        expect.arrayContaining([
+          'Subtotal: $ 15.000,00',
+          'Importe Otros Tributos: $ 450,00',
+          'Importe Total: $ 15.450,00',
+        ]),
+      );
+      expect(texts.map((entry) => entry.text)).toEqual(expect.arrayContaining(['Otros Tributos', 'CABA', '3,00']));
+      expect(overlaps(texts)).toEqual([]);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it.each(['factura-a', 'factura-b', 'factura-c'] as const)(
+    'en la %s sin importeTributos, el importe es la suma de los tributos',
+    async (family) => {
+      const { texts } = await generate({
+        ...FAMILIES[family],
+        tributos: [
+          { descripcion: 'Impuestos Internos', importe: 10 },
+          { descripcion: 'Tasa municipal', importe: 30 },
+        ],
+      });
+
+      expect(amounts(texts)).toContain('Importe Otros Tributos: $ 40,00');
+    },
+    PDF_TIMEOUT,
+  );
+});
+
+describe('período asociado', () => {
+  it.each(['nota-debito-a', 'factura-b', 'nota-credito-c'] as const)(
+    'la nota que ajusta un período dice desde y hasta cuándo (datos de %s)',
+    async (family) => {
+      const { texts } = await generate({
+        ...FAMILIES[family],
+        cbtesAsociados: undefined,
+        fechaServicioDesde: undefined,
+        fechaServicioHasta: undefined,
+        periodoAsociado: { desde: '20261001', hasta: '20261031' },
+      });
+
+      expect(squash(allText(texts))).toContain(squash('Período asociado: 01/10/2026 al 31/10/2026'));
+      expect(allText(texts)).not.toContain('Comprobantes asociados');
+      expect(overlaps(texts)).toEqual([]);
+    },
+    PDF_TIMEOUT,
+  );
+});
+
+describe('contrato', () => {
+  /** Los datos, anotando en `read` el camino de cada campo que se lee. */
+  function watch<T extends object>(value: T, read: Set<string>, path = ''): T {
+    return new Proxy(value, {
+      get(target, key, receiver) {
+        const entry: unknown = Reflect.get(target, key, receiver);
+        const field = Array.isArray(target) ? path : `${path}.${String(key)}`;
+
+        if (!Array.isArray(target)) {
+          read.add(field);
+        }
+
+        return typeof entry === 'object' && entry !== null ? watch(entry, read, field) : entry;
+      },
+    });
+  }
+
+  function fieldsOf(value: unknown, path = ''): string[] {
+    if (Array.isArray(value)) {
+      return value.flatMap((entry) => fieldsOf(entry, path));
+    }
+
+    return typeof value === 'object' && value !== null
+      ? Object.entries(value).flatMap(([key, entry]) =>
+          entry === undefined ? [] : [`${path}.${key}`, ...fieldsOf(entry, `${path}.${key}`)],
+        )
+      : [];
+  }
+
+  it(
+    'todo campo de los datos se lee al dibujar alguna de las familias',
+    async () => {
+      const read = new Set<string>();
+      const families: readonly InvoicePdfData[] = Object.values(FAMILIES);
+
+      for (const data of families) {
+        await generateInvoicePdf(watch(data, read));
+      }
+
+      expect([...new Set(families.flatMap((data) => fieldsOf(data)))].filter((field) => !read.has(field))).toEqual([]);
     },
     PDF_TIMEOUT,
   );

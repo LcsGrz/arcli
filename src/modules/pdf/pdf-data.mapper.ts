@@ -45,11 +45,10 @@ function resolveIvaRateNumber(aliquotId: number): number | undefined {
   return label ? Number(label.replaceAll('%', '').replaceAll(',', '.')) : undefined;
 }
 
-// `@arcli/pdf` busca cada alicuota por este texto exacto ("10.5%", con punto).
+// `@arcli/pdf` reconoce cada alicuota por su `id`; la descripcion sale solo si no conoce el codigo.
 function buildIvaEntries(iva: readonly VoucherRequestIva[] | undefined): InvoicePdfIva[] {
   return (iva ?? []).map((entry) => ({
-    baseImponible: entry.BaseImp,
-    descripcion: `${resolveIvaRateNumber(entry.Id) ?? entry.Id}%`,
+    descripcion: resolveIvaRateLabel(entry.Id) ?? `código ${entry.Id}`,
     id: entry.Id,
     importe: entry.Importe,
   }));
@@ -167,11 +166,9 @@ export function mapBillingResultToPdfData(
     ...(isReceipt(voucherKind) ? { cbteDescripcion: 'RECIBO' } : {}),
     cbteDesde: number,
     cbteFecha: payload.CbteFch,
-    cbteHasta: number,
     cbteLetra: voucherKind.letter.toUpperCase(),
     cbteTipo: voucherKind.arcaType,
     cbtesAsociados: payload.CbtesAsoc?.map((voucher) => ({
-      cuit: voucher.Cuit,
       fecha: voucher.CbteFch,
       numero: voucher.Nro,
       puntoVenta: voucher.PtoVta,
@@ -186,7 +183,6 @@ export function mapBillingResultToPdfData(
     fechaServicioHasta: payload.FchServHasta,
     fechaVtoPago: payload.FchVtoPago,
     importeExento: payload.ImpOpEx || undefined,
-    importeIva: discriminatesIva(voucherKind.letter) ? payload.ImpIVA : 0,
     // El PDF muestra este importe como "Subtotal" en la B y como neto gravado en la A.
     importeNetoGravado: !discriminatesIva(voucherKind.letter)
       ? payload.ImpTotal
@@ -199,6 +195,10 @@ export function mapBillingResultToPdfData(
     iva: iva.length > 0 ? iva : undefined,
     ...currencyFields(payload.MonId),
     observaciones: buildPdfLegends(result),
+    periodoAsociado: payload.PeriodoAsoc && {
+      desde: payload.PeriodoAsoc.FchDesde,
+      hasta: payload.PeriodoAsoc.FchHasta,
+    },
     puntoVenta: payload.PtoVta,
     receptor: {
       // 0 no es una condicion: uno de antes de que ARCA la pidiera, que no la informo.
@@ -291,11 +291,9 @@ export function mapExportResultToPdfData(result: ExportExecutionResult, issuer: 
     cbteDesde: number,
     cbteFecha: payload.Fecha_cbte,
     cbteDescripcion: result.voucherKind.pdfTitle,
-    cbteHasta: number,
     cbteLetra: result.voucherKind.letter.toUpperCase(),
     cbteTipo: payload.Cbte_Tipo,
     cbtesAsociados: payload.Cmps_asoc?.Cmp_asoc.map((voucher) => ({
-      cuit: String(voucher.Cbte_cuit),
       fecha: display.associatedVoucher?.date,
       numero: voucher.Cbte_nro,
       puntoVenta: voucher.Cbte_punto_vta,
@@ -309,7 +307,6 @@ export function mapExportResultToPdfData(result: ExportExecutionResult, issuer: 
     emisor: issuer,
     fechaPago: payload.Fecha_pago,
     formaPago: payload.Forma_pago,
-    importeIva: 0,
     importeNetoGravado: payload.Imp_total,
     importeTotal: roundToCents(payload.Imp_total),
     incoterms: formatExportIncoterm(payload),

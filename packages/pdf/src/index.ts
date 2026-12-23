@@ -12,6 +12,7 @@ export type {
   InvoicePdfIva,
   InvoicePdfMissingCharacters,
   InvoicePdfOptions,
+  InvoicePdfPeriod,
   InvoicePdfReceiver,
   InvoicePdfTax,
 } from './types.js';

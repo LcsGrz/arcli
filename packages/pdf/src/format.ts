@@ -105,6 +105,11 @@ export function formatDate(date: string): string {
   return clean.length === 8 ? `${clean.slice(6, 8)}/${clean.slice(4, 6)}/${clean.slice(0, 4)}` : date;
 }
 
+/** "01/10/2026 al 31/10/2026". */
+export function formatPeriod(from: string, to: string): string {
+  return `${formatDate(from)} al ${formatDate(to)}`;
+}
+
 export function formatVoucherNumber(pointOfSale: number, number: number): string {
   return `${String(pointOfSale).padStart(5, '0')}-${String(number).padStart(8, '0')}`;
 }

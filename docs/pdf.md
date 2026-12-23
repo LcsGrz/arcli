@@ -222,7 +222,7 @@ El detalle del PDF tiene un renglón por alícuota de IVA con la descripción y 
 
 Los recibos usan el mismo diseño que la factura de su letra con el título `RECIBO A`, `RECIBO B` o `RECIBO C`, el código (`COD.4`, `COD.9` o `COD.15`) y el QR con ese tipo. El Recibo A discrimina el IVA como la Factura A y el B lo deja incluido como la Factura B. No es el formato de recibo del portal de ARCA.
 
-En moneda extranjera, los importes en dólares salen con `US$` y los demás con su código ISO (`EUR 1.500,00`), nunca con el código de ARCA. Las FCE imprimen además el CBU, el alias y la modalidad de transferencia; sus notas, si son de anulación.
+En moneda extranjera, los importes en dólares salen con `US$` y los demás con su código ISO (`EUR 1.500,00`), nunca con el código de ARCA. Las notas dicen qué ajustan: el comprobante asociado o, si las emitiste con `--periodo-desde` y `--periodo-hasta`, el período (`Período asociado: 01/10/2026 al 31/10/2026`). Las FCE imprimen además el CBU, el alias y la modalidad de transferencia; sus notas, si son de anulación.
 
 ### Factura de exportación (E)
 

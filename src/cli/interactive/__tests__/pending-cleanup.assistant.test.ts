@@ -98,8 +98,8 @@ const EMITTING = [
   ...FLOWS.map(([name, flow]) => {
     const steps = () => (flow.steps().at(-1)?.[0] === EMIT[0] ? flow.steps() : [...flow.steps(), EMIT]);
 
-    // Con el CUIT de un cliente nuevo, después de emitir ofrece guardarlo.
-    const after: Steps = flow.atajo === 'fcea' ? [[/Guardamos a CUIT/, 'No']] : [];
+    // Con un CBU escrito a mano, después de emitir ofrece guardarlo.
+    const after: Steps = flow.atajo === 'fcea' ? [[/Guardamos el CBU/, 'No']] : [];
 
     return { after, name, prepare: flow.prepare, steps };
   }),

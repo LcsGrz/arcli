@@ -134,9 +134,10 @@ describe('issuedPdf: lo que ARCA puede no informar', () => {
   it('un asociado sin CUIT es del mismo emisor, y sin asociados no hay lista', () => {
     const associated = { arcaType: 1, number: 7, pointOfSale: 3 };
 
-    expect(dataOf(issue({ voucher: { associatedVouchers: [associated] } })).cbtesAsociados).toEqual([
-      { cuit: '20111111112', fecha: undefined, numero: 7, puntoVenta: 3, tipo: 1 },
-    ]);
+    const issued = issue({ voucher: { associatedVouchers: [associated] } });
+
+    expect(issued.result.payload.CbtesAsoc).toMatchObject([{ Cuit: '20111111112', Nro: 7 }]);
+    expect(dataOf(issued).cbtesAsociados).toEqual([{ fecha: undefined, numero: 7, puntoVenta: 3, tipo: 1 }]);
     expect(dataOf(issue({ voucher: { associatedVouchers: [] } })).cbtesAsociados).toBeUndefined();
   });
 

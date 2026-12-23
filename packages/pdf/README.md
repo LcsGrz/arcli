@@ -14,7 +14,17 @@ import { generateInvoicePdf } from '@arcli/pdf';
 const pdf = await generateInvoicePdf(data, { copies: ['ORIGINAL', 'DUPLICADO'], footerText: 'Pie' });
 ```
 
-`data` es un `InvoicePdfData`: la forma de `@arcasdk/pdf` 0.2.x más lo que ese paquete no traía (tributos, FCE y moneda). Va en texto plano, sin escapar HTML.
+`data` es un `InvoicePdfData`: la forma de `@arcasdk/pdf` 0.2.x más lo que ese paquete no traía (tributos, FCE, moneda y período asociado) y sin lo que no se imprime (`importeIva`, `cbteHasta`, la base de cada alícuota y el CUIT de los comprobantes asociados). Va en texto plano, sin escapar HTML.
+
+## IVA, tributos y período asociado
+
+- **IVA:** la A imprime una línea por alícuota, que se reconoce por `iva[].id`, el código de ARCA (3 es 0 %, 4 es 10,5 %, 5 es 21 %, 6 es 27 %, 8 es 5 % y 9 es 2,5 %). Una con otro código sale igual, con su `descripcion` y su importe.
+- **Tributos:** un tributo que vino en los datos de una A, una B o una C sale siempre, aunque `texts.taxes.rows` no lo nombre. Sin `importeTributos`, el total es la suma de `tributos`. En la C el cuadro solo aparece si hay tributos, e `importeNetoGravado` es el subtotal sin ellos.
+- **Período asociado:** una nota que ajusta un período, y no un comprobante, lo lleva en `periodoAsociado` y sale como "Período asociado: 01/10/2026 al 31/10/2026":
+
+```js
+{ cbteTipo: 13, periodoAsociado: { desde: '20261001', hasta: '20261031' } }
+```
 
 ## Moneda
 
@@ -36,8 +46,6 @@ El paquete conoce solo las más usadas (euro, real, peso uruguayo, chileno y bol
 - cada cuerpo de letra va de 6 puntos a una vez y media el del tema por defecto;
 - el interlineado, los márgenes y los grosores tienen un rango;
 - `texts.conversion` tiene que incluir `{cotizacion}`.
-
-Un tributo que vino en los datos sale siempre, aunque `texts.taxes.rows` no lo nombre.
 
 ## Qué más hace
 

@@ -529,7 +529,12 @@ describe('monedas con un error que no se tolera', () => {
     ['desconocido (un 503)', new Error('Request failed with status code 503')],
   ])('uno %s corta al preguntar la moneda, sin llegar a la vista previa', async (_name, error) => {
     failures.set('getCurrencies', error);
-    script = createScript(GOODS);
+    script = createScript(
+      GOODS.slice(
+        0,
+        GOODS.findIndex(([question]) => question.test('Moneda del comprobante')),
+      ),
+    );
 
     await expect(
       runExportFlow(

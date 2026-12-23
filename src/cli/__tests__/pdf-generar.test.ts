@@ -331,6 +331,23 @@ describe.each(FAMILIES.map((family) => ({ ...family, name: family.name ?? family
   },
 );
 
+describe('pdf generar: la nota que ajusta un período', () => {
+  it.each([
+    ['nca', CLIENT],
+    ['ndb', CONSUMER],
+    ['ncc', CONSUMER],
+  ])('la %s lleva el período en el PDF: al emitir, desde lo guardado y desde ARCA', async (shortcut, client) => {
+    const period = ['--periodo-desde', '1/10/2026', '--periodo-hasta', '31/10/2026'];
+    const periodoAsociado = { desde: '20261001', hasta: '20261031' };
+
+    expect((await emit(shortcut, ['-m', '1210', ...client, ...period])).data).toMatchObject({ periodoAsociado });
+    expect((await regenerate(shortcut, '42')).data).toMatchObject({ periodoAsociado });
+
+    otherComputer();
+    expect((await regenerate(shortcut, '42')).data).toMatchObject({ periodoAsociado });
+  });
+});
+
 describe('pdf generar: lo que contesta', () => {
   it('con --json: qué comprobante es, de dónde salió, la ruta del archivo y sin avisos', async () => {
     await emit('fa', FA);
