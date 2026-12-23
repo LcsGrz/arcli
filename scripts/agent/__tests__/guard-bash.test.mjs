@@ -33,6 +33,8 @@ describe('guard-bash', () => {
       ['gh pr create --title x --body y', 'fix/algo'],
       ['gh pr create --base main --title x', 'fix/algo'],
       ['gh pr create --base fix/otro-pr --title x', 'fix/algo'],
+      ['gh pr create --base fix/2.10 --title x', 'fix/algo'],
+      ['gh pr create --base v2.10.0 --title x', 'fix/algo'],
       ['git push -u origin HEAD && gh pr create -B main', 'feat/x'],
     ])('bloquea %s desde %s', (command, branch) => {
       expect(decide(command, branch)?.decision).toBe('deny');
@@ -41,6 +43,7 @@ describe('guard-bash', () => {
     it.each([
       ['gh pr create --base dev --title x', 'fix/algo'],
       ['gh pr create --base=dev', 'fix/algo'],
+      ['gh pr create --base 2.10 --title x', 'fix/algo'],
       ['gh pr create --base main --title v2.6.0', 'release/v2.6.0'],
       ['gh pr create --base main --head hotfix/tls', 'dev'],
       ['gh pr create --base dev --head main --title "chore: main → dev"', 'dev'],

@@ -42,13 +42,15 @@ function prCreate(words, branch) {
   const base = flag(words, '--base', '-B');
   const head = flag(words, '--head', '-H') ?? branch;
   if (base === 'dev') return undefined;
+  // La versión que sigue, mientras `dev` espera que se publique la actual.
+  if (/^\d+\.\d+$/.test(base ?? '')) return undefined;
   if (base === 'main' && /^(?:release|hotfix)\//.test(head)) return undefined;
   const why =
     base === undefined
       ? 'Sin `--base`, el PR va a `main` (la rama default).'
       : base === 'main'
         ? `A \`main\` solo van releases (\`release/vX.Y.Z\`) y hotfixes (\`hotfix/…\`); la rama es \`${head || 'desconocida'}\`.`
-        : `La base es siempre \`dev\`, nunca la rama de otro PR (\`${base}\`).`;
+        : `La base es \`dev\` o la rama de una versión (\`2.10\`), nunca la rama de otro PR (\`${base}\`).`;
   return { decision: 'deny', reason: `${why} Usá \`gh pr create --base dev\`.` };
 }
 
