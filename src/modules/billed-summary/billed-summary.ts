@@ -1,11 +1,241 @@
+import Big from 'big.js';
+
+import { centsInPesos } from '../../lib/numbers/pesos';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import {
+  findMonotributoCategory,
+  MONOTRIBUTO_CATEGORY_LETTERS,
+  type MonotributoCategoryLetter,
+} from '../monotributo/monotributo';
 import type { Taxpayer } from '../padron/padron';
+import { signedCents } from '../period-vouchers/period-vouchers';
+import { toCents } from '../vouchers/voucher-record.values';
+import type { LastNumber, StoredVoucherRecord, VoucherPeriod } from '../vouchers/voucher-record-store';
+import { consultCommand, type VoucherDateRange } from '../vouchers/voucher-series';
 
-import type { BilledSummary, BilledSummaryInput, MonotributoStatus } from './billed-summary.types';
+import { askLastNumbers, IMPORT_COMMAND, numberingGaps } from './billed-summary.numbering';
+import { isRecategorizationMonth, lastTwelveMonths, summaryPeriod } from './billed-summary.period';
+import type {
+  BilledSummary,
+  BilledSummaryInput,
+  ExclusionRisk,
+  MonotributoStatus,
+  SummaryGap,
+  SummaryLimit,
+} from './billed-summary.types';
 
-export const buildBilledSummary = async (_input: BilledSummaryInput): Promise<BilledSummary> => {
-  throw new Error('Sin implementar.');
-};
+/*
+ * El caso de uso de `arcli resumen`: cuánto se facturó en los 12 meses que ARCA mira en la recategorización y, solo si se
+ * comprobó que no falta ningún comprobante, cuánto queda del tope. Lee la base, no escribe y no emite. Ante la duda no
+ * hay tope: un número incompleto puede hacer que alguien se pase creyendo que tiene lugar.
+ */
 
-export const monotributoStatusOf = (_taxpayer: Taxpayer | null): MonotributoStatus => {
-  throw new Error('Sin implementar.');
-};
+/** Desde qué parte del tope de la categoría más alta se avisa de la exclusión, en décimos. */
+const EXCLUSION_WARNING_TENTHS = 9;
+
+/** La categoría más alta: pasar su tope en 12 meses corridos excluye del monotributo. */
+const TOP_CATEGORY = MONOTRIBUTO_CATEGORY_LETTERS.at(-1) as MonotributoCategoryLetter;
+
+export async function buildBilledSummary(input: BilledSummaryInput): Promise<BilledSummary> {
+  const { anterior, arca, commandEnvironment, environment, loadTable, now, store } = input;
+  const isTesting = environment === 'testing';
+  const periodo = summaryPeriod(now, anterior);
+  // Hasta el cierre y no hasta hoy: uno ya emitido con fecha de la semana que viene también gasta tope.
+  const wholePeriod = { desde: periodo.desde, hasta: periodo.cierre };
+  const window = lastTwelveMonths(now);
+  // La base antes que ARCA: si en el medio se emite otro, ARCA dice un número más y queda incompleto.
+  const saved = await store.readPeriod(wholePeriod.desde, wholePeriod.hasta);
+  const savedInWindow = await store.readPeriod(window.desde, window.hasta);
+  const [asked, status] = isTesting
+    ? [{ gaps: [], lastNumbers: saved.lastNumbers }, undefined]
+    : await Promise.all([askLastNumbers(arca, saved, now), input.status()]);
+  const main = await measure(store, saved, wholePeriod, asked.lastNumbers, now);
+  const suffix = commandEnvironment === undefined ? '' : ` --${commandEnvironment}`;
+  const faltantes = [
+    ...(isTesting
+      ? [{ comando: `arcli resumen${anterior ? ' --anterior' : ''} --produccion`, motivo: 'testing' } as const]
+      : []),
+    ...[...asked.gaps, ...main.gaps, ...confirmationGap(input)].map((gap) => ({
+      ...gap,
+      comando: `${gap.comando}${suffix}`,
+    })),
+  ];
+  const completo = faltantes.length === 0;
+  const counted = main.vouchers.filter(({ fecha }) => fecha <= periodo.hasta);
+  const later = main.vouchers.filter(({ fecha }) => fecha > periodo.hasta);
+  const summary = {
+    anterior,
+    cantidad: counted.length,
+    ...(!anterior && isRecategorizationMonth(now) ? { cerrado: closedPeriod(now, suffix) } : {}),
+    completo,
+    environment,
+    faltantes,
+    periodo,
+    posteriores: { cantidad: later.length, totalCentavos: sumCents(later) },
+    ...(status ? { status } : {}),
+    tableNotices: [],
+    totalCentavos: sumCents(counted),
+  };
+
+  if (!completo || status?.kind !== 'monotributista') {
+    return summary;
+  }
+
+  const { notices, table } = await loadTable();
+  const limitCents = (letter: MonotributoCategoryLetter) =>
+    toCents(findMonotributoCategory(table, letter)?.grossIncomeLimit ?? 0);
+  const limite = limitFor(
+    status.letter,
+    input.configuredLimit === undefined ? undefined : toCents(input.configuredLimit),
+    limitCents(status.letter),
+    sumCents(main.vouchers),
+  );
+  const recent = await measure(store, savedInWindow, window, asked.lastNumbers, now);
+  const exclusion =
+    recent.gaps.length > 0 ? undefined : exclusionRisk(recent.vouchers, window, limitCents(TOP_CATEGORY));
+
+  return {
+    ...summary,
+    ...(startsWithin(status.desde, periodo) ? { categoriaDesde: status.desde } : {}),
+    ...(exclusion ? { exclusion } : {}),
+    limite,
+    tableNotices: notices,
+  };
+}
+
+function closedPeriod(now: Date, suffix: string): NonNullable<BilledSummary['cerrado']> {
+  const { desde, hasta } = summaryPeriod(now, true);
+
+  return { comando: `arcli resumen --anterior${suffix}`, desde, hasta };
+}
+
+/** Lo que dice el padrón, en lo que le importa al resumen. Con lo que no alcanza para saberlo, no se adivina. */
+export function monotributoStatusOf(taxpayer: Taxpayer | null): MonotributoStatus {
+  const condition = taxpayer?.ivaCondition;
+
+  if (condition === 'responsable-inscripto' || condition === 'sujeto-exento') {
+    return { condicion: condition, kind: 'no-monotributista' };
+  }
+
+  return condition === 'responsable-monotributo' && taxpayer?.monotributoCategoryLetter
+    ? {
+        ...(taxpayer.monotributoCategorySince ? { desde: taxpayer.monotributoCategorySince } : {}),
+        kind: 'monotributista',
+        letter: taxpayer.monotributoCategoryLetter,
+      }
+    : { kind: 'desconocida' };
+}
+
+/** Un comprobante del período en pesos, con el signo con que suma. */
+interface MeasuredVoucher {
+  readonly cents: number;
+  readonly fecha: string;
+}
+
+const sumCents = (vouchers: readonly MeasuredVoucher[]): number => vouchers.reduce((sum, { cents }) => sum + cents, 0);
+
+/** Los de un período en pesos y lo que les falta: números, cotizaciones o totales. */
+async function measure(
+  store: BilledSummaryInput['store'],
+  saved: VoucherPeriod,
+  periodo: VoucherDateRange,
+  lastNumbers: readonly LastNumber[],
+  now: Date,
+): Promise<{ readonly gaps: readonly SummaryGap[]; readonly vouchers: readonly MeasuredVoucher[] }> {
+  const measured = saved.records.map((record) => ({ fecha: record.fecha, ...measureRecord(record) }));
+
+  return {
+    gaps: [
+      ...(await numberingGaps(store, saved, periodo, lastNumbers, now)),
+      ...measured.flatMap(({ gap }) => (gap ? [gap] : [])),
+    ],
+    vouchers: measured.flatMap(({ cents, fecha }) => (cents === undefined ? [] : [{ cents, fecha }])),
+  };
+}
+
+/** El total en pesos con la cotización del comprobante. Sin la moneda, la cotización o el total no se inventa. */
+function measureRecord({ cotizacion, moneda, numero, puntoVenta, tipo, totalCentavos }: StoredVoucherRecord): {
+  readonly cents?: number;
+  readonly gap?: SummaryGap;
+} {
+  const gap = (motivo: 'sin-cotizacion' | 'sin-total') => ({
+    gap: {
+      comando: `${consultCommand(tipo, numero, puntoVenta)} --arca`,
+      desde: numero,
+      hasta: numero,
+      motivo,
+      puntoVenta,
+      tipo,
+    },
+  });
+
+  // Un total que ARCA no informó se guarda en 0.
+  if (totalCentavos === 0) {
+    return gap('sin-total');
+  }
+
+  if (moneda === ARCA_LOCAL_CURRENCY_CODE) {
+    return { cents: signedCents(tipo, totalCentavos) };
+  }
+
+  return moneda === undefined || !(Number(cotizacion) > 0)
+    ? gap('sin-cotizacion')
+    : { cents: signedCents(tipo, centsInPesos(totalCentavos, cotizacion as string)) };
+}
+
+/** ARCA no lista los puntos de venta de la web: que no falte nada de ahí lo tiene que decir la persona. */
+function confirmationGap({ anterior, confirmation, environment }: BilledSummaryInput): SummaryGap[] {
+  if (environment === 'testing' || confirmation === 'todo-importado') {
+    return [];
+  }
+
+  return [
+    {
+      comando:
+        confirmation === 'falta-importar'
+          ? IMPORT_COMMAND
+          : `arcli resumen${anterior ? ' --anterior' : ''} --todo-importado`,
+      motivo: 'sin-confirmar',
+    },
+  ];
+}
+
+function limitFor(
+  categoria: MonotributoCategoryLetter,
+  configuredCents: number | undefined,
+  categoryCents: number,
+  usedCents: number,
+): SummaryLimit {
+  const topeCentavos = configuredCents ?? categoryCents;
+
+  return {
+    categoria,
+    origen: configuredCents === undefined ? 'categoria' : 'config',
+    // Para abajo: 100 solo si se llegó al tope.
+    porcentaje: new Big(usedCents).times(100).div(topeCentavos).round(2, Big.roundDown).toNumber(),
+    restoCentavos: topeCentavos - usedCents,
+    topeCentavos,
+  };
+}
+
+function exclusionRisk(
+  vouchers: readonly MeasuredVoucher[],
+  window: VoucherDateRange,
+  topeCentavos: number,
+): ExclusionRisk | undefined {
+  const totalCentavos = sumCents(vouchers);
+
+  return totalCentavos * 10 >= topeCentavos * EXCLUSION_WARNING_TENTHS
+    ? { ...window, cantidad: vouchers.length, categoria: TOP_CATEGORY, topeCentavos, totalCentavos }
+    : undefined;
+}
+
+/** Si el mes (`yyyymm`) cae en los 12 meses. */
+function startsWithin(
+  month: string | undefined,
+  { cierre, desde }: { readonly cierre: string; readonly desde: string },
+) {
+  const monthOf = (iso: string) => iso.slice(0, 7).replace('-', '');
+
+  return month !== undefined && month >= monthOf(desde) && month <= monthOf(cierre);
+}

@@ -1,6 +1,10 @@
 import type { ArcliConfig, ArcliEnvironment } from '../modules/config/config.schemas';
 import type { MonotributoReport } from '../modules/monotributo/monotributo.presenter';
-import { loadMonotributoTable, resolveOwnCategory } from '../modules/monotributo/monotributo.service';
+import {
+  type LoadedMonotributoTable,
+  loadMonotributoTable,
+  resolveOwnCategory,
+} from '../modules/monotributo/monotributo.service';
 import { fetchMonotributoPage } from '../modules/monotributo/monotributo.source';
 import { MemoryMonotributoStore, type MonotributoStore } from '../modules/monotributo/monotributo.store';
 import type { ArcaClient } from '../services/arca/arca-client.factory';
@@ -33,6 +37,17 @@ function openStore(): MonotributoStore {
   } catch {
     return new MemoryMonotributoStore();
   }
+}
+
+/** Solo la tabla, sin spinner propio: la usa `arcli resumen`, que ya muestra uno. */
+export function loadCategoriesTable(now: Date): Promise<LoadedMonotributoTable> {
+  return loadMonotributoTable({
+    fetchPage: () => fetchMonotributoPage(),
+    now,
+    refresh: false,
+    store: openStore(),
+    version: CLI_VERSION,
+  });
 }
 
 /**

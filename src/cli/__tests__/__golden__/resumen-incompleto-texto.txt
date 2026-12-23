@@ -1,0 +1,33 @@
+$ arcli resumen --produccion
+exit: 0
+--- stdout ---
+
++---------------------------------- RESUMEN -----------------------------------+
+|                                                                              |
+|  Período        01/01/2026 a 18/11/2026 - producción                         |
+|  Cantidad       3 comprobantes                                               |
+|  Total parcial  $ 1.749.999,50                                               |
+|                                                                              |
++------------------------------------------------------------------------------+
+
+                Las notas de crédito restan. Lo que está en otra
+                  moneda se suma en pesos, con su cotización.
+
++----------------------------------- AVISOS -----------------------------------+
+|                                                                              |
+|  Función experimental. Este número sale de los comprobantes guardados en     |
+|  esta computadora. Antes de tomar una decisión, comparalo con el del Portal  |
+|  Monotributo de ARCA.                                                        |
+|                                                                              |
+|  El total es parcial: no está comprobado que estén todos los comprobantes,   |
+|  así que no se calcula cuánto te queda del tope.                             |
+|  - factura C 3 del pv 3: `arcli ultimos fc --pv 3 --cantidad 2               |
+|    --produccion`                                                             |
+|  - No está confirmado que no falte nada hecho en la web de ARCA o con otro   |
+|    programa. Si ya importaste todo: `arcli resumen --todo-importado          |
+|    --produccion`                                                             |
+|                                                                              |
++------------------------------------------------------------------------------+
+
+
+--- stderr ---

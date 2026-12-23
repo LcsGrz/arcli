@@ -8,9 +8,8 @@ const noon = (day: string) => new Date(`${day}T15:00:00Z`);
 
 afterEach(() => vi.unstubAllEnvs());
 
-// Tests primero: pasan a `it` con la implementación.
 describe('summaryPeriod', () => {
-  it.fails.each([
+  it.each([
     ['2026-01-01', { cierre: '2026-06-30', desde: '2025-07-01', hasta: '2026-01-01' }],
     ['2026-06-30', { cierre: '2026-06-30', desde: '2025-07-01', hasta: '2026-06-30' }],
     ['2026-07-01', { cierre: '2026-12-31', desde: '2026-01-01', hasta: '2026-07-01' }],
@@ -19,7 +18,7 @@ describe('summaryPeriod', () => {
     expect(summaryPeriod(noon(day), false)).toEqual(expected);
   });
 
-  it.fails.each([
+  it.each([
     ['2026-01-01', '2025-01-01', '2025-12-31'],
     ['2026-06-30', '2025-01-01', '2025-12-31'],
     ['2026-07-01', '2025-07-01', '2026-06-30'],
@@ -28,7 +27,7 @@ describe('summaryPeriod', () => {
     expect(summaryPeriod(noon(day), true)).toEqual({ cierre, desde, hasta: cierre });
   });
 
-  it.fails.each(['UTC', 'Asia/Tokyo'])('"hoy" es el de la Argentina con el equipo en %s', (zone) => {
+  it.each(['UTC', 'Asia/Tokyo'])('"hoy" es el de la Argentina con el equipo en %s', (zone) => {
     vi.stubEnv('TZ', zone);
 
     // Las 23:30 del 31/12 en Buenos Aires: afuera ya es 1/1.
@@ -40,7 +39,7 @@ describe('summaryPeriod', () => {
   });
 });
 
-it.fails.each([
+it.each([
   ['2026-12-23', '2025-12-24'],
   ['2026-12-31', '2026-01-01'],
   ['2028-02-29', '2027-03-01'],
@@ -48,7 +47,7 @@ it.fails.each([
   expect(lastTwelveMonths(noon(day))).toEqual({ desde, hasta: day });
 });
 
-it.fails('los meses del trámite son enero, febrero, julio y agosto', () => {
+it('los meses del trámite son enero, febrero, julio y agosto', () => {
   const months = Array.from({ length: 12 }, (_, index) => index + 1);
 
   expect(months.filter((month) => isRecategorizationMonth(noon(`2026-${String(month).padStart(2, '0')}-15`)))).toEqual([

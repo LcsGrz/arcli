@@ -44,56 +44,52 @@ function expectNoLimit(summary: BilledSummary, motivos: readonly string[]): void
   expect(json.avisos.join(' ')).toContain('parcial');
 }
 
-// Tests primero: pasan a `it` con la implementación.
 describe('con todo comprobado', () => {
-  it.fails(
-    'suma en centavos enteros, con la nota de crédito restando y la E en pesos, y mide contra la D',
-    async () => {
-      const summary = await summaryOf(COMPLETE);
-      const tope = limitOf('D');
+  it('suma en centavos enteros, con la nota de crédito restando y la E en pesos, y mide contra la D', async () => {
+    const summary = await summaryOf(COMPLETE);
+    const tope = limitOf('D');
 
-      expect(summary).toMatchObject({
-        cantidad: 4,
-        completo: true,
-        faltantes: [],
-        limite: {
-          categoria: 'D',
-          origen: 'categoria',
-          porcentaje: Math.floor((TOTAL_CENTS * 10_000) / tope) / 100,
-          restoCentavos: tope - TOTAL_CENTS,
-          topeCentavos: tope,
-        },
-        totalCentavos: TOTAL_CENTS,
-      });
-      expect(jsonOf(summary)).toMatchObject({
-        resto: (tope - TOTAL_CENTS) / 100,
-        sinTope: null,
-        total: TOTAL_CENTS / 100,
-      });
-    },
-  );
+    expect(summary).toMatchObject({
+      cantidad: 4,
+      completo: true,
+      faltantes: [],
+      limite: {
+        categoria: 'D',
+        origen: 'categoria',
+        porcentaje: Math.floor((TOTAL_CENTS * 10_000) / tope) / 100,
+        restoCentavos: tope - TOTAL_CENTS,
+        topeCentavos: tope,
+      },
+      totalCentavos: TOTAL_CENTS,
+    });
+    expect(jsonOf(summary)).toMatchObject({
+      resto: (tope - TOTAL_CENTS) / 100,
+      sinTope: null,
+      total: TOTAL_CENTS / 100,
+    });
+  });
 
-  it.fails('con `monotributo.tope`, ese tope, y lo dice', async () => {
+  it('con `monotributo.tope`, ese tope, y lo dice', async () => {
     const summary = await summaryOf(COMPLETE, { configuredLimit: 5_000_000 });
 
     expect(summary.limite).toMatchObject({ origen: 'config', topeCentavos: 500_000_000 });
     expect(jsonOf(summary).avisos.join(' ')).toContain('monotributo.tope');
   });
 
-  it.fails('pasado del tope, el resto es negativo', async () => {
+  it('pasado del tope, el resto es negativo', async () => {
     const summary = await summaryOf([voucherC(1, '2026-08-01', { totalCentavos: limitOf('D') + 150 })]);
 
     expect(summary.limite).toMatchObject({ porcentaje: 100, restoCentavos: -150 });
     expect(jsonOf(summary).resto).toBe(-1.5);
   });
 
-  it.fails('un centavo antes del tope no llega a 100 %', async () => {
+  it('un centavo antes del tope no llega a 100 %', async () => {
     const summary = await summaryOf([voucherC(1, '2026-08-01', { totalCentavos: limitOf('D') - 1 })]);
 
     expect(summary.limite).toMatchObject({ porcentaje: 99.99, restoCentavos: 1 });
   });
 
-  it.fails('sin comprobantes: cero, con el tope entero', async () => {
+  it('sin comprobantes: cero, con el tope entero', async () => {
     const summary = await summaryOf([]);
 
     expect(summary).toMatchObject({ cantidad: 0, completo: true, totalCentavos: 0 });
@@ -101,7 +97,7 @@ describe('con todo comprobado', () => {
     expect(jsonOf(summary).avisos[0]).toBe(EXPERIMENTAL_NOTICE);
   });
 
-  it.fails('uno con fecha posterior a hoy no está en el total, pero gasta tope', async () => {
+  it('uno con fecha posterior a hoy no está en el total, pero gasta tope', async () => {
     const summary = await summaryOf([voucherC(1, '2026-12-01'), voucherC(2, '2026-12-28')]);
 
     expect(summary).toMatchObject({
@@ -112,7 +108,7 @@ describe('con todo comprobado', () => {
     expect(summary.limite?.restoCentavos).toBe(limitOf('D') - 20_000_000);
   });
 
-  it.fails('solo lee la base', async () => {
+  it('solo lee la base', async () => {
     const store = memoryVoucherRecordStore(COMPLETE);
 
     await summaryOf(COMPLETE, { store });
@@ -195,21 +191,21 @@ describe('sin comprobar que están todos no hay tope', () => {
     ['testing', COMPLETE, { environment: 'testing' }, ['testing'], { comando: 'arcli resumen --produccion' }],
   ];
 
-  it.fails.each(cases)('%s', async (_name, records, changes, motivos, gap) => {
+  it.each(cases)('%s', async (_name, records, changes, motivos, gap) => {
     const summary = await summaryOf(records, changes);
 
     expectNoLimit(summary, motivos);
     expect(jsonOf(summary).faltantes[0]).toMatchObject(gap);
   });
 
-  it.fails('el borde de la E: con la anterior lejos del período alcanza; sin ella, la pide', async () => {
+  it('el borde de la E: con la anterior lejos del período alcanza; sin ella, la pide', async () => {
     const both = [voucherE(4, '2025-11-01'), voucherE(5, '2026-03-01')];
 
     expect((await summaryOf(both)).completo).toBe(true);
     expectNoLimit(await summaryOf(both.slice(1)), ['numeracion']);
   });
 
-  it.fails('sin conexión, pregunta poco y lo dice una vez', async () => {
+  it('sin conexión, pregunta poco y lo dice una vez', async () => {
     let asked = 0;
     const summary = await summaryOf(COMPLETE, {
       arca: {
@@ -226,7 +222,7 @@ describe('sin comprobar que están todos no hay tope', () => {
     expectNoLimit(summary, ['consulta-fallida', 'consulta-fallida']);
   });
 
-  it.fails('los comandos llevan el entorno cuando no es el de la config', async () => {
+  it('los comandos llevan el entorno cuando no es el de la config', async () => {
     const summary = await summaryOf([voucherC(2, '2026-02-01')], {
       commandEnvironment: 'produccion',
       confirmation: 'sin-preguntar',
@@ -238,7 +234,7 @@ describe('sin comprobar que están todos no hay tope', () => {
     ]);
   });
 
-  it.fails('propiedad: si falta cualquiera de los del período, nunca hay tope', async () => {
+  it('propiedad: si falta cualquiera de los del período, nunca hay tope', async () => {
     const issued = fc
       .record({
         c: fc.integer({ max: 12, min: 1 }),
@@ -296,7 +292,7 @@ describe('lo hecho en la web de ARCA, importado', () => {
     puntoVenta: 2,
   }));
 
-  it.fails.each([false, true])(
+  it.each([false, true])(
     'si el web service no lo conoce y la persona lo confirma, está completo (anterior: %s)',
     async (anterior) => {
       const summary = await summaryOf(web, { anterior, arca: arcaWith([]) });
@@ -305,14 +301,14 @@ describe('lo hecho en la web de ARCA, importado', () => {
     },
   );
 
-  it.fails('un hueco se trae importando', async () => {
+  it('un hueco se trae importando', async () => {
     const summary = await summaryOf(web.slice(1), { arca: arcaWith([]) });
 
     expectNoLimit(summary, ['numeracion']);
     expect(summary.faltantes[0]?.comando).toBe('arcli comprobantes importar emitidos.csv');
   });
 
-  it.fails('si ARCA contesta con un error, no está completo', async () => {
+  it('si ARCA contesta con un error, no está completo', async () => {
     const summary = await summaryOf(web, {
       arca: {
         lastNumber: async ({ puntoVenta }) => {
@@ -346,7 +342,7 @@ describe('el padrón', () => {
     taxes: [],
   } as const;
 
-  it.fails('se lee sin adivinar', () => {
+  it('se lee sin adivinar', () => {
     expect(monotributoStatusOf(taxpayer)).toEqual({ desde: '202602', kind: 'monotributista', letter: 'D' });
     expect(monotributoStatusOf({ ...taxpayer, ivaCondition: 'sujeto-exento' })).toEqual({
       condicion: 'sujeto-exento',
@@ -357,7 +353,7 @@ describe('el padrón', () => {
     expect(monotributoStatusOf(null)).toEqual({ kind: 'desconocida' });
   });
 
-  it.fails.each([
+  it.each([
     ['responsable-inscripto', 'responsable inscripto'],
     ['sujeto-exento', 'exento'],
   ] as const)('%s: el total, sin tope', async (condicion, name) => {
@@ -367,7 +363,7 @@ describe('el padrón', () => {
     expect(json.avisos.join(' ')).toContain(`figurás como ${name}`);
   });
 
-  it.fails('si falla, el total sin tope y el motivo, aunque haya `monotributo.tope`', async () => {
+  it('si falla, el total sin tope y el motivo, aunque haya `monotributo.tope`', async () => {
     const json = jsonOf(
       await summaryOf(COMPLETE, {
         configuredLimit: 1000,
@@ -379,7 +375,7 @@ describe('el padrón', () => {
     expect(json.avisos.join(' ')).toContain('sin conexión');
   });
 
-  it.fails.each([
+  it.each([
     ['202508', false],
     ['202601', true],
     ['202612', true],
@@ -397,7 +393,7 @@ describe('la exclusión, con los últimos 12 meses corridos', () => {
   /** Del 28/12/2025: adentro de los 12 meses corridos y afuera del período. */
   const big = (totalCentavos: number) => voucherC(1, '2025-12-28', { totalCentavos });
 
-  it.fails('avisa desde el 90 % del tope de la K', async () => {
+  it('avisa desde el 90 % del tope de la K', async () => {
     const at = async (cents: number) =>
       (await summaryOf([big(cents - 10_000_000), voucherC(2, '2026-05-01')])).exclusion;
 
@@ -411,7 +407,7 @@ describe('la exclusión, con los últimos 12 meses corridos', () => {
     });
   });
 
-  it.fails('si falta algo de esos 12 meses, no dice nada de ellos', async () => {
+  it('si falta algo de esos 12 meses, no dice nada de ellos', async () => {
     const summary = await summaryOf([voucherC(5, '2025-12-28', { totalCentavos: nearK }), voucherC(6, '2026-05-01')]);
 
     expect(summary.completo).toBe(true);
@@ -419,7 +415,7 @@ describe('la exclusión, con los últimos 12 meses corridos', () => {
   });
 });
 
-it.fails.each([
+it.each([
   ['2026-12-23', undefined],
   ['2027-01-10', { comando: 'arcli resumen --anterior', desde: '2026-01-01', hasta: '2026-12-31' }],
   ['2026-08-10', { comando: 'arcli resumen --anterior', desde: '2025-07-01', hasta: '2026-06-30' }],
@@ -430,7 +426,7 @@ it.fails.each([
   expect((await summaryOf([], { anterior: true, now })).cerrado).toBeUndefined();
 });
 
-it.fails('--anterior: a los pocos días del cierre, ARCA confirma el final', async () => {
+it('--anterior: a los pocos días del cierre, ARCA confirma el final', async () => {
   const records = [voucherC(1, '2026-03-01'), voucherC(2, '2026-12-30')];
   const now = new Date('2027-01-03T15:00:00Z');
 
@@ -445,7 +441,7 @@ it.fails('--anterior: a los pocos días del cierre, ARCA confirma el final', asy
   );
 });
 
-it.fails('en testing no consulta ARCA ni el padrón', async () => {
+it('en testing no consulta ARCA ni el padrón', async () => {
   const fail = async (): Promise<never> => {
     throw new Error('No tenía que consultar.');
   };

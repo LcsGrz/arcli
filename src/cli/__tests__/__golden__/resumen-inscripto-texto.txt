@@ -1,0 +1,28 @@
+$ arcli resumen --produccion --todo-importado
+exit: 0
+--- stdout ---
+
++---------------------------------- RESUMEN -----------------------------------+
+|                                                                              |
+|  Período   01/01/2026 a 18/11/2026 - producción                              |
+|  Cantidad  3 comprobantes                                                    |
+|  Total     $ 1.749.999,50                                                    |
+|                                                                              |
++------------------------------------------------------------------------------+
+
+                Las notas de crédito restan. Lo que está en otra
+                  moneda se suma en pesos, con su cotización.
+
++----------------------------------- AVISOS -----------------------------------+
+|                                                                              |
+|  Función experimental. Este número sale de los comprobantes guardados en     |
+|  esta computadora. Antes de tomar una decisión, comparalo con el del Portal  |
+|  Monotributo de ARCA.                                                        |
+|                                                                              |
+|  En el padrón de ARCA figurás como responsable inscripto, no como            |
+|  monotributista: no hay un tope para mostrar.                                |
+|                                                                              |
++------------------------------------------------------------------------------+
+
+
+--- stderr ---

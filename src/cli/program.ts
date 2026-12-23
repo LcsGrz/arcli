@@ -22,6 +22,7 @@ import { registerPdfCommand } from './commands/pdf.command';
 import { registerPendingsCommand } from './commands/pending.command';
 import { registerPeriodVouchersCommand } from './commands/period-vouchers.command';
 import { registerStorybookCommand } from './commands/storybook.command';
+import { registerSummaryCommand } from './commands/summary.command';
 import { registerVatBookCommand } from './commands/vat-book.command';
 import { registerVoucherCheckCommand } from './commands/voucher-check.command';
 import { registerVoucherQueryCommands } from './commands/vouchers.command';
@@ -73,6 +74,7 @@ export function createProgram(): Command {
   registerParametersCommands(program);
   registerVoucherQueryCommands(program);
   registerPeriodVouchersCommand(program);
+  registerSummaryCommand(program);
   registerVatBookCommand(program);
   registerVoucherCheckCommand(program);
   registerStorybookCommand(program);

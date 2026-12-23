@@ -89,9 +89,8 @@ beforeEach(() => {
   arcaSays({ 11: 2, 13: 1 });
 });
 
-// Tests primero: pasan a `it` con la implementación.
 describe('completo', () => {
-  it.fails('el --json', async () => {
+  it('el --json', async () => {
     await saveAll();
 
     expect(jsonOf(await resumen('--todo-importado', '--json'))).toEqual({
@@ -114,7 +113,7 @@ describe('completo', () => {
     });
   });
 
-  it.fails('el texto, y la base queda igual', async () => {
+  it('el texto, y la base queda igual', async () => {
     await saveAll();
     writeConfig({ monotributo: { tope: 2_000_000 } });
 
@@ -130,7 +129,7 @@ describe('completo', () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
-  it.fails('pasado del tope', async () => {
+  it('pasado del tope', async () => {
     await saveAll();
     writeConfig({ monotributo: { tope: 1_000_000 } });
 
@@ -146,7 +145,7 @@ function expectNoLimitInText(result: Run): void {
 }
 
 describe('incompleto', () => {
-  it.fails('ARCA tiene una más: el total es parcial y dice cuál falta, con su comando', async () => {
+  it('ARCA tiene una más: el total es parcial y dice cuál falta, con su comando', async () => {
     await saveAll();
     arcaSays({ 11: 3, 13: 1 });
 
@@ -165,7 +164,7 @@ describe('incompleto', () => {
     });
   });
 
-  it.fails.each([
+  it.each([
     ['sin terminal', []],
     ['con --json', ['--json']],
   ])('%s y sin --todo-importado, no pregunta y no lo da por completo', async (_name, args) => {
@@ -183,7 +182,7 @@ describe('incompleto', () => {
     expect(result.stdout).not.toContain('Te quedan');
   });
 
-  it.fails('en testing, nunca, y no consulta ARCA', async () => {
+  it('en testing, nunca, y no consulta ARCA', async () => {
     const result = await run('resumen', '--todo-importado', '--testing');
 
     expectNoLimitInText(result);
@@ -193,7 +192,7 @@ describe('incompleto', () => {
 });
 
 describe('en una terminal pregunta por lo hecho en otro lado', () => {
-  it.fails.each([
+  it.each([
     ['todo con ARCLI', [false], true],
     ['por fuera, ya importado', [true, true], true],
     ['por fuera, sin importar', [true, false], false],
@@ -214,7 +213,7 @@ describe('en una terminal pregunta por lo hecho en otro lado', () => {
     }
   });
 
-  it.fails('Ctrl+C no muestra nada', async () => {
+  it('Ctrl+C no muestra nada', async () => {
     answers();
     vi.mocked(confirm).mockRejectedValueOnce(CTRL_C);
 
@@ -223,7 +222,7 @@ describe('en una terminal pregunta por lo hecho en otro lado', () => {
 });
 
 describe('sin tope', () => {
-  it.fails('un inscripto: el total y el motivo', async () => {
+  it('un inscripto: el total y el motivo', async () => {
     await saveAll();
     arcaSays({ 11: 2, 13: 1 }, INSCRIPTO);
 
@@ -234,7 +233,7 @@ describe('sin tope', () => {
     expect(seen(result)).toContain('figurás como responsable inscripto');
   });
 
-  it.fails('si el padrón falla: el total y el motivo', async () => {
+  it('si el padrón falla: el total y el motivo', async () => {
     await saveAll();
     arcaSays({ 11: 2, 13: 1 }, null);
 
@@ -264,7 +263,7 @@ async function parses(command: string): Promise<boolean> {
   return ran;
 }
 
-it.fails('los comandos sugeridos existen y se pueden correr tal cual', async () => {
+it('los comandos sugeridos existen y se pueden correr tal cual', async () => {
   const down = async (): Promise<never> => {
     throw new Error('ARCA contestó un error.');
   };
@@ -327,21 +326,21 @@ describe('salida dorada', () => {
 
   beforeEach(saveAll);
 
-  it.fails('resumen: el --json', () => golden('resumen', '--todo-importado', '--json'));
+  it('resumen: el --json', () => golden('resumen', '--todo-importado', '--json'));
 
-  it.fails('resumen-texto', () => golden('resumen-texto', '--todo-importado'));
+  it('resumen-texto', () => golden('resumen-texto', '--todo-importado'));
 
-  it.fails('resumen-incompleto-texto: falta una factura y nadie confirmó lo de la web', async () => {
+  it('resumen-incompleto-texto: falta una factura y nadie confirmó lo de la web', async () => {
     arcaSays({ 11: 3, 13: 1 });
     await golden('resumen-incompleto-texto');
   });
 
-  it.fails('resumen-incompleto: el --json', async () => {
+  it('resumen-incompleto: el --json', async () => {
     arcaSays({ 11: 3, 13: 1 });
     await golden('resumen-incompleto', '--json');
   });
 
-  it.fails('resumen-inscripto-texto', async () => {
+  it('resumen-inscripto-texto', async () => {
     arcaSays({ 11: 2, 13: 1 }, INSCRIPTO);
     await golden('resumen-inscripto-texto', '--todo-importado');
   });

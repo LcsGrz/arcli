@@ -1,0 +1,35 @@
+$ arcli resumen --produccion --todo-importado --json
+exit: 0
+--- stdout ---
+
+{
+  "anterior": false,
+  "avisos": [
+    "Función experimental. Este número sale de los comprobantes guardados en esta computadora. Antes de tomar una decisión, comparalo con el del Portal Monotributo de ARCA.",
+    "La categoría también mira la superficie, la luz y el alquiler, no solo lo facturado."
+  ],
+  "cantidad": 3,
+  "categoria": "D",
+  "completo": true,
+  "cuit": 20111111112,
+  "entorno": "produccion",
+  "faltantes": [],
+  "periodo": {
+    "cierre": "2026-12-31",
+    "desde": "2026-01-01",
+    "hasta": "2026-11-18"
+  },
+  "porcentaje": 5.71,
+  "posteriores": {
+    "cantidad": 0,
+    "total": 0
+  },
+  "resto": 28878651.93,
+  "sinTope": null,
+  "tope": 30628651.43,
+  "topeOrigen": "categoria",
+  "total": 1749999.5
+}
+
+
+--- stderr ---

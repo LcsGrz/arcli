@@ -76,7 +76,7 @@ export const countNumbers = (ranges: readonly NumberRange[]): number =>
   ranges.reduce((total, { desde, haciaAtras, hasta }) => total + hasta - (haciaAtras ?? desde) + 1, 0);
 
 /** Lo que vale para todo el servicio: no se llegó a ARCA o el certificado no está autorizado. */
-const cutsService = (error: unknown): boolean =>
+export const cutsService = (error: unknown): boolean =>
   isUnreachableError(error) || (error instanceof AppError && error.code.endsWith('_SERVICE_NOT_AUTHORIZED'));
 
 function failureFor(error: unknown, { service }: VoucherSource, { puntoVenta, tipo }: VoucherSeries): FetchFailure {
