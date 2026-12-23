@@ -25,6 +25,7 @@ process.env.TZ = 'America/Argentina/Buenos_Aires';
 let screens = createScreens([]);
 
 vi.mock('../prompts', () => ({
+  chooseOne: (...args: Parameters<typeof screens.prompts.chooseOne>) => screens.prompts.chooseOne(...args),
   chooseStep: (...args: Parameters<typeof screens.prompts.chooseStep>) => screens.prompts.chooseStep(...args),
   confirm: (...args: Parameters<typeof screens.prompts.confirm>) => screens.prompts.confirm(...args),
 }));

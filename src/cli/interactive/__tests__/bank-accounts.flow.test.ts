@@ -86,7 +86,7 @@ function openAccounts(...picks: string[]): void {
   vi.mocked(chooseOne).mockImplementation(async (message, choices, _default, options) => {
     if (message === 'Configuración') {
       return (
-        vi.mocked(chooseOne).mock.calls.filter(([text]) => text === 'Configuración').length === 1 ? 'cuentas' : 'volver'
+        vi.mocked(chooseOne).mock.calls.filter(([text]) => text === 'Configuración').length === 1 ? 'cuentas' : BACK
       ) as never;
     }
 
@@ -476,6 +476,7 @@ describe('Configuración > Cuentas bancarias', () => {
     expect(shown()).toContain('ELIMINAR CUENTA');
     expect(vi.mocked(confirm).mock.calls[0]?.slice(0, 3)).toEqual(['¿La eliminamos?', 'Sí, eliminar', 'No, dejarla']);
     expect(saved()).toMatchObject({ aliasCbu: ALIAS, cbu: CBU });
+    expect(shown()).toContain('No se eliminó nada: la cuenta sigue guardada.');
   });
 
   it('eliminar una cuenta vuelve a la lista, ya sin ella', async () => {
@@ -551,9 +552,7 @@ describe('Modificar configuración > Cuenta bancaria', () => {
     vi.mocked(chooseOne).mockImplementation(async (message, choices, _default, options) => {
       if (message === 'Configuración') {
         return (
-          vi.mocked(chooseOne).mock.calls.filter(([text]) => text === 'Configuración').length === 1
-            ? 'cambiar'
-            : 'volver'
+          vi.mocked(chooseOne).mock.calls.filter(([text]) => text === 'Configuración').length === 1 ? 'cambiar' : BACK
         ) as never;
       }
 
@@ -577,7 +576,7 @@ describe('Modificar configuración > Cuenta bancaria', () => {
 
   /** Lo que dice la fila "Cuenta bancaria" de la lista de datos. */
   async function accountRow(): Promise<string | undefined> {
-    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
     vi.mocked(chooseStep).mockResolvedValueOnce(BACK);
 
     await runConfigMenu();

@@ -53,13 +53,11 @@ import {
   noticePanel,
   productionBanner,
   uiSymbol,
-  withIcon,
   writeTerminalOutput,
 } from '../../ui';
 import { buildRuntimeChecks } from '../commands/config.command';
 import { oldPdfPluginPath, withConfigService } from '../config-service';
-import { ResentSignalError } from '../interruption';
-import { isPromptCancellation } from '../prompt-cancellation';
+import { confirmChange } from '../confirm-below';
 import type { GlobalCliOptions } from '../types';
 
 import { actionChoice } from './action-choice';
@@ -68,8 +66,8 @@ import { runCertificateMenu, runGenerateCertificate } from './certificate.flow';
 import { type ConfigFieldLists, configFieldLists } from './config-lists';
 import { runLocalDataMenu } from './local-data.flow';
 import { markIfNew } from './new-mark';
-import { askTextStep, type Choice, chooseOne, chooseOrTypeStep, chooseStep, confirm, fitPageSize } from './prompts';
-import { showAssistantError } from './show-assistant-error';
+import { askTextStep, type Choice, chooseOrTypeStep, chooseStep, confirm, fitPageSize } from './prompts';
+import { runOptionMenu } from './saved-list-menu';
 
 /** `--produccion` o `--testing` de `arcli interactivo`: la configuracion guiada pide el certificado de ese entorno. */
 type EnvironmentFlags = Pick<GlobalCliOptions, 'produccion' | 'testing'>;
@@ -483,21 +481,12 @@ async function runChangeField(flags: EnvironmentFlags): Promise<void> {
 async function removeOldPlugin(): Promise<void> {
   const { bytes = 0, path } = readOldPdfPlugin(withConfigService(oldPdfPluginPath));
 
-  writeTerminalOutput(
-    attentionPanel(
-      'Plugin de PDF',
-      `ARCLI ya no lo usa: genera los PDF sin él. Ocupa ${formatBytes(bytes)}, con el navegador que haya descargado.`,
-    ),
+  const panel = attentionPanel(
+    'Plugin de PDF',
+    `ARCLI ya no lo usa: genera los PDF sin él. Ocupa ${formatBytes(bytes)}, con el navegador que haya descargado.`,
   );
 
-  if (
-    !(await confirm('¿Lo borramos?', 'Sí, borrarlo', 'No, dejarlo', undefined, {
-      compactTop: true,
-      defaultAnswer: false,
-    }))
-  ) {
-    writeTerminalOutput(noticePanel('No se borró nada.', 'muted'));
-
+  if (!(await confirmChange(panel, '¿Lo borramos?', 'Sí, borrarlo', 'No, dejarlo', 'No se borró nada.'))) {
     return;
   }
 
@@ -551,8 +540,7 @@ type ConfigOption =
   | 'guiada'
   | 'pdf'
   | 'revisar'
-  | 'ver'
-  | 'volver';
+  | 'ver';
 
 /** Un error aca (por ejemplo, si no hay escritorio) lo muestra el menu de Configuracion, que sigue. */
 function runDesktopShortcut(): void {
@@ -570,94 +558,77 @@ function showConfig(): void {
 }
 
 /** Submenu de configuracion: ver, revisar, configuracion guiada, modificar, el plugin de PDF y los datos locales. */
-export async function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void> {
-  for (;;) {
-    const option = await chooseOne<ConfigOption>(
-      'Configuración',
-      [
-        { description: 'Todos los datos guardados, como `arcli config`', name: 'Ver configuración', value: 'ver' },
+export function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void> {
+  return runOptionMenu<ConfigOption>(
+    'Configuración',
+    // Una función: el plugin de PDF deja de estar en la lista después de borrarlo.
+    () => [
+      { description: 'Todos los datos guardados, como `arcli config`', name: 'Ver configuración', value: 'ver' },
+      {
+        description: 'Credenciales, defaults y validación contra ARCA',
+        name: 'Revisar configuración',
+        value: 'revisar',
+      },
+      {
+        description: 'CUIT, certificado, punto de venta y defaults, paso a paso',
+        name: 'Configuración guiada',
+        value: 'guiada',
+      },
+      {
+        description: 'Elegís un dato, agrupado por sección, y lo cambiás',
+        name: 'Modificar configuración',
+        value: 'cambiar',
+      },
+      markIfNew(
         {
-          description: 'Credenciales, defaults y validación contra ARCA',
-          name: 'Revisar configuración',
-          value: 'revisar',
+          description: 'Sacar, renovar o cargar el certificado',
+          name: 'Certificados de ARCA',
+          value: 'certificados',
         },
+        'certificados',
+      ),
+      markIfNew(
         {
-          description: 'CUIT, certificado, punto de venta y defaults, paso a paso',
-          name: 'Configuración guiada',
-          value: 'guiada',
+          description: 'CBU y alias de la FCE: agregar, eliminar y elegir la predeterminada',
+          name: 'Cuentas bancarias',
+          value: 'cuentas',
         },
+        'cuentas-bancarias',
+      ),
+      ...(hasOldPdfPlugin(withConfigService(oldPdfPluginPath))
+        ? [{ description: 'Ya no se usa: ver cuánto ocupa y borrarlo', name: 'Plugin de PDF', value: 'pdf' as const }]
+        : []),
+      markIfNew(
         {
-          description: 'Elegís un dato, agrupado por sección, y lo cambiás',
-          name: 'Modificar configuración',
-          value: 'cambiar',
+          description: 'Dónde están tus comprobantes y clientes, sus copias y volver a una',
+          name: 'Datos locales',
+          value: 'datos',
         },
-        markIfNew(
-          {
-            description: 'Sacar, renovar o cargar el certificado',
-            name: 'Certificados de ARCA',
-            value: 'certificados',
-          },
-          'certificados',
-        ),
-        markIfNew(
-          {
-            description: 'CBU y alias de la FCE: agregar, eliminar y elegir la predeterminada',
-            name: 'Cuentas bancarias',
-            value: 'cuentas',
-          },
-          'cuentas-bancarias',
-        ),
-        ...(hasOldPdfPlugin(withConfigService(oldPdfPluginPath))
-          ? [{ description: 'Ya no se usa: ver cuánto ocupa y borrarlo', name: 'Plugin de PDF', value: 'pdf' as const }]
-          : []),
-        markIfNew(
-          {
-            description: 'Dónde están tus comprobantes y clientes, sus copias y volver a una',
-            name: 'Datos locales',
-            value: 'datos',
-          },
-          'datos-locales',
-        ),
-        markIfNew(
-          {
-            description: 'Completar comandos y flags con Tab en la terminal',
-            name: 'Autocompletado',
-            value: 'completado',
-          },
-          'autocompletado',
-        ),
-        markIfNew(
-          {
-            description: 'Un ícono para abrir ARCLI con doble clic',
-            name: 'Acceso directo en el escritorio',
-            value: 'acceso-directo',
-          },
-          'acceso-directo',
-        ),
-      ],
-      undefined,
-      { back: { label: withIcon('back', 'Volver al menú'), value: 'volver' }, escapeValue: 'volver' },
-    );
-
-    if (option === 'volver') {
-      return;
-    }
-
-    // Un error no saca al menu principal: se muestra y se sigue en Configuracion, como en Clientes y Consultas. Ctrl+C
-    // si sale, y con la segunda señal el proceso esta por terminar: no se escribe nada mas.
-    try {
-      await runConfigOption(option, flags);
-    } catch (error) {
-      if (isPromptCancellation(error) || error instanceof ResentSignalError) {
-        throw error;
-      }
-
-      await showAssistantError(error);
-    }
-  }
+        'datos-locales',
+      ),
+      markIfNew(
+        {
+          description: 'Completar comandos y flags con Tab en la terminal',
+          name: 'Autocompletado',
+          value: 'completado',
+        },
+        'autocompletado',
+      ),
+      markIfNew(
+        {
+          description: 'Un ícono para abrir ARCLI con doble clic',
+          name: 'Acceso directo en el escritorio',
+          value: 'acceso-directo',
+        },
+        'acceso-directo',
+      ),
+    ],
+    (option) => runConfigOption(option, flags),
+    { backLabel: 'Volver al menú' },
+  );
 }
 
-async function runConfigOption(option: Exclude<ConfigOption, 'volver'>, flags: EnvironmentFlags): Promise<void> {
+async function runConfigOption(option: ConfigOption, flags: EnvironmentFlags): Promise<void> {
   if (option === 'ver') showConfig();
 
   if (option === 'revisar') {

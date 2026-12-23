@@ -31,6 +31,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 > - En la E, `--cargar` con más de 6 decimales en `cantidad`, `precioUnitario` o `cotizacionMoneda`, y la cotización `1` escrita en moneda extranjera, dan `INPUT_VALIDATION_ERROR`.
 > - `fe`, `nce` y `nde` muestran en `solicitud` los signos tipográficos ya cambiados por los simples, y `avisos` puede sumar uno por las letras que ARCA no guarda.
 > - `--fecha ""` y `"fechaComprobante": ""` suman un aviso en `avisos`; siguen usando la fecha de hoy.
+> - Con el último número del punto de venta en 99.999.999, A, B y C dan `INPUT_VALIDATION_ERROR`; antes, `UNEXPECTED_ERROR`.
 > - Cambia el texto de varios errores de entrada (`error` y `mensaje`), con los mismos códigos y claves.
 >
 > Los demás comandos, flags, claves de config y campos de `--json` no cambian.
@@ -77,7 +78,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 **Los pendientes en el asistente.** Al abrirlo consulta en ARCA los que quedaron sin confirmar, sin emitir nada: si uno ya estaba emitido, lo guarda y te avisa con su CAE. "Emitir todos" pide una sola confirmación y deja afuera los que hay que revisar, que se resuelven de a uno con "Es otra venta, emitirla" o "Descartarlo".
 
-**Importar los comprobantes de ARCA.** `arcli comprobantes importar <archivo>` lee el CSV de emitidos de Mis Comprobantes, solo en producción. Antes de guardar muestra cuántos son nuevos, cuántos se completan, cuántos ya estaban y cuáles no entran, con su motivo, y pregunta; sin terminal o con `--json` hace falta `--confirmar`. Completa lo que ya tenías sin cambiar ningún dato, se guardan todos o ninguno, e importarlo de nuevo no cambia nada. Un archivo de otro CUIT no se importa. No guarda los de moneda extranjera ni los que chocan con un CAE guardado. El archivo no trae todo: de una E se guarda solo el total, y si importás A o B avisa que el Libro IVA va a pedir su detalle a ARCA, que puede no tenerlo. En el asistente, **+ Importar de ARCA…** hace lo mismo, solo en producción: explica cómo bajar el archivo, deja elegirlo y termina con el comando equivalente.
+**Importar los comprobantes de ARCA.** `arcli comprobantes importar <archivo>` lee el CSV de emitidos de Mis Comprobantes, solo en producción. Antes de guardar muestra cuántos son nuevos, cuántos se completan, cuántos ya estaban y cuáles no entran, con su motivo, y pregunta; sin terminal o con `--json` hace falta `--confirmar`. Completa lo que ya tenías sin cambiar ningún dato, se guardan todos o ninguno, e importarlo de nuevo no cambia nada. Un archivo de otro CUIT no se importa. No guarda los de moneda extranjera, porque el archivo trae los importes en pesos (si ya los tenías, cuentan como que ya estaban), ni los que chocan con un CAE guardado. Si ARCA no da el detalle de uno importado, `arcli consultar` y `pdf generar` dicen que está guardado en esta computadora y cómo verlo, con el código `VOUCHER_NOT_FOUND`. El archivo no trae todo: de una E se guarda solo el total, y si importás A o B avisa que el Libro IVA va a pedir su detalle a ARCA, que puede no tenerlo. En el asistente, **+ Importar de ARCA…** hace lo mismo, solo en producción: explica cómo bajar el archivo, deja elegirlo y termina con el comando equivalente.
 
 **Comprobantes de un período.** `arcli comprobantes` lee lo guardado en esta computadora, sin ir a ARCA. El período es `hoy`, `ayer`, `semana`, `mes`, `año`, un día, un mes o un año, o `--desde` y `--hasta`; se combina con el tipo, `--pv` y `--cliente`. Las notas de crédito restan y cada moneda se suma aparte. Si pueden faltar números, dice con qué comando traerlos; en el `--json`, `completo` dice si está todo. `--exportar` escribe un `.csv` para Excel en español o un `.json`, y no pisa uno que ya existe salvo con `--reemplazar`. En el asistente, Consultas › Comprobantes de un período muestra lo mismo, con su comando equivalente, y trae de ARCA los que faltan.
 
@@ -85,7 +86,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 **El PDF de una E ya emitida.** `arcli pdf generar fe 12` (también `nce` y `nde`) sale con lo guardado al emitir o, si no está, con lo que tiene ARCA. ARCA cambia por `¿` algunas letras: valen los textos guardados y, si no hay, un aviso dice cuál revisar y con qué opción pasarlo. Si ARCA no contesta, una E guardada por una versión anterior sale con los códigos y un aviso. `--condicion-venta` no va en la E.
 
-**Comprobantes pendientes.** `arcli pendientes` lista, sin consultar ARCA, los que se enviaron y no se sabe si se emitieron, con qué pasó con cada uno; con `--json`, en `pendientes`, donde `hallazgo` dice qué mostró ARCA de uno dudoso. `arcli pendientes descartar <id>` consulta antes su número: si está emitido no lo descarta, lo guarda con su CAE; si no está y pasaron 5 minutos desde el envío, pregunta y lo saca de la lista; si ARCA no contesta, no lo descarta. Acepta varios ids o su principio. Sin terminal o con `--json` hace falta `--confirmar`, y si alguno no se descartó sale con código 1 y `PENDING_NOT_DISCARDED`. `arcli datos` muestra `pendientes.db` donde exista; en `--json`, una base más en `bases`.
+**Comprobantes pendientes.** `arcli pendientes` lista, sin consultar ARCA, los que se enviaron y no se sabe si se emitieron, con qué pasó con cada uno; con `--json`, en `pendientes`, donde `hallazgo` dice qué mostró ARCA de uno dudoso. `arcli pendientes descartar <id>` consulta antes su número: si está emitido no lo descarta, lo guarda con su CAE; si no está y pasaron 5 minutos desde el envío, pregunta y lo saca de la lista; si ARCA no contesta, no lo descarta. Acepta varios ids o su principio. Sin terminal o con `--json` hace falta `--confirmar`, y si alguno no se descartó sale con código 1 y `PENDING_NOT_DISCARDED`. `arcli datos` muestra `pendientes.db` donde exista; en `--json`, una base más en `bases`. A los 30 días de resuelto, el receptor y los importes de un pendiente se borran al emitir o al mirar los pendientes: quedan el tipo, el número y el CAE.
 
 </details>
 
@@ -184,6 +185,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Asistente:** rechaza en la pregunta importes, puntos de venta y números que ARCA no acepta, y toma el DNI con guiones o espacios (#513).
 - **Consultas:** `arcli constatar` acepta el DNI del receptor con guiones o espacios, también en el asistente (#513).
 - **Consultas:** `arcli libro-iva` ya no pide facturas E que están guardadas cuando el último número que dijo ARCA quedó viejo (#523).
+- **PDF:** la nota de crédito o débito A, B o C emitida por período dice en el PDF qué período ajusta (#549).
+- **Errores:** en A, B y C, un `Resultado` de ARCA con espacios se lee bien, y llegar al número 99.999.999 dice qué hacer (#547).
+- **Asistente:** Esc al agregar un cliente vuelve a la pregunta anterior, con lo respondido, en vez de salir y perder lo cargado (#552).
+- **Asistente:** Configuración y sus submenús recuerdan la última opción, siguen después de un error y avisan cuando respondés que no (#556).
 
 <details><summary>Detalle</summary>
 
@@ -232,6 +237,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Avisos de la factura E.** En una `E` de bienes u otros con `--cm` o `cotizacionMoneda`, si ARCA no contesta, la vista previa, el asistente y `avisos` del `--json` dicen que no se pudo comparar, y se puede emitir igual. Una cotización inválida que vino de `--cargar` nombra `cotizacionMoneda` en vez del flag. Un evento de ARCA sin código sale en la terminal y en `eventos` como `{"codigo": null, "mensaje": "…"}`; antes se perdía.
 
 **Topes en el asistente.** Un importe de más de 13 enteros, un punto de venta mayor a 99998 o, en una nota A, B, C o FCE, el número de un comprobante asociado de más de 8 dígitos se rechazan al escribirlos. Antes el error salía al final. El DNI y el CUIT se pueden escribir con guiones, puntos o espacios, como en los flags.
+
+**El período asociado en el PDF.** Una nota emitida con `--periodo-desde` y `--periodo-hasta` salía en el PDF sin decir qué ajustaba. Ahora dice "Período asociado: 01/10/2026 al 31/10/2026" donde va el comprobante asociado, al emitir y con `arcli pdf generar`: sirve para rehacer el de una nota ya emitida. Los demás PDF no cambian.
+
+**Resultado con espacios y número máximo en A, B y C.** Si ARCA contesta `Resultado` con espacios, `resultado` sale sin ellos y un rechazo es un rechazo, como en la E; antes podía salir como observado o `EMISSION_UNCERTAIN`. Si el último número del punto de venta ya es 99.999.999, el error es `INPUT_VALIDATION_ERROR` (antes `UNEXPECTED_ERROR`), con exit 1 como antes, y sugiere usar otro punto de venta. No se manda nada a ARCA.
+
+**Esc al agregar un cliente.** En Clientes › Agregar un cliente, Esc salía al menú sin aviso. Ahora vuelve a la pregunta anterior con lo respondido escrito o marcado, también desde "¿Agregás más datos?" (antes guardaba), "¿Qué datos agregás?" y "¿Qué querés corregir?". En la primera pregunta sale, y Ctrl+C no cambia. Si al volver cambiás el documento, lo respondido después se descarta, incluido lo del padrón.
+
+**Menús de gestión.** Configuración y Certificados de ARCA vuelven con la última opción marcada. Un error dentro de Certificados, Datos locales o Cuentas bancarias se muestra y se sigue en ese menú, en vez de salir a Configuración; Ctrl+C sale como antes. Decir "No" en una pregunta que elimina o reemplaza (cliente, cuenta, certificado, Libro IVA o archivo de un período) avisa que no se hizo nada.
 
 </details>
 

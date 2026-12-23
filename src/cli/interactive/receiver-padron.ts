@@ -12,7 +12,8 @@ import { waitForPadron } from './padron-wait';
 import { askTextStep, chooseStep } from './prompts';
 import type { InteractiveSession } from './session';
 
-const DOCUMENT_PROMPTS = {
+/** Cómo se pide cada documento: su nombre y su validación. También en Clientes › Agregar. */
+export const DOCUMENT_PROMPTS = {
   cuil: { label: 'CUIL', validate: validateCuil },
   cuit: { label: 'CUIT', validate: validateCuit },
   dni: { label: 'DNI', validate: validateDni },

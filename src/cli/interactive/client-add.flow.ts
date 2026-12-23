@@ -8,10 +8,9 @@ import {
   findExistingClient,
   updateExistingClient,
 } from '../../modules/clients/client-actions';
-import { existingClientNotice, formatExistingClientAsText } from '../../modules/clients/client-existing.presenter';
+import { existingClientNotice } from '../../modules/clients/client-existing.presenter';
 import type { ClientCountries, ClientInput } from '../../modules/clients/client-input';
 import type { StoredClient } from '../../modules/clients/client-store';
-import { formatClientAsText } from '../../modules/clients/clients.presenter';
 import { type BankAccount, listBankAccounts } from '../../modules/config/bank-accounts';
 import { isPadronLookupEnabled } from '../../modules/config/config.schemas';
 import { BACK, type Back, runWizard } from '../../modules/interactive/wizard';
@@ -21,18 +20,16 @@ import { noticePanel, writeTerminalOutput } from '../../ui';
 
 import { correctClientInput } from './client-correct';
 import { EDIT_FIELDS } from './client-edit.flow';
-import { askExistingClientUpdate, EXISTING_CLIENT_QUESTION, nothingChangedPanel } from './client-existing';
+import { EXISTING_CLIENT_QUESTION, nothingChangedPanel, resolveExistingClient } from './client-existing';
 import {
   clientErrorField,
   type ClientsContext,
   type ClientsOutcome,
   countriesOf,
   isCorrectableClientError,
-  LOCAL_DATA_WARNINGS,
-  PADRON_WARNINGS,
   padronOptions,
+  writeClientResult,
   writeClientSaveError,
-  writeClientWarnings,
 } from './clients-shared';
 import { chooseStep, confirm } from './prompts';
 import {
@@ -69,50 +66,30 @@ type ExistingSource =
   { readonly kind: 'cargado' } | { readonly kind: 'padron'; readonly lookup: ClientPreset['lookup'] };
 
 /**
- * Uno que ya está, con algo para comparar (lo del padrón para un CUIT, o lo cargado de uno del exterior): lo distinto
- * y qué hacer, como `arcli clientes agregar` en una terminal. Sin nada distinto, lo dice. "No" (o Esc) no toca nada.
- * Lo del padrón se guarda con la fecha de la consulta, como al agregar. Después, al menú Clientes.
+ * Uno que ya está, con algo para comparar (lo del padrón para un CUIT, o lo cargado de uno del exterior):
+ * `resolveExistingClient`, con Esc que vuelve. Lo del padrón se guarda con la fecha de la consulta, como al agregar.
+ * Después, al menú Clientes.
  */
-async function resolveExistingClient(
+async function resolveWithMenu(
   context: ClientsContext,
   existing: ExistingClient,
   options: AddWriteOptions,
   source: ExistingSource,
 ): Promise<ClientsOutcome> {
-  const { bankAccounts } = options;
-
-  if (existing.differences.length === 0) {
-    writeTerminalOutput(
-      noticePanel(`${existingClientNotice(existing)} Los datos coinciden con los guardados.`, 'info'),
-    );
-
-    return 'seguir';
-  }
-
-  writeTerminalOutput(
-    formatExistingClientAsText(existing, bankAccounts, source.kind === 'padron' ? 'Padrón de ARCA' : undefined),
-  );
-
-  const answer = await askExistingClientUpdate(existing, chooseStep, bankAccounts);
-  const result =
-    answer === BACK || answer.action === 'dejar'
-      ? undefined
-      : await updateExistingClient(context.clients.store, existing, {
-          ...options,
-          campos: answer.campos,
-          padron: padronOptions(context, source.kind === 'padron' ? source.lookup : undefined, false),
-          ...(source.kind === 'padron' ? { padronConsultadoEl: systemClock.now().toISOString() } : {}),
-        });
-
-  if (!result?.saved) {
-    writeTerminalOutput(nothingChangedPanel());
-
-    return 'seguir';
-  }
-
-  writeTerminalOutput(formatClientAsText(result.client, { bankAccounts, saved: true }));
-  writeClientWarnings(PADRON_WARNINGS, result.warnings);
-  writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.takeBackupWarnings());
+  await resolveExistingClient(existing, {
+    bankAccounts: options.bankAccounts,
+    choose: chooseStep,
+    clients: context.clients,
+    newLabel: source.kind === 'padron' ? 'Padrón de ARCA' : undefined,
+    show: writeTerminalOutput,
+    update: (campos) =>
+      updateExistingClient(context.clients.store, existing, {
+        ...options,
+        campos,
+        padron: padronOptions(context, source.kind === 'padron' ? source.lookup : undefined, false),
+        ...(source.kind === 'padron' ? { padronConsultadoEl: systemClock.now().toISOString() } : {}),
+      }),
+  });
 
   return 'seguir';
 }
@@ -149,7 +126,7 @@ async function savedDocumentFlow(
     : undefined;
 
   if (existing) {
-    return resolveExistingClient(context, existing, options, { kind: 'padron', lookup });
+    return resolveWithMenu(context, existing, options, { kind: 'padron', lookup });
   }
 
   const why = saved.numeroDocumento === undefined ? undefined : padronNotComparedText(saved.numeroDocumento, lookup);
@@ -265,18 +242,14 @@ export async function addClientFlow(
   }
 
   if (existing) {
-    return resolveExistingClient(context, existing, options, { kind: 'cargado' });
+    return resolveWithMenu(context, existing, options, { kind: 'cargado' });
   }
 
   if (!state || !result) {
     return 'seguir';
   }
 
-  writeTerminalOutput(
-    formatClientAsText(result.client, { bankAccounts: listBankAccounts(runtime.config).accounts, saved: true }),
-  );
-  writeClientWarnings(PADRON_WARNINGS, result.warnings);
-  writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.takeBackupWarnings());
+  writeClientResult(context.clients, result, { bankAccounts: options.bankAccounts, saved: true });
 
   return 'seguir';
 }
