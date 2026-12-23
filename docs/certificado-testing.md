@@ -33,6 +33,8 @@ Una sola vez. Con tu clave fiscal, en el **Administrador de Relaciones de Clave 
 
 ### 2. Generá el pedido con ARCLI
 
+Necesita tu CUIT cargado; si todavía no lo cargaste, usá el asistente o `arcli config establecer cuit <tu CUIT>`.
+
 ```bash
 arcli certificado generar --testing
 ```
@@ -41,7 +43,7 @@ Te muestra un texto (el CSR) para copiar. La clave privada queda guardada en tu 
 
 ### 3. Pegalo en WSASS y bajá el certificado
 
-Entrá a **WSASS - Autoservicio de Acceso a WebServices** desde el escritorio de ARCA. En "Nuevo Certificado", pegá el CSR, creá el certificado y guardalo en un archivo. Después cargalo:
+Entrá a **WSASS - Autoservicio de Acceso a WebServices** desde el escritorio de ARCA. En "Nuevo Certificado", pegá el CSR, creá el certificado y guardalo en un archivo (por ejemplo, `testing.crt`). Después cargalo desde la carpeta donde lo guardaste, o en el asistente con **Cargar el certificado (.crt)**, arrastrando el archivo:
 
 ```bash
 arcli certificado importar testing.crt

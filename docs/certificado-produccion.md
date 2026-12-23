@@ -33,6 +33,8 @@ Una sola vez: si ya lo hiciste para testing, salteá este paso. Si no, con tu cl
 
 ### 2. Generá el pedido con ARCLI
 
+Necesita tu CUIT cargado, igual que en testing.
+
 ```bash
 arcli certificado generar --produccion
 ```
@@ -41,7 +43,7 @@ Te dice dónde quedó el pedido (el CSR). La clave privada queda guardada en tu 
 
 ### 3. Subilo en Administración de Certificados Digitales y bajá el certificado
 
-Entrá desde el escritorio de ARCA y elegí **Agregar alias**. Poné un alias, subí el CSR con **Examinar…** y confirmá. En la lista, tocá **Ver** en tu alias y descargá el certificado. Después cargalo:
+Entrá desde el escritorio de ARCA y elegí **Agregar alias**. Poné un alias, subí el CSR con **Examinar…** y confirmá. En la lista, tocá **Ver** en tu alias y descargá el certificado. Después cargalo desde la carpeta donde quedó, o en el asistente con **Cargar el certificado (.crt)**, arrastrando el archivo:
 
 ```bash
 arcli certificado importar produccion.crt

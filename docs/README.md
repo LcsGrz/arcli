@@ -10,7 +10,7 @@ También en el [sitio de documentación](https://arcli.com.ar/), con buscador.
 2. [Certificado de testing](certificado-testing.md): para probar sin validez fiscal ([guía completa](certificado-testing-completa.md)).
 3. [Certificado de producción](certificado-produccion.md): para facturar de verdad, con el punto de venta para web service ([guía completa](certificado-produccion-completa.md)).
 4. [Cambiar de entorno](entornos.md): testing y producción, y el checklist antes de la primera factura real.
-5. [Cómo funciona](mental-model.md): del dato al CAE, qué queda guardado en tu computadora y qué pasa si un dato está en dos lugares.
+5. [Cómo funciona](mental-model.md): del dato al CAE, qué hacer [si se corta internet](mental-model.md#si-se-corta-internet-o-arca-no-contesta) y qué queda guardado en tu computadora.
 
 ## Formas de uso
 
@@ -28,9 +28,13 @@ También en el [sitio de documentación](https://arcli.com.ar/), con buscador.
 
 ## Más
 
-- [Consultas sin emitir](consultas.md): últimos comprobantes, los de un período con su total, estado de ARCA, tablas, padrón, constatar un comprobante que recibiste y el [Libro IVA Digital](consultas.md#libro-iva-digital).
+- [Consultas sin emitir](consultas.md): últimos comprobantes, estado de ARCA, tablas, padrón y constatar un comprobante que recibiste.
+- [Cuánto facturaste en un período](consultas.md#comprobantes-de-un-período), con su total y para exportar.
+- [Importar lo que facturaste en la web de ARCA](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca).
+- [Libro IVA Digital](consultas.md#libro-iva-digital): los archivos de ventas del mes.
+- [Comprobantes pendientes](cli-reference.md#comprobantes-pendientes): los que quedaron sin confirmar o sin enviar.
 - [Clientes](clientes.md): la agenda de clientes de esta computadora, con `arcli clientes`.
-- [PDF de comprobantes](pdf-en-corto.md): cómo se activa y dónde queda ([guía completa](pdf.md): leyendas, datos opcionales y la E).
+- [PDF de comprobantes](pdf-en-corto.md): cómo se activa, dónde queda y cómo generar el de uno ya emitido ([guía completa](pdf.md): leyendas, datos opcionales y la E).
 - [Lotes, JSON y automatización](lotes-y-json.md)
 - [Usar ARCLI desde tu backend](usar-desde-backend.md): correrlo como proceso desde Python, PHP o Node, sin emitir dos veces.
 

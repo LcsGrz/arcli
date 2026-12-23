@@ -16,17 +16,25 @@ arcli
 
 ## Qué podés hacer
 
-| Opción del menú           | Para qué                                                                        |
-| ------------------------- | ------------------------------------------------------------------------------- |
-| Emitir factura            | A, B, C, FCE o E: [¿qué comprobante me toca?](../comprobantes/README.md)        |
-| Emitir recibo             | [Recibo A, B o C](../comprobantes/README.md)                                    |
-| Notas de crédito y débito | Elegís la factura de una lista                                                  |
-| Repetir un comprobante    | Mismo receptor y monto, con fecha de hoy                                        |
-| Consultas                 | Tus comprobantes, el padrón de un CUIT y constatar un comprobante que recibiste |
-| Clientes                  | Tu agenda de [clientes](../clientes.md): buscar, agregar, editar y eliminar     |
-| Configuración             | Guiada, certificados, PDF, datos locales y acceso directo                       |
+| Opción del menú           | Para qué                                                                    |
+| ------------------------- | --------------------------------------------------------------------------- |
+| Emitir factura            | A, B, C, FCE o E: [¿qué comprobante me toca?](../comprobantes/README.md)    |
+| Emitir recibo             | [Recibo A, B o C](../comprobantes/README.md)                                |
+| Notas de crédito y débito | Elegís la factura de una lista                                              |
+| Repetir un comprobante    | Mismo receptor y monto, con fecha de hoy                                    |
+| Cargar un archivo         | Uno o varios comprobantes desde un JSON                                     |
+| Consultas                 | Tus comprobantes y cuánto facturaste, importar de ARCA, Libro IVA y más     |
+| Clientes                  | Tu agenda de [clientes](../clientes.md): buscar, agregar, editar y eliminar |
+| Configuración             | Guiada, certificados, cuentas bancarias, datos locales y acceso directo     |
 
 Al facturar, **Cliente guardado** carga los datos de uno de tu agenda sin volver a escribirlos, con lo que casi siempre le facturás (sus [valores habituales](../clientes.md#agregar)) ya cargado y fácil de cambiar antes de emitir. Después de emitir a alguien nuevo, el asistente te ofrece guardarlo.
+
+## Lo que se suele buscar
+
+- **Cuánto facturé:** Consultas → Comprobantes de un período. Muestra el total y lo podés exportar a Excel.
+- **Lo que facturé en la web de ARCA:** Consultas → Mis comprobantes → **+ Importar de ARCA…** (solo en producción). Te explica cómo bajar el archivo ([paso a paso](../consultas.md#importar-lo-que-facturaste-en-la-web-de-arca)).
+- **El PDF de uno ya emitido:** Consultas → Mis comprobantes, elegilo y contestá que sí al PDF.
+- **Se cortó internet al emitir:** no lo cargues de nuevo. Si arriba del menú dice **comprobantes pendientes**, entrá ahí ([qué pasa en cada caso](../mental-model.md#si-se-corta-internet-o-arca-no-contesta)).
 
 ## Cómo te movés
 
