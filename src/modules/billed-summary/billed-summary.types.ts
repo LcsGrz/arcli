@@ -1,0 +1,107 @@
+import type { ArcliEnvironment } from '../config/config.schemas';
+import type { MonotributoCategoryLetter, MonotributoTable } from '../monotributo/monotributo';
+import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
+import type { VoucherDateRange, VoucherSeries } from '../vouchers/voucher-series';
+
+/** Lo que mira ARCA en una recategorización: 12 meses que terminan con un semestre calendario. */
+export interface SummaryPeriod extends VoucherDateRange {
+  /** El último día de los 12 meses; `hasta` es hasta dónde se sumó (hoy, si el período sigue abierto). */
+  readonly cierre: string;
+}
+
+/** Lo que se le pregunta a ARCA. Cada consulta puede fallar: una que falla deja el resumen incompleto. */
+export interface SummaryArca {
+  readonly lastNumber: (series: VoucherSeries) => Promise<number>;
+  /** Los puntos de venta de web service: los de la web de ARCA no están. */
+  readonly pointsOfSale: () => Promise<readonly number[]>;
+}
+
+/**
+ * Lo que dijo la persona de lo hecho en la web de ARCA o con otro programa, que ARCLI no puede ver: `todo-importado`,
+ * que no falta nada; `falta-importar`, que sí; `sin-preguntar`, que no había a quién preguntarle.
+ */
+export type ImportConfirmation = 'falta-importar' | 'sin-preguntar' | 'todo-importado';
+
+/** Lo que dice el padrón del CUIT. `desde` (`yyyymm`) es desde cuándo rige la categoría. */
+export type MonotributoStatus =
+  | { readonly kind: 'desconocida'; readonly detalle?: string }
+  | { readonly condicion: 'responsable-inscripto' | 'sujeto-exento'; readonly kind: 'no-monotributista' }
+  | { readonly desde?: string; readonly kind: 'monotributista'; readonly letter: MonotributoCategoryLetter };
+
+/** Por qué no está comprobado que estén todos. Son parte del `--json`. */
+type SummaryGapReason =
+  'consulta-fallida' | 'numeracion' | 'sin-confirmar' | 'sin-cotizacion' | 'sin-total' | 'testing';
+
+/** Algo que falta o que no se pudo comprobar, con el comando que lo arregla. */
+export interface SummaryGap {
+  readonly comando: string;
+  readonly desde?: number;
+  /** Lo que contestó ARCA, si falló una consulta. */
+  readonly detalle?: string;
+  /** Sin él, con `desde`: no se sabe hasta cuál. */
+  readonly hasta?: number;
+  readonly motivo: SummaryGapReason;
+  readonly puntoVenta?: number;
+  readonly tipo?: number;
+}
+
+/** El tope contra el que se mide. Solo existe si se comprobó que no falta ningún comprobante. */
+export interface SummaryLimit {
+  readonly categoria: MonotributoCategoryLetter;
+  /** `config`: `monotributo.tope`. */
+  readonly origen: 'categoria' | 'config';
+  /** Con 2 decimales, para abajo: 100 es que se llegó. */
+  readonly porcentaje: number;
+  /** Negativo: por cuánto se pasó. */
+  readonly restoCentavos: number;
+  readonly topeCentavos: number;
+}
+
+interface SummaryAmount {
+  readonly cantidad: number;
+  readonly totalCentavos: number;
+}
+
+/** Los últimos 12 meses corridos, si se comprobaron y están cerca del tope de la categoría más alta. */
+export interface ExclusionRisk extends SummaryAmount, VoucherDateRange {
+  readonly categoria: MonotributoCategoryLetter;
+  readonly topeCentavos: number;
+}
+
+export interface BilledSummary extends SummaryAmount {
+  readonly anterior: boolean;
+  /** La categoría empezó dentro del período (`yyyymm`): puede tener que proyectar lo facturado a 12 meses. */
+  readonly categoriaDesde?: string;
+  /** En los meses del trámite, el período que ya cerró, que es el que cuenta, y cómo verlo. */
+  readonly cerrado?: { readonly comando: string } & VoucherDateRange;
+  readonly completo: boolean;
+  readonly environment: ArcliEnvironment;
+  readonly exclusion?: ExclusionRisk;
+  readonly faltantes: readonly SummaryGap[];
+  readonly limite?: SummaryLimit;
+  readonly periodo: SummaryPeriod;
+  /** Los fechados después de hoy, dentro del período: no están en el total, pero gastan tope. */
+  readonly posteriores: SummaryAmount;
+  /** Lo que dijo el padrón, si se consultó. */
+  readonly status?: MonotributoStatus;
+  /** Los avisos de la tabla de categorías que se usó. */
+  readonly tableNotices: readonly string[];
+}
+
+export interface BilledSummaryInput {
+  readonly anterior: boolean;
+  /** No se usa en testing. */
+  readonly arca: SummaryArca;
+  /** El entorno que llevan los comandos sugeridos cuando no es el de la config. */
+  readonly commandEnvironment?: ArcliEnvironment;
+  /** `monotributo.tope`, en pesos. */
+  readonly configuredLimit?: number;
+  readonly confirmation: ImportConfirmation;
+  readonly environment: ArcliEnvironment;
+  /** La tabla de categorías: se pide solo si se va a mostrar un tope. */
+  readonly loadTable: () => Promise<{ readonly notices: readonly string[]; readonly table: MonotributoTable }>;
+  readonly now: Date;
+  /** Lo que dice el padrón. No se usa en testing. */
+  readonly status: () => Promise<MonotributoStatus>;
+  readonly store: Pick<VoucherRecordStore, 'findByNumbers' | 'readPeriod'>;
+}
