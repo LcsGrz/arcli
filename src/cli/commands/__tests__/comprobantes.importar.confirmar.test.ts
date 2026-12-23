@@ -221,8 +221,7 @@ describe('antes de guardar', () => {
       expect((await importJson([vouchers[0]!, vouchers[1]!, saved])).avisos).toEqual([]);
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails.each([1, 6])('tipo %i, si cierra, no: el libro usa los importes del archivo', async (tipo) => {
+    it.each([1, 6])('tipo %i, si cierra, no: el libro usa los importes del archivo', async (tipo) => {
       const file = [vouchers[0]!, invoiceA({ cae: nextCae(), numero: 8, tipo })];
 
       expect((await importJson(file)).avisos).toEqual([]);

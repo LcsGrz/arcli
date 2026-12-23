@@ -124,7 +124,7 @@ describe('arcli libro-iva: el mes entero', () => {
     // dice qué tipos y puntos de venta revisó y que lo emitido con otros hay que traerlo antes.
     expect(text).toMatch(/(punto de venta|pv) 4\b/);
     expect(text).toMatch(/otro tipo o punto de venta/i);
-    expect(text).toContain('arcli ultimos');
+    expect(text).toContain('arcli comprobantes importar');
   });
 
   it('--json: periodo, carpeta, archivos, comprobantes, lo revisado y el aviso de los tipos y puntos de venta no vistos', async () => {
@@ -160,7 +160,9 @@ describe('arcli libro-iva: el mes entero', () => {
       ]),
     );
     expect(
-      book.avisos.some((aviso) => /otro tipo o punto de venta/i.test(aviso) && aviso.includes('arcli ultimos')),
+      book.avisos.some(
+        (aviso) => /otro tipo o punto de venta/i.test(aviso) && aviso.includes('arcli comprobantes importar'),
+      ),
     ).toBe(true);
   });
 

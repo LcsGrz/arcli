@@ -68,8 +68,7 @@ const files = (environment: 'produccion' | 'testing' = 'produccion') =>
   [CBTE_FILE, ALICUOTAS_FILE].map((name) => writtenFile(name, '202611', environment).toString('latin1'));
 
 describe('importada, y sus importes cierran', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails.each<[string, Partial<CsvVoucher>, Partial<VoucherRecord>]>([
+  it.each<[string, Partial<CsvVoucher>, Partial<VoucherRecord>]>([
     ['una A con una alícuota', {}, {}],
     [
       'una A con dos alícuotas',
@@ -100,6 +99,11 @@ describe('importada, y sus importes cierran', () => {
       { alicuotasIva: [], exentoCentavos: 50_000, ivaCentavos: 0, netoCentavos: 0, totalCentavos: 50_000 },
     ],
     ['una B con neto, IVA y alícuotas', { tipo: 6 }, { tipo: 6 }],
+    [
+      'una B toda exenta',
+      { alicuotas: {}, exento: 50_000, iva: 0, neto: 0, tipo: 6, total: 50_000 },
+      { alicuotasIva: [], exentoCentavos: 50_000, ivaCentavos: 0, netoCentavos: 0, tipo: 6, totalCentavos: 50_000 },
+    ],
   ])('%s: los archivos son idénticos a los de la misma con el detalle completo', async (_name, csv, record) => {
     const { tipo = 1 } = csv;
 
@@ -115,8 +119,7 @@ describe('importada, y sus importes cierran', () => {
     expect(files()).toEqual(files('testing'));
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('el aviso cuenta solo las importadas sin el detalle de ARCA, en el texto y en el --json', async () => {
+  it('el aviso cuenta solo las importadas sin el detalle de ARCA, en el texto y en el --json', async () => {
     const numbers = [101, 102, 103, 104, 105, 106];
 
     await seed([
@@ -142,6 +145,7 @@ describe('importada, y hace falta el detalle de ARCA', () => {
   it.each<[string, Partial<CsvVoucher>]>([
     ['una B con el neto y el IVA en 0', { alicuotas: {}, iva: 0, neto: 0, tipo: 6 }],
     ['una A sin las alícuotas', { alicuotas: {} }],
+    ['una A con el total en 0', { alicuotas: {}, iva: 0, neto: 0, total: 0 }],
     ['una A con una alícuota a medias', { alicuotas: { '21%': { neto: 100_000 } } }],
     ['las bases suman 1 centavo menos que el neto', { alicuotas: { '21%': { iva: 21_000, neto: 99_999 } } }],
     ['los importes de IVA suman 1 centavo más que el IVA', { alicuotas: { '21%': { iva: 21_001, neto: 100_000 } } }],
@@ -179,16 +183,14 @@ describe('importada, y hace falta el detalle de ARCA', () => {
     });
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('una que cierra y otra que no: frena, y nombra solo la que no cierra', async () => {
+  it('una que cierra y otra que no: frena, y nombra solo la que no cierra', async () => {
     await seed(around(1, 102));
     await importIssued([inFile(), inFile({ alicuotas: {}, cae: '86400000000102', numero: 102 })]);
 
     expect((await incompleteNovember()).sinDetalle.map(({ numero }) => numero)).toEqual([102]);
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('con otros tributos y que cierra: frena por los tributos, no por el detalle', async () => {
+  it('con otros tributos y que cierra: frena por los tributos, no por el detalle', async () => {
     await seed(around(1));
     await importIssued([inFile({ total: 126_000, tributos: 5000 })]);
 
@@ -228,8 +230,7 @@ describe('importada, y después consultada en ARCA', () => {
       total: 176_250,
     });
 
-    // Tests primero: pasa a it() al implementarlo.
-    it.fails('con el mismo neto e IVA, cierra y entra con el aviso', async () => {
+    it('con el mismo neto e IVA, cierra y entra con el aviso', async () => {
       await importIssued([twoAliquots]);
       await seed([detailed({ ivaCentavos: 26_250, netoCentavos: 150_000, totalCentavos: 176_250 })]);
 

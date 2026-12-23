@@ -45,10 +45,12 @@ const SUMMARY: VatBookSummary = {
   afuera: 0,
   cambiados: [],
   cantidad: 3,
+  delArchivo: 0,
   desordenadas: [],
   periodo: '2026-11',
   porTipo: [],
   revisado: [{ puntoVenta: 3, tipo: 1 }],
+  sinConfirmar: [],
   totales: { exento: 0, iva: 0, neto: 0, noGravado: 0, total: 0 },
 };
 
@@ -86,6 +88,32 @@ describe('el aviso de la numeración desordenada', () => {
     });
 
     expect(warning).toContain('la 21 tiene fecha de octubre y la 20 de noviembre');
+  });
+});
+
+describe('los avisos de lo importado', () => {
+  it.each([
+    [1, 'Los importes de 1 comprobante son'],
+    [2, 'Los importes de 2 comprobantes son'],
+  ])('cuántos entraron con los importes del archivo: %i', (delArchivo, texto) => {
+    expect(vatBookWarnings({ ...SUMMARY, delArchivo })).toEqual([expect.stringContaining(texto)]);
+  });
+
+  it('lo de antes de una serie importada se importa, con el entorno; lo de otra se consulta', () => {
+    const bordes = [1, 6].map((tipo) => ({
+      comando: `arcli consultar ${tipo === 1 ? 'fa' : 'fb'} 100 --pv 3 --produccion`,
+      lado: 'inicio' as const,
+      puntoVenta: 3,
+      tipo,
+    }));
+    const { message } = vatBookIncompleteError(
+      { ...DETAILS, bordes },
+      { commandEnvironment: 'produccion', platform: 'linux' },
+      [{ puntoVenta: 3, tipo: 1 }],
+    );
+
+    expect(message).toMatch(/facturas A del pv 3: .*`arcli comprobantes importar <archivo> --produccion`/);
+    expect(message).toMatch(/facturas B del pv 3: .*`arcli consultar fb 100 --pv 3 --produccion`/);
   });
 });
 

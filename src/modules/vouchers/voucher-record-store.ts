@@ -255,6 +255,7 @@ export interface LocalDataRecovery {
 /** Un vecino de un período: un comprobante vigente fuera del período, por su número y su fecha (`YYYY-MM-DD`). */
 export interface PeriodNeighbor {
   readonly fecha: string;
+  readonly fuente: string;
   readonly numero: number;
 }
 

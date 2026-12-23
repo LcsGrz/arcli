@@ -36,8 +36,7 @@ function missingDetail(record: StoredVoucherRecord): number[] {
 const anyInvoice = abRecord(fc.constant({ cotizacion: '1.000000', moneda: 'PES' }));
 
 describe('una A o B importada que cierra', () => {
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('cualquiera: las mismas líneas que con el detalle completo, y no falta su detalle', () => {
+  it('cualquiera: las mismas líneas que con el detalle completo, y no falta su detalle', () => {
     fc.assert(
       fc.property(anyInvoice, (record) => {
         expect(vatBookRecord(imported(record))).toEqual(vatBookRecord(record));
@@ -47,8 +46,7 @@ describe('una A o B importada que cierra', () => {
     );
   });
 
-  // Tests primero: pasa a it() al implementarlo.
-  it.fails('un importe sin guardar vale 0', () => {
+  it('un importe sin guardar vale 0', () => {
     const record = storedRecord({ fecha: '2026-11-10', numero: 101, tipo: 1 });
     const copy: Partial<Record<keyof StoredVoucherRecord, unknown>> = imported(record);
     delete copy.exentoCentavos;

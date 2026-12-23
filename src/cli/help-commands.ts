@@ -301,7 +301,7 @@ export function createImportVouchersHelp(): string {
         'Lo que ya tenés guardado no cambia: solo se llena lo que faltaba. Importar dos veces el mismo archivo no cambia nada.',
         'El archivo no dice de quién es. Si ninguno está guardado, consulta uno en ARCA con tu certificado: si es de otro CUIT, no importa nada.',
         'Los que están en moneda extranjera no se importan: te da el comando para pedirlos a ARCA.',
-        'El archivo no trae todo. Para el PDF o el Libro IVA de un importado hace falta el detalle: `arcli consultar` lo pide a ARCA, que puede no tenerlo.',
+        'El archivo no trae todo. Para el PDF de un importado hace falta el detalle, y para el Libro IVA también si los importes no cierran: `arcli consultar` lo pide a ARCA, que puede no tenerlo.',
         'Sin terminal o con --json, hace falta --confirmar: sin él muestra lo que haría y no guarda nada.',
       ]),
     ),

@@ -79,7 +79,7 @@ describe('checkPeriodNumbering: el final de un período terminado', () => {
   });
 
   it('el siguiente guardado es de después: no hace falta ARCA', () => {
-    const boundary = { next: { fecha: '2026-12-01', numero: 2 } };
+    const boundary = { next: { fecha: '2026-12-01', fuente: 'arca', numero: 2 } };
 
     expect(check([1], { boundary })).toEqual({ completo: true, faltantes: [] });
   });
@@ -110,7 +110,7 @@ describe('checkPeriodNumbering: el final de un período terminado', () => {
   });
 
   it('el siguiente guardado no es el contiguo: pide los del medio', () => {
-    expect(missing([1], { boundary: { next: { fecha: '2026-12-05', numero: 3 } } })).toEqual([
+    expect(missing([1], { boundary: { next: { fecha: '2026-12-05', fuente: 'arca', numero: 3 } } })).toEqual([
       { comando: 'arcli consultar fa 2 --pv 3', desde: 2, hasta: 2 },
     ]);
   });
@@ -118,19 +118,22 @@ describe('checkPeriodNumbering: el final de un período terminado', () => {
 
 describe('checkPeriodNumbering: sin ninguno del período', () => {
   it('el de antes y el de después son contiguos: no hubo', () => {
-    const boundary = { next: { fecha: '2026-12-05', numero: 8 }, previous: { fecha: '2026-10-05', numero: 7 } };
+    const boundary = {
+      next: { fecha: '2026-12-05', fuente: 'arca', numero: 8 },
+      previous: { fecha: '2026-10-05', fuente: 'arca', numero: 7 },
+    };
 
     expect(missing([], { boundary })).toEqual([]);
   });
 
   it('solo hay de después: pide el anterior al primero', () => {
-    expect(missing([], { boundary: { next: { fecha: '2026-12-05', numero: 57 } } })).toEqual([
+    expect(missing([], { boundary: { next: { fecha: '2026-12-05', fuente: 'arca', numero: 57 } } })).toEqual([
       { comando: 'arcli consultar fa 56 --pv 3', desde: 56, hasta: 56 },
     ]);
   });
 
   it('solo hay de antes: no se sabe', () => {
-    expect(missing([], { boundary: { previous: { fecha: '2026-10-05', numero: 7 } } })).toEqual([
+    expect(missing([], { boundary: { previous: { fecha: '2026-10-05', fuente: 'arca', numero: 7 } } })).toEqual([
       { comando: 'arcli ultimos fa --pv 3', desde: 8, hasta: null },
     ]);
   });
@@ -141,7 +144,10 @@ describe('checkPeriodNumbering: el principio', () => {
     ['A, B y C', 1, 'fa', '2026-10-31'],
     ['la E', 19, 'fe', '2026-10-15'],
   ])('%s: faltan todos los que van entre el anterior guardado y el primero', (_name, tipo, shortcut, fecha) => {
-    const boundary = { next: { fecha: '2026-12-14', numero: 102 }, previous: { fecha, numero: 90 } };
+    const boundary = {
+      next: { fecha: '2026-12-14', fuente: 'arca', numero: 102 },
+      previous: { fecha, fuente: 'arca', numero: 90 },
+    };
 
     expect(missing([101], { boundary, tipo })).toEqual([
       { comando: expect.stringContaining(`arcli consultar ${shortcut}`), desde: 91, hasta: 100 },
@@ -150,8 +156,8 @@ describe('checkPeriodNumbering: el principio', () => {
 
   it('si falta uno solo, ese', () => {
     const boundary = {
-      next: { fecha: '2026-12-01', numero: 102 },
-      previous: { fecha: '2026-10-31', numero: 99 },
+      next: { fecha: '2026-12-01', fuente: 'arca', numero: 102 },
+      previous: { fecha: '2026-10-31', fuente: 'arca', numero: 99 },
     };
 
     expect(missing([101], { boundary })).toEqual([
@@ -161,7 +167,7 @@ describe('checkPeriodNumbering: el principio', () => {
 });
 
 describe('checkPeriodNumbering: la E', () => {
-  const E = { boundary: { previous: { fecha: '2026-10-15', numero: 4 } }, tipo: 19 };
+  const E = { boundary: { previous: { fecha: '2026-10-15', fuente: 'arca', numero: 4 } }, tipo: 19 };
 
   it('terminado y sin el siguiente: pide el último', () => {
     expect(missing([5], E)).toEqual([{ comando: 'arcli ultimos fe --pv 3', desde: 6, hasta: null }]);
@@ -192,7 +198,7 @@ describe('checkPeriodNumbering: la E', () => {
     const series = { puntoVenta: 3, tipo: 19 };
     const [lookup] = missingVouchersLookups(
       {
-        boundaries: [{ ...series, next: { fecha: '2026-12-02', numero: 7 } }],
+        boundaries: [{ ...series, next: { fecha: '2026-12-02', fuente: 'arca', numero: 7 } }],
         lastNumbers: [{ ...series, consultadoEl: '2026-12-14T15:00:00Z', numero: 6 }],
         periodo: NOVEMBER,
         records: [5, 6].map((numero) => ({ ...series, fecha: '2026-11-28', numero })),
@@ -207,13 +213,13 @@ describe('checkPeriodNumbering: la E', () => {
 describe('checkPeriodNumbering: hasta dónde se puede buscar hacia atrás', () => {
   const floors = (numbers: readonly number[], known?: Known) =>
     check(numbers, known).faltantes.map(({ desde, haciaAtras }) => ({ desde, haciaAtras }));
-  const next = { fecha: '2026-12-12', numero: 102 };
+  const next = { fecha: '2026-12-12', fuente: 'arca', numero: 102 };
 
   it.each([
     ['A, B y C', 1],
     ['la E', 19],
   ])('%s: con un anterior guardado, el principio no baja de ahí; sin ninguno, del 1', (_name, tipo) => {
-    const previous = { fecha: '2026-01-10', numero: 90 };
+    const previous = { fecha: '2026-01-10', fuente: 'arca', numero: 90 };
 
     expect(floors([101], { boundary: { next, previous }, tipo })).toEqual([{ desde: 91, haciaAtras: 91 }]);
     expect(floors([101], { boundary: { next }, tipo })).toEqual([{ desde: 100, haciaAtras: 1 }]);

@@ -159,8 +159,8 @@ describe('readPeriod: los vecinos de cada tipo y punto de venta', () => {
 
     await expect(store.readPeriod(...NOVEMBER).then(({ boundaries }) => boundaries)).resolves.toEqual([
       {
-        next: { fecha: '2026-12-01', numero: 5 },
-        previous: { fecha: '2026-10-31', numero: 3 },
+        next: { fecha: '2026-12-01', fuente: 'emitido', numero: 5 },
+        previous: { fecha: '2026-10-31', fuente: 'emitido', numero: 3 },
         puntoVenta: 3,
         tipo: 6,
       },
@@ -184,11 +184,11 @@ describe('readPeriod: los vecinos de cada tipo y punto de venta', () => {
 
     await expect(store.readPeriod(...NOVEMBER).then(({ boundaries }) => boundaries)).resolves.toEqual([
       { puntoVenta: 2, tipo: 1 },
-      { previous: { fecha: '2026-09-30', numero: 40 }, puntoVenta: 3, tipo: 6 },
-      { next: { fecha: '2026-12-02', numero: 1 }, puntoVenta: 10, tipo: 6 },
+      { previous: { fecha: '2026-09-30', fuente: 'emitido', numero: 40 }, puntoVenta: 3, tipo: 6 },
+      { next: { fecha: '2026-12-02', fuente: 'emitido', numero: 1 }, puntoVenta: 10, tipo: 6 },
       {
-        next: { fecha: '2026-12-15', numero: 10 },
-        previous: { fecha: '2026-10-01', numero: 9 },
+        next: { fecha: '2026-12-15', fuente: 'emitido', numero: 10 },
+        previous: { fecha: '2026-10-01', fuente: 'emitido', numero: 9 },
         puntoVenta: 1,
         tipo: 11,
       },
@@ -218,8 +218,8 @@ describe('readPeriod: los vecinos de cada tipo y punto de venta', () => {
     const boundaries = await store.readPeriod(...NOVEMBER).then(({ boundaries }) => boundaries);
 
     expect(boundaries).toEqual([
-      { next: { fecha: '2026-12-03', numero: 9 }, puntoVenta: 3, tipo: 6 },
-      { previous: { fecha: '2026-10-21', numero: 1 }, puntoVenta: 4, tipo: 8 },
+      { next: { fecha: '2026-12-03', fuente: 'emitido', numero: 9 }, puntoVenta: 3, tipo: 6 },
+      { previous: { fecha: '2026-10-21', fuente: 'emitido', numero: 1 }, puntoVenta: 4, tipo: 8 },
     ]);
   });
 
@@ -368,8 +368,8 @@ describe('el período que se pide', () => {
     ]);
     await expect(store.readPeriod('2026-11-15', '2026-11-15').then(({ boundaries }) => boundaries)).resolves.toEqual([
       {
-        next: { fecha: '2026-11-16', numero: 3 },
-        previous: { fecha: '2026-11-14', numero: 1 },
+        next: { fecha: '2026-11-16', fuente: 'emitido', numero: 3 },
+        previous: { fecha: '2026-11-14', fuente: 'emitido', numero: 1 },
         puntoVenta: 3,
         tipo: 6,
       },

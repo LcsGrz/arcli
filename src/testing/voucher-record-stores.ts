@@ -190,7 +190,7 @@ function periodBoundaries(records: readonly StoredVoucherRecord[], desde: string
     .map((group): PeriodBoundary => {
       const [{ puntoVenta, tipo }] = group as [StoredVoucherRecord];
       const neighbor = (found: StoredVoucherRecord | undefined) =>
-        found === undefined ? undefined : { fecha: found.fecha, numero: found.numero };
+        found === undefined ? undefined : { fecha: found.fecha, fuente: found.fuente, numero: found.numero };
       const previous = neighbor(
         group.filter((record) => record.fecha < desde).toSorted((a, b) => b.numero - a.numero)[0],
       );

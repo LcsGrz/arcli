@@ -696,7 +696,9 @@ describe('arcli libro-iva: lo que se revisó y lo que no se ve', () => {
 
     expect(book.revisado).toEqual([{ puntoVenta: 3, tipo: 1 }]);
     expect(
-      book.avisos.some((aviso) => /otro tipo o punto de venta/i.test(aviso) && aviso.includes('arcli ultimos')),
+      book.avisos.some(
+        (aviso) => /otro tipo o punto de venta/i.test(aviso) && aviso.includes('arcli comprobantes importar'),
+      ),
     ).toBe(true);
   });
 
