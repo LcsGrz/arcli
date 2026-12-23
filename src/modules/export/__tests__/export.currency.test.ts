@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { InputValidationError } from '../../../lib/errors/app-error';
 import { resolveExportCurrency, resolveExportQuotation, resolveExportQuotationDate } from '../export.currency';
+import { resolveExportInput } from '../export.input';
+import { readExportJsonInput } from '../export.json-input';
 
 describe('resolveExportCurrency', () => {
   it('por defecto la exportacion va en dolares y pide la cotizacion a ARCA', () => {
@@ -38,6 +41,17 @@ describe('resolveExportCurrency', () => {
   it('no acepta cotizacion en pesos distinta de 1 ni misma moneda en pesos', () => {
     expect(() => resolveExportCurrency({ currencyCode: 'ARS', exchangeRate: 2 })).toThrow(/cotización tiene que ser 1/);
     expect(() => resolveExportCurrency({ currencyCode: 'ARS', sameCurrency: true })).toThrow(/moneda extranjera/);
+  });
+
+  it('en pesos, una cotizacion de `--cargar` se nombra con su clave y no con el flag', () => {
+    const file = readExportJsonInput({ codigoMoneda: 'ARS', cotizacionMoneda: 1400 });
+    const { input } = resolveExportInput({ file, now: new Date('2026-11-11T15:00:00Z') });
+
+    expect(() => resolveExportCurrency(input)).toThrow(
+      new InputValidationError(
+        'En pesos la cotización tiene que ser 1. Sacá `"cotizacionMoneda"` del JSON de `--cargar` o poné 1.',
+      ),
+    );
   });
 
   it('acepta cotizaciones menores a 1, como la del guarani: ARCA pide mayor a 0 (errores 1600 y 1602)', () => {
