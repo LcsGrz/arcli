@@ -1,7 +1,9 @@
 import { formatArgentineDate } from '../lib/dates/argentine-date-time';
-import { isCreditNoteType, namedVoucherKind } from '../modules/catalog/voucher-types';
+import { lowerFirst } from '../lib/text/title-case';
+import { arcaVoucherName, isCreditNoteType } from '../modules/catalog/voucher-types';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../modules/config/config.schemas';
 import type { ListedReceived, ReceivedVouchers } from '../modules/period-vouchers/received-vouchers';
+import { voucherShortcutByArcaType } from '../modules/vouchers/voucher-fetch-command';
 import { formatReceiver } from '../modules/vouchers/voucher-history.presenter';
 import { formatVoucherTableLines } from '../modules/vouchers/voucher-list.presenter';
 import { listingPanel, noticePanel, uiSymbol, withLegend } from '../ui';
@@ -14,6 +16,17 @@ import { formatRange, tableRows, totalsSheet } from './period-vouchers-output';
 const issuerOf = ({ emisorNombre, emisorNumeroDocumento, emisorTipoDocumento }: ListedReceived) =>
   emisorNombre ??
   formatReceiver({ documentNumber: Number(emisorNumeroDocumento), documentTypeCode: emisorTipoDocumento });
+
+/** La fila de uno sin atajo lleva su código de ARCA, que solo no dice qué es. */
+function codeNames(records: readonly ListedReceived[]): string[] {
+  const codes = [...new Set(records.map(({ tipo }) => tipo))]
+    .filter((tipo) => voucherShortcutByArcaType(tipo) === undefined)
+    .toSorted((a, b) => a - b);
+
+  return codes.length === 0
+    ? []
+    : [`Códigos de ARCA: ${codes.map((tipo) => `${tipo}, ${lowerFirst(arcaVoucherName(tipo))}`).join('; ')}.`];
+}
 
 /** Siempre: sin esto, el total se lee como todo lo comprado. */
 function importedOnly(lastDate: string | undefined, environment: ArcliEnvironment): string {
@@ -33,7 +46,7 @@ export function formatReceivedVouchersAsText(
 ): string {
   const where = file === undefined ? undefined : displayPath(file);
   const range = formatRange(periodo);
-  const kind = tipo === undefined ? undefined : namedVoucherKind(tipo).displayName;
+  const kind = tipo === undefined ? undefined : arcaVoucherName(tipo);
 
   if (records.length === 0) {
     const empty = `No hay comprobantes recibidos${kind ? ` de tipo ${kind}` : ''}: ${range}, ${formatEnvironmentLabel(environment)}.`;
@@ -65,7 +78,9 @@ export function formatReceivedVouchersAsText(
   const title = ['Recibidos', range, formatEnvironmentLabel(environment)].join(` ${uiSymbol('separator')} `);
 
   return [
-    listingPanel(title, formatVoucherTableLines(tableRows(records, issuerOf), 'Emisor'), { legend }),
+    listingPanel(title, formatVoucherTableLines(tableRows(records, issuerOf), 'Emisor'), {
+      legend: [...codeNames(records), ...legend],
+    }),
     summary,
   ].join('\n\n');
 }

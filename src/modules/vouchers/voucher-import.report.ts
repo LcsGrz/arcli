@@ -1,5 +1,5 @@
 import { formatShellCommand } from '../../lib/shell/shell-argument';
-import { namedVoucherKind, voucherKindOfType } from '../catalog/voucher-types';
+import { arcaVoucherName, namedVoucherKind, voucherKindOfType } from '../catalog/voucher-types';
 
 import { voucherShortcutByArcaType } from './voucher-fetch-command';
 import { fileAmountsAddUp } from './voucher-import.amounts';
@@ -96,9 +96,9 @@ export function importReport<R extends ForeignVoucher>(
   };
 }
 
-/** `Factura C 00003-00000012`. */
-export const importedVoucherLabel = ({ numero, puntoVenta, tipo }: VoucherNumber): string =>
-  `${namedVoucherKind(tipo).displayName} ${formatVoucherNumber(puntoVenta, numero)}`;
+/** `Factura C 00003-00000012`. Los recibidos, con cualquier nombre de la tabla de ARCA. */
+export const importedVoucherLabel = ({ numero, puntoVenta, tipo }: VoucherNumber, archivo: ImportedFileKind): string =>
+  `${archivo === 'recibidos' ? arcaVoucherName(tipo) : namedVoucherKind(tipo).displayName} ${formatVoucherNumber(puntoVenta, numero)}`;
 
 /**
  * El comando que lo trae de ARCA: con `--arca`, porque lo guardado de ese número puede estar completo. `commandEnvironment`
@@ -161,7 +161,7 @@ export function serializeImport(
     iguales,
     noImportados: noImportados.map((row) => ({
       linea: row.linea,
-      comprobante: row.voucher ? importedVoucherLabel(row.voucher) : null,
+      comprobante: row.voucher ? importedVoucherLabel(row.voucher, archivo) : null,
       motivo: row.motivo,
       comando: notImportedCommand(row, archivo, commandEnvironment) ?? null,
     })),

@@ -172,14 +172,16 @@ type RawCells = Readonly<Record<string, string | undefined>>;
 
 /** Lo propio de cada archivo. */
 interface RowReader<R> {
+  /** Si un tipo se puede importar en ese archivo. */
+  readonly knowsType: (tipo: number) => boolean;
   /** Con qué no se importa, además de lo común. */
   readonly problemOf?: (moneda: string) => ImportProblem | undefined;
   /** `undefined`: le falta algo sin lo que no se puede guardar. */
   readonly recordOf: (read: ReadVoucher, cells: RawCells) => R | undefined;
 }
 
-function commonProblemOf(cells: RequiredCells): ImportProblem | undefined {
-  if (!voucherKindOfType(cells['Tipo de Comprobante'])) {
+function commonProblemOf(cells: RequiredCells, knowsType: (tipo: number) => boolean): ImportProblem | undefined {
+  if (!knowsType(cells['Tipo de Comprobante'])) {
     return 'tipo-desconocido';
   }
 
@@ -207,7 +209,7 @@ export function readRow<R>(row: CsvRow, columns: readonly string[], reader: RowR
     tipo: required.data['Tipo de Comprobante'],
   };
   // Antes que el resto de la fila: el motivo no puede depender de un dato opcional.
-  const motivo = commonProblemOf(required.data) ?? reader.problemOf?.(moneda);
+  const motivo = commonProblemOf(required.data, reader.knowsType) ?? reader.problemOf?.(moneda);
 
   if (motivo) {
     return { kind: 'no-importable', linea, motivo, voucher };

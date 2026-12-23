@@ -183,6 +183,87 @@ describe('importar recibidos (criterio 1)', () => {
   });
 });
 
+describe('los tipos que ARCLI no emite', () => {
+  const utility = { alicuotas: {}, emisorNombre: 'LUZ DE PRUEBA SA', iva: 0, neto: 0, tipo: 18, total: 50_000 };
+
+  it('se importan con su nombre y suman, sin atajo', async () => {
+    expect(await importReceived([received(1, utility), received(2, { tipo: 81 })])).toMatchObject({
+      noImportados: [],
+      nuevos: 2,
+    });
+
+    const listed = await october();
+
+    expect(listed.comprobantes).toMatchObject([
+      { atajo: null, comprobante: 'Liquidación de servicios públicos B', iva: null, tipoArca: 18, total: 500 },
+      { atajo: null, comprobante: 'Tique factura A', iva: 210, tipoArca: 81, total: 1210 },
+    ]);
+    expect(listed.totales).toEqual([{ cantidad: 2, moneda: 'PES', total: 1710 }]);
+
+    const text = seen(await run('comprobantes', '--recibidos', '--periodo', '10/2026'));
+
+    expect(text).toMatch(/18 00003-00000001 .*LUZ DE PRUEBA SA/);
+    expect(text).toContain('Códigos de ARCA: 18, liquidación de servicios públicos B; 81, tique factura A.');
+  });
+
+  it.each([38, 43, 44, 48, 53, 90, 110, 112, 113, 114, 119, 197])(
+    'el %i es una nota de crédito: resta en la lista, los totales y el CSV',
+    async (tipo) => {
+      await importReceived([received(1), received(2, { iva: 2100, neto: 10_000, tipo, total: 12_100 })]);
+
+      const file = join(dirname(csvFile('')), `recibidos-${tipo}.csv`);
+      const listed = await october('--exportar', file);
+
+      expect(listed.comprobantes.find(({ tipoArca }) => tipoArca === tipo)).toMatchObject({
+        iva: -21,
+        neto: -100,
+        total: -121,
+      });
+      expect(listed.totales).toEqual([{ cantidad: 2, moneda: 'PES', total: 1089 }]);
+      expect(readFileSync(file, 'utf8')).toContain(';-100,00;');
+      expect(seen(await run('comprobantes', '--recibidos', '--periodo', '10/2026'))).toContain(
+        'Las notas de crédito restan',
+      );
+    },
+  );
+
+  it('uno que no está en la tabla de ARCA no se importa: no se adivina si suma o resta', async () => {
+    const result = await importar(receivedCsv([received(1), received(2, { tipo: 14 })]), '--confirmar');
+
+    expect(seen(result)).toMatch(/De un tipo que ARCLI no conoce.*Comprobante 14 00003-00000002/);
+    expect(receivedRows()).toHaveLength(1);
+  });
+
+  it('volver a importar el archivo suma los que habían quedado afuera, sin duplicar el resto', async () => {
+    const known = received(1);
+
+    await importReceived([known]);
+    expect(countsOf(await importReceived([known, received(2, { tipo: 82 }), received(3, utility)]))).toEqual({
+      completados: 0,
+      iguales: 1,
+      noImportados: 0,
+      nuevos: 2,
+    });
+    expect(receivedRows()).toHaveLength(3);
+  });
+
+  it('uno que ya estaba con otro total se nombra bien en el aviso', async () => {
+    await importReceived([received(1, { tipo: 82 })]);
+    expect((await importReceived([received(1, { alicuotas: {}, iva: 0, tipo: 82, total: 900 })])).avisos).toEqual([
+      'Línea 2: Tique factura B 00003-00000001 de PROVEEDOR DE PRUEBA SA ya estaba con otro total u otra fecha. Queda lo guardado.',
+    ]);
+  });
+
+  it('en los emitidos siguen sin importarse, con el mismo texto', async () => {
+    const mine = invoiceC(1);
+
+    arcaHas(mine);
+    expect((await importJson([mine, invoiceC(2, { tipo: 81 })], '--confirmar')).noImportados).toMatchObject([
+      { comprobante: 'Comprobante 81 00003-00000002', motivo: 'tipo-desconocido' },
+    ]);
+  });
+});
+
 describe('ver los recibidos (criterio 1)', () => {
   it('por período, con el emisor, el total con las notas restando y hasta cuándo se importó', async () => {
     await importReceived([

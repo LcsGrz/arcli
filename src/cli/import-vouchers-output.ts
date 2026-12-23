@@ -42,11 +42,14 @@ const PROBLEM_TEXTS: Readonly<Record<ImportProblem, string>> = {
     'No se pudieron leer. Si abriste el archivo con Excel y lo guardaste, bajalo de nuevo de ARCA e importalo como viene.',
 };
 
-/** En los recibidos no hay un comando que lo traiga: es de otro. */
+/** En los recibidos no hay un comando que lo traiga, que es de otro, y se importan todos los tipos de ARCA. */
+const RECEIVED_PROBLEM_TEXTS: Partial<typeof PROBLEM_TEXTS> = {
+  rango: 'Un solo comprobante con varios números: ARCLI los guarda de a uno.',
+  'tipo-desconocido': 'De un tipo que ARCLI no conoce: no sabe si suma o resta.',
+};
+
 const problemText = (problem: ImportProblem, archivo: ImportedFileKind): string =>
-  archivo === 'recibidos' && problem === 'rango'
-    ? 'Un solo comprobante con varios números: ARCLI los guarda de a uno.'
-    : PROBLEM_TEXTS[problem];
+  (archivo === 'recibidos' ? RECEIVED_PROBLEM_TEXTS[problem] : undefined) ?? PROBLEM_TEXTS[problem];
 
 const withArticle = ({ numero, puntoVenta, tipo }: VoucherNumber) =>
   `${formatVoucherWithArticle(namedVoucherKind(tipo))} ${formatVoucherNumber(puntoVenta, numero)}`;
@@ -84,7 +87,9 @@ function problemItems(
         const { linea, voucher } = row;
         const command = notImportedCommand(row, archivo, commandEnvironment);
 
-        return voucher ? [`línea ${linea}: ${importedVoucherLabel(voucher)}${command ? `, \`${command}\`` : ''}`] : [];
+        return voucher
+          ? [`línea ${linea}: ${importedVoucherLabel(voucher, archivo)}${command ? `, \`${command}\`` : ''}`]
+          : [];
       }),
       // `#3 a #7` son líneas del archivo.
       ...unread.map((run) => `${run.includes(' a ') ? 'líneas' : 'línea'} ${run.replaceAll('#', '')}`),
@@ -145,7 +150,7 @@ export function receivedImportNotices(
       : []),
     ...distintos.map(
       ({ linea, record }) =>
-        `Línea ${linea}: ${withArticle(record)} de ${record.emisorNombre ?? formatCuit(record.emisorNumeroDocumento)} ya estaba con otro total u otra fecha. Queda lo guardado.`,
+        `Línea ${linea}: ${importedVoucherLabel(record, 'recibidos')} de ${record.emisorNombre ?? formatCuit(record.emisorNumeroDocumento)} ya estaba con otro total u otra fecha. Queda lo guardado.`,
     ),
   ];
 }

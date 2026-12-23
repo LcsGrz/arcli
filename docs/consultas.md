@@ -81,6 +81,8 @@ ARCLI reconoce cuál de los dos archivos es y lo dice primero. En el asistente t
 
 **Los importes son los del archivo.** Los que te hicieron en moneda extranjera van en pesos. Si el neto y el IVA no suman el total, como suele pasar con las B y C, queda solo el total.
 
+**Entran todos los tipos.** También los que ARCLI no emite, como un tique factura o la liquidación de un servicio público: van con su código de ARCA y el nombre debajo de la lista. Las notas de crédito restan. En una liquidación por algo que vendiste, el total también suma: no son solo compras.
+
 Para saber si uno existe en ARCA, usá [`arcli constatar`](#un-comprobante-que-recibiste).
 
 Detalle: [referencia](cli-reference.md#importar-comprobantes-de-arca) y [JSON y CSV](input-output.md#recibidos).

@@ -1,6 +1,6 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { InputValidationError } from '../../lib/errors/app-error';
-import { isExportVoucherType, namedVoucherKind, voucherKindOfType } from '../catalog/voucher-types';
+import { arcaVoucherName, isExportVoucherType, voucherKindOfType } from '../catalog/voucher-types';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { voucherShortcutByArcaType } from '../vouchers/voucher-fetch-command';
 import { fromCents, fromDecimalText, optionalPesos } from '../vouchers/voucher-record.values';
@@ -77,7 +77,7 @@ export function serializeRecord(
   return {
     atajo: orNull(voucherShortcutByArcaType(tipo)),
     cae: record.cae,
-    comprobante: namedVoucherKind(tipo).displayName,
+    comprobante: arcaVoucherName(tipo),
     cotizacion: orNull(fromDecimalText(record.cotizacion)),
     exento: amount(record.exentoCentavos),
     fecha: record.fecha,
@@ -177,7 +177,7 @@ export const voucherColumns = <R extends ExportedVoucher>(
   counterpartOf: (record: R) => Counterpart,
 ): ReadonlyArray<CsvColumn<R>> => [
   ['Fecha', ({ fecha }) => formatArgentineDate(fecha)],
-  ['Tipo', ({ tipo }) => namedVoucherKind(tipo).displayName],
+  ['Tipo', ({ tipo }) => arcaVoucherName(tipo)],
   ['Letra', ({ tipo }) => letterOf(tipo) ?? ''],
   ['Punto de venta', ({ puntoVenta }) => String(puntoVenta)],
   ['Número', ({ numero }) => String(numero)],

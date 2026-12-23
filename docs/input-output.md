@@ -1142,7 +1142,8 @@ Con `--recibidos`, los [comprobantes recibidos](consultas.md#comprobantes-recibi
 - No hay `completo` ni `faltantes`: ARCLI no sabe si falta alguno. `ultimoImportado` es la fecha del más nuevo que importaste, de cualquier período, o `null` si no hay ninguno.
 - `emisor`, `tipoDocumento` y `numeroDocumento` son de quien lo hizo. No hay `receptor`: sos vos.
 - `moneda` es siempre `PES`, porque el archivo de ARCA trae los importes en pesos. `monedaOriginal` y `cotizacion` dicen en qué moneda se hizo y a cuánto; en uno en pesos son `null`.
-- Las notas de crédito van en negativo, y lo que el archivo no informa, en `null`, como en los emitidos.
+- `atajo` y `letra` son `null` en los que ARCLI no emite, por ejemplo un tique factura: `tipoArca` dice el código y `comprobante`, el nombre.
+- Las notas de crédito, de cualquier tipo, van en negativo, y lo que el archivo no informa, en `null`, como en los emitidos.
 
 En el `.csv` va `Emisor` en lugar de `Receptor` y, al final, una columna más: `Moneda original`.
 
@@ -1194,7 +1195,7 @@ En el `.csv` va `Emisor` en lugar de `Receptor` y, al final, una columna más: `
 | `codigo-repetido`    | El archivo trae el mismo código en varios números: puede ser un CAEA, y ARCLI no los guarda |
 | `moneda-extranjera`  | No está guardado, y el archivo trae los importes en pesos y no en su moneda                 |
 | `rango`              | Un solo comprobante con varios números                                                      |
-| `tipo-desconocido`   | ARCLI no maneja ese tipo de comprobante                                                     |
+| `tipo-desconocido`   | ARCLI no maneja ese tipo. En los recibidos, el código no está en la tabla de ARCA           |
 | `ilegible`           | No se pudo leer la fila, por ejemplo porque el archivo se guardó con Excel                  |
 
 Un archivo que no es el CSV de emitidos ni el de recibidos, uno de otro CUIT o el entorno de testing es `INPUT_VALIDATION_ERROR` (exit 1), sin guardar nada.

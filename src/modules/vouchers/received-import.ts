@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { defined } from '../../lib/objects/defined';
+import { isArcaVoucherType } from '../catalog/voucher-types';
 
 import type { ReceivedVoucher } from './received-store';
 import { type ImportedRow, integer, readRow, type ReadTable, requireColumns } from './voucher-import.csv';
@@ -36,6 +37,7 @@ export function readReceivedVouchers({ columns, rows }: ReadTable): ReceivedRows
     receptores: [...new Set(receptores)],
     rows: rows.map((row) =>
       readRow(row, columns, {
+        knowsType: isArcaVoucherType,
         recordOf: ({ amounts, cotizacion, moneda, totalCentavos, voucher }, cells) => {
           const issuer = issuerCells.safeParse(cells).data;
 

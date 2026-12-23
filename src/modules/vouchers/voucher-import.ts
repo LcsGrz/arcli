@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { InputValidationError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
-import { isExportVoucherType } from '../catalog/voucher-types';
+import { isExportVoucherType, voucherKindOfType } from '../catalog/voucher-types';
 
 import { readReceivedVouchers, type ReceivedRows } from './received-import';
 import {
@@ -33,6 +33,7 @@ function readIssuedVouchers({ columns, rows }: ReadTable): readonly ImportedRow[
 
   return rows.map((row) =>
     readRow(row, columns, {
+      knowsType: (tipo) => voucherKindOfType(tipo) !== undefined,
       // ARCA avisa que exporta los montos en pesos, y la base los guarda en la moneda del comprobante. Si ya está
       // guardado lo dice `planImport`.
       problemOf: (moneda) => (moneda === '$' ? undefined : 'moneda-extranjera'),
