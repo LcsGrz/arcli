@@ -75,7 +75,7 @@ arcli fc --cargar ./voucher-batch.json --json --bruto
 arcli fc --cargar ./voucher-batch.json --emitir --dejar-pendiente --json
 ```
 
-- **`detalles.ventasIguales`:** no se mandó ninguno, porque una venta igual que había quedado sin confirmar ya está emitida. Fijate si es la misma ([detalle](input-output.md#una-venta-igual-que-ya-está-emitida)).
+- **`detalles.ventasIguales`:** esas no se mandaron, porque una venta igual que había quedado sin confirmar ya está emitida. Fijate si es la misma. Si es otra y `procesados` es `0`, no se mandó ninguno y podés repetir el comando; si no es `0`, no mandes el archivo entero: los que ya salieron se emitirían dos veces ([detalle](input-output.md#una-venta-igual-que-ya-está-emitida)).
 
 ### Revisar un lote antes de emitir
 

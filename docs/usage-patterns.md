@@ -11,7 +11,7 @@ Las recetas están en páginas por tema:
 - [Exportación: Factura E y sus notas](exportacion.md).
 - [Lotes, JSON y automatización](lotes-y-json.md): carga desde JSON, lotes y scripts.
 - [PDF de comprobantes](pdf.md#ejemplo-factura-con-pdf): factura con PDF, y [el de uno ya emitido](pdf.md#pdf-de-un-comprobante-ya-emitido).
-- [Consultas sin emitir](consultas.md): facturación de un período, importar de ARCA y Libro IVA.
+- [Consultas](consultas.md): facturación de un período, importar de ARCA y Libro IVA.
 - [Si se corta internet al emitir](mental-model.md#si-se-corta-internet-o-arca-no-contesta): comprobantes pendientes.
 - [Certificado de producción](certificado-produccion.md#renovar-el-certificado): renovar el certificado.
 

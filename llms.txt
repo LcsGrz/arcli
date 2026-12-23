@@ -87,13 +87,16 @@ arcli pendientes reintentar <detalles.pendiente> --produccion --json            
 arcli pendientes reintentar <detalles.pendiente> --produccion --emitir --json   # con el sí de la persona
 ```
 
-El primero dice qué pasó, en `resultados[0]`: `ya-emitido` (trae su `cae`: terminaste), `sin-emitir` con motivo
-`falta-emitir` (no está en ARCA y se puede emitir: preguntá y corré el segundo), `sin-confirmar` o `arca-no-contesta`
-(todavía no se sabe: repetilo en unos minutos) o `dudoso` (receta de pendientes).
+El primero dice qué pasó en `resultados[0]`. Con `resultado` `ya-emitido`, está emitida y trae su `cae`: terminaste. Con
+`sin-emitir`, el exit es `1` (no es una falla: es que sigue pendiente) y hay que mirar `motivo`:
 
-Si no hay `detalles.pendiente`, corré el `arcli consultar` que trae `sugerencia`. Si existe con el mismo receptor, total y
-fecha, ya está emitida. En A, B y C, uno con otros datos es de otra venta: la tuya no salió con ese número. Con
-`VOUCHER_NOT_FOUND` se puede repetir el comando.
+- `falta-emitir`: ARCA no la tiene y se puede emitir. Preguntá y corré el segundo.
+- `sin-confirmar` o `arca-no-contesta`: todavía no se sabe. Repetí el primero en unos minutos.
+- `dudoso`: receta "Hay pendientes". Los demás motivos están en `arcli pendientes reintentar`.
+
+Si no hay `detalles.pendiente`, corré el `arcli consultar` que trae `sugerencia`. Si existe con el mismo receptor y total,
+ya está emitida. En A, B y C, uno con otros datos es de otra venta: la tuya no salió, y se puede repetir el comando. Con
+`VOUCHER_NOT_FOUND` también; en la E, con los números que dice "Para reintentar una E a mano", en "Errores".
 
 ### ARCA no contesta y la persona quiere dejarla lista
 
@@ -102,8 +105,13 @@ arcli fc … --produccion --emitir --dejar-pendiente --json
 ```
 
 **Si ARCA contesta en ese momento, la emite**: pedí la confirmación antes, como para cualquier emisión. Si no contesta,
-sale con exit `1`, el error de siempre y el id en `detalles.pendiente`: no está emitida y quedó guardada con sus datos. Sin
-id no quedó guardada, y `sugerencia` dice por qué. Cuando ARCA vuelve (`arcli estado --produccion --json` da
+sale con exit `1`:
+
+- `EMISSION_UNCERTAIN`: puede estar emitida. Receta "La emisión quedó en duda".
+- Otro `codigo` y un id en `detalles.pendiente`: no está emitida y quedó guardada con sus datos. No la vuelvas a cargar.
+- Otro `codigo` sin id: no está emitida ni quedó guardada. El error no era de conexión, o `sugerencia` dice por qué.
+
+Cuando ARCA vuelve (`arcli estado --produccion --json` da
 `listo: true`):
 
 ```bash
@@ -111,7 +119,9 @@ arcli pendientes reintentar <id> --produccion --json            # muestra qué e
 arcli pendientes reintentar <id> --produccion --emitir --json   # con el sí, y si no la facturó por otro lado
 ```
 
-Si el motivo es `fecha`, ARCA ya no acepta la que tenía: acordá otra y sumá `--fecha hoy` (o `DD/MM/AAAA`).
+Si el motivo es `fecha`, ARCA ya no acepta la que tenía: `mensaje` dice cuáles sirven, o que hoy no sirve ninguna. Acordá
+otra y sumá `--fecha hoy` (o `DD/MM/AAAA`). El vencimiento del pago se corre solo si quedaba antes de lo que ARCA acepta;
+el período no cambia.
 
 ### Hay pendientes
 
@@ -121,13 +131,13 @@ arcli pendientes --produccion --json
 
 - `sin-enviar`: no está emitido. `sin-confirmar`: puede estarlo. Los dos se siguen con `pendientes reintentar <id>`.
 - `a-revisar` con motivo `dudoso`: ya hay uno emitido que puede ser el mismo, y `hallazgo` trae su número, CAE, receptor y
-  total. Mostrale los dos a la persona:
+  total (`null` es que no se sabe, no que coincide). Mostrale los dos a la persona:
   - Es la misma venta: `arcli pendientes descartar <id> --confirmar --produccion --json` lo saca de la lista. La
     factura emitida no cambia.
   - Es otra venta: `arcli pendientes reintentar <id> --es-otra-venta --emitir --produccion --json` la emite con un número
     nuevo.
-- `a-revisar` con motivo `rechazado`: no está emitido y `error` dice por qué. Con los mismos datos vuelve a fallar: se
-  descarta y se carga corregido.
+- `a-revisar` con motivo `rechazado`: no está emitido y `error` dice por qué. Si es por un dato, se descarta y se
+  carga corregido; si no, se puede reintentar por su id.
 
 ### Un lote
 
@@ -136,15 +146,20 @@ arcli fc --cargar lote.json --produccion --revisar --json    # valida; `errores`
 arcli fc --cargar lote.json --produccion --emitir --json     # con el sí de la persona
 ```
 
-`BATCH_VALIDATION_ERROR`: no se emitió ninguno. `BATCH_EMISSION_ERROR`: se cortó; nunca vuelvas a mandar el archivo
-entero. Los ya emitidos salen antes, por stdout. En `detalles`:
+`BATCH_VALIDATION_ERROR`: no se emitió ninguno. `BATCH_EMISSION_ERROR`: se cortó. Los ya emitidos salen antes, por stdout, y
+`detalles.procesados` dice cuántos son. **Si no es `0`, nunca vuelvas a mandar el archivo entero**: esos saldrían dos veces.
+En `detalles`, en este orden:
 
-- **`ventasIguales`:** no se mandó ninguno, porque ventas iguales a esas ya están emitidas. Si son las mismas, sacalas del
-  archivo; si son otras, repetí el comando y salen todas.
-- **`sinConfirmar`** (sin `ventasIguales`): ese índice puede estar emitido. Seguilo con `detalles.pendiente`, como en "La
-  emisión quedó en duda". No está en `sinProcesar`.
-- **`sinProcesar`:** los índices que no se emitieron. Resuelto lo anterior, armá un archivo nuevo solo con esos. Sin
-  `sinConfirmar`, incluye al que falló (`fallo`); `codigoCausa` dice por qué.
+1. **`ventasIguales`:** cada una (`{indice, numero, cae, pendiente}`) no se mandó, porque una venta igual ya está emitida.
+   Preguntale a la persona si es la misma. Si lo es, no va más. Si es otra:
+   - con `procesados` en `0`, no se mandó ninguno: repetí el comando y salen todos;
+   - si no, sumá ese índice al archivo nuevo del paso 4.
+2. **`sinConfirmar`** (sin `ventasIguales`): ese índice puede estar emitido. Seguilo con `detalles.pendiente`, como en "La
+   emisión quedó en duda". No está en `sinProcesar`.
+3. **`pendientes`** (solo con `--dejar-pendiente`): los ids de los que ya quedaron guardados, aunque también figuren en
+   `sinProcesar`. No los vuelvas a cargar: se siguen con `arcli pendientes`. `sugerencia` nombra los que sí hay que cargar.
+4. **`sinProcesar`:** los índices que no se emitieron. Sin `pendientes`, armá un archivo nuevo solo con esos. Sin
+   `sinConfirmar`, incluye al que falló (`fallo`); `codigoCausa` dice por qué.
 
 ### Cuánto se facturó en un período
 
@@ -154,8 +169,9 @@ arcli comprobantes --periodo 10/2026 --produccion --exportar octubre.csv --json 
 ```
 
 Solo ve lo guardado en esta computadora. Preguntá si también facturó en la web de ARCA o con otro programa: si es así,
-primero va la importación. Si `completo` es `false`, corré cada `comando` de `faltantes` y repetí. `completo: true` no ve
-un punto de venta que solo se usó por fuera: no des el total por definitivo sin esa pregunta.
+primero va la importación. Si `completo` es `false`, corré cada `comando` de `faltantes` (sumale el entorno y `--json`) y
+repetí. `completo: true` habla solo de los puntos de venta guardados, no de uno que se usó siempre por fuera: no des el total
+por definitivo sin esa pregunta.
 
 ### Un CSV de Mis Comprobantes (emitidos)
 
@@ -164,7 +180,9 @@ arcli comprobantes importar emitidos.csv --produccion --json                # mu
 arcli comprobantes importar emitidos.csv --confirmar --produccion --json    # guarda
 ```
 
-No emite nada. Revisá `noImportados` aunque el exit sea `0`: los que traen `comando` se piden a ARCA con él.
+La persona lo baja de la web de ARCA: **Mis Comprobantes > Emitidos**, elige el período y baja el CSV (si es un ZIP, se
+descomprime). No emite nada. Revisá `noImportados` aunque el exit sea `0`: los que traen `comando` se piden a ARCA con él, y
+los demás se le cuentan a la persona con su `motivo`.
 
 ### Anular o ajustar un comprobante
 
@@ -174,7 +192,8 @@ arcli nce --item "Ajuste de consultoría|1|750" --ar 7 --apv 4 --pv 4 --producci
 ```
 
 Una nota de crédito por el total anula; por menos, ajusta. `--ac`, `--apv` y `--ar` son el atajo, el punto de venta y el
-número del original. En la E, cliente, moneda y destino salen del original.
+número del original. En la E, cliente, moneda y destino salen del original. Preguntá si ya le hizo otra nota: ARCLI no la
+descuenta.
 
 ### Factura E de servicios al exterior
 
@@ -183,7 +202,8 @@ arcli fe --item "Consultoría|1|1500" --receptor-nombre "ACME LLC" --receptor-do
   --pais-destino "Estados Unidos" --produccion --previsualizar --json
 ```
 
-Va en dólares por defecto. Si el cliente paga en dólares, `--misma-moneda`. Revisá `exportacion.destino` en la vista previa.
+Lleva su propio punto de venta en ARCA, distinto del de A, B y C: si no es el de la config, `--pv`. Va en dólares por
+defecto. Si el cliente paga en dólares, `--misma-moneda`. Revisá `exportacion.destino` en la vista previa.
 
 ### Lo mismo de siempre para un cliente guardado
 
@@ -201,17 +221,19 @@ Los valores habituales del cliente se aplican solos, pero no guardan el importe 
 arcli pdf generar fb 40 --pv 3 --produccion --json
 ```
 
-Nunca emite. Usa lo guardado al emitir; si `avisos` dice que falta el nombre del receptor, repetilo con
+Nunca emite ni pisa un PDF anterior. Usa lo guardado al emitir; si `avisos` dice que falta el nombre del receptor, repetilo con
 `--receptor-nombre "Acme SA"`.
 
 ### El Libro IVA dice que falta algo (`VAT_BOOK_INCOMPLETE`)
 
-No se escribió nada. Corré cada `comando` que traigan las listas de `detalles` y repetí `arcli libro-iva`:
+No se escribió nada. Si la persona también facturó en la web de ARCA, primero importá el CSV. Después corré cada `comando`
+que traigan las listas de `detalles` (sumale el entorno y `--json`) y repetí `arcli libro-iva`:
 
 - `huecos`: faltan números en el medio del mes.
 - `bordes`: puede faltar alguno antes del primero, después del último, o todo un tipo y punto de venta. Si está
   `ultimosDespuesDel`, corré `arcli ultimos` después de esa fecha.
-- `sinDetalle`: están guardados sin todos los datos. Si ARCA no los da, son importados de la web y ARCLI no los puede incluir.
+- `sinDetalle`: están guardados sin todos los datos. Si ARCA no los da, son importados de la web cuyos importes
+  no cierran, y ARCLI no los puede incluir (los que cierran entran solos).
 - `noRepresentables`: a uno le falta un dato o no entra en el formato; `motivo` dice cuál.
 - `sinRevisar`: no se puede revisar desde ARCLI, va en el Portal de ARCA.
 
@@ -251,16 +273,16 @@ Sin `--json`, es un panel de texto en stderr.
 | `CLIENT_NOT_FOUND`, `LOCAL_DATA_ERROR` | No | El cliente no está (parecidos en `sugerencia`), o no se pudo leer la base de clientes. |
 | `CERTIFICATE_EXPIRED` | No | El certificado venció: avisar a la persona. |
 | `WSFE_SERVICE_NOT_AUTHORIZED`, `WSFEX_SERVICE_NOT_AUTHORIZED` | No | El certificado no está autorizado a ese servicio: avisar. |
-| `TRANSIENT_ERROR` | No | ARCA ocupada: esperar (un par de minutos con `coe.alreadyAuthenticated`, si no unos segundos) y repetir igual. |
-| `UNEXPECTED_ERROR` | No | Red, ARCA que no contesta o login rechazado: si es la red, repetir igual; si habla del certificado, avisar. |
+| `TRANSIENT_ERROR` | No | ARCA ocupada: esperar (un par de minutos con `coe.alreadyAuthenticated`, si no unos segundos) y repetir igual, salvo que `detalles.pendiente` traiga un id. |
+| `UNEXPECTED_ERROR` | No | Red, ARCA que no contesta o login rechazado: si es la red, repetir igual, salvo que `detalles.pendiente` traiga un id; si habla del certificado, avisar. |
 | `ARCA_LAST_VOUCHER_ERROR` | No | ARCA rechazó el pedido del último número: se puede repetir, salvo un punto de venta no habilitado. |
 | `ARCA_QUOTATION_ERROR` | No | No se consiguió la cotización: repetir o pasar `--cm`. |
 | `ARCA_EXPORT_ERROR` | No | En la E, WSFEX rechazó una consulta: `detalles.errores` dice cuál. |
 | `CANCELLED` | No | Se cortó, o pasó más de 1 minuto antes de enviarlo: se puede repetir. |
 | `EMISSION_UNCERTAIN` | **No se sabe** (con `detalles.cae`, ya estaba) | Receta "La emisión quedó en duda". |
-| `BATCH_VALIDATION_ERROR` | Ninguno | Corregir cada `{indice, codigo, error, sugerencia}` de `detalles.comprobantes` y repetir. |
+| `BATCH_VALIDATION_ERROR` | Ninguno | Corregir cada `{indice, codigo, error, sugerencia}` de `detalles.comprobantes` y repetir. Con `detalles.pendientes`, volver a cargar solo los que nombra `sugerencia`. |
 | `BATCH_EMISSION_ERROR` | **Algunos** | Receta "Un lote". |
-| `OUTPUT_WRITE_ERROR` | **Lo dice `sugerencia`** | No se pudo escribir la respuesta (disco lleno). No repetir los que nombra. Vale para todos los comandos. |
+| `OUTPUT_WRITE_ERROR` | **Lo dice `sugerencia`** | No se pudo escribir la respuesta (disco lleno). No repetir los que nombra; `null` es que no se emitió nada. Si ya había otro error, sale ese, con lo emitido al final de su `sugerencia`. Vale para todos los comandos. |
 
 `EMISSION_UNCERTAIN` trae `causa`, `numero` (el que se le pidió a ARCA), `entorno`, `puntoVenta`, `tipoArca` y, si quedó
 guardado, `pendiente`. En la E, también `idSolicitud`. Sale si falló la llamada que emite, no contestó en 120 segundos o de
@@ -276,7 +298,7 @@ además ese número es de otro, sin ninguno de los dos. `pendientes reintentar` 
 | `codigo` | Comando | Qué es |
 |---|---|---|
 | `VOUCHER_NOT_FOUND` | `consultar`, `pdf generar` | ARCA no lo tiene, o está guardado sin el detalle y ARCA no lo da (`error` lo dice). |
-| `ARCA_VOUCHER_QUERY_ERROR`, `ARCA_EXPORT_ERROR` | `consultar`, `ultimos`, asociado de una nota E | ARCA contestó con un error: **no se sabe** si existe. Repetir la consulta. |
+| `ARCA_VOUCHER_QUERY_ERROR`, `ARCA_EXPORT_ERROR` | `consultar`, `ultimos`, `pdf generar`, asociado de una nota E | ARCA contestó con un error: **no se sabe** si existe. Repetir la consulta. |
 | `ARCA_UNAVAILABLE` | `estado` | Cualquier falla, también de login. |
 | `ARCA_PARAMETERS_ERROR`, `ARCA_QUOTATION_ERROR` | `parametros` | No se pudo traer la tabla o la cotización. |
 | `TAXPAYER_NOT_FOUND`, `PADRON_SERVICE_NOT_AUTHORIZED` | `padron` | El CUIT no existe, o falta autorizar el servicio. |
@@ -347,8 +369,10 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
 - `--concepto <tipo>` (`productos`, `servicios`, `productos-servicios`) o un atajo: `--cp`, `--cs`, `--csp`. Uno solo.
 - `-f, --fecha <fecha>`: la del comprobante; sin él, hoy. Ventana: productos ±5 días, servicios ±10, FCE −5/+1. En productos
   y FCE una futura tiene que caer en el mes actual. `--fecha ""` usa hoy con un aviso, y en la 3.0.0 va a ser error.
-- `--servicio-desde` (`--sd`) y `--servicio-hasta` (`--sh`): el período, en servicios.
-- `--vencimiento` (`--vto`): vencimiento del pago, en servicios y facturas FCE (no en productos ni en notas FCE).
+- `--servicio-desde` (`--sd`) y `--servicio-hasta` (`--sh`): el período, en servicios. Sin ellos, la fecha del comprobante:
+  preguntá el período.
+- `--vencimiento` (`--vto`): vencimiento del pago, en servicios y facturas FCE (no en productos ni en notas FCE). Sin él, el
+  fin del servicio o la fecha del comprobante, la que sea posterior.
   `-d, --dia <n>` está deprecado: usá `--vto`.
 - Formatos: día primero (`D`, `D/M`, `D/M/YY`, `D/M/YYYY`, con `/` o `-`). Sin mes, el actual; sin año, el de la fecha más
   cercana a hoy.
@@ -613,11 +637,13 @@ Un objeto, o un array del mismo tipo (el del comando). `indice` empieza en 1.
 ## Los demás comandos
 
 Los que miran comprobantes o van a ARCA aceptan `--testing` o `--produccion`, y todos los que devuelven datos, `--json`.
+`consultar`, `ultimos` y `pdf generar` usan, sin `--pv`, el punto de venta de la config; `comprobantes`, todos.
 
 ### `arcli consultar <atajo> <numero> [--pv N] [--arca]`
 
-Un comprobante emitido: CAE, vencimiento, importes y receptor. En A, B, C, FCE y recibos trae además
-`comprobantesAsociados`, `periodoAsociado`, `servicioDesde`, `servicioHasta`, `vencimientoPago`, `mismaMoneda`,
+Un comprobante emitido. En A, B, C, FCE y recibos: `cae`, `caeVencimiento`, `fecha` (`AAAAMMDD`), `concepto` (1 productos, 2
+servicios, 3 los dos), `importes: {total, neto, iva, exento, noGravado, tributos}`, `moneda`, `cotizacion`, `tipoDocumento`,
+`numeroDocumento`, `comprobantesAsociados`, `periodoAsociado`, `servicioDesde`, `servicioHasta`, `vencimientoPago`, `mismaMoneda`,
 `condicionIvaReceptor`, `alicuotasIva`, `tributos`, `opcionales` y `observaciones` (`[]` o `null` si ARCA no los informa).
 
 En producción contesta primero con lo guardado en esta computadora, sin ir a ARCA; lo que no está lo pide y lo guarda.
@@ -626,7 +652,7 @@ se guardó.
 
 ### `arcli ultimos <atajo> [--cantidad N] [--pv N] [--arca]`
 
-Los últimos emitidos de ese tipo, del más nuevo al más viejo (de 1 a 50; por defecto 15). Pide a ARCA el último número y
+Los últimos emitidos de ese tipo, del más nuevo al más viejo (de 1 a 50; por defecto, `filasPorLista` de la config o 15). Pide a ARCA el último número y
 solo lo que falta. Uno que existe y no se pudo leer va con `numero`, `cae` y `error`: ya está emitido.
 
 ### `arcli comprobantes [atajo]`
@@ -676,12 +702,13 @@ Con `--json` y sin `--emitir`, solo consulta y dice qué emitiría (`emitir` de 
 | `motivo` | Qué hacer |
 |---|---|
 | `falta-emitir` | No está emitido y se puede: con el sí de la persona, sumar `--emitir`. |
-| `fecha` | ARCA no acepta su fecha: acordar otra y sumar `--fecha`. |
+| `fecha` | ARCA no acepta su fecha: `mensaje` dice cuáles sirven, o si hoy ninguna. Acordar otra y sumar `--fecha`. |
 | `sin-confirmar`, `arca-no-contesta` | No se sabe si está emitido: repetir en unos minutos. |
 | `dudoso` | Hay uno emitido que puede ser el mismo: decide la persona (receta "Hay pendientes"). |
 | `otro-sin-confirmar` | Resolver primero el que nombra `mensaje`. |
-| `rechazado`, `entrada-invalida`, `distinto-del-enviado` | Así no sale: descartarlo y cargarlo corregido. |
-| `numero-tomado`, `otro-arcli-lo-emite`, `cancelado` | Otro programa está emitiendo, o se cortó: volver a mirar y repetir. |
+| `rechazado` | No está emitido. Si es por un dato, descartarlo y cargarlo corregido; si no, reintentarlo por su id. |
+| `entrada-invalida`, `distinto-del-enviado` | Así no sale: descartarlo y cargarlo corregido. |
+| `numero-tomado`, `otro-arcli-lo-emite`, `cancelado` | Otro programa está emitiendo, se cortó o cambió la cotización: volver a mirar sin `--emitir` y mostrarlo de nuevo. |
 | `ya-descartado`, `no-existe`, `ambiguo`, `base-no-disponible` | El id no sirve, o no se pudo leer lo guardado. |
 
 Exit `0` si no quedó ninguno `sin-emitir`, `2` si ARCA rechazó alguno, si no `1`; en `1` y `2`, además
@@ -781,7 +808,7 @@ La agenda de esta computadora, una para los dos entornos. No va a ARCA, salvo do
 - `arcli clientes agregar`: hace falta `--nombre` o el documento. Con `--cuit`, en producción, completa con el padrón lo que
   falte (`--sin-padron` lo evita). Uno repetido es `CLIENT_ALREADY_EXISTS`.
 - `arcli clientes editar <cliente>`: cambia solo lo pasado. `--email` reemplaza la lista; `--padron` pisa con lo del padrón.
-- `arcli clientes eliminar <cliente> --confirmar`: vacía sus datos. Solo si la persona lo pide. Lo emitido no cambia.
+- `arcli clientes eliminar <cliente> --confirmar` (sin flag de entorno): vacía sus datos. Solo si la persona lo pide. Lo emitido no cambia.
 
 Flags de `agregar` y `editar`:
 

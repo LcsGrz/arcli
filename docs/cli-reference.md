@@ -1320,7 +1320,7 @@ arcli fc -m 15000 --cs --consumidor-final --emitir --dejar-pendiente
 arcli pendientes reintentar
 ```
 
-- **`--dejar-pendiente`** lo guarda sin preguntar. En un script (con `--json` o sin terminal) hace falta: sin el flag no se guarda nada. El error y el código de salida son los mismos, y el id va en `detalles` ([formato](input-output.md#dejar-pendiente-al-emitir)).
+- **`--dejar-pendiente`** va con `--emitir`: si ARCA contesta, lo emite de verdad; si no, lo guarda sin preguntar. En un script (con `--json` o sin terminal) hace falta: sin el flag no se guarda nada. El error y el código de salida son los mismos, y el id va en `detalles` ([formato](input-output.md#dejar-pendiente-al-emitir)).
 - **Solo si ARCA no contesta:** sin conexión, un plazo vencido o ARCA caída. Un dato inválido, un problema del certificado, un rechazo o un comprobante sin confirmar no se dejan pendientes así.
 - **Pide emitir:** con `--revisar`, con `--previsualizar` o sin nada que pida emitir, es un `INPUT_VALIDATION_ERROR`.
 - **Lo que no se pudo consultar no se inventa:** el número y la cotización oficial se piden al emitirlo.

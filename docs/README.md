@@ -28,7 +28,7 @@ También en el [sitio de documentación](https://arcli.com.ar/), con buscador.
 
 ## Más
 
-- [Consultas sin emitir](consultas.md): últimos comprobantes, estado de ARCA, tablas, padrón y constatar un comprobante que recibiste.
+- [Consultas](consultas.md): últimos comprobantes, estado de ARCA, tablas, padrón y constatar un comprobante que recibiste.
 - [Cuánto facturaste en un período](consultas.md#comprobantes-de-un-período), con su total y para exportar.
 - [Importar lo que facturaste en la web de ARCA](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca).
 - [Libro IVA Digital](consultas.md#libro-iva-digital): los archivos de ventas del mes.
