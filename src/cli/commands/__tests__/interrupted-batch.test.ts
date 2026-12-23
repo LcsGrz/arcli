@@ -173,6 +173,9 @@ afterEach(() => {
   rmSync(directory, { force: true, recursive: true });
 });
 
+/** El principio del id con que quedó el que no se pudo confirmar. */
+const shortIdOf = ({ detalles }: Record<string, unknown>) => (detalles as { pendiente: string }).pendiente.slice(0, 8);
+
 describe('la sugerencia del lote cortado, según lo que pasó (ERR-3)', () => {
   it('sin ninguno procesado no habla de ya emitidos ni contradice el mensaje', async () => {
     expect(await runBatch(['login', 'A'])).toBe(1);
@@ -188,11 +191,11 @@ describe('la sugerencia del lote cortado, según lo que pasó (ERR-3)', () => {
     expect(plain(stderr)).toContain('El resto no se emitió: reintentá únicamente los que quedaron sin procesar.');
   });
 
-  it('con una emisión sin confirmar no repite la verificación del mensaje', async () => {
+  it('con una emisión sin confirmar dice una sola vez cómo seguir', async () => {
     await runBatch(['A', 'incierta', 'A']);
 
-    expect(plain(stderr)).toContain('arcli consultar fc 43 --pv 3 --testing');
-    expect(plain(stderr).match(/arcli consultar/g)).toHaveLength(1);
+    expect(plain(stderr)).toMatch(/arcli pendientes reintentar [\da-f]{8} --testing/);
+    expect(plain(stderr).match(/arcli (consultar|pendientes)/g)).toHaveLength(1);
     expect(plain(stderr)).toContain('Los procesados con CAE ya se emitieron');
     expect(plain(stderr)).toContain('Después reintentá únicamente los que quedaron sin procesar');
     expect(plain(stderr)).not.toContain('no se emitió');
@@ -211,11 +214,11 @@ describe('la sugerencia del lote cortado, según lo que pasó (ERR-3)', () => {
     expect(plain(stderr)).not.toContain('sin procesar');
   });
 
-  it('sin confirmar el único: solo manda a verificarlo', async () => {
+  it('sin confirmar el único: solo manda a reintentarlo por su id', async () => {
     await runBatch(['incierta']);
 
     expect(plain(stderr)).toContain('El #1 puede haberse emitido');
-    expect(plain(stderr)).toContain('Verificá el #1 antes de reintentarlo. Si figura, compará');
+    expect(plain(stderr)).toContain('El #1 quedó entre los pendientes de esta computadora: no lo vuelvas a cargar.');
     expect(plain(stderr)).not.toMatch(/ya se emitieron|sin procesar/);
   });
 
@@ -243,8 +246,7 @@ describe('la sugerencia del lote cortado, según lo que pasó (ERR-3)', () => {
         total: 3,
       },
       error: undefined,
-      sugerencia:
-        'Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. Verificá el #2 antes de reintentarlo. Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión. Después reintentá únicamente los que quedaron sin procesar.',
+      sugerencia: `Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. El #2 quedó entre los pendientes de esta computadora: no lo vuelvas a cargar. Con \`arcli pendientes reintentar ${shortIdOf(error)} --testing\` lo buscamos en ARCA y, si no está emitido, te preguntamos antes de emitirlo (con \`--json\` o sin terminal, solo se emite si sumás \`--emitir\`). Después reintentá únicamente los que quedaron sin procesar.`,
     });
   });
 });
@@ -363,13 +365,13 @@ describe('el lote cortado dice qué hacer, igual en el panel y en el JSON (REV-4
   const SAFE = `${EMITTED} El resto no se emitió: reintentá únicamente los que quedaron sin procesar.`;
   const NONE = 'No se emitió ninguno: podés reintentar los que quedaron sin procesar.';
   const THEN = 'Después reintentá únicamente los que quedaron sin procesar.';
-  const verify = (index: number) =>
-    `Verificá el #${index} antes de reintentarlo. Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión.`;
+  const resume = (index: number) =>
+    `El #${index} quedó entre los pendientes de esta computadora: no lo vuelvas a cargar. Con \`arcli pendientes reintentar <id> --testing\` lo buscamos en ARCA y, si no está emitido, te preguntamos antes de emitirlo (con \`--json\` o sin terminal, solo se emite si sumás \`--emitir\`).`;
+  /** El id es al azar. */
+  const withoutId = (text: string) => text.replace(/(pendientes reintentar )[\da-f]{8} /, '$1<id> ');
   const UNCERTAIN = 'No se pudo confirmar la emisión: socket hang up';
   const failed = (index: number, reason: string) => `El lote se interrumpió en el comprobante #${index}: ${reason}`;
-  /** El primero del lote pide el 42. */
-  const unconfirmed = (index: number) =>
-    `El #${index} puede haberse emitido: verificalo con \`arcli consultar fc ${41 + index} --pv 3 --testing\` antes de reintentarlo.`;
+  const unconfirmed = (index: number) => `El #${index} puede haberse emitido.`;
   const many = (count: number): Step[] => Array.from({ length: count }, (): Step => 'A');
 
   async function jsonError(steps: readonly Step[]): Promise<Record<string, unknown>> {
@@ -383,27 +385,21 @@ describe('el lote cortado dice qué hacer, igual en el panel y en el JSON (REV-4
     ['con procesados que ARCA rechazó y un fallo seguro', ['R', 'login'], SAFE],
     ['sin procesados y un fallo seguro', ['login', 'A'], NONE],
     ['la causa tiene su sugerencia: no se copia', ['A', 'sin-autorizar'], SAFE],
-    ['sin confirmar, con procesados y pendientes', ['A', 'incierta', 'A'], `${EMITTED} ${verify(2)} ${THEN}`],
-    ['sin confirmar, con procesados y sin pendientes', ['A', 'incierta'], `${EMITTED} ${verify(2)}`],
-    ['sin confirmar, sin procesados y con pendientes', ['incierta', 'A'], `${verify(1)} ${THEN}`],
-    ['sin confirmar el único', ['incierta'], verify(1)],
+    ['sin confirmar, con procesados y pendientes', ['A', 'incierta', 'A'], `${EMITTED} ${resume(2)} ${THEN}`],
+    ['sin confirmar, con procesados y sin pendientes', ['A', 'incierta'], `${EMITTED} ${resume(2)}`],
+    ['sin confirmar, sin procesados y con pendientes', ['incierta', 'A'], `${resume(1)} ${THEN}`],
+    ['sin confirmar el único', ['incierta'], resume(1)],
   ];
 
   it.each(SUGGESTIONS)('sugerencia del JSON, %s', async (_name, steps, suggestion) => {
-    expect((await jsonError(steps)).sugerencia).toBe(suggestion);
+    expect(withoutId(String((await jsonError(steps)).sugerencia))).toBe(suggestion);
   });
-
-  // El panel suma dónde quedó el que no se pudo confirmar; el JSON ya lo dice en `detalles.pendiente`.
-  const QUEUED =
-    ' Quedó entre los comprobantes pendientes de esta computadora: los ves con `arcli pendientes --testing`.';
 
   it.each(SUGGESTIONS)('sugerencia del panel, %s', async (_name, steps, suggestion) => {
     await runBatch(steps);
 
     // Entera: lo que sigue al título de la sugerencia hasta el borde de abajo.
-    expect(plain(stderr).match(/Sugerencia (.*?) ?[╰└╚]/)?.[1]).toBe(
-      `${suggestion}${steps.includes('incierta') ? QUEUED : ''}`,
-    );
+    expect(withoutId(plain(stderr).match(/Sugerencia (.*?) ?[╰└╚]/)?.[1] ?? '')).toBe(suggestion);
   });
 
   const PENDING: ReadonlyArray<[string, Step[], string[]]> = [

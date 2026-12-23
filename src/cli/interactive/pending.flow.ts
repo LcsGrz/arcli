@@ -2,19 +2,13 @@ import { Separator } from '@inquirer/core';
 
 import { asQuery } from '../../lib/errors/query-error';
 import { BACK } from '../../modules/interactive/wizard';
+import { discardCommand, retryCommand } from '../../modules/pending/pending-commands';
 import { discardPending, needsArca } from '../../modules/pending/pending-discard';
 import { leftForReviewNotice } from '../../modules/pending/pending-retry.presenter';
 import type { RetryResult } from '../../modules/pending/pending-retry.types';
 import { isDoubtful } from '../../modules/pending/pending-retry-results';
 import type { StoredPending } from '../../modules/pending/pending-store';
-import {
-  discardCommand,
-  formatPendingsAsText,
-  joinParts,
-  retryCommand,
-  shortLabel,
-  totalLabel,
-} from '../../modules/pending/pendings.presenter';
+import { formatPendingsAsText, joinParts, shortLabel, totalLabel } from '../../modules/pending/pendings.presenter';
 import { createLocalRecorder } from '../../modules/vouchers/voucher-record-saving';
 import { withCancellableQueries } from '../../services/arca/query-cancellation';
 import { systemClock } from '../../services/time/system-clock';

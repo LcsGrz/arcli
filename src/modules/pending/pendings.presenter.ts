@@ -18,6 +18,7 @@ import { formatReceiver } from '../vouchers/voucher-history.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
 
+import { discardCommand, listCommand, retryCommand, shortId } from './pending-commands';
 import type { DiscardQuestion, DiscardResult, RequestedPending } from './pending-discard';
 import type { IssuedSave, NumberSeen } from './pending-lookup';
 import type { PendingFindingInput, StoredPending } from './pending-store';
@@ -29,9 +30,6 @@ import { UNIDENTIFIED_RECEIVER_NOTICE } from './pending-verification';
  * Cómo se ven los comprobantes pendientes: la lista y lo que pasó al descartar cada uno, en texto y en el `--json`. Lo
  * lee quien factura: qué pasó con cada uno y qué puede hacer.
  */
-
-/** Lo que se muestra de un id: alcanza para escribirlo. */
-const SHORT_ID_LENGTH = 8;
 
 export const orNull = <T>(value: T | undefined): T | null => value ?? null;
 const inPesosOrCurrency = (cents: number | undefined, currency: string | undefined) =>
@@ -54,7 +52,7 @@ const numberedLabel = ({ puntoVenta, tipo }: StoredPending, numero: number) =>
 
 /** `Factura C del punto de venta 2 (1a2b3c4d)`: sin número, o si el suyo es de otro. */
 const unnumberedLabel = ({ id, puntoVenta, tipo }: StoredPending, ...details: ReadonlyArray<string | undefined>) =>
-  `${clientVoucherName(tipo)} del punto de venta ${puntoVenta} (${joinParts([id.slice(0, SHORT_ID_LENGTH), ...details])})`;
+  `${clientVoucherName(tipo)} del punto de venta ${puntoVenta} (${joinParts([shortId({ id }), ...details])})`;
 
 /** Cómo se nombra si abajo va a quién y por cuánto (`saleLine`). */
 export const shortLabel = (pending: StoredPending): string =>
@@ -159,15 +157,6 @@ function statusText(pending: StoredPending): string {
   return 'Sin confirmar: se envió a ARCA y no hubo una respuesta clara. Puede estar emitido: no lo repitas sin revisarlo.';
 }
 
-/** El principio del id: alcanza para escribirlo. */
-export const shortId = ({ id }: Pick<StoredPending, 'id'>) => id.slice(0, SHORT_ID_LENGTH);
-export const discardCommand = (environment: ArcliEnvironment, id = '<id>') =>
-  `\`arcli pendientes descartar ${id} --${environment}\``;
-/** Sin ids, todos los que no hay que revisar. */
-export const retryCommand = (environment: ArcliEnvironment, ...args: readonly string[]) =>
-  `\`${['arcli pendientes reintentar', ...args, `--${environment}`].join(' ')}\``;
-export const listCommand = (environment: ArcliEnvironment) => `\`arcli pendientes --${environment}\``;
-
 /** Quién muestra el texto: adentro del asistente se dice qué opción elegir, y no un comando. */
 export type Surface = 'asistente' | 'comando';
 
@@ -209,10 +198,7 @@ export function formatPendingsAsText(
       numero === undefined ? `sin número, punto de venta ${puntoVenta}` : formatVoucherNumber(puntoVenta, numero);
     const details = [saleLine(pending), statusText(pending)].flatMap((text) => wrapPlainText(text, width));
 
-    return [
-      `${bold(pending.id.slice(0, SHORT_ID_LENGTH))}  ${name} ${number}`,
-      ...details.map((line) => `${indent}${line}`),
-    ].join('\n');
+    return [`${bold(shortId(pending))}  ${name} ${number}`, ...details.map((line) => `${indent}${line}`)].join('\n');
   });
 
   return listingPanel(`${title} ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`, blocks.join('\n\n'), {

@@ -88,8 +88,6 @@ interface Family {
   readonly prepare?: () => void;
   /** Desde el menu hasta "¿Emitimos?", sin incluirlo. */
   readonly steps: Steps;
-  /** Con que se verifica si no se sabe. */
-  readonly verify: string;
 }
 
 const CBU = '0110599520000012345678';
@@ -102,13 +100,11 @@ const FAMILIES: readonly Family[] = [
     ...wsfe,
     name: 'Factura C',
     steps: [[MENU, 'Emitir factura'], ...FC_STEPS],
-    verify: 'arcli consultar fc 42 --pv 3 --testing',
   },
   {
     ...wsfe,
     name: 'Factura A',
     steps: [[MENU, 'Emitir factura'], ...FA_STEPS],
-    verify: 'arcli consultar fa 42 --pv 3 --testing',
   },
   {
     ...wsfe,
@@ -123,7 +119,6 @@ const FAMILIES: readonly Family[] = [
       [/Alias del CBU/, ''],
       NO_OPTIONALS,
     ],
-    verify: 'arcli consultar fcea 42 --pv 3 --testing',
   },
   {
     ...wsfe,
@@ -136,7 +131,6 @@ const FAMILIES: readonly Family[] = [
       [/Monto total/, '1000'],
       NO_OPTIONALS,
     ],
-    verify: 'arcli consultar rc 42 --pv 3 --testing',
   },
   {
     ...wsfe,
@@ -148,7 +142,6 @@ const FAMILIES: readonly Family[] = [
       [/Total o parcial/, 'Anular el total'],
       NO_OPTIONALS,
     ],
-    verify: 'arcli consultar ncc 42 --pv 3 --testing',
   },
   {
     ...wsfe,
@@ -162,7 +155,6 @@ const FAMILIES: readonly Family[] = [
       [/Condición frente al IVA/, 'Responsable inscripto'],
       NO_OPTIONALS,
     ],
-    verify: 'arcli consultar nda 42 --pv 3 --testing',
   },
   {
     ...wsfe,
@@ -176,27 +168,23 @@ const FAMILIES: readonly Family[] = [
       [/Período del servicio/, 'Un solo día'],
       NO_OPTIONALS,
     ],
-    verify: 'arcli consultar fc 42 --pv 3 --testing',
   },
   {
     ...wsfex,
     name: 'Factura E',
     steps: [[MENU, 'Emitir factura'], ...FE_STEPS],
-    verify: 'arcli consultar fe 8 --pv 3 --testing',
   },
   {
     ...wsfex,
     name: 'Nota de crédito E',
     numberCall: 2,
     steps: [[MENU, 'Emitir nota de crédito'], ...NOTE_E_STEPS],
-    verify: 'arcli consultar nce 8 --pv 3 --testing',
   },
   {
     ...wsfex,
     name: 'Nota de débito E',
     numberCall: 2,
     steps: [[MENU, 'Emitir nota de débito'], ...NOTE_E_STEPS],
-    verify: 'arcli consultar nde 8 --pv 3 --testing',
   },
   {
     ...wsfex,
@@ -210,7 +198,6 @@ const FAMILIES: readonly Family[] = [
       [/Fecha de pago/, ''],
       NO_OPTIONALS,
     ],
-    verify: 'arcli consultar fe 8 --pv 3 --testing',
   },
 ];
 
@@ -255,7 +242,7 @@ describe.each(FAMILIES)('$name', (family) => {
     await vi.waitFor(() => expect(signalListeners()).toEqual(listeners), { timeout: REPEATED_SIGNAL_MS * 3 });
   });
 
-  it('dos Ctrl+C con el comprobante enviado: no se sabe, con qué verificarlo, y recién después corta', async () => {
+  it('dos Ctrl+C con el comprobante enviado: no se sabe, con qué resolverlo, y recién después corta', async () => {
     let atKill: { readonly answered: boolean; readonly written: string } | undefined;
     const sent = ctrlCDuring(family.emit(), { cancellable: false, times: 2 });
 
@@ -279,7 +266,7 @@ describe.each(FAMILIES)('$name', (family) => {
 
     expect(sent.reached(), 'nunca llegó a emitir').toBe(true);
     expect(beforeCut).toContain('Puede haberse emitido igual');
-    expect(beforeCut).toContain(family.verify);
+    expect(beforeCut).toMatch(/arcli pendientes reintentar [\da-f]{8} --testing/);
     expect(beforeCut).not.toMatch(DENIED);
     expect(process.kill).toHaveBeenCalledExactlyOnceWith(process.pid, 'SIGINT');
     expect(atKill?.answered, 'esperó a ARCA').toBe(false);

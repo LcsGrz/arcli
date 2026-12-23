@@ -907,16 +907,26 @@ describe('lo que no cambia', () => {
     expect(seen(await run('pendientes'))).toMatch(/arcli pendientes descartar[^`]*--testing/);
   });
 
-  it.each(SERVICES)('$name: el error sin confirmar sigue diciendo primero cómo verificarlo', async ({ args }) => {
-    arcaIsDown(['FECAESolicitar', 'FEXAuthorize', 'FECompConsultar', 'FEXGetCMP']);
+  it.each(SERVICES)(
+    '$name: el error sin confirmar manda a reintentarlo por su id, y ese comando lo encuentra',
+    async ({ args }) => {
+      arcaIsDown(['FECAESolicitar', 'FEXAuthorize', 'FECompConsultar', 'FEXGetCMP']);
 
-    const text = seen(await run(...args, '--emitir'));
-    const verify = text.indexOf(`arcli consultar ${args[0]} ${NEXT} --pv 3 --testing`);
-    const retry = text.indexOf('pendientes reintentar');
+      const text = seen(await run(...args, '--emitir'));
+      const command = /`arcli (pendientes reintentar [\da-f]{8} --testing)`/.exec(text)?.[1];
 
-    expect(verify).toBeGreaterThan(-1);
-    expect(retry === -1 || retry > verify).toBe(true);
-  });
+      expect(text).not.toContain('arcli consultar');
+      expect(command).toBeDefined();
+      arca().respond(() => undefined);
+
+      const { resultados } = JSON.parse((await run(...command!.split(' '), '--json')).stdout) as {
+        readonly resultados: readonly unknown[];
+      };
+
+      // Con --json y sin --emitir, consulta y no emite.
+      expect(resultados).toMatchObject([{ motivo: 'falta-emitir', resultado: 'sin-emitir' }]);
+    },
+  );
 
   it('ver la lista no manda nada, con `emitir true` tampoco', async () => {
     await unconfirmed(FC);

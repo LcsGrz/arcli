@@ -5,7 +5,7 @@ import type { ArcliEnvironment } from '../config/config.schemas';
 import { BatchEmissionError } from '../emission/batch.errors';
 import { reasonText } from '../local-data/local-save.presenter';
 
-import { listCommand, retryCommand, shortId } from './pendings.presenter';
+import { listCommand, retryCommand, shortId } from './pending-commands';
 import type { LeftPendings } from './unsent';
 
 /** Lo que se dice al dejar pendiente lo que no se llegó a mandar. `isBatch`: cada uno se nombra por su lugar. */
