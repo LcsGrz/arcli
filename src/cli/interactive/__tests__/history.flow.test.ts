@@ -4,7 +4,7 @@ import type { ExportIssuedVoucher, ExportVoucherQuery } from '../../../modules/e
 import { BACK } from '../../../modules/interactive/wizard';
 import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { at } from '../../../testing/indices';
-import { stripAnsi } from '../../../ui';
+import { printed } from '../../../testing/printed';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { runHistoryFlow } from '../history.flow';
 import type { InteractiveSession } from '../session';
@@ -94,15 +94,6 @@ function createSession(): InteractiveSession {
     salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
-}
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
 }
 
 describe('consultar comprobantes de exportación E', () => {

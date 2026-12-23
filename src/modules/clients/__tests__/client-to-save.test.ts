@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { serializeError } from '../../../lib/errors/serialize-error';
 import { memoryClientStore } from '../../../testing/client-stores';
+import { failureOfSync } from '../../../testing/failures';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { LocalDataError } from '../../local-data/local-data-error';
 import type { StoredVoucherRecord } from '../../vouchers/voucher-record-store';
@@ -42,17 +42,6 @@ const RECEIVER: ClientData = {
   tipoDocumento: 80,
 };
 
-/** El error que lanzó `run`, como en el `--json`. */
-function failureOf(run: () => unknown) {
-  try {
-    run();
-  } catch (error) {
-    return serializeError(error);
-  }
-
-  throw new Error('No falló.');
-}
-
 describe('resolveSaveClientRequest', () => {
   it('sin flag ni clave, o con false, no hay pedido', () => {
     expect(resolveSaveClientRequest({})).toBeUndefined();
@@ -77,7 +66,7 @@ describe('resolveSaveClientRequest', () => {
     ['forma de id', '0f8fad5b-d9cb-469f-a165-70867728950e'],
     ['vacío', '  '],
   ])('un alias inválido (%s) es INPUT_VALIDATION_ERROR con la regla de clientes agregar', (_name, alias) => {
-    expect(failureOf(() => resolveSaveClientRequest({ flag: alias }))).toMatchObject({
+    expect(failureOfSync(() => resolveSaveClientRequest({ flag: alias }))).toMatchObject({
       codigo: 'INPUT_VALIDATION_ERROR',
       detalles: { campo: 'guardarCliente' },
       error: expect.stringMatching(/^El alias de `--guardar-cliente` no puede/),
@@ -101,7 +90,9 @@ describe('isSaveClientRequested', () => {
 describe('lo que no se puede guardar, antes de ARCA', () => {
   it('con --cliente: INPUT_VALIDATION_ERROR que nombra los dos flags', () => {
     expect(
-      failureOf(() => assertSaveClientApplies({ from: 'flag' }, { hasAssociatedVoucher: false, savedClient: true })),
+      failureOfSync(() =>
+        assertSaveClientApplies({ from: 'flag' }, { hasAssociatedVoucher: false, savedClient: true }),
+      ),
     ).toMatchObject({
       codigo: 'INPUT_VALIDATION_ERROR',
       error: '`--guardar-cliente` y `--cliente` juntos no: el cliente de `--cliente` ya está guardado.',
@@ -110,7 +101,9 @@ describe('lo que no se puede guardar, antes de ARCA', () => {
 
   it('en una nota sobre un asociado: el receptor sale del asociado', () => {
     expect(
-      failureOf(() => assertSaveClientApplies({ from: 'file' }, { hasAssociatedVoucher: true, savedClient: false })),
+      failureOfSync(() =>
+        assertSaveClientApplies({ from: 'file' }, { hasAssociatedVoucher: true, savedClient: false }),
+      ),
     ).toMatchObject({
       codigo: 'INPUT_VALIDATION_ERROR',
       error:
@@ -121,12 +114,12 @@ describe('lo que no se puede guardar, antes de ARCA', () => {
   it('un alias de otro cliente; el del mismo receptor no (ya está guardado: P1)', () => {
     const saved = [{ ...companyClient(), createdAt: '', id: 'a', updatedAt: '' }] as StoredClient[];
 
-    expect(failureOf(() => assertSaveClientAliasFree({ alias: 'loro', from: 'flag' }, saved, undefined))).toMatchObject(
-      {
-        codigo: 'INPUT_VALIDATION_ERROR',
-        error: 'El alias "loro" de `--guardar-cliente` ya es de otro cliente (Distribuidora Ñandú SRL).',
-      },
-    );
+    expect(
+      failureOfSync(() => assertSaveClientAliasFree({ alias: 'loro', from: 'flag' }, saved, undefined)),
+    ).toMatchObject({
+      codigo: 'INPUT_VALIDATION_ERROR',
+      error: 'El alias "loro" de `--guardar-cliente` ya es de otro cliente (Distribuidora Ñandú SRL).',
+    });
     expect(() => assertSaveClientAliasFree({ alias: 'loro', from: 'flag' }, saved, saved[0])).not.toThrow();
     expect(() => assertSaveClientAliasFree({ alias: 'otro', from: 'flag' }, saved, undefined)).not.toThrow();
     expect(() => assertSaveClientAliasFree({ alias: 'loro', from: 'flag' }, undefined, undefined)).not.toThrow();
@@ -134,7 +127,7 @@ describe('lo que no se puede guardar, antes de ARCA', () => {
 
   it('H3: --cliente y --guardar-cliente juntos, antes de buscar el cliente; false no pide guardar', () => {
     expect(
-      failureOf(() => assertNotWithSavedClient({ cliente: 'noexiste', from: 'flag', guardarCliente: true })),
+      failureOfSync(() => assertNotWithSavedClient({ cliente: 'noexiste', from: 'flag', guardarCliente: true })),
     ).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
     expect(() => assertNotWithSavedClient({ cliente: 'acme', from: 'file', guardarCliente: false })).not.toThrow();
     expect(() => assertNotWithSavedClient({ from: 'flag', guardarCliente: 'acme' })).not.toThrow();

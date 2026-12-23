@@ -1,16 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
 import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
 import { BACK } from '../../../modules/interactive/wizard';
 import { formatEmptyVoucherList } from '../../../modules/vouchers/voucher-history.presenter';
-import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
+import { createExportSession } from '../../../testing/interactive-sessions';
+import { printed } from '../../../testing/printed';
 import { stripAnsi } from '../../../ui';
-import type { CliArcaRuntime } from '../../arca-runtime';
 import { runExportNoteFlow } from '../export-note.flow';
-import type { InteractiveSession } from '../session';
 
 import { createScript, noteExportItem, onlyChoices } from './script';
 
@@ -96,31 +94,6 @@ vi.mock('../../commands/export.command.pdf', () => ({
   attachExportPdf: async (result: unknown) => result,
 }));
 
-function createSession(): InteractiveSession {
-  return {
-    arca: {} as never,
-    billingGateway: fakeBillingGateway(),
-    historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
-    runtime: {
-      config: arcliConfigSchema.parse({ cuit: '20111111112', puntoVentaPorDefecto: 4 }),
-      cuit: 20111111112,
-      environment: 'testing',
-      pointOfSale: 4,
-    } as unknown as CliArcaRuntime,
-    salesPoints: NO_SALES_POINTS,
-    service: {} as never,
-  };
-}
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
-}
-
 /** Las opciones de la lista de facturas E que se mostró. */
 function pickerChoices(): string[] {
   const call = script.chooseStep.mock.calls.find(([message]) => /^¿Sobre qué factura de exportación E\?/.test(message));
@@ -169,7 +142,7 @@ describe.each(KINDS)('nota E ($command) con el selector de las notas A, B y C', 
       [/Emitimos/, 'No, dejar sin emitir'],
     ]);
 
-    await runExportNoteFlow(createSession(), kind);
+    await runExportNoteFlow(createExportSession(4), kind);
 
     expect(pickerChoices()).toEqual(
       expect.arrayContaining([
@@ -185,7 +158,7 @@ describe.each(KINDS)('nota E ($command) con el selector de las notas A, B y C', 
     vi.mocked(gateway.getLastVoucherNumber).mockImplementation(async () => 0);
     script = createScript([[/^¿Sobre qué factura de exportación E\?/, BACK]]);
 
-    await runExportNoteFlow(createSession(), kind);
+    await runExportNoteFlow(createExportSession(4), kind);
 
     expect(printed()).toContain(stripAnsi(formatEmptyVoucherList(EXPORT_VOUCHER_KIND, 4)));
   });
@@ -198,7 +171,7 @@ describe.each(KINDS)('nota E ($command) con el selector de las notas A, B y C', 
       [/^¿Sobre qué factura de exportación E\?/, BACK],
     ]);
 
-    await runExportNoteFlow(createSession(), kind);
+    await runExportNoteFlow(createExportSession(4), kind);
 
     expect(printed()).toContain('No existe la factura de exportación E N° 00004-00000099.');
     expect(printed()).not.toContain('ARCA no tiene');
@@ -215,7 +188,7 @@ describe.each(KINDS)('nota E ($command) con el selector de las notas A, B y C', 
       [/Emitimos/, 'No, dejar sin emitir'],
     ]);
 
-    await runExportNoteFlow(createSession(), kind);
+    await runExportNoteFlow(createExportSession(4), kind);
 
     expect(printed().replace(/\s+/g, ' ')).toContain('no está autorizada en ARCA');
     expect(printed()).toContain(`arcli ${command} --ar 40 --apv 4 --item 'Según detalle|1|500' --testing --emitir`);
@@ -233,7 +206,7 @@ describe.each(KINDS)('nota E ($command) con el selector de las notas A, B y C', 
       [/^¿Sobre qué factura de exportación E\?/, BACK],
     ]);
 
-    await runExportNoteFlow(createSession(), kind);
+    await runExportNoteFlow(createExportSession(4), kind);
 
     expect(printed().replace(/\s+/g, ' ')).toContain('no está autorizada en ARCA');
     expect(script.chooseStep.mock.calls[1]?.[2]).toMatchObject({ number: 39 });
@@ -249,7 +222,7 @@ describe.each(KINDS)('nota E ($command) con el selector de las notas A, B y C', 
       [/^¿Sobre qué factura de exportación E\?/, BACK],
     ]);
 
-    await runExportNoteFlow(createSession(), kind);
+    await runExportNoteFlow(createExportSession(4), kind);
 
     expect(printed().replace(/\s+/g, ' ')).toContain('no está autorizada en ARCA');
     expect(script.chooseStep.mock.calls[1]?.[2]).toBe('a-mano');

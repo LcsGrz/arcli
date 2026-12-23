@@ -9,7 +9,7 @@ import type { ArcaClient } from '../../../services/arca/arca-client.factory';
 import { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
 import { exportAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
-import { stripAnsi } from '../../../ui';
+import { printed } from '../../../testing/printed';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { attachExportPdf } from '../../commands/export.command.pdf';
 import { exportRepeatSteps, runExportRepeatFlow } from '../export-repeat.flow';
@@ -159,15 +159,6 @@ function createSession(config: Record<string, unknown> = {}): InteractiveSession
     salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
-}
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
 }
 
 describe('runExportRepeatFlow', () => {

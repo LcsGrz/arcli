@@ -1,17 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { BillingService } from '../../../modules/billing/billing.service';
-import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
-import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
-import { systemClock } from '../../../services/time/system-clock';
+import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import { billingAnswer } from '../../../testing/arca-answers';
-import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
+import { createBillingSession } from '../../../testing/interactive-sessions';
+import { printed } from '../../../testing/printed';
 import { stripAnsi } from '../../../ui';
-import type { CliArcaRuntime } from '../../arca-runtime';
 import { invoiceSteps, runInvoiceFlow } from '../invoice.flow';
 import { runNoteFlow } from '../note.flow';
-import type { InteractiveSession } from '../session';
 
 import { createScript, onlyChoices, rejecting } from './script';
 
@@ -55,46 +51,6 @@ vi.mock('../prompts', () => ({
   fitPageSize: () => 12,
 }));
 
-/** El CUIT que emite, el de la config. */
-const EMITTER_CUIT = 20333333334;
-
-function createSession(vouchers: IssuedVoucher[] = [], officialRate = 1000) {
-  const historyGateway: VoucherHistoryGateway = {
-    getLastNumber: async () => vouchers.reduce((max, voucher) => Math.max(max, voucher.number), 0),
-    getVoucher: async (number) => vouchers.find((voucher) => voucher.number === number),
-  };
-  const billingGateway = {
-    createVoucher: vi.fn(),
-    getNextVoucherNumber: vi.fn(async () => 15),
-    getQuotation: vi.fn(async () => officialRate),
-  };
-  const session: InteractiveSession = {
-    arca: {} as never,
-    billingGateway,
-    historyGateway,
-    runtime: {
-      certificateNotices: [],
-      config: arcliConfigSchema.parse({
-        consultarPadron: false,
-        cuit: String(EMITTER_CUIT),
-        pdf: 'nunca',
-        puntoVentaPorDefecto: 3,
-        verificarFce: false,
-      }),
-      context: { cuit: EMITTER_CUIT },
-      cuit: EMITTER_CUIT,
-      environment: 'testing',
-      outputJson: false,
-      outputRaw: false,
-      pointOfSale: 3,
-    } as unknown as CliArcaRuntime,
-    salesPoints: NO_SALES_POINTS,
-    service: new BillingService({ clock: systemClock }),
-  };
-
-  return { billingGateway, session };
-}
-
 const invoice = (overrides: Partial<IssuedVoucher> = {}): IssuedVoucher => ({
   cae: '86400940834693',
   concept: 2,
@@ -107,15 +63,6 @@ const invoice = (overrides: Partial<IssuedVoucher> = {}): IssuedVoucher => ({
   total: 121,
   ...overrides,
 });
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
-}
 
 /** Las opciones que mostro la pregunta que coincide con `question`. */
 function choicesOf(question: RegExp): string[] {
@@ -150,7 +97,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/comprobante/, BACK],
       ]);
 
-      await runWizard(invoiceSteps(createSession().session), {
+      await runWizard(invoiceSteps(createBillingSession().session), {
         advanced: { currencyCode: 'ARS', sameCurrency: false },
       });
 
@@ -164,7 +111,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/comprobante/, BACK],
       ]);
 
-      await runWizard(invoiceSteps(createSession().session), {
+      await runWizard(invoiceSteps(createBillingSession().session), {
         advanced: { currencyCode: 'ARS', sameCurrency: false },
       });
 
@@ -188,7 +135,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'Sí, emitir ahora'],
       ]);
 
-      const { billingGateway, session } = createSession();
+      const { billingGateway, session } = createBillingSession();
 
       billingGateway.createVoucher.mockImplementationOnce(async () =>
         billingAnswer({
@@ -221,7 +168,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      const { billingGateway, session } = createSession();
+      const { billingGateway, session } = createBillingSession();
 
       await runInvoiceFlow(session);
 
@@ -250,7 +197,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      const { billingGateway, session } = createSession();
+      const { billingGateway, session } = createBillingSession();
 
       await runInvoiceFlow(session);
 
@@ -270,7 +217,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      await runInvoiceFlow(createSession().session);
+      await runInvoiceFlow(createBillingSession().session);
 
       expect(printed()).toMatch(/--dni 12345678\b/);
     });
@@ -306,7 +253,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/CUIT del receptor/, '20-33333333-4'],
       ]);
 
-      const { billingGateway, session } = createSession();
+      const { billingGateway, session } = createBillingSession();
 
       await expect(runInvoiceFlow(session)).rejects.toThrow(
         '"20-33333333-4" no pasa la validacion de "CUIT del receptor:": El receptor no puede ser el mismo CUIT que emite (20333333334): ARCA lo rechaza (error 10069).',
@@ -334,7 +281,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/comprobante/, BACK],
       ]);
 
-      const { billingGateway, session } = createSession();
+      const { billingGateway, session } = createBillingSession();
       const errors = captureStderr();
 
       await expect(runInvoiceFlow(session)).resolves.toBe(BACK);
@@ -366,7 +313,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      const { billingGateway, session } = createSession([], 1000);
+      const { billingGateway, session } = createBillingSession([], 1000);
       const errors = captureStderr();
 
       await runInvoiceFlow(session);
@@ -391,7 +338,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      await runInvoiceFlow(createSession([], 1000).session);
+      await runInvoiceFlow(createBillingSession([], 1000).session);
 
       expect(printed()).toMatch(/arcli fc .*--moneda EUR --cm 1450,50/);
     });
@@ -438,7 +385,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      const { billingGateway, session } = createSession();
+      const { billingGateway, session } = createBillingSession();
 
       await runInvoiceFlow(session);
 
@@ -491,7 +438,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      const { billingGateway, session } = createSession();
+      const { billingGateway, session } = createBillingSession();
 
       await runInvoiceFlow(session);
 
@@ -525,7 +472,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      const { billingGateway, session } = createSession([invoice({ currency: 'DOL', exchangeRate: 1450 })]);
+      const { billingGateway, session } = createBillingSession([invoice({ currency: 'DOL', exchangeRate: 1450 })]);
 
       await runNoteFlow(session, 'debito');
 
@@ -550,7 +497,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      const { billingGateway, session } = createSession([
+      const { billingGateway, session } = createBillingSession([
         invoice({ currency: 'DOL', documentNumber: 30709965812, documentTypeCode: 80, exchangeRate: 1450 }),
       ]);
 
@@ -577,7 +524,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      const { session } = createSession([
+      const { session } = createBillingSession([
         invoice({ currency: 'DOL', documentNumber: 30709965812, documentTypeCode: 80, exchangeRate: 1450 }),
       ]);
 

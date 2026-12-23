@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
-import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../../../modules/export/export.kinds';
 import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
@@ -10,12 +9,11 @@ import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import { VoucherQueryError } from '../../../modules/vouchers/voucher-history';
 import { voucherQueryError } from '../../../services/arca/voucher-query-error';
 import { exportAnswer } from '../../../testing/arca-answers';
-import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
-import { stripAnsi } from '../../../ui';
+import { createExportSession } from '../../../testing/interactive-sessions';
+import { printed } from '../../../testing/printed';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { serializeCliError } from '../../error-output';
 import { exportNoteSteps, runExportNoteFlow } from '../export-note.flow';
-import type { InteractiveSession } from '../session';
 
 import { createScript, editing, KEEP, noteExportItem, rejecting, singleExportItem } from './script';
 
@@ -116,31 +114,6 @@ vi.mock('../../commands/export.command.pdf', () => ({
   attachExportPdf: async (result: unknown) => result,
 }));
 
-function createSession(): InteractiveSession {
-  return {
-    arca: {} as never,
-    billingGateway: fakeBillingGateway(),
-    historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
-    runtime: {
-      config: arcliConfigSchema.parse({ cuit: '20111111112', puntoVentaPorDefecto: 4 }),
-      cuit: 20111111112,
-      environment: 'testing',
-      pointOfSale: 4,
-    } as unknown as CliArcaRuntime,
-    salesPoints: NO_SALES_POINTS,
-    service: {} as never,
-  };
-}
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
-}
-
 describe('runExportNoteFlow', () => {
   beforeEach(() => {
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
@@ -169,7 +142,7 @@ describe('runExportNoteFlow', () => {
       [/Emitimos la nota de crédito de exportación E en testing/, 'Sí, emitir ahora'],
     ]);
 
-    await runExportNoteFlow(createSession(), 'credito');
+    await runExportNoteFlow(createExportSession(4), 'credito');
 
     // El mismo aviso que las notas A, B y C (selector de comprobantes).
     expect(printed()).toContain('No existe la factura de exportación E N° 00004-00000009.');
@@ -199,7 +172,7 @@ describe('runExportNoteFlow', () => {
       [/Emitimos/, 'No, dejar sin emitir'],
     ]);
 
-    await runExportNoteFlow(createSession(), 'credito');
+    await runExportNoteFlow(createExportSession(4), 'credito');
 
     expect(script.asked.some((message) => message.startsWith('Cotización'))).toBe(false);
     expect(printed().replace(/\s+/g, ' ')).toContain(
@@ -224,7 +197,7 @@ describe('runExportNoteFlow', () => {
       [/Emitimos/, 'No, dejar sin emitir'],
     ]);
 
-    await runExportNoteFlow(createSession(), 'credito');
+    await runExportNoteFlow(createExportSession(4), 'credito');
 
     expect(gateway.authorize).not.toHaveBeenCalled();
     expect(printed()).toContain("arcli nce --ar 1 --apv 4 --item 'Descuento|1|500' --testing --emitir");
@@ -244,7 +217,7 @@ describe('runExportNoteFlow', () => {
       [/Emitimos la nota de débito de exportación E en testing/, 'No, dejar sin emitir'],
     ]);
 
-    await runExportNoteFlow(createSession(), 'debito');
+    await runExportNoteFlow(createExportSession(4), 'debito');
 
     expect(printed()).toContain(
       "arcli nde --ar 1 --apv 4 --item 'Según detalle|1|100' --permiso 26001EC01000123A --testing --emitir",
@@ -276,7 +249,7 @@ describe('runExportNoteFlow', () => {
       [/Emitimos/, 'No, dejar sin emitir'],
     ]);
 
-    await runExportNoteFlow(createSession(), 'credito');
+    await runExportNoteFlow(createExportSession(4), 'credito');
 
     const totals = script.chooseStep.mock.calls.filter(([message]) => /^Importe total/.test(message));
 
@@ -308,7 +281,7 @@ describe('runExportNoteFlow', () => {
       [/Sobre qué factura de exportación E/, BACK],
     ]);
 
-    await runExportNoteFlow(createSession(), 'debito');
+    await runExportNoteFlow(createExportSession(4), 'debito');
 
     expect(printed()).not.toContain('que el asistente no informa');
     expect(script.editRowsStep.mock.calls[0]?.[1].map((row) => row.title)).toEqual(['Bienes', 'Anticipo']);
@@ -327,7 +300,7 @@ describe('runExportNoteFlow', () => {
       [/Sobre qué factura de exportación E/, BACK],
     ]);
 
-    await runExportNoteFlow(createSession(), 'credito');
+    await runExportNoteFlow(createExportSession(4), 'credito');
 
     expect(errors.mock.calls.join('')).toContain('No se sabe si existe');
     expect(printed()).not.toContain('ARCA no tiene');
@@ -364,7 +337,7 @@ describe('runExportNoteFlow', () => {
         [/Emitimos/, 'Sí, emitir ahora'],
       ]);
 
-      await runExportNoteFlow(createSession(), 'credito');
+      await runExportNoteFlow(createExportSession(4), 'credito');
 
       // Al buscarlo en el selector, el texto de las notas A, B y C; el del asociado sale en la vista previa.
       expect(shownIn(errors)).toContain('el comprobante 00004-00000001 y no se sabe si existe: 1510 Punto de venta');
@@ -386,7 +359,7 @@ describe('runExportNoteFlow', () => {
         [/Emitimos/, 'Sí, emitir ahora'],
       ]);
 
-      await runExportNoteFlow(createSession(), 'credito');
+      await runExportNoteFlow(createExportSession(4), 'credito');
 
       expect(shownIn(errors)).toContain(SHOWN);
       expect(printed().replace(/[│┃╏\s]+/g, ' ')).toContain('No se emitió nada. Volvemos a la última pregunta');
@@ -407,7 +380,7 @@ describe('runExportNoteFlow', () => {
         [/Agregamos algún opcional/, []],
       ]);
 
-      await expect(runExportNoteFlow(createSession(), 'credito')).rejects.toBe(error);
+      await expect(runExportNoteFlow(createExportSession(4), 'credito')).rejects.toBe(error);
     });
   });
 
@@ -419,7 +392,9 @@ describe('runExportNoteFlow', () => {
       [/^Número:/, '1'],
     ]);
 
-    const error: unknown = await runExportNoteFlow(createSession(), 'credito').catch((reason: unknown) => reason);
+    const error: unknown = await runExportNoteFlow(createExportSession(4), 'credito').catch(
+      (reason: unknown) => reason,
+    );
 
     expect(error).toMatchObject({ message: 'ETIMEDOUT: Transacción Activa' });
     expect(JSON.stringify(serializeCliError(error))).toContain('repetí la consulta');
@@ -449,7 +424,7 @@ describe('runExportNoteFlow', () => {
       [/Emitimos/, 'No, dejar sin emitir'],
     ]);
 
-    await runExportNoteFlow(createSession(), 'credito', EXPORT_DEBIT_NOTE_KIND);
+    await runExportNoteFlow(createExportSession(4), 'credito', EXPORT_DEBIT_NOTE_KIND);
 
     expect(printed()).toContain('Nota de débito de exportación E 00004-00000003');
     expect(script.chooseManyStep.mock.calls[0]?.[1].map((choice) => choice.name)).toEqual([
@@ -484,7 +459,7 @@ describe('runExportNoteFlow', () => {
     ]);
 
     try {
-      await runExportNoteFlow(createSession(), 'credito');
+      await runExportNoteFlow(createExportSession(4), 'credito');
     } finally {
       vi.useRealTimers();
     }
@@ -515,7 +490,7 @@ describe('runExportNoteFlow', () => {
     ]);
 
     try {
-      await runExportNoteFlow(createSession(), 'credito');
+      await runExportNoteFlow(createExportSession(4), 'credito');
     } finally {
       vi.useRealTimers();
     }
@@ -526,7 +501,7 @@ describe('runExportNoteFlow', () => {
   it('volver desde el primer paso vuelve al selector de comprobantes, sin preguntar sobre qué va la nota', async () => {
     script = createScript([[/Sobre qué factura de exportación E/, BACK]]);
 
-    await expect(runExportNoteFlow(createSession(), 'credito')).resolves.toBe(BACK);
+    await expect(runExportNoteFlow(createExportSession(4), 'credito')).resolves.toBe(BACK);
   });
 
   it('en servicios no deja que una nota de débito ajuste otra nota y vuelve a preguntar el número', async () => {
@@ -540,7 +515,7 @@ describe('runExportNoteFlow', () => {
       [/Sobre qué nota de crédito de exportación E/, BACK],
     ]);
 
-    await expect(runExportNoteFlow(createSession(), 'debito', EXPORT_CREDIT_NOTE_KIND)).resolves.toBe(BACK);
+    await expect(runExportNoteFlow(createExportSession(4), 'debito', EXPORT_CREDIT_NOTE_KIND)).resolves.toBe(BACK);
     expect(printed()).toContain('En servicios una nota de débito E solo ajusta una factura E');
   });
 });
@@ -575,7 +550,7 @@ describe('runExportNoteFlow: volver en cada paso, PV propio y cotización del as
       [/Sobre qué factura de exportación E/, BACK],
     ]);
 
-    await expect(runExportNoteFlow(createSession(), 'credito')).resolves.toBe(BACK);
+    await expect(runExportNoteFlow(createExportSession(4), 'credito')).resolves.toBe(BACK);
     expect(gateway.authorize).not.toHaveBeenCalled();
   });
 
@@ -593,7 +568,7 @@ describe('runExportNoteFlow: volver en cada paso, PV propio y cotización del as
       [/Emitimos/, 'No, dejar sin emitir'],
     ]);
 
-    await runExportNoteFlow(createSession(), 'debito');
+    await runExportNoteFlow(createExportSession(4), 'debito');
 
     expect(gateway.getVoucher).toHaveBeenCalledWith(expect.objectContaining({ number: 1, pointOfSale: 7 }));
     expect(script.askTextStep.mock.calls[0]?.[1]).toMatchObject({ defaultValue: '4' });
@@ -617,7 +592,7 @@ describe('runExportNoteFlow: volver en cada paso, PV propio y cotización del as
       [/Emitimos/, 'No, dejar sin emitir'],
     ]);
 
-    await runExportNoteFlow(createSession(), 'credito', EXPORT_CREDIT_NOTE_KIND);
+    await runExportNoteFlow(createExportSession(4), 'credito', EXPORT_CREDIT_NOTE_KIND);
 
     const names = (script.chooseManyStep.mock.calls[0]?.[1] ?? []).map((choice) => [choice.name, choice.description]);
 
@@ -642,7 +617,7 @@ describe('runExportNoteFlow: volver en cada paso, PV propio y cotización del as
       [/Emitimos/, 'No, dejar sin emitir'],
     ]);
 
-    await runExportNoteFlow(createSession(), 'debito');
+    await runExportNoteFlow(createExportSession(4), 'debito');
 
     expect(printed()).toContain("arcli nde --ar 1 --apv 4 --item 'Según detalle|1|100' --cm 1200 --testing --emitir");
   });
@@ -661,7 +636,7 @@ describe('runExportNoteFlow: volver en cada paso, PV propio y cotización del as
       [/Sobre qué factura de exportación E/, BACK],
     ]);
 
-    await runExportNoteFlow(createSession(), 'debito');
+    await runExportNoteFlow(createExportSession(4), 'debito');
 
     expect(script.asked.some((message) => message.startsWith('Cotización'))).toBe(false);
   });
@@ -674,7 +649,7 @@ describe('runExportNoteFlow: volver en cada paso, PV propio y cotización del as
       [/^Número:/, '1'],
     ]);
 
-    await expect(runExportNoteFlow(createSession(), 'credito')).rejects.toThrow('ARCA no responde');
+    await expect(runExportNoteFlow(createExportSession(4), 'credito')).rejects.toThrow('ARCA no responde');
   });
 });
 
@@ -706,7 +681,7 @@ describe('runExportNoteFlow: la moneda de la nota (ARQ-22)', () => {
       [/Emitimos/, 'Sí, emitir ahora'],
     ]);
 
-    await runExportNoteFlow(createSession(), 'credito');
+    await runExportNoteFlow(createExportSession(4), 'credito');
 
     expect(currencyCalls()[0]?.[1]).toMatchObject([
       { description: 'Con la misma cotización', name: 'En USD, como el comprobante' },
@@ -741,7 +716,7 @@ describe('runExportNoteFlow: la moneda de la nota (ARQ-22)', () => {
       [/Sobre qué factura de exportación E/, BACK],
     ]);
 
-    await runExportNoteFlow(createSession(), 'credito');
+    await runExportNoteFlow(createExportSession(4), 'credito');
 
     expect(currencyCalls()[0]?.[1][0]).toMatchObject({
       description: 'Confirmás o cambiás la cotización del comprobante',
@@ -765,7 +740,7 @@ describe('runExportNoteFlow: la moneda de la nota (ARQ-22)', () => {
       [/Agregamos algún opcional/, []],
     ]);
 
-    const state = await runWizard(exportNoteSteps('credito', createSession(), gateway, 4), {});
+    const state = await runWizard(exportNoteSteps('credito', createExportSession(4), gateway, 4), {});
     const input = buildExportNoteInput(state as NonNullable<typeof state>, { kind: 'credito' });
 
     expect(input).toMatchObject({ amount: 1500, currencyCode: undefined, exchangeRate: undefined });
@@ -785,7 +760,7 @@ describe('runExportNoteFlow: la moneda de la nota (ARQ-22)', () => {
       [/Agregamos algún opcional/, []],
     ]);
 
-    await runWizard(exportNoteSteps('debito', createSession(), gateway, 4), {});
+    await runWizard(exportNoteSteps('debito', createExportSession(4), gateway, 4), {});
 
     expect(printed()).not.toContain('sale un renglón con el monto total');
   });
@@ -800,7 +775,7 @@ describe('runExportNoteFlow: la moneda de la nota (ARQ-22)', () => {
       [/Agregamos algún opcional/, []],
     ]);
 
-    const state = await runWizard(exportNoteSteps('credito', createSession(), gateway, 4), {});
+    const state = await runWizard(exportNoteSteps('credito', createExportSession(4), gateway, 4), {});
 
     expect(buildExportNoteInput(state as NonNullable<typeof state>, { kind: 'credito' }).currencyCode).toBeUndefined();
   });
@@ -819,7 +794,7 @@ describe('notas E: sin punto de venta y sin asociado elegido', () => {
   it('sin punto de venta lo pide, y volver ahí no pregunta nada de la nota', async () => {
     script = createScript([[/^Punto de venta:/, BACK]]);
 
-    const session = createSession();
+    const session = createExportSession(4);
 
     // Sin el de la config: con uno ahí, la E lo usa sin preguntar.
     const result = await runExportNoteFlow(
@@ -850,7 +825,7 @@ describe('notas E: sin punto de venta y sin asociado elegido', () => {
       [/Agregamos algún opcional/, []],
     ]);
 
-    const state = await runWizard(exportNoteSteps('credito', createSession(), gateway, 4), {});
+    const state = await runWizard(exportNoteSteps('credito', createExportSession(4), gateway, 4), {});
 
     expect(buildExportNoteInput(state as NonNullable<typeof state>, { kind: 'credito' })).toMatchObject({
       amount: 100,
@@ -927,7 +902,7 @@ describe('notas E: opcionales al elegir otro asociado', () => {
       [/Idioma del comprobante/, 'Inglés'],
     ]);
 
-    const state = await runWizard([...exportNoteSteps('credito', createSession(), notesGateway, 4), after], {});
+    const state = await runWizard([...exportNoteSteps('credito', createExportSession(4), notesGateway, 4), after], {});
     const lastSelection = script.chooseManyStep.mock.calls.at(-1);
     const shown = Object.fromEntries((lastSelection?.[1] ?? []).map((choice) => [choice.name, choice.description]));
 

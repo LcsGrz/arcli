@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { serializeError } from '../../../lib/errors/serialize-error';
 import { memoryClientStore } from '../../../testing/client-stores';
+import { failureOf } from '../../../testing/failures';
 import { findExistingClient, updateExistingClient } from '../client-actions';
 import type { ClientPadronOptions } from '../client-padron';
 
@@ -24,16 +24,6 @@ const padron: ClientPadronOptions = {
   gateway,
 };
 const OPTIONS = { padron };
-
-async function failureOf(run: () => Promise<unknown>) {
-  try {
-    await run();
-  } catch (error) {
-    return serializeError(error);
-  }
-
-  throw new Error('no falló');
-}
 
 /** El CUIT de `companyClient()` con otro domicilio y un teléfono que el guardado no tiene. */
 const AGAIN = {

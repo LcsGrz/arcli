@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { serializeError } from '../../../lib/errors/serialize-error';
+import { failureOfSync } from '../../../testing/failures';
 import { parseBillingJsonInput } from '../../billing/billing.json-input';
 import { readExportJsonInput } from '../../export/export.json-input';
 
@@ -23,16 +23,6 @@ const COMMON_HINTS = {
   sinpdf: 'pdf',
 };
 
-function failureOf(run: () => unknown) {
-  try {
-    run();
-  } catch (error) {
-    return serializeError(error);
-  }
-
-  throw new Error('no falló');
-}
-
 describe.each([
   ['A, B y C', parseBillingJsonInput],
   ['E', readExportJsonInput],
@@ -41,14 +31,14 @@ describe.each([
   const hints = Object.entries(COMMON_HINTS).filter(([flag]) => family !== 'E' || flag !== 'monto');
 
   it.each(hints)('la clave %s sugiere %s', (flag, key) => {
-    expect(failureOf(() => parse({ [flag]: 'x' }))).toMatchObject({
+    expect(failureOfSync(() => parse({ [flag]: 'x' }))).toMatchObject({
       codigo: 'INPUT_VALIDATION_ERROR',
       error: `En el JSON de \`--cargar\`: La clave "${flag}" no existe: ¿quisiste decir "${key}"?`,
     });
   });
 
   it('informa todos los problemas, con la clave de cada uno en los detalles', () => {
-    expect(failureOf(() => parse({ codigoMoneda: 7, inventada: 1, montoTotal: '10' }))).toMatchObject({
+    expect(failureOfSync(() => parse({ codigoMoneda: 7, inventada: 1, montoTotal: '10' }))).toMatchObject({
       codigo: 'INPUT_VALIDATION_ERROR',
       detalles: { campos: [{ ruta: ['codigoMoneda'] }, { ruta: ['montoTotal'] }, { ruta: ['inventada'] }] },
       error:
