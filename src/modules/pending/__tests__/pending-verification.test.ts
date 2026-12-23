@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { arcaRewrite } from '../../../lib/text/arca-rewrite';
 import { type ObservedPendingStore, observedPendingStore } from '../../../testing/pending-stores';
 import { fakeVoucherRecordStore } from '../../../testing/voucher-record-stores';
-import { EmissionUncertainError } from '../../billing/billing.errors';
+import { EmissionUncertainError } from '../../emission/emission.errors';
 import { LocalDataError } from '../../local-data/local-data-error';
 import type { VoucherRecord } from '../../vouchers/voucher-record-store';
 

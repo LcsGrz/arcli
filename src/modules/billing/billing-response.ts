@@ -1,4 +1,5 @@
 import { asArray } from '../../lib/arrays/as-array';
+import { readResponseText } from '../emission/emission-failure';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
 
 import { ARCA_REJECTIONS, suggestFromRejections } from './arca-rejections';
@@ -11,7 +12,6 @@ import {
   readCaeExpiration,
   readErrorCode,
   readRejectedCae,
-  readResponseText,
   resolveEmissionStatus,
   WSFE_INTERNAL_ERRORS,
 } from './emission-response';

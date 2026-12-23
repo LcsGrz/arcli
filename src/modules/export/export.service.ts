@@ -1,8 +1,9 @@
 import type { Clock } from '../../lib/time/clock';
-import { EmissionUncertainError, type SentVoucher } from '../billing/billing.errors';
-import type { BeforeSending, SaveBeforeSending } from '../billing/emission-interruption';
+import type { ExportAuthorizationAnswer } from '../billing/authorization-answer';
 import type { ArcliConfig } from '../config/config.schemas';
+import type { SentVoucher } from '../emission/emission.errors';
 import { createDryRunResponse } from '../emission/emission-result';
+import { type BeforeSending, type SaveBeforeSending, sendVoucher } from '../emission/send-voucher';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
 import { resolveExportDestinationCountry } from './export.catalogs';
@@ -283,22 +284,18 @@ export class ExportService {
       shortcut: options.resolved.voucherKind.shortcut,
       voucherNumber: payload.Cbte_nro,
     };
-    let response: ExportResponseSummary;
+    const response = await sendVoucher({
+      beforeSending: options.beforeSending,
+      read: (answer: ExportAuthorizationAnswer) => {
+        assertAnswersSent(answer, payload);
 
-    await options.saveBeforeSending?.(payload);
-
-    // Fuera del try: si frena, no se envio. Sin `await` entre esto y la llamada que emite.
-    options.beforeSending?.(sent);
-
-    try {
-      const answer = await options.gateway.authorize(payload);
-
-      assertAnswersSent(answer, payload);
-      // Adentro del try: lo que no se puede leer es una emision sin confirmar (ERR-16).
-      response = mapExportResponse(answer);
-    } catch (error) {
-      throw new EmissionUncertainError({ ...sent, cause: error });
-    }
+        return mapExportResponse(answer);
+      },
+      request: payload,
+      saveBeforeSending: options.saveBeforeSending,
+      send: (toSend) => options.gateway.authorize(toSend),
+      sent,
+    });
 
     return issuedResult(options, response);
   }

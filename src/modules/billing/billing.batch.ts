@@ -7,9 +7,9 @@ import { causeCodeOf, causeDetails, summarizeError } from '../../lib/errors/erro
 import { errorText } from '../../lib/files/file-error';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import type { ArcliEnvironment } from '../config/config.schemas';
+import { EmissionUncertainError } from '../emission/emission.errors';
 import type { RepeatedSale } from '../pending/repeated-sale';
 
-import { EmissionUncertainError } from './billing.errors';
 import { summarizeZodError } from './billing.zod-errors';
 import { EmissionStoppedError } from './emission-interruption';
 import { RepeatedSaleError, repeatedSaleLine, repeatedSaleNotices, repeatedSalesTitle } from './repeated-sale.errors';

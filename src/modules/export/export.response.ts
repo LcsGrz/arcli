@@ -8,11 +8,10 @@ import {
   readCaeExpiration,
   readErrorCode,
   readRejectedCae,
-  readResponseText,
   resolveEmissionStatus,
-  ReusedRequestIdError,
   WSFEX_INTERNAL_ERRORS,
 } from '../billing/emission-response';
+import { readResponseText, ReusedRequestIdError } from '../emission/emission-failure';
 
 import { EXPORT_REJECTIONS } from './export.rejections';
 import type { ExportResponseError, ExportResponseSummary, ExportVoucherPayload } from './export.types';

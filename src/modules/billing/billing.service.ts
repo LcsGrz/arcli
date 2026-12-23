@@ -4,7 +4,9 @@ import { errorText } from '../../lib/files/file-error';
 import { assertRules } from '../../lib/rules/rules';
 import type { Clock } from '../../lib/time/clock';
 import { MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
+import type { SentVoucher } from '../emission/emission.errors';
 import { createDryRunResponse } from '../emission/emission-result';
+import { type BeforeSending, type SaveBeforeSending, sendVoucher } from '../emission/send-voucher';
 import { evaluateFceObligation, type FceObligationGateway, shouldCheckFceObligation } from '../fce/fce-obligation';
 import type { PadronGateway } from '../padron/padron';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
@@ -25,23 +27,16 @@ import {
 import { resolveBillingDateRange } from './billing.date-range';
 import { futureDateWarnings, resolveBillingDate } from './billing.dates';
 import { shouldEmit } from './billing.emit-decision';
-import { EmissionUncertainError, type SentVoucher } from './billing.errors';
 import { resolveElectronicCreditOptionals } from './billing.fce';
 import { missingIvaReceiverMessage, validateIvaConditionForVoucher } from './billing.iva-receptor';
 import { type PadronResolution, resolveIvaConditionFromPadron } from './billing.padron';
 import { CONSUMER_IDENTIFICATION_THRESHOLD_RULE } from './billing.rules';
 import { type BillingCommandInput, pointOfSaleLimitProblem } from './billing.schemas';
 import type { VoucherKindDefinition } from './billing.types';
-import type {
-  BillingExecutionResult,
-  BillingGateway,
-  BillingResponseSummary,
-  BillingRuntime,
-} from './billing.types.internal';
+import type { BillingExecutionResult, BillingGateway, BillingRuntime } from './billing.types.internal';
 import { validateDocumentIdentity, validateUncategorizedReceiver } from './billing.validation';
 import { confirmedBillingResponse, mapBillingResponse } from './billing-response';
 import { findArcaCurrency, resolveBillingCurrencyCode } from './currency-codes';
-import type { BeforeSending, SaveBeforeSending } from './emission-interruption';
 import { getVoucherKindByShortcut } from './voucher-kind-map';
 import { formatNextVouchers, formatVoucherSubject } from './voucher-names';
 import type { UnnumberedVoucherRequest, VoucherRequest } from './voucher-request';
@@ -240,7 +235,7 @@ export class BillingService {
       );
     }
 
-    // Fuera del try: si falla la autenticacion o el pedido del ultimo numero, no se envio nada a ARCA
+    // Fuera de `sendVoucher`: si falla la autenticacion o el pedido del ultimo numero, no se envio nada a ARCA
     // y el error sale tal cual (certificado, ARCA no disponible), sin sugerir que pudo emitirse.
     const voucherNumber =
       options.voucherNumber ?? (await options.gateway.getNextVoucherNumber(payload.PtoVta, payload.CbteTipo));
@@ -252,21 +247,14 @@ export class BillingService {
       voucherNumber,
     };
     const request: VoucherRequest = { ...payload, CbteDesde: voucherNumber, CbteHasta: voucherNumber };
-    let response: BillingResponseSummary;
-
-    await options.saveBeforeSending?.(request);
-
-    // Tambien fuera del try: si frena, no se envio. Sin `await` entre esto y la llamada que emite.
-    options.beforeSending?.(sent);
-
-    try {
-      const answer = await options.gateway.createVoucher(request);
-
-      // Adentro del try: lo que no se puede leer es una emision sin confirmar (ERR-16).
-      response = mapBillingResponse(answer);
-    } catch (error) {
-      throw new EmissionUncertainError({ ...sent, cause: error });
-    }
+    const response = await sendVoucher({
+      beforeSending: options.beforeSending,
+      read: mapBillingResponse,
+      request,
+      saveBeforeSending: options.saveBeforeSending,
+      send: (toSend) => options.gateway.createVoucher(toSend),
+      sent,
+    });
 
     return this.issuedResult(options, { payload, response, voucherNumber });
   }
