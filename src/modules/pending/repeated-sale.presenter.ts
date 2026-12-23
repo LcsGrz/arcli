@@ -1,13 +1,13 @@
 import { upperFirst } from '../../lib/text/title-case';
 import { attentionPanel } from '../../ui/components';
 import { bold } from '../../ui/primitives';
+import type { ArcliEnvironment } from '../config/config.schemas';
 import {
   repeatedSaleLabel,
   repeatedSaleLine,
   repeatedSaleNotices,
   repeatedSalesTitle,
-} from '../billing/repeated-sale.errors';
-import type { ArcliEnvironment } from '../config/config.schemas';
+} from '../emission/repeated-sale.errors';
 
 import { saleLine } from './pendings.presenter';
 import type { RepeatedSale } from './repeated-sale';

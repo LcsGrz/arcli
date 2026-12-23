@@ -1,5 +1,6 @@
+import { formatIndexRuns } from '../../lib/text/format-index-runs';
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { BatchEmissionError, BatchValidationError, formatIndexRuns } from '../billing/billing.batch';
+import { BatchEmissionError, BatchValidationError } from '../billing/billing.batch';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { reasonText } from '../local-data/local-save.presenter';
 

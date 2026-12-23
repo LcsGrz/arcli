@@ -5,14 +5,20 @@ import { isArcaDown } from '../../lib/errors/connection-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import { causeCodeOf, causeDetails, summarizeError } from '../../lib/errors/error-summary';
 import { errorText } from '../../lib/files/file-error';
+import { formatIndexRuns } from '../../lib/text/format-index-runs';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { EmissionUncertainError } from '../emission/emission.errors';
 import { EmissionStoppedError } from '../emission/emission-interruption';
+import {
+  RepeatedSaleError,
+  repeatedSaleLine,
+  repeatedSaleNotices,
+  repeatedSalesTitle,
+} from '../emission/repeated-sale.errors';
 import type { RepeatedSale } from '../pending/repeated-sale';
 
 import { summarizeZodError } from './billing.zod-errors';
-import { RepeatedSaleError, repeatedSaleLine, repeatedSaleNotices, repeatedSalesTitle } from './repeated-sale.errors';
 
 export interface BatchItemError {
   /** El `detalles.codigoCausa` que daria ese comprobante solo, si lo trae. */
@@ -116,25 +122,6 @@ type BatchEmissionDetails = {
   /** El `codigo` que daria solo el comprobante que fallo; `CANCELLED` si no se llego a enviar (una señal o una demora). */
   readonly codigoCausa: ErrorCode;
 };
-
-/** Los seguidos juntos: de tres en adelante, el rango (`#3 a #5`). Tambien la linea de la vista del lote. */
-export function formatIndexRuns(indexes: readonly number[]): string[] {
-  const runs: number[][] = [];
-
-  for (const index of indexes) {
-    const run = runs.at(-1);
-
-    if (run?.at(-1) === index - 1) {
-      run.push(index);
-    } else {
-      runs.push([index]);
-    }
-  }
-
-  return runs.flatMap((run) =>
-    run.length < 3 ? run.map((index) => `#${index}`) : [`#${run[0]} a #${run[run.length - 1]}`],
-  );
-}
 
 /** Con un rango, tambien la cantidad. */
 function formatCount(indexes: readonly number[], labels: readonly string[]): string {

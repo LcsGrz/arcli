@@ -9,6 +9,7 @@ import {
   type EmissionInterruption,
   EmissionStoppedError,
 } from '../emission/emission-interruption';
+import { RepeatedSaleError } from '../emission/repeated-sale.errors';
 import type { BeforeSending } from '../emission/send-voucher';
 import type { PendingAnswer, PendingRecorder, PendingSaveReport, PendingSending } from '../pending/pending-recorder';
 import type { NewPending, PendingRequest, StoredPending } from '../pending/pending-store';
@@ -22,7 +23,6 @@ import {
   RepeatedBatchError,
   toBatchItemError,
 } from './billing.batch';
-import { RepeatedSaleError } from './repeated-sale.errors';
 
 /** Si es un lote y de cuantos: lo que hace falta al emitir. */
 export interface BatchScope {
