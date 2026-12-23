@@ -18,26 +18,34 @@ const LATEST_BACKUP = 'ultima';
 
 /** El prefijo de las copias de clientes.db (`clientes-2026-11-26-120000.db`): con ese nombre, la base es clientes. */
 const CLIENTS_BACKUP_PREFIX = 'clientes-';
+/** Lo mismo con recibidos.db. */
+const RECEIVED_BACKUP_PREFIX = 'recibidos-';
 
 export interface LocalRestoreRequest {
   /** El nombre de una copia (`comprobantes-….db`, `clientes-….db`) o `ultima`. */
   readonly backup: string;
   /** `--clientes`: la base es clientes.db (con `ultima`, la más nueva de clientes). */
   readonly clients: boolean;
-  /** El de la sesión, `--testing` o `--produccion`: el de comprobantes (clientes es uno para los dos). */
+  /** El de la sesión, `--testing` o `--produccion`: el de comprobantes y recibidos (clientes es uno para los dos). */
   readonly environment: ArcliEnvironment;
+  /** `--recibidos`: la base es recibidos.db. */
+  readonly received?: boolean;
 }
 
 /**
- * La base que se restaura: clientes con `--clientes` o con un nombre `clientes-….db`; si no, comprobantes del entorno.
- * `ultima` sin `--clientes` es de comprobantes.
+ * La base que se restaura: clientes con `--clientes` o con un nombre `clientes-….db`; recibidos, igual; si no,
+ * comprobantes del entorno. `ultima` sola es de comprobantes.
  *
  * @internal Exportada para sus tests; la usa `planLocalRestore`.
  */
 export function resolveRestoreDatabase(request: LocalRestoreRequest): LocalDatabaseRef {
-  return request.clients || request.backup.startsWith(CLIENTS_BACKUP_PREFIX)
-    ? { base: 'clientes' }
-    : { base: 'comprobantes', environment: request.environment };
+  if (request.clients || request.backup.startsWith(CLIENTS_BACKUP_PREFIX)) {
+    return { base: 'clientes' };
+  }
+
+  const isReceived = request.received || request.backup.startsWith(RECEIVED_BACKUP_PREFIX);
+
+  return { base: isReceived ? 'recibidos' : 'comprobantes', environment: request.environment };
 }
 
 /** Lo que se muestra antes de confirmar: qué copia, de qué base, y qué queda solo en la apartada. */

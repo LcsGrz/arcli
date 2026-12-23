@@ -2,7 +2,6 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { resolveCuit } from '../../modules/config/arca-profile';
 import { isEquivalentCommandShown } from '../../modules/config/config.schemas';
 import { BACK } from '../../modules/interactive/wizard';
-import { describeLocalLookup } from '../../modules/local-data/local-save.presenter';
 import type { OwnerArca } from '../../modules/vouchers/voucher-import.owner';
 import { importVouchersCommand } from '../../modules/vouchers/voucher-import.report';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
@@ -55,9 +54,18 @@ function openArca(session: InteractiveSession, service: string): OwnerArca {
 /** La vista previa del archivo. Con la base tomada por otro ARCLI, el spinner lo dice. */
 function plan(session: InteractiveSession, path: string) {
   const { runtime } = session;
+  const file = readImportFile(path);
   let busy: () => void = () => undefined;
 
-  return planImport(runtime, resolveCuit(runtime.config), readImportFile(path), {
+  if (file.archivo === 'recibidos') {
+    throw new InputValidationError(
+      'Es el archivo de comprobantes recibidos: acá se importan los emitidos.',
+      undefined,
+      `Los recibidos se importan con \`${importVouchersCommand(path, 'produccion', process.platform)}\`.`,
+    );
+  }
+
+  return planImport(runtime, resolveCuit(runtime.config), file, {
     assistant: true,
     checkingOwner: (check) => waitForArca(OWNER_CHECK_TEXT, check, { query: true }),
     onWaiting: () => busy(),
@@ -129,12 +137,10 @@ async function confirmAndSave(
     return;
   }
 
-  const { effects, result } = await save();
+  const { notices, result } = await save();
 
   writeTerminalOutput(formatImportAsText({ ...result, assistant: true }));
-  writeLocalDataNotices(
-    describeLocalLookup(effects, { environment: session.runtime.environment, pointOfSale: 0, shortcut: '' }),
-  );
+  writeLocalDataNotices(notices);
   writeCommand(session, path, preview.commandEnvironment);
 
   return waitBeforeLeaving();

@@ -200,7 +200,11 @@ describe('un archivo que no es (criterio 3)', () => {
 
   it.each([
     ['ZIP o Excel', () => csvFile('PK\u0003\u0004resto', 'emitidos.zip'), /Es un ZIP o un Excel/],
-    ['recibidos', () => csvFile(receivedCsv([invoiceC(1)]).toString(), 'recibidos.csv'), /comprobantes recibidos/],
+    [
+      'recibidos',
+      () => csvFile(receivedCsv([invoiceC(1)]).toString(), 'recibidos.csv'),
+      /Los recibidos se importan con/,
+    ],
     ['vacío', () => csvFile('', 'vacio.csv'), /El archivo está vacío/],
     ['otro CSV', () => csvFile(other, 'otro.csv'), /No es el CSV de comprobantes emitidos/],
     ['que no existe', () => join(home, 'no-esta.csv'), /no-esta\.csv/],

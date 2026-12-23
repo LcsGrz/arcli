@@ -59,6 +59,7 @@ const RECORD_NOUNS: Readonly<Record<LocalDatabaseName, readonly [string, string]
   clientes: ['cliente', 'clientes'],
   comprobantes: ['comprobante', 'comprobantes'],
   pendientes: ['pendiente', 'pendientes'],
+  recibidos: ['recibido', 'recibidos'],
 };
 
 /** `148 comprobantes`, `1 cliente`. */
@@ -73,6 +74,7 @@ const NOT_CREATED: Readonly<Record<LocalDatabaseName, string>> = {
   clientes: 'Todavía no hay: se crea al guardar un cliente',
   comprobantes: 'Todavía no hay: se crea al emitir o consultar',
   pendientes: 'Todavía no hay: se crea al emitir',
+  recibidos: 'Todavía no hay: se crea al importarlos',
 };
 
 /** Hasta cuántas apartadas se nombran; con más, la cuenta y la más nueva. */
@@ -97,7 +99,7 @@ function refOf({ base, environment }: LocalDatabaseStatus): AnyLocalDatabaseRef 
 
 /**
  * Lo que se dice de una base que no se pudo leer. Dañada o de otra base: volver a la última copia, con la base
- * explícita (`--testing`, `--produccion` o `--clientes`: sin el flag, `ultima` usaría el entorno de la config); sin
+ * explícita (`--testing`, `--produccion`, `--clientes` o `--recibidos`: sin el flag, `ultima` usaría el entorno de la config); sin
  * copias, lo dice. Las demás llevan lo suyo (actualizar ARCLI, cerrar los otros, permisos).
  */
 function problemText(database: LocalDatabaseStatus, problem: LocalDataErrorReason) {

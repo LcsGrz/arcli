@@ -98,6 +98,10 @@ const WRITTEN = [
   'version_arcli_actualizado',
 ];
 
+const PLACEHOLDERS = WRITTEN.map((column) => `:${column}`).join(', ');
+const FILL_EMPTY = OPTIONAL_COLUMNS.map((column) => `${column} = COALESCE(${column}, :${column})`).join(', ');
+const PERIOD_ORDER = ['fecha', 'emisor_numero_documento', 'tipo_arca', 'punto_venta', 'numero'].join(', ');
+
 type Row = Readonly<Record<string, unknown>>;
 
 const parametersOf = (voucher: ReceivedVoucher): Record<string, Stored> =>
@@ -163,16 +167,13 @@ function planWith(connection: SqliteConnection, vouchers: readonly ReceivedVouch
 }
 
 function insert(connection: SqliteConnection, voucher: ReceivedVoucher, { now, version }: MigrationContext): void {
-  connection.run(
-    `INSERT INTO recibidos (${WRITTEN.join(', ')}) VALUES (${WRITTEN.map((column) => `:${column}`).join(', ')})`,
-    {
-      ...parametersOf(voucher),
-      actualizado_el: now,
-      guardado_el: now,
-      version_arcli_actualizado: version,
-      version_arcli_guardado: version,
-    },
-  );
+  connection.run(`INSERT INTO recibidos (${WRITTEN.join(', ')}) VALUES (${PLACEHOLDERS})`, {
+    ...parametersOf(voucher),
+    actualizado_el: now,
+    guardado_el: now,
+    version_arcli_actualizado: version,
+    version_arcli_guardado: version,
+  });
 }
 
 /** Llena lo que estaba en NULL; lo que ya estaba no cambia. */
@@ -180,8 +181,7 @@ function complete(connection: SqliteConnection, voucher: ReceivedVoucher, { now,
   const written = parametersOf(voucher);
 
   connection.run(
-    `UPDATE recibidos SET ${OPTIONAL_COLUMNS.map((column) => `${column} = COALESCE(${column}, :${column})`).join(', ')},
-      actualizado_el = :ahora, version_arcli_actualizado = :version WHERE ${SAME}`,
+    `UPDATE recibidos SET ${FILL_EMPTY}, actualizado_el = :ahora, version_arcli_actualizado = :version WHERE ${SAME}`,
     {
       ...keyParameters(voucher),
       ...Object.fromEntries(OPTIONAL_COLUMNS.map((column) => [column, written[column] ?? null])),
@@ -247,11 +247,7 @@ export function openSqliteReceivedStore(options: SqliteReceivedStoreOptions): Re
           return {
             ...(last ? { lastDate: String(last) } : {}),
             records: connection
-              .all(
-                `${SELECT} WHERE fecha BETWEEN :desde AND :hasta
-                ORDER BY fecha, emisor_numero_documento, tipo_arca, punto_venta, numero`,
-                { desde, hasta },
-              )
+              .all(`${SELECT} WHERE fecha BETWEEN :desde AND :hasta ORDER BY ${PERIOD_ORDER}`, { desde, hasta })
               .map(decodeRow),
           };
         })) ?? { records: [] }

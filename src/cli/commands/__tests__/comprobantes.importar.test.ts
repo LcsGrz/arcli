@@ -308,6 +308,7 @@ describe('en moneda extranjera: el archivo trae los importes en pesos', () => {
 
     const before = base();
     const expected = {
+      archivo: 'emitidos',
       avisos: [],
       completados: 0,
       iguales: 1,

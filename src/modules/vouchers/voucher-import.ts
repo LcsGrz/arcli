@@ -4,7 +4,16 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
 import { isExportVoucherType } from '../catalog/voucher-types';
 
-import { type ImportedRow, integer, optional, readRow, readTable, requireColumns } from './voucher-import.csv';
+import { readReceivedVouchers, type ReceivedRows } from './received-import';
+import {
+  type ImportedRow,
+  integer,
+  optional,
+  readRow,
+  type ReadTable,
+  readTable,
+  requireColumns,
+} from './voucher-import.csv';
 import type { VoucherRecord } from './voucher-record-store';
 
 /*
@@ -18,18 +27,8 @@ const documentCells = z.object({
   'Tipo Doc. Receptor': optional(integer(0, 999)),
 });
 
-/** Un archivo que no es el de emitidos, o al que le falta una columna, es un `InputValidationError`. */
-export function readIssuedVouchers(text: string): readonly ImportedRow[] {
-  const { columns, rows } = readTable(text);
-
-  if (columns.includes('Denominación Emisor')) {
-    throw new InputValidationError(
-      'Es el archivo de comprobantes recibidos: solo se importan los emitidos.',
-      undefined,
-      'En Mis Comprobantes de ARCA entrá a Emitidos, bajá el CSV e importalo como viene, sin guardarlo desde Excel.',
-    );
-  }
-
+/** Un archivo al que le falta una columna es un `InputValidationError`. */
+function readIssuedVouchers({ columns, rows }: ReadTable): readonly ImportedRow[] {
   requireColumns(columns, 'emitidos');
 
   return rows.map((row) =>
@@ -57,8 +56,13 @@ export function readIssuedVouchers(text: string): readonly ImportedRow[] {
   );
 }
 
+/** Uno de los dos archivos, reconocido por sus columnas. */
+export type ImportedFile =
+  | ({ readonly archivo: 'recibidos' } & ReceivedRows)
+  | { readonly archivo: 'emitidos'; readonly rows: readonly ImportedRow[] };
+
 /** El contenido del archivo. Un ZIP y un Excel empiezan con los mismos bytes. */
-export function readIssuedVouchersFile(content: Uint8Array): readonly ImportedRow[] {
+export function readVouchersFile(content: Uint8Array): ImportedFile {
   const text = new TextDecoder().decode(content);
 
   if (text.startsWith('PK\u0003\u0004')) {
@@ -69,5 +73,9 @@ export function readIssuedVouchersFile(content: Uint8Array): readonly ImportedRo
     );
   }
 
-  return readIssuedVouchers(text);
+  const table = readTable(text);
+
+  return table.columns.includes('Denominación Emisor')
+    ? { archivo: 'recibidos', ...readReceivedVouchers(table) }
+    : { archivo: 'emitidos', rows: readIssuedVouchers(table) };
 }

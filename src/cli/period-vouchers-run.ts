@@ -3,10 +3,11 @@ import { basename, dirname, resolve } from 'node:path';
 import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
 import { findPeriodVouchers, type PeriodVouchers } from '../modules/period-vouchers/period-vouchers';
 import type { PeriodVouchersOwner } from '../modules/period-vouchers/period-vouchers.export';
+import { findReceivedVouchers, type ReceivedVouchers } from '../modules/period-vouchers/received-vouchers';
 import { writeOwnerOnlyFiles } from '../services/files/write-owner-only-files';
 
 import type { CliLocalRuntime } from './arca-runtime';
-import { openLocalVoucherRecords } from './local-records';
+import { openLocalReceivedVouchers, openLocalVoucherRecords } from './local-records';
 
 /*
  * Lo que `arcli comprobantes` y "Comprobantes de un período" del asistente hacen igual: leer el período de lo guardado
@@ -28,6 +29,23 @@ export async function readPeriodVouchers(
     });
   } catch (error) {
     throw toLocalDataAppError(error, 'read', { base: 'comprobantes', environment });
+  }
+}
+
+/** Los de `--recibidos`, que están en su propia base. */
+export async function readReceivedVouchers(
+  { config }: Pick<CliLocalRuntime, 'config'>,
+  { cuit, environment }: PeriodVouchersOwner,
+  query: Pick<ReceivedVouchers, 'periodo' | 'tipo'>,
+  onWaiting: () => void,
+): Promise<ReceivedVouchers> {
+  try {
+    return await findReceivedVouchers({
+      ...query,
+      store: openLocalReceivedVouchers({ config, cuit, environment }, onWaiting),
+    });
+  } catch (error) {
+    throw toLocalDataAppError(error, 'read', { base: 'recibidos', environment });
   }
 }
 

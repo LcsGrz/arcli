@@ -3,7 +3,6 @@ import type { Command } from 'commander';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
 import { resolveCuit } from '../../modules/config/arca-profile';
-import { describeLocalLookup } from '../../modules/local-data/local-save.presenter';
 import type { OwnerArca } from '../../modules/vouchers/voucher-import.owner';
 import { serializeImport } from '../../modules/vouchers/voucher-import.report';
 import { ArcaParametersGateway } from '../../services/arca/arca-parameters.gateway';
@@ -29,15 +28,16 @@ import { queryWithSpinner } from '../spinner';
 import { waitingSpinner } from '../voucher-query';
 
 /**
- * `arcli comprobantes importar`: guarda en esta computadora los comprobantes del CSV de emitidos de "Mis Comprobantes".
+ * `arcli comprobantes importar`: guarda en esta computadora los comprobantes del CSV de emitidos o de recibidos de "Mis
+ * Comprobantes", cada uno en su base.
  * Lee el archivo, mira lo guardado sin escribir, comprueba de quién es y, si se confirma, guarda todos o ninguno.
  */
 export function registerImportVouchersCommand(parent: Command): void {
   const command = registerQueryOptions(
     parent
       .command('importar')
-      .argument('<archivo>', 'el CSV de emitidos que se baja de Mis Comprobantes, en ARCA')
-      .description('guardar en esta computadora los comprobantes emitidos que bajás de ARCA, también los de la web')
+      .argument('<archivo>', 'el CSV de emitidos o de recibidos que se baja de Mis Comprobantes, en ARCA')
+      .description('guardar en esta computadora los comprobantes emitidos o recibidos que bajás de ARCA')
       .option('--confirmar', 'importar sin preguntar (sin terminal o con --json, hace falta)'),
   )
     .addHelpText('after', createImportVouchersHelp())
@@ -104,9 +104,9 @@ async function importVouchers(file: string, confirmed: boolean, command: Command
   }
 
   const cuit = resolveCuit(config);
-  const rows = readImportFile(normalizeDroppedPath(file, process.platform));
+  const imported = readImportFile(normalizeDroppedPath(file, process.platform));
   const waiting = waitingSpinner(runtime);
-  const { hasChanges, planned, preview, save } = await planImport(runtime, cuit, rows, {
+  const { hasChanges, planned, preview, save } = await planImport(runtime, cuit, imported, {
     checkingOwner: (check) => queryWithSpinner(json ? null : OWNER_CHECK_TEXT, check),
     onWaiting: waiting.onWaiting,
     openArca: (service) => openOwnerArca(command, service),
@@ -138,13 +138,13 @@ async function importVouchers(file: string, confirmed: boolean, command: Command
     return;
   }
 
-  const { effects, result } = await save();
+  const { notices, result } = await save();
 
   writeCommandOutput(json, {
     json: () => serializeImport(result.report, { ...result, importado: true }),
     text: () => formatImportAsText(result),
   });
-  await writeLocalDataNoticesAfterJson(describeLocalLookup(effects, { environment, pointOfSale: 0, shortcut: '' }));
+  await writeLocalDataNoticesAfterJson(notices);
 }
 
 async function askToImport(preview: string): Promise<boolean> {

@@ -159,7 +159,7 @@ function amountsOf(cells: DetailCells & RequiredCells) {
 }
 
 /** Lo que se leyó de una fila que se puede importar, igual en los dos archivos. */
-export interface ReadVoucher {
+interface ReadVoucher {
   readonly amounts: ReturnType<typeof amountsOf>;
   readonly cotizacion?: string;
   /** Como la escribe ARCA: `$` son pesos. */
@@ -237,10 +237,12 @@ export type ImportedFileKind = 'emitidos' | 'recibidos';
 const downloadAdvice = (archivo: ImportedFileKind) =>
   `En Mis Comprobantes de ARCA entrá a ${upperFirst(archivo)}, bajá el CSV e importalo como viene, sin guardarlo desde Excel.`;
 
-export function readTable(text: string): {
+export interface ReadTable {
   readonly columns: readonly string[];
   readonly rows: readonly CsvRow[];
-} {
+}
+
+export function readTable(text: string): ReadTable {
   const [header, ...rows] = readCsv(text);
 
   if (!header) {

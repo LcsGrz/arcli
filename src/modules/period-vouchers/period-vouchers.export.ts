@@ -14,7 +14,7 @@ import { type PeriodVouchers, signedCents } from './period-vouchers';
  * planilla en español.
  */
 
-const orNull = <T>(value: T | undefined): T | null => value ?? null;
+export const orNull = <T>(value: T | undefined): T | null => value ?? null;
 
 /** La letra en mayúscula. */
 function letterOf(tipo: number): string | undefined {
@@ -35,7 +35,42 @@ function documentOf(record: StoredVoucherRecord): number | string | undefined {
 
 // --- JSON -------------------------------------------------------------------------------------------------------------
 
-function serializeRecord(record: StoredVoucherRecord) {
+/** Lo que se exporta de un comprobante, emitido o recibido, sin la otra parte. */
+type ExportedVoucher = Pick<
+  StoredVoucherRecord,
+  | 'cae'
+  | 'cotizacion'
+  | 'exentoCentavos'
+  | 'fecha'
+  | 'ivaCentavos'
+  | 'moneda'
+  | 'netoCentavos'
+  | 'noGravadoCentavos'
+  | 'numero'
+  | 'puntoVenta'
+  | 'tipo'
+  | 'totalCentavos'
+  | 'tributosCentavos'
+>;
+
+/** La otra parte: el receptor de lo emitido o el emisor de lo recibido. */
+export interface Counterpart {
+  readonly documento?: number | string;
+  readonly nombre?: string;
+  readonly tipoDocumento?: number;
+}
+
+const receiverOf = (record: StoredVoucherRecord): Counterpart => ({
+  documento: documentOf(record),
+  nombre: record.receptorNombre,
+  tipoDocumento: record.receptorTipoDocumento,
+});
+
+export function serializeRecord(
+  record: ExportedVoucher,
+  role: 'emisor' | 'receptor',
+  { documento, nombre, tipoDocumento }: Counterpart,
+) {
   const { tipo } = record;
   const amount = (cents: number | undefined) => orNull(optionalPesos(signedCents(tipo, cents)));
 
@@ -52,15 +87,22 @@ function serializeRecord(record: StoredVoucherRecord) {
     neto: amount(record.netoCentavos),
     noGravado: amount(record.noGravadoCentavos),
     numero: record.numero,
-    numeroDocumento: orNull(documentOf(record)),
+    numeroDocumento: orNull(documento),
     puntoVenta: record.puntoVenta,
-    receptor: orNull(record.receptorNombre),
+    [role]: orNull(nombre),
     tipoArca: tipo,
-    tipoDocumento: orNull(record.receptorTipoDocumento),
+    tipoDocumento: orNull(tipoDocumento),
     total: fromCents(signedCents(tipo, record.totalCentavos)),
     tributos: amount(record.tributosCentavos),
   };
 }
+
+export const serializeTotals = (totales: PeriodVouchers['totales']) =>
+  totales.map(({ cantidad, moneda, totalCentavos }) => ({
+    cantidad,
+    moneda: orNull(moneda),
+    total: fromCents(totalCentavos),
+  }));
 
 /** De quién y de dónde es lo guardado. */
 export interface PeriodVouchersOwner {
@@ -77,7 +119,7 @@ export function serializePeriodVouchers(
 
   return {
     completo,
-    comprobantes: records.map(serializeRecord),
+    comprobantes: records.map((record) => serializeRecord(record, 'receptor', receiverOf(record))),
     cuit,
     entorno: environment,
     faltantes: faltantes.map(({ comando, desde, hasta, puntoVenta, tipo }) => ({
@@ -99,11 +141,7 @@ export function serializePeriodVouchers(
       tipoArca: orNull(filtros.tipo),
     },
     periodo: { desde: periodo.desde, hasta: periodo.hasta },
-    totales: totales.map(({ cantidad, moneda, totalCentavos }) => ({
-      cantidad,
-      moneda: orNull(moneda),
-      total: fromCents(totalCentavos),
-    })),
+    totales: serializeTotals(totales),
   };
 }
 
@@ -132,14 +170,19 @@ function csvCell(cell: string): string {
   return /[;"\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
-const CSV_COLUMNS: ReadonlyArray<readonly [title: string, cell: (record: StoredVoucherRecord) => string]> = [
+export type CsvColumn<R> = readonly [title: string, cell: (record: R) => string];
+
+export const voucherColumns = <R extends ExportedVoucher>(
+  role: 'Emisor' | 'Receptor',
+  counterpartOf: (record: R) => Counterpart,
+): ReadonlyArray<CsvColumn<R>> => [
   ['Fecha', ({ fecha }) => formatArgentineDate(fecha)],
   ['Tipo', ({ tipo }) => namedVoucherKind(tipo).displayName],
   ['Letra', ({ tipo }) => letterOf(tipo) ?? ''],
   ['Punto de venta', ({ puntoVenta }) => String(puntoVenta)],
   ['Número', ({ numero }) => String(numero)],
-  ['Documento', (record) => csvText(String(documentOf(record) ?? ''))],
-  ['Receptor', ({ receptorNombre }) => csvText(receptorNombre ?? '')],
+  ['Documento', (record) => csvText(String(counterpartOf(record).documento ?? ''))],
+  [role, (record) => csvText(counterpartOf(record).nombre ?? '')],
   ['Moneda', ({ moneda }) => moneda ?? ''],
   ['Cotización', ({ cotizacion }) => csvRate(cotizacion)],
   ['Neto', ({ netoCentavos, tipo }) => csvAmount(signedCents(tipo, netoCentavos))],
@@ -152,11 +195,8 @@ const CSV_COLUMNS: ReadonlyArray<readonly [title: string, cell: (record: StoredV
 ];
 
 /** Con BOM, para que Excel lea las tildes, y `;` entre columnas, que es lo que separa un Excel en español. */
-function periodVouchersCsv(records: readonly StoredVoucherRecord[]): string {
-  const rows = [
-    CSV_COLUMNS.map(([title]) => title),
-    ...records.map((record) => CSV_COLUMNS.map(([, cell]) => cell(record))),
-  ];
+export function toCsv<R>(columns: ReadonlyArray<CsvColumn<R>>, records: readonly R[]): string {
+  const rows = [columns.map(([title]) => title), ...records.map((record) => columns.map(([, cell]) => cell(record)))];
 
   return `\uFEFF${rows.map((cells) => `${cells.map(csvCell).join(';')}\r\n`).join('')}`;
 }
@@ -184,6 +224,6 @@ export function exportFileName({ desde, hasta }: VoucherDateRange, format: Expor
 /** Lo que lleva el archivo. */
 export function periodVouchersFile(format: ExportFormat, result: PeriodVouchers, owner: PeriodVouchersOwner): string {
   return format === 'csv'
-    ? periodVouchersCsv(result.records)
+    ? toCsv(voucherColumns('Receptor', receiverOf), result.records)
     : `${JSON.stringify(serializePeriodVouchers(result, owner), null, 2)}\n`;
 }

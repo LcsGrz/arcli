@@ -4,12 +4,17 @@ import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { resolveCuit } from '../../modules/config/arca-profile';
 import { resolveClientFilter } from '../../modules/period-vouchers/period-vouchers.client';
 import {
+  type ExportFormat,
   exportFormatOf,
   periodVouchersFile,
   type PeriodVouchersOwner,
   serializePeriodVouchers,
 } from '../../modules/period-vouchers/period-vouchers.export';
 import { parsePeriodRange } from '../../modules/period-vouchers/period-vouchers.range';
+import {
+  receivedVouchersFile,
+  serializeReceivedVouchers,
+} from '../../modules/period-vouchers/received-vouchers.export';
 import { resolveQueryableVoucher, resolveQueryPointOfSale } from '../../modules/vouchers/voucher-query';
 import { systemClock } from '../../services/time/system-clock';
 import { writeQueryOutput } from '../arca-query';
@@ -20,7 +25,13 @@ import { savedClientsAccess } from '../local-clients';
 import { writeLocalDataNoticesAfterJson } from '../local-records';
 import { integerOption } from '../option-parsers';
 import { formatPeriodVouchersAsText } from '../period-vouchers-output';
-import { leftoverNotices, readPeriodVouchers, writePeriodVouchersExport } from '../period-vouchers-run';
+import {
+  leftoverNotices,
+  readPeriodVouchers,
+  readReceivedVouchers,
+  writePeriodVouchersExport,
+} from '../period-vouchers-run';
+import { formatReceivedVouchersAsText } from '../received-vouchers-output';
 import { waitingSpinner } from '../voucher-query';
 
 import { registerImportVouchersCommand } from './import-vouchers.command';
@@ -33,6 +44,7 @@ interface PeriodVouchersOptions {
   readonly periodo?: string;
   readonly puntoVenta?: number;
   readonly pv?: number;
+  readonly recibidos?: boolean;
   readonly reemplazar?: boolean;
 }
 
@@ -55,6 +67,7 @@ export function registerPeriodVouchersCommand(program: Command): void {
     .option('--pv <numero>', allPointsOfSale, integerOption('--pv'))
     .option('--punto-venta <numero>', allPointsOfSale, integerOption('--punto-venta'))
     .option('--cliente <cliente>', 'solo los de un cliente guardado (alias o documento) o de un CUIT, CUIL o DNI')
+    .option('--recibidos', 'los que te hicieron otros, importados de ARCA, en lugar de los emitidos')
     .option('--exportar <archivo>', 'escribirlos en un archivo .csv (para Excel) o .json')
     .option('--reemplazar', 'pisar el archivo de --exportar si ya existe')
     .addHelpText('after', createPeriodVouchersHelp());
@@ -76,22 +89,43 @@ export function registerPeriodVouchersCommand(program: Command): void {
       throw new InputValidationError('`--reemplazar` va con `--exportar`: pisa el archivo si ya existe.');
     }
 
+    if (options.recibidos) {
+      rejectIssuedFilters(options);
+    }
+
     const runtime = loadLocalRuntime(getGlobalOptions(self));
     const owner: PeriodVouchersOwner = { cuit: resolveCuit(runtime.config), environment: runtime.environment };
+    const waiting = waitingSpinner(runtime);
+    const exporting = (content: (as: ExportFormat) => string) =>
+      options.exportar === undefined || format === undefined
+        ? undefined
+        : writeExport(options.exportar, content(format), options.reemplazar === true);
+
+    if (options.recibidos) {
+      const received = await readReceivedVouchers(runtime, owner, { periodo, tipo }, waiting.onWaiting).finally(() =>
+        waiting.stop(),
+      );
+      const file = exporting((as) => receivedVouchersFile(as, received, owner));
+
+      writeQueryOutput(runtime, {
+        json: () => serializeReceivedVouchers(received, owner),
+        text: () => formatReceivedVouchersAsText(received, { environment: owner.environment, file: file?.path }),
+      });
+      await writeLocalDataNoticesAfterJson(leftoverNotices(file?.leftovers ?? []));
+
+      return;
+    }
+
     const savedClients = savedClientsAccess(runtime.config, { quiet: runtime.outputJson });
     const cliente =
       options.cliente === undefined ? undefined : await resolveClientFilter(options.cliente, savedClients.find);
-    const waiting = waitingSpinner(runtime);
     const result = await readPeriodVouchers(
       runtime,
       owner,
       { clients: savedClients.list, filtros: { cliente, puntoVenta, tipo }, now, periodo },
       waiting.onWaiting,
     ).finally(() => waiting.stop());
-    const written =
-      options.exportar === undefined || format === undefined
-        ? undefined
-        : writeExport(options.exportar, periodVouchersFile(format, result, owner), options.reemplazar === true);
+    const written = exporting((as) => periodVouchersFile(as, result, owner));
 
     writeQueryOutput(runtime, {
       json: () => serializePeriodVouchers(result, owner),
@@ -99,6 +133,26 @@ export function registerPeriodVouchersCommand(program: Command): void {
     });
     await writeLocalDataNoticesAfterJson(leftoverNotices(written?.leftovers ?? []));
   });
+}
+
+/** Lo que solo tiene sentido en lo emitido. */
+function rejectIssuedFilters({ cliente, puntoVenta, pv }: PeriodVouchersOptions): void {
+  const flag =
+    pv !== undefined
+      ? '--pv'
+      : puntoVenta !== undefined
+        ? '--punto-venta'
+        : cliente !== undefined
+          ? '--cliente'
+          : undefined;
+
+  if (flag) {
+    throw new InputValidationError(
+      `\`${flag}\` no va con \`--recibidos\`: filtra los que hiciste vos.`,
+      undefined,
+      'Sacalo. A los recibidos los filtran el tipo y el período.',
+    );
+  }
 }
 
 /** El archivo exportado; uno que ya está no se pisa sin `--reemplazar`. */
