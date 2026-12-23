@@ -33,19 +33,19 @@ export interface LocalRestoreRequest {
 }
 
 /**
- * La base que se restaura: clientes con `--clientes` o con un nombre `clientes-….db`; recibidos, igual; si no,
- * comprobantes del entorno. `ultima` sola es de comprobantes.
+ * La base que se restaura: la del flag (`--clientes` o `--recibidos`), que le gana al nombre; sin flag, la del nombre
+ * de la copia (`clientes-….db`, `recibidos-….db`); si no, comprobantes del entorno. `ultima` sola es de comprobantes.
  *
  * @internal Exportada para sus tests; la usa `planLocalRestore`.
  */
 export function resolveRestoreDatabase(request: LocalRestoreRequest): LocalDatabaseRef {
-  if (request.clients || request.backup.startsWith(CLIENTS_BACKUP_PREFIX)) {
+  const { backup, clients, environment, received } = request;
+
+  if (clients || (!received && backup.startsWith(CLIENTS_BACKUP_PREFIX))) {
     return { base: 'clientes' };
   }
 
-  const isReceived = request.received || request.backup.startsWith(RECEIVED_BACKUP_PREFIX);
-
-  return { base: isReceived ? 'recibidos' : 'comprobantes', environment: request.environment };
+  return { base: received || backup.startsWith(RECEIVED_BACKUP_PREFIX) ? 'recibidos' : 'comprobantes', environment };
 }
 
 /** Lo que se muestra antes de confirmar: qué copia, de qué base, y qué queda solo en la apartada. */

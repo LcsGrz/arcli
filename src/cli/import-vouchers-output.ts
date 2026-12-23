@@ -212,13 +212,16 @@ const formatDays = ({ desde, hasta }: NonNullable<ImportReport['periodo']>) =>
   [...new Set([desde, hasta])].map((day) => formatArgentineDate(day)).join(' a ');
 
 /** Lo que va debajo de la ficha si hay alguno nuevo. */
-function legendOf({ archivo, assistant, stage }: ImportView): string[] {
+function legendOf({ archivo, assistant, commandEnvironment, stage }: ImportView): string[] {
   const done = stage === 'importado';
+  const environmentFlag = commandEnvironment ? ` --${commandEnvironment}` : '';
 
   if (archivo === 'recibidos') {
     return [
       'Son los que te hicieron otros: van aparte y nunca suman en lo que facturaste.',
-      done ? 'Los ves con `arcli comprobantes --recibidos`.' : 'Lo que ya tenés guardado no cambia.',
+      done
+        ? `Los ves con \`arcli comprobantes --recibidos${environmentFlag}\`.`
+        : 'Lo que ya tenés guardado no cambia.',
     ];
   }
 
@@ -227,7 +230,7 @@ function legendOf({ archivo, assistant, stage }: ImportView): string[] {
     done
       ? assistant
         ? 'Los ves en "Comprobantes de un período", en Consultas.'
-        : 'Los ves con `arcli comprobantes`.'
+        : `Los ves con \`arcli comprobantes${environmentFlag}\`.`
       : 'Lo que ya tenés guardado no cambia.',
   ];
 }

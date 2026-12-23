@@ -154,6 +154,20 @@ describe('importar recibidos (criterio 1)', () => {
     expect(receivedRows()).toHaveLength(1);
   });
 
+  it('con la config en testing, el comando para verlos lleva --produccion', async () => {
+    writeConfig({ entornoPorDefecto: 'testing' });
+    expect(seen(await importar(receivedCsv([received(1)]), '--confirmar', '--produccion'))).toContain(
+      '`arcli comprobantes --recibidos --produccion`',
+    );
+
+    const mine = invoiceC(1);
+
+    arcaHas(mine);
+    expect(seen(await importar(issuedCsv([mine]), '--confirmar', '--produccion'))).toContain(
+      '`arcli comprobantes --produccion`',
+    );
+  });
+
   it('una fila que no se importa no manda a consultarla en ARCA, que es de otro', async () => {
     const result = await importReceived([
       received(1, { numeroHasta: 3 }),
@@ -375,6 +389,38 @@ describe('`arcli datos` (criterio 5)', () => {
     }
 
     expect(base()).toBeNull();
+  });
+
+  it('con las dos bases, restaurar una no toca la otra, y `ultima` sola es de comprobantes', async () => {
+    const first = invoiceC(1);
+    const second = invoiceC(2);
+
+    arcaHas(first);
+    arcaHas(second);
+    await importJson([first], '--confirmar');
+    await importJson([second], '--confirmar');
+    await importReceived([received(1)]);
+    await importReceived([received(2)]);
+
+    // La copia de recibidos, más nueva que la de comprobantes: la fecha sale del nombre.
+    const folder = join(dirname(receivedFile()), 'copias');
+    const copy = readdirSync(folder).find((name) => name.startsWith('recibidos-')) ?? '';
+
+    renameSync(join(folder, copy), join(folder, 'recibidos-2099-01-01-120000.db'));
+
+    const issued = readFileSync(vouchersFile());
+
+    expect(await json('datos', 'restaurar', 'ultima', '--recibidos', '--reemplazar')).toMatchObject({
+      base: 'recibidos',
+    });
+    expect(receivedRows()).toHaveLength(1);
+    expect(readFileSync(vouchersFile()).equals(issued)).toBe(true);
+
+    const receivedBytes = readFileSync(receivedFile());
+
+    expect(await json('datos', 'restaurar', 'ultima', '--reemplazar')).toMatchObject({ base: 'comprobantes' });
+    expect(base()?.comprobantes).toHaveLength(1);
+    expect(readFileSync(receivedFile()).equals(receivedBytes)).toBe(true);
   });
 
   it.each([['copias'], ['restaurar', 'ultima']])('%s: --clientes y --recibidos juntos es un error', async (...args) => {

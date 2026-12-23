@@ -145,6 +145,10 @@ export function formatLocalDataBackupsAsText(
   backupsEnabled: boolean,
 ): string {
   if (backups.length === 0) {
+    if (database.base === 'recibidos' && database.environment === 'testing') {
+      return noticePanel(`No hay copias de ${databaseNoun(database)}: solo se importan en producción.`, 'muted');
+    }
+
     const message = backupsEnabled
       ? `Todavía no hay copias de ${databaseNoun(database)}: ${FIRST_BACKUP[database.base]}.`
       : `Todavía no hay copias de ${databaseNoun(database)}. Las copias diarias están apagadas: se prenden con \`arcli config establecer copias si\`.`;
