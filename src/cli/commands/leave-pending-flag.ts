@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 
 import { InputValidationError } from '../../lib/errors/app-error';
-import type { EmitDecisionSource } from '../../modules/billing/billing.emit-decision';
+import type { EmitDecisionSource } from '../../modules/emission/emit-decision';
 import { isInteractiveTerminal } from '../interactive-terminal';
 
 import { isWritten } from './written-flag';

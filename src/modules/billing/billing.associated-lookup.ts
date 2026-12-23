@@ -248,7 +248,7 @@ export async function classifyAssociatedPointOfSale(options: {
 }
 
 /** `No se pudo consultar la factura C 00050-00000015 en ARCA (600 …)`: ARCA contesto con un error. */
-export function describeQueryFailure(label: string, reason: string): string {
+export function describeFailedVoucherQuery(label: string, reason: string): string {
   return `No se pudo consultar ${label} en ARCA (${reason})`;
 }
 
@@ -273,7 +273,7 @@ function missingAssociatedWarning(options: {
       : `no se pudo consultar si el punto de venta ${pointOfSale} es de web service`;
 
   return [
-    `${queryReason === undefined ? `No se encontró ${label} en ARCA` : describeQueryFailure(label, queryReason)} y ${where}: si es de Comprobantes en línea, de un controlador fiscal o de otro sistema, está bien; si no, revisá \`--ar\`, \`--apv\` y \`--ac\`.`,
+    `${queryReason === undefined ? `No se encontró ${label} en ARCA` : describeFailedVoucherQuery(label, queryReason)} y ${where}: si es de Comprobantes en línea, de un controlador fiscal o de otro sistema, está bien; si no, revisá \`--ar\`, \`--apv\` y \`--ac\`.`,
     ...(isCreditNote ? ['No se pudo controlar que la nota de crédito no lo supere.'] : []),
     ...(hasDate
       ? []
@@ -507,7 +507,7 @@ function checkLookedUpAssociated(options: {
         `${
           queryReason === undefined
             ? `No se encontró ${label} en ARCA`
-            : `${describeQueryFailure(label, queryReason)} y el punto de venta ${reference.PtoVta} no es de web service`
+            : `${describeFailedVoucherQuery(label, queryReason)} y el punto de venta ${reference.PtoVta} no es de web service`
         }, así que no se puede tomar su fecha.`,
         error && causeDetails(error),
         'Si es de Comprobantes en línea o de un controlador fiscal, pasá su fecha con `--afecha <fecha>`. Si no, revisá `--ar`, `--apv` y `--ac`.',

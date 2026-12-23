@@ -20,7 +20,7 @@ import type { ExportPreviewGateway } from './export.gateway';
 import { isExportNote } from './export.kinds';
 import type { ExportRequest } from './export.resolve.local';
 import type { StartedExportTables } from './export.resolve.tables';
-import { describeQueryFailure, type ExportTableReader } from './export.tables';
+import { type ExportTableReader, queryFailureReason } from './export.tables';
 import { type ExportQuotation, type ExportType, type ExportVoucherInput, SERVICES_EXPORT_TYPE } from './export.types';
 
 /**
@@ -127,7 +127,7 @@ async function checkWrittenExchangeRate(options: {
       ? `la rechaza si no es la oficial del día hábil anterior (error ${exportType === SERVICES_EXPORT_TYPE ? 2053 : 1604})`
       : `la puede rechazar si no está entre el ${EXPORT_EXCHANGE_RATE_LIMITS.minRatio * 100} % y el ${EXPORT_EXCHANGE_RATE_LIMITS.maxRatio * 100} % de la oficial (error 1667)`;
 
-    return [`No se pudo comparar la cotización con la de ARCA (${describeQueryFailure(table.error)}): ${rejection}.`];
+    return [`No se pudo comparar la cotización con la de ARCA (${queryFailureReason(table.error)}): ${rejection}.`];
   }
 
   if (mustMatch) {

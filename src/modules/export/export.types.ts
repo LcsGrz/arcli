@@ -1,8 +1,8 @@
-import type { EmitDecisionSource } from '../billing/billing.emit-decision';
 import { ARCA_DOLLAR_CODE } from '../billing/currency-codes';
 import type { EmittedClientSave, SaveClientRequest } from '../clients/client-to-save';
 import type { SavedClientLink } from '../clients/saved-client';
 import type { EmissionResponse } from '../emission/emission-result';
+import type { EmitDecisionSource } from '../emission/emit-decision';
 import type { PdfOutcome } from '../pdf/pdf.types';
 import type { PendingSaveReport } from '../pending/pending-recorder';
 import type { LocalSaveReport } from '../vouchers/voucher-record-saving';

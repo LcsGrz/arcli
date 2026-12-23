@@ -5,9 +5,13 @@ import { describe, expect, it } from 'vitest';
 import { TROUBLESHOOTING_URL } from '../../../lib/links';
 import { headingSlugs } from '../../../testing/heading-slugs';
 import { first } from '../../../testing/indices';
-import { ARCA_REJECTIONS, findArcaRejections, formatArcaRejection } from '../arca-rejections';
+import { findArcaRejections as findRejections, formatArcaRejection } from '../../emission/rejection-suggestions';
+import { ARCA_REJECTIONS } from '../arca-rejections';
 
 import { emitWithBillingAnswer } from './billing-answer.fixture';
+
+const findArcaRejections = (codes: readonly number[], messages: readonly string[]) =>
+  findRejections(codes, messages, ARCA_REJECTIONS);
 
 const TROUBLESHOOTING = readFileSync(join(process.cwd(), 'docs', 'troubleshooting.md'), 'utf8');
 

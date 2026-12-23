@@ -1,13 +1,5 @@
 import type { Clock } from '../../lib/time/clock';
-import {
-  type EmissionOutcome,
-  emitBatch,
-  notifyEmitted,
-  type OnEmitted,
-  type RetriedPending,
-} from '../billing/billing.batch-run';
-import { shouldEmit } from '../billing/billing.emit-decision';
-import type { EmissionInterruption } from '../billing/emission-interruption';
+import { emitBatch, type RetriedPending } from '../billing/billing.batch-run';
 import type { ClientStore } from '../clients/client-store';
 import { rememberSavedClientCountry } from '../clients/saved-client-use';
 import {
@@ -16,6 +8,9 @@ import {
   saveAfterEmission,
   withAfterEmission,
 } from '../emission/after-emission';
+import type { EmissionInterruption } from '../emission/emission-interruption';
+import { type EmissionOutcome, notifyEmitted, type OnEmitted } from '../emission/emission-outcome';
+import { shouldEmit } from '../emission/emit-decision';
 import { createPendingRecorder, pendingAnswerOf, type PendingSaveReport } from '../pending/pending-recorder';
 import type { PendingStore } from '../pending/pending-store';
 import { verifySent } from '../pending/pending-verification';

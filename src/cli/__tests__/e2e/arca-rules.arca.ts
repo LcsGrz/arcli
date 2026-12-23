@@ -7,8 +7,8 @@ import { BILLING_IVA_RATES, ivaConditionCode, ivaRateId } from '../../../modules
 import { listAllowedIvaConditions } from '../../../modules/billing/billing.iva-receptor';
 import type { BillingIvaCondition } from '../../../modules/billing/billing.schemas';
 import type { VoucherLetter } from '../../../modules/billing/billing.types';
-import { readCae } from '../../../modules/billing/emission-response';
 import type { VoucherRequest } from '../../../modules/billing/voucher-request';
+import { readCae } from '../../../modules/emission/emission-response';
 import { mapExportResponse } from '../../../modules/export/export.response';
 import type { ExportVoucherPayload } from '../../../modules/export/export.types';
 import { ArcaBillingGateway } from '../../../services/arca/arca-billing.gateway';

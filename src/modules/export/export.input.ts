@@ -2,10 +2,10 @@ import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { resolveRelativeDateInput } from '../../lib/dates/relative-date';
 import { type AppError, InputValidationError } from '../../lib/errors/app-error';
 import { emptyVoucherDateWarning } from '../billing/billing.dates';
-import { resolveEmitDecision } from '../billing/billing.emit-decision';
 import { formatVoucherWithArticle } from '../billing/voucher-names';
 import { exportHabitualOf } from '../clients/client-habitual';
 import type { StoredClient } from '../clients/client-store';
+import { resolveEmitDecision } from '../emission/emit-decision';
 import { mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
 
 import { exportAmountDeprecations } from './export.amount-deprecation';

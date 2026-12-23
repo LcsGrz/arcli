@@ -114,7 +114,7 @@ export function createExportTableReader(options: { readonly countsDeadlines?: bo
 }
 
 /** El motivo de una consulta que fallo, para un aviso. */
-export function describeQueryFailure(error: unknown): string {
+export function queryFailureReason(error: unknown): string {
   return error instanceof Error && error.message.trim()
     ? errorText(error).trim().replace(/\.$/, '')
     : 'error desconocido';
@@ -133,7 +133,7 @@ export function unreadExportTableWarnings(
     return [];
   }
 
-  const failure = `No se pudo consultar la tabla de ${name} de WSFEX (${describeQueryFailure(table.error)})`;
+  const failure = `No se pudo consultar la tabla de ${name} de WSFEX (${queryFailureReason(table.error)})`;
 
   // ARCA no siempre controla que el CUIT sea del pais de destino: no se promete el rechazo.
   if (unchecked && name === 'CUIT de países') {

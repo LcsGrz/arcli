@@ -1,7 +1,8 @@
 import { AppError } from '../../lib/errors/app-error';
-import type { SentVoucher } from '../emission/emission.errors';
 import { maxSendingDelayText } from '../pending/pending-times';
 import type { RunCancellable } from '../pending/pending-verification';
+
+import type { SentVoucher } from './emission.errors';
 
 /**
  * Como se corta una emision desde afuera (ARQ-11). Nada de esto llega a la llamada que emite: no se cancela, a lo sumo

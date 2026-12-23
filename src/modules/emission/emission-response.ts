@@ -1,6 +1,7 @@
 import { addDaysToArcaDate } from '../../lib/dates/arca-date';
-import { readResponseText, shortenReason } from '../emission/emission-failure';
-import type { EmissionRejection } from '../emission/emission-result';
+
+import { readResponseText, shortenReason } from './emission-failure';
+import type { EmissionRejection } from './emission-result';
 
 /*
  * Lo que contesta ARCA a la llamada que emite, A, B, C y E: si hay CAE, el resultado se muestra aunque un dato accesorio
@@ -18,15 +19,6 @@ export const EMITTED_WITH_ERROR_SUGGESTION =
 /** Lo mismo, con una observacion que proponia emitir de nuevo. */
 export const EMITTED_WITH_OBSERVATION_SUGGESTION =
   'El comprobante está emitido: ARCA dio el CAE. No lo repitas: revisá la observación.';
-
-/**
- * Errores internos de ARCA (500 de aplicacion, 501 de base de datos, 502 transaccion activa): no son validaciones y no
- * dicen si se emitio. Sin fuente en el repo (el manual no esta); los decidio quien mantiene el proyecto (ERR-20).
- */
-export const WSFE_INTERNAL_ERRORS: ReadonlySet<number> = new Set([500, 501, 502]);
-
-/** En WSFEX, ademas el 1000, "Error interno de la aplicacion". */
-export const WSFEX_INTERNAL_ERRORS: ReadonlySet<number> = new Set([...WSFE_INTERNAL_ERRORS, 1000]);
 
 export type EmissionStatus = 'aprobado' | 'observado' | 'rechazado';
 

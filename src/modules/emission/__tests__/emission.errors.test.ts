@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { EmissionUncertainError } from '../../emission/emission.errors';
-import { BatchEmissionError } from '../billing.batch';
-import { VOUCHER_KIND_MAP } from '../voucher-kind-map';
+import { BatchEmissionError } from '../../billing/billing.batch';
+import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
+import { EmissionUncertainError } from '../emission.errors';
 
 const CAUSE = new Error('socket hang up');
 

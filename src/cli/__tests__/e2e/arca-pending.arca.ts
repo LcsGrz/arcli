@@ -2,8 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { addDaysToArcaDate, formatDateAsArcaDate, maxArcaDate } from '../../../lib/dates/arca-date';
-import { readCae } from '../../../modules/billing/emission-response';
 import type { VoucherRequest } from '../../../modules/billing/voucher-request';
+import { readCae } from '../../../modules/emission/emission-response';
 import { mapExportResponse } from '../../../modules/export/export.response';
 import type { ExportIssuedVoucher, ExportVoucherPayload } from '../../../modules/export/export.types';
 import { matchVoucher } from '../../../modules/pending/voucher-match';

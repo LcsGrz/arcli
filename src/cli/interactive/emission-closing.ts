@@ -1,10 +1,10 @@
 import { AppError, InputIssuesError, InputValidationError } from '../../lib/errors/app-error';
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import type { EmissionOutcome } from '../../modules/billing/billing.batch-run';
-import type { EmissionInterruption } from '../../modules/billing/emission-interruption';
 import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
 import type { ClientData } from '../../modules/clients/client-store';
 import { isEquivalentCommandShown } from '../../modules/config/config.schemas';
+import type { EmissionInterruption } from '../../modules/emission/emission-interruption';
+import type { EmissionOutcome } from '../../modules/emission/emission-outcome';
 import { isAuthorized } from '../../modules/interactive/steps/config-offer';
 import { BACK, type Back, type WizardConfirmContext, type WizardEditable } from '../../modules/interactive/wizard';
 import type { LocalSaveSubject } from '../../modules/local-data/local-save.presenter';

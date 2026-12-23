@@ -1,8 +1,8 @@
 import type { Clock } from '../../lib/time/clock';
 import type { BillingPreviewGateways } from '../billing/billing.preview';
 import type { BillingExecutionResult, BillingGateway, BillingRuntime } from '../billing/billing.types.internal';
-import type { EmissionInterruption } from '../billing/emission-interruption';
 import type { ArcliConfig } from '../config/config.schemas';
+import type { EmissionInterruption } from '../emission/emission-interruption';
 import type { ExportGateway } from '../export/export.gateway';
 import type { ExportExecutionResult } from '../export/export.types';
 import type { LocalDataErrorReason } from '../local-data/local-data-error';

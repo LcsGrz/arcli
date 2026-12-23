@@ -1,5 +1,4 @@
 import { AppError } from '../../lib/errors/app-error';
-import type { SentFinding } from '../pending/pending-verification';
 
 import { describeEmissionFailure, ReusedRequestIdError } from './emission-failure';
 
@@ -45,6 +44,9 @@ type EmissionUncertainDetails = {
 
 const VERIFY_COMPARISON =
   'Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión.';
+
+/** Lo que hay en el número, si no es seguro que sea el nuestro. `otro`: lo ocupa otro comprobante. */
+export type SentFinding = 'dudoso' | 'otro';
 
 /** Lo que se vio al consultar el numero, si no alcanza para darlo por emitido. */
 function describeFinding(finding: SentFinding, number: number): string {

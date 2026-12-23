@@ -1,6 +1,6 @@
 import type { BillingDecidedItem } from '../../modules/billing/billing.emission';
-import type { EmitDecisionSource } from '../../modules/billing/billing.emit-decision';
 import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
+import type { EmitDecisionSource } from '../../modules/emission/emit-decision';
 import { type EmissionChoice, resolvePdfAfterConfirmation } from '../../modules/pdf/pdf-decision';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import type { CliArcaRuntime } from '../arca-runtime';

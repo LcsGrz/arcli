@@ -10,7 +10,7 @@ import { unsentAfterExportPreview } from '../../modules/export/export.pending';
 import { formatExportResultAsText } from '../../modules/export/export.presenter';
 import { clientDataFromExportResult } from '../../modules/export/export.save-client';
 import type { CachedExportGateway } from '../../modules/export/export.table-cache';
-import { describeQueryFailure, isRetryableTableError } from '../../modules/export/export.tables';
+import { isRetryableTableError, queryFailureReason } from '../../modules/export/export.tables';
 import {
   BILLS_EXPORT_TYPE,
   DEFAULT_EXPORT_CURRENCY_CODE,
@@ -646,7 +646,7 @@ export async function emitExportVoucher(
         blocking: (error) => {
           const table = 'failedTable' in gateway ? gateway.failedTable(error) : undefined;
 
-          return table && isRetryableTableError(error) ? { reason: describeQueryFailure(error), table } : undefined;
+          return table && isRetryableTableError(error) ? { reason: queryFailureReason(error), table } : undefined;
         },
         forget: timeouts.forget,
         timedOut: () => timedOut,

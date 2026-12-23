@@ -8,10 +8,10 @@ import { errorText } from '../../lib/files/file-error';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { EmissionUncertainError } from '../emission/emission.errors';
+import { EmissionStoppedError } from '../emission/emission-interruption';
 import type { RepeatedSale } from '../pending/repeated-sale';
 
 import { summarizeZodError } from './billing.zod-errors';
-import { EmissionStoppedError } from './emission-interruption';
 import { RepeatedSaleError, repeatedSaleLine, repeatedSaleNotices, repeatedSalesTitle } from './repeated-sale.errors';
 
 export interface BatchItemError {

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { EmissionOutcome } from '../../modules/billing/billing.batch-run';
+import type { EmissionOutcome } from '../../modules/emission/emission-outcome';
 import { isCutting } from '../interruption';
 import { emitUnlessRepeated } from '../repeated-sale';
 

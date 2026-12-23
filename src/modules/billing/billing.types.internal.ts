@@ -1,12 +1,12 @@
 import type { EmittedClientSave, SaveClientSkipReason } from '../clients/client-to-save';
 import type { SavedClientLink } from '../clients/saved-client';
 import type { ArcliEnvironment } from '../config/config.schemas';
+import type { AuthorizationAnswer } from '../emission/authorization-answer';
 import type { EmissionResponse } from '../emission/emission-result';
 import type { PdfOutcome } from '../pdf/pdf.types';
 import type { PendingSaveReport } from '../pending/pending-recorder';
 import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
-import type { BillingAuthorizationAnswer } from './authorization-answer';
 import type { VoucherKindDefinition } from './billing.types';
 import type { UnnumberedVoucherRequest, VoucherRequest } from './voucher-request';
 
@@ -15,6 +15,16 @@ export interface BillingRuntime {
   readonly cuit: number;
   readonly environment: ArcliEnvironment;
   readonly pointOfSale?: number;
+}
+
+/** Lo que contesto ARCA al emitir A, B o C: ademas del CAE del SDK, lo que dice el detalle del comprobante. */
+export interface BillingAuthorizationAnswer extends AuthorizationAnswer {
+  /** Se lee al pedirlo: vale si no esta `cae`. */
+  readonly detailCae: unknown;
+  /** Se lee al pedirlo: vale si no esta `caeExpiration`. */
+  readonly detailCaeExpiration: unknown;
+  /** El resultado de la cabecera. Se lee al pedirlo: vale si no esta `result`. */
+  readonly headerResult: unknown;
 }
 
 export interface BillingGateway {

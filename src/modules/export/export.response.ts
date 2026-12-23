@@ -1,6 +1,7 @@
 import { asArray } from '../../lib/arrays/as-array';
-import { suggestFromRejections } from '../billing/arca-rejections';
-import type { AuthorizationAnswer, ExportAuthorizationAnswer } from '../billing/authorization-answer';
+import { WSFE_INTERNAL_ERRORS } from '../billing/arca-codes';
+import type { AuthorizationAnswer } from '../emission/authorization-answer';
+import { readResponseText, ReusedRequestIdError } from '../emission/emission-failure';
 import {
   describeRejection,
   NO_DETAIL_TEXT,
@@ -9,12 +10,15 @@ import {
   readErrorCode,
   readRejectedCae,
   resolveEmissionStatus,
-  WSFEX_INTERNAL_ERRORS,
-} from '../billing/emission-response';
-import { readResponseText, ReusedRequestIdError } from '../emission/emission-failure';
+} from '../emission/emission-response';
+import { suggestFromRejections } from '../emission/rejection-suggestions';
 
+import type { ExportAuthorizationAnswer } from './export.gateway';
 import { EXPORT_REJECTIONS } from './export.rejections';
 import type { ExportResponseError, ExportResponseSummary, ExportVoucherPayload } from './export.types';
+
+/** Los errores internos de A, B y C y, en WSFEX, ademas el 1000, "Error interno de la aplicacion". */
+const WSFEX_INTERNAL_ERRORS: ReadonlySet<number> = new Set([...WSFE_INTERNAL_ERRORS, 1000]);
 
 /** El codigo sale como vino: ARCA manda un numero. */
 interface RawEvent {
