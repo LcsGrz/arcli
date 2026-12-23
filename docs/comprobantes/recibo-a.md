@@ -188,7 +188,7 @@ Ej.: `--produccion`
 
 ### PDF
 
-Aunque la config diga otra cosa.
+Aunque la config diga otra cosa. El de uno ya emitido sale con `arcli pdf generar`.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
@@ -218,6 +218,7 @@ Ej.: `--cargar facturas.json`
 
 - El monto es el total con IVA: ARCLI calcula el neto y el IVA.
 - El PDF sale con el título RECIBO A.
+- Si se corta al emitir, no lo cargues de nuevo sin mirar: [qué hacer](../consultas.md#si-se-cortó-al-emitir).
 
 ## No aplica
 

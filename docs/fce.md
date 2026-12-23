@@ -46,6 +46,7 @@ arcli ncea -m 1500000 --cs --cuit 30546689979 --ir-ri \
 ### Resultado esperado
 
 - la factura lleva `Opcionales` con CBU (`2101`) y transferencia (`27`), además de `FchVtoPago`
+- el PDF muestra el CBU, el alias y la modalidad de transferencia
 - la nota lleva `Opcionales` con anulación (`22`) y `CbtesAsoc` con la fecha del asociado: sin `--afecha`, ARCLI la toma de ARCA y la vista previa ya la muestra
 - el CUIT del asociado se toma del emisor configurado
 - con `--anulacion`, ARCLI consulta el asociado en el Registro de FCE (`wsfecred`) y, si el comprador no lo rechazó, la vista previa lo avisa en `avisos`
@@ -55,6 +56,10 @@ arcli ncea -m 1500000 --cs --cuit 30546689979 --ir-ri \
 Una nota con `--anulacion` solo vale si el comprador ya **rechazó** el comprobante asociado en el Registro de Facturas de Crédito Electrónica. Si lo recibió y no lo rechazó, o lo aceptó, ARCA rechaza la nota con el error `10154` ("Comprobante electronico autorizado, NO rechazado por el Comprador") y no se emite nada. Lo mismo vale para una nota sobre otra nota FCE, que siempre es de anulación: la nota asociada tiene que estar rechazada.
 
 Antes de emitir, la vista previa consulta el estado del asociado en el Registro y avisa si no está rechazado. Es un aviso y no frena: el comprador puede rechazarlo en el medio. Esa consulta usa `wsfecred`, así que el certificado tiene que tenerlo autorizado; si no, el aviso dice que no se pudo consultar. Si la nota no es una anulación (por ejemplo, un ajuste sobre una factura aceptada), emitila sin `--anulacion`. Ver [ARCA rechaza la nota FCE de anulación](troubleshooting.md#arca-rechaza-la-nota-fce-de-anulación).
+
+### Si se cortó al emitir
+
+No la cargues de nuevo sin mirar: [qué hacer](consultas.md#si-se-cortó-al-emitir).
 
 ### Errores comunes
 

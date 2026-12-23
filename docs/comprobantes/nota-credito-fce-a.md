@@ -186,7 +186,7 @@ Ej.: `--produccion`
 
 ### PDF
 
-Aunque la config diga otra cosa.
+Aunque la config diga otra cosa. El de uno ya emitido sale con `arcli pdf generar`.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
@@ -216,6 +216,7 @@ Ej.: `--cargar facturas.json`
 
 - La nota de crédito no puede superar el total del comprobante que ajusta, si van en la misma moneda: ARCLI lo revisa antes de emitir.
 - No aceptan un período: siempre ajustan una factura.
+- Si se corta al emitir, no lo cargues de nuevo sin mirar: [qué hacer](../consultas.md#si-se-cortó-al-emitir).
 
 ## No aplica
 

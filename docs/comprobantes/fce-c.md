@@ -185,7 +185,7 @@ Ej.: `--produccion`
 
 ### PDF
 
-Aunque la config diga otra cosa.
+Aunque la config diga otra cosa. El de uno ya emitido sale con `arcli pdf generar`.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
@@ -214,6 +214,7 @@ Ej.: `--cargar facturas.json`
 ## Para tener en cuenta
 
 - Para saber si el receptor está obligado: `arcli fce-obligado <CUIT>`.
+- Si se corta al emitir, no lo cargues de nuevo sin mirar: [qué hacer](../consultas.md#si-se-cortó-al-emitir).
 
 ## No aplica
 

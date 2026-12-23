@@ -96,3 +96,14 @@ arcli rc -m 15000 --cs --cfinal
 
 - pasar `--alicuota`, `--exento` o `--nogravado`: en letra C dan error
 - pasar un comprobante asociado: el recibo no lleva
+
+## Después de emitir
+
+```bash
+arcli comprobantes --periodo año      # cuánto facturaste en el año, con su total
+arcli comprobantes --desde -364       # en los últimos 12 meses
+arcli monotributo                     # los topes y las cuotas de cada categoría
+arcli pdf generar fc 125              # el PDF de una ya emitida
+```
+
+`arcli comprobantes` suma lo guardado en esta computadora: si facturaste en la web de ARCA, [importalo](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca) antes. Si algo se cortó al emitir, [mirá qué hacer](consultas.md#si-se-cortó-al-emitir) antes de cargarlo de nuevo.

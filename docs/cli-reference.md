@@ -138,9 +138,11 @@ Usalos cuando necesitás controlar el entorno, la salida o el modo de inspecció
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | comprobantes (`fa`, `fc`, `nca`, `factura`, ...)                                                     | `--testing`, `--produccion`, `--json`, `--bruto` |
 | `padron`, `fce-obligado`, `constatar`, `ultimos`, `consultar`, `parametros`, `estado`, `monotributo` | `--testing`, `--produccion`, `--json`            |
+| `comprobantes`, `comprobantes importar`, `libro-iva`, `datos`, `pendientes` (y sus subcomandos)      | `--testing`, `--produccion`, `--json`            |
+| `pdf generar`, `clientes ver`, `clientes agregar`, `clientes editar`                                 | `--testing`, `--produccion`, `--json`            |
 | `certificado generar`, `certificado importar`                                                        | `--testing`, `--produccion`, `--json`            |
 | `interactivo`                                                                                        | `--testing`, `--produccion`                      |
-| `config` (y sus subcomandos), `pdf` (y sus subcomandos), `completado`, `acceso-directo`              | `--json`                                         |
+| `config`, `completado` (y sus subcomandos), `pdf`, `clientes`, `clientes eliminar`, `acceso-directo` | `--json`                                         |
 
 ### Emisión en producción
 
@@ -150,6 +152,14 @@ El entorno y la decisión de emitir son independientes:
 - **Emitir:** `--emitir` o `--previsualizar`; sin flag, `emitir`/`previsualizar` del JSON de `--cargar`; si tampoco, `config.emitir` (`false` por defecto). Si nada pide emitir, en una terminal se muestra la vista previa y se pregunta, nombrando el entorno: `¿Emitimos la factura B en PRODUCCIÓN?`, con las opciones **Sí, emitir ahora**, **Sí, emitir y generar el PDF** y **No, dejar sin emitir** (la del PDF no aparece con `--exportar-pdf` o `--sin-pdf`; ver [PDF](pdf.md#cuándo-se-genera)). Al confirmar sale lo que mostró la vista previa, con las mismas fechas aunque ya sea otro día. Esc cuenta como no, igual que en el modo interactivo, y también en las preguntas del PDF. Ctrl+C en esa pregunta cancela sin emitir y sale con código `1`; en las del PDF, con el comprobante ya emitido, cuenta como no. Con un lote de `--cargar` de más de un comprobante, antes de la pregunta se ve la [vista del lote](lotes-y-json.md#la-vista-del-lote-en-la-terminal): un comprobante por vez, para sacar los que no se emiten; Esc ahí no emite nada. Con `--json` o sin terminal no se emite.
 
 Así, `--produccion --emitir` emite en producción sin preguntar, y también lo hace un comando sin flags si la config tiene `entorno produccion` y `emitir true`. Es a propósito, para quien no quiere confirmar cada vez. Para no depender de la config (scripts, agentes), pasá siempre el entorno y `--emitir` o `--previsualizar`.
+
+### Si se corta al emitir
+
+Si ARCA no contesta claro después de recibir un comprobante, ARCLI consulta ese número: si es el tuyo, sale el resultado de siempre con su CAE, exit `0` y un aviso, y un lote sigue. Si no lo puede confirmar, da `EMISSION_UNCERTAIN` y queda en [`arcli pendientes`](#comprobantes-pendientes). La consulta suma hasta 30 segundos: revisá el plazo de tus scripts.
+
+Si cargás de nuevo una venta que quedó sin confirmar y ya estaba emitida, no se manda. Formato y casos: [Emisión sin confirmar](input-output.md#emisión-sin-confirmar) y [Una venta igual que ya está emitida](input-output.md#una-venta-igual-que-ya-está-emitida). Paso a paso: [Consultas](consultas.md#si-se-cortó-al-emitir).
+
+### Flags de entorno y salida
 
 | Flag           | Alias   | Tipo      | Valor por defecto                    | Descripción                                   |
 | -------------- | ------- | --------- | ------------------------------------ | --------------------------------------------- |
@@ -321,6 +331,8 @@ arcli fc -m 1000 --cs --cfinal --sd 1 --sh hoy --vto +10
 # Nota de crédito por un descuento sobre todo lo facturado en octubre de 2026
 arcli ncc -m 500 --cs --cfinal --pd 1/10/2026 --ph 31/10/2026
 ```
+
+Un `--fecha` vacío (por ejemplo, `--fecha "$FECHA"` sin valor) usa hoy y lo avisa en `avisos`; desde la 3.0.0 va a ser un error.
 
 Para facturar con otra fecha, sumá `-f`: por ejemplo, `-f 31/10` el 3/11 (en servicios, hasta 10 días antes o después de hoy).
 
@@ -665,7 +677,7 @@ WSFEX pide un certificado autorizado al servicio `wsfex`. ARCLI usa `exportacion
 
 - ítems: uno o más `--item`; el total es su suma. `--monto` está deprecado y se saca en la 3.0.0: hasta entonces anda, con un aviso que dice qué `--item` usar
 - cliente y domicilio en el exterior: `--receptor-nombre`, `--receptor-domicilio`
-- país de destino: `--pais-destino`, por código (`203`) o por nombre (`Brasil`)
+- país de destino: `--pais-destino`, por código (`212`) o por nombre (`Estados Unidos`)
 
 Con un cliente del exterior guardado en [`arcli clientes`](clientes.md), `--cliente <alias>` completa nombre, domicilio, país, CUIT del país e ID impositivo; lo escrito en esos flags gana a lo guardado:
 
@@ -684,7 +696,7 @@ Un cliente guardado con documento argentino no va en la `E` (se le factura con `
   publica un CUIT para ese país —Irlanda, Alemania, las zonas francas…—, la `E` va solo con `--id-impositivo`:
   ARCA pide uno de los dos, error 1580)
 - `--tipo-expo` (`1` bienes, `2` servicios, `4` otros; por defecto `2`)
-- el detalle, en una de dos formas ([lado a lado](exportacion.md#el-detalle-de-la-e-rápido-o-por-ítems)): rápida (deprecada, se saca en la 3.0.0), sin `--item`, va un renglón con `--descripcion` (por defecto "Según detalle"), cantidad 1, unidad `unidades` y `--monto` como precio; detallada, un `--item` por renglón, y el total es su suma (con `--monto`, tienen que coincidir)
+- el detalle: un `--item` por renglón, y el total es su suma ([ítems de la E](exportacion.md#el-detalle-de-la-e-los-ítems)). Sin `--item`, con el `--monto` deprecado, va un solo renglón con `--descripcion` (por defecto "Según detalle"), cantidad 1 y unidad `unidades`
 - `--incoterm` y `--incoterms-desc`, `--idioma`, `--forma-pago` (por defecto `Transferencia Internacional`)
 - `--permiso` y `--permiso-existente` para permisos de embarque (solo con `--tipo-expo 1`; en `2` y `4` ARCA exige `Permiso_existente` vacío)
 - `--numero` y `--id-solicitud` si los querés fijar a mano (por defecto, los siguientes de WSFEX)
@@ -705,7 +717,7 @@ La factura `E` no lleva comprobantes asociados ni datos opcionales, así que `so
 
 ```bash
 arcli fe --item "Servicios de consultoría|1|1500" --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" \
-  --pais-destino 203 --actividad 620100
+  --pais-destino 212 --actividad 620100
 ```
 
 Con los datos del receptor del exterior (CUIT del país, ID impositivo, razón social y domicilio), ítems, incoterm y
@@ -726,38 +738,38 @@ arcli fe --item "Servicios de consultoría|1|1500" --receptor-nombre "ACME LLC" 
 
 #### Resumen rápido de parámetros
 
-| Parámetro                         | Alias           | Tipo                                 | Requerido   | Cuándo usarlo                                                                                                                                                                                                           |
-| --------------------------------- | --------------- | ------------------------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--monto <numero>`                | `-m`            | `number`                             | No          | Deprecado, se saca en la 3.0.0: usá `--item`. Hasta entonces anda con un aviso; con `--item`, tiene que dar la suma                                                                                                     |
-| `--receptor-nombre <texto>`       | ninguno         | `string`                             | Sí          | Siempre: nombre o razón social del cliente del exterior, salvo con `--cliente`                                                                                                                                          |
-| `--receptor-domicilio <texto>`    | ninguno         | `string`                             | Sí          | Siempre, salvo con `--cliente`                                                                                                                                                                                          |
-| `--cliente <alias\|documento>`    | ninguno         | `string`                             | No          | Un cliente guardado del exterior: completa nombre, domicilio, país, CUIT del país e ID impositivo. Con un nombre, deprecado hasta la 3.0: `--receptor-nombre`                                                           |
-| `--guardar-cliente [alias]`       | ninguno         | `boolean \| string`                  | No          | Con CAE, guarda el receptor como cliente (ver [Guardar el cliente](#guardar-el-cliente)); no en `nce`/`nde` con asociado                                                                                                |
-| `--domicilio-cliente <texto>`     | ninguno         | `string`                             | No          | Deprecado hasta la 3.0: `--receptor-domicilio`                                                                                                                                                                          |
-| `--pais-destino <codigo\|nombre>` | ninguno         | `string`                             | Sí          | Siempre: código de ARCA o nombre tal como lo informa ARCA                                                                                                                                                               |
-| `--id-impositivo <texto>`         | ninguno         | `string`                             | No          | ID fiscal del cliente en su país                                                                                                                                                                                        |
-| `--cuit-pais <numero>`            | ninguno         | `integer`                            | No          | CUIT del país del cliente; sin el flag sale de la tabla de ARCA, y si la tabla no trae el destino va solo `--id-impositivo` (1580)                                                                                      |
-| `--tipo-expo <1\|2\|4>`           | ninguno         | `1` bienes, `2` servicios, `4` otros | No          | Por defecto `2` (servicios)                                                                                                                                                                                             |
-| `--actividad <codigo>`            | ninguno         | `integer`                            | No          | Código de la tabla de WSFEX; por defecto `exportacion.actividad`. Sin ninguno, la `E` va sin actividad                                                                                                                  |
-| `--item <partes>`                 | ninguno         | `string` repetible                   | Sí          | `codigo\|descripcion\|cantidad\|precio\|unidad`; el total es la suma de los ítems                                                                                                                                       |
-| `--incoterm <codigo>`             | ninguno         | `string`                             | Condicional | Obligatorio en bienes (`--tipo-expo 1`, error 1640). Por ejemplo `FOB`; se valida contra la tabla de ARCA                                                                                                               |
-| `--incoterms-desc <texto>`        | ninguno         | `string`                             | No          | Por defecto, la descripción de la tabla de ARCA. Solo con `--incoterm` (error 1641) y hasta 20 caracteres (1642)                                                                                                        |
-| `--idioma <codigo>`               | ninguno         | `integer`                            | No          | `1` español (por defecto), `2` inglés, `3` portugués                                                                                                                                                                    |
-| `--forma-pago <texto>`            | ninguno         | `string`                             | No          | Por defecto `Transferencia Internacional`                                                                                                                                                                               |
-| `--permiso <id>`                  | ninguno         | `string` repetible                   | No          | Permiso de embarque ya existente; solo con `--tipo-expo 1`. En la factura requiere `--permiso-existente`                                                                                                                |
-| `--permiso-existente`             | ninguno         | `boolean`                            | No          | Marca que los permisos informados ya están en ARCA                                                                                                                                                                      |
-| `--numero <numero>`               | ninguno         | `integer`                            | No          | Por defecto, el siguiente al último de ese tipo en el punto de venta. Hasta 99.999.999 (error 1520)                                                                                                                     |
-| `--id-solicitud <numero>`         | ninguno         | `integer`                            | No          | Por defecto, el siguiente de WSFEX. Hasta 15 dígitos                                                                                                                                                                    |
-| `--punto-venta <numero>`          | `--pv <numero>` | `integer`                            | Condicional | Si no está en config. Hasta 99.998 (error 1510)                                                                                                                                                                         |
-| `--fecha <fecha>`                 | `-f`            | `string`                             | No          | De 5 días antes a 5 días después de hoy; en servicios, no después del fin de mes (error 1500). También `hoy`, `ayer`, `+N` o `-N` ([fechas relativas](validation-rules.md#fechas-relativas))                            |
-| `--fecha-pago <fecha>`            | ninguno         | `string`                             | No          | Solo en servicios y otros; por defecto, la fecha del comprobante, y no anterior a ella (error 1674). En bienes no se usa (error 1673). También `hoy`, `ayer`, `+N` o `-N`                                               |
-| `--moneda <codigo>`               | `--mda`         | `string`                             | No          | Código ISO o de ARCA, por ejemplo `USD` o `DOL`; por defecto `DOL`                                                                                                                                                      |
-| `--cotizacion-moneda <numero>`    | `--cm`          | `number`                             | No          | Sin flag se usa la cotización de aduana de ARCA. En servicios y con `--misma-moneda`, ARCA exige la del día hábil anterior a la fecha del comprobante (errores 2053 y 1604): si la pasás, tiene que ser esa, o es error |
-| `--misma-moneda`                  | ninguno         | `boolean`                            | No          | El pago se cancela en la misma moneda extranjera: manda `CanMisMonExt` en `S`                                                                                                                                           |
-| `--observaciones <texto>`         | ninguno         | `string`                             | No          | Observaciones del comprobante                                                                                                                                                                                           |
-| `--obs-comerciales <texto>`       | ninguno         | `string`                             | No          | Observaciones comerciales                                                                                                                                                                                               |
-| `--descripcion <texto>`           | ninguno         | `string`                             | No          | Solo con `--monto`, sin `--item`: el renglón único (por defecto `Según detalle`); también va al PDF                                                                                                                     |
-| `--cargar <ruta>`                 | ninguno         | `string`                             | No          | Un objeto con un comprobante, no un lote                                                                                                                                                                                |
+| Parámetro                         | Alias           | Tipo                                 | Requerido   | Cuándo usarlo                                                                                                                                                                                                                                                  |
+| --------------------------------- | --------------- | ------------------------------------ | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--monto <numero>`                | `-m`            | `number`                             | No          | Deprecado, se saca en la 3.0.0: usá `--item`. Hasta entonces anda con un aviso; con `--item`, tiene que dar la suma                                                                                                                                            |
+| `--receptor-nombre <texto>`       | ninguno         | `string`                             | Sí          | Siempre: nombre o razón social del cliente del exterior, salvo con `--cliente`                                                                                                                                                                                 |
+| `--receptor-domicilio <texto>`    | ninguno         | `string`                             | Sí          | Siempre, salvo con `--cliente`                                                                                                                                                                                                                                 |
+| `--cliente <alias\|documento>`    | ninguno         | `string`                             | No          | Un cliente guardado del exterior: completa nombre, domicilio, país, CUIT del país e ID impositivo. Con un nombre, deprecado hasta la 3.0: `--receptor-nombre`                                                                                                  |
+| `--guardar-cliente [alias]`       | ninguno         | `boolean \| string`                  | No          | Con CAE, guarda el receptor como cliente (ver [Guardar el cliente](#guardar-el-cliente)); no en `nce`/`nde` con asociado                                                                                                                                       |
+| `--domicilio-cliente <texto>`     | ninguno         | `string`                             | No          | Deprecado hasta la 3.0: `--receptor-domicilio`                                                                                                                                                                                                                 |
+| `--pais-destino <codigo\|nombre>` | ninguno         | `string`                             | Sí          | Siempre: código de ARCA o nombre tal como lo informa ARCA                                                                                                                                                                                                      |
+| `--id-impositivo <texto>`         | ninguno         | `string`                             | No          | ID fiscal del cliente en su país                                                                                                                                                                                                                               |
+| `--cuit-pais <numero>`            | ninguno         | `integer`                            | No          | CUIT del país del cliente; sin el flag sale de la tabla de ARCA, y si la tabla no trae el destino va solo `--id-impositivo` (1580)                                                                                                                             |
+| `--tipo-expo <1\|2\|4>`           | ninguno         | `1` bienes, `2` servicios, `4` otros | No          | Por defecto `2` (servicios)                                                                                                                                                                                                                                    |
+| `--actividad <codigo>`            | ninguno         | `integer`                            | No          | Código de la tabla de WSFEX; por defecto `exportacion.actividad`. Sin ninguno, la `E` va sin actividad                                                                                                                                                         |
+| `--item <partes>`                 | ninguno         | `string` repetible                   | Sí          | `codigo\|descripcion\|cantidad\|precio\|unidad`; el total es la suma de los ítems                                                                                                                                                                              |
+| `--incoterm <codigo>`             | ninguno         | `string`                             | Condicional | Obligatorio en bienes (`--tipo-expo 1`, error 1640). Por ejemplo `FOB`; se valida contra la tabla de ARCA                                                                                                                                                      |
+| `--incoterms-desc <texto>`        | ninguno         | `string`                             | No          | Por defecto, la descripción de la tabla de ARCA. Solo con `--incoterm` (error 1641) y hasta 20 caracteres (1642)                                                                                                                                               |
+| `--idioma <codigo>`               | ninguno         | `integer`                            | No          | `1` español (por defecto), `2` inglés, `3` portugués                                                                                                                                                                                                           |
+| `--forma-pago <texto>`            | ninguno         | `string`                             | No          | Por defecto `Transferencia Internacional`                                                                                                                                                                                                                      |
+| `--permiso <id>`                  | ninguno         | `string` repetible                   | No          | Permiso de embarque ya existente; solo con `--tipo-expo 1`. En la factura requiere `--permiso-existente`                                                                                                                                                       |
+| `--permiso-existente`             | ninguno         | `boolean`                            | No          | Marca que los permisos informados ya están en ARCA                                                                                                                                                                                                             |
+| `--numero <numero>`               | ninguno         | `integer`                            | No          | Por defecto, el siguiente al último de ese tipo en el punto de venta. Hasta 99.999.999 (error 1520)                                                                                                                                                            |
+| `--id-solicitud <numero>`         | ninguno         | `integer`                            | No          | Por defecto, el siguiente de WSFEX. Hasta 15 dígitos                                                                                                                                                                                                           |
+| `--punto-venta <numero>`          | `--pv <numero>` | `integer`                            | Condicional | Si no está en config. Hasta 99.998 (error 1510)                                                                                                                                                                                                                |
+| `--fecha <fecha>`                 | `-f`            | `string`                             | No          | De 5 días antes a 5 días después de hoy; en servicios, no después del fin de mes (error 1500). También `hoy`, `ayer`, `+N` o `-N` ([fechas relativas](validation-rules.md#fechas-relativas))                                                                   |
+| `--fecha-pago <fecha>`            | ninguno         | `string`                             | No          | Solo en servicios y otros; por defecto, la fecha del comprobante, y no anterior a ella (error 1674). En bienes no se usa (error 1673). También `hoy`, `ayer`, `+N` o `-N`                                                                                      |
+| `--moneda <codigo>`               | `--mda`         | `string`                             | No          | Código ISO o de ARCA, por ejemplo `USD` o `DOL`; por defecto `DOL`                                                                                                                                                                                             |
+| `--cotizacion-moneda <numero>`    | `--cm`          | `number`                             | No          | Sin flag se usa la cotización de aduana de ARCA. En moneda extranjera no puede ser `1`. En servicios y con `--misma-moneda`, ARCA exige la del día hábil anterior a la fecha del comprobante (errores 2053 y 1604): si la pasás, tiene que ser esa, o es error |
+| `--misma-moneda`                  | ninguno         | `boolean`                            | No          | El pago se cancela en la misma moneda extranjera: manda `CanMisMonExt` en `S`                                                                                                                                                                                  |
+| `--observaciones <texto>`         | ninguno         | `string`                             | No          | Observaciones del comprobante                                                                                                                                                                                                                                  |
+| `--obs-comerciales <texto>`       | ninguno         | `string`                             | No          | Observaciones comerciales                                                                                                                                                                                                                                      |
+| `--descripcion <texto>`           | ninguno         | `string`                             | No          | Solo con `--monto`, sin `--item`: el renglón único (por defecto `Según detalle`); también va al PDF                                                                                                                                                            |
+| `--cargar <ruta>`                 | ninguno         | `string`                             | No          | Un objeto con un comprobante, no un lote                                                                                                                                                                                                                       |
 
 Los flags globales (`--testing`, `--produccion`, `--json`, `--bruto`) y los de modo (`--previsualizar`, `--emitir`) funcionan igual que en el resto de los comprobantes.
 
@@ -768,13 +780,13 @@ Cada `--item` se separa con `|` para no pelear con las comas de los importes. La
 Un descuento va con la unidad `99` (bonificación) y una seña o anticipo, con la `97`, escritos como cualquier ítem: cantidad por precio es el importe del renglón. La bonificación va en negativo y la seña o anticipo, con cualquier signo: en negativo es el anticipo que se descuenta en la factura final (error 1810). ARCA recibe esos dos renglones sin cantidad ni precio, solo con el importe (error 1775), y así salen en la vista previa, el `--json` y el PDF. La unidad `0`, que también va sin cantidad ni precio, no se acepta. El total, la suma de todos los renglones, tiene que quedar mayor a 0.
 
 ```bash
-arcli fe --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 203 \
+arcli fe --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212 \
   --actividad 620100 --tipo-expo 1 --incoterm FOB --item "Producto|10|153|unidades" \
   --item "Muestra sin cargo|1|0" --item "Descuento|1|-10|99" --item "Anticipo del 1/12|1|-500|97" --previsualizar
 ```
 
 ```bash
-arcli fe --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 203 \
+arcli fe --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212 \
   --actividad 620100 --item "001|Servicio de consultoría|1|1000|unidad" \
   --item "002|Soporte|2|250|unidades" --previsualizar
 ```
@@ -796,6 +808,7 @@ Los defaults de config de esos campos (concepto, IVA receptor, alícuota, CBU) n
 #### Vista previa, numeración y PDF
 
 - La vista previa consulta las tablas de WSFEX (países, monedas, unidades, incoterms, idiomas, actividades), la cotización y el ID de la solicitud, pero no emite.
+- ARCA cambia por `¿` las letras que no guarda. Las comillas, apóstrofos y rayas tipográficos van como los simples; de las demás avisa antes de emitir ([detalle](exportacion.md#resultado-esperado)).
 - WSFEX numera por punto de venta y tipo de comprobante. Sin `--numero`, ARCLI consulta el último (`FEXGetLast_CMP`) y usa el siguiente, también en la vista previa; si pasás otro, ARCA rechaza el comprobante. El ID de la solicitud también se consulta (`FEXGetLast_ID`). Fijá los dos con `--numero` e `--id-solicitud` si emitís en paralelo.
 - El PDF se genera después de emitir, como en el resto de los comprobantes. Se guarda como `factura-e_<pv>-<numero>.pdf` y usa el diseño de exportación: ítems reales, país de destino, CUIT del país, ID impositivo, divisa, forma y fecha de pago, incoterm y la leyenda de IVA exento. Ver [PDF](pdf.md#factura-de-exportación-e).
 - Un comprobante rechazado por WSFEX sale como respuesta válida con exit code `2`, igual que en las letras A, B y C.
@@ -1229,7 +1242,7 @@ arcli clientes eliminar acme --confirmar --json
 - **`ver`** con la base de comprobantes dañada o tomada no corta: la ficha sale sin comprobantes y con un aviso (en `--json`, en `avisos`).
 - Listar o ver sin la base no la crea. Si otro ARCLI la tiene tomada, la espera hasta unos 35 s con un aviso en la terminal (sin aviso con `--json`).
 - Todos aceptan `--json`; `ver`, `agregar`, `editar` y `eliminar` traen siempre `avisos`. El formato está en [Entrada y salida](input-output.md#clientes-clientes).
-- Para facturarle a un cliente guardado: `--cliente <alias|documento>` en cualquier comprobante (ver [Cliente guardado](#cliente-guardado)). Todavía no está en el modo interactivo: llega en las próximas versiones.
+- Para facturarle a un cliente guardado: `--cliente <alias|documento>` en cualquier comprobante (ver [Cliente guardado](#cliente-guardado)). En el asistente es [Clientes](modo-interactivo.md#clientes).
 
 ## Datos locales
 

@@ -141,7 +141,7 @@ Ej.: `--produccion`
 
 ### PDF
 
-Aunque la config diga otra cosa.
+Aunque la config diga otra cosa. El de uno ya emitido sale con `arcli pdf generar`.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
@@ -171,6 +171,7 @@ Ej.: `--cargar facturas.json`
 
 - La nota de débito suma: no tiene tope.
 - Los permisos de embarque van solo si la factura es de bienes (`--tipo-expo 1`).
+- Si se corta al emitir, no lo cargues de nuevo sin mirar: [qué hacer](../consultas.md#si-se-cortó-al-emitir).
 
 ## No aplica
 
