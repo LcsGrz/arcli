@@ -2,6 +2,7 @@ import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { serializeError } from '../../../lib/errors/serialize-error';
+import { failureOf } from '../../../testing/failures';
 import { localDataRestoreConfirmationError } from '../local-data-app-errors';
 import { serializeLocalDataBackups, serializeLocalRestore } from '../local-data-backups.presenter';
 import { LocalDataError, type LocalDataErrorReason } from '../local-data-error';
@@ -39,10 +40,6 @@ const withCopies = (extra: Parameters<typeof fakeLocalDataPort>[0] = {}) =>
   });
 
 const request = (backup: string, clients = false) => ({ backup, clients, environment: 'testing' as const });
-
-async function failureOf(promise: Promise<unknown>) {
-  return serializeError(await promise.then(() => undefined).catch((error: unknown) => error));
-}
 
 describe('resolveRestoreDatabase (DATOS-1, P2)', () => {
   it.each([
@@ -97,7 +94,7 @@ describe('planLocalRestore (DATOS-1)', () => {
     const port = withCopies();
     const clients = name.includes('--clientes');
 
-    expect(await failureOf(planLocalRestore(port, request(backup, clients)))).toMatchObject({
+    expect(await failureOf(() => planLocalRestore(port, request(backup, clients)))).toMatchObject({
       codigo: 'LOCAL_DATA_ERROR',
       detalles: { motivo: 'no-existe' },
       sugerencia: expect.stringContaining(
@@ -108,14 +105,14 @@ describe('planLocalRestore (DATOS-1)', () => {
   });
 
   it('ultima sin copias: no-existe', async () => {
-    expect(await failureOf(planLocalRestore(fakeLocalDataPort(), request('ultima')))).toMatchObject({
+    expect(await failureOf(() => planLocalRestore(fakeLocalDataPort(), request('ultima')))).toMatchObject({
       codigo: 'LOCAL_DATA_ERROR',
       detalles: { motivo: 'no-existe' },
     });
   });
 
   it('una ruta pedida sale enmascarada en el mensaje, sin la carpeta del usuario', async () => {
-    const failure = await failureOf(planLocalRestore(withCopies(), request(COPY_26.path)));
+    const failure = await failureOf(() => planLocalRestore(withCopies(), request(COPY_26.path)));
 
     expect(failure.error).toContain('.../copias/comprobantes-2026-11-26-120000.db');
     expect(failure.error).not.toContain('ana-ficticia');
@@ -178,7 +175,7 @@ describe('planLocalRestore (DATOS-1)', () => {
         descriptions: { 'comprobantes-testing': { exists: true, problem, records: 0, setAside: [] } },
       });
 
-      expect(await failureOf(planLocalRestore(port, request('ultima')))).toMatchObject({
+      expect(await failureOf(() => planLocalRestore(port, request('ultima')))).toMatchObject({
         codigo: 'LOCAL_DATA_ERROR',
         detalles: { motivo: MOTIVOS[problem] },
       });
@@ -191,7 +188,7 @@ describe('planLocalRestore (DATOS-1)', () => {
 
     port.listBackups = () => Promise.reject(new LocalDataError('read-only', '/Users/ana-ficticia/copias'));
 
-    expect(await failureOf(planLocalRestore(port, request('ultima')))).toMatchObject({
+    expect(await failureOf(() => planLocalRestore(port, request('ultima')))).toMatchObject({
       codigo: 'LOCAL_DATA_ERROR',
       detalles: { motivo: 'solo-lectura' },
       error: 'No se puede escribir en la carpeta de datos.',
@@ -203,7 +200,7 @@ describe('planLocalRestore (DATOS-1)', () => {
   it('la base tomada al contar: LOCAL_DATA_ERROR locked', async () => {
     const port = withCopies({ describeError: { 'comprobantes-testing': new LocalDataError('locked', 'tomada') } });
 
-    expect(await failureOf(planLocalRestore(port, request('ultima')))).toMatchObject({
+    expect(await failureOf(() => planLocalRestore(port, request('ultima')))).toMatchObject({
       codigo: 'LOCAL_DATA_ERROR',
       detalles: { motivo: 'base-tomada' },
       sugerencia: expect.stringContaining('otras instancias de ARCLI'),
@@ -249,7 +246,7 @@ describe('runLocalRestore (DATOS-1)', () => {
   ])('una copia o una base que no deja (%s): LOCAL_DATA_ERROR con el motivo', async (reason, message) => {
     const port = withCopies({ restoreError: new LocalDataError(reason, '/Users/ana-ficticia/…') });
     const plan = await planLocalRestore(port, request('ultima'));
-    const failure = await failureOf(runLocalRestore(port, plan));
+    const failure = await failureOf(() => runLocalRestore(port, plan));
 
     expect(failure).toMatchObject({ codigo: 'LOCAL_DATA_ERROR', detalles: { motivo: MOTIVOS[reason] } });
     expect(failure.error).toMatch(message);
@@ -261,7 +258,7 @@ describe('los textos de LOCAL_DATA_ERROR (revisión de #356)', () => {
   const restoreFailure = async (reason: LocalDataErrorReason, clients = false) => {
     const port = withCopies({ restoreError: new LocalDataError(reason, 'x') });
 
-    return failureOf(runLocalRestore(port, await planLocalRestore(port, request('ultima', clients))));
+    return failureOf(async () => runLocalRestore(port, await planLocalRestore(port, request('ultima', clients))));
   };
 
   it('una copia de clientes que no corresponde no habla de entornos', async () => {

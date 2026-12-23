@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { serializeError } from '../../../lib/errors/serialize-error';
 import { memoryClientStore } from '../../../testing/client-stores';
+import { failureOfSync } from '../../../testing/failures';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { toLocalDataAppError } from '../../local-data/local-data-app-errors';
 import { LocalDataError } from '../../local-data/local-data-error';
@@ -35,23 +35,12 @@ const RECEIVER: ClientData = {
   tipoDocumento: 80,
 };
 
-/** El error que lanzó `run`, como en el `--json`. */
-function failureOf(run: () => unknown) {
-  try {
-    run();
-  } catch (error) {
-    return serializeError(error);
-  }
-
-  throw new Error('No falló.');
-}
-
 const vouchersWith = (...caes: string[]) =>
   memoryVoucherRecordStore(caes.map((cae) => ({ cae }) as StoredVoucherRecord));
 
 describe('los errores nombran de dónde vino el pedido, con su sugerencia', () => {
   it('un alias inválido en --guardar-cliente sugiere el flag con alias o sin él', () => {
-    expect(failureOf(() => resolveSaveClientRequest({ flag: '12345' }))).toMatchObject({
+    expect(failureOfSync(() => resolveSaveClientRequest({ flag: '12345' }))).toMatchObject({
       detalles: { campo: 'guardarCliente' },
       sugerencia:
         'Usá un nombre corto para reconocerlo, como `--guardar-cliente=acme`, o `--guardar-cliente` sin alias.',
@@ -59,7 +48,7 @@ describe('los errores nombran de dónde vino el pedido, con su sugerencia', () =
   });
 
   it('un alias inválido en la clave guardarCliente la nombra y sugiere un texto o true', () => {
-    expect(failureOf(() => resolveSaveClientRequest({ file: '12345' }))).toMatchObject({
+    expect(failureOfSync(() => resolveSaveClientRequest({ file: '12345' }))).toMatchObject({
       codigo: 'INPUT_VALIDATION_ERROR',
       detalles: { campo: 'guardarCliente' },
       error: expect.stringMatching(/^El alias de la clave `guardarCliente` de `--cargar` no puede/),
@@ -69,7 +58,7 @@ describe('los errores nombran de dónde vino el pedido, con su sugerencia', () =
 
   it('la clave guardarCliente con --cliente: la frase empieza en mayúscula', () => {
     expect(
-      failureOf(() => assertNotWithSavedClient({ cliente: 'loro', from: 'file', guardarCliente: 'acme' })),
+      failureOfSync(() => assertNotWithSavedClient({ cliente: 'loro', from: 'file', guardarCliente: 'acme' })),
     ).toEqual({
       codigo: 'INPUT_VALIDATION_ERROR',
       detalles: { campo: 'guardarCliente' },
@@ -85,7 +74,9 @@ describe('los errores nombran de dónde vino el pedido, con su sugerencia', () =
 
   it('una nota sobre un asociado: la sugerencia y el campo', () => {
     expect(
-      failureOf(() => assertSaveClientApplies({ from: 'flag' }, { hasAssociatedVoucher: true, savedClient: false })),
+      failureOfSync(() =>
+        assertSaveClientApplies({ from: 'flag' }, { hasAssociatedVoucher: true, savedClient: false }),
+      ),
     ).toMatchObject({
       detalles: { campo: 'guardarCliente' },
       error: expect.stringContaining('no lleva `--guardar-cliente`.'),
@@ -96,14 +87,14 @@ describe('los errores nombran de dónde vino el pedido, con su sugerencia', () =
   it('el alias de otro cliente: la sugerencia y el campo', () => {
     const saved = [{ ...companyClient(), createdAt: '', id: 'a', updatedAt: '' }] as StoredClient[];
 
-    expect(failureOf(() => assertSaveClientAliasFree({ alias: 'loro', from: 'file' }, saved, undefined))).toMatchObject(
-      {
-        detalles: { campo: 'guardarCliente' },
-        error:
-          'El alias "loro" de la clave `guardarCliente` de `--cargar` ya es de otro cliente (Distribuidora Ñandú SRL).',
-        sugerencia: 'Usá otro alias, o `--guardar-cliente` sin alias.',
-      },
-    );
+    expect(
+      failureOfSync(() => assertSaveClientAliasFree({ alias: 'loro', from: 'file' }, saved, undefined)),
+    ).toMatchObject({
+      detalles: { campo: 'guardarCliente' },
+      error:
+        'El alias "loro" de la clave `guardarCliente` de `--cargar` ya es de otro cliente (Distribuidora Ñandú SRL).',
+      sugerencia: 'Usá otro alias, o `--guardar-cliente` sin alias.',
+    });
   });
 });
 

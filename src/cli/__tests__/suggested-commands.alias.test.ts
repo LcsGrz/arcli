@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { serializeError } from '../../lib/errors/serialize-error';
 import { resolveBillingInputPlan } from '../../modules/billing/billing.input-plan';
 import { lookupBillingSavedClients, savedConditionDoesNotFit } from '../../modules/billing/billing.saved-client';
 import type { VoucherShortcut } from '../../modules/billing/billing.types';
@@ -15,6 +14,7 @@ import { resolveExportInput } from '../../modules/export/export.input';
 import { lookupExportSavedClient } from '../../modules/export/export.saved-client';
 import { savedClientWithoutInvoice } from '../../modules/interactive/saved-client-choice';
 import { memoryClientStore } from '../../testing/client-stores';
+import { failureOf } from '../../testing/failures';
 import { splitCommand } from '../interactive/__tests__/equivalent-command.parse';
 
 /**
@@ -32,14 +32,8 @@ function stored(data: ClientData): StoredClient {
   return { ...data, createdAt: '2026-12-01', id: 'b5e1c0de-0000-4000-8000-000000000001', updatedAt: '2026-12-01' };
 }
 
-async function failureOf(run: () => Promise<unknown>): Promise<string> {
-  try {
-    await run();
-  } catch (error) {
-    return String(serializeError(error).sugerencia);
-  }
-
-  throw new Error('no falló');
+async function suggestionOf(run: () => Promise<unknown>): Promise<string> {
+  return String((await failureOf(run)).sugerencia);
 }
 
 async function billingFailure(client: ClientData, shortcut: VoucherShortcut): Promise<string> {
@@ -52,7 +46,7 @@ async function billingFailure(client: ClientData, shortcut: VoucherShortcut): Pr
     source: undefined,
   });
 
-  return failureOf(async () =>
+  return suggestionOf(async () =>
     resolveBillingInputPlan({ defaults: {}, flags: allFlags, now: NOW, savedClients, shortcut }),
   );
 }
@@ -62,7 +56,7 @@ async function exportFailure(client: ClientData): Promise<string> {
   const flags = { cliente: client.alias };
   const savedClient = await lookupExportSavedClient({ find: (ref) => findClient(store, ref), flags });
 
-  return failureOf(async () => resolveExportInput({ flags, now: NOW, savedClient }));
+  return suggestionOf(async () => resolveExportInput({ flags, now: NOW, savedClient }));
 }
 
 const bank = (nombre: string): BankAccount => ({ cbu: '0110599520000012345678', nombre });
@@ -121,7 +115,7 @@ const PLACES: ReadonlyArray<readonly [string, (alias: string) => Promise<string>
   ],
   [
     'un CBU que ya está guardado',
-    (alias) => failureOf(async () => addBankAccount(savedAccount(alias), { cbu: bank(alias).cbu })),
+    (alias) => suggestionOf(async () => addBankAccount(savedAccount(alias), { cbu: bank(alias).cbu })),
     '`arcli config establecer cuenta acme`',
   ],
 ];

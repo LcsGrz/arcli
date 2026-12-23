@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { serializeError } from '../../../lib/errors/serialize-error';
+import { failureOf } from '../../../testing/failures';
 import { assertClientCanBeSaved, clientChangesFromInput, clientDataFromInput } from '../client-input';
 
 import { CLIENT_CUIT, CLIENT_DNI } from './client-store.fixtures';
@@ -10,16 +10,6 @@ import { CLIENT_CUIT, CLIENT_DNI } from './client-store.fixtures';
  * mensaje entero de cada error (con su campo y su sugerencia), los espacios de más y el país por código o por nombre.
  * Datos ficticios.
  */
-
-async function failureOf(run: () => Promise<unknown>) {
-  try {
-    await run();
-  } catch (error) {
-    return serializeError(error);
-  }
-
-  throw new Error('no falló');
-}
 
 const countries = async () => [
   { code: 200, name: ' ARGENTINA ' },

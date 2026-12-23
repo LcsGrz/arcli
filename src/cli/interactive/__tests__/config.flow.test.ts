@@ -12,6 +12,7 @@ import {
 import { parseConfigValue } from '../../../modules/config/config-value-parser';
 import { BACK } from '../../../modules/interactive/wizard';
 import { nodeLocalFiles } from '../../../services/files/local-files';
+import { printedInline } from '../../../testing/printed';
 import { noticePanel, stripAnsi } from '../../../ui';
 import { ResentSignalError } from '../../interruption';
 import { runCertificateMenu, runGenerateCertificate } from '../certificate.flow';
@@ -454,15 +455,6 @@ describe('runConfigMenu', () => {
 });
 
 describe('configuración: volver, cancelar y dejar como estaba', () => {
-  function printed(): string {
-    return stripAnsi(
-      vi
-        .mocked(process.stdout.write)
-        .mock.calls.map(([chunk]) => String(chunk))
-        .join(''),
-    ).replace(/[│┃╎╏\s]+/g, ' ');
-  }
-
   // Una respuesta guionada que sobra no tiene que pasar al test siguiente.
   afterEach(() => {
     askTextMock.mockReset();
@@ -486,7 +478,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
 
     expect(askTextMock).toHaveBeenCalledTimes(2);
     expect(store).toEqual({ cuit: '20123456786' });
-    expect(printed()).toContain('Configuración guiada cancelada. Lo ya respondido quedó guardado.');
+    expect(printedInline()).toContain('Configuración guiada cancelada. Lo ya respondido quedó guardado.');
     expect(confirm).not.toHaveBeenCalled();
   });
 
@@ -503,8 +495,8 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
 
     // "Dejar sin configurar" no guarda nada.
     expect(store).toEqual({ cuit: '20123456786', puntoVenta: '3' });
-    expect(printed()).toContain('falta cargar el certificado de testing');
-    expect(printed()).not.toContain('Ya podés emitir');
+    expect(printedInline()).toContain('falta cargar el certificado de testing');
+    expect(printedInline()).not.toContain('Ya podés emitir');
   });
 
   it('con el certificado ya cargado no pregunta si lo tenés, y Enter lo deja como estaba', async () => {
@@ -531,7 +523,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
       expect.anything(),
     );
     expect(store['cert.testing']).toBe('/certs/testing.crt');
-    expect(printed()).toContain('Ya podés emitir en testing');
+    expect(printedInline()).toContain('Ya podés emitir en testing');
   });
 
   // Entre comillas simples o dobles. Los espacios escapados con "\" no se prueban aca: en Windows "\" separa carpetas.
@@ -568,8 +560,8 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
 
       await runConfigMenu();
 
-      expect(printed().match(/Sin cambios\./g)).toHaveLength(2);
-      expect(printed()).not.toContain('Guardado.');
+      expect(printedInline().match(/Sin cambios\./g)).toHaveLength(2);
+      expect(printedInline()).not.toContain('Guardado.');
       // La lista vuelve con el ultimo dato elegido marcado.
       expect((chooseStepMock.mock.calls[3]?.[2] as { key: string } | undefined)?.key).toBe('cuit');
       expect(store.cuit).toBe('20123456786');
@@ -588,7 +580,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
       await runConfigMenu();
 
       expect(store.concepto).toBeUndefined();
-      expect(printed()).toContain('Dato borrado.');
+      expect(printedInline()).toContain('Dato borrado.');
     });
 
     it('"Volver al de por defecto (21%)" lo borra y dice a cuál volvió, no "Dato borrado."', async () => {
@@ -602,8 +594,8 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
       await runConfigMenu();
 
       expect(store.alicuota).toBeUndefined();
-      expect(printed()).toContain('Volvió al de por defecto (21%).');
-      expect(printed()).not.toContain('Dato borrado.');
+      expect(printedInline()).toContain('Volvió al de por defecto (21%).');
+      expect(printedInline()).not.toContain('Dato borrado.');
     });
 
     describe('entorno (TUI-46)', () => {
@@ -631,11 +623,11 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
 
         expect(store.entorno).toBe('produccion');
         expect(confirm).not.toHaveBeenCalled();
-        expect(printed()).toContain('AHORA ESTÁS EN PRODUCCIÓN');
-        expect(printed()).toContain(
+        expect(printedInline()).toContain('AHORA ESTÁS EN PRODUCCIÓN');
+        expect(printedInline()).toContain(
           'Los comprobantes que emitas van a tener validez fiscal. Se usa el certificado de producción.',
         );
-        expect(printed()).not.toContain('Guardado.');
+        expect(printedInline()).not.toContain('Guardado.');
       });
 
       it('a producción con archivos que no existen: guarda igual y no dice que se usan', async () => {
@@ -645,32 +637,32 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
         await changeEnvironment('produccion');
 
         expect(store.entorno).toBe('produccion');
-        expect(printed()).toContain('No se pudieron leer el certificado y la clave de producción.');
-        expect(printed()).not.toMatch(/Se usa|certs/);
+        expect(printedInline()).toContain('No se pudieron leer el certificado y la clave de producción.');
+        expect(printedInline()).not.toMatch(/Se usa|certs/);
       });
 
       it('a producción sin certificado ni clave: guarda igual y dice que faltan', async () => {
         await changeEnvironment('produccion');
 
         expect(store.entorno).toBe('produccion');
-        expect(printed()).toContain('AHORA ESTÁS EN PRODUCCIÓN');
-        expect(printed()).toContain('Faltan el certificado y la clave de producción.');
-        expect(printed()).not.toContain('Se usa');
+        expect(printedInline()).toContain('AHORA ESTÁS EN PRODUCCIÓN');
+        expect(printedInline()).toContain('Faltan el certificado y la clave de producción.');
+        expect(printedInline()).not.toContain('Se usa');
       });
 
       it('con `--testing` en la sesión guarda, pero no dice que ya estás en producción', async () => {
         await changeEnvironment('produccion', { testing: true });
 
         expect(store.entorno).toBe('produccion');
-        expect(printed()).toContain('EL ENTORNO GUARDADO ES PRODUCCIÓN');
-        expect(printed()).toContain('Esta sesión sigue en TESTING por `--testing`.');
-        expect(printed()).not.toMatch(/AHORA ESTÁS|Guardado\./);
+        expect(printedInline()).toContain('EL ENTORNO GUARDADO ES PRODUCCIÓN');
+        expect(printedInline()).toContain('Esta sesión sigue en TESTING por `--testing`.');
+        expect(printedInline()).not.toMatch(/AHORA ESTÁS|Guardado\./);
       });
 
       it('con `--produccion` en la sesión, el aviso es el mismo', async () => {
         await changeEnvironment('produccion', { produccion: true });
 
-        expect(printed()).toContain('AHORA ESTÁS EN PRODUCCIÓN');
+        expect(printedInline()).toContain('AHORA ESTÁS EN PRODUCCIÓN');
       });
 
       it.each([
@@ -684,8 +676,8 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
         await changeEnvironment(answer);
 
         expect(store.entorno).toBe(expected);
-        expect(printed()).not.toMatch(/AHORA ESTÁS|EL ENTORNO GUARDADO/);
-        expect(printed().match(/(?:Guardado|Sin cambios)\./g)).toEqual(message ? [message] : null);
+        expect(printedInline()).not.toMatch(/AHORA ESTÁS|EL ENTORNO GUARDADO/);
+        expect(printedInline().match(/(?:Guardado|Sin cambios)\./g)).toEqual(message ? [message] : null);
       });
     });
 
@@ -704,7 +696,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
       await runConfigMenu();
 
       expect(store.cuit).toBe('20123456786');
-      expect(printed()).toContain('Guardado.');
+      expect(printedInline()).toContain('Guardado.');
     });
   });
 
@@ -713,7 +705,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
 
     await runConfigMenu();
 
-    expect(printed()).toMatch(/CUIT/);
+    expect(printedInline()).toMatch(/CUIT/);
   });
 
   it('abre la configuracion guiada desde el menu con el entorno de `arcli interactivo`', async () => {
@@ -761,9 +753,9 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
         compactTop: true,
         defaultAnswer: false,
       });
-      expect(printed()).toContain('362 MB');
+      expect(printedInline()).toContain('362 MB');
       expect(oldPlugin.remove).toHaveBeenCalledWith(join('/tmp/plugins', 'pdf'));
-      expect(printed()).toContain('Plugin de PDF desinstalado.');
+      expect(printedInline()).toContain('Plugin de PDF desinstalado.');
     });
 
     it('"No" lo deja como estaba', async () => {
@@ -773,7 +765,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
       await runConfigMenu();
 
       expect(oldPlugin.remove).not.toHaveBeenCalled();
-      expect(printed()).toContain('No se borró nada.');
+      expect(printedInline()).toContain('No se borró nada.');
     });
 
     it('si no se puede borrar, muestra el error y sigue en Configuración', async () => {
@@ -823,7 +815,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
       await runConfigMenu();
 
       expect(chooseStepMock.mock.calls[1]?.[0]).toBe('¿Qué hacemos con el autocompletado?');
-      expect(printed()).toMatch(/bash/i);
+      expect(printedInline()).toMatch(/bash/i);
       expect(readFileSync(join(process.env.HOME ?? '', '.bashrc'), { encoding: 'utf8', flag: 'a+' })).not.toContain(
         'arcli completado',
       );
@@ -871,15 +863,6 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
 describe('configuración: un dato con valores conocidos, de una lista donde también se escribe (TUI-35)', () => {
   const FIELD_LIST = '¿Qué querés modificar?';
 
-  function printed(): string {
-    return stripAnsi(
-      vi
-        .mocked(process.stdout.write)
-        .mock.calls.map(([chunk]) => String(chunk))
-        .join(''),
-    ).replace(/[│┃╎╏\s]+/g, ' ');
-  }
-
   /**
    * Abre "Condición de venta" en "Modificar configuración", responde `answer` y vuelve. Cualquier otra lista (la de hoy,
    * con "Mantener: …") se cierra con Esc, así el test falla en lo que mira y no por quedarse sin respuestas.
@@ -923,7 +906,7 @@ describe('configuración: un dato con valores conocidos, de una lista donde tamb
     expect(offeredRows().filter((row) => /Mantener/.test(row))).toEqual([]);
     expect(offeredRows()).toContain('Borrar (queda sin configurar)');
     expect(store.condicionVenta).toBe('Billetera virtual');
-    expect(printed()).toContain('Sin cambios.');
+    expect(printedInline()).toContain('Sin cambios.');
   });
 
   it('un texto escrito que no es de la lista se guarda tal cual', async () => {
@@ -932,7 +915,7 @@ describe('configuración: un dato con valores conocidos, de una lista donde tamb
     await changeSaleCondition('Mercado Pago');
 
     expect(store.condicionVenta).toBe('Mercado Pago');
-    expect(printed()).toContain('Guardado.');
+    expect(printedInline()).toContain('Guardado.');
   });
 
   it('elegir una de la lista guarda su clave', async () => {
@@ -947,7 +930,7 @@ describe('configuración: un dato con valores conocidos, de una lista donde tamb
     await changeSaleCondition('Borrar (queda sin configurar)');
 
     expect(store.condicionVenta).toBeUndefined();
-    expect(printed()).toContain('Dato borrado.');
+    expect(printedInline()).toContain('Dato borrado.');
   });
 
   it('elegir la de la lista que se lee igual que el texto guardado no lo cambia', async () => {
@@ -956,8 +939,8 @@ describe('configuración: un dato con valores conocidos, de una lista donde tamb
     await changeSaleCondition('');
 
     expect(store.condicionVenta).toBe('Contado');
-    expect(printed()).toContain('Sin cambios.');
-    expect(printed()).not.toContain('Guardado.');
+    expect(printedInline()).toContain('Sin cambios.');
+    expect(printedInline()).not.toContain('Guardado.');
   });
 
   it('un texto escrito igual a los valores internos de "Borrar" o "Dejar" se guarda como texto', async () => {
@@ -966,7 +949,7 @@ describe('configuración: un dato con valores conocidos, de una lista donde tamb
     await changeSaleCondition('__borrar__');
 
     expect(store.condicionVenta).toBe('__borrar__');
-    expect(printed()).toContain('Guardado.');
+    expect(printedInline()).toContain('Guardado.');
   });
 
   it('sin valor guardado, "Dejar sin configurar" no guarda nada', async () => {
@@ -974,7 +957,7 @@ describe('configuración: un dato con valores conocidos, de una lista donde tamb
 
     expect(offeredRows()).not.toContain('Borrar (queda sin configurar)');
     expect(store.condicionVenta).toBeUndefined();
-    expect(printed()).toContain('Sin cambios.');
+    expect(printedInline()).toContain('Sin cambios.');
   });
 });
 
@@ -986,15 +969,6 @@ describe('configuración: un dato con valores conocidos, de una lista donde tamb
  */
 describe('configuración: la moneda y la actividad de exportación de una lista donde también se escribe (TUI-39)', () => {
   const FIELD_LIST = '¿Qué querés modificar?';
-
-  function printed(): string {
-    return stripAnsi(
-      vi
-        .mocked(process.stdout.write)
-        .mock.calls.map(([chunk]) => String(chunk))
-        .join(''),
-    ).replace(/[│┃╎╏\s]+/g, ' ');
-  }
 
   /**
    * Abre el dato `key` (o cada uno, en orden) en "Modificar configuración", responde con el guion y vuelve. Cualquier
@@ -1065,7 +1039,7 @@ describe('configuración: la moneda y la actividad de exportación de una lista 
 
     expect(listedLabels(question)).toContain(keep);
     expect(store[key]).toBeUndefined();
-    expect(printed()).toContain('Sin cambios.');
+    expect(printedInline()).toContain('Sin cambios.');
   });
 
   describe('moneda', () => {
@@ -1075,7 +1049,7 @@ describe('configuración: la moneda y la actividad de exportación de una lista 
       await changeField('moneda', [[/^Moneda/, '']]);
 
       expect(listCall(/^Moneda/)?.[2].previous).toBe('DOL');
-      expect(printed()).toContain('Sin cambios.');
+      expect(printedInline()).toContain('Sin cambios.');
     });
 
     // Criterio 4: lo de hoy.
@@ -1083,7 +1057,7 @@ describe('configuración: la moneda y la actividad de exportación de una lista 
       await changeField('moneda', [[/^Moneda/, rejecting('XAU', ['ZZZZ', INVALID_CURRENCY])]]);
 
       expect(store.moneda).toBe('XAU');
-      expect(printed()).toContain('Guardado.');
+      expect(printedInline()).toContain('Guardado.');
     });
 
     // Criterio 4: lo de hoy.
@@ -1093,7 +1067,7 @@ describe('configuración: la moneda y la actividad de exportación de una lista 
       await changeField('moneda', [[/^Moneda/, '']]);
 
       expect(store.moneda).toBe('XAU');
-      expect(printed()).toContain('Sin cambios.');
+      expect(printedInline()).toContain('Sin cambios.');
     });
 
     // Criterio 4.
@@ -1103,7 +1077,7 @@ describe('configuración: la moneda y la actividad de exportación de una lista 
 
       expect(listedLabels(/^Moneda/).some((label) => /d[oó]lar/i.test(label))).toBe(true);
       expect(store.moneda).toBe('DOL');
-      expect(printed()).toContain('Guardado.');
+      expect(printedInline()).toContain('Guardado.');
     });
 
     // Criterio 4.
@@ -1126,7 +1100,7 @@ describe('configuración: la moneda y la actividad de exportación de una lista 
       expect(rows?.some((row) => row.value === 'XAU')).toBe(false);
       expect(options?.previous).toBe('XAU');
       expect(store.moneda).toBe('XAU');
-      expect(printed()).toContain('Sin cambios.');
+      expect(printedInline()).toContain('Sin cambios.');
     });
   });
 
@@ -1145,7 +1119,7 @@ describe('configuración: la moneda y la actividad de exportación de una lista 
 
       expect(listedLabels(ACTIVITY)).toContain('620100 SERVICIOS DE CONSULTORES EN INFORMATICA');
       expect(String(store['exportacion.actividad'])).toBe('620100');
-      expect(printed()).toContain('Guardado.');
+      expect(printedInline()).toContain('Guardado.');
     });
 
     // Criterio 5.
@@ -1156,7 +1130,7 @@ describe('configuración: la moneda y la actividad de exportación de una lista 
 
       expect(listedLabels(ACTIVITY)).toContain('Borrar (queda sin configurar)');
       expect(store['exportacion.actividad']).toBeUndefined();
-      expect(printed()).toContain('Dato borrado.');
+      expect(printedInline()).toContain('Dato borrado.');
     });
 
     // Criterio 5.
@@ -1165,7 +1139,7 @@ describe('configuración: la moneda y la actividad de exportación de una lista 
 
       expect(listedLabels(ACTIVITY)).toContain('Dejar sin configurar');
       expect(store['exportacion.actividad']).toBeUndefined();
-      expect(printed()).toContain('Sin cambios.');
+      expect(printedInline()).toContain('Sin cambios.');
     });
 
     // Un código guardado que no es una fila (6201, contenido en 620100) arranca escrito: Enter lo deja, como el componente.
@@ -1175,7 +1149,7 @@ describe('configuración: la moneda y la actividad de exportación de una lista 
       await changeField('exportacion.actividad', [[ACTIVITY, '']]);
 
       expect(listCall(ACTIVITY)?.[2].previous).toBe('6201');
-      expect(printed()).toContain('Sin cambios.');
+      expect(printedInline()).toContain('Sin cambios.');
     });
 
     it('la tabla se consulta una vez por menú, y de nuevo si se guarda un certificado', async () => {
@@ -1206,7 +1180,7 @@ describe('configuración: la moneda y la actividad de exportación de una lista 
 
       expect(exportActivities).not.toHaveBeenCalled();
       expect(String(store['exportacion.actividad'])).toBe('620100');
-      expect(printed()).toContain('Guardado.');
+      expect(printedInline()).toContain('Guardado.');
     });
 
     // Criterio 5: lo de hoy, que tiene que seguir si ARCA falla. Como hoy, "-" borra la guardada y el menú sigue.
@@ -1219,7 +1193,7 @@ describe('configuración: la moneda y la actividad de exportación de una lista 
       await changeField('exportacion.actividad', [[ACTIVITY, '-']]);
 
       expect(store['exportacion.actividad']).toBeUndefined();
-      expect(printed()).toContain('Dato borrado.');
+      expect(printedInline()).toContain('Dato borrado.');
       expect(vi.mocked(chooseOne)).toHaveBeenCalledTimes(2);
     });
 
@@ -1256,15 +1230,6 @@ describe('configuración: la moneda y la actividad de exportación de una lista 
 describe('configuración: el punto de venta de la lista de ARCA (TUI-38)', () => {
   const FIELD_LIST = '¿Qué querés modificar?';
   const POINT_OF_SALE = /^Punto de venta/;
-
-  function printed(): string {
-    return stripAnsi(
-      vi
-        .mocked(process.stdout.write)
-        .mock.calls.map(([chunk]) => String(chunk))
-        .join(''),
-    ).replace(/[│┃╎╏\s]+/g, ' ');
-  }
 
   /** Abre "Punto de venta" en "Modificar configuración", responde con el guion y vuelve; otra lista se cierra con Esc. */
   async function changePointOfSale(steps: ReadonlyArray<readonly [RegExp, ScriptedAnswer]>): Promise<void> {
@@ -1356,7 +1321,7 @@ describe('configuración: el punto de venta de la lista de ARCA (TUI-38)', () =>
 
     expect(wsfeSalesPoints).toHaveBeenCalled();
     expect(listedRows()).toEqual([]);
-    expect(printed()).toContain('No se pudo traer la lista de ARCA: escribí el número.');
+    expect(printedInline()).toContain('No se pudo traer la lista de ARCA: escribí el número.');
     expect(String(store.puntoVenta)).toBe('4');
     expect(vi.mocked(chooseOne)).toHaveBeenCalledTimes(2);
   });
@@ -1368,7 +1333,7 @@ describe('configuración: el punto de venta de la lista de ARCA (TUI-38)', () =>
 
     expect(listedRows().map((row) => Number(/^(\d+)/.exec(row)?.[1]))).toEqual([4, 7]);
     expect(listedRows().every((row) => !row.includes('A, B y C'))).toBe(true);
-    expect(printed()).toContain(
+    expect(printedInline()).toContain(
       'No se pudo traer de ARCA la lista de A, B y C: van los de exportación, o escribí el número.',
     );
     expect(String(store.puntoVenta)).toBe('4');
@@ -1380,7 +1345,7 @@ describe('configuración: el punto de venta de la lista de ARCA (TUI-38)', () =>
     await changePointOfSale([[POINT_OF_SALE, '3']]);
 
     expect(listedRows().map((row) => Number(/^(\d+)/.exec(row)?.[1]))).toEqual([3, 7]);
-    expect(printed()).not.toContain('No se pudo traer');
+    expect(printedInline()).not.toContain('No se pudo traer');
   });
 
   it('criterio 6: sin certificado se escribe como hoy y se guarda', async () => {

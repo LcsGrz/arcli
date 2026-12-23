@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { serializeError } from '../../../lib/errors/serialize-error';
+import { failureOfSync } from '../../../testing/failures';
 import type { StoredClient } from '../../clients/client-store';
 import type { ExportFlagInput, ExportJsonInput } from '../export.json-input';
 import { clientDataFromExportResult, exportReceiverIdentity, resolveExportSaveClient } from '../export.save-client';
@@ -23,16 +23,6 @@ const SAVED: StoredClient = {
   updatedAt: '',
 };
 
-function failureOf(run: () => unknown) {
-  try {
-    run();
-  } catch (error) {
-    return serializeError(error);
-  }
-
-  throw new Error('No falló.');
-}
-
 const layers = (file: ExportJsonInput, flags: ExportFlagInput = {}) => ({ file, flags });
 const context = { hasAssociatedVoucher: false, receiver: { nombre: 'Otro', pais: 212 } };
 
@@ -41,7 +31,7 @@ describe('resolveExportSaveClient con un cliente guardado', () => {
     ['--cliente', layers({}, { cliente: 'xltd', guardarCliente: true })],
     ['la clave cliente', layers({ cliente: 'xltd' }, { guardarCliente: true })],
   ])('%s y guardar el receptor: error', (_name, written) => {
-    expect(failureOf(() => resolveExportSaveClient(written, context)).error).toBe(
+    expect(failureOfSync(() => resolveExportSaveClient(written, context)).error).toBe(
       '`--guardar-cliente` y `--cliente` juntos no: el cliente de `--cliente` ya está guardado.',
     );
   });

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
-import { serializeError } from '../../../lib/errors/serialize-error';
 import { memoryClientStore } from '../../../testing/client-stores';
+import { failureOf } from '../../../testing/failures';
 import { companyClient, foreignClient } from '../../clients/__tests__/client-store.fixtures';
 import { findClient } from '../../clients/client-actions';
 import { LocalDataError } from '../../local-data/local-data-error';
@@ -31,16 +31,6 @@ async function resolve(
   });
 
   return resolveExportInput({ now: NOW, ...options, savedClient });
-}
-
-async function failureOf(run: () => Promise<unknown>) {
-  try {
-    await run();
-  } catch (error) {
-    return serializeError(error);
-  }
-
-  throw new Error('no falló');
 }
 
 describe('fe --cliente con un cliente guardado', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { serializeError } from '../../../lib/errors/serialize-error';
 import { memoryClientStore } from '../../../testing/client-stores';
+import { failureOf } from '../../../testing/failures';
 import {
   CLIENT_CUIT,
   CLIENT_DNI,
@@ -78,16 +78,6 @@ async function plan(
 }
 
 const one = async (options: Parameters<typeof plan>[0]) => (await plan(options)).inputs[0]!;
-
-async function failureOf(run: () => Promise<unknown>) {
-  try {
-    await run();
-  } catch (error) {
-    return serializeError(error);
-  }
-
-  throw new Error('no falló');
-}
 
 describe('--cliente completa el receptor', () => {
   it('documento, condición, nombre, domicilio y el vínculo', async () => {

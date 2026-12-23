@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { serializeError } from '../../../lib/errors/serialize-error';
+import { failureOfSync } from '../../../testing/failures';
 import type { StoredClient } from '../../clients/client-store';
 import {
   assertBillingSaveClientNotWithSavedClient,
@@ -32,24 +32,13 @@ function input(extra: Record<string, unknown>): BillingCommandInput {
   });
 }
 
-/** El error que lanzó `run`, como en el `--json`. */
-function failureOf(run: () => unknown) {
-  try {
-    run();
-  } catch (error) {
-    return serializeError(error);
-  }
-
-  throw new Error('No falló.');
-}
-
 const FROM_FILE =
   'La clave `guardarCliente` de `--cargar` y `--cliente` juntos no: el cliente de `--cliente` ya está guardado.';
 const FROM_FLAG = '`--guardar-cliente` y `--cliente` juntos no: el cliente de `--cliente` ya está guardado.';
 
 describe('H3 antes de buscar el cliente: la clave guardarCliente del comprobante de --cargar', () => {
   const errorOf = (flags: { cliente?: string; guardarCliente?: string | true }, source: unknown) =>
-    failureOf(() => assertBillingSaveClientNotWithSavedClient(flags, source)).error;
+    failureOfSync(() => assertBillingSaveClientNotWithSavedClient(flags, source)).error;
 
   it.each([
     ['true', true],
@@ -87,7 +76,7 @@ describe('resolveBillingSaveClientRequest: con un cliente guardado', () => {
     ['--cliente', { file: {}, flags: { cliente: 'loro', guardarCliente: 'acme' } }],
     ['la clave cliente', { file: { cliente: 'loro' }, flags: { guardarCliente: 'acme' } }],
   ])('%s con --guardar-cliente con alias: error, también en un lote', (_name, layers) => {
-    expect(failureOf(() => resolveBillingSaveClientRequest(layers, false, true)).error).toBe(FROM_FLAG);
+    expect(failureOfSync(() => resolveBillingSaveClientRequest(layers, false, true)).error).toBe(FROM_FLAG);
   });
 
   it('un --cliente o una clave cliente en blanco no es un cliente guardado', () => {
@@ -126,7 +115,7 @@ describe('checkBillingSaveClient: el receptor', () => {
   const start = { request: { alias: 'loro', from: 'flag' as const } };
 
   it('sin tipo de documento es consumidor final, aunque tenga número: no se guarda', () => {
-    expect(failureOf(() => checkBillingSaveClient(start, { documentNumber: CUIT }, undefined))).toEqual({
+    expect(failureOfSync(() => checkBillingSaveClient(start, { documentNumber: CUIT }, undefined))).toEqual({
       codigo: 'INPUT_VALIDATION_ERROR',
       detalles: { campo: 'guardarCliente' },
       error:
