@@ -1,19 +1,20 @@
 import { resolve } from 'node:path';
 
 import { monthArcaPeriod } from '../../lib/dates/periods';
-import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
 import { upperFirst } from '../../lib/text/title-case';
 import { BACK } from '../../modules/interactive/wizard';
 import { notApplicableByCondition } from '../../modules/vat-book/vat-book';
 import { formatVatBookMonth, parseVatBookPeriod } from '../../modules/vat-book/vat-book.period';
 import { formatVatBookReplacementAsText } from '../../modules/vat-book/vat-book.presenter';
 import { writeTerminalOutput } from '../../ui';
+import { confirmChange } from '../confirm-below';
 import { LOCAL_RECORDS_BUSY_TEXT } from '../local-records';
 import { formatVatBookAsText } from '../vat-book-output';
 import { prepareVatBook, writeVatBook } from '../vat-book-run';
 
 import { waitForArca } from './arca-wait';
-import { askTextStep, type Choice, chooseStep, confirm } from './prompts';
+import { askDestinationFolder } from './destination-folder';
+import { type Choice, chooseStep } from './prompts';
 import type { InteractiveSession } from './session';
 
 /** Los meses que se ofrecen: el último cerrado y los once anteriores. El mes en curso no, porque todavía no terminó. */
@@ -45,16 +46,13 @@ async function askMonthAndFolder(
 
     periodo = month;
 
-    const answer = await askTextStep('¿En qué carpeta lo guardamos?', {
-      defaultValue: process.cwd(),
-      hint: '(podés arrastrar la carpeta)',
-    });
+    const folder = await askDestinationFolder();
 
-    if (answer === BACK) {
+    if (folder === BACK) {
       continue;
     }
 
-    return { folder: normalizeDroppedPath(answer, process.platform) || process.cwd(), periodo };
+    return { folder, periodo };
   }
 }
 
@@ -100,12 +98,13 @@ export async function runVatBookQuery(session: InteractiveSession): Promise<void
 
   if (result.kind === 'exists') {
     // Como las otras confirmaciones que reemplazan: la caja dice qué hay, la pregunta es corta y arranca en "No".
-    writeTerminalOutput(formatVatBookReplacementAsText(result.folder, result.periodo));
-
-    const replace = await confirm('¿Lo reemplazamos?', 'Sí, reemplazar', 'No, dejar el que está', undefined, {
-      compactTop: true,
-      defaultAnswer: false,
-    });
+    const replace = await confirmChange(
+      formatVatBookReplacementAsText(result.folder, result.periodo),
+      '¿Lo reemplazamos?',
+      'Sí, reemplazar',
+      'No, dejar el que está',
+      'No se reemplazó nada: los archivos siguen como estaban.',
+    );
 
     if (!replace) {
       return;

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError, InputValidationError } from '../../../lib/errors/app-error';
+import { BACK } from '../../../modules/interactive/wizard';
 import { stripAnsi } from '../../../ui';
 import { runConfigMenu } from '../config.flow';
 import { chooseOne } from '../prompts';
@@ -56,7 +57,7 @@ describe('el acceso directo que no se puede crear, desde Configuración (H26)', 
     createShortcut.mockImplementationOnce(() => {
       throw error;
     });
-    vi.mocked(chooseOne).mockResolvedValueOnce('acceso-directo').mockResolvedValueOnce('volver');
+    vi.mocked(chooseOne).mockResolvedValueOnce('acceso-directo').mockResolvedValueOnce(BACK);
     vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
       printed += String(chunk);
 

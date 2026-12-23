@@ -7,9 +7,15 @@ import { signRequestLikeArca } from '../../../modules/certificates/__tests__/fak
 import { BACK } from '../../../modules/interactive/wizard';
 import { stripAnsi } from '../../../ui';
 import { runCertificateMenu, runGenerateCertificate, runImportCertificate } from '../certificate.flow';
-import { askTextStep, chooseStep, confirm } from '../prompts';
+import { askTextStep, chooseOne, chooseStep, confirm } from '../prompts';
 
-vi.mock('../prompts', () => ({ askTextStep: vi.fn(), chooseStep: vi.fn(), confirm: vi.fn() }));
+vi.mock('../prompts', async () => ({
+  askTextStep: vi.fn(),
+  chooseOne: vi.fn(),
+  chooseStep: vi.fn(),
+  confirm: vi.fn(),
+  isPromptCancellation: (await import('../../prompt-cancellation')).isPromptCancellation,
+}));
 
 // Pocas claves RSA por archivo, reusadas: generar una por pedido hacía lento el archivo.
 vi.mock('node:crypto', async (importOriginal) => {
@@ -45,6 +51,7 @@ vi.mock('../../../modules/config/config.service', () => ({
 
 const askTextMock = vi.mocked(askTextStep);
 const chooseStepMock = vi.mocked(chooseStep);
+const menuMock = vi.mocked(chooseOne);
 let output = '';
 
 beforeEach(() => {
@@ -224,6 +231,7 @@ describe('runImportCertificate', () => {
     expect(state.config.cert).toEqual({ testing: '/otra/carpeta/cert.crt' });
     // La misma caja que `arcli certificado importar`, en vez del aviso amarillo centrado.
     expect(stripAnsi(output)).toContain('REEMPLAZAR CERTIFICADO');
+    expect(stripAnsi(output)).toContain('No se reemplazó nada: sigue el certificado actual.');
     // Revisión de #362 (decidido por Lucas): arranca en "No", como restaurar y eliminar.
     expect(confirm).toHaveBeenCalledWith(
       '¿Lo reemplazamos por el nuevo?',
@@ -269,7 +277,7 @@ describe('runImportCertificate', () => {
 
 describe('runCertificateMenu', () => {
   it('muestra el estado de los dos entornos', async () => {
-    chooseStepMock.mockResolvedValueOnce(BACK);
+    menuMock.mockResolvedValueOnce(BACK);
 
     await runCertificateMenu();
 
@@ -291,7 +299,7 @@ describe('runCertificateMenu: la clave pendiente sin permiso', () => {
 
       chmodSync(pendingKey, 0o000);
       output = '';
-      chooseStepMock.mockResolvedValueOnce(BACK);
+      menuMock.mockResolvedValueOnce(BACK);
 
       try {
         await expect(runCertificateMenu()).resolves.toBeUndefined();
@@ -391,16 +399,41 @@ describe('certificados: volver y casos raros', () => {
 
   it('desde el menu se saca o carga un certificado y se vuelve al menu', async () => {
     askTextMock.mockResolvedValueOnce('arcli').mockResolvedValueOnce(BACK);
-    chooseStepMock
-      .mockResolvedValueOnce('generar')
-      .mockResolvedValueOnce('testing')
-      .mockResolvedValueOnce('despues')
-      .mockResolvedValueOnce('importar')
-      .mockResolvedValueOnce(BACK);
+    menuMock.mockResolvedValueOnce('generar').mockResolvedValueOnce('importar').mockResolvedValueOnce(BACK);
+    chooseStepMock.mockResolvedValueOnce('testing').mockResolvedValueOnce('despues');
 
     await runCertificateMenu();
 
     expect(output).toContain('BEGIN CERTIFICATE REQUEST');
-    expect(chooseStepMock).toHaveBeenCalledTimes(5);
+    expect(menuMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('vuelve al menú con la última opción marcada', async () => {
+    askTextMock.mockResolvedValueOnce(BACK);
+    menuMock.mockResolvedValueOnce('importar').mockResolvedValueOnce(BACK);
+
+    await runCertificateMenu();
+
+    expect(menuMock.mock.calls.map(([, , marked]) => marked)).toEqual([undefined, 'importar']);
+  });
+
+  it('un error se muestra y sigue en el menú', async () => {
+    chooseStepMock.mockRejectedValueOnce(new Error('se rompió adentro'));
+    menuMock.mockResolvedValueOnce('generar').mockResolvedValueOnce(BACK);
+
+    await expect(runCertificateMenu()).resolves.toBeUndefined();
+
+    expect(stripAnsi(output)).toContain('se rompió adentro');
+    expect(menuMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('Ctrl+C sale del menú', async () => {
+    const cancelled = Object.assign(new Error('x'), { name: 'ExitPromptError' });
+
+    chooseStepMock.mockRejectedValueOnce(cancelled);
+    menuMock.mockResolvedValueOnce('generar').mockResolvedValueOnce(BACK);
+
+    await expect(runCertificateMenu()).rejects.toBe(cancelled);
+    expect(menuMock).toHaveBeenCalledTimes(1);
   });
 });

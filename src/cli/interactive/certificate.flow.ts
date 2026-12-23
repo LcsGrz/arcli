@@ -19,9 +19,11 @@ import {
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 import { withCertificateService } from '../certificate-service';
+import { confirmChange } from '../confirm-below';
 
 import { actionChoice } from './action-choice';
-import { askTextStep, chooseStep, confirm } from './prompts';
+import { askTextStep, chooseStep } from './prompts';
+import { runOptionMenu } from './saved-list-menu';
 import { showAssistantError } from './show-assistant-error';
 
 export type CertificateFlowResult = 'importado' | 'pendiente';
@@ -87,13 +89,14 @@ export async function runImportCertificate(): Promise<'importado' | Back> {
       }
 
       // La misma caja que `arcli certificado importar`, y la pregunta en "No".
-      writeTerminalOutput(formatCertificateReplacementAsText(error.message));
-
       if (
-        !(await confirm('¿Lo reemplazamos por el nuevo?', 'Sí, reemplazar', 'No, dejar el actual', undefined, {
-          compactTop: true,
-          defaultAnswer: false,
-        }))
+        !(await confirmChange(
+          formatCertificateReplacementAsText(error.message),
+          '¿Lo reemplazamos por el nuevo?',
+          'Sí, reemplazar',
+          'No, dejar el actual',
+          'No se reemplazó nada: sigue el certificado actual.',
+        ))
       ) {
         return BACK;
       }
@@ -210,30 +213,30 @@ export async function runGenerateCertificate(environment?: ArcliEnvironment): Pr
 }
 
 /** Configuracion → Certificados de ARCA: el estado de los dos entornos y que hacer. */
-export async function runCertificateMenu(): Promise<void> {
-  for (;;) {
-    writeTerminalOutput(
-      formatCertificateStatusAsText(
-        withCertificateService((service) =>
-          arcliEnvironmentSchema.options.map((environment) => service.status(environment)),
-        ),
-        new Date(),
-      ),
-    );
-
-    const action = await chooseStep<'generar' | 'importar'>('¿Qué querés hacer?', [
+export function runCertificateMenu(): Promise<void> {
+  return runOptionMenu<'generar' | 'importar'>(
+    '¿Qué querés hacer?',
+    [
       {
         description: 'Arma la clave y el pedido (CSR) para subir a ARCA',
         name: 'Sacar o renovar un certificado',
         value: 'generar',
       },
       { description: 'El que bajaste de ARCA', name: 'Cargar el certificado (.crt)', value: 'importar' },
-    ]);
-
-    if (action === BACK) {
-      return;
-    }
-
-    await (action === 'generar' ? runGenerateCertificate() : runImportCertificate());
-  }
+    ],
+    async (action) => {
+      await (action === 'generar' ? runGenerateCertificate() : runImportCertificate());
+    },
+    {
+      before: () =>
+        writeTerminalOutput(
+          formatCertificateStatusAsText(
+            withCertificateService((service) =>
+              arcliEnvironmentSchema.options.map((environment) => service.status(environment)),
+            ),
+            new Date(),
+          ),
+        ),
+    },
+  );
 }

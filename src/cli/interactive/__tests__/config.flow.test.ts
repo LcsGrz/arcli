@@ -22,7 +22,8 @@ import { createScript, onlyChoices, rejecting, type ScriptedAnswer } from './scr
 
 let script = createScript([]);
 
-vi.mock('../prompts', () => ({
+vi.mock('../prompts', async () => ({
+  isPromptCancellation: (await import('../../prompt-cancellation')).isPromptCancellation,
   askTextStep: vi.fn(),
   chooseOne: vi.fn(),
   chooseOrTypeStep: (...args: Parameters<typeof script.chooseOrTypeStep>) => script.chooseOrTypeStep(...args),
@@ -271,7 +272,7 @@ describe('runGuidedSetup', () => {
 
 describe('runConfigMenu', () => {
   it('cambia un dato de una lista de opciones', async () => {
-    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
     chooseStepMock
       .mockImplementationOnce(
         async (_message, choices) => onlyChoices(choices).find((choice) => choice.name === 'Concepto')?.value,
@@ -307,7 +308,7 @@ describe('runConfigMenu', () => {
   it('preserva una condición de venta personalizada y muestra etiquetas amigables', async () => {
     store.condicionVenta = 'Billetera virtual';
     script = createScript([[/^Condición de venta/, '']]);
-    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
     chooseStepMock
       .mockImplementationOnce(
         async (_message, choices) =>
@@ -331,7 +332,7 @@ describe('runConfigMenu', () => {
 
   it('al cargar el navegador del PDF avisa que ya no se usa', async () => {
     script = createScript([]);
-    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
     chooseStepMock
       .mockImplementationOnce(
         async (_message, choices) => onlyChoices(choices).find((choice) => /^Navegador/.test(choice.name))?.value,
@@ -353,9 +354,22 @@ describe('runConfigMenu', () => {
     expect(stripAnsi(printed)).toMatch(/"pdfNavegador"\s+está\s+deprecada/);
   });
 
+  it('vuelve al menú con la última opción marcada', async () => {
+    vi.mocked(chooseOne).mockResolvedValueOnce('certificados').mockResolvedValueOnce(BACK);
+
+    await runConfigMenu();
+
+    expect(
+      vi
+        .mocked(chooseOne)
+        .mock.calls.slice(-2)
+        .map(([, , marked]) => marked),
+    ).toEqual([undefined, 'certificados']);
+  });
+
   it('muestra toda la configuracion', async () => {
     store.cuit = '20333333334';
-    vi.mocked(chooseOne).mockResolvedValueOnce('ver').mockResolvedValueOnce('volver');
+    vi.mocked(chooseOne).mockResolvedValueOnce('ver').mockResolvedValueOnce(BACK);
 
     let printed = '';
 
@@ -372,7 +386,7 @@ describe('runConfigMenu', () => {
 
   it('borra un dato de texto con "-"', async () => {
     store['emisor.razonSocial'] = 'Viejo';
-    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
     chooseStepMock
       .mockImplementationOnce(
         async (_message, choices) => onlyChoices(choices).find((choice) => choice.name === 'Razón social')?.value,
@@ -391,7 +405,7 @@ describe('runConfigMenu', () => {
   });
 
   it('abre los certificados de ARCA desde configuracion', async () => {
-    vi.mocked(chooseOne).mockResolvedValueOnce('certificados').mockResolvedValueOnce('volver');
+    vi.mocked(chooseOne).mockResolvedValueOnce('certificados').mockResolvedValueOnce(BACK);
 
     await runConfigMenu();
 
@@ -400,7 +414,7 @@ describe('runConfigMenu', () => {
 
   it('crea el acceso directo desde configuracion', async () => {
     createShortcut.mockReturnValueOnce({ path: '/Escritorio/ARCLI.app', replaced: false });
-    vi.mocked(chooseOne).mockResolvedValueOnce('acceso-directo').mockResolvedValueOnce('volver');
+    vi.mocked(chooseOne).mockResolvedValueOnce('acceso-directo').mockResolvedValueOnce(BACK);
 
     let printed = '';
 
@@ -422,13 +436,13 @@ describe('runConfigMenu', () => {
     process.env.SHELL = '/bin/zsh';
 
     try {
-      vi.mocked(chooseOne).mockResolvedValueOnce('completado').mockResolvedValueOnce('volver');
+      vi.mocked(chooseOne).mockResolvedValueOnce('completado').mockResolvedValueOnce(BACK);
       chooseStepMock.mockResolvedValueOnce('instalar');
       await runConfigMenu();
 
       expect(readFileSync(rc, 'utf8')).toContain('eval "$(arcli completado zsh)"');
 
-      vi.mocked(chooseOne).mockResolvedValueOnce('completado').mockResolvedValueOnce('volver');
+      vi.mocked(chooseOne).mockResolvedValueOnce('completado').mockResolvedValueOnce(BACK);
       chooseStepMock.mockResolvedValueOnce('desinstalar');
       await runConfigMenu();
 
@@ -544,7 +558,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
   describe('modificar un dato', () => {
     it('Enter o el mismo valor dicen "Sin cambios."; volver no dice nada y vuelve a la lista con el dato marcado', async () => {
       store.cuit = '20123456786';
-      vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+      vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
       chooseStepMock
         .mockImplementationOnce(pickField('cuit'))
         .mockImplementationOnce(pickField('cuit'))
@@ -563,7 +577,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
 
     it('volver desde una lista de opciones no cambia nada; "Borrar (queda sin configurar)" lo borra', async () => {
       store.concepto = 'servicios';
-      vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+      vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
       chooseStepMock
         .mockImplementationOnce(pick('Concepto'))
         .mockResolvedValueOnce(BACK)
@@ -579,7 +593,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
 
     it('"Volver al de por defecto (21%)" lo borra y dice a cuál volvió, no "Dato borrado."', async () => {
       store.alicuota = '10.5';
-      vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+      vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
       chooseStepMock
         .mockImplementationOnce(pickField('alicuota'))
         .mockImplementationOnce(pick('Volver al de por defecto (21%)'))
@@ -598,7 +612,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
 
       /** Elige `answer` en "Entorno:" desde "Modificar configuración", con los flags de `arcli interactivo`. */
       async function changeEnvironment(answer: string | typeof BACK, flags?: Parameters<typeof runConfigMenu>[0]) {
-        vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+        vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
         chooseStepMock
           .mockImplementationOnce(pickField('entorno'))
           .mockResolvedValueOnce(answer)
@@ -676,7 +690,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
     });
 
     it('un valor nuevo se valida y se guarda', async () => {
-      vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+      vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
       chooseStepMock.mockImplementationOnce(pickField('cuit')).mockResolvedValueOnce(BACK);
       askTextMock.mockImplementationOnce(async (message, options) => {
         // Sin valor actual no hay nada que borrar, y vacio queda sin configurar.
@@ -695,7 +709,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
   });
 
   it('revisa la configuracion desde el menu', async () => {
-    vi.mocked(chooseOne).mockResolvedValueOnce('revisar').mockResolvedValueOnce('volver');
+    vi.mocked(chooseOne).mockResolvedValueOnce('revisar').mockResolvedValueOnce(BACK);
 
     await runConfigMenu();
 
@@ -703,7 +717,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
   });
 
   it('abre la configuracion guiada desde el menu con el entorno de `arcli interactivo`', async () => {
-    vi.mocked(chooseOne).mockResolvedValueOnce('guiada').mockResolvedValueOnce('volver');
+    vi.mocked(chooseOne).mockResolvedValueOnce('guiada').mockResolvedValueOnce(BACK);
     askTextMock.mockResolvedValueOnce('20123456786');
     chooseStepMock.mockResolvedValueOnce(BACK);
     askTextMock.mockResolvedValueOnce(BACK);
@@ -727,7 +741,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
       const offered = async (exists: boolean) => {
         oldPlugin.exists = exists;
         vi.mocked(chooseOne).mockReset();
-        vi.mocked(chooseOne).mockResolvedValueOnce('volver');
+        vi.mocked(chooseOne).mockResolvedValueOnce(BACK);
         await runConfigMenu();
 
         return onlyChoices(vi.mocked(chooseOne).mock.calls[0]?.[1] as never).some(({ value }) => value === 'pdf');
@@ -738,7 +752,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
     });
 
     it('dice cuánto ocupa y lo borra si se confirma', async () => {
-      vi.mocked(chooseOne).mockResolvedValueOnce('pdf').mockResolvedValueOnce('volver');
+      vi.mocked(chooseOne).mockResolvedValueOnce('pdf').mockResolvedValueOnce(BACK);
       vi.mocked(confirm).mockResolvedValueOnce(true);
 
       await runConfigMenu();
@@ -753,7 +767,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
     });
 
     it('"No" lo deja como estaba', async () => {
-      vi.mocked(chooseOne).mockResolvedValueOnce('pdf').mockResolvedValueOnce('volver');
+      vi.mocked(chooseOne).mockResolvedValueOnce('pdf').mockResolvedValueOnce(BACK);
       vi.mocked(confirm).mockResolvedValueOnce(false);
 
       await runConfigMenu();
@@ -768,7 +782,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
       oldPlugin.remove.mockImplementationOnce(() => {
         throw new ConfigurationError('Lo está usando otro programa.');
       });
-      vi.mocked(chooseOne).mockResolvedValueOnce('pdf').mockResolvedValueOnce('volver');
+      vi.mocked(chooseOne).mockResolvedValueOnce('pdf').mockResolvedValueOnce(BACK);
       vi.mocked(confirm).mockResolvedValueOnce(true);
 
       await runConfigMenu();
@@ -793,7 +807,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
     });
 
     it('si no reconoce el shell lo pregunta, y volver ahi no hace nada', async () => {
-      vi.mocked(chooseOne).mockResolvedValueOnce('completado').mockResolvedValueOnce('volver');
+      vi.mocked(chooseOne).mockResolvedValueOnce('completado').mockResolvedValueOnce(BACK);
       chooseStepMock.mockResolvedValueOnce(BACK);
 
       await runConfigMenu();
@@ -803,7 +817,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
     });
 
     it('con el shell elegido muestra el estado; volver desde la accion no instala', async () => {
-      vi.mocked(chooseOne).mockResolvedValueOnce('completado').mockResolvedValueOnce('volver');
+      vi.mocked(chooseOne).mockResolvedValueOnce('completado').mockResolvedValueOnce(BACK);
       chooseStepMock.mockResolvedValueOnce('bash').mockResolvedValueOnce(BACK);
 
       await runConfigMenu();
@@ -822,7 +836,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
     createShortcut.mockImplementationOnce(() => {
       throw new TypeError('roto');
     });
-    vi.mocked(chooseOne).mockResolvedValueOnce('acceso-directo').mockResolvedValueOnce('volver');
+    vi.mocked(chooseOne).mockResolvedValueOnce('acceso-directo').mockResolvedValueOnce(BACK);
 
     await runConfigMenu();
 
@@ -874,7 +888,7 @@ describe('configuración: un dato con valores conocidos, de una lista donde tamb
     let opened = false;
 
     script = createScript([[/^Condición de venta/, answer]]);
-    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
     chooseStepMock.mockImplementation(async (message, choices) => {
       if (message !== FIELD_LIST || opened) {
         return BACK;
@@ -991,7 +1005,7 @@ describe('configuración: la moneda y la actividad de exportación de una lista 
 
     script = createScript(steps);
     askTextMock.mockImplementation((...args) => script.askTextStep(...args));
-    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
     chooseStepMock.mockImplementation(async (message, choices) => {
       const next = [key].flat()[opened];
 
@@ -1258,7 +1272,7 @@ describe('configuración: el punto de venta de la lista de ARCA (TUI-38)', () =>
 
     script = createScript(steps);
     askTextMock.mockImplementation((...args) => script.askTextStep(...args));
-    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
     chooseStepMock.mockImplementation(async (message, choices) => {
       if (message !== FIELD_LIST || opened) {
         return BACK;

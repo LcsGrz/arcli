@@ -13,8 +13,8 @@ import { savedClientWithoutInvoice } from '../../modules/interactive/saved-clien
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { attentionPanel, noticePanel, writeTerminalOutput } from '../../ui';
 import { loadLocalRuntime } from '../arca-runtime';
+import { confirmChange } from '../confirm-below';
 import { CANCELLED_NOTICE } from '../emission-texts';
-import { ResentSignalError } from '../interruption';
 import { type LocalClients, openLocalClients } from '../local-clients';
 import type { GlobalCliOptions } from '../types';
 
@@ -35,11 +35,10 @@ import { runExportFlow } from './export.flow';
 import { runInvoiceFlow } from './invoice.flow';
 import { markIfNew } from './new-mark';
 import { createAssistantSalesPoints } from './point-of-sale';
-import { chooseStep, confirm, isPromptCancellation } from './prompts';
+import { chooseStep, isPromptCancellation } from './prompts';
 import { isUnreadableClients, writeUnreadableClients } from './saved-clients';
 import { browseSavedList, runOptionMenu } from './saved-list-menu';
 import { createInteractiveSession, type InteractiveSession } from './session';
-import { showAssistantError } from './show-assistant-error';
 import type { ClientPreset } from './steps/client-add';
 
 /*
@@ -188,15 +187,14 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
       continue;
     }
 
-    writeTerminalOutput(
-      attentionPanel('Eliminar cliente', `Se elimina ${name} de esta computadora. ${CLIENT_REMOVAL_NOTE}`),
-    );
-
     if (
-      await confirm('¿Lo eliminamos?', 'Sí, eliminar', 'No, dejarlo', undefined, {
-        compactTop: true,
-        defaultAnswer: false,
-      })
+      await confirmChange(
+        attentionPanel('Eliminar cliente', `Se elimina ${name} de esta computadora. ${CLIENT_REMOVAL_NOTE}`),
+        '¿Lo eliminamos?',
+        'Sí, eliminar',
+        'No, dejarlo',
+        'No se eliminó nada: el cliente sigue guardado.',
+      )
     ) {
       writeTerminalOutput(formatClientRemovedText(await removeClient(context.clients.store, client)));
       writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.takeBackupWarnings());
@@ -349,19 +347,6 @@ export async function runClientsMenu(
         'clientes-desde-comprobantes',
       ),
     ],
-    async (option) => {
-      try {
-        return (await withReadableBase(() => runClientsOption(context, option))) === 'menu';
-      } catch (error) {
-        // Con la segunda señal emitiendo, el proceso está por terminar: no se escribe nada más.
-        if (isPromptCancellation(error) || error instanceof ResentSignalError) {
-          throw error;
-        }
-
-        await showAssistantError(error);
-
-        return false;
-      }
-    },
+    async (option) => (await withReadableBase(() => runClientsOption(context, option))) === 'menu',
   );
 }
