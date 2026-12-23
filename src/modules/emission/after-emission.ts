@@ -30,7 +30,7 @@ interface EmissionSavers {
   readonly saveClient: ReturnType<typeof createClientSaver>;
 }
 
-/** Uno por corrida. Con Ctrl+C (`abandoned`), los guardados se dejan de esperar. */
+/** Uno por corrida. Con Ctrl+C (`abandoned`) se dejan de esperar el comprobante y el receptor; el último uso, no. */
 export function createEmissionSavers({
   abandoned,
   clients,
@@ -59,7 +59,7 @@ export interface AfterEmission {
 /**
  * Guarda el comprobante, después el receptor como cliente y al final anota el último uso del cliente guardado. El
  * receptor, solo si el comprobante quedó guardado: se vincula por su CAE. El último uso, aunque no haya quedado. Sin
- * CAE, nada.
+ * CAE no se guarda nada: `buildRecord` devuelve `undefined`.
  */
 export async function saveAfterEmission(
   { clients, recorder, saveClient }: EmissionSavers,
