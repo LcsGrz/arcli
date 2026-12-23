@@ -13,6 +13,23 @@ export interface JsonInputKeys {
   readonly flagHints: Readonly<Record<string, string>>;
 }
 
+/** Los flags que en todas las familias nombran la misma clave y no se le parecen (`JsonInputKeys.flagHints`). */
+export const COMMON_FLAG_HINTS = {
+  ac: 'comprobanteAsociado.atajo',
+  acuit: 'comprobanteAsociado.cuit',
+  apv: 'comprobanteAsociado.puntoVenta',
+  ar: 'comprobanteAsociado.numero',
+  at: 'comprobanteAsociado.tipo',
+  cm: 'cotizacionMoneda',
+  exportarpdf: 'pdf',
+  fecha: 'fechaComprobante',
+  mda: 'codigoMoneda',
+  moneda: 'codigoMoneda',
+  monto: 'montoTotal',
+  pv: 'puntoVenta',
+  sinpdf: 'pdf',
+} as const satisfies JsonInputKeys['flagHints'];
+
 function normalizeKey(key: string): string {
   return key.toLowerCase().replace(/[-_\s]/g, '');
 }
@@ -159,10 +176,24 @@ function describeJsonIssue(issue: z.core.$ZodIssue, keys: JsonInputKeys): JsonFi
 }
 
 /** El error de un JSON de `--cargar` con la forma mal: todos los problemas en el texto y, cada uno, en `detalles.campos`. */
-export function jsonInputError(issues: readonly z.core.$ZodIssue[], keys: JsonInputKeys): InputValidationError {
+function jsonInputError(issues: readonly z.core.$ZodIssue[], keys: JsonInputKeys): InputValidationError {
   const campos = issues.flatMap((issue) => describeJsonIssue(issue, keys));
 
   return new InputValidationError(`En el JSON de \`--cargar\`: ${campos.map(({ mensaje }) => mensaje).join(' ')}`, {
     campos,
   });
+}
+
+/**
+ * La forma de un comprobante del JSON de `--cargar`. Un tipo incorrecto o una clave desconocida es un error de entrada
+ * que nombra la clave; antes se descartaban sin aviso y se usaba la config.
+ */
+export function parseJsonInput<T>(schema: z.ZodType<T>, value: unknown, keys: JsonInputKeys): T {
+  const result = schema.safeParse(value, { reportInput: true });
+
+  if (result.success) {
+    return result.data;
+  }
+
+  throw jsonInputError(result.error.issues, keys);
 }
