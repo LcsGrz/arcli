@@ -19,8 +19,8 @@ type FileAmounts = Partial<
 
 /**
  * Si los importes de una A o B importada cierran al centavo: las alícuotas suman el neto y el IVA, y las partes, el
- * total. Con eso el Libro IVA no necesita el detalle de ARCA (regla de ARCLI, no de un manual). Un importe sin guardar vale 0; con el total en 0 la suma
- * no prueba nada. La E no: el archivo no discrimina su total.
+ * total. Con eso el Libro IVA no necesita el detalle de ARCA (regla de ARCLI, no de un manual). Un importe sin guardar
+ * vale 0; con el total en 0 la suma no prueba nada. La E no: el archivo no discrimina su total.
  */
 export function fileAmountsAddUp({
   alicuotasIva = [],
