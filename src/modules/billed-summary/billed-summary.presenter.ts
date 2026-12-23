@@ -15,6 +15,7 @@ import type { BilledSummary, SummaryGap } from './billed-summary.types';
  * resto en ninguno de los dos.
  */
 
+/** @internal Exportado para los tests. */
 export const EXPERIMENTAL_NOTICE =
   'Función experimental. Este número sale de los comprobantes guardados en esta computadora. Antes de tomar una decisión, comparalo con el del Portal Monotributo de ARCA.';
 

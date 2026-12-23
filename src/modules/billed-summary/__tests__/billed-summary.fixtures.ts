@@ -10,7 +10,7 @@ import type { BilledSummary, BilledSummaryInput, SummaryArca } from '../billed-s
 /** Lo común de los tests del resumen: una base en memoria, un ARCA que contesta desde lo que tiene y el 23/12/2026. */
 
 export const NOW = new Date('2026-12-23T15:00:00Z');
-export const OWNER = { cuit: 20111111112, environment: 'produccion' } as const;
+const OWNER = { cuit: 20111111112, environment: 'produccion' } as const;
 
 let cae = 0;
 
