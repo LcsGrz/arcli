@@ -7,20 +7,19 @@ import { attentionPanel, listingPanel, noticePanel } from '../../ui/components';
 import { bold, colorize, panelContentWidth, uiSymbol, wrapPlainText } from '../../ui/primitives';
 import { documentTypeFromCode } from '../billing/arca-codes';
 import { formatMoneyLabel, formatNumericLabel } from '../billing/billing.labels';
-import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
 import type { VoucherRequest } from '../billing/voucher-request';
 import { commandSafeAlias } from '../clients/client-rules';
 import { clientVoucherName } from '../clients/clients.presenter';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
-import { getExportVoucherKindByArcaType } from '../export/export.kinds';
 import type { ExportVoucherPayload } from '../export/export.types';
-import { describeLocalSave, reasonText } from '../local-data/local-save.presenter';
+import { describeLocalSave, type LocalSaveSubject, reasonText } from '../local-data/local-save.presenter';
 import { formatReceiver } from '../vouchers/voucher-history.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
+import { voucherKindOfType } from '../vouchers/voucher-types';
 
 import type { DiscardQuestion, DiscardResult, RequestedPending } from './pending-discard';
-import type { NumberSeen } from './pending-lookup';
+import type { IssuedSave, NumberSeen } from './pending-lookup';
 import type { PendingFindingInput, StoredPending } from './pending-store';
 import { waitText } from './pending-times';
 import { isRepeated } from './pending-transitions';
@@ -437,6 +436,25 @@ export function unsavedClientNotice(pending: StoredPending): string[] {
   ];
 }
 
+/** Uno de la cola que ya estaba emitido y lo que pasó al guardarlo. Si no se intentó guardar, `undefined`. */
+export function localSaveOfPending(
+  { numero, puntoVenta, tipo }: StoredPending,
+  { cae, localRecord, pendingRecord }: { readonly cae?: string } & IssuedSave,
+  environment: ArcliEnvironment,
+): LocalSaveSubject | undefined {
+  return localRecord && cae && numero !== undefined
+    ? {
+        cae,
+        environment,
+        number: numero,
+        pending: pendingRecord,
+        pointOfSale: puntoVenta,
+        report: localRecord,
+        shortcut: voucherKindOfType(tipo)?.shortcut ?? '',
+      }
+    : undefined;
+}
+
 /** Los avisos de uno que se confirmó recién: el guardado, el cliente, y si puede ser de otro programa. */
 export function discardNotices({ environment, requested, result }: DiscardReport): string[] {
   if (!('pending' in requested) || result.kind !== 'ya-emitido' || !result.recovered) {
@@ -445,22 +463,15 @@ export function discardNotices({ environment, requested, result }: DiscardReport
 
   const { pending } = requested;
   const { recovered } = result;
-  const { shortcut = '' } =
-    getVoucherKindByArcaType(pending.tipo) ?? getExportVoucherKindByArcaType(pending.tipo) ?? {};
+  const save = localSaveOfPending(
+    pending,
+    { cae: result.cae, localRecord: recovered.report, pendingRecord: recovered.pending },
+    environment,
+  );
 
   return [
     ...(recovered.unidentifiedReceiver ? [`${voucherLabel(pending)}. ${UNIDENTIFIED_RECEIVER_NOTICE}`] : []),
-    ...(recovered.report && result.cae && pending.numero !== undefined
-      ? describeLocalSave({
-          cae: result.cae,
-          environment,
-          number: pending.numero,
-          pending: recovered.pending,
-          pointOfSale: pending.puntoVenta,
-          report: recovered.report,
-          shortcut,
-        })
-      : []),
+    ...(save ? describeLocalSave(save) : []),
     ...unsavedClientNotice(pending),
   ];
 }

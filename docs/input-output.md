@@ -1565,7 +1565,7 @@ Los errores son `LOCAL_DATA_ERROR` (con `detalles.motivo`) y `LOCAL_DATA_RESTORE
 }
 ```
 
-`resultado` es `emitido` (ARCA lo autorizó en esta corrida), `ya-emitido` (ya lo estaba, y no se volvió a mandar) o `sin-emitir`. `comprobante` es el mismo objeto que da emitirlo con su comando y `--json`, con sus `avisos` y `guardadoLocal`; es `null` si no se emitió, y puede serlo en un `ya-emitido`: el `cae` va igual, si se sabe. En `sin-emitir`, el `motivo`:
+`resultado` es `emitido` (ARCA lo autorizó en esta corrida), `ya-emitido` (ya lo estaba, y no se volvió a mandar) o `sin-emitir`. `comprobante` es el mismo objeto que da emitirlo con su comando y `--json`, con sus `avisos` y `guardadoLocal`; es `null` si no se emitió, y puede serlo en un `ya-emitido` (por ejemplo, si ARCA no contesta las tablas de la `E`): el `cae` va igual, si se sabe, y sus avisos salen en los `avisos` de arriba. En `sin-emitir`, el `motivo`:
 
 | `motivo`               | Qué pasó                                                                                                                                                                       |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1586,7 +1586,7 @@ Los errores son `LOCAL_DATA_ERROR` (con `detalles.motivo`) y `LOCAL_DATA_RESTORE
 | `ambiguo`              | Más de uno empieza así                                                                                                                                                         |
 | `base-no-disponible`   | No se pudo usar la base de pendientes: no se mandó                                                                                                                             |
 
-Con `--json` no se pregunta nunca. En `avisos` van los ids repetidos, los que quedaron afuera porque hay que revisarlos y lo del certificado. Código de salida: `0` si no quedó ninguno `sin-emitir`; `2` si ARCA rechazó alguno; si no, `1`. En `1` y `2` va `PENDING_NOT_EMITTED` en stderr. Una `--fecha` que no se entiende, o `--es-otra-venta` sin un solo id dudoso, es `INPUT_VALIDATION_ERROR` y nada en stdout.
+Con `--json` no se pregunta nunca. En `avisos` van los ids repetidos, los que quedaron afuera porque hay que revisarlos, lo del certificado y lo de un `ya-emitido` que sale sin `comprobante`. Código de salida: `0` si no quedó ninguno `sin-emitir`; `2` si ARCA rechazó alguno; si no, `1`. En `1` y `2` va `PENDING_NOT_EMITTED` en stderr. Una `--fecha` que no se entiende, o `--es-otra-venta` sin un solo id dudoso, es `INPUT_VALIDATION_ERROR` y nada en stdout.
 
 ## Clientes (`clientes`)
 

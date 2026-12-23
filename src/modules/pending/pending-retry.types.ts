@@ -8,6 +8,7 @@ import type { ExportExecutionResult } from '../export/export.types';
 import type { LocalDataErrorReason } from '../local-data/local-data-error';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
+import type { IssuedSave } from './pending-lookup';
 import type { PendingStore, StoredPending } from './pending-store';
 
 /**
@@ -69,6 +70,8 @@ export type RetryResult = { readonly pending: StoredPending } & (
       readonly close?: () => Promise<unknown>;
       /** Ya estaba autorizado: por una solicitud anterior, o lo cerró otro ARCLI (sin `voucher`). */
       readonly kind: 'ya-emitido';
+      /** Sin `voucher` porque no se pudo armar (ARCA no contestó sus tablas): lo que hay que avisar igual. */
+      readonly notShown?: IssuedSave & { readonly unidentifiedReceiver: boolean };
       readonly voucher?: RetriedVoucher;
     }
   | {

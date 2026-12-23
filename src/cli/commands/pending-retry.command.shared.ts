@@ -5,11 +5,6 @@ import { type EmissionInterruption, EmissionStoppedError } from '../../modules/b
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { BACK } from '../../modules/interactive/wizard';
-import {
-  localSaveOfBilling,
-  localSaveOfExport,
-  type LocalSaveSubject,
-} from '../../modules/local-data/local-save.presenter';
 import { retryOtherSale } from '../../modules/pending/pending-other-sale';
 import { retryPendings } from '../../modules/pending/pending-retry';
 import {
@@ -18,10 +13,11 @@ import {
   formatRetryDatesAsText,
   notAcceptedDateText,
   retryClientNotices,
+  retryLocalSaves,
   type RetryReport,
   retryVoucherNotices,
 } from '../../modules/pending/pending-retry.presenter';
-import type { RetriedVoucher, RetryItem, RetryOptions, RetryResult } from '../../modules/pending/pending-retry.types';
+import type { RetryItem, RetryOptions, RetryResult } from '../../modules/pending/pending-retry.types';
 import type { PendingStore, StoredPending } from '../../modules/pending/pending-store';
 import type { Surface } from '../../modules/pending/pendings.presenter';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
@@ -206,10 +202,7 @@ export async function runRetry(
   return hasGivenUp ? { error: new EmissionStoppedError(), results } : { results };
 }
 
-export const localSaveOf = (voucher: RetriedVoucher): LocalSaveSubject | undefined =>
-  voucher.servicio === 'wsfe' ? localSaveOfBilling(voucher.result) : localSaveOfExport(voucher.result);
-
-export const vouchersOf = (results: readonly RetryResult[]) =>
+const vouchersOf = (results: readonly RetryResult[]) =>
   results.flatMap((result) => (result.kind !== 'sin-emitir' && result.voucher ? [result.voucher] : []));
 
 /** Antes de mostrarlos: si no se puede escribir la salida, el aviso dice qué se emitió. */
@@ -236,6 +229,9 @@ export function writeRetryReport(
   writeTerminalOutput(formatRetryAsText(reports, environment, title, surface));
   writePendingNotices([...notices, ...retryVoucherNotices(reports), ...retryClientNotices(reports)]);
   writeLocalSaveNotices(
-    vouchersOf(reports.flatMap((report) => (report.kind === 'reintentado' ? [report.result] : []))).map(localSaveOf),
+    retryLocalSaves(
+      reports.flatMap((report) => (report.kind === 'reintentado' ? [report.result] : [])),
+      environment,
+    ),
   );
 }

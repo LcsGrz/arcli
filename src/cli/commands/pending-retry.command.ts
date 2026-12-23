@@ -5,10 +5,13 @@ import {
   hasRejection,
   isAllIssued,
   leftForReviewNotice,
+  localSaveOfVoucher,
   notDoubtfulError,
   notEmittedError,
   otherSaleIdError,
   retryClientNotices,
+  retryLocalSaves,
+  retryNotShownNotices,
   type RetryReport,
   serializeRetry,
 } from '../../modules/pending/pending-retry.presenter';
@@ -32,7 +35,6 @@ import {
 import {
   askRetryConfirmation,
   askRetryDate,
-  localSaveOf,
   QUERYING_PENDINGS,
   readDate,
   recordEmitted,
@@ -40,7 +42,6 @@ import {
   retrySubject,
   runRetry,
   untilCancelled,
-  vouchersOf,
   writeRetryReport,
 } from './pending-retry.command.shared';
 
@@ -62,7 +63,7 @@ function withSaveWarnings(result: RetryResult): RetryResult {
   }
 
   const { voucher } = result;
-  const subject = localSaveOf(voucher);
+  const subject = localSaveOfVoucher(voucher);
 
   return {
     ...result,
@@ -150,11 +151,12 @@ export async function retryPendingsCommand(
           serializeRetry(reports, environment, [
             ...certificateNotices,
             ...selection.notices,
+            ...retryNotShownNotices(reports, environment),
             ...retryClientNotices(reports),
           ]),
         text: () => '',
       });
-      await writeLocalSaveNoticesAfterJson(vouchersOf(results).map(localSaveOf));
+      await writeLocalSaveNoticesAfterJson(retryLocalSaves(results, environment));
     } else {
       writeRetryReport(reports, environment, { notices: selection.notices });
     }
