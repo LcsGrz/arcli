@@ -60,7 +60,10 @@ export interface AskedNumbers {
   readonly gaps: readonly SummaryGap[];
   /** El último número de cada serie según ARCA ahora. */
   readonly lastNumbers: readonly LastNumber[];
-  /** Las que el web service no atiende: ARCA no lista su punto de venta y lo rechaza. Se hicieron en la web. */
+  /**
+   * Las hechas en la web: ARCA no lista su punto de venta y lo rechaza, o son E importadas y el certificado no está
+   * autorizado para WSFEX.
+   */
   readonly web: readonly VoucherSeries[];
 }
 
@@ -81,19 +84,20 @@ export async function askLastNumbers(
     ...saved.records,
     ...saved.lastNumbers.filter(({ numero }) => numero > 0),
   ]);
+  const savedExports = savedSeries.filter(({ tipo }) => isExportVoucherType(tipo));
   const downServices = new Set<boolean>();
   const [wsfe, wsfex] = await Promise.all([
     listPoints(() => arca.pointsOfSale(), { comando: POINTS_COMMAND }),
     listPoints(
       () => arca.exportPointsOfSale(),
       { comando: retry, tipo: E_TYPES[0] },
-      // Con ese certificado no se emitió ninguna E, y las hechas en otro lado las cubre la confirmación.
-      (error) => isExportNotAuthorized(error) && !savedSeries.some(({ tipo }) => isExportVoucherType(tipo)),
+      // Con ese certificado no se emitió ninguna E: las que haya son de la web, y las que falten las cubre la confirmación.
+      (error) => isExportNotAuthorized(error) && savedExports.every((series) => isImportedSeries(saved, series)),
     ),
   ]);
   const gaps: SummaryGap[] = [wsfe, wsfex].flatMap(({ gap }) => (gap ? [gap] : []));
   const lastNumbers: LastNumber[] = [];
-  const web: VoucherSeries[] = [];
+  const web: VoucherSeries[] = wsfex.isDown && !wsfex.gap ? [...savedExports] : [];
 
   if (wsfe.isDown) {
     downServices.add(false);
@@ -153,7 +157,10 @@ export async function askLastNumbers(
   return { gaps, lastNumbers, web };
 }
 
-/** Los puntos de venta de un servicio; sin `points`, no se sabe cuáles son. Con `isHarmless`, ese error es ninguno. */
+/**
+ * Los puntos de venta de un servicio; sin `points`, no se sabe cuáles son. Con `isHarmless`, ese error es ninguno.
+ * `isDown`: no se le puede preguntar nada más.
+ */
 async function listPoints(
   ask: () => Promise<readonly number[]>,
   gap: Pick<SummaryGap, 'comando' | 'tipo'>,
@@ -162,7 +169,7 @@ async function listPoints(
   try {
     return { points: await ask() };
   } catch (error) {
-    return isHarmless(error) ? { points: [] } : { gap: failedQuery(error, gap), isDown: cutsService(error) };
+    return { ...(isHarmless(error) ? { points: [] } : { gap: failedQuery(error, gap) }), isDown: cutsService(error) };
   }
 }
 
@@ -185,25 +192,43 @@ export async function numberingGaps(
   const lastOf = (series: VoucherSeries) =>
     lastNumbers.find((last) => seriesKey(last) === seriesKey(series))?.numero ?? 0;
   const webKeys = new Set(web.map(seriesKey));
+  const answered = new Set([...lastNumbers, ...web].map(seriesKey));
+  // Lo que ARCA ya había dicho antes: si ahora no lo sabe, hay por lo menos hasta ahí.
+  const noted = saved.lastNumbers.filter((last) => last.numero > 0 && answered.has(seriesKey(last)));
   // Hecha en la web de ARCA: el web service no la conoce. Los huecos y el principio cuentan igual; que no falte ninguno
   // después del último guardado lo confirma la persona.
   const isFromWeb = (series: VoucherSeries) =>
     webKeys.has(seriesKey(series)) || (isImportedSeries(saved, series) && lastOf(series) === 0);
-  const input = { ...saved, lastNumbers: lastNumbers.filter((last) => !isFromWeb(last)), periodo };
+  const input = {
+    ...saved,
+    // Vale el primero de cada serie.
+    lastNumbers: [...lastNumbers.filter(({ numero }) => numero > 0), ...noted, ...lastNumbers],
+    periodo,
+  };
   const { sinTerminar = [], ...outside } = await readOutOfPeriod(store, (found) =>
     missingVouchersLookups({ ...input, ...found }, today),
   );
   const unfinished = new Set(sinTerminar.map(seriesKey));
   const { faltantes } = checkPeriodNumbering({ ...input, ...outside }, today);
 
+  const isSaved = (series: VoucherSeries) =>
+    [...saved.records, ...saved.boundaries].some((one) => seriesKey(one) === seriesKey(series));
+  /** Hasta cuál falta en una de la web, si no se sabe: el que ya estaba anotado. Sin uno mayor, no falta ninguno. */
+  const upToNoted = (missing: MissingVouchers): MissingVouchers[] => {
+    const hasta = noted.find((last) => seriesKey(last) === seriesKey(missing))?.numero ?? 0;
+
+    return hasta >= missing.desde ? [{ ...missing, hasta }] : [];
+  };
+
   return [
     ...faltantes
-      .filter((missing) => !unfinished.has(seriesKey(missing)) && !(missing.hasta === null && isFromWeb(missing)))
+      .filter((missing) => !unfinished.has(seriesKey(missing)))
+      .flatMap((missing) => (missing.hasta === null && isFromWeb(missing) ? upToNoted(missing) : [missing]))
       .map((missing): SummaryGap => {
         const { desde, hasta, puntoVenta, tipo } = missing;
 
         return {
-          ...(isFromWeb(missing) ? fromFile(missing) : fromArca(missing, lastOf(missing))),
+          ...(isFromWeb(missing) ? fromFile(missing, isSaved(missing)) : fromArca(missing, lastOf(missing))),
           desde,
           ...(hasta === null ? {} : { hasta }),
           motivo: 'numeracion',
@@ -218,11 +243,11 @@ export async function numberingGaps(
 
 type GapFix = Pick<SummaryGap, 'comando' | 'detalle'>;
 
-/** Por web service no se puede: con el archivo de Mis Comprobantes. */
-function fromFile({ haciaAtras, hasta }: MissingVouchers): GapFix {
+/** Por web service no se puede: con el archivo de Mis Comprobantes. `isSaved`: si ya hay alguno de la serie. */
+function fromFile({ haciaAtras, hasta }: MissingVouchers, isSaved: boolean): GapFix {
   return {
     comando: IMPORT_COMMAND,
-    ...(haciaAtras === undefined
+    ...(haciaAtras === undefined || !isSaved
       ? {}
       : {
           detalle: `Bajá de Mis Comprobantes un archivo que empiece antes, con el ${hasta} incluido: el mismo no alcanza`,
@@ -241,10 +266,16 @@ function fromArca({ comando, desde, haciaAtras, hasta, puntoVenta, tipo }: Missi
 
   // El principio: con el pegado al período ya se sabe que los de más atrás son de antes.
   if (haciaAtras !== undefined && hasta !== last) {
-    return { comando: consultCommand(tipo, hasta, puntoVenta) };
-  }
+    const advice =
+      haciaAtras > 1
+        ? tooManyAdvice(desde, hasta)
+        : // Sin ninguno anterior guardado no se sabe cuántos faltan.
+          hasta > MAX_RECENT_VOUCHERS
+          ? { detalle: `Si faltan más de antes, ${IMPORT_ADVICE}` }
+          : {};
 
-  const isTooMany = hasta - desde + 1 > MAX_RECENT_VOUCHERS;
+    return { comando: consultCommand(tipo, hasta, puntoVenta), ...advice };
+  }
 
   return {
     comando: !comando.includes('<número>')
@@ -252,6 +283,11 @@ function fromArca({ comando, desde, haciaAtras, hasta, puntoVenta, tipo }: Missi
       : hasta === last
         ? `${recentCommand({ puntoVenta, tipo })} --cantidad ${MAX_RECENT_VOUCHERS}`
         : consultCommand(tipo, desde, puntoVenta),
-    ...(isTooMany ? { detalle: 'Son muchos: conviene importar el archivo de Mis Comprobantes' } : {}),
+    ...tooManyAdvice(desde, hasta),
   };
 }
+
+const IMPORT_ADVICE = 'conviene importar el archivo de Mis Comprobantes';
+
+const tooManyAdvice = (desde: number, hasta: number): Pick<SummaryGap, 'detalle'> =>
+  hasta - desde + 1 > MAX_RECENT_VOUCHERS ? { detalle: `Son muchos: ${IMPORT_ADVICE}` } : {};

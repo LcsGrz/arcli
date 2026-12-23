@@ -105,8 +105,8 @@ Suma lo que facturaste en los 12 meses que ARCA mira en la próxima recategoriza
 **Cuándo da el tope.** Tienen que cumplirse las tres:
 
 1. No falta ningún número desde antes del período hasta el último que ARCA informa en ese momento, en cada punto de venta de web service, también los de exportación, y en todo lo guardado.
-2. Todas las consultas a ARCA contestaron. Dos cosas no frenan: que rechace un punto de venta que no lista, porque es de la web (el final lo cubre lo que confirmás), y que el certificado no esté autorizado para la exportación si no hay ninguna E guardada.
-3. Confirmaste que está guardado todo lo que no emitiste con ARCLI en esta computadora: en la web de ARCA, con otro programa, en otra computadora o con un controlador fiscal. ARCLI no lo ve, así que te lo pregunta cada vez (Esc es no contestar: queda sin confirmar). Los que la [importación](#importar-lo-que-facturaste-en-la-web-de-arca) dejó afuera, por ejemplo en moneda extranjera, no cuentan como guardados. En un script lo afirmás con `--todo-importado`.
+2. Todas las consultas a ARCA contestaron. Dos cosas no frenan: que rechace un punto de venta de A, B o C que no lista, porque es de la web, y que el certificado no esté autorizado para la exportación si no hay ninguna E emitida con ARCLI. En los dos casos los números salteados cuentan igual, y que no falte ninguno al final lo cubre lo que confirmás.
+3. Confirmaste que está guardado todo lo que no emitiste con ARCLI en esta computadora: en la web de ARCA, con otro programa, en otra computadora o con un controlador fiscal. ARCLI no lo ve, así que te lo pregunta cada vez (Esc es no contestar: queda sin confirmar). Los que la [importación](#importar-lo-que-facturaste-en-la-web-de-arca) dejó afuera, por ejemplo en moneda extranjera, no cuentan como guardados, y los tiques de un controlador fiscal no se pueden importar: si te falta alguno, no confirmes. En un script lo afirmás con `--todo-importado`.
 
 Si algo no se cumple, el total sale como parcial, sin tope ni porcentaje ni resto, con la lista de lo que falta y el comando que lo trae. En testing nunca se puede comprobar.
 

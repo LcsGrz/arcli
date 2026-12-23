@@ -390,6 +390,69 @@ describe('lo hecho en la web de ARCA, importado', () => {
   });
 });
 
+describe('en una serie de la web, el último que ya estaba anotado', () => {
+  const importedAt2 = (numero: number, fecha: string, tipo = 11) =>
+    (tipo === 11 ? voucherC : voucherE)(numero, fecha, { fuente: 'importado', puntoVenta: 2 });
+  const noted = (numero: number, tipo = 11) => ({
+    consultadoEl: '2026-06-01T12:00:00.000Z',
+    numero,
+    puntoVenta: 2,
+    tipo,
+  });
+  const rejectingAt2 = (): BilledSummaryInput['arca'] => ({
+    ...arcaWith([]),
+    lastNumber: async ({ puntoVenta }) => {
+      if (puntoVenta === 2) {
+        throw arcaError(11002);
+      }
+
+      return 0;
+    },
+  });
+
+  describe.each([
+    ['ARCA contesta 0', () => arcaWith([])],
+    ['ARCA contesta 11002', rejectingAt2],
+  ])('%s', (_name, arca) => {
+    it.each([
+      [11, false],
+      [11, true],
+      [19, false],
+      [19, true],
+    ])('si supera lo guardado, falta (tipo %i, anterior: %s)', async (tipo, anterior) => {
+      const saved = [importedAt2(4, '2025-05-01', tipo), importedAt2(5, '2026-02-01', tipo)];
+      const summary = await summaryOf(saved, { anterior, arca: arca(), lastNumbers: [noted(7, tipo)] });
+
+      expectNoLimit(summary, ['numeracion']);
+      expect(summary.faltantes).toMatchObject([
+        { comando: 'arcli comprobantes importar emitidos.csv', desde: 6, hasta: 7, puntoVenta: 2, tipo },
+      ]);
+    });
+
+    it.each([
+      [11, false],
+      [11, true],
+      [19, false],
+      [19, true],
+    ])('sin ninguno guardado, faltan todos (tipo %i, anterior: %s)', async (tipo, anterior) => {
+      const summary = await summaryOf([], { anterior, arca: arca(), lastNumbers: [noted(7, tipo)] });
+
+      expectNoLimit(summary, ['numeracion']);
+      expect(summary.faltantes[0]).toMatchObject({ desde: 1, puntoVenta: 2, tipo });
+    });
+
+    it.each([4, 5])('si es el %i, que no supera lo guardado, no cambia nada', async (numero) => {
+      const saved = [importedAt2(4, '2025-05-01'), importedAt2(5, '2026-02-01')];
+
+      for (const anterior of [false, true]) {
+        const summary = await summaryOf(saved, { anterior, arca: arca(), lastNumbers: [noted(numero)] });
+
+        expect(summary).toMatchObject({ completo: true, faltantes: [] });
+      }
+    });
+  });
+});
+
 describe('la exportación se le pregunta a WSFEX, haya o no guardadas', () => {
   const onlyC = [voucherC(1, '2026-02-01')];
   const unauthorized = new AppError('No está autorizado.', { code: 'WSFEX_SERVICE_NOT_AUTHORIZED' });
@@ -421,6 +484,55 @@ describe('la exportación se le pregunta a WSFEX, haya o no guardadas', () => {
     expectNoLimit(await summaryOf(COMPLETE, { arca: failing(unauthorized, COMPLETE) }), ['consulta-fallida']);
   });
 
+  describe('con el certificado sin autorizar y todas las E importadas, como las de la web', () => {
+    const imported = [voucherE(4, '2025-05-01'), voucherE(5, '2026-03-01'), voucherE(6, '2026-04-01')].map(
+      (record) => ({
+        ...record,
+        fuente: 'importado',
+      }),
+    );
+    const at = (records: readonly StoredVoucherRecord[], changes: Partial<BilledSummaryInput> = {}) => {
+      const asked: number[] = [];
+      const arca = failing(unauthorized, records);
+
+      return summaryOf(records, {
+        arca: {
+          ...arca,
+          lastNumber: async (series) => {
+            asked.push(series.tipo);
+
+            return arca.lastNumber(series);
+          },
+        },
+        ...changes,
+      }).then((summary) => ({ asked, summary }));
+    };
+
+    it.each([false, true])(
+      'el final lo cubre la confirmación, sin preguntarle a WSFEX (anterior: %s)',
+      async (anterior) => {
+        const { asked, summary } = await at(imported, { anterior });
+
+        expect(summary).toMatchObject({ completo: true, faltantes: [] });
+        expect(asked).not.toContain(19);
+        expectNoLimit((await at(imported, { anterior, confirmation: 'sin-preguntar' })).summary, ['sin-confirmar']);
+      },
+    );
+
+    it('un hueco sigue contando y se trae importando', async () => {
+      const { summary } = await at(imported.filter(({ numero }) => numero !== 5));
+
+      expectNoLimit(summary, ['numeracion']);
+      expect(summary.faltantes[0]).toMatchObject({ comando: 'arcli comprobantes importar emitidos.csv', desde: 5 });
+    });
+
+    it('con una sola emitida con ARCLI, aunque sea en otro punto de venta, incompleto', async () => {
+      const { summary } = await at([...imported, voucherE(1, '2026-05-01', { puntoVenta: 9 })]);
+
+      expectNoLimit(summary, ['consulta-fallida']);
+    });
+  });
+
   it.each([
     ['un error de ARCA', new AppError('ARCA devolvió un error.', { code: 'ARCA_EXPORT_ERROR' })],
     ['el mismo texto con otro código', new AppError('No está autorizado.', { code: 'ARCA_EXPORT_ERROR' })],
@@ -440,6 +552,31 @@ describe('el comando que trae lo que falta', () => {
 
     expect(summary.faltantes).toMatchObject([{ comando: 'arcli consultar fc 9 --pv 3', desde: 5, hasta: 9 }]);
     expect((await summaryOf([...records, voucherC(9, '2025-12-01')])).completo).toBe(true);
+  });
+
+  it.each([
+    [
+      'muchos después del anterior guardado',
+      [voucherC(200, '2025-05-01'), voucherC(300, '2026-02-01')],
+      299,
+      'Son muchos',
+    ],
+    ['sin ninguno anterior', [voucherC(500, '2026-02-01')], 499, 'Si faltan más de antes'],
+  ])('el principio, %s: también aconseja importar', async (_name, records, hasta, advice) => {
+    const [gap] = (await summaryOf(records)).faltantes;
+
+    expect(gap).toMatchObject({ comando: `arcli consultar fc ${hasta} --pv 3`, hasta });
+    expect(gap?.detalle).toContain(advice);
+    expect(gap?.detalle).toContain('Mis Comprobantes');
+  });
+
+  it.each([
+    [51, undefined],
+    [52, expect.stringContaining('Si faltan más de antes')],
+  ])('el principio en la %i, sin ninguno anterior: el consejo es %s', async (numero, detalle) => {
+    const [gap] = (await summaryOf([voucherC(numero, '2026-02-01')])).faltantes;
+
+    expect(gap?.detalle).toEqual(detalle);
   });
 
   it.each([
