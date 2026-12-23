@@ -19,7 +19,7 @@ import { missingNonWebServiceInvoiceNotice, pickExportVoucher, pickInvoice, pick
 import { finishPageSaves } from '../page-saves';
 import type { InteractiveSession } from '../session';
 
-import { localData } from './local-first.fixture';
+import { localData, storedInvoice } from './local-first.fixture';
 import { createScript, onlyChoices } from './script';
 
 let script = createScript([]);
@@ -74,6 +74,7 @@ const getSalesPoints = vi.fn(async (): Promise<SalesPoint[]> => [{ blocked: fals
 
 const invoice = (number: number): IssuedVoucher => ({
   cae: '86400940834693',
+  emissionType: 'CAE',
   concept: 2,
   date: '20261001',
   documentNumber: 0,
@@ -772,6 +773,45 @@ describe('pickNoteInvoice', () => {
     ]);
 
     expect(await pickNoteInvoice(createSession([invoice(1)]), options)).toBe(BACK);
+  });
+
+  describe('una importada que ARCA no da', () => {
+    const imported = (puntoVenta: number) => {
+      localData.store = () =>
+        memoryVoucherRecordStore([
+          { ...storedInvoice(invoice(15), { puntoVenta, tipo: 11 }), detalleCompleto: false, fuente: 'importado' },
+        ]);
+      onTestFinished(() => {
+        localData.store = undefined;
+      });
+    };
+    const shown = () => stripAnsi(output).replace(/[│┃╏\s]+/g, ' ');
+
+    it('en un PV de web service dice que está guardada y vuelve a la lista', async () => {
+      imported(3);
+      script = createScript([...searchByHand('3'), [/Cuál/, BACK]]);
+
+      expect(await pickNoteInvoice(createSession([invoice(1)]), options)).toBe(BACK);
+      expect(shown()).toContain(
+        'La factura C N° 00003-00000015 está guardada en esta computadora, pero ARCA no da su detalle.',
+      );
+      expect(shown()).not.toContain('No existe');
+    });
+
+    it('en un PV de otro sistema lo dice y sigue preguntando sus datos', async () => {
+      imported(50);
+      script = createScript(searchByHand('50'));
+
+      expect(await pickNoteInvoice(createSession([invoice(1)]), options)).toEqual({
+        number: 15,
+        origin: 'other',
+        otherSystem: true,
+        pointOfSale: 50,
+      });
+      expect(shown()).toContain(
+        'La factura C N° 00050-00000015 está guardada en esta computadora, pero ARCA no da su detalle y el punto de venta 50 no es de web service. Si es de Comprobantes en línea',
+      );
+    });
   });
 
   const searchByHand = (pointOfSale: string) =>

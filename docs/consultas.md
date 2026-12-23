@@ -59,7 +59,7 @@ Antes de guardar muestra cuántos son nuevos, cuántos se completan, cuáles ya 
 
 **Es solo para tus comprobantes.** El archivo no dice de quién es. Si alguno ya está guardado, alcanza; si no, ARCLI consulta uno en ARCA con tu certificado. Si es de otro CUIT, no importa nada. Si no lo puede comprobar, te avisa antes de preguntar.
 
-**El archivo no trae todo.** En `arcli comprobantes` los importados se listan y suman, pero para el PDF o el Libro IVA de uno hace falta el detalle, que `arcli consultar` le pide a ARCA. ARCA puede no tenerlo, y sin él el Libro IVA puede no armarse: si importás A o B, te avisa antes de confirmar. Los que están en moneda extranjera no se importan, porque el archivo trae los importes en pesos: te da el comando para pedirlos a ARCA.
+**El archivo no trae todo.** En `arcli comprobantes` los importados se listan y suman, pero para el PDF o el Libro IVA de uno hace falta el detalle, que `arcli consultar` le pide a ARCA. ARCA puede no tenerlo (`consultar` te dice que está guardado y que ARCA no da su detalle), y sin él el Libro IVA puede no armarse: si importás A o B, te avisa antes de confirmar. Los que están en moneda extranjera no se importan, porque el archivo trae los importes en pesos: si no los tenés guardados, te da el comando para pedirlos a ARCA.
 
 Detalle: [referencia](cli-reference.md#importar-comprobantes-de-arca) y [JSON](input-output.md#importar-comprobantes-de-arca-comprobantes-importar).
 

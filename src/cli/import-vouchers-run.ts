@@ -6,6 +6,7 @@ import { checkFileOwner, type FileOwner, type OwnerArca } from '../modules/vouch
 import {
   caesOf,
   importableRows,
+  importCandidates,
   type ImportReport,
   importReport,
   recordsOf,
@@ -70,6 +71,7 @@ export async function planImport(
 ) {
   const { config, environment } = runtime;
   const records = recordsOf(importableRows(rows));
+  const candidates = importCandidates(rows);
   const repeated = repeatedIn(rows);
   const store = openLocalVoucherRecords({ config, cuit, environment }, { onWaiting: ports.onWaiting });
   const usingStore = <T>(step: 'guardar' | 'leer', run: () => Promise<T>): Promise<T> =>
@@ -80,7 +82,7 @@ export async function planImport(
         throw toLocalDataAppError(error, 'read', { base: 'comprobantes', environment });
       }
     });
-  const planned = importReport(rows, await usingStore('leer', () => store.previewImport(records, repeated)));
+  const planned = importReport(rows, await usingStore('leer', () => store.previewImport(candidates, repeated)));
   const hasChanges = planned.nuevos + planned.completados > 0;
   // Con alguno ya guardado de este CUIT alcanza; si no, lo dice ARCA. Sin nada para guardar no hace falta saberlo.
   const known = !hasChanges || (await usingStore('leer', () => store.hasAnyCae(caesOf(rows))));
@@ -110,7 +112,7 @@ export async function planImport(
     planned,
     preview: view(planned, hasChanges ? 'vista' : 'sin-cambios'),
     save: async () => {
-      const { outcomes, ...effects } = await usingStore('guardar', () => store.importAll(records, repeated)).catch(
+      const { outcomes, ...effects } = await usingStore('guardar', () => store.importAll(candidates, repeated)).catch(
         (error: unknown) => {
           throw nothingSaved(error);
         },

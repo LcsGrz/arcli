@@ -4,7 +4,13 @@ import type { Clock } from '../../lib/time/clock';
 import { DEFAULT_BUSY_TIMEOUT_MS, RESPONSIVE_BUSY_TIMEOUT_MS } from '../../lib/time/times';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { resolveLocalDataFiles } from '../../modules/local-data/local-data-files';
-import { type ImportOutcome, planImport, type SavedVouchers } from '../../modules/vouchers/voucher-import.plan';
+import {
+  type ImportCandidate,
+  type ImportOutcome,
+  isImportRecord,
+  planImport,
+  type SavedVouchers,
+} from '../../modules/vouchers/voucher-import.plan';
 import type {
   LocalDataRecovery,
   SaveOutcome,
@@ -180,13 +186,17 @@ const NOTHING_SAVED: SavedVouchers = { byCae: () => undefined, currentCae: () =>
 /** Los de un archivo, adentro de un `BEGIN IMMEDIATE`: primero se decide qué va con cada uno y después se escribe. */
 function importInTransaction(
   connection: SqliteConnection,
-  records: readonly VoucherRecord[],
+  candidates: readonly ImportCandidate[],
   repeated: ReadonlySet<string>,
   context: SaveContext,
 ): readonly ImportOutcome[] {
-  const outcomes = planImport(records, repeated, savedVouchers(connection));
+  const outcomes = planImport(candidates, repeated, savedVouchers(connection));
 
-  records.forEach((record, index) => {
+  candidates.forEach((record, index) => {
+    if (!isImportRecord(record)) {
+      return;
+    }
+
     const { kind } = outcomes[index] ?? {};
     const stored = kind === 'completado' ? findByCae(connection, record.cae) : undefined;
 
@@ -591,20 +601,20 @@ export function openSqliteVoucherRecordStore(
       return result.map((outcome) => ({ ...outcome, ...effects }));
     },
 
-    async previewImport(records, repeated) {
-      records.forEach(validateRecord);
+    async previewImport(candidates, repeated) {
+      candidates.filter(isImportRecord).forEach(validateRecord);
 
       return (
-        (await read((connection) => planImport(records, repeated, savedVouchers(connection)))) ??
-        planImport(records, repeated, NOTHING_SAVED)
+        (await read((connection) => planImport(candidates, repeated, savedVouchers(connection)))) ??
+        planImport(candidates, repeated, NOTHING_SAVED)
       );
     },
 
-    async importAll(records, repeated) {
-      records.forEach(validateRecord);
+    async importAll(candidates, repeated) {
+      candidates.filter(isImportRecord).forEach(validateRecord);
 
       const { effects, result } = await write((connection, saveContext) =>
-        importInTransaction(connection, records, repeated, saveContext),
+        importInTransaction(connection, candidates, repeated, saveContext),
       );
 
       return { ...effects, outcomes: result };

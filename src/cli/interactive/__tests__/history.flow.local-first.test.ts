@@ -281,6 +281,29 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
     expect(terminal.text()).toContain('No existe la factura C N° 00003-00000009.');
   });
 
+  it.each(['produccion', 'testing'] as const)(
+    'a mano, uno guardado sin el detalle que ARCA no da: lo dice y dónde se ve (%s)',
+    async (environment) => {
+      localData.store = () =>
+        memoryVoucherRecordStore([{ ...storedInvoice(issuedInvoice(9)), detalleCompleto: false, fuente: 'importado' }]);
+      script = createScript([
+        [/Qué comprobantes querés consultar/, 'Factura C'],
+        [/Qué factura C querés ver/, 'Ingresar el número a mano'],
+        [/Punto de venta/, '3'],
+        [/^Número/, '9'],
+        [/Qué factura C querés ver/, BACK],
+      ]);
+
+      await runHistoryFlow(createLocalFirstSession(environment, arcaHistory(INVOICES)));
+
+      expect(terminal.text()).toContain(
+        'La factura C N° 00003-00000009 está guardada en esta computadora, pero ARCA no da su detalle.',
+      );
+      expect(terminal.text()).toContain('"Comprobantes de un período"');
+      expect(terminal.text()).not.toContain('No existe');
+    },
+  );
+
   // Revisión de LIBRO-1 PR 3b (hallazgo 3): lo que pasó con la base se avisa también si no existe.
   it('a mano, con la base dañada y uno que no existe: el panel "Datos locales" y que no existe', async () => {
     localData.store = () =>
@@ -301,6 +324,26 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
 });
 
 describe('Mis comprobantes E en producción (LIBRO-1 PR 3b)', () => {
+  it('a mano, una guardada sin el detalle que ARCA no da: lo dice', async () => {
+    localData.store = () =>
+      memoryVoucherRecordStore([
+        { ...storedExportVoucher({ ...EXPORT_INVOICE, number: 9 }), detalleCompleto: false, fuente: 'importado' },
+      ]);
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura de exportación E'],
+      [/Qué factura de exportación E querés ver/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '4'],
+      [/^Número/, '9'],
+      [/Qué factura de exportación E querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('produccion', arcaHistory([]), { pointOfSale: 4 }));
+
+    expect(terminal.text()).toContain(
+      'La factura de exportación E N° 00004-00000009 está guardada en esta computadora, pero ARCA no da su detalle.',
+    );
+  });
+
   it('pide a ARCA solo la que no está guardada, la guarda y muestra la leyenda', async () => {
     const store = memoryVoucherRecordStore([storedExportVoucher(EXPORT_INVOICE)]);
 

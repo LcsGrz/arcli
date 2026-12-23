@@ -10,12 +10,28 @@ import type { VoucherNumber, VoucherRecord } from './voucher-record-store';
  * - `completado`: estaba con ese CAE y le faltaba algo que el archivo trae.
  * - `igual`: estaba, o ya vino más arriba en el archivo. `differs`: el archivo dice otro total u otra fecha, así que nada
  *   de esa fila se usa y queda como estaba.
- * - `no-importable`: el número tiene otro CAE, el CAE guardado es de otro número o el archivo lo trae en varios.
+ * - `no-importable`: el número tiene otro CAE, el CAE guardado es de otro número, el archivo lo trae en varios o está en
+ *   moneda extranjera y no estaba.
  */
 export type ImportOutcome =
   | { readonly differs: boolean; readonly kind: 'igual' }
   | { readonly kind: 'completado' | 'nuevo' }
-  | { readonly kind: 'no-importable'; readonly motivo: 'cae-en-otro-numero' | 'codigo-repetido' | 'otro-cae' };
+  | {
+      readonly kind: 'no-importable';
+      readonly motivo: 'cae-en-otro-numero' | 'codigo-repetido' | 'moneda-extranjera' | 'otro-cae';
+    };
+
+/**
+ * Uno en moneda extranjera: sin importes, porque el archivo los trae en pesos. No se escribe nada de él; solo se mira si
+ * ya está guardado.
+ */
+export type ForeignVoucher = Pick<VoucherRecord, 'cae' | 'fecha'> & VoucherNumber;
+
+/** Lo que se compara con lo guardado. */
+export type ImportCandidate = ForeignVoucher | VoucherRecord;
+
+/** Si se puede guardar: los de moneda extranjera, no. */
+export const isImportRecord = (candidate: ImportCandidate): candidate is VoucherRecord => 'totalCentavos' in candidate;
 
 /** Lo guardado con un CAE. */
 interface SavedVoucher extends Pick<VoucherRecord, 'fecha' | 'totalCentavos'>, VoucherNumber {
@@ -56,14 +72,14 @@ export function repeatedCodes(
  * los de `repeatedCodes`.
  */
 export function planImport(
-  records: readonly VoucherRecord[],
+  candidates: readonly ImportCandidate[],
   repeated: ReadonlySet<string>,
   saved: SavedVouchers,
 ): readonly ImportOutcome[] {
   const caes = new Set<string>();
   const numbers = new Set<string>();
 
-  return records.map((record): ImportOutcome => {
+  return candidates.map((record): ImportOutcome => {
     const { cae } = record;
     const key = numberKey(record);
     const existing = saved.byCae(cae);
@@ -78,6 +94,10 @@ export function planImport(
         return { kind: 'no-importable', motivo: 'otro-cae' };
       }
 
+      if (!isImportRecord(record)) {
+        return { differs: false, kind: 'igual' };
+      }
+
       if (existing.fecha !== record.fecha || existing.totalCentavos !== record.totalCentavos) {
         return { differs: true, kind: 'igual' };
       }
@@ -86,6 +106,10 @@ export function planImport(
 
       // Lo que falta ya lo completó la primera.
       return !seen && existing.lacks(record) ? { kind: 'completado' } : { differs: false, kind: 'igual' };
+    }
+
+    if (!isImportRecord(record)) {
+      return { kind: 'no-importable', motivo: 'moneda-extranjera' };
     }
 
     if (repeated.has(cae)) {

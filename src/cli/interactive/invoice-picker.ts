@@ -3,7 +3,12 @@ import { Separator } from '@inquirer/core';
 import { asQuery } from '../../lib/errors/query-error';
 import { classifyAssociatedPointOfSale, describeQueryFailure } from '../../modules/billing/billing.associated-lookup';
 import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
-import { formatVoucherSubject, formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import {
+  formatSavedVoucher,
+  formatVoucherSubject,
+  formatVoucherWithArticle,
+  type NamedVoucher,
+} from '../../modules/billing/voucher-names';
 import { type ArcliEnvironment, resolveRowsPerList } from '../../modules/config/config.schemas';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { formatExportVoucherPickerRows } from '../../modules/export/export.history.presenter';
@@ -103,11 +108,12 @@ interface VoucherSource<T extends { readonly number: number; readonly unreadable
   /**
    * Si el comprobante ingresado a mano no existe y hay algo mas que decir que "No existe", o igual sirve. Con
    * `queryError`, ARCA contesto con un error o existe y no se pudo leer (`exists`): sin respuesta, se muestra ese error.
+   * `saved`: está guardado en esta computadora, sin el detalle.
    */
   describeMissing?(
     pointOfSale: number,
     number: number,
-    queryError?: VoucherQueryError,
+    reason?: { readonly queryError?: VoucherQueryError; readonly saved?: boolean },
   ): Promise<MissingVoucher<M> | undefined>;
 }
 
@@ -289,22 +295,26 @@ async function askVoucherByNumber<T extends { readonly number: number; readonly 
           );
           const found = 'missing' in looked ? undefined : looked;
           const invoice = found && source.voucherOf(found);
+          const saved = 'missing' in looked && looked.saved !== undefined;
 
           return {
             found: found && invoice ? { invoice, local: found.local, origin: found.origin } : undefined,
             // Lo que pasó con la base se avisa también si no existe (por ejemplo, dañada: se consultó a ARCA).
             local: looked.local,
-            missing: found ? undefined : await source.describeMissing?.(pointOfSale, number),
+            missing: found ? undefined : await source.describeMissing?.(pointOfSale, number, { saved }),
+            saved,
           };
         } catch (error) {
           const missing =
-            error instanceof VoucherQueryError ? await source.describeMissing?.(pointOfSale, number, error) : undefined;
+            error instanceof VoucherQueryError
+              ? await source.describeMissing?.(pointOfSale, number, { queryError: error })
+              : undefined;
 
           if (!missing) {
             throw error;
           }
 
-          return { found: undefined, local: undefined, missing };
+          return { found: undefined, local: undefined, missing, saved: false };
         }
       },
       { pending: true },
@@ -315,7 +325,7 @@ async function askVoucherByNumber<T extends { readonly number: number; readonly 
     return BACK;
   }
 
-  const { found, local, missing } = search;
+  const { found, local, missing, saved } = search;
   const scope = { environment, pointOfSale, shortcut: voucherKind.shortcut };
 
   if (!found) {
@@ -324,7 +334,9 @@ async function askVoucherByNumber<T extends { readonly number: number; readonly 
     writeTerminalOutput(
       noticePanel(
         missing?.notice ??
-          `No existe ${formatVoucherWithArticle(voucherKind)} N° ${formatVoucherNumber(pointOfSale, number)}.`,
+          (saved
+            ? `${savedWithoutDetail(voucherKind, pointOfSale, number)}. Lo guardado se ve en "Comprobantes de un período", en Consultas.`
+            : `No existe ${formatVoucherWithArticle(voucherKind)} N° ${formatVoucherNumber(pointOfSale, number)}.`),
         'warning',
       ),
     );
@@ -337,6 +349,10 @@ async function askVoucherByNumber<T extends { readonly number: number; readonly 
   return { invoice: found.invoice, origin: found.origin, pointOfSale };
 }
 
+/** Uno que ARCA dice que no existe y está guardado sin el detalle, por ejemplo importado. */
+const savedWithoutDetail = (voucherKind: NamedVoucher, pointOfSale: number, number: number): string =>
+  `${formatSavedVoucher(voucherKind, formatVoucherNumber(pointOfSale, number))}, pero ARCA no da su detalle`;
+
 /**
  * Una factura que ARCA no tiene (o que no se pudo consultar: `queryReason`), en un punto de venta que no es de web service: el asistente no puede copiar sus
  * datos, asi que los pregunta (ver `noteSteps`).
@@ -348,7 +364,7 @@ export function missingNonWebServiceInvoiceNotice(
   pointOfSale: number,
   number: number,
   origin: OtherSystemInvoice['origin'],
-  queryReason?: string,
+  { queryReason, saved = false }: { readonly queryReason?: string; readonly saved?: boolean } = {},
 ): string {
   const where =
     origin === 'other'
@@ -356,7 +372,12 @@ export function missingNonWebServiceInvoiceNotice(
       : `no se pudo consultar si el punto de venta ${pointOfSale} es de web service`;
 
   const label = `${formatVoucherWithArticle(voucherKind)} N° ${formatVoucherNumber(pointOfSale, number)}`;
-  const what = queryReason === undefined ? `ARCA no tiene ${label}` : describeQueryFailure(label, queryReason);
+  const what =
+    queryReason !== undefined
+      ? describeQueryFailure(label, queryReason)
+      : saved
+        ? savedWithoutDetail(voucherKind, pointOfSale, number)
+        : `ARCA no tiene ${label}`;
 
   return `${what} y ${where}. Si es de Comprobantes en línea o de un controlador fiscal, seguí: como no se pueden copiar sus datos, te los pregunto. Si no, volvé y revisá el número.`;
 }
@@ -383,7 +404,7 @@ export async function pickNoteInvoice(
   return pickVoucher(session, options, {
     ...invoiceSource(session, voucherKind),
     validate: validateAssociatedVoucher,
-    describeMissing: async (pointOfSale: number, number: number, queryError?: VoucherQueryError) => {
+    describeMissing: async (pointOfSale, number, { queryError, saved } = {}) => {
       if (queryError?.exists) {
         return {
           notice: `${formatVoucherSubject(voucherKind)} ${formatVoucherNumber(pointOfSale, number)} existe en ARCA, pero ARCLI no pudo leer sus datos para copiarlos. Elegí otro comprobante o emití la nota con un comando.`,
@@ -410,7 +431,7 @@ export async function pickNoteInvoice(
               pointOfSale,
               ...(queryReason === undefined ? {} : { queryReason }),
             },
-            notice: missingNonWebServiceInvoiceNotice(voucherKind, pointOfSale, number, origin, queryReason),
+            notice: missingNonWebServiceInvoiceNotice(voucherKind, pointOfSale, number, origin, { queryReason, saved }),
           };
     },
   });

@@ -227,6 +227,41 @@ describe('lookupVoucher', () => {
       lookupVoucher(FC, request, { arcaOnly: false, ...arca(wsfe(() => undefined).source), records: store() }),
     ).rejects.toMatchObject({ code: 'VOUCHER_NOT_FOUND' });
   });
+
+  describe('ARCA dice que no existe uno que está guardado', () => {
+    const missing = (options: Partial<Parameters<typeof lookupVoucher>[2]>, voucher = FC) =>
+      lookupVoucher(voucher, request, { arcaOnly: false, ...arca(wsfe(() => undefined).source), ...options });
+
+    it.each([
+      ['sin el detalle completo', { records: store([stored(2, false)]) }],
+      ['sin el detalle completo, con arcaOnly', { arcaOnly: true, records: store([stored(2, false)]) }],
+      ['entero, pero le falta algo a quien llama', { lacks: () => true, records: store([stored(2)]) }],
+    ])('%s: lo dice, con el mismo código', async (_name, options) => {
+      await expect(missing(options)).rejects.toMatchObject({
+        code: 'VOUCHER_NOT_FOUND',
+        message:
+          'La factura C N° 00003-00000002 está guardada en esta computadora, pero ARCA (producción) no da su detalle.',
+      });
+    });
+
+    it('un recibo va en masculino', async () => {
+      const records = store([{ ...stored(2, false), tipo: 15 }]);
+
+      await expect(missing({ records }, resolveQueryableVoucher('rc'))).rejects.toThrow(
+        'El recibo C N° 00003-00000002 está guardado en esta computadora',
+      );
+    });
+
+    it('con arcaOnly, uno entero sigue sin existir: `consultar` sin `--arca` lo muestra', async () => {
+      await expect(missing({ arcaOnly: true, records: store([stored(2)]) })).rejects.toThrow(/^No existe la factura C/);
+    });
+
+    it('si con arcaOnly no se puede leer la base, no existe', async () => {
+      const records = store([], { findByNumber: fault('locked') });
+
+      await expect(missing({ arcaOnly: true, records })).rejects.toThrow(/^No existe la factura C/);
+    });
+  });
 });
 
 describe('lookupVoucherList', () => {
@@ -560,6 +595,16 @@ describe('lookupVoucherIfExists (LIBRO-1 PR 3b)', () => {
     });
 
     expect(result).toEqual({ local: { readFailed: 'damaged' }, missing: true });
+  });
+
+  it('si no existe y está guardado sin el detalle, vuelve lo guardado', async () => {
+    const result = await lookupVoucherIfExists(FC, request, {
+      arcaOnly: false,
+      ...arca(wsfe(() => undefined).source),
+      records: store([stored(2, false)]),
+    });
+
+    expect(result).toEqual({ local: {}, missing: true, saved: stored(2, false) });
   });
 
   it('guardado: lo de la base, sin abrir ARCA', async () => {
