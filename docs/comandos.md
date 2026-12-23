@@ -90,7 +90,7 @@ Sirven en casi todos los comandos.
 | ------------------------------- | ---------------------------------------------------------------------------------- |
 | `--previsualizar` \| `--emitir` | Solo la vista previa, o emitir sin preguntar. Sin ninguno, vista previa y pregunta |
 | `--revisar`                     | Revisa el comprobante o el lote, sin emitir ni preguntar                           |
-| `--dejar-pendiente`             | Si ARCA no contesta antes de mandarlo, lo guarda para emitirlo después             |
+| `--dejar-pendiente`             | Al emitir, si ARCA no contesta, lo guarda para después; si contesta, se emite      |
 | `--testing` \| `--produccion`   | El entorno, si no es el de la config                                               |
 | `--json` \| `--bruto`           | Salida en JSON para scripts e IAs; `--bruto` suma la respuesta cruda de ARCA       |
 
