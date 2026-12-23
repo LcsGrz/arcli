@@ -267,9 +267,9 @@ export const OPTIONS = {
     text: 'Con un cliente de `arcli clientes`, `--cliente` completa nombre, domicilio, país, CUIT del país e ID impositivo, y sus valores habituales (descripción, moneda, tipo, idioma, incoterm y forma de pago) en lo que no escribas. `--cliente` con un nombre y `--domicilio-cliente` siguen andando con un aviso hasta la 3.0.',
   },
   pais: {
-    ej: '--pais-destino Brasil',
+    ej: '--pais-destino "Estados Unidos"',
     name: 'País de destino',
-    rows: [['', '--pais-destino <código|nombre>', 'Por código (203) o nombre (Brasil)']],
+    rows: [['', '--pais-destino <código|nombre>', 'Por código (212) o nombre ("Estados Unidos")']],
     text: 'El CUIT del país sale solo de la tabla de ARCA.',
   },
   actividad: {
@@ -379,7 +379,7 @@ export const OPTIONS = {
       ['--pdf', '--exportar-pdf', 'Genera el PDF'],
       ['', '--sin-pdf', 'No lo genera'],
     ],
-    text: 'Aunque la config diga otra cosa.',
+    text: 'Aunque la config diga otra cosa. El de uno ya emitido sale con `arcli pdf generar`.',
   },
   salida: {
     ej: '--json',
@@ -724,8 +724,12 @@ const slug = (title: string) =>
     .replace(/^-|-$/g, '')
     .replace(/^nota-de-/, 'nota-');
 
+const CUT_TIP =
+  'Si se corta al emitir, no lo cargues de nuevo sin mirar: [qué hacer](../consultas.md#si-se-cortó-al-emitir).';
+
 export const VOUCHER_PAGES: readonly VoucherPage[] = SPECS.map((spec) => ({
   ...spec,
+  tips: [...spec.tips, CUT_TIP],
   file: `${slug(spec.title)}.md`,
   icon: spec.icon ?? 'factura',
 }));

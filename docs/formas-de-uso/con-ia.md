@@ -30,6 +30,7 @@ Usá arcli para emitir una Factura C de $ 15.000 por servicios a consumidor fina
 
 - Primero arma la vista previa; emite solo cuando confirmás ese comprobante.
 - Siempre dice el entorno: testing o producción.
+- Si se corta internet al emitir, revisa en ARCA antes de volver a mandar nada ([qué pasa en cada caso](../mental-model.md#si-se-corta-internet-o-arca-no-contesta)).
 - En producción no emite sin tu confirmación: una factura emitida no se borra.
 
 Códigos de salida y lo que leen los asistentes, en la [guía completa](../automatizar-con-ia.md).

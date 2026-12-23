@@ -121,12 +121,13 @@ export const PAGES = [
     description:
       'Consultá en ARCA sin emitir nada: tus comprobantes, el estado de ARCA, sus tablas y los datos de un CUIT.',
     icon: 'lupa',
-    label: 'Consultas sin emitir',
+    label: 'Consultas',
     slug: 'mas/consultas',
     src: 'docs/consultas.md',
   },
   {
-    description: 'Una agenda de tus clientes en esta computadora, con arcli clientes: agregar, buscar, editar y eliminar.',
+    description:
+      'Una agenda de tus clientes en esta computadora, con arcli clientes: agregar, buscar, editar y eliminar.',
     icon: 'libro',
     label: 'Clientes',
     slug: 'mas/clientes',

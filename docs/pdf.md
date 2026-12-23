@@ -36,7 +36,7 @@ arcli config establecer pdf siempre
 ### Errores comunes
 
 - faltan datos del emisor: en una terminal ARCLI los [pide antes de emitir](#si-faltan-los-datos-del-emisor); sin nadie que responda, el comprobante se emite igual, sin PDF (`PDF_ISSUER_INCOMPLETE`)
-- pasar `--descripcion` sin `--emitir`: en la vista previa no hay PDF
+- pedir el PDF con `--previsualizar`: la vista previa no genera PDF, y ARCLI avisa que `--descripcion` y los demás datos del PDF no quedaron en ningún lado
 
 Detalle completo en [PDF de comprobantes](pdf.md).
 
@@ -56,14 +56,14 @@ El archivo queda en `~/arcli/comprobantes/testing/20123456786/factura-c_0003-000
 
 ## Con qué se dibuja
 
-Con [`@arcli/pdf`](../packages/pdf/README.md), que viene con ARCLI: no hay que instalar nada, no usa navegador y anda sin conexión. Se carga recién al generar un PDF, así que no demora los demás comandos.
+Con [`@arcli/pdf`](../packages/pdf/README.md), que viene con ARCLI: no hay que instalar nada y anda sin conexión. Se carga recién al generar un PDF, así que no demora los demás comandos.
 
 - **Letras:** dibuja latín (con todas las tildes, también las del polaco o el checo), griego, cirílico y hebreo. Lo que la fuente no tiene, como chino, japonés, árabe o emojis, sale como un recuadro. El PDF se genera igual, y un aviso dice qué caracteres fueron y en qué dato; con `--json` va también en `avisos`. El comprobante emitido y su QR no cambian.
 - **En la `E`, además:** ARCA cambia algunas letras que no guarda, y ese es otro aviso, del momento de emitir. El PDF recién emitido las lleva como las escribiste.
 
 ### Si tenías el plugin
 
-Hasta la 2.8, el PDF lo hacía un plugin que se instalaba aparte, de unos 160 MB, con un navegador de otros 200 MB si no tenías Chrome. ARCLI ya no lo usa, aunque siga instalado. `arcli pdf` y `arcli config revisar` dicen cuánto ocupa, y se borra con:
+Si en la computadora quedó el plugin de PDF de una versión anterior a la 2.9, no se usa. `arcli pdf` y `arcli config revisar` dicen cuánto ocupa, y se borra con:
 
 ```bash
 arcli pdf desinstalar
@@ -71,7 +71,7 @@ arcli pdf desinstalar
 
 Eso borra la carpeta `plugins/pdf/`, junto al archivo de configuración, con el navegador que haya descargado. No toca los PDF ni tu Chrome.
 
-Lo que se usaba con el plugin se sigue aceptando hasta la 3.0.0, para no romper scripts:
+Lo que se usaba con el plugin se acepta hasta la 3.0.0, para no romper scripts:
 
 - `arcli pdf instalar` no descarga nada: dice que ya no hace falta y sale con `0`.
 - La clave `pdfNavegador` no cambia nada, y al guardarla sale un aviso. Si ya la tenías, `arcli pdf` y `arcli config revisar` lo dicen. Para sacarla: `arcli config eliminar pdfNavegador`. La variable `PUPPETEER_EXECUTABLE_PATH` tampoco se usa.
@@ -292,7 +292,7 @@ En JSON, el resultado suma la clave `pdf` **solo si se intentó generar** el PDF
 }
 ```
 
-Códigos posibles: `PDF_ISSUER_INCOMPLETE` y `PDF_GENERATION_ERROR`. Los `PDF_PLUGIN_*` ya no salen; siguen en la lista hasta la 3.0.0. Ver [Troubleshooting](troubleshooting.md#pdf).
+Códigos posibles: `PDF_ISSUER_INCOMPLETE` y `PDF_GENERATION_ERROR`. Los códigos `PDF_PLUGIN_*` no salen; siguen en la lista de códigos hasta la 3.0.0. Ver [Troubleshooting](troubleshooting.md#pdf).
 
 ## Qué no hace (todavía)
 

@@ -52,6 +52,13 @@ for (const file of htmlFiles(dist)) {
     else descriptions.set(text, page);
   }
 
+  // Los de la misma página, salvo `#_top`, que lo agrega Starlight.
+  for (const [, anchor] of html.matchAll(/href="#([^"]+)"/g)) {
+    if (anchor !== '_top' && !idsOf(file).has(decodeURIComponent(anchor.replaceAll('&amp;', '&')))) {
+      broken.push(`${page}: #${decodeURIComponent(anchor)} (no existe el ancla)`);
+    }
+  }
+
   for (const [, raw] of html.matchAll(/(?:href|src)="(\/(?!\/)[^"]*)"/g)) {
     const href = raw.replaceAll('&amp;', '&');
     const [path, anchor] = href.split('#');

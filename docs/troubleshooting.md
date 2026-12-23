@@ -6,6 +6,8 @@ Errores frecuentes agrupados por categoría: síntoma, causa y solución.
 
 Si usás el asistente (`arcli` sin argumentos): Configuración → Revisar configuración te dice qué falta.
 
+Si un comprobante quedó pendiente o no sabés si salió, no lo cargues de nuevo: mirá [Quedó un comprobante pendiente](#quedó-un-comprobante-pendiente).
+
 ## Instalación
 
 ### `npm install -g arcli` falla con `EACCES` (macOS o Linux)
@@ -391,7 +393,7 @@ arcli fc ayuda
 - **Severidad:** frecuente
 - **Síntoma:** error ARCA con referencia a transacción activa.
 - **Causa:** ARCA informa una operación transitoria en curso.
-- **Solución:** esperar unos segundos y reintentar antes de modificar el comprobante; si apareció en una consulta, repetir la consulta y no la emisión. Al emitir, se lance o venga en la respuesta (502), sale como `EMISSION_UNCERTAIN`: no reintentes, verificá primero con `arcli consultar` (ver abajo).
+- **Solución:** esperar unos segundos y reintentar antes de modificar el comprobante; si apareció en una consulta, repetir la consulta y no la emisión. Al emitir, se lance o venga en la respuesta (502), sale como `EMISSION_UNCERTAIN`: no reintentes, seguí los pasos de [No se pudo confirmar la emisión](#no-se-pudo-confirmar-la-emisión-emission_uncertain).
 - **Documentación relacionada:** [Reglas de validación](validation-rules.md), [Limitaciones actuales](limitations.md)
 
 ### No se pudo confirmar la emisión (`EMISSION_UNCERTAIN`)
@@ -399,15 +401,39 @@ arcli fc ayuda
 - **Severidad:** crítico
 - **Síntoma:** "No se pudo confirmar la emisión: …" al emitir. Si dice "No se mandó nada: ya está emitida una venta igual…", es [otro caso](#ya-está-emitida-una-venta-igual).
 - **Causa:** falló la llamada que emite en ARCA (red, 120 segundos sin contestar, transacción activa) o de lo que contestó no se puede saber si se emitió: una respuesta ilegible o vacía, un resultado aprobado sin CAE, un rechazo con CAE, o un error interno (500, 501 o 502; en la `E`, también 1000) o sin código, sin CAE; el mensaje dice qué contestó. En la `E`, también si ARCA contestó con otro comprobante, porque otro programa ya había usado ese ID de solicitud. ARCA pudo haber autorizado el comprobante y perderse la respuesta. ARCLI ya consultó el número en ARCA y no pudo confirmar que sea el tuyo: el mensaje dice si lo ocupa otro comprobante o si hay que revisarlo; si no dice nada, ARCA no contestó o todavía no lo muestra. También sale si falla o no contesta a tiempo el login que va en la misma llamada que emite, cuando el ticket vence justo antes: no se distingue de la emisión. También sale si cortás dos veces con `Ctrl+C` mientras se espera a ARCA. Si el error es del login previo en WSAA (certificado no autorizado; uno vencido corta antes con `CERTIFICATE_EXPIRED`) o del pedido del último número, no sale este error sino el original: ahí no se emitió nada y alcanza con corregir y reintentar.
-- **Solución:** **no reintentes todavía**. Corré el `arcli consultar <tipo> <número> --pv <n> --<entorno>` que muestra la sugerencia, con el entorno incluido (sin él, se consulta el de la config). En A, B y C, si figura, compará su receptor y su total con los que mandaste, porque otro programa pudo usar ese número a la vez: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que no existe en ARCA (`No existe la factura C N° …`, `VOUCHER_NOT_FOUND`), reintentá. Con cualquier otro error, por ejemplo sin red, todavía no se sabe: repetí la consulta, no la emisión. En la `E` (`fe`, `nce`, `nde`), si figura, ya está emitido; si no existe, reintentá con el mismo `--numero` e `--id-solicitud` que muestra la sugerencia: ARCA no autoriza dos veces el mismo número. Si el mensaje dice que ARCA contestó con otro comprobante, reintentá sin `--id-solicitud`. También quedó en `arcli pendientes`: con `arcli pendientes reintentar <id>` ARCLI hace esa consulta y, si está emitido, lo guarda con su CAE; si no, te pregunta antes de emitirlo con el mismo número. Si ya no lo querés emitir, `arcli pendientes descartar <id>` también lo consulta y te pregunta antes de sacarlo de la lista. Si el error dice que no se pudo guardar entre los pendientes, anotá el número.
+- **Solución:** **no lo cargues de nuevo todavía.**
+  1. En el asistente, entrá a **comprobantes pendientes**, arriba del menú, y elegilo. En la terminal, corré `arcli pendientes reintentar <id>`, con el id que muestra `arcli pendientes` y el mismo entorno (`--testing` o `--produccion`).
+  2. ARCLI lo busca en ARCA. Si ya está emitido, lo guarda con su CAE y listo. Si no existe, te pregunta antes de emitirlo, con el mismo número: ARCA no lo autoriza dos veces.
+  3. Si ARCA no contesta, sigue pendiente: probá más tarde. Si ARCA tiene uno que puede ser el tuyo, compará el receptor y el total ([qué hacer](#quedó-un-comprobante-pendiente)).
+- **Si no quedó entre los pendientes** (el error dice que no se pudo guardar): anotá el número y corré el `arcli consultar <tipo> <número> --pv <n> --<entorno>` de la sugerencia, con el entorno incluido.
+  - Si figura y el receptor y el total son los tuyos, ya está emitido: no lo repitas. Si son de otro, el tuyo no salió con ese número. En la `E`, si figura, ya está emitido.
+  - Si dice que no existe (`No existe la factura C N° …`, `VOUCHER_NOT_FOUND`), cargalo de nuevo. En la `E`, con el mismo `--numero` e `--id-solicitud` de la sugerencia; si el mensaje dice que ARCA contestó con otro comprobante, sin `--id-solicitud`.
+  - Con cualquier otro error, por ejemplo sin red, todavía no se sabe: repetí la consulta, no la emisión.
 - **Documentación relacionada:** [Comprobantes pendientes](cli-reference.md#comprobantes-pendientes) y [Entrada y salida](input-output.md#emisión-sin-confirmar)
+
+### Quedó un comprobante pendiente
+
+- **Severidad:** ocasional
+- **Síntoma:** el asistente muestra **1 comprobante pendiente** arriba del menú, o `arcli pendientes` lista alguno.
+- **Causa:** se envió a ARCA y no llegó la respuesta (puede estar emitido), ARCA lo rechazó, o ARCA no contestaba y elegiste dejarlo pendiente (no está emitido). La lista dice qué pasó con cada uno.
+- **Solución:** no lo cargues de nuevo: ya tiene todos sus datos. Si se había enviado, ARCLI lo busca en ARCA antes de emitirlo. Si lo facturaste por otro lado, descartalo.
+
+| Qué querés hacer                                      | En el asistente                            | En la terminal                                     |
+| ----------------------------------------------------- | ------------------------------------------ | -------------------------------------------------- |
+| Emitirlo, o saber si ya salió                         | **Emitir todos**, o elegilo y **Emitirlo** | `arcli pendientes reintentar <id>`                 |
+| ARCA tiene uno que puede ser el tuyo, y es otra venta | Elegilo y **Es otra venta, emitirla**      | `arcli pendientes reintentar <id> --es-otra-venta` |
+| No emitirlo, o ya lo hiciste por otro lado            | Elegilo y **Descartarlo**                  | `arcli pendientes descartar <id>`                  |
+
+Si ARCA sigue sin contestar, queda en la lista: probá más tarde. Descartarlo no anula nada en ARCA: si ya estaba emitido, ARCLI te lo dice y lo guarda.
+
+- **Documentación relacionada:** [Comprobantes pendientes en el asistente](modo-interactivo.md#comprobantes-pendientes) y [en la terminal](cli-reference.md#comprobantes-pendientes)
 
 ### Ya está emitida una venta igual
 
 - **Severidad:** crítico
-- **Síntoma:** al cargar de nuevo una venta que había quedado sin confirmar, "No se mandó nada: ya está emitida una venta igual…" (`EMISSION_UNCERTAIN` con `detalles.cae`), o en la terminal la pregunta **¿Es otra venta?**. En un lote, `BATCH_EMISSION_ERROR` con `detalles.ventasIguales`, y no se manda ninguna.
+- **Síntoma:** al cargar de nuevo una venta que había quedado sin confirmar, "No se mandó nada: ya está emitida una venta igual…" (`EMISSION_UNCERTAIN` con `detalles.cae`), o en la terminal la pregunta **¿Es otra venta?**. En un lote, `BATCH_EMISSION_ERROR` con `detalles.ventasIguales`: si `procesados` es `0`, no se mandó ninguna.
 - **Causa:** la primera sí se había emitido y se perdió la respuesta. ARCLI la consultó antes de mandar la nueva, la guardó con su CAE y la sacó de los pendientes.
-- **Solución:** si es la misma, ya está: usá ese CAE y no la repitas (en un lote, sacala del archivo). Si es otra venta, repetí el comando y sale; en la `E`, sin `--numero` ni `--id-solicitud`. Si pasa con `arcli pendientes reintentar` ("Después de cargarlo se emitió una venta igual" o "Cuando lo cargaste había una venta igual pendiente"), sacalo con `arcli pendientes descartar <id>` o, si es otra venta, emitilo con `arcli pendientes reintentar <id> --es-otra-venta`. Si después de decir que es otra venta tampoco sale, es que hay una emitida más: compará también esa.
+- **Solución:** si es la misma, ya está: usá ese CAE y no la repitas (en un lote, sacala del archivo). Si es otra venta, repetí el comando y sale; en la `E`, sin `--numero` ni `--id-solicitud`. En un lote con `procesados` distinto de `0`, no lo mandes entero: los que ya salieron se emitirían dos veces. Si pasa con `arcli pendientes reintentar` ("Después de cargarlo se emitió una venta igual" o "Cuando lo cargaste había una venta igual pendiente"), sacalo con `arcli pendientes descartar <id>` o, si es otra venta, emitilo con `arcli pendientes reintentar <id> --es-otra-venta`. Si después de decir que es otra venta tampoco sale, es que hay una emitida más: compará también esa.
 - **Documentación relacionada:** [Una venta igual que ya está emitida](input-output.md#una-venta-igual-que-ya-está-emitida) y [Reintentar los pendientes](cli-reference.md#reintentar-los-pendientes)
 
 ### ARCA o WSAA no contestó a tiempo
@@ -415,7 +441,7 @@ arcli fc ayuda
 - **Severidad:** ocasional
 - **Síntoma:** `ARCA no contestó en 30 segundos.`, `WSAA no contestó en 60 segundos.` o, al emitir, `No se pudo confirmar la emisión: ARCA no contestó en 120 segundos.` (o `WSAA no contestó en 60 segundos.`, si era el login de la misma llamada)
 - **Causa:** ARCA está lenta o caída, o la conexión se quedó sin respuesta. ARCLI espera cada pedido hasta 30 segundos si es una consulta, 60 si es el login en WSAA y 120 si es la emisión, aunque la respuesta esté llegando de a poco. Son fijos y no se reintenta solo.
-- **Solución:** si era una consulta o el login previo, sin ese texto, probá de nuevo en unos minutos; con `arcli estado` ves si ARCA responde. Si estabas verificando una emisión, repetí la consulta y no la emisión. Si dice `No se pudo confirmar la emisión`, **no reintentes**: ARCLI dejó de esperar, pero ARCA pudo autorizarlo igual. Seguí los pasos de [No se pudo confirmar la emisión](#no-se-pudo-confirmar-la-emisión-emission_uncertain). Si solo avisa (régimen FCE, permiso de embarque, rango de la cotización, o una tabla de la `E` que no hace falta para emitir), el comprobante sigue sin ese control. Si la tabla es obligatoria, o vencen dos consultas de la `E` en la misma vista previa, corta antes de emitir. En el asistente, una tabla de la `E` que no contestó a tiempo no se vuelve a esperar en la vista previa del mismo comprobante, y un plazo vencido no cuenta para cortar: elegís **Seguir igual** o **Volver a consultar** (si la tabla es obligatoria, solo **Volver a consultar** o volver a la última pregunta) ([Factura E: no se pudo consultar una tabla de WSFEX](#factura-e-no-se-pudo-consultar-una-tabla-de-wsfex)).
+- **Solución:** si era una consulta o el login previo, sin ese texto, probá de nuevo en unos minutos; con `arcli estado` ves si ARCA responde. Si estabas emitiendo, podés [dejarlo pendiente](cli-reference.md#dejar-pendiente-lo-que-no-se-llegó-a-mandar) y emitirlo cuando ARCA conteste, sin cargarlo otra vez: contestá que sí a **¿Lo dejamos pendiente?** o sumá `--dejar-pendiente` a `--emitir` (si ARCA contesta, lo emite de verdad). Si estabas verificando una emisión, repetí la consulta y no la emisión. Si dice `No se pudo confirmar la emisión`, **no reintentes**: ARCLI dejó de esperar, pero ARCA pudo autorizarlo igual. Seguí los pasos de [No se pudo confirmar la emisión](#no-se-pudo-confirmar-la-emisión-emission_uncertain). Si solo avisa (régimen FCE, permiso de embarque, rango de la cotización, o una tabla de la `E` que no hace falta para emitir), el comprobante sigue sin ese control. Si la tabla es obligatoria, o vencen dos consultas de la `E` en la misma vista previa, corta antes de emitir. En el asistente, una tabla de la `E` que no contestó a tiempo no se vuelve a esperar en la vista previa del mismo comprobante, y un plazo vencido no cuenta para cortar: elegís **Seguir igual** o **Volver a consultar** (si la tabla es obligatoria, solo **Volver a consultar** o volver a la última pregunta) ([Factura E: no se pudo consultar una tabla de WSFEX](#factura-e-no-se-pudo-consultar-una-tabla-de-wsfex)).
 - **Documentación relacionada:** [Códigos de error](input-output.md#códigos-de-error)
 
 ### ARCA contestó sin el último número
@@ -693,7 +719,7 @@ Lo que se emite con CAE se guarda en esta computadora, en `datos/` de la carpeta
 - **Severidad:** crítico
 - **Síntoma:** se ve el resumen del lote con los procesados (cada uno con su PDF, si corresponde) y después `BATCH_EMISSION_ERROR` ("El lote se interrumpió en el comprobante #3…" o "Cortaste el lote con Ctrl+C.").
 - **Causa:** la emisión falló a mitad del lote (red, ARCA, transacción activa) o se cortó con `Ctrl+C`.
-- **Solución:** **no vuelvas a cargar los que ya se emitieron** (los procesados con CAE; un rechazado no se emitió), porque se duplicarían. Si el JSON trae `sinConfirmar`, el que falló puede haberse emitido igual: verificalo con el comando que trae el mensaje (`arcli consultar <tipo> <número> --pv <n> --<entorno>`) y sumalo solo si dice que no existe en ARCA o si, en A, B y C, el que figura con ese número tiene el receptor o el total de otro. Si no lo trae, no se emitió y está en "Sin procesar" (`sinProcesar`). Armá un lote con los de `sinProcesar` (y el sin confirmar, si no se emitió) y reintentá. Los que sacaste en la vista del lote no están en `Sin procesar`: van en la línea `No se emiten porque los sacaste`. Con `--json`, `detalles.codigoCausa` dice por qué se cortó (`UNEXPECTED_ERROR`, por ejemplo, sin red; `CANCELLED`, con `Ctrl+C`). Si el que falló fue por "Transacción Activa", esperá unos segundos.
+- **Solución:** **no vuelvas a cargar los que ya se emitieron** (los procesados con CAE; un rechazado no se emitió), porque se duplicarían. Si el JSON trae `sinConfirmar`, el que falló puede haberse emitido igual: resolvelo con `arcli pendientes reintentar <id>`, que lo busca en ARCA y lo emite solo si no salió ([pasos](#no-se-pudo-confirmar-la-emisión-emission_uncertain)). Si no lo trae, no se emitió y está en "Sin procesar" (`sinProcesar`). Armá un lote con los de `sinProcesar`, sin el que quedó pendiente, y reintentá. Los que sacaste en la vista del lote no están en `Sin procesar`: van en la línea `No se emiten porque los sacaste`. Con `--json`, `detalles.codigoCausa` dice por qué se cortó (`UNEXPECTED_ERROR`, por ejemplo, sin red; `CANCELLED`, con `Ctrl+C`). Si el que falló fue por "Transacción Activa", esperá unos segundos.
 - **Documentación relacionada:** [Entrada y salida](input-output.md#validación-y-errores-del-lote)
 
 ## Terminal
@@ -716,7 +742,7 @@ ARCLI_ASCII=1 arcli fc -m 1000 --cs --cfinal
 - **Severidad:** ocasional, crítico al emitir
 - **Síntoma:** "No se pudo escribir toda la salida: no queda espacio en el disco." (o un código del sistema, como `EIO`), y el comando sale con `1`, o con `2` si hubo un rechazo. Si lo que falló es stderr, "No se pudieron escribir todos los avisos y errores: …". Con `--json` y stdout roto, `OUTPUT_WRITE_ERROR`, o el error que el comando ya daba con esto en su `sugerencia`. Si solo entró una parte, la salida puede quedar cortada sin ningún aviso.
 - **Causa:** la salida va a un archivo en un disco lleno, o la terminal o el archivo dejaron de aceptar escrituras.
-- **Solución:** el comando terminó igual lo que hacía (el asistente, en cambio, para: no emite nada más ni genera el PDF si falta preguntar sus datos, y el aviso dice de cuál no se generó: después lo generás con `arcli pdf generar`): si emitió, el aviso dice los números con CAE y el comando para verlos (`arcli ultimos <tipo> --pv <n> --cantidad <n> --<entorno>`), y cuál se quedó sin el PDF que elegiste. **No los vuelvas a emitir.** Liberá espacio y buscalos con ese comando. Si no hay aviso, o hay también un `EMISSION_UNCERTAIN` o un lote cortado con uno sin confirmar, no se sabe: verificá con `arcli ultimos` antes de reintentar.
+- **Solución:** el comando terminó igual lo que hacía (el asistente, en cambio, para: no emite nada más ni genera el PDF si falta preguntar sus datos, y el aviso dice de cuál no se generó: después lo generás con `arcli pdf generar`): si emitió, el aviso dice los números con CAE y el comando para verlos (`arcli ultimos <tipo> --pv <n> --cantidad <n> --<entorno>`), y cuál se quedó sin el PDF que elegiste. **No los vuelvas a emitir.** Liberá espacio y buscalos con ese comando. Si no hay aviso, o hay también un `EMISSION_UNCERTAIN` o un lote cortado con uno sin confirmar, no se sabe: mirá `arcli pendientes` y `arcli ultimos <tipo>` antes de reintentar.
 - **Documentación relacionada:** [Entrada y salida](input-output.md#formato-de-errores)
 
 ## Acceso directo

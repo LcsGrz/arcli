@@ -92,9 +92,12 @@ Opcional: [autocompletado](https://arcli.com.ar/referencia/comandos-completo/#au
 - **Vista previa siempre primero:** nada se emite sin `--emitir` o tu confirmación.
 - **Validaciones antes de ir a ARCA,** con el motivo y cómo arreglarlo.
 - **Consultas sin emitir:** tus comprobantes, el padrón de un CUIT, la cotización, el estado de ARCA y constatar un comprobante que te dieron, con sus datos o su QR.
+- **Cuánto facturaste:** los comprobantes de un período con su total, para exportar a Excel, y el Libro IVA.
+- **Lo que facturaste en la web de ARCA,** importado desde Mis Comprobantes.
+- **Si se corta internet,** ARCLI consulta en ARCA antes de dejarte repetir una venta, y guarda pendiente lo que no llegó a mandar.
 - **Clientes guardados:** los cargás una vez y después les facturás eligiéndolos.
 - **Lo emitido queda guardado en tu computadora,** con copias diarias.
-- **PDF con el QR de ARCA,** al confirmar la emisión.
+- **PDF con el QR de ARCA,** al emitir o después, sin instalar nada aparte.
 - **Lotes y JSON para automatizar,** con una salida `--json` estable.
 - **Repetir una factura anterior** desde el asistente.
 
