@@ -41,7 +41,8 @@ ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.m
 
 - Lo emitido fuera de ARCLI (en el portal de ARCA o con otro sistema) no está guardado hasta que lo sumás: con [`arcli comprobantes importar`](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca) o, si ARCA lo informa, con `arcli consultar` o `arcli ultimos`.
 - De un importado falta lo que el archivo de ARCA no trae: para el PDF, y para el Libro IVA si los importes del archivo no cierran, hace falta el detalle, que `arcli consultar` le pide a ARCA y ARCA puede no tener.
-- Los comprobantes con CAEA no se guardan: si el archivo trae el mismo código en varios números, no se importan. Uno solo con CAEA no se distingue de uno con CAE.
+- Los [comprobantes recibidos](consultas.md#comprobantes-recibidos) son los que importaste: ARCLI no se los pide a ARCA ni sabe si falta alguno. Se ven solo con `arcli comprobantes --recibidos`, no en el asistente, y los de un tipo que ARCLI no maneja no se importan.
+- Los comprobantes emitidos con CAEA no se guardan: si el archivo trae el mismo código en varios números, no se importan. Uno solo con CAEA no se distingue de uno con CAE.
 - Los comprobantes y los [clientes](clientes.md) no se sincronizan entre computadoras: cada una tiene los suyos. Un comando con `--cliente` pegado en otra computadora necesita la misma agenda.
 - Las copias quedan en la misma carpeta: si se pierde el disco, se pierden con él, salvo que la carpeta de la config esté en iCloud, OneDrive, Dropbox o similar.
 
