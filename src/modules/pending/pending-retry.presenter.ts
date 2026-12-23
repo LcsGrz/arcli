@@ -21,6 +21,7 @@ import {
 } from '../local-data/local-save.presenter';
 import { fromCents } from '../vouchers/voucher-record.values';
 
+import { discardCommand, listCommand, retryCommand, shortId } from './pending-commands';
 import type { RequestedPending } from './pending-discard';
 import type {
   AcceptedDates,
@@ -35,20 +36,16 @@ import { alreadyIssuedNotice } from './pending-verification';
 import {
   causeText,
   checkArcaText,
-  discardCommand,
   findingText,
   IN_ASSISTANT_PENDINGS,
   joinParts,
-  listCommand,
   localSaveOfPending,
   MAY_BE_THIS,
   orNull,
   rejectionText,
   repetitionText,
-  retryCommand,
   saleLabel,
   saleLine,
-  shortId,
   shortLabel,
   type Surface,
   unknownIdText,

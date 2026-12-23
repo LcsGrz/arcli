@@ -83,7 +83,7 @@ ARCLI no lo frena: **poné un candado en tu sistema**, con la clave CUIT + punto
 
 Con `EMISSION_UNCERTAIN`, ARCA pudo autorizar el comprobante y perderse la respuesta: cargarlo de nuevo a ciegas lo duplicaría. ARCLI ya consultó ese número una vez (hasta 30 segundos más): si era tu comprobante, no sale este error sino el resultado de siempre, con su CAE y un aviso en `avisos`. Si sale el error, seguí según lo que traiga `detalles` ([formato](input-output.md#emisión-sin-confirmar)).
 
-**Con `detalles.pendiente`, que es lo normal,** el comprobante quedó guardado en esa computadora. Reintentá ese id, no el archivo:
+**Con `detalles.pendiente`, que es lo normal,** el comprobante quedó guardado en esa computadora. Reintentá ese id, no el archivo (`sugerencia` trae el mismo comando, sin `--emitir`):
 
 ```bash
 ARCLI_CONFIG_DIR=/srv/arcli/20123456786 arcli pendientes reintentar 3f0c1f5e-7a52-4c1b-9d55-0b8f4f1f2a10 --emitir --testing --json

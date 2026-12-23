@@ -155,7 +155,7 @@ Así, `--produccion --emitir` emite en producción sin preguntar, y también lo 
 
 ### Si se corta al emitir
 
-Si ARCA no contesta claro después de recibir un comprobante, ARCLI consulta ese número: si es el tuyo, sale el resultado de siempre con su CAE, exit `0` y un aviso, y un lote sigue. Si no lo puede confirmar, da `EMISSION_UNCERTAIN` y queda en [`arcli pendientes`](#comprobantes-pendientes). La consulta suma hasta 30 segundos: revisá el plazo de tus scripts.
+Si ARCA no contesta claro después de recibir un comprobante, ARCLI consulta ese número: si es el tuyo, sale el resultado de siempre con su CAE, exit `0` y un aviso, y un lote sigue. Si no lo puede confirmar, da `EMISSION_UNCERTAIN`, queda en [`arcli pendientes`](#comprobantes-pendientes) y la sugerencia trae el `arcli pendientes reintentar <id>` que lo resuelve. La consulta suma hasta 30 segundos: revisá el plazo de tus scripts.
 
 Si cargás de nuevo una venta que quedó sin confirmar y ya estaba emitida, no se manda. Formato y casos: [Emisión sin confirmar](input-output.md#emisión-sin-confirmar) y [Una venta igual que ya está emitida](input-output.md#una-venta-igual-que-ya-está-emitida). Paso a paso: [Consultas](consultas.md#si-se-cortó-al-emitir).
 
@@ -186,12 +186,12 @@ Esta sección describe qué existe. Más abajo vas a encontrar qué hace falta e
 
 Estos flags controlan si ARCLI previsualiza o emite de verdad.
 
-| Flag                | Alias   | Tipo      | Valor por defecto                                             | Descripción                                                                                                                                              |
-| ------------------- | ------- | --------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--previsualizar`   | ninguno | `boolean` | lo contrario de `emitir`, resuelto desde flags, JSON o config | Muestra la solicitud sin emitir                                                                                                                          |
-| `--emitir`          | ninguno | `boolean` | `config.emitir` (`false` por defecto)                         | Emite realmente en ARCA                                                                                                                                  |
-| `--revisar`         | ninguno | `boolean` | `false`                                                       | Revisa el comprobante o el lote de `--cargar` con la validación de antes de emitir, sin emitir nada ni preguntar                                         |
-| `--dejar-pendiente` | ninguno | `boolean` | `false`                                                       | Al emitir, si ARCA no contesta antes de mandar el comprobante, lo deja pendiente sin preguntar ([detalle](#dejar-pendiente-lo-que-no-se-llegó-a-mandar)) |
+| Flag                | Alias   | Tipo      | Valor por defecto                                             | Descripción                                                                                                                                                                     |
+| ------------------- | ------- | --------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--previsualizar`   | ninguno | `boolean` | lo contrario de `emitir`, resuelto desde flags, JSON o config | Muestra la solicitud sin emitir                                                                                                                                                 |
+| `--emitir`          | ninguno | `boolean` | `config.emitir` (`false` por defecto)                         | Emite realmente en ARCA                                                                                                                                                         |
+| `--revisar`         | ninguno | `boolean` | `false`                                                       | Revisa el comprobante o el lote de `--cargar` con la validación de antes de emitir, sin emitir nada ni preguntar                                                                |
+| `--dejar-pendiente` | ninguno | `boolean` | `false`                                                       | Al emitir, si ARCA no contesta antes de mandar el comprobante, lo deja pendiente sin preguntar; si contesta, se emite ([detalle](#dejar-pendiente-lo-que-no-se-llegó-a-mandar)) |
 
 `--revisar` muestra arriba un resumen (válidos, con avisos, con errores) y después cada comprobante con avisos o errores, con su índice, su código y su mensaje. Sale con `0` si ninguno tiene errores y con `1` si alguno tiene. No va con `--emitir`, `--previsualizar`, `--exportar-pdf`, `--guardar-cliente` ni `--dejar-pendiente`, que solo sirven al emitir. La salida `--json` está en [Revisar sin emitir](input-output.md#revisar-sin-emitir).
 

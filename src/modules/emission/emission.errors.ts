@@ -1,4 +1,5 @@
 import { AppError } from '../../lib/errors/app-error';
+import { retryCommand, shortId } from '../pending/pending-commands';
 
 import { describeEmissionFailure, ReusedRequestIdError } from './emission-failure';
 
@@ -55,23 +56,33 @@ function describeFinding(finding: SentFinding, number: number): string {
     : `Consultamos el número ${number} en ARCA y lo que hay puede ser este comprobante, pero no lo pudimos confirmar: revisalo antes de emitirlo de nuevo.`;
 }
 
-/** Donde quedo en esta computadora, para la pantalla. Sin cola de pendientes, nada. */
-function describeQueued(
-  queued: false | string | undefined,
-  environment: WsfeUncertainTarget['environment'],
-): string | undefined {
-  if (queued === undefined) {
-    return undefined;
-  }
+const NOT_QUEUED_NOTE =
+  'Además, no se pudo guardar entre los comprobantes pendientes de esta computadora: anotá su número.';
 
-  return queued === false
-    ? 'Además, no se pudo guardar entre los comprobantes pendientes de esta computadora: anotá su número.'
-    : `Quedó entre los comprobantes pendientes de esta computadora: los ves con \`arcli pendientes --${environment}\`.`;
+/**
+ * Como seguir con uno que quedo en la cola: su id, y no volver a cargarlo. El mismo reintento resuelve la E que choco con
+ * un `Id` usado: consulta su numero y, si no esta, va con otro `Id`. Uno `dudoso` no se vuelve a consultar: lo decide la
+ * persona. `subject`, en un lote.
+ */
+export function suggestQueued(
+  {
+    environment,
+    finding,
+    pendingId,
+  }: Pick<WsfeUncertainTarget, 'environment'> & {
+    readonly finding?: SentFinding;
+    readonly pendingId: string;
+  },
+  subject?: string,
+): string {
+  const command = retryCommand(environment, shortId({ id: pendingId }));
+  const next =
+    finding === 'dudoso'
+      ? `Con ${command} ves el que tiene ARCA, para compararlo con el tuyo, y cómo seguir.`
+      : `Con ${command} lo buscamos en ARCA y, si no está emitido, te preguntamos antes de emitirlo (con \`--json\` o sin terminal, solo se emite si sumás \`--emitir\`).`;
+
+  return `${subject ? `${subject} quedó` : 'Quedó'} entre los pendientes de esta computadora: no lo vuelvas a cargar. ${next}`;
 }
-
-/** Con qué seguir, si quedó en la cola. */
-const describeRetry = (environment: WsfeUncertainTarget['environment']): string =>
-  `Con \`arcli pendientes reintentar --${environment}\` lo consultamos en ARCA y, si no está emitido, te preguntamos antes de emitirlo.`;
 
 /** En la E: como verificar y con que reintentar. Con el `Id` que ya uso otro, ARCA contestaria siempre lo mismo. */
 function suggestExport(
@@ -94,9 +105,10 @@ export class EmissionUncertainError extends AppError {
   declare public readonly details: EmissionUncertainDetails;
 
   /**
-   * Con que verificarlo: `consultar` con su numero. `ultimos` no alcanza: si despues se emitieron mas que las filas de la
-   * lista, el numero no aparece, parece no emitido y se duplica. Lleva el entorno: sin el se consulta el de la config, y
-   * si se emitio con `--produccion` y la config dice testing, "no existe" y tambien se duplica.
+   * Con que verificarlo si no quedo en la cola: `consultar` con su numero. `ultimos` no alcanza: si despues se emitieron
+   * mas que las filas de la lista, el numero no aparece, parece no emitido y se duplica. Lleva el entorno: sin el se
+   * consulta el de la config, y si se emitio con `--produccion` y la config dice testing, "no existe" y tambien se
+   * duplica.
    */
   public readonly verifyCommand: string;
 
@@ -107,8 +119,8 @@ export class EmissionUncertainError extends AppError {
    */
   public readonly verifyComparison?: string;
 
-  /** Donde quedo en esta computadora, sin como seguir: es lo que suma el error de un lote. */
-  public readonly queuedNote?: string;
+  /** Lo que se vio en su numero, si no alcanza para darlo por emitido. */
+  public readonly finding?: SentFinding;
 
   /** Lo que se vio al consultar el numero, si alcanza para decir algo. Tambien va en el mensaje. */
   public readonly findingText?: string;
@@ -127,8 +139,8 @@ export class EmissionUncertainError extends AppError {
     const verifyComparison = 'requestId' in options ? undefined : VERIFY_COMPARISON;
 
     const message = `No se pudo confirmar la emisión: ${reason}`;
-    const queuedNote = describeQueued(options.pendingId, options.environment);
-    const findingText = options.finding && describeFinding(options.finding, options.voucherNumber);
+    const { finding, pendingId } = options;
+    const findingText = finding && describeFinding(finding, options.voucherNumber);
 
     super(findingText ? `${message.replace(/\.$/, '')}. ${findingText}` : message, {
       code: 'EMISSION_UNCERTAIN',
@@ -139,18 +151,19 @@ export class EmissionUncertainError extends AppError {
         entorno: options.environment,
         puntoVenta: options.pointOfSale,
         tipoArca: options.arcaType,
-        ...(options.pendingId ? { pendiente: options.pendingId } : {}),
+        ...(pendingId ? { pendiente: pendingId } : {}),
       } satisfies EmissionUncertainDetails,
-      screenNote: options.pendingId ? `${queuedNote} ${describeRetry(options.environment)}` : queuedNote,
-      suggestion:
-        'requestId' in options
+      screenNote: pendingId === false ? NOT_QUEUED_NOTE : undefined,
+      suggestion: pendingId
+        ? `Puede haberse emitido igual. ${suggestQueued({ environment: options.environment, finding, pendingId })}`
+        : 'requestId' in options
           ? suggestExport(options, options.cause, verifyCommand)
           : `Puede haberse emitido igual. Antes de reintentar, verificá con \`${verifyCommand}\`. ${verifyComparison}`,
     });
     this.name = 'EmissionUncertainError';
     this.cause = failure;
+    this.finding = finding;
     this.findingText = findingText;
-    this.queuedNote = queuedNote;
     this.verifyCommand = verifyCommand;
     this.verifyComparison = verifyComparison;
   }

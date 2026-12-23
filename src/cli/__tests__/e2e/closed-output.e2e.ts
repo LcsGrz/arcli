@@ -450,7 +450,13 @@ describe('con las dos salidas cerradas', () => {
 describe('con stdout que no se puede escribir', () => {
   const UNWRITTEN = 'No se pudo escribir toda la salida: no queda espacio en el disco.';
   const UNCONFIRMED =
-    'Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. Verificá el #2 antes de reintentarlo. Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión. Después reintentá únicamente los que quedaron sin procesar.';
+    'Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. El #2 quedó entre los pendientes de esta computadora: no lo vuelvas a cargar. Con `arcli pendientes reintentar <id> --testing` lo buscamos en ARCA y, si no está emitido, te preguntamos antes de emitirlo (con `--json` o sin terminal, solo se emite si sumás `--emitir`). Después reintentá únicamente los que quedaron sin procesar.';
+  /** El error, sin el id del pendiente en su sugerencia: es al azar. */
+  const parseError = (stderr: string) => {
+    const error = JSON.parse(stderr) as Record<string, unknown>;
+
+    return { ...error, sugerencia: String(error.sugerencia).replace(/(reintentar )[\da-f]{8} /, '$1<id> ') };
+  };
   const SINGLE =
     'Se emitió: Factura C del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`.';
 
@@ -591,7 +597,7 @@ describe('con stdout que no se puede escribir', () => {
 
     expect(emitted()).toEqual(['42']);
     expect(result.code).toBe(1);
-    expect(JSON.parse(result.stderr)).toMatchObject({
+    expect(parseError(result.stderr)).toMatchObject({
       codigo: 'BATCH_EMISSION_ERROR',
       detalles: { fallo: 2, numero: 43, procesados: 1, sinConfirmar: 2, sinProcesar: [3], total: 3 },
       sugerencia: `${UNCONFIRMED} ${UNWRITTEN} ${SINGLE}`,
@@ -608,7 +614,7 @@ describe('con stdout que no se puede escribir', () => {
       [failOutput(['stdout'], { delayMs: 300 }), fakeArca({ failsAt: 43 })],
     );
 
-    expect(JSON.parse(result.stderr)).toMatchObject({
+    expect(parseError(result.stderr)).toMatchObject({
       codigo: 'BATCH_EMISSION_ERROR',
       sugerencia: `${UNCONFIRMED} ${UNWRITTEN} ${SINGLE}`,
     });
@@ -768,7 +774,7 @@ describe('con stderr que no se puede escribir', () => {
     expect(stdout).toContain(UNWRITTEN);
     expect(stdout).toContain('Se emitió: Factura C del punto de venta 3, 42.');
     expect(stdout).toContain('El lote se interrumpió en el comprobante #2');
-    expect(stdout).toContain('arcli consultar fc 43 --pv 3 --testing');
+    expect(stdout).toMatch(/arcli pendientes reintentar [\da-f]{8} --testing/);
   });
 
   it('una emisión sin confirmar no se pierde', async () => {
