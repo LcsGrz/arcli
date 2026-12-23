@@ -403,7 +403,13 @@ async function emitBatch(
 
   await assertOutputVisible();
   await emitUnlessRepeated(
-    { asks: true, environment: runtime.environment, isBatch, writeNotices: pendings.writeNotices },
+    {
+      asks: true,
+      cleanUp: pendings.cleanUp,
+      environment: runtime.environment,
+      isBatch,
+      writeNotices: pendings.writeNotices,
+    },
     ({ seenSales, willAsk }) =>
       emitWaitingForArca(
         `Emitiendo ${decided.length > 1 ? `${decided.length} comprobantes` : formatVoucherWithArticle(file.kind)} en ARCA...`,

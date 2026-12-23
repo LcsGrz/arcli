@@ -70,6 +70,11 @@ export function openLocalVoucherRecords(
 }
 
 export interface LocalPendings {
+  /**
+   * Vacía los datos de los resueltos hace 30 días (`PendingStore.emptyClosed`), después de emitir. Es limpieza: un solo
+   * intento, sin esperar a otro ARCLI, y si falla no se dice nada: queda para la próxima.
+   */
+  readonly cleanUp: () => Promise<void>;
   readonly store: PendingStore;
   /** Los avisos de `writeNotices`, para decirlos de otra forma: ya no los escribe. */
   readonly takeNotices: () => readonly LocalSaveNotice[];
@@ -86,9 +91,8 @@ export function openLocalPendings(runtime: {
   readonly environment: ArcliEnvironment;
 }): LocalPendings {
   const notices: LocalSaveNotice[] = [];
-
-  return {
-    store: openSqlitePendingStore({
+  const open = (singleAttempt = false) =>
+    openSqlitePendingStore({
       clock: systemClock,
       cuit: String(runtime.cuit),
       dataDirectory: dataDirectory(),
@@ -96,8 +100,17 @@ export function openLocalPendings(runtime: {
       onRecovered: (recovered) => notices.push(describeLostPendings(recovered)),
       onTablesRestored: () => notices.push(describeLostPendings()),
       responsive: true,
+      singleAttempt,
       version: CLI_VERSION,
-    }),
+    });
+
+  return {
+    async cleanUp() {
+      await open(true)
+        .emptyClosed()
+        .catch(() => undefined);
+    },
+    store: open(),
     takeNotices: () => notices.splice(0),
     writeNotices: () => writeLocalDataNoticesAfterJson(notices.splice(0)),
   };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { ExportVoucherPayload } from '../../../modules/export/export.types';
 import {
   billingRequest,
   emissionPending,
@@ -979,6 +980,34 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
 
         return apply(await apply(sent, EVENTS['sin-respuesta']), EVENTS['numero-de-otro']);
       }
+    });
+
+    it('espera si hay una nota E sin mandar de la que no se sabe el total: puede ser la misma', async () => {
+      const { advance, apply, store } = setup();
+      const note = (Cbte_nro: number, changes: Partial<ExportVoucherPayload> = {}) =>
+        ({
+          ...exportPending(exportRequest({ Cbte_Tipo: 21, Cbte_nro, ...changes })),
+          atajo: 'nce',
+          puntoVenta: changes.Punto_vta ?? 3,
+          tipo: 21,
+        }) as NewPending;
+      const open = await store.create({ ...note(1), origen: 'cola', solicitud: undefined } as unknown as NewPending);
+      const issued = await apply(await store.create(note(8)), { ...EVENTS.emitido, numero: 8 } as PendingEvent);
+      // La de otro punto de venta no puede ser.
+      const elsewhere = await apply(await store.create(note(9, { Punto_vta: 5 })), {
+        cae: '76000000000005',
+        fuente: 'respuesta',
+        hecho: 'emitido',
+        numero: 9,
+      });
+
+      advance(31 * DAY);
+      await expect(store.emptyClosed()).resolves.toBe(1);
+      await expect(store.find(issued.id)).resolves.toEqual(issued);
+      await expect(store.find(elsewhere.id)).resolves.toHaveProperty('vaciadoEl');
+
+      await apply(open, EVENTS.descartado);
+      await expect(store.emptyClosed()).resolves.toBe(1);
     });
 
     it('a los 30 días vacía los datos del cerrado y deja qué comprobante era', async () => {
