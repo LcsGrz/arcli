@@ -3,6 +3,7 @@ import { namedVoucherKind, voucherKindOfType } from '../catalog/voucher-types';
 
 import { voucherShortcutByArcaType } from './voucher-fetch-command';
 import type { ImportableRow, NotImportedRow, readIssuedVouchers } from './voucher-import';
+import { fileAmountsAddUp } from './voucher-import.amounts';
 import { type ImportCandidate, type ImportOutcome, repeatedCodes } from './voucher-import.plan';
 import { formatVoucherNumber } from './voucher-number';
 import type { VoucherNumber, VoucherRecord } from './voucher-record-store';
@@ -14,7 +15,7 @@ export interface ImportReport {
   /** Los que ya estaban con otro total u otra fecha: quedaron como estaban. */
   readonly distintos: readonly ImportableRow[];
   readonly iguales: number;
-  /** Si entra alguna A o B nueva: el Libro IVA va a pedir su detalle. */
+  /** Si entra alguna A o B nueva con importes que no cierran: el Libro IVA va a pedir su detalle. */
   readonly libroIva: boolean;
   readonly noImportados: readonly NotImportedRow[];
   readonly nuevos: number;
@@ -78,7 +79,9 @@ export function importReport(rows: Rows, outcomes: readonly ImportOutcome[]): Im
     iguales: count('igual'),
     libroIva: results.some(
       ({ candidate, outcome }) =>
-        outcome?.kind === 'nuevo' && ['a', 'b'].includes(voucherKindOfType(candidate.tipo)?.letter ?? ''),
+        outcome?.kind === 'nuevo' &&
+        ['a', 'b'].includes(voucherKindOfType(candidate.tipo)?.letter ?? '') &&
+        !fileAmountsAddUp(candidate),
     ),
     noImportados: [
       ...rows.filter((row): row is NotImportedRow => row.kind === 'no-importable' && !candidateOf(row)),

@@ -20,7 +20,7 @@ exit: 0
   "avisos": [
     "En factura A 104 del pv 3, el nombre del receptor se escribió \"Compañía Industrial y Comercia\" (está guardado como \"Compañía Industrial y Comercial del Litoral Sociedad Anónima\").",
     "En factura B 203 del pv 3, el nombre del receptor se escribió \"Café EUR Norte\" (está guardado como \"Café € Norte\").",
-    "Revisé facturas A, notas de crédito A, facturas B, recibos B y facturas de crédito electrónica A del pv 3, y facturas de exportación E del pv 4. Si emitiste con otro tipo o punto de venta (por ejemplo, desde Comprobantes en línea), traelo antes con `arcli ultimos <atajo> --pv <punto de venta>`."
+    "Revisé facturas A, notas de crédito A, facturas B, recibos B y facturas de crédito electrónica A del pv 3, y facturas de exportación E del pv 4. Si emitiste con otro tipo o punto de venta (por ejemplo, desde Comprobantes en línea), traelo antes con `arcli comprobantes importar <archivo>`."
   ],
   "carpeta": "<carpeta>/libro-iva-20111111112-202611",
   "comprobantes": {

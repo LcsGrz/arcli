@@ -31,9 +31,9 @@ const facturasA = (...numeros: number[]): PeriodVoucher[] =>
 
 /** El anterior y el siguiente de las facturas A del punto de venta 3, guardados fuera del mes. */
 const bordesA = (anterior?: number, siguiente?: number): PeriodBoundary => ({
-  ...(anterior === undefined ? {} : { previous: { fecha: '2026-10-31', numero: anterior } }),
+  ...(anterior === undefined ? {} : { previous: { fecha: '2026-10-31', fuente: 'arca', numero: anterior } }),
   puntoVenta: 3,
-  ...(siguiente === undefined ? {} : { next: { fecha: '2026-12-01', numero: siguiente } }),
+  ...(siguiente === undefined ? {} : { next: { fecha: '2026-12-01', fuente: 'arca', numero: siguiente } }),
   tipo: 1,
 });
 
@@ -163,9 +163,9 @@ describe('checkVatBookCompleteness: huecos', () => {
     const result = await missing({
       boundaries: [
         {
-          previous: { fecha: '2026-10-20', numero: 30 },
+          previous: { fecha: '2026-10-20', fuente: 'arca', numero: 30 },
           puntoVenta: 4,
-          next: { fecha: '2026-12-02', numero: 34 },
+          next: { fecha: '2026-12-02', fuente: 'arca', numero: 34 },
           tipo: 19,
         },
       ],
@@ -284,9 +284,9 @@ describe('checkVatBookCompleteness: los bordes del mes', () => {
 describe('checkVatBookCompleteness: tipos y puntos de venta sin comprobantes en el mes', () => {
   /** Notas de crédito B del punto de venta 3: la última guardada es de octubre. */
   const notasB = (siguiente?: number): PeriodBoundary => ({
-    previous: { fecha: '2026-10-15', numero: 40 },
+    previous: { fecha: '2026-10-15', fuente: 'arca', numero: 40 },
     puntoVenta: 3,
-    ...(siguiente === undefined ? {} : { next: { fecha: '2026-12-03', numero: siguiente } }),
+    ...(siguiente === undefined ? {} : { next: { fecha: '2026-12-03', fuente: 'arca', numero: siguiente } }),
     tipo: 8,
   });
 
@@ -327,7 +327,9 @@ describe('checkVatBookCompleteness: tipos y puntos de venta sin comprobantes en 
 
 describe('checkVatBookCompleteness: series de WSFEv1 sin nada en el mes', () => {
   it('la serie arranca en diciembre (la 1 es la siguiente al mes): no hubo en noviembre', async () => {
-    const result = await check({ boundaries: [{ next: { fecha: '2026-12-03', numero: 1 }, puntoVenta: 3, tipo: 1 }] });
+    const result = await check({
+      boundaries: [{ next: { fecha: '2026-12-03', fuente: 'arca', numero: 1 }, puntoVenta: 3, tipo: 1 }],
+    });
 
     expect(result).toEqual({ completo: true, revisado: [{ puntoVenta: 3, tipo: 1 }] });
   });
@@ -414,8 +416,8 @@ describe('checkVatBookCompleteness: numeración que no sigue las fechas', () => 
   const desordenada = {
     boundaries: [
       {
-        next: { fecha: '2026-12-12', numero: 23 },
-        previous: { fecha: '2026-10-30', numero: 21 },
+        next: { fecha: '2026-12-12', fuente: 'arca', numero: 23 },
+        previous: { fecha: '2026-10-30', fuente: 'arca', numero: 21 },
         puntoVenta: 4,
         tipo: 19,
       },
@@ -531,8 +533,8 @@ describe('checkVatBookCompleteness: los bordes de la E (WSFEX deja fechar 5 día
     tipo: 19,
   });
   const bordesE = (previous: { fecha: string; numero: number }, next: { fecha: string; numero: number }) => ({
-    next,
-    previous,
+    next: { ...next, fuente: 'arca' },
+    previous: { ...previous, fuente: 'arca' },
     puntoVenta: 4,
     tipo: 19,
   });
@@ -568,7 +570,7 @@ describe('checkVatBookCompleteness: los bordes de la E (WSFEX deja fechar 5 día
 describe('checkVatBookCompleteness: una serie de la E que no se terminó de revisar', () => {
   it('va en sinRevisar, sin pedir un número que tal vez ya está guardado', async () => {
     const result = await missing({
-      boundaries: [{ previous: { fecha: '2026-10-29', numero: 30 }, puntoVenta: 4, tipo: 19 }],
+      boundaries: [{ previous: { fecha: '2026-10-29', fuente: 'arca', numero: 30 }, puntoVenta: 4, tipo: 19 }],
       records: [{ detalleCompleto: true, fecha: '2026-11-03', numero: 31, puntoVenta: 4, tipo: 19 }],
       sinTerminar: [{ puntoVenta: 4, tipo: 19 }],
     });

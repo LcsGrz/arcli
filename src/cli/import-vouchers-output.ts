@@ -103,7 +103,7 @@ function notImportedPanel({ report: { noImportados }, ...view }: ImportView): st
 }
 
 const VAT_BOOK_NOTICE =
-  'El Libro IVA va a pedir a ARCA el detalle de los comprobantes A y B de este archivo, y ARCA puede no tenerlo. Sin ese detalle, el libro puede no armarse.';
+  'El Libro IVA va a pedir a ARCA el detalle de los comprobantes A y B de este archivo con importes que no cierran, y ARCA puede no tenerlo. Sin ese detalle, el libro puede no armarse.';
 
 /**
  * Si no se pudo comprobar de quién es, lo que el Libro IVA va a pedir y lo que el archivo dice distinto de lo guardado.
@@ -192,7 +192,7 @@ export function formatImportAsText(view: ImportView): string {
     nuevos === 0
       ? sheet
       : withLegend(sheet, [
-          'El archivo de ARCA no trae todo: el PDF y el Libro IVA piden el resto a ARCA, que puede no tenerlo.',
+          'El archivo de ARCA no trae todo: el PDF pide el resto a ARCA, y el Libro IVA también si los importes no cierran. ARCA puede no tenerlo.',
           done
             ? assistant
               ? 'Los ves en "Comprobantes de un período", en Consultas.'

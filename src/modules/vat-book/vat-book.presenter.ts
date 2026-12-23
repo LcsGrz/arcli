@@ -82,13 +82,19 @@ function seriesList(series: readonly VatBookSeries[]): string {
 
 // --- Avisos -----------------------------------------------------------------------------------------------------------
 
-const FETCH_BEFORE = 'traelo antes con `arcli ultimos <atajo> --pv <punto de venta>`';
+const IMPORT_COMMAND = 'arcli comprobantes importar <archivo>';
 
-/** Qué tipos y puntos de venta se revisaron, y que lo de otros no se ve: avisa, no frena. */
-export function reviewedNotice(revisado: readonly VatBookSeries[]): string {
+/**
+ * Qué tipos y puntos de venta se revisaron, y que lo de otros no se ve: avisa, no frena. Importar es solo de producción:
+ * en testing se trae con `arcli ultimos`.
+ */
+export function reviewedNotice(revisado: readonly VatBookSeries[], entorno: ArcliEnvironment): string {
+  const command = entorno === 'testing' ? 'arcli ultimos <atajo> --pv <punto de venta>' : IMPORT_COMMAND;
+  const fetchBefore = `traelo antes con \`${command}\``;
+
   return revisado.length === 0
-    ? `ARCLI no tiene comprobantes guardados para revisar. Si emitiste con otro tipo o punto de venta (por ejemplo, desde Comprobantes en línea), ${FETCH_BEFORE}.`
-    : `Revisé ${seriesList(revisado)}. Si emitiste con otro tipo o punto de venta (por ejemplo, desde Comprobantes en línea), ${FETCH_BEFORE}.`;
+    ? `ARCLI no tiene comprobantes guardados para revisar. Si emitiste con otro tipo o punto de venta (por ejemplo, desde Comprobantes en línea), ${fetchBefore}.`
+    : `Revisé ${seriesList(revisado)}. Si emitiste con otro tipo o punto de venta (por ejemplo, desde Comprobantes en línea), ${fetchBefore}.`;
 }
 
 export const TESTING_NOTICE = 'Son comprobantes de prueba (testing): no los subas al Portal IVA.';
@@ -122,7 +128,7 @@ function vatBookNotices({ entorno, restos, summary }: Pick<VatBookOutput, 'entor
     ...(summary.cantidad === 0 ? [noMovementNotice(summary)] : []),
     ...vatBookWarnings(summary),
     ...leftoverNotices(restos),
-    reviewedNotice(summary.revisado),
+    reviewedNotice(summary.revisado, entorno),
   ];
 }
 
@@ -131,9 +137,21 @@ export function leftoverNotices(restos: readonly string[] = []): string[] {
   return restos.map((path) => `Quedó una copia del libro anterior en ${path}: borrala cuando no la necesites.`);
 }
 
-/** Lo que hay que mirar antes de presentar: numeración desordenada, comprobantes C afuera y nombres cambiados. */
+/**
+ * Lo que hay que mirar antes de presentar: lo que salió del archivo de ARCA, series sin confirmar, numeración desordenada,
+ * comprobantes C afuera y nombres cambiados.
+ */
 export function vatBookWarnings(summary: VatBookSummary): string[] {
   return [
+    ...(summary.delArchivo > 0
+      ? [
+          `Los importes de ${summary.delArchivo === 1 ? '1 comprobante' : `${summary.delArchivo} comprobantes`} son los del archivo de ARCA que importaste: ARCLI no tiene su detalle completo.`,
+        ]
+      : []),
+    ...summary.sinConfirmar.map(
+      ({ hasta, puntoVenta, tipo }) =>
+        `No está confirmado si hubo más ${seriesList([{ puntoVenta, tipo }])} después del número ${hasta}. Compará con Mis Comprobantes antes de presentar: los que no se importaron, como los que están en moneda extranjera, no están en el libro.`,
+    ),
     ...summary.desordenadas.map(
       ({ dentro, fuera, puntoVenta, tipo }) =>
         `En ${seriesList([{ puntoVenta, tipo }])} la numeración no sigue a las fechas: la ${fuera.numero} tiene fecha de ${monthOf(fuera.fecha)} y la ${dentro.numero} de ${monthOf(dentro.fecha)}. Revisalas antes de presentar.`,
@@ -215,12 +233,14 @@ const UNREPRESENTABLE_TEXTS: Readonly<Record<VatBookUnrepresentableReason, strin
 /**
  * Qué no se sabe de un borde y el comando que lo confirma. El día desde el que sirve va solo con `arcli ultimos`, que es
  * el que depende de cuándo se corre. Sin comprobantes del mes, "no hay ninguno guardado del mes" va una vez por serie
- * (`intro`), y cada borde dice lo suyo.
+ * (`intro`), y cada borde dice lo suyo. Lo que falta de una serie importada (`importCommand`) se trae con otro archivo:
+ * por web service, ARCA puede no tenerlo.
  */
 function edgeText(
   { comando, lado }: Pick<VatBookIncompleteDetails['bordes'][number], 'comando' | 'lado'>,
   ultimosDespuesDel: string | undefined,
   intro: boolean,
+  importCommand: string | undefined,
 ): string {
   const recent = comando.startsWith('arcli ultimos ');
   const from = recent && ultimosDespuesDel ? `, desde el ${recentFrom(ultimosDespuesDel)}` : '';
@@ -228,8 +248,11 @@ function edgeText(
   const after = 'no sé si hubo después de lo guardado';
   const what = lado === 'inicio' || (lado === 'mes' && !recent) ? before : after;
   const prefix = lado === 'mes' && intro ? 'no hay ninguno guardado del mes y ' : '';
+  const fix = importCommand
+    ? `Importá un archivo de ARCA que incluya los días que faltan: \`${importCommand}\``
+    : `\`${comando}\`${from}`;
 
-  return `${prefix}${what}. \`${comando}\`${from}`;
+  return `${prefix}${what}. ${fix}`;
 }
 
 /** El título del grupo de bordes: cuando todos son del fin del mes. */
@@ -268,6 +291,8 @@ export interface VatBookRerun {
   /** Absoluta: el comando se puede pegar desde otra carpeta. */
   readonly carpeta?: string;
   readonly commandEnvironment?: ArcliEnvironment;
+  /** El del libro. */
+  readonly entorno: ArcliEnvironment;
   /** Para qué shell van las comillas de la carpeta. */
   readonly platform: NodeJS.Platform;
   /** Si se pidió `--reemplazar`, el comando lo conserva. */
@@ -279,7 +304,12 @@ export interface VatBookRerun {
  * tienen la misma lista. No se escribió nada. La lista va numerada de punta a punta: se lee igual en ASCII, y el
  * mensaje es también el `error` del `--json`.
  */
-export function vatBookIncompleteError(details: VatBookIncompleteDetails, rerun: VatBookRerun): AppError {
+export function vatBookIncompleteError(
+  details: VatBookIncompleteDetails,
+  rerun: VatBookRerun,
+  porImportar: readonly string[] = [],
+): AppError {
+  const importCommand = `${IMPORT_COMMAND}${rerun.commandEnvironment ? ` --${rerun.commandEnvironment}` : ''}`;
   const gaps = details.huecos.map(
     ({ comando, desde, hasta, puntoVenta, tipo }) =>
       `${voucherRangeLabel(tipo, puntoVenta, desde, hasta)}: \`${comando}\``,
@@ -291,7 +321,7 @@ export function vatBookIncompleteError(details: VatBookIncompleteDetails, rerun:
 
     introduced.add(series);
 
-    return `${formatVoucherPlural(namedVoucherKind(edge.tipo))} del pv ${edge.puntoVenta}: ${edgeText(edge, details.ultimosDespuesDel, intro)}`;
+    return `${formatVoucherPlural(namedVoucherKind(edge.tipo))} del pv ${edge.puntoVenta}: ${edgeText(edge, details.ultimosDespuesDel, intro, porImportar.includes(edge.comando) ? importCommand : undefined)}`;
   });
   const unreviewed = details.sinRevisar.map(
     ({ puntoVenta, tipo }) =>
@@ -315,7 +345,7 @@ export function vatBookIncompleteError(details: VatBookIncompleteDetails, rerun:
     ...numbered('No se pueden pasar al libro', unrepresentable),
     ...numbered('No se pudieron revisar', unreviewed),
     '',
-    reviewedNotice(details.revisado),
+    reviewedNotice(details.revisado, rerun.entorno),
   ];
 
   return new AppError(lines.join('\n'), {

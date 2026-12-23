@@ -45,7 +45,7 @@ export type VatBookUnrepresentableReason =
   | 'sin-cuit-pais'
   /** Le falta la moneda, la cotización (fuera de `PES`) o el tipo de documento, que ARCA siempre informa. */
   | 'sin-dato-de-cabecera'
-  /** `detalleCompleto` distinto de `true`: las alícuotas pueden no estar todas. */
+  /** `lacksFullDetail`: las alícuotas pueden no estar todas. */
   | 'sin-detalle'
   /** Solo alícuotas del 0 % sin un código de operación que se pueda elegir con la fuente (campo 20). */
   | 'sin-codigo-de-operacion'

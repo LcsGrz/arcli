@@ -68,12 +68,17 @@ export async function prepareVatBook({
   });
 
   if (result.kind === 'incomplete') {
-    throw vatBookIncompleteError(result.details, {
-      ...(carpeta === undefined ? {} : { carpeta: resolve(carpeta) }),
-      ...(reemplazar ? { reemplazar: true } : {}),
-      ...(commandEnvironment === undefined ? {} : { commandEnvironment }),
-      platform: process.platform,
-    });
+    throw vatBookIncompleteError(
+      result.details,
+      {
+        ...(carpeta === undefined ? {} : { carpeta: resolve(carpeta) }),
+        ...(reemplazar ? { reemplazar: true } : {}),
+        ...(commandEnvironment === undefined ? {} : { commandEnvironment }),
+        entorno: runtime.environment,
+        platform: process.platform,
+      },
+      result.porImportar,
+    );
   }
 
   return {

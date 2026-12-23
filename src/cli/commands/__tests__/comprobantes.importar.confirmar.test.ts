@@ -53,7 +53,8 @@ beforeEach(() => {
   vouchers = [
     invoiceC(12, { fecha: '2026-09-30' }),
     invoiceC(13, { fecha: '2026-10-31' }),
-    invoiceA({ cae: nextCae(), numero: 7 }),
+    // Sin las alícuotas, sus importes no cierran: el Libro IVA necesita el detalle de ARCA.
+    invoiceA({ alicuotas: {}, cae: nextCae(), numero: 7 }),
   ];
 });
 
@@ -202,22 +203,34 @@ describe('antes de guardar', () => {
     expect(base()).toEqual(before);
   });
 
-  describe('importa A o B: el Libro IVA va a pedir el detalle', () => {
+  describe('importa A o B que no cierran: el Libro IVA va a pedir el detalle', () => {
     const NOTICE = /Libro IVA.*A y B.*puede no tenerlo/;
 
     it.each([1, 6, 3, 201])('tipo %i: lo dice antes de confirmar, y en el --json', async (tipo) => {
-      const file = [vouchers[0]!, invoiceA({ cae: nextCae(), numero: 8, tipo })];
+      const file = [vouchers[0]!, invoiceA({ alicuotas: {}, cae: nextCae(), numero: 8, tipo })];
 
       expect(seen(await importar(file))).toMatch(NOTICE);
       expect((await importJson(file)).avisos).toEqual([expect.stringMatching(NOTICE)]);
     });
 
     it('si son C, o si la A ya estaba, no', async () => {
-      const saved = invoiceA({ cae: nextCae(), numero: 8 });
+      const saved = invoiceA({ alicuotas: {}, cae: nextCae(), numero: 8 });
 
       await store().save(emitted(saved));
 
       expect((await importJson([vouchers[0]!, vouchers[1]!, saved])).avisos).toEqual([]);
+    });
+
+    it.each([1, 6])('tipo %i, si cierra, no: el libro usa los importes del archivo', async (tipo) => {
+      const file = [vouchers[0]!, invoiceA({ cae: nextCae(), numero: 8, tipo })];
+
+      expect((await importJson(file)).avisos).toEqual([]);
+    });
+
+    it('con una que cierra y otra que no, sí', async () => {
+      const file = [vouchers[0]!, vouchers[2]!, invoiceA({ cae: nextCae(), numero: 8 })];
+
+      expect((await importJson(file)).avisos).toEqual([expect.stringContaining('Libro IVA')]);
     });
   });
 

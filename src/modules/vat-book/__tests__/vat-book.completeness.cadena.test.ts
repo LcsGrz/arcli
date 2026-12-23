@@ -33,8 +33,8 @@ const e = (numero: number, fecha: string, tipo = 19, puntoVenta = 4): PeriodVouc
 type Neighbor = { readonly fecha: string; readonly numero: number };
 
 const vecinos = (previous?: Neighbor, next?: Neighbor, tipo = 19, puntoVenta = 4): PeriodBoundary => ({
-  ...(previous === undefined ? {} : { previous }),
-  ...(next === undefined ? {} : { next }),
+  ...(previous === undefined ? {} : { previous: { ...previous, fuente: 'arca' } }),
+  ...(next === undefined ? {} : { next: { ...next, fuente: 'arca' } }),
   puntoVenta,
   tipo,
 });

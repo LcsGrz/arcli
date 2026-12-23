@@ -10,7 +10,13 @@ import { voucherShortcut } from '../vouchers/voucher-fetch-command';
 import type { StoredVoucherRecord, VoucherNumber, VoucherRecordStore } from '../vouchers/voucher-record-store';
 import { readOutOfPeriod } from '../vouchers/voucher-series';
 
-import { checkVatBookCompleteness, exportLookups, type OutOfOrderSeries } from './vat-book.completeness';
+import {
+  checkVatBookCompleteness,
+  exportLookups,
+  isFixedByImporting,
+  type OutOfOrderSeries,
+  type UnconfirmedSeries,
+} from './vat-book.completeness';
 import type { VatBookPeriod } from './vat-book.period';
 import { vatBookAmounts, vatBookFiles, type VatBookUnrepresentableReason } from './vat-book.records';
 import { isVatBookVoucherType } from './vat-book.voucher-types';
@@ -70,6 +76,8 @@ export interface VatBookSummary {
   /** Un texto que se escribió distinto de como estaba guardado (Latin-1 o cortado a 30). */
   readonly cambiados: ReadonlyArray<VoucherNumber & { readonly escrito: string; readonly original: string }>;
   readonly cantidad: number;
+  /** Cuántos entraron con los importes del archivo de ARCA, sin el detalle completo. */
+  readonly delArchivo: number;
   /** Las series con la numeración que no sigue las fechas: entran, con un aviso que muestra un par. */
   readonly desordenadas: readonly OutOfOrderSeries[];
   readonly periodo: string;
@@ -77,6 +85,8 @@ export interface VatBookSummary {
     VatBookSeries & { readonly cantidad: number; readonly desde: number; readonly hasta: number }
   >;
   readonly revisado: readonly VatBookSeries[];
+  /** Las series importadas sin nada que confirme su último número. */
+  readonly sinConfirmar: readonly UnconfirmedSeries[];
   readonly totales: VatBookTotals;
 }
 
@@ -87,7 +97,12 @@ export type VatBookResult =
       readonly summary: VatBookSummary;
     }
   | { readonly kind: 'empty'; readonly summary: VatBookSummary }
-  | { readonly details: VatBookIncompleteDetails; readonly kind: 'incomplete' };
+  | {
+      readonly details: VatBookIncompleteDetails;
+      readonly kind: 'incomplete';
+      /** Los `comando` de `bordes` que en el texto se cambian por importar otro archivo de ARCA. */
+      readonly porImportar: readonly string[];
+    };
 
 export interface BuildVatBookInput {
   /**
@@ -206,6 +221,11 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
           : {}),
       },
       kind: 'incomplete',
+      porImportar: completeness.completo
+        ? []
+        : completeness.bordes
+            .filter((edge) => isFixedByImporting(read, edge))
+            .map((edge) => withEnvironment(edge).comando),
     };
   }
 
@@ -222,10 +242,13 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
           }))
         : [],
     cantidad: named.length,
+    // Al libro completo, sin el detalle solo entra lo importado que cierra.
+    delArchivo: named.filter(({ detalleCompleto }) => detalleCompleto !== true).length,
     desordenadas: completeness.desordenadas ?? [],
     periodo,
     porTipo: countBySeries(named),
     revisado: completeness.revisado,
+    sinConfirmar: completeness.sinConfirmar ?? [],
     totales: totalsOf(named),
   };
 

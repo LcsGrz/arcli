@@ -10,6 +10,7 @@ import {
   exportSeriesLookups,
   gapsOf,
   lastEmissionDayOf,
+  type PeriodVoucher,
   recentCommand,
   type SeriesEdge,
   type SeriesFacts,
@@ -20,7 +21,7 @@ import {
 } from '../vouchers/voucher-series';
 import { type ExportReach, exportReach } from '../vouchers/voucher-series.export-chain';
 
-import { isVatBookVoucherType, lacksFullDetail } from './vat-book.voucher-types';
+import { isVatBookVoucherType, lacksFullDetail, type VoucherDetail } from './vat-book.voucher-types';
 
 /*
  * Qué falta para que el mes esté entero: ARCA pide "integridad, correlatividad y consecutividad" de las operaciones
@@ -31,6 +32,7 @@ import { isVatBookVoucherType, lacksFullDetail } from './vat-book.voucher-types'
 
 /** Lo que se leyó del mes (`{ ...await store.readPeriod(desde, hasta), periodo: { desde, hasta } }`) y de afuera. */
 export interface VatBookCompletenessInput extends VoucherSeriesInput {
+  readonly records: ReadonlyArray<PeriodVoucher & VoucherDetail>;
   /**
    * En la E, las series en las que se dejó de buscar fuera del mes sin terminar la cadena (demasiados comprobantes cerca
    * del mes): no se pueden revisar, y no se pide un número que tal vez ya está guardado.
@@ -69,8 +71,18 @@ interface OutOfOrder {
   readonly desordenadas?: readonly OutOfOrderSeries[];
 }
 
+/** Una serie importada sin nada que confirme su último número, con el último guardado hasta el fin del mes. */
+export interface UnconfirmedSeries extends VoucherSeries {
+  readonly hasta: number;
+}
+
 export type VatBookCompleteness =
-  | (OutOfOrder & { readonly completo: true; readonly revisado: readonly VoucherSeries[] })
+  | (OutOfOrder & {
+      readonly completo: true;
+      readonly revisado: readonly VoucherSeries[];
+      /** Avisa, no frena. Solo está si hay alguna. */
+      readonly sinConfirmar?: readonly UnconfirmedSeries[];
+    })
   | (OutOfOrder & {
       readonly bordes: readonly VatBookEdge[];
       readonly completo: false;
@@ -103,9 +115,15 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
   const huecos = series.flatMap(gapsOf);
   const reach = exportReach(input.periodo);
   // Una serie sin terminar de revisar no pide bordes: el número que pediría puede estar guardado.
-  const bordes = series
+  const edges = series
     .filter((facts) => !unfinished.has(seriesKey(facts)))
-    .flatMap((facts) => edgesOf(facts, reach, isAfterLastEmission));
+    .flatMap((facts) =>
+      edgesOf(facts, reach, isAfterLastEmission).map((edge) => ({ edge, hasta: unconfirmedLast(input, facts, edge) })),
+    );
+  const bordes = edges.flatMap(({ edge, hasta }) => (hasta === undefined ? [edge] : []));
+  const sinConfirmar = edges.flatMap(({ edge: { puntoVenta, tipo }, hasta }) =>
+    hasta === undefined ? [] : [{ hasta, puntoVenta, tipo }],
+  );
   const sinDetalle = input.records
     .filter((voucher) => isVatBookVoucherType(voucher.tipo) && lacksFullDetail(voucher))
     .toSorted(byNumber)
@@ -120,7 +138,7 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
   const desordenadas = outOfOrder.length > 0 ? { desordenadas: outOfOrder } : {};
 
   if (huecos.length === 0 && bordes.length === 0 && sinDetalle.length === 0 && sinRevisar.length === 0) {
-    return { completo: true, ...desordenadas, revisado };
+    return { completo: true, ...desordenadas, revisado, ...(sinConfirmar.length > 0 ? { sinConfirmar } : {}) };
   }
 
   const needsRecent = bordes.some(({ lado }) => lado !== 'inicio');
@@ -135,6 +153,55 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
     sinRevisar,
     ...(needsRecent ? { ultimosDespuesDel: arcaDateToIsoDate(lastEmissionDay) } : {}),
   };
+}
+
+/** Si todo lo leído de la serie (lo del mes y sus vecinos) salió de un archivo de ARCA: se hizo en la web. */
+function isImportedSeries(
+  { boundaries, records }: Pick<VatBookCompletenessInput, 'boundaries' | 'records'>,
+  series: VoucherSeries,
+): boolean {
+  const key = seriesKey(series);
+  const { next, previous } = boundaries.find((boundary) => seriesKey(boundary) === key) ?? {};
+  const vouchers = [
+    ...records.filter((voucher) => seriesKey(voucher) === key),
+    ...[previous, next].filter((neighbor) => neighbor !== undefined),
+  ];
+
+  return vouchers.length > 0 && vouchers.every(({ fuente }) => fuente === 'importado');
+}
+
+/**
+ * Si lo que falta en un borde se trae importando otro archivo: la serie es toda importada, y por web service ARCA puede
+ * no tenerla. Si ARCA ya informó su último número y no hay uno guardado después del mes, la conoce: alcanza con volver a
+ * correr `arcli ultimos`.
+ */
+export function isFixedByImporting(
+  input: Pick<VatBookCompletenessInput, 'boundaries' | 'lastNumbers' | 'records'>,
+  edge: VatBookEdge,
+): boolean {
+  const key = seriesKey(edge);
+  const isKnown = input.lastNumbers.some((last) => seriesKey(last) === key && last.numero > 0);
+  const hasNext = input.boundaries.some((boundary) => seriesKey(boundary) === key && boundary.next);
+
+  return isImportedSeries(input, edge) && !(edge.comando.startsWith('arcli ultimos ') && isKnown && !hasNext);
+}
+
+/**
+ * El último guardado de una serie hecha en la web, si el borde es que ARCA nunca informó cuál es el último (o informó
+ * 0): por web service puede no conocerla, así que `arcli ultimos` no lo arregla y el libro avisa en vez de frenar. Con
+ * uno guardado después del mes, no: se sabe que hay más, y alguno de los que faltan puede ser del mes.
+ */
+function unconfirmedLast(
+  input: VatBookCompletenessInput,
+  facts: SeriesFacts,
+  { comando }: VatBookEdge,
+): number | undefined {
+  return comando === recentCommand(facts) &&
+    !facts.lastNumber?.numero &&
+    !facts.boundary?.next &&
+    isImportedSeries(input, facts)
+    ? (facts.numbers.at(-1) ?? facts.boundary?.previous?.numero)
+    : undefined;
 }
 
 /**

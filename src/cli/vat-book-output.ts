@@ -39,7 +39,7 @@ export function formatVatBookAsText(output: VatBookOutput): string {
   const { summary } = output;
   const separator = ` ${uiSymbol('separator')} `;
   const testing = output.entorno === 'testing' ? [noticePanel(TESTING_NOTICE, 'warning', 'warning')] : [];
-  const reviewed = reviewedNotice(summary.revisado);
+  const reviewed = reviewedNotice(summary.revisado, output.entorno);
   const warnings = [...vatBookWarnings(summary), ...leftoverNotices(output.restos)];
   const warningsPanel = warnings.length === 0 ? [] : [attentionNoticesPanel('Avisos', warnings)];
 

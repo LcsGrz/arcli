@@ -24,6 +24,7 @@ describe('vatBookIncompleteError: el comando para volver a generar el libro', ()
     const error = vatBookIncompleteError(DETAILS, {
       carpeta,
       commandEnvironment: 'testing',
+      entorno: 'testing',
       platform,
       reemplazar: true,
     });
@@ -34,7 +35,7 @@ describe('vatBookIncompleteError: el comando para volver a generar el libro', ()
   });
 
   it('sin --carpeta ni --reemplazar, el comando lleva solo el mes', () => {
-    expect(vatBookIncompleteError(DETAILS, { platform: 'win32' }).suggestion).toBe(
+    expect(vatBookIncompleteError(DETAILS, { entorno: 'produccion', platform: 'win32' }).suggestion).toBe(
       'Corré esos comandos y volvé a `arcli libro-iva --periodo 11/2026`.',
     );
   });
@@ -45,10 +46,12 @@ const SUMMARY: VatBookSummary = {
   afuera: 0,
   cambiados: [],
   cantidad: 3,
+  delArchivo: 0,
   desordenadas: [],
   periodo: '2026-11',
   porTipo: [],
   revisado: [{ puntoVenta: 3, tipo: 1 }],
+  sinConfirmar: [],
   totales: { exento: 0, iva: 0, neto: 0, noGravado: 0, total: 0 },
 };
 
@@ -89,6 +92,32 @@ describe('el aviso de la numeración desordenada', () => {
   });
 });
 
+describe('los avisos de lo importado', () => {
+  it.each([
+    [1, 'Los importes de 1 comprobante son'],
+    [2, 'Los importes de 2 comprobantes son'],
+  ])('cuántos entraron con los importes del archivo: %i', (delArchivo, texto) => {
+    expect(vatBookWarnings({ ...SUMMARY, delArchivo })).toEqual([expect.stringContaining(texto)]);
+  });
+
+  it('lo que falta de una serie importada se importa, con el entorno; lo de otra se consulta', () => {
+    const bordes = [1, 6].map((tipo) => ({
+      comando: `arcli consultar ${tipo === 1 ? 'fa' : 'fb'} 100 --pv 3 --produccion`,
+      lado: 'inicio' as const,
+      puntoVenta: 3,
+      tipo,
+    }));
+    const { message } = vatBookIncompleteError(
+      { ...DETAILS, bordes },
+      { commandEnvironment: 'produccion', entorno: 'produccion', platform: 'linux' },
+      ['arcli consultar fa 100 --pv 3 --produccion'],
+    );
+
+    expect(message).toMatch(/facturas A del pv 3: .*`arcli comprobantes importar <archivo> --produccion`/);
+    expect(message).toMatch(/facturas B del pv 3: .*`arcli consultar fb 100 --pv 3 --produccion`/);
+  });
+});
+
 describe('la copia del libro anterior que quedó', () => {
   it('se avisa con su ruta', () => {
     expect(leftoverNotices(['/tmp/libro-iva/LIBRO_IVA_DIGITAL_VENTAS_CBTE.txt.anterior'])).toEqual([
@@ -105,7 +134,8 @@ describe('vatBookIncompleteError: cómo se lee cada problema', () => {
     tipo,
   });
   const message = (details: Partial<VatBookIncompleteDetails>) =>
-    vatBookIncompleteError({ ...DETAILS, huecos: [], ...details }, { platform: 'linux' }).message;
+    vatBookIncompleteError({ ...DETAILS, huecos: [], ...details }, { entorno: 'produccion', platform: 'linux' })
+      .message;
 
   it.each([
     ['inicio', 'arcli consultar fa 100 --pv 3', 'no sé si hubo del mes antes de lo guardado'],

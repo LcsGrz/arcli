@@ -1,5 +1,11 @@
 import { discriminatesIva, getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
 import { isExportVoucherType } from '../catalog/voucher-types';
+import { fileAmountsAddUp } from '../vouchers/voucher-import.amounts';
+import type { VoucherRecord } from '../vouchers/voucher-record-store';
+
+/** Lo que decide si hace falta el detalle de ARCA. */
+export type VoucherDetail = Parameters<typeof fileAmountsAddUp>[0] &
+  Partial<Pick<VoucherRecord, 'detalleCompleto' | 'fuente'>>;
 
 /**
  * Lo que entra en el Libro IVA Digital de ventas: A y B (facturas, notas, recibos y FCE) y la E con sus notas. Los
@@ -13,9 +19,10 @@ export function isVatBookVoucherType(tipo: number): boolean {
 }
 
 /**
- * Si el comprobante tiene sus listas (alícuotas, tributos) enteras. Sin indicar es "no se sabe", como lo guardado antes
- * del detalle: `consultar --arca` lo completa. La misma regla para no escribirlo y para pedir que se complete.
+ * Si al comprobante le falta el detalle para entrar en el libro. Sin indicar si sus listas (alícuotas, tributos) están
+ * enteras es "no se sabe", como lo guardado antes del detalle: `consultar --arca` lo completa. Uno importado del archivo
+ * de ARCA no lo necesita si sus importes cierran. La misma regla para no escribirlo y para pedir que se complete.
  */
-export function lacksFullDetail(voucher: { readonly detalleCompleto?: boolean }): boolean {
-  return voucher.detalleCompleto !== true;
+export function lacksFullDetail(voucher: VoucherDetail): boolean {
+  return voucher.detalleCompleto !== true && !(voucher.fuente === 'importado' && fileAmountsAddUp(voucher));
 }
