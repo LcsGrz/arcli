@@ -42,10 +42,11 @@ export interface InvoicePdfItem {
   readonly unidadMedida: string;
 }
 
+/** Una alícuota de IVA. Solo la A las imprime. */
 export interface InvoicePdfIva {
-  readonly baseImponible: number;
-  /** La alícuota como texto con punto: "21%", "10.5%". */
+  /** Cómo nombrar la alícuota si el código no es uno de los de `id`: "13,5%". */
   readonly descripcion: string;
+  /** El código de ARCA: 3 (0 %), 4 (10,5 %), 5 (21 %), 6 (27 %), 8 (5 %) o 9 (2,5 %). */
   readonly id: number;
   readonly importe: number;
 }
@@ -59,11 +60,16 @@ export interface InvoicePdfTax {
 }
 
 export interface InvoicePdfAssociatedVoucher {
-  readonly cuit?: string;
   readonly fecha?: string;
   readonly numero: number;
   readonly puntoVenta: number;
   readonly tipo: number;
+}
+
+/** El período que ajusta una nota sin comprobante asociado (`PeriodoAsoc` de WSFEv1). Fechas en yyyymmdd. */
+export interface InvoicePdfPeriod {
+  readonly desde: string;
+  readonly hasta: string;
 }
 
 /** Datos de la Factura de Crédito Electrónica MiPyME (los `Opcionales` de WSFEv1). */
@@ -83,7 +89,6 @@ export interface InvoicePdfData {
   readonly cbteDesde: number;
   /** yyyymmdd */
   readonly cbteFecha: string;
-  readonly cbteHasta: number;
   /** Título del comprobante; sin esto sale el nombre del tipo ("FACTURA"). */
   readonly cbteDescripcion?: string;
   readonly cbteLetra: string;
@@ -111,11 +116,11 @@ export interface InvoicePdfData {
   readonly fechaVtoPago?: string;
   readonly formaPago?: string;
   readonly importeExento?: number;
-  readonly importeIva: number;
   /** En la A, el neto gravado; en la B, el subtotal con IVA; en la C, el subtotal. */
   readonly importeNetoGravado: number;
   readonly importeNetoNoGravado?: number;
   readonly importeTotal: number;
+  /** Sin esto, la suma de `tributos`. */
   readonly importeTributos?: number;
   readonly incoterms?: string;
   readonly items: readonly InvoicePdfItem[];
@@ -131,8 +136,10 @@ export interface InvoicePdfData {
   readonly monedaNombre?: string;
   /** Debajo del CAE: las leyendas que exige la normativa y las observaciones. */
   readonly observaciones?: string;
+  readonly periodoAsociado?: InvoicePdfPeriod;
   readonly puntoVenta: number;
   readonly receptor: InvoicePdfReceiver;
+  /** En la A, la B y la C; la E no lleva. */
   readonly tributos?: readonly InvoicePdfTax[];
 }
 

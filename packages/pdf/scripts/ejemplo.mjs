@@ -23,7 +23,6 @@ const sample = {
   caeFechaVencimiento: '20261118',
   cbteDesde: 118,
   cbteFecha: '20261108',
-  cbteHasta: 118,
   cbteLetra: 'C',
   cbteTipo: 11,
   concepto: 2,
@@ -40,7 +39,6 @@ const sample = {
   fechaServicioDesde: '20261001',
   fechaServicioHasta: '20261031',
   fechaVtoPago: '20261118',
-  importeIva: 0,
   importeNetoGravado: 15000,
   importeTotal: 15000,
   items: [

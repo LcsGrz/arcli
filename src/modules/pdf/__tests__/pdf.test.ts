@@ -203,7 +203,6 @@ describe('mapBillingResultToPdfData', () => {
       cbteLetra: 'C',
       cbteTipo: 11,
       condicionVenta: 'Otros medios de pago electrónico',
-      importeIva: 0,
       importeNetoGravado: 150000,
       importeTotal: 150000,
       items: [{ descripcion: 'Servicios de septiembre', subtotal: 150000 }],
@@ -266,7 +265,7 @@ describe('mapBillingResultToPdfData', () => {
   it('titles a recibo C and keeps ARCA type 15 for the QR', () => {
     const data = mapBillingResultToPdfData(createResult('rc', { ImpNeto: 150000, ImpTotal: 150000 }), issuer);
 
-    expect(data).toMatchObject({ cbteDescripcion: 'RECIBO', cbteLetra: 'C', cbteTipo: 15, importeIva: 0 });
+    expect(data).toMatchObject({ cbteDescripcion: 'RECIBO', cbteLetra: 'C', cbteTipo: 15 });
     expect(data.iva).toBeUndefined();
   });
 
@@ -282,7 +281,12 @@ describe('mapBillingResultToPdfData', () => {
     );
     const rb = mapBillingResultToPdfData(createResult('rb', { ImpIVA: 210, ImpNeto: 1000, ImpTotal: 1210 }), issuer);
 
-    expect(ra).toMatchObject({ cbteDescripcion: 'RECIBO', cbteLetra: 'A', cbteTipo: 4, importeIva: 210 });
+    expect(ra).toMatchObject({
+      cbteDescripcion: 'RECIBO',
+      cbteLetra: 'A',
+      cbteTipo: 4,
+      iva: [{ id: 5, importe: 210 }],
+    });
     expect(ra.iva).toHaveLength(1);
     expect(rb).toMatchObject({ cbteDescripcion: 'RECIBO', cbteLetra: 'B', cbteTipo: 9 });
     expect(buildPdfFileName(VOUCHER_KIND_MAP.ra, 3, 4)).toBe('recibo-a_0003-00000004.pdf');
@@ -325,8 +329,8 @@ describe('mapBillingResultToPdfData', () => {
       expect.objectContaining({ descripcion: 'Según detalle (exento)', subtotal: 100 }),
     ]);
     expect(data.iva).toEqual([
-      { baseImponible: 1000, descripcion: '21%', id: 5, importe: 210 },
-      { baseImponible: 500, descripcion: '10.5%', id: 4, importe: 52.5 },
+      { descripcion: '21%', id: 5, importe: 210 },
+      { descripcion: '10,5%', id: 4, importe: 52.5 },
     ]);
     expect(data.receptor).toEqual({
       condicionIva: 'Responsable Inscripto',
@@ -346,9 +350,29 @@ describe('mapBillingResultToPdfData', () => {
       issuer,
     );
 
-    expect(data.cbtesAsociados).toEqual([
-      { cuit: '20123456786', fecha: '20261001', numero: 120, puntoVenta: 3, tipo: 11 },
-    ]);
+    expect(data.cbtesAsociados).toEqual([{ fecha: '20261001', numero: 120, puntoVenta: 3, tipo: 11 }]);
+  });
+
+  it.each(['nca', 'ndb', 'ncc'])(
+    'la %s por período lleva desde y hasta cuándo, sin comprobante asociado',
+    (shortcut) => {
+      const data = mapBillingResultToPdfData(
+        createResult(shortcut, { ImpTotal: 500, PeriodoAsoc: { FchDesde: '20261001', FchHasta: '20261031' } }),
+        issuer,
+      );
+
+      expect(data.periodoAsociado).toEqual({ desde: '20261001', hasta: '20261031' });
+      expect(data.cbtesAsociados).toBeUndefined();
+    },
+  );
+
+  it('una alícuota que ARCLI no conoce lleva su código en la descripción, no un porcentaje inventado', () => {
+    const data = mapBillingResultToPdfData(
+      createResult('fa', { ImpNeto: 100, ImpTotal: 107, Iva: [{ BaseImp: 100, Id: 77, Importe: 7 }] }),
+      issuer,
+    );
+
+    expect(data.iva).toEqual([{ descripcion: 'código 77', id: 77, importe: 7 }]);
   });
 
   it('fails without CAE or voucher number', () => {

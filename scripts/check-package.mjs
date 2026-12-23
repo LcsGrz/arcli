@@ -55,8 +55,8 @@ import { pdfRenderer } from './node_modules/arcli/dist/services/pdf/pdf-renderer
 
 const { bytes, missingCharacters } = await pdfRenderer.render(
   {
-    cae: '86451064378488', caeFechaVencimiento: '20261118', cbteDesde: 118, cbteFecha: '20261108', cbteHasta: 118,
-    cbteLetra: 'C', cbteTipo: 11, concepto: 1, importeIva: 0, importeNetoGravado: 15000, importeTotal: 15000,
+    cae: '86451064378488', caeFechaVencimiento: '20261118', cbteDesde: 118, cbteFecha: '20261108',
+    cbteLetra: 'C', cbteTipo: 11, concepto: 1, importeNetoGravado: 15000, importeTotal: 15000,
     puntoVenta: 3,
     emisor: {
       condicionIva: 'Responsable Monotributo', cuit: '20111111112', domicilioComercial: 'Calle Falsa 123, CABA',

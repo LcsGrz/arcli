@@ -57,6 +57,7 @@ export interface PdfThemeTexts {
   readonly address: string;
   readonly amountInWords: string;
   readonly associated: string;
+  readonly associatedPeriod: string;
   readonly authorized: string;
   readonly columns: {
     readonly bonusAmount: string;
@@ -170,6 +171,7 @@ export const DEFAULT_THEME: PdfTheme = {
     address: 'Domicilio:',
     amountInWords: 'Son',
     associated: 'Comprobantes asociados:',
+    associatedPeriod: 'Período asociado:',
     authorized: 'Comprobante Autorizado',
     columns: {
       bonusAmount: '$ Bonif.',
