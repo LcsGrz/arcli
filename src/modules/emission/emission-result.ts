@@ -44,16 +44,13 @@ export function createDryRunResponse(): EmissionResponse<never> {
  * Lo que va en `--bruto`: lo que contesto ARCA o, si no hay respuesta, por que: no se emitio, o se confirmo consultando
  * el numero.
  */
-export function rawResponseOrNotice({
-  dryRun,
-  response,
-}: {
+export function rawResponseOrNotice(result: {
   readonly dryRun: boolean;
-  readonly response: Pick<EmissionResponse<unknown>, 'raw'>;
+  readonly response: EmissionResponse<unknown>;
 }): unknown {
   return (
-    response.raw ?? {
-      mensaje: dryRun
+    result.response.raw ?? {
+      mensaje: result.dryRun
         ? 'Sin emisión real. Usá `--emitir` para obtener una respuesta de ARCA.'
         : 'La respuesta de ARCA a la emisión no llegó completa: el CAE sale de consultar el número.',
     }

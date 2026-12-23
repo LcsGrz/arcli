@@ -1,12 +1,7 @@
 import { z } from 'zod';
 
 import { InputValidationError } from '../../lib/errors/app-error';
-import {
-  COMMON_FLAG_HINTS,
-  describeReceived,
-  type JsonInputKeys,
-  parseJsonInput,
-} from '../../lib/json/json-input-issues';
+import { describeReceived, type JsonInputKeys, parseJsonInput } from '../../lib/json/json-input-issues';
 import type { SaveClientFlag } from '../clients/client-to-save';
 import { associatedVoucherJsonSchema } from '../vouchers/associated-voucher.json-input';
 
@@ -96,7 +91,6 @@ export interface ExportFlagInput extends ExportJsonInput {
  * su clave los encuentra la comparacion por parecido. Sin `afecha`: en la E no hay flag y la clave no se usa.
  */
 const FLAG_NAME_HINTS: Readonly<Record<string, string>> = {
-  ...COMMON_FLAG_HINTS,
   incotermsdesc: 'descripcionIncoterm',
   obscomerciales: 'observacionesComerciales',
 };

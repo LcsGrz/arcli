@@ -1,12 +1,7 @@
 import { z } from 'zod';
 
 import { InputValidationError } from '../../lib/errors/app-error';
-import {
-  COMMON_FLAG_HINTS,
-  describeReceived,
-  type JsonInputKeys,
-  parseJsonInput,
-} from '../../lib/json/json-input-issues';
+import { describeReceived, type JsonInputKeys, parseJsonInput } from '../../lib/json/json-input-issues';
 import type { SaveClientFlag } from '../clients/client-to-save';
 import { associatedVoucherJsonSchema } from '../vouchers/associated-voucher.json-input';
 
@@ -155,7 +150,6 @@ const KEYS_BY_PARENT: Readonly<Record<string, readonly string[]>> = {
  * Solo los que no se parecen a su clave: el resto lo encuentra la comparacion por parecido.
  */
 const FLAG_NAME_HINTS: Readonly<Record<string, string>> = {
-  ...COMMON_FLAG_HINTS,
   afecha: 'comprobanteAsociado.fecha',
   alias: 'aliasCbu',
   alicuota: 'alicuotaIva',

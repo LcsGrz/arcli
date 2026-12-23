@@ -9,12 +9,12 @@ import { InputValidationError } from '../errors/app-error';
 export interface JsonInputKeys {
   /** Claves validas en cada objeto del JSON; las de un array van sin indice y las de la raiz, en `''`. */
   readonly byParent: Readonly<Record<string, readonly string[]>>;
-  /** Clave del JSON por nombre de flag (sin guiones), para los que no se parecen a su clave. */
+  /** Clave del JSON por nombre de flag (sin guiones), para los que no se parecen a su clave: los propios de la familia. */
   readonly flagHints: Readonly<Record<string, string>>;
 }
 
-/** Los flags que en todas las familias nombran la misma clave y no se le parecen (`JsonInputKeys.flagHints`). */
-export const COMMON_FLAG_HINTS = {
+/** Los de todas las familias. */
+const COMMON_FLAG_HINTS: JsonInputKeys['flagHints'] = {
   ac: 'comprobanteAsociado.atajo',
   acuit: 'comprobanteAsociado.cuit',
   apv: 'comprobanteAsociado.puntoVenta',
@@ -28,7 +28,7 @@ export const COMMON_FLAG_HINTS = {
   monto: 'montoTotal',
   pv: 'puntoVenta',
   sinpdf: 'pdf',
-} as const satisfies JsonInputKeys['flagHints'];
+};
 
 function normalizeKey(key: string): string {
   return key.toLowerCase().replace(/[-_\s]/g, '');
@@ -58,10 +58,11 @@ function editDistance(a: string, b: string): number {
 function suggestKey(unknownKey: string, parent: string, keys: JsonInputKeys): string | undefined {
   const normalized = normalizeKey(unknownKey);
   const validKeys = keys.byParent[parent] ?? [];
+  const flagHints = { ...COMMON_FLAG_HINTS, ...keys.flagHints };
 
   // `hasOwn`: una clave como `constructor` no puede encontrar lo heredado.
-  if (parent === '' && Object.hasOwn(keys.flagHints, normalized)) {
-    return keys.flagHints[normalized];
+  if (parent === '' && Object.hasOwn(flagHints, normalized)) {
+    return flagHints[normalized];
   }
 
   const ranked = validKeys
