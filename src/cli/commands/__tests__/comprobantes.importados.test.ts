@@ -5,7 +5,7 @@ import { invoiceA } from '../../../testing/issued-csv';
 
 import type { PeriodVouchersJson } from './comprobantes.fixture';
 import { arcaHas, emitted, importAll, invoiceC, nextCae, saved, store } from './comprobantes.importar.fixture';
-import { location, queries, run, usePendingCommands, writeConfig } from './pendientes.fixture';
+import { location, plain, queries, run, usePendingCommands, writeConfig } from './pendientes.fixture';
 
 /**
  * Qué hacen los demás comandos con un comprobante importado de un archivo, que no tiene el detalle completo. El PDF, en
@@ -86,6 +86,55 @@ describe('con lo que guarda la base hoy', () => {
       detalleCompleto: true,
       netoCentavos: 100_000,
       receptorNombre: 'CLIENTE DE PRUEBA',
+    });
+  });
+});
+
+describe('uno importado que ARCA no da', () => {
+  const NOT_FOUND = 'está guardada en esta computadora, pero ARCA (producción) no da su detalle.';
+
+  it.each([
+    ['consultar', ['consultar', 'fc', '12', '--pv', '3']],
+    ['consultar --arca', ['consultar', 'fc', '12', '--pv', '3', '--arca']],
+    ['pdf generar', ['pdf', 'generar', 'fc', '12', '--pv', '3']],
+  ])('`%s` dice que está guardado y que ARCA no da su detalle, con el mismo código', async (_name, command) => {
+    await store().save(importedRecord(invoiceC(12)));
+
+    const { code, stderr, stdout } = await run(...command, '--json');
+
+    expect(code).toBe(1);
+    expect(stdout).toBe('');
+    expect(JSON.parse(stderr)).toEqual({
+      codigo: 'VOUCHER_NOT_FOUND',
+      detalles: null,
+      error: `La factura C N° 00003-00000012 ${NOT_FOUND}`,
+      sugerencia: 'Lo guardado se ve con `arcli comprobantes fc --periodo 05/10/2026 --pv 3 --produccion`.',
+    });
+
+    const text = plain((await run(...command)).stderr);
+
+    expect(text).toContain('está guardada en esta computadora');
+    expect(text).toContain('arcli comprobantes fc --periodo 05/10/2026');
+    expect(text).not.toContain('No existe');
+  });
+
+  it('el comando que sugiere lo muestra', async () => {
+    await store().save(importedRecord(invoiceC(12)));
+
+    const { stderr } = await run('consultar', 'fc', '12', '--pv', '3', '--json');
+    const [, command = ''] = /`arcli ([^`]+)`/.exec((JSON.parse(stderr) as { sugerencia: string }).sugerencia) ?? [];
+    const { comprobantes } = await json<PeriodVouchersJson>(...command.split(' '));
+
+    expect(comprobantes).toMatchObject([{ numero: 12, total: 1000 }]);
+  });
+
+  it('uno que no está guardado sigue sin existir', async () => {
+    const { stderr } = await run('consultar', 'fc', '12', '--pv', '3', '--json');
+
+    expect(JSON.parse(stderr)).toMatchObject({
+      codigo: 'VOUCHER_NOT_FOUND',
+      error: 'No existe la factura C N° 00003-00000012 en ARCA (producción).',
+      sugerencia: null,
     });
   });
 });

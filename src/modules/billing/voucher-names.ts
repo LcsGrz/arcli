@@ -31,6 +31,11 @@ export function formatVoucherSubject(voucherKind: NamedVoucher): string {
   return `${isMasculineVoucher(voucherKind) ? 'El' : 'La'} ${formatVoucherLabel(voucherKind)}`;
 }
 
+/** `La factura B N° 00003-00000012 está guardada en esta computadora`, `El recibo C N° … está guardado …`. */
+export function formatSavedVoucher(voucherKind: NamedVoucher, number: string): string {
+  return `${formatVoucherSubject(voucherKind)} N° ${number} está ${isMasculineVoucher(voucherKind) ? 'guardado' : 'guardada'} en esta computadora`;
+}
+
 /** `facturas de crédito electrónica A`, `notas de crédito B`, `recibos C`: el plural va en la primera palabra. */
 export function formatVoucherPlural(voucherKind: NamedVoucher): string {
   return formatVoucherLabel(voucherKind).replace(/^\p{L}+/u, '$&s');

@@ -193,15 +193,16 @@ type LookupVoucherOptions = VoucherLookupOptions & {
 /**
  * Un comprobante emitido (`consultar`): primero lo guardado y, si no está (o falta su detalle), ARCA, con
  * `queryArca`, que abre la conexión solo si hace falta (así, contestar desde la base no lee el certificado). Lo traído
- * se guarda. Si ARCA dice que no existe, `VOUCHER_NOT_FOUND`, como `getVoucher`.
+ * se guarda. Si ARCA dice que no existe, `VOUCHER_NOT_FOUND`; si está guardado y no alcanza (`savedShort`), el error lo
+ * dice.
  */
 export async function lookupVoucher(
   voucher: QueryableVoucher,
   request: Pick<VoucherDetail, 'environment' | 'pointOfSale'> & { readonly number: number },
   options: LookupVoucherOptions,
 ): Promise<LookedUpVoucherDetail> {
-  return lookupDetail(voucher, request, options, () => {
-    throw voucherNotFoundError(voucher, request);
+  return lookupDetail(voucher, request, options, (_local, saved) => {
+    throw voucherNotFoundError(voucher, request, saved);
   });
 }
 
@@ -209,6 +210,8 @@ export async function lookupVoucher(
 export interface MissingLookedUpVoucher {
   readonly local: LocalLookupReport;
   readonly missing: true;
+  /** Está guardado, pero sin el detalle que hace falta para contestar: por ejemplo, uno importado. */
+  readonly saved?: StoredVoucherRecord;
 }
 
 /**
@@ -219,7 +222,11 @@ export interface MissingLookedUpVoucher {
 export async function lookupVoucherIfExists(
   ...[voucher, request, options]: Parameters<typeof lookupVoucher>
 ): Promise<LookedUpVoucherDetail | MissingLookedUpVoucher> {
-  return lookupDetail<MissingLookedUpVoucher>(voucher, request, options, (local) => ({ local, missing: true }));
+  return lookupDetail<MissingLookedUpVoucher>(voucher, request, options, (local, saved) => ({
+    local,
+    missing: true,
+    ...(saved ? { saved } : {}),
+  }));
 }
 
 /**
@@ -228,26 +235,32 @@ export async function lookupVoucherIfExists(
  */
 const arcaDidNotAnswer = (error: unknown): boolean => isUnreachableError(error) || error instanceof VoucherQueryError;
 
-/** Lo de `lookupVoucher`; si ARCA no lo tiene, lo que diga `onMissing` con el reporte de la base. */
+/** Lo de `lookupVoucher`; si ARCA no lo tiene, lo que diga `onMissing` con el reporte de la base y lo guardado que no alcanzó. */
 async function lookupDetail<Missing>(
   voucher: QueryableVoucher,
   request: Pick<VoucherDetail, 'environment' | 'pointOfSale'> & { readonly number: number },
   options: LookupVoucherOptions,
-  onMissing: (local: LocalLookupReport) => Missing,
+  onMissing: (local: LocalLookupReport, saved?: StoredVoucherRecord) => Missing,
 ): Promise<LookedUpVoucherDetail | Missing> {
   const { arcaOnly, records } = options;
   const scope = { environment: request.environment, pointOfSale: request.pointOfSale };
   let local: LocalLookupReport = {};
   let lacking: LookedUpVoucherDetail | undefined;
-
-  if (records && !arcaOnly) {
-    const read = await attempt(() =>
-      records.findByNumber({
+  let savedShort: StoredVoucherRecord | undefined;
+  const readSaved = (from: VoucherRecordStore) =>
+    attempt(() =>
+      from.findByNumber({
         numero: request.number,
         puntoVenta: request.pointOfSale,
         tipo: voucher.voucherKind.arcaType,
       }),
     );
+
+  if (records && !arcaOnly) {
+    const read = await readSaved(records);
+
+    // Si alcanza, se contesta con él y no se llega a ARCA.
+    savedShort = read.ok ? read.value : undefined;
 
     if (read.ok && isComplete(read.value)) {
       const saved = detailOfRecord(voucher, scope, read.value);
@@ -273,7 +286,14 @@ async function lookupDetail<Missing>(
     const detail = await findVoucher(source, request);
 
     if (!detail) {
-      return onMissing(local);
+      if (records && arcaOnly) {
+        // Solo para decir que está guardado: si no se puede leer, no hace falta avisarlo.
+        const read = await readSaved(records);
+
+        savedShort = read.ok && !isComplete(read.value) ? read.value : undefined;
+      }
+
+      return onMissing(local, savedShort);
     }
 
     if (records && canWrite(local)) {
