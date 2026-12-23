@@ -70,7 +70,7 @@ async function describeMenu(): Promise<string[]> {
 
     menus += 1;
 
-    return (menus === 1 ? 'cambiar' : 'volver') as never;
+    return (menus === 1 ? 'cambiar' : BACK) as never;
   });
   vi.mocked(askTextStep).mockImplementation((message, options) =>
     ask(`    escribe: ${message}`, `      propone ${shown(options?.defaultValue)}`),

@@ -488,6 +488,25 @@ describe('Buscar un cliente (CLIENTES-1 PR 4)', () => {
     expect(stripAnsi(output)).toContain('Lo emitido no cambia');
   });
 
+  it('"No, dejarlo" avisa que no se eliminó nada y lo deja guardado', async () => {
+    await seedClients(ACME);
+
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Eliminar'],
+      [/^¿Lo eliminamos\?/, 'No, dejarlo'],
+      [ACME_ACTIONS, BACK],
+      [CLIENT_LIST, BACK],
+      [CLIENTS_MENU, BACK],
+      SALIR,
+    ]);
+
+    expect(stripAnsi(written)).toContain('No se eliminó nada: el cliente sigue guardado.');
+    expect(await savedClient('acme')).toBeDefined();
+  });
+
   it('sin clientes lo dice y ofrece agregar uno', async () => {
     const written = await walk([
       [MAIN, 'Clientes'],

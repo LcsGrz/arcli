@@ -1,7 +1,6 @@
 import { Separator } from '@inquirer/core';
 import { basename } from 'node:path';
 
-import { AppError } from '../../lib/errors/app-error';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { resolveActiveEnvironment } from '../../modules/interactive/config-fields';
 import { BACK } from '../../modules/interactive/wizard';
@@ -19,11 +18,12 @@ import {
 } from '../../modules/local-data/local-data-status.presenter';
 import { bold, noticePanel, writeTerminalOutput } from '../../ui';
 import { withConfigService } from '../config-service';
+import { confirmChange } from '../confirm-below';
 import { listLocalBackups, type LocalData, openLocalData, readLocalData, withLocalDataWaiting } from '../local-data';
 import type { GlobalCliOptions } from '../types';
 
-import { type Choice, chooseStep, confirm } from './prompts';
-import { showAssistantError } from './show-assistant-error';
+import { type Choice, chooseStep } from './prompts';
+import { runOptionMenu } from './saved-list-menu';
 
 /*
  * DATOS-1: Configuración > Datos locales. Lo mismo que `arcli datos`, `arcli datos copias` y `arcli datos restaurar`,
@@ -134,12 +134,15 @@ async function restoreBackup(flags: EnvironmentFlags): Promise<void> {
     }),
   );
 
-  writeTerminalOutput(formatLocalRestorePlanAsText(plan));
-
-  // Arranca en "No", como `arcli datos restaurar`: reemplaza la base.
-  if (!(await confirm('¿Restauramos?', 'Sí, restaurar', 'No, dejar la actual', undefined, { defaultAnswer: false }))) {
-    writeTerminalOutput(noticePanel('No se restauró nada: la base sigue como estaba.', 'muted'));
-
+  if (
+    !(await confirmChange(
+      formatLocalRestorePlanAsText(plan),
+      '¿Restauramos?',
+      'Sí, restaurar',
+      'No, dejar la actual',
+      'No se restauró nada: la base sigue como estaba.',
+    ))
+  ) {
     return;
   }
 
@@ -152,47 +155,27 @@ const RUN: Readonly<Record<LocalDataOption, (flags: EnvironmentFlags) => Promise
   ver: showStatus,
 };
 
-/** Configuración > Datos locales: ver, copias y restaurar, hasta "Volver". Un error no corta el menú. */
-export async function runLocalDataMenu(flags: EnvironmentFlags = {}): Promise<void> {
-  let last: LocalDataOption | undefined;
-
-  for (;;) {
-    const option = await chooseStep<LocalDataOption>(
-      '¿Qué hacemos con los datos locales?',
-      [
-        {
-          description: 'Dónde están, cuánto ocupan y su última copia, como `arcli datos`',
-          name: 'Ver datos locales',
-          value: 'ver',
-        },
-        {
-          description: 'Las de comprobantes de este entorno y las de clientes, como `arcli datos copias`',
-          name: 'Copias',
-          value: 'copias',
-        },
-        {
-          description: 'Volver a una copia: la base actual queda apartada, no se borra',
-          name: 'Restaurar una copia',
-          value: 'restaurar',
-        },
-      ],
-      last,
-    );
-
-    if (option === BACK) {
-      return;
-    }
-
-    last = option;
-
-    try {
-      await RUN[option](flags);
-    } catch (error) {
-      if (!(error instanceof AppError)) {
-        throw error;
-      }
-
-      await showAssistantError(error);
-    }
-  }
+/** Configuración > Datos locales: ver, copias y restaurar, hasta "Volver". */
+export function runLocalDataMenu(flags: EnvironmentFlags = {}): Promise<void> {
+  return runOptionMenu<LocalDataOption>(
+    '¿Qué hacemos con los datos locales?',
+    [
+      {
+        description: 'Dónde están, cuánto ocupan y su última copia, como `arcli datos`',
+        name: 'Ver datos locales',
+        value: 'ver',
+      },
+      {
+        description: 'Las de comprobantes de este entorno y las de clientes, como `arcli datos copias`',
+        name: 'Copias',
+        value: 'copias',
+      },
+      {
+        description: 'Volver a una copia: la base actual queda apartada, no se borra',
+        name: 'Restaurar una copia',
+        value: 'restaurar',
+      },
+    ],
+    (option) => RUN[option](flags),
+  );
 }

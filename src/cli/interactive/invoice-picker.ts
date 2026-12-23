@@ -20,14 +20,10 @@ import {
   validateSearchedVoucher,
   type VoucherNumberValidators,
 } from '../../modules/interactive/validators';
+import { type VoucherBatch, voucherBatches } from '../../modules/interactive/voucher-batches';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { describeLocalLookup } from '../../modules/local-data/local-save.presenter';
-import {
-  type IssuedVoucher,
-  type ListedVoucher,
-  type UnreadableVoucher,
-  VoucherQueryError,
-} from '../../modules/vouchers/voucher-history';
+import { type IssuedVoucher, type ListedVoucher, VoucherQueryError } from '../../modules/vouchers/voucher-history';
 import {
   formatEmptyVoucherList,
   formatSkippedVouchers,
@@ -38,8 +34,6 @@ import {
   isArcaOnly,
   type LocalLookupReport,
   lookupVoucherIfExists,
-  lookupVoucherList,
-  lookupVoucherPage,
   type VoucherLookupOptions,
   type VoucherOrigin,
 } from '../../modules/vouchers/voucher-lookup';
@@ -161,8 +155,6 @@ const SEARCHING_TEXT = 'Buscando comprobantes...';
 
 const LOAD_MORE = 'cargar-mas';
 
-/** Lo que no salio de la base. */
-const ARCA_ORIGIN: VoucherOrigin = { kind: 'arca' };
 const BY_NUMBER = 'a-mano';
 
 type PickerChoice<T> = T | typeof BY_NUMBER | typeof LOAD_MORE;
@@ -522,16 +514,6 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
         waitOptions,
       ),
   };
-  // De donde salio cada uno de la lista: para la leyenda y para quien lo elige.
-  const originOf = new WeakMap<T, VoucherOrigin>();
-  // Por tanda, los que salteo porque existen y no se pudieron leer, y lo que paso con la base: se avisan si se muestra.
-  const skippedIn = new WeakMap<T[], readonly UnreadableVoucher[]>();
-  const localIn = new WeakMap<T[], LocalLookupReport>();
-  // Cuantos trajo de ARCA y guardo, sumando cada tanda que llega (para la leyenda). Tambien una de "cargar mas" que se
-  // descarto porque se eligio otra cosa: igual quedo guardada, y al volver a pedirla sale de la base y no sumaria.
-  let savedFromArca = 0;
-  let skippedAny = false;
-  let lastNumber = 0;
   const scope = { environment, pointOfSale, shortcut: voucherKind.shortcut };
   // Lo de cada tanda de "cargar mas" se guarda despues de mostrarla (page-saves.ts). Su base, aparte y sin cambiarle
   // el texto a ningun spinner: con la base tomada, cada intento bloquea a lo sumo unos 50 ms (`responsive`).
@@ -542,62 +524,34 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
       open: (singleAttempt) => openLocalVoucherRecords(session.runtime, { responsive: true, singleAttempt }),
     },
   );
-  const pageOptions: VoucherLookupOptions = { ...lookup.options, records: saves.records };
-  // Desde el ultimo numero (la primera tanda, tambien al reintentarla) registra el ultimo; las demas son paginas.
-  const listFrom = async (fromNumber: number): Promise<T[]> => {
-    const request = { environment, limit: pageSize, pointOfSale };
-    const list = await asQuery(async () => {
-      if (fromNumber === lastNumber) {
-        return lookupVoucherList(source.lookup, { ...request, lastNumber }, lookup.options);
-      }
-
-      // Tambien si la tanda se descarta porque se eligio otra cosa: igual se guarda.
-      const page = await lookupVoucherPage(source.lookup, { ...request, fromNumber }, pageOptions);
-
-      saves.later(page);
-
-      return page;
-    });
-    const listed = source.vouchersOf(list);
-    const batch: T[] = [];
-
-    listed.forEach((voucher, index) => {
-      // Los que no se pudieron leer no se pueden elegir.
-      if (!voucher.unreadable) {
-        batch.push(voucher);
-        originOf.set(voucher, list.origins[index] ?? ARCA_ORIGIN);
-      }
-    });
-
-    skippedIn.set(
-      batch,
-      listed.filter((voucher): voucher is UnreadableVoucher => voucher.unreadable === true),
-    );
-    localIn.set(batch, list.local);
-    savedFromArca += list.savedFromArca;
-
-    return batch;
-  };
-  const warnBatch = (batch: T[]) => {
-    const notice = formatSkippedVouchers(pointOfSale, skippedIn.get(batch) ?? []);
+  const warnBatch = ({ local, skipped }: VoucherBatch<T>) => {
+    const notice = formatSkippedVouchers(pointOfSale, skipped);
 
     if (notice) {
-      skippedAny = true;
       writeTerminalOutput(notice);
     }
 
-    warnLocalLookup(localIn.get(batch) ?? {}, scope);
+    warnLocalLookup(local, scope);
   };
-  const originsOnScreen = (): string[] => (showOrigins ? originsLegend(savedFromArca) : []);
+  const lastNumber = await waitForArca(SEARCHING_TEXT, () => source.getLastNumber(pointOfSale), { query: true });
+  const batches = voucherBatches({
+    cancellable: withCancellableQueries,
+    environment,
+    lastNumber,
+    options: lookup.options,
+    pageSize,
+    pointOfSale,
+    saves,
+    source,
+  });
+  const { vouchers: invoices } = batches;
+  const originsOnScreen = (): string[] => (showOrigins ? originsLegend(batches.savedFromArca) : []);
+  const firstBatch = await orShowQueryError(() => lookup.search(batches.load, { pending: true }));
 
-  lastNumber = await waitForArca(SEARCHING_TEXT, () => source.getLastNumber(pointOfSale), { query: true });
+  if (firstBatch) {
+    batches.add(firstBatch);
+  }
 
-  const firstBatch = await orShowQueryError(() => lookup.search(() => listFrom(lastNumber), { pending: true }));
-  const invoices: T[] = firstBatch ?? [];
-  // La primera tanda fallo y todavia no se pudo cargar: no se sabe si hay comprobantes.
-  let firstBatchPending = !firstBatch;
-  // Proximo numero a consultar al cargar mas.
-  let nextNumber = firstBatchPending ? lastNumber : lastNumber - pageSize;
   // Al volver a la pregunta, el elegido antes; si no esta en la lista, "a mano".
   const findPrevious = (): T | undefined =>
     previous?.pointOfSale === pointOfSale ? invoices.find((item: T) => item.number === previous.number) : undefined;
@@ -605,7 +559,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
   // Lo que arranca escrito al ingresar el numero a mano: el elegido antes o, si no sirvio, el ultimo ingresado.
   let typedBefore = previous;
   let defaultChoice: Back | PickerChoice<T> | undefined =
-    previous && !firstBatchPending ? (previousInList ?? BY_NUMBER) : undefined;
+    previous && !batches.firstBatchPending ? (previousInList ?? BY_NUMBER) : undefined;
   // Lo escrito para filtrar y la marcada mientras la lista esta en pantalla: al terminar una carga se redibuja igual.
   // Un objeto y no dos variables: `onChange` las cambia desde el prompt, y TypeScript no lo ve.
   const onScreen: { marked?: ListSelectState<Back | PickerChoice<T>>; typed: string } = { typed: '' };
@@ -620,7 +574,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
   });
 
   const warnIfEmpty = () => {
-    if (invoices.length === 0 && !skippedAny) {
+    if (invoices.length === 0 && !batches.skippedAny) {
       writeTerminalOutput(formatEmptyVoucherList(voucherKind, pointOfSale));
     }
   };
@@ -630,20 +584,15 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
     warnIfEmpty();
   }
 
-  // Tanda pedida a ARCA con "cargar mas" mientras la lista sigue en pantalla. Se corta al salir del selector, tambien
-  // con Ctrl+C: nadie la espera.
-  let loading: Promise<T[]> | undefined;
-  const background = new AbortController();
-
   try {
     for (;;) {
       // Lo que termino de guardarse desde el ultimo redibujo: a la leyenda y, si algo paso con la base, el aviso.
-      savedFromArca += saves.showFinished();
+      batches.countSaved(saves.showFinished());
 
       const choices: Array<Choice<PickerChoice<T>> | Separator> = [];
 
       // El listado y "cargar mas" van entre lineas punteadas; buscar a mano queda afuera.
-      if (invoices.length > 0 || firstBatchPending || (skippedAny && nextNumber > 0)) {
+      if (invoices.length > 0 || batches.firstBatchPending || (batches.skippedAny && batches.hasMore)) {
         // Las filas llegan hasta el final de la linea punteada; el cursor "❯ " ocupa dos columnas.
         const rows = source.formatRows(pointOfSale, invoices, COLUMN_SEPARATOR, statusBarWidth() - 2);
 
@@ -657,12 +606,12 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
           })),
         );
 
-        if (loading) {
+        if (batches.loading) {
           // "Cargando…" se sigue viendo mientras se filtra.
           choices.push(new Separator(' '), new PinnedSeparator(colorize(` Cargando${uiSymbol('ellipsis')}`, 'muted')));
-        } else if (nextNumber > 0) {
+        } else if (batches.hasMore) {
           choices.push(new Separator(' '), {
-            name: `+ ${firstBatchPending ? 'Volver a cargar' : 'Cargar más'}${uiSymbol('ellipsis')}`,
+            name: `+ ${batches.firstBatchPending ? 'Volver a cargar' : 'Cargar más'}${uiSymbol('ellipsis')}`,
             value: LOAD_MORE,
           });
         }
@@ -686,30 +635,31 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
 
       onScreen.marked = undefined;
 
+      const { loading } = batches;
+
       if (loading) {
-        const batch: Promise<T[]> = loading;
-        const result: LoadingResult<PickerChoice<T>, T[]> | undefined = await orShowQueryError(() =>
-          chooseStepWhileLoading(message, choices, defaultChoice, pageSizeOnScreen, batch, listOptions()),
+        const result: LoadingResult<PickerChoice<T>, VoucherBatch<T>> | undefined = await orShowQueryError(() =>
+          chooseStepWhileLoading(message, choices, defaultChoice, pageSizeOnScreen, loading, listOptions()),
         );
 
-        loading = undefined;
-
         if (!result) {
+          batches.discard();
           // Como al terminar la carga, el cursor queda donde lo dejaste; si no, en el boton, para reintentar.
           defaultChoice = markedValue() ?? LOAD_MORE;
           continue;
         }
 
         if ('loaded' in result) {
-          nextNumber -= pageSize;
+          const first = batches.firstBatchPending;
+
           warnBatch(result.loaded);
 
           await saves.briefly();
 
-          if (firstBatchPending) {
+          batches.add(result.loaded);
+
+          if (first) {
             // Como si la primera tanda llegara ahora.
-            firstBatchPending = false;
-            invoices.push(...result.loaded);
             warnIfEmpty();
             // El boton de volver a cargar ya no esta: marcarlo no es elegir.
             const marked = markedValue() === LOAD_MORE ? undefined : markedValue();
@@ -720,12 +670,12 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
 
           // El cursor queda donde lo dejaste; si no lo moviste, en el primero nuevo y, si no vino ninguno, en "cargar
           // mas" o "a mano".
-          defaultChoice = markedValue() ?? result.loaded[0] ?? (nextNumber > 0 ? LOAD_MORE : BY_NUMBER);
-          invoices.push(...result.loaded);
+          defaultChoice = markedValue() ?? result.loaded.vouchers[0] ?? (batches.hasMore ? LOAD_MORE : BY_NUMBER);
           continue;
         }
 
         // Se eligio otra opcion antes de que terminara la carga: lo que llegue se descarta.
+        batches.discard();
         answer = result.answer;
       } else {
         // Mientras se guarda una tanda, la lista queda en pantalla y se redibuja con la leyenda al terminar.
@@ -757,7 +707,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
       if (answer === LOAD_MORE) {
         // La misma lista se vuelve a dibujar en su lugar, con "Cargando…" en vez del boton.
         eraseLastAnswer();
-        loading = withCancellableQueries(background.signal, () => listFrom(nextNumber));
+        batches.loadInBackground();
         defaultChoice = invoices.at(-1);
         continue;
       }
@@ -785,7 +735,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
 
         picked = byNumber;
       } else {
-        picked = { invoice: answer, origin: originOf.get(answer) ?? ARCA_ORIGIN, pointOfSale };
+        picked = { invoice: answer, origin: batches.originOf(answer), pointOfSale };
       }
 
       if (complete) {
@@ -815,7 +765,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
       defaultChoice = answer;
     }
   } finally {
-    background.abort();
+    batches.close();
     // No espera lo que sigue guardandose: lo elegido sigue enseguida y el aviso sale en la proxima pantalla.
     saves.close();
   }

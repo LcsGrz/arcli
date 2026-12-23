@@ -440,6 +440,7 @@ describe('asistente, Consultas > Libro IVA: el libro ya escrito', () => {
     expect(listAsked(REPLACE).marked).toMatch(/^No\b/);
     // Una sola línea en blanco entre la caja y la pregunta, como las otras confirmaciones del asistente.
     expect(confirmOptions.get('¿Lo reemplazamos?')).toMatchObject({ compactTop: true, defaultAnswer: false });
+    expect(seen(result)).toContain('No se reemplazó nada: los archivos siguen como estaban.');
     expect([hashOf(join(bookFolder(), CBTE_FILE)), hashOf(join(bookFolder(), ALICUOTAS_FILE))]).toEqual(before);
   });
 

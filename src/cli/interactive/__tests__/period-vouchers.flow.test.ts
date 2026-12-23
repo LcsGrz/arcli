@@ -1032,6 +1032,7 @@ describe('la pantalla', () => {
     ]);
 
     expect(flat(screen.out)).toContain('REEMPLAZAR ARCHIVO');
+    expect(flat(screen.out)).toContain('No se reemplazó nada: el archivo sigue como estaba.');
   });
 
   it('si no se puede escribir el archivo, lo dice y el resultado sigue a mano', async () => {

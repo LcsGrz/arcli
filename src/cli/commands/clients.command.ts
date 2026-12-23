@@ -9,7 +9,6 @@ import {
   addClient,
   type ClientWriteOptions,
   editClient,
-  type ExistingClient,
   findClient,
   findExistingClient,
   removeClient,
@@ -17,7 +16,6 @@ import {
   updateExistingClient,
 } from '../../modules/clients/client-actions';
 import { clientDeleteConfirmationError } from '../../modules/clients/client-errors';
-import { existingClientNotice, formatExistingClientAsText } from '../../modules/clients/client-existing.presenter';
 import { ALL_HABITUAL_KEYS, HABITUAL_FLAGS, type HabitualKey } from '../../modules/clients/client-habitual';
 import {
   CLEARABLE_CLIENT_FIELDS,
@@ -42,20 +40,12 @@ import { resolveEnvironment } from '../../modules/config/arca-profile';
 import { listBankAccounts } from '../../modules/config/bank-accounts';
 import { type ArcliConfig, type ArcliEnvironment, isPadronLookupEnabled } from '../../modules/config/config.schemas';
 import { EXPORT_LANGUAGE_HINT } from '../../modules/export/export.types';
-import { BACK } from '../../modules/interactive/wizard';
 import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
 import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { systemClock } from '../../services/time/system-clock';
-import {
-  attentionNoticesPanel,
-  noticePanel,
-  writeTerminalError,
-  writeTerminalJson,
-  writeTerminalOutput,
-  writeTerminalRaw,
-} from '../../ui';
+import { writeTerminalJson, writeTerminalOutput, writeTerminalRaw } from '../../ui';
 import { loadArcaRuntime } from '../arca-runtime';
 import {
   createClientsAddHelp,
@@ -69,7 +59,8 @@ import { confirmOrThrow } from '../confirm-below';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp } from '../help';
-import { askExistingClientUpdate, nothingChangedPanel } from '../interactive/client-existing';
+import { resolveExistingClient } from '../interactive/client-existing';
+import { LOCAL_DATA_WARNINGS, writeClientResult, writeClientWarnings } from '../interactive/clients-shared';
 import { chooseOne } from '../interactive/prompts';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { type LocalClients, openLocalClients } from '../local-clients';
@@ -104,29 +95,12 @@ function createContext(command: Command): ClientsContext {
   return { clients: openLocalClients(config, { quiet: json }), config, environment, json };
 }
 
-/**
- * Los avisos en texto, en un panel de atención con de qué son (`Padrón`, `Datos locales`): en stderr, así stdout
- * queda con la ficha. Alineados a la izquierda: suelen ser de varias líneas, con qué hacer.
- */
-function writeWarnings(title: string, warnings: readonly string[]): void {
-  if (warnings.length > 0) {
-    writeTerminalError(() => attentionNoticesPanel(title, warnings));
-  }
-}
-
 /** `--email` se repite: cada uno se suma a la lista. */
 const collect = (value: string, previous: string[] | undefined) => [...(previous ?? []), value];
 
 /** El flag que vacía ese dato: `emails` es `--sin-email`, `nombreFantasia`, `--sin-nombre-fantasia`. */
 function clearFlagWord(field: ClearableClientField): string {
   return field === 'emails' ? 'email' : field.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
-}
-
-/** La clave de commander de `--sin-<dato>`: `sinNombreFantasia`. */
-function clearOptionKey(field: ClearableClientField): string {
-  const word = clearFlagWord(field);
-
-  return `sin${word.charAt(0).toUpperCase()}${word.slice(1).replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase())}`;
 }
 
 /** Lo que dice la ayuda de cada `--sin-<dato>`. */
@@ -265,7 +239,9 @@ function readClientInput(options: OptionValues): ClientInput {
 }
 
 function readClientEditInput(options: OptionValues): ClientEditInput {
-  const clear = CLEARABLE_CLIENT_FIELDS.filter((field) => options[clearOptionKey(field)] === true);
+  const clear = CLEARABLE_CLIENT_FIELDS.filter(
+    (field) => options[optionKey(`--${clearFlagWord(field)}`, 'sin')] === true,
+  );
   const clearHabitual = ALL_HABITUAL_KEYS.filter((key) => options[optionKey(HABITUAL_FLAGS[key], 'sin')] === true);
 
   return {
@@ -348,14 +324,9 @@ const warningsOf = (context: ClientsContext, warnings: readonly string[] = []) =
   ...context.clients.takeBackupWarnings(),
 ];
 
-/** Los títulos de los avisos en texto. */
-const PADRON_WARNINGS = 'Padrón';
-const LOCAL_DATA_WARNINGS = 'Datos locales';
-
 /**
- * Lo que sale de `agregar` y `editar`: el `Cliente` con `avisos`, o la ficha (con el pie `GUARDADO` si se guardó algo:
- * `editar --padron` en testing no guarda nada) y los avisos en stderr: los del padrón y los de las copias, cada uno
- * con su título.
+ * Lo que sale de `agregar` y `editar`: el `Cliente` con `avisos`, o `writeClientResult` (`editar --padron` en testing
+ * no guarda nada: sin el pie `GUARDADO`).
  */
 function writeResult(
   context: ClientsContext,
@@ -368,11 +339,7 @@ function writeResult(
     return;
   }
 
-  writeTerminalOutput(
-    formatClientAsText(result.client, { bankAccounts: listBankAccounts(context.config).accounts, saved }),
-  );
-  writeWarnings(PADRON_WARNINGS, result.warnings);
-  writeWarnings(LOCAL_DATA_WARNINGS, context.clients.takeBackupWarnings());
+  writeClientResult(context.clients, result, { bankAccounts: listBankAccounts(context.config).accounts, saved });
 }
 
 async function listClients(text: string | undefined, command: Command): Promise<void> {
@@ -405,51 +372,7 @@ async function viewClient(ref: string, command: Command): Promise<void> {
     }),
   );
   // La base de comprobantes que no se pudo leer.
-  writeWarnings(LOCAL_DATA_WARNINGS, warnings);
-}
-
-/**
- * Uno que ya está, en una terminal: lo distinto en un panel de atención y qué hacer, en "No" al empezar. "No" deja todo
- * como está, con un aviso gris y sin error; sin nada distinto, lo dice y tampoco es error. Lo que se actualiza sale
- * como al editar: la ficha con el pie `GUARDADO`.
- */
-async function resolveExistingClient(
-  context: ClientsContext,
-  existing: ExistingClient,
-  options: ClientWriteOptions,
-): Promise<void> {
-  if (existing.differences.length === 0) {
-    writeTerminalOutput(
-      noticePanel(`${existingClientNotice(existing)} Los datos coinciden con los guardados.`, 'info'),
-    );
-
-    return;
-  }
-
-  // Como `confirmBelow`: una sola línea en blanco entre el panel y la pregunta.
-  writeTerminalRaw(`\n${formatExistingClientAsText(existing, options.bankAccounts)}\n`);
-
-  const answer = await askExistingClientUpdate(
-    existing,
-    (message, choices, defaultValue) => chooseOne(message, choices, defaultValue, { compactTop: true }),
-    options.bankAccounts,
-  );
-
-  if (answer === BACK || answer.action === 'dejar') {
-    writeTerminalOutput(nothingChangedPanel());
-
-    return;
-  }
-
-  const result = await updateExistingClient(context.clients.store, existing, { ...options, campos: answer.campos });
-
-  if (!result.saved) {
-    writeTerminalOutput(nothingChangedPanel());
-
-    return;
-  }
-
-  writeResult(context, result, true);
+  writeClientWarnings(LOCAL_DATA_WARNINGS, warnings);
 }
 
 /**
@@ -460,8 +383,9 @@ async function addClientCommand(options: OptionValues, command: Command): Promis
   const context = createContext(command);
   const input = readClientInput(options);
   const enabled = isPadronLookupEnabled(context.config) && options.sinPadron !== true;
+  const bankAccounts = listBankAccounts(context.config).accounts;
   const writeOptions: ClientWriteOptions = {
-    bankAccounts: listBankAccounts(context.config).accounts,
+    bankAccounts,
     countries: countriesOf(command, context),
     padron: padronOptions(command, context, enabled),
   };
@@ -470,7 +394,14 @@ async function addClientCommand(options: OptionValues, command: Command): Promis
     const existing = await findExistingClient(context.clients.store, input, writeOptions);
 
     if (existing) {
-      await resolveExistingClient(context, existing, writeOptions);
+      await resolveExistingClient(existing, {
+        bankAccounts,
+        choose: (message, choices, defaultValue) => chooseOne(message, choices, defaultValue, { compactTop: true }),
+        clients: context.clients,
+        // Como `confirmBelow`: una sola línea en blanco entre el panel y la pregunta.
+        show: (differences) => writeTerminalRaw(`\n${differences}\n`),
+        update: (campos) => updateExistingClient(context.clients.store, existing, { ...writeOptions, campos }),
+      });
 
       return;
     }
@@ -530,7 +461,7 @@ async function removeClientCommand(ref: string, options: OptionValues, command: 
   }
 
   writeTerminalOutput(formatClientRemovedText(removed));
-  writeWarnings(LOCAL_DATA_WARNINGS, warnings);
+  writeClientWarnings(LOCAL_DATA_WARNINGS, warnings);
 }
 
 const CLIENT_ARGUMENT = 'el cliente: su alias, su documento (con o sin guiones) o su id';

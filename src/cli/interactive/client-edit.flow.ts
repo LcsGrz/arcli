@@ -73,34 +73,50 @@ const NOT_EMPTY: Partial<Record<EditField, string>> = {
   nombre: 'La razón social no se puede dejar vacía.',
 };
 
+/** El nombre de cada dato en Agregar, Editar y "¿Qué querés corregir?". */
+export const EDIT_LABELS: Readonly<Record<EditField, string>> = {
+  alias: 'Alias',
+  condicionIva: 'Condición frente al IVA',
+  contacto: 'Persona de contacto',
+  cuitPais: 'CUIT del país',
+  domicilio: 'Domicilio',
+  emails: 'Emails',
+  idImpositivo: 'ID impositivo',
+  nombre: 'Razón social',
+  nombreFantasia: 'Nombre de fantasía',
+  notas: 'Notas',
+  paisDestino: 'País',
+  telefono: 'Teléfono',
+};
+
 /** Los datos de un cliente que se cambian en el asistente, en orden: los usa también "¿Qué querés corregir?" al agregar. */
 export const EDIT_FIELDS: readonly EditFieldDef[] = [
-  { id: 'nombre', label: 'Razón social', value: (client) => client.nombre },
-  { id: 'nombreFantasia', label: 'Nombre de fantasía', value: (client) => client.nombreFantasia },
-  { id: 'alias', label: 'Alias', value: (client) => client.alias },
+  { id: 'nombre', label: EDIT_LABELS.nombre, value: (client) => client.nombre },
+  { id: 'nombreFantasia', label: EDIT_LABELS.nombreFantasia, value: (client) => client.nombreFantasia },
+  { id: 'alias', label: EDIT_LABELS.alias, value: (client) => client.alias },
   {
     id: 'condicionIva',
-    label: 'Condición frente al IVA',
+    label: EDIT_LABELS.condicionIva,
     value: (client) => formatIvaConditionLabel(client.condicionIva),
   },
-  { id: 'domicilio', label: 'Domicilio', value: (client) => client.domicilio },
-  { id: 'emails', label: 'Emails', value: (client) => client.emails?.join(', ') },
-  { id: 'telefono', label: 'Teléfono', value: (client) => client.telefono },
-  { id: 'contacto', label: 'Persona de contacto', value: (client) => client.contacto },
-  { id: 'notas', label: 'Notas', value: (client) => client.notas },
+  { id: 'domicilio', label: EDIT_LABELS.domicilio, value: (client) => client.domicilio },
+  { id: 'emails', label: EDIT_LABELS.emails, value: (client) => client.emails?.join(', ') },
+  { id: 'telefono', label: EDIT_LABELS.telefono, value: (client) => client.telefono },
+  { id: 'contacto', label: EDIT_LABELS.contacto, value: (client) => client.contacto },
+  { id: 'notas', label: EDIT_LABELS.notas, value: (client) => client.notas },
   {
     foreign: true,
     id: 'paisDestino',
-    label: 'País',
+    label: EDIT_LABELS.paisDestino,
     value: (client) => (client.pais === undefined ? undefined : String(client.pais)),
   },
   {
     foreign: true,
     id: 'cuitPais',
-    label: 'CUIT del país',
+    label: EDIT_LABELS.cuitPais,
     value: (client) => (client.cuitPais ? formatCuit(client.cuitPais) : undefined),
   },
-  { foreign: true, id: 'idImpositivo', label: 'ID impositivo', value: (client) => client.idImpositivo },
+  { foreign: true, id: 'idImpositivo', label: EDIT_LABELS.idImpositivo, value: (client) => client.idImpositivo },
 ];
 
 const isClearable = (field: EditField): field is ClearableClientField =>

@@ -1,31 +1,51 @@
+import type { Separator } from '@inquirer/core';
+
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { noticePanel, withIcon, writeTerminalOutput } from '../../ui';
+import { ResentSignalError } from '../interruption';
 
 import type { FilterListRow } from './filter-list';
-import { type Choice, chooseFromFilterList, chooseOne, confirm } from './prompts';
+import { type Choice, chooseFromFilterList, chooseOne, confirm, isPromptCancellation } from './prompts';
+import { showAssistantError } from './show-assistant-error';
 
 /*
- * Lo que comparten los menús de lo guardado del asistente (Clientes y Cuentas bancarias): un menú de opciones que
- * recuerda la última y vuelve con "Volver", y la lista con búsqueda que abre la ficha de lo elegido y, al volver, se
- * muestra de nuevo con eso marcado.
+ * Lo que comparten los menús del asistente: el menú de opciones (Configuración, Certificados, Datos locales, Consultas,
+ * Clientes y Cuentas bancarias), que recuerda la última, sigue después de un error y vuelve con "Volver"; y la lista
+ * con búsqueda de lo guardado, que abre la ficha de lo elegido y, al volver, se muestra de nuevo con eso marcado.
  */
 
+type MenuChoices<O> = ReadonlyArray<Choice<O> | Separator>;
+
+interface OptionMenuSettings {
+  /** El texto del botón para salir; sin él, "Volver". */
+  readonly backLabel?: string;
+  /** Lo que se muestra arriba de la pregunta cada vez, como el estado de los certificados. Su error sale del menú. */
+  readonly before?: () => void;
+}
+
 /**
- * El menú de opciones: pregunta, corre la elegida y vuelve a preguntar, con la última marcada. `run` devuelve `true`
- * para salir del menú (Clientes, después de emitir). "Volver" o Esc salen.
+ * El menú de opciones: pregunta, corre la elegida y vuelve a preguntar, con la última marcada. `choices` como función
+ * se arma de nuevo cada vez. `run` devuelve `true` para salir del menú (Clientes, después de emitir); "Volver" o Esc
+ * también salen. Un error de `run` se muestra y se sigue en el menú; Ctrl+C sale, y con la segunda señal el proceso
+ * está por terminar: no se escribe nada más.
  */
 export async function runOptionMenu<O extends string>(
   message: string,
-  choices: ReadonlyArray<Choice<O>>,
+  choices: (() => MenuChoices<O>) | MenuChoices<O>,
   run: (option: O) => Promise<boolean | void>,
+  { backLabel = 'Volver', before }: OptionMenuSettings = {},
 ): Promise<void> {
   let last: O | undefined;
 
   for (;;) {
-    const option = await chooseOne<Back | O>(message, [...choices], last, {
-      back: { label: withIcon('back', 'Volver'), value: BACK },
-      escapeValue: BACK,
-    });
+    before?.();
+
+    const option = await chooseOne<Back | O>(
+      message,
+      [...(typeof choices === 'function' ? choices() : choices)],
+      last,
+      { back: { label: withIcon('back', backLabel), value: BACK }, escapeValue: BACK },
+    );
 
     if (option === BACK) {
       return;
@@ -33,8 +53,16 @@ export async function runOptionMenu<O extends string>(
 
     last = option;
 
-    if ((await run(option)) === true) {
-      return;
+    try {
+      if ((await run(option)) === true) {
+        return;
+      }
+    } catch (error) {
+      if (isPromptCancellation(error) || error instanceof ResentSignalError) {
+        throw error;
+      }
+
+      await showAssistantError(error);
     }
   }
 }

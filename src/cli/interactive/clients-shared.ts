@@ -6,6 +6,9 @@ import { type BillingIvaCondition, billingIvaConditionSchema } from '../../modul
 import type { ClientCountries } from '../../modules/clients/client-input';
 import type { ClientPadronOptions } from '../../modules/clients/client-padron';
 import { normalizeClientEmail } from '../../modules/clients/client-rules';
+import type { StoredClient } from '../../modules/clients/client-store';
+import { formatClientAsText } from '../../modules/clients/clients.presenter';
+import type { BankAccount } from '../../modules/config/bank-accounts';
 import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
 import type { Taxpayer } from '../../modules/padron/padron';
 import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
@@ -31,14 +34,32 @@ import type { InteractiveSession } from './session';
 /** Después de una opción: seguir en el menú Clientes, o volver al principal (se emitió una factura). */
 export type ClientsOutcome = 'menu' | 'seguir';
 
-/** Los títulos de los avisos, como en `arcli clientes`. */
+/** Los títulos de los avisos, en `arcli clientes` y en el menú Clientes. */
 export const PADRON_WARNINGS = 'Padrón';
 export const LOCAL_DATA_WARNINGS = 'Datos locales';
 
+/**
+ * Los avisos en texto, en un panel de atención con de qué son (`Padrón`, `Datos locales`): en stderr, así stdout
+ * queda con la ficha. Alineados a la izquierda: suelen ser de varias líneas, con qué hacer.
+ */
 export function writeClientWarnings(title: string, warnings: readonly string[]): void {
   if (warnings.length > 0) {
     writeTerminalError(() => attentionNoticesPanel(title, warnings));
   }
+}
+
+/**
+ * Lo que sale en texto de agregar o actualizar: la ficha (con el pie `GUARDADO` si se guardó algo) y los avisos del
+ * padrón y de las copias diarias, cada uno con su título.
+ */
+export function writeClientResult(
+  clients: Pick<LocalClients, 'takeBackupWarnings'>,
+  result: { readonly client: StoredClient; readonly warnings: readonly string[] },
+  { bankAccounts, saved }: { readonly bankAccounts: readonly BankAccount[]; readonly saved: boolean },
+): void {
+  writeTerminalOutput(formatClientAsText(result.client, { bankAccounts, saved }));
+  writeClientWarnings(PADRON_WARNINGS, result.warnings);
+  writeClientWarnings(LOCAL_DATA_WARNINGS, clients.takeBackupWarnings());
 }
 
 /** La config, el entorno y el CUIT, sin certificado: la agenda funciona sin él (revisión de #367). */

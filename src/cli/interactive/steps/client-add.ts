@@ -6,7 +6,6 @@ import type { ClientStore, StoredClient } from '../../../modules/clients/client-
 import { isForeignClient } from '../../../modules/clients/saved-client';
 import { listBankAccounts } from '../../../modules/config/bank-accounts';
 import { isPadronLookupEnabled } from '../../../modules/config/config.schemas';
-import { validateCuil, validateCuit, validateDni } from '../../../modules/interactive/validators';
 import { BACK, type Back, type WizardStep } from '../../../modules/interactive/wizard';
 import type { Taxpayer } from '../../../modules/padron/padron';
 import { noticePanel, uiSymbol, writeTerminalOutput } from '../../../ui';
@@ -15,6 +14,7 @@ import type { EditField } from '../client-edit.flow';
 import type { ClientsContext, ClientsRuntime } from '../clients-shared';
 import { waitForPadron } from '../padron-wait';
 import { askTextStep, chooseManyStep, chooseOne, chooseStep, isPromptCancellation } from '../prompts';
+import { DOCUMENT_PROMPTS } from '../receiver-padron';
 import { SKIP_HINT } from '../text-hints';
 
 import { askExtras, EXTRA_FIELDS, type ExtraAnswers, type ExtrasMemo } from './client-add-extras';
@@ -68,12 +68,6 @@ export function describeTaxpayer(taxpayer: Taxpayer): string {
 }
 
 type DocumentKind = 'cuil' | 'cuit' | 'dni' | 'exterior';
-
-const DOCUMENT_PROMPTS = {
-  cuil: { label: 'CUIL', validate: validateCuil },
-  cuit: { label: 'CUIT', validate: validateCuit },
-  dni: { label: 'DNI', validate: validateDni },
-} as const;
 
 /** Un CUIT ya escrito (y, si se consultó, lo que dijo el padrón): "Guardarlo como cliente" de Consultas. */
 export interface ClientPreset {

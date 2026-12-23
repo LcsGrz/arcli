@@ -17,6 +17,7 @@ import { validateCbu, validateOptionalCbuAlias } from '../../modules/interactive
 import { BACK, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import { attentionPanel, noticePanel, writeTerminalOutput } from '../../ui';
 import { withConfigService } from '../config-service';
+import { confirmChange } from '../confirm-below';
 import { openLocalClients } from '../local-clients';
 
 import type { FilterListRow } from './filter-list';
@@ -265,18 +266,19 @@ function showSheet(account: BankAccount): BankAccount | undefined {
 async function removeAccount(account: BankAccount): Promise<boolean> {
   const notices = await habitualOwnersNotice(account);
 
-  writeTerminalOutput(
-    attentionPanel(
-      'Eliminar cuenta',
-      [`Se elimina ${formatBankAccount(account)} de la configuración.`, ...notices].join(' '),
-    ),
+  const panel = attentionPanel(
+    'Eliminar cuenta',
+    [`Se elimina ${formatBankAccount(account)} de la configuración.`, ...notices].join(' '),
   );
 
   if (
-    !(await confirm('¿La eliminamos?', 'Sí, eliminar', 'No, dejarla', undefined, {
-      compactTop: true,
-      defaultAnswer: false,
-    }))
+    !(await confirmChange(
+      panel,
+      '¿La eliminamos?',
+      'Sí, eliminar',
+      'No, dejarla',
+      'No se eliminó nada: la cuenta sigue guardada.',
+    ))
   ) {
     return false;
   }
