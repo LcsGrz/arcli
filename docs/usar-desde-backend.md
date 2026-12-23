@@ -54,8 +54,8 @@ Las claves del JSON son las de [Formato de input](input-output.md#formato-de-inp
 
 El detalle de cada caso está en [Formato de errores](input-output.md#formato-de-errores) y la lista de códigos, en [Códigos de error](input-output.md#códigos-de-error). Para decidir si reintentar alcanza con esto:
 
-- **Verificá antes de reintentar:** `EMISSION_UNCERTAIN`, `OUTPUT_WRITE_ERROR`, un stdout que no es un JSON completo, o un exit code distinto de `0`, `1` y `2`. El comprobante puede estar emitido.
-- **Reintentá igual, más tarde:** `TRANSIENT_ERROR`, `ARCA_LAST_VOUCHER_ERROR` (salvo un punto de venta no habilitado) y `UNEXPECTED_ERROR` de red. No se emitió nada. Si preferís no perder los datos, con `--dejar-pendiente` el comprobante queda guardado en esa computadora y su id va en `detalles.pendiente` ([detalle](input-output.md#dejar-pendiente-al-emitir)): con ese id no lo vuelvas a cargar, o lo facturarías dos veces cuando se emita el pendiente.
+- **Verificá antes de reintentar:** `EMISSION_UNCERTAIN`, `OUTPUT_WRITE_ERROR`, un stdout que no es un JSON completo, o un exit code distinto de `0`, `1` y `2`. El comprobante puede estar emitido ([cómo](#verificar-antes-de-reintentar)).
+- **Reintentá igual, más tarde:** `TRANSIENT_ERROR`, `ARCA_LAST_VOUCHER_ERROR` (salvo un punto de venta no habilitado), `CANCELLED` y `UNEXPECTED_ERROR` de red. No se emitió nada. Para que ARCLI guarde el comprobante y no tengas que cargarlo de nuevo, usá [`--dejar-pendiente`](#si-arca-no-contesta-dejarlo-pendiente).
 - **Corregí antes:** `INPUT_VALIDATION_ERROR`, `CONFIGURATION_ERROR`, `CERTIFICATE_*` y los `*_NOT_AUTHORIZED`. No se emitió nada; si habla del certificado, no se arregla reintentando.
 
 No le pongas al proceso un timeout corto: ARCLI ya tiene los suyos (30 segundos por consulta, 60 el login en WSAA, 120 la emisión y 30 más para consultar el número si la respuesta no fue clara). Si igual lo cortás, mandale `SIGTERM`: con un comprobante ya enviado, ARCLI espera la respuesta de ARCA antes de salir ([cortar mientras se emite](input-output.md#cortar-mientras-se-emite)). Si lo matás de otra forma, tratalo como una emisión sin confirmar.
@@ -77,27 +77,56 @@ El certificado de cada CUIT se carga en su carpeta como en [Configuración](conf
 
 Al emitir, ARCLI le pide a ARCA el último número de ese tipo de comprobante y punto de venta, y manda el siguiente. Si dos procesos emiten a la vez con el mismo CUIT y punto de venta, los dos piden el mismo número: ARCA rechaza uno (código `10016`, [rechazos por código](troubleshooting.md#rechazos-de-arca-por-código)) y, si además uno queda sin confirmar, el número que trae su error puede ser el comprobante del otro.
 
-ARCLI no lo frena: **poné un candado en tu sistema**, con la clave CUIT + punto de venta, que tome cada emisión y la verificación que la sigue. Puede ser un `flock` sobre un archivo, un lock de tu base de datos o una cola con un solo trabajador por punto de venta. Cuenta todo lo que emita con ese CUIT y punto de venta: también el asistente o ARCLI en otra computadora. Lo que no emite (`--previsualizar`, `--revisar`, `ultimos`, `consultar`) no necesita el candado.
+ARCLI no lo frena: **poné un candado en tu sistema**, con la clave CUIT + punto de venta, que tome cada emisión y la verificación que la sigue. Puede ser un `flock` sobre un archivo, un lock de tu base de datos o una cola con un solo trabajador por punto de venta. Cuenta todo lo que emita con ese CUIT y punto de venta: también `arcli pendientes reintentar`, el asistente o ARCLI en otra computadora. Lo que no emite (`--previsualizar`, `--revisar`, `ultimos`, `consultar`) no necesita el candado.
 
 ## Verificar antes de reintentar
 
-Con `EMISSION_UNCERTAIN`, ARCA pudo autorizar el comprobante y perderse la respuesta: reintentar a ciegas lo duplicaría. ARCLI ya consultó ese número una vez: si era tu comprobante, no sale este error sino el resultado de siempre, con su CAE y un aviso en `avisos`. El error trae en `detalles` el `numero` que se le pidió a ARCA, el `puntoVenta`, el `tipoArca`, el `entorno` y, si quedó guardado en esa computadora, el id `pendiente` ([detalle](input-output.md#emisión-sin-confirmar)), y `sugerencia` trae el comando para verificarlo:
+Con `EMISSION_UNCERTAIN`, ARCA pudo autorizar el comprobante y perderse la respuesta: cargarlo de nuevo a ciegas lo duplicaría. ARCLI ya consultó ese número una vez (hasta 30 segundos más): si era tu comprobante, no sale este error sino el resultado de siempre, con su CAE y un aviso en `avisos`. Si sale el error, seguí según lo que traiga `detalles` ([formato](input-output.md#emisión-sin-confirmar)).
+
+**Con `detalles.pendiente`, que es lo normal,** el comprobante quedó guardado en esa computadora. Reintentá ese id, no el archivo:
+
+```bash
+ARCLI_CONFIG_DIR=/srv/arcli/20123456786 arcli pendientes reintentar 3f0c1f5e-7a52-4c1b-9d55-0b8f4f1f2a10 --emitir --testing --json
+```
+
+ARCLI consulta el número en ARCA. Si ya está emitido, no lo manda y te da su CAE. Si no existe, lo emite con el mismo número, que ARCA no autoriza dos veces. Leé `resultados[0]` ([formato](input-output.md#comprobantes-pendientes-pendientes)):
+
+- **`resultado` es `emitido` o `ya-emitido`:** está emitido. Guardá su `cae`; el resto de los datos va en `comprobante`, que en un `ya-emitido` puede ser `null`.
+- **`sin-emitir`:** sigue pendiente. Con `motivo` `arca-no-contesta` o `sin-confirmar`, repetí el mismo comando más tarde. Con otro, como `rechazado`, `fecha` o `dudoso`, lo tiene que mirar una persona: `mensaje` dice qué pasó.
+
+Sin `--emitir` solo consulta: si no está emitido, contesta `falta-emitir` y no manda nada. Mientras siga pendiente, no cargues la misma venta de nuevo.
+
+**Sin `detalles.pendiente`** (no se pudo guardar), consultá el `numero` con el comando que trae `sugerencia`:
 
 ```bash
 ARCLI_CONFIG_DIR=/srv/arcli/20123456786 arcli consultar fc 42 --pv 3 --testing --json
 ```
 
 - **Si lo encuentra (exit `0`),** compará su receptor y su total con los que mandaste ([campos de `consultar`](input-output.md#comprobantes-emitidos-ultimos-y-consultar)). Si coinciden, ya está emitido: usá su `cae` y no lo repitas. Si son de otro, otro programa usó ese número y el tuyo no salió con él.
-- **Si da `VOUCHER_NOT_FOUND`,** ARCA no lo tiene: reintentá.
+- **Si da `VOUCHER_NOT_FOUND`,** ARCA no lo tiene: cargalo de nuevo. La Factura E y sus notas van con el mismo `--numero` e `--id-solicitud` que traen `detalles` y `sugerencia` (sin `--id-solicitud` si `causa` dice que ARCA contestó con otro comprobante o con uno que ya había autorizado).
 - **Si da cualquier otro error,** todavía no se sabe: repetí la consulta, no la emisión.
 
-La Factura E y sus notas se verifican igual y, si hay que reintentar, van con el mismo `--numero` e `--id-solicitud` que traen `detalles` y `sugerencia` (sin `--id-solicitud` si `causa` dice que ARCA contestó con otro comprobante o con uno que ya había autorizado). En un lote cortado, el error es `BATCH_EMISSION_ERROR`, con el que hay que verificar en `detalles.sinConfirmar` ([lotes](input-output.md#validación-y-errores-del-lote)).
+**Si no tenés ni el error** (mataste el proceso o la salida quedó cortada), esperá 5 minutos y mirá `arcli pendientes --json`: si está ahí, reintentá su id. Si no está, buscalo entre los emitidos con `arcli ultimos fc --pv 3 --json` antes de cargarlo de nuevo.
+
+En un lote cortado, el error es `BATCH_EMISSION_ERROR`: el que hay que verificar va en `detalles.sinConfirmar`, y su id, en `detalles.pendiente` ([lotes](input-output.md#validación-y-errores-del-lote)).
+
+### Si una venta igual ya estaba emitida
 
 **Si `detalles` trae `cae`,** esta vez no se mandó nada: una venta igual (tipo, punto de venta, receptor, total y moneda) había quedado sin confirmar y ya está emitida, con ese número y ese CAE. Si es la misma, guardá esos datos y no la repitas. Si es otra venta (el mismo cliente compró dos veces lo mismo), corré el comando de nuevo: no vuelve a frenar por esa. Para saberlo, guardá en tu sistema qué venta quedó sin confirmar y su `pendiente`: es el mismo id que vuelve acá. En un lote no se manda ninguno y van en `detalles.ventasIguales` ([detalle](input-output.md#una-venta-igual-que-ya-está-emitida)).
 
+### Si ARCA no contesta: dejarlo pendiente
+
+Con `--dejar-pendiente`, si ARCA no contesta antes de mandar el comprobante, ARCLI lo guarda en esa computadora y el error trae su id en `detalles.pendiente`:
+
+```bash
+ARCLI_CONFIG_DIR=/srv/arcli/20123456786 arcli fc --cargar factura.json --testing --emitir --dejar-pendiente --json
+```
+
+**No es un simulacro:** si ARCA contesta, ese comando emite el comprobante. Solo queda pendiente si ARCA no contesta. Con el id, emitilo más tarde con `arcli pendientes reintentar <id> --emitir`, como arriba, y no lo vuelvas a cargar: lo facturarías dos veces. Si no trae `pendiente`, no se guardó ([detalle](input-output.md#dejar-pendiente-al-emitir)).
+
 ## Ejemplos
 
-Los tres hacen lo mismo: escriben el comprobante en un archivo temporal, toman el candado del CUIT y punto de venta, corren `arcli` y, con `EMISSION_UNCERTAIN`, verifican con `ultimos` antes de devolver. Buscan solo por número, porque con el candado nadie más lo usa: si en ese punto de venta también factura algo que no toma el candado, sumá la comparación de receptor y total. Si una venta igual ya estaba emitida (`detalles.cae`), cortan con ese error, que trae su número y su CAE: decidí vos si es la misma. Tal como están, previsualizan en testing: para emitir, cambiá `MODO` a `--emitir`, y para producción, `ENTORNO`. Buscan la config en `/srv/arcli/<CUIT>`; para probarlos en otra carpeta, `ARCLI_CARPETAS` (es de los ejemplos, no de ARCLI).
+Los tres hacen lo mismo: escriben el comprobante en un archivo temporal, toman el candado del CUIT y punto de venta, corren `arcli` y, con `EMISSION_UNCERTAIN`, reintentan el pendiente antes de devolver. Si no se pudo resolver, cortan con el id: guardalo y reintentá ese id, no la venta. Si una venta igual ya estaba emitida (`detalles.cae`), cortan con ese error, que trae su número y su CAE: decidí vos si es la misma. Tal como están, previsualizan en testing: para emitir, cambiá `MODO` a `--emitir`, y para producción, `ENTORNO`. Buscan la config en `/srv/arcli/<CUIT>`; para probarlos en otra carpeta, `ARCLI_CARPETAS` (es de los ejemplos, no de ARCLI).
 
 En Windows, el ejecutable que instala npm es `arcli.cmd`, y Python no tiene `fcntl`: usá un candado de tu base de datos.
 
@@ -140,17 +169,19 @@ def facturar(cuit, atajo, comprobante):
         if codigo in (0, 2) and resultado:
             return resultado  # 2: rechazado, con los motivos en "errores"
         if error and error["codigo"] == "EMISSION_UNCERTAIN" and "cae" not in error["detalles"]:
-            d = error["detalles"]
-            codigo, lista, _ = arcli(carpeta, "ultimos", atajo, "--pv", str(d["puntoVenta"]), "--cantidad", "5")
-            if codigo != 0:
-                raise RuntimeError("No se sabe si se emitió: repetí la consulta, no la emisión.")
-            emitido = next((c for c in lista["comprobantes"] if c["numero"] == d["numero"]), None)
-            if emitido:
-                return emitido  # ya estaba emitido: tiene su cae
-            raise RuntimeError("No se emitió: se puede reintentar.")
+            pendiente = error["detalles"].get("pendiente")
+            if not pendiente:
+                raise RuntimeError(f"No se sabe si se emitió. {error['sugerencia']}")
+            # si ya está emitido, no lo manda; si no, lo emite con el mismo número
+            _, reintento, _ = arcli(carpeta, "pendientes", "reintentar", pendiente, "--emitir")
+            r = reintento["resultados"][0] if reintento else None
+            if r and r["resultado"] in ("emitido", "ya-emitido"):
+                return r["comprobante"] or {"estado": r["resultado"], "cae": r["cae"]}
+            motivo = r["mensaje"] if r else "no se pudo reintentar."
+            raise RuntimeError(f"Sigue pendiente ({pendiente}), no lo cargues de nuevo: {motivo}")
         if error:
             raise RuntimeError(f"{error['codigo']}: {error['error']}")
-        raise RuntimeError(f"Salida incompleta (exit {codigo}): verificá con `arcli ultimos` antes de reintentar.")
+        raise RuntimeError(f"Salida incompleta (exit {codigo}): verificá con `arcli pendientes` y `arcli ultimos`.")
 
 
 if __name__ == "__main__":
@@ -162,7 +193,7 @@ if __name__ == "__main__":
         "tipoDocumento": "consumidor-final",
     }
     resultado = facturar("20123456786", "fc", factura)
-    print(resultado["estado"] if "estado" in resultado else "emitido", resultado["cae"])
+    print(resultado["estado"], resultado["cae"])
 ```
 
 ### PHP
@@ -204,22 +235,23 @@ function facturar(string $cuit, string $atajo, array $comprobante): array
             return $resultado; // 2: rechazado, con los motivos en "errores"
         }
         if (($error['codigo'] ?? null) === 'EMISSION_UNCERTAIN' && !isset($error['detalles']['cae'])) {
-            $d = $error['detalles'];
-            [$codigo, $lista] = arcli($carpeta, ['ultimos', $atajo, '--pv', (string) $d['puntoVenta'], '--cantidad', '5']);
-            if ($codigo !== 0) {
-                throw new RuntimeException('No se sabe si se emitió: repetí la consulta, no la emisión.');
+            $pendiente = $error['detalles']['pendiente'] ?? null;
+            if (!$pendiente) {
+                throw new RuntimeException("No se sabe si se emitió. {$error['sugerencia']}");
             }
-            foreach ($lista['comprobantes'] as $emitido) {
-                if ($emitido['numero'] === $d['numero']) {
-                    return $emitido; // ya estaba emitido: tiene su cae
-                }
+            // si ya está emitido, no lo manda; si no, lo emite con el mismo número
+            [, $reintento] = arcli($carpeta, ['pendientes', 'reintentar', $pendiente, '--emitir']);
+            $r = $reintento['resultados'][0] ?? null;
+            if (in_array($r['resultado'] ?? null, ['emitido', 'ya-emitido'], true)) {
+                return $r['comprobante'] ?? ['estado' => $r['resultado'], 'cae' => $r['cae']];
             }
-            throw new RuntimeException('No se emitió: se puede reintentar.');
+            $motivo = $r['mensaje'] ?? 'no se pudo reintentar.';
+            throw new RuntimeException("Sigue pendiente ($pendiente), no lo cargues de nuevo: $motivo");
         }
         if ($error) {
             throw new RuntimeException("{$error['codigo']}: {$error['error']}");
         }
-        throw new RuntimeException("Salida incompleta (exit $codigo): verificá con `arcli ultimos` antes de reintentar.");
+        throw new RuntimeException("Salida incompleta (exit $codigo): verificá con `arcli pendientes` y `arcli ultimos`.");
     } finally {
         flock($candado, LOCK_UN);
         fclose($candado);
@@ -234,7 +266,7 @@ $factura = [
     'tipoDocumento' => 'consumidor-final',
 ];
 $resultado = facturar('20123456786', 'fc', $factura);
-echo ($resultado['estado'] ?? 'emitido') . ' ' . var_export($resultado['cae'], true) . PHP_EOL;
+echo $resultado['estado'] . ' ' . var_export($resultado['cae'], true) . PHP_EOL;
 ```
 
 ### Node
@@ -287,16 +319,19 @@ async function emitirYVerificar(carpeta, atajo, comprobante) {
 
   if ((codigo === 0 || codigo === 2) && resultado) return resultado; // 2: rechazado, con los motivos en "errores"
   if (error?.codigo === 'EMISSION_UNCERTAIN' && !error.detalles.cae) {
-    const d = error.detalles;
-    const pv = String(d.puntoVenta);
-    const [codigoLista, lista] = await arcli(carpeta, ['ultimos', atajo, '--pv', pv, '--cantidad', '5']);
-    if (codigoLista !== 0) throw new Error('No se sabe si se emitió: repetí la consulta, no la emisión.');
-    const emitido = lista.comprobantes.find((c) => c.numero === d.numero);
-    if (emitido) return emitido; // ya estaba emitido: tiene su cae
-    throw new Error('No se emitió: se puede reintentar.');
+    const { pendiente } = error.detalles;
+    if (!pendiente) throw new Error(`No se sabe si se emitió. ${error.sugerencia}`);
+    // si ya está emitido, no lo manda; si no, lo emite con el mismo número
+    const [, reintento] = await arcli(carpeta, ['pendientes', 'reintentar', pendiente, '--emitir']);
+    const r = reintento?.resultados[0];
+    if (['emitido', 'ya-emitido'].includes(r?.resultado)) {
+      return r.comprobante ?? { estado: r.resultado, cae: r.cae };
+    }
+    const motivo = r?.mensaje ?? 'no se pudo reintentar.';
+    throw new Error(`Sigue pendiente (${pendiente}), no lo cargues de nuevo: ${motivo}`);
   }
   if (error) throw new Error(`${error.codigo}: ${error.error}`);
-  throw new Error(`Salida incompleta (exit ${codigo}): verificá con \`arcli ultimos\` antes de reintentar.`);
+  throw new Error(`Salida incompleta (exit ${codigo}): verificá con \`arcli pendientes\` y \`arcli ultimos\`.`);
 }
 
 export function facturar(cuit, atajo, comprobante) {
@@ -312,7 +347,7 @@ const factura = {
   tipoDocumento: 'consumidor-final',
 };
 const resultado = await facturar('20123456786', 'fc', factura);
-console.log(resultado.estado ?? 'emitido', resultado.cae);
+console.log(resultado.estado, resultado.cae);
 ```
 
 Guardalo como `facturar.mjs` y corrélo con `node facturar.mjs`. Para más de un comprobante por proceso o lotes, ver [Lotes, JSON y automatización](lotes-y-json.md). Si lo maneja un asistente de IA en lugar de tu código, ver [Automatizar con IA](automatizar-con-ia.md).

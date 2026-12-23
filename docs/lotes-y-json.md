@@ -65,6 +65,18 @@ arcli fc --cargar ./voucher-batch.json --json --bruto
 - un ítem inválido hace fallar el lote completo
 - asumir que hay resultados parciales cuando la validación corta antes
 
+### Si ARCA deja de contestar
+
+- **Los que ya tienen CAE están emitidos:** no los vuelvas a cargar. El error `BATCH_EMISSION_ERROR` dice cuáles faltan ([detalle](input-output.md#validación-y-errores-del-lote)).
+- **Uno sin confirmar** (`detalles.sinConfirmar`) puede haber salido: `arcli pendientes reintentar <id>`, con el id de `detalles.pendiente`, lo busca en ARCA y lo emite solo si no salió.
+- **Los que no se mandaron** se guardan para después con `--dejar-pendiente`, y se emiten con `arcli pendientes reintentar` ([detalle](cli-reference.md#dejar-pendiente-lo-que-no-se-llegó-a-mandar)). Si ARCA contesta, este comando emite el lote de verdad:
+
+```bash
+arcli fc --cargar ./voucher-batch.json --emitir --dejar-pendiente --json
+```
+
+- **`detalles.ventasIguales`:** no se mandó ninguno, porque una venta igual que había quedado sin confirmar ya está emitida. Fijate si es la misma ([detalle](input-output.md#una-venta-igual-que-ya-está-emitida)).
+
 ### Revisar un lote antes de emitir
 
 `--revisar` corre la misma validación que antes de emitir y no emite nada, aunque el archivo diga `"emitir": true` o la config emita por defecto. Arriba sale un resumen (`2 de 10 son válidos.`, `8 tienen errores: #2 a #4 y #6 a #10.`) y después cada comprobante con avisos o errores, con su índice, su código y su mensaje:

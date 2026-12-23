@@ -98,6 +98,10 @@ Factura para clientes del exterior (`arcli fe`), que va por `wsfex` en vez de `w
 
 Código de Autorización Electrónico. El número que ARCA devuelve al aprobar un comprobante; sin CAE, el comprobante no es válido fiscalmente. Viene acompañado de `caeVencimiento`, la fecha límite para entregar ese comprobante.
 
+### Comprobante pendiente
+
+Uno que quedó guardado en tu computadora porque no terminó de emitirse. Puede ser **sin confirmar** (se envió a ARCA y no llegó una respuesta clara: puede estar emitido), **sin enviar** (ARCA no contestaba y lo dejaste para después) o **a revisar** (ARCA lo rechazó, o tiene uno que puede ser ese). No hay que cargarlo de nuevo: ver [Comprobantes pendientes](cli-reference.md#comprobantes-pendientes).
+
 ### Alícuota
 
 El porcentaje de IVA aplicado. ARCLI calcula el IVA automáticamente en las letras `A` y `B`, con `21%` por defecto; se cambia con `--alicuota` o `config.alicuota` (ver [IVA automático](validation-rules.md#iva-automático)).

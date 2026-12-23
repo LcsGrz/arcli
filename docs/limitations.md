@@ -8,7 +8,7 @@ Limitaciones y decisiones de diseño que hoy forman parte del comportamiento rea
 
 ### Lotes sin emisión parcial controlada
 
-Un lote se valida entero antes de emitir, pero si la emisión se corta a mitad (red, ARCA) los comprobantes ya emitidos quedan emitidos: no hay "deshacer". ARCLI los muestra antes del error para que no se carguen dos veces. Ver [input-output.md](input-output.md#validación-y-errores-del-lote).
+Un lote se valida entero antes de emitir, pero si la emisión se corta a mitad (red, ARCA) los comprobantes ya emitidos quedan emitidos: no hay "deshacer". ARCLI los muestra antes del error para que no se carguen dos veces, y los que no se llegaron a mandar se pueden [dejar pendientes](cli-reference.md#dejar-pendiente-lo-que-no-se-llegó-a-mandar). Ver [input-output.md](input-output.md#validación-y-errores-del-lote).
 
 ### Salida humana no estable
 
