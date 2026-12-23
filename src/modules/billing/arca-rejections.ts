@@ -1,6 +1,5 @@
 import { POINT_OF_SALE_GUIDE_URL, TROUBLESHOOTING_URL } from '../../lib/links';
-
-import { EMITTED_WITH_ERROR_SUGGESTION, EMITTED_WITH_OBSERVATION_SUGGESTION } from './emission-response';
+import { EMITTED_WITH_ERROR_SUGGESTION, EMITTED_WITH_OBSERVATION_SUGGESTION } from '../emission/emission-response';
 
 /**
  * Rechazos y observaciones de WSFE que arcli no puede anticipar, con que paso y que hacer. Los que arcli valida antes

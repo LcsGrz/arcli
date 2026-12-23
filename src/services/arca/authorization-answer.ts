@@ -1,5 +1,8 @@
 import { asArray } from '../../lib/arrays/as-array';
-import type { BillingAuthorizationAnswer, ExportAuthorizationAnswer } from '../../modules/billing/authorization-answer';
+import type {
+  BillingAuthorizationAnswer,
+  ExportAuthorizationAnswer,
+} from '../../modules/emission/authorization-answer';
 
 import type { CreateVoucherResultDto, IFEXAuthorizeOutput } from './arca-sdk.types';
 import { readNumber, readText } from './soap-values';

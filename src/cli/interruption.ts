@@ -3,7 +3,7 @@ import { setTimeout } from 'node:timers/promises';
 
 import { QueryCancelledError } from '../lib/errors/query-cancelled';
 import type { EmissionOutcome } from '../modules/billing/billing.batch-run';
-import type { EmissionInterruption } from '../modules/billing/emission-interruption';
+import type { EmissionInterruption } from '../modules/emission/emission-interruption';
 import { withCancellableQueries } from '../services/arca/query-cancellation';
 import { noticePanel, writeTerminalError } from '../ui';
 

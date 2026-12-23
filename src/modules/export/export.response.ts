@@ -1,6 +1,7 @@
 import { asArray } from '../../lib/arrays/as-array';
 import { suggestFromRejections } from '../billing/arca-rejections';
-import type { AuthorizationAnswer, ExportAuthorizationAnswer } from '../billing/authorization-answer';
+import type { AuthorizationAnswer, ExportAuthorizationAnswer } from '../emission/authorization-answer';
+import { readResponseText, ReusedRequestIdError } from '../emission/emission-failure';
 import {
   describeRejection,
   NO_DETAIL_TEXT,
@@ -10,8 +11,7 @@ import {
   readRejectedCae,
   resolveEmissionStatus,
   WSFEX_INTERNAL_ERRORS,
-} from '../billing/emission-response';
-import { readResponseText, ReusedRequestIdError } from '../emission/emission-failure';
+} from '../emission/emission-response';
 
 import { EXPORT_REJECTIONS } from './export.rejections';
 import type { ExportResponseError, ExportResponseSummary, ExportVoucherPayload } from './export.types';

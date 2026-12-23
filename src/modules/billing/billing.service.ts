@@ -6,6 +6,7 @@ import type { Clock } from '../../lib/time/clock';
 import { MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
 import type { SentVoucher } from '../emission/emission.errors';
 import { createDryRunResponse } from '../emission/emission-result';
+import { shouldEmit } from '../emission/emit-decision';
 import { type BeforeSending, type SaveBeforeSending, sendVoucher } from '../emission/send-voucher';
 import { evaluateFceObligation, type FceObligationGateway, shouldCheckFceObligation } from '../fce/fce-obligation';
 import type { PadronGateway } from '../padron/padron';
@@ -26,7 +27,6 @@ import {
 } from './billing.currency';
 import { resolveBillingDateRange } from './billing.date-range';
 import { futureDateWarnings, resolveBillingDate } from './billing.dates';
-import { shouldEmit } from './billing.emit-decision';
 import { resolveElectronicCreditOptionals } from './billing.fce';
 import { missingIvaReceiverMessage, validateIvaConditionForVoucher } from './billing.iva-receptor';
 import { type PadronResolution, resolveIvaConditionFromPadron } from './billing.padron';

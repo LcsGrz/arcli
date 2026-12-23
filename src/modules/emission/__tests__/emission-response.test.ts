@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { asArray } from '../../../lib/arrays/as-array';
-import { EmissionUncertainError } from '../../emission/emission.errors';
+import { emitWithBillingAnswer } from '../../billing/__tests__/billing-answer.fixture';
+import { formatArcaMessages } from '../../billing/billing.labels';
 import { emitWithExportAnswer } from '../../export/__tests__/export-answer.fixture';
-import { formatArcaMessages } from '../billing.labels';
+import { EmissionUncertainError } from '../emission.errors';
 import { readCae, readCaeExpiration } from '../emission-response';
-
-import { emitWithBillingAnswer } from './billing-answer.fixture';
 
 describe('lo que ARCA contesta a la emisión (ERR-16)', () => {
   it('asArray: un elemento, una lista o nada', () => {

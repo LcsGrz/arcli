@@ -1,10 +1,6 @@
 import { asArray } from '../../lib/arrays/as-array';
+import type { BillingAuthorizationAnswer } from '../emission/authorization-answer';
 import { readResponseText } from '../emission/emission-failure';
-import type { IssuedVoucher } from '../vouchers/voucher-history';
-
-import { ARCA_REJECTIONS, suggestFromRejections } from './arca-rejections';
-import type { BillingAuthorizationAnswer } from './authorization-answer';
-import type { BillingResponseSummary } from './billing.types.internal';
 import {
   describeRejection,
   NO_DETAIL_TEXT,
@@ -14,7 +10,11 @@ import {
   readRejectedCae,
   resolveEmissionStatus,
   WSFE_INTERNAL_ERRORS,
-} from './emission-response';
+} from '../emission/emission-response';
+import type { IssuedVoucher } from '../vouchers/voucher-history';
+
+import { ARCA_REJECTIONS, suggestFromRejections } from './arca-rejections';
+import type { BillingResponseSummary } from './billing.types.internal';
 
 export function mapBillingResponse(answer: BillingAuthorizationAnswer): BillingResponseSummary {
   // Nada de esto puede costar el CAE: se acepta suelto, en lista, nulo o de otro tipo (ERR-16).

@@ -1,12 +1,12 @@
 import type { EmittedClientSave, SaveClientSkipReason } from '../clients/client-to-save';
 import type { SavedClientLink } from '../clients/saved-client';
 import type { ArcliEnvironment } from '../config/config.schemas';
+import type { BillingAuthorizationAnswer } from '../emission/authorization-answer';
 import type { EmissionResponse } from '../emission/emission-result';
 import type { PdfOutcome } from '../pdf/pdf.types';
 import type { PendingSaveReport } from '../pending/pending-recorder';
 import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
-import type { BillingAuthorizationAnswer } from './authorization-answer';
 import type { VoucherKindDefinition } from './billing.types';
 import type { UnnumberedVoucherRequest, VoucherRequest } from './voucher-request';
 

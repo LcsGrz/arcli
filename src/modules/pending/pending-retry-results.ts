@@ -1,6 +1,6 @@
 import { InputValidationError } from '../../lib/errors/app-error';
-import { EmissionDelayedError, EmissionStoppedError } from '../billing/emission-interruption';
 import { EmissionUncertainError } from '../emission/emission.errors';
+import { EmissionDelayedError, EmissionStoppedError } from '../emission/emission-interruption';
 import { LocalDataError } from '../local-data/local-data-error';
 
 import { PendingNotTakenError } from './pending-recorder';

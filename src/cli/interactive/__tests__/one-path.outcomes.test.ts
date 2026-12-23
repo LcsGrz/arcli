@@ -49,8 +49,8 @@ vi.mock('../../spinner', async (original) => ({
 vi.mock('../prompts', async (original) =>
   (await import('./one-path.prompts')).scriptedPrompts(await original<typeof import('../prompts')>()),
 );
-vi.mock('../../../modules/billing/billing.emit-decision', async (original) => {
-  const actual = await original<typeof import('../../../modules/billing/billing.emit-decision')>();
+vi.mock('../../../modules/emission/emit-decision', async (original) => {
+  const actual = await original<typeof import('../../../modules/emission/emit-decision')>();
 
   return {
     ...actual,

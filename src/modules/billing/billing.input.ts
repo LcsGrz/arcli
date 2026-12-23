@@ -1,9 +1,9 @@
 import type { AppError } from '../../lib/errors/app-error';
 import type { StoredClient } from '../clients/client-store';
 import type { SavedClients } from '../clients/saved-client';
+import { type EmitDecisionSource, resolveEmitDecision } from '../emission/emit-decision';
 
 import type { BillingDefaults } from './billing.defaults';
-import { type EmitDecisionSource, resolveEmitDecision } from './billing.emit-decision';
 import {
   type BillingInputLayers,
   resolveAmounts,

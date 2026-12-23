@@ -1,6 +1,6 @@
 import type { Clock } from '../../lib/time/clock';
-import type { ExportAuthorizationAnswer } from '../billing/authorization-answer';
 import type { ArcliConfig } from '../config/config.schemas';
+import type { ExportAuthorizationAnswer } from '../emission/authorization-answer';
 import type { SentVoucher } from '../emission/emission.errors';
 import { createDryRunResponse } from '../emission/emission-result';
 import { type BeforeSending, type SaveBeforeSending, sendVoucher } from '../emission/send-voucher';

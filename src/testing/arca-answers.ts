@@ -1,4 +1,4 @@
-import type { AuthorizationAnswer, BillingAuthorizationAnswer } from '../modules/billing/authorization-answer';
+import type { AuthorizationAnswer, BillingAuthorizationAnswer } from '../modules/emission/authorization-answer';
 import { ArcaBillingGateway } from '../services/arca/arca-billing.gateway';
 import { ArcaExportGateway } from '../services/arca/arca-export.gateway';
 

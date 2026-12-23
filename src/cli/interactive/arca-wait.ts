@@ -1,6 +1,6 @@
 import { asQuery } from '../../lib/errors/query-error';
 import type { EmissionOutcome } from '../../modules/billing/billing.batch-run';
-import type { EmissionInterruption } from '../../modules/billing/emission-interruption';
+import type { EmissionInterruption } from '../../modules/emission/emission-interruption';
 import { withCancellableQueries } from '../../services/arca/query-cancellation';
 import {
   type DeliveryInterruption,

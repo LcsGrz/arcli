@@ -1,5 +1,5 @@
 import type { LastNumberPurpose } from '../../lib/errors/query-error';
-import type { ExportAuthorizationAnswer } from '../billing/authorization-answer';
+import type { ExportAuthorizationAnswer } from '../emission/authorization-answer';
 import type { SalesPoint } from '../parameters/parameters';
 
 import type {

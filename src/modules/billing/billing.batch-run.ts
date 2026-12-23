@@ -3,6 +3,12 @@ import { errorText } from '../../lib/files/file-error';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { EmissionUncertainError, type SentVoucher } from '../emission/emission.errors';
 import { ReusedRequestIdError } from '../emission/emission-failure';
+import {
+  ABANDONED_REASON,
+  EmissionDelayedError,
+  type EmissionInterruption,
+  EmissionStoppedError,
+} from '../emission/emission-interruption';
 import type { BeforeSending } from '../emission/send-voucher';
 import type { PendingAnswer, PendingRecorder, PendingSaveReport, PendingSending } from '../pending/pending-recorder';
 import type { NewPending, PendingRequest, StoredPending } from '../pending/pending-store';
@@ -17,12 +23,6 @@ import {
   RepeatedBatchError,
   toBatchItemError,
 } from './billing.batch';
-import {
-  ABANDONED_REASON,
-  EmissionDelayedError,
-  type EmissionInterruption,
-  EmissionStoppedError,
-} from './emission-interruption';
 import { RepeatedSaleError } from './repeated-sale.errors';
 
 /** Si es un lote y de cuantos: lo que hace falta al emitir. */

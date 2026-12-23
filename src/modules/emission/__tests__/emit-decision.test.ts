@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolveEmitDecision } from '../billing.emit-decision';
+import { resolveEmitDecision } from '../emit-decision';
 
 const bothFlagsMessage = 'los dos flags';
 

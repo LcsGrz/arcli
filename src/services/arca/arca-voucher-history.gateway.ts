@@ -1,6 +1,6 @@
 import { asArray } from '../../lib/arrays/as-array';
 import { isValidArcaDate } from '../../lib/dates/arca-date';
-import { readRejectedCae } from '../../modules/billing/emission-response';
+import { readRejectedCae } from '../../modules/emission/emission-response';
 import type {
   IssuedAssociatedVoucher,
   IssuedIvaAliquot,

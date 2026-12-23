@@ -1,6 +1,7 @@
 import { addDaysToArcaDate } from '../../lib/dates/arca-date';
-import { readResponseText, shortenReason } from '../emission/emission-failure';
-import type { EmissionRejection } from '../emission/emission-result';
+
+import { readResponseText, shortenReason } from './emission-failure';
+import type { EmissionRejection } from './emission-result';
 
 /*
  * Lo que contesta ARCA a la llamada que emite, A, B, C y E: si hay CAE, el resultado se muestra aunque un dato accesorio

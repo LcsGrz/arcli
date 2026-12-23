@@ -1,8 +1,8 @@
 import { arcaDateToIsoDate, formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { parseDateInputAsArcaDate } from '../../lib/dates/relative-date';
 import { AppError } from '../../lib/errors/app-error';
-import { type EmissionInterruption, EmissionStoppedError } from '../../modules/billing/emission-interruption';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
+import { type EmissionInterruption, EmissionStoppedError } from '../../modules/emission/emission-interruption';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { BACK } from '../../modules/interactive/wizard';
 import { retryOtherSale } from '../../modules/pending/pending-other-sale';
