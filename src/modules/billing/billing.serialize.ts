@@ -1,18 +1,13 @@
 import { DEPRECATED_BILLING_RESPONSE_KEYS } from '../../lib/json/deprecations';
-import { serializeSavedClientLink } from '../clients/saved-client';
+import { emissionJsonHeader } from '../emission/emission-json';
+import { rawResponseOrNotice } from '../emission/emission-result';
 import { serializeLocalSave } from '../local-data/local-save.presenter';
-import { missingCharacterNotices } from '../pdf/missing-characters';
 import { serializePdfOutcome } from '../pdf/pdf.serialize';
 
 import type { BillingExecutionResult } from './billing.types.internal';
-import { describeMissingRawResponse } from './emission-response';
 
 interface BillingSerializeOptions {
   readonly raw?: boolean;
-}
-
-export function formatRawResponse(result: BillingExecutionResult): unknown {
-  return result.response.raw || describeMissingRawResponse(result);
 }
 
 /** ARCA informa `Code` y `Msg`: se suman `codigo` y `mensaje`, como en el resto del JSON. */
@@ -28,21 +23,11 @@ function withSpanishKeys(item: unknown): unknown {
 }
 
 function formatVoucherSummary(result: BillingExecutionResult): Record<string, unknown> {
-  const { errors, events } = result.response;
-
   return {
-    atajo: result.voucherKind.shortcut,
-    avisos: [...(result.warnings ?? []), ...missingCharacterNotices(result.pdf)],
-    cae: result.response.cae,
-    caeVencimiento: result.response.caeVencimiento,
-    // CLIENTES-1 PR 3: solo si se facturó a un cliente guardado (aditivo).
-    ...(result.savedClient ? { clienteGuardado: serializeSavedClientLink(result.savedClient) } : {}),
-    comprobante: result.voucherKind.displayName,
-    ...(errors.length + events.length > 0 ? { deprecado: [DEPRECATED_BILLING_RESPONSE_KEYS] } : {}),
-    entorno: result.environment,
-    errores: errors.map(withSpanishKeys),
-    estado: result.response.status,
-    eventos: events.map(withSpanishKeys),
+    ...emissionJsonHeader(result, {
+      deprecatedItemKeys: DEPRECATED_BILLING_RESPONSE_KEYS,
+      serializeItem: withSpanishKeys,
+    }),
     // LIBRO-1: si quedó guardado en esta computadora; `null` sin nada que guardar (vista previa, rechazo sin CAE).
     guardadoLocal: serializeLocalSave(result.localRecord),
     observaciones: result.response.observaciones,
@@ -73,7 +58,7 @@ export function serializeBillingResult(
     return summary;
   }
 
-  return { ...summary, respuesta: formatRawResponse(result) };
+  return { ...summary, respuesta: rawResponseOrNotice(result) };
 }
 
 /** @internal Exportado para los tests. */

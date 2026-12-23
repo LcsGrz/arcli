@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { resolveExportInput } from '../export.input';
 import { EXPORT_CREDIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../export.kinds';
 import { serializeExportResult } from '../export.serialize';
 import type { ExportExecutionResult, ExportVoucherPayload } from '../export.types';
@@ -155,6 +156,18 @@ describe('serializeExportResult', () => {
     });
     expect(json.avisos).toEqual([]);
     expect(json.respuesta).toBeUndefined();
+  });
+
+  it('`deprecado` lleva primero las claves de errores y eventos y después lo de la entrada (`--monto`)', async () => {
+    const { input } = resolveExportInput({ flags: { montoTotal: 1500 }, now: new Date('2026-11-11T15:00:00Z') });
+    const response = await emitWithExportAnswer({
+      FEXAuthorizeResult: { ...AUTHORIZATION.FEXAuthorizeResult, FEXEvents: { EventCode: 39, EventMsg: 'Corte' } },
+    });
+
+    expect(serializeExportResult(result({ deprecations: input.deprecations, response })).deprecado).toEqual([
+      '`code` y `message` de `errores` y `eventos` se sacan en la 3.0.0: usá `codigo` y `mensaje`.',
+      expect.stringContaining('`--monto` está deprecado'),
+    ]);
   });
 
   it('deja el nombre de la unidad en null si la tabla de ARCA no lo trae', () => {

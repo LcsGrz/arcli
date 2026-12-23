@@ -9,9 +9,26 @@ import { InputValidationError } from '../errors/app-error';
 export interface JsonInputKeys {
   /** Claves validas en cada objeto del JSON; las de un array van sin indice y las de la raiz, en `''`. */
   readonly byParent: Readonly<Record<string, readonly string[]>>;
-  /** Clave del JSON por nombre de flag (sin guiones), para los que no se parecen a su clave. */
+  /** Clave del JSON por nombre de flag (sin guiones), para los que no se parecen a su clave: los propios de la familia. */
   readonly flagHints: Readonly<Record<string, string>>;
 }
+
+/** Los de todas las familias. */
+const COMMON_FLAG_HINTS: JsonInputKeys['flagHints'] = {
+  ac: 'comprobanteAsociado.atajo',
+  acuit: 'comprobanteAsociado.cuit',
+  apv: 'comprobanteAsociado.puntoVenta',
+  ar: 'comprobanteAsociado.numero',
+  at: 'comprobanteAsociado.tipo',
+  cm: 'cotizacionMoneda',
+  exportarpdf: 'pdf',
+  fecha: 'fechaComprobante',
+  mda: 'codigoMoneda',
+  moneda: 'codigoMoneda',
+  monto: 'montoTotal',
+  pv: 'puntoVenta',
+  sinpdf: 'pdf',
+};
 
 function normalizeKey(key: string): string {
   return key.toLowerCase().replace(/[-_\s]/g, '');
@@ -41,10 +58,11 @@ function editDistance(a: string, b: string): number {
 function suggestKey(unknownKey: string, parent: string, keys: JsonInputKeys): string | undefined {
   const normalized = normalizeKey(unknownKey);
   const validKeys = keys.byParent[parent] ?? [];
+  const flagHints = { ...COMMON_FLAG_HINTS, ...keys.flagHints };
 
   // `hasOwn`: una clave como `constructor` no puede encontrar lo heredado.
-  if (parent === '' && Object.hasOwn(keys.flagHints, normalized)) {
-    return keys.flagHints[normalized];
+  if (parent === '' && Object.hasOwn(flagHints, normalized)) {
+    return flagHints[normalized];
   }
 
   const ranked = validKeys
@@ -159,10 +177,24 @@ function describeJsonIssue(issue: z.core.$ZodIssue, keys: JsonInputKeys): JsonFi
 }
 
 /** El error de un JSON de `--cargar` con la forma mal: todos los problemas en el texto y, cada uno, en `detalles.campos`. */
-export function jsonInputError(issues: readonly z.core.$ZodIssue[], keys: JsonInputKeys): InputValidationError {
+function jsonInputError(issues: readonly z.core.$ZodIssue[], keys: JsonInputKeys): InputValidationError {
   const campos = issues.flatMap((issue) => describeJsonIssue(issue, keys));
 
   return new InputValidationError(`En el JSON de \`--cargar\`: ${campos.map(({ mensaje }) => mensaje).join(' ')}`, {
     campos,
   });
+}
+
+/**
+ * La forma de un comprobante del JSON de `--cargar`. Un tipo incorrecto o una clave desconocida es un error de entrada
+ * que nombra la clave; antes se descartaban sin aviso y se usaba la config.
+ */
+export function parseJsonInput<T>(schema: z.ZodType<T>, value: unknown, keys: JsonInputKeys): T {
+  const result = schema.safeParse(value, { reportInput: true });
+
+  if (result.success) {
+    return result.data;
+  }
+
+  throw jsonInputError(result.error.issues, keys);
 }

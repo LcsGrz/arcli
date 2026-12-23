@@ -160,3 +160,8 @@ export function clientDisplayName(
 ): string {
   return client.nombre ?? client.nombreFantasia ?? client.alias ?? formatClientDocument(client) ?? 'Cliente sin nombre';
 }
+
+/** Un dato de texto del cliente para guardar: sin blancos a los costados y, vacio, como si no estuviera. */
+export function clientText(value: string | undefined): string | undefined {
+  return value?.trim() || undefined;
+}

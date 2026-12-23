@@ -15,7 +15,9 @@ import {
   type SavedClientLink,
   savedClientLink,
   savedClientOf,
+  type SavedClientRef,
   type SavedClients,
+  writtenClientRef,
 } from '../clients/saved-client';
 
 import { CONSUMER_DOCUMENT_NUMBER, ivaConditionFromCode, ivaConditionLabel } from './arca-codes';
@@ -32,21 +34,6 @@ import { formatVoucherSubject, formatVoucherWithArticle, formatVoucherWithIndefi
  * condición de IVA, nombre y domicilio del receptor por debajo de lo escrito (flags > `--cargar` > cliente > config).
  * Reglas propias de ARCLI: las de ARCA sobre el receptor (letra, consumidor final) siguen en la validación de siempre.
  */
-
-/** De dónde salió la referencia: `--cliente` (vale para todo el lote) o la clave `cliente` del comprobante. */
-interface SavedClientRef {
-  readonly from: 'file' | 'flag';
-  readonly ref: string;
-}
-
-/** `--cliente` gana a la clave `cliente` de cada comprobante, como todo flag frente al archivo (decidido el 4/12). */
-function savedClientRefOf({ file, flags }: Pick<BillingInputLayers, 'file' | 'flags'>): SavedClientRef | undefined {
-  if (flags.cliente?.trim()) {
-    return { from: 'flag', ref: flags.cliente.trim() };
-  }
-
-  return file.cliente?.trim() ? { from: 'file', ref: file.cliente.trim() } : undefined;
-}
 
 /**
  * Las referencias a buscar antes de armar la entrada (`lookupSavedClients`): la de `--cliente` o la de cada comprobante
@@ -201,7 +188,7 @@ export function billingHabitualLayer(
   layers: Pick<BillingInputLayers, 'file' | 'flags' | 'shortcut'>,
   savedClients: SavedClients | undefined,
 ): BillingHabitualLayer {
-  const ref = savedClientRefOf(layers);
+  const ref = writtenClientRef(layers);
   const found = ref && savedClients?.byRef.get(ref.ref);
 
   if (!found || found instanceof Error) {
@@ -256,7 +243,7 @@ export function resolveSavedClient(
   layers: Pick<BillingInputLayers, 'file' | 'flags' | 'shortcut'> & { readonly savedClients?: SavedClients },
   hasAssociatedVoucher: boolean,
 ): SavedClientReceiver | undefined {
-  const ref = savedClientRefOf(layers);
+  const ref = writtenClientRef(layers);
 
   if (!ref) {
     return undefined;

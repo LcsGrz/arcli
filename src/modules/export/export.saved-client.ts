@@ -3,7 +3,7 @@ import { upperFirst } from '../../lib/text/title-case';
 import { clientCommandRef } from '../clients/client-rules';
 import type { StoredClient } from '../clients/client-store';
 import { describeUnreadableClientsForName } from '../clients/client-warnings.presenter';
-import { type SavedClientLink, savedClientLink } from '../clients/saved-client';
+import { type SavedClientLink, savedClientLink, type SavedClientRef, writtenClientRef } from '../clients/saved-client';
 import { LocalDataError } from '../local-data/local-data-error';
 
 import type { ExportJsonInput } from './export.json-input';
@@ -21,20 +21,12 @@ import type { ExportSavedClientCountry } from './export.types';
  */
 
 /** De dónde salió `cliente`: el flag gana al archivo. */
-type Level = 'file' | 'flag';
+type Level = SavedClientRef['from'];
 
 /** Lo que es `--cliente x` en la E, ya buscado (`lookupExportSavedClient`). */
 export type ExportSavedClient =
   | { readonly client: StoredClient; readonly from: Level; readonly kind: 'saved'; readonly ref: string }
   | { readonly from: Level; readonly kind: 'name'; readonly ref: string; readonly unreadable?: unknown };
-
-function clientRefOf({ file, flags }: { readonly file: ExportJsonInput; readonly flags: ExportJsonInput }) {
-  if (flags.cliente?.trim()) {
-    return { from: 'flag' as const, ref: flags.cliente.trim() };
-  }
-
-  return file.cliente?.trim() ? { from: 'file' as const, ref: file.cliente.trim() } : undefined;
-}
 
 /**
  * Antes de armar la entrada de la E: si `--cliente` (o la clave `cliente`) es un cliente guardado. Uno que no está es
@@ -46,7 +38,7 @@ export async function lookupExportSavedClient(options: {
   readonly find: (ref: string) => Promise<StoredClient>;
   readonly flags?: ExportJsonInput;
 }): Promise<ExportSavedClient | undefined> {
-  const written = clientRefOf({ file: options.file ?? {}, flags: options.flags ?? {} });
+  const written = writtenClientRef({ file: options.file ?? {}, flags: options.flags ?? {} });
 
   if (!written) {
     return undefined;
@@ -201,7 +193,7 @@ export function resolveExportReceiver(
   } = {},
 ): ExportReceiverFields {
   // Sin buscar (quien llama no tiene la base de clientes), `cliente` es el nombre, como antes de los clientes guardados.
-  const notLooked = saved === undefined ? clientRefOf(layers) : undefined;
+  const notLooked = saved === undefined ? writtenClientRef(layers) : undefined;
   const asName = saved?.kind === 'name' ? saved : notLooked && { ...notLooked, kind: 'name' as const };
   const receiver = writtenReceiver(layers, asName);
   const nameWarnings =

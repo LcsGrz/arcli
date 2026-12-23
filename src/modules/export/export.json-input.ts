@@ -1,13 +1,13 @@
 import { z } from 'zod';
 
 import { InputValidationError } from '../../lib/errors/app-error';
-import { describeReceived, jsonInputError, type JsonInputKeys } from '../../lib/json/json-input-issues';
+import { describeReceived, type JsonInputKeys, parseJsonInput } from '../../lib/json/json-input-issues';
 import type { SaveClientFlag } from '../clients/client-to-save';
 import { associatedVoucherJsonSchema } from '../vouchers/associated-voucher.json-input';
 
 import type { ExportItemInput } from './export.types';
 
-/** El problema de una clave que admite mas de un tipo o valor; `jsonInputError` pone la clave y el punto. */
+/** El problema de una clave que admite mas de un tipo o valor; `parseJsonInput` pone la clave y el punto. */
 function expecting(expected: string, hint: (input: unknown) => string = () => '') {
   return ({ input }: { readonly input?: unknown }): string =>
     `tiene que ser ${expected} y llegó ${describeReceived(input)}${hint(input)}`;
@@ -91,21 +91,8 @@ export interface ExportFlagInput extends ExportJsonInput {
  * su clave los encuentra la comparacion por parecido. Sin `afecha`: en la E no hay flag y la clave no se usa.
  */
 const FLAG_NAME_HINTS: Readonly<Record<string, string>> = {
-  ac: 'comprobanteAsociado.atajo',
-  acuit: 'comprobanteAsociado.cuit',
-  apv: 'comprobanteAsociado.puntoVenta',
-  ar: 'comprobanteAsociado.numero',
-  at: 'comprobanteAsociado.tipo',
-  cm: 'cotizacionMoneda',
-  exportarpdf: 'pdf',
-  fecha: 'fechaComprobante',
   incotermsdesc: 'descripcionIncoterm',
-  mda: 'codigoMoneda',
-  monto: 'montoTotal',
-  moneda: 'codigoMoneda',
   obscomerciales: 'observacionesComerciales',
-  pv: 'puntoVenta',
-  sinpdf: 'pdf',
 };
 
 const JSON_KEYS: JsonInputKeys = {
@@ -125,13 +112,7 @@ function parseExportJsonInput(value: unknown): ExportJsonInput {
     );
   }
 
-  const result = exportJsonInputSchema.safeParse(value, { reportInput: true });
-
-  if (result.success) {
-    return result.data;
-  }
-
-  throw jsonInputError(result.error.issues, JSON_KEYS);
+  return parseJsonInput(exportJsonInputSchema, value, JSON_KEYS);
 }
 
 /** `--cargar` toma un solo comprobante; el lote de exportacion queda para mas adelante. */

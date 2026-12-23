@@ -16,22 +16,6 @@ import {
   WSFE_INTERNAL_ERRORS,
 } from './emission-response';
 
-export function createDryRunResponse(): BillingResponseSummary {
-  return {
-    cae: null,
-    caeVencimiento: null,
-    errors: [],
-    events: [],
-    observaciones: [],
-    observacion: null,
-    raw: null,
-    resultado: null,
-    suggestions: [],
-    // Sin emision no hay resultado de ARCA: `estado` lo dice, en lugar de un "observado" que no paso.
-    status: 'previsualizacion',
-  };
-}
-
 export function mapBillingResponse(answer: BillingAuthorizationAnswer): BillingResponseSummary {
   // Nada de esto puede costar el CAE: se acepta suelto, en lista, nulo o de otro tipo (ERR-16).
   const events = asArray<unknown>(answer.events)

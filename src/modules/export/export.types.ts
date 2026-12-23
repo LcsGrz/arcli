@@ -1,8 +1,8 @@
 import type { EmitDecisionSource } from '../billing/billing.emit-decision';
 import { ARCA_DOLLAR_CODE } from '../billing/currency-codes';
-import type { EmissionRejection } from '../billing/emission-response';
 import type { EmittedClientSave, SaveClientRequest } from '../clients/client-to-save';
 import type { SavedClientLink } from '../clients/saved-client';
+import type { EmissionResponse } from '../emission/emission-result';
 import type { PdfOutcome } from '../pdf/pdf.types';
 import type { PendingSaveReport } from '../pending/pending-recorder';
 import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
@@ -499,22 +499,8 @@ export interface ExportResponseError {
   readonly code?: number;
   readonly message: string;
 }
-export interface ExportResponseSummary {
-  /** El numero que informo ARCA, si lo informo. Se lee al pedirlo: ver `AuthorizationAnswer`. */
-  readonly arcaNumber?: number;
-  readonly cae: string | null;
-  readonly caeVencimiento: string | null;
-  readonly errors: readonly ExportResponseError[];
-  readonly events: readonly ExportResponseError[];
-  readonly observacion: string | null;
-  readonly observaciones: readonly string[];
-  readonly raw: unknown;
-  /** Por qué lo rechazó ARCA, para guardarlo. Solo en un rechazo. */
-  readonly rejection?: EmissionRejection;
-  readonly resultado: string | null;
-  readonly status: 'aprobado' | 'observado' | 'previsualizacion' | 'rechazado';
-  readonly suggestions: readonly string[];
-}
+
+export type ExportResponseSummary = EmissionResponse<ExportResponseError>;
 
 export interface ExportExecutionResult {
   /** Las de la entrada (`ExportVoucherInput.deprecations`): suman a `deprecado` del `--json`. */

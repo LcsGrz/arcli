@@ -112,6 +112,12 @@ const CORE_ON_SERVICES = {
   message:
     'El núcleo no conoce los adaptadores: usá tipos propios y recibí el gateway como dependencia; la traducción a los tipos del SDK vive en src/services/arca.',
 };
+/** Lo común a todas las familias no conoce a ninguna: `billing` y `export` lo usan, no al revés. */
+const EMISSION_ON_FAMILIES = {
+  regex: '(^|/)(billing|export)(/|$)',
+  message:
+    'src/modules/emission es lo común a A, B, C, FCE y la E: no importa billing ni export. Recibí lo de cada familia como parámetro, o dejalo en su módulo.',
+};
 const CORE_ON_PROMPTS = {
   regex: '^@inquirer/',
   message: 'Las preguntas son de la app CLI (src/cli/interactive): el núcleo recibe las respuestas como datos.',
@@ -178,7 +184,7 @@ const coreDebtRules = ({ message, extraPaths = [] } = {}) => {
 };
 
 /** Los imports del núcleo que son error. */
-const coreImportRules = (extraPaths = []) => ({
+const coreImportRules = (extraPaths = [], extraPatterns = []) => ({
   'no-restricted-imports': [
     'error',
     {
@@ -191,6 +197,7 @@ const coreImportRules = (extraPaths = []) => ({
         CORE_ON_CLI,
         CORE_ON_SERVICES,
         CORE_ON_PROMPTS,
+        ...extraPatterns,
       ],
     },
   ],
@@ -338,6 +345,11 @@ export default defineConfig([
       'no-restricted-syntax': noClockReads('error', NOW_MESSAGE),
       ...coreDebtRules(),
     },
+  },
+  {
+    files: ['src/modules/emission/**/*.ts'],
+    ignores: TEST_FILES,
+    rules: coreImportRules([...CORE_ON_FS, CORE_ON_CONF, ...processModule(PROCESS_MESSAGE)], [EMISSION_ON_FAMILIES]),
   },
   {
     files: APP_MODULES,

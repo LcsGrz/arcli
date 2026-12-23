@@ -1,9 +1,11 @@
 import { addDaysToArcaDate, formatArcaDateAsArgentineDate, minArcaDate } from '../../lib/dates/arca-date';
-import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import { AppError } from '../../lib/errors/app-error';
 import { greaterThanZeroReason } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
+import { DEFAULT_EXCHANGE_RATE } from '../billing/billing.constants';
 import { EXCHANGE_RATE_JSON_KEY, isForeignCurrency } from '../billing/billing.currency';
 import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../billing/currency-codes';
+import { assertNotSameCurrencyInPesos, pesoRateFailure } from '../billing/peso-rules';
 
 import type { ExportRule } from './export.rule-types';
 import {
@@ -14,9 +16,6 @@ import {
   type ExportVoucherInput,
   SERVICES_EXPORT_TYPE,
 } from './export.types';
-
-/** ARCA no acepta cotizaciones en pesos distintas de 1. */
-const LOCAL_EXCHANGE_RATE = 1;
 
 /** Si la E va en moneda extranjera: sin moneda, en dolares. */
 export function isForeignExportCurrency(currencyCode: string | undefined): boolean {
@@ -52,12 +51,10 @@ export const EXPORT_EXCHANGE_RATE_RULE: ExportRule = {
     const requested = input.currencyCode?.trim() || DEFAULT_EXPORT_CURRENCY_CODE;
 
     if (resolveBillingCurrencyCode(requested) === ARCA_LOCAL_CURRENCY_CODE) {
-      return rate === LOCAL_EXCHANGE_RATE
-        ? undefined
-        : {
-            message: `En pesos la cotización tiene que ser 1. Sacá ${describeWrittenRate(input)} o ${input.fromFile ? 'poné 1' : 'usá `--cm 1`'}.`,
-            question: 'En pesos la cotización tiene que ser 1.',
-          };
+      return pesoRateFailure(
+        rate,
+        `Sacá ${describeWrittenRate(input)} o ${input.fromFile ? 'poné 1' : 'usá `--cm 1`'}.`,
+      );
     }
 
     const reason = greaterThanZeroReason(rate);
@@ -84,15 +81,12 @@ export function resolveExportCurrency(
   const currencyCode = resolveBillingCurrencyCode(requested);
 
   if (currencyCode === ARCA_LOCAL_CURRENCY_CODE) {
-    if (input.sameCurrency) {
-      throw new InputValidationError('`--misma-moneda` solo aplica a comprobantes en moneda extranjera.');
-    }
-
+    assertNotSameCurrencyInPesos(input.sameCurrency);
     assertRules([EXPORT_EXCHANGE_RATE_RULE], input, {});
 
     // Con la E en pesos ARCA pide que `CanMisMonExt` no se informe (error 1605): testing lo acepta, produccion no.
     return {
-      fields: { Moneda_ctz: LOCAL_EXCHANGE_RATE, Moneda_Id: currencyCode },
+      fields: { Moneda_ctz: DEFAULT_EXCHANGE_RATE, Moneda_Id: currencyCode },
       needsQuotation: false,
     };
   }

@@ -1,13 +1,13 @@
 import type { EmittedClientSave, SaveClientSkipReason } from '../clients/client-to-save';
 import type { SavedClientLink } from '../clients/saved-client';
 import type { ArcliEnvironment } from '../config/config.schemas';
+import type { EmissionResponse } from '../emission/emission-result';
 import type { PdfOutcome } from '../pdf/pdf.types';
 import type { PendingSaveReport } from '../pending/pending-recorder';
 import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
 import type { BillingAuthorizationAnswer } from './authorization-answer';
 import type { VoucherKindDefinition } from './billing.types';
-import type { EmissionRejection } from './emission-response';
 import type { UnnumberedVoucherRequest, VoucherRequest } from './voucher-request';
 
 /** Quien emite y donde: lo que facturar necesita del perfil de ARCA. */
@@ -34,22 +34,8 @@ export interface BillingGateway {
   getCurrencyCodes?(): Promise<readonly string[]>;
 }
 
-export interface BillingResponseSummary {
-  /** El numero que informo ARCA, si lo informo. Se lee al pedirlo: ver `AuthorizationAnswer`. */
-  readonly arcaNumber?: number;
-  readonly cae: string | null;
-  readonly caeVencimiento: string | null;
-  readonly errors: unknown[];
-  readonly events: unknown[];
-  readonly observaciones: string[];
-  readonly observacion: string | null;
-  readonly raw: unknown;
-  /** Por qué lo rechazó ARCA, para guardarlo. Solo en un rechazo. */
-  readonly rejection?: EmissionRejection;
-  readonly resultado: string | null;
-  readonly suggestions: string[];
-  readonly status: 'aprobado' | 'observado' | 'previsualizacion' | 'rechazado';
-}
+/** Los errores y eventos van como los manda WSFEv1: `{ Code, Msg }`, o lo que haya venido. */
+export type BillingResponseSummary = EmissionResponse<unknown>;
 
 export interface BillingExecutionResult {
   /** Solo para mostrar: el nombre de la cuenta guardada elegida (`--cuenta`, o en el asistente), al lado del CBU. */

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { InputValidationError } from '../../lib/errors/app-error';
-import { describeReceived, jsonInputError, type JsonInputKeys } from '../../lib/json/json-input-issues';
+import { describeReceived, type JsonInputKeys, parseJsonInput } from '../../lib/json/json-input-issues';
 import type { SaveClientFlag } from '../clients/client-to-save';
 import { associatedVoucherJsonSchema } from '../vouchers/associated-voucher.json-input';
 
@@ -150,52 +150,30 @@ const KEYS_BY_PARENT: Readonly<Record<string, readonly string[]>> = {
  * Solo los que no se parecen a su clave: el resto lo encuentra la comparacion por parecido.
  */
 const FLAG_NAME_HINTS: Readonly<Record<string, string>> = {
-  ac: 'comprobanteAsociado.atajo',
-  acuit: 'comprobanteAsociado.cuit',
   afecha: 'comprobanteAsociado.fecha',
   alias: 'aliasCbu',
   alicuota: 'alicuotaIva',
-  apv: 'comprobanteAsociado.puntoVenta',
-  ar: 'comprobanteAsociado.numero',
-  at: 'comprobanteAsociado.tipo',
-  cm: 'cotizacionMoneda',
   cuil: 'tipoDocumento": "cuil" con "numeroDocumento',
   cuit: 'tipoDocumento": "cuit" con "numeroDocumento',
   dni: 'tipoDocumento": "dni" con "numeroDocumento',
   exento: 'importeExento',
-  exportarpdf: 'pdf',
-  fecha: 'fechaComprobante',
   ir: 'ivaReceptor',
-  mda: 'codigoMoneda',
-  moneda: 'codigoMoneda',
-  monto: 'montoTotal',
   nogravado: 'importeNoGravado',
   pd: 'periodoAsociado.desde',
   periododesde: 'periodoAsociado.desde',
   periodohasta: 'periodoAsociado.hasta',
   ph: 'periodoAsociado.hasta',
-  pv: 'puntoVenta',
   sd: 'servicioDesde',
   sh: 'servicioHasta',
-  sinpdf: 'pdf',
   vencimiento: 'vencimientoPago',
   vto: 'vencimientoPago',
 };
 
 const JSON_KEYS: JsonInputKeys = { byParent: KEYS_BY_PARENT, flagHints: FLAG_NAME_HINTS };
 
-/**
- * Valida un comprobante del JSON de `--cargar`. Un tipo incorrecto o una clave desconocida es un error de
- * entrada que nombra la clave; antes se descartaban sin aviso y se usaba la config.
- */
+/** Valida un comprobante del JSON de `--cargar` (`parseJsonInput`). */
 export function parseBillingJsonInput(value: unknown): BillingJsonInput {
-  const result = billingJsonInputSchema.safeParse(value, { reportInput: true });
-
-  if (result.success) {
-    return result.data;
-  }
-
-  throw jsonInputError(result.error.issues, JSON_KEYS);
+  return parseJsonInput(billingJsonInputSchema, value, JSON_KEYS);
 }
 
 /** El JSON de `--cargar` es un comprobante (objeto) o un lote (array no vacio). Devuelve los items sin validar. */

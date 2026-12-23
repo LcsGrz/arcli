@@ -1,4 +1,5 @@
 import { extrasWithCountry, findSameForeignClient, type ForeignReceiver } from '../clients/client-country';
+import { clientText } from '../clients/client-rules';
 import type { ClientData, StoredClient } from '../clients/client-store';
 import {
   assertSaveClientAliasFree,
@@ -6,6 +7,7 @@ import {
   resolveSaveClientRequest,
   type SaveClientRequest,
 } from '../clients/client-to-save';
+import { writtenClientRef } from '../clients/saved-client';
 
 import type { ExportFlagInput, ExportJsonInput } from './export.json-input';
 import type { ExportExecutionResult } from './export.types';
@@ -37,7 +39,7 @@ export function resolveExportSaveClient(
     return undefined;
   }
 
-  const savedClient = Boolean(layers.flags.cliente?.trim() || layers.file.cliente?.trim());
+  const savedClient = writtenClientRef(layers) !== undefined;
 
   assertSaveClientApplies(request, { hasAssociatedVoucher: context.hasAssociatedVoucher, savedClient });
   assertSaveClientAliasFree(
@@ -84,10 +86,10 @@ export function clientDataFromExportResult(
   written: { readonly alias?: string; readonly address?: string; readonly name?: string } = {},
 ): ClientData {
   const { payload } = result;
-  const nombre = text(written.name) ?? text(payload.Cliente);
-  const domicilio = text(written.address) ?? text(payload.Domicilio_cliente);
-  const idImpositivo = text(payload.Id_impositivo);
-  const extras = extrasWithCountry(undefined, { code: payload.Dst_cmp, name: text(result.display.countryName) });
+  const nombre = clientText(written.name) ?? clientText(payload.Cliente);
+  const domicilio = clientText(written.address) ?? clientText(payload.Domicilio_cliente);
+  const idImpositivo = clientText(payload.Id_impositivo);
+  const extras = extrasWithCountry(undefined, { code: payload.Dst_cmp, name: clientText(result.display.countryName) });
 
   return {
     ...(written.alias === undefined ? {} : { alias: written.alias }),
@@ -98,10 +100,4 @@ export function clientDataFromExportResult(
     ...(nombre === undefined ? {} : { nombre }),
     pais: payload.Dst_cmp,
   };
-}
-
-function text(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-
-  return trimmed ? trimmed : undefined;
 }

@@ -2,6 +2,7 @@ import type { Clock } from '../../lib/time/clock';
 import { EmissionUncertainError, type SentVoucher } from '../billing/billing.errors';
 import type { BeforeSending, SaveBeforeSending } from '../billing/emission-interruption';
 import type { ArcliConfig } from '../config/config.schemas';
+import { createDryRunResponse } from '../emission/emission-result';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
 import { resolveExportDestinationCountry } from './export.catalogs';
@@ -23,12 +24,7 @@ import {
   type StartedExportTables,
   startExportTables,
 } from './export.resolve.tables';
-import {
-  assertAnswersSent,
-  confirmedExportResponse,
-  createDryRunExportResponse,
-  mapExportResponse,
-} from './export.response';
+import { assertAnswersSent, confirmedExportResponse, mapExportResponse } from './export.response';
 import { createExportTableReader } from './export.tables';
 import {
   type ExportCountry,
@@ -263,7 +259,7 @@ export class ExportService {
       dryRun: true,
       environment: runtime.environment,
       payload: resolved.payload,
-      response: createDryRunExportResponse(),
+      response: createDryRunResponse(),
       voucherKind: resolved.voucherKind,
       warnings,
     };
