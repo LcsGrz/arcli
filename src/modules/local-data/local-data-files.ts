@@ -5,12 +5,13 @@ import { parseCuit } from '../../lib/identity/cuit';
 import { type ArcliEnvironment, arcliEnvironmentSchema } from '../config/config.schemas';
 
 /**
- * Las bases locales de un CUIT en la carpeta de datos (ARQ-12): los comprobantes y los pendientes
- * por entorno, y los clientes por CUIT.
+ * Las bases locales de un CUIT en la carpeta de datos (ARQ-12): los comprobantes, los recibidos y los
+ * pendientes por entorno, y los clientes por CUIT.
  *
  * - `folder`: `datos/<CUIT>/<entorno>/`.
  * - `vouchers`: `datos/<CUIT>/<entorno>/comprobantes.db`.
  * - `pending`: `datos/<CUIT>/<entorno>/pendientes.db`.
+ * - `received`: `datos/<CUIT>/<entorno>/recibidos.db`.
  * - `backups`: `datos/<CUIT>/<entorno>/copias/`.
  * - `clients`: `datos/<CUIT>/clientes.db`.
  */
@@ -19,6 +20,7 @@ export interface LocalDataFiles {
   readonly clients: string;
   readonly folder: string;
   readonly pending: string;
+  readonly received: string;
   readonly vouchers: string;
 }
 
@@ -84,6 +86,7 @@ export function resolveLocalDataFiles(
     clients: join(root, 'clientes.db'),
     folder,
     pending: join(folder, 'pendientes.db'),
+    received: join(folder, 'recibidos.db'),
     vouchers: join(folder, 'comprobantes.db'),
   };
 }

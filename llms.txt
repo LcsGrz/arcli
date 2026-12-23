@@ -173,15 +173,17 @@ primero va la importación. Si `completo` es `false`, corré cada `comando` de `
 repetí. `completo: true` habla solo de los puntos de venta guardados, no de uno que se usó siempre por fuera: no des el total
 por definitivo sin esa pregunta.
 
-### Un CSV de Mis Comprobantes (emitidos)
+### Un CSV de Mis Comprobantes (emitidos o recibidos)
 
 ```bash
 arcli comprobantes importar emitidos.csv --produccion --json                # muestra qué haría, no guarda
 arcli comprobantes importar emitidos.csv --confirmar --produccion --json    # guarda
+arcli comprobantes --recibidos --periodo 11/2026 --produccion --json        # los recibidos importados
 ```
 
-La persona lo baja de la web de ARCA: **Mis Comprobantes > Emitidos**, elige el período y baja el CSV (si es un ZIP, se
-descomprime). No emite nada. Revisá `noImportados` aunque el exit sea `0`: los que traen `comando` se piden a ARCA con él, y
+La persona lo baja de la web de ARCA: **Mis Comprobantes > Emitidos** o **Recibidos**, elige el período y baja el CSV (si es
+un ZIP, se descomprime). El comando es el mismo: reconoce cuál es y lo dice en `archivo`. Los recibidos van aparte y nunca suman
+en lo facturado. No emite nada. Revisá `noImportados` aunque el exit sea `0`: los que traen `comando` se piden a ARCA con él, y
 los demás se le cuentan a la persona con su `motivo`.
 
 ### Anular o ajustar un comprobante
@@ -657,7 +659,7 @@ solo lo que falta. Uno que existe y no se pudo leer va con `numero`, `cae` y `er
 
 ### `arcli comprobantes [atajo]`
 
-`[--periodo hoy|ayer|semana|mes|año|<día>|MM/AAAA|AAAA] [--desde <fecha> [--hasta <fecha>]] [--pv N] [--cliente <alias|documento>] [--exportar <archivo.csv|.json>] [--reemplazar]`
+`[--periodo hoy|ayer|semana|mes|año|<día>|MM/AAAA|AAAA] [--desde <fecha> [--hasta <fecha>]] [--pv N] [--cliente <alias|documento>] [--recibidos] [--exportar <archivo.csv|.json>] [--reemplazar]`
 
 Los guardados en esta computadora de un período (por defecto, el mes en curso), con el total por moneda. No va a ARCA.
 
@@ -669,18 +671,31 @@ Los guardados en esta computadora de un período (por defecto, el mes en curso),
 - `--exportar` no pisa un archivo que existe sin `--reemplazar` (`FILE_REPLACE_CONFIRMATION`). El CSV va con `;` y coma
   decimal, para Excel en español.
 
+Con `--recibidos`, los que otros le hicieron a este CUIT, importados de ARCA. No va con `--pv` ni `--cliente`
+(`INPUT_VALIDATION_ERROR`).
+
+`{comprobantes: [{…, emisor, monedaOriginal}], cuit, entorno, filtros: {tipoArca}, periodo, recibidos: true, totales, ultimoImportado}`
+
+- Sin `receptor`, `completo` ni `faltantes`: no se sabe si falta alguno. `ultimoImportado` es la fecha del más nuevo.
+- Los emitió otro: no los sumes a lo facturado, ni los llames compras sin mirar el tipo (una liquidación puede ser por algo
+  que vendió este CUIT).
+- Entran todos los tipos de la tabla de ARCA. En los que ARCLI no emite (`81`, tique factura A), `atajo` y `letra` son `null`.
+- Los importes van en pesos; `monedaOriginal` y `cotizacion` dicen si se hizo en otra moneda.
+
 ### `arcli comprobantes importar <archivo.csv> [--confirmar]`
 
-Guarda el CSV de **emitidos** de Mis Comprobantes (web de ARCA). Solo en producción. Con `--json` o sin terminal guarda solo
-si está `--confirmar`; si no, muestra lo que haría.
+Guarda un CSV de Mis Comprobantes (web de ARCA), el de **emitidos** o el de **recibidos**: lo reconoce por sus columnas. Solo
+en producción. Con `--json` o sin terminal guarda solo si está `--confirmar`; si no, muestra lo que haría.
 
-`{importado, periodo: {desde, hasta}|null, nuevos, completados, iguales, noImportados: [{linea, comprobante|null, motivo, comando|null}], avisos: []}`
+`{archivo: "emitidos"|"recibidos", importado, periodo: {desde, hasta}|null, nuevos, completados, iguales, noImportados: [{linea, comprobante|null, motivo, comando|null}], avisos: []}`
 
 - `motivo`: `moneda-extranjera` (el archivo la trae en pesos: pedilo con su `comando`), `tipo-desconocido`, `rango`,
   `ilegible` (por ejemplo, guardado desde Excel), `otro-cae`, `cae-en-otro-numero` o `codigo-repetido`.
 - Nunca cambia lo guardado: solo llena lo que faltaba. Importarlo dos veces no cambia nada.
-- Si es de otro CUIT, o es el de recibidos, `INPUT_VALIDATION_ERROR` sin importar nada.
-- No traen el detalle completo: para el PDF, y para el Libro IVA si sus importes no cierran, `arcli consultar` lo pide a
+- Si es de otro CUIT, `INPUT_VALIDATION_ERROR` sin importar nada.
+- Los recibidos van aparte y se ven con `arcli comprobantes --recibidos`. Los de moneda extranjera se importan, en pesos. Sus
+  `motivo` son `rango`, `ilegible` y `tipo-desconocido` (no está en la tabla de ARCA), siempre sin `comando`.
+- Los emitidos no traen el detalle completo: para el PDF, y para el Libro IVA si sus importes no cierran, `arcli consultar` lo pide a
   ARCA, que puede no tenerlo.
 
 ### `arcli pendientes`
@@ -828,10 +843,10 @@ con lo vacío en `null`.
 
 Lo guardado en esta computadora y sus copias. No va a ARCA.
 
-- `arcli datos`: `{cuit, carpeta, copias, bases: [{base: "comprobantes"|"clientes"|"pendientes", entorno, existe, bytes, registros, problema, ultimaCopia, apartadas}]}`.
+- `arcli datos`: `{cuit, carpeta, copias, bases: [{base: "comprobantes"|"clientes"|"recibidos"|"pendientes", entorno, existe, bytes, registros, problema, ultimaCopia, apartadas}]}`.
   `registros: null` y `problema`: no se pudo leer.
-- `arcli datos copias [--clientes]`: `{cuit, base, entorno, copias: [{nombre, ruta, fecha, tipo, bytes}]}`.
-- `arcli datos restaurar <copia|ultima> [--clientes] [--reemplazar]`: vuelve a una copia por su nombre; la actual queda
+- `arcli datos copias [--clientes|--recibidos]`: `{cuit, base, entorno, copias: [{nombre, ruta, fecha, tipo, bytes}]}`.
+- `arcli datos restaurar <copia|ultima> [--clientes|--recibidos] [--reemplazar]`: vuelve a una copia por su nombre; la actual queda
   apartada. `{base, entorno, restauradaDesde, apartada, guardadosDespues}`. Solo si la persona lo pide.
 
 ### `arcli certificado`

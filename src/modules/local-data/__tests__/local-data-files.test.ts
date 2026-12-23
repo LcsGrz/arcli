@@ -14,6 +14,7 @@ describe('resolveLocalDataFiles (ARQ-12)', () => {
       clients: join(DATA, 'datos', CUIT, 'clientes.db'),
       folder: join(DATA, 'datos', CUIT, 'testing'),
       pending: join(DATA, 'datos', CUIT, 'testing', 'pendientes.db'),
+      received: join(DATA, 'datos', CUIT, 'testing', 'recibidos.db'),
       vouchers: join(DATA, 'datos', CUIT, 'testing', 'comprobantes.db'),
     });
   });

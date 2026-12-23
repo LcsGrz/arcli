@@ -14,6 +14,10 @@ export interface CsvVoucher {
   readonly alicuotas?: Partial<Record<AliquotName, { readonly iva?: number; readonly neto: number }>>;
   readonly cae: string;
   readonly cotizacion?: string;
+  /** Los tres del emisor, solo en el de recibidos. */
+  readonly emisorNombre?: string;
+  readonly emisorNumero?: string;
+  readonly emisorTipo?: number;
   readonly exento?: number;
   /** `AAAA-MM-DD`. */
   readonly fecha?: string;
@@ -99,7 +103,7 @@ function cellsOf(voucher: CsvVoucher): Readonly<Record<string, string>> {
 
   return {
     'Cód. Autorización': voucher.cae,
-    'Denominación Emisor': 'PROVEEDOR DE PRUEBA SA',
+    'Denominación Emisor': voucher.emisorNombre ?? 'PROVEEDOR DE PRUEBA SA',
     'Denominación Receptor': voucher.receptorNombre ?? '',
     'Fecha de Emisión': voucher.fecha ?? '2026-10-05',
     'Imp. Neto Gravado Total': amount(voucher.neto ?? 0),
@@ -107,14 +111,14 @@ function cellsOf(voucher: CsvVoucher): Readonly<Record<string, string>> {
     'Imp. Op. Exentas': amount(voucher.exento ?? 0),
     'Imp. Total': amount(voucher.total),
     Moneda: voucher.moneda ?? '$',
-    'Nro. Doc. Emisor': '30712345671',
+    'Nro. Doc. Emisor': voucher.emisorNumero ?? '30712345671',
     'Nro. Doc. Receptor': voucher.receptorNumero ?? '0',
     'Número Desde': String(numero),
     'Número Hasta': String(voucher.numeroHasta ?? numero),
     'Otros Tributos': amount(voucher.tributos ?? 0),
     'Punto de Venta': String(voucher.puntoVenta ?? 3),
     'Tipo Cambio': voucher.cotizacion ?? '1',
-    'Tipo Doc. Emisor': '80',
+    'Tipo Doc. Emisor': String(voucher.emisorTipo ?? 80),
     'Tipo Doc. Receptor': String(voucher.receptorTipo ?? 99),
     'Tipo de Comprobante': String(voucher.tipo ?? 11),
     'Total IVA': amount(voucher.iva ?? 0),

@@ -24,7 +24,7 @@ interface PeriodVouchersFilter {
 }
 
 /** Lo que suma una moneda, con las notas de crédito restando. */
-interface CurrencyTotal {
+export interface CurrencyTotal {
   readonly cantidad: number;
   /** El código de ARCA (`PES`); `undefined` si el comprobante se guardó sin la moneda. */
   readonly moneda?: string;
@@ -116,7 +116,9 @@ export function signedCents(tipo: number, cents: number | undefined): number | u
 }
 
 /** En centavos enteros, así no hay redondeo; cada moneda aparte, sin convertir. */
-function totalsByCurrency(records: readonly StoredVoucherRecord[]): CurrencyTotal[] {
+export function totalsByCurrency(
+  records: ReadonlyArray<Pick<StoredVoucherRecord, 'moneda' | 'tipo' | 'totalCentavos'>>,
+): CurrencyTotal[] {
   const totals = new Map<string | undefined, { cantidad: number; totalCentavos: number }>();
 
   for (const { moneda, tipo, totalCentavos } of records) {

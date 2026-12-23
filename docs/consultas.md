@@ -8,6 +8,7 @@ Para mirar lo que facturaste. Nada de esta página emite comprobantes, salvo [`a
 | ---------------------------------------- | ----------------------------------------------------------------- |
 | Ver cuánto facturaste en un mes o un año | [Comprobantes de un período](#comprobantes-de-un-período)         |
 | Sumar lo que hiciste en la web de ARCA   | [Importar de ARCA](#importar-lo-que-facturaste-en-la-web-de-arca) |
+| Ver lo que te facturaron otros           | [Comprobantes recibidos](#comprobantes-recibidos)                 |
 | Armar el Libro IVA                       | [Libro IVA Digital](#libro-iva-digital)                           |
 | Ver un comprobante, o los últimos        | [Comprobantes emitidos](#comprobantes-emitidos)                   |
 | El PDF de uno ya emitido                 | [PDF](#el-pdf-de-uno-ya-emitido)                                  |
@@ -56,6 +57,35 @@ Antes de guardar muestra cuántos son nuevos, cuántos se completan, cuáles ya 
 **El archivo no trae todo.** En `arcli comprobantes` los importados se listan y suman, pero para el PDF de uno hace falta el detalle, que `arcli consultar` le pide a ARCA. ARCA puede no tenerlo: `consultar` te dice que está guardado y que ARCA no da su detalle. El [Libro IVA](#libro-iva-digital) usa los importes del archivo si cierran al centavo; si no, también pide el detalle, y sin él puede no armarse. Pasa seguido con las B, que suelen venir sin neto ni IVA. Si importás A o B que no cierran, te avisa antes de confirmar. Los que están en moneda extranjera no se importan, porque el archivo trae los importes en pesos: si no los tenés guardados, te da el comando para pedirlos a ARCA.
 
 Detalle: [referencia](cli-reference.md#importar-comprobantes-de-arca) y [JSON](input-output.md#importar-comprobantes-de-arca-comprobantes-importar).
+
+## Comprobantes recibidos
+
+Los que te hicieron otros se importan igual, con el otro archivo:
+
+1. En **Mis Comprobantes**, entrá a **Recibidos**, elegí el período y bajá el **CSV**.
+2. Importalo y miralos:
+
+```bash
+arcli comprobantes importar recibidos.csv
+arcli comprobantes --recibidos                       # los del mes en curso
+arcli comprobantes --recibidos --periodo 11/2026 --exportar recibidos-noviembre.csv
+```
+
+ARCLI reconoce cuál de los dos archivos es y lo dice primero. En el asistente todavía no están: van con el comando.
+
+**Van aparte.** Se guardan en otra base y nunca aparecen ni suman en lo que facturaste: ni en `arcli comprobantes`, ni en `arcli ultimos`, ni en el [Libro IVA](#libro-iva-digital), que es de ventas.
+
+**Son los que importaste.** ARCLI no le pide los recibidos a ARCA ni sabe si falta alguno. La lista dice siempre hasta qué fecha llega el último: para los más nuevos, bajá otro archivo. Podés importar el mismo dos veces.
+
+**Es solo para tus comprobantes.** Este archivo trae el CUIT del receptor. Si alguno no es el de tu config, no importa nada.
+
+**Los importes son los del archivo.** Los que te hicieron en moneda extranjera van en pesos. Si el neto y el IVA no suman el total, como suele pasar con las B y C, queda solo el total.
+
+**Entran todos los tipos.** También los que ARCLI no emite, como un tique factura o la liquidación de un servicio público: van con su código de ARCA y el nombre debajo de la lista. Las notas de crédito restan. En una liquidación por algo que vendiste, el total también suma: no son solo compras.
+
+Para saber si uno existe en ARCA, usá [`arcli constatar`](#un-comprobante-que-recibiste).
+
+Detalle: [referencia](cli-reference.md#importar-comprobantes-de-arca) y [JSON y CSV](input-output.md#recibidos).
 
 ## Libro IVA Digital
 

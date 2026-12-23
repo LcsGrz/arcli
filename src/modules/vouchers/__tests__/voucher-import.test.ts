@@ -2,16 +2,24 @@ import { describe, expect, it } from 'vitest';
 
 import { InputValidationError } from '../../../lib/errors/app-error';
 import { type CsvVoucher, invoiceA, ISSUED_COLUMNS, issuedCsv } from '../../../testing/issued-csv';
-import { readIssuedVouchers } from '../voucher-import';
+import { type ImportedFile, readVouchersFile } from '../voucher-import';
 import type { VoucherRecord } from '../voucher-record-store';
 
 /**
  * El archivo de emitidos de "Mis Comprobantes" pasado a comprobantes para guardar (`voucher-import.ts`), sin base ni
  * ARCA. Lo que depende de lo guardado (otro CAE, otro número) se decide después: ver comprobantes.importar.test.ts.
  */
-type ImportedRow = ReturnType<typeof readIssuedVouchers>[number];
+type ImportedRow = Extract<ImportedFile, { archivo: 'emitidos' }>['rows'][number];
 
-const readRows = async (text: string) => readIssuedVouchers(text);
+async function readRows(text: string): Promise<readonly ImportedRow[]> {
+  const file = readVouchersFile(new TextEncoder().encode(text));
+
+  if (file.archivo !== 'emitidos') {
+    throw new Error('El archivo se leyó como de recibidos');
+  }
+
+  return file.rows;
+}
 
 /** El registro de un archivo con ese solo comprobante. */
 async function recordOf(voucher: CsvVoucher): Promise<VoucherRecord> {

@@ -93,7 +93,7 @@ describe('readLocalDataStatus (DATOS-1)', () => {
         sizeBytes: 20,
       },
     ]);
-    expect(listed).toEqual(['comprobantes', 'comprobantes', 'clientes']);
+    expect(listed).toEqual(['comprobantes', 'comprobantes', 'clientes', 'recibidos', 'recibidos']);
     expect(text).toContain('La base de pendientes de testing está dañada. No tiene copias');
     expect(text).not.toContain('datos restaurar');
   });

@@ -36,6 +36,7 @@ const titleOf = (database: LocalDatabaseRef) => formatLocalDatabaseTitle(databas
 const FIRST_BACKUP: Readonly<Record<LocalDatabaseRef['base'], string>> = {
   clientes: 'la primera se hace al guardar un cliente',
   comprobantes: 'la primera se hace al emitir o consultar',
+  recibidos: 'la primera se hace al importarlos',
 };
 
 /** Un grupo de copias de la lista: las diarias o las de antes de actualizar ARCLI. */
@@ -44,14 +45,14 @@ interface BackupGroup {
   readonly title?: string;
 }
 
-/** Los grupos de la base de comprobantes, en este orden; uno sin copias no va. */
+/** Los grupos de las bases de comprobantes y recibidos, en este orden; uno sin copias no va. */
 const BACKUP_GROUPS: ReadonlyArray<readonly [LocalDataBackupView['kind'], string]> = [
   ['daily', 'Diarias'],
   ['migration', 'Antes de actualizar ARCLI'],
 ];
 
 /**
- * Las de comprobantes, agrupadas por tipo; las de clientes, en una sola tabla con el tipo en una columna (decidido el
+ * Las de comprobantes y recibidos, agrupadas por tipo; las de clientes, en una sola tabla con el tipo en una columna (decidido el
  * 4/12 en la galería de la 2.7).
  */
 function backupGroups(database: LocalDatabaseRef, backups: readonly LocalDataBackupView[]): BackupGroup[] {
@@ -144,6 +145,10 @@ export function formatLocalDataBackupsAsText(
   backupsEnabled: boolean,
 ): string {
   if (backups.length === 0) {
+    if (database.base === 'recibidos' && database.environment === 'testing') {
+      return noticePanel(`No hay copias de ${databaseNoun(database)}: solo se importan en producción.`, 'muted');
+    }
+
     const message = backupsEnabled
       ? `Todavía no hay copias de ${databaseNoun(database)}: ${FIRST_BACKUP[database.base]}.`
       : `Todavía no hay copias de ${databaseNoun(database)}. Las copias diarias están apagadas: se prenden con \`arcli config establecer copias si\`.`;
@@ -190,9 +195,16 @@ function savedAfterText(plan: LocalRestorePlan): string {
   const one = plan.savedAfter === 1;
   const where = one ? 'queda solo en la apartada' : 'quedan solo en la apartada';
 
-  return plan.database.base === 'clientes'
-    ? `${count} ${one ? 'se creó, cambió o eliminó' : 'se crearon, cambiaron o eliminaron'} después de la copia: ${where}.`
-    : `${count} ${one ? 'se guardó' : 'se guardaron'} después de la copia: ${where}. Se vuelven a traer de ARCA con \`arcli consultar\`.`;
+  if (plan.database.base === 'clientes') {
+    return `${count} ${one ? 'se creó, cambió o eliminó' : 'se crearon, cambiaron o eliminaron'} después de la copia: ${where}.`;
+  }
+
+  const again =
+    plan.database.base === 'recibidos'
+      ? 'Se vuelven a sumar con `arcli comprobantes importar <archivo>`.'
+      : 'Se vuelven a traer de ARCA con `arcli consultar`.';
+
+  return `${count} ${one ? 'se guardó' : 'se guardaron'} después de la copia: ${where}. ${again}`;
 }
 
 /**
@@ -209,13 +221,12 @@ export function formatLocalRestorePlanAsText(plan: LocalRestorePlan): string {
       `${formatArgentineDateTime(plan.backup.createdAt)} ${uiSymbol('separator')} ${formatBackupKindLabel(plan.backup.kind)}`,
     ],
   ];
-  const fileName = plan.database.base === 'clientes' ? 'clientes' : 'comprobantes';
 
   return attentionPanel('Restaurar una copia', [
     ...renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('standard', rows) }),
     '',
     ...(plan.currentExists
-      ? [`La base actual queda apartada como ${fileName}.reemplazada-<día>-<hora>.db: no se borra.`, '']
+      ? [`La base actual queda apartada como ${plan.database.base}.reemplazada-<día>-<hora>.db: no se borra.`, '']
       : []),
     savedAfterText(plan),
     '',
