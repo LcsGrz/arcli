@@ -77,7 +77,7 @@ export async function prepareVatBook({
         entorno: runtime.environment,
         platform: process.platform,
       },
-      result.importadas,
+      result.porImportar,
     );
   }
 

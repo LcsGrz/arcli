@@ -110,7 +110,7 @@ describe('los avisos de lo importado', () => {
     const { message } = vatBookIncompleteError(
       { ...DETAILS, bordes },
       { commandEnvironment: 'produccion', entorno: 'produccion', platform: 'linux' },
-      [{ puntoVenta: 3, tipo: 1 }],
+      ['arcli consultar fa 100 --pv 3 --produccion'],
     );
 
     expect(message).toMatch(/facturas A del pv 3: .*`arcli comprobantes importar <archivo> --produccion`/);

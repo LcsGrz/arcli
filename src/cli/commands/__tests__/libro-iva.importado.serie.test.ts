@@ -87,6 +87,20 @@ describe('toda importada, con el último número sin confirmar: sale con un avis
     await expectNoticeInText(unconfirmedNotice(notices, /facturas? A/i, 3, 102));
   });
 
+  it('con el último del mes en dólares, que no se importa: el aviso dice que puede no estar en el libro', async () => {
+    await importIssued(
+      [...SERIES, { ...inFile(103, '2026-11-25'), cotizacion: '1000', moneda: 'USD' }],
+      [{ motivo: 'moneda-extranjera' }],
+    );
+
+    const { comprobantes, notices } = await november();
+    const notice = unconfirmedNotice(notices, /facturas A/, 3, 102);
+
+    expect(comprobantes.cantidad).toBe(2);
+    expect(notice).toContain('los que no se importaron, como los que están en moneda extranjera, no están en el libro');
+    await expectNoticeInText(notice);
+  });
+
   it('sin comprobantes en el mes: el libro de las otras series sale', async () => {
     await seed([...facturasA(101, 102), ...neighbors({ desde: 101, hasta: 102, puntoVenta: 3, tipo: 1 })]);
     // Sin neto ni IVA, como viene una B: es de octubre, así que su detalle no hace falta.
@@ -166,7 +180,11 @@ describe('frena', () => {
     await importIssued(SERIES);
     await seedLastNumber({ numero, puntoVenta: 3, tipo: 1 }, at);
 
-    expect((await incompleteNovember()).bordes).toEqual(END);
+    const { bordes, error } = await incompleteNovember();
+
+    expect(bordes).toEqual(END);
+    // ARCA conoce la serie: preguntarle el último lo resuelve, y no falta importar nada.
+    expect(error).toContain('`arcli ultimos fa --pv 3`, desde el 11/12/2026');
   });
 
   it.each([

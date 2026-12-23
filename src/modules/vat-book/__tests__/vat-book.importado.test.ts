@@ -33,7 +33,10 @@ function missingDetail(record: StoredVoucherRecord): number[] {
   return result.completo ? [] : result.sinDetalle.map(({ numero }) => numero);
 }
 
-const anyInvoice = abRecord(fc.constant({ cotizacion: '1.000000', moneda: 'PES' }));
+/** Con el total en 0, la suma no prueba nada: ese frena. */
+const anyInvoice = abRecord(fc.constant({ cotizacion: '1.000000', moneda: 'PES' })).filter(
+  ({ totalCentavos }) => totalCentavos !== 0,
+);
 
 describe('una A o B importada que cierra', () => {
   it('cualquiera: las mismas líneas que con el detalle completo, y no falta su detalle', () => {

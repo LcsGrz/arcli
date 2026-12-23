@@ -156,7 +156,7 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
 }
 
 /** Si todo lo leído de la serie (lo del mes y sus vecinos) salió de un archivo de ARCA: se hizo en la web. */
-export function isImportedSeries(
+function isImportedSeries(
   { boundaries, records }: Pick<VatBookCompletenessInput, 'boundaries' | 'records'>,
   series: VoucherSeries,
 ): boolean {
@@ -168,6 +168,22 @@ export function isImportedSeries(
   ];
 
   return vouchers.length > 0 && vouchers.every(({ fuente }) => fuente === 'importado');
+}
+
+/**
+ * Si lo que falta en un borde se trae importando otro archivo: la serie es toda importada, y por web service ARCA puede
+ * no tenerla. Si ARCA ya informó su último número y no hay uno guardado después del mes, la conoce: alcanza con volver a
+ * correr `arcli ultimos`.
+ */
+export function isFixedByImporting(
+  input: Pick<VatBookCompletenessInput, 'boundaries' | 'lastNumbers' | 'records'>,
+  edge: VatBookEdge,
+): boolean {
+  const key = seriesKey(edge);
+  const isKnown = input.lastNumbers.some((last) => seriesKey(last) === key && last.numero > 0);
+  const hasNext = input.boundaries.some((boundary) => seriesKey(boundary) === key && boundary.next);
+
+  return isImportedSeries(input, edge) && !(edge.comando.startsWith('arcli ultimos ') && isKnown && !hasNext);
 }
 
 /**

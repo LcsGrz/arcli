@@ -221,6 +221,7 @@ export function createVatBookHelp(): string {
         'Armar los dos archivos de ventas del Libro IVA Digital de un mes (comprobantes y alícuotas) con lo que ARCLI tiene guardado, sin ir a ARCA.',
         'Se suben en el Portal IVA con "Importar archivos", eligiendo "Moneda Original del Comprobante".',
         'Si falta algún comprobante del mes, no escribe nada y dice qué comando lo trae.',
+        'Si todo lo de un tipo y punto de venta es importado y no se sabe cuál fue el último, sale con un aviso.',
       ]),
     ),
     '',

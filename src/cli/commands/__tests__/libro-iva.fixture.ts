@@ -237,8 +237,8 @@ export async function seedLastNumber(
   }).recordLastNumber(tipo, puntoVenta, numero);
 }
 
-/** Importa en producción, como `comprobantes importar --confirmar`, un CSV de emitidos con esos comprobantes. */
-export async function importIssued(vouchers: readonly CsvVoucher[]) {
+/** Importa en producción, como `comprobantes importar --confirmar`, un CSV de emitidos con esos comprobantes. `noImportados`, los que no entran. */
+export async function importIssued(vouchers: readonly CsvVoucher[], noImportados: readonly unknown[] = []) {
   const folder = mkdtempSync(join(tmpdir(), 'arcli-emitidos-'));
   const file = join(folder, 'emitidos.csv');
 
@@ -249,7 +249,7 @@ export async function importIssued(vouchers: readonly CsvVoucher[]) {
       await run(['comprobantes', 'importar', file, '--confirmar', '--json']),
     );
 
-    expect(imported).toMatchObject({ importado: true, noImportados: [] });
+    expect(imported).toMatchObject({ importado: true, noImportados });
 
     return imported;
   } finally {

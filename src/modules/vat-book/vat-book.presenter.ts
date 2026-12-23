@@ -150,7 +150,7 @@ export function vatBookWarnings(summary: VatBookSummary): string[] {
       : []),
     ...summary.sinConfirmar.map(
       ({ hasta, puntoVenta, tipo }) =>
-        `No está confirmado si hubo más ${seriesList([{ puntoVenta, tipo }])} después del número ${hasta}. Compará con Mis Comprobantes antes de presentar.`,
+        `No está confirmado si hubo más ${seriesList([{ puntoVenta, tipo }])} después del número ${hasta}. Compará con Mis Comprobantes antes de presentar: los que no se importaron, como los que están en moneda extranjera, no están en el libro.`,
     ),
     ...summary.desordenadas.map(
       ({ dentro, fuera, puntoVenta, tipo }) =>
@@ -307,7 +307,7 @@ export interface VatBookRerun {
 export function vatBookIncompleteError(
   details: VatBookIncompleteDetails,
   rerun: VatBookRerun,
-  importadas: readonly VatBookSeries[] = [],
+  porImportar: readonly string[] = [],
 ): AppError {
   const importCommand = `${IMPORT_COMMAND}${rerun.commandEnvironment ? ` --${rerun.commandEnvironment}` : ''}`;
   const gaps = details.huecos.map(
@@ -321,9 +321,7 @@ export function vatBookIncompleteError(
 
     introduced.add(series);
 
-    const imported = importadas.some(({ puntoVenta, tipo }) => puntoVenta === edge.puntoVenta && tipo === edge.tipo);
-
-    return `${formatVoucherPlural(namedVoucherKind(edge.tipo))} del pv ${edge.puntoVenta}: ${edgeText(edge, details.ultimosDespuesDel, intro, imported ? importCommand : undefined)}`;
+    return `${formatVoucherPlural(namedVoucherKind(edge.tipo))} del pv ${edge.puntoVenta}: ${edgeText(edge, details.ultimosDespuesDel, intro, porImportar.includes(edge.comando) ? importCommand : undefined)}`;
   });
   const unreviewed = details.sinRevisar.map(
     ({ puntoVenta, tipo }) =>

@@ -13,7 +13,7 @@ import { readOutOfPeriod } from '../vouchers/voucher-series';
 import {
   checkVatBookCompleteness,
   exportLookups,
-  isImportedSeries,
+  isFixedByImporting,
   type OutOfOrderSeries,
   type UnconfirmedSeries,
 } from './vat-book.completeness';
@@ -99,9 +99,9 @@ export type VatBookResult =
   | { readonly kind: 'empty'; readonly summary: VatBookSummary }
   | {
       readonly details: VatBookIncompleteDetails;
-      /** Las series que salieron enteras de un archivo de ARCA: lo que les falta en un borde se importa. */
-      readonly importadas: readonly VatBookSeries[];
       readonly kind: 'incomplete';
+      /** Los `comando` de `bordes` que en el texto se cambian por importar otro archivo de ARCA. */
+      readonly porImportar: readonly string[];
     };
 
 export interface BuildVatBookInput {
@@ -220,8 +220,12 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
           ? { ultimosDespuesDel: completeness.ultimosDespuesDel }
           : {}),
       },
-      importadas: completeness.revisado.filter((series) => isImportedSeries(read, series)),
       kind: 'incomplete',
+      porImportar: completeness.completo
+        ? []
+        : completeness.bordes
+            .filter((edge) => isFixedByImporting(read, edge))
+            .map((edge) => withEnvironment(edge).comando),
     };
   }
 
