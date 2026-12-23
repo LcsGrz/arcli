@@ -5,7 +5,7 @@ import { IMPORT_VOUCHERS_GUIDE_URL } from '../lib/links';
 import { formatIndexRuns } from '../lib/text/format-index-runs';
 import { formatVoucherWithArticle } from '../modules/catalog/voucher-names';
 import { namedVoucherKind } from '../modules/catalog/voucher-types';
-import type { ImportProblem, NotImportedRow } from '../modules/vouchers/voucher-import';
+import type { ImportProblem, NotImportedRow } from '../modules/vouchers/voucher-import.csv';
 import type { FileOwner } from '../modules/vouchers/voucher-import.owner';
 import {
   fetchVoucherCommand,

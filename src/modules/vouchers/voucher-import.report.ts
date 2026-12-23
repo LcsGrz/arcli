@@ -2,8 +2,8 @@ import { formatShellCommand } from '../../lib/shell/shell-argument';
 import { namedVoucherKind, voucherKindOfType } from '../catalog/voucher-types';
 
 import { voucherShortcutByArcaType } from './voucher-fetch-command';
-import type { ImportableRow, NotImportedRow, readIssuedVouchers } from './voucher-import';
 import { fileAmountsAddUp } from './voucher-import.amounts';
+import type { ImportableRow, ImportedRow, NotImportedRow } from './voucher-import.csv';
 import { type ImportCandidate, type ImportOutcome, repeatedCodes } from './voucher-import.plan';
 import { formatVoucherNumber } from './voucher-number';
 import type { VoucherNumber, VoucherRecord } from './voucher-record-store';
@@ -23,7 +23,7 @@ export interface ImportReport {
   readonly periodo?: { readonly desde: string; readonly hasta: string };
 }
 
-type Rows = ReturnType<typeof readIssuedVouchers>;
+type Rows = readonly ImportedRow[];
 
 export const importableRows = (rows: Rows): ImportableRow[] => rows.filter((row) => row.kind === 'comprobante');
 
