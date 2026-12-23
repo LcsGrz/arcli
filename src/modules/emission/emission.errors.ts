@@ -1,7 +1,7 @@
 import { AppError } from '../../lib/errors/app-error';
 import type { SentFinding } from '../pending/pending-verification';
 
-import { describeEmissionFailure, ReusedRequestIdError } from './emission-response';
+import { describeEmissionFailure, ReusedRequestIdError } from './emission-failure';
 
 /** A, B y C: el numero es el proximo a autorizar, se conoce antes de emitir. */
 interface WsfeUncertainTarget {

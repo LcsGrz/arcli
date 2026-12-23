@@ -8,11 +8,11 @@ import {
   LASTING_REASONS,
   LOCAL_DATA_REASONS,
 } from '../../../testing/voucher-record-stores';
+import { EmissionUncertainError } from '../../emission/emission.errors';
 import { LocalDataError } from '../../local-data/local-data-error';
 import type { VoucherRecordStore } from '../../vouchers/voucher-record-store';
 import { BatchEmissionError } from '../billing.batch';
 import { emitBilling, type EmitBillingOptions, planBillingEmission } from '../billing.emission';
-import { EmissionUncertainError } from '../billing.errors';
 import { previewBilling } from '../billing.preview';
 import { billingCommandSchema } from '../billing.schemas';
 import type { BillingExecutionResult } from '../billing.types.internal';
