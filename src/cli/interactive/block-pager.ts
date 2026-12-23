@@ -86,9 +86,9 @@ export const blockPager = createPrompt(
     const message = theme.style.message(config.message, status);
 
     if (status === 'done') {
-      return [prefix, message].filter(Boolean).join(' ');
+      return theme.style.statusLine({ message, prefix });
     }
 
-    return `${[prefix, message].filter(Boolean).join(' ')}\n${config.render(block, position.view)}\n\n${config.help}${CURSOR_HIDE}`;
+    return `${theme.style.statusLine({ message, prefix })}\n${config.render(block, position.view)}\n\n${config.help}${CURSOR_HIDE}`;
   },
 );

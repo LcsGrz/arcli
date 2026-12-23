@@ -90,7 +90,7 @@
   "dependencies": {
     "@arcasdk/core": "2.0.2",
     "@arcli/pdf": "0.1.0",
-    "@inquirer/core": "12.1.1",
+    "@inquirer/core": "14.0.2",
     "big.js": "7.0.1",
     "boxen": "9.0.0",
     "commander": "15.1.0",

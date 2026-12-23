@@ -162,6 +162,16 @@ describe('prompts de paso', () => {
       expect(help).toMatch(/esc salir$/);
     });
 
+    it('con `keepTyped`, lo escrito antes de que la lista esté en pantalla vale para ella', async () => {
+      selectMock.mockResolvedValue('a' as never);
+
+      for (const keepTyped of [true, false]) {
+        await chooseOne('¿Cual?', [{ name: 'A', value: 'a' }], undefined, { escapeValue: 'x', keepTyped });
+      }
+
+      expect(selectMock.mock.calls.map(([, context]) => context?.keepKeypressBuffer)).toEqual([true, false]);
+    });
+
     it('con `compactTop` deja una sola linea en blanco arriba', async () => {
       selectMock.mockResolvedValueOnce('a' as never);
 

@@ -183,19 +183,7 @@ export async function chooseOne<T>(
   const result = await runStepPrompt(
     async (context) => {
       try {
-        const answer = listSelect<T, T>(config, context);
-
-        if (keepTyped) {
-          // @inquirer dibuja en el próximo `setImmediate` y tira lo que se lee antes: la entrada espera hasta después.
-          process.stdin.pause();
-          setImmediate(() => {
-            if (!context.signal.aborted) {
-              process.stdin.resume();
-            }
-          });
-        }
-
-        return await answer;
+        return await listSelect<T, T>(config, { ...context, keepKeypressBuffer: keepTyped });
       } finally {
         if (live) {
           writeTerminalRaw(topBlock(live.settleTop()));
