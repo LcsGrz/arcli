@@ -343,12 +343,12 @@ Para desactivarlo: `"disableAllHooks": true` en `.claude/settings.local.json`, o
 
 `scripts/agent/guard-bash.mjs` mira cada comando de Bash antes de que corra, en la sesión y en los agentes:
 
-| Comando                                                              | Qué hace                                                                                                 |
-| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `stryker run` directo (con `npx`, `bunx`, `bun run` o el binario)    | Lo bloquea: Stryker va solo con `node scripts/agent/stryker.mjs` ([Mutation testing](#mutation-testing)) |
-| `gh pr create` sin `--base dev`                                      | Lo bloquea, salvo `--base main` desde `release/…` o `hotfix/…`, o un PR a otro repo con `-R`             |
-| ARCLI (`arcli`, `bun run dev`, `dist/cli/index.js`) con `produccion` | Pregunta antes de correrlo                                                                               |
-| `bun run dev:prod`                                                   | Pregunta antes de correrlo: usa la config real ([Config de desarrollo](#config-de-desarrollo))           |
+| Comando                                                              | Qué hace                                                                                                                               |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `stryker run` directo (con `npx`, `bunx`, `bun run` o el binario)    | Lo bloquea: Stryker va solo con `node scripts/agent/stryker.mjs` ([Mutation testing](#mutation-testing))                               |
+| `gh pr create` sin `--base dev`                                      | Lo bloquea, salvo a la rama de una versión (`--base 2.10`), `--base main` desde `release/…` o `hotfix/…`, o un PR a otro repo con `-R` |
+| ARCLI (`arcli`, `bun run dev`, `dist/cli/index.js`) con `produccion` | Pregunta antes de correrlo                                                                                                             |
+| `bun run dev:prod`                                                   | Pregunta antes de correrlo: usa la config real ([Config de desarrollo](#config-de-desarrollo))                                         |
 
 Reconoce el programa de cada parte del comando y saltea lo que está entre comillas y los heredocs, así que `grep "stryker run"` pasa. Los casos están en `scripts/agent/__tests__/guard-bash.test.mjs`.
 
