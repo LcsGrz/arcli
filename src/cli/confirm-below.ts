@@ -1,4 +1,4 @@
-import { writeTerminalRaw } from '../ui';
+import { noticePanel, writeTerminalOutput, writeTerminalRaw } from '../ui';
 
 import { confirm, type ConfirmOptions, isPromptCancellation } from './interactive/prompts';
 
@@ -41,4 +41,23 @@ export async function confirmOrThrow(
   }
 
   throw rejected();
+}
+
+/**
+ * `confirmBelow` en el asistente, para algo que borra o reemplaza: con "No" o Esc dice `declined`, que no se hizo nada.
+ */
+export async function confirmChange(
+  above: string,
+  message: string,
+  yesLabel: string,
+  noLabel: string,
+  declined: string,
+): Promise<boolean> {
+  const confirmed = await confirmBelow(above, message, yesLabel, noLabel);
+
+  if (!confirmed) {
+    writeTerminalOutput(noticePanel(declined, 'muted'));
+  }
+
+  return confirmed;
 }

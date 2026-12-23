@@ -1,6 +1,5 @@
 import { basename, join, resolve } from 'node:path';
 
-import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
 import { resolveCuit } from '../../modules/config/arca-profile';
 import { isEquivalentCommandShown } from '../../modules/config/config.schemas';
 import { BACK, type Back } from '../../modules/interactive/wizard';
@@ -17,6 +16,7 @@ import {
   type PeriodVouchersOwner,
 } from '../../modules/period-vouchers/period-vouchers.export';
 import { attentionPanel, writeTerminalOutput } from '../../ui';
+import { confirmChange } from '../confirm-below';
 import { savedClientsAccess } from '../local-clients';
 import { LOCAL_RECORDS_BUSY_TEXT, writeLocalDataNotices } from '../local-records';
 import { formatPeriodVouchersAsText } from '../period-vouchers-output';
@@ -25,11 +25,12 @@ import { leftoverNotices, readPeriodVouchers, writePeriodVouchersExport } from '
 import { actionChoice } from './action-choice';
 import { waitForArca } from './arca-wait';
 import { copyCommandKey } from './copy-command-key';
+import { askDestinationFolder } from './destination-folder';
 import { equivalentCommandPanel } from './equivalent-command-panel';
 import { type AfterFetch, fetchMissing } from './period-vouchers-fetch.flow';
 import { askFilter } from './period-vouchers-filters.flow';
 import { askPeriod, type Period } from './period-vouchers-period.flow';
-import { askTextStep, BACK_CHOICE, type Choice, chooseOne, chooseStep, confirm, isPromptCancellation } from './prompts';
+import { BACK_CHOICE, type Choice, chooseOne, chooseStep, isPromptCancellation } from './prompts';
 import type { InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
 
@@ -126,30 +127,25 @@ async function exportPeriod(
 
     format = chosen;
 
-    const folder = await askTextStep('¿En qué carpeta lo guardamos?', {
-      defaultValue: process.cwd(),
-      hint: '(podés arrastrar la carpeta)',
-    });
+    const folder = await askDestinationFolder();
 
     if (folder === BACK) {
       continue;
     }
 
-    const file = join(
-      resolve(normalizeDroppedPath(folder, process.platform) || process.cwd()),
-      exportFileName(period.range, format),
-    );
+    const file = join(resolve(folder), exportFileName(period.range, format));
     const content = periodVouchersFile(format, result, owner);
     let written = writePeriodVouchersExport(file, content, false);
     const replace = written.kind === 'exists';
 
     if (replace) {
-      writeTerminalOutput(attentionPanel('Reemplazar archivo', `Ya existe ${basename(written.path)} en esa carpeta.`));
-
-      const confirmed = await confirm('¿Lo reemplazamos?', 'Sí, reemplazar', 'No, dejar el que está', undefined, {
-        compactTop: true,
-        defaultAnswer: false,
-      });
+      const confirmed = await confirmChange(
+        attentionPanel('Reemplazar archivo', `Ya existe ${basename(written.path)} en esa carpeta.`),
+        '¿Lo reemplazamos?',
+        'Sí, reemplazar',
+        'No, dejar el que está',
+        'No se reemplazó nada: el archivo sigue como estaba.',
+      );
 
       if (!confirmed) {
         return undefined;
