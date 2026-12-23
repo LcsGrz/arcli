@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { serializeError } from '../../../lib/errors/serialize-error';
 import { memoryClientStore } from '../../../testing/client-stores';
+import { failureOf } from '../../../testing/failures';
 import type { PadronGateway } from '../../padron/padron';
 import { addClient } from '../client-actions';
 import type { ClientPadronOptions } from '../client-padron';
@@ -15,16 +15,6 @@ import { companyClient, foreignClient } from './client-store.fixtures';
  * (clientes.agregar-existente.test.ts y el asistente). Un cliente del exterior que no es el mismo se guarda como hasta
  * ahora. Datos ficticios.
  */
-
-async function failureOf(run: () => Promise<unknown>) {
-  try {
-    await run();
-  } catch (error) {
-    return serializeError(error);
-  }
-
-  throw new Error('no falló');
-}
 
 function padron(): ClientPadronOptions {
   const gateway: PadronGateway = { getTaxpayer: vi.fn(async () => null) };

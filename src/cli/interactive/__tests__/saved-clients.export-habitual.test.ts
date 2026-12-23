@@ -3,23 +3,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { findClient } from '../../../modules/clients/client-actions';
 import type { ClientData } from '../../../modules/clients/client-store';
-import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/export/export.kinds';
 import { ExportService } from '../../../modules/export/export.service';
 import type { ExportVoucherPayload, ResolvedExportVoucher } from '../../../modules/export/export.types';
 import { BACK } from '../../../modules/interactive/wizard';
 import { exportAnswer } from '../../../testing/arca-answers';
-import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
-import { stripAnsi } from '../../../ui';
+import { createExportSession } from '../../../testing/interactive-sessions';
+import { printed } from '../../../testing/printed';
 import { clientStore } from '../../__tests__/clients-seed.fixture';
-import type { CliArcaRuntime } from '../../arca-runtime';
 import { loadExportCommandPlan } from '../../commands/export.command.parser';
 import { dataDirectory } from '../../data-directory';
 import { resetEmittedInThisRun } from '../../emitted-vouchers';
 import { runClientsMenu } from '../clients.flow';
 import { runExportFlow } from '../export.flow';
-import type { InteractiveSession } from '../session';
 
 import { captured, parseWithProgram } from './equivalent-command.parse';
 import { ACME_US, ISSUER_CUIT, removeLocalData, savedClient, seedClients } from './saved-clients.fixture';
@@ -134,30 +131,15 @@ vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
     public changeValues() {}
     public getConfig() {
-      return createSession().runtime.config;
+      return createExportSession().runtime.config;
     }
   },
 }));
 
 vi.mock('../session', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../session')>()),
-  createInteractiveSession: () => createSession(),
+  createInteractiveSession: () => createExportSession(),
 }));
-
-function createSession(): InteractiveSession {
-  return {
-    arca: {} as never,
-    billingGateway: fakeBillingGateway(),
-    historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
-    runtime: {
-      config: arcliConfigSchema.parse({ cuit: ISSUER_CUIT, puntoVentaPorDefecto: 4 }),
-      cuit: Number(ISSUER_CUIT),
-      environment: 'testing',
-    } as unknown as CliArcaRuntime,
-    salesPoints: NO_SALES_POINTS,
-    service: {} as never,
-  };
-}
 
 /** ACME LLC con sus valores habituales de la E: bienes en euros, en inglés, FOB y carta de crédito. */
 const ACME_US_HABITUAL: ClientData = {
@@ -230,15 +212,6 @@ const HABITUAL_GOODS: Steps = [
   [/Agregamos algún opcional/, []],
 ];
 
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
-}
-
 /** Con qué arrancó marcada o escrita cada pregunta que coincide. */
 const markedAt = (question: RegExp) =>
   script.chooseStep.mock.calls.filter(([message]) => question.test(message)).map((call) => call[2]);
@@ -277,7 +250,7 @@ async function pastedPayload(line: string): Promise<ExportVoucherPayload> {
   const resolved = await new ExportService({ clock: { now: () => NOW } }).resolve(
     plan.input,
     gateway,
-    createSession().runtime,
+    createExportSession().runtime,
   );
 
   return resolved.payload;
@@ -303,7 +276,7 @@ describe('la E con los valores habituales del cliente del exterior', () => {
     await seedClients(ACME_US_HABITUAL);
     script = createScript([...HABITUAL_GOODS, ...EMIT]);
 
-    const payloads = await recordPayloads(() => runExportFlow(createSession()));
+    const payloads = await recordPayloads(() => runExportFlow(createExportSession()));
 
     expect(markedAt(/Qué exportás/)).toEqual([1]);
     expect(markedAt(/Moneda del comprobante/)).toEqual(['060']);
@@ -344,7 +317,7 @@ describe('la E con los valores habituales del cliente del exterior', () => {
       ...EMIT,
     ]);
 
-    const payloads = await recordPayloads(() => runExportFlow(createSession()));
+    const payloads = await recordPayloads(() => runExportFlow(createExportSession()));
     const line = lastCommand();
 
     expect(gateway.authorize).toHaveBeenCalledWith(
@@ -386,7 +359,7 @@ describe('la E con los valores habituales del cliente del exterior', () => {
       ...EMIT,
     ]);
 
-    const payloads = await recordPayloads(() => runExportFlow(createSession()));
+    const payloads = await recordPayloads(() => runExportFlow(createExportSession()));
 
     expect(payloads[0]).toMatchObject({ Cliente: 'ACME LLC', Incoterms: 'FOB' });
     expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ Cliente: 'Globex Corp.', Incoterms: '' }));
@@ -418,7 +391,7 @@ describe('la E con los valores habituales del cliente del exterior', () => {
       ...EMIT,
     ]);
 
-    const payloads = await recordPayloads(() => runExportFlow(createSession()));
+    const payloads = await recordPayloads(() => runExportFlow(createExportSession()));
 
     expect(markedAt(/Moneda del comprobante/)).toEqual(['DOL', '060']);
     expect(typedAt(/Forma de pago/)).toEqual(['Carta de crédito', 'Cobranza documentaria']);
@@ -454,7 +427,7 @@ describe('la E con los valores habituales del cliente del exterior', () => {
       ...EMIT,
     ]);
 
-    const payloads = await recordPayloads(() => runExportFlow(createSession()));
+    const payloads = await recordPayloads(() => runExportFlow(createExportSession()));
 
     expect(payloads[0]).toMatchObject({ Incoterms: 'FOB', Moneda_ctz: 1300 });
     expect(gateway.authorize).toHaveBeenCalledWith(
@@ -488,7 +461,7 @@ describe('la E con los valores habituales del cliente del exterior', () => {
       ...EMIT,
     ]);
 
-    const payloads = await recordPayloads(() => runExportFlow(createSession()));
+    const payloads = await recordPayloads(() => runExportFlow(createExportSession()));
 
     // Al volver, la elegida (DOL); con el otro cliente, la suya.
     expect(markedAt(/Moneda del comprobante/)).toEqual(['DOL', 'DOL', '060']);

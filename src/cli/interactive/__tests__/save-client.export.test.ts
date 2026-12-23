@@ -1,14 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { exportAnswer } from '../../../testing/arca-answers';
-import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
+import { createExportSession } from '../../../testing/interactive-sessions';
+import { printed } from '../../../testing/printed';
 import { stripAnsi } from '../../../ui';
-import type { CliArcaRuntime } from '../../arca-runtime';
 import { resetEmittedInThisRun } from '../../emitted-vouchers';
 import { runExportFlow } from '../export.flow';
-import type { InteractiveSession } from '../session';
 
 import {
   ACME_US,
@@ -112,34 +110,10 @@ vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
     public changeValues() {}
     public getConfig() {
-      return createSession().runtime.config;
+      return createExportSession().runtime.config;
     }
   },
 }));
-
-function createSession(): InteractiveSession {
-  return {
-    arca: {} as never,
-    billingGateway: fakeBillingGateway(),
-    historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
-    runtime: {
-      config: arcliConfigSchema.parse({ cuit: ISSUER_CUIT, puntoVentaPorDefecto: 4 }),
-      cuit: Number(ISSUER_CUIT),
-      environment: 'testing',
-    } as unknown as CliArcaRuntime,
-    salesPoints: NO_SALES_POINTS,
-    service: {} as never,
-  };
-}
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
-}
 
 /** Desde "¿Qué exportás?" hasta "¿Emitimos?", sin contestarla: servicios en dólares, cobrados en dólares. */
 const SERVICES_UNTIL_EMIT: ReadonlyArray<readonly [RegExp, ScriptedAnswer]> = [
@@ -185,7 +159,7 @@ describe('la E con el cliente escrito: "¿Lo guardamos como cliente?" (CLIENTES-
       [/Guardamos la actividad 620100/, 'No'],
     ]);
 
-    await runExportFlow(createSession());
+    await runExportFlow(createExportSession());
 
     expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ Cliente: 'Otra Empresa LLC' }));
   });
@@ -200,7 +174,7 @@ describe('la E con el cliente escrito: "¿Lo guardamos como cliente?" (CLIENTES-
       [/Guardamos la actividad 620100/, 'No'],
     ]);
 
-    await runExportFlow(createSession());
+    await runExportFlow(createExportSession());
 
     const client = await savedClient('otra-empresa-llc');
     const sent = vi.mocked(gateway.authorize).mock.calls[0]?.[0] as unknown as Record<string, unknown>;
@@ -226,7 +200,7 @@ describe('la E con el cliente escrito: "¿Lo guardamos como cliente?" (CLIENTES-
     await seedClients({ idImpositivo: '98 7654321', nombre: 'Otra Empresa', pais: 212 });
     script = createScript([...TYPED_CLIENT, ...SERVICES_UNTIL_EMIT, [/Guardamos la actividad 620100/, 'No']]);
 
-    await runExportFlow(createSession());
+    await runExportFlow(createExportSession());
 
     expect(script.asked.filter((message) => SAVE_QUESTION.test(message))).toEqual([]);
   });
@@ -236,7 +210,7 @@ describe('la E con el cliente escrito: "¿Lo guardamos como cliente?" (CLIENTES-
     const errors = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     script = createScript([...TYPED_CLIENT, ...SERVICES_UNTIL_EMIT, [/Guardamos la actividad 620100/, 'No']]);
 
-    await runExportFlow(createSession());
+    await runExportFlow(createExportSession());
 
     expect(script.asked.filter((message) => SAVE_QUESTION.test(message))).toEqual([]);
     expect(await savedClient('otra')).toMatchObject({ cuitPais: '55000002126', nombre: 'Otra Empresa' });

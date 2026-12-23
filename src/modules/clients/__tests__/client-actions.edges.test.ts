@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
-import { serializeError } from '../../../lib/errors/serialize-error';
 import { memoryClientStore } from '../../../testing/client-stores';
+import { failureOf } from '../../../testing/failures';
 import type { PadronGateway } from '../../padron/padron';
 import { editClient, findClient } from '../client-actions';
 import type { ClientPadronOptions } from '../client-padron';
@@ -13,16 +13,6 @@ import { companyClient, foreignClient, OTHER_CLIENT_CUIT, personClient } from '.
  * Los casos de uso de `arcli clientes` (CLIENTES-1 PR 2), lo que dejó sin fijar Stryker en la 2.7: los parecidos de
  * `CLIENT_NOT_FOUND`, los errores de `editar` enteros y el padrón con un documento nuevo. Datos ficticios.
  */
-
-async function failureOf(run: () => Promise<unknown>) {
-  try {
-    await run();
-  } catch (error) {
-    return serializeError(error);
-  }
-
-  throw new Error('no falló');
-}
 
 function padron(): { gateway: PadronGateway; options: ClientPadronOptions } {
   const gateway: PadronGateway = { getTaxpayer: vi.fn(async () => null) };

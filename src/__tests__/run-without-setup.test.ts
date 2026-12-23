@@ -37,10 +37,10 @@ function runProbe(configDirectory?: string) {
      });`,
   );
 
-  // Con el mismo runner que corre este archivo.
+  // Con el mismo runner que corre este archivo. Sin la config tampoco llega su límite por test: va por flag.
   const args = process.versions.bun
-    ? ['test', `./${PROBE}`]
-    : [resolve('node_modules/vitest/vitest.mjs'), 'run', '--globals', PROBE];
+    ? ['test', '--timeout=20000', `./${PROBE}`]
+    : [resolve('node_modules/vitest/vitest.mjs'), 'run', '--globals', '--testTimeout=20000', PROBE];
   // Sin el entorno del runner de afuera (VITEST, ARCLI_CONFIG_DIR, cobertura), salvo lo que el sistema necesita.
   const { PATH, SystemRoot, TEMP, TMP, TMPDIR } = process.env;
   const result = spawnSync(process.execPath, args, {

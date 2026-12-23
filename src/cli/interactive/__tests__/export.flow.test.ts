@@ -6,7 +6,8 @@ import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { BACK } from '../../../modules/interactive/wizard';
 import { exportAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
-import { noticePanel, stripAnsi } from '../../../ui';
+import { printed } from '../../../testing/printed';
+import { noticePanel } from '../../../ui';
 import { useFreshDataDirectory } from '../../__tests__/fresh-data-directory.fixture';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { outputState } from '../../closed-output';
@@ -134,15 +135,6 @@ function createSession(config: Record<string, unknown> = {}): InteractiveSession
     salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
-}
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
 }
 
 describe('runExportFlow', () => {

@@ -12,7 +12,7 @@ import type { ArcaClient } from '../../../services/arca/arca-client.factory';
 import { ArcaVoucherHistoryGateway } from '../../../services/arca/arca-voucher-history.gateway';
 import { systemClock } from '../../../services/time/system-clock';
 import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
-import { stripAnsi } from '../../../ui';
+import { printed } from '../../../testing/printed';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { runExportRepeatFlow } from '../export-repeat.flow';
 import { type RepeatState, repeatSteps, runRepeatFlow } from '../repeat.flow';
@@ -83,15 +83,6 @@ async function repeat(session: InteractiveSession) {
   const state = await runWizard(repeatSteps(session, 3, TODAY), INITIAL);
 
   return state && buildInvoiceInput(state, session.runtime);
-}
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
 }
 
 describe('repetir un comprobante', () => {

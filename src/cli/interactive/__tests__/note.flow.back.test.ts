@@ -6,7 +6,7 @@ import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
 import { systemClock } from '../../../services/time/system-clock';
 import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
-import { stripAnsi } from '../../../ui';
+import { printedInline } from '../../../testing/printed';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { runExportNoteFlow } from '../export-note.flow';
 import { noteInputEnv, noteSteps, runNoteFlow } from '../note.flow';
@@ -74,15 +74,6 @@ async function note(session: InteractiveSession, kind: 'credito' | 'debito' = 'c
   const state = await runWizard(noteSteps(session, 3, kind), { kind });
 
   return state && buildNoteInput(state, noteInputEnv(session, 3));
-}
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  ).replace(/[│┃╏\s]+/g, ' ');
 }
 
 describe('notas: volver y cambiar respuestas', () => {
@@ -204,7 +195,7 @@ describe('notas: volver y cambiar respuestas', () => {
     ]);
 
     expect(await note(createSession([invoice({ documentNumber: 1234, documentTypeCode: 89 })]))).toBeUndefined();
-    expect(printed()).toContain('tipo de documento que el asistente no soporta');
+    expect(printedInline()).toContain('tipo de documento que el asistente no soporta');
   });
 
   it('en una de período A: volver desde la alícuota y los opcionales cambia la alícuota', async () => {

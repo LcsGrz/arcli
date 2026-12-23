@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppError } from '../../../lib/errors/app-error';
 import { serializeError } from '../../../lib/errors/serialize-error';
 import { memoryClientStore } from '../../../testing/client-stores';
+import { failureOf } from '../../../testing/failures';
 import { memoryVoucherRecordStore, storedRecord } from '../../../testing/voucher-record-stores';
 import { LocalDataError } from '../../local-data/local-data-error';
 import type { PadronGateway, Taxpayer } from '../../padron/padron';
@@ -58,17 +59,6 @@ function padron(answer: () => Promise<Taxpayer | null> = async () => TAXPAYER) {
   };
 
   return { gateway, options };
-}
-
-/** El error que lanzó `run`, como en el `--json`. */
-async function failureOf(run: () => Promise<unknown>) {
-  try {
-    await run();
-  } catch (error) {
-    return serializeError(error);
-  }
-
-  throw new Error('no falló');
 }
 
 describe('clientDataFromInput', () => {
