@@ -41,9 +41,9 @@ export function mapBillingResponse(answer: BillingAuthorizationAnswer): BillingR
   const errors = asArray<unknown>(answer.errors).map(toItem);
   const observations = asArray<unknown>(answer.observations);
   const observaciones = observations.map(readMessage).filter(Boolean);
-  const resultado = readResponseText(answer.result);
+  const resultado = readResponseText(answer.result)?.trim() ?? null;
   // Sin el resultado del comprobante vale el de la cabecera, que con uno solo es el mismo.
-  const rejected = (resultado ?? readResponseText(answer.headerResult)) === 'R';
+  const rejected = (resultado ?? readResponseText(answer.headerResult)?.trim()) === 'R';
   // El SDK solo devuelve el CAE con `A`; el JSON publico promete null.
   const readAnswerCae = rejected ? readRejectedCae : readCae;
   const cae = readAnswerCae(answer.cae) ?? readAnswerCae(answer.detailCae);
