@@ -116,7 +116,7 @@ export const textInput = createPrompt((config: TextInputConfig, done: (value: st
   const message = theme.style.message(config.message, status);
 
   if (status === 'done') {
-    return [prefix, message, theme.style.answer(value)].filter(Boolean).join(' ');
+    return theme.style.statusLine({ answer: theme.style.answer(value), message, prefix });
   }
 
   const field = value
@@ -129,5 +129,5 @@ export const textInput = createPrompt((config: TextInputConfig, done: (value: st
   const below = [error ? theme.style.error(error) : '', config.help ? colorize(config.help, 'muted') : ''];
 
   // El espacio despues de la pregunta va siempre: lo escrito empieza ahi.
-  return [`${[prefix, message].filter(Boolean).join(' ')} ${field}`, below.filter(Boolean).join('\n')];
+  return [`${theme.style.statusLine({ message, prefix })} ${field}`, below.filter(Boolean).join('\n')];
 });

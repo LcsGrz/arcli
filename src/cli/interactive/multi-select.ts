@@ -79,7 +79,7 @@ export const multiSelect = createPrompt(
     const message = theme.style.message(config.message, status);
 
     if (status === 'done') {
-      return [prefix, message].filter(Boolean).join(' ');
+      return theme.style.statusLine({ message, prefix });
     }
 
     const description = row?.description;
@@ -91,7 +91,7 @@ export const multiSelect = createPrompt(
       ['⏎', 'submit'],
     ]);
     const lines = [
-      [prefix, message].filter(Boolean).join(' '),
+      theme.style.statusLine({ message, prefix }),
       ...withScrollHints(window, { above: window.start, below: config.choices.length - window.end }, options),
       ' ',
       pointerRow(config.backLabel, active === backIndex, theme.style.highlight),

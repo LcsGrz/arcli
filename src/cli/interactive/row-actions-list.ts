@@ -93,7 +93,7 @@ export const rowActionsList = createPrompt(
     const message = theme.style.message(config.message, status);
 
     if (status === 'done') {
-      return [prefix, message].filter(Boolean).join(' ');
+      return theme.style.statusLine({ message, prefix });
     }
 
     const list = renderRowActionsList({
@@ -113,7 +113,7 @@ export const rowActionsList = createPrompt(
       // Sin marcas, Enter sigue: que se vea que se puede avanzar sin tocar nada.
       [uiSymbol('keyEnter'), marks.some(Boolean) ? 'aplicar' : 'seguir'],
     ]);
-    const lines = [[prefix, message].filter(Boolean).join(' '), ...list, ' ', help];
+    const lines = [theme.style.statusLine({ message, prefix }), ...list, ' ', help];
 
     return `${lines.join('\n').trimEnd()}${CURSOR_HIDE}`;
   },

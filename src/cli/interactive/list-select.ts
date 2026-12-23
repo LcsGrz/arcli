@@ -367,7 +367,7 @@ export const listSelect = createPrompt(
     if (status === 'done') {
       const answer = activeItem ? (activeItem.short ?? activeItem.name) : (config.back?.label ?? '');
 
-      return `${top}${[prefix, message, theme.style.answer(answer)].filter(Boolean).join(' ')}`;
+      return `${top}${theme.style.statusLine({ answer: theme.style.answer(answer), message, prefix })}`;
     }
 
     const pageSize = filteredPageSize(config.pageSize, items.length - hiddenRows, shown.length, filtering);
@@ -399,7 +399,7 @@ export const listSelect = createPrompt(
       ...(config.keys ?? []).map(({ action, key }): HelpKey => [key, action]),
       ...(filterable ? [FILTER_HELP_KEY] : []),
     ]);
-    const head = [prefix, message].filter(Boolean).join(' ');
+    const head = theme.style.statusLine({ message, prefix });
     // Lo escrito, como en `filterList`: en su propia linea debajo de la pregunta, con una linea en blanco antes de la lista.
     const question = filtering ? `${head}${head.endsWith('\n') ? '\n' : ' '}${filterPromptLine(term)}\n ` : head;
     const lines = [

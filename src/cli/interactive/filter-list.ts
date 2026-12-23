@@ -281,7 +281,7 @@ export const filterList = createPrompt(<T>(config: FilterListConfig<T>, done: (v
   const message = theme.style.message(config.message, status);
 
   if (status === 'done') {
-    return [prefix, message].filter(Boolean).join(' ');
+    return theme.style.statusLine({ message, prefix });
   }
 
   const count = filterCountLine(term, visible.length, config.rows.filter((row) => !row.unfilteredOnly).length);
@@ -311,7 +311,7 @@ export const filterList = createPrompt(<T>(config: FilterListConfig<T>, done: (v
   ];
   // Con dos partes, el cursor queda despues de lo escrito y la lista va debajo. El mensaje activo termina en un salto
   // de linea (el estilo de las listas), asi que el filtro queda en su propia linea.
-  const head = [prefix, message].filter(Boolean).join(' ');
+  const head = theme.style.statusLine({ message, prefix });
   const top = `${head}${head.endsWith('\n') ? '\n' : ' '}${filterPromptLine(term)}`;
 
   return [top, lines.filter(Boolean).join('\n').trimEnd()];

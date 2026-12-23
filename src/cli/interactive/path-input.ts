@@ -320,7 +320,7 @@ export const pathInput = createPrompt((config: PathInputConfig, done: (value: st
   const message = theme.style.message(config.message, status);
 
   if (status === 'done') {
-    return [prefix, message, theme.style.answer(value.trim())].filter(Boolean).join(' ');
+    return theme.style.statusLine({ answer: theme.style.answer(value.trim()), message, prefix });
   }
 
   const below = [
@@ -329,5 +329,5 @@ export const pathInput = createPrompt((config: PathInputConfig, done: (value: st
     keysLine(config.escapeLabel, suggestions.length > 0),
   ];
 
-  return [`${[prefix, message].filter(Boolean).join(' ')} ${value}`, below.join('\n')];
+  return [`${theme.style.statusLine({ message, prefix })} ${value}`, below.join('\n')];
 });
