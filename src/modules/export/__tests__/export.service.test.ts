@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
 import { exportAnswer } from '../../../testing/arca-answers';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../../catalog/export-kinds';
 import { arcliConfigSchema } from '../../config/config.schemas';
 import { EmissionUncertainError } from '../../emission/emission.errors';
 import type { ExportGateway } from '../export.gateway';
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../export.kinds';
 import { serializeExportResult } from '../export.serialize';
 import { ExportService } from '../export.service';
 import type { ExportIssuedVoucher, ExportVoucherInput } from '../export.types';

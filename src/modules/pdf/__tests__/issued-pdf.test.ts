@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { storedRecord } from '../../../testing/voucher-record-stores';
-import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
+import { VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
 import { type ArcliConfig, arcliConfigSchema } from '../../config/config.schemas';
 import type { IssuedVoucher } from '../../vouchers/voucher-history';
 import { recordFromIssuedVoucher } from '../../vouchers/voucher-record.mapping';

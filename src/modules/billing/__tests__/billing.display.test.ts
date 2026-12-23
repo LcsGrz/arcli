@@ -1,10 +1,10 @@
 import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
+import { getVoucherKindByShortcut } from '../../catalog/voucher-kind-map';
 import { formatPayloadTable, formatResultSummary } from '../billing.display';
 import { formatBillingResultAsText } from '../billing.text';
 import type { BillingExecutionResult } from '../billing.types.internal';
-import { getVoucherKindByShortcut } from '../voucher-kind-map';
 import type { UnnumberedVoucherRequest } from '../voucher-request';
 
 function createResult(

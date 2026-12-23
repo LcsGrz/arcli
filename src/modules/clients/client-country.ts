@@ -1,7 +1,7 @@
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { withPlainSigns } from '../../lib/text/plain-signs';
 import { normalizeSearchText } from '../../lib/text/search';
-import type { ExportCountry } from '../export/export.types';
+import type { ExportCountry } from '../catalog/export-country';
 
 import { type ClientCountries, resolveClientCountry } from './client-input';
 import type { ClientChanges, ClientData } from './client-store';

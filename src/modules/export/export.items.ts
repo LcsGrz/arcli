@@ -10,11 +10,8 @@ import {
   tooManyDecimalsReason,
 } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
-import { toArcaText } from '../../lib/text/arca-rewrite';
 import { roundAmount } from '../billing/billing.amounts';
-import { formatMoneyLabel } from '../billing/billing.labels';
-
-import type { ExportRule } from './export.rule-types';
+import { exportTextLengthError, MAX_EXPORT_ITEM_DESCRIPTION_LENGTH } from '../catalog/export-texts';
 import {
   DEFAULT_EXPORT_CURRENCY_CODE,
   DEFAULT_EXPORT_UNIT_CODE,
@@ -22,38 +19,16 @@ import {
   EXPORT_AMOUNT_ONLY_UNIT_CODES,
   EXPORT_DISCOUNT_UNIT_CODE,
   EXPORT_UNSUPPORTED_UNIT_CODE,
-  type ExportItemInput,
-  type ExportItemPayload,
-  type ExportUnit,
-  type ExportVoucherInput,
-} from './export.types';
+} from '../catalog/export-values';
+import { formatMoneyLabel } from '../catalog/labels';
+
+import type { ExportRule } from './export.rule-types';
+import type { ExportItemInput, ExportItemPayload, ExportUnit, ExportVoucherInput } from './export.types';
 
 export const DEFAULT_EXPORT_ITEM_DESCRIPTION = 'Según detalle';
 
-/** Largos maximos del item: codigo (1760) y descripcion (1770), WSFEX v3.1.0. */
+/** Largo maximo del codigo del item (1760, WSFEX v3.1.0); el de la descripcion, en `export-texts`. */
 const MAX_EXPORT_ITEM_CODE_LENGTH = 50;
-export const MAX_EXPORT_ITEM_DESCRIPTION_LENGTH = 4000;
-
-/** Cantidad de caracteres como los cuenta ARCA, no unidades UTF-16: un emoji es uno. */
-function textLength(value: string): number {
-  return [...value].length;
-}
-
-/** El error de un texto mas largo que lo que acepta ARCA, o `undefined` si entra. Cuenta lo que se manda. */
-export function exportTextLengthError(options: {
-  readonly code?: number;
-  readonly label: string;
-  readonly max: number;
-  readonly value: string | undefined;
-}): string | undefined {
-  const length = textLength(toArcaText(options.value ?? '').trim());
-
-  if (length <= options.max) {
-    return undefined;
-  }
-
-  return `${options.label} no puede tener más de ${formatArgentineAmount(options.max)} caracteres y tiene ${formatArgentineAmount(length)}: ARCA lo rechaza${options.code === undefined ? '' : ` (error ${options.code})`}.`;
-}
 
 /**
  * Codigo y descripcion de cada item, antes de ir a ARCA: la descripcion hasta 4000 caracteres (1770, WSFEX v3.1.0).

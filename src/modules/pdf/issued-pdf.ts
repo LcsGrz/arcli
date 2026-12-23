@@ -1,9 +1,9 @@
-import { conceptCode, CONSUMER_DOCUMENT_TYPE_CODE } from '../billing/arca-codes';
-import { formatMoneyLabel } from '../billing/billing.labels';
 import { billingCommandFields } from '../billing/billing.schemas';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
 import type { UnnumberedVoucherRequest } from '../billing/voucher-request';
+import { conceptCode, CONSUMER_DOCUMENT_TYPE_CODE } from '../catalog/arca-codes';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import { formatMoneyLabel } from '../catalog/labels';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
 import type { VoucherDetail } from '../vouchers/voucher-query';

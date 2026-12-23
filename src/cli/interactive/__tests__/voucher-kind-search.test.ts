@@ -1,8 +1,8 @@
 import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { VoucherKindDefinition } from '../../../modules/billing/billing.types';
-import type { ExportVoucherKind } from '../../../modules/export/export.kinds';
+import type { ExportVoucherKind } from '../../../modules/catalog/export-kinds';
+import type { VoucherKindDefinition } from '../../../modules/catalog/voucher-kind.types';
 import {
   exportInvoiceChoice,
   initialVoucherKind,

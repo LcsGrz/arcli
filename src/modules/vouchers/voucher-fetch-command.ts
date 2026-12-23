@@ -1,5 +1,5 @@
-import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
-import { getExportVoucherKindByArcaType } from '../export/export.kinds';
+import { getExportVoucherKindByArcaType } from '../catalog/export-kinds';
+import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
 
 import { MAX_RECENT_VOUCHERS } from './voucher-history';
 

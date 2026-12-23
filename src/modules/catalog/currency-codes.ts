@@ -1,4 +1,4 @@
-import { DEFAULT_CURRENCY_CODE } from './billing.constants';
+import { DEFAULT_CURRENCY_CODE } from './currency-defaults';
 
 /**
  * Monedas de la tabla de ARCA (`arcli parametros monedas`) con su codigo ISO 4217. Se puede escribir cualquiera de

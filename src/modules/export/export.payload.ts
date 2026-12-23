@@ -1,21 +1,23 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { roundToCents } from '../../lib/numbers/argentine-amount';
-
-import { exportTypeTakesPaymentDate } from './export.dates';
-import { type ExportVoucherKind, isExportNote } from './export.kinds';
-import { requireText } from './export.text-fields';
+import { requireText } from '../../lib/text/require-text';
+import type { ExportCountry } from '../catalog/export-country';
+import { type ExportVoucherKind, isExportNote } from '../catalog/export-kinds';
 import {
   EXPORT_TYPES,
   EXPORT_TYPES_WITHOUT_PERMITS,
-  type ExportAssociatedVoucherPayload,
-  type ExportCountry,
-  type ExportCurrencyResolution,
-  type ExportIncoterm,
-  type ExportItemPayload,
   type ExportType,
-  type ExportVoucherInput,
-  type ExportVoucherPayload,
   SERVICES_EXPORT_TYPE,
+} from '../catalog/export-values';
+
+import { exportTypeTakesPaymentDate } from './export.dates';
+import type {
+  ExportAssociatedVoucherPayload,
+  ExportCurrencyResolution,
+  ExportIncoterm,
+  ExportItemPayload,
+  ExportVoucherInput,
+  ExportVoucherPayload,
 } from './export.types';
 
 /** Forma de pago por defecto: WSFEX la exige y casi todas las exportaciones se cobran por transferencia internacional. */

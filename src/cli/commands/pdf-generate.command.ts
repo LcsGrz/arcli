@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 
 import { AppError } from '../../lib/errors/app-error';
-import { parseZodInput } from '../../modules/billing/billing.zod-errors';
+import { parseZodInput } from '../../lib/json/zod-issues';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { describeUnreadSavedData } from '../../modules/local-data/local-save.presenter';
 import { type ExportPdfInput, issuedExportPdf, parseExportPdfInput } from '../../modules/pdf/issued-export-pdf';

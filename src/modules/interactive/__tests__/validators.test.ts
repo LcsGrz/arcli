@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getVoucherKindByShortcut } from '../../billing/voucher-kind-map';
+import { getVoucherKindByShortcut } from '../../catalog/voucher-kind-map';
 import {
   optionalAmountValidator,
   validateAmount,

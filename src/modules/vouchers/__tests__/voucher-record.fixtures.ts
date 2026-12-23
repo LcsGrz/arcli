@@ -1,7 +1,7 @@
 import type { BillingExecutionResult } from '../../billing/billing.types.internal';
-import { getVoucherKindByShortcut } from '../../billing/voucher-kind-map';
 import type { UnnumberedVoucherRequest } from '../../billing/voucher-request';
-import { EXPORT_VOUCHER_KIND } from '../../export/export.kinds';
+import { EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
+import { getVoucherKindByShortcut } from '../../catalog/voucher-kind-map';
 import type { ExportExecutionResult, ExportVoucherPayload } from '../../export/export.types';
 import type { VoucherRecord } from '../voucher-record-store';
 

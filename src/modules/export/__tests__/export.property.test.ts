@@ -7,18 +7,13 @@ import { AppError } from '../../../lib/errors/app-error';
 import { hasAtMostDecimals } from '../../../lib/numbers/argentine-amount';
 import { systemClock } from '../../../services/time/system-clock';
 import { at } from '../../../testing/indices';
+import { EXPORT_TYPES_WITH_PAYMENT_DATE, type ExportType } from '../../catalog/export-values';
 import { arcliConfigSchema } from '../../config/config.schemas';
 import type { ExportGateway } from '../export.gateway';
 import { buildExportItems, parseExportItemArgument, sumExportItems } from '../export.items';
 import { readExportJsonInput } from '../export.json-input';
 import { ExportService } from '../export.service';
-import {
-  EXPORT_TYPES_WITH_PAYMENT_DATE,
-  type ExportItemInput,
-  type ExportType,
-  type ExportUnit,
-  type ExportVoucherInput,
-} from '../export.types';
+import type { ExportItemInput, ExportUnit, ExportVoucherInput } from '../export.types';
 
 const UNITS: readonly ExportUnit[] = [
   { id: 1, name: 'Kilogramo' },

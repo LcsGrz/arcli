@@ -2,7 +2,13 @@ import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { resolveRelativeDateInput } from '../../lib/dates/relative-date';
 import { type AppError, InputValidationError } from '../../lib/errors/app-error';
 import { emptyVoucherDateWarning } from '../billing/billing.dates';
-import { formatVoucherWithArticle } from '../billing/voucher-names';
+import {
+  EXPORT_VOUCHER_KIND,
+  type ExportVoucherKind,
+  getExportVoucherKindByShortcut,
+  isExportNote,
+} from '../catalog/export-kinds';
+import { formatVoucherWithArticle } from '../catalog/voucher-names';
 import { exportHabitualOf } from '../clients/client-habitual';
 import type { StoredClient } from '../clients/client-store';
 import { resolveEmitDecision } from '../emission/emit-decision';
@@ -11,12 +17,6 @@ import { mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
 import { exportAmountDeprecations } from './export.amount-deprecation';
 import { discardExportOverridden } from './export.input-overrides';
 import { type ExportFlagInput, type ExportJsonInput, mapExportJsonItems } from './export.json-input';
-import {
-  EXPORT_VOUCHER_KIND,
-  type ExportVoucherKind,
-  getExportVoucherKindByShortcut,
-  isExportNote,
-} from './export.kinds';
 import { exportReceiverIdentity, resolveExportSaveClient } from './export.save-client';
 import { type ExportSavedClient, resolveExportReceiver } from './export.saved-client';
 import type { ExportAssociatedVoucherInput, ExportModeSource, ExportVoucherInput } from './export.types';

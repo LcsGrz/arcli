@@ -1,9 +1,9 @@
+import { isSameCurrency } from '../catalog/currency-codes';
 import { type Discards, dropOverridden } from '../vouchers/overridden-input';
 
 import { isForeignCurrency } from './billing.currency';
 import type { BillingDefaults } from './billing.defaults';
 import type { BillingJsonInput } from './billing.json-input';
-import { isSameCurrency } from './currency-codes';
 
 interface Levels {
   /** Los valores habituales del cliente guardado que no se escribieron (`billingHabitualLayer`). */

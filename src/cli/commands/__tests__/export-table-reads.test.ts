@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ExportGateway } from '../../../modules/export/export.gateway';
 import {
   EXPORT_CREDIT_NOTE_KIND,
   EXPORT_DEBIT_NOTE_KIND,
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
-} from '../../../modules/export/export.kinds';
+} from '../../../modules/catalog/export-kinds';
+import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { at } from '../../../testing/indices';
 
 import {

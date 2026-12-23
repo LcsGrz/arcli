@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import type { BillingExecutionResult } from '../../billing/billing.types.internal';
-import { getVoucherKindByShortcut, VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
 import type { UnnumberedVoucherRequest } from '../../billing/voucher-request';
+import { getVoucherKindByShortcut, VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
 import { PdfError } from '../pdf.errors';
 import { mapBillingResultToPdfData } from '../pdf-data.mapper';
 import { canHavePdf, planEmissionConfirmation, resolvePdfAfterConfirmation, resolvePdfDecision } from '../pdf-decision';

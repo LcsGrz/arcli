@@ -1,9 +1,8 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { isPositiveInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { INVALID_POINT_OF_SALE_MESSAGE } from '../billing/billing.schemas';
+import { MAX_EXPORT_POINT_OF_SALE } from '../catalog/export-values';
 import { type ArcliConfig, MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
-
-import { MAX_EXPORT_POINT_OF_SALE } from './export.types';
 
 type ExportConfig = Pick<ArcliConfig, 'puntoVentaPorDefecto'>;
 

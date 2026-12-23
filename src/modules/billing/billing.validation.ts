@@ -2,13 +2,13 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { parseCuit } from '../../lib/identity/cuit';
 import { parseDni } from '../../lib/identity/dni';
 import { assertRules } from '../../lib/rules/rules';
+import { CONSUMER_DOCUMENT_NUMBER } from '../catalog/arca-codes';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { getVoucherKindByFamilyAndLetter, isFceInvoice } from '../catalog/voucher-kind-map';
+import { formatVoucherSubject, formatVoucherWithArticle } from '../catalog/voucher-names';
 
-import { CONSUMER_DOCUMENT_NUMBER } from './arca-codes';
 import { type BillingRuleContext, formatDocumentFlag, RECEIVER_NOT_EMITTER_RULE } from './billing.rules';
 import type { BillingCommandInput } from './billing.schemas';
-import type { VoucherKindDefinition } from './billing.types';
-import { getVoucherKindByFamilyAndLetter, isFceInvoice } from './voucher-kind-map';
-import { formatVoucherSubject, formatVoucherWithArticle } from './voucher-names';
 
 export function validateConceptDateInputs(input: BillingCommandInput, voucherKind: VoucherKindDefinition): void {
   const hasAnyServiceDate = Boolean(input.serviceStartDate || input.serviceEndDate);

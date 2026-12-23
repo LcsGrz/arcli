@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, vi } from 'vitest';
 
 import { BillingService } from '../../../modules/billing/billing.service';
-import { getVoucherKindByArcaType } from '../../../modules/billing/voucher-kind-map';
+import { getVoucherKindByArcaType } from '../../../modules/catalog/voucher-kind-map';
 import { arcliConfigSchema, type ArcliEnvironment } from '../../../modules/config/config.schemas';
 import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
 import { billingResult, exportResult } from '../../../modules/vouchers/__tests__/voucher-record.fixtures';

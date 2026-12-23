@@ -1,19 +1,20 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { errorText } from '../../lib/files/file-error';
 import { parseStrictInteger } from '../../lib/numbers/strict-integer';
-import { exportDestinationCountryChoices, resolveExportDestinationCountry } from '../../modules/export/export.catalogs';
+import {
+  type ExportCountry,
+  exportDestinationCountryChoices,
+  resolveExportDestinationCountry,
+} from '../../modules/catalog/export-country';
+import { type ExportTextField, exportTextFieldError } from '../../modules/catalog/export-texts';
+import { DEFAULT_EXPORT_LANGUAGE } from '../../modules/catalog/export-values';
 import {
   exportClientCountryCuitChoices,
   resolveExportClientCountryCuit,
 } from '../../modules/export/export.country-cuit';
 import type { ExportRuleContext } from '../../modules/export/export.rule-types';
 import { EXPORT_RULES } from '../../modules/export/export.rules';
-import { type ExportTextField, exportTextFieldError } from '../../modules/export/export.text-fields';
-import {
-  DEFAULT_EXPORT_LANGUAGE,
-  type ExportCountry,
-  type ExportVoucherInput,
-} from '../../modules/export/export.types';
+import type { ExportVoucherInput } from '../../modules/export/export.types';
 import { completeDateInput } from '../../modules/interactive/date-input';
 import {
   type ExportCountryCuitContext,

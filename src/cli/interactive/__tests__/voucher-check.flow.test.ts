@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
 import { findRuleFailure } from '../../../lib/rules/rules';
-import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
+import { getVoucherKindByShortcut } from '../../../modules/catalog/voucher-kind-map';
 import { validateCuit } from '../../../modules/interactive/validators';
 import { BACK } from '../../../modules/interactive/wizard';
 import {

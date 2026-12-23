@@ -17,9 +17,10 @@ import { previewBilling } from '../billing/billing.preview';
 import { earliestBillingDate, latestBillingDate } from '../billing/billing.rules';
 import type { BillingCommandInput } from '../billing/billing.schemas';
 import { BillingService, withoutNumber } from '../billing/billing.service';
-import type { VoucherKindDefinition } from '../billing/billing.types';
-import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
 import type { VoucherRequest } from '../billing/voucher-request';
+import { getExportVoucherKindByArcaType, isExportNote } from '../catalog/export-kinds';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
 import type { EmissionOutcome } from '../emission/emission-outcome';
 import { resolveExportType } from '../export/export.catalogs';
 import {
@@ -31,7 +32,6 @@ import {
 import { emitExport, previewExport } from '../export/export.emission';
 import { resolveExportInput } from '../export/export.input';
 import { readExportJsonInput } from '../export/export.json-input';
-import { getExportVoucherKindByArcaType, isExportNote } from '../export/export.kinds';
 import { ExportService, resolveExportNumbers } from '../export/export.service';
 import type { ExportIssuedVoucher, ExportVoucherInput, ExportVoucherPayload } from '../export/export.types';
 import type { IssuedVoucher } from '../vouchers/voucher-history';

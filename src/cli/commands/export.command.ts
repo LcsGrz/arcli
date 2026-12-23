@@ -1,11 +1,11 @@
 import type { Command } from 'commander';
 
 import { toBatchItemError } from '../../modules/billing/billing.batch';
-import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
 import { buildVoucherReview, isEnvironmentError, type VoucherReview } from '../../modules/billing/voucher-review';
+import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/catalog/export-kinds';
+import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import { emitExport, previewExport } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
-import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/export/export.kinds';
 import { unsentAfterExportPreview } from '../../modules/export/export.pending';
 import { formatExportResultAsText } from '../../modules/export/export.presenter';
 import { serializeExportResult } from '../../modules/export/export.serialize';

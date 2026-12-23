@@ -7,13 +7,13 @@ import { failingVoucherRecordStore, fakeVoucherRecordStore } from '../../../test
 import { type BillingEmissionItem, emitBilling, type EmitBillingOptions } from '../../billing/billing.emission';
 import { billingCommandSchema } from '../../billing/billing.schemas';
 import { serializeBillingResult } from '../../billing/billing.serialize';
+import { EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
 import type { ClientStore } from '../../clients/client-store';
 import type { EmittedClientSave } from '../../clients/client-to-save';
 import { describeSavedClientUses } from '../../clients/client-warnings.presenter';
 import type { SavedClientLink } from '../../clients/saved-client';
 import { type ArcliConfig, arcliConfigSchema } from '../../config/config.schemas';
 import { emitExport, previewExport } from '../../export/export.emission';
-import { EXPORT_VOUCHER_KIND } from '../../export/export.kinds';
 import { serializeExportResult } from '../../export/export.serialize';
 import type { ExportVoucherInput } from '../../export/export.types';
 import { LocalDataError } from '../../local-data/local-data-error';

@@ -1,13 +1,12 @@
 import { isForeignCurrency } from '../billing/billing.currency';
+import { DEFAULT_EXPORT_LANGUAGE, EXPORT_UNSUPPORTED_UNIT_CODE } from '../catalog/export-values';
 import { CHECK_COPIED_TEXTS_HINT, copiedDoubtfulWarnings } from '../export/export.free-texts';
 import { isAmountOnlyUnit, sumExportItems } from '../export/export.items';
-import {
-  DEFAULT_EXPORT_LANGUAGE,
-  EXPORT_UNSUPPORTED_UNIT_CODE,
-  type ExportIssuedItem,
-  type ExportIssuedVoucher,
-  type ExportItemInput,
-  type ExportVoucherInput,
+import type {
+  ExportIssuedItem,
+  ExportIssuedVoucher,
+  ExportItemInput,
+  ExportVoucherInput,
 } from '../export/export.types';
 
 import { summaryExportItem } from './export-items';

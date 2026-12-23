@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { exportAnswer } from '../../../testing/arca-answers';
 import { fakeExportGateway } from '../../../testing/arca-gateways';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../../catalog/export-kinds';
 import { arcliConfigSchema } from '../../config/config.schemas';
 import { exportAmountDeprecations } from '../export.amount-deprecation';
 import { emitExport, previewExport } from '../export.emission';
 import type { ExportGateway, ExportPreviewGateway } from '../export.gateway';
 import { resolveExportInput } from '../export.input';
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../export.kinds';
 import { serializeExportResult } from '../export.serialize';
 import type { ExportIssuedVoucher } from '../export.types';
 

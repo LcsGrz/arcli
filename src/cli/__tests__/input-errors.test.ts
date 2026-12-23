@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { z, ZodError } from 'zod';
 
 import { InputIssuesError } from '../../lib/errors/app-error';
+import { parseZodInput } from '../../lib/json/zod-issues';
 import { billingCommandSchema } from '../../modules/billing/billing.schemas';
-import { parseZodInput, summarizeZodError } from '../../modules/billing/billing.zod-errors';
+import { summarizeZodError } from '../../modules/billing/billing.zod-errors';
 import { openConfigService } from '../config-service';
 
 import { useArcaProfileFixture } from './arca-profile.fixture';

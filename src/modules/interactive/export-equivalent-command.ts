@@ -1,16 +1,15 @@
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
-import { isSameCurrency } from '../billing/currency-codes';
-import { EXPORT_VOUCHER_KIND, isExportNote } from '../export/export.kinds';
-import { DEFAULT_EXPORT_PAYMENT_TERMS } from '../export/export.payload';
+import { isSameCurrency } from '../catalog/currency-codes';
+import { EXPORT_VOUCHER_KIND, isExportNote } from '../catalog/export-kinds';
 import {
   DEFAULT_EXPORT_CURRENCY_CODE,
   DEFAULT_EXPORT_LANGUAGE,
   DEFAULT_EXPORT_TYPE,
   DEFAULT_EXPORT_UNIT_CODE,
-  type ExportItemInput,
-  type ExportVoucherInput,
-} from '../export/export.types';
+} from '../catalog/export-values';
+import { DEFAULT_EXPORT_PAYMENT_TERMS } from '../export/export.payload';
+import type { ExportItemInput, ExportVoucherInput } from '../export/export.types';
 
 import type { SavedExportClientChoice } from './export-input';
 import { summaryExportItem } from './export-items';

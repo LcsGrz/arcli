@@ -1,6 +1,6 @@
 import { AppError, InputIssuesError, InputValidationError } from '../../lib/errors/app-error';
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import type { ClientData } from '../../modules/clients/client-store';
 import { isEquivalentCommandShown } from '../../modules/config/config.schemas';
 import type { EmissionInterruption } from '../../modules/emission/emission-interruption';

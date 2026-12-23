@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { serializeBillingResult } from '../../modules/billing/billing.serialize';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
+import { EXPORT_VOUCHER_KIND } from '../../modules/catalog/export-kinds';
 import { exportAmountDeprecations } from '../../modules/export/export.amount-deprecation';
 import { readExportJsonInput } from '../../modules/export/export.json-input';
-import { EXPORT_VOUCHER_KIND } from '../../modules/export/export.kinds';
 import { serializeExportResult } from '../../modules/export/export.serialize';
 import type { ExportExecutionResult } from '../../modules/export/export.types';
 import { serializeFceObligation } from '../../modules/fce/fce-obligation.presenter';

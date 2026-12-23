@@ -2,7 +2,7 @@ import { parseDateInputAsArcaDate } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { findRuleFailure } from '../../lib/rules/rules';
-import { documentTypeCode } from '../billing/arca-codes';
+import { documentTypeCode } from '../catalog/arca-codes';
 
 import {
   assertCheckableDate,

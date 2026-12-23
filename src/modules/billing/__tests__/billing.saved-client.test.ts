@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { memoryClientStore } from '../../../testing/client-stores';
 import { failureOf } from '../../../testing/failures';
+import type { VoucherShortcut } from '../../catalog/voucher-kind.types';
 import {
   CLIENT_CUIT,
   CLIENT_DNI,
@@ -19,7 +20,6 @@ import { resolveBillingInputPlan } from '../billing.input-plan';
 import type { BillingJsonInput } from '../billing.json-input';
 import { resolveIvaConditionFromPadron } from '../billing.padron';
 import { billingSavedClientRefs, lookupBillingSavedClients } from '../billing.saved-client';
-import type { VoucherShortcut } from '../billing.types';
 
 /**
  * El cliente guardado en la entrada de A, B y C (CLIENTES-1 PR 3): flags > `--cargar` > cliente > config, los dos

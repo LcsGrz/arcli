@@ -1,10 +1,11 @@
 import { lowerFirst } from '../../lib/text/title-case';
-import { ivaConditionFromCode, ivaConditionLabel } from '../billing/arca-codes';
 import { isIvaConditionAllowed } from '../billing/billing.iva-receptor';
 import { savedConditionDoesNotFit } from '../billing/billing.saved-client';
-import type { BillingCommandInput, BillingIvaCondition } from '../billing/billing.schemas';
-import type { VoucherKindDefinition, VoucherLetter } from '../billing/billing.types';
-import { formatVoucherSubject } from '../billing/voucher-names';
+import type { BillingCommandInput } from '../billing/billing.schemas';
+import { ivaConditionFromCode, ivaConditionLabel } from '../catalog/arca-codes';
+import type { VoucherKindDefinition, VoucherLetter } from '../catalog/voucher-kind.types';
+import { formatVoucherSubject } from '../catalog/voucher-names';
+import type { BillingIvaCondition } from '../catalog/voucher-values';
 import { type BillingHabitual, billingHabitualOf } from '../clients/client-habitual';
 import { clientCommandRef } from '../clients/client-rules';
 import type { StoredClient } from '../clients/client-store';

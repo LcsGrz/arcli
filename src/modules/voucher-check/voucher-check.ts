@@ -6,13 +6,13 @@ import { AMOUNT_DECIMALS, formatArgentineAmount, hasAtMostDecimals } from '../..
 import { withoutDocumentSeparators } from '../../lib/numbers/strict-integer';
 import { type ArcaQrValue, parseArcaQrUrl } from '../../lib/qr/arca-qr';
 import { assertRules, findRuleFailure, type Rule } from '../../lib/rules/rules';
-import { documentTypeCode, documentTypeFromCode, documentTypeLabel } from '../billing/arca-codes';
-import { formatMoneyLabel } from '../billing/billing.labels';
-import type { VoucherKindDefinition } from '../billing/billing.types';
-import { getVoucherKindByArcaType, getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../billing/voucher-kind-map';
-import { formatVoucherSubject } from '../billing/voucher-names';
+import { documentTypeCode, documentTypeFromCode, documentTypeLabel } from '../catalog/arca-codes';
+import { getExportVoucherKindByShortcut } from '../catalog/export-kinds';
+import { formatMoneyLabel } from '../catalog/labels';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { getVoucherKindByArcaType, getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../catalog/voucher-kind-map';
+import { formatVoucherSubject } from '../catalog/voucher-names';
 import type { ArcliEnvironment } from '../config/config.schemas';
-import { getExportVoucherKindByShortcut } from '../export/export.kinds';
 import { voucherShortcutByArcaType } from '../vouchers/voucher-fetch-command';
 
 /*

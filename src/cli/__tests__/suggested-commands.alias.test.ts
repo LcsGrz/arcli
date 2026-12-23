@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { resolveBillingInputPlan } from '../../modules/billing/billing.input-plan';
 import { lookupBillingSavedClients, savedConditionDoesNotFit } from '../../modules/billing/billing.saved-client';
-import type { VoucherShortcut } from '../../modules/billing/billing.types';
+import type { VoucherShortcut } from '../../modules/catalog/voucher-kind.types';
 import { companyClient, foreignClient, personClient } from '../../modules/clients/__tests__/client-store.fixtures';
 import { findClient } from '../../modules/clients/client-actions';
 import { completeClientFromPadron } from '../../modules/clients/client-padron';

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { InputValidationError } from '../../../lib/errors/app-error';
+import { resolveBillingCurrencyFields } from '../../billing/billing.currency';
 import { resolveExportCurrency } from '../../export/export.currency';
-import { resolveBillingCurrencyFields } from '../billing.currency';
 
 /** Las reglas del peso, con la misma tabla en las dos familias. */
 

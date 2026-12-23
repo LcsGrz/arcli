@@ -4,6 +4,9 @@ import type { DateInputRole } from '../../lib/dates/date-input-text';
 import { resolveRelativeDateInput } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { isSameCbu } from '../../lib/identity/cbu';
+import type { VoucherShortcut } from '../catalog/voucher-kind.types';
+import { discriminatesIva, getVoucherKindByShortcut, isFceInvoice } from '../catalog/voucher-kind-map';
+import { formatVoucherSubject } from '../catalog/voucher-names';
 import { resolveBankAccountChoice } from '../config/bank-account-choice';
 import { type BankAccount, describeBankAccounts, requireBankAccount } from '../config/bank-accounts';
 import { isForeignAssociated, mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
@@ -15,9 +18,6 @@ import { missingIvaReceiverMessage } from './billing.iva-receptor';
 import type { BillingFlagInput, BillingJsonInput } from './billing.json-input';
 import type { HabitualAccountLayer } from './billing.saved-client';
 import { type BillingCommandInput, MAX_WSFE_POINT_OF_SALE } from './billing.schemas';
-import type { VoucherShortcut } from './billing.types';
-import { discriminatesIva, getVoucherKindByShortcut, isFceInvoice } from './voucher-kind-map';
-import { formatVoucherSubject } from './voucher-names';
 
 /**
  * Los niveles de los que sale un comprobante: los flags ganan al archivo de `--cargar`, el archivo a los valores

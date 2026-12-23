@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { z, type ZodError } from 'zod';
 
 import { AppError, InputIssuesError } from '../../lib/errors/app-error';
+import { parseZodInput } from '../../lib/json/zod-issues';
 import { billingCommandSchema } from '../../modules/billing/billing.schemas';
-import { parseZodInput } from '../../modules/billing/billing.zod-errors';
 import type { ValueConfigKey } from '../../modules/config/config-key-table';
 import { parseConfigValue } from '../../modules/config/config-value-parser';
 import { nodeLocalFiles } from '../../services/files/local-files';

@@ -1,6 +1,6 @@
-import type { VoucherKindDefinition } from '../billing/billing.types';
-import { noteSide, VOUCHER_KIND_MAP } from '../billing/voucher-kind-map';
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND, type ExportVoucherKind } from '../export/export.kinds';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND, type ExportVoucherKind } from '../catalog/export-kinds';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { noteSide, VOUCHER_KIND_MAP } from '../catalog/voucher-kind-map';
 
 import {
   associableNoteChoices,

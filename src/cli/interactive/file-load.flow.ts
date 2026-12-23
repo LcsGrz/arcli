@@ -7,10 +7,10 @@ import { emitBilling, planBillingEmission } from '../../modules/billing/billing.
 import type { BillingInputPlan } from '../../modules/billing/billing.input-plan';
 import { type BillingPreviewItem, previewBilling } from '../../modules/billing/billing.preview';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
-import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
 import { unsentAfterBillingPreview } from '../../modules/billing/billing.unsent';
-import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
 import { isEnvironmentError } from '../../modules/billing/voucher-review';
+import type { VoucherKindDefinition } from '../../modules/catalog/voucher-kind.types';
+import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import { canCompleteSavedClientFromPadron } from '../../modules/clients/saved-client';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { isEquivalentCommandShown, isPadronLookupEnabled } from '../../modules/config/config.schemas';

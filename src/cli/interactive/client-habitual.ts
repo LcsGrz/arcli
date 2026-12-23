@@ -1,6 +1,7 @@
 import { errorText } from '../../lib/files/file-error';
 import { pdfDescriptionError } from '../../modules/billing/pdf-description';
-import { SALE_CONDITION_KEYS, SALE_CONDITION_LABELS } from '../../modules/billing/sale-condition';
+import { EXPORT_LANGUAGES } from '../../modules/catalog/export-values';
+import { SALE_CONDITION_KEYS, SALE_CONDITION_LABELS } from '../../modules/catalog/sale-condition';
 import {
   HABITUAL_KEYS,
   type HabitualFamily,
@@ -11,7 +12,6 @@ import { HABITUAL_LABELS } from '../../modules/clients/clients.presenter';
 import type { BankAccounts } from '../../modules/config/bank-accounts';
 import { formatBankAccountOption } from '../../modules/config/config.presenter';
 import { EXPORT_PAYMENT_TERMS_SUGGESTIONS } from '../../modules/export/export.payload';
-import { EXPORT_LANGUAGES } from '../../modules/export/export.types';
 import { conceptChoices, currencyChoices, exportTypeChoices, ivaRateChoices } from '../../modules/interactive/choices';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 

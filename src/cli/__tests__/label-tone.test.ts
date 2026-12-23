@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { formatBillingResultAsText } from '../../modules/billing/billing.presenter';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
-import { VOUCHER_KIND_MAP } from '../../modules/billing/voucher-kind-map';
+import { EXPORT_VOUCHER_KIND } from '../../modules/catalog/export-kinds';
+import { VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
 import { formatExportVoucherDetailAsText } from '../../modules/export/export.history.presenter';
-import { EXPORT_VOUCHER_KIND } from '../../modules/export/export.kinds';
 import { formatExportResultAsText } from '../../modules/export/export.text';
 import type { ExportExecutionResult, ExportIssuedVoucher } from '../../modules/export/export.types';
 import { formatPadronAsText } from '../../modules/padron/padron.presenter';

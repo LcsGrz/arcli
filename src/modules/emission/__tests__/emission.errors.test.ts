@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { BatchEmissionError } from '../../billing/billing.batch';
-import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
+import { VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
 import { EmissionUncertainError } from '../emission.errors';
 
 const CAUSE = new Error('socket hang up');

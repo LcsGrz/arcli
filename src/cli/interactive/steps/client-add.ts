@@ -1,5 +1,5 @@
-import { ivaConditionCode } from '../../../modules/billing/arca-codes';
-import { formatIvaConditionLabel } from '../../../modules/billing/billing.labels';
+import { ivaConditionCode } from '../../../modules/catalog/arca-codes';
+import { formatIvaConditionLabel } from '../../../modules/catalog/labels';
 import type { ClientInput } from '../../../modules/clients/client-input';
 import { clientDisplayName, normalizeClientAlias, proposeClientAlias } from '../../../modules/clients/client-rules';
 import type { ClientStore, StoredClient } from '../../../modules/clients/client-store';

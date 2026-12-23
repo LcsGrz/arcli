@@ -4,12 +4,12 @@ import { describeInvalidInput } from '../../lib/errors/input-issue';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { centsInPesos } from '../../lib/numbers/pesos';
 import { currencyCodeLengthReason } from '../../lib/text/currency-code';
+import { ARCA_CURRENCIES, ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../catalog/currency-codes';
+import { DEFAULT_EXCHANGE_RATE } from '../catalog/currency-defaults';
+import { assertNotSameCurrencyInPesos, pesoRateFailure } from '../emission/peso-rules';
 import { fromCents, toCents } from '../vouchers/voucher-record.values';
 
-import { DEFAULT_EXCHANGE_RATE } from './billing.constants';
 import type { BillingCommandInput } from './billing.schemas';
-import { ARCA_CURRENCIES, ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from './currency-codes';
-import { assertNotSameCurrencyInPesos, pesoRateFailure } from './peso-rules';
 
 export interface BillingCurrencyFields {
   readonly CanMisMonExt?: 'N' | 'S';

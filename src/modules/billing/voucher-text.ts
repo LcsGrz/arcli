@@ -8,8 +8,7 @@ import {
   tipPanel,
 } from '../../ui/components';
 import { renderKeyValueRows, renderObject, resolveKeyValueLabelWidth, toneText, uiSymbol } from '../../ui/primitives';
-
-import { formatArcaMessages, formatResponseCountRows } from './billing.labels';
+import { formatArcaMessages, formatResponseCountRows } from '../catalog/labels';
 
 /** El lugar del comprobante en un lote de `--cargar`: va en el título del recuadro ("Factura A · 3 de 7"). */
 export interface BatchPosition {

@@ -1,10 +1,12 @@
 import { futureDateWarnings } from '../billing/billing.dates';
-import { formatNextVouchers } from '../billing/voucher-names';
+import type { ExportCountry } from '../catalog/export-country';
+import { isExportNote } from '../catalog/export-kinds';
+import { DEFAULT_EXPORT_UNIT_CODE } from '../catalog/export-values';
+import { formatNextVouchers } from '../catalog/voucher-names';
 
 import { exportEmptyTableWarning } from './export.catalogs';
 import { exportTypeTakesPaymentDate } from './export.dates';
 import { lostLettersWarnings } from './export.free-texts';
-import { isExportNote } from './export.kinds';
 import { associatedTextsWarnings, exportAssociatedVoucherWarnings } from './export.notes';
 import type { checkExportPermits } from './export.permits';
 import { findCountryCuitName, findCurrencyName } from './export.printed-names';
@@ -13,13 +15,7 @@ import type { resolveExportMoney } from './export.resolve.currency';
 import type { ExportRequest } from './export.resolve.local';
 import type { resolveExportActivityCode, resolveExportCatalogs } from './export.resolve.tables';
 import { unreadExportTableWarnings } from './export.tables';
-import {
-  DEFAULT_EXPORT_UNIT_CODE,
-  type ExportCountry,
-  type ExportDisplayInfo,
-  type ExportVoucherInput,
-  type ExportVoucherPayload,
-} from './export.types';
+import type { ExportDisplayInfo, ExportVoucherInput, ExportVoucherPayload } from './export.types';
 
 /** Lo que dejo cada paso de la resolucion. */
 interface ExportResolution {

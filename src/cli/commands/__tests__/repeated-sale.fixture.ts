@@ -1,8 +1,8 @@
 import { beforeEach, expect, vi } from 'vitest';
 
-import { VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
 import type { VoucherRequest } from '../../../modules/billing/voucher-request';
-import { EXPORT_VOUCHER_KINDS, isExportNote } from '../../../modules/export/export.kinds';
+import { EXPORT_VOUCHER_KINDS, isExportNote } from '../../../modules/catalog/export-kinds';
+import { VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
 import type { ExportVoucherPayload } from '../../../modules/export/export.types';
 import { exportRow, type Row, wsfeRow } from '../../../modules/pending/__tests__/voucher-match.fixtures';
 import type { StoredPending } from '../../../modules/pending/pending-store';

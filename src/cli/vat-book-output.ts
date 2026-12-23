@@ -1,6 +1,6 @@
 import { formatCuit } from '../lib/identity/format-cuit';
 import { formatBytes } from '../lib/numbers/format-bytes';
-import { formatMoneyLabel } from '../modules/billing/billing.labels';
+import { formatMoneyLabel } from '../modules/catalog/labels';
 import { formatEnvironmentLabel } from '../modules/config/config.schemas';
 import {
   formatPeriod,

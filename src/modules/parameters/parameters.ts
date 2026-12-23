@@ -1,6 +1,6 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
-import { toArcaCurrencyCode } from '../billing/currency-codes';
+import { toArcaCurrencyCode } from '../catalog/currency-codes';
 
 /** Tablas de referencia de ARCA (wsfe) que se pueden consultar con `arcli parametros <tabla>`. */
 export const PARAMETER_TABLES = {

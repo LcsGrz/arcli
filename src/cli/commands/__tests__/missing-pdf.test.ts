@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
-import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
 import {
   EXPORT_CREDIT_NOTE_KIND,
   EXPORT_DEBIT_NOTE_KIND,
   EXPORT_VOUCHER_KIND,
   EXPORT_VOUCHER_KINDS,
-} from '../../../modules/export/export.kinds';
+} from '../../../modules/catalog/export-kinds';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
+import { getVoucherKindByShortcut } from '../../../modules/catalog/voucher-kind-map';
 import { stripAnsi } from '../../../ui';
 import { outputState } from '../../closed-output';
 import { reportOutputFailure } from '../../error-output';

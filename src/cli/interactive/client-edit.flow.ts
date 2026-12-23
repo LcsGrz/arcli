@@ -1,9 +1,9 @@
 import { Separator } from '@inquirer/core';
 
 import { formatCuit } from '../../lib/identity/format-cuit';
-import { ivaConditionCode, ivaConditionFromCode } from '../../modules/billing/arca-codes';
-import { formatIvaConditionLabel } from '../../modules/billing/billing.labels';
-import type { BillingIvaCondition } from '../../modules/billing/billing.schemas';
+import { ivaConditionCode, ivaConditionFromCode } from '../../modules/catalog/arca-codes';
+import { formatIvaConditionLabel } from '../../modules/catalog/labels';
+import type { BillingIvaCondition } from '../../modules/catalog/voucher-values';
 import { editClient } from '../../modules/clients/client-actions';
 import {
   billingHabitualOf,

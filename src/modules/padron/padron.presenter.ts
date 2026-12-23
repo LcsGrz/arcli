@@ -3,7 +3,7 @@ import { formatCuit } from '../../lib/identity/format-cuit';
 import { DEPRECATED_CUIT_NUMBER } from '../../lib/json/deprecations';
 import { sheetPanel } from '../../ui/components';
 import { renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol } from '../../ui/primitives';
-import { ivaConditionCode, ivaConditionLabel } from '../billing/arca-codes';
+import { ivaConditionCode, ivaConditionLabel } from '../catalog/arca-codes';
 
 import type { Taxpayer } from './padron';
 

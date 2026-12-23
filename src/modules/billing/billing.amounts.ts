@@ -3,16 +3,15 @@ import Big from 'big.js';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { formatArgentinePercentage } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
+import { ivaRateFactor, ivaRateFromId, ivaRateId } from '../catalog/arca-codes';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { discriminatesIva } from '../catalog/voucher-kind-map';
+import { formatVoucherSubject } from '../catalog/voucher-names';
+import { type BillingIvaRate, DEFAULT_IVA_RATE } from '../catalog/voucher-values';
 
-import { ivaRateFactor, ivaRateFromId, ivaRateId } from './arca-codes';
 import { EXEMPT_UNTAXED_WITHIN_TOTAL_RULE, IVA_RATE_AMOUNTS_MATCH_TOTAL_RULE } from './billing.rules';
-import type { BillingCommandInput, BillingIvaRate } from './billing.schemas';
-import type { VoucherKindDefinition } from './billing.types';
-import { discriminatesIva } from './voucher-kind-map';
-import { formatVoucherSubject } from './voucher-names';
+import type { BillingCommandInput } from './billing.schemas';
 import type { VoucherRequestIva } from './voucher-request';
-
-export const DEFAULT_IVA_RATE: BillingIvaRate = '21';
 
 export interface TaxAmounts {
   readonly exemptAmount: number;

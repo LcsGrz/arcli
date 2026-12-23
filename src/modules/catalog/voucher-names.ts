@@ -1,6 +1,6 @@
 import { lowerFirst } from '../../lib/text/title-case';
 
-import type { VoucherKindDefinition } from './billing.types';
+import type { VoucherKindDefinition } from './voucher-kind.types';
 import { isReceipt } from './voucher-kind-map';
 
 /** Tambien la factura E, que no es un VoucherKindDefinition. */

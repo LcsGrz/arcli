@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { parseBillingCommandPlan, registerBillingOptions } from '../../../cli/commands/billing.command.parser';
 import { registerGlobalOptions } from '../../../cli/global-options';
 import { type BillingCommandInput, billingCommandSchema } from '../../billing/billing.schemas';
-import type { VoucherShortcut } from '../../billing/billing.types';
+import type { VoucherShortcut } from '../../catalog/voucher-kind.types';
 import { buildEquivalentCommand } from '../equivalent-command';
 
 /** Separa el comando como lo haria una shell POSIX: `'...'` es literal y `\\` escapa el caracter que sigue. */

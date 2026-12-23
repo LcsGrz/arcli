@@ -9,7 +9,7 @@ Cómo se decide en ARCLI, para personas y agentes. Son criterios para aplicar co
 Buscar es concreto:
 
 - **Por nombre y por concepto**, no solo por el nombre que pensás usar: `currency`, `receiver`, `optional`, `exchange`. Con grep o con el grafo de código.
-- **En los catálogos**: `VOUCHER_KIND_MAP`, las tablas de ARCA, los códigos de error, las constantes de `arca-codes.ts`.
+- **En los catálogos** (`src/modules/catalog`): `VOUCHER_KIND_MAP`, las tablas de ARCA, las constantes de `arca-codes.ts`; y los códigos de error.
 - **En las otras familias**: lo que estás por hacer para A, B o C casi siempre existe, o falta, en FCE, E, recibos, notas y "Repetir". Lo mismo entre superficies: comando, asistente, `--cargar`, `--json`, vista previa, comando equivalente, PDF y ayuda.
 
 Si trabajás con un agente, su informe dice qué buscó y qué encontró.

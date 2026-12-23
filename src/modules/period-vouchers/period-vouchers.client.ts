@@ -1,12 +1,12 @@
 import { AppError } from '../../lib/errors/app-error';
 import { parseCuit } from '../../lib/identity/cuit';
 import { parseDni } from '../../lib/identity/dni';
+import { isExportVoucherType } from '../catalog/voucher-types';
 import { findSameForeignClient, type ForeignReceiver, taxIdKey } from '../clients/client-country';
 import { parseClientRef } from '../clients/client-rules';
 import type { StoredClient } from '../clients/client-store';
 import { isForeignClient } from '../clients/saved-client';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
-import { isExportVoucherType } from '../vouchers/voucher-types';
 
 /** De quién son los comprobantes: un cliente guardado, o solo un documento si no está en la agenda. */
 export interface ClientFilter {

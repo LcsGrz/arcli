@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
-import { formatNoVouchersEmitted } from '../../../modules/billing/voucher-names';
-import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
+import { EXPORT_VOUCHER_KIND } from '../../../modules/catalog/export-kinds';
+import { getVoucherKindByShortcut } from '../../../modules/catalog/voucher-kind-map';
+import { formatNoVouchersEmitted } from '../../../modules/catalog/voucher-names';
 import { createSalesPointsCache } from '../../../modules/interactive/sales-points';
 import { BACK } from '../../../modules/interactive/wizard';
 import type { SalesPoint } from '../../../modules/parameters/parameters';

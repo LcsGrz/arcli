@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
-import { EXPORT_CREDIT_NOTE_KIND } from '../../export/export.kinds';
+import { EXPORT_CREDIT_NOTE_KIND } from '../../catalog/export-kinds';
+import { VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
 import type { ExportIssuedVoucher } from '../../export/export.types';
 import type { IssuedVoucher } from '../../vouchers/voucher-history';
 import { advancedInputFields } from '../billing-optionals';

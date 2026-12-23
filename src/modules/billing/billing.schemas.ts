@@ -1,7 +1,5 @@
 import { z } from 'zod';
 
-import { describeInvalidCbu, parseCbu } from '../../lib/identity/cbu';
-import { describeInvalidCbuAlias, parseCbuAlias } from '../../lib/identity/cbu-alias';
 import { CUIT_LENGTH_REASON, parseCuit } from '../../lib/identity/cuit';
 import { DNI_LENGTH_REASON } from '../../lib/identity/dni';
 import {
@@ -12,79 +10,18 @@ import {
 } from '../../lib/numbers/argentine-amount';
 import { isPositiveInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { currencyCodeLengthReason } from '../../lib/text/currency-code';
+import { DEFAULT_CURRENCY_CODE } from '../catalog/currency-defaults';
+import { saleConditionSchema } from '../catalog/sale-condition';
+import {
+  billingConceptSchema,
+  billingDocumentTypeSchema,
+  billingIvaConditionSchema,
+  billingIvaRateSchema,
+  cbuAliasSchema,
+  cbuSchema,
+} from '../catalog/voucher-values';
 
-import { DEFAULT_CURRENCY_CODE } from './billing.constants';
 import { PDF_DESCRIPTION_MAX } from './pdf-description';
-import { saleConditionSchema } from './sale-condition';
-
-const BILLING_CONCEPT_ALIASES = {
-  p: 'productos',
-  producto: 'productos',
-  productos: 'productos',
-  ps: 'productos-servicios',
-  'productos-y-servicios': 'productos-servicios',
-  'productos-servicios': 'productos-servicios',
-  s: 'servicios',
-  servicio: 'servicios',
-  servicios: 'servicios',
-} as const;
-
-export const billingConceptValueSchema = z.enum(['productos', 'productos-servicios', 'servicios']);
-const billingConceptSchema = z.preprocess((value) => {
-  if (typeof value !== 'string') {
-    return value;
-  }
-
-  const normalizedValue = value.trim().toLowerCase();
-
-  return BILLING_CONCEPT_ALIASES[normalizedValue as keyof typeof BILLING_CONCEPT_ALIASES] ?? value;
-}, billingConceptValueSchema);
-/** @internal Exportado para los tests. */
-export const billingDocumentTypeSchema = z.enum(['consumidor-final', 'cuil', 'cuit', 'dni']);
-export const billingIvaConditionSchema = z.enum([
-  'cliente-del-exterior',
-  'consumidor-final',
-  'iva-liberado',
-  'iva-no-alcanzado',
-  'monotributista-social',
-  'monotributo-trabajador-independiente-promovido',
-  'proveedor-del-exterior',
-  'responsable-inscripto',
-  'responsable-monotributo',
-  'sujeto-exento',
-  'sujeto-no-categorizado',
-]);
-
-const IVA_RATE_VALUES = ['0', '2.5', '5', '10.5', '21', '27'] as const;
-
-/** Nombres con que ARCA llama a las alicuotas mas usadas; se aceptan igual que el numero. */
-export const IVA_RATE_ALIASES: Readonly<Record<string, (typeof IVA_RATE_VALUES)[number]>> = {
-  cero: '0',
-  general: '21',
-  incrementada: '27',
-  reducida: '10.5',
-};
-
-export const IVA_RATE_HINT = 'general (21), reducida (10.5), incrementada (27), cero (0), 5 o 2.5';
-
-/** Acepta el alias o el numero: "reducida", "10,5", "10.5" o "10.5%". Otro valor queda como se escribio, para el error. */
-function normalizeIvaRateInput(value: unknown): unknown {
-  if (typeof value !== 'number' && typeof value !== 'string') {
-    return value;
-  }
-
-  const normalized = String(value).trim().toLowerCase();
-  const rate = IVA_RATE_ALIASES[normalized] ?? normalized.replace(',', '.').replace(/%$/, '');
-
-  return IVA_RATE_VALUES.find((known) => known === rate) ?? value;
-}
-
-export const billingIvaRateSchema = z.preprocess(
-  normalizeIvaRateInput,
-  z.enum(IVA_RATE_VALUES, {
-    error: (issue) => `La alícuota "${String(issue.input)}" no es válida. Usá ${IVA_RATE_HINT}.`,
-  }),
-);
 
 /**
  * Un valor que no cumple su regla: el mensaje es solo el motivo (el de `src/lib`, el mismo que en los flags y en el
@@ -210,32 +147,6 @@ const billingAssociatedPeriodSchema = z
     hasta: z.string().trim().optional(),
   })
   .optional();
-
-/** CBU de 22 dígitos con sus dos verificadores, el mismo en flags, `--cargar` y la config. */
-export const cbuSchema = z.string().transform((value, context) => {
-  const result = parseCbu(value);
-
-  if (!result.ok) {
-    context.addIssue({ code: 'custom', message: describeInvalidCbu(result.reason) });
-
-    return z.NEVER;
-  }
-
-  return result.value;
-});
-
-/** Alias del CBU de la FCE, el mismo en flags, `--cargar` y la config. */
-export const cbuAliasSchema = z.string().transform((value, context) => {
-  const result = parseCbuAlias(value);
-
-  if (!result.ok) {
-    context.addIssue({ code: 'custom', message: describeInvalidCbuAlias(result.reason) });
-
-    return z.NEVER;
-  }
-
-  return result.value;
-});
 
 /** Cómo se nombra el documento de cada tipo y su motivo, si no es un entero. */
 const DOCUMENT_NUMBER_RULES: Readonly<Record<z.infer<typeof billingDocumentTypeSchema>, readonly [string, string]>> = {
@@ -382,8 +293,4 @@ export const billingCommandSchema = billingCommandFields.superRefine(({ document
   context.addIssue({ ...invalidValueIssue(documentNumber, reason, subject), path: ['documentNumber'] });
 });
 
-export type BillingConcept = z.infer<typeof billingConceptSchema>;
-export type BillingDocumentType = z.infer<typeof billingDocumentTypeSchema>;
-export type BillingIvaCondition = z.infer<typeof billingIvaConditionSchema>;
-export type BillingIvaRate = z.infer<typeof billingIvaRateSchema>;
 export type BillingCommandInput = z.infer<typeof billingCommandSchema>;

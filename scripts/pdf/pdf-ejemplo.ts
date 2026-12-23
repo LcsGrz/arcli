@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { getVoucherKindByShortcut } from '../../src/modules/billing/voucher-kind-map';
+import { getVoucherKindByShortcut } from '../../src/modules/catalog/voucher-kind-map';
 import { exportBillingPdf } from '../../src/services/pdf/pdf-exporter';
 import { pdfRenderer } from '../../src/services/pdf/pdf-renderer';
 

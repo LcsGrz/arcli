@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
+import { getVoucherKindByShortcut } from '../../../modules/catalog/voucher-kind-map';
 import type { LookedUpVoucherPage, SavedFromArca } from '../../../modules/vouchers/voucher-lookup';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { finishPageSaves, pageSaves, showUndeliveredPageSaves } from '../page-saves';

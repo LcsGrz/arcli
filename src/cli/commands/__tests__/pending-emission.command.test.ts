@@ -3,9 +3,9 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
-import { VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
-import { EXPORT_VOUCHER_KINDS, isExportNote } from '../../../modules/export/export.kinds';
+import { EXPORT_VOUCHER_KINDS, isExportNote } from '../../../modules/catalog/export-kinds';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
+import { VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
 import { LocalDataError } from '../../../modules/local-data/local-data-error';
 import { emissionPending } from '../../../modules/pending/__tests__/pending-store.fixtures';
 import type { PendingStore } from '../../../modules/pending/pending-store';

@@ -1,5 +1,18 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { lowerFirst, upperFirst } from '../../lib/text/title-case';
+import { CONSUMER_DOCUMENT_NUMBER, ivaConditionFromCode, ivaConditionLabel } from '../catalog/arca-codes';
+import type { VoucherKindDefinition, VoucherShortcut } from '../catalog/voucher-kind.types';
+import {
+  getVoucherKindByFamilyAndLetter,
+  getVoucherKindByShortcut,
+  isFceInvoice,
+  isNote,
+} from '../catalog/voucher-kind-map';
+import {
+  formatVoucherSubject,
+  formatVoucherWithArticle,
+  formatVoucherWithIndefiniteArticle,
+} from '../catalog/voucher-names';
 import {
   type BillingHabitual,
   billingHabitualFor,
@@ -20,14 +33,10 @@ import {
   writtenClientRef,
 } from '../clients/saved-client';
 
-import { CONSUMER_DOCUMENT_NUMBER, ivaConditionFromCode, ivaConditionLabel } from './arca-codes';
 import type { BillingInputLayers } from './billing.input-groups';
 import { isIvaConditionAllowed, missingIvaReceiverMessage } from './billing.iva-receptor';
 import type { BillingJsonInput } from './billing.json-input';
 import type { BillingCommandInput } from './billing.schemas';
-import type { VoucherKindDefinition, VoucherShortcut } from './billing.types';
-import { getVoucherKindByFamilyAndLetter, getVoucherKindByShortcut, isFceInvoice, isNote } from './voucher-kind-map';
-import { formatVoucherSubject, formatVoucherWithArticle, formatVoucherWithIndefiniteArticle } from './voucher-names';
 
 /**
  * El cliente guardado en la entrada de A, B y C (CLIENTES-1 PR 3, diseño "El flag `--cliente`"): completa documento,

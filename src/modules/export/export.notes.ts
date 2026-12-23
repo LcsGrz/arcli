@@ -8,16 +8,7 @@ import { joinWithAnd } from '../../lib/text/join-with-and';
 import { normalizeSearchText } from '../../lib/text/search';
 import { upperFirst } from '../../lib/text/title-case';
 import { creditNoteOverTotalError, isCreditNoteOverTotal } from '../billing/billing.associated-lookup';
-import { ARCA_LOCAL_CURRENCY_CODE, isSameCurrency } from '../billing/currency-codes';
-import { formatVoucherSubject, formatVoucherWithArticle } from '../billing/voucher-names';
-import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
-import { VoucherQueryError, voucherQueryErrorMessage } from '../vouchers/voucher-history';
-import { formatVoucherNumber } from '../vouchers/voucher-number';
-
-import { describeWrittenRate } from './export.currency';
-import { resolveExportRuleDate } from './export.dates';
-import { CHECK_COPIED_TEXTS_HINT, copiedDoubtfulWarnings } from './export.free-texts';
-import type { ExportGateway } from './export.gateway';
+import { ARCA_LOCAL_CURRENCY_CODE, isSameCurrency } from '../catalog/currency-codes';
 import {
   EXPORT_CREDIT_NOTE_KIND,
   EXPORT_DEBIT_NOTE_KIND,
@@ -26,18 +17,26 @@ import {
   type ExportVoucherKind,
   getExportVoucherKindByArcaType,
   getExportVoucherKindByShortcut,
-} from './export.kinds';
+} from '../catalog/export-kinds';
+import { EXPORT_TEXT_LIMITS } from '../catalog/export-texts';
+import { DEFAULT_EXPORT_TYPE, SERVICES_EXPORT_TYPE } from '../catalog/export-values';
+import { formatVoucherSubject, formatVoucherWithArticle } from '../catalog/voucher-names';
+import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
+import { VoucherQueryError, voucherQueryErrorMessage } from '../vouchers/voucher-history';
+import { formatVoucherNumber } from '../vouchers/voucher-number';
+
+import { describeWrittenRate } from './export.currency';
+import { resolveExportRuleDate } from './export.dates';
+import { CHECK_COPIED_TEXTS_HINT, copiedDoubtfulWarnings } from './export.free-texts';
+import type { ExportGateway } from './export.gateway';
 import { assertExportPointOfSaleRange, EXPORT_ASSOCIATED_POINT_OF_SALE_LABEL } from './export.numbering';
 import type { ExportRule, ExportRuleContext } from './export.rule-types';
 import { isSameExportClient, isSameExportCountry, isSameExportIncoterm } from './export.same';
-import { EXPORT_TEXT_LIMITS } from './export.text-fields';
-import {
-  DEFAULT_EXPORT_TYPE,
-  type ExportAssociatedVoucherInput,
-  type ExportIssuedVoucher,
-  type ExportVoucherInput,
-  type ExportVoucherQuery,
-  SERVICES_EXPORT_TYPE,
+import type {
+  ExportAssociatedVoucherInput,
+  ExportIssuedVoucher,
+  ExportVoucherInput,
+  ExportVoucherQuery,
 } from './export.types';
 
 const ASSOCIATED_SHORTCUTS = EXPORT_VOUCHER_KINDS.map((kind) => `\`${kind.shortcut}\``)

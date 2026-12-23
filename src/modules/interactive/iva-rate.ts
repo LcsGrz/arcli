@@ -1,10 +1,11 @@
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { ivaRateId } from '../billing/arca-codes';
-import { DEFAULT_IVA_RATE, resolveIvaRateLabel } from '../billing/billing.amounts';
+import { resolveIvaRateLabel } from '../billing/billing.amounts';
 import { billingVoucherDefaults } from '../billing/billing.defaults';
-import { formatMoneyLabel } from '../billing/billing.labels';
 import { sumIvaRateAmounts, taxedTotalOf } from '../billing/billing.rules';
-import type { BillingCommandInput, BillingIvaRate } from '../billing/billing.schemas';
+import type { BillingCommandInput } from '../billing/billing.schemas';
+import { ivaRateId } from '../catalog/arca-codes';
+import { formatMoneyLabel } from '../catalog/labels';
+import { type BillingIvaRate, DEFAULT_IVA_RATE } from '../catalog/voucher-values';
 import type { ArcliConfig } from '../config/config.schemas';
 
 import { AMOUNT_CURRENCY_FIELD } from './steps/amount';

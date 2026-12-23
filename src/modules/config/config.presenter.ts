@@ -14,12 +14,12 @@ import {
   toneText,
   uiSymbol,
 } from '../../ui/primitives';
-import { conceptCode, conceptLabel, ivaConditionCode, ivaConditionLabel } from '../billing/arca-codes';
-import { DEFAULT_IVA_RATE } from '../billing/billing.amounts';
-import { DEFAULT_EXCHANGE_RATE } from '../billing/billing.constants';
-import { formatMoneyLabel } from '../billing/billing.labels';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
-import { SALE_CONDITION_LABELS, type SaleConditionKey } from '../billing/sale-condition';
+import { conceptCode, conceptLabel, ivaConditionCode, ivaConditionLabel } from '../catalog/arca-codes';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import { DEFAULT_EXCHANGE_RATE } from '../catalog/currency-defaults';
+import { formatMoneyLabel } from '../catalog/labels';
+import { SALE_CONDITION_LABELS, type SaleConditionKey } from '../catalog/sale-condition';
+import { DEFAULT_IVA_RATE } from '../catalog/voucher-values';
 import { RECENT_VOUCHERS_LIMIT } from '../vouchers/voucher-history';
 
 import {

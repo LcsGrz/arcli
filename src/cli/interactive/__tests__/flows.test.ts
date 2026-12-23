@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { checkAssociatedInArca } from '../../../modules/billing/billing.associated-lookup';
 import { BillingService } from '../../../modules/billing/billing.service';
-import { getVoucherKindByShortcut, VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
+import { getVoucherKindByShortcut, VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
 import { initialAdvancedOptions } from '../../../modules/interactive/billing-optionals';
 import { buildEquivalentCommand } from '../../../modules/interactive/equivalent-command';
 import { buildInvoiceInput, type InvoiceState } from '../../../modules/interactive/invoice-input';

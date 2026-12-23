@@ -1,7 +1,7 @@
-import { formatMoneyLabel } from '../billing/billing.labels';
 import type { BillingCommandInput } from '../billing/billing.schemas';
-import type { VoucherKindDefinition } from '../billing/billing.types';
-import { isFceInvoice } from '../billing/voucher-kind-map';
+import { formatMoneyLabel } from '../catalog/labels';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { isFceInvoice } from '../catalog/voucher-kind-map';
 
 /** Respuesta de wsfecred consultarMontoObligadoRecepcion. */
 export interface FceObligation {

@@ -1,6 +1,6 @@
 import type { BillingCommandInput } from '../billing/billing.schemas';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
-import { resolveSaleCondition } from '../billing/sale-condition';
+import { resolveSaleCondition } from '../catalog/sale-condition';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { ExportExecutionResult } from '../export/export.types';
 

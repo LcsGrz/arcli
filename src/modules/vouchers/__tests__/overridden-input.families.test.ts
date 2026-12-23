@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { discardOverridden } from '../../billing/billing.input-overrides';
+import { EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
 import { discardExportOverridden } from '../../export/export.input-overrides';
-import { EXPORT_VOUCHER_KIND } from '../../export/export.kinds';
 
 /** Lo que un flag descarta del archivo: el mismo mecanismo en las dos familias; qué descarta cada flag es de cada una. */
 

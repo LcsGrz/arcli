@@ -5,15 +5,15 @@ import { billingDefaultsFromConfig } from '../../../modules/billing/billing.defa
 import { prepareBillingInput } from '../../../modules/billing/billing.prepare';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import { BillingService } from '../../../modules/billing/billing.service';
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
 import type { BillingGateway } from '../../../modules/billing/billing.types.internal';
-import { arcliConfigSchema } from '../../../modules/config/config.schemas';
-import type { ExportGateway } from '../../../modules/export/export.gateway';
 import {
   EXPORT_CREDIT_NOTE_KIND,
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
-} from '../../../modules/export/export.kinds';
+} from '../../../modules/catalog/export-kinds';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
+import { arcliConfigSchema } from '../../../modules/config/config.schemas';
+import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { ExportService } from '../../../modules/export/export.service';
 import type { ExportVoucherInput } from '../../../modules/export/export.types';
 import { initialAdvancedOptions } from '../../../modules/interactive/billing-optionals';

@@ -1,4 +1,5 @@
 import { InputValidationError } from '../../lib/errors/app-error';
+import { documentTypeCode, ivaConditionCode } from '../catalog/arca-codes';
 import { clientText } from '../clients/client-rules';
 import type { ClientData, StoredClient } from '../clients/client-store';
 import {
@@ -13,7 +14,6 @@ import {
 } from '../clients/client-to-save';
 import { writtenClientRef } from '../clients/saved-client';
 
-import { documentTypeCode, ivaConditionCode } from './arca-codes';
 import type { BatchItemError } from './billing.batch';
 import { toBatchItemError } from './billing.batch';
 import type { BillingInputLayers } from './billing.input-groups';

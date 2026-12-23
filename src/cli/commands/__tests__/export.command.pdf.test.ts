@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { EXPORT_VOUCHER_KIND } from '../../../modules/catalog/export-kinds';
 import type { ArcliConfig } from '../../../modules/config/config.schemas';
-import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
 import type { ExportExecutionResult, ExportVoucherInput } from '../../../modules/export/export.types';
 import { exportExportacionPdf } from '../../../services/pdf/pdf-exporter';
 import type { PdfStepDependencies } from '../billing.command.pdf';

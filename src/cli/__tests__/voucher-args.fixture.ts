@@ -1,5 +1,5 @@
-import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
-import { isFceInvoice, isNote, VOUCHER_KIND_MAP } from '../../modules/billing/voucher-kind-map';
+import type { VoucherKindDefinition } from '../../modules/catalog/voucher-kind.types';
+import { isFceInvoice, isNote, VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
 
 /** Los flags de un comprobante válido de cada tipo, a partir del mapa: uno nuevo entra solo o hace fallar el test. */
 export function argsForKind(kind: VoucherKindDefinition, clientCuit: number): string[] {

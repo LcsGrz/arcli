@@ -8,6 +8,8 @@ import { describeInvalidInput } from '../../lib/errors/input-issue';
 import { amountReason, EXCHANGE_RATE_DECIMALS, tooManyDecimalsReason } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
 import { foreignExchangeRateReason } from '../billing/billing.currency';
+import { type ExportVoucherKind, isExportNote } from '../catalog/export-kinds';
+import type { ExportType } from '../catalog/export-values';
 import type { ArcliConfig } from '../config/config.schemas';
 
 import { resolveExportType } from './export.catalogs';
@@ -15,13 +17,12 @@ import { isForeignExportCurrency, writtenRateHint } from './export.currency';
 import { resolveExportVoucherDate } from './export.dates';
 import { assertExportIncoterm } from './export.incoterm';
 import { assertExportItemsTotal, assertExportItemTexts, assertExportItemValuesBeforeTables } from './export.items';
-import { type ExportVoucherKind, isExportNote } from './export.kinds';
 import { applyExportAssociatedDefaults, assertExportNoteFields } from './export.notes';
 import { resolveExportPointOfSale } from './export.numbering';
 import type { ResolvedAssociatedVoucher } from './export.resolve.associated';
 import { EXPORT_DATE_RULES } from './export.rules';
 import { assertExportTextLengths } from './export.text-fields';
-import type { ExportType, ExportVoucherInput } from './export.types';
+import type { ExportVoucherInput } from './export.types';
 
 /**
  * Lo que hay que validar antes de tocar la red: un flag que falta no tiene por que autenticar en WSAA. En las notas,

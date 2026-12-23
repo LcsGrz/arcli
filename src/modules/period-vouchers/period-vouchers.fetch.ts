@@ -1,6 +1,7 @@
 import { isoDateToArcaDate } from '../../lib/dates/arca-date';
 import { AppError } from '../../lib/errors/app-error';
 import { isUnreachableError } from '../../lib/errors/connection-error';
+import { isExportVoucherType } from '../catalog/voucher-types';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { ListedVoucher } from '../vouchers/voucher-history';
 import {
@@ -15,7 +16,6 @@ import { failureOf, isLasting } from '../vouchers/voucher-record-saving';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 import { bySeries, type VoucherDateRange, type VoucherSeries } from '../vouchers/voucher-series';
 import { exportReach } from '../vouchers/voucher-series.export-chain';
-import { isExportVoucherType } from '../vouchers/voucher-types';
 
 import type { MissingVouchers } from './period-vouchers.missing';
 

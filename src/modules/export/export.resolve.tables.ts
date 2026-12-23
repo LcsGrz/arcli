@@ -1,4 +1,5 @@
 import { createTaskQueue } from '../../lib/concurrency/task-queue';
+import type { ExportCountry } from '../catalog/export-country';
 
 import { resolveExportActivity, resolveExportLanguage } from './export.catalogs';
 import { assertExportClientIdentification, resolveExportClientCountryCuit } from './export.country-cuit';
@@ -9,7 +10,6 @@ import type { ExportRequest } from './export.resolve.local';
 import { type ExportTableReader, isTolerableTableError } from './export.tables';
 import type {
   ExportActivity,
-  ExportCountry,
   ExportCountryCuit,
   ExportCurrency,
   ExportIncoterm,

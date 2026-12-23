@@ -1,5 +1,5 @@
 import { AppError } from '../../lib/errors/app-error';
-import { documentTypeFromCode } from '../billing/arca-codes';
+import { documentTypeFromCode } from '../catalog/arca-codes';
 import type { ArcliEnvironment } from '../config/config.schemas';
 
 import type { ClientData, StoredClient } from './client-store';

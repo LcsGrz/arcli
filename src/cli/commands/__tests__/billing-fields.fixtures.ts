@@ -1,4 +1,4 @@
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 
 import { type FieldCase, forms } from './input-precedence.fixtures';
 

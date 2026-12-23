@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { InputValidationError } from '../../../lib/errors/app-error';
 import { assertRules, findRuleFailure, type RuleFailure } from '../../../lib/rules/rules';
+import type { VoucherKindDefinition, VoucherShortcut } from '../../catalog/voucher-kind.types';
+import { getVoucherKindByShortcut } from '../../catalog/voucher-kind-map';
 import {
   ASSOCIATED_NOT_AFTER_NOTE_RULE,
   ASSOCIATED_PERIOD_MINIMUM_RULE,
@@ -20,8 +22,6 @@ import {
   SERVICE_DATE_ORDER_RULE,
 } from '../billing.rules';
 import type { BillingCommandInput } from '../billing.schemas';
-import type { VoucherKindDefinition, VoucherShortcut } from '../billing.types';
-import { getVoucherKindByShortcut } from '../voucher-kind-map';
 
 const TODAY = '20261118';
 const kind = (shortcut: VoucherShortcut): VoucherKindDefinition =>

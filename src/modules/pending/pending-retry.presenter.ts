@@ -5,11 +5,12 @@ import { joinWithAnd } from '../../lib/text/join-with-and';
 import { lowerFirst, upperFirst } from '../../lib/text/title-case';
 import { attentionPanel, batchOutcomeMark, noticePanel, sheetPanel } from '../../ui/components';
 import { bold, codeSpans, panelContentWidth, uiSymbol, wrapPlainText } from '../../ui/primitives';
-import { formatArcaMessages, formatMoneyLabel } from '../billing/billing.labels';
 import { serializeBillingResult } from '../billing/billing.serialize';
-import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
+import { getExportVoucherKindByArcaType } from '../catalog/export-kinds';
+import { formatArcaMessages, formatMoneyLabel } from '../catalog/labels';
+import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
+import { isCreditNoteType } from '../catalog/voucher-types';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
-import { getExportVoucherKindByArcaType } from '../export/export.kinds';
 import { serializeExportResult } from '../export/export.serialize';
 import {
   describeLocalSave,
@@ -19,7 +20,6 @@ import {
   reasonText,
 } from '../local-data/local-save.presenter';
 import { fromCents } from '../vouchers/voucher-record.values';
-import { isCreditNoteType } from '../vouchers/voucher-types';
 
 import type { RequestedPending } from './pending-discard';
 import type {

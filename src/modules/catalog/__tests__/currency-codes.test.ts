@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatCurrencyLabel } from '../billing.labels';
 import { ARCA_CURRENCIES, ISO_CURRENCY_ALIASES, toArcaCurrencyCode, toIsoCurrencyCode } from '../currency-codes';
+import { formatCurrencyLabel } from '../labels';
 
 describe('toArcaCurrencyCode', () => {
   it.each([

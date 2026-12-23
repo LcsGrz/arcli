@@ -1,8 +1,14 @@
 import { formatArgentineDate } from '../lib/dates/argentine-date-time';
 import { formatCuit } from '../lib/identity/format-cuit';
 import { formatArgentineNumber } from '../lib/numbers/argentine-amount';
-import { formatCurrencyLabel, formatMoneyLabel } from '../modules/billing/billing.labels';
-import { formatVoucherPlural } from '../modules/billing/voucher-names';
+import { formatCurrencyLabel, formatMoneyLabel } from '../modules/catalog/labels';
+import { formatVoucherPlural } from '../modules/catalog/voucher-names';
+import {
+  isCreditNoteType,
+  isExportVoucherType,
+  namedVoucherKind,
+  voucherRangeLabel,
+} from '../modules/catalog/voucher-types';
 import { formatEnvironmentLabel } from '../modules/config/config.schemas';
 import { type PeriodVouchers, signedCents } from '../modules/period-vouchers/period-vouchers';
 import type { ClientFilter } from '../modules/period-vouchers/period-vouchers.client';
@@ -15,12 +21,6 @@ import { formatVoucherNumber } from '../modules/vouchers/voucher-number';
 import { fromCents } from '../modules/vouchers/voucher-record.values';
 import type { StoredVoucherRecord } from '../modules/vouchers/voucher-record-store';
 import type { VoucherDateRange } from '../modules/vouchers/voucher-series';
-import {
-  isCreditNoteType,
-  isExportVoucherType,
-  namedVoucherKind,
-  voucherRangeLabel,
-} from '../modules/vouchers/voucher-types';
 import {
   attentionNoticesPanel,
   type KeyValueRow,

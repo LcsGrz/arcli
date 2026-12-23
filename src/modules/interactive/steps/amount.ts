@@ -1,6 +1,6 @@
-import { DEFAULT_CURRENCY_CODE } from '../../billing/billing.constants';
 import { isForeignCurrency } from '../../billing/billing.currency';
-import { toIsoCurrencyCode } from '../../billing/currency-codes';
+import { toIsoCurrencyCode } from '../../catalog/currency-codes';
+import { DEFAULT_CURRENCY_CODE } from '../../catalog/currency-defaults';
 import type { WizardFinalize } from '../wizard';
 
 /** La moneda como se compara y se nombra: el ISO (`USD`, aunque venga `DOL`), o `ARS` en pesos o sin moneda. */

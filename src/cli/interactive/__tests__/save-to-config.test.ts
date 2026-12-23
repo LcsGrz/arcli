@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
+import { VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
 import type { ArcliConfig } from '../../../modules/config/config.schemas';
 import type { ConfigService } from '../../../modules/config/config.service';
 import type { InvoiceState } from '../../../modules/interactive/invoice-input';

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { getVoucherKindByShortcut } from '../../catalog/voucher-kind-map';
 import { resolveBillingDateRange } from '../billing.date-range';
 import type { BillingCommandInput } from '../billing.schemas';
-import { getVoucherKindByShortcut } from '../voucher-kind-map';
 
 const invoiceC = getVoucherKindByShortcut('fc')!;
 const fceInvoiceC = getVoucherKindByShortcut('fcec')!;

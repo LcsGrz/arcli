@@ -5,6 +5,7 @@ import { onceUntilFailure } from '../../lib/concurrency/once';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
 import { upperFirst } from '../../lib/text/title-case';
+import { EXPORT_LANGUAGE_HINT } from '../../modules/catalog/export-values';
 import {
   addClient,
   type ClientWriteOptions,
@@ -39,7 +40,6 @@ import {
 import { resolveEnvironment } from '../../modules/config/arca-profile';
 import { listBankAccounts } from '../../modules/config/bank-accounts';
 import { type ArcliConfig, type ArcliEnvironment, isPadronLookupEnabled } from '../../modules/config/config.schemas';
-import { EXPORT_LANGUAGE_HINT } from '../../modules/export/export.types';
 import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
 import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';

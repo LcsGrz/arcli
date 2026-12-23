@@ -1,5 +1,6 @@
 import { addDaysToArcaDate, formatDateAsArcaDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
 import { LONGEST_BILLING_DAYS_BEFORE } from '../billing/billing.rules';
+import { isExportVoucherType } from '../catalog/voucher-types';
 import { EXPORT_DATE_WINDOW_DAYS } from '../export/export.dates';
 
 import { fetchRangeCommand, voucherShortcut } from './voucher-fetch-command';
@@ -22,7 +23,6 @@ import {
   walkBack,
   walkForward,
 } from './voucher-series.export-chain';
-import { isExportVoucherType } from './voucher-types';
 
 /*
  * La numeración de cada tipo y punto de venta en un período, desde lo guardado en esta computadora: qué números faltan y

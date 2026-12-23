@@ -2,11 +2,11 @@ import { vi } from 'vitest';
 
 import { exportAnswer } from '../../../testing/arca-answers';
 import { fakeExportGateway } from '../../../testing/arca-gateways';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
 import { arcliConfigSchema } from '../../config/config.schemas';
 import type { VoucherRecordStore } from '../../vouchers/voucher-record-store';
 import { emitExport, type EmitExportOptions, previewExport } from '../export.emission';
 import type { ExportGateway, ExportPreviewGateway } from '../export.gateway';
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../export.kinds';
 import type { ExportIssuedVoucher, ExportVoucherInput } from '../export.types';
 
 /** Lo común de los tests de `emitExport`: una Factura E y sus notas, con un ARCA falso. */

@@ -1,6 +1,7 @@
+import type { ExportCountry } from '../catalog/export-country';
 import type { ExportRuleContext } from '../export/export.rule-types';
 import { EXPORT_RULES } from '../export/export.rules';
-import type { ExportCountry, ExportIssuedVoucher, ExportItemInput, ExportVoucherInput } from '../export/export.types';
+import type { ExportIssuedVoucher, ExportItemInput, ExportVoucherInput } from '../export/export.types';
 
 import type { ExportInvoiceCopy } from './export-copy';
 import type { ExportInputEnv, ExportRuleEnv } from './export-input';

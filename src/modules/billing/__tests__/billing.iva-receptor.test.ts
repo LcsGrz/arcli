@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { InputValidationError } from '../../../lib/errors/app-error';
+import type { VoucherLetter } from '../../catalog/voucher-kind.types';
+import { VOUCHER_KIND_MAP, VOUCHER_SHORTCUTS } from '../../catalog/voucher-kind-map';
+import { type BillingIvaCondition, billingIvaConditionSchema } from '../../catalog/voucher-values';
 import {
   isIvaConditionAllowed,
   listAllowedIvaConditions,
   validateIvaConditionForVoucher,
 } from '../billing.iva-receptor';
-import { type BillingIvaCondition, billingIvaConditionSchema } from '../billing.schemas';
-import type { VoucherLetter } from '../billing.types';
-import { VOUCHER_KIND_MAP, VOUCHER_SHORTCUTS } from '../voucher-kind-map';
 
 /**
  * Tabla de FEParamGetCondicionIvaReceptor (error 10243), escrita a mano para que un cambio en el código no se valide

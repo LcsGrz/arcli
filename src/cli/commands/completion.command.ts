@@ -2,9 +2,15 @@ import type { Command } from 'commander';
 
 import { InputValidationError } from '../../lib/errors/app-error';
 import { listAssociableFamilies } from '../../modules/billing/billing.associated-vouchers';
-import { billingIvaConditionSchema, IVA_RATE_ALIASES } from '../../modules/billing/billing.schemas';
-import type { VoucherFamily, VoucherKindDefinition, VoucherLetter } from '../../modules/billing/billing.types';
-import { ISO_CURRENCY_ALIASES } from '../../modules/billing/currency-codes';
+import { ISO_CURRENCY_ALIASES } from '../../modules/catalog/currency-codes';
+import {
+  EXPORT_VOUCHER_KINDS,
+  type ExportVoucherKind,
+  getExportVoucherKindByFamily,
+  getExportVoucherKindByShortcut,
+  isExportNote,
+} from '../../modules/catalog/export-kinds';
+import type { VoucherFamily, VoucherKindDefinition, VoucherLetter } from '../../modules/catalog/voucher-kind.types';
 import {
   getVoucherFamilyLetters,
   getVoucherKindByFamilyAndLetter,
@@ -14,7 +20,8 @@ import {
   VOUCHER_KIND_MAP,
   VOUCHER_LETTERS,
   VOUCHER_SHORTCUTS,
-} from '../../modules/billing/voucher-kind-map';
+} from '../../modules/catalog/voucher-kind-map';
+import { billingIvaConditionSchema, IVA_RATE_ALIASES } from '../../modules/catalog/voucher-values';
 import { completeWords, type CompletionCommand, type CompletionValues } from '../../modules/completion/completion';
 import {
   formatCompletionResultAsText,
@@ -36,13 +43,6 @@ import {
   type CompletionShell,
 } from '../../modules/completion/shell-scripts';
 import { BOOLEAN_CONFIG_KEYS, configPublicKeySchema } from '../../modules/config/config-key-table';
-import {
-  EXPORT_VOUCHER_KINDS,
-  type ExportVoucherKind,
-  getExportVoucherKindByFamily,
-  getExportVoucherKindByShortcut,
-  isExportNote,
-} from '../../modules/export/export.kinds';
 import { CONFIG_FIELDS } from '../../modules/interactive/config-fields';
 import { PARAMETER_TABLE_NAMES } from '../../modules/parameters/parameters';
 import { PERIOD_WORDS } from '../../modules/period-vouchers/period-vouchers.range';

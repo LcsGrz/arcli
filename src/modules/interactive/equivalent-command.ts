@@ -1,11 +1,11 @@
 import { isSameCbu } from '../../lib/identity/cbu';
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
-import { DEFAULT_CURRENCY_CODE } from '../billing/billing.constants';
 import { isForeignCurrency } from '../billing/billing.currency';
 import type { BillingCommandInput } from '../billing/billing.schemas';
 import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
-import { getVoucherKindByShortcut } from '../billing/voucher-kind-map';
+import { DEFAULT_CURRENCY_CODE } from '../catalog/currency-defaults';
+import { getVoucherKindByShortcut } from '../catalog/voucher-kind-map';
 import { resolveBankAccountChoice } from '../config/bank-account-choice';
 import type { BankAccount } from '../config/bank-accounts';
 import { isForeignAssociated } from '../vouchers/associated-voucher.merge';

@@ -8,7 +8,7 @@ import {
   uiSymbol,
   visibleWidth,
 } from '../../ui/primitives';
-import { ivaConditionLabel } from '../billing/arca-codes';
+import { ivaConditionLabel } from '../catalog/arca-codes';
 import type { BankAccount } from '../config/bank-accounts';
 
 import type { ExistingClient } from './client-actions';

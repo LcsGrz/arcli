@@ -1,4 +1,4 @@
-import { formatMoneyLabel } from '../../../modules/billing/billing.labels';
+import { formatMoneyLabel } from '../../../modules/catalog/labels';
 import type { Lens } from '../../../modules/interactive/steps/lens';
 import { BACK, type WizardStep } from '../../../modules/interactive/wizard';
 import { actionChoice } from '../action-choice';

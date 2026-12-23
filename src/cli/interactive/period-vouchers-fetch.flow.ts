@@ -1,5 +1,6 @@
 import { markQueryError } from '../../lib/errors/query-error';
-import { formatVoucherPlural, formatVouchersWithArticle } from '../../modules/billing/voucher-names';
+import { formatVoucherPlural, formatVouchersWithArticle } from '../../modules/catalog/voucher-names';
+import { namedVoucherKind, voucherRangeLabel } from '../../modules/catalog/voucher-types';
 import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
 import { describeLocalLookup } from '../../modules/local-data/local-save.presenter';
 import type { PeriodVouchers } from '../../modules/period-vouchers/period-vouchers';
@@ -16,7 +17,6 @@ import { voucherShortcut } from '../../modules/vouchers/voucher-fetch-command';
 import { isArcaOnly } from '../../modules/vouchers/voucher-lookup';
 import { resolveQueryableVoucher, type VoucherSource } from '../../modules/vouchers/voucher-query';
 import { bySeries, type VoucherSeries } from '../../modules/vouchers/voucher-series';
-import { namedVoucherKind, voucherRangeLabel } from '../../modules/vouchers/voucher-types';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { attentionNoticesPanel, noticePanel, writeTerminalOutput } from '../../ui';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';

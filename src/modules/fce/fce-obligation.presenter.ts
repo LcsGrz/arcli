@@ -3,7 +3,7 @@ import { formatCuit } from '../../lib/identity/format-cuit';
 import { DEPRECATED_CUIT_NUMBER } from '../../lib/json/deprecations';
 import { sheetPanel } from '../../ui/components';
 import { renderKeyValueRows, resolveKeyValueLabelWidth } from '../../ui/primitives';
-import { formatMoneyLabel } from '../billing/billing.labels';
+import { formatMoneyLabel } from '../catalog/labels';
 
 import type { FceObligation } from './fce-obligation';
 

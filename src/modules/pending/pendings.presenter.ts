@@ -5,9 +5,10 @@ import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { lowerFirst } from '../../lib/text/title-case';
 import { attentionPanel, listingPanel, noticePanel } from '../../ui/components';
 import { bold, colorize, panelContentWidth, uiSymbol, wrapPlainText } from '../../ui/primitives';
-import { documentTypeFromCode } from '../billing/arca-codes';
-import { formatMoneyLabel, formatNumericLabel } from '../billing/billing.labels';
 import type { VoucherRequest } from '../billing/voucher-request';
+import { documentTypeFromCode } from '../catalog/arca-codes';
+import { formatMoneyLabel, formatNumericLabel } from '../catalog/labels';
+import { voucherKindOfType } from '../catalog/voucher-types';
 import { commandSafeAlias } from '../clients/client-rules';
 import { clientVoucherName } from '../clients/clients.presenter';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
@@ -16,7 +17,6 @@ import { describeLocalSave, type LocalSaveSubject, reasonText } from '../local-d
 import { formatReceiver } from '../vouchers/voucher-history.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
-import { voucherKindOfType } from '../vouchers/voucher-types';
 
 import type { DiscardQuestion, DiscardResult, RequestedPending } from './pending-discard';
 import type { IssuedSave, NumberSeen } from './pending-lookup';
