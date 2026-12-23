@@ -125,7 +125,7 @@ export async function retryPendings(
       return settled(now) ?? notEmitted('sin-confirmar', now);
     }
 
-    // Ya está emitido: si no se puede armar para mostrarlo, alcanza con su CAE.
+    // Ya está emitido: si no se puede armar para mostrarlo, alcanza con su CAE y lo que pasó al guardarlo.
     const voucher = await Promise.resolve()
       .then(() => saleFrom(pending, options).issued(look))
       .catch(() => undefined);
@@ -135,12 +135,9 @@ export async function retryPendings(
       kind: 'ya-emitido',
       pending: now,
       ...(options.verifyOnly && { close }),
-      ...(voucher && {
-        voucher: {
-          ...voucher,
-          result: { ...voucher.result, ...saved },
-        } as RetriedVoucher,
-      }),
+      ...(voucher
+        ? { voucher: { ...voucher, result: { ...voucher.result, ...saved } } as RetriedVoucher }
+        : { notShown: { ...saved, unidentifiedReceiver: look.unidentifiedReceiver } }),
     };
   }
 

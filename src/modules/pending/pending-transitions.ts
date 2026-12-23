@@ -342,6 +342,11 @@ export function idsToEmpty(all: readonly EmptyCandidate[], now: Date): readonly 
   const open = new Set(all.filter((pending) => isOpen(pending) && pending.numero !== undefined).map(voucher));
   // Uno abierto puede ser la misma venta que un emitido: antes de reintentarlo se comparan sus solicitudes.
   const openSales = new Set(all.filter(isOpen).flatMap(storedKeyOf));
+  // De una nota E sin enviar puede no saberse el total: puede ser cualquiera de su tipo y punto de venta.
+  const series = ({ puntoVenta, tipo }: EmptyCandidate) => `${tipo}/${puntoVenta}`;
+  const openUnknown = new Set(
+    all.filter((pending) => isOpen(pending) && storedKeyOf(pending).length === 0).map(series),
+  );
 
   return all
     .filter(
@@ -350,7 +355,10 @@ export function idsToEmpty(all: readonly EmptyCandidate[], now: Date): readonly 
         pending.cerradoEl !== undefined &&
         now.getTime() - Date.parse(pending.cerradoEl) >= EMPTY_AFTER_MS &&
         !open.has(voucher(pending)) &&
-        !(pending.estado === 'emitido' && storedKeyOf(pending).some((key) => openSales.has(key))),
+        !(
+          pending.estado === 'emitido' &&
+          (openUnknown.has(series(pending)) || storedKeyOf(pending).some((key) => openSales.has(key)))
+        ),
     )
     .map(({ id }) => id);
 }

@@ -514,6 +514,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
   await emitUnlessRepeated(
     {
       asks: true,
+      cleanUp: async () => leavePending?.pendings.cleanUp(),
       environment: runtime.environment,
       isBatch: false,
       writeNotices: async () => closing.pendingNotices?.(),

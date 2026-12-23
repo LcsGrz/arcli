@@ -6,6 +6,7 @@ import { noticePanel, writeTerminalOutput } from '../ui';
 
 import { confirmBelow } from './confirm-below';
 import { NOTHING_EMITTED_NOTICE } from './emission-texts';
+import { isCutting } from './interruption';
 import { isPromptCancellation } from './prompt-cancellation';
 
 /*
@@ -34,6 +35,8 @@ async function isAnotherSale(
 export interface RepeatedSalesOptions {
   /** Hay una persona que confirmó esta emisión: con `--emitir`, `--json` o sin terminal, no. */
   readonly asks: boolean;
+  /** Vacía los pendientes viejos (`LocalPendings.cleanUp`), con todo lo emitido ya entregado. */
+  readonly cleanUp: () => Promise<void>;
   readonly environment: ArcliEnvironment;
   readonly isBatch: boolean;
   /** Los avisos de la cola (`LocalPendings.writeNotices`), si se contesta que no: si no, salen con lo emitido. */
@@ -43,7 +46,7 @@ export interface RepeatedSalesOptions {
 /** Una vuelta de la emisión. */
 export interface RepeatedSalesRun {
   /** Si no se mandó nada porque ya salió y se va a preguntar: no hay nada que entregar. */
-  readonly willAsk: (outcome: EmissionOutcome<unknown>) => boolean;
+  readonly willAsk: (outcome: EmissionOutcome<{ readonly dryRun: boolean }>) => boolean;
   /** Para `emitBilling` y `emitExport`. */
   readonly seenSales: readonly string[];
 }
@@ -52,19 +55,24 @@ export interface RepeatedSalesRun {
  * Corre la emisión (`emit`, entera, con sus señales y su spinner) y, si no se mandó nada porque ya salió, muestra cuál es y
  * pregunta. Con "Sí" la corre de nuevo; con "No" no se emite nada, y no es un error. La pregunta va afuera de la emisión
  * porque no hay nada enviado que proteger.
+ *
+ * Es el camino común de los cinco lugares que emiten: con algo emitido y entregado, vacía los pendientes viejos una vez
+ * por corrida. Si la emisión falla no, porque su error todavía no se dijo; con un corte en curso, tampoco.
  */
 export async function emitUnlessRepeated(
-  { asks, writeNotices, ...options }: RepeatedSalesOptions,
+  { asks, cleanUp, writeNotices, ...options }: RepeatedSalesOptions,
   emit: (run: RepeatedSalesRun) => Promise<unknown>,
 ): Promise<void> {
   const seenSales: string[] = [];
 
   for (;;) {
+    let hasSent = false;
     let repeated: readonly RepeatedSale[] = [];
 
     await emit({
       seenSales,
       willAsk(outcome) {
+        hasSent = outcome.results.some(({ dryRun }) => !dryRun);
         repeated = asks && 'error' in outcome ? (outcome.repeated ?? []) : [];
 
         return repeated.length > 0;
@@ -72,6 +80,10 @@ export async function emitUnlessRepeated(
     });
 
     if (repeated.length === 0) {
+      if (hasSent && !isCutting()) {
+        await cleanUp();
+      }
+
       return;
     }
 

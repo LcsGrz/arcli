@@ -301,7 +301,13 @@ export async function executeExportCommand(
     });
 
     await emitUnlessRepeated(
-      { asks, environment: runtime.environment, isBatch: false, writeNotices: pendings.writeNotices },
+      {
+        asks,
+        cleanUp: pendings.cleanUp,
+        environment: runtime.environment,
+        isBatch: false,
+        writeNotices: pendings.writeNotices,
+      },
       async ({ seenSales, willAsk }) => {
         spinner = runtime.outputJson
           ? null

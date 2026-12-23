@@ -447,6 +447,7 @@ export async function executeBillingCommand(
       {
         // La persona que confirmó la vista previa.
         asks: asksEmission({ items: previewed, modeSource: plan.modeSource, runtime }),
+        cleanUp: pendings.cleanUp,
         environment: runtime.environment,
         isBatch: plan.isBatch,
         writeNotices: pendings.writeNotices,

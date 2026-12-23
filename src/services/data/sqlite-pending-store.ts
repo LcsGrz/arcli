@@ -68,6 +68,8 @@ export interface SqlitePendingStoreOptions {
    * espera. La pausa va siempre después de un intento que falló: entre guardar y volver, ninguna señal se atiende.
    */
   readonly responsive?: boolean;
+  /** Un solo intento: si la base sigue tomada, `locked` enseguida. Para la limpieza, que puede esperar a otra corrida. */
+  readonly singleAttempt?: boolean;
   /** @internal Solo tests: la espera de cada sentencia si la base está tomada, por intento, en ms. */
   readonly busyTimeoutMs?: number;
   /** @internal Solo tests: el reintento con la base tomada, para no esperar los 30 s. */
@@ -90,6 +92,7 @@ export function openSqlitePendingStore(options: SqlitePendingStoreOptions): Pend
     ...options.writeRetry,
     onRetry: options.onWaiting ?? options.writeRetry?.onRetry,
     ...(options.responsive ? { budgetMs: PENDING_BUSY_TIMEOUT_MS } : {}),
+    ...(options.singleAttempt ? { budgetMs: 0 } : {}),
   };
 
   const read = <T>(query: (connection: SqliteConnection) => T): Promise<T | undefined> =>

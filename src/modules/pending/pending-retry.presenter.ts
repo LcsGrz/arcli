@@ -11,7 +11,13 @@ import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import { getExportVoucherKindByArcaType } from '../export/export.kinds';
 import { serializeExportResult } from '../export/export.serialize';
-import { reasonText } from '../local-data/local-save.presenter';
+import {
+  describeLocalSave,
+  localSaveOfBilling,
+  localSaveOfExport,
+  type LocalSaveSubject,
+  reasonText,
+} from '../local-data/local-save.presenter';
 import { fromCents } from '../vouchers/voucher-record.values';
 import { isCreditNoteType } from '../vouchers/voucher-types';
 
@@ -25,6 +31,7 @@ import type {
   RetryResult,
 } from './pending-retry.types';
 import type { StoredPending } from './pending-store';
+import { alreadyIssuedNotice } from './pending-verification';
 import {
   causeText,
   checkArcaText,
@@ -33,6 +40,7 @@ import {
   IN_ASSISTANT_PENDINGS,
   joinParts,
   listCommand,
+  localSaveOfPending,
   MAY_BE_THIS,
   orNull,
   rejectionText,
@@ -379,11 +387,52 @@ export function leftForReviewNotice(
       ];
 }
 
+export const localSaveOfVoucher = (voucher: RetriedVoucher): LocalSaveSubject | undefined =>
+  voucher.servicio === 'wsfe' ? localSaveOfBilling(voucher.result) : localSaveOfExport(voucher.result);
+
+/** Lo que pasó al guardar cada uno que tiene CAE, también si no se pudo armar su comprobante. */
+export const retryLocalSaves = (
+  results: readonly RetryResult[],
+  environment: ArcliEnvironment,
+): ReadonlyArray<LocalSaveSubject | undefined> =>
+  results.map((result) => {
+    if (result.kind === 'sin-emitir') {
+      return undefined;
+    }
+
+    return result.voucher
+      ? localSaveOfVoucher(result.voucher)
+      : result.kind === 'ya-emitido' && result.notShown
+        ? localSaveOfPending(result.pending, { cae: result.cae, ...result.notShown }, environment)
+        : undefined;
+  });
+
+/** Que ya estaba emitido, de uno cuyo comprobante no se pudo armar: armado, está en sus `warnings`. */
+const notShownNotice = (result: RetryResult): string[] =>
+  result.kind === 'ya-emitido' && result.notShown
+    ? [`${voucherLabel(result.pending)}. ${alreadyIssuedNotice(result.notShown.unidentifiedReceiver)}`]
+    : [];
+
+/** Para el `--json`, los avisos de los que salen con `comprobante` en `null`: no tienen otro lugar que los de arriba. */
+export const retryNotShownNotices = (reports: readonly RetryReport[], environment: ArcliEnvironment): string[] =>
+  reports.flatMap((report) =>
+    report.kind === 'reintentado' && report.result.kind === 'ya-emitido' && report.result.notShown
+      ? [
+          ...notShownNotice(report.result),
+          ...retryLocalSaves([report.result], environment).flatMap((save) => (save ? describeLocalSave(save) : [])),
+        ]
+      : [],
+  );
+
 /** En texto, los avisos y las observaciones de ARCA de los que tienen CAE. En el `--json` van en su `comprobante`. */
 export function retryVoucherNotices(reports: readonly RetryReport[]): string[] {
   return reports.flatMap((report) => {
-    if (report.kind !== 'reintentado' || report.result.kind === 'sin-emitir' || !report.result.voucher) {
+    if (report.kind !== 'reintentado' || report.result.kind === 'sin-emitir') {
       return [];
+    }
+
+    if (!report.result.voucher) {
+      return notShownNotice(report.result);
     }
 
     const { pending, voucher } = report.result;
@@ -406,7 +455,9 @@ export function retryVoucherNotices(reports: readonly RetryReport[]): string[] {
 /** El cliente que se había pedido guardar al emitir: reintentar no lo guarda. */
 export const retryClientNotices = (reports: readonly RetryReport[]): string[] =>
   reports.flatMap((report) =>
-    report.kind === 'reintentado' && report.result.kind !== 'sin-emitir' && report.result.voucher
+    report.kind === 'reintentado' &&
+    report.result.kind !== 'sin-emitir' &&
+    (report.result.voucher || (report.result.kind === 'ya-emitido' && report.result.notShown))
       ? unsavedClientNotice(report.result.pending)
       : [],
   );
