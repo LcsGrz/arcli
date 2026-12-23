@@ -22,10 +22,17 @@ import {
   formatMoney,
   isForeignCurrency,
 } from './format.js';
-import type { InvoicePdfData, InvoicePdfTax } from './types.js';
+import type { InvoicePdfData, InvoicePdfIva, InvoicePdfTax } from './types.js';
 
-/** Las alícuotas de IVA de la A, en el orden de la plantilla; `descripcion` de `InvoicePdfIva` usa estos textos. */
-const IVA_RATES = ['27%', '21%', '10.5%', '5%', '2.5%', '0%'] as const;
+/** Las alícuotas de IVA de la A por su código de ARCA (`FEParamGetTiposIva` de WSFEv1), en el orden de la plantilla. */
+const IVA_RATES: ReadonlyMap<number, string> = new Map([
+  [6, '27%'],
+  [5, '21%'],
+  [4, '10.5%'],
+  [8, '5%'],
+  [9, '2.5%'],
+  [3, '0%'],
+]);
 
 interface Column {
   readonly width: number;
@@ -99,21 +106,28 @@ function wordsRow(ctx: Ctx, data: InvoicePdfData, column: Column, y: number): nu
 }
 
 /**
- * Los renglones de "Otros Tributos": los del tema, en cero si no vinieron, y después los que vinieron y el tema no
- * nombra. Un tributo informado nunca queda afuera, aunque se repita o el tema saque su renglón.
+ * Los renglones que salen siempre (`fixed`, en cero si no vinieron) y después los que vinieron y no están entre esos.
+ * Un importe informado nunca queda afuera, aunque se repita. `key` dice cuáles son el mismo renglón.
  */
-function taxRows(rows: readonly string[], taxes: readonly InvoicePdfTax[]): readonly InvoicePdfTax[] {
-  return [
-    ...rows.flatMap((descripcion) => {
-      const matches = taxes.filter((tax) => tax.descripcion === descripcion);
+function fixedRows<T>(fixed: readonly T[], entries: readonly T[], key: (entry: T) => number | string): readonly T[] {
+  const keys = new Set(fixed.map(key));
 
-      return matches.length > 0 ? matches : [{ descripcion, importe: 0 }];
+  return [
+    ...fixed.flatMap((row) => {
+      const matches = entries.filter((entry) => key(entry) === key(row));
+
+      return matches.length > 0 ? matches : [row];
     }),
-    ...taxes.filter((tax) => !rows.includes(tax.descripcion)),
+    ...entries.filter((entry) => !keys.has(key(entry))),
   ];
 }
 
-/** El cuadro "Otros Tributos" de la A y la B. */
+/** El total de "Otros Tributos": el informado o, si no vino, la suma de los tributos. */
+function taxesAmount({ importeTributos, tributos = [] }: InvoicePdfData): number {
+  return importeTributos ?? tributos.reduce((sum, tax) => sum + tax.importe, 0);
+}
+
+/** El cuadro "Otros Tributos" de la A y la B, y de la C que los lleva. */
 function drawTaxesTable(ctx: Ctx, data: InvoicePdfData, column: Column, y: number): number {
   const { colors, sizes, texts } = ctx.theme;
   const size = sizes.small;
@@ -123,7 +137,11 @@ function drawTaxesTable(ctx: Ctx, data: InvoicePdfData, column: Column, y: numbe
   const money = (value: number) => formatMoney(value, data);
   const rows: { readonly bold?: boolean; readonly cells: readonly string[] }[] = [
     { bold: true, cells: [texts.taxes.description, texts.taxes.detail, texts.taxes.rate, texts.taxes.amount] },
-    ...taxRows(texts.taxes.rows, data.tributos ?? []).map((tax) => ({
+    ...fixedRows<InvoicePdfTax>(
+      texts.taxes.rows.map((descripcion) => ({ descripcion, importe: 0 })),
+      data.tributos ?? [],
+      (tax) => tax.descripcion,
+    ).map((tax) => ({
       cells: [
         tax.descripcion,
         tax.detalle ?? '',
@@ -173,7 +191,7 @@ function drawTaxesTable(ctx: Ctx, data: InvoicePdfData, column: Column, y: numbe
     size,
     width: (xs[3] ?? 0) - column.x - 2 * pad.x,
   });
-  write(ctx, money(data.importeTributos ?? 0), (xs[3] ?? 0) + pad.x, cursor + pad.y, {
+  write(ctx, money(taxesAmount(data)), (xs[3] ?? 0) + pad.x, cursor + pad.y, {
     align: 'right',
     font: BOLD,
     size,
@@ -193,10 +211,16 @@ function letterATotals(ctx: Ctx, data: InvoicePdfData, column: Column, y: number
 
   cursor += totalsRow(ctx, totals.netTaxed, money(data.importeNetoGravado), column, cursor);
 
-  for (const rate of IVA_RATES) {
-    const amount = data.iva?.find((entry) => entry.descripcion === rate)?.importe ?? 0;
+  const ivaRows = fixedRows<InvoicePdfIva>(
+    [...IVA_RATES].map(([id, descripcion]) => ({ descripcion, id, importe: 0 })),
+    data.iva ?? [],
+    (entry) => entry.id,
+  );
 
-    cursor += totalsRow(ctx, `${totals.iva} ${rate}:`, money(amount), column, cursor);
+  for (const { descripcion, id, importe } of ivaRows) {
+    const label = `${totals.iva} ${IVA_RATES.get(id) ?? descripcion}:`;
+
+    cursor += totalsRow(ctx, label, money(importe), column, cursor);
   }
 
   // La plantilla original no los mostraba; los comprobantes de ARCA sí, cuando hay.
@@ -208,10 +232,10 @@ function letterATotals(ctx: Ctx, data: InvoicePdfData, column: Column, y: number
     cursor += totalsRow(ctx, totals.exempt, money(data.importeExento), column, cursor);
   }
 
-  return cursor - y + totalsRow(ctx, totals.otherTaxes, money(data.importeTributos ?? 0), column, cursor);
+  return cursor - y + totalsRow(ctx, totals.otherTaxes, money(taxesAmount(data)), column, cursor);
 }
 
-/** A y B: "Otros Tributos" a la izquierda y los importes a la derecha. */
+/** A, B y la C con tributos: "Otros Tributos" a la izquierda y los importes a la derecha. */
 function drawTaxedTotals(ctx: Ctx, data: InvoicePdfData, y: number): number {
   const { page, theme } = ctx;
   const left = { width: page.inner * 0.42, x: page.left };
@@ -224,7 +248,7 @@ function drawTaxedTotals(ctx: Ctx, data: InvoicePdfData, y: number): number {
     cursor += letterATotals(ctx, data, right, cursor);
   } else {
     cursor += totalsRow(ctx, theme.texts.totals.subtotal, money(data.importeNetoGravado), right, cursor);
-    cursor += totalsRow(ctx, theme.texts.totals.otherTaxes, money(data.importeTributos ?? 0), right, cursor);
+    cursor += totalsRow(ctx, theme.texts.totals.otherTaxes, money(taxesAmount(data)), right, cursor);
   }
 
   cursor += totalBox(ctx, data, theme.texts.totals.total, right, cursor);
@@ -233,7 +257,7 @@ function drawTaxedTotals(ctx: Ctx, data: InvoicePdfData, y: number): number {
   return Math.max(cursor, y + taxesHeight) + 6 * PX;
 }
 
-/** La C: el subtotal (como el PDF del portal de ARCA), el total y el importe en letras. */
+/** La C sin tributos: el subtotal (como el PDF del portal de ARCA), el total y el importe en letras. */
 function drawPlainTotals(ctx: Ctx, data: InvoicePdfData, y: number): number {
   const { page, theme } = ctx;
   const column = { width: page.inner * 0.52, x: page.right - page.inner * 0.52 };
@@ -326,7 +350,11 @@ export function drawTotals(ctx: Ctx, data: InvoicePdfData, y: number): number {
       return drawConversion(ctx, data, drawTaxedTotals(ctx, data, y));
     case 'E':
       return drawExportTotals(ctx, data, y);
-    default:
-      return drawConversion(ctx, data, drawPlainTotals(ctx, data, y));
+    default: {
+      // La C puede llevar tributos. Sin ellos, el cuadro no sale en cero: queda como el PDF del portal de ARCA.
+      const draw = data.tributos?.length || data.importeTributos ? drawTaxedTotals : drawPlainTotals;
+
+      return drawConversion(ctx, data, draw(ctx, data, y));
+    }
   }
 }

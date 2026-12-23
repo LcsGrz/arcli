@@ -1,5 +1,5 @@
 import { BOLD, box, type Ctx, FONT, line, measureSegments, PX, type Segment, writeSegments } from './context.js';
-import { associatedTitle, formatDate, formatDocument, isFce } from './format.js';
+import { associatedTitle, formatDate, formatDocument, formatPeriod, isFce } from './format.js';
 import type { InvoicePdfData } from './types.js';
 
 const GAP = '    ';
@@ -37,7 +37,7 @@ function receiverRows(ctx: Ctx, data: InvoicePdfData): Segment[][] {
   if (data.concepto >= 2 && data.fechaServicioDesde && data.fechaServicioHasta) {
     rows.push([
       [BOLD, `${texts.servicePeriod} `],
-      [FONT, `${formatDate(data.fechaServicioDesde)} al ${formatDate(data.fechaServicioHasta)}`],
+      [FONT, formatPeriod(data.fechaServicioDesde, data.fechaServicioHasta)],
     ]);
   }
 
@@ -194,16 +194,14 @@ export function drawFce(ctx: Ctx, data: InvoicePdfData, y: number): number {
   return cursor + 6 * PX;
 }
 
-/** "Comprobantes asociados: FACTURA 00003-00000118 (08/11/2026), …", para las notas. */
+/**
+ * Lo que ajusta una nota: "Comprobantes asociados: FACTURA 00003-00000118 (08/11/2026), …" o "Período asociado:
+ * 01/10/2026 al 31/10/2026".
+ */
 export function drawAssociated(ctx: Ctx, data: InvoicePdfData, y: number): number {
-  const vouchers = data.cbtesAsociados ?? [];
-
-  if (vouchers.length === 0) {
-    return y;
-  }
-
   const { page, theme } = ctx;
-  const list = vouchers
+  const { cbtesAsociados = [], periodoAsociado: period } = data;
+  const vouchers = cbtesAsociados
     .map((voucher) => {
       const number = `${String(voucher.puntoVenta).padStart(5, '0')}-${String(voucher.numero).padStart(8, '0')}`;
       const date = voucher.fecha ? ` (${formatDate(voucher.fecha)})` : '';
@@ -211,16 +209,23 @@ export function drawAssociated(ctx: Ctx, data: InvoicePdfData, y: number): numbe
       return `${associatedTitle(voucher.tipo)} ${number}${date}`;
     })
     .join(', ');
-  const height = writeSegments(
-    ctx,
-    [
-      [BOLD, `${theme.texts.associated} `],
-      [FONT, list],
-    ],
-    page.left + 8 * PX,
-    y,
-    { size: theme.sizes.small, width: page.inner - 16 * PX },
-  );
+  const rows = [
+    [theme.texts.associated, vouchers],
+    [theme.texts.associatedPeriod, period ? formatPeriod(period.desde, period.hasta) : ''],
+  ] as const;
+  let cursor = y;
 
-  return y + height + 4 * PX;
+  for (const [label, value] of rows) {
+    if (value) {
+      const segments: Segment[] = [
+        [BOLD, `${label} `],
+        [FONT, value],
+      ];
+      const style = { size: theme.sizes.small, width: page.inner - 16 * PX };
+
+      cursor += writeSegments(ctx, segments, page.left + 8 * PX, cursor, style) + 4 * PX;
+    }
+  }
+
+  return cursor;
 }

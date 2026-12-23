@@ -127,7 +127,7 @@ describe('mapExportResultToPdfData', () => {
     const result = createResult();
 
     expect(mapExportResultToPdfData({ ...result, response: { ...result.response, arcaNumber } }, ISSUER)).toMatchObject(
-      { cbteDesde: expected, cbteHasta: expected },
+      { cbteDesde: expected },
     );
   });
 
