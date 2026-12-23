@@ -1,6 +1,7 @@
 import { AppError } from '../lib/errors/app-error';
-import { BatchEmissionError, BatchValidationError } from '../modules/billing/billing.batch';
+import { BatchValidationError } from '../modules/billing/billing.batch';
 import type { ArcliEnvironment } from '../modules/config/config.schemas';
+import { BatchEmissionError } from '../modules/emission/batch.errors';
 import { leavePending, type LeftPendings, type UnsentVoucher } from '../modules/pending/unsent';
 import { leftOutText, notSavedPendingsText, savedPendingsText } from '../modules/pending/unsent.presenter';
 import { BATCH_VALIDATION_HINT, noticePanel, writeTerminalError } from '../ui';

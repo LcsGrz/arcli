@@ -1,6 +1,5 @@
 import type { Command } from 'commander';
 
-import { BatchEmissionError } from '../../modules/billing/billing.batch';
 import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
 import { type BillingPreviewItem, previewBilling, reviewBilling } from '../../modules/billing/billing.preview';
@@ -13,6 +12,7 @@ import { getVoucherKindByShortcut } from '../../modules/catalog/voucher-kind-map
 import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import { canCompleteSavedClientFromPadron } from '../../modules/clients/saved-client';
 import { type ArcliConfig, isPadronLookupEnabled } from '../../modules/config/config.schemas';
+import { BatchEmissionError } from '../../modules/emission/batch.errors';
 import { localSaveOfBilling } from '../../modules/local-data/local-save.presenter';
 import { missingIssuerWarning } from '../../modules/pdf/pdf-issuer-warning';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';

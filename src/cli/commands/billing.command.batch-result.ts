@@ -1,5 +1,5 @@
+import { formatIndexRuns } from '../../lib/text/format-index-runs';
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { formatIndexRuns } from '../../modules/billing/billing.batch';
 import { formatBillingResultAsText } from '../../modules/billing/billing.presenter';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import type { BatchPosition } from '../../modules/billing/voucher-text';

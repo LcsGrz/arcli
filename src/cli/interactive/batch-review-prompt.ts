@@ -8,8 +8,8 @@ import {
   useState,
 } from '@inquirer/core';
 
+import { formatIndexRuns } from '../../lib/text/format-index-runs';
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { formatIndexRuns } from '../../modules/billing/billing.batch';
 import {
   type BatchOutcome,
   batchOutcomeMark,

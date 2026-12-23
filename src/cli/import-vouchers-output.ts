@@ -2,7 +2,7 @@ import { formatArgentineDate } from '../lib/dates/argentine-date-time';
 import { AppError, InputValidationError } from '../lib/errors/app-error';
 import { formatCuit } from '../lib/identity/format-cuit';
 import { IMPORT_VOUCHERS_GUIDE_URL } from '../lib/links';
-import { formatIndexRuns } from '../modules/billing/billing.batch';
+import { formatIndexRuns } from '../lib/text/format-index-runs';
 import { formatVoucherWithArticle } from '../modules/catalog/voucher-names';
 import { namedVoucherKind } from '../modules/catalog/voucher-types';
 import type { ImportProblem, NotImportedRow } from '../modules/vouchers/voucher-import';
