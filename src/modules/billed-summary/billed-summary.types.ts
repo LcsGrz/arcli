@@ -11,14 +11,16 @@ export interface SummaryPeriod extends VoucherDateRange {
 
 /** Lo que se le pregunta a ARCA. Cada consulta puede fallar: una que falla deja el resumen incompleto. */
 export interface SummaryArca {
+  /** Los de exportación (WSFEX). */
+  readonly exportPointsOfSale: () => Promise<readonly number[]>;
   readonly lastNumber: (series: VoucherSeries) => Promise<number>;
   /** Los puntos de venta de web service: los de la web de ARCA no están. */
   readonly pointsOfSale: () => Promise<readonly number[]>;
 }
 
 /**
- * Lo que dijo la persona de lo hecho en la web de ARCA o con otro programa, que ARCLI no puede ver: `todo-importado`,
- * que no falta nada; `falta-importar`, que sí; `sin-preguntar`, que no había a quién preguntarle.
+ * Lo que dijo la persona de lo que no emitió con ARCLI en esta computadora, que ARCLI no puede ver: `todo-importado`,
+ * que no falta nada; `falta-importar`, que sí; `sin-preguntar`, que no contestó o no había a quién preguntarle.
  */
 export type ImportConfirmation = 'falta-importar' | 'sin-preguntar' | 'todo-importado';
 
@@ -36,12 +38,14 @@ type SummaryGapReason =
 export interface SummaryGap {
   readonly comando: string;
   readonly desde?: number;
-  /** Lo que contestó ARCA, si falló una consulta. */
+  /** Lo que contestó ARCA, si falló una consulta, o algo que hay que saber para traerlo. */
   readonly detalle?: string;
   /** Sin él, con `desde`: no se sabe hasta cuál. */
   readonly hasta?: number;
   readonly motivo: SummaryGapReason;
+  /** Con `consulta-fallida` y sin `tipo`, el punto de venta entero. */
   readonly puntoVenta?: number;
+  /** Con `consulta-fallida` y sin `puntoVenta`, la 19: falló la lista de los de exportación. */
   readonly tipo?: number;
 }
 

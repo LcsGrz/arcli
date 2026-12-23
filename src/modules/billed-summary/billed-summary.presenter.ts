@@ -22,6 +22,9 @@ export const EXPERIMENTAL_NOTICE =
 export const PARTIAL_NOTICE =
   'El total es parcial: no está comprobado que estén todos los comprobantes, así que no se calcula cuánto te queda del tope.';
 
+/** De dónde pueden salir los comprobantes que ARCLI no ve. */
+export const OUTSIDE_SOURCES = 'web de ARCA, otro programa, otra computadora, controlador fiscal';
+
 const OTHER_LIMITS_NOTICE = 'La categoría también mira la superficie, la luz y el alquiler, no solo lo facturado.';
 
 const CONDITION_NAMES = { 'responsable-inscripto': 'responsable inscripto', 'sujeto-exento': 'exento' } as const;
@@ -72,7 +75,11 @@ export function summaryNotices(summary: BilledSummary): string[] {
       : []),
     ...(exclusion
       ? [
-          `En los últimos 12 meses (${days(exclusion)}) facturaste ${pesos(exclusion.totalCentavos)}, y el tope de la categoría ${exclusion.categoria}, la más alta, es ${pesos(exclusion.topeCentavos)}. Si lo pasás en cualquier momento, quedás afuera del monotributo.`,
+          `En los últimos 12 meses (${days(exclusion)}) facturaste ${pesos(exclusion.totalCentavos)}. ${
+            exclusion.totalCentavos > exclusion.topeCentavos
+              ? `Pasaste el tope de la categoría ${exclusion.categoria}, la más alta, de ${pesos(exclusion.topeCentavos)}. Puede que ya no te corresponda el monotributo: revisalo en ARCA.`
+              : `El tope de la categoría ${exclusion.categoria}, la más alta, es ${pesos(exclusion.topeCentavos)}. Si lo pasás en cualquier momento, quedás afuera del monotributo.`
+          }`,
         ]
       : []),
     ...(posteriores.cantidad > 0
@@ -101,12 +108,16 @@ export function describeSummaryGap({ comando, desde, detalle, hasta, motivo, pun
 
   if (motivo === 'sin-confirmar') {
     return comando.startsWith(IMPORT_COMMAND)
-      ? `Lo que hiciste en la web de ARCA o con otro programa y no importaste. Bajá los emitidos de Mis Comprobantes e importalos: ${command}`
-      : `No está confirmado que no falte nada hecho en la web de ARCA o con otro programa. Si ya importaste todo: ${command}`;
+      ? `Lo que no emitiste con ARCLI en esta computadora y no está guardado. Bajá los emitidos de Mis Comprobantes e importalos: ${command}`
+      : `No está confirmado que esté guardado lo que no emitiste con ARCLI en esta computadora (${OUTSIDE_SOURCES}). Si ya está todo: ${command}`;
   }
 
-  if (tipo === undefined || puntoVenta === undefined) {
-    return `ARCA no dio tus puntos de venta (${detalle}): ${command}`;
+  if (puntoVenta === undefined) {
+    return `ARCA no dio tus puntos de venta${tipo === undefined ? '' : ' de exportación'} (${detalle}): ${command}`;
+  }
+
+  if (tipo === undefined) {
+    return `ARCA no dio los últimos números del pv ${puntoVenta} (${detalle}): ${command}`;
   }
 
   const series = `${formatVoucherPlural(namedVoucherKind(tipo))} del pv ${puntoVenta}`;
@@ -129,7 +140,7 @@ export function describeSummaryGap({ comando, desde, detalle, hasta, motivo, pun
     'sin-total': ', sin el total guardado',
   };
 
-  return `${which}${problem[motivo]}: ${command}`;
+  return `${which}${problem[motivo]}: ${command}${detalle ? `. ${detalle}` : ''}`;
 }
 
 /** El `--json`. Los importes, en pesos. */

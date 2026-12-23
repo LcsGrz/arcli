@@ -1124,25 +1124,25 @@ arcli resumen --anterior
 arcli resumen --todo-importado --json
 ```
 
-| Flag                                  | Alias   | Descripción                                                                                                                             |
-| ------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `--anterior`                          | ninguno | Los 12 meses que cerraron con el último semestre, enteros, en lugar de los que están en curso                                           |
-| `--todo-importado`                    | ninguno | Afirma que ya importaste todo lo hecho en la web de ARCA o con otro programa en el último año (y en el período), sin que te lo pregunte |
-| `--json`, `--testing`, `--produccion` | ninguno | Flags globales                                                                                                                          |
+| Flag                                  | Alias   | Descripción                                                                                                                                                                                                                                                              |
+| ------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--anterior`                          | ninguno | Los 12 meses que cerraron con el último semestre, enteros, en lugar de los que están en curso                                                                                                                                                                            |
+| `--todo-importado`                    | ninguno | Afirma que ya está guardado todo lo que no emitiste con ARCLI en esta computadora (web de ARCA, otro programa, otra computadora, controlador fiscal) en el último año y en el período, sin que te lo pregunte. Lo que la importación dejó afuera no cuenta como guardado |
+| `--json`, `--testing`, `--produccion` | ninguno | Flags globales                                                                                                                                                                                                                                                           |
 
-**Qué consulta.** Lee la base de esta computadora, sin escribirla, y le pide a ARCA la lista de puntos de venta de web service, el último número de cada comprobante C (factura, notas, recibo y FCE) en cada uno y el de cada tipo y punto de venta guardado, también A, B y E. Tu categoría sale del padrón y el tope, de la tabla de [`arcli monotributo`](#categorías-del-monotributo); con `monotributo.tope` en la [config](configuration.md), de ahí.
+**Qué consulta.** Lee la base de esta computadora, sin escribirla, y le pide a ARCA la lista de puntos de venta de web service y la de exportación, el último número de cada comprobante C (factura, notas, recibo y FCE) y de cada E (factura y notas) en los suyos, y el de cada tipo y punto de venta guardado, también A y B. Si el certificado no está autorizado para `wsfex` y no hay ninguna E guardada, sigue sin la exportación. Tu categoría sale del padrón y el tope, de la tabla de [`arcli monotributo`](#categorías-del-monotributo); con `monotributo.tope` en la [config](configuration.md), de ahí.
 
-**Qué pregunta.** En una terminal, si facturaste también en la web de ARCA o con otro programa y, si decís que sí, si ya importaste todo. No lo recuerda. Con `--json` o sin terminal no pregunta: sin `--todo-importado`, no está completo.
+**Qué pregunta.** En una terminal, si tenés comprobantes que no emitiste con ARCLI en esta computadora (web de ARCA, otro programa, otra computadora, controlador fiscal) y, si decís que sí, si ya están todos guardados. No lo recuerda. Esc en cualquiera de las dos es no contestar: queda sin confirmar. Con `--json` o sin terminal no pregunta: sin `--todo-importado`, no está completo.
 
 **Si no se pudo comprobar.** El total es parcial y no salen el tope, el porcentaje ni lo que queda. Cada cosa que falta va con su comando:
 
-| Qué falta                                                | Comando                                                            |
-| -------------------------------------------------------- | ------------------------------------------------------------------ |
-| Números que no están guardados                           | `arcli consultar`, `arcli ultimos` o `arcli comprobantes importar` |
-| ARCA no contestó una consulta                            | El que la repite y muestra el error entero                         |
-| Confirmar lo hecho en la web de ARCA o con otro programa | `arcli comprobantes importar` o `arcli resumen --todo-importado`   |
-| Un comprobante guardado sin cotización o sin total       | `arcli consultar … --arca`                                         |
-| Es testing, donde ARCA no informa los puntos de venta    | `arcli resumen --produccion`                                       |
+| Qué falta                                                  | Comando                                                                                                          |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Números que no están guardados                             | `arcli consultar`, `arcli ultimos` o `arcli comprobantes importar`                                               |
+| ARCA no contestó una consulta                              | El que la repite, o `arcli parametros puntos-venta` si rechaza un punto de venta que lista (bloqueado o de baja) |
+| Confirmar lo que no emitiste con ARCLI en esta computadora | `arcli comprobantes importar` o `arcli resumen --todo-importado`                                                 |
+| Un comprobante guardado sin cotización o sin total         | `arcli consultar … --arca`                                                                                       |
+| Es testing, donde ARCA no informa los puntos de venta      | `arcli resumen --produccion`                                                                                     |
 
 Si son muchos los que faltan, es más rápido bajarlos de Mis Comprobantes e [importarlos](#importar-comprobantes-de-arca). Uno con fecha posterior a hoy no está en el total, pero sí en el porcentaje y en lo que queda.
 

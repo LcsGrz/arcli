@@ -104,13 +104,15 @@ Suma lo que facturaste en los 12 meses que ARCA mira en la próxima recategoriza
 
 **Cuándo da el tope.** Tienen que cumplirse las tres:
 
-1. No falta ningún número desde antes del período hasta el último que ARCA informa en ese momento, en cada punto de venta de web service y en todo lo guardado.
-2. Todas las consultas a ARCA contestaron.
-3. Confirmaste que no falta nada hecho en la web de ARCA o con otro programa. ARCA no informa esos puntos de venta, así que te lo pregunta cada vez. En un script lo afirmás con `--todo-importado`; hacelo solo si ya [importaste todo](#importar-lo-que-facturaste-en-la-web-de-arca).
+1. No falta ningún número desde antes del período hasta el último que ARCA informa en ese momento, en cada punto de venta de web service, también los de exportación, y en todo lo guardado.
+2. Todas las consultas a ARCA contestaron. Dos cosas no frenan: que rechace un punto de venta que no lista, porque es de la web (el final lo cubre lo que confirmás), y que el certificado no esté autorizado para la exportación si no hay ninguna E guardada.
+3. Confirmaste que está guardado todo lo que no emitiste con ARCLI en esta computadora: en la web de ARCA, con otro programa, en otra computadora o con un controlador fiscal. ARCLI no lo ve, así que te lo pregunta cada vez (Esc es no contestar: queda sin confirmar). Los que la [importación](#importar-lo-que-facturaste-en-la-web-de-arca) dejó afuera, por ejemplo en moneda extranjera, no cuentan como guardados. En un script lo afirmás con `--todo-importado`.
 
 Si algo no se cumple, el total sale como parcial, sin tope ni porcentaje ni resto, con la lista de lo que falta y el comando que lo trae. En testing nunca se puede comprobar.
 
-**Qué más avisa.** Si en los últimos 12 meses corridos llegaste al 90 % del tope de la categoría más alta: pasarlo en cualquier momento es causa de [exclusión](https://www.arca.gob.ar/monotributo/ayuda/exclusion.asp). Y si tu categoría empezó dentro del período: quien se inscribió entonces puede tener que proyectar lo facturado a 12 meses, y ARCLI no lo hace. La categoría también mira la superficie, la luz y el alquiler.
+**Si falta algo de antes del período en lo importado.** Hace falta el número anterior al primero, para saber que no hay otro en el medio. Bajá de Mis Comprobantes un archivo que empiece antes, con ese número incluido: importar el mismo otra vez no alcanza.
+
+**Qué más avisa.** Si en los últimos 12 meses corridos llegaste al 90 % del tope de la categoría más alta, o si ya lo pasaste: pasarlo en cualquier momento es causa de [exclusión](https://www.arca.gob.ar/monotributo/ayuda/exclusion.asp). Y si tu categoría empezó dentro del período: quien se inscribió entonces puede tener que proyectar lo facturado a 12 meses, y ARCLI no lo hace. La categoría también mira la superficie, la luz y el alquiler.
 
 Necesita autorizar el [padrón](certificado-testing.md#qué-servicios-autorizar) para saber tu categoría; sin eso, muestra el total sin tope. Detalle: [referencia](cli-reference.md#resumen-del-monotributo) y [JSON](input-output.md#resumen-del-monotributo-resumen).
 

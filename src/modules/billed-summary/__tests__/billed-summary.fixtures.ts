@@ -1,3 +1,4 @@
+import { AppError } from '../../../lib/errors/app-error';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { BUNDLED_MONOTRIBUTO_TABLE } from '../../monotributo/monotributo.bundled';
 import { storedExportRecord, storedRecord } from '../../vat-book/__tests__/fixtures/vat-book-records';
@@ -41,12 +42,21 @@ export const voucherE = (numero: number, fecha: string, overrides: Partial<Vouch
     ...overrides,
   });
 
+/** El error de ARCA al pedir un último número, con su código como lo arma el gateway (`arcaErrorDetails`). */
+export const arcaError = (codigo: number) =>
+  new AppError(`ARCA devolvió un error: ${codigo} Lo que diga ARCA`, {
+    code: 'ARCA_LAST_VOUCHER_ERROR',
+    details: { errores: [{ codigo, mensaje: 'Lo que diga ARCA' }] },
+  });
+
 /** Un ARCA que tiene `issued`: el último de cada serie es el mayor, y 0 en las demás. */
 export function arcaWith(
   issued: ReadonlyArray<VoucherSeries & { readonly numero: number }>,
   points = [3],
+  exportPoints = [4],
 ): SummaryArca {
   return {
+    exportPointsOfSale: async () => exportPoints,
     lastNumber: async ({ puntoVenta, tipo }) =>
       Math.max(
         0,

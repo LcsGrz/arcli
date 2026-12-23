@@ -5,10 +5,10 @@ import { AppError } from '../../../lib/errors/app-error';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import type { StoredVoucherRecord } from '../../vouchers/voucher-record-store';
 import { monotributoStatusOf } from '../billed-summary';
-import { EXPERIMENTAL_NOTICE } from '../billed-summary.presenter';
+import { describeSummaryGap, EXPERIMENTAL_NOTICE } from '../billed-summary.presenter';
 import type { BilledSummary, BilledSummaryInput } from '../billed-summary.types';
 
-import { arcaWith, jsonOf, limitOf, NOW, summaryOf, voucherC, voucherE } from './billed-summary.fixtures';
+import { arcaError, arcaWith, jsonOf, limitOf, NOW, summaryOf, voucherC, voucherE } from './billed-summary.fixtures';
 
 /** `arcli resumen`: lo que manda es que sin comprobar que están todos no hay tope, porcentaje ni resto. */
 
@@ -139,7 +139,14 @@ describe('sin comprobar que están todos no hay tope', () => {
       [],
       { arca: arcaWith([{ numero: 500, puntoVenta: 8, tipo: 15 }], [3, 8]) },
       ['numeracion'],
-      { comando: 'arcli ultimos rc --pv 8 --cantidad 50', desde: 1, hasta: 500, puntoVenta: 8, tipoArca: 15 },
+      {
+        comando: 'arcli ultimos rc --pv 8 --cantidad 50',
+        desde: 1,
+        detalle: expect.stringContaining('importar'),
+        hasta: 500,
+        puntoVenta: 8,
+        tipoArca: 15,
+      },
     ],
     [
       'falla la lista de puntos de venta',
@@ -209,6 +216,9 @@ describe('sin comprobar que están todos no hay tope', () => {
     let asked = 0;
     const summary = await summaryOf(COMPLETE, {
       arca: {
+        exportPointsOfSale: async () => {
+          throw new Error('connect ECONNREFUSED 127.0.0.1:443');
+        },
         lastNumber: async () => {
           asked += 1;
           throw new Error('connect ECONNREFUSED 127.0.0.1:443');
@@ -217,8 +227,8 @@ describe('sin comprobar que están todos no hay tope', () => {
       },
     });
 
-    // Las cuatro que van juntas, y la E, que es de otro servicio.
-    expect(asked).toBeLessThanOrEqual(8);
+    // Las cuatro que van juntas; a la E, que es de otro servicio, ya no se le pregunta.
+    expect(asked).toBeLessThanOrEqual(4);
     expectNoLimit(summary, ['consulta-fallida', 'consulta-fallida']);
   });
 
@@ -240,10 +250,11 @@ describe('sin comprobar que están todos no hay tope', () => {
         c: fc.integer({ max: 12, min: 1 }),
         credit: fc.integer({ max: 4, min: 0 }),
         e: fc.integer({ max: 5, min: 0 }),
+        exportCredit: fc.integer({ max: 2, min: 0 }),
         first: fc.integer({ max: 40, min: 1 }),
         receipts: fc.integer({ max: 4, min: 0 }),
       })
-      .map(({ c, credit, e, first, receipts }) => {
+      .map(({ c, credit, e, exportCredit, first, receipts }) => {
         const dated = (count: number, make: (index: number, fecha: string) => StoredVoucherRecord) =>
           Array.from({ length: count }, (_, index) =>
             make(index, `2026-${String(1 + Math.floor((index * 11) / count)).padStart(2, '0')}-${10 + (index % 15)}`),
@@ -255,6 +266,7 @@ describe('sin comprobar que están todos no hay tope', () => {
             ...dated(credit, (index, fecha) => voucherC(1 + index, fecha, { tipo: 13 })),
             ...dated(receipts, (index, fecha) => voucherC(1 + index, fecha, { puntoVenta: 7, tipo: 15 })),
             ...dated(e, (index, fecha) => voucherE(1 + index, fecha)),
+            ...dated(exportCredit, (index, fecha) => voucherE(1 + index, fecha, { tipo: 21 })),
           ],
           previous: first === 1 ? [] : [voucherC(first - 1, '2025-12-01')],
         };
@@ -268,9 +280,6 @@ describe('sin comprobar que están todos no hay tope', () => {
         const missing = inPeriod[pick % inPeriod.length];
 
         expect((await summaryOf(all, { arca })).limite, 'con todos').toBeDefined();
-
-        // La E solo se sabe que falta si hay otra guardada: el resto lo afirma la persona.
-        fc.pre(missing?.tipo !== 19 || inPeriod.filter(({ tipo }) => tipo === 19).length > 1);
 
         const summary = await summaryOf(
           all.filter((one) => one !== missing),
@@ -308,21 +317,140 @@ describe('lo hecho en la web de ARCA, importado', () => {
     expect(summary.faltantes[0]?.comando).toBe('arcli comprobantes importar emitidos.csv');
   });
 
-  it('si ARCA contesta con un error, no está completo', async () => {
-    const summary = await summaryOf(web, {
-      arca: {
-        lastNumber: async ({ puntoVenta }) => {
-          if (puntoVenta === 2) {
-            throw new AppError('11002 El punto de venta no está habilitado.', { code: 'ARCA_LAST_VOUCHER_ERROR' });
-          }
+  /** El punto de venta 2 da ese error en todos los tipos; los demás no tienen nada. */
+  const failingAt2 = (codigo: number, points: readonly number[] = [3]): BilledSummaryInput['arca'] => ({
+    ...arcaWith([], [...points]),
+    lastNumber: async ({ puntoVenta }) => {
+      if (puntoVenta === 2) {
+        throw arcaError(codigo);
+      }
 
-          return 0;
-        },
-        pointsOfSale: async () => [3],
+      return 0;
+    },
+  });
+
+  it('si ARCA contesta con otro error, no está completo', async () => {
+    expectNoLimit(await summaryOf(web, { arca: failingAt2(500) }), ['consulta-fallida']);
+  });
+
+  it.each([
+    ['en curso', false, NOW],
+    ['--anterior', true, NOW],
+    ['--anterior, a los pocos días del cierre', true, new Date('2027-01-03T15:00:00Z')],
+  ])('11002 y ARCA no lo lista (%s): el final lo cubre la confirmación', async (_name, anterior, now) => {
+    const at = (confirmation: BilledSummaryInput['confirmation']) =>
+      summaryOf(web, { anterior, arca: failingAt2(11002), confirmation, now });
+
+    expect(await at('todo-importado')).toMatchObject({ cantidad: 1, completo: true, faltantes: [] });
+    expectNoLimit(await at('sin-preguntar'), ['sin-confirmar']);
+  });
+
+  it('11002 y ARCA no lo lista: un hueco y el principio siguen contando, y no manda a `ultimos`', async () => {
+    const records = [voucherC(5, '2026-02-01'), voucherC(7, '2026-03-01')].map((record) => ({
+      ...record,
+      puntoVenta: 2,
+    }));
+    const summary = await summaryOf(records, { arca: failingAt2(11002) });
+
+    expectNoLimit(summary, ['numeracion', 'numeracion']);
+    expect(summary.faltantes.map(({ comando }) => comando)).toEqual([
+      'arcli comprobantes importar emitidos.csv',
+      'arcli comprobantes importar emitidos.csv',
+    ]);
+  });
+
+  it('11002 y no se sabe si ARCA lo lista: incompleto', async () => {
+    const arca = {
+      ...failingAt2(11002),
+      pointsOfSale: async () => {
+        throw arcaError(500);
       },
-    });
+    };
+
+    expectNoLimit(await summaryOf(web, { arca }), ['consulta-fallida', 'consulta-fallida']);
+  });
+
+  it('11002 en uno que ARCA sí lista: incompleto, con un solo faltante para todos sus tipos', async () => {
+    const summary = await summaryOf([], { arca: failingAt2(11002, [2, 3]) });
 
     expectNoLimit(summary, ['consulta-fallida']);
+    expect(jsonOf(summary).faltantes[0]).toMatchObject({
+      comando: 'arcli parametros puntos-venta',
+      puntoVenta: 2,
+      tipoArca: null,
+    });
+    expect(summary.faltantes.map(describeSummaryGap)[0]).toContain('del pv 2');
+  });
+
+  it('lo de antes del período se trae con un archivo que empiece antes, no con el mismo', async () => {
+    const summary = await summaryOf(web.slice(1), { arca: arcaWith([]) });
+
+    expect(jsonOf(summary).faltantes[0]).toMatchObject({ detalle: expect.stringContaining('empiece antes'), hasta: 4 });
+    expect(summary.faltantes.map(describeSummaryGap)[0]).toContain('empiece antes');
+  });
+});
+
+describe('la exportación se le pregunta a WSFEX, haya o no guardadas', () => {
+  const onlyC = [voucherC(1, '2026-02-01')];
+  const unauthorized = new AppError('No está autorizado.', { code: 'WSFEX_SERVICE_NOT_AUTHORIZED' });
+  const failing = (error: Error, records: readonly StoredVoucherRecord[]) => ({
+    ...arcaWith(records),
+    exportPointsOfSale: async () => {
+      throw error;
+    },
+  });
+
+  it.each([19, 20, 21])('el tipo %i que solo tiene ARCA falta', async (tipo) => {
+    const summary = await summaryOf(onlyC, {
+      arca: arcaWith([...onlyC, { numero: 1, puntoVenta: 6, tipo }], [3], [6]),
+    });
+
+    expectNoLimit(summary, ['numeracion']);
+    expect(jsonOf(summary).faltantes[0]).toMatchObject({ desde: 1, hasta: 1, puntoVenta: 6, tipoArca: tipo });
+  });
+
+  it('sin puntos de venta de exportación no frena', async () => {
+    expect((await summaryOf(onlyC, { arca: arcaWith(onlyC, [3], []) })).completo).toBe(true);
+  });
+
+  it('con el certificado sin autorizar y ninguna E guardada, no frena', async () => {
+    expect((await summaryOf(onlyC, { arca: failing(unauthorized, onlyC) })).completo).toBe(true);
+  });
+
+  it('con el certificado sin autorizar y una E guardada, incompleto', async () => {
+    expectNoLimit(await summaryOf(COMPLETE, { arca: failing(unauthorized, COMPLETE) }), ['consulta-fallida']);
+  });
+
+  it.each([
+    ['un error de ARCA', new AppError('ARCA devolvió un error.', { code: 'ARCA_EXPORT_ERROR' })],
+    ['el mismo texto con otro código', new AppError('No está autorizado.', { code: 'ARCA_EXPORT_ERROR' })],
+    ['sin conexión', new Error('connect ECONNREFUSED 127.0.0.1:443')],
+  ])('%s: incompleto, y dice que son los de exportación', async (_name, error) => {
+    const summary = await summaryOf(onlyC, { arca: failing(error, onlyC) });
+
+    expectNoLimit(summary, ['consulta-fallida']);
+    expect(summary.faltantes.map(describeSummaryGap)[0]).toContain('puntos de venta de exportación');
+  });
+});
+
+describe('el comando que trae lo que falta', () => {
+  it('el principio se cierra con el pegado al período, aunque falten varios', async () => {
+    const records = [voucherC(4, '2025-05-01'), voucherC(10, '2026-02-01'), voucherC(11, '2026-03-01')];
+    const summary = await summaryOf(records);
+
+    expect(summary.faltantes).toMatchObject([{ comando: 'arcli consultar fc 9 --pv 3', desde: 5, hasta: 9 }]);
+    expect((await summaryOf([...records, voucherC(9, '2025-12-01')])).completo).toBe(true);
+  });
+
+  it.each([
+    [51, false],
+    [52, true],
+  ])('del 2 al %i: conviene importar: %s', async (hasta, advises) => {
+    const summary = await summaryOf([voucherC(1, '2026-02-01')], {
+      arca: arcaWith([{ numero: hasta, puntoVenta: 3, tipo: 11 }]),
+    });
+
+    expect(summary.faltantes.map(describeSummaryGap)[0]?.includes('Mis Comprobantes')).toBe(advises);
   });
 });
 
@@ -407,6 +535,14 @@ describe('la exclusión, con los últimos 12 meses corridos', () => {
     });
   });
 
+  it('pasado el tope de la K lo dice, sin afirmar que ya está excluido', async () => {
+    const at = async (cents: number) =>
+      jsonOf(await summaryOf([big(cents)])).avisos.find((notice) => notice.includes('categoría K')) ?? '';
+
+    expect(await at(limitOf('K'))).not.toContain('Pasaste');
+    expect(await at(limitOf('K') + 1)).toMatch(/Pasaste el tope de la categoría K.*Puede.*revisalo en ARCA/);
+  });
+
   it('si falta algo de esos 12 meses, no dice nada de ellos', async () => {
     const summary = await summaryOf([voucherC(5, '2025-12-28', { totalCentavos: nearK }), voucherC(6, '2026-05-01')]);
 
@@ -447,7 +583,7 @@ it('en testing no consulta ARCA ni el padrón', async () => {
   };
 
   await summaryOf(COMPLETE, {
-    arca: { lastNumber: fail, pointsOfSale: fail },
+    arca: { exportPointsOfSale: fail, lastNumber: fail, pointsOfSale: fail },
     environment: 'testing',
     now: NOW,
     status: fail,

@@ -4,7 +4,7 @@ import { onceUntilFailure } from '../../lib/concurrency/once';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { buildBilledSummary, monotributoStatusOf } from '../../modules/billed-summary/billed-summary';
 import { confirmationRange } from '../../modules/billed-summary/billed-summary.period';
-import { serializeSummary } from '../../modules/billed-summary/billed-summary.presenter';
+import { OUTSIDE_SOURCES, serializeSummary } from '../../modules/billed-summary/billed-summary.presenter';
 import type {
   ImportConfirmation,
   MonotributoStatus,
@@ -22,7 +22,8 @@ import { createArcaQuery, createExportQuery, withQuerySpinner, writeQueryOutput 
 import { type CliLocalRuntime, loadLocalRuntime } from '../arca-runtime';
 import { getGlobalOptions, registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createSummaryHelp } from '../help';
-import { confirm } from '../interactive/prompts';
+import { actionChoice } from '../interactive/action-choice';
+import { chooseOne } from '../interactive/prompts';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { openLocalVoucherRecords } from '../local-records';
 import { loadCategoriesTable } from '../monotributo-report';
@@ -45,7 +46,7 @@ export function registerSummaryCommand(program: Command): void {
     .option('--anterior', 'el período que cerró con el último semestre, en lugar del que está en curso')
     .option(
       '--todo-importado',
-      'afirmar que ya importaste todo lo hecho en la web de ARCA o con otro programa, sin que se pregunte',
+      `afirmar que ya está guardado todo lo que no emitiste con ARCLI en esta computadora (${OUTSIDE_SOURCES}), sin que se pregunte`,
     )
     .addHelpText('after', createSummaryHelp());
 
@@ -96,7 +97,11 @@ export function registerSummaryCommand(program: Command): void {
 const notInTesting = async (): Promise<never> => {
   throw new Error('En testing el resumen no consulta ARCA.');
 };
-const NO_ARCA: SummaryArca = { lastNumber: notInTesting, pointsOfSale: notInTesting };
+const NO_ARCA: SummaryArca = {
+  exportPointsOfSale: notInTesting,
+  lastNumber: notInTesting,
+  pointsOfSale: notInTesting,
+};
 
 interface SummaryPorts {
   readonly arca: SummaryArca;
@@ -109,11 +114,12 @@ function openPorts(command: Command, cuit: number): SummaryPorts {
     padron: new ArcaPadronGateway(arca),
     parameters: new ArcaParametersGateway(arca),
   }));
-  // Solo si hay alguna E guardada: puede usar otro certificado.
+  // Puede usar otro certificado: si no se puede abrir, falla la consulta y no el resumen.
   const exportGateway = onceUntilFailure(async () => createExportQuery(command).gateway);
 
   return {
     arca: {
+      exportPointsOfSale: async () => (await (await exportGateway()).getSalesPoints()).map(({ number }) => number),
       lastNumber: async ({ puntoVenta, tipo }) =>
         isExportVoucherType(tipo)
           ? (await exportGateway()).getLastVoucherNumber(tipo, puntoVenta)
@@ -129,30 +135,36 @@ function openPorts(command: Command, cuit: number): SummaryPorts {
 }
 
 /**
- * Lo hecho en la web de ARCA o con otro programa no se ve: se pregunta cada vez. Un Enter de más no afirma que está
- * todo: la primera arranca en "Sí" y la segunda en "No".
+ * Lo que no se emitió con ARCLI en esta computadora no se ve: se pregunta cada vez. Un Enter de más no afirma que está
+ * todo (la primera arranca en "Sí" y la segunda en "No") y Esc tampoco: queda sin confirmar.
  */
 async function askConfirmation(now: Date, anterior: boolean): Promise<ImportConfirmation> {
   const { desde, hasta } = confirmationRange(now, anterior);
-  const usesOthers = await confirm(
-    `¿Facturaste también en la web de ARCA o con otro programa entre el ${formatArgentineDate(desde)} y el ${formatArgentineDate(hasta)}?`,
-    'Sí, también por fuera',
-    'No, todo con ARCLI',
-    undefined,
-    { defaultAnswer: true },
+  const sources = { description: `Por ejemplo: ${OUTSIDE_SOURCES}.` };
+  const escape = { escapeLabel: 'no contestar', escapeValue: 'sin-preguntar' } as const;
+  const answer = await chooseOne<'por-fuera' | ImportConfirmation>(
+    `¿Tenés comprobantes del ${formatArgentineDate(desde)} al ${formatArgentineDate(hasta)} que no emitiste con ARCLI en esta computadora?`,
+    [
+      actionChoice('check', 'Sí, también por fuera', 'por-fuera', sources),
+      actionChoice('cross', 'No, todos salieron de acá', 'todo-importado', sources),
+    ],
+    'por-fuera',
+    escape,
   );
 
-  if (!usesOthers) {
-    return 'todo-importado';
+  if (answer !== 'por-fuera') {
+    return answer;
   }
 
-  const imported = await confirm(
-    '¿Ya importaste en ARCLI todo eso, hasta hoy?',
-    'Sí, está todo importado',
-    'No, o no estoy seguro',
-    undefined,
-    { defaultAnswer: false },
-  );
+  const left = { description: 'Los que la importación dejó afuera (por ejemplo, en moneda extranjera) no cuentan.' };
 
-  return imported ? 'todo-importado' : 'falta-importar';
+  return chooseOne<ImportConfirmation>(
+    '¿Ya están todos guardados en ARCLI?',
+    [
+      actionChoice('check', 'Sí, están todos', 'todo-importado', left),
+      actionChoice('cross', 'No, o no estoy seguro', 'falta-importar', left),
+    ],
+    'falta-importar',
+    escape,
+  );
 }

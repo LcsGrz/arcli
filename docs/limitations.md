@@ -61,9 +61,9 @@ ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.m
 
 `arcli resumen` ([consultas](consultas.md#cuánto-te-queda-del-tope-del-monotributo)) es experimental:
 
-- No ve lo hecho en la web de ARCA ni con otro programa: te lo pregunta, y cree lo que contestás.
-- Si ARCA contesta con un error al pedirle el último número de un punto de venta de la web, no lo da por completo, aunque hayas importado todo.
-- Una factura E solo se controla si ya hay alguna guardada de ese punto de venta.
+- No ve lo que no emitiste con ARCLI en esta computadora (web de ARCA, otro programa, otra computadora, controlador fiscal): te lo pregunta, y cree lo que contestás.
+- Si ARCA rechaza un punto de venta que lista (uno bloqueado o de baja, por ejemplo), no lo da por completo, aunque tengas todo guardado. Si no lo lista, es de la web, y alcanza con lo que confirmás.
+- Sin el certificado autorizado para `wsfex`, la exportación no se controla: si no hay ninguna E guardada, lo cubre lo que confirmás; si hay alguna, no lo da por completo.
 - No proyecta a 12 meses lo de quien se inscribió hace poco, y no mira superficie, luz ni alquiler.
 - No está en el asistente.
 

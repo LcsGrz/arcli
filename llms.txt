@@ -821,7 +821,8 @@ comprobante, el tope de la categoría y lo que queda. Lee la base local y consul
 
 - Con `completo: false`, `total` es parcial y `tope`, `porcentaje` y `resto` son `null`: no los calcules por tu cuenta. Corré
   los `comando` de `faltantes` y volvé a pedirlo.
-- `--todo-importado` afirma que ya se importó todo lo hecho en la web de ARCA o con otro programa. No lo pases por tu
+- `--todo-importado` afirma que ya está guardado todo lo que no se emitió con ARCLI en esta computadora (web de ARCA, otro programa,
+  otra computadora, controlador fiscal); lo que la importación dejó afuera no cuenta como guardado. No lo pases por tu
   cuenta: preguntale a la persona. Sin él, con `--json` nunca está completo.
 - Pasale siempre los `avisos`: el número hay que compararlo con el del Portal Monotributo antes de decidir.
 - Exit `0` aunque no esté completo. En testing nunca lo está.

@@ -10,10 +10,10 @@ import {
 import type { Taxpayer } from '../padron/padron';
 import { signedCents } from '../period-vouchers/period-vouchers';
 import { toCents } from '../vouchers/voucher-record.values';
-import type { LastNumber, StoredVoucherRecord, VoucherPeriod } from '../vouchers/voucher-record-store';
+import type { StoredVoucherRecord, VoucherPeriod } from '../vouchers/voucher-record-store';
 import { consultCommand, type VoucherDateRange } from '../vouchers/voucher-series';
 
-import { askLastNumbers, IMPORT_COMMAND, numberingGaps } from './billed-summary.numbering';
+import { type AskedNumbers, askLastNumbers, IMPORT_COMMAND, numberingGaps } from './billed-summary.numbering';
 import { isRecategorizationMonth, lastTwelveMonths, summaryPeriod } from './billed-summary.period';
 import type {
   BilledSummary,
@@ -46,16 +46,15 @@ export async function buildBilledSummary(input: BilledSummaryInput): Promise<Bil
   // La base antes que ARCA: si en el medio se emite otro, ARCA dice un número más y queda incompleto.
   const saved = await store.readPeriod(wholePeriod.desde, wholePeriod.hasta);
   const savedInWindow = await store.readPeriod(window.desde, window.hasta);
+  const self = `arcli resumen${anterior ? ' --anterior' : ''}`;
   const [asked, status] = isTesting
-    ? [{ gaps: [], lastNumbers: saved.lastNumbers }, undefined]
-    : await Promise.all([askLastNumbers(arca, saved, now), input.status()]);
-  const main = await measure(store, saved, wholePeriod, asked.lastNumbers, now);
+    ? [{ gaps: [], lastNumbers: saved.lastNumbers, web: [] }, undefined]
+    : await Promise.all([askLastNumbers(arca, saved, now, self), input.status()]);
+  const main = await measure(store, saved, wholePeriod, asked, now);
   const suffix = commandEnvironment === undefined ? '' : ` --${commandEnvironment}`;
   const faltantes = [
-    ...(isTesting
-      ? [{ comando: `arcli resumen${anterior ? ' --anterior' : ''} --produccion`, motivo: 'testing' } as const]
-      : []),
-    ...[...asked.gaps, ...main.gaps, ...confirmationGap(input)].map((gap) => ({
+    ...(isTesting ? [{ comando: `${self} --produccion`, motivo: 'testing' } as const] : []),
+    ...[...asked.gaps, ...main.gaps, ...confirmationGap(input, self)].map((gap) => ({
       ...gap,
       comando: `${gap.comando}${suffix}`,
     })),
@@ -90,7 +89,7 @@ export async function buildBilledSummary(input: BilledSummaryInput): Promise<Bil
     limitCents(status.letter),
     sumCents(main.vouchers),
   );
-  const recent = await measure(store, savedInWindow, window, asked.lastNumbers, now);
+  const recent = await measure(store, savedInWindow, window, asked, now);
   const exclusion =
     recent.gaps.length > 0 ? undefined : exclusionRisk(recent.vouchers, window, limitCents(TOP_CATEGORY));
 
@@ -139,14 +138,14 @@ async function measure(
   store: BilledSummaryInput['store'],
   saved: VoucherPeriod,
   periodo: VoucherDateRange,
-  lastNumbers: readonly LastNumber[],
+  asked: AskedNumbers,
   now: Date,
 ): Promise<{ readonly gaps: readonly SummaryGap[]; readonly vouchers: readonly MeasuredVoucher[] }> {
   const measured = saved.records.map((record) => ({ fecha: record.fecha, ...measureRecord(record) }));
 
   return {
     gaps: [
-      ...(await numberingGaps(store, saved, periodo, lastNumbers, now)),
+      ...(await numberingGaps(store, saved, periodo, asked, now)),
       ...measured.flatMap(({ gap }) => (gap ? [gap] : [])),
     ],
     vouchers: measured.flatMap(({ cents, fecha }) => (cents === undefined ? [] : [{ cents, fecha }])),
@@ -183,18 +182,15 @@ function measureRecord({ cotizacion, moneda, numero, puntoVenta, tipo, totalCent
     : { cents: signedCents(tipo, centsInPesos(totalCentavos, cotizacion as string)) };
 }
 
-/** ARCA no lista los puntos de venta de la web: que no falte nada de ahí lo tiene que decir la persona. */
-function confirmationGap({ anterior, confirmation, environment }: BilledSummaryInput): SummaryGap[] {
+/** Lo que no se emitió con ARCLI en esta computadora no se ve: que no falte nada de ahí lo tiene que decir la persona. */
+function confirmationGap({ confirmation, environment }: BilledSummaryInput, self: string): SummaryGap[] {
   if (environment === 'testing' || confirmation === 'todo-importado') {
     return [];
   }
 
   return [
     {
-      comando:
-        confirmation === 'falta-importar'
-          ? IMPORT_COMMAND
-          : `arcli resumen${anterior ? ' --anterior' : ''} --todo-importado`,
+      comando: confirmation === 'falta-importar' ? IMPORT_COMMAND : `${self} --todo-importado`,
       motivo: 'sin-confirmar',
     },
   ];

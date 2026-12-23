@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -11,23 +12,48 @@ import {
 import { EXPERIMENTAL_NOTICE } from '../../../modules/billed-summary/billed-summary.presenter';
 import type { VoucherRecord } from '../../../modules/vouchers/voucher-record-store';
 import { soapAnswer, soapFault } from '../../../testing/arca-server';
-import { readTag } from '../../../testing/arca-soap';
-import { confirm } from '../../interactive/prompts';
+import { FEX_OK, readTag } from '../../../testing/arca-soap';
 import { createProgram } from '../../program';
 
 import { base, emitted, invoiceC, store } from './comprobantes.importar.fixture';
-import { arca, location, plain, type Run, run, seen, usePendingCommands, writeConfig } from './pendientes.fixture';
-import { CTRL_C } from './pendientes.reintentar.fixture';
+import { arca, location, type Run, run, seen, usePendingCommands, writeConfig } from './pendientes.fixture';
 
 /**
  * `arcli resumen`, el comando entero contra el ARCA falso, el 18/11/2026: lo que se le pregunta a ARCA y a la persona, el
  * `--json` y el texto. Los casos de qué falta están en src/modules/billed-summary/__tests__.
  */
 
-vi.mock('../../interactive/prompts', async (original) => ({
-  ...(await original<typeof import('../../interactive/prompts')>()),
-  confirm: vi.fn(),
-}));
+/** Lo que se aprieta en cada pregunta, y lo que se preguntó. */
+const terminal = vi.hoisted(() => ({ asked: [] as string[], keys: [] as string[] }));
+
+// La pregunta de verdad: las teclas entran por un stream propio y lo dibujado se descarta.
+vi.mock('../../interactive/list-select', async (original) => {
+  const real = await original<typeof import('../../interactive/list-select')>();
+
+  return {
+    ...real,
+    listSelect: ((config: { readonly message: string }, context: object = {}) => {
+      const input = new PassThrough();
+      const keys = terminal.keys.shift();
+
+      terminal.asked.push(config.message);
+      setTimeout(() => {
+        if (keys === ESC) {
+          process.stdin.emit('keypress', '', { name: 'escape' });
+        } else {
+          input.write(keys ?? '\u0003');
+        }
+      }, 5);
+
+      return real.listSelect(config as never, { ...context, input, output: new PassThrough().resume() } as never);
+    }) as never,
+  };
+});
+
+const ESC = '\u001B';
+const ENTER = '\r';
+const UP = '\u001B[A';
+const DOWN = '\u001B[B';
 
 usePendingCommands();
 
@@ -36,13 +62,34 @@ const D =
 const INSCRIPTO =
   '<datosRegimenGeneral><impuesto><idImpuesto>30</idImpuesto><descripcionImpuesto>IVA</descripcionImpuesto></impuesto></datosRegimenGeneral>';
 
-/** ARCA: el punto de venta 3, con esos últimos números por tipo, y lo que dice el padrón (`null`, falla). */
-function arcaSays(lastNumbers: Readonly<Record<number, number>>, padron: string | null = D): void {
+const isLoginFor = (service: string, body: string) =>
+  Buffer.from(readTag(body, 'in0'), 'base64').toString('latin1').includes(`<service>${service}</service>`);
+
+/**
+ * ARCA: el punto de venta 3, con esos últimos números por tipo, lo que dice el
+ * padrón (`null`, falla), los puntos de venta que rechaza con ese código y los últimos de la E (`null`, sin autorizar).
+ */
+function arcaSays(
+  lastNumbers: Readonly<Record<number, number>>,
+  padron: string | null = D,
+  errorsByPoint: Readonly<Record<number, number>> = {},
+  exported: Readonly<Record<number, number>> | null = {},
+): void {
   const answers: Readonly<Record<string, (body: string) => string>> = {
-    FECompUltimoAutorizado: (body) =>
-      `<FECompUltimoAutorizadoResult><CbteNro>${lastNumbers[Number(readTag(body, 'CbteTipo'))] ?? 0}</CbteNro></FECompUltimoAutorizadoResult>`,
+    FECompUltimoAutorizado: (body) => {
+      const error = errorsByPoint[Number(readTag(body, 'PtoVta'))];
+
+      return error
+        ? `<FECompUltimoAutorizadoResult><Errors><Err><Code>${error}</Code><Msg>No habilitado</Msg></Err></Errors></FECompUltimoAutorizadoResult>`
+        : `<FECompUltimoAutorizadoResult><CbteNro>${lastNumbers[Number(readTag(body, 'CbteTipo'))] ?? 0}</CbteNro></FECompUltimoAutorizadoResult>`;
+    },
     FEParamGetPtosVenta: () =>
       '<FEParamGetPtosVentaResult><ResultGet><PtoVenta><Nro>3</Nro><EmisionTipo>CAE</EmisionTipo><Bloqueado>N</Bloqueado><FchBaja>NULL</FchBaja></PtoVenta></ResultGet></FEParamGetPtosVentaResult>',
+    // El punto de venta de exportación, el 6; sin `exported`, ninguno.
+    FEXGetLast_CMP: (body) =>
+      `<FEXGetLast_CMPResult><FEXResult_LastCMP><Cbte_nro>${exported?.[Number(readTag(body, 'Cbte_Tipo'))] ?? 0}</Cbte_nro></FEXResult_LastCMP>${FEX_OK}</FEXGetLast_CMPResult>`,
+    FEXGetPARAM_PtoVenta: () =>
+      `<FEXGetPARAM_PtoVentaResult>${Object.keys(exported ?? {}).length > 0 ? '<FEXResultGet><ClsFEXResponse_PtoVenta><Pve_Nro>6</Pve_Nro><Pve_Bloqueado>N</Pve_Bloqueado><Pve_FchBaja>NULL</Pve_FchBaja></ClsFEXResponse_PtoVenta></FEXResultGet>' : ''}${FEX_OK}</FEXGetPARAM_PtoVentaResult>`,
     getPersona_v2: () =>
       `<personaReturn><datosGenerales><estadoClave>ACTIVO</estadoClave></datosGenerales>${padron ?? ''}</personaReturn>`,
   };
@@ -50,6 +97,11 @@ function arcaSays(lastNumbers: Readonly<Record<number, number>>, padron: string 
   arca().respond((operation, _call, body) => {
     if (operation === 'getPersona_v2' && padron === null) {
       return { cuerpo: soapFault('Server', 'Servicio no disponible'), estado: 500 };
+    }
+
+    // El pedido del ticket va firmado (CMS), con el nombre del servicio adentro.
+    if (exported === null && operation === 'loginCms' && isLoginFor('wsfex', body)) {
+      return { cuerpo: soapFault('coe.notAuthorized', 'Computador no autorizado a acceder al servicio'), estado: 500 };
     }
 
     const answer = answers[operation];
@@ -76,14 +128,16 @@ function jsonOf({ code, stderr, stdout }: Run): Record<string, unknown> {
   return JSON.parse(stdout) as Record<string, unknown>;
 }
 
-/** Hay una terminal, y contesta eso. */
-function answers(...replies: readonly boolean[]): void {
+/** Hay una terminal, y en cada pregunta se aprieta eso; en una de más, Ctrl+C. */
+function answers(...keys: readonly string[]): void {
   process.stdin.isTTY = true;
   process.stdout.isTTY = true;
-  replies.forEach((reply) => vi.mocked(confirm).mockResolvedValueOnce(reply));
+  terminal.keys = [...keys];
 }
 
 beforeEach(() => {
+  terminal.asked = [];
+  terminal.keys = [];
   // Ya se consultó una vez la página de categorías: vale la tabla incluida, sin salir a la red.
   writeFileSync(join(location().dataDirectory, 'monotributo.json'), JSON.stringify({ primeraConsulta: '20261101' }));
   arcaSays({ 11: 2, 13: 1 });
@@ -126,7 +180,7 @@ describe('completo', () => {
     );
     expect(seen(result)).toContain('Función experimental.');
     expect(base('produccion')).toEqual(before);
-    expect(confirm).not.toHaveBeenCalled();
+    expect(terminal.asked).toEqual([]);
   });
 
   it('pasado del tope', async () => {
@@ -171,12 +225,12 @@ describe('incompleto', () => {
     await saveAll();
 
     if (args.length > 0) {
-      answers(false);
+      answers(ENTER);
     }
 
     const result = await resumen(...args);
 
-    expect(confirm).not.toHaveBeenCalled();
+    expect(terminal.asked).toEqual([]);
     expect(result.code).toBe(0);
     expect(result.stdout).toContain('arcli resumen --todo-importado --produccion');
     expect(result.stdout).not.toContain('Te quedan');
@@ -193,19 +247,17 @@ describe('incompleto', () => {
 
 describe('en una terminal pregunta por lo hecho en otro lado', () => {
   it.each([
-    ['todo con ARCLI', [false], true],
-    ['por fuera, ya importado', [true, true], true],
-    ['por fuera, sin importar', [true, false], false],
-  ])('%s', async (_name, replies, complete) => {
+    ['todo con ARCLI', [`${DOWN}${ENTER}`], true],
+    ['por fuera, ya guardado', [ENTER, `${UP}${ENTER}`], true],
+    ['por fuera, sin guardar: dos Enter no afirman nada', [ENTER, ENTER], false],
+  ])('%s', async (_name, keys, complete) => {
     await saveAll();
-    answers(...replies);
+    answers(...keys);
 
     const result = await resumen();
 
-    expect(plain(vi.mocked(confirm).mock.calls[0]?.[0] ?? '')).toContain('entre el 19/11/2025 y el 18/11/2026');
-    expect(vi.mocked(confirm).mock.calls.map((call) => call[4]?.defaultAnswer)).toEqual(
-      [true, false].slice(0, replies.length),
-    );
+    expect(terminal.asked).toHaveLength(keys.length);
+    expect(terminal.asked[0]).toContain('del 19/11/2025 al 18/11/2026 que no emitiste con ARCLI en esta computadora');
     expect(seen(result).includes('Te quedan')).toBe(complete);
 
     if (!complete) {
@@ -213,12 +265,66 @@ describe('en una terminal pregunta por lo hecho en otro lado', () => {
     }
   });
 
+  it.each([
+    ['la primera', [ESC]],
+    ['la segunda', [ENTER, ESC]],
+  ])('Esc en %s no afirma nada: queda sin confirmar', async (_name, keys) => {
+    await saveAll();
+    answers(...keys);
+
+    const result = await resumen();
+
+    expect(terminal.asked).toHaveLength(keys.length);
+    expectNoLimitInText(result);
+    expect(seen(result)).toContain('No está confirmado');
+    expect(seen(result)).toContain('arcli resumen --todo-importado --produccion');
+  });
+
   it('Ctrl+C no muestra nada', async () => {
     answers();
-    vi.mocked(confirm).mockRejectedValueOnce(CTRL_C);
 
     expect(seen(await resumen())).not.toContain('Total');
+    expect(terminal.asked).toHaveLength(1);
   });
+});
+
+/** ARCA contesta 11002 por el punto de venta 2, que no lista. */
+it('lo importado de un punto de venta de la web que ARCA no conoce: alcanza con la confirmación', async () => {
+  await save(emitted(invoiceC(1, { fecha: '2026-03-10', total: 100_000_000 }), { fuente: 'importado', puntoVenta: 2 }));
+  arcaSays({}, D, { 2: 11002 });
+
+  expect(jsonOf(await resumen('--todo-importado', '--json'))).toMatchObject({ completo: true, faltantes: [] });
+  expect(jsonOf(await resumen('--json'))).toMatchObject({
+    completo: false,
+    faltantes: [{ motivo: 'sin-confirmar' }],
+  });
+});
+
+it('una nota de crédito E que solo tiene ARCA: falta, con la E de WSFEX', async () => {
+  await saveAll();
+  arcaSays({ 11: 2, 13: 1 }, D, {}, { 21: 1 });
+
+  expect(jsonOf(await resumen('--todo-importado', '--json'))).toMatchObject({
+    completo: false,
+    faltantes: [{ desde: 1, hasta: 1, motivo: 'numeracion', puntoVenta: 6, tipoArca: 21 }],
+  });
+});
+
+it.each([
+  ['sin ninguna E guardada, no frena', [], true, []],
+  ['con una guardada, incompleto', [emitted(invoiceC(1, { tipo: 19 }), { servicio: 'wsfex' })], false, [19]],
+])('el certificado sin autorizar para wsfex: %s', async (_name, exported, completo, tipos) => {
+  await saveAll();
+  await save(...exported);
+  arcaSays({ 11: 2, 13: 1 }, D, {}, null);
+
+  const json = jsonOf(await resumen('--todo-importado', '--json'));
+
+  expect(json).toMatchObject({
+    completo,
+    faltantes: tipos.map((tipoArca) => ({ motivo: 'consulta-fallida', tipoArca })),
+  });
+  expect(json.faltantes).toHaveLength(tipos.length);
 });
 
 describe('sin tope', () => {
@@ -278,7 +384,7 @@ it('los comandos sugeridos existen y se pueden correr tal cual', async () => {
     summaryOf(records, { arca: arcaWith([{ numero: 900, puntoVenta: 3, tipo: 11 }]), confirmation: 'sin-preguntar' }),
     summaryOf(records, {
       anterior: true,
-      arca: { lastNumber: down, pointsOfSale: down },
+      arca: { exportPointsOfSale: down, lastNumber: down, pointsOfSale: down },
       confirmation: 'sin-preguntar',
     }),
     summaryOf(records, { environment: 'testing' }),
