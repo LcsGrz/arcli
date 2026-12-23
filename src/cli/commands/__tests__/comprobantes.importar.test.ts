@@ -283,6 +283,100 @@ describe('lo que no se importa', () => {
   });
 });
 
+describe('en moneda extranjera: el archivo trae los importes en pesos', () => {
+  const dollarsOf = (changes: Partial<CsvVoucher> = {}) =>
+    invoiceC(20, { cotizacion: '1450,5', fecha: '2026-10-09', moneda: 'USD', total: 145_050_00, ...changes });
+  /** Como la guardó ARCLI: en dólares, con otro total que el del archivo. */
+  const savedInDollars = (voucher: CsvVoucher, changes: Parameters<typeof emitted>[1] = {}) =>
+    store().save(
+      emitted(voucher, {
+        cotizacion: '1450.500000',
+        moneda: 'DOL',
+        netoCentavos: 10_000,
+        totalCentavos: 10_000,
+        ...changes,
+      }),
+    );
+
+  it.each([
+    ['una C', {}, {}],
+    ['una E', { tipo: 19 }, { servicio: 'wsfex' as const }],
+  ])('%s ya guardada cuenta en "Ya estaban", en la vista previa y al importar, sin tocarla', async (_name, csv, db) => {
+    const dollars = dollarsOf(csv);
+
+    await savedInDollars(dollars, db);
+
+    const before = base();
+    const expected = {
+      avisos: [],
+      completados: 0,
+      iguales: 1,
+      importado: false,
+      noImportados: [],
+      nuevos: 0,
+      periodo: { desde: '2026-10-09', hasta: '2026-10-09' },
+    };
+
+    expect(await importJson([dollars])).toEqual(expected);
+    // Con `--confirmar`, `importado` es `true` también si ya estaban todos.
+    expect(await importAll([dollars])).toEqual({ ...expected, importado: true });
+    expect(base()).toEqual(before);
+
+    // Con una nueva sí se escribe: la de dólares queda igual.
+    const mixed = await importAll([dollars, invoiceC(2)]);
+
+    expect(countsOf(mixed)).toEqual({ completados: 0, iguales: 1, noImportados: 0, nuevos: 1 });
+    expectNothingLost(before, base());
+    expect((await saved()).get(dollars.cae)).toMatchObject({ moneda: 'DOL', totalCentavos: 10_000 });
+  });
+
+  it('en texto no dice que falta', async () => {
+    const dollars = dollarsOf();
+
+    await savedInDollars(dollars);
+
+    const { stdout } = await importar([dollars]);
+
+    expect(stdout).toMatch(/Ya estaban\s+1/);
+    expect(stdout).not.toContain('arcli consultar');
+  });
+
+  it('una que no está guardada sigue sin importarse, con su comando', async () => {
+    expect((await importAll([mine, dollarsOf()])).noImportados).toEqual([
+      {
+        comando: 'arcli consultar fc 20 --pv 3 --arca',
+        comprobante: 'Factura C 00003-00000020',
+        linea: 3,
+        motivo: 'moneda-extranjera',
+      },
+    ]);
+  });
+
+  it.each([
+    ['otro número', { numero: 21 }],
+    ['otro punto de venta', { puntoVenta: 4 }],
+    ['otro tipo', { tipo: 13 }],
+  ])('su CAE ya está con %s: es el mismo conflicto que en pesos', async (_name, changes) => {
+    const dollars = dollarsOf();
+
+    await savedInDollars({ ...dollars, ...changes });
+
+    const before = base();
+
+    expect((await importAll([mine, dollars])).noImportados).toMatchObject([{ linea: 3, motivo: 'cae-en-otro-numero' }]);
+    expect(base()).toEqual(before);
+  });
+
+  it('su CAE lo reemplazó otro: no cuenta como guardada', async () => {
+    const [old, current] = [dollarsOf(), dollarsOf()];
+
+    await savedInDollars(old);
+    await savedInDollars(current, { fuente: 'arca' });
+
+    expect((await importAll([mine, old])).noImportados).toMatchObject([{ linea: 3, motivo: 'otro-cae' }]);
+  });
+});
+
 describe('el comando que trae de ARCA lo que no se importó', () => {
   /** Lo corre tal cual, y tiene que ir a ARCA: contestar con lo guardado no lo trae. */
   async function runSuggested(comando: string | null | undefined) {

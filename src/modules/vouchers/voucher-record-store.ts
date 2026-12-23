@@ -1,6 +1,6 @@
 import type { LocalDataErrorReason } from '../local-data/local-data-error';
 
-import type { ImportOutcome } from './voucher-import.plan';
+import type { ImportCandidate, ImportOutcome } from './voucher-import.plan';
 
 /**
  * El puerto de los comprobantes guardados en esta computadora (ARQ-12). El adaptador sobre SQLite está en
@@ -412,10 +412,13 @@ export interface VoucherImportStore {
    * Lo que haría `importAll`, sin escribir. Sin base, no hay nada guardado y no se crea. `repeated`, los códigos que el
    * archivo trae en varios números (`repeatedCodes`).
    */
-  previewImport(records: readonly VoucherRecord[], repeated: ReadonlySet<string>): Promise<readonly ImportOutcome[]>;
+  previewImport(
+    candidates: readonly ImportCandidate[],
+    repeated: ReadonlySet<string>,
+  ): Promise<readonly ImportOutcome[]>;
   /** Todos en una transacción: si uno falla, no queda ninguno. Decide de nuevo, con lo que haya en ese momento. */
   importAll(
-    records: readonly VoucherRecord[],
+    candidates: readonly ImportCandidate[],
     repeated: ReadonlySet<string>,
   ): Promise<SaveSideEffects & { readonly outcomes: readonly ImportOutcome[] }>;
   /** Si alguno de esos CAE está guardado, aunque esté reemplazado. */

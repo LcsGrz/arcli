@@ -2,7 +2,7 @@ import { formatShellCommand } from '../../lib/shell/shell-argument';
 
 import { voucherShortcutByArcaType } from './voucher-fetch-command';
 import type { ImportableRow, NotImportedRow, readIssuedVouchers } from './voucher-import';
-import { type ImportOutcome, repeatedCodes } from './voucher-import.plan';
+import { type ImportCandidate, type ImportOutcome, repeatedCodes } from './voucher-import.plan';
 import { formatVoucherNumber } from './voucher-number';
 import type { VoucherNumber, VoucherRecord } from './voucher-record-store';
 import { namedVoucherKind, voucherKindOfType } from './voucher-types';
@@ -26,6 +26,17 @@ type Rows = ReturnType<typeof readIssuedVouchers>;
 
 export const importableRows = (rows: Rows): ImportableRow[] => rows.filter((row) => row.kind === 'comprobante');
 
+/** Lo que se compara con lo guardado: los importables y los de moneda extranjera, que pueden estar de antes. */
+function candidateOf(row: Rows[number]): ImportCandidate | undefined {
+  if (row.kind === 'comprobante') {
+    return row.record;
+  }
+
+  return row.motivo === 'moneda-extranjera' ? row.voucher : undefined;
+}
+
+export const importCandidates = (rows: Rows): ImportCandidate[] => rows.flatMap((row) => candidateOf(row) ?? []);
+
 /** Los códigos que el archivo repite en varios números, contando los que no se importan por otra cosa. */
 export const repeatedIn = (rows: Rows): ReadonlySet<string> =>
   repeatedCodes(
@@ -38,33 +49,41 @@ export const repeatedIn = (rows: Rows): ReadonlySet<string> =>
 export const caesOf = (rows: Rows): string[] =>
   rows.flatMap((row) => (row.kind === 'comprobante' ? row.record.cae : (row.voucher?.cae ?? [])));
 
-/** `outcomes`, uno por cada importable y en su orden. */
+/** `outcomes`, uno por cada `importCandidates` y en su orden. */
 export function importReport(rows: Rows, outcomes: readonly ImportOutcome[]): ImportReport {
-  const importable = importableRows(rows);
-  const results = importable.map((row, index) => ({ outcome: outcomes[index], row }));
+  const results = rows
+    .flatMap((row) => {
+      const candidate = candidateOf(row);
+
+      return candidate ? [{ candidate, row }] : [];
+    })
+    .map((result, index) => ({ ...result, outcome: outcomes[index] }));
   const count = (kind: ImportOutcome['kind']) => outcomes.filter((outcome) => outcome.kind === kind).length;
-  const rejected = results.flatMap(({ outcome, row }): NotImportedRow[] =>
+  const rejected = results.flatMap(({ candidate, outcome, row }): NotImportedRow[] =>
     outcome?.kind === 'no-importable'
-      ? [{ kind: 'no-importable', linea: row.linea, motivo: outcome.motivo, voucher: row.record }]
+      ? [{ kind: 'no-importable', linea: row.linea, motivo: outcome.motivo, voucher: candidate }]
       : [],
   );
   const dates = results
-    .flatMap(({ outcome, row }) => (outcome?.kind === 'no-importable' ? [] : [row.record.fecha]))
+    .flatMap(({ candidate, outcome }) => (outcome?.kind === 'no-importable' ? [] : [candidate.fecha]))
     .toSorted();
   const [desde] = dates;
   const hasta = dates.at(-1);
 
   return {
     completados: count('completado'),
-    distintos: results.flatMap(({ outcome, row }) => (outcome && 'differs' in outcome && outcome.differs ? [row] : [])),
+    distintos: results.flatMap(({ outcome, row }) =>
+      row.kind === 'comprobante' && outcome && 'differs' in outcome && outcome.differs ? [row] : [],
+    ),
     iguales: count('igual'),
     libroIva: results.some(
-      ({ outcome, row }) =>
-        outcome?.kind === 'nuevo' && ['a', 'b'].includes(voucherKindOfType(row.record.tipo)?.letter ?? ''),
+      ({ candidate, outcome }) =>
+        outcome?.kind === 'nuevo' && ['a', 'b'].includes(voucherKindOfType(candidate.tipo)?.letter ?? ''),
     ),
-    noImportados: [...rows.filter((row) => row.kind === 'no-importable'), ...rejected].toSorted(
-      (a, b) => a.linea - b.linea,
-    ),
+    noImportados: [
+      ...rows.filter((row): row is NotImportedRow => row.kind === 'no-importable' && !candidateOf(row)),
+      ...rejected,
+    ].toSorted((a, b) => a.linea - b.linea),
     nuevos: count('nuevo'),
     ...(desde === undefined || hasta === undefined ? {} : { periodo: { desde, hasta } }),
   };

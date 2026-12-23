@@ -6,8 +6,9 @@ import { type CsvRow, readCsv } from '../../lib/text/csv';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { ivaRateId } from '../billing/arca-codes';
 
+import type { ForeignVoucher } from './voucher-import.plan';
 import { toCents, toSixDecimals } from './voucher-record.values';
-import type { VoucherNumber, VoucherRecord } from './voucher-record-store';
+import type { VoucherRecord } from './voucher-record-store';
 import { isExportVoucherType, voucherKindOfType } from './voucher-types';
 
 /*
@@ -37,7 +38,7 @@ export interface NotImportedRow {
   readonly linea: number;
   readonly motivo: ImportProblem;
   /** Sin él, la fila no se pudo leer. */
-  readonly voucher?: Pick<VoucherRecord, 'cae'> & VoucherNumber;
+  readonly voucher?: ForeignVoucher;
 }
 
 type ImportedRow = ImportableRow | NotImportedRow;
@@ -173,7 +174,8 @@ function problemOf(cells: RequiredCells): ImportProblem | undefined {
     return 'rango';
   }
 
-  // ARCA avisa que exporta los montos en pesos, y la base los guarda en la moneda del comprobante.
+  // ARCA avisa que exporta los montos en pesos, y la base los guarda en la moneda del comprobante. Si ya está guardado
+  // lo dice `planImport`.
   return cells.Moneda === '$' ? undefined : 'moneda-extranjera';
 }
 
@@ -188,6 +190,7 @@ function readRow({ cells: written, line: linea }: CsvRow, columns: readonly stri
   const tipo = required.data['Tipo de Comprobante'];
   const voucher = {
     cae: required.data['Cód. Autorización'],
+    fecha: required.data['Fecha de Emisión'],
     numero: required.data['Número Desde'],
     puntoVenta: required.data['Punto de Venta'],
     tipo,
@@ -216,7 +219,6 @@ function readRow({ cells: written, line: linea }: CsvRow, columns: readonly stri
       ...voucher,
       ...amountsOf(data),
       cotizacion: rate === undefined ? undefined : toSixDecimals(rate),
-      fecha: data['Fecha de Emisión'],
       fuente: 'importado',
       moneda: 'PES',
       receptorNombre: data['Denominación Receptor'],
