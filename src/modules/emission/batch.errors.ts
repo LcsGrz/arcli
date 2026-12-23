@@ -7,7 +7,7 @@ import { joinWithAnd } from '../../lib/text/join-with-and';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { RepeatedSale } from '../pending/repeated-sale';
 
-import { EmissionUncertainError } from './emission.errors';
+import { EmissionUncertainError, suggestQueued } from './emission.errors';
 import { EmissionStoppedError } from './emission-interruption';
 import { RepeatedSaleError, repeatedSaleLine, repeatedSaleNotices, repeatedSalesTitle } from './repeated-sale.errors';
 
@@ -83,19 +83,14 @@ function describeNextSteps(batch: {
   /** Los procesados o, si se sabe, solo los que tienen CAE. */
   readonly emitted: number;
   readonly pending: readonly number[];
-  readonly uncertainIndex?: number;
-  /** Como leer la verificacion (`verifyComparison`): en la E no hay. */
-  readonly uncertainComparison?: string;
+  /** Como seguir con el que quedo sin confirmar. */
+  readonly uncertain?: string;
 }): BatchNextSteps {
   const emitted = 'Los procesados con CAE ya se emitieron: recordá no volver a cargarlos.';
 
-  if (batch.uncertainIndex !== undefined) {
+  if (batch.uncertain !== undefined) {
     return {
-      done: [
-        ...(batch.emitted > 0 ? [emitted] : []),
-        `Verificá el #${batch.uncertainIndex} antes de reintentarlo.`,
-        ...(batch.uncertainComparison ? [batch.uncertainComparison] : []),
-      ].join(' '),
+      done: [...(batch.emitted > 0 ? [emitted] : []), batch.uncertain].join(' '),
       retry: batch.pending.length > 0 ? 'Después reintentá únicamente los que quedaron sin procesar.' : undefined,
     };
   }
@@ -103,6 +98,16 @@ function describeNextSteps(batch: {
   return batch.emitted > 0
     ? { done: emitted, retry: 'El resto no se emitió: reintentá únicamente los que quedaron sin procesar.' }
     : { retry: 'No se emitió ninguno: podés reintentar los que quedaron sin procesar.' };
+}
+
+/** Que hacer con el que quedo sin confirmar: su id en la cola o, si no se guardo, verificar su numero. */
+function describeUncertain(
+  { details: { entorno, pendiente }, finding, verifyComparison }: EmissionUncertainError,
+  index: number,
+): string {
+  return pendiente === undefined
+    ? [`Verificá el #${index} antes de reintentarlo.`, verifyComparison].filter(Boolean).join(' ')
+    : suggestQueued({ environment: entorno, finding, pendingId: pendiente }, `El #${index}`);
 }
 
 /** `sinConfirmar`, `numero` y `pendiente` son del primero, como en un lote cortado. */
@@ -201,8 +206,7 @@ export class BatchEmissionError extends AppError {
     const nextSteps = describeNextSteps({
       emitted: stopped ? stopped.issued.length : options.emitted,
       pending,
-      uncertainIndex: uncertain ? options.failedIndex : undefined,
-      uncertainComparison: uncertain?.verifyComparison,
+      uncertain: uncertain && describeUncertain(uncertain, options.failedIndex),
     });
 
     super(
@@ -217,7 +221,9 @@ export class BatchEmissionError extends AppError {
         ...(stopped && uncertain?.findingText ? [uncertain.findingText] : []),
         ...(uncertain
           ? [
-              `El #${options.failedIndex} puede haberse emitido: verificalo con \`${uncertain.verifyCommand}\` antes de reintentarlo.`,
+              uncertain.details.pendiente === undefined
+                ? `El #${options.failedIndex} puede haberse emitido: verificalo con \`${uncertain.verifyCommand}\` antes de reintentarlo.`
+                : `El #${options.failedIndex} puede haberse emitido.`,
             ]
           : []),
       ].join('\n'),
@@ -238,7 +244,7 @@ export class BatchEmissionError extends AppError {
           total: options.total,
           ...causeDetails(options.cause),
         } satisfies BatchEmissionDetails,
-        screenNote: uncertain?.queuedNote,
+        screenNote: uncertain?.screenNote,
         suggestion: [
           nextSteps.done,
           nextSteps.retry,

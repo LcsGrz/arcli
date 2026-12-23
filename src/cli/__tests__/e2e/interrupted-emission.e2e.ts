@@ -518,11 +518,11 @@ describe.skipIf(process.platform === 'win32')('un comprobante interrumpido', () 
   });
 
   it.each([
-    ['fc', INVOICE, 'createVoucher', '42', 'arcli consultar fc 42 --pv 3 --testing'],
-    ['fe', EXPORT_INVOICE, 'authorize', '9', 'arcli consultar fe 9 --pv 3 --testing'],
+    ['fc', INVOICE, 'createVoucher', '42'],
+    ['fe', EXPORT_INVOICE, 'authorize', '9'],
   ] as const)(
-    'dos señales (%s): dice que no se sabe, con qué verificarlo, y corta',
-    async (_name, args, method, number, verify) => {
+    'dos señales (%s): dice que no se sabe, con qué resolverlo, y corta',
+    async (_name, args, method, number) => {
       const result = await run([...args, '--json'], { hold: [method, 1], signals: ['SIGINT', 'SIGINT'] });
 
       expect(sent()).toEqual([number]);
@@ -530,7 +530,7 @@ describe.skipIf(process.platform === 'win32')('un comprobante interrumpido', () 
       expect(result.stderr).toContain('EMISSION_UNCERTAIN');
       expect(JSON.parse(result.stderr)).toMatchObject({
         codigo: 'EMISSION_UNCERTAIN',
-        sugerencia: expect.stringContaining(verify),
+        sugerencia: expect.stringMatching(/`arcli pendientes reintentar [\da-f]{8} --testing`/),
       });
       expect(cutBySignal(result)).toBe(true);
     },
@@ -738,7 +738,7 @@ describe.skipIf(process.platform === 'win32')('el cursor que escondió el spinne
       signals: ['SIGINT', 'SIGINT'],
     });
 
-    expect(plain(result.stderr)).toContain('arcli consultar fc 42 --pv 3 --testing');
+    expect(plain(result.stderr)).toMatch(/arcli pendientes reintentar [\da-f]{8} --testing/);
     expect(cursor(result)).toBe('\u001B[?25h');
     expect(cutBySignal(result)).toBe(true);
   });

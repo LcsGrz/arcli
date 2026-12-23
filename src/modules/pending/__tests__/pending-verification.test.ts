@@ -423,7 +423,7 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
   });
 
   it.each<Look>(['libre', 'otro', 'dudoso', 'corte'])(
-    'el contrato del error no cambia: solo se suma `pendiente` (%s)',
+    'el error suma `pendiente` y manda a reintentar ese id (%s)',
     async (look) => {
       const { outcome, pending } = await cut(family, [look]);
       const [saved] = await pending.rows();
@@ -431,7 +431,9 @@ describe.each([...FAMILIES, identified])('después de un corte: $name', (family)
       const error = errorOf(outcome);
 
       expect(error?.details).toEqual({ ...today.details, pendiente: saved?.id });
-      expect(error?.suggestion).toBe(today.suggestion);
+      expect(error?.suggestion).toContain(`\`arcli pendientes reintentar ${saved?.id.slice(0, 8)} --testing\``);
+      expect(error?.suggestion).toContain('no lo vuelvas a cargar');
+      expect(error?.suggestion).not.toContain('arcli consultar');
     },
   );
 

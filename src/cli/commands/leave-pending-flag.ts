@@ -9,7 +9,7 @@ import { isWritten } from './written-flag';
 /** `--dejar-pendiente`, en cada comando que emite. */
 export const LEAVE_PENDING_FLAG = '--dejar-pendiente';
 export const LEAVE_PENDING_FLAG_DESCRIPTION =
-  'si ARCA no contesta antes de mandar el comprobante, dejarlo pendiente en esta computadora sin preguntar (arcli pendientes)';
+  'si ARCA no contesta antes de mandar el comprobante, dejarlo pendiente en esta computadora sin preguntar (arcli pendientes); si contesta, se emite';
 
 /** Si se pidió. Con `--previsualizar`, que no emite, es un error de entrada (con `--revisar`, `readReviewFlag`). */
 export function readLeavePendingFlag(command: Command): boolean {

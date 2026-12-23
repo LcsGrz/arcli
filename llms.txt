@@ -80,7 +80,7 @@ Mirá `detalles`:
   y moneda) que había quedado sin confirmar, con ese `numero` y ese `cae`. Preguntale a la persona si es la misma. Si lo
   es, listo: no la repitas. Si es otra venta, repetí el comando y sale (en la E, sin `--numero` ni `--id-solicitud`).
 - **No trae `cae`:** se mandó y puede estar emitida. ARCLI ya consultó una vez y no lo pudo confirmar. No repitas el
-  comando: seguí con el id de `detalles.pendiente`.
+  comando: seguí con el id de `detalles.pendiente` (`sugerencia` trae el comando con su principio, que también sirve).
 
 ```bash
 arcli pendientes reintentar <detalles.pendiente> --produccion --json            # solo consulta, no emite

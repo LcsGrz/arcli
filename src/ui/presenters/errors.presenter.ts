@@ -98,14 +98,18 @@ function formatErrorDetails({ code, details }: AppError, said: string): string[]
 
   // Arrays y objetos (por ejemplo, la lista de items de un lote) solo van en el JSON:
   // en texto se verian como "[object Object]" y ya estan en el mensaje.
-  return Object.entries(details)
-    .filter(([key]) => !JSON_ONLY_DETAILS.has(key) && !JSON_ONLY_DETAILS_BY_CODE[code]?.has(key))
-    .filter(([, value]) => value !== null && value !== undefined && value !== '' && typeof value !== 'object')
-    .filter(
-      ([key, value]) =>
-        !alreadySaid(said, key === 'path' ? shortenPath(String(value)) : value) && !alreadySaid(said, value),
-    )
-    .map(([key, value]) => `${bold(`${DETAIL_LABELS[key] ?? key}:`)} ${String(value)}`);
+  return (
+    Object.entries(details)
+      .filter(([key]) => !JSON_ONLY_DETAILS.has(key) && !JSON_ONLY_DETAILS_BY_CODE[code]?.has(key))
+      // Con el pendiente guardado se sigue por su id: el de la solicitud no le sirve a quien lee.
+      .filter(([key]) => key !== 'idSolicitud' || !('pendiente' in details))
+      .filter(([, value]) => value !== null && value !== undefined && value !== '' && typeof value !== 'object')
+      .filter(
+        ([key, value]) =>
+          !alreadySaid(said, key === 'path' ? shortenPath(String(value)) : value) && !alreadySaid(said, value),
+      )
+      .map(([key, value]) => `${bold(`${DETAIL_LABELS[key] ?? key}:`)} ${String(value)}`)
+  );
 }
 
 /** Un error de la app o inesperado. Los de un esquema (zod) los describe el dominio: ver `formatInputIssues`. */

@@ -9,15 +9,10 @@ exit: 1
 ┃  No se pudo confirmar la emisión: socket hang up                                         │
 ┃                                                                                          │
 ┃  Sugerencia                                                                              │
-┃  Puede haberse emitido igual. Antes de reintentar, verificá con `arcli consultar fb 42   │
-┃  --pv 3 --testing`. Si figura, compará su receptor y su total con los que mandaste: si   │
-┃  coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió     │
-┃  con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con  │
-┃  cualquier otro error todavía no se sabe: repetí la consulta, no la emisión.             │
-┃                                                                                          │
-┃  Quedó entre los comprobantes pendientes de esta computadora: los ves con `arcli         │
-┃  pendientes --testing`. Con `arcli pendientes reintentar --testing` lo consultamos en    │
-┃  ARCA y, si no está emitido, te preguntamos antes de emitirlo.                           │
+┃  Puede haberse emitido igual. Quedó entre los pendientes de esta computadora: no lo      │
+┃  vuelvas a cargar. Con `arcli pendientes reintentar 1a2b3c4d --testing` lo buscamos en   │
+┃  ARCA y, si no está emitido, te preguntamos antes de emitirlo (con `--json` o sin        │
+┃  terminal, solo se emite si sumás `--emitir`).                                           │
 ┃                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯
 

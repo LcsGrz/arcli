@@ -110,12 +110,16 @@ async function runBoth(family: Family, ending: Steps, onAsk?: (message: string) 
 
 const text = (chunks: readonly string[]) => stripAnsi(chunks.join(''));
 
-/** El error como sale en `--json`. El id del pendiente es al azar en cada corrida: solo se mira que esté. */
+/** El error como sale en `--json`. El id del pendiente es al azar en cada corrida: solo se mira que esté y se nombre. */
 function withoutPendingId(error: unknown): unknown {
   const output = serializeCliError(error);
   const details = output.detalles as Record<string, unknown>;
 
-  return { ...output, detalles: { ...details, pendiente: typeof details.pendiente } };
+  return {
+    ...output,
+    detalles: { ...details, pendiente: typeof details.pendiente },
+    sugerencia: output.sugerencia?.replace(String(details.pendiente).slice(0, 8), '<id>'),
+  };
 }
 
 describe.each(FAMILIES)('$name: la emisión falla', (family) => {

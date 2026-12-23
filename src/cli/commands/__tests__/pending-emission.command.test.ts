@@ -569,14 +569,14 @@ describe('ARCA no contestó claro: se consulta el número antes de mostrar nada'
         codigo: 'EMISSION_UNCERTAIN',
         detalles: { numero: 42, pendiente: saved?.id, puntoVenta: 3 },
         error: expect.stringMatching(text),
-        sugerencia: expect.stringMatching(/`arcli consultar f[ce] 42 --pv 3 --testing`/),
+        sugerencia: expect.stringContaining(`\`arcli pendientes reintentar ${saved?.id.slice(0, 8)} --testing\``),
       });
       expect(result.stdout).toBe('');
       expect(result.sent).toHaveLength(1);
       expect(afterSending(result)).toEqual([LOOK, 'error: EMISSION_UNCERTAIN', 'fin: exit 1']);
     });
 
-    it('en texto, el error no muestra el id de la fila', async () => {
+    it('en texto, el error no muestra el id entero de la fila', async () => {
       const { stderr } = await run({ arca: ['incierta'], looks: ['otro'] });
 
       expect(plain(stderr)).toMatch(/otro comprobante/i);
@@ -734,14 +734,14 @@ describe('sin confirmar, en texto: dónde quedó', () => {
   ] as const;
   const COMMAND = /arcli pendientes\b/;
 
-  it.each(EMISSIONS)('%s: el error menciona `arcli pendientes`, y el --json sigue igual', async (_name, run) => {
+  it.each(EMISSIONS)('%s: el error dice una sola vez cómo reintentarlo, igual en el --json', async (_name, run) => {
     const text = await run({ arca: ['incierta'] });
 
-    expect(plain(text.stderr)).toMatch(COMMAND);
+    expect(plain(text.stderr).match(/arcli (?:pendientes|consultar)/g)).toEqual(['arcli pendientes']);
     expect(states()).toEqual(['sin-confirmar']);
 
-    // La `sugerencia` de hoy, entera, en los archivos dorados de json-golden.test.ts.
-    expect((await run({ arca: ['incierta'], json: true })).stderr).not.toMatch(COMMAND);
+    // La `sugerencia`, entera, en los archivos dorados de json-golden.test.ts.
+    expect((await run({ arca: ['incierta'], json: true })).stderr).toMatch(COMMAND);
   });
 
   it.each(EMISSIONS)(

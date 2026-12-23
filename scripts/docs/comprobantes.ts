@@ -359,7 +359,11 @@ export const OPTIONS = {
         '--revisar',
         `Revisa ${letter === 'e' ? 'el comprobante' : 'el comprobante o el lote'}, sin emitir ni preguntar`,
       ],
-      ['', '--dejar-pendiente', 'Al emitir, si ARCA no contesta antes de mandarlo, lo deja pendiente sin preguntar'],
+      [
+        '',
+        '--dejar-pendiente',
+        'Al emitir, si ARCA no contesta antes de mandarlo, lo deja pendiente sin preguntar; si contesta, se emite',
+      ],
     ],
     text: 'Sin ninguno, muestra la vista previa y pregunta antes de emitir.',
   },

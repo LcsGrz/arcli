@@ -408,8 +408,8 @@ Si el archivo contiene un array, ARCLI procesa un lote del mismo comando. **Un a
     "total": 4,
     "codigoCausa": "EMISSION_UNCERTAIN"
   },
-  "error": "El lote se interrumpió en el comprobante #3: ...\nProcesados: 2 de 4.\nSin procesar: #4.\nEl #3 puede haberse emitido: verificalo con `arcli consultar fc 44 --pv 3 --testing` antes de reintentarlo.",
-  "sugerencia": "Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. Verificá el #3 antes de reintentarlo. Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión. Después reintentá únicamente los que quedaron sin procesar."
+  "error": "El lote se interrumpió en el comprobante #3: ...\nProcesados: 2 de 4.\nSin procesar: #4.\nEl #3 puede haberse emitido.",
+  "sugerencia": "Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. El #3 quedó entre los pendientes de esta computadora: no lo vuelvas a cargar. Con `arcli pendientes reintentar 3f0c1f5e --testing` lo buscamos en ARCA y, si no está emitido, te preguntamos antes de emitirlo (con `--json` o sin terminal, solo se emite si sumás `--emitir`). Después reintentá únicamente los que quedaron sin procesar."
 }
 ```
 
@@ -2063,9 +2063,9 @@ También sale si ARCA contesta y no dice si emitió: con un CAE que no se puede 
 
 Si el CAE se lee, no es este caso: el comprobante se muestra con su CAE aunque ARCA informe también un error (`estado: "observado"`, exit code `0`, con el error en `errores`) o aunque un evento, una observación o el vencimiento vengan con otra forma (`caeVencimiento` es `null` si no es una fecha; un texto suelto en `errores` o `eventos`, o en la `E` uno sin código, sale como `{"codigo": null, "mensaje": "…"}`).
 
-`detalles` trae además `numero` (el que se le pidió a ARCA), `entorno`, `puntoVenta` y `tipoArca` (el código de ARCA del comprobante), para conciliarlo sin leer la `sugerencia`. `pendiente` es el id con que quedó guardado en los [datos locales](configuration.md#datos-locales); si no se pudo guardar, no está. En A, B y C ese número no queda reservado: si otro programa emitió a la vez, puede figurar con un comprobante suyo. Por eso la `sugerencia` pide comparar el receptor y el total: si son de otro, el tuyo no salió con ese número.
+`detalles` trae además `numero` (el que se le pidió a ARCA), `entorno`, `puntoVenta` y `tipoArca` (el código de ARCA del comprobante), para conciliarlo sin leer la `sugerencia`. `pendiente` es el id con que quedó guardado en los [datos locales](configuration.md#datos-locales); si no se pudo guardar, no está. En A, B y C ese número no queda reservado: si otro programa emitió a la vez, puede figurar con un comprobante suyo. Por eso, si no quedó `pendiente`, la `sugerencia` pide consultarlo con `arcli consultar` y comparar el receptor y el total: si son de otro, el tuyo no salió con ese número.
 
-**Cómo resolverlo:** con `pendiente`, `arcli pendientes reintentar <pendiente>` hace esa consulta por vos: si está emitido, te da su CAE; si no existe en ARCA, lo emite con el mismo número (con `--json` o sin terminal, solo si sumás `--emitir`). No lo cargues además con su comando. Sin `pendiente`, seguí la `sugerencia`.
+**Cómo resolverlo:** con `pendiente`, la `sugerencia` trae el comando, con el principio del id y su entorno. `arcli pendientes reintentar <pendiente>` hace esa consulta por vos: si está emitido, te da su CAE; si no existe en ARCA, lo emite con el mismo número (con `--json` o sin terminal, solo si sumás `--emitir`). No lo cargues además con su comando. Sin `pendiente`, seguí la `sugerencia`.
 
 Los pasos previos no cuentan: si falla el login en WSAA (por ejemplo, un certificado no autorizado; uno vencido corta antes, con [`CERTIFICATE_EXPIRED`](#certificado-vencido)) o el pedido del último número, no se envió nada: sale como `ARCA_LAST_VOUCHER_ERROR` si ARCA devolvió errores, o como `UNEXPECTED_ERROR` o `TRANSIENT_ERROR` si falló o no contestó a tiempo la red o WSAA. Si el último número ya es el máximo de ARCA (99.999.999), tampoco se envía: es `INPUT_VALIDATION_ERROR`. La excepción es el ticket que vence justo entre esos pasos y la emisión: ese login va en la misma llamada que emite, y si falla o no contesta a tiempo sale `EMISSION_UNCERTAIN`: verificá antes de repetirla.
 
@@ -2081,11 +2081,11 @@ Los pasos previos no cuentan: si falla el login en WSAA (por ejemplo, un certifi
     "tipoArca": 11
   },
   "error": "No se pudo confirmar la emisión: socket hang up",
-  "sugerencia": "Puede haberse emitido igual. Antes de reintentar, verificá con `arcli consultar fc 42 --pv 3 --testing`. Si figura, compará su receptor y su total con los que mandaste: si coinciden, ya está emitido y no hay que repetirlo; si son de otro, el tuyo no salió con ese número. Si dice que ese comprobante no existe en ARCA, podés reintentarlo. Con cualquier otro error todavía no se sabe: repetí la consulta, no la emisión."
+  "sugerencia": "Puede haberse emitido igual. Quedó entre los pendientes de esta computadora: no lo vuelvas a cargar. Con `arcli pendientes reintentar 3f0c1f5e --testing` lo buscamos en ARCA y, si no está emitido, te preguntamos antes de emitirlo (con `--json` o sin terminal, solo se emite si sumás `--emitir`)."
 }
 ```
 
-En la E el número ya está fijado en la solicitud, y ARCA no autoriza dos comprobantes con el mismo número. Por eso la `sugerencia` manda a verificar ese número con `arcli consultar` y, si hay que reintentar, a usar los mismos `--numero` e `--id-solicitud`, que también vienen en `detalles` (sin `--id-solicitud` si `causa` dice que ARCA contestó con otro comprobante o con uno que ya había autorizado, como se explica abajo):
+En la E el número ya está fijado en la solicitud, y ARCA no autoriza dos comprobantes con el mismo número. `detalles` suma `idSolicitud`. Con `pendiente`, la `sugerencia` es la misma. Sin él, manda a verificar ese número con `arcli consultar` y, si hay que reintentar, a usar los mismos `--numero` e `--id-solicitud` (sin `--id-solicitud` si `causa` dice que ARCA contestó con otro comprobante o con uno que ya había autorizado, como se explica abajo):
 
 ```json
 {
@@ -2100,13 +2100,13 @@ En la E el número ya está fijado en la solicitud, y ARCA no autoriza dos compr
     "tipoArca": 19
   },
   "error": "No se pudo confirmar la emisión: socket hang up",
-  "sugerencia": "Puede haberse emitido igual. Verificalo con `arcli consultar fe 7 --pv 3 --testing`: si figura, ya está emitido. Si reintentás, usá el mismo número y la misma solicitud (`--numero 7 --id-solicitud 42 --pv 3 --testing`): si ya se había emitido, ARCA no lo autoriza dos veces."
+  "sugerencia": "Puede haberse emitido igual. Quedó entre los pendientes de esta computadora: no lo vuelvas a cargar. Con `arcli pendientes reintentar 3f0c1f5e --testing` lo buscamos en ARCA y, si no está emitido, te preguntamos antes de emitirlo (con `--json` o sin terminal, solo se emite si sumás `--emitir`)."
 }
 ```
 
-El ID de la solicitud es de todo el emisor, no de un punto de venta: si dos programas emiten una E a la vez, pueden mandar el mismo, y ARCA le contesta al segundo con el comprobante del primero, aprobado y sin ningún error. ARCLI no lo toma como propio: si ARCA contesta con un CAE y otro tipo, punto de venta o número, o dice que ya lo había autorizado, consulta el número y, si no está el tuyo, sale este error. `causa` lo dice (`ARCA contestó con otro comprobante (tipo 19, punto de venta 4, número 72)`) y la `sugerencia` manda a reintentar sin `--id-solicitud`: con el mismo, ARCA contestaría siempre lo mismo.
+El ID de la solicitud es de todo el emisor, no de un punto de venta: si dos programas emiten una E a la vez, pueden mandar el mismo, y ARCA le contesta al segundo con el comprobante del primero, aprobado y sin ningún error. ARCLI no lo toma como propio: si ARCA contesta con un CAE y otro tipo, punto de venta o número, o dice que ya lo había autorizado, consulta el número y, si no está el tuyo, sale este error. `causa` lo dice (`ARCA contestó con otro comprobante (tipo 19, punto de venta 4, número 72)`) y `arcli pendientes reintentar` lo manda con otro ID si hace falta. Si no quedó `pendiente`, la `sugerencia` manda a reintentar sin `--id-solicitud`: con el mismo, ARCA contestaría siempre lo mismo.
 
-La verificación va con `consultar` y no con `ultimos`: si después se emitieron más comprobantes que las filas de la lista, el número no aparece y parece no emitido. Solo `VOUCHER_NOT_FOUND` dice que ARCA no lo tiene. Con cualquier otro error (`ARCA_VOUCHER_QUERY_ERROR`, `ARCA_EXPORT_ERROR`, `TRANSIENT_ERROR` o uno de red) todavía no se sabe: repetí la consulta, no la emisión. La excepción es uno que existe y no se pudo leer: `error` lo dice, con su CAE, y ya está emitido.
+A mano, la verificación va con `consultar` y no con `ultimos`: si después se emitieron más comprobantes que las filas de la lista, el número no aparece y parece no emitido. Solo `VOUCHER_NOT_FOUND` dice que ARCA no lo tiene. Con cualquier otro error (`ARCA_VOUCHER_QUERY_ERROR`, `ARCA_EXPORT_ERROR`, `TRANSIENT_ERROR` o uno de red) todavía no se sabe: repetí la consulta, no la emisión. La excepción es uno que existe y no se pudo leer: `error` lo dice, con su CAE, y ya está emitido.
 
 En un lote, el mismo caso corta el lote sin reintentar y sale como `BATCH_EMISSION_ERROR` con `detalles.sinConfirmar` (el índice que hay que verificar), `detalles.numero` (el de ese comprobante) y `detalles.pendiente`.
 

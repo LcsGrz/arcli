@@ -551,7 +551,7 @@ describe('un lote', () => {
     const { detalles, sugerencia } = await leaveBatch(batchArgs({}, {}, {}, {}));
 
     expect(sugerencia).toMatch(
-      /Verificá el #2 antes de reintentarlo\..* Quedaron pendientes en esta computadora #3 y #4: /,
+      /El #2 quedó entre los pendientes de esta computadora: no lo vuelvas a cargar\..* Quedaron pendientes en esta computadora #3 y #4: /,
     );
     expect(sugerencia).not.toMatch(/reintentá únicamente/);
 
