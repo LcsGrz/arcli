@@ -1,6 +1,5 @@
 import { LocalDataError, type LocalDataErrorReason } from '../local-data/local-data-error';
 import { InvalidLocalDataCuitError } from '../local-data/local-data-files';
-import type { PendingSaveReport } from '../pending/pending-recorder';
 
 import type { SaveOutcome, VoucherRecord, VoucherRecordStore } from './voucher-record-store';
 
@@ -162,20 +161,4 @@ export function notifySaving(onSaving: LocalRecorderOptions['onSaving'], saving:
   } catch {
     // Es un aviso para quien muestra la espera: no cambia el guardado.
   }
-}
-
-/** Los resultados con lo que pasó al guardar cada uno (`localRecord` y, en la cola, `pendingRecord`), en el mismo orden. */
-export function withLocalRecords<R extends object>(
-  results: readonly R[],
-  reports: ReadonlyMap<R, LocalSaveReport>,
-  pendingReports: ReadonlyMap<R, PendingSaveReport>,
-): R[] {
-  return results.map((result) => {
-    const localRecord = reports.get(result);
-    const pendingRecord = pendingReports.get(result);
-
-    return localRecord || pendingRecord
-      ? { ...result, ...(localRecord ? { localRecord } : {}), ...(pendingRecord ? { pendingRecord } : {}) }
-      : result;
-  });
 }

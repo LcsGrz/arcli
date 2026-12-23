@@ -1,15 +1,14 @@
 import type { Clock } from '../../lib/time/clock';
 import type { ClientStore } from '../clients/client-store';
-import {
-  createClientSaver,
-  type EmittedClientSave,
-  isVoucherLinkable,
-  type SaveClientSkipReason,
-  savedClientLinkOf,
-} from '../clients/client-to-save';
+import type { SaveClientSkipReason } from '../clients/client-to-save';
 import { describeSaveClientSkip } from '../clients/client-warnings.presenter';
-import { markSavedClientUse } from '../clients/saved-client-use';
 import type { ArcliConfig } from '../config/config.schemas';
+import {
+  type AfterEmission,
+  createEmissionSavers,
+  saveAfterEmission,
+  withAfterEmission,
+} from '../emission/after-emission';
 import { createPendingRecorder, pendingAnswerOf, type PendingSaveReport } from '../pending/pending-recorder';
 import type { PendingStore } from '../pending/pending-store';
 import { verifySent } from '../pending/pending-verification';
@@ -17,7 +16,6 @@ import { createRepeatedSaleGuard, type SaleToSend } from '../pending/repeated-sa
 import { matchVoucher } from '../pending/voucher-match';
 import type { VoucherHistoryGateway } from '../vouchers/voucher-history';
 import { recordFromBillingEmission } from '../vouchers/voucher-record.mapping';
-import { createLocalRecorder, type LocalSaveReport, withLocalRecords } from '../vouchers/voucher-record-saving';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
 import {
@@ -123,14 +121,8 @@ export interface EmitBillingOptions extends EmissionInterruption {
 export async function emitBilling(options: EmitBillingOptions): Promise<EmissionOutcome<BillingExecutionResult>> {
   const { gateway, history, items, loteId, onEmitted, runtime, scope } = options;
   const service = new BillingService({ clock: options.clock });
-  // Afuera de la carrera con `abandoned` de `emitBatch` (en `onAnswered`): esperar a la base nunca deja sin confirmar
-  // algo que ya tiene CAE (diseño 2.1.1). Con Ctrl+C, el guardado se deja de esperar.
-  const recorder = createLocalRecorder(options.records, {
-    abandoned: options.abandoned,
-    onSaving: options.onSaving,
-  });
-  const reports = new Map<BillingExecutionResult, LocalSaveReport>();
-  const useFailures = new Map<BillingExecutionResult, unknown>();
+  const savers = createEmissionSavers(options);
+  const saved = new Map<BillingExecutionResult, AfterEmission>();
   const pendingReports = new Map<BillingExecutionResult, PendingSaveReport>();
   const pending = options.pending && {
     answerOf: ({ response, voucherNumber }: BillingExecutionResult) => pendingAnswerOf(response, voucherNumber!),
@@ -138,12 +130,6 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
     recorder: createPendingRecorder(options.pending, options),
     retried: options.retried,
   };
-  // Como el guardado del comprobante: afuera de la carrera de `emitBatch` y con Ctrl+C se deja de esperar.
-  const saveClient = createClientSaver(
-    { clients: options.clients, vouchers: options.records },
-    { abandoned: options.abandoned, onSaving: options.onSaving },
-  );
-  const clientSaves = new Map<BillingExecutionResult, EmittedClientSave>();
   const skips = new Map<BillingExecutionResult, SaveClientSkipReason>();
 
   /** Lo que se va a mandar, para compararlo con lo que quedo sin confirmar. Uno que no se puede armar falla al emitirlo. */
@@ -168,7 +154,7 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
           ...options,
           emisor: runtime.config.emisor,
           history,
-          recorder,
+          recorder: savers.recorder,
           seen: options.seenSales,
           store: options.pending,
         })
@@ -221,40 +207,28 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
 
       const { input } = item;
       const { cae } = result.response;
-      const report = await recorder.save(() =>
-        recordFromBillingEmission(result, {
-          condicionVenta: resolveSaleCondition(input, runtime.config),
-          descripcion: input.pdfDescription,
-          clienteId: input.savedClient?.id,
-          emisor: runtime.config.emisor,
-          loteId,
-          receptorDomicilio: input.receiverAddress,
-          receptorNombre: input.receiverName,
+
+      saved.set(
+        result,
+        await saveAfterEmission(savers, {
+          buildClient: input.saveClient && (() => clientDataFromBillingInput(input, options.clock.now())),
+          buildRecord: () =>
+            recordFromBillingEmission(result, {
+              condicionVenta: resolveSaleCondition(input, runtime.config),
+              descripcion: input.pdfDescription,
+              clienteId: input.savedClient?.id,
+              emisor: runtime.config.emisor,
+              loteId,
+              receptorDomicilio: input.receiverAddress,
+              receptorNombre: input.receiverName,
+            }),
+          cae,
+          savedClient: input.savedClient,
         }),
       );
 
-      if (report) {
-        reports.set(result, report);
-      }
-
-      // `--guardar-cliente` (CLIENTES-1 PR 5): con CAE y con el comprobante ya guardado, que se vincula por su CAE.
-      if (input.saveClient && cae) {
-        clientSaves.set(
-          result,
-          isVoucherLinkable(report)
-            ? await saveClient(() => clientDataFromBillingInput(input, options.clock.now()), cae)
-            : { result: { kind: 'voucher-not-saved' } },
-        );
-      }
-
       if (input.saveClientSkipped && cae) {
         skips.set(result, input.saveClientSkipped);
-      }
-
-      const useFailure = await markSavedClientUse(options.clients, input.savedClient, cae);
-
-      if (useFailure !== undefined) {
-        useFailures.set(result, useFailure);
       }
     },
     pending,
@@ -305,27 +279,17 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
           unsent: outcome.notSent && unsentOf(outcome.notSent, options),
         }
       : {}),
-    results: withLocalRecords(outcome.results, reports, pendingReports).map((result, position) => {
-      const answered = outcome.results[position]!;
-      const failure = useFailures.get(answered);
-      const clientSave = clientSaves.get(answered);
-      const link = savedClientLinkOf(clientSave);
+    results: withAfterEmission(outcome.results, saved, pendingReports).map((result, position) => {
       // Un comprobante del lote que se salteó: lo dice en sus `avisos` (también en stderr), solo si tiene CAE.
-      const skipped = skips.get(answered);
+      const skipped = skips.get(outcome.results[position]!);
 
-      if (failure === undefined && clientSave === undefined && skipped === undefined) {
-        return result;
-      }
-
-      return {
-        ...result,
-        ...(link ? { savedClient: link } : {}),
-        ...(clientSave ? { savedClientSave: clientSave } : {}),
-        ...(skipped === undefined
-          ? {}
-          : { savedClientSkipped: skipped, warnings: [...(result.warnings ?? []), describeSaveClientSkip(skipped)] }),
-        ...(failure === undefined ? {} : { savedClientUseFailed: failure }),
-      };
+      return skipped === undefined
+        ? result
+        : {
+            ...result,
+            savedClientSkipped: skipped,
+            warnings: [...(result.warnings ?? []), describeSaveClientSkip(skipped)],
+          };
     }),
   };
 }

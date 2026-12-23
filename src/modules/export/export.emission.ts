@@ -9,20 +9,19 @@ import {
 import { shouldEmit } from '../billing/billing.emit-decision';
 import type { EmissionInterruption } from '../billing/emission-interruption';
 import type { ClientStore } from '../clients/client-store';
+import { rememberSavedClientCountry } from '../clients/saved-client-use';
 import {
-  createClientSaver,
-  type EmittedClientSave,
-  isVoucherLinkable,
-  savedClientLinkOf,
-} from '../clients/client-to-save';
-import { markSavedClientUse, rememberSavedClientCountry } from '../clients/saved-client-use';
+  type AfterEmission,
+  createEmissionSavers,
+  saveAfterEmission,
+  withAfterEmission,
+} from '../emission/after-emission';
 import { createPendingRecorder, pendingAnswerOf, type PendingSaveReport } from '../pending/pending-recorder';
 import type { PendingStore } from '../pending/pending-store';
 import { verifySent } from '../pending/pending-verification';
 import { createRepeatedSaleGuard } from '../pending/repeated-sale';
 import { matchVoucher } from '../pending/voucher-match';
 import { recordFromExportEmission } from '../vouchers/voucher-record.mapping';
-import { createLocalRecorder, type LocalSaveReport, withLocalRecords } from '../vouchers/voucher-record-saving';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
 import type { ExportEmissionGateway, ExportGateway, ExportPreviewGateway } from './export.gateway';
@@ -167,13 +166,8 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
   }
 
   const service = new ExportService({ clock: options.clock });
-  // Como en `emitBilling`: afuera de la carrera con `abandoned`.
-  const recorder = createLocalRecorder(options.records, {
-    abandoned: options.abandoned,
-    onSaving: options.onSaving,
-  });
-  const reports = new Map<ExportExecutionResult, LocalSaveReport>();
-  const useFailures = new Map<ExportExecutionResult, unknown>();
+  const savers = createEmissionSavers(options);
+  const saved = new Map<ExportExecutionResult, AfterEmission>();
   const countryFailures = new Map<ExportExecutionResult, unknown>();
   const pendingReports = new Map<ExportExecutionResult, PendingSaveReport>();
   const pending = options.pending && {
@@ -182,11 +176,6 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
     recorder: createPendingRecorder(options.pending, options),
     retried: options.retried,
   };
-  const saveClient = createClientSaver(
-    { clients: options.clients, vouchers: options.records },
-    { abandoned: options.abandoned, onSaving: options.onSaving },
-  );
-  const clientSaves = new Map<ExportExecutionResult, EmittedClientSave>();
   const guard =
     options.pending && history && !options.retried
       ? createRepeatedSaleGuard({
@@ -194,7 +183,7 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
           emisor: runtime.config.emisor,
           exportHistory: history,
           history: undefined,
-          recorder,
+          recorder: savers.recorder,
           seen: options.seenSales,
           store: options.pending,
         })
@@ -224,33 +213,20 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
       await notifyEmitted(onEmitted, result, position);
 
       const { cae } = result.response;
-      const report = await recorder.save(() =>
-        recordFromExportEmission(result, { clienteId: input.savedClient?.id, emisor: runtime.config.emisor }),
+      const { savedClient, saveClient } = input;
+
+      saved.set(
+        result,
+        await saveAfterEmission(savers, {
+          buildClient: saveClient && (() => clientDataFromExportResult(result, { alias: saveClient.alias })),
+          buildRecord: () =>
+            recordFromExportEmission(result, { clienteId: savedClient?.id, emisor: runtime.config.emisor }),
+          cae,
+          savedClient,
+        }),
       );
 
-      if (report) {
-        reports.set(result, report);
-      }
-
-      // `--guardar-cliente` (CLIENTES-1 PR 5): con CAE y con el comprobante ya guardado, que se vincula por su CAE.
-      const { saveClient: toSave } = input;
-
-      if (toSave && cae) {
-        clientSaves.set(
-          result,
-          isVoucherLinkable(report)
-            ? await saveClient(() => clientDataFromExportResult(result, { alias: toSave.alias }), cae)
-            : { result: { kind: 'voucher-not-saved' } },
-        );
-      }
-
-      const useFailure = await markSavedClientUse(options.clients, input.savedClient, cae);
-
-      if (useFailure !== undefined) {
-        useFailures.set(result, useFailure);
-      }
-
-      const countryFailure = await rememberSavedClientCountry(options.clients, input.savedClient, result.response.cae, {
+      const countryFailure = await rememberSavedClientCountry(options.clients, savedClient, cae, {
         code: result.payload.Dst_cmp,
         name: result.display.countryName,
       });
@@ -308,24 +284,10 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
     // Sin `unsent`: los numeros ya se pidieron en la vista previa, asi que lo unico que habla con ARCA es la llamada que
     // emite (`unsentAfterExportPreview`).
     ...('error' in outcome ? { error: outcome.error, ...(outcome.repeated && { repeated: outcome.repeated }) } : {}),
-    results: withLocalRecords(outcome.results, reports, pendingReports).map((result, position) => {
-      const answered = outcome.results[position]!;
-      const useFailure = useFailures.get(answered);
-      const countryFailure = countryFailures.get(answered);
-      const clientSave = clientSaves.get(answered);
-      const link = savedClientLinkOf(clientSave);
+    results: withAfterEmission(outcome.results, saved, pendingReports).map((result, position) => {
+      const countryFailure = countryFailures.get(outcome.results[position]!);
 
-      if (useFailure === undefined && countryFailure === undefined && clientSave === undefined) {
-        return result;
-      }
-
-      return {
-        ...result,
-        ...(link ? { savedClient: link } : {}),
-        ...(clientSave ? { savedClientSave: clientSave } : {}),
-        ...(useFailure === undefined ? {} : { savedClientUseFailed: useFailure }),
-        ...(countryFailure === undefined ? {} : { savedClientCountryFailed: countryFailure }),
-      };
+      return countryFailure === undefined ? result : { ...result, savedClientCountryFailed: countryFailure };
     }),
   };
 }
