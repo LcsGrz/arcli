@@ -44,7 +44,7 @@ function withInputValue(input: ClientInput, field: EditField, value: string): Cl
 /**
  * "¿Qué querés corregir?", después de un guardado que falló: una fila por dato con lo cargado (como Editar), con el
  * cursor en el del error, y "✓ Guardar" al pie, que vuelve a probar. El documento no está: con otro es otro cliente.
- * Esc vuelve sin guardar.
+ * Esc vuelve sin guardar, a la última pregunta de Agregar.
  */
 export async function correctClientInput(
   input: ClientInput,

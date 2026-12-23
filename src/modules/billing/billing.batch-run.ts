@@ -1,6 +1,9 @@
 import { isArcaDown } from '../../lib/errors/connection-error';
 import { errorText } from '../../lib/files/file-error';
 import type { ArcliEnvironment } from '../config/config.schemas';
+import { EmissionUncertainError, type SentVoucher } from '../emission/emission.errors';
+import { ReusedRequestIdError } from '../emission/emission-failure';
+import type { BeforeSending } from '../emission/send-voucher';
 import type { PendingAnswer, PendingRecorder, PendingSaveReport, PendingSending } from '../pending/pending-recorder';
 import type { NewPending, PendingRequest, StoredPending } from '../pending/pending-store';
 import { alreadyIssuedNotice, confirmedByQueryNotice, type SentCheck } from '../pending/pending-verification';
@@ -14,15 +17,12 @@ import {
   RepeatedBatchError,
   toBatchItemError,
 } from './billing.batch';
-import { EmissionUncertainError, type SentVoucher } from './billing.errors';
 import {
   ABANDONED_REASON,
-  type BeforeSending,
   EmissionDelayedError,
   type EmissionInterruption,
   EmissionStoppedError,
 } from './emission-interruption';
-import { ReusedRequestIdError } from './emission-response';
 import { RepeatedSaleError } from './repeated-sale.errors';
 
 /** Si es un lote y de cuantos: lo que hace falta al emitir. */

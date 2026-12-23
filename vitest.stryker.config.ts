@@ -21,9 +21,6 @@ export default mergeConfig(
         'src/modules/storybook/__tests__/components-catalog-scenes.test.ts',
       ],
       pool: 'forks',
-      // El código instrumentado es más lento: en la corrida inicial, las propiedades de precedencia (fast-check) pasaban
-      // los 5 s de siempre y Stryker cortaba antes de mutar.
-      testTimeout: 30_000,
     },
   }),
 );

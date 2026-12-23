@@ -18,7 +18,7 @@ import { ResentSignalError } from '../interruption';
 import { type LocalClients, openLocalClients } from '../local-clients';
 import type { GlobalCliOptions } from '../types';
 
-import { addClientFlow, type ClientPreset } from './client-add.flow';
+import { addClientFlow } from './client-add.flow';
 import { editClientFlow } from './client-edit.flow';
 import { addClientsFromVouchersFlow } from './client-from-vouchers.flow';
 import { SAVED_CLIENTS_HELP, savedClientRows } from './client-rows';
@@ -40,6 +40,7 @@ import { isUnreadableClients, writeUnreadableClients } from './saved-clients';
 import { browseSavedList, runOptionMenu } from './saved-list-menu';
 import { createInteractiveSession, type InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
+import type { ClientPreset } from './steps/client-add';
 
 /*
  * El menú "Clientes" del asistente (CLIENTES-1 PR 4, docs/backlog/diseno-clientes-1-4.md §1): buscar, ver, editar,

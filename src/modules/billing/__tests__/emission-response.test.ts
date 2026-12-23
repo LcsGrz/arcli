@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { asArray } from '../../../lib/arrays/as-array';
+import { EmissionUncertainError } from '../../emission/emission.errors';
 import { emitWithExportAnswer } from '../../export/__tests__/export-answer.fixture';
-import { EmissionUncertainError } from '../billing.errors';
 import { formatArcaMessages } from '../billing.labels';
 import { readCae, readCaeExpiration } from '../emission-response';
 

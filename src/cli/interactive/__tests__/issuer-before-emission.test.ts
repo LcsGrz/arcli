@@ -369,7 +369,7 @@ describe('comando en una terminal', () => {
   ])('%s: Ctrl+C mientras pregunta corta sin emitir ni guardar nada', async (_name, args) => {
     issuer.answer = 'ctrl-c';
 
-    const run = await runCommand([...args, '--exportar-pdf'], { steps: [EMIT] });
+    const run = await runCommand([...args, '--exportar-pdf'], { steps: [] });
 
     expect(issuer.events).toEqual(['razonSocial']);
     expect(run.error).toMatchObject({ name: 'EmissionCancelledError' });

@@ -1,8 +1,7 @@
 import { AppError } from '../../lib/errors/app-error';
+import type { SentVoucher } from '../emission/emission.errors';
 import { maxSendingDelayText } from '../pending/pending-times';
 import type { RunCancellable } from '../pending/pending-verification';
-
-import type { SentVoucher } from './billing.errors';
 
 /**
  * Como se corta una emision desde afuera (ARQ-11). Nada de esto llega a la llamada que emite: no se cancela, a lo sumo
@@ -28,15 +27,6 @@ export interface EmissionInterruption {
   /** La primera linea del error de un lote cortado. Sin ella, "Se cortó el lote.". */
   readonly stopMessage?: () => string;
 }
-
-/** Se llama justo antes de la llamada que emite, sin nada asincronico en el medio. Si tira, no se envia. */
-export type BeforeSending = (voucher: SentVoucher) => void;
-
-/**
- * Con el numero ya pedido y antes de `BeforeSending`: guarda en esta computadora la solicitud que se esta por mandar. Si
- * tira, no se envia.
- */
-export type SaveBeforeSending<Q> = (request: Q) => Promise<void>;
 
 /** El motivo de lo que se envio y no se espero. */
 export const ABANDONED_REASON = 'se cortó antes de que ARCA contestara';
