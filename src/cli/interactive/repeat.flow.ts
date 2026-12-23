@@ -3,21 +3,13 @@ import { DEFAULT_CURRENCY_CODE } from '../../modules/billing/billing.constants';
 import { formatMoneyLabel } from '../../modules/billing/billing.labels';
 import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
 import { BILLING_RULES } from '../../modules/billing/billing.rules';
-import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
 import { discriminatesIva } from '../../modules/billing/voucher-kind-map';
-import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/export/export.kinds';
-import { amountInputText } from '../../modules/interactive/amount-input';
 import {
   advancedInputFields,
   describeCurrency,
   describeServicePeriod,
 } from '../../modules/interactive/billing-optionals';
-import {
-  exportInvoiceChoice,
-  initialVoucherKind,
-  invoiceKindChoices,
-  reciboChoices,
-} from '../../modules/interactive/choices';
+import { exportInvoiceChoice, invoiceKindChoices, reciboChoices } from '../../modules/interactive/choices';
 import {
   asksCopiedExempt,
   copiedInvoiceCbu,
@@ -30,16 +22,15 @@ import {
 import {
   billingRuleEnv,
   buildInvoiceInput,
-  invoiceFinalize,
   invoiceRuleScope,
   type InvoiceState,
 } from '../../modules/interactive/invoice-input';
-import { defaultIvaRate, totalProposal } from '../../modules/interactive/iva-rate';
+import { defaultIvaRate } from '../../modules/interactive/iva-rate';
 import { scopedRuleValidator } from '../../modules/interactive/rule-validator';
 import { foreignCurrencyOf, repeatCurrencyLock } from '../../modules/interactive/steps/currency';
 import { fieldLens, nestedLens } from '../../modules/interactive/steps/lens';
 import { normalizeDocumentNumber, validateCuit } from '../../modules/interactive/validators';
-import { BACK, type Back, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
+import { BACK, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import type { IssuedVoucher } from '../../modules/vouchers/voucher-history';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 
@@ -47,7 +38,7 @@ import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options'
 import { amountEdit, consumerEdit, editable, optionalsEdit, type StepEdit } from './editable-data';
 import { runExportRepeatFlow } from './export-repeat.flow';
 import { withFinalizeNotice } from './finalize-notice';
-import { invoiceAmountRetry, invoiceConsumer, invoiceConsumerAmount } from './invoice.flow';
+import { invoiceAmountRetry, invoiceConsumer, invoiceConsumerAmount, invoiceTotalFinalize } from './invoice.flow';
 import { pickInvoice } from './invoice-picker';
 import { markIfNew } from './new-mark';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
@@ -59,7 +50,7 @@ import {
   withChosenPointOfSale,
   withExportPointOfSale,
 } from './point-of-sale';
-import { askTextStep, type Choice, chooseStep } from './prompts';
+import { askTextStep, chooseStep } from './prompts';
 import { emissionStep, type InteractiveSession, previewAndEmit } from './session';
 import { type AmountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { cbuSteps, offerSavingCbu } from './steps/cbu';
@@ -68,6 +59,7 @@ import { currencySteps } from './steps/currency';
 import { servicePeriodSteps } from './steps/date';
 import { receiverIvaStep } from './steps/receiver';
 import { sameAmountStep } from './steps/same-amount';
+import { voucherKindStep } from './voucher-kind-step';
 
 type RepeatPeriod = 'actual' | 'anterior' | 'hoy' | 'otro';
 
@@ -154,48 +146,22 @@ export function repeatSteps(
 
   const pickVoucherKind: WizardStep<RepeatState> = {
     name: 'tipo',
-    run: async (_state, { previous }) => {
-      // Volver desde el primer paso de la E vuelve a este selector, con la E marcada.
-      let picked: ExportVoucherKind | VoucherKindDefinition | undefined = previous?.voucherKind;
-
-      for (;;) {
-        const choices: Array<Choice<ExportVoucherKind | VoucherKindDefinition>> = [
-          ...invoiceKindChoices(),
-          ...reciboChoices(),
-          markIfNew(exportInvoiceChoice(), 'repetir-e'),
-        ];
-        const voucherKind: Back | ExportVoucherKind | VoucherKindDefinition = await chooseStep<
-          ExportVoucherKind | VoucherKindDefinition
-        >('¿Qué comprobante querés repetir?', choices, picked ?? initialVoucherKind(choices), undefined, {
-          filter: true,
-        });
-
-        if (voucherKind === BACK) {
-          return BACK;
-        }
-
-        if (voucherKind !== EXPORT_VOUCHER_KIND) {
-          return { voucherKind: voucherKind as VoucherKindDefinition };
-        }
-
+    run: (_state, { previous }) =>
+      voucherKindStep({
+        choices: () => [...invoiceKindChoices(), ...reciboChoices(), markIfNew(exportInvoiceChoice(), 'repetir-e')],
+        message: '¿Qué comprobante querés repetir?',
+        previous: previous?.voucherKind,
         // La E, del punto de venta de la config o de la lista de WSFEX (TUI-38): volver desde su primera pregunta
         // vuelve a esa lista.
-        const repeated =
+        runExport: () =>
           pointOfSale === undefined
-            ? await withExportPointOfSale(
+            ? withExportPointOfSale(
                 session,
                 (ready) => runExportRepeatFlow(ready.session, ready.pointOfSale),
                 exportPointOfSale,
               )
-            : await runExportRepeatFlow(session, pointOfSale);
-
-        if (repeated !== BACK) {
-          return { exported: true };
-        }
-
-        picked = voucherKind;
-      }
-    },
+            : runExportRepeatFlow(session, pointOfSale),
+      }),
   };
   const periods = { actual: currentMonthPeriod(today), anterior: previousMonthPeriod(today) } as const;
   // Lo que se edita desde "¿Emitimos?" (TUI-29): el monto, como te pagan, el periodo, los datos del consumidor final,
@@ -461,20 +427,7 @@ export async function runRepeatFlow(session: InteractiveSession): Promise<void> 
     undefined,
     {
       confirm: emission.confirm,
-      finalize: retry.finalize(
-        totalProposal(
-          (current: RepeatState) => ({
-            currency: current.advanced.currencyCode,
-            input: { ...current.advanced, totalAmount: current.totalAmount },
-            mark: current.advanced.useRatesTotal,
-            validate: (total) =>
-              billingAmountValidator(invoiceRuleScope(current, () => billingRuleEnv(session.runtime, new Date())))(
-                amountInputText(total) ?? '',
-              ),
-          }),
-          invoiceFinalize<RepeatState>(() => billingRuleEnv(session.runtime, new Date())),
-        ),
-      ),
+      finalize: invoiceTotalFinalize(session, retry),
     },
   );
 

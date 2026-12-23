@@ -7,7 +7,7 @@ import type { OwnerArca } from '../../modules/vouchers/voucher-import.owner';
 import { importVouchersCommand } from '../../modules/vouchers/voucher-import.report';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { ArcaParametersGateway } from '../../services/arca/arca-parameters.gateway';
-import { commandPanel, writeTerminalOutput } from '../../ui';
+import { writeTerminalOutput } from '../../ui';
 import { confirmBelow } from '../confirm-below';
 import {
   formatImportAsText,
@@ -20,6 +20,7 @@ import { LOCAL_RECORDS_BUSY_TEXT, LOCAL_RECORDS_WAITING_TEXT, writeLocalDataNoti
 
 import { actionChoice } from './action-choice';
 import { waitForArca, waitForLocalSaves } from './arca-wait';
+import { equivalentCommandPanel } from './equivalent-command-panel';
 import { askPathStep, chooseOne, isPromptCancellation } from './prompts';
 import type { InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
@@ -83,9 +84,7 @@ function plan(session: InteractiveSession, path: string) {
 
 function writeCommand({ runtime }: InteractiveSession, path: string, commandEnvironment?: 'produccion'): void {
   if (isEquivalentCommandShown(runtime.config)) {
-    writeTerminalOutput(
-      commandPanel('Esto equivale a:', importVouchersCommand(path, commandEnvironment, process.platform)),
-    );
+    writeTerminalOutput(equivalentCommandPanel(importVouchersCommand(path, commandEnvironment, process.platform)));
   }
 }
 

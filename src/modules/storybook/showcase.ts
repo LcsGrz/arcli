@@ -33,6 +33,7 @@ import {
   codeSpans,
   colorize,
   highlightJsonValues,
+  keysHelpSeparator,
   renderJson,
   renderKeyValueRows,
   renderLogo,
@@ -874,7 +875,7 @@ function buildComponentsScene(): string {
     [uiSymbol('keyEnter'), 'aplicar'],
   ]
     .map(([key, action]) => `${key} ${colorize(action ?? '', 'muted')}`)
-    .join(colorize(` ${uiSymbol('bullet')} `, 'muted'));
+    .join(colorize(keysHelpSeparator(), 'muted'));
   const rowActionsDemo = [
     'Ítems de la factura de exportación E (3): modificá o eliminá ítems, o presioná Enter para continuar',
     ' ',

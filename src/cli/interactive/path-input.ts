@@ -14,7 +14,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 
 import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
-import { bold, colorize, pointerRow, scrollWindow, uiSymbol, withScrollHints } from '../../ui';
+import { bold, colorize, keysHelpSeparator, pointerRow, scrollWindow, uiSymbol, withScrollHints } from '../../ui';
 
 /** Las sugerencias que se ven a la vez debajo del campo; el resto, con "↓ N más" (`scrollHint`). */
 const MAX_SUGGESTIONS = 8;
@@ -228,7 +228,7 @@ function keysLine(escapeLabel: string | undefined, hasSuggestions: boolean): str
     ...(escapeLabel ? [`[esc] para ${escapeLabel}`] : []),
   ];
 
-  return colorize(keys.join(` ${uiSymbol('separator')} `), 'muted');
+  return colorize(keys.join(keysHelpSeparator()), 'muted');
 }
 
 /**

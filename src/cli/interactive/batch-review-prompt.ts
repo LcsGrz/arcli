@@ -15,6 +15,7 @@ import {
   batchOutcomeMark,
   bold,
   colorize,
+  keysHelpSeparator,
   pager,
   panelAreaWidth,
   shouldUseColor,
@@ -196,7 +197,7 @@ function keysHelp(view: ModeView, flag: boolean, columns: number, editable: bool
   // Los simbolos de la ayuda de teclas del tema, como en "Ver todas las columnas" y la lista de filas.
   const keys: Array<readonly [string, string]> = [[uiSymbol('keysSide'), view.side], ...view.keys(flag, editable)];
 
-  const separator = colorize(` ${uiSymbol('separator')} `, 'muted');
+  const separator = colorize(keysHelpSeparator(), 'muted');
   const lines: string[] = [];
 
   for (const [key, action] of keys) {

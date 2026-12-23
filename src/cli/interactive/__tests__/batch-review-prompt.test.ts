@@ -139,7 +139,7 @@ describe('la vista del lote', () => {
       'FACTURA C · 1 DE 3',
       'fila 1 del #1',
       'fila 2 del #1',
-      '←→ otro comprobante · espacio no emitir · ⏎ seguir · esc salir',
+      '←→ otro comprobante • espacio no emitir • ⏎ seguir • esc salir',
     ]);
     expect(frames[0]?.[0]).toBe(`${' '.repeat(34)}3 se emiten`);
   });
@@ -396,7 +396,7 @@ describe('el resultado del lote', () => {
       'FACTURA C · 1 DE 3',
       'fila 1 del #1',
       'fila 2 del #1',
-      '←→ otro comprobante · ⏎ salir',
+      '←→ otro comprobante • ⏎ salir',
     ]);
   });
 
@@ -578,7 +578,7 @@ describe.each([24, 50])('una página más alta que una terminal de %i filas', (r
     expect(frames[0]?.map((line) => line.trim()).slice(-3)).toEqual([
       '3 se emiten',
       '◉ ● ●',
-      '←→ otro comprobante · espacio no emitir · ⏎ seguir · esc salir',
+      '←→ otro comprobante • espacio no emitir • ⏎ seguir • esc salir',
     ]);
     expect(frames[0]?.join('\n')).not.toMatch(/↑|↓|ver más/);
   });

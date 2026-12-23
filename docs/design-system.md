@@ -177,7 +177,7 @@ Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada un
 | `done`                | `✔`     | `v`            | Pregunta respondida                                              |
 | `edit`                | `✎`     | `~`            | Botón que edita                                                  |
 | `retry`               | `↻`     | `@`            | Botón que vuelve a intentar                                      |
-| `bullet`              | `•`     | `-`            | Listas                                                           |
+| `bullet`              | `•`     | `-`            | Listas y entre teclas en la ayuda (`keysHelpSeparator`)          |
 | `separator`           | `·`     | `-`            | Datos en una línea                                               |
 | `dash`                | `—`     | `-`            | Dato y su valor actual                                           |
 | `ellipsis`            | `…`     | `...`          | Texto recortado                                                  |

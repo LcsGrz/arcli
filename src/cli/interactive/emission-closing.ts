@@ -15,7 +15,7 @@ import {
 } from '../../modules/pdf/pdf-decision';
 import type { UnsentVoucher } from '../../modules/pending/unsent';
 import { VoucherQueryError } from '../../modules/vouchers/voucher-history';
-import { colorize, commandPanel, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
+import { colorize, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 import type { CliArcaRuntime } from '../arca-runtime';
 import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-texts';
 import type { DeliveryInterruption } from '../interruption';
@@ -27,6 +27,7 @@ import { ReportedError } from '../reported-error';
 import { actionChoice } from './action-choice';
 import { emitWaitingForArca } from './arca-wait';
 import { askEmission, EDIT_DATA, type EditData, type EmissionPromptOptions } from './emission-prompt';
+import { equivalentCommandPanel } from './equivalent-command-panel';
 import { createEmissionIssuer, type EmissionIssuer, type IssuerMemo } from './issuer';
 import { failOfferingPending, showErrorAndOffer } from './offer-pending';
 import { assertOutputVisible } from './output-guard';
@@ -454,7 +455,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
     writeTerminalOutput(closing.format(previewed.preview, { previewShown: false }));
 
     if (closing.equivalentCommand && isEquivalentCommandShown(runtime.config)) {
-      writeTerminalOutput(commandPanel('Esto equivale a:', closing.equivalentCommand()));
+      writeTerminalOutput(equivalentCommandPanel(closing.equivalentCommand()));
     }
   };
 

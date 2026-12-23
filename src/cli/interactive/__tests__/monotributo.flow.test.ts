@@ -36,7 +36,7 @@ vi.mock('../prompts', () => ({
   ) => {
     browsed.push([
       ...blocks.map((block) => render(block)),
-      keys.map(([key, action]) => `${key} ${action}`).join(' · '),
+      keys.map(([key, action]) => `${key} ${action}`).join(' • '),
     ]);
   },
   chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
@@ -144,7 +144,7 @@ describe('Categorías del monotributo', () => {
     expect(limits).toContain('LÍMITES ANUALES');
     expect(fee).toContain('← límites anuales  2/2');
     expect(fee).toContain('CUOTA MENSUAL EN PESOS');
-    expect(help).toBe('←→ cambiar de bloque · ⏎ volver al menú');
+    expect(help).toBe('←→ cambiar de bloque • ⏎ volver al menú');
   });
 
   it('en el asistente la tabla va a todo el ancho de la terminal y "tu categoría" se explica abajo', async () => {

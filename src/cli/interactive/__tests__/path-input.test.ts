@@ -171,7 +171,7 @@ describe('el campo de la ruta', () => {
 
     expect(lines[first - 1]?.trim()).toBe('');
     expect(lines[last + 1]?.trim()).toBe('');
-    expect(lines[last + 2]).toContain('[tab] para completar');
+    expect(lines[last + 2]).toContain('[enter] para elegir • [tab] para completar');
   });
 
   it('Tab solo completa carpetas y archivos del formato', async () => {

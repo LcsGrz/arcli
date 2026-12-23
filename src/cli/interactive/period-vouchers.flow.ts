@@ -15,7 +15,7 @@ import {
   periodVouchersFile,
   type PeriodVouchersOwner,
 } from '../../modules/period-vouchers/period-vouchers.export';
-import { attentionPanel, commandPanel, writeTerminalOutput } from '../../ui';
+import { attentionPanel, writeTerminalOutput } from '../../ui';
 import { confirmChange } from '../confirm-below';
 import { savedClientsAccess } from '../local-clients';
 import { LOCAL_RECORDS_BUSY_TEXT, writeLocalDataNotices } from '../local-records';
@@ -26,6 +26,7 @@ import { actionChoice } from './action-choice';
 import { waitForArca } from './arca-wait';
 import { copyCommandKey } from './copy-command-key';
 import { askDestinationFolder } from './destination-folder';
+import { equivalentCommandPanel } from './equivalent-command-panel';
 import { type AfterFetch, fetchMissing } from './period-vouchers-fetch.flow';
 import { askFilter } from './period-vouchers-filters.flow';
 import { askPeriod, type Period } from './period-vouchers-period.flow';
@@ -96,7 +97,7 @@ function commandOf(
 
 function writeCommand({ runtime }: PeriodContext, command: string): void {
   if (isEquivalentCommandShown(runtime.config)) {
-    writeTerminalOutput(commandPanel('Esto equivale a:', command));
+    writeTerminalOutput(equivalentCommandPanel(command));
   }
 }
 
