@@ -416,7 +416,7 @@ arcli fc ayuda
 - **Severidad:** ocasional
 - **Síntoma:** el asistente muestra **1 comprobante pendiente** arriba del menú, o `arcli pendientes` lista alguno.
 - **Causa:** se envió a ARCA y no llegó la respuesta (puede estar emitido), ARCA lo rechazó, o ARCA no contestaba y elegiste dejarlo pendiente (no está emitido). La lista dice qué pasó con cada uno.
-- **Solución:** no lo cargues de nuevo: ya tiene todos sus datos. ARCLI siempre se fija en ARCA antes de emitirlo.
+- **Solución:** no lo cargues de nuevo: ya tiene todos sus datos. Si se había enviado, ARCLI lo busca en ARCA antes de emitirlo. Si lo facturaste por otro lado, descartalo.
 
 | Qué querés hacer                                      | En el asistente                            | En la terminal                                     |
 | ----------------------------------------------------- | ------------------------------------------ | -------------------------------------------------- |
