@@ -17,27 +17,3 @@ export interface AuthorizationAnswer {
   /** El numero que informo ARCA, con el tipo que declara el SDK. Se lee al pedirlo. */
   readonly voucherNumber: number | undefined;
 }
-
-/**
- * La de la E: ademas, de que comprobante habla. Con un `Id` de solicitud ya usado, ARCA contesta con el comprobante que
- * lo uso, sin ningun error. Sin definir, no lo informo.
- */
-export interface ExportAuthorizationAnswer extends AuthorizationAnswer {
-  readonly answered?: {
-    readonly arcaType?: number;
-    readonly number?: number;
-    readonly pointOfSale?: number;
-    /** `Reproceso`: ya lo habia autorizado antes, con el mismo `Id`. */
-    readonly wasAuthorizedBefore: boolean;
-  };
-}
-
-/** La de A, B y C: ademas del CAE del SDK, lo que dice el detalle del comprobante. */
-export interface BillingAuthorizationAnswer extends AuthorizationAnswer {
-  /** Se lee al pedirlo: vale si no esta `cae`. */
-  readonly detailCae: unknown;
-  /** Se lee al pedirlo: vale si no esta `caeExpiration`. */
-  readonly detailCaeExpiration: unknown;
-  /** El resultado de la cabecera. Se lee al pedirlo: vale si no esta `result`. */
-  readonly headerResult: unknown;
-}

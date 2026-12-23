@@ -17,7 +17,10 @@ export type SaveBeforeSending<Q> = (request: Q) => Promise<void>;
  */
 export async function sendVoucher<Q, A, R>(options: {
   readonly beforeSending?: BeforeSending;
-  /** Lee lo que contesto ARCA. Falla si no se puede saber si se emitio. */
+  /**
+   * Lee lo que contesto ARCA. Falla si no se puede saber si se emitio. Tiene que ser sincronica: no se espera adentro
+   * del `try`, asi que una promesa que falla saldria con su error y no como `EmissionUncertainError`.
+   */
   readonly read: (answer: A) => R;
   /** La solicitud, con su numero. */
   readonly request: Q;

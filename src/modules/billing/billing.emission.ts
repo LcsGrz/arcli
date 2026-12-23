@@ -10,6 +10,7 @@ import {
   withAfterEmission,
 } from '../emission/after-emission';
 import type { EmissionInterruption } from '../emission/emission-interruption';
+import { type EmissionOutcome, notifyEmitted, type OnEmitted } from '../emission/emission-outcome';
 import { shouldEmit } from '../emission/emit-decision';
 import { createPendingRecorder, pendingAnswerOf, type PendingSaveReport } from '../pending/pending-recorder';
 import type { PendingStore } from '../pending/pending-store';
@@ -20,14 +21,7 @@ import type { VoucherHistoryGateway } from '../vouchers/voucher-history';
 import { recordFromBillingEmission } from '../vouchers/voucher-record.mapping';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
-import {
-  type BatchScope,
-  type EmissionOutcome,
-  emitBatch,
-  notifyEmitted,
-  type OnEmitted,
-  type RetriedPending,
-} from './billing.batch-run';
+import { type BatchScope, emitBatch, type RetriedPending } from './billing.batch-run';
 import { pendingFromBilling } from './billing.pending';
 import type { BillingPreviewItem } from './billing.preview';
 import { clientDataFromBillingInput } from './billing.save-client';

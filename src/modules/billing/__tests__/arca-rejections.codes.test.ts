@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { ARCA_REJECTIONS, findArcaRejections } from '../arca-rejections';
+import { findArcaRejections as findRejections } from '../../emission/rejection-suggestions';
+import { ARCA_REJECTIONS } from '../arca-rejections';
+
+const findArcaRejections = (codes: readonly number[], messages: readonly string[]) =>
+  findRejections(codes, messages, ARCA_REJECTIONS);
 
 // Un texto que no matchea ningún patrón: la guía tiene que salir solo por el código (TEST-19).
 const UNRELATED_MESSAGE = 'Mensaje de ARCA con otra redacción';

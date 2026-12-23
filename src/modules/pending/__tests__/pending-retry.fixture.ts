@@ -15,7 +15,6 @@ import { type ArcaServer, startArcaServer } from '../../../testing/arca-server';
 import { type PendingRow, readPendingRows } from '../../../testing/pending-database';
 import { removeFolder } from '../../../testing/remove-folder';
 import { findSavedByCae } from '../../../testing/voucher-record-stores';
-import type { EmissionOutcome } from '../../billing/billing.batch-run';
 import { billingDefaultsFromConfig } from '../../billing/billing.defaults';
 import { emitBilling, planBillingEmission } from '../../billing/billing.emission';
 import { resolveBillingInputPlan } from '../../billing/billing.input-plan';
@@ -27,6 +26,7 @@ import { isFceInvoice, isNote, VOUCHER_KIND_MAP } from '../../billing/voucher-ki
 import type { VoucherRequest } from '../../billing/voucher-request';
 import { arcliConfigSchema } from '../../config/config.schemas';
 import type { EmissionInterruption } from '../../emission/emission-interruption';
+import type { EmissionOutcome } from '../../emission/emission-outcome';
 import { emitExport, type EmitExportOptions, previewExport } from '../../export/export.emission';
 import { resolveExportInput } from '../../export/export.input';
 import type { ExportJsonInput } from '../../export/export.json-input';

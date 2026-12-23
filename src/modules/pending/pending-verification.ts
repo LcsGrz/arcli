@@ -2,6 +2,7 @@ import { isUnreachableError } from '../../lib/errors/connection-error';
 import { QueryCancelledError } from '../../lib/errors/query-cancelled';
 import { defined } from '../../lib/objects/defined';
 import { VERIFY_LIMIT_MS, VERIFY_RECHECK_MS } from '../../lib/time/times';
+import type { SentFinding } from '../emission/emission.errors';
 import { readRejectedCae } from '../emission/emission-response';
 import type { ExportIssuedVoucher } from '../export/export.types';
 import { type IssuedVoucher, VoucherQueryError } from '../vouchers/voucher-history';
@@ -15,9 +16,6 @@ import type { VoucherMatch } from './voucher-match';
  * Se mandó y ARCA no contestó claro: se consulta el número que se mandó, una vez, y otra a los segundos si está libre.
  * Solo lee: nunca manda de nuevo. Lo que no se puede asegurar queda como una emisión sin confirmar.
  */
-
-/** Lo que hay en el número, si no es seguro que sea el nuestro. `otro`: lo ocupa otro comprobante. */
-export type SentFinding = 'dudoso' | 'otro';
 
 /** Corre `run` con sus consultas a ARCA, y el login que pidan, atados a `signal`: abortada, cortan la conexión. */
 export type RunCancellable = <T>(signal: AbortSignal, run: () => Promise<T>) => Promise<T>;

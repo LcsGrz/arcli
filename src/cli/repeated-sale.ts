@@ -1,5 +1,5 @@
-import type { EmissionOutcome } from '../modules/billing/billing.batch-run';
 import type { ArcliEnvironment } from '../modules/config/config.schemas';
+import type { EmissionOutcome } from '../modules/emission/emission-outcome';
 import type { RepeatedSale } from '../modules/pending/repeated-sale';
 import { formatRepeatedSalesAsText, repeatedSalesQuestion } from '../modules/pending/repeated-sale.presenter';
 import { noticePanel, writeTerminalOutput } from '../ui';

@@ -20,15 +20,6 @@ export const EMITTED_WITH_ERROR_SUGGESTION =
 export const EMITTED_WITH_OBSERVATION_SUGGESTION =
   'El comprobante está emitido: ARCA dio el CAE. No lo repitas: revisá la observación.';
 
-/**
- * Errores internos de ARCA (500 de aplicacion, 501 de base de datos, 502 transaccion activa): no son validaciones y no
- * dicen si se emitio. Sin fuente en el repo (el manual no esta); los decidio quien mantiene el proyecto (ERR-20).
- */
-export const WSFE_INTERNAL_ERRORS: ReadonlySet<number> = new Set([500, 501, 502]);
-
-/** En WSFEX, ademas el 1000, "Error interno de la aplicacion". */
-export const WSFEX_INTERNAL_ERRORS: ReadonlySet<number> = new Set([...WSFE_INTERNAL_ERRORS, 1000]);
-
 export type EmissionStatus = 'aprobado' | 'observado' | 'rechazado';
 
 /** Un error de la respuesta: el codigo, si se puede leer, y lo que se cita en el motivo. */

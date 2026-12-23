@@ -2,9 +2,8 @@ import { asArray } from '../../lib/arrays/as-array';
 import { addDaysToArcaDate, formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { AppError } from '../../lib/errors/app-error';
 import { MAX_WSFE_VOUCHER_NUMBER } from '../../modules/billing/billing.schemas';
-import type { BillingGateway } from '../../modules/billing/billing.types.internal';
+import type { BillingAuthorizationAnswer, BillingGateway } from '../../modules/billing/billing.types.internal';
 import type { VoucherRequest } from '../../modules/billing/voucher-request';
-import type { BillingAuthorizationAnswer } from '../../modules/emission/authorization-answer';
 
 import { arcaErrorDetails, toDetailErrors, withDeprecatedErrors } from './arca-error-details';
 import type { Arca, IVoucher } from './arca-sdk.types';

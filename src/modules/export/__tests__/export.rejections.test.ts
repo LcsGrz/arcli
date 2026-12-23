@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 import { POINT_OF_SALE_GUIDE_URL, TROUBLESHOOTING_URL } from '../../../lib/links';
 import { headingSlugs } from '../../../testing/heading-slugs';
-import { ARCA_REJECTIONS, findArcaRejections } from '../../billing/arca-rejections';
+import { ARCA_REJECTIONS } from '../../billing/arca-rejections';
+import { findArcaRejections } from '../../emission/rejection-suggestions';
 import { EXPORT_REJECTIONS } from '../export.rejections';
 
 const TROUBLESHOOTING = readFileSync(join(process.cwd(), 'docs', 'troubleshooting.md'), 'utf8');

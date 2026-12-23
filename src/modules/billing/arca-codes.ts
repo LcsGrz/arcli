@@ -161,3 +161,9 @@ export function ivaRateFromId(id: number): BillingIvaRate | undefined {
 }
 
 export const BILLING_IVA_RATES = Object.keys(IVA_RATES) as readonly BillingIvaRate[];
+
+/**
+ * Errores internos de ARCA (500 de aplicacion, 501 de base de datos, 502 transaccion activa): no son validaciones y no
+ * dicen si se emitio. Sin fuente en el repo (el manual no esta); los decidio quien mantiene el proyecto (ERR-20).
+ */
+export const WSFE_INTERNAL_ERRORS: ReadonlySet<number> = new Set([500, 501, 502]);

@@ -2,9 +2,8 @@ import { asArray } from '../../lib/arrays/as-array';
 import { dayMonthYearToArcaDate, formatArcaDateAsArgentineDate, isValidArcaDate } from '../../lib/dates/arca-date';
 import { AppError } from '../../lib/errors/app-error';
 import { lastNumberErrorSuggestion, type LastNumberPurpose } from '../../lib/errors/query-error';
-import type { ExportAuthorizationAnswer } from '../../modules/emission/authorization-answer';
 import { readRejectedCae } from '../../modules/emission/emission-response';
-import type { ExportGateway } from '../../modules/export/export.gateway';
+import type { ExportAuthorizationAnswer, ExportGateway } from '../../modules/export/export.gateway';
 import {
   DEFAULT_EXPORT_UNIT_CODE,
   type ExportActivity,

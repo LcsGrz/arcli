@@ -1,6 +1,5 @@
 import type { Clock } from '../../lib/time/clock';
 import type { ArcliConfig } from '../config/config.schemas';
-import type { ExportAuthorizationAnswer } from '../emission/authorization-answer';
 import type { SentVoucher } from '../emission/emission.errors';
 import { createDryRunResponse } from '../emission/emission-result';
 import { type BeforeSending, type SaveBeforeSending, sendVoucher } from '../emission/send-voucher';
@@ -8,7 +7,7 @@ import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
 import { resolveExportDestinationCountry } from './export.catalogs';
 import { withArcaTexts } from './export.free-texts';
-import type { ExportEmissionGateway, ExportPreviewGateway } from './export.gateway';
+import type { ExportAuthorizationAnswer, ExportEmissionGateway, ExportPreviewGateway } from './export.gateway';
 import { completeExportAmount } from './export.items';
 import { EXPORT_VOUCHER_KIND } from './export.kinds';
 import { assertExportNoteMatchesAssociated } from './export.notes';

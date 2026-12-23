@@ -6,7 +6,7 @@ import {
   parseArgentineDateInputAsArcaDate,
 } from '../../lib/dates/arca-date';
 import { defined } from '../../lib/objects/defined';
-import type { EmissionOutcome, RetriedPending } from '../billing/billing.batch-run';
+import type { RetriedPending } from '../billing/billing.batch-run';
 import { resolveBillingDateRange } from '../billing/billing.date-range';
 import { minimumPaymentDueDate, parseBillingDateInput } from '../billing/billing.dates';
 import { billingDefaultsFromConfig } from '../billing/billing.defaults';
@@ -20,6 +20,7 @@ import { BillingService, withoutNumber } from '../billing/billing.service';
 import type { VoucherKindDefinition } from '../billing/billing.types';
 import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
 import type { VoucherRequest } from '../billing/voucher-request';
+import type { EmissionOutcome } from '../emission/emission-outcome';
 import { resolveExportType } from '../export/export.catalogs';
 import {
   earliestExportVoucherDate,
