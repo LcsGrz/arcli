@@ -1256,7 +1256,7 @@ La que emite le muestra antes a la persona la vista previa, en un cuadro del pro
 La respuesta dice `emitido`:
 
 - **`si`:** con `cae`, `caeVencimiento`, `numero`, `estado`, `solicitud`, `avisos` y, si se hizo, `pdf` (`guardado` o `no se pudo hacer`, sin la ruta).
-- **`no`:** ARCA lo rechazó (`estado: "rechazado"`, con `observaciones` y `errores`), hubo un error antes de mandarlo, ya hay una venta igual emitida (`codigo: "EMISSION_UNCERTAIN"`) o la persona no lo confirmó: ahí trae `motivo` y `comando`, como las que guardan. El `comando` va sin `--emitir`: en la terminal muestra la vista previa y pregunta. Con `motivo: "cambio"` (la fecha, la cotización, el cliente o la config, o ya se emitió uno igual) no va `comando`: hay que pedirlo de nuevo.
+- **`no`:** ARCA lo rechazó (`estado: "rechazado"`, con `observaciones` y `errores`), hubo un error antes de mandarlo, ya hay una venta igual emitida (`codigo: "EMISSION_UNCERTAIN"`) o la persona no lo confirmó: ahí trae `motivo` y `comando`, como las que guardan. El `comando` va sin `--emitir`: en la terminal muestra la vista previa y pregunta, salvo que la config tenga `emitir true`: ahí emite sin preguntar, y el `mensaje` lo avisa. Con `motivo: "cambio"` (la fecha, la cotización, el cliente o la config, o ya se emitió uno igual) no va `comando`: hay que pedirlo de nuevo.
 - **`no-se-sabe`:** se mandó y ARCA no contestó, o ya había una venta igual sin confirmar. No se vuelve a emitir: `comando` es el `arcli pendientes reintentar` que tiene que correr la persona.
 
 Las que guardan le muestran antes a la persona, en un cuadro del programa de IA, qué cambia, y guardan solo si lo confirma:

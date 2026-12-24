@@ -2,7 +2,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-/** Deja `content` en un archivo que solo puede leer la persona mientras corre `use`, y lo borra siempre. */
+/**
+ * Deja `content` en un archivo que solo puede leer la persona mientras corre `use`, y después lo borra. Si no se puede
+ * borrar, igual vale lo que dio `use` o su error.
+ */
 export async function withTemporaryFile<T>(
   name: string,
   content: string | Uint8Array,
@@ -18,6 +21,7 @@ export async function withTemporaryFile<T>(
 
     return await use(path);
   } finally {
-    await rm(folder, { force: true, recursive: true });
+    // En Windows puede seguir tomado un momento: `maxRetries` espera y vuelve a probar.
+    await rm(folder, { force: true, maxRetries: 5, recursive: true }).catch(() => undefined);
   }
 }

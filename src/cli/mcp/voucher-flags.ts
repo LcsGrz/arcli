@@ -49,8 +49,9 @@ export function voucherFlags(input: VoucherInput, request: UnnumberedVoucherRequ
     descripcion: { '--descripcion': input.descripcion },
     dia: { '--dia': input.dia },
     fechaComprobante: { '--fecha': input.fechaComprobante },
-    importeExento: { '--exento': amount(input.importeExento) },
-    importeNoGravado: { '--nogravado': amount(input.importeNoGravado) },
+    // En el JSON un 0 es que no hay; en el flag es un error.
+    importeExento: { '--exento': amount(input.importeExento || undefined) },
+    importeNoGravado: { '--nogravado': amount(input.importeNoGravado || undefined) },
     ivaReceptor: { '--iva-receptor': input.ivaReceptor },
     mismaMoneda: { '--misma-moneda': input.mismaMoneda },
     montoTotal: { '--monto': amount(input.montoTotal) },

@@ -96,7 +96,7 @@ Revisalo: **en producción no se puede deshacer**, solo ajustar con una nota de 
 - **Si ARCA no llega a contestar**, puede estar emitido o no. Claude no lo vuelve a intentar: te pasa el comando `arcli pendientes reintentar`, que lo busca en ARCA. Hasta que lo resuelvas, tampoco emite otro igual.
 - **Si cerrás el programa mientras se emite**, el comprobante no se pierde: queda guardado en ARCLI o entre los [pendientes](cli-reference.md#comprobantes-pendientes).
 
-Si no lo confirmás, no se emite, y Claude te pasa el comando por si lo querés correr vos.
+Si no lo confirmás, no se emite, y Claude te pasa el comando por si lo querés correr vos. En la terminal ves la vista previa y te pregunta, salvo que hayas configurado `emitir true`: ahí emite sin preguntar.
 
 ## Qué le podés pedir que guarde
 

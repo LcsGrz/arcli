@@ -51,6 +51,7 @@ type NotSavedReason = keyof typeof NOT_SAVED;
 /** Lo que se mostró: alcanza para saber si lo que se va a guardar es lo mismo y para dar el comando. */
 interface Shown {
   readonly command: string;
+  readonly commandNote?: string;
   readonly fingerprint: string;
   /** Cómo se dice que no se hizo. */
   readonly undone: object;
@@ -91,6 +92,7 @@ function shownOf(change: ReviewedChange): Shown {
 
   return {
     command: formatShellCommand(['arcli', ...change.command], process.platform),
+    commandNote: change.commandNote,
     fingerprint: createHash('sha256')
       .update(seen)
       .update(attachment ?? '')
@@ -100,12 +102,12 @@ function shownOf(change: ReviewedChange): Shown {
 }
 
 /** Si algo cambió no va el comando: haría otra cosa que la que se mostró. */
-const notSaved = (motivo: NotSavedReason, { command, undone }: Shown): McpAnswer =>
+const notSaved = (motivo: NotSavedReason, { command, commandNote, undone }: Shown): McpAnswer =>
   answer({
     ...undone,
     ...(motivo === 'cambio'
       ? { mensaje: NOT_SAVED[motivo] }
-      : { comando: command, mensaje: `${NOT_SAVED[motivo]} ${runByHand()}` }),
+      : { comando: command, mensaje: [NOT_SAVED[motivo], runByHand(), commandNote].filter(Boolean).join(' ') }),
     motivo,
   });
 

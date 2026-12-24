@@ -10,12 +10,16 @@ import { billingPayloadRows } from '../../modules/billing/billing.display';
 import { billingJsonInputSchema } from '../../modules/billing/billing.json-input';
 import { PDF_DESCRIPTION_MAX } from '../../modules/billing/pdf-description';
 import type { UnnumberedVoucherRequest } from '../../modules/billing/voucher-request';
-import { isTaxIdDocumentType } from '../../modules/catalog/arca-codes';
+import {
+  conceptFromCode,
+  isTaxIdDocumentType,
+  ivaConditionFromCode,
+  ivaRateFromId,
+} from '../../modules/catalog/arca-codes';
 import { getVoucherKindByShortcut, VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
 import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import { billingConceptValueSchema, billingIvaConditionSchema } from '../../modules/catalog/voucher-values';
-import { clientDataFromSerialized, type SerializedClient } from '../../modules/clients/client-changes.presenter';
-import { clientDisplayName } from '../../modules/clients/client-rules';
+import type { SerializedClient } from '../../modules/clients/client-changes.presenter';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { shortId } from '../../modules/pending/pending-commands';
 import type { serializePendings } from '../../modules/pending/pendings.presenter';
@@ -269,63 +273,85 @@ async function findIssued(
   );
 }
 
-/** A nombre de quién: lo que se escribió, el cliente guardado o, con un CUIT, el padrón. Si el padrón no contesta, sin nombre. */
-async function receiverName(
-  { cliente, receptorNombre }: VoucherInput,
+type Receiver = Pick<VoucherInput, 'receptorDomicilio' | 'receptorNombre'>;
+
+/**
+ * El nombre y el domicilio del receptor: lo que se escribió, lo del cliente guardado y, con un CUIT, lo que falte del
+ * padrón. Si el padrón no contesta, sin eso. `fromPadron` es lo que hay que mandar escrito: lo demás ya lo tiene el
+ * comando que emite.
+ */
+async function findReceiver(
+  { cliente, receptorDomicilio, receptorNombre }: VoucherInput,
   { DocNro, DocTipo }: UnnumberedVoucherRequest,
   entorno: ArcliEnvironment,
   read: ReadArcli,
-): Promise<string | undefined> {
-  if (receptorNombre !== undefined) {
-    return receptorNombre;
-  }
+): Promise<{ readonly fromPadron: Receiver; readonly receiver: Receiver }> {
+  const saved =
+    cliente === undefined
+      ? undefined
+      : await read({
+          args: ['clientes', 'ver', cliente, `--${entorno}`, '--json'],
+          environment: entorno,
+          shown: ownJson<SerializedClient>(),
+        });
+  const known = defined<Receiver>({
+    receptorDomicilio: receptorDomicilio ?? saved?.domicilio ?? undefined,
+    receptorNombre: receptorNombre ?? saved?.nombre ?? saved?.nombreFantasia ?? undefined,
+  });
 
-  if (cliente !== undefined) {
-    const saved = await read({
-      args: ['clientes', 'ver', cliente, `--${entorno}`, '--json'],
-      environment: entorno,
-      shown: ownJson<SerializedClient>(),
-    });
-
-    return clientDisplayName(clientDataFromSerialized(saved));
-  }
-
-  if (!isTaxIdDocumentType(DocTipo)) {
-    return undefined;
+  if ((known.receptorDomicilio && known.receptorNombre) || !isTaxIdDocumentType(DocTipo)) {
+    return { fromPadron: {}, receiver: known };
   }
 
   try {
-    const { nombre } = await read({
+    const { domicilio, nombre } = await read({
       args: ['padron', String(DocNro), `--${entorno}`, '--json'],
       environment: entorno,
-      shown: ownJson<{ readonly nombre: string | null }>(),
+      shown: ownJson<{ readonly domicilio: string | null; readonly nombre: string | null }>(),
+    });
+    const fromPadron = defined<Receiver>({
+      receptorDomicilio: known.receptorDomicilio ? undefined : (domicilio ?? undefined),
+      receptorNombre: known.receptorNombre ? undefined : (nombre ?? undefined),
     });
 
-    return nombre ?? undefined;
+    return { fromPadron, receiver: { ...known, ...fromPadron } };
   } catch (error) {
     if (error instanceof CommandFailure) {
-      return undefined;
+      return { fromPadron: {}, receiver: known };
     }
 
     throw error;
   }
 }
 
-/** Lo confirmado, con las fechas, el punto de venta y la cotización ya escritos: si cambia el día, sale lo que se vio. */
-function confirmedVoucher(comprobante: VoucherInput, solicitud: UnnumberedVoucherRequest): VoucherInput {
+/**
+ * Lo confirmado, con lo que salió de la fecha, la config, el cliente guardado o el padrón ya escrito: si algo de eso cambia
+ * o no contesta al emitir, sale lo que se vio.
+ */
+function confirmedVoucher(
+  comprobante: VoucherInput,
+  solicitud: UnnumberedVoucherRequest,
+  fromPadron: Receiver,
+): VoucherInput {
   const { comprobanteAsociado: associated, mismaMoneda, periodoAsociado: period } = comprobante;
   const isForeign = isForeignCurrency({ currencyCode: solicitud.MonId });
+  const [rate] = solicitud.Iva ?? [];
 
   return defined<VoucherInput>({
     ...comprobante,
-    codigoMoneda: isForeign ? solicitud.MonId : comprobante.codigoMoneda,
+    ...fromPadron,
+    // Con `alicuotas`, cada una ya está escrita. La C no informa IVA.
+    alicuotaIva: rate && !comprobante.alicuotas ? ivaRateFromId(rate.Id) : comprobante.alicuotaIva,
+    codigoMoneda: solicitud.MonId,
     comprobanteAsociado: associated?.fecha
       ? { ...associated, fecha: dateText(solicitud.CbtesAsoc?.[0]?.CbteFch) ?? associated.fecha }
       : associated,
+    concepto: conceptFromCode(solicitud.Concepto),
     // Con la misma moneda la pone ARCA, según la fecha.
     cotizacionMoneda: isForeign && !mismaMoneda ? solicitud.MonCotiz : comprobante.cotizacionMoneda,
     dia: undefined,
     fechaComprobante: dateText(solicitud.CbteFch),
+    ivaReceptor: ivaConditionFromCode(solicitud.CondicionIVAReceptorId) ?? comprobante.ivaReceptor,
     periodoAsociado:
       period && solicitud.PeriodoAsoc
         ? { desde: dateText(solicitud.PeriodoAsoc.FchDesde), hasta: dateText(solicitud.PeriodoAsoc.FchHasta) }
@@ -382,15 +408,17 @@ const emitVoucher = defineConfirmedTool({
     }
 
     const issued = await findIssued(tipo, solicitud, entorno, read);
-    const name = await receiverName(comprobante, solicitud, entorno, read);
+    const { fromPadron, receiver } = await findReceiver(comprobante, solicitud, entorno, read);
     const question = formatEmissionQuestion(formatVoucherWithArticle(kind), entorno);
     const another = repeatedSalesQuestion(1);
 
     return {
       accept: issued.length > 0 ? another.yes : 'Sí, emitir',
       answerOf: (result) => emissionAnswer(entorno, result),
-      // Sin `--emitir`: en la terminal muestra la vista previa y pregunta.
+      // Sin `--emitir`: en la terminal muestra la vista previa y pregunta, salvo con `emitir true` en la config.
       command: [tipo, ...voucherFlags(comprobante, solicitud), `--${entorno}`],
+      commandNote:
+        'Avisale que muestra la vista previa y pregunta, pero si su configuración tiene `emitir true`, lo emite sin preguntar.',
       question: issued.length > 0 ? `Ya hay una venta igual emitida. ${another.message} ${question}` : question,
       rows: [
         ...row('Entorno', ENVIRONMENT_TEXT[entorno]),
@@ -398,9 +426,9 @@ const emitVoucher = defineConfirmedTool({
         ...row('Comprobante', kind.displayName),
         ...billingPayloadRows({
           payload: solicitud,
-          receiver: { ivaConditionFromPadron: false, name },
+          receiver: { ivaConditionFromPadron: false, name: receiver.receptorNombre },
         }).flatMap(([dato, ahora]) => row(dato, ahora)),
-        ...row('Domicilio', comprobante.receptorDomicilio),
+        ...row('Domicilio', receiver.receptorDomicilio),
         ...row('Descripción', comprobante.descripcion),
         ...row('Condición de venta', comprobante.condicionVenta === null ? 'ninguna' : comprobante.condicionVenta),
         ...avisos.flatMap((aviso) => row('Aviso', aviso)),
@@ -408,7 +436,7 @@ const emitVoucher = defineConfirmedTool({
       save: {
         args: [tipo, '--emitir', `--${entorno}`, '--json'],
         environment: entorno,
-        file: confirmedVoucher(comprobante, solicitud),
+        file: confirmedVoucher(comprobante, solicitud, fromPadron),
         shown: emission,
       },
       undone: { entorno, emitido: 'no' },

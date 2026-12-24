@@ -1,7 +1,9 @@
+import * as files from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { UnnumberedVoucherRequest } from '../../../modules/billing/voucher-request';
 import { VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
+import { soapAnswer } from '../../../testing/arca-server';
 import { readTag } from '../../../testing/arca-soap';
 import { commandData } from '../../mcp/mcp-answer';
 import type { ConfirmedTool, ReadArcli } from '../../mcp/mcp-tool';
@@ -23,12 +25,18 @@ import {
 import { arca, MINUTE, rows, run, savedVoucher, writeConfig } from './pendientes.fixture';
 import { CLIENT_CUIT } from './pending-unsent.fixture';
 import { authorizedNumbers, caeOf, cutSale, NEXT, useRepeatedSales } from './repeated-sale.fixture';
+import { INSCRIPTO } from './resumen.fixture';
 
 /**
  * Emitir desde un programa de IA, con un cliente de MCP de verdad en memoria y el ARCA falso, que numera como el de verdad.
  * Lo que importa es cuántas solicitudes de CAE recibió ARCA (`sentToArca`). El corte del programa a mitad de una emisión,
  * con procesos de verdad, en mcp.e2e.ts. Datos ficticios.
  */
+vi.mock('node:fs/promises', async (original) => {
+  const actual = await original<typeof import('node:fs/promises')>();
+
+  return { ...actual, rm: vi.fn(actual.rm) };
+});
 vi.mock('../../spinner', async (original) => ({
   ...(await original<typeof import('../../spinner')>()),
   startSpinner: () => null,
@@ -65,6 +73,24 @@ const dollarAt = (rate: number) =>
         }
       : undefined,
   );
+
+/** Desde ahora, lo que contesta el padrón: `undefined`, no anda. */
+const padronAnswers = (person: string | undefined) =>
+  arca().respond((operation) =>
+    operation !== 'getPersona_v2'
+      ? undefined
+      : person === undefined
+        ? { estado: 500 }
+        : { cuerpo: soapAnswer(operation, `<personaReturn>${person}</personaReturn>`), estado: 200 },
+  );
+
+/** Desde que se corre el comando que emite, pasa `change`. */
+const whileEmitting = (change: () => void) =>
+  onRun((args) => {
+    if (args.includes('--emitir')) {
+      change();
+    }
+  });
 
 describe.each(ERAS)('emitir desde la IA (%s)', (era) => {
   it('con el sí de la persona emite uno, el que mostró', async () => {
@@ -135,7 +161,7 @@ describe.each(ERAS)('emitir desde la IA (%s)', (era) => {
         comando: `arcli fc --consumidor-final --concepto servicios --monto 1000 --${entorno}`,
         emitido: 'no',
         entorno,
-        mensaje: expect.stringContaining('No lo corras vos.'),
+        mensaje: expect.stringMatching(/No lo corras vos\. .*`emitir true`.*sin preguntar/),
         motivo,
       });
       expect(shownMessages().map((message) => message.split('\n')[0])).toEqual(
@@ -241,11 +267,7 @@ describe.each(ERAS)('emitir desde la IA (%s)', (era) => {
   ])('si %s cambia cuando ya se está emitiendo, sale lo confirmado', async (_what, comprobante, change, tag, value) => {
     dollarAt(1450);
     await connect(YES, era);
-    onRun((args) => {
-      if (args.includes('--emitir')) {
-        change();
-      }
-    });
+    whileEmitting(change);
 
     expect((await emit(comprobante)).data).toMatchObject({ emitido: 'si' });
     expect(readTag(lastSent(), tag)).toBe(value);
@@ -342,6 +364,66 @@ describe.each(ERAS)('emitir desde la IA (%s)', (era) => {
   });
 });
 
+describe('lo que sale del padrón, del cliente o de la config queda como en el cuadro', () => {
+  const PERSON = `<datosGenerales><domicilioFiscal><direccion>LARREA 1</direccion></domicilioFiscal><estadoClave>ACTIVO</estadoClave><razonSocial>PRUEBA SA</razonSocial></datosGenerales>${INSCRIPTO}`;
+  const CUIT_SALE = {
+    concepto: 'servicios',
+    montoTotal: 1000,
+    numeroDocumento: Number(CLIENT_CUIT),
+    tipoDocumento: 'cuit',
+  };
+
+  it.each([
+    ['un CUIT', CUIT_SALE, [], 'PRUEBA SA', 'LARREA 1'],
+    ['un cliente guardado sin condición', undefined, ['--nombre', 'Acme'], 'Acme', 'LARREA 1'],
+    [
+      'un cliente guardado sin condición, con domicilio',
+      undefined,
+      ['--nombre', 'Acme', '--domicilio', 'Calle 2'],
+      'Acme',
+      'Calle 2',
+    ],
+  ])('%s, y el padrón no anda al emitir', async (_what, sale, client, name, address) => {
+    writeConfig({ consultarPadron: false, ivaReceptorPorDefecto: 'consumidor-final' });
+
+    if (!sale) {
+      await run('clientes', 'agregar', '--cuit', CLIENT_CUIT, '--alias', 'acme', ...client);
+    }
+
+    writeConfig({ consultarPadron: true });
+    padronAnswers(PERSON);
+    await connect(YES);
+    whileEmitting(() => padronAnswers(undefined));
+
+    const { data } = await emit(
+      sale ?? { cliente: 'acme', concepto: 'servicios', montoTotal: 1000 },
+      'fc',
+      'produccion',
+    );
+
+    expect(data).toMatchObject({ emitido: 'si' });
+    expect(shownMessages()[0]).toContain(`Receptor: ${name}\nIVA receptor: Responsable inscripto`);
+    expect(readTag(lastSent(), 'CondicionIVAReceptorId')).toBe('1');
+    expect(shownMessages()[0]).toContain(`Domicilio: ${address}`);
+    expect(await savedVoucher(caeOf(), 'produccion')).toMatchObject({
+      receptorDomicilio: address,
+      receptorNombre: name,
+    });
+  });
+
+  it('la alícuota, el concepto y la moneda de la config', async () => {
+    writeConfig({ alicuotaPorDefecto: '10.5', conceptoPorDefecto: 'servicios' });
+    await connect(YES);
+    whileEmitting(() =>
+      writeConfig({ alicuotaPorDefecto: '27', conceptoPorDefecto: 'productos', monedaPorDefecto: 'USD' }),
+    );
+
+    const { data } = await emit({ montoTotal: 1105, tipoDocumento: 'consumidor-final' }, 'fb');
+
+    expect(data).toMatchObject({ emitido: 'si', solicitud: { Concepto: 2, ImpIVA: 105, MonId: 'PES' } });
+  });
+});
+
 describe('lo que contesta el comando que emite', () => {
   const tool = MCP_TOOLS.find(({ name }) => name === 'emitir_comprobante') as ConfirmedTool;
   /** La vista previa de verdad, sin el servidor. */
@@ -359,6 +441,14 @@ describe('lo que contesta el comando que emite', () => {
       ('answerOf' in review && review.answerOf?.({ stderr: '', stdout: '', ...result }).content[0]?.text) || '{}',
     ) as Record<string, unknown>;
   };
+
+  it('si no se puede borrar el archivo temporal, llega el CAE igual', async () => {
+    await connect(YES);
+    whileEmitting(() => void vi.mocked(files.rm).mockRejectedValueOnce(new Error('EBUSY')));
+
+    expect((await emit()).data).toMatchObject({ cae: caeOf(), emitido: 'si' });
+    expect(sentToArca()).toBe(1);
+  });
 
   it.each([
     ['se cortó sin decir nada', { code: null }, 'no-se-sabe'],
@@ -521,6 +611,7 @@ describe('el comando para correrlo a mano', () => {
     ['fc', { ...SALE, condicionVenta: 'A 30 días', descripcion: "Clases de O'Higgins", dia: 20 }],
     ['fc', { ...DOLLARS, cotizacionMoneda: 1452.5 }],
     ['fc', { ...DOLLARS, mismaMoneda: true }],
+    ['fb', { ...SALE, importeExento: 0, importeNoGravado: 0 }],
     [
       'fa',
       {

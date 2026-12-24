@@ -47,6 +47,8 @@ export interface ReviewedChange {
   readonly answerOf?: (result: ScriptResult) => McpAnswer;
   /** Lo mismo, para correrlo a mano: sin `arcli`. */
   readonly command: readonly string[];
+  /** Lo que hay que saber antes de correr `command`. */
+  readonly commandNote?: string;
   readonly notes?: readonly string[];
   readonly question: string;
   readonly rows: readonly ChangeRow[];
