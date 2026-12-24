@@ -1,0 +1,203 @@
+import {
+  acceptedContent,
+  CLIENT_CAPABILITIES_META_KEY,
+  type ClientCapabilities,
+  type ElicitRequestFormParams,
+  inputRequired,
+  type InputRequiredResult,
+  inputResponse,
+  type McpServer,
+  type ServerContext,
+} from '@modelcontextprotocol/server';
+import { createHash, randomUUID } from 'node:crypto';
+import { z } from 'zod';
+
+import { InputValidationError } from '../../lib/errors/app-error';
+import { formatShellCommand } from '../../lib/shell/shell-argument';
+
+import { answer, type McpAnswer } from './mcp-answer';
+import type { ArcliCall, Review, ReviewedChange } from './mcp-tool';
+
+/*
+ * El sí de la persona antes de guardar, en un cuadro del programa de IA (elicitation de MCP). La IA no lo contesta: lo
+ * muestra y lo contesta el programa. Sirve para cualquier herramienta que dé un `ReviewedChange`.
+ */
+
+const QUESTION_KEY = 'confirmacion';
+
+/** Se confirma con el sí marcado: aceptar el cuadro sin contestarlo no alcanza. */
+const confirmed = z.object({ confirmar: z.literal(true) });
+
+/** Lo que se espera a la persona en los programas de antes de la revisión 2026-07-28, que dejan el pedido abierto. */
+const ANSWER_TIMEOUT_MS = 10 * 60_000;
+
+/** Lo más largo que se muestra de un dato. Lo que se guarda desde acá es más corto: se ve entero. */
+const MAX_SHOWN_LENGTH = 500;
+
+const RUN_BY_HAND =
+  'Si la persona lo quiere hacer igual, pasale `comando` para que lo corra en su terminal. No lo corras vos.';
+
+const NOT_SAVED = {
+  cambio: 'Lo que se iba a guardar cambió después de mostrarlo. Pedilo de nuevo, para que la persona vea cómo queda.',
+  cancelado: `La persona cerró el cuadro sin contestar. ${RUN_BY_HAND}`,
+  fallo: `El programa de IA no pudo mostrar el cuadro para confirmar. ${RUN_BY_HAND}`,
+  rechazado: `La persona no lo confirmó. ${RUN_BY_HAND}`,
+  'sin-cuadro': `Este programa de IA no muestra el cuadro para confirmar. ${RUN_BY_HAND}`,
+} as const;
+
+type NotSavedReason = keyof typeof NOT_SAVED;
+
+/** Lo que se mostró: alcanza para saber si lo que se va a guardar es lo mismo y para dar el comando. */
+interface Shown {
+  readonly command: string;
+  readonly fingerprint: string;
+}
+
+/** Un dato en una línea: sin saltos ni caracteres invisibles, que podrían armar otro renglón o darlo vuelta. */
+function plainLine(text: string): string {
+  const line = text.replace(/[\p{C}\s]+/gu, ' ').trim();
+
+  return line.length > MAX_SHOWN_LENGTH ? `${line.slice(0, MAX_SHOWN_LENGTH)}…` : line;
+}
+
+/** El texto del cuadro. */
+function changeMessage({ notes = [], question, rows }: ReviewedChange): string {
+  return [
+    plainLine(question),
+    '',
+    ...rows.flatMap(({ ahora, antes, dato }) =>
+      antes === undefined
+        ? [`${plainLine(dato)}: ${plainLine(ahora)}`]
+        : [plainLine(dato), `  Antes: ${plainLine(antes)}`, `  Ahora: ${plainLine(ahora)}`],
+    ),
+    ...(notes.length > 0 ? ['', ...notes.map((note) => `- ${plainLine(note)}`)] : []),
+  ].join('\n');
+}
+
+function shownOf(change: ReviewedChange): Shown {
+  const { attachment, args, file } = change.save;
+  const seen = JSON.stringify([changeMessage(change), args, file, change.version]);
+
+  return {
+    command: formatShellCommand(['arcli', ...change.command], process.platform),
+    fingerprint: createHash('sha256')
+      .update(seen)
+      .update(attachment ?? '')
+      .digest('hex'),
+  };
+}
+
+const notSaved = (motivo: NotSavedReason, { command }: Shown): McpAnswer =>
+  answer({ comando: command, guardado: false, mensaje: NOT_SAVED[motivo], motivo });
+
+const formOf = (change: ReviewedChange): ElicitRequestFormParams => ({
+  message: changeMessage(change),
+  mode: 'form',
+  requestedSchema: {
+    properties: { confirmar: { title: 'Sí, lo confirmo', type: 'boolean' } },
+    required: ['confirmar'],
+    type: 'object',
+  },
+});
+
+/** `undefined` si la persona dijo que sí. */
+function rejectionOf(responses: Record<string, unknown> | undefined): NotSavedReason | undefined {
+  if (acceptedContent(responses, QUESTION_KEY, confirmed)) {
+    return undefined;
+  }
+
+  const response = inputResponse(responses, QUESTION_KEY);
+
+  if (response.kind !== 'elicit') {
+    return 'fallo';
+  }
+
+  return response.action === 'cancel' ? 'cancelado' : 'rechazado';
+}
+
+interface Steps {
+  /** Mira qué cambiaría, sin guardar. */
+  readonly review: () => Promise<Review>;
+  readonly save: (call: ArcliCall) => Promise<McpAnswer>;
+}
+
+export type Confirm = (context: ServerContext, steps: Steps) => Promise<InputRequiredResult | McpAnswer>;
+
+/**
+ * Pregunta y, con un sí, guarda. Antes de guardar vuelve a mirar: si no es lo mismo que se mostró, no guarda.
+ *
+ * Desde la revisión 2026-07-28 del protocolo, la pregunta es la respuesta del pedido y el programa lo repite con lo que
+ * contestó la persona. En las anteriores se pregunta con el pedido abierto (`elicitInput`, y no el `inputRequired` que
+ * el SDK traduce, porque si el cuadro falla contesta él, sin el comando).
+ */
+export function createConfirmation(server: McpServer): Confirm {
+  /** Lo mostrado y sin contestar. Cada uno sirve una vez: repetir una respuesta no guarda de nuevo. */
+  const pending = new Map<string, Shown>();
+
+  const finish = async (
+    shown: Shown,
+    responses: Record<string, unknown> | undefined,
+    { review, save }: Steps,
+  ): Promise<McpAnswer> => {
+    const rejection = rejectionOf(responses);
+
+    if (rejection) {
+      return notSaved(rejection, shown);
+    }
+
+    const change = await review();
+
+    return 'nothing' in change || shownOf(change).fingerprint !== shown.fingerprint
+      ? notSaved('cambio', shown)
+      : save(change.save);
+  };
+
+  return async ({ mcpReq }, steps) => {
+    const id = mcpReq.requestState<string>();
+
+    if (id !== undefined) {
+      const shown = pending.get(id);
+
+      pending.delete(id);
+
+      if (!shown) {
+        throw new InputValidationError('Esa confirmación ya se usó o no existe.', undefined, 'Pedilo de nuevo.');
+      }
+
+      return finish(shown, mcpReq.inputResponses, steps);
+    }
+
+    const change = await steps.review();
+
+    if ('nothing' in change) {
+      return answer(change.nothing);
+    }
+
+    const shown = shownOf(change);
+    // Los programas de la revisión nueva dicen en cada pedido qué saben hacer; los de antes, al conectarse.
+    const envelope: Readonly<Record<string, unknown>> = mcpReq.envelope ?? {};
+    const current = envelope[CLIENT_CAPABILITIES_META_KEY] as ClientCapabilities | undefined;
+    const { elicitation } = current ?? server.server.getClientCapabilities() ?? {};
+
+    // `elicitation: {}` es la forma vieja de decir que muestra formularios.
+    if (!elicitation || (elicitation.url && !elicitation.form)) {
+      return notSaved('sin-cuadro', shown);
+    }
+
+    const form = formOf(change);
+
+    if (current) {
+      const requestState = randomUUID();
+
+      pending.set(requestState, shown);
+
+      return inputRequired({ inputRequests: { [QUESTION_KEY]: inputRequired.elicit(form) }, requestState });
+    }
+
+    const response = await server.server
+      .elicitInput(form, { relatedRequestId: mcpReq.id, signal: mcpReq.signal, timeout: ANSWER_TIMEOUT_MS })
+      .catch(() => undefined);
+
+    return finish(shown, { [QUESTION_KEY]: response }, steps);
+  };
+}

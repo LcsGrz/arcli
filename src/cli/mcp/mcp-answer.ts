@@ -4,7 +4,7 @@ import type { ErrorCode } from '../../lib/errors/error-codes';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import type { ScriptResult } from '../../services/process/run-node-script';
 
-import type { ArcliCall } from './mcp-tools';
+import type { ArcliCall } from './mcp-tool';
 import { text, withoutPrivateData } from './shown-fields';
 
 /** Lo que se le contesta al programa de IA: un objeto en JSON, siempre con su entorno. */
@@ -13,14 +13,14 @@ export type McpAnswer = {
   isError?: true;
 };
 
-const answer = (data: object, isError?: true): McpAnswer => ({
+export const answer = (data: object, isError?: true): McpAnswer => ({
   content: [{ text: JSON.stringify(data), type: 'text' }],
   ...(isError ? { isError } : {}),
 });
 
 /**
  * Los errores cuyo texto sale: los que pueden dar las herramientas. De uno que no está sale solo el código. En
- * `CLIENT_NOT_FOUND` la sugerencia nombra a otros clientes.
+ * `CLIENT_NOT_FOUND` y `CLIENT_ALREADY_EXISTS` la sugerencia nombra a otros clientes.
  */
 const SHOWN_ERRORS: Partial<Record<ErrorCode, 'sin-sugerencia' | 'todo'>> = {
   ARCA_EXPORT_ERROR: 'todo',
@@ -33,6 +33,8 @@ const SHOWN_ERRORS: Partial<Record<ErrorCode, 'sin-sugerencia' | 'todo'>> = {
   CERTIFICATE_EXPIRED: 'todo',
   CERTIFICATE_INVALID: 'todo',
   CERTIFICATE_KEY_MISMATCH: 'todo',
+  CLIENT_ALREADY_EXISTS: 'sin-sugerencia',
+  CLIENT_CHANGED: 'todo',
   CLIENT_NOT_FOUND: 'sin-sugerencia',
   CONFIGURATION_ERROR: 'todo',
   FCE_OBLIGATION_ERROR: 'todo',
@@ -86,14 +88,41 @@ function readJson(output: string): unknown {
   }
 }
 
-/** Lo que contestó el comando, solo con los campos que la herramienta muestra. */
-export function commandAnswer({ environment, shown }: ArcliCall, { code, stderr, stdout }: ScriptResult): McpAnswer {
+/** El comando que se corrió para mirar algo falló: ya trae lo que hay que contestar. */
+export class CommandFailure extends Error {
+  public constructor(public readonly answer: McpAnswer) {
+    super('El comando falló.');
+  }
+}
+
+/** Los datos que contestó el comando, solo con los campos de `shown`. Si falló, `CommandFailure`. */
+export function commandData<Shown extends object>(
+  { environment, shown }: ArcliCall<Shown>,
+  { code, stderr, stdout }: ScriptResult,
+): Shown {
   if (code !== 0) {
-    return errorAnswer(readJson(stderr), environment);
+    throw new CommandFailure(errorAnswer(readJson(stderr), environment));
   }
 
   const { data } = shown.safeParse(readJson(stdout));
 
   // Una respuesta con otra forma no sale: puede traer algo que no está en la lista.
-  return data ? answer({ entorno: environment, ...data }) : errorAnswer(undefined, environment);
+  if (!data) {
+    throw new CommandFailure(errorAnswer(undefined, environment));
+  }
+
+  return data;
+}
+
+/** Lo que contestó el comando, con su entorno. */
+export function commandAnswer(call: ArcliCall, result: ScriptResult): McpAnswer {
+  try {
+    return answer({ entorno: call.environment, ...commandData(call, result) });
+  } catch (error) {
+    if (error instanceof CommandFailure) {
+      return error.answer;
+    }
+
+    throw error;
+  }
 }
