@@ -182,7 +182,7 @@ function menuChoices(): Array<Choice<MenuOption> | Separator> {
         name: 'Consultas',
         value: 'consultas',
       },
-      ['consultas', 'monotributo', 'constatar', 'libro-iva', 'comprobantes-periodo'],
+      ['consultas', 'monotributo', 'constatar', 'libro-iva', 'comprobantes-periodo', 'resumen'],
     ),
     markIfNew(
       {

@@ -47,6 +47,11 @@ async function fetchLatestVersion({
   request = fetch,
   signal,
 }: Pick<CheckForUpdateOptions, 'request' | 'signal'>): Promise<string | null> {
+  // Un comando que falla enseguida cancela antes de que esto arranque: ese aviso ya no llega.
+  if (signal?.aborted) {
+    return null;
+  }
+
   const controller = new AbortController();
   const cancel = () => controller.abort();
   const timeout = setTimeout(cancel, VERSION_FETCH_TIMEOUT_MS);

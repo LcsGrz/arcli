@@ -20,37 +20,61 @@ const MAX_LISTED_GAPS = 10;
 
 const pesos = (cents: number) => formatMoneyLabel(fromCents(cents));
 
-function limitRows({ anterior, limite, periodo }: BilledSummary): KeyValueRow[] {
+/** Lo que queda del tope o por cuánto se pasó; `until`, hasta cuándo vale lo que queda. */
+function balance({ anterior, periodo }: BilledSummary, restoCentavos: number) {
+  if (restoCentavos < 0) {
+    return { amount: pesos(-restoCentavos), label: 'Te pasaste por', until: '' };
+  }
+
+  const closing = formatArgentineDate(periodo.cierre);
+
+  return {
+    amount: pesos(restoCentavos),
+    label: anterior ? 'Te quedaron' : 'Te quedan',
+    until: anterior ? ` al ${closing}` : ` hasta el ${closing}`,
+  };
+}
+
+const totalLabel = ({ completo }: BilledSummary) => (completo ? 'Total' : 'Total parcial');
+
+function limitRows(summary: BilledSummary): KeyValueRow[] {
+  const { limite } = summary;
+
   if (!limite) {
     return [];
   }
 
   const { categoria, porcentaje, restoCentavos, topeCentavos } = limite;
-  const closing = formatArgentineDate(periodo.cierre);
-  const left: KeyValueRow =
-    restoCentavos < 0
-      ? ['Te pasaste por', pesos(-restoCentavos)]
-      : anterior
-        ? ['Te quedaron', `${pesos(restoCentavos)} al ${closing}`]
-        : ['Te quedan', `${pesos(restoCentavos)} hasta el ${closing}`];
+  const { amount, label, until } = balance(summary, restoCentavos);
 
   return [
     ['Categoría', categoria],
     ['Tope', pesos(topeCentavos)],
     ['Usado', formatArgentinePercentage(porcentaje)],
-    left,
+    [label, `${amount}${until}`],
   ];
 }
 
+/** El número principal en una oración, para repetirlo donde la ficha ya no se ve. */
+export function summaryHeadline(summary: BilledSummary): string {
+  if (!summary.limite) {
+    return `${totalLabel(summary)}: ${pesos(summary.totalCentavos)}.`;
+  }
+
+  const { amount, label } = balance(summary, summary.limite.restoCentavos);
+
+  return `${label} ${amount}.`;
+}
+
 export function formatSummaryAsText(summary: BilledSummary): string {
-  const { cantidad, completo, environment, faltantes, limite, periodo, totalCentavos } = summary;
+  const { cantidad, environment, faltantes, limite, periodo, totalCentavos } = summary;
   const separator = ` ${uiSymbol('separator')} `;
   const sheet = sheetPanel(
     'Resumen',
     renderKeyValueRows([
       ['Período', `${formatRange(periodo)}${separator}${formatEnvironmentLabel(environment)}`],
       ['Cantidad', plural(cantidad, 'comprobante', 'comprobantes')],
-      [completo ? 'Total' : 'Total parcial', pesos(totalCentavos)],
+      [totalLabel(summary), pesos(totalCentavos)],
       ...limitRows(summary),
     ]),
     limite && limite.restoCentavos < 0 ? { footer: 'Pasaste el tope', tone: 'warning' } : undefined,

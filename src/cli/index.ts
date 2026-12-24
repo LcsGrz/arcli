@@ -6,7 +6,7 @@ import { OWNER_ONLY_UMASK } from '../services/files/restrict-to-owner';
 import { writeTerminalError } from '../ui';
 
 import { exitWhenWritten, settleOutput, watchOutputs } from './closed-output';
-import { isSilentExit, reportCliError, reportOutputFailure, shouldPrintErrorAsJson } from './error-output';
+import { isSilentExit } from './command-exits';
 import { normalizeHelpArgv } from './help-argv';
 import { wasAssistantOpened } from './interactive/output-guard';
 import { isInteractiveTerminal } from './interactive-terminal';
@@ -19,13 +19,19 @@ const outputFailures = watchOutputs();
 // Tickets de ARCA, config y PDFs se crean solo para el usuario (el SDK escribe los tickets con permisos por defecto).
 process.umask(OWNER_ONLY_UMASK);
 
+// Lo que escribe los errores trae la config y las preguntas: se carga recien al fallar, no en cada Tab ni en la ayuda.
+const loadErrorOutput = () => import('./error-output');
+
 let errorsAsJson: boolean | undefined;
 let commandError: unknown;
 let outputFailureReported = false;
 // Se decide recien al fallar: puede leer la config.
 // El asistente no tiene salida JSON: una vez abierto, `json=true` de la config no cuenta.
-const shouldPrintErrorsAsJson = (): boolean =>
-  (errorsAsJson ??= shouldPrintErrorAsJson(process.argv, wasAssistantOpened() ? () => false : undefined));
+const shouldPrintErrorsAsJson = async (): Promise<boolean> => {
+  const { shouldPrintErrorAsJson } = await loadErrorOutput();
+
+  return (errorsAsJson ??= shouldPrintErrorAsJson(process.argv, wasAssistantOpened() ? () => false : undefined));
+};
 const program = createProgram();
 // El autocompletado corre en cada Tab: recibe las palabras tal cual y no busca actualizaciones.
 const isCompletion = process.argv[2] === COMPLETE_COMMAND;
@@ -55,25 +61,32 @@ program
     await settleOutput('stdout');
 
     // Si va a ir el JSON de la salida que no se pudo escribir, no va: igual que con cualquier error en JSON.
-    if (!outputFailures.has('stdout') || !shouldPrintErrorsAsJson()) {
+    if (!outputFailures.has('stdout') || !(await shouldPrintErrorsAsJson())) {
       writeTerminalError(() => renderUpdateNoticePanel(updateResult));
     }
   })
   .catch(async (error: unknown) => {
     commandError = error;
 
-    // Con JSON se espera a saber si stdout fallo, para que stderr siga siendo un solo documento.
-    if (shouldPrintErrorsAsJson() && !isSilentExit(error)) {
-      await settleOutput('stdout');
-      outputFailureReported = outputFailures.has('stdout');
+    if (isSilentExit(error)) {
+      process.exitCode = error.exitCode;
+    } else {
+      const json = await shouldPrintErrorsAsJson();
+
+      // Con JSON se espera a saber si stdout fallo, para que stderr siga siendo un solo documento.
+      if (json) {
+        await settleOutput('stdout');
+        outputFailureReported = outputFailures.has('stdout');
+      }
+
+      process.exitCode = (await loadErrorOutput()).reportCliError(error, json, outputFailures);
     }
 
-    process.exitCode = reportCliError(error, shouldPrintErrorsAsJson(), outputFailures);
     // Cortado por una señal no hay `beforeExit`.
     await finishCut(reportLostOutput, () => void exitWhenWritten(reportLostOutput));
   });
 
-function reportLostOutput(): void {
+async function reportLostOutput(): Promise<void> {
   if (outputFailures.size === 0) {
     return;
   }
@@ -81,9 +94,11 @@ function reportLostOutput(): void {
   process.exitCode ||= 1;
 
   if (!outputFailureReported) {
-    reportOutputFailure(outputFailures, { commandError, json: shouldPrintErrorsAsJson() });
+    const json = await shouldPrintErrorsAsJson();
+
+    (await loadErrorOutput()).reportOutputFailure(outputFailures, { commandError, json });
   }
 }
 
 // Recien aca no queda ninguna escritura pendiente: todo error de las salidas ya se sabe.
-process.once('beforeExit', reportLostOutput);
+process.once('beforeExit', () => void reportLostOutput());

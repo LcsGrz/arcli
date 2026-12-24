@@ -40,9 +40,9 @@ function openStore(): MonotributoStore {
 }
 
 /** Solo la tabla, sin spinner propio: la usa `arcli resumen`, que ya muestra uno. */
-export function loadCategoriesTable(now: Date): Promise<LoadedMonotributoTable> {
+export function loadCategoriesTable(now: Date, signal?: AbortSignal): Promise<LoadedMonotributoTable> {
   return loadMonotributoTable({
-    fetchPage: () => fetchMonotributoPage(),
+    fetchPage: () => fetchMonotributoPage(undefined, undefined, signal),
     now,
     refresh: false,
     store: openStore(),

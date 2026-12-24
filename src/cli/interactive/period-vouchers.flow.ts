@@ -32,7 +32,7 @@ import { askFilter } from './period-vouchers-filters.flow';
 import { askPeriod, type Period } from './period-vouchers-period.flow';
 import { BACK_CHOICE, type Choice, chooseOne, chooseStep, isPromptCancellation } from './prompts';
 import type { InteractiveSession } from './session';
-import { showAssistantError } from './show-assistant-error';
+import { showAssistantError, showingErrors } from './show-assistant-error';
 
 /** Lo que se pidió; sin indicar, todos. */
 export interface Filters {
@@ -264,7 +264,7 @@ async function browsePeriod(context: PeriodContext, initial: Period): Promise<vo
     last = action;
 
     // Un error al exportar o al traer se muestra y deja el resultado a mano.
-    try {
+    const failed = await showingErrors(async () => {
       if (action === 'periodo') {
         const chosen = await askPeriod(period);
 
@@ -290,13 +290,9 @@ async function browsePeriod(context: PeriodContext, initial: Period): Promise<vo
         afterResult = await fetchMissing(context, result);
         stale = afterResult !== undefined;
       }
-    } catch (error) {
-      if (isPromptCancellation(error)) {
-        throw error;
-      }
+    });
 
-      await showAssistantError(error);
-
+    if (failed) {
       // Lo que se haya traído antes del error ya cuenta.
       stale = action === 'traer';
     }

@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 
 import { InputValidationError } from '../../lib/errors/app-error';
-import { listAssociableFamilies } from '../../modules/billing/billing.associated-vouchers';
+import { listAssociableFamilies } from '../../modules/catalog/associable-families';
 import { ISO_CURRENCY_ALIASES } from '../../modules/catalog/currency-codes';
 import {
   EXPORT_VOUCHER_KINDS,
@@ -47,7 +47,7 @@ import { CONFIG_FIELDS } from '../../modules/interactive/config-fields';
 import { PARAMETER_TABLE_NAMES } from '../../modules/parameters/parameters';
 import { PERIOD_WORDS } from '../../modules/period-vouchers/period-vouchers.range';
 import { writeCommandOutput } from '../command-output';
-import { registerJsonOption, resolveOutputJson } from '../global-options';
+import { registerJsonOption } from '../global-options';
 import { configureSpanishHelp, createCompletionHelp } from '../help';
 
 /** No se ofrecen: herramientas internas. */
@@ -223,8 +223,8 @@ function resolveShell(value: string | undefined, environment: CompletionEnvironm
 }
 
 /** El autocompletado no necesita la config: si está rota, `json` vale como no puesto y el comando igual anda. */
-function isJson(command: Command): boolean {
-  return resolveOutputJson(command);
+async function isJson(command: Command): Promise<boolean> {
+  return (await import('../output-json')).resolveOutputJson(command);
 }
 
 export function registerCompletionCommands(program: Command): void {
@@ -234,7 +234,7 @@ export function registerCompletionCommands(program: Command): void {
       .command('completado')
       .description('autocompletado con Tab para bash, zsh o fish: instalarlo, desinstalarlo o ver el script')
       .argument('[shell]', `${COMPLETION_SHELLS.join(', ')}: imprime el script; sin shell, muestra si está instalado`),
-  ).action((shell: string | undefined, _options: unknown, self: Command) => {
+  ).action(async (shell: string | undefined, _options: unknown, self: Command) => {
     if (shell) {
       process.stdout.write(buildCompletionScript(parseShell(shell)));
 
@@ -243,7 +243,7 @@ export function registerCompletionCommands(program: Command): void {
 
     const state = getCompletionState(resolveShell(undefined, environment), environment);
 
-    writeCommandOutput(isJson(self), {
+    writeCommandOutput(await isJson(self), {
       json: () => serializeCompletionState(state),
       text: () => formatCompletionStateAsText(state, environment.home),
     });
@@ -262,10 +262,10 @@ export function registerCompletionCommands(program: Command): void {
         .command(name)
         .description(description)
         .argument('[shell]', `${COMPLETION_SHELLS.join(', ')}; por defecto el de $SHELL`),
-    ).action((shell: string | undefined, _options: unknown, self: Command) => {
+    ).action(async (shell: string | undefined, _options: unknown, self: Command) => {
       const result = run(resolveShell(shell, environment), environment);
 
-      writeCommandOutput(isJson(self), {
+      writeCommandOutput(await isJson(self), {
         json: () => serializeCompletionState(result),
         text: () => formatCompletionResultAsText(result, environment.home),
       });

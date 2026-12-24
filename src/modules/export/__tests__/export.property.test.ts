@@ -2,6 +2,7 @@ import Big from 'big.js';
 import * as fc from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { parseExportItemArgument } from '../../../cli/export-item-option';
 import { resolveRelativeDateInput } from '../../../lib/dates/relative-date';
 import { AppError } from '../../../lib/errors/app-error';
 import { hasAtMostDecimals } from '../../../lib/numbers/argentine-amount';
@@ -10,7 +11,7 @@ import { at } from '../../../testing/indices';
 import { EXPORT_TYPES_WITH_PAYMENT_DATE, type ExportType } from '../../catalog/export-values';
 import { arcliConfigSchema } from '../../config/config.schemas';
 import type { ExportGateway } from '../export.gateway';
-import { buildExportItems, parseExportItemArgument, sumExportItems } from '../export.items';
+import { buildExportItems, sumExportItems } from '../export.items';
 import { readExportJsonInput } from '../export.json-input';
 import { ExportService } from '../export.service';
 import type { ExportItemInput, ExportUnit, ExportVoucherInput } from '../export.types';

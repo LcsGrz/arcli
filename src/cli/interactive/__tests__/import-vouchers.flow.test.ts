@@ -408,6 +408,7 @@ describe('la base (criterio 8)', () => {
     await toImport();
     await typePath(csvFile(vouchers));
     await shows(/datos restaurar/);
+    await choose(/Volver a Consultas/);
     await asked();
 
     expect(shownText()).toContain('¿Qué querés consultar?');

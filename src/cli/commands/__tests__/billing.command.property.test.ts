@@ -16,7 +16,8 @@ import { readJsonFile } from '../../../services/files/read-json-file';
 import { systemClock } from '../../../services/time/system-clock';
 import { at } from '../../../testing/indices';
 import type { CliArcaRuntime } from '../../arca-runtime';
-import { parseBillingCommandPlan, registerBillingOptions } from '../billing.command.parser';
+import { registerBillingOptions } from '../billing.command.options';
+import { parseBillingCommandPlan } from '../billing.command.parser';
 
 vi.mock('../../../services/files/read-json-file', () => ({ readJsonFile: vi.fn() }));
 

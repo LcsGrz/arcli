@@ -817,7 +817,7 @@ tabla guardada o la incluida: lo dicen `fuente` y `avisos`. `tuCategoria` es la 
 
 Experimental. Lo facturado en los 12 meses que ARCA mira en la recategorización y, solo si se comprobó que no falta ningún
 comprobante, el tope de la categoría y lo que queda. Lee la base local y consulta ARCA; no escribe ni emite. `--anterior`, los
-12 meses que ya cerraron: los que cuentan en enero, febrero, julio y agosto.
+12 meses que ya cerraron: los que cuentan en enero, febrero, julio y agosto. También está en el asistente (Consultas).
 
 - Con `completo: false`, `total` es parcial y `tope`, `porcentaje` y `resto` son `null`: no los calcules por tu cuenta. Corré
   los `comando` de `faltantes` y volvé a pedirlo.

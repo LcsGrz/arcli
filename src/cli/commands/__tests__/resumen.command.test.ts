@@ -1,6 +1,3 @@
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { PassThrough } from 'node:stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -10,13 +7,12 @@ import {
   voucherE,
 } from '../../../modules/billed-summary/__tests__/billed-summary.fixtures';
 import { EXPERIMENTAL_NOTICE } from '../../../modules/billed-summary/billed-summary.presenter';
-import type { VoucherRecord } from '../../../modules/vouchers/voucher-record-store';
-import { soapAnswer, soapFault } from '../../../testing/arca-server';
-import { FEX_OK, readTag } from '../../../testing/arca-soap';
+import { ESC } from '../../interactive/__tests__/keyed-list-select';
 import { createProgram } from '../../program';
 
-import { base, emitted, invoiceC, store } from './comprobantes.importar.fixture';
-import { arca, location, type Run, run, seen, usePendingCommands, writeConfig } from './pendientes.fixture';
+import { base, emitted, invoiceC } from './comprobantes.importar.fixture';
+import { arca, type Run, run, seen, usePendingCommands, writeConfig } from './pendientes.fixture';
+import { arcaSays, D, DOWN, ENTER, INSCRIPTO, save, saveAll, seedCategoriesTable, UP } from './resumen.fixture';
 
 /**
  * `arcli resumen`, el comando entero contra el ARCA falso, el 18/11/2026: lo que se le pregunta a ARCA y a la persona, el
@@ -26,99 +22,11 @@ import { arca, location, type Run, run, seen, usePendingCommands, writeConfig } 
 /** Lo que se aprieta en cada pregunta, y lo que se preguntó. */
 const terminal = vi.hoisted(() => ({ asked: [] as string[], keys: [] as string[] }));
 
-// La pregunta de verdad: las teclas entran por un stream propio y lo dibujado se descarta.
-vi.mock('../../interactive/list-select', async (original) => {
-  const real = await original<typeof import('../../interactive/list-select')>();
-
-  return {
-    ...real,
-    listSelect: ((config: { readonly message: string }, context: object = {}) => {
-      const input = new PassThrough();
-      const keys = terminal.keys.shift();
-
-      terminal.asked.push(config.message);
-      setTimeout(() => {
-        if (keys === ESC) {
-          process.stdin.emit('keypress', '', { name: 'escape' });
-        } else {
-          input.write(keys ?? '\u0003');
-        }
-      }, 5);
-
-      return real.listSelect(config as never, { ...context, input, output: new PassThrough().resume() } as never);
-    }) as never,
-  };
-});
-
-const ESC = '\u001B';
-const ENTER = '\r';
-const UP = '\u001B[A';
-const DOWN = '\u001B[B';
+vi.mock('../../interactive/list-select', async (original) =>
+  (await import('../../interactive/__tests__/keyed-list-select')).keyedListSelect(await original(), terminal),
+);
 
 usePendingCommands();
-
-const D =
-  '<datosMonotributo><categoriaMonotributo><descripcionCategoria>D LOCACIONES DE SERVICIOS</descripcionCategoria><idCategoria>1</idCategoria><periodo>202508</periodo></categoriaMonotributo><impuesto><idImpuesto>20</idImpuesto><descripcionImpuesto>MONOTRIBUTO</descripcionImpuesto></impuesto></datosMonotributo>';
-const INSCRIPTO =
-  '<datosRegimenGeneral><impuesto><idImpuesto>30</idImpuesto><descripcionImpuesto>IVA</descripcionImpuesto></impuesto></datosRegimenGeneral>';
-
-const isLoginFor = (service: string, body: string) =>
-  Buffer.from(readTag(body, 'in0'), 'base64').toString('latin1').includes(`<service>${service}</service>`);
-
-/**
- * ARCA: el punto de venta 3, con esos últimos números por tipo, lo que dice el
- * padrón (`null`, falla), los puntos de venta que rechaza con ese código y los últimos de la E (`null`, sin autorizar).
- */
-function arcaSays(
-  lastNumbers: Readonly<Record<number, number>>,
-  padron: string | null = D,
-  errorsByPoint: Readonly<Record<number, number>> = {},
-  exported: Readonly<Record<number, number>> | null = {},
-): void {
-  const answers: Readonly<Record<string, (body: string) => string>> = {
-    FECompUltimoAutorizado: (body) => {
-      const error = errorsByPoint[Number(readTag(body, 'PtoVta'))];
-
-      return error
-        ? `<FECompUltimoAutorizadoResult><Errors><Err><Code>${error}</Code><Msg>No habilitado</Msg></Err></Errors></FECompUltimoAutorizadoResult>`
-        : `<FECompUltimoAutorizadoResult><CbteNro>${lastNumbers[Number(readTag(body, 'CbteTipo'))] ?? 0}</CbteNro></FECompUltimoAutorizadoResult>`;
-    },
-    FEParamGetPtosVenta: () =>
-      '<FEParamGetPtosVentaResult><ResultGet><PtoVenta><Nro>3</Nro><EmisionTipo>CAE</EmisionTipo><Bloqueado>N</Bloqueado><FchBaja>NULL</FchBaja></PtoVenta></ResultGet></FEParamGetPtosVentaResult>',
-    // El punto de venta de exportación, el 6; sin `exported`, ninguno.
-    FEXGetLast_CMP: (body) =>
-      `<FEXGetLast_CMPResult><FEXResult_LastCMP><Cbte_nro>${exported?.[Number(readTag(body, 'Cbte_Tipo'))] ?? 0}</Cbte_nro></FEXResult_LastCMP>${FEX_OK}</FEXGetLast_CMPResult>`,
-    FEXGetPARAM_PtoVenta: () =>
-      `<FEXGetPARAM_PtoVentaResult>${Object.keys(exported ?? {}).length > 0 ? '<FEXResultGet><ClsFEXResponse_PtoVenta><Pve_Nro>6</Pve_Nro><Pve_Bloqueado>N</Pve_Bloqueado><Pve_FchBaja>NULL</Pve_FchBaja></ClsFEXResponse_PtoVenta></FEXResultGet>' : ''}${FEX_OK}</FEXGetPARAM_PtoVentaResult>`,
-    getPersona_v2: () =>
-      `<personaReturn><datosGenerales><estadoClave>ACTIVO</estadoClave></datosGenerales>${padron ?? ''}</personaReturn>`,
-  };
-
-  arca().respond((operation, _call, body) => {
-    if (operation === 'getPersona_v2' && padron === null) {
-      return { cuerpo: soapFault('Server', 'Servicio no disponible'), estado: 500 };
-    }
-
-    // El pedido del ticket va firmado (CMS), con el nombre del servicio adentro.
-    if (exported === null && operation === 'loginCms' && isLoginFor('wsfex', body)) {
-      return { cuerpo: soapFault('coe.notAuthorized', 'Computador no autorizado a acceder al servicio'), estado: 500 };
-    }
-
-    const answer = answers[operation];
-
-    return answer && { cuerpo: soapAnswer(operation, answer(body)), estado: 200 };
-  });
-}
-
-const save = (...records: readonly VoucherRecord[]) => store().saveAll(records);
-
-/** La 1 y la 2, de $ 1.000.000 cada una, y una nota de crédito de $ 250.000,50. */
-const saveAll = () =>
-  save(
-    emitted(invoiceC(1, { fecha: '2026-03-10', total: 100_000_000 })),
-    emitted(invoiceC(2, { fecha: '2026-10-05', total: 100_000_000 })),
-    emitted(invoiceC(1, { fecha: '2026-10-06', tipo: 13, total: 25_000_050 })),
-  );
 
 const resumen = (...args: readonly string[]) => run('resumen', '--produccion', ...args);
 
@@ -138,8 +46,7 @@ function answers(...keys: readonly string[]): void {
 beforeEach(() => {
   terminal.asked = [];
   terminal.keys = [];
-  // Ya se consultó una vez la página de categorías: vale la tabla incluida, sin salir a la red.
-  writeFileSync(join(location().dataDirectory, 'monotributo.json'), JSON.stringify({ primeraConsulta: '20261101' }));
+  seedCategoriesTable();
   arcaSays({ 11: 2, 13: 1 });
 });
 

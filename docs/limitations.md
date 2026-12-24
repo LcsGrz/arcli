@@ -67,7 +67,6 @@ ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.m
 - Sin el certificado autorizado para `wsfex`, la exportación no se controla: si no hay ninguna E guardada, o todas son importadas, lo cubre lo que confirmás; si hay alguna emitida con ARCLI, no lo da por completo.
 - Con el certificado autorizado, si ARCA contesta con un error por un punto de venta de exportación de su web, no lo da por completo, aunque hayas importado todas las E.
 - No proyecta a 12 meses lo de quien se inscribió hace poco, y no mira superficie, luz ni alquiler.
-- No está en el asistente.
 
 ### Recibos con la plantilla de factura
 

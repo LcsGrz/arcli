@@ -5,8 +5,8 @@ import { EXCHANGE_RATE_DECIMALS } from '../../lib/numbers/argentine-amount';
 import { parseStrictInteger } from '../../lib/numbers/strict-integer';
 import { type ExportVoucherKind, isExportNote } from '../../modules/catalog/export-kinds';
 import { DEFAULT_EXPORT_LANGUAGE, EXPORT_LANGUAGE_HINT, type ExportType } from '../../modules/catalog/export-values';
-import { parseExportItemArgument } from '../../modules/export/export.items';
 import type { ExportItemInput } from '../../modules/export/export.types';
+import { parseExportItemArgument } from '../export-item-option';
 import { amountOption, cuitOption, integerOption } from '../option-parsers';
 
 import { LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION } from './leave-pending-flag';

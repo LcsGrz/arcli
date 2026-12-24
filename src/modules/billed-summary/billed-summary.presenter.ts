@@ -8,6 +8,7 @@ import { fromCents } from '../vouchers/voucher-record.values';
 import type { VoucherDateRange } from '../vouchers/voucher-series';
 
 import { IMPORT_COMMAND } from './billed-summary.numbering';
+import { OUTSIDE_SOURCES } from './billed-summary.sources';
 import type { BilledSummary, SummaryGap } from './billed-summary.types';
 
 /*
@@ -21,9 +22,6 @@ export const EXPERIMENTAL_NOTICE =
 
 export const PARTIAL_NOTICE =
   'El total es parcial: no está comprobado que estén todos los comprobantes, así que no se calcula cuánto te queda del tope.';
-
-/** De dónde pueden salir los comprobantes que ARCLI no ve. */
-export const OUTSIDE_SOURCES = 'web de ARCA, otro programa, otra computadora, controlador fiscal';
 
 const OTHER_LIMITS_NOTICE = 'La categoría también mira la superficie, la luz y el alquiler, no solo lo facturado.';
 

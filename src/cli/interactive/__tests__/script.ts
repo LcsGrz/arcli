@@ -487,3 +487,6 @@ export function noteExportItem(price: string, description = KEEP): ReadonlyArray
     [/^Importe total/, 'Confirmar'],
   ];
 }
+
+/** La espera de Consultas después de un error o de un resultado que el submenú taparía. */
+export const RETURN_TO_QUERIES: readonly [RegExp, ScriptedAnswer] = [/¿Y ahora\?/, 'Volver a Consultas'];

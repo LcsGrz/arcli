@@ -15,8 +15,6 @@ import { systemClock } from '../../services/time/system-clock';
 
 import { readBillingFlags } from './billing.command.flags';
 
-export { registerBillingOptions } from './billing.command.options';
-
 /** Los flags y el JSON de `--cargar` sin validar (cada ítem lo valida `parseBillingJsonInput`, en un lote por separado). */
 function readBillingCommand(command: Command): { readonly flags: BillingFlags; readonly source: unknown } {
   const { cargar } = command.optsWithGlobals<Record<string, unknown>>();

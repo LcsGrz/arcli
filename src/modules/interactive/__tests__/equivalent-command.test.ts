@@ -1,7 +1,8 @@
 import { Command } from 'commander';
 import { describe, expect, it } from 'vitest';
 
-import { parseBillingCommandPlan, registerBillingOptions } from '../../../cli/commands/billing.command.parser';
+import { registerBillingOptions } from '../../../cli/commands/billing.command.options';
+import { parseBillingCommandPlan } from '../../../cli/commands/billing.command.parser';
 import { registerGlobalOptions } from '../../../cli/global-options';
 import { type BillingCommandInput, billingCommandSchema } from '../../billing/billing.schemas';
 import type { VoucherShortcut } from '../../catalog/voucher-kind.types';
