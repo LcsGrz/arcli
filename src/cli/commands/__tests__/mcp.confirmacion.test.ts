@@ -566,6 +566,7 @@ describe('clientes', () => {
   });
 
   it('el comando para correrlo a mano lleva las comillas que hacen falta', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
     await connect(undefined);
 
     const { data } = await addClient({ nombre: "O'Higgins & $(rm) `x`" });
