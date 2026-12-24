@@ -17,6 +17,8 @@ export default mergeConfig(
         ...configDefaults.exclude,
         '.claude/worktrees/**',
         '.stryker-tmp/**',
+        // No prueban src/, y uno lee `site/bun.lock`, que la copia de Stryker no lleva.
+        'scripts/lint/**',
         'src/cli/__tests__/public-contract.test.ts',
         'src/modules/storybook/__tests__/components-catalog-scenes.test.ts',
       ],
