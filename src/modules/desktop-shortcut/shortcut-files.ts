@@ -1,10 +1,10 @@
 /**
  * Lo que abre el acceso directo: rutas absolutas, tomadas de la instalacion que lo creo. Sin `cliPath` (se creo desde
- * el codigo fuente), abre el `arcli` del PATH.
+ * el codigo fuente), abre el `arcli` del PATH; sin `nodePath`, `cliPath` es el programa armado y se abre solo.
  */
 export interface ShortcutTarget {
   readonly cliPath?: string;
-  readonly nodePath: string;
+  readonly nodePath?: string;
 }
 
 export const SHORTCUT_NAME = 'ARCLI';
@@ -19,6 +19,12 @@ const FAILURE_MESSAGE =
 const NOT_INSTALLED_MESSAGE =
   'No se encontró ARCLI instalado. Instalalo con `npm install -g arcli` y volvé a abrir el acceso directo.';
 
+const PROGRAM_MOVED_MESSAGE =
+  'No se encontró el programa de ARCLI. Si lo moviste, recreá el acceso directo con `arcli acceso-directo`.';
+
+const notFoundMessage = ({ cliPath, nodePath }: ShortcutTarget): string =>
+  cliPath && !nodePath ? PROGRAM_MOVED_MESSAGE : NOT_INSTALLED_MESSAGE;
+
 function quotePosix(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
@@ -28,13 +34,17 @@ function quotePosix(value: string): string {
  * avisa que falta instalarlo. Al terminar con un error espera un Enter, porque si no la ventana se cierra sin que se
  * llegue a leer; 130 es salir con Ctrl+C.
  */
-export function buildPosixLauncher({ cliPath, nodePath }: ShortcutTarget): string {
-  const node = quotePosix(nodePath);
+export function buildPosixLauncher(target: ShortcutTarget): string {
+  const cli = quotePosix(target.cliPath ?? '');
+  const node = quotePosix(target.nodePath ?? '');
+  const [isThere, command] = target.nodePath
+    ? [`[ -x ${node} ] && [ -f ${cli} ]`, `${node} ${cli}`]
+    : [`[ -x ${cli} ]`, cli];
   const pathCheck =
-    cliPath === undefined
+    target.cliPath === undefined
       ? 'if'
-      : `if [ -x ${node} ] && [ -f ${quotePosix(cliPath)} ]; then
-  ${node} ${quotePosix(cliPath)}
+      : `if ${isThere}; then
+  ${command}
 elif`;
 
   return `#!/bin/sh
@@ -44,7 +54,7 @@ cd "$HOME" || exit 1
 ${pathCheck} command -v arcli >/dev/null 2>&1; then
   arcli
 else
-  printf '%s\\n' ${quotePosix(NOT_INSTALLED_MESSAGE)}
+  printf '%s\\n' ${quotePosix(notFoundMessage(target))}
   printf 'Presioná Enter para cerrar.'
   read -r _
   exit 127
@@ -60,8 +70,12 @@ exit "$status"
 }
 
 /** Lanzador de Windows, equivalente a `buildPosixLauncher`. En un `.cmd`, un `%` literal se escribe `%%`. */
-export function buildWindowsLauncher({ cliPath, nodePath }: ShortcutTarget): string {
+export function buildWindowsLauncher(target: ShortcutTarget): string {
+  const { cliPath, nodePath } = target;
   const escape = (value: string) => value.replaceAll('%', '%%');
+  const [setNode, ifNode, runNode] = nodePath
+    ? [[`set "ARCLI_NODE=${escape(nodePath)}"`], 'if exist "%ARCLI_NODE%" ', '"%ARCLI_NODE%" ']
+    : [[], '', ''];
 
   return [
     '@echo off',
@@ -72,14 +86,14 @@ export function buildWindowsLauncher({ cliPath, nodePath }: ShortcutTarget): str
     ...(cliPath === undefined
       ? ['where arcli >nul 2>&1 || goto sinarcli', 'call arcli']
       : [
-          `set "ARCLI_NODE=${escape(nodePath)}"`,
+          ...setNode,
           `set "ARCLI_CLI=${escape(cliPath)}"`,
-          'if exist "%ARCLI_NODE%" if exist "%ARCLI_CLI%" goto directo',
+          `${ifNode}if exist "%ARCLI_CLI%" goto directo`,
           'where arcli >nul 2>&1 || goto sinarcli',
           'call arcli',
           'goto fin',
           ':directo',
-          '"%ARCLI_NODE%" "%ARCLI_CLI%"',
+          `${runNode}"%ARCLI_CLI%"`,
           ':fin',
         ]),
     'if not errorlevel 1 exit /b 0',
@@ -88,7 +102,7 @@ export function buildWindowsLauncher({ cliPath, nodePath }: ShortcutTarget): str
     'pause',
     'exit /b 1',
     ':sinarcli',
-    `echo ${NOT_INSTALLED_MESSAGE}`,
+    `echo ${notFoundMessage(target)}`,
     'pause',
     'exit /b 1',
     '',
