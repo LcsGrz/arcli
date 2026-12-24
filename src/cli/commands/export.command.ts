@@ -285,7 +285,7 @@ export async function executeExportCommand(
       writeTerminalOutput(formatExportResultAsText(preview, { environment: runtime.environment, raw: useRaw }));
 
       // Esc cuenta como no, igual que en A, B y C. Si ningun flag decidio el PDF, la pregunta tambien lo decide.
-      const issuer = createEmissionIssuer(runtime.config, [plan.input.pdf]);
+      const issuer = createEmissionIssuer(runtime.config, [plan.input]);
       const choice = await confirmEmissionOrNotify(
         formatEmissionQuestion(formatVoucherWithArticle(voucherKind), runtime.environment),
         issuer,

@@ -32,18 +32,16 @@ import type { VoucherDetail } from '../../modules/vouchers/voucher-query';
 import { attentionNoticesPanel, noticePanel, withIcon, writeTerminalOutput } from '../../ui';
 import { attachEmails, createPdfExporter, defaultPdfStepDependencies } from '../commands/billing.command.pdf';
 import { issuedEmailable } from '../commands/issued-pdf.shared';
-import { withConfigService } from '../config-service';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 import { waitingSpinner } from '../voucher-query';
 
 import { actionChoice } from './action-choice';
 import { deliverWaiting, waitForArca } from './arca-wait';
-import { runEmailSetup } from './email.flow';
 import { orShowQueryError } from './invoice-picker';
 import { completeIssuer } from './issuer';
 import { askPdfDescription, askReceiverAddress, askReceiverName, askSaleCondition } from './pdf.flow';
 import { askText, chooseOne, confirm } from './prompts';
-import { askRecipients, emailIsReady, type EmailRecipientRef } from './send-email';
+import { askRecipients, type EmailRecipientRef, readyEmailAccount } from './send-email';
 import type { InteractiveSession } from './session';
 
 /** Lo que falta, con las preguntas del PDF al emitir: lo que ya se sabe no se vuelve a preguntar. Esc, BACK. */
@@ -90,30 +88,6 @@ const askIssuedAction = async (cae: string | undefined): Promise<IssuedAction> =
     : 'no';
 
 const NOT_SENT_PDF_SAVED = 'No se mandó el email. El PDF quedó guardado.';
-
-/** La cuenta de email para mandar uno de la lista, ofreciendo configurarla si falta. Sin ella, `undefined`. */
-async function readyEmailAccount(): Promise<ArcliConfig['email']> {
-  const read = () => withConfigService((service) => service.getConfig());
-
-  if (!emailIsReady(read())) {
-    const setUp = await confirm(
-      'El email todavía no está configurado. ¿Lo configuramos ahora?',
-      'Sí, configurarlo',
-      'Ahora no',
-    );
-
-    if (!setUp) {
-      return undefined;
-    }
-
-    await runEmailSetup();
-  }
-
-  const config = read();
-
-  // Sin guardar nada (se canceló la guía), no se sigue.
-  return emailIsReady(config) ? config.email : undefined;
-}
 
 interface IssuedDelivery {
   readonly client: EmailRecipientRef;

@@ -7,10 +7,12 @@ import { resolveVoucherEmail } from '../../modules/email/email-request';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { noticePanel, writeTerminalOutput } from '../../ui';
+import { withConfigService } from '../config-service';
 import type { DeliveryInterruption } from '../interruption';
 
 import { actionChoice } from './action-choice';
-import { askTextStep, chooseOne, isPromptCancellation } from './prompts';
+import { runEmailSetup } from './email.flow';
+import { askTextStep, chooseOne, confirm, isPromptCancellation } from './prompts';
 import { assistantClients } from './saved-clients';
 
 /*
@@ -29,6 +31,32 @@ export interface EmailRecipientRef {
 
 export const emailIsReady = (config: Pick<ArcliConfig, 'email'>): boolean =>
   buildEmailStatus(config, nodeLocalFiles).ready;
+
+/**
+ * La cuenta con la que se manda, según la config guardada ahora (no la leída al arrancar), ofreciendo configurarla si
+ * falta. `undefined` si dice que no o la guía no se termina.
+ */
+export async function readyEmailAccount(): Promise<ArcliConfig['email']> {
+  const read = () => withConfigService((service) => service.getConfig());
+
+  if (!emailIsReady(read())) {
+    const setUp = await confirm(
+      'El email todavía no está configurado. ¿Lo configuramos ahora?',
+      'Sí, configurarlo',
+      'Ahora no',
+    );
+
+    if (!setUp) {
+      return undefined;
+    }
+
+    await runEmailSetup();
+  }
+
+  const config = read();
+
+  return emailIsReady(config) ? config.email : undefined;
+}
 
 /** Los de la ficha: la del cliente elegido o, si no, la del que tiene ese documento. */
 async function savedEmails(

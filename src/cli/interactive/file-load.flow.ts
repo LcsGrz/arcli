@@ -364,7 +364,7 @@ async function reviewAndEmitBatch(
     const count = chosen.length;
     const issuer = createEmissionIssuer(
       runtime.config,
-      chosen.map(({ input }) => input.pdf),
+      chosen.map(({ input }) => input),
       issuerMemo,
     );
     const choice = await issuer.confirm((plan) =>
@@ -393,7 +393,7 @@ async function reviewAndEmitBatch(
 
     await emitBatch(session, file, {
       config: issuer.config(),
-      decided: applyEmitDecision(chosen, choice),
+      decided: applyEmitDecision(chosen, choice, issuer),
       excluded: items.filter((item) => !chosen.includes(item)).map(({ index }) => index),
     });
 

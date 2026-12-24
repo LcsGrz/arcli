@@ -502,6 +502,8 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
   quién: el email sale de verdad, también en testing.
 - El PDF va siempre: con `--sin-pdf` es un error. Solo sale con CAE; en la vista previa, no.
 - Sin configurar se emite igual: `avisos` lo dice desde la vista previa y `email.error` es `EMAIL_NOT_CONFIGURED`.
+  En una terminal, si va a preguntar **¿Emitimos?**, antes ofrece configurarlo (una vez por lote); con `--emitir`,
+  `--json` o sin terminal no pregunta.
 - Un pendiente que se reintenta no se manda.
 - Si el email falla, `sugerencia` trae el `arcli email enviar` para mandarlo. No emitas de nuevo.
 

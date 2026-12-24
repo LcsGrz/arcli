@@ -406,6 +406,8 @@ Estos flags controlan el PDF del comprobante emitido. Los datos que se pasan ac�
 | `--receptor-nombre <texto>`    | ninguno | `string`  | ninguno                 | Nombre o razón social del receptor en el PDF                                                                             |
 | `--receptor-domicilio <texto>` | ninguno | `string`  | ninguno                 | Domicilio del receptor en el PDF                                                                                         |
 
+Con `--email` y el [email](email.md) sin configurar, en una terminal ofrece configurarlo antes de **¿Emitimos?**. Sin terminal, con `--json` o emitiendo sin preguntar no pregunta: emite y lo dice en `avisos`.
+
 `--condicion-venta` acepta `contado`, `tarjeta-debito`, `tarjeta-credito`, `cuenta-corriente`, `cheque`, `transferencia`, `otros-medios-electronicos` u `otra`, que se imprimen con su nombre (`cuenta-corriente` sale "Cuenta Corriente"). Cualquier otro texto se imprime tal cual: `--cv "Billetera virtual"`. `--sin-condicion-venta` permite omitirla en un comprobante aunque exista un valor en la config; no se combina con `--condicion-venta` ni `--cv`. Solo en A, B y C; en la factura `E` va `--forma-pago`, que sí viaja a ARCA.
 
 `--exportar-pdf` y `--sin-pdf` no se combinan. Sin ninguno de los dos, si confirmás la emisión a mano lo decide la opción que elijas (**Sí, emitir ahora** o **Sí, emitir y generar el PDF**); si se emite sin confirmar, decide `config.pdf` (`preguntar` por defecto: en una terminal pregunta después de emitir, con `--json` o sin terminal no genera). Si el PDF va y faltan datos del emisor, se piden antes de emitir o se avisa en `avisos` ([detalle](pdf.md#si-faltan-los-datos-del-emisor)).
