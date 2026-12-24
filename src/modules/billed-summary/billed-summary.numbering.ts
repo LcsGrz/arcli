@@ -18,6 +18,10 @@ import type { LastNumber, VoucherPeriod } from '../vouchers/voucher-record-store
 import {
   bySeries,
   consultCommand,
+  IMPORT_COMMAND,
+  importFix,
+  longRangeFix,
+  type MissingFix,
   readOutOfPeriod,
   recentCommand,
   type VoucherDateRange,
@@ -44,9 +48,6 @@ const POINTS_COMMAND = 'arcli parametros puntos-venta';
 
 /** Cuántas consultas van juntas, como en `fetchVoucherNumbers`. */
 const CONCURRENCY = 4;
-
-/** El archivo que se baja de Mis Comprobantes, con el nombre de los ejemplos de la ayuda. */
-export const IMPORT_COMMAND = 'arcli comprobantes importar emitidos.csv';
 
 const seriesKey = ({ puntoVenta, tipo }: VoucherSeries): string => `${puntoVenta}-${tipo}`;
 
@@ -229,9 +230,9 @@ export async function numberingGaps(
         const last = lastOf(missing);
 
         return {
-          ...(isFromWeb(missing) || needsFile(missing, last, environment)
+          ...(isFromWeb(missing)
             ? fromFile(missing, isSaved(missing))
-            : fromArca(missing, last, environment)),
+            : (longRangeFix(missing, environment, last) ?? fromArca(missing, last, environment))),
           desde,
           ...(hasta === null ? {} : { hasta }),
           motivo: 'numeracion',
@@ -244,36 +245,12 @@ export async function numberingGaps(
   ];
 }
 
-type GapFix = Pick<SummaryGap, 'comando' | 'detalle'>;
-
 const countOf = (desde: number, hasta: number): number => hasta - desde + 1;
 
-/**
- * Si faltan varios que ningún comando trae juntos: van con el archivo. En testing no hay, y de la E no trae las que
- * están en moneda extranjera (`readIssuedVouchers`). `last`: el último de ARCA, o 0.
- */
-function needsFile(
-  { comando, desde, hasta, tipo }: MissingVouchers,
-  last: number,
-  environment: ArcliEnvironment,
-): boolean {
-  return (
-    environment === 'produccion' &&
-    !isExportVoucherType(tipo) &&
-    hasta !== null &&
-    comando.includes('<número>') &&
-    // Justo los que lista `ultimos`.
-    !(hasta === last && countOf(desde, hasta) <= MAX_RECENT_VOUCHERS)
-  );
-}
-
 /** Con el archivo de Mis Comprobantes. `isSaved`: si ya hay alguno de la serie. */
-function fromFile({ desde, haciaAtras, hasta }: MissingVouchers, isSaved: boolean): GapFix {
+function fromFile({ desde, haciaAtras, hasta }: MissingVouchers, isSaved: boolean): MissingFix {
   if (hasta !== null && hasta > desde) {
-    return {
-      comando: IMPORT_COMMAND,
-      detalle: `Bajá de Mis Comprobantes un archivo que incluya del ${desde} al ${hasta}`,
-    };
+    return importFix(desde, hasta);
   }
 
   return {
@@ -290,7 +267,7 @@ function fromFile({ desde, haciaAtras, hasta }: MissingVouchers, isSaved: boolea
  * Los comandos de `voucher-series.ts` traen `<número>` si faltan más de los que lista `ultimos`: acá se tienen que poder
  * correr tal cual. `last`: el último de ARCA, o 0.
  */
-function fromArca(missing: MissingVouchers, last: number, environment: ArcliEnvironment): GapFix {
+function fromArca(missing: MissingVouchers, last: number, environment: ArcliEnvironment): MissingFix {
   const { comando, desde, haciaAtras, hasta, puntoVenta, tipo } = missing;
 
   if (hasta === null) {

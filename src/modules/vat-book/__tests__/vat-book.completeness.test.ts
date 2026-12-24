@@ -45,7 +45,14 @@ const ultimoA = (numero: number, consultadoEl: string): LastNumber => ({
 });
 
 async function check(input: Partial<VatBookCompletenessInput>): Promise<VatBookCompleteness> {
-  return checkVatBookCompleteness({ boundaries: [], lastNumbers: [], periodo: NOVEMBER, records: [], ...input });
+  return checkVatBookCompleteness({
+    boundaries: [],
+    environment: 'produccion',
+    lastNumbers: [],
+    periodo: NOVEMBER,
+    records: [],
+    ...input,
+  });
 }
 
 /** El resultado incompleto, o falla diciendo que dio completo. */
@@ -62,7 +69,7 @@ async function missing(input: Partial<VatBookCompletenessInput>) {
 describe('checkVatBookCompleteness: la entrada', () => {
   it('recibe lo que devuelve readPeriod, con el mes', () => {
     const period: VoucherPeriod = { boundaries: [bordesA(100, 103)], lastNumbers: [], records: [] };
-    const input: VatBookCompletenessInput = { ...period, periodo: NOVEMBER };
+    const input: VatBookCompletenessInput = { ...period, environment: 'produccion', periodo: NOVEMBER };
 
     expect(checkVatBookCompleteness(input).revisado).toEqual([{ puntoVenta: 3, tipo: 1 }]);
   });
@@ -117,7 +124,11 @@ describe('checkVatBookCompleteness: huecos', () => {
   });
 
   it('los números seguidos que faltan van en un rango con un solo comando; dos huecos son dos', async () => {
-    const result = await missing({ boundaries: [bordesA(100, 111)], records: facturasA(101, 105, 108, 110) });
+    const result = await missing({
+      boundaries: [bordesA(100, 111)],
+      environment: 'testing',
+      records: facturasA(101, 105, 108, 110),
+    });
 
     expect(result.huecos.map(({ desde, hasta }) => [desde, hasta])).toEqual([
       [102, 104],
@@ -129,6 +140,7 @@ describe('checkVatBookCompleteness: huecos', () => {
 
   it('un último de ARCA viejo, anterior al hueco, no sirve: consultar de a uno, no ultimos --cantidad 0', async () => {
     const result = await missing({
+      environment: 'testing',
       boundaries: [bordesA(100, 111)],
       lastNumbers: [ultimoA(104, '2026-11-10T12:00:00.000Z')],
       records: facturasA(101, 105, 110),
@@ -144,6 +156,7 @@ describe('checkVatBookCompleteness: huecos', () => {
     const withLast = (numero: number) =>
       missing({
         boundaries: [bordesA(100, 111)],
+        environment: 'testing',
         records: facturasA(101, 105, 110),
         lastNumbers: [ultimoA(numero, '2026-12-20T12:00:00.000Z')],
       });
@@ -151,6 +164,22 @@ describe('checkVatBookCompleteness: huecos', () => {
     // Del 102 al 120 (el último que dijo ARCA) son 19, y uno más por si se emitió otro después.
     expect(first((await withLast(120)).huecos).comando).toBe('arcli ultimos fa --pv 3 --cantidad 20');
     expect(first((await withLast(200)).huecos).comando).toBe('arcli consultar fa <número> --pv 3');
+  });
+
+  it('en producción, si ultimos no los alcanza, se importan', async () => {
+    const commandWith = async (numero: number) =>
+      first(
+        (
+          await missing({
+            boundaries: [bordesA(100, 111)],
+            lastNumbers: [ultimoA(numero, '2026-12-20T12:00:00.000Z')],
+            records: facturasA(101, 110),
+          })
+        ).huecos,
+      ).comando;
+
+    expect(await commandWith(150)).toBe('arcli ultimos fa --pv 3 --cantidad 50');
+    expect(await commandWith(151)).toBe('arcli comprobantes importar emitidos.csv');
   });
 
   it('sin bordes de fin ni de mes no dice desde cuándo correr ultimos', async () => {

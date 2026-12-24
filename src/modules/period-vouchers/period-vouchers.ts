@@ -5,7 +5,13 @@ import type { StoredClient } from '../clients/client-store';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { lacksClientName, withClientName } from '../vouchers/voucher-client-name';
 import type { StoredVoucherRecord, VoucherRecordStore } from '../vouchers/voucher-record-store';
-import { readOutOfPeriod, type VoucherDateRange, type VoucherSeries } from '../vouchers/voucher-series';
+import {
+  bySeries,
+  longRangeFix,
+  readOutOfPeriod,
+  type VoucherDateRange,
+  type VoucherSeries,
+} from '../vouchers/voucher-series';
 
 import { type ClientFilter, recordsOfClient } from './period-vouchers.client';
 import { checkPeriodNumbering, missingVouchersLookups, type PeriodNumbering } from './period-vouchers.missing';
@@ -48,6 +54,8 @@ export interface FindPeriodVouchersInput {
   readonly clients: () => Promise<readonly StoredClient[]>;
   /** El entorno que llevan los comandos sugeridos (`--testing`) cuando no es el de la config. */
   readonly commandEnvironment?: ArcliEnvironment;
+  /** El de lo guardado: en testing no hay archivo de Mis Comprobantes para importar. */
+  readonly environment: ArcliEnvironment;
   readonly filtros: PeriodVouchersFilter;
   readonly now: Date;
   readonly periodo: VoucherDateRange;
@@ -57,6 +65,7 @@ export interface FindPeriodVouchersInput {
 export async function findPeriodVouchers({
   clients,
   commandEnvironment,
+  environment,
   filtros,
   now,
   periodo,
@@ -87,10 +96,12 @@ export async function findPeriodVouchers({
 
   return {
     completo,
-    faltantes: faltantes.map((missing) => ({
-      ...missing,
-      comando: `${missing.comando}${suffix}`,
-    })),
+    faltantes: faltantes.map((missing) => {
+      const last = read.lastNumbers.find((lastNumber) => bySeries(lastNumber, missing) === 0)?.numero;
+      const fixed = { ...missing, ...longRangeFix(missing, environment, last) };
+
+      return { ...fixed, comando: `${fixed.comando}${suffix}` };
+    }),
     filtros,
     periodo,
     records,
