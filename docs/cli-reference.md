@@ -1257,7 +1257,7 @@ Las que guardan le muestran antes a la persona, en un cuadro del programa de IA,
 | `cambiar_configuracion` | `arcli config establecer`     | `clave` y `valor`                                                                                                                                                                                                      |
 
 - **Claves que se pueden cambiar:** `alicuota`, `asistente.comandoEquivalente`, `asistente.ofrecerGuardarCliente`, `concepto`, `condicionVenta`, `emisor.condicionIva`, `emisor.domicilio`, `emisor.iibb`, `emisor.inicioActividades`, `emisor.razonSocial`, `exportacion.actividad`, `filasPorLista`, `ivaReceptor`, `moneda`, `monotributo.tope`, `pdf` y `puntoVenta`. Ninguna otra.
-- **Si no se guardó**, la respuesta trae `guardado: false`, `mensaje`, `comando` (para que la persona lo corra en su terminal) y `motivo`: `rechazado`, `cancelado` (cerró el cuadro), `sin-cuadro` (el programa no lo muestra), `fallo` o `cambio` (el archivo, el cliente o la config cambiaron mientras se confirmaba).
+- **Si no se guardó**, la respuesta trae `guardado: false`, `mensaje`, `comando` (para que la persona lo corra en su terminal; en Windows, en PowerShell) y `motivo`: `rechazado`, `cancelado` (cerró el cuadro), `sin-cuadro` (el programa no lo muestra), `fallo` (con la revisión 2026-07-28 del protocolo el programa corta el pedido y no llega respuesta) o `cambio` (el archivo, el cliente o la config cambiaron mientras se confirmaba).
 - **Los avisos de un archivo de recibidos** nombran a otros: van en el cuadro, y en la respuesta va solo cuántos son (`avisosSinMostrar`).
 
 En todas:

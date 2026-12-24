@@ -69,7 +69,8 @@ export function formatImportInstructions(): string {
   return [panel, colorize('Guía:', 'muted'), colorize(IMPORT_VOUCHERS_GUIDE_URL, 'info')].join('\n');
 }
 
-function limited(items: readonly string[], assistant = false): string[] {
+/** Los primeros, y cuántos más hay. */
+export function limitedImportItems(items: readonly string[], assistant = false): string[] {
   const more = items.length - MAX_LISTED;
   const all = assistant ? 'con `arcli comprobantes importar <archivo> --json`' : 'están todos en `--json`';
 
@@ -82,7 +83,7 @@ function problemItems(
 ): string[] {
   const unread = formatIndexRuns(rows.filter(({ voucher }) => !voucher).map(({ linea }) => linea));
 
-  return limited(
+  return limitedImportItems(
     [
       ...rows.flatMap((row) => {
         const { linea, voucher } = row;
@@ -265,7 +266,7 @@ export function formatImportAsText(view: ImportView): string {
   return [
     nuevos === 0 ? sheet : withLegend(sheet, legendOf(view)),
     ...notImportedPanel(view),
-    ...(avisos.length === 0 ? [] : [attentionNoticesPanel('Avisos', limited(avisos, assistant))]),
+    ...(avisos.length === 0 ? [] : [attentionNoticesPanel('Avisos', limitedImportItems(avisos, assistant))]),
   ].join('\n\n');
 }
 

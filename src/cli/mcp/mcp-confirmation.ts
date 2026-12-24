@@ -31,18 +31,19 @@ const confirmed = z.object({ confirmar: z.literal(true) });
 /** Lo que se espera a la persona en los programas de antes de la revisión 2026-07-28, que dejan el pedido abierto. */
 const ANSWER_TIMEOUT_MS = 10 * 60_000;
 
-/** Lo más largo que se muestra de un dato. Lo que se guarda desde acá es más corto: se ve entero. */
+/** Lo más largo que se muestra de un texto que no se guarda. Lo que se guarda se ve siempre entero. */
 const MAX_SHOWN_LENGTH = 500;
 
-const RUN_BY_HAND =
-  'Si la persona lo quiere hacer igual, pasale `comando` para que lo corra en su terminal. No lo corras vos.';
+/** En Windows las comillas de `comando` son las de PowerShell: en `cmd`, un `&` de un nombre correría otra cosa. */
+const runByHand = () =>
+  `Si la persona lo quiere hacer igual, pasale \`comando\` para que lo corra en ${process.platform === 'win32' ? 'PowerShell (no en cmd)' : 'su terminal'}. No lo corras vos.`;
 
 const NOT_SAVED = {
   cambio: 'Lo que se iba a guardar cambió después de mostrarlo. Pedilo de nuevo, para que la persona vea cómo queda.',
-  cancelado: `La persona cerró el cuadro sin contestar. ${RUN_BY_HAND}`,
-  fallo: `El programa de IA no pudo mostrar el cuadro para confirmar. ${RUN_BY_HAND}`,
-  rechazado: `La persona no lo confirmó. ${RUN_BY_HAND}`,
-  'sin-cuadro': `Este programa de IA no muestra el cuadro para confirmar. ${RUN_BY_HAND}`,
+  cancelado: 'La persona cerró el cuadro sin contestar.',
+  fallo: 'El programa de IA no pudo mostrar el cuadro para confirmar.',
+  rechazado: 'La persona no lo confirmó.',
+  'sin-cuadro': 'Este programa de IA no muestra el cuadro para confirmar.',
 } as const;
 
 type NotSavedReason = keyof typeof NOT_SAVED;
@@ -55,28 +56,36 @@ interface Shown {
 
 /** Un dato en una línea: sin saltos ni caracteres invisibles, que podrían armar otro renglón o darlo vuelta. */
 function plainLine(text: string): string {
-  const line = text.replace(/[\p{C}\s]+/gu, ' ').trim();
+  return text.replace(/[\p{C}\s]+/gu, ' ').trim();
+}
 
-  return line.length > MAX_SHOWN_LENGTH ? `${line.slice(0, MAX_SHOWN_LENGTH)}…` : line;
+/** `plainLine` con tope, para lo que no se guarda. */
+function shortLine(text: string): string {
+  const characters = [...plainLine(text)];
+
+  return characters.length > MAX_SHOWN_LENGTH
+    ? `${characters.slice(0, MAX_SHOWN_LENGTH).join('')}…`
+    : characters.join('');
 }
 
 /** El texto del cuadro. */
 function changeMessage({ notes = [], question, rows }: ReviewedChange): string {
   return [
-    plainLine(question),
+    shortLine(question),
     '',
     ...rows.flatMap(({ ahora, antes, dato }) =>
       antes === undefined
         ? [`${plainLine(dato)}: ${plainLine(ahora)}`]
-        : [plainLine(dato), `  Antes: ${plainLine(antes)}`, `  Ahora: ${plainLine(ahora)}`],
+        : [plainLine(dato), `  Antes: ${shortLine(antes)}`, `  Ahora: ${plainLine(ahora)}`],
     ),
-    ...(notes.length > 0 ? ['', ...notes.map((note) => `- ${plainLine(note)}`)] : []),
+    ...(notes.length > 0 ? ['', ...notes.map((note) => `- ${shortLine(note)}`)] : []),
   ].join('\n');
 }
 
 function shownOf(change: ReviewedChange): Shown {
   const { attachment, args, file } = change.save;
-  const seen = JSON.stringify([changeMessage(change), args, file, change.version]);
+  const { notes, question, rows, version } = change;
+  const seen = JSON.stringify([question, rows, notes, args, file, version]);
 
   return {
     command: formatShellCommand(['arcli', ...change.command], process.platform),
@@ -88,7 +97,12 @@ function shownOf(change: ReviewedChange): Shown {
 }
 
 const notSaved = (motivo: NotSavedReason, { command }: Shown): McpAnswer =>
-  answer({ comando: command, guardado: false, mensaje: NOT_SAVED[motivo], motivo });
+  answer({
+    comando: command,
+    guardado: false,
+    mensaje: motivo === 'cambio' ? NOT_SAVED[motivo] : `${NOT_SAVED[motivo]} ${runByHand()}`,
+    motivo,
+  });
 
 const formOf = (change: ReviewedChange): ElicitRequestFormParams => ({
   message: changeMessage(change),

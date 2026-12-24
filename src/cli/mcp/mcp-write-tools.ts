@@ -12,6 +12,7 @@ import {
   clientDataFromSerialized,
   type SerializedClient,
 } from '../../modules/clients/client-changes.presenter';
+import { clientAlreadyExistsError } from '../../modules/clients/client-errors';
 import {
   assertClientCanBeSaved,
   CLEARABLE_CLIENT_FIELDS,
@@ -19,6 +20,9 @@ import {
   parseClientEditInput,
   parseClientInput,
 } from '../../modules/clients/client-input';
+import { clientDisplayName, formatClientDocument } from '../../modules/clients/client-rules';
+import type { ClientData } from '../../modules/clients/client-store';
+import type { serializeClientList } from '../../modules/clients/clients.presenter';
 import { formatSerializedConfigValue, type PublicConfigSnapshot } from '../../modules/config/config.presenter';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { CONFIG_LABELS } from '../../modules/config/config.sections';
@@ -27,11 +31,11 @@ import { parseConfigValue } from '../../modules/config/config-value-parser';
 import type { serializeImport } from '../../modules/vouchers/voucher-import.report';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { clearFlagWord } from '../commands/clients.command.options';
-import { formatImportDays, importProblemText } from '../import-vouchers-output';
+import { formatImportDays, importProblemText, limitedImportItems } from '../import-vouchers-output';
 import { readImportBytes } from '../import-vouchers-run';
 
-import { type ChangeRow, type ConfirmedTool, defineConfirmedTool, environment } from './mcp-tool';
-import { fields, listOf, text, texts } from './shown-fields';
+import { type ChangeRow, type ConfirmedTool, defineConfirmedTool, environment, type ReadArcli } from './mcp-tool';
+import { fields, listOf, text, texts, withoutPrivateData } from './shown-fields';
 
 /*
  * Las herramientas que guardan algo. Ninguna guarda sin que la persona vea qué cambia y lo confirme
@@ -91,7 +95,8 @@ function importNotes({ archivo, avisos, noImportados }: ImportJson): string[] {
 
       return `No se importan ${count}: ${importProblemText(reason, archivo)}`;
     }),
-    ...avisos,
+    // El resto se ve con el comando, como dice el asistente.
+    ...limitedImportItems(avisos, true),
   ];
 }
 
@@ -204,6 +209,31 @@ const clientCall = (command: readonly string[], entorno: ArcliEnvironment) => {
   return { command: args, save: { args: [...args, '--json'], environment: entorno, shown: clientResult } };
 };
 
+/** Quién es, para no confundirlo con otro del mismo nombre: con su documento o, si no tiene, su alias. */
+function clientIdentity(client: ClientData): string {
+  const name = clientDisplayName(client);
+  const detail = formatClientDocument(client) ?? client.alias;
+
+  return detail === undefined || detail === name ? name : `${name} (${detail})`;
+}
+
+/** Uno que ya está se avisa antes de preguntar, con el error de `clientes agregar`. */
+async function rejectSavedClient({ alias, numeroDocumento }: ClientData, read: ReadArcli): Promise<void> {
+  const search = async (text: string | undefined, matches: (client: SerializedClient) => boolean) =>
+    text !== undefined &&
+    (
+      await read({ args: ['clientes', text, '--json'], shown: ownJson<ReturnType<typeof serializeClientList>>() })
+    ).clientes.some(matches);
+
+  if (await search(numeroDocumento, ({ documento }) => documento?.numero === numeroDocumento)) {
+    throw clientAlreadyExistsError('documento');
+  }
+
+  if (await search(alias, (client) => client.alias === alias)) {
+    throw clientAlreadyExistsError('alias');
+  }
+}
+
 const addedRows = (changes: readonly ClientChangeText[]): ChangeRow[] =>
   changes.map(({ ahora = '', dato }) => ({ ahora, dato }));
 
@@ -220,10 +250,11 @@ const addClient = defineConfirmedTool({
     paisDestino: clientText.describe('Cliente del exterior: el nombre del país. Lo busca en la tabla de ARCA.'),
   },
   name: 'agregar_cliente',
-  review: ({ entorno, ...input }) => {
+  review: async ({ entorno, ...input }, read) => {
     const { countryName, data } = parseClientInput(input);
 
     assertClientCanBeSaved(data);
+    await rejectSavedClient(data, read);
 
     return {
       // Sin el padrón, que sumaría datos que el cuadro no mostró.
@@ -267,7 +298,7 @@ const editClient = defineConfirmedTool({
     return {
       // Por su id: es el mismo aunque cambie el alias.
       ...clientCall(['clientes', 'editar', saved.id, ...clientFlags(input), ...clearFlags], entorno),
-      question: `¿Cambiamos estos datos de ${saved.nombre ?? saved.nombreFantasia ?? cliente}?`,
+      question: `¿Cambiamos estos datos de ${clientIdentity(before)}?`,
       rows: editedRows(changes),
       version: saved.actualizadoEl,
     };
@@ -327,7 +358,9 @@ const changeConfig = defineConfirmedTool({
     const ahora = formatSerializedConfigValue(clave, next);
 
     if (antes === ahora) {
-      return { nothing: { clave, guardado: false, mensaje: 'No cambia nada: ya vale eso.', valor: ahora } };
+      return {
+        nothing: { clave, guardado: false, mensaje: 'No cambia nada: ya vale eso.', valor: withoutPrivateData(ahora) },
+      };
     }
 
     const command = ['config', 'establecer', clave, valor];
@@ -339,10 +372,11 @@ const changeConfig = defineConfirmedTool({
       save: {
         args: [...command, '--json'],
         shown: ownJson<PublicConfigSnapshot>().transform((config) => ({
-          antes,
+          // En un texto libre puede haber un CBU: la persona lo vio en el cuadro.
+          antes: withoutPrivateData(antes),
           clave,
           guardado: true,
-          valor: formatSerializedConfigValue(clave, config),
+          valor: withoutPrivateData(formatSerializedConfigValue(clave, config)),
         })),
       },
     };

@@ -78,7 +78,9 @@ La vista previa sirve para facturas, notas y recibos A, B y C. La Factura E y la
 
 Antes de guardar, tu programa de IA te muestra un cuadro con lo que va a cambiar: en un archivo, cuántos comprobantes son nuevos, de qué período y cuáles quedan afuera; en un cliente o en la configuración, lo que decía y lo que va a decir. Para guardarlo, marcá **Sí, lo confirmo** y aceptá.
 
-**Si no lo confirmás, no se guarda nada.** Tampoco si cerrás el cuadro, si tu programa no sabe mostrarlo o si el archivo cambió mientras lo mirabas. En esos casos Claude te pasa el comando, por si lo querés correr vos en la terminal.
+**Si no lo confirmás, no se guarda nada.** Tampoco si cerrás el cuadro, si tu programa no sabe mostrarlo o si el archivo cambió mientras lo mirabas. En esos casos Claude te pasa el comando, por si lo querés correr vos en la terminal. En Windows, pegalo en PowerShell y no en `cmd`, que lee distinto las comillas.
+
+Si el cuadro falla, algunos programas cortan el pedido: tampoco se guarda nada, pero Claude no recibe el comando.
 
 Para importar, dale la ruta completa del CSV. Si ARCA te bajó un ZIP, descomprimilo antes. [Cómo bajarlo](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca).
 

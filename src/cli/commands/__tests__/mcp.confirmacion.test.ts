@@ -241,7 +241,7 @@ describe.each(ERAS)('con el sí de la persona (%s)', (era) => {
         'Teléfono: 4444-1111',
       ].join('\n'),
       [
-        '¿Cambiamos estos datos de Acme SA?',
+        '¿Cambiamos estos datos de Acme SA (CUIT 30-70996581-2)?',
         '',
         'Alias',
         '  Antes: acme',
@@ -385,18 +385,41 @@ describe('importar', () => {
     const another = invoiceA({ cae: nextCae(), numero: 2, receptorNumero: location().cuit });
 
     await run(
-      ...['comprobantes', 'importar', csvFile(receivedCsv([received(121_000)]) as never), '--confirmar'],
+      ...['comprobantes', 'importar', csvFile(receivedCsv([received(121_000)])), '--confirmar'],
       ...['--produccion', '--json'],
     );
     await connect(YES);
 
-    const archivo = csvFile(receivedCsv([received(500), another]) as never);
+    const archivo = csvFile(receivedCsv([received(500), another]));
     const { data, text } = await ask('importar_comprobantes', { archivo });
 
     expect(data).toMatchObject({ archivo: 'recibidos', avisosSinMostrar: 1, importado: true });
     expect(text).not.toContain('PROVEEDOR');
     expect(shown[0]).toMatch(/^- Línea 2: .* de PROVEEDOR Nuevos: 999 ya estaba/m);
     expect(shown[0]?.match(/^Nuevos:/gm)).toHaveLength(1);
+  });
+
+  it('con muchos avisos, el cuadro muestra los mismos que la terminal y cuántos más hay', async () => {
+    const received = (total: number) =>
+      Array.from({ length: 13 }, (_, index) =>
+        invoiceA({
+          cae: String(86_500_000_000_000 + index),
+          numero: index + 1,
+          receptorNumero: location().cuit,
+          total,
+        }),
+      );
+    const another = invoiceA({ cae: nextCae(), numero: 99, receptorNumero: location().cuit });
+
+    await run(
+      ...['comprobantes', 'importar', csvFile(receivedCsv(received(121_000))), '--confirmar'],
+      ...['--produccion', '--json'],
+    );
+    await connect(YES);
+    await ask('importar_comprobantes', { archivo: csvFile(receivedCsv([...received(500), another])) });
+
+    expect(shown[0]?.match(/^- Línea/gm)).toHaveLength(10);
+    expect(shown[0]).toContain('- 3 más: con `arcli comprobantes importar <archivo> --json`');
   });
 
   it.each([
@@ -445,6 +468,67 @@ describe('clientes', () => {
 
     expect(data).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS', sugerencia: null });
     expect(text).not.toContain('Otra SA');
+    expect(shown).toEqual([]);
+  });
+
+  it('un alias que ya usa otro tampoco llega al cuadro; uno parecido, sí', async () => {
+    await run('clientes', 'agregar', '--nombre', 'Otra SA', '--alias', 'acme', '--sin-padron', '--json');
+    await connect(YES);
+
+    expect((await addClient()).data).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS' });
+    expect(shown).toEqual([]);
+    expect((await addClient({ alias: 'acm' })).data).toMatchObject({ guardado: true });
+  });
+
+  it('todo lo que se guarda se ve entero: diez emails largos y una nota con emojis', async () => {
+    const emails = Array.from({ length: 10 }, (_, index) => `${'a'.repeat(60)}${index}@${'b'.repeat(60)}.com`);
+    const notas = '😀'.repeat(500);
+
+    await connect(YES);
+
+    expect((await addClient({ emails, notas })).data).toMatchObject({ emails, notas });
+    expect(shown[0]).toContain(`Emails: ${emails.join(', ')}\n`);
+    expect(shown[0]).toContain(`Notas: ${notas}`);
+  });
+
+  it('dos con el mismo nombre: el cuadro dice cuál', async () => {
+    await run('clientes', 'agregar', '--cuit', CLIENT_CUIT, '--nombre', 'Acme SA', '--sin-padron', '--json');
+    await run('clientes', 'agregar', '--alias', 'otra', '--nombre', 'Acme SA', '--sin-padron', '--json');
+    await connect(YES);
+    await ask('editar_cliente', { cliente: CLIENT_CUIT, entorno: 'testing', telefono: '1' });
+    await ask('editar_cliente', { cliente: 'otra', entorno: 'testing', telefono: '1' });
+
+    expect(shown.map((message) => message.split('\n')[0])).toEqual([
+      '¿Cambiamos estos datos de Acme SA (CUIT 30-70996581-2)?',
+      '¿Cambiamos estos datos de Acme SA (otra)?',
+    ]);
+  });
+
+  it.each(ERAS)('editar sin el sí no cambia nada y da el comando (%s)', async (era) => {
+    await run('clientes', 'agregar', '--nombre', 'Acme SA', '--alias', 'acme', '--sin-padron', '--json');
+    await connect(() => ({ action: 'decline' }), era);
+
+    const before = clients();
+    const { data } = await ask('editar_cliente', {
+      cliente: 'acme',
+      entorno: 'testing',
+      notas: 'Paga tarde',
+      vaciar: ['alias'],
+    });
+
+    expect(data).toMatchObject({ guardado: false, motivo: 'rechazado' });
+    expect(data.comando).toMatch(/^arcli clientes editar [\da-f-]{36} --notas 'Paga tarde' --sin-alias --testing$/);
+    expect(clients()).toEqual(before);
+  });
+
+  it('en Windows, el comando lleva las comillas de PowerShell y el mensaje lo dice', async () => {
+    await connect(undefined);
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+
+    const { data } = await addClient({ nombre: "O'Higgins & calc" });
+
+    expect(data.comando).toContain("--nombre 'O''Higgins & calc'");
+    expect(data.mensaje).toContain('en PowerShell (no en cmd)');
   });
 
   it('lo guardado con caracteres raros no arma renglones en el cuadro', async () => {
@@ -561,6 +645,21 @@ describe('la config que se puede cambiar', () => {
     });
     expect(ran).toEqual([]);
     expect(shown).toEqual([]);
+  });
+
+  it('un CBU escrito en un texto se ve en el cuadro y no llega a la IA', async () => {
+    const other = CBU.replace('0110', '0720');
+
+    writeConfig({ condicionVenta: `CBU ${CBU}` });
+    await connect(YES);
+
+    const saved = await ask('cambiar_configuracion', { clave: 'condicionVenta', valor: `CBU ${other}` });
+    const same = await ask('cambiar_configuracion', { clave: 'condicionVenta', valor: `CBU ${other}` });
+
+    expect(saved.data).toMatchObject({ antes: 'CBU (cuenta oculta)', guardado: true, valor: 'CBU (cuenta oculta)' });
+    expect(same.data).toMatchObject({ guardado: false, valor: 'CBU (cuenta oculta)' });
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toContain(`  Antes: CBU ${CBU}\n  Ahora: CBU ${other}`);
   });
 
   it('un valor que no va corta antes de preguntar', async () => {
