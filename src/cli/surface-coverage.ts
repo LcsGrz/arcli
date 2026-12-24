@@ -105,11 +105,6 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   },
 };
 
-const EMAIL_ONLY_COMMANDS = {
-  en: [],
-  excepcion: 'docs/modo-interactivo.md: El email se configura y se prueba solo con los comandos',
-};
-
 /** El botón del menú, que está solo si hay pendientes. */
 const PENDINGS_SCREEN = ['Comprobantes pendientes'];
 
@@ -153,13 +148,10 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'datos-restaurar': { en: ['Configuración > Datos locales'] },
   'datos-ver': { en: ['Configuración > Datos locales'] },
   'consultar-parametros': { en: ['Consultas > Tablas de ARCA'] },
-  'email-configurar': EMAIL_ONLY_COMMANDS,
-  'email-estado': EMAIL_ONLY_COMMANDS,
-  'email-probar': EMAIL_ONLY_COMMANDS,
-  'email-enviar': {
-    en: [],
-    excepcion: 'docs/modo-interactivo.md: Mandar por email un comprobante ya emitido está solo en los comandos',
-  },
+  'email-configurar': { en: ['Configuración > Email'] },
+  'email-estado': { en: ['Configuración > Email'] },
+  'email-probar': { en: ['Configuración > Email'] },
+  'email-enviar': { en: ['Consultas > Mis comprobantes'] },
   'emitir-factura': { en: ['Emitir factura'] },
   'emitir-factura-credito-electronica': { en: ['Emitir factura'] },
   'emitir-lote': { en: ['Cargar un archivo'] },

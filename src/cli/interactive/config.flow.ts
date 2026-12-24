@@ -63,6 +63,7 @@ import { actionChoice } from './action-choice';
 import { runBankAccountsMenu } from './bank-accounts.flow';
 import { runCertificateMenu, runGenerateCertificate } from './certificate.flow';
 import { type ConfigFieldLists, configFieldLists } from './config-lists';
+import { runEmailMenu } from './email.flow';
 import { runLocalDataMenu } from './local-data.flow';
 import { markIfNew } from './new-mark';
 import { askTextStep, type Choice, chooseOrTypeStep, chooseStep, confirm, fitPageSize } from './prompts';
@@ -527,6 +528,7 @@ type ConfigOption =
   | 'completado'
   | 'cuentas'
   | 'datos'
+  | 'email'
   | 'guiada'
   | 'pdf'
   | 'revisar'
@@ -585,6 +587,14 @@ export function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void> {
         },
         'cuentas-bancarias',
       ),
+      markIfNew(
+        {
+          description: 'Para mandar tus comprobantes: cómo está, configurarlo y probarlo',
+          name: 'Email',
+          value: 'email',
+        },
+        'email',
+      ),
       ...(hasOldPdfPlugin(withConfigService(oldPdfPluginPath))
         ? [{ description: 'Ya no se usa: ver cuánto ocupa y borrarlo', name: 'Plugin de PDF', value: 'pdf' as const }]
         : []),
@@ -641,6 +651,7 @@ async function runConfigOption(option: ConfigOption, flags: EnvironmentFlags): P
   if (option === 'cambiar') await runChangeField(flags);
   if (option === 'certificados') await runCertificateMenu();
   if (option === 'cuentas') await runBankAccountsMenu();
+  if (option === 'email') await runEmailMenu();
   if (option === 'pdf') await removeOldPlugin();
   if (option === 'datos') await runLocalDataMenu(flags);
   if (option === 'completado') await runCompletionMenu();

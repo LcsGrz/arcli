@@ -4,7 +4,9 @@ import { AppError } from '../../lib/errors/app-error';
 import { parseZodInput } from '../../lib/json/zod-issues';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import type { EmailOutcome } from '../../modules/email/email.types';
+import type { EmailableResult, EmailableVoucher } from '../../modules/email/email-delivery';
 import { deliveryPanels, serializeEmailOutcome } from '../../modules/email/email-outcome.presenter';
+import { unsentEmail, type VoucherEmailInput } from '../../modules/email/email-request';
 import { describeUnreadSavedData } from '../../modules/local-data/local-save.presenter';
 import { type ExportPdfInput, issuedExportPdf, parseExportPdfInput } from '../../modules/pdf/issued-export-pdf';
 import { assertIssuedPdfSupported, issuedPdf, issuedPdfInputSchema } from '../../modules/pdf/issued-pdf';
@@ -151,6 +153,19 @@ export async function generateIssuedPdf(
   return exportIssuedPdf({ detail, local, records, typed, waiting }).catch((error: unknown) => {
     throw withLocalLookupNotices(error, local, detail);
   });
+}
+
+/** El PDF de uno ya emitido, como lo manda `attachEmails`. `request`, a quién y con qué asunto. */
+export function issuedEmailable(
+  { pdf, voucher }: Pick<IssuedPdf, 'pdf' | 'voucher'>,
+  request: VoucherEmailInput,
+): EmailableVoucher<PdfVoucher['result'] & EmailableResult> {
+  return {
+    advice: () => ({ text: `El PDF quedó guardado en ${pdf.path}.` }),
+    result: { ...voucher.result, ...unsentEmail(request), pdf },
+    subject: request.emailSubject,
+    voucher: () => voucher,
+  };
 }
 
 /** Todo lo que hay que mirar en ese PDF. */

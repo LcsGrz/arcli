@@ -43,8 +43,11 @@ export function serializeEmailStatus(status: EmailStatus) {
   };
 }
 
-/** La ficha de `email estado`; con `saved`, la de `email configurar` al guardar. */
-export function formatEmailStatusAsText(status: EmailStatus, { saved = false } = {}): string {
+/**
+ * La ficha de `email estado`; con `saved`, la de `email configurar` al guardar. En el asistente (`inAssistant`) no
+ * nombra el comando para configurarlo: la opción está ahí mismo.
+ */
+export function formatEmailStatusAsText(status: EmailStatus, { inAssistant = false, saved = false } = {}): string {
   const { passwordFile } = status;
   const notSet = colorize('sin configurar', 'muted');
   const permissions =
@@ -66,7 +69,12 @@ export function formatEmailStatusAsText(status: EmailStatus, { saved = false } =
     ),
     ...(notices.length > 0 ? [attentionNoticesPanel('Avisos', notices)] : []),
     ...(status.state === 'sin-configurar'
-      ? [noticePanel('Es opcional. Para configurarlo: `arcli email configurar`.', 'info')]
+      ? [
+          noticePanel(
+            inAssistant ? 'Es opcional.' : 'Es opcional. Para configurarlo: `arcli email configurar`.',
+            'info',
+          ),
+        ]
       : []),
   ].join('\n');
 }

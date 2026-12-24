@@ -40,7 +40,7 @@ Generás el PDF cuando quieras, sin emitir de nuevo. Con el tipo y el número:
 arcli pdf generar fc 125
 ```
 
-En el asistente no hace falta escribir nada: entrá a **Consultas > Mis comprobantes**, elegí el comprobante y contestá que sí a **¿Generamos el PDF del comprobante?**.
+En el asistente no hace falta escribir nada: entrá a **Consultas > Mis comprobantes**, elegí el comprobante y en **¿Qué hacemos con este comprobante?** elegí **Generar el PDF**.
 
 ## Dónde queda
 

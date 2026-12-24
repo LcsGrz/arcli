@@ -289,6 +289,28 @@ export async function attachEmails<R extends EmailableResult>(
   });
 }
 
+/** Con qué comando se vuelve a hablar de un comprobante recién emitido. */
+const issuedRefOf = (result: BillingExecutionResult): IssuedVoucherRef => ({
+  environment: result.environment,
+  number: result.voucherNumber ?? result.response.arcaNumber,
+  pointOfSale: result.payload.PtoVta,
+  shortcut: result.voucherKind.shortcut,
+});
+
+/** Un comprobante recién emitido de A, B, C, FCE o un recibo, como lo manda `attachEmails`. */
+export function billingEmailable(
+  result: BillingExecutionResult,
+  input: BillingCommandInput,
+  config: ArcliConfig,
+): EmailableVoucher<BillingExecutionResult> {
+  return {
+    advice: emailRetryAdvice(issuedRefOf(result), input.emailSubject),
+    result,
+    subject: input.emailSubject,
+    voucher: () => billingPdfVoucher(result, input, config),
+  };
+}
+
 /**
  * Genera los PDFs de los comprobantes emitidos y manda los emails pedidos. Nunca lanza: el comprobante ya esta emitido, asi que un
  * error del PDF se devuelve en `pdf.error` y no cambia el codigo de salida.
@@ -339,17 +361,11 @@ export async function attachPdfs(
     }
   }
 
-  const issuedOf = (result: BillingExecutionResult): IssuedVoucherRef => ({
-    environment: result.environment,
-    number: result.voucherNumber ?? result.response.arcaNumber,
-    pointOfSale: result.payload.PtoVta,
-    shortcut: result.voucherKind.shortcut,
-  });
   const withPdfs = results.map((result, index) => {
     const pdf = outcomes[targets.findIndex((target) => target.index === index)];
 
     if (pdf) {
-      return { ...result, pdf: withPdfRetry(pdf, issuedOf(result)) };
+      return { ...result, pdf: withPdfRetry(pdf, issuedRefOf(result)) };
     }
 
     // Avisa que esos datos no quedaron en ningun lado: ARCA no los recibe.
@@ -363,12 +379,7 @@ export async function attachPdfs(
   });
 
   return attachEmails(
-    withPdfs.map((result, index) => ({
-      advice: emailRetryAdvice(issuedOf(result), inputs[index]?.emailSubject),
-      result,
-      subject: inputs[index]?.emailSubject,
-      voucher: () => billingPdfVoucher(result, inputOf(index), config),
-    })),
+    withPdfs.map((result, index) => billingEmailable(result, inputOf(index), config)),
     config,
     deps,
   );

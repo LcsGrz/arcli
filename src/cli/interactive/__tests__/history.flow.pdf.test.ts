@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,6 +9,7 @@ import type { InvoicePdfData } from '../../../modules/pdf/pdf.types';
 import { type IssuedVoucher, VoucherQueryError } from '../../../modules/vouchers/voucher-history';
 import { issuerExtras } from '../../../modules/vouchers/voucher-record-issuer';
 import type { StoredVoucherRecord } from '../../../modules/vouchers/voucher-record-store';
+import { smtpSender } from '../../../services/email/smtp-sender';
 import { at } from '../../../testing/indices';
 import { mockPdfRender } from '../../../testing/pdf-renderer';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
@@ -34,9 +35,9 @@ import { createScript, type ScriptedAnswer } from './script';
  */
 
 /** La pregunta propuesta, en un solo lugar: la de siempre del PDF. */
-const PDF_QUESTION = /¿Generamos el PDF/;
-const MAKE_PDF = 'Sí, generar el PDF';
-const NO_PDF = 'No';
+const PDF_QUESTION = /¿Qué hacemos con este comprobante/;
+const MAKE_PDF = 'Generar el PDF';
+const NO_PDF = 'Volver';
 
 let script = createScript([]);
 
@@ -48,6 +49,17 @@ vi.mock('../prompts', async () => {
   return {
     askText: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
     askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
+    // Qué se hace con el comprobante: Esc es "No".
+    chooseOne: async (
+      message: string,
+      choices: Parameters<typeof script.chooseStep>[1],
+      _default: unknown,
+      options: { readonly back: { readonly label: string; readonly value: string } },
+    ) => {
+      const answer = await script.chooseStep(message, [...choices, { name: options.back.label, value: 'no' }]);
+
+      return answer === back ? 'no' : answer;
+    },
     chooseOrTypeStep: (...args: Parameters<typeof script.chooseOrTypeStep>) => script.chooseOrTypeStep(...args),
     chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
     chooseStepWhileLoading: (...args: Parameters<typeof script.chooseStepWhileLoading>) =>
@@ -69,6 +81,7 @@ vi.mock('../prompts', async () => {
 vi.mock('../../../services/data', async (original) =>
   (await import('./local-first.fixture')).withLocalData(await original()),
 );
+vi.mock('../../../services/email/smtp-sender', () => ({ smtpSender: { send: vi.fn(async () => ({ rejected: [] })) } }));
 vi.mock('ora', async () => (await import('./fake-ora')).fakeOra());
 
 /** Una E como la devuelve FEXGetCMP: con `¿` en las letras que ARCA no guarda. */
@@ -384,6 +397,20 @@ describe('Mis comprobantes: el PDF de una E', () => {
     expect(terminal.text()).toContain('PDF guardado en');
     expect(exportGateway.getVoucher).not.toHaveBeenCalled();
     expect(exportGateway.getUnits).not.toHaveBeenCalled();
+  });
+
+  it('"Mandar por email" la manda con su PDF, una sola vez', async () => {
+    const claveArchivo = join(String(process.env.ARCLI_CONFIG_DIR), 'email.clave');
+
+    writeFileSync(claveArchivo, 'contraseña-ficticia\n', { mode: 0o600 });
+    writeFileSync(
+      join(String(process.env.ARCLI_CONFIG_DIR), 'config.json'),
+      JSON.stringify({ email: { claveArchivo, servidor: 'smtp.ficticia.test', usuario: 'ana@ficticia.test' } }),
+    );
+
+    await viewExport('Mandar por email', EMITTED_EXPORT, [[/^Email/, 'cliente@ficticia.test']]);
+
+    expect(smtpSender.send).toHaveBeenCalledTimes(1);
   });
 
   it('con "No" vuelve a la lista sin generarlo', async () => {

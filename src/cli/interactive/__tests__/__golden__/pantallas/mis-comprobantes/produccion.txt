@@ -54,11 +54,12 @@
 
                          Guardado en esta computadora el 15/11/2026
 
-? [lista] ¿Generamos el PDF del comprobante?
-  arranca en: ✕ No
-  · ✓ Sí, generar el PDF
-  > ✕ No
-  = ✕ No
+? [lista] ¿Qué hacemos con este comprobante?
+  arranca en: ← Volver
+  · ✓ Mandar por email
+  · ✓ Generar el PDF
+  > ← Volver
+  = ← Volver
 
 ? [lista] ¿Qué factura C querés ver?
   arranca en: 00003-00000014  ·   10/11/2026  ·   Consumidor final  ·   $ 150.000  ·  CAE 86400940834693
@@ -87,11 +88,12 @@
             │                                                                  │
             ╘══════════════════════════════════════════════════════════════════╛
 
-? [lista] ¿Generamos el PDF del comprobante?
-  arranca en: ✕ No
-  · ✓ Sí, generar el PDF
-  > ✕ No
-  = ✕ No
+? [lista] ¿Qué hacemos con este comprobante?
+  arranca en: ← Volver
+  · ✓ Mandar por email
+  · ✓ Generar el PDF
+  > ← Volver
+  = ← Volver
 
 ? [lista] ¿Qué factura C querés ver?
   arranca en: 00003-00000015  ·   10/11/2026  ·   Consumidor final  ·     500 USD  ·  CAE 86400940834693

@@ -8,6 +8,7 @@ import {
   type SaleConditionKey,
 } from '../../modules/catalog/sale-condition';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
+import { unsentEmail } from '../../modules/email/email-request';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { PDF_QUESTION } from '../../modules/pdf/pdf.presenter';
 import { decidePdfs } from '../../modules/pdf/pdf-decision';
@@ -15,7 +16,7 @@ import { billingPdfCorrection } from '../../modules/vouchers/voucher-record-corr
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { isOutputLost } from '../closed-output';
 import { writePdfOutcomes } from '../commands/billing.command.output';
-import { attachPdfs, interruptiblePdfSteps } from '../commands/billing.command.pdf';
+import { attachEmails, attachPdfs, billingEmailable, interruptiblePdfSteps } from '../commands/billing.command.pdf';
 import { recordFailedPdfs, recordMissingPdf } from '../emitted-vouchers';
 import type { DeliveryInterruption } from '../interruption';
 import { type CorrectableRecords, correctRecordAfterPdf } from '../record-correction';
@@ -23,6 +24,7 @@ import { type CorrectableRecords, correctRecordAfterPdf } from '../record-correc
 import type { WrittenReceiver } from './emission-closing';
 import { validateConfigValue } from './issuer';
 import { askText, chooseOrTypeStep, confirm, isPromptCancellation } from './prompts';
+import { offerEmittedEmail } from './send-email';
 import { PDF_DESCRIPTION_HINT, SKIP_HINT } from './text-hints';
 
 /**
@@ -169,12 +171,33 @@ export async function offerPdf(
     recordFailedPdfs(withPdf);
     writePdfOutcomes([result], withPdf);
 
-    if (withPdf[0]?.pdf && 'path' in withPdf[0].pdf) {
+    const [delivered] = withPdf;
+
+    if (delivered?.pdf && 'path' in delivered.pdf) {
       await correctRecordAfterPdf(
         records,
         { cae: result.response.cae, environment: result.environment, localRecord: result.localRecord },
         billingPdfCorrection(printed, config),
       );
+
+      // Con "email" en el archivo ya salió (`attachPdfs`): no se vuelve a preguntar.
+      if (!input.email) {
+        await offerEmittedEmail({
+          client: { clientId: input.savedClient?.id, documentNumber: input.documentNumber },
+          config,
+          delivery,
+          environment: result.environment,
+          send: async (email) => {
+            const [sent] = await attachEmails(
+              [billingEmailable({ ...delivered, ...unsentEmail({ email }) }, printed, config)],
+              config,
+              interruptiblePdfSteps(delivery),
+            );
+
+            return sent?.email;
+          },
+        });
+      }
     }
   } catch (error) {
     if (!isPromptCancellation(error)) {

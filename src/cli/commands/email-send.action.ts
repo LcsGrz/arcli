@@ -2,7 +2,7 @@ import type { Command } from 'commander';
 
 import { AppError } from '../../lib/errors/app-error';
 import type { EmailAccount, EmailOutcome } from '../../modules/email/email.types';
-import { resolveVoucherEmail, unsentEmail, type VoucherEmailInput } from '../../modules/email/email-request';
+import { resolveVoucherEmail, type VoucherEmailInput } from '../../modules/email/email-request';
 import { loadLocalRuntime } from '../arca-runtime';
 import { confirmChange } from '../confirm-below';
 import { getGlobalOptions } from '../global-options';
@@ -15,6 +15,7 @@ import { attachEmails, defaultPdfStepDependencies } from './billing.command.pdf'
 import type { IssuedPdfOptions } from './issued-pdf.options';
 import {
   generateIssuedPdf,
+  issuedEmailable,
   type IssuedPdf,
   issuedPdfNotices,
   issuedPdfPanels,
@@ -34,7 +35,7 @@ const DECLINED =
  * (`unseenNotices`); si salió a algunos, el `error` dice a cuáles no.
  */
 async function sendIssuedPdf(
-  { config, pdf, voucher }: IssuedPdf,
+  issued: IssuedPdf,
   request: VoucherEmailInput,
   account: EmailAccount,
   {
@@ -42,22 +43,12 @@ async function sendIssuedPdf(
     unseenNotices,
   }: { readonly interruption: DeliveryInterruption; readonly unseenNotices: readonly string[] },
 ): Promise<EmailOutcome> {
-  const [delivered] = await attachEmails(
-    [
-      {
-        advice: () => ({ text: `El PDF quedó guardado en ${pdf.path}.` }),
-        result: { ...voucher.result, ...unsentEmail(request), pdf },
-        subject: request.emailSubject,
-        voucher: () => voucher,
-      },
-    ],
-    config,
-    {
-      ...defaultPdfStepDependencies,
-      email: () => ({ ...emailDeliveryPorts(config), loadAccount: () => account }),
-      interruption,
-    },
-  );
+  const { config } = issued;
+  const [delivered] = await attachEmails([issuedEmailable(issued, request)], config, {
+    ...defaultPdfStepDependencies,
+    email: () => ({ ...emailDeliveryPorts(config), loadAccount: () => account }),
+    interruption,
+  });
   const email = delivered?.email;
 
   if (email?.sent) {
