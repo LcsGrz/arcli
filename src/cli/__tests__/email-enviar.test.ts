@@ -233,10 +233,52 @@ describe.each<{
       puntoVenta: 3,
     });
     expect(again).toEqual({ ...first, attachment: { ...first?.attachment, name: basename(ruta) } });
-    expect(again).toMatchObject({ cc: SENDER, to: [TO, OTHER] });
+    expect(again).toMatchObject({ bcc: SENDER, to: [TO, OTHER] });
     expect(again?.subject.startsWith('[PRUEBA] ')).toBe(environment === '--testing');
     expect(delivered()).toBe(2);
     expect(server.lines.filter((line) => line === `RCPT TO:<${OTHER}>`)).toHaveLength(2);
+  });
+});
+
+describe('la copia propia (`email.copia`), al emitir y con `email enviar`', () => {
+  /** Por el servidor: a quiénes va y las líneas del mensaje que nombran la casilla propia. */
+  const received = () => ({
+    named: server.lines.filter((line) => line.includes(SENDER) && !/^(MAIL FROM|RCPT TO):/.test(line)),
+    recipients: server.lines.filter((line) => line.startsWith('RCPT TO:')),
+  });
+
+  it('llega oculta: el mensaje solo nombra esa casilla como quien lo manda', async () => {
+    configure({ copia: true });
+    await emit('fc', ...FC, '--email', TO);
+    await sendIssued('fc', '42', '--email', TO);
+
+    const each = [`RCPT TO:<${TO}>`, `RCPT TO:<${SENDER}>`];
+
+    expect(received()).toEqual({
+      named: [`From: ${SENDER}`, `From: ${SENDER}`],
+      recipients: [...each, ...each],
+    });
+    expect(server.lines.filter((line) => /^b?cc:/i.test(line))).toEqual([]);
+  });
+
+  it('si ya está entre los destinatarios, no se repite', async () => {
+    const send = vi.spyOn(smtpSender, 'send');
+    const own = SENDER.toUpperCase();
+
+    configure({ copia: true });
+    await emit('fc', ...FC, '--email', `${TO},${own}`);
+
+    expect(at(send.mock.calls, 0)[1].bcc).toBeUndefined();
+    expect(received().recipients).toHaveLength(2);
+  });
+
+  it('si el servidor no la acepta, al cliente le llega igual y lo dice', async () => {
+    await serverReplies({ [`RCPT TO:<${SENDER}>`]: '550 no existe' }, { copia: true });
+
+    expect((await emit('fc', ...FC, '--email', TO)).email).toMatchObject({
+      enviado: true,
+      error: { mensaje: `El servidor no aceptó ${SENDER}: ahí no salió. A las demás direcciones, sí.` },
+    });
   });
 });
 
