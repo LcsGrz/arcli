@@ -9,6 +9,8 @@ import {
   type EmailDeliveryPorts,
   sendVoucherEmails,
 } from '../../modules/email/email-delivery';
+import { openVoucherDraft } from '../../modules/email/email-draft';
+import { formatOpenedDraft } from '../../modules/email/email-outcome.presenter';
 import { emailRetryAdvice } from '../../modules/email/email-retry';
 import type { IssuedVoucherRef } from '../../modules/pdf/issued-command';
 import { interruptedPdfError } from '../../modules/pdf/pdf.errors';
@@ -17,8 +19,10 @@ import { answerPdfDecisions, canHavePdf, decidePdfs, type PdfDecision } from '..
 import { billingPdfVoucher, generatePdfs, type PdfExporter } from '../../modules/pdf/pdf-generation';
 import { withPdfRetry } from '../../modules/pdf/pdf-retry';
 import { exportPdfCorrection } from '../../modules/vouchers/voucher-record-correction';
+import { mailDrafter } from '../../services/email/mail-draft';
 import { createPdfFileExporter } from '../../services/pdf/pdf-file-exporter';
 import { type PdfRenderer, pdfRenderer } from '../../services/pdf/pdf-renderer';
+import { writeTerminalOutput } from '../../ui';
 import { withConfigService } from '../config-service';
 import { completeIssuer } from '../interactive/issuer';
 import { confirm, isPromptCancellation } from '../interactive/prompts';
@@ -296,6 +300,20 @@ const issuedRefOf = (result: BillingExecutionResult): IssuedVoucherRef => ({
   pointOfSale: result.payload.PtoVta,
   shortcut: result.voucherKind.shortcut,
 });
+
+/** El borrador de un comprobante con su PDF, en el programa de correo, y qué falta hacer. Lanza si no se abre. */
+export async function openDraft<R extends EmailableResult>(
+  item: EmailableVoucher<R>,
+  config: ArcliConfig,
+  deps: PdfStepDependencies,
+): Promise<void> {
+  const signal = deps.interruption?.signal;
+  const draft = await withStepSpinner('Abriendo el borrador...', deps, () =>
+    openVoucherDraft({ config, drafter: mailDrafter, item, signal }),
+  );
+
+  writeTerminalOutput(formatOpenedDraft(draft));
+}
 
 /** Un comprobante recién emitido de A, B, C, FCE o un recibo, como lo manda `attachEmails`. */
 export function billingEmailable(

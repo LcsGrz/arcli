@@ -29,6 +29,8 @@ import { KEEP_EXPORT_ITEMS, singleExportItem } from './script';
 export const EMIT = [/Emitimos/, 'Sí, emitir ahora'] as const;
 export const EMIT_WITH_PDF = [/Emitimos/, 'Sí, emitir y generar el PDF'] as const;
 export const DO_NOT_EMIT = [/Emitimos/, 'No, dejar sin emitir'] as const;
+/** Después del PDF, sin el email configurado, el asistente ofrece un borrador. */
+export const NO_EMAIL = [/¿Lo mandamos por email\?/, 'No'] as const;
 export const NO_OPTIONALS = [/Agregamos/, []] as const;
 
 export interface OnePathRun {

@@ -3,6 +3,7 @@ import { formatPdfOutcomeAsText } from '../pdf/pdf.presenter';
 import type { PdfOutcome } from '../pdf/pdf.types';
 
 import type { EmailOutcome } from './email.types';
+import type { OpenedDraft } from './email-draft';
 
 /** Lo que se entregó de un comprobante emitido. */
 interface DeliveredResult {
@@ -69,4 +70,31 @@ export function emailPreviewRow({
   readonly email?: EmailOutcome;
 }): Array<readonly [string, string]> {
   return dryRun && email ? [['Email para', email.to.join(', ')]] : [];
+}
+
+const NOTHING_OPENED = 'Si no se abrió nada, escribí el email desde tu correo.';
+
+/**
+ * El borrador, que todavía no salió: qué falta hacer. No se puede saber si la ventana apareció, así que los dos caminos
+ * dicen dónde está el PDF y qué hacer si no se abrió.
+ */
+export function formatOpenedDraft({ attached, pdfPath, textLeftOut, to }: OpenedDraft): string {
+  const recipients = to.join(', ');
+
+  return noticePanel(
+    [
+      ...(attached
+        ? [
+            `ARCLI abrió el borrador en Mail para ${recipients}, con el PDF adjunto. Falta enviarlo: revisalo y apretá enviar.`,
+            `El PDF está en ${pdfPath}`,
+          ]
+        : [
+            `ARCLI abrió el borrador en tu programa de correo para ${recipients}. Falta adjuntar el PDF a mano y enviarlo.`,
+            `Adjuntá este archivo: ${pdfPath}`,
+          ]),
+      ...(textLeftOut ? ['El texto era muy largo para abrirlo así: escribilo en el borrador.'] : []),
+      NOTHING_OPENED,
+    ].join('\n\n'),
+    attached ? 'success' : 'warning',
+  );
 }

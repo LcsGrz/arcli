@@ -152,7 +152,7 @@ Ej.: `--pdf`
 
 ### Email
 
-Antes hay que [configurar desde dónde se manda](../email.md). Uno ya emitido se manda con `arcli email enviar`.
+Antes hay que [configurar desde dónde se manda](../email.md). Uno ya emitido se manda con `arcli email enviar`, que en una terminal, sin configurar nada, abre un borrador en tu correo.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |

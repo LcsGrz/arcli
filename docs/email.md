@@ -2,7 +2,32 @@
 
 # Email
 
-Mandale a tu cliente el comprobante con su PDF, apenas ARCA lo autoriza o [después](#mandar-uno-ya-emitido). Primero configurá desde qué casilla sale:
+Mandale a tu cliente el comprobante con su PDF, de una de dos formas:
+
+- **Con un [borrador](#sin-dar-tu-contraseña) en tu programa de correo:** ARCLI lo deja escrito y vos apretás enviar. No hay nada que configurar.
+- **Automático:** ARCLI lo manda desde tu casilla, apenas ARCA lo autoriza o [después](#mandar-uno-ya-emitido).
+
+## Sin dar tu contraseña
+
+Sin el email configurado, ARCLI puede abrir un borrador con el destinatario, el asunto, el texto y el comprobante, para que lo revises y lo envíes vos. ARCLI no lo manda.
+
+```bash
+arcli email enviar fc 125 --email cliente@example.com --borrador
+```
+
+- **En una terminal y sin el email configurado, `email enviar` abre el borrador** aunque no pongas `--borrador`. Con `--borrador` lo abre también si está configurado.
+- **En el [modo interactivo](modo-interactivo.md#email),** después de emitir con PDF y en **Mandar por email**, elegís **Abrir un borrador en tu correo**.
+- **En una Mac con Mail como programa de correo,** el PDF ya va adjunto.
+- **En Windows, en Linux o con otro programa o el correo en el navegador,** el borrador se abre sin el PDF: ARCLI te muestra su carpeta y su ruta, y lo adjuntás vos. Si el texto es muy largo para abrirlo así en Windows, queda solo el asunto.
+- **Necesita una terminal:** sin ella o con `--json` no hay quién lo envíe, y `--borrador` es un error.
+- **`email.copia` no se usa:** lo que envíes queda en los Enviados de tu programa.
+- **Si no se puede abrir,** ARCLI dice por qué y dónde quedó el PDF. El comprobante no cambia.
+
+El asunto y el cuerpo son [los mismos](#el-asunto-y-el-cuerpo) que con el envío automático.
+
+## Envío automático
+
+Primero configurá desde qué casilla sale:
 
 ```bash
 arcli email configurar   # paso a paso
@@ -39,15 +64,16 @@ arcli email enviar fc 125 --email cliente@example.com
 
 Manda la factura C número 125 con su PDF y el mismo asunto y cuerpo que al emitir. No emite nada. Sirve para cualquier tipo: A, B y C, también FCE, notas y recibos, y la `E` con sus notas.
 
+- **Sin el email configurado, o con `--borrador`,** no se manda: se abre un [borrador](#sin-dar-tu-contraseña). Lo que sigue es del envío automático.
 - **`--email` es obligatorio.** Varias direcciones, separadas por coma. `--asunto` cambia el asunto de ese email.
 - **Busca el comprobante y hace el PDF como [`arcli pdf generar`](pdf.md#pdf-de-un-comprobante-ya-emitido),** con las mismas opciones: `--pv`, `--receptor-nombre`, `--descripcion`… Si al PDF le falta algún dato (pasa si no lo emitiste con ARCLI en esta computadora), en una terminal muestra los avisos y pregunta antes de mandarlo. Sin terminal o con `--json` lo manda igual, con los avisos en el resultado: ahí mirá antes con `arcli pdf generar`.
-- **Primero controla** las direcciones, el asunto y la configuración del email.
+- **Primero controla** las direcciones, el asunto y, sin terminal o con `--json`, la configuración del email (`EMAIL_NOT_CONFIGURED`).
 - **Si no sale, termina con error** y dice dónde quedó el PDF. Con `EMAIL_UNCERTAIN` puede haber salido: fijate si llegó antes de repetirlo.
 - **Si el servidor no acepta una dirección,** a las demás sale igual y dice a cuál no.
 
 ### Desde el modo interactivo
 
-En **Configuración → Email** ves cómo está, lo configurás y mandás uno de prueba. Al emitir con PDF, [pregunta si lo mandás](modo-interactivo.md#email), y en **Consultas → Mis comprobantes** está **Mandar por email** para uno ya emitido. En producción propone la dirección de la ficha del cliente; en testing, la tuya, y podés cambiarla.
+En **Configuración → Email** ves cómo está, lo configurás y mandás uno de prueba. Al emitir con PDF, [pregunta si lo mandás](modo-interactivo.md#email), y en **Consultas → Mis comprobantes** está **Mandar por email** para uno ya emitido; sin el email configurado, las dos ofrecen abrir un borrador o configurarlo. En producción propone la dirección de la ficha del cliente; en testing, la tuya si el email está configurado (sin cuenta, el campo arranca vacío), y podés cambiarla.
 
 ### El asunto y el cuerpo
 

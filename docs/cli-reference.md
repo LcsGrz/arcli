@@ -1360,13 +1360,15 @@ arcli email configurar                        # paso a paso; pide la contraseña
 arcli email probar                            # manda una prueba a tu remitente
 arcli email probar --email otro@example.com   # o a otra dirección, una sola
 arcli email enviar fc 125 --email ana@example.com   # manda uno ya emitido, con su PDF
+arcli email enviar fc 125 --email ana@example.com --borrador   # lo deja en tu programa de correo
 ```
 
 - **`estado`** no se conecta: revisa que estén los datos y el archivo de la contraseña. Sale con `0` aunque falte algo.
 - **`configurar`** hace preguntas: sin terminal o con `--json` da `INPUT_VALIDATION_ERROR` y dice cómo cargar las claves [`email.*`](configuration.md#email) con `config establecer`.
 - **`probar`** se conecta, entra con el usuario y la contraseña y manda un texto fijo, sin datos tuyos ni de tus clientes. Si algo falla, el error dice en qué paso ([errores](input-output.md#códigos-de-error)).
 
-- **`enviar <tipo> <numero>`** no emite nada: hace el PDF como [`pdf generar`](#arcli-pdf-generar), con sus mismos flags, y lo manda. `--email` es obligatorio (varias direcciones, separadas por coma) y `--asunto <texto>` cambia el asunto. Controla los dos y la configuración antes de buscar el comprobante. Si el email no sale, termina con error y dice dónde quedó el PDF ([guía](email.md#mandar-uno-ya-emitido)).
+- **`enviar <tipo> <numero>`** no emite nada: hace el PDF como [`pdf generar`](#arcli-pdf-generar), con sus mismos flags, y lo manda. `--email` es obligatorio (varias direcciones, separadas por coma) y `--asunto <texto>` cambia el asunto. Controla los dos y, para mandarlo, la configuración antes de buscar el comprobante. Si el email no sale, termina con error y dice dónde quedó el PDF ([guía](email.md#mandar-uno-ya-emitido)).
+- **`enviar --borrador`** no lo manda: abre un [borrador](email.md#sin-dar-tu-contraseña) en tu programa de correo. En una terminal y sin el email configurado, es lo que hace `enviar`. Sin terminal o con `--json`, `--borrador` es `INPUT_VALIDATION_ERROR` y, sin configurar, sigue `EMAIL_NOT_CONFIGURED`.
 
 Todos aceptan `--json` ([formato](input-output.md#email-email)).
 

@@ -9,6 +9,7 @@ import {
   removeSelfSignedCertificates,
 } from '../../lib/security/__tests__/self-signed-certificate';
 import { startSmtpServer, type TestSmtpServer } from '../../services/email/__tests__/smtp-server.fixture';
+import { mailDrafter } from '../../services/email/mail-draft';
 import { smtpSender } from '../../services/email/smtp-sender';
 import { at } from '../../testing/indices';
 import { mockPdfRender } from '../../testing/pdf-renderer';
@@ -46,6 +47,7 @@ vi.mock('nodemailer', async (original) => {
 });
 
 vi.mock('../interactive/list-select', () => ({ listSelect: vi.fn() }));
+vi.mock('../../services/email/mail-draft', () => ({ mailDrafter: { open: vi.fn() } }));
 
 type Json = Record<string, unknown>;
 
@@ -491,5 +493,105 @@ describe('con avisos del PDF', () => {
 
     expect((await failure(...args)).sugerencia).toContain(NOTICE);
     expect(flat((await sendIssued(...args)).stderr)).toContain(NOTICE);
+  });
+});
+
+describe('el borrador', () => {
+  const open = vi.mocked(mailDrafter.open);
+  const ASUNTO = 'Va "la" $(x) `y`; ñ & {numero}';
+  const terminal = (isTTY = true) => {
+    process.stdin.isTTY = isTTY;
+    process.stdout.isTTY = isTTY;
+  };
+  const drafted = () => at(open.mock.calls, 0)[0];
+
+  beforeEach(async () => {
+    open.mockReset().mockResolvedValue({ attached: true });
+    await emit('fc', ...FC);
+    terminal();
+  });
+
+  it('con --borrador abre el borrador con el PDF y no manda nada, aunque el email esté configurado', async () => {
+    const { code, stdout } = await sendIssued(
+      'fc',
+      '42',
+      '--email',
+      `${TO},${OTHER}`,
+      '--asunto',
+      ASUNTO,
+      '--borrador',
+    );
+
+    expect(code).toBe(0);
+    expect(delivered()).toBe(0);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(drafted()).toMatchObject({
+      attachmentPath: join(pdfFolder(), at(savedPdfs(), 0)),
+      subject: 'Va "la" $(x) `y`; ñ & 00003-00000042',
+      to: [TO, OTHER],
+    });
+    expect(drafted().text).toContain('CAE:');
+    expect(flat(stdout)).toContain('ARCLI abrió el borrador en Mail');
+    expect(flat(stdout)).toContain('Falta enviarlo');
+    expect(stdout).not.toMatch(/enviado|arcli email configurar/i);
+  });
+
+  it.each<[string, Json | undefined, RegExp]>([
+    ['sin configurar', { claveArchivo: undefined, servidor: undefined, usuario: undefined }, /Para que ARCLI/],
+    ['a medio configurar', { claveArchivo: undefined }, /falta configurar.*email\.claveArchivo/],
+  ])('%s, en una terminal es lo que hace sin pedirlo, y dice cómo configurar', async (_name, email, message) => {
+    configure(email);
+
+    const { code, stdout } = await sendIssued('fc', '42', '--email', TO);
+
+    expect(code).toBe(0);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(flat(stdout)).toMatch(message);
+    expect(stdout).not.toMatch(/enviado/i);
+  });
+
+  it('sin poder adjuntar, dice que falta adjuntarlo y dónde está el PDF', async () => {
+    open.mockResolvedValue({ attached: false, textLeftOut: true });
+
+    const { stdout } = await sendIssued('fc', '42', '--email', TO, '--borrador');
+    const text = flat(stdout);
+
+    expect(text).toContain('Falta adjuntar el PDF a mano y enviarlo');
+    expect(text).toContain('El texto era muy largo');
+    expect(stdout.replace(/[│┃║╭╮╰╯─\s]+/g, '')).toContain(drafted().attachmentPath.replace(/\s/g, ''));
+    expect(stdout).not.toMatch(/enviado/i);
+  });
+
+  it('si no se puede abrir, es el error del comando: dice por qué y dónde está el PDF', async () => {
+    open.mockRejectedValue(new Error('el sistema no encontró un programa de correo.'));
+
+    const { code, stderr } = await sendIssued('fc', '42', '--email', TO, '--borrador');
+
+    expect(code).toBe(1);
+    expect(flat(stderr)).toContain('No se pudo abrir el borrador: el sistema no encontró un programa de correo.');
+    expect(stderr.replace(/[│┃║╭╮╰╯─\s]+/g, '')).toContain(drafted().attachmentPath.replace(/\s/g, ''));
+    expect(savedPdfs()).toHaveLength(1);
+  });
+
+  it.each<[string, boolean, readonly string[]]>([
+    ['con --json', true, ['--json']],
+    ['sin terminal', false, []],
+  ])('--borrador %s es un error de entrada, antes de buscar el comprobante', async (_name, isTTY, args) => {
+    terminal(isTTY);
+
+    const before = arcaCalls();
+    const { code, stderr } = await sendIssued('fc', '42', '--email', TO, '--borrador', ...args);
+
+    expect(code).not.toBe(0);
+    expect(flat(stderr)).toContain('necesita una terminal');
+    expect(arcaCalls()).toBe(before);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('sin configurar y con --json, sigue EMAIL_NOT_CONFIGURED', async () => {
+    configure({ claveArchivo: undefined });
+
+    expect(await failure('fc', '42', '--email', TO)).toMatchObject({ codigo: 'EMAIL_NOT_CONFIGURED' });
+    expect(open).not.toHaveBeenCalled();
   });
 });

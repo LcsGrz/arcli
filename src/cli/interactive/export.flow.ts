@@ -48,7 +48,7 @@ import { exportPdfCorrection } from '../../modules/vouchers/voucher-record-corre
 import { systemClock } from '../../services/time/system-clock';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { isOutputLost } from '../closed-output';
-import { attachEmails, interruptiblePdfSteps } from '../commands/billing.command.pdf';
+import { interruptiblePdfSteps } from '../commands/billing.command.pdf';
 import { attachExportPdf, exportEmailable } from '../commands/export.command.pdf';
 import { recordExportEmission, recordFailedExportPdf, recordMissingExportPdf } from '../emitted-vouchers';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
@@ -60,6 +60,7 @@ import { type CorrectableRecords, correctRecordAfterPdf } from '../record-correc
 
 import { waitForArca } from './arca-wait';
 import { editable, optionalsEdit } from './editable-data';
+import { offerEmittedEmail } from './email-offer';
 import { closeWithEmission, type EmissionContext, WITHOUT_EDIT } from './emission-closing';
 import {
   activityEdit,
@@ -101,7 +102,6 @@ import { askTextStep, chooseOrTypeStep, chooseStep, isPromptCancellation } from 
 import { offerSavingClient } from './save-client.flow';
 import { offerConfig } from './save-to-config';
 import { type AssistantClients, assistantClients, writeSavedClientUseNotices } from './saved-clients';
-import { offerEmittedEmail } from './send-email';
 import { emissionStep, type InteractiveSession } from './session';
 import {
   activitiesLoader,
@@ -541,15 +541,7 @@ async function offerExportPdf(
           config,
           delivery,
           environment: result.environment,
-          send: async (email) => {
-            const [sent] = await attachEmails(
-              [exportEmailable({ ...withPdf, ...unsentEmail({ email }) }, input)],
-              config,
-              interruptiblePdfSteps(delivery),
-            );
-
-            return sent?.email;
-          },
+          emailable: (email) => exportEmailable({ ...withPdf, ...unsentEmail({ email }) }, input),
         });
       }
     }

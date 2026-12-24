@@ -50,6 +50,7 @@ Todas las de esta sección son **propias**: formato de los datos y combinaciones
 - `--condicion-venta` / `--cv` y `--sin-condicion-venta`
 - `--exportar-pdf` y `--sin-pdf`
 - `--email` y `--sin-pdf` (o `"pdf": false`): el email lleva el PDF
+- en `arcli email enviar`, `--borrador` con `--json` o sin terminal: el borrador lo envía una persona
 - en el JSON de `--cargar`, `"emitir": true` y `"previsualizar": true` a la vez
 - combinaciones múltiples de identidad del receptor:
   - `--cuit`

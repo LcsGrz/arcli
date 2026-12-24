@@ -18,6 +18,7 @@ import {
   FE_ARGS,
   FE_STEPS,
   invoiceFlow,
+  NO_EMAIL,
   NO_OPTIONALS,
   noteFlow,
   over,
@@ -390,12 +391,13 @@ describe('"Sí, emitir y generar el PDF"', () => {
     [/Nombre o razón social/, ''],
     [/Domicilio del receptor/, ''],
     [/Condición de venta/, 'Omitir'],
+    NO_EMAIL,
   ];
 
   // La E no pregunta descripción ni receptor.
   it.each([
     [FC, PDF_QUESTIONS],
-    [FE, [] as Steps],
+    [FE, [NO_EMAIL] as Steps],
   ])('$name: el mismo PDF por los dos caminos', async (family, questions) => {
     const render = fakePdf();
 
@@ -467,6 +469,7 @@ describe('"Sí, emitir y generar el PDF"', () => {
         EMIT_WITH_PDF,
         ...TYPED_IN_PDF,
         [/Condición de venta/, 'Omitir'],
+        NO_EMAIL,
         [SAVE, 'Sí, guardarlo'],
         [/^Alias/, ''],
       ];
@@ -485,6 +488,7 @@ describe('"Sí, emitir y generar el PDF"', () => {
         EMIT_WITH_PDF,
         ...TYPED_IN_PDF,
         [/Condición de venta/, 'Omitir'],
+        NO_EMAIL,
         [SAVE, BACK],
       ];
       const assistant = await runAssistant(invoiceFlow, { steps });
@@ -524,14 +528,15 @@ describe('"Sí, emitir y generar el PDF"', () => {
     {
       family: FE,
       missing: 'No se generó el PDF: Factura de exportación E del punto de venta 3, 8.',
-      questions: [] as Steps,
+      questions: [NO_EMAIL] as Steps,
     },
   ];
   const failPdf = async ({ family, questions }: (typeof FAILING_PDF)[number]) => {
     fakePdf().mockRejectedValue(new Error('sin Chrome'));
     withIssuer();
 
-    return runBoth(family, [EMIT_WITH_PDF, ...questions]);
+    // Sin PDF no se ofrece el email.
+    return runBoth(family, [EMIT_WITH_PDF, ...questions.filter((step) => step !== NO_EMAIL)]);
   };
 
   it.each(FAILING_PDF)('$family.name: si el PDF falla, el asistente lo anota una sola vez', async (failing) => {

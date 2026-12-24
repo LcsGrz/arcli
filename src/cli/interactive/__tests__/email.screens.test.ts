@@ -6,6 +6,7 @@ import { emailFailure } from '../../../modules/email/email.errors';
 import { BACK } from '../../../modules/interactive/wizard';
 import { issuerExtras } from '../../../modules/vouchers/voucher-record-issuer';
 import type { StoredVoucherRecord } from '../../../modules/vouchers/voucher-record-store';
+import { mailDrafter } from '../../../services/email/mail-draft';
 import { smtpSender } from '../../../services/email/smtp-sender';
 import { at } from '../../../testing/indices';
 import { mockPdfRender } from '../../../testing/pdf-renderer';
@@ -63,6 +64,7 @@ vi.mock('../../../services/data', async (original) =>
   (await import('./local-first.fixture')).withLocalData(await original()),
 );
 vi.mock('../../../services/email/smtp-sender', () => ({ smtpSender: { send: vi.fn() } }));
+vi.mock('../../../services/email/mail-draft', () => ({ mailDrafter: { open: vi.fn() } }));
 vi.mock('../../spinner', () => ({
   startSpinner: () => null,
   withSpinner: async (_text: unknown, run: (s: null) => unknown) => run(null),
@@ -70,6 +72,7 @@ vi.mock('../../spinner', () => ({
 vi.mock('ora', async () => (await import('./fake-ora')).fakeOra());
 
 const send = vi.mocked(smtpSender.send);
+const openDraft = vi.mocked(mailDrafter.open);
 const terminal = useTerminalCapture();
 const SENDER = 'facturas@ficticia.test';
 const TO = 'cliente@ficticia.test';
@@ -99,6 +102,7 @@ function writeConfig(email: boolean): void {
 
 beforeEach(() => {
   send.mockReset().mockResolvedValue({ rejected: [] });
+  openDraft.mockReset().mockResolvedValue({ attached: false });
   mockPdfRender(async () => new Uint8Array([1]));
 });
 
@@ -164,19 +168,54 @@ describe('Mis comprobantes: mandar por email', () => {
     expect(flat()).toMatch(/el email puede haber salido/i);
   });
 
-  it('sin email configurado ofrece configurarlo ahí; con "Ahora no", no hace nada', async () => {
-    writeConfig(false);
-    await view([ACTION, [/todavía no está configurado.*¿Lo configuramos ahora\?/, 'Ahora no']]);
+  const WAY = /¿Cómo lo mandamos por email\?/;
+  const DRAFT = [WAY, 'Abrir un borrador en tu correo'] as const;
 
+  it('sin email configurado abre un borrador, sin preguntar si se manda igual', async () => {
+    writeConfig(false);
+    await view([ACTION, DRAFT, [/^Descripción del comprobante/, ''], [/^Email/, TO]], {
+      saved: COMPLETE.map((record) => ({ ...record, descripcion: undefined })),
+    });
+
+    expect(openDraft).toHaveBeenCalledTimes(1);
+    expect(at(openDraft.mock.calls, 0)[0]).toMatchObject({
+      attachmentPath: expect.stringMatching(/\.pdf$/),
+      to: [TO],
+    });
     expect(send).not.toHaveBeenCalled();
+    expect(flat()).toContain('Falta adjuntar el PDF a mano y enviarlo');
+    expect(flat()).not.toMatch(/enviado/i);
+  });
+
+  it('Volver en cómo mandarlo: ni PDF ni borrador', async () => {
+    writeConfig(false);
+    await view([ACTION, [WAY, BACK]]);
+
+    expect(openDraft).not.toHaveBeenCalled();
     expect(flat()).not.toContain('PDF guardado en');
   });
 
-  it('configurándolo ahí, sigue y lo manda', async () => {
+  it('Esc en la dirección: no abre nada y el PDF queda', async () => {
+    writeConfig(false);
+    await view([ACTION, DRAFT, [/^Email/, BACK]]);
+
+    expect(openDraft).not.toHaveBeenCalled();
+    expect(flat()).toContain('No se abrió el borrador. El PDF quedó guardado.');
+  });
+
+  it('si no se puede abrir, lo dice y vuelve a la lista', async () => {
+    writeConfig(false);
+    openDraft.mockRejectedValue(new Error('el sistema no encontró un programa de correo.'));
+    await view([ACTION, DRAFT, [/^Email/, TO]]);
+
+    expect(flat()).toContain('No se pudo abrir el borrador: el sistema no encontró un programa de correo.');
+  });
+
+  it('configurando el envío automático ahí, sigue y lo manda', async () => {
     writeConfig(false);
     await view([
       ACTION,
-      [/¿Lo configuramos ahora\?/, 'Sí, configurarlo'],
+      [WAY, 'Configurar el envío automático'],
       [/Desde qué email/, 'Gmail'],
       [/Tu email/, 'ana@gmail.com'],
       [/Ya creaste/, 'Sí, la tengo'],
@@ -186,6 +225,7 @@ describe('Mis comprobantes: mandar por email', () => {
     ]);
 
     expect(send).toHaveBeenCalledTimes(1);
+    expect(openDraft).not.toHaveBeenCalled();
   });
 });
 

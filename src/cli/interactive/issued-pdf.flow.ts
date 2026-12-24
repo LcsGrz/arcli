@@ -1,6 +1,5 @@
 import { resolveSaleCondition } from '../../modules/catalog/sale-condition';
 import type { ArcliConfig, ArcliEnvironment } from '../../modules/config/config.schemas';
-import { deliveryPanels } from '../../modules/email/email-outcome.presenter';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { withPrintedNames } from '../../modules/export/export.printed-names';
 import { BACK, type Back } from '../../modules/interactive/wizard';
@@ -30,18 +29,19 @@ import {
 import { isArcaOnly, lookupVoucher, savedRecordOf } from '../../modules/vouchers/voucher-lookup';
 import type { VoucherDetail } from '../../modules/vouchers/voucher-query';
 import { attentionNoticesPanel, noticePanel, withIcon, writeTerminalOutput } from '../../ui';
-import { attachEmails, createPdfExporter, defaultPdfStepDependencies } from '../commands/billing.command.pdf';
+import { createPdfExporter, defaultPdfStepDependencies } from '../commands/billing.command.pdf';
 import { issuedEmailable } from '../commands/issued-pdf.shared';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 import { waitingSpinner } from '../voucher-query';
 
 import { actionChoice } from './action-choice';
 import { deliverWaiting, waitForArca } from './arca-wait';
+import { chooseEmailWay, deliverByEmail, type EmailWay } from './email-offer';
 import { orShowQueryError } from './invoice-picker';
 import { completeIssuer } from './issuer';
 import { askPdfDescription, askReceiverAddress, askReceiverName, askSaleCondition } from './pdf.flow';
 import { askText, chooseOne, confirm } from './prompts';
-import { askRecipients, type EmailRecipientRef, readyEmailAccount } from './send-email';
+import { askRecipients, type EmailRecipientRef } from './send-email';
 import type { InteractiveSession } from './session';
 
 /** Lo que falta, con las preguntas del PDF al emitir: lo que ya se sabe no se vuelve a preguntar. Esc, BACK. */
@@ -87,25 +87,30 @@ const askIssuedAction = async (cae: string | undefined): Promise<IssuedAction> =
       )
     : 'no';
 
-const NOT_SENT_PDF_SAVED = 'No se mandó el email. El PDF quedó guardado.';
+const notSentText = (way: EmailWay): string =>
+  way === 'borrador' ? 'No se abrió el borrador.' : 'No se mandó el email.';
 
 interface IssuedDelivery {
   readonly client: EmailRecipientRef;
   readonly config: ArcliConfig;
-  readonly email: ArcliConfig['email'];
   readonly environment: ArcliEnvironment;
   /** Al PDF le falta un dato o puede venir mal: se pregunta antes de mandarlo, como en `email enviar`. */
   readonly incomplete: boolean;
   readonly voucher: PdfVoucher;
+  readonly way: EmailWay;
 }
 
-/** Manda el PDF recién hecho, como `arcli email enviar`. Lo mandado no vuelve: con avisos, se pregunta antes. */
+/**
+ * Manda el PDF recién hecho, como `arcli email enviar`. Lo mandado no vuelve: con avisos, se pregunta antes. El borrador
+ * se revisa antes de enviarlo: no pregunta.
+ */
 async function mailPdf(pdf: SavedPdf, delivery: IssuedDelivery): Promise<void> {
-  const { client, environment, incomplete, voucher } = delivery;
-  const config = { ...delivery.config, email: delivery.email };
-  const notSent = () => writeTerminalOutput(noticePanel(NOT_SENT_PDF_SAVED, 'muted'));
+  const { client, environment, incomplete, voucher, way } = delivery;
+  const config = way === 'borrador' ? delivery.config : { ...delivery.config, email: way.account };
+  const notSent = () => writeTerminalOutput(noticePanel(`${notSentText(way)} El PDF quedó guardado.`, 'muted'));
 
   if (
+    way !== 'borrador' &&
     incomplete &&
     !(await confirm('¿Mandamos el email igual?', 'Sí, mandarlo', 'No, no mandarlo', undefined, {
       defaultAnswer: false,
@@ -124,14 +129,9 @@ async function mailPdf(pdf: SavedPdf, delivery: IssuedDelivery): Promise<void> {
     return;
   }
 
-  await deliverWaiting(async (interruption) => {
-    const [sent] = await attachEmails([issuedEmailable({ pdf, voucher }, { email: to })], config, {
-      ...defaultPdfStepDependencies,
-      interruption,
-    });
-
-    writeTerminalOutput(deliveryPanels({ email: sent?.email }).join('\n'));
-  });
+  await deliverWaiting((interruption) =>
+    deliverByEmail(way, issuedEmailable({ pdf, voucher }, { email: to }), config, interruption),
+  );
 }
 
 /** Un error se muestra sin salir de la lista. Con `delivery`, además lo manda por email. */
@@ -178,9 +178,9 @@ export async function offerIssuedPdf(
   }
 
   const action = await askIssuedAction(voucher.cae);
-  const email = action === 'email' ? await readyEmailAccount() : undefined;
+  const way = action === 'email' ? await chooseEmailWay() : undefined;
 
-  if (action === 'no' || (action === 'email' && !email)) {
+  if (action === 'no' || (action === 'email' && !way)) {
     return;
   }
 
@@ -206,7 +206,12 @@ export async function offerIssuedPdf(
 
   if (answers === BACK) {
     writeTerminalOutput(
-      noticePanel(email ? 'No se generó el PDF ni se mandó el email.' : 'No se generó el PDF.', 'muted'),
+      noticePanel(
+        way
+          ? `No se generó el PDF ni se ${way === 'borrador' ? 'abrió el borrador' : 'mandó el email'}.`
+          : 'No se generó el PDF.',
+        'muted',
+      ),
     );
 
     return;
@@ -221,9 +226,9 @@ export async function offerIssuedPdf(
   await writePdf(
     billingPdfVoucher(issued.result, issued.input, config),
     config,
-    email && {
+    way && {
       client: { clientId: record?.clienteId, documentNumber: detail.voucher.documentNumber },
-      email,
+      way,
       environment: detail.environment,
       incomplete: Boolean(readFailed) || notices.length > 0,
     },
@@ -268,9 +273,9 @@ export async function offerIssuedExportPdf(
   gateway: ExportGateway,
 ): Promise<void> {
   const action = await askIssuedAction(voucher.cae);
-  const email = action === 'email' ? await readyEmailAccount() : undefined;
+  const way = action === 'email' ? await chooseEmailWay() : undefined;
 
-  if (action === 'no' || (action === 'email' && !email)) {
+  if (action === 'no' || (action === 'email' && !way)) {
     return;
   }
 
@@ -319,9 +324,9 @@ export async function offerIssuedExportPdf(
   await writePdf(
     { family: 'export', result: issued.result },
     config,
-    email && {
+    way && {
       client: { clientId: saved.record?.clienteId },
-      email,
+      way,
       environment: detail.environment,
       incomplete: Boolean(saved.readFailed) || notices.length > 0,
     },
