@@ -1036,6 +1036,66 @@ email.remitente
   "  "
     INPUT_VALIDATION_ERROR, sugerencia 1: `email.remitente` no acepta "  ": tiene que ser un email, como nombre@dominio.com.
     asistente: No se acepta "  ": tiene que ser un email, como nombre@dominio.com.
+email.asunto
+  " {tipo} por {total} "
+    guarda email.asunto = "{tipo} por {total}"
+  "{tipo}
+con salto"
+    guarda email.asunto = "{tipo} con salto"
+  "{monto}"
+    INPUT_VALIDATION_ERROR, sugerencia 1: La variable "{monto}" no existe. Usá una de estas: {tipo}, {numero}, {emisor}, {cuit}, {receptor}, {total}, {fecha}, {vencimiento}.
+    asistente: lo mismo
+  "x"
+    guarda email.asunto = "x"
+  ""
+    INPUT_VALIDATION_ERROR, sugerencia 1: El asunto del email no puede estar vacío.
+    asistente: lo mismo
+  "  "
+    INPUT_VALIDATION_ERROR, sugerencia 1: El asunto del email no puede estar vacío.
+    asistente: lo mismo
+email.cuerpo
+  "Hola, {receptor}.
+
+Gracias."
+    guarda email.cuerpo = "Hola, {receptor}.\n\nGracias."
+  "{monto}"
+    INPUT_VALIDATION_ERROR, sugerencia 1: La variable "{monto}" no existe. Usá una de estas: {tipo}, {numero}, {emisor}, {cuit}, {receptor}, {total}, {fecha}, {vencimiento}.
+    asistente: lo mismo
+  "x"
+    guarda email.cuerpo = "x"
+  ""
+    INPUT_VALIDATION_ERROR, sugerencia 1: El cuerpo del email no puede estar vacío.
+    asistente: lo mismo
+  "  "
+    INPUT_VALIDATION_ERROR, sugerencia 1: El cuerpo del email no puede estar vacío.
+    asistente: lo mismo
+email.copia
+  "true"
+    guarda lo mismo
+  "FALSE"
+    guarda email.copia = false
+  "si"
+    guarda lo mismo
+  " Sí "
+    guarda lo mismo
+  "no"
+    guarda email.copia = false
+  "1"
+    guarda lo mismo
+  "0"
+    guarda email.copia = false
+  "2"
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.copia` no acepta "2". Usá true/false, si/no o 1/0.
+    asistente: El valor "2" no es un booleano válido. Usá true/false, si/no o 1/0.
+  "x"
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.copia` no acepta "x". Usá true/false, si/no o 1/0.
+    asistente: El valor "x" no es un booleano válido. Usá true/false, si/no o 1/0.
+  ""
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.copia` no acepta "". Usá true/false, si/no o 1/0.
+    asistente: El valor "" no es un booleano válido. Usá true/false, si/no o 1/0.
+  "  "
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.copia` no acepta "  ". Usá true/false, si/no o 1/0.
+    asistente: El valor "  " no es un booleano válido. Usá true/false, si/no o 1/0.
 cuenta
   "0170099220000067797370" "otro.alias"
     guarda cbu = "0170099220000067797370"; aliasCbu = "otro.alias"; cuentas.0.alias = "mi.alias.cbu"; cuentas.0.cbu = "0110599520000012345678"; cuentas.0.nombre = "cuenta-5678"; cuentas.1.alias = "otro.alias"; cuentas.1.cbu = "0170099220000067797370"; cuentas.1.nombre = "cuenta-7370"

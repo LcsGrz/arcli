@@ -194,12 +194,14 @@ function readOtherFlags(command: Command, options: OptionValues): BillingFlagInp
   return {
     aliasCbu: pickString(options.alias),
     anulacion: pickSwitch(options.anulacion),
+    asunto: pickString(options.asunto),
     cbu: pickString(options.cbu),
     // El cliente guardado (CLIENTES-1 PR 3). En `arcli factura e` es el de la E, que lee `readExportFlags`.
     cliente: pickString(options.cliente),
     cuenta: pickString(options.cuenta),
     descripcion: pickString(options.descripcion),
     dia: pickNumber(options.dia),
+    email: options.email as string[] | undefined,
     emitir: fromCli('emitir'),
     fechaComprobante: pickString(options.fecha),
     // Guardar el receptor como cliente después del CAE (CLIENTES-1 PR 5): `true` sin alias o el alias.

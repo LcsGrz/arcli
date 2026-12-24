@@ -2,6 +2,7 @@ import type { Clock } from '../../lib/time/clock';
 import { amountOfExport, type LimitWarning } from '../billed-summary/limit-warning';
 import type { ClientStore } from '../clients/client-store';
 import { rememberSavedClientCountry } from '../clients/saved-client-use';
+import { unsentEmail } from '../email/email-request';
 import {
   type AfterEmission,
   createEmissionSavers,
@@ -78,13 +79,14 @@ export async function previewExport(options: PreviewExportOptions): Promise<Expo
   return { preview: withInputLinks(preview, input), resolved, warnings };
 }
 
-/** Lo de la entrada que va en el resultado tal cual: el cliente guardado y lo deprecado que se escribió. */
+/** Lo de la entrada que va en el resultado tal cual: a quién mandar el email, el cliente guardado y lo deprecado. */
 function withInputLinks(
   result: ExportExecutionResult,
-  input: Pick<ExportVoucherInput, 'deprecations' | 'savedClient'>,
+  input: Pick<ExportVoucherInput, 'deprecations' | 'email' | 'savedClient'>,
 ): ExportExecutionResult {
   return {
     ...result,
+    ...unsentEmail(input),
     ...(input.savedClient ? { savedClient: input.savedClient } : {}),
     ...(input.deprecations?.length ? { deprecations: input.deprecations } : {}),
   };
@@ -201,6 +203,7 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
         runtime,
         saveBeforeSending: (request) => saveBeforeSending(() => pendingFromExport(input, resolved), request),
         warnings,
+        withEmail: input.email !== undefined,
       });
 
       return withInputLinks(result, input);

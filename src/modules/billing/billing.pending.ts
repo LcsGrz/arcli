@@ -25,6 +25,7 @@ type EveryKey = { readonly [K in keyof Required<BillingJsonInput>]: BillingJsonI
  * - `cliente` ni `cuenta`: van los datos que completaron, que con ellos serían dos receptores o dos cuentas;
  * - la cotización que dio ARCA: con otra fecha, se vuelve a consultar;
  * - el IVA receptor que falta (`missing`): el de la entrada es provisorio;
+ * - `email` ni `asunto`: al reintentarlo no se manda ningún email;
  * - `emitir` ni `previsualizar`: lo decide quien la vuelva a usar.
  */
 function billingJsonInputFrom(
@@ -39,6 +40,7 @@ function billingJsonInputFrom(
     alicuotaIva: input.ivaRate,
     alicuotas: input.ivaRateAmounts?.map(({ amount, rate }) => ({ monto: amount, tasa: rate })),
     anulacion: input.cancellation || undefined,
+    asunto: undefined,
     cbu: input.cbu,
     cliente: undefined,
     codigoMoneda: input.currencyCode,
@@ -59,6 +61,7 @@ function billingJsonInputFrom(
     cuenta: undefined,
     descripcion: input.pdfDescription,
     dia: input.dueDay,
+    email: undefined,
     emitir: undefined,
     // Escrita pero vacía es la de hoy, con un aviso que ya salió.
     fechaComprobante: input.billingDate || undefined,

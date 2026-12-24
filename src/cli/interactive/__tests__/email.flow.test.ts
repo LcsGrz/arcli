@@ -79,7 +79,7 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'arcli-email-'));
   output = '';
   interrupt = false;
-  send.mockReset().mockResolvedValue();
+  send.mockReset().mockResolvedValue({ rejected: [] });
   vi.mocked(openUrl).mockReset();
   vi.stubEnv('ARCLI_CONFIG_DIR', directory);
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
@@ -107,7 +107,7 @@ it('con Gmail pide solo el email y la contraseña de aplicación, y ofrece la pr
   expect(savedPassword()).toBe('abcdefghijklmnop\n');
   expect(send).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ password: 'abcdefghijklmnop' }),
-    expect.objectContaining({ to: 'ana@gmail.com' }),
+    expect.objectContaining({ to: ['ana@gmail.com'] }),
     expect.any(AbortSignal),
   );
   expect(text()).toContain('GUARDADO');

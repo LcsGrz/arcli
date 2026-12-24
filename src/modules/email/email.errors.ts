@@ -7,13 +7,20 @@ import { isGmailServer, isMicrosoftServer, MICROSOFT_SERVER_NOTICE } from './ema
 type EmailErrorCode = Extract<ErrorCode, `EMAIL_${string}`>;
 
 export class EmailError extends AppError {
+  /** Sin esto, no llegó a hablar con el servidor. */
+  public readonly failure?: EmailFailure;
+
   public constructor(
     code: EmailErrorCode,
     message: string,
-    options: { readonly details?: Record<string, unknown>; readonly suggestion: string },
+    {
+      failure,
+      ...options
+    }: { readonly details?: Record<string, unknown>; readonly failure?: EmailFailure; readonly suggestion: string },
   ) {
     super(message, { code, ...options });
     this.name = 'EmailError';
+    this.failure = failure;
   }
 }
 
@@ -31,6 +38,26 @@ export type EmailFailure =
   | 'sin-respuesta'
   | 'servidor-inexistente'
   | 'temporal';
+
+/** Si es de la cuenta o del servidor, y no de ese email: al siguiente le pasaría lo mismo. */
+export function failsForEveryEmail(failure: EmailFailure): boolean {
+  switch (failure) {
+    case 'certificado':
+    case 'contrasena':
+    case 'servidor-inexistente':
+    case 'sin-cifrado':
+    case 'sin-conexion':
+    case 'sin-ingreso':
+    case 'sin-respuesta':
+      return true;
+    case 'cortado':
+    case 'desconocido':
+    case 'dudoso':
+    case 'rechazado':
+    case 'temporal':
+      return false;
+  }
+}
 
 const RETRY_PASSWORD = 'Volvé a escribirla con `arcli email configurar`.';
 
@@ -50,7 +77,7 @@ const CHECK_SERVER = 'Revisá el servidor y el puerto con `arcli email estado`, 
 export function emailFailure(failure: EmailFailure, { port, server, user }: EmailAccount): EmailError {
   const place = `${server} (puerto ${port})`;
   const connection = (message: string, suggestion = CHECK_SERVER) =>
-    new EmailError('EMAIL_CONNECTION_ERROR', message, { suggestion });
+    new EmailError('EMAIL_CONNECTION_ERROR', message, { failure, suggestion });
 
   switch (failure) {
     case 'contrasena':
@@ -58,6 +85,7 @@ export function emailFailure(failure: EmailFailure, { port, server, user }: Emai
         'EMAIL_AUTH_ERROR',
         `${server} contestó, pero no aceptó el usuario ${user} o su contraseña.`,
         {
+          failure,
           suggestion: authSuggestion(server),
         },
       );
@@ -84,10 +112,12 @@ export function emailFailure(failure: EmailFailure, { port, server, user }: Emai
       );
     case 'dudoso':
       return new EmailError('EMAIL_UNCERTAIN', `${server} recibió el email, pero no confirmó si lo mandó.`, {
+        failure,
         suggestion: 'Puede que haya salido igual: fijate si llegó antes de mandarlo de nuevo.',
       });
     case 'temporal':
       return new EmailError('EMAIL_SEND_ERROR', `${server} no puede mandar el email en este momento: no salió.`, {
+        failure,
         suggestion: 'Es algo pasajero del servidor, no hace falta cambiar nada. Esperá unos minutos y probá de nuevo.',
       });
     case 'sin-ingreso':
@@ -97,11 +127,13 @@ export function emailFailure(failure: EmailFailure, { port, server, user }: Emai
       );
     case 'rechazado':
       return new EmailError('EMAIL_SEND_ERROR', `${server} aceptó la contraseña, pero no el email.`, {
+        failure,
         suggestion:
           'Revisá el remitente y el destinatario: muchos servidores solo dejan mandar desde la misma dirección del usuario. También puede ser el tope de envíos del día.',
       });
     case 'desconocido':
       return new EmailError('EMAIL_SEND_ERROR', `No se pudo mandar el email con ${place}.`, {
+        failure,
         suggestion: CHECK_SERVER,
       });
   }

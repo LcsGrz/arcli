@@ -2,6 +2,8 @@ import type { ExportVoucherKind } from '../catalog/export-kinds';
 import type { ExportType } from '../catalog/export-values';
 import type { EmittedClientSave, SaveClientRequest } from '../clients/client-to-save';
 import type { SavedClientLink } from '../clients/saved-client';
+import type { EmailOutcome } from '../email/email.types';
+import type { VoucherEmailInput } from '../email/email-request';
 import type { EmissionResponse } from '../emission/emission-result';
 import type { EmitDecisionSource } from '../emission/emit-decision';
 import type { PdfOutcome } from '../pdf/pdf.types';
@@ -337,7 +339,7 @@ export function withoutOtherCountryData(input: ExportVoucherInput, destinationCo
 }
 
 /** Lo que llega de los flags o del JSON de `--cargar`; sin defaults de config todavia. */
-export interface ExportVoucherInput {
+export interface ExportVoucherInput extends VoucherEmailInput {
   /** Codigo de la tabla de actividades de WSFEX; sin flag sale de `exportacion.actividad`. */
   readonly activity?: number;
   readonly amount?: number;
@@ -405,6 +407,8 @@ export interface ExportExecutionResult {
   readonly deprecations?: readonly string[];
   readonly display: ExportDisplayInfo;
   readonly dryRun: boolean;
+  /** Solo si se pidió mandarlo por email. */
+  readonly email?: EmailOutcome;
   readonly environment: 'produccion' | 'testing';
   /** Si se guardó en esta computadora (LIBRO-1), como en A, B y C (`BillingExecutionResult.localRecord`). */
   readonly localRecord?: LocalSaveReport;

@@ -65,7 +65,7 @@ export function createRetryPendingsHelp(): string {
         'Sin ids van los que quedaron sin confirmar o sin enviar. Los que hay que revisar, porque ARCA los rechazó o puede tenerlos, van solo si nombrás su id.',
         'Si ARCA ya no acepta la fecha de alguno, pregunta con cuál emitirlo. Con --fecha no pregunta, y sin terminal ese queda pendiente.',
         'Sin terminal o con --json, hace falta --emitir: sin él solo consulta y dice qué emitiría, aunque tengas `emitir` en la config.',
-        'No genera el PDF ni guarda el cliente: el PDF se genera después con `arcli pdf generar`.',
+        'No genera el PDF, no manda ningún email ni guarda el cliente: el PDF se genera después con `arcli pdf generar`.',
       ]),
     ),
     '',

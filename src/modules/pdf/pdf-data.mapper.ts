@@ -31,10 +31,7 @@ function documentTypeName(code: number): string {
   return (code === CONSUMER_DOCUMENT_TYPE_CODE ? undefined : documentTypeLabel(code)) ?? String(code);
 }
 
-/**
- * Un solo guion para el dato que falta.
- * @internal Lo usa `modules/email`, que ningún comando llama todavía: con el primero, sacá esta marca.
- */
+/** Un solo guion para el dato que falta. */
 export const EMPTY_PDF_TEXT = '-';
 
 function capitalizeWords(value: string): string {

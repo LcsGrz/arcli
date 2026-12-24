@@ -3,6 +3,12 @@ import { upperFirst } from '../../lib/text/title-case';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
+import {
+  type EmailableResult,
+  type EmailableVoucher,
+  type EmailDeliveryPorts,
+  sendVoucherEmails,
+} from '../../modules/email/email-delivery';
 import { interruptedPdfError } from '../../modules/pdf/pdf.errors';
 import { PDF_QUESTION } from '../../modules/pdf/pdf.presenter';
 import { answerPdfDecisions, canHavePdf, decidePdfs, type PdfDecision } from '../../modules/pdf/pdf-decision';
@@ -17,6 +23,7 @@ import { confirm, isPromptCancellation } from '../interactive/prompts';
 import { type DeliveryInterruption, isCutting, type WhileAskingOptions } from '../interruption';
 import { type CorrectableRecords, correctRecordAfterPdf } from '../record-correction';
 import { startSpinner } from '../spinner';
+import { emailDeliveryPorts } from '../voucher-email';
 
 /** @internal Exportado para los tests. */
 export const PDF_ONLY_FLAGS_WARNING =
@@ -26,6 +33,8 @@ export interface PdfStepDependencies {
   /** Pide los datos del emisor que faltan cuando se dice que sí al PDF después de emitir. */
   readonly completeIssuer?: (config: ArcliConfig) => Promise<ArcliConfig>;
   readonly confirm: (message: string, yesLabel: string, noLabel?: string) => Promise<boolean>;
+  /** Con qué se mandan los emails pedidos, una vez hechos los PDF. */
+  readonly email: (config: ArcliConfig) => EmailDeliveryPorts;
   /** Una señal deja de esperar el PDF. Sin esto (el asistente), corta como siempre. */
   readonly interruption?: DeliveryInterruption;
   readonly renderer: () => PdfRenderer;
@@ -35,6 +44,7 @@ export interface PdfStepDependencies {
 export const defaultPdfStepDependencies: PdfStepDependencies = {
   completeIssuer: (config) => completeIssuer(config),
   confirm: (message, yesLabel, noLabel) => confirm(message, yesLabel, noLabel),
+  email: emailDeliveryPorts,
   renderer: () => pdfRenderer,
   resolveFolder: (config) => {
     return withConfigService((service) => {
@@ -218,7 +228,7 @@ export async function completeIssuerAfterAsking(
 }
 
 /** Gira mientras dura `run`; al cortar se detiene enseguida, antes de que se escriba nada. */
-async function withPdfSpinner<T>(text: string, deps: PdfStepDependencies, run: () => Promise<T>): Promise<T> {
+async function withStepSpinner<T>(text: string, deps: PdfStepDependencies, run: () => Promise<T>): Promise<T> {
   const spinner = startSpinner(text);
   const signal = deps.interruption?.signal;
   const stop = () => spinner?.stop();
@@ -234,7 +244,7 @@ async function withPdfSpinner<T>(text: string, deps: PdfStepDependencies, run: (
 }
 
 function withSpinner(exporter: PdfExporter, deps: PdfStepDependencies): PdfExporter {
-  return { export: (...args) => withPdfSpinner('Generando PDF...', deps, () => exporter.export(...args)) };
+  return { export: (...args) => withStepSpinner('Generando PDF...', deps, () => exporter.export(...args)) };
 }
 
 /** El exportador que usa `generatePdfs`, con la carpeta de la config y un spinner por PDF. */
@@ -249,8 +259,36 @@ export function createPdfExporter(config: ArcliConfig, deps: PdfStepDependencies
   );
 }
 
+/** Manda por email los que lo pidieron, de cualquier familia, con su PDF ya hecho. Nunca lanza. */
+export async function attachEmails<R extends EmailableResult>(
+  vouchers: ReadonlyArray<EmailableVoucher<R>>,
+  config: ArcliConfig,
+  deps: PdfStepDependencies,
+): Promise<R[]> {
+  if (!vouchers.some(({ result }) => result.email)) {
+    return vouchers.map(({ result }) => result);
+  }
+
+  const ports = deps.email(config);
+
+  return sendVoucherEmails({
+    config,
+    ports: {
+      ...ports,
+      sender: {
+        send: (account, message, signal) =>
+          withStepSpinner(`Mandando el email a ${message.to.join(', ')}...`, deps, () =>
+            ports.sender.send(account, message, signal),
+          ),
+      },
+    },
+    signal: deps.interruption?.signal,
+    vouchers,
+  });
+}
+
 /**
- * Genera los PDFs de los comprobantes emitidos. Nunca lanza: el comprobante ya esta emitido, asi que un
+ * Genera los PDFs de los comprobantes emitidos y manda los emails pedidos. Nunca lanza: el comprobante ya esta emitido, asi que un
  * error del PDF se devuelve en `pdf.error` y no cambia el codigo de salida.
  */
 export async function attachPdfs(
@@ -259,6 +297,16 @@ export async function attachPdfs(
 ): Promise<BillingExecutionResult[]> {
   const deps = withCancellationAsNo(defaultDeps);
   const { inputs, interactive, results } = options;
+  // `inputs` esta alineado con `results`: si falta uno, es un error de quien llama.
+  const inputOf = (index: number): BillingCommandInput => {
+    const input = inputs[index];
+
+    if (!input) {
+      throw new Error(`Falta la entrada del comprobante ${index + 1} para su PDF.`);
+    }
+
+    return input;
+  };
   const planned = decidePdfs({
     interactive,
     mode: options.config.pdf,
@@ -272,16 +320,7 @@ export async function attachPdfs(
     config,
     createExporter: () => createPdfExporter(config, deps),
     signal: deps.interruption?.signal,
-    vouchers: targets.map(({ index, result }) => {
-      const input = inputs[index];
-
-      // `inputs` esta alineado con `results`: si falta uno, es un error de quien llama.
-      if (!input) {
-        throw new Error(`Falta la entrada del comprobante ${index + 1} para su PDF.`);
-      }
-
-      return billingPdfVoucher(result, input, config);
-    }),
+    vouchers: targets.map(({ index, result }) => billingPdfVoucher(result, inputOf(index), config)),
   });
 
   if (config !== options.config) {
@@ -298,7 +337,7 @@ export async function attachPdfs(
     }
   }
 
-  return results.map((result, index) => {
+  const withPdfs = results.map((result, index) => {
     const pdf = outcomes[targets.findIndex((target) => target.index === index)];
 
     if (pdf) {
@@ -322,4 +361,14 @@ export async function attachPdfs(
 
     return result;
   });
+
+  return attachEmails(
+    withPdfs.map((result, index) => ({
+      result,
+      subject: inputs[index]?.emailSubject,
+      voucher: () => billingPdfVoucher(result, inputOf(index), config),
+    })),
+    config,
+    deps,
+  );
 }

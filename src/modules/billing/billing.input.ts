@@ -4,6 +4,7 @@ import type { VoucherShortcut } from '../catalog/voucher-kind.types';
 import { getVoucherKindByShortcut, isFceInvoice } from '../catalog/voucher-kind-map';
 import type { StoredClient } from '../clients/client-store';
 import type { SavedClients } from '../clients/saved-client';
+import { resolveVoucherEmail } from '../email/email-request';
 import { type EmitDecisionSource, resolveEmitDecision } from '../emission/emit-decision';
 
 import type { BillingDefaults } from './billing.defaults';
@@ -173,6 +174,12 @@ export function resolveBillingInput({
 
   assertFlags('pdf');
 
+  const voucherEmail = resolveVoucherEmail({
+    asunto: written(layers, 'asunto'),
+    email: written(layers, 'email'),
+    pdf: written(layers, 'pdf'),
+  });
+
   const serviceEndDate = writtenDate(layers, 'servicioHasta', 'to');
   const serviceStartDate = writtenDate(layers, 'servicioDesde', 'from');
 
@@ -188,6 +195,7 @@ export function resolveBillingInput({
     ...currency,
     ...amounts,
     ...fce,
+    ...voucherEmail,
     associatedPeriod,
     associatedVoucher,
     billingDate,
@@ -196,7 +204,6 @@ export function resolveBillingInput({
     emit,
     fromFile: resolveFileFields(layers),
     paymentDueDate,
-    pdf: written(layers, 'pdf'),
     pdfDescription: written(layers, 'descripcion'),
     pointOfSale: written(layers, 'puntoVenta'),
     // En los flags, `null` es que no va: no pasa al archivo (ni al habitual del cliente).

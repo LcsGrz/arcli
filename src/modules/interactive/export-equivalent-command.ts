@@ -8,6 +8,7 @@ import {
   DEFAULT_EXPORT_TYPE,
   DEFAULT_EXPORT_UNIT_CODE,
 } from '../catalog/export-values';
+import { voucherEmailFlags } from '../email/email-request';
 import { DEFAULT_EXPORT_PAYMENT_TERMS } from '../export/export.payload';
 import type { ExportItemInput, ExportVoucherInput } from '../export/export.types';
 
@@ -142,6 +143,7 @@ export function buildExportEquivalentCommand(
   text('--fecha-pago', input.paymentDate);
   text('--observaciones', input.observations);
   text('--obs-comerciales', input.commercialObservations);
+  parts.push(...voucherEmailFlags(input));
   // Siempre explicito: si la config cambia de entorno, el comando pegado sigue emitiendo donde se armo.
   parts.push(`--${options.environment}`, '--emitir');
 

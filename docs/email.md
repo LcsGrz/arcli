@@ -2,7 +2,7 @@
 
 # Email
 
-Configurá desde qué casilla manda ARCLI y probá que ande. Por ahora solo manda un email de prueba: los comprobantes todavía no salen por email.
+Mandale a tu cliente el comprobante con su PDF, apenas ARCA lo autoriza. Primero configurá desde qué casilla sale:
 
 ```bash
 arcli email configurar   # paso a paso
@@ -11,6 +11,35 @@ arcli email probar       # te mandás un email de prueba
 ```
 
 `arcli email configurar` pregunta desde qué email vas a mandar, pide la contraseña sin mostrarla y, al final, ofrece mandar la prueba. Hasta que escribís la contraseña no guarda nada: si lo cerrás antes, queda todo como estaba.
+
+## Mandar un comprobante
+
+Sumá `--email` al emitir, en cualquier comprobante:
+
+```bash
+arcli fc -m 150000 --cs --cfinal --emitir --email cliente@example.com
+```
+
+- **Varias direcciones:** separadas por coma (`--email ana@example.com,juan@example.com`). Van en el mismo email: cada una ve las otras.
+- **Con `--cargar`:** la clave `"email"`, un texto o una lista. En un lote, cada comprobante con la suya; `--email` les gana a todas.
+- **El PDF va siempre,** aunque la config diga `pdf nunca`. No se puede combinar con `--sin-pdf`.
+- **Sale solo con CAE.** La vista previa muestra a quién se va a mandar y no manda nada. Un comprobante que ARCA rechazó, tampoco.
+- **Una dirección mal escrita,** un asunto vacío o una variable que no existe frenan antes de emitir.
+- **Si el email falla, el comprobante ya está emitido:** no lo emitas de nuevo. ARCLI no lo manda otra vez; el PDF queda guardado para que lo mandes vos.
+- **En un lote,** los demás se mandan igual, salvo que falle la contraseña o la conexión con el servidor: ahí ARCLI no sigue probando.
+- **Si queda [pendiente](cli-reference.md#comprobantes-pendientes),** al reintentarlo no se manda.
+
+### El asunto y el cuerpo
+
+Sin tocar nada, ARCLI arma los dos con los datos del comprobante. Para cambiar el asunto de uno, `--asunto` (o `"asunto"`). Para cambiarlos siempre:
+
+```bash
+arcli config establecer email.asunto "{tipo} {numero} de {emisor}"
+arcli config establecer email.cuerpo "Hola, {receptor}. Te mando el comprobante por {total}."
+arcli config establecer email.copia si   # que te llegue una copia
+```
+
+Entre llaves podés usar `{tipo}`, `{numero}`, `{emisor}`, `{cuit}`, `{receptor}`, `{total}`, `{fecha}` y `{vencimiento}`. En testing, el asunto y el cuerpo empiezan con `[PRUEBA]`.
 
 ## Con Gmail
 

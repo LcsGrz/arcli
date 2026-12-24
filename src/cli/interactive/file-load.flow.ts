@@ -31,6 +31,7 @@ import { batchIdFor, LOCAL_RECORDS_WAITING_TEXT, openLocalPendings, openLocalVou
 import { limitWarningFor } from '../monotributo-report';
 import { emitUnlessRepeated } from '../repeated-sale';
 import { ReportedError } from '../reported-error';
+import { voucherEmailWarner } from '../voucher-email';
 
 import { emitWaitingForArca, waitForArca } from './arca-wait';
 import { reviewBatch } from './batch-review';
@@ -130,12 +131,15 @@ function previewPlan(
   plan: BillingInputPlan,
   limitWarning?: LimitWarning,
 ): Promise<BillingPreviewItem[]> {
+  const emailWarnings = voucherEmailWarner(session.runtime.config);
+
   return waitForArca(
     'Consultando ARCA...',
     () =>
       previewBilling({
         clock: systemClock,
         gateways: assistantPreviewGateways(session),
+        inputWarnings: (input) => emailWarnings(input, true),
         limitWarning,
         plan,
         runtime: session.runtime,

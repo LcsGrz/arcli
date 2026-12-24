@@ -34,7 +34,10 @@
 	"conceptoPorDefecto": "productos-servicios",
 	"ivaReceptorPorDefecto": "consumidor-final",
 	"email": {
+		"asunto": "{tipo} {numero} de {emisor}",
 		"claveArchivo": "<config>/email.clave",
+		"copia": true,
+		"cuerpo": "Hola, {receptor}. Va el comprobante por {total}.",
 		"puerto": 465,
 		"remitente": "facturas@ficticia.test",
 		"servidor": "smtp.ficticia.test",
@@ -81,7 +84,7 @@ concepto
     línea 34
     - 	"conceptoPorDefecto": "productos-servicios",
 condicionVenta
-    línea 60
+    línea 63
     - 	"condicionVenta": "a 45 días",
 cuenta
     línea 32
@@ -124,26 +127,26 @@ emitir
     - 		"emitirPorDefecto": true,
     + 		"emitirPorDefecto": false,
 exportacion.actividad
-    línea 44
+    línea 47
     - 		"actividad": 620100,
 exportacion.cert.produccion
-    línea 46
+    línea 49
     - 			"produccion": "<config>/expo-cert-produccion.pem",
 exportacion.cert.testing
-    línea 46
+    línea 49
     - 			"produccion": "<config>/expo-cert-produccion.pem",
     - 			"testing": "<config>/expo-cert-testing.pem"
     + 			"produccion": "<config>/expo-cert-produccion.pem"
 exportacion.key.produccion
-    línea 50
+    línea 53
     - 			"produccion": "<config>/expo-key-produccion.pem",
 exportacion.key.testing
-    línea 50
+    línea 53
     - 			"produccion": "<config>/expo-key-produccion.pem",
     - 			"testing": "<config>/expo-key-testing.pem"
     + 			"produccion": "<config>/expo-key-produccion.pem"
 filasPorLista
-    línea 61
+    línea 64
     - 	"filasPorLista": 20,
 ivaReceptor
     línea 35
@@ -163,7 +166,7 @@ moneda
     - 	"monedaPorDefecto": "USD",
     + 	"monedaPorDefecto": "PES",
 monotributo.tope
-    línea 54
+    línea 57
     - 	"monotributo": {
     - 		"tope": 30000000
     - 	},
@@ -173,27 +176,27 @@ bruto
     - 		"brutoPorDefecto": true
     + 		"brutoPorDefecto": false
 pdf
-    línea 57
+    línea 60
     - 	"pdf": "siempre",
 pdfCarpeta
-    línea 58
+    línea 61
     - 	"pdfCarpeta": "<config>/pdfs",
 pdfNavegador
-    línea 59
+    línea 62
     - 	"pdfNavegador": "<config>/navegador",
 puntoVenta
-    línea 62
+    línea 65
     - 	"puntoVentaPorDefecto": 3,
 ticketPath
-    línea 63
+    línea 66
     - 	"ticketPath": "<config>/tickets-propios",
 verificarFce
-    línea 65
+    línea 68
     - 	"copias": false,
     - 	"verificarFce": true
     + 	"copias": false
 consultarPadron
-    línea 64
+    línea 67
     - 	"consultarPadron": false,
 asistente.comandoEquivalente
     línea 28
@@ -204,25 +207,34 @@ asistente.ofrecerGuardarCliente
     - 		"ofrecerGuardarCliente": false
     + 		"comandoEquivalente": false
 copias
-    línea 65
+    línea 68
     - 	"copias": false,
 email.servidor
-    línea 40
+    línea 43
     - 		"servidor": "smtp.ficticia.test",
 email.puerto
-    línea 38
+    línea 41
     - 		"puerto": 465,
 email.usuario
-    línea 40
+    línea 43
     - 		"servidor": "smtp.ficticia.test",
     - 		"usuario": "ana@ficticia.test"
     + 		"servidor": "smtp.ficticia.test"
 email.claveArchivo
-    línea 37
+    línea 38
     - 		"claveArchivo": "<config>/email.clave",
 email.remitente
-    línea 39
+    línea 42
     - 		"remitente": "facturas@ficticia.test",
+email.asunto
+    línea 37
+    - 		"asunto": "{tipo} {numero} de {emisor}",
+email.cuerpo
+    línea 40
+    - 		"cuerpo": "Hola, {receptor}. Va el comprobante por {total}.",
+email.copia
+    línea 39
+    - 		"copia": true,
 aliasCbu
     línea 33
     - 	"aliasCbu": "mi.alias.cbu",
@@ -233,6 +245,6 @@ cbu
     - 	"aliasCbu": "mi.alias.cbu",
     aviso: AVISOS La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta <nombre>`. Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.
 comprobantesPorLista
-    línea 61
+    línea 64
     - 	"filasPorLista": 20,
     aviso: AVISOS La clave "comprobantesPorLista" está deprecada y se va a sacar en la 3.0.0: usá `filasPorLista`.

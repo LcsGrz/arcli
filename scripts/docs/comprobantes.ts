@@ -385,6 +385,15 @@ export const OPTIONS = {
     ],
     text: 'Aunque la config diga otra cosa. El de uno ya emitido sale con `arcli pdf generar`.',
   },
+  email: {
+    ej: '--email compras@ejemplo.com',
+    name: 'Email',
+    rows: [
+      ['', '--email <dir>[,<dir>]', 'Lo manda al emitir, con su PDF'],
+      ['', '--asunto <texto>', 'El asunto, con variables como `{numero}`'],
+    ],
+    text: 'Antes hay que [configurar desde dónde se manda](../email.md).',
+  },
   salida: {
     ej: '--json',
     name: 'Salida',
@@ -406,7 +415,7 @@ export type OptionKey = keyof typeof OPTIONS;
 
 const BASE_OPT: readonly OptionKey[] = ['pv', 'fecha', 'servicio', 'moneda', 'pdfDatos'];
 const EXPO_OPT: readonly OptionKey[] = ['pv', 'fecha', 'numeracion'];
-export const RUN: readonly OptionKey[] = ['modo', 'entorno', 'pdf', 'salida', 'cargar'];
+export const RUN: readonly OptionKey[] = ['modo', 'entorno', 'pdf', 'email', 'salida', 'cargar'];
 
 const NC_TIP =
   'La nota de crédito no puede superar el total del comprobante que ajusta, si van en la misma moneda: ARCLI lo revisa antes de emitir.';

@@ -15,6 +15,7 @@ import {
   MISSING_CAE_TEXT,
 } from '../catalog/labels';
 import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
+import { emailPreviewRow } from '../email/email-outcome.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
 import { resolveIvaRateLabel } from './billing.amounts';
@@ -168,7 +169,7 @@ export function billingPayloadRows(result: ShownVoucher): Row[] {
 }
 
 export function formatPayloadTable(result: BillingExecutionResult): string {
-  const rows = billingPayloadRows(result);
+  const rows = [...billingPayloadRows(result), ...emailPreviewRow(result)];
 
   return renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('ticket', rows), panel: 'ticket' }).join(
     '\n',

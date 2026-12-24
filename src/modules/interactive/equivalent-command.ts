@@ -8,6 +8,7 @@ import { DEFAULT_CURRENCY_CODE } from '../catalog/currency-defaults';
 import { getVoucherKindByShortcut } from '../catalog/voucher-kind-map';
 import { resolveBankAccountChoice } from '../config/bank-account-choice';
 import type { BankAccount } from '../config/bank-accounts';
+import { voucherEmailFlags } from '../email/email-request';
 import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
 
 import { currencyFromSavedClient } from './habitual-prefill';
@@ -236,6 +237,7 @@ export function buildEquivalentCommand(input: BillingCommandInput, options: Equi
   parts.push(...associatedFlags(input, options.issuerCuit));
 
   if (input.cancellation) parts.push('--anulacion');
+  parts.push(...voucherEmailFlags(input));
   // Siempre explicito: si la config cambia de entorno, el comando pegado sigue emitiendo donde se armo.
   parts.push(`--${options.environment}`);
 

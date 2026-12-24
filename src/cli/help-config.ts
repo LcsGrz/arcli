@@ -23,6 +23,9 @@ const CONFIG_VALUE_OVERRIDES: Partial<Record<ConfigPublicKey, string>> = {
   'email.usuario': 'casi siempre es tu email',
   'email.claveArchivo': 'ruta de un archivo con la contraseña; `arcli email configurar` lo crea',
   'email.remitente': 'por defecto, el usuario',
+  'email.asunto': 'un texto; acepta variables como {tipo}, {receptor} y {total}',
+  'email.cuerpo': 'un texto, con las mismas variables',
+  'email.copia': `${BOOLEAN_CONFIG_VALUES}; por defecto no`,
   copias: `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
 };
 

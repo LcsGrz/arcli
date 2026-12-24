@@ -9,6 +9,7 @@ import type { ExportItemInput } from '../../modules/export/export.types';
 import { parseExportItemArgument } from '../export-item-option';
 import { amountOption, cuitOption, integerOption } from '../option-parsers';
 
+import { collectEmails, EMAIL_FLAG_DESCRIPTION, EMAIL_SUBJECT_FLAG_DESCRIPTION } from './email-flags';
 import { LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION } from './leave-pending-flag';
 import { EXPORT_REVIEW_FLAG_DESCRIPTION, REVIEW_FLAG } from './review-flag';
 
@@ -199,6 +200,8 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
   },
   { description: 'alias de --exportar-pdf', flags: '--pdf', hidden: true },
   { description: 'no generar el PDF, aunque la config diga otra cosa', flags: '--sin-pdf' },
+  { description: EMAIL_FLAG_DESCRIPTION, flags: '--email <emails>', parser: collectEmails },
+  { description: EMAIL_SUBJECT_FLAG_DESCRIPTION, flags: '--asunto <texto>' },
   { description: 'mostrar la solicitud sin emitir en ARCA', flags: '--previsualizar' },
   { description: EXPORT_REVIEW_FLAG_DESCRIPTION, flags: REVIEW_FLAG },
   { description: 'emitir realmente en ARCA', flags: '--emitir' },

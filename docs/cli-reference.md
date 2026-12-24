@@ -193,7 +193,7 @@ Estos flags controlan si ARCLI previsualiza o emite de verdad.
 | `--revisar`         | ninguno | `boolean` | `false`                                                       | Revisa el comprobante o el lote de `--cargar` con la validación de antes de emitir, sin emitir nada ni preguntar                                                                |
 | `--dejar-pendiente` | ninguno | `boolean` | `false`                                                       | Al emitir, si ARCA no contesta antes de mandar el comprobante, lo deja pendiente sin preguntar; si contesta, se emite ([detalle](#dejar-pendiente-lo-que-no-se-llegó-a-mandar)) |
 
-`--revisar` muestra arriba un resumen (válidos, con avisos, con errores) y después cada comprobante con avisos o errores, con su índice, su código y su mensaje. Sale con `0` si ninguno tiene errores y con `1` si alguno tiene. No va con `--emitir`, `--previsualizar`, `--exportar-pdf`, `--guardar-cliente` ni `--dejar-pendiente`, que solo sirven al emitir. La salida `--json` está en [Revisar sin emitir](input-output.md#revisar-sin-emitir).
+`--revisar` muestra arriba un resumen (válidos, con avisos, con errores) y después cada comprobante con avisos o errores, con su índice, su código y su mensaje. Sale con `0` si ninguno tiene errores y con `1` si alguno tiene. No va con `--emitir`, `--previsualizar`, `--exportar-pdf`, `--email`, `--guardar-cliente` ni `--dejar-pendiente`, que solo sirven al emitir. La salida `--json` está en [Revisar sin emitir](input-output.md#revisar-sin-emitir).
 
 Lo que se emite con CAE se guarda en esta computadora, con la descripción, la condición de venta y el nombre y domicilio del receptor que pasaste, y los datos del emisor de tu config (ver [Datos locales](configuration.md#datos-locales)); un lote de `--cargar` queda con un mismo identificador de lote. Si no se puede guardar, la emisión sale igual, con un aviso en stderr (con `--json`, también en `avisos` y en `guardadoLocal`, ver [Guardado local](input-output.md#guardado-local)): no la repitas. Si otro ARCLI tiene la base tomada, después del primer intento (que puede tardar hasta 5 s) el spinner dice que espera, hasta unos 35 s en total. Con dos `Ctrl+C` mientras se guarda, deja de esperar: el comprobante queda emitido, se ve el aviso de no guardado y ARCLI corta ahí, sin PDF ni el resto del lote.
 
@@ -394,15 +394,17 @@ Estos flags solo aplican a comprobantes de crédito electrónica. En cualquier o
 
 Estos flags controlan el PDF del comprobante emitido. Los datos que se pasan acá **solo van en el PDF**: ARCA no los recibe. Detalle en [PDF de comprobantes](pdf.md).
 
-| Flag                           | Alias   | Tipo      | Valor por defecto       | Descripción                                  |
-| ------------------------------ | ------- | --------- | ----------------------- | -------------------------------------------- |
-| `--exportar-pdf`               | `--pdf` | `boolean` | según `config.pdf`      | Genera el PDF después de emitir              |
-| `--sin-pdf`                    | ninguno | `boolean` | según `config.pdf`      | No genera el PDF                             |
-| `--descripcion <texto>`        | ninguno | `string`  | `Según detalle`         | Detalle del comprobante en el PDF            |
-| `--condicion-venta <tipo>`     | `--cv`  | `string`  | `config.condicionVenta` | Condición de venta en el PDF                 |
-| `--sin-condicion-venta`        | ninguno | `boolean` | ninguno                 | Omite la condición aunque esté configurada   |
-| `--receptor-nombre <texto>`    | ninguno | `string`  | ninguno                 | Nombre o razón social del receptor en el PDF |
-| `--receptor-domicilio <texto>` | ninguno | `string`  | ninguno                 | Domicilio del receptor en el PDF             |
+| Flag                           | Alias   | Tipo      | Valor por defecto       | Descripción                                                                                                              |
+| ------------------------------ | ------- | --------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `--exportar-pdf`               | `--pdf` | `boolean` | según `config.pdf`      | Genera el PDF después de emitir                                                                                          |
+| `--sin-pdf`                    | ninguno | `boolean` | según `config.pdf`      | No genera el PDF                                                                                                         |
+| `--email <emails>`             | ninguno | `string`  | sin valor               | Manda el comprobante emitido, con su PDF; varias direcciones, separadas por coma. [Guía](email.md#mandar-un-comprobante) |
+| `--asunto <texto>`             | ninguno | `string`  | `config.email.asunto`   | El asunto de ese email                                                                                                   |
+| `--descripcion <texto>`        | ninguno | `string`  | `Según detalle`         | Detalle del comprobante en el PDF                                                                                        |
+| `--condicion-venta <tipo>`     | `--cv`  | `string`  | `config.condicionVenta` | Condición de venta en el PDF                                                                                             |
+| `--sin-condicion-venta`        | ninguno | `boolean` | ninguno                 | Omite la condición aunque esté configurada                                                                               |
+| `--receptor-nombre <texto>`    | ninguno | `string`  | ninguno                 | Nombre o razón social del receptor en el PDF                                                                             |
+| `--receptor-domicilio <texto>` | ninguno | `string`  | ninguno                 | Domicilio del receptor en el PDF                                                                                         |
 
 `--condicion-venta` acepta `contado`, `tarjeta-debito`, `tarjeta-credito`, `cuenta-corriente`, `cheque`, `transferencia`, `otros-medios-electronicos` u `otra`, que se imprimen con su nombre (`cuenta-corriente` sale "Cuenta Corriente"). Cualquier otro texto se imprime tal cual: `--cv "Billetera virtual"`. `--sin-condicion-venta` permite omitirla en un comprobante aunque exista un valor en la config; no se combina con `--condicion-venta` ni `--cv`. Solo en A, B y C; en la factura `E` va `--forma-pago`, que sí viaja a ARCA.
 
@@ -703,6 +705,7 @@ Un cliente guardado con documento argentino no va en la `E` (se le factura con `
 - punto de venta si no está en config: `--punto-venta` o `--pv`
 - moneda y cotización: `--moneda` (por defecto `DOL`), `--mda`, `--cotizacion-moneda`, `--cm`, `--misma-moneda`
 - PDF: `--exportar-pdf`, `--pdf` o `--sin-pdf`
+- email: `--email` y `--asunto` ([guía](email.md#mandar-un-comprobante))
 - modo y salida: `--previsualizar`, `--emitir`, `--json`, `--bruto`
 
 Sin `--tipo-expo`, `--moneda` ni `--forma-pago`, la `E` sale de servicios (`Tipo_expo` `2`), en dólares (`DOL`) y con forma de pago `Transferencia Internacional`. Las claves `moneda` y `cotizacion` de la config son de los comprobantes locales y no aplican a exportación.
@@ -1347,7 +1350,7 @@ arcli clientes eliminar acme --confirmar --json
 
 ## Email
 
-Desde qué casilla manda ARCLI. Por ahora solo manda un email de prueba. La guía, con los pasos de Gmail: [Email](email.md).
+Desde qué casilla manda ARCLI. Los comprobantes se mandan al emitir, con [`--email`](#pdf). La guía, con los pasos de Gmail: [Email](email.md).
 
 ```bash
 arcli email                                   # cómo está configurado y qué falta (también `arcli email estado`)

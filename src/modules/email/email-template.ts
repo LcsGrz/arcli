@@ -12,11 +12,14 @@ function isEmailVariable(name: string): name is EmailVariable {
   return (EMAIL_VARIABLES as readonly string[]).includes(name);
 }
 
+/** La primera variable que no existe. */
+export function unknownEmailVariable(template: string): string | undefined {
+  return [...template.matchAll(PLACEHOLDER)].map(([, name = '']) => name).find((name) => !isEmailVariable(name));
+}
+
 /** Tira si el texto usa una variable que no existe. No necesita el comprobante: sirve para controlar antes de emitir. */
 export function assertEmailTemplate(template: string): void {
-  const unknown = [...template.matchAll(PLACEHOLDER)]
-    .map(([, name = '']) => name)
-    .find((name) => !isEmailVariable(name));
+  const unknown = unknownEmailVariable(template);
 
   if (unknown !== undefined) {
     throw new InputValidationError(

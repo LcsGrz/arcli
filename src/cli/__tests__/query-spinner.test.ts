@@ -14,6 +14,7 @@ import { executeBillingCommand } from '../commands/billing.command.shared';
 import { attachExportPdf } from '../commands/export.command.pdf';
 import { listSelect } from '../interactive/list-select';
 import { previewAndEmit } from '../interactive/session';
+import { emailDeliveryPorts } from '../voucher-email';
 
 /** Los spinners de consultar antes de la vista previa y de generar el PDF: cuándo arrancan y que no quedan girando. */
 const log = vi.hoisted(() => [] as string[]);
@@ -210,6 +211,7 @@ describe('"Generando PDF..." de la E', () => {
 
           return true;
         },
+        email: emailDeliveryPorts,
         // Falla: el test no escribe archivos, y el spinner para igual.
         renderer: () => ({ render: () => Promise.reject(new Error('boom')) }),
         resolveFolder: () => '/no-existe',

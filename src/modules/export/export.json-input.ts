@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeReceived, type JsonInputKeys, parseJsonInput } from '../../lib/json/json-input-issues';
 import type { SaveClientFlag } from '../clients/client-to-save';
+import { emailJsonSchema } from '../email/email-request';
 import { associatedVoucherJsonSchema } from '../vouchers/associated-voucher.json-input';
 
 import type { ExportItemInput } from './export.types';
@@ -32,6 +33,8 @@ const itemJsonSchema = z
 export const exportJsonInputSchema = z
   .object({
     actividad: z.number().optional(),
+    /** El asunto del email de `email`. */
+    asunto: z.string().optional(),
     cliente: z.string().optional(),
     codigoMoneda: z.string().optional(),
     comprobanteAsociado: associatedVoucherJsonSchema.optional(),
@@ -40,6 +43,8 @@ export const exportJsonInputSchema = z
     descripcion: z.string().optional(),
     descripcionIncoterm: z.string().optional(),
     domicilioCliente: z.string().optional(),
+    /** A quién mandar el comprobante emitido, como en A, B y C. */
+    email: emailJsonSchema.optional(),
     emitir: z.boolean().optional(),
     fechaComprobante: z.string().optional(),
     fechaPago: z.string().optional(),

@@ -212,6 +212,19 @@ export const BILLING_FIELDS: ReadonlyArray<FieldCase<VoucherShortcut>> = [
     name: 'PDF',
   },
   {
+    file: [
+      [{ email: 'archivo@ficticia.test' }, { email: ['archivo@ficticia.test'], pdf: true }],
+      [{ email: ['a@ficticia.test', 'b@ficticia.test'] }, { email: ['a@ficticia.test', 'b@ficticia.test'], pdf: true }],
+    ],
+    flags: [[['--email', 'flag@ficticia.test'], { email: ['flag@ficticia.test'], pdf: true }]],
+    name: 'email',
+  },
+  {
+    file: [[{ asunto: 'Archivo' }, { emailSubject: 'Archivo' }]],
+    flags: [[['--asunto', 'Flag'], { emailSubject: 'Flag' }]],
+    name: 'asunto del email',
+  },
+  {
     file: [[{ descripcion: 'Del archivo' }, { fromFile: ['pdfDescription'], pdfDescription: 'Del archivo' }]],
     flags: [[['--descripcion', 'Del flag'], { pdfDescription: 'Del flag' }]],
     name: 'descripción',

@@ -128,8 +128,10 @@ describe('un valor no puede ser un flag', () => {
   it.each([
     'aliasCbu',
     'anulacion',
+    'asunto',
     'cbu',
     'cuenta',
+    'email',
     'emitir',
     'guardarCliente',
     'pdf',

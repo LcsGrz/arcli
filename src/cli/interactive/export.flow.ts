@@ -9,6 +9,7 @@ import {
 import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import type { StoredClient } from '../../modules/clients/client-store';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
+import { deliveryPanels } from '../../modules/email/email-outcome.presenter';
 import { emitExport, type ExportPreview, previewExport } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { EXPORT_PAYMENT_TERMS_SUGGESTIONS } from '../../modules/export/export.payload';
@@ -41,7 +42,6 @@ import { activityToSave } from '../../modules/interactive/steps/config-offer';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { BACK, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import { localSaveOfExport } from '../../modules/local-data/local-save.presenter';
-import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
 import { exportPdfCorrection } from '../../modules/vouchers/voucher-record-correction';
 import { systemClock } from '../../services/time/system-clock';
 import { noticePanel, writeTerminalOutput } from '../../ui';
@@ -520,7 +520,7 @@ async function offerExportPdf(
     recordFailedExportPdf(withPdf);
 
     if (withPdf.pdf) {
-      writeTerminalOutput(formatPdfOutcomeAsText(withPdf.pdf));
+      writeTerminalOutput(deliveryPanels(withPdf).join('\n'));
     }
 
     if (withPdf.pdf && 'path' in withPdf.pdf) {

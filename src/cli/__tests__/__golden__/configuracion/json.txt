@@ -26,7 +26,10 @@
     }
   ],
   "email": {
+    "asunto": "{tipo} {numero} de {emisor}",
     "claveArchivo": ".../config/email.clave",
+    "copia": true,
+    "cuerpo": "Hola, {receptor}. Va el comprobante por {total}.",
     "puerto": 465,
     "remitente": "facturas@ficticia.test",
     "servidor": "smtp.ficticia.test",

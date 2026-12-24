@@ -210,6 +210,9 @@ export const billingCommandFields = z.object({
    */
   exchangeRateSource: z.enum(['arca', 'config']).optional(),
   paymentDueDate: z.string().trim().optional(),
+  /** A quién se manda el comprobante emitido (`resolveVoucherEmail`). */
+  email: z.array(z.string()).optional(),
+  emailSubject: z.string().optional(),
   /** `true` con --exportar-pdf, `false` con --sin-pdf; sin definir, decide la config. */
   pdf: z.boolean().optional(),
   /** Solo para el PDF: ARCA no guarda descripcion ni datos del receptor. */

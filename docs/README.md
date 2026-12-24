@@ -36,7 +36,7 @@ También en el [sitio de documentación](https://arcli.com.ar/), con buscador.
 - [Libro IVA Digital](consultas.md#libro-iva-digital): los archivos de ventas del mes.
 - [Comprobantes pendientes](cli-reference.md#comprobantes-pendientes): los que quedaron sin confirmar o sin enviar.
 - [Clientes](clientes.md): la agenda de clientes de esta computadora, con `arcli clientes`.
-- [Email](email.md): configurar desde qué casilla manda ARCLI y probarla.
+- [Email](email.md): mandar los comprobantes por email y configurar desde qué casilla.
 - [PDF de comprobantes](pdf-en-corto.md): cómo se activa, dónde queda y cómo generar el de uno ya emitido ([guía completa](pdf.md): leyendas, datos opcionales y la E).
 - [Lotes, JSON y automatización](lotes-y-json.md)
 - [Usar ARCLI desde tu backend](usar-desde-backend.md): correrlo como proceso desde Python, PHP o Node, sin emitir dos veces.
