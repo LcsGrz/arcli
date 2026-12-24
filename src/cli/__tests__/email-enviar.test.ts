@@ -531,7 +531,7 @@ describe('el borrador', () => {
       to: [TO, OTHER],
     });
     expect(drafted().text).toContain('CAE:');
-    expect(flat(stdout)).toContain('El borrador quedó abierto en Mail');
+    expect(flat(stdout)).toContain('ARCLI abrió el borrador en Mail');
     expect(flat(stdout)).toContain('Falta enviarlo');
     expect(stdout).not.toMatch(/enviado|arcli email configurar/i);
   });

@@ -1,4 +1,5 @@
 import { errorText } from '../../lib/files/file-error';
+import { upperFirst } from '../../lib/text/title-case';
 import type { ArcliConfig } from '../config/config.schemas';
 
 import { EmailError } from './email.errors';
@@ -51,16 +52,28 @@ export async function openVoucherDraft<R extends EmailableResult>({
   }
 
   const { subject, text } = voucherEmailContent(item, config);
+  // Ya cortado, no se abre nada. Cortado después, puede haber quedado abierto: afirmarlo lleva a mandarlo dos veces.
+  const abortedBefore = signal?.aborted;
 
   try {
     const result = await drafter.open({ attachmentPath: pdf.path, subject, text, to: email.to }, signal);
 
     return { ...result, pdfPath: pdf.path, to: email.to };
   } catch (error) {
+    const writeIt = `escribí el email desde tu correo y adjuntá el PDF, que está en ${pdf.path}`;
+
+    if (!abortedBefore && signal?.aborted) {
+      throw new EmailError(
+        'EMAIL_SEND_ERROR',
+        'Se cortó mientras se abría el borrador: fijate si quedó abierto en tu correo.',
+        { suggestion: `Si no quedó abierto, ${writeIt}` },
+      );
+    }
+
     throw new EmailError(
       'EMAIL_SEND_ERROR',
-      signal?.aborted ? 'Se cortó antes de abrir el borrador.' : `No se pudo abrir el borrador: ${errorText(error)}`,
-      { suggestion: `Escribí el email desde tu correo y adjuntá el PDF, que está en ${pdf.path}` },
+      abortedBefore ? 'Se cortó antes de abrir el borrador.' : `No se pudo abrir el borrador: ${errorText(error)}`,
+      { suggestion: upperFirst(writeIt) },
     );
   }
 }

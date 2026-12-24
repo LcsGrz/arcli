@@ -18,6 +18,7 @@ import { openLocalVoucherRecords } from '../../local-records';
 import { createProgram } from '../../program';
 import { runFileLoadFlow } from '../file-load.flow';
 import { runNoteFlow } from '../note.flow';
+import * as prompts from '../prompts';
 import { runRepeatFlow } from '../repeat.flow';
 import { createInteractiveSession } from '../session';
 
@@ -339,7 +340,7 @@ describe('sin email configurado: el borrador', () => {
       subject: expect.stringContaining('[PRUEBA]'),
       to: [TO],
     });
-    expect(shown(run)).toContain('El borrador quedó abierto en Mail');
+    expect(shown(run)).toContain('ARCLI abrió el borrador en Mail');
     expect(delivered()).toBe(0);
     notSaidSent(run);
   });
@@ -380,6 +381,8 @@ describe('sin email configurado: el borrador', () => {
 
     expect(openDraft).not.toHaveBeenCalled();
     expect(run.requests).toHaveLength(1);
+    expect(run.error).toBeUndefined();
+    expect(shown(run)).toContain('No se mandó el email. El comprobante ya quedó emitido.');
   });
 
   it('si no se abre, dice por qué y dónde está el PDF, con el comprobante emitido', async () => {
@@ -389,7 +392,34 @@ describe('sin email configurado: el borrador', () => {
 
     expect(shown(run)).toContain('No se pudo abrir el borrador: el sistema no encontró un programa de correo.');
     expect(shown(run)).toContain('adjuntá el PDF');
+    expect(shown(run).replaceAll(' ', '')).toContain(String(openDraft.mock.calls[0]?.[0].attachmentPath));
     notSaidSent(run);
+  });
+
+  it.each<[string, () => Promise<unknown>, string]>([
+    ['en testing arranca vacío, aunque la ficha tenga email', invoiceFlow, ''],
+    ['en producción propone el de la ficha', productionInvoiceFlow, `${TO}, ${OTHER}`],
+  ])('sin cuenta, la dirección %s', async (_name, flow, proposed) => {
+    await addClient('--cuit', String(CLIENT_CUIT), '--nombre', 'ACME SA', '--ir-ri');
+
+    const written = vi.spyOn(prompts, 'askTextStep');
+    const steps: Steps = [
+      ...FA_STEPS.slice(0, 3),
+      [/¿Usamos sus datos\?/, 'Sí'],
+      ...SERVICES,
+      NO_OPTIONALS,
+      EMIT_WITH_PDF,
+      ...PDF_ANSWERS,
+      DRAFT,
+      [ADDRESS, TO],
+    ];
+    const run = await runAssistant(flow, { steps });
+
+    expectFinished(run, steps);
+    expect(written.mock.calls.find(([message]) => ADDRESS.test(message))?.[1]).toMatchObject({
+      previousAnswer: proposed,
+    });
+    written.mockRestore();
   });
 
   it('"Configurar el envío automático" corre la guía y lo manda con esa cuenta', async () => {
