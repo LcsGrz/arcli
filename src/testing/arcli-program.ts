@@ -1,0 +1,49 @@
+import type { SpawnOptions } from 'node:child_process';
+import { delimiter, join, resolve } from 'node:path';
+
+const CLI = resolve('dist/cli/index.js');
+
+/** Si los e2e corren sobre el programa armado (`bun run programa:probar`), para saltear lo que solo vale con Node. */
+export const IS_PROGRAM = Boolean(process.env.ARCLI_PROGRAMA);
+
+/** Solo lo del sistema: sin Node, Bun ni npm, como en la máquina de quien baja el programa. */
+const SYSTEM_PATH =
+  process.platform === 'win32'
+    ? ['', 'Wbem', 'WindowsPowerShell\\v1.0']
+        .map((folder) => join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', folder))
+        .join(delimiter)
+    : '/usr/bin:/bin:/usr/sbin:/sbin';
+
+export type Launch = readonly [command: string, args: readonly string[], options: SpawnOptions];
+
+/**
+ * Un `node [--import <archivo>] dist/cli/index.js <args>` de un e2e, corrido con el programa armado: los mismos
+ * argumentos, los `--import` como preload de Bun y sin Node en el PATH. Sin programa, o con cualquier otro proceso, queda
+ * igual.
+ */
+export function withProgram(program: string | undefined, [command, args, options]: Launch): Launch {
+  const start = args.indexOf(CLI);
+
+  if (!program || command !== process.execPath || start < 0) {
+    return [command, args, options];
+  }
+
+  const preloads = args.slice(0, start).flatMap((arg, index, all) => (all[index - 1] === '--import' ? [arg] : []));
+  // En Windows la variable puede llamarse `Path`: con las dos, no se sabe cuál toma.
+  const inherited = Object.entries(options.env ?? process.env).filter(
+    ([name]) => !['NODE_OPTIONS', 'PATH'].includes(name.toUpperCase()),
+  );
+
+  return [
+    resolve(program),
+    args.slice(start + 1),
+    {
+      ...options,
+      env: {
+        ...Object.fromEntries(inherited),
+        BUN_OPTIONS: preloads.map((preload) => `--preload=${preload}`).join(' '),
+        PATH: SYSTEM_PATH,
+      },
+    },
+  ];
+}

@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { EXPORT_VOUCHER_KINDS } from '../../../modules/catalog/export-kinds';
 import { VOUCHER_SHORTCUTS } from '../../../modules/catalog/voucher-kind-map';
+import { IS_PROGRAM } from '../../../testing/arcli-program';
 
 /**
  * El `arcli` compilado, como lo usa la gente: un proceso aparte, con su salida, su JSON y su exit code. Sin red ni
@@ -209,7 +210,8 @@ registerHooks({
   return loaded.filter((url) => ACTION_ONLY.test(url));
 }
 
-describe('cada comando se carga recién al usarlo', () => {
+// En el programa armado todo es un solo archivo.
+describe.skipIf(IS_PROGRAM)('cada comando se carga recién al usarlo', () => {
   it.each([
     ['--version', ['--version']],
     ['--ayuda', ['--ayuda']],

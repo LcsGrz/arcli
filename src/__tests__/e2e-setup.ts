@@ -1,7 +1,11 @@
+import type * as ChildProcess from 'node:child_process';
+import type { SpawnOptions } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll } from 'vitest';
+import { afterAll, vi } from 'vitest';
+
+import { type Launch, withProgram } from '../testing/arcli-program';
 
 import { assertUsualDirectoryUnused, useTemporaryHome } from './config-isolation';
 
@@ -18,4 +22,15 @@ afterAll(() => {
   } finally {
     rmSync(home, { force: true, recursive: true });
   }
+});
+
+// Con ARCLI_PROGRAMA (`bun run programa:probar`), los mismos tests lanzan ese programa armado en lugar de `node dist/`.
+vi.mock('node:child_process', async (original) => {
+  const real = await original<typeof ChildProcess>();
+  const throughProgram =
+    <Result>(launch: (...args: Launch) => Result) =>
+    (command: string, args: readonly string[], options: SpawnOptions = {}) =>
+      launch(...withProgram(process.env.ARCLI_PROGRAMA, [command, args, options]));
+
+  return { ...real, spawn: throughProgram(real.spawn), spawnSync: throughProgram(real.spawnSync) };
 });

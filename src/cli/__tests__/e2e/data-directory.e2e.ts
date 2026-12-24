@@ -14,6 +14,8 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { IS_PROGRAM } from '../../../testing/arcli-program';
+
 /**
  * Donde guarda ARCLI sus datos: con `ARCLI_CONFIG_DIR` y sin ella. Sin la variable se usa la carpeta de siempre, asi
  * que cada corrida va en un proceso aparte con la carpeta del usuario apuntando a una temporal.
@@ -137,7 +139,8 @@ describe('la carpeta de datos', () => {
     });
   });
 
-  it.each([
+  // El programa armado no busca versiones nuevas.
+  it.skipIf(IS_PROGRAM).each([
     ['con XDG_CONFIG_HOME y APPDATA', false],
     ['sin XDG_CONFIG_HOME ni APPDATA', true],
   ])('los cachés de la versión y del monotributo también van a la de siempre, %s', (_name, unset) => {
