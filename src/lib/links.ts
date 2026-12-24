@@ -31,6 +31,9 @@ export const POINT_OF_SALE_GUIDE_URL = `${DOCS_SITE_URL}/empezar/certificado-pro
 /** Cómo bajar de ARCA el CSV de emitidos e importarlo. */
 export const IMPORT_VOUCHERS_GUIDE_URL = `${DOCS_SITE_URL}/mas/consultas/#importar-lo-que-facturaste-en-la-web-de-arca`;
 
+/** Cómo conectar `arcli mcp` con un programa de IA y qué datos le llegan. */
+export const MCP_GUIDE_URL = `${DOCS_SITE_URL}/uso/conectar-con-ia/`;
+
 /** Problemas frecuentes, con la tabla de rechazos de ARCA por codigo. */
 export const TROUBLESHOOTING_URL = `${DOCS_SITE_URL}/ayuda/problemas-frecuentes/`;
 

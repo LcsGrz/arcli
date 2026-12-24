@@ -1,9 +1,9 @@
 import { buildSummaryCommand } from '../../modules/billed-summary/billed-summary.command-line';
-import { IMPORT_COMMAND } from '../../modules/billed-summary/billed-summary.numbering';
 import type { BilledSummary } from '../../modules/billed-summary/billed-summary.types';
 import { resolveCuit } from '../../modules/config/arca-profile';
 import { isEquivalentCommandShown } from '../../modules/config/config.schemas';
 import { BACK, type Back } from '../../modules/interactive/wizard';
+import { IMPORT_COMMAND } from '../../modules/vouchers/voucher-series';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { systemClock } from '../../services/time/system-clock';
 import { writeTerminalOutput } from '../../ui';
@@ -85,7 +85,9 @@ export async function runSummaryQuery(session: InteractiveSession): Promise<void
   const ports =
     runtime.environment === 'testing'
       ? undefined
-      : openSummaryPorts(session.arca, cuit, () => new ArcaClientFactory().createExportGateway(runtime));
+      : openSummaryPorts(session.arca, { cuit, environment: runtime.environment }, () =>
+          new ArcaClientFactory().createExportGateway(runtime),
+        );
   let shown = await showSummary(session, cuit, ports, false);
   let last: Action | undefined;
 

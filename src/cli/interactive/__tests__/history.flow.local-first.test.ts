@@ -36,7 +36,7 @@ import { createScript, onlyChoices } from './script';
  */
 
 /** Después del detalle de un A, B o C con CAE. */
-const PDF_QUESTION = /¿Generamos el PDF/;
+const PDF_QUESTION = /¿Qué hacemos con este comprobante/;
 const NO_PDF = 'No';
 
 let script = createScript([]);
@@ -44,7 +44,7 @@ let script = createScript([]);
 vi.mock('../prompts', () => ({
   askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
   // La pregunta del PDF consume el guion sin contar como una lista (`listTexts` mira las llamadas a `chooseStep`).
-  confirm: async (message: string, yes: string) => (await script.askTextStep(message)) === yes,
+  chooseOne: async (message: string) => ((await script.askTextStep(message)) === 'Generar el PDF' ? 'pdf' : 'no'),
   chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
   chooseStepWhileLoading: (...args: Parameters<typeof script.chooseStepWhileLoading>) =>
     script.chooseStepWhileLoading(...args),

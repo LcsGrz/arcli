@@ -40,6 +40,15 @@ describe('leavePending', () => {
     expect(notSavedPendingsText(left, SCOPE)).toMatch(/^No quedó pendiente el #3: /);
   });
 
+  it('si alguno llevaba email, dice que al reintentarlo no se manda; si no, no lo nombra', async () => {
+    const withEmail = unsent.map((one) => ({ ...one, withEmail: one.index === 3 }));
+
+    expect(savedPendingsText(await leavePending(storeFailing({}), withEmail), SCOPE)).toContain(
+      'Al reintentarlo no se manda ningún email.',
+    );
+    expect(savedPendingsText(await leavePending(storeFailing({}), unsent), SCOPE)).not.toContain('email');
+  });
+
   it('con una falla que no se arregla sola no vuelve a esperar la base', async () => {
     const store = storeFailing({ 1: failure('disk-full') });
     const left = await leavePending(store, unsent);

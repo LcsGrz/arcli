@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeReceived, type JsonInputKeys, parseJsonInput } from '../../lib/json/json-input-issues';
 import type { SaveClientFlag } from '../clients/client-to-save';
+import { emailJsonSchema } from '../email/email-request';
 import { associatedVoucherJsonSchema } from '../vouchers/associated-voucher.json-input';
 
 import type { BillingCommandInput } from './billing.schemas';
@@ -36,6 +37,8 @@ export const billingJsonInputSchema = z
     alicuotaIva: ivaRateJsonSchema.optional(),
     alicuotas: z.array(ivaRateAmountJsonSchema).optional(),
     anulacion: z.boolean().optional(),
+    /** El asunto del email de `email`. */
+    asunto: z.string().optional(),
     cbu: z.string().optional(),
     /** Un cliente guardado (alias, documento o id): completa el receptor (CLIENTES-1 PR 3). */
     cliente: z.string().optional(),
@@ -48,6 +51,8 @@ export const billingJsonInputSchema = z
     cuenta: z.string().optional(),
     descripcion: z.string().optional(),
     dia: z.number().optional(),
+    /** A quién mandar el comprobante emitido: una dirección, varias separadas por coma o una lista. */
+    email: emailJsonSchema.optional(),
     emitir: z.boolean().optional(),
     fechaComprobante: z.string().optional(),
     /** Guardar el receptor como cliente después del CAE: `true` sin alias, o el alias (CLIENTES-1 PR 5). */
@@ -92,6 +97,7 @@ const BILLING_JSON_INTERNAL_KEYS = {
   alicuotaIva: 'ivaRate',
   alicuotas: 'ivaRateAmounts',
   anulacion: 'cancellation',
+  asunto: 'emailSubject',
   cbu: 'cbu',
   cliente: 'savedClient',
   codigoMoneda: 'currencyCode',
@@ -102,6 +108,7 @@ const BILLING_JSON_INTERNAL_KEYS = {
   cuenta: 'bankAccount',
   descripcion: 'pdfDescription',
   dia: 'dueDay',
+  email: 'email',
   emitir: null,
   fechaComprobante: 'billingDate',
   guardarCliente: 'saveClient',

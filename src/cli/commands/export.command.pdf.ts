@@ -1,5 +1,8 @@
 import type { ArcliConfig } from '../../modules/config/config.schemas';
+import type { EmailableVoucher } from '../../modules/email/email-delivery';
+import { emailRetryAdvice } from '../../modules/email/email-retry';
 import type { ExportExecutionResult, ExportVoucherInput } from '../../modules/export/export.types';
+import type { IssuedVoucherRef } from '../../modules/pdf/issued-command';
 import { decidePdfs } from '../../modules/pdf/pdf-decision';
 import { generatePdfs } from '../../modules/pdf/pdf-generation';
 import { withPdfRetry } from '../../modules/pdf/pdf-retry';
@@ -7,6 +10,7 @@ import { exportPdfCorrection } from '../../modules/vouchers/voucher-record-corre
 import { type CorrectableRecords, correctRecordAfterPdf } from '../record-correction';
 
 import {
+  attachEmails,
   completeIssuerAfterAsking,
   confirmPdfs,
   createPdfExporter,
@@ -24,8 +28,29 @@ export interface ExportPdfOptions {
   readonly records?: CorrectableRecords;
 }
 
+/** Con qué comando se vuelve a hablar de una E recién emitida. */
+const issuedRefOf = (result: ExportExecutionResult): IssuedVoucherRef => ({
+  environment: result.environment,
+  number: result.response.arcaNumber || result.payload.Cbte_nro,
+  pointOfSale: result.payload.Punto_vta,
+  shortcut: result.voucherKind.shortcut,
+});
+
+/** Una E o una nota E recién emitida, como la manda `attachEmails`. */
+export function exportEmailable(
+  result: ExportExecutionResult,
+  input: ExportVoucherInput,
+): EmailableVoucher<ExportExecutionResult> {
+  return {
+    advice: emailRetryAdvice(issuedRefOf(result), input.emailSubject),
+    result,
+    subject: input.emailSubject,
+    voucher: () => ({ family: 'export', result }),
+  };
+}
+
 /**
- * Genera el PDF del comprobante emitido. El comprobante ya esta emitido, asi que un error del PDF se devuelve en
+ * Genera el PDF del comprobante emitido y lo manda por email si se pidió. El comprobante ya esta emitido, asi que un error del PDF se devuelve en
  * `pdf.error` y no cambia el codigo de salida.
  */
 export async function attachExportPdf(
@@ -63,15 +88,8 @@ export async function attachExportPdf(
     );
   }
 
-  return {
-    ...result,
-    pdf:
-      pdf &&
-      withPdfRetry(pdf, {
-        environment: result.environment,
-        number: result.response.arcaNumber || result.payload.Cbte_nro,
-        pointOfSale: result.payload.Punto_vta,
-        shortcut: result.voucherKind.shortcut,
-      }),
-  };
+  const withPdf = { ...result, pdf: pdf && withPdfRetry(pdf, issuedRefOf(result)) };
+  const [delivered = withPdf] = await attachEmails([exportEmailable(withPdf, options.input)], config, deps);
+
+  return delivered;
 }

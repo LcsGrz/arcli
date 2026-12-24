@@ -1,6 +1,5 @@
 import { Separator } from '@inquirer/core';
 
-import { errorText } from '../../lib/files/file-error';
 import { DOCS_SITE_URL } from '../../lib/links';
 import { formatBytes } from '../../lib/numbers/format-bytes';
 import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
@@ -30,7 +29,7 @@ import {
   PDF_BROWSER_DEPRECATION_WARNING,
 } from '../../modules/config/config.schemas';
 import { CONFIG_SECTIONS } from '../../modules/config/config.sections';
-import { type ConfigService, validateConfigValue } from '../../modules/config/config.service';
+import type { ConfigService } from '../../modules/config/config.service';
 import { buildConfigDoctorReport } from '../../modules/config/config-doctor';
 import type { ConfigPublicKey } from '../../modules/config/config-key-table';
 import { formatDesktopShortcutAsText } from '../../modules/desktop-shortcut/desktop-shortcut.presenter';
@@ -64,10 +63,12 @@ import { actionChoice } from './action-choice';
 import { runBankAccountsMenu } from './bank-accounts.flow';
 import { runCertificateMenu, runGenerateCertificate } from './certificate.flow';
 import { type ConfigFieldLists, configFieldLists } from './config-lists';
+import { runEmailMenu } from './email.flow';
 import { runLocalDataMenu } from './local-data.flow';
 import { markIfNew } from './new-mark';
 import { askTextStep, type Choice, chooseOrTypeStep, chooseStep, confirm, fitPageSize } from './prompts';
 import { runOptionMenu } from './saved-list-menu';
+import { validateConfigKey } from './validate-config-key';
 
 /** `--produccion` o `--testing` de `arcli interactivo`: la configuracion guiada pide el certificado de ese entorno. */
 type EnvironmentFlags = Pick<GlobalCliOptions, 'produccion' | 'testing'>;
@@ -137,16 +138,6 @@ function clearTexts(field: ConfigField, config: ArcliConfig) {
       };
 }
 
-function validate(key: ConfigPublicKey, value: string): string | true {
-  try {
-    validateConfigValue(key, value, nodeLocalFiles);
-
-    return true;
-  } catch (error) {
-    return errorText(error);
-  }
-}
-
 /**
  * Pregunta un dato y lo guarda en el momento, asi cortar a mitad no pierde lo respondido.
  * Devuelve BACK, o si se guardo, borro o dejo como estaba.
@@ -180,7 +171,7 @@ async function askField(
         parse: (text) => text,
         preferTyped: list.preferTyped,
         previous: current ? list.previous(current) : options.required ? undefined : KEEP,
-        validate: (text) => validate(field.key, text),
+        validate: (text) => validateConfigKey(field.key, text),
       },
     );
 
@@ -250,7 +241,7 @@ async function askField(
           return options.required ? 'Este dato es obligatorio.' : true;
         }
 
-        return validate(field.key, normalize(text));
+        return validateConfigKey(field.key, normalize(text));
       },
     });
 
@@ -537,6 +528,7 @@ type ConfigOption =
   | 'completado'
   | 'cuentas'
   | 'datos'
+  | 'email'
   | 'guiada'
   | 'pdf'
   | 'revisar'
@@ -595,6 +587,14 @@ export function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void> {
         },
         'cuentas-bancarias',
       ),
+      markIfNew(
+        {
+          description: 'Para mandar tus comprobantes: cómo está, configurarlo y probarlo',
+          name: 'Email',
+          value: 'email',
+        },
+        'email',
+      ),
       ...(hasOldPdfPlugin(withConfigService(oldPdfPluginPath))
         ? [{ description: 'Ya no se usa: ver cuánto ocupa y borrarlo', name: 'Plugin de PDF', value: 'pdf' as const }]
         : []),
@@ -651,6 +651,7 @@ async function runConfigOption(option: ConfigOption, flags: EnvironmentFlags): P
   if (option === 'cambiar') await runChangeField(flags);
   if (option === 'certificados') await runCertificateMenu();
   if (option === 'cuentas') await runBankAccountsMenu();
+  if (option === 'email') await runEmailMenu();
   if (option === 'pdf') await removeOldPlugin();
   if (option === 'datos') await runLocalDataMenu(flags);
   if (option === 'completado') await runCompletionMenu();

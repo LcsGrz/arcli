@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { maskPath } from '../../lib/paths/mask-path';
+import { looksLikePastedPem, PASTED_PEM } from '../../lib/security/pasted-pem';
 import {
   formatCertificateReplacementAsText,
   formatGeneratedRequestAsText,
@@ -35,6 +36,10 @@ function readCertificateFile(path: string): string {
   try {
     return readFileSync(path, 'utf8');
   } catch {
+    if (looksLikePastedPem(path)) {
+      throw new InputValidationError(PASTED_PEM.message, undefined, PASTED_PEM.suggestion);
+    }
+
     throw new InputValidationError(`No se puede leer el certificado: ${maskPath(path)}.`);
   }
 }

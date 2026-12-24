@@ -9,10 +9,13 @@ import { codeSpans } from '../ui';
 
 export {
   createCompletionHelp,
+  createEmailHelp,
+  createEmailSendHelp,
   createExamplesHelp,
   createFceObligationHelp,
   createImportVouchersHelp,
   createLocalDataHelp,
+  createMcpHelp,
   createMonotributoHelp,
   createPadronHelp,
   createPdfGenerateHelp,

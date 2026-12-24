@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 
 import { InputValidationError } from '../../lib/errors/app-error';
 
+import { EMAIL_FLAG } from './email-flags';
 import { LEAVE_PENDING_FLAG } from './leave-pending-flag';
 import { isWritten } from './written-flag';
 
@@ -22,6 +23,7 @@ const FLAGS_ONLY_FOR_EMISSION = [
   '--previsualizar',
   '--exportar-pdf',
   '--pdf',
+  EMAIL_FLAG,
   '--guardar-cliente',
   LEAVE_PENDING_FLAG,
 ];

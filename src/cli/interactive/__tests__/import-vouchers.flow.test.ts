@@ -180,6 +180,7 @@ describe('cómo bajar el archivo (criterio 2)', () => {
     expect(text).toContain('Mis Comprobantes');
     expect(text).toContain('Emitidos');
     expect(text).toMatch(/período/);
+    expect(text).toContain('Hasta 365 días por archivo');
     expect(text).toContain('CSV');
     expect(text).toContain('ZIP');
     expect(lines().join('')).toContain(GUIDE);

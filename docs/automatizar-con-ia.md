@@ -8,6 +8,7 @@ ARCLI está pensado para que un asistente con acceso a la terminal (Claude, Chat
 
 - **[`llms.txt`](../llms.txt):** referencia condensada de comandos, flags y reglas, en un solo archivo. Es el punto de partida.
 - **`llms-full.txt`:** toda la documentación junta, para el asistente que quiera leer todo. Está en el [sitio de documentación](https://arcli.com.ar/llms-full.txt).
+- **[`arcli mcp`](conectar-con-ia.md):** para un programa de IA que no usa la terminal. Consulta, arma vistas previas y, con la confirmación de la persona, emite, importa comprobantes, carga clientes y cambia la configuración.
 
 ## Las reglas que siguen los agentes
 

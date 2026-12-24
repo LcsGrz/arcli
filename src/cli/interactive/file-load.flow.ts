@@ -2,10 +2,11 @@ import { statSync } from 'node:fs';
 
 import { AppError } from '../../lib/errors/app-error';
 import { describeFileError, errorText } from '../../lib/files/file-error';
+import type { LimitWarning } from '../../modules/billed-summary/limit-warning';
 import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
 import type { BillingInputPlan } from '../../modules/billing/billing.input-plan';
-import { type BillingPreviewItem, previewBilling } from '../../modules/billing/billing.preview';
+import { type BillingPreviewItem, previewBilling, withLimitWarning } from '../../modules/billing/billing.preview';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import { unsentAfterBillingPreview } from '../../modules/billing/billing.unsent';
 import { isEnvironmentError } from '../../modules/billing/voucher-review';
@@ -27,8 +28,10 @@ import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-text
 import { recordEmission } from '../emitted-vouchers';
 import { savedClientsAccess } from '../local-clients';
 import { batchIdFor, LOCAL_RECORDS_WAITING_TEXT, openLocalPendings, openLocalVoucherRecords } from '../local-records';
+import { limitWarningFor } from '../monotributo-report';
 import { emitUnlessRepeated } from '../repeated-sale';
 import { ReportedError } from '../reported-error';
+import { voucherEmailWarner } from '../voucher-email';
 
 import { emitWaitingForArca, waitForArca } from './arca-wait';
 import { reviewBatch } from './batch-review';
@@ -122,13 +125,22 @@ function loadPlan(session: InteractiveSession, file: Pick<LoadedFile, 'kind' | '
   );
 }
 
-function previewPlan(session: InteractiveSession, plan: BillingInputPlan): Promise<BillingPreviewItem[]> {
+/** Sin `limitWarning` para uno editado de un lote: el aviso del tope es de todos (`withLimitWarning`). */
+function previewPlan(
+  session: InteractiveSession,
+  plan: BillingInputPlan,
+  limitWarning?: LimitWarning,
+): Promise<BillingPreviewItem[]> {
+  const emailWarnings = voucherEmailWarner(session.runtime.config);
+
   return waitForArca(
     'Consultando ARCA...',
     () =>
       previewBilling({
         clock: systemClock,
         gateways: assistantPreviewGateways(session),
+        inputWarnings: (input) => emailWarnings(input, true),
+        limitWarning,
         plan,
         runtime: session.runtime,
       }),
@@ -144,7 +156,7 @@ async function previewOrLeave(session: InteractiveSession, plan: BillingInputPla
   const { runtime } = session;
 
   try {
-    return await previewPlan(session, plan);
+    return await previewPlan(session, plan, limitWarningFor(runtime));
   } catch (error) {
     const left = await showErrorAndOffer(error, {
       environment: runtime.environment,
@@ -322,7 +334,10 @@ async function reviewAndEmitBatch(
       const replaced = item ? await editBatchItem(session, file, item) : undefined;
 
       if (replaced) {
-        items = items.map((other) => (other.index === replaced.index ? replaced : other));
+        items = await withLimitWarning(
+          items.map((other) => (other.index === replaced.index ? replaced : other)),
+          limitWarningFor(runtime),
+        );
         edited = true;
       }
 
@@ -349,7 +364,7 @@ async function reviewAndEmitBatch(
     const count = chosen.length;
     const issuer = createEmissionIssuer(
       runtime.config,
-      chosen.map(({ input }) => input.pdf),
+      chosen.map(({ input }) => input),
       issuerMemo,
     );
     const choice = await issuer.confirm((plan) =>
@@ -378,7 +393,7 @@ async function reviewAndEmitBatch(
 
     await emitBatch(session, file, {
       config: issuer.config(),
-      decided: applyEmitDecision(chosen, choice),
+      decided: applyEmitDecision(chosen, choice, issuer),
       excluded: items.filter((item) => !chosen.includes(item)).map(({ index }) => index),
     });
 

@@ -5,9 +5,8 @@ import { formatVoucherPlural } from '../catalog/voucher-names';
 import { namedVoucherKind, voucherRangeLabel } from '../catalog/voucher-types';
 import { orNull, type PeriodVouchersOwner } from '../period-vouchers/period-vouchers.export';
 import { fromCents } from '../vouchers/voucher-record.values';
-import type { VoucherDateRange } from '../vouchers/voucher-series';
+import { IMPORT_COMMAND, type VoucherDateRange } from '../vouchers/voucher-series';
 
-import { IMPORT_COMMAND } from './billed-summary.numbering';
 import { OUTSIDE_SOURCES } from './billed-summary.sources';
 import type { BilledSummary, SummaryGap } from './billed-summary.types';
 

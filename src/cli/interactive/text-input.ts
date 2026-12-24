@@ -28,6 +28,8 @@ export interface TextInputConfig {
    * campo queda vacio (o con `default`, si hay), nunca vuelve sola.
    */
   readonly initial?: string;
+  /** Para una contraseña: se ve un * por letra, y si no es válida el campo se vacía. */
+  readonly secret?: boolean;
   readonly theme: {
     readonly icon?: { readonly cursor: string };
     readonly prefix?: { readonly done: string; readonly idle: string };
@@ -85,8 +87,13 @@ export const textInput = createPrompt((config: TextInputConfig, done: (value: st
         setStatus('done');
         done(answer);
       } else {
-        // Readline ya vacio la linea con el Enter: lo escrito vuelve para corregirlo.
-        rl.write(value);
+        // Readline ya vacio la linea con el Enter: lo escrito vuelve para corregirlo. Un secreto, no: no se ve qué corregir.
+        if (config.secret) {
+          setValue('');
+        } else {
+          rl.write(value);
+        }
+
         // Un validador que rechaza sin decir por que no deja Enter trabado en silencio.
         setError(valid || INVALID_ANSWER);
       }
@@ -114,13 +121,14 @@ export const textInput = createPrompt((config: TextInputConfig, done: (value: st
   }, []);
 
   const message = theme.style.message(config.message, status);
+  const shown = config.secret ? '*'.repeat(value.length) : value;
 
   if (status === 'done') {
-    return [prefix, message, theme.style.answer(value)].filter(Boolean).join(' ');
+    return [prefix, message, theme.style.answer(shown)].filter(Boolean).join(' ');
   }
 
-  const field = value
-    ? value
+  const field = shown
+    ? shown
     : defaultValue
       ? theme.style.defaultAnswer(defaultValue)
       : config.placeholder

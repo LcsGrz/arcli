@@ -91,6 +91,14 @@ export const PAGES = [
     src: 'docs/formas-de-uso/comandos.md',
   },
   { icon: 'chispa', label: 'Con IA', slug: 'uso/con-ia', src: 'docs/formas-de-uso/con-ia.md' },
+  {
+    description:
+      'Conectá ARCLI con Claude para preguntarle cuánto facturaste, cómo venís con el monotributo o qué dice ARCA de un CUIT.',
+    icon: 'chispa',
+    label: 'Conectar con Claude',
+    slug: 'uso/conectar-con-ia',
+    src: 'docs/conectar-con-ia.md',
+  },
   // Las guías completas: no van en el menú, se llega desde el link al final de la versión corta.
   { hidden: true, label: 'Modo interactivo', slug: 'uso/asistente-completo', src: 'docs/modo-interactivo.md' },
   {
@@ -132,6 +140,13 @@ export const PAGES = [
     label: 'Clientes',
     slug: 'mas/clientes',
     src: 'docs/clientes.md',
+  },
+  {
+    description: 'Cómo configurar desde qué casilla manda ARCLI, con Gmail o con otro proveedor, y probar que ande.',
+    icon: 'chat',
+    label: 'Email',
+    slug: 'mas/email',
+    src: 'docs/email.md',
   },
   { icon: 'pdf', label: 'PDF de comprobantes', slug: 'mas/pdf', src: 'docs/pdf-en-corto.md' },
   { hidden: true, label: 'PDF de comprobantes: guía completa', slug: 'mas/pdf-completo', src: 'docs/pdf.md' },

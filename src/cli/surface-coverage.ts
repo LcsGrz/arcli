@@ -69,6 +69,10 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'datos-restaurar': { en: ['datos restaurar'] },
   'datos-ver': { en: ['datos'] },
   'consultar-parametros': { en: ['parametros'] },
+  'email-configurar': { en: ['email configurar'] },
+  'email-estado': { en: ['email', 'email estado'] },
+  'email-probar': { en: ['email probar'] },
+  'email-enviar': { en: ['email enviar'] },
   'emitir-factura': { en: withFlag(INVOICES, '--emitir') },
   'emitir-factura-credito-electronica': { en: withFlag(FCE_INVOICES, '--emitir') },
   // La E emite de a una: `--cargar` trae un solo comprobante.
@@ -144,6 +148,10 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'datos-restaurar': { en: ['Configuración > Datos locales'] },
   'datos-ver': { en: ['Configuración > Datos locales'] },
   'consultar-parametros': { en: ['Consultas > Tablas de ARCA'] },
+  'email-configurar': { en: ['Configuración > Email'] },
+  'email-estado': { en: ['Configuración > Email'] },
+  'email-probar': { en: ['Configuración > Email'] },
+  'email-enviar': { en: ['Consultas > Mis comprobantes'] },
   'emitir-factura': { en: ['Emitir factura'] },
   'emitir-factura-credito-electronica': { en: ['Emitir factura'] },
   'emitir-lote': { en: ['Cargar un archivo'] },
@@ -195,6 +203,7 @@ export const APP_COMMANDS: Readonly<Record<string, string>> = {
   'completado instalar': APP_MODULES,
   ejemplos: APP_MODULES,
   interactivo: 'docs/modo-interactivo.md: `arcli` sin argumentos abre un asistente',
+  mcp: 'docs/architecture.md: `arcli mcp` no suma operaciones: corre los comandos que ya existen',
   storybook: APP_MODULES,
 };
 

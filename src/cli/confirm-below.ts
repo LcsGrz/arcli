@@ -44,7 +44,7 @@ export async function confirmOrThrow(
 }
 
 /**
- * `confirmBelow` en el asistente, para algo que borra o reemplaza: con "No" o Esc dice `declined`, que no se hizo nada.
+ * `confirmBelow` cuando decir que no no es un error (el asistente, `email enviar`): con "No" o Esc dice `declined`, que no se hizo nada.
  */
 export async function confirmChange(
   above: string,

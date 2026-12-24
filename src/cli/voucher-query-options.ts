@@ -2,7 +2,7 @@ import type { Command } from 'commander';
 
 import { integerOption } from './option-parsers';
 
-/** Las opciones comunes de `ultimos`, `consultar` y `pdf generar`: el punto de venta y `--arca`. */
+/** Las opciones comunes de `ultimos`, `consultar`, `pdf generar` y `email enviar`: el punto de venta y `--arca`. */
 export interface VoucherQueryOptions {
   readonly arca?: boolean;
   readonly pv?: number;

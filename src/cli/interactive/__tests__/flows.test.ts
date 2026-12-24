@@ -64,6 +64,13 @@ vi.mock('../../../modules/config/config.service', () => ({
 vi.mock('../prompts', () => ({
   askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
   chooseManyStep: (...args: Parameters<typeof script.chooseManyStep>) => script.chooseManyStep(...args),
+  // Lo que se hace con el comprobante de la lista.
+  chooseOne: (
+    message: string,
+    choices: Parameters<typeof script.chooseStep>[1],
+    _default: unknown,
+    options: { readonly back: { readonly label: string; readonly value: unknown } },
+  ) => script.chooseStep(message, [...choices, { name: options.back.label, value: options.back.value }]),
   chooseOrTypeStep: (...args: Parameters<typeof script.chooseOrTypeStep>) => script.chooseOrTypeStep(...args),
   chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
   chooseStepWhileLoading: (...args: Parameters<typeof script.chooseStepWhileLoading>) =>
@@ -2145,7 +2152,7 @@ describe('flujos del modo interactivo', () => {
       script = createScript([
         [/Qué comprobantes querés consultar/, 'Nota de crédito B'],
         [/Qué nota de crédito B querés ver/, '00003-00000014'],
-        [/¿Generamos el PDF/, 'No'],
+        [/¿Qué hacemos con este comprobante/, 'Volver'],
         [/Qué nota de crédito B querés ver/, BACK],
       ]);
 
@@ -2180,7 +2187,7 @@ describe('flujos del modo interactivo', () => {
         [/Qué factura B querés ver/, 'Ingresar el número a mano'],
         [/Punto de venta/, '7'],
         [/^Número/, '14'],
-        [/¿Generamos el PDF/, 'No'],
+        [/¿Qué hacemos con este comprobante/, 'Volver'],
         [/Qué factura B querés ver/, BACK],
       ]);
 

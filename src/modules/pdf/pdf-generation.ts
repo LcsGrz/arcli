@@ -5,7 +5,8 @@ import type { ArcliConfig } from '../config/config.schemas';
 import type { ExportExecutionResult } from '../export/export.types';
 
 import { interruptedPdfError } from './pdf.errors';
-import type { PdfOutcome, PdfVoucherExtras, SavedPdf } from './pdf.types';
+import type { InvoicePdfData, PdfOutcome, PdfVoucherExtras, SavedPdf } from './pdf.types';
+import { mapBillingResultToPdfData, mapExportResultToPdfData } from './pdf-data.mapper';
 import { toPdfFailure } from './pdf-failure';
 import { resolvePdfIssuer } from './pdf-issuer';
 
@@ -13,6 +14,15 @@ import { resolvePdfIssuer } from './pdf-issuer';
 export type PdfVoucher =
   | { readonly extras: PdfVoucherExtras; readonly family: 'billing'; readonly result: BillingExecutionResult }
   | { readonly family: 'export'; readonly result: ExportExecutionResult };
+
+/** Los datos que van en el PDF de un comprobante; el email dice los mismos. */
+export function pdfVoucherData(voucher: PdfVoucher, config: PdfIssuerConfig): InvoicePdfData {
+  const issuer = resolvePdfIssuer(config, voucher.result.voucherKind.letter);
+
+  return voucher.family === 'billing'
+    ? mapBillingResultToPdfData(voucher.result, issuer, voucher.extras)
+    : mapExportResultToPdfData(voucher.result, issuer);
+}
 
 type PdfIssuerConfig = Pick<ArcliConfig, 'cuit' | 'emisor'>;
 

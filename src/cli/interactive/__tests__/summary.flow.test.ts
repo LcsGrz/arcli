@@ -1,10 +1,18 @@
 import { writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { FileMonotributoStore } from '../../../services/files/monotributo-file-store';
 import { visibleWidth } from '../../../ui';
-import { vouchersFile } from '../../commands/__tests__/comprobantes.importar.fixture';
-import { arca, run, seen, usePendingCommands, writeConfig } from '../../commands/__tests__/pendientes.fixture';
-import { arcaSays, DOWN, ENTER, saveAll, seedCategoriesTable } from '../../commands/__tests__/resumen.fixture';
+import { emitted, invoiceC, vouchersFile } from '../../commands/__tests__/comprobantes.importar.fixture';
+import {
+  arca,
+  location,
+  run,
+  seen,
+  usePendingCommands,
+  writeConfig,
+} from '../../commands/__tests__/pendientes.fixture';
+import { arcaSays, DOWN, ENTER, save, saveAll, seedCategoriesTable } from '../../commands/__tests__/resumen.fixture';
 import { runImportVouchersFlow } from '../import-vouchers.flow';
 import { createInteractiveSession } from '../session';
 import { runSummaryQuery } from '../summary.flow';
@@ -95,6 +103,15 @@ describe('completo', () => {
     expect(nextActions()[0]).toContain('[Ver el período anterior]');
   });
 
+  it('guarda la categoría del padrón, como el comando', async () => {
+    await assistant([ALL_HERE, LEAVE]);
+
+    expect(new FileMonotributoStore(location().dataDirectory).readOwnCategory()).toMatchObject({
+      environment: 'produccion',
+      letter: 'D',
+    });
+  });
+
   it('el mismo contenido que el comando', async () => {
     await saveAll();
 
@@ -136,6 +153,18 @@ describe('incompleto', () => {
     expect(nextActions()[0]).toContain('[Importar de ARCA | Ver el período anterior]');
     expect(runImportVouchersFlow).toHaveBeenCalledWith(expect.anything(), 'Volver al resumen');
     expect(questions()).toHaveLength(4);
+  });
+
+  it('faltan varios seguidos que ningún comando trae juntos: ofrece importar', async () => {
+    await saveAll();
+    await save(emitted(invoiceC(44, { fecha: '2026-10-20' })));
+    arcaSays({ 11: 60, 13: 1 });
+
+    const shown = await assistant([ALL_HERE, LEAVE]);
+
+    expect(shown).toContain('arcli comprobantes importar emitidos.csv --produccion');
+    expect(shown).toContain('del 3 al 43');
+    expect(nextActions()[0]).toContain('[Importar de ARCA | Ver el período anterior]');
   });
 
   it('Esc en la pregunta, después de importar, vuelve a Consultas sin el resumen viejo', async () => {

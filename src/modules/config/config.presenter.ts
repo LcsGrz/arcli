@@ -20,6 +20,7 @@ import { DEFAULT_EXCHANGE_RATE } from '../catalog/currency-defaults';
 import { formatMoneyLabel } from '../catalog/labels';
 import { SALE_CONDITION_LABELS, type SaleConditionKey } from '../catalog/sale-condition';
 import { DEFAULT_IVA_RATE } from '../catalog/voucher-values';
+import { DEFAULT_EMAIL_PORT } from '../email/email-provider';
 import { RECENT_VOUCHERS_LIMIT } from '../vouchers/voucher-history';
 
 import {
@@ -33,6 +34,7 @@ import {
 import type { ArcliConfig } from './config.schemas';
 import {
   areBackupsEnabled,
+  CONFIG_DEFAULTS,
   formatEnvironmentLabel,
   isEquivalentCommandShown,
   isPadronLookupEnabled,
@@ -45,7 +47,8 @@ import type { ConfigPublicKey } from './config-key-table';
 import { findDeprecatedConfigKey } from './config-keys';
 import type { PendingConfigProblems } from './config-problems';
 
-interface PublicConfigSnapshot {
+/** El `--json` de `arcli config`. */
+export interface PublicConfigSnapshot {
   readonly alicuota?: ArcliConfig['alicuotaPorDefecto'];
   readonly aliasCbu?: string;
   /** Siempre con el valor resuelto: sin nada guardado, `comandoEquivalente` y `ofrecerGuardarCliente` son true. */
@@ -69,6 +72,8 @@ interface PublicConfigSnapshot {
   readonly cuentas?: readonly PublicBankAccount[];
   /** Solo si la respuesta trae una clave deprecada (`comprobantesPorLista`). */
   readonly deprecado?: readonly string[];
+  /** Solo si hay algo del email. `claveArchivo` es la ruta del archivo; la contraseña no sale nunca. */
+  readonly email?: ArcliConfig['email'];
   readonly emisor: ArcliConfig['emisor'];
   readonly emitir: boolean;
   readonly entorno: 'produccion' | 'testing';
@@ -112,6 +117,12 @@ export interface ConfigPathSnapshot {
   readonly ticketPath: string;
 }
 
+function publicEmail(email: ArcliConfig['email']): ArcliConfig['email'] {
+  return email && Object.values(email).some((value) => value !== undefined)
+    ? { ...email, claveArchivo: email.claveArchivo && maskPath(email.claveArchivo) }
+    : undefined;
+}
+
 function toPublicSnapshot(config: ArcliConfig, paths: ConfigPathSnapshot): PublicConfigSnapshot {
   const dedicated = config.exportacion;
   const rowsPerList = resolveConfiguredRowsPerList(config);
@@ -135,6 +146,7 @@ function toPublicSnapshot(config: ArcliConfig, paths: ConfigPathSnapshot): Publi
     cotizacion: config.cotizacionPorDefecto,
     cuit: config.cuit,
     cuentas: serializeBankAccounts(config),
+    email: publicEmail(config.email),
     emisor: { ...config.emisor, logo: config.emisor.logo ? maskPath(config.emisor.logo) : undefined },
     emitir: config.output.emitirPorDefecto,
     entorno: config.entornoPorDefecto,
@@ -265,6 +277,14 @@ const SAVED_TEXTS: Record<ConfigPublicKey, SavedConfigText> = {
     c.cotizacion === undefined || c.cotizacion === DEFAULT_EXCHANGE_RATE ? undefined : formatExchangeRate(c.cotizacion),
   cuenta: (c, raw) => savedAccountsText(c, raw),
   cuit: (c) => c.cuit && formatCuit(c.cuit),
+  'email.asunto': (c) => c.email?.asunto,
+  'email.claveArchivo': (c) => c.email?.claveArchivo,
+  'email.copia': (c) => optionalYesNo(c.email?.copia),
+  'email.cuerpo': (c) => c.email?.cuerpo,
+  'email.puerto': (c) => c.email?.puerto,
+  'email.remitente': (c) => c.email?.remitente,
+  'email.servidor': (c) => c.email?.servidor,
+  'email.usuario': (c) => c.email?.usuario,
   'emisor.condicionIva': (c) => ivaCondition(c.emisor.condicionIva),
   'emisor.domicilio': (c) => c.emisor.domicilio,
   'emisor.iibb': (c) => c.emisor.iibb,
@@ -315,6 +335,11 @@ const DEFAULT_TEXTS: Partial<Record<ConfigPublicKey, ConfigDefault>> = {
   consultarPadron: marked(() => yesNo(isPadronLookupEnabled({}))),
   copias: marked(() => yesNo(areBackupsEnabled({}))),
   cotizacion: marked(() => 'la oficial de ARCA'),
+  'email.asunto': marked(() => 'el de ARCLI'),
+  'email.copia': marked(() => yesNo(false)),
+  'email.cuerpo': marked(() => 'el de ARCLI'),
+  'email.puerto': marked(() => String(DEFAULT_EMAIL_PORT)),
+  'email.remitente': unmarked('el usuario'),
   'emisor.condicionIva': unmarked('según la letra'),
   entorno: marked(() => formatEnvironmentLabel('testing')),
   filasPorLista: marked(() => String(RECENT_VOUCHERS_LIMIT)),
@@ -362,6 +387,24 @@ export function formatConfigValue(key: ConfigPublicKey, config: ArcliConfig, pat
   return withDefaultMark(text, byDefault);
 }
 
+/** Las que el `--json` no alcanza para mostrar: no dice si están guardadas o son el valor por defecto. */
+type NotSerializedKey = 'consultarPadron' | 'copias' | 'cuenta' | 'pdfCarpeta' | 'ticketPath';
+
+/**
+ * Un dato como lo muestra `formatConfigValue`, desde el `--json` de `arcli config` (`arcli mcp`, que no abre la config).
+ * El `--json` trae ya resuelto lo que tiene un valor por defecto (`pdf`, `asistente`): sale sin "(por defecto)".
+ */
+export function formatSerializedConfigValue(
+  key: Exclude<ConfigPublicKey, NotSerializedKey>,
+  snapshot: PublicConfigSnapshot,
+): string {
+  const { asistente, pdf, pdfCarpeta: pdfFolder, ticketPath } = snapshot;
+  const saved: ArcliConfig = { ...CONFIG_DEFAULTS, asistente, pdf };
+  const { byDefault, text } = configValueText(key, snapshot, saved, { pdfFolder, ticketPath });
+
+  return withDefaultMark(text, byDefault);
+}
+
 /**
  * El valor por defecto de un dato como se muestra ("21%", "automático"), o `undefined` si no tiene uno y sin nada
  * guardado queda sin configurar. Las carpetas salen de `paths`: con una guardada, `paths` trae esa.
@@ -376,6 +419,7 @@ const CONFIG_PATHS: Partial<
 > = {
   'cert.produccion': (c) => c.cert.produccion,
   'cert.testing': (c) => c.cert.testing,
+  'email.claveArchivo': (c) => c.email?.claveArchivo,
   'emisor.logo': (c) => c.emisor.logo,
   'exportacion.cert.produccion': (c) => c.exportacion?.cert.produccion,
   'exportacion.cert.testing': (c) => c.exportacion?.cert.testing,

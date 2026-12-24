@@ -61,8 +61,11 @@ function suggestKey(unknownKey: string, parent: string, keys: JsonInputKeys): st
   const flagHints = { ...COMMON_FLAG_HINTS, ...keys.flagHints };
 
   // `hasOwn`: una clave como `constructor` no puede encontrar lo heredado.
-  if (parent === '' && Object.hasOwn(flagHints, normalized)) {
-    return flagHints[normalized];
+  const hint = parent === '' && Object.hasOwn(flagHints, normalized) ? flagHints[normalized] : undefined;
+
+  // Las de todas las familias valen también para las herramientas de `arcli mcp`, que no tienen todas las claves.
+  if (hint && validKeys.includes(hint.split(/[."]/)[0] ?? '')) {
+    return hint;
   }
 
   const ranked = validKeys
@@ -176,25 +179,31 @@ function describeJsonIssue(issue: z.core.$ZodIssue, keys: JsonInputKeys): JsonFi
   return [{ mensaje: `"${pathLabel}" ${issue.message}.`, ruta: path.map(String) }];
 }
 
-/** El error de un JSON de `--cargar` con la forma mal: todos los problemas en el texto y, cada uno, en `detalles.campos`. */
-function jsonInputError(issues: readonly z.core.$ZodIssue[], keys: JsonInputKeys): InputValidationError {
+/** El error de un JSON con la forma mal: todos los problemas en el texto y, cada uno, en `detalles.campos`. */
+function jsonInputError(issues: readonly z.core.$ZodIssue[], keys: JsonInputKeys, where: string): InputValidationError {
   const campos = issues.flatMap((issue) => describeJsonIssue(issue, keys));
 
-  return new InputValidationError(`En el JSON de \`--cargar\`: ${campos.map(({ mensaje }) => mensaje).join(' ')}`, {
+  return new InputValidationError(`${where}: ${campos.map(({ mensaje }) => mensaje).join(' ')}`, {
     campos,
   });
 }
 
 /**
  * La forma de un comprobante del JSON de `--cargar`. Un tipo incorrecto o una clave desconocida es un error de entrada
- * que nombra la clave; antes se descartaban sin aviso y se usaba la config.
+ * que nombra la clave; antes se descartaban sin aviso y se usaba la config. `where`: de dónde vino, si no es de ahí (los
+ * datos de una herramienta de `arcli mcp`).
  */
-export function parseJsonInput<T>(schema: z.ZodType<T>, value: unknown, keys: JsonInputKeys): T {
+export function parseJsonInput<T>(
+  schema: z.ZodType<T>,
+  value: unknown,
+  keys: JsonInputKeys,
+  where = 'En el JSON de `--cargar`',
+): T {
   const result = schema.safeParse(value, { reportInput: true });
 
   if (result.success) {
     return result.data;
   }
 
-  throw jsonInputError(result.error.issues, keys);
+  throw jsonInputError(result.error.issues, keys, where);
 }

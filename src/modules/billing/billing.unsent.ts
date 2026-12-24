@@ -48,7 +48,7 @@ export function toUnsentBilling(
         voucherKind,
       });
 
-      return [{ index, pending }];
+      return [{ index, pending, ...(input.email ? { withEmail: true } : {}) }];
     } catch {
       return [];
     }

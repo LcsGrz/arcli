@@ -4,6 +4,7 @@ import { formatVoucherText, type VoucherTextOptions } from '../billing/voucher-t
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import { EXPORT_TYPES } from '../catalog/export-values';
 import { formatCurrencyLabel, formatDateLabel, formatMoneyLabel, MISSING_CAE_TEXT } from '../catalog/labels';
+import { emailPreviewRow } from '../email/email-outcome.presenter';
 import { rawResponseOrNotice } from '../emission/emission-result';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
@@ -167,6 +168,7 @@ function formatPayloadRows(result: ExportExecutionResult): Rows {
     ['Número', formatVoucherNumber(payload.Punto_vta, payload.Cbte_nro)],
     ['Fecha del comprobante', formatDateLabel(payload.Fecha_cbte)],
     ...(payload.Fecha_pago ? [['Fecha de pago', formatDateLabel(payload.Fecha_pago)] as const] : []),
+    ...emailPreviewRow(result),
   );
 
   return rows;

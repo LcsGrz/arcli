@@ -27,7 +27,7 @@ type EveryKey = { readonly [K in keyof Required<ExportJsonInput>]: ExportJsonInp
 /**
  * La entrada de una E con las claves de `--cargar`, como `billingJsonInputFrom`: leerla de nuevo da la misma solicitud. Es
  * el único lugar que hace esta conversión. No lleva `cliente` (van los datos que completó), las claves deprecadas
- * (`monto`, `domicilioCliente`), `emitir` ni `previsualizar`.
+ * (`monto`, `domicilioCliente`), `email` ni `asunto` (al reintentarla no se manda), `emitir` ni `previsualizar`.
  *
  * `numero` e `idSolicitud` van solo si se escribieron. Quien la vuelva a usar con otro número los tiene que sacar.
  */
@@ -43,6 +43,7 @@ function exportJsonInputFrom(
   return defined<EveryKey>({
     // La que se manda: sin escribirla, sale del asociado o de la config, que puede cambiar.
     actividad: input.activity ?? resolved.activity,
+    asunto: undefined,
     cliente: undefined,
     codigoMoneda: input.currencyCode,
     comprobanteAsociado:
@@ -60,6 +61,7 @@ function exportJsonInputFrom(
     descripcion: input.description,
     descripcionIncoterm: input.incotermDescription,
     domicilioCliente: undefined,
+    email: undefined,
     emitir: undefined,
     // Escrita pero vacía es la de hoy, con un aviso que ya salió.
     fechaComprobante: input.voucherDate?.trim() || undefined,
@@ -204,7 +206,7 @@ export function unsentAfterExportPreview(options: {
       totalCentavos: optionalCents(amount),
     };
 
-    return { unsent: [{ index: 1, pending }] };
+    return { unsent: [{ index: 1, pending, ...(given.email ? { withEmail: true } : {}) }] };
   } catch {
     return NOTHING_UNSENT;
   }

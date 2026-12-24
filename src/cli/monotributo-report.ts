@@ -1,17 +1,23 @@
+import { findLimitWarning, type LimitWarning } from '../modules/billed-summary/limit-warning';
 import type { ArcliConfig, ArcliEnvironment } from '../modules/config/config.schemas';
 import type { MonotributoReport } from '../modules/monotributo/monotributo.presenter';
 import {
   type LoadedMonotributoTable,
   loadMonotributoTable,
+  rememberOwnCategory,
   resolveOwnCategory,
 } from '../modules/monotributo/monotributo.service';
 import { fetchMonotributoPage } from '../modules/monotributo/monotributo.source';
 import { MemoryMonotributoStore, type MonotributoStore } from '../modules/monotributo/monotributo.store';
+import type { Taxpayer } from '../modules/padron/padron';
 import type { ArcaClient } from '../services/arca/arca-client.factory';
 import { ArcaPadronGateway } from '../services/arca/arca-padron.gateway';
 import { FileMonotributoStore } from '../services/files/monotributo-file-store';
+import { systemClock } from '../services/time/system-clock';
 
+import type { CliArcaRuntime } from './arca-runtime';
 import { dataDirectory } from './data-directory';
+import { openLocalVoucherRecords } from './local-records';
 import { withSpinner } from './spinner';
 import { CLI_VERSION } from './version';
 
@@ -37,6 +43,37 @@ function openStore(): MonotributoStore {
   } catch {
     return new MemoryMonotributoStore();
   }
+}
+
+/**
+ * El aviso del tope para las vistas previas, con lo guardado. Con la base tomada por otro ARCLI no se espera: queda sin
+ * aviso.
+ */
+export function limitWarningFor(runtime: Pick<CliArcaRuntime, 'config' | 'cuit' | 'environment'>): LimitWarning {
+  return (vouchers) =>
+    findLimitWarning({
+      config: runtime.config,
+      cuit: runtime.cuit,
+      environment: runtime.environment,
+      now: systemClock.now(),
+      openCategories: openStore,
+      records: openLocalVoucherRecords(runtime, { responsive: true, singleAttempt: true }),
+      vouchers,
+    });
+}
+
+/** La categoria que `arcli resumen` leyo del padron queda guardada, como la de `arcli monotributo`. */
+export function saveCategoryOf(
+  { cuit, environment }: Pick<CliArcaRuntime, 'cuit' | 'environment'>,
+  taxpayer: Taxpayer | null,
+): void {
+  rememberOwnCategory({
+    cuit: String(cuit),
+    environment,
+    letter: taxpayer?.monotributoCategoryLetter ?? null,
+    now: systemClock.now(),
+    store: openStore(),
+  });
 }
 
 /** Solo la tabla, sin spinner propio: la usa `arcli resumen`, que ya muestra uno. */

@@ -17,6 +17,7 @@ También en el [sitio de documentación](https://arcli.com.ar/), con buscador.
 - [Asistente](formas-de-uso/asistente.md): `arcli` sin nada más, paso a paso ([guía completa del modo interactivo](modo-interactivo.md)).
 - [Comandos](formas-de-uso/comandos.md): todo en una línea, para facturar seguido o automatizar.
 - [Con IA](formas-de-uso/con-ia.md): se lo pedís a tu asistente de IA ([guía completa](automatizar-con-ia.md)).
+- [Conectar ARCLI con Claude](conectar-con-ia.md): para preguntarle cuánto facturaste, sin usar la terminal.
 
 ## Comprobantes
 
@@ -35,6 +36,7 @@ También en el [sitio de documentación](https://arcli.com.ar/), con buscador.
 - [Libro IVA Digital](consultas.md#libro-iva-digital): los archivos de ventas del mes.
 - [Comprobantes pendientes](cli-reference.md#comprobantes-pendientes): los que quedaron sin confirmar o sin enviar.
 - [Clientes](clientes.md): la agenda de clientes de esta computadora, con `arcli clientes`.
+- [Email](email.md): mandar los comprobantes por email y configurar desde qué casilla.
 - [PDF de comprobantes](pdf-en-corto.md): cómo se activa, dónde queda y cómo generar el de uno ya emitido ([guía completa](pdf.md): leyendas, datos opcionales y la E).
 - [Lotes, JSON y automatización](lotes-y-json.md)
 - [Usar ARCLI desde tu backend](usar-desde-backend.md): correrlo como proceso desde Python, PHP o Node, sin emitir dos veces.

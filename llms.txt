@@ -57,8 +57,12 @@ necesitan el certificado configurado.
 | Si ARCA anda y el punto de venta sirve | `arcli estado` |
 | Categorías del monotributo | `arcli monotributo` |
 | Cuánto queda del tope del monotributo (experimental) | `arcli resumen` |
+| Mandar por email uno ya emitido, con su PDF | `arcli email enviar <atajo> <numero> --email <emails>` |
+| Dejarle a la persona el borrador en su programa de correo, sin mandarlo | `arcli email enviar <atajo> <numero> --email <emails> --borrador` |
+| Ver si el email está configurado, y mandar uno de prueba | `arcli email`, `arcli email probar` |
+| Conectar ARCLI con un programa de IA, para consultar, previsualizar y, con confirmación, emitir y guardar | `arcli mcp` |
 
-ARCLI no manda emails ni tiene un comando para repetir una factura: se busca la anterior y se emite otra.
+ARCLI no tiene un comando para repetir una factura: se busca la anterior y se emite otra.
 
 ## Recetas
 
@@ -171,7 +175,8 @@ arcli comprobantes --periodo 10/2026 --produccion --exportar octubre.csv --json 
 
 Solo ve lo guardado en esta computadora. Preguntá si también facturó en la web de ARCA o con otro programa: si es así,
 primero va la importación. Si `completo` es `false`, corré cada `comando` de `faltantes` (sumale el entorno y `--json`) y
-repetí. `completo: true` habla solo de los puntos de venta guardados, no de uno que se usó siempre por fuera: no des el total
+repetí. Si uno es `arcli comprobantes importar emitidos.csv`, el archivo lo baja la persona: tiene que ir de `desde` a `hasta`
+(ver abajo). `completo: true` habla solo de los puntos de venta guardados, no de uno que se usó siempre por fuera: no des el total
 por definitivo sin esa pregunta.
 
 ### Un CSV de Mis Comprobantes (emitidos o recibidos)
@@ -232,9 +237,10 @@ Nunca emite ni pisa un PDF anterior. Usa lo guardado al emitir; si `avisos` dice
 No se escribió nada. Si la persona también facturó en la web de ARCA, primero importá el CSV. Después corré cada `comando`
 que traigan las listas de `detalles` (sumale el entorno y `--json`) y repetí `arcli libro-iva`:
 
-- `huecos`: faltan números en el medio del mes.
+- `huecos`: faltan números en el medio del mes. Si `comando` es `arcli comprobantes importar emitidos.csv`, pedile a la
+  persona un archivo de Mis Comprobantes que vaya de `desde` a `hasta`.
 - `bordes`: puede faltar alguno antes del primero, después del último, o todo un tipo y punto de venta. Si está
-  `ultimosDespuesDel`, corré `arcli ultimos` después de esa fecha.
+  `ultimosDespuesDel`, corré `arcli ultimos` después de esa fecha. Si `error` manda a importar, hacé eso.
 - `sinDetalle`: están guardados sin todos los datos. Si ARCA no los da, son importados de la web cuyos importes
   no cierran, y ARCLI no los puede incluir (los que cierran entran solos).
 - `noRepresentables`: a uno le falta un dato o no entra en el formato; `motivo` dice cuál.
@@ -300,8 +306,8 @@ además ese número es de otro, sin ninguno de los dos. `pendientes reintentar` 
 
 | `codigo` | Comando | Qué es |
 |---|---|---|
-| `VOUCHER_NOT_FOUND` | `consultar`, `pdf generar` | ARCA no lo tiene, o está guardado sin el detalle y ARCA no lo da (`error` lo dice). |
-| `ARCA_VOUCHER_QUERY_ERROR`, `ARCA_EXPORT_ERROR` | `consultar`, `ultimos`, `pdf generar`, asociado de una nota E | ARCA contestó con un error: **no se sabe** si existe. Repetir la consulta. |
+| `VOUCHER_NOT_FOUND` | `consultar`, `pdf generar`, `email enviar` | ARCA no lo tiene, o está guardado sin el detalle y ARCA no lo da (`error` lo dice). |
+| `ARCA_VOUCHER_QUERY_ERROR`, `ARCA_EXPORT_ERROR` | `consultar`, `ultimos`, `pdf generar`, `email enviar`, asociado de una nota E | ARCA contestó con un error: **no se sabe** si existe. Repetir la consulta. |
 | `ARCA_UNAVAILABLE` | `estado` | Cualquier falla, también de login. |
 | `ARCA_PARAMETERS_ERROR`, `ARCA_QUOTATION_ERROR` | `parametros` | No se pudo traer la tabla o la cotización. |
 | `TAXPAYER_NOT_FOUND`, `PADRON_SERVICE_NOT_AUTHORIZED` | `padron` | El CUIT no existe, o falta autorizar el servicio. |
@@ -312,8 +318,9 @@ además ese número es de otro, sin ninguno de los dos. `pendientes reintentar` 
 | `VAT_BOOK_INCOMPLETE`, `VAT_BOOK_NOT_APPLICABLE` | `libro-iva` | Falta algo (receta), o no corresponde a ese contribuyente. |
 | `CLIENT_NOT_FOUND`, `CLIENT_ALREADY_EXISTS`, `CLIENT_CHANGED` | `clientes`, `comprobantes --cliente` | No está, ya está guardado, u otro ARCLI lo cambió: releerlo y repetir. |
 | `LOCAL_DATA_ERROR` | los que leen lo guardado | `detalles.motivo`: `danada`, `base-tomada`, `solo-lectura`, `disco-lleno`, `no-existe`… |
-| `PDF_ISSUER_INCOMPLETE`, `PDF_GENERATION_ERROR` | `pdf generar` | Faltan datos del emisor en la config, o no se pudo hacer. Al emitir van en `pdf.error` y el comprobante está emitido. |
+| `PDF_ISSUER_INCOMPLETE`, `PDF_GENERATION_ERROR` | `pdf generar`, `email enviar` | Faltan datos del emisor en la config, o no se pudo hacer. Al emitir van en `pdf.error` y el comprobante está emitido. |
 | `CERTIFICATE_REQUEST_PENDING`, `CERTIFICATE_INVALID`, `CERTIFICATE_CUIT_MISMATCH`, `CERTIFICATE_KEY_MISMATCH`, `CERTIFICATE_ENVIRONMENT_UNKNOWN` | `certificado` | Ver ese comando. |
+| `EMAIL_NOT_CONFIGURED`, `EMAIL_AUTH_ERROR`, `EMAIL_CONNECTION_ERROR`, `EMAIL_SEND_ERROR`, `EMAIL_UNCERTAIN` | `email probar`, `email enviar`; al emitir, en `email.error` | Falta configurarlo (`detalles.faltan`), no aceptó la contraseña, no se pudo conectar, o no aceptó el email: `sugerencia` dice qué hacer. Con `EMAIL_UNCERTAIN` puede haber salido: no lo repitas sin preguntar si llegó. |
 | `DESKTOP_SHORTCUT_ERROR` | `acceso-directo` | Windows no pudo crear el ícono. |
 
 - Los errores de uso (opción desconocida, valor faltante, comando inexistente) son `INPUT_VALIDATION_ERROR`, como
@@ -474,7 +481,7 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
 - `--revisar`: corre las validaciones y nunca emite, aunque el JSON diga `"emitir": true`. Devuelve un objeto:
   `{ resumen: { validos, conAvisos, conErrores }, comprobantes: [{ indice, estado, avisos, errores }] }`, con `estado`
   `valido`, `con-avisos` o `con-errores`. Exit `1` si alguno tiene errores. No va con `--emitir`, `--previsualizar`,
-  `--exportar-pdf` ni `--guardar-cliente`.
+  `--exportar-pdf`, `--email` ni `--guardar-cliente`.
 - `--cargar <archivo.json>`: uno (objeto) o varios (array). Los flags pisan lo del archivo.
 - `--bruto`: suma `respuesta`, la de ARCA sin procesar. Solo al facturar.
 
@@ -488,6 +495,18 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
   `--emitir` se emite igual, `avisos` lo dice desde la vista previa y `pdf.error` es `PDF_ISSUER_INCOMPLETE`.
 - Si el PDF falla, el comprobante está emitido: **no lo repitas**, usá `arcli pdf generar`.
 - Los caracteres que no puede dibujar (chino, japonés, árabe, emojis) salen como un recuadro, con un aviso.
+
+### Email
+
+- `--email <emails>` (varios, con coma) manda el comprobante emitido con su PDF; `--asunto <texto>` cambia el asunto. En
+  `--cargar`, `"email"` (texto o lista) y `"asunto"`, también por comprobante en un lote. Preguntale antes a la persona a
+  quién: el email sale de verdad, también en testing.
+- El PDF va siempre: con `--sin-pdf` es un error. Solo sale con CAE; en la vista previa, no.
+- Sin configurar se emite igual: `avisos` lo dice desde la vista previa y `email.error` es `EMAIL_NOT_CONFIGURED`.
+  En una terminal, si va a preguntar **¿Emitimos?**, antes ofrece configurarlo (una vez por lote); con `--emitir`,
+  `--json` o sin terminal no pregunta.
+- Un pendiente que se reintenta no se manda.
+- Si el email falla, `sugerencia` trae el `arcli email enviar` para mandarlo. No emitas de nuevo.
 
 ## Factura de exportación E (`fe`, `nce`, `nde`)
 
@@ -527,7 +546,7 @@ Opcional:
 - `--punto-venta` (`--pv`), `--numero <n>` y `--id-solicitud <n>` (por defecto, los siguientes de ARCA), `--cuit-pais <n>`.
 - En bienes: `--incoterm <codigo>` (obligatorio), `--incoterms-desc <texto>` (hasta 20 caracteres), y `--permiso <id>` (repetible) con
   `--permiso-existente`. Cada permiso se consulta en ARCA: si no es válido, no se emite.
-- `--exportar-pdf`, `--sin-pdf`, `--emitir`, `--previsualizar`, `--revisar`, `--dejar-pendiente`, `--cargar`, `--guardar-cliente`,
+- `--exportar-pdf`, `--sin-pdf`, `--email`, `--asunto`, `--emitir`, `--previsualizar`, `--revisar`, `--dejar-pendiente`, `--cargar`, `--guardar-cliente`,
   `--json` y `--bruto`, como en A, B y C.
 
 Largos máximos: `--receptor-nombre` 200, `--receptor-domicilio` 300, `--observaciones` 1000, `--obs-comerciales` 4000,
@@ -576,6 +595,8 @@ Un objeto, o un array del mismo tipo (el del comando). `indice` empieza en 1.
   "vencimientoPago": "+10",
   "previsualizar": true,
   "pdf": true,
+  "email": "cliente@example.com",
+  "asunto": "{tipo} {numero}",
   "descripcion": "Servicios del mes",
   "condicionVenta": "contado",
   "receptorNombre": "Cliente SA",
@@ -632,6 +653,8 @@ Un objeto, o un array del mismo tipo (el del comando). `indice` empieza en 1.
   comprobante está emitido igual**.
 - `clienteGuardado` (opcional): `{ id, alias, nuevo }`, si se facturó a un cliente guardado o se guardó. `nuevo` solo con
   `--guardar-cliente`.
+- `email` está solo si se pidió: `{ "para": [], "enviado": true, "error"? }`. `enviado: null` es que no se sabe (`EMAIL_UNCERTAIN`). Con error el
+  comprobante **ya está emitido** y el exit code no cambia: no lo emitas de nuevo. Con `null`, no lo mandes otra vez sin preguntar si llegó.
 - `pdf` está solo si se intentó. Si falló es `{ "error": { "codigo", "mensaje", "sugerencia" } }` y el exit code no cambia.
 - En la E se suma `exportacion` (`cliente`, `domicilioCliente`, `destino`, `items`, `tipoExpo`, `incoterm`, `permisos`,
   `verificacionPermisos`, `comprobanteAsociado`) y `numero` está también en la vista previa.
@@ -640,7 +663,7 @@ Un objeto, o un array del mismo tipo (el del comando). `indice` empieza en 1.
 ## Los demás comandos
 
 Los que miran comprobantes o van a ARCA aceptan `--testing` o `--produccion`, y todos los que devuelven datos, `--json`.
-`consultar`, `ultimos` y `pdf generar` usan, sin `--pv`, el punto de venta de la config; `comprobantes`, todos.
+`consultar`, `ultimos`, `pdf generar` y `email enviar` usan, sin `--pv`, el punto de venta de la config; `comprobantes`, todos.
 
 ### `arcli consultar <atajo> <numero> [--pv N] [--arca]`
 
@@ -816,8 +839,9 @@ tabla guardada o la incluida: lo dicen `fuente` y `avisos`. `tuCategoria` es la 
 ### `arcli resumen [--anterior] [--todo-importado]`
 
 Experimental. Lo facturado en los 12 meses que ARCA mira en la recategorización y, solo si se comprobó que no falta ningún
-comprobante, el tope de la categoría y lo que queda. Lee la base local y consulta ARCA; no escribe ni emite. `--anterior`, los
-12 meses que ya cerraron: los que cuentan en enero, febrero, julio y agosto. También está en el asistente (Consultas).
+comprobante, el tope de la categoría y lo que queda. Lee la base local y consulta ARCA; no emite, y guarda la categoría
+del padrón para el aviso de la vista previa. `--anterior`, los 12 meses que ya cerraron: los que cuentan en enero, febrero,
+julio y agosto. También está en el asistente (Consultas).
 
 - Con `completo: false`, `total` es parcial y `tope`, `porcentaje` y `resto` son `null`: no los calcules por tu cuenta. Corré
   los `comando` de `faltantes` y volvé a pedirlo.
@@ -826,9 +850,31 @@ comprobante, el tope de la categoría y lo que queda. Lee la base local y consul
   cuenta: preguntale a la persona. Sin él, con `--json` nunca está completo.
 - Pasale siempre los `avisos`: el número hay que compararlo con el del Portal Monotributo antes de decidir.
 - Exit `0` aunque no esté completo. En testing nunca lo está.
+- Al emitir o previsualizar en producción, si lo guardado más el comprobante (o el lote) pasa el tope, sale un texto en `avisos`,
+  en el primero del lote. No frena ni cambia el exit code, y puede faltar algo: pasáselo a la persona.
 
 `{anterior, avisos, cantidad, categoria, completo, cuit, entorno, faltantes: [{comando, desde, detalle, hasta, motivo: "numeracion"|"consulta-fallida"|"sin-confirmar"|"sin-cotizacion"|"sin-total"|"testing", puntoVenta, tipoArca}], periodo: {cierre, desde, hasta}, porcentaje, posteriores: {cantidad, total}, resto, sinTope: "incompleto"|"no-monotributista"|"categoria-desconocida"|null, tope, topeOrigen: "categoria"|"config"|null, total}`
 (`resto` negativo: se pasó)
+
+### `arcli mcp`
+
+Servidor MCP por `stdio`, para programas de IA de la misma computadora (`claude mcp add --scope user arcli -- arcli mcp`). No lo
+corras a mano: queda esperando. Si tenés terminal, los comandos con `--json` dan más.
+
+De consulta, todas con `entorno` obligatorio: `resumen`, `comprobantes`, `consultar_comprobante`, `consultar_cuit`,
+`categorias_monotributo`, `estado_arca` y `previsualizar_comprobante` (A, B y C, sin FCE; `comprobante` lleva las claves de
+`--cargar`). Contestan con el JSON del comando, solo con los campos permitidos: sin rutas, cuentas bancarias ni, en
+`comprobantes`, de quién es cada uno (salvo `conDatosDeClientes: true`). Un error trae `codigo`, `error` y `sugerencia`.
+
+Emite `emitir_comprobante` (`entorno`, `tipo` y `comprobante`, como `previsualizar_comprobante`), de a uno y solo si la persona confirma la
+vista previa en un cuadro del programa de IA. Contesta `emitido`: `"si"` (con `cae` y `numero`), `"no"` (con `motivo` y `comando` si no se
+confirmó) o `"no-se-sabe"`: puede estar emitido, no lo pidas de nuevo y pasale `comando` a la persona.
+
+Guardan, y antes la persona ve qué cambia y lo confirma en un cuadro del programa de IA: `importar_comprobantes` (`archivo`, la ruta
+completa del CSV), `agregar_cliente`, `editar_cliente` y `cambiar_configuracion` (`clave`, `valor`; solo las claves de una lista: ni
+credenciales, ni `cuenta`, ni `cuit`, `entorno` o `emitir`). Sin su sí no se guarda nada y contestan
+`{guardado: false, motivo: "rechazado"|"cancelado"|"sin-cuadro"|"fallo"|"cambio", mensaje, comando}`
+(con `cambio`, sin `comando`: se pide de nuevo). Pasale `comando` a la persona, no lo corras vos.
 
 ### `arcli clientes`
 
@@ -866,6 +912,26 @@ Lo guardado en esta computadora y sus copias. No va a ARCA.
 - `arcli datos copias [--clientes|--recibidos]`: `{cuit, base, entorno, copias: [{nombre, ruta, fecha, tipo, bytes}]}`.
 - `arcli datos restaurar <copia|ultima> [--clientes|--recibidos] [--reemplazar]`: vuelve a una copia por su nombre; la actual queda
   apartada. `{base, entorno, restauradaDesde, apartada, guardadosDespues}`. Solo si la persona lo pide.
+
+### `arcli email`
+
+Desde qué casilla manda ARCLI, y mandar un comprobante ya emitido.
+
+- `arcli email` (o `email estado`), sin conectarse:
+  `{estado: "listo"|"incompleto"|"sin-configurar", faltan: [clave], avisos, servidor, puerto, seguridad: "starttls"|"tls", usuario, remitente, claveArchivo: {ruta, existe, permisos}|null}`.
+- `arcli email probar [--email <direccion>]`: manda un email de verdad, al remitente o a esa dirección. Preguntale antes a la
+  persona. `{enviado: true, para, remitente, servidor, puerto}`.
+- `--borrador` en `email enviar` no manda nada: abre un borrador en el programa de correo de la persona, que lo envía ella (con
+  el PDF adjunto solo en una Mac con Mail). Necesita una terminal: con `--json` o sin ella es `INPUT_VALIDATION_ERROR`, así
+  que desde un agente lo corre la persona. En una terminal y sin email configurado, `email enviar` hace eso solo.
+- `arcli email enviar <atajo> <numero> --email <emails> [--asunto <t>]`, con las demás opciones de `pdf generar`: manda uno ya
+  emitido con su PDF, de cualquier tipo. Nunca emite. El email sale de verdad, también en testing: preguntale antes a la persona a
+  quién. Con `--json` o sin terminal sale aunque al PDF le falten datos (`avisos`): corré antes `pdf generar` y
+  pasá los que pida. Si el email falla, esos avisos van en `sugerencia`.
+  Los campos de `pdf generar` más `email: {para, enviado: true, error?}`; con `error`, a alguna dirección no salió. Si no salió,
+  exit `1` y el error en stderr, con dónde quedó el PDF. `EMAIL_UNCERTAIN`: puede haber salido, no lo repitas sin preguntar.
+- `arcli email configurar` hace preguntas y pide la contraseña: lo corre la persona en su terminal. **Nunca le pidas la
+  contraseña por el chat**, ni la escribas en un comando.
 
 ### `arcli certificado`
 
@@ -931,6 +997,8 @@ arcli config eliminar cuenta [nombre|CBU]
 | `emisor.razonSocial`, `emisor.domicilio`, `emisor.inicioActividades`, `emisor.iibb`, `emisor.condicionIva`, `emisor.logo` | Datos del emisor en el PDF (el logo, PNG o JPG) |
 | `filasPorLista` | Filas de `ultimos` y de las listas (1 a 50, por defecto 15) |
 | `monotributo.tope` | Tope anual propio, en pesos |
+| `email.servidor`, `email.puerto`, `email.usuario`, `email.claveArchivo`, `email.remitente` | La casilla para mandar emails; `claveArchivo` es la ruta de un archivo con la contraseña |
+| `email.asunto`, `email.cuerpo`, `email.copia` | El texto de los comprobantes que se mandan, con variables como `{total}`; `copia` le manda una oculta (BCC) al remitente |
 | `copias` | Copia diaria de lo guardado (`true` por defecto) |
 | `ticketPath` | Carpeta del ticket de acceso a ARCA |
 | `asistente.comandoEquivalente`, `asistente.ofrecerGuardarCliente` | Solo del asistente |

@@ -1,9 +1,11 @@
 import { addDaysToArcaDate, formatDateAsArcaDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
 import { LONGEST_BILLING_DAYS_BEFORE } from '../billing/billing.rules';
 import { isExportVoucherType } from '../catalog/voucher-types';
+import type { ArcliEnvironment } from '../config/config.schemas';
 import { EXPORT_DATE_WINDOW_DAYS } from '../export/export.dates';
 
 import { fetchRangeCommand, voucherShortcut } from './voucher-fetch-command';
+import { MAX_RECENT_VOUCHERS } from './voucher-history';
 import type {
   LastNumber,
   PeriodBoundary,
@@ -487,6 +489,47 @@ export function gapCommand(facts: SeriesFacts, desde: number, hasta: number): st
     pointOfSale: facts.puntoVenta,
     shortcut: voucherShortcut(facts.tipo),
   });
+}
+
+/** El archivo que se baja de Mis Comprobantes, con el nombre de los ejemplos de la ayuda. */
+export const IMPORT_COMMAND = 'arcli comprobantes importar emitidos.csv';
+
+/** Cómo se traen los números que faltan: el comando y, si hace falta, algo que hay que saber antes de correrlo. */
+export interface MissingFix {
+  readonly comando: string;
+  readonly detalle?: string;
+}
+
+/** Varios seguidos, con el archivo de Mis Comprobantes. */
+export function importFix(desde: number, hasta: number): MissingFix & { readonly detalle: string } {
+  return {
+    comando: IMPORT_COMMAND,
+    detalle: `Bajá de Mis Comprobantes un archivo que incluya del ${desde} al ${hasta}`,
+  };
+}
+
+/**
+ * Si faltan varios seguidos y su comando los trae de a uno (`<número>`): justo los que lista `ultimos`, con él, y si no,
+ * con el archivo. En testing no hay archivo, y de la E no trae las que están en moneda extranjera
+ * (`readIssuedVouchers`): ahí, y si el comando ya los trae juntos, nada. `last`: el último que dijo ARCA.
+ */
+export function longRangeFix(
+  { comando, desde, hasta, ...series }: VoucherSeries & Pick<SeriesEdge, 'comando' | 'desde' | 'hasta'>,
+  environment: ArcliEnvironment,
+  last?: number,
+): MissingFix | undefined {
+  if (
+    environment === 'testing' ||
+    isExportVoucherType(series.tipo) ||
+    hasta === null ||
+    !comando.includes('<número>')
+  ) {
+    return undefined;
+  }
+
+  return hasta === last && hasta - desde + 1 <= MAX_RECENT_VOUCHERS
+    ? { comando: `${recentCommand(series)} --cantidad ${MAX_RECENT_VOUCHERS}` }
+    : importFix(desde, hasta);
 }
 
 export function consultCommand(tipo: number, numero: number, puntoVenta: number): string {

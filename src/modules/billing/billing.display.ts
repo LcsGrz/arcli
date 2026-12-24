@@ -15,6 +15,7 @@ import {
   MISSING_CAE_TEXT,
 } from '../catalog/labels';
 import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
+import { emailPreviewRow } from '../email/email-outcome.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
 import { resolveIvaRateLabel } from './billing.amounts';
@@ -46,8 +47,11 @@ function formatIvaRows(iva: readonly VoucherRequestIva[], currency: string): Row
   );
 }
 
+/** Lo que muestra la tabla de un comprobante: la solicitud y lo que ARCA no recibe. */
+type ShownVoucher = Pick<BillingExecutionResult, 'bankAccount' | 'payload' | 'receiver'>;
+
 /** El receptor: consumidor final sin identificar es una sola fila; su IVA solo si es otro. */
-function formatReceiverRows(result: BillingExecutionResult): Row[] {
+function formatReceiverRows(result: ShownVoucher): Row[] {
   const payload = result.payload;
   const ivaRow = [
     'IVA receptor',
@@ -99,7 +103,8 @@ function formatAssociatedPeriod(period: {
   return to ? `hasta ${to}` : undefined;
 }
 
-function formatFriendlyPayloadRows(result: BillingExecutionResult): Row[] {
+/** Las filas de la vista previa de A, B, C y FCE: las muestran la terminal y el cuadro de `arcli mcp`. */
+export function billingPayloadRows(result: ShownVoucher): Row[] {
   const payload = result.payload;
   const rows: Row[] = [
     ['Concepto', formatConceptLabel(payload.Concepto)],
@@ -164,7 +169,7 @@ function formatFriendlyPayloadRows(result: BillingExecutionResult): Row[] {
 }
 
 export function formatPayloadTable(result: BillingExecutionResult): string {
-  const rows = formatFriendlyPayloadRows(result);
+  const rows = [...billingPayloadRows(result), ...emailPreviewRow(result)];
 
   return renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('ticket', rows), panel: 'ticket' }).join(
     '\n',

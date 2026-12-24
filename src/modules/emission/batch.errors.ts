@@ -102,12 +102,14 @@ function describeNextSteps(batch: {
 
 /** Que hacer con el que quedo sin confirmar: su id en la cola o, si no se guardo, verificar su numero. */
 function describeUncertain(
-  { details: { entorno, pendiente }, finding, verifyComparison }: EmissionUncertainError,
+  { details: { entorno, pendiente }, finding, retryNote, verifyComparison }: EmissionUncertainError,
   index: number,
 ): string {
   return pendiente === undefined
     ? [`Verificá el #${index} antes de reintentarlo.`, verifyComparison].filter(Boolean).join(' ')
-    : suggestQueued({ environment: entorno, finding, pendingId: pendiente }, `El #${index}`);
+    : [suggestQueued({ environment: entorno, finding, pendingId: pendiente }, `El #${index}`), retryNote]
+        .filter(Boolean)
+        .join(' ');
 }
 
 /** `sinConfirmar`, `numero` y `pendiente` son del primero, como en un lote cortado. */

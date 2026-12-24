@@ -61,6 +61,7 @@ export async function prepareVatBook({
   const commandEnvironment = runtime.environment === runtime.config.entornoPorDefecto ? undefined : runtime.environment;
   const result = await buildVatBook({
     ...(commandEnvironment === undefined ? {} : { commandEnvironment }),
+    environment: runtime.environment,
     findClient: (document) => clients.store.findByDocument(document),
     issuerIvaCondition: runtime.config.emisor.condicionIva,
     period,

@@ -137,6 +137,24 @@ describe('buildEquivalentCommand', () => {
     expect(reparsed).toEqual(original);
   });
 
+  it('lleva los destinatarios y el asunto del email, y el parser los lee igual', () => {
+    const original = input({
+      email: ['compras@ficticia.test', 'pagos@ficticia.test'],
+      emailSubject: 'Factura de diciembre',
+      emit: true,
+      pdf: true,
+    });
+    const command = buildEquivalentCommand(original, { environment: 'testing', platform: 'linux' });
+
+    expect(command).toContain("--email 'compras@ficticia.test,pagos@ficticia.test'");
+    expect(command).toContain("--asunto 'Factura de diciembre'");
+    expect(parseCommand(command, 'fc')).toMatchObject({
+      email: original.email,
+      emailSubject: original.emailSubject,
+      pdf: true,
+    });
+  });
+
   it('incluye fecha, CUIL, otra moneda y las fechas y montos opcionales de una nota, y el parser los lee igual', () => {
     const original = input({
       associatedPeriod: { desde: '1/10', hasta: '31/10' },

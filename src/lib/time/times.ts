@@ -131,6 +131,17 @@ export const CHANGELOG_FETCH_TIMEOUT_MS = 3 * SECOND;
 /** Cuál es la última versión publicada. */
 export const VERSION_FETCH_TIMEOUT_MS = 1500;
 
+// Email.
+
+/** Lo máximo para conectar con el servidor de email: la red, el saludo y el cifrado. */
+export const EMAIL_CONNECT_TIMEOUT_MS = 15 * SECOND;
+
+/**
+ * Lo máximo que el servidor de email puede quedar callado con la conexión hecha. Con un adjunto, revisarlo le lleva más
+ * que contestar un comando: RFC 5321 (4.5.3.2.6) pide esperar hasta 10 minutos después de entregarlo.
+ */
+export const EMAIL_SOCKET_TIMEOUT_MS = 2 * MINUTE;
+
 // Avisos.
 
 /** Cada cuánto se vuelve a preguntar si hay una versión nueva. */

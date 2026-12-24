@@ -31,8 +31,8 @@ function documentTypeName(code: number): string {
   return (code === CONSUMER_DOCUMENT_TYPE_CODE ? undefined : documentTypeLabel(code)) ?? String(code);
 }
 
-// Un solo guion para el dato que falta.
-const EMPTY_TEXT = '-';
+/** Un solo guion para el dato que falta. */
+export const EMPTY_PDF_TEXT = '-';
 
 function capitalizeWords(value: string): string {
   return value.replace(/(^|\s)(\p{L})/gu, (_, space: string, letter: string) => `${space}${letter.toUpperCase()}`);
@@ -204,12 +204,12 @@ export function mapBillingResultToPdfData(
       // 0 no es una condicion: uno de antes de que ARCA la pidiera, que no la informo.
       condicionIva: payload.CondicionIVAReceptorId
         ? capitalizeWords(formatIvaConditionLabel(payload.CondicionIVAReceptorId))
-        : EMPTY_TEXT,
+        : EMPTY_PDF_TEXT,
       // Consumidor final sin documento: el QR igual sale con tipo 99 y numero 0 (`Number(nro) || 0`).
-      documentoNro: isUnidentified ? EMPTY_TEXT : String(payload.DocNro),
+      documentoNro: isUnidentified ? EMPTY_PDF_TEXT : String(payload.DocNro),
       documentoTipo: isUnidentified ? 'Documento' : documentTypeName(payload.DocTipo),
-      domicilio: extras.receptorDomicilio?.trim() || EMPTY_TEXT,
-      razonSocial: extras.receptorNombre?.trim() || (isConsumer ? 'Consumidor Final' : EMPTY_TEXT),
+      domicilio: extras.receptorDomicilio?.trim() || EMPTY_PDF_TEXT,
+      razonSocial: extras.receptorNombre?.trim() || (isConsumer ? 'Consumidor Final' : EMPTY_PDF_TEXT),
     },
   };
 }

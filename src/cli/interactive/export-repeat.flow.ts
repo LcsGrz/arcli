@@ -292,7 +292,10 @@ export async function runExportRepeatFlow(
     (answered, context) => {
       const input = buildExportRepeatInput(answered, { configuredActivity: configured });
 
-      return emitExportVoucher(session, gateway, input, context, { activity: input.activity });
+      return emitExportVoucher(session, gateway, input, context, {
+        activity: input.activity,
+        repeated: answered.original,
+      });
     },
     { fixed: 'repetido' },
   );

@@ -51,6 +51,16 @@
 │    Navegador para PDFs (deprecado)          no se usa                                    │
 │    Condición de venta (PDF de A, B y C)     sin configurar                               │
 │                                                                                          │
+│  Email                                                                                   │
+│    Servidor                                 sin configurar                               │
+│    Puerto                                   587 (por defecto)                            │
+│    Usuario                                  sin configurar                               │
+│    Archivo de la contraseña                 sin configurar                               │
+│    Remitente                                el usuario                                   │
+│    Asunto                                   el de ARCLI (por defecto)                    │
+│    Cuerpo                                   el de ARCLI (por defecto)                    │
+│    Copia oculta al remitente                no (por defecto)                             │
+│                                                                                          │
 │  Salida y listados                                                                       │
 │    Filas por lista                          15 (por defecto)                             │
 │    Emitir sin `--emitir`                    no                                           │
@@ -119,6 +129,16 @@
 │    ␛[2mCarpeta de PDFs                        ␛[22m  ␛]8;;file://<home>/arcli/comprobantes␛\.../arcli/comprobantes␛]8;;␛\ (por defecto)         │
 │    ␛[2mNavegador para PDFs (deprecado)        ␛[22m  no se usa                                    │
 │    ␛[2mCondición de venta (PDF de A, B y C)   ␛[22m  ␛[2msin configurar␛[22m                               │
+│                                                                                          │
+│  ␛[36mEmail␛[39m                                                                                   │
+│    ␛[2mServidor                               ␛[22m  ␛[2msin configurar␛[22m                               │
+│    ␛[2mPuerto                                 ␛[22m  587 (por defecto)                            │
+│    ␛[2mUsuario                                ␛[22m  ␛[2msin configurar␛[22m                               │
+│    ␛[2mArchivo de la contraseña               ␛[22m  ␛[2msin configurar␛[22m                               │
+│    ␛[2mRemitente                              ␛[22m  el usuario                                   │
+│    ␛[2mAsunto                                 ␛[22m  el de ARCLI (por defecto)                    │
+│    ␛[2mCuerpo                                 ␛[22m  el de ARCLI (por defecto)                    │
+│    ␛[2mCopia oculta al remitente              ␛[22m  no (por defecto)                             │
 │                                                                                          │
 │  ␛[36mSalida y listados␛[39m                                                                       │
 │    ␛[2mFilas por lista                        ␛[22m  15 (por defecto)                             │
@@ -189,6 +209,17 @@
 │    Navegador para PDFs (deprecado)          .../config/navegador                         │
 │    Condición de venta (PDF de A, B y C)     a 45 días                                    │
 │                                                                                          │
+│  Email                                                                                   │
+│    Servidor                                 smtp.ficticia.test                           │
+│    Puerto                                   465                                          │
+│    Usuario                                  ana@ficticia.test                            │
+│    Archivo de la contraseña                 .../config/email.clave                       │
+│    Remitente                                facturas@ficticia.test                       │
+│    Asunto                                   {tipo} {numero} de {emisor}                  │
+│    Cuerpo                                   Hola, {receptor}. Va el comprobante por      │
+│                                             {total}.                                     │
+│    Copia oculta al remitente                sí                                           │
+│                                                                                          │
 │  Salida y listados                                                                       │
 │    Filas por lista                          20                                           │
 │    Emitir sin `--emitir`                    sí                                           │
@@ -257,6 +288,17 @@
 │    ␛[2mCarpeta de PDFs                        ␛[22m  ␛]8;;file://<config>/pdfs␛\.../config/pdfs␛]8;;␛\                              │
 │    ␛[2mNavegador para PDFs (deprecado)        ␛[22m  ␛]8;;file://<config>/navegador␛\.../config/navegador␛]8;;␛\                         │
 │    ␛[2mCondición de venta (PDF de A, B y C)   ␛[22m  a 45 días                                    │
+│                                                                                          │
+│  ␛[36mEmail␛[39m                                                                                   │
+│    ␛[2mServidor                               ␛[22m  smtp.ficticia.test                           │
+│    ␛[2mPuerto                                 ␛[22m  465                                          │
+│    ␛[2mUsuario                                ␛[22m  ana@ficticia.test                            │
+│    ␛[2mArchivo de la contraseña               ␛[22m  ␛]8;;file://<config>/email.clave␛\.../config/email.clave␛]8;;␛\                       │
+│    ␛[2mRemitente                              ␛[22m  facturas@ficticia.test                       │
+│    ␛[2mAsunto                                 ␛[22m  {tipo} {numero} de {emisor}                  │
+│    ␛[2mCuerpo                                 ␛[22m  Hola, {receptor}. Va el comprobante por      │
+│                                             {total}.                                     │
+│    ␛[2mCopia oculta al remitente              ␛[22m  sí                                           │
 │                                                                                          │
 │  ␛[36mSalida y listados␛[39m                                                                       │
 │    ␛[2mFilas por lista                        ␛[22m  20                                           │

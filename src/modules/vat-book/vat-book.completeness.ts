@@ -1,4 +1,6 @@
 import { arcaDateToIsoDate } from '../../lib/dates/arca-date';
+import type { ArcliEnvironment } from '../config/config.schemas';
+import { endOf, type MissingVouchers, startOf } from '../period-vouchers/period-vouchers.missing';
 import type { LastNumber, VoucherNumber } from '../vouchers/voucher-record-store';
 import {
   afterLastEmission,
@@ -10,6 +12,7 @@ import {
   exportSeriesLookups,
   gapsOf,
   lastEmissionDayOf,
+  longRangeFix,
   type PeriodVoucher,
   recentCommand,
   type SeriesEdge,
@@ -32,6 +35,8 @@ import { isVatBookVoucherType, lacksFullDetail, type VoucherDetail } from './vat
 
 /** Lo que se leyó del mes (`{ ...await store.readPeriod(desde, hasta), periodo: { desde, hasta } }`) y de afuera. */
 export interface VatBookCompletenessInput extends VoucherSeriesInput {
+  /** En testing no hay archivo de Mis Comprobantes para importar. */
+  readonly environment: ArcliEnvironment;
   readonly records: ReadonlyArray<PeriodVoucher & VoucherDetail>;
   /**
    * En la E, las series en las que se dejó de buscar fuera del mes sin terminar la cadena (demasiados comprobantes cerca
@@ -41,7 +46,13 @@ export interface VatBookCompletenessInput extends VoucherSeriesInput {
 }
 
 /** Un borde sin confirmar, con el comando que lo arregla (`arcli consultar fb 121 --pv 3`). */
-type VatBookEdge = Omit<SeriesEdge, 'desde' | 'hasta'>;
+interface VatBookEdge extends Omit<SeriesEdge, 'desde' | 'hasta'> {
+  /** Si faltan varios seguidos y se traen con el archivo de Mis Comprobantes, cuáles. No sale en `detalles`. */
+  readonly archivo?: NumberSpan;
+}
+
+/** Los dos incluidos. */
+export type NumberSpan = Pick<SeriesGap, 'desde' | 'hasta'>;
 
 interface VatBookMissingDetail extends VoucherNumber {
   readonly comando: string;
@@ -112,13 +123,19 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
   const lastEmissionDay = lastEmissionDayOf(input.periodo);
   const isAfterLastEmission = afterLastEmission(input.periodo);
 
-  const huecos = series.flatMap(gapsOf);
+  const huecos = series.flatMap(gapsOf).map((gap) => ({
+    ...gap,
+    comando: longRangeFix(gap, input.environment)?.comando ?? gap.comando,
+  }));
   const reach = exportReach(input.periodo);
   // Una serie sin terminar de revisar no pide bordes: el número que pediría puede estar guardado.
   const edges = series
     .filter((facts) => !unfinished.has(seriesKey(facts)))
     .flatMap((facts) =>
-      edgesOf(facts, reach, isAfterLastEmission).map((edge) => ({ edge, hasta: unconfirmedLast(input, facts, edge) })),
+      edgesOf(facts, reach, isAfterLastEmission, input.environment).map((edge) => ({
+        edge,
+        hasta: unconfirmedLast(input, facts, edge),
+      })),
     );
   const bordes = edges.flatMap(({ edge, hasta }) => (hasta === undefined ? [edge] : []));
   const sinConfirmar = edges.flatMap(({ edge: { puntoVenta, tipo }, hasta }) =>
@@ -208,7 +225,7 @@ function unconfirmedLast(
  * Lo que hay que buscar guardado fuera del mes para la E (`exportSeriesLookups`), solo de lo que entra en el libro. El
  * último de ARCA vale si lo dijo cuando ya no se podía fechar en el mes.
  */
-export function exportLookups(input: VatBookCompletenessInput) {
+export function exportLookups(input: VoucherSeriesInput) {
   return exportSeriesLookups(onlyInVatBook(input), afterLastEmission(input.periodo));
 }
 
@@ -264,12 +281,14 @@ function outOfOrderExample(facts: SeriesFacts, { hasta }: VoucherDateRange): Out
  * Los bordes del mes. En WSFEv1 la numeración de un tipo y punto de venta es correlativa y las fechas no bajan (error
  * 10016 del manual WSFEv1): el anterior al primero del mes guardado antes del mes (o el primero es el 1), y el
  * siguiente al último guardado después del mes, o ARCA diciendo que el último es ese cuando ya no se podía emitir con
- * fecha del mes. En la E las fechas pueden bajar: ver `exportEdgesOf`.
+ * fecha del mes. Si por lo guardado o lo que dijo ARCA se sabe que faltan varios seguidos, dice cuáles con la misma
+ * regla que un hueco (`longRangeFix`). En la E las fechas pueden bajar: ver `exportEdgesOf`.
  */
 function edgesOf(
   facts: SeriesFacts,
   reach: ExportReach,
   isAfterLastEmission: (lastNumber: LastNumber) => boolean,
+  environment: ArcliEnvironment,
 ): VatBookEdge[] {
   if (facts.isExport) {
     return exportEdgesOf(facts, reach, { isTrusted: isAfterLastEmission }).map(
@@ -281,25 +300,33 @@ function edgesOf(
   const series = { puntoVenta, tipo };
   const first = numbers[0];
   const last = numbers.at(-1);
+  /** `comando` no cambia: el archivo va en el texto. */
+  const edge = (lado: VatBookEdge['lado'], comando: string, [missing]: readonly MissingVouchers[]): VatBookEdge => ({
+    ...series,
+    ...(missing && missing.hasta !== null && longRangeFix(missing, environment, lastNumber?.numero)?.detalle
+      ? { archivo: { desde: missing.desde, hasta: missing.hasta } }
+      : {}),
+    comando,
+    lado,
+  });
+  const after = () => endOf(facts, false, isAfterLastEmission);
   const lastConfirmed = (numero: number) =>
     boundary?.next?.numero === numero + 1 ||
     (lastNumber !== undefined && isAfterLastEmission(lastNumber) && lastNumber.numero === numero);
 
   if (first === undefined || last === undefined) {
     // Sin comprobantes en el mes: el último guardado antes del mes tiene que seguir siendo el último al fin del mes.
-    return lastConfirmed(boundary?.previous?.numero ?? 0)
-      ? []
-      : [{ ...series, comando: recentCommand(series), lado: 'mes' }];
+    return lastConfirmed(boundary?.previous?.numero ?? 0) ? [] : [edge('mes', recentCommand(series), after())];
   }
 
   const edges: VatBookEdge[] = [];
 
   if (first !== 1 && boundary?.previous?.numero !== first - 1) {
-    edges.push({ ...series, comando: consultCommand(tipo, first - 1, puntoVenta), lado: 'inicio' });
+    edges.push(edge('inicio', consultCommand(tipo, first - 1, puntoVenta), startOf(facts)));
   }
 
   if (!lastConfirmed(last)) {
-    edges.push({ ...series, comando: recentCommand(series), lado: 'fin' });
+    edges.push(edge('fin', recentCommand(series), after()));
   }
 
   return edges;

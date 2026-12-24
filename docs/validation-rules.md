@@ -40,7 +40,7 @@ Todas las de esta sección son **propias**: formato de los datos y combinaciones
 
 - `--testing` y `--produccion`
 - `--emitir` y `--previsualizar`
-- `--revisar` y cualquiera de `--emitir`, `--previsualizar`, `--exportar-pdf` / `--pdf`, `--guardar-cliente` y `--dejar-pendiente`, que solo sirven al emitir
+- `--revisar` y cualquiera de `--emitir`, `--previsualizar`, `--exportar-pdf` / `--pdf`, `--email`, `--guardar-cliente` y `--dejar-pendiente`, que solo sirven al emitir
 - `--dejar-pendiente` con `--previsualizar`, o sin nada que pida emitir
 - `--concepto` y cualquiera de `--cs`, `--cp`, `--csp`
 - `--iva-receptor` o `--ir` y cualquier `--ir-*`
@@ -49,6 +49,8 @@ Todas las de esta sección son **propias**: formato de los datos y combinaciones
 - `--misma-moneda` y `--cotizacion-moneda` / `--cm`
 - `--condicion-venta` / `--cv` y `--sin-condicion-venta`
 - `--exportar-pdf` y `--sin-pdf`
+- `--email` y `--sin-pdf` (o `"pdf": false`): el email lleva el PDF
+- en `arcli email enviar`, `--borrador` con `--json` o sin terminal: el borrador lo envía una persona
 - en el JSON de `--cargar`, `"emitir": true` y `"previsualizar": true` a la vez
 - combinaciones múltiples de identidad del receptor:
   - `--cuit`
@@ -429,7 +431,7 @@ Los datos de `clientes agregar` y `editar` (`src/modules/clients/client-input.ts
 - **Un solo documento:** `--cuit`, `--cuil` o `--dni`, no dos (propia). Uno del exterior puede no tener.
 - **Documento como al facturar:** con guiones, puntos o espacios, y sin los ceros de adelante, que ARCA tampoco guarda (`DocNro` es un número): `--dni 01.234.567` se guarda como `1234567`, así `clientes ver` encuentra lo que se le facturó. Con un cero de más (`030111222`) da error, como `--dni`. El CUIT y el CUIL, con su dígito verificador; el DNI, de 6 a 8 dígitos (propias, las mismas de `--cuit` y `--dni` al facturar).
 - **Alias:** se guarda en minúsculas y sin tildes; no puede ser solo números (se confundiría con un documento) ni tener forma de id (propia).
-- **Email:** algo, una `@` y un dominio con punto, sin espacios (propia: frena un error de tipeo, no comprueba que exista). Uno repetido con otras mayúsculas va una sola vez.
+- **Email:** algo, una `@` y un dominio con punto, sin espacios (propia: frena un error de tipeo, no comprueba que exista), ni los caracteres que en un encabezado separan direcciones, como `<`, `>`, `;` o comillas (RFC 5322, 3.2.3). Uno repetido con otras mayúsculas va una sola vez.
 - **Condición de IVA:** los valores de `--iva-receptor`. Al guardar no se cruza con la letra: eso se controla al facturar.
 - **Exterior:** `--cuit-pais` de 11 dígitos, con o sin guiones (propia: sin red ARCLI no tiene la tabla `DST_CUIT`). `--pais-destino` por código de ARCA o por nombre (el nombre se busca en la tabla de ARCA, como en `fe`); Argentina (200) no es un país del exterior. Con `--cuit-pais` o `--id-impositivo` hace falta el país (propias).
 - **Textos** (razón social, nombre de fantasía, domicilio, teléfono, contacto, notas, ID impositivo): no pueden quedar vacíos; para vaciar uno al editar, su `--sin-*`.
