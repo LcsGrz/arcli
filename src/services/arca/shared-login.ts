@@ -41,14 +41,14 @@ function awaited(login: Promise<AccessTicket>): Promise<AccessTicket> {
 
 /**
  * Las consultas que van a la vez esperan un solo login a WSAA por servicio. Sin esto, cada una ve que no hay ticket y
- * lo pide, y WSAA rechaza la segunda (`coe.alreadyAuthenticated`) porque ya entrego uno vigente. El SDK pide el login
- * adentro de cada llamada (`BaseSoapRepository.createAuthenticatedProxy`) y no deja pasarle uno propio: se envuelve
- * `AuthRepository.login`, el unico lugar por donde piden ticket los servicios del SDK, el autenticador de WSFEX y el de
- * WSCDC.
+ * lo pide, y WSAA rechaza la segunda (`coe.alreadyAuthenticated`) porque ya entrego uno vigente. El SDK comparte el
+ * login solo dentro de un `AuthRepository`, y cada cliente y los autenticadores de WSFEX y WSCDC tienen el suyo; tampoco
+ * deja de esperarlo si se cancela la consulta. No deja pasarle uno propio: se envuelve `AuthRepository.login`, el unico
+ * lugar por donde piden ticket todos.
  *
  * Se comparte por almacenamiento y servicio: wsfe y el padron son servicios distintos y cada uno hace el suyo. Vale
- * dentro del proceso; entre procesos, el siguiente relee el ticket del almacenamiento. Terminado (bien o mal), el
- * siguiente pedido vuelve a llamar al SDK, que relee el almacenamiento.
+ * dentro del proceso; entre procesos, el SDK relee el ticket del almacenamiento, tambien si WSAA contesta
+ * `alreadyAuthenticated`. Terminado (bien o mal), el siguiente pedido vuelve a llamar al SDK.
  */
 export function installSharedLogin(): void {
   // La clase y no una instancia: `Arca` crea la suya.

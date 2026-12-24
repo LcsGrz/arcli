@@ -1,6 +1,5 @@
 import {
   Arca,
-  type ArcaServiceName,
   ArcaServiceNames,
   AuthRepository,
   type Context,
@@ -24,7 +23,7 @@ import { fileTicketStorage } from './file-ticket-storage';
 import { installSharedLogin } from './shared-login';
 import { installSoapDeadlines } from './soap-deadline';
 import { avoidWeakDhe } from './tls';
-import { ArcaVoucherCheckGateway, WSCDC_SERVICE, type WscdcAuthenticator } from './wscdc/arca-voucher-check.gateway';
+import { ArcaVoucherCheckGateway, type WscdcAuthenticator } from './wscdc/arca-voucher-check.gateway';
 
 /** El cliente de ARCA: quien lo pide se lo pasa a un gateway y no conoce el SDK. */
 export type ArcaClient = Arca;
@@ -71,14 +70,11 @@ function createWsfexAuthenticator(context: Context): WsfexAuthenticator {
   return async () => auth.getAuthParams(await auth.login(ArcaServiceNames.WSFEX), context.cuit).Auth;
 }
 
-/**
- * El ticket de wscdc. El SDK no conoce el servicio, pero `login` solo lo pone en el pedido a WSAA y en el nombre del
- * ticket guardado: el tipo se fuerza.
- */
+/** El ticket de wscdc, para `ArcaVoucherCheckGateway`. */
 function createWscdcAuthenticator(context: Context): WscdcAuthenticator {
   const auth = createAuthRepository(context);
 
-  return async () => auth.getAuthParams(await auth.login(WSCDC_SERVICE as ArcaServiceName), context.cuit).Auth;
+  return async () => auth.getAuthParams(await auth.login(ArcaServiceNames.WSCDC), context.cuit).Auth;
 }
 
 export interface ArcaClientFactoryOptions {

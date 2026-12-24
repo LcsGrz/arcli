@@ -88,7 +88,7 @@
     ]
   },
   "dependencies": {
-    "@arcasdk/core": "2.0.2",
+    "@arcasdk/core": "2.0.3",
     "@arcli/pdf": "0.1.0",
     "@inquirer/core": "12.1.1",
     "big.js": "7.0.1",

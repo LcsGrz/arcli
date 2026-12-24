@@ -5,7 +5,7 @@
     "": {
       "name": "arcli",
       "dependencies": {
-        "@arcasdk/core": "2.0.2",
+        "@arcasdk/core": "2.0.3",
         "@arcli/pdf": "0.1.0",
         "@inquirer/core": "12.1.1",
         "big.js": "7.0.1",
@@ -62,7 +62,7 @@
   "packages": {
     "@aashutoshrathi/word-wrap": ["@aashutoshrathi/word-wrap@1.2.6", "", {}, "sha512-1Yjs2SvM8TflER/OD3cOjhWWOZb58A2t7wpE2S9XfBYTiIl+XFhQG2bjy4Pu1I+EAlCNUzRDYDdFwFYUKvXcIA=="],
 
-    "@arcasdk/core": ["@arcasdk/core@2.0.2", "", { "dependencies": { "node-forge": "^1.3.1", "soap": "^1.9.2", "std-env": "^3.10.0", "xml2js": "^0.6.2" } }, "sha512-WJQt5hgJWU864++1GupbMvphRl5wngZK1Nv0auFJowWIu0c2grck01CsvWF7UQa1ykyA81r1kVyYvgOjuVwO9A=="],
+    "@arcasdk/core": ["@arcasdk/core@2.0.3", "", { "dependencies": { "node-forge": "^1.4.4", "soap": "^1.9.2", "std-env": "^3.10.0", "xml2js": "^0.6.2" } }, "sha512-FfkrOX/8WubeluT94TbvrYh9JHvHcHi+VJTzEt078yeCwINiiZzjT+CqhsLT+DyHw11f3G+k/EgE+Y1h26SBNA=="],
 
     "@arcli/pdf": ["@arcli/pdf@workspace:packages/pdf"],
 

@@ -132,13 +132,14 @@ describe('el SDK ante una respuesta rara a la emisión', () => {
         cae: '',
         caeFchVto: '',
         response: result,
+        resultado: Resultado,
       });
     },
   );
 
   it('con una lista, lo lee y deja pasar lo accesorio como vino', async () => {
     const result = {
-      FeDetResp: { FECAEDetResponse: [{ ...DETAIL, Observaciones: { Obs: [null] } }] },
+      FeDetResp: { FECAEDetResponse: [{ ...DETAIL, Observaciones: { Obs: { Code: 1 } } }] },
       Events: { Evt: { Code: 1 } },
     };
 
@@ -146,7 +147,15 @@ describe('el SDK ante una respuesta rara a la emisión', () => {
       cae: DETAIL.CAE,
       caeFchVto: DETAIL.CAEFchVto,
       response: result,
+      resultado: 'A',
     });
+  });
+
+  // Aunque ARCA haya aprobado: la emisión queda en duda y ARCLI la busca en ARCA.
+  it('una observación vacía: tira un TypeError adentro de la llamada', async () => {
+    const result = { FeDetResp: { FECAEDetResponse: [{ ...DETAIL, Observaciones: { Obs: [null] } }] } };
+
+    await expect(emit({ FECAESolicitarResult: result })).rejects.toBeInstanceOf(TypeError);
   });
 
   it.each([[undefined], [null], [{}]])('FEXAuthorize devuelve lo que vino, también %o', async (output) => {

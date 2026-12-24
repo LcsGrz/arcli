@@ -658,10 +658,13 @@ Y después incluye el resto del resultado serializado.
   "respuesta": {
     "cae": "86120020284412",
     "caeFchVto": "20260329",
-    "response": { "FeCabResp": { "...": "..." }, "FeDetResp": { "...": "..." } }
+    "response": { "FeCabResp": { "...": "..." }, "FeDetResp": { "...": "..." } },
+    "resultado": "A"
   }
 }
 ```
+
+En A, B y C, `respuesta` trae además `observaciones` y `errors` (`{ "err": [...] }`) si ARCA los mandó, con `code` y `msg`: son los mismos que están adentro de `response`.
 
 ### Sin emisión real
 

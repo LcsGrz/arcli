@@ -128,13 +128,13 @@ vi.mock('@arcasdk/core', async (importOriginal) => {
         return sdk.wsaa.login();
       }
     },
-    // WSCDC no está en el SDK: `arcli constatar` arma su cliente con `SoapClient` y el WSDL propio.
+    // `arcli constatar` arma su cliente con `SoapClient` y el WSDL de WSCDC del SDK.
     SoapClient: class extends original.SoapClient {
       public override createClient<T>(...args: Parameters<InstanceType<typeof original.SoapClient>['createClient']>) {
         const [wsdl] = args;
 
         return (
-          wsdl === 'wscdc'
+          wsdl.startsWith('wscdc')
             ? Promise.resolve({
                 ComprobanteConstatarAsync: async (params: unknown) => [
                   { ComprobanteConstatarResult: await sdk.wscdc.constatar(params) },
