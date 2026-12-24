@@ -17,6 +17,12 @@ clave copias
 clave cotizacion
 clave cuenta
 clave cuit
+clave email.claveArchivo
+clave email.copia
+clave email.puerto
+clave email.remitente
+clave email.servidor
+clave email.usuario
 clave emisor.condicionIva
 clave emisor.domicilio
 clave emisor.iibb
@@ -71,6 +77,10 @@ comando arcli datos
 comando arcli datos copias
 comando arcli datos restaurar
 comando arcli ejemplos
+comando arcli email
+comando arcli email configurar
+comando arcli email estado
+comando arcli email probar
 comando arcli estado
 comando arcli fa
 comando arcli factura
@@ -302,6 +312,11 @@ flag arcli datos restaurar --produccion
 flag arcli datos restaurar --recibidos
 flag arcli datos restaurar --reemplazar
 flag arcli datos restaurar --testing
+flag arcli email --json
+flag arcli email configurar --json
+flag arcli email estado --json
+flag arcli email probar --email
+flag arcli email probar --json
 flag arcli estado --json
 flag arcli estado --produccion
 flag arcli estado --testing

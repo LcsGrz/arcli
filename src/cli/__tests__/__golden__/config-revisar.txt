@@ -61,6 +61,11 @@ exit: 0
     },
     {
       "categoria": "ok",
+      "detalle": "Sin configurar, es opcional: se configura con `arcli email configurar`.",
+      "etiqueta": "Email"
+    },
+    {
+      "categoria": "ok",
       "detalle": "Configuración válida para testing.",
       "etiqueta": "Validación testing"
     }

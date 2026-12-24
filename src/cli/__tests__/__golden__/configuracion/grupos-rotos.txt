@@ -130,6 +130,30 @@ ivaReceptorPorDefecto
   error: La configuración guardada tiene un dato inválido. `ivaReceptor`: tiene un valor no soportado. Valores válidos: cliente-del-exterior, consumidor-final, iva-liberado, iva-no-alcanzado, monotributista-social, monotributo-trabajador-independiente-promovido, proveedor-del-exterior, responsable-inscripto, responsable-monotributo, sujeto-exento, sujeto-no-categorizado.
   detalles: [{"mensaje":"`ivaReceptorPorDefecto` tiene un valor no soportado. Valores válidos: cliente-del-exterior, consumidor-final, iva-liberado, iva-no-alcanzado, monotributista-social, monotributo-trabajador-independiente-promovido, proveedor-del-exterior, responsable-inscripto, responsable-monotributo, sujeto-exento, sujeto-no-categorizado.","ruta":["ivaReceptorPorDefecto"]}]
   sugerencia: Corregilo con `arcli config establecer ivaReceptor <valor>` o borralo con `arcli config eliminar ivaReceptor`.
+email.claveArchivo
+  error: La configuración guardada tiene un dato inválido. `email.claveArchivo`: tiene que ser un texto.
+  detalles: [{"mensaje":"`email.claveArchivo` tiene que ser un texto.","ruta":["email","claveArchivo"]}]
+  sugerencia: Corregilo con `arcli config establecer email.claveArchivo <valor>` o borralo con `arcli config eliminar email.claveArchivo`.
+email.copia
+  error: La configuración guardada tiene un dato inválido. `email.copia`: tiene que ser true o false.
+  detalles: [{"mensaje":"`email.copia` tiene que ser true o false.","ruta":["email","copia"]}]
+  sugerencia: Corregilo con `arcli config establecer email.copia <valor>` o borralo con `arcli config eliminar email.copia`.
+email.puerto
+  error: La configuración guardada tiene un dato inválido. `email.puerto`: tiene que ser un número.
+  detalles: [{"mensaje":"`email.puerto` tiene que ser un número.","ruta":["email","puerto"]}]
+  sugerencia: Corregilo con `arcli config establecer email.puerto <valor>` o borralo con `arcli config eliminar email.puerto`.
+email.remitente
+  error: La configuración guardada tiene un dato inválido. `email.remitente`: tiene que ser un texto.
+  detalles: [{"mensaje":"`email.remitente` tiene que ser un texto.","ruta":["email","remitente"]}]
+  sugerencia: Corregilo con `arcli config establecer email.remitente <valor>` o borralo con `arcli config eliminar email.remitente`.
+email.servidor
+  error: La configuración guardada tiene un dato inválido. `email.servidor`: tiene que ser un texto.
+  detalles: [{"mensaje":"`email.servidor` tiene que ser un texto.","ruta":["email","servidor"]}]
+  sugerencia: Corregilo con `arcli config establecer email.servidor <valor>` o borralo con `arcli config eliminar email.servidor`.
+email.usuario
+  error: La configuración guardada tiene un dato inválido. `email.usuario`: tiene que ser un texto.
+  detalles: [{"mensaje":"`email.usuario` tiene que ser un texto.","ruta":["email","usuario"]}]
+  sugerencia: Corregilo con `arcli config establecer email.usuario <valor>` o borralo con `arcli config eliminar email.usuario`.
 exportacion.actividad
   error: La configuración guardada tiene un dato inválido. `exportacion.actividad`: tiene que ser un número.
   detalles: [{"mensaje":"`exportacion.actividad` tiene que ser un número.","ruta":["exportacion","actividad"]}]

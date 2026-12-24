@@ -74,16 +74,6 @@ export function proposeClientAlias(name: string | undefined): string | undefined
   return proposed.ok ? proposed.value : undefined;
 }
 
-/**
- * Un email como se guarda: sin espacios a los costados. `undefined` si no tiene forma de email (algo, una `@` y un
- * dominio con punto, sin espacios): regla propia, para frenar un error de tipeo; no se comprueba que exista.
- */
-export function normalizeClientEmail(raw: string): string | undefined {
-  const value = raw.trim();
-
-  return /^[^\s@]+@[^\s@]+\.[^\s@.]+$/.test(value) ? value : undefined;
-}
-
 export type ClientRef =
   | { readonly kind: 'alias'; readonly value: string }
   | { readonly kind: 'document'; readonly value: string }

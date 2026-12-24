@@ -2,6 +2,7 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
 import { CUIT_LENGTH_REASON, parseCuit } from '../../lib/identity/cuit';
 import { DNI_LENGTH_REASON, parseDni, parseDniNumber } from '../../lib/identity/dni';
+import { normalizeEmail } from '../../lib/identity/email';
 import { parseDocumentNumber, withoutDocumentSeparators } from '../../lib/numbers/strict-integer';
 import { defined } from '../../lib/objects/defined';
 import { documentTypeCode, ivaConditionCode } from '../catalog/arca-codes';
@@ -9,7 +10,7 @@ import { ARGENTINA_COUNTRY_CODE, type ExportCountry, resolveExportDestinationCou
 import { billingIvaConditionSchema } from '../catalog/voucher-values';
 
 import { type HabitualChanges, type HabitualKey, parseHabitualInput } from './client-habitual';
-import { normalizeClientAlias, normalizeClientEmail } from './client-rules';
+import { normalizeClientAlias } from './client-rules';
 import type { ClientChanges, ClientData } from './client-store';
 
 /**
@@ -180,7 +181,7 @@ function parseAlias(raw: string | undefined): string | undefined {
 
 function parseEmails(raw: readonly string[] | undefined): string[] | undefined {
   return raw?.map((value) => {
-    const email = normalizeClientEmail(value);
+    const email = normalizeEmail(value);
 
     if (email === undefined) {
       throw invalid('emails', `El email "${value.trim()}" no es válido.`, 'Escribilo como `nombre@dominio.com`.');

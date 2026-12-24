@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { normalizeEmail } from '../../lib/identity/email';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import { saleConditionSchema } from '../catalog/sale-condition';
 import {
@@ -75,6 +76,9 @@ export const bankAccountListSchema = z.array(bankAccountSchema).superRefine((acc
   });
 });
 
+/** El último puerto TCP. */
+export const MAX_PORT = 65_535;
+
 // Misma normalizacion que --alicuota ("10,5", "10.5%").
 export const arcliDefaultIvaRateSchema = billingIvaRateSchema;
 
@@ -119,6 +123,20 @@ export const arcliConfigSchema = z.object({
       razonSocial: z.string().trim().min(1).optional(),
     })
     .default({}),
+  /** El servidor SMTP con el que se mandan los emails. `claveArchivo` es la ruta del archivo de la contraseña. */
+  email: z
+    .object({
+      claveArchivo: z.string().trim().min(1).optional(),
+      copia: z.boolean().optional(),
+      puerto: z.number().int().min(1).max(MAX_PORT).optional(),
+      remitente: z
+        .string()
+        .refine((value) => normalizeEmail(value) !== undefined, 'El remitente tiene que ser un email.')
+        .optional(),
+      servidor: z.string().trim().min(1).optional(),
+      usuario: z.string().trim().min(1).optional(),
+    })
+    .optional(),
   entornoPorDefecto: arcliEnvironmentSchema.default('testing'),
   /** WSFEX (factura de exportacion) usa su propio certificado, autorizado al servicio wsfex. */
   exportacion: z

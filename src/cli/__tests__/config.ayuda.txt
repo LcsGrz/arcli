@@ -74,6 +74,13 @@ Claves
     - pdfCarpeta: Carpeta de PDFs (ruta)
     - pdfNavegador: Navegador para PDFs (deprecado) (ruta)
     - condicionVenta: Condición de venta (PDF de A, B y C) (contado, tarjeta-debito, tarjeta-credito, cuenta-corriente, cheque, transferencia, otros-medios-electronicos, otra)
+  Email
+    - email.servidor: Servidor (como smtp.miempresa.com)
+    - email.puerto: Puerto (587 o 465; por defecto 587)
+    - email.usuario: Usuario (casi siempre es tu email)
+    - email.claveArchivo: Archivo de la contraseña (ruta de un archivo con la contraseña; `arcli email configurar` lo crea)
+    - email.remitente: Remitente (por defecto, el usuario)
+    - email.copia: Copia para vos (true/false, si/no o 1/0)
   Salida y listados
     - filasPorLista: Filas por lista (1 a 50, por defecto 15)
     - emitir: Emitir sin `--emitir` (true/false, si/no o 1/0)
@@ -162,6 +169,13 @@ Claves
     - pdfCarpeta: Carpeta de PDFs (ruta)
     - pdfNavegador: Navegador para PDFs (deprecado) (ruta)
     - condicionVenta: Condición de venta (PDF de A, B y C) (contado, tarjeta-debito, tarjeta-credito, cuenta-corriente, cheque, transferencia, otros-medios-electronicos, otra)
+  Email
+    - email.servidor: Servidor (como smtp.miempresa.com)
+    - email.puerto: Puerto (587 o 465; por defecto 587)
+    - email.usuario: Usuario (casi siempre es tu email)
+    - email.claveArchivo: Archivo de la contraseña (ruta de un archivo con la contraseña; `arcli email configurar` lo crea)
+    - email.remitente: Remitente (por defecto, el usuario)
+    - email.copia: Copia para vos (true/false, si/no o 1/0)
   Salida y listados
     - filasPorLista: Filas por lista (1 a 50, por defecto 15)
     - emitir: Emitir sin `--emitir` (true/false, si/no o 1/0)

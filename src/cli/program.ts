@@ -11,6 +11,7 @@ import { registerClientsCommand } from './commands/clients.command';
 import { registerCompletionCommands } from './commands/completion.command';
 import { registerConfigCommand } from './commands/config.command';
 import { registerDesktopShortcutCommand } from './commands/desktop-shortcut.command';
+import { registerEmailCommand } from './commands/email.command';
 import { registerExamplesCommand } from './commands/examples.command';
 import { registerExportShortcutCommand } from './commands/export-shortcut.command';
 import { registerFceObligationCommand } from './commands/fce-obligation.command';
@@ -65,6 +66,7 @@ export function createProgram(): Command {
   registerLocalDataCommand(program);
   registerPendingsCommand(program);
   registerDesktopShortcutCommand(program);
+  registerEmailCommand(program);
   registerExamplesCommand(program);
   registerExportShortcutCommand(program);
   registerFceObligationCommand(program);

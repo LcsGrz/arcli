@@ -823,3 +823,30 @@ arcli config establecer emisor.inicioActividades 1/03/2020
 - **Causa habitual:** no se puede escribir en la carpeta de los PDF, o el logo no es una imagen PNG o JPG de verdad (por ejemplo, un WebP con la extensión cambiada). Si nombra un archivo o una carpeta: ver [No se pudo abrir, leer o escribir un archivo](#no-se-pudo-abrir-leer-o-escribir-un-archivo).
 - **Con `arcli pdf generar`:** si dice que el comprobante tiene otros tributos o que está autorizado con CAEA, lo emitió otro sistema y ARCLI todavía no arma ese PDF: pedilo en ese sistema.
 - **Solución:** arreglá lo que diga el error y generá el PDF con el comando que lo acompaña. Para seguir sin logo: `arcli config eliminar emisor.logo`.
+
+## Email
+
+Primero mirá cómo está con `arcli email`, y probá con `arcli email probar`. La guía: [Email](email.md).
+
+### `EMAIL_AUTH_ERROR`: no aceptó el usuario o la contraseña
+
+- **Síntoma:** `smtp.gmail.com contestó, pero no aceptó el usuario … o su contraseña.`
+- **Causa:** en Gmail, casi siempre es la contraseña de la cuenta en lugar de la de aplicación, o cambiaste la de la cuenta y Google borró las de aplicación. En Outlook, Hotmail y Microsoft 365, que Microsoft ya no acepta una contraseña desde otros programas.
+- **Solución:** en Gmail, [creá otra](email.md#con-gmail) y escribila con `arcli email configurar`. Con Microsoft, usá una casilla de [otro proveedor](email.md#con-outlook-hotmail-o-microsoft-365).
+
+### `EMAIL_CONNECTION_ERROR`: no se pudo conectar
+
+- **Síntoma:** `No se encontró el servidor …`, `No se pudo conectar con …`, `… no contestó a tiempo` o `No se pudo cifrar la conexión con …`.
+- **Causa:** el servidor o el puerto están mal escritos, no hay internet, o la red, un antivirus o el proveedor de internet no dejan salir por ese puerto.
+- **Solución:** revisalos con `arcli email`. Si están bien, probá el otro puerto: `arcli config establecer email.puerto 465` (o `587`). Si dice que cortó antes de terminar, fijate si el email llegó antes de repetirlo.
+
+### El certificado del servidor de email no es válido
+
+- **Síntoma:** `El certificado de … no es válido, así que no se le mandó la contraseña.`
+- **Causa:** el nombre del servidor no es el que dice su certificado (pasa con el email de un hosting), el certificado venció, o un antivirus revisa las conexiones.
+- **Solución:** pedile a tu proveedor el nombre exacto del servidor. ARCLI no tiene cómo saltear este control, a propósito: del otro lado podría haber alguien quedándose con tu contraseña.
+
+### `EMAIL_SEND_ERROR`: aceptó la contraseña, pero no el email
+
+- **Causa:** muchos servidores solo dejan mandar desde la misma dirección del usuario. También puede ser un destinatario que no existe o el tope de envíos del día.
+- **Solución:** revisá el remitente con `arcli email`. Para volver a usar el usuario, `arcli config eliminar email.remitente`.

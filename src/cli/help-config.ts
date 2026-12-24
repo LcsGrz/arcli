@@ -18,6 +18,11 @@ const CONFIG_VALUE_OVERRIDES: Partial<Record<ConfigPublicKey, string>> = {
   consultarPadron: `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
   'asistente.comandoEquivalente': `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
   'asistente.ofrecerGuardarCliente': `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
+  'email.servidor': 'como smtp.miempresa.com',
+  'email.puerto': '587 o 465; por defecto 587',
+  'email.usuario': 'casi siempre es tu email',
+  'email.claveArchivo': 'ruta de un archivo con la contraseña; `arcli email configurar` lo crea',
+  'email.remitente': 'por defecto, el usuario',
   copias: `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
 };
 

@@ -391,6 +391,72 @@ copias
     + 	"copias": false
   eliminar
     igual
+email.servidor
+  establecer
+    línea 12
+    + 	},
+    + 	"email": {
+    + 		"servidor": "smtp.ficticia.test"
+  eliminar
+    línea 12
+    - 	}
+    + 	},
+    + 	"email": {}
+email.puerto
+  establecer
+    línea 12
+    + 	},
+    + 	"email": {
+    + 		"puerto": 465
+  eliminar
+    línea 12
+    - 	}
+    + 	},
+    + 	"email": {}
+email.usuario
+  establecer
+    línea 12
+    + 	},
+    + 	"email": {
+    + 		"usuario": "ana@ficticia.test"
+  eliminar
+    línea 12
+    - 	}
+    + 	},
+    + 	"email": {}
+email.claveArchivo
+  establecer
+    línea 12
+    + 	},
+    + 	"email": {
+    + 		"claveArchivo": "<config>/email.clave"
+  eliminar
+    línea 12
+    - 	}
+    + 	},
+    + 	"email": {}
+email.remitente
+  establecer
+    línea 12
+    + 	},
+    + 	"email": {
+    + 		"remitente": "facturas@ficticia.test"
+  eliminar
+    línea 12
+    - 	}
+    + 	},
+    + 	"email": {}
+email.copia
+  establecer
+    línea 12
+    + 	},
+    + 	"email": {
+    + 		"copia": true
+  eliminar
+    línea 12
+    - 	}
+    + 	},
+    + 	"email": {}
 aliasCbu
   establecer
     línea 12
