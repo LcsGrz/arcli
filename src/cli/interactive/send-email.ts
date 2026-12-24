@@ -23,6 +23,8 @@ export interface EmailRecipientRef {
   /** El cliente guardado que se eligió o con el que quedó lo emitido. */
   readonly clientId?: string;
   readonly documentNumber?: number;
+  /** Sin `clientId`: el cliente con que quedó guardado el comprobante del que se copia (nota E, "Repetir" E). */
+  readonly savedClientId?: () => Promise<string | undefined>;
 }
 
 export const emailIsReady = (config: Pick<ArcliConfig, 'email'>): boolean =>
@@ -31,8 +33,10 @@ export const emailIsReady = (config: Pick<ArcliConfig, 'email'>): boolean =>
 /** Los de la ficha: la del cliente elegido o, si no, la del que tiene ese documento. */
 async function savedEmails(
   config: ArcliConfig,
-  { clientId, documentNumber }: EmailRecipientRef,
+  { clientId: chosen, documentNumber, savedClientId }: EmailRecipientRef,
 ): Promise<readonly string[]> {
+  const clientId = chosen ?? (await savedClientId?.());
+
   if (clientId === undefined && !documentNumber) {
     return [];
   }
@@ -63,7 +67,10 @@ function validateRecipients(written: string): string | true {
   }
 }
 
-/** A qué direcciones, con las de la ficha ya escritas. Esc, BACK. En testing avisa antes que lo que sale lo es. */
+/**
+ * A qué direcciones, con las de la ficha ya escritas. Esc, BACK. En testing avisa antes y arranca con la dirección
+ * propia: un comprobante de prueba no le llega al cliente sin escribir su email.
+ */
 export async function askRecipients(
   config: ArcliConfig,
   client: EmailRecipientRef,
@@ -73,7 +80,10 @@ export async function askRecipients(
     writeTerminalOutput(noticePanel('Es de testing, sin validez fiscal: el email lo aclara.', 'warning'));
   }
 
-  const proposed = await savedEmails(config, client);
+  const proposed =
+    environment === 'testing'
+      ? [buildEmailStatus(config, nodeLocalFiles).sender ?? '']
+      : await savedEmails(config, client);
   const written = await askTextStep('Email (si son varios, separados por coma):', {
     escapeLabel: 'no mandarlo',
     previousAnswer: proposed.join(', '),

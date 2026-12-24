@@ -43,6 +43,7 @@ import { activityToSave } from '../../modules/interactive/steps/config-offer';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { BACK, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import { localSaveOfExport } from '../../modules/local-data/local-save.presenter';
+import { savedRecordOf } from '../../modules/vouchers/voucher-lookup';
 import { exportPdfCorrection } from '../../modules/vouchers/voucher-record-correction';
 import { systemClock } from '../../services/time/system-clock';
 import { noticePanel, writeTerminalOutput } from '../../ui';
@@ -511,6 +512,8 @@ async function offerExportPdf(
   result: ExportExecutionResult,
   delivery: DeliveryInterruption,
   records?: CorrectableRecords,
+  /** El cliente con que quedó el comprobante del que se copia, solo para proponer su email. */
+  savedClientId?: () => Promise<string | undefined>,
 ): Promise<void> {
   try {
     const withPdf = await attachExportPdf(
@@ -534,7 +537,7 @@ async function offerExportPdf(
 
       if (!input.email) {
         await offerEmittedEmail({
-          client: { clientId: input.savedClient?.id },
+          client: { clientId: input.savedClient?.id, savedClientId },
           config,
           delivery,
           environment: result.environment,
@@ -563,6 +566,16 @@ async function offerExportPdf(
   }
 }
 
+/** El cliente con que quedó guardado en esta computadora ese comprobante; sin guardado o si no se lee, ninguno. */
+async function savedClientIdOf(
+  runtime: InteractiveSession['runtime'],
+  { arcaType, cae, number, pointOfSale }: ExportIssuedVoucher,
+): Promise<string | undefined> {
+  const { record } = await savedRecordOf(openLocalVoucherRecords(runtime), { arcaType, cae, number, pointOfSale });
+
+  return record?.clienteId;
+}
+
 /**
  * El cierre de los flujos de la E y sus notas (`closeWithEmission`), con los casos de uso de `arcli fe`, `nce` y `nde`.
  * Sin `activity` (las notas la toman del asociado), el comando equivalente no la repite. `associated` es el comprobante
@@ -577,12 +590,15 @@ export async function emitExportVoucher(
   options: {
     readonly activity?: number;
     readonly associated?: ExportIssuedVoucher;
+    /** En "Repetir", la factura que se copia. */
+    readonly repeated?: ExportIssuedVoucher;
     /** El cliente del exterior elegido (CLIENTES-1 PR 4): vínculo, último uso y `--cliente` en el comando equivalente. */
     readonly savedClient?: SavedExportClientChoice;
   } = {},
 ): Promise<typeof BACK | boolean | { readonly edit: readonly string[] }> {
   const { runtime } = session;
   const { activity, associated, savedClient } = options;
+  const source = associated ?? options.repeated;
   const timeouts = 'tableTimeouts' in gateway ? gateway.tableTimeouts : undefined;
   // Las tablas que no contestaron a tiempo en la ultima vista previa (`cacheExportTables`), sin repetir.
   let timedOut: readonly string[] = [];
@@ -635,7 +651,14 @@ export async function emitExportVoucher(
       },
       pendingNotices: pendings.writeNotices,
       generatePdf: (result, _previewed, pdf, delivery, issuer) =>
-        offerExportPdf(issuer.config(), { ...input, pdf }, result, delivery, () => openLocalVoucherRecords(runtime)),
+        offerExportPdf(
+          issuer.config(),
+          { ...input, pdf },
+          result,
+          delivery,
+          () => openLocalVoucherRecords(runtime),
+          source && (() => savedClientIdOf(runtime, source)),
+        ),
       pdf: input.pdf,
       preview: async () => {
         const before = timeouts?.log().length ?? 0;

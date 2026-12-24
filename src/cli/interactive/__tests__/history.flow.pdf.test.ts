@@ -35,9 +35,9 @@ import { createScript, type ScriptedAnswer } from './script';
  */
 
 /** La pregunta propuesta, en un solo lugar: la de siempre del PDF. */
-const PDF_QUESTION = /¿Generamos el PDF/;
-const MAKE_PDF = 'Sí, generar el PDF';
-const NO_PDF = 'No';
+const PDF_QUESTION = /¿Qué hacemos con este comprobante/;
+const MAKE_PDF = 'Generar el PDF';
+const NO_PDF = 'Volver';
 
 let script = createScript([]);
 
@@ -50,8 +50,13 @@ vi.mock('../prompts', async () => {
     askText: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
     askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
     // Qué se hace con el comprobante: Esc es "No".
-    chooseOne: async (...args: Parameters<typeof script.chooseStep>) => {
-      const answer = await script.chooseStep(...args);
+    chooseOne: async (
+      message: string,
+      choices: Parameters<typeof script.chooseStep>[1],
+      _default: unknown,
+      options: { readonly back: { readonly label: string; readonly value: string } },
+    ) => {
+      const answer = await script.chooseStep(message, [...choices, { name: options.back.label, value: 'no' }]);
 
       return answer === back ? 'no' : answer;
     },

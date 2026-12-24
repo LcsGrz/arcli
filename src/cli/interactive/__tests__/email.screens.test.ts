@@ -122,7 +122,7 @@ async function view(
   await runHistoryFlow(session);
 }
 
-const ACTION = [/¿Generamos el PDF/, 'Mandar por email'] as const;
+const ACTION = [/¿Qué hacemos con este comprobante/, 'Mandar por email'] as const;
 
 describe('Mis comprobantes: mandar por email', () => {
   it('genera el PDF, pide la dirección, lo manda una vez y vuelve a la lista', async () => {

@@ -12,11 +12,15 @@ import { BACK } from '../../../modules/interactive/wizard';
 import { startSmtpServer, type TestSmtpServer } from '../../../services/email/__tests__/smtp-server.fixture';
 import { mockPdfRender } from '../../../testing/pdf-renderer';
 import { stripAnsi } from '../../../ui';
-import { CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG } from '../../__tests__/clock.fixture';
+import { CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG, sdk } from '../../__tests__/clock.fixture';
+import { openLocalVoucherRecords } from '../../local-records';
 import { createProgram } from '../../program';
 import { runFileLoadFlow } from '../file-load.flow';
+import { runNoteFlow } from '../note.flow';
+import { runRepeatFlow } from '../repeat.flow';
 import { createInteractiveSession } from '../session';
 
+import { EXIT, MENU, plain, runMenu, useAssistantInterruptionFixture } from './assistant-interruption.fixture';
 import {
   EMIT,
   EMIT_WITH_PDF,
@@ -30,15 +34,15 @@ import {
   noteFlow,
   type OnePathRun,
   over,
+  productionInvoiceFlow,
   receiptFlow,
   repeatFlow,
   runAssistant,
   SERVICES,
   TO_INVOICE,
-  useOnePathFixture,
 } from './one-path.fixture';
 import { ctrlC, type Steps } from './one-path.prompts';
-import { KEEP } from './script';
+import { KEEP, KEEP_EXPORT_ITEMS } from './script';
 
 /**
  * El email en el asistente, por los flujos enteros: un ARCA falso, el envío real por SMTP y un servidor de email en
@@ -57,6 +61,13 @@ vi.mock('../batch-review', async () => {
 
   return { reviewBatch: keepWholeBatch, reviewBatchResult: closeBatchResult };
 });
+vi.mock('ora', async () => (await import('./fake-ora')).fakeOra());
+vi.mock('../../../services/arca/wsfe-status', async () => ({
+  fetchWsfeServerStatus: vi.fn(async () => ({ app: 'OK', auth: 'OK', db: 'OK' })),
+}));
+vi.mock('../../../services/arca/wsfex-status', async () => ({
+  fetchWsfexServerStatus: vi.fn(async () => ({ app: 'OK', auth: 'OK', db: 'OK' })),
+}));
 vi.mock('../prompts', async (original) =>
   (await import('./one-path.prompts')).scriptedPrompts(await original<typeof import('../prompts')>()),
 );
@@ -79,7 +90,7 @@ const SENDER = 'facturas@ficticia.test';
 const TO = 'cliente@ficticia.test';
 const OTHER = 'otro@ficticia.test';
 
-const profile = useOnePathFixture();
+const profile = useAssistantInterruptionFixture();
 let certificate: { cert: string; key: string };
 let server: TestSmtpServer;
 
@@ -140,6 +151,17 @@ async function emit(steps: Steps, options: { onAsk?: (message: string) => void }
   return run;
 }
 
+async function addClient(...args: readonly string[]): Promise<void> {
+  await createProgram().parseAsync([
+    ...['node', 'arcli', 'clientes', 'agregar'],
+    ...args,
+    '--email',
+    TO,
+    '--email',
+    OTHER,
+  ]);
+}
+
 const FC = [...FC_STEPS, EMIT_WITH_PDF, ...PDF_ANSWERS] as const;
 
 describe('al emitir', () => {
@@ -159,18 +181,26 @@ describe('al emitir', () => {
     expect(delivered()).toBe(1);
   });
 
-  it('escribe la dirección de la ficha del cliente', async () => {
-    await createProgram().parseAsync([
-      ...['node', 'arcli', 'clientes', 'agregar', '--cuit', String(CLIENT_CUIT)],
-      ...['--nombre', 'ACME SA', '--ir-ri', '--email', TO, '--email', OTHER],
-    ]);
+  it.each<[string, () => Promise<unknown>, readonly string[]]>([
+    ['en producción, la de la ficha del cliente', productionInvoiceFlow, [TO, OTHER]],
+    ['en testing, la propia y no la del cliente', invoiceFlow, [SENDER]],
+  ])('escribe la dirección: %s', async (_name, flow, expected) => {
+    await addClient('--cuit', String(CLIENT_CUIT), '--nombre', 'ACME SA', '--ir-ri');
 
-    const steps: Steps = [...FA_STEPS.slice(0, 3), [/¿Usamos sus datos\?/, 'Sí'], ...SERVICES, NO_OPTIONALS];
+    const steps: Steps = [
+      ...FA_STEPS.slice(0, 3),
+      [/¿Usamos sus datos\?/, 'Sí'],
+      ...SERVICES,
+      NO_OPTIONALS,
+      EMIT_WITH_PDF,
+      ...PDF_ANSWERS,
+      [ASK, 'Sí'],
+      [ADDRESS, KEEP],
+    ];
+    const run = await runAssistant(flow, { steps });
 
-    await emit([...steps, EMIT_WITH_PDF, ...PDF_ANSWERS, [ASK, 'Sí'], [ADDRESS, KEEP]]);
-
-    expect(recipients()).toContain(TO);
-    expect(recipients()).toContain(OTHER);
+    expectFinished(run, steps);
+    expect(recipients().match(/<[^>]+>/g)).toEqual(expected.map((address) => `<${address}>`));
   });
 
   it('valida la dirección ahí mismo', async () => {
@@ -358,5 +388,123 @@ describe('en cada flujo que emite', () => {
     expect(run.error).toBeUndefined();
     expect(run.asked.join()).not.toMatch(/email/i);
     expect(delivered()).toBe(0);
+  });
+});
+
+describe('notas E y "Repetir" E: la dirección de la ficha del cliente de la que se copian', () => {
+  const production = () => createInteractiveSession({ produccion: true });
+
+  /** La E 00003-00000001, emitida al cliente guardado, y ARCA devolviéndola con su CAE. */
+  async function emitToSavedClient(): Promise<void> {
+    await addClient('--pais-destino', '212', '--nombre', 'ACME LLC', '--domicilio', '123 Main St', '--alias', 'acme');
+    sdk.wsfex.getLastCmp.mockResolvedValue({
+      FEXGetLast_CMPResult: { FEXErr: { ErrCode: 0, ErrMsg: 'OK' }, FEXResult_LastCMP: { Cbte_nro: 0 } },
+    });
+    await createProgram().parseAsync([
+      ...['node', 'arcli', 'fe', '--cliente', 'acme', '--item', '|Consultoría|1|1500|unidades', '--moneda', 'PES'],
+      ...['--punto-venta', '3', '--produccion', '--emitir'],
+    ]);
+
+    const { cae } = (await openLocalVoucherRecords(production().runtime).findByNumber({
+      numero: 1,
+      puntoVenta: 3,
+      tipo: 19,
+    }))!;
+    const consulted = await sdk.wsfex.getCmp();
+
+    consulted.FEXGetCMPResult.FEXResultGet.Cae = cae;
+    sdk.wsfex.getCmp.mockResolvedValue(consulted);
+    sdk.wsfex.getLastCmp.mockResolvedValue({
+      FEXGetLast_CMPResult: { FEXErr: { ErrCode: 0, ErrMsg: 'OK' }, FEXResult_LastCMP: { Cbte_nro: 1 } },
+    });
+  }
+
+  it.each<[string, () => Promise<unknown>, Steps]>([
+    ['nota E', () => runNoteFlow(production(), 'debito'), NOTE_E_STEPS],
+    [
+      'repetir E',
+      () => runRepeatFlow(production()),
+      [
+        [/Qué comprobante querés repetir/, 'Factura de exportación E'],
+        [/Cuál repetimos/, '00003-00000001'],
+        ...KEEP_EXPORT_ITEMS,
+        [/Fecha de pago/, ''],
+        NO_OPTIONALS,
+      ],
+    ],
+  ])('%s', async (_name, flow, steps) => {
+    await emitToSavedClient();
+
+    const script: Steps = [...steps, EMIT_WITH_PDF, [ASK, 'Sí'], [ADDRESS, KEEP]];
+    const run = await runAssistant(flow, { steps: script });
+
+    expectFinished(run, script);
+    expect(recipients()).toContain(TO);
+    // La nota y la repetida no quedan vinculadas: solo se propone la dirección.
+    expect(run.requests).toHaveLength(1);
+  });
+});
+
+describe('Ctrl+C mientras se manda', () => {
+  const emitting: Steps = [[MENU, 'Emitir factura'], ...FC, [ASK, 'Sí'], [ADDRESS, TO], EXIT];
+  const fromList: Steps = [
+    [MENU, 'Consultas'],
+    [/consult/i, 'Mis comprobantes'],
+    [/Qué comprobantes querés consultar/, 'Factura C'],
+    [/Qué factura C querés ver/, '00003-00000041'],
+    [/¿Qué hacemos con este comprobante/, 'Mandar por email'],
+    [/Descripción/, ''],
+    [/Condición de venta/, 'Omitir'],
+    [/¿Mandamos el email igual/, 'Sí, mandarlo'],
+    [ADDRESS, TO],
+    [/Qué factura C querés ver/, BACK],
+    [/consult/i, 'Volver al menú'],
+    EXIT,
+  ];
+
+  /** Un servidor que se queda callado en `silent`, y un Ctrl+C cuando ya recibió `received`. */
+  async function cutWhileSending(steps: Steps, silent: 'AUTH' | 'FIN', received: (line: string) => boolean) {
+    await server.close();
+    server = await startSmtpServer({ certificate, replies: { [silent]: null } });
+    configure();
+
+    let cut: Promise<unknown> = Promise.resolve();
+    const run = await runMenu(steps, {
+      onAsk: (message) => {
+        if (ADDRESS.test(message)) {
+          cut = vi
+            .waitFor(() => expect(server.lines.some(received)).toBe(true), { interval: 5, timeout: 5000 })
+            .then(() => process.emit('SIGINT', 'SIGINT'));
+        }
+      },
+    });
+
+    await cut;
+    expectFinished(run, steps);
+    expect(process.kill).not.toHaveBeenCalled();
+
+    return plain(run.output);
+  }
+
+  it.each<[string, Steps]>([
+    ['al emitir', emitting],
+    ['desde uno ya emitido', fromList],
+  ])('%s, antes de entregarlo: dice que no salió y el asistente sigue', async (_name, steps) => {
+    const output = await cutWhileSending(steps, 'AUTH', (line) => line.startsWith('AUTH'));
+
+    expect(delivered()).toBe(0);
+    expect(output).toMatch(/email no enviado/i);
+    expect(output).not.toMatch(/puede haber salido/i);
+  });
+
+  it.each<[string, Steps]>([
+    ['al emitir', emitting],
+    ['desde uno ya emitido', fromList],
+  ])('%s, con el email ya entregado al servidor: dice que puede haber salido', async (_name, steps) => {
+    const output = await cutWhileSending(steps, 'FIN', (line) => line === '.');
+
+    expect(delivered()).toBe(1);
+    expect(output).toMatch(/puede haber salido/i);
+    expect(output).not.toMatch(/email no enviado/i);
   });
 });

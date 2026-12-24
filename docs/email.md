@@ -45,7 +45,7 @@ Manda la factura C número 125 con su PDF y el mismo asunto y cuerpo que al emit
 
 ### Desde el modo interactivo
 
-En **Configuración → Email** ves cómo está, lo configurás y mandás uno de prueba. Al emitir con PDF, [pregunta si lo mandás](modo-interactivo.md#email), y en **Consultas → Mis comprobantes** está **Mandar por email** para uno ya emitido.
+En **Configuración → Email** ves cómo está, lo configurás y mandás uno de prueba. Al emitir con PDF, [pregunta si lo mandás](modo-interactivo.md#email), y en **Consultas → Mis comprobantes** está **Mandar por email** para uno ya emitido. En producción propone la dirección de la ficha del cliente; en testing, la tuya, y podés cambiarla.
 
 ### El asunto y el cuerpo
 

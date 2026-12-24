@@ -19,7 +19,6 @@ import {
   describeIssuedPdf,
   DOUBTFUL_TEXTS_REASON,
   formatPdfOutcomeAsText,
-  PDF_QUESTION,
 } from '../../modules/pdf/pdf.presenter';
 import type { SavedPdf } from '../../modules/pdf/pdf.types';
 import {
@@ -30,7 +29,7 @@ import {
 } from '../../modules/pdf/pdf-generation';
 import { isArcaOnly, lookupVoucher, savedRecordOf } from '../../modules/vouchers/voucher-lookup';
 import type { VoucherDetail } from '../../modules/vouchers/voucher-query';
-import { attentionNoticesPanel, noticePanel, writeTerminalOutput } from '../../ui';
+import { attentionNoticesPanel, noticePanel, withIcon, writeTerminalOutput } from '../../ui';
 import { attachEmails, createPdfExporter, defaultPdfStepDependencies } from '../commands/billing.command.pdf';
 import { issuedEmailable } from '../commands/issued-pdf.shared';
 import { withConfigService } from '../config-service';
@@ -74,20 +73,19 @@ function warnPdfNotices(notices: readonly string[]): void {
 type IssuedAction = 'email' | 'no' | 'pdf';
 
 /**
- * Qué hacer con el comprobante que se está viendo. Arranca en "No", para que Enter siga volviendo a la lista. Uno sin CAE
- * no puede tener PDF.
+ * Qué hacer con el comprobante que se está viendo. Arranca en "Volver", para que Enter siga volviendo a la lista. Uno sin
+ * CAE no puede tener PDF.
  */
 const askIssuedAction = async (cae: string | undefined): Promise<IssuedAction> =>
   cae
     ? chooseOne<IssuedAction>(
-        PDF_QUESTION.message,
+        '¿Qué hacemos con este comprobante?',
         [
-          actionChoice('check', PDF_QUESTION.yes, 'pdf' as const),
           actionChoice('check', 'Mandar por email', 'email' as const),
-          actionChoice('cross', PDF_QUESTION.no, 'no' as const),
+          actionChoice('check', 'Generar el PDF', 'pdf' as const),
         ],
         'no',
-        { escapeValue: 'no' },
+        { back: { label: withIcon('back', 'Volver'), value: 'no' }, escapeValue: 'no' },
       )
     : 'no';
 
