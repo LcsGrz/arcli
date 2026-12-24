@@ -1144,7 +1144,7 @@ arcli resumen --todo-importado --json
 | Un comprobante guardado sin cotización o sin total         | `arcli consultar … --arca`                                                                                       |
 | Es testing, donde ARCA no informa los puntos de venta      | `arcli resumen --produccion`                                                                                     |
 
-Si son muchos los que faltan, es más rápido bajarlos de Mis Comprobantes e [importarlos](#importar-comprobantes-de-arca). Uno con fecha posterior a hoy no está en el total, pero sí en el porcentaje y en lo que queda.
+Si faltan varios seguidos y ningún comando los trae juntos, en producción manda a [importarlos](#importar-comprobantes-de-arca) y dice de qué número a qué número tiene que traer el archivo de Mis Comprobantes. En la E sugiere `arcli consultar` o `arcli ultimos`: el archivo no sirve para las que están en moneda extranjera. Uno con fecha posterior a hoy no está en el total, pero sí en el porcentaje y en lo que queda.
 
 Si en el padrón no figurás como monotributista, o no se pudo saber tu categoría, muestra el total sin tope y dice por qué. Sale con `0` esté completo o no: lo dice `completo` en el [JSON](input-output.md#resumen-del-monotributo-resumen). Sale con `1` si no se pudo hacer.
 

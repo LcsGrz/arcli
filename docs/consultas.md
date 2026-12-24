@@ -112,6 +112,8 @@ Suma lo que facturaste en los 12 meses que ARCA mira en la próxima recategoriza
 
 Si algo no se cumple, el total sale como parcial, sin tope ni porcentaje ni resto, con la lista de lo que falta y el comando que lo trae. En testing nunca se puede comprobar.
 
+**Si faltan varios seguidos.** Cuando ningún comando los trae juntos, te manda a importarlos: bajá de Mis Comprobantes un archivo que incluya del primero al último que falta. Pasa, por ejemplo, entre un archivo que ya importaste y lo que emitiste con ARCLI.
+
 **Si falta algo de antes del período en lo importado.** Hace falta el número anterior al primero, para saber que no hay otro en el medio. Bajá de Mis Comprobantes un archivo que empiece antes, con ese número incluido: importar el mismo otra vez no alcanza.
 
 **Qué más avisa.** Si en los últimos 12 meses corridos llegaste al 90 % del tope de la categoría más alta, o si ya lo pasaste: pasarlo en cualquier momento es causa de [exclusión](https://www.arca.gob.ar/monotributo/ayuda/exclusion.asp). Y si tu categoría empezó dentro del período: quien se inscribió entonces puede tener que proyectar lo facturado a 12 meses, y ARCLI no lo hace. La categoría también mira la superficie, la luz y el alquiler.

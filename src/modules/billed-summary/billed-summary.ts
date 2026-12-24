@@ -51,7 +51,7 @@ export async function buildBilledSummary(input: BilledSummaryInput): Promise<Bil
   const [asked, status] = isTesting
     ? [{ gaps: [], lastNumbers: saved.lastNumbers, web: [] }, undefined]
     : await Promise.all([askLastNumbers(arca, saved, now, self), input.status()]);
-  const main = await measure(store, saved, wholePeriod, asked, now);
+  const main = await measure(input, saved, wholePeriod, asked);
   const suffix = commandEnvironment === undefined ? '' : ` --${commandEnvironment}`;
   const faltantes = [
     ...(isTesting
@@ -92,7 +92,7 @@ export async function buildBilledSummary(input: BilledSummaryInput): Promise<Bil
     limitCents(status.letter),
     sumCents(main.vouchers),
   );
-  const recent = await measure(store, savedInWindow, window, asked, now);
+  const recent = await measure(input, savedInWindow, window, asked);
   const exclusion =
     recent.gaps.length > 0 ? undefined : exclusionRisk(recent.vouchers, window, limitCents(TOP_CATEGORY));
 
@@ -141,17 +141,16 @@ const sumCents = (vouchers: readonly MeasuredVoucher[]): number => vouchers.redu
 
 /** Los de un período en pesos y lo que les falta: números, cotizaciones o totales. */
 async function measure(
-  store: BilledSummaryInput['store'],
+  input: BilledSummaryInput,
   saved: VoucherPeriod,
   periodo: VoucherDateRange,
   asked: AskedNumbers,
-  now: Date,
 ): Promise<{ readonly gaps: readonly SummaryGap[]; readonly vouchers: readonly MeasuredVoucher[] }> {
   const measured = saved.records.map((record) => ({ fecha: record.fecha, ...measureRecord(record) }));
 
   return {
     gaps: [
-      ...(await numberingGaps(store, saved, periodo, asked, now)),
+      ...(await numberingGaps(input, saved, periodo, asked)),
       ...measured.flatMap(({ gap }) => (gap ? [gap] : [])),
     ],
     vouchers: measured.flatMap(({ cents, fecha }) => (cents === undefined ? [] : [{ cents, fecha }])),

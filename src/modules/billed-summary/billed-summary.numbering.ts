@@ -4,6 +4,7 @@ import { isPointOfSaleError } from '../../lib/errors/query-error';
 import { EXPORT_VOUCHER_KINDS } from '../catalog/export-kinds';
 import { VOUCHER_KIND_MAP } from '../catalog/voucher-kind-map';
 import { isExportVoucherType } from '../catalog/voucher-types';
+import type { ArcliEnvironment } from '../config/config.schemas';
 import { padronFailureParts } from '../padron/padron';
 import { cutsService } from '../period-vouchers/period-vouchers.fetch';
 import {
@@ -182,11 +183,10 @@ function failedQuery(error: unknown, gap: Pick<SummaryGap, 'comando' | 'puntoVen
 
 /** Los números que faltan en `periodo` con lo guardado (`saved`) y lo que dijo ARCA. */
 export async function numberingGaps(
-  store: BilledSummaryInput['store'],
+  { environment, now, store }: Pick<BilledSummaryInput, 'environment' | 'now' | 'store'>,
   saved: VoucherPeriod,
   periodo: VoucherDateRange,
   { lastNumbers, web }: Pick<AskedNumbers, 'lastNumbers' | 'web'>,
-  now: Date,
 ): Promise<SummaryGap[]> {
   const today = formatDateAsArcaDate(now);
   const lastOf = (series: VoucherSeries) =>
@@ -226,9 +226,12 @@ export async function numberingGaps(
       .flatMap((missing) => (missing.hasta === null && isFromWeb(missing) ? upToNoted(missing) : [missing]))
       .map((missing): SummaryGap => {
         const { desde, hasta, puntoVenta, tipo } = missing;
+        const last = lastOf(missing);
 
         return {
-          ...(isFromWeb(missing) ? fromFile(missing, isSaved(missing)) : fromArca(missing, lastOf(missing))),
+          ...(isFromWeb(missing) || needsFile(missing, last, environment)
+            ? fromFile(missing, isSaved(missing))
+            : fromArca(missing, last, environment)),
           desde,
           ...(hasta === null ? {} : { hasta }),
           motivo: 'numeracion',
@@ -243,8 +246,36 @@ export async function numberingGaps(
 
 type GapFix = Pick<SummaryGap, 'comando' | 'detalle'>;
 
-/** Por web service no se puede: con el archivo de Mis Comprobantes. `isSaved`: si ya hay alguno de la serie. */
-function fromFile({ haciaAtras, hasta }: MissingVouchers, isSaved: boolean): GapFix {
+const countOf = (desde: number, hasta: number): number => hasta - desde + 1;
+
+/**
+ * Si faltan varios que ningún comando trae juntos: van con el archivo. En testing no hay, y de la E no trae las que
+ * están en moneda extranjera (`readIssuedVouchers`). `last`: el último de ARCA, o 0.
+ */
+function needsFile(
+  { comando, desde, hasta, tipo }: MissingVouchers,
+  last: number,
+  environment: ArcliEnvironment,
+): boolean {
+  return (
+    environment === 'produccion' &&
+    !isExportVoucherType(tipo) &&
+    hasta !== null &&
+    comando.includes('<número>') &&
+    // Justo los que lista `ultimos`.
+    !(hasta === last && countOf(desde, hasta) <= MAX_RECENT_VOUCHERS)
+  );
+}
+
+/** Con el archivo de Mis Comprobantes. `isSaved`: si ya hay alguno de la serie. */
+function fromFile({ desde, haciaAtras, hasta }: MissingVouchers, isSaved: boolean): GapFix {
+  if (hasta !== null && hasta > desde) {
+    return {
+      comando: IMPORT_COMMAND,
+      detalle: `Bajá de Mis Comprobantes un archivo que incluya del ${desde} al ${hasta}`,
+    };
+  }
+
   return {
     comando: IMPORT_COMMAND,
     ...(haciaAtras === undefined || !isSaved
@@ -259,21 +290,18 @@ function fromFile({ haciaAtras, hasta }: MissingVouchers, isSaved: boolean): Gap
  * Los comandos de `voucher-series.ts` traen `<número>` si faltan más de los que lista `ultimos`: acá se tienen que poder
  * correr tal cual. `last`: el último de ARCA, o 0.
  */
-function fromArca({ comando, desde, haciaAtras, hasta, puntoVenta, tipo }: MissingVouchers, last: number): GapFix {
+function fromArca(missing: MissingVouchers, last: number, environment: ArcliEnvironment): GapFix {
+  const { comando, desde, haciaAtras, hasta, puntoVenta, tipo } = missing;
+
   if (hasta === null) {
     return { comando };
   }
 
   // El principio: con el pegado al período ya se sabe que los de más atrás son de antes.
-  if (haciaAtras !== undefined && hasta !== last) {
-    const advice =
-      haciaAtras > 1
-        ? tooManyAdvice(desde, hasta)
-        : // Sin ninguno anterior guardado no se sabe cuántos faltan.
-          hasta > MAX_RECENT_VOUCHERS
-          ? { detalle: `Si faltan más de antes, ${IMPORT_ADVICE}` }
-          : {};
+  const isStart = haciaAtras !== undefined && hasta !== last;
+  const advice = environment === 'produccion' ? importAdvice(desde, hasta, isStart && haciaAtras === 1) : {};
 
+  if (isStart) {
     return { comando: consultCommand(tipo, hasta, puntoVenta), ...advice };
   }
 
@@ -283,11 +311,17 @@ function fromArca({ comando, desde, haciaAtras, hasta, puntoVenta, tipo }: Missi
       : hasta === last
         ? `${recentCommand({ puntoVenta, tipo })} --cantidad ${MAX_RECENT_VOUCHERS}`
         : consultCommand(tipo, desde, puntoVenta),
-    ...tooManyAdvice(desde, hasta),
+    ...advice,
   };
 }
 
-const IMPORT_ADVICE = 'conviene importar el archivo de Mis Comprobantes';
+/** `isOpenStart`: sin ninguno anterior guardado, no se sabe cuántos faltan. */
+function importAdvice(desde: number, hasta: number, isOpenStart: boolean): Pick<SummaryGap, 'detalle'> {
+  const count = isOpenStart ? hasta : countOf(desde, hasta);
 
-const tooManyAdvice = (desde: number, hasta: number): Pick<SummaryGap, 'detalle'> =>
-  hasta - desde + 1 > MAX_RECENT_VOUCHERS ? { detalle: `Son muchos: ${IMPORT_ADVICE}` } : {};
+  return count > MAX_RECENT_VOUCHERS
+    ? {
+        detalle: `${isOpenStart ? 'Si faltan más de antes,' : 'Son muchos:'} conviene importar el archivo de Mis Comprobantes`,
+      }
+    : {};
+}
