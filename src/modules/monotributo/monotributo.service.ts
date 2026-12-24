@@ -152,6 +152,22 @@ export function savedOwnCategory({
     : undefined;
 }
 
+/** Guarda lo que contesto el padron (`letter` en null: sin categoria). Es un cache: si no se puede escribir, no es un error. */
+export function rememberOwnCategory({
+  now,
+  store,
+  ...category
+}: { readonly now: Date; readonly store: Pick<MonotributoStore, 'saveOwnCategory'> } & Omit<
+  SavedOwnCategory,
+  'consultedOn'
+>): void {
+  try {
+    store.saveOwnCategory({ ...category, consultedOn: formatDateAsArcaDate(now) });
+  } catch {
+    // Se vuelve a consultar la proxima vez.
+  }
+}
+
 /**
  * La categoria del CUIT de la config, para marcar su fila. Se consulta el padron una vez por CUIT y entorno y se
  * guarda; con `refresh`, de nuevo. La guardada vence en cada corte de febrero y agosto: la recategorizacion es
@@ -174,7 +190,7 @@ export async function resolveOwnCategory(
   try {
     const letter = await options.lookup();
 
-    store.saveOwnCategory({ consultedOn: formatDateAsArcaDate(options.now), cuit, environment, letter });
+    rememberOwnCategory({ cuit, environment, letter, now: options.now, store });
 
     return letter;
   } catch {

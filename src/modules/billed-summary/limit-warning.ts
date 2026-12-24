@@ -29,7 +29,7 @@ export interface LimitWarningInput {
   readonly cuit: number;
   readonly environment: ArcliEnvironment;
   readonly now: Date;
-  /** Lo que guardó `arcli monotributo`. */
+  /** Lo que guardaron `arcli monotributo` y `arcli resumen`. */
   readonly openCategories: () => Pick<MonotributoStore, 'readOwnCategory' | 'readTable'>;
   readonly records: Pick<VoucherRecordStore, 'readPeriod'>;
   /** Los del lote, o el único. */

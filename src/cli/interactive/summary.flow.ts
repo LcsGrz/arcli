@@ -85,7 +85,9 @@ export async function runSummaryQuery(session: InteractiveSession): Promise<void
   const ports =
     runtime.environment === 'testing'
       ? undefined
-      : openSummaryPorts(session.arca, cuit, () => new ArcaClientFactory().createExportGateway(runtime));
+      : openSummaryPorts(session.arca, { cuit, environment: runtime.environment }, () =>
+          new ArcaClientFactory().createExportGateway(runtime),
+        );
   let shown = await showSummary(session, cuit, ports, false);
   let last: Action | undefined;
 
