@@ -1,5 +1,6 @@
 import type { SpawnOptions } from 'node:child_process';
 import { delimiter, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const CLI = resolve('dist/cli/index.js');
 
@@ -13,6 +14,10 @@ const SYSTEM_PATH =
         .map((folder) => join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', folder))
         .join(delimiter)
     : '/usr/bin:/bin:/usr/sbin:/sbin';
+
+/** En Windows, Bun no encuentra un preload como `file:///D:/…`, y `BUN_OPTIONS` puede tomar la `\` como escape. */
+const preloadPath = (preload: string): string =>
+  (preload.startsWith('file:') ? fileURLToPath(preload) : preload).replaceAll('\\', '/');
 
 export type Launch = readonly [command: string, args: readonly string[], options: SpawnOptions];
 
@@ -43,7 +48,7 @@ export function withProgram(program: string | undefined, [command, args, options
       ...options,
       env: {
         ...Object.fromEntries(inherited),
-        BUN_OPTIONS: [...required, ...preloads].map((preload) => `--preload=${preload}`).join(' '),
+        BUN_OPTIONS: [...required, ...preloads].map((preload) => `--preload=${preloadPath(preload)}`).join(' '),
         PATH: SYSTEM_PATH,
       },
     },
