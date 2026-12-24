@@ -57,7 +57,7 @@ necesitan el certificado configurado.
 | Si ARCA anda y el punto de venta sirve | `arcli estado` |
 | Categorías del monotributo | `arcli monotributo` |
 | Cuánto queda del tope del monotributo (experimental) | `arcli resumen` |
-| Conectar ARCLI con un programa de IA, solo para consultar y previsualizar | `arcli mcp` |
+| Conectar ARCLI con un programa de IA, para consultar, previsualizar y guardar con confirmación | `arcli mcp` |
 
 ARCLI no manda emails ni tiene un comando para repetir una factura: se busca la anterior y se emite otra.
 
@@ -836,12 +836,18 @@ comprobante, el tope de la categoría y lo que queda. Lee la base local y consul
 ### `arcli mcp`
 
 Servidor MCP por `stdio`, para programas de IA de la misma computadora (`claude mcp add --scope user arcli -- arcli mcp`). No lo
-corras a mano: queda esperando. No emite, no importa ni cambia la config; si tenés terminal, los comandos con `--json` dan más.
+corras a mano: queda esperando. No emite; si tenés terminal, los comandos con `--json` dan más.
 
-Herramientas, todas con `entorno` obligatorio: `resumen`, `comprobantes`, `consultar_comprobante`, `consultar_cuit`,
+De consulta, todas con `entorno` obligatorio: `resumen`, `comprobantes`, `consultar_comprobante`, `consultar_cuit`,
 `categorias_monotributo`, `estado_arca` y `previsualizar_comprobante` (A, B y C, sin FCE; `comprobante` lleva las claves de
 `--cargar`). Contestan con el JSON del comando, solo con los campos permitidos: sin rutas, cuentas bancarias ni, en
 `comprobantes`, de quién es cada uno (salvo `conDatosDeClientes: true`). Un error trae `codigo`, `error` y `sugerencia`.
+
+Guardan, y antes la persona ve qué cambia y lo confirma en un cuadro del programa de IA: `importar_comprobantes` (`archivo`, la ruta
+completa del CSV), `agregar_cliente`, `editar_cliente` y `cambiar_configuracion` (`clave`, `valor`; solo las claves de una lista: ni
+credenciales, ni `cuenta`, ni `cuit`, `entorno` o `emitir`). Sin su sí no se guarda nada y contestan
+`{guardado: false, motivo: "rechazado"|"cancelado"|"sin-cuadro"|"fallo"|"cambio", mensaje, comando}`: pasale `comando` a la persona, no lo
+corras vos.
 
 ### `arcli clientes`
 

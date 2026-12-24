@@ -33,6 +33,7 @@ import {
 import type { ArcliConfig } from './config.schemas';
 import {
   areBackupsEnabled,
+  CONFIG_DEFAULTS,
   formatEnvironmentLabel,
   isEquivalentCommandShown,
   isPadronLookupEnabled,
@@ -45,7 +46,8 @@ import type { ConfigPublicKey } from './config-key-table';
 import { findDeprecatedConfigKey } from './config-keys';
 import type { PendingConfigProblems } from './config-problems';
 
-interface PublicConfigSnapshot {
+/** El `--json` de `arcli config`. */
+export interface PublicConfigSnapshot {
   readonly alicuota?: ArcliConfig['alicuotaPorDefecto'];
   readonly aliasCbu?: string;
   /** Siempre con el valor resuelto: sin nada guardado, `comandoEquivalente` y `ofrecerGuardarCliente` son true. */
@@ -358,6 +360,24 @@ const withDefaultMark = (text: string, byDefault: boolean): string => (byDefault
  */
 export function formatConfigValue(key: ConfigPublicKey, config: ArcliConfig, paths: ConfigPathSnapshot): string {
   const { byDefault, text } = configValueText(key, toPublicSnapshot(config, paths), config, paths);
+
+  return withDefaultMark(text, byDefault);
+}
+
+/** Las que el `--json` no alcanza para mostrar: no dice si están guardadas o son el valor por defecto. */
+type NotSerializedKey = 'consultarPadron' | 'copias' | 'cuenta' | 'pdfCarpeta' | 'ticketPath';
+
+/**
+ * Un dato como lo muestra `formatConfigValue`, desde el `--json` de `arcli config` (`arcli mcp`, que no abre la config).
+ * El `--json` trae ya resuelto lo que tiene un valor por defecto (`pdf`, `asistente`): sale sin "(por defecto)".
+ */
+export function formatSerializedConfigValue(
+  key: Exclude<ConfigPublicKey, NotSerializedKey>,
+  snapshot: PublicConfigSnapshot,
+): string {
+  const { asistente, pdf, pdfCarpeta: pdfFolder, ticketPath } = snapshot;
+  const saved: ArcliConfig = { ...CONFIG_DEFAULTS, asistente, pdf };
+  const { byDefault, text } = configValueText(key, snapshot, saved, { pdfFolder, ticketPath });
 
   return withDefaultMark(text, byDefault);
 }

@@ -4,7 +4,7 @@
 
 Conectás ARCLI una vez y le preguntás a Claude, en tus palabras, cuánto facturaste o qué dice ARCA de un CUIT. Contesta con lo mismo que ves en ARCLI.
 
-Desde esta conexión se consulta y se arman vistas previas. **No se emite, no se importa y no se cambia tu configuración.** Para emitir, usá ARCLI como siempre.
+También puede importar tus comprobantes, cargar clientes y cambiar datos de tu configuración, pero **antes de guardar ves qué cambia y lo confirmás vos**. Desde esta conexión no se emite: para eso, usá ARCLI como siempre.
 
 ## Antes de empezar
 
@@ -67,6 +67,25 @@ Dos cosas para tener en cuenta:
 
 La vista previa sirve para facturas, notas y recibos A, B y C. La Factura E y la Factura de Crédito Electrónica se hacen con ARCLI.
 
+## Qué le podés pedir que guarde
+
+| Le pedís                                                          | Qué hace                                                                  |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| "Importá el archivo de Mis Comprobantes que está en mi Descargas" | Guarda los comprobantes que falten, siempre en producción. No los duplica |
+| "Agendá a Acme SA, CUIT 30-70996581-2, responsable inscripto"     | Agrega el cliente a tu agenda                                             |
+| "Cambiale el teléfono a Acme"                                     | Cambia solo ese dato                                                      |
+| "Usá el punto de venta 5"                                         | Cambia ese dato de tu configuración                                       |
+
+Antes de guardar, tu programa de IA te muestra un cuadro con lo que va a cambiar: en un archivo, cuántos comprobantes son nuevos, de qué período y cuáles quedan afuera; en un cliente o en la configuración, lo que decía y lo que va a decir. Para guardarlo, marcá **Sí, lo confirmo** y aceptá.
+
+**Si no lo confirmás, no se guarda nada.** Tampoco si cerrás el cuadro, si tu programa no sabe mostrarlo o si el archivo cambió mientras lo mirabas. En esos casos Claude te pasa el comando, por si lo querés correr vos en la terminal. En Windows, pegalo en PowerShell y no en `cmd`, que lee distinto las comillas.
+
+Si el cuadro falla, algunos programas cortan el pedido: tampoco se guarda nada, pero Claude no recibe el comando.
+
+Para importar, dale la ruta completa del CSV. Si ARCA te bajó un ZIP, descomprimilo antes. [Cómo bajarlo](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca).
+
+De la configuración se pueden cambiar los datos comunes: punto de venta, concepto, alícuota, moneda, condición de IVA y de venta, tope propio del monotributo, cuándo se hace el PDF, filas por lista, preguntas del asistente, actividad de exportación y tus datos para el PDF. **No se cambian desde acá** los certificados y las claves, el CUIT, las cuentas bancarias, el entorno, emitir sin preguntar ni las carpetas. Eso lo cambiás vos en ARCLI.
+
 ## Qué datos le llegan al servicio de IA
 
 Lo que ARCLI contesta queda en la conversación, así que **llega a la empresa del programa de IA que uses**, como cualquier cosa que le escribas.
@@ -74,17 +93,19 @@ Lo que ARCLI contesta queda en la conversación, así que **llega a la empresa d
 - **Nunca salen** tu certificado, tu clave, los tickets de ARCA, en qué carpetas están ni tus cuentas bancarias.
 - **En las listas y los totales** van fechas, números e importes, sin decir de quién es cada comprobante. Si querés los nombres y documentos de tus clientes, pedíselos.
 - **Si preguntás por un comprobante o un CUIT puntual**, sí van el nombre, el documento y el domicilio que tenga.
+- **Lo que muestra el cuadro para confirmar** lo ves vos. A Claude le llega el resultado: del cliente que guardaste, sus datos; de un archivo importado, cuántos comprobantes entraron y los números de los que no.
 - Lo que vos escribís en el chat, como el nombre de un cliente, también le llega.
 
 ARCLI no le manda nada por su cuenta: contesta solo cuando Claude le pregunta.
 
 ## Límite conocido
 
-El límite es de esta conexión, no de tu computadora. Un asistente que además puede usar la terminal, como Claude Code, puede correr `arcli fc --emitir` por su cuenta, igual que cualquier otro comando. Claude Code te pide permiso antes, pero [se puede configurar](https://code.claude.com/docs/en/hooks) para que conteste solo. Si le diste permiso para todo, no hay un cuadro que te frene: revisá qué le dejás hacer.
+El límite es de esta conexión, no de tu computadora. Un asistente que además puede usar la terminal, como Claude Code, puede correr `arcli fc --emitir` por su cuenta, igual que cualquier otro comando. Claude Code te pide permiso antes, pero [se puede configurar](https://code.claude.com/docs/en/hooks) para que conteste solo. Eso también vale para el cuadro de confirmación: protege de un error de la IA, no de una computadora configurada para contestarlo sola. Revisá qué le dejás hacer.
 
 ## Qué está probado
 
 - **Claude Code en macOS:** lo probamos conversando en testing: cuánto se facturó, los datos de un CUIT, el resumen y una vista previa. Le pedimos que emitiera y no emitió. Las demás consultas, con un programa de prueba y un ARCA simulado.
+- **Importar, clientes y configuración:** con un programa de prueba, confirmando, rechazando y sin cuadro. Todavía no lo probamos conversando con Claude.
 - **Claude Desktop, Windows y Linux:** todavía sin probar. Los pasos salen de la [documentación de MCP](https://modelcontextprotocol.io/docs/develop/connect-local-servers).
 - **Otros programas de IA:** los que abren servidores MCP locales (`stdio`) usan el mismo comando, `arcli mcp`. Sin probar.
 

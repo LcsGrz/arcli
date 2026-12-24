@@ -1,82 +1,21 @@
 import { z } from 'zod';
 
 import { CUIT_LENGTH_REASON, parseCuit } from '../../lib/identity/cuit';
-import { parseJsonInput } from '../../lib/json/json-input-issues';
 import { POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { billingJsonInputSchema } from '../../modules/billing/billing.json-input';
 import { EXPORT_VOUCHER_KINDS } from '../../modules/catalog/export-kinds';
 import { VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
 import { billingConceptValueSchema, billingIvaConditionSchema } from '../../modules/catalog/voucher-values';
-import { type ArcliEnvironment, arcliEnvironmentSchema } from '../../modules/config/config.schemas';
 
+import { defineTool, type McpTool } from './mcp-tool';
+import { WRITE_TOOLS } from './mcp-write-tools';
 import { fields, listOf, text, texts } from './shown-fields';
 
 /*
  * Lo que `arcli mcp` le ofrece a un programa de IA: la única lista. Cada herramienta corre un comando que ya existe, con
- * `--json`; sumar una es sumar un elemento. Las que cambian algo o emiten van a llevar otro nivel, con la confirmación
- * de la persona (docs/architecture.md, "Conexión con IA").
+ * `--json`; sumar una es sumar un elemento. Las que guardan algo están en mcp-write-tools.ts y llevan otro nivel, con la
+ * confirmación de la persona (docs/architecture.md, "Conexión con IA").
  */
-
-/** Cuánto puede hacer sin preguntar. `directo`: consulta o arma una vista previa. */
-export type McpToolLevel = 'directo';
-
-/** El comando que contesta un pedido. */
-export interface ArcliCall {
-  /** Sin `arcli`, con el entorno y `--json`. */
-  readonly args: readonly string[];
-  readonly environment: ArcliEnvironment;
-  /** Lo que se pasa por `--cargar`. */
-  readonly file?: unknown;
-  /** Los campos de la respuesta que salen; los demás se descartan. */
-  readonly shown: z.ZodType<object>;
-}
-
-export interface McpTool {
-  readonly description: string;
-  readonly input: z.ZodObject;
-  readonly level: McpToolLevel;
-  readonly name: string;
-  /** Falla con un `InputValidationError` si los datos no son los de la herramienta. */
-  readonly prepare: (input: unknown) => ArcliCall;
-  /** Guarda en esta computadora lo que trae de ARCA. */
-  readonly saves?: boolean;
-  readonly title: string;
-}
-
-const environment = arcliEnvironmentSchema
-  .describe('`produccion`: los comprobantes de verdad. `testing`: el entorno de pruebas de ARCA.')
-  .meta({ title: 'Entorno' });
-
-type Input<Shape extends z.ZodRawShape> = z.infer<z.ZodObject<Shape>>;
-
-function defineTool<Shape extends z.ZodRawShape>({
-  command,
-  input: shape,
-  ...tool
-}: Omit<McpTool, 'input' | 'prepare'> & {
-  readonly command: (input: Input<Shape>) => {
-    readonly args: readonly string[];
-    readonly file?: unknown;
-    readonly shown: z.ZodType<object>;
-  };
-  readonly input: Shape;
-}): McpTool {
-  const input = z.object({ entorno: environment, ...shape }).strict();
-  // Con `Shape` genérico, TypeScript no resuelve la forma del objeto ya con `entorno`.
-  const typedInput = input as unknown as z.ZodType<Input<Shape> & { readonly entorno: ArcliEnvironment }>;
-  const keys = { byParent: { '': Object.keys(input.shape) }, flagHints: {} };
-
-  return {
-    ...tool,
-    input,
-    prepare: (value) => {
-      const data = parseJsonInput(typedInput, value, keys, `En los datos de \`${tool.name}\``);
-      const { args, ...call } = command(data);
-
-      return { ...call, args: [...args, `--${data.entorno}`, '--json'], environment: data.entorno };
-    },
-  };
-}
 
 // --- Entrada ----------------------------------------------------------------------------------------------------------
 
@@ -260,7 +199,6 @@ export const MCP_TOOLS: readonly McpTool[] = [
         .optional()
         .describe('true: el período que cerró con el último semestre, no el que está en curso.'),
     },
-    level: 'directo',
     name: 'resumen',
     title: 'Resumen del monotributo',
   }),
@@ -304,7 +242,6 @@ export const MCP_TOOLS: readonly McpTool[] = [
         .describe('true: sin la lista, para un período largo o si alcanza con el total.'),
       tipo: anyVoucher.optional(),
     },
-    level: 'directo',
     name: 'comprobantes',
     title: 'Comprobantes de un período',
   }),
@@ -320,7 +257,6 @@ export const MCP_TOOLS: readonly McpTool[] = [
       puntoVenta: positiveInteger.optional().describe('Sin indicarlo, el de la configuración.'),
       tipo: anyVoucher,
     },
-    level: 'directo',
     name: 'consultar_comprobante',
     saves: true,
     title: 'Un comprobante emitido',
@@ -330,7 +266,6 @@ export const MCP_TOOLS: readonly McpTool[] = [
     description:
       'Lo que ARCA tiene de un CUIT: nombre, domicilio fiscal, condición frente al IVA, impuestos y actividades.',
     input: { cuit: cuit.describe(`El CUIT o CUIL: ${CUIT_LENGTH_REASON}.`) },
-    level: 'directo',
     name: 'consultar_cuit',
     title: 'Datos de un CUIT',
   }),
@@ -339,7 +274,6 @@ export const MCP_TOOLS: readonly McpTool[] = [
     description:
       'Las categorías del monotributo: hasta cuánto se puede facturar por año y cuánto se paga por mes. `tuCategoria` es la de la persona, si se sabe.',
     input: {},
-    level: 'directo',
     name: 'categorias_monotributo',
     title: 'Categorías del monotributo',
   }),
@@ -347,7 +281,6 @@ export const MCP_TOOLS: readonly McpTool[] = [
     command: () => ({ args: ['estado'], shown: status }),
     description: 'Si los servidores de ARCA funcionan y si el punto de venta de la persona sirve para emitir.',
     input: {},
-    level: 'directo',
     name: 'estado_arca',
     title: 'Estado de ARCA',
   }),
@@ -369,8 +302,8 @@ export const MCP_TOOLS: readonly McpTool[] = [
       ),
       tipo: shortcutOf(VOUCHER_KINDS.filter(({ isElectronicCredit }) => !isElectronicCredit)),
     },
-    level: 'directo',
     name: 'previsualizar_comprobante',
     title: 'Vista previa de un comprobante',
   }),
+  ...WRITE_TOOLS,
 ];

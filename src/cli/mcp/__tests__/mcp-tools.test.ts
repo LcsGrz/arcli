@@ -3,11 +3,12 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { commandAnswer } from '../mcp-answer';
-import { type ArcliCall, MCP_TOOLS } from '../mcp-tools';
+import type { ArcliCall } from '../mcp-tool';
+import { MCP_TOOLS } from '../mcp-tools';
 
 const PREVIEW = { concepto: 'servicios', montoTotal: 1000, tipoDocumento: 'consumidor-final' };
 
-/** Todas las herramientas, con el comando que corre cada una y un `--json` de verdad de ese comando. */
+/** Todas las herramientas de nivel directo, con el comando que corre cada una y un `--json` de verdad de ese comando. */
 const TOOLS: ReadonlyArray<{
   readonly args: readonly string[];
   readonly file?: unknown;
@@ -56,7 +57,7 @@ const TOOLS: ReadonlyArray<{
 const tool = (name: string) => {
   const found = MCP_TOOLS.find((candidate) => candidate.name === name);
 
-  if (!found) throw new Error(`No está la herramienta ${name}.`);
+  if (found?.level !== 'directo') throw new Error(`No está la herramienta ${name}.`);
 
   return found;
 };
@@ -74,9 +75,16 @@ const answered = (call: ArcliCall, output: unknown): string =>
   commandAnswer(call, { code: 0, stderr: '', stdout: JSON.stringify(output) }).content[0]?.text ?? '';
 
 describe('la lista', () => {
-  it('es exactamente esta, y todas son de nivel directo', () => {
-    expect(MCP_TOOLS.map(({ level, name, saves }) => ({ level, name, ...(saves ? { saves } : {}) }))).toEqual(
-      TOOLS.map(({ name, saves }) => ({ level: 'directo', name, ...(saves ? { saves } : {}) })),
+  it('es exactamente esta, y las que guardan piden confirmación', () => {
+    expect(MCP_TOOLS.map(({ level, name }) => ({ level, name }))).toEqual([
+      ...TOOLS.map(({ name }) => ({ level: 'directo', name })),
+      ...['importar_comprobantes', 'agregar_cliente', 'editar_cliente', 'cambiar_configuracion'].map((name) => ({
+        level: 'con-confirmacion',
+        name,
+      })),
+    ]);
+    expect(MCP_TOOLS.flatMap((each) => (each.level === 'directo' && each.saves ? [each.name] : []))).toEqual(
+      TOOLS.filter(({ saves }) => saves).map(({ name }) => name),
     );
   });
 
