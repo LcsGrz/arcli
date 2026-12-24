@@ -112,8 +112,6 @@ export async function startSmtpServer(options: TestSmtpOptions): Promise<TestSmt
 
     if (replies['CONEXION'] === 'corta') {
       socket.destroy();
-    } else if (replies['CONEXION'] === 'resetea') {
-      socket.resetAndDestroy();
     } else if (replies['CONEXION'] !== null) {
       conversation.write(`${replies['CONEXION'] ?? '220 prueba'}\r\n`);
     }

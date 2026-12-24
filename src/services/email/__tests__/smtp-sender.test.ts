@@ -212,12 +212,14 @@ it('un rechazo del email ya entregado sí dice que no salió', async () => {
   expect(error.message).toBe('127.0.0.1 aceptó la contraseña, pero no el email.');
 });
 
-it.each(
-  ['CONEXION', 'AUTH', 'MAIL', 'DATA'].flatMap((moment) => [
+it.each([
+  // Sin el RST: en Linux puede llegar antes de que termine de conectarse, y ahí no se conectó.
+  ['CONEXION', 'corta'],
+  ...['EHLO', 'AUTH', 'MAIL', 'DATA'].flatMap((moment) => [
     [moment, 'corta'],
     [moment, 'resetea'],
   ]),
-)('antes de entregarlo (%s, %s), dice que se cortó y que no salió', async (moment, how) => {
+])('antes de entregarlo (%s, %s), dice que se cortó y que no salió', async (moment, how) => {
   const error = await failure(await start({ replies: { [moment]: how } }));
 
   expect(error.code).toBe('EMAIL_CONNECTION_ERROR');
