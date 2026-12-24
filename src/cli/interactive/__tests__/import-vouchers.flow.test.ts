@@ -407,7 +407,8 @@ describe('la base (criterio 8)', () => {
     await open();
     await toImport();
     await typePath(csvFile(vouchers));
-    await shows(/datos restaurar/);
+    // En 80x24 el menú de Consultas ocupa la pantalla: el error queda arriba, en el historial.
+    await said('datos restaurar');
     await asked();
 
     expect(shownText()).toContain('¿Qué querés consultar?');

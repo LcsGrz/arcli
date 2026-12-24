@@ -363,20 +363,21 @@ El asistente pregunta "¿Emitimos?" siempre, con un comprobante o con un lote: n
 
 ## Consultas
 
-Lo que el CLI consulta con `ultimos`, `consultar`, `comprobantes`, `padron`, `constatar`, `fce-obligado`, `monotributo`, `parametros` y `estado`, y el Libro IVA de `libro-iva`, sin escribir comandos. Un error de ARCA (por ejemplo, sin conexión) se muestra y vuelve a este menú.
+Lo que el CLI consulta con `ultimos`, `consultar`, `comprobantes`, `padron`, `constatar`, `fce-obligado`, `monotributo`, `resumen`, `parametros` y `estado`, y el Libro IVA de `libro-iva`, sin escribir comandos. Un error de ARCA (por ejemplo, sin conexión) se muestra y vuelve a este menú.
 
-| Opción                            | Qué hace                                                                                                                                                                                                                |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Mis comprobantes                  | Los últimos emitidos de cada tipo, uno por número ([abajo](#mis-comprobantes)) o, en producción, [importar de ARCA](#importar-de-arca)                                                                                  |
-| Comprobantes de un período        | Los de un día, una semana, un mes, un año o entre dos fechas, con su total ([abajo](#comprobantes-de-un-período))                                                                                                       |
-| Libro IVA                         | Los dos archivos de ventas del Libro IVA Digital de un mes, como `arcli libro-iva` ([abajo](#libro-iva))                                                                                                                |
-| Datos de un CUIT                  | Pide el CUIT y muestra lo mismo que `arcli padron`. Después ofrece **Emitir una factura a este CUIT** y **Guardarlo como cliente** (o **Ver el cliente**, si ya está)                                                   |
-| Constatar un comprobante recibido | Si un comprobante que te dieron existe en ARCA y sus datos coinciden, como `arcli constatar` ([abajo](#constatar-un-comprobante-recibido))                                                                              |
-| Si un cliente recibe FCE          | Pide el CUIT y muestra lo mismo que `arcli fce-obligado`, con la fecha de hoy (para otra fecha, `arcli fce-obligado --fecha`)                                                                                           |
-| Monedas y cotizaciones            | Las monedas de la tabla de ARCA (el dólar primero, sin el peso), filtrando por nombre o código. Enter muestra la cotización oficial con el nombre de la moneda, como `arcli parametros cotizacion`, y vuelve a la lista |
-| Categorías del monotributo        | Topes de ingresos y cuota mensual de cada categoría, como `arcli monotributo`, y después **¿Y ahora?** ([abajo](#categorías-del-monotributo))                                                                           |
-| Tablas de ARCA                    | Las de `arcli parametros` menos monedas, que está en Monedas y cotizaciones: puntos de venta, comprobantes, documentos, alícuotas, IVA del receptor, conceptos, opcionales y tributos ([abajo](#tablas-de-arca))        |
-| Estado de ARCA                    | Lo mismo que `arcli estado` (servidores, exportación, tiempo de respuesta y punto de venta) y la cotización oficial del dólar                                                                                           |
+| Opción                                   | Qué hace                                                                                                                                                                                                                |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mis comprobantes                         | Los últimos emitidos de cada tipo, uno por número ([abajo](#mis-comprobantes)) o, en producción, [importar de ARCA](#importar-de-arca)                                                                                  |
+| Comprobantes de un período               | Los de un día, una semana, un mes, un año o entre dos fechas, con su total ([abajo](#comprobantes-de-un-período))                                                                                                       |
+| Cuánto te queda del tope del monotributo | Lo facturado en los 12 meses que ARCA mira y, si no falta nada, lo que te queda, como `arcli resumen` ([abajo](#cuánto-te-queda-del-tope-del-monotributo))                                                              |
+| Libro IVA                                | Los dos archivos de ventas del Libro IVA Digital de un mes, como `arcli libro-iva` ([abajo](#libro-iva))                                                                                                                |
+| Datos de un CUIT                         | Pide el CUIT y muestra lo mismo que `arcli padron`. Después ofrece **Emitir una factura a este CUIT** y **Guardarlo como cliente** (o **Ver el cliente**, si ya está)                                                   |
+| Constatar un comprobante recibido        | Si un comprobante que te dieron existe en ARCA y sus datos coinciden, como `arcli constatar` ([abajo](#constatar-un-comprobante-recibido))                                                                              |
+| Si un cliente recibe FCE                 | Pide el CUIT y muestra lo mismo que `arcli fce-obligado`, con la fecha de hoy (para otra fecha, `arcli fce-obligado --fecha`)                                                                                           |
+| Monedas y cotizaciones                   | Las monedas de la tabla de ARCA (el dólar primero, sin el peso), filtrando por nombre o código. Enter muestra la cotización oficial con el nombre de la moneda, como `arcli parametros cotizacion`, y vuelve a la lista |
+| Categorías del monotributo               | Topes de ingresos y cuota mensual de cada categoría, como `arcli monotributo`, y después **¿Y ahora?** ([abajo](#categorías-del-monotributo))                                                                           |
+| Tablas de ARCA                           | Las de `arcli parametros` menos monedas, que está en Monedas y cotizaciones: puntos de venta, comprobantes, documentos, alícuotas, IVA del receptor, conceptos, opcionales y tributos ([abajo](#tablas-de-arca))        |
+| Estado de ARCA                           | Lo mismo que `arcli estado` (servidores, exportación, tiempo de respuesta y punto de venta) y la cotización oficial del dólar                                                                                           |
 
 **Emitir una factura a este CUIT** arranca "Emitir factura" con el CUIT, el nombre, el domicilio y la condición frente al IVA del padrón ya cargados: no pregunta a quién le facturás y pasa directo al comprobante, el concepto y el monto. La condición IVA se pregunta solo si el padrón no la informa o no sirve para la letra elegida (por ejemplo, un responsable inscripto en una factura B). Volver desde el primer paso vuelve a la pregunta; al terminar, vuelve al menú principal.
 
@@ -406,6 +407,17 @@ Dice cuántos va a pedir como mucho (si no sabe hasta cuál, primero le pregunta
 - **Si no se llega a ARCA o el certificado no está autorizado**, deja ese servicio (exportación o facturación local), sigue con el otro y dice cuáles no pidió y cuántos se llegaron a guardar.
 - **Si la base de esta computadora no deja guardar**, frena sin pedirle nada más a ARCA y lo dice.
 - **Los que no tienen CAE** (autorizados con CAEA), o sin el tipo de autorización, no se guardan: avisa cuáles son, y van a seguir figurando como faltantes. Uno que ARCA no tiene no frena a los demás.
+
+### Cuánto te queda del tope del monotributo
+
+Lo mismo que `arcli resumen` ([Consultas](consultas.md#cuánto-te-queda-del-tope-del-monotributo)), **función experimental**: antes de decidir, compará el número con el del Portal Monotributo de ARCA. Hace las mismas preguntas (si tenés comprobantes que no emitiste con ARCLI en esta computadora y, si los tenés, si ya están guardados), muestra el mismo resumen con los mismos avisos y el comando que lo repite. En testing no pregunta nada: nunca se puede comprobar.
+
+Después, en **¿Y ahora?**:
+
+- **Ver el período anterior** (o **en curso**): vuelve a preguntar, por las fechas de ese período.
+- **Importar de ARCA**, si falta algo que se trae de ese archivo: lo mismo que [Importar de ARCA](#importar-de-arca) y, si guardó algo, vuelve a calcular. Solo en producción.
+
+**Esc** vuelve un paso: de la segunda pregunta a la primera, de la primera a Consultas (o al resumen que ya estaba en pantalla) y en **¿Y ahora?**, a Consultas. Nunca da por confirmado lo que no contestaste.
 
 ### Libro IVA
 
@@ -437,7 +449,7 @@ Muestra la tabla de `arcli monotributo`, con tu categoría marcada si el padrón
 | Actualizar desde ARCA      | Vuelve a leer la tabla en la página de ARCA y tu categoría en el padrón, como `arcli monotributo --actualizar`, y la muestra de nuevo                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ← Volver                   | Vuelve a Consultas                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
-Para saber [cuánto te queda del tope](consultas.md#cuánto-te-queda-del-tope-del-monotributo), `arcli resumen` todavía está solo en los comandos.
+Para saber cuánto te queda del tope, [la opción de Consultas](#cuánto-te-queda-del-tope-del-monotributo).
 
 ### Tablas de ARCA
 

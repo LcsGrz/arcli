@@ -97,26 +97,28 @@ function writeCommand({ runtime }: InteractiveSession, path: string, commandEnvi
 }
 
 /** La lista de Mis comprobantes ocupa la pantalla entera: el resultado queda a la vista hasta que se pida volver. */
-async function waitBeforeLeaving(): Promise<void> {
-  await chooseOne('¿Y ahora?', [actionChoice('back', 'Volver a Mis comprobantes', true)], true, {
+async function waitBeforeLeaving(backLabel: string): Promise<void> {
+  await chooseOne('¿Y ahora?', [actionChoice('back', backLabel, true)], true, {
     escapeValue: true,
     filter: false,
   });
 }
 
-/** Lo que se haría y, si se confirma, lo que se hizo. */
+/** Lo que se haría y, si se confirma, lo que se hizo. Devuelve si guardó algo. */
 async function confirmAndSave(
   session: InteractiveSession,
   path: string,
   { hasChanges, planned, preview, save }: Awaited<ReturnType<typeof plan>>,
-): Promise<void> {
+  backLabel: string,
+): Promise<boolean> {
   const shown = formatImportAsText({ ...preview, assistant: true });
 
   if (!hasChanges) {
     writeTerminalOutput([shown, nothingToImportPanel(planned)].join('\n\n'));
     writeCommand(session, path, preview.commandEnvironment);
+    await waitBeforeLeaving(backLabel);
 
-    return waitBeforeLeaving();
+    return false;
   }
 
   let confirmed: boolean;
@@ -134,7 +136,7 @@ async function confirmAndSave(
   if (!confirmed) {
     writeTerminalOutput(importCancelledPanel());
 
-    return;
+    return false;
   }
 
   const { notices, result } = await save();
@@ -142,19 +144,26 @@ async function confirmAndSave(
   writeTerminalOutput(formatImportAsText({ ...result, assistant: true }));
   writeLocalDataNotices(notices);
   writeCommand(session, path, preview.commandEnvironment);
+  await waitBeforeLeaving(backLabel);
 
-  return waitBeforeLeaving();
+  return true;
 }
 
-/** Explica cómo bajar el archivo, lo pide hasta que sirva uno y lo importa; Esc vuelve sin guardar. */
-export async function runImportVouchersFlow(session: InteractiveSession): Promise<void> {
+/**
+ * Explica cómo bajar el archivo, lo pide hasta que sirva uno y lo importa; Esc vuelve sin guardar. `backLabel` es a
+ * dónde se vuelve después. Devuelve si guardó algo.
+ */
+export async function runImportVouchersFlow(
+  session: InteractiveSession,
+  backLabel = 'Volver a Mis comprobantes',
+): Promise<boolean> {
   writeTerminalOutput(formatImportInstructions());
 
   for (;;) {
     const path = await askPathStep(FILE_QUESTION, { extensions: FILE_EXTENSIONS });
 
     if (path === BACK) {
-      return;
+      return false;
     }
 
     let planned: Awaited<ReturnType<typeof plan>>;
@@ -171,8 +180,6 @@ export async function runImportVouchersFlow(session: InteractiveSession): Promis
       continue;
     }
 
-    await confirmAndSave(session, path, planned);
-
-    return;
+    return confirmAndSave(session, path, planned, backLabel);
   }
 }

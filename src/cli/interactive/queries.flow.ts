@@ -54,6 +54,7 @@ import {
 import { runOptionMenu } from './saved-list-menu';
 import type { InteractiveSession } from './session';
 import { runStatusFlow } from './status.flow';
+import { runSummaryQuery } from './summary.flow';
 import { runVatBookQuery } from './vat-book.flow';
 import { runVoucherCheckQuery } from './voucher-check.flow';
 
@@ -67,6 +68,7 @@ type QueryOption =
   | 'libro-iva'
   | 'monotributo'
   | 'periodo'
+  | 'resumen'
   | 'tablas';
 
 /** Lo que pasa despues de una consulta: seguir en el submenu, o volver al menu principal (se emitio una factura). */
@@ -321,6 +323,9 @@ async function runQuery(session: InteractiveSession, option: QueryOption): Promi
     case 'monotributo':
       await runMonotributoQuery(session);
       return 'seguir';
+    case 'resumen':
+      await runSummaryQuery(session);
+      return 'seguir';
     case 'tablas':
       await runTablesQuery(session);
       return 'seguir';
@@ -332,7 +337,7 @@ async function runQuery(session: InteractiveSession, option: QueryOption): Promi
 
 /**
  * Submenu "Consultas": los comprobantes emitidos, el Libro IVA y lo que el CLI consulta con `padron`, `constatar`,
- * `fce-obligado`, `monotributo`, `parametros` y `estado`. Un error de ARCA se muestra y vuelve a este submenu; Ctrl+C vuelve al menu principal.
+ * `fce-obligado`, `monotributo`, `resumen`, `parametros` y `estado`. Un error de ARCA se muestra y vuelve a este submenu; Ctrl+C vuelve al menu principal.
  */
 export async function runQueriesMenu(
   session: InteractiveSession,
@@ -354,6 +359,14 @@ export async function runQueriesMenu(
           value: 'periodo',
         },
         'comprobantes-periodo',
+      ),
+      markIfNew(
+        {
+          description: 'Lo facturado en los 12 meses que mira ARCA (experimental)',
+          name: 'Cuánto te queda del tope del monotributo',
+          value: 'resumen',
+        },
+        'resumen',
       ),
       markIfNew(
         {
