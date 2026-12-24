@@ -142,8 +142,9 @@ export async function completeIssuer(config: ArcliConfig, escape = 'seguir sin P
   return completed;
 }
 
-const EMAIL_WILL_NOT_BE_SENT =
-  'El email no va a salir. Podés emitir igual y mandarlo después con `arcli email enviar`, con el email configurado.';
+/** Que el email pedido no sale, dicho antes de emitir: `reason`, por qué, y `after`, qué hace falta para mandarlo. */
+const emailWillNotBeSent = (reason: string, after: string): string =>
+  `El email no va a salir${reason}. Podés emitir igual y mandarlo después con \`arcli email enviar\`${after}.`;
 
 /** Ofrece configurar el email que se pidió. Lo que falle se muestra: el comprobante es lo principal y se emite igual. */
 async function offerEmailAccount(): Promise<ArcliConfig['email']> {
@@ -178,11 +179,11 @@ export interface EmissionIssuer {
 
 /**
  * Lo que dura entre dos "¿Emitimos?" de la misma emisión del asistente (se vuelve atrás y se llega de nuevo): quien
- * dijo que no a los datos del emisor o a configurar el email ya contestó.
+ * dijo que no a los datos del emisor o a configurar el email ya contestó, y que el email no sale se dice una vez.
  */
 export interface IssuerMemo {
   declined: boolean;
-  emailDeclined?: boolean;
+  emailSkipped?: boolean;
 }
 
 /** `vouchers`, de cada comprobante que se va a emitir, el PDF decidido y el email pedido. */
@@ -199,17 +200,36 @@ export function createEmissionIssuer(
   let declined = false;
   /** La cuenta configurada antes de emitir: la config leída al arrancar no la tiene. */
   let account: ArcliConfig['email'];
+  /** Los avisos de la vista previa que dejan de ser ciertos con esa cuenta. */
+  let outdated: readonly string[] = [];
+
+  const skipEmail = (reason: string, after: string): void => {
+    memo.emailSkipped = true;
+    writeTerminalOutput(noticePanel(emailWillNotBeSent(reason, after), 'warning'));
+  };
 
   const completeEmail = async (): Promise<void> => {
-    if (memo.emailDeclined || !vouchers.some(({ email }) => email) || emailIsReady(config)) {
+    if (memo.emailSkipped || !vouchers.some(({ email }) => email)) {
       return;
     }
 
+    // El email lleva el PDF: sin los datos del emisor no sale, esté o no configurado.
+    if (declined) {
+      skipEmail(': lleva el PDF y faltan datos del emisor', '');
+
+      return;
+    }
+
+    if (emailIsReady(config)) {
+      return;
+    }
+
+    // Antes de la guía: después de ella, lo que faltaba ya no está en el disco.
+    outdated = voucherEmailWarner(config)({ email: [] }, true);
     account = await offerEmailAccount();
 
     if (!account) {
-      memo.emailDeclined = true;
-      writeTerminalOutput(noticePanel(EMAIL_WILL_NOT_BE_SENT, 'warning'));
+      skipEmail('', ', con el email configurado');
     }
   };
 
@@ -226,15 +246,7 @@ export function createEmissionIssuer(
 
   return {
     config: () => (account ? { ...used, email: account } : used),
-    currentWarnings: (warnings) => {
-      if (!account) {
-        return warnings;
-      }
-
-      const outdated = voucherEmailWarner(config)({ email: [] }, true);
-
-      return warnings.filter((warning) => !outdated.includes(warning));
-    },
+    currentWarnings: (warnings) => (account ? warnings.filter((warning) => !outdated.includes(warning)) : warnings),
     declined: () => declined,
     confirm: async <A>(ask: (plan: EmissionConfirmationPlan) => Promise<A>) => {
       if (byConfig || flags.includes(true)) {

@@ -24,6 +24,7 @@ arcli fc -m 150000 --cs --cfinal --emitir --email cliente@example.com
 - **Con `--cargar`:** la clave `"email"`, un texto o una lista. En un lote, cada comprobante con la suya; `--email` les gana a todas.
 - **El PDF va siempre,** aunque la config diga `pdf nunca`. No se puede combinar con `--sin-pdf`.
 - **Si el email no está configurado,** en una terminal ofrece hacerlo antes de **¿Emitimos?**, una sola vez aunque sea un lote, y sigue con la emisión. Con **Ahora no** (o sin terminar la guía) se puede emitir igual, sin mandar el email. Sin terminal, con `--json` o emitiendo sin preguntar (`--emitir`, `emitir si` en la config) no pregunta: lo dice en los avisos.
+- **Si dejás sin completar [tus datos de emisor](pdf.md#si-faltan-los-datos-del-emisor),** no hay PDF y el email no sale: no ofrece configurarlo y lo dice antes de **¿Emitimos?**.
 - **Sale solo con CAE.** La vista previa muestra a quién se va a mandar y no manda nada. Un comprobante que ARCA rechazó, tampoco.
 - **Una dirección mal escrita,** un asunto vacío o una variable que no existe frenan antes de emitir.
 - **Si el email falla, el comprobante ya está emitido:** no lo emitas de nuevo. ARCLI no insiste solo; el error dice con qué [`arcli email enviar`](#mandar-uno-ya-emitido) mandarlo. El PDF queda guardado, por si preferís mandarlo vos.

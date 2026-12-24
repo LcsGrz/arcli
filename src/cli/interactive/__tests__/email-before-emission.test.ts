@@ -13,6 +13,7 @@ import { startSmtpServer, type TestSmtpServer } from '../../../services/email/__
 import { mockPdfRender } from '../../../testing/pdf-renderer';
 import { stripAnsi } from '../../../ui';
 import { CLOCK_ASSISTANT_CONFIG } from '../../__tests__/clock.fixture';
+import { onBatchResult } from '../../commands/__tests__/batch-review.fake';
 import { EmissionCancelledError } from '../../emission-cancelled';
 import { runFileLoadFlow } from '../file-load.flow';
 import { createInteractiveSession } from '../session';
@@ -78,6 +79,8 @@ const QUESTION = /Emitimos/;
 const YES = [OFFER, 'Sí, configurarlo'] as const;
 const NO = [OFFER, 'Ahora no'] as const;
 const WILL_NOT_BE_SENT = /El email no va a salir\. Podés emitir igual/;
+const NEEDS_PDF = /El email no va a salir: lleva el PDF y faltan datos del emisor\. Podés emitir igual/g;
+const GAP = /Para mandar emails falta configurar/;
 
 const profile = useOnePathFixture();
 let certificate: { cert: string; key: string };
@@ -121,13 +124,21 @@ beforeAll(() => {
 
 afterAll(removeSelfSignedCertificates);
 
+/** Cuáles marcó con avisos la vista del resultado del último lote. */
+let warned: Array<boolean | undefined> = [];
+
 beforeEach(async () => {
+  warned = [];
+  onBatchResult(({ items }) => {
+    warned = items.map(({ warning }) => warning);
+  });
   server = await startSmtpServer({ certificate });
   mockPdfRender(async () => new Uint8Array([1]));
   configure();
 });
 
 afterEach(async () => {
+  onBatchResult(undefined);
   await server.close();
 });
 
@@ -216,8 +227,38 @@ describe('comando en una terminal', () => {
     const run = await runCommand([...args, ...flags], { steps: [] });
 
     expectFinished(run, []);
+    expect(shown(run)).toMatch(GAP);
     expect(shown(run)).not.toMatch(WILL_NOT_BE_SENT);
     expect(savedEmail()).toBeUndefined();
+  });
+});
+
+describe('sin los datos del emisor no hay PDF que mandar', () => {
+  const skipIssuer: Steps = [[/Razón social/, BACK]];
+
+  it.each<[string, () => Record<string, unknown>]>([
+    ['sin email configurado', () => ({})],
+    [
+      'con el email configurado',
+      () => {
+        const claveArchivo = join(profile.configDirectory, 'email.clave');
+
+        writeFileSync(claveArchivo, 'contraseña-ficticia\n', { mode: 0o600 });
+
+        return { email: { claveArchivo, puerto: server.port, servidor: '127.0.0.1', usuario: SENDER } };
+      },
+    ],
+  ])('%s: no ofrece nada y dice una vez que no va a salir', async (_name, extra) => {
+    configure({ emisor: {}, ...extra() });
+
+    const steps: Steps = [...skipIssuer, EMIT];
+    const run = await runCommand([...FC_ARGS, '--email', TO], { steps });
+
+    expectFinished(run, steps);
+    expect(run.requests).toHaveLength(1);
+    expect(delivered()).toBe(0);
+    expect(shown(run).match(NEEDS_PDF)).toHaveLength(1);
+    expect(stripAnsi(run.before.join(''))).toMatch(/lleva el PDF/);
   });
 });
 
@@ -264,7 +305,7 @@ describe('un lote: una sola oferta', () => {
     expect(offers(run)).toBe(1);
     expect(delivered()).toBe(2);
     // El aviso de la vista previa ya no es cierto: en el resultado no sale.
-    expect(stripAnsi(run.after.join(''))).not.toMatch(/no va a salir/);
+    expect(warned).toEqual([false, false]);
   });
 
   it('"Cargar un archivo" sin configurarlo: emite los dos y lo dice una vez', async () => {
@@ -274,6 +315,25 @@ describe('un lote: una sola oferta', () => {
     expectFinished(run, steps);
     expect(run.requests).toHaveLength(2);
     expect(delivered()).toBe(0);
+    expect(shown(run).match(new RegExp(WILL_NOT_BE_SENT, 'g'))).toHaveLength(1);
+  });
+
+  it('con la config completa y sin el archivo de la contraseña, al reescribirlo no dice que no salió', async () => {
+    configure({
+      email: {
+        claveArchivo: join(profile.configDirectory, 'email.clave'),
+        puerto: server.port,
+        servidor: '127.0.0.1',
+        usuario: SENDER,
+      },
+    });
+
+    const steps: Steps = [...fileSteps(two()), ...setup(), [QUESTION, 'Sí, emitir ahora']];
+    const run = await runAssistant(fileFlow, { steps });
+
+    expectFinished(run, steps);
+    expect(delivered()).toBe(2);
+    expect(warned).toEqual([false, false]);
   });
 });
 
