@@ -5,6 +5,7 @@ type ConfigSectionId =
   | 'certificados'
   | 'cuenta'
   | 'datos'
+  | 'email'
   | 'emisor'
   | 'exportacion'
   | 'facturacion'
@@ -61,6 +62,11 @@ export const CONFIG_SECTIONS: readonly ConfigSection[] = [
     label: 'Datos del emisor (PDF)',
   },
   { id: 'pdf', keys: ['pdf', 'pdfCarpeta', 'pdfNavegador', 'condicionVenta'], label: 'PDF' },
+  {
+    id: 'email',
+    keys: ['email.servidor', 'email.puerto', 'email.usuario', 'email.claveArchivo', 'email.remitente'],
+    label: 'Email',
+  },
   { id: 'salida', keys: ['filasPorLista', 'emitir', 'json', 'bruto'], label: 'Salida y listados' },
   { id: 'asistente', keys: ['asistente.comandoEquivalente', 'asistente.ofrecerGuardarCliente'], label: 'Asistente' },
   { id: 'datos', keys: ['copias'], label: 'Datos locales' },
@@ -80,6 +86,11 @@ export const CONFIG_LABELS: Record<ConfigPublicKey, string> = {
   cotizacion: 'Cotización (deprecada)',
   cuenta: 'Cuenta bancaria (CBU y alias)',
   cuit: 'CUIT del emisor',
+  'email.claveArchivo': 'Archivo de la contraseña',
+  'email.puerto': 'Puerto',
+  'email.remitente': 'Remitente',
+  'email.servidor': 'Servidor',
+  'email.usuario': 'Usuario',
   'emisor.condicionIva': 'Condición de IVA',
   'emisor.domicilio': 'Domicilio comercial',
   'emisor.iibb': 'Ingresos Brutos',

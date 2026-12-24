@@ -61,6 +61,12 @@ const CONFIG_KEY_TABLE = {
   'asistente.comandoEquivalente': { stored: 'asistente.comandoEquivalente' },
   'asistente.ofrecerGuardarCliente': { stored: 'asistente.ofrecerGuardarCliente' },
   copias: { stored: 'copias' },
+  'email.servidor': { stored: 'email.servidor' },
+  'email.puerto': { stored: 'email.puerto' },
+  'email.usuario': { stored: 'email.usuario' },
+  /** La ruta del archivo con la contraseña: la contraseña nunca va en la config. */
+  'email.claveArchivo': { stored: 'email.claveArchivo' },
+  'email.remitente': { stored: 'email.remitente' },
 } as const satisfies Record<string, ConfigKeyRow>;
 
 export type ConfigPublicKey = keyof typeof CONFIG_KEY_TABLE;

@@ -2,6 +2,7 @@
 Sugerencia 1: Mirá cada clave con sus valores válidos en `arcli config establecer --ayuda`, y la config actual con `arcli config`.
 Sugerencia 2: no trae
 Sugerencia 3: Las guardadas: cuenta-5678 (0110599520000012345678). Agregá una con `arcli config agregar cuenta <CBU> [ALIAS]`.
+Sugerencia 4: Para que ARCLI te la pida y arme el archivo, usá `arcli email configurar`.
 
 alicuota
   "21"
@@ -940,6 +941,101 @@ copias
   "  "
     INPUT_VALIDATION_ERROR, sugerencia 1: `copias` no acepta "  ". Usá true/false, si/no o 1/0.
     asistente: El valor "  " no es un booleano válido. Usá true/false, si/no o 1/0.
+email.servidor
+  "smtp.ficticia.test"
+    guarda lo mismo
+  " SMTP.Ficticia.test "
+    guarda lo mismo
+  "https://smtp.ficticia.test"
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.servidor` no acepta "https://smtp.ficticia.test": tiene que ser el nombre del servidor solo, como smtp.gmail.com.
+    asistente: No se acepta "https://smtp.ficticia.test": tiene que ser el nombre del servidor solo, como smtp.gmail.com.
+  "smtp.ficticia.test:587"
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.servidor` no acepta "smtp.ficticia.test:587": tiene que ser el nombre del servidor solo, como smtp.gmail.com.
+    asistente: No se acepta "smtp.ficticia.test:587": tiene que ser el nombre del servidor solo, como smtp.gmail.com.
+  "x"
+    guarda email.servidor = "x"
+  ""
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.servidor` no acepta "": tiene que ser el nombre del servidor solo, como smtp.gmail.com.
+    asistente: No se acepta "": tiene que ser el nombre del servidor solo, como smtp.gmail.com.
+  "  "
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.servidor` no acepta "  ": tiene que ser el nombre del servidor solo, como smtp.gmail.com.
+    asistente: No se acepta "  ": tiene que ser el nombre del servidor solo, como smtp.gmail.com.
+email.puerto
+  "587"
+    guarda email.puerto = 587
+  " 465 "
+    guarda lo mismo
+  "0"
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.puerto` no acepta "0": tiene que ser un entero positivo válido.
+    asistente: El valor "0" no es un entero positivo válido.
+  "65535"
+    guarda email.puerto = 65535
+  "65536"
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.puerto` no acepta "65536": casi siempre es 587 o 465, y no puede pasar de 65535.
+    asistente: No se acepta "65536": casi siempre es 587 o 465, y no puede pasar de 65535.
+  "25,5"
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.puerto` no acepta "25,5": tiene que ser un entero positivo válido.
+    asistente: El valor "25,5" no es un entero positivo válido.
+  "x"
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.puerto` no acepta "x": tiene que ser un entero positivo válido.
+    asistente: El valor "x" no es un entero positivo válido.
+  ""
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.puerto` no acepta "": tiene que ser un entero positivo válido.
+    asistente: El valor "" no es un entero positivo válido.
+  "  "
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.puerto` no acepta "  ": tiene que ser un entero positivo válido.
+    asistente: El valor "  " no es un entero positivo válido.
+email.usuario
+  " Un texto "
+    guarda email.usuario = "Un texto"
+  "0"
+    guarda email.usuario = "0"
+  "x"
+    guarda email.usuario = "x"
+  ""
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.usuario` no puede estar vacío.
+    asistente: El valor no puede estar vacío.
+  "  "
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.usuario` no puede estar vacío.
+    asistente: El valor no puede estar vacío.
+email.claveArchivo
+  "@email.clave"
+    guarda lo mismo
+  "@no-existe.clave"
+    INPUT_VALIDATION_ERROR, sugerencia 4: No se encontró ese archivo. Acá va la ruta de un archivo que tiene la contraseña, no la contraseña.
+    asistente: lo mismo
+  "abcd efgh ijkl mnop"
+    INPUT_VALIDATION_ERROR, sugerencia 4: No se encontró ese archivo. Acá va la ruta de un archivo que tiene la contraseña, no la contraseña.
+    asistente: lo mismo
+  "x"
+    INPUT_VALIDATION_ERROR, sugerencia 4: No se encontró ese archivo. Acá va la ruta de un archivo que tiene la contraseña, no la contraseña.
+    asistente: lo mismo
+  ""
+    INPUT_VALIDATION_ERROR, sugerencia 1: El valor no puede estar vacío.
+    asistente: lo mismo
+  "  "
+    INPUT_VALIDATION_ERROR, sugerencia 1: El valor no puede estar vacío.
+    asistente: lo mismo
+email.remitente
+  "ana@ficticia.test"
+    guarda email.remitente = "ana@ficticia.test"
+  " Ana@Ficticia.test "
+    guarda email.remitente = "Ana@Ficticia.test"
+  "ana"
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.remitente` no acepta "ana": tiene que ser un email, como nombre@dominio.com.
+    asistente: No se acepta "ana": tiene que ser un email, como nombre@dominio.com.
+  "ana@ficticia.test, otra@ficticia.test"
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.remitente` no acepta "ana@ficticia.test, otra@ficticia.test": tiene que ser un email, como nombre@dominio.com.
+    asistente: No se acepta "ana@ficticia.test, otra@ficticia.test": tiene que ser un email, como nombre@dominio.com.
+  "x"
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.remitente` no acepta "x": tiene que ser un email, como nombre@dominio.com.
+    asistente: No se acepta "x": tiene que ser un email, como nombre@dominio.com.
+  ""
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.remitente` no acepta "": tiene que ser un email, como nombre@dominio.com.
+    asistente: No se acepta "": tiene que ser un email, como nombre@dominio.com.
+  "  "
+    INPUT_VALIDATION_ERROR, sugerencia 1: `email.remitente` no acepta "  ": tiene que ser un email, como nombre@dominio.com.
+    asistente: No se acepta "  ": tiene que ser un email, como nombre@dominio.com.
 cuenta
   "0170099220000067797370" "otro.alias"
     guarda cbu = "0170099220000067797370"; aliasCbu = "otro.alias"; cuentas.0.alias = "mi.alias.cbu"; cuentas.0.cbu = "0110599520000012345678"; cuentas.0.nombre = "cuenta-5678"; cuentas.1.alias = "otro.alias"; cuentas.1.cbu = "0170099220000067797370"; cuentas.1.nombre = "cuenta-7370"

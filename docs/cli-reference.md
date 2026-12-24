@@ -1345,6 +1345,23 @@ arcli clientes eliminar acme --confirmar --json
 - Todos aceptan `--json`; `ver`, `agregar`, `editar` y `eliminar` traen siempre `avisos`. El formato está en [Entrada y salida](input-output.md#clientes-clientes).
 - Para facturarle a un cliente guardado: `--cliente <alias|documento>` en cualquier comprobante (ver [Cliente guardado](#cliente-guardado)). En el asistente es [Clientes](modo-interactivo.md#clientes).
 
+## Email
+
+Desde qué casilla manda ARCLI. Por ahora solo manda un email de prueba. La guía, con los pasos de Gmail: [Email](email.md).
+
+```bash
+arcli email                                   # cómo está configurado y qué falta (también `arcli email estado`)
+arcli email configurar                        # paso a paso; pide la contraseña sin mostrarla
+arcli email probar                            # manda una prueba a tu remitente
+arcli email probar --email otro@example.com   # o a otra dirección, una sola
+```
+
+- **`estado`** no se conecta: revisa que estén los datos y el archivo de la contraseña. Sale con `0` aunque falte algo.
+- **`configurar`** hace preguntas: sin terminal o con `--json` da `INPUT_VALIDATION_ERROR` y dice cómo cargar las claves [`email.*`](configuration.md#email) con `config establecer`.
+- **`probar`** se conecta, entra con el usuario y la contraseña y manda un texto fijo, sin datos tuyos ni de tus clientes. Si algo falla, el error dice en qué paso ([errores](input-output.md#códigos-de-error)).
+
+Los tres aceptan `--json` ([formato](input-output.md#email-email)).
+
 ## Datos locales
 
 Lo que ARCLI guarda en esta computadora (ver [Datos locales](configuration.md#datos-locales)): dónde está, cuánto ocupa, sus copias y cómo volver a una. No consulta ARCA. Usan el CUIT de la config; sin CUIT, `CONFIGURATION_ERROR`.
@@ -1458,7 +1475,7 @@ arcli pendientes reintentar
 
 Comandos `config` y claves disponibles: [Configuración](configuration.md).
 
-`arcli config revisar` revisa la config sin ir a ARCA: credenciales, vencimientos, la validación de cada entorno y, en macOS y Linux, si otros usuarios pueden leer una clave privada (con el `chmod 600` para dejarla solo tuya). Sale con `0` aunque encuentre problemas. Ver [Revisar configuración activa](configuration.md#revisar-configuración-activa).
+`arcli config revisar` revisa la config sin ir a ARCA: credenciales, vencimientos, el [email](email.md), la validación de cada entorno y, en macOS y Linux, si otros usuarios pueden leer una clave privada (con el `chmod 600` para dejarla solo tuya). Sale con `0` aunque encuentre problemas. Ver [Revisar configuración activa](configuration.md#revisar-configuración-activa).
 
 `arcli config agregar cuenta <CBU> [ALIAS]` guarda otra cuenta bancaria para la FCE sin borrar las guardadas: `--nombre <nombre>` le pone un nombre corto (sin él, `cuenta-` y los últimos 4 dígitos) y `--predeterminada` la usa por defecto (la primera ya lo es). Acepta `--json`. Ver [Cuenta bancaria](configuration.md#cuenta-bancaria).
 
