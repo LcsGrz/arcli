@@ -6,6 +6,7 @@ import {
   lastNumberErrorSuggestion,
   type LastNumberPurpose,
   missingLastNumberSuggestion,
+  POINT_OF_SALE_ERROR_CODES,
 } from '../../lib/errors/query-error';
 import { CERTIFICATE_GUIDE_URL, POINT_OF_SALE_GUIDE_URL } from '../../lib/links';
 import { MAX_WSFE_VOUCHER_NUMBER } from '../../modules/billing/billing.schemas';
@@ -16,12 +17,6 @@ import { formatVoucherLabel } from '../../modules/catalog/voucher-names';
 import { arcaErrorDetails } from './arca-error-details';
 import { rethrowIfNotAuthorized } from './not-authorized';
 import { readLastNumber } from './soap-values';
-
-/**
- * WSFEv1 11002: el punto de venta no esta habilitado para el web service.
- * 10005 es el mismo problema cuando ARCA lo informa al emitir.
- */
-const POINT_OF_SALE_ERROR_CODES = new Set([10005, 11002]);
 
 /**
  * El primer error de quien recien saca el certificado: no lo autorizo a facturar. Sin traducir llegaba como

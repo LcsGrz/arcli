@@ -50,14 +50,15 @@ No la cargues de nuevo sin mirar antes. [Qué hacer, paso a paso](consultas.md#s
 
 No emiten nada.
 
-| Comando                              | Qué hace                                                  |
-| ------------------------------------ | --------------------------------------------------------- |
-| `arcli padron <cuit>`                | Nombre, domicilio y condición IVA de un CUIT              |
-| `arcli fce-obligado <cuit>`          | Si un receptor está obligado a recibir FCE                |
-| `arcli constatar <tipo> <pv-número>` | Si un comprobante que recibiste existe en ARCA y coincide |
-| `arcli estado`                       | Si ARCA responde y tu punto de venta está habilitado      |
-| `arcli parametros [tabla]`           | Tablas de ARCA: puntos de venta, monedas, cotización      |
-| `arcli monotributo`                  | Las categorías, con sus topes y cuotas                    |
+| Comando                              | Qué hace                                                    |
+| ------------------------------------ | ----------------------------------------------------------- |
+| `arcli padron <cuit>`                | Nombre, domicilio y condición IVA de un CUIT                |
+| `arcli fce-obligado <cuit>`          | Si un receptor está obligado a recibir FCE                  |
+| `arcli constatar <tipo> <pv-número>` | Si un comprobante que recibiste existe en ARCA y coincide   |
+| `arcli estado`                       | Si ARCA responde y tu punto de venta está habilitado        |
+| `arcli parametros [tabla]`           | Tablas de ARCA: puntos de venta, monedas, cotización        |
+| `arcli monotributo`                  | Las categorías, con sus topes y cuotas                      |
+| `arcli resumen`                      | Cuánto facturaste y cuánto te queda del tope (experimental) |
 
 Con ejemplos, en [consultas](consultas.md).
 

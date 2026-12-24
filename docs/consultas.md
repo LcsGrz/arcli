@@ -87,6 +87,35 @@ Para saber si uno existe en ARCA, usá [`arcli constatar`](#un-comprobante-que-r
 
 Detalle: [referencia](cli-reference.md#importar-comprobantes-de-arca) y [JSON y CSV](input-output.md#recibidos).
 
+## Cuánto te queda del tope del monotributo
+
+**Función experimental.** El número sale de los comprobantes guardados en esta computadora: antes de tomar una decisión, comparalo con el del Portal Monotributo de ARCA.
+
+```bash
+arcli resumen                     # los 12 meses que cierran con el semestre en curso, hasta hoy
+arcli resumen --anterior          # los 12 meses que ya cerraron
+```
+
+Suma lo que facturaste en los 12 meses que ARCA mira en la próxima recategorización y, **si comprueba que no falta ningún comprobante**, muestra el tope de tu categoría, qué parte usaste y cuánto te queda.
+
+**Qué 12 meses.** Los que terminan con cada semestre ([RG 4309/2018, arts. 18 a 21](https://www.argentina.gob.ar/normativa/nacional/norma-314485/texto)): de julio a diciembre, del 1/1 al 31/12 de este año; de enero a junio, del 1/7 del año pasado al 30/6. En los meses de la recategorización (enero, febrero, julio y agosto) el que cuenta es el que ya cerró: `--anterior`.
+
+**Qué suma.** Facturas, notas de débito y recibos, menos las notas de crédito, por la fecha del comprobante. Lo que está en otra moneda, en pesos con su cotización. Nunca los recibidos.
+
+**Cuándo da el tope.** Tienen que cumplirse las tres:
+
+1. No falta ningún número desde antes del período hasta el último que ARCA informa en ese momento, en cada punto de venta de web service, también los de exportación, y en todo lo guardado.
+2. Todas las consultas a ARCA contestaron. Dos cosas no frenan: que rechace un punto de venta de A, B o C que no lista, porque es de la web, y que el certificado no esté autorizado para la exportación si no hay ninguna E emitida con ARCLI. En los dos casos los números salteados cuentan igual, y que no falte ninguno al final lo cubre lo que confirmás.
+3. Confirmaste que está guardado todo lo que no emitiste con ARCLI en esta computadora: en la web de ARCA, con otro programa, en otra computadora o con un controlador fiscal. ARCLI no lo ve, así que te lo pregunta cada vez (Esc es no contestar: queda sin confirmar). Los que la [importación](#importar-lo-que-facturaste-en-la-web-de-arca) dejó afuera, por ejemplo en moneda extranjera, no cuentan como guardados, y los tiques de un controlador fiscal no se pueden importar: si te falta alguno, no confirmes. En un script lo afirmás con `--todo-importado`.
+
+Si algo no se cumple, el total sale como parcial, sin tope ni porcentaje ni resto, con la lista de lo que falta y el comando que lo trae. En testing nunca se puede comprobar.
+
+**Si falta algo de antes del período en lo importado.** Hace falta el número anterior al primero, para saber que no hay otro en el medio. Bajá de Mis Comprobantes un archivo que empiece antes, con ese número incluido: importar el mismo otra vez no alcanza.
+
+**Qué más avisa.** Si en los últimos 12 meses corridos llegaste al 90 % del tope de la categoría más alta, o si ya lo pasaste: pasarlo en cualquier momento es causa de [exclusión](https://www.arca.gob.ar/monotributo/ayuda/exclusion.asp). Y si tu categoría empezó dentro del período: quien se inscribió entonces puede tener que proyectar lo facturado a 12 meses, y ARCLI no lo hace. La categoría también mira la superficie, la luz y el alquiler.
+
+Necesita autorizar el [padrón](certificado-testing.md#qué-servicios-autorizar) para saber tu categoría; sin eso, muestra el total sin tope. Detalle: [referencia](cli-reference.md#resumen-del-monotributo) y [JSON](input-output.md#resumen-del-monotributo-resumen).
+
 ## Libro IVA Digital
 
 Arma los dos archivos de ventas del Libro IVA Digital de un mes (`LIBRO_IVA_DIGITAL_VENTAS_CBTE.txt` y `LIBRO_IVA_DIGITAL_VENTAS_ALICUOTAS.txt`), con el [diseño de registro de ARCA](https://www.arca.gob.ar/iva/documentos/libro-iva-digital-diseno-registros.pdf), desde los comprobantes guardados en esta computadora. No va a ARCA ni necesita el certificado. Los deja en una carpeta `libro-iva-<CUIT>-<AAAAMM>` (con `-testing` al final si son de prueba), solo para tu usuario, porque tienen datos de tus clientes. Si ya existe, no la pisa salvo con `--reemplazar`; `--carpeta` elige dónde crearla.

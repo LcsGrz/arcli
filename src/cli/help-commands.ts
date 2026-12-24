@@ -246,6 +246,45 @@ export function createVatBookHelp(): string {
   ].join('\n');
 }
 
+export function createSummaryHelp(): string {
+  return [
+    '',
+    section(
+      'Para qué sirve',
+      compactList([
+        'Saber cuánto facturaste en los 12 meses que ARCA mira en la próxima recategorización del monotributo.',
+        'Si se comprueba que no falta ningún comprobante, también el tope de tu categoría y cuánto te queda.',
+        'Es una función experimental: antes de decidir, compará el número con el del Portal Monotributo de ARCA.',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList([
+        'arcli resumen',
+        'arcli resumen --anterior',
+        'arcli resumen --todo-importado',
+        'arcli resumen --todo-importado --json',
+      ]),
+    ),
+    '',
+    section(
+      'Detalles',
+      compactList([
+        'Los 12 meses van de enero a diciembre, o de julio a junio: los que cierran con el semestre en curso.',
+        '--anterior muestra los que cerraron con el último semestre, que son los que cuentan al recategorizarte.',
+        'Le pide a ARCA el último número de cada punto de venta y controla que no falte ninguno en esta computadora.',
+        'También mira los de exportación. Lo que no emitiste con ARCLI en esta computadora no lo ve: te pregunta.',
+        'En un script lo afirmás con --todo-importado, si ya está todo guardado. Lo que la importación dejó afuera no cuenta.',
+        'Si falta algo o no se puede comprobar, el total es parcial, no hay tope y dice qué comando trae lo que falta.',
+        'Las notas de crédito restan. En otra moneda, se suma en pesos con la cotización de cada comprobante.',
+        'En testing nunca se puede comprobar.',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
 export function createPeriodVouchersHelp(): string {
   return [
     '',

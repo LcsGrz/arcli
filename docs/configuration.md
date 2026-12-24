@@ -122,9 +122,9 @@ Solo si emitís la Factura E.
 
 ### Monotributo
 
-| Clave              | Tipo   | Valor por defecto  | Descripción                                                                                                                                       |
-| ------------------ | ------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `monotributo.tope` | number | el de tu categoría | Tope de ingresos anuales propio, en pesos (`30.000.000` o `30000000`); pisa el de tu categoría. `arcli monotributo` lo muestra debajo de la tabla |
+| Clave              | Tipo   | Valor por defecto  | Descripción                                                                                                                                                                         |
+| ------------------ | ------ | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `monotributo.tope` | number | el de tu categoría | Tope de ingresos anuales propio, en pesos (`30.000.000` o `30000000`); pisa el de tu categoría. `arcli monotributo` lo muestra debajo de la tabla y `arcli resumen` mide contra ese |
 
 ### PDF y datos del emisor
 

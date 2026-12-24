@@ -117,6 +117,7 @@ comando arcli ra
 comando arcli rb
 comando arcli rc
 comando arcli recibo
+comando arcli resumen
 comando arcli ultimos
 flag arcli --bruto
 flag arcli --json
@@ -2818,6 +2819,11 @@ flag arcli recibo -c
 flag arcli recibo -d
 flag arcli recibo -f
 flag arcli recibo -m
+flag arcli resumen --anterior
+flag arcli resumen --json
+flag arcli resumen --produccion
+flag arcli resumen --testing
+flag arcli resumen --todo-importado
 flag arcli ultimos --arca
 flag arcli ultimos --cantidad
 flag arcli ultimos --json

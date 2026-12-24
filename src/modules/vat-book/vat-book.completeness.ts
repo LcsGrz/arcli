@@ -156,7 +156,7 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
 }
 
 /** Si todo lo leído de la serie (lo del mes y sus vecinos) salió de un archivo de ARCA: se hizo en la web. */
-function isImportedSeries(
+export function isImportedSeries(
   { boundaries, records }: Pick<VatBookCompletenessInput, 'boundaries' | 'records'>,
   series: VoucherSeries,
 ): boolean {

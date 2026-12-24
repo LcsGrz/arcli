@@ -18,6 +18,7 @@ export {
   createPdfGenerateHelp,
   createPeriodVouchersHelp,
   createStorybookHelp,
+  createSummaryHelp,
   createVatBookHelp,
   createVoucherCheckHelp,
   createVoucherQueryHelp,

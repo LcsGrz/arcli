@@ -63,6 +63,7 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'consultar-fce-obligado': { en: ['fce-obligado'] },
   'consultar-monotributo': { en: ['monotributo'] },
   'consultar-padron': { en: ['padron'] },
+  'consultar-resumen': { en: ['resumen'] },
   'constatar-comprobante': { en: ['constatar'] },
   'datos-copias': { en: ['datos copias'] },
   'datos-restaurar': { en: ['datos restaurar'] },
@@ -137,6 +138,10 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'consultar-fce-obligado': { en: ['Consultas > Si un cliente recibe FCE'] },
   'consultar-monotributo': { en: ['Consultas > Categorías del monotributo'] },
   'consultar-padron': { en: ['Consultas > Datos de un CUIT'] },
+  'consultar-resumen': {
+    en: [],
+    excepcion: 'docs/modo-interactivo.md: `arcli resumen` todavía está solo en los comandos',
+  },
   'constatar-comprobante': { en: ['Consultas > Constatar un comprobante recibido'] },
   'datos-copias': { en: ['Configuración > Datos locales'] },
   'datos-restaurar': { en: ['Configuración > Datos locales'] },

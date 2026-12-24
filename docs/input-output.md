@@ -1012,6 +1012,66 @@ En testing, `puntos-venta` sale con `valores: []`: ARCA no informa puntos de ven
 
 Los importes son números en pesos. Con `--categoria E`, `categorias` trae solo esa. Sin conexión o si la página no se pudo leer, no es un error: sale la tabla guardada o la incluida, con `fuente` y `avisos` que lo dicen. Una letra fuera de `A` a `K` en `--categoria` es `INPUT_VALIDATION_ERROR`.
 
+## Resumen del monotributo (`resumen`)
+
+`arcli resumen --json` devuelve lo facturado en los 12 meses que mira ARCA y, solo con `completo: true`, el tope:
+
+```json
+{
+  "anterior": false,
+  "avisos": [
+    "Función experimental. Este número sale de los comprobantes guardados en esta computadora. Antes de tomar una decisión, comparalo con el del Portal Monotributo de ARCA."
+  ],
+  "cantidad": 3,
+  "categoria": null,
+  "completo": false,
+  "cuit": 20111111112,
+  "entorno": "produccion",
+  "faltantes": [
+    {
+      "comando": "arcli ultimos fc --pv 3 --cantidad 2",
+      "desde": 3,
+      "detalle": null,
+      "hasta": 3,
+      "motivo": "numeracion",
+      "puntoVenta": 3,
+      "tipoArca": 11
+    }
+  ],
+  "periodo": { "cierre": "2026-12-31", "desde": "2026-01-01", "hasta": "2026-11-18" },
+  "porcentaje": null,
+  "posteriores": { "cantidad": 0, "total": 0 },
+  "resto": null,
+  "sinTope": "incompleto",
+  "tope": null,
+  "topeOrigen": null,
+  "total": 1749999.5
+}
+```
+
+| Campo                                            | Tipo                                                                     | Descripción                                                                                                                                                                    |
+| ------------------------------------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `anterior`                                       | `boolean`                                                                | Si es el período que ya cerró (`--anterior`)                                                                                                                                   |
+| `avisos`                                         | `string[]`                                                               | Lo que hay que saber antes de usar el número; el primero es siempre que la función es experimental                                                                             |
+| `cantidad`                                       | `number`                                                                 | Cuántos comprobantes suma `total`                                                                                                                                              |
+| `categoria`                                      | `string \| null`                                                         | Tu categoría, de `A` a `K`; `null` si no hay `tope`                                                                                                                            |
+| `completo`                                       | `boolean`                                                                | Si se comprobó que no falta ninguno. Con `false`, `total` es parcial y `tope`, `porcentaje` y `resto` son `null`                                                               |
+| `faltantes[].motivo`                             | `string`                                                                 | `numeracion`, `consulta-fallida`, `sin-confirmar`, `sin-cotizacion`, `sin-total` o `testing`                                                                                   |
+| `faltantes[].comando`                            | `string`                                                                 | El comando que lo trae o lo confirma                                                                                                                                           |
+| `faltantes[].tipoArca`, `faltantes[].puntoVenta` | `number \| null`                                                         | De qué numeración. Con `consulta-fallida`: sin `tipoArca`, falló el punto de venta entero; con `19` y sin `puntoVenta`, la lista de los de exportación. `null` si no es de una |
+| `faltantes[].desde`, `faltantes[].hasta`         | `number \| null`                                                         | Los números; con `hasta` en `null` y `desde` con valor, no se sabe hasta cuál                                                                                                  |
+| `faltantes[].detalle`                            | `string \| null`                                                         | Lo que contestó ARCA, si falló una consulta, o algo que hay que saber para traerlo (que hace falta un archivo que empiece antes, por ejemplo)                                  |
+| `periodo`                                        | `{ cierre, desde, hasta }`                                               | `YYYY-MM-DD`. `hasta` es el último día sumado (hoy, o el cierre con `--anterior`) y `cierre`, el último de los 12 meses                                                        |
+| `porcentaje`                                     | `number \| null`                                                         | Qué parte del tope usaste, con 2 decimales, redondeado para abajo                                                                                                              |
+| `posteriores`                                    | `{ cantidad, total }`                                                    | Los que tienen fecha posterior a hoy, dentro del período: no están en `total`, pero sí en `porcentaje` y `resto`                                                               |
+| `resto`                                          | `number \| null`                                                         | Cuánto queda del tope; negativo si te pasaste                                                                                                                                  |
+| `sinTope`                                        | `"incompleto" \| "no-monotributista" \| "categoria-desconocida" \| null` | Por qué no hay tope                                                                                                                                                            |
+| `tope`                                           | `number \| null`                                                         | El tope anual contra el que se mide                                                                                                                                            |
+| `topeOrigen`                                     | `"categoria" \| "config" \| null`                                        | `config`: es `monotributo.tope`                                                                                                                                                |
+| `total`                                          | `number`                                                                 | Lo facturado, con las notas de crédito restando y las otras monedas en pesos                                                                                                   |
+
+Los importes son números en pesos. Sale con `0` aunque no esté completo: antes de usar `resto`, mirá `completo`.
+
 ## Comprobantes de un período (`comprobantes`)
 
 `arcli comprobantes --json` sale de lo guardado en esta computadora, sin ir a ARCA. Los comprobantes van por fecha, del más viejo al más nuevo. Por ejemplo, `arcli comprobantes fa --periodo 11/2026 --pv 3 --cliente loro --json`:

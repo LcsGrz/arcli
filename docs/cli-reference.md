@@ -134,15 +134,15 @@ Hay varias combinaciones de flags que no podés usar juntas (entorno, modo de ej
 
 Usalos cuando necesitás controlar el entorno, la salida o el modo de inspección del resultado. Cada comando acepta solo los que usa:
 
-| Comando                                                                                              | Flags globales que acepta                        |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| comprobantes (`fa`, `fc`, `nca`, `factura`, ...)                                                     | `--testing`, `--produccion`, `--json`, `--bruto` |
-| `padron`, `fce-obligado`, `constatar`, `ultimos`, `consultar`, `parametros`, `estado`, `monotributo` | `--testing`, `--produccion`, `--json`            |
-| `comprobantes`, `comprobantes importar`, `libro-iva`, `datos`, `pendientes` (y sus subcomandos)      | `--testing`, `--produccion`, `--json`            |
-| `pdf generar`, `clientes ver`, `clientes agregar`, `clientes editar`                                 | `--testing`, `--produccion`, `--json`            |
-| `certificado generar`, `certificado importar`                                                        | `--testing`, `--produccion`, `--json`            |
-| `interactivo`                                                                                        | `--testing`, `--produccion`                      |
-| `config`, `completado` (y sus subcomandos), `pdf`, `clientes`, `clientes eliminar`, `acceso-directo` | `--json`                                         |
+| Comando                                                                                                         | Flags globales que acepta                        |
+| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| comprobantes (`fa`, `fc`, `nca`, `factura`, ...)                                                                | `--testing`, `--produccion`, `--json`, `--bruto` |
+| `padron`, `fce-obligado`, `constatar`, `ultimos`, `consultar`, `parametros`, `estado`, `monotributo`, `resumen` | `--testing`, `--produccion`, `--json`            |
+| `comprobantes`, `comprobantes importar`, `libro-iva`, `datos`, `pendientes` (y sus subcomandos)                 | `--testing`, `--produccion`, `--json`            |
+| `pdf generar`, `clientes ver`, `clientes agregar`, `clientes editar`                                            | `--testing`, `--produccion`, `--json`            |
+| `certificado generar`, `certificado importar`                                                                   | `--testing`, `--produccion`, `--json`            |
+| `interactivo`                                                                                                   | `--testing`, `--produccion`                      |
+| `config`, `completado` (y sus subcomandos), `pdf`, `clientes`, `clientes eliminar`, `acceso-directo`            | `--json`                                         |
 
 ### Emisión en producción
 
@@ -1113,6 +1113,40 @@ Antes de usar lo leído, ARCLI lo controla: 11 filas de la A a la K, topes que c
 **Tu tope.** Con `monotributo.tope` en la config (ver [Configuración](configuration.md)), la tabla lo muestra debajo, junto a la fuente.
 
 En una terminal angosta, cada categoría ocupa dos líneas: el tope arriba y las dos cuotas abajo. El JSON está en [Entrada y salida](input-output.md#categorías-del-monotributo-monotributo).
+
+## Resumen del monotributo
+
+`arcli resumen` muestra cuánto facturaste en los 12 meses que ARCA mira en la recategorización y, solo si comprobó que no falta ningún comprobante, cuánto te queda del tope de tu categoría. Es una función experimental: antes de decidir, compará el número con el del Portal Monotributo. Qué suma y qué 12 meses son: [Consultas](consultas.md#cuánto-te-queda-del-tope-del-monotributo).
+
+```bash
+arcli resumen
+arcli resumen --anterior
+arcli resumen --todo-importado --json
+```
+
+| Flag                                  | Alias   | Descripción                                                                                                                                                                                                                                                              |
+| ------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--anterior`                          | ninguno | Los 12 meses que cerraron con el último semestre, enteros, en lugar de los que están en curso                                                                                                                                                                            |
+| `--todo-importado`                    | ninguno | Afirma que ya está guardado todo lo que no emitiste con ARCLI en esta computadora (web de ARCA, otro programa, otra computadora, controlador fiscal) en el último año y en el período, sin que te lo pregunte. Lo que la importación dejó afuera no cuenta como guardado |
+| `--json`, `--testing`, `--produccion` | ninguno | Flags globales                                                                                                                                                                                                                                                           |
+
+**Qué consulta.** Lee la base de esta computadora, sin escribirla, y le pide a ARCA la lista de puntos de venta de web service y la de exportación, el último número de cada comprobante C (factura, notas, recibo y FCE) y de cada E (factura y notas) en los suyos, y el de cada tipo y punto de venta guardado, también A y B. Si el certificado no está autorizado para `wsfex` y no hay ninguna E guardada, o todas son importadas, sigue sin la exportación. Tu categoría sale del padrón y el tope, de la tabla de [`arcli monotributo`](#categorías-del-monotributo); con `monotributo.tope` en la [config](configuration.md), de ahí.
+
+**Qué pregunta.** En una terminal, si tenés comprobantes que no emitiste con ARCLI en esta computadora (web de ARCA, otro programa, otra computadora, controlador fiscal) y, si decís que sí, si ya están todos guardados. No lo recuerda. Esc en cualquiera de las dos es no contestar: queda sin confirmar. Con `--json` o sin terminal no pregunta: sin `--todo-importado`, no está completo.
+
+**Si no se pudo comprobar.** El total es parcial y no salen el tope, el porcentaje ni lo que queda. Cada cosa que falta va con su comando:
+
+| Qué falta                                                  | Comando                                                                                                          |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Números que no están guardados                             | `arcli consultar`, `arcli ultimos` o `arcli comprobantes importar`                                               |
+| ARCA no contestó una consulta                              | El que la repite, o `arcli parametros puntos-venta` si rechaza un punto de venta que lista (bloqueado o de baja) |
+| Confirmar lo que no emitiste con ARCLI en esta computadora | `arcli comprobantes importar` o `arcli resumen --todo-importado`                                                 |
+| Un comprobante guardado sin cotización o sin total         | `arcli consultar … --arca`                                                                                       |
+| Es testing, donde ARCA no informa los puntos de venta      | `arcli resumen --produccion`                                                                                     |
+
+Si son muchos los que faltan, es más rápido bajarlos de Mis Comprobantes e [importarlos](#importar-comprobantes-de-arca). Uno con fecha posterior a hoy no está en el total, pero sí en el porcentaje y en lo que queda.
+
+Si en el padrón no figurás como monotributista, o no se pudo saber tu categoría, muestra el total sin tope y dice por qué. Sale con `0` esté completo o no: lo dice `completo` en el [JSON](input-output.md#resumen-del-monotributo-resumen). Sale con `1` si no se pudo hacer.
 
 ## Libro IVA Digital
 
