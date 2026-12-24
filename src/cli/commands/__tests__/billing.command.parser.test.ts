@@ -8,7 +8,8 @@ import { prepareBatch } from '../../../modules/billing/billing.batch-run';
 import { type BillingDefaults, billingVoucherDefaults } from '../../../modules/billing/billing.defaults';
 import { needsPadronLookup } from '../../../modules/billing/billing.padron';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
-import { parseBillingCommandPlan, registerBillingOptions } from '../billing.command.parser';
+import { registerBillingOptions } from '../billing.command.options';
+import { parseBillingCommandPlan } from '../billing.command.parser';
 
 const temporaryDirectories: string[] = [];
 

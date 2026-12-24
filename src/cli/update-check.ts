@@ -1,4 +1,4 @@
-import { checkForUpdate, type UpdateCheckResult } from '../modules/update-check/update-check.service';
+import type { UpdateCheckResult } from '../modules/update-check/update-check.service';
 import { requestNpmRegistry } from '../services/npm/npm-registry';
 
 import { dataDirectory } from './data-directory';
@@ -9,5 +9,9 @@ export async function checkCliUpdate(options: {
   readonly maxAgeMs?: number;
   readonly signal: AbortSignal;
 }): Promise<UpdateCheckResult | null> {
+  // Trae `conf`: el autocompletado no lo carga, y la ayuda y la versión se escriben sin esperarlo (el proceso sí termina
+  // de cargarlo antes de salir).
+  const { checkForUpdate } = await import('../modules/update-check/update-check.service');
+
   return checkForUpdate(CLI_VERSION, { ...options, cwd: dataDirectory(), request: requestNpmRegistry });
 }

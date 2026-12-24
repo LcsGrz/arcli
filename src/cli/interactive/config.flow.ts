@@ -55,7 +55,7 @@ import {
   uiSymbol,
   writeTerminalOutput,
 } from '../../ui';
-import { buildRuntimeChecks } from '../commands/config.command';
+import { buildRuntimeChecks } from '../commands/config.action';
 import { oldPdfPluginPath, withConfigService } from '../config-service';
 import { confirmChange } from '../confirm-below';
 import type { GlobalCliOptions } from '../types';

@@ -4,8 +4,7 @@ import { VOUCHER_KIND_MAP, VOUCHER_SHORTCUTS } from '../../modules/catalog/vouch
 import { configureSpanishHelp, createShortcutHelp } from '../help';
 import { shortcutScope } from '../voucher-scope';
 
-import { hideInapplicableBillingOptions } from './billing.command.options';
-import { executeBillingCommand, registerBillingCommandOptions } from './billing.command.shared';
+import { hideInapplicableBillingOptions, registerBillingCommandOptions } from './billing.command.options';
 
 export function registerBillingShortcutCommands(program: Command): void {
   for (const shortcut of VOUCHER_SHORTCUTS) {
@@ -20,9 +19,7 @@ export function registerBillingShortcutCommands(program: Command): void {
     registerBillingCommandOptions(command);
     hideInapplicableBillingOptions(command, shortcutScope(definition));
 
-    command.action(async () => {
-      await executeBillingCommand(command, shortcut);
-    });
+    command.action(async () => (await import('./billing.command.shared')).executeBillingCommand(command, shortcut));
 
     command.addHelpText('after', createShortcutHelp(shortcut));
   }

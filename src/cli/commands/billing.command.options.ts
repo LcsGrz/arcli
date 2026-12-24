@@ -4,6 +4,7 @@ import { CUIT_LENGTH_REASON } from '../../lib/identity/cuit';
 import { DNI_LENGTH_REASON, parseDniNumber } from '../../lib/identity/dni';
 import { EXCHANGE_RATE_DECIMALS } from '../../lib/numbers/argentine-amount';
 import { discriminatesIva } from '../../modules/catalog/voucher-kind-map';
+import { registerGlobalOptions } from '../global-options';
 import { amountOption, cuitOption, documentNumberOption, integerOption } from '../option-parsers';
 import type { VoucherScope } from '../voucher-scope';
 
@@ -31,6 +32,7 @@ export function registerIvaReceptorOptions(command: Command, description: string
     .option('--ir-snc', 'IVA receptor: sujeto no categorizado');
 }
 
+/** @internal Exportado para los tests. */
 export function registerBillingOptions(command: Command): void {
   command
     .option(
@@ -163,6 +165,11 @@ export function registerBillingOptions(command: Command): void {
     .option(REVIEW_FLAG, REVIEW_FLAG_DESCRIPTION)
     .addOption(new Option('--emitir', 'emitir realmente en ARCA'))
     .option(LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION);
+}
+
+export function registerBillingCommandOptions(command: Command): void {
+  registerGlobalOptions(command);
+  registerBillingOptions(command);
 }
 
 /** Alias de otra opcion: se mencionan en la descripcion de la principal y no ocupan un renglon propio. */
