@@ -5,7 +5,7 @@ import type { PdfOutcome } from '../pdf/pdf.types';
 import { canHavePdf } from '../pdf/pdf-decision';
 import { type PdfVoucher, pdfVoucherData } from '../pdf/pdf-generation';
 
-import { EmailError } from './email.errors';
+import { EmailError, failsForEveryEmail } from './email.errors';
 import type { EmailAccount, EmailOutcome, EmailSender } from './email.types';
 import { buildEmailContent } from './email-content';
 
@@ -78,7 +78,12 @@ function toEmailFailure(error: unknown): EmailOutcomeError {
   };
 }
 
-/** Las que el servidor no aceptó, con el email ya mandado a las demás. */
+const notTried = (error: EmailOutcomeError): EmailOutcomeError => ({
+  ...error,
+  message: `${error.message} Este email no se intentó mandar: iba a pasar lo mismo.`,
+});
+
+/** Las que el servidor no aceptó, con el email ya mandado a las demás (si `sent` es `false`, solo a la copia propia). */
 function describeRejected(outcome: EmailOutcome, rejected: readonly string[]): EmailOutcome {
   const refused = new Set(rejected.map((address) => address.toLowerCase()));
   const sent = outcome.to.some((address) => !refused.has(address.toLowerCase()));
@@ -89,7 +94,9 @@ function describeRejected(outcome: EmailOutcome, rejected: readonly string[]): E
         ...outcome,
         error: {
           code: 'EMAIL_SEND_ERROR',
-          message: `El servidor no aceptó ${rejected.join(', ')}: ahí no salió. A las demás direcciones, sí.`,
+          message: `El servidor no aceptó ${rejected.join(', ')}: ${
+            sent ? 'ahí no salió. A las demás direcciones, sí.' : 'el email no le llegó a nadie más que a tu copia.'
+          }`,
           suggestion: joined('Revisá que estén bien escritas.', ALREADY_ISSUED, PDF_SAVED),
         },
         sent,
@@ -98,7 +105,8 @@ function describeRejected(outcome: EmailOutcome, rejected: readonly string[]): E
 
 /**
  * Manda por email los comprobantes emitidos que lo pidieron, con el PDF recién hecho: uno por comprobante, en orden y
- * una sola vez. Nunca lanza: un email que falla es su `email.error`, no cambia la emisión ni frena a los demás.
+ * una sola vez. Nunca lanza: un email que falla es su `email.error` y no cambia la emisión. Los demás se mandan igual,
+ * salvo que la falla sea de la cuenta o del servidor: insistir puede bloquear la cuenta y demora el resultado.
  */
 export async function sendVoucherEmails<R extends EmailableResult>({
   config,
@@ -109,6 +117,7 @@ export async function sendVoucherEmails<R extends EmailableResult>({
   // Una sola lectura para todos, también si falla.
   let account: Promise<EmailAccount> | undefined;
   const loadAccount = (): Promise<EmailAccount> => (account ??= (async () => ports.loadAccount())());
+  let stoppedBy: EmailOutcomeError | undefined;
 
   const send = async (
     { result, subject, voucher }: EmailableVoucher<R>,
@@ -142,6 +151,10 @@ export async function sendVoucherEmails<R extends EmailableResult>({
 
       const failure = toEmailFailure(error);
 
+      if (error instanceof EmailError && error.failure && failsForEveryEmail(error.failure)) {
+        stoppedBy = failure;
+      }
+
       return { ...requested, error: failure, sent: failure.code === 'EMAIL_UNCERTAIN' ? null : false };
     }
   };
@@ -157,6 +170,8 @@ export async function sendVoucherEmails<R extends EmailableResult>({
       results.push({ ...item.result, email: { ...email, error: notSentBecauseOfPdf(pdf.error) } });
     } else if (signal?.aborted) {
       results.push({ ...item.result, email: { ...email, error: interrupted() } });
+    } else if (stoppedBy) {
+      results.push({ ...item.result, email: { ...email, error: notTried(stoppedBy) } });
     } else {
       results.push({ ...item.result, email: await send(item, email, pdf.path) });
     }

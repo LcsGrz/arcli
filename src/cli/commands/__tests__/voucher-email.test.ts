@@ -237,6 +237,34 @@ it('la pregunta de emitir muestra a quién, sin avisar que no se emite', async (
   expect(send).toHaveBeenCalledTimes(1);
 });
 
+it('si el servidor solo aceptó la copia propia, no da a entender que el cliente lo recibió', async () => {
+  send.mockResolvedValue({ rejected: [TO] });
+
+  const result = await runBilling([...FC, '--email', TO, '--emitir'], {
+    config: configured({ copia: true }),
+    json: true,
+  });
+
+  expect(only(result).email).toMatchObject({
+    enviado: false,
+    error: { mensaje: `El servidor no aceptó ${TO}: el email no le llegó a nadie más que a tu copia.` },
+  });
+});
+
+it('si el servidor no aceptó a uno, dice a cuál y que a los demás salió', async () => {
+  send.mockResolvedValue({ rejected: [TO] });
+
+  const result = await runBilling([...FC, '--email', `${TO},otro@ficticia.test`, '--emitir'], {
+    config: configured(),
+    json: true,
+  });
+
+  expect(only(result).email).toMatchObject({
+    enviado: true,
+    error: { mensaje: `El servidor no aceptó ${TO}: ahí no salió. A las demás direcciones, sí.` },
+  });
+});
+
 describe('un lote', () => {
   const withEmails = (count: number) =>
     batch(count, (position) => ({ asunto: `N.º ${position + 1}`, email: [`cliente${position + 1}@ficticia.test`] }));
@@ -276,6 +304,51 @@ describe('un lote', () => {
     expect(plain(text.stdout)).toContain('1 tuvo problemas: #1');
     expect(plain(text.stdout).match(/Enviado a/g)).toHaveLength(2);
     expect(exit(text)).toBe('fin: exit 0');
+  });
+
+  it.each([
+    'certificado',
+    'contrasena',
+    'servidor-inexistente',
+    'sin-cifrado',
+    'sin-conexion',
+    'sin-ingreso',
+    'sin-respuesta',
+  ] as const)('con %s no insiste: los que siguen llevan el mismo error, sin intentarlo', async (failure) => {
+    const expected = emailFailure(failure, ACCOUNT);
+
+    send.mockResolvedValueOnce({ rejected: [] }).mockRejectedValue(expected);
+
+    const result = await runBilling(['--cargar', withEmails(4), '--emitir'], { config: configured(), json: true });
+    const [sent, failed, ...skipped] = items(result).map(({ email }) => email);
+
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(items(result).map(({ cae }) => cae)).toEqual([CAE, CAE, CAE, CAE]);
+    expect(sent?.enviado).toBe(true);
+    expect(failed).toMatchObject({ enviado: false, error: { codigo: expected.code, mensaje: expected.message } });
+    expect(skipped).toHaveLength(2);
+
+    for (const email of skipped) {
+      expect(email).toMatchObject({
+        enviado: false,
+        error: {
+          codigo: expected.code,
+          mensaje: `${expected.message} Este email no se intentó mandar: iba a pasar lo mismo.`,
+          sugerencia: failed?.error?.sugerencia,
+        },
+      });
+    }
+
+    expect(exit(result)).toBe('fin: exit 0');
+  });
+
+  it.each(['cortado', 'dudoso', 'rechazado', 'temporal'] as const)('con %s los demás se mandan', async (failure) => {
+    send.mockRejectedValueOnce(emailFailure(failure, ACCOUNT));
+
+    const result = await runBilling(['--cargar', withEmails(3), '--emitir'], { config: configured(), json: true });
+
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(items(result).map(({ email }) => email?.enviado)).toEqual([failure === 'dudoso' ? null : false, true, true]);
   });
 
   it('una dirección mal escrita es el error de ese comprobante, y no se emite ninguno', async () => {

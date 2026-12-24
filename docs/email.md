@@ -26,6 +26,7 @@ arcli fc -m 150000 --cs --cfinal --emitir --email cliente@example.com
 - **Sale solo con CAE.** La vista previa muestra a quién se va a mandar y no manda nada. Un comprobante que ARCA rechazó, tampoco.
 - **Una dirección mal escrita,** un asunto vacío o una variable que no existe frenan antes de emitir.
 - **Si el email falla, el comprobante ya está emitido:** no lo emitas de nuevo. ARCLI no lo manda otra vez; el PDF queda guardado para que lo mandes vos.
+- **En un lote,** los demás se mandan igual, salvo que falle la contraseña o la conexión con el servidor: ahí ARCLI no sigue probando.
 - **Si queda [pendiente](cli-reference.md#comprobantes-pendientes),** al reintentarlo no se manda.
 
 ### El asunto y el cuerpo
