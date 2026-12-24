@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import type { z } from 'zod';
 
 import { parseFullArgentineDateAsArcaDate } from '../../lib/dates/arca-date';
-import { InputIssuesError, InputValidationError } from '../../lib/errors/app-error';
+import { ConfigurationError, InputIssuesError, InputValidationError } from '../../lib/errors/app-error';
 import { imageType } from '../../lib/files/image-type';
 import type { LocalFiles } from '../../lib/files/local-files';
 import { describeInvalidCbu, parseCbu } from '../../lib/identity/cbu';
@@ -16,6 +16,7 @@ import {
   SPACED_AMOUNT_REASON,
 } from '../../lib/numbers/argentine-amount';
 import { parseStrictInteger } from '../../lib/numbers/strict-integer';
+import { looksLikePastedPem, PASTED_PEM } from '../../lib/security/pasted-pem';
 import { readPemFile } from '../../lib/security/pem';
 import { saleConditionSchema } from '../catalog/sale-condition';
 import { IVA_RATE_HINT } from '../catalog/voucher-values';
@@ -217,6 +218,11 @@ function parseExchangeRate(value: string): number {
 // Ruta absoluta, como pdfCarpeta: una relativa dependeria de la carpeta desde donde se corre arcli.
 function parsePemPath(value: string, label: 'certificado' | 'clave privada', files: LocalFiles): string {
   const path = resolve(parseNonEmptyString(value));
+
+  // Un archivo que existe es una ruta, se llame como se llame.
+  if (!files.exists(path) && looksLikePastedPem(value)) {
+    throw new ConfigurationError(PASTED_PEM.message, undefined, PASTED_PEM.suggestion);
+  }
 
   readPemFile(files, path, label);
 

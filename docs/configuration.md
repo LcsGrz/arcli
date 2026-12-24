@@ -57,6 +57,8 @@ Los arma `arcli certificado`: casi nunca hace falta tocarlas.
 
 En macOS y Linux, si otros usuarios de la computadora pueden leer la clave privada (permisos de grupo u otros, como el `644` con que se crean muchos archivos), `config establecer key.*` la guarda igual y avisa con el comando para dejarla solo tuya, por ejemplo `chmod 600 '/ruta/a/mi clave.key'` (en `avisos` con `--json`); `config revisar` lo repite mientras siga así. En Windows no se avisa. Las claves que genera `arcli certificado` ya quedan solo para vos.
 
+En `cert.*` y `key.*` va la ruta del archivo, no su contenido. Si pegás el contenido por error, ARCLI no lo guarda ni lo repite en el error.
+
 ### Al facturar
 
 Valores por defecto, para no repetir flags. Al facturarle a un cliente guardado con `--cliente`, sus valores habituales (concepto, alícuota, moneda, condición de venta) le ganan a estos (ver [Clientes](clientes.md#agregar)).
