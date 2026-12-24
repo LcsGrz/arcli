@@ -67,7 +67,7 @@ const mailbox = (address: string) => ({ address, name: '' });
 
 /** Manda por SMTP con nodemailer, que se carga con el primer email. Sin cifrado o con un certificado malo, no manda. */
 export const smtpSender: EmailSender = {
-  send: async (account, { attachment, cc, html, subject, text, to }, signal) => {
+  send: async (account, { attachment, bcc, html, subject, text, to }, signal) => {
     const { createTransport } = await import('nodemailer');
     const transport = createTransport({
       auth: { pass: account.password, user: account.user },
@@ -99,7 +99,8 @@ export const smtpSender: EmailSender = {
         attachments: attachment && [
           { content: Buffer.from(attachment.content), contentType: 'application/pdf', filename: attachment.name },
         ],
-        cc: cc === undefined ? undefined : mailbox(cc),
+        // Va solo como destinatario del envío (RCPT TO): nodemailer no la escribe en el mensaje.
+        bcc: bcc === undefined ? undefined : mailbox(bcc),
         from: mailbox(account.sender),
         html,
         signal,

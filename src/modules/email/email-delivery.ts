@@ -138,7 +138,7 @@ export async function sendVoucherEmails<R extends EmailableResult>({
         {
           ...content,
           attachment: { content: ports.readBytes(pdfPath), name: basename(pdfPath) },
-          cc: copies ? account.sender : undefined,
+          bcc: copies ? account.sender : undefined,
           to: requested.to,
         },
         signal,

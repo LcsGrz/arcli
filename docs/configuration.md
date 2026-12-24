@@ -185,7 +185,7 @@ La casilla desde la que manda ARCLI. `arcli email configurar` carga las de la cu
 | `email.remitente`    | string  | `email.usuario`   | Desde qué dirección sale. Hace falta si el usuario no es un email                                             |
 | `email.asunto`       | string  | el de ARCLI       | El asunto de los comprobantes que mandás, con [variables](email.md#el-asunto-y-el-cuerpo). `--asunto` le gana |
 | `email.cuerpo`       | string  | el de ARCLI       | El cuerpo, con las mismas variables                                                                           |
-| `email.copia`        | boolean | `false`           | `si` le manda también una copia al remitente                                                                  |
+| `email.copia`        | boolean | `false`           | `si` le manda también una copia oculta (BCC) al remitente: el cliente no la ve                                |
 
 ```bash
 arcli config establecer email.servidor smtp.miempresa.com

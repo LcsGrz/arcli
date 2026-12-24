@@ -97,7 +97,7 @@ export const CONFIG_LABELS: Record<ConfigPublicKey, string> = {
   cuit: 'CUIT del emisor',
   'email.asunto': 'Asunto',
   'email.claveArchivo': 'Archivo de la contraseña',
-  'email.copia': 'Copia al remitente',
+  'email.copia': 'Copia oculta al remitente',
   'email.cuerpo': 'Cuerpo',
   'email.puerto': 'Puerto',
   'email.remitente': 'Remitente',

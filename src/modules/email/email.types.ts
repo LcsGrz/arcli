@@ -11,7 +11,8 @@ export interface EmailAccount {
 
 export interface EmailMessage {
   readonly attachment?: { readonly content: Uint8Array; readonly name: string };
-  readonly cc?: string;
+  /** Copia oculta: le llega, y los demás no la ven. */
+  readonly bcc?: string;
   readonly html?: string;
   readonly subject: string;
   readonly text: string;

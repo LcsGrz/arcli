@@ -56,7 +56,7 @@ Sin tocar nada, ARCLI arma los dos con los datos del comprobante. Para cambiar e
 ```bash
 arcli config establecer email.asunto "{tipo} {numero} de {emisor}"
 arcli config establecer email.cuerpo "Hola, {receptor}. Te mando el comprobante por {total}."
-arcli config establecer email.copia si   # que te llegue una copia
+arcli config establecer email.copia si   # que te llegue una copia oculta: tu cliente no la ve
 ```
 
 Entre llaves podés usar `{tipo}`, `{numero}`, `{emisor}`, `{cuit}`, `{receptor}`, `{total}`, `{fecha}` y `{vencimiento}`. En testing, el asunto y el cuerpo empiezan con `[PRUEBA]`.

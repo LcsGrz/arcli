@@ -175,6 +175,14 @@ describe('al emitir', () => {
     expect(shown(run)).toContain('testing');
   });
 
+  it('con `email.copia`, la copia propia le llega oculta', async () => {
+    configure({ copia: true });
+    await emit([...FC, [ASK, 'Sí'], [ADDRESS, TO]]);
+
+    expect(recipients()).toBe(`RCPT TO:<${TO}> RCPT TO:<${SENDER}>`);
+    expect(server.lines.filter((line) => /^(b?cc|to):/i.test(line))).toEqual([`To: ${TO}`]);
+  });
+
   it('en la E también pregunta', async () => {
     await emit([...FE_STEPS, EMIT_WITH_PDF, [ASK, 'Sí'], [ADDRESS, TO]]);
 

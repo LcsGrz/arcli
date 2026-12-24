@@ -289,13 +289,13 @@ it('cortado con el email ya entregado, dice que puede haber salido', async () =>
   await expect(sending).rejects.toMatchObject({ code: 'EMAIL_UNCERTAIN' });
 });
 
-it('con varios destinatarios, uno solo con el HTML, el PDF adjunto y la copia', async () => {
+it('con varios destinatarios, uno solo con el HTML, el PDF adjunto y la copia oculta', async () => {
   const content = Buffer.from('%PDF-1.4 de prueba');
 
   await smtpSender.send(await start(), {
     ...MESSAGE,
     attachment: { content, name: 'factura-c-0003-42.pdf' },
-    cc: 'ana@ficticia.test',
+    bcc: 'copia@ficticia.test',
     html: '<p>Hola, José.</p>',
     to: ['uno@ficticia.test', 'dos@ficticia.test'],
   });
@@ -303,11 +303,12 @@ it('con varios destinatarios, uno solo con el HTML, el PDF adjunto y la copia', 
   expect(server?.lines.filter((line) => line.startsWith('RCPT'))).toEqual([
     'RCPT TO:<uno@ficticia.test>',
     'RCPT TO:<dos@ficticia.test>',
-    'RCPT TO:<ana@ficticia.test>',
+    'RCPT TO:<copia@ficticia.test>',
   ]);
   expect(server?.lines.filter((line) => line.startsWith('MAIL FROM'))).toHaveLength(1);
   expect(received()).toMatch(/^To: uno@ficticia\.test, dos@ficticia\.test$/m);
-  expect(received()).toMatch(/^Cc: ana@ficticia\.test$/m);
+  expect(received()).not.toMatch(/^b?cc:/im);
+  expect(server?.lines.filter((line) => line.includes('copia@'))).toEqual(['RCPT TO:<copia@ficticia.test>']);
   expect(received()).toContain('Content-Type: text/html');
   expect(received()).toContain('Content-Type: application/pdf; name=factura-c-0003-42.pdf');
   expect(received()).toContain('Content-Disposition: attachment; filename=factura-c-0003-42.pdf');
@@ -329,7 +330,7 @@ it('el asunto, el nombre del archivo y las direcciones no agregan encabezados ni
     .send(await start(), {
       ...MESSAGE,
       attachment: { content: Buffer.from('x'), name: `a.pdf"${extra}` },
-      cc: `ana@ficticia.test${extra}`,
+      bcc: `ana@ficticia.test${extra}`,
       subject: `Hola${extra}`,
       to: [`cliente@ficticia.test${extra}`],
     })

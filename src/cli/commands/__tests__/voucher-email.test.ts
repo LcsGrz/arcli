@@ -127,7 +127,7 @@ describe.each(FAMILIES)('%s', (_name, run) => {
       ACCOUNT,
       expect.objectContaining({
         attachment: { content: Buffer.from([1]), name: basename(pdf?.ruta ?? '') },
-        cc: ACCOUNT.sender,
+        bcc: ACCOUNT.sender,
         subject: expect.stringMatching(/^\[PRUEBA\] Va 0?0003-00000042$/),
         text: expect.stringMatching(/Total: \$ (1\.000|1\.500|500)$/),
         to: [TO, 'otro@ficticia.test'],

@@ -994,7 +994,7 @@ arcli config eliminar cuenta [nombre|CBU]
 | `filasPorLista` | Filas de `ultimos` y de las listas (1 a 50, por defecto 15) |
 | `monotributo.tope` | Tope anual propio, en pesos |
 | `email.servidor`, `email.puerto`, `email.usuario`, `email.claveArchivo`, `email.remitente` | La casilla para mandar emails; `claveArchivo` es la ruta de un archivo con la contraseña |
-| `email.asunto`, `email.cuerpo`, `email.copia` | El texto de los comprobantes que se mandan, con variables como `{total}`; `copia` le manda una al remitente |
+| `email.asunto`, `email.cuerpo`, `email.copia` | El texto de los comprobantes que se mandan, con variables como `{total}`; `copia` le manda una oculta (BCC) al remitente |
 | `copias` | Copia diaria de lo guardado (`true` por defecto) |
 | `ticketPath` | Carpeta del ticket de acceso a ARCA |
 | `asistente.comandoEquivalente`, `asistente.ofrecerGuardarCliente` | Solo del asistente |

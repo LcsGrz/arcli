@@ -139,7 +139,7 @@ export const arcliConfigSchema = z.object({
       /** El asunto y el cuerpo propios, con las variables de `EMAIL_VARIABLES`. */
       asunto: emailTemplateSchema.optional(),
       claveArchivo: z.string().trim().min(1).optional(),
-      /** Mandarle también una copia al remitente. */
+      /** Mandarle también una copia oculta (BCC) al remitente. */
       copia: z.boolean().optional(),
       cuerpo: emailTemplateSchema.optional(),
       puerto: z.number().int().min(1).max(MAX_PORT).optional(),

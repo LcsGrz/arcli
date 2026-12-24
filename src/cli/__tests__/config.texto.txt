@@ -59,7 +59,7 @@
 │    Remitente                                el usuario                                   │
 │    Asunto                                   el de ARCLI (por defecto)                    │
 │    Cuerpo                                   el de ARCLI (por defecto)                    │
-│    Copia al remitente                       no (por defecto)                             │
+│    Copia oculta al remitente                no (por defecto)                             │
 │                                                                                          │
 │  Salida y listados                                                                       │
 │    Filas por lista                          15 (por defecto)                             │
@@ -138,7 +138,7 @@
 │    ␛[2mRemitente                              ␛[22m  el usuario                                   │
 │    ␛[2mAsunto                                 ␛[22m  el de ARCLI (por defecto)                    │
 │    ␛[2mCuerpo                                 ␛[22m  el de ARCLI (por defecto)                    │
-│    ␛[2mCopia al remitente                     ␛[22m  no (por defecto)                             │
+│    ␛[2mCopia oculta al remitente              ␛[22m  no (por defecto)                             │
 │                                                                                          │
 │  ␛[36mSalida y listados␛[39m                                                                       │
 │    ␛[2mFilas por lista                        ␛[22m  15 (por defecto)                             │
@@ -218,7 +218,7 @@
 │    Asunto                                   {tipo} {numero} de {emisor}                  │
 │    Cuerpo                                   Hola, {receptor}. Va el comprobante por      │
 │                                             {total}.                                     │
-│    Copia al remitente                       sí                                           │
+│    Copia oculta al remitente                sí                                           │
 │                                                                                          │
 │  Salida y listados                                                                       │
 │    Filas por lista                          20                                           │
@@ -298,7 +298,7 @@
 │    ␛[2mAsunto                                 ␛[22m  {tipo} {numero} de {emisor}                  │
 │    ␛[2mCuerpo                                 ␛[22m  Hola, {receptor}. Va el comprobante por      │
 │                                             {total}.                                     │
-│    ␛[2mCopia al remitente                     ␛[22m  sí                                           │
+│    ␛[2mCopia oculta al remitente              ␛[22m  sí                                           │
 │                                                                                          │
 │  ␛[36mSalida y listados␛[39m                                                                       │
 │    ␛[2mFilas por lista                        ␛[22m  20                                           │
