@@ -8,6 +8,7 @@ import type { LocalFiles } from '../../lib/files/local-files';
 import { describeInvalidCbu, parseCbu } from '../../lib/identity/cbu';
 import { describeInvalidCbuAlias, parseCbuAlias } from '../../lib/identity/cbu-alias';
 import { parseCuit } from '../../lib/identity/cuit';
+import { normalizeEmail } from '../../lib/identity/email';
 import {
   amountFlagReason,
   EXCHANGE_RATE_DECIMALS,
@@ -27,6 +28,7 @@ import {
   arcliDefaultIvaRateSchema,
   arcliEnvironmentSchema,
   arcliPdfModeSchema,
+  MAX_PORT,
 } from './config.schemas';
 import { describeConfigIssues } from './config-issues';
 import type { ValueConfigKey } from './config-key-table';
@@ -39,6 +41,11 @@ function subjectOf(displayKey: string | undefined): string {
   return displayKey ? `\`${displayKey}\`` : 'El valor';
 }
 
+/** "`email.puerto` no acepta" con la clave, "No se acepta" sin ella. */
+function rejectionOf(displayKey?: string): string {
+  return displayKey ? `${subjectOf(displayKey)} no acepta` : 'No se acepta';
+}
+
 /** Un valor de una lista cerrada, con la clave, lo que llego y los valores validos en el mensaje. */
 function parseChoice<T extends string>(
   schema: z.ZodEnum<Record<T, T>>,
@@ -48,11 +55,9 @@ function parseChoice<T extends string>(
   const result = schema.safeParse(value.trim().toLowerCase());
 
   if (!result.success) {
-    const subject = displayKey ? `\`${displayKey}\` no acepta` : 'No se acepta';
-
     // `detalles` del `--json` queda como antes de mejorar el mensaje: los problemas de zod.
     throw new InputIssuesError(
-      `${subject} "${value}". Valores válidos: ${schema.options.join(', ')}.`,
+      `${rejectionOf(displayKey)} "${value}". Valores válidos: ${schema.options.join(', ')}.`,
       describeConfigIssues(result.error),
     );
   }
@@ -256,6 +261,58 @@ function parseLogoPath(value: string, files: LocalFiles): string {
   return path;
 }
 
+/** El nombre del servidor solo: pegado con `https://` o con el puerto, no conecta. */
+function parseMailServer(value: string, displayKey?: string): string {
+  const server = value.trim().toLowerCase();
+
+  if (!/^[a-z\d](?:[a-z\d.-]*[a-z\d])?$/.test(server)) {
+    throw new InputValidationError(
+      `${rejectionOf(displayKey)} "${value}": tiene que ser el nombre del servidor solo, como smtp.gmail.com.`,
+    );
+  }
+
+  return server;
+}
+
+function parsePort(value: string, displayKey?: string): number {
+  const port = parsePositiveInteger(value, displayKey);
+
+  if (port > MAX_PORT) {
+    throw new InputValidationError(
+      `${rejectionOf(displayKey)} "${value}": casi siempre es 587 o 465, y no puede pasar de ${MAX_PORT}.`,
+    );
+  }
+
+  return port;
+}
+
+function parseEmail(value: string, displayKey?: string): string {
+  const email = normalizeEmail(value);
+
+  if (!email) {
+    throw new InputValidationError(
+      `${rejectionOf(displayKey)} "${value}": tiene que ser un email, como nombre@dominio.com.`,
+    );
+  }
+
+  return email;
+}
+
+/** El error no repite lo escrito: si alguien puso la contraseña en vez de la ruta, no puede quedar en la pantalla. */
+function parsePasswordFile(value: string, files: LocalFiles): string {
+  const path = resolve(parseNonEmptyString(value));
+
+  if (!files.exists(path)) {
+    throw new InputValidationError(
+      'No se encontró ese archivo. Acá va la ruta de un archivo que tiene la contraseña, no la contraseña.',
+      undefined,
+      'Para que ARCLI te la pida y arme el archivo, usá `arcli email configurar`.',
+    );
+  }
+
+  return path;
+}
+
 /**
  * Valida y normaliza el valor de una clave. `displayKey` es la clave como la escribio la persona (\`entorno\`, no
  * \`entornoPorDefecto\`): con ella, los mensajes de los valores que no se explican solos la nombran. `files` lee las
@@ -286,6 +343,7 @@ export function parseConfigValue(
       return parseRecentCount(value);
     case 'emisor.condicionIva':
       return parseChoice(arcliDefaultIvaConditionSchema, value, displayKey);
+    case 'email.usuario':
     case 'emisor.domicilio':
     case 'emisor.iibb':
     case 'emisor.razonSocial':
@@ -302,6 +360,14 @@ export function parseConfigValue(
       return parseCurrencyCode(value, displayKey);
     case 'monotributo.tope':
       return parsePositiveAmount(value, displayKey);
+    case 'email.claveArchivo':
+      return parsePasswordFile(value, files);
+    case 'email.puerto':
+      return parsePort(value, displayKey);
+    case 'email.remitente':
+      return parseEmail(value, displayKey);
+    case 'email.servidor':
+      return parseMailServer(value, displayKey);
     case 'verificarFce':
     case 'consultarPadron':
     case 'copias':

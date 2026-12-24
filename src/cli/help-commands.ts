@@ -518,3 +518,29 @@ export function createVoucherQueryHelp(): string {
     '',
   ].join('\n');
 }
+
+export function createEmailHelp(): string {
+  return [
+    '',
+    section(
+      'Ejemplos',
+      [
+        '  - arcli email                                    cómo está configurado y qué falta',
+        '  - arcli email configurar                         paso a paso, para Gmail o tu proveedor',
+        '  - arcli email probar                             un email de prueba a tu casilla',
+        '  - arcli email probar --email otro@dominio.com    a otra dirección',
+      ].join('\n'),
+    ),
+    '',
+    section(
+      'Detalles',
+      [
+        '  - La contraseña queda en un archivo que solo podés leer vos; la config guarda solo la ruta.',
+        '  - Con Gmail va una contraseña de aplicación, no la de tu cuenta: `arcli email configurar` te dice cómo crearla.',
+        '  - Siempre va cifrado y con el certificado del servidor verificado.',
+        '  - Sin terminal, los datos se cargan con `arcli config establecer` (`email.servidor`, `email.usuario`, `email.claveArchivo`).',
+      ].join('\n'),
+    ),
+    '',
+  ].join('\n');
+}

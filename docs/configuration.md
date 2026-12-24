@@ -170,6 +170,23 @@ arcli config establecer asistente.comandoEquivalente no
 arcli config establecer asistente.ofrecerGuardarCliente no
 ```
 
+### Email
+
+La casilla desde la que manda ARCLI. `arcli email configurar` las carga todas; la guía está en [Email](email.md).
+
+| Clave                | Tipo   | Valor por defecto | Descripción                                                                               |
+| -------------------- | ------ | ----------------- | ----------------------------------------------------------------------------------------- |
+| `email.servidor`     | string | sin valor         | El servidor de tu proveedor, como `smtp.gmail.com`, sin `https://` ni el puerto           |
+| `email.puerto`       | number | `587`             | `587` (pasa a cifrado antes de mandar la contraseña) o `465` (cifrado desde el principio) |
+| `email.usuario`      | string | sin valor         | Con qué usuario se entra: casi siempre, tu email                                          |
+| `email.claveArchivo` | string | sin valor         | Ruta de un archivo que tiene solo la contraseña. La contraseña no va en la config         |
+| `email.remitente`    | string | `email.usuario`   | Desde qué dirección sale. Hace falta si el usuario no es un email                         |
+
+```bash
+arcli config establecer email.servidor smtp.miempresa.com
+arcli config establecer email.puerto 465
+```
+
 ### Datos locales
 
 Cada comprobante que se emite con CAE, con flags o en el asistente, se guarda en esta computadora: en `datos/<CUIT>/<entorno>/comprobantes.db`, dentro de la carpeta de la config (ver [Ubicación del archivo](#ubicación-del-archivo)). Testing y producción van en bases separadas. Con cada uno quedan también los datos del emisor que van en el PDF (razón social, domicilio, ingresos brutos, inicio de actividades y condición de IVA) como estaban en la config al emitir (con lo que hayas completado cuando ARCLI te lo pidió para el PDF, también si fue después de emitir), aunque después la cambies. La vista previa y lo que ARCA rechaza no se guardan ahí. Lo que `consultar`, `ultimos` y el asistente (Mis comprobantes, Repetir y Notas) traen de ARCA también se guarda, y lo que importás con [`arcli comprobantes importar`](cli-reference.md#importar-comprobantes-de-arca). En producción `consultar` contesta con lo guardado sin ir a ARCA (ver [Consultas](consultas.md#comprobantes-emitidos)); el asistente, igual (ver [Lo guardado en esta computadora](modo-interactivo.md#lo-guardado-en-esta-computadora)).

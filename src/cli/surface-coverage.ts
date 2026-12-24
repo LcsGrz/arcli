@@ -69,6 +69,9 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'datos-restaurar': { en: ['datos restaurar'] },
   'datos-ver': { en: ['datos'] },
   'consultar-parametros': { en: ['parametros'] },
+  'email-configurar': { en: ['email configurar'] },
+  'email-estado': { en: ['email', 'email estado'] },
+  'email-probar': { en: ['email probar'] },
   'emitir-factura': { en: withFlag(INVOICES, '--emitir') },
   'emitir-factura-credito-electronica': { en: withFlag(FCE_INVOICES, '--emitir') },
   // La E emite de a una: `--cargar` trae un solo comprobante.
@@ -99,6 +102,11 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
     excepcion:
       'docs/architecture.md: repetir un comprobante está solo en el asistente, porque en la terminal alcanza con el historial',
   },
+};
+
+const EMAIL_ONLY_COMMANDS = {
+  en: [],
+  excepcion: 'docs/modo-interactivo.md: El email se configura y se prueba solo con los comandos',
 };
 
 /** El botón del menú, que está solo si hay pendientes. */
@@ -144,6 +152,9 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'datos-restaurar': { en: ['Configuración > Datos locales'] },
   'datos-ver': { en: ['Configuración > Datos locales'] },
   'consultar-parametros': { en: ['Consultas > Tablas de ARCA'] },
+  'email-configurar': EMAIL_ONLY_COMMANDS,
+  'email-estado': EMAIL_ONLY_COMMANDS,
+  'email-probar': EMAIL_ONLY_COMMANDS,
   'emitir-factura': { en: ['Emitir factura'] },
   'emitir-factura-credito-electronica': { en: ['Emitir factura'] },
   'emitir-lote': { en: ['Cargar un archivo'] },

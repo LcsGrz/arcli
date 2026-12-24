@@ -129,6 +129,41 @@ function valuesSuggestion(command: Command, flag: string): string | undefined {
   return `Si \`${flag}\` es un valor, poné \`--\` antes de los valores: \`${commandWithValues(command)}\`. Si es una opción, mirá \`${help}\`.`;
 }
 
+/** Donde alguien puede escribir la contraseña del email por error, y qué decirle. Es la única lista. */
+const PASSWORD_ARGUMENTS: ReadonlyArray<{
+  readonly matches: (names: string, args: readonly string[]) => boolean;
+  readonly message: string;
+}> = [
+  {
+    // También sin terminar de escribir la clave, como `email.clave` o `email.contraseña`.
+    matches: (names, args) =>
+      names === 'config establecer' && args.some((arg) => /^\s*email\.(?:clave|contra|pass)/i.test(arg)),
+    message: 'En `email.claveArchivo` va solo la ruta de un archivo que tiene la contraseña, no la contraseña.',
+  },
+  {
+    matches: (names) => names === 'email configurar',
+    message: '`arcli email configurar` va solo: la contraseña la pide después, sin mostrarla.',
+  },
+];
+
+/**
+ * El error de uso de un comando donde pudo quedar escrita la contraseña: no repite nada de lo que se escribió, que es lo
+ * que hacen los de commander y la sugerencia de `--`.
+ */
+function passwordSafeError(command: Command, code: string): CommanderError | undefined {
+  const names = commandNames(command).join(' ');
+  const found = PASSWORD_ARGUMENTS.find(({ matches }) => matches(names, command.args));
+
+  return (
+    found &&
+    new UsageErrorWithSuggestion(
+      code,
+      found.message,
+      'Para que ARCLI te la pida y arme el archivo, corré `arcli email configurar`, sin nada más.',
+    )
+  );
+}
+
 /**
  * Lo que hace ARCLI cuando commander corta en `command`: el `-V` exacto muestra la versión y una opción desconocida
  * que puede ser un valor lleva su sugerencia. Como el default de commander, no tira por `executeSubCommandAsync`.
@@ -138,6 +173,12 @@ function valuesSuggestion(command: Command, flag: string): string | undefined {
 export function handleCommanderExit(program: Command, command: Command, error: CommanderError): void {
   if (error.code === 'commander.executeSubCommandAsync') {
     return;
+  }
+
+  const safeError = isCommanderUsageError(error) ? passwordSafeError(command, error.code) : undefined;
+
+  if (safeError) {
+    throw safeError;
   }
 
   const flag = unknownOptionOf(error);

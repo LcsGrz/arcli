@@ -1,11 +1,11 @@
 import { AppError } from '../../lib/errors/app-error';
+import { normalizeEmail } from '../../lib/identity/email';
 import { upperFirst } from '../../lib/text/title-case';
 import { ivaConditionCode } from '../../modules/catalog/arca-codes';
 import { formatIvaConditionLabel } from '../../modules/catalog/labels';
 import { type BillingIvaCondition, billingIvaConditionSchema } from '../../modules/catalog/voucher-values';
 import type { ClientCountries } from '../../modules/clients/client-input';
 import type { ClientPadronOptions } from '../../modules/clients/client-padron';
-import { normalizeClientEmail } from '../../modules/clients/client-rules';
 import type { StoredClient } from '../../modules/clients/client-store';
 import { formatClientAsText } from '../../modules/clients/clients.presenter';
 import type { BankAccount } from '../../modules/config/bank-accounts';
@@ -144,7 +144,7 @@ export function ivaConditionChoices(): Array<Choice<BillingIvaCondition>> {
 
 /** Emails separados por coma o espacio, cada uno con forma de email. */
 export function validateEmails(value: string): string | true {
-  const wrong = splitEmails(value).find((email) => normalizeClientEmail(email) === undefined);
+  const wrong = splitEmails(value).find((email) => normalizeEmail(email) === undefined);
 
   return wrong === undefined ? true : `"${wrong}" no parece un email.`;
 }

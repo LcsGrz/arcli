@@ -57,9 +57,10 @@ necesitan el certificado configurado.
 | Si ARCA anda y el punto de venta sirve | `arcli estado` |
 | Categorías del monotributo | `arcli monotributo` |
 | Cuánto queda del tope del monotributo (experimental) | `arcli resumen` |
+| Ver si el email está configurado, y mandar uno de prueba | `arcli email`, `arcli email probar` |
 | Conectar ARCLI con un programa de IA, para consultar, previsualizar y guardar con confirmación | `arcli mcp` |
 
-ARCLI no manda emails ni tiene un comando para repetir una factura: se busca la anterior y se emite otra.
+ARCLI todavía no manda comprobantes por email (`arcli email` es solo para configurarlo) ni tiene un comando para repetir una factura: se busca la anterior y se emite otra.
 
 ## Recetas
 
@@ -317,6 +318,7 @@ además ese número es de otro, sin ninguno de los dos. `pendientes reintentar` 
 | `LOCAL_DATA_ERROR` | los que leen lo guardado | `detalles.motivo`: `danada`, `base-tomada`, `solo-lectura`, `disco-lleno`, `no-existe`… |
 | `PDF_ISSUER_INCOMPLETE`, `PDF_GENERATION_ERROR` | `pdf generar` | Faltan datos del emisor en la config, o no se pudo hacer. Al emitir van en `pdf.error` y el comprobante está emitido. |
 | `CERTIFICATE_REQUEST_PENDING`, `CERTIFICATE_INVALID`, `CERTIFICATE_CUIT_MISMATCH`, `CERTIFICATE_KEY_MISMATCH`, `CERTIFICATE_ENVIRONMENT_UNKNOWN` | `certificado` | Ver ese comando. |
+| `EMAIL_NOT_CONFIGURED`, `EMAIL_AUTH_ERROR`, `EMAIL_CONNECTION_ERROR`, `EMAIL_SEND_ERROR`, `EMAIL_UNCERTAIN` | `email probar` | Falta configurarlo (`detalles.faltan`), no aceptó la contraseña, no se pudo conectar, o no aceptó el email: `sugerencia` dice qué hacer. Con `EMAIL_UNCERTAIN` puede haber salido: no lo repitas sin preguntar si llegó. |
 | `DESKTOP_SHORTCUT_ERROR` | `acceso-directo` | Windows no pudo crear el ícono. |
 
 - Los errores de uso (opción desconocida, valor faltante, comando inexistente) son `INPUT_VALIDATION_ERROR`, como
@@ -889,6 +891,17 @@ Lo guardado en esta computadora y sus copias. No va a ARCA.
 - `arcli datos restaurar <copia|ultima> [--clientes|--recibidos] [--reemplazar]`: vuelve a una copia por su nombre; la actual queda
   apartada. `{base, entorno, restauradaDesde, apartada, guardadosDespues}`. Solo si la persona lo pide.
 
+### `arcli email`
+
+Desde qué casilla manda ARCLI. No manda comprobantes: solo una prueba.
+
+- `arcli email` (o `email estado`), sin conectarse:
+  `{estado: "listo"|"incompleto"|"sin-configurar", faltan: [clave], avisos, servidor, puerto, seguridad: "starttls"|"tls", usuario, remitente, claveArchivo: {ruta, existe, permisos}|null}`.
+- `arcli email probar [--email <direccion>]`: manda un email de verdad, al remitente o a esa dirección. Preguntale antes a la
+  persona. `{enviado: true, para, remitente, servidor, puerto}`.
+- `arcli email configurar` hace preguntas y pide la contraseña: lo corre la persona en su terminal. **Nunca le pidas la
+  contraseña por el chat**, ni la escribas en un comando.
+
 ### `arcli certificado`
 
 - `generar [--alias <alias>] [--reemplazar]`: crea la clave y el pedido (CSR) para subir a ARCA. Trae `csr`, `pasos`, `rutaCsr` y
@@ -953,6 +966,7 @@ arcli config eliminar cuenta [nombre|CBU]
 | `emisor.razonSocial`, `emisor.domicilio`, `emisor.inicioActividades`, `emisor.iibb`, `emisor.condicionIva`, `emisor.logo` | Datos del emisor en el PDF (el logo, PNG o JPG) |
 | `filasPorLista` | Filas de `ultimos` y de las listas (1 a 50, por defecto 15) |
 | `monotributo.tope` | Tope anual propio, en pesos |
+| `email.servidor`, `email.puerto`, `email.usuario`, `email.claveArchivo`, `email.remitente` | La casilla para mandar emails; `claveArchivo` es la ruta de un archivo con la contraseña |
 | `copias` | Copia diaria de lo guardado (`true` por defecto) |
 | `ticketPath` | Carpeta del ticket de acceso a ARCA |
 | `asistente.comandoEquivalente`, `asistente.ofrecerGuardarCliente` | Solo del asistente |

@@ -354,3 +354,29 @@ describe('textInput', () => {
     expect(pasted.answer).toBe('3-1234');
   });
 });
+
+describe('textInput con un secreto', () => {
+  const SECRET = { message: 'Contraseña:', placeholder: undefined, secret: true };
+
+  it('muestra un * por letra y nunca lo escrito, ni al terminar', async () => {
+    const { answer, frames, raw } = await run(['clave', BACKSPACE, 'X', ENTER], SECRET);
+
+    expect(answer).toBe('clavX');
+    expect(frames.map(([line]) => line)).toEqual([
+      '? Contraseña:',
+      '? Contraseña: *****',
+      '? Contraseña: ****',
+      '? Contraseña: *****',
+    ]);
+    expect(raw).not.toMatch(/clav|X/);
+  });
+
+  it('si no es válida, se vacía el campo: no se ve qué corregir', async () => {
+    const validate = (value: string) => (value === 'buena' ? true : 'No es esa.');
+    const { answer, frames, raw } = await run(['mala', ENTER, 'buena', ENTER], { ...SECRET, validate });
+
+    expect(answer).toBe('buena');
+    expect(frames[2]).toEqual(['? Contraseña:', '> No es esa.', '[esc] para volver']);
+    expect(raw).not.toMatch(/mala|buena/);
+  });
+});

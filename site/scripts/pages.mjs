@@ -141,6 +141,13 @@ export const PAGES = [
     slug: 'mas/clientes',
     src: 'docs/clientes.md',
   },
+  {
+    description: 'Cómo configurar desde qué casilla manda ARCLI, con Gmail o con otro proveedor, y probar que ande.',
+    icon: 'chat',
+    label: 'Email',
+    slug: 'mas/email',
+    src: 'docs/email.md',
+  },
   { icon: 'pdf', label: 'PDF de comprobantes', slug: 'mas/pdf', src: 'docs/pdf-en-corto.md' },
   { hidden: true, label: 'PDF de comprobantes: guía completa', slug: 'mas/pdf-completo', src: 'docs/pdf.md' },
   { icon: 'pila', label: 'Lotes y JSON', slug: 'mas/lotes-y-json', src: 'docs/lotes-y-json.md' },

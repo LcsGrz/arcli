@@ -25,6 +25,13 @@
       "predeterminada": true
     }
   ],
+  "email": {
+    "claveArchivo": ".../config/email.clave",
+    "puerto": 465,
+    "remitente": "facturas@ficticia.test",
+    "servidor": "smtp.ficticia.test",
+    "usuario": "ana@ficticia.test"
+  },
   "emisor": {
     "condicionIva": "responsable-inscripto",
     "domicilio": "Calle Ficticia 123",

@@ -9,6 +9,7 @@ import { codeSpans } from '../ui';
 
 export {
   createCompletionHelp,
+  createEmailHelp,
   createExamplesHelp,
   createFceObligationHelp,
   createImportVouchersHelp,
