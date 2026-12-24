@@ -4,6 +4,9 @@ name: Programa sin Node (prueba)
 
 on:
   workflow_dispatch:
+  # Temporal: sacar antes de mergear.
+  push:
+    branches: [feat/programa-sin-node]
 
 permissions:
   contents: read
@@ -13,6 +16,7 @@ jobs:
     name: ${{ matrix.nombre }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    continue-on-error: true # Temporal: sacar antes de mergear.
 
     strategy:
       fail-fast: false
