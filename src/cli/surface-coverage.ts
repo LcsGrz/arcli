@@ -72,6 +72,7 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'email-configurar': { en: ['email configurar'] },
   'email-estado': { en: ['email', 'email estado'] },
   'email-probar': { en: ['email probar'] },
+  'email-enviar': { en: ['email enviar'] },
   'emitir-factura': { en: withFlag(INVOICES, '--emitir') },
   'emitir-factura-credito-electronica': { en: withFlag(FCE_INVOICES, '--emitir') },
   // La E emite de a una: `--cargar` trae un solo comprobante.
@@ -155,6 +156,10 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'email-configurar': EMAIL_ONLY_COMMANDS,
   'email-estado': EMAIL_ONLY_COMMANDS,
   'email-probar': EMAIL_ONLY_COMMANDS,
+  'email-enviar': {
+    en: [],
+    excepcion: 'docs/modo-interactivo.md: Mandar por email un comprobante ya emitido está solo en los comandos',
+  },
   'emitir-factura': { en: ['Emitir factura'] },
   'emitir-factura-credito-electronica': { en: ['Emitir factura'] },
   'emitir-lote': { en: ['Cargar un archivo'] },

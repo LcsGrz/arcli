@@ -392,7 +392,7 @@ export const OPTIONS = {
       ['', '--email <dir>[,<dir>]', 'Lo manda al emitir, con su PDF'],
       ['', '--asunto <texto>', 'El asunto, con variables como `{numero}`'],
     ],
-    text: 'Antes hay que [configurar desde dónde se manda](../email.md).',
+    text: 'Antes hay que [configurar desde dónde se manda](../email.md). Uno ya emitido se manda con `arcli email enviar`.',
   },
   salida: {
     ej: '--json',

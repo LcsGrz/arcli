@@ -139,7 +139,7 @@ Usalos cuando necesitás controlar el entorno, la salida o el modo de inspecció
 | comprobantes (`fa`, `fc`, `nca`, `factura`, ...)                                                                | `--testing`, `--produccion`, `--json`, `--bruto` |
 | `padron`, `fce-obligado`, `constatar`, `ultimos`, `consultar`, `parametros`, `estado`, `monotributo`, `resumen` | `--testing`, `--produccion`, `--json`            |
 | `comprobantes`, `comprobantes importar`, `libro-iva`, `datos`, `pendientes` (y sus subcomandos)                 | `--testing`, `--produccion`, `--json`            |
-| `pdf generar`, `clientes ver`, `clientes agregar`, `clientes editar`                                            | `--testing`, `--produccion`, `--json`            |
+| `pdf generar`, `email enviar`, `clientes ver`, `clientes agregar`, `clientes editar`                            | `--testing`, `--produccion`, `--json`            |
 | `certificado generar`, `certificado importar`                                                                   | `--testing`, `--produccion`, `--json`            |
 | `interactivo`                                                                                                   | `--testing`, `--produccion`                      |
 | `config`, `completado` (y sus subcomandos), `pdf`, `clientes`, `clientes eliminar`, `acceso-directo`            | `--json`                                         |
@@ -1350,20 +1350,23 @@ arcli clientes eliminar acme --confirmar --json
 
 ## Email
 
-Desde qué casilla manda ARCLI. Los comprobantes se mandan al emitir, con [`--email`](#pdf). La guía, con los pasos de Gmail: [Email](email.md).
+Desde qué casilla manda ARCLI, y mandar un comprobante ya emitido. Al emitir se mandan con [`--email`](#pdf). La guía, con los pasos de Gmail: [Email](email.md).
 
 ```bash
 arcli email                                   # cómo está configurado y qué falta (también `arcli email estado`)
 arcli email configurar                        # paso a paso; pide la contraseña sin mostrarla
 arcli email probar                            # manda una prueba a tu remitente
 arcli email probar --email otro@example.com   # o a otra dirección, una sola
+arcli email enviar fc 125 --email ana@example.com   # manda uno ya emitido, con su PDF
 ```
 
 - **`estado`** no se conecta: revisa que estén los datos y el archivo de la contraseña. Sale con `0` aunque falte algo.
 - **`configurar`** hace preguntas: sin terminal o con `--json` da `INPUT_VALIDATION_ERROR` y dice cómo cargar las claves [`email.*`](configuration.md#email) con `config establecer`.
 - **`probar`** se conecta, entra con el usuario y la contraseña y manda un texto fijo, sin datos tuyos ni de tus clientes. Si algo falla, el error dice en qué paso ([errores](input-output.md#códigos-de-error)).
 
-Los tres aceptan `--json` ([formato](input-output.md#email-email)).
+- **`enviar <tipo> <numero>`** no emite nada: hace el PDF como [`pdf generar`](#arcli-pdf-generar), con sus mismos flags, y lo manda. `--email` es obligatorio (varias direcciones, separadas por coma) y `--asunto <texto>` cambia el asunto. Controla los dos y la configuración antes de buscar el comprobante. Si el email no sale, termina con error y dice dónde quedó el PDF ([guía](email.md#mandar-uno-ya-emitido)).
+
+Todos aceptan `--json` ([formato](input-output.md#email-email)).
 
 ## Datos locales
 

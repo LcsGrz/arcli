@@ -328,13 +328,17 @@ describe('un lote', () => {
     expect(failed).toMatchObject({ enviado: false, error: { codigo: expected.code, mensaje: expected.message } });
     expect(skipped).toHaveLength(2);
 
-    for (const email of skipped) {
+    for (const [index, email] of skipped.entries()) {
       expect(email).toMatchObject({
         enviado: false,
         error: {
           codigo: expected.code,
           mensaje: `${expected.message} Este email no se intentó mandar: iba a pasar lo mismo.`,
-          sugerencia: failed?.error?.sugerencia,
+          // Cada uno con el comando para mandar el suyo.
+          sugerencia: failed?.error?.sugerencia
+            .replace('fc 43 ', `fc ${44 + index} `)
+            .replace('cliente2@', `cliente${3 + index}@`)
+            .replace('N.º 2', `N.º ${3 + index}`),
         },
       });
     }

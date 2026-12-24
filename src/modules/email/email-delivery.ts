@@ -28,7 +28,16 @@ export interface EmailableResult {
   readonly response: { readonly cae?: string | null; readonly status: string };
 }
 
+/** Qué hacer con el email que no salió: cierra la `sugerencia` de su error. */
+export type EmailFailureAdvice = (failed: {
+  /** Sin esto, tampoco hay PDF. */
+  readonly pdfPath?: string;
+  /** A quiénes no les llegó, o no se sabe. */
+  readonly to: readonly string[];
+}) => { readonly command?: string; readonly text: string };
+
 export interface EmailableVoucher<R extends EmailableResult> {
+  readonly advice: EmailFailureAdvice;
   readonly result: R;
   readonly subject?: string;
   /** Solo se arma para el que se manda. */
@@ -43,24 +52,20 @@ export interface EmailDeliveryOptions<R extends EmailableResult> {
   readonly vouchers: ReadonlyArray<EmailableVoucher<R>>;
 }
 
-const ALREADY_ISSUED = 'El comprobante ya está emitido: no lo emitas de nuevo.';
-const PDF_SAVED = 'El PDF quedó guardado: podés mandarlo vos desde tu correo.';
-
 const joined = (...parts: ReadonlyArray<string | undefined>): string => parts.filter(Boolean).join('\n');
 
 function notSentBecauseOfPdf({ code, message, suggestion }: EmailOutcomeError): EmailOutcomeError {
   return {
     code,
     message: `El email no salió, porque no se generó el PDF: ${message}`,
-    suggestion: joined(ALREADY_ISSUED, suggestion),
+    suggestion,
   };
 }
 
-const interrupted = (): EmailOutcomeError => ({
+const INTERRUPTED: EmailOutcomeError = {
   code: 'EMAIL_SEND_ERROR',
   message: 'Se cortó antes de mandar el email: no salió.',
-  suggestion: joined(ALREADY_ISSUED, PDF_SAVED),
-});
+};
 
 /** El error de un envío. Uno que no es de ARCLI no se copia: no se controla qué dice. */
 function toEmailFailure(error: unknown): EmailOutcomeError {
@@ -71,11 +76,7 @@ function toEmailFailure(error: unknown): EmailOutcomeError {
           suggestion: 'Probá con `arcli email probar`.',
         });
 
-  return {
-    code: known.code,
-    message: known.message,
-    suggestion: joined(known.suggestion, ALREADY_ISSUED, PDF_SAVED),
-  };
+  return { code: known.code, message: known.message, suggestion: known.suggestion };
 }
 
 const notTried = (error: EmailOutcomeError): EmailOutcomeError => ({
@@ -83,24 +84,15 @@ const notTried = (error: EmailOutcomeError): EmailOutcomeError => ({
   message: `${error.message} Este email no se intentó mandar: iba a pasar lo mismo.`,
 });
 
-/** Las que el servidor no aceptó, con el email ya mandado a las demás (si `sent` es `false`, solo a la copia propia). */
-function describeRejected(outcome: EmailOutcome, rejected: readonly string[]): EmailOutcome {
-  const refused = new Set(rejected.map((address) => address.toLowerCase()));
-  const sent = outcome.to.some((address) => !refused.has(address.toLowerCase()));
-
-  return refused.size === 0
-    ? { ...outcome, sent }
-    : {
-        ...outcome,
-        error: {
-          code: 'EMAIL_SEND_ERROR',
-          message: `El servidor no aceptó ${rejected.join(', ')}: ${
-            sent ? 'ahí no salió. A las demás direcciones, sí.' : 'el email no le llegó a nadie más que a tu copia.'
-          }`,
-          suggestion: joined('Revisá que estén bien escritas.', ALREADY_ISSUED, PDF_SAVED),
-        },
-        sent,
-      };
+/** Con el email ya mandado, las direcciones que el servidor no aceptó (si son todas, salió solo a la copia propia). */
+function describeRejected(rejected: readonly string[], sent: boolean): EmailOutcomeError {
+  return {
+    code: 'EMAIL_SEND_ERROR',
+    message: `El servidor no aceptó ${rejected.join(', ')}: ${
+      sent ? 'ahí no salió. A las demás direcciones, sí.' : 'el email no le llegó a nadie más que a tu copia.'
+    }`,
+    suggestion: 'Revisá que estén bien escritas.',
+  };
 }
 
 /**
@@ -119,11 +111,20 @@ export async function sendVoucherEmails<R extends EmailableResult>({
   const loadAccount = (): Promise<EmailAccount> => (account ??= (async () => ports.loadAccount())());
   let stoppedBy: EmailOutcomeError | undefined;
 
-  const send = async (
-    { result, subject, voucher }: EmailableVoucher<R>,
-    requested: EmailOutcome,
-    path: string,
-  ): Promise<EmailOutcome> => {
+  const failed = (
+    { advice }: EmailableVoucher<R>,
+    email: EmailOutcome,
+    error: EmailOutcomeError,
+    { pdfPath, sent = false, to = email.to }: Partial<EmailOutcome> & { readonly pdfPath?: string } = {},
+  ): EmailOutcome => {
+    const { command, text } = advice({ pdfPath, to });
+
+    return { ...email, error: { ...error, command, suggestion: joined(error.suggestion, text) }, sent };
+  };
+
+  const send = async (item: EmailableVoucher<R>, requested: EmailOutcome, pdfPath: string): Promise<EmailOutcome> => {
+    const { result, subject, voucher } = item;
+
     try {
       const account = await loadAccount();
       const content = buildEmailContent(pdfVoucherData(voucher(), config), result.environment, {
@@ -136,17 +137,22 @@ export async function sendVoucherEmails<R extends EmailableResult>({
         account,
         {
           ...content,
-          attachment: { content: ports.readBytes(path), name: basename(path) },
+          attachment: { content: ports.readBytes(pdfPath), name: basename(pdfPath) },
           cc: copies ? account.sender : undefined,
           to: requested.to,
         },
         signal,
       );
+      const refused = new Set(rejected.map((address) => address.toLowerCase()));
+      const missed = requested.to.filter((address) => refused.has(address.toLowerCase()));
+      const sent = missed.length < requested.to.length;
 
-      return describeRejected(requested, rejected);
+      return refused.size === 0
+        ? { ...requested, sent }
+        : failed(item, requested, describeRejected(rejected, sent), { pdfPath, sent, to: missed });
     } catch (error) {
       if (signal?.aborted && !(error instanceof EmailError)) {
-        return { ...requested, error: interrupted() };
+        return failed(item, requested, INTERRUPTED, { pdfPath });
       }
 
       const failure = toEmailFailure(error);
@@ -155,26 +161,34 @@ export async function sendVoucherEmails<R extends EmailableResult>({
         stoppedBy = failure;
       }
 
-      return { ...requested, error: failure, sent: failure.code === 'EMAIL_UNCERTAIN' ? null : false };
+      return failed(item, requested, failure, { pdfPath, sent: failure.code === 'EMAIL_UNCERTAIN' ? null : false });
     }
+  };
+
+  const deliver = async (item: EmailableVoucher<R>): Promise<EmailOutcome | undefined> => {
+    const { email, pdf } = item.result;
+
+    if (!email || !pdf || !canHavePdf(item.result)) {
+      return email;
+    }
+
+    if ('error' in pdf) {
+      return failed(item, email, notSentBecauseOfPdf(pdf.error));
+    }
+
+    if (signal?.aborted) {
+      return failed(item, email, INTERRUPTED, { pdfPath: pdf.path });
+    }
+
+    return stoppedBy ? failed(item, email, notTried(stoppedBy), { pdfPath: pdf.path }) : send(item, email, pdf.path);
   };
 
   const results: R[] = [];
 
   for (const item of vouchers) {
-    const { email, pdf } = item.result;
+    const email = await deliver(item);
 
-    if (!email || !pdf || !canHavePdf(item.result)) {
-      results.push(item.result);
-    } else if ('error' in pdf) {
-      results.push({ ...item.result, email: { ...email, error: notSentBecauseOfPdf(pdf.error) } });
-    } else if (signal?.aborted) {
-      results.push({ ...item.result, email: { ...email, error: interrupted() } });
-    } else if (stoppedBy) {
-      results.push({ ...item.result, email: { ...email, error: notTried(stoppedBy) } });
-    } else {
-      results.push({ ...item.result, email: await send(item, email, pdf.path) });
-    }
+    results.push(email ? { ...item.result, email } : item.result);
   }
 
   return results;

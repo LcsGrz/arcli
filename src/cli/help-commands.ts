@@ -519,16 +519,44 @@ export function createVoucherQueryHelp(): string {
   ].join('\n');
 }
 
+export function createEmailSendHelp(): string {
+  return [
+    '',
+    section(
+      'Ejemplos',
+      [
+        '  - arcli email enviar fc 42 --email ana@dominio.com                     la factura C número 42',
+        '  - arcli email enviar fa 42 --email "ana@dominio.com,juan@dominio.com"  a los dos, en el mismo email',
+        '  - arcli email enviar fe 12 --email ana@dominio.com --asunto "Va la {tipo} {numero}"',
+      ].join('\n'),
+    ),
+    '',
+    section(
+      'Detalles',
+      [
+        '  - No emite nada: hace el PDF como `arcli pdf generar`, con las mismas opciones, y lo manda.',
+        '  - El asunto y el cuerpo son los de siempre: los de `email.asunto` y `email.cuerpo` o, si no hay, los de ARCLI.',
+        '  - Sale de verdad, también en testing, donde empieza con [PRUEBA].',
+        '  - Las direcciones, el asunto y la configuración del email se controlan antes de buscar el comprobante.',
+        '  - En una terminal, si al PDF le falta algo, lo muestra y pregunta antes de mandarlo.',
+        '  - Si el email no sale, termina con error y dice dónde quedó el PDF.',
+      ].join('\n'),
+    ),
+    '',
+  ].join('\n');
+}
+
 export function createEmailHelp(): string {
   return [
     '',
     section(
       'Ejemplos',
       [
-        '  - arcli email                                    cómo está configurado y qué falta',
-        '  - arcli email configurar                         paso a paso, para Gmail o tu proveedor',
-        '  - arcli email probar                             un email de prueba a tu casilla',
-        '  - arcli email probar --email otro@dominio.com    a otra dirección',
+        '  - arcli email                                        cómo está configurado y qué falta',
+        '  - arcli email configurar                             paso a paso, para Gmail o tu proveedor',
+        '  - arcli email probar                                 un email de prueba a tu casilla',
+        '  - arcli email probar --email otro@dominio.com        a otra dirección',
+        '  - arcli email enviar fc 42 --email ana@dominio.com   mandar la factura C número 42, ya emitida',
       ].join('\n'),
     ),
     '',

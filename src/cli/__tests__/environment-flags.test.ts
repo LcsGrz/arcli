@@ -48,6 +48,7 @@ const REQUIRED_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
   constatar: ['fb', '3-1', '--emisor', '30709965812', '-f', '1/11/2026', '-m', '1', '--cae', '76463926585341'],
   consultar: ['fc', '1'],
   'datos restaurar': ['ultima'],
+  'email enviar': ['fc', '1', '--email', 'ana@ficticia.test'],
   'fce-obligado': ['20123456786'],
   padron: ['20123456786'],
   // Sin tabla, lista las que hay: no usa el entorno (ver abajo).

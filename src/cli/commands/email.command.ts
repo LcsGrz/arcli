@@ -4,10 +4,11 @@ import { registerJsonOption } from '../global-options';
 import { configureSpanishHelp, createEmailHelp } from '../help';
 
 import type { TestEmailOptions } from './email.action';
+import { registerEmailSendCommand } from './email-send.command';
 
 export function registerEmailCommand(program: Command): void {
   const emailCommand = registerJsonOption(
-    program.command('email').description('configurar y probar el email desde el que manda ARCLI'),
+    program.command('email').description('mandar por email un comprobante ya emitido, y configurar desde qué casilla'),
   )
     .addHelpText('after', createEmailHelp())
     .action(async (_options: unknown, command: Command) => (await import('./email.action')).showEmailStatus(command));
@@ -34,4 +35,6 @@ export function registerEmailCommand(program: Command): void {
     (await import('./email.action')).testEmail(options, command),
   );
   configureSpanishHelp(probarCommand);
+
+  registerEmailSendCommand(emailCommand);
 }

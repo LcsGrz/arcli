@@ -81,6 +81,7 @@ comando arcli datos restaurar
 comando arcli ejemplos
 comando arcli email
 comando arcli email configurar
+comando arcli email enviar
 comando arcli email estado
 comando arcli email probar
 comando arcli estado
@@ -316,6 +317,19 @@ flag arcli datos restaurar --reemplazar
 flag arcli datos restaurar --testing
 flag arcli email --json
 flag arcli email configurar --json
+flag arcli email enviar --arca
+flag arcli email enviar --asunto
+flag arcli email enviar --condicion-venta
+flag arcli email enviar --cv
+flag arcli email enviar --descripcion
+flag arcli email enviar --email
+flag arcli email enviar --json
+flag arcli email enviar --produccion
+flag arcli email enviar --punto-venta
+flag arcli email enviar --pv
+flag arcli email enviar --receptor-domicilio
+flag arcli email enviar --receptor-nombre
+flag arcli email enviar --testing
 flag arcli email estado --json
 flag arcli email probar --email
 flag arcli email probar --json
