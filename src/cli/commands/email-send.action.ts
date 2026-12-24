@@ -1,17 +1,20 @@
 import type { Command } from 'commander';
 
-import { AppError } from '../../lib/errors/app-error';
+import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import type { EmailAccount, EmailOutcome } from '../../modules/email/email.types';
+import { buildEmailStatus, describeEmailGap } from '../../modules/email/email-account';
 import { resolveVoucherEmail, type VoucherEmailInput } from '../../modules/email/email-request';
+import { nodeLocalFiles } from '../../services/files/local-files';
+import { noticePanel, writeTerminalOutput } from '../../ui';
 import { loadLocalRuntime } from '../arca-runtime';
 import { confirmChange } from '../confirm-below';
 import { getGlobalOptions } from '../global-options';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { type DeliveryInterruption, guardDelivery } from '../interruption';
-import { emailDeliveryPorts } from '../voucher-email';
+import { emailDeliveryPorts, emailIsReady } from '../voucher-email';
 import { warnLocalLookup, withLocalLookupNotices } from '../voucher-query';
 
-import { attachEmails, defaultPdfStepDependencies } from './billing.command.pdf';
+import { attachEmails, defaultPdfStepDependencies, openDraft } from './billing.command.pdf';
 import type { IssuedPdfOptions } from './issued-pdf.options';
 import {
   generateIssuedPdf,
@@ -24,6 +27,7 @@ import {
 
 export interface EmailSendOptions extends IssuedPdfOptions {
   readonly asunto?: string;
+  readonly borrador?: boolean;
   readonly email?: readonly string[];
 }
 
@@ -64,16 +68,53 @@ async function sendIssuedPdf(
   throw new AppError(message, { code, suggestion: [suggestion, ...unseenNotices].join('\n') });
 }
 
+/** El PDF y, con él, el borrador: no hace falta preguntar antes, porque se revisa antes de enviarlo. */
+async function draftIssuedPdf(issued: IssuedPdf, request: VoucherEmailInput, ready: boolean): Promise<void> {
+  const { config, detail, local } = issued;
+
+  writeTerminalOutput(issuedPdfPanels(issued));
+  await guardDelivery(async (interruption) => {
+    await openDraft(issuedEmailable(issued, request), config, { ...defaultPdfStepDependencies, interruption });
+  }).catch((error: unknown) => {
+    throw withLocalLookupNotices(error, local, detail);
+  });
+
+  if (!ready) {
+    const status = buildEmailStatus(config, nodeLocalFiles);
+    const gap = status.state === 'incompleto' ? `${describeEmailGap(status)} ` : '';
+
+    writeTerminalOutput(
+      noticePanel(`${gap}Para que ARCLI lo mande solo, configurá el email con \`arcli email configurar\`.`, 'muted'),
+    );
+  }
+
+  await warnLocalLookup(local, detail);
+}
+
 export async function sendIssuedVoucher(
   shortcut: string,
   number: string,
   options: EmailSendOptions,
   self: Command,
 ): Promise<void> {
-  const { config } = loadLocalRuntime(getGlobalOptions(self));
+  const { config, outputJson } = loadLocalRuntime(getGlobalOptions(self));
   const request = resolveVoucherEmail({ asunto: options.asunto, email: options.email ?? '' });
-  const account = emailDeliveryPorts(config).loadAccount();
+  // El borrador lo envía una persona: sin terminal o con `--json` no hay quién.
+  const attended = !outputJson && isInteractiveTerminal();
+
+  if (options.borrador && !attended) {
+    throw new InputValidationError(
+      '`--borrador` abre el email para que lo envíes vos: necesita una terminal y no va con `--json`.',
+    );
+  }
+
+  const ready = emailIsReady(config);
+  const account = options.borrador || (attended && !ready) ? undefined : emailDeliveryPorts(config).loadAccount();
   const issued = await generateIssuedPdf(shortcut, number, options, self);
+
+  if (!account) {
+    return draftIssuedPdf(issued, request, ready);
+  }
   const { detail, local } = issued;
   const notices = issuedPdfNotices(issued);
   const asks = notices.length > 0 && !local.outputJson && isInteractiveTerminal();

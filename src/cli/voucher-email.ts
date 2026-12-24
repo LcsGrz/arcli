@@ -5,6 +5,10 @@ import { type VoucherEmailInput, voucherEmailWarnings } from '../modules/email/e
 import { smtpSender } from '../services/email/smtp-sender';
 import { nodeLocalFiles } from '../services/files/local-files';
 
+/** Si se puede mandar con la cuenta de esa config, sin conectarse. */
+export const emailIsReady = (config: Pick<ArcliConfig, 'email'>): boolean =>
+  buildEmailStatus(config, nodeLocalFiles).ready;
+
 /** Con qué se mandan los comprobantes: la cuenta de la config de la corrida, por SMTP. */
 export const emailDeliveryPorts = (config: Pick<ArcliConfig, 'email'>): EmailDeliveryPorts => ({
   loadAccount: () => loadEmailAccount(config, nodeLocalFiles),

@@ -3,6 +3,7 @@ import { formatPdfOutcomeAsText } from '../pdf/pdf.presenter';
 import type { PdfOutcome } from '../pdf/pdf.types';
 
 import type { EmailOutcome } from './email.types';
+import type { OpenedDraft } from './email-draft';
 
 /** Lo que se entregó de un comprobante emitido. */
 interface DeliveredResult {
@@ -69,4 +70,24 @@ export function emailPreviewRow({
   readonly email?: EmailOutcome;
 }): Array<readonly [string, string]> {
   return dryRun && email ? [['Email para', email.to.join(', ')]] : [];
+}
+
+/** El borrador abierto, que todavía no salió: qué falta hacer. */
+export function formatOpenedDraft({ attached, pdfPath, textLeftOut, to }: OpenedDraft): string {
+  if (attached) {
+    return noticePanel(
+      `El borrador quedó abierto en Mail para ${to.join(', ')}, con el PDF adjunto. Falta enviarlo: revisalo y apretá enviar.`,
+      'success',
+    );
+  }
+
+  return noticePanel(
+    [
+      `El borrador quedó abierto en tu programa de correo para ${to.join(', ')}. Falta adjuntar el PDF a mano y enviarlo.`,
+      `Adjuntá este archivo: ${pdfPath}`,
+      ...(textLeftOut ? ['El texto era muy largo para abrirlo así: escribilo en el borrador.'] : []),
+      'Si no se abrió nada, escribí el email desde tu correo.',
+    ].join('\n\n'),
+    'warning',
+  );
 }

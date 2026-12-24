@@ -10,6 +10,7 @@ import {
 } from '../../../lib/security/__tests__/self-signed-certificate';
 import { BACK } from '../../../modules/interactive/wizard';
 import { startSmtpServer, type TestSmtpServer } from '../../../services/email/__tests__/smtp-server.fixture';
+import { mailDrafter } from '../../../services/email/mail-draft';
 import { mockPdfRender } from '../../../testing/pdf-renderer';
 import { stripAnsi } from '../../../ui';
 import { CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG, sdk } from '../../__tests__/clock.fixture';
@@ -62,15 +63,19 @@ vi.mock('../batch-review', async () => {
   return { reviewBatch: keepWholeBatch, reviewBatchResult: closeBatchResult };
 });
 vi.mock('ora', async () => (await import('./fake-ora')).fakeOra());
+vi.mock('../../../services/email/mail-draft', () => ({ mailDrafter: { open: vi.fn() } }));
 vi.mock('../../../services/arca/wsfe-status', async () => ({
   fetchWsfeServerStatus: vi.fn(async () => ({ app: 'OK', auth: 'OK', db: 'OK' })),
 }));
 vi.mock('../../../services/arca/wsfex-status', async () => ({
   fetchWsfexServerStatus: vi.fn(async () => ({ app: 'OK', auth: 'OK', db: 'OK' })),
 }));
-vi.mock('../prompts', async (original) =>
-  (await import('./one-path.prompts')).scriptedPrompts(await original<typeof import('../prompts')>()),
-);
+vi.mock('../prompts', async (original) => {
+  const base = (await import('./one-path.prompts')).scriptedPrompts(await original<typeof import('../prompts')>());
+
+  // La contraseña de la guía se responde como cualquier texto.
+  return { ...base, askSecretStep: base.askTextStep };
+});
 
 /** Lo único que cambia del envío real: en qué certificado confía. */
 const trusted = vi.hoisted(() => ({ ca: '' }));
@@ -122,6 +127,8 @@ const PDF_ANSWERS: Steps = [
 ];
 const ASK = /¿Lo mandamos por email\?/;
 const ADDRESS = /^Email/;
+const DRAFT = [ASK, 'Abrir un borrador en tu correo'] as const;
+const openDraft = vi.mocked(mailDrafter.open);
 
 beforeAll(() => {
   const { certPath, keyPath } = createSelfSignedCertificate(30);
@@ -136,6 +143,7 @@ beforeEach(async () => {
   server = await startSmtpServer({ certificate });
   configure();
   mockPdfRender(async () => new Uint8Array([1, 2, 3]));
+  openDraft.mockReset().mockResolvedValue({ attached: true });
 });
 
 afterEach(async () => {
@@ -275,15 +283,6 @@ describe('al emitir', () => {
     expect(shown(run)).not.toContain('No se emitió nada');
   });
 
-  it('sin email configurado, el flujo es el de hoy', async () => {
-    configure(null);
-
-    const run = await emit([...FC]);
-
-    expect(shown(run)).not.toMatch(/email/i);
-    expect(delivered()).toBe(0);
-  });
-
   it('sin PDF no pregunta', async () => {
     const run = await emit([...FC_STEPS, EMIT]);
 
@@ -321,6 +320,96 @@ function fileSteps(...items: ReadonlyArray<Record<string, unknown>>): Steps {
     [/archivo/i, path],
   ];
 }
+
+describe('sin email configurado: el borrador', () => {
+  beforeEach(() => configure(null));
+
+  // "Email no enviado", el título del error, sí.
+  const notSaidSent = (run: OnePathRun) => expect(shown(run)).not.toMatch(/(?<!no )enviado/i);
+
+  it.each<[string, Steps]>([
+    ['A, B o C', [...FC]],
+    ['la E', [...FE_STEPS, EMIT_WITH_PDF]],
+  ])('%s: lo abre con la dirección escrita y el PDF, sin mandar nada', async (_name, steps) => {
+    const run = await emit([...steps, DRAFT, [ADDRESS, TO]]);
+
+    expect(openDraft).toHaveBeenCalledTimes(1);
+    expect(openDraft.mock.calls[0]?.[0]).toMatchObject({
+      attachmentPath: expect.stringMatching(/\.pdf$/),
+      subject: expect.stringContaining('[PRUEBA]'),
+      to: [TO],
+    });
+    expect(shown(run)).toContain('El borrador quedó abierto en Mail');
+    expect(delivered()).toBe(0);
+    notSaidSent(run);
+  });
+
+  it('con "No", marcado, no abre nada', async () => {
+    await emit([...FC, [ASK, 'No']]);
+
+    expect(openDraft).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Steps]>([
+    ['Esc en la pregunta', [[ASK, BACK]]],
+    ['Esc en la dirección', [DRAFT, [ADDRESS, BACK]]],
+    [
+      'la guía del automático sin terminar',
+      [
+        [ASK, 'Configurar el envío automático'],
+        [/Desde qué email/, BACK],
+      ],
+    ],
+  ])('%s: no abre nada', async (_name, steps) => {
+    const run = await emit([...FC, ...steps]);
+
+    expect(openDraft).not.toHaveBeenCalled();
+    expect(delivered()).toBe(0);
+    expect(shown(run)).toContain('No se mandó el email. El comprobante ya quedó emitido.');
+  });
+
+  it('Ctrl+C en la dirección: no abre nada', async () => {
+    const run = await runAssistant(invoiceFlow, {
+      onAsk: (message) => {
+        if (ADDRESS.test(message)) {
+          throw ctrlC();
+        }
+      },
+      steps: [...FC, DRAFT],
+    });
+
+    expect(openDraft).not.toHaveBeenCalled();
+    expect(run.requests).toHaveLength(1);
+  });
+
+  it('si no se abre, dice por qué y dónde está el PDF, con el comprobante emitido', async () => {
+    openDraft.mockRejectedValue(new Error('el sistema no encontró un programa de correo.'));
+
+    const run = await emit([...FC, DRAFT, [ADDRESS, TO]]);
+
+    expect(shown(run)).toContain('No se pudo abrir el borrador: el sistema no encontró un programa de correo.');
+    expect(shown(run)).toContain('adjuntá el PDF');
+    notSaidSent(run);
+  });
+
+  it('"Configurar el envío automático" corre la guía y lo manda con esa cuenta', async () => {
+    await emit([
+      ...FC,
+      [ASK, 'Configurar el envío automático'],
+      [/Desde qué email/, 'Otro'],
+      [/Tu email/, SENDER],
+      [/Servidor/, '127.0.0.1'],
+      [/Puerto/, String(server.port)],
+      [/Usuario/, SENDER],
+      [/^Contraseña:/, 'una contraseña ficticia'],
+      [/email de prueba/, 'Ahora no'],
+      [ADDRESS, TO],
+    ]);
+
+    expect(delivered()).toBe(1);
+    expect(openDraft).not.toHaveBeenCalled();
+  });
+});
 
 describe('en cada flujo que emite', () => {
   it.each<[string, () => Promise<unknown>, () => Steps]>([

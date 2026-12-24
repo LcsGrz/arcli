@@ -830,6 +830,12 @@ Primero mirá cómo está con `arcli email`, y probá con `arcli email probar`. 
 
 Si falló al emitir, el comprobante **ya está emitido**: no lo emitas de nuevo. Arreglá la configuración para el próximo y mandá ese PDF desde tu correo.
 
+### No se abrió el borrador
+
+- **Síntoma:** `No se pudo abrir el borrador: …`, o ARCLI dice que quedó abierto y no ves nada.
+- **Causa:** no hay un programa de correo elegido en la computadora (en Linux, tampoco anda sin `xdg-open`).
+- **Solución:** elegí uno como programa de correo por defecto, o escribí el email desde tu correo y adjuntá el PDF: ARCLI te dice dónde está.
+
 ### `EMAIL_AUTH_ERROR`: no aceptó el usuario o la contraseña
 
 - **Síntoma:** `smtp.gmail.com contestó, pero no aceptó el usuario … o su contraseña.`

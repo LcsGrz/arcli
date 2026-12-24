@@ -58,6 +58,7 @@ necesitan el certificado configurado.
 | Categorías del monotributo | `arcli monotributo` |
 | Cuánto queda del tope del monotributo (experimental) | `arcli resumen` |
 | Mandar por email uno ya emitido, con su PDF | `arcli email enviar <atajo> <numero> --email <emails>` |
+| Dejarle a la persona el borrador en su programa de correo, sin mandarlo | `arcli email enviar <atajo> <numero> --email <emails> --borrador` |
 | Ver si el email está configurado, y mandar uno de prueba | `arcli email`, `arcli email probar` |
 | Conectar ARCLI con un programa de IA, para consultar, previsualizar y, con confirmación, emitir y guardar | `arcli mcp` |
 
@@ -920,6 +921,9 @@ Desde qué casilla manda ARCLI, y mandar un comprobante ya emitido.
   `{estado: "listo"|"incompleto"|"sin-configurar", faltan: [clave], avisos, servidor, puerto, seguridad: "starttls"|"tls", usuario, remitente, claveArchivo: {ruta, existe, permisos}|null}`.
 - `arcli email probar [--email <direccion>]`: manda un email de verdad, al remitente o a esa dirección. Preguntale antes a la
   persona. `{enviado: true, para, remitente, servidor, puerto}`.
+- `--borrador` en `email enviar` no manda nada: abre un borrador en el programa de correo de la persona, que lo envía ella (con
+  el PDF adjunto solo en una Mac con Mail). Necesita una terminal: con `--json` o sin ella es `INPUT_VALIDATION_ERROR`, así
+  que desde un agente lo corre la persona. En una terminal y sin email configurado, `email enviar` hace eso solo.
 - `arcli email enviar <atajo> <numero> --email <emails> [--asunto <t>]`, con las demás opciones de `pdf generar`: manda uno ya
   emitido con su PDF, de cualquier tipo. Nunca emite. El email sale de verdad, también en testing: preguntale antes a la persona a
   quién. Con `--json` o sin terminal sale aunque al PDF le falten datos (`avisos`): corré antes `pdf generar` y

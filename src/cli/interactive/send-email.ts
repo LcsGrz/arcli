@@ -1,23 +1,20 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import type { ArcliConfig, ArcliEnvironment } from '../../modules/config/config.schemas';
-import type { EmailOutcome } from '../../modules/email/email.types';
 import { buildEmailStatus } from '../../modules/email/email-account';
-import { deliveryPanels } from '../../modules/email/email-outcome.presenter';
 import { resolveVoucherEmail } from '../../modules/email/email-request';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { withConfigService } from '../config-service';
-import type { DeliveryInterruption } from '../interruption';
+import { emailIsReady } from '../voucher-email';
 
-import { actionChoice } from './action-choice';
 import { runEmailSetup } from './email.flow';
-import { askTextStep, chooseOne, confirm, isPromptCancellation } from './prompts';
+import { askTextStep, confirm } from './prompts';
 import { assistantClients } from './saved-clients';
 
 /*
- * Las preguntas para mandar un comprobante por email desde el asistente, al emitirlo o desde la lista. Cómo se manda es
- * lo de los comandos (`attachEmails`): acá solo se pregunta.
+ * La cuenta y las direcciones para mandar un comprobante por email desde el asistente. Cuándo se ofrece y cómo sale está
+ * en `email-offer.ts`.
  */
 
 /** A quién se le facturó, para proponer los emails de su ficha. */
@@ -29,17 +26,14 @@ export interface EmailRecipientRef {
   readonly savedClientId?: () => Promise<string | undefined>;
 }
 
-export const emailIsReady = (config: Pick<ArcliConfig, 'email'>): boolean =>
-  buildEmailStatus(config, nodeLocalFiles).ready;
+export const savedConfig = (): ArcliConfig => withConfigService((service) => service.getConfig());
 
 /**
  * La cuenta con la que se manda, según la config guardada ahora (no la leída al arrancar), ofreciendo configurarla si
  * falta. `undefined` si dice que no o la guía no se termina.
  */
 export async function readyEmailAccount(): Promise<ArcliConfig['email']> {
-  const read = () => withConfigService((service) => service.getConfig());
-
-  if (!emailIsReady(read())) {
+  if (!emailIsReady(savedConfig())) {
     const setUp = await confirm(
       'El email todavía no está configurado. ¿Lo configuramos ahora?',
       'Sí, configurarlo',
@@ -53,7 +47,7 @@ export async function readyEmailAccount(): Promise<ArcliConfig['email']> {
     await runEmailSetup();
   }
 
-  const config = read();
+  const config = savedConfig();
 
   return emailIsReady(config) ? config.email : undefined;
 }
@@ -119,55 +113,4 @@ export async function askRecipients(
   });
 
   return written === BACK ? BACK : (resolveVoucherEmail({ email: written }).email ?? BACK);
-}
-
-/**
- * Después de emitir y de generar el PDF: si el email está listo para usarse, ofrece mandarlo, con "No" primero. Sin
- * configurar, no dice nada. Las preguntas van en `delivery.whileAsking`; con Esc o Ctrl+C no se manda.
- */
-export async function offerEmittedEmail(options: {
-  readonly client: EmailRecipientRef;
-  readonly config: ArcliConfig;
-  readonly delivery: DeliveryInterruption;
-  readonly environment: ArcliEnvironment;
-  readonly send: (to: readonly string[]) => Promise<EmailOutcome | undefined>;
-}): Promise<void> {
-  const { client, config, delivery, environment, send } = options;
-
-  if (!emailIsReady(config)) {
-    return;
-  }
-
-  const notSent = () =>
-    writeTerminalOutput(noticePanel('No se mandó el email. El comprobante ya quedó emitido.', 'muted'));
-
-  try {
-    // `undefined`: "No", o ya se está cortando por una señal.
-    const to = await delivery.whileAsking(async () => {
-      const wanted = await chooseOne<Back | boolean>(
-        '¿Lo mandamos por email?',
-        [actionChoice('cross', 'No', false), actionChoice('check', 'Sí', true)],
-        false,
-        { escapeLabel: 'no mandarlo', escapeValue: BACK },
-      );
-
-      if (wanted === BACK) {
-        return BACK;
-      }
-
-      return wanted ? askRecipients(config, client, environment) : undefined;
-    });
-
-    if (to === BACK) {
-      notSent();
-    } else if (to) {
-      writeTerminalOutput(deliveryPanels({ email: await send(to) }).join('\n'));
-    }
-  } catch (error) {
-    if (!isPromptCancellation(error)) {
-      throw error;
-    }
-
-    notSent();
-  }
 }

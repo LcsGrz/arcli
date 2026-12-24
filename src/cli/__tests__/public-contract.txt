@@ -319,6 +319,7 @@ flag arcli email --json
 flag arcli email configurar --json
 flag arcli email enviar --arca
 flag arcli email enviar --asunto
+flag arcli email enviar --borrador
 flag arcli email enviar --condicion-venta
 flag arcli email enviar --cv
 flag arcli email enviar --descripcion

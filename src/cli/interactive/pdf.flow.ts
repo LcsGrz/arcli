@@ -16,15 +16,15 @@ import { billingPdfCorrection } from '../../modules/vouchers/voucher-record-corr
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { isOutputLost } from '../closed-output';
 import { writePdfOutcomes } from '../commands/billing.command.output';
-import { attachEmails, attachPdfs, billingEmailable, interruptiblePdfSteps } from '../commands/billing.command.pdf';
+import { attachPdfs, billingEmailable, interruptiblePdfSteps } from '../commands/billing.command.pdf';
 import { recordFailedPdfs, recordMissingPdf } from '../emitted-vouchers';
 import type { DeliveryInterruption } from '../interruption';
 import { type CorrectableRecords, correctRecordAfterPdf } from '../record-correction';
 
+import { offerEmittedEmail } from './email-offer';
 import type { WrittenReceiver } from './emission-closing';
 import { validateConfigValue } from './issuer';
 import { askText, chooseOrTypeStep, confirm, isPromptCancellation } from './prompts';
-import { offerEmittedEmail } from './send-email';
 import { PDF_DESCRIPTION_HINT, SKIP_HINT } from './text-hints';
 
 /**
@@ -187,15 +187,7 @@ export async function offerPdf(
           config,
           delivery,
           environment: result.environment,
-          send: async (email) => {
-            const [sent] = await attachEmails(
-              [billingEmailable({ ...delivered, ...unsentEmail({ email }) }, printed, config)],
-              config,
-              interruptiblePdfSteps(delivery),
-            );
-
-            return sent?.email;
-          },
+          emailable: (email) => billingEmailable({ ...delivered, ...unsentEmail({ email }) }, printed, config),
         });
       }
     }

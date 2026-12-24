@@ -8,7 +8,8 @@ import { addIssuedPdfOptions } from './issued-pdf.options';
 
 /**
  * `arcli email enviar <tipo> <numero> --email <emails>`: manda un comprobante ya emitido con su PDF, recién hecho como en
- * `pdf generar`. No emite nada. El email es lo único que se pide: si no sale, es el error del comando.
+ * `pdf generar`. No emite nada. El email es lo único que se pide: si no sale, es el error del comando. Con `--borrador`, o
+ * en una terminal sin el email configurado, no lo manda: abre el borrador.
  */
 export function registerEmailSendCommand(emailCommand: Command): void {
   const send = addIssuedPdfOptions(
@@ -22,6 +23,7 @@ export function registerEmailSendCommand(emailCommand: Command): void {
         collectEmails,
       )
       .option('--asunto <texto>', EMAIL_SUBJECT_FLAG_DESCRIPTION)
+      .option('--borrador', 'abrirlo en tu programa de correo para revisarlo y enviarlo vos')
       .addHelpText('after', createEmailSendHelp()),
   );
 

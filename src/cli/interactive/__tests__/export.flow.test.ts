@@ -68,6 +68,8 @@ const gateway: ExportGateway = {
 };
 
 // El comando equivalente sale con las comillas de la shell del SO: POSIX fijo para que el CI en Windows espere lo mismo.
+// El email después del PDF se prueba en email.assistant.test.ts.
+vi.mock('../email-offer', () => ({ offerEmittedEmail: vi.fn() }));
 vi.mock('../../../lib/shell/shell-argument', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../lib/shell/shell-argument')>();
 

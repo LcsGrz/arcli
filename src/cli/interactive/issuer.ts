@@ -12,11 +12,11 @@ import { nodeLocalFiles } from '../../services/files/local-files';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { withConfigService } from '../config-service';
 import { formatCliError } from '../error-output';
-import { voucherEmailWarner } from '../voucher-email';
+import { emailIsReady, voucherEmailWarner } from '../voucher-email';
 
 import { wasAssistantOpened } from './output-guard';
 import { askTextStep, isPromptCancellation } from './prompts';
-import { emailIsReady, readyEmailAccount } from './send-email';
+import { readyEmailAccount } from './send-email';
 
 type IssuerKey = 'cuit' | 'emisor.domicilio' | 'emisor.inicioActividades' | 'emisor.razonSocial';
 

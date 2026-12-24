@@ -7,7 +7,7 @@ import { type PdfVoucher, pdfVoucherData } from '../pdf/pdf-generation';
 
 import { EmailError, failsForEveryEmail } from './email.errors';
 import type { EmailAccount, EmailOutcome, EmailSender } from './email.types';
-import { buildEmailContent } from './email-content';
+import { buildEmailContent, type EmailContent } from './email-content';
 
 type EmailOutcomeError = NonNullable<EmailOutcome['error']>;
 
@@ -50,6 +50,17 @@ export interface EmailDeliveryOptions<R extends EmailableResult> {
   /** Al abortarse, los que faltan no salen. */
   readonly signal?: AbortSignal;
   readonly vouchers: ReadonlyArray<EmailableVoucher<R>>;
+}
+
+/** El asunto y el cuerpo de ese comprobante, con los propios de la config, para mandarlo o abrirlo en un borrador. */
+export function voucherEmailContent<R extends EmailableResult>(
+  { result, subject, voucher }: EmailableVoucher<R>,
+  config: EmailDeliveryOptions<R>['config'],
+): EmailContent {
+  return buildEmailContent(pdfVoucherData(voucher(), config), result.environment, {
+    body: config.email?.cuerpo,
+    subject: subject ?? config.email?.asunto,
+  });
 }
 
 const joined = (...parts: ReadonlyArray<string | undefined>): string => parts.filter(Boolean).join('\n');
@@ -123,14 +134,9 @@ export async function sendVoucherEmails<R extends EmailableResult>({
   };
 
   const send = async (item: EmailableVoucher<R>, requested: EmailOutcome, pdfPath: string): Promise<EmailOutcome> => {
-    const { result, subject, voucher } = item;
-
     try {
       const account = await loadAccount();
-      const content = buildEmailContent(pdfVoucherData(voucher(), config), result.environment, {
-        body: config.email?.cuerpo,
-        subject: subject ?? config.email?.asunto,
-      });
+      const content = voucherEmailContent(item, config);
       const copies =
         config.email?.copia && !requested.to.some((to) => to.toLowerCase() === account.sender.toLowerCase());
       const { rejected } = await ports.sender.send(
