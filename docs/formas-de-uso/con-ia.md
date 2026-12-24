@@ -26,6 +26,10 @@ La primera vez, decile que lea la guía para asistentes:
 Usá arcli para emitir una Factura C de $ 15.000 por servicios a consumidor final, en testing. Leé primero https://arcli.com.ar/llms.txt, mostrame la vista previa y esperá que te confirme antes de emitir.
 ```
 
+## Para no tener que explicarle cada vez
+
+La [skill de ARCLI](../../skills/arcli/SKILL.md) le enseña a tu asistente a usarlo y a acompañarte en lo que se hace en la página de ARCA. Copiá la carpeta [`skills/arcli`](https://github.com/LcsGrz/arcli/tree/main/skills/arcli) donde tu programa guarda sus skills (en Claude Code, `~/.claude/skills/arcli`).
+
 ## Qué hace el asistente
 
 - Primero arma la vista previa; emite solo cuando confirmás ese comprobante.
@@ -33,8 +37,8 @@ Usá arcli para emitir una Factura C de $ 15.000 por servicios a consumidor fina
 - Si se corta internet al emitir, revisa en ARCA antes de volver a mandar nada ([qué pasa en cada caso](../mental-model.md#si-se-corta-internet-o-arca-no-contesta)).
 - En producción no emite sin tu confirmación: una factura emitida no se borra.
 
-## Solo para consultar
+## Sin terminal
 
-Si lo que querés es preguntar cuánto facturaste, cómo venís con el monotributo o qué dice ARCA de un CUIT, [conectá ARCLI con Claude](../conectar-con-ia.md): no hace falta que use la terminal, y desde ahí no se emite.
+Si lo que querés es preguntar cuánto facturaste, cómo venís con el monotributo o qué dice ARCA de un CUIT, [conectá ARCLI con Claude](../conectar-con-ia.md): no hace falta que use la terminal. También puede emitir, pero antes ves el comprobante y lo confirmás vos.
 
 Códigos de salida y lo que leen los asistentes, en la [guía completa](../automatizar-con-ia.md).
