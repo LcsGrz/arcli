@@ -35,10 +35,12 @@ import {
   writeLocalSaveNotices,
   writeLocalSaveNoticesAfterJson,
 } from '../local-records';
+import { limitWarningFor } from '../monotributo-report';
 import { withPendingSpinner } from '../pending-spinner';
 import type { CorrectableRecords } from '../record-correction';
 import { emitUnlessRepeated } from '../repeated-sale';
 import { startSpinner } from '../spinner';
+import { voucherEmailWarner } from '../voucher-email';
 
 import { showsBatchResult, writeBatchResult } from './billing.command.batch-result';
 import { asksEmission, runInteractiveBillingPreview } from './billing.command.interactive-preview';
@@ -347,10 +349,14 @@ export async function executeBillingCommand(
     };
     const gateways = dependencies.createGateways(runtime);
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
+    const emailWarnings = voucherEmailWarner(runtime.config);
     const previewOptions = {
       clock: systemClock,
       extraWarnings: [...certificateWarnings(runtime), ...(options.extraWarnings ?? [])],
       gateways,
+      // `--revisar` no emite, pero revisa lo que se va a emitir.
+      inputWarnings: (input: BillingCommandInput) => emailWarnings(input, reviewing || wasForEmission(input)),
+      limitWarning: limitWarningFor(runtime),
       plan,
       runtime,
     };

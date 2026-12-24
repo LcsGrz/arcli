@@ -1,3 +1,5 @@
+import { escapeMarkup } from '../../lib/text/escape-markup';
+
 /**
  * Lo que abre el acceso directo: rutas absolutas, tomadas de la instalacion que lo creo. Sin `cliPath` (se creo desde
  * el codigo fuente), abre el `arcli` del PATH; sin `nodePath`, `cliPath` es el programa armado y se abre solo.
@@ -109,19 +111,15 @@ export function buildWindowsLauncher(target: ShortcutTarget): string {
   ].join('\r\n');
 }
 
-function escapeXml(value: string): string {
-  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-}
-
 export function buildMacInfoPlist(executableName: string, iconFileName: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>CFBundleExecutable</key>
-  <string>${escapeXml(executableName)}</string>
+  <string>${escapeMarkup(executableName)}</string>
   <key>CFBundleIconFile</key>
-  <string>${escapeXml(iconFileName)}</string>
+  <string>${escapeMarkup(iconFileName)}</string>
   <key>CFBundleIdentifier</key>
   <string>${MAC_BUNDLE_ID}</string>
   <key>CFBundleName</key>

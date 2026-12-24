@@ -5,6 +5,7 @@ import { withCancellableQueries } from '../../services/arca/query-cancellation';
 import {
   type DeliveryInterruption,
   finishCut,
+  guardDelivery,
   guardEmission,
   interruptibleWait,
   isWaiting,
@@ -123,5 +124,20 @@ export async function emitWaitingForArca<R>(
 
   if (failure) {
     throw failure.error;
+  }
+}
+
+/**
+ * Entrega algo ya emitido (el email de un comprobante de la lista) como `email enviar`: Ctrl+C corta el envío y, a
+ * diferencia del comando, el asistente sigue. Otra señal termina el proceso, con el resultado ya escrito. `deliver` no
+ * lanza.
+ */
+export async function deliverWaiting(deliver: (delivery: DeliveryInterruption) => Promise<void>): Promise<void> {
+  await guardDelivery(deliver, { cancelBeforeSending: true });
+
+  const resent = await finishCut();
+
+  if (resent) {
+    throw new ResentSignalError(resent);
   }
 }

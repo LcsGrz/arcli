@@ -1,0 +1,689 @@
+import * as files from 'node:fs/promises';
+import { describe, expect, it, vi } from 'vitest';
+
+import type { UnnumberedVoucherRequest } from '../../../modules/billing/voucher-request';
+import { VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
+import { soapAnswer } from '../../../testing/arca-server';
+import { readTag } from '../../../testing/arca-soap';
+import { commandData } from '../../mcp/mcp-answer';
+import type { ConfirmedTool, ReadArcli } from '../../mcp/mcp-tool';
+import { MCP_TOOLS } from '../../mcp/mcp-tools';
+
+import {
+  ask,
+  connect,
+  ERAS,
+  onRun,
+  ranCommands,
+  rawCall,
+  type Reply,
+  shownForms,
+  shownMessages,
+  useMcpClient,
+  YES,
+} from './mcp.fixture';
+import { arca, MINUTE, rows, run, savedVoucher, writeConfig } from './pendientes.fixture';
+import { CLIENT_CUIT } from './pending-unsent.fixture';
+import { authorizedNumbers, caeOf, cutSale, NEXT, useRepeatedSales } from './repeated-sale.fixture';
+import { INSCRIPTO } from './resumen.fixture';
+
+/**
+ * Emitir desde un programa de IA, con un cliente de MCP de verdad en memoria y el ARCA falso, que numera como el de verdad.
+ * Lo que importa es cuántas solicitudes de CAE recibió ARCA (`sentToArca`). El corte del programa a mitad de una emisión,
+ * con procesos de verdad, en mcp.e2e.ts. Datos ficticios.
+ */
+vi.mock('node:fs/promises', async (original) => {
+  const actual = await original<typeof import('node:fs/promises')>();
+
+  return { ...actual, rm: vi.fn(actual.rm) };
+});
+vi.mock('../../spinner', async (original) => ({
+  ...(await original<typeof import('../../spinner')>()),
+  startSpinner: () => null,
+}));
+vi.mock('../../interactive/list-select', async (original) => ({
+  ...(await original<typeof import('../../interactive/list-select')>()),
+  listSelect: vi.fn(),
+}));
+
+useRepeatedSales();
+useMcpClient();
+
+const CBU = '0110599520000012345678';
+const SALE = { concepto: 'servicios', montoTotal: 1000, tipoDocumento: 'consumidor-final' };
+/** La misma venta, por flags. */
+const SALE_ARGS = ['fc', '-m', '1000', '--cs', '--cfinal'];
+const DOLLARS = { ...SALE, codigoMoneda: 'USD', montoTotal: 100 };
+
+const sentToArca = () => arca().count('FECAESolicitar');
+const emit = (comprobante: object = SALE, tipo = 'fc', entorno = 'testing') =>
+  ask('emitir_comprobante', { comprobante, entorno, tipo });
+const tomorrow = () => void vi.setSystemTime(Date.now() + 24 * 60 * MINUTE);
+/** La última solicitud de CAE que recibió ARCA. */
+const lastSent = () => arca().requests.findLast(({ operation }) => operation === 'FECAESolicitar')?.body ?? '';
+const emissions = () => ranCommands().filter((args) => args.includes('--emitir'));
+
+/** Desde ahora, la cotización oficial del dólar. */
+const dollarAt = (rate: number) =>
+  arca().respond((operation) =>
+    operation === 'FEParamGetCotizacion'
+      ? {
+          cuerpo: `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><FEParamGetCotizacionResponse xmlns="http://ar.gov.afip.dif.FEV1/"><FEParamGetCotizacionResult><ResultGet><MonId>DOL</MonId><MonCotiz>${rate}</MonCotiz><FchCotiz>20261117</FchCotiz></ResultGet></FEParamGetCotizacionResult></FEParamGetCotizacionResponse></soap:Body></soap:Envelope>`,
+          estado: 200,
+        }
+      : undefined,
+  );
+
+/** Desde ahora, lo que contesta el padrón: `undefined`, no anda. */
+const padronAnswers = (person: string | undefined) =>
+  arca().respond((operation) =>
+    operation !== 'getPersona_v2'
+      ? undefined
+      : person === undefined
+        ? { estado: 500 }
+        : { cuerpo: soapAnswer(operation, `<personaReturn>${person}</personaReturn>`), estado: 200 },
+  );
+
+/** Desde que se corre el comando que emite, pasa `change`. */
+const whileEmitting = (change: () => void) =>
+  onRun((args) => {
+    if (args.includes('--emitir')) {
+      change();
+    }
+  });
+
+describe.each(ERAS)('emitir desde la IA (%s)', (era) => {
+  it('con el sí de la persona emite uno, el que mostró', async () => {
+    await connect(YES, era);
+
+    const { data, isError } = await emit({ ...SALE, descripcion: 'Clases de noviembre' });
+
+    expect(isError).toBe(false);
+    expect(data).toMatchObject({
+      cae: caeOf(),
+      emitido: 'si',
+      entorno: 'testing',
+      estado: 'aprobado',
+      guardadoLocal: { guardado: true },
+      numero: NEXT,
+      puntoVenta: 3,
+      solicitud: { CbteFch: '20261118', ImpTotal: 1000 },
+    });
+    expect(shownForms()).toEqual([
+      {
+        accept: 'Sí, emitir',
+        message: [
+          '¿Emitimos la factura C en testing?',
+          '',
+          'Entorno: testing. Es de prueba, sin validez fiscal',
+          'Comprobante: Factura C',
+          'Concepto: Servicios',
+          'Punto de venta: 3',
+          'Fecha del comprobante: 18/11/2026',
+          'Receptor: Consumidor final',
+          'Moneda: Pesos argentinos (ARS)',
+          'Importe neto: $ 1.000',
+          'Importe total: $ 1.000',
+          'Servicio desde: 18/11/2026',
+          'Servicio hasta: 18/11/2026',
+          'Vencimiento del pago: 18/11/2026',
+          'Descripción: Clases de noviembre',
+        ].join('\n'),
+      },
+    ]);
+    expect(sentToArca()).toBe(1);
+    expect(await savedVoucher(caeOf())).toMatchObject({ numero: NEXT });
+  });
+
+  const REPLIES: ReadonlyArray<{ motivo: string; reply?: Reply; when: string }> = [
+    { motivo: 'rechazado', reply: () => ({ action: 'decline' }), when: 'dice que no' },
+    { motivo: 'cancelado', reply: () => ({ action: 'cancel' }), when: 'cierra el cuadro' },
+    {
+      motivo: 'rechazado',
+      reply: () => ({ action: 'accept', content: { confirmar: false } }),
+      when: 'acepta sin marcar el sí',
+    },
+    { motivo: 'sin-cuadro', when: 'el programa no muestra cuadros' },
+  ];
+
+  it.each(REPLIES.flatMap((each) => (['testing', 'produccion'] as const).map((entorno) => ({ ...each, entorno }))))(
+    '$when, en $entorno: no emite y da el comando, aunque la config emita sin preguntar',
+    async ({ entorno, motivo, reply }) => {
+      writeConfig({ output: { emitirPorDefecto: true, json: true } });
+      await run('config', 'establecer', 'emitir', 'true');
+      await run('config', 'establecer', 'json', 'true');
+      await connect(reply, era);
+
+      const { data, isError } = await emit(SALE, 'fc', entorno);
+
+      expect(isError).toBe(false);
+      expect(data).toEqual({
+        comando: `arcli fc --consumidor-final --concepto servicios --monto 1000 --${entorno}`,
+        emitido: 'no',
+        entorno,
+        mensaje: expect.stringMatching(/No lo corras vos\. .*`emitir true`.*sin preguntar/),
+        motivo,
+      });
+      expect(shownMessages().map((message) => message.split('\n')[0])).toEqual(
+        reply ? [`¿Emitimos la factura C en ${entorno === 'produccion' ? 'PRODUCCIÓN' : 'testing'}?`] : [],
+      );
+      expect(emissions()).toEqual([]);
+      expect(sentToArca()).toBe(0);
+      expect(rows(entorno)).toEqual([]);
+    },
+  );
+
+  it('si el cuadro falla, no emite', async () => {
+    await connect(() => {
+      throw new Error('no se pudo dibujar');
+    }, era);
+
+    const answer = await emit().catch(() => undefined);
+
+    // Desde la revisión 2026-07-28, el programa no repite el pedido y no hay respuesta.
+    expect(answer?.data).toEqual(
+      era === 'legacy' ? expect.objectContaining({ emitido: 'no', motivo: 'fallo' }) : undefined,
+    );
+    expect(sentToArca()).toBe(0);
+  });
+
+  it('dos pedidos iguales a la vez, los dos confirmados: emite uno', async () => {
+    await connect(YES, era);
+
+    const answers = await Promise.all([emit(), emit()]);
+
+    expect(answers.map(({ data }) => data.emitido).sort()).toEqual(['no', 'si']);
+    expect(answers.find(({ data }) => data.emitido === 'no')?.data).toMatchObject({ motivo: 'cambio' });
+    expect(sentToArca()).toBe(1);
+  });
+
+  it('pedido de nuevo después de emitirse: el cuadro dice que ya está, y sin otro sí no emite', async () => {
+    const replies = [YES, () => ({ action: 'decline' }) as const, YES];
+
+    await connect(() => replies.shift()!(), era);
+    await emit();
+
+    expect((await emit()).data).toMatchObject({ emitido: 'no', motivo: 'rechazado' });
+    expect(sentToArca()).toBe(1);
+    expect(shownForms()[1]?.accept).toBe('Sí, emitir otra');
+    expect(shownMessages()[1]).toContain(
+      `Ya hay una venta igual emitida. ¿Es otra venta? ¿Emitimos la factura C en testing?\n\nEntorno: testing. Es de prueba, sin validez fiscal\nYa emitida, con esta fecha: Factura C 00003-00000042 (CAE ${caeOf()})`,
+    );
+
+    // La persona dice que es otra.
+    expect((await emit()).data).toMatchObject({ emitido: 'si', numero: NEXT + 1 });
+    expect(sentToArca()).toBe(2);
+  });
+
+  describe('entre el cuadro y el sí', () => {
+    it.each([
+      ['la fecha', SALE, tomorrow],
+      ['la cotización', DOLLARS, () => dollarAt(1500)],
+      ['la config', SALE, () => writeConfig({ puntoVentaPorDefecto: 9 })],
+    ])('cambia %s: no emite y se confirma de nuevo', async (_what, comprobante, change) => {
+      dollarAt(1450);
+      await connect(async () => {
+        if (shownForms().length === 1) {
+          change();
+        }
+
+        return YES();
+      }, era);
+
+      const { data } = await emit(comprobante);
+
+      expect(data).toMatchObject({ emitido: 'no', motivo: 'cambio' });
+      // Correrlo a mano emitiría otra cosa que la que se mostró.
+      expect(data).not.toHaveProperty('comando');
+      expect(sentToArca()).toBe(0);
+
+      expect((await emit(comprobante)).data).toMatchObject({ emitido: 'si' });
+      expect(shownForms()).toHaveLength(2);
+      expect(shownMessages()[1]).not.toBe(shownMessages()[0]);
+      expect(sentToArca()).toBe(1);
+    });
+
+    it('cambia el cliente guardado: no emite', async () => {
+      await run('clientes', 'agregar', '--cuit', CLIENT_CUIT, '--nombre', 'Acme SA', '--alias', 'acme', '--ir-ri');
+      await connect(async () => {
+        await run('clientes', 'editar', 'acme', '--ir-se');
+
+        return YES();
+      }, era);
+
+      const { data } = await emit({ cliente: 'acme', concepto: 'servicios', montoTotal: 1000 });
+
+      expect(shownMessages()[0]).toContain(
+        'Tipo de documento: CUIT\nNúmero de documento: 30-70996581-2\nReceptor: Acme SA\nIVA receptor: Responsable inscripto',
+      );
+      expect(data).toMatchObject({ emitido: 'no', motivo: 'cambio' });
+      expect(sentToArca()).toBe(0);
+    });
+  });
+
+  it.each([
+    ['la fecha', SALE, tomorrow, 'CbteFch', '20261118'],
+    ['la cotización', DOLLARS, () => dollarAt(1500), 'MonCotiz', '1450'],
+  ])('si %s cambia cuando ya se está emitiendo, sale lo confirmado', async (_what, comprobante, change, tag, value) => {
+    dollarAt(1450);
+    await connect(YES, era);
+    whileEmitting(change);
+
+    expect((await emit(comprobante)).data).toMatchObject({ emitido: 'si' });
+    expect(readTag(lastSent(), tag)).toBe(value);
+  });
+
+  it('ARCA lo recibe y no contesta: no se sabe, y no se vuelve a emitir', async () => {
+    await connect(YES, era);
+    arca().respond((operation) =>
+      operation === 'FECAESolicitar'
+        ? { corta: (voucher) => voucher }
+        : operation === 'FECompConsultar' && sentToArca() > 0
+          ? { corta: () => undefined }
+          : undefined,
+    );
+
+    const uncertain = await emit();
+    const [pending] = rows();
+    const command = `arcli pendientes reintentar ${pending!.id.slice(0, 8)} --testing`;
+
+    expect(uncertain).toMatchObject({
+      data: { codigo: 'EMISSION_UNCERTAIN', comando: command, emitido: 'no-se-sabe', entorno: 'testing' },
+      isError: false,
+    });
+    expect(uncertain.data.mensaje).toContain('no lo pidas de nuevo');
+    expect(uncertain.text).not.toContain('--emitir');
+
+    // Aunque la IA insista: sin cuadro que confirmar y sin mandar nada.
+    expect((await emit()).data).toMatchObject({ comando: command, emitido: 'no-se-sabe' });
+    expect(shownForms()).toHaveLength(1);
+    expect(sentToArca()).toBe(1);
+  });
+
+  it('una venta igual que había quedado sin confirmar: primero los pendientes, y después la persona dice si es otra', async () => {
+    const pending = await cutSale(SALE_ARGS);
+
+    await connect(YES, era);
+
+    expect((await emit()).data).toMatchObject({
+      comando: `arcli pendientes reintentar ${pending.id.slice(0, 8)} --testing`,
+      emitido: 'no-se-sabe',
+    });
+    expect(shownForms()).toEqual([]);
+    expect(authorizedNumbers()).toEqual([NEXT]);
+
+    // La persona corre el comando: ya estaba emitida.
+    await run('pendientes', 'reintentar', pending.id, '--json');
+
+    expect((await emit()).data).toMatchObject({ emitido: 'si', numero: NEXT + 1 });
+    expect(shownForms()).toMatchObject([
+      { accept: 'Sí, emitir otra', message: expect.stringContaining(`(CAE ${caeOf()})`) },
+    ]);
+    expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1]);
+  });
+
+  it('si el freno de ventas repetidas la para, dice cuál es y no emite otra', async () => {
+    await connect(YES, era);
+    // Otro ARCLI la manda y se corta, con el sí ya dado.
+    onRun(async (args) => {
+      if (args.includes('--emitir')) {
+        onRun(undefined);
+        await cutSale(SALE_ARGS);
+      }
+    });
+
+    const { data } = await emit();
+
+    expect(data).toMatchObject({ codigo: 'EMISSION_UNCERTAIN', emitido: 'no' });
+    expect(data.mensaje).toContain(`ya está emitida una venta igual`);
+    expect(data.mensaje).toContain(caeOf());
+    expect(authorizedNumbers()).toEqual([NEXT]);
+  });
+
+  it('ARCA lo rechaza: no se emitió', async () => {
+    await connect(YES, era);
+    arca().respond((operation) => (operation === 'FECAESolicitar' ? { rechaza: 10_015 } : undefined));
+
+    expect((await emit()).data).toMatchObject({ cae: null, emitido: 'no', estado: 'rechazado' });
+    expect(sentToArca()).toBe(1);
+    expect(authorizedNumbers()).toEqual([]);
+  });
+
+  it('ARCA no contesta antes de mandarlo: no se emitió', async () => {
+    await connect(YES, era);
+    onRun((args) => {
+      if (args.includes('--emitir')) {
+        arca().respond((operation) =>
+          operation === 'FECompUltimoAutorizado' ? { corta: () => undefined } : undefined,
+        );
+      }
+    });
+
+    expect(await emit()).toMatchObject({ data: { emitido: 'no', entorno: 'testing' }, isError: true });
+    expect(sentToArca()).toBe(0);
+  });
+});
+
+describe('lo que sale del padrón, del cliente o de la config queda como en el cuadro', () => {
+  const PERSON = `<datosGenerales><domicilioFiscal><direccion>LARREA 1</direccion></domicilioFiscal><estadoClave>ACTIVO</estadoClave><razonSocial>PRUEBA SA</razonSocial></datosGenerales>${INSCRIPTO}`;
+  const CUIT_SALE = {
+    concepto: 'servicios',
+    montoTotal: 1000,
+    numeroDocumento: Number(CLIENT_CUIT),
+    tipoDocumento: 'cuit',
+  };
+
+  it.each([
+    ['un CUIT', CUIT_SALE, [], 'PRUEBA SA', 'LARREA 1'],
+    ['un cliente guardado sin condición', undefined, ['--nombre', 'Acme'], 'Acme', 'LARREA 1'],
+    [
+      'un cliente guardado sin condición, con domicilio',
+      undefined,
+      ['--nombre', 'Acme', '--domicilio', 'Calle 2'],
+      'Acme',
+      'Calle 2',
+    ],
+  ])('%s, y el padrón no anda al emitir', async (_what, sale, client, name, address) => {
+    writeConfig({ consultarPadron: false, ivaReceptorPorDefecto: 'consumidor-final' });
+
+    if (!sale) {
+      await run('clientes', 'agregar', '--cuit', CLIENT_CUIT, '--alias', 'acme', ...client);
+    }
+
+    writeConfig({ consultarPadron: true });
+    padronAnswers(PERSON);
+    await connect(YES);
+    whileEmitting(() => padronAnswers(undefined));
+
+    const { data } = await emit(
+      sale ?? { cliente: 'acme', concepto: 'servicios', montoTotal: 1000 },
+      'fc',
+      'produccion',
+    );
+
+    expect(data).toMatchObject({ emitido: 'si' });
+    expect(shownMessages()[0]).toContain(`Receptor: ${name}\nIVA receptor: Responsable inscripto`);
+    expect(readTag(lastSent(), 'CondicionIVAReceptorId')).toBe('1');
+    expect(shownMessages()[0]).toContain(`Domicilio: ${address}`);
+    expect(await savedVoucher(caeOf(), 'produccion')).toMatchObject({
+      receptorDomicilio: address,
+      receptorNombre: name,
+    });
+  });
+
+  it('la alícuota, el concepto y la moneda de la config', async () => {
+    writeConfig({ alicuotaPorDefecto: '10.5', conceptoPorDefecto: 'servicios' });
+    await connect(YES);
+    whileEmitting(() =>
+      writeConfig({ alicuotaPorDefecto: '27', conceptoPorDefecto: 'productos', monedaPorDefecto: 'USD' }),
+    );
+
+    const { data } = await emit({ montoTotal: 1105, tipoDocumento: 'consumidor-final' }, 'fb');
+
+    expect(data).toMatchObject({ emitido: 'si', solicitud: { Concepto: 2, ImpIVA: 105, MonId: 'PES' } });
+  });
+});
+
+describe('lo que contesta el comando que emite', () => {
+  const tool = MCP_TOOLS.find(({ name }) => name === 'emitir_comprobante') as ConfirmedTool;
+  /** La vista previa de verdad, sin el servidor. */
+  const readCommand: ReadArcli = async (call) =>
+    commandData(
+      call,
+      call.file === undefined
+        ? await run(...call.args)
+        : await run('fc', '-m', '1000', '--cs', '--cfinal', '--previsualizar', '--json'),
+    );
+  const outcome = async (result: { code: number | null; stderr?: string; stdout?: string }) => {
+    const review = await tool.review({ comprobante: SALE, entorno: 'testing', tipo: 'fc' }, readCommand);
+
+    return JSON.parse(
+      ('answerOf' in review && review.answerOf?.({ stderr: '', stdout: '', ...result }).content[0]?.text) || '{}',
+    ) as Record<string, unknown>;
+  };
+
+  it('si no se puede borrar el archivo temporal, llega el CAE igual', async () => {
+    await connect(YES);
+    whileEmitting(() => void vi.mocked(files.rm).mockRejectedValueOnce(new Error('EBUSY')));
+
+    expect((await emit()).data).toMatchObject({ cae: caeOf(), emitido: 'si' });
+    expect(sentToArca()).toBe(1);
+  });
+
+  it.each([
+    ['se cortó sin decir nada', { code: null }, 'no-se-sabe'],
+    [
+      'un error inesperado',
+      { code: 1, stderr: '{"codigo":"UNEXPECTED_ERROR","error":"x","sugerencia":null}' },
+      'no-se-sabe',
+    ],
+    ['no se pudo escribir la salida', { code: 1, stderr: '{"codigo":"OUTPUT_WRITE_ERROR","error":"x"}' }, 'no-se-sabe'],
+    ['algo que no se entiende', { code: 0, stdout: '{"cae": 1}' }, 'no-se-sabe'],
+    [
+      'los datos mal, con la lista de campos',
+      { code: 1, stderr: '{"codigo":"INPUT_VALIDATION_ERROR","detalles":[{"mensaje":"m","ruta":["x"]}],"error":"x"}' },
+      'no',
+    ],
+    [
+      'un CAE, aunque después haya fallado algo',
+      { code: 143, stdout: '{"cae":"75","estado":"aprobado","solicitud":{}}' },
+      'si',
+    ],
+  ])('%s', async (_what, result, emitido) => {
+    expect(await outcome(result)).toMatchObject({ emitido, entorno: 'testing' });
+  });
+});
+
+describe('una confirmación sirve una vez', () => {
+  it('el mismo sí reenviado, a la vez y después, no emite de nuevo', async () => {
+    await connect(YES);
+
+    const input = { comprobante: SALE, entorno: 'testing', tipo: 'fc' };
+    const inputResponses = { confirmacion: YES() };
+    const { requestState } = await rawCall('emitir_comprobante', input);
+    const resend = () => rawCall('emitir_comprobante', input, { inputResponses, requestState });
+    const answers = [...(await Promise.all([resend(), resend()])), await resend()];
+
+    expect(answers.filter(({ text }) => text.includes('"emitido":"si"'))).toHaveLength(1);
+    expect(answers.filter(({ text }) => text.includes('ya se usó'))).toHaveLength(2);
+    expect(sentToArca()).toBe(1);
+  });
+
+  it('no vale para otro comprobante, ni sin haber mostrado el cuadro', async () => {
+    await connect(YES);
+
+    const input = { comprobante: SALE, entorno: 'testing', tipo: 'fc' };
+    const inputResponses = { confirmacion: YES() };
+    const { requestState } = await rawCall('emitir_comprobante', input);
+    const other = { ...input, comprobante: { ...SALE, montoTotal: 9000 } };
+
+    expect((await rawCall('emitir_comprobante', other, { inputResponses, requestState })).text).toContain('"cambio"');
+    expect((await rawCall('emitir_comprobante', input, { inputResponses })).resultType).toBe('input_required');
+    expect((await rawCall('emitir_comprobante', input, { inputResponses, requestState: 'x' })).text).toContain(
+      'no existe',
+    );
+    expect(sentToArca()).toBe(0);
+  });
+});
+
+describe('lo que se puede emitir', () => {
+  const KINDS = Object.values(VOUCHER_KIND_MAP);
+  const voucherOf = ({ letter, shortcut }: (typeof KINDS)[number]) => ({
+    concepto: 'servicios',
+    montoTotal: 1210,
+    ...(letter === 'a'
+      ? { ivaReceptor: 'responsable-inscripto', numeroDocumento: Number(CLIENT_CUIT), tipoDocumento: 'cuit' }
+      : { tipoDocumento: 'consumidor-final' }),
+    ...(/^n/.test(shortcut) ? { periodoAsociado: { desde: '01/11/2026', hasta: '15/11/2026' } } : {}),
+  });
+
+  it.each(KINDS.filter(({ isElectronicCredit }) => !isElectronicCredit))('$shortcut: $displayName', async (kind) => {
+    await connect(YES);
+
+    expect((await emit(voucherOf(kind), kind.shortcut)).data).toMatchObject({
+      atajo: kind.shortcut,
+      emitido: 'si',
+      solicitud: { ImpTotal: 1210 },
+    });
+    expect(shownMessages()[0]).toContain(`Comprobante: ${kind.displayName}\n`);
+    expect(sentToArca()).toBe(1);
+  });
+
+  it.each([
+    ...KINDS.filter(({ isElectronicCredit }) => isElectronicCredit).map(({ shortcut }) => [shortcut, SALE] as const),
+    ['fe', SALE] as const,
+    ['fc', [SALE, SALE]] as const,
+    ['fc', { ...SALE, emitir: true }] as const,
+    ['fc', { ...SALE, cbu: CBU }] as const,
+    ['fc', { ...SALE, descripcion: 'Clases\u202Eoirad' }] as const,
+    ['fc', { ...SALE, cliente: '--emitir' }] as const,
+  ])('no acepta %s con %j', async (tipo, comprobante) => {
+    await connect(YES);
+
+    expect(await emit(comprobante, tipo)).toMatchObject({ data: { codigo: 'INPUT_VALIDATION_ERROR' }, isError: true });
+    expect(ranCommands()).toEqual([]);
+  });
+
+  it('lo que falta se pide: no llega al cuadro', async () => {
+    await connect(YES);
+
+    expect(await emit({ concepto: 'servicios', tipoDocumento: 'consumidor-final' })).toMatchObject({
+      data: { codigo: 'INPUT_VALIDATION_ERROR' },
+      isError: true,
+    });
+    expect(shownForms()).toEqual([]);
+  });
+});
+
+describe('el cuadro', () => {
+  it('trae el nombre del padrón, la cotización, lo que va al PDF y los avisos enteros', async () => {
+    dollarAt(1450);
+    await connect(YES);
+    await emit(
+      {
+        codigoMoneda: 'USD',
+        concepto: 'servicios',
+        condicionVenta: null,
+        montoTotal: 1210,
+        numeroDocumento: Number(CLIENT_CUIT),
+        receptorDomicilio: 'Calle Falsa 123',
+        tipoDocumento: 'cuit',
+        ivaReceptor: 'responsable-inscripto',
+      },
+      'fa',
+    );
+
+    const [message = ''] = shownMessages();
+
+    expect(message).toMatch(/^Receptor: \S+/m);
+    expect(message).toContain('Cotización: 1.450');
+    expect(message).toContain('Domicilio: Calle Falsa 123\nCondición de venta: ninguna');
+    expect(message).toMatch(/^Aviso: .*cotización oficial.*`--cotizacion-moneda`\.$/m);
+  });
+
+  it('sin el padrón, sin nombre', async () => {
+    arca().respond((operation) => (operation === 'getPersona_v2' ? { estado: 500 } : undefined));
+    await connect(YES);
+    await emit({
+      ...SALE,
+      ivaReceptor: 'responsable-inscripto',
+      numeroDocumento: Number(CLIENT_CUIT),
+      tipoDocumento: 'cuit',
+    });
+
+    expect(shownMessages()[0]).toContain('Número de documento: 30-70996581-2\nIVA receptor:');
+    expect(sentToArca()).toBe(1);
+  });
+
+  it('a la IA no le llegan cuentas bancarias ni rutas', async () => {
+    writeConfig({ aliasCbu: 'mi.alias.mp', cbu: CBU });
+    await connect(YES);
+
+    const { text } = await emit();
+
+    expect(text).toContain('"emitido":"si"');
+    expect(text).not.toMatch(/0110599|mi\.alias|cert\.pem|key\.pem|arcli-pendientes/);
+  });
+});
+
+describe('el comando para correrlo a mano', () => {
+  it.each([
+    ['fc', { ...SALE, condicionVenta: 'A 30 días', descripcion: "Clases de O'Higgins", dia: 20 }],
+    ['fc', { ...DOLLARS, cotizacionMoneda: 1452.5 }],
+    ['fc', { ...DOLLARS, mismaMoneda: true }],
+    ['fb', { ...SALE, importeExento: 0, importeNoGravado: 0 }],
+    [
+      'fa',
+      {
+        alicuotas: [
+          { monto: 1210, tasa: 'general' },
+          { monto: 552.5, tasa: 10.5 },
+        ],
+        concepto: 'productos-servicios',
+        fechaComprobante: '17/11/2026',
+        importeExento: 100.5,
+        ivaReceptor: 'responsable-inscripto',
+        montoTotal: 1863,
+        numeroDocumento: Number(CLIENT_CUIT),
+        puntoVenta: 5,
+        servicioDesde: '01/11/2026',
+        servicioHasta: '10/11/2026',
+        tipoDocumento: 'cuit',
+        vencimientoPago: '30/11/2026',
+      },
+    ],
+    [
+      'fb',
+      {
+        alicuotaIva: 'reducida',
+        concepto: 'productos',
+        montoTotal: 1105,
+        numeroDocumento: 12345678,
+        tipoDocumento: 'dni',
+        ivaReceptor: 'consumidor-final',
+      },
+    ],
+    ['ncc', { ...SALE, periodoAsociado: { desde: '01/11/2026', hasta: '15/11/2026' } }],
+    [
+      'ncc',
+      { ...SALE, comprobanteAsociado: { atajo: 'fc', fecha: '01/11/2026', numero: 41, puntoVenta: 3 }, montoTotal: 1 },
+    ],
+  ])('%s: arma el mismo comprobante que se mostró (%j)', async (tipo, comprobante) => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
+    await connect(undefined);
+
+    const { data } = await emit(comprobante, tipo);
+    const { file } = await previewOf(comprobante, tipo);
+
+    expect(data).toMatchObject({ motivo: 'sin-cuadro' });
+
+    const args = splitCommand(String(data.comando));
+    const byHand = await run(...args.slice(1), '--previsualizar', '--json');
+
+    expect(args[0]).toBe('arcli');
+    expect(JSON.parse(byHand.stdout), byHand.stderr).toMatchObject({ solicitud: file });
+  });
+
+  it('en Windows, para PowerShell', async () => {
+    await connect(undefined);
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+
+    const { data } = await emit({ ...SALE, descripcion: "O'Higgins & calc", montoTotal: 1000.5 });
+
+    expect(data.comando).toContain(`--descripcion 'O''Higgins & calc'`);
+    expect(data.comando).toContain('--monto "1000,50"');
+    expect(data.mensaje).toContain('en PowerShell (no en cmd)');
+  });
+});
+
+async function previewOf(comprobante: object, tipo: string) {
+  const { data } = await ask('previsualizar_comprobante', { comprobante, entorno: 'testing', tipo });
+
+  return { file: data.solicitud as UnnumberedVoucherRequest };
+}
+
+/** Los argumentos de un comando con comillas simples de POSIX. */
+const splitCommand = (command: string) =>
+  [...command.matchAll(/(?:[^\s']|'[^']*'|\\')+/g)].map(([word]) =>
+    word.replace(/'([^']*)'|\\'/g, (_match, quoted?: string) => quoted ?? "'"),
+  );

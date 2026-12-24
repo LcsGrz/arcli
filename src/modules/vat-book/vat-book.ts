@@ -14,6 +14,7 @@ import {
   checkVatBookCompleteness,
   exportLookups,
   isFixedByImporting,
+  type NumberSpan,
   type OutOfOrderSeries,
   type UnconfirmedSeries,
 } from './vat-book.completeness';
@@ -100,8 +101,11 @@ export type VatBookResult =
   | {
       readonly details: VatBookIncompleteDetails;
       readonly kind: 'incomplete';
-      /** Los `comando` de `bordes` que en el texto se cambian por importar otro archivo de ARCA. */
-      readonly porImportar: readonly string[];
+      /**
+       * De cada borde de `details.bordes`, si en el texto se manda a importar otro archivo de ARCA: qué números tiene que
+       * traer, o `true` si no se sabe cuáles.
+       */
+      readonly porImportar: ReadonlyArray<NumberSpan | boolean>;
     };
 
 export interface BuildVatBookInput {
@@ -110,6 +114,8 @@ export interface BuildVatBookInput {
    * la misma base que el libro. Sin indicar, sin el flag.
    */
   readonly commandEnvironment?: ArcliEnvironment;
+  /** El del libro. */
+  readonly environment: ArcliEnvironment;
   /**
    * El cliente guardado con ese documento (clientes.db), para los comprobantes guardados sin nombre: su nombre, o que
    * existe sin nombre (entonces se sugiere `clientes editar` y no `agregar`).
@@ -182,7 +188,12 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
 
   const range = { desde, hasta };
   const searched = await readOutOfPeriod(input.store, (found) => exportLookups({ ...read, ...found, periodo: range }));
-  const completeness = checkVatBookCompleteness({ ...read, ...searched, periodo: range });
+  const completeness = checkVatBookCompleteness({
+    ...read,
+    ...searched,
+    environment: input.environment,
+    periodo: range,
+  });
   const savedWithoutName = new Set<string>();
   const named = await Promise.all(
     inBook.map((record) => withClientName(record, input.findClient, (document) => savedWithoutName.add(document))),
@@ -203,7 +214,11 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
   if (!completeness.completo || noRepresentables.length > 0) {
     return {
       details: {
-        bordes: completeness.completo ? [] : completeness.bordes.map(withEnvironment),
+        bordes: completeness.completo
+          ? []
+          : completeness.bordes.map(({ comando, lado, puntoVenta, tipo }) =>
+              withEnvironment({ comando, lado, puntoVenta, tipo }),
+            ),
         huecos: completeness.completo ? [] : completeness.huecos.map(withEnvironment),
         noRepresentables,
         periodo,
@@ -223,9 +238,7 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
       kind: 'incomplete',
       porImportar: completeness.completo
         ? []
-        : completeness.bordes
-            .filter((edge) => isFixedByImporting(read, edge))
-            .map((edge) => withEnvironment(edge).comando),
+        : completeness.bordes.map((edge) => edge.archivo ?? isFixedByImporting(read, edge)),
     };
   }
 

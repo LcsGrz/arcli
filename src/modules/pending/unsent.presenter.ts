@@ -5,7 +5,7 @@ import type { ArcliEnvironment } from '../config/config.schemas';
 import { BatchEmissionError } from '../emission/batch.errors';
 import { reasonText } from '../local-data/local-save.presenter';
 
-import { listCommand, retryCommand, shortId } from './pending-commands';
+import { listCommand, RETRY_SENDS_NO_EMAIL, retryCommand, shortId } from './pending-commands';
 import type { LeftPendings } from './unsent';
 
 /** Lo que se dice al dejar pendiente lo que no se llegó a mandar. `isBatch`: cada uno se nombra por su lugar. */
@@ -27,12 +27,13 @@ export function savedPendingsText({ saved }: LeftPendings, { environment, isBatc
 
   const id = shortId(first);
   const list = listCommand(environment);
+  const note = saved.some(({ withEmail }) => withEmail) ? ` ${RETRY_SENDS_NO_EMAIL}` : '';
 
   if (saved.length > 1) {
-    return `Quedaron pendientes en esta computadora ${places(saved)}: no están emitidos y no hace falta cargarlos de nuevo. Los ves con ${list} y, cuando ARCA conteste, los emitís con ${retryCommand(environment)}.`;
+    return `Quedaron pendientes en esta computadora ${places(saved)}: no están emitidos y no hace falta cargarlos de nuevo. Los ves con ${list} y, cuando ARCA conteste, los emitís con ${retryCommand(environment)}.${note}`;
   }
 
-  return `Quedó pendiente en esta computadora${isBatch ? ` el ${places(saved)}` : ''} (${id}): no está emitido y no hace falta cargarlo de nuevo. Lo ves con ${list} y, cuando ARCA conteste, lo emitís con ${retryCommand(environment, id)}.`;
+  return `Quedó pendiente en esta computadora${isBatch ? ` el ${places(saved)}` : ''} (${id}): no está emitido y no hace falta cargarlo de nuevo. Lo ves con ${list} y, cuando ARCA conteste, lo emitís con ${retryCommand(environment, id)}.${note}`;
 }
 
 /** Los que no se pudieron guardar y por qué, o `undefined`. */

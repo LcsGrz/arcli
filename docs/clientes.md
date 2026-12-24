@@ -144,7 +144,7 @@ Si la agenda no se puede leer, el asistente lo avisa una vez, con cómo volver a
 
 ## Dónde quedan y privacidad
 
-Son datos personales de tus clientes. ARCLI los guarda en una sola base para los dos entornos, `datos/<CUIT>/clientes.db`, dentro de la carpeta de la config (ver [Datos locales](configuration.md#datos-locales)), con permisos solo para tu usuario en macOS y Linux. No salen de esta computadora: no van a ARCA, salvo el CUIT que se consulta en el padrón, ni a los logs ni a `--bruto`.
+Son datos personales de tus clientes. ARCLI los guarda en una sola base para los dos entornos, `datos/<CUIT>/clientes.db`, dentro de la carpeta de la config (ver [Datos locales](configuration.md#datos-locales)), con permisos solo para tu usuario en macOS y Linux. No salen de esta computadora: no van a ARCA, salvo el CUIT que se consulta en el padrón, ni a los logs ni a `--bruto`. Con el [email configurado](email.md), el asistente propone el de la ficha al mandar un comprobante: solo sale de esta computadora si lo mandás.
 
 - **Copias:** la base entra en las copias diarias, que quedan 7 días (ver [Datos locales](cli-reference.md#datos-locales)). Un cliente eliminado sigue en esas copias hasta que se borran, y en las 2 de antes de actualizar ARCLI hasta que haya otras más nuevas.
 - **Carpetas sincronizadas:** si la carpeta de la config está dentro de iCloud, OneDrive, Dropbox o similar, tus clientes y sus copias se suben a la nube. `arcli datos` te dice dónde está.

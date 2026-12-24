@@ -11,10 +11,10 @@ import type { Taxpayer } from '../padron/padron';
 import { signedCents } from '../period-vouchers/period-vouchers';
 import { toCents } from '../vouchers/voucher-record.values';
 import type { StoredVoucherRecord, VoucherPeriod } from '../vouchers/voucher-record-store';
-import { consultCommand, type VoucherDateRange } from '../vouchers/voucher-series';
+import { consultCommand, IMPORT_COMMAND, type VoucherDateRange } from '../vouchers/voucher-series';
 
 import { buildSummaryCommand } from './billed-summary.command-line';
-import { type AskedNumbers, askLastNumbers, IMPORT_COMMAND, numberingGaps } from './billed-summary.numbering';
+import { type AskedNumbers, askLastNumbers, numberingGaps } from './billed-summary.numbering';
 import { isRecategorizationMonth, lastTwelveMonths, summaryPeriod } from './billed-summary.period';
 import type {
   BilledSummary,
@@ -35,7 +35,7 @@ import type {
 const EXCLUSION_WARNING_TENTHS = 9;
 
 /** La categoría más alta: pasar su tope en 12 meses corridos excluye del monotributo. */
-const TOP_CATEGORY = MONOTRIBUTO_CATEGORY_LETTERS.at(-1) as MonotributoCategoryLetter;
+export const TOP_CATEGORY = MONOTRIBUTO_CATEGORY_LETTERS.at(-1) as MonotributoCategoryLetter;
 
 export async function buildBilledSummary(input: BilledSummaryInput): Promise<BilledSummary> {
   const { anterior, arca, commandEnvironment, environment, loadTable, now, store } = input;
@@ -137,7 +137,8 @@ interface MeasuredVoucher {
   readonly fecha: string;
 }
 
-const sumCents = (vouchers: readonly MeasuredVoucher[]): number => vouchers.reduce((sum, { cents }) => sum + cents, 0);
+export const sumCents = (vouchers: ReadonlyArray<Pick<MeasuredVoucher, 'cents'>>): number =>
+  vouchers.reduce((sum, { cents }) => sum + cents, 0);
 
 /** Los de un período en pesos y lo que les falta: números, cotizaciones o totales. */
 async function measure(
@@ -157,34 +158,48 @@ async function measure(
   };
 }
 
-/** El total en pesos con la cotización del comprobante. Sin la moneda, la cotización o el total no se inventa. */
-function measureRecord({ cotizacion, moneda, numero, puntoVenta, tipo, totalCentavos }: StoredVoucherRecord): {
-  readonly cents?: number;
-  readonly gap?: SummaryGap;
-} {
-  const gap = (motivo: 'sin-cotizacion' | 'sin-total') => ({
-    gap: {
-      comando: `${consultCommand(tipo, numero, puntoVenta)} --arca`,
-      desde: numero,
-      hasta: numero,
-      motivo,
-      puntoVenta,
-      tipo,
-    },
-  });
+/** Lo que hace falta de un comprobante, guardado o por emitir, para sumarlo. `fecha`, en `YYYY-MM-DD`. */
+export type VoucherAmount = Pick<StoredVoucherRecord, 'cotizacion' | 'fecha' | 'moneda' | 'tipo' | 'totalCentavos'>;
 
-  // Un total que ARCA no informó se guarda en 0.
+/**
+ * El total en pesos con la cotización del comprobante y el signo con que suma. Sin la moneda, la cotización o el total
+ * (ARCA no lo informó: se guarda en 0) no se inventa.
+ */
+export function signedPesoCents({
+  cotizacion,
+  moneda,
+  tipo,
+  totalCentavos,
+}: Omit<VoucherAmount, 'fecha'>): number | undefined {
   if (totalCentavos === 0) {
-    return gap('sin-total');
+    return undefined;
   }
 
   if (moneda === ARCA_LOCAL_CURRENCY_CODE) {
-    return { cents: signedCents(tipo, totalCentavos) };
+    return signedCents(tipo, totalCentavos);
   }
 
   return moneda === undefined || !(Number(cotizacion) > 0)
-    ? gap('sin-cotizacion')
-    : { cents: signedCents(tipo, centsInPesos(totalCentavos, cotizacion as string)) };
+    ? undefined
+    : signedCents(tipo, centsInPesos(totalCentavos, cotizacion as string));
+}
+
+function measureRecord(record: StoredVoucherRecord): { readonly cents?: number; readonly gap?: SummaryGap } {
+  const { numero, puntoVenta, tipo, totalCentavos } = record;
+  const cents = signedPesoCents(record);
+
+  return cents === undefined
+    ? {
+        gap: {
+          comando: `${consultCommand(tipo, numero, puntoVenta)} --arca`,
+          desde: numero,
+          hasta: numero,
+          motivo: totalCentavos === 0 ? 'sin-total' : 'sin-cotizacion',
+          puntoVenta,
+          tipo,
+        },
+      }
+    : { cents };
 }
 
 /** Lo que no se emitió con ARCLI en esta computadora no se ve: que no falte nada de ahí lo tiene que decir la persona. */

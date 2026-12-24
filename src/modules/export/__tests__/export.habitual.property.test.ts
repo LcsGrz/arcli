@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { isSameCurrency } from '../../catalog/currency-codes';
@@ -36,8 +36,8 @@ const defined = <T extends object>(value: T): T =>
   Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
 
 describe('valores habituales en la E (propiedades)', () => {
-  it('cada clave sale del primer nivel que la tiene: flag, archivo, cliente', () => {
-    fc.assert(
+  it('cada clave sale del primer nivel que la tiene: flag, archivo, cliente', async () => {
+    await fc.assert(
       fc.property(layer, layer, layer, (flags, file, client) => {
         const { input } = resolveExportInput({
           file: defined(file) as ExportJsonInput,
@@ -61,8 +61,8 @@ describe('valores habituales en la E (propiedades)', () => {
 });
 
 describe('la cotización del archivo y la moneda habitual en la E (propiedades)', () => {
-  it('la moneda habitual cuenta como un flag: el archivo sin moneda trae la del dólar y con otra no va', () => {
-    fc.assert(
+  it('la moneda habitual cuenta como un flag: el archivo sin moneda trae la del dólar y con otra no va', async () => {
+    await fc.assert(
       fc.property(
         maybe(fc.constantFrom('DOL', 'USD', 'EUR', '060')),
         maybe(fc.constantFrom('DOL', 'EUR')),

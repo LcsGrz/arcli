@@ -28,7 +28,11 @@ export async function showSummary(
   const ports =
     environment === 'testing'
       ? undefined
-      : openSummaryPorts(createArcaQuery(self, (arca) => arca).gateway, cuit, () => createExportQuery(self).gateway);
+      : openSummaryPorts(
+          createArcaQuery(self, (arca) => arca).gateway,
+          { cuit, environment },
+          () => createExportQuery(self).gateway,
+        );
   const confirmation = todoImportado
     ? 'todo-importado'
     : ports && !runtime.outputJson && isInteractiveTerminal()

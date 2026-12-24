@@ -49,6 +49,9 @@ export function createSelfSignedCertificate(days: number): SelfSignedCertificate
       '-nodes',
       '-subj',
       '/CN=arcli-test',
+      // Para un servidor de prueba en esta computadora.
+      '-addext',
+      'subjectAltName=IP:127.0.0.1',
     ],
     { stdio: 'ignore' },
   );

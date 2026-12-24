@@ -58,7 +58,7 @@ El detalle de cada caso está en [Formato de errores](input-output.md#formato-de
 - **Reintentá igual, más tarde:** `TRANSIENT_ERROR`, `ARCA_LAST_VOUCHER_ERROR` (salvo un punto de venta no habilitado), `CANCELLED` y `UNEXPECTED_ERROR` de red. No se emitió nada. Para que ARCLI guarde el comprobante y no tengas que cargarlo de nuevo, usá [`--dejar-pendiente`](#si-arca-no-contesta-dejarlo-pendiente).
 - **Corregí antes:** `INPUT_VALIDATION_ERROR`, `CONFIGURATION_ERROR`, `CERTIFICATE_*` y los `*_NOT_AUTHORIZED`. No se emitió nada; si habla del certificado, no se arregla reintentando.
 
-No le pongas al proceso un timeout corto: ARCLI ya tiene los suyos (30 segundos por consulta, 60 el login en WSAA, 120 la emisión y 30 más para consultar el número si la respuesta no fue clara). Si igual lo cortás, mandale `SIGTERM`: con un comprobante ya enviado, ARCLI espera la respuesta de ARCA antes de salir ([cortar mientras se emite](input-output.md#cortar-mientras-se-emite)). Si lo matás de otra forma, tratalo como una emisión sin confirmar.
+No le pongas al proceso un timeout corto: ARCLI ya tiene los suyos (30 segundos por consulta, 60 el login en WSAA, 120 la emisión y 30 más para consultar el número si la respuesta no fue clara). Con `--json`, el CAE sale recién después de mandar el email: si lo pedís, sumá unos 2 minutos por comprobante, que es lo que ARCLI espera a un servidor que no contesta. Si igual lo cortás, mandale `SIGTERM`: con un comprobante ya enviado, ARCLI espera la respuesta de ARCA antes de salir ([cortar mientras se emite](input-output.md#cortar-mientras-se-emite)). Si lo matás de otra forma, tratalo como una emisión sin confirmar.
 
 ## Una carpeta de config por CUIT
 

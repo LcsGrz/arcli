@@ -23,6 +23,14 @@ vi.mock('env-paths', () => ({
   },
 }));
 
+// Ningún test abre el programa de correo ni una carpeta de quien lo corre. El adaptador se prueba aparte, con el proceso
+// simulado (`vi.unmock`).
+vi.mock('../services/email/mail-draft', () => ({
+  mailDrafter: {
+    open: () => Promise.reject(new Error('Los tests no abren borradores: simulá `mailDrafter`.')),
+  },
+}));
+
 delete process.env.FORCE_COLOR;
 delete process.env.NO_COLOR;
 delete process.env.ARCLI_ASCII;

@@ -130,13 +130,16 @@ function summarySheet({ filtros, periodo, records, totales }: PeriodVouchers, fi
   );
 }
 
-function missingText({ comando, desde, hasta, puntoVenta, tipo }: MissingVouchers, assistant: boolean): string {
+function missingText(
+  { comando, desde, detalle, hasta, puntoVenta, tipo }: MissingVouchers,
+  assistant: boolean,
+): string {
   const what =
     hasta === null
       ? `${formatVoucherPlural(namedVoucherKind(tipo))} del pv ${puntoVenta}, desde el número ${desde}, si hay`
       : voucherRangeLabel(tipo, puntoVenta, desde, hasta);
 
-  return assistant ? what : `${what}: \`${comando}\``;
+  return assistant ? what : `${what}: \`${comando}\`${detalle ? `. ${detalle}` : ''}`;
 }
 
 /** En el asistente no se mandan comandos: se traen con su opción. */

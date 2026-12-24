@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
@@ -273,7 +273,7 @@ describe('sin comprobar que están todos no hay tope', () => {
       });
 
     await fc.assert(
-      fc.asyncProperty(issued, fc.nat(), async ({ inPeriod, previous }, pick) => {
+      fc.property(issued, fc.nat(), async ({ inPeriod, previous }, pick) => {
         const all = [...previous, ...inPeriod];
         // ARCA tiene todos; el punto de venta 7 lo lista aunque acá no haya ninguno.
         const arca = arcaWith(all, [3, 7]);

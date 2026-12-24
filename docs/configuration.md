@@ -28,7 +28,7 @@ En macOS y Linux, `config.json` (tu CUIT y tus cuentas bancarias) y `monotributo
 
 ARCLI escribe `config.json` al guardar un cambio (`arcli config establecer`, `eliminar`, `agregar cuenta`, `arcli certificado` cuando guarda `cert.<entorno>` y `key.<entorno>`, o el asistente) y para completar los valores por defecto que le falten. Abrir ARCLI o mirar la config no lo toca. Las claves que tu versión no conoce (por ejemplo, las de una más nueva, si volviste a una anterior) quedan en el archivo al guardar otro cambio, también las de adentro de cada cuenta de `cuentas`, aunque no salgan en `arcli config` ni en `--json`. Ojo: con una versión anterior a la 2.8.0, alcanza con abrir el asistente o `arcli config` para perderlas.
 
-En esa carpeta también quedan `certificados/<CUIT>/` (con la clave privada), `tickets/`, `datos/` (ver [Datos locales](#datos-locales)) y `monotributo.json` (la tabla de categorías que guarda [`arcli monotributo`](cli-reference.md#categorías-del-monotributo); si la borrás, se vuelve a leer). **Respaldala:** si perdés la clave privada, el certificado deja de servir y hay que sacar otro.
+En esa carpeta también quedan `certificados/<CUIT>/` (con la clave privada), `tickets/`, `datos/` (ver [Datos locales](#datos-locales)) y `monotributo.json` (la tabla de categorías que guarda [`arcli monotributo`](cli-reference.md#categorías-del-monotributo); y tu categoría, que también guarda `arcli resumen`; si lo borrás, se vuelve a leer). **Respaldala:** si perdés la clave privada, el certificado deja de servir y hay que sacar otro.
 
 `arcli config` muestra los datos agrupados en secciones: cuenta, certificados, al facturar, FCE, factura de exportación (E), monotributo, datos del emisor (PDF), PDF, salida y listados, y asistente. Son las mismas secciones, en el mismo orden, que "Modificar configuración" del [modo interactivo](modo-interactivo.md). Cada dato se muestra igual en las dos pantallas: lo guardado o, si no guardaste nada, el valor que se usa con "(por defecto)" al lado (`21% (por defecto)`), o "sin configurar" si no hay uno. Los que no tienen un valor fijo dicen qué se usa: "según la letra" (condición de IVA) y "el de tu categoría" (tope del monotributo). `--json` no cambia: trae lo guardado, o el valor por defecto donde ya lo traía.
 
@@ -56,6 +56,8 @@ Los arma `arcli certificado`: casi nunca hace falta tocarlas.
 | `key.produccion`  | string | ninguno           | Ruta a la clave privada de producción |
 
 En macOS y Linux, si otros usuarios de la computadora pueden leer la clave privada (permisos de grupo u otros, como el `644` con que se crean muchos archivos), `config establecer key.*` la guarda igual y avisa con el comando para dejarla solo tuya, por ejemplo `chmod 600 '/ruta/a/mi clave.key'` (en `avisos` con `--json`); `config revisar` lo repite mientras siga así. En Windows no se avisa. Las claves que genera `arcli certificado` ya quedan solo para vos.
+
+En `cert.*` y `key.*` va la ruta del archivo, no su contenido. Si pegás el contenido por error, ARCLI no lo guarda ni lo repite en el error.
 
 ### Al facturar
 
@@ -122,9 +124,9 @@ Solo si emitís la Factura E.
 
 ### Monotributo
 
-| Clave              | Tipo   | Valor por defecto  | Descripción                                                                                                                                                                         |
-| ------------------ | ------ | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `monotributo.tope` | number | el de tu categoría | Tope de ingresos anuales propio, en pesos (`30.000.000` o `30000000`); pisa el de tu categoría. `arcli monotributo` lo muestra debajo de la tabla y `arcli resumen` mide contra ese |
+| Clave              | Tipo   | Valor por defecto  | Descripción                                                                                                                                                                                                         |
+| ------------------ | ------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `monotributo.tope` | number | el de tu categoría | Tope de ingresos anuales propio, en pesos (`30.000.000` o `30000000`); pisa el de tu categoría. `arcli monotributo` lo muestra debajo de la tabla, y `arcli resumen` y el aviso de la vista previa miden contra ese |
 
 ### PDF y datos del emisor
 
@@ -168,6 +170,26 @@ Lo que solo cambia el [modo interactivo](modo-interactivo.md), no los comandos c
 ```bash
 arcli config establecer asistente.comandoEquivalente no
 arcli config establecer asistente.ofrecerGuardarCliente no
+```
+
+### Email
+
+La casilla desde la que manda ARCLI. `arcli email configurar` carga las de la cuenta; la guía está en [Email](email.md).
+
+| Clave                | Tipo    | Valor por defecto | Descripción                                                                                                   |
+| -------------------- | ------- | ----------------- | ------------------------------------------------------------------------------------------------------------- |
+| `email.servidor`     | string  | sin valor         | El servidor de tu proveedor, como `smtp.gmail.com`, sin `https://` ni el puerto                               |
+| `email.puerto`       | number  | `587`             | `587` (pasa a cifrado antes de mandar la contraseña) o `465` (cifrado desde el principio)                     |
+| `email.usuario`      | string  | sin valor         | Con qué usuario se entra: casi siempre, tu email                                                              |
+| `email.claveArchivo` | string  | sin valor         | Ruta de un archivo que tiene solo la contraseña. La contraseña no va en la config                             |
+| `email.remitente`    | string  | `email.usuario`   | Desde qué dirección sale. Hace falta si el usuario no es un email                                             |
+| `email.asunto`       | string  | el de ARCLI       | El asunto de los comprobantes que mandás, con [variables](email.md#el-asunto-y-el-cuerpo). `--asunto` le gana |
+| `email.cuerpo`       | string  | el de ARCLI       | El cuerpo, con las mismas variables                                                                           |
+| `email.copia`        | boolean | `false`           | `si` le manda también una copia oculta (BCC) al remitente: el cliente no la ve                                |
+
+```bash
+arcli config establecer email.servidor smtp.miempresa.com
+arcli config establecer email.puerto 465
 ```
 
 ### Datos locales

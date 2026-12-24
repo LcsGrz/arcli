@@ -5,7 +5,9 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { databaseSnapshot } from '../../../testing/database-snapshot';
+import { invoiceA, receivedCsv } from '../../../testing/issued-csv';
 import { createClientsAt, localDataPathsFor, saveVouchersAt } from '../../../testing/local-data-seed';
+import { readPendingRows } from '../../../testing/pending-database';
 
 import { arca, arcliCommand, file, location, startArcli, useArcliProcesses } from './arcli-process.fixture';
 
@@ -32,7 +34,7 @@ afterEach(async () => {
 });
 
 /** Lanza `arcli mcp` y se conecta. `legacy`: como los programas de antes de la revisión 2026-07-28 del protocolo. */
-async function connect(mode: 'auto' | 'legacy' = 'auto') {
+async function connect(mode: 'auto' | 'legacy' = 'auto', confirms = false) {
   const { args, command, env } = arcliCommand('mcp');
 
   temporary = file('temporal');
@@ -47,7 +49,15 @@ async function connect(mode: 'auto' | 'legacy' = 'auto') {
   const errors: string[] = [];
 
   transport.stderr?.on('data', (chunk: Buffer) => errors.push(chunk.toString()));
-  client = new Client({ name: 'prueba', version: '1.0.0' }, { versionNegotiation: { mode } });
+  client = new Client(
+    { name: 'prueba', version: '1.0.0' },
+    { capabilities: confirms ? { elicitation: { form: {} } } : {}, versionNegotiation: { mode } },
+  );
+
+  if (confirms) {
+    client.setRequestHandler('elicitation/create', () => ({ action: 'accept', content: { confirmar: true } }));
+  }
+
   client.onerror = (error) => errors.push(String(error));
   await client.connect(transport);
 
@@ -60,10 +70,12 @@ interface Answer {
   readonly text: string;
 }
 
+const WITHOUT_ENVIRONMENT = ['importar_comprobantes', 'cambiar_configuracion'];
+
 async function ask(name: string, input: Record<string, unknown> = {}, signal?: AbortSignal): Promise<Answer> {
   const current = client ?? (await connect()).client;
   const { content, isError } = await current.callTool(
-    { arguments: { entorno: 'testing', ...input }, name },
+    { arguments: { ...(WITHOUT_ENVIRONMENT.includes(name) ? {} : { entorno: 'testing' }), ...input }, name },
     signal ? { signal } : undefined,
   );
   const [block] = content;
@@ -142,8 +154,16 @@ describe.each(['auto', 'legacy'] as const)('un cliente de MCP (%s)', (mode) => {
       'categorias_monotributo',
       'estado_arca',
       'previsualizar_comprobante',
+      'emitir_comprobante',
+      'importar_comprobantes',
+      'agregar_cliente',
+      'editar_cliente',
+      'cambiar_configuracion',
     ]);
-    expect(tools.every(({ inputSchema }) => inputSchema.required?.includes('entorno'))).toBe(true);
+    // Importar es siempre en producción, y la config vale para los dos.
+    expect(
+      tools.filter(({ inputSchema }) => !inputSchema.required?.includes('entorno')).map(({ name }) => name),
+    ).toEqual(['importar_comprobantes', 'cambiar_configuracion']);
     expect((await ask('estado_arca')).data).toMatchObject({ entorno: 'testing', listo: true });
     expect(errors).toEqual([]);
   });
@@ -275,8 +295,116 @@ describe('cada herramienta contesta lo mismo que su comando', () => {
   });
 });
 
+// Los casos, con el programa en memoria, en commands/__tests__/mcp.confirmacion.test.ts: acá, con procesos de verdad.
+describe.each(['auto', 'legacy'] as const)('lo que guarda, con el sí de la persona (%s)', (mode) => {
+  it('importa, agrega un cliente, lo edita y cambia la config', async () => {
+    await connect(mode, true);
+    writeFileSync(
+      file('mis comprobantes.csv'),
+      receivedCsv([invoiceA({ cae: '86400000000001', numero: 1, receptorNumero: '20123456786' })]),
+    );
+
+    const answers = [
+      await ask('importar_comprobantes', { archivo: file('mis comprobantes.csv') }),
+      await ask('agregar_cliente', { alias: 'nandu', cuit: CLIENT.documento, nombre: CLIENT.nombre }),
+      await ask('editar_cliente', { cliente: 'nandu', notas: 'Paga a 30 días' }),
+      await ask('cambiar_configuracion', { clave: 'puntoVenta', valor: '5' }),
+    ];
+
+    expect(answers.map(({ data }) => data)).toMatchObject([
+      { archivo: 'recibidos', importado: true, nuevos: 1 },
+      { guardado: true, nombre: CLIENT.nombre },
+      { alias: 'nandu', guardado: true, notas: 'Paga a 30 días' },
+      { antes: '3', guardado: true, valor: '5' },
+    ]);
+    expect(JSON.parse((await startArcli('config', '--json').closed).stdout)).toMatchObject({ puntoVenta: 5 });
+    expect(readdirSync(temporary)).toEqual([]);
+  });
+});
+
+// Los casos, con el programa en memoria, en commands/__tests__/mcp.emitir.test.ts: acá, con procesos de verdad.
+describe('emitir, con el sí de la persona', () => {
+  const SALE = {
+    comprobante: { concepto: 'servicios', montoTotal: 1000, tipoDocumento: 'consumidor-final' },
+    tipo: 'fc',
+  };
+  const saved = () => databaseSnapshot(vouchers())?.comprobantes ?? [];
+
+  it.each(['auto', 'legacy'] as const)('emite uno y queda guardado (%s)', async (mode) => {
+    arca().useLedger();
+    await connect(mode, true);
+
+    expect((await ask('emitir_comprobante', SALE)).data).toMatchObject({ emitido: 'si', numero: 42 });
+    expect(arca().count('FECAESolicitar')).toBe(1);
+    expect(saved()).toHaveLength(1);
+    expect(readdirSync(temporary)).toEqual([]);
+  });
+
+  /** ARCA recibió la solicitud y todavía no contesta. */
+  async function waitingForArca(mode: 'auto' | 'legacy') {
+    let answer = (): void => undefined;
+    const demora = new Promise<void>((resolve) => (answer = resolve));
+
+    arca().useLedger();
+    arca().respond((operation) => (operation === 'FECAESolicitar' ? { demora } : undefined));
+    recordProcesses();
+
+    const { transport } = await connect(mode, true);
+    const cancel = new AbortController();
+    const asked = ask('emitir_comprobante', SALE, cancel.signal).catch((error: unknown) => error);
+
+    await vi.waitFor(() => expect(arca().count('FECAESolicitar')).toBe(1), { timeout: 30_000 });
+
+    return { answer, asked, cancel, server: transport.pid ?? 0 };
+  }
+
+  const CUTS = {
+    'cancela el pedido': ({ cancel }) => cancel.abort(),
+    'cierra el programa': () => void client?.close(),
+    'el programa se cae': ({ server }) => process.kill(server, 'SIGKILL'),
+    'el programa termina': ({ server }) => process.kill(server, 'SIGTERM'),
+  } satisfies Record<string, (waiting: Awaited<ReturnType<typeof waitingForArca>>) => void>;
+
+  // En Windows cortar mata el proceso sin avisar: queda en la cola, como en el test de abajo.
+  it
+    .skipIf(process.platform === 'win32')
+    .each(
+      (['auto', 'legacy'] as const).flatMap((mode) =>
+        (Object.keys(CUTS) as Array<keyof typeof CUTS>).map((how) => ({ how, mode })),
+      ),
+    )('$how mientras ARCA contesta: el comprobante queda guardado ($mode)', async ({ how, mode }) => {
+    const waiting = await waitingForArca(mode);
+
+    CUTS[how](waiting);
+    await waiting.asked;
+    waiting.answer();
+    await vi.waitFor(() => expect(running().filter((command) => command !== 'mcp')).toEqual([]), { timeout: 20_000 });
+
+    expect(saved()).toHaveLength(1);
+    expect(readPendingRows(location())).toMatchObject([{ estado: 'emitido', numero: 42 }]);
+    expect(arca().count('FECAESolicitar')).toBe(1);
+  });
+
+  it('si se corta todo, queda en los pendientes', async () => {
+    const waiting = await waitingForArca('auto');
+
+    for (const { pid } of started()) {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {
+        // Ya había terminado.
+      }
+    }
+
+    await waiting.asked;
+    waiting.answer();
+
+    expect(readPendingRows(location())).toMatchObject([{ cae: null, estado: 'enviando', numero: 42 }]);
+  });
+});
+
 describe('nada cambia', () => {
-  it('ni la config, ni los clientes, ni los comprobantes, ni los pendientes', async () => {
+  it('al consultar: ni la config, ni los clientes, ni los comprobantes, ni los pendientes', async () => {
     await seedVouchers();
     await createClientsAt(location(), [
       {

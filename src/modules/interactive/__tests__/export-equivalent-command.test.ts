@@ -49,6 +49,16 @@ describe('buildExportEquivalentCommand', () => {
     expect(command).toBe("arcli nce --ar 3 --apv 4 --ac nde --item 'Ajuste|1|100' --produccion --emitir");
   });
 
+  it('lleva los destinatarios y el asunto del email', () => {
+    const command = buildExportEquivalentCommand(
+      { amount: 100, email: ['a@ficticia.test', 'b@ficticia.test'], emailSubject: 'Invoice 12', emit: true, pdf: true },
+      { environment: 'testing', platform: 'linux' },
+    );
+
+    expect(command).toContain("--email 'a@ficticia.test,b@ficticia.test'");
+    expect(command).toContain("--asunto 'Invoice 12'");
+  });
+
   it('lleva --pv solo si el punto de venta se eligió en el asistente', () => {
     const base = { amount: 100, emit: false } as const;
 

@@ -30,7 +30,7 @@ import { startSpinner } from './spinner';
 import type { VoucherQueryOptions } from './voucher-query-options';
 
 /*
- * Lo común de los comandos que miran comprobantes emitidos (`ultimos`, `consultar` y `pdf generar`): el punto de venta y
+ * Lo común de los comandos que miran comprobantes emitidos (`ultimos`, `consultar`, `pdf generar` y `email enviar`): el punto de venta y
  * `--arca`, el gateway de cada servicio, la espera de la base y los avisos de lo que pasó con ella.
  */
 

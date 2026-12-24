@@ -32,6 +32,7 @@ export async function novemberBook(
   records: readonly StoredVoucherRecord[],
 ): Promise<Extract<VatBookResult, { kind: 'book' }>> {
   const result = await buildVatBook({
+    environment: 'produccion',
     findClient: async () => undefined,
     issuerIvaCondition: 'responsable-inscripto',
     period: NOVEMBER,

@@ -12,8 +12,10 @@ import { attentionPanel } from '../../ui/components';
 import { formatVoucherLabel, formatVoucherPlural } from '../catalog/voucher-names';
 import { namedVoucherKind, voucherRangeLabel } from '../catalog/voucher-types';
 import type { ArcliEnvironment } from '../config/config.schemas';
+import { IMPORT_COMMAND, importFix } from '../vouchers/voucher-series';
 
 import type { VatBookIncompleteDetails, VatBookSeries, VatBookSummary } from './vat-book';
+import type { NumberSpan } from './vat-book.completeness';
 import type { VatBookUnrepresentableReason } from './vat-book.records';
 
 /*
@@ -82,14 +84,15 @@ function seriesList(series: readonly VatBookSeries[]): string {
 
 // --- Avisos -----------------------------------------------------------------------------------------------------------
 
-const IMPORT_COMMAND = 'arcli comprobantes importar <archivo>';
+/** Importar en general, sin un hueco que cubrir. */
+const IMPORT_ANY_COMMAND = 'arcli comprobantes importar <archivo>';
 
 /**
  * Qué tipos y puntos de venta se revisaron, y que lo de otros no se ve: avisa, no frena. Importar es solo de producción:
  * en testing se trae con `arcli ultimos`.
  */
 export function reviewedNotice(revisado: readonly VatBookSeries[], entorno: ArcliEnvironment): string {
-  const command = entorno === 'testing' ? 'arcli ultimos <atajo> --pv <punto de venta>' : IMPORT_COMMAND;
+  const command = entorno === 'testing' ? 'arcli ultimos <atajo> --pv <punto de venta>' : IMPORT_ANY_COMMAND;
   const fetchBefore = `traelo antes con \`${command}\``;
 
   return revisado.length === 0
@@ -233,14 +236,15 @@ const UNREPRESENTABLE_TEXTS: Readonly<Record<VatBookUnrepresentableReason, strin
 /**
  * Qué no se sabe de un borde y el comando que lo confirma. El día desde el que sirve va solo con `arcli ultimos`, que es
  * el que depende de cuándo se corre. Sin comprobantes del mes, "no hay ninguno guardado del mes" va una vez por serie
- * (`intro`), y cada borde dice lo suyo. Lo que falta de una serie importada (`importCommand`) se trae con otro archivo:
- * por web service, ARCA puede no tenerlo.
+ * (`intro`), y cada borde dice lo suyo. `archivo`: se trae con otro archivo, con esos números si se sabe cuáles
+ * son (varios seguidos, o una serie importada, que por web service ARCA puede no tener). `suffix`: el entorno, si va.
  */
 function edgeText(
   { comando, lado }: Pick<VatBookIncompleteDetails['bordes'][number], 'comando' | 'lado'>,
   ultimosDespuesDel: string | undefined,
   intro: boolean,
-  importCommand: string | undefined,
+  archivo: NumberSpan | boolean,
+  suffix: string,
 ): string {
   const recent = comando.startsWith('arcli ultimos ');
   const from = recent && ultimosDespuesDel ? `, desde el ${recentFrom(ultimosDespuesDel)}` : '';
@@ -248,11 +252,19 @@ function edgeText(
   const after = 'no sé si hubo después de lo guardado';
   const what = lado === 'inicio' || (lado === 'mes' && !recent) ? before : after;
   const prefix = lado === 'mes' && intro ? 'no hay ninguno guardado del mes y ' : '';
-  const fix = importCommand
-    ? `Importá un archivo de ARCA que incluya los días que faltan: \`${importCommand}\``
-    : `\`${comando}\`${from}`;
+  const fix =
+    typeof archivo === 'object'
+      ? withSpan(`${IMPORT_COMMAND}${suffix}`, archivo)
+      : archivo
+        ? `Importá un archivo de ARCA que incluya los días que faltan: \`${IMPORT_ANY_COMMAND}${suffix}\``
+        : `\`${comando}\`${from}`;
 
   return `${prefix}${what}. ${fix}`;
+}
+
+/** El comando con lo que tiene que traer el archivo, si es el de importar. */
+function withSpan(comando: string, { desde, hasta }: NumberSpan): string {
+  return `\`${comando}\`${comando.startsWith(IMPORT_COMMAND) ? `. ${importFix(desde, hasta).detalle}` : ''}`;
 }
 
 /** El título del grupo de bordes: cuando todos son del fin del mes. */
@@ -307,21 +319,21 @@ export interface VatBookRerun {
 export function vatBookIncompleteError(
   details: VatBookIncompleteDetails,
   rerun: VatBookRerun,
-  porImportar: readonly string[] = [],
+  porImportar: ReadonlyArray<NumberSpan | boolean> = [],
 ): AppError {
-  const importCommand = `${IMPORT_COMMAND}${rerun.commandEnvironment ? ` --${rerun.commandEnvironment}` : ''}`;
+  const suffix = rerun.commandEnvironment ? ` --${rerun.commandEnvironment}` : '';
   const gaps = details.huecos.map(
     ({ comando, desde, hasta, puntoVenta, tipo }) =>
-      `${voucherRangeLabel(tipo, puntoVenta, desde, hasta)}: \`${comando}\``,
+      `${voucherRangeLabel(tipo, puntoVenta, desde, hasta)}: ${withSpan(comando, { desde, hasta })}`,
   );
   const introduced = new Set<string>();
-  const edges = details.bordes.map((edge) => {
+  const edges = details.bordes.map((edge, index) => {
     const series = `${edge.puntoVenta}-${edge.tipo}`;
     const intro = !introduced.has(series);
 
     introduced.add(series);
 
-    return `${formatVoucherPlural(namedVoucherKind(edge.tipo))} del pv ${edge.puntoVenta}: ${edgeText(edge, details.ultimosDespuesDel, intro, porImportar.includes(edge.comando) ? importCommand : undefined)}`;
+    return `${formatVoucherPlural(namedVoucherKind(edge.tipo))} del pv ${edge.puntoVenta}: ${edgeText(edge, details.ultimosDespuesDel, intro, porImportar[index] ?? false, suffix)}`;
   });
   const unreviewed = details.sinRevisar.map(
     ({ puntoVenta, tipo }) =>

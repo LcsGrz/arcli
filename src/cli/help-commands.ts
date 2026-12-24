@@ -293,7 +293,8 @@ export function createMcpHelp(): string {
       'Para qué sirve',
       compactList([
         'Preguntarle a Claude, o a otro programa de IA, cuánto facturaste, cómo venís con el monotributo o qué dice ARCA de un CUIT.',
-        'Armar la vista previa de un comprobante conversando. Desde ahí no se emite, no se importa ni se cambia nada.',
+        'Emitir un comprobante A, B o C conversando: antes ves la vista previa y la confirmás. Sin tu sí, no se emite.',
+        'Importar el archivo de Mis Comprobantes, cargar clientes y cambiar datos de la configuración: antes de guardar, ves qué cambia y lo confirmás.',
       ]),
     ),
     '',
@@ -512,6 +513,63 @@ export function createVoucherQueryHelp(): string {
         '  - En producción usa primero lo guardado en esta computadora; lo que no está lo pide a ARCA y lo guarda.',
         '  - Con --arca, o en testing, va siempre a ARCA (y guarda lo que trae).',
         '  - No emite nada.',
+      ].join('\n'),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createEmailSendHelp(): string {
+  return [
+    '',
+    section(
+      'Ejemplos',
+      [
+        '  - arcli email enviar fc 42 --email ana@dominio.com                     la factura C número 42',
+        '  - arcli email enviar fa 42 --email "ana@dominio.com,juan@dominio.com"  a los dos, en el mismo email',
+        '  - arcli email enviar fe 12 --email ana@dominio.com --asunto "Va la {tipo} {numero}"',
+        '  - arcli email enviar fc 42 --email ana@dominio.com --borrador          lo revisás y lo enviás vos',
+      ].join('\n'),
+    ),
+    '',
+    section(
+      'Detalles',
+      [
+        '  - No emite nada: hace el PDF como `arcli pdf generar`, con las mismas opciones, y lo manda.',
+        '  - El asunto y el cuerpo son los de siempre: los de `email.asunto` y `email.cuerpo` o, si no hay, los de ARCLI.',
+        '  - Sale de verdad, también en testing, donde empieza con [PRUEBA].',
+        '  - Con `--borrador`, o en una terminal sin el email configurado, ARCLI no lo manda: abre un borrador en tu programa de correo.',
+        '  - El borrador lleva el PDF adjunto en una Mac con Mail; en lo demás, se adjunta a mano desde su carpeta.',
+        '  - Las direcciones, el asunto y, para mandarlo, la configuración del email se controlan antes de buscar el comprobante.',
+        '  - En una terminal, si al PDF le falta algo, lo muestra y pregunta antes de mandarlo.',
+        '  - Si el email no sale, termina con error y dice dónde quedó el PDF.',
+      ].join('\n'),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createEmailHelp(): string {
+  return [
+    '',
+    section(
+      'Ejemplos',
+      [
+        '  - arcli email                                        cómo está configurado y qué falta',
+        '  - arcli email configurar                             paso a paso, para Gmail o tu proveedor',
+        '  - arcli email probar                                 un email de prueba a tu casilla',
+        '  - arcli email probar --email otro@dominio.com        a otra dirección',
+        '  - arcli email enviar fc 42 --email ana@dominio.com   mandar la factura C número 42, ya emitida',
+      ].join('\n'),
+    ),
+    '',
+    section(
+      'Detalles',
+      [
+        '  - La contraseña queda en un archivo que solo podés leer vos; la config guarda solo la ruta.',
+        '  - Con Gmail va una contraseña de aplicación, no la de tu cuenta: `arcli email configurar` te dice cómo crearla.',
+        '  - Siempre va cifrado y con el certificado del servidor verificado.',
+        '  - Sin terminal, los datos se cargan con `arcli config establecer` (`email.servidor`, `email.usuario`, `email.claveArchivo`).',
       ].join('\n'),
     ),
     '',

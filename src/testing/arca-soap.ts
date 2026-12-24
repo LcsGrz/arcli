@@ -1,7 +1,6 @@
 /** El XML de WSFE y WSFEX que lee y escribe el ARCA falso (arca-server.ts, arca-ledger.ts). */
 
-export const escapeXml = (text: string): string =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+import { escapeMarkup } from '../lib/text/escape-markup';
 
 /** Un valor como XML: una lista repite su elemento y lo que no esta no va. */
 function toXml(tag: string, value: unknown): string {
@@ -13,7 +12,7 @@ function toXml(tag: string, value: unknown): string {
     return value.map((item) => toXml(tag, item)).join('');
   }
 
-  return `<${tag}>${typeof value === 'object' ? fieldsToXml(value) : escapeXml(String(value as number | string))}</${tag}>`;
+  return `<${tag}>${typeof value === 'object' ? fieldsToXml(value) : escapeMarkup(String(value as number | string))}</${tag}>`;
 }
 
 export const fieldsToXml = (fields: object): string =>

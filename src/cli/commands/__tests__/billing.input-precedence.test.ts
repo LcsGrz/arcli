@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 
 import { billingJsonInputSchema } from '../../../modules/billing/billing.json-input';
@@ -274,6 +274,8 @@ const OUT_OF_PROPERTY = new Set([
   // La cuenta no va con `cbu` ni `aliasCbu` en el mismo nivel, y fuera de la factura FCE no se busca: su precedencia
   // está en la tabla y en fce-cuenta-al-emitir.test.ts.
   'cuenta guardada',
+  // Con un email va el PDF, y pedirlo con `--sin-pdf` es un error: está en la tabla y en voucher-email.test.ts.
+  'email',
 ]);
 
 /** Qué forma de cada nivel se escribe de cada dato (o ninguna). */
@@ -290,10 +292,10 @@ const selection = fc.tuple(
 );
 
 describe('precedencia (propiedad)', () => {
-  it('un flag escrito nunca queda reemplazado por el archivo ni por la config', () => {
+  it('un flag escrito nunca queda reemplazado por el archivo ni por la config', async () => {
     let replaceable = 0;
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         selection,
         fc.constantFrom(...(Object.keys(VOUCHER_KIND_MAP) as VoucherShortcut[])),

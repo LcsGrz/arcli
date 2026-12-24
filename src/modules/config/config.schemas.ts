@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { normalizeEmail } from '../../lib/identity/email';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import { saleConditionSchema } from '../catalog/sale-condition';
 import {
@@ -9,6 +10,7 @@ import {
   cbuAliasSchema,
   cbuSchema,
 } from '../catalog/voucher-values';
+import { unknownEmailVariable } from '../email/email-template';
 import { MAX_RECENT_VOUCHERS, RECENT_VOUCHERS_LIMIT } from '../vouchers/voucher-history';
 
 import { describeInvalidBankAccountName, parseBankAccountName } from './bank-accounts';
@@ -23,6 +25,15 @@ const arcliDefaultCurrencySchema = z
   .transform((value) => value.toUpperCase());
 
 export const arcliPdfModeSchema = z.enum(['siempre', 'preguntar', 'nunca']);
+
+const emailTemplateSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .refine(
+    (value) => unknownEmailVariable(value) === undefined,
+    'El asunto o el cuerpo del email usa una variable que no existe.',
+  );
 
 /** Rutas de certificado o clave por entorno; no se leen al parsear la config. */
 const certificatePathsSchema = z.object({
@@ -75,6 +86,9 @@ export const bankAccountListSchema = z.array(bankAccountSchema).superRefine((acc
   });
 });
 
+/** El último puerto TCP. */
+export const MAX_PORT = 65_535;
+
 // Misma normalizacion que --alicuota ("10,5", "10.5%").
 export const arcliDefaultIvaRateSchema = billingIvaRateSchema;
 
@@ -119,6 +133,24 @@ export const arcliConfigSchema = z.object({
       razonSocial: z.string().trim().min(1).optional(),
     })
     .default({}),
+  /** El servidor SMTP con el que se mandan los emails. `claveArchivo` es la ruta del archivo de la contraseña. */
+  email: z
+    .object({
+      /** El asunto y el cuerpo propios, con las variables de `EMAIL_VARIABLES`. */
+      asunto: emailTemplateSchema.optional(),
+      claveArchivo: z.string().trim().min(1).optional(),
+      /** Mandarle también una copia oculta (BCC) al remitente. */
+      copia: z.boolean().optional(),
+      cuerpo: emailTemplateSchema.optional(),
+      puerto: z.number().int().min(1).max(MAX_PORT).optional(),
+      remitente: z
+        .string()
+        .refine((value) => normalizeEmail(value) !== undefined, 'El remitente tiene que ser un email.')
+        .optional(),
+      servidor: z.string().trim().min(1).optional(),
+      usuario: z.string().trim().min(1).optional(),
+    })
+    .optional(),
   entornoPorDefecto: arcliEnvironmentSchema.default('testing'),
   /** WSFEX (factura de exportacion) usa su propio certificado, autorizado al servicio wsfex. */
   exportacion: z

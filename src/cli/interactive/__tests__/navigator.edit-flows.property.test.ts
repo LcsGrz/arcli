@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { stripAnsi } from '../../../ui';
@@ -182,7 +182,7 @@ async function editingAtRandom(
   let edited = 0;
 
   await fc.assert(
-    fc.asyncProperty(fc.gen(), fc.constantFrom(...flows), async (g, [, run]) => {
+    fc.property(fc.gen(), fc.constantFrom(...flows), async (g, [, run]) => {
       assistant = createRandomAssistant(g, {
         answers,
         backPercent: 10,

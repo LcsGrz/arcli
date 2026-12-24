@@ -124,7 +124,7 @@ Para cambios de empaquetado o publicación, `bun run open-source:check`.
 
 ### Propiedades
 
-Los `*.property.test.ts` usan [fast-check](https://fast-check.dev) para probar invariantes con entradas generadas en lugar de ejemplos fijos: que un monto formateado se lea igual, que neto + IVA + exento + no gravado den el total al centavo, que las fechas relativas den `desde ≤ hasta` en cualquier mes, que cualquier flag o JSON de `--cargar` termine en un pedido a ARCA válido o en un error de entrada. Corren con `bun run test`, con `fc.assert` adentro de un `it` de Vitest y pocas corridas (`numRuns`) para que sigan rápidos. Si fallan, fast-check imprime el contraejemplo mínimo y la semilla: `fc.assert(..., { seed, path })` lo repite. Un bug que encuentran y no se arregla en el mismo cambio queda en `it.skip` con un comentario `BUG:` y el contraejemplo.
+Los `*.property.test.ts` usan [fast-check](https://fast-check.dev) para probar invariantes con entradas generadas en lugar de ejemplos fijos: que un monto formateado se lea igual, que neto + IVA + exento + no gravado den el total al centavo, que las fechas relativas den `desde ≤ hasta` en cualquier mes, que cualquier flag o JSON de `--cargar` termine en un pedido a ARCA válido o en un error de entrada. Corren con `bun run test`, con `await fc.assert(...)` adentro de un `it` de Vitest (sin el `await` el test pasa sin probar nada; `bun lint` lo marca) y pocas corridas (`numRuns`) para que sigan rápidos. Si fallan, fast-check imprime el contraejemplo mínimo y la semilla: `fc.assert(..., { seed, path })` lo repite. Un bug que encuentran y no se arregla en el mismo cambio queda en `it.skip` con un comentario `BUG:` y el contraejemplo.
 
 ### De punta a punta
 

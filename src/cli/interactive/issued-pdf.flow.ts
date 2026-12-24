@@ -1,5 +1,5 @@
 import { resolveSaleCondition } from '../../modules/catalog/sale-condition';
-import type { ArcliConfig } from '../../modules/config/config.schemas';
+import type { ArcliConfig, ArcliEnvironment } from '../../modules/config/config.schemas';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { withPrintedNames } from '../../modules/export/export.printed-names';
 import { BACK, type Back } from '../../modules/interactive/wizard';
@@ -12,13 +12,14 @@ import {
   lacksPrintedNames,
 } from '../../modules/pdf/issued-export-pdf';
 import { type IssuedPdf, issuedPdf, issuedPdfObstacle } from '../../modules/pdf/issued-pdf';
+import { missingCharacterNotices } from '../../modules/pdf/missing-characters';
 import {
   describeIssuedExportPdf,
   describeIssuedPdf,
   DOUBTFUL_TEXTS_REASON,
   formatPdfOutcomeAsText,
-  PDF_QUESTION,
 } from '../../modules/pdf/pdf.presenter';
+import type { SavedPdf } from '../../modules/pdf/pdf.types';
 import {
   type BillingPdfInput,
   billingPdfVoucher,
@@ -27,16 +28,20 @@ import {
 } from '../../modules/pdf/pdf-generation';
 import { isArcaOnly, lookupVoucher, savedRecordOf } from '../../modules/vouchers/voucher-lookup';
 import type { VoucherDetail } from '../../modules/vouchers/voucher-query';
-import { attentionNoticesPanel, noticePanel, writeTerminalOutput } from '../../ui';
+import { attentionNoticesPanel, noticePanel, withIcon, writeTerminalOutput } from '../../ui';
 import { createPdfExporter, defaultPdfStepDependencies } from '../commands/billing.command.pdf';
+import { issuedEmailable } from '../commands/issued-pdf.shared';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 import { waitingSpinner } from '../voucher-query';
 
-import { waitForArca } from './arca-wait';
+import { actionChoice } from './action-choice';
+import { deliverWaiting, waitForArca } from './arca-wait';
+import { chooseEmailWay, deliverByEmail, type EmailWay } from './email-offer';
 import { orShowQueryError } from './invoice-picker';
 import { completeIssuer } from './issuer';
 import { askPdfDescription, askReceiverAddress, askReceiverName, askSaleCondition } from './pdf.flow';
-import { askText, confirm } from './prompts';
+import { askText, chooseOne, confirm } from './prompts';
+import { askRecipients, type EmailRecipientRef } from './send-email';
 import type { InteractiveSession } from './session';
 
 /** Lo que falta, con las preguntas del PDF al emitir: lo que ya se sabe no se vuelve a preguntar. Esc, BACK. */
@@ -63,20 +68,95 @@ function warnPdfNotices(notices: readonly string[]): void {
   }
 }
 
-/** La pregunta del PDF. Arranca en "No", para que Enter siga volviendo a la lista. Uno sin CAE no puede tenerlo. */
-const wantsPdf = async (cae: string | undefined): Promise<boolean> =>
-  Boolean(cae) &&
-  (await confirm(PDF_QUESTION.message, PDF_QUESTION.yes, PDF_QUESTION.no, undefined, { defaultAnswer: false }));
+type IssuedAction = 'email' | 'no' | 'pdf';
 
-/** Un error se muestra sin salir de la lista. */
-async function writePdf(voucher: PdfVoucher, config: ArcliConfig): Promise<void> {
-  const outcomes = await generatePdfs({
+/**
+ * Qué hacer con el comprobante que se está viendo. Arranca en "Volver", para que Enter siga volviendo a la lista. Uno sin
+ * CAE no puede tener PDF.
+ */
+const askIssuedAction = async (cae: string | undefined): Promise<IssuedAction> =>
+  cae
+    ? chooseOne<IssuedAction>(
+        '¿Qué hacemos con este comprobante?',
+        [
+          actionChoice('check', 'Mandar por email', 'email' as const),
+          actionChoice('check', 'Generar el PDF', 'pdf' as const),
+        ],
+        'no',
+        { back: { label: withIcon('back', 'Volver'), value: 'no' }, escapeValue: 'no' },
+      )
+    : 'no';
+
+const notSentText = (way: EmailWay): string =>
+  way === 'borrador' ? 'No se abrió el borrador.' : 'No se mandó el email.';
+
+interface IssuedDelivery {
+  readonly client: EmailRecipientRef;
+  readonly config: ArcliConfig;
+  readonly environment: ArcliEnvironment;
+  /** Al PDF le falta un dato o puede venir mal: se pregunta antes de mandarlo, como en `email enviar`. */
+  readonly incomplete: boolean;
+  readonly voucher: PdfVoucher;
+  readonly way: EmailWay;
+}
+
+/**
+ * Manda el PDF recién hecho, como `arcli email enviar`. Lo mandado no vuelve: con avisos, se pregunta antes. El borrador
+ * se revisa antes de enviarlo: no pregunta.
+ */
+async function mailPdf(pdf: SavedPdf, delivery: IssuedDelivery): Promise<void> {
+  const { client, environment, incomplete, voucher, way } = delivery;
+  const config = way === 'borrador' ? delivery.config : { ...delivery.config, email: way.account };
+  const notSent = () => writeTerminalOutput(noticePanel(`${notSentText(way)} El PDF quedó guardado.`, 'muted'));
+
+  if (
+    way !== 'borrador' &&
+    incomplete &&
+    !(await confirm('¿Mandamos el email igual?', 'Sí, mandarlo', 'No, no mandarlo', undefined, {
+      defaultAnswer: false,
+    }))
+  ) {
+    notSent();
+
+    return;
+  }
+
+  const to = await askRecipients(config, client, environment);
+
+  if (to === BACK) {
+    notSent();
+
+    return;
+  }
+
+  await deliverWaiting((interruption) =>
+    deliverByEmail(way, issuedEmailable({ pdf, voucher }, { email: to }), config, interruption),
+  );
+}
+
+/** Un error se muestra sin salir de la lista. Con `delivery`, además lo manda por email. */
+async function writePdf(
+  voucher: PdfVoucher,
+  config: ArcliConfig,
+  delivery?: Omit<IssuedDelivery, 'config' | 'voucher'>,
+): Promise<void> {
+  const [outcome] = await generatePdfs({
     config,
     createExporter: () => createPdfExporter(config, defaultPdfStepDependencies),
     vouchers: [voucher],
   });
 
-  writeTerminalOutput(outcomes.map((outcome) => formatPdfOutcomeAsText(outcome)).join('\n'));
+  if (!outcome) {
+    throw new Error('La generación del PDF terminó sin resultado.');
+  }
+
+  writeTerminalOutput(formatPdfOutcomeAsText(outcome));
+
+  if (delivery && 'path' in outcome) {
+    const incomplete = delivery.incomplete || missingCharacterNotices(outcome).length > 0;
+
+    await mailPdf(outcome, { ...delivery, config, incomplete, voucher });
+  }
 }
 
 /**
@@ -97,7 +177,10 @@ export async function offerIssuedPdf(
     return;
   }
 
-  if (!(await wantsPdf(voucher.cae))) {
+  const action = await askIssuedAction(voucher.cae);
+  const way = action === 'email' ? await chooseEmailWay() : undefined;
+
+  if (action === 'no' || (action === 'email' && !way)) {
     return;
   }
 
@@ -122,7 +205,14 @@ export async function offerIssuedPdf(
   const answers = await askMissingData(issuedPdf(prepared));
 
   if (answers === BACK) {
-    writeTerminalOutput(noticePanel('No se generó el PDF.', 'muted'));
+    writeTerminalOutput(
+      noticePanel(
+        way
+          ? `No se generó el PDF ni se ${way === 'borrador' ? 'abrió el borrador' : 'mandó el email'}.`
+          : 'No se generó el PDF.',
+        'muted',
+      ),
+    );
 
     return;
   }
@@ -130,8 +220,19 @@ export async function offerIssuedPdf(
   const issued = issuedPdf({ ...prepared, typed: answers });
   const config = await completeIssuer(issued.config, 'no generar el PDF');
 
-  warnPdfNotices(describeIssuedPdf(issued, { namesOptions: false }));
-  await writePdf(billingPdfVoucher(issued.result, issued.input, config), config);
+  const notices = describeIssuedPdf(issued, { namesOptions: false });
+
+  warnPdfNotices(notices);
+  await writePdf(
+    billingPdfVoucher(issued.result, issued.input, config),
+    config,
+    way && {
+      client: { clientId: record?.clienteId, documentNumber: detail.voucher.documentNumber },
+      way,
+      environment: detail.environment,
+      incomplete: Boolean(readFailed) || notices.length > 0,
+    },
+  );
 }
 
 /**
@@ -171,7 +272,10 @@ export async function offerIssuedExportPdf(
   { environment, pointOfSale, service, voucher, voucherKind }: IssuedExportDetail,
   gateway: ExportGateway,
 ): Promise<void> {
-  if (!(await wantsPdf(voucher.cae))) {
+  const action = await askIssuedAction(voucher.cae);
+  const way = action === 'email' ? await chooseEmailWay() : undefined;
+
+  if (action === 'no' || (action === 'email' && !way)) {
     return;
   }
 
@@ -214,6 +318,17 @@ export async function offerIssuedExportPdf(
   const issued = issuedExportPdf({ ...prepared, typed: await askExportTexts(issuedExportPdf(prepared)) });
   const config = await completeIssuer(issued.config, 'no generar el PDF');
 
-  warnPdfNotices(describeIssuedExportPdf(issued, { namesOptions: false }));
-  await writePdf({ family: 'export', result: issued.result }, config);
+  const notices = describeIssuedExportPdf(issued, { namesOptions: false });
+
+  warnPdfNotices(notices);
+  await writePdf(
+    { family: 'export', result: issued.result },
+    config,
+    way && {
+      client: { clientId: saved.record?.clienteId },
+      way,
+      environment: detail.environment,
+      incomplete: Boolean(saved.readFailed) || notices.length > 0,
+    },
+  );
 }

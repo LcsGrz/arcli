@@ -14,6 +14,7 @@ import { PdfError } from '../../../modules/pdf/pdf.errors';
 import type { PdfRenderer } from '../../../services/pdf/pdf-renderer';
 import { memoryClientStore } from '../../../testing/client-stores';
 import { at, first } from '../../../testing/indices';
+import { emailDeliveryPorts } from '../../voucher-email';
 import {
   attachPdfs,
   PDF_ONLY_FLAGS_WARNING,
@@ -92,6 +93,7 @@ function createDeps(options: { answers?: boolean[] } = {}) {
   const render = vi.fn<PdfRenderer['render']>(async () => ({ bytes: new Uint8Array([1]), missingCharacters: [] }));
   const deps: PdfStepDependencies = {
     confirm: vi.fn(async () => answers.shift() ?? false),
+    email: emailDeliveryPorts,
     renderer: () => ({ render }),
     resolveFolder: () => '/pdfs',
   };

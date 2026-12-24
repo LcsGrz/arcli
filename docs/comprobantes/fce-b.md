@@ -206,6 +206,17 @@ Aunque la config diga otra cosa. El de uno ya emitido sale con `arcli pdf genera
 
 Ej.: `--pdf`
 
+### Email
+
+Antes hay que [configurar desde dónde se manda](../email.md). Uno ya emitido se manda con `arcli email enviar`, que en una terminal, sin configurar nada, abre un borrador en tu correo.
+
+| Largo | Corto | Qué es |
+| --- | --- | --- |
+| `--email <dir>[,<dir>]` |  | Lo manda al emitir, con su PDF |
+| `--asunto <texto>` |  | El asunto, con variables como `{numero}` |
+
+Ej.: `--email compras@ejemplo.com`
+
 ### Salida
 
 | Largo | Corto | Qué es |

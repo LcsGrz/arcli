@@ -403,6 +403,53 @@ describe('arcli comprobantes: si faltan números', () => {
     ]);
   });
 
+  describe('varios seguidos que ningún comando trae juntos', () => {
+    const LONG = { desde: 101, hasta: 143, puntoVenta: 3, tipo: 1 } as const;
+    const IMPORT = 'arcli comprobantes importar emitidos.csv';
+
+    it('manda a importar y dice de qué número a qué número', async () => {
+      await seed([...facturasA(101, 143), ...neighbors(LONG)]);
+
+      expect((await november()).faltantes).toEqual([
+        { comando: IMPORT, desde: 102, hasta: 142, puntoVenta: 3, tipoArca: 1 },
+      ]);
+      expect(seen(await comprobantes(...NOVEMBER))).toContain(
+        `facturas A 102 a 142 del pv 3: \`${IMPORT}\`. Bajá de Mis Comprobantes un archivo que incluya del 102 al 142`,
+      );
+    });
+
+    it.each([
+      [152, 'arcli ultimos fa --pv 3 --cantidad 50'],
+      [153, 'arcli ultimos fa --pv 3 --cantidad 50'],
+      [154, IMPORT],
+    ])('después de la 103, si ARCA dijo que la última es la %i: %s', async (numero, comando) => {
+      await seed([...facturasA(101, 102, 103), ...neighbors(FA_101_A_103, 'siguiente')]);
+      await seedLastNumber({ numero, puntoVenta: 3, tipo: 1 }, '2026-12-14T15:00:00.000Z');
+
+      expect((await november()).faltantes).toMatchObject([{ comando, desde: 104, hasta: numero }]);
+    });
+
+    it('en testing, de a uno: no hay archivo', async () => {
+      await seed([...facturasA(101, 143), ...neighbors(LONG)], 'testing');
+
+      expect((await november('--testing')).faltantes.map(({ comando }) => comando)).toEqual([
+        'arcli consultar fa <número> --pv 3 --testing',
+      ]);
+      expect(seen(await comprobantes(...NOVEMBER, '--testing'))).not.toContain('un archivo que incluya');
+    });
+
+    it('en la E, de a uno: el archivo no trae las que están en moneda extranjera', async () => {
+      await seed([
+        ...[5, 47].map((numero) => voucherFor(19, 10_000, { numero, puntoVenta: 4 })),
+        ...neighbors({ desde: 5, hasta: 47, puntoVenta: 4, tipo: 19 }),
+      ]);
+
+      expect((await november()).faltantes.map(({ comando }) => comando)).toEqual([
+        'arcli consultar fe <número> --pv 4',
+      ]);
+    });
+  });
+
   it.each([
     ['fc', 11, 3],
     ['rc', 15, 3],

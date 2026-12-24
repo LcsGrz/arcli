@@ -25,6 +25,7 @@ import {
   FA_STEPS,
   FC_STEPS,
   FE_STEPS,
+  NO_EMAIL,
   NO_OPTIONALS,
   NOTE_E_STEPS,
   over,
@@ -539,11 +540,12 @@ describe('el PDF', () => {
     [/Nombre o razón social/, ''],
     [/Domicilio del receptor/, ''],
     [/Condición de venta/, 'Omitir'],
+    NO_EMAIL,
   ];
   // La E no pregunta los datos del PDF.
   const WITH_PDF: ReadonlyArray<readonly [string, Family, Steps]> = [
     [FC.name, FC, PDF_QUESTIONS],
-    [FE.name, FE, []],
+    [FE.name, FE, [NO_EMAIL]],
   ];
 
   function fakePdf() {
@@ -584,7 +586,8 @@ describe('el PDF', () => {
     async (_name, family, questions) => {
       const render = fakePdf();
       const folder = withIssuer();
-      const steps: Steps = [...family.steps, EMIT_WITH_PDF, ...questions, EXIT];
+      // Sin PDF no se ofrece el email.
+      const steps: Steps = [...family.steps, EMIT_WITH_PDF, ...questions.filter((step) => step !== NO_EMAIL), EXIT];
       const listeners = signalListeners();
       const generating = ctrlCDuring(render, { cancellable: false });
       const run = await runMenu(steps, { pending: generating });

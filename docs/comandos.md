@@ -35,6 +35,7 @@ Ninguno emite nada.
 | `arcli ultimos <tipo>`                  | Los últimos emitidos de un tipo                                                                                                  |
 | `arcli consultar <tipo> <número>`       | El detalle de un comprobante emitido                                                                                             |
 | `arcli pdf generar <tipo> <número>`     | El PDF de uno ya emitido ([PDF](pdf.md#pdf-de-un-comprobante-ya-emitido))                                                        |
+| `arcli email enviar <tipo> <número>`    | Mandar uno ya emitido, con su PDF ([email](email.md#mandar-uno-ya-emitido))                                                      |
 
 ## Si se cortó al emitir
 
@@ -72,6 +73,7 @@ Se usan una vez, o cada tanto.
 | `arcli certificado`    | Pedir el certificado de ARCA y cargarlo ([certificado de testing](certificado-testing.md))   |
 | `arcli clientes`       | La agenda de clientes de esta computadora ([clientes](clientes.md))                          |
 | `arcli datos`          | Lo guardado en esta computadora, sus copias y cómo volver a una                              |
+| `arcli email`          | Configurar y probar el email desde el que manda ARCLI ([email](email.md))                    |
 | `arcli pdf`            | Con qué versión se generan los PDF ([PDF](pdf-en-corto.md))                                  |
 | `arcli acceso-directo` | Un ícono para abrir ARCLI con doble clic                                                     |
 | `arcli mcp`            | Conectar ARCLI con Claude u otro programa de IA ([conectar](conectar-con-ia.md))             |

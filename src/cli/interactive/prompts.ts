@@ -586,6 +586,19 @@ export async function askTextStep(message: string, options: TextStepOptions = {}
   return answer === BACK_TEXT ? BACK : answer;
 }
 
+/** Una contraseña: no se ve al escribirla ni queda en la respuesta. Esc vuelve; `<` no, porque puede ser parte de ella. */
+export async function askSecretStep(
+  message: string,
+  { validate }: Pick<TextStepOptions, 'validate'> = {},
+): Promise<Back | string> {
+  const result = await runStepPrompt(
+    (context) => textInput({ help: ESCAPE_HELP, message, secret: true, theme: TEXT_THEME, validate }, context),
+    () => ({ answer: 'escrita (no se muestra)', message }),
+  );
+
+  return !('answer' in result) || result.answer === BACK ? BACK : result.answer.trim();
+}
+
 /**
  * Seleccion multiple: espacio marca, Enter confirma (sin marcar nada tambien vale). Tiene un boton "← Volver" al
  * final para el motor de pasos: Enter sobre el (o Esc) vuelve al paso anterior. `hint` es una linea atenuada debajo de
