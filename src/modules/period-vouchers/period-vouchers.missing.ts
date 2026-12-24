@@ -30,6 +30,8 @@ import { exportReach } from '../vouchers/voucher-series.export-chain';
 export interface MissingVouchers extends VoucherSeries {
   readonly comando: string;
   readonly desde: number;
+  /** Lo que hay que saber para correr `comando` (`longRangeFix`). No sale en `--json`: los números son `desde` y `hasta`. */
+  readonly detalle?: string;
   /** `null`: no se sabe si hay más ni hasta cuál. */
   readonly hasta: number | null;
   /**
@@ -115,7 +117,7 @@ function withRangeCommand(facts: SeriesFacts, edge: MissingVouchers): MissingVou
  * WSFEv1: el anterior al primero del período tiene que estar guardado, o el primero es el 1. Si hay uno guardado más
  * atrás, faltan todos los del medio; sin ninguno, solo se sabe del anterior.
  */
-function startOf(facts: SeriesFacts): MissingVouchers[] {
+export function startOf(facts: SeriesFacts): MissingVouchers[] {
   const { boundary, numbers, puntoVenta, tipo } = facts;
   const first = numbers[0];
   const previous = boundary?.previous?.numero;
@@ -138,7 +140,11 @@ function startOf(facts: SeriesFacts): MissingVouchers[] {
  * que las fechas no bajan (error 10016 del manual WSFEv1). Si ARCA ya dijo un número mayor, faltan hasta ese; si no dijo
  * nada o dijo uno menor, que quedó viejo, se le pregunta, salvo que el período siga abierto.
  */
-function endOf(facts: SeriesFacts, open: boolean, isTrusted: (lastNumber: LastNumber) => boolean): MissingVouchers[] {
+export function endOf(
+  facts: SeriesFacts,
+  open: boolean,
+  isTrusted: (lastNumber: LastNumber) => boolean,
+): MissingVouchers[] {
   const { boundary, lastNumber, numbers, puntoVenta, tipo } = facts;
   const series = { puntoVenta, tipo };
   const known = numbers.at(-1) ?? boundary?.previous?.numero ?? 0;

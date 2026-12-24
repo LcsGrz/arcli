@@ -172,7 +172,8 @@ arcli comprobantes --periodo 10/2026 --produccion --exportar octubre.csv --json 
 
 Solo ve lo guardado en esta computadora. Preguntá si también facturó en la web de ARCA o con otro programa: si es así,
 primero va la importación. Si `completo` es `false`, corré cada `comando` de `faltantes` (sumale el entorno y `--json`) y
-repetí. `completo: true` habla solo de los puntos de venta guardados, no de uno que se usó siempre por fuera: no des el total
+repetí. Si uno es `arcli comprobantes importar emitidos.csv`, el archivo lo baja la persona: tiene que ir de `desde` a `hasta`
+(ver abajo). `completo: true` habla solo de los puntos de venta guardados, no de uno que se usó siempre por fuera: no des el total
 por definitivo sin esa pregunta.
 
 ### Un CSV de Mis Comprobantes (emitidos o recibidos)
@@ -233,9 +234,10 @@ Nunca emite ni pisa un PDF anterior. Usa lo guardado al emitir; si `avisos` dice
 No se escribió nada. Si la persona también facturó en la web de ARCA, primero importá el CSV. Después corré cada `comando`
 que traigan las listas de `detalles` (sumale el entorno y `--json`) y repetí `arcli libro-iva`:
 
-- `huecos`: faltan números en el medio del mes.
+- `huecos`: faltan números en el medio del mes. Si `comando` es `arcli comprobantes importar emitidos.csv`, pedile a la
+  persona un archivo de Mis Comprobantes que vaya de `desde` a `hasta`.
 - `bordes`: puede faltar alguno antes del primero, después del último, o todo un tipo y punto de venta. Si está
-  `ultimosDespuesDel`, corré `arcli ultimos` después de esa fecha.
+  `ultimosDespuesDel`, corré `arcli ultimos` después de esa fecha. Si `error` manda a importar, hacé eso.
 - `sinDetalle`: están guardados sin todos los datos. Si ARCA no los da, son importados de la web cuyos importes
   no cierran, y ARCLI no los puede incluir (los que cierran entran solos).
 - `noRepresentables`: a uno le falta un dato o no entra en el formato; `motivo` dice cuál.
