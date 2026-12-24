@@ -436,6 +436,36 @@ describe('Cargar un archivo: un lote', () => {
 });
 
 describe('Cargar un archivo: editar uno del lote', () => {
+  it('el aviso del tope del monotributo sale una vez, con la suma de todos, también después de editar', async () => {
+    profile.writeConfig(
+      profile.configWith(profile.healthy, {
+        ...CLOCK_ASSISTANT_CONFIG,
+        entornoPorDefecto: 'produccion',
+        monotributo: { tope: 5000 },
+      }),
+    );
+    // Los tres suman 11.500; con el #2 en 2.600, 11.600.
+    reviewBatch.mockResolvedValueOnce({ edit: 2, kept: [1, 2, 3] }).mockResolvedValueOnce(false);
+
+    const steps: Steps = [
+      OPEN,
+      ...FACTURA_C_STEPS,
+      [FILE, copyOf('lote-facturas.json')],
+      [WHAT_TO_EDIT, ['Monto total']],
+      [/Monto total/, '2600'],
+      EXIT,
+    ];
+
+    expectRan(await assistant(steps), steps);
+
+    const limits = (call: number) =>
+      itemsOf(call).map(({ warnings }) => warnings.filter((warning) => warning.includes('Pasa el tope')));
+
+    expect(limits(0)).toEqual([[expect.stringMatching(/los 3 de este lote, \$\s11\.500\./)], [], []]);
+    expect(limits(1)).toEqual([[expect.stringMatching(/los 3 de este lote, \$\s11\.600\./)], [], []]);
+    expect(itemsOf(1)[0]?.preview.warnings).toEqual(itemsOf(1)[0]?.warnings);
+  });
+
   it('edita el #2: vuelve a validar solo ese y abre la vista de nuevo, parada en él', async () => {
     // Se sacó el #3 y después se eligió editar el #2.
     reviewBatch.mockResolvedValueOnce({ edit: 2, kept: [1, 2] }).mockResolvedValueOnce([1, 2]);

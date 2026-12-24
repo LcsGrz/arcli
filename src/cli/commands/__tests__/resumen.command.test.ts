@@ -1,17 +1,21 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   arcaWith,
+  limitOf,
   summaryOf,
   voucherC,
   voucherE,
 } from '../../../modules/billed-summary/__tests__/billed-summary.fixtures';
 import { EXPERIMENTAL_NOTICE } from '../../../modules/billed-summary/billed-summary.presenter';
+import { FileMonotributoStore } from '../../../services/files/monotributo-file-store';
 import { ESC } from '../../interactive/__tests__/keyed-list-select';
 import { createProgram } from '../../program';
 
 import { base, emitted, invoiceC } from './comprobantes.importar.fixture';
-import { arca, type Run, run, seen, usePendingCommands, writeConfig } from './pendientes.fixture';
+import { arca, location, type Run, run, seen, usePendingCommands, writeConfig } from './pendientes.fixture';
 import { arcaSays, D, DOWN, ENTER, INSCRIPTO, save, saveAll, seedCategoriesTable, UP } from './resumen.fixture';
 
 /**
@@ -254,6 +258,62 @@ describe('sin tope', () => {
 
     expectNoLimitInText(result);
     expect(seen(result)).toContain('No se pudo saber tu categoría');
+  });
+});
+
+describe('la categoría del padrón queda guardada', () => {
+  const file = () => join(location().dataDirectory, 'monotributo.json');
+  const savedCategory = () => (JSON.parse(readFileSync(file(), 'utf8')) as { tuCategoria?: unknown }).tuCategoria;
+  const category = (letra: string | null) => ({
+    consultadaEl: '20261118',
+    cuit: location().cuit,
+    entorno: 'produccion',
+    letra,
+  });
+
+  it('la letra, o `null` si no tiene', async () => {
+    await resumen('--json');
+    expect(savedCategory()).toEqual(category('D'));
+
+    arcaSays({}, INSCRIPTO);
+    await resumen('--json');
+    expect(savedCategory()).toEqual(category(null));
+  });
+
+  it('si el padrón falla o es testing, queda la que estaba', async () => {
+    await resumen('--json');
+    arcaSays({}, null);
+    vi.setSystemTime(new Date('2026-11-20T15:00:00Z'));
+    await resumen('--json');
+    await run('resumen', '--testing', '--json');
+
+    expect(savedCategory()).toEqual(category('D'));
+  });
+
+  it('si no se puede escribir, el resumen sale igual', async () => {
+    await saveAll();
+
+    const expected = jsonOf(await resumen('--todo-importado', '--json'));
+    const write = vi.spyOn(FileMonotributoStore.prototype, 'saveOwnCategory').mockImplementation(() => {
+      throw new Error('disco lleno');
+    });
+
+    expect(jsonOf(await resumen('--todo-importado', '--json'))).toEqual(expected);
+    expect(write).toHaveBeenCalledOnce();
+  });
+
+  it('el aviso de la vista previa usa esa categoría', async () => {
+    // Los que faltan para el tope de la D, menos un peso.
+    const total = limitOf('D') - 100;
+    const preview = async () =>
+      seen(await run('fc', '--cp', '--cfinal', '-m', '2', '--produccion', '--previsualizar', '--json'));
+
+    writeConfig({ verificarFce: false });
+    await save(emitted(invoiceC(1, { fecha: '2026-03-10', total })));
+    expect(await preview()).not.toContain('Pasa el tope');
+
+    await resumen('--json');
+    expect(await preview()).toContain('Pasa el tope de tu categoría, la D,');
   });
 });
 

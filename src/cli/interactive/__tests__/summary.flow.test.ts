@@ -1,9 +1,17 @@
 import { writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { FileMonotributoStore } from '../../../services/files/monotributo-file-store';
 import { visibleWidth } from '../../../ui';
 import { emitted, invoiceC, vouchersFile } from '../../commands/__tests__/comprobantes.importar.fixture';
-import { arca, run, seen, usePendingCommands, writeConfig } from '../../commands/__tests__/pendientes.fixture';
+import {
+  arca,
+  location,
+  run,
+  seen,
+  usePendingCommands,
+  writeConfig,
+} from '../../commands/__tests__/pendientes.fixture';
 import { arcaSays, DOWN, ENTER, save, saveAll, seedCategoriesTable } from '../../commands/__tests__/resumen.fixture';
 import { runImportVouchersFlow } from '../import-vouchers.flow';
 import { createInteractiveSession } from '../session';
@@ -93,6 +101,15 @@ describe('completo', () => {
     expect(shown).toContain('Función experimental.');
     expect(shown).toContain('arcli resumen --todo-importado --produccion');
     expect(nextActions()[0]).toContain('[Ver el período anterior]');
+  });
+
+  it('guarda la categoría del padrón, como el comando', async () => {
+    await assistant([ALL_HERE, LEAVE]);
+
+    expect(new FileMonotributoStore(location().dataDirectory).readOwnCategory()).toMatchObject({
+      environment: 'produccion',
+      letter: 'D',
+    });
   });
 
   it('el mismo contenido que el comando', async () => {
