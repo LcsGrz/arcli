@@ -1,5 +1,5 @@
 import Big from 'big.js';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -18,16 +18,16 @@ const cents = fc.integer({ max: Number.MAX_SAFE_INTEGER, min: 1 });
 const amount = cents.map((value) => new Big(value).div(100).toNumber());
 
 describe('parseArgentineAmount (propiedades)', () => {
-  it('lee lo que escribe formatArgentineAmountInput (el valor del modo interactivo)', () => {
-    fc.assert(
+  it('lee lo que escribe formatArgentineAmountInput (el valor del modo interactivo)', async () => {
+    await fc.assert(
       fc.property(amount, (value) => {
         expect(parseArgentineAmount(formatArgentineAmountInput(value))).toEqual({ ok: true, value });
       }),
     );
   });
 
-  it('lee lo que muestra formatArgentineAmount y formatArgentineMoney', () => {
-    fc.assert(
+  it('lee lo que muestra formatArgentineAmount y formatArgentineMoney', async () => {
+    await fc.assert(
       fc.property(amount, (value) => {
         expect(parseArgentineAmount(formatArgentineAmount(value))).toEqual({ ok: true, value });
         expect(parseArgentineAmount(formatArgentineMoney(value))).toEqual({ ok: true, value });
@@ -35,10 +35,10 @@ describe('parseArgentineAmount (propiedades)', () => {
     );
   });
 
-  it('cualquier texto da ok o un motivo, nunca una excepción, y lo aceptado es positivo y con hasta 2 decimales', () => {
+  it('cualquier texto da ok o un motivo, nunca una excepción, y lo aceptado es positivo y con hasta 2 decimales', async () => {
     const amountLike = fc.stringMatching(/^\s?\$?\s?[\d.,]{0,24}\s?$/);
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.oneof(fc.string(), fc.string({ unit: 'grapheme' }), amountLike), (raw) => {
         const result = parseArgentineAmount(raw);
 
@@ -54,8 +54,8 @@ describe('parseArgentineAmount (propiedades)', () => {
     );
   });
 
-  it('un negativo, el cero o un número con punto decimal nunca pasan', () => {
-    fc.assert(
+  it('un negativo, el cero o un número con punto decimal nunca pasan', async () => {
+    await fc.assert(
       fc.property(fc.double({ noNaN: true }), (value) => {
         const raw = String(value);
         const result = parseArgentineAmount(raw);
@@ -67,8 +67,8 @@ describe('parseArgentineAmount (propiedades)', () => {
     );
   });
 
-  it('con maxDecimals N acepta hasta N decimales y rechaza N+1', () => {
-    fc.assert(
+  it('con maxDecimals N acepta hasta N decimales y rechaza N+1', async () => {
+    await fc.assert(
       fc.property(fc.integer({ max: 6, min: 0 }), fc.integer({ max: 999_999, min: 1 }), (decimals, integer) => {
         const accepted = `${integer},${'5'.repeat(decimals)}`;
         const rejected = `${integer},${'5'.repeat(decimals + 1)}`;
@@ -81,8 +81,8 @@ describe('parseArgentineAmount (propiedades)', () => {
 });
 
 describe('roundToCents y hasAtMostDecimals (propiedades)', () => {
-  it('redondear a centavos es idempotente y deja hasta 2 decimales', () => {
-    fc.assert(
+  it('redondear a centavos es idempotente y deja hasta 2 decimales', async () => {
+    await fc.assert(
       fc.property(fc.double({ max: 1e12, min: -1e12, noNaN: true }), (value) => {
         const rounded = roundToCents(value);
 
@@ -96,8 +96,8 @@ describe('roundToCents y hasAtMostDecimals (propiedades)', () => {
     );
   });
 
-  it('es simétrico: roundToCents(-x) = -roundToCents(x)', () => {
-    fc.assert(
+  it('es simétrico: roundToCents(-x) = -roundToCents(x)', async () => {
+    await fc.assert(
       fc.property(fc.double({ max: 1e12, min: 0, noNaN: true }), (value) => {
         // Con `===`: el 0 y el -0 cuentan igual.
         expect(roundToCents(-value) === -roundToCents(value)).toBe(true);
@@ -107,16 +107,16 @@ describe('roundToCents y hasAtMostDecimals (propiedades)', () => {
 });
 
 describe('formatos para mostrar (propiedades)', () => {
-  it('formatArgentineAmount es estable: un importe ya redondeado se muestra igual que el valor sin redondear', () => {
-    fc.assert(
+  it('formatArgentineAmount es estable: un importe ya redondeado se muestra igual que el valor sin redondear', async () => {
+    await fc.assert(
       fc.property(fc.double({ max: 1e12, min: 0, noNaN: true }), (value) => {
         expect(formatArgentineAmount(value)).toBe(formatArgentineAmount(roundToCents(value)));
       }),
     );
   });
 
-  it('formatArgentineAmount usa coma decimal con 2 decimales o ninguno, y punto solo de miles', () => {
-    fc.assert(
+  it('formatArgentineAmount usa coma decimal con 2 decimales o ninguno, y punto solo de miles', async () => {
+    await fc.assert(
       fc.property(amount, (value) => {
         expect(formatArgentineAmount(value)).toMatch(/^\d{1,3}(\.?\d{3})*(,\d{2})?$/);
         expect(formatArgentineMoney(value)).toBe(`$ ${formatArgentineAmount(value)}`);
@@ -124,10 +124,10 @@ describe('formatos para mostrar (propiedades)', () => {
     );
   });
 
-  it('formatExchangeRate lleva entre 2 y 6 decimales (o ninguno) y vuelve al mismo valor', () => {
+  it('formatExchangeRate lleva entre 2 y 6 decimales (o ninguno) y vuelve al mismo valor', async () => {
     const rate = fc.integer({ max: 10 ** 12, min: 1 }).map((micros) => new Big(micros).div(1_000_000).toNumber());
 
-    fc.assert(
+    await fc.assert(
       fc.property(rate, (value) => {
         const text = formatExchangeRate(value);
 
@@ -139,8 +139,8 @@ describe('formatos para mostrar (propiedades)', () => {
 });
 
 describe('parseStrictInteger y parseDocumentNumber (propiedades)', () => {
-  it('cualquier texto da un entero no negativo o undefined', () => {
-    fc.assert(
+  it('cualquier texto da un entero no negativo o undefined', async () => {
+    await fc.assert(
       fc.property(fc.string(), (raw) => {
         for (const parsed of [parseStrictInteger(raw), parseDocumentNumber(raw)]) {
           if (parsed !== undefined) {
@@ -153,8 +153,8 @@ describe('parseStrictInteger y parseDocumentNumber (propiedades)', () => {
     );
   });
 
-  it('lee de vuelta un entero escrito con o sin separadores', () => {
-    fc.assert(
+  it('lee de vuelta un entero escrito con o sin separadores', async () => {
+    await fc.assert(
       fc.property(fc.integer({ max: Number.MAX_SAFE_INTEGER, min: 0 }), (value) => {
         expect(parseStrictInteger(` ${value} `)).toBe(value);
         expect(parseDocumentNumber(String(value).replace(/(\d)(?=(\d{3})+$)/g, '$1.'))).toBe(value);

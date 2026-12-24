@@ -1,6 +1,6 @@
 import Big from 'big.js';
 import { Command, CommanderError } from 'commander';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 
@@ -272,7 +272,7 @@ describe('billing por flags (propiedades)', () => {
     let reached = 0;
 
     await fc.assert(
-      fc.asyncProperty(shortcutArbitrary, billingArgs, instant, async (shortcut, args, now) => {
+      fc.property(shortcutArbitrary, billingArgs, instant, async (shortcut, args, now) => {
         // La A va a un responsable inscripto identificado; si los flags generados traen otro receptor, es un error.
         const receiver = getVoucherKindByShortcut(shortcut)?.letter === 'a' ? ['--cuit=30-71234567-1', '--ir-ri'] : [];
         const outcome = await runToPayload([...receiver, ...args], shortcut, now);
@@ -303,7 +303,7 @@ describe('billing por flags (propiedades)', () => {
       .map((cents) => new Big(cents).div(100).toFixed(2).replace('.', ','));
 
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         simpleShortcut,
         smallAmountText,
         productsOrServices,
@@ -336,7 +336,7 @@ describe('billing por flags (propiedades)', () => {
     const note = fc.constantFrom<VoucherShortcut>('nca', 'ncb', 'ncc', 'nda', 'ndb', 'ndc');
 
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         note,
         fc.integer({ max: 99_999_999, min: 1 }),
         fc.integer({ max: 99_998, min: 1 }),
@@ -400,7 +400,7 @@ describe('billing por flags (propiedades)', () => {
   // de la vista previa, igual que en la E (1510 y 1520).
   const rejectsOutOfField = (shortcut: VoucherShortcut, args: (value: number) => string[], min: number) =>
     fc.assert(
-      fc.asyncProperty(fc.integer({ max: Number.MAX_SAFE_INTEGER, min }), instant, async (value, now) => {
+      fc.property(fc.integer({ max: Number.MAX_SAFE_INTEGER, min }), instant, async (value, now) => {
         expect((await runToPayload(args(value), shortcut, now)).payload).toBeUndefined();
       }),
       { numRuns: 30 },
@@ -497,7 +497,7 @@ describe('billing por --cargar (propiedades)', () => {
     let reached = 0;
 
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         shortcutArbitrary,
         fc.oneof(
           { arbitrary: billingJsonNearValid, weight: 4 },
@@ -525,7 +525,7 @@ describe('billing por --cargar (propiedades)', () => {
 
   it('un lote de JSON cualquiera da un plan o un error de entrada, nunca una excepción', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.array(fc.oneof(billingJson, fc.anything({ maxDepth: 1 })), { maxLength: 4 }),
         instant,
         async (items, now) => {

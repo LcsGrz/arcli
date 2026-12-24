@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -363,10 +363,10 @@ describe('precedencia en la E (propiedad)', () => {
   );
   const onlyInvoice = ['permiso existente', 'fecha de pago', 'misma moneda'];
 
-  it('un flag escrito nunca queda reemplazado por el archivo ni por la config', () => {
+  it('un flag escrito nunca queda reemplazado por el archivo ni por la config', async () => {
     let replaceable = 0;
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         selection,
         fc.constantFrom(EXPORT_VOUCHER_KIND, EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND),

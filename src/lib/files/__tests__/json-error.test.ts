@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { describeJsonError, findJsonErrorPosition } from '../json-error';
@@ -126,8 +126,8 @@ describe('findJsonErrorPosition', () => {
 
   // Un JSON con un carácter de menos, de más o cortado. Con V8 (Node), la posición tiene que ser la suya; con
   // JavaScriptCore no hay con qué comparar, y alcanza con que haya una para cada texto roto y ninguna para uno sano.
-  it('da la misma posición que V8, y ninguna para un JSON válido', () => {
-    fc.assert(
+  it('da la misma posición que V8, y ninguna para un JSON válido', async () => {
+    await fc.assert(
       fc.property(
         fc.json(),
         fc.nat(),

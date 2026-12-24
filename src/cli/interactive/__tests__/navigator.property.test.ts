@@ -1,5 +1,5 @@
 import type { Command } from 'commander';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { isDeepStrictEqual } from 'node:util';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -992,7 +992,7 @@ async function property(
   let edited = 0;
 
   await fc.assert(
-    fc.asyncProperty(fc.gen(), async (g) => {
+    fc.property(fc.gen(), async (g) => {
       const run = await walk(flow, g, options);
 
       if (!run) {
@@ -1120,7 +1120,7 @@ describe.each(FLOWS)('reglas (NAV-5): $name', (flow) => {
     coverage.written.clear();
 
     await fc.assert(
-      fc.asyncProperty(fc.gen(), async (g) => {
+      fc.property(fc.gen(), async (g) => {
         await walk(flow, g, { answers: ANSWERS, backPercent: 5 });
       }),
       { numRuns: 60, seed: 20261122 },

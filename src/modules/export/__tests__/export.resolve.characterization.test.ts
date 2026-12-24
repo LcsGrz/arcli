@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
@@ -273,7 +273,7 @@ describe.each(SCENARIOS)('con qué corta, $name', (scenario) => {
     const failure = fc.constantFrom(...FAILURES);
 
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.dictionary(fc.constantFrom(...ORDER), failure),
         fc.array(fc.nat(20), { maxLength: 15, minLength: 15 }),
         async (failures, order) => {
