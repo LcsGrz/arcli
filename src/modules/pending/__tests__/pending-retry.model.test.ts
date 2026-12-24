@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { SENDING_EXPIRES_MS } from '../../../lib/time/times';
@@ -96,7 +96,7 @@ describe('un comprobante por venta, con lo que la persona sabe', () => {
     const wait = fc.constantFrom(0, 1000, SENDING_EXPIRES_MS / 2, SENDING_EXPIRES_MS);
 
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.array(fc.tuple(wait, step), { maxLength: SAMPLE.maxLength, minLength: LENGTH + 1, size: 'max' }),
         async (steps) => {
           const story = createStory();

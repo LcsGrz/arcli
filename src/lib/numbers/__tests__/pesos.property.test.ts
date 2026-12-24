@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { centsInPesos, partsInPesos } from '../pesos';
@@ -36,8 +36,8 @@ function expectFloorOrCeil(amounts: Record<string, number>, result: Record<strin
 }
 
 describe.each([2, 6] as const)('a pesos con cotizaciones de %i decimales', (decimals) => {
-  it('centsInPesos es la cuenta con enteros, también justo en medio centavo', () => {
-    fc.assert(
+  it('centsInPesos es la cuenta con enteros, también justo en medio centavo', async () => {
+    await fc.assert(
       fc.property(cents, rateMicros(decimals), (amount, micros) => {
         expect(centsInPesos(amount, rateText(micros))).toBe(halfUp(exactMicros(amount, micros)));
       }),
@@ -45,8 +45,8 @@ describe.each([2, 6] as const)('a pesos con cotizaciones de %i decimales', (deci
     );
   });
 
-  it('partsInPesos suma el total, cada parte queda a menos de un centavo de su conversión y una en 0 queda en 0', () => {
-    fc.assert(
+  it('partsInPesos suma el total, cada parte queda a menos de un centavo de su conversión y una en 0 queda en 0', async () => {
+    await fc.assert(
       fc.property(parts, rateMicros(decimals), (amounts, micros) => {
         const result = partsInPesos(amounts, rateText(micros));
         const sum = Object.values(amounts).reduce((total, amount) => total + amount, 0);
@@ -58,8 +58,8 @@ describe.each([2, 6] as const)('a pesos con cotizaciones de %i decimales', (deci
     );
   });
 
-  it('con el total y una parte (el IVA) redondeados aparte, las demás suman lo que queda sin pasarse un centavo', () => {
-    fc.assert(
+  it('con el total y una parte (el IVA) redondeados aparte, las demás suman lo que queda sin pasarse un centavo', async () => {
+    await fc.assert(
       fc.property(parts, rateMicros(decimals), (amounts, micros) => {
         const { iva, ...rest } = amounts;
         const sum = Object.values(amounts).reduce((total, amount) => total + amount, 0);
@@ -73,8 +73,8 @@ describe.each([2, 6] as const)('a pesos con cotizaciones de %i decimales', (deci
     );
   });
 
-  it('si redondear cada parte por su lado ya da el total, partsInPesos da eso mismo', () => {
-    fc.assert(
+  it('si redondear cada parte por su lado ya da el total, partsInPesos da eso mismo', async () => {
+    await fc.assert(
       fc.property(parts, rateMicros(decimals), (amounts, micros) => {
         const result = partsInPesos(amounts, rateText(micros));
         const each = Object.fromEntries(

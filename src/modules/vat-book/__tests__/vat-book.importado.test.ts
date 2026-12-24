@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import type { StoredVoucherRecord } from '../../vouchers/voucher-record-store';
@@ -40,8 +40,8 @@ const anyInvoice = abRecord(fc.constant({ cotizacion: '1.000000', moneda: 'PES' 
 );
 
 describe('una A o B importada que cierra', () => {
-  it('cualquiera: las mismas líneas que con el detalle completo, y no falta su detalle', () => {
-    fc.assert(
+  it('cualquiera: las mismas líneas que con el detalle completo, y no falta su detalle', async () => {
+    await fc.assert(
       fc.property(anyInvoice, (record) => {
         expect(vatBookRecord(imported(record))).toEqual(vatBookRecord(record));
         expect(missingDetail(imported(record))).toEqual([]);

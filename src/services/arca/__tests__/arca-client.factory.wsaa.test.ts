@@ -318,6 +318,38 @@ describe('ArcaClientFactory: consultas a la vez sin ticket guardado', () => {
   });
 });
 
+it('si otro ARCLI sacó el ticket mientras se pedía, usa el que quedó guardado', async () => {
+  login.mockImplementationOnce(async () => {
+    // El otro proceso: su login entra primero y guarda el ticket en la misma carpeta.
+    await new FileSystemTicketStorage({ cuit: CUIT, production: false, ticketPath }).save(
+      AccessTicket.create({
+        credentials: { sign: 'SIGN', token: 'OTRO' },
+        header: [
+          { version: '1.0' },
+          {
+            destination: 'CN=arcli',
+            expirationtime: '2999-01-01T00:00:00-03:00',
+            generationtime: '2026-01-01T00:00:00-03:00',
+            source: 'CN=wsaa',
+            uniqueid: '1',
+          },
+        ],
+      } as never),
+      ArcaServiceNames.WSFE,
+    );
+
+    throw new Error('ns1:coe.alreadyAuthenticated: El CEE ya posee un TA valido');
+  });
+
+  await new ArcaClientFactory().create(runtime()).electronicBillingService.getSalesPoints();
+
+  expect(login).toHaveBeenCalledTimes(1);
+  expect(wsfe).toHaveBeenCalledWith(
+    expect.objectContaining({ Auth: expect.objectContaining({ Token: 'OTRO' }) }),
+    withDeadline,
+  );
+});
+
 it('con handleTicket nadie guarda el ticket: una lectura no hace un login de más', async () => {
   const profile = runtime();
   const context = { ...profile.context, handleTicket: true };

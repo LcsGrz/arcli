@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BillingService } from '../../../modules/billing/billing.service';
@@ -569,8 +569,8 @@ describe('el tope del consumidor final', () => {
     );
   });
 
-  it('en pesos, pide el documento si y solo si el total llega a $ 10.000.000', () => {
-    fc.assert(
+  it('en pesos, pide el documento si y solo si el total llega a $ 10.000.000', async () => {
+    await fc.assert(
       fc.property(fc.integer({ max: 100_000_000_00, min: 1 }), (cents) => {
         const totalAmount = cents / 100;
 
@@ -579,8 +579,8 @@ describe('el tope del consumidor final', () => {
     );
   });
 
-  it('identificado va con su documento y la condición consumidor final; sin identificar, con 0', () => {
-    fc.assert(
+  it('identificado va con su documento y la condición consumidor final; sin identificar, con 0', async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom('dni' as const, 'cuit' as const, 'cuil' as const),
         fc.integer({ max: 99_999_999_999, min: 100_000 }),

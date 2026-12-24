@@ -1,4 +1,4 @@
-import { SoapClient } from '@arcasdk/core';
+import { ArcaServiceNames, SoapClient } from '@arcasdk/core';
 
 import { asArray } from '../../../lib/arrays/as-array';
 import { AppError } from '../../../lib/errors/app-error';
@@ -15,10 +15,8 @@ import { installSoapDeadlines } from '../soap-deadline';
 import { readNumber, readText } from '../soap-values';
 import { avoidWeakDhe } from '../tls';
 
-import { WSCDC_WSDL } from './wscdc-wsdl';
-
-/** El nombre del servicio en WSAA (pyafipws `wscdc.py`; el manual de WSCDC no lo dice). */
-export const WSCDC_SERVICE = 'wscdc';
+/** Los oficiales, que trae el SDK. Cada uno tiene la dirección de su entorno. */
+const WSDL: Record<ArcliEnvironment, string> = { produccion: 'wscdc-production.wsdl', testing: 'wscdc.wsdl' };
 
 /** El `Auth` de WSCDC (`CmpAuthRequest`): el ticket de WSAA y el CUIT de quien consulta, no el del emisor. */
 export interface WscdcAuth {
@@ -33,7 +31,7 @@ interface ConstatarClient {
   ComprobanteConstatarAsync(params: object): Promise<readonly [unknown, ...unknown[]]>;
 }
 
-const NOT_AUTHORIZED_MESSAGE = notAuthorizedTitle(WSCDC_SERVICE, 'constatación de comprobantes');
+const NOT_AUTHORIZED_MESSAGE = notAuthorizedTitle(ArcaServiceNames.WSCDC, 'constatación de comprobantes');
 
 /**
  * Los errores de autenticación de WSCDC (v0.4 §2.2.3): 600, el token o la firma no corresponden o el certificado no
@@ -201,8 +199,8 @@ export function readConstatarAnswer(result: unknown, request: VoucherCheckReques
 }
 
 /**
- * WSCDC, Constatación de Comprobantes: `@arcasdk/core` no lo trae, así que va con su cliente SOAP y el WSDL oficial
- * (`wscdc-wsdl.ts`), como los `Dummy` de `cancellable-dummy.ts`: con los plazos y la cancelación de `soap-deadline`.
+ * WSCDC, Constatación de Comprobantes, con el cliente SOAP y el WSDL del SDK, como los `Dummy` de
+ * `cancellable-dummy.ts`: con los plazos y la cancelación de `soap-deadline`.
  */
 export class ArcaVoucherCheckGateway implements VoucherCheckGateway {
   public constructor(
@@ -219,8 +217,9 @@ export class ArcaVoucherCheckGateway implements VoucherCheckGateway {
     avoidWeakDhe(environment === 'produccion');
     installSoapDeadlines();
 
-    const client = (await new SoapClient().createClient(WSCDC_SERVICE, {
-      wsdlContent: WSCDC_WSDL[environment],
+    const client = (await new SoapClient().createClient(WSDL[environment], {
+      // Comparte servidor con WSFE: por una conexión que abrió WSFE, ARCA contesta una página de error (SDK 2.0.3).
+      keepAlive: false,
     })) as unknown as ConstatarClient;
     const [answer] = await client.ComprobanteConstatarAsync({
       Auth: { Token: auth.Token, Sign: auth.Sign, Cuit: auth.Cuit },

@@ -65,7 +65,7 @@ export function withLocalData(actual: typeof DataModule): typeof DataModule {
 export const CUIT = 20111111112;
 
 /** Cuándo se guardó lo de la base, y cómo lo dice el pie del detalle. */
-export const SAVED_AT = '2026-11-18T15:00:00.000Z';
+const SAVED_AT = '2026-11-18T15:00:00.000Z';
 export const SAVED_LEGEND = 'Guardado en esta computadora el 18/11/2026';
 
 /** Una Factura C (u otro tipo de A/B/C) como la da ARCA, con CAE: se guarda. */

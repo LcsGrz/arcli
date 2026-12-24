@@ -1,5 +1,5 @@
 import Big from 'big.js';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { BILLING_IVA_RATES, ivaRateFactor } from '../../catalog/arca-codes';
@@ -47,8 +47,8 @@ const voucher = netCents.chain((net) =>
 );
 
 describe('inferIvaRate (propiedades)', () => {
-  it('fuera de los medios centavos da la misma alícuota que la deducción en punto flotante', () => {
-    fc.assert(
+  it('fuera de los medios centavos da la misma alícuota que la deducción en punto flotante', async () => {
+    await fc.assert(
       fc.property(voucher, ([net, iva]) => {
         fc.pre(!touchesHalfCent(net));
 
@@ -58,8 +58,8 @@ describe('inferIvaRate (propiedades)', () => {
     );
   });
 
-  it('reconoce el IVA redondeado para arriba o para abajo en el medio centavo', () => {
-    fc.assert(
+  it('reconoce el IVA redondeado para arriba o para abajo en el medio centavo', async () => {
+    await fc.assert(
       fc.property(netCents, fc.constantFrom(...BILLING_IVA_RATES), fc.boolean(), (net, rate, up) => {
         const exact = new Big(net).times(ivaRateFactor(rate));
 

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 
 import { billingJsonInputSchema } from '../../../modules/billing/billing.json-input';
@@ -292,10 +292,10 @@ const selection = fc.tuple(
 );
 
 describe('precedencia (propiedad)', () => {
-  it('un flag escrito nunca queda reemplazado por el archivo ni por la config', () => {
+  it('un flag escrito nunca queda reemplazado por el archivo ni por la config', async () => {
     let replaceable = 0;
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         selection,
         fc.constantFrom(...(Object.keys(VOUCHER_KIND_MAP) as VoucherShortcut[])),
