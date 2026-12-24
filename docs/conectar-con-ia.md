@@ -84,7 +84,7 @@ El límite es de esta conexión, no de tu computadora. Un asistente que además 
 
 ## Qué está probado
 
-- **Claude Code en macOS:** se conecta. Las consultas las probamos con un programa de prueba y un ARCA simulado, no conversando con Claude.
+- **Claude Code en macOS:** lo probamos conversando en testing: cuánto se facturó, los datos de un CUIT, el resumen y una vista previa. Le pedimos que emitiera y no emitió. Las demás consultas, con un programa de prueba y un ARCA simulado.
 - **Claude Desktop, Windows y Linux:** todavía sin probar. Los pasos salen de la [documentación de MCP](https://modelcontextprotocol.io/docs/develop/connect-local-servers).
 - **Otros programas de IA:** los que abren servidores MCP locales (`stdio`) usan el mismo comando, `arcli mcp`. Sin probar.
 
