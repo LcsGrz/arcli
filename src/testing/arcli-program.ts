@@ -29,6 +29,8 @@ export function withProgram(program: string | undefined, [command, args, options
   }
 
   const preloads = args.slice(0, start).flatMap((arg, index, all) => (all[index - 1] === '--import' ? [arg] : []));
+  // Los `--require` de NODE_OPTIONS les llegan también a los procesos que lance el programa.
+  const required = (options.env ?? process.env).NODE_OPTIONS?.match(/(?<=--require=")[^"]+/g) ?? [];
   // En Windows la variable puede llamarse `Path`: con las dos, no se sabe cuál toma.
   const inherited = Object.entries(options.env ?? process.env).filter(
     ([name]) => !['NODE_OPTIONS', 'PATH'].includes(name.toUpperCase()),
@@ -41,7 +43,7 @@ export function withProgram(program: string | undefined, [command, args, options
       ...options,
       env: {
         ...Object.fromEntries(inherited),
-        BUN_OPTIONS: preloads.map((preload) => `--preload=${preload}`).join(' '),
+        BUN_OPTIONS: [...required, ...preloads].map((preload) => `--preload=${preload}`).join(' '),
         PATH: SYSTEM_PATH,
       },
     },

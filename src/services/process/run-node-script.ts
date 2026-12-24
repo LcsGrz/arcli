@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
 import { text } from 'node:stream/consumers';
 
+import { isStandaloneProgram } from '../../lib/standalone-program';
+
 export interface ScriptResult {
   /** `null` si lo cortó una señal. */
   readonly code: number | null;
@@ -10,7 +12,7 @@ export interface ScriptResult {
 
 /**
  * Corre un script con este mismo Node, sin shell y sin entrada. Con `signal` se corta, y la promesa termina recién cuando
- * el proceso ya no está.
+ * el proceso ya no está. En el programa armado el script ya va adentro: se lanza el programa, solo con los argumentos.
  */
 export async function runNodeScript(
   script: string,
@@ -19,7 +21,8 @@ export async function runNodeScript(
 ): Promise<ScriptResult> {
   signal.throwIfAborted();
 
-  const child = spawn(process.execPath, [...process.execArgv, script, ...args], {
+  const command = isStandaloneProgram() ? args : [...process.execArgv, script, ...args];
+  const child = spawn(process.execPath, command, {
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   });
