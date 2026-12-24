@@ -37,15 +37,17 @@ import { openLocalReceivedVouchers, openLocalVoucherRecords } from './local-reco
 export const OWNER_CHECK_TEXT = 'Comprobando en ARCA de quién es el archivo...';
 
 /** `path`, ya sin las comillas ni los escapes de lo arrastrado. */
-export function readImportFile(path: string): ImportedFile {
+export function readImportBytes(path: string): Uint8Array {
   try {
-    return readVouchersFile(nodeLocalFiles.readBytes(path));
+    return nodeLocalFiles.readBytes(path);
   } catch (error) {
     const described = describeFileError(error);
 
     throw described ? new InputValidationError(described.message, undefined, described.suggestion, error) : error;
   }
 }
+
+export const readImportFile = (path: string): ImportedFile => readVouchersFile(readImportBytes(path));
 
 export interface ImportPorts {
   /** Lo que se sugiere sin mandar a escribir comandos. */

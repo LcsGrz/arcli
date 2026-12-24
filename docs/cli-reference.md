@@ -1130,7 +1130,7 @@ arcli resumen --todo-importado --json
 | `--todo-importado`                    | ninguno | Afirma que ya está guardado todo lo que no emitiste con ARCLI en esta computadora (web de ARCA, otro programa, otra computadora, controlador fiscal) en el último año y en el período, sin que te lo pregunte. Lo que la importación dejó afuera no cuenta como guardado |
 | `--json`, `--testing`, `--produccion` | ninguno | Flags globales                                                                                                                                                                                                                                                           |
 
-**Qué consulta.** Lee la base de esta computadora, sin escribirla, y le pide a ARCA la lista de puntos de venta de web service y la de exportación, el último número de cada comprobante C (factura, notas, recibo y FCE) y de cada E (factura y notas) en los suyos, y el de cada tipo y punto de venta guardado, también A y B. Si el certificado no está autorizado para `wsfex` y no hay ninguna E guardada, o todas son importadas, sigue sin la exportación. Tu categoría sale del padrón y el tope, de la tabla de [`arcli monotributo`](#categorías-del-monotributo); con `monotributo.tope` en la [config](configuration.md), de ahí.
+**Qué consulta.** Lee la base de esta computadora, sin escribirla, y le pide a ARCA la lista de puntos de venta de web service y la de exportación, el último número de cada comprobante C (factura, notas, recibo y FCE) y de cada E (factura y notas) en los suyos, y el de cada tipo y punto de venta guardado, también A y B. Si el certificado no está autorizado para `wsfex` y no hay ninguna E guardada, o todas son importadas, sigue sin la exportación. Tu categoría sale del padrón, y queda guardada para el [aviso al emitir](consultas.md#cuánto-te-queda-del-tope-del-monotributo); el tope, de la tabla de [`arcli monotributo`](#categorías-del-monotributo); con `monotributo.tope` en la [config](configuration.md), de ahí.
 
 **Qué pregunta.** En una terminal, si tenés comprobantes que no emitiste con ARCLI en esta computadora (web de ARCA, otro programa, otra computadora, controlador fiscal) y, si decís que sí, si ya están todos guardados. No lo recuerda. Esc en cualquiera de las dos es no contestar: queda sin confirmar. Con `--json` o sin terminal no pregunta: sin `--todo-importado`, no está completo.
 
@@ -1233,7 +1233,9 @@ Abre una terminal con ARCLI. Si termina con un error, la ventana espera un Enter
 claude mcp add --scope user arcli -- arcli mcp
 ```
 
-No tiene flags. Cada herramienta corre un comando de ARCLI con `--json`; ninguna emite, importa ni cambia la config.
+No tiene flags. Cada herramienta corre un comando de ARCLI con `--json`; ninguna emite.
+
+Las que consultan contestan directo:
 
 | Herramienta                 | Comando                        | Datos, además de `entorno`                                                                                             |
 | --------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
@@ -1245,7 +1247,22 @@ No tiene flags. Cada herramienta corre un comando de ARCLI con `--json`; ninguna
 | `estado_arca`               | `arcli estado`                 | ninguno                                                                                                                |
 | `previsualizar_comprobante` | `arcli <tipo> --previsualizar` | `tipo` (A, B o C: factura, nota o recibo) y `comprobante`, con las claves de [`--cargar`](input-output.md) de A, B y C |
 
-- **`entorno` es obligatorio** (`testing` o `produccion`) y vuelve en cada respuesta.
+Las que guardan le muestran antes a la persona, en un cuadro del programa de IA, qué cambia, y guardan solo si lo confirma:
+
+| Herramienta             | Comando                       | Datos                                                                                                                                                                                                                  |
+| ----------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `importar_comprobantes` | `arcli comprobantes importar` | `archivo`: la ruta completa del CSV. Siempre en producción                                                                                                                                                             |
+| `agregar_cliente`       | `arcli clientes agregar`      | `entorno`, `cuit`, `cuil` o `dni`, `nombre`, `nombreFantasia`, `alias`, `condicionIva`, `domicilio`, `telefono`, `emails`, `contacto`, `notas` y, del exterior, `paisDestino`, `cuitPais` e `idImpositivo`. Sin padrón |
+| `editar_cliente`        | `arcli clientes editar`       | `cliente`, `entorno`, los mismos datos sin los del exterior, y `vaciar`                                                                                                                                                |
+| `cambiar_configuracion` | `arcli config establecer`     | `clave` y `valor`                                                                                                                                                                                                      |
+
+- **Claves que se pueden cambiar:** `alicuota`, `asistente.comandoEquivalente`, `asistente.ofrecerGuardarCliente`, `concepto`, `condicionVenta`, `emisor.condicionIva`, `emisor.domicilio`, `emisor.iibb`, `emisor.inicioActividades`, `emisor.razonSocial`, `exportacion.actividad`, `filasPorLista`, `ivaReceptor`, `moneda`, `monotributo.tope`, `pdf` y `puntoVenta`. Ninguna otra.
+- **Si no se guardó**, la respuesta trae `guardado: false`, `mensaje`, `comando` (para que la persona lo corra en su terminal; en Windows, en PowerShell) y `motivo`: `rechazado`, `cancelado` (cerró el cuadro), `sin-cuadro` (el programa no lo muestra), `fallo` (con la revisión 2026-07-28 del protocolo el programa corta el pedido y no llega respuesta) o `cambio` (el archivo, el cliente o la config cambiaron mientras se confirmaba).
+- **Los avisos de un archivo de recibidos** nombran a otros: van en el cuadro, y en la respuesta va solo cuántos son (`avisosSinMostrar`).
+
+En todas:
+
+- **`entorno` es obligatorio** (`testing` o `produccion`) y vuelve en cada respuesta, salvo en `importar_comprobantes`, que es siempre producción, y en `cambiar_configuracion`, que vale para los dos.
 - **La respuesta** es el JSON del comando, solo con los campos que cada herramienta muestra. `comprobantes` no dice de quién es cada uno, salvo con `conDatosDeClientes: true`.
 - **Un error** trae `codigo`, `error` y `sugerencia`, como en [`--json`](input-output.md#formato-de-errores), sin rutas de archivos ni números de cuenta.
 - **`comprobante` no acepta** `emitir`, `pdf`, `guardarCliente`, `anulacion` ni los datos de la cuenta bancaria. Por eso no están la FCE ni sus notas; la Factura E tampoco.

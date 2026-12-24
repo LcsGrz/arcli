@@ -19,11 +19,11 @@ import { ArcaPadronGateway } from '../services/arca/arca-padron.gateway';
 import { ArcaParametersGateway } from '../services/arca/arca-parameters.gateway';
 import { ArcaVoucherHistoryGateway } from '../services/arca/arca-voucher-history.gateway';
 
-import type { CliLocalRuntime } from './arca-runtime';
+import type { CliArcaRuntime, CliLocalRuntime } from './arca-runtime';
 import { actionChoice } from './interactive/action-choice';
 import { BACK_CHOICE, chooseOne } from './interactive/prompts';
 import { openLocalVoucherRecords } from './local-records';
-import { loadCategoriesTable } from './monotributo-report';
+import { loadCategoriesTable, saveCategoryOf } from './monotributo-report';
 
 /*
  * Lo que comparten `arcli resumen` y "Cuánto te queda del tope" del asistente: las consultas a ARCA, las preguntas sobre
@@ -37,9 +37,13 @@ export interface SummaryPorts {
 
 /**
  * Lo que se le consulta a ARCA. `openExport` puede usar otro certificado: si no se puede abrir, falla la consulta y no el
- * resumen.
+ * resumen. La categoría que contesta el padrón queda guardada: la usa el aviso del tope de la vista previa.
  */
-export function openSummaryPorts(client: ArcaClient, cuit: number, openExport: () => ArcaExportGateway): SummaryPorts {
+export function openSummaryPorts(
+  client: ArcaClient,
+  owner: Pick<CliArcaRuntime, 'cuit' | 'environment'>,
+  openExport: () => ArcaExportGateway,
+): SummaryPorts {
   const history = new ArcaVoucherHistoryGateway(client);
   const padron = new ArcaPadronGateway(client);
   const parameters = new ArcaParametersGateway(client);
@@ -56,8 +60,12 @@ export function openSummaryPorts(client: ArcaClient, cuit: number, openExport: (
     },
     status: () =>
       padron
-        .getTaxpayer(cuit)
-        .then(monotributoStatusOf)
+        .getTaxpayer(owner.cuit)
+        .then((taxpayer) => {
+          saveCategoryOf(owner, taxpayer);
+
+          return monotributoStatusOf(taxpayer);
+        })
         .catch((error: unknown) => ({ detalle: padronFailureParts(error).reason, kind: 'desconocida' })),
   };
 }

@@ -53,6 +53,7 @@ import { createExportVoucherGateway } from '../export-voucher-gateway';
 import type { DeliveryInterruption } from '../interruption';
 import { openLocalClients } from '../local-clients';
 import { openLocalPendings, openLocalVoucherRecords } from '../local-records';
+import { limitWarningFor } from '../monotributo-report';
 import { type CorrectableRecords, correctRecordAfterPdf } from '../record-correction';
 
 import { waitForArca } from './arca-wait';
@@ -628,6 +629,7 @@ export async function emitExportVoucher(
             countsTableDeadlines: false,
             gateway,
             input,
+            limitWarning: limitWarningFor(runtime),
             namesOptions: false,
             onRead: (soFar) => {
               read = soFar;

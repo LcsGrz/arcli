@@ -35,6 +35,7 @@ import {
   writeLocalSaveNotices,
   writeLocalSaveNoticesAfterJson,
 } from '../local-records';
+import { limitWarningFor } from '../monotributo-report';
 import { emitUnlessRepeated } from '../repeated-sale';
 import { startSpinner } from '../spinner';
 
@@ -141,6 +142,7 @@ async function reviewExportCommand(
       extraWarnings: [...loaded.plan.warnings, ...(options.extraWarnings ?? [])],
       gateway: options.createGateway(runtime),
       input: loaded.plan.input,
+      limitWarning: limitWarningFor(runtime),
       records: previewRecords(runtime, spinner),
       runtime,
     });
@@ -230,6 +232,7 @@ export async function executeExportCommand(
       ],
       gateway,
       input: plan.input,
+      limitWarning: limitWarningFor(runtime),
       onRead: (soFar) => {
         read = soFar;
       },

@@ -1,4 +1,5 @@
 import type { Clock } from '../../lib/time/clock';
+import { amountOfExport, type LimitWarning } from '../billed-summary/limit-warning';
 import type { ClientStore } from '../clients/client-store';
 import { rememberSavedClientCountry } from '../clients/saved-client-use';
 import {
@@ -41,6 +42,8 @@ export interface PreviewExportOptions {
   readonly extraWarnings?: readonly string[];
   readonly gateway: ExportPreviewGateway;
   readonly input: ExportVoucherInput;
+  /** Como en `previewBilling`. */
+  readonly limitWarning?: LimitWarning;
   /** Ver `ExportServiceOptions.namesOptions`: el asistente pasa `false`. */
   readonly namesOptions?: boolean;
   /** Cada vez que lee de ARCA algo que hace falta para dejarlo pendiente si falla (`unsentAfterExportPreview`): todo lo leído. */
@@ -67,7 +70,8 @@ export async function previewExport(options: PreviewExportOptions): Promise<Expo
     records: options.records,
   });
   const resolved = await service.resolve(input, gateway, runtime, associated, options.onRead);
-  const warnings = [...extraWarnings, ...(resolved.warnings ?? [])];
+  const limitWarning = await options.limitWarning?.([amountOfExport(resolved.payload)]);
+  const warnings = [...extraWarnings, ...(resolved.warnings ?? []), ...(limitWarning ? [limitWarning] : [])];
 
   const preview = service.preview(resolved, runtime, warnings);
 

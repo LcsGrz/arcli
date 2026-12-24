@@ -35,6 +35,7 @@ import {
   writeLocalSaveNotices,
   writeLocalSaveNoticesAfterJson,
 } from '../local-records';
+import { limitWarningFor } from '../monotributo-report';
 import { withPendingSpinner } from '../pending-spinner';
 import type { CorrectableRecords } from '../record-correction';
 import { emitUnlessRepeated } from '../repeated-sale';
@@ -351,6 +352,7 @@ export async function executeBillingCommand(
       clock: systemClock,
       extraWarnings: [...certificateWarnings(runtime), ...(options.extraWarnings ?? [])],
       gateways,
+      limitWarning: limitWarningFor(runtime),
       plan,
       runtime,
     };

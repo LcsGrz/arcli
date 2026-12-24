@@ -1,4 +1,5 @@
 import type { Clock } from '../../lib/time/clock';
+import { amountOfBilling, type LimitWarning } from '../billed-summary/limit-warning';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { FceObligationGateway } from '../fce/fce-obligation';
 import type { FceRegistryGateway } from '../fce/fce-registry';
@@ -44,6 +45,8 @@ export interface PreviewBillingOptions {
   /** Avisos de quien llama (certificado, flags salteados): van antes que los de cada comprobante. */
   readonly extraWarnings?: readonly string[];
   readonly gateways: BillingPreviewGateways;
+  /** El aviso de que se pasa el tope del monotributo (`findLimitWarning`): uno por lote, en el primero. */
+  readonly limitWarning?: LimitWarning;
   readonly plan: BatchPlan & { readonly inputs: readonly BillingCommandInput[] };
   readonly runtime: BillingRuntime & { readonly config: Pick<ArcliConfig, 'verificarFce'> };
 }
@@ -54,6 +57,8 @@ export interface BillingPreviewItem {
   readonly index: number;
   /** La entrada completada con lo que dijo ARCA: es la que se emite. */
   readonly input: BillingCommandInput;
+  /** El de `warnings` que puso `withLimitWarning`, para cambiarlo si se edita el lote. */
+  readonly limitWarning?: string;
   readonly preview: BillingExecutionResult;
   readonly warnings: readonly string[];
 }
@@ -89,10 +94,10 @@ function previewItemResolver(options: PreviewBillingOptions, service: BillingSer
   };
 }
 
-type PreparedItem = Omit<BillingPreviewItem, 'warnings'>;
+type PreparedItem = Omit<BillingPreviewItem, 'limitWarning' | 'warnings'>;
 
-/** Con el lote ya validado, los avisos del regimen FCE de cada uno, en orden. */
-async function withFceWarnings(
+/** Con el lote ya validado, los avisos del regimen FCE de cada uno, en orden, y el del tope del monotributo. */
+async function withBatchWarnings(
   options: PreviewBillingOptions,
   service: BillingService,
   prepared: readonly PreparedItem[],
@@ -104,11 +109,35 @@ async function withFceWarnings(
         options.gateways.fce,
       )
     : [];
+  const items = prepared.map(({ preview, ...item }, position) =>
+    withWarnings({ ...item, preview }, [...(preview.warnings ?? []), ...(fceWarnings[position] ?? [])]),
+  );
 
-  return prepared.map(({ preview, ...item }, position) => {
-    const warnings = [...(preview.warnings ?? []), ...(fceWarnings[position] ?? [])];
+  return withLimitWarning(items, options.limitWarning);
+}
 
-    return { ...item, preview: { ...preview, warnings }, warnings };
+const withWarnings = (item: PreparedItem, warnings: readonly string[]): BillingPreviewItem => ({
+  ...item,
+  preview: { ...item.preview, warnings },
+  warnings,
+});
+
+/**
+ * El aviso de que se pasa el tope del monotributo, con la suma de todos: uno solo, en el primero. Si se editó uno del
+ * lote se llama de nuevo, y saca el que había.
+ */
+export async function withLimitWarning(
+  items: readonly BillingPreviewItem[],
+  limitWarning: LimitWarning | undefined,
+): Promise<BillingPreviewItem[]> {
+  const found = await limitWarning?.(items.map(({ preview }) => amountOfBilling(preview.payload)));
+
+  return items.map(({ limitWarning: previous, ...item }, position) => {
+    const warnings = item.warnings.filter((warning) => warning !== previous);
+
+    return found && position === 0
+      ? { ...withWarnings(item, [...warnings, found]), limitWarning: found }
+      : withWarnings(item, warnings);
   });
 }
 
@@ -126,7 +155,7 @@ export async function previewBilling(options: PreviewBillingOptions): Promise<Bi
     resolve: previewItemResolver(options, service),
   });
 
-  return withFceWarnings(options, service, prepared);
+  return withBatchWarnings(options, service, prepared);
 }
 
 /** Lo que dice `reviewBilling`: los que pasaron, con sus avisos, y los errores de los demás, con su índice. */
@@ -153,5 +182,5 @@ export async function reviewBilling(options: PreviewBillingOptions): Promise<Bil
     resolve: previewItemResolver(options, service),
   });
 
-  return { errors, items: await withFceWarnings(options, service, resolved) };
+  return { errors, items: await withBatchWarnings(options, service, resolved) };
 }

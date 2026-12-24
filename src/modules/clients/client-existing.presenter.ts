@@ -24,7 +24,7 @@ import { formatClientCountry, formatHabitualValue, HABITUAL_LABELS } from './cli
  */
 
 /** El nombre de cada dato que se compara: los de "Editar" del asistente. */
-const COMPARABLE_FIELD_LABELS: Readonly<Record<ComparableClientField, string>> = {
+export const COMPARABLE_FIELD_LABELS: Readonly<Record<ComparableClientField, string>> = {
   alias: 'Alias',
   condicionIva: 'Condición de IVA',
   contacto: 'Persona de contacto',
@@ -60,14 +60,14 @@ function formatHabitual(values: ClientData['valoresPorDefecto'], bankAccounts?: 
   return [...of('abc'), ...of('e')].join(` ${uiSymbol('separator')} `);
 }
 
-/** Un valor de una diferencia como se lee, con el país del guardado por su nombre si lo tiene guardado. */
-function formatValue(
-  difference: ClientDifference,
+/** Un dato como se lee, con el país del guardado por su nombre si lo tiene guardado. */
+export function formatComparableValue(
+  campo: ComparableClientField,
   value: ClientDifference['nuevo'],
   saved: Pick<ClientData, 'extras'> | undefined,
   bankAccounts?: readonly BankAccount[],
 ): string {
-  switch (difference.campo) {
+  switch (campo) {
     case 'condicionIva':
       return ivaConditionLabel(value as number);
     case 'cuitPais':
@@ -99,9 +99,9 @@ function differenceCells(existing: ExistingClient, bankAccounts?: readonly BankA
     guardado:
       difference.guardado === undefined
         ? colorize('sin cargar', 'muted')
-        : formatValue(difference, difference.guardado, existing.saved, bankAccounts),
+        : formatComparableValue(difference.campo, difference.guardado, existing.saved, bankAccounts),
     label: COMPARABLE_FIELD_LABELS[difference.campo],
-    nuevo: colorize(formatValue(difference, difference.nuevo, undefined, bankAccounts), 'highlight'),
+    nuevo: colorize(formatComparableValue(difference.campo, difference.nuevo, undefined, bankAccounts), 'highlight'),
   }));
 }
 
@@ -163,6 +163,6 @@ export function existingClientFieldChoices(
   return existing.differences.map((difference) => ({
     campo: difference.campo,
     label: COMPARABLE_FIELD_LABELS[difference.campo],
-    nuevo: formatValue(difference, difference.nuevo, undefined, bankAccounts),
+    nuevo: formatComparableValue(difference.campo, difference.nuevo, undefined, bankAccounts),
   }));
 }

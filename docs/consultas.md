@@ -118,6 +118,8 @@ Si algo no se cumple, el total sale como parcial, sin tope ni porcentaje ni rest
 
 **Qué más avisa.** Si en los últimos 12 meses corridos llegaste al 90 % del tope de la categoría más alta, o si ya lo pasaste: pasarlo en cualquier momento es causa de [exclusión](https://www.arca.gob.ar/monotributo/ayuda/exclusion.asp). Y si tu categoría empezó dentro del período: quien se inscribió entonces puede tener que proyectar lo facturado a 12 meses, y ARCLI no lo hace. La categoría también mira la superficie, la luz y el alquiler.
 
+**Al emitir.** Si con lo que vas a emitir pasás el tope, la vista previa lo avisa, en el comando, en `avisos` del `--json` y en el asistente; en un lote, una vez, con la suma de todos. No frena ni cambia el código de salida. Suma lo guardado en esta computadora, sin preguntarle nada a ARCA, así que puede faltar algo. Usa `monotributo.tope` o tu categoría, que queda guardada al correr `arcli resumen` o `arcli monotributo`, y siempre el de la categoría más alta en los últimos 12 meses. No avisa en testing, con una nota de crédito, si no consta que sos monotributista (con la categoría, `monotributo.tope` o `emisor.condicionIva`), ni si la tabla de categorías guardada quedó vieja y no hay `monotributo.tope`.
+
 Necesita autorizar el [padrón](certificado-testing.md#qué-servicios-autorizar) para saber tu categoría; sin eso, muestra el total sin tope. Detalle: [referencia](cli-reference.md#resumen-del-monotributo) y [JSON](input-output.md#resumen-del-monotributo-resumen).
 
 ## Libro IVA Digital
