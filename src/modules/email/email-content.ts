@@ -24,7 +24,6 @@ export interface EmailContent {
   readonly text: string;
 }
 
-const DEFAULT_SUBJECT = '{tipo} {numero} de {emisor} por {total}';
 const TESTING_PREFIX = '[PRUEBA]';
 const TESTING_NOTICE = `${TESTING_PREFIX} Comprobante de testing, sin validez fiscal.`;
 
@@ -89,7 +88,10 @@ export function buildEmailContent(
   templates: EmailTemplates = {},
 ): EmailContent {
   const values = emailValues(data);
-  const subject = renderEmailTemplate(templates.subject ?? DEFAULT_SUBJECT, values);
+  const subject =
+    templates.subject === undefined
+      ? `${values.tipo} ${values.numero} de ${values.emisor} por ${values.total}`
+      : renderEmailTemplate(templates.subject, values);
   const body =
     templates.body === undefined
       ? defaultBody(data, values)
