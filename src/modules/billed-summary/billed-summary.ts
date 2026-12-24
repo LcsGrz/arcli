@@ -13,6 +13,7 @@ import { toCents } from '../vouchers/voucher-record.values';
 import type { StoredVoucherRecord, VoucherPeriod } from '../vouchers/voucher-record-store';
 import { consultCommand, type VoucherDateRange } from '../vouchers/voucher-series';
 
+import { buildSummaryCommand } from './billed-summary.command-line';
 import { type AskedNumbers, askLastNumbers, IMPORT_COMMAND, numberingGaps } from './billed-summary.numbering';
 import { isRecategorizationMonth, lastTwelveMonths, summaryPeriod } from './billed-summary.period';
 import type {
@@ -46,15 +47,17 @@ export async function buildBilledSummary(input: BilledSummaryInput): Promise<Bil
   // La base antes que ARCA: si en el medio se emite otro, ARCA dice un número más y queda incompleto.
   const saved = await store.readPeriod(wholePeriod.desde, wholePeriod.hasta);
   const savedInWindow = await store.readPeriod(window.desde, window.hasta);
-  const self = `arcli resumen${anterior ? ' --anterior' : ''}`;
+  const self = buildSummaryCommand({ anterior });
   const [asked, status] = isTesting
     ? [{ gaps: [], lastNumbers: saved.lastNumbers, web: [] }, undefined]
     : await Promise.all([askLastNumbers(arca, saved, now, self), input.status()]);
   const main = await measure(store, saved, wholePeriod, asked, now);
   const suffix = commandEnvironment === undefined ? '' : ` --${commandEnvironment}`;
   const faltantes = [
-    ...(isTesting ? [{ comando: `${self} --produccion`, motivo: 'testing' } as const] : []),
-    ...[...asked.gaps, ...main.gaps, ...confirmationGap(input, self)].map((gap) => ({
+    ...(isTesting
+      ? [{ comando: buildSummaryCommand({ anterior, environment: 'produccion' }), motivo: 'testing' } as const]
+      : []),
+    ...[...asked.gaps, ...main.gaps, ...confirmationGap(input)].map((gap) => ({
       ...gap,
       comando: `${gap.comando}${suffix}`,
     })),
@@ -65,7 +68,7 @@ export async function buildBilledSummary(input: BilledSummaryInput): Promise<Bil
   const summary = {
     anterior,
     cantidad: counted.length,
-    ...(!anterior && isRecategorizationMonth(now) ? { cerrado: closedPeriod(now, suffix) } : {}),
+    ...(!anterior && isRecategorizationMonth(now) ? { cerrado: closedPeriod(now, commandEnvironment) } : {}),
     completo,
     environment,
     faltantes,
@@ -102,10 +105,13 @@ export async function buildBilledSummary(input: BilledSummaryInput): Promise<Bil
   };
 }
 
-function closedPeriod(now: Date, suffix: string): NonNullable<BilledSummary['cerrado']> {
+function closedPeriod(
+  now: Date,
+  environment: BilledSummaryInput['commandEnvironment'],
+): NonNullable<BilledSummary['cerrado']> {
   const { desde, hasta } = summaryPeriod(now, true);
 
-  return { comando: `arcli resumen --anterior${suffix}`, desde, hasta };
+  return { comando: buildSummaryCommand({ anterior: true, environment }), desde, hasta };
 }
 
 /** Lo que dice el padrón, en lo que le importa al resumen. Con lo que no alcanza para saberlo, no se adivina. */
@@ -183,14 +189,15 @@ function measureRecord({ cotizacion, moneda, numero, puntoVenta, tipo, totalCent
 }
 
 /** Lo que no se emitió con ARCLI en esta computadora no se ve: que no falte nada de ahí lo tiene que decir la persona. */
-function confirmationGap({ confirmation, environment }: BilledSummaryInput, self: string): SummaryGap[] {
+function confirmationGap({ anterior, confirmation, environment }: BilledSummaryInput): SummaryGap[] {
   if (environment === 'testing' || confirmation === 'todo-importado') {
     return [];
   }
 
   return [
     {
-      comando: confirmation === 'falta-importar' ? IMPORT_COMMAND : `${self} --todo-importado`,
+      comando:
+        confirmation === 'falta-importar' ? IMPORT_COMMAND : buildSummaryCommand({ anterior, todoImportado: true }),
       motivo: 'sin-confirmar',
     },
   ];

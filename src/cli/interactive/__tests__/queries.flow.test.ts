@@ -15,7 +15,7 @@ import { runQueriesMenu } from '../queries.flow';
 import type { InteractiveSession } from '../session';
 import { runStatusFlow } from '../status.flow';
 
-import { createScript, type ScriptedAnswer } from './script';
+import { createScript, RETURN_TO_QUERIES, type ScriptedAnswer } from './script';
 
 let script = createScript([]);
 
@@ -171,10 +171,7 @@ describe('Consultas del modo interactivo', () => {
   it('"Estado de ARCA" es la última opción, avisa que se mostró y vuelve al submenú', async () => {
     const onStatusShown = vi.fn();
 
-    script = createScript([
-      [/consultar/, 'Estado de ARCA'],
-      [/consultar/, BACK],
-    ]);
+    script = createScript([[/consultar/, 'Estado de ARCA'], RETURN_TO_QUERIES, [/consultar/, BACK]]);
 
     await runQueriesMenu(createSession(), onStatusShown);
 
@@ -250,6 +247,7 @@ describe('Consultas del modo interactivo', () => {
       script = createScript([
         [/consultar/, 'Datos de un CUIT'],
         [/CUIT a consultar/, '20333333334'],
+        RETURN_TO_QUERIES,
         [/consultar/, BACK],
       ]);
 
@@ -264,6 +262,7 @@ describe('Consultas del modo interactivo', () => {
       script = createScript([
         [/consultar/, 'Datos de un CUIT'],
         [/CUIT a consultar/, '20333333334'],
+        RETURN_TO_QUERIES,
         [/consultar/, BACK],
       ]);
 
@@ -289,6 +288,7 @@ describe('Consultas del modo interactivo', () => {
     script = createScript([
       [/consultar/, 'Si un cliente recibe FCE'],
       [/CUIT del cliente/, '20201797064'],
+      RETURN_TO_QUERIES,
       [/consultar/, BACK],
     ]);
 
@@ -519,6 +519,7 @@ describe('Consultas: volver, datos que faltan y tablas vacias', () => {
     script = createScript([
       [/consultar/, 'Tablas de ARCA'],
       [/tabla/, 'Conceptos'],
+      RETURN_TO_QUERIES,
       [/consultar/, BACK],
     ]);
 

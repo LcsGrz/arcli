@@ -35,7 +35,7 @@ import type { Choice, FilterListRow } from '../prompts';
 import { runQueriesMenu } from '../queries.flow';
 import type { InteractiveSession } from '../session';
 
-import { createScript, onlyChoices, type ScriptedAnswer } from './script';
+import { createScript, onlyChoices, RETURN_TO_QUERIES, type ScriptedAnswer } from './script';
 
 /**
  * Tests primero del Libro IVA en el asistente: Consultas > "Libro IVA (nuevo)" pide el mes (el anterior marcado) y la
@@ -298,7 +298,7 @@ describe('asistente, Consultas > Libro IVA: el mes entero', () => {
 
     rmSync(bookFolder(), { force: true, recursive: true });
 
-    const result = await runAssistant([...OPEN_BOOK(), [MENU, BACK]]);
+    const result = await runAssistant([...OPEN_BOOK(), RETURN_TO_QUERIES, [MENU, BACK]]);
 
     expect(result.error).toBeUndefined();
     expect(writtenEntries()).toEqual([bookFolderName()]);
@@ -321,6 +321,7 @@ describe('asistente, Consultas > Libro IVA: la carpeta escrita o arrastrada', ()
       [MENU, 'Libro IVA'],
       [MONTH, NOVEMBER],
       [FOLDER, `'${outFolder()}'`],
+      RETURN_TO_QUERIES,
       [MENU, BACK],
     ]);
 
@@ -337,6 +338,7 @@ describe('asistente, Consultas > Libro IVA: la carpeta escrita o arrastrada', ()
       [MENU, 'Libro IVA'],
       [MONTH, NOVEMBER],
       [FOLDER, '~/libros'],
+      RETURN_TO_QUERIES,
       [MENU, BACK],
     ]);
 
@@ -362,7 +364,7 @@ describe('asistente, Consultas > Libro IVA: si falta algo', () => {
     expect(seen(command)).toContain('arcli consultar fa 102 --pv 3');
     expect(seen(command)).toContain('arcli consultar fb 201 --pv 3 --arca');
 
-    const result = await runAssistant([...OPEN_BOOK(), [MENU, BACK]]);
+    const result = await runAssistant([...OPEN_BOOK(), RETURN_TO_QUERIES, [MENU, BACK]]);
 
     expect(result.error).toBeUndefined();
     expect(seen(result)).toContain('arcli consultar fa 102 --pv 3');
@@ -381,10 +383,7 @@ describe('asistente, Consultas > Libro IVA: monotributo', () => {
     expect(seen(command)).toContain('RG 4597');
 
     // Con la condición en la config, se niega apenas se elige: no pregunta el mes ni la carpeta.
-    const result = await runAssistant([
-      [MENU, 'Libro IVA'],
-      [MENU, BACK],
-    ]);
+    const result = await runAssistant([[MENU, 'Libro IVA'], RETURN_TO_QUERIES, [MENU, BACK]]);
 
     expect(result.error).toBeUndefined();
     expect(seen(result)).toContain('RG 4597');
@@ -403,10 +402,7 @@ describe('asistente, Consultas > Libro IVA: sujeto exento', () => {
 
     expect(seen(command)).toContain(refusal);
 
-    const result = await runAssistant([
-      [MENU, 'Libro IVA'],
-      [MENU, BACK],
-    ]);
+    const result = await runAssistant([[MENU, 'Libro IVA'], RETURN_TO_QUERIES, [MENU, BACK]]);
 
     expect(result.error).toBeUndefined();
     expect(seen(result)).toContain(refusal);
@@ -428,7 +424,7 @@ describe('asistente, Consultas > Libro IVA: el libro ya escrito', () => {
     await seedCompleteNovember();
     const before = writeOldBook();
 
-    const result = await runAssistant([...OPEN_BOOK(), [REPLACE, 'No'], [MENU, BACK]]);
+    const result = await runAssistant([...OPEN_BOOK(), [REPLACE, 'No'], RETURN_TO_QUERIES, [MENU, BACK]]);
 
     expect(result.error).toBeUndefined();
     expect(seen(result)).toContain('REEMPLAZAR LIBRO');
@@ -448,7 +444,7 @@ describe('asistente, Consultas > Libro IVA: el libro ya escrito', () => {
     await seedCompleteNovember();
     writeOldBook();
 
-    const result = await runAssistant([...OPEN_BOOK(), [REPLACE, 'Sí, reemplazar'], [MENU, BACK]]);
+    const result = await runAssistant([...OPEN_BOOK(), [REPLACE, 'Sí, reemplazar'], RETURN_TO_QUERIES, [MENU, BACK]]);
 
     expect(result.error).toBeUndefined();
     expect(writtenFile(CBTE_FILE).length).toBe(EXPECTED_CBTE.length);

@@ -21,7 +21,7 @@ import type { FilterListRow } from '../prompts';
 import { runQueriesMenu } from '../queries.flow';
 import type { InteractiveSession } from '../session';
 
-import { createScript, onlyChoices, rejecting, type ScriptedAnswer } from './script';
+import { createScript, onlyChoices, rejecting, RETURN_TO_QUERIES, type ScriptedAnswer } from './script';
 
 /*
  * "Constatar un comprobante recibido" en Consultas (SDK-10, PR 2): lo mismo que `arcli constatar`, preguntado. Con el
@@ -232,6 +232,7 @@ function dataScript(answers: DataAnswers): Steps {
     [/monto/i, answers.amount ?? '12100'],
     [/CAE/, answers.cae ?? CAE],
     ...answers.receiver,
+    RETURN_TO_QUERIES,
     [/consultar/, BACK],
   ];
 }
@@ -307,6 +308,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
         [/consultar/, CHECK_ENTRY],
         [QR_QUESTION, 'Pegar la URL del QR'],
         [/URL/, qr],
+        RETURN_TO_QUERIES,
         [/consultar/, BACK],
       ]);
 
@@ -338,6 +340,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
             [withoutReceiver, withoutFlags(moduleRejection({ qr: withoutReceiver }))],
           ),
         ],
+        RETURN_TO_QUERIES,
         [/consultar/, BACK],
       ]);
 
@@ -560,6 +563,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
         [/monto/i, '12100'],
         [/CAE/, CAE],
         ...CUIT_RECEIVER,
+        RETURN_TO_QUERIES,
         [/consultar/, BACK],
       ]);
 
@@ -613,6 +617,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
         [/CAE/, CAE],
         [/receptor/i, 'CUIT'],
         [/CUIT del receptor/, RECEIVER],
+        RETURN_TO_QUERIES,
         [/consultar/, BACK],
       ]);
 
@@ -647,6 +652,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
         [/CAE/, CAE],
         [/receptor/i, 'DNI'],
         [/DNI del receptor/, '11111111'],
+        RETURN_TO_QUERIES,
         [/consultar/, BACK],
       ]);
 
@@ -671,6 +677,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
         ...kindSteps('fc'),
         ...AGAIN_TO_CAE,
         [/receptor/i, 'Sin receptor'],
+        RETURN_TO_QUERIES,
         [/consultar/, BACK],
       ]);
 
@@ -697,6 +704,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
         ...kindSteps('fa'),
         ...AGAIN_TO_CAE,
         ...CUIT_RECEIVER,
+        RETURN_TO_QUERIES,
         [/consultar/, BACK],
       ]);
 
@@ -725,6 +733,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
         [/código/i, '8'],
         ...AGAIN_TO_CAE,
         [/receptor/i, 'Sin receptor'],
+        RETURN_TO_QUERIES,
         [/consultar/, BACK],
       ]);
 
@@ -754,6 +763,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
         [/código/i, '6'],
         ...AGAIN_TO_CAE,
         [/receptor/i, 'Sin receptor'],
+        RETURN_TO_QUERIES,
         [/consultar/, BACK],
       ]);
 
@@ -781,6 +791,7 @@ describe('Consultas: constatar un comprobante recibido', () => {
         [/monto/i, '12100'],
         [/CAE/, CAE],
         [/receptor/i, 'Sin receptor'],
+        RETURN_TO_QUERIES,
         [/consultar/, BACK],
       ]);
 

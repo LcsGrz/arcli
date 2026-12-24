@@ -242,11 +242,11 @@ const STEPS: ReadonlyArray<WizardStep<VoucherCheckAnswers>> = [
  * misma ficha que `arcli constatar`. Un no constatado es esa ficha, no un error. Volver desde la primera pregunta
  * vuelve a Consultas sin consultar.
  */
-export async function runVoucherCheckQuery(session: InteractiveSession): Promise<void> {
+export async function runVoucherCheckQuery(session: InteractiveSession): Promise<boolean> {
   const answers = await runWizard(STEPS, {});
 
   if (!answers) {
-    return;
+    return false;
   }
 
   const request = resolveVoucherCheckRequest(voucherCheckInputFromAnswers(answers), new Date());
@@ -259,4 +259,6 @@ export async function runVoucherCheckQuery(session: InteractiveSession): Promise
   );
 
   writeTerminalOutput(formatVoucherCheckAsText(report));
+
+  return true;
 }
