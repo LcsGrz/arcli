@@ -5,8 +5,10 @@ import https from 'node:https';
 import net, { type AddressInfo, type Socket } from 'node:net';
 import forge from 'node-forge';
 
+import { escapeMarkup } from '../lib/text/escape-markup';
+
 import { type ArcaLedger, createArcaLedger } from './arca-ledger';
-import { escapeXml, FEX_OK, fieldsToXml, readTag, SENT_VOUCHERS, VOUCHER_QUERIES } from './arca-soap';
+import { FEX_OK, fieldsToXml, readTag, SENT_VOUCHERS, VOUCHER_QUERIES } from './arca-soap';
 
 /**
  * Un ARCA local por HTTPS, con las direcciones reales del SDK: lo que va a un servidor de ARCA se conecta a 127.0.0.1 y
@@ -119,7 +121,7 @@ function createCertificate(): { readonly cert: string; readonly key: string } {
 function loginAnswer(): string {
   const ticket = `<loginTicketResponse version="1.0"><header><source>wsaa</source><destination>arcli-test</destination><uniqueId>1</uniqueId><generationTime>2026-01-01T00:00:00.000-03:00</generationTime><expirationTime>${new Date(Date.now() + DAY_MS).toISOString()}</expirationTime></header><credentials><token>token</token><sign>firma</sign></credentials></loginTicketResponse>`;
 
-  return `<loginCmsReturn>${escapeXml(ticket)}</loginCmsReturn>`;
+  return `<loginCmsReturn>${escapeMarkup(ticket)}</loginCmsReturn>`;
 }
 
 const FEX_TABLES: ReadonlyMap<string, string> = new Map(
@@ -192,7 +194,7 @@ function envelope(operation: string, answer: string): string {
 
 /** Un rechazo de WSAA (`cms.cert.expired`, `coe.notAuthorized`): ARCA contesto, y dice que esta mal. */
 export const soapFault = (code: string, text: string): string =>
-  `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><soapenv:Fault><faultcode xmlns:ns1="http://xml.apache.org/axis/">ns1:${code}</faultcode><faultstring>${escapeXml(text)}</faultstring></soapenv:Fault></soapenv:Body></soapenv:Envelope>`;
+  `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><soapenv:Fault><faultcode xmlns:ns1="http://xml.apache.org/axis/">ns1:${code}</faultcode><faultstring>${escapeMarkup(text)}</faultstring></soapenv:Fault></soapenv:Body></soapenv:Envelope>`;
 
 /** La respuesta entera de una operacion, para `ArcaStatus.cuerpo`: `answer` es lo que va adentro. */
 export const soapAnswer = (operation: string, answer: string): string => envelope(operation, answer);
