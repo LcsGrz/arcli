@@ -17,6 +17,7 @@ También en el [sitio de documentación](https://arcli.com.ar/), con buscador.
 - [Asistente](formas-de-uso/asistente.md): `arcli` sin nada más, paso a paso ([guía completa del modo interactivo](modo-interactivo.md)).
 - [Comandos](formas-de-uso/comandos.md): todo en una línea, para facturar seguido o automatizar.
 - [Con IA](formas-de-uso/con-ia.md): se lo pedís a tu asistente de IA ([guía completa](automatizar-con-ia.md)).
+- [Conectar ARCLI con Claude](conectar-con-ia.md): para preguntarle cuánto facturaste, sin usar la terminal.
 
 ## Comprobantes
 

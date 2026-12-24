@@ -16,6 +16,7 @@ import { registerExportShortcutCommand } from './commands/export-shortcut.comman
 import { registerFceObligationCommand } from './commands/fce-obligation.command';
 import { registerInteractiveCommand } from './commands/interactive.command';
 import { registerLocalDataCommand } from './commands/local-data.command';
+import { registerMcpCommand } from './commands/mcp.command';
 import { registerMonotributoCommand } from './commands/monotributo.command';
 import { registerPadronCommand } from './commands/padron.command';
 import { registerParametersCommands } from './commands/parameters.command';
@@ -68,6 +69,7 @@ export function createProgram(): Command {
   registerExportShortcutCommand(program);
   registerFceObligationCommand(program);
   registerInteractiveCommand(program);
+  registerMcpCommand(program);
   registerMonotributoCommand(program);
   registerPadronCommand(program);
   registerPdfCommand(program);

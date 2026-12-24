@@ -39,10 +39,12 @@ const argv = isCompletion ? process.argv : normalizeHelpArgv(process.argv, isInt
 const useJson = process.argv.includes('--json');
 // El modo interactivo muestra la actualizacion como primera opcion del menu, no al cerrar.
 const isInteractiveMode = argv[2] === 'interactivo';
+// Lo abre un programa de IA: nadie leería el aviso.
+const isMcp = argv[2] === 'mcp';
 // El comando no espera a npm: si al terminar no contesto, se cancela y el proximo reintenta.
 const updateCheck = new AbortController();
 const updateCheckPromise =
-  useJson || isInteractiveMode || isCompletion
+  useJson || isInteractiveMode || isCompletion || isMcp
     ? Promise.resolve(null)
     : checkCliUpdate({ signal: updateCheck.signal }).catch(() => null);
 

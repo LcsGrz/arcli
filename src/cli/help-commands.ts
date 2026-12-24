@@ -1,3 +1,4 @@
+import { MCP_GUIDE_URL } from '../lib/links';
 import { uiSymbol } from '../ui';
 
 import { compactList, section } from './help-format';
@@ -279,6 +280,38 @@ export function createSummaryHelp(): string {
         'Si falta algo o no se puede comprobar, el total es parcial, no hay tope y dice qué comando trae lo que falta.',
         'Las notas de crédito restan. En otra moneda, se suma en pesos con la cotización de cada comprobante.',
         'En testing nunca se puede comprobar.',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createMcpHelp(): string {
+  return [
+    '',
+    section(
+      'Para qué sirve',
+      compactList([
+        'Preguntarle a Claude, o a otro programa de IA, cuánto facturaste, cómo venís con el monotributo o qué dice ARCA de un CUIT.',
+        'Armar la vista previa de un comprobante conversando. Desde ahí no se emite, no se importa ni se cambia nada.',
+      ]),
+    ),
+    '',
+    section(
+      'Cómo se conecta',
+      compactList([
+        'Este comando no se usa a mano: lo abre el programa de IA. En Claude Code se conecta una vez, con:',
+        'claude mcp add --scope user arcli -- arcli mcp',
+        `Los demás programas: ${MCP_GUIDE_URL}`,
+      ]),
+    ),
+    '',
+    section(
+      'Qué datos salen',
+      compactList([
+        'Lo que ARCLI contesta queda en la conversación: llega al servicio de IA que uses.',
+        'Nunca salen el certificado, la clave, los tickets de ARCA, dónde están guardados ni tus cuentas bancarias.',
+        'En las listas no va de quién es cada comprobante, salvo que lo pidas.',
       ]),
     ),
     '',

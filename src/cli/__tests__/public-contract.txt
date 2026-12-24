@@ -84,6 +84,7 @@ comando arcli fcec
 comando arcli fe
 comando arcli interactivo
 comando arcli libro-iva
+comando arcli mcp
 comando arcli monotributo
 comando arcli nca
 comando arcli ncb

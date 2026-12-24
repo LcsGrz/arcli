@@ -195,6 +195,7 @@ export const APP_COMMANDS: Readonly<Record<string, string>> = {
   'completado instalar': APP_MODULES,
   ejemplos: APP_MODULES,
   interactivo: 'docs/modo-interactivo.md: `arcli` sin argumentos abre un asistente',
+  mcp: 'docs/architecture.md: `arcli mcp` no suma operaciones: corre los comandos que ya existen',
   storybook: APP_MODULES,
 };
 
