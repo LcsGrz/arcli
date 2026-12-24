@@ -61,6 +61,7 @@ export function formatImportInstructions(): string {
     '',
     '1.  Entrá a la web de ARCA con tu clave fiscal.',
     '2.  En Mis Comprobantes, entrá a Emitidos y elegí el período.',
+    '    Hasta 365 días por archivo. Para más, bajá otro: no se duplican.',
     '3.  Bajá el CSV. Si baja un ZIP, descomprimilo.',
     '4.  Elegí acá ese CSV, sin abrirlo ni guardarlo desde Excel.',
   ]);

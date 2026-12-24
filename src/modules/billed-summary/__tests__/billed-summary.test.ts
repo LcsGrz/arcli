@@ -140,9 +140,9 @@ describe('sin comprobar que están todos no hay tope', () => {
       { arca: arcaWith([{ numero: 500, puntoVenta: 8, tipo: 15 }], [3, 8]) },
       ['numeracion'],
       {
-        comando: 'arcli ultimos rc --pv 8 --cantidad 50',
+        comando: 'arcli comprobantes importar emitidos.csv',
         desde: 1,
-        detalle: expect.stringContaining('importar'),
+        detalle: expect.stringContaining('del 1 al 500'),
         hasta: 500,
         puntoVenta: 8,
         tipoArca: 15,
@@ -315,6 +315,19 @@ describe('lo hecho en la web de ARCA, importado', () => {
 
     expectNoLimit(summary, ['numeracion']);
     expect(summary.faltantes[0]?.comando).toBe('arcli comprobantes importar emitidos.csv');
+  });
+
+  it('si faltan varios, dice de cuál a cuál', async () => {
+    const [gap] = (
+      await summaryOf([...web, { ...voucherC(9, '2026-03-01'), fuente: 'importado', puntoVenta: 2 }], {
+        arca: arcaWith([]),
+      })
+    ).faltantes;
+
+    expect(gap).toMatchObject({
+      comando: 'arcli comprobantes importar emitidos.csv',
+      detalle: expect.stringContaining('del 6 al 8'),
+    });
   });
 
   /** El punto de venta 2 da ese error en todos los tipos; los demás no tienen nada. */
@@ -554,20 +567,77 @@ describe('el comando que trae lo que falta', () => {
     expect((await summaryOf([...records, voucherC(9, '2025-12-01')])).completo).toBe(true);
   });
 
-  it.each([
-    [
-      'muchos después del anterior guardado',
-      [voucherC(200, '2025-05-01'), voucherC(300, '2026-02-01')],
-      299,
-      'Son muchos',
-    ],
-    ['sin ninguno anterior', [voucherC(500, '2026-02-01')], 499, 'Si faltan más de antes'],
-  ])('el principio, %s: también aconseja importar', async (_name, records, hasta, advice) => {
-    const [gap] = (await summaryOf(records)).faltantes;
+  it('el principio, sin ninguno anterior guardado: el pegado al período y, si faltan más, aconseja importar', async () => {
+    const [gap] = (await summaryOf([voucherC(500, '2026-02-01')])).faltantes;
 
-    expect(gap).toMatchObject({ comando: `arcli consultar fc ${hasta} --pv 3`, hasta });
-    expect(gap?.detalle).toContain(advice);
-    expect(gap?.detalle).toContain('Mis Comprobantes');
+    expect(gap).toMatchObject({ comando: 'arcli consultar fc 499 --pv 3', desde: 499, hasta: 499 });
+    expect(gap?.detalle).toMatch(/Si faltan más de antes.*Mis Comprobantes/);
+  });
+
+  describe('si faltan varios y ningún comando los trae todos', () => {
+    const IMPORT = 'arcli comprobantes importar emitidos.csv';
+    const invoice = (numero: number) => ({ numero, puntoVenta: 3, tipo: 11 });
+    const ends = [voucherC(117, '2025-05-01'), voucherC(118, '2026-02-01'), voucherC(160, '2026-03-01')];
+
+    it('un hueco en el medio: importar, con los números que tiene que traer el archivo', async () => {
+      const summary = await summaryOf(ends, { arca: arcaWith([invoice(170)]), commandEnvironment: 'produccion' });
+
+      expect(jsonOf(summary).faltantes[0]).toMatchObject({
+        comando: `${IMPORT} --produccion`,
+        desde: 119,
+        detalle: expect.stringContaining('del 119 al 159'),
+        hasta: 159,
+      });
+      expect(summary.faltantes.map(describeSummaryGap)[0]).toBe(
+        `facturas C 119 a 159 del pv 3: \`${IMPORT} --produccion\`. Bajá de Mis Comprobantes un archivo que incluya del 119 al 159`,
+      );
+    });
+
+    it.each<[string, readonly StoredVoucherRecord[], number, readonly [number, number]]>([
+      ['dos lejos del último', [voucherC(1, '2026-02-01'), voucherC(4, '2026-03-01')], 200, [2, 3]],
+      ['los del final', [voucherC(1, '2026-02-01')], 52, [2, 52]],
+      ['todos', [], 51, [1, 51]],
+      ['el principio', [voucherC(200, '2025-05-01'), voucherC(300, '2026-02-01')], 300, [201, 299]],
+    ])('%s: importar', async (_name, records, last, [desde, hasta]) => {
+      const { faltantes } = await summaryOf(records, { arca: arcaWith([invoice(last)]) });
+
+      expect(faltantes[0]).toMatchObject({
+        comando: IMPORT,
+        desde,
+        detalle: expect.stringContaining(`del ${desde} al ${hasta}`),
+        hasta,
+      });
+    });
+
+    it.each<[string, readonly StoredVoucherRecord[], number, string]>([
+      ['uno solo', [voucherC(1, '2026-02-01'), voucherC(3, '2026-03-01')], 200, 'arcli consultar fc 2 --pv 3'],
+      ['`ultimos` llega', ends, 160, 'arcli ultimos fc --pv 3 --cantidad 43'],
+      ['`ultimos` llega justo', [voucherC(1, '2026-02-01')], 51, 'arcli ultimos fc --pv 3 --cantidad 50'],
+    ])('%s: el comando de siempre', async (_name, records, last, comando) => {
+      const [gap] = (await summaryOf(records, { arca: arcaWith([invoice(last)]) })).faltantes;
+
+      expect(gap).toMatchObject({ comando });
+      expect(gap).not.toHaveProperty('detalle');
+    });
+
+    it('en la E no: el archivo no trae las que están en moneda extranjera', async () => {
+      const { faltantes } = await summaryOf([voucherE(1, '2026-02-01'), voucherE(43, '2026-03-01')], {
+        arca: arcaWith([{ numero: 100, puntoVenta: 4, tipo: 19 }]),
+      });
+
+      expect(faltantes[0]).toMatchObject({ comando: 'arcli consultar fe 2 --pv 4', desde: 2, hasta: 42 });
+    });
+
+    it('en testing no: no hay archivo', async () => {
+      const { faltantes } = await summaryOf([voucherC(1, '2026-02-01'), voucherC(100, '2026-03-01')], {
+        environment: 'testing',
+        lastNumbers: [{ ...invoice(200), consultadoEl: NOW.toISOString() }],
+      });
+      const texts = faltantes.map(describeSummaryGap).join('\n');
+
+      expect(texts).toContain('arcli consultar fc 2 --pv 3');
+      expect(texts).not.toMatch(/importar|Mis Comprobantes/);
+    });
   });
 
   it.each([

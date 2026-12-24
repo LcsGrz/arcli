@@ -39,7 +39,7 @@ Detalle: [referencia](cli-reference.md#comprobantes-de-un-período) y [JSON y CS
 
 Para tener en esta computadora también lo que no hiciste con ARCLI:
 
-1. En la web de ARCA, entrá a **Mis Comprobantes**, después a **Emitidos**, elegí el período y bajá el **CSV**. Si baja un ZIP, descomprimilo.
+1. En la web de ARCA, entrá a **Mis Comprobantes**, después a **Emitidos**, elegí el período y bajá el **CSV**. Si baja un ZIP, descomprimilo. ARCA deja pedir hasta 365 días por archivo: para más, bajá otro. Repetir días no duplica nada.
 2. Importalo como viene, sin abrirlo ni guardarlo desde Excel:
 
 ```bash
@@ -111,6 +111,8 @@ Suma lo que facturaste en los 12 meses que ARCA mira en la próxima recategoriza
 3. Confirmaste que está guardado todo lo que no emitiste con ARCLI en esta computadora: en la web de ARCA, con otro programa, en otra computadora o con un controlador fiscal. ARCLI no lo ve, así que te lo pregunta cada vez (Esc es no contestar: en el comando queda sin confirmar y en el asistente vuelve atrás). Los que la [importación](#importar-lo-que-facturaste-en-la-web-de-arca) dejó afuera, por ejemplo en moneda extranjera, no cuentan como guardados, y los tiques de un controlador fiscal no se pueden importar: si te falta alguno, no confirmes. En un script lo afirmás con `--todo-importado`.
 
 Si algo no se cumple, el total sale como parcial, sin tope ni porcentaje ni resto, con la lista de lo que falta y el comando que lo trae. En testing nunca se puede comprobar.
+
+**Si faltan varios seguidos.** Cuando ningún comando los trae juntos, te manda a importarlos: bajá de Mis Comprobantes un archivo que incluya del primero al último que falta. Pasa, por ejemplo, entre un archivo que ya importaste y lo que emitiste con ARCLI.
 
 **Si falta algo de antes del período en lo importado.** Hace falta el número anterior al primero, para saber que no hay otro en el medio. Bajá de Mis Comprobantes un archivo que empiece antes, con ese número incluido: importar el mismo otra vez no alcanza.
 
