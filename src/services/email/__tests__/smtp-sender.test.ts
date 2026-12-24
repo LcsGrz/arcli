@@ -42,7 +42,7 @@ vi.mock('nodemailer', async (importOriginal) => {
 const PASSWORD = 'contraseña ficticia';
 /** Como viaja con AUTH PLAIN. */
 const ENCODED = Buffer.from(`\0ana@ficticia.test\0${PASSWORD}`).toString('base64');
-const MESSAGE = { subject: 'Asunto con ñ', text: 'Hola, José.\n', to: 'cliente@ficticia.test' };
+const MESSAGE = { subject: 'Asunto con ñ', text: 'Hola, José.\n', to: ['cliente@ficticia.test'] };
 
 let certificate: { cert: string; key: string };
 let server: TestSmtpServer | undefined;
@@ -276,4 +276,65 @@ it('se corta con la señal, y el error es el de la señal', async () => {
   controller.abort(new Error('Ctrl+C'));
 
   await expect(sending).rejects.toThrow('Ctrl+C');
+});
+
+it('cortado con el email ya entregado, dice que puede haber salido', async () => {
+  const account = await start({ replies: { FIN: null } });
+  const controller = new AbortController();
+  const sending = smtpSender.send(account, MESSAGE, controller.signal);
+
+  await vi.waitFor(() => expect(server?.lines).toContain('.'));
+  controller.abort(new Error('Ctrl+C'));
+
+  await expect(sending).rejects.toMatchObject({ code: 'EMAIL_UNCERTAIN' });
+});
+
+it('con varios destinatarios, uno solo con el HTML, el PDF adjunto y la copia', async () => {
+  const content = Buffer.from('%PDF-1.4 de prueba');
+
+  await smtpSender.send(await start(), {
+    ...MESSAGE,
+    attachment: { content, name: 'factura-c-0003-42.pdf' },
+    cc: 'ana@ficticia.test',
+    html: '<p>Hola, José.</p>',
+    to: ['uno@ficticia.test', 'dos@ficticia.test'],
+  });
+
+  expect(server?.lines.filter((line) => line.startsWith('RCPT'))).toEqual([
+    'RCPT TO:<uno@ficticia.test>',
+    'RCPT TO:<dos@ficticia.test>',
+    'RCPT TO:<ana@ficticia.test>',
+  ]);
+  expect(server?.lines.filter((line) => line.startsWith('MAIL FROM'))).toHaveLength(1);
+  expect(received()).toMatch(/^To: uno@ficticia\.test, dos@ficticia\.test$/m);
+  expect(received()).toMatch(/^Cc: ana@ficticia\.test$/m);
+  expect(received()).toContain('Content-Type: text/html');
+  expect(received()).toContain('Content-Type: application/pdf; name=factura-c-0003-42.pdf');
+  expect(received()).toContain('Content-Disposition: attachment; filename=factura-c-0003-42.pdf');
+  expect(received()).toContain(content.toString('base64'));
+});
+
+it('avisa a quién no se le pudo mandar, si a otro sí', async () => {
+  const account = await start({ replies: { 'RCPT TO:<mal@ficticia.test>': '550 no existe' } });
+
+  await expect(
+    smtpSender.send(account, { ...MESSAGE, to: ['bien@ficticia.test', 'mal@ficticia.test'] }),
+  ).resolves.toEqual({ rejected: ['mal@ficticia.test'] });
+});
+
+it('el asunto, el nombre del archivo y las direcciones no agregan encabezados ni destinatarios', async () => {
+  const extra = '\r\nBcc: intruso@ficticia.test\r\n\r\nX';
+
+  await smtpSender
+    .send(await start(), {
+      ...MESSAGE,
+      attachment: { content: Buffer.from('x'), name: `a.pdf"${extra}` },
+      cc: `ana@ficticia.test${extra}`,
+      subject: `Hola${extra}`,
+      to: [`cliente@ficticia.test${extra}`],
+    })
+    .catch(() => undefined);
+
+  expect(received()).not.toMatch(/^Bcc:/im);
+  expect(server?.lines.filter((line) => /^RCPT TO:<intruso/.test(line))).toEqual([]);
 });

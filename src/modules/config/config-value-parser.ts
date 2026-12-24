@@ -18,8 +18,10 @@ import {
 import { parseStrictInteger } from '../../lib/numbers/strict-integer';
 import { looksLikePastedPem, PASTED_PEM } from '../../lib/security/pasted-pem';
 import { readPemFile } from '../../lib/security/pem';
+import { toSingleLine } from '../../lib/text/single-line';
 import { saleConditionSchema } from '../catalog/sale-condition';
 import { IVA_RATE_HINT } from '../catalog/voucher-values';
+import { parseEmailTemplate } from '../email/email-request';
 import { MAX_RECENT_VOUCHERS } from '../vouchers/voucher-history';
 
 import {
@@ -368,6 +370,10 @@ export function parseConfigValue(
       return parsePositiveAmount(value, displayKey);
     case 'email.claveArchivo':
       return parsePasswordFile(value, files);
+    case 'email.asunto':
+      return toSingleLine(parseEmailTemplate(value, 'El asunto del email'));
+    case 'email.cuerpo':
+      return parseEmailTemplate(value, 'El cuerpo del email');
     case 'email.puerto':
       return parsePort(value, displayKey);
     case 'email.remitente':
@@ -377,6 +383,7 @@ export function parseConfigValue(
     case 'verificarFce':
     case 'consultarPadron':
     case 'copias':
+    case 'email.copia':
     case 'asistente.comandoEquivalente':
     case 'asistente.ofrecerGuardarCliente':
     case 'output.emitirPorDefecto':

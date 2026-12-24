@@ -174,15 +174,18 @@ arcli config establecer asistente.ofrecerGuardarCliente no
 
 ### Email
 
-La casilla desde la que manda ARCLI. `arcli email configurar` las carga todas; la guía está en [Email](email.md).
+La casilla desde la que manda ARCLI. `arcli email configurar` carga las de la cuenta; la guía está en [Email](email.md).
 
-| Clave                | Tipo   | Valor por defecto | Descripción                                                                               |
-| -------------------- | ------ | ----------------- | ----------------------------------------------------------------------------------------- |
-| `email.servidor`     | string | sin valor         | El servidor de tu proveedor, como `smtp.gmail.com`, sin `https://` ni el puerto           |
-| `email.puerto`       | number | `587`             | `587` (pasa a cifrado antes de mandar la contraseña) o `465` (cifrado desde el principio) |
-| `email.usuario`      | string | sin valor         | Con qué usuario se entra: casi siempre, tu email                                          |
-| `email.claveArchivo` | string | sin valor         | Ruta de un archivo que tiene solo la contraseña. La contraseña no va en la config         |
-| `email.remitente`    | string | `email.usuario`   | Desde qué dirección sale. Hace falta si el usuario no es un email                         |
+| Clave                | Tipo    | Valor por defecto | Descripción                                                                                                   |
+| -------------------- | ------- | ----------------- | ------------------------------------------------------------------------------------------------------------- |
+| `email.servidor`     | string  | sin valor         | El servidor de tu proveedor, como `smtp.gmail.com`, sin `https://` ni el puerto                               |
+| `email.puerto`       | number  | `587`             | `587` (pasa a cifrado antes de mandar la contraseña) o `465` (cifrado desde el principio)                     |
+| `email.usuario`      | string  | sin valor         | Con qué usuario se entra: casi siempre, tu email                                                              |
+| `email.claveArchivo` | string  | sin valor         | Ruta de un archivo que tiene solo la contraseña. La contraseña no va en la config                             |
+| `email.remitente`    | string  | `email.usuario`   | Desde qué dirección sale. Hace falta si el usuario no es un email                                             |
+| `email.asunto`       | string  | el de ARCLI       | El asunto de los comprobantes que mandás, con [variables](email.md#el-asunto-y-el-cuerpo). `--asunto` le gana |
+| `email.cuerpo`       | string  | el de ARCLI       | El cuerpo, con las mismas variables                                                                           |
+| `email.copia`        | boolean | `false`           | `si` le manda también una copia al remitente                                                                  |
 
 ```bash
 arcli config establecer email.servidor smtp.miempresa.com

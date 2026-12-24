@@ -14,8 +14,8 @@ export function savedEmailAccount(): EmailAccount {
   return withConfigService((service) => loadEmailAccount(service.getConfig(), nodeLocalFiles));
 }
 
-export function sendTestEmail(account: EmailAccount, to: string, signal?: AbortSignal): Promise<void> {
-  return smtpSender.send(account, buildTestEmail(to), signal);
+export async function sendTestEmail(account: EmailAccount, to: string, signal?: AbortSignal): Promise<void> {
+  await smtpSender.send(account, buildTestEmail(to), signal);
 }
 
 export interface SavedEmailAccount {

@@ -4,6 +4,7 @@ import { EXPORT_VOUCHER_KIND } from '../../../modules/catalog/export-kinds';
 import type { ArcliConfig } from '../../../modules/config/config.schemas';
 import type { ExportExecutionResult, ExportVoucherInput } from '../../../modules/export/export.types';
 import { exportExportacionPdf } from '../../../services/pdf/pdf-exporter';
+import { emailDeliveryPorts } from '../../voucher-email';
 import type { PdfStepDependencies } from '../billing.command.pdf';
 import { attachExportPdf } from '../export.command.pdf';
 
@@ -36,6 +37,7 @@ const INPUT = {} as ExportVoucherInput;
 function createDeps(answers: boolean[] = []): PdfStepDependencies {
   return {
     confirm: async () => answers.shift() ?? false,
+    email: emailDeliveryPorts,
     renderer: () => ({ render: vi.fn() }),
     resolveFolder: () => '/tmp',
   };

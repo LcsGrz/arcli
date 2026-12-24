@@ -234,7 +234,10 @@ const VALUES: Readonly<Record<ConfigPublicKey, readonly string[]>> = {
   cotizacion: ['1', '1.350,5', '1350.5', '1,123456', '1,1234567', '0'],
   cuenta: ['0110599520000012345678', '0110599520 0000 12345678', '0110599520000012345677', '123'],
   cuit: ['20-12345678-6', '20123456786', '20123456780', '123'],
+  'email.asunto': [' {tipo} por {total} ', '{tipo}\ncon salto', '{monto}'],
   'email.claveArchivo': ['@email.clave', '@no-existe.clave', 'abcd efgh ijkl mnop'],
+  'email.copia': BOOLEANS,
+  'email.cuerpo': ['Hola, {receptor}.\n\nGracias.', '{monto}'],
   'email.puerto': ['587', ' 465 ', '0', '65535', '65536', '25,5'],
   'email.remitente': ['ana@ficticia.test', ' Ana@Ficticia.test ', 'ana', 'ana@ficticia.test, otra@ficticia.test'],
   'email.servidor': [

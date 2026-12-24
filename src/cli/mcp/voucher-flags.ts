@@ -3,10 +3,20 @@ import type { BillingJsonInput } from '../../modules/billing/billing.json-input'
 import type { UnnumberedVoucherRequest } from '../../modules/billing/voucher-request';
 import { documentTypeFromCode } from '../../modules/catalog/arca-codes';
 
-/** Lo que `arcli mcp` recibe de un comprobante: `--cargar` sin las claves que emiten, guardan o llevan la cuenta bancaria. */
+/** Lo que `arcli mcp` recibe de un comprobante: `--cargar` sin las claves que emiten, guardan, mandan un email o llevan la cuenta bancaria. */
 export type VoucherInput = Omit<
   BillingJsonInput,
-  'aliasCbu' | 'anulacion' | 'cbu' | 'cuenta' | 'emitir' | 'guardarCliente' | 'pdf' | 'previsualizar' | 'transferencia'
+  | 'aliasCbu'
+  | 'anulacion'
+  | 'asunto'
+  | 'cbu'
+  | 'cuenta'
+  | 'email'
+  | 'emitir'
+  | 'guardarCliente'
+  | 'pdf'
+  | 'previsualizar'
+  | 'transferencia'
 >;
 
 type FlagValue = boolean | null | number | string | undefined;

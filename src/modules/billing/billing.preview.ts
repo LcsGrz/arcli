@@ -45,6 +45,8 @@ export interface PreviewBillingOptions {
   /** Avisos de quien llama (certificado, flags salteados): van antes que los de cada comprobante. */
   readonly extraWarnings?: readonly string[];
   readonly gateways: BillingPreviewGateways;
+  /** Los avisos de quien llama que dependen de cada entrada, como los del email. */
+  readonly inputWarnings?: (input: BillingCommandInput) => readonly string[];
   /** El aviso de que se pasa el tope del monotributo (`findLimitWarning`): uno por lote, en el primero. */
   readonly limitWarning?: LimitWarning;
   readonly plan: BatchPlan & { readonly inputs: readonly BillingCommandInput[] };
@@ -87,7 +89,13 @@ function previewItemResolver(options: PreviewBillingOptions, service: BillingSer
       runtime,
       service,
     });
-    const warnings = [...extraWarnings, ...entry.warnings, ...checked.warnings, ...registryWarnings];
+    const warnings = [
+      ...extraWarnings,
+      ...(options.inputWarnings?.(input) ?? []),
+      ...entry.warnings,
+      ...checked.warnings,
+      ...registryWarnings,
+    ];
 
     // Armarla es validarla: una sola vez, con el mismo dia y con el indice del lote si falla.
     return { index, input: checked.input, preview: service.preview({ input: checked.input, runtime, warnings }) };

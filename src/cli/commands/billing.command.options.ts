@@ -8,6 +8,7 @@ import { registerGlobalOptions } from '../global-options';
 import { amountOption, cuitOption, documentNumberOption, integerOption } from '../option-parsers';
 import type { VoucherScope } from '../voucher-scope';
 
+import { collectEmails, EMAIL_FLAG_DESCRIPTION, EMAIL_SUBJECT_FLAG_DESCRIPTION } from './email-flags';
 import { LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION } from './leave-pending-flag';
 import { REVIEW_FLAG, REVIEW_FLAG_DESCRIPTION } from './review-flag';
 
@@ -152,6 +153,8 @@ export function registerBillingOptions(command: Command): void {
     .option('--exportar-pdf', 'generar el PDF del comprobante emitido, aunque la config diga otra cosa (alias: --pdf)')
     .option('--pdf', 'alias de --exportar-pdf')
     .option('--sin-pdf', 'no generar el PDF, aunque la config diga otra cosa')
+    .option('--email <emails>', EMAIL_FLAG_DESCRIPTION, collectEmails)
+    .option('--asunto <texto>', EMAIL_SUBJECT_FLAG_DESCRIPTION)
     .option('--descripcion <texto>', 'detalle del comprobante en el PDF; por defecto "Según detalle"')
     .option(
       '--condicion-venta <tipo>',

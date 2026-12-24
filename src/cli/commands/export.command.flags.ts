@@ -53,6 +53,7 @@ export function readExportFlags(command: Command, voucherKind: ExportVoucherKind
   return {
     ...readPdf(options),
     actividad: pickNumber(options.actividad),
+    asunto: pickString(options.asunto),
     cliente: pickString(options.cliente),
     // Una moneda vacia no pisa la del archivo ni la del asociado.
     codigoMoneda: [options.moneda, options.mda].map(nonBlank).find((code) => code !== undefined),
@@ -70,6 +71,7 @@ export function readExportFlags(command: Command, voucherKind: ExportVoucherKind
     cuitPais: pickNumber(options.cuitPais),
     descripcion: pickString(options.descripcion),
     descripcionIncoterm: pickString(options.incotermsDesc),
+    email: pickList<string>(options.email),
     domicilioCliente: pickString(options.domicilioCliente),
     emitir: pickSwitch(options.emitir),
     fechaComprobante: pickString(options.fecha),

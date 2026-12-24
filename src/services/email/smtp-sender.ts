@@ -63,9 +63,11 @@ function classifyFailure(
   }
 }
 
+const mailbox = (address: string) => ({ address, name: '' });
+
 /** Manda por SMTP con nodemailer, que se carga con el primer email. Sin cifrado o con un certificado malo, no manda. */
 export const smtpSender: EmailSender = {
-  send: async (account, { subject, text, to }, signal) => {
+  send: async (account, { attachment, cc, html, subject, text, to }, signal) => {
     const { createTransport } = await import('nodemailer');
     const transport = createTransport({
       auth: { pass: account.password, user: account.user },
@@ -93,15 +95,25 @@ export const smtpSender: EmailSender = {
 
     try {
       // Como objeto: una dirección con coma no se parte en dos.
-      await transport.sendMail({
-        from: { address: account.sender, name: '' },
+      const { rejected } = await transport.sendMail({
+        attachments: attachment && [
+          { content: Buffer.from(attachment.content), contentType: 'application/pdf', filename: attachment.name },
+        ],
+        cc: cc === undefined ? undefined : mailbox(cc),
+        from: mailbox(account.sender),
+        html,
         signal,
         subject,
         text,
-        to: { address: to, name: '' },
+        to: to.map(mailbox),
       });
+
+      return { rejected };
     } catch (error) {
-      signal?.throwIfAborted();
+      // Cortado después de entregarlo puede haber salido: eso gana sobre el corte.
+      if (!handedOver) {
+        signal?.throwIfAborted();
+      }
 
       throw emailFailure(classifyFailure(error as SmtpError, handedOver), account);
     } finally {

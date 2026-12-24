@@ -25,7 +25,7 @@ const passwordPath = () => join(testFolder(), 'email.clave');
 const send = vi.mocked(smtpSender.send);
 
 beforeEach(() => {
-  send.mockReset().mockResolvedValue();
+  send.mockReset().mockResolvedValue({ rejected: [] });
 });
 
 describe('guardar la cuenta', () => {
@@ -269,8 +269,8 @@ describe('email probar', () => {
 
     expect(stdout.replace(/\s+/g, ' ')).toContain('el email de prueba salió para otra@ficticia.test');
     expect(send.mock.calls.map(([account, message]) => [account, message.to])).toEqual([
-      [ACCOUNT, 'facturas@ficticia.test'],
-      [ACCOUNT, 'otra@ficticia.test'],
+      [ACCOUNT, ['facturas@ficticia.test']],
+      [ACCOUNT, ['otra@ficticia.test']],
     ]);
   });
 

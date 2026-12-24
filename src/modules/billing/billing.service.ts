@@ -9,6 +9,7 @@ import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import { getVoucherKindByShortcut } from '../catalog/voucher-kind-map';
 import { formatNextVouchers, formatVoucherSubject } from '../catalog/voucher-names';
 import { MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
+import { unsentEmail } from '../email/email-request';
 import type { SentVoucher } from '../emission/emission.errors';
 import { createDryRunResponse } from '../emission/emission-result';
 import { shouldEmit } from '../emission/emit-decision';
@@ -204,6 +205,7 @@ export class BillingService {
 
     return {
       dryRun: true,
+      ...unsentEmail(options.input),
       environment: options.runtime.environment,
       payload,
       receiver: describeReceiver(options.input),
@@ -245,6 +247,7 @@ export class BillingService {
       pointOfSale: payload.PtoVta,
       shortcut: voucherKind.shortcut,
       voucherNumber,
+      ...(options.input.email ? { withEmail: true } : {}),
     };
     const request: VoucherRequest = { ...payload, CbteDesde: voucherNumber, CbteHasta: voucherNumber };
     const response = await sendVoucher({
@@ -293,6 +296,7 @@ export class BillingService {
   ): BillingExecutionResult {
     return {
       dryRun: false,
+      ...unsentEmail(input),
       environment: runtime.environment,
       payload: issued.payload,
       receiver: describeReceiver(input),

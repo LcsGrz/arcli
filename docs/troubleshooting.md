@@ -828,6 +828,8 @@ arcli config establecer emisor.inicioActividades 1/03/2020
 
 Primero mirá cómo está con `arcli email`, y probá con `arcli email probar`. La guía: [Email](email.md).
 
+Si falló al emitir, el comprobante **ya está emitido**: no lo emitas de nuevo. Arreglá la configuración para el próximo y mandá ese PDF desde tu correo.
+
 ### `EMAIL_AUTH_ERROR`: no aceptó el usuario o la contraseña
 
 - **Síntoma:** `smtp.gmail.com contestó, pero no aceptó el usuario … o su contraseña.`

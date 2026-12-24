@@ -54,7 +54,9 @@ export async function askSaleCondition(current: string | undefined): Promise<Bac
   return answer === undefined ? null : answer;
 }
 
-const PDF_NOT_GENERATED = 'El comprobante ya quedó emitido; no se generó el PDF.';
+/** Sin el PDF tampoco sale el email que pedía el archivo. */
+const pdfNotGenerated = ({ email }: BillingCommandInput): string =>
+  `El comprobante ya quedó emitido; no se generó el PDF${email ? ' ni se mandó el email' : ''}.`;
 
 /** La de antes de emitir (la habitual del cliente guardado) arranca escrita, y borrarla deja "Según detalle". */
 export function askPdfDescription(current?: string): Promise<string> {
@@ -152,7 +154,7 @@ export async function offerPdf(
     }
 
     if (answers === BACK) {
-      writeTerminalOutput(noticePanel(PDF_NOT_GENERATED, 'muted'));
+      writeTerminalOutput(noticePanel(pdfNotGenerated(input), 'muted'));
 
       return written;
     }
@@ -184,7 +186,7 @@ export async function offerPdf(
       recordMissingPdf(result);
     }
 
-    writeTerminalOutput(noticePanel(PDF_NOT_GENERATED, 'muted'));
+    writeTerminalOutput(noticePanel(pdfNotGenerated(input), 'muted'));
   }
 
   return written;

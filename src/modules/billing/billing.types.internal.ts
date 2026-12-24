@@ -2,6 +2,7 @@ import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import type { EmittedClientSave, SaveClientSkipReason } from '../clients/client-to-save';
 import type { SavedClientLink } from '../clients/saved-client';
 import type { ArcliEnvironment } from '../config/config.schemas';
+import type { EmailOutcome } from '../email/email.types';
 import type { AuthorizationAnswer } from '../emission/authorization-answer';
 import type { EmissionResponse } from '../emission/emission-result';
 import type { PdfOutcome } from '../pdf/pdf.types';
@@ -51,6 +52,8 @@ export interface BillingExecutionResult {
   /** Solo para mostrar: el nombre de la cuenta guardada elegida (`--cuenta`, o en el asistente), al lado del CBU. */
   readonly bankAccount?: string;
   readonly dryRun: boolean;
+  /** Solo si se pidió mandarlo por email. */
+  readonly email?: EmailOutcome;
   readonly environment: 'produccion' | 'testing';
   /**
    * Si se guardó en esta computadora (LIBRO-1). Solo lo emitido con CAE, y solo si quien emite pasó la base: sin CAE

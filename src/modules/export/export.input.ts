@@ -11,6 +11,7 @@ import {
 import { formatVoucherWithArticle } from '../catalog/voucher-names';
 import { exportHabitualOf } from '../clients/client-habitual';
 import type { StoredClient } from '../clients/client-store';
+import { resolveVoucherEmail } from '../email/email-request';
 import { resolveEmitDecision } from '../emission/emit-decision';
 import { mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
 
@@ -191,6 +192,12 @@ export function resolveExportInput({
     throw flags.errors.pdf;
   }
 
+  const voucherEmail = resolveVoucherEmail({
+    asunto: written(layers, 'asunto'),
+    email: written(layers, 'email'),
+    pdf: written(layers, 'pdf'),
+  });
+
   const associatedVoucher = resolveExportAssociatedVoucher(layers, voucherKind, now, emitterCuit);
   const receiver = resolveExportReceiver(
     layers,
@@ -220,6 +227,7 @@ export function resolveExportInput({
 
   return {
     input: {
+      ...voucherEmail,
       activity: written(layers, 'actividad'),
       // Deprecados hasta la 3.0.0, con `monto`, la clave vieja del archivo: el total sale de los ítems.
       amount: written(layers, 'montoTotal') ?? written(layers, 'monto'),
@@ -248,7 +256,6 @@ export function resolveExportInput({
       observations: written(layers, 'observaciones'),
       paymentDate: day(written(layers, 'fechaPago')),
       paymentTerms: habitual('formaPago'),
-      pdf: written(layers, 'pdf'),
       permits: written(layers, 'permisos')?.slice(),
       permitsExisting: written(layers, 'permisoExistente'),
       pointOfSale: written(layers, 'puntoVenta'),

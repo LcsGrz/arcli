@@ -7,6 +7,7 @@ import { exportPdfCorrection } from '../../modules/vouchers/voucher-record-corre
 import { type CorrectableRecords, correctRecordAfterPdf } from '../record-correction';
 
 import {
+  attachEmails,
   completeIssuerAfterAsking,
   confirmPdfs,
   createPdfExporter,
@@ -25,7 +26,7 @@ export interface ExportPdfOptions {
 }
 
 /**
- * Genera el PDF del comprobante emitido. El comprobante ya esta emitido, asi que un error del PDF se devuelve en
+ * Genera el PDF del comprobante emitido y lo manda por email si se pidió. El comprobante ya esta emitido, asi que un error del PDF se devuelve en
  * `pdf.error` y no cambia el codigo de salida.
  */
 export async function attachExportPdf(
@@ -63,7 +64,7 @@ export async function attachExportPdf(
     );
   }
 
-  return {
+  const withPdf = {
     ...result,
     pdf:
       pdf &&
@@ -74,4 +75,17 @@ export async function attachExportPdf(
         shortcut: result.voucherKind.shortcut,
       }),
   };
+  const [delivered = withPdf] = await attachEmails(
+    [
+      {
+        result: withPdf,
+        subject: options.input.emailSubject,
+        voucher: () => ({ family: 'export', result: withPdf }),
+      },
+    ],
+    config,
+    deps,
+  );
+
+  return delivered;
 }

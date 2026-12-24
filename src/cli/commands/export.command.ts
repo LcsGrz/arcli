@@ -4,6 +4,7 @@ import { toBatchItemError } from '../../modules/billing/billing.batch';
 import { buildVoucherReview, isEnvironmentError, type VoucherReview } from '../../modules/billing/voucher-review';
 import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/catalog/export-kinds';
 import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
+import { deliveryPanels } from '../../modules/email/email-outcome.presenter';
 import { emitExport, previewExport } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { unsentAfterExportPreview } from '../../modules/export/export.pending';
@@ -11,7 +12,6 @@ import { formatExportResultAsText } from '../../modules/export/export.presenter'
 import { serializeExportResult } from '../../modules/export/export.serialize';
 import type { ExportExecutionResult, ExportReadSoFar } from '../../modules/export/export.types';
 import { localSaveOfExport } from '../../modules/local-data/local-save.presenter';
-import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
 import { resolvePdfAfterConfirmation } from '../../modules/pdf/pdf-decision';
 import { missingIssuerWarning } from '../../modules/pdf/pdf-issuer-warning';
 import { systemClock } from '../../services/time/system-clock';
@@ -38,6 +38,7 @@ import {
 import { limitWarningFor } from '../monotributo-report';
 import { emitUnlessRepeated } from '../repeated-sale';
 import { startSpinner } from '../spinner';
+import { voucherEmailWarner } from '../voucher-email';
 
 import { interruptiblePdfSteps } from './billing.command.pdf';
 import { REJECTED_EXIT_CODE } from './billing.command.shared';
@@ -139,7 +140,11 @@ async function reviewExportCommand(
   try {
     const { preview } = await previewExport({
       clock: systemClock,
-      extraWarnings: [...loaded.plan.warnings, ...(options.extraWarnings ?? [])],
+      extraWarnings: [
+        ...loaded.plan.warnings,
+        ...(options.extraWarnings ?? []),
+        ...voucherEmailWarner(runtime.config)(loaded.plan.input, true),
+      ],
       gateway: options.createGateway(runtime),
       input: loaded.plan.input,
       limitWarning: limitWarningFor(runtime),
@@ -229,6 +234,7 @@ export async function executeExportCommand(
         ...plan.warnings,
         ...(options.extraWarnings ?? []),
         ...(issuerWarning ? [issuerWarning] : []),
+        ...voucherEmailWarner(runtime.config)(plan.input, plan.input.emit || asks),
       ],
       gateway,
       input: plan.input,
@@ -390,7 +396,7 @@ export async function executeExportCommand(
               writeExportResult(withPdf, outputOptions);
               await writeLocalSaveNoticesAfterJson([save]);
             } else if (withPdf.pdf) {
-              writeTerminalOutput(formatPdfOutcomeAsText(withPdf.pdf));
+              writeTerminalOutput(deliveryPanels(withPdf).join('\n'));
             }
 
             await writeSavedClientNotices([emitted], savedClients, runtime.outputJson);

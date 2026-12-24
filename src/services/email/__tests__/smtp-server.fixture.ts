@@ -87,7 +87,8 @@ export async function startSmtpServer(options: TestSmtpOptions): Promise<TestSmt
         case 'QUIT':
           return send(command, '221 chau');
         default:
-          return send(command, '250 ok');
+          // Con el comando entero (`RCPT TO:<ana@ficticia.test>`), solo a esa dirección.
+          return send(line in replies ? line : command, '250 ok');
       }
     };
 

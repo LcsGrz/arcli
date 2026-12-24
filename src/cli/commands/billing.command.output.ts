@@ -2,7 +2,7 @@ import { formatBillingResultAsText } from '../../modules/billing/billing.present
 import { serializeBillingOutput } from '../../modules/billing/billing.serialize';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import type { BatchPosition } from '../../modules/billing/voucher-text';
-import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
+import { deliveryPanels } from '../../modules/email/email-outcome.presenter';
 import {
   attentionNoticesPanel,
   testingBanner,
@@ -113,7 +113,7 @@ export function writePartialResultsFailure(results: readonly BillingExecutionRes
 }
 
 /**
- * En texto el comprobante ya se mostro: solo se agrega lo que paso con el PDF y, debajo, los avisos nuevos en una sola
+ * En texto el comprobante ya se mostro: solo se agrega lo que paso con el PDF y el email y, debajo, los avisos nuevos en una sola
  * caja. Es el de un comprobante solo o un array de uno: el de un lote de mas de uno va debajo de su recuadro, en el
  * resultado del lote.
  */
@@ -121,11 +121,11 @@ export function writePdfOutcomes(
   before: readonly BillingExecutionResult[],
   after: readonly BillingExecutionResult[],
 ): void {
-  const pdfs = after.flatMap((result) => (result.pdf ? [formatPdfOutcomeAsText(result.pdf)] : []));
+  const delivered = after.flatMap(deliveryPanels);
   const warnings = after.flatMap((result, index) =>
     (result.warnings ?? []).slice(before[index]?.warnings?.length ?? 0),
   );
-  const blocks = [...pdfs, ...(warnings.length > 0 ? [attentionNoticesPanel('Avisos', warnings)] : [])];
+  const blocks = [...delivered, ...(warnings.length > 0 ? [attentionNoticesPanel('Avisos', warnings)] : [])];
 
   if (blocks.length > 0) {
     writeTerminalOutput(blocks.join('\n'));
