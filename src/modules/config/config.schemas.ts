@@ -127,7 +127,6 @@ export const arcliConfigSchema = z.object({
   email: z
     .object({
       claveArchivo: z.string().trim().min(1).optional(),
-      copia: z.boolean().optional(),
       puerto: z.number().int().min(1).max(MAX_PORT).optional(),
       remitente: z
         .string()

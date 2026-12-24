@@ -33,7 +33,6 @@ export function serializeEmailStatus(status: EmailStatus) {
           ruta: maskPath(passwordFile.path),
         }
       : null,
-    copia: status.copy,
     estado: status.state,
     faltan: status.missing,
     puerto: status.port,
@@ -56,7 +55,6 @@ export function formatEmailStatusAsText(status: EmailStatus, { saved = false } =
     [CONFIG_LABELS['email.usuario'], status.user ?? notSet],
     [CONFIG_LABELS['email.remitente'], status.sender ?? notSet],
     [CONFIG_LABELS['email.claveArchivo'], passwordFile ? `${pathLink(passwordFile.path)}${permissions}` : notSet],
-    [CONFIG_LABELS['email.copia'], status.copy ? 'sí' : 'no'],
   ] as const;
   const notices = statusNotices(status);
 

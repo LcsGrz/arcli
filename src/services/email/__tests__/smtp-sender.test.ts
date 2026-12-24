@@ -174,7 +174,7 @@ it('un servidor que no cifra no recibe la contraseña', async () => {
 it('un servidor que atiende y no contesta', async () => {
   overrides.timeouts = { greetingTimeout: 50 };
 
-  const error = await failure(await start({ replies: { SALUDO: null } }));
+  const error = await failure(await start({ replies: { CONEXION: null } }));
 
   expect(error.code).toBe('EMAIL_CONNECTION_ERROR');
   expect(error.message).toMatch(/ no contestó a tiempo\.$/);
@@ -188,17 +188,74 @@ it('nadie en ese puerto', async () => {
   expect((await failure(account)).message).toBe(`No se pudo conectar con 127.0.0.1 (puerto ${account.port}).`);
 });
 
+const NOT_SENT = ' cortó la conexión antes de recibir el email: no salió.';
+const TEMPORARY = '127.0.0.1 no puede mandar el email en este momento: no salió.';
+
 it.each([
   ['cierra', { FIN: 'corta' }, {}],
+  ['resetea', { FIN: 'resetea' }, {}],
   ['deja de contestar', { FIN: null }, { socketTimeout: 100 }],
-])('si se corta (%s) con el email ya entregado, avisa que puede haber salido', async (_name, replies, timeouts) => {
+])('con el email ya entregado, si %s, dice que puede haber salido', async (_name, replies, timeouts) => {
   overrides.timeouts = timeouts;
 
   const error = await failure(await start({ replies }));
 
+  expect(error.code).toBe('EMAIL_UNCERTAIN');
+  expect(error.message).toBe('127.0.0.1 recibió el email, pero no confirmó si lo mandó.');
+  expect(error.suggestion).toContain('Puede que haya salido igual');
+});
+
+it('un rechazo del email ya entregado sí dice que no salió', async () => {
+  const error = await failure(await start({ replies: { FIN: '554 no' } }));
+
+  expect(error.code).toBe('EMAIL_SEND_ERROR');
+  expect(error.message).toBe('127.0.0.1 aceptó la contraseña, pero no el email.');
+});
+
+it.each(
+  ['CONEXION', 'AUTH', 'MAIL', 'DATA'].flatMap((moment) => [
+    [moment, 'corta'],
+    [moment, 'resetea'],
+  ]),
+)('antes de entregarlo (%s, %s), dice que se cortó y que no salió', async (moment, how) => {
+  const error = await failure(await start({ replies: { [moment]: how } }));
+
   expect(error.code).toBe('EMAIL_CONNECTION_ERROR');
-  expect(error.message).toMatch(/ cortó la conexión antes de terminar\.$/);
-  expect(error.suggestion).toContain('Puede que el email haya salido igual');
+  expect(error.message).toContain(NOT_SENT);
+  expect(error.suggestion).not.toContain('Puede que');
+});
+
+it('un silencio a mitad no es un corte', async () => {
+  overrides.timeouts = { socketTimeout: 100 };
+
+  const error = await failure(await start({ replies: { MAIL: null } }));
+
+  expect(error.code).toBe('EMAIL_CONNECTION_ERROR');
+  expect(error.message).toMatch(/ no contestó a tiempo\.$/);
+});
+
+it('un servidor que no ofrece entrar no recibe el email', async () => {
+  const error = await failure(await start({ auth: false }));
+
+  expect(error.code).toBe('EMAIL_CONNECTION_ERROR');
+  expect(error.message).toContain('no deja entrar con usuario y contraseña, así que no se mandó nada.');
+  expect(received()).not.toContain('MAIL FROM');
+});
+
+it.each([
+  ['AUTH', '454 4.7.0 Temporary authentication failure'],
+  ['AUTH', '421 4.7.0 Try again later'],
+  ['CONEXION', '421 ocupado'],
+  ['RCPT', '450 más tarde'],
+  ['FIN', '451 más tarde'],
+  ['FIN', '421 me voy'],
+])('un rechazo pasajero (%s: %s) pide esperar y no habla de la contraseña', async (moment, reply) => {
+  const error = await failure(await start({ replies: { [moment]: reply } }));
+
+  expect(error.code).toBe('EMAIL_SEND_ERROR');
+  expect(error.message).toBe(TEMPORARY);
+  expect(error.suggestion).toContain('Esperá unos minutos');
+  expect(error.message + error.suggestion).not.toContain('contraseña');
 });
 
 it('un destinatario que el servidor no acepta', async () => {

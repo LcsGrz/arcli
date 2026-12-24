@@ -23,11 +23,14 @@ export type EmailFailure =
   | 'contrasena'
   | 'cortado'
   | 'desconocido'
+  | 'dudoso'
   | 'rechazado'
   | 'sin-cifrado'
   | 'sin-conexion'
+  | 'sin-ingreso'
   | 'sin-respuesta'
-  | 'servidor-inexistente';
+  | 'servidor-inexistente'
+  | 'temporal';
 
 const RETRY_PASSWORD = 'Volvé a escribirla con `arcli email configurar`.';
 
@@ -76,8 +79,21 @@ export function emailFailure(failure: EmailFailure, { port, server, user }: Emai
       return connection(`${place} no contestó a tiempo.`);
     case 'cortado':
       return connection(
-        `${place} cortó la conexión antes de terminar.`,
-        'Puede que el email haya salido igual: fijate si llegó antes de probar de nuevo.',
+        `${place} cortó la conexión antes de recibir el email: no salió.`,
+        `Probá de nuevo en unos minutos. ${CHECK_SERVER}`,
+      );
+    case 'dudoso':
+      return new EmailError('EMAIL_UNCERTAIN', `${server} recibió el email, pero no confirmó si lo mandó.`, {
+        suggestion: 'Puede que haya salido igual: fijate si llegó antes de mandarlo de nuevo.',
+      });
+    case 'temporal':
+      return new EmailError('EMAIL_SEND_ERROR', `${server} no puede mandar el email en este momento: no salió.`, {
+        suggestion: 'Es algo pasajero del servidor, no hace falta cambiar nada. Esperá unos minutos y probá de nuevo.',
+      });
+    case 'sin-ingreso':
+      return connection(
+        `${place} no deja entrar con usuario y contraseña, así que no se mandó nada.`,
+        'Casi siempre es el servidor o el puerto: pedile a tu proveedor los datos para mandar emails (SMTP) desde otros programas.',
       );
     case 'rechazado':
       return new EmailError('EMAIL_SEND_ERROR', `${server} aceptó la contraseña, pero no el email.`, {

@@ -173,7 +173,8 @@ arcli comprobantes --periodo 10/2026 --produccion --exportar octubre.csv --json 
 
 Solo ve lo guardado en esta computadora. Preguntá si también facturó en la web de ARCA o con otro programa: si es así,
 primero va la importación. Si `completo` es `false`, corré cada `comando` de `faltantes` (sumale el entorno y `--json`) y
-repetí. `completo: true` habla solo de los puntos de venta guardados, no de uno que se usó siempre por fuera: no des el total
+repetí. Si uno es `arcli comprobantes importar emitidos.csv`, el archivo lo baja la persona: tiene que ir de `desde` a `hasta`
+(ver abajo). `completo: true` habla solo de los puntos de venta guardados, no de uno que se usó siempre por fuera: no des el total
 por definitivo sin esa pregunta.
 
 ### Un CSV de Mis Comprobantes (emitidos o recibidos)
@@ -234,9 +235,10 @@ Nunca emite ni pisa un PDF anterior. Usa lo guardado al emitir; si `avisos` dice
 No se escribió nada. Si la persona también facturó en la web de ARCA, primero importá el CSV. Después corré cada `comando`
 que traigan las listas de `detalles` (sumale el entorno y `--json`) y repetí `arcli libro-iva`:
 
-- `huecos`: faltan números en el medio del mes.
+- `huecos`: faltan números en el medio del mes. Si `comando` es `arcli comprobantes importar emitidos.csv`, pedile a la
+  persona un archivo de Mis Comprobantes que vaya de `desde` a `hasta`.
 - `bordes`: puede faltar alguno antes del primero, después del último, o todo un tipo y punto de venta. Si está
-  `ultimosDespuesDel`, corré `arcli ultimos` después de esa fecha.
+  `ultimosDespuesDel`, corré `arcli ultimos` después de esa fecha. Si `error` manda a importar, hacé eso.
 - `sinDetalle`: están guardados sin todos los datos. Si ARCA no los da, son importados de la web cuyos importes
   no cierran, y ARCLI no los puede incluir (los que cierran entran solos).
 - `noRepresentables`: a uno le falta un dato o no entra en el formato; `motivo` dice cuál.
@@ -316,7 +318,7 @@ además ese número es de otro, sin ninguno de los dos. `pendientes reintentar` 
 | `LOCAL_DATA_ERROR` | los que leen lo guardado | `detalles.motivo`: `danada`, `base-tomada`, `solo-lectura`, `disco-lleno`, `no-existe`… |
 | `PDF_ISSUER_INCOMPLETE`, `PDF_GENERATION_ERROR` | `pdf generar` | Faltan datos del emisor en la config, o no se pudo hacer. Al emitir van en `pdf.error` y el comprobante está emitido. |
 | `CERTIFICATE_REQUEST_PENDING`, `CERTIFICATE_INVALID`, `CERTIFICATE_CUIT_MISMATCH`, `CERTIFICATE_KEY_MISMATCH`, `CERTIFICATE_ENVIRONMENT_UNKNOWN` | `certificado` | Ver ese comando. |
-| `EMAIL_NOT_CONFIGURED`, `EMAIL_AUTH_ERROR`, `EMAIL_CONNECTION_ERROR`, `EMAIL_SEND_ERROR` | `email probar` | Falta configurarlo (`detalles.faltan`), no aceptó la contraseña, no se pudo conectar, o no aceptó el email: `sugerencia` dice qué hacer. |
+| `EMAIL_NOT_CONFIGURED`, `EMAIL_AUTH_ERROR`, `EMAIL_CONNECTION_ERROR`, `EMAIL_SEND_ERROR`, `EMAIL_UNCERTAIN` | `email probar` | Falta configurarlo (`detalles.faltan`), no aceptó la contraseña, no se pudo conectar, o no aceptó el email: `sugerencia` dice qué hacer. Con `EMAIL_UNCERTAIN` puede haber salido: no lo repitas sin preguntar si llegó. |
 | `DESKTOP_SHORTCUT_ERROR` | `acceso-directo` | Windows no pudo crear el ícono. |
 
 - Los errores de uso (opción desconocida, valor faltante, comando inexistente) son `INPUT_VALIDATION_ERROR`, como
@@ -885,7 +887,7 @@ Lo guardado en esta computadora y sus copias. No va a ARCA.
 Desde qué casilla manda ARCLI. No manda comprobantes: solo una prueba.
 
 - `arcli email` (o `email estado`), sin conectarse:
-  `{estado: "listo"|"incompleto"|"sin-configurar", faltan: [clave], avisos, servidor, puerto, seguridad: "starttls"|"tls", usuario, remitente, copia, claveArchivo: {ruta, existe, permisos}|null}`.
+  `{estado: "listo"|"incompleto"|"sin-configurar", faltan: [clave], avisos, servidor, puerto, seguridad: "starttls"|"tls", usuario, remitente, claveArchivo: {ruta, existe, permisos}|null}`.
 - `arcli email probar [--email <direccion>]`: manda un email de verdad, al remitente o a esa dirección. Preguntale antes a la
   persona. `{enviado: true, para, remitente, servidor, puerto}`.
 - `arcli email configurar` hace preguntas y pide la contraseña: lo corre la persona en su terminal. **Nunca le pidas la
@@ -955,7 +957,7 @@ arcli config eliminar cuenta [nombre|CBU]
 | `emisor.razonSocial`, `emisor.domicilio`, `emisor.inicioActividades`, `emisor.iibb`, `emisor.condicionIva`, `emisor.logo` | Datos del emisor en el PDF (el logo, PNG o JPG) |
 | `filasPorLista` | Filas de `ultimos` y de las listas (1 a 50, por defecto 15) |
 | `monotributo.tope` | Tope anual propio, en pesos |
-| `email.servidor`, `email.puerto`, `email.usuario`, `email.claveArchivo`, `email.remitente`, `email.copia` | La casilla para mandar emails; `claveArchivo` es la ruta de un archivo con la contraseña |
+| `email.servidor`, `email.puerto`, `email.usuario`, `email.claveArchivo`, `email.remitente` | La casilla para mandar emails; `claveArchivo` es la ruta de un archivo con la contraseña |
 | `copias` | Copia diaria de lo guardado (`true` por defecto) |
 | `ticketPath` | Carpeta del ticket de acceso a ARCA |
 | `asistente.comandoEquivalente`, `asistente.ofrecerGuardarCliente` | Solo del asistente |

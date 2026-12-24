@@ -56,7 +56,6 @@ const FULL_VALUES: Readonly<Record<ConfigPublicKey, readonly [value: string, ali
   cuenta: [CBU, ALIAS],
   cuit: ['20-12345678-6'],
   'email.claveArchivo': ['@email.clave'],
-  'email.copia': ['si'],
   'email.puerto': ['465'],
   'email.remitente': ['facturas@ficticia.test'],
   'email.servidor': ['smtp.ficticia.test'],

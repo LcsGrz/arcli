@@ -446,17 +446,6 @@ email.remitente
     - 	}
     + 	},
     + 	"email": {}
-email.copia
-  establecer
-    línea 12
-    + 	},
-    + 	"email": {
-    + 		"copia": true
-  eliminar
-    línea 12
-    - 	}
-    + 	},
-    + 	"email": {}
 aliasCbu
   establecer
     línea 12

@@ -20,6 +20,7 @@ const ERROR_TITLES: Readonly<Partial<Record<ErrorCode, string>>> = {
   EMAIL_CONNECTION_ERROR: 'Email no enviado',
   EMAIL_NOT_CONFIGURED: 'Email sin configurar',
   EMAIL_SEND_ERROR: 'Email no enviado',
+  EMAIL_UNCERTAIN: 'Email sin confirmar',
   EMISSION_UNCERTAIN: 'Emisión sin confirmar',
   FILE_REPLACE_CONFIRMATION: 'El archivo ya existe',
   INPUT_VALIDATION_ERROR: 'Error de entrada',

@@ -18,7 +18,6 @@ clave cotizacion
 clave cuenta
 clave cuit
 clave email.claveArchivo
-clave email.copia
 clave email.puerto
 clave email.remitente
 clave email.servidor

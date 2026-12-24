@@ -64,7 +64,7 @@ export const CONFIG_SECTIONS: readonly ConfigSection[] = [
   { id: 'pdf', keys: ['pdf', 'pdfCarpeta', 'pdfNavegador', 'condicionVenta'], label: 'PDF' },
   {
     id: 'email',
-    keys: ['email.servidor', 'email.puerto', 'email.usuario', 'email.claveArchivo', 'email.remitente', 'email.copia'],
+    keys: ['email.servidor', 'email.puerto', 'email.usuario', 'email.claveArchivo', 'email.remitente'],
     label: 'Email',
   },
   { id: 'salida', keys: ['filasPorLista', 'emitir', 'json', 'bruto'], label: 'Salida y listados' },
@@ -87,7 +87,6 @@ export const CONFIG_LABELS: Record<ConfigPublicKey, string> = {
   cuenta: 'Cuenta bancaria (CBU y alias)',
   cuit: 'CUIT del emisor',
   'email.claveArchivo': 'Archivo de la contraseña',
-  'email.copia': 'Copia para vos',
   'email.puerto': 'Puerto',
   'email.remitente': 'Remitente',
   'email.servidor': 'Servidor',

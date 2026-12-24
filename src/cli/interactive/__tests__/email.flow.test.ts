@@ -1,5 +1,5 @@
 import { ExitPromptError } from '@inquirer/core';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import { BACK } from '../../../modules/interactive/wizard';
 import { openUrl } from '../../../services/browser/open-url';
 import { smtpSender } from '../../../services/email/smtp-sender';
 import { stripAnsi } from '../../../ui';
+import { withConfigService } from '../../config-service';
 import { runEmailSetup } from '../email.flow';
 
 import { createScript, KEEP, rejecting, type ScriptedAnswer } from './script';
@@ -202,6 +203,28 @@ it('si el servidor rechaza la contraseña, deja escribirla de nuevo', async () =
   expect(send.mock.calls.map(([{ password }]) => password)).toEqual(['una contraseña', 'la buena']);
   expect(savedPassword()).toBe('la buena\n');
   expect(text()).toContain('no aceptó el usuario ana@ficticia.test o su contraseña');
+});
+
+it('un rechazo pasajero no ofrece escribir la contraseña de nuevo', async () => {
+  send.mockImplementationOnce(async (account: EmailAccount) => {
+    throw emailFailure('temporal', account);
+  });
+
+  await run([...OTHER, [/email de prueba/, 'Sí, mandarlo']]);
+
+  expect(text()).toContain('Esperá unos minutos y probá de nuevo.');
+});
+
+it('avisa que el archivo propio que usaba sigue ahí', async () => {
+  const ownFile = join(directory, 'mi-clave.txt');
+
+  writeFileSync(ownFile, 'la mía');
+  withConfigService((service) => service.setValue('email.claveArchivo', ownFile));
+
+  await run([...OTHER, NO_TEST]);
+
+  expect(text()).toContain('mi-clave.txt. ARCLI ya no lo usa');
+  expect(existsSync(ownFile)).toBe(true);
 });
 
 it('si el servidor no contesta, muestra el error y termina con la cuenta guardada', async () => {

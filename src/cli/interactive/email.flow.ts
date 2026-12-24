@@ -1,9 +1,6 @@
 import { AppError } from '../../lib/errors/app-error';
-import { errorText } from '../../lib/files/file-error';
 import { normalizeEmail } from '../../lib/identity/email';
 import { shortenPath } from '../../lib/paths/mask-path';
-import { validateConfigValue } from '../../modules/config/config.service';
-import type { ConfigPublicKey } from '../../modules/config/config-key-table';
 import {
   formatEmailStatusAsText,
   formatGmailStepsAsText,
@@ -34,6 +31,7 @@ import { formatCliError } from '../error-output';
 import { actionChoice } from './action-choice';
 import { waitForArca } from './arca-wait';
 import { askSecretStep, askTextStep, chooseStep, confirm, isPromptCancellation } from './prompts';
+import { validateConfigKey } from './validate-config-key';
 
 interface EmailAnswers {
   readonly provider?: 'gmail' | 'otro';
@@ -55,19 +53,6 @@ function validateSender(value: string): string | true {
 
   return emailProviderOf(value) === 'microsoft' ? MICROSOFT_ACCOUNT_REASON : true;
 }
-
-/** Lo mismo que `config establecer`, con su error. */
-const validateKey =
-  (key: ConfigPublicKey) =>
-  (value: string): string | true => {
-    try {
-      validateConfigValue(key, value, nodeLocalFiles);
-
-      return true;
-    } catch (error) {
-      return errorText(error);
-    }
-  };
 
 const notEmpty = (value: string): string | true => (value.trim() ? true : 'Este dato es obligatorio.');
 
@@ -147,7 +132,7 @@ const STEPS: ReadonlyArray<WizardStep<EmailAnswers>> = [
       const server = await askTextStep('Servidor para mandar (SMTP):', {
         inputHelp: 'como smtp.miempresa.com',
         previousAnswer: previous?.server,
-        validate: validateKey('email.servidor'),
+        validate: (value) => validateConfigKey('email.servidor', value),
       });
 
       if (server === BACK) {
@@ -167,7 +152,7 @@ const STEPS: ReadonlyArray<WizardStep<EmailAnswers>> = [
     run: async (_state, { previous }) => {
       const port = await askTextStep('Puerto:', {
         defaultValue: String(previous?.port ?? DEFAULT_EMAIL_PORT),
-        validate: validateKey('email.puerto'),
+        validate: (value) => validateConfigKey('email.puerto', value),
       });
 
       return port === BACK ? BACK : { port: Number(port) };
@@ -214,15 +199,20 @@ function toAccount(answers: EmailAnswers): EmailAccount {
 }
 
 function save(account: EmailAccount): void {
-  const leftovers = saveEmailAccount(account);
+  const { leftovers, ownFile } = saveEmailAccount(account);
+  const notices = [
+    ...leftovers.map(
+      (path) => `No se pudo borrar la contraseña anterior: quedó en ${shortenPath(path)}. Borrala a mano.`,
+    ),
+    ...(ownFile
+      ? [
+          `El archivo que usabas para la contraseña sigue en ${shortenPath(ownFile)}. ARCLI ya no lo usa: si no te sirve para otra cosa, borralo.`,
+        ]
+      : []),
+  ];
 
-  if (leftovers.length > 0) {
-    writeTerminalOutput(
-      noticePanel(
-        `No se pudo borrar la contraseña anterior: quedó en ${leftovers.map((path) => shortenPath(path)).join(', ')}. Borrala a mano.`,
-        'warning',
-      ),
-    );
+  for (const notice of notices) {
+    writeTerminalOutput(noticePanel(notice, 'warning'));
   }
 }
 

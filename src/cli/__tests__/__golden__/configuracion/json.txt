@@ -27,7 +27,6 @@
   ],
   "email": {
     "claveArchivo": ".../config/email.clave",
-    "copia": true,
     "puerto": 465,
     "remitente": "facturas@ficticia.test",
     "servidor": "smtp.ficticia.test",

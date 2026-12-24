@@ -80,7 +80,6 @@ Claves
     - email.usuario: Usuario (casi siempre es tu email)
     - email.claveArchivo: Archivo de la contraseña (ruta de un archivo con la contraseña; `arcli email configurar` lo crea)
     - email.remitente: Remitente (por defecto, el usuario)
-    - email.copia: Copia para vos (true/false, si/no o 1/0)
   Salida y listados
     - filasPorLista: Filas por lista (1 a 50, por defecto 15)
     - emitir: Emitir sin `--emitir` (true/false, si/no o 1/0)
@@ -175,7 +174,6 @@ Claves
     - email.usuario: Usuario (casi siempre es tu email)
     - email.claveArchivo: Archivo de la contraseña (ruta de un archivo con la contraseña; `arcli email configurar` lo crea)
     - email.remitente: Remitente (por defecto, el usuario)
-    - email.copia: Copia para vos (true/false, si/no o 1/0)
   Salida y listados
     - filasPorLista: Filas por lista (1 a 50, por defecto 15)
     - emitir: Emitir sin `--emitir` (true/false, si/no o 1/0)

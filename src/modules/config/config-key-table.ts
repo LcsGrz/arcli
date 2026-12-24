@@ -67,7 +67,6 @@ const CONFIG_KEY_TABLE = {
   /** La ruta del archivo con la contraseña: la contraseña nunca va en la config. */
   'email.claveArchivo': { stored: 'email.claveArchivo' },
   'email.remitente': { stored: 'email.remitente' },
-  'email.copia': { stored: 'email.copia' },
 } as const satisfies Record<string, ConfigKeyRow>;
 
 export type ConfigPublicKey = keyof typeof CONFIG_KEY_TABLE;
@@ -109,7 +108,6 @@ export const BOOLEAN_CONFIG_KEYS: readonly ConfigPublicKey[] = [
   'bruto',
   'consultarPadron',
   'copias',
-  'email.copia',
   'emitir',
   'json',
   'verificarFce',

@@ -1,4 +1,5 @@
-import { chmodSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import Conf from 'conf';
+import { chmodSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,7 +30,7 @@ beforeEach(() => {
 
 describe('guardar la cuenta', () => {
   it('la contraseña va a su archivo y la config guarda solo la ruta', () => {
-    expect(saveEmailAccount(ACCOUNT)).toEqual([]);
+    expect(saveEmailAccount(ACCOUNT)).toEqual({ leftovers: [], ownFile: undefined });
 
     expect(readFileSync(passwordPath(), 'utf8')).toBe(`${PASSWORD}\n`);
     expect(JSON.parse(storedBytes()).email).toEqual({
@@ -61,6 +62,68 @@ describe('guardar la cuenta', () => {
   });
 });
 
+it('si no se puede guardar la config, vuelve la contraseña que había', () => {
+  saveEmailAccount(ACCOUNT);
+
+  const config = storedBytes();
+
+  vi.spyOn(Conf.prototype, 'store', 'set').mockImplementation(() => {
+    throw new Error('disco lleno');
+  });
+
+  expect(() => saveEmailAccount({ ...ACCOUNT, password: 'la nueva', user: 'otra@ficticia.test' })).toThrow(
+    'disco lleno',
+  );
+  expect(readFileSync(passwordPath(), 'utf8')).toBe(`${PASSWORD}\n`);
+  expect(storedBytes()).toBe(config);
+  expect(readdirSync(testFolder()).filter((name) => name.startsWith('email.clave'))).toEqual(['email.clave']);
+});
+
+it('un archivo propio de antes sigue ahí, y se avisa una sola vez', async () => {
+  const ownFile = join(testFolder(), 'mi-clave.txt');
+
+  writeFileSync(ownFile, 'la mía', { mode: 0o600 });
+  await runCli('config', 'establecer', 'email.claveArchivo', ownFile);
+
+  expect(saveEmailAccount(ACCOUNT).ownFile).toBe(ownFile);
+  expect(readFileSync(ownFile, 'utf8')).toBe('la mía');
+  expect(saveEmailAccount(ACCOUNT).ownFile).toBeUndefined();
+});
+
+describe('la contraseña escrita donde no va', () => {
+  const KEY = ['config', 'establecer', 'email.claveArchivo'];
+  const PATH_NOT_PASSWORD = 'va solo la ruta de un archivo que tiene la contraseña, no la contraseña.';
+
+  it.each([
+    [[...KEY, 'abcd', 'efgh', 'ijkl', 'mnop'], PATH_NOT_PASSWORD],
+    [[...KEY, 'abcd efgh ijkl mnop'], 'Acá va la ruta de un archivo'],
+    [[...KEY, '-Mi.efgh'], PATH_NOT_PASSWORD],
+    [[...KEY, '--efgh'], PATH_NOT_PASSWORD],
+    [[...KEY, '--', '-Mi.efgh'], 'Acá va la ruta de un archivo'],
+    [['config', 'establecer', '-Mi.efgh', 'email.claveArchivo'], PATH_NOT_PASSWORD],
+    [['config', 'establecer', 'email.clave', 'abcd', 'efgh', 'ijkl', 'mnop'], PATH_NOT_PASSWORD],
+    [['config', 'establecer', 'email.contraseña', '-Mi.efgh'], PATH_NOT_PASSWORD],
+    [['email', 'configurar', 'abcd', 'efgh', 'ijkl', 'mnop'], 'la contraseña la pide después, sin mostrarla.'],
+    [['email', 'configurar', '-Mi.efgh'], 'la contraseña la pide después, sin mostrarla.'],
+  ])('%j no la repite, ni en texto ni en JSON', async (args, message) => {
+    // `--json` va adelante: después de `--` sería un valor.
+    for (const flags of [[], ['--json']]) {
+      const [first = '', second = '', ...rest] = args;
+      const { code, stderr, stdout } = await runCli(first, second, ...flags, ...rest);
+      const text = (stdout + stderr).replace(/[┃│\s]+/g, ' ');
+
+      expect(code).toBe(1);
+      expect(text).toContain(message);
+      expect(text).not.toMatch(/efgh|mnop/);
+    }
+  });
+
+  it('en las otras claves, el error sigue mostrando lo escrito', async () => {
+    expect((await runCli('config', 'establecer', 'puntoVenta', '3', 'efgh', '--json')).stderr).toContain('efgh');
+    expect((await runCli('config', 'establecer', 'email.usuario', '-Mi.efgh', '--json')).stderr).toContain('-Mi.efgh');
+  });
+});
+
 it('ningún comando muestra la contraseña', async () => {
   saveEmailAccount(ACCOUNT);
   send.mockRejectedValue(emailFailure('contrasena', ACCOUNT));
@@ -82,7 +145,6 @@ describe('email estado', () => {
     expect(await status()).toEqual({
       avisos: [],
       claveArchivo: null,
-      copia: false,
       estado: 'sin-configurar',
       faltan: ['email.servidor', 'email.usuario', 'email.claveArchivo'],
       puerto: 587,
@@ -104,7 +166,6 @@ describe('email estado', () => {
         permisos: process.platform === 'win32' ? null : '600',
         ruta: '.../config/email.clave',
       },
-      copia: false,
       estado: 'listo',
       faltan: [],
       puerto: 465,
@@ -218,6 +279,14 @@ describe('email probar', () => {
     await runCli('email', 'probar');
 
     expect(send.mock.calls[0]?.[0].password).toBe('abcdefghijklmnop');
+  });
+
+  it('no toma el BOM ni el salto del final como parte de la contraseña', async () => {
+    saveEmailAccount(ACCOUNT);
+    writeFileSync(passwordPath(), `\uFEFF${PASSWORD}\r\n`);
+    await runCli('email', 'probar');
+
+    expect(send.mock.calls[0]?.[0].password).toBe(PASSWORD);
   });
 
   it.each(['ana', 'ana@ficticia.test, otra@ficticia.test', ''])('no acepta --email %j', async (email) => {

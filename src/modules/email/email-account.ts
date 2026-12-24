@@ -29,7 +29,6 @@ interface PasswordFileStatus {
 
 /** Cómo está la configuración del email, sin conectarse a ningún lado y sin la contraseña. */
 export interface EmailStatus {
-  readonly copy: boolean;
   readonly missing: readonly ConfigPublicKey[];
   /** Lo que hay que mirar aunque se pueda mandar: permisos del archivo, el servidor de Microsoft. */
   readonly notices: readonly string[];
@@ -47,9 +46,9 @@ export interface EmailStatus {
 /** Todo menos 465, que ya nace cifrado, pasa a cifrado con STARTTLS: sin cifrar no se manda nada. */
 export const usesDirectTls = (port: number): boolean => port === TLS_EMAIL_PORT;
 
-/** Lo que tiene el archivo. En Gmail, sin los espacios con que Google muestra la contraseña de aplicación. */
+/** Lo que tiene el archivo, sin el salto del final ni el BOM que le pone el Bloc de notas (`trim` saca los dos). En Gmail, sin los espacios con que Google muestra la contraseña de aplicación. */
 function readPassword(files: LocalFiles, path: string, server: string): string {
-  const password = files.readText(path).replace(/[\r\n]+$/, '');
+  const password = files.readText(path).trim();
 
   return (isGmailServer(server) ? parseGmailAppPassword(password) : undefined) ?? password;
 }
@@ -83,7 +82,6 @@ export function buildEmailStatus({ email = {} }: EmailConfig, files: LocalFiles)
   const ready = missing.length === 0 && !problem;
 
   return {
-    copy: email.copia ?? false,
     missing,
     notices: [
       ...(permissionWarning ? [permissionWarning] : []),

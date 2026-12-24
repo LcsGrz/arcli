@@ -838,7 +838,19 @@ Primero mirá cómo está con `arcli email`, y probá con `arcli email probar`. 
 
 - **Síntoma:** `No se encontró el servidor …`, `No se pudo conectar con …`, `… no contestó a tiempo` o `No se pudo cifrar la conexión con …`.
 - **Causa:** el servidor o el puerto están mal escritos, no hay internet, o la red, un antivirus o el proveedor de internet no dejan salir por ese puerto.
-- **Solución:** revisalos con `arcli email`. Si están bien, probá el otro puerto: `arcli config establecer email.puerto 465` (o `587`). Si dice que cortó antes de terminar, fijate si el email llegó antes de repetirlo.
+- **Solución:** revisalos con `arcli email`. Si están bien, probá el otro puerto: `arcli config establecer email.puerto 465` (o `587`).
+
+### El servidor no deja entrar con usuario y contraseña
+
+- **Síntoma:** `… no deja entrar con usuario y contraseña, así que no se mandó nada.`
+- **Causa:** es un servidor que solo recibe emails, o ese puerto no es para mandar desde otros programas.
+- **Solución:** pedile a tu proveedor el servidor y el puerto para mandar (SMTP) desde otros programas.
+
+### `EMAIL_UNCERTAIN`: puede haber salido
+
+- **Síntoma:** `… recibió el email, pero no confirmó si lo mandó.`
+- **Causa:** la conexión se cortó, o el servidor dejó de contestar, justo después de recibir el email entero.
+- **Solución:** fijate si llegó antes de mandarlo de nuevo.
 
 ### El certificado del servidor de email no es válido
 
@@ -846,7 +858,8 @@ Primero mirá cómo está con `arcli email`, y probá con `arcli email probar`. 
 - **Causa:** el nombre del servidor no es el que dice su certificado (pasa con el email de un hosting), el certificado venció, o un antivirus revisa las conexiones.
 - **Solución:** pedile a tu proveedor el nombre exacto del servidor. ARCLI no tiene cómo saltear este control, a propósito: del otro lado podría haber alguien quedándose con tu contraseña.
 
-### `EMAIL_SEND_ERROR`: aceptó la contraseña, pero no el email
+### `EMAIL_SEND_ERROR`: no aceptó el email
 
+- **Si dice que no puede mandarlo en este momento**, es pasajero: esperá unos minutos y probá de nuevo. No hace falta otra contraseña.
 - **Causa:** muchos servidores solo dejan mandar desde la misma dirección del usuario. También puede ser un destinatario que no existe o el tope de envíos del día.
 - **Solución:** revisá el remitente con `arcli email`. Para volver a usar el usuario, `arcli config eliminar email.remitente`.

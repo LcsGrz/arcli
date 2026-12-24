@@ -343,6 +343,7 @@ export function parseConfigValue(
       return parseRecentCount(value);
     case 'emisor.condicionIva':
       return parseChoice(arcliDefaultIvaConditionSchema, value, displayKey);
+    case 'email.usuario':
     case 'emisor.domicilio':
     case 'emisor.iibb':
     case 'emisor.razonSocial':
@@ -367,7 +368,6 @@ export function parseConfigValue(
       return parseEmail(value, displayKey);
     case 'email.servidor':
       return parseMailServer(value, displayKey);
-    case 'email.copia':
     case 'verificarFce':
     case 'consultarPadron':
     case 'copias':
@@ -398,7 +398,6 @@ export function parseConfigValue(
     case 'exportacion.key.produccion':
     case 'exportacion.key.testing':
       return parsePemPath(value, 'clave privada', files);
-    case 'email.usuario':
     default:
       return parseNonEmptyString(value, displayKey);
   }

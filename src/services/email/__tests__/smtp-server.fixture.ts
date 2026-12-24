@@ -9,17 +9,22 @@ export interface TestSmtpServer {
 }
 
 interface TestSmtpOptions {
+  /** `false`: no ofrece entrar con usuario y contraseña. */
+  readonly auth?: boolean;
   readonly certificate: { readonly cert: string; readonly key: string };
   /** Cifrado desde el primer byte, como el 465. */
   readonly directTls?: boolean;
-  /** Lo que contesta a un comando, en lugar de lo de siempre. `null`, no contesta; `corta`, cierra la conexión. */
+  /**
+   * Lo que contesta a un comando, en lugar de lo de siempre. `null`, no contesta; `corta`, cierra la conexión; `resetea`, la
+   * corta con un RST (ECONNRESET). `CONEXION` es apenas se conecta, y `FIN`, con el email entero.
+   */
   readonly replies?: Readonly<Record<string, string | null>>;
   readonly starttls?: boolean;
 }
 
 /** Un servidor de email mínimo en 127.0.0.1: acepta todo, salvo lo que diga `replies`. No manda nada a ningún lado. */
 export async function startSmtpServer(options: TestSmtpOptions): Promise<TestSmtpServer> {
-  const { certificate, directTls = false, replies = {}, starttls = true } = options;
+  const { auth = true, certificate, directTls = false, replies = {}, starttls = true } = options;
   const lines: string[] = [];
   const sockets = new Set<Socket>();
   const secureContext = createSecureContext({ cert: certificate.cert, key: certificate.key });
@@ -28,7 +33,7 @@ export async function startSmtpServer(options: TestSmtpOptions): Promise<TestSmt
     return new TLSSocket(socket, { isServer: true, secureContext });
   }
 
-  function talk(socket: Socket, encrypted: boolean): void {
+  function talk(raw: Socket, socket: Socket, encrypted: boolean): void {
     let pending = '';
     let inData = false;
 
@@ -37,6 +42,8 @@ export async function startSmtpServer(options: TestSmtpOptions): Promise<TestSmt
 
       if (answer === 'corta') {
         socket.destroy();
+      } else if (answer === 'resetea') {
+        raw.resetAndDestroy();
       } else if (answer) {
         socket.write(`${answer}\r\n`);
       }
@@ -60,15 +67,19 @@ export async function startSmtpServer(options: TestSmtpOptions): Promise<TestSmt
         case 'EHLO':
           return send(
             command,
-            ['250-prueba', ...(starttls && !encrypted ? ['250-STARTTLS'] : []), '250 AUTH PLAIN'].join('\r\n'),
+            [
+              '250-prueba',
+              ...(starttls && !encrypted ? ['250-STARTTLS'] : []),
+              auth ? '250 AUTH PLAIN' : '250 HELP',
+            ].join('\r\n'),
           );
         case 'STARTTLS':
           send(command, '220 dale');
           socket.removeAllListeners('data');
 
-          return talk(secure(socket), true);
+          return talk(raw, secure(socket), true);
         case 'AUTH':
-          return send(command, '235 aceptado');
+          return send(command, auth ? '235 aceptado' : '502 no existe');
         case 'DATA':
           inData = true;
 
@@ -97,10 +108,14 @@ export async function startSmtpServer(options: TestSmtpOptions): Promise<TestSmt
 
     const conversation = directTls ? secure(socket) : socket;
 
-    talk(conversation, directTls);
+    talk(socket, conversation, directTls);
 
-    if (replies['SALUDO'] !== null) {
-      conversation.write('220 prueba\r\n');
+    if (replies['CONEXION'] === 'corta') {
+      socket.destroy();
+    } else if (replies['CONEXION'] === 'resetea') {
+      socket.resetAndDestroy();
+    } else if (replies['CONEXION'] !== null) {
+      conversation.write(`${replies['CONEXION'] ?? '220 prueba'}\r\n`);
     }
   });
 

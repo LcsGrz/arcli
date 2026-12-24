@@ -8,13 +8,34 @@ interface SmtpError {
   readonly code?: string;
   /** El del sistema o de OpenSSL que nodemailer tapó con el suyo. */
   readonly originalCode?: string;
-  readonly timeoutType?: string;
+  /** El número con que contestó el servidor. */
+  readonly responseCode?: number;
+  /** De Node: `connect` si no llegó a conectarse. */
+  readonly syscall?: string;
 }
 
 /** Los de Node al verificar un certificado: vencido, de otro nombre o firmado por alguien que no se conoce. */
 const CERTIFICATE_ERROR = /CERT|ISSUER|LEAF_SIGNATURE/;
 
-function classifyFailure({ code = '', originalCode = '', timeoutType }: SmtpError): EmailFailure {
+/** El servidor no conoce AUTH o esa forma de entrar (RFC 5321, 4.2.2, y RFC 4954, 6): no dice nada de la contraseña. */
+const AUTH_NOT_SUPPORTED: ReadonlySet<number | undefined> = new Set([500, 502, 503, 504]);
+
+/** Un 4xx es pasajero, también al entrar (RFC 5321, 4.2.1). */
+const isTemporary = (responseCode = 0): boolean => responseCode >= 400 && responseCode < 500;
+
+function classifyFailure(
+  { code = '', originalCode = '', responseCode, syscall }: SmtpError,
+  handedOver: boolean,
+): EmailFailure {
+  // Con el email entero entregado, solo la respuesta a ese email (`EMESSAGE`) dice que no salió.
+  if (handedOver && code !== 'EMESSAGE') {
+    return 'dudoso';
+  }
+
+  if (isTemporary(responseCode)) {
+    return 'temporal';
+  }
+
   if (CERTIFICATE_ERROR.test(originalCode)) {
     return 'certificado';
   }
@@ -25,14 +46,13 @@ function classifyFailure({ code = '', originalCode = '', timeoutType }: SmtpErro
 
   switch (code) {
     case 'EAUTH':
-    case 'ENOAUTH':
-      return 'contrasena';
+      return AUTH_NOT_SUPPORTED.has(responseCode) ? 'sin-ingreso' : 'contrasena';
     case 'EDNS':
       return 'servidor-inexistente';
     case 'ESOCKET':
-      return 'sin-conexion';
+      return syscall === 'connect' ? 'sin-conexion' : 'cortado';
     case 'ETIMEDOUT':
-      return timeoutType === 'SOCKET_TIMEOUT' ? 'cortado' : 'sin-respuesta';
+      return 'sin-respuesta';
     case 'ECONNECTION':
       return 'cortado';
     case 'EENVELOPE':
@@ -50,6 +70,8 @@ export const smtpSender: EmailSender = {
     const transport = createTransport({
       auth: { pass: account.password, user: account.user },
       connectionTimeout: EMAIL_CONNECT_TIMEOUT_MS,
+      // Sin esto, a un servidor que no pide contraseña le manda igual, sin entrar.
+      forceAuth: true,
       greetingTimeout: EMAIL_CONNECT_TIMEOUT_MS,
       host: account.server,
       port: account.port,
@@ -59,6 +81,14 @@ export const smtpSender: EmailSender = {
       socketTimeout: EMAIL_SOCKET_TIMEOUT_MS,
       // Explícito: gana sobre `NODE_TLS_REJECT_UNAUTHORIZED=0`.
       tls: { rejectUnauthorized: true },
+    });
+
+    let handedOver = false;
+
+    // Se lee hasta el final recién cuando el servidor pidió el email, y ahí se cierra: desde entonces puede salir.
+    transport.use('stream', ({ message }, done) => {
+      message.processFunc((content) => content.once('end', () => (handedOver = true)));
+      done();
     });
 
     try {
@@ -73,7 +103,7 @@ export const smtpSender: EmailSender = {
     } catch (error) {
       signal?.throwIfAborted();
 
-      throw emailFailure(classifyFailure(error as SmtpError), account);
+      throw emailFailure(classifyFailure(error as SmtpError, handedOver), account);
     } finally {
       transport.close();
     }

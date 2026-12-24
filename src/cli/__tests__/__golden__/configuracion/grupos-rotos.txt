@@ -134,10 +134,6 @@ email.claveArchivo
   error: La configuración guardada tiene un dato inválido. `email.claveArchivo`: tiene que ser un texto.
   detalles: [{"mensaje":"`email.claveArchivo` tiene que ser un texto.","ruta":["email","claveArchivo"]}]
   sugerencia: Corregilo con `arcli config establecer email.claveArchivo <valor>` o borralo con `arcli config eliminar email.claveArchivo`.
-email.copia
-  error: La configuración guardada tiene un dato inválido. `email.copia`: tiene que ser true o false.
-  detalles: [{"mensaje":"`email.copia` tiene que ser true o false.","ruta":["email","copia"]}]
-  sugerencia: Corregilo con `arcli config establecer email.copia <valor>` o borralo con `arcli config eliminar email.copia`.
 email.puerto
   error: La configuración guardada tiene un dato inválido. `email.puerto`: tiene que ser un número.
   detalles: [{"mensaje":"`email.puerto` tiene que ser un número.","ruta":["email","puerto"]}]

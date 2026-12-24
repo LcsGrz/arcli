@@ -52,6 +52,7 @@ Para el email de tu dominio o un servicio de envíos (como Resend o Brevo), eleg
 - Queda en `email.clave`, un archivo aparte en la [carpeta de la config](configuration.md#ubicación-del-archivo). La config guarda solo la ruta, y ARCLI no la muestra nunca: ni en pantalla, ni con `--json`, ni en un error.
 - En macOS y Linux ese archivo lo puede leer solo tu usuario (`0600`). En Windows hereda los permisos de tu carpeta de usuario.
 - El archivo no está cifrado: quien entre a tu computadora con tu usuario lo puede leer. Por eso conviene una contraseña de aplicación, que se puede borrar sin tocar tu cuenta.
+- Si antes usabas un archivo tuyo, `arcli email configurar` no lo borra: te dice dónde quedó.
 - Para dejar de usarla, borrá el archivo y corré `arcli config eliminar email.claveArchivo`. En Gmail, borrala también en tu cuenta.
 
 ARCLI le manda la contraseña al servidor solo con la conexión cifrada y el certificado verificado. Si alguna de las dos cosas falla, no manda nada.

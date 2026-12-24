@@ -18,31 +18,39 @@ export function sendTestEmail(account: EmailAccount, to: string, signal?: AbortS
   return smtpSender.send(account, buildTestEmail(to), signal);
 }
 
-/**
- * Guarda la cuenta: la contraseña, en un archivo solo del dueño junto a la config, que guarda nada más que la ruta.
- * Devuelve los archivos con una contraseña anterior que no se pudieron borrar.
- */
-export function saveEmailAccount({ password, port, sender, server, user }: EmailAccount): readonly string[] {
-  return withConfigService((service) => {
-    // Con la config rota corta acá, antes de tocar la contraseña que había.
-    service.getConfig();
+export interface SavedEmailAccount {
+  /** Contraseñas anteriores de ARCLI que no se pudieron borrar. */
+  readonly leftovers: readonly string[];
+  /** El archivo propio que usaba la config, si era otro: sigue ahí, porque no lo hizo ARCLI. */
+  readonly ownFile?: string;
+}
 
+/**
+ * Guarda la cuenta: la contraseña, en un archivo solo del dueño junto a la config, que guarda nada más que la ruta. Van
+ * juntas: si no se puede guardar la config, vuelve la contraseña que había.
+ */
+export function saveEmailAccount({ password, port, sender, server, user }: EmailAccount): SavedEmailAccount {
+  return withConfigService((service) => {
     const path = service.getEmailPasswordPath();
+    const previous = service.getConfig().email?.claveArchivo;
     const written = writeOwnerOnlyFiles(dirname(path), [{ data: Buffer.from(`${password}\n`), name: basename(path) }], {
+      confirm: () =>
+        service.changeValues({
+          remove: [],
+          set: [
+            ['email.servidor', server],
+            ['email.puerto', String(port)],
+            ['email.usuario', user],
+            ['email.remitente', sender],
+            ['email.claveArchivo', path],
+          ],
+        }),
       replace: true,
     });
 
-    service.changeValues({
-      remove: [],
-      set: [
-        ['email.servidor', server],
-        ['email.puerto', String(port)],
-        ['email.usuario', user],
-        ['email.remitente', sender],
-        ['email.claveArchivo', path],
-      ],
-    });
-
-    return written.kind === 'written' ? written.leftovers : [];
+    return {
+      leftovers: written.kind === 'written' ? written.leftovers : [],
+      ownFile: previous && previous !== path && nodeLocalFiles.exists(previous) ? previous : undefined,
+    };
   });
 }
