@@ -153,30 +153,43 @@ export async function generateIssuedPdf(
   });
 }
 
-/** Lo que se hizo: el PDF y, si se mandó, el email. */
-export async function writeIssuedPdf({ detail, local, notices, pdf }: IssuedPdf, email?: EmailOutcome): Promise<void> {
-  const { number } = detail.voucher;
+/** Todo lo que hay que mirar en ese PDF. */
+export const issuedPdfNotices = ({ notices, pdf }: IssuedPdf): string[] => [
+  ...notices,
+  ...missingCharacterNotices(pdf),
+];
+
+/** Dónde quedó el PDF, con sus avisos. `email`, lo que pasó al mandarlo. */
+export function issuedPdfPanels({ detail, notices, pdf }: IssuedPdf, email?: EmailOutcome): string {
+  return [
+    formatPdfOutcomeAsText(
+      pdf,
+      `${detail.voucherKind.displayName} ${formatVoucherNumber(detail.pointOfSale, detail.voucher.number)}`,
+    ),
+    ...deliveryPanels({ email }),
+    ...(notices.length > 0 ? [attentionNoticesPanel('Avisos', notices)] : []),
+  ].join('\n');
+}
+
+/** Lo que se hizo: el PDF y, si se mandó, el email. Con `pdfShown`, el PDF ya se mostró para preguntar si se manda. */
+export async function writeIssuedPdf(
+  issued: IssuedPdf,
+  { email, pdfShown = false }: { readonly email?: EmailOutcome; readonly pdfShown?: boolean } = {},
+): Promise<void> {
+  const { detail, local, pdf } = issued;
 
   writeCommandOutput(local.outputJson, {
     json: () => ({
       ...serializeVoucherKind(detail.voucherKind),
       entorno: detail.environment,
       puntoVenta: detail.pointOfSale,
-      numero: number,
+      numero: detail.voucher.number,
       ...serializeOrigin(detail.origin),
       ...serializePdfOutcome(pdf),
       ...serializeEmailOutcome(email),
-      avisos: [...notices, ...missingCharacterNotices(pdf)],
+      avisos: issuedPdfNotices(issued),
     }),
-    text: () =>
-      [
-        formatPdfOutcomeAsText(
-          pdf,
-          `${detail.voucherKind.displayName} ${formatVoucherNumber(detail.pointOfSale, number)}`,
-        ),
-        ...deliveryPanels({ email }),
-        ...(notices.length > 0 ? [attentionNoticesPanel('Avisos', notices)] : []),
-      ].join('\n'),
+    text: () => (pdfShown ? deliveryPanels({ email }).join('\n') : issuedPdfPanels(issued, email)),
   });
 
   await warnLocalLookup(local, detail);

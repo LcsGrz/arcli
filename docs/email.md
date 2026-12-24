@@ -38,7 +38,7 @@ arcli email enviar fc 125 --email cliente@example.com
 Manda la factura C número 125 con su PDF y el mismo asunto y cuerpo que al emitir. No emite nada. Sirve para cualquier tipo: A, B y C, también FCE, notas y recibos, y la `E` con sus notas.
 
 - **`--email` es obligatorio.** Varias direcciones, separadas por coma. `--asunto` cambia el asunto de ese email.
-- **Busca el comprobante y hace el PDF como [`arcli pdf generar`](pdf.md#pdf-de-un-comprobante-ya-emitido),** con las mismas opciones: `--pv`, `--receptor-nombre`, `--descripcion`… Si falta algún dato, lo avisa, pero el email sale igual: si el comprobante no lo emitiste con ARCLI en esta computadora, mirá antes el PDF con `arcli pdf generar`.
+- **Busca el comprobante y hace el PDF como [`arcli pdf generar`](pdf.md#pdf-de-un-comprobante-ya-emitido),** con las mismas opciones: `--pv`, `--receptor-nombre`, `--descripcion`… Si al PDF le falta algún dato (pasa si no lo emitiste con ARCLI en esta computadora), en una terminal muestra los avisos y pregunta antes de mandarlo. Sin terminal o con `--json` lo manda igual, con los avisos en el resultado: ahí mirá antes con `arcli pdf generar`.
 - **Primero controla** las direcciones, el asunto y la configuración del email.
 - **Si no sale, termina con error** y dice dónde quedó el PDF. Con `EMAIL_UNCERTAIN` puede haber salido: fijate si llegó antes de repetirlo.
 - **Si el servidor no acepta una dirección,** a las demás sale igual y dice a cuál no.

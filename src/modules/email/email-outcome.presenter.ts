@@ -1,4 +1,4 @@
-import { errorPanel, noticePanel } from '../../ui/components';
+import { commandPanel, errorPanel, noticePanel } from '../../ui/components';
 import { formatPdfOutcomeAsText } from '../pdf/pdf.presenter';
 import type { PdfOutcome } from '../pdf/pdf.types';
 
@@ -9,6 +9,8 @@ interface DeliveredResult {
   readonly email?: EmailOutcome;
   readonly pdf?: PdfOutcome;
 }
+
+const RETRY_LABEL = 'Para mandarlo después:';
 
 /** La clave `email` del `--json` de un comprobante, de cualquier familia: solo si se pidió mandarlo. */
 export function serializeEmailOutcome(email: EmailOutcome | undefined): Record<string, unknown> {
@@ -22,7 +24,18 @@ export function serializeEmailOutcome(email: EmailOutcome | undefined): Record<s
     email: {
       enviado: sent,
       para: to,
-      ...(error ? { error: { codigo: error.code, mensaje: error.message, sugerencia: error.suggestion ?? null } } : {}),
+      ...(error
+        ? {
+            error: {
+              codigo: error.code,
+              mensaje: error.message,
+              sugerencia:
+                [error.suggestion, error.command && `${RETRY_LABEL} \`${error.command}\`.`]
+                  .filter(Boolean)
+                  .join('\n') || null,
+            },
+          }
+        : {}),
     },
   };
 }
@@ -33,7 +46,10 @@ function formatEmailOutcome({ error, sent, to }: EmailOutcome): string[] {
     const title =
       sent === null ? 'El email puede haber salido' : sent ? 'Email enviado, pero no a todos' : 'Email no enviado';
 
-    return [errorPanel(title, error.message, [], error.suggestion)];
+    return [
+      errorPanel(title, error.message, [], error.suggestion),
+      ...(error.command ? [commandPanel(RETRY_LABEL, error.command)] : []),
+    ];
   }
 
   return sent ? [noticePanel(`Enviado a ${to.join(', ')}`, 'success')] : [];

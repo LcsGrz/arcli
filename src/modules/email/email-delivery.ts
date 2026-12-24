@@ -34,7 +34,7 @@ export type EmailFailureAdvice = (failed: {
   readonly pdfPath?: string;
   /** A quiénes no les llegó, o no se sabe. */
   readonly to: readonly string[];
-}) => string;
+}) => { readonly command?: string; readonly text: string };
 
 export interface EmailableVoucher<R extends EmailableResult> {
   readonly advice: EmailFailureAdvice;
@@ -116,11 +116,11 @@ export async function sendVoucherEmails<R extends EmailableResult>({
     email: EmailOutcome,
     error: EmailOutcomeError,
     { pdfPath, sent = false, to = email.to }: Partial<EmailOutcome> & { readonly pdfPath?: string } = {},
-  ): EmailOutcome => ({
-    ...email,
-    error: { ...error, suggestion: joined(error.suggestion, advice({ pdfPath, to })) },
-    sent,
-  });
+  ): EmailOutcome => {
+    const { command, text } = advice({ pdfPath, to });
+
+    return { ...email, error: { ...error, command, suggestion: joined(error.suggestion, text) }, sent };
+  };
 
   const send = async (item: EmailableVoucher<R>, requested: EmailOutcome, pdfPath: string): Promise<EmailOutcome> => {
     const { result, subject, voucher } = item;

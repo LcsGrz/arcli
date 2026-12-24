@@ -920,7 +920,8 @@ Desde qué casilla manda ARCLI, y mandar un comprobante ya emitido.
   persona. `{enviado: true, para, remitente, servidor, puerto}`.
 - `arcli email enviar <atajo> <numero> --email <emails> [--asunto <t>]`, con las demás opciones de `pdf generar`: manda uno ya
   emitido con su PDF, de cualquier tipo. Nunca emite. El email sale de verdad, también en testing: preguntale antes a la persona a
-  quién. Si `pdf generar` da `avisos` de datos que faltan, pasalos antes de mandarlo.
+  quién. Con `--json` o sin terminal sale aunque al PDF le falten datos (`avisos`): corré antes `pdf generar` y
+  pasá los que pida. Si el email falla, esos avisos van en `sugerencia`.
   Los campos de `pdf generar` más `email: {para, enviado: true, error?}`; con `error`, a alguna dirección no salió. Si no salió,
   exit `1` y el error en stderr, con dónde quedó el PDF. `EMAIL_UNCERTAIN`: puede haber salido, no lo repitas sin preguntar.
 - `arcli email configurar` hace preguntas y pide la contraseña: lo corre la persona en su terminal. **Nunca le pidas la

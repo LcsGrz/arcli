@@ -538,6 +538,7 @@ export function createEmailSendHelp(): string {
         '  - El asunto y el cuerpo son los de siempre: los de `email.asunto` y `email.cuerpo` o, si no hay, los de ARCLI.',
         '  - Sale de verdad, también en testing, donde empieza con [PRUEBA].',
         '  - Las direcciones, el asunto y la configuración del email se controlan antes de buscar el comprobante.',
+        '  - En una terminal, si al PDF le falta algo, lo muestra y pregunta antes de mandarlo.',
         '  - Si el email no sale, termina con error y dice dónde quedó el PDF.',
       ].join('\n'),
     ),

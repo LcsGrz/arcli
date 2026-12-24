@@ -9,8 +9,8 @@ export interface IssuedVoucherRef {
 }
 
 /**
- * El comando que hace algo con ese comprobante, con los `flags` propios después del número. Sin número no hay comando
- * que dar.
+ * El comando que hace algo con ese comprobante, con los `flags` propios al final: si se copia cortado, no apunta a otro.
+ * Sin número no hay comando que dar.
  */
 export function issuedVoucherCommand(
   command: string,
@@ -18,6 +18,6 @@ export function issuedVoucherCommand(
   flags: readonly string[] = [],
 ): string | undefined {
   return number
-    ? ['arcli', command, shortcut, number, ...flags, '--pv', pointOfSale, `--${environment}`].join(' ')
+    ? ['arcli', command, shortcut, number, '--pv', pointOfSale, `--${environment}`, ...flags].join(' ')
     : undefined;
 }

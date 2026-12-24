@@ -14,6 +14,7 @@ import { at } from '../../testing/indices';
 import { mockPdfRender } from '../../testing/pdf-renderer';
 import { stripAnsi } from '../../ui';
 import { reportCliError } from '../error-output';
+import { listSelect } from '../interactive/list-select';
 import { finishCut } from '../interruption';
 import { createProgram } from '../program';
 
@@ -43,6 +44,8 @@ vi.mock('nodemailer', async (original) => {
       >[0]),
   };
 });
+
+vi.mock('../interactive/list-select', () => ({ listSelect: vi.fn() }));
 
 type Json = Record<string, unknown>;
 
@@ -177,7 +180,10 @@ beforeEach(async () => {
   });
 });
 
+const tty = [process.stdin.isTTY, process.stdout.isTTY] as const;
+
 afterEach(async () => {
+  [process.stdin.isTTY, process.stdout.isTTY] = tty;
   await server.close();
 });
 
@@ -398,7 +404,7 @@ it.each([
   const [, command = ''] = /`arcli (email enviar [^`]+)`/.exec(sugerencia) ?? [];
 
   expect(command).toBe(
-    `email enviar ${shortcut} 42 --email '${TO},${OTHER}' --asunto 'Va {numero}' --pv 3 --produccion`,
+    `email enviar ${shortcut} 42 --pv 3 --produccion --email "${TO},${OTHER}" --asunto 'Va {numero}'`,
   );
 
   await serverReplies({});
@@ -406,4 +412,84 @@ it.each([
 
   expect((await run(...words)).code).toBe(0);
   expect(delivered()).toBe(1);
+});
+
+it('si falla al emitir, en texto el comando sale entero en una línea', async () => {
+  await serverReplies({ FIN: '550 no' });
+
+  const recipients = [TO, OTHER, 'administracion@ficticia.test', 'compras@ficticia.test'].join(',');
+  const { stdout } = await run('fc', ...FC, '--emitir', '--email', recipients);
+  const lines = stdout.split('\n').filter((line) => line.includes('arcli email enviar'));
+
+  expect(lines).toEqual([
+    expect.stringMatching(new RegExp(`arcli email enviar fc 42 --pv 3 --produccion --email "${recipients}"$`)),
+  ]);
+});
+
+describe('con avisos del PDF', () => {
+  const NOTICE = '--receptor-nombre';
+  const args = ['fa', '42', '--email', TO];
+  const inTerminal = (answer: boolean) => {
+    process.stdin.isTTY = true;
+    process.stdout.isTTY = true;
+    vi.mocked(listSelect).mockReset().mockResolvedValue(answer);
+  };
+
+  beforeEach(async () => {
+    await emit('fa', '-m', '12100', ...CLIENT);
+  });
+
+  it('en una terminal los muestra y pregunta, con "No" marcado: con "No" no manda nada', async () => {
+    inTerminal(false);
+
+    const { code, stdout } = await sendIssued(...args);
+
+    expect(code).toBe(0);
+    expect(at(vi.mocked(listSelect).mock.calls, 0)[0]).toMatchObject({ default: false });
+    expect(flat(stdout)).toMatch(/PDF guardado en .*--receptor-nombre.*No se mandó el email\. El PDF quedó guardado\./);
+    expect(savedPdfs()).toHaveLength(1);
+    expect(delivered()).toBe(0);
+  });
+
+  it('con "Sí" lo manda, sin repetir los avisos', async () => {
+    inTerminal(true);
+
+    const { stdout } = await sendIssued(...args);
+
+    expect(delivered()).toBe(1);
+    expect(flat(stdout)).toContain(`Enviado a ${TO}`);
+    expect(stdout.split(NOTICE)).toHaveLength(2);
+    expect(stdout.split('PDF guardado en')).toHaveLength(2);
+  });
+
+  it('sin avisos no pregunta', async () => {
+    inTerminal(false);
+    await sendIssued(
+      ...[...args, '--receptor-nombre', 'X SA', '--receptor-domicilio', 'Calle 1', '--descripcion', 'Uno'],
+      ...['--cv', 'contado'],
+    );
+
+    expect(listSelect).not.toHaveBeenCalled();
+    expect(delivered()).toBe(1);
+  });
+
+  it('con --json en una terminal, o sin terminal, lo manda sin preguntar', async () => {
+    const text = await sendIssued(...args);
+
+    inTerminal(false);
+
+    const json = await sendIssued(...args, '--json');
+
+    expect(flat(text.stdout)).toContain(NOTICE);
+    expect((JSON.parse(json.stdout) as { avisos: string[] }).avisos.join()).toContain(NOTICE);
+    expect(listSelect).not.toHaveBeenCalled();
+    expect(delivered()).toBe(2);
+  });
+
+  it('si el email falla, se informan igual', async () => {
+    await serverReplies({ FIN: '550 no' });
+
+    expect((await failure(...args)).sugerencia).toContain(NOTICE);
+    expect(flat((await sendIssued(...args)).stderr)).toContain(NOTICE);
+  });
 });

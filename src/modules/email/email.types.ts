@@ -35,7 +35,13 @@ export interface EmailSender {
 /** Lo que pasó con el email de un comprobante. */
 export interface EmailOutcome {
   /** También si salió, cuando el servidor no aceptó alguna dirección. */
-  readonly error?: { readonly code: ErrorCode; readonly message: string; readonly suggestion?: string };
+  readonly error?: {
+    readonly code: ErrorCode;
+    /** Con qué mandarlo después. Va aparte de `suggestion` para mostrarlo sin partirlo. */
+    readonly command?: string;
+    readonly message: string;
+    readonly suggestion?: string;
+  };
   /** `null`: el servidor lo recibió y no se sabe si lo mandó. */
   readonly sent: boolean | null;
   readonly to: readonly string[];
