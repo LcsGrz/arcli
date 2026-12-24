@@ -5,7 +5,7 @@
  *
  * Los textos siguen el design system: voseo, corto primero, y el valor de cada flag explicado fila por fila.
  */
-import { listAllowedIvaConditions } from '../../src/modules/billing/billing.iva-receptor';
+import { listAllowedIvaConditions } from '../../src/modules/catalog/iva-conditions';
 import type { VoucherLetter as BillingLetter } from '../../src/modules/catalog/voucher-kind.types';
 import type { BillingIvaCondition } from '../../src/modules/catalog/voucher-values';
 

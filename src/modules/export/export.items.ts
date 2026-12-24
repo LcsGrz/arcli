@@ -6,7 +6,6 @@ import {
   amountReason,
   EXCHANGE_RATE_DECIMALS,
   formatArgentineAmount,
-  parseArgentineAmount,
   tooManyDecimalsReason,
 } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
@@ -103,63 +102,10 @@ export function exportItemPriceProblem(item: {
   return undefined;
 }
 
-const ITEM_FORMAT_HINT =
-  'Usá `--item "codigo|descripcion|cantidad|precio|unidad"` (el código y la unidad son opcionales).';
-
 export interface ExportItemsResult {
   readonly items: ExportItemPayload[];
   /** Suma de los items con dos decimales. */
   readonly total: number;
-}
-
-function parseItemAmount(part: string, field: string, raw: string, options: { allowNegative?: boolean } = {}): number {
-  const parsed = parseArgentineAmount(part, {
-    allowNegative: options.allowNegative,
-    maxDecimals: EXCHANGE_RATE_DECIMALS,
-  });
-
-  if (!parsed.ok) {
-    throw new InputValidationError(describeInvalidInput(`${field} del ítem "${raw}"`, parsed.reason));
-  }
-
-  return parsed.value;
-}
-
-/**
- * Un item por flag. Se separa con `|` para no pelear con las comas de los importes:
- * `001|Servicio de consultoria|1|1000|unidad`. Con cuatro partes se omite el codigo y con tres la unidad.
- */
-export function parseExportItemArgument(raw: string): ExportItemInput {
-  const parts = raw.split('|').map((part) => part.trim());
-
-  if (parts.length < 3 || parts.length > 5) {
-    throw new InputValidationError(`El ítem "${raw}" no es válido. ${ITEM_FORMAT_HINT}`);
-  }
-
-  const [codeOrDescription, ...rest] = parts;
-  const description = parts.length === 5 ? rest.shift() : codeOrDescription;
-  const [quantityPart, pricePart, unitPart] = rest;
-
-  if (!description || !quantityPart || !pricePart) {
-    throw new InputValidationError(`El ítem "${raw}" no es válido: falta la descripción, la cantidad o el precio.`);
-  }
-
-  return {
-    code: parts.length === 5 ? codeOrDescription : undefined,
-    description,
-    quantity: parseItemAmount(quantityPart, 'La cantidad', raw),
-    unit: unitPart ? resolveExportItemUnit(unitPart) : DEFAULT_EXPORT_UNIT_CODE,
-    // Con signo: el 0 y los negativos (bonificacion, anticipo) se validan con la unidad (`exportItemPriceProblem`).
-    unitPrice: parseItemAmount(pricePart, 'El precio', raw, { allowNegative: true }),
-  };
-}
-
-/**
- * La unidad del item puede ser el codigo de ARCA (`7`) o el nombre de la tabla (`unidad`). Llega ya recortada
- * y no vacia: `parseExportItemArgument` usa la unidad por defecto cuando la parte falta o esta en blanco.
- */
-function resolveExportItemUnit(unit: string): string | number {
-  return /^\d+$/.test(unit) ? Number(unit) : unit;
 }
 
 /**

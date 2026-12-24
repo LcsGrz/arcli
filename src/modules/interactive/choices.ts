@@ -1,7 +1,6 @@
 import { formatArgentinePercentage } from '../../lib/numbers/argentine-amount';
-import { listAssociableFamilies } from '../billing/billing.associated-vouchers';
-import { listAllowedIvaConditions } from '../billing/billing.iva-receptor';
 import { ivaConditionCode } from '../catalog/arca-codes';
+import { listAssociableFamilies } from '../catalog/associable-families';
 import {
   ARCA_CURRENCIES,
   ARCA_LOCAL_CURRENCY_CODE,
@@ -21,6 +20,7 @@ import {
   OTHER_EXPORT_TYPE,
   SERVICES_EXPORT_TYPE,
 } from '../catalog/export-values';
+import { listAllowedIvaConditions } from '../catalog/iva-conditions';
 import { formatIvaConditionLabel } from '../catalog/labels';
 import type { VoucherKindDefinition, VoucherLetter, VoucherShortcut } from '../catalog/voucher-kind.types';
 import {

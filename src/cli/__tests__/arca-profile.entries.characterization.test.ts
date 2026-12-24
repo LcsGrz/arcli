@@ -8,7 +8,7 @@ import { getConfigField } from '../../modules/interactive/config-fields';
 import { ArcaExportGateway } from '../../services/arca/arca-export.gateway';
 import { FileTicketStorage } from '../../services/arca/file-ticket-storage';
 import { stripAnsi } from '../../ui';
-import { buildRuntimeChecks } from '../commands/config.command';
+import { buildRuntimeChecks } from '../commands/config.action';
 import { openConfigService } from '../config-service';
 import { configFieldLists } from '../interactive/config-lists';
 import { createInteractiveSession } from '../interactive/session';

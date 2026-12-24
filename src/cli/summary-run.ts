@@ -2,7 +2,7 @@ import { onceUntilFailure } from '../lib/concurrency/once';
 import { formatArgentineDate } from '../lib/dates/argentine-date-time';
 import { buildBilledSummary, monotributoStatusOf } from '../modules/billed-summary/billed-summary';
 import { confirmationRange } from '../modules/billed-summary/billed-summary.period';
-import { OUTSIDE_SOURCES } from '../modules/billed-summary/billed-summary.presenter';
+import { OUTSIDE_SOURCES } from '../modules/billed-summary/billed-summary.sources';
 import type {
   BilledSummary,
   ImportConfirmation,
