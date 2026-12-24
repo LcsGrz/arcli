@@ -57,6 +57,7 @@
 ? [lista] ¿Generamos el PDF del comprobante?
   arranca en: ✕ No
   · ✓ Sí, generar el PDF
+  · ✓ Mandar por email
   > ✕ No
   = ✕ No
 
@@ -90,6 +91,7 @@
 ? [lista] ¿Generamos el PDF del comprobante?
   arranca en: ✕ No
   · ✓ Sí, generar el PDF
+  · ✓ Mandar por email
   > ✕ No
   = ✕ No
 

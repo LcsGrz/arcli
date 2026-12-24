@@ -43,6 +43,10 @@ Manda la factura C número 125 con su PDF y el mismo asunto y cuerpo que al emit
 - **Si no sale, termina con error** y dice dónde quedó el PDF. Con `EMAIL_UNCERTAIN` puede haber salido: fijate si llegó antes de repetirlo.
 - **Si el servidor no acepta una dirección,** a las demás sale igual y dice a cuál no.
 
+### Desde el modo interactivo
+
+En **Configuración → Email** ves cómo está, lo configurás y mandás uno de prueba. Al emitir con PDF, [pregunta si lo mandás](modo-interactivo.md#email), y en **Consultas → Mis comprobantes** está **Mandar por email** para uno ya emitido.
+
 ### El asunto y el cuerpo
 
 Sin tocar nada, ARCLI arma los dos con los datos del comprobante. Para cambiar el asunto de uno, `--asunto` (o `"asunto"`). Para cambiarlos siempre:

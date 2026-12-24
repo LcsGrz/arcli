@@ -485,9 +485,12 @@ export async function guardEmission<R>(
  * Corre `deliver`, la entrega de algo ya emitido antes (`arcli email enviar`), con las señales de la entrega de
  * `guardEmission`: la primera aborta `signal` y la segunda corta, recién con el resultado escrito.
  */
-export async function guardDelivery(deliver: (delivery: DeliveryInterruption) => Promise<void>): Promise<void> {
+export async function guardDelivery(
+  deliver: (delivery: DeliveryInterruption) => Promise<void>,
+  { cancelBeforeSending = false }: Pick<GuardedEmissionOptions, 'cancelBeforeSending'> = {},
+): Promise<void> {
   await guardEmission(
-    { alreadyIssued: true, json: true, onCut: () => undefined },
+    { alreadyIssued: true, cancelBeforeSending, json: true, onCut: () => undefined },
     async () => ({ results: [] }),
     (_outcome, delivery) => deliver(delivery),
   );

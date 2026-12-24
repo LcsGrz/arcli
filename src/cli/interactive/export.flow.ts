@@ -10,6 +10,7 @@ import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import type { StoredClient } from '../../modules/clients/client-store';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { deliveryPanels } from '../../modules/email/email-outcome.presenter';
+import { unsentEmail } from '../../modules/email/email-request';
 import { emitExport, type ExportPreview, previewExport } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { EXPORT_PAYMENT_TERMS_SUGGESTIONS } from '../../modules/export/export.payload';
@@ -46,8 +47,8 @@ import { exportPdfCorrection } from '../../modules/vouchers/voucher-record-corre
 import { systemClock } from '../../services/time/system-clock';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { isOutputLost } from '../closed-output';
-import { interruptiblePdfSteps } from '../commands/billing.command.pdf';
-import { attachExportPdf } from '../commands/export.command.pdf';
+import { attachEmails, interruptiblePdfSteps } from '../commands/billing.command.pdf';
+import { attachExportPdf, exportEmailable } from '../commands/export.command.pdf';
 import { recordExportEmission, recordFailedExportPdf, recordMissingExportPdf } from '../emitted-vouchers';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import type { DeliveryInterruption } from '../interruption';
@@ -99,6 +100,7 @@ import { askTextStep, chooseOrTypeStep, chooseStep, isPromptCancellation } from 
 import { offerSavingClient } from './save-client.flow';
 import { offerConfig } from './save-to-config';
 import { type AssistantClients, assistantClients, writeSavedClientUseNotices } from './saved-clients';
+import { offerEmittedEmail } from './send-email';
 import { emissionStep, type InteractiveSession } from './session';
 import {
   activitiesLoader,
@@ -529,6 +531,24 @@ async function offerExportPdf(
         { cae: result.response.cae, environment: result.environment, localRecord: result.localRecord },
         exportPdfCorrection(config),
       );
+
+      if (!input.email) {
+        await offerEmittedEmail({
+          client: { clientId: input.savedClient?.id },
+          config,
+          delivery,
+          environment: result.environment,
+          send: async (email) => {
+            const [sent] = await attachEmails(
+              [exportEmailable({ ...withPdf, ...unsentEmail({ email }) }, input)],
+              config,
+              interruptiblePdfSteps(delivery),
+            );
+
+            return sent?.email;
+          },
+        });
+      }
     }
   } catch (error) {
     if (!isPromptCancellation(error)) {

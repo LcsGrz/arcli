@@ -53,7 +53,11 @@ export function writeUnreadableClients(error: unknown, then: string = CONTINUES_
  * Los clientes de un flujo: uno por flujo (lo arman sus pasos), así el aviso de la base ilegible sale una sola vez y
  * la lista se lee una vez. Sin CUIT en la config, no hay base: ninguno, sin aviso.
  */
-export function assistantClients(config: Pick<ArcliConfig, 'copias' | 'cuit'>): AssistantClients {
+export function assistantClients(
+  config: Pick<ArcliConfig, 'copias' | 'cuit'>,
+  /** Qué pasa si la base no se puede leer, para el aviso. */
+  whenUnreadable: string = CONTINUES_BY_HAND,
+): AssistantClients {
   let store: ClientStore | undefined;
   let listed: Promise<readonly StoredClient[]> | undefined;
   let warned = false;
@@ -84,7 +88,7 @@ export function assistantClients(config: Pick<ArcliConfig, 'copias' | 'cuit'>): 
 
       if (!warned) {
         warned = true;
-        writeUnreadableClients(error);
+        writeUnreadableClients(error, whenUnreadable);
       }
 
       return fallback;

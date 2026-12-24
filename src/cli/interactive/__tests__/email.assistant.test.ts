@@ -1,0 +1,362 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type * as Nodemailer from 'nodemailer';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  createSelfSignedCertificate,
+  OPENSSL_WARM_UP_TIMEOUT_MS,
+  removeSelfSignedCertificates,
+} from '../../../lib/security/__tests__/self-signed-certificate';
+import { BACK } from '../../../modules/interactive/wizard';
+import { startSmtpServer, type TestSmtpServer } from '../../../services/email/__tests__/smtp-server.fixture';
+import { mockPdfRender } from '../../../testing/pdf-renderer';
+import { stripAnsi } from '../../../ui';
+import { CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG } from '../../__tests__/clock.fixture';
+import { createProgram } from '../../program';
+import { runFileLoadFlow } from '../file-load.flow';
+import { createInteractiveSession } from '../session';
+
+import {
+  EMIT,
+  EMIT_WITH_PDF,
+  expectFinished,
+  FA_STEPS,
+  FC_STEPS,
+  FE_STEPS,
+  invoiceFlow,
+  NO_OPTIONALS,
+  NOTE_E_STEPS,
+  noteFlow,
+  type OnePathRun,
+  over,
+  receiptFlow,
+  repeatFlow,
+  runAssistant,
+  SERVICES,
+  TO_INVOICE,
+  useOnePathFixture,
+} from './one-path.fixture';
+import { ctrlC, type Steps } from './one-path.prompts';
+import { KEEP } from './script';
+
+/**
+ * El email en el asistente, por los flujos enteros: un ARCA falso, el envío real por SMTP y un servidor de email en
+ * esta computadora.
+ */
+
+vi.mock('@arcasdk/core', async (original) =>
+  (await import('../../__tests__/clock.fixture')).fakeArcaSdk(await original<Record<string, unknown>>()),
+);
+vi.mock('../../spinner', async (original) => ({
+  ...(await original<typeof import('../../spinner')>()),
+  startSpinner: () => null,
+}));
+vi.mock('../batch-review', async () => {
+  const { closeBatchResult, keepWholeBatch } = await import('../../commands/__tests__/batch-review.fake');
+
+  return { reviewBatch: keepWholeBatch, reviewBatchResult: closeBatchResult };
+});
+vi.mock('../prompts', async (original) =>
+  (await import('./one-path.prompts')).scriptedPrompts(await original<typeof import('../prompts')>()),
+);
+
+/** Lo único que cambia del envío real: en qué certificado confía. */
+const trusted = vi.hoisted(() => ({ ca: '' }));
+
+vi.mock('nodemailer', async (original) => {
+  const actual = await original<typeof Nodemailer>();
+
+  return {
+    createTransport: (options: { tls: object }) =>
+      actual.createTransport({ ...options, tls: { ...options.tls, ca: trusted.ca } } as Parameters<
+        typeof actual.createTransport
+      >[0]),
+  };
+});
+
+const SENDER = 'facturas@ficticia.test';
+const TO = 'cliente@ficticia.test';
+const OTHER = 'otro@ficticia.test';
+
+const profile = useOnePathFixture();
+let certificate: { cert: string; key: string };
+let server: TestSmtpServer;
+
+function configure(email: Record<string, unknown> | null = {}): void {
+  const claveArchivo = join(profile.configDirectory, 'email.clave');
+
+  writeFileSync(claveArchivo, 'contraseña-ficticia\n', { mode: 0o600 });
+  profile.writeConfig(
+    profile.configWith(profile.healthy, {
+      ...CLOCK_ASSISTANT_CONFIG,
+      emisor: { domicilio: 'Calle 123', inicioActividades: '20200301', razonSocial: 'Empresa de Prueba SA' },
+      pdfCarpeta: join(profile.configDirectory, 'pdf'),
+      ...(email
+        ? { email: { claveArchivo, puerto: server.port, servidor: '127.0.0.1', usuario: SENDER, ...email } }
+        : {}),
+    }),
+  );
+}
+
+const delivered = () => server.lines.filter((line) => line === '.').length;
+const recipients = () => server.lines.filter((line) => line.startsWith('RCPT TO')).join(' ');
+const shown = (run: OnePathRun) => stripAnsi([...run.before, ...run.after].join('')).replace(/[│┃║╏╎┊▎╭╮╰╯─\s]+/g, ' ');
+
+const PDF_ANSWERS: Steps = [
+  [/Descripción/, ''],
+  [/Nombre o razón social/, ''],
+  [/Domicilio del receptor/, ''],
+  [/Condición de venta/, 'Omitir'],
+];
+const ASK = /¿Lo mandamos por email\?/;
+const ADDRESS = /^Email/;
+
+beforeAll(() => {
+  const { certPath, keyPath } = createSelfSignedCertificate(30);
+
+  certificate = { cert: readFileSync(certPath, 'utf8'), key: readFileSync(keyPath, 'utf8') };
+  trusted.ca = certificate.cert;
+}, OPENSSL_WARM_UP_TIMEOUT_MS);
+
+afterAll(removeSelfSignedCertificates);
+
+beforeEach(async () => {
+  server = await startSmtpServer({ certificate });
+  configure();
+  mockPdfRender(async () => new Uint8Array([1, 2, 3]));
+});
+
+afterEach(async () => {
+  await server.close();
+});
+
+async function emit(steps: Steps, options: { onAsk?: (message: string) => void } = {}) {
+  const run = await runAssistant(invoiceFlow, { steps, ...options });
+
+  expectFinished(run, steps);
+  expect(run.requests).toHaveLength(1);
+
+  return run;
+}
+
+const FC = [...FC_STEPS, EMIT_WITH_PDF, ...PDF_ANSWERS] as const;
+
+describe('al emitir', () => {
+  it('con "Sí" pide la dirección y lo manda una vez, con el aviso de testing', async () => {
+    const run = await emit([...FC, [ASK, 'Sí'], [ADDRESS, `${TO}, ${OTHER}`]]);
+
+    expect(delivered()).toBe(1);
+    expect(recipients()).toContain(TO);
+    expect(recipients()).toContain(OTHER);
+    expect(shown(run)).toContain(`Enviado a ${TO}, ${OTHER}`);
+    expect(shown(run)).toContain('testing');
+  });
+
+  it('en la E también pregunta', async () => {
+    await emit([...FE_STEPS, EMIT_WITH_PDF, [ASK, 'Sí'], [ADDRESS, TO]]);
+
+    expect(delivered()).toBe(1);
+  });
+
+  it('escribe la dirección de la ficha del cliente', async () => {
+    await createProgram().parseAsync([
+      ...['node', 'arcli', 'clientes', 'agregar', '--cuit', String(CLIENT_CUIT)],
+      ...['--nombre', 'ACME SA', '--ir-ri', '--email', TO, '--email', OTHER],
+    ]);
+
+    const steps: Steps = [...FA_STEPS.slice(0, 3), [/¿Usamos sus datos\?/, 'Sí'], ...SERVICES, NO_OPTIONALS];
+
+    await emit([...steps, EMIT_WITH_PDF, ...PDF_ANSWERS, [ASK, 'Sí'], [ADDRESS, KEEP]]);
+
+    expect(recipients()).toContain(TO);
+    expect(recipients()).toContain(OTHER);
+  });
+
+  it('valida la dirección ahí mismo', async () => {
+    await emit([
+      ...FC,
+      [ASK, 'Sí'],
+      [
+        ADDRESS,
+        {
+          answer: TO,
+          rejected: [
+            ['ana', /no es un email válido/],
+            ['', /Escribí un email/],
+          ],
+        },
+      ],
+    ]);
+
+    expect(delivered()).toBe(1);
+  });
+
+  it('con "No" no manda ni dice nada más', async () => {
+    const run = await emit([...FC, [ASK, 'No']]);
+
+    expect(delivered()).toBe(0);
+    expect(shown(run)).not.toContain('No se mandó el email');
+  });
+
+  it.each([
+    ['Esc en la pregunta', [[ASK, BACK]] as Steps],
+    [
+      'Esc en la dirección',
+      [
+        [ASK, 'Sí'],
+        [ADDRESS, BACK],
+      ] as Steps,
+    ],
+  ])('%s: no manda y dice que el comprobante está emitido', async (_name, steps) => {
+    const run = await emit([...FC, ...steps]);
+
+    expect(delivered()).toBe(0);
+    expect(shown(run)).toContain('No se mandó el email. El comprobante ya quedó emitido.');
+  });
+
+  it.each<[string, RegExp, Steps]>([
+    ['la pregunta', ASK, []],
+    ['la dirección', ADDRESS, [[ASK, 'Sí']]],
+  ])('Ctrl+C en %s: no manda y dice que el comprobante está emitido', async (_name, cut, steps) => {
+    const run = await runAssistant(invoiceFlow, {
+      onAsk: (message) => {
+        if (cut.test(message)) {
+          throw ctrlC();
+        }
+      },
+      steps: [...FC, ...steps],
+    });
+
+    expect(run.error).toBeUndefined();
+    expect(delivered()).toBe(0);
+    expect(shown(run)).toContain('No se mandó el email. El comprobante ya quedó emitido.');
+  });
+
+  it('una falla se muestra como con --email, sin decir que no se emitió', async () => {
+    await server.close();
+    server = await startSmtpServer({ certificate, replies: { AUTH: '535 no' } });
+    configure();
+
+    const run = await emit([...FC, [ASK, 'Sí'], [ADDRESS, TO]]);
+
+    expect(shown(run)).toMatch(/email no enviado/i);
+    expect(shown(run)).toContain('arcli email enviar');
+    expect(shown(run)).not.toContain('No se emitió nada');
+  });
+
+  it('sin email configurado, el flujo es el de hoy', async () => {
+    configure(null);
+
+    const run = await emit([...FC]);
+
+    expect(shown(run)).not.toMatch(/email/i);
+    expect(delivered()).toBe(0);
+  });
+
+  it('sin PDF no pregunta', async () => {
+    const run = await emit([...FC_STEPS, EMIT]);
+
+    expect(shown(run)).not.toMatch(/email/i);
+  });
+
+  it('si el PDF falla no pregunta', async () => {
+    mockPdfRender(async () => {
+      throw new Error('no se pudo abrir la fuente');
+    });
+
+    const run = await emit([...FC]);
+
+    expect(shown(run)).not.toMatch(/mandamos por email/i);
+  });
+});
+
+const fileFlow = () => runFileLoadFlow(createInteractiveSession({}));
+
+function fileSteps(...items: ReadonlyArray<Record<string, unknown>>): Steps {
+  const path = join(profile.configDirectory, 'comprobantes.json');
+  const written = items.map((item) => ({
+    concepto: 'servicios',
+    ivaReceptor: 'consumidor-final',
+    montoTotal: 1000,
+    tipoDocumento: 'consumidor-final',
+    ...item,
+  }));
+
+  writeFileSync(path, JSON.stringify(written.length === 1 ? written[0] : written));
+
+  return [
+    [/Qué comprobante querés emitir/, 'Facturas'],
+    [/Qué factura/, 'Factura C'],
+    [/archivo/i, path],
+  ];
+}
+
+describe('en cada flujo que emite', () => {
+  it.each<[string, () => Promise<unknown>, () => Steps]>([
+    [
+      'recibo',
+      receiptFlow,
+      () => [
+        [/Qué recibo/, 'Recibo C'],
+        [/A quién le hacés el recibo/, 'Consumidor final'],
+        [/Qué estás cobrando/, 'Servicios'],
+        [/Monto total/, '1000'],
+        NO_OPTIONALS,
+        EMIT_WITH_PDF,
+        ...PDF_ANSWERS,
+      ],
+    ],
+    [
+      'nota de crédito',
+      noteFlow('credito'),
+      () => [
+        ...over('Factura C', TO_INVOICE),
+        [/Total o parcial/, 'Anular el total'],
+        NO_OPTIONALS,
+        EMIT_WITH_PDF,
+        ...PDF_ANSWERS,
+      ],
+    ],
+    ['nota de crédito E', noteFlow('credito'), () => [...NOTE_E_STEPS, EMIT_WITH_PDF]],
+    [
+      'repetir',
+      repeatFlow,
+      () => [
+        [/Qué comprobante querés repetir/, 'Factura C'],
+        [/Cuál repetimos/, '00003-00000041'],
+        [/Mismo monto/, 'Sí'],
+        [/Período del servicio/, 'Un solo día'],
+        NO_OPTIONALS,
+        EMIT_WITH_PDF,
+        ...PDF_ANSWERS,
+      ],
+    ],
+    ['cargar un archivo', fileFlow, () => [...fileSteps({}), EMIT_WITH_PDF, ...PDF_ANSWERS]],
+  ])('%s: ofrece mandarlo', async (_name, flow, steps) => {
+    const script: Steps = [...steps(), [ASK, 'Sí'], [ADDRESS, TO]];
+    const run = await runAssistant(flow, { steps: script });
+
+    expectFinished(run, script);
+    expect(delivered()).toBe(1);
+  });
+
+  it('con "email" en el archivo lo manda sin volver a preguntar', async () => {
+    // Con "email" va siempre el PDF: no hay dos formas de emitir.
+    const script: Steps = [...fileSteps({ email: TO }), EMIT, ...PDF_ANSWERS];
+    const run = await runAssistant(fileFlow, { steps: script });
+
+    expectFinished(run, script);
+    expect(delivered()).toBe(1);
+    expect(shown(run)).not.toContain('¿Lo mandamos');
+  });
+
+  it('un lote no pregunta', async () => {
+    const script: Steps = [...fileSteps({}, { montoTotal: 2000 }), [/Emitimos los 2/, 'Sí']];
+    const run = await runAssistant(fileFlow, { steps: script });
+
+    expect(run.error).toBeUndefined();
+    expect(run.asked.join()).not.toMatch(/email/i);
+    expect(delivered()).toBe(0);
+  });
+});

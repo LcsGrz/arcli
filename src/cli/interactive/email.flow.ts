@@ -31,6 +31,7 @@ import { formatCliError } from '../error-output';
 import { actionChoice } from './action-choice';
 import { waitForArca } from './arca-wait';
 import { askSecretStep, askTextStep, chooseStep, confirm, isPromptCancellation } from './prompts';
+import { runOptionMenu } from './saved-list-menu';
 import { validateConfigKey } from './validate-config-key';
 
 interface EmailAnswers {
@@ -216,6 +217,11 @@ function save(account: EmailAccount): void {
   }
 }
 
+async function sendTest(account: EmailAccount, to: string): Promise<void> {
+  await waitForArca(`Mandando un email de prueba a ${to}...`, (signal) => sendTestEmail(account, to, signal));
+  writeTerminalOutput(formatTestEmailAsText(account, to));
+}
+
 /** Manda la prueba a la misma casilla. Si no aceptan la contraseña, deja escribirla de nuevo las veces que haga falta. */
 async function offerTest(): Promise<void> {
   const { sender } = savedEmailAccount();
@@ -228,10 +234,7 @@ async function offerTest(): Promise<void> {
     const account = savedEmailAccount();
 
     try {
-      await waitForArca(`Mandando un email de prueba a ${sender}...`, (signal) =>
-        sendTestEmail(account, sender, signal),
-      );
-      writeTerminalOutput(formatTestEmailAsText(account, sender));
+      await sendTest(account, sender);
 
       return;
     } catch (error) {
@@ -287,4 +290,50 @@ export async function runEmailSetup(): Promise<void> {
 
   writeTerminalOutput(formatEmailStatusAsText(buildEmailStatus(config, nodeLocalFiles), { saved: true }));
   await offerTest();
+}
+
+/** "Mandar un email de prueba" del menú: como `email probar`, con la casilla propia ya escrita. */
+async function runTestEmail(): Promise<void> {
+  const account = savedEmailAccount();
+  const to = await askTextStep('¿A qué dirección mandamos la prueba?', {
+    defaultValue: account.sender,
+    validate: (value) => (normalizeEmail(value) ? true : 'Escribí un email, como nombre@dominio.com.'),
+  });
+
+  if (to !== BACK) {
+    await sendTest(account, normalizeEmail(to) ?? to);
+  }
+}
+
+/** Configuración → Email: cómo está, configurarlo (la guía de `email configurar`) y mandar uno de prueba. */
+export function runEmailMenu(): Promise<void> {
+  const status = () =>
+    buildEmailStatus(
+      withConfigService((service) => service.getConfig()),
+      nodeLocalFiles,
+    );
+
+  return runOptionMenu<'configurar' | 'probar'>(
+    '¿Qué querés hacer?',
+    () => [
+      {
+        description: 'La dirección desde la que manda ARCLI, paso a paso',
+        name: 'Configurar el email',
+        value: 'configurar',
+      },
+      ...(status().ready
+        ? [
+            {
+              description: 'Para ver que la cuenta funciona',
+              name: 'Mandar un email de prueba',
+              value: 'probar' as const,
+            },
+          ]
+        : []),
+    ],
+    async (action) => {
+      await (action === 'configurar' ? runEmailSetup() : runTestEmail());
+    },
+    { before: () => writeTerminalOutput(formatEmailStatusAsText(status(), { inAssistant: true })) },
+  );
 }

@@ -44,7 +44,7 @@ let script = createScript([]);
 vi.mock('../prompts', () => ({
   askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
   // La pregunta del PDF consume el guion sin contar como una lista (`listTexts` mira las llamadas a `chooseStep`).
-  confirm: async (message: string, yes: string) => (await script.askTextStep(message)) === yes,
+  chooseOne: async (message: string) => ((await script.askTextStep(message)) === 'Sí, generar el PDF' ? 'pdf' : 'no'),
   chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
   chooseStepWhileLoading: (...args: Parameters<typeof script.chooseStepWhileLoading>) =>
     script.chooseStepWhileLoading(...args),
