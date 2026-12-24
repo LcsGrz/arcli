@@ -1,17 +1,14 @@
-import { Client, type ClientCapabilities, type ElicitResult } from '@modelcontextprotocol/client';
-import { InMemoryTransport } from '@modelcontextprotocol/server';
-import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { databaseSnapshot } from '../../../testing/database-snapshot';
 import { invoiceA, receivedCsv } from '../../../testing/issued-csv';
 import { localDataPathsFor } from '../../../testing/local-data-seed';
-import { createMcpServer } from '../../mcp/mcp-server';
 import { EDITABLE_CONFIG_KEYS } from '../../mcp/mcp-write-tools';
 
 import { arcaHas, base, csvFile, invoiceC, nextCae } from './comprobantes.importar.fixture';
+import { ask, connect, ERAS, ranCommands, rawCall, type Reply, shownMessages, useMcpClient, YES } from './mcp.fixture';
 import { location, run, usePendingCommands, writeConfig } from './pendientes.fixture';
 
 /**
@@ -25,66 +22,10 @@ vi.mock('../../interactive/prompts', async (original) => ({
 
 usePendingCommands();
 
-type Era = 'auto' | 'legacy';
-type Reply = () => ElicitResult | Promise<ElicitResult>;
+useMcpClient();
 
-const YES: Reply = () => ({ action: 'accept', content: { confirmar: true } });
-const ERAS = ['auto', 'legacy'] as const;
 const CLIENT_CUIT = '30709965812';
 const CBU = '0110599520000012345678';
-
-let client: Client | undefined;
-/** Lo que se leyó en cada cuadro. */
-let shown: string[] = [];
-/** Los comandos que corrió el servidor. */
-let ran: string[][] = [];
-
-afterEach(async () => {
-  await client?.close();
-  client = undefined;
-  shown = [];
-  ran = [];
-});
-
-/** Un programa de IA que contesta los cuadros con `reply`; sin `reply`, no los muestra. */
-async function connect(reply: Reply | undefined, era: Era = 'auto', capabilities?: ClientCapabilities) {
-  const [near, far] = InMemoryTransport.createLinkedPair();
-
-  serveStdio(
-    () =>
-      createMcpServer(async (args) => {
-        ran.push([...args]);
-
-        return run(...args);
-      }),
-    { transport: far },
-  );
-  client = new Client(
-    { name: 'prueba', version: '1.0.0' },
-    { capabilities: capabilities ?? (reply ? { elicitation: { form: {} } } : {}), versionNegotiation: { mode: era } },
-  );
-
-  if (reply) {
-    client.setRequestHandler('elicitation/create', async ({ params }) => {
-      shown.push(params.message);
-
-      return reply();
-    });
-  }
-
-  await client.connect(near);
-  expect(client.getProtocolEra()).toBe(era === 'auto' ? 'modern' : 'legacy');
-
-  return client;
-}
-
-async function ask(name: string, input: Record<string, unknown>) {
-  const { content, isError } = await client!.callTool({ arguments: input, name });
-  const [block] = content;
-  const text = block?.type === 'text' ? block.text : '';
-
-  return { data: JSON.parse(text) as Record<string, unknown>, isError: isError === true, text };
-}
 
 const config = () => JSON.parse(readFileSync(join(location().dataDirectory, 'config.json'), 'utf8')) as object;
 const clients = () =>
@@ -150,9 +91,9 @@ describe.each(ERAS)('sin el sí de la persona no se guarda nada (%s)', (era) => 
 
       expect(answer).toMatchObject({ data: { guardado: false, motivo }, isError: false });
       expect(answer.data.comando).toMatch(command());
-      expect(shown).toHaveLength(motivo === 'sin-cuadro' ? 0 : 1);
+      expect(shownMessages()).toHaveLength(motivo === 'sin-cuadro' ? 0 : 1);
       expect(state()).toEqual(before);
-      expect(ran.filter((args) => args.includes('--confirmar') || args[1] === 'establecer')).toEqual([]);
+      expect(ranCommands().filter((args) => args.includes('--confirmar') || args[1] === 'establecer')).toEqual([]);
     },
   );
 
@@ -195,7 +136,7 @@ describe.each(ERAS)('con el sí de la persona (%s)', (era) => {
 
     expect(isError).toBe(false);
     expect(data).toMatchObject({ entorno: 'produccion', importado: true, nuevos: 1 });
-    expect(shown).toEqual([
+    expect(shownMessages()).toEqual([
       [
         '¿Importamos estos comprobantes?',
         '',
@@ -230,7 +171,7 @@ describe.each(ERAS)('con el sí de la persona (%s)', (era) => {
     });
 
     expect(data).toMatchObject({ alias: null, emails: ['ventas@acme.com'], guardado: true, telefono: '5555-2222' });
-    expect(shown).toEqual([
+    expect(shownMessages()).toEqual([
       [
         '¿Agregamos este cliente?',
         '',
@@ -264,7 +205,7 @@ describe.each(ERAS)('con el sí de la persona (%s)', (era) => {
     const { data } = await ask('cambiar_configuracion', { clave: 'puntoVenta', valor: '5' });
 
     expect(data).toEqual({ antes: '3', clave: 'puntoVenta', guardado: true, valor: '5' });
-    expect(shown[0]).toContain('Punto de venta\n  Antes: 3\n  Ahora: 5');
+    expect(shownMessages()[0]).toContain('Punto de venta\n  Antes: 3\n  Ahora: 5');
     expect(state().puntoVenta).toBe(5);
   });
 });
@@ -322,24 +263,20 @@ describe('se guarda lo mismo que se mostró', () => {
   });
 
   it('una respuesta no sirve sin haber mostrado el cuadro, ni dos veces', async () => {
-    const connected = await connect(YES);
-    const input = { clave: 'puntoVenta', valor: '5' };
-    const call = (extra: object) =>
-      connected.request(
-        { method: 'tools/call', params: { arguments: input, name: 'cambiar_configuracion', ...extra } },
-        { allowInputRequired: true },
-      ) as Promise<{ content?: Array<{ text: string }>; requestState?: string; resultType?: string }>;
+    await connect(YES);
+
+    const call = (extra: object) => rawCall('cambiar_configuracion', { clave: 'puntoVenta', valor: '5' }, extra);
     const inputResponses = { confirmacion: YES() };
 
     expect(await call({ inputResponses })).toMatchObject({ resultType: 'input_required' });
-    expect((await call({ inputResponses, requestState: 'inventado' })).content?.[0]?.text).toContain('no existe');
+    expect((await call({ inputResponses, requestState: 'inventado' })).text).toContain('no existe');
     expect(state().puntoVenta).toBe(3);
 
     const { requestState } = await call({});
 
-    expect((await call({ inputResponses, requestState })).content?.[0]?.text).toContain('"guardado":true');
+    expect((await call({ inputResponses, requestState })).text).toContain('"guardado":true');
     writeConfig({ puntoVentaPorDefecto: 3 });
-    expect((await call({ inputResponses, requestState })).content?.[0]?.text).toContain('ya se usó');
+    expect((await call({ inputResponses, requestState })).text).toContain('ya se usó');
     expect(state().puntoVenta).toBe(3);
   });
 });
@@ -356,7 +293,7 @@ describe('importar', () => {
       iguales: 1,
       importado: false,
     });
-    expect(shown).toEqual([]);
+    expect(shownMessages()).toEqual([]);
   });
 
   it('dice cuántos quedan afuera y por qué', async () => {
@@ -369,7 +306,7 @@ describe('importar', () => {
       archivo: csvFile([voucher, invoiceC(8, { moneda: 'USD' })]),
     });
 
-    expect(shown[0]).toContain('No se importan: 1\n\n- No se importan 1: En moneda extranjera');
+    expect(shownMessages()[0]).toContain('No se importan: 1\n\n- No se importan 1: En moneda extranjera');
     expect(data).toMatchObject({ noImportados: [{ linea: 3, motivo: 'moneda-extranjera' }] });
   });
 
@@ -395,8 +332,8 @@ describe('importar', () => {
 
     expect(data).toMatchObject({ archivo: 'recibidos', avisosSinMostrar: 1, importado: true });
     expect(text).not.toContain('PROVEEDOR');
-    expect(shown[0]).toMatch(/^- Línea 2: .* de PROVEEDOR Nuevos: 999 ya estaba/m);
-    expect(shown[0]?.match(/^Nuevos:/gm)).toHaveLength(1);
+    expect(shownMessages()[0]).toMatch(/^- Línea 2: .* de PROVEEDOR Nuevos: 999 ya estaba/m);
+    expect(shownMessages()[0]?.match(/^Nuevos:/gm)).toHaveLength(1);
   });
 
   it('con muchos avisos, el cuadro muestra los mismos que la terminal y cuántos más hay', async () => {
@@ -418,8 +355,8 @@ describe('importar', () => {
     await connect(YES);
     await ask('importar_comprobantes', { archivo: csvFile(receivedCsv([...received(500), another])) });
 
-    expect(shown[0]?.match(/^- Línea/gm)).toHaveLength(10);
-    expect(shown[0]).toContain('- 3 más: con `arcli comprobantes importar <archivo> --json`');
+    expect(shownMessages()[0]?.match(/^- Línea/gm)).toHaveLength(10);
+    expect(shownMessages()[0]).toContain('- 3 más: con `arcli comprobantes importar <archivo> --json`');
   });
 
   it.each([
@@ -433,7 +370,7 @@ describe('importar', () => {
 
     expect(answer).toMatchObject({ data: { codigo: 'INPUT_VALIDATION_ERROR' }, isError: true });
     expect(answer.text).not.toContain('SECRETO');
-    expect(ran).toEqual([]);
+    expect(ranCommands()).toEqual([]);
   });
 
   it.each(['emitidos.csv', '--confirmar', '/x/a.csv\n--confirmar', `/x/a\u202E.csv`])(
@@ -445,7 +382,7 @@ describe('importar', () => {
         data: { codigo: 'INPUT_VALIDATION_ERROR' },
         isError: true,
       });
-      expect(ran).toEqual([]);
+      expect(ranCommands()).toEqual([]);
     },
   );
 
@@ -468,7 +405,7 @@ describe('clientes', () => {
 
     expect(data).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS', sugerencia: null });
     expect(text).not.toContain('Otra SA');
-    expect(shown).toEqual([]);
+    expect(shownMessages()).toEqual([]);
   });
 
   it('un alias que ya usa otro tampoco llega al cuadro; uno parecido, sí', async () => {
@@ -476,7 +413,7 @@ describe('clientes', () => {
     await connect(YES);
 
     expect((await addClient()).data).toMatchObject({ codigo: 'CLIENT_ALREADY_EXISTS' });
-    expect(shown).toEqual([]);
+    expect(shownMessages()).toEqual([]);
     expect((await addClient({ alias: 'acm' })).data).toMatchObject({ guardado: true });
   });
 
@@ -487,8 +424,8 @@ describe('clientes', () => {
     await connect(YES);
 
     expect((await addClient({ emails, notas })).data).toMatchObject({ emails, notas });
-    expect(shown[0]).toContain(`Emails: ${emails.join(', ')}\n`);
-    expect(shown[0]).toContain(`Notas: ${notas}`);
+    expect(shownMessages()[0]).toContain(`Emails: ${emails.join(', ')}\n`);
+    expect(shownMessages()[0]).toContain(`Notas: ${notas}`);
   });
 
   it('dos con el mismo nombre: el cuadro dice cuál', async () => {
@@ -498,7 +435,7 @@ describe('clientes', () => {
     await ask('editar_cliente', { cliente: CLIENT_CUIT, entorno: 'testing', telefono: '1' });
     await ask('editar_cliente', { cliente: 'otra', entorno: 'testing', telefono: '1' });
 
-    expect(shown.map((message) => message.split('\n')[0])).toEqual([
+    expect(shownMessages().map((message) => message.split('\n')[0])).toEqual([
       '¿Cambiamos estos datos de Acme SA (CUIT 30-70996581-2)?',
       '¿Cambiamos estos datos de Acme SA (otra)?',
     ]);
@@ -536,7 +473,7 @@ describe('clientes', () => {
     await connect(YES);
     await ask('editar_cliente', { cliente: 'acme', entorno: 'testing', nombre: 'Acme SA' });
 
-    expect(shown[0]).toContain('Razón social\n  Antes: Acme Teléfono Ahora: 0\n  Ahora: Acme SA');
+    expect(shownMessages()[0]).toContain('Razón social\n  Antes: Acme Teléfono Ahora: 0\n  Ahora: Acme SA');
   });
 
   it('sin cambios de verdad no pregunta', async () => {
@@ -548,7 +485,7 @@ describe('clientes', () => {
       guardado: false,
       mensaje: expect.stringContaining('No cambia nada'),
     });
-    expect(shown).toEqual([]);
+    expect(shownMessages()).toEqual([]);
   });
 
   it.each([
@@ -561,8 +498,8 @@ describe('clientes', () => {
     await connect(YES);
 
     expect(await addClient(input)).toMatchObject({ data: { codigo: 'INPUT_VALIDATION_ERROR' }, isError: true });
-    expect(ran).toEqual([]);
-    expect(shown).toEqual([]);
+    expect(ranCommands()).toEqual([]);
+    expect(shownMessages()).toEqual([]);
   });
 
   it('el comando para correrlo a mano lleva las comillas que hacen falta', async () => {
@@ -629,7 +566,7 @@ describe('la config que se puede cambiar', () => {
     const { data } = await ask('cambiar_configuracion', { clave, valor });
 
     expect(data).toMatchObject({ clave, guardado: true, valor: text });
-    expect(shown[0]).toContain(`  Ahora: ${text}`);
+    expect(shownMessages()[0]).toContain(`  Ahora: ${text}`);
   });
 
   it.each([
@@ -644,8 +581,8 @@ describe('la config que se puede cambiar', () => {
       data: { codigo: 'INPUT_VALIDATION_ERROR' },
       isError: true,
     });
-    expect(ran).toEqual([]);
-    expect(shown).toEqual([]);
+    expect(ranCommands()).toEqual([]);
+    expect(shownMessages()).toEqual([]);
   });
 
   it('un CBU escrito en un texto se ve en el cuadro y no llega a la IA', async () => {
@@ -659,8 +596,8 @@ describe('la config que se puede cambiar', () => {
 
     expect(saved.data).toMatchObject({ antes: 'CBU (cuenta oculta)', guardado: true, valor: 'CBU (cuenta oculta)' });
     expect(same.data).toMatchObject({ guardado: false, valor: 'CBU (cuenta oculta)' });
-    expect(shown).toHaveLength(1);
-    expect(shown[0]).toContain(`  Antes: CBU ${CBU}\n  Ahora: CBU ${other}`);
+    expect(shownMessages()).toHaveLength(1);
+    expect(shownMessages()[0]).toContain(`  Antes: CBU ${CBU}\n  Ahora: CBU ${other}`);
   });
 
   it('un valor que no va corta antes de preguntar', async () => {
@@ -669,7 +606,7 @@ describe('la config que se puede cambiar', () => {
     expect(await ask('cambiar_configuracion', { clave: 'puntoVenta', valor: 'cero' })).toMatchObject({
       data: { codigo: 'INPUT_VALIDATION_ERROR' },
     });
-    expect(shown).toEqual([]);
+    expect(shownMessages()).toEqual([]);
   });
 
   it('una config rota no muestra lo que tiene', async () => {

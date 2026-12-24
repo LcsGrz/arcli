@@ -2,12 +2,16 @@ import { z } from 'zod';
 
 import { parseJsonInput } from '../../lib/json/json-input-issues';
 import { type ArcliEnvironment, arcliEnvironmentSchema } from '../../modules/config/config.schemas';
+import type { ScriptResult } from '../../services/process/run-node-script';
+
+import type { McpAnswer } from './mcp-answer';
 
 /* Qué es una herramienta de `arcli mcp` y cómo se define. La lista está en mcp-tools.ts. */
 
 /**
  * Cuánto puede hacer sin preguntar. `directo`: consulta o arma una vista previa. `con-confirmacion`: guarda algo, y
- * antes la persona ve qué cambia y lo confirma en un cuadro del programa de IA (mcp-confirmation.ts).
+ * antes la persona ve qué cambia y lo confirma en un cuadro del programa de IA (mcp-confirmation.ts). `emite`: lo mismo,
+ * con un comprobante.
  */
 export type McpToolLevel = McpTool['level'];
 
@@ -37,12 +41,20 @@ export interface ChangeRow {
 
 /** Lo que se le muestra a la persona y lo que se corre si dice que sí. */
 export interface ReviewedChange {
+  /** Lo que dice la casilla del sí, si no es "Sí, lo confirmo". */
+  readonly accept?: string;
+  /** Cómo se lee lo que contestó `save`, si no alcanza con sus campos. */
+  readonly answerOf?: (result: ScriptResult) => McpAnswer;
   /** Lo mismo, para correrlo a mano: sin `arcli`. */
   readonly command: readonly string[];
+  /** Lo que hay que saber antes de correr `command`. */
+  readonly commandNote?: string;
   readonly notes?: readonly string[];
   readonly question: string;
   readonly rows: readonly ChangeRow[];
   readonly save: ArcliCall;
+  /** Cómo se dice que no se hizo, si no es `guardado: false`. */
+  readonly undone?: object;
   /** De qué versión de lo guardado salió, si las filas no alcanzan para saber que cambió. */
   readonly version?: string;
 }
@@ -66,7 +78,7 @@ export interface DirectTool extends McpToolBase {
 }
 
 export interface ConfirmedTool extends McpToolBase {
-  readonly level: 'con-confirmacion';
+  readonly level: 'con-confirmacion' | 'emite';
   /** Mira qué cambiaría, sin guardar nada. Se llama antes de preguntar y otra vez antes de guardar. */
   readonly review: (input: unknown, read: ReadArcli) => Promise<Review>;
 }
@@ -76,6 +88,19 @@ export type McpTool = ConfirmedTool | DirectTool;
 export const environment = arcliEnvironmentSchema
   .describe('`produccion`: los comprobantes de verdad. `testing`: el entorno de pruebas de ARCA.')
   .meta({ title: 'Entorno' });
+
+/**
+ * Un texto que se guarda, sale en un PDF o va a la línea de comandos: un renglón, que no puede ser un flag y sin caracteres
+ * invisibles, así lo que se ve en el cuadro es lo que queda.
+ */
+export const lineText = (max: number) =>
+  z.string().regex(new RegExp(`^(?!-)[^\\p{C}\\p{Zl}\\p{Zp}]{1,${max}}$`, 'u'), {
+    error: `tiene que ser un texto de una línea, de hasta ${max} caracteres, que no empiece con un guion`,
+  });
+
+/** El `--json` de un comando de este mismo ARCLI, para leerlo acá. No sale así: lo que sale tiene su lista. */
+export const ownJson = <Json extends object>() =>
+  z.custom<Json>((value) => typeof value === 'object' && value !== null);
 
 type Input<Shape extends z.ZodRawShape> = z.infer<z.ZodObject<Shape>>;
 
@@ -117,13 +142,15 @@ export function defineTool<Shape extends z.ZodRawShape>({
 
 export function defineConfirmedTool<Shape extends z.ZodRawShape>({
   input: shape,
+  level = 'con-confirmacion',
   review,
   ...tool
 }: Omit<ConfirmedTool, 'input' | 'level' | 'review'> & {
   readonly input: Shape;
+  readonly level?: ConfirmedTool['level'];
   readonly review: (input: Input<Shape>, read: ReadArcli) => Promise<Review> | Review;
 }): ConfirmedTool {
   const { input, parse } = strictInput(tool.name, shape);
 
-  return { ...tool, input, level: 'con-confirmacion', review: async (value, read) => review(parse(value), read) };
+  return { ...tool, input, level, review: async (value, read) => review(parse(value), read) };
 }

@@ -1233,7 +1233,7 @@ Abre una terminal con ARCLI. Si termina con un error, la ventana espera un Enter
 claude mcp add --scope user arcli -- arcli mcp
 ```
 
-No tiene flags. Cada herramienta corre un comando de ARCLI con `--json`; ninguna emite.
+No tiene flags. Cada herramienta corre un comando de ARCLI con `--json`.
 
 Las que consultan contestan directo:
 
@@ -1247,6 +1247,18 @@ Las que consultan contestan directo:
 | `estado_arca`               | `arcli estado`                 | ninguno                                                                                                                |
 | `previsualizar_comprobante` | `arcli <tipo> --previsualizar` | `tipo` (A, B o C: factura, nota o recibo) y `comprobante`, con las claves de [`--cargar`](input-output.md) de A, B y C |
 
+La que emite le muestra antes a la persona la vista previa, en un cuadro del programa de IA, y emite solo si la confirma, en testing y en producción:
+
+| Herramienta          | Comando                 | Datos                                                                                      |
+| -------------------- | ----------------------- | ------------------------------------------------------------------------------------------ |
+| `emitir_comprobante` | `arcli <tipo> --emitir` | `entorno`, `tipo` y `comprobante`, los de `previsualizar_comprobante`. De a uno: sin lotes |
+
+La respuesta dice `emitido`:
+
+- **`si`:** con `cae`, `caeVencimiento`, `numero`, `estado`, `solicitud`, `avisos` y, si se hizo, `pdf` (`guardado` o `no se pudo hacer`, sin la ruta).
+- **`no`:** ARCA lo rechazó (`estado: "rechazado"`, con `observaciones` y `errores`), hubo un error antes de mandarlo, ya hay una venta igual emitida (`codigo: "EMISSION_UNCERTAIN"`) o la persona no lo confirmó: ahí trae `motivo` y `comando`, como las que guardan. El `comando` va sin `--emitir`: en la terminal muestra la vista previa y pregunta, salvo que la config tenga `emitir true`: ahí emite sin preguntar, y el `mensaje` lo avisa. Con `motivo: "cambio"` (la fecha, la cotización, el cliente o la config, o ya se emitió uno igual) no va `comando`: hay que pedirlo de nuevo.
+- **`no-se-sabe`:** se mandó y ARCA no contestó, o ya había una venta igual sin confirmar. No se vuelve a emitir: `comando` es el `arcli pendientes reintentar` que tiene que correr la persona.
+
 Las que guardan le muestran antes a la persona, en un cuadro del programa de IA, qué cambia, y guardan solo si lo confirma:
 
 | Herramienta             | Comando                       | Datos                                                                                                                                                                                                                  |
@@ -1257,7 +1269,7 @@ Las que guardan le muestran antes a la persona, en un cuadro del programa de IA,
 | `cambiar_configuracion` | `arcli config establecer`     | `clave` y `valor`                                                                                                                                                                                                      |
 
 - **Claves que se pueden cambiar:** `alicuota`, `asistente.comandoEquivalente`, `asistente.ofrecerGuardarCliente`, `concepto`, `condicionVenta`, `emisor.condicionIva`, `emisor.domicilio`, `emisor.iibb`, `emisor.inicioActividades`, `emisor.razonSocial`, `exportacion.actividad`, `filasPorLista`, `ivaReceptor`, `moneda`, `monotributo.tope`, `pdf` y `puntoVenta`. Ninguna otra.
-- **Si no se guardó**, la respuesta trae `guardado: false`, `mensaje`, `comando` (para que la persona lo corra en su terminal; en Windows, en PowerShell) y `motivo`: `rechazado`, `cancelado` (cerró el cuadro), `sin-cuadro` (el programa no lo muestra), `fallo` (con la revisión 2026-07-28 del protocolo el programa corta el pedido y no llega respuesta) o `cambio` (el archivo, el cliente o la config cambiaron mientras se confirmaba).
+- **Si no se guardó**, la respuesta trae `guardado: false`, `mensaje`, `comando` (para que la persona lo corra en su terminal; en Windows, en PowerShell) y `motivo`: `rechazado`, `cancelado` (cerró el cuadro), `sin-cuadro` (el programa no lo muestra), `fallo` (con la revisión 2026-07-28 del protocolo el programa corta el pedido y no llega respuesta) o `cambio` (el archivo, el cliente o la config cambiaron mientras se confirmaba; sin `comando`).
 - **Los avisos de un archivo de recibidos** nombran a otros: van en el cuadro, y en la respuesta va solo cuántos son (`avisosSinMostrar`).
 
 En todas:
@@ -1267,7 +1279,7 @@ En todas:
 - **Un error** trae `codigo`, `error` y `sugerencia`, como en [`--json`](input-output.md#formato-de-errores), sin rutas de archivos ni números de cuenta.
 - **`comprobante` no acepta** `emitir`, `pdf`, `guardarCliente`, `anulacion` ni los datos de la cuenta bancaria. Por eso no están la FCE ni sus notas; la Factura E tampoco.
 - **`resumen` no acepta `--todo-importado`:** eso lo afirma la persona, en su terminal.
-- Los pedidos se contestan de a uno. Cancelar uno, o cerrar el programa, corta el comando en curso.
+- Los pedidos se contestan de a uno. Cancelar uno, o cerrar el programa, corta el comando en curso. Si ya se mandó un comprobante a ARCA, espera la respuesta y lo guarda; en Windows se corta igual y queda entre los [pendientes](#comprobantes-pendientes).
 
 ## Clientes
 

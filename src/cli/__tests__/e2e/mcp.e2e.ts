@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { databaseSnapshot } from '../../../testing/database-snapshot';
 import { invoiceA, receivedCsv } from '../../../testing/issued-csv';
 import { createClientsAt, localDataPathsFor, saveVouchersAt } from '../../../testing/local-data-seed';
+import { readPendingRows } from '../../../testing/pending-database';
 
 import { arca, arcliCommand, file, location, startArcli, useArcliProcesses } from './arcli-process.fixture';
 
@@ -153,6 +154,7 @@ describe.each(['auto', 'legacy'] as const)('un cliente de MCP (%s)', (mode) => {
       'categorias_monotributo',
       'estado_arca',
       'previsualizar_comprobante',
+      'emitir_comprobante',
       'importar_comprobantes',
       'agregar_cliente',
       'editar_cliente',
@@ -317,6 +319,87 @@ describe.each(['auto', 'legacy'] as const)('lo que guarda, con el sí de la pers
     ]);
     expect(JSON.parse((await startArcli('config', '--json').closed).stdout)).toMatchObject({ puntoVenta: 5 });
     expect(readdirSync(temporary)).toEqual([]);
+  });
+});
+
+// Los casos, con el programa en memoria, en commands/__tests__/mcp.emitir.test.ts: acá, con procesos de verdad.
+describe('emitir, con el sí de la persona', () => {
+  const SALE = {
+    comprobante: { concepto: 'servicios', montoTotal: 1000, tipoDocumento: 'consumidor-final' },
+    tipo: 'fc',
+  };
+  const saved = () => databaseSnapshot(vouchers())?.comprobantes ?? [];
+
+  it.each(['auto', 'legacy'] as const)('emite uno y queda guardado (%s)', async (mode) => {
+    arca().useLedger();
+    await connect(mode, true);
+
+    expect((await ask('emitir_comprobante', SALE)).data).toMatchObject({ emitido: 'si', numero: 42 });
+    expect(arca().count('FECAESolicitar')).toBe(1);
+    expect(saved()).toHaveLength(1);
+    expect(readdirSync(temporary)).toEqual([]);
+  });
+
+  /** ARCA recibió la solicitud y todavía no contesta. */
+  async function waitingForArca(mode: 'auto' | 'legacy') {
+    let answer = (): void => undefined;
+    const demora = new Promise<void>((resolve) => (answer = resolve));
+
+    arca().useLedger();
+    arca().respond((operation) => (operation === 'FECAESolicitar' ? { demora } : undefined));
+    recordProcesses();
+
+    const { transport } = await connect(mode, true);
+    const cancel = new AbortController();
+    const asked = ask('emitir_comprobante', SALE, cancel.signal).catch((error: unknown) => error);
+
+    await vi.waitFor(() => expect(arca().count('FECAESolicitar')).toBe(1), { timeout: 30_000 });
+
+    return { answer, asked, cancel, server: transport.pid ?? 0 };
+  }
+
+  const CUTS = {
+    'cancela el pedido': ({ cancel }) => cancel.abort(),
+    'cierra el programa': () => void client?.close(),
+    'el programa se cae': ({ server }) => process.kill(server, 'SIGKILL'),
+    'el programa termina': ({ server }) => process.kill(server, 'SIGTERM'),
+  } satisfies Record<string, (waiting: Awaited<ReturnType<typeof waitingForArca>>) => void>;
+
+  // En Windows cortar mata el proceso sin avisar: queda en la cola, como en el test de abajo.
+  it
+    .skipIf(process.platform === 'win32')
+    .each(
+      (['auto', 'legacy'] as const).flatMap((mode) =>
+        (Object.keys(CUTS) as Array<keyof typeof CUTS>).map((how) => ({ how, mode })),
+      ),
+    )('$how mientras ARCA contesta: el comprobante queda guardado ($mode)', async ({ how, mode }) => {
+    const waiting = await waitingForArca(mode);
+
+    CUTS[how](waiting);
+    await waiting.asked;
+    waiting.answer();
+    await vi.waitFor(() => expect(running().filter((command) => command !== 'mcp')).toEqual([]), { timeout: 20_000 });
+
+    expect(saved()).toHaveLength(1);
+    expect(readPendingRows(location())).toMatchObject([{ estado: 'emitido', numero: 42 }]);
+    expect(arca().count('FECAESolicitar')).toBe(1);
+  });
+
+  it('si se corta todo, queda en los pendientes', async () => {
+    const waiting = await waitingForArca('auto');
+
+    for (const { pid } of started()) {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {
+        // Ya había terminado.
+      }
+    }
+
+    await waiting.asked;
+    waiting.answer();
+
+    expect(readPendingRows(location())).toMatchObject([{ cae: null, estado: 'enviando', numero: 42 }]);
   });
 });
 

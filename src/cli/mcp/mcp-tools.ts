@@ -2,19 +2,19 @@ import { z } from 'zod';
 
 import { CUIT_LENGTH_REASON, parseCuit } from '../../lib/identity/cuit';
 import { POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
-import { billingJsonInputSchema } from '../../modules/billing/billing.json-input';
 import { EXPORT_VOUCHER_KINDS } from '../../modules/catalog/export-kinds';
 import { VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
-import { billingConceptValueSchema, billingIvaConditionSchema } from '../../modules/catalog/voucher-values';
 
 import { defineTool, type McpTool } from './mcp-tool';
+import { shortcutOf, VOUCHER_TOOLS } from './mcp-voucher-tools';
 import { WRITE_TOOLS } from './mcp-write-tools';
 import { fields, listOf, text, texts } from './shown-fields';
 
 /*
  * Lo que `arcli mcp` le ofrece a un programa de IA: la única lista. Cada herramienta corre un comando que ya existe, con
- * `--json`; sumar una es sumar un elemento. Las que guardan algo están en mcp-write-tools.ts y llevan otro nivel, con la
- * confirmación de la persona (docs/architecture.md, "Conexión con IA").
+ * `--json`; sumar una es sumar un elemento. La vista previa y la emisión están en mcp-voucher-tools.ts, y las que guardan algo, en
+ * mcp-write-tools.ts. Emitir y guardar llevan otro nivel, con la confirmación de la persona (docs/architecture.md,
+ * "Conexión con IA").
  */
 
 // --- Entrada ----------------------------------------------------------------------------------------------------------
@@ -43,36 +43,11 @@ const cuit = z.string().transform((raw, context) => {
 
 const VOUCHER_KINDS = Object.values(VOUCHER_KIND_MAP);
 
-/** El atajo de un comprobante, con el nombre de cada uno en la descripción. */
-function shortcutOf(kinds: ReadonlyArray<{ readonly displayName: string; readonly shortcut: string }>) {
-  const shortcuts = kinds.map(({ shortcut }) => shortcut);
-
-  return z
-    .enum(shortcuts, { error: `tiene que ser uno de estos: ${shortcuts.join(', ')}` })
-    .describe(kinds.map(({ displayName, shortcut }) => `${shortcut}: ${displayName}`).join('; '));
-}
-
 const anyVoucher = shortcutOf([...VOUCHER_KINDS, ...EXPORT_VOUCHER_KINDS]);
 
 /** `--flag=valor`, si hay valor. */
 const option = (flag: string, value: number | string | undefined): string[] =>
   value === undefined ? [] : [`--${flag}=${value}`];
-
-/**
- * Las claves de `--cargar` que no van en la vista previa: las que emiten, guardan o hacen un PDF, y las de la FCE, que
- * llevan la cuenta bancaria.
- */
-const previewInput = billingJsonInputSchema.omit({
-  aliasCbu: true,
-  anulacion: true,
-  cbu: true,
-  cuenta: true,
-  emitir: true,
-  guardarCliente: true,
-  pdf: true,
-  previsualizar: true,
-  transferencia: true,
-});
 
 // --- Salida -----------------------------------------------------------------------------------------------------------
 
@@ -169,21 +144,6 @@ const status = fields('latenciaMs', 'listo').extend({
   puntoVentaDetalle: fields('estado', 'numero', 'tipoEmision').optional(),
   servidores: servers,
   servidoresExportacion: servers,
-});
-
-/** Lo que se le mandaría a ARCA, con sus nombres. Sin `Opcionales`: en una FCE trae el CBU y el alias. */
-const preview = fields('atajo', 'comprobante', 'estado', 'previsualizacion', 'puntoVenta', 'tipoArca').extend({
-  avisos: texts,
-  solicitud: fields(
-    ...(['CanMisMonExt', 'CbteFch', 'CbteTipo', 'Concepto', 'CondicionIVAReceptorId', 'DocNro', 'DocTipo'] as const),
-    ...(['FchServDesde', 'FchServHasta', 'FchVtoPago', 'ImpIVA', 'ImpNeto', 'ImpOpEx', 'ImpTotConc'] as const),
-    ...(['ImpTotal', 'ImpTrib', 'MonCotiz', 'MonId', 'PtoVta'] as const),
-  ).extend({
-    CbtesAsoc: listOf(fields('CbteFch', 'Cuit', 'Nro', 'PtoVta', 'Tipo')),
-    Iva: listOf(fields('BaseImp', 'Id', 'Importe')),
-    PeriodoAsoc: fields('FchDesde', 'FchHasta').optional(),
-  }),
-  sugerencias: texts,
 });
 
 // --- La lista ---------------------------------------------------------------------------------------------------------
@@ -284,26 +244,6 @@ export const MCP_TOOLS: readonly McpTool[] = [
     name: 'estado_arca',
     title: 'Estado de ARCA',
   }),
-  defineTool({
-    command: ({ comprobante, tipo }) => ({ args: [tipo, '--previsualizar'], file: comprobante, shown: preview }),
-    description:
-      'Arma un comprobante A, B o C (factura, nota o recibo), lo valida y muestra lo que se le mandaría a ARCA. No emite nada y no se puede emitir desde acá: para emitirlo, la persona usa ARCLI en su terminal. No sirve para la Factura E ni para la Factura de Crédito Electrónica.',
-    input: {
-      comprobante: previewInput.describe(
-        [
-          'Los datos del comprobante. Lo que falte sale de la configuración de la persona.',
-          'montoTotal: el total, con IVA incluido.',
-          `concepto: ${billingConceptValueSchema.options.join(', ')}.`,
-          'Para quién: cliente (uno guardado), o tipoDocumento (cuit, cuil, dni, consumidor-final) con numeroDocumento.',
-          `ivaReceptor: ${billingIvaConditionSchema.options.join(', ')}.`,
-          'Las fechas, DD/MM/AAAA.',
-          'En una nota: `comprobanteAsociado` con `atajo`, `numero` y `puntoVenta`, o `periodoAsociado` con `desde` y `hasta`.',
-        ].join('\n'),
-      ),
-      tipo: shortcutOf(VOUCHER_KINDS.filter(({ isElectronicCredit }) => !isElectronicCredit)),
-    },
-    name: 'previsualizar_comprobante',
-    title: 'Vista previa de un comprobante',
-  }),
+  ...VOUCHER_TOOLS,
   ...WRITE_TOOLS,
 ];

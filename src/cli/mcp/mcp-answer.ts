@@ -50,6 +50,9 @@ const SHOWN_ERRORS: Partial<Record<ErrorCode, 'sin-sugerencia' | 'todo'>> = {
   WSFE_SERVICE_NOT_AUTHORIZED: 'todo',
 };
 
+/** Dónde corre la persona un comando que se le pasa. En Windows las comillas son las de PowerShell: en `cmd`, un `&` de un nombre correría otra cosa. */
+export const personTerminal = () => (process.platform === 'win32' ? 'PowerShell (no en cmd)' : 'su terminal');
+
 const HIDDEN_ERROR = 'ARCLI no pudo contestar. El detalle se ve corriendo el comando en la terminal.';
 
 const fieldProblems = z.array(
@@ -59,7 +62,7 @@ const fieldProblems = z.array(
 const cliError = z.object({ codigo: z.string(), detalles: z.unknown().optional(), error: text, sugerencia: text });
 
 /** Un error con el contrato de siempre: `codigo`, `error` y `sugerencia`; y `campos`, si los datos están mal. */
-export function errorAnswer(error: unknown, entorno?: ArcliEnvironment): McpAnswer {
+export function errorAnswer(error: unknown, entorno?: ArcliEnvironment, extra: object = {}): McpAnswer {
   const { data } = cliError.safeParse(error);
   const shown = data && SHOWN_ERRORS[data.codigo as ErrorCode];
   // Los del esquema del comprobante, que el texto no nombra.
@@ -72,13 +75,14 @@ export function errorAnswer(error: unknown, entorno?: ArcliEnvironment): McpAnsw
       sugerencia: shown === 'todo' ? data?.sugerencia : null,
       ...(shown && campos ? { campos } : {}),
       ...(entorno ? { entorno } : {}),
+      ...extra,
     },
     true,
   );
 }
 
 /** El JSON de una salida, o `undefined`. En stderr puede venir un aviso en texto antes del error. */
-function readJson(output: string): unknown {
+export function readJson(output: string): unknown {
   const start = output.search(/^\{/m);
 
   try {

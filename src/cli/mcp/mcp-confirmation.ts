@@ -12,14 +12,15 @@ import {
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 
+import { createTaskQueue } from '../../lib/concurrency/task-queue';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
 
-import { answer, type McpAnswer } from './mcp-answer';
-import type { ArcliCall, Review, ReviewedChange } from './mcp-tool';
+import { answer, type McpAnswer, personTerminal } from './mcp-answer';
+import type { Review, ReviewedChange } from './mcp-tool';
 
 /*
- * El sí de la persona antes de guardar, en un cuadro del programa de IA (elicitation de MCP). La IA no lo contesta: lo
+ * El sí de la persona antes de guardar o de emitir, en un cuadro del programa de IA (elicitation de MCP). La IA no lo contesta: lo
  * muestra y lo contesta el programa. Sirve para cualquier herramienta que dé un `ReviewedChange`.
  */
 
@@ -34,12 +35,11 @@ const ANSWER_TIMEOUT_MS = 10 * 60_000;
 /** Lo más largo que se muestra de un texto que no se guarda. Lo que se guarda se ve siempre entero. */
 const MAX_SHOWN_LENGTH = 500;
 
-/** En Windows las comillas de `comando` son las de PowerShell: en `cmd`, un `&` de un nombre correría otra cosa. */
 const runByHand = () =>
-  `Si la persona lo quiere hacer igual, pasale \`comando\` para que lo corra en ${process.platform === 'win32' ? 'PowerShell (no en cmd)' : 'su terminal'}. No lo corras vos.`;
+  `Si la persona lo quiere hacer igual, pasale \`comando\` para que lo corra en ${personTerminal()}. No lo corras vos.`;
 
 const NOT_SAVED = {
-  cambio: 'Lo que se iba a guardar cambió después de mostrarlo. Pedilo de nuevo, para que la persona vea cómo queda.',
+  cambio: 'Algo cambió después de mostrarlo. Pedilo de nuevo, para que la persona vea cómo queda.',
   cancelado: 'La persona cerró el cuadro sin contestar.',
   fallo: 'El programa de IA no pudo mostrar el cuadro para confirmar.',
   rechazado: 'La persona no lo confirmó.',
@@ -51,7 +51,10 @@ type NotSavedReason = keyof typeof NOT_SAVED;
 /** Lo que se mostró: alcanza para saber si lo que se va a guardar es lo mismo y para dar el comando. */
 interface Shown {
   readonly command: string;
+  readonly commandNote?: string;
   readonly fingerprint: string;
+  /** Cómo se dice que no se hizo. */
+  readonly undone: object;
 }
 
 /** Un dato en una línea: sin saltos ni caracteres invisibles, que podrían armar otro renglón o darlo vuelta. */
@@ -89,18 +92,22 @@ function shownOf(change: ReviewedChange): Shown {
 
   return {
     command: formatShellCommand(['arcli', ...change.command], process.platform),
+    commandNote: change.commandNote,
     fingerprint: createHash('sha256')
       .update(seen)
       .update(attachment ?? '')
       .digest('hex'),
+    undone: change.undone ?? { guardado: false },
   };
 }
 
-const notSaved = (motivo: NotSavedReason, { command }: Shown): McpAnswer =>
+/** Si algo cambió no va el comando: haría otra cosa que la que se mostró. */
+const notSaved = (motivo: NotSavedReason, { command, commandNote, undone }: Shown): McpAnswer =>
   answer({
-    comando: command,
-    guardado: false,
-    mensaje: motivo === 'cambio' ? NOT_SAVED[motivo] : `${NOT_SAVED[motivo]} ${runByHand()}`,
+    ...undone,
+    ...(motivo === 'cambio'
+      ? { mensaje: NOT_SAVED[motivo] }
+      : { comando: command, mensaje: [NOT_SAVED[motivo], runByHand(), commandNote].filter(Boolean).join(' ') }),
     motivo,
   });
 
@@ -108,7 +115,7 @@ const formOf = (change: ReviewedChange): ElicitRequestFormParams => ({
   message: changeMessage(change),
   mode: 'form',
   requestedSchema: {
-    properties: { confirmar: { title: 'Sí, lo confirmo', type: 'boolean' } },
+    properties: { confirmar: { title: change.accept ?? 'Sí, lo confirmo', type: 'boolean' } },
     required: ['confirmar'],
     type: 'object',
   },
@@ -132,7 +139,7 @@ function rejectionOf(responses: Record<string, unknown> | undefined): NotSavedRe
 interface Steps {
   /** Mira qué cambiaría, sin guardar. */
   readonly review: () => Promise<Review>;
-  readonly save: (call: ArcliCall) => Promise<McpAnswer>;
+  readonly save: (change: ReviewedChange) => Promise<McpAnswer>;
 }
 
 export type Confirm = (context: ServerContext, steps: Steps) => Promise<InputRequiredResult | McpAnswer>;
@@ -147,6 +154,11 @@ export type Confirm = (context: ServerContext, steps: Steps) => Promise<InputReq
 export function createConfirmation(server: McpServer): Confirm {
   /** Lo mostrado y sin contestar. Cada uno sirve una vez: repetir una respuesta no guarda de nuevo. */
   const pending = new Map<string, Shown>();
+  /**
+   * De a una, mirar de nuevo y guardar: si llegan dos iguales a la vez, la segunda mira cuando la primera ya terminó y ve lo
+   * que dejó.
+   */
+  const confirmations = createTaskQueue(1);
 
   const finish = async (
     shown: Shown,
@@ -159,11 +171,15 @@ export function createConfirmation(server: McpServer): Confirm {
       return notSaved(rejection, shown);
     }
 
-    const change = await review();
+    return confirmations.add(async () => {
+      const change = await review();
 
-    return 'nothing' in change || shownOf(change).fingerprint !== shown.fingerprint
-      ? notSaved('cambio', shown)
-      : save(change.save);
+      if ('nothing' in change) {
+        return answer(change.nothing);
+      }
+
+      return shownOf(change).fingerprint === shown.fingerprint ? save(change) : notSaved('cambio', shown);
+    });
   };
 
   return async ({ mcpReq }, steps) => {
@@ -175,7 +191,11 @@ export function createConfirmation(server: McpServer): Confirm {
       pending.delete(id);
 
       if (!shown) {
-        throw new InputValidationError('Esa confirmación ya se usó o no existe.', undefined, 'Pedilo de nuevo.');
+        throw new InputValidationError(
+          'Esa confirmación ya se usó o no existe.',
+          undefined,
+          'Antes de pedirlo de nuevo, fijate si ya se hizo.',
+        );
       }
 
       return finish(shown, mcpReq.inputResponses, steps);

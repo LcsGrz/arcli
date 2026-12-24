@@ -75,9 +75,10 @@ const answered = (call: ArcliCall, output: unknown): string =>
   commandAnswer(call, { code: 0, stderr: '', stdout: JSON.stringify(output) }).content[0]?.text ?? '';
 
 describe('la lista', () => {
-  it('es exactamente esta, y las que guardan piden confirmación', () => {
+  it('es exactamente esta, y las que emiten o guardan piden confirmación', () => {
     expect(MCP_TOOLS.map(({ level, name }) => ({ level, name }))).toEqual([
       ...TOOLS.map(({ name }) => ({ level: 'directo', name })),
+      { level: 'emite', name: 'emitir_comprobante' },
       ...['importar_comprobantes', 'agregar_cliente', 'editar_cliente', 'cambiar_configuracion'].map((name) => ({
         level: 'con-confirmacion',
         name,

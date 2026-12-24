@@ -34,25 +34,21 @@ import { clearFlagWord } from '../commands/clients.command.options';
 import { formatImportDays, importProblemText, limitedImportItems } from '../import-vouchers-output';
 import { readImportBytes } from '../import-vouchers-run';
 
-import { type ChangeRow, type ConfirmedTool, defineConfirmedTool, environment, type ReadArcli } from './mcp-tool';
+import {
+  type ChangeRow,
+  type ConfirmedTool,
+  defineConfirmedTool,
+  environment,
+  lineText,
+  ownJson,
+  type ReadArcli,
+} from './mcp-tool';
 import { fields, listOf, text, texts, withoutPrivateData } from './shown-fields';
 
 /*
  * Las herramientas que guardan algo. Ninguna guarda sin que la persona vea qué cambia y lo confirme
  * (mcp-confirmation.ts); acá solo se dice qué se muestra y qué comando se corre.
  */
-
-/**
- * Un texto que se guarda o que va a la línea de comandos: un renglón, que no puede ser un flag y sin caracteres
- * invisibles, así lo que se ve en el cuadro es lo que se guarda.
- */
-const lineText = (max: number) =>
-  z.string().regex(new RegExp(`^(?!-)[^\\p{C}\\p{Zl}\\p{Zp}]{1,${max}}$`, 'u'), {
-    error: `tiene que ser un texto de una línea, de hasta ${max} caracteres, que no empiece con un guion`,
-  });
-
-/** El `--json` de un comando de este mismo ARCLI, para leerlo acá. No sale así: lo que sale tiene su lista. */
-const ownJson = <Json extends object>() => z.custom<Json>((value) => typeof value === 'object' && value !== null);
 
 const WHO_CONFIRMS = 'Antes de guardar, la persona ve qué cambia y lo confirma en un cuadro. ';
 
