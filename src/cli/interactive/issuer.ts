@@ -11,9 +11,12 @@ import { listMissingIssuerKeys } from '../../modules/pdf/pdf-issuer';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { withConfigService } from '../config-service';
+import { formatCliError } from '../error-output';
+import { voucherEmailWarner } from '../voucher-email';
 
 import { wasAssistantOpened } from './output-guard';
-import { askTextStep } from './prompts';
+import { askTextStep, isPromptCancellation } from './prompts';
+import { emailIsReady, readyEmailAccount } from './send-email';
 
 type IssuerKey = 'cuit' | 'emisor.domicilio' | 'emisor.inicioActividades' | 'emisor.razonSocial';
 
@@ -139,9 +142,28 @@ export async function completeIssuer(config: ArcliConfig, escape = 'seguir sin P
   return completed;
 }
 
-/** Lo que "¿Emitimos?" necesita saber de los datos del emisor, en una emisión. */
+/** Que el email pedido no sale, dicho antes de emitir: `reason`, por qué, y `after`, qué hace falta para mandarlo. */
+const emailWillNotBeSent = (reason: string, after: string): string =>
+  `El email no va a salir${reason}. Podés emitir igual y mandarlo después con \`arcli email enviar\`${after}.`;
+
+/** Ofrece configurar el email que se pidió. Lo que falle se muestra: el comprobante es lo principal y se emite igual. */
+async function offerEmailAccount(): Promise<ArcliConfig['email']> {
+  try {
+    return await readyEmailAccount();
+  } catch (error) {
+    if (isPromptCancellation(error)) {
+      throw error;
+    }
+
+    writeTerminalOutput(formatCliError(error));
+
+    return undefined;
+  }
+}
+
+/** Lo que "¿Emitimos?" necesita tener listo del emisor, en una emisión: sus datos para el PDF y su email. */
 export interface EmissionIssuer {
-  /** La config con los datos completados, para el PDF y para lo que se guarda del comprobante. */
+  /** La config con lo completado, para el PDF, el email y lo que se guarda del comprobante. */
   readonly config: () => ArcliConfig;
   /**
    * "¿Emitimos?" con los datos pedidos antes, si el PDF ya está pedido (flag, archivo o `pdf siempre`), o después de
@@ -151,27 +173,65 @@ export interface EmissionIssuer {
   readonly confirm: <A>(ask: (plan: EmissionConfirmationPlan) => Promise<A>) => Promise<A | EmissionChoice>;
   /** Se pidieron y se dejaron sin completar: no se vuelven a pedir ni se hacen las otras preguntas del PDF. */
   readonly declined: () => boolean;
+  /** Los avisos de la vista previa sin el de que falta configurar el email, si se configuró después. */
+  readonly currentWarnings: (warnings: readonly string[]) => readonly string[];
 }
 
 /**
  * Lo que dura entre dos "¿Emitimos?" de la misma emisión del asistente (se vuelve atrás y se llega de nuevo): quien
- * dijo que no a los datos del emisor ya contestó.
+ * dijo que no a los datos del emisor o a configurar el email ya contestó, y que el email no sale se dice una vez.
  */
 export interface IssuerMemo {
   declined: boolean;
+  emailSkipped?: boolean;
 }
 
-/** `flags`, el PDF decidido de cada comprobante que se va a emitir. */
+/** `vouchers`, de cada comprobante que se va a emitir, el PDF decidido y el email pedido. */
 export function createEmissionIssuer(
   config: ArcliConfig,
-  flags: ReadonlyArray<boolean | undefined>,
+  vouchers: ReadonlyArray<{ readonly email?: unknown; readonly pdf?: boolean }>,
   memo: IssuerMemo = { declined: false },
 ): EmissionIssuer {
+  const flags = vouchers.map(({ pdf }) => pdf);
   const plan = planEmissionConfirmation({ flags, mode: config.pdf });
   const byConfig = plan.initial === 'emitir-con-pdf';
   let used = config;
   let asked = false;
   let declined = false;
+  /** La cuenta configurada antes de emitir: la config leída al arrancar no la tiene. */
+  let account: ArcliConfig['email'];
+  /** Los avisos de la vista previa que dejan de ser ciertos con esa cuenta. */
+  let outdated: readonly string[] = [];
+
+  const skipEmail = (reason: string, after: string): void => {
+    memo.emailSkipped = true;
+    writeTerminalOutput(noticePanel(emailWillNotBeSent(reason, after), 'warning'));
+  };
+
+  const completeEmail = async (): Promise<void> => {
+    if (memo.emailSkipped || !vouchers.some(({ email }) => email)) {
+      return;
+    }
+
+    // El email lleva el PDF: sin los datos del emisor no sale, esté o no configurado.
+    if (declined) {
+      skipEmail(': lleva el PDF y faltan datos del emisor', '');
+
+      return;
+    }
+
+    if (emailIsReady(config)) {
+      return;
+    }
+
+    // Antes de la guía: después de ella, lo que faltaba ya no está en el disco.
+    outdated = voucherEmailWarner(config)({ email: [] }, true);
+    account = await offerEmailAccount();
+
+    if (!account) {
+      skipEmail('', ', con el email configurado');
+    }
+  };
 
   const complete = async (): Promise<void> => {
     if (asked) {
@@ -185,12 +245,15 @@ export function createEmissionIssuer(
   };
 
   return {
-    config: () => used,
+    config: () => (account ? { ...used, email: account } : used),
+    currentWarnings: (warnings) => (account ? warnings.filter((warning) => !outdated.includes(warning)) : warnings),
     declined: () => declined,
     confirm: async <A>(ask: (plan: EmissionConfirmationPlan) => Promise<A>) => {
       if (byConfig || flags.includes(true)) {
         await complete();
       }
+
+      await completeEmail();
 
       // Sin los datos, "con PDF" no se ofrece: ese PDF ya no puede salir.
       const offered: EmissionConfirmationPlan =

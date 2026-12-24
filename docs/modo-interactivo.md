@@ -213,7 +213,9 @@ El comando equivalente se muestra antes de emitir, así que no incluye la descri
 
 Con el [email configurado](email.md), después de emitir y de generar el PDF pregunta **¿Lo mandamos por email?**, con **No** marcado. Con **Sí** pide la dirección (varias, separadas por coma), la valida ahí mismo y lo manda como `--email`. En producción arranca escrita la de la ficha del cliente; en testing, la tuya (el remitente configurado), para que un comprobante de prueba no le llegue a tu cliente: se puede cambiar. Vale para A, B y C, FCE, recibos, notas y la `E`. En testing avisa antes que es de testing. Con `Esc` o `Ctrl+C` no se manda y el comprobante queda emitido. Si el envío falla, muestra el error y el comando para mandarlo después.
 
-No pregunta sin el email configurado, sin PDF, en un lote de **Cargar un archivo**, ni si el archivo ya trae `"email"`: en ese caso va directo a esas direcciones. La pregunta va después de emitir, así que el comando equivalente no cambia.
+Si **Cargar un archivo** trae `"email"` y el email no está configurado, ofrece hacerlo ahí mismo antes de **¿Emitimos?**, una sola vez aunque sea un lote; con **Ahora no** se emite sin mandarlo.
+
+No pregunta si lo mandás sin el email configurado, sin PDF, en un lote de **Cargar un archivo**, ni si el archivo ya trae `"email"`: en ese caso va directo a esas direcciones. La pregunta va después de emitir, así que el comando equivalente no cambia.
 
 ### Opcionales
 
