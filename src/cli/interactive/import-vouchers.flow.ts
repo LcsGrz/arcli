@@ -17,12 +17,12 @@ import {
 import { OWNER_CHECK_TEXT, planImport, readImportFile } from '../import-vouchers-run';
 import { LOCAL_RECORDS_BUSY_TEXT, LOCAL_RECORDS_WAITING_TEXT, writeLocalDataNotices } from '../local-records';
 
-import { actionChoice } from './action-choice';
 import { waitForArca, waitForLocalSaves } from './arca-wait';
 import { equivalentCommandPanel } from './equivalent-command-panel';
-import { askPathStep, chooseOne, isPromptCancellation } from './prompts';
+import { askPathStep, isPromptCancellation } from './prompts';
 import type { InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
+import { waitBeforeLeaving } from './wait-before-leaving';
 
 /*
  * "Importar de ARCA", en "Mis comprobantes": lo mismo que `arcli comprobantes importar`, con los pasos para bajar el
@@ -96,15 +96,7 @@ function writeCommand({ runtime }: InteractiveSession, path: string, commandEnvi
   }
 }
 
-/** La lista de Mis comprobantes ocupa la pantalla entera: el resultado queda a la vista hasta que se pida volver. */
-async function waitBeforeLeaving(backLabel: string): Promise<void> {
-  await chooseOne('¿Y ahora?', [actionChoice('back', backLabel, true)], true, {
-    escapeValue: true,
-    filter: false,
-  });
-}
-
-/** Lo que se haría y, si se confirma, lo que se hizo. Devuelve si guardó algo. */
+/** Lo que se haría y, si se confirma, lo que se hizo. Devuelve si se llegó al final: se guardó o ya estaba todo. */
 async function confirmAndSave(
   session: InteractiveSession,
   path: string,
@@ -118,7 +110,7 @@ async function confirmAndSave(
     writeCommand(session, path, preview.commandEnvironment);
     await waitBeforeLeaving(backLabel);
 
-    return false;
+    return true;
   }
 
   let confirmed: boolean;
@@ -151,7 +143,8 @@ async function confirmAndSave(
 
 /**
  * Explica cómo bajar el archivo, lo pide hasta que sirva uno y lo importa; Esc vuelve sin guardar. `backLabel` es a
- * dónde se vuelve después. Devuelve si guardó algo.
+ * dónde se vuelve después. Devuelve si se llegó al
+ * final (se guardó o ya estaba todo); `false` es haberse ido sin importar.
  */
 export async function runImportVouchersFlow(
   session: InteractiveSession,

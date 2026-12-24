@@ -1,4 +1,3 @@
-import { PassThrough } from 'node:stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -8,11 +7,12 @@ import {
   voucherE,
 } from '../../../modules/billed-summary/__tests__/billed-summary.fixtures';
 import { EXPERIMENTAL_NOTICE } from '../../../modules/billed-summary/billed-summary.presenter';
+import { ESC } from '../../interactive/__tests__/keyed-list-select';
 import { createProgram } from '../../program';
 
 import { base, emitted, invoiceC } from './comprobantes.importar.fixture';
 import { arca, type Run, run, seen, usePendingCommands, writeConfig } from './pendientes.fixture';
-import { arcaSays, D, DOWN, ENTER, ESC, INSCRIPTO, save, saveAll, seedCategoriesTable, UP } from './resumen.fixture';
+import { arcaSays, D, DOWN, ENTER, INSCRIPTO, save, saveAll, seedCategoriesTable, UP } from './resumen.fixture';
 
 /**
  * `arcli resumen`, el comando entero contra el ARCA falso, el 18/11/2026: lo que se le pregunta a ARCA y a la persona, el
@@ -22,29 +22,9 @@ import { arcaSays, D, DOWN, ENTER, ESC, INSCRIPTO, save, saveAll, seedCategories
 /** Lo que se aprieta en cada pregunta, y lo que se preguntó. */
 const terminal = vi.hoisted(() => ({ asked: [] as string[], keys: [] as string[] }));
 
-// La pregunta de verdad: las teclas entran por un stream propio y lo dibujado se descarta.
-vi.mock('../../interactive/list-select', async (original) => {
-  const real = await original<typeof import('../../interactive/list-select')>();
-
-  return {
-    ...real,
-    listSelect: ((config: { readonly message: string }, context: object = {}) => {
-      const input = new PassThrough();
-      const keys = terminal.keys.shift();
-
-      terminal.asked.push(config.message);
-      setTimeout(() => {
-        if (keys === ESC) {
-          process.stdin.emit('keypress', '', { name: 'escape' });
-        } else {
-          input.write(keys ?? '\u0003');
-        }
-      }, 5);
-
-      return real.listSelect(config as never, { ...context, input, output: new PassThrough().resume() } as never);
-    }) as never,
-  };
-});
+vi.mock('../../interactive/list-select', async (original) =>
+  (await import('../../interactive/__tests__/keyed-list-select')).keyedListSelect(await original(), terminal),
+);
 
 usePendingCommands();
 

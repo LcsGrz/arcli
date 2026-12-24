@@ -80,6 +80,7 @@ export async function readSummary({
   onWaiting,
   ports,
   runtime: { config, environment },
+  signal,
 }: {
   readonly anterior: boolean;
   readonly confirmation: ImportConfirmation;
@@ -89,6 +90,8 @@ export async function readSummary({
   readonly onWaiting: () => void;
   readonly ports: SummaryPorts | undefined;
   readonly runtime: Pick<CliLocalRuntime, 'config' | 'environment'>;
+  /** Corta la consulta de la tabla de categorías (Ctrl+C en el asistente). */
+  readonly signal?: AbortSignal;
 }): Promise<BilledSummary> {
   try {
     return await buildBilledSummary({
@@ -98,7 +101,7 @@ export async function readSummary({
       ...(config.monotributo?.tope === undefined ? {} : { configuredLimit: config.monotributo.tope }),
       confirmation,
       environment,
-      loadTable: () => loadCategoriesTable(now),
+      loadTable: () => loadCategoriesTable(now, signal),
       now,
       status: ports?.status ?? (async () => ({ kind: 'desconocida' })),
       store: openLocalVoucherRecords({ config, cuit, environment }, { onWaiting }),

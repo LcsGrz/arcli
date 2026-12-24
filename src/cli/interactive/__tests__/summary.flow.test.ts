@@ -1,48 +1,26 @@
-import { PassThrough } from 'node:stream';
+import { writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { visibleWidth } from '../../../ui';
-import { arca, run, seen, usePendingCommands } from '../../commands/__tests__/pendientes.fixture';
-import { arcaSays, DOWN, ENTER, ESC, saveAll, seedCategoriesTable } from '../../commands/__tests__/resumen.fixture';
+import { vouchersFile } from '../../commands/__tests__/comprobantes.importar.fixture';
+import { arca, run, seen, usePendingCommands, writeConfig } from '../../commands/__tests__/pendientes.fixture';
+import { arcaSays, DOWN, ENTER, saveAll, seedCategoriesTable } from '../../commands/__tests__/resumen.fixture';
 import { runImportVouchersFlow } from '../import-vouchers.flow';
 import { createInteractiveSession } from '../session';
 import { runSummaryQuery } from '../summary.flow';
+
+import { ESC } from './keyed-list-select';
 
 /**
  * "Cuánto te queda del tope del monotributo" en el asistente, contra el ARCA falso y la base de verdad, el 18/11/2026,
  * con las preguntas reales y teclas.
  */
 
-/** Lo que se aprieta en cada pregunta, y lo que se preguntó con sus opciones. */
-const terminal = vi.hoisted(() => ({ asked: [] as string[], keys: [] as string[] }));
+const terminal = vi.hoisted(() => ({ asked: [] as string[], keys: [] as Array<string | (() => string)> }));
 
-vi.mock('../list-select', async (original) => {
-  const real = await original<typeof import('../list-select')>();
-
-  return {
-    ...real,
-    listSelect: ((
-      config: { readonly choices: ReadonlyArray<{ name?: string }>; readonly message: string },
-      context: object = {},
-    ) => {
-      const input = new PassThrough();
-      const keys = terminal.keys.shift();
-
-      terminal.asked.push(
-        `${config.message} [${config.choices.map(({ name }) => (name ?? '').replace(/^\S+ /, '')).join(' | ')}]`,
-      );
-      setTimeout(() => {
-        if (keys === ESC) {
-          process.stdin.emit('keypress', '', { name: 'escape' });
-        } else {
-          input.write(keys ?? '\u0003');
-        }
-      }, 5);
-
-      return real.listSelect(config as never, { ...context, input, output: new PassThrough().resume() } as never);
-    }) as never,
-  };
-});
+vi.mock('../list-select', async (original) =>
+  (await import('./keyed-list-select')).keyedListSelect(await original(), terminal),
+);
 
 vi.mock('../import-vouchers.flow', () => ({ runImportVouchersFlow: vi.fn() }));
 
@@ -71,28 +49,34 @@ afterEach(() => {
 });
 
 /** Corre la opción con esas teclas y devuelve lo que escribió, en una línea por bloque. */
-async function assistant(keys: readonly string[], options: { readonly testing?: boolean } = {}): Promise<string> {
+async function assistant(
+  keys: ReadonlyArray<string | (() => string)>,
+  options: { readonly testing?: boolean } = {},
+): Promise<string> {
   terminal.keys = [...keys];
   process.stdin.isTTY = true;
   process.stdout.isTTY = true;
 
-  const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-    output += String(chunk);
+  // Los errores van a stderr: en una terminal se ven en la misma pantalla.
+  const spies = [process.stdout, process.stderr].map((stream) =>
+    vi.spyOn(stream, 'write').mockImplementation((chunk) => {
+      output += String(chunk);
 
-    return true;
-  });
+      return true;
+    }),
+  );
 
   try {
     await runSummaryQuery(createInteractiveSession(options.testing ? { testing: true } : { produccion: true }));
   } finally {
-    spy.mockRestore();
+    spies.forEach((spy) => spy.mockRestore());
   }
 
   return seen({ code: 0, stderr: '', stdout: output });
 }
 
 const questions = () => terminal.asked.map((question) => question.split(' [')[0]);
-const nextActions = () => terminal.asked.filter((question) => question.startsWith('¿Y ahora?'));
+const nextActions = () => terminal.asked.filter((question) => question.includes('¿Y ahora?'));
 
 describe('completo', () => {
   it('pregunta, muestra el resumen con su comando y ofrece el período anterior', async () => {
@@ -100,7 +84,10 @@ describe('completo', () => {
 
     const shown = await assistant([ALL_HERE, LEAVE]);
 
-    expect(questions()).toEqual([expect.stringContaining('del 19/11/2025 al 18/11/2026'), '¿Y ahora?']);
+    expect(questions()).toEqual([
+      expect.stringContaining('del 19/11/2025 al 18/11/2026'),
+      expect.stringMatching(/^Te quedan \$ [\d.,]+\. ¿Y ahora\?$/),
+    ]);
     expect(shown).toContain('Total $ 1.749.999,50');
     expect(shown).toContain('Te quedan');
     expect(shown).toContain('Función experimental.');
@@ -151,6 +138,25 @@ describe('incompleto', () => {
     expect(questions()).toHaveLength(4);
   });
 
+  it('Esc en la pregunta, después de importar, vuelve a Consultas sin el resumen viejo', async () => {
+    await saveAll();
+    vi.mocked(runImportVouchersFlow).mockResolvedValue(true);
+
+    await assistant([...MISSING, ENTER, ESC]);
+
+    expect(nextActions()).toHaveLength(1);
+  });
+
+  it('si importar falla, muestra el error y el resumen sigue', async () => {
+    await saveAll();
+    vi.mocked(runImportVouchersFlow).mockRejectedValue(new Error('no se pudo leer el archivo'));
+
+    const shown = await assistant([...MISSING, ENTER, LEAVE]);
+
+    expect(shown).toContain('no se pudo leer el archivo');
+    expect(nextActions()).toHaveLength(2);
+  });
+
   it('después de importar vuelve a preguntar y calcula de nuevo', async () => {
     await saveAll();
     vi.mocked(runImportVouchersFlow).mockResolvedValue(true);
@@ -174,14 +180,39 @@ describe('incompleto', () => {
   it('en testing no pregunta ni consulta ARCA, y manda a producción', async () => {
     const shown = await assistant([LEAVE], { testing: true });
 
-    expect(questions()).toEqual(['¿Y ahora?']);
+    expect(questions()).toEqual(['Total parcial: $ 0. ¿Y ahora?']);
     expect(shown).toContain('arcli resumen --produccion');
     expect(nextActions()[0]).not.toContain('Importar');
     expect(arca().requests).toEqual([]);
   });
 });
 
+describe('el comando equivalente', () => {
+  it('con producción como entorno por defecto no lleva el flag, y en testing sí', async () => {
+    writeConfig({ entornoPorDefecto: 'produccion' });
+    await saveAll();
+
+    expect(await assistant([ALL_HERE, LEAVE])).toMatch(/arcli resumen --todo-importado(?! --)/);
+    expect(await assistant([LEAVE], { testing: true })).toContain('arcli resumen --testing');
+  });
+});
+
 describe('período anterior', () => {
+  it('si no se puede ver, muestra el error y deja el que estaba', async () => {
+    await saveAll();
+    const breakData = () => {
+      writeFileSync(vouchersFile(), 'esto no es una base de datos');
+
+      return ALL_HERE;
+    };
+
+    const shown = await assistant([ALL_HERE, ENTER, breakData, LEAVE]);
+
+    expect(shown).toContain('datos restaurar');
+    expect(nextActions()).toHaveLength(2);
+    expect(nextActions()[1]).toContain('Ver el período anterior');
+  });
+
   it('pregunta por sus fechas, lo muestra con su comando y deja volver al que está en curso', async () => {
     await saveAll();
 

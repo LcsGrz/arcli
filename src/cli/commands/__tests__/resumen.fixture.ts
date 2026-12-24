@@ -10,7 +10,6 @@ import { arca, location } from './pendientes.fixture';
 
 /** Lo que comparten los tests de `arcli resumen` y los de "Cuánto te queda del tope" del asistente. */
 
-export const ESC = '\u001B';
 export const ENTER = '\r';
 export const UP = '\u001B[A';
 export const DOWN = '\u001B[B';

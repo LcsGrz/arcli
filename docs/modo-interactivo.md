@@ -363,7 +363,7 @@ El asistente pregunta "¿Emitimos?" siempre, con un comprobante o con un lote: n
 
 ## Consultas
 
-Lo que el CLI consulta con `ultimos`, `consultar`, `comprobantes`, `padron`, `constatar`, `fce-obligado`, `monotributo`, `resumen`, `parametros` y `estado`, y el Libro IVA de `libro-iva`, sin escribir comandos. Un error de ARCA (por ejemplo, sin conexión) se muestra y vuelve a este menú.
+Lo que el CLI consulta con `ultimos`, `consultar`, `comprobantes`, `padron`, `constatar`, `fce-obligado`, `monotributo`, `resumen`, `parametros` y `estado`, y el Libro IVA de `libro-iva`, sin escribir comandos. Un error de ARCA (por ejemplo, sin conexión) se muestra y vuelve a este menú. Después de un error, y de Estado de ARCA, Si un cliente recibe FCE, Constatar y Libro IVA, espera a que elijas **Volver a Consultas** para que el menú no tape lo que mostró.
 
 | Opción                                   | Qué hace                                                                                                                                                                                                                |
 | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -414,8 +414,8 @@ Lo mismo que `arcli resumen` ([Consultas](consultas.md#cuánto-te-queda-del-tope
 
 Después, en **¿Y ahora?**:
 
-- **Ver el período anterior** (o **en curso**): vuelve a preguntar, por las fechas de ese período.
-- **Importar de ARCA**, si falta algo que se trae de ese archivo: lo mismo que [Importar de ARCA](#importar-de-arca) y, si guardó algo, vuelve a calcular. Solo en producción.
+- **Ver el período anterior** (o **en curso**): vuelve a preguntar y calcula. La pregunta va siempre hasta hoy, no hasta el fin del período.
+- **Importar de ARCA**, si falta algo que se trae de ese archivo: lo mismo que [Importar de ARCA](#importar-de-arca) y, si guardó algo o ya estaba todo, vuelve a preguntar y calcular. Solo en producción.
 
 **Esc** vuelve un paso: de la segunda pregunta a la primera, de la primera a Consultas (o al resumen que ya estaba en pantalla) y en **¿Y ahora?**, a Consultas. Nunca da por confirmado lo que no contestaste.
 
@@ -449,7 +449,7 @@ Muestra la tabla de `arcli monotributo`, con tu categoría marcada si el padrón
 | Actualizar desde ARCA      | Vuelve a leer la tabla en la página de ARCA y tu categoría en el padrón, como `arcli monotributo --actualizar`, y la muestra de nuevo                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ← Volver                   | Vuelve a Consultas                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
-Para saber cuánto te queda del tope, [la opción de Consultas](#cuánto-te-queda-del-tope-del-monotributo).
+Para saber cuánto te queda del tope, usá [la opción de Consultas](#cuánto-te-queda-del-tope-del-monotributo).
 
 ### Tablas de ARCA
 
