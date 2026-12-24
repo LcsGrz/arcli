@@ -4,7 +4,7 @@ import { registerEnvironmentOptions, registerJsonOption } from '../global-option
 import { configureSpanishHelp } from '../help';
 import { createDiscardPendingsHelp, createPendingsHelp, createRetryPendingsHelp } from '../pending-help';
 
-import type { RetryPendingsOptions } from './pending-retry.command';
+import type { RetryPendingsOptions } from './pending-retry.action';
 
 export function registerPendingsCommand(program: Command): void {
   const pendingsCommand = registerJsonOption(
@@ -51,7 +51,7 @@ export function registerPendingsCommand(program: Command): void {
     .option('--es-otra-venta', 'emitir con un número nuevo uno que ARCA puede tener ya emitido (con un solo id)')
     .addHelpText('after', createRetryPendingsHelp())
     .action(async (ids: string[], options: RetryPendingsOptions, command: Command) =>
-      (await import('./pending-retry.command')).retryPendingsCommand(ids, options, command),
+      (await import('./pending-retry.action')).retryPendingsCommand(ids, options, command),
     );
 
   configureSpanishHelp(retryCommand);

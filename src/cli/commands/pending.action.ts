@@ -43,7 +43,7 @@ import {
 /*
  * `arcli pendientes` y `arcli pendientes descartar`: la cola de esta computadora. La lista no va a ARCA; descartar
  * consulta el número de cada uno y decide en src/modules/pending/pending-discard.ts. `reintentar`, en
- * pending-retry.command.ts.
+ * pending-retry.action.ts.
  */
 
 export async function listPendings(command: Command): Promise<void> {
