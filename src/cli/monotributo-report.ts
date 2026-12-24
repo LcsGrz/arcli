@@ -1,3 +1,4 @@
+import { findLimitWarning, type LimitWarning } from '../modules/billed-summary/limit-warning';
 import type { ArcliConfig, ArcliEnvironment } from '../modules/config/config.schemas';
 import type { MonotributoReport } from '../modules/monotributo/monotributo.presenter';
 import {
@@ -10,8 +11,11 @@ import { MemoryMonotributoStore, type MonotributoStore } from '../modules/monotr
 import type { ArcaClient } from '../services/arca/arca-client.factory';
 import { ArcaPadronGateway } from '../services/arca/arca-padron.gateway';
 import { FileMonotributoStore } from '../services/files/monotributo-file-store';
+import { systemClock } from '../services/time/system-clock';
 
+import type { CliArcaRuntime } from './arca-runtime';
 import { dataDirectory } from './data-directory';
+import { openLocalVoucherRecords } from './local-records';
 import { withSpinner } from './spinner';
 import { CLI_VERSION } from './version';
 
@@ -37,6 +41,23 @@ function openStore(): MonotributoStore {
   } catch {
     return new MemoryMonotributoStore();
   }
+}
+
+/**
+ * El aviso del tope para las vistas previas, con lo guardado. Con la base tomada por otro ARCLI no se espera: queda sin
+ * aviso.
+ */
+export function limitWarningFor(runtime: Pick<CliArcaRuntime, 'config' | 'cuit' | 'environment'>): LimitWarning {
+  return (vouchers) =>
+    findLimitWarning({
+      config: runtime.config,
+      cuit: runtime.cuit,
+      environment: runtime.environment,
+      now: systemClock.now(),
+      openCategories: openStore,
+      records: openLocalVoucherRecords(runtime, { responsive: true, singleAttempt: true }),
+      vouchers,
+    });
 }
 
 /** Solo la tabla, sin spinner propio: la usa `arcli resumen`, que ya muestra uno. */

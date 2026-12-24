@@ -827,6 +827,8 @@ comprobante, el tope de la categoría y lo que queda. Lee la base local y consul
   cuenta: preguntale a la persona. Sin él, con `--json` nunca está completo.
 - Pasale siempre los `avisos`: el número hay que compararlo con el del Portal Monotributo antes de decidir.
 - Exit `0` aunque no esté completo. En testing nunca lo está.
+- Al emitir o previsualizar en producción, si lo guardado más el comprobante (o el lote) pasa el tope, sale un texto en `avisos`,
+  en el primero del lote. No frena ni cambia el exit code, y puede faltar algo: pasáselo a la persona.
 
 `{anterior, avisos, cantidad, categoria, completo, cuit, entorno, faltantes: [{comando, desde, detalle, hasta, motivo: "numeracion"|"consulta-fallida"|"sin-confirmar"|"sin-cotizacion"|"sin-total"|"testing", puntoVenta, tipoArca}], periodo: {cierre, desde, hasta}, porcentaje, posteriores: {cantidad, total}, resto, sinTope: "incompleto"|"no-monotributista"|"categoria-desconocida"|null, tope, topeOrigen: "categoria"|"config"|null, total}`
 (`resto` negativo: se pasó)

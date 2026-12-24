@@ -33,12 +33,12 @@ import type { BilledSummaryInput, SummaryArca, SummaryGap } from './billed-summa
  */
 
 /** Los tipos que emite un monotributista: C, su FCE y el recibo. Se preguntan en cada punto de venta, haya o no guardados. */
-const C_TYPES: readonly number[] = Object.values(VOUCHER_KIND_MAP)
+export const C_TYPES: readonly number[] = Object.values(VOUCHER_KIND_MAP)
   .filter(({ letter }) => letter === 'c')
   .map(({ arcaType }) => arcaType);
 
 /** La factura y las notas E. Se preguntan en cada punto de venta de exportación, haya o no guardadas. */
-const E_TYPES: readonly number[] = EXPORT_VOUCHER_KINDS.map(({ arcaType }) => arcaType);
+export const E_TYPES: readonly number[] = EXPORT_VOUCHER_KINDS.map(({ arcaType }) => arcaType);
 
 const POINTS_COMMAND = 'arcli parametros puntos-venta';
 

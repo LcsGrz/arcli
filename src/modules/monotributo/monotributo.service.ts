@@ -12,7 +12,7 @@ import {
 import { BUNDLED_MONOTRIBUTO_TABLE } from './monotributo.bundled';
 import { parseMonotributoPage } from './monotributo.parser';
 import type { FetchMonotributoPage, MonotributoPageFetch } from './monotributo.source';
-import type { MonotributoStore } from './monotributo.store';
+import type { MonotributoStore, SavedOwnCategory } from './monotributo.store';
 
 /** La tabla que se muestra, de donde salio y los avisos para mostrar arriba (o en `avisos` del JSON). */
 export interface LoadedMonotributoTable {
@@ -38,7 +38,7 @@ export interface LoadMonotributoTableOptions {
 type Candidate = Omit<LoadedMonotributoTable, 'notices'>;
 
 /** Entre la guardada y la incluida, la de vigencia mas nueva; si es la misma, la guardada, que dice cuando se leyo. */
-function bestKnownTable(store: MonotributoStore, bundled: MonotributoTable): Candidate {
+function bestKnownTable(store: Pick<MonotributoStore, 'readTable'>, bundled: MonotributoTable): Candidate {
   const saved = store.readTable();
 
   if (saved && saved.table.validFrom >= bundled.validFrom) {
@@ -46,6 +46,17 @@ function bestKnownTable(store: MonotributoStore, bundled: MonotributoTable): Can
   }
 
   return { consultedOn: null, source: 'incluida', table: bundled };
+}
+
+/** La tabla guardada o la incluida, sin consultar ARCA. Si ya pasó un corte de febrero o agosto, ninguna: los topes subieron. */
+export function currentKnownTable(
+  store: Pick<MonotributoStore, 'readTable'>,
+  now: Date,
+  bundled: MonotributoTable = BUNDLED_MONOTRIBUTO_TABLE,
+): MonotributoTable | undefined {
+  const { source, table } = bestKnownTable(store, bundled);
+
+  return staleTableNotice({ source, today: formatDateAsArcaDate(now), validFrom: table.validFrom }) ? undefined : table;
 }
 
 function describeCandidate(candidate: Candidate, version: string): string {
@@ -122,6 +133,25 @@ export interface ResolveOwnCategoryOptions {
   readonly store: MonotributoStore;
 }
 
+/** La categoria guardada de ese CUIT y entorno, si no vencio (ver `resolveOwnCategory`). */
+export function savedOwnCategory({
+  cuit,
+  environment,
+  now,
+  store,
+}: { readonly cuit: string; readonly store: Pick<MonotributoStore, 'readOwnCategory'> } & Pick<
+  ResolveOwnCategoryOptions,
+  'environment' | 'now'
+>): SavedOwnCategory | undefined {
+  const saved = store.readOwnCategory();
+
+  return saved?.cuit === cuit &&
+    saved.environment === environment &&
+    saved.consultedOn >= lastMonotributoUpdateCutoff(formatDateAsArcaDate(now))
+    ? saved
+    : undefined;
+}
+
 /**
  * La categoria del CUIT de la config, para marcar su fila. Se consulta el padron una vez por CUIT y entorno y se
  * guarda; con `refresh`, de nuevo. La guardada vence en cada corte de febrero y agosto: la recategorizacion es
@@ -135,15 +165,9 @@ export async function resolveOwnCategory(
 
   if (!cuit) return null;
 
-  const saved = store.readOwnCategory();
+  const saved = options.refresh ? undefined : savedOwnCategory({ cuit, environment, now: options.now, store });
 
-  if (
-    !options.refresh &&
-    saved &&
-    saved.cuit === cuit &&
-    saved.environment === environment &&
-    saved.consultedOn >= lastMonotributoUpdateCutoff(formatDateAsArcaDate(options.now))
-  ) {
+  if (saved) {
     return saved.letter;
   }
 
