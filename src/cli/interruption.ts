@@ -132,6 +132,8 @@ function takeOverSignals(
 }
 
 export interface GuardedEmissionOptions {
+  /** Ya estaba emitido (`guardDelivery`): solo se entrega. */
+  readonly alreadyIssued?: boolean;
   /** Antes del aviso de que se espera la respuesta: el spinner, para que el aviso no quede debajo de el. */
   readonly beforeNotice?: () => void;
   /**
@@ -231,7 +233,7 @@ export async function guardEmission<R>(
   /** En el asistente, una señal que no es Ctrl+C con algo enviado: termina el proceso despues de entregar. */
   let ending: NodeJS.Signals | undefined;
   let resent: NodeJS.Signals | undefined;
-  let hasSent = false;
+  let hasSent = options.alreadyIssued ?? false;
   /** Se está guardando en esta computadora lo que ARCA ya autorizó (LIBRO-1). */
   let isSaving = false;
   /** La segunda señal dejó de esperar un guardado en esta computadora: aunque el resultado salga sin error, es un corte. */
@@ -477,6 +479,18 @@ export async function guardEmission<R>(
 
     isSettled = true;
   }
+}
+
+/**
+ * Corre `deliver`, la entrega de algo ya emitido antes (`arcli email enviar`), con las señales de la entrega de
+ * `guardEmission`: la primera aborta `signal` y la segunda corta, recién con el resultado escrito.
+ */
+export async function guardDelivery(deliver: (delivery: DeliveryInterruption) => Promise<void>): Promise<void> {
+  await guardEmission(
+    { alreadyIssued: true, json: true, onCut: () => undefined },
+    async () => ({ results: [] }),
+    (_outcome, delivery) => deliver(delivery),
+  );
 }
 
 /**

@@ -9,6 +9,8 @@ import {
   type EmailDeliveryPorts,
   sendVoucherEmails,
 } from '../../modules/email/email-delivery';
+import { emailRetryAdvice } from '../../modules/email/email-retry';
+import type { IssuedVoucherRef } from '../../modules/pdf/issued-command';
 import { interruptedPdfError } from '../../modules/pdf/pdf.errors';
 import { PDF_QUESTION } from '../../modules/pdf/pdf.presenter';
 import { answerPdfDecisions, canHavePdf, decidePdfs, type PdfDecision } from '../../modules/pdf/pdf-decision';
@@ -337,19 +339,17 @@ export async function attachPdfs(
     }
   }
 
+  const issuedOf = (result: BillingExecutionResult): IssuedVoucherRef => ({
+    environment: result.environment,
+    number: result.voucherNumber ?? result.response.arcaNumber,
+    pointOfSale: result.payload.PtoVta,
+    shortcut: result.voucherKind.shortcut,
+  });
   const withPdfs = results.map((result, index) => {
     const pdf = outcomes[targets.findIndex((target) => target.index === index)];
 
     if (pdf) {
-      return {
-        ...result,
-        pdf: withPdfRetry(pdf, {
-          environment: result.environment,
-          number: result.voucherNumber ?? result.response.arcaNumber,
-          pointOfSale: result.payload.PtoVta,
-          shortcut: result.voucherKind.shortcut,
-        }),
-      };
+      return { ...result, pdf: withPdfRetry(pdf, issuedOf(result)) };
     }
 
     // Avisa que esos datos no quedaron en ningun lado: ARCA no los recibe.
@@ -364,6 +364,7 @@ export async function attachPdfs(
 
   return attachEmails(
     withPdfs.map((result, index) => ({
+      advice: emailRetryAdvice(issuedOf(result), inputs[index]?.emailSubject),
       result,
       subject: inputs[index]?.emailSubject,
       voucher: () => billingPdfVoucher(result, inputOf(index), config),

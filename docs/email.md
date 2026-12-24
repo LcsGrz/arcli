@@ -2,7 +2,7 @@
 
 # Email
 
-Mandale a tu cliente el comprobante con su PDF, apenas ARCA lo autoriza. Primero configurá desde qué casilla sale:
+Mandale a tu cliente el comprobante con su PDF, apenas ARCA lo autoriza o [después](#mandar-uno-ya-emitido). Primero configurá desde qué casilla sale:
 
 ```bash
 arcli email configurar   # paso a paso
@@ -25,9 +25,23 @@ arcli fc -m 150000 --cs --cfinal --emitir --email cliente@example.com
 - **El PDF va siempre,** aunque la config diga `pdf nunca`. No se puede combinar con `--sin-pdf`.
 - **Sale solo con CAE.** La vista previa muestra a quién se va a mandar y no manda nada. Un comprobante que ARCA rechazó, tampoco.
 - **Una dirección mal escrita,** un asunto vacío o una variable que no existe frenan antes de emitir.
-- **Si el email falla, el comprobante ya está emitido:** no lo emitas de nuevo. ARCLI no lo manda otra vez; el PDF queda guardado para que lo mandes vos.
+- **Si el email falla, el comprobante ya está emitido:** no lo emitas de nuevo. ARCLI no insiste solo; el error dice con qué [`arcli email enviar`](#mandar-uno-ya-emitido) mandarlo. El PDF queda guardado, por si preferís mandarlo vos.
 - **En un lote,** los demás se mandan igual, salvo que falle la contraseña o la conexión con el servidor: ahí ARCLI no sigue probando.
-- **Si queda [pendiente](cli-reference.md#comprobantes-pendientes),** al reintentarlo no se manda.
+- **Si queda [pendiente](cli-reference.md#comprobantes-pendientes),** al reintentarlo no se manda: hacelo después con `arcli email enviar`.
+
+### Mandar uno ya emitido
+
+```bash
+arcli email enviar fc 125 --email cliente@example.com
+```
+
+Manda la factura C número 125 con su PDF y el mismo asunto y cuerpo que al emitir. No emite nada. Sirve para cualquier tipo: A, B y C, también FCE, notas y recibos, y la `E` con sus notas.
+
+- **`--email` es obligatorio.** Varias direcciones, separadas por coma. `--asunto` cambia el asunto de ese email.
+- **Busca el comprobante y hace el PDF como [`arcli pdf generar`](pdf.md#pdf-de-un-comprobante-ya-emitido),** con las mismas opciones: `--pv`, `--receptor-nombre`, `--descripcion`… Si falta algún dato, lo avisa, pero el email sale igual: si el comprobante no lo emitiste con ARCLI en esta computadora, mirá antes el PDF con `arcli pdf generar`.
+- **Primero controla** las direcciones, el asunto y la configuración del email.
+- **Si no sale, termina con error** y dice dónde quedó el PDF. Con `EMAIL_UNCERTAIN` puede haber salido: fijate si llegó antes de repetirlo.
+- **Si el servidor no acepta una dirección,** a las demás sale igual y dice a cuál no.
 
 ### El asunto y el cuerpo
 

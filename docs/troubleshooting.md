@@ -852,7 +852,7 @@ Si falló al emitir, el comprobante **ya está emitido**: no lo emitas de nuevo.
 
 - **Síntoma:** `… recibió el email, pero no confirmó si lo mandó.`
 - **Causa:** la conexión se cortó, o el servidor dejó de contestar, justo después de recibir el email entero.
-- **Solución:** fijate si llegó antes de mandarlo de nuevo.
+- **Solución:** fijate si llegó antes de mandarlo de nuevo. Un comprobante ya emitido se manda con [`arcli email enviar`](email.md#mandar-uno-ya-emitido).
 
 ### El certificado del servidor de email no es válido
 

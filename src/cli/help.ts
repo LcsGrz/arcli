@@ -10,6 +10,7 @@ import { codeSpans } from '../ui';
 export {
   createCompletionHelp,
   createEmailHelp,
+  createEmailSendHelp,
   createExamplesHelp,
   createFceObligationHelp,
   createImportVouchersHelp,

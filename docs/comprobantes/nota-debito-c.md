@@ -222,7 +222,7 @@ Ej.: `--pdf`
 
 ### Email
 
-Antes hay que [configurar desde dónde se manda](../email.md).
+Antes hay que [configurar desde dónde se manda](../email.md). Uno ya emitido se manda con `arcli email enviar`.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |

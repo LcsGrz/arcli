@@ -1,4 +1,5 @@
 import type { ArcliConfig } from '../../modules/config/config.schemas';
+import { emailRetryAdvice } from '../../modules/email/email-retry';
 import type { ExportExecutionResult, ExportVoucherInput } from '../../modules/export/export.types';
 import { decidePdfs } from '../../modules/pdf/pdf-decision';
 import { generatePdfs } from '../../modules/pdf/pdf-generation';
@@ -64,20 +65,17 @@ export async function attachExportPdf(
     );
   }
 
-  const withPdf = {
-    ...result,
-    pdf:
-      pdf &&
-      withPdfRetry(pdf, {
-        environment: result.environment,
-        number: result.response.arcaNumber || result.payload.Cbte_nro,
-        pointOfSale: result.payload.Punto_vta,
-        shortcut: result.voucherKind.shortcut,
-      }),
+  const issued = {
+    environment: result.environment,
+    number: result.response.arcaNumber || result.payload.Cbte_nro,
+    pointOfSale: result.payload.Punto_vta,
+    shortcut: result.voucherKind.shortcut,
   };
+  const withPdf = { ...result, pdf: pdf && withPdfRetry(pdf, issued) };
   const [delivered = withPdf] = await attachEmails(
     [
       {
+        advice: emailRetryAdvice(issued, options.input.emailSubject),
         result: withPdf,
         subject: options.input.emailSubject,
         voucher: () => ({ family: 'export', result: withPdf }),

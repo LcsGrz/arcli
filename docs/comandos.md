@@ -35,6 +35,7 @@ Ninguno emite nada.
 | `arcli ultimos <tipo>`                  | Los últimos emitidos de un tipo                                                                                                  |
 | `arcli consultar <tipo> <número>`       | El detalle de un comprobante emitido                                                                                             |
 | `arcli pdf generar <tipo> <número>`     | El PDF de uno ya emitido ([PDF](pdf.md#pdf-de-un-comprobante-ya-emitido))                                                        |
+| `arcli email enviar <tipo> <número>`    | Mandar uno ya emitido, con su PDF ([email](email.md#mandar-uno-ya-emitido))                                                      |
 
 ## Si se cortó al emitir
 
