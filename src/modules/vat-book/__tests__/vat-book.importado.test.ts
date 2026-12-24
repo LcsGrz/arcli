@@ -25,6 +25,7 @@ function imported(record: StoredVoucherRecord): StoredVoucherRecord {
 function missingDetail(record: StoredVoucherRecord): number[] {
   const result = checkVatBookCompleteness({
     boundaries: [],
+    environment: 'produccion',
     lastNumbers: [],
     periodo: { desde: '2026-11-01', hasta: '2026-11-30' },
     records: [record],

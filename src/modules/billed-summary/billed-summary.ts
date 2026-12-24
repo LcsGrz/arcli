@@ -11,10 +11,10 @@ import type { Taxpayer } from '../padron/padron';
 import { signedCents } from '../period-vouchers/period-vouchers';
 import { toCents } from '../vouchers/voucher-record.values';
 import type { StoredVoucherRecord, VoucherPeriod } from '../vouchers/voucher-record-store';
-import { consultCommand, type VoucherDateRange } from '../vouchers/voucher-series';
+import { consultCommand, IMPORT_COMMAND, type VoucherDateRange } from '../vouchers/voucher-series';
 
 import { buildSummaryCommand } from './billed-summary.command-line';
-import { type AskedNumbers, askLastNumbers, IMPORT_COMMAND, numberingGaps } from './billed-summary.numbering';
+import { type AskedNumbers, askLastNumbers, numberingGaps } from './billed-summary.numbering';
 import { isRecategorizationMonth, lastTwelveMonths, summaryPeriod } from './billed-summary.period';
 import type {
   BilledSummary,
