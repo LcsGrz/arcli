@@ -293,7 +293,7 @@ export function createMcpHelp(): string {
       'Para qué sirve',
       compactList([
         'Preguntarle a Claude, o a otro programa de IA, cuánto facturaste, cómo venís con el monotributo o qué dice ARCA de un CUIT.',
-        'Armar la vista previa de un comprobante conversando. Desde ahí no se emite.',
+        'Emitir un comprobante A, B o C conversando: antes ves la vista previa y la confirmás. Sin tu sí, no se emite.',
         'Importar el archivo de Mis Comprobantes, cargar clientes y cambiar datos de la configuración: antes de guardar, ves qué cambia y lo confirmás.',
       ]),
     ),
