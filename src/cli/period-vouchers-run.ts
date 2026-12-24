@@ -25,6 +25,7 @@ export async function readPeriodVouchers(
       ...query,
       // Los comandos sugeridos llevan el entorno solo si no es el de la config: así van a la misma base.
       ...(environment === runtime.config.entornoPorDefecto ? {} : { commandEnvironment: environment }),
+      environment,
       store: openLocalVoucherRecords({ config: runtime.config, cuit, environment }, { onWaiting }),
     });
   } catch (error) {
