@@ -334,6 +334,7 @@ export function createImportVouchersHelp(): string {
       compactList([
         'Tener en esta computadora todo lo que facturaste, también lo que hiciste desde la web de ARCA.',
         'En Mis Comprobantes de ARCA, entrá a Emitidos, elegí el período y bajá el CSV. Si baja un ZIP, descomprimilo.',
+        'ARCA deja pedir hasta 365 días por archivo: para más, bajá otro. Repetir días no duplica nada.',
         'También los que te hicieron otros, con el CSV de Recibidos: van aparte y se ven con arcli comprobantes --recibidos.',
       ]),
     ),

@@ -39,7 +39,7 @@ Detalle: [referencia](cli-reference.md#comprobantes-de-un-período) y [JSON y CS
 
 Para tener en esta computadora también lo que no hiciste con ARCLI:
 
-1. En la web de ARCA, entrá a **Mis Comprobantes**, después a **Emitidos**, elegí el período y bajá el **CSV**. Si baja un ZIP, descomprimilo.
+1. En la web de ARCA, entrá a **Mis Comprobantes**, después a **Emitidos**, elegí el período y bajá el **CSV**. Si baja un ZIP, descomprimilo. ARCA deja pedir hasta 365 días por archivo: para más, bajá otro. Repetir días no duplica nada.
 2. Importalo como viene, sin abrirlo ni guardarlo desde Excel:
 
 ```bash
