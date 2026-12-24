@@ -33,4 +33,8 @@ Usá arcli para emitir una Factura C de $ 15.000 por servicios a consumidor fina
 - Si se corta internet al emitir, revisa en ARCA antes de volver a mandar nada ([qué pasa en cada caso](../mental-model.md#si-se-corta-internet-o-arca-no-contesta)).
 - En producción no emite sin tu confirmación: una factura emitida no se borra.
 
+## Solo para consultar
+
+Si lo que querés es preguntar cuánto facturaste, cómo venís con el monotributo o qué dice ARCA de un CUIT, [conectá ARCLI con Claude](../conectar-con-ia.md): no hace falta que use la terminal, y desde ahí no se emite.
+
 Códigos de salida y lo que leen los asistentes, en la [guía completa](../automatizar-con-ia.md).

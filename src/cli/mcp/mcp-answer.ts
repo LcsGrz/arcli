@@ -1,0 +1,99 @@
+import { z } from 'zod';
+
+import type { ErrorCode } from '../../lib/errors/error-codes';
+import type { ArcliEnvironment } from '../../modules/config/config.schemas';
+import type { ScriptResult } from '../../services/process/run-node-script';
+
+import type { ArcliCall } from './mcp-tools';
+import { text, withoutPrivateData } from './shown-fields';
+
+/** Lo que se le contesta al programa de IA: un objeto en JSON, siempre con su entorno. */
+export type McpAnswer = {
+  content: Array<{ text: string; type: 'text' }>;
+  isError?: true;
+};
+
+const answer = (data: object, isError?: true): McpAnswer => ({
+  content: [{ text: JSON.stringify(data), type: 'text' }],
+  ...(isError ? { isError } : {}),
+});
+
+/**
+ * Los errores cuyo texto sale: los que pueden dar las herramientas. De uno que no está sale solo el código. En
+ * `CLIENT_NOT_FOUND` la sugerencia nombra a otros clientes.
+ */
+const SHOWN_ERRORS: Partial<Record<ErrorCode, 'sin-sugerencia' | 'todo'>> = {
+  ARCA_EXPORT_ERROR: 'todo',
+  ARCA_LAST_VOUCHER_ERROR: 'todo',
+  ARCA_PARAMETERS_ERROR: 'todo',
+  ARCA_QUOTATION_ERROR: 'todo',
+  ARCA_UNAVAILABLE: 'todo',
+  ARCA_VOUCHER_QUERY_ERROR: 'todo',
+  CERTIFICATE_CUIT_MISMATCH: 'todo',
+  CERTIFICATE_EXPIRED: 'todo',
+  CERTIFICATE_INVALID: 'todo',
+  CERTIFICATE_KEY_MISMATCH: 'todo',
+  CLIENT_NOT_FOUND: 'sin-sugerencia',
+  CONFIGURATION_ERROR: 'todo',
+  FCE_OBLIGATION_ERROR: 'todo',
+  FCE_SERVICE_NOT_AUTHORIZED: 'todo',
+  INPUT_VALIDATION_ERROR: 'todo',
+  LOCAL_DATA_ERROR: 'todo',
+  PADRON_SERVICE_NOT_AUTHORIZED: 'todo',
+  TAXPAYER_NOT_FOUND: 'todo',
+  TRANSIENT_ERROR: 'todo',
+  UNEXPECTED_ERROR: 'todo',
+  VOUCHER_NOT_FOUND: 'todo',
+  WSFEX_SERVICE_NOT_AUTHORIZED: 'todo',
+  WSFE_SERVICE_NOT_AUTHORIZED: 'todo',
+};
+
+const HIDDEN_ERROR = 'ARCLI no pudo contestar. El detalle se ve corriendo el comando en la terminal.';
+
+const fieldProblems = z.array(
+  z.object({ mensaje: z.string().transform(withoutPrivateData), ruta: z.array(z.string()) }),
+);
+
+const cliError = z.object({ codigo: z.string(), detalles: z.unknown().optional(), error: text, sugerencia: text });
+
+/** Un error con el contrato de siempre: `codigo`, `error` y `sugerencia`; y `campos`, si los datos están mal. */
+export function errorAnswer(error: unknown, entorno?: ArcliEnvironment): McpAnswer {
+  const { data } = cliError.safeParse(error);
+  const shown = data && SHOWN_ERRORS[data.codigo as ErrorCode];
+  // Los del esquema del comprobante, que el texto no nombra.
+  const { data: campos } = fieldProblems.safeParse(data?.detalles);
+
+  return answer(
+    {
+      codigo: data?.codigo ?? ('UNEXPECTED_ERROR' satisfies ErrorCode),
+      error: shown ? data.error : HIDDEN_ERROR,
+      sugerencia: shown === 'todo' ? data?.sugerencia : null,
+      ...(shown && campos ? { campos } : {}),
+      ...(entorno ? { entorno } : {}),
+    },
+    true,
+  );
+}
+
+/** El JSON de una salida, o `undefined`. En stderr puede venir un aviso en texto antes del error. */
+function readJson(output: string): unknown {
+  const start = output.search(/^\{/m);
+
+  try {
+    return JSON.parse(output.slice(Math.max(start, 0)));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Lo que contestó el comando, solo con los campos que la herramienta muestra. */
+export function commandAnswer({ environment, shown }: ArcliCall, { code, stderr, stdout }: ScriptResult): McpAnswer {
+  if (code !== 0) {
+    return errorAnswer(readJson(stderr), environment);
+  }
+
+  const { data } = shown.safeParse(readJson(stdout));
+
+  // Una respuesta con otra forma no sale: puede traer algo que no está en la lista.
+  return data ? answer({ entorno: environment, ...data }) : errorAnswer(undefined, environment);
+}

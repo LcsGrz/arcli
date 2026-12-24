@@ -170,9 +170,9 @@ describe('config en ARCLI_CONFIG_DIR', () => {
   });
 });
 
-/** Lo que tarda en cargar y solo hace falta al correr un comando: ARCA, las preguntas y los módulos de facturación. */
+/** Lo que tarda en cargar y solo hace falta al correr un comando: ARCA, las preguntas, MCP y los módulos de facturación. */
 const ACTION_ONLY =
-  /node_modules\/(@arcasdk|@inquirer|node-forge|ora)\/|dist\/modules\/(billing|emission|export|pending)\//;
+  /node_modules\/(@arcasdk|@inquirer|@modelcontextprotocol|node-forge|ora)\/|dist\/modules\/(billing|emission|export|pending)\//;
 
 /** Los módulos de `ACTION_ONLY` que cargó de verdad el proceso, anotados por un hook de Node. */
 function loadedForActions(...args: string[]): string[] {
@@ -224,5 +224,9 @@ describe('cada comando se carga recién al usarlo', () => {
 
     expect(loaded).toContain('node_modules/@arcasdk/core/');
     expect(loaded).toContain('dist/modules/billing/');
+  });
+
+  it('solo `arcli mcp` carga MCP', () => {
+    expect(loadedForActions('mcp').join('\n')).toContain('node_modules/@modelcontextprotocol/server/');
   });
 });

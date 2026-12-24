@@ -1225,6 +1225,33 @@ Abre una terminal con ARCLI. Si termina con un error, la ventana espera un Enter
 - **Quitarlo:** borrá el ícono como cualquier archivo.
 - En el modo interactivo está en Configuración → Acceso directo en el escritorio.
 
+## Conexión con IA
+
+`arcli mcp` conecta ARCLI con Claude u otro programa de IA de esta computadora. No se usa a mano: lo abre ese programa y le habla con [MCP](https://modelcontextprotocol.io) por la entrada y la salida (`stdio`). Cómo conectarlo y qué datos salen: [Conectar ARCLI con Claude](conectar-con-ia.md).
+
+```bash
+claude mcp add --scope user arcli -- arcli mcp
+```
+
+No tiene flags. Cada herramienta corre un comando de ARCLI con `--json`; ninguna emite, importa ni cambia la config.
+
+| Herramienta                 | Comando                        | Datos, además de `entorno`                                                                                             |
+| --------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `resumen`                   | `arcli resumen`                | `anterior`                                                                                                             |
+| `comprobantes`              | `arcli comprobantes`           | `cliente`, `conDatosDeClientes`, `desde`, `hasta`, `periodo`, `puntoVenta`, `recibidos`, `soloTotales`, `tipo`         |
+| `consultar_comprobante`     | `arcli consultar`              | `tipo`, `numero`, `puntoVenta`. Lo que trae de ARCA queda guardado, como con el comando                                |
+| `consultar_cuit`            | `arcli padron`                 | `cuit`                                                                                                                 |
+| `categorias_monotributo`    | `arcli monotributo`            | ninguno                                                                                                                |
+| `estado_arca`               | `arcli estado`                 | ninguno                                                                                                                |
+| `previsualizar_comprobante` | `arcli <tipo> --previsualizar` | `tipo` (A, B o C: factura, nota o recibo) y `comprobante`, con las claves de [`--cargar`](input-output.md) de A, B y C |
+
+- **`entorno` es obligatorio** (`testing` o `produccion`) y vuelve en cada respuesta.
+- **La respuesta** es el JSON del comando, solo con los campos que cada herramienta muestra. `comprobantes` no dice de quién es cada uno, salvo con `conDatosDeClientes: true`.
+- **Un error** trae `codigo`, `error` y `sugerencia`, como en [`--json`](input-output.md#formato-de-errores), sin rutas de archivos ni números de cuenta.
+- **`comprobante` no acepta** `emitir`, `pdf`, `guardarCliente`, `anulacion` ni los datos de la cuenta bancaria. Por eso no están la FCE ni sus notas; la Factura E tampoco.
+- **`resumen` no acepta `--todo-importado`:** eso lo afirma la persona, en su terminal.
+- Los pedidos se contestan de a uno. Cancelar uno, o cerrar el programa, corta el comando en curso.
+
 ## Clientes
 
 Una agenda de clientes en esta computadora (`datos/<CUIT>/clientes.db`, una para los dos entornos). No consulta ARCA, salvo el padrón al agregar. Usan el CUIT de la config; sin CUIT, `CONFIGURATION_ERROR`. Guía: [Clientes](clientes.md).

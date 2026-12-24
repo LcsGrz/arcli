@@ -13,6 +13,7 @@ export {
   createFceObligationHelp,
   createImportVouchersHelp,
   createLocalDataHelp,
+  createMcpHelp,
   createMonotributoHelp,
   createPadronHelp,
   createPdfGenerateHelp,
