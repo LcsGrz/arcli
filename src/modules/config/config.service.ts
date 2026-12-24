@@ -8,6 +8,7 @@ import type { LocalFiles } from '../../lib/files/local-files';
 import { parseCbu } from '../../lib/identity/cbu';
 import { deleteAtPath, setAtPath } from '../../lib/json/object-path';
 import { parseZodInput } from '../../lib/json/zod-issues';
+import { looksLikePastedPem, PASTED_PEM } from '../../lib/security/pasted-pem';
 import {
   EMAIL_PASSWORD_SECRET,
   PRIVATE_KEY_SECRET,
@@ -549,10 +550,12 @@ export class ConfigService {
     const result = configPublicKeySchema.safeParse(key);
 
     if (!result.success) {
+      const pasted = looksLikePastedPem(key);
+
       throw new InputIssuesError(
-        `La clave \`${key}\` no existe.`,
+        pasted ? PASTED_PEM.message : `La clave \`${key}\` no existe.`,
         describeConfigIssues(result.error),
-        CONFIG_SET_HELP_SUGGESTION,
+        pasted ? PASTED_PEM.suggestion : CONFIG_SET_HELP_SUGGESTION,
       );
     }
 
