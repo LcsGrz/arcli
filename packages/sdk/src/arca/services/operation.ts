@@ -64,6 +64,13 @@ export type Answer<T> = T extends readonly (infer Item)[]
         }
       : T;
 
+/** Con cualquier parte de menos: sirve para un pedido, una respuesta o la mitad de una. */
+export type Partially<T> = T extends boolean | number | string
+  ? T
+  : T extends readonly (infer Item)[]
+    ? readonly Partially<Item>[]
+    : { readonly [Key in keyof T]?: Partially<T[Key]> | undefined };
+
 type IsList<T> = NonNullable<T> extends readonly unknown[] ? true : false;
 
 /** Si ningún campo es obligatorio, el pedido se puede omitir. */

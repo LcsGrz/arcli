@@ -15,10 +15,14 @@ export type Descuento =
 interface ItemSinIva {
   /** 1 si no va. Hasta 6 decimales. */
   readonly cantidad?: Importe;
+  /** Para el PDF: ARCA no la recibe. */
+  readonly descripcion?: string;
   /** Sobre este ítem. */
   readonly descuento?: Descuento;
   /** El de una unidad. Hasta 6 decimales. */
   readonly precio: Importe;
+  /** Para el PDF, como `hora` o `kg`. */
+  readonly unidad?: string;
 }
 
 interface ItemConIva extends ItemSinIva {

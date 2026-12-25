@@ -2,6 +2,7 @@ import type { ArcaEnvironment } from '../../arca/access/access.js';
 import type { ArcaServices } from '../../arca/services/index.js';
 import type { QueryOptions, WriteOptions } from '../../arca/services/operation.js';
 import { ArcaError } from '../../arca/transport/errors.js';
+import { type ExtrasPdf, type ResultadoPdf, toPdfData } from '../pdf/pdf-data.js';
 import { fromArcaDate } from '../validation/dates.js';
 
 import { type OpcionesAnulacion, prepareCancellation } from './cancel.js';
@@ -44,6 +45,15 @@ export interface ConsultasFacturas {
    * crédito. No la emite: se revisa y se le pasa a `emitir`. ARCA no dice si el original ya tenía una nota.
    */
   readonly prepararAnulacion: (comprobante: IdentidadComprobante, opciones?: OpcionesAnulacion) => Promise<Venta>;
+  /**
+   * Los datos para `@arcli/pdf` de uno ya emitido, con lo que tiene ARCA. `faltan` dice lo que ARCA no guarda, como los
+   * ítems: sale un renglón por alícuota. Para uno recién emitido, `datosPdf`.
+   */
+  readonly prepararPdf: (
+    comprobante: IdentidadComprobante,
+    extras: ExtrasPdf,
+    opciones?: QueryOptions,
+  ) => Promise<ResultadoPdf>;
   /**
    * Los emitidos de un punto de venta y tipo, del último para atrás. ARCA no los lista: es un pedido por cada uno, y se
    * piden a medida que se recorren. Si falla uno, el error dice cuál y se puede retomar con `desdeNumero`.
@@ -147,6 +157,25 @@ export function createInvoices(
       return issueBatch(wsfe, owner, prepared, opciones);
     },
     prepararAnulacion: async (comprobante, opciones = {}) => prepareCancellation(find, comprobante, opciones),
+    prepararPdf: async (comprobante, extras, opciones = {}) => {
+      const found = await find(comprobante, opciones);
+
+      if (!found) {
+        throw new ArcaError('ENTRADA_INVALIDA', 'ARCA no tiene ese comprobante.', { enviado: false });
+      }
+
+      if (found.EmisionTipo !== undefined && found.EmisionTipo !== 'CAE') {
+        throw new ArcaError('ENTRADA_INVALIDA', 'Por ahora hay PDF de comprobantes con CAE, no con CAEA.', {
+          enviado: false,
+        });
+      }
+
+      return toPdfData(
+        found,
+        { ...comprobante, autorizacion: found.CodAutorizacion, cuit, vencimiento: fromArcaDate(found.FchVto) },
+        extras,
+      );
+    },
     recorrer,
     ultimoNumero: async (serie) => last(serie),
   };

@@ -213,6 +213,31 @@ const resultado = await arca.facturas.emitir(nota);
 
 Conviene emitirla el mismo día en que se prepara: en un servicio, el vencimiento del pago puede quedar viejo. Con `{ importe: 500 }` anula solo una parte. En un comprobante viejo ARCA puede no tener la condición de IVA del receptor, y entonces va en `{ condicionIva }`. Anda con A, B, C y M; todavía no con FCE ni exportación. No copia los datos opcionales. ARCA no dice si el original ya tenía una nota: eso lo tiene que saber tu sistema.
 
+## Hacer el PDF
+
+El SDK arma los datos y [`@arcli/pdf`](https://github.com/LcsGrz/arcli/tree/main/packages/pdf) hace el archivo. Se instala aparte: si no hacés PDF, no lo necesitás.
+
+```js
+import { generateInvoicePdf } from '@arcli/pdf';
+import { datosPdf } from '@arcli/sdk';
+
+const { datos } = datosPdf(resultado, venta, {
+  emisor: {
+    razonSocial: 'Mi Empresa SA',
+    domicilio: 'Avenida 123, Rosario',
+    condicionIva: 'responsable inscripto',
+    ingresosBrutos: '20333333334',
+    inicioActividades: '2020-01-01',
+  },
+  cliente: { nombre: 'Cliente SA', domicilio: 'Calle 456, Córdoba' },
+});
+const pdf = await generateInvoicePdf(datos);
+```
+
+Los ítems pueden llevar `descripcion` y `unidad`, que ARCA no recibe. Las leyendas de transparencia fiscal en la B y de monotributo en la A se agregan solas.
+
+Para un comprobante viejo, `arca.facturas.prepararPdf({ puntoVenta, tipo, numero }, { emisor, cliente })` usa lo que tiene ARCA. ARCA no guarda los ítems ni el nombre del cliente: sale un renglón por alícuota, y `faltan` dice qué quedó genérico. Anda con A, B, C y FCE con CAE; no con M ni exportación.
+
 ## Recorrer lo emitido
 
 ```js

@@ -1,7 +1,7 @@
 import { decodeAnswer } from '../arca/services/codec.js';
 import { createServices, readCuit, type ServicesOptions } from '../arca/services/create-services.js';
 import { type ArcaServices, DEFINITIONS } from '../arca/services/index.js';
-import type { ServiceDefinition } from '../arca/services/operation.js';
+import type { Partially, ServiceDefinition } from '../arca/services/operation.js';
 import { ArcaError } from '../arca/transport/errors.js';
 import type { SoapRequest } from '../arca/transport/soap.js';
 import { parseXml, type XmlElement } from '../arca/transport/xml-reader.js';
@@ -9,13 +9,6 @@ import { writeXml } from '../arca/transport/xml-writer.js';
 import { type Arca, assembleArca } from '../helpers/client.js';
 
 import { type Falla, SimulatedWsfe } from './wsfe.js';
-
-/** Una respuesta a medias también sirve: ARCA no siempre manda todo. */
-type Partially<T> = T extends boolean | number | string
-  ? T
-  : T extends readonly (infer Item)[]
-    ? readonly Partially<Item>[]
-    : { readonly [Key in keyof T]?: Partially<T[Key]> | undefined };
 
 type AnswerOf<Operation> = Operation extends (...parameters: never) => Promise<infer Answer>
   ? Partially<Answer> | Promise<Partially<Answer>>

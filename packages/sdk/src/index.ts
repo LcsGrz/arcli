@@ -38,6 +38,8 @@ export type {
 export type { OpcionesValidar, Problema } from './helpers/invoices/validate.js';
 export { fechasValidas, tiposAsociables, validar } from './helpers/invoices/validate.js';
 export type { OpcionesRecorrido } from './helpers/invoices/walk.js';
+export type { DatosPdf, EmisorPdf, ExtrasPdf, ResultadoPdf } from './helpers/pdf/pdf-data.js';
+export { datosPdf } from './helpers/pdf/pdf-data.js';
 export { letraPara } from './helpers/registry/letter.js';
 export type { Padron, Persona } from './helpers/registry/registry.js';
 export type {

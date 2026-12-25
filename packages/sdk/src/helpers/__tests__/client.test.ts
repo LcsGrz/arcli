@@ -76,6 +76,7 @@ it('en solo lectura consulta, y no tiene con qué emitir', async () => {
     'comparar',
     'consultar',
     'prepararAnulacion',
+    'prepararPdf',
     'recorrer',
     'ultimoNumero',
   ]);
