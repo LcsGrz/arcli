@@ -76,7 +76,7 @@ const withOtherSale = ({ hallazgo }: StoredPending) =>
   hallazgo?.cae === undefined ? hallazgo : { ...hallazgo, otras: [...(hallazgo.otras ?? []), hallazgo.cae] };
 
 const change = (pending: StoredPending, changes: Changes): StoredPending =>
-  defined({ ...pending, ...changes }) as StoredPending;
+  defined<StoredPending>({ ...pending, ...changes });
 
 /** Lo que se suelta con el número: la solicitud lo lleva adentro. */
 const WITHOUT_NUMBER = {
@@ -112,8 +112,7 @@ function decideIssued(
   others: readonly StoredPending[],
   now: Date,
 ): PendingOutcome {
-  const unchanged = (kind: PendingOutcome['kind'] & string) =>
-    ({ kind, pending: asRead(pending, now) }) as PendingOutcome;
+  const unchanged = (kind: PendingOutcome['kind']) => ({ kind, pending: asRead(pending, now) }) as PendingOutcome;
 
   if (pending.estado === 'emitido') {
     return unchanged(pending.cae === cae ? 'done' : 'issued-with-other-cae');

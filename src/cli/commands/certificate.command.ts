@@ -1,4 +1,4 @@
-import { Command } from 'commander';
+import type { Command } from 'commander';
 
 import { registerEnvironmentOptions, registerJsonOption } from '../global-options';
 import { configureSpanishHelp } from '../help';

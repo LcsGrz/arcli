@@ -319,7 +319,7 @@ async function recoverWithLock(
     }
   }
 
-  return withSetAside(spec.file, 'rota', new Date(context.now), 'damaged', async (aside) => {
+  return withSetAside(spec.file, 'rota', new Date(context.now), async (aside) => {
     const { restoredFrom, temporary } = buildReplacement(driver, spec, context, { apartada: basename(aside) });
 
     await swapIn(spec, aside, temporary, 'damaged');

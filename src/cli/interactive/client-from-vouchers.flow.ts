@@ -204,6 +204,7 @@ export async function addClientsFromVouchersFlow(context: ClientsContext): Promi
 
   // Ctrl+C a mitad: lo guardado hasta ahí ya se mostró; el corte sigue como siempre (al menú principal).
   if (outcome.interrupted !== undefined) {
+    // eslint-disable-next-line @typescript-eslint/only-throw-error -- es el corte, como llegó
     throw outcome.interrupted;
   }
 

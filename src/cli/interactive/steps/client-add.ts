@@ -177,7 +177,7 @@ export function addInput(state: AddState, fixes: Fixes): ClientInput {
     }
   }
 
-  return input as ClientInput;
+  return input;
 }
 
 /** Una pregunta de texto de Agregar: vuelve escrita (con lo corregido, si se corrigió) y sin nada no se carga. */
@@ -429,7 +429,7 @@ export function addSteps(
             return {
               extras: Object.fromEntries(
                 fields.flatMap((field) => (answers[field] === undefined ? [] : [[field, answers[field]]])),
-              ) as ExtraAnswers,
+              ),
             };
           }
         }

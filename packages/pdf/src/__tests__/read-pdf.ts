@@ -134,7 +134,7 @@ export function readPdf(pdf: Buffer): ReadPdf {
       const parts = operation.split(' ');
       const [a = 0, b = 0, c = 0, d = 0, x = 0, y = 0] = parts.map(Number);
 
-      switch (parts.at(-1)) {
+      switch (parts.at(-1) ?? '') {
         case 'q':
           saved.push(color);
           break;

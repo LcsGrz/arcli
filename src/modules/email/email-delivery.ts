@@ -135,16 +135,16 @@ export async function sendVoucherEmails<R extends EmailableResult>({
 
   const send = async (item: EmailableVoucher<R>, requested: EmailOutcome, pdfPath: string): Promise<EmailOutcome> => {
     try {
-      const account = await loadAccount();
+      const loaded = await loadAccount();
       const content = voucherEmailContent(item, config);
       const copies =
-        config.email?.copia && !requested.to.some((to) => to.toLowerCase() === account.sender.toLowerCase());
+        config.email?.copia && !requested.to.some((to) => to.toLowerCase() === loaded.sender.toLowerCase());
       const { rejected } = await ports.sender.send(
-        account,
+        loaded,
         {
           ...content,
           attachment: { content: ports.readBytes(pdfPath), name: basename(pdfPath) },
-          bcc: copies ? account.sender : undefined,
+          bcc: copies ? loaded.sender : undefined,
           to: requested.to,
         },
         signal,

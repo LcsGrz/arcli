@@ -71,9 +71,9 @@ function formatTotal(total: number, currency: string | null): string {
 
 /** `FchProceso` (`yyyymmddhhmmss`) como `17/11/2026 12:00`; lo que no tenga esa forma no se muestra. */
 function formatProcessedAt(value: string | null): string | undefined {
-  const match = value ? /^(\d{8})(\d{2})(\d{2})\d{2}$/.exec(value) : null;
+  const [, day, hour, minute] = /^(\d{8})(\d{2})(\d{2})\d{2}$/.exec(value ?? '') ?? [];
 
-  return match ? `${formatArcaDateAsArgentineDate(match[1]!)} ${match[2]}:${match[3]}` : undefined;
+  return day ? `${formatArcaDateAsArgentineDate(day)} ${hour}:${minute}` : undefined;
 }
 
 function messageRows(messages: readonly ArcaMessage[]): string {

@@ -87,7 +87,7 @@ async function call(
       },
     });
   } catch (error) {
-    return error instanceof CommandFailure ? error.answer : errorAnswer(serializeError(error));
+    return error instanceof CommandFailure ? error.failure : errorAnswer(serializeError(error));
   }
 }
 

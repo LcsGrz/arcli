@@ -85,11 +85,30 @@ Controles baratos que corren con `bun run lint` (en el CI, en el job `lint y tip
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | knip               | Archivos, exports y dependencias sin usar, y dependencias usadas sin declarar. Una segunda corrida (`--production`) no cuenta los tests: falla con un export que solo usa un test                                                                                                                                                                    | `knip.jsonc`                          | Borrá lo que sobra (`bun run knip --fix` saca los `export` sin uso). Si el export existe para testear, marcalo con `/** @internal */`. Si es a propósito, sumalo a `ignore*` con el motivo en el PR |
 | jscpd              | Copias textuales en `src/` (sin tests): falla si pasan del 0,4 % de las líneas (hoy 0,35 %)                                                                                                                                                                                                                                                          | `.jscpd.json`                         | Unificá la copia nueva. No detecta la misma lógica escrita distinto: eso se busca a mano ([estandares.md](estandares.md))                                                                           |
-| dependency-cruiser | Ciclos de imports en `src/` que existen al ejecutar (no los de `import type`)                                                                                                                                                                                                                                                                        | `.dependency-cruiser.cjs`             | Mové lo compartido a un módulo que no dependa de ninguno de los dos. Las capas las controla ESLint                                                                                                  |
+| dependency-cruiser | Ciclos de imports en `src/` y en cada paquete que existen al ejecutar (no los de `import type`)                                                                                                                                                                                                                                                      | `.dependency-cruiser.cjs`             | Mové lo compartido a un módulo que no dependa de ninguno de los dos. Las capas las controla ESLint                                                                                                  |
 | ast-grep           | Formas de código que ESLint no controla: `console`, `parseFloat`, `toLocale*String` y el texto `N/D`, en `src/` y `packages/pdf/src` (sin tests). Antes corre los casos de prueba de cada regla                                                                                                                                                      | `sgconfig.yml`, `scripts/ast-grep/`   | El mensaje dice qué usar. Ver [ast-grep](#ast-grep)                                                                                                                                                 |
 | lockfiles          | Que `bun.lock` y `site/bun.lock` (`scripts/lint/check-bun-lock.mjs`) solo bajen paquetes del registro de npm, con su integridad                                                                                                                                                                                                                      | script `lint:guardrails`              | Un paquete de otro origen en el lockfile: revisalo antes de aceptarlo                                                                                                                               |
 | licencias          | Que toda dependencia de producción, también las indirectas y las de cada paquete de `packages/`, tenga una licencia de la lista permitida (`LICENCIAS_PERMITIDAS` en el script). Falla con GPL, AGPL, LGPL, SSPL, `UNLICENSED` o sin licencia declarada. Con `OR` alcanza una opción permitida (así pasa `node-forge`, que se usa bajo BSD-3-Clause) | `scripts/licenses/check-licenses.mjs` | Buscá otra dependencia. Si no hay, la excepción va en `EXCEPCIONES` del script, con la licencia exacta, la fecha y el motivo (`{ licencia, fecha, motivo }`), y la aprueba quien mantiene ARCLI     |
 | publint            | Que el paquete publicado esté bien formado (`exports`, `bin`, archivos)                                                                                                                                                                                                                                                                              | —                                     | Corre en el CI y en `open-source:check`, después del build                                                                                                                                          |
+
+#### Reglas que usan los tipos
+
+Valen igual en `src/` y en `packages/*/src`. En todo el código, también en los tests, ESLint frena `any`, las promesas perdidas y un `switch` al que le falta un caso. Fuera de los tests suma lo [recomendado por typescript-eslint](https://typescript-eslint.io/users/configs#recommended-type-checked) y algunas reglas más, cada una con su motivo en `eslint.config.mjs`. Las que más aparecen:
+
+- **`!`** (`dato!`): sigue con `undefined` si el dato falta. Si no puede faltar, en `src/` va `expected(dato, 'qué es')` (`src/lib/objects/expected.ts`), que falla y dice cuál; un paquete no importa de `src/`, así que tira su propio error. Donde el comprobante ya se mandó a ARCA y nadie atrapa ese error, no cortes: contemplá que falte.
+- **`return promesa` dentro de un `try`**: el `catch` no se entera si falla. Va `return await`.
+- **`as` a un tipo más angosto**: validá el dato o desactivá la regla en esa línea con el motivo (`// eslint-disable-next-line <regla> -- <motivo>`).
+- **Una función exportada sin tipo de retorno**.
+
+Lo estricto de TypeScript está en `tsconfig.base.json`, que usan el CLI y los paquetes: una opción nueva va ahí.
+
+#### Deuda de lint registrada
+
+Los `as` y los tipos de retorno que faltaban al sumar esas dos reglas están contados por archivo en `eslint-suppressions.json`: no fallan, y uno más en el mismo archivo sí. No sumes deuda nueva ahí. Si arreglás uno, el lint pide sacarlo de la cuenta:
+
+```bash
+bun run lint:eslint --prune-suppressions
+```
 
 #### ast-grep
 
@@ -332,20 +351,20 @@ Las instrucciones para agentes están en [AGENTS.md](../AGENTS.md) y la referenc
 
 `scripts/agent/stop-check.mjs` corre cada vez que Claude termina una respuesta:
 
-- Si `src/` no cambió desde la última verificación verde de la sesión, sale enseguida (~0,1 s).
-- Si cambió, corre `eslint --fix` y `vitest related`, como el pre-commit, sobre los archivos cambiados y `tsc` sobre todo el proyecto (~3 s). Si algo falla, le pasa a Claude las primeras 40 líneas de cada error y Claude sigue trabajando.
+- Si `src/` y `packages/*/src` no cambiaron desde la última verificación verde de la sesión, sale enseguida (~0,1 s).
+- Si cambiaron, corre `eslint --fix` y `vitest related`, como el pre-commit, sobre los archivos cambiados y `tsc` sobre todo el proyecto (~3 s). Si algo falla, le pasa a Claude las primeras 40 líneas de cada error y Claude sigue trabajando.
 - Nunca bloquea dos veces por el mismo diff: si Claude vuelve a terminar sin cambiar nada, solo te muestra un aviso.
 - Si cambió `src/cli/` o `src/modules/` (salvo tests, `storybook/` y `*.internal.ts`) y en la rama no se tocó ningún doc (`docs/`, `README.md`, `llms.txt`, `CHANGELOG.md`), le recuerda a Claude la [tabla de documentación](../CONTRIBUTING.md#documentación). Una vez por sesión.
 
 Ve todos los cambios, también los hechos por Bash, porque compara contra `git diff HEAD`. No reemplaza a `bun run test` completo ni al CI. Lo que ya está commiteado no lo vuelve a mirar (eso lo cubre lint-staged).
 
-Para probarlo a mano, con un error en un archivo de `src/`:
+Para probarlo a mano, con un error en un archivo de `src/` o de un paquete:
 
 ```bash
 echo '{"session_id":"prueba","cwd":"'"$PWD"'"}' | node scripts/agent/stop-check.mjs; echo "exit $?"
 ```
 
-Sale con 2 y muestra el error; sin cambios en `src/`, sale con 0 sin imprimir nada. El sello de la sesión está en `$TMPDIR/arcli-stop-check-<sesión>.json`; borralo para forzar otra verificación.
+Sale con 2 y muestra el error; sin cambios en el código, sale con 0 sin imprimir nada. El sello de la sesión está en `$TMPDIR/arcli-stop-check-<sesión>.json`; borralo para forzar otra verificación.
 
 Los agentes que editan código (`nucleo`, `interfaz`, `tester`) corren el mismo script al terminar (hook `SubagentStop`). Ahí compara contra `origin/dev` y no contra `HEAD`, porque el agente suele commitear antes de terminar en su worktree, y si el worktree no tiene `node_modules` usa las herramientas del checkout principal. Se registra en `settings.json` (`SubagentStop` con esos tres nombres): declarado en el frontmatter del agente no corre. Si un agente termina con su informe, el bloqueo puede no llegarle, así que además muestra un aviso a quien lo lanzó; antes de mergear, la verificación del worktree y el CI siguen siendo obligatorios.
 

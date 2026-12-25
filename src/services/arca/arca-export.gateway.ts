@@ -22,7 +22,7 @@ import type {
 } from '../../modules/export/export.types';
 import type { SalesPoint } from '../../modules/parameters/parameters';
 
-import type { Arca, IFEXAuthorizeInput, IFEXGetLast_CMPInput } from './arca-sdk.types';
+import type { Arca, IFEXAuthorizeInput } from './arca-sdk.types';
 import { readExportAnswer } from './authorization-answer';
 import { missingLastNumberError, missingLastRequestIdError } from './last-voucher';
 import { AUTHORIZE_SERVICE_SUGGESTION, notAuthorizedTitle, rethrowIfNotAuthorized } from './not-authorized';
@@ -459,7 +459,7 @@ export class ArcaExportGateway implements ExportGateway {
 
         return service.getLastCmp({
           Auth: { ...auth, Cbte_Tipo: arcaType, Pto_venta: pointOfSale },
-        } as IFEXGetLast_CMPInput);
+        });
       })
     ).FEXGetLast_CMPResult;
 
@@ -493,7 +493,8 @@ export class ArcaExportGateway implements ExportGateway {
 
   /**
    * La cotizacion de la `E` es la de aduana, que WSFEX publica una vez por dia: `FEXGetPARAM_MON_CON_COTIZACION`
-   * devuelve por moneda la ultima publicada hasta `arcaDate`, con el dia al que corresponde. `Fecha_CTZ` va en
+   * devuelve por moneda la de `arcaDate` o una anterior, con el dia al que corresponde; no siempre es la ultima
+   * publicada hasta ese dia (`readExportQuotations`). `Fecha_CTZ` va en
    * `yyyymmdd`: con guiones ARCA contesta el error 2054.
    */
   public async getQuotations(arcaDate: string): Promise<ExportQuotation[]> {

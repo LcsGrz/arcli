@@ -1,5 +1,6 @@
 import { isArcaDown } from '../../lib/errors/connection-error';
 import { errorText } from '../../lib/files/file-error';
+import { expected } from '../../lib/objects/expected';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { PendingAnswer, PendingRecorder, PendingSaveReport, PendingSending } from '../pending/pending-recorder';
 import type { NewPending, PendingRequest, StoredPending } from '../pending/pending-store';
@@ -198,7 +199,7 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
       const result = await (givenUp ? Promise.race([emission, givenUp]) : emission);
 
       if (result !== GIVEN_UP) {
-        return result as R;
+        return result;
       }
 
       const [inFlight] = sent;
@@ -293,7 +294,7 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
   function stoppedBy(sales: readonly RepeatedSale[], environment: ArcliEnvironment): BatchOutcome<T, R> {
     const error = scope.isBatch
       ? new RepeatedBatchError({ environment, excluded: scope.excluded, sales, total: scope.total })
-      : new RepeatedSaleError(sales[0]!, environment);
+      : new RepeatedSaleError(expected(sales[0], 'la venta igual'), environment);
 
     return { error, repeated: sales, results: [] };
   }
@@ -334,7 +335,7 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
 
       const error =
         repeated && thrown instanceof RepeatedFound
-          ? new RepeatedSaleError(thrown.sales[0]!, repeated.environment)
+          ? new RepeatedSaleError(expected(thrown.sales[0], 'la venta igual'), repeated.environment)
           : thrown;
       const isCut = hasGivenUp || interruption.shouldStop?.();
       const left = isCut || !isArcaDown(error) ? [] : items.slice(position).filter((other) => !handedOver.has(other));

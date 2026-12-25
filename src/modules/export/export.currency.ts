@@ -8,6 +8,7 @@ import { DEFAULT_EXCHANGE_RATE } from '../catalog/currency-defaults';
 import { DEFAULT_EXPORT_CURRENCY_CODE, type ExportType, SERVICES_EXPORT_TYPE } from '../catalog/export-values';
 import { assertNotSameCurrencyInPesos, pesoRateFailure } from '../emission/peso-rules';
 
+import type { ExportGateway } from './export.gateway';
 import type { ExportRule } from './export.rule-types';
 import type { ExportCurrencyResolution, ExportQuotation, ExportVoucherInput } from './export.types';
 
@@ -114,8 +115,8 @@ export interface ExportQuotationDate {
  * La fecha de la cotizacion que exige ARCA. En la factura de servicios en moneda extranjera tiene que ser la del dia
  * habil anterior a la fecha de emision, o a la de la solicitud si la factura es posterior (error 2053). Con el pago
  * en la misma moneda (`CanMisMonExt` en `S`), lo mismo, por el historial 3.0.0 del manual. Se consulta el dia
- * anterior y WSFEX devuelve la ultima publicada hasta ese dia, que en un lunes o despues de un feriado es la del
- * ultimo dia habil. Las notas heredan la cotizacion del asociado (2053) y bienes y otros siguen con la del dia.
+ * anterior (`readExportQuotations`), que en un lunes o despues de un feriado trae la del ultimo dia habil. Las notas
+ * heredan la cotizacion del asociado (2053) y bienes y otros siguen con la del dia.
  * Con fecha futura (1500 la acepta hasta 5 dias) no hay cotizacion de ese dia: se toma la de hoy o, en servicios y con
  * `--misma-moneda`, la del dia habil anterior a hoy, como pide el manual (2053 e historial 3.0.0).
  */
@@ -136,8 +137,42 @@ export function resolveExportQuotationDate(options: {
   return { date: addDaysToArcaDate(reference, -1), rule: 'previous-business-day' };
 }
 
+/** La fila de esa moneda, si ARCA la informo. */
+export function findExportQuotation(
+  currencyCode: string,
+  quotations: readonly ExportQuotation[],
+): ExportQuotation | undefined {
+  const code = currencyCode.trim().toUpperCase();
+
+  return quotations.find((entry) => entry.code.trim().toUpperCase() === code);
+}
+
 /**
- * La cotizacion de aduana de la fecha del comprobante. WSFEX devuelve por moneda la ultima publicada, asi que el
+ * Las cotizaciones de ARCA que valen para esa moneda. Pedida a un dia, WSFEX no siempre devuelve la ultima publicada
+ * hasta ese dia: en testing, el 25/12/2026, pedida al 24 dio la del 23 y pedida al 25, la del 24, que es la que exige al
+ * emitir (2053). Por eso, si tiene que ser la del dia habil anterior y vino una mas vieja que la pedida, se pide tambien
+ * al dia siguiente, y va esa si es mas nueva y no pasa del dia anterior. Si esa consulta falla, vale la primera.
+ */
+export async function readExportQuotations(
+  gateway: Pick<ExportGateway, 'getQuotations'>,
+  currencyCode: string,
+  { date, rule }: ExportQuotationDate,
+): Promise<readonly ExportQuotation[]> {
+  const quotations = await gateway.getQuotations(date);
+  const first = findExportQuotation(currencyCode, quotations)?.date;
+
+  if (rule !== 'previous-business-day' || !first || first >= date) {
+    return quotations;
+  }
+
+  const nextDay = await gateway.getQuotations(addDaysToArcaDate(date, 1)).catch(() => []);
+  const second = findExportQuotation(currencyCode, nextDay)?.date;
+
+  return second && second > first && second <= date ? nextDay : quotations;
+}
+
+/**
+ * La cotizacion de aduana de la fecha del comprobante. WSFEX devuelve por moneda una ya publicada, asi que el
  * dia en curso —que todavia no tiene— o un fin de semana traen la anterior. Sin fila para la moneda no hay
  * cotizacion que usar: es error, salvo que el usuario la informe con `--cotizacion-moneda`.
  */
@@ -146,13 +181,13 @@ export function resolveExportQuotation(
   quotations: readonly ExportQuotation[],
   voucherDate: string,
 ): ExportQuotation {
-  const code = currencyCode.trim().toUpperCase();
-  const quotation = quotations.find((entry) => entry.code.trim().toUpperCase() === code);
+  const quotation = findExportQuotation(currencyCode, quotations);
 
   if (quotation) {
     return quotation;
   }
 
+  const code = currencyCode.trim().toUpperCase();
   const available = quotations.map((entry) => entry.code).join(', ');
 
   throw new AppError(

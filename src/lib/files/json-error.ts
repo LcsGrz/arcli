@@ -28,6 +28,7 @@ export function findJsonErrorPosition(content: string): number | undefined {
   let index = 0;
   const at = (): string => content.charAt(index);
   const fail = (): never => {
+    // eslint-disable-next-line @typescript-eslint/only-throw-error -- no sale de acá: corta el recorrido, sin armar el stack
     throw new JsonStop(index);
   };
   const skipSpaces = (): void => {
