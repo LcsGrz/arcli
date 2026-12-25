@@ -1,5 +1,7 @@
 // Generado por `bun run --filter @arcli/sdk generar` a partir del WSDL de ARCA. No se edita a mano.
 /* eslint-disable simple-import-sort/exports, simple-import-sort/imports -- los ordena el generador */
+import { djprocessorcontribuyente } from './djprocessorcontribuyente/definition.js';
+import { sire_ws } from './sire-ws/definition.js';
 import { veconsumerws } from './veconsumerws/definition.js';
 import { ws_sr_constancia_inscripcion } from './ws_sr_constancia_inscripcion/definition.js';
 import { ws_sr_padron_a10 } from './ws_sr_padron_a10/definition.js';
@@ -26,6 +28,8 @@ import { wsremcarne } from './wsremcarne/definition.js';
 import { wsremharina } from './wsremharina/definition.js';
 import { wsseg } from './wsseg/definition.js';
 import { wstabaco } from './wstabaco/definition.js';
+import type { Service_djprocessorcontribuyente } from './djprocessorcontribuyente/types.js';
+import type { Service_sire_ws } from './sire-ws/types.js';
 import type { Service_veconsumerws } from './veconsumerws/types.js';
 import type { Service_ws_sr_constancia_inscripcion } from './ws_sr_constancia_inscripcion/types.js';
 import type { Service_ws_sr_padron_a10 } from './ws_sr_padron_a10/types.js';
@@ -53,6 +57,8 @@ import type { Service_wsremharina } from './wsremharina/types.js';
 import type { Service_wsseg } from './wsseg/types.js';
 import type { Service_wstabaco } from './wstabaco/types.js';
 
+export type * as djprocessorcontribuyente from './djprocessorcontribuyente/types.js';
+export type * as sire_ws from './sire-ws/types.js';
 export type * as veconsumerws from './veconsumerws/types.js';
 export type * as ws_sr_constancia_inscripcion from './ws_sr_constancia_inscripcion/types.js';
 export type * as ws_sr_padron_a10 from './ws_sr_padron_a10/types.js';
@@ -82,6 +88,10 @@ export type * as wstabaco from './wstabaco/types.js';
 
 /** Los servicios de ARCA, con sus nombres. */
 export interface ArcaServices {
+  /** Presentar declaraciones juradas. */
+  readonly djprocessorcontribuyente: Service_djprocessorcontribuyente;
+  /** Certificados de retención de IVA (SIRE). */
+  readonly 'sire-ws': Service_sire_ws;
   /** Comunicaciones del Domicilio Fiscal Electrónico. */
   readonly veconsumerws: Service_veconsumerws;
   /** Constancia de inscripción. */
@@ -137,6 +147,8 @@ export interface ArcaServices {
 }
 
 export const DEFINITIONS = {
+  djprocessorcontribuyente,
+  'sire-ws': sire_ws,
   veconsumerws,
   ws_sr_constancia_inscripcion,
   ws_sr_padron_a10,

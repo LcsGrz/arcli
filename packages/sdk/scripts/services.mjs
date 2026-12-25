@@ -10,9 +10,22 @@ const JAVA = { produccion: 'https://serviciosjava.afip.gob.ar', testing: 'https:
 const at = (hosts, path) => ({ produccion: `${hosts.produccion}${path}`, testing: `${hosts.testing}${path}` });
 
 export const READS =
-  /^(FEParamGet|FEComp|FEXGet|FEXCheck_|BFEGet|cgBuscar|cgConsultar|lsgConsultar|SEGGet|consultaCPE|consultar|obtener|getPersona|getIdPersona|getParameter|GetAll|GetPublicacion|ComprobanteConstatar$)|Consultar$|dummy$/i;
+  /^(FEParamGet|FEComp|FEXGet|FEXCheck_|BFEGet|cgBuscar|cgConsultar|lsgConsultar|SEGGet|consultaCPE|consulta$|consultar|obtener|getPersona|getIdPersona|getParameter|GetAll|GetPublicacion|ComprobanteConstatar$)|Consultar$|dummy$/i;
 
 export const SERVICES = {
+  djprocessorcontribuyente: {
+    title: 'Presentar declaraciones juradas',
+    url: at(PADRON, '/setiws/webservices/uploadPresentacionService'),
+    writes: ['upload'],
+  },
+  'sire-ws': {
+    title: 'Certificados de retención de IVA (SIRE)',
+    url: {
+      produccion: 'https://ws-aplicativos-reca.afip.gob.ar/sire/ws/v1/c2005/2005',
+      testing: 'https://ws-aplicativos-reca.homo.afip.gob.ar/sire/ws/v1/c2005/2005',
+    },
+    writes: ['anular', 'emitir'],
+  },
   veconsumerws: {
     title: 'Comunicaciones del Domicilio Fiscal Electrónico',
     url: {

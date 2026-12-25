@@ -8,6 +8,8 @@ const services = createServices({ entorno: 'testing' });
 
 describe('el estado de cada servicio, con lo generado', () => {
   it.concurrent.each([
+    ['djprocessorcontribuyente', async () => services.djprocessorcontribuyente.dummy()],
+    ['sire-ws', async () => services['sire-ws'].dummy()],
     ['veconsumerws', async () => services.veconsumerws.dummy()],
     ['ws_sr_constancia_inscripcion', async () => services.ws_sr_constancia_inscripcion.dummy()],
     ['ws_sr_padron_a10', async () => services.ws_sr_padron_a10.dummy()],

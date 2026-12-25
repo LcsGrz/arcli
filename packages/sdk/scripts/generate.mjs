@@ -107,7 +107,9 @@ function writeTypes(service, { operations, types }, credentials) {
   return `${HEADER}import type { ${imports} } from '../operation.js';\n\n${interfaces.join('\n\n')}\n\n/** ${SERVICES[service].title}. */\nexport interface ${interfaceName(service)} {\n${methods.join('\n')}\n}\n`;
 }
 
-const interfaceName = (service) => `Service_${service}`;
+/** `sire-ws` no puede ser el nombre de una constante. */
+const identifier = (service) => service.replaceAll('-', '_');
+const interfaceName = (service) => `Service_${identifier(service)}`;
 
 function writeDefinition(service, merged, toDefinition) {
   const { url, writes = [] } = SERVICES[service];
@@ -117,7 +119,7 @@ function writeDefinition(service, merged, toDefinition) {
     url,
   });
 
-  return `${HEADER}import type { ServiceDefinition } from '../operation.js';\n\nexport const ${service}: ServiceDefinition = ${JSON.stringify(definition)};\n`;
+  return `${HEADER}import type { ServiceDefinition } from '../operation.js';\n\nexport const ${identifier(service)}: ServiceDefinition = ${JSON.stringify(definition)};\n`;
 }
 
 function assertKnown(service, operations) {
@@ -165,17 +167,20 @@ export function generate({ findCredential, parseXml, read, readWsdl, toDefinitio
 
   files['index.ts'] = [
     `${HEADER}/* eslint-disable simple-import-sort/exports, simple-import-sort/imports -- los ordena el generador */`,
-    ...names.map((name) => `import { ${name} } from './${name}/definition.js';`),
+    ...names.map((name) => `import { ${identifier(name)} } from './${name}/definition.js';`),
     ...names.map((name) => `import type { ${interfaceName(name)} } from './${name}/types.js';`),
     '',
-    ...names.map((name) => `export type * as ${name} from './${name}/types.js';`),
+    ...names.map((name) => `export type * as ${identifier(name)} from './${name}/types.js';`),
     '',
     '/** Los servicios de ARCA, con sus nombres. */',
     'export interface ArcaServices {',
-    ...names.flatMap((name) => [`  /** ${SERVICES[name].title}. */`, `  readonly ${name}: ${interfaceName(name)};`]),
+    ...names.flatMap((name) => [
+      `  /** ${SERVICES[name].title}. */`,
+      `  readonly ${property(name)}: ${interfaceName(name)};`,
+    ]),
     '}',
     '',
-    `export const DEFINITIONS = { ${names.join(', ')} } as const;`,
+    `export const DEFINITIONS = { ${names.map((name) => (identifier(name) === name ? name : `${quote(name)}: ${identifier(name)}`)).join(', ')} } as const;`,
     '',
   ].join('\n');
 

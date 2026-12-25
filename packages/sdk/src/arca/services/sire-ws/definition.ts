@@ -1,0 +1,142 @@
+// Generado por `bun run --filter @arcli/sdk generar` a partir del WSDL de ARCA. No se edita a mano.
+import type { ServiceDefinition } from '../operation.js';
+
+export const sire_ws: ServiceDefinition = {
+  fieldNamespace: '',
+  name: 'sire-ws',
+  operations: {
+    dummy: {
+      action: '',
+      input: { element: 'dummy', namespace: 'http://www.afip.gob.ar/sire/c2005/', type: 'dummy' },
+      kind: 'query',
+      output: { element: 'dummyResponse', type: 'dummyResponse' },
+    },
+    emitir: {
+      action: '',
+      credential: { cuit: 'cuitAgente', sign: 'sign', token: 'token' },
+      input: { element: 'emitir', namespace: 'http://www.afip.gob.ar/sire/c2005/', type: 'emitir' },
+      kind: 'write',
+      output: { element: 'emitirResponse', type: 'emitirResponse' },
+    },
+    anular: {
+      action: '',
+      credential: { cuit: 'cuitAgente', sign: 'sign', token: 'token' },
+      input: { element: 'anular', namespace: 'http://www.afip.gob.ar/sire/c2005/', type: 'anular' },
+      kind: 'write',
+      output: { element: 'anularResponse', type: 'anularResponse' },
+    },
+    consultarCertificadoPorNumero: {
+      action: '',
+      credential: { cuit: 'cuitAgente', sign: 'sign', token: 'token' },
+      input: {
+        element: 'consultarCertificadoPorNumero',
+        namespace: 'http://www.afip.gob.ar/sire/c2005/',
+        type: 'consultarCertificadoPorNumero',
+      },
+      kind: 'query',
+      output: { element: 'consultarCertificadoPorNumeroResponse', type: 'consultarCertificadoPorNumeroResponse' },
+    },
+    consultarCertificadoPorComprobante: {
+      action: '',
+      credential: { cuit: 'cuitAgente', sign: 'sign', token: 'token' },
+      input: {
+        element: 'consultarCertificadoPorComprobante',
+        namespace: 'http://www.afip.gob.ar/sire/c2005/',
+        type: 'consultarCertificadoPorComprobante',
+      },
+      kind: 'query',
+      output: {
+        element: 'consultarCertificadoPorComprobanteResponse',
+        type: 'consultarCertificadoPorComprobanteResponse',
+      },
+    },
+  },
+  soapVersion: '1.1',
+  types: {
+    dummy: [],
+    dummyResponse: [
+      { name: 'appserver', type: 'string', nillable: true },
+      { name: 'authserver', type: 'string', nillable: true },
+      { name: 'dbserver', type: 'string', nillable: true },
+    ],
+    emitir: [
+      { name: 'token', type: 'string' },
+      { name: 'sign', type: 'string' },
+      { name: 'cuitAgente', type: 'integer' },
+      { name: 'certificado', reference: 'certificado' },
+    ],
+    certificado: [
+      { name: 'version', type: 'integer' },
+      { name: 'codigoTrazabilidad', type: 'string', optional: true },
+      { name: 'impuesto', type: 'integer' },
+      { name: 'regimen', type: 'integer' },
+      { name: 'fechaRetencion', type: 'string' },
+      { name: 'condicion', type: 'integer', optional: true },
+      { name: 'imposibilidadRetencion', type: 'boolean' },
+      { name: 'motivoNoRetencion', type: 'string', optional: true },
+      { name: 'importeRetencion', type: 'decimal' },
+      { name: 'importeBaseCalculo', type: 'decimal' },
+      { name: 'regimenExclusion', type: 'boolean' },
+      { name: 'porcentajeExclusion', type: 'decimal', optional: true },
+      { name: 'fechaPublicacion', type: 'string', optional: true },
+      { name: 'tipoComprobante', type: 'integer' },
+      { name: 'fechaComprobante', type: 'string' },
+      { name: 'numeroComprobante', type: 'string', optional: true },
+      { name: 'coe', type: 'string', optional: true },
+      { name: 'coeOriginal', type: 'string', optional: true },
+      { name: 'cae', type: 'string', optional: true },
+      { name: 'importeComprobante', type: 'decimal' },
+      { name: 'motivoEmisionNotaCredito', type: 'string', optional: true },
+      { name: 'cuitRetenido', type: 'integer' },
+      { name: 'numeroCertificadoOriginal', type: 'string', optional: true },
+      { name: 'fechaRetencionCertificadoOriginal', type: 'string', optional: true },
+      { name: 'importeCertificadoOriginal', type: 'decimal', optional: true },
+      { name: 'motivoAnulacion', type: 'integer', optional: true },
+    ],
+    emitirResponse: [
+      { name: 'certificadoNro', type: 'string' },
+      { name: 'codigoSeguridad', type: 'string' },
+    ],
+    anular: [
+      { name: 'token', type: 'string' },
+      { name: 'sign', type: 'string' },
+      { name: 'cuitAgente', type: 'integer' },
+      { name: 'certificadoAnulacion', reference: 'certificadoAnulacion' },
+    ],
+    certificadoAnulacion: [
+      { name: 'version', type: 'integer' },
+      { name: 'codigoTrazabilidad', type: 'string', optional: true },
+      { name: 'impuesto', type: 'integer' },
+      { name: 'numeroCertificado', type: 'string' },
+      { name: 'motivoAnulacion', type: 'integer' },
+    ],
+    anularResponse: [
+      { name: 'certificadoNro', type: 'string' },
+      { name: 'codigoSeguridad', type: 'string' },
+    ],
+    consultarCertificadoPorNumero: [
+      { name: 'token', type: 'string' },
+      { name: 'sign', type: 'string' },
+      { name: 'cuitAgente', type: 'string' },
+      { name: 'numeroCertificado', type: 'string' },
+    ],
+    consultarCertificadoPorNumeroResponse: [
+      { name: 'certificados', reference: 'certificado', list: true, optional: true },
+    ],
+    consultarCertificadoPorComprobante: [
+      { name: 'token', type: 'string' },
+      { name: 'sign', type: 'string' },
+      { name: 'cuitAgente', type: 'string' },
+      { name: 'periodo', type: 'string' },
+      { name: 'tipoComprobante', type: 'integer' },
+      { name: 'numeroComprobante', type: 'string' },
+    ],
+    consultarCertificadoPorComprobanteResponse: [
+      { name: 'certificados', reference: 'certificado', list: true, optional: true },
+    ],
+  },
+  url: {
+    produccion: 'https://ws-aplicativos-reca.afip.gob.ar/sire/ws/v1/c2005/2005',
+    testing: 'https://ws-aplicativos-reca.homo.afip.gob.ar/sire/ws/v1/c2005/2005',
+  },
+};

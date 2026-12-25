@@ -335,6 +335,10 @@ export function readWsdl(root: XmlElement): Wsdl {
     throw new WsdlError('No es un WSDL.');
   }
 
+  if (named(root, 'import').length > 0) {
+    throw new WsdlError('Trae una parte de otro archivo, que hay que poner adentro.');
+  }
+
   const rootScope = scopeOf(root, {});
   const schemas = new Schemas(root, rootScope);
   const bindings = soapBindings(root, rootScope);
@@ -398,7 +402,11 @@ export function readWsdl(root: XmlElement): Wsdl {
 }
 
 /** Los nombres que usa cada servicio para el token, la firma y el CUIT de su credencial. */
-const CREDENTIAL = { cuit: /^cuit(representada|delegado)?$/i, sign: /^sign$/i, token: /^token$/i } as const;
+const CREDENTIAL = {
+  cuit: /^(cuit(agente|delegado|representada)?|representadocuit)$/i,
+  sign: /^sign$/i,
+  token: /^token$/i,
+} as const;
 
 function credentialIn(
   fields: readonly WsdlField[] = [],

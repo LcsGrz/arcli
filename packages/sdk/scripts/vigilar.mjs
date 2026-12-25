@@ -15,6 +15,7 @@ import { readWsdl } from '../dist/arca/services/wsdl.js';
 import { parseXml } from '../dist/arca/transport/xml-reader.js';
 
 import { check } from './compare.mjs';
+import { withImports } from './imports.mjs';
 import { SERVICES } from './services.mjs';
 
 const { positionals, values: flags } = parseArgs({
@@ -54,26 +55,28 @@ async function look(service, environment) {
     await wait(pause);
 
     try {
-      const bytes = await download(`${url[environment]}?wsdl`);
+      const address = `${url[environment]}?wsdl`;
+      const text = async (target) => (await download(target)).toString('utf8');
+      const published = await withImports(await text(address), address, text);
 
       if (existsSync(path)) {
         result = check({
           broken: brokenTypes === environment,
           parseXml,
-          published: bytes.toString('utf8'),
+          published,
           readWsdl,
           saved: readFileSync(path, 'utf8'),
         });
       } else {
         // Uno nuevo: antes de guardarlo, que se pueda leer.
-        const { operations } = readWsdl(parseXml(bytes.toString('utf8')));
+        const { operations } = readWsdl(parseXml(published));
 
         result = { cambios: [`Es nuevo, con ${Object.keys(operations).length} operaciones.`] };
       }
 
       if (flags.guardar && result.cambios?.length > 0) {
         mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, bytes);
+        writeFileSync(path, published);
       }
     } catch (error) {
       result = { sinRespuesta: error.code ?? error.message };

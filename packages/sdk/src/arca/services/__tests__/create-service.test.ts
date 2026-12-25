@@ -125,6 +125,11 @@ describe('falla al crearlo, no al emitir', () => {
       small({ types: '<x:include schemaLocation="tipos.xsd"/>' }),
       'Trae tipos de otro archivo',
     ],
+    [
+      'las operaciones en otro archivo',
+      '<w:definitions xmlns:w="http://schemas.xmlsoap.org/wsdl/"><w:import location="otro.wsdl"/></w:definitions>',
+      'Trae una parte de otro archivo',
+    ],
   ])('%s', (_case, wsdl, message) => {
     const attempt = () => createService({ ...withoutAddress, wsdl });
 

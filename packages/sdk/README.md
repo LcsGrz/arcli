@@ -10,7 +10,7 @@ Tiene tres entradas:
 - `@arcli/sdk`: las ayudas de ARCLI, con nombres claros, armadas sobre la otra.
 - `@arcli/sdk/pruebas`: una ARCA simulada, para probar tu programa sin conexión.
 
-Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 26 servicios con sus tipos. De las ayudas están emitir A, B, C, M, E y FCE, el cálculo de importes, el QR, la constatación, el padrón, las tablas y el certificado. El login, todas las consultas de facturación y las emisiones andan contra ARCA testing; el padrón todavía no se pudo probar ahí.
+Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 28 servicios con sus tipos. De las ayudas están emitir A, B, C, M, E y FCE, el cálculo de importes, el QR, la constatación, el padrón, las tablas y el certificado. El login, todas las consultas de facturación y las emisiones andan contra ARCA testing; el padrón todavía no se pudo probar ahí.
 
 ## Emitir una factura
 
@@ -137,9 +137,15 @@ Una consulta se puede cancelar con `{ senal }`. Lo que emite, informa o acepta a
 | `wstabaco`                                                                     | Régimen tabacalero                                   | Solo el estado                |
 | `wsremcarne`, `wsremharina`, `wsremazucar`                                     | Remitos de carne, harina y azúcar                    | Solo el estado                |
 | `wsseg`                                                                        | Seguros de caución                                   | Solo el estado                |
+| `sire-ws`                                                                      | Certificados de retención de IVA (SIRE)              | Solo el estado                |
+| `djprocessorcontribuyente`                                                     | Presentar declaraciones juradas                      | Solo el estado                |
 | `wsapoc`                                                                       | Contribuyentes apócrifos                             | Solo el estado                |
 | `veconsumerws`                                                                 | Comunicaciones del Domicilio Fiscal Electrónico      | Solo el estado                |
 | `wsaa`                                                                         | Login: lo usa `ArcaAccess`                           | Todo                          |
+
+"Solo el estado" quiere decir que ARCA contestó que el servicio anda. El resto no se pudo probar, porque cada servicio necesita su autorización en testing. Muchos son de un rubro, y ARCA los habilita solo a quien está inscripto en él.
+
+En `djprocessorcontribuyente`, el archivo de la declaración va en `presentacionDataHandler`, en base64. ARCA recomienda mandarlo comprimido con gzip y esperar al menos 60 segundos (`plazoMs`). Si no contesta, `consulta` dice si quedó presentada.
 
 ### Solo lectura
 

@@ -19,7 +19,7 @@ En el [catálogo de ARCA](https://www.arca.gob.ar/ws/documentacion/catalogo.asp)
 
 Fijate con `file manual.pdf` que lo que bajaste sea un PDF: a veces el enlace del catálogo está roto y baja una página de error. En ese caso buscá una copia del mismo enlace en [Internet Archive](https://web.archive.org) y anotá en el informe qué versión usaste y cuál es la vigente, para repasarlo cuando vuelva.
 
-**Listo cuando:** `curl -s '<dirección>?wsdl'` devuelve un XML `definitions` en los dos entornos. Si uno contesta 503 o no contesta, probá de nuevo más tarde: sin los dos no se genera. Si da 404, la dirección es otra; no la adivines, buscala en el manual.
+**Listo cuando:** `curl -s '<dirección>?wsdl'` devuelve un XML `definitions` en los dos entornos. Si uno contesta 503 o no contesta, probá de nuevo más tarde: sin los dos no se genera. Si el WSDL trae los tipos o las operaciones en otro archivo, `vigilar` los pone adentro del que guarda. Si da 404, la dirección es otra; no la adivines, buscala en el manual.
 
 ## 2. Sumar la entrada
 
