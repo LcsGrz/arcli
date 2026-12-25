@@ -35,7 +35,7 @@ function withInputValue(input: ClientInput, field: EditField, value: string): Cl
   delete rest[field];
 
   if (!value.trim()) {
-    return rest as ClientInput;
+    return rest;
   }
 
   return { ...rest, [field]: field === 'emails' ? splitEmails(value) : value.trim() };

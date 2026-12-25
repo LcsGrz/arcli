@@ -313,7 +313,7 @@ export function applyHabitualChanges(
     ),
   );
 
-  return Object.keys(result).length === 0 ? undefined : (result as ClientData['valoresPorDefecto']);
+  return Object.keys(result).length === 0 ? undefined : result;
 }
 
 /**
@@ -346,11 +346,11 @@ function storedHabitual(client: Pick<ClientData, 'valoresPorDefecto'>, family: H
 }
 
 export function billingHabitualOf(client: Pick<ClientData, 'valoresPorDefecto'>): BillingHabitual {
-  return storedHabitual(client, 'abc') as BillingHabitual;
+  return storedHabitual(client, 'abc');
 }
 
 export function exportHabitualOf(client: Pick<ClientData, 'valoresPorDefecto'>): ExportHabitual {
-  return storedHabitual(client, 'e') as ExportHabitual;
+  return storedHabitual(client, 'e');
 }
 
 /** Lo habitual que no sirve para un comprobante: no se usa y se avisa. */

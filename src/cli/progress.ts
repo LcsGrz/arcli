@@ -13,7 +13,7 @@ export function createProgress(json: boolean) {
       spinner = json ? null : startSpinner(text);
     },
     /** Cambia el texto del que está girando. */
-    setText(text: string) {
+    setText: (text: string) => {
       if (spinner) {
         spinner.text = text;
       }

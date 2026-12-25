@@ -4,6 +4,7 @@ import { arcaDateToIsoDate, formatArcaDateAsArgentineDate } from '../../lib/date
 import { isUnreachableError } from '../../lib/errors/connection-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import { defined } from '../../lib/objects/defined';
+import { expected } from '../../lib/objects/expected';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
 import { isForeignCurrency } from '../../modules/billing/billing.currency';
 import { billingPayloadRows } from '../../modules/billing/billing.display';
@@ -396,7 +397,7 @@ const emitVoucher = defineConfirmedTool({
       file: comprobante,
       shown: ownJson<{ readonly avisos: readonly string[]; readonly solicitud: UnnumberedVoucherRequest }>(),
     });
-    const kind = getVoucherKindByShortcut(tipo)!;
+    const kind = expected(getVoucherKindByShortcut(tipo), 'el tipo de comprobante');
     const unconfirmed = await findUnconfirmed(kind.arcaType, solicitud, entorno, read);
 
     if (unconfirmed) {

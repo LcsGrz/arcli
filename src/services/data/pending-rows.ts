@@ -1,7 +1,7 @@
 import { defined } from '../../lib/objects/defined';
 import type { StoredPending } from '../../modules/pending/pending-store';
 
-import type { SqliteConnection, SqliteParameters } from './sqlite-driver';
+import type { SqliteConnection, SqliteParameters, SqliteRow } from './sqlite-driver';
 
 /** Las filas de `pendientes`: qué dato de `StoredPending` va en qué columna, para leer y para escribir. */
 
@@ -48,8 +48,6 @@ const COLUMN_NAMES = [
   'version_arcli',
 ];
 
-type Row = Readonly<Record<string, unknown>>;
-
 function encode(value: unknown, kind: ColumnKind): number | string | null {
   if (value === undefined) {
     return null;
@@ -58,7 +56,7 @@ function encode(value: unknown, kind: ColumnKind): number | string | null {
   return kind === 'json' ? JSON.stringify(value) : kind === 'flag' ? Number(value) : (value as number | string);
 }
 
-function decode(value: unknown, kind: ColumnKind): unknown {
+function decode(value: SqliteRow[string] | undefined, kind: ColumnKind): unknown {
   if (value === null || value === undefined) {
     return undefined;
   }
@@ -77,7 +75,7 @@ function parametersOf(pending: StoredPending, version: string): SqliteParameters
   };
 }
 
-function decodeRow(row: Row): StoredPending {
+function decodeRow(row: SqliteRow): StoredPending {
   const fields = Object.fromEntries(FIELDS.map(([field, [column, kind]]) => [field, decode(row[column], kind)]));
   const { error_codigo: codigo, error_texto: texto, lote_id: loteId, lote_orden: loteOrden } = row;
 

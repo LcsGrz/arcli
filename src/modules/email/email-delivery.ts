@@ -118,8 +118,8 @@ export async function sendVoucherEmails<R extends EmailableResult>({
   vouchers,
 }: EmailDeliveryOptions<R>): Promise<R[]> {
   // Una sola lectura para todos, también si falla.
-  let account: Promise<EmailAccount> | undefined;
-  const loadAccount = (): Promise<EmailAccount> => (account ??= (async () => ports.loadAccount())());
+  let loading: Promise<EmailAccount> | undefined;
+  const loadAccount = (): Promise<EmailAccount> => (loading ??= (async () => ports.loadAccount())());
   let stoppedBy: EmailOutcomeError | undefined;
 
   const failed = (

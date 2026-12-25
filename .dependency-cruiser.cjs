@@ -1,4 +1,4 @@
-// Ciclos entre módulos de src/. Las capas las controla ESLint (no-restricted-imports); acá solo lo que ESLint no ve.
+// Ciclos entre módulos de src/ y de cada paquete. Las capas las controla ESLint (no-restricted-imports); acá solo lo que ESLint no ve.
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [

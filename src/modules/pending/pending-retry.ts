@@ -1,6 +1,7 @@
 import { arcaDateToIsoDate, formatDateAsArcaDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
 import { AppError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
+import { expected } from '../../lib/objects/expected';
 import { createLocalRecorder } from '../vouchers/voucher-record-saving';
 
 import { type IssuedSave, type Look, lookUp, saveIssued } from './pending-lookup';
@@ -97,12 +98,12 @@ export async function retryPendings(
     const outcome = await step().catch((error: unknown) => failedBefore(error, pending));
 
     if (typeof outcome === 'object' && outcome !== null && 'kind' in outcome) {
-      finish(outcome as RetryResult);
+      finish(outcome);
 
       return undefined;
     }
 
-    return outcome as T;
+    return outcome;
   }
 
   /**
@@ -220,7 +221,7 @@ export async function retryPendings(
       hallazgo: {
         ...defined({ cae, fecha, moneda, receptor, totalCentavos }),
         ...(creadoEl <= pending.creadoEl && { anterior: true }),
-        numero: numero!,
+        numero: expected(numero, 'el número de la venta emitida'),
       },
       hecho: 'repetida',
     });
@@ -393,9 +394,11 @@ export async function retryPendings(
       }
     }
 
-    const result = results.get(item.pending.id)!;
+    const result = results.get(item.pending.id);
 
-    results.set(item.pending.id, { ...result, pending: completed(result.pending, item.prepared) });
+    if (result) {
+      results.set(item.pending.id, { ...result, pending: completed(result.pending, item.prepared) });
+    }
 
     // Los que esperaban a esa: si salió, queda dicho con su CAE.
     for (const { pending, request } of held) {
@@ -407,5 +410,6 @@ export async function retryPendings(
     }
   }
 
-  return pendings.map(({ id }) => results.get(id)!);
+  // Todos tienen el suyo. Si a uno le faltara, tirar acá perdería el CAE de los que ya salieron.
+  return pendings.map((pending) => results.get(pending.id) ?? notEmitted('sin-confirmar', pending));
 }

@@ -94,6 +94,7 @@ export function readJson(output: string): unknown {
 
 /** El comando que se corrió para mirar algo falló: ya trae lo que hay que contestar. */
 export class CommandFailure extends Error {
+  // eslint-disable-next-line no-shadow -- la propiedad se llama como lo que lleva
   public constructor(public readonly answer: McpAnswer) {
     super('El comando falló.');
   }

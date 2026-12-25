@@ -22,7 +22,7 @@ import type {
 } from '../../modules/export/export.types';
 import type { SalesPoint } from '../../modules/parameters/parameters';
 
-import type { Arca, IFEXAuthorizeInput, IFEXGetLast_CMPInput } from './arca-sdk.types';
+import type { Arca, IFEXAuthorizeInput } from './arca-sdk.types';
 import { readExportAnswer } from './authorization-answer';
 import { missingLastNumberError, missingLastRequestIdError } from './last-voucher';
 import { AUTHORIZE_SERVICE_SUGGESTION, notAuthorizedTitle, rethrowIfNotAuthorized } from './not-authorized';
@@ -459,7 +459,7 @@ export class ArcaExportGateway implements ExportGateway {
 
         return service.getLastCmp({
           Auth: { ...auth, Cbte_Tipo: arcaType, Pto_venta: pointOfSale },
-        } as IFEXGetLast_CMPInput);
+        });
       })
     ).FEXGetLast_CMPResult;
 
