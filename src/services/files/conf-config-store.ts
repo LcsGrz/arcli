@@ -67,9 +67,10 @@ export function openConfConfigStore({ configName, cwd, invalid }: ConfConfigStor
 }
 
 /**
- * El turno para cambiar `path`, o `busy` si lo tiene otro. Si no se puede pedir (una carpeta de red sin bloqueos, una
- * ruta muy larga en Windows), se escribe sin él, como antes de que existiera: no poder cuidar la config no es motivo
- * para no guardarla, y si la carpeta no se puede escribir, lo dice la escritura.
+ * El turno para cambiar `path`, o `busy` si lo tiene otro. Si su archivo no se puede crear o abrir (por ejemplo, una
+ * ruta muy larga en Windows) o la carpeta no admite bloqueos, se escribe sin él, como antes de que existiera: no poder
+ * cuidar la config no es motivo para no guardarla, y si la carpeta no se puede escribir, lo dice la escritura. En
+ * Windows, si abre pero el `BEGIN` falla por su `-journal`, cuenta como ocupado (`isSqliteJournalTaken`).
  */
 function takeTurn(path: string, waitMs: number): (() => void) | 'busy' {
   try {

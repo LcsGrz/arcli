@@ -1,6 +1,6 @@
 /**
- * El único archivo que carga `node:sqlite` (ARQ-12): con `await import` y el aviso experimental de Node 22 oculto
- * solo mientras carga, `Database ?? DatabaseSync`. Lo demás de src/services/data habla con la base por acá.
+ * El único archivo que carga `node:sqlite` (ARQ-12): con `await import` o, sin esperar, con `process.getBuiltinModule`
+ * (`loadSqliteDriverSync`); con el aviso experimental de Node 22 oculto solo mientras carga, `Database ?? DatabaseSync`. Lo demás de src/services/data habla con la base por acá.
  */
 import { pathToFileURL } from 'node:url';
 
