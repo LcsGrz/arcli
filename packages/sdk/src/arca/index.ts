@@ -2,6 +2,8 @@ export type { AccessOptions, ArcaEnvironment } from './access/access.js';
 export { ArcaAccess } from './access/access.js';
 export type { FileTicketsOptions, Ticket, TicketStore } from './access/ticket-store.js';
 export { fileTickets, memoryTickets } from './access/ticket-store.js';
+export type { ArcaService, ServiceOptions } from './services/create-service.js';
+export { createService } from './services/create-service.js';
 export type { ServicesOptions } from './services/create-services.js';
 export { createServices } from './services/create-services.js';
 export type * from './services/index.js';

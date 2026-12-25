@@ -5,10 +5,12 @@ import { format, resolveConfig } from 'prettier';
 import { describe, expect, it } from 'vitest';
 
 import { DEFINITIONS } from '../../src/arca/services/index.ts';
+import { findCredential, readWsdl, toDefinition } from '../../src/arca/services/wsdl.ts';
 import { parseXml } from '../../src/arca/transport/xml-reader.ts';
 import { generate } from '../generate.mjs';
 import { SERVICES } from '../services.mjs';
 
+const sdk = { findCredential, parseXml, readWsdl, toDefinition };
 const directory = fileURLToPath(new URL('../../src/arca/services', import.meta.url));
 const read = (path) => readFileSync(join(directory, path), 'utf8');
 /** Los WSDL guardados, con un reemplazo en uno. */
@@ -25,7 +27,7 @@ describe('los servicios generados', () => {
   it('son los que salen de los WSDL guardados', async () => {
     const options = await resolveConfig(join(directory, 'index.ts'));
 
-    for (const [path, text] of Object.entries(generate({ parse: parseXml, read }))) {
+    for (const [path, text] of Object.entries(generate({ ...sdk, read }))) {
       expect(await format(text, { ...options, parser: 'typescript' }), path).toBe(read(path));
     }
   });
@@ -74,13 +76,13 @@ describe('frena si ARCA cambia algo que hay que mirar', () => {
     const both = (path) =>
       path.startsWith('wscdc/') ? read(path).replaceAll('ComprobantesTipoConsultar', 'ComprobanteBorrar') : read(path);
 
-    expect(() => generate({ parse: parseXml, read: both })).toThrow(/ComprobanteBorrar de wscdc consulta o escribe/);
+    expect(() => generate({ ...sdk, read: both })).toThrow(/ComprobanteBorrar de wscdc consulta o escribe/);
   });
 
   it('un tipo distinto en cada entorno', () => {
     expect(() =>
       generate({
-        parse: parseXml,
+        ...sdk,
         read: changing('wscdc/wsdl/testing.wsdl', 'name="ImpTotal" type="s:double"', 'name="ImpTotal" type="s:string"'),
       }),
     ).toThrow(/distinto en testing y en producción/);
@@ -90,6 +92,6 @@ describe('frena si ARCA cambia algo que hay que mirar', () => {
     const both = (path) =>
       path.startsWith('wsapoc/') ? read(path).replaceAll('name="CUITDelegado"', 'name="Quien"') : read(path);
 
-    expect(() => generate({ parse: parseXml, read: both })).toThrow(/No encuentro la credencial/);
+    expect(() => generate({ ...sdk, read: both })).toThrow(/No encuentro la credencial/);
   });
 });

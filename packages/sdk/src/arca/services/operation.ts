@@ -25,7 +25,8 @@ export interface OperationDefinition {
   readonly input?: { readonly element: string; readonly namespace: string; readonly type: string };
   readonly kind: 'query' | 'write';
   readonly onlyIn?: ArcaEnvironment;
-  readonly output: { readonly element: string; readonly type: string };
+  /** Falta si el WSDL no declara qué contesta. */
+  readonly output?: { readonly element: string; readonly type: string };
 }
 
 export interface ServiceDefinition {

@@ -1,11 +1,8 @@
 /** Arma `types.ts` y `definition.ts` de cada servicio, y el índice, a partir de los WSDL guardados. */
 import { READS, SERVICES } from './services.mjs';
-import { readWsdl } from './wsdl.mjs';
 
 const HEADER = '// Generado por `bun run --filter @arcli/sdk generar` a partir del WSDL de ARCA. No se edita a mano.\n';
 const ENVIRONMENTS = ['testing', 'produccion'];
-/** Los nombres que usa cada servicio para el token, la firma y el CUIT de su credencial. */
-const CREDENTIAL = { cuit: /^cuit(representada|delegado)?$/i, sign: /^sign$/i, token: /^token$/i };
 /** El tipo de lo que no lleva ningún campo. */
 const EMPTY = 'Readonly<Record<string, never>>';
 const quote = (text) => `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`;
@@ -57,38 +54,6 @@ function merge(testing, produccion) {
   return { operations, soapVersion: produccion.soapVersion, types };
 }
 
-const matching = (fields, pattern) => fields.find(({ name }) => pattern.test(name))?.name;
-
-function credentialIn(fields) {
-  const names = Object.fromEntries(
-    Object.entries(CREDENTIAL).map(([key, pattern]) => [key, matching(fields, pattern)]),
-  );
-
-  return names.token && names.sign && names.cuit ? names : undefined;
-}
-
-/** Dónde va la credencial: suelta entre los campos del pedido o adentro de uno de ellos. */
-function findCredential(input, types) {
-  if (!input) return undefined;
-
-  const fields = types[input.type];
-  const loose = credentialIn(fields);
-
-  if (loose) return { names: loose, rest: true };
-
-  for (const { name, reference } of fields) {
-    const names = reference && credentialIn(types[reference]);
-
-    if (names) {
-      const own = new Set(Object.values(names));
-
-      return { container: name, names, rest: types[reference].some((field) => !own.has(field.name)), type: reference };
-    }
-  }
-
-  return undefined;
-}
-
 function fieldType({ reference, type, values }) {
   if (reference) return reference;
   if (values) return values.map((value) => (type === 'string' ? quote(value) : value)).join(' | ');
@@ -119,17 +84,16 @@ function writeTypes(service, { operations, types }, credentials) {
     let request = input ? input.type : EMPTY;
 
     if (credential) {
-      const own = Object.values(credential.names).map(quote).join(' | ');
-      const others = types[input.type].length - (credential.container ? 1 : Object.keys(credential.names).length);
+      const { container, ...names } = credential;
+      const fields = types[input.type];
+      const own = Object.values(names).toSorted().map(quote).join(' | ');
+      const inside = fields.find((field) => field.name === container)?.reference;
+      const others = fields.length - (container ? 1 : 3);
       // Sin otros campos, un `Omit` queda en `{}`, que acepta cualquier cosa.
-      const rest =
-        others === 0 ? undefined : `Omit<${input.type}, ${credential.container ? quote(credential.container) : own}>`;
-      const container =
-        credential.container && credential.rest
-          ? `{ readonly ${credential.container}: Omit<${credential.type}, ${own}> }`
-          : undefined;
+      const rest = others > 0 && `Omit<${input.type}, ${container ? quote(container) : own}>`;
+      const data = inside && types[inside].length > 3 && `{ readonly ${container}: Omit<${inside}, ${own}> }`;
 
-      request = [rest, container].filter(Boolean).join(' & ') || EMPTY;
+      request = [rest, data].filter(Boolean).join(' & ') || EMPTY;
     }
 
     used.push(kind);
@@ -145,45 +109,13 @@ function writeTypes(service, { operations, types }, credentials) {
 
 const interfaceName = (service) => `Service_${service}`;
 
-function writeDefinition(service, { operations, soapVersion, types }, credentials) {
+function writeDefinition(service, merged, toDefinition) {
   const { url, writes = [] } = SERVICES[service];
-  // Casi todos los servicios califican todos los campos igual: se escribe solo lo que se aparta.
-  const counts = Map.groupBy(Object.values(types).flat(), (field) => field.namespace);
-  const [usual] = [...counts.keys()].toSorted((left, right) => counts.get(right).length - counts.get(left).length);
-  const definition = {
-    fieldNamespace: usual,
+  const definition = toDefinition(merged, {
+    kindOf: (name) => (writes.includes(name) ? 'write' : 'query'),
     name: service,
-    operations: Object.fromEntries(
-      Object.entries(operations).map(([name, { action, input, onlyIn, output }]) => [
-        name,
-        {
-          action,
-          ...(credentials[name] && {
-            credential: { container: credentials[name].container, ...credentials[name].names },
-          }),
-          ...(input && { input: { element: input.element, namespace: input.namespace, type: input.type } }),
-          kind: writes.includes(name) ? 'write' : 'query',
-          onlyIn,
-          output: { element: output.element, type: output.type },
-        },
-      ]),
-    ),
-    soapVersion,
-    types: Object.fromEntries(
-      Object.entries(types).map(([name, fields]) => [
-        name,
-        fields.map((field) => ({
-          name: field.name,
-          ...(field.reference ? { reference: field.reference } : { type: field.type }),
-          list: field.list || undefined,
-          namespace: field.namespace === usual ? undefined : field.namespace,
-          nillable: field.nillable || undefined,
-          optional: field.optional || undefined,
-        })),
-      ]),
-    ),
     url,
-  };
+  });
 
   return `${HEADER}import type { ServiceDefinition } from '../operation.js';\n\nexport const ${service}: ServiceDefinition = ${JSON.stringify(definition)};\n`;
 }
@@ -201,14 +133,17 @@ function assertKnown(service, operations) {
   }
 }
 
-/** Los archivos generados, por su ruta desde `src/arca/services`. `read` da el texto de un WSDL; `parse`, su XML. */
-export function generate({ parse, read }) {
+/**
+ * Los archivos generados, por su ruta desde `src/arca/services`. `read` da el texto de un WSDL. Lo demás es del SDK: se
+ * recibe porque el comando lo toma compilado y los tests, del fuente.
+ */
+export function generate({ findCredential, parseXml, read, readWsdl, toDefinition }) {
   const files = {};
   const names = Object.keys(SERVICES).toSorted();
 
   for (const service of names) {
     const [testing, produccion] = ENVIRONMENTS.map((environment) => {
-      const root = parse(read(`${service}/wsdl/${environment}.wsdl`));
+      const root = parseXml(read(`${service}/wsdl/${environment}.wsdl`));
 
       return SERVICES[service].brokenTypes === environment ? { broken: true, root } : readWsdl(root);
     });
@@ -225,7 +160,7 @@ export function generate({ parse, read }) {
 
     assertKnown(service, merged.operations);
     files[`${service}/types.ts`] = writeTypes(service, merged, credentials);
-    files[`${service}/definition.ts`] = writeDefinition(service, merged, credentials);
+    files[`${service}/definition.ts`] = writeDefinition(service, merged, toDefinition);
   }
 
   files['index.ts'] = [

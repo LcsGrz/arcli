@@ -7,12 +7,19 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { format, resolveConfig } from 'prettier';
 
+import { findCredential, readWsdl, toDefinition } from '../dist/arca/services/wsdl.js';
 import { parseXml } from '../dist/arca/transport/xml-reader.js';
 
 import { generate } from './generate.mjs';
 
 const directory = fileURLToPath(new URL('../src/arca/services', import.meta.url));
-const files = generate({ parse: parseXml, read: (path) => readFileSync(join(directory, path), 'utf8') });
+const files = generate({
+  findCredential,
+  parseXml,
+  readWsdl,
+  toDefinition,
+  read: (path) => readFileSync(join(directory, path), 'utf8'),
+});
 const options = await resolveConfig(join(directory, 'index.ts'));
 
 for (const [path, text] of Object.entries(files)) {

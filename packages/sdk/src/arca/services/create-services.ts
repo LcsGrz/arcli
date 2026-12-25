@@ -106,7 +106,8 @@ async function buildBody(
   return build({ sign, token });
 }
 
-async function run(
+/** @internal */
+export async function runOperation(
   options: ServicesOptions,
   service: ServiceDefinition,
   name: string,
@@ -141,6 +142,11 @@ async function run(
     ...(kind === 'write' ? { kind } : { kind, ...(senal ? { signal: senal } : {}) }),
   });
 
+  // Un servicio que el SDK no trae puede no declarar qué contesta: se entrega lo que vino, como texto.
+  if (!output) {
+    return decodeAnswer(service, '', answer);
+  }
+
   if (answer.name !== output.element) {
     throw new ArcaError('RESPUESTA_ILEGIBLE', `ARCA contestó otra cosa a ${name}.`, { enviado: true });
   }
@@ -163,7 +169,7 @@ export function createServices(options: ServicesOptions): ArcaServices {
       Object.entries(service.operations).map(([name, operation]) => [
         name,
         async (request: unknown = {}, extra: QueryOptions = {}) =>
-          run(options, service, name, operation, request, extra),
+          runOperation(options, service, name, operation, request, extra),
       ]),
     ),
   ]);

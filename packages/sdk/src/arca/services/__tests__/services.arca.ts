@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { createService } from '../create-service.js';
 import { createServices } from '../create-services.js';
 
 /** Los servicios generados contra ARCA testing, sin certificado: `bun run test:arca packages/sdk`. */
@@ -26,4 +27,11 @@ describe('el estado de cada servicio, con lo generado', () => {
 
     expect(answer.match(/"OK"/gi), answer).toHaveLength(3);
   });
+});
+
+it('un servicio que el SDK no trae, desde su WSDL', async () => {
+  const response = await fetch('https://fwshomo.afip.gov.ar/wslpg/LpgService?wsdl');
+  const service = createService({ consultas: ['dummy'], nombre: 'wslpg', wsdl: await response.text() });
+
+  expect(JSON.stringify(await service.llamar('dummy')).match(/"OK"/gi)).toHaveLength(3);
 });

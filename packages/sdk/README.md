@@ -61,6 +61,26 @@ Una consulta se puede cancelar con `{ senal }`. Lo que emite, informa o acepta a
 | `veconsumerws`                                                                 | Comunicaciones del Domicilio Fiscal Electrónico      |
 | `wsaa`                                                                         | Login: lo usa `ArcaAccess`                           |
 
+## Usar un servicio que no está
+
+ARCA tiene otros servicios, y publica nuevos. Con `createService` se usa cualquiera a partir de su WSDL. Este ejemplo corre tal como está, sin certificado:
+
+```js
+import { createService } from '@arcli/sdk/arca';
+
+const respuesta = await fetch('https://fwshomo.afip.gov.ar/wslpg/LpgService?wsdl');
+const granos = createService({ nombre: 'wslpg', wsdl: await respuesta.text(), consultas: ['dummy'] });
+
+console.log(granos.operaciones);
+console.log(await granos.llamar('dummy'));
+```
+
+Para el resto de las operaciones se agregan `acceso` y `cuit`, como en `createServices`. `nombre` es el que usa ARCA para dar el ticket, y dónde va la credencial sale del WSDL.
+
+- Los pedidos se controlan contra el WSDL antes de mandarse, pero sin tipos de TypeScript.
+- En `consultas` van las operaciones que solo leen, que son las que se pueden cancelar. Las demás se tratan como una emisión.
+- El WSDL tiene que ser del mismo entorno que `acceso`. Conviene guardarlo con tu programa: si se baja cada vez, un cambio de ARCA llega sin aviso.
+
 ## Errores
 
 Ninguno muestra la clave, el ticket ni el pedido. Todos son `ArcaError`, con un `codigo` que no cambia entre versiones:
