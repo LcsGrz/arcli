@@ -10,7 +10,7 @@ import { currencyName } from '../../modules/interactive/billing-optionals';
 import { choiceName, exportCurrencyName, exportTypeChoices } from '../../modules/interactive/choices';
 
 import type { StepEdit } from './editable-data';
-import { itemsCount } from './steps/export-items';
+import { itemsCount } from './steps/items-editor';
 
 /*
  * Los datos de "¿Qué datos cambiamos?" (TUI-29) de la factura E, sus notas y "Repetir" E: el `edit` de cada paso, con su

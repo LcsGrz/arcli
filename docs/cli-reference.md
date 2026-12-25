@@ -313,7 +313,7 @@ Para que el PDF detalle lo que vendiste, usá `--item` en lugar de `--monto`, un
 arcli fc --item "Remera|2|15000" --item "Envío|1|3500" --cs --cfinal
 ```
 
-El total es la suma y ARCA recibe lo mismo que con `--monto`: los ítems son solo del PDF. No van junto con `--monto`, `--exento`, `--nogravado` ni `--alicuota TASA:MONTO`. Las reglas, en [Ítems en A, B y C](validation-rules.md#ítems-en-a-b-y-c).
+En [el asistente](modo-interactivo.md#ítems-en-a-b-y-c) se cargan con Tab en "Monto total:", y la [conexión con IA](#conexión-con-ia) los recibe en `items`. El total es la suma y ARCA recibe lo mismo que con `--monto`: los ítems son solo del PDF. No van junto con `--monto`, `--exento`, `--nogravado` ni `--alicuota TASA:MONTO`. Las reglas, en [Ítems en A, B y C](validation-rules.md#ítems-en-a-b-y-c).
 
 Los montos usan formato argentino: el punto separa miles y la coma separa decimales. `15000`, `15.000`, `1500,50` y `1.500,50` son válidos; `1500.50` da error, igual que el texto sobrante (`12abc`) y más de 2 decimales. La cotización acepta hasta 6. Vale para `--monto`, el precio de `--item`, `--exento`, `--nogravado`, `--cotizacion-moneda` y el monto de `--alicuota TASA:MONTO`. En PowerShell, un monto con coma va entre comillas (`-m "1500,50"`): sin ellas, la coma llega como un espacio, y un espacio entre los números da error. Con comillas anda en cualquier terminal. En el JSON de `--cargar` los montos son números, también con 2 decimales como máximo (la cotización, 6).
 
@@ -1255,16 +1255,16 @@ No tiene flags. Cada herramienta corre un comando de ARCLI con `--json`.
 
 Las que consultan contestan directo:
 
-| Herramienta                 | Comando                        | Datos, además de `entorno`                                                                                             |
-| --------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `resumen`                   | `arcli resumen`                | `anterior`                                                                                                             |
-| `comprobantes`              | `arcli comprobantes`           | `cliente`, `conDatosDeClientes`, `desde`, `hasta`, `periodo`, `puntoVenta`, `recibidos`, `soloTotales`, `tipo`         |
-| `consultar_comprobante`     | `arcli consultar`              | `tipo`, `numero`, `puntoVenta`. Lo que trae de ARCA queda guardado, como con el comando                                |
-| `consultar_cuit`            | `arcli padron`                 | `cuit`                                                                                                                 |
-| `categorias_monotributo`    | `arcli monotributo`            | ninguno                                                                                                                |
-| `estado_arca`               | `arcli estado`                 | ninguno                                                                                                                |
-| `pendientes`                | `arcli pendientes`             | `conDatosDeClientes`                                                                                                   |
-| `previsualizar_comprobante` | `arcli <tipo> --previsualizar` | `tipo` (A, B o C: factura, nota o recibo) y `comprobante`, con las claves de [`--cargar`](input-output.md) de A, B y C |
+| Herramienta                 | Comando                        | Datos, además de `entorno`                                                                                                               |
+| --------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `resumen`                   | `arcli resumen`                | `anterior`                                                                                                                               |
+| `comprobantes`              | `arcli comprobantes`           | `cliente`, `conDatosDeClientes`, `desde`, `hasta`, `periodo`, `puntoVenta`, `recibidos`, `soloTotales`, `tipo`                           |
+| `consultar_comprobante`     | `arcli consultar`              | `tipo`, `numero`, `puntoVenta`. Lo que trae de ARCA queda guardado, como con el comando                                                  |
+| `consultar_cuit`            | `arcli padron`                 | `cuit`                                                                                                                                   |
+| `categorias_monotributo`    | `arcli monotributo`            | ninguno                                                                                                                                  |
+| `estado_arca`               | `arcli estado`                 | ninguno                                                                                                                                  |
+| `pendientes`                | `arcli pendientes`             | `conDatosDeClientes`                                                                                                                     |
+| `previsualizar_comprobante` | `arcli <tipo> --previsualizar` | `tipo` (A, B o C: factura, nota o recibo) y `comprobante`, con las claves de [`--cargar`](input-output.md) de A, B y C, `items` incluida |
 
 Las que emiten le muestran antes a la persona el comprobante, en un cuadro del programa de IA, y emiten solo si lo confirma, en testing y en producción:
 

@@ -2,7 +2,13 @@ import Big from 'big.js';
 
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
-import { amountReason, EXCHANGE_RATE_DECIMALS, tooManyDecimalsReason } from '../../lib/numbers/argentine-amount';
+import {
+  amountReason,
+  EXCHANGE_RATE_DECIMALS,
+  formatArgentineAmountInput,
+  tooManyDecimalsReason,
+} from '../../lib/numbers/argentine-amount';
+import { DEFAULT_EXPORT_UNIT_CODE } from '../catalog/export-values';
 
 /*
  * Los ítems de un comprobante, iguales en A, B, C y E: `--item`, `items` de `--cargar` y lo que suman. Lo que pide ARCA
@@ -49,6 +55,23 @@ export function assertItemValues(item: VoucherItemInput, priceDecimals: number):
   if (priceReason) {
     throw new InputValidationError(describeInvalidInput(`El precio del ítem "${item.description}"`, priceReason));
   }
+}
+
+/** Un `--item` en el formato del CLI: `codigo|descripcion|cantidad|precio|unidad`, sin las partes por defecto. */
+export function formatItemArgument(item: VoucherItemInput): string {
+  const unit = item.unit ?? DEFAULT_EXPORT_UNIT_CODE;
+  const code = item.code?.trim();
+  const parts = [
+    ...(code ? [code] : []),
+    item.description.trim(),
+    formatArgentineAmountInput(item.quantity),
+    formatArgentineAmountInput(item.unitPrice),
+  ];
+
+  // Con codigo van las cinco partes; sin codigo, la unidad solo si no es la de por defecto.
+  if (code || unit !== DEFAULT_EXPORT_UNIT_CODE) parts.push(String(unit));
+
+  return parts.join('|');
 }
 
 /** El aviso de una descripción escrita junto con ítems. `fromFile`: qué vino del JSON de `--cargar`, para nombrar su clave. */

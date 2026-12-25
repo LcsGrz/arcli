@@ -12,7 +12,11 @@ import {
 
 import { colorize, shouldUseColor, usesAsciiBorders } from '../../ui';
 
+import { TAB_ANSWER } from './text-hints';
+
 export interface TextInputConfig {
+  /** Con esto, Tab cierra la pregunta con `TAB_ANSWER` (lo escrito se descarta) y no completa el valor por defecto. */
+  readonly tab?: boolean;
   /** Se acepta con Enter con el campo vacio (o se escribe con Tab) y se ve como "enter: …"; Backspace lo descarta. */
   readonly default?: string;
   /** Una linea atenuada debajo del campo, como "[esc] para volver". */
@@ -97,6 +101,12 @@ export const textInput = createPrompt((config: TextInputConfig, done: (value: st
         // Un validador que rechaza sin decir por que no deja Enter trabado en silencio.
         setError(valid || INVALID_ANSWER);
       }
+    } else if (isTabKey(key) && config.tab) {
+      // Saca el tab que escribio readline.
+      rl.clearLine(0);
+      setValue('');
+      setStatus('done');
+      done(TAB_ANSWER);
     } else if (isBackspaceKey(key) && !value) {
       setDefaultValue('');
     } else if (isTabKey(key) && !value) {

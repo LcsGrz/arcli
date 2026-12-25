@@ -2,34 +2,14 @@ import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
 import { isSameCurrency } from '../catalog/currency-codes';
 import { EXPORT_VOUCHER_KIND, isExportNote } from '../catalog/export-kinds';
-import {
-  DEFAULT_EXPORT_CURRENCY_CODE,
-  DEFAULT_EXPORT_LANGUAGE,
-  DEFAULT_EXPORT_TYPE,
-  DEFAULT_EXPORT_UNIT_CODE,
-} from '../catalog/export-values';
+import { DEFAULT_EXPORT_CURRENCY_CODE, DEFAULT_EXPORT_LANGUAGE, DEFAULT_EXPORT_TYPE } from '../catalog/export-values';
 import { voucherEmailFlags } from '../email/email-request';
 import { DEFAULT_EXPORT_PAYMENT_TERMS } from '../export/export.payload';
 import type { ExportItemInput, ExportVoucherInput } from '../export/export.types';
+import { formatItemArgument } from '../vouchers/voucher-item';
 
 import type { SavedExportClientChoice } from './export-input';
 import { summaryExportItem } from './export-items';
-
-/** Un `--item` en el formato del CLI: `codigo|descripcion|cantidad|precio|unidad`, sin las partes por defecto. */
-function itemArgument(item: ExportItemInput): string {
-  const unit = item.unit ?? DEFAULT_EXPORT_UNIT_CODE;
-  const parts = [
-    ...(item.code?.trim() ? [item.code.trim()] : []),
-    item.description.trim(),
-    formatArgentineAmountInput(item.quantity),
-    formatArgentineAmountInput(item.unitPrice),
-  ];
-
-  // Con codigo van las cinco partes; sin codigo, la unidad solo si no es la de por defecto.
-  if (item.code?.trim() || unit !== DEFAULT_EXPORT_UNIT_CODE) parts.push(String(unit));
-
-  return parts.join('|');
-}
 
 /**
  * Los `--item` del comando: los de la entrada o, en la forma rapida (un renglon por el total), ese renglon con su
@@ -114,7 +94,7 @@ export function buildExportEquivalentCommand(
   text('--fecha', input.voucherDate);
 
   // La descripcion va en el renglon: con `--item`, `--descripcion` no se usa.
-  for (const item of itemsOf(input)) text('--item', itemArgument(item));
+  for (const item of itemsOf(input)) text('--item', formatItemArgument(item));
   if (habitual.codigoMoneda === undefined) {
     text('--moneda', input.currencyCode);
   } else if (!isSameCurrency(input.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE, habitual.codigoMoneda)) {

@@ -17,6 +17,7 @@ import type {
 import { inferIvaRate, type IssuedVoucher, resolveDocumentType } from '../vouchers/voucher-history';
 import { formatReceiver } from '../vouchers/voucher-history.presenter';
 
+import type { CopyableInvoice } from './billing-items';
 import { receiverChoices } from './choices';
 import type { IvaRateAmounts } from './iva-rate';
 
@@ -163,7 +164,7 @@ function exemptLabels(exemptAmount: number | undefined, untaxedAmount: number | 
  * Lo que "Repetir" copia de una A, B, C, FCE o recibo, dicho al elegirlo, como en la E. El receptor que la letra no
  * admite no va (se pide el CUIT) y el monto tampoco si no se puede reproducir.
  */
-export function copiedInvoiceNotice(invoice: IssuedVoucher, voucherKind: VoucherKindDefinition): string {
+export function copiedInvoiceNotice(invoice: CopyableInvoice, voucherKind: VoucherKindDefinition): string {
   const receiver = copyInvoiceReceiver(invoice);
   const { currencyCode, exemptAmount, ivaRate, ivaRateAmounts, limitation, untaxedAmount } = copyInvoiceAmounts(
     invoice,
@@ -176,7 +177,7 @@ export function copiedInvoiceNotice(invoice: IssuedVoucher, voucherKind: Voucher
     // Uno que ARCA no informa no se copia: va en servicios.
     ...(conceptFromCode(invoice.concept) ? ['el concepto'] : []),
     'la moneda',
-    ...(limitation ? [] : ['el monto']),
+    ...(limitation ? [] : invoice.savedItems ? ['los ítems', 'el monto'] : ['el monto']),
     ...(ivaRate ? ['la alícuota'] : ivaRateAmounts ? ['las alícuotas'] : []),
     ...(limitation ? [] : exemptLabels(exemptAmount, untaxedAmount)),
   ];

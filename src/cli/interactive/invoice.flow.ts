@@ -6,6 +6,7 @@ import { isReceipt } from '../../modules/catalog/voucher-kind-map';
 import type { StoredClient } from '../../modules/clients/client-store';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { amountInputText } from '../../modules/interactive/amount-input';
+import { itemsFit } from '../../modules/interactive/billing-items';
 import { initialAdvancedOptions } from '../../modules/interactive/billing-optionals';
 import {
   conceptChoices,
@@ -154,6 +155,7 @@ export function invoiceSteps(
       consumer: invoiceConsumer(state, `${state.documentType}`),
       defaultIvaRate: defaultIvaRate(config),
       exchangeRateSuggestion,
+      itemized: state.items !== undefined,
       rules: rules(state),
       savedClientPdf: savedClientPdfOf(state, state.voucherKind, config),
       totalAmount: state.totalAmount,
@@ -237,6 +239,11 @@ export function invoiceSteps(
       amountStep<InvoiceState>({
         amount: fieldLens('totalAmount'),
         currency: (state) => state.advanced.currencyCode,
+        items: {
+          list: fieldLens('items'),
+          offered: (state, latest) => itemsFit(state.advanced) && (!latest || itemsFit(latest.advanced)),
+          voucherKind: (state) => requireStepValue(state.voucherKind, 'voucherKind'),
+        },
         label: 'Monto total',
         // Los opcionales pueden cambiar la moneda despues: `finalize` vuelve aca si cambio.
         retry,

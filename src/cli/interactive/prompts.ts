@@ -32,7 +32,7 @@ import { openPrompt } from './output-guard';
 import { pathInput } from './path-input';
 import { rowActionsList } from './row-actions-list';
 import { type HelpKey, terminalRows } from './terminal';
-import { SKIP_HINT, SKIP_ROW } from './text-hints';
+import { SKIP_HINT, SKIP_ROW, TAB_ANSWER } from './text-hints';
 import { textInput } from './text-input';
 
 export interface Choice<T> {
@@ -549,6 +549,18 @@ export interface TextStepOptions {
   readonly inputHelp?: string;
   /** Lo que muestra la linea "✔ pregunta respuesta" para una respuesta valida: por ejemplo, la fecha resuelta. */
   readonly answered?: (answer: string) => string;
+  /**
+   * Con esto, Tab deja la pregunta por otra cosa ("cargar ítems…"): lo dice la línea de ayuda, queda como respuesta y
+   * devuelve `TAB_ANSWER`.
+   */
+  readonly tab?: string;
+}
+
+/** "[tab] para cargar ítems • [esc] para volver", la línea atenuada debajo de una pregunta de texto. */
+function textStepHelp({ escapeLabel, tab }: TextStepOptions): string {
+  const escape = escapeLabel ? `[esc] para ${escapeLabel}` : ESCAPE_HELP;
+
+  return tab ? `[tab] para ${tab}${keysHelpSeparator()}${escape}` : escape;
 }
 
 /**
@@ -562,7 +574,8 @@ export async function askTextStep(message: string, options: TextStepOptions = {}
       textInput(
         {
           default: options.defaultValue,
-          help: options.escapeLabel ? `[esc] para ${options.escapeLabel}` : ESCAPE_HELP,
+          help: textStepHelp(options),
+          tab: options.tab !== undefined,
           initial: previousAnswer,
           message: withHint(message, options.hint),
           placeholder: options.inputHelp,
@@ -572,13 +585,22 @@ export async function askTextStep(message: string, options: TextStepOptions = {}
         context,
       ),
     (answer) => ({
-      answer: options.answered && answer.trim() !== BACK_TEXT ? options.answered(answer.trim()) : answer.trim(),
+      answer:
+        answer === TAB_ANSWER
+          ? (options.tab ?? '')
+          : options.answered && answer.trim() !== BACK_TEXT
+            ? options.answered(answer.trim())
+            : answer.trim(),
       message,
     }),
   );
 
   if (!('answer' in result) || result.answer === BACK) {
     return BACK;
+  }
+
+  if (result.answer === TAB_ANSWER) {
+    return TAB_ANSWER;
   }
 
   const answer = result.answer.trim();

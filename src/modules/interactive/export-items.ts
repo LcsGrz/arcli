@@ -5,7 +5,6 @@ import { formatMoneyLabel } from '../catalog/labels';
 import { DEFAULT_EXPORT_ITEM_DESCRIPTION, sumExportItems } from '../export/export.items';
 import type { ExportItemInput, ExportUnit, ExportVoucherInput } from '../export/export.types';
 
-import { applyRowEdits, type RowEdits } from './row-marks';
 import { amountCurrencyCode } from './steps/amount';
 
 /**
@@ -114,21 +113,4 @@ export function describeExportItem(
     title: item.description.trim(),
     total: formatMoneyLabel(sumExportItems([item]), currencyCode),
   };
-}
-
-/**
- * Lo que hace Enter en el editor: los items sin los borrados y, de esos, cuales se vuelven a preguntar (posicion en la
- * lista nueva). Nunca deja la lista vacia: si las marcas borrarian todo, no borra nada (el editor ya no lo permite).
- */
-export function applyExportItemEdits(
-  items: readonly ExportItemInput[],
-  edits: Pick<RowEdits, 'edit' | 'remove'>,
-): { readonly edit: number[]; readonly items: ExportItemInput[] } {
-  const applied = applyRowEdits(items, edits);
-
-  if (applied.rows.length === 0) {
-    return { edit: [...edits.edit], items: [...items] };
-  }
-
-  return { edit: applied.edit, items: applied.rows };
 }

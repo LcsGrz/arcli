@@ -28,6 +28,11 @@ export interface OptionalDef<K extends string, O, C> extends FieldDef<O, C> {
    * respuestas y vuelve a arrancar como la primera vez (con `preselected`).
    */
   readonly resetWhen?: (context: C) => string;
+  /**
+   * La respuesta ya no vale con lo que se eligió después en el flujo (por ejemplo, varias alícuotas con ítems): no se
+   * aplica, sin olvidarla, así vuelve a valer si se cambia de nuevo.
+   */
+  readonly stale?: (answered: O, context: C) => boolean;
 }
 
 /**
@@ -216,7 +221,7 @@ export function composeGroup<K extends string, O, C>(
 
     const answered = replay(option.steps(context), composed, answers);
 
-    if (answered) {
+    if (answered && !option.stale?.(answered, context)) {
       applied.push(option.key);
       composed = { ...composed, ...pickOwned(answered, option.owns) };
     }

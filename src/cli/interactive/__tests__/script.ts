@@ -13,7 +13,7 @@ import type {
   ListStepOptions,
   TextStepOptions,
 } from '../prompts';
-import { SKIP_ROW } from '../text-hints';
+import { SKIP_ROW, TAB_ANSWER } from '../text-hints';
 
 export type { ChooseOrTypeStepOptions } from '../prompts';
 
@@ -41,6 +41,9 @@ export function rejecting(answer: string, ...rejected: ReadonlyArray<readonly [s
  * valor por defecto, como el prompt real. `''` es el campo vacio: lo escrito antes borrado.
  */
 export const KEEP = '\u0000enter sin tocar';
+
+/** Tab en una pregunta de texto que lo ofrece (`tab`): pasar de escribir el monto a cargar ítems. */
+export const TAB = TAB_ANSWER;
 
 /**
  * Lo que se marca en la lista con acciones por fila (el editor de items de la E), por el comienzo o una parte del
@@ -307,6 +310,15 @@ export function createScript(steps: ReadonlyArray<readonly [RegExp, ScriptedAnsw
       }
 
       const typed = typeof scripted === 'string' ? scripted : scripted.answer;
+
+      if (typed === TAB) {
+        if (options.tab === undefined) {
+          throw new Error(`"${message}" no ofrece Tab`);
+        }
+
+        return TAB;
+      }
+
       const answer = typed === KEEP ? options.previousAnswer?.trim() || options.defaultValue || '' : typed;
 
       for (const [value, error] of typeof scripted === 'string' ? [] : scripted.rejected) {

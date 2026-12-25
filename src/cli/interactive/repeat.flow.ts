@@ -4,6 +4,7 @@ import { BILLING_RULES } from '../../modules/billing/billing.rules';
 import { DEFAULT_CURRENCY_CODE } from '../../modules/catalog/currency-defaults';
 import { formatMoneyLabel } from '../../modules/catalog/labels';
 import { discriminatesIva } from '../../modules/catalog/voucher-kind-map';
+import { completeWithSavedItems, type CopyableInvoice, itemsFit } from '../../modules/interactive/billing-items';
 import {
   advancedInputFields,
   describeCurrency,
@@ -36,7 +37,6 @@ import { foreignCurrencyOf, repeatCurrencyLock } from '../../modules/interactive
 import { fieldLens, nestedLens } from '../../modules/interactive/steps/lens';
 import { normalizeDocumentNumber, validateCuit } from '../../modules/interactive/validators';
 import { BACK, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
-import type { IssuedVoucher } from '../../modules/vouchers/voucher-history';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
@@ -70,7 +70,7 @@ type RepeatPeriod = 'actual' | 'anterior' | 'hoy' | 'otro';
 
 /** @internal Exportado para los tests. */
 export interface RepeatState extends InvoiceState {
-  readonly original?: IssuedVoucher;
+  readonly original?: CopyableInvoice;
   /** Punto de venta del original: puede no ser el configurado si se ingreso a mano. */
   readonly originalPointOfSale?: number;
   /** "¿Mismo monto?": si no, se escribe en el paso siguiente. */
@@ -126,6 +126,7 @@ export function repeatSteps(
       currencyLock: currencyLock(state),
       defaultIvaRate: defaultIvaRate(config, state.advanced.ivaRate),
       exchangeRateSuggestion,
+      itemized: state.items !== undefined,
       // Con otro monto, el exento se vuelve a preguntar: arranca marcado si el original tenia (REV-70).
       exemptFrom: state.sameAmount === true ? 'copiado' : 'preguntado',
       // Sin alicuota deducida de la factura, que la elija en lugar de caer en la de la config. Con varias copiadas y
@@ -204,6 +205,9 @@ export function repeatSteps(
         const picked = await pickInvoice(withChosenPointOfSale(session, state.pointOfSale), {
           // Con un documento que ARCLI no maneja no se puede copiar el receptor: el selector lo dice y se elige otro.
           accept: ({ invoice }) => unsupportedDocumentNotice(invoice),
+          // Los ítems solo los tiene lo guardado en esta computadora.
+          complete: (invoice, records, chosen) =>
+            completeWithSavedItems(invoice, records, { arcaType: voucherKind.arcaType, pointOfSale: chosen }),
           message: '¿Cuál repetimos?',
           pointOfSale: requireStepValue(state.pointOfSale ?? pointOfSale, 'pointOfSale'),
           previous:
@@ -217,7 +221,7 @@ export function repeatSteps(
           return BACK;
         }
 
-        const original = picked.invoice;
+        const original: CopyableInvoice = picked.invoice;
         // Uno que no se puede copiar ya lo descarto el selector (`accept`).
         const receiver = requireStepValue(copyInvoiceReceiver(original), 'el receptor de la factura');
 
@@ -245,6 +249,7 @@ export function repeatSteps(
             untaxedAmount: copy.untaxedAmount,
           },
           ...receiver,
+          items: copy.limitation ? undefined : original.savedItems,
           original,
           originalPointOfSale: picked.pointOfSale,
           totalAmount: original.total,
@@ -299,6 +304,16 @@ export function repeatSteps(
         amount: fieldLens('totalAmount'),
         dependsOn: ['factura'],
         currency: (state) => foreignCurrencyOf(state.original),
+        items: {
+          list: fieldLens('items'),
+          // El exento y el no gravado del original no se copian con otro monto y no cuentan; los que se cargaron en los
+          // opcionales, sí (con "Mismo monto" lo que hay en `latest` es lo copiado).
+          offered: (state, latest) =>
+            itemsFit({ ivaRateAmounts: state.advanced.ivaRateAmounts }) &&
+            (!latest ||
+              itemsFit(latest.sameAmount ? { ivaRateAmounts: latest.advanced.ivaRateAmounts } : latest.advanced)),
+          voucherKind: (state) => requireStepValue(state.voucherKind, 'voucherKind'),
+        },
         label: 'Monto total',
         // Al pasar sin preguntar (TUI-29), el exento y el no gravado limpios sobre el `advanced` actual: con la copia
         // guardada, pisaria lo que cambio otro paso.

@@ -2,9 +2,11 @@ import { BILLING_JSON_KEY_BY_INTERNAL_KEY } from '../../modules/billing/billing.
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import type { VoucherKindDefinition } from '../../modules/catalog/voucher-kind.types';
 import { isReceipt } from '../../modules/catalog/voucher-kind-map';
+import { itemsFit } from '../../modules/interactive/billing-items';
 import { conceptChoices, ivaConditionChoices } from '../../modules/interactive/choices';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { BACK, type Back, stepMemo, type WizardEditable } from '../../modules/interactive/wizard';
+import { itemsToJson } from '../../modules/vouchers/voucher-item.json-input';
 
 import { amountEdit, conceptEdit, ivaConditionEdit, type StepEdit } from './editable-data';
 import { chooseStep } from './prompts';
@@ -32,6 +34,7 @@ export function fileEdits(kind: VoucherKindDefinition): readonly FileEdit[] {
   const amount = amountStep<BillingCommandInput>({
     amount: fieldLens('totalAmount'),
     currency: (input) => input.currencyCode,
+    items: { list: fieldLens('items'), offered: itemsFit, voucherKind: () => kind },
     label: 'Monto total',
   });
   const memo = stepMemo(new Map(), amount.name);
@@ -70,8 +73,6 @@ export function fileEdits(kind: VoucherKindDefinition): readonly FileEdit[] {
     {
       ask: (input) => amount.run(input, { memo, previous: input }),
       edit: amountEdit('Monto total', (input) => input.currencyCode),
-      // Con ítems, el total es su suma.
-      offered: (input) => !input.items,
     },
   ];
 }
@@ -110,8 +111,10 @@ export function toJsonKeys(patch: Partial<BillingCommandInput>): Record<string, 
   return Object.fromEntries(
     Object.entries(patch).flatMap(([key, value]) => {
       const jsonKey = BILLING_JSON_KEY_BY_INTERNAL_KEY[key];
+      // Los ítems van con la forma de `items` del JSON; con ellos no va `montoTotal`, que es su suma.
+      const written = key === 'items' && patch.items ? itemsToJson(patch.items) : value;
 
-      return jsonKey ? [[jsonKey, value]] : [];
+      return jsonKey ? [[jsonKey, key === 'totalAmount' && patch.items ? undefined : written]] : [];
     }),
   );
 }

@@ -37,6 +37,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Datos locales:** desde Claude, con `arcli mcp`, importás comprobantes, cargás clientes y cambiás la configuración, siempre con tu confirmación (#581).
 - **Facturas:** desde Claude, con `arcli mcp`, ves los comprobantes pendientes y resolvés uno; antes de emitirlo lo confirmás (#599).
 - **PDF:** `--item` y `items` en `--cargar` detallan cantidad y precio en facturas, notas, FCE y recibos A, B y C (#604).
+- **Asistente:** cargá ítems con cantidad y precio en A, B y C con Tab en "Monto total:", o dictáselos a tu IA (#609).
 - **Facturas:** `emisor.facturaA` dice qué A emitís: común, con pago en CBU informada o sujeta a retención (51 a 54), con su leyenda en el PDF (#597, #608).
 - **Consultas:** `consultar`, `ultimos`, `pdf generar` y `email enviar` aceptan el código de ARCA en lugar del atajo: `arcli consultar 51 5` (#608).
 - **Docs:** skill para que tu programa de IA use ARCLI sin que sepas los comandos y te acompañe en la página de ARCA (#595).
@@ -70,6 +71,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Aviso del tope del monotributo.** Sale en pantalla, en `avisos` del `--json` y en el asistente; en un lote, una vez y con la suma de todos. Usa `monotributo.tope` o tu categoría, que queda guardada al correr `arcli resumen` o `arcli monotributo`. En testing no sale.
 
 **Ítems en el PDF de A, B y C.** `--item "Remera|2|15000"`, repetible, o la clave `items` en `--cargar` (también en lotes) reemplazan a `--monto`: el total es la suma. El precio va con IVA incluido; en la A el PDF muestra el neto de cada renglón y los centavos del redondeo van al último. ARCA recibe lo mismo que con `--monto`. Quedan guardados para `pdf generar`, `email enviar` y `pendientes reintentar`. Ítems con `--monto`, con más de una alícuota o con exento o no gravado dan `INPUT_VALIDATION_ERROR`. Sin ítems no cambia nada, y el `--json` tampoco.
+
+**Ítems desde el asistente y la conexión con IA.** En "Monto total:", Tab pasa a cargar ítems con el editor de la E; el total es la suma. Sirve en facturas, FCE, recibos, notas, "Repetir" y "Cargar un archivo"; "Repetir" y las notas copian los guardados. `arcli mcp` recibe `items` y el cuadro muestra cada uno antes de confirmar.
 
 **Qué factura A emitís.** La RG 5762/2025 separa las A en tres. `emisor.facturaA` puede ser `comun` (por defecto), `cbu-informada` (el código de siempre y la leyenda "PAGO EN CBU INFORMADA" en el PDF) o `sujeta-a-retencion` (códigos 51 a 54 y la leyenda "OPERACIÓN SUJETA A RETENCIÓN"). Se cambia con `arcli config establecer emisor.facturaA sujeta-a-retencion`. ARCLI no puede saber cuál te corresponde, porque ARCA no lo informa. Una nota sobre un comprobante sale según ese comprobante, y lo ya emitido se consulta y se reintenta con el código con que salió. Si existen una A común y una sujeta a retención con el mismo número, ARCLI pide el código.
 

@@ -70,7 +70,7 @@ La vista previa sirve para facturas, notas y recibos A, B y C. La Factura E y la
 
 ## Emitir un comprobante
 
-Pedíselo con tus palabras: "Haceme una Factura C de $ 15.000 por servicios a consumidor final, en producción". Si falta un dato, te lo pregunta. Después, tu programa de IA te muestra un cuadro con el comprobante entero:
+Pedíselo con tus palabras: "Haceme una Factura C de $ 15.000 por servicios a consumidor final, en producción". Si falta un dato, te lo pregunta. También podés dictarle lo que vendiste ("2 remeras a $ 15.000 y el envío a $ 3.500"): los ítems salen en el PDF, el total es su suma y el cuadro muestra cada uno. Después, tu programa de IA te muestra un cuadro con el comprobante entero:
 
 ```text
 ¿Emitimos la factura C en PRODUCCIÓN?
