@@ -63,6 +63,23 @@ it('cada comprobante muestra, oculta y explica lo de su alcance', async () => {
   await expect(text).toMatchFileSnapshot('voucher-help.scope.txt');
 });
 
+// La C no discrimina IVA: hablar de "IVA incluido" ahí confunde.
+it('la regla de `--item` nombra el IVA solo donde hay una A o una B', () => {
+  const itemRule = (name: string) =>
+    ruleLines(voucherCommands().find((command) => command.name() === name)!).find((line) =>
+      line.includes('Con --item'),
+    );
+
+  for (const name of ['fc', 'rc', 'ncc', 'fcec']) {
+    expect(itemRule(name), name).toMatch(/PDF detalla/);
+    expect(itemRule(name), name).not.toContain('IVA');
+  }
+
+  for (const name of ['fa', 'fb', 'factura']) {
+    expect(itemRule(name), name).toContain('IVA incluido');
+  }
+});
+
 // La ayuda de la familia solo mira si alguna letra discrimina IVA: que estén las tres se afirma acá.
 it.each(VOUCHER_FAMILIES)('el alcance de %s tiene todas sus letras', (family) => {
   expect(familyScope(family).letters).toEqual(['a', 'b', 'c']);

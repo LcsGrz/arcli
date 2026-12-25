@@ -8,6 +8,7 @@ import type { EmissionResponse } from '../emission/emission-result';
 import type { EmitDecisionSource } from '../emission/emit-decision';
 import type { PdfOutcome } from '../pdf/pdf.types';
 import type { PendingSaveReport } from '../pending/pending-recorder';
+import type { VoucherItemInput } from '../vouchers/voucher-item';
 import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
 import type { ExportFreeTextValue } from './export.free-texts';
@@ -281,14 +282,7 @@ interface ExportAssociatedVoucherDisplay {
   readonly total: number;
 }
 
-export interface ExportItemInput {
-  readonly code?: string;
-  readonly description: string;
-  readonly quantity: number;
-  /** Codigo numerico de ARCA o nombre de la tabla de unidades ("unidades", "kilogramos"). */
-  readonly unit?: number | string;
-  readonly unitPrice: number;
-}
+export type ExportItemInput = VoucherItemInput;
 
 /** Qué decidió emitir en la E: la misma regla que en A, B y C. */
 export type ExportModeSource = EmitDecisionSource;

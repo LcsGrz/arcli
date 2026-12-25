@@ -1,30 +1,13 @@
 import { z } from 'zod';
 
 import { InputValidationError } from '../../lib/errors/app-error';
-import { describeReceived, type JsonInputKeys, parseJsonInput } from '../../lib/json/json-input-issues';
+import { describeReceived, expecting, type JsonInputKeys, parseJsonInput } from '../../lib/json/json-input-issues';
 import type { SaveClientFlag } from '../clients/client-to-save';
 import { emailJsonSchema } from '../email/email-request';
 import { associatedVoucherJsonSchema } from '../vouchers/associated-voucher.json-input';
-
-import type { ExportItemInput } from './export.types';
-
-/** El problema de una clave que admite mas de un tipo o valor; `parseJsonInput` pone la clave y el punto. */
-function expecting(expected: string, hint: (input: unknown) => string = () => '') {
-  return ({ input }: { readonly input?: unknown }): string =>
-    `tiene que ser ${expected} y llegó ${describeReceived(input)}${hint(input)}`;
-}
+import { itemJsonSchema } from '../vouchers/voucher-item.json-input';
 
 const EXPORT_TYPE_CODES: readonly unknown[] = ['1', '2', '4'];
-
-const itemJsonSchema = z
-  .object({
-    cantidad: z.number(),
-    codigo: z.string().optional(),
-    descripcion: z.string(),
-    precioUnitario: z.number(),
-    unidad: z.union([z.string(), z.number()], { error: expecting('un texto ("unidades") o un número (7)') }).optional(),
-  })
-  .strict();
 
 /**
  * Forma del JSON de `--cargar`: solo tipos y claves. Los valores (importes, pais, incoterm) los valida el
@@ -135,14 +118,4 @@ export function readExportJsonInput(source: unknown): ExportJsonInput {
   }
 
   return input;
-}
-
-export function mapExportJsonItems(items: ExportJsonInput['items']): ExportItemInput[] | undefined {
-  return items?.map((item) => ({
-    code: item.codigo,
-    description: item.descripcion,
-    quantity: item.cantidad,
-    unit: item.unidad,
-    unitPrice: item.precioUnitario,
-  }));
 }

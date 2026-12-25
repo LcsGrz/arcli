@@ -67,6 +67,11 @@ const CONFLICTS: readonly Conflict[] = [
     name: 'alícuotas mezcladas',
   },
   {
+    args: ['--item', 'Remera|1|1000'],
+    message: 'Usá `--monto` o `--item`, pero no los dos: con ítems, el total es su suma.',
+    name: '--item con --monto',
+  },
+  {
     args: ['--cv', 'contado', '--sin-condicion-venta'],
     message: 'Usá `--condicion-venta`/`--cv` o `--sin-condicion-venta`, pero no ambos a la vez.',
     name: '--cv con --sin-condicion-venta',

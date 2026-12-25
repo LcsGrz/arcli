@@ -28,7 +28,7 @@ Si querés entender más, este orden sirve: [Cómo pensar los comprobantes](#có
 Si querés armar un comando sin perderte, este orden suele funcionar bien:
 
 1. elegí el comprobante: `fc`, `fa`, `nca`, `ndb`, `fcec`, etc
-2. definí el monto: `--monto`
+2. definí el importe: `--monto`, o un `--item` por renglón
 3. elegí el concepto: `--cs`, `--cp`, `--csp` o `--concepto`
 4. definí la identidad del receptor: `--cuit`, `--cuil`, `--dni`, `--consumidor-final`
 5. definí el IVA receptor: `--ir-*`, `--ir` o `--iva-receptor`
@@ -271,27 +271,28 @@ En casi todos los casos te va a interesar mirar primero:
 - `--fecha`
 - `--punto-venta`
 
-| Flag                           | Alias           | Tipo                                                  | Valor por defecto                        | Descripción                                      |
-| ------------------------------ | --------------- | ----------------------------------------------------- | ---------------------------------------- | ------------------------------------------------ |
-| `--cargar <ruta>`              | ninguno         | `string`                                              | ninguno                                  | Carga datos base desde un archivo JSON           |
-| `--monto <numero>`             | `-m`            | `number`                                              | requerido                                | Importe total del comprobante, hasta 13 enteros  |
-| `--alicuota <tasa>`            | ninguno         | `'0' \| '2.5' \| '5' \| '10.5' \| '21' \| '27'`       | `config.alicuota` o `21`                 | Alícuota de IVA (solo `A` y `B`)                 |
-| `--alicuota <tasa>:<monto>`    | ninguno         | repetible                                             | ninguno                                  | Varias alícuotas: monto con IVA de cada una      |
-| `--exento <numero>`            | ninguno         | `number`                                              | `0`                                      | Parte exenta del monto (solo `A` y `B`)          |
-| `--nogravado <numero>`         | ninguno         | `number`                                              | `0`                                      | Parte no gravada del monto (solo `A` y `B`)      |
-| `--fecha <fecha>`              | `-f`            | `string`                                              | hoy                                      | Fecha del comprobante                            |
-| `--dia <numero>`               | `-d`            | `integer`                                             | ninguno                                  | Deprecado: usá `--vencimiento` o `--vto`         |
-| `--punto-venta <numero>`       | `--pv`          | `integer`                                             | `config.puntoVenta`                      | Punto de venta, de 1 a 99.998 (error 10004)      |
-| `--concepto <tipo>`            | `-c`            | `'productos' \| 'servicios' \| 'productos-servicios'` | `config.concepto`                        | `productos`, `servicios` o `productos-servicios` |
-| `--cs`                         | ninguno         | `boolean`                                             | `false`                                  | Equivale a `--concepto servicios`                |
-| `--cp`                         | ninguno         | `boolean`                                             | `false`                                  | Equivale a `--concepto productos`                |
-| `--csp`                        | ninguno         | `boolean`                                             | `false`                                  | Equivale a `--concepto productos-servicios`      |
-| `--moneda <codigo>`            | `--mda`         | `string(3)`                                           | `config.moneda` o `ARS`                  | Moneda del comprobante: ISO o código de ARCA     |
-| `--cotizacion-moneda <numero>` | `--cm`          | `number`                                              | oficial de ARCA                          | Cotización de la moneda                          |
-| `--misma-moneda`               | ninguno         | `boolean`                                             | `false`                                  | El pago se cancela en la moneda extranjera       |
-| `--servicio-desde <fecha>`     | `--sd <fecha>`  | `string`                                              | ninguno                                  | Fecha de inicio del servicio                     |
-| `--servicio-hasta <fecha>`     | `--sh <fecha>`  | `string`                                              | ninguno                                  | Fecha de fin del servicio                        |
-| `--vencimiento <fecha>`        | `--vto <fecha>` | `string`                                              | fin del servicio o fecha del comprobante | Vencimiento del pago (`FchVtoPago`)              |
+| Flag                           | Alias           | Tipo                                                  | Valor por defecto                        | Descripción                                                    |
+| ------------------------------ | --------------- | ----------------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------- |
+| `--cargar <ruta>`              | ninguno         | `string`                                              | ninguno                                  | Carga datos base desde un archivo JSON                         |
+| `--monto <numero>`             | `-m`            | `number`                                              | requerido, salvo con `--item`            | Importe total del comprobante, hasta 13 enteros                |
+| `--item <partes>`              | ninguno         | repetible                                             | ninguno                                  | Un renglón del PDF, en lugar de `--monto`: el total es la suma |
+| `--alicuota <tasa>`            | ninguno         | `'0' \| '2.5' \| '5' \| '10.5' \| '21' \| '27'`       | `config.alicuota` o `21`                 | Alícuota de IVA (solo `A` y `B`)                               |
+| `--alicuota <tasa>:<monto>`    | ninguno         | repetible                                             | ninguno                                  | Varias alícuotas: monto con IVA de cada una                    |
+| `--exento <numero>`            | ninguno         | `number`                                              | `0`                                      | Parte exenta del monto (solo `A` y `B`)                        |
+| `--nogravado <numero>`         | ninguno         | `number`                                              | `0`                                      | Parte no gravada del monto (solo `A` y `B`)                    |
+| `--fecha <fecha>`              | `-f`            | `string`                                              | hoy                                      | Fecha del comprobante                                          |
+| `--dia <numero>`               | `-d`            | `integer`                                             | ninguno                                  | Deprecado: usá `--vencimiento` o `--vto`                       |
+| `--punto-venta <numero>`       | `--pv`          | `integer`                                             | `config.puntoVenta`                      | Punto de venta, de 1 a 99.998 (error 10004)                    |
+| `--concepto <tipo>`            | `-c`            | `'productos' \| 'servicios' \| 'productos-servicios'` | `config.concepto`                        | `productos`, `servicios` o `productos-servicios`               |
+| `--cs`                         | ninguno         | `boolean`                                             | `false`                                  | Equivale a `--concepto servicios`                              |
+| `--cp`                         | ninguno         | `boolean`                                             | `false`                                  | Equivale a `--concepto productos`                              |
+| `--csp`                        | ninguno         | `boolean`                                             | `false`                                  | Equivale a `--concepto productos-servicios`                    |
+| `--moneda <codigo>`            | `--mda`         | `string(3)`                                           | `config.moneda` o `ARS`                  | Moneda del comprobante: ISO o código de ARCA                   |
+| `--cotizacion-moneda <numero>` | `--cm`          | `number`                                              | oficial de ARCA                          | Cotización de la moneda                                        |
+| `--misma-moneda`               | ninguno         | `boolean`                                             | `false`                                  | El pago se cancela en la moneda extranjera                     |
+| `--servicio-desde <fecha>`     | `--sd <fecha>`  | `string`                                              | ninguno                                  | Fecha de inicio del servicio                                   |
+| `--servicio-hasta <fecha>`     | `--sh <fecha>`  | `string`                                              | ninguno                                  | Fecha de fin del servicio                                      |
+| `--vencimiento <fecha>`        | `--vto <fecha>` | `string`                                              | fin del servicio o fecha del comprobante | Vencimiento del pago (`FchVtoPago`)                            |
 
 En moneda extranjera (`--moneda USD`) hay dos formas de informar la cotización:
 
@@ -306,7 +307,15 @@ En pesos la cotización siempre es `1` y `--misma-moneda` no aplica. Detalle en 
 
 `--monto` siempre es el total del comprobante. Si informás `--exento` o `--nogravado`, ARCLI los descuenta del total y calcula neto e IVA sobre el resto. Ejemplo: `fb -m 1196 --exento 50 --nogravado 25` da neto 926,45 e IVA 194,55. El flag es `--nogravado`, sin guion, porque el CLI interpreta cualquier `--no-*` como la negación de otro flag.
 
-Los montos usan formato argentino: el punto separa miles y la coma separa decimales. `15000`, `15.000`, `1500,50` y `1.500,50` son válidos; `1500.50` da error, igual que el texto sobrante (`12abc`) y más de 2 decimales. La cotización acepta hasta 6. Vale para `--monto`, `--exento`, `--nogravado`, `--cotizacion-moneda` y el monto de `--alicuota TASA:MONTO`. En PowerShell, un monto con coma va entre comillas (`-m "1500,50"`): sin ellas, la coma llega como un espacio, y un espacio entre los números da error. Con comillas anda en cualquier terminal. En el JSON de `--cargar` los montos son números, también con 2 decimales como máximo (la cotización, 6).
+Para que el PDF detalle lo que vendiste, usá `--item` en lugar de `--monto`, uno por renglón. Es el mismo formato que en la `E`, `codigo|descripcion|cantidad|precio|unidad` (el código y la unidad son opcionales), con el precio final, como `--monto` (en A y B, **con IVA incluido**):
+
+```bash
+arcli fc --item "Remera|2|15000" --item "Envío|1|3500" --cs --cfinal
+```
+
+El total es la suma y ARCA recibe lo mismo que con `--monto`: los ítems son solo del PDF. No van junto con `--monto`, `--exento`, `--nogravado` ni `--alicuota TASA:MONTO`. Las reglas, en [Ítems en A, B y C](validation-rules.md#ítems-en-a-b-y-c).
+
+Los montos usan formato argentino: el punto separa miles y la coma separa decimales. `15000`, `15.000`, `1500,50` y `1.500,50` son válidos; `1500.50` da error, igual que el texto sobrante (`12abc`) y más de 2 decimales. La cotización acepta hasta 6. Vale para `--monto`, el precio de `--item`, `--exento`, `--nogravado`, `--cotizacion-moneda` y el monto de `--alicuota TASA:MONTO`. En PowerShell, un monto con coma va entre comillas (`-m "1500,50"`): sin ellas, la coma llega como un espacio, y un espacio entre los números da error. Con comillas anda en cualquier terminal. En el JSON de `--cargar` los montos son números, también con 2 decimales como máximo (la cotización, 6).
 
 #### Las fechas de un comprobante
 
@@ -400,7 +409,7 @@ Estos flags controlan el PDF del comprobante emitido. Los datos que se pasan ac�
 | `--sin-pdf`                    | ninguno | `boolean` | según `config.pdf`      | No genera el PDF                                                                                                         |
 | `--email <emails>`             | ninguno | `string`  | sin valor               | Manda el comprobante emitido, con su PDF; varias direcciones, separadas por coma. [Guía](email.md#mandar-un-comprobante) |
 | `--asunto <texto>`             | ninguno | `string`  | `config.email.asunto`   | El asunto de ese email                                                                                                   |
-| `--descripcion <texto>`        | ninguno | `string`  | `Según detalle`         | Detalle del comprobante en el PDF                                                                                        |
+| `--descripcion <texto>`        | ninguno | `string`  | `Según detalle`         | Detalle del comprobante en el PDF, sin `--item`                                                                          |
 | `--condicion-venta <tipo>`     | `--cv`  | `string`  | `config.condicionVenta` | Condición de venta en el PDF                                                                                             |
 | `--sin-condicion-venta`        | ninguno | `boolean` | ninguno                 | Omite la condición aunque esté configurada                                                                               |
 | `--receptor-nombre <texto>`    | ninguno | `string`  | ninguno                 | Nombre o razón social del receptor en el PDF                                                                             |
@@ -438,7 +447,8 @@ arcli pdf generar fe 12
 - Busca el comprobante como `consultar`. Los datos del PDF son los guardados al emitir; los flags ganan y van solo a ese PDF.
 - Si falta algún dato que ARCA no tiene, lo avisa y genera el PDF igual. Si el PDF no sale, termina con error.
 - En una terminal, si faltan datos del emisor los pide y los guarda en la config.
-- En la `E` y sus notas, `--condicion-venta` es un error (llevan forma de pago), y `--descripcion` también si hay más de un ítem. Avisa los textos en los que ARCA puede haber cambiado letras por `¿`.
+- Con más de un ítem, `--descripcion` es un error: no se sabe cuál cambia.
+- En la `E` y sus notas, `--condicion-venta` es un error (llevan forma de pago). Avisa los textos en los que ARCA puede haber cambiado letras por `¿`.
 - Uno que otro sistema emitió con otros tributos o con CAEA todavía no: es `PDF_GENERATION_ERROR`.
 
 Detalle en [PDF de un comprobante ya emitido](pdf.md#pdf-de-un-comprobante-ya-emitido).
@@ -491,7 +501,7 @@ Las facturas comparten la misma base.
 
 **Obligatorio**
 
-- monto: `--monto`
+- importe: `--monto`, o un `--item` por renglón
 - concepto: `--concepto`, `--cs`, `--cp` o `--csp`
 - IVA del receptor: `--iva-receptor`, `--ir` o un solo `--ir-*` (con `--cuit` se puede omitir: sale del padrón)
 
@@ -524,7 +534,7 @@ arcli fa -m 1 --cs --cuit 20168598204 --ir-ri
 
 | Parámetro                                                                       | Alias           | Tipo                                                  | Requerido   | Cuándo usarlo                                             |
 | ------------------------------------------------------------------------------- | --------------- | ----------------------------------------------------- | ----------- | --------------------------------------------------------- |
-| `--monto <numero>`                                                              | `-m`            | `number`                                              | Sí          | Siempre                                                   |
+| `--monto <numero>`                                                              | `-m`            | `number`                                              | Sí          | Siempre, salvo con `--item`                               |
 | `--concepto <tipo>`                                                             | `-c`            | `'productos' \| 'servicios' \| 'productos-servicios'` | Sí          | Siempre                                                   |
 | `--cs`, `--cp`, `--csp`                                                         | ninguno         | `boolean`                                             | Condicional | Si preferís el atajo en lugar de `--concepto`             |
 | `--cuit <numero>` / `--cuil <numero>` / `--dni <numero>` / `--consumidor-final` | `--cfinal`      | `string` / `boolean`                                  | No          | Sin ninguna, consumidor final; una sola identidad         |

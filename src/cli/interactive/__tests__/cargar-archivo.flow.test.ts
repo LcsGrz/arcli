@@ -51,6 +51,8 @@ const reviewBatchResult = vi.hoisted(() => vi.fn<(options: ReviewBatchResultOpti
 const seen = vi.hoisted(() => ({
   /** Las teclas de cada "¿Emitimos?" (la c copia el comando equivalente). */
   emitKeys: [] as string[][],
+  /** Las filas de cada "¿Qué datos cambiamos?". */
+  editRows: [] as string[][],
   inlineErrors: [] as string[],
   menus: [] as string[][],
   /** Las listas del menú de comprobantes: la pregunta, sus opciones y cuál arrancó marcada. */
@@ -108,6 +110,11 @@ vi.mock('../prompts', async (original) => {
     askPathStep: askPath,
     askTextStep: (message: string, options?: TextOptions) =>
       isFileQuestion(message) ? askPath(message, options) : base.askTextStep(message, options),
+    chooseManyStep: (...args: Parameters<typeof actual.chooseManyStep>) => {
+      seen.editRows.push(args[1].flatMap((choice) => ('name' in choice ? [String(choice.name)] : [])));
+
+      return base.chooseManyStep(...args);
+    },
     chooseStep: (...args: Parameters<typeof actual.chooseStep>) => {
       if (/Qué comprobante querés emitir|^¿Qué (factura|recibo|nota)/.test(args[0])) {
         const named = args[1].flatMap((choice) =>
@@ -158,6 +165,7 @@ let folder = '';
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'arcli-cargar-'));
+  seen.editRows = [];
   seen.inlineErrors = [];
   seen.menus = [];
   seen.kindLists = [];
@@ -563,6 +571,34 @@ describe('Cargar un archivo: un solo comprobante', () => {
     // Solo antes de editar: con el monto cambiado, el archivo ya no dice lo mismo.
     expect(written.match(/--cargar/g)).toHaveLength(1);
     expect(amounts(run)).toEqual([1800]);
+  });
+
+  it('con ítems no ofrece editar el monto, que es su suma', async () => {
+    const path = writeJson(
+      'factura.json',
+      JSON.stringify({
+        concepto: 'servicios',
+        items: [{ cantidad: 2, descripcion: 'Remera', precioUnitario: 750 }],
+        ivaReceptor: 'consumidor-final',
+      }),
+    );
+    const steps: Steps = [
+      OPEN,
+      ...FACTURA_C_STEPS,
+      [FILE, path],
+      [/Emitimos/, 'No, editar datos'],
+      [WHAT_TO_EDIT, ['Concepto']],
+      [/Qué estás facturando/, 'Productos'],
+      EMIT,
+      EXIT,
+    ];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+    expect(seen.editRows).toHaveLength(1);
+    expect(seen.editRows.join()).toContain('Concepto');
+    expect(seen.editRows.join()).not.toContain('Monto total');
+    expect(amounts(run)).toEqual([1500]);
   });
 });
 

@@ -44,15 +44,18 @@ import { askText, chooseOne, confirm } from './prompts';
 import { askRecipients, type EmailRecipientRef } from './send-email';
 import type { InteractiveSession } from './session';
 
-/** Lo que falta, con las preguntas del PDF al emitir: lo que ya se sabe no se vuelve a preguntar. Esc, BACK. */
+/**
+ * Lo que falta, con las preguntas del PDF al emitir: lo que ya se sabe no se vuelve a preguntar. Devuelve solo lo que se
+ * contestó: lo guardado no es algo escrito ahora, que en `issuedPdf` cambia la descripción del ítem. Esc, BACK.
+ */
 async function askMissingData(issued: IssuedPdf): Promise<Back | BillingPdfInput> {
   const { config, input, missing } = issued;
-  const pdfDescription = missing.includes('descripcion') ? await askPdfDescription() : input.pdfDescription;
-  const receiverName = missing.includes('receptorNombre') ? await askReceiverName() : input.receiverName;
-  const receiverAddress = missing.includes('receptorDomicilio') ? await askReceiverAddress() : input.receiverAddress;
+  const pdfDescription = missing.includes('descripcion') ? await askPdfDescription() : undefined;
+  const receiverName = missing.includes('receptorNombre') ? await askReceiverName() : undefined;
+  const receiverAddress = missing.includes('receptorDomicilio') ? await askReceiverAddress() : undefined;
   const saleCondition = missing.includes('condicionVenta')
     ? await askSaleCondition(resolveSaleCondition(input, config))
-    : input.saleCondition;
+    : undefined;
 
   if (saleCondition === BACK) {
     return BACK;

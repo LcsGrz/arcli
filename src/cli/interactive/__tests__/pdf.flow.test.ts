@@ -478,4 +478,21 @@ describe('offerPdf corrige lo guardado con lo que usó el PDF', () => {
     ]);
     askTextMock.mockReset();
   });
+
+  it('con ítems no pregunta la descripción ni la guarda: el PDF lleva la de cada uno', async () => {
+    const records = fakeVoucherRecordStore();
+    const items = [{ description: 'Remera', quantity: 1, unitPrice: 1000 }];
+
+    generated();
+    askTextMock.mockClear();
+    askTextMock.mockResolvedValue('');
+    await offerPdf(CONFIG, { ...input, items, pdf: true, pdfDescription: 'Ropa' }, saved, DELIVERY, () => records);
+
+    expect(askTextMock.mock.calls.map(([message]) => message)).toEqual([
+      expect.stringMatching(/^Nombre/),
+      expect.stringMatching(/^Domicilio/),
+    ]);
+    expect(records.corrections).toMatchObject([{ correction: { descripcion: null } }]);
+    askTextMock.mockReset();
+  });
 });
