@@ -2,10 +2,11 @@
 // Compara los WSDL que publica ARCA, en los dos entornos, con los guardados. Son públicos: no usa certificado.
 // Sale con 1 si algo cambió, o si no contestó ningún servicio. Que falte uno se dice, pero no es un cambio.
 //
-// Uso: bun run --filter @arcli/sdk vigilar [--guardar]
-// Con --guardar deja en el repo los que cambiaron; después van `generar` y los tests.
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+// Uso: bun run --filter @arcli/sdk vigilar [--guardar] [servicio…]
+// Con --guardar deja en el repo los que cambiaron y los que faltan; después van `generar` y los tests.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { get } from 'node:https';
+import { dirname } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -16,7 +17,15 @@ import { parseXml } from '../dist/arca/transport/xml-reader.js';
 import { check } from './compare.mjs';
 import { SERVICES } from './services.mjs';
 
-const { values: flags } = parseArgs({ options: { guardar: { default: false, type: 'boolean' } } });
+const { positionals, values: flags } = parseArgs({
+  allowPositionals: true,
+  options: { guardar: { default: false, type: 'boolean' } },
+});
+const unknown = positionals.filter((name) => !Object.hasOwn(SERVICES, name));
+
+if (unknown.length > 0) throw new Error(`${unknown.join(', ')} no está en scripts/services.mjs.`);
+
+const services = positionals.length > 0 ? positionals : Object.keys(SERVICES);
 const RETRY_MS = [2000, 10_000];
 
 const download = (url) =>
@@ -47,15 +56,25 @@ async function look(service, environment) {
     try {
       const bytes = await download(`${url[environment]}?wsdl`);
 
-      result = check({
-        broken: brokenTypes === environment,
-        parseXml,
-        published: bytes.toString('utf8'),
-        readWsdl,
-        saved: readFileSync(path, 'utf8'),
-      });
+      if (existsSync(path)) {
+        result = check({
+          broken: brokenTypes === environment,
+          parseXml,
+          published: bytes.toString('utf8'),
+          readWsdl,
+          saved: readFileSync(path, 'utf8'),
+        });
+      } else {
+        // Uno nuevo: antes de guardarlo, que se pueda leer.
+        const { operations } = readWsdl(parseXml(bytes.toString('utf8')));
 
-      if (flags.guardar && result.cambios?.length > 0) writeFileSync(path, bytes);
+        result = { cambios: [`Es nuevo, con ${Object.keys(operations).length} operaciones.`] };
+      }
+
+      if (flags.guardar && result.cambios?.length > 0) {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, bytes);
+      }
     } catch (error) {
       result = { sinRespuesta: error.code ?? error.message };
     }
@@ -67,7 +86,7 @@ async function look(service, environment) {
 }
 
 const results = await Promise.all(
-  Object.keys(SERVICES).flatMap((service) => ['testing', 'produccion'].map((entry) => look(service, entry))),
+  services.flatMap((service) => ['testing', 'produccion'].map((entry) => look(service, entry))),
 );
 const changed = results.filter(({ cambios }) => cambios?.length > 0);
 const silent = results.filter(({ sinRespuesta }) => sinRespuesta);
