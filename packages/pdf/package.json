@@ -1,6 +1,6 @@
 {
   "name": "@arcli/pdf",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "PDF de los comprobantes electrónicos de ARCA, sin navegador.",
   "homepage": "https://arcli.com.ar",
   "bugs": {
