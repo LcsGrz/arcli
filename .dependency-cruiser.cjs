@@ -24,6 +24,20 @@ module.exports = {
       from: { path: '^src/modules/(clients|config|emission)/', pathNot: '/__tests__/' },
       to: { path: '^src/modules/(billing|export)/', reachable: true },
     },
+    {
+      name: 'paquetes-sin-arcli',
+      severity: 'error',
+      comment: 'Un paquete de packages/ va aparte en npm: no importa de src/.',
+      from: { path: '^packages/' },
+      to: { path: '^src/' },
+    },
+    {
+      name: 'arca-sin-ayudas',
+      severity: 'error',
+      comment: 'En el SDK, arca/ es solo lo de ARCA: no llega a las ayudas de ARCLI ni a través de otro archivo.',
+      from: { path: '^packages/sdk/src/arca/', pathNot: '/__tests__/' },
+      to: { path: '^packages/sdk/src/(helpers|testing|index)', reachable: true },
+    },
   ],
   options: {
     doNotFollow: { path: 'node_modules' },

@@ -61,6 +61,16 @@
         "typescript": "6.0.3",
       },
     },
+    "packages/sdk": {
+      "name": "@arcli/sdk",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@types/node": "22.20.7",
+        "@types/node-forge": "^1.3.2",
+        "node-forge": "^1.4.5",
+        "typescript": "6.0.3",
+      },
+    },
   },
   "packages": {
     "@aashutoshrathi/word-wrap": ["@aashutoshrathi/word-wrap@1.2.6", "", {}, "sha512-1Yjs2SvM8TflER/OD3cOjhWWOZb58A2t7wpE2S9XfBYTiIl+XFhQG2bjy4Pu1I+EAlCNUzRDYDdFwFYUKvXcIA=="],
@@ -68,6 +78,8 @@
     "@arcasdk/core": ["@arcasdk/core@2.0.3", "", { "dependencies": { "node-forge": "^1.4.4", "soap": "^1.9.2", "std-env": "^3.10.0", "xml2js": "^0.6.2" } }, "sha512-FfkrOX/8WubeluT94TbvrYh9JHvHcHi+VJTzEt078yeCwINiiZzjT+CqhsLT+DyHw11f3G+k/EgE+Y1h26SBNA=="],
 
     "@arcli/pdf": ["@arcli/pdf@workspace:packages/pdf"],
+
+    "@arcli/sdk": ["@arcli/sdk@workspace:packages/sdk"],
 
     "@ast-grep/cli": ["@ast-grep/cli@0.51.4", "", { "dependencies": { "detect-libc": "2.1.2" }, "optionalDependencies": { "@ast-grep/cli-darwin-arm64": "0.51.4", "@ast-grep/cli-darwin-x64": "0.51.4", "@ast-grep/cli-linux-arm64-gnu": "0.51.4", "@ast-grep/cli-linux-arm64-musl": "0.51.4", "@ast-grep/cli-linux-x64-gnu": "0.51.4", "@ast-grep/cli-linux-x64-musl": "0.51.4", "@ast-grep/cli-win32-arm64-msvc": "0.51.4", "@ast-grep/cli-win32-ia32-msvc": "0.51.4", "@ast-grep/cli-win32-x64-msvc": "0.51.4" }, "hasInstallScript": true, "bin": { "sg": "sg", "ast-grep": "ast-grep" } }, "sha512-Jnqs7W9VJ/XjlVD5lyYdRY8hM/MwSVh4Fyq42IljTnnKdFOaadrWn4LrqnfUhwMEzgX+eOV29Yf1qHZFCSsJWg=="],
 

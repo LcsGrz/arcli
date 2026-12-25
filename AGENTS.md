@@ -19,7 +19,7 @@ Ese límite es del CLI. El SDK propio, `@arcli/sdk` (`packages/sdk`, en construc
 - `src/lib/`: utilidades puras.
 - Tests colocados en `src/**/__tests__/`.
 - `packages/pdf/`: `@arcli/pdf`, el PDF de los comprobantes dibujado sin navegador. Es un paquete aparte (workspace de Bun): no importa nada de `src/` y ARCLI lo usa como dependencia, con la versión exacta; va a npm antes que `arcli`. Ver su [README](packages/pdf/README.md).
-- `packages/sdk/`: `@arcli/sdk`, el SDK de ARCA propio, sin dependencias de `src/`. `arca/` es lo de ARCA, con sus nombres; `helpers/` es lo que suma ARCLI y llama a `arca/`, nunca al revés.
+- `packages/sdk/`: `@arcli/sdk`, el SDK de ARCA propio, sin importar nada de `src/` ni `@arcasdk/core`. `arca/` es lo de ARCA, con sus nombres; `helpers/` es lo que suma ARCLI y llama a `arca/`, nunca al revés.
 - `src/testing/`: helpers compartidos de los tests (gateways falsos). No entra en el build y producción no lo importa.
 - `skills/arcli/`: la skill para que un programa de IA use ARCLI (la de quien usa el CLI; las de `.claude/skills/` son de quien programa el repo). No repite `llms.txt`, manda ahí; `examples-valid.test.ts` controla los comandos, flags y herramientas que nombra.
 - `site/`: sitio de documentación (Starlight, GitHub Pages) con su propio `package.json`. Sus páginas se generan desde `docs/`: se edita `docs/`, nunca lo generado en `site/`.

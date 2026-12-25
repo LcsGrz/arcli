@@ -42,7 +42,7 @@
     "llms.txt"
   ],
   "scripts": {
-    "build": "bun run --filter @arcli/pdf build && node ./scripts/clean-dist.mjs && tsc --project tsconfig.json && node ./scripts/fix-esm-extensions.mjs",
+    "build": "bun run --filter @arcli/pdf build && bun run --filter @arcli/sdk build && node ./scripts/clean-dist.mjs && tsc --project tsconfig.json && node ./scripts/fix-esm-extensions.mjs",
     "check:repo": "vitest run src/cli/__tests__/changelog-format.test.ts src/cli/__tests__/docs-sync.test.ts",
     "clean": "node ./scripts/clean-dist.mjs",
     "dev": "node scripts/dev/dev.mjs dev",
@@ -63,7 +63,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
-    "typecheck": "bun check --no-script -p tsconfig.typecheck.json",
+    "typecheck": "bun check --no-script -p tsconfig.typecheck.json && bun check --no-script --noEmit -p packages/sdk/tsconfig.json",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "test:arca": "vitest run --config vitest.arca.config.ts",
     "test:bun": "bun test --parallel --timeout 30000 --tsconfig-override tsconfig.typecheck.json",

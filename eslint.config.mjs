@@ -211,6 +211,21 @@ const coreImportRules = (extraPaths = [], extraPatterns = []) => ({
   ],
 });
 
+const PACKAGE_IMPORTS = [
+  {
+    regex: '^(\\.\\./)+src/',
+    message: 'Un paquete no importa de src/: recibí lo que falta como parámetro.',
+  },
+  {
+    regex: '^@arcasdk/core(/|$)',
+    message: 'Los paquetes no usan @arcasdk/core: es el SDK de terceros que usa ARCLI.',
+  },
+];
+const ARCA_ON_HELPERS = {
+  regex: '^(\\.\\./)+(helpers|testing|index)(/|\\.js$|$)',
+  message: 'arca/ es solo lo de ARCA: las ayudas de ARCLI llaman a arca/, nunca al revés.',
+};
+
 export default defineConfig([
   // Un `eslint-disable` que ya no hace falta se saca: si queda, tapa el próximo error de esa línea.
   { linterOptions: { reportUnusedDisableDirectives: 'error' } },
@@ -464,6 +479,19 @@ export default defineConfig([
       },
     ],
   }),
+
+  // =========================
+  // Los paquetes no conocen a ARCLI. En el SDK, lo de ARCA no conoce a las ayudas, tampoco sus tipos. Lo indirecto lo
+  // mira dependency-cruiser.
+  // =========================
+  {
+    files: ['packages/*/src/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: PACKAGE_IMPORTS }] },
+  },
+  {
+    files: ['packages/sdk/src/arca/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [...PACKAGE_IMPORTS, ARCA_ON_HELPERS] }] },
+  },
 
   // =========================
   // Scripts en Node: los de sync-docs (site/), los del repo (scripts/), los de los paquetes (packages/*/scripts).

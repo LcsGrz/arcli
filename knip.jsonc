@@ -14,5 +14,9 @@
       "entry": ["scripts/*.mjs"],
       "project": ["src/**/*.ts!", "!src/**/__tests__/**!", "scripts/*.mjs"],
     },
+    "packages/sdk": {
+      "entry": ["src/**/*.arca.ts"],
+      "project": ["src/**/*.ts!", "!src/**/__tests__/**!"],
+    },
   },
 }

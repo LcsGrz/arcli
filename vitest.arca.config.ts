@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     fileParallelism: false,
-    include: ['src/**/*.arca.ts'],
+    include: ['src/**/*.arca.ts', 'packages/*/src/**/*.arca.ts'],
     testTimeout: 180_000,
   },
 });

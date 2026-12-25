@@ -1,0 +1,50 @@
+{
+  "name": "@arcli/sdk",
+  "version": "0.0.0",
+  "private": true,
+  "description": "SDK de los web services de ARCA (ex AFIP), sin dependencias.",
+  "homepage": "https://arcli.com.ar",
+  "bugs": {
+    "url": "https://github.com/LcsGrz/arcli/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LcsGrz/arcli.git",
+    "directory": "packages/sdk"
+  },
+  "license": "MIT",
+  "author": "LcsGrz",
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./arca": {
+      "types": "./dist/arca/index.d.ts",
+      "default": "./dist/arca/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.22.1"
+  },
+  "scripts": {
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.json",
+    "test": "vitest run --root ../.. packages/sdk"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/node-forge": "^1.3.2",
+    "node-forge": "^1.4.5",
+    "typescript": "6.0.3"
+  }
+}

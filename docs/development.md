@@ -316,7 +316,9 @@ Versionado: cambios que rompen el contrato del CLI → mayor; flags, comandos o 
 
 `packages/` tiene los paquetes que van aparte de ARCLI, como workspaces de Bun: `bun install` en la raíz instala sus dependencias, y `typecheck`, `lint` y `test` los incluyen. `bun run build` los compila antes que ARCLI.
 
-Hoy hay uno, `packages/pdf` (`@arcli/pdf`): dibuja el PDF de los comprobantes sin navegador, y ARCLI lo usa como dependencia. Sus pruebas leen el texto y el QR del PDF terminado y los comparan con los golden de `packages/pdf/src/__tests__/golden/`; después de un cambio buscado, `UPDATE_GOLDEN=1 bun run test packages/pdf` los regenera. Más en su [README](../packages/pdf/README.md).
+`packages/pdf` (`@arcli/pdf`) dibuja el PDF de los comprobantes sin navegador, y ARCLI lo usa como dependencia. Sus pruebas leen el texto y el QR del PDF terminado y los comparan con los golden de `packages/pdf/src/__tests__/golden/`; después de un cambio buscado, `UPDATE_GOLDEN=1 bun run test packages/pdf` los regenera. Más en su [README](../packages/pdf/README.md).
+
+`packages/sdk` (`@arcli/sdk`) es el SDK de ARCA propio, en construcción: es privado, no se publica y ARCLI no lo usa. Su `tsconfig.json` es más estricto que el del resto (`exactOptionalPropertyTypes` y `noPropertyAccessFromIndexSignature`) y `bun run typecheck` lo controla aparte. `bun run test:arca packages/sdk` lo prueba contra ARCA testing. Ver [El SDK propio](architecture.md#el-sdk-propio) y su [README](../packages/sdk/README.md).
 
 ### Los dos paquetes en npm
 
