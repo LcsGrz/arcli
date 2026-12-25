@@ -1,5 +1,5 @@
 import { isQueryCancelled } from '../../lib/errors/query-cancelled';
-import type { IssuedVoucher, VoucherHistoryGateway } from '../vouchers/voucher-history';
+import { type IssuedVoucher, reasonOf, type VoucherHistoryGateway } from '../vouchers/voucher-history';
 import { type LocalLookupReport, saveArcaVoucher } from '../vouchers/voucher-lookup';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
@@ -8,7 +8,6 @@ import {
   type AssociatedReference,
   compareAssociated,
   type ReadAssociated,
-  reasonOf,
 } from './billing.associated-lookup';
 
 /*

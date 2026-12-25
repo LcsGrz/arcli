@@ -354,7 +354,6 @@ function confirmedVoucher(
   const isForeign = isForeignCurrency({ currencyCode: solicitud.MonId });
   const [rate] = solicitud.Iva ?? [];
   const [sent] = solicitud.CbtesAsoc ?? [];
-  const sentKind = sent && getVoucherKindByArcaType(sent.Tipo);
 
   return defined<VoucherInput>({
     ...comprobante,
@@ -367,7 +366,7 @@ function confirmedVoucher(
       defined({
         ...associated,
         fecha: associated.fecha && (dateText(sent?.CbteFch) ?? associated.fecha),
-        tipo: sentKind && isWithheld(sentKind) ? sentKind.arcaType : associated.tipo,
+        tipo: sent && isWithheld(getVoucherKindByArcaType(sent.Tipo)) ? sent.Tipo : associated.tipo,
       }),
     concepto: conceptFromCode(solicitud.Concepto),
     // Con la misma moneda la pone ARCA, según la fecha.

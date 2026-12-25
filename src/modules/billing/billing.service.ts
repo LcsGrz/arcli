@@ -6,7 +6,7 @@ import type { Clock } from '../../lib/time/clock';
 import { conceptCode, documentTypeCode, ivaConditionCode } from '../catalog/arca-codes';
 import { findArcaCurrency, resolveBillingCurrencyCode } from '../catalog/currency-codes';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
-import { getVoucherKindByShortcut } from '../catalog/voucher-kind-map';
+import { getVoucherKindByShortcut, voucherKindsOf } from '../catalog/voucher-kind-map';
 import { formatNextVouchers, formatVoucherSubject } from '../catalog/voucher-names';
 import { MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
 import { unsentEmail } from '../email/email-request';
@@ -16,6 +16,7 @@ import { shouldEmit } from '../emission/emit-decision';
 import { type BeforeSending, type SaveBeforeSending, sendVoucher } from '../emission/send-voucher';
 import { evaluateFceObligation, type FceObligationGateway, shouldCheckFceObligation } from '../fce/fce-obligation';
 import type { PadronGateway } from '../padron/padron';
+import { voucherCommandType } from '../vouchers/voucher-fetch-command';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
 
 import { resolveTaxAmounts, sumTaxAmounts } from './billing.amounts';
@@ -37,7 +38,12 @@ import { missingIvaReceiverMessage, validateIvaConditionForVoucher } from './bil
 import { type PadronResolution, resolveIvaConditionFromPadron } from './billing.padron';
 import { CONSUMER_IDENTIFICATION_THRESHOLD_RULE } from './billing.rules';
 import { type BillingCommandInput, pointOfSaleLimitProblem } from './billing.schemas';
-import type { BillingExecutionResult, BillingGateway, BillingRuntime } from './billing.types.internal';
+import {
+  type BillingExecutionResult,
+  type BillingGateway,
+  type BillingRuntime,
+  commandTypeOf,
+} from './billing.types.internal';
 import { validateDocumentIdentity, validateUncategorizedReceiver } from './billing.validation';
 import { billingVoucherKind } from './billing.voucher-kind';
 import { confirmedBillingResponse, mapBillingResponse } from './billing-response';
@@ -75,6 +81,20 @@ type ExchangeRateInput = Pick<
 
 function describeReceiver(input: BillingCommandInput): BillingExecutionResult['receiver'] {
   return { ivaConditionFromPadron: input.ivaConditionSource === 'padron', name: input.receiverName };
+}
+
+/** Con qué se lo nombra en los comandos sugeridos, si el atajo no alcanza: solo puede pasar con los A. */
+function commandTypeFor(
+  { arcaType, shortcut }: VoucherKindDefinition,
+  { config }: BillingRuntime,
+): Pick<BillingExecutionResult, 'commandType'> {
+  if (voucherKindsOf(shortcut).length < 2) {
+    return {};
+  }
+
+  const commandType = voucherCommandType(arcaType, config?.emisor?.facturaA);
+
+  return commandType === shortcut ? {} : { commandType };
 }
 
 export interface BillingServiceOptions {
@@ -246,7 +266,7 @@ export class BillingService {
       arcaType: voucherKind.arcaType,
       environment: options.runtime.environment,
       pointOfSale: payload.PtoVta,
-      shortcut: voucherKind.shortcut,
+      shortcut: commandTypeOf({ ...commandTypeFor(voucherKind, options.runtime), voucherKind }),
       voucherNumber,
       ...(options.input.email ? { withEmail: true } : {}),
     };
@@ -295,7 +315,10 @@ export class BillingService {
     { input, runtime, warnings = [] }: Pick<BillingEmitOptions, 'input' | 'runtime' | 'warnings'>,
     issued: Required<Pick<BillingExecutionResult, 'payload' | 'response' | 'voucherNumber'>>,
   ): BillingExecutionResult {
+    const voucherKind = this.voucherKindOf(input);
+
     return {
+      ...commandTypeFor(voucherKind, runtime),
       dryRun: false,
       ...unsentEmail(input),
       environment: runtime.environment,
@@ -305,7 +328,7 @@ export class BillingService {
       ...(input.savedClient ? { savedClient: input.savedClient } : {}),
       response: issued.response,
       voucherNumber: issued.voucherNumber,
-      voucherKind: this.voucherKindOf(input),
+      voucherKind,
       warnings,
     };
   }

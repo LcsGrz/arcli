@@ -1,7 +1,6 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { causeDetails } from '../../lib/errors/error-summary';
-import { errorText } from '../../lib/files/file-error';
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { portableShellArgument } from '../../lib/shell/shell-argument';
 import { joinWithAnd } from '../../lib/text/join-with-and';
@@ -22,7 +21,12 @@ import type { FacturaA } from '../catalog/voucher-values';
 import { FCE_REGISTRY_STATE_LABELS, type FceRegistryGateway, type FceRegistryState } from '../fce/fce-registry';
 import type { ParametersGateway } from '../parameters/parameters';
 import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
-import { type IssuedVoucher, type VoucherHistoryGateway, VoucherQueryError } from '../vouchers/voucher-history';
+import {
+  type IssuedVoucher,
+  reasonOf,
+  type VoucherHistoryGateway,
+  VoucherQueryError,
+} from '../vouchers/voucher-history';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { toCents, toSixDecimals } from '../vouchers/voucher-record.values';
 
@@ -362,15 +366,6 @@ export interface CheckedAssociated {
   readonly input: BillingCommandInput;
   /** Si ARCA no respondio, contesto con un error o no tiene el asociado, y la nota igual se puede emitir: el asociado y el tope de la NC quedan sin controlar. */
   readonly warnings: readonly string[];
-}
-
-/** El motivo de un fallo de ARCA, para otra frase. */
-export function reasonOf(error: unknown): string {
-  if (error instanceof VoucherQueryError) {
-    return error.reason;
-  }
-
-  return error instanceof Error ? errorText(error) : 'error desconocido';
 }
 
 /**

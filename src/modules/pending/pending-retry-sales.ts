@@ -160,9 +160,16 @@ function billingSale(pending: StoredPending, options: SaleOptions): RetriedSale 
     now: loadedAt,
     shortcut: kind.shortcut,
   });
-  // Con el código con que se intentó, aunque `emisor.facturaA` haya cambiado.
-  const input: BillingCommandInput = { ...resolved.input, savedClient: clientLink(pending), voucherType: pending.tipo };
   const request = pending.solicitud as undefined | VoucherRequest;
+  const [associated] = request?.CbtesAsoc ?? [];
+  const { associatedVoucher } = resolved.input;
+  // Con el código con que se intentó, y sobre el que iba, aunque `emisor.facturaA` haya cambiado.
+  const input: BillingCommandInput = {
+    ...resolved.input,
+    ...(associated && associatedVoucher && { associatedVoucher: { ...associatedVoucher, tipo: associated.Tipo } }),
+    savedClient: clientLink(pending),
+    voucherType: pending.tipo,
+  };
 
   async function arm(fecha: string) {
     const today = formatDateAsArcaDate(clock.now());

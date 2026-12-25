@@ -289,6 +289,12 @@ describe('arcli comprobantes: los totales', () => {
     expect(result.totales).toEqual([{ cantidad: EVERY_TYPE.length, moneda: 'PES', total: EVERY_TYPE_TOTAL }]);
   });
 
+  it('la nota de crédito A sujeta a retención (53) resta; la de débito (52) y el recibo (54) suman', async () => {
+    await seed([51, 52, 53, 54].map((tipo, index) => voucherFor(tipo, 100 * 2 ** index, { numero: 1 })));
+
+    expect(totalsOf(await november())).toEqual({ PES: 1 + 2 - 4 + 8 });
+  });
+
   it('cada moneda va aparte, con su cantidad y sus notas de crédito, sin convertir ni sumar entre sí', async () => {
     const dollars = { cotizacion: '1450.500000', moneda: 'DOL' } as const;
 

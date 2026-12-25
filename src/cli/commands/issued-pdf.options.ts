@@ -16,7 +16,7 @@ export interface IssuedPdfOptions extends VoucherQueryOptions {
 export function addIssuedPdfOptions(command: Command): Command {
   const withOptions = addPointOfSaleOptions(
     command
-      .argument('<tipo>', 'atajo del comprobante, por ejemplo fb, nca o fe')
+      .argument('<tipo>', 'atajo del comprobante (fb, fc, nca, fe…) o su código de ARCA (6, 11, 51…)')
       .argument('<numero>', 'número del comprobante'),
   )
     .option('--descripcion <texto>', 'detalle del comprobante en el PDF; por defecto el guardado o "Según detalle"')

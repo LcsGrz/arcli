@@ -6,7 +6,7 @@ import { formatUnreadableVouchers } from '../../modules/vouchers/voucher-history
 import { isArcaOnly, type LookedUpVoucherList, lookupVoucherList } from '../../modules/vouchers/voucher-lookup';
 import {
   parseQueriedNumber,
-  resolveQueryableVoucher,
+  resolveRequestedVoucher,
   sourceOfIssued,
   validateVoucherQuantity,
 } from '../../modules/vouchers/voucher-query';
@@ -47,7 +47,7 @@ export async function listRecentVouchers(
   options: RecentVouchersOptions,
   self: Command,
 ): Promise<void> {
-  const voucher = resolveQueryableVoucher(shortcut);
+  const voucher = resolveRequestedVoucher(shortcut);
 
   validateVoucherQuantity(options.cantidad);
 
@@ -77,7 +77,7 @@ export async function listRecentVouchers(
 
   writeQueryOutput(runtime, {
     json: () => serializeLookedUpList(list),
-    text: () => formatLookedUpListAsText(list),
+    text: () => formatLookedUpListAsText(list, runtime.config.emisor.facturaA),
   });
 
   await warnUnreadableInJson(runtime, list);
@@ -90,7 +90,7 @@ export async function showVoucher(
   options: VoucherQueryOptions,
   self: Command,
 ): Promise<void> {
-  const voucher = resolveQueryableVoucher(shortcut);
+  const voucher = resolveRequestedVoucher(shortcut);
   const number = parseQueriedNumber(rawNumber);
   const { countryNames, detail: detailed, local } = await lookupDetailForCommand(self, options, { number, voucher });
 

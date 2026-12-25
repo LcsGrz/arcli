@@ -12,12 +12,18 @@ import {
   type LookedUpVoucherList,
   lookupVoucherByShortcut,
 } from '../modules/vouchers/voucher-lookup';
-import { type QueryableVoucher, resolveQueryPointOfSale, type VoucherSource } from '../modules/vouchers/voucher-query';
+import {
+  type QueryableVoucher,
+  type RequestedVoucher,
+  resolveQueryPointOfSale,
+  type VoucherSource,
+} from '../modules/vouchers/voucher-query';
 import type { VoucherRecordStore } from '../modules/vouchers/voucher-record-store';
 import { ArcaVoucherHistoryGateway } from '../services/arca/arca-voucher-history.gateway';
 
 import { createArcaQuery, createExportQuery, withQuerySpinner } from './arca-query';
 import { type CliArcaRuntime, type CliLocalRuntime, loadLocalRuntime } from './arca-runtime';
+import { commandNames } from './command-exits';
 import { type ExportCountryNames, readExportCountryNames } from './export-country-names';
 import { getGlobalOptions } from './global-options';
 import {
@@ -171,7 +177,7 @@ export async function lookupDetailForCommand(
     forPdf = false,
     number,
     voucher,
-  }: { readonly forPdf?: boolean; readonly number: number; readonly voucher: QueryableVoucher },
+  }: { readonly forPdf?: boolean; readonly number: number; readonly voucher: RequestedVoucher },
 ): Promise<CommandLookup> {
   // Primero lo guardado, sin leer el certificado: el runtime de ARCA se arma solo si hay que ir a ARCA.
   const local = loadLocalRuntime(getGlobalOptions(command));
@@ -189,6 +195,7 @@ export async function lookupDetailForCommand(
     { environment: local.environment, number, pointOfSale },
     {
       arcaOnly: isArcaOnly(options, local),
+      command: commandNames(command).join(' '),
       facturaA: local.config.emisor.facturaA,
       lacks: forPdf ? lacksPrintedNames : undefined,
       queryArca: (run) => {

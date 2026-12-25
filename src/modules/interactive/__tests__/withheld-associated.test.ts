@@ -28,7 +28,7 @@ describe('¿Sobre qué comprobante?', () => {
 });
 
 describe('el asociado elegido', () => {
-  const inputOver = (invoiceKind: NoteState['invoiceKind']) =>
+  const inputOver = (invoiceKind: NoteState['invoiceKind'], facturaA?: 'comun') =>
     buildNoteInput(
       {
         concept: 'servicios',
@@ -52,7 +52,7 @@ describe('el asociado elegido', () => {
         target: 'factura',
         totalAmount: 1210,
       },
-      { config: {}, issuerCuit: 20111111112, pointOfSale: 3 },
+      { config: { emisor: { facturaA } }, issuerCuit: 20111111112, pointOfSale: 3 },
     );
 
   it('va con su código, y el comando equivalente lo pide con `--at`', () => {
@@ -69,5 +69,15 @@ describe('el asociado elegido', () => {
 
     expect(input.associatedVoucher?.tipo).toBeUndefined();
     expect(buildEquivalentCommand(input, { environment: 'testing', platform: 'darwin' })).toContain('--ac fa');
+  });
+
+  it('con `emisor.facturaA` configurada el común también lleva `--at`: `--ac fa` puede ser cualquiera de los dos', () => {
+    const command = buildEquivalentCommand(inputOver(VOUCHER_KIND_MAP.fa, 'comun'), {
+      environment: 'testing',
+      platform: 'darwin',
+    });
+
+    expect(command).toContain('--at 1 ');
+    expect(command).not.toContain('--ac ');
   });
 });

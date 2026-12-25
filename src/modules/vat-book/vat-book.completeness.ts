@@ -125,7 +125,7 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
 
   const huecos = series.flatMap(gapsOf).map((gap) => ({
     ...gap,
-    comando: longRangeFix(gap, input.environment)?.comando ?? gap.comando,
+    comando: longRangeFix({ ...gap, facturaA: input.facturaA }, input.environment)?.comando ?? gap.comando,
   }));
   const reach = exportReach(input.periodo);
   // Una serie sin terminar de revisar no pide bordes: el número que pediría puede estar guardado.
@@ -144,12 +144,11 @@ export function checkVatBookCompleteness(input: VatBookCompletenessInput): VatBo
   const sinDetalle = input.records
     .filter((voucher) => isVatBookVoucherType(voucher.tipo) && lacksFullDetail(voucher))
     .toSorted(byNumber)
-    .map(({ numero, puntoVenta, tipo }) => ({
-      comando: `${consultCommand(tipo, numero, puntoVenta)} --arca`,
-      numero,
-      puntoVenta,
-      tipo,
-    }));
+    .map(({ numero, puntoVenta, tipo }) => {
+      const command = consultCommand({ facturaA: input.facturaA, puntoVenta, tipo }, numero);
+
+      return { comando: `${command} --arca`, numero, puntoVenta, tipo };
+    });
   const revisado = series.map(({ puntoVenta, tipo }) => ({ puntoVenta, tipo }));
   const outOfOrder = series.flatMap((facts) => outOfOrderExample(facts, input.periodo));
   const desordenadas = outOfOrder.length > 0 ? { desordenadas: outOfOrder } : {};
@@ -316,17 +315,17 @@ function edgesOf(
 
   if (first === undefined || last === undefined) {
     // Sin comprobantes en el mes: el último guardado antes del mes tiene que seguir siendo el último al fin del mes.
-    return lastConfirmed(boundary?.previous?.numero ?? 0) ? [] : [edge('mes', recentCommand(series), after())];
+    return lastConfirmed(boundary?.previous?.numero ?? 0) ? [] : [edge('mes', recentCommand(facts), after())];
   }
 
   const edges: VatBookEdge[] = [];
 
   if (first !== 1 && boundary?.previous?.numero !== first - 1) {
-    edges.push(edge('inicio', consultCommand(tipo, first - 1, puntoVenta), startOf(facts)));
+    edges.push(edge('inicio', consultCommand(facts, first - 1), startOf(facts)));
   }
 
   if (!lastConfirmed(last)) {
-    edges.push(edge('fin', recentCommand(series), after()));
+    edges.push(edge('fin', recentCommand(facts), after()));
   }
 
   return edges;

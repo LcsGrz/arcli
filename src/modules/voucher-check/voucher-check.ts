@@ -17,6 +17,7 @@ import {
   VOUCHER_SHORTCUTS,
 } from '../catalog/voucher-kind-map';
 import { formatVoucherSubject } from '../catalog/voucher-names';
+import { parseVoucherTypeCode } from '../catalog/voucher-types';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { voucherShortcutByArcaType } from '../vouchers/voucher-fetch-command';
 
@@ -30,8 +31,6 @@ import { voucherShortcutByArcaType } from '../vouchers/voucher-fetch-command';
 const MAX_POINT_OF_SALE = 99_998;
 /** `CbteNro`: de 1 a 99999999 (WSCDC v0.4 §2.2.4, error 5). */
 const MAX_VOUCHER_NUMBER = 99_999_999;
-/** `CbteTipo`: 3 dígitos (WSCDC v0.4 §2.2.2); la lista la da `ComprobantesTipoConsultar` (error 4). */
-export const MAX_VOUCHER_TYPE = 999;
 /** `CodAutorizacion`: 14 caracteres numéricos (WSCDC v0.4 §2.2.4, error 10). */
 const AUTHORIZATION_CODE = /^\d{14}$/;
 
@@ -130,24 +129,13 @@ interface ResolvedType {
   readonly voucherType: number;
 }
 
-/**
- * El código de ARCA escrito (`51`, `051`): de 1 a 999. `undefined` si no es un código; el texto del error lo pone
- * quien pregunta (el tipo de los flags acepta también el atajo; la pregunta "Otro, por código", solo el código).
- */
-export function parseVoucherTypeCode(raw: string): number | undefined {
-  const value = raw.trim();
-  const code = Number(value);
-
-  return /^\d+$/.test(value) && code >= 1 && code <= MAX_VOUCHER_TYPE ? code : undefined;
-}
-
 function fromArcaType(voucherType: number): ResolvedType {
   const kind = getVoucherKindByArcaType(voucherType);
 
   return {
     kind,
     // Acá `fa` es siempre el 1: el 51 se constata solo por su código.
-    shortcut: kind && isWithheld(kind) ? null : (voucherShortcutByArcaType(voucherType) ?? null),
+    shortcut: isWithheld(kind) ? null : (voucherShortcutByArcaType(voucherType) ?? null),
     voucherType,
   };
 }
@@ -238,8 +226,6 @@ interface VoucherCheckRuleInput {
 
 /** Clase A: Factura, Notas, Recibo, Nota de venta al contado, RG 1415, Cuenta de venta y Liquidación A. */
 const CLASS_A_TYPES: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 34, 39, 60, 63]);
-/** A con leyenda "Operación sujeta a retención" (no son la M, que no está en la tabla). */
-const CLASS_A_WITH_LEGEND_TYPES: ReadonlySet<number> = new Set([51, 52, 53, 54]);
 /** FCE MiPyMEs A, B y C. */
 const FCE_TYPES: ReadonlySet<number> = new Set([201, 202, 203, 206, 207, 208, 211, 212, 213]);
 /** Clase B y clase C. */
@@ -266,7 +252,9 @@ type ReceiverRequirement = 'above-threshold' | 'cuit' | 'tourism';
  * Los demás (la E, "R", los que el manual no nombra) los decide ARCA.
  */
 function receiverRequirement(voucherType: number): ReceiverRequirement | null {
-  if (CLASS_A_TYPES.has(voucherType) || CLASS_A_WITH_LEGEND_TYPES.has(voucherType) || FCE_TYPES.has(voucherType)) {
+  const isWithheldType = isWithheld(getVoucherKindByArcaType(voucherType));
+
+  if (CLASS_A_TYPES.has(voucherType) || isWithheldType || FCE_TYPES.has(voucherType)) {
     return 'cuit';
   }
 

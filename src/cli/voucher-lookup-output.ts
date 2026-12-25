@@ -1,3 +1,4 @@
+import type { FacturaA } from '../modules/catalog/voucher-values';
 import {
   formatExportVoucherDetailAsText,
   formatExportVoucherListAsText,
@@ -55,10 +56,10 @@ export function formatLookedUpDetailAsText(
 }
 
 /** El listado y, si se trajo algo de ARCA y quedó guardado, cuántos debajo. */
-export function formatLookedUpListAsText(lookup: LookedUpVoucherList): string {
+export function formatLookedUpListAsText(lookup: LookedUpVoucherList, facturaA?: FacturaA): string {
   const options = { legend: originsLegend(lookup.savedFromArca) };
 
   return lookup.service === 'wsfex'
     ? formatExportVoucherListAsText(lookup, options)
-    : formatVoucherListAsText(lookup, options);
+    : formatVoucherListAsText(lookup, { ...options, facturaA });
 }

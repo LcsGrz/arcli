@@ -33,6 +33,8 @@ arcli nca -m 5000 --cs --cuit 20168598204 --ir-ri \
 - la vista previa muestra el comprobante asociado, ya validado
 - en una terminal pregunta si emitir; con `--emitir`, emite sin preguntar
 
+Una nota sobre una factura A [sujeta a retención](configuration.md#qué-factura-a-emitís) sale también sujeta a retención, y sobre una común, común: ARCLI la arma según el comprobante asociado.
+
 ### Errores comunes
 
 - falta `--ar` (`--apv` y `--acuit` son opcionales: sin ellos, el asociado es del punto de venta de la nota y tuyo; con `--acuit` de otro CUIT, `--apv` es obligatorio)

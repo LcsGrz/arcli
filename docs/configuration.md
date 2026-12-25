@@ -79,7 +79,7 @@ Valores por defecto, para no repetir flags. Al facturarle a un cliente guardado 
 
 La RG 5762/2025 tiene tres formas de emitir A, y ARCA define cuál te corresponde. ARCLI no lo puede saber, porque ARCA no lo informa por web service: si no sabés, consultalo con tu contador.
 
-| `emisor.facturaA`    | Qué sale con `fa`, `nda`, `nca` y `ra`                               | Leyenda junto a la letra, en el PDF |
+| `emisor.facturaA`    | Qué sale con `fa`, `ra` y las notas por período                      | Leyenda junto a la letra, en el PDF |
 | -------------------- | -------------------------------------------------------------------- | ----------------------------------- |
 | `comun`              | Los A de siempre: 1, 2, 3 y 4                                        | ninguna                             |
 | `cbu-informada`      | Los mismos códigos                                                   | "PAGO EN CBU INFORMADA"             |
@@ -90,9 +90,11 @@ arcli config establecer emisor.facturaA sujeta-a-retencion
 ```
 
 - **Los comandos no cambian:** se piden con los mismos atajos y flags, y ARCA recibe lo mismo con otro código. B, C, E y FCE no cambian (la FCE A lleva la leyenda del CBU con `cbu-informada`).
+- **Una nota sobre un comprobante sigue a ese comprobante, no a esta clave:** sobre un A común sale 3 o 2, y sobre uno sujeto a retención, 53 o 52. ARCA rechaza los cruces.
 - **ARCA los numera aparte:** la primera sujeta a retención de cada punto de venta es la número 1, aunque ya tengas facturas A.
-- **Si la cambiás, los ya emitidos no cambian:** `consultar`, `pdf generar`, `email enviar`, las notas y los pendientes usan el código con que salió cada uno. Si un número existe en las dos numeraciones, ARCLI no adivina: en una nota pide `--at 1` o `--at 51`, y para verlo o hacer su PDF se elige en el [asistente](modo-interactivo.md).
-- `ultimos` lista la numeración que emitís hoy; `comprobantes fa` muestra las dos.
+- **Si la cambiás, los ya emitidos no cambian:** `consultar`, `pdf generar`, `email enviar`, las notas y los pendientes usan el código con que salió cada uno. Si un número existe en las dos numeraciones, ARCLI no adivina: en una nota pide `--at 1` o `--at 51`, y para verlo, hacer su PDF o mandarlo pide el código en lugar del atajo: `arcli consultar 51 5`, `arcli pdf generar 51 5`.
+- **Con el atajo, si configuraste esta clave, ARCLI busca en las dos numeraciones:** en producción, aunque tenga uno guardado, consulta en ARCA si existe el otro. Con el código va directo.
+- `ultimos fa` lista la numeración que emitís hoy, y `ultimos 1` o `ultimos 51`, la que pidas; `comprobantes fa` muestra las dos.
 
 ### FCE
 

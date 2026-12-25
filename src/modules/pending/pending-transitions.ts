@@ -1,7 +1,7 @@
 import { defined } from '../../lib/objects/defined';
 import { EMPTY_AFTER_MS, SENDING_EXPIRES_MS } from '../../lib/time/times';
 
-import { isSameSale, requestData, saleKeyText } from './pending-request';
+import { isSameSale, requestData, saleKeyText, typeToSend } from './pending-request';
 import type {
   NewPending,
   PendingEvent,
@@ -235,7 +235,8 @@ function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>
 /** Tomarlo para mandar `request`: sube el intento. `undefined` si no se puede. */
 function afterTake(pending: StoredPending, request: PendingRequest, now: Date): NextPending {
   const state = readState(pending, now);
-  const data = requestData(pending, request);
+  const tipo = state === 'sin-enviar' ? typeToSend(pending, request) : pending.tipo;
+  const data = requestData({ ...pending, tipo }, request);
   // Uno que pudo haber salido se reintenta igual: con otro receptor o total serían dos ventas.
   const retry =
     (state === 'sin-confirmar' || (state === 'a-revisar' && pending.motivo === 'rechazado')) &&
@@ -253,6 +254,7 @@ function afterTake(pending: StoredPending, request: PendingRequest, now: Date): 
         estado: 'enviando',
         intento: pending.intento + 1,
         motivo: undefined,
+        tipo,
       })
     : undefined;
 }

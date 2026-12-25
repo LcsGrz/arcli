@@ -233,6 +233,30 @@ describe.each(ERAS)('emitir desde la IA (%s)', (era) => {
       expect(sentToArca()).toBe(1);
     });
 
+    it('cambia `emisor.facturaA`: no emite la que no se mostró', async () => {
+      writeConfig({ consultarPadron: false, emisor: { facturaA: 'sujeta-a-retencion' } });
+      await connect(async () => {
+        writeConfig({ consultarPadron: false, emisor: { facturaA: 'comun' } });
+
+        return YES();
+      }, era);
+
+      const { data } = await emit(
+        {
+          concepto: 'servicios',
+          ivaReceptor: 'responsable-inscripto',
+          montoTotal: 1210,
+          numeroDocumento: 30_709_965_812,
+          tipoDocumento: 'cuit',
+        },
+        'fa',
+      );
+
+      expect(shownMessages()[0]).toContain('la factura A sujeta a retención');
+      expect(data).toMatchObject({ emitido: 'no', motivo: 'cambio' });
+      expect(sentToArca()).toBe(0);
+    });
+
     it('cambia el cliente guardado: no emite', async () => {
       await run('clientes', 'agregar', '--cuit', CLIENT_CUIT, '--nombre', 'Acme SA', '--alias', 'acme', '--ir-ri');
       await connect(async () => {

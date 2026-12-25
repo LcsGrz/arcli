@@ -14,7 +14,9 @@ import {
 import {
   findVoucher,
   type QueryableVoucher,
+  type RequestedVoucher,
   twoVouchersError,
+  unverifiedVoucherError,
   type VoucherDetail,
   type VoucherList,
   voucherNotFoundError,
@@ -242,16 +244,21 @@ export async function lookupVoucher(
 
 /**
  * `lookupVoucher` de un atajo. En los A puede ser el común o el sujeto a retención, que ARCA numera aparte: vale el que
- * existe, sea cual sea `emisor.facturaA` hoy; si existen los dos, `twoVouchersError`. Si esa clave nunca se configuró, el
- * sujeto a retención se busca solo si no está el común.
+ * existe, sea cual sea `emisor.facturaA` hoy; si existen los dos, `twoVouchersError`. Si esa clave nunca se configuró,
+ * alcanza con el primero que aparece, y uno guardado contesta sin ir a ARCA. Con `byCode` no hay duda. `command` es el
+ * que se corrió (`pdf generar`), para sugerirlo con el código.
  */
 export async function lookupVoucherByShortcut(
-  voucher: QueryableVoucher,
+  voucher: RequestedVoucher,
   request: Parameters<typeof lookupVoucher>[1],
-  { facturaA, ...options }: { readonly facturaA: FacturaA | undefined } & LookupVoucherOptions,
+  {
+    command,
+    facturaA,
+    ...options
+  }: { readonly command: string; readonly facturaA: FacturaA | undefined } & LookupVoucherOptions,
 ): Promise<LookedUpVoucherDetail> {
   const vouchers =
-    voucher.service === 'wsfe'
+    voucher.service === 'wsfe' && !voucher.byCode
       ? voucherKindsOf(voucher.voucherKind.shortcut).map((voucherKind) => ({ ...voucher, voucherKind }))
       : [];
   if (vouchers.length < 2) {
@@ -269,15 +276,19 @@ export async function lookupVoucherByShortcut(
   const [onlySaved] = saved;
 
   if (saved.length > 1) {
-    throw twoVouchersError(saved.map(({ detail }) => detail as WsfeDetail));
+    throw twoVouchersError(
+      saved.map(({ detail }) => detail as WsfeDetail),
+      command,
+      request,
+    );
   }
 
-  // Con uno solo guardado se contesta con él, sin ir a ARCA.
-  if (onlySaved) {
+  // Quien emite de los dos puede tener el otro solo en ARCA: ahí hay que mirar.
+  if (onlySaved && facturaA === undefined) {
     return lookupVoucher(onlySaved.candidate, request, { ...options, read: onlySaved.read });
   }
 
-  return options.queryArca(async (source) => {
+  const query = options.queryArca(async (source) => {
     const found: Array<LookedUpVoucherDetail & WsfeDetail> = [];
     let missing: [QueryableVoucher, MissingLookedUpVoucher] | undefined;
 
@@ -300,7 +311,7 @@ export async function lookupVoucherByShortcut(
     }
 
     if (found.length > 1) {
-      throw twoVouchersError(found);
+      throw twoVouchersError(found, command, request);
     }
 
     const [only] = found;
@@ -310,6 +321,12 @@ export async function lookupVoucherByShortcut(
     }
 
     throw voucherNotFoundError(missing?.[1].saved ? missing[0] : voucher, request, missing?.[1].saved);
+  });
+
+  return query.catch((error: unknown) => {
+    throw onlySaved && arcaDidNotAnswer(error)
+      ? unverifiedVoucherError(vouchers, command, { ...request, cause: error })
+      : error;
   });
 }
 

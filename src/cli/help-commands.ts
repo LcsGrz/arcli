@@ -509,6 +509,7 @@ export function createVoucherQueryHelp(): string {
       'Detalles',
       [
         '  - El tipo es el atajo del comprobante: fa, fb, fc, nca, ndb, fcea, fe, nce, etc. La E se consulta en WSFEX.',
+        '  - También va el código de ARCA: `arcli consultar 51 5` es la factura A sujeta a retención número 5.',
         '  - Sin --pv usa el punto de venta de la config.',
         '  - En producción usa primero lo guardado en esta computadora; lo que no está lo pide a ARCA y lo guarda.',
         '  - Con --arca, o en testing, va siempre a ARCA (y guarda lo que trae).',

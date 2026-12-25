@@ -4,6 +4,7 @@ import type { VoucherShortcut } from '../voucher-kind.types';
 import {
   getVoucherKindByArcaType,
   haveSameShortcut,
+  isAmbiguousShortcut,
   issuedVoucherKind,
   isWithheld,
   VOUCHER_KIND_MAP,
@@ -77,5 +78,15 @@ describe('los A sujetos a retención', () => {
     expect(haveSameShortcut(81, 81)).toBe(true);
     expect(haveSameShortcut(81, 82)).toBe(false);
     expect(haveSameShortcut(19, 19)).toBe(true);
+  });
+
+  it('el atajo no alcanza para el sujeto a retención, ni para el común de quien configuró la clave', () => {
+    for (const facturaA of [undefined, ...facturaASchema.options]) {
+      expect([51, 52, 53, 54].filter((type) => !isAmbiguousShortcut(type, facturaA))).toEqual([]);
+      expect([1, 2, 3, 4].filter((type) => isAmbiguousShortcut(type, facturaA))).toEqual(
+        facturaA === undefined ? [] : [1, 2, 3, 4],
+      );
+      expect([6, 11, 19, 81, 201, 203].filter((type) => isAmbiguousShortcut(type, facturaA))).toEqual([]);
+    }
   });
 });

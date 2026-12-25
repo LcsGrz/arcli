@@ -1,3 +1,4 @@
+import type { FacturaA } from '../catalog/voucher-values';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { MonotributoCategoryLetter, MonotributoTable } from '../monotributo/monotributo';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
@@ -102,6 +103,7 @@ export interface BilledSummaryInput {
   readonly configuredLimit?: number;
   readonly confirmation: ImportConfirmation;
   readonly environment: ArcliEnvironment;
+  readonly facturaA?: FacturaA;
   /** La tabla de categorías: se pide solo si se va a mostrar un tope. */
   readonly loadTable: () => Promise<{ readonly notices: readonly string[]; readonly table: MonotributoTable }>;
   readonly now: Date;
