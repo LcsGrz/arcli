@@ -9,6 +9,7 @@
 		"iibb": "901-123456-7",
 		"inicioActividades": "20200301",
 		"logo": "<config>/logo.png",
+		"pagoEnCbuInformada": true,
 		"razonSocial": "Ana Ficticia"
 	},
 	"entornoPorDefecto": "produccion",
@@ -70,7 +71,7 @@
 }
 
 alicuota
-    línea 26
+    línea 27
     - 	"alicuotaPorDefecto": "10.5",
 cert.produccion
     línea 3
@@ -81,21 +82,21 @@ cert.testing
     - 		"testing": "<config>/cert-testing.pem"
     + 		"produccion": "<config>/cert-produccion.pem"
 concepto
-    línea 34
+    línea 35
     - 	"conceptoPorDefecto": "productos-servicios",
 condicionVenta
-    línea 63
+    línea 64
     - 	"condicionVenta": "a 45 días",
 cuenta
-    línea 32
+    línea 33
     - 	"cbu": "0110599520000012345678",
     - 	"aliasCbu": "mi.alias.cbu",
     aviso: AVISOS Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.
 cuit
-    línea 31
+    línea 32
     - 	"cuit": "20123456786",
 cotizacion
-    línea 20
+    línea 21
     - 	"cotizacionPorDefecto": 1350.5,
     + 	"cotizacionPorDefecto": 1,
 emisor.condicionIva
@@ -113,138 +114,141 @@ emisor.inicioActividades
 emisor.logo
     línea 11
     - 		"logo": "<config>/logo.png",
+emisor.pagoEnCbuInformada
+    línea 12
+    - 		"pagoEnCbuInformada": true,
 emisor.razonSocial
-    línea 11
-    - 		"logo": "<config>/logo.png",
+    línea 12
+    - 		"pagoEnCbuInformada": true,
     - 		"razonSocial": "Ana Ficticia"
-    + 		"logo": "<config>/logo.png"
+    + 		"pagoEnCbuInformada": true
 entorno
-    línea 14
+    línea 15
     - 	"entornoPorDefecto": "produccion",
     + 	"entornoPorDefecto": "testing",
 emitir
-    línea 22
+    línea 23
     - 		"emitirPorDefecto": true,
     + 		"emitirPorDefecto": false,
 exportacion.actividad
-    línea 47
+    línea 48
     - 		"actividad": 620100,
 exportacion.cert.produccion
-    línea 49
+    línea 50
     - 			"produccion": "<config>/expo-cert-produccion.pem",
 exportacion.cert.testing
-    línea 49
+    línea 50
     - 			"produccion": "<config>/expo-cert-produccion.pem",
     - 			"testing": "<config>/expo-cert-testing.pem"
     + 			"produccion": "<config>/expo-cert-produccion.pem"
 exportacion.key.produccion
-    línea 53
+    línea 54
     - 			"produccion": "<config>/expo-key-produccion.pem",
 exportacion.key.testing
-    línea 53
+    línea 54
     - 			"produccion": "<config>/expo-key-produccion.pem",
     - 			"testing": "<config>/expo-key-testing.pem"
     + 			"produccion": "<config>/expo-key-produccion.pem"
 filasPorLista
-    línea 64
+    línea 65
     - 	"filasPorLista": 20,
 ivaReceptor
-    línea 35
+    línea 36
     - 	"ivaReceptorPorDefecto": "consumidor-final",
 json
     igual
 key.produccion
-    línea 16
+    línea 17
     - 		"produccion": "<config>/key-produccion.pem",
 key.testing
-    línea 16
+    línea 17
     - 		"produccion": "<config>/key-produccion.pem",
     - 		"testing": "<config>/key-testing.pem"
     + 		"produccion": "<config>/key-produccion.pem"
 moneda
-    línea 19
+    línea 20
     - 	"monedaPorDefecto": "USD",
     + 	"monedaPorDefecto": "PES",
 monotributo.tope
-    línea 57
+    línea 58
     - 	"monotributo": {
     - 		"tope": 30000000
     - 	},
     + 	"monotributo": {},
 bruto
-    línea 24
+    línea 25
     - 		"brutoPorDefecto": true
     + 		"brutoPorDefecto": false
 pdf
-    línea 60
+    línea 61
     - 	"pdf": "siempre",
 pdfCarpeta
-    línea 61
+    línea 62
     - 	"pdfCarpeta": "<config>/pdfs",
 pdfNavegador
-    línea 62
+    línea 63
     - 	"pdfNavegador": "<config>/navegador",
 puntoVenta
-    línea 65
+    línea 66
     - 	"puntoVentaPorDefecto": 3,
 ticketPath
-    línea 66
+    línea 67
     - 	"ticketPath": "<config>/tickets-propios",
 verificarFce
-    línea 68
+    línea 69
     - 	"copias": false,
     - 	"verificarFce": true
     + 	"copias": false
 consultarPadron
-    línea 67
+    línea 68
     - 	"consultarPadron": false,
 asistente.comandoEquivalente
-    línea 28
+    línea 29
     - 		"comandoEquivalente": false,
 asistente.ofrecerGuardarCliente
-    línea 28
+    línea 29
     - 		"comandoEquivalente": false,
     - 		"ofrecerGuardarCliente": false
     + 		"comandoEquivalente": false
 copias
-    línea 68
+    línea 69
     - 	"copias": false,
 email.servidor
-    línea 43
+    línea 44
     - 		"servidor": "smtp.ficticia.test",
 email.puerto
-    línea 41
+    línea 42
     - 		"puerto": 465,
 email.usuario
-    línea 43
+    línea 44
     - 		"servidor": "smtp.ficticia.test",
     - 		"usuario": "ana@ficticia.test"
     + 		"servidor": "smtp.ficticia.test"
 email.claveArchivo
-    línea 38
+    línea 39
     - 		"claveArchivo": "<config>/email.clave",
 email.remitente
-    línea 42
+    línea 43
     - 		"remitente": "facturas@ficticia.test",
 email.asunto
-    línea 37
+    línea 38
     - 		"asunto": "{tipo} {numero} de {emisor}",
 email.cuerpo
-    línea 40
+    línea 41
     - 		"cuerpo": "Hola, {receptor}. Va el comprobante por {total}.",
 email.copia
-    línea 39
+    línea 40
     - 		"copia": true,
 aliasCbu
-    línea 33
+    línea 34
     - 	"aliasCbu": "mi.alias.cbu",
     aviso: AVISOS La clave "aliasCbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config establecer cuenta <CBU>`, que deja la cuenta sin alias.
 cbu
-    línea 32
+    línea 33
     - 	"cbu": "0110599520000012345678",
     - 	"aliasCbu": "mi.alias.cbu",
     aviso: AVISOS La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta <nombre>`. Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.
 comprobantesPorLista
-    línea 64
+    línea 65
     - 	"filasPorLista": 20,
     aviso: AVISOS La clave "comprobantesPorLista" está deprecada y se va a sacar en la 3.0.0: usá `filasPorLista`.

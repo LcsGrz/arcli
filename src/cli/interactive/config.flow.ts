@@ -197,6 +197,7 @@ async function askField(
       [
         ...customCurrentChoice,
         ...field.choices.map((choice) => ({
+          description: field.hint,
           name: field.choiceLabels?.[choice] ?? choice,
           value: choice,
         })),

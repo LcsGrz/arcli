@@ -26,6 +26,16 @@ const pdf = await generateInvoicePdf(data, { copies: ['ORIGINAL', 'DUPLICADO'], 
 { cbteTipo: 13, periodoAsociado: { desde: '20261001', hasta: '20261031' } }
 ```
 
+## Leyenda junto a la letra
+
+`leyendaLetra` sale debajo de la letra y del código, en la cabecera. Es para quien emite A con pago en CBU informada, que tiene que llevar esa leyenda (RG 5762/2025, art. 21):
+
+```js
+{ cbteLetra: 'A', leyendaLetra: 'PAGO EN CBU INFORMADA' }
+```
+
+El paquete no puede saber si corresponde y ARCA no lo informa: la dibuja si viene, con cualquier letra. Mandala solo en los A.
+
 ## Moneda
 
 `moneda` es el código de ARCA. Los pesos salen con `$`, el dólar (`DOL` y `002`) con `US$` y las demás con su código ISO: `EUR 15.000,00`.
@@ -38,7 +48,7 @@ El paquete conoce solo las más usadas (euro, real, peso uruguayo, chileno y bol
 
 ## Tema
 
-`options.theme` cambia colores, fuentes, medidas y textos sobre `DEFAULT_THEME`, parte por parte. La letra, el código del comprobante, el CAE, el QR y las leyendas no dependen del tema.
+`options.theme` cambia colores, fuentes, medidas y textos sobre `DEFAULT_THEME`, parte por parte. La letra y su leyenda, el código del comprobante, el CAE, el QR y las leyendas no dependen del tema.
 
 `resolveTheme` y `generateInvoicePdf` rechazan con un error el tema que deja datos ilegibles:
 

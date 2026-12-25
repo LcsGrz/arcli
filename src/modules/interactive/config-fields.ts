@@ -191,6 +191,13 @@ const FIELD_DEFINITIONS: ReadonlyArray<Omit<ConfigField, 'label'>> = [
     key: 'emisor.condicionIva',
     read: (c) => c.emisor.condicionIva,
   },
+  {
+    choiceLabels: YES_NO_LABELS,
+    choices: ['si', 'no'],
+    hint: 'Elegí Sí solo si emitís A con esa opción ante ARCA: la leyenda sale junto a la letra en el PDF de tus A.',
+    key: 'emisor.pagoEnCbuInformada',
+    read: (c) => yesNoValue(c.emisor.pagoEnCbuInformada),
+  },
   { key: 'emisor.logo', path: 'archivo', read: (c) => c.emisor.logo },
   {
     hint: 'código de moneda, por ejemplo PES o USD',

@@ -8,8 +8,7 @@ import { recordFromIssuedVoucher } from '../../vouchers/voucher-record.mapping';
 import { issuerExtras } from '../../vouchers/voucher-record-issuer';
 import type { StoredVoucherRecord } from '../../vouchers/voucher-record-store';
 import { issuedPdf } from '../issued-pdf';
-import { mapBillingResultToPdfData } from '../pdf-data.mapper';
-import { resolvePdfIssuer } from '../pdf-issuer';
+import { billingPdfVoucher, pdfVoucherData } from '../pdf-generation';
 
 /*
  * De lo consultado y lo guardado a lo que recibe el PDF: los bordes que `pdf-generar.test.ts` no recorre emitiendo.
@@ -66,8 +65,8 @@ function issue({
   });
 }
 
-const dataOf = (issued: ReturnType<typeof issue>) =>
-  mapBillingResultToPdfData(issued.result, resolvePdfIssuer(issued.config, 'a'));
+const dataOf = ({ config, input, result }: ReturnType<typeof issue>) =>
+  pdfVoucherData(billingPdfVoucher(result, input, config), config);
 
 describe('issuedPdf: el emisor', () => {
   it('guardado a medias: lo que falta sale de la config, y lo guardado gana', () => {
@@ -87,6 +86,32 @@ describe('issuedPdf: el emisor', () => {
       ...EMISOR,
       logo: '/carpeta/logo.png',
     });
+  });
+});
+
+describe('issuedPdf: la leyenda de pago en CBU informada', () => {
+  const legendOf = (today: boolean | undefined, atEmission?: boolean) =>
+    dataOf(
+      issue({
+        config: configWith({ emisor: { ...EMISOR, pagoEnCbuInformada: today } }),
+        record: recordWith({ extras: issuerExtras({ ...EMISOR, pagoEnCbuInformada: atEmission }) }),
+      }),
+    ).leyendaLetra;
+
+  it('con un sí guardado al emitir, va aunque la config de hoy diga otra cosa', () => {
+    expect(legendOf(undefined, true)).toBe('PAGO EN CBU INFORMADA');
+    expect(legendOf(false, true)).toBe('PAGO EN CBU INFORMADA');
+  });
+
+  // `no` y sin configurar valen lo mismo, y los emitidos antes de que existiera la clave no la tienen: se corrige hoy.
+  it('sin un sí guardado, o sin nada guardado, vale la config de hoy', () => {
+    expect(legendOf(true, false)).toBe('PAGO EN CBU INFORMADA');
+    expect(legendOf(false, false)).toBeUndefined();
+    expect(legendOf(true)).toBe('PAGO EN CBU INFORMADA');
+    expect(legendOf(undefined)).toBeUndefined();
+    expect(
+      dataOf(issue({ config: configWith({ emisor: { ...EMISOR, pagoEnCbuInformada: true } }) })).leyendaLetra,
+    ).toBe('PAGO EN CBU INFORMADA');
   });
 });
 

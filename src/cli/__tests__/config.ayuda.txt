@@ -68,6 +68,7 @@ Claves
     - emisor.inicioActividades: Inicio de actividades (D/MM/YYYY)
     - emisor.iibb: Ingresos Brutos (número, o "Exento" si lo estás)
     - emisor.condicionIva: Condición de IVA (cliente-del-exterior, consumidor-final, iva-liberado, iva-no-alcanzado, monotributista-social, monotributo-trabajador-independiente-promovido, proveedor-del-exterior, responsable-inscripto, responsable-monotributo, sujeto-exento, sujeto-no-categorizado)
+    - emisor.pagoEnCbuInformada: Leyenda de pago en CBU informada (A) (true/false, si/no o 1/0; por defecto no)
     - emisor.logo: Logo (PNG o JPG) (ruta)
   PDF
     - pdf: Cuándo generar el PDF (siempre, preguntar, nunca)
@@ -165,6 +166,7 @@ Claves
     - emisor.inicioActividades: Inicio de actividades (D/MM/YYYY)
     - emisor.iibb: Ingresos Brutos (número, o "Exento" si lo estás)
     - emisor.condicionIva: Condición de IVA (cliente-del-exterior, consumidor-final, iva-liberado, iva-no-alcanzado, monotributista-social, monotributo-trabajador-independiente-promovido, proveedor-del-exterior, responsable-inscripto, responsable-monotributo, sujeto-exento, sujeto-no-categorizado)
+    - emisor.pagoEnCbuInformada: Leyenda de pago en CBU informada (A) (true/false, si/no o 1/0; por defecto no)
     - emisor.logo: Logo (PNG o JPG) (ruta)
   PDF
     - pdf: Cuándo generar el PDF (siempre, preguntar, nunca)

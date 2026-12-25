@@ -303,6 +303,33 @@ emisor.logo
   "  "
     INPUT_VALIDATION_ERROR, sugerencia 1: El valor no puede estar vacío.
     asistente: lo mismo
+emisor.pagoEnCbuInformada
+  "true"
+    guarda lo mismo
+  "FALSE"
+    guarda emisor.pagoEnCbuInformada = false
+  "si"
+    guarda lo mismo
+  " Sí "
+    guarda lo mismo
+  "no"
+    guarda emisor.pagoEnCbuInformada = false
+  "1"
+    guarda lo mismo
+  "0"
+    guarda emisor.pagoEnCbuInformada = false
+  "2"
+    INPUT_VALIDATION_ERROR, sugerencia 1: `emisor.pagoEnCbuInformada` no acepta "2". Usá true/false, si/no o 1/0.
+    asistente: El valor "2" no es un booleano válido. Usá true/false, si/no o 1/0.
+  "x"
+    INPUT_VALIDATION_ERROR, sugerencia 1: `emisor.pagoEnCbuInformada` no acepta "x". Usá true/false, si/no o 1/0.
+    asistente: El valor "x" no es un booleano válido. Usá true/false, si/no o 1/0.
+  ""
+    INPUT_VALIDATION_ERROR, sugerencia 1: `emisor.pagoEnCbuInformada` no acepta "". Usá true/false, si/no o 1/0.
+    asistente: El valor "" no es un booleano válido. Usá true/false, si/no o 1/0.
+  "  "
+    INPUT_VALIDATION_ERROR, sugerencia 1: `emisor.pagoEnCbuInformada` no acepta "  ". Usá true/false, si/no o 1/0.
+    asistente: El valor "  " no es un booleano válido. Usá true/false, si/no o 1/0.
 emisor.razonSocial
   " Un texto "
     guarda emisor.razonSocial = "Un texto"

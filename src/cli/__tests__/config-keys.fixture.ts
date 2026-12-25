@@ -68,6 +68,7 @@ const FULL_VALUES: Readonly<Record<ConfigPublicKey, readonly [value: string, ali
   'emisor.iibb': ['901-123456-7'],
   'emisor.inicioActividades': ['1/03/2020'],
   'emisor.logo': ['@logo.png'],
+  'emisor.pagoEnCbuInformada': ['si'],
   'emisor.razonSocial': ['Ana Ficticia'],
   emitir: ['si'],
   entorno: ['produccion'],
