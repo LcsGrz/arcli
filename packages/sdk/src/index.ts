@@ -26,6 +26,21 @@ export type {
   SolicitudExportacion,
   VentaExportacion,
 } from './helpers/exports/types.js';
+export type { ConsultasFce, Fce } from './helpers/fce/fce.js';
+export type {
+  AceptacionFce,
+  ComprobanteFce,
+  CuentaFce,
+  EstadoCuentaFce,
+  EstadoFce,
+  FiltroFce,
+  IdentidadFce,
+  MotivoRechazo,
+  ObligacionFce,
+  PagoFce,
+  ResultadoFce,
+  RetencionFce,
+} from './helpers/fce/types.js';
 export type { OpcionesAnulacion } from './helpers/invoices/cancel.js';
 export type { Comparacion, ComprobantePropio, OpcionesComparacion } from './helpers/invoices/compare.js';
 export type { Explicacion } from './helpers/invoices/explain.js';

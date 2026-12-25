@@ -8,6 +8,7 @@ import {
 import type { ArcaServices } from '../arca/services/index.js';
 
 import { type ConsultasExportacion, createExports, type Exportacion } from './exports/exports.js';
+import { type ConsultasFce, createFce, type Fce } from './fce/fce.js';
 import { type ConsultasFacturas, createInvoices, type Facturas } from './invoices/invoices.js';
 import { type Cola, createQueue } from './queue/queue.js';
 import type { GuardadoVentas } from './queue/store.js';
@@ -27,6 +28,8 @@ export interface Arca {
   /** Facturas y notas E. */
   readonly exportacion: Exportacion;
   readonly facturas: Facturas;
+  /** Seguir las Facturas de Crédito Electrónicas, y contestar las recibidas. */
+  readonly fce: Fce;
   readonly padron: Padron;
   /** Los servicios de ARCA tal como son, con el mismo acceso. */
   readonly servicios: ArcaServices;
@@ -36,6 +39,7 @@ export interface Arca {
 export interface ArcaSoloLectura {
   readonly exportacion: ConsultasExportacion;
   readonly facturas: ConsultasFacturas;
+  readonly fce: ConsultasFce;
   readonly padron: Padron;
   readonly servicios: ReadOnlyArcaServices;
   readonly tablas: Tablas;
@@ -52,6 +56,7 @@ export function assembleArca(
     cola: (guardado) => createQueue(servicios, { cuit: identity.cuit, key }, guardado),
     exportacion: createExports(servicios, key, identity.cuit),
     facturas: createInvoices(servicios, identity),
+    fce: createFce(servicios),
     padron: createRegistry(servicios),
     servicios,
     tablas: createTables(servicios),
@@ -75,12 +80,13 @@ export function crearArca(opciones: OpcionesArca): Arca | ArcaSoloLectura {
     ...(soloLectura === undefined ? {} : { soloLectura }),
   });
 
-  const { cola, exportacion, facturas, ...rest } = assembleArca(servicios, { cuit, entorno });
+  const { cola, exportacion, facturas, fce, ...rest } = assembleArca(servicios, { cuit, entorno });
 
   if (soloLectura) {
     const { comparar, consultar, prepararAnulacion, prepararPdf, recorrer, ultimoNumero } = facturas;
 
     const { consultar: consultarExportacion, existePermiso } = exportacion;
+    const { corresponde, cuenta, emitidas, recibidas } = fce;
 
     // Sin `emitir`, que antes de fallar pediría el número.
     return {
@@ -92,8 +98,9 @@ export function crearArca(opciones: OpcionesArca): Arca | ArcaSoloLectura {
         ultimoNumero: exportacion.ultimoNumero,
       },
       facturas: { comparar, consultar, prepararAnulacion, prepararPdf, recorrer, ultimoNumero },
+      fce: { corresponde, cuenta, emitidas, recibidas },
     };
   }
 
-  return { ...rest, cola, exportacion, facturas };
+  return { ...rest, cola, exportacion, facturas, fce };
 }

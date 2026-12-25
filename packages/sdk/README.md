@@ -290,6 +290,39 @@ if (resultado.estado === 'dudoso') {
 
 También están `consultar`, `ultimoNumero` y `recorrer`, y `existePermiso(permiso, pais)` para un permiso de embarque.
 
+## Facturas de Crédito Electrónicas (FCE)
+
+```js
+// ¿A este cliente, por este monto en pesos, va FCE?
+const { corresponde, desde } = await arca.fce.corresponde({ cuit: '30500010912', monto: 6000000 });
+
+// En qué anda una, con sus notas y lo que se debe
+const factura = { cuitEmisor: '20333333334', puntoVenta: 3, tipo: 201, numero: 1 };
+const cuenta = await arca.fce.cuenta(factura); // { estado, saldo, saldoAceptado, factura, notas, retenciones, … }
+
+// Las que te hicieron y todavía podés contestar
+for await (const recibida of arca.fce.recibidas({ estado: 'recibido' })) {
+  console.log(recibida.emisor.nombre, recibida.total, recibida.vencimientoAceptacion);
+}
+```
+
+`corresponde` mira al receptor y el monto. La FCE va si además quien factura es MiPyME: eso ARCA no lo contesta. `emitidas` funciona igual que `recibidas`.
+
+Quien compra contesta con `aceptar`, `rechazar`, `rechazarNota` e `informarPagoTotal`. **Nada de eso se deshace**, y si no se contesta antes de `vencimientoAceptacion`, la factura se acepta sola.
+
+```js
+const resultado = await arca.fce.aceptar(factura, {
+  saldoAceptado: 4249885, // el saldo menos pagos, retenciones y embargo
+  retenciones: [{ tipo: 1, porcentaje: 15, importe: 750015 }],
+  pago: { formas: [2], importe: 100 },
+});
+```
+
+- `saldoAceptado` lo ponés vos, y ARCA rechaza si no le da igual.
+- Acepta también las notas que no rechazaste antes con `rechazarNota`.
+- En una factura `SCA`, `cbu` es la de quien compra; si no va, se le avisa a ARCA que no la informás.
+- El `estado` puede ser `aprobado`, `rechazado` o `dudoso`. Si es dudoso, mirá `cuenta` antes de repetir.
+
 ## Recorrer lo emitido
 
 ```js
