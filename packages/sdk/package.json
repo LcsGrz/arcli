@@ -35,6 +35,7 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
+    "docs",
     "LICENSE",
     "README.md"
   ],
@@ -45,6 +46,7 @@
     "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.json",
     "test": "vitest run --root ../.. packages/sdk",
     "generar": "tsc --project tsconfig.json --noCheck && node scripts/generar.mjs",
+    "referencia": "tsc --project tsconfig.json --noCheck && node scripts/referencia.mjs",
     "vigilar": "tsc --project tsconfig.json --noCheck && node scripts/vigilar.mjs"
   },
   "devDependencies": {

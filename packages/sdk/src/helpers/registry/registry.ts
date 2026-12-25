@@ -26,9 +26,9 @@ export interface Persona {
 }
 
 export interface Padron {
-  /** `undefined` si el CUIT no está en el padrón. */
+  /** Los datos de un CUIT, o `undefined` si no está en el padrón. */
   readonly consultar: (cuit: number | string, opciones?: QueryOptions) => Promise<Persona | undefined>;
-  /** En el orden en que se pidieron. `persona` falta si ARCA no la devolvió. */
+  /** Los de varios, en el orden en que se pidieron. `persona` falta si ARCA no la devolvió. */
   readonly consultarVarios: (
     cuits: readonly (number | string)[],
     opciones?: QueryOptions,

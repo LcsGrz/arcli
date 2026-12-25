@@ -30,14 +30,17 @@ export interface Arca {
   readonly cola: (guardado: GuardadoVentas) => Cola;
   /** Facturas y notas E. */
   readonly exportacion: Exportacion;
+  /** Emitir y consultar facturas, recibos y notas A, B, C, M y FCE. */
   readonly facturas: Facturas;
   /** Seguir las Facturas de Crédito Electrónicas, y contestar las recibidas. */
   readonly fce: Fce;
   /** Lo mismo por otro CUIT que haya autorizado a este certificado. Comparte los tickets. */
   readonly paraCuit: (cuit: number | string) => Arca;
+  /** Los datos de un contribuyente, según ARCA. */
   readonly padron: Padron;
   /** Los servicios de ARCA tal como son, con el mismo acceso. */
   readonly servicios: ArcaServices;
+  /** Los códigos que usa ARCA, con su descripción, y la cotización. */
   readonly tablas: Tablas;
 }
 

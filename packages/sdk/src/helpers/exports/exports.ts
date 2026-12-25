@@ -29,7 +29,7 @@ export interface OpcionesEmisionExportacion extends WriteOptions {
 }
 
 export interface ConsultasExportacion {
-  /** `undefined` si ARCA no lo tiene. */
+  /** Uno ya emitido, o `undefined` si ARCA no lo tiene. */
   readonly consultar: (
     comprobante: IdentidadComprobante,
     opciones?: QueryOptions,

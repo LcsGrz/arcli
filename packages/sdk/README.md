@@ -10,6 +10,8 @@ Tiene tres entradas:
 - `@arcli/sdk`: las ayudas de ARCLI, con nombres claros, armadas sobre la otra.
 - `@arcli/sdk/pruebas`: una ARCA simulada, para probar tu programa sin conexión.
 
+Esta página tiene los ejemplos. Cada método, con lo que recibe y devuelve, está en la [referencia de las ayudas](docs/ayudas.md) y en la [de los servicios de ARCA](docs/arca.md).
+
 Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 29 servicios con sus tipos. De las ayudas están emitir A, B, C, M, E y FCE, el cálculo de importes, el QR, la constatación, el padrón, las tablas y el certificado. El login, todas las consultas de facturación y las emisiones andan contra ARCA testing; el padrón todavía no se pudo probar ahí.
 
 ## Emitir una factura

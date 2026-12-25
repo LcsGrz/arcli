@@ -22,6 +22,7 @@ export interface TicketStore {
   leer(clave: string): Promise<Ticket | undefined>;
 }
 
+/** Guarda los tickets mientras corre el programa. Al reiniciarlo hay que entrar de nuevo. */
 export function memoryTickets(): TicketStore {
   const tickets = new Map<string, Ticket>();
 

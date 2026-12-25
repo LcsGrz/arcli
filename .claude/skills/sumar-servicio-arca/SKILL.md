@@ -73,6 +73,7 @@ Las operaciones que escriben se prueban solo en testing. Nunca en producción.
 
 - En `packages/sdk/README.md`, la tabla de "Usar un servicio" (qué es y qué se probó) y la cantidad de servicios de la introducción.
 - Buscá el nombre del servicio en el README y en los tests (`grep -rn <servicio> packages/sdk`): si era el ejemplo de "un servicio que no está", cambialo por otro que siga afuera.
+- `bun run --filter @arcli/sdk referencia`, que rearma `packages/sdk/docs` y toma de esa tabla qué se probó.
 - `bun run lint`, `bun run typecheck`, `bun run --filter @arcli/sdk build` y `bunx vitest run packages/sdk`.
 
 **Listo cuando:** pasa todo eso, y el informe dice qué operaciones escriben y por qué, qué se probó contra testing y qué no.

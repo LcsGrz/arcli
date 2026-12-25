@@ -36,7 +36,7 @@ export interface ConsultasFacturas {
     propios: readonly ComprobantePropio[],
     opciones?: OpcionesComparacion,
   ) => Promise<Comparacion>;
-  /** `undefined` si ARCA no lo tiene. Solo conoce lo emitido por web service. */
+  /** Uno ya emitido, o `undefined` si ARCA no lo tiene. Solo conoce lo emitido por web service. */
   readonly consultar: (
     comprobante: IdentidadComprobante,
     opciones?: QueryOptions,
