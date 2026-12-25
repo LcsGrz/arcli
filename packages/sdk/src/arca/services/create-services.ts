@@ -51,7 +51,7 @@ function invalid(mensaje: string): ArcaError {
   return new ArcaError('ENTRADA_INVALIDA', mensaje, { enviado: false });
 }
 
-function readCuit(cuit: number | string): string {
+export function readCuit(cuit: number | string): string {
   const digits = String(cuit).replace(/[-\s]/g, '');
 
   if (!/^\d{11}$/.test(digits)) {

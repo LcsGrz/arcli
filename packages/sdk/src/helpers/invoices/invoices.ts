@@ -1,0 +1,119 @@
+import type { ArcaEnvironment } from '../../arca/access/access.js';
+import type { ArcaServices } from '../../arca/services/index.js';
+import type { QueryOptions, WriteOptions } from '../../arca/services/operation.js';
+import { ArcaError } from '../../arca/transport/errors.js';
+
+import { assertNoErrors, issue, issueBatch, lastNumber, toMotivos } from './issue.js';
+import { fromArcaDate, prepare } from './mapping.js';
+import type { Resultado, ResultadoLote, Venta } from './types.js';
+
+/** Cómo se nombra un comprobante. `tipo` es el código de ARCA: 1 factura A, 6 B, 11 C. */
+export interface IdentidadComprobante {
+  readonly numero: number;
+  readonly puntoVenta: number;
+  readonly tipo: number;
+}
+
+/** Lo que tiene ARCA de un comprobante. Un dato que no mandó, falta. */
+export interface ComprobanteEmitido extends IdentidadComprobante {
+  /** El CAE o el CAEA. */
+  readonly autorizacion?: string;
+  readonly documentoReceptor?: { readonly numero: string; readonly tipo: number };
+  /** `AAAA-MM-DD`. */
+  readonly fecha?: string;
+  readonly moneda?: string;
+  readonly total?: number;
+  /** El del CAE o el CAEA, `AAAA-MM-DD`. */
+  readonly vencimiento?: string;
+}
+
+export interface ConsultasFacturas {
+  /** `undefined` si ARCA no lo tiene. Solo conoce lo emitido por web service. */
+  readonly consultar: (
+    comprobante: IdentidadComprobante,
+    opciones?: QueryOptions,
+  ) => Promise<ComprobanteEmitido | undefined>;
+  /** El último autorizado; 0 si no hay ninguno. */
+  readonly ultimoNumero: (serie: Omit<IdentidadComprobante, 'numero'>) => Promise<number>;
+}
+
+export interface Facturas extends ConsultasFacturas {
+  /**
+   * Pide el número que sigue y emite. Dos a la vez del mismo punto de venta y tipo esperan su turno, dentro de este
+   * programa. Un rechazo o una duda no son una excepción: se mira `estado`. Si lanza un error, no se emitió nada.
+   */
+  readonly emitir: (venta: Venta, opciones?: WriteOptions) => Promise<Resultado>;
+  /**
+   * Emite varias, con un resultado por cada una y en el mismo orden. Las revisa todas antes de mandar la primera y las
+   * parte según el máximo de ARCA.
+   */
+  readonly emitirLote: (ventas: readonly Venta[], opciones?: WriteOptions) => Promise<readonly ResultadoLote[]>;
+}
+
+const NOT_FOUND = 602;
+
+export function createInvoices(
+  { wsfe }: Pick<ArcaServices, 'wsfe'>,
+  { cuit, entorno }: { readonly cuit: string; readonly entorno: ArcaEnvironment },
+): Facturas {
+  const owner = `${entorno}|${cuit}`;
+
+  return {
+    consultar: async ({ numero, puntoVenta, tipo }, opciones = {}) => {
+      const { FECompConsultarResult: answer } = await wsfe.FECompConsultar(
+        { FeCompConsReq: { CbteNro: numero, CbteTipo: tipo, PtoVta: puntoVenta } },
+        opciones,
+      );
+      const errors = toMotivos(answer?.Errors?.Err);
+
+      if (errors.some(({ codigo }) => codigo === NOT_FOUND)) {
+        return undefined;
+      }
+
+      assertNoErrors(errors);
+
+      const found = answer?.ResultGet;
+
+      // Sin el 602, que falte no quiere decir que no exista.
+      if (!found) {
+        throw new ArcaError('RESPUESTA_ILEGIBLE', 'ARCA contestó sin el comprobante ni un error.', { enviado: true });
+      }
+
+      const fecha = fromArcaDate(found.CbteFch);
+      const vencimiento = fromArcaDate(found.FchVto);
+
+      return {
+        ...(found.CodAutorizacion ? { autorizacion: found.CodAutorizacion } : {}),
+        ...(found.DocNro === undefined || found.DocTipo === undefined
+          ? {}
+          : { documentoReceptor: { numero: String(found.DocNro), tipo: found.DocTipo } }),
+        ...(fecha === undefined ? {} : { fecha }),
+        ...(found.MonId === undefined ? {} : { moneda: found.MonId }),
+        numero,
+        puntoVenta,
+        tipo,
+        ...(found.ImpTotal === undefined ? {} : { total: found.ImpTotal }),
+        ...(vencimiento === undefined ? {} : { vencimiento }),
+      };
+    },
+    emitir: async (venta, opciones = {}) => issue(wsfe, owner, prepare(venta, cuit, Date.now()), opciones),
+    emitirLote: async (ventas, opciones = {}) => {
+      const now = Date.now();
+      const prepared = ventas.map((venta, index) => {
+        try {
+          return prepare(venta, cuit, now);
+        } catch (error) {
+          if (!(error instanceof ArcaError)) throw error;
+
+          throw new ArcaError(error.codigo, `Comprobante ${index + 1}: ${error.message}`, {
+            causa: error,
+            enviado: false,
+          });
+        }
+      });
+
+      return issueBatch(wsfe, owner, prepared, opciones);
+    },
+    ultimoNumero: async ({ puntoVenta, tipo }) => lastNumber(wsfe, puntoVenta, tipo),
+  };
+}

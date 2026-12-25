@@ -9,7 +9,44 @@ Tiene dos partes:
 - `@arcli/sdk/arca`: los servicios de ARCA tal como son, con sus nombres.
 - `@arcli/sdk`: las ayudas de ARCLI, con nombres claros, armadas sobre la otra.
 
-Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 15 servicios con sus tipos. De las ayudas están el cálculo de importes, el QR y la constatación.
+Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 15 servicios con sus tipos. De las ayudas están emitir A, B, C y M, el cálculo de importes, el QR y la constatación. Falta probarlo con un certificado contra ARCA testing.
+
+## Emitir una factura
+
+```js
+import { crearArca } from '@arcli/sdk';
+import { fileTickets } from '@arcli/sdk/arca';
+
+const arca = crearArca({
+  certificado, // el .crt que dio ARCA, en PEM
+  clave, // la clave privada, en PEM
+  cuit: '20333333334',
+  entorno: 'testing',
+  tickets: fileTickets({ carpeta: './tickets' }),
+});
+
+const resultado = await arca.facturas.emitir({
+  letra: 'B',
+  puntoVenta: 4,
+  preciosConIva: true,
+  items: [{ precio: 12100, cantidad: 2, iva: 21 }],
+});
+```
+
+El número lo pide el SDK, y la fecha es la de hoy en Argentina si no la pasás. `resultado.estado` dice qué pasó:
+
+| `estado`    | Qué quiere decir                                                               | Qué trae                                 |
+| ----------- | ------------------------------------------------------------------------------ | ---------------------------------------- |
+| `aprobado`  | ARCA lo autorizó                                                               | `cae`, `vencimientoCae`, `observaciones` |
+| `rechazado` | No se emitió                                                                   | `motivos`, con el código y texto de ARCA |
+| `dudoso`    | No se sabe si salió: se cortó después de mandarlo, o la respuesta no lo aclara | `error`                                  |
+
+Los tres traen `numero`, `importes` y `comprobante`. **Uno dudoso no se vuelve a emitir sin mirar antes** `arca.facturas.consultar({ puntoVenta, tipo, numero })`: si ARCA lo tiene, compará el total y el receptor, porque otro programa pudo usar ese número. El SDK no reintenta nunca una emisión. Si `emitir` lanza un error, no se emitió nada.
+
+- Una nota lleva `clase: 'nota de credito'` y el comprobante o el período que corrige en `asociado`. Un servicio lleva `concepto: 'servicios'` y sus fechas en `servicio`. Si falta algo, no compila.
+- Dos emisiones a la vez del mismo punto de venta y tipo esperan su turno dentro del programa. Entre dos programas no: usá un punto de venta para cada uno.
+- `emitirLote(ventas)` revisa todas antes de mandar la primera, las parte según el máximo de ARCA y devuelve un resultado por cada una. Si algo corta en el medio, las que no salieron quedan `sin enviar`.
+- Todavía no emite FCE ni exportación. Para eso está `arca.servicios`, con las operaciones de ARCA.
 
 ## Entrar a ARCA
 
@@ -162,6 +199,7 @@ Ninguno muestra la clave, el ticket ni el pedido. Todos son `ArcaError`, con un 
 | `PLAZO_VENCIDO`          | ARCA no terminó de contestar a tiempo                                   |
 | `CONSULTA_CANCELADA`     | La cancelaste con tu `AbortSignal`                                      |
 | `SOLO_LECTURA`           | La operación cambia algo en ARCA y pediste `soloLectura`. No salió nada |
+| `ERROR_ARCA`             | Una consulta que ARCA contestó con un error: el mensaje lo dice         |
 | `ERROR_SOAP`             | ARCA contestó con un error SOAP: está en `falla`                        |
 | `RESPUESTA_ILEGIBLE`     | Lo que llegó no es una respuesta de ARCA; `estadoHttp` dice cuál fue    |
 

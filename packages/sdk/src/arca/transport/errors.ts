@@ -5,6 +5,7 @@ export type ArcaErrorCode =
   | 'CLAVE_NO_COINCIDE'
   | 'CONSULTA_CANCELADA'
   | 'ENTRADA_INVALIDA'
+  | 'ERROR_ARCA'
   | 'ERROR_SOAP'
   | 'PLAZO_VENCIDO'
   | 'RESPUESTA_ILEGIBLE'
