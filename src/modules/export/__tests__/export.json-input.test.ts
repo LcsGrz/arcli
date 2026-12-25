@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { InputValidationError } from '../../../lib/errors/app-error';
-import { mapExportJsonItems, readExportJsonInput } from '../export.json-input';
+import { itemsFromJson } from '../../vouchers/voucher-item.json-input';
+import { readExportJsonInput } from '../export.json-input';
 
 const ITEM = { cantidad: 2, descripcion: 'Consultoría', precioUnitario: 500 };
 
@@ -167,10 +168,9 @@ describe('readExportJsonInput', () => {
   });
 });
 
-describe('mapExportJsonItems', () => {
+describe('itemsFromJson', () => {
   it('pasa las claves del JSON a las del servicio', () => {
-    expect(mapExportJsonItems(undefined)).toBeUndefined();
-    expect(mapExportJsonItems([{ ...ITEM, codigo: 'A1', unidad: 7 }])).toEqual([
+    expect(itemsFromJson([{ ...ITEM, codigo: 'A1', unidad: 7 }])).toEqual([
       { code: 'A1', description: 'Consultoría', quantity: 2, unit: 7, unitPrice: 500 },
     ]);
   });

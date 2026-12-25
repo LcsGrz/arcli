@@ -392,6 +392,17 @@ describe('datos que no pueden faltar ni pisarse', () => {
   );
 
   it(
+    'una cantidad con decimales va con coma, como los importes',
+    async () => {
+      const items = [{ ...ITEM, cantidad: 2.5, codigo: undefined, precioUnitario: 6000, unidadMedida: 'horas' }];
+      const { texts } = await generate({ ...FACTURA_C, items });
+
+      expect(squash(allText(texts))).toContain(squash('2,5 horas'));
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
     'unos Ingresos Brutos largos ocupan dos renglones sin pisar el inicio de actividades',
     async () => {
       const data = FAMILIES['factura-c'];

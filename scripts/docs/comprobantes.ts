@@ -45,13 +45,28 @@ const irRows = (letter: VoucherLetter): readonly OptionRow[] => {
     .map((condition) => [IR[condition][0], `--iva-receptor ${condition}`, IR[condition][1]] as const);
 };
 
+const amountOption = (text: string) => ({
+  ej: '-m 15000',
+  name: 'Importe',
+  rows: [
+    ['-m', '--monto <número>', '15000, 15.000 o "1.500,50"'],
+    [
+      '',
+      '--item <partes>',
+      'En lugar de `--monto`, un renglón del PDF: "código|descripción|cantidad|precio|unidad"; el código y la unidad son opcionales',
+    ],
+  ] as readonly OptionRow[],
+  text,
+});
+
 export const OPTIONS = {
-  monto: {
-    ej: '-m 15000',
-    name: 'Importe',
-    rows: [['-m', '--monto <número>', '15000, 15.000 o "1.500,50"']],
-    text: 'El total del comprobante, en formato argentino: punto para miles y coma para decimales.',
-  },
+  monto: amountOption(
+    'El total del comprobante, con IVA incluido y en formato argentino: punto para miles y coma para decimales. Con `--item`, repetible, el total es la suma.',
+  ),
+  // La C no discrimina IVA.
+  montoC: amountOption(
+    'El total del comprobante, en formato argentino: punto para miles y coma para decimales. Con `--item`, repetible, el total es la suma.',
+  ),
   montoE: {
     ej: '--item "Servicios de consultoría|1|1500"',
     name: 'Ítems',
@@ -243,7 +258,7 @@ export const OPTIONS = {
     ej: '--cv transferencia',
     name: 'Datos del PDF',
     rows: [
-      ['', '--descripcion <texto>', 'Detalle; por defecto, "Según detalle"'],
+      ['', '--descripcion <texto>', 'Detalle, si no usás `--item`; por defecto, "Según detalle"'],
       [
         '--cv',
         '--condicion-venta <tipo>',
@@ -503,7 +518,7 @@ const SPECS: readonly VoucherSpec[] = [
     letter: 'c',
     na: ['--ac', '--alicuota', '--exento'],
     opt: ['receptor', 'clienteGuardado', ...BASE_OPT],
-    req: ['monto', 'concepto', 'ir'],
+    req: ['montoC', 'concepto', 'ir'],
     tips: [
       'Si el receptor es una empresa obligada a recibir FCE por el monto, ARCLI te avisa (con `verificarFce` en la config).',
     ],
@@ -516,7 +531,7 @@ const SPECS: readonly VoucherSpec[] = [
     letter: 'c',
     na: ['--cbu', '--alicuota'],
     opt: ['periodo', 'receptor', 'clienteGuardadoNota', ...BASE_OPT],
-    req: ['monto', 'concepto', 'ir', 'asociado'],
+    req: ['montoC', 'concepto', 'ir', 'asociado'],
     target: 'una Factura C, un Recibo C u otra nota C',
     tips: ['El comprobante que ajusta también puede ser un Recibo C: `--ac rc`.', PERIOD_TIP],
   }),
@@ -530,7 +545,7 @@ const SPECS: readonly VoucherSpec[] = [
     letter: 'c',
     na: ['--ac', '--cbu', '--alicuota'],
     opt: ['receptor', 'clienteGuardado', ...BASE_OPT],
-    req: ['monto', 'concepto', 'ir'],
+    req: ['montoC', 'concepto', 'ir'],
     tips: ['El PDF sale con el título RECIBO C.'],
     title: 'Recibo C',
   },
@@ -544,7 +559,7 @@ const SPECS: readonly VoucherSpec[] = [
     letter: 'c',
     na: ['--pd', '--ph', '--ac'],
     opt: ['cobro', 'clienteGuardado', ...BASE_OPT],
-    req: ['monto', 'concepto', 'receptorCuit', 'cbu'],
+    req: ['montoC', 'concepto', 'receptorCuit', 'cbu'],
     tips: ['Para saber si el receptor está obligado: `arcli fce-obligado <CUIT>`.'],
     title: 'FCE C',
   },
@@ -556,7 +571,7 @@ const SPECS: readonly VoucherSpec[] = [
     letter: 'c',
     na: ['--acuit', '--pd', '--ph', '--cbu'],
     opt: ['fceNota', ...BASE_OPT],
-    req: ['monto', 'concepto', 'receptorCuit', 'asociadoFce'],
+    req: ['montoC', 'concepto', 'receptorCuit', 'asociadoFce'],
     target: 'una FCE C',
     tips: ['No aceptan un período: siempre ajustan una factura.'],
   }),

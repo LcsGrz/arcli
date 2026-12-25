@@ -7,10 +7,12 @@ import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import { type ArcliConfig, MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
 import type { NewPending } from '../pending/pending-store';
 import { pendingErrorOf } from '../pending/unsent';
+import { itemsToJson } from '../vouchers/voucher-item.json-input';
 import { isoDate, toCents } from '../vouchers/voucher-record.values';
 
 import { resolveBillingDateRange } from './billing.date-range';
 import { parseBillingDateInput } from './billing.dates';
+import { usedDescription } from './billing.items';
 import type { BillingJsonInput } from './billing.json-input';
 import type { BillingCommandInput } from './billing.schemas';
 import type { VoucherRequest } from './voucher-request';
@@ -59,7 +61,7 @@ function billingJsonInputFrom(
     condicionVenta: resolveSaleCondition(input, config) ?? null,
     cotizacionMoneda: input.sameCurrency || input.exchangeRateSource === 'arca' ? undefined : input.exchangeRate,
     cuenta: undefined,
-    descripcion: input.pdfDescription,
+    descripcion: usedDescription(input),
     dia: input.dueDay,
     email: undefined,
     emitir: undefined,
@@ -68,9 +70,11 @@ function billingJsonInputFrom(
     guardarCliente: saveClient && (saveClient.alias ?? true),
     importeExento: input.exemptAmount,
     importeNoGravado: input.untaxedAmount,
+    items: input.items && itemsToJson(input.items),
     ivaReceptor: input.ivaConditionSource === 'missing' ? undefined : input.ivaCondition,
     mismaMoneda: input.sameCurrency || undefined,
-    montoTotal: input.totalAmount,
+    // Con ítems es su suma: no van los dos.
+    montoTotal: input.items ? undefined : input.totalAmount,
     numeroDocumento: input.documentNumber,
     pdf: input.pdf,
     periodoAsociado: associatedPeriod && defined({ desde: associatedPeriod.desde, hasta: associatedPeriod.hasta }),
@@ -96,7 +100,7 @@ function pendingData(input: BillingCommandInput, config: PendingConfig, puntoVen
     contexto: defined({
       clienteId: input.savedClient?.id,
       condicionVenta: resolveSaleCondition(input, config),
-      descripcion: input.pdfDescription,
+      descripcion: usedDescription(input),
       receptorDomicilio: input.receiverAddress,
       receptorNombre: input.receiverName,
     }),

@@ -26,11 +26,12 @@ Sin esto no se puede emitir. Lo que guardaste en la config no hace falta repetir
 
 ### Importe
 
-El total del comprobante, en formato argentino: punto para miles y coma para decimales.
+El total del comprobante, con IVA incluido y en formato argentino: punto para miles y coma para decimales. Con `--item`, repetible, el total es la suma.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
 | `--monto <número>` | `-m` | 15000, 15.000 o "1.500,50" |
+| `--item <partes>` |  | En lugar de `--monto`, un renglón del PDF: "código\|descripción\|cantidad\|precio\|unidad"; el código y la unidad son opcionales |
 
 Ej.: `-m 15000`
 
@@ -154,7 +155,7 @@ Solo cambian el PDF, no lo que se informa a ARCA.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
-| `--descripcion <texto>` |  | Detalle; por defecto, "Según detalle" |
+| `--descripcion <texto>` |  | Detalle, si no usás `--item`; por defecto, "Según detalle" |
 | `--condicion-venta <tipo>` | `--cv` | contado, transferencia, tarjeta-debito, tarjeta-credito, cuenta-corriente, cheque, otros-medios-electronicos, otra o un texto |
 | `--sin-condicion-venta` |  | Sin condición de venta, aunque esté en la config |
 | `--receptor-nombre <texto>` |  | Nombre o razón social del receptor |

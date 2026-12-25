@@ -128,6 +128,12 @@ export function describeReceived(input: unknown): string {
   }
 }
 
+/** El problema de una clave que admite mas de un tipo o valor; `parseJsonInput` pone la clave y el punto. */
+export function expecting(expected: string, hint: (input: unknown) => string = () => '') {
+  return ({ input }: { readonly input?: unknown }): string =>
+    `tiene que ser ${expected} y llegó ${describeReceived(input)}${hint(input)}`;
+}
+
 interface JsonFieldIssue {
   readonly mensaje: string;
   readonly ruta: string[];

@@ -50,11 +50,15 @@ const CORE_RULES = [
 
 /** Las reglas que dependen del comprobante; la lista de opciones ya muestra solo las que aplican. */
 function createRules(scope: VoucherScope): string {
-  const rules = [...CORE_RULES];
+  const withIva = scope.letters.some(discriminatesIva);
+  const rules = [
+    ...CORE_RULES,
+    `Con --item (repetible) en lugar de --monto, el PDF detalla cada renglón y el total es la suma.${withIva ? ' En A y B, el precio va con IVA incluido.' : ''}`,
+  ];
 
-  if (scope.letters.some(discriminatesIva)) {
+  if (withIva) {
     rules.push(
-      'IVA (A y B): --alicuota usa 21 por defecto, o la clave alícuota de la config. Para varias, repetí --alicuota TASA:MONTO con el IVA incluido; --monto pasa a ser opcional.',
+      'IVA (A y B): --alicuota usa 21 por defecto, o la clave alícuota de la config. Para varias, repetí --alicuota TASA:MONTO con el IVA incluido; --monto pasa a ser opcional. Con --item va una sola alícuota, sin --exento ni --nogravado.',
     );
   }
 

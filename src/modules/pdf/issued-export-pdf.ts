@@ -10,7 +10,7 @@ import type { VoucherDetail } from '../vouchers/voucher-query';
 import { exportIssuedVoucherFromRecord } from '../vouchers/voucher-record.mapping';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
 
-import { issuerAtEmission } from './issued-pdf';
+import { issuerAtEmission, singleItemToDescribe } from './issued-pdf';
 import type { BillingPdfInput } from './pdf-generation';
 
 /*
@@ -75,19 +75,12 @@ export function parseExportPdfInput(options: {
 /** Con lo pasado a mano, que gana. */
 function withTyped(voucher: ExportIssuedVoucher, typed: ExportPdfInput): ExportIssuedVoucher {
   const { items = [] } = voucher;
-  const [item] = items;
-
-  if (typed.pdfDescription && (items.length !== 1 || !item)) {
-    throw new InputValidationError(
-      `Este comprobante tiene ${items.length} ítems: \`--descripcion\` cambia la descripción solo cuando hay uno.`,
-    );
-  }
 
   return {
     ...voucher,
     clientAddress: typed.receiverAddress || voucher.clientAddress,
     clientName: typed.receiverName || voucher.clientName,
-    items: typed.pdfDescription && item ? [{ ...item, description: typed.pdfDescription }] : items,
+    items: typed.pdfDescription ? [{ ...singleItemToDescribe(items), description: typed.pdfDescription }] : items,
   };
 }
 

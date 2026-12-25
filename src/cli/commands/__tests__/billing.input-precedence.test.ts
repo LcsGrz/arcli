@@ -276,6 +276,8 @@ const OUT_OF_PROPERTY = new Set([
   'cuenta guardada',
   // Con un email va el PDF, y pedirlo con `--sin-pdf` es un error: está en la tabla y en voucher-email.test.ts.
   'email',
+  // Con ítems no van el exento, el no gravado ni varias alícuotas: está en la tabla y en billing.items.test.ts.
+  'ítems',
 ]);
 
 /** Qué forma de cada nivel se escribe de cada dato (o ninguna). */

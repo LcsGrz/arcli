@@ -1,3 +1,4 @@
+import { usedDescription } from '../billing/billing.items';
 import type { BillingCommandInput } from '../billing/billing.schemas';
 import { resolveSaleCondition } from '../catalog/sale-condition';
 import type { ArcliConfig } from '../config/config.schemas';
@@ -22,14 +23,14 @@ const orNull = (value: string | undefined): string | null => value?.trim() || nu
  * guardado puede ser el del padrón, que sirve para encontrar al receptor aunque el PDF diga "-".
  */
 export function billingPdfCorrection(
-  input: Pick<BillingCommandInput, 'pdfDescription' | 'receiverAddress' | 'receiverName' | 'saleCondition'>,
+  input: Pick<BillingCommandInput, 'items' | 'pdfDescription' | 'receiverAddress' | 'receiverName' | 'saleCondition'>,
   config: PdfConfig,
 ): ArcliDataCorrection {
   const receptorNombre = input.receiverName?.trim();
 
   return {
     condicionVenta: orNull(resolveSaleCondition(input, config)),
-    descripcion: orNull(input.pdfDescription),
+    descripcion: orNull(usedDescription(input)),
     ...(issuerExtras(config.emisor) ? { extras: issuerExtras(config.emisor) } : {}),
     receptorDomicilio: orNull(input.receiverAddress),
     ...(receptorNombre ? { receptorNombre } : {}),

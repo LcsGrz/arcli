@@ -23,6 +23,7 @@ import type { VoucherHistoryGateway } from '../vouchers/voucher-history';
 import { recordFromBillingEmission } from '../vouchers/voucher-record.mapping';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
+import { usedDescription } from './billing.items';
 import { pendingFromBilling } from './billing.pending';
 import type { BillingPreviewItem } from './billing.preview';
 import { clientDataFromBillingInput } from './billing.save-client';
@@ -209,7 +210,7 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
           buildRecord: () =>
             recordFromBillingEmission(result, {
               condicionVenta: resolveSaleCondition(input, runtime.config),
-              descripcion: input.pdfDescription,
+              descripcion: usedDescription(input),
               clienteId: input.savedClient?.id,
               emisor: runtime.config.emisor,
               loteId,

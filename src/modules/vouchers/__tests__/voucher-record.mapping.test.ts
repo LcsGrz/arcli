@@ -469,19 +469,27 @@ describe('bordes de los mapeos (LIBRO-1, revisión)', () => {
 
   // Lo que solo tiene ARCLI en la entrada lo pasa quien emite (LIBRO-1 PR 2): con el detalle completo no se suma después.
   it('la emisión de A/B/C guarda los ítems, la descripción, el nombre y el domicilio que recibe', () => {
-    const items = [{ cantidad: '1.000000', descripcion: 'Hora', enviadoAArca: false, total: '10000.000000' }];
+    const items = [{ description: 'Hora', quantity: 1.5, unit: 'horas', unitPrice: 6666.67 }];
 
     expect(
-      recordFromBillingEmission(billingResult(), {
+      recordFromBillingEmission(billingResult({}, { items }), {
         descripcion: 'Servicios de noviembre',
-        items,
         receptorDomicilio: 'Calle Falsa 123',
         receptorNombre: 'Otro nombre',
       }),
     ).toMatchObject({
       descripcion: 'Servicios de noviembre',
       detalleCompleto: true,
-      items,
+      extras: { 'arcli.items': { unidades: { 0: 'horas' } } },
+      items: [
+        {
+          cantidad: '1.500000',
+          descripcion: 'Hora',
+          enviadoAArca: false,
+          precioUnitario: '6666.670000',
+          total: '10000.010000',
+        },
+      ],
       receptorDomicilio: 'Calle Falsa 123',
       receptorNombre: 'Otro nombre',
     });

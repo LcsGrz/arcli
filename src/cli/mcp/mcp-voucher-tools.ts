@@ -73,6 +73,7 @@ const voucherInput = billingJsonInputSchema
     email: true,
     emitir: true,
     guardarCliente: true,
+    items: true,
     pdf: true,
     previsualizar: true,
     transferencia: true,

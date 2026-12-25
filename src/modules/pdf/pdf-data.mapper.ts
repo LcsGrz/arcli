@@ -1,16 +1,26 @@
+import Big from 'big.js';
+
 import { roundToCents } from '../../lib/numbers/argentine-amount';
 import { resolveIvaRateLabel } from '../billing/billing.amounts';
 import { FCE_OPTIONAL_IDS, FCE_TRANSFER_MODE_NAMES } from '../billing/billing.fce';
+import { type BillingItem, billingItemText } from '../billing/billing.items';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
 import type { VoucherRequestIva, VoucherRequestOptional } from '../billing/voucher-request';
-import { conceptCode, CONSUMER_DOCUMENT_TYPE_CODE, documentTypeLabel } from '../catalog/arca-codes';
+import {
+  conceptCode,
+  CONSUMER_DOCUMENT_TYPE_CODE,
+  documentTypeLabel,
+  ivaRateFactor,
+  ivaRateFromId,
+} from '../catalog/arca-codes';
 import { findArcaCurrency, toIsoCurrencyCode } from '../catalog/currency-codes';
 import { DEFAULT_EXPORT_UNIT_CODE, SERVICES_EXPORT_TYPE } from '../catalog/export-values';
 import { formatIvaConditionLabel } from '../catalog/labels';
 import { formatSaleCondition } from '../catalog/sale-condition';
 import { discriminatesIva, isReceipt } from '../catalog/voucher-kind-map';
 import type { ExportExecutionResult } from '../export/export.types';
+import { itemAmount } from '../vouchers/voucher-item';
 
 import { PdfError } from './pdf.errors';
 import type {
@@ -55,11 +65,48 @@ function buildIvaEntries(iva: readonly VoucherRequestIva[] | undefined): Invoice
 }
 
 /**
+ * Los items escritos, con el precio con IVA incluido. La A discrimina el IVA (`iva`): cada renglon va con su neto,
+ * redondeado al centavo, y lo que falta o sobra para el neto que recibio ARCA va en el ultimo que no es sin cargo. Asi
+ * suman exacto lo que dice el comprobante. En las demas letras van como se escribieron.
+ */
+function buildWrittenItems(items: readonly BillingItem[], iva: VoucherRequestIva | undefined): InvoicePdfItem[] {
+  const rate = iva && ivaRateFromId(iva.Id);
+  const factor = new Big(rate ? ivaRateFactor(rate) : 0).plus(1);
+  const net = (amount: Big | number) => new Big(amount).div(factor).round(2, Big.roundHalfUp);
+  const subtotals = items.map((item) => net(itemAmount(item)));
+
+  if (iva) {
+    const last = items.findLastIndex((item) => itemAmount(item).gt(0));
+    const difference = subtotals.reduce((left, subtotal) => left.minus(subtotal), new Big(iva.BaseImp));
+
+    subtotals[last] = difference.plus(subtotals[last] ?? 0);
+  }
+
+  return items.map((item, index) => {
+    const subtotal = (subtotals[index] ?? new Big(0)).toNumber();
+
+    return {
+      alicuotaIva: iva && resolveIvaRateNumber(iva.Id),
+      cantidad: item.quantity,
+      descripcion: billingItemText(item),
+      precioUnitario: item.quantity === 1 ? subtotal : net(item.unitPrice).toNumber(),
+      subtotal,
+      unidadMedida: item.unit ?? (item.quantity === 1 ? 'unidad' : 'unidades'),
+    };
+  });
+}
+
+/**
  * wsfe no guarda items: se arma un renglon por alicuota con la descripcion del usuario, o uno solo con
  * el total cuando no se discrimina IVA (letra C). Exento y no gravado van en renglones aparte.
  */
 function buildItems(result: BillingExecutionResult, description: string): InvoicePdfItem[] {
-  const { payload, voucherKind } = result;
+  const { items: written, payload, voucherKind } = result;
+
+  if (written) {
+    return buildWrittenItems(written, voucherKind.letter === 'a' ? payload.Iva?.[0] : undefined);
+  }
+
   const line = (subtotal: number, alicuotaIva?: number, suffix = ''): InvoicePdfItem => ({
     alicuotaIva,
     cantidad: 1,

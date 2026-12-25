@@ -1,13 +1,7 @@
 import Big from 'big.js';
 
 import { InputValidationError } from '../../lib/errors/app-error';
-import { describeInvalidInput } from '../../lib/errors/input-issue';
-import {
-  amountReason,
-  EXCHANGE_RATE_DECIMALS,
-  formatArgentineAmount,
-  tooManyDecimalsReason,
-} from '../../lib/numbers/argentine-amount';
+import { EXCHANGE_RATE_DECIMALS, formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
 import { roundAmount } from '../billing/billing.amounts';
 import { exportTextLengthError, MAX_EXPORT_ITEM_DESCRIPTION_LENGTH } from '../catalog/export-texts';
@@ -20,6 +14,7 @@ import {
   EXPORT_UNSUPPORTED_UNIT_CODE,
 } from '../catalog/export-values';
 import { formatMoneyLabel } from '../catalog/labels';
+import { assertItemValues, itemAmount, sumItems } from '../vouchers/voucher-item';
 
 import type { ExportRule } from './export.rule-types';
 import type { ExportItemInput, ExportItemPayload, ExportUnit, ExportVoucherInput } from './export.types';
@@ -183,15 +178,6 @@ export function resolveUnitCode(unit: string | number | undefined, units: readon
   return DEFAULT_EXPORT_UNIT_CODE;
 }
 
-/** El importe de un renglon: cantidad x precio, redondeado a dos decimales. */
-function itemAmount(item: Pick<ExportItemInput, 'quantity' | 'unitPrice'>): Big {
-  return new Big(item.quantity).times(item.unitPrice).round(2, Big.roundHalfUp);
-}
-
-function sumItems(inputs: readonly ExportItemInput[]): Big {
-  return inputs.reduce((sum, item) => sum.plus(itemAmount(item)), new Big(0));
-}
-
 /** Suma de los items como la valida el CLI: cada renglon redondeado a dos decimales. */
 export function sumExportItems(inputs: readonly ExportItemInput[]): number {
   return roundAmount(sumItems(inputs));
@@ -255,26 +241,7 @@ function knownUnitCode(item: ExportItemInput): number | undefined {
  * en `buildExportItems`, con la tabla.
  */
 function assertExportItemValues(item: ExportItemInput, unit = knownUnitCode(item)): void {
-  if (!item.description.trim()) {
-    throw new InputValidationError('Cada ítem necesita una descripción.');
-  }
-
-  // Los decimales, como en `--item`: con mas, ARCA recibiria otro numero que el escrito.
-  const quantityReason = amountReason(item.quantity, EXCHANGE_RATE_DECIMALS);
-
-  if (quantityReason) {
-    throw new InputValidationError(describeInvalidInput(`La cantidad del ítem "${item.description}"`, quantityReason));
-  }
-
-  if (!Number.isFinite(item.unitPrice)) {
-    throw new InputValidationError(`El precio del ítem "${item.description}" no es válido.`);
-  }
-
-  const priceReason = tooManyDecimalsReason(item.unitPrice, EXCHANGE_RATE_DECIMALS);
-
-  if (priceReason) {
-    throw new InputValidationError(describeInvalidInput(`El precio del ítem "${item.description}"`, priceReason));
-  }
+  assertItemValues(item, EXCHANGE_RATE_DECIMALS);
 
   if (unit === undefined) {
     return;

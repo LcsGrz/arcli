@@ -10,10 +10,12 @@ import { formatVoucherSubject } from '../catalog/voucher-names';
 import { resolveBankAccountChoice } from '../config/bank-account-choice';
 import { type BankAccount, describeBankAccounts, requireBankAccount } from '../config/bank-accounts';
 import { isForeignAssociated, mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
+import { itemsFromJson } from '../vouchers/voucher-item.json-input';
 
 import { resolveConfigExchangeRate } from './billing.currency';
 import { type BillingDefaults, savedBankAccounts } from './billing.defaults';
 import { missingFceCbuError, missingHabitualBankAccountError } from './billing.fce';
+import { billingItemsTotal, parseBillingItems } from './billing.items';
 import { missingIvaReceiverMessage } from './billing.iva-receptor';
 import type { BillingFlagInput, BillingJsonInput } from './billing.json-input';
 import type { HabitualAccountLayer } from './billing.saved-client';
@@ -256,6 +258,49 @@ function defaultIvaRateFor({ defaults, shortcut }: BillingInputLayers): BillingD
   return !voucherKind || discriminatesIva(voucherKind.letter) ? defaults.defaultIvaRate : undefined;
 }
 
+/** Los ítems escritos. Con ellos el total es su suma: no van con el monto ni, por ahora, con más de una alícuota. */
+function resolveItems(
+  layers: BillingInputLayers,
+  taxed: Pick<BillingCommandInput, 'exemptAmount' | 'untaxedAmount'> & { readonly rateAmounts?: unknown },
+) {
+  const { file, flags, shortcut } = layers;
+  const written = flags.items ?? file.items;
+
+  if (!written?.length) {
+    return undefined;
+  }
+
+  // Los de distinto nivel ya se descartaron (`discardOverridden`).
+  if (flags.items && flags.montoTotal !== undefined) {
+    throw new InputValidationError('Usá `--monto` o `--item`, pero no los dos: con ítems, el total es su suma.');
+  }
+
+  if (!flags.items && file.montoTotal !== undefined) {
+    throw new InputValidationError(
+      'En el JSON de `--cargar`, usá "montoTotal" o "items", pero no los dos: con ítems, el total es su suma.',
+    );
+  }
+
+  const voucherKind = getVoucherKindByShortcut(shortcut);
+
+  // En la C no van con ítems ni sin ellos: lo dice su propio error.
+  if (!voucherKind || discriminatesIva(voucherKind.letter)) {
+    if (taxed.rateAmounts) {
+      throw new InputValidationError(
+        'Con `--item` (`items`) va una sola alícuota para todos los ítems: usá `--alicuota TASA` (`alicuotaIva`), sin montos. Para varias alícuotas usá `--alicuota TASA:MONTO`, sin ítems.',
+      );
+    }
+
+    if (taxed.exemptAmount !== undefined || taxed.untaxedAmount !== undefined) {
+      throw new InputValidationError(
+        'Los ítems (`--item`, `items`) van todos gravados con la misma alícuota: no se combinan con un importe exento (`--exento`) ni no gravado (`--nogravado`). Para esos importes usá `--monto`.',
+      );
+    }
+  }
+
+  return parseBillingItems(itemsFromJson(written));
+}
+
 export function resolveAmounts(layers: BillingInputLayers) {
   const { file, flags } = layers;
   // --alicuota TASA tambien pisa las "alicuotas" del archivo.
@@ -263,17 +308,19 @@ export function resolveAmounts(layers: BillingInputLayers) {
   // En el archivo, un 0 es "no hay" (un JSON generado suele traer los ceros); con el flag sigue siendo error.
   const exemptAmount = flags.importeExento ?? (file.importeExento || undefined);
   const untaxedAmount = flags.importeNoGravado ?? (file.importeNoGravado || undefined);
+  const items = resolveItems(layers, { exemptAmount, rateAmounts, untaxedAmount });
   // Sin redondear: un monto con mas de 2 decimales es un error del schema, no se ajusta en silencio.
-  const totalAmount = written(layers, 'montoTotal');
+  const totalAmount = items ? billingItemsTotal(items) : written(layers, 'montoTotal');
 
   if (!rateAmounts) {
     const ivaRate = written(layers, 'alicuotaIva') ?? defaultIvaRateFor(layers);
 
-    return { exemptAmount, ivaRate, totalAmount, untaxedAmount };
+    return { exemptAmount, items, ivaRate, totalAmount, untaxedAmount };
   }
 
   return {
     exemptAmount,
+    items,
     ivaRateAmounts: rateAmounts.map(({ monto, tasa }) => ({ amount: monto, rate: tasa })),
     // Con varias alicuotas el monto total se puede omitir: es la suma de cada una mas exento y no gravado.
     totalAmount: totalAmount ?? sumRateAmounts(rateAmounts, exemptAmount, untaxedAmount),
@@ -374,6 +421,7 @@ const FILE_FIELD_KEYS: Readonly<Record<FileField, keyof BillingJsonInput>> = {
   billingDate: 'fechaComprobante',
   dueDay: 'dia',
   exchangeRate: 'cotizacionMoneda',
+  items: 'items',
   pdfDescription: 'descripcion',
   receiverAddress: 'receptorDomicilio',
   receiverName: 'receptorNombre',

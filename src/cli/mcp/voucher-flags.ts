@@ -14,6 +14,7 @@ export type VoucherInput = Omit<
   | 'email'
   | 'emitir'
   | 'guardarCliente'
+  | 'items'
   | 'pdf'
   | 'previsualizar'
   | 'transferencia'

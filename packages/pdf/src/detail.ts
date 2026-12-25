@@ -32,7 +32,7 @@ function columnsFor(data: InvoicePdfData, texts: PdfThemeTexts['columns']): read
   const quantity: Column = {
     align: 'left',
     label: texts.quantity,
-    value: (item) => `${item.cantidad} ${item.unidadMedida}`,
+    value: (item) => `${String(item.cantidad).replace('.', ',')} ${item.unidadMedida}`,
     width: 0.1,
   };
   const bonus = (percent: number, amount: number): Column[] => [

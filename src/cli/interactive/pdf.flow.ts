@@ -95,7 +95,8 @@ async function askPdfAnswers(
     return false;
   }
 
-  const description = await askPdfDescription(input.pdfDescription);
+  // Con ítems, el PDF lleva la descripción de cada uno.
+  const description = input.items ? undefined : await askPdfDescription(input.pdfDescription);
   const receiverName = await askReceiverName(input.receiverName);
   const receiverAddress = await askReceiverAddress(input.receiverAddress);
 

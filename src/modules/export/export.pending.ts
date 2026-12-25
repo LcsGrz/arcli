@@ -7,6 +7,7 @@ import { DEFAULT_EXPORT_CURRENCY_CODE } from '../catalog/export-values';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { NewPending } from '../pending/pending-store';
 import { pendingErrorOf, type UnsentVoucher } from '../pending/unsent';
+import { itemsToJson } from '../vouchers/voucher-item.json-input';
 import { isoDate, optionalCents } from '../vouchers/voucher-record.values';
 
 import { resolveExportVoucherDate } from './export.dates';
@@ -72,15 +73,7 @@ function exportJsonInputFrom(
     idSolicitud: input.requestId,
     idioma: input.language,
     incoterm: input.incoterm,
-    items: input.items?.map((item) =>
-      defined({
-        cantidad: item.quantity,
-        codigo: item.code,
-        descripcion: item.description,
-        precioUnitario: item.unitPrice,
-        unidad: item.unit,
-      }),
-    ),
+    items: input.items && itemsToJson(input.items),
     mismaMoneda: input.sameCurrency,
     monto: undefined,
     montoTotal: input.amount,
