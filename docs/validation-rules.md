@@ -420,12 +420,12 @@ arcli fa --cs --cuit 30709965812 --ir-ri --alicuota general:1210 --alicuota "red
 
 - **El total es la suma**, con cada renglón (cantidad × precio) redondeado al centavo. `--monto` con `--item`, o `montoTotal` con `items`, es error. Si un flag y el archivo no coinciden, gana el flag.
 - **El precio es el final**, como `--monto`: en A y B, con IVA incluido. Lleva hasta 2 decimales. Puede ser 0 (sin cargo) pero no negativo, y la suma tiene que ser mayor a 0. La cantidad, hasta 6 decimales.
-- **En la A, el PDF muestra cada renglón sin IVA.** Los centavos del redondeo van al último renglón, así suman exacto el neto que tiene ARCA. El precio unitario neto también se muestra redondeado, así que cantidad por precio puede no dar justo el subtotal: 5000 unidades a $ 12 con 21 % salen a $ 9,92 y el subtotal es $ 49.586,78. Los exactos son el subtotal y el total. En B y C, los precios salen como los escribiste.
+- **En la A, el PDF muestra cada renglón sin IVA.** Los centavos del redondeo van al último renglón, así suman exacto el neto que tiene ARCA. El precio unitario neto lleva los decimales que hagan falta, de 2 a 6, para que cantidad por precio dé el subtotal: 5000 unidades a $ 12 con 21 % salen a $ 9,917356 y el subtotal es $ 49.586,78. Con más de 10.000 unidades puede no alcanzar: los exactos son el subtotal y el total. En B y C, los precios salen como los escribiste.
 - **Una sola alícuota para todos:** la de `--alicuota TASA`, o la de siempre. Con `--alicuota TASA:MONTO`, `--exento` o `--nogravado` es error.
 - **En moneda extranjera**, el precio va en la moneda del comprobante.
 - **La unidad es un texto** (`kg`, `horas`) de hasta 50 caracteres; sin ella, o si escribís `unidad`, dice `unidad` o `unidades` según la cantidad. Los códigos de ARCA son solo de la `E`. La descripción va hasta 200 caracteres y el código, hasta 50; en el PDF, el código sale adelante de la descripción. Ninguno de los tres lleva `|`, que separa las partes de `--item`.
 - **Con ítems, `--descripcion` no se usa** (avisa).
-- **En los recibos**, el PDF nombra los ítems en "en concepto de", sin cantidad ni precio.
+- **En los recibos**, "en concepto de" lleva un renglón por ítem con su cantidad, su precio y su total. También en el `A` van con el IVA incluido, como los escribiste, y suman el total recibido.
 
 ### Recibo A, B y C
 

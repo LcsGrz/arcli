@@ -26,6 +26,11 @@ const pdf = await generateInvoicePdf(data, { copies: ['ORIGINAL', 'DUPLICADO'], 
 { cbteTipo: 13, periodoAsociado: { desde: '20261001', hasta: '20261031' } }
 ```
 
+## Precio unitario y recibos
+
+- **Precio unitario:** la A lo imprime con los decimales que trae, de 2 a 6 (`9.917356` sale "$ 9,917356"), para que cantidad por precio dé el subtotal. La B y la C, con 2; la E, con 6.
+- **Recibos** (tipos 4, 9, 15 y 54): no llevan tabla. Dicen "Recibí(mos) la suma de …" y el concepto, que son las descripciones de los ítems. Con `conceptoDetallado: true`, el concepto lleva un renglón por ítem con su cantidad, su precio y su total.
+
 ## Leyenda junto a la letra
 
 `leyendaLetra` sale debajo de la letra y del código, en la cabecera. Es la que pide la RG 5762/2025 en los A con pago en CBU informada (art. 21) y en los sujetos a retención (art. 10):

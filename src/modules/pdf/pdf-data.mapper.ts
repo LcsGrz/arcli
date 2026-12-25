@@ -64,16 +64,33 @@ function buildIvaEntries(iva: readonly VoucherRequestIva[] | undefined): Invoice
   }));
 }
 
+/** Los decimales del precio unitario neto de la A: los menos que alcancen. */
+const NET_PRICE_DECIMALS = [2, 3, 4, 5, 6] as const;
+
+/**
+ * El precio unitario neto con los menos decimales con los que cantidad x precio, redondeado al centavo, da el subtotal
+ * del renglon. Sale de dividir el subtotal; con menos de una unidad eso agranda el redondeo, asi que antes se prueba el
+ * precio escrito sin IVA. Hasta 10.000 unidades siempre hay uno; con mas, si ni con 6 da, va el mas cercano con 6.
+ */
+function netUnitPrice(quantity: number, writtenNet: Big, subtotal: Big): number {
+  const divided = subtotal.div(quantity);
+  const bases = quantity < 1 ? [writtenNet, divided] : [divided];
+  const price = NET_PRICE_DECIMALS.flatMap((decimals) =>
+    bases.map((base) => base.round(decimals, Big.roundHalfUp)),
+  ).find((candidate) => candidate.times(quantity).round(2, Big.roundHalfUp).eq(subtotal));
+
+  return (price ?? divided.round(6, Big.roundHalfUp)).toNumber();
+}
+
 /**
  * Los items escritos, con el precio con IVA incluido. La A discrimina el IVA (`iva`): cada renglon va con su neto,
  * redondeado al centavo, y lo que falta o sobra para el neto que recibio ARCA va en el ultimo que no es sin cargo. Asi
- * suman exacto lo que dice el comprobante. En las demas letras van como se escribieron.
+ * suman exacto lo que dice el comprobante. En las demas letras y en los recibos van como se escribieron.
  */
 function buildWrittenItems(items: readonly BillingItem[], iva: VoucherRequestIva | undefined): InvoicePdfItem[] {
   const rate = iva && ivaRateFromId(iva.Id);
   const factor = new Big(rate ? ivaRateFactor(rate) : 0).plus(1);
-  const net = (amount: Big | number) => new Big(amount).div(factor).round(2, Big.roundHalfUp);
-  const subtotals = items.map((item) => net(itemAmount(item)));
+  const subtotals = items.map((item) => itemAmount(item).div(factor).round(2, Big.roundHalfUp));
 
   if (iva) {
     const last = items.findLastIndex((item) => itemAmount(item).gt(0));
@@ -83,14 +100,14 @@ function buildWrittenItems(items: readonly BillingItem[], iva: VoucherRequestIva
   }
 
   return items.map((item, index) => {
-    const subtotal = (subtotals[index] ?? new Big(0)).toNumber();
+    const subtotal = subtotals[index] ?? new Big(0);
 
     return {
       alicuotaIva: iva && resolveIvaRateNumber(iva.Id),
       cantidad: item.quantity,
       descripcion: billingItemText(item),
-      precioUnitario: item.quantity === 1 ? subtotal : net(item.unitPrice).toNumber(),
-      subtotal,
+      precioUnitario: iva ? netUnitPrice(item.quantity, new Big(item.unitPrice).div(factor), subtotal) : item.unitPrice,
+      subtotal: subtotal.toNumber(),
       unidadMedida: item.unit ?? (item.quantity === 1 ? 'unidad' : 'unidades'),
     };
   });
@@ -104,7 +121,10 @@ function buildItems(result: BillingExecutionResult, description: string): Invoic
   const { items: written, payload, voucherKind } = result;
 
   if (written) {
-    return buildWrittenItems(written, voucherKind.letter === 'a' ? payload.Iva?.[0] : undefined);
+    // El recibo no discrimina el IVA en el detalle: dice la suma recibida, asi que sus items van con el IVA incluido.
+    const netOfIva = voucherKind.letter === 'a' && !isReceipt(voucherKind);
+
+    return buildWrittenItems(written, netOfIva ? payload.Iva?.[0] : undefined);
   }
 
   const line = (subtotal: number, alicuotaIva?: number, suffix = ''): InvoicePdfItem => ({
@@ -211,6 +231,7 @@ export function mapBillingResultToPdfData(
     cae,
     caeFechaVencimiento: caeVencimiento,
     ...(isReceipt(voucherKind) ? { cbteDescripcion: 'RECIBO' } : {}),
+    ...(isReceipt(voucherKind) && result.items ? { conceptoDetallado: true } : {}),
     cbteDesde: number,
     cbteFecha: payload.CbteFch,
     cbteLetra: voucherKind.letter.toUpperCase(),

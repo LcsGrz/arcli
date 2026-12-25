@@ -96,6 +96,29 @@ const FACTURA_A_DOLARES: InvoicePdfData = {
   moneda: 'DOL',
 };
 
+/** Con ítems: el precio neto lleva los decimales que hacen falta para que cantidad por precio dé el renglón. */
+const FACTURA_A_ITEMS: InvoicePdfData = {
+  ...FACTURA_A,
+  cbteDesde: 55,
+  concepto: 1,
+  fechaServicioDesde: undefined,
+  fechaServicioHasta: undefined,
+  importeExento: undefined,
+  importeNetoGravado: 49_786.78,
+  importeNetoNoGravado: undefined,
+  importeTotal: 60_242,
+  items: [
+    item('Tornillo autoperforante 8 x 1"', 49_586.78, {
+      alicuotaIva: 21,
+      cantidad: 5000,
+      precioUnitario: 9.917356,
+      unidadMedida: 'unidades',
+    }),
+    item('Caja organizadora', 200, { alicuotaIva: 21, cantidad: 2, precioUnitario: 100, unidadMedida: 'unidades' }),
+  ],
+  iva: [{ descripcion: '21%', id: 5, importe: 10_455.22 }],
+};
+
 const FACTURA_B: InvoicePdfData = {
   ...BASE,
   cbteDesde: 230,
@@ -174,6 +197,18 @@ const RECIBO_C: InvoicePdfData = {
   importeNetoGravado: 25000,
   importeTotal: 25000,
   items: [item('Cuota de noviembre del taller de cerámica', 25000)],
+};
+
+const RECIBO_C_ITEMS: InvoicePdfData = {
+  ...RECIBO_C,
+  cbteDesde: 41,
+  conceptoDetallado: true,
+  importeNetoGravado: 32_500.5,
+  importeTotal: 32_500.5,
+  items: [
+    item('Cuota del taller de cerámica', 25_000, { cantidad: 2, precioUnitario: 12_500, unidadMedida: 'unidades' }),
+    item('Arcilla', 7500.5, { cantidad: 2.5, precioUnitario: 3000.2, unidadMedida: 'kg' }),
+  ],
 };
 
 const FCE_A: InvoicePdfData = {
@@ -292,6 +327,7 @@ export const FAMILIES = {
   'factura-a': FACTURA_A,
   'factura-a-cbu-informada': FACTURA_A_CBU_INFORMADA,
   'factura-a-dolares': FACTURA_A_DOLARES,
+  'factura-a-items': FACTURA_A_ITEMS,
   'factura-a-monotributista': FACTURA_A_MONOTRIBUTISTA,
   'factura-b': FACTURA_B,
   'factura-b-euros': FACTURA_B_EUROS,
@@ -308,4 +344,5 @@ export const FAMILIES = {
   'nota-debito-a': NOTA_DEBITO_A,
   'nota-debito-e': NOTA_DEBITO_E,
   'recibo-c': RECIBO_C,
+  'recibo-c-items': RECIBO_C_ITEMS,
 } as const satisfies Readonly<Record<string, InvoicePdfData>>;
