@@ -185,7 +185,7 @@ function lacksDefaults(stored: StoredConfig): boolean {
 
 /**
  * La config de arcli sobre el puerto `ConfigStore`. Cada operacion publica que escribe es un solo `update` y decide
- * sobre lo que relee ahi: lo que otro proceso guardo en el medio se conserva. Sin bloqueo entre procesos (ARQ-26).
+ * sobre lo que relee ahi: lo que otro proceso guardo en el medio se conserva.
  */
 export class ConfigService {
   private readonly files: LocalFiles;
@@ -442,10 +442,13 @@ export class ConfigService {
     };
   }
 
-  /** Completa los defaults que falten, solo si lo guardado esta sano. Si no falta nada, no escribe. */
+  /**
+   * Completa los defaults que falten, solo si lo guardado esta sano. Si no falta nada, no escribe. Corre al abrir, tambien
+   * para leer: si otro ARCLI esta cambiando la config no lo espera, y quedan para la proxima (`getConfig` los suma igual).
+   */
   private completeDefaults(): void {
     if (lacksDefaults(this.store.read())) {
-      this.store.update((stored) => (lacksDefaults(stored) ? withDefaults(stored) : undefined));
+      this.store.update((stored) => (lacksDefaults(stored) ? withDefaults(stored) : undefined), { ifBusy: 'skip' });
     }
   }
 

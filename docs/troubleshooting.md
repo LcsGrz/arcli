@@ -197,7 +197,7 @@ arcli config eliminar entorno
 
 - **Severidad:** a veces
 - **Síntoma:** "No se pudo abrir .../arcli/config.json: no tenés permiso." o parecido (`UNEXPECTED_ERROR` con `--json`; en el PDF, `PDF_GENERATION_ERROR` en `pdf.error`).
-- **Causa:** tu usuario no tiene permiso en ese archivo o carpeta (pasa si alguna vez corriste ARCLI con `sudo`), la ruta es una carpeta y tenía que ser un archivo, o el disco está lleno o es de solo lectura.
+- **Causa:** tu usuario no tiene permiso en ese archivo o carpeta (pasa si alguna vez corriste ARCLI con `sudo`), la ruta es una carpeta y tenía que ser un archivo, o el disco está lleno o es de solo lectura. Si dice que lo está usando otro programa y es `config.json` o `monotributo.json`, otro ARCLI lo tuvo ocupado más de 5 segundos, casi siempre uno pausado con Ctrl+Z.
 - **Solución:** revisá la ruta que nombra el error y seguí la sugerencia. No corras ARCLI con `sudo`: deja archivos que después tu usuario no puede leer.
 - **Documentación relacionada:** [Códigos de error](input-output.md#códigos-de-error)
 
