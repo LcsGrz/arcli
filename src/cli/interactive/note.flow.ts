@@ -1,33 +1,28 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { creditNoteOverTotalHint, isCreditNoteOverTotal } from '../../modules/billing/billing.associated-lookup';
 import { verifyStoredAssociated } from '../../modules/billing/billing.associated-verify';
-import { formatMoneyLabel } from '../../modules/billing/billing.labels';
 import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
-import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
-import { discriminatesIva, isNote, isReceipt, noteSide } from '../../modules/billing/voucher-kind-map';
-import { formatVoucherLabel, formatVoucherWithArticle } from '../../modules/billing/voucher-names';
-import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/export/export.kinds';
-import { parseAmountInput } from '../../modules/interactive/amount-input';
-import {
-  type AssociatedFamily,
-  type AssociatedKind,
-  associatedKindGroups,
-  groupNewOptions,
-} from '../../modules/interactive/associated-kinds';
+import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/catalog/export-kinds';
+import { formatMoneyLabel } from '../../modules/catalog/labels';
+import type { VoucherKindDefinition } from '../../modules/catalog/voucher-kind.types';
+import { discriminatesIva, isNote, isReceipt, noteSide } from '../../modules/catalog/voucher-kind-map';
+import { formatVoucherLabel, formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
+import { amountInputText, parseAmountInput } from '../../modules/interactive/amount-input';
+import { type AssociatedKind, associatedKindGroups } from '../../modules/interactive/associated-kinds';
 import {
   type AdvancedOptionKey,
   type AdvancedOptions,
   initialAdvancedOptions,
 } from '../../modules/interactive/billing-optionals';
-import { conceptChoices, initialVoucherKind, noteKindChoices } from '../../modules/interactive/choices';
+import { conceptChoices, noteKindChoices } from '../../modules/interactive/choices';
 import { completeDateInput } from '../../modules/interactive/date-input';
 import { habitualConcept, habitualIvaRate, savedClientPdfOf } from '../../modules/interactive/habitual-prefill';
 import {
   copyInvoiceAmounts,
   copyInvoiceReceiver,
-  UNSUPPORTED_DOCUMENT_TYPE_NOTICE,
+  unsupportedDocumentNotice,
 } from '../../modules/interactive/invoice-copy';
-import { defaultIvaRate } from '../../modules/interactive/iva-rate';
+import { defaultIvaRate, totalProposal } from '../../modules/interactive/iva-rate';
 import { canChooseNoteCurrency, noteCurrencyChoices } from '../../modules/interactive/note-currency';
 import {
   asksOwnNoteData,
@@ -77,7 +72,7 @@ import type { EmissionContext } from './emission-closing';
 import { runExportNoteFlow } from './export-note.flow';
 import { withFinalizeNotice } from './finalize-notice';
 import { pickNoteInvoice } from './invoice-picker';
-import { markIfNew } from './new-mark';
+import { chooseKindInTwoSteps } from './kind-two-steps';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
 import {
   type ChosenExportPointOfSale,
@@ -119,68 +114,18 @@ async function askAssociatedKind(
   exportPointOfSale: ChosenExportPointOfSale,
 ): Promise<Back | Pick<NoteState, 'exported' | 'invoiceKind' | 'target'>> {
   const kind = state.kind ?? 'credito';
-  const groups = associatedKindGroups(kind);
-  // Arranca en la primera familia y, adentro, en la C (`initialVoucherKind`), o en lo elegido antes; al volver de un
-  // nivel queda marcado lo que se habia elegido.
-  let picked: AssociatedKind | undefined = previous;
-  let family: AssociatedFamily | undefined = groups.find((group) =>
-    group.options.some((option) => option.value === previous),
-  )?.family;
-
-  for (;;) {
-    const chosen = await chooseStep(
-      '¿Sobre qué comprobante?',
-      groups.map((group) =>
-        markIfNew({ description: group.description, name: group.name, value: group.family }, groupNewOptions(group)),
-      ),
-      family,
-      undefined,
-      { filter: true },
-    );
-
-    if (chosen === BACK) {
-      return BACK;
-    }
-
-    family = chosen;
-    const { options, question } = requireStepValue(
-      groups.find((group) => group.family === chosen),
-      'la familia del comprobante',
-    );
-    const only = options.length === 1 ? options[0]?.value : undefined;
-
-    for (;;) {
-      const value: AssociatedKind | Back =
-        only ??
-        (await chooseStep(
-          question,
-          options.map(({ newOption, ...option }) => (newOption ? markIfNew(option, newOption) : option)),
-          // La elegida antes si es de esta familia; si no, la C.
-          options.some((option) => option.value === picked) ? picked : initialVoucherKind(options),
-          undefined,
-          { filter: true },
-        ));
-
-      if (value === BACK) {
-        break;
-      }
-
-      picked = value;
-
+  return chooseKindInTwoSteps<AssociatedKind, Pick<NoteState, 'exported' | 'invoiceKind' | 'target'>>({
+    familyQuestion: '¿Sobre qué comprobante?',
+    groups: associatedKindGroups(kind),
+    onPicked: async (value) => {
       if (!isExportKind(value)) {
         return { invoiceKind: value, target: 'factura' };
       }
 
-      if ((await runExportNoteFlow(session, kind, value, exportPointOfSale)) !== BACK) {
-        return { exported: true };
-      }
-
-      // Sin segundo nivel, Volver desde la nota E vuelve a las familias.
-      if (only) {
-        break;
-      }
-    }
-  }
+      return (await runExportNoteFlow(session, kind, value, exportPointOfSale)) === BACK ? BACK : { exported: true };
+    },
+    previous,
+  });
 }
 
 function isExportKind(kind: ExportVoucherKind | VoucherKindDefinition): kind is ExportVoucherKind {
@@ -396,6 +341,8 @@ export function noteSteps(
         const invoiceKind = requireStepValue(state.invoiceKind, 'invoiceKind');
         const previousNumber = previous?.invoice?.number ?? previous?.otherSystemInvoice?.number;
         const picked = await pickNoteInvoice(withChosenPointOfSale(session, state.pointOfSale), {
+          // Con un documento que ARCLI no maneja no se puede copiar el receptor: el selector lo dice y se elige otra.
+          accept: ({ invoice }) => unsupportedDocumentNotice(invoice),
           message: `¿Sobre qué ${formatVoucherLabel(invoiceKind)}?`,
           pointOfSale: pointOfSaleOf(state),
           previous:
@@ -419,14 +366,9 @@ export function noteSteps(
         }
 
         const { invoice } = picked;
-        // La nota hereda de la factura el receptor, el concepto, la moneda y la alicuota (si se puede deducir).
-        const copied = copyNoteInvoice(invoice, invoiceKind.letter);
-
-        if (!copied) {
-          writeTerminalOutput(noticePanel(UNSUPPORTED_DOCUMENT_TYPE_NOTICE, 'warning'));
-
-          return BACK;
-        }
+        // La nota hereda de la factura el receptor, el concepto, la moneda y la alicuota (si se puede deducir). Uno
+        // que no se puede copiar ya lo descarto el selector (`accept`).
+        const copied = requireStepValue(copyNoteInvoice(invoice, invoiceKind.letter), 'la copia de la factura');
 
         const { limitation } = copyInvoiceAmounts(invoice, invoiceKind.letter);
 
@@ -629,7 +571,16 @@ export function noteSteps(
         Boolean(state.invoiceKind && !discriminatesIva(state.invoiceKind.letter)) ||
         (!asksOwnNoteData(state) &&
           (Boolean(state.ivaRate) || (state.annulsTotal === true && Boolean(state.ivaRateAmounts?.length)))),
+      // "Usar como monto total": el de la nota es la suma, distinto del de la factura, así que no la anula entera.
+      proposeTotal: (_state, mark) =>
+        mark === undefined ? { useRatesTotal: undefined } : { annulsTotal: false, useRatesTotal: mark },
       taxedTotal: (state) => ({ ...advancedOf(state), totalAmount: state.totalAmount }),
+      // El total nuevo no puede pasar el tope de la nota de crédito.
+      totalProblem: (state, total) => {
+        const problem = billingAmountValidator(rules(state), validateNoteAmount(state))(amountInputText(total) ?? '');
+
+        return problem === true ? undefined : problem;
+      },
     }),
     {
       // Es sobre la factura elegida.
@@ -715,7 +666,25 @@ export async function runNoteFlow(session: InteractiveSession, kind: NoteKind): 
     {
       confirm: emission.confirm,
       // Las reglas sobre la nota final: si una falla, vuelve a la pregunta que escribe el campo.
-      finalize: retry.finalize(noteFinalize((current) => noteRuleEnv(session, notePointOfSale(current, configured)))),
+      finalize: retry.finalize(
+        totalProposal(
+          (current: NoteState) => {
+            const advanced = current.advanced ?? initialAdvancedOptions(session.runtime.config);
+
+            return {
+              currency: noteCurrency(current, advanced).currencyCode,
+              input: { ...advanced, ivaRateAmounts: current.ivaRateAmounts, totalAmount: current.totalAmount },
+              mark: current.useRatesTotal,
+              validate: (total: number) =>
+                billingAmountValidator(
+                  noteRuleScope(current, (scoped) => noteRuleEnv(session, notePointOfSale(scoped, configured))),
+                  validateNoteAmount(current),
+                )(amountInputText(total) ?? ''),
+            };
+          },
+          noteFinalize((current) => noteRuleEnv(session, notePointOfSale(current, configured))),
+        ),
+      ),
     },
   );
 
@@ -758,8 +727,10 @@ function redoWithArca(
   pointOfSale: number,
   context?: EmissionContext<BillingPreviewItem>,
 ): Back | { readonly edit: readonly string[] } {
-  if (!copyInvoiceReceiver(arca)) {
-    writeTerminalOutput(noticePanel(UNSUPPORTED_DOCUMENT_TYPE_NOTICE, 'warning'));
+  const unsupported = unsupportedDocumentNotice(arca);
+
+  if (unsupported !== undefined) {
+    writeTerminalOutput(noticePanel(unsupported, 'warning'));
 
     return BACK;
   }

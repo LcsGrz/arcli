@@ -1,0 +1,44 @@
+? [lista] ¿Qué querés hacer con tus clientes?
+  arranca en: (ninguna)
+  · Buscar un cliente — Por nombre, alias, documento o email; los más usados arriba
+  · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  · Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
+  = Agregar un cliente
+
+? [lista] ¿Qué documento tiene?
+  arranca en: (ninguna)
+  · CUIT
+  · DNI
+  · CUIL
+  · Del exterior, sin documento — Para la factura E
+  = CUIT
+
+? [texto] CUIT del cliente:
+  = "30-71222222-7"
+
+== pantalla ==
+┌                                                                                          ┐
+
+                        Ese cliente ya está guardado como ACME S.A.
+
+└                                                                                          ┘
+
+? [lista] ¿Querés actualizarlo?
+  arranca en: ✕ No, dejarlo como está
+  · ✎ Editar el cliente guardado
+  > ✕ No, dejarlo como está
+  = ✕ No, dejarlo como está
+
+== pantalla ==
+┌                                                                                          ┐
+
+                                     No se cambió nada.
+
+└                                                                                          ┘
+
+? [lista] ¿Qué querés hacer con tus clientes?
+  arranca en: Agregar un cliente
+  · Buscar un cliente — Por nombre, alias, documento o email; los más usados arriba
+  > Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
+  · Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
+  = ← Volver

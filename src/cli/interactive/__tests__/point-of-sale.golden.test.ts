@@ -17,7 +17,7 @@ import type { ScriptedAnswer } from './script';
  * Golden de la lista de puntos de venta (TUI-38, criterio 10), con el mecanismo de `screens.golden.test.ts`: al emitir
  * sin punto de venta en la config (solo los habilitados), al buscar una factura a mano (todos, con su estado y el de la
  * config arriba), la de Configuración (WSFE y WSFEX juntas, cada fila con para qué sirve) y sin lista. Sin color; a 72
- * columnas y a 40 en ASCII, ninguna fila se pasa del ancho. Para regenerarlos a propósito, `yarn test <archivo> -u`.
+ * columnas y a 40 en ASCII, ninguna fila se pasa del ancho. Para regenerarlos a propósito, `bun run test <archivo> -u`.
  */
 
 let screens = createScreens([]);

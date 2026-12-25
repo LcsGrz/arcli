@@ -1,15 +1,12 @@
 import type { Command } from 'commander';
 import { expect } from 'vitest';
 
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
-import { resolveBillingCurrencyCode } from '../../../modules/billing/currency-codes';
-import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/export/export.kinds';
+import { resolveBillingCurrencyCode } from '../../../modules/catalog/currency-codes';
+import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/catalog/export-kinds';
+import { DEFAULT_EXPORT_TYPE, DEFAULT_EXPORT_UNIT_CODE } from '../../../modules/catalog/export-values';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { DEFAULT_EXPORT_PAYMENT_TERMS } from '../../../modules/export/export.payload';
-import {
-  DEFAULT_EXPORT_TYPE,
-  DEFAULT_EXPORT_UNIT_CODE,
-  type ExportItemInput,
-} from '../../../modules/export/export.types';
+import type { ExportItemInput, ExportVoucherInput } from '../../../modules/export/export.types';
 import { createProgram } from '../../program';
 
 /**
@@ -114,9 +111,7 @@ export async function parseWithProgram(line: string, platform: 'linux' | 'win32'
  */
 export function comparableInput(input: object, issuerCuit: number): Record<string, unknown> {
   const plain = JSON.parse(
-    JSON.stringify(input, (key, value: unknown) =>
-      key === 'dryRun' || key === 'emit' || key === 'modeSource' ? undefined : value,
-    ),
+    JSON.stringify(input, (key, value: unknown) => (key === 'emit' || key === 'modeSource' ? undefined : value)),
   ) as Record<string, unknown>;
   const associated = plain.associatedVoucher as Record<string, unknown> | undefined;
 
@@ -127,7 +122,8 @@ export function comparableInput(input: object, issuerCuit: number): Record<strin
       ? { associatedVoucher: { cuit: String(issuerCuit), ...associated } }
       : {}),
     ...(typeof plain.currencyCode === 'string' ? { currencyCode: resolveBillingCurrencyCode(plain.currencyCode) } : {}),
-    ...('amount' in plain
+    // La E: con `--monto` deprecado, el comando equivalente lleva solo `--item`.
+    ...('amount' in plain || 'items' in plain
       ? {
           exportType: plain.exportType ?? (isExportNoteInput(plain) ? undefined : DEFAULT_EXPORT_TYPE),
           paymentTerms: plain.paymentTerms ?? (isExportNoteInput(plain) ? undefined : DEFAULT_EXPORT_PAYMENT_TERMS),
@@ -145,3 +141,16 @@ export function comparableInput(input: object, issuerCuit: number): Record<strin
 const isExportNoteInput = (input: Record<string, unknown>): boolean =>
   (input.voucherKind as { shortcut?: string } | undefined)?.shortcut !== undefined &&
   (input.voucherKind as { shortcut: string }).shortcut !== EXPORT_VOUCHER_KIND.shortcut;
+
+/**
+ * La entrada de la E como la lee su comando equivalente: sin `--monto` (deprecado hasta la 3.0.0), un `--item` por
+ * renglón y, en la forma rápida, un renglón con la descripción por el total. A ARCA le llega lo mismo (`payload`).
+ */
+export function asEquivalentItems({ amount, description, ...input }: ExportVoucherInput): ExportVoucherInput {
+  return {
+    ...input,
+    items: input.items?.length
+      ? input.items
+      : [{ description: description?.trim() || 'Según detalle', quantity: 1, unit: 7, unitPrice: amount ?? 0 }],
+  };
+}

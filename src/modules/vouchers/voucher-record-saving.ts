@@ -144,33 +144,21 @@ export function createLocalRecorder(
           },
         );
 
-      notify(options.onSaving, true);
+      notifySaving(options.onSaving, true);
 
       try {
         return await (abandoned ? Promise.race([attempt, abandoned]) : attempt);
       } finally {
-        notify(options.onSaving, false);
+        notifySaving(options.onSaving, false);
       }
     },
   };
 }
 
-function notify(onSaving: LocalRecorderOptions['onSaving'], saving: boolean): void {
+export function notifySaving(onSaving: LocalRecorderOptions['onSaving'], saving: boolean): void {
   try {
     onSaving?.(saving);
   } catch {
     // Es un aviso para quien muestra la espera: no cambia el guardado.
   }
-}
-
-/** Los resultados con lo que pasó al guardar cada uno (`localRecord`), en el mismo orden. */
-export function withLocalRecords<R extends object>(
-  results: readonly R[],
-  reports: ReadonlyMap<R, LocalSaveReport>,
-): R[] {
-  return results.map((result) => {
-    const localRecord = reports.get(result);
-
-    return localRecord ? { ...result, localRecord } : result;
-  });
 }

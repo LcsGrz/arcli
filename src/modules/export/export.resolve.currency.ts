@@ -7,20 +7,24 @@ import {
   isExchangeRateInRange,
   officialExchangeRateWarning,
 } from '../billing/billing.currency';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import { isExportNote } from '../catalog/export-kinds';
+import { type ExportType, SERVICES_EXPORT_TYPE } from '../catalog/export-values';
 
 import {
+  describeWrittenRate,
   type ExportQuotationDate,
+  findExportQuotation,
+  readExportQuotations,
   resolveExportCurrency,
   resolveExportQuotation,
   resolveExportQuotationDate,
 } from './export.currency';
 import type { ExportPreviewGateway } from './export.gateway';
-import { isExportNote } from './export.kinds';
 import type { ExportRequest } from './export.resolve.local';
 import type { StartedExportTables } from './export.resolve.tables';
-import { describeQueryFailure, type ExportTableReader } from './export.tables';
-import { type ExportQuotation, type ExportType, SERVICES_EXPORT_TYPE } from './export.types';
+import { type ExportTableReader, queryFailureReason } from './export.tables';
+import type { ExportQuotation, ExportVoucherInput } from './export.types';
 
 /**
  * En la factura de servicios en moneda extranjera ARCA exige exactamente la cotizacion de aduana del dia habil anterior
@@ -31,6 +35,7 @@ import { type ExportQuotation, type ExportType, SERVICES_EXPORT_TYPE } from './e
 function assertExportExchangeRateMatches(options: {
   readonly exportType: ExportType;
   readonly given: number;
+  readonly input: ExportVoucherInput;
   readonly official: ExportQuotation | undefined;
 }): void {
   const { given, official } = options;
@@ -44,10 +49,11 @@ function assertExportExchangeRateMatches(options: {
       ? 'En servicios ARCA exige la cotización de aduana'
       : 'Con `--misma-moneda` ARCA exige la cotización oficial';
   const code = options.exportType === SERVICES_EXPORT_TYPE ? 2053 : 1604;
+  const written = describeWrittenRate(options.input);
   const day = official.date ? ` del ${formatArcaDateAsArgentineDate(official.date)}` : '';
 
   throw new InputValidationError(
-    `${subject} de ${official.code} del día hábil anterior, ${formatExchangeRate(official.rate)}${day}, y \`--cotizacion-moneda\` es ${formatExchangeRate(given)}: ARCA la rechaza (error ${code}). Sacá \`--cotizacion-moneda\` y ARCLI usa la de ARCA.`,
+    `${subject} de ${official.code} del día hábil anterior, ${formatExchangeRate(official.rate)}${day}, y ${written} es ${formatExchangeRate(given)}: ARCA la rechaza (error ${code}). Sacá ${written} y ARCLI usa la de ARCA.`,
   );
 }
 
@@ -100,34 +106,42 @@ const EXPORT_EXCHANGE_RATE_LIMITS = { maxRatio: 4, minRatio: 0.02 } as const;
 
 /**
  * Lo que tiene la cotizacion escrita contra la oficial. En servicios y con `--misma-moneda` tiene que ser la de ARCA y
- * frena; en bienes y otros avisa si esta fuera de rango. Si ARCA no la informa, decide al emitir.
+ * frena; en bienes y otros avisa si esta fuera de rango. Si ARCA no contesta, avisa que no se comparo; si contesta sin esa
+ * moneda, decide al emitir.
  */
 async function checkWrittenExchangeRate(options: {
   readonly code: string;
   readonly exportType: ExportType;
   readonly gateway: Pick<ExportPreviewGateway, 'getQuotations'>;
+  readonly input: ExportVoucherInput;
   readonly quotationDate: ExportQuotationDate;
   readonly rate: number;
   readonly tables: ExportTableReader;
 }): Promise<string[]> {
-  const { exportType, gateway, quotationDate, rate, tables } = options;
+  const { exportType, gateway, input, quotationDate, rate, tables } = options;
   const code = options.code.trim().toUpperCase();
-  const table = await tables.read(() => gateway.getQuotations(quotationDate.date));
-  const official = table.rows.find((entry) => entry.code.trim().toUpperCase() === code);
+  const table = await tables.read(() => readExportQuotations(gateway, code, quotationDate));
+  const official = findExportQuotation(code, table.rows);
 
-  if (quotationDate.rule === 'previous-business-day') {
-    assertExportExchangeRateMatches({ exportType, given: rate, official });
+  const mustMatch = quotationDate.rule === 'previous-business-day';
 
-    return table.ok
-      ? []
-      : [
-          `No se pudo comparar la cotización con la de ARCA (${describeQueryFailure(table.error)}): la rechaza si no es la oficial del día hábil anterior (error ${exportType === SERVICES_EXPORT_TYPE ? 2053 : 1604}).`,
-        ];
+  if (!table.ok) {
+    const rejection = mustMatch
+      ? `la rechaza si no es la oficial del día hábil anterior (error ${exportType === SERVICES_EXPORT_TYPE ? 2053 : 1604})`
+      : `la puede rechazar si no está entre el ${EXPORT_EXCHANGE_RATE_LIMITS.minRatio * 100} % y el ${EXPORT_EXCHANGE_RATE_LIMITS.maxRatio * 100} % de la oficial (error 1667)`;
+
+    return [`No se pudo comparar la cotización con la de ARCA (${queryFailureReason(table.error)}): ${rejection}.`];
+  }
+
+  if (mustMatch) {
+    assertExportExchangeRateMatches({ exportType, given: rate, input, official });
+
+    return [];
   }
 
   return official && !isExchangeRateInRange(rate, official.rate, EXPORT_EXCHANGE_RATE_LIMITS)
     ? [
-        `${describeExchangeRateRange({ code, limits: EXPORT_EXCHANGE_RATE_LIMITS, official: official.rate, rate, source: 'lo que dice el manual de ARCA' })} ARCA la puede rechazar (error 1667): revisá \`--cm\`.`,
+        `${describeExchangeRateRange({ code, limits: EXPORT_EXCHANGE_RATE_LIMITS, official: official.rate, rate, source: 'lo que dice el manual de ARCA' })} ARCA la puede rechazar (error 1667): revisá ${describeWrittenRate(input, '`--cm`')}.`,
       ]
     : [];
 }
@@ -164,7 +178,7 @@ export async function resolveExportMoney(options: {
   const quotation = currency.needsQuotation
     ? resolveExportQuotation(
         currency.fields.Moneda_Id,
-        await gateway.getQuotations(quotationDate.date),
+        await readExportQuotations(gateway, currency.fields.Moneda_Id, quotationDate),
         quotationDate.date,
       )
     : undefined;
@@ -179,6 +193,7 @@ export async function resolveExportMoney(options: {
           code: currency.fields.Moneda_Id,
           exportType,
           gateway,
+          input,
           quotationDate,
           rate: currency.fields.Moneda_ctz,
           tables,

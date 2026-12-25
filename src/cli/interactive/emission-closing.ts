@@ -1,29 +1,35 @@
 import { AppError, InputIssuesError, InputValidationError } from '../../lib/errors/app-error';
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import type { EmissionOutcome } from '../../modules/billing/billing.batch-run';
-import type { EmissionInterruption } from '../../modules/billing/emission-interruption';
-import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import type { ClientData } from '../../modules/clients/client-store';
 import { isEquivalentCommandShown } from '../../modules/config/config.schemas';
+import type { EmissionInterruption } from '../../modules/emission/emission-interruption';
+import type { EmissionOutcome } from '../../modules/emission/emission-outcome';
 import { isAuthorized } from '../../modules/interactive/steps/config-offer';
 import { BACK, type Back, type WizardConfirmContext, type WizardEditable } from '../../modules/interactive/wizard';
 import type { LocalSaveSubject } from '../../modules/local-data/local-save.presenter';
 import {
   type EmissionChoice,
   type EmissionConfirmationPlan,
-  planEmissionConfirmation,
   resolvePdfAfterConfirmation,
 } from '../../modules/pdf/pdf-decision';
+import type { UnsentVoucher } from '../../modules/pending/unsent';
 import { VoucherQueryError } from '../../modules/vouchers/voucher-history';
-import { colorize, commandPanel, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
+import { colorize, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 import type { CliArcaRuntime } from '../arca-runtime';
 import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-texts';
 import type { DeliveryInterruption } from '../interruption';
-import { LOCAL_RECORDS_WAITING_TEXT, writeLocalSaveNotices } from '../local-records';
+import { type LeavePendingOptions, offerToLeavePending } from '../leave-pending';
+import { LOCAL_RECORDS_WAITING_TEXT, type LocalPendings, writeLocalSaveNotices } from '../local-records';
+import { emitUnlessRepeated } from '../repeated-sale';
+import { ReportedError } from '../reported-error';
 
 import { actionChoice } from './action-choice';
 import { emitWaitingForArca } from './arca-wait';
 import { askEmission, EDIT_DATA, type EditData, type EmissionPromptOptions } from './emission-prompt';
+import { equivalentCommandPanel } from './equivalent-command-panel';
+import { createEmissionIssuer, type EmissionIssuer, type IssuerMemo } from './issuer';
+import { failOfferingPending, showErrorAndOffer } from './offer-pending';
 import { assertOutputVisible } from './output-guard';
 import { BACK_CHOICE, chooseManyStep, chooseOne } from './prompts';
 import { showAssistantError } from './show-assistant-error';
@@ -98,7 +104,7 @@ export async function chooseDataToEdit(
  */
 async function decideEmission(
   question: string,
-  plan: EmissionConfirmationPlan,
+  issuer: EmissionIssuer,
   context: WizardConfirmContext & Pick<EmissionContext<never>, 'fixed'>,
   onReopenReturn: () => void,
   copyCommand: (() => string) | undefined,
@@ -120,10 +126,12 @@ async function decideEmission(
       }
     }
 
-    const choice = await confirmEmission(question, plan, {
-      ...(copyCommand ? { copyCommand } : {}),
-      editable: context.editable.length > 0,
-    });
+    const choice = await issuer.confirm((plan) =>
+      confirmEmission(question, plan, {
+        ...(copyCommand ? { copyCommand } : {}),
+        editable: context.editable.length > 0,
+      }),
+    );
 
     if (choice !== EDIT_DATA) {
       return choice;
@@ -140,16 +148,29 @@ async function decideEmission(
  * al menu y perderlo (TUI-15). Los demas errores de ARCA o de red siguen de largo, como antes. Con `queryErrors` (la E,
  * que en una nota consulta el asociado si ARCA lo contesto sin su tipo) tambien vuelve si no se sabe si un comprobante
  * existe (`VoucherQueryError`), como al elegirlo (ARQ-22).
+ *
+ * Si falló porque ARCA no contesta (`unsentAfter`), antes ofrece dejarlo pendiente: con "Sí" se vuelve al menú, y con
+ * "No" sigue igual, sin repetir el error. El de una tabla obligatoria (`blocking`) lo pregunta `previewOrRetry`.
  */
 async function rejectedAsBack<T>(
   preview: () => Promise<T>,
-  options: { readonly queryErrors: boolean },
+  options: {
+    readonly isBlocking: (error: unknown) => boolean;
+    readonly leaveOptions: (error: unknown) => LeavePendingOptions | undefined;
+    readonly queryErrors: boolean;
+  },
 ): Promise<Back | T> {
   try {
     return await preview();
   } catch (error) {
     const queryError = options.queryErrors && error instanceof VoucherQueryError;
     const missingQuotation = error instanceof AppError && error.code === 'ARCA_QUOTATION_ERROR';
+    const leaving = options.isBlocking(error) ? undefined : options.leaveOptions(error);
+    const left = leaving && (await showErrorAndOffer(error, leaving));
+
+    if (left) {
+      throw new ReportedError(error);
+    }
 
     if (!(
       queryError ||
@@ -157,10 +178,13 @@ async function rejectedAsBack<T>(
       error instanceof InputValidationError ||
       error instanceof InputIssuesError
     )) {
-      throw error;
+      throw left === undefined ? error : new ReportedError(error);
     }
 
-    await showAssistantError(error);
+    if (left === undefined) {
+      await showAssistantError(error);
+    }
+
     writeBackToLastQuestion(
       queryError
         ? 'seguí desde ahí para volver a consultar.'
@@ -195,6 +219,8 @@ export interface EmissionContext<P> extends WizardConfirmContext {
   readonly fixed?: FixedData;
   /** Con `reopen`, la vista previa de la llamada anterior, si fue para el mismo estado. */
   readonly previewed?: P;
+  /** Ver `IssuerMemo`. */
+  readonly issuerMemo?: IssuerMemo;
   /** Guarda la vista previa recien hecha, para reusarla si se vuelve con `reopen`. */
   readonly keepPreview?: (previewed: P) => void;
   /** Con CAE, despues del PDF: lo emitido y su receptor, para ofrecer guardarlo como cliente (CLIENTES-1 PR 5). */
@@ -229,6 +255,10 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
     previewed: P,
     interruption: EmissionInterruption,
     onWaiting: () => void,
+    /** La config con los datos del emisor completados antes de emitir: lo que se guarda con el comprobante. */
+    config: CliArcaRuntime['config'],
+    /** Ver `RepeatedSalesRun`. */
+    seenSales: readonly string[],
   ) => Promise<EmissionOutcome<R>>;
   /**
    * Sale de la entrada, como la escribiria quien usa el CLI. Sin comando (`undefined`: un comprobante de un archivo que
@@ -243,6 +273,14 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
    * del cliente guardado (el último uso que no se anotó, el cliente que no se guardó).
    */
   readonly notices?: (results: readonly R[]) => Promise<void> | void;
+  /** Los avisos de la cola de pendientes (`LocalPendings.writeNotices`): también si la emisión falla, antes del error. */
+  readonly pendingNotices?: () => Promise<void>;
+  /** Para dejar pendiente lo que no se llegó a mandar porque ARCA no contesta. */
+  readonly leavePending?: {
+    readonly pendings: LocalPendings;
+    /** Los que se pueden dejar si la vista previa falló con ese error; si no fue por eso, ninguno. */
+    readonly unsentAfterPreview?: (error: unknown) => readonly UnsentVoucher[];
+  };
   /**
    * Con lo elegido en "¿Emitimos?": despues de emitir no se pregunta nada mas del PDF. Las preguntas van en
    * `delivery.whileAsking`, y con Ctrl+C se deja de generar.
@@ -252,6 +290,7 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
     previewed: P,
     pdf: boolean,
     delivery: DeliveryInterruption,
+    issuer: EmissionIssuer,
   ) => Promise<WrittenReceiver | undefined | void>;
   /** El PDF de la entrada, si ya viene decidido. */
   readonly pdf?: boolean;
@@ -335,15 +374,22 @@ function askBlockingTable({ reason, table }: BlockingTable): Promise<Back | 'rei
 
 /**
  * La vista previa (`rejectedAsBack`) y, si la corta una tabla obligatoria que se puede volver a consultar
- * (`UnreadTables.blocking`), la eleccion de `askBlockingTable` hasta que sale o se vuelve.
+ * (`UnreadTables.blocking`), la eleccion de `askBlockingTable` hasta que sale o se vuelve. Si no se vuelve a consultar,
+ * ofrece dejarlo pendiente.
  */
 async function previewOrRetry<T>(
   preview: () => Promise<T>,
-  options: { readonly queryErrors: boolean; readonly unread?: UnreadTables },
+  options: {
+    readonly leaveOptions: (error: unknown) => LeavePendingOptions | undefined;
+    readonly queryErrors: boolean;
+    readonly unread?: UnreadTables;
+  },
 ): Promise<Back | T> {
+  const isBlocking = (error: unknown): boolean => options.unread?.blocking?.(error) !== undefined;
+
   for (;;) {
     try {
-      return await rejectedAsBack(preview, options);
+      return await rejectedAsBack(preview, { ...options, isBlocking });
     } catch (error) {
       const blocking = options.unread?.blocking?.(error);
 
@@ -352,6 +398,12 @@ async function previewOrRetry<T>(
       }
 
       if ((await askBlockingTable(blocking)) === BACK) {
+        const leaving = options.leaveOptions(error);
+
+        if (leaving && (await offerToLeavePending(error, leaving))) {
+          throw new ReportedError(error);
+        }
+
         writeBackToLastQuestion('seguí desde ahí para volver a consultar.');
 
         return BACK;
@@ -382,7 +434,16 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
   // Lo guarda `emissionStep` solo si el estado es el mismo objeto: es la vista previa de esta misma entrada.
   const kept = context.reopen ? context.previewed : undefined;
   const unread = closing.unreadTables;
-  const first = kept ?? (await previewOrRetry(closing.preview, { queryErrors, unread }));
+  const { leavePending } = closing;
+  const leaveOptions = (error: unknown): LeavePendingOptions | undefined => {
+    const unsent = leavePending?.unsentAfterPreview?.(error) ?? [];
+
+    return leavePending && unsent.length > 0
+      ? { environment: runtime.environment, isBatch: false, pendings: leavePending.pendings, unsent }
+      : undefined;
+  };
+  const previewOptions = { leaveOptions, queryErrors, unread };
+  const first = kept ?? (await previewOrRetry(closing.preview, previewOptions));
 
   if (first === BACK) {
     return BACK;
@@ -394,7 +455,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
     writeTerminalOutput(closing.format(previewed.preview, { previewShown: false }));
 
     if (closing.equivalentCommand && isEquivalentCommandShown(runtime.config)) {
-      writeTerminalOutput(commandPanel('Esto equivale a:', closing.equivalentCommand()));
+      writeTerminalOutput(equivalentCommandPanel(closing.equivalentCommand()));
     }
   };
 
@@ -416,7 +477,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
       }
 
       unread.forget();
-      const again = await previewOrRetry(closing.preview, { queryErrors, unread });
+      const again = await previewOrRetry(closing.preview, previewOptions);
 
       if (again === BACK) {
         return BACK;
@@ -431,9 +492,10 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
   }
 
   const label = formatVoucherWithArticle(previewed.preview.voucherKind);
+  const issuer = createEmissionIssuer(runtime.config, [pdf], context.issuerMemo);
   const choice = await decideEmission(
     formatEmissionQuestion(label, runtime.environment),
-    planEmissionConfirmation({ flags: [pdf], mode: runtime.config.pdf }),
+    issuer,
     context,
     // Con la vista previa guardada, se vuelve a mostrar (sin consultar ARCA): lo ultimo en pantalla es lo que se emite.
     kept ? showPreview : () => undefined,
@@ -450,39 +512,81 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
 
   let authorized = false;
 
-  await emitWaitingForArca(
-    `Emitiendo ${label} en ARCA...`,
-    (interruption, setSpinnerText) =>
-      closing.emit(previewed, interruption, () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT)),
-    async (outcome, delivery) => {
-      // Lo muestra el menu, como cualquier error de un flujo.
-      if ('error' in outcome) {
-        throw outcome.error;
-      }
-
-      const [result] = outcome.results;
-
-      // Se emite un solo comprobante y, sin error, su resultado siempre esta.
-      if (!result) {
-        throw new Error('La emisión del asistente terminó sin resultado.');
-      }
-
-      // Error de quien llama: una vista previa nunca se muestra como emitida ni lleva PDF.
-      if (result.dryRun) {
-        throw new Error('El cierre del asistente recibió una entrada que no pide emitir.');
-      }
-
-      writeTerminalOutput(closing.format(result, { previewShown: true }));
-      writeLocalSaveNotices([closing.localSave(result)]);
-      await closing.notices?.(outcome.results);
-      const written = await closing.generatePdf(result, previewed, resolvePdfAfterConfirmation(pdf, choice), delivery);
-
-      authorized = isAuthorized(result.response);
-
-      if (authorized && result.response.cae && closing.receiver && context.onEmitted) {
-        context.onEmitted({ cae: result.response.cae, receiver: closing.receiver(result, previewed, written ?? {}) });
-      }
+  await emitUnlessRepeated(
+    {
+      asks: true,
+      cleanUp: async () => leavePending?.pendings.cleanUp(),
+      environment: runtime.environment,
+      isBatch: false,
+      writeNotices: async () => closing.pendingNotices?.(),
     },
+    ({ seenSales, willAsk }) =>
+      emitWaitingForArca(
+        `Emitiendo ${label} en ARCA...`,
+        (interruption, setSpinnerText) =>
+          closing.emit(
+            previewed,
+            interruption,
+            () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT),
+            issuer.config(),
+            seenSales,
+          ),
+        async (outcome, delivery) => {
+          if (willAsk(outcome)) {
+            return;
+          }
+
+          // Lo muestra el menu, como cualquier error de un flujo.
+          if ('error' in outcome) {
+            await closing.pendingNotices?.();
+
+            if (!leavePending) {
+              throw outcome.error;
+            }
+
+            return failOfferingPending(outcome.error, {
+              environment: runtime.environment,
+              isBatch: false,
+              pendings: leavePending.pendings,
+              unsent: outcome.unsent ?? [],
+              whileAsking: delivery.whileAsking,
+            });
+          }
+
+          const [result] = outcome.results;
+
+          // Se emite un solo comprobante y, sin error, su resultado siempre esta.
+          if (!result) {
+            throw new Error('La emisión del asistente terminó sin resultado.');
+          }
+
+          // Error de quien llama: una vista previa nunca se muestra como emitida ni lleva PDF.
+          if (result.dryRun) {
+            throw new Error('El cierre del asistente recibió una entrada que no pide emitir.');
+          }
+
+          writeTerminalOutput(closing.format(result, { previewShown: true }));
+          writeLocalSaveNotices([closing.localSave(result)]);
+          await closing.notices?.(outcome.results);
+          await closing.pendingNotices?.();
+          const written = await closing.generatePdf(
+            result,
+            previewed,
+            resolvePdfAfterConfirmation(pdf, choice),
+            delivery,
+            issuer,
+          );
+
+          authorized = isAuthorized(result.response);
+
+          if (authorized && result.response.cae && closing.receiver && context.onEmitted) {
+            context.onEmitted({
+              cae: result.response.cae,
+              receiver: closing.receiver(result, previewed, written ?? {}),
+            });
+          }
+        },
+      ),
   );
 
   return authorized;

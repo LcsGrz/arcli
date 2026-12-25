@@ -22,21 +22,44 @@ Un atajo por comprobante: `arcli fc` es lo mismo que `arcli factura c`. Cada uno
 
 ¿No sabés cuál? [¿Qué comprobante me toca?](comprobantes/README.md)
 
-## Consultar
+## Ver lo que facturaste
+
+Ninguno emite nada.
+
+| Comando                                 | Qué hace                                                                                                                         |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `arcli comprobantes [tipo]`             | Los de un día, un mes, un año o entre dos fechas, con su total y para exportar ([cómo](consultas.md#comprobantes-de-un-período)) |
+| `arcli comprobantes importar <archivo>` | Sumar lo que hiciste en la web de ARCA ([paso a paso](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca))                |
+| `arcli comprobantes --recibidos`        | Los que te hicieron otros, importados de ARCA ([paso a paso](consultas.md#comprobantes-recibidos))                               |
+| `arcli libro-iva`                       | Los archivos de ventas del Libro IVA Digital de un mes ([cómo](consultas.md#libro-iva-digital))                                  |
+| `arcli ultimos <tipo>`                  | Los últimos emitidos de un tipo                                                                                                  |
+| `arcli consultar <tipo> <número>`       | El detalle de un comprobante emitido                                                                                             |
+| `arcli pdf generar <tipo> <número>`     | El PDF de uno ya emitido ([PDF](pdf.md#pdf-de-un-comprobante-ya-emitido))                                                        |
+
+## Si se cortó al emitir
+
+No la cargues de nuevo sin mirar antes. [Qué hacer, paso a paso](consultas.md#si-se-cortó-al-emitir).
+
+| Comando                               | Qué hace                                                                     |
+| ------------------------------------- | ---------------------------------------------------------------------------- |
+| `arcli pendientes`                    | Los que no se sabe si se emitieron y los que dejaste para después. No emite  |
+| `arcli pendientes reintentar [id...]` | Los consulta en ARCA y **emite** los que no salieron, después de preguntarte |
+| `arcli pendientes descartar <id...>`  | Los saca de la lista, si no están emitidos. No emite                         |
+
+## Consultar en ARCA
 
 No emiten nada.
 
 | Comando                              | Qué hace                                                  |
 | ------------------------------------ | --------------------------------------------------------- |
-| `arcli ultimos <tipo>`               | Los últimos comprobantes emitidos en ARCA                 |
-| `arcli consultar <tipo> <número>`    | El detalle de un comprobante emitido                      |
 | `arcli padron <cuit>`                | Nombre, domicilio y condición IVA de un CUIT              |
 | `arcli fce-obligado <cuit>`          | Si un receptor está obligado a recibir FCE                |
 | `arcli constatar <tipo> <pv-número>` | Si un comprobante que recibiste existe en ARCA y coincide |
 | `arcli estado`                       | Si ARCA responde y tu punto de venta está habilitado      |
 | `arcli parametros [tabla]`           | Tablas de ARCA: puntos de venta, monedas, cotización      |
+| `arcli monotributo`                  | Las categorías, con sus topes y cuotas                    |
 
-Con ejemplos, en [consultas sin emitir](consultas.md).
+Con ejemplos, en [consultas](consultas.md).
 
 ## Preparar
 
@@ -46,8 +69,9 @@ Se usan una vez, o cada tanto.
 | ---------------------- | -------------------------------------------------------------------------------------------- |
 | `arcli config`         | Guardar valores por defecto y revisar si está todo listo ([configuración](configuration.md)) |
 | `arcli certificado`    | Pedir el certificado de ARCA y cargarlo ([certificado de testing](certificado-testing.md))   |
-| `arcli pdf`            | Instalar o revisar el plugin de PDF ([PDF](pdf-en-corto.md))                                 |
 | `arcli clientes`       | La agenda de clientes de esta computadora ([clientes](clientes.md))                          |
+| `arcli datos`          | Lo guardado en esta computadora, sus copias y cómo volver a una                              |
+| `arcli pdf`            | Con qué versión se generan los PDF ([PDF](pdf-en-corto.md))                                  |
 | `arcli acceso-directo` | Un ícono para abrir ARCLI con doble clic                                                     |
 | `arcli completado`     | Autocompletado con Tab en bash, zsh o fish                                                   |
 
@@ -66,6 +90,8 @@ Sirven en casi todos los comandos.
 | Flags                           | Qué hacen                                                                          |
 | ------------------------------- | ---------------------------------------------------------------------------------- |
 | `--previsualizar` \| `--emitir` | Solo la vista previa, o emitir sin preguntar. Sin ninguno, vista previa y pregunta |
+| `--revisar`                     | Revisa el comprobante o el lote, sin emitir ni preguntar                           |
+| `--dejar-pendiente`             | Al emitir, si ARCA no contesta, lo guarda para después; si contesta, se emite      |
 | `--testing` \| `--produccion`   | El entorno, si no es el de la config                                               |
 | `--json` \| `--bruto`           | Salida en JSON para scripts e IAs; `--bruto` suma la respuesta cruda de ARCA       |
 

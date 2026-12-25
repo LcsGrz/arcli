@@ -1,7 +1,8 @@
+import { type ExportVoucherKind, getExportVoucherKindByArcaType, isExportNote } from '../catalog/export-kinds';
 import type { ArcliConfig } from '../config/config.schemas';
+import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
 import type { ExportPreviewGateway } from './export.gateway';
-import { type ExportVoucherKind, getExportVoucherKindByArcaType, isExportNote } from './export.kinds';
 import {
   exportNoteHasAssociated,
   fetchExportAssociatedVoucher,
@@ -9,12 +10,21 @@ import {
   resolveExportAssociatedQuery,
 } from './export.notes';
 import { resolveExportPointOfSale } from './export.numbering';
+import { completeWithSavedTexts } from './export.saved-texts';
 import type {
   ExportAssociatedVoucherPayload,
   ExportDisplayInfo,
   ExportIssuedVoucher,
   ExportVoucherInput,
 } from './export.types';
+
+/** De donde sale el asociado, ademas de ARCA. */
+export interface AssociatedSources {
+  /** El que ya leyo quien llama. */
+  readonly read?: ExportIssuedVoucher;
+  /** La base de esta computadora, por los textos que ARCA cambia (`completeWithSavedTexts`). */
+  readonly records?: Pick<VoucherRecordStore, 'findByNumber'>;
+}
 
 export interface ResolvedAssociatedVoucher {
   readonly payload: ExportAssociatedVoucherPayload;
@@ -30,7 +40,7 @@ async function fetchAssociated(
   gateway: ExportPreviewGateway,
   runtime: { readonly config: ArcliConfig; readonly cuit: number },
   kind: ExportVoucherKind,
-  read: ExportIssuedVoucher | undefined,
+  { read, records }: AssociatedSources,
 ): Promise<ResolvedAssociatedVoucher> {
   const query = resolveExportAssociatedQuery({
     emitterCuit: runtime.cuit,
@@ -53,7 +63,7 @@ async function fetchAssociated(
       Cbte_punto_vta: query.pointOfSale,
       Cbte_tipo: query.arcaType,
     },
-    voucher,
+    voucher: voucher.doubtfulTexts ? voucher : await completeWithSavedTexts(voucher, records),
   };
 }
 
@@ -63,10 +73,10 @@ export async function resolveExportAssociated(
   gateway: ExportPreviewGateway,
   runtime: { readonly config: ArcliConfig; readonly cuit: number },
   kind: ExportVoucherKind,
-  read: ExportIssuedVoucher | undefined,
+  sources: AssociatedSources,
 ): Promise<ResolvedAssociatedVoucher | undefined> {
   return isExportNote(kind) && exportNoteHasAssociated(input, kind)
-    ? await fetchAssociated(input, gateway, runtime, kind, read)
+    ? await fetchAssociated(input, gateway, runtime, kind, sources)
     : undefined;
 }
 

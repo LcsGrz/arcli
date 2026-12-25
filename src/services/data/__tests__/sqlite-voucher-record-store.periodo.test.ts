@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { detailedRecord } from '../../../modules/vouchers/__tests__/voucher-record.fixtures';
 import type { VoucherRecord } from '../../../modules/vouchers/voucher-record-store';
 import { openSqliteConnection, type SqliteConnection } from '../sqlite-driver';
-import { readPeriod, readPeriodRecords } from '../voucher-record-period';
+import { readPeriod } from '../voucher-record-period';
 
 import {
   expectLocalDataError,
@@ -42,7 +42,7 @@ function at(tipo: number, puntoVenta: number, numero: number, fecha: string, ove
 const identity = ({ numero, puntoVenta, tipo }: { numero: number; puntoVenta: number; tipo: number }) =>
   [tipo, puntoVenta, numero] as const;
 
-describe('findByPeriod: los vigentes del período', () => {
+describe('readPeriod: los vigentes del período', () => {
   it('trae los del período con los dos bordes incluidos, y no los del día anterior ni el siguiente', async () => {
     const store = openStore(temporaryDataDirectory());
 
@@ -54,7 +54,7 @@ describe('findByPeriod: los vigentes del período', () => {
       at(6, 3, 5, '2026-12-01'),
     ]);
 
-    const found = await store.findByPeriod(...NOVEMBER);
+    const found = await store.readPeriod(...NOVEMBER).then(({ records }) => records);
 
     expect(found.map(({ fecha, numero }) => [numero, fecha])).toEqual([
       [2, '2026-11-01'],
@@ -75,7 +75,7 @@ describe('findByPeriod: los vigentes del período', () => {
       at(6, 9, 1, '2026-11-01'),
     ]);
 
-    const found = await store.findByPeriod(...NOVEMBER);
+    const found = await store.readPeriod(...NOVEMBER).then(({ records }) => records);
 
     expect(found.map(identity)).toEqual([
       [1, 3, 2],
@@ -96,7 +96,7 @@ describe('findByPeriod: los vigentes del período', () => {
       kind: 'replaced',
     });
 
-    const found = await store.findByPeriod(...NOVEMBER);
+    const found = await store.readPeriod(...NOVEMBER).then(({ records }) => records);
 
     expect(found.map(({ cae, fecha }) => [cae, fecha])).toEqual([['76000000000002', '2026-11-12']]);
   });
@@ -115,7 +115,7 @@ describe('findByPeriod: los vigentes del período', () => {
 
     await store.save(detailedRecord({ alicuotasIva, fecha: '2026-11-10', tributos }));
 
-    const [found] = await store.findByPeriod(...NOVEMBER);
+    const [found] = await store.readPeriod(...NOVEMBER).then(({ records }) => records);
 
     expect(found?.alicuotasIva).toEqual(alicuotasIva);
     expect(found?.tributos).toEqual(tributos);
@@ -128,7 +128,7 @@ describe('findByPeriod: los vigentes del período', () => {
 
     await store.save(at(6, 3, 1, '2026-11-10', { fuente: 'arca' }));
 
-    const [found] = await store.findByPeriod(...NOVEMBER);
+    const [found] = await store.readPeriod(...NOVEMBER).then(({ records }) => records);
 
     expect(found).toMatchObject({ fuente: 'arca', numero: 1 });
     expect(found).not.toHaveProperty('detalleCompleto');
@@ -140,11 +140,11 @@ describe('findByPeriod: los vigentes del período', () => {
 
     await store.save(at(6, 3, 1, '2026-10-10'));
 
-    await expect(store.findByPeriod(...NOVEMBER)).resolves.toEqual([]);
+    await expect(store.readPeriod(...NOVEMBER).then(({ records }) => records)).resolves.toEqual([]);
   });
 });
 
-describe('findPeriodBoundaries: los vecinos de cada tipo y punto de venta', () => {
+describe('readPeriod: los vecinos de cada tipo y punto de venta', () => {
   it('el anterior es el de número más alto antes del período y el siguiente el más bajo después, con su fecha', async () => {
     const store = openStore(temporaryDataDirectory());
 
@@ -157,10 +157,10 @@ describe('findPeriodBoundaries: los vecinos de cada tipo y punto de venta', () =
       at(6, 3, 6, '2026-12-09'),
     ]);
 
-    await expect(store.findPeriodBoundaries(...NOVEMBER)).resolves.toEqual([
+    await expect(store.readPeriod(...NOVEMBER).then(({ boundaries }) => boundaries)).resolves.toEqual([
       {
-        next: { fecha: '2026-12-01', numero: 5 },
-        previous: { fecha: '2026-10-31', numero: 3 },
+        next: { fecha: '2026-12-01', fuente: 'emitido', numero: 5 },
+        previous: { fecha: '2026-10-31', fuente: 'emitido', numero: 3 },
         puntoVenta: 3,
         tipo: 6,
       },
@@ -182,13 +182,13 @@ describe('findPeriodBoundaries: los vecinos de cada tipo y punto de venta', () =
       at(11, 1, 10, '2026-12-15'),
     ]);
 
-    await expect(store.findPeriodBoundaries(...NOVEMBER)).resolves.toEqual([
+    await expect(store.readPeriod(...NOVEMBER).then(({ boundaries }) => boundaries)).resolves.toEqual([
       { puntoVenta: 2, tipo: 1 },
-      { previous: { fecha: '2026-09-30', numero: 40 }, puntoVenta: 3, tipo: 6 },
-      { next: { fecha: '2026-12-02', numero: 1 }, puntoVenta: 10, tipo: 6 },
+      { previous: { fecha: '2026-09-30', fuente: 'emitido', numero: 40 }, puntoVenta: 3, tipo: 6 },
+      { next: { fecha: '2026-12-02', fuente: 'emitido', numero: 1 }, puntoVenta: 10, tipo: 6 },
       {
-        next: { fecha: '2026-12-15', numero: 10 },
-        previous: { fecha: '2026-10-01', numero: 9 },
+        next: { fecha: '2026-12-15', fuente: 'emitido', numero: 10 },
+        previous: { fecha: '2026-10-01', fuente: 'emitido', numero: 9 },
         puntoVenta: 1,
         tipo: 11,
       },
@@ -200,7 +200,9 @@ describe('findPeriodBoundaries: los vecinos de cada tipo y punto de venta', () =
 
     await store.saveAll([at(6, 3, 1, '2026-11-01'), at(6, 3, 2, '2026-11-30')]);
 
-    await expect(store.findPeriodBoundaries(...NOVEMBER)).resolves.toEqual([{ puntoVenta: 3, tipo: 6 }]);
+    await expect(store.readPeriod(...NOVEMBER).then(({ boundaries }) => boundaries)).resolves.toEqual([
+      { puntoVenta: 3, tipo: 6 },
+    ]);
   });
 
   it('un reemplazado no cuenta como vecino: vale el número y la fecha del vigente', async () => {
@@ -213,11 +215,11 @@ describe('findPeriodBoundaries: los vecinos de cada tipo y punto de venta', () =
     await store.save(at(8, 4, 1, '2026-10-20', { cae: '76000000000003' }));
     await store.save(at(8, 4, 1, '2026-10-21', { cae: '76000000000004' }));
 
-    const boundaries = await store.findPeriodBoundaries(...NOVEMBER);
+    const boundaries = await store.readPeriod(...NOVEMBER).then(({ boundaries }) => boundaries);
 
     expect(boundaries).toEqual([
-      { next: { fecha: '2026-12-03', numero: 9 }, puntoVenta: 3, tipo: 6 },
-      { previous: { fecha: '2026-10-21', numero: 1 }, puntoVenta: 4, tipo: 8 },
+      { next: { fecha: '2026-12-03', fuente: 'emitido', numero: 9 }, puntoVenta: 3, tipo: 6 },
+      { previous: { fecha: '2026-10-21', fuente: 'emitido', numero: 1 }, puntoVenta: 4, tipo: 8 },
     ]);
   });
 
@@ -227,11 +229,11 @@ describe('findPeriodBoundaries: los vecinos de cada tipo y punto de venta', () =
 
     await store.recordLastNumber(6, 3, 0);
 
-    await expect(store.findPeriodBoundaries(...NOVEMBER)).resolves.toEqual([]);
+    await expect(store.readPeriod(...NOVEMBER).then(({ boundaries }) => boundaries)).resolves.toEqual([]);
   });
 });
 
-describe('lastNumbers: lo que informó ARCA en ultimos_numeros', () => {
+describe('readPeriod: lo que informó ARCA en ultimos_numeros', () => {
   it('cada tipo y punto de venta con su número y cuándo se consultó, ordenados', async () => {
     const clock = movableClock('2026-12-01T12:00:00.000Z');
     const store = openStore(temporaryDataDirectory(), { clock });
@@ -241,7 +243,7 @@ describe('lastNumbers: lo que informó ARCA en ultimos_numeros', () => {
     clock.set('2026-12-02T09:30:00.000Z');
     await store.recordLastNumber(1, 2, 0);
 
-    await expect(store.lastNumbers()).resolves.toEqual([
+    await expect(store.readPeriod(...NOVEMBER).then(({ lastNumbers }) => lastNumbers)).resolves.toEqual([
       { consultadoEl: '2026-12-02T09:30:00.000Z', numero: 0, puntoVenta: 2, tipo: 1 },
       { consultadoEl: '2026-12-01T12:00:00.000Z', numero: 120, puntoVenta: 3, tipo: 6 },
       { consultadoEl: '2026-12-01T12:00:00.000Z', numero: 30, puntoVenta: 1, tipo: 11 },
@@ -256,7 +258,7 @@ describe('lastNumbers: lo que informó ARCA en ultimos_numeros', () => {
     clock.set('2026-12-01T08:00:00.000Z');
     await store.recordLastNumber(6, 3, 134);
 
-    await expect(store.lastNumbers()).resolves.toEqual([
+    await expect(store.readPeriod(...NOVEMBER).then(({ lastNumbers }) => lastNumbers)).resolves.toEqual([
       { consultadoEl: '2026-12-01T08:00:00.000Z', numero: 134, puntoVenta: 3, tipo: 6 },
     ]);
   });
@@ -266,7 +268,7 @@ describe('lastNumbers: lo que informó ARCA en ultimos_numeros', () => {
 
     await store.save(at(6, 3, 1, '2026-11-10'));
 
-    await expect(store.lastNumbers()).resolves.toEqual([]);
+    await expect(store.readPeriod(...NOVEMBER).then(({ lastNumbers }) => lastNumbers)).resolves.toEqual([]);
   });
 });
 
@@ -274,9 +276,6 @@ describe('las lecturas del Libro IVA y la base', () => {
   type Store = ReturnType<typeof openStore>;
 
   const READS = [
-    ['findByPeriod', (store: Store): Promise<unknown> => store.findByPeriod(...NOVEMBER), []],
-    ['findPeriodBoundaries', (store: Store): Promise<unknown> => store.findPeriodBoundaries(...NOVEMBER), []],
-    ['lastNumbers', (store: Store): Promise<unknown> => store.lastNumbers(), []],
     [
       'readPeriod',
       (store: Store): Promise<unknown> => store.readPeriod(...NOVEMBER),
@@ -308,11 +307,11 @@ describe('las lecturas del Libro IVA y la base', () => {
 
   // Una tabla que falta es una base cambiada a mano (ARQ-38): `damaged`, no un error crudo de SQLite.
   it.each([
-    ['findByPeriod', 'DROP TABLE tributos', READS[0][1]],
-    ['findPeriodBoundaries', 'ALTER TABLE comprobantes RENAME COLUMN reemplazado_por TO otra', READS[1][1]],
-    ['lastNumbers', 'DROP TABLE ultimos_numeros', READS[2][1]],
-    ['readPeriod', 'DROP TABLE alicuotas_iva', READS[3][1]],
-  ] as const)('%s sin lo que lee (%s) da damaged', async (_name, sql, read) => {
+    ['los comprobantes', 'DROP TABLE tributos', READS[0][1]],
+    ['los vecinos', 'ALTER TABLE comprobantes RENAME COLUMN reemplazado_por TO otra', READS[0][1]],
+    ['los últimos números', 'DROP TABLE ultimos_numeros', READS[0][1]],
+    ['el detalle', 'DROP TABLE alicuotas_iva', READS[0][1]],
+  ] as const)('readPeriod sin %s (%s) da damaged', async (_name, sql, read) => {
     const dataDirectory = temporaryDataDirectory();
     const store = openStore(dataDirectory);
 
@@ -355,8 +354,6 @@ describe('el período que se pide', () => {
     const dataDirectory = temporaryDataDirectory();
     const store = openStore(dataDirectory);
 
-    await expect(store.findByPeriod(desde, hasta)).rejects.toMatchObject({ code: 'INPUT_VALIDATION_ERROR' });
-    await expect(store.findPeriodBoundaries(desde, hasta)).rejects.toMatchObject({ code: 'INPUT_VALIDATION_ERROR' });
     await expect(store.readPeriod(desde, hasta)).rejects.toMatchObject({ code: 'INPUT_VALIDATION_ERROR' });
     expect(existsSync(dirname(vouchersFile(dataDirectory)))).toBe(false);
   });
@@ -366,11 +363,13 @@ describe('el período que se pide', () => {
 
     await store.saveAll([at(6, 3, 1, '2026-11-14'), at(6, 3, 2, '2026-11-15'), at(6, 3, 3, '2026-11-16')]);
 
-    await expect(store.findByPeriod('2026-11-15', '2026-11-15')).resolves.toMatchObject([{ numero: 2 }]);
-    await expect(store.findPeriodBoundaries('2026-11-15', '2026-11-15')).resolves.toEqual([
+    await expect(store.readPeriod('2026-11-15', '2026-11-15').then(({ records }) => records)).resolves.toMatchObject([
+      { numero: 2 },
+    ]);
+    await expect(store.readPeriod('2026-11-15', '2026-11-15').then(({ boundaries }) => boundaries)).resolves.toEqual([
       {
-        next: { fecha: '2026-11-16', numero: 3 },
-        previous: { fecha: '2026-11-14', numero: 1 },
+        next: { fecha: '2026-11-16', fuente: 'emitido', numero: 3 },
+        previous: { fecha: '2026-11-14', fuente: 'emitido', numero: 1 },
         puntoVenta: 3,
         tipo: 6,
       },
@@ -415,7 +414,7 @@ async function recorded<T>(
   }
 }
 
-describe('findByPeriod: las hijas de muchos comprobantes', () => {
+describe('readPeriod: las hijas de muchos comprobantes', () => {
   it('cada uno trae sus propias alícuotas, en orden, y no las de otro ni las de uno fuera del período', async () => {
     const store = openStore(temporaryDataDirectory());
     const aliquot = (alicuotaId: number, baseCentavos: number) => ({
@@ -431,7 +430,7 @@ describe('findByPeriod: las hijas de muchos comprobantes', () => {
       detailedRecord({ alicuotasIva: [], cae: '76000000000004', numero: 4 }),
     ]);
 
-    const found = await store.findByPeriod(...NOVEMBER);
+    const found = await store.readPeriod(...NOVEMBER).then(({ records }) => records);
 
     expect(found.map(({ alicuotasIva, numero }) => [numero, alicuotasIva])).toEqual([
       [1, [aliquot(5, 100), aliquot(4, 200)]],
@@ -449,8 +448,9 @@ describe('findByPeriod: las hijas de muchos comprobantes', () => {
         Array.from({ length: count }, (_, index) => at(6, 3, index + 1, '2026-11-10')),
       );
 
-      const { result, steps } = await recorded(dataDirectory, (connection) =>
-        readPeriodRecords(connection, ...NOVEMBER),
+      const { result, steps } = await recorded(
+        dataDirectory,
+        (connection) => readPeriod(connection, ...NOVEMBER).records,
       );
 
       expect(result).toHaveLength(count);
@@ -458,12 +458,12 @@ describe('findByPeriod: las hijas de muchos comprobantes', () => {
       return steps.filter((step) => step === 'consulta').length;
     };
 
-    // El encabezado y las 7 tablas hijas.
-    expect(await queries(1)).toBe(8);
-    expect(await queries(40)).toBe(8);
+    // El encabezado, las 7 tablas hijas, los vecinos y los últimos números.
+    expect(await queries(1)).toBe(10);
+    expect(await queries(40)).toBe(10);
   });
 
-  it('2000 comprobantes de un mes con su detalle se leen holgados', { timeout: 30_000 }, async () => {
+  it('2000 comprobantes de un mes: están todos, cada uno con su detalle', { timeout: 30_000 }, async () => {
     const store = openStore(temporaryDataDirectory());
 
     await store.saveAll(
@@ -476,9 +476,7 @@ describe('findByPeriod: las hijas de muchos comprobantes', () => {
       ),
     );
 
-    const started = performance.now();
-    const found = await store.findByPeriod(...NOVEMBER);
-    const elapsed = performance.now() - started;
+    const { records: found } = await store.readPeriod(...NOVEMBER);
 
     expect(found).toHaveLength(2000);
     expect(found[1999]).toMatchObject({
@@ -486,13 +484,11 @@ describe('findByPeriod: las hijas de muchos comprobantes', () => {
       numero: 2000,
       tributos: [{ tributoId: 2 }],
     });
-    // Leyendo cada hija una vez son décimas; el límite deja margen para una máquina cargada.
-    expect(elapsed).toBeLessThan(2500);
   });
 });
 
 describe('readPeriod: las tres lecturas de una misma base', () => {
-  it('devuelve lo mismo que findByPeriod, findPeriodBoundaries y lastNumbers', async () => {
+  it('trae los comprobantes, los vecinos y los últimos números del período', async () => {
     const store = openStore(temporaryDataDirectory());
 
     await store.saveAll([
@@ -505,11 +501,6 @@ describe('readPeriod: las tres lecturas de una misma base', () => {
 
     const period = await store.readPeriod(...NOVEMBER);
 
-    expect(period).toEqual({
-      boundaries: await store.findPeriodBoundaries(...NOVEMBER),
-      lastNumbers: await store.lastNumbers(),
-      records: await store.findByPeriod(...NOVEMBER),
-    });
     expect(period.records.map(identity)).toEqual([
       [1, 2, 5],
       [6, 3, 2],

@@ -1,12 +1,17 @@
 import Big from 'big.js';
 
 import { InputValidationError } from '../../lib/errors/app-error';
-import { formatArgentineAmount, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
+import { describeInvalidInput } from '../../lib/errors/input-issue';
+import {
+  amountReason,
+  EXCHANGE_RATE_DECIMALS,
+  formatArgentineAmount,
+  parseArgentineAmount,
+  tooManyDecimalsReason,
+} from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
 import { roundAmount } from '../billing/billing.amounts';
-import { formatMoneyLabel } from '../billing/billing.labels';
-
-import type { ExportRule } from './export.rule-types';
+import { exportTextLengthError, MAX_EXPORT_ITEM_DESCRIPTION_LENGTH } from '../catalog/export-texts';
 import {
   DEFAULT_EXPORT_CURRENCY_CODE,
   DEFAULT_EXPORT_UNIT_CODE,
@@ -14,38 +19,16 @@ import {
   EXPORT_AMOUNT_ONLY_UNIT_CODES,
   EXPORT_DISCOUNT_UNIT_CODE,
   EXPORT_UNSUPPORTED_UNIT_CODE,
-  type ExportItemInput,
-  type ExportItemPayload,
-  type ExportUnit,
-  type ExportVoucherInput,
-} from './export.types';
+} from '../catalog/export-values';
+import { formatMoneyLabel } from '../catalog/labels';
+
+import type { ExportRule } from './export.rule-types';
+import type { ExportItemInput, ExportItemPayload, ExportUnit, ExportVoucherInput } from './export.types';
 
 export const DEFAULT_EXPORT_ITEM_DESCRIPTION = 'Según detalle';
 
-/** Largos maximos del item: codigo (1760) y descripcion (1770), WSFEX v3.1.0. */
+/** Largo maximo del codigo del item (1760, WSFEX v3.1.0); el de la descripcion, en `export-texts`. */
 const MAX_EXPORT_ITEM_CODE_LENGTH = 50;
-export const MAX_EXPORT_ITEM_DESCRIPTION_LENGTH = 4000;
-
-/** Cantidad de caracteres como los cuenta ARCA, no unidades UTF-16: un emoji es uno. */
-function textLength(value: string): number {
-  return [...value].length;
-}
-
-/** El error de un texto mas largo que lo que acepta ARCA, o `undefined` si entra. */
-export function exportTextLengthError(options: {
-  readonly code?: number;
-  readonly label: string;
-  readonly max: number;
-  readonly value: string | undefined;
-}): string | undefined {
-  const length = textLength(options.value?.trim() ?? '');
-
-  if (length <= options.max) {
-    return undefined;
-  }
-
-  return `${options.label} no puede tener más de ${formatArgentineAmount(options.max)} caracteres y tiene ${formatArgentineAmount(length)}: ARCA lo rechaza${options.code === undefined ? '' : ` (error ${options.code})`}.`;
-}
 
 /**
  * Codigo y descripcion de cada item, antes de ir a ARCA: la descripcion hasta 4000 caracteres (1770, WSFEX v3.1.0).
@@ -130,10 +113,13 @@ export interface ExportItemsResult {
 }
 
 function parseItemAmount(part: string, field: string, raw: string, options: { allowNegative?: boolean } = {}): number {
-  const parsed = parseArgentineAmount(part, { allowNegative: options.allowNegative, maxDecimals: 6 });
+  const parsed = parseArgentineAmount(part, {
+    allowNegative: options.allowNegative,
+    maxDecimals: EXCHANGE_RATE_DECIMALS,
+  });
 
   if (!parsed.ok) {
-    throw new InputValidationError(`${field} del ítem "${raw}" no tiene un formato válido: ${parsed.reason}.`);
+    throw new InputValidationError(describeInvalidInput(`${field} del ítem "${raw}"`, parsed.reason));
   }
 
   return parsed.value;
@@ -296,9 +282,16 @@ export const EXPORT_ITEMS_TOTAL_RULE: ExportRule = {
   id: 'export-items-total',
 };
 
-/** Se valida antes de consultar ARCA: un total que no cierra no tiene por que autenticar en WSAA. */
-export function assertExportItemsTotal(inputs: readonly ExportItemInput[] | undefined, amount: number): void {
-  assertRules([EXPORT_ITEMS_TOTAL_RULE], { amount, items: inputs }, {});
+/**
+ * Se valida antes de consultar ARCA: un total que no cierra no tiene por que autenticar en WSAA. Con `currencyCode`
+ * (`--moneda`), el error nombra esa moneda; sin ella, la de la E por defecto.
+ */
+export function assertExportItemsTotal(
+  inputs: readonly ExportItemInput[] | undefined,
+  amount: number,
+  currencyCode?: string,
+): void {
+  assertRules([EXPORT_ITEMS_TOTAL_RULE], { amount, currencyCode, items: inputs }, {});
 }
 
 /** La unidad del item si ya es un codigo; un nombre (`"bonificacion"`) se resuelve con la tabla de WSFEX. */
@@ -311,7 +304,7 @@ function knownUnitCode(item: ExportItemInput): number | undefined {
 }
 
 /**
- * Descripcion, cantidad y precio de un item. La cantidad mayor a 0 es propia (tambien en la 97 y la 99: cantidad x
+ * Descripcion, cantidad y precio de un item, con hasta seis decimales. La cantidad mayor a 0 es propia (tambien en la 97 y la 99: cantidad x
  * precio es el importe). El precio, contra su unidad (`exportItemPriceProblem`) si ya se sabe: con un nombre, recien
  * en `buildExportItems`, con la tabla.
  */
@@ -320,12 +313,21 @@ function assertExportItemValues(item: ExportItemInput, unit = knownUnitCode(item
     throw new InputValidationError('Cada ítem necesita una descripción.');
   }
 
-  if (new Big(item.quantity).lte(0)) {
-    throw new InputValidationError(`La cantidad del ítem "${item.description}" tiene que ser mayor a 0.`);
+  // Los decimales, como en `--item`: con mas, ARCA recibiria otro numero que el escrito.
+  const quantityReason = amountReason(item.quantity, EXCHANGE_RATE_DECIMALS);
+
+  if (quantityReason) {
+    throw new InputValidationError(describeInvalidInput(`La cantidad del ítem "${item.description}"`, quantityReason));
   }
 
   if (!Number.isFinite(item.unitPrice)) {
     throw new InputValidationError(`El precio del ítem "${item.description}" no es válido.`);
+  }
+
+  const priceReason = tooManyDecimalsReason(item.unitPrice, EXCHANGE_RATE_DECIMALS);
+
+  if (priceReason) {
+    throw new InputValidationError(describeInvalidInput(`El precio del ítem "${item.description}"`, priceReason));
   }
 
   if (unit === undefined) {

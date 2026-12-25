@@ -1,15 +1,11 @@
+import type { ExportCountry } from '../catalog/export-country';
+import { BILLS_EXPORT_TYPE, type ExportType } from '../catalog/export-values';
 import { type ExportHabitual, exportHabitualOf } from '../clients/client-habitual';
 import type { StoredClient } from '../clients/client-store';
 import { type SavedClientLink, savedClientLink } from '../clients/saved-client';
 import type { ExportRuleContext } from '../export/export.rule-types';
 import { EXPORT_RULES } from '../export/export.rules';
-import {
-  BILLS_EXPORT_TYPE,
-  type ExportCountry,
-  type ExportItemInput,
-  type ExportType,
-  type ExportVoucherInput,
-} from '../export/export.types';
+import type { ExportItemInput, ExportVoucherInput } from '../export/export.types';
 
 import { exportItemsEntry } from './export-items';
 import type { ExportOptions, ExportRuleScope } from './export-optionals';

@@ -58,7 +58,10 @@ describe('ArcaBillingGateway', () => {
   it('fails before emitting when the numbering is exhausted', async () => {
     const gateway = createGateway({ getLastVoucher: vi.fn(async () => ({ cbteNro: 99_999_999 })) });
 
-    await expect(gateway.getNextVoucherNumber(3, 11)).rejects.toThrow(/no puede ser mayor a 99999999/);
+    await expect(gateway.getNextVoucherNumber(3, 11)).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message: expect.stringMatching(/factura C del punto de venta 3 supera el máximo de ARCA \(99999999\)/),
+    });
   });
 
   // TEST-23: el tope es inclusivo, 99999999 es un número válido (WSFEv1: "no puede ser mayor a 99999999").

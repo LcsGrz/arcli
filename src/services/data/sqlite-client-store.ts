@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { Clock } from '../../lib/time/clock';
+import { QUICK_BUSY_TIMEOUT_MS } from '../../lib/time/times';
 import { clientAlreadyExistsError, clientChangedError, clientNotFoundError } from '../../modules/clients/client-errors';
 import { clientMatchesSearch, normalizeClientAlias, parseClientRef } from '../../modules/clients/client-rules';
 import type { ClientData, ClientStore, StoredClient } from '../../modules/clients/client-store';
@@ -20,6 +21,7 @@ import {
 import { applyClientChanges, validateClient, validateClientChanges } from './client-validation';
 import { clientsDatabaseSpec } from './clients-database';
 import { CLIENTS_MIGRATIONS } from './clients-schema';
+import { createFreshDatabase } from './damaged';
 import { type DatabaseSpec, openExistingDatabase, openOrCreateDatabase, toLocalDataError } from './database-file';
 import { inImmediateTransaction, latestVersion, type MigrationContext, type SqliteMigration } from './migrations';
 import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
@@ -62,12 +64,6 @@ export interface SqliteClientStoreOptions {
   /** @internal Solo tests: pasos que se corren después de los del esquema (una "menor" de prueba). */
   readonly extraMigrations?: readonly SqliteMigration[];
 }
-
-/**
- * La espera de SQLite en la escritura rápida (`touch`), en ms: lo que tarda otro ARCLI en un guardado común, no lo que
- * dura una base tomada de verdad (eso lo espera el resto de las escrituras, hasta `WRITE_RETRY_BUDGET_MS`).
- */
-const QUICK_BUSY_TIMEOUT_MS = 250;
 
 interface WriteContext extends MigrationContext {
   readonly schema: number;
@@ -174,7 +170,13 @@ export function openSqliteClientStore(options: SqliteClientStoreOptions): Client
       const writeContext = context();
       const connection =
         whenMissing === undefined
-          ? await openOrCreateDatabase(driver, databaseSpec, writeContext, undefined, options.onTablesRestored)
+          ? await openOrCreateDatabase(
+              driver,
+              databaseSpec,
+              writeContext,
+              () => createFreshDatabase(driver, databaseSpec, writeContext),
+              options.onTablesRestored,
+            )
           : await openExistingDatabase(driver, databaseSpec, writeContext, {
               onTablesRestored: options.onTablesRestored,
               restoreMissingTables: true,

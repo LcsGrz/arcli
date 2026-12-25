@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
 import {
   buildExportItems,
   completeExportAmount,
@@ -7,6 +8,7 @@ import {
   parseExportItemArgument,
   resolveUnitCode,
 } from '../export.items';
+import { assertExportLocalFields } from '../export.resolve.local';
 import type { ExportUnit } from '../export.types';
 
 const UNITS: readonly ExportUnit[] = [
@@ -141,6 +143,21 @@ describe('buildExportItems', () => {
     ).toThrow('La suma de los ítems (1.000,50 USD) no coincide con `--monto` (`montoTotal`), que es 1.500 USD.');
   });
 
+  // Antes de consultar ARCA, el error decía USD aunque la E fuera en otra moneda.
+  it('antes de consultar ARCA, la suma que no cierra dice la moneda de la E', () => {
+    expect(() =>
+      assertExportLocalFields(
+        {
+          amount: 110,
+          currencyCode: 'EUR',
+          emit: false,
+          items: [{ description: 'Uno', quantity: 1, unitPrice: 100 }],
+        },
+        EXPORT_VOUCHER_KIND,
+      ),
+    ).toThrow('La suma de los ítems (100 EUR) no coincide con `--monto` (`montoTotal`), que es 110 EUR.');
+  });
+
   it('rechaza una cantidad que no es positiva y un precio negativo (1800)', () => {
     expect(() =>
       buildExportItems([{ description: 'Uno', quantity: 0, unitPrice: 100 }], 0, UNITS, 'Según detalle'),
@@ -182,7 +199,7 @@ describe('completeExportAmount', () => {
 
   it('valida cada ítem antes de sumar: el error es el del ítem', () => {
     expect(() => completeExportAmount({ items: [{ description: 'Uno', quantity: 0, unitPrice: 100 }] })).toThrow(
-      'La cantidad del ítem "Uno" tiene que ser mayor a 0.',
+      'La cantidad del ítem "Uno" no es válida: tiene que ser mayor a 0.',
     );
     expect(() => completeExportAmount({ items: [{ description: ' ', quantity: 1, unitPrice: 100 }] })).toThrow(
       'Cada ítem necesita una descripción.',

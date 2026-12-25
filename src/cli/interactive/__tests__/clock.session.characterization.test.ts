@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CertificateExpiredError } from '../../../modules/config/certificate-expiry';
 import { BACK } from '../../../modules/interactive/wizard';
-import { PdfPlugin } from '../../../services/pdf/pdf-plugin';
+import { mockPdfRender } from '../../../testing/pdf-renderer';
 import { stripAnsi } from '../../../ui';
 import {
   AFTER_MIDNIGHT,
@@ -555,8 +555,7 @@ describe('la medianoche pasa en "¿Emitimos?": se emite lo que mostró la vista 
   it('"Sí, emitir y generar el PDF": el PDF lleva las fechas de la vista previa', async () => {
     const render = vi.fn(async (_data: unknown) => new Uint8Array());
 
-    vi.spyOn(PdfPlugin.prototype, 'load').mockReturnValue({ render } as never);
-    vi.spyOn(PdfPlugin.prototype, 'getStatus').mockReturnValue({ installed: true } as never);
+    mockPdfRender(render);
     profile.writeConfig(
       profile.configWith(profile.healthy, {
         ...CLOCK_ASSISTANT_CONFIG,
@@ -850,7 +849,7 @@ describe('certificado que vence durante la sesión', () => {
     };
 
     setClock(secondsFromExpiry(-86_400));
-    expect(await menu()).toContain('falta 1 día: renovalo');
+    expect(await menu()).toContain('vence mañana: renovalo');
     setClock(secondsFromExpiry(-1));
     expect(await menu()).toContain('vence hoy: renovalo');
     setClock(secondsFromExpiry(1));

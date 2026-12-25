@@ -2,8 +2,8 @@ import Big from 'big.js';
 
 import { AppError } from '../../lib/errors/app-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
-import { BILLING_IVA_RATES, documentTypeFromCode, ivaRateFactor } from '../billing/arca-codes';
-import type { BillingDocumentType, BillingIvaRate } from '../billing/billing.schemas';
+import { BILLING_IVA_RATES, documentTypeFromCode, ivaRateFactor } from '../catalog/arca-codes';
+import type { BillingDocumentType, BillingIvaRate } from '../catalog/voucher-values';
 
 /** Un comprobante asociado (`CbtesAsoc`): el que ajusta una nota. */
 export interface IssuedAssociatedVoucher {
@@ -76,6 +76,20 @@ export interface IssuedVoucher {
   readonly taxes?: readonly IssuedTax[];
   readonly taxesAmount?: number;
   readonly total: number;
+  /**
+   * Los datos que ARCA no informó y el gateway completó (documento 99 número 0, importes en 0): para comparar no son
+   * lo mismo que un 0 informado. Sin definir si vinieron todos.
+   */
+  readonly uninformed?: ReadonlyArray<
+    | 'documentNumber'
+    | 'documentTypeCode'
+    | 'exemptAmount'
+    | 'ivaAmount'
+    | 'netAmount'
+    | 'taxesAmount'
+    | 'total'
+    | 'untaxedAmount'
+  >;
   /** Solo en los que no se pudieron leer (`UnreadableVoucher`). */
   readonly unreadable?: undefined;
   readonly untaxedAmount?: number;

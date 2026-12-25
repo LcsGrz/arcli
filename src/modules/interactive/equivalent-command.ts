@@ -1,12 +1,11 @@
 import { isSameCbu } from '../../lib/identity/cbu';
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
-import { DEFAULT_CURRENCY_CODE } from '../billing/billing.constants';
 import { isForeignCurrency } from '../billing/billing.currency';
 import type { BillingCommandInput } from '../billing/billing.schemas';
-import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../billing/currency-codes';
 import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
-import { getVoucherKindByShortcut } from '../billing/voucher-kind-map';
+import { DEFAULT_CURRENCY_CODE } from '../catalog/currency-defaults';
+import { getVoucherKindByShortcut } from '../catalog/voucher-kind-map';
 import { resolveBankAccountChoice } from '../config/bank-account-choice';
 import type { BankAccount } from '../config/bank-accounts';
 import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
@@ -22,7 +21,7 @@ const CONCEPT_FLAGS: Record<BillingCommandInput['concept'], string> = {
 
 /** Una moneda escrita que no es pesos. */
 const isForeign = (currency: string | undefined): boolean =>
-  Boolean(currency) && resolveBillingCurrencyCode(currency as string) !== ARCA_LOCAL_CURRENCY_CODE;
+  Boolean(currency) && isForeignCurrency({ currencyCode: currency });
 
 function identityFlags(input: BillingCommandInput): string[] {
   if (input.documentType === 'consumidor-final') {

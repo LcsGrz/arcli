@@ -1,13 +1,17 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { errorText } from '../../lib/files/file-error';
+import { imageType } from '../../lib/files/image-type';
 import type { LocalFiles } from '../../lib/files/local-files';
-import { isCertificateExpiringSoon, readCertificateExpiry } from '../../lib/security/certificate';
+import { formatBytes } from '../../lib/numbers/format-bytes';
+import { shortenPath } from '../../lib/paths/mask-path';
+import { readCertificateExpiry } from '../../lib/security/certificate';
 import { readPemFile } from '../../lib/security/pem';
 import { privateKeyPermissionWarning } from '../../lib/security/private-key-permissions';
+import { BROWSER_KEY_NOTICE, describeOldPdfPlugin } from '../pdf/old-pdf-plugin';
 import { listMissingIssuerKeys } from '../pdf/pdf-issuer';
 
 import { describeBankAccounts, listBankAccounts } from './bank-accounts';
-import { CERTIFICATE_EXPIRY_WARNING_DAYS } from './certificate-expiry';
+import { formatDaysUntilExpiry, isCertificateExpiryWarning } from './certificate-expiry';
 import {
   type ArcliConfig,
   type ArcliEnvironment,
@@ -41,16 +45,6 @@ export interface ConfigDoctorReport {
     readonly value?: string;
   }>;
   readonly ok: boolean;
-}
-
-/** Lo que `config revisar` necesita del plugin de PDF: lo mismo que muestra `arcli pdf estado`. */
-export interface ConfigDoctorPdfPlugin {
-  readonly browser?: string;
-  /** Version instalada, aunque no sea la que espera arcli; sin definir, no esta instalado. */
-  readonly installedVersion?: string;
-  /** Funciona, pero se instalo con otra version de arcli: sin las versiones o el navegador que fija esta. */
-  readonly staleInstall?: boolean;
-  readonly version: string;
 }
 
 /** Lo que valida `checkArcaProfile` para un entorno: CUIT, y que existan el certificado y la clave. */
@@ -87,10 +81,10 @@ function buildCertificateExpiryCheck(
       };
     }
 
-    if (isCertificateExpiringSoon(expiry, CERTIFICATE_EXPIRY_WARNING_DAYS)) {
+    if (isCertificateExpiryWarning(expiry)) {
       return {
         category: 'warning',
-        detail: `El ${name} vence en ${expiry.daysRemaining} días (${formattedDate}). ${renewal}`,
+        detail: `El ${name} vence ${formatDaysUntilExpiry(expiry.daysRemaining)} (${formattedDate}). ${renewal}`,
         label,
         section: 'certificados',
         value: formattedDate,
@@ -148,45 +142,31 @@ function buildPrivateKeyPermissionChecks(
   return checks;
 }
 
-function buildPdfPluginCheck(plugin: ConfigDoctorPdfPlugin): ConfigDoctorReport['checks'][number] {
-  const label = 'Plugin de PDF';
-  const warning = (detail: string) => ({ category: 'warning' as const, detail, label, section: 'pdf' as const });
+/** Por qué el PDF va a fallar por el logo: ya no está, no se puede leer o no es la imagen que dice su nombre. */
+function describeLogoProblem(path: string, files: LocalFiles): string | undefined {
+  const fix =
+    'Hasta que lo cambies, los PDF no salen. Elegí otro con `arcli config establecer emisor.logo <ruta>`, o sacalo con `arcli config eliminar emisor.logo`.';
 
-  if (!plugin.installedVersion) {
-    return warning('No está instalado: los PDFs no se pueden generar. Instalalo con `arcli pdf instalar` (~160 MB).');
+  if (!files.exists(path)) {
+    return `No se encontró el logo (${shortenPath(path)}). ${fix}`;
   }
 
-  if (plugin.installedVersion !== plugin.version) {
-    return warning(
-      `Está instalada la versión ${plugin.installedVersion} y ARCLI usa la ${plugin.version}. Actualizalo con \`arcli pdf instalar\`.`,
-    );
+  try {
+    return imageType(files.readBytes(path))
+      ? undefined
+      : `El logo (${shortenPath(path)}) no es una imagen PNG o JPG. ${fix}`;
+  } catch {
+    return `No se pudo leer el logo (${shortenPath(path)}). ${fix}`;
   }
-
-  if (!plugin.browser) {
-    return warning(
-      'No se encontró un navegador para generar los PDFs. `arcli pdf instalar` descarga uno, o indicá el tuyo con `arcli config establecer pdfNavegador <ruta>`.',
-    );
-  }
-
-  return {
-    category: 'ok',
-    // Es un consejo, no un aviso: el plugin anda, y un `warning` dejaria `ok` en false.
-    detail: `Instalado (versión ${plugin.version}), con el navegador ${plugin.browser}.${
-      plugin.staleInstall ? ' Lo instalaste con otra versión de ARCLI: te conviene correr `arcli pdf instalar`.' : ''
-    }`,
-    label,
-    section: 'pdf',
-    value: plugin.version,
-  };
 }
 
-/** `files` lee los certificados configurados, para el vencimiento. */
+/** `files` lee el logo y los certificados configurados, para el vencimiento; `oldPdfPluginBytes`, si quedó el plugin de antes. */
 export function buildConfigDoctorReport(
   config: ArcliConfig,
   now: Date,
   files: LocalFiles,
   runtimeChecks: readonly ConfigDoctorRuntimeCheck[] = [],
-  pdfPlugin?: ConfigDoctorPdfPlugin,
+  oldPdfPluginBytes?: number,
 ): ConfigDoctorReport {
   const checks: Array<ConfigDoctorReport['checks'][number]> = [];
 
@@ -377,13 +357,25 @@ export function buildConfigDoctorReport(
     });
   }
 
-  // Como los datos del emisor: un plugin que falta solo es aviso con pdf=siempre, asi `ok` no cae para quien no usa
-  // PDFs. Con "preguntar" se revisa si esta instalado (quien lo instalo lo usa) y con "nunca", nunca.
-  const checksPdfPlugin =
-    config.pdf === 'siempre' || (config.pdf !== 'nunca' && pdfPlugin?.installedVersion !== undefined);
+  const logoProblem = config.emisor.logo && describeLogoProblem(config.emisor.logo, files);
 
-  if (pdfPlugin && checksPdfPlugin) {
-    checks.push(buildPdfPluginCheck(pdfPlugin));
+  if (logoProblem) {
+    checks.push({ category: 'warning', detail: logoProblem, label: 'Logo', section: 'pdf' });
+  }
+
+  // Estos dos son un consejo, no un aviso: no impiden nada, y un `warning` dejaria `ok` en false.
+  if (oldPdfPluginBytes !== undefined) {
+    checks.push({
+      category: 'ok',
+      detail: describeOldPdfPlugin(oldPdfPluginBytes),
+      label: 'Plugin de PDF',
+      section: 'pdf',
+      value: formatBytes(oldPdfPluginBytes),
+    });
+  }
+
+  if (config.pdfNavegador) {
+    checks.push({ category: 'ok', detail: BROWSER_KEY_NOTICE, label: 'Navegador del PDF', section: 'pdf' });
   }
 
   for (const runtimeCheck of runtimeChecks) {

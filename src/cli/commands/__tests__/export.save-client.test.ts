@@ -104,6 +104,27 @@ describe('fe --guardar-cliente (CLIENTES-1 PR 5)', () => {
   });
 });
 
+describe('fe --guardar-cliente con el ID impositivo en uno solo de los dos (decidido el 20/12)', () => {
+  it('el guardado sin ID impositivo, mismo país y nombre: es el mismo, se le suma el ID y el aviso lo dice', async () => {
+    await fixture.seed({ alias: 'xltd', domicilio: '1 High St, London', nombre: 'X Ltd', pais: 212 });
+
+    const emitted = await run('fe', ...AMOUNT, ...RECEIVER, '--guardar-cliente', ...EMIT);
+    const clients = await fixture.store().list();
+
+    expect(clients).toEqual([expect.objectContaining({ alias: 'xltd', idImpositivo: 'GB-000-TEST' })]);
+    expect(json(emitted).clienteGuardado).toMatchObject({ alias: 'xltd', nuevo: false });
+    expect(warningsOf(emitted).replace(/[\s│╏]+/g, ' ')).toContain('se le sumaron el CUIT del país y el ID impositivo');
+  });
+
+  it('con otro ID impositivo guardado y el mismo nombre: son dos clientes', async () => {
+    await fixture.seed({ alias: 'xltd', idImpositivo: 'GB-999', nombre: 'X Ltd', pais: 212 });
+
+    json(await run('fe', ...AMOUNT, ...RECEIVER, '--guardar-cliente', 'xltd2', ...EMIT));
+
+    expect(await fixture.store().list()).toHaveLength(2);
+  });
+});
+
 describe('reconocer un cliente del exterior ya guardado (decisión A de la revisión, 5/12)', () => {
   it('el país por nombre que no es el del guardado: su alias es de otro cliente, INPUT_VALIDATION_ERROR antes de ARCA', async () => {
     await fixture.seed({

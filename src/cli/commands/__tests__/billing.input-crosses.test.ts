@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import { BillingService } from '../../../modules/billing/billing.service';
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { systemClock } from '../../../services/time/system-clock';
 import type { CliArcaRuntime } from '../../arca-runtime';
 
@@ -608,7 +608,7 @@ describe('cruces que quedan así (decidido)', () => {
 
   it('B (decidido: queda así): con otro flag del asociado, `--ar 0` sí se lee y es un error', () => {
     expect(() => billingInput({ args: [...base, '--ar', '0', '--apv', '2'], json: VOUCHER_FILE }, 'ncb')).toThrow(
-      /too_small/,
+      /tiene que ser un número entero positivo/,
     );
   });
 

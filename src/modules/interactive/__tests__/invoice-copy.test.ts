@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
+import { VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
 import type { IssuedVoucher } from '../../vouchers/voucher-history';
 import { copiedReceiverNotice, copyInvoiceAmounts, copyInvoiceReceiver } from '../invoice-copy';
 
@@ -82,8 +82,14 @@ describe('copyInvoiceAmounts', () => {
       ],
     });
 
-    expect(copyInvoiceAmounts(unknownRate, 'a')).toMatchObject({ ivaRateAmounts: undefined, limitation: /varias/ });
-    expect(copyInvoiceAmounts(notAddingUp, 'a')).toMatchObject({ ivaRateAmounts: undefined, limitation: /varias/ });
+    expect(copyInvoiceAmounts(unknownRate, 'a')).toMatchObject({
+      ivaRateAmounts: undefined,
+      limitation: expect.stringMatching(/varias/),
+    });
+    expect(copyInvoiceAmounts(notAddingUp, 'a')).toMatchObject({
+      ivaRateAmounts: undefined,
+      limitation: expect.stringMatching(/varias/),
+    });
   });
 
   // Revisión de #439: con varias alícuotas en el detalle, neto/IVA puede dar una tasa que no es ninguna de ellas.
@@ -141,7 +147,11 @@ describe('copyInvoiceAmounts', () => {
       'a',
     );
 
-    expect(copy).toMatchObject({ ivaRate: undefined, ivaRateAmounts: undefined, limitation: /varias/ });
+    expect(copy).toMatchObject({
+      ivaRate: undefined,
+      ivaRateAmounts: undefined,
+      limitation: expect.stringMatching(/varias/),
+    });
   });
 
   it('copies the rate when the IVA was rounded either way on the half cent', () => {

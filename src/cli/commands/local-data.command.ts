@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 
+import { InputValidationError } from '../../lib/errors/app-error';
 import { explicitEnvironment, resolveEnvironment } from '../../modules/config/arca-profile';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { localDataRestoreConfirmationError } from '../../modules/local-data/local-data-app-errors';
@@ -16,12 +17,12 @@ import {
   formatLocalDataStatusAsText,
   serializeLocalDataStatus,
 } from '../../modules/local-data/local-data-status.presenter';
-import { writeTerminalJson, writeTerminalOutput } from '../../ui';
+import { writeCommandOutput } from '../command-output';
 import { withConfigService } from '../config-service';
-import { confirmBelow } from '../confirm-below';
+import { confirmOrThrow } from '../confirm-below';
 import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp, createLocalDataHelp } from '../help';
-import { isPromptCancellation } from '../interactive/prompts';
+import { isInteractiveTerminal } from '../interactive-terminal';
 import { listLocalBackups, type LocalData, openLocalData, readLocalData, withLocalDataWaiting } from '../local-data';
 
 /*
@@ -32,6 +33,7 @@ import { listLocalBackups, type LocalData, openLocalData, readLocalData, withLoc
 
 interface LocalDataCommandOptions {
   readonly clientes?: boolean;
+  readonly recibidos?: boolean;
   readonly reemplazar?: boolean;
 }
 
@@ -54,9 +56,15 @@ function createContext(command: Command): LocalDataContext {
   return { environment, json, localData: openLocalData(config, { quiet: json }) };
 }
 
-/** Comprobantes del entorno, o clientes, que es una para los dos. */
-function databaseOf(environment: ArcliEnvironment, clients: boolean): LocalDatabaseRef {
-  return clients ? { base: 'clientes' } : { base: 'comprobantes', environment };
+/** Comprobantes del entorno, recibidos con `--recibidos`, o clientes, que es una para los dos. */
+function databaseOf(environment: ArcliEnvironment, { clientes, recibidos }: LocalDataCommandOptions): LocalDatabaseRef {
+  return clientes ? { base: 'clientes' } : { base: recibidos ? 'recibidos' : 'comprobantes', environment };
+}
+
+function rejectTwoDatabases({ clientes, recibidos }: LocalDataCommandOptions): void {
+  if (clientes && recibidos) {
+    throw new InputValidationError('`--clientes` no se combina con `--recibidos`: elegí una de las dos bases.');
+  }
 }
 
 async function showStatus(command: Command): Promise<void> {
@@ -66,27 +74,23 @@ async function showStatus(command: Command): Promise<void> {
     readLocalData(localData, requested === undefined ? undefined : [requested]),
   );
 
-  if (json) {
-    writeTerminalJson(serializeLocalDataStatus(status));
-
-    return;
-  }
-
-  writeTerminalOutput(formatLocalDataStatusAsText(status));
+  writeCommandOutput(json, {
+    json: () => serializeLocalDataStatus(status),
+    text: () => formatLocalDataStatusAsText(status),
+  });
 }
 
 async function showBackups(command: Command, options: LocalDataCommandOptions): Promise<void> {
+  rejectTwoDatabases(options);
+
   const { environment, json, localData } = createContext(command);
-  const database = databaseOf(environment, options.clientes === true);
+  const database = databaseOf(environment, options);
   const backups = await listLocalBackups(localData, database);
 
-  if (json) {
-    writeTerminalJson(serializeLocalDataBackups(localData.cuit, database, backups));
-
-    return;
-  }
-
-  writeTerminalOutput(formatLocalDataBackupsAsText(database, backups, localData.backupsEnabled));
+  writeCommandOutput(json, {
+    json: () => serializeLocalDataBackups(localData.cuit, database, backups),
+    text: () => formatLocalDataBackupsAsText(database, backups, localData.backupsEnabled),
+  });
 }
 
 /**
@@ -102,42 +106,33 @@ async function confirmRestore(plan: LocalRestorePlan, replace: boolean, interact
     throw localDataRestoreConfirmationError();
   }
 
-  try {
-    if (
-      await confirmBelow(formatLocalRestorePlanAsText(plan), '¿Restauramos?', 'Sí, restaurar', 'No, dejar la actual')
-    ) {
-      return;
-    }
-  } catch (error) {
-    if (!isPromptCancellation(error)) {
-      throw error;
-    }
-  }
-
-  throw localDataRestoreConfirmationError();
+  await confirmOrThrow(
+    formatLocalRestorePlanAsText(plan),
+    '¿Restauramos?',
+    'Sí, restaurar',
+    'No, dejar la actual',
+    localDataRestoreConfirmationError,
+  );
 }
 
 async function restore(backup: string, command: Command, options: LocalDataCommandOptions): Promise<void> {
+  rejectTwoDatabases(options);
+
   const { environment, json, localData } = createContext(command);
   const plan = await withLocalDataWaiting(localData, () =>
-    planLocalRestore(localData.port, { backup, clients: options.clientes === true, environment }),
+    planLocalRestore(localData.port, {
+      backup,
+      clients: options.clientes === true,
+      environment,
+      received: options.recibidos === true,
+    }),
   );
 
-  await confirmRestore(
-    plan,
-    options.reemplazar === true,
-    !json && Boolean(process.stdin.isTTY && process.stdout.isTTY),
-  );
+  await confirmRestore(plan, options.reemplazar === true, !json && isInteractiveTerminal());
 
   const result = await runLocalRestore(localData.port, plan);
 
-  if (json) {
-    writeTerminalJson(serializeLocalRestore(result));
-
-    return;
-  }
-
-  writeTerminalOutput(formatLocalRestoreAsText(result));
+  writeCommandOutput(json, { json: () => serializeLocalRestore(result), text: () => formatLocalRestoreAsText(result) });
 }
 
 export function registerLocalDataCommand(program: Command): void {
@@ -161,6 +156,7 @@ export function registerLocalDataCommand(program: Command): void {
     ),
   )
     .option('--clientes', 'las de la base de clientes en vez de la de comprobantes')
+    .option('--recibidos', 'las de los comprobantes recibidos')
     .action((options: LocalDataCommandOptions, command: Command) => showBackups(command, options));
   configureSpanishHelp(copiasCommand);
 
@@ -173,6 +169,7 @@ export function registerLocalDataCommand(program: Command): void {
     ),
   )
     .option('--clientes', 'restaurar la base de clientes (con `ultima`, la copia más nueva de clientes)')
+    .option('--recibidos', 'restaurar los comprobantes recibidos (con `ultima`, su copia más nueva)')
     .option('--reemplazar', 'restaurar sin preguntar')
     .action((backup: string, options: LocalDataCommandOptions, command: Command) => restore(backup, command, options));
   configureSpanishHelp(restaurarCommand);

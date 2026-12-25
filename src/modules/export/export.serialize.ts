@@ -1,17 +1,14 @@
 import { DEPRECATED_EXPORT_RESPONSE_KEYS } from '../../lib/json/deprecations';
-import { serializeSavedClientLink } from '../clients/saved-client';
+import { getExportVoucherKindByArcaType } from '../catalog/export-kinds';
+import { emissionJsonHeader } from '../emission/emission-json';
+import { rawResponseOrNotice } from '../emission/emission-result';
 import { serializeLocalSave } from '../local-data/local-save.presenter';
 import { serializePdfOutcome } from '../pdf/pdf.serialize';
 
-import { getExportVoucherKindByArcaType } from './export.kinds';
 import type { ExportExecutionResult, ExportResponseError } from './export.types';
 
 interface ExportSerializeOptions {
   readonly raw?: boolean;
-}
-
-export function formatRawResponse(result: ExportExecutionResult): unknown {
-  return result.response.raw ?? { mensaje: 'Sin emisión real. Usá `--emitir` para obtener una respuesta de ARCA.' };
 }
 
 /** Lo que WSFEX tiene y wsfe no: destino, incoterm, permisos, items reales y el asociado de las notas. */
@@ -75,20 +72,12 @@ export function serializeExportResult(
   result: ExportExecutionResult,
   options: ExportSerializeOptions = {},
 ): Record<string, unknown> {
-  const { errors, events } = result.response;
   const summary: Record<string, unknown> = {
-    atajo: result.voucherKind.shortcut,
-    avisos: result.warnings ?? [],
-    cae: result.response.cae,
-    caeVencimiento: result.response.caeVencimiento,
-    // CLIENTES-1 PR 3: solo si se facturó a un cliente guardado (aditivo).
-    ...(result.savedClient ? { clienteGuardado: serializeSavedClientLink(result.savedClient) } : {}),
-    comprobante: result.voucherKind.displayName,
-    ...(errors.length + events.length > 0 ? { deprecado: [DEPRECATED_EXPORT_RESPONSE_KEYS] } : {}),
-    entorno: result.environment,
-    errores: errors.map(withSpanishKeys),
-    estado: result.response.status,
-    eventos: events.map(withSpanishKeys),
+    ...emissionJsonHeader(result, {
+      deprecatedItemKeys: DEPRECATED_EXPORT_RESPONSE_KEYS,
+      deprecations: result.deprecations,
+      serializeItem: withSpanishKeys,
+    }),
     exportacion: formatExportBlock(result),
     // LIBRO-1: si quedó guardado en esta computadora; `null` sin nada que guardar (vista previa, rechazo sin CAE).
     guardadoLocal: serializeLocalSave(result.localRecord),
@@ -104,5 +93,5 @@ export function serializeExportResult(
     tipoArca: result.voucherKind.arcaType,
   };
 
-  return options.raw ? { ...summary, respuesta: formatRawResponse(result) } : summary;
+  return options.raw ? { ...summary, respuesta: rawResponseOrNotice(result) } : summary;
 }

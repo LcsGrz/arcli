@@ -38,19 +38,33 @@ function primaryCodeOf(error: unknown): number | undefined {
   return extended === undefined ? undefined : extended & 0xff;
 }
 
-/** SQLITE_READONLY_DBMOVED (https://www.sqlite.org/rescode.html#readonly_dbmoved). */
-const SQLITE_READONLY_DBMOVED = 1032;
+/**
+ * Los códigos con que SQLite dice que el archivo de la base se movió después de abrirlo: SQLITE_READONLY_DBMOVED (1032,
+ * https://www.sqlite.org/rescode.html#readonly_dbmoved) y, con el SQLite de Apple (el que usa bun en macOS),
+ * SQLITE_IOERR_VNODE (6922), que da en su lugar.
+ */
+const DATABASE_MOVED_CODES: ReadonlySet<number> = new Set([1032, 6922]);
 
 /**
- * SQLITE_READONLY_DBMOVED (1032), también envuelto en otro error (`cause`, como lo deja `toLocalDataError`): la conexión
- * quedó sobre un archivo que otro movió después de abrirlo (restaurar una copia aparta la base), y SQLite no deja
- * escribir en él. No es una carpeta de solo lectura: abriendo de nuevo se escribe en la base que quedó (ARQ-37).
+ * SQLITE_READONLY_DBMOVED (1032) o SQLITE_IOERR_VNODE (6922), también envueltos en otro error (`cause`, como lo deja
+ * `toLocalDataError`): la conexión quedó sobre un archivo que otro movió después de abrirlo (restaurar una copia aparta
+ * la base), y SQLite no deja escribir en él. No es una carpeta de solo lectura ni un disco que falla: abriendo de nuevo
+ * se escribe en la base que quedó (ARQ-37).
  */
 export function isSqliteDatabaseMoved(error: unknown): boolean {
-  return (
-    extendedCodeOf(error) === SQLITE_READONLY_DBMOVED ||
-    (error instanceof Error && extendedCodeOf(error.cause) === SQLITE_READONLY_DBMOVED)
-  );
+  const moved = (candidate: unknown) => DATABASE_MOVED_CODES.has(extendedCodeOf(candidate) ?? 0);
+
+  return moved(error) || (error instanceof Error && moved(error.cause));
+}
+
+/**
+ * SQLITE_READONLY (8) sin código extendido, también en `cause`: la conexión quedó en solo lectura al abrirla. En Windows
+ * no siempre es un permiso: si otro proceso tiene agarrado el archivo en ese instante (otro ARCLI que cambia una base
+ * dañada por la nueva, un antivirus, OneDrive), SQLite no espera y lo abre así (`winOpen` en os_win.c). Abriendo de nuevo
+ * se escribe.
+ */
+export function isSqliteOpenedReadOnly(error: unknown): boolean {
+  return extendedCodeOf(error) === 8 || (error instanceof Error && extendedCodeOf(error.cause) === 8);
 }
 
 /**

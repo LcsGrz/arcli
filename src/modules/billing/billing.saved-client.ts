@@ -1,4 +1,18 @@
 import { InputValidationError } from '../../lib/errors/app-error';
+import { lowerFirst, upperFirst } from '../../lib/text/title-case';
+import { CONSUMER_DOCUMENT_NUMBER, ivaConditionFromCode, ivaConditionLabel } from '../catalog/arca-codes';
+import type { VoucherKindDefinition, VoucherShortcut } from '../catalog/voucher-kind.types';
+import {
+  getVoucherKindByFamilyAndLetter,
+  getVoucherKindByShortcut,
+  isFceInvoice,
+  isNote,
+} from '../catalog/voucher-kind-map';
+import {
+  formatVoucherSubject,
+  formatVoucherWithArticle,
+  formatVoucherWithIndefiniteArticle,
+} from '../catalog/voucher-names';
 import {
   type BillingHabitual,
   billingHabitualFor,
@@ -14,38 +28,21 @@ import {
   type SavedClientLink,
   savedClientLink,
   savedClientOf,
+  type SavedClientRef,
   type SavedClients,
+  writtenClientRef,
 } from '../clients/saved-client';
 
-import { CONSUMER_DOCUMENT_NUMBER, ivaConditionFromCode, ivaConditionLabel } from './arca-codes';
 import type { BillingInputLayers } from './billing.input-groups';
 import { isIvaConditionAllowed, missingIvaReceiverMessage } from './billing.iva-receptor';
 import type { BillingJsonInput } from './billing.json-input';
 import type { BillingCommandInput } from './billing.schemas';
-import type { VoucherKindDefinition, VoucherShortcut } from './billing.types';
-import { getVoucherKindByFamilyAndLetter, getVoucherKindByShortcut, isFceInvoice, isNote } from './voucher-kind-map';
-import { formatVoucherSubject, formatVoucherWithArticle, formatVoucherWithIndefiniteArticle } from './voucher-names';
 
 /**
  * El cliente guardado en la entrada de A, B y C (CLIENTES-1 PR 3, diseño "El flag `--cliente`"): completa documento,
  * condición de IVA, nombre y domicilio del receptor por debajo de lo escrito (flags > `--cargar` > cliente > config).
  * Reglas propias de ARCLI: las de ARCA sobre el receptor (letra, consumidor final) siguen en la validación de siempre.
  */
-
-/** De dónde salió la referencia: `--cliente` (vale para todo el lote) o la clave `cliente` del comprobante. */
-interface SavedClientRef {
-  readonly from: 'file' | 'flag';
-  readonly ref: string;
-}
-
-/** `--cliente` gana a la clave `cliente` de cada comprobante, como todo flag frente al archivo (decidido el 4/12). */
-function savedClientRefOf({ file, flags }: Pick<BillingInputLayers, 'file' | 'flags'>): SavedClientRef | undefined {
-  if (flags.cliente?.trim()) {
-    return { from: 'flag', ref: flags.cliente.trim() };
-  }
-
-  return file.cliente?.trim() ? { from: 'file', ref: file.cliente.trim() } : undefined;
-}
 
 /**
  * Las referencias a buscar antes de armar la entrada (`lookupSavedClients`): la de `--cliente` o la de cada comprobante
@@ -107,7 +104,7 @@ function assertOneReceiver(layers: Pick<BillingInputLayers, 'file' | 'flags'>, r
     const flag = DOCUMENT_FLAGS[flags.tipoDocumento?.trim().toLowerCase() ?? ''] ?? 'el documento de los flags';
 
     throw new InputValidationError(
-      `${capitalize(refText(ref))} y ${flag} son dos receptores: el cliente guardado ya trae su documento.`,
+      `${upperFirst(refText(ref))} y ${flag} son dos receptores: el cliente guardado ya trae su documento.`,
       { campo: 'cliente' },
       `Dejá uno: ${refText(ref)} o ${flag}.`,
     );
@@ -120,10 +117,6 @@ function assertOneReceiver(layers: Pick<BillingInputLayers, 'file' | 'flags'>, r
       `Dejá uno: el documento del archivo o ${refText(ref)}.`,
     );
   }
-}
-
-function capitalize(text: string): string {
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }
 
 /**
@@ -204,7 +197,7 @@ export function billingHabitualLayer(
   layers: Pick<BillingInputLayers, 'file' | 'flags' | 'shortcut'>,
   savedClients: SavedClients | undefined,
 ): BillingHabitualLayer {
-  const ref = savedClientRefOf(layers);
+  const ref = writtenClientRef(layers);
   const found = ref && savedClients?.byRef.get(ref.ref);
 
   if (!found || found instanceof Error) {
@@ -229,7 +222,7 @@ export function billingHabitualLayer(
  * ignoran con aviso, como la alícuota de la config en la C, y no cortan la factura).
  */
 export function ignoredHabitualWarnings(
-  input: Pick<BillingCommandInput, 'savedClient' | 'savedClientIgnored' | 'shortcut'>,
+  input: Pick<BillingCommandInput, 'documentNumber' | 'savedClient' | 'savedClientIgnored' | 'shortcut'>,
 ): string[] {
   const voucherKind = getVoucherKindByShortcut(input.shortcut);
 
@@ -237,8 +230,12 @@ export function ignoredHabitualWarnings(
     return [];
   }
 
-  const ref = input.savedClient?.alias ?? input.savedClient?.id;
-  const client = ref === undefined ? 'del cliente' : `del cliente "${ref}"`;
+  const { documentNumber, savedClient } = input;
+  // Como `clientRef`: el alias, si no el documento (el del receptor es el del cliente; sin documento, el 0 del
+  // consumidor final) y si no el id.
+  const document =
+    documentNumber === undefined || documentNumber === CONSUMER_DOCUMENT_NUMBER ? undefined : String(documentNumber);
+  const client = savedClient ? `del cliente "${savedClient.alias ?? document ?? savedClient.id}"` : 'del cliente';
 
   // La C no informa IVA (WSFEv1 v4.7, 10071).
   return [`La alícuota habitual ${client} no se usa: ${formatVoucherWithArticle(voucherKind)} no discrimina IVA.`];
@@ -255,7 +252,7 @@ export function resolveSavedClient(
   layers: Pick<BillingInputLayers, 'file' | 'flags' | 'shortcut'> & { readonly savedClients?: SavedClients },
   hasAssociatedVoucher: boolean,
 ): SavedClientReceiver | undefined {
-  const ref = savedClientRefOf(layers);
+  const ref = writtenClientRef(layers);
 
   if (!ref) {
     return undefined;
@@ -298,7 +295,7 @@ export function savedConditionDoesNotFit(
   const alternative = other ? `Usá \`arcli ${other.shortcut} --cliente ${clientCommandRef(client)}\`, o pasá` : 'Pasá';
 
   return {
-    error: `${name} es ${condition.charAt(0).toLowerCase()}${condition.slice(1)}: no va en ${voucherKind ? formatVoucherWithIndefiniteArticle(voucherKind) : 'este comprobante'}.`,
+    error: `${name} es ${lowerFirst(condition)}: no va en ${voucherKind ? formatVoucherWithIndefiniteArticle(voucherKind) : 'este comprobante'}.`,
     suggestion: `${alternative} la condición con \`--ir-*\` (o \`--iva-receptor\`).`,
   };
 }

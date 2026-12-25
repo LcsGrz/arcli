@@ -2,6 +2,7 @@ import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { serializeError } from '../../../lib/errors/serialize-error';
+import { failureOf } from '../../../testing/failures';
 import { localDataRestoreConfirmationError } from '../local-data-app-errors';
 import { serializeLocalDataBackups, serializeLocalRestore } from '../local-data-backups.presenter';
 import { LocalDataError, type LocalDataErrorReason } from '../local-data-error';
@@ -27,10 +28,16 @@ const MOTIVOS: Readonly<Record<LocalDataErrorReason, string>> = {
 const COPY_27 = backupView('comprobantes-2026-11-27-120000.db', '2026-11-27T15:00:00.000Z');
 const COPY_26 = backupView('comprobantes-2026-11-26-120000.db', '2026-11-26T15:00:00.000Z');
 const CLIENTS_26 = backupView('clientes-2026-11-26-120000.db', '2026-11-26T15:00:00.000Z');
+/** La más nueva de todas: `ultima` sola no la puede elegir. */
+const RECEIVED_28 = backupView('recibidos-2026-11-28-120000.db', '2026-11-28T15:00:00.000Z');
 
 const withCopies = (extra: Parameters<typeof fakeLocalDataPort>[0] = {}) =>
   fakeLocalDataPort({
-    backups: { clientes: [CLIENTS_26], 'comprobantes-testing': [COPY_27, COPY_26] },
+    backups: {
+      clientes: [CLIENTS_26],
+      'comprobantes-testing': [COPY_27, COPY_26],
+      'recibidos-testing': [RECEIVED_28],
+    },
     descriptions: {
       clientes: { exists: true, records: 2, savedSince: 1, setAside: [] },
       'comprobantes-testing': { exists: true, records: 4, savedSince: 3, setAside: [] },
@@ -39,10 +46,7 @@ const withCopies = (extra: Parameters<typeof fakeLocalDataPort>[0] = {}) =>
   });
 
 const request = (backup: string, clients = false) => ({ backup, clients, environment: 'testing' as const });
-
-async function failureOf(promise: Promise<unknown>) {
-  return serializeError(await promise.then(() => undefined).catch((error: unknown) => error));
-}
+const receivedRequest = (backup: string) => ({ ...request(backup), received: true });
 
 describe('resolveRestoreDatabase (DATOS-1, P2)', () => {
   it.each([
@@ -54,6 +58,24 @@ describe('resolveRestoreDatabase (DATOS-1, P2)', () => {
     ['ultima', request('ultima'), { base: 'comprobantes', environment: 'testing' }],
     ['ultima --clientes', request('ultima', true), { base: 'clientes' }],
     ['un nombre clientes-….db, sin --clientes', request('clientes-2026-11-26-120000.db'), { base: 'clientes' }],
+    ['ultima --recibidos', receivedRequest('ultima'), { base: 'recibidos', environment: 'testing' }],
+    [
+      'un nombre recibidos-….db, sin --recibidos',
+      request('recibidos-2026-11-28-120000.db'),
+      { base: 'recibidos', environment: 'testing' },
+    ],
+    // El flag le gana al nombre.
+    [
+      'un nombre clientes-….db con --recibidos',
+      receivedRequest('clientes-2026-11-26-120000.db'),
+      { base: 'recibidos', environment: 'testing' },
+    ],
+    [
+      'un nombre comprobantes-….db con --recibidos',
+      receivedRequest('comprobantes-2026-11-26-120000.db'),
+      { base: 'recibidos', environment: 'testing' },
+    ],
+    ['un nombre recibidos-….db con --clientes', request('recibidos-2026-11-28-120000.db', true), { base: 'clientes' }],
   ])('%s', (_name, given, expected) => {
     expect(resolveRestoreDatabase(given)).toEqual(expected);
   });
@@ -97,7 +119,7 @@ describe('planLocalRestore (DATOS-1)', () => {
     const port = withCopies();
     const clients = name.includes('--clientes');
 
-    expect(await failureOf(planLocalRestore(port, request(backup, clients)))).toMatchObject({
+    expect(await failureOf(() => planLocalRestore(port, request(backup, clients)))).toMatchObject({
       codigo: 'LOCAL_DATA_ERROR',
       detalles: { motivo: 'no-existe' },
       sugerencia: expect.stringContaining(
@@ -107,15 +129,37 @@ describe('planLocalRestore (DATOS-1)', () => {
     expect(port.calls.restore).toEqual([]);
   });
 
+  it('ultima --recibidos: la de recibidos', async () => {
+    await expect(planLocalRestore(withCopies(), receivedRequest('ultima'))).resolves.toMatchObject({
+      backup: RECEIVED_28,
+      database: { base: 'recibidos', environment: 'testing' },
+    });
+  });
+
+  it.each([
+    ['una de clientes con --recibidos', receivedRequest(basename(CLIENTS_26.path)), '--recibidos'],
+    ['una de comprobantes con --recibidos', receivedRequest(basename(COPY_26.path)), '--recibidos'],
+    ['una de recibidos con --clientes', request(basename(RECEIVED_28.path), true), '--clientes'],
+  ])('%s: no-existe, sin restaurar ninguna', async (_name, given, flag) => {
+    const port = withCopies();
+
+    expect(await failureOf(() => planLocalRestore(port, given))).toMatchObject({
+      codigo: 'LOCAL_DATA_ERROR',
+      detalles: { motivo: 'no-existe' },
+      sugerencia: expect.stringContaining(`arcli datos copias ${flag}`),
+    });
+    expect(port.calls.restore).toEqual([]);
+  });
+
   it('ultima sin copias: no-existe', async () => {
-    expect(await failureOf(planLocalRestore(fakeLocalDataPort(), request('ultima')))).toMatchObject({
+    expect(await failureOf(() => planLocalRestore(fakeLocalDataPort(), request('ultima')))).toMatchObject({
       codigo: 'LOCAL_DATA_ERROR',
       detalles: { motivo: 'no-existe' },
     });
   });
 
   it('una ruta pedida sale enmascarada en el mensaje, sin la carpeta del usuario', async () => {
-    const failure = await failureOf(planLocalRestore(withCopies(), request(COPY_26.path)));
+    const failure = await failureOf(() => planLocalRestore(withCopies(), request(COPY_26.path)));
 
     expect(failure.error).toContain('.../copias/comprobantes-2026-11-26-120000.db');
     expect(failure.error).not.toContain('ana-ficticia');
@@ -178,7 +222,7 @@ describe('planLocalRestore (DATOS-1)', () => {
         descriptions: { 'comprobantes-testing': { exists: true, problem, records: 0, setAside: [] } },
       });
 
-      expect(await failureOf(planLocalRestore(port, request('ultima')))).toMatchObject({
+      expect(await failureOf(() => planLocalRestore(port, request('ultima')))).toMatchObject({
         codigo: 'LOCAL_DATA_ERROR',
         detalles: { motivo: MOTIVOS[problem] },
       });
@@ -191,7 +235,7 @@ describe('planLocalRestore (DATOS-1)', () => {
 
     port.listBackups = () => Promise.reject(new LocalDataError('read-only', '/Users/ana-ficticia/copias'));
 
-    expect(await failureOf(planLocalRestore(port, request('ultima')))).toMatchObject({
+    expect(await failureOf(() => planLocalRestore(port, request('ultima')))).toMatchObject({
       codigo: 'LOCAL_DATA_ERROR',
       detalles: { motivo: 'solo-lectura' },
       error: 'No se puede escribir en la carpeta de datos.',
@@ -203,7 +247,7 @@ describe('planLocalRestore (DATOS-1)', () => {
   it('la base tomada al contar: LOCAL_DATA_ERROR locked', async () => {
     const port = withCopies({ describeError: { 'comprobantes-testing': new LocalDataError('locked', 'tomada') } });
 
-    expect(await failureOf(planLocalRestore(port, request('ultima')))).toMatchObject({
+    expect(await failureOf(() => planLocalRestore(port, request('ultima')))).toMatchObject({
       codigo: 'LOCAL_DATA_ERROR',
       detalles: { motivo: 'base-tomada' },
       sugerencia: expect.stringContaining('otras instancias de ARCLI'),
@@ -249,7 +293,7 @@ describe('runLocalRestore (DATOS-1)', () => {
   ])('una copia o una base que no deja (%s): LOCAL_DATA_ERROR con el motivo', async (reason, message) => {
     const port = withCopies({ restoreError: new LocalDataError(reason, '/Users/ana-ficticia/…') });
     const plan = await planLocalRestore(port, request('ultima'));
-    const failure = await failureOf(runLocalRestore(port, plan));
+    const failure = await failureOf(() => runLocalRestore(port, plan));
 
     expect(failure).toMatchObject({ codigo: 'LOCAL_DATA_ERROR', detalles: { motivo: MOTIVOS[reason] } });
     expect(failure.error).toMatch(message);
@@ -261,7 +305,7 @@ describe('los textos de LOCAL_DATA_ERROR (revisión de #356)', () => {
   const restoreFailure = async (reason: LocalDataErrorReason, clients = false) => {
     const port = withCopies({ restoreError: new LocalDataError(reason, 'x') });
 
-    return failureOf(runLocalRestore(port, await planLocalRestore(port, request('ultima', clients))));
+    return failureOf(async () => runLocalRestore(port, await planLocalRestore(port, request('ultima', clients))));
   };
 
   it('una copia de clientes que no corresponde no habla de entornos', async () => {

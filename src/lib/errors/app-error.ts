@@ -6,17 +6,30 @@ export const HELP_SUGGESTION = 'Usá `arcli ayuda` o `arcli <comando> --ayuda` p
 export class AppError extends Error {
   public readonly code: ErrorCode;
   public readonly details?: Record<string, unknown>;
+  /** Con qué sale el proceso, si no es 1. */
+  public readonly exitCode?: number;
   /** Que hacer ahora; sale como "Sugerencia" en texto y `sugerencia` en JSON. */
   public readonly suggestion?: string;
+  /** Algo mas para quien lo lee en la pantalla, despues de la sugerencia. No sale en el JSON. */
+  public readonly screenNote?: string;
 
   public constructor(
     message: string,
-    options: { cause?: unknown; code: ErrorCode; details?: Record<string, unknown>; suggestion?: string },
+    options: {
+      cause?: unknown;
+      code: ErrorCode;
+      details?: Record<string, unknown>;
+      exitCode?: number;
+      screenNote?: string;
+      suggestion?: string;
+    },
   ) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause });
     this.name = 'AppError';
     this.code = options.code;
     this.details = options.details;
+    this.exitCode = options.exitCode;
+    this.screenNote = options.screenNote;
     this.suggestion = options.suggestion;
   }
 }
@@ -47,8 +60,10 @@ export class ConfigurationError extends AppError {
 }
 
 export class InputValidationError extends AppError {
-  public constructor(message: string, details?: Record<string, unknown>, suggestion?: string) {
+  /** `cause`: la falla que impidio completar la entrada (el padron o el asociado, si ARCA no contesta). */
+  public constructor(message: string, details?: Record<string, unknown>, suggestion?: string, cause?: unknown) {
     super(message, {
+      cause,
       code: 'INPUT_VALIDATION_ERROR',
       details,
       suggestion,

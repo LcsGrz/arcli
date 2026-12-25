@@ -113,7 +113,7 @@
 
 ? [texto] Cantidad:
   arranca escrito: "1"
-  = ""
+  = "1"
 
 ? [lista con filtro] Unidad:
   arranca en: unidades
@@ -138,11 +138,11 @@
 
 ? [texto] Descripción del ítem 1:
   arranca escrito: "Descuento por volumen"
-  = ""
+  = "Descuento por volumen"
 
 ? [texto] Cantidad:
   arranca escrito: "1"
-  = ""
+  = "1"
 
 ? [lista con filtro] Unidad:
   arranca en: unidades
@@ -175,11 +175,11 @@
 
 ? [texto] Descripción del ítem 1:
   arranca escrito: "Descuento por volumen"
-  = ""
+  = "Descuento por volumen"
 
 ? [texto] Cantidad:
   arranca escrito: "1"
-  = ""
+  = "1"
 
 ? [lista con filtro] Unidad:
   arranca en: unidades
@@ -240,11 +240,11 @@
       ╘══════════════════════════════════════════════════════════════════════════════╛
 
 == comando equivalente ==
-arcli nce -m 400 --ar 7 --apv 3 --descripcion 'Descuento por volumen' --testing --emitir
+arcli nce --ar 7 --apv 3 --item 'Descuento por volumen|1|400' --testing --emitir
 
 == pantalla ==
 ▎ Esto equivale a:
-▎ arcli nce -m 400 --ar 7 --apv 3 --descripcion 'Descuento por volumen' --testing --emitir
+▎ arcli nce --ar 7 --apv 3 --item 'Descuento por volumen|1|400' --testing --emitir
 
 ? [lista] ¿Emitimos la nota de crédito de exportación E en testing?
   arranca en: ✓ Sí, emitir ahora

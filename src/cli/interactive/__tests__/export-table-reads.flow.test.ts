@@ -1,14 +1,19 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
 import { ArcaDeadlineError } from '../../../lib/errors/deadline-error';
+import { EXPORT_VOUCHER_KIND } from '../../../modules/catalog/export-kinds';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
-import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
 import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
 import { BACK } from '../../../modules/interactive/wizard';
 import { exportAnswer } from '../../../testing/arca-answers';
+import { readPendingRows } from '../../../testing/pending-database';
 import { stripAnsi } from '../../../ui';
 import { resetEmittedInThisRun } from '../../emitted-vouchers';
+import { ReportedError } from '../../reported-error';
 import { runExportFlow } from '../export.flow';
 import { runExportNoteFlow } from '../export-note.flow';
 import { runExportRepeatFlow } from '../export-repeat.flow';
@@ -19,9 +24,10 @@ import {
   createExportGateway,
   EXPORT_GOODS_INVOICE,
   EXPORT_SERVICES_INVOICE,
+  ISSUER_CUIT,
   NOW,
 } from './screens.fixtures';
-import { createScript, editing, type ScriptedAnswer, singleExportItem } from './script';
+import { createScript, editing, KEEP, type ScriptedAnswer, singleExportItem } from './script';
 
 /**
  * Cuántas veces consulta el asistente cada cosa de WSFEX en un comprobante E (ARQ8-6): preguntar, vista previa, volver,
@@ -95,9 +101,7 @@ vi.mock('../prompts', () => ({
 }));
 
 vi.mock('../../../modules/config/config.service', () => ({
-  ConfigService: class {
-    public close() {}
-  },
+  ConfigService: class {},
 }));
 
 /** El WSFEX de los golden, que además emite, y anota cada llamada. */
@@ -195,6 +199,7 @@ const GOODS: Steps = [
   ...LANGUAGE('Español'),
 ];
 const DO_NOT_SAVE = [/Guardamos la actividad/, 'No'] as const;
+const DO_NOT_LEAVE = [/Lo dejamos pendiente/, 'No'] as const;
 /** Los ítems copiados tal cual. */
 const KEEP_ITEMS: Steps = [
   [/^Ítems de .*: modificá o eliminá ítems/, editing({})],
@@ -207,8 +212,8 @@ const NOTE: Steps = [
   [/^Número:/, '7'],
   [/En qué moneda va la nota/, 'En USD'],
   [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
-  [/Descripción del ítem 1/, ''],
-  [/Cantidad/, ''],
+  [/Descripción del ítem 1/, KEEP],
+  [/Cantidad/, KEEP],
   [/Unidad/, 'unidades'],
   [/^(?:Importe|Precio unitario) en USD/, '500'],
   [/Importe total/, 'Confirmar'],
@@ -475,7 +480,7 @@ describe('volver a consultar con ARCA que sigue sin contestar', () => {
 
     stuck.set('getCurrencies', first);
     stuck.set('getActivities', new Error('connect ECONNREFUSED 127.0.0.1:443'));
-    script = createScript(GOODS);
+    script = createScript([...GOODS, DO_NOT_LEAVE]);
 
     await expect(
       runExportFlow(
@@ -485,7 +490,7 @@ describe('volver a consultar con ARCA que sigue sin contestar', () => {
           key: { testing: 'key.pem' },
         }),
       ),
-    ).rejects.toBe(first);
+    ).rejects.toMatchObject({ cause: first, name: 'ReportedError' });
     expect(script.remaining()).toBe(0);
     expect(script.asked.some((message) => STILL_UNREAD.test(message))).toBe(false);
     expect(calls).not.toContain('authorize');
@@ -524,7 +529,12 @@ describe('monedas con un error que no se tolera', () => {
     ['desconocido (un 503)', new Error('Request failed with status code 503')],
   ])('uno %s corta al preguntar la moneda, sin llegar a la vista previa', async (_name, error) => {
     failures.set('getCurrencies', error);
-    script = createScript(GOODS);
+    script = createScript(
+      GOODS.slice(
+        0,
+        GOODS.findIndex(([question]) => question.test('Moneda del comprobante')),
+      ),
+    );
 
     await expect(
       runExportFlow(
@@ -658,6 +668,7 @@ describe('una tabla obligatoria que no se pudo leer en la vista previa', () => {
         ...TYPED_FOB,
         [BLOCKED, 'Volver a consultar'],
         [BLOCKED, BACK],
+        DO_NOT_LEAVE,
         ...LANGUAGE('Inglés'),
         [BLOCKED, 'Volver a consultar'],
         EMIT,
@@ -669,6 +680,35 @@ describe('una tabla obligatoria que no se pudo leer en la vista previa', () => {
     expect(script.asked.filter((message) => BLOCKED.test(message))).toHaveLength(3);
     expect(times('getIncoterms')).toBe(3);
     expect(calls.at(-1)).toBe('authorize');
+  });
+
+  it('"Volver" y "Sí" lo deja pendiente y vuelve al menú, sin emitir', async () => {
+    const dataDirectory = mkdtempSync(join(tmpdir(), 'arcli-tablas-'));
+
+    vi.stubEnv('ARCLI_CONFIG_DIR', dataDirectory);
+
+    try {
+      failures.set('getIncoterms', timeout());
+      script = createScript([...TYPED_FOB, [BLOCKED, BACK], [/Lo dejamos pendiente/, 'Sí, dejarlo pendiente']]);
+      await expect(
+        runExportFlow(
+          createBillingSession({
+            asistente: { ofrecerGuardarCliente: false },
+            cert: { testing: 'cert.pem' },
+            key: { testing: 'key.pem' },
+          }),
+        ),
+      ).rejects.toBeInstanceOf(ReportedError);
+
+      expect(script.remaining()).toBe(0);
+      expect(calls).not.toContain('authorize');
+      expect(readPendingRows({ cuit: String(ISSUER_CUIT), dataDirectory })).toMatchObject([
+        { atajo: 'fe', entrada: { incoterm: 'FOB', receptorNombre: 'ACME LLC' }, estado: 'sin-enviar' },
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(dataDirectory, { force: true, recursive: true });
+    }
   });
 
   it('un error de WSFEX también ofrece volver a consultar', async () => {
@@ -689,7 +729,7 @@ describe('una tabla obligatoria que no se pudo leer en la vista previa', () => {
     stuck.set('getIncoterms', new Error('connect ECONNREFUSED 127.0.0.1:443'));
     const typed = answering(answering(GOODS, /^Unidad:/, '1', /^Unidad \(ARCA no devolvió/), /Incoterm/, 'FOB');
 
-    script = createScript(typed);
+    script = createScript([...typed, DO_NOT_LEAVE]);
 
     await expect(
       runExportFlow(
@@ -699,7 +739,7 @@ describe('una tabla obligatoria que no se pudo leer en la vista previa', () => {
           key: { testing: 'key.pem' },
         }),
       ),
-    ).rejects.toBe(first);
+    ).rejects.toMatchObject({ cause: first, name: 'ReportedError' });
     expect(script.remaining()).toBe(0);
     // Al preguntar y en la vista previa: la vista previa llegó a la tabla obligatoria.
     expect([times('getUnits'), times('getIncoterms')]).toEqual([2, 2]);
@@ -710,7 +750,15 @@ describe('una tabla obligatoria que no se pudo leer en la vista previa', () => {
   it('"Volver" avisa que no se emitió nada y vuelve a la última pregunta', async () => {
     failures.set('getIncoterms', timeout());
     await run(
-      [...TYPED_FOB, [BLOCKED, BACK], ...LANGUAGE('Inglés'), [BLOCKED, 'Volver a consultar'], EMIT, DO_NOT_SAVE],
+      [
+        ...TYPED_FOB,
+        [BLOCKED, BACK],
+        DO_NOT_LEAVE,
+        ...LANGUAGE('Inglés'),
+        [BLOCKED, 'Volver a consultar'],
+        EMIT,
+        DO_NOT_SAVE,
+      ],
       runExportFlow,
     );
 

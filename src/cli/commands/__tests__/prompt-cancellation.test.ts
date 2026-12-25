@@ -4,14 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
-import { arcliConfigSchema } from '../../../modules/config/config.schemas';
-import type { ExportGateway } from '../../../modules/export/export.gateway';
 import {
   EXPORT_CREDIT_NOTE_KIND,
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
-} from '../../../modules/export/export.kinds';
+} from '../../../modules/catalog/export-kinds';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
+import { arcliConfigSchema } from '../../../modules/config/config.schemas';
+import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { billingAnswer, exportAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, fakeExportGateway } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
@@ -243,7 +243,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
-  process.exitCode = undefined;
+  process.exitCode = 0;
   [process.stdin.isTTY, process.stdout.isTTY] = originalTty;
   rmSync(directory, { force: true, recursive: true });
 });
@@ -288,29 +288,26 @@ describe('Ctrl+C en "¿Emitimos?": no se emitió nada y sale con 1', () => {
   });
 });
 
-/** La pregunta del PDF (o la de instalar el componente) llega con el comprobante ya emitido. */
+/** La pregunta del PDF llega con el comprobante ya emitido. */
 describe('Ctrl+C con el comprobante ya emitido: no dice que no se emitió nada y sale con 0', () => {
-  const QUESTIONS: ReadonlyArray<[string, Record<string, unknown>]> = [
-    ['la pregunta del PDF', { pdf: 'preguntar' }],
-    ['instalar el componente de PDF', { pdf: 'siempre' }],
-  ];
+  const config = { pdf: 'preguntar' };
 
   function expectEmitted(): void {
     expect(listSelect).toHaveBeenCalledTimes(1);
     expect(printed()).toContain('75123456789012');
     expect(printed()).not.toContain('No se emitió nada');
     expect(printed()).not.toContain('User force closed');
-    expect(process.exitCode).toBeUndefined();
+    expect(process.exitCode ?? 0).toBe(0);
   }
 
-  it.each(QUESTIONS)('A, B y C: %s', async (_name, config) => {
+  it('A, B y C', async () => {
     const used = await runBilling([...BILLING, '--emitir'], { config });
 
     expect(used.billing.createVoucher).toHaveBeenCalledTimes(1);
     expectEmitted();
   });
 
-  it.each(QUESTIONS)('lote: %s', async (_name, config) => {
+  it('lote', async () => {
     const used = await runBilling(['--cargar', batchFile(), '--emitir'], { config });
 
     expect(used.billing.createVoucher).toHaveBeenCalledTimes(2);
@@ -338,7 +335,7 @@ describe('Ctrl+C con el comprobante ya emitido: no dice que no se emitió nada y
     expectEmitted();
   });
 
-  it.each(QUESTIONS)('E: %s', async (_name, config) => {
+  it('E', async () => {
     const used = await runExport([...EXPORT, '--emitir'], { config });
 
     expect(used.authorize).toHaveBeenCalledTimes(1);

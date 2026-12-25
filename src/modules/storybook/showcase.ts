@@ -33,6 +33,7 @@ import {
   codeSpans,
   colorize,
   highlightJsonValues,
+  keysHelpSeparator,
   renderJson,
   renderKeyValueRows,
   renderLogo,
@@ -47,8 +48,8 @@ import {
 import type { UiBorderType } from '../../ui/theme';
 import { formatBillingResultAsText } from '../billing/billing.presenter';
 import { serializeBillingResult } from '../billing/billing.serialize';
-import type { VoucherKindDefinition } from '../billing/billing.types';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import {
   formatCertificateReplacementAsText,
   formatCertificateStatusAsText,
@@ -87,7 +88,7 @@ import {
   formatQuotationAsText,
   formatStatusAsText,
 } from '../parameters/parameters.presenter';
-import { formatPdfPluginStatusAsText } from '../pdf/pdf.presenter';
+import { formatPdfStatusAsText } from '../pdf/pdf.presenter';
 import { renderUpdateDetails, renderUpdateNoticePanel } from '../update-check/update-check.presenter';
 import type { UpdateCheckResult } from '../update-check/update-check.service';
 import { formatVatBookReplacementAsText } from '../vat-book/vat-book.presenter';
@@ -111,6 +112,7 @@ import {
 } from './client-samples';
 import { buildExportSamples } from './export-samples';
 import { buildLocalDataSamples } from './local-data-samples';
+import { buildPendingSamples } from './pending-samples';
 import { STORYBOOK_SHOWCASE_THEME } from './showcase-theme';
 
 /** Cuándo se guardó lo de las escenas de lo guardado: las 12:00 del 18/11 en Argentina. */
@@ -166,7 +168,7 @@ function createBillingResult(partial: Partial<BillingExecutionResult> = {}): Bil
       MonId: 'PES',
       PtoVta: 3,
       ...(partial.payload ?? {}),
-    } as BillingExecutionResult['payload'],
+    },
     response: {
       cae: '86120020280000',
       caeVencimiento: '20260330',
@@ -366,7 +368,7 @@ function buildBillingScene(fromApp: readonly string[] = []): string {
         CondicionIVAReceptorId: 1,
         ImpNeto: 0.83,
         ImpIVA: 0.17,
-      } as BillingExecutionResult['payload'],
+      },
     }),
   );
 
@@ -419,12 +421,15 @@ function buildBillingScene(fromApp: readonly string[] = []): string {
 /** Una fecha fija, para que las escenas no cambien con los dias. */
 const SAMPLE_NOW = new Date('2026-03-26T12:00:00-03:00');
 
+function failToRead(path: string): never {
+  throw new Error(`La muestra no lee archivos: ${path}`);
+}
+
 /** Los certificados de la config de muestra no existen: la escena no depende del disco de quien la mira. */
 const SAMPLE_FILES: LocalFiles = {
   exists: () => false,
-  readText: (path) => {
-    throw new Error(`La muestra no lee archivos: ${path}`);
-  },
+  readBytes: failToRead,
+  readText: failToRead,
 };
 
 function buildConfigScene(): string {
@@ -449,9 +454,13 @@ function buildConfigScene(): string {
   ].join('\n\n');
 }
 
-/** `arcli datos`, `datos copias` y `datos restaurar` (también Configuración > Datos locales del asistente). */
+/** `arcli datos`, `datos copias` y `datos restaurar` (también en el asistente), y `arcli pendientes`. */
 function buildLocalDataScene(): string {
-  return [sceneTitle('Datos locales', 'Estado, copias y restaurar una copia'), ...buildLocalDataSamples()].join('\n\n');
+  return [
+    sceneTitle('Datos locales', 'Estado, copias, restaurar una copia y comprobantes pendientes'),
+    ...buildLocalDataSamples(),
+    ...buildPendingSamples(createBillingResult()),
+  ].join('\n\n');
 }
 
 /** `arcli clientes` y sus subcomandos. */
@@ -532,7 +541,7 @@ function buildQueriesScene(): string {
   return [
     sceneTitle(
       'Consultas',
-      'Padrón, FCE, constatación, estado, listados, parámetros, cotización, monotributo, libro IVA, config y plugin de PDF',
+      'Padrón, FCE, constatación, estado, listados, parámetros, cotización, monotributo, libro IVA, config y PDF',
     ),
     formatPadronAsText({
       environment: 'testing',
@@ -673,15 +682,8 @@ function buildQueriesScene(): string {
     formatMonotributoCategoryAsText(monotributo, 'E'),
     formatMonotributoFullAsText(monotributo),
     formatVatBookReplacementAsText('/ruta/a/libro-iva-20333333334-202611', '2026-11'),
-    formatPdfPluginStatusAsText({
-      browser: '/ruta/al/navegador',
-      browserSource: 'sistema',
-      installed: true,
-      installedVersion: '0.2.1',
-      path: '/ruta/a/plugins/pdf',
-      version: '0.2.1',
-    }),
-    formatPdfPluginStatusAsText({ installed: false, path: '/ruta/a/plugins/pdf', version: '0.2.1' }),
+    formatPdfStatusAsText({ oldPlugin: { path: '/ruta/a/plugins/pdf' }, version: '0.1.0' }),
+    formatPdfStatusAsText({ oldPlugin: { bytes: 380_000_000, path: '/ruta/a/plugins/pdf' }, version: '0.1.0' }),
   ].join('\n\n');
 }
 
@@ -707,6 +709,7 @@ function buildCertificatesScene(): string {
       csrPem: '-----BEGIN CERTIFICATE REQUEST-----',
       cuit: '20333333334',
       environment: 'testing',
+      hasActiveCertificate: true,
       keyPath: '/ruta/a/testing.key',
       requestPath: '/ruta/a/testing.csr',
     }),
@@ -872,7 +875,7 @@ function buildComponentsScene(): string {
     [uiSymbol('keyEnter'), 'aplicar'],
   ]
     .map(([key, action]) => `${key} ${colorize(action ?? '', 'muted')}`)
-    .join(colorize(` ${uiSymbol('bullet')} `, 'muted'));
+    .join(colorize(keysHelpSeparator(), 'muted'));
   const rowActionsDemo = [
     'Ítems de la factura de exportación E (3): modificá o eliminá ítems, o presioná Enter para continuar',
     ' ',
@@ -971,7 +974,7 @@ function moreHintDemo(): string {
 }
 
 /**
- * El paginador (`pager`), como en la vista del lote: la posición y una marca por elemento, centrados. Uno corto, el
+ * El paginador (`pager`), como en la vista del lote: una marca por elemento y, si hace falta, un texto arriba, centrados. Uno corto, el
  * resultado con un ícono por estado y uno largo, con cuántos quedan afuera a cada costado.
  */
 function pagerDemo(): string {
@@ -990,9 +993,9 @@ function pagerDemo(): string {
   const result = outcomes.map((outcome, index) => batchOutcomeMark(outcome, { current: index === 1, dot: true }));
 
   return [
-    pager({ current: 2, marks: kept(7, 2, [5]), position: ['3 de 7', '6 se emiten'], width }),
-    pager({ current: 1, marks: result, position: ['2 de 6'], width }),
-    pager({ current: 40, marks: kept(120, 40), position: ['41 de 120', '120 se emiten'], width }),
+    pager({ current: 2, marks: kept(7, 2, [5]), caption: '6 se emiten', width }),
+    pager({ current: 1, marks: result, width }),
+    pager({ current: 40, marks: kept(120, 40), caption: '120 se emiten', width }),
   ]
     .map((lines) => lines.join('\n'))
     .join('\n\n');
@@ -1042,7 +1045,6 @@ export interface StorybookAppScenes {
   readonly comprobantes?: readonly string[];
 }
 
-/** El storybook completo o una escena; `version`, la de arcli, va debajo del logo como en la ayuda. */
 /** El orden de las escenas en la salida completa y en la vista de a una de `arcli storybook`. */
 export const STORYBOOK_SCENE_ORDER: readonly StorybookScene[] = [
   'colores',
@@ -1059,6 +1061,7 @@ export const STORYBOOK_SCENE_ORDER: readonly StorybookScene[] = [
   'errores',
 ];
 
+/** El storybook completo o una escena; `version`, la de arcli, va debajo del logo como en la ayuda. */
 export function renderStorybookShowcase(
   scene?: StorybookScene,
   version?: string,

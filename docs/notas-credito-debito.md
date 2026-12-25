@@ -30,9 +30,8 @@ arcli nca -m 5000 --cs --cuit 20168598204 --ir-ri \
 
 ### Resultado esperado
 
-- payload con `CbtesAsoc`
-- validación previa del asociado
-- emisión normal si agregás `--emitir`
+- la vista previa muestra el comprobante asociado, ya validado
+- en una terminal pregunta si emitir; con `--emitir`, emite sin preguntar
 
 ### Errores comunes
 
@@ -40,3 +39,17 @@ arcli nca -m 5000 --cs --cuit 20168598204 --ir-ri \
 - usar `--ac` y `--at` juntos
 - referenciar un comprobante de otra letra
 - en FCE, asociar una nota FCE sin `--anulacion`, o una ND FCE con `--anulacion` sobre la factura
+
+## Nota sobre un período
+
+Para ajustar todo lo facturado en un período, por ejemplo un descuento sobre el mes, va el período en lugar del asociado. Vale para A, B y C; las FCE no lo aceptan.
+
+```bash
+arcli ncc -m 500 --cs --cfinal --pd 1/10/2026 --ph 31/10/2026
+```
+
+El período no puede terminar después de la fecha de la nota, y el PDF dice cuál ajusta.
+
+## Si se cortó al emitir
+
+No la cargues de nuevo sin mirar: [qué hacer](consultas.md#si-se-cortó-al-emitir).

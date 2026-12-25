@@ -1,16 +1,22 @@
-import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
-import { resolveExportClientCountryCuit } from '../../modules/export/export.country-cuit';
-import type { ExportPreview } from '../../modules/export/export.emission';
-import type { ExportGateway } from '../../modules/export/export.gateway';
-import { EXPORT_VOUCHER_KIND } from '../../modules/export/export.kinds';
+import type { ExportCountry } from '../../modules/catalog/export-country';
+import { EXPORT_VOUCHER_KIND } from '../../modules/catalog/export-kinds';
 import {
   BILLS_EXPORT_TYPE,
   DEFAULT_EXPORT_CURRENCY_CODE,
   DEFAULT_EXPORT_TYPE,
-  type ExportCountry,
-  type ExportCountryCuit,
-} from '../../modules/export/export.types';
-import { copyExportInvoice, copyExportItems, type ExportInvoiceCopy } from '../../modules/interactive/export-copy';
+} from '../../modules/catalog/export-values';
+import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
+import { resolveExportClientCountryCuit } from '../../modules/export/export.country-cuit';
+import type { ExportPreview } from '../../modules/export/export.emission';
+import type { ExportGateway } from '../../modules/export/export.gateway';
+import { completeWithSavedTexts } from '../../modules/export/export.saved-texts';
+import type { ExportCountryCuit } from '../../modules/export/export.types';
+import {
+  copiedTextsWarnings,
+  copyExportInvoice,
+  copyExportItems,
+  type ExportInvoiceCopy,
+} from '../../modules/interactive/export-copy';
 import { type ExportOptions, isCountryCuitMissing } from '../../modules/interactive/export-optionals';
 import {
   buildExportRepeatInput,
@@ -108,7 +114,16 @@ export function exportRepeatSteps(
     {
       name: 'factura',
       run: async (_state, { previous }) => {
+        const countryOf = (invoice: { readonly destinationCountry: number }) =>
+          tables.countries.find((entry) => entry.code === invoice.destinationCountry);
         const picked = await pickExportVoucher(session, gateway, {
+          // Un destino que ya no esta en la tabla de ARCA no se puede copiar: el selector lo dice y se elige otra.
+          accept: ({ invoice }) =>
+            countryOf(invoice)
+              ? undefined
+              : `El destino de la factura (${invoice.destinationCountry}) ya no está en la tabla de países de ARCA. Usá \`arcli fe\` con otro destino.`,
+          // Como en las notas: los textos guardados ganan a los de ARCA, que cambia letras.
+          complete: completeWithSavedTexts,
           message: '¿Cuál repetimos?',
           pointOfSale,
           previous: previous?.original,
@@ -120,18 +135,7 @@ export function exportRepeatSteps(
         }
 
         const original = picked.invoice;
-        const country = tables.countries.find((entry) => entry.code === original.destinationCountry);
-
-        if (!country) {
-          writeTerminalOutput(
-            noticePanel(
-              `El destino de la factura (${original.destinationCountry}) ya no está en la tabla de países de ARCA. Usá \`arcli fe\` con otro destino.`,
-              'warning',
-            ),
-          );
-
-          return BACK;
-        }
+        const country = requireStepValue(countryOf(original), 'el destino de la factura');
 
         const { input, limitation } = copyExportInvoice(original, defaultCountryCuit(country, tables.countryCuits));
 
@@ -142,8 +146,8 @@ export function exportRepeatSteps(
           ),
         );
 
-        if (limitation) {
-          writeTerminalOutput(noticePanel(limitation, 'warning'));
+        for (const warning of [...(limitation ? [limitation] : []), ...copiedTextsWarnings(original)]) {
+          writeTerminalOutput(noticePanel(warning, 'warning'));
         }
 
         return { copy: input, country, options: optionsOf(input), original };

@@ -1,39 +1,40 @@
-import { ivaConditionCode } from '../billing/arca-codes';
+import { formatArgentinePercentage } from '../../lib/numbers/argentine-amount';
 import { listAssociableFamilies } from '../billing/billing.associated-vouchers';
 import { listAllowedIvaConditions } from '../billing/billing.iva-receptor';
-import { formatIvaConditionLabel } from '../billing/billing.labels';
-import type {
-  BillingConcept,
-  BillingDocumentType,
-  BillingIvaCondition,
-  BillingIvaRate,
-} from '../billing/billing.schemas';
-import type { VoucherKindDefinition, VoucherLetter, VoucherShortcut } from '../billing/billing.types';
+import { ivaConditionCode } from '../catalog/arca-codes';
 import {
   ARCA_CURRENCIES,
   ARCA_LOCAL_CURRENCY_CODE,
   toArcaCurrencyCode,
   toIsoCurrencyCode,
-} from '../billing/currency-codes';
-import {
-  getVoucherKindByFamilyAndLetter,
-  isNote,
-  VOUCHER_FAMILIES,
-  VOUCHER_KIND_MAP,
-} from '../billing/voucher-kind-map';
+} from '../catalog/currency-codes';
 import {
   EXPORT_CREDIT_NOTE_KIND,
   EXPORT_DEBIT_NOTE_KIND,
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
-} from '../export/export.kinds';
+} from '../catalog/export-kinds';
 import {
   BILLS_EXPORT_TYPE,
   DEFAULT_EXPORT_CURRENCY_CODE,
   type ExportType,
   OTHER_EXPORT_TYPE,
   SERVICES_EXPORT_TYPE,
-} from '../export/export.types';
+} from '../catalog/export-values';
+import { formatIvaConditionLabel } from '../catalog/labels';
+import type { VoucherKindDefinition, VoucherLetter, VoucherShortcut } from '../catalog/voucher-kind.types';
+import {
+  getVoucherKindByFamilyAndLetter,
+  isNote,
+  VOUCHER_FAMILIES,
+  VOUCHER_KIND_MAP,
+} from '../catalog/voucher-kind-map';
+import type {
+  BillingConcept,
+  BillingDocumentType,
+  BillingIvaCondition,
+  BillingIvaRate,
+} from '../catalog/voucher-values';
 
 export interface InteractiveChoice<T> {
   readonly description?: string;
@@ -130,23 +131,6 @@ export function reciboChoices(): Array<InteractiveChoice<VoucherKindDefinition>>
       value: definition,
     };
   });
-}
-
-/**
- * Los comprobantes de "Cargar un archivo", los mismos que aceptan `--cargar` de `arcli <tipo>` por WSFE: las facturas
- * y las FCE, los recibos y las notas (el asociado va en el archivo). La E va por su propio comando, con otro JSON.
- */
-export function fileVoucherKindChoices(): Array<InteractiveChoice<VoucherKindDefinition>> {
-  const notes = Object.values(VOUCHER_KIND_MAP)
-    .filter((definition) => isNote(definition))
-    .map((definition) => ({
-      description: 'Con el comprobante asociado en el archivo',
-      keywords: voucherKindKeywords(definition),
-      name: definition.displayName,
-      value: definition,
-    }));
-
-  return [...invoiceKindChoices(), ...reciboChoices(), ...notes];
 }
 
 /** La factura E va por WSFEX y tiene su propio asistente, pero se elige en el mismo selector que A, B y C. */
@@ -259,7 +243,7 @@ export function exportTypeChoices(): Array<InteractiveChoice<ExportType>> {
 
 export function ivaRateChoices(): Array<InteractiveChoice<BillingIvaRate>> {
   return (['21', '10.5', '27', '5', '2.5', '0'] as const).map((rate) => ({
-    name: `${rate.replace('.', ',')}%`,
+    name: formatArgentinePercentage(rate),
     value: rate,
   }));
 }

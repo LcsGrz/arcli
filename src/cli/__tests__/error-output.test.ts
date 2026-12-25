@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { z, type ZodError } from 'zod';
 
 import { AppError, InputIssuesError } from '../../lib/errors/app-error';
+import { parseZodInput } from '../../lib/json/zod-issues';
 import { billingCommandSchema } from '../../modules/billing/billing.schemas';
-import { parseZodInput } from '../../modules/billing/billing.zod-errors';
 import type { ValueConfigKey } from '../../modules/config/config-key-table';
 import { parseConfigValue } from '../../modules/config/config-value-parser';
 import { nodeLocalFiles } from '../../services/files/local-files';
@@ -70,7 +70,7 @@ describe('formatCliError con errores de zod', () => {
       totalAmount: -5,
     });
 
-    expect(formatCliError(error)).toContain('El monto debe ser mayor a 0.');
+    expect(formatCliError(error)).toContain('El monto "-5" no es válido: tiene que ser mayor a 0.');
   });
 
   it('marca valores no soportados con la etiqueta legible en español', () => {

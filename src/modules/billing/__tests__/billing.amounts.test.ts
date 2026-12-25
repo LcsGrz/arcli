@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
+import { billingIvaRateSchema } from '../../catalog/voucher-values';
 import { resolveIvaRateLabel, resolveTaxAmounts, sumTaxAmounts } from '../billing.amounts';
-import { billingCommandSchema, billingIvaRateSchema } from '../billing.schemas';
-import { VOUCHER_KIND_MAP } from '../voucher-kind-map';
+import { billingCommandSchema } from '../billing.schemas';
 
 /** Hoy (yyyymmdd): las reglas de los importes no lo usan. */
 const TODAY = '20261118';
@@ -197,9 +198,9 @@ describe('ImpTotal exacto', () => {
   it('el schema rechaza importes con mas de 2 decimales, como los de un JSON', () => {
     const base = { concept: 'servicios', ivaCondition: 'consumidor-final', shortcut: 'fc' };
 
-    expect(() => billingCommandSchema.parse({ ...base, totalAmount: 100.555 })).toThrow(/Usá hasta 2 decimales/);
+    expect(() => billingCommandSchema.parse({ ...base, totalAmount: 100.555 })).toThrow(/usá hasta 2 decimales/);
     expect(() => billingCommandSchema.parse({ ...base, exemptAmount: 0.001, totalAmount: 100 })).toThrow(
-      /Usá hasta 2 decimales/,
+      /usá hasta 2 decimales/,
     );
     expect(billingCommandSchema.parse({ ...base, exchangeRate: 1452.123456, totalAmount: 100 }).exchangeRate).toBe(
       1452.123456,

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { getVoucherKindByShortcut } from '../../billing/voucher-kind-map';
+import { getVoucherKindByShortcut } from '../../catalog/voucher-kind-map';
 import {
+  optionalAmountValidator,
   validateAmount,
+  validateAssociatedVoucher,
   validateBillingDate,
   validateCbu,
   validateCuil,
@@ -14,7 +16,7 @@ import {
   validateExportItemPrice,
   validateExportUnitCode,
   validateExportVoucherDate,
-  validateOptionalAmount,
+  validateIssuingPointOfSale,
   validateOptionalCbuAlias,
   validateOptionalDate,
   validatePointOfSale,
@@ -26,8 +28,12 @@ describe('validateCurrencyCode (ARQ-22)', () => {
     expect(validateCurrencyCode(value)).toBe(true);
   });
 
-  it.each(['', '  ', 'EU', 'EURO', '60', 'E R', 'E-R', 'ñan'])('rechaza "%s"', (value) => {
-    expect(validateCurrencyCode(value)).toMatch(/código de tres caracteres/);
+  it.each(['', '  ', 'EU', 'EURO', '60', 'U$'])('rechaza "%s" por el largo', (value) => {
+    expect(validateCurrencyCode(value)).toMatch(/^La moneda no es válida: tiene que tener 3 caracteres\./);
+  });
+
+  it.each(['U$S', 'E R', 'E-R', 'ñan'])('rechaza "%s", de 3 caracteres, por lo que lleva', (value) => {
+    expect(validateCurrencyCode(value)).toMatch(/^La moneda no es válida: solo puede tener letras y números\./);
   });
 });
 
@@ -45,6 +51,16 @@ describe('validatePositiveInteger', () => {
   it('el punto de venta usa la misma regla', () => {
     expect(validatePointOfSale('0')).toBe('El punto de venta tiene que ser un número entero positivo.');
     expect(validatePointOfSale('4')).toBe(true);
+    // El de una consulta no tiene tope; el que emite y el del asociado, el de ARCA.
+    expect(validatePointOfSale('99999')).toBe(true);
+    expect(validateIssuingPointOfSale.wsfe('99998')).toBe(true);
+    expect(validateIssuingPointOfSale.wsfe('99999')).toBe(
+      'El punto de venta va de 1 a 99998: ARCA rechaza 99999 (error 10004).',
+    );
+    expect(validateAssociatedVoucher.pointOfSale('99999')).toBe(
+      'El punto de venta del comprobante asociado va de 1 a 99998: ARCA rechaza 99999 (error 10058).',
+    );
+    expect(validateAssociatedVoucher.number('99999999')).toBe(true);
   });
 });
 
@@ -71,7 +87,7 @@ describe('validateDni', () => {
   });
 
   it.each(['12345', '123456789'])('rechaza %s', (value) => {
-    expect(validateDni(value)).toBe('El DNI tiene de 6 a 8 dígitos.');
+    expect(validateDni(value)).toBe('El DNI no es válido: debe tener de 6 a 8 dígitos.');
   });
 });
 
@@ -94,8 +110,10 @@ describe('lo que una persona tipea mal', () => {
     expect(validateCuil('20123456786')).toBe(true);
     expect(validateOptionalCbuAlias('')).toBe(true);
     expect(validateOptionalCbuAlias('mi.alias-cbu')).toBe(true);
-    expect(validateOptionalAmount('  ')).toBe(true);
-    expect(validateOptionalAmount('x')).toEqual(expect.any(String));
+    const validate = optionalAmountValidator('El importe exento');
+
+    expect(validate('  ')).toBe(true);
+    expect(validate('x')).toEqual(expect.any(String));
     expect(validateExchangeRate('1.185,50')).toBe(true);
   });
 
@@ -161,6 +179,6 @@ describe('validateExportItemPrice: el precio de un ítem contra su unidad, como 
   });
 
   it('con un formato inválido, dice por qué', () => {
-    expect(item(7)('1.5')).toBe('El precio no tiene un formato válido: usá coma para los decimales.');
+    expect(item(7)('1.5')).toBe('El precio no es válido: usá coma para los decimales.');
   });
 });

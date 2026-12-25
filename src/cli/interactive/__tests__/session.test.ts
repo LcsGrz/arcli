@@ -9,6 +9,7 @@ import { systemClock } from '../../../services/time/system-clock';
 import { billingAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { stripAnsi } from '../../../ui';
+import { useFreshDataDirectory } from '../../__tests__/fresh-data-directory.fixture';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { outputState } from '../../closed-output';
 import { describeEmittedInThisRun, resetEmittedInThisRun } from '../../emitted-vouchers';
@@ -17,6 +18,8 @@ import { offerPdf } from '../pdf.flow';
 import { requirePointOfSale } from '../point-of-sale';
 import { askTextStep, chooseOne, confirm } from '../prompts';
 import { type InteractiveSession, previewAndEmit } from '../session';
+
+useFreshDataDirectory();
 
 // El comando equivalente sale con las comillas de la shell del SO: POSIX fijo para que el CI en Windows espere lo mismo.
 vi.mock('../../../lib/shell/shell-argument', async (importOriginal) => {
@@ -44,7 +47,15 @@ function createSession(
 } {
   const createVoucher = vi.fn(async () => billingAnswer({ cae: '86400940834693', response: {} }));
   const runtime = {
-    config: { cert: {}, entornoPorDefecto: environment, key: {}, output: {}, pdf },
+    config: {
+      cert: {},
+      cuit: '20333333334',
+      emisor: { domicilio: 'Calle 1', inicioActividades: '20200301', razonSocial: 'Yo' },
+      entornoPorDefecto: environment,
+      key: {},
+      output: {},
+      pdf,
+    },
     context: { cuit: 20333333334 },
     cuit: 20333333334,
     environment,
@@ -136,7 +147,7 @@ describe('previewAndEmit', () => {
     const session = createSession('testing');
 
     chooseOneMock.mockResolvedValueOnce(false);
-    await previewAndEmit(session, { ...input, dryRun: false, emit: true });
+    await previewAndEmit(session, { ...input, emit: true });
 
     expect(chooseOneMock).toHaveBeenCalledTimes(1);
     expect(session.createVoucher).not.toHaveBeenCalled();
@@ -258,6 +269,8 @@ describe('previewAndEmit', () => {
       expect.objectContaining({ pdf: true }),
       expect.anything(),
       expect.anything(),
+      // Abre la base recién al corregir lo guardado con lo del PDF.
+      expect.any(Function),
     );
   });
 
@@ -272,6 +285,7 @@ describe('previewAndEmit', () => {
       expect.objectContaining({ pdf: false }),
       expect.anything(),
       expect.anything(),
+      expect.any(Function),
     );
   });
 
@@ -298,6 +312,8 @@ describe('previewAndEmit', () => {
       expect.objectContaining({ pdf: true }),
       expect.anything(),
       expect.anything(),
+      // Abre la base recién al corregir lo guardado con lo del PDF.
+      expect.any(Function),
     );
   });
 
@@ -435,7 +451,7 @@ describe('previewAndEmit: cancelar y ARCA que falla en cada momento', () => {
     await expect(previewAndEmit(session, input)).rejects.toMatchObject({
       code: 'EMISSION_UNCERTAIN',
       details: { causa: 'hubo un error inesperado al emitir (Cannot read properties of undefined)' },
-      verifyCommand: 'arcli ultimos fc --pv 3 --testing',
+      verifyCommand: 'arcli consultar fc 1 --pv 3 --testing',
     });
     expect(session.createVoucher).toHaveBeenCalledTimes(1);
     expect(offerPdf).not.toHaveBeenCalled();
@@ -450,7 +466,7 @@ describe('previewAndEmit: cancelar y ARCA que falla en cada momento', () => {
     await expect(previewAndEmit(session, input)).rejects.toMatchObject({
       code: 'EMISSION_UNCERTAIN',
       details: { causa: 'ARCA contestó sin CAE, sin resultado y sin errores' },
-      verifyCommand: 'arcli ultimos fc --pv 3 --testing',
+      verifyCommand: 'arcli consultar fc 1 --pv 3 --testing',
     });
     expect(session.createVoucher).toHaveBeenCalledTimes(1);
     expect(offerPdf).not.toHaveBeenCalled();
@@ -516,7 +532,7 @@ describe('previewAndEmit: cancelar y ARCA que falla en cada momento', () => {
       }),
     ).resolves.toBe(BACK);
     expect(getTaxpayerDetails).not.toHaveBeenCalled();
-    expect(vi.mocked(process.stderr.write).mock.calls.join('')).toContain('20168598205 no es válido');
+    expect(vi.mocked(process.stderr.write).mock.calls.join('')).toContain('20168598205" no es válido');
   });
 
   it('si ARCA falla al pedir la cotización oficial para la vista previa, no pregunta nada', async () => {

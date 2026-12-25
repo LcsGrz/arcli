@@ -8,10 +8,10 @@ import {
 } from '../../lib/dates/arca-date';
 import { MONTH_NAMES } from '../../lib/dates/periods';
 import { InputValidationError } from '../../lib/errors/app-error';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { isFceInvoice } from '../catalog/voucher-kind-map';
 
 import type { BillingCommandInput } from './billing.schemas';
-import type { VoucherKindDefinition } from './billing.types';
-import { isFceInvoice } from './voucher-kind-map';
 
 function arcaDateToCalendarDate(value: string): CalendarDate {
   return { day: Number(value.slice(6, 8)), month: Number(value.slice(4, 6)), year: Number(value.slice(0, 4)) };
@@ -25,6 +25,17 @@ export function parseBillingDateInput(value: string, today: string): string {
 /** La fecha del comprobante: la escrita o, como el CLI sin `--fecha`, hoy. */
 export function resolveBillingDate(input: Pick<Partial<BillingCommandInput>, 'billingDate'>, today: string): string {
   return input.billingDate ? parseBillingDateInput(input.billingDate, today) : today;
+}
+
+/**
+ * El aviso de la fecha del comprobante escrita pero vacia (`--fecha ""` o su clave del JSON), en A, B, C y E: va la de
+ * hoy (`today`, yyyymmdd), como sin escribirla, hasta la 3.0.0.
+ */
+export function emptyVoucherDateWarning(source: 'file' | 'flag', today: string): string {
+  const [where, remove] =
+    source === 'file' ? ['"fechaComprobante" del JSON de `--cargar`', 'la clave'] : ['`--fecha`', '`--fecha`'];
+
+  return `La fecha del comprobante vino vacía en ${where}: va la de hoy (${formatArcaDateAsArgentineDate(today)}). En la 3.0.0 va a ser un error: para usar la de hoy, sacá ${remove}.`;
 }
 
 /**

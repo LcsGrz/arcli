@@ -14,7 +14,11 @@ ARCLI está pensado para que un asistente con acceso a la terminal (Claude, Chat
 - Siempre `--json` y el entorno explícito: `--testing` o `--produccion`.
 - Primero la vista previa; `--emitir` solo cuando la persona confirmó ese comprobante.
 - En producción, emitir es irreversible: nunca sin confirmación explícita.
-- Se emitió si y solo si `previsualizacion` es `false` y `cae` no es `null`, aunque haya `errores`. La excepción es el error `EMISSION_UNCERTAIN`: puede haberse emitido y hay que [verificarlo](input-output.md#emisión-sin-confirmar) antes de reintentar.
+- Se emitió si y solo si `previsualizacion` es `false` y `cae` no es `null`, aunque haya `errores`. La excepción es el error `EMISSION_UNCERTAIN`: puede haberse emitido. No se carga de nuevo, se resuelve con el `arcli pendientes reintentar` que trae `sugerencia` ([detalle](input-output.md#emisión-sin-confirmar)).
+- Si `EMISSION_UNCERTAIN` trae `detalles.cae`, [esa venta ya está emitida](input-output.md#una-venta-igual-que-ya-está-emitida): no se repite salvo que la persona diga que es otra.
+- Si ARCA no contesta antes de mandar el comprobante, `--dejar-pendiente` [lo guarda](input-output.md#dejar-pendiente-al-emitir) para emitirlo después con `arcli pendientes reintentar`. Si contesta, se emite.
+- Al emitir, dale tiempo: si ARCA no contesta claro, el comando tarda hasta 30 segundos más mientras consulta el comprobante.
+- `arcli <comando> --json --ayuda` devuelve [la ayuda en JSON](input-output.md#ayuda-en-json).
 
 ## Códigos de salida
 

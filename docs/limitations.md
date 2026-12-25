@@ -8,7 +8,7 @@ Limitaciones y decisiones de diseño que hoy forman parte del comportamiento rea
 
 ### Lotes sin emisión parcial controlada
 
-Un lote se valida entero antes de emitir, pero si la emisión se corta a mitad (red, ARCA) los comprobantes ya emitidos quedan emitidos: no hay "deshacer". ARCLI los muestra antes del error para que no se carguen dos veces. Ver [input-output.md](input-output.md#validación-y-errores-del-lote).
+Un lote se valida entero antes de emitir, pero si la emisión se corta a mitad (red, ARCA) los comprobantes ya emitidos quedan emitidos: no hay "deshacer". ARCLI los muestra antes del error para que no se carguen dos veces, y los que no se llegaron a mandar se pueden [dejar pendientes](cli-reference.md#dejar-pendiente-lo-que-no-se-llegó-a-mandar). Ver [input-output.md](input-output.md#validación-y-errores-del-lote).
 
 ### Salida humana no estable
 
@@ -39,7 +39,10 @@ ARCLI emite la factura `E` y sus notas de crédito y débito (`nce`, `nde`). No 
 
 ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.md#datos-locales)), pero no es un registro completo de tu facturación:
 
-- Lo emitido fuera de ARCLI (en el portal de ARCA o con otro sistema) no está guardado hasta que lo consultás con `arcli consultar` o `arcli ultimos`.
+- Lo emitido fuera de ARCLI (en el portal de ARCA o con otro sistema) no está guardado hasta que lo sumás: con [`arcli comprobantes importar`](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca) o, si ARCA lo informa, con `arcli consultar` o `arcli ultimos`.
+- De un importado falta lo que el archivo de ARCA no trae: para el PDF, y para el Libro IVA si los importes del archivo no cierran, hace falta el detalle, que `arcli consultar` le pide a ARCA y ARCA puede no tener.
+- Los [comprobantes recibidos](consultas.md#comprobantes-recibidos) son los que importaste: ARCLI no se los pide a ARCA ni sabe si falta alguno. Se ven solo con `arcli comprobantes --recibidos`, no en el asistente. El total suma lo que dice cada comprobante y resta las notas de crédito: no distingue una compra de una liquidación por algo que vendiste.
+- Los comprobantes emitidos con CAEA no se guardan: si el archivo trae el mismo código en varios números, no se importan. Uno solo con CAEA no se distingue de uno con CAE.
 - Los comprobantes y los [clientes](clientes.md) no se sincronizan entre computadoras: cada una tiene los suyos. Un comando con `--cliente` pegado en otra computadora necesita la misma agenda.
 - Las copias quedan en la misma carpeta: si se pierde el disco, se pierden con él, salvo que la carpeta de la config esté en iCloud, OneDrive, Dropbox o similar.
 
@@ -51,16 +54,20 @@ ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.m
 - Un comprobante con tributos (percepciones, impuestos internos) no se puede escribir todavía: hace falta saber en qué campo va cada tributo. ARCLI no informa tributos al emitir, así que solo pasa con lo emitido en otro sistema.
 - El libro de los sujetos exentos (con comprobantes C) va con otro diseño de registro y todavía no está. Los monotributistas no presentan el Libro IVA.
 - Un receptor con un tipo de documento distinto de CUIT, CUIL, DNI o consumidor final queda afuera hasta probarlo en el Portal.
-- Lo emitido con un tipo o punto de venta que nunca pasó por ARCLI no se ve: hay que traerlo antes con `arcli ultimos`.
+- Lo emitido con un tipo o punto de venta que nunca pasó por ARCLI no se ve hasta que lo sumás, con `arcli ultimos` (si ARCA lo informa) o importándolo. Si los importes de un importado no cierran, hace falta su detalle, que ARCA puede no tener: sin él, el libro no se arma.
 - Falta confirmar en el Portal el fin de línea (CRLF), cómo va el importe de la E y el código de las monedas numéricas (`060`).
 
 ### Recibos con la plantilla de factura
 
 El PDF de los recibos (`ra`, `rb`, `rc`) usa la plantilla de factura con el título `RECIBO A`, `RECIBO B` o `RECIBO C`, no el formato de recibo del portal de ARCA (sin "Recibí(mos) la suma de").
 
-### PDF solo al emitir
+### PDF de un comprobante ya emitido: qué queda afuera
 
-El PDF se genera en el momento de emitir. Todavía no se puede regenerar el de un comprobante ya emitido: la consulta de ARCA que usa el SDK (`FECompConsultar`) no devuelve el detalle de IVA, los comprobantes asociados ni las fechas de servicio. Tampoco hay ítems detallados en A, B y C: el PDF lleva un renglón por alícuota con la descripción que pases (la factura de exportación `E` sí imprime los ítems de WSFEX). Ver [PDF de comprobantes](pdf.md#qué-no-hace-todavía).
+`arcli pdf generar` vuelve a generar el PDF de un comprobante ya emitido, pero no el de los que emitió otro sistema con otros tributos (percepciones, por ejemplo) o con CAEA. En A, B y C, los nombres, el domicilio y la descripción no los tiene ARCA: si el comprobante no se emitió con ARCLI en esta computadora, hay que pasarlos. En la `E` sí los tiene, pero cambia por `¿` las letras que no son Latin-1. Ver [PDF de un comprobante ya emitido](pdf.md#pdf-de-un-comprobante-ya-emitido).
+
+### Sin ítems detallados en el PDF de A, B y C
+
+El PDF lleva un renglón por alícuota con la descripción que pases (la factura de exportación `E` sí imprime los ítems de WSFEX).
 
 ## Decisiones de diseño
 

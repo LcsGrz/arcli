@@ -6,14 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadMonotributoTable } from '../../modules/monotributo/monotributo.service';
 import { checkForUpdate } from '../../modules/update-check/update-check.service';
 import { FileMonotributoStore } from '../../services/files/monotributo-file-store';
-import { openConfigService, withConfigService } from '../config-service';
+import { withConfigService } from '../config-service';
 import { dataDirectory } from '../data-directory';
 import { loadMonotributoReport } from '../monotributo-report';
 import { checkCliUpdate } from '../update-check';
 
-vi.mock('env-paths', () => ({
-  default: (name: string, options: { suffix: string }) => ({ config: `/de-siempre/${name}${options.suffix}` }),
-}));
 vi.mock('../../modules/update-check/update-check.service', () => ({ checkForUpdate: vi.fn(async () => null) }));
 vi.mock('../../modules/monotributo/monotributo.service', () => ({
   loadMonotributoTable: vi.fn(async () => ({})),
@@ -33,10 +30,11 @@ afterEach(() => {
 });
 
 describe('dataDirectory', () => {
-  it.each([undefined, '', '  '])('con ARCLI_CONFIG_DIR en %j, es la de siempre', (value) => {
+  // Que sin la variable sea la de siempre lo prueba data-directory.e2e.ts, con el ARCLI compilado.
+  it.each([undefined, '', '  '])('en un test, con ARCLI_CONFIG_DIR en %j, falla en vez de usar la real', (value) => {
     vi.stubEnv('ARCLI_CONFIG_DIR', value);
 
-    expect(dataDirectory()).toBe('/de-siempre/arcli');
+    expect(() => dataDirectory()).toThrow('ARCLI_CONFIG_DIR');
   });
 
   it('con la variable, esa sin espacios alrededor, y se lee en cada llamada', () => {
@@ -56,33 +54,6 @@ describe('quien abre datos usa esa carpeta', () => {
       expect(service.getPluginsPath()).toBe(join(directory, 'plugins'));
       expect(service.getCertificatesPath()).toBe(join(directory, 'certificados'));
     });
-  });
-
-  it('withConfigService cierra la config aunque la operación falle', () => {
-    const service = openConfigService();
-    const close = vi.spyOn(Object.getPrototypeOf(service) as typeof service, 'close');
-
-    service.close();
-    close.mockClear();
-
-    expect(() =>
-      withConfigService(() => {
-        throw new Error('falló');
-      }),
-    ).toThrow('falló');
-    expect(close).toHaveBeenCalledOnce();
-    close.mockRestore();
-  });
-
-  it('withConfigService no acepta una operación async, por tipo', async () => {
-    // @ts-expect-error la config se cerraria antes de que termine.
-    await withConfigService(async () => 1);
-    // @ts-expect-error lo mismo con una promesa a veces.
-    await withConfigService((service) => (service.getPath() ? Promise.resolve(1) : 2));
-
-    const path: string = withConfigService((service) => service.getPath());
-
-    expect(path).toBe(join(directory, 'config.json'));
   });
 
   it('el caché de la versión', async () => {

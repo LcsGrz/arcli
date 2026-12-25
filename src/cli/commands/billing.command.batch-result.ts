@@ -1,5 +1,5 @@
+import { formatIndexRuns } from '../../lib/text/format-index-runs';
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { formatIndexRuns } from '../../modules/billing/billing.batch';
 import { formatBillingResultAsText } from '../../modules/billing/billing.presenter';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import type { BatchPosition } from '../../modules/billing/voucher-text';
@@ -171,7 +171,7 @@ export function withBlankLines(parts: ReadonlyArray<readonly string[]>): string[
  * El resumen de arriba: cuántos salieron bien, cuántos tuvieron problemas, cuántos tienen avisos, cuántos quedaron sin
  * emitir y cuántos se sacaron, cada línea con el ícono de su estado (el mismo de las marcas del paginador) y su lugar en
  * el archivo, y después lo emitido con el comando para verificarlo, que
- * queda en pantalla al cerrar la vista. Las líneas en 0 no van.
+ * queda en pantalla al cerrar la vista (`reviewBatchResult` lo repite si hizo falta). Las líneas en 0 no van.
  *
  * @internal Exportado para los tests.
  */
@@ -214,7 +214,8 @@ export function formatBatchResultSummary(
 
 /**
  * Escribe el resultado de un lote: el banner de testing (si la vista previa no lo mostró) y el resumen arriba; después,
- * la vista del resultado (que se borra al cerrarse: queda el resumen) o cada comprobante seguido. Con una señal (ya
+ * la vista del resultado (que se borra al cerrarse: queda el resumen, repetido si algún recuadro fue más alto que la
+ * terminal) o cada comprobante seguido. Con una señal (ya
  * llegó, o llega en el eco antes de abrir la vista) no se abre nada: sale todo seguido.
  */
 export async function writeBatchResult(
@@ -226,13 +227,11 @@ export async function writeBatchResult(
 
     return batchPosition ? [formatBatchResultItem(result, batchPosition, options)] : [];
   });
-  const top = [
-    ...(options.banner && options.environment === 'testing' ? [testingBanner()] : []),
-    formatBatchResultSummary(items, {
-      emitted: describeEmittedVouchers(listEmittedVouchers(results)),
-      excluded: options.excluded,
-    }),
-  ];
+  const summary = formatBatchResultSummary(items, {
+    emitted: describeEmittedVouchers(listEmittedVouchers(results)),
+    excluded: options.excluded,
+  });
+  const top = [...(options.banner && options.environment === 'testing' ? [testingBanner()] : []), summary];
   const panels = items.map(({ panel }) => panel);
 
   // Tras una señal (aunque no haya cortado nada) no se abre: quedaría esperando una tecla de quien quiso cortar.
@@ -248,6 +247,7 @@ export async function writeBatchResult(
   const opened = await options.interruption.whileAsking(
     async () => {
       await reviewBatchResult({
+        summary,
         items: items.map(({ index, panel, pending, problem, warning }) => ({
           index,
           panel,

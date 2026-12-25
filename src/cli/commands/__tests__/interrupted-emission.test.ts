@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../../../modules/export/export.kinds';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../../../modules/catalog/export-kinds';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { at } from '../../../testing/indices';
 import { guardEmission, REPEATED_SIGNAL_MS } from '../../interruption';
 
@@ -246,13 +246,13 @@ describe('un lote, dos señales', () => {
     expect(run.answered).toBe(false);
   });
 
-  it('en el 2.º, en texto: el 1.º con su CAE y con qué verificar el 2.º, que nunca se da por no emitido', async () => {
+  it('en el 2.º, en texto: el 1.º con su CAE y con qué resolver el 2.º, que nunca se da por no emitido', async () => {
     const run = await runBatch({ call: 2, times: 2 });
     const error = plainText(run.stderr);
 
     expect(run.stdout.match(CAE)).toHaveLength(1);
     expect(error).toContain('El #2 puede haberse emitido');
-    expect(error).toContain('arcli ultimos fc --pv 3 --testing');
+    expect(error).toMatch(/arcli pendientes reintentar [\da-f]{8} --testing/);
     expect(error).toContain('Sin procesar: #3.');
     expect(plainText(run.stdout) + error).not.toMatch(DENIED);
   });
@@ -294,32 +294,29 @@ const exporting =
   (options: RunOptions): Promise<Run> =>
     runExport([...args, '--emitir'], { ...options, kind });
 
-/** Una de cada familia, con la llamada que emite y con qué se verifica. */
+/** Cómo seguir con el que no se pudo confirmar. */
+const RETRY_COMMAND = /`arcli pendientes reintentar [\da-f]{8} --testing`/;
+
+/** Una de cada familia, con la llamada que emite. */
 const FAMILIES = [
-  ['fa', 'createVoucher', billing('fa', ['-m', '1000', ...CLIENT]), 'arcli ultimos fa --pv 3 --testing'],
-  ['fb', 'createVoucher', billing('fb', FC), 'arcli ultimos fb --pv 3 --testing'],
-  ['fc', 'createVoucher', billing('fc', FC), 'arcli ultimos fc --pv 3 --testing'],
-  ['rc', 'createVoucher', billing('rc', FC), 'arcli ultimos rc --pv 3 --testing'],
-  [
-    'ncc',
-    'createVoucher',
-    billing('ncc', [...FC, '--ac', 'fc', '--apv', '3', '--ar', '12']),
-    'arcli ultimos ncc --pv 3 --testing',
-  ],
+  ['fa', 'createVoucher', billing('fa', ['-m', '1000', ...CLIENT])],
+  ['fb', 'createVoucher', billing('fb', FC)],
+  ['fc', 'createVoucher', billing('fc', FC)],
+  ['rc', 'createVoucher', billing('rc', FC)],
+  ['ncc', 'createVoucher', billing('ncc', [...FC, '--ac', 'fc', '--apv', '3', '--ar', '12'])],
   [
     'ncea',
     'createVoucher',
     billing('ncea', ['-m', '1000', ...CLIENT, '--ac', 'fcea', '--apv', '3', '--ar', '12', '--anulacion'], {
       issued: { documentNumber: CLIENT_CUIT, documentTypeCode: 80 },
     }),
-    'arcli ultimos ncea --pv 3 --testing',
   ],
-  ['fe', 'authorize', exporting(FE), 'arcli consultar fe 42 --pv 3 --testing'],
-  ['nde', 'authorize', exporting(E_NOTE, EXPORT_DEBIT_NOTE_KIND), 'arcli consultar nde 42 --pv 3 --testing'],
-  ['nce', 'authorize', exporting(E_NOTE, EXPORT_CREDIT_NOTE_KIND), 'arcli consultar nce 42 --pv 3 --testing'],
+  ['fe', 'authorize', exporting(FE)],
+  ['nde', 'authorize', exporting(E_NOTE, EXPORT_DEBIT_NOTE_KIND)],
+  ['nce', 'authorize', exporting(E_NOTE, EXPORT_CREDIT_NOTE_KIND)],
 ] as const;
 
-describe.each(FAMILIES)('un comprobante (%s)', (_shortcut, method, run, verifyCommand) => {
+describe.each(FAMILIES)('un comprobante (%s)', (_shortcut, method, run) => {
   // No quedó nada pendiente: la salida y el exit code de siempre (0 aprobado, 2 rechazado).
   it.each(['A', 'R'] as const)('una señal y ARCA contesta %s: su resultado de siempre', async (step) => {
     const normal = await run({ arca: [step], json: true });
@@ -340,7 +337,7 @@ describe.each(FAMILIES)('un comprobante (%s)', (_shortcut, method, run, verifyCo
     expect(sent(interrupted)).toHaveLength(1);
     expect(JSON.parse(interrupted.stderr)).toMatchObject({
       codigo: 'EMISSION_UNCERTAIN',
-      sugerencia: expect.stringContaining(verifyCommand),
+      sugerencia: expect.stringMatching(RETRY_COMMAND),
     });
     expect(interrupted.exit).toBe('fin: exit 1');
   });
@@ -369,7 +366,7 @@ describe.each(FAMILIES)('un comprobante (%s)', (_shortcut, method, run, verifyCo
     expect(interrupted.stdout).toBe('');
     expect(JSON.parse(interrupted.stderr)).toMatchObject({
       codigo: 'EMISSION_UNCERTAIN',
-      sugerencia: expect.stringContaining(verifyCommand),
+      sugerencia: expect.stringMatching(RETRY_COMMAND),
     });
     expect(interrupted.stderr).not.toMatch(DENIED);
   });
@@ -490,12 +487,13 @@ describe('lo que se dice de un lote cortado', () => {
     const run = await runBatch({ call: 2, times: 2 }, { json: true });
 
     expect(errorText(run)).toBe(
-      'Cortaste el lote con Ctrl+C.\nYa se emitió: #1.\nProcesados: 1 de 3.\nSin procesar: #3.\nEl #2 puede haberse emitido: verificalo con `arcli ultimos fc --pv 3 --testing` antes de reintentarlo.',
+      'Cortaste el lote con Ctrl+C.\nYa se emitió: #1.\nProcesados: 1 de 3.\nSin procesar: #3.\nEl #2 puede haberse emitido.',
     );
     expect(details(run)).toEqual({
       codigoCausa: 'EMISSION_UNCERTAIN',
       fallo: 2,
       numero: 43,
+      pendiente: expect.any(String) as string,
       procesados: 1,
       sinConfirmar: 2,
       sinProcesar: [3],

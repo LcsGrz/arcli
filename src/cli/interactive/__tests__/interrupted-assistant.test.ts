@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
-import { PdfPlugin } from '../../../services/pdf/pdf-plugin';
+import { mockPdfRender } from '../../../testing/pdf-renderer';
 import { answerAssociated, CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG, sdk } from '../../__tests__/clock.fixture';
 import { REPEATED_SIGNAL_MS, ResentSignalError } from '../../interruption';
 
@@ -88,8 +88,6 @@ interface Family {
   readonly prepare?: () => void;
   /** Desde el menu hasta "¿Emitimos?", sin incluirlo. */
   readonly steps: Steps;
-  /** Con que se verifica si no se sabe. */
-  readonly verify: string;
 }
 
 const CBU = '0110599520000012345678';
@@ -102,13 +100,11 @@ const FAMILIES: readonly Family[] = [
     ...wsfe,
     name: 'Factura C',
     steps: [[MENU, 'Emitir factura'], ...FC_STEPS],
-    verify: 'arcli ultimos fc --pv 3 --testing',
   },
   {
     ...wsfe,
     name: 'Factura A',
     steps: [[MENU, 'Emitir factura'], ...FA_STEPS],
-    verify: 'arcli ultimos fa --pv 3 --testing',
   },
   {
     ...wsfe,
@@ -123,7 +119,6 @@ const FAMILIES: readonly Family[] = [
       [/Alias del CBU/, ''],
       NO_OPTIONALS,
     ],
-    verify: 'arcli ultimos fcea --pv 3 --testing',
   },
   {
     ...wsfe,
@@ -136,7 +131,6 @@ const FAMILIES: readonly Family[] = [
       [/Monto total/, '1000'],
       NO_OPTIONALS,
     ],
-    verify: 'arcli ultimos rc --pv 3 --testing',
   },
   {
     ...wsfe,
@@ -148,7 +142,6 @@ const FAMILIES: readonly Family[] = [
       [/Total o parcial/, 'Anular el total'],
       NO_OPTIONALS,
     ],
-    verify: 'arcli ultimos ncc --pv 3 --testing',
   },
   {
     ...wsfe,
@@ -162,7 +155,6 @@ const FAMILIES: readonly Family[] = [
       [/Condición frente al IVA/, 'Responsable inscripto'],
       NO_OPTIONALS,
     ],
-    verify: 'arcli ultimos nda --pv 3 --testing',
   },
   {
     ...wsfe,
@@ -176,27 +168,23 @@ const FAMILIES: readonly Family[] = [
       [/Período del servicio/, 'Un solo día'],
       NO_OPTIONALS,
     ],
-    verify: 'arcli ultimos fc --pv 3 --testing',
   },
   {
     ...wsfex,
     name: 'Factura E',
     steps: [[MENU, 'Emitir factura'], ...FE_STEPS],
-    verify: 'arcli consultar fe 8 --pv 3 --testing',
   },
   {
     ...wsfex,
     name: 'Nota de crédito E',
     numberCall: 2,
     steps: [[MENU, 'Emitir nota de crédito'], ...NOTE_E_STEPS],
-    verify: 'arcli consultar nce 8 --pv 3 --testing',
   },
   {
     ...wsfex,
     name: 'Nota de débito E',
     numberCall: 2,
     steps: [[MENU, 'Emitir nota de débito'], ...NOTE_E_STEPS],
-    verify: 'arcli consultar nde 8 --pv 3 --testing',
   },
   {
     ...wsfex,
@@ -210,7 +198,6 @@ const FAMILIES: readonly Family[] = [
       [/Fecha de pago/, ''],
       NO_OPTIONALS,
     ],
-    verify: 'arcli consultar fe 8 --pv 3 --testing',
   },
 ];
 
@@ -221,6 +208,9 @@ const script = (family: Family, emit: Steps[number] = EMIT): Steps => [
   ...(family.after ?? []),
   EXIT,
 ];
+
+/** El guion de un proceso que se corta al emitir: después no se pregunta nada, ni el menú. */
+const scriptUntilCut = (family: Family): Steps => [...family.steps, EMIT];
 
 describe.each(FAMILIES)('$name', (family) => {
   it('sin señales: el guion entero, con su CAE', async () => {
@@ -252,7 +242,7 @@ describe.each(FAMILIES)('$name', (family) => {
     await vi.waitFor(() => expect(signalListeners()).toEqual(listeners), { timeout: REPEATED_SIGNAL_MS * 3 });
   });
 
-  it('dos Ctrl+C con el comprobante enviado: no se sabe, con qué verificarlo, y recién después corta', async () => {
+  it('dos Ctrl+C con el comprobante enviado: no se sabe, con qué resolverlo, y recién después corta', async () => {
     let atKill: { readonly answered: boolean; readonly written: string } | undefined;
     const sent = ctrlCDuring(family.emit(), { cancellable: false, times: 2 });
 
@@ -263,7 +253,7 @@ describe.each(FAMILIES)('$name', (family) => {
     });
 
     // Cortado el proceso, ya no se pregunta nada.
-    const run = await runMenu(script(family), {
+    const run = await runMenu(scriptUntilCut(family), {
       onAsk: () => {
         if (atKill !== undefined) {
           throw ctrlC();
@@ -276,7 +266,7 @@ describe.each(FAMILIES)('$name', (family) => {
 
     expect(sent.reached(), 'nunca llegó a emitir').toBe(true);
     expect(beforeCut).toContain('Puede haberse emitido igual');
-    expect(beforeCut).toContain(family.verify);
+    expect(beforeCut).toMatch(/arcli pendientes reintentar [\da-f]{8} --testing/);
     expect(beforeCut).not.toMatch(DENIED);
     expect(process.kill).toHaveBeenCalledExactlyOnceWith(process.pid, 'SIGINT');
     expect(atKill?.answered, 'esperó a ARCA').toBe(false);
@@ -392,7 +382,6 @@ describe('Factura C: SIGTERM antes de enviar', () => {
 
   it('antes de enviar: no vuelve al menú, se reenvía como en los comandos y no se envía nada', async () => {
     const number = ctrlCDuring(family.lastNumber(), { call: family.numberCall, signal: 'SIGTERM' });
-    const steps: Steps = [...family.steps, ...(family.numberInPreview ? [] : [EMIT]), EXIT];
     let killed = false;
 
     vi.mocked(process.kill).mockImplementation(() => {
@@ -401,7 +390,7 @@ describe('Factura C: SIGTERM antes de enviar', () => {
       return true;
     });
 
-    const run = await runMenu(steps, {
+    const run = await runMenu(scriptUntilCut(family), {
       onAsk: () => {
         if (killed) {
           throw ctrlC();
@@ -431,7 +420,7 @@ describe.each([FC, FE])('$name: SIGTERM corta como siempre', (family) => {
       return true;
     });
 
-    const run = await runMenu(script(family), {
+    const run = await runMenu(scriptUntilCut(family), {
       onAsk: () => {
         if (atKill !== undefined) {
           throw ctrlC();
@@ -484,7 +473,7 @@ describe('Consultas → "Datos de un CUIT" → emitirle una factura', () => {
       return true;
     });
 
-    const run = await runMenu([...TO_EMISSION, EMIT, EXIT], {
+    const run = await runMenu([...TO_EMISSION, EMIT], {
       onAsk: () => {
         if (atKill !== undefined) {
           throw ctrlC();
@@ -520,7 +509,8 @@ describe('Cargar un archivo: un lote', () => {
   const LOTE = fileURLToPath(new URL('../../../../ejemplos/lote-facturas.json', import.meta.url));
   const TO_EMISSION: Steps = [
     [MENU, 'Cargar un archivo'],
-    [/comprobante/, 'Factura C'],
+    [/Qué comprobante querés emitir/, 'Facturas'],
+    [/Qué factura/, 'Factura C'],
     [/archivo/, LOTE],
   ];
 
@@ -559,8 +549,7 @@ describe('el PDF', () => {
   function fakePdf() {
     const render = vi.fn(async (_data: unknown) => new Uint8Array([37, 80, 68, 70]));
 
-    vi.spyOn(PdfPlugin.prototype, 'getStatus').mockReturnValue({ installed: true } as never);
-    vi.spyOn(PdfPlugin.prototype, 'load').mockReturnValue({ render } as never);
+    mockPdfRender(render);
 
     return render;
   }

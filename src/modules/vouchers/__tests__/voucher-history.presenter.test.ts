@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { containsSearchWords, sortBySearchRank } from '../../../lib/text/search';
 import { at, first } from '../../../testing/indices';
 import { stripAnsi } from '../../../ui/primitives';
-import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
+import { VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
 import type { IssuedVoucher } from '../voucher-history';
 import {
   formatReceiver,
@@ -137,6 +137,16 @@ describe('voucher-history.presenter', () => {
     expect(
       stripAnsi(formatVoucherDetailAsText({ ...base, voucher: { ...voucher, currency: 'DOL', exchangeRate: 1200.5 } })),
     ).toMatch(/Cotización\s+1\.200,50[\s\S]*Importe total\s+[\d.,]+ USD/);
+  });
+
+  // Sin cotización (ARCA no informa `MonCotiz` o lo guardado no la tiene), la fila no va: no se inventa "Cotización 1".
+  it('una A, B o C en dólares sin cotización no muestra la fila', () => {
+    const text = stripAnsi(
+      formatVoucherDetailAsText({ ...base, voucher: { ...voucher, currency: 'DOL', exchangeRate: undefined } }),
+    );
+
+    expect(text).toContain('Moneda');
+    expect(text).not.toContain('Cotización');
   });
 
   // Galería de la 2.7: consultar desde lo guardado no decía a quién; ARCA no lo informa, lo guardado sí.

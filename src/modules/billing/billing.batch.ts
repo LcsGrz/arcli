@@ -1,12 +1,11 @@
 import { ZodError } from 'zod';
 
 import { AppError } from '../../lib/errors/app-error';
+import { isArcaDown } from '../../lib/errors/connection-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
-import { causeCodeOf, causeDetails, summarizeError } from '../../lib/errors/error-summary';
+import { causeCodeOf, summarizeError } from '../../lib/errors/error-summary';
 import { errorText } from '../../lib/files/file-error';
-import { joinWithAnd } from '../../lib/text/join-with-and';
 
-import { EmissionUncertainError } from './billing.errors';
 import { summarizeZodError } from './billing.zod-errors';
 
 export interface BatchItemError {
@@ -19,6 +18,8 @@ export interface BatchItemError {
   readonly message: string;
   /** La `sugerencia` que daria ese comprobante solo. */
   readonly suggestion: string | null;
+  /** Su error, solo si fallo porque ARCA no contesta: el comprobante puede estar bien. No sale en el JSON. */
+  readonly unanswered?: unknown;
 }
 
 function describeBatchItemError(error: unknown): string {
@@ -31,7 +32,14 @@ export function toBatchItemError(index: number, error: unknown): BatchItemError 
 
   const causeCode = causeCodeOf(error);
 
-  return { ...(causeCode && { causeCode }), code, index, message: describeBatchItemError(error), suggestion };
+  return {
+    ...(causeCode && { causeCode }),
+    code,
+    index,
+    message: describeBatchItemError(error),
+    suggestion,
+    ...(isArcaDown(error) && { unanswered: error }),
+  };
 }
 
 /** Las claves de `detalles` del `--json`: son contrato. */
@@ -49,7 +57,10 @@ type BatchValidationDetails = {
 export class BatchValidationError extends AppError {
   declare public readonly details: BatchValidationDetails;
 
-  public constructor(errors: readonly BatchItemError[], total: number) {
+  public constructor(
+    public readonly errors: readonly BatchItemError[],
+    total: number,
+  ) {
     const lines = errors.map((item) => `#${item.index}: ${item.message}`);
 
     super(
@@ -74,162 +85,5 @@ export class BatchValidationError extends AppError {
       },
     );
     this.name = 'BatchValidationError';
-  }
-}
-
-/** Las claves de `detalles` del `--json`: son contrato. */
-type BatchEmissionDetails = {
-  readonly procesados: number;
-  readonly fallo: number;
-  readonly sinProcesar: readonly number[];
-  /** Solo si el que fallo puede haberse emitido. */
-  readonly sinConfirmar?: number;
-  /** El numero del que quedo sin confirmar: solo con `sinConfirmar`. */
-  readonly numero?: number;
-  readonly total: number;
-  /** El `codigo` que daria solo el comprobante que fallo; `CANCELLED` si se corto antes de enviarlo. */
-  readonly codigoCausa: ErrorCode;
-};
-
-/** Los seguidos juntos: de tres en adelante, el rango (`#3 a #5`). Tambien la linea de la vista del lote. */
-export function formatIndexRuns(indexes: readonly number[]): string[] {
-  const runs: number[][] = [];
-
-  for (const index of indexes) {
-    const run = runs.at(-1);
-
-    if (run?.at(-1) === index - 1) {
-      run.push(index);
-    } else {
-      runs.push([index]);
-    }
-  }
-
-  return runs.flatMap((run) =>
-    run.length < 3 ? run.map((index) => `#${index}`) : [`#${run[0]} a #${run[run.length - 1]}`],
-  );
-}
-
-/** Con un rango, tambien la cantidad. */
-function formatCount(indexes: readonly number[], labels: readonly string[]): string {
-  return labels.length < indexes.length ? ` (${indexes.length})` : '';
-}
-
-/** Los que quedaron sin procesar: los ultimos del lote, salvo los que se sacaron. */
-function describePending(pending: readonly number[]): string[] {
-  const labels = formatIndexRuns(pending);
-
-  return labels.length > 0 ? [`Sin procesar: ${labels.join(', ')}${formatCount(pending, labels)}.`] : [];
-}
-
-/** Los que se sacaron del lote antes de emitir: no se emiten ni quedan pendientes. */
-function describeExcluded(excluded: readonly number[]): string[] {
-  const labels = formatIndexRuns(excluded);
-
-  return labels.length > 0
-    ? [
-        `No se ${excluded.length === 1 ? 'emite porque lo' : 'emiten porque los'} sacaste: ${joinWithAnd(labels)}${formatCount(excluded, labels)}.`,
-      ]
-    : [];
-}
-
-/** Los que tienen CAE, en un lote que corto quien lo corrio. */
-function describeIssued(issued: readonly number[]): string[] {
-  const labels = formatIndexRuns(issued);
-
-  return labels.length > 0
-    ? [`Ya se ${issued.length === 1 ? 'emitió' : 'emitieron'}: ${joinWithAnd(labels)}${formatCount(issued, labels)}.`]
-    : [];
-}
-
-/**
- * Que hacer con un lote cortado. Los procesados pueden incluir rechazados, que no se emitieron: manda el CAE. Sin uno
- * sin confirmar, fallo antes de la llamada que emite (ERR-16): la sugerencia de la causa no se copia, porque habla de
- * un comprobante solo.
- */
-function describeNextSteps(batch: {
-  /** Los procesados o, si se sabe, solo los que tienen CAE. */
-  readonly emitted: number;
-  readonly pending: readonly number[];
-  readonly uncertainIndex?: number;
-}): string {
-  const emitted = 'Los procesados con CAE ya se emitieron: recordá no volver a cargarlos.';
-
-  if (batch.uncertainIndex !== undefined) {
-    return [
-      ...(batch.emitted > 0 ? [emitted] : []),
-      `Verificá el #${batch.uncertainIndex} antes de reintentarlo.`,
-      ...(batch.pending.length > 0 ? ['Después reintentá únicamente los que quedaron sin procesar.'] : []),
-    ].join(' ');
-  }
-
-  return batch.emitted > 0
-    ? `${emitted} El resto no se emitió: reintentá únicamente los que quedaron sin procesar.`
-    : 'No se emitió ninguno: podés reintentar los que quedaron sin procesar.';
-}
-
-/**
- * La emision se corto a mitad del lote (red, ARCA). Los resultados ya emitidos se imprimen antes que este
- * error, para que nadie los vuelva a cargar y los duplique.
- */
-export class BatchEmissionError extends AppError {
-  declare public readonly details: BatchEmissionDetails;
-
-  public constructor(options: {
-    readonly cause: unknown;
-    readonly emitted: number;
-    /** Los lugares del lote que se sacaron antes de emitir: no cuentan en el total ni quedan sin procesar. */
-    readonly excluded?: readonly number[];
-    readonly failedIndex: number;
-    /** Lo corto quien lo corrio y no un fallo: como se dice y los indices que tienen CAE. */
-    readonly stopped?: { readonly issued: readonly number[]; readonly message: string };
-    readonly total: number;
-  }) {
-    const { stopped } = options;
-    const uncertain = options.cause instanceof EmissionUncertainError ? options.cause : undefined;
-    // Si el fallo fue antes de la llamada que emite (login, ultimo numero), ese comprobante tampoco se proceso.
-    const firstPending = uncertain ? options.failedIndex + 1 : options.failedIndex;
-    const excluded = new Set(options.excluded);
-    const pending = Array.from(
-      { length: options.total - firstPending + 1 },
-      (_, offset) => firstPending + offset,
-    ).filter((index) => !excluded.has(index));
-    // `detalles.total` sigue siendo el del archivo: con sacados no hay `--json` (la vista es solo en la terminal).
-    const emitting = options.total - excluded.size;
-
-    super(
-      [
-        ...(stopped
-          ? [stopped.message, ...describeIssued(stopped.issued)]
-          : [
-              `El lote se interrumpió en el comprobante #${options.failedIndex}: ${describeBatchItemError(options.cause)}`,
-            ]),
-        `Procesados: ${options.emitted} de ${emitting}.`,
-        ...describePending(pending),
-        ...describeExcluded([...excluded].sort((left, right) => left - right)),
-        ...(uncertain
-          ? [
-              `El #${options.failedIndex} puede haberse emitido: verificalo con \`${uncertain.verifyCommand}\` antes de reintentarlo.`,
-            ]
-          : []),
-      ].join('\n'),
-      {
-        code: 'BATCH_EMISSION_ERROR',
-        details: {
-          procesados: options.emitted,
-          fallo: options.failedIndex,
-          sinProcesar: pending,
-          ...(uncertain ? { sinConfirmar: options.failedIndex, numero: uncertain.details.numero } : {}),
-          total: options.total,
-          ...causeDetails(options.cause),
-        } satisfies BatchEmissionDetails,
-        suggestion: describeNextSteps({
-          emitted: stopped ? stopped.issued.length : options.emitted,
-          pending,
-          uncertainIndex: uncertain ? options.failedIndex : undefined,
-        }),
-      },
-    );
-    this.name = 'BatchEmissionError';
   }
 }

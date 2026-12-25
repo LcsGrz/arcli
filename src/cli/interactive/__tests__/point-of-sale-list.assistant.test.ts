@@ -78,15 +78,15 @@ const once = (steps: Steps): Answers => steps.map(([question, answer]) => [quest
 
 /** El asistente entero: la guía de la primera vez se deja para después, y después del flujo, "Salir". */
 async function assistant(answers: Answers, options: { readonly onAsk?: (message: string) => void } = {}) {
-  const script = startAnswers(
-    [
-      // Después de las del test: la primera que coincide responde, y un test puede contestar la oferta con "Sí".
-      ...answers,
+  const script = startAnswers(answers, {
+    onAsk: options.onAsk,
+    // No están en todos los flujos; un test puede contestar la oferta con "Sí".
+    optional: [
       [SAVE_OFFER, ['No']],
       [/^Falta completar la configuración/, ['Después']],
     ],
-    { onAsk: options.onAsk, stdout: () => profile.stdout },
-  );
+    stdout: () => profile.stdout,
+  });
   const error: unknown = await runInteractiveMode({}).then(
     () => undefined,
     (reason: unknown) => reason,
@@ -447,7 +447,7 @@ describe('con punto de venta en la config (TUI-38)', () => {
       await assistant([
         [/^¿Qué querés hacer\?/, ['Consultas', 'Salir']],
         [/^¿Qué querés consultar\?/, ['Mis comprobantes', BACK]],
-        [/Qué comprobantes querés consultar/, ['Factura C', BACK]],
+        [/Qué comprobantes querés consultar/, ['Factura C']],
         [/Qué factura C querés ver/, [BACK]],
       ]),
     );

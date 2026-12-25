@@ -1,8 +1,21 @@
 import type { Command } from 'commander';
 import type { Ora } from 'ora';
 
+import { onceUntilFailure } from '../../lib/concurrency/once';
 import { InputValidationError } from '../../lib/errors/app-error';
-import { addClient, editClient, findClient, removeClient, showClient } from '../../modules/clients/client-actions';
+import { defined } from '../../lib/objects/defined';
+import { upperFirst } from '../../lib/text/title-case';
+import { EXPORT_LANGUAGE_HINT } from '../../modules/catalog/export-values';
+import {
+  addClient,
+  type ClientWriteOptions,
+  editClient,
+  findClient,
+  findExistingClient,
+  removeClient,
+  showClient,
+  updateExistingClient,
+} from '../../modules/clients/client-actions';
 import { clientDeleteConfirmationError } from '../../modules/clients/client-errors';
 import { ALL_HABITUAL_KEYS, HABITUAL_FLAGS, type HabitualKey } from '../../modules/clients/client-habitual';
 import {
@@ -27,13 +40,12 @@ import {
 import { resolveEnvironment } from '../../modules/config/arca-profile';
 import { listBankAccounts } from '../../modules/config/bank-accounts';
 import { type ArcliConfig, type ArcliEnvironment, isPadronLookupEnabled } from '../../modules/config/config.schemas';
-import { EXPORT_LANGUAGE_HINT } from '../../modules/export/export.types';
 import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
 import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { systemClock } from '../../services/time/system-clock';
-import { attentionNoticesPanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
+import { writeTerminalJson, writeTerminalOutput, writeTerminalRaw } from '../../ui';
 import { loadArcaRuntime } from '../arca-runtime';
 import {
   createClientsAddHelp,
@@ -41,12 +53,16 @@ import {
   createClientsHelp,
   createClientsRemoveHelp,
 } from '../clients-help';
+import { writeCommandOutput } from '../command-output';
 import { withConfigService } from '../config-service';
-import { confirmBelow } from '../confirm-below';
+import { confirmOrThrow } from '../confirm-below';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import { getGlobalOptions, registerEnvironmentOptions, registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp } from '../help';
-import { isPromptCancellation } from '../interactive/prompts';
+import { resolveExistingClient } from '../interactive/client-existing';
+import { LOCAL_DATA_WARNINGS, writeClientResult, writeClientWarnings } from '../interactive/clients-shared';
+import { chooseOne } from '../interactive/prompts';
+import { isInteractiveTerminal } from '../interactive-terminal';
 import { type LocalClients, openLocalClients } from '../local-clients';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords } from '../local-records';
 import { queryWithSpinner, startSpinner } from '../spinner';
@@ -79,31 +95,12 @@ function createContext(command: Command): ClientsContext {
   return { clients: openLocalClients(config, { quiet: json }), config, environment, json };
 }
 
-const isTerminal = () => Boolean(process.stdin.isTTY && process.stdout.isTTY);
-
-/**
- * Los avisos en texto, en un panel de atención con de qué son (`Padrón`, `Datos locales`): en stderr, así stdout
- * queda con la ficha. Alineados a la izquierda: suelen ser de varias líneas, con qué hacer.
- */
-function writeWarnings(title: string, warnings: readonly string[]): void {
-  if (warnings.length > 0) {
-    writeTerminalError(() => attentionNoticesPanel(title, warnings));
-  }
-}
-
 /** `--email` se repite: cada uno se suma a la lista. */
 const collect = (value: string, previous: string[] | undefined) => [...(previous ?? []), value];
 
 /** El flag que vacía ese dato: `emails` es `--sin-email`, `nombreFantasia`, `--sin-nombre-fantasia`. */
 function clearFlagWord(field: ClearableClientField): string {
   return field === 'emails' ? 'email' : field.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
-}
-
-/** La clave de commander de `--sin-<dato>`: `sinNombreFantasia`. */
-function clearOptionKey(field: ClearableClientField): string {
-  const word = clearFlagWord(field);
-
-  return `sin${word.charAt(0).toUpperCase()}${word.slice(1).replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase())}`;
 }
 
 /** Lo que dice la ayuda de cada `--sin-<dato>`. */
@@ -144,7 +141,7 @@ const HABITUAL_OPTIONS: Readonly<Record<HabitualKey, { readonly description: str
 function optionKey(flag: string, prefix = ''): string {
   const camel = flag.slice(2).replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase());
 
-  return prefix ? `${prefix}${camel.charAt(0).toUpperCase()}${camel.slice(1)}` : camel;
+  return prefix ? `${prefix}${upperFirst(camel)}` : camel;
 }
 
 function registerHabitualOptions(command: Command): Command {
@@ -201,8 +198,9 @@ function registerClientDataOptions(command: Command, verb: 'agregar' | 'editar')
 }
 
 /**
- * La condición de IVA de `--iva-receptor`, `--ir` o un `--ir-*`, como al facturar. Dos juntos es el error de siempre,
- * con `detalles.campo` como los demás datos del cliente (al facturar, `detalles` sigue en `null`).
+ * La condición de IVA de `--iva-receptor`, `--ir` o un `--ir-*`, como al facturar: `--iva-receptor` y `--ir` con valores
+ * distintos, o uno de ellos con un `--ir-*`, es el mismo error que al facturar, con `detalles.campo` como los demás datos
+ * del cliente (al facturar, `detalles` sigue en `null`).
  */
 function readIvaCondition(options: OptionValues): string | undefined {
   try {
@@ -237,11 +235,13 @@ function readClientInput(options: OptionValues): ClientInput {
     habitual: readHabitual(options),
   };
 
-  return Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) as ClientInput;
+  return defined<ClientInput>(input);
 }
 
 function readClientEditInput(options: OptionValues): ClientEditInput {
-  const clear = CLEARABLE_CLIENT_FIELDS.filter((field) => options[clearOptionKey(field)] === true);
+  const clear = CLEARABLE_CLIENT_FIELDS.filter(
+    (field) => options[optionKey(`--${clearFlagWord(field)}`, 'sin')] === true,
+  );
   const clearHabitual = ALL_HABITUAL_KEYS.filter((key) => options[optionKey(HABITUAL_FLAGS[key], 'sin')] === true);
 
   return {
@@ -274,16 +274,17 @@ function padronOptions(command: Command, context: ClientsContext, enabled: boole
 
 /**
  * La tabla de países de ARCA (WSFEX), para `--pais-destino` con un nombre: el núcleo la pide solo entonces (con un
- * código, sin red). Es la de `arcli fe`, con el mismo gateway y su caché, y necesita el certificado.
+ * código, sin red). Es la de `arcli fe`, con el mismo gateway y su caché, y necesita el certificado. Una vez por corrida:
+ * `agregar` en una terminal la usa para comparar con uno que ya está y otra vez para guardarlo.
  */
 function countriesOf(command: Command, context: ClientsContext): ClientCountries {
-  return () => {
+  return onceUntilFailure(() => {
     const runtime = loadArcaRuntime(getGlobalOptions(command));
 
     return queryWithSpinner(context.json ? null : 'Consultando los países en ARCA...', () =>
       createExportVoucherGateway(runtime).getDestinationCountries(),
     );
-  };
+  });
 }
 
 /**
@@ -323,14 +324,9 @@ const warningsOf = (context: ClientsContext, warnings: readonly string[] = []) =
   ...context.clients.takeBackupWarnings(),
 ];
 
-/** Los títulos de los avisos en texto. */
-const PADRON_WARNINGS = 'Padrón';
-const LOCAL_DATA_WARNINGS = 'Datos locales';
-
 /**
- * Lo que sale de `agregar` y `editar`: el `Cliente` con `avisos`, o la ficha (con el pie `GUARDADO` si se guardó algo:
- * `editar --padron` en testing no guarda nada) y los avisos en stderr: los del padrón y los de las copias, cada uno
- * con su título.
+ * Lo que sale de `agregar` y `editar`: el `Cliente` con `avisos`, o `writeClientResult` (`editar --padron` en testing
+ * no guarda nada: sin el pie `GUARDADO`).
  */
 function writeResult(
   context: ClientsContext,
@@ -343,24 +339,17 @@ function writeResult(
     return;
   }
 
-  writeTerminalOutput(
-    formatClientAsText(result.client, { bankAccounts: listBankAccounts(context.config).accounts, saved }),
-  );
-  writeWarnings(PADRON_WARNINGS, result.warnings);
-  writeWarnings(LOCAL_DATA_WARNINGS, context.clients.takeBackupWarnings());
+  writeClientResult(context.clients, result, { bankAccounts: listBankAccounts(context.config).accounts, saved });
 }
 
 async function listClients(text: string | undefined, command: Command): Promise<void> {
   const context = createContext(command);
   const clients = await context.clients.store.list(text);
 
-  if (context.json) {
-    writeTerminalJson(serializeClientList(clients));
-
-    return;
-  }
-
-  writeTerminalOutput(formatClientListAsText(clients, text));
+  writeCommandOutput(context.json, {
+    json: () => serializeClientList(clients),
+    text: () => formatClientListAsText(clients, text),
+  });
 }
 
 async function viewClient(ref: string, command: Command): Promise<void> {
@@ -383,20 +372,42 @@ async function viewClient(ref: string, command: Command): Promise<void> {
     }),
   );
   // La base de comprobantes que no se pudo leer.
-  writeWarnings(LOCAL_DATA_WARNINGS, warnings);
+  writeClientWarnings(LOCAL_DATA_WARNINGS, warnings);
 }
 
+/**
+ * `agregar`. En una terminal y sin `--json`, uno que ya está (`findExistingClient`) se compara y se pregunta qué hacer;
+ * si no, `addClient` lo rechaza con `CLIENT_ALREADY_EXISTS`, como `eliminar` sin `--confirmar`.
+ */
 async function addClientCommand(options: OptionValues, command: Command): Promise<void> {
   const context = createContext(command);
   const input = readClientInput(options);
   const enabled = isPadronLookupEnabled(context.config) && options.sinPadron !== true;
-  const result = await addClient(context.clients.store, input, {
-    bankAccounts: listBankAccounts(context.config).accounts,
+  const bankAccounts = listBankAccounts(context.config).accounts;
+  const writeOptions: ClientWriteOptions = {
+    bankAccounts,
     countries: countriesOf(command, context),
     padron: padronOptions(command, context, enabled),
-  });
+  };
 
-  writeResult(context, result, true);
+  if (!context.json && isInteractiveTerminal()) {
+    const existing = await findExistingClient(context.clients.store, input, writeOptions);
+
+    if (existing) {
+      await resolveExistingClient(existing, {
+        bankAccounts,
+        choose: (message, choices, defaultValue) => chooseOne(message, choices, defaultValue, { compactTop: true }),
+        clients: context.clients,
+        // Como `confirmBelow`: una sola línea en blanco entre el panel y la pregunta.
+        show: (differences) => writeTerminalRaw(`\n${differences}\n`),
+        update: (campos) => updateExistingClient(context.clients.store, existing, { ...writeOptions, campos }),
+      });
+
+      return;
+    }
+  }
+
+  writeResult(context, await addClient(context.clients.store, input, writeOptions), true);
 }
 
 async function editClientCommand(ref: string, options: OptionValues, command: Command): Promise<void> {
@@ -421,21 +432,17 @@ async function confirmRemoval(client: StoredClient, context: ClientsContext, con
     return;
   }
 
-  if (context.json || !isTerminal()) {
+  if (context.json || !isInteractiveTerminal()) {
     throw clientDeleteConfirmationError();
   }
 
-  try {
-    if (await confirmBelow(formatClientRemovalAsText(client), '¿Lo eliminamos?', 'Sí, eliminar', 'No, dejarlo')) {
-      return;
-    }
-  } catch (error) {
-    if (!isPromptCancellation(error)) {
-      throw error;
-    }
-  }
-
-  throw clientDeleteConfirmationError();
+  await confirmOrThrow(
+    formatClientRemovalAsText(client),
+    '¿Lo eliminamos?',
+    'Sí, eliminar',
+    'No, dejarlo',
+    clientDeleteConfirmationError,
+  );
 }
 
 async function removeClientCommand(ref: string, options: OptionValues, command: Command): Promise<void> {
@@ -454,7 +461,7 @@ async function removeClientCommand(ref: string, options: OptionValues, command: 
   }
 
   writeTerminalOutput(formatClientRemovedText(removed));
-  writeWarnings(LOCAL_DATA_WARNINGS, warnings);
+  writeClientWarnings(LOCAL_DATA_WARNINGS, warnings);
 }
 
 const CLIENT_ARGUMENT = 'el cliente: su alias, su documento (con o sin guiones) o su id';

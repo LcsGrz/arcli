@@ -1,12 +1,16 @@
 import type { Clock } from '../../lib/time/clock';
-import { EmissionUncertainError, type SentVoucher } from '../billing/billing.errors';
-import type { BeforeSending } from '../billing/emission-interruption';
+import { type ExportCountry, resolveExportDestinationCountry } from '../catalog/export-country';
+import { EXPORT_VOUCHER_KIND } from '../catalog/export-kinds';
+import { MAX_EXPORT_REQUEST_ID, MAX_EXPORT_VOUCHER_NUMBER } from '../catalog/export-values';
 import type { ArcliConfig } from '../config/config.schemas';
+import type { SentVoucher } from '../emission/emission.errors';
+import { createDryRunResponse } from '../emission/emission-result';
+import { type BeforeSending, type SaveBeforeSending, sendVoucher } from '../emission/send-voucher';
+import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
-import { resolveExportDestinationCountry } from './export.catalogs';
-import type { ExportEmissionGateway, ExportPreviewGateway } from './export.gateway';
+import { withArcaTexts } from './export.free-texts';
+import type { ExportAuthorizationAnswer, ExportEmissionGateway, ExportPreviewGateway } from './export.gateway';
 import { completeExportAmount } from './export.items';
-import { EXPORT_VOUCHER_KIND } from './export.kinds';
 import { assertExportNoteMatchesAssociated } from './export.notes';
 import { resolveExportNumber } from './export.numbering';
 import { buildExportPayload } from './export.payload';
@@ -21,17 +25,15 @@ import {
   type StartedExportTables,
   startExportTables,
 } from './export.resolve.tables';
-import { createDryRunExportResponse, mapExportResponse } from './export.response';
+import { assertAnswersSent, confirmedExportResponse, mapExportResponse } from './export.response';
 import { createExportTableReader } from './export.tables';
 import {
-  type ExportCountry,
   type ExportExecutionResult,
   type ExportIssuedVoucher,
+  type ExportReadSoFar,
   type ExportResponseSummary,
   type ExportVoucherInput,
   type ExportVoucherPayload,
-  MAX_EXPORT_REQUEST_ID,
-  MAX_EXPORT_VOUCHER_NUMBER,
   type ResolvedExportVoucher,
   withoutOtherCountryData,
 } from './export.types';
@@ -43,8 +45,19 @@ export interface ExportRuntime {
   readonly environment: 'produccion' | 'testing';
 }
 
-/** El numero del comprobante y el ID de la solicitud: los escritos o los siguientes a los ultimos que tiene ARCA. */
-async function resolveExportNumbers({ input, pointOfSale, voucherKind }: ExportRequest, gateway: ExportPreviewGateway) {
+/**
+ * El numero del comprobante y el ID de la solicitud: los escritos o los siguientes a los ultimos que tiene ARCA.
+ */
+export async function resolveExportNumbers(
+  {
+    input,
+    pointOfSale,
+    voucherKind,
+  }: Pick<ExportRequest, 'pointOfSale' | 'voucherKind'> & {
+    readonly input: Pick<ExportVoucherInput, 'requestId' | 'voucherNumber'>;
+  },
+  gateway: Pick<ExportPreviewGateway, 'getLastRequestId' | 'getLastVoucherNumber'>,
+): Promise<{ readonly requestId: number; readonly voucherNumber: number }> {
   // WSFEX numera por punto de venta y tipo. Sin `--numero`, el siguiente al ultimo que tiene ARCA: es una lectura.
   const voucherNumber = resolveExportNumber({
     code: 1520,
@@ -67,7 +80,10 @@ async function resolveExportNumbers({ input, pointOfSale, voucherKind }: ExportR
 }
 
 /** La nota contra su asociado (2049 a 2053), con el payload armado. */
-function assertMatchesAssociated({ associated, voucherKind }: ExportRequest, payload: ExportVoucherPayload): void {
+function assertMatchesAssociated(
+  { associated, input, voucherKind }: ExportRequest,
+  payload: ExportVoucherPayload,
+): void {
   if (associated) {
     assertExportNoteMatchesAssociated({
       associated: associated.voucher,
@@ -79,10 +95,31 @@ function assertMatchesAssociated({ associated, voucherKind }: ExportRequest, pay
         destinationCountry: payload.Dst_cmp,
         exchangeRate: payload.Moneda_ctz,
         exportType: payload.Tipo_expo,
+        fromFile: input.fromFile,
       },
     });
   }
 }
+
+/** Una resuelta que se mandó. */
+interface IssuedExportOptions {
+  readonly resolved: ResolvedExportVoucher;
+  readonly runtime: ExportRuntime;
+  readonly warnings?: readonly string[];
+}
+
+const issuedResult = (
+  { resolved, runtime, warnings }: IssuedExportOptions,
+  response: ExportResponseSummary,
+): ExportExecutionResult => ({
+  display: resolved.display,
+  dryRun: false,
+  environment: runtime.environment,
+  payload: resolved.payload,
+  response,
+  voucherKind: resolved.voucherKind,
+  warnings,
+});
 
 export interface ExportServiceOptions {
   readonly clock: Clock;
@@ -91,15 +128,23 @@ export interface ExportServiceOptions {
    * El asistente pasa `false`: con tablas que no contestaron a tiempo, ofrece seguir o volver a consultar.
    */
   readonly countsTableDeadlines?: boolean;
+  /** Si los avisos nombran la opcion para corregir un dato. El asistente pasa `false`: no tiene opciones. */
+  readonly namesOptions?: boolean;
+  /** La base de esta computadora: la nota toma de ella los textos de su asociado, que ARCA puede haber cambiado. */
+  readonly records?: Pick<VoucherRecordStore, 'findByNumber'>;
 }
 
 export class ExportService {
   private readonly clock: Clock;
   private readonly countsTableDeadlines: boolean;
+  private readonly namesOptions: boolean;
+  private readonly records: ExportServiceOptions['records'];
 
   public constructor(options: ExportServiceOptions) {
     this.clock = options.clock;
     this.countsTableDeadlines = options.countsTableDeadlines ?? true;
+    this.namesOptions = options.namesOptions ?? true;
+    this.records = options.records;
   }
 
   /**
@@ -112,21 +157,31 @@ export class ExportService {
     gateway: ExportPreviewGateway,
     runtime: ExportRuntime,
     read?: ExportIssuedVoucher,
+    onRead?: (read: ExportReadSoFar) => void,
   ): Promise<ResolvedExportVoucher> {
     const now = this.clock.now();
     const voucherKind = given.voucherKind ?? EXPORT_VOUCHER_KIND;
-    // Con items y sin monto, el total es su suma (EXPO-14).
-    const rawInput = completeExportAmount(given);
+    // Los textos, desde aca, como se mandan. Con items y sin monto, el total es su suma (EXPO-14).
+    const rawInput = completeExportAmount(withArcaTexts(given));
 
     assertExportLocalFields(rawInput, voucherKind);
 
     // La nota completa con su asociado lo que no vino por flag: cliente, destino, moneda, cotizacion, tipo.
     // Sin asociado (solo en notas de bienes y otros, 2047) la nota lleva todo por flag.
-    const associated = await resolveExportAssociated(rawInput, gateway, runtime, voucherKind, read);
+    const associated = await resolveExportAssociated(rawInput, gateway, runtime, voucherKind, {
+      read,
+      records: this.records,
+    });
+
+    onRead?.({ associated: associated?.voucher });
+
     const written = resolveExportRequest({ associated, config: runtime.config, now, rawInput, voucherKind });
     // Siempre hace falta, tambien con el pais por codigo: el CUIT del pais se compara con su nombre.
     const countryList = await gateway.getDestinationCountries();
     const destinationCountry = resolveExportDestinationCountry(written.input.destinationCountry, countryList);
+
+    onRead?.({ associated: associated?.voucher, destinationCountry: destinationCountry.code });
+
     // Lo que el cliente guardado trajo de su país vale solo si el destino, ya resuelto, es ese país.
     const request = { ...written, input: withoutOtherCountryData(written.input, destinationCountry.code) };
 
@@ -187,7 +242,7 @@ export class ExportService {
       display: buildExportDisplay(resolution),
       payload,
       voucherKind,
-      warnings: buildExportWarnings(resolution),
+      warnings: buildExportWarnings(resolution, { namesOptions: this.namesOptions }),
     };
   }
 
@@ -202,7 +257,7 @@ export class ExportService {
       dryRun: true,
       environment: runtime.environment,
       payload: resolved.payload,
-      response: createDryRunExportResponse(),
+      response: createDryRunResponse(),
       voucherKind: resolved.voucherKind,
       warnings,
     };
@@ -214,6 +269,7 @@ export class ExportService {
     readonly gateway: ExportEmissionGateway;
     readonly resolved: ResolvedExportVoucher;
     readonly runtime: ExportRuntime;
+    readonly saveBeforeSending?: SaveBeforeSending<ExportVoucherPayload>;
     readonly warnings?: readonly string[];
   }): Promise<ExportExecutionResult> {
     const { payload } = options.resolved;
@@ -225,28 +281,30 @@ export class ExportService {
       shortcut: options.resolved.voucherKind.shortcut,
       voucherNumber: payload.Cbte_nro,
     };
-    let response: ExportResponseSummary;
+    const response = await sendVoucher({
+      beforeSending: options.beforeSending,
+      read: (answer: ExportAuthorizationAnswer) => {
+        assertAnswersSent(answer, payload);
 
-    // Fuera del try: si frena, no se envio. Sin `await` entre esto y la llamada que emite.
-    options.beforeSending?.(sent);
+        return mapExportResponse(answer);
+      },
+      request: payload,
+      saveBeforeSending: options.saveBeforeSending,
+      send: (toSend) => options.gateway.authorize(toSend),
+      sent,
+    });
 
-    try {
-      const answer = await options.gateway.authorize(payload);
+    return issuedResult(options, response);
+  }
 
-      // Adentro del try: lo que no se puede leer es una emision sin confirmar (ERR-16).
-      response = mapExportResponse(answer);
-    } catch (error) {
-      throw new EmissionUncertainError({ ...sent, cause: error });
-    }
+  /** El resultado de una que ARCA confirmo al consultar su numero, como `BillingService.confirmedResult`. */
+  public confirmedResult(
+    options: IssuedExportOptions,
+    confirmed: { readonly cae: string; readonly notice: string; readonly voucher: ExportIssuedVoucher },
+  ): ExportExecutionResult {
+    const { cae, notice, voucher } = confirmed;
+    const result = issuedResult(options, confirmedExportResponse(cae, voucher.caeExpiration));
 
-    return {
-      display: options.resolved.display,
-      dryRun: false,
-      environment: options.runtime.environment,
-      payload: options.resolved.payload,
-      response,
-      voucherKind: options.resolved.voucherKind,
-      warnings: options.warnings,
-    };
+    return { ...result, warnings: [...(result.warnings ?? []), notice], warningsOnEmission: [notice] };
   }
 }

@@ -28,7 +28,6 @@ function note(overrides: Partial<BillingCommandInput> = {}): BillingCommandInput
     concept: 'servicios',
     currencyCode: 'PES',
     documentType: 'consumidor-final',
-    dryRun: false,
     emit: true,
     exchangeRate: 1,
     ivaCondition: 'consumidor-final',

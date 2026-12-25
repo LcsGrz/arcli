@@ -35,7 +35,6 @@ vi.mock('../export-repeat.flow', () => ({ runExportRepeatFlow: vi.fn(async () =>
 vi.mock('../export-note.flow', () => ({ runExportNoteFlow: vi.fn(async () => undefined) }));
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public setValue() {}
   },
 }));
@@ -654,16 +653,16 @@ describe('la verificación del asociado guardado: cuándo consulta y qué avisa'
   });
 
   describe('con spinner', () => {
-    const tty = { columns: process.stdout.columns, isTTY: process.stdout.isTTY };
+    const tty = { columns: process.stderr.columns, isTTY: process.stderr.isTTY };
 
     beforeEach(() => {
       resetSpinners();
-      // El spinner sale solo en una terminal con ancho conocido.
-      Object.assign(process.stdout, { columns: 100, isTTY: true });
+      // El spinner sale solo si stderr, donde escribe, es una terminal con ancho conocido.
+      Object.assign(process.stderr, { columns: 100, isTTY: true });
     });
 
     afterEach(() => {
-      Object.assign(process.stdout, tty);
+      Object.assign(process.stderr, tty);
     });
 
     it('si ARCA contesta enseguida, la verificación no muestra spinner', async () => {

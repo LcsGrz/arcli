@@ -1,20 +1,43 @@
-import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CertificateExpiredError, type CertificateExpiryNotice } from '../../../modules/config/certificate-expiry';
 import { listMissingSetupKeys } from '../../../modules/interactive/config-fields';
 import { type ArcaHealth, checkArcaHealth } from '../../../modules/parameters/health';
 import { checkForUpdate, type UpdateCheckResult } from '../../../modules/update-check/update-check.service';
+import { ResentSignalError } from '../../interruption';
 import { runConfigMenu, runGuidedSetup } from '../config.flow';
-import { runInteractiveMode } from '../interactive-mode';
 import { runInvoiceFlow } from '../invoice.flow';
-import { withOutputGuard } from '../output-guard';
+import { createAssistantSalesPoints } from '../point-of-sale';
 import { runQueriesMenu } from '../queries.flow';
 import { createInteractiveSession } from '../session';
 import { runStatusFlow } from '../status.flow';
 import { runUpdateFlow } from '../update.flow';
 
-import { VirtualTerminal } from './virtual-terminal';
+import {
+  BACKSPACE,
+  closeScreen,
+  count,
+  CTRL_C,
+  type Deferred,
+  deferred,
+  DOWN,
+  ended,
+  ENTER,
+  ESCAPE,
+  history,
+  lines as screenLines,
+  marked,
+  openScreen,
+  pause,
+  press,
+  resize,
+  running,
+  screen,
+  start,
+  text,
+  UP,
+  writes,
+} from './assistant-screen';
 
 /**
  * El arranque del asistente (TUI-49) en la pantalla de verdad: las preguntas reales sobre una terminal que interpreta
@@ -28,14 +51,18 @@ vi.mock('../../../modules/interactive/config-fields', async (importOriginal) => 
 vi.mock('../../../modules/config/config.service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../modules/config/config.service')>()),
   ConfigService: class {
-    public close(): void {}
-    public ensureInitialized(): void {}
     public getConfig(): object {
       return {};
     }
   },
 }));
 vi.mock('../config.flow', () => ({ runConfigMenu: vi.fn(), runGuidedSetup: vi.fn() }));
+// La de verdad, para contar cuántas veces se arman los puntos de venta.
+vi.mock('../point-of-sale', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../point-of-sale')>();
+
+  return { ...original, createAssistantSalesPoints: vi.fn(original.createAssistantSalesPoints) };
+});
 vi.mock('../repeat.flow', () => ({ runRepeatFlow: vi.fn() }));
 vi.mock('../status.flow', () => ({ runStatusFlow: vi.fn() }));
 vi.mock('../invoice.flow', () => ({ runInvoiceFlow: vi.fn() }));
@@ -47,17 +74,9 @@ vi.mock('../../../modules/update-check/update-check.service', () => ({ checkForU
 vi.mock('../session', () => ({ createInteractiveSession: vi.fn() }));
 vi.mock('../../version', () => ({ CLI_VERSION: '2.6.0' }));
 
-const UP = '\u001B[A';
-const DOWN = '\u001B[B';
-const ENTER = '\r';
-const ESCAPE = '\u001B';
-const CTRL_C = '\u0003';
-const BACKSPACE = '\u007F';
 const UPDATE: UpdateCheckResult = { currentVersion: '2.6.0', latestVersion: '2.7.0' };
 const UPDATE_ROW = 'Actualizar a la versión 2.7.0';
 const PENDING = 'COMPROBANDO ARCA';
-/** Readline espera esto despues de un Esc, por si es el comienzo de una secuencia. */
-const ESCAPE_WAIT_MS = 600;
 
 const runtime = {
   certificateNotices: [] as readonly CertificateExpiryNotice[],
@@ -76,67 +95,11 @@ const expiring: CertificateExpiryNotice = {
   summary: 'El certificado de producción vence el 20/11/2026 (en 10 días).',
 };
 
-interface Deferred<T> {
-  readonly promise: Promise<T>;
-  readonly reject: (error: Error) => void;
-  readonly resolve: (value: T) => void;
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolve: (value: T) => void = () => undefined;
-  let reject: (error: Error) => void = () => undefined;
-  const promise = new Promise<T>((done, fail) => {
-    resolve = done;
-    reject = fail;
-  });
-
-  return { promise, reject, resolve };
-}
-
-const pause = (ms = 15) => new Promise((resolve) => setTimeout(resolve, ms));
+const salesPointsActual = await vi.importActual<typeof import('../point-of-sale')>('../point-of-sale');
 const unhandled = vi.fn();
 
-let terminal: VirtualTerminal;
-let input: PassThrough;
 let health: Array<Deferred<ArcaHealth>>;
 let update: Deferred<null | UpdateCheckResult>;
-let run: Promise<void>;
-let ended: boolean;
-let writes: number;
-let restore: Array<() => void>;
-
-function define(target: object, key: string, value: unknown): void {
-  const original = Object.getOwnPropertyDescriptor(target, key);
-
-  Object.defineProperty(target, key, { configurable: true, value, writable: true });
-  restore.push(() => {
-    if (original) {
-      Object.defineProperty(target, key, original);
-    } else {
-      delete (target as Record<string, unknown>)[key];
-    }
-  });
-}
-
-function resize(columns: number, rows: number): void {
-  terminal = new VirtualTerminal(columns, rows);
-  define(process.stdout, 'columns', columns);
-  define(process.stdout, 'rows', rows);
-}
-
-function start(): void {
-  run = withOutputGuard(() => runInteractiveMode()).finally(() => {
-    ended = true;
-  });
-  run.catch(() => undefined);
-}
-
-async function press(...keys: readonly string[]): Promise<void> {
-  for (const key of keys) {
-    input.write(key);
-    await pause(key === ESCAPE ? ESCAPE_WAIT_MS : undefined);
-  }
-}
 
 /** Baja `rows` filas en el menú: es de acciones, escribir no filtra. */
 const down = (rows: number) => Array.from({ length: rows }, () => DOWN);
@@ -144,9 +107,6 @@ const down = (rows: number) => Array.from({ length: rows }, () => DOWN);
 const QUERIES_ROW = 6;
 const CONFIG_ROW = 8;
 
-const text = () => terminal.history().join('\n');
-const screen = () => terminal.screen().join('\n');
-const count = (pattern: RegExp) => [...text().matchAll(pattern)].length;
 const seen = (value: string) => vi.waitFor(() => expect(screen()).toContain(value), { interval: 5, timeout: 700 });
 
 /** Una sola barra y un solo menu, sin lineas que hayan quedado de otro dibujo. */
@@ -157,31 +117,12 @@ function expectOneMenu(): void {
   expect(count(/ Salir$/gm)).toBe(1);
 }
 
-/** La fila marcada. */
-const marked = () =>
-  terminal
-    .screen()
-    .filter((line) => line.startsWith('❯ '))
-    .map((line) => line.slice(2));
-
 beforeEach(() => {
-  restore = [];
   health = [];
   update = deferred();
-  ended = false;
-  writes = 0;
   unhandled.mockClear();
   process.on('unhandledRejection', unhandled);
-  resize(100, 45);
-  input = Object.assign(new PassThrough(), { isTTY: true, setRawMode: () => undefined });
-  define(process, 'stdin', input);
-  define(process.stdout, 'isTTY', true);
-  vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-    writes += 1;
-    terminal.write(String(chunk));
-    return true;
-  });
-  vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  openScreen();
   vi.mocked(runUpdateFlow).mockImplementation(async () => false);
   // Consultas abre "Estado de ARCA", que ahora está adentro: como la de verdad, avisa que ya se vio.
   vi.mocked(runQueriesMenu).mockImplementation(async (session, onStatusShown) => {
@@ -189,6 +130,7 @@ beforeEach(() => {
     onStatusShown?.();
   });
   vi.mocked(createInteractiveSession).mockImplementation(() => ({ arca: {}, runtime }) as never);
+  vi.mocked(createAssistantSalesPoints).mockImplementation(salesPointsActual.createAssistantSalesPoints);
   vi.mocked(listMissingSetupKeys).mockImplementation(() => []);
   vi.mocked(checkForUpdate).mockImplementation(() => update.promise);
   vi.mocked(checkArcaHealth).mockImplementation(() => {
@@ -203,15 +145,9 @@ beforeEach(() => {
 afterEach(async () => {
   update.resolve(null);
 
-  for (let turn = 0; turn < 20 && !ended; turn += 1) {
-    health.forEach((query) => query.resolve('funcionando'));
-    input.write(CTRL_C);
-    await pause();
-  }
-
+  await closeScreen(() => health.forEach((query) => query.resolve('funcionando')));
   process.off('unhandledRejection', unhandled);
   vi.restoreAllMocks();
-  restore.reverse().forEach((undo) => undo());
   vi.resetAllMocks();
 });
 
@@ -240,7 +176,7 @@ describe('el asistente abre sin esperar (TUI-49)', () => {
     start();
     await seen(PENDING);
 
-    const lines = terminal.screen();
+    const lines = screenLines();
     const bar = lines.findIndex((line) => line.includes(PENDING));
 
     expect(lines.slice(bar + 1, bar + 6)).toEqual(['', '', '? ¿Qué querés hacer?', '', '❯ Emitir factura']);
@@ -255,16 +191,16 @@ describe('el asistente abre sin esperar (TUI-49)', () => {
     start();
     await seen(PENDING);
 
-    const bar = terminal.history().findIndex((line) => line.includes(PENDING));
+    const bar = history().findIndex((line) => line.includes(PENDING));
 
     health[0]?.resolve(result);
     await seen(label);
-    expect(terminal.history()[bar]).toContain(label);
+    expect(history()[bar]).toContain(label);
     expect(text()).not.toContain(PENDING);
     expectOneMenu();
 
     await press(ESCAPE);
-    await run;
+    await running();
     expect(text()).toContain(label);
     expect(count(/ TESTING /g)).toBe(1);
     expect(text()).not.toContain('¿Qué querés hacer?');
@@ -291,7 +227,7 @@ describe('el asistente abre sin esperar (TUI-49)', () => {
     await press(ENTER);
     await seen('✔ ¿Qué querés hacer? Emitir factura');
 
-    const lines = terminal.history();
+    const lines = history();
     const answer = lines.findIndex((line) => line.startsWith('✔'));
 
     expect(lines[answer - 2]).toMatch(/ARCA FUNCIONANDO ━ TESTING ━━$/);
@@ -325,12 +261,12 @@ describe('se elige antes de saber cómo está ARCA (TUI-49)', () => {
     expect(text()).toMatch(/ARCA SIN VERIFICAR ━ TESTING/);
     expect(text()).not.toContain(PENDING);
 
-    const before = writes;
+    const before = writes();
 
     health[0]?.resolve(result);
     await pause();
     // En medio del flujo no se escribe nada.
-    expect(writes).toBe(before);
+    expect(writes()).toBe(before);
 
     flow.resolve();
     await seen('Emitir nota de crédito');
@@ -413,7 +349,7 @@ describe('se elige antes de saber cómo está ARCA (TUI-49)', () => {
     expect(count(/Emitir nota de crédito/g)).toBe(1);
 
     await press(ESCAPE);
-    await run;
+    await running();
     expect(count(/ARCA sin respuesta/g)).toBe(1);
   });
 
@@ -424,11 +360,11 @@ describe('se elige antes de saber cómo está ARCA (TUI-49)', () => {
     await seen(PENDING);
     await press(ENTER);
 
-    const before = writes;
+    const before = writes();
 
     update.resolve(UPDATE);
     await pause();
-    expect(writes).toBe(before);
+    expect(writes()).toBe(before);
 
     flow.resolve();
     await seen(UPDATE_ROW);
@@ -449,7 +385,7 @@ describe('la versión nueva llega con el menú abierto (TUI-49)', () => {
     expectOneMenu();
     expect(marked()).toEqual(['Emitir factura']);
 
-    const lines = terminal.screen();
+    const lines = screenLines();
 
     expect(lines[lines.findIndex((line) => line.includes('Emitir factura')) - 2]).toContain(UPDATE_ROW);
     await press(ENTER);
@@ -491,7 +427,7 @@ describe('la versión nueva llega con el menú abierto (TUI-49)', () => {
     await seen(UPDATE_ROW);
     expect(marked()).toEqual(['Salir']);
     await press(ENTER);
-    await run;
+    await running();
     expect(runUpdateFlow).not.toHaveBeenCalled();
     expect(text()).toContain('¡Hasta la próxima!');
   });
@@ -540,6 +476,32 @@ describe('volver de Configuración (TUI-49)', () => {
     health[0]?.resolve('sin-respuesta');
     await pause();
     expect(text()).not.toMatch(/ARCA sin respuesta/i);
+  });
+
+  it('con Ctrl+C adentro, la barra y los puntos de venta se rearman como al volver', async () => {
+    vi.mocked(runConfigMenu).mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'ExitPromptError' }));
+    start();
+    await seen(PENDING);
+    expect(createAssistantSalesPoints).toHaveBeenCalledTimes(1);
+    await openConfig();
+    await seen('Cancelado');
+    await vi.waitFor(() => expect(health).toHaveLength(2));
+    expect(createAssistantSalesPoints).toHaveBeenCalledTimes(2);
+    health[1]?.resolve('funcionando');
+    await seen('ARCA FUNCIONANDO');
+    expect(count(/ TESTING /g)).toBe(2);
+  });
+});
+
+describe('volver de Configuración con la segunda señal', () => {
+  it('no rearma la barra ni los puntos de venta: el proceso está por terminar', async () => {
+    vi.mocked(runConfigMenu).mockRejectedValueOnce(new ResentSignalError('SIGINT'));
+    start();
+    await seen(PENDING);
+    await press(...down(CONFIG_ROW), ENTER);
+    await expect(running()).rejects.toBeInstanceOf(ResentSignalError);
+    expect(health).toHaveLength(1);
+    expect(createAssistantSalesPoints).toHaveBeenCalledOnce();
   });
 });
 
@@ -590,7 +552,7 @@ describe('primera configuración y certificados (TUI-49)', () => {
     health[0]?.resolve('con-demoras');
     await seen('ARCA CON DEMORAS');
 
-    const lines = terminal.history();
+    const lines = history();
     const bar = lines.findIndex((line) => line.includes('ARCA CON DEMORAS'));
     const box = lines.findIndex((line) => line.includes('vence el 20/11/2026'));
 
@@ -598,7 +560,7 @@ describe('primera configuración y certificados (TUI-49)', () => {
     expect(count(/vence el 20\/11\/2026/g)).toBe(1);
     expectOneMenu();
     await press(ESCAPE);
-    await run;
+    await running();
     expect(count(/vence el 20\/11\/2026/g)).toBe(1);
   });
 });
@@ -643,7 +605,7 @@ describe('terminal angosta, baja o ASCII (TUI-49)', () => {
     await press(BACKSPACE, DOWN, DOWN, DOWN, UP);
     expectOneMenu();
     await press(ESCAPE);
-    await run;
+    await running();
     expect(text()).not.toContain('Emitir nota');
     expect(count(/ARCA CON PROBLEMAS/g)).toBe(1);
   });
@@ -661,7 +623,7 @@ describe('terminal angosta, baja o ASCII (TUI-49)', () => {
     expect(count(/¿Qué querés hacer\?/g)).toBe(1);
     expect(count(/Emitir nota de crédito/g)).toBe(1);
     await press(ESCAPE);
-    await run;
+    await running();
     expect(text()).not.toContain('Emitir nota');
     expect(count(/ PV 3 /g)).toBe(1);
   });
@@ -688,7 +650,7 @@ describe('salir con consultas pendientes (TUI-49)', () => {
     start();
     await seen(PENDING);
     await press(...keys);
-    await vi.waitFor(() => expect(ended).toBe(true), { timeout: 700 });
+    await vi.waitFor(() => expect(ended()).toBe(true), { timeout: 700 });
     expect(text()).toMatch(/ARCA SIN VERIFICAR ━ TESTING/);
     expect(text()).toContain('¡Hasta la próxima!');
 
@@ -696,12 +658,12 @@ describe('salir con consultas pendientes (TUI-49)', () => {
 
     expect(signal?.aborted).toBe(true);
 
-    const before = writes;
+    const before = writes();
 
     health[0]?.reject(new Error('tarde'));
     update.reject(new Error('tarde'));
     await pause();
-    expect(writes).toBe(before);
+    expect(writes()).toBe(before);
     expect(unhandled).not.toHaveBeenCalled();
   });
 });

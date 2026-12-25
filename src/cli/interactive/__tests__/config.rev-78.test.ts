@@ -60,7 +60,7 @@ function save(key: ConfigPublicKey, value?: string): void {
 async function assistantValues(): Promise<Partial<Record<ConfigPublicKey, string>>> {
   const values: Partial<Record<ConfigPublicKey, string>> = {};
 
-  vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+  vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
   vi.mocked(chooseStep).mockImplementation(async (message, choices) => {
     if (message === FIELD_LIST) {
       for (const choice of choices) {
@@ -92,7 +92,7 @@ async function questionOf(key: ConfigPublicKey): Promise<Question> {
   let question: Question | undefined;
   let opened = false;
 
-  vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+  vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
   vi.mocked(askTextStep).mockImplementation((message, options) => {
     question = { message: [message, options?.hint ?? ''].join(' '), options: [], values: [] };
 
@@ -175,7 +175,7 @@ const UNSAVED_VALUES = {
   'monotributo.tope': 'el de tu categoría',
   pdf: 'preguntar (por defecto)',
   pdfCarpeta: '.../arcli/comprobantes (por defecto)',
-  pdfNavegador: 'automático',
+  pdfNavegador: 'no se usa',
   ticketPath: '.../config/tickets (por defecto)',
   verificarFce: 'no (por defecto)',
 } as const satisfies Partial<Record<ConfigPublicKey, string>>;
@@ -416,7 +416,7 @@ const saveEquivalentCommandOff = () =>
 async function assistantList(): Promise<string[]> {
   let listed: string[] = [];
 
-  vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce('volver');
+  vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
   vi.mocked(chooseStep).mockImplementation(async (message, choices) => {
     if (message === FIELD_LIST) {
       listed = choices.map((choice) =>

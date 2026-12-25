@@ -22,7 +22,7 @@ const ALIAS = 'mi.alias.cbu';
 
 const pem = (kind: string) => `-----BEGIN ${kind}-----\nficticio\n-----END ${kind}-----\n`;
 
-const FILES: Readonly<Record<string, string>> = {
+const FILES: Readonly<Record<string, Buffer | string>> = {
   'cert-produccion.pem': pem('CERTIFICATE'),
   'cert-testing.pem': pem('CERTIFICATE'),
   'cifrada.pem': pem('ENCRYPTED PRIVATE KEY'),
@@ -33,7 +33,8 @@ const FILES: Readonly<Record<string, string>> = {
   'key-produccion.pem': pem('PRIVATE KEY'),
   'key-testing.pem': pem('PRIVATE KEY'),
   'logo.gif': 'ficticio',
-  'logo.png': 'ficticio',
+  // La firma de un PNG, que es lo que se mira.
+  'logo.png': Buffer.from([0x89, 0x50, 0x4e, 0x47]),
   navegador: 'ficticio',
   'sin-pem.txt': 'ficticio',
 };
@@ -111,13 +112,7 @@ export function fullValue(key: string): readonly [value: string, alias?: string]
 }
 
 export function withConfigService<T>(run: (service: ConfigService) => T): T {
-  const service = openConfigService();
-
-  try {
-    return run(service);
-  } finally {
-    service.close();
-  }
+  return run(openConfigService());
 }
 
 /** Deja guardadas todas las claves menos `except`. */
@@ -177,7 +172,7 @@ export function useConfigKeysFixture(): void {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
-    process.exitCode = undefined;
+    process.exitCode = 0;
     rmSync(dirname(directory), { force: true, recursive: true });
   });
 }
@@ -203,7 +198,7 @@ export async function runCli(...args: readonly string[]): Promise<{ code: number
 
   process.stdout.columns = 0;
   process.stderr.columns = 0;
-  process.exitCode = undefined;
+  process.exitCode = 0;
 
   try {
     await createProgram().parseAsync(argv);
@@ -219,14 +214,17 @@ export async function runCli(...args: readonly string[]): Promise<{ code: number
 
 /**
  * La salida igual en cualquier equipo: la carpeta del test es `<config>`; la del usuario, `<home>`, y la actual,
- * `<cwd>`, con `/` (en Windows, `\`, o `\\` dentro de un JSON).
+ * `<cwd>`, con `/` (en Windows, `\`, o `\\` dentro de un JSON). La más larga va primero: en el CI el repo está
+ * adentro de la carpeta del usuario (`/home/runner/work/...`), y `<home>` no puede comerse el principio de `<cwd>`.
  */
 export function normalize(text: string): string {
-  const folders = [
-    ['<config>', directory],
-    ['<home>', homedir()],
-    ['<cwd>', process.cwd()],
-  ] as const;
+  const folders = (
+    [
+      ['<config>', directory],
+      ['<home>', homedir()],
+      ['<cwd>', process.cwd()],
+    ] as const
+  ).toSorted(([, a], [, b]) => b.length - a.length);
 
   // `x` como ruta, ya enmascarada, queda con el nombre de la carpeta actual. Solo esa: el repo puede llamarse `arcli`,
   // como la carpeta de los PDF (`.../arcli/comprobantes`).

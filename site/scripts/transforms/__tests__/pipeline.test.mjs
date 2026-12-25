@@ -18,7 +18,7 @@ const ctx = (src) => {
 describe('transformPage', () => {
   it('saca el comentario de "Generado" y la familia, y corre los pasos en orden', () => {
     const body = [
-      '<!-- Generado por `yarn docs:comprobantes`. -->',
+      '<!-- Generado por `bun run docs:comprobantes`. -->',
       '<!-- arcli: familia="Monotributo · C" icono="f" orden="1" -->',
       '',
       'ARCLI emite. Ver [instalar](../instalar.md).',

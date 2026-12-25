@@ -8,12 +8,17 @@ export async function asQuery<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    if (typeof error === 'object' && error !== null) {
-      queryErrors.add(error);
-    }
-
-    throw error;
+    throw markQueryError(error);
   }
+}
+
+/** Para un error que se atrapó adentro de la consulta y se muestra después: lo devuelve ya marcado. */
+export function markQueryError(error: unknown): unknown {
+  if (typeof error === 'object' && error !== null) {
+    queryErrors.add(error);
+  }
+
+  return error;
 }
 
 export function isQueryError(error: unknown): boolean {

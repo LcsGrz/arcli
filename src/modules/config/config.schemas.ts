@@ -1,14 +1,14 @@
 import { z } from 'zod';
 
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import { saleConditionSchema } from '../catalog/sale-condition';
 import {
   billingConceptValueSchema,
   billingIvaConditionSchema,
   billingIvaRateSchema,
   cbuAliasSchema,
   cbuSchema,
-} from '../billing/billing.schemas';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
-import { saleConditionSchema } from '../billing/sale-condition';
+} from '../catalog/voucher-values';
 import { MAX_RECENT_VOUCHERS, RECENT_VOUCHERS_LIMIT } from '../vouchers/voucher-history';
 
 import { describeInvalidBankAccountName, parseBankAccountName } from './bank-accounts';
@@ -203,6 +203,10 @@ export type ArcliPdfMode = z.infer<typeof arcliPdfModeSchema>;
 /** `cotizacion` se saca en la 3.0.0: una cotizacion guardada queda vieja en dias (REV-35). */
 export const COTIZACION_DEPRECATION_WARNING =
   'La clave "cotizacion" está deprecada y se va a sacar en la 3.0.0: una cotización guardada queda vieja. Sin ella se usa la cotización oficial de ARCA; para otra, pasá `--cm` al facturar.';
+
+/** `pdfNavegador` se acepta y se ignora hasta la 3.0.0: el PDF ya no usa navegador. */
+export const PDF_BROWSER_DEPRECATION_WARNING =
+  'La clave "pdfNavegador" está deprecada y se va a sacar en la 3.0.0: ARCLI genera los PDF sin navegador, así que no cambia nada.';
 
 /**
  * Filas por pagina de las listas: `filasPorLista`, o la clave deprecada `comprobantesPorLista` si es la unica que

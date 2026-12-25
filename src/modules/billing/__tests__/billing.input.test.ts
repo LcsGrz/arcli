@@ -27,7 +27,6 @@ describe('resolveBillingInput', () => {
         concept: 'servicios',
         documentNumber: 30111222,
         documentType: 'dni',
-        dryRun: true,
         emit: false,
         ivaCondition: 'consumidor-final',
         pdf: false,

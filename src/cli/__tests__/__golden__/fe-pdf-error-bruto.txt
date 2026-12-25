@@ -1,4 +1,4 @@
-$ arcli fe --receptor-nombre ACME LLC --receptor-domicilio 123 Main St --pais-destino 212 -m 1500 --item 001|Servicios de consultoría|1|1500|unidad --pv 4 --cuit-pais 55000002126 --emitir --exportar-pdf --json --bruto
+$ arcli fe --receptor-nombre ACME LLC --receptor-domicilio 123 Main St --pais-destino 212 --item 001|Servicios de consultoría|1|1500|unidad --pv 4 --cuit-pais 55000002126 --emitir --exportar-pdf --json --bruto
 exit: 0
 --- stdout ---
 
@@ -54,8 +54,8 @@ exit: 0
   "pdf": {
     "error": {
       "codigo": "PDF_GENERATION_ERROR",
-      "mensaje": "el navegador se cerró",
-      "sugerencia": null
+      "mensaje": "no se pudo abrir la fuente",
+      "sugerencia": "Generalo con `arcli pdf generar fe 8 --pv 4 --testing`."
     }
   },
   "previsualizacion": false,

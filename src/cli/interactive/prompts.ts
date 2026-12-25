@@ -1,7 +1,7 @@
 import { Separator } from '@inquirer/core';
-import input from '@inquirer/input';
 import { emitKeypressEvents } from 'node:readline';
 
+import { joinWithAnd } from '../../lib/text/join-with-and';
 import type { RowEdits } from '../../modules/interactive/row-marks';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import {
@@ -9,6 +9,7 @@ import {
   bold,
   codeSpans,
   colorize,
+  keysHelpSeparator,
   type RowActionsListRow,
   uiSymbol,
   usesAsciiBorders,
@@ -30,6 +31,7 @@ import { multiSelect } from './multi-select';
 import { openPrompt } from './output-guard';
 import { pathInput } from './path-input';
 import { rowActionsList } from './row-actions-list';
+import { type HelpKey, terminalRows } from './terminal';
 import { SKIP_HINT, SKIP_ROW } from './text-hints';
 import { textInput } from './text-input';
 
@@ -45,8 +47,6 @@ export interface Choice<T> {
   readonly value: T;
 }
 
-type HelpKey = [key: string, action: string];
-
 // La ayuda de teclas de @inquirer viene en ingles.
 const HELP_TRANSLATIONS: Record<string, HelpKey> = {
   'a all': ['a', 'todos'],
@@ -61,7 +61,7 @@ function keysHelpTip(extra: readonly HelpKey[]): (keys: HelpKey[]) => string {
   return (keys) =>
     [...keys.map(([key, action]): HelpKey => HELP_TRANSLATIONS[`${key} ${action}`] ?? [key, action]), ...extra]
       .map(([key, action]) => `${bold(key)} ${colorize(action, 'muted')}`)
-      .join(colorize(` ${uiSymbol('bullet')} `, 'muted'));
+      .join(colorize(keysHelpSeparator(), 'muted'));
 }
 
 /**
@@ -135,11 +135,30 @@ export async function chooseOne<T>(
     readonly filter?: boolean;
     /** Teclas propias de la lista, como "c copiar el comando" (`ListSelectKey`). */
     readonly keys?: readonly ListSelectKey[];
+    /** Cierra la lista desde afuera para volver a dibujarla (con `escapeValue`): devuelve `value`. */
+    readonly interrupt?: { readonly signal: AbortSignal; readonly value: T };
+    /**
+     * Al volver a dibujarla: lo que se escribió mientras tanto vale para esta. Sin esto, @inquirer descarta lo que llega
+     * antes de que la pregunta esté en pantalla.
+     */
+    readonly keepTyped?: boolean;
     readonly live?: LiveChoices<T>;
+    /** La marcada despues de cada flecha, para volver a dibujarla en la misma. */
+    readonly onChange?: (state: ListSelectState<T>) => void;
     readonly pageSize?: number;
   } = {},
 ): Promise<T> {
-  const { back, compactTop = false, escapeLabel = 'volver', escapeValue, filter, keys, live } = options;
+  const {
+    back,
+    compactTop = false,
+    escapeLabel = 'volver',
+    escapeValue,
+    filter,
+    interrupt,
+    keepTyped,
+    keys,
+    live,
+  } = options;
   const prefix = compactTop ? COMPACT_PROMPT_PREFIX : PROMPT_PREFIX;
   const config = {
     back,
@@ -149,6 +168,7 @@ export async function chooseOne<T>(
     keys,
     live,
     message,
+    onChange: options.onChange,
     pageSize: options.pageSize ?? MIN_PAGE_SIZE,
     theme:
       escapeValue === undefined
@@ -163,7 +183,19 @@ export async function chooseOne<T>(
   const result = await runStepPrompt(
     async (context) => {
       try {
-        return await listSelect<T, T>(config, context);
+        const answer = listSelect<T, T>(config, context);
+
+        if (keepTyped) {
+          // @inquirer dibuja en el próximo `setImmediate` y tira lo que se lee antes: la entrada espera hasta después.
+          process.stdin.pause();
+          setImmediate(() => {
+            if (!context.signal.aborted) {
+              process.stdin.resume();
+            }
+          });
+        }
+
+        return await answer;
       } finally {
         if (live) {
           writeTerminalRaw(topBlock(live.settleTop()));
@@ -174,7 +206,12 @@ export async function chooseOne<T>(
       answer: back && answer === back.value ? back.label : choiceName([...liveChoice(live), ...choices], answer),
       message,
     }),
+    interrupt?.signal,
   );
+
+  if (!('answer' in result) && interrupt?.signal.aborted) {
+    return interrupt.value;
+  }
 
   return 'answer' in result && result.answer !== BACK ? result.answer : escapeValue;
 }
@@ -204,11 +241,11 @@ export async function askText(
 ): Promise<string> {
   const previousAnswer = options.previousAnswer?.trim() || undefined;
   const answer = await openPrompt((signal) =>
-    input(
+    textInput(
       {
-        default: previousAnswer ?? options.defaultValue,
+        default: options.defaultValue,
+        initial: previousAnswer,
         message: withHint(message, options.hint),
-        ...(previousAnswer === undefined ? {} : { prefill: 'editable' as const }),
         theme: TEXT_THEME,
         validate: options.validate,
       },
@@ -281,10 +318,7 @@ export function fitPageSize(
   options: { readonly back?: boolean; readonly extraLines?: number } = {},
 ): number {
   const available =
-    (process.stdout.rows || 24) -
-    PROMPT_CHROME_LINES -
-    (options.extraLines ?? 0) -
-    (options.back === false ? 0 : BACK_LINES);
+    terminalRows() - PROMPT_CHROME_LINES - (options.extraLines ?? 0) - (options.back === false ? 0 : BACK_LINES);
 
   // Si no entra, la pagina se achica a lo que entra (con un minimo chico), asi "Volver" no queda fuera de la pantalla.
   return count <= available
@@ -470,7 +504,7 @@ export async function chooseStepWhileLoading<T, L>(
 
 /**
  * La ruta de un archivo: se escribe, se pega o se arrastra, y escribiendo desde la carpeta personal sugiere carpetas y
- * archivos con una de `extensions` (Tab completa, `pathInput`). Devuelve la ruta absoluta; Esc, BACK. `validate`
+ * archivos, los de `extensions` primero (Tab completa, `pathInput`). Devuelve la ruta absoluta; Esc, BACK. `validate`
  * recibe la ruta absoluta y su error se ve debajo del campo.
  */
 export async function askPathStep(
@@ -500,10 +534,13 @@ export interface TextStepOptions {
   /** Aclaracion que se ve solo mientras se responde, como `SKIP_HINT`; la respuesta queda con `message` solo. */
   readonly hint?: string;
   /**
-   * Lo que se habia escrito, al volver a la pregunta: arranca escrito y se puede editar o borrar (con un
-   * `defaultValue`, borrarlo no lo deja vacio). Vacio, la pregunta arranca como la primera vez.
+   * Lo que se habia escrito, al volver a la pregunta: arranca escrito y se puede editar o borrar. Borrado entero, el
+   * campo queda vacio, o con `defaultValue` como la primera vez si hay (Backspace lo descarta). Vacio, la pregunta
+   * arranca como la primera vez.
    */
   readonly previousAnswer?: string;
+  /** Lo que dice la ayuda que hace Esc, si no es volver. */
+  readonly escapeLabel?: string;
   readonly validate?: (value: string) => string | true;
   /**
    * Lo que se puede escribir, corto: atenuado dentro del campo vacio (`textInput`), sin color entre parentesis. No se
@@ -524,11 +561,11 @@ export async function askTextStep(message: string, options: TextStepOptions = {}
     (context) =>
       textInput(
         {
-          default: previousAnswer ?? options.defaultValue,
-          help: ESCAPE_HELP,
+          default: options.defaultValue,
+          help: options.escapeLabel ? `[esc] para ${options.escapeLabel}` : ESCAPE_HELP,
+          initial: previousAnswer,
           message: withHint(message, options.hint),
           placeholder: options.inputHelp,
-          prefill: previousAnswer === undefined ? 'tab' : 'editable',
           theme: TEXT_THEME,
           validate: (value) => (value.trim() === BACK_TEXT ? true : (options.validate?.(value) ?? true)),
         },
@@ -605,13 +642,7 @@ function describeRowEdits(edits: RowEdits): string {
     edits.add ? 'uno nuevo' : undefined,
   ].filter((part): part is string => part !== undefined);
 
-  const [first, ...rest] = parts;
-
-  if (first === undefined) {
-    return 'sin cambios';
-  }
-
-  return rest.length === 0 ? first : `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}`;
+  return parts.length === 0 ? 'sin cambios' : joinWithAnd(parts);
 }
 
 /**
@@ -759,7 +790,7 @@ export async function browseBlocks<B extends string, V = never>(
           blocks,
           help: keys
             .map(([key, action]) => `${bold(key)} ${colorize(action, 'muted')}`)
-            .join(colorize(` ${uiSymbol('separator')} `, 'muted')),
+            .join(colorize(keysHelpSeparator(), 'muted')),
           message,
           render,
           theme: STEP_THEME,
@@ -786,16 +817,16 @@ export async function reviewBatchPanels(
 
 /**
  * El resultado de un lote: un comprobante por vez, con sus avisos y problemas debajo, hasta que se cierra con Enter o
- * Esc. No deja nada en pantalla.
+ * Esc. No deja nada en pantalla. `onTallPage`: alguno salió más alto que la terminal.
  */
-export async function showBatchResultPanels(items: readonly BatchReviewItem[]): Promise<void> {
-  const config = { items, mode: 'result' } as const;
+export async function showBatchResultPanels(items: readonly BatchReviewItem[], onTallPage?: () => void): Promise<void> {
+  const config = { items, mode: 'result', onTallPage } as const;
 
   await openPrompt((signal) => (signal ? batchReviewPrompt(config, { signal }) : batchReviewPrompt(config)));
 }
 
 /**
- * Las escenas de `arcli storybook`, una por vez, con su nombre (`label`) en el paginador, hasta que se cierra con q,
+ * Las escenas de `arcli storybook`, una por vez, hasta que se cierra con q,
  * Esc o Enter. No deja nada en pantalla.
  */
 export async function showStorybookScenes(items: readonly BatchReviewItem[]): Promise<void> {

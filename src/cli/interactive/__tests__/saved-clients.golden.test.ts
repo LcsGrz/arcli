@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { AppError } from '../../../lib/errors/app-error';
 import type { ClientData } from '../../../modules/clients/client-store';
 import { BACK } from '../../../modules/interactive/wizard';
+import type { Taxpayer } from '../../../modules/padron/padron';
 import { noticePanel } from '../../../ui';
 import { clientCandidatesEmptyText } from '../client-from-vouchers.presenter';
 import { runClientsMenu } from '../clients.flow';
@@ -31,7 +32,7 @@ import type { ScriptedAnswer } from './script';
  * `screens.golden.test.ts`: el menú Clientes (buscar, la ficha, agregar, editar, eliminar) y "Cliente guardado" en la
  * factura, con el comando equivalente con `--cliente`. La base de clientes es de SQLite de verdad, en una carpeta
  * temporal, sin color y con la hora fija. Los últimos, a 72 y a 40 columnas (este, en ASCII). Para regenerarlos a
- * propósito, `yarn test <archivo> -u` y revisar el diff.
+ * propósito, `bun run test <archivo> -u` y revisar el diff.
  */
 
 const originalTimeZone = process.env.TZ;
@@ -89,7 +90,6 @@ const configOverrides = vi.hoisted(() => ({ value: {} as Record<string, unknown>
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public changeValues() {}
     public getConfig() {
       return createBillingSession(configOverrides.value).runtime.config;
@@ -101,7 +101,7 @@ vi.mock('../../../modules/config/config.service', () => ({
 const promptCancellation = vi.hoisted(() => ({ error: undefined as unknown }));
 
 /** El padrón de ARCA de los tests en producción. */
-const getTaxpayer = vi.hoisted(() => vi.fn<(cuit: number) => Promise<null>>());
+const getTaxpayer = vi.hoisted(() => vi.fn<(cuit: number) => Promise<null | Taxpayer>>());
 
 vi.mock('../../../services/arca/arca-padron.gateway', () => ({
   ArcaPadronGateway: class {
@@ -576,7 +576,7 @@ describe('golden de pantallas: agregar clientes desde tus comprobantes', () => {
     expect(await savedClientByDocument('30700000008')).toBeDefined();
     expect(await savedClientByDocument('20201797064')).toBeDefined();
     expect(await savedClientByDocument('30700000009')).toBeUndefined();
-    expect(errors).toContain('Mal Cargado SA: el CUIT 30700000009 no es válido');
+    expect(errors).toContain('Mal Cargado SA: el CUIT "30700000009" no es válido');
     // En el asistente no se nombran flags.
     expect(errors).not.toContain('`--');
     expect(errors.split('En testing no se consulta el padrón').length - 1).toBe(1);
@@ -629,6 +629,41 @@ const CHOOSE_THREE: Steps = [
   [CANDIDATES, THREE_CUITS.map(([, name]) => name)],
   [/^¿Guardamos a los 3 como clientes\?/, 'Sí, guardarlos'],
 ];
+
+describe('golden de pantallas: agregar un cliente que ya está guardado', () => {
+  const ADD_ACME = (answer: RegExp, reply: ScriptedAnswer, then: Steps = []): Steps => [
+    [MENU, 'Agregar'],
+    [/documento/, 'CUIT'],
+    [/^CUIT del cliente/, '30-71222222-7'],
+    [answer, reply],
+    ...then,
+  ];
+
+  it('en producción: lo guardado y lo del padrón lado a lado, "Elegir qué datos" y la ficha guardada', async () => {
+    configOverrides.value = { consultarPadron: true, entornoPorDefecto: 'produccion' };
+    getTaxpayer.mockResolvedValue({
+      activities: [],
+      address: 'Av. Corrientes 1000, CABA',
+      cuit: 30712222227,
+      ivaCondition: 'responsable-inscripto',
+      keyStatus: 'ACTIVO',
+      monotributoCategory: null,
+      monotributoCategoryLetter: null,
+      monotributoCategorySince: null,
+      name: 'ACME Argentina S.A.',
+      notices: [],
+      personType: 'juridica',
+      taxes: [],
+    });
+    await golden(
+      'clientes/agregar-existente',
+      ADD_ACME(/^¿Querés actualizarlo\?/, 'Elegir qué datos', [[/^¿Qué datos actualizamos\?/, ['Domicilio']]]),
+    );
+  });
+
+  it('en testing, sin padrón con qué comparar: editar el guardado o dejarlo', () =>
+    golden('clientes/agregar-existente-sin-padron', ADD_ACME(/^¿Querés actualizarlo\?/, 'No, dejarlo como está')));
+});
 
 describe('golden de pantallas: agregar desde tus comprobantes en producción, con el padrón', () => {
   beforeEach(() => {

@@ -3,8 +3,26 @@ import type { BankAccount } from '../config/bank-accounts';
 import { LocalDataError } from '../local-data/local-data-error';
 import type { StoredVoucherRecord, VoucherRecordStore } from '../vouchers/voucher-record-store';
 
-import { extrasWithCountry, resolveNamedClientCountry } from './client-country';
-import { clientAlreadyExistsError, clientNotFoundError, type SimilarClient } from './client-errors';
+import {
+  dropOldCountryCuit,
+  extrasWithCountry,
+  findSameForeignClient,
+  resolveNamedClientCountry,
+} from './client-country';
+import {
+  clientAlreadyExistsError,
+  clientChangedError,
+  clientNotFoundError,
+  foreignClientAlreadyExistsError,
+  type SimilarClient,
+} from './client-errors';
+import {
+  type ClientDifference,
+  clientDifferences,
+  type ComparableClientField,
+  existingClientEditInput,
+  mergeClientEmails,
+} from './client-existing';
 import {
   applyHabitualChanges,
   type HabitualFamily,
@@ -22,9 +40,10 @@ import {
   type ParsedClient,
 } from './client-input';
 import { type ClientPadronOptions, completeClientFromPadron, padronChangesFor, padronCuitOf } from './client-padron';
-import { clientDisplayName, formatClientDocumentNumber } from './client-rules';
+import { clientCommandRef, clientDisplayName, formatClientDocumentNumber } from './client-rules';
 import type { ClientChanges, ClientData, ClientStore, StoredClient } from './client-store';
 import { describeClientVouchersFailure } from './client-warnings.presenter';
+import { isForeignClient } from './saved-client';
 
 /**
  * Los casos de uso de `arcli clientes` (CLIENTES-1 PR 2): lo que los comandos (y mañana el asistente) llaman sin
@@ -156,9 +175,27 @@ export async function addClient(
   );
 
   // Uno repetido corta antes de la red (la tabla de países, el padrón). `create` lo vuelve a mirar en su transacción.
-  await assertNotSaved(store, parsed.data);
+  // Sin documento, el alias de otro cliente espera al país: si ese otro es este mismo del exterior, es el error de uno
+  // del exterior que ya está, no el del alias.
+  const aliasOwner = await assertNotSaved(store, parsed.data);
 
   const written = await withCountry(parsed, options.countries);
+
+  // Uno del exterior repetido se mira con el país ya resuelto (uno escrito por nombre necesita la tabla de ARCA).
+  // `create` no lo vuelve a mirar: no es un dato único de la base.
+  const sameForeign = await findSameForeignSaved(store, written);
+
+  if (sameForeign) {
+    throw foreignClientAlreadyExistsError(
+      written.idImpositivo !== undefined && sameForeign.idImpositivo !== undefined,
+      clientCommandRef(sameForeign),
+    );
+  }
+
+  if (aliasOwner) {
+    throw clientAlreadyExistsError('alias');
+  }
+
   const completed = await completeClientFromPadron(written, options.padron);
   const withExtras =
     options.extras === undefined
@@ -190,14 +227,121 @@ async function withCountry<T extends ClientChanges>(
   return { ...parsed.data, ...(named === undefined ? {} : { extras: named }), pais: country.code };
 }
 
-/** `CLIENT_ALREADY_EXISTS` si otro vigente ya tiene ese documento o ese alias (los dos ya normalizados). */
-async function assertNotSaved(store: ClientStore, data: ClientData): Promise<void> {
+/**
+ * `CLIENT_ALREADY_EXISTS` si otro vigente ya tiene ese documento o ese alias (los dos ya normalizados). Sin documento
+ * y con el alias de uno del exterior, el dueño vuelve en vez de cortar: puede ser este mismo, y eso se sabe con el país.
+ */
+async function assertNotSaved(store: ClientStore, data: ClientData): Promise<StoredClient | undefined> {
   if (data.numeroDocumento !== undefined && (await store.findByDocument(data.numeroDocumento))) {
     throw clientAlreadyExistsError('documento');
   }
 
-  if (data.alias !== undefined && (await store.findByAlias(data.alias))) {
+  const aliasOwner = data.alias === undefined ? undefined : await store.findByAlias(data.alias);
+
+  if (aliasOwner && (data.numeroDocumento !== undefined || !isForeignClient(aliasOwner))) {
     throw clientAlreadyExistsError('alias');
+  }
+
+  return aliasOwner;
+}
+
+/** El cliente del exterior ya guardado que es este (`findSameForeignClient`); uno con documento, no. */
+async function findSameForeignSaved(store: ClientStore, data: ClientData): Promise<StoredClient | undefined> {
+  return isForeignClient(data) ? findSameForeignClient(await store.list(), data) : undefined;
+}
+
+/**
+ * Un cliente para agregar que ya está guardado: el guardado, lo que el nuevo trae distinto y lo escrito.
+ */
+export interface ExistingClient {
+  /** Solo lo distinto, en el orden de `COMPARABLE_CLIENT_FIELDS`. Vacío: el nuevo no trae nada que no tenga. */
+  readonly differences: readonly ClientDifference[];
+  /** Lo escrito, tal cual: lo que pasa al guardado con `updateExistingClient`. */
+  readonly input: ClientInput;
+  readonly saved: StoredClient;
+}
+
+/**
+ * Antes de `addClient`, para preguntar qué hacer con uno que ya está (decidido el 19/12): el guardado que es este
+ * cliente (el mismo documento o, sin documento, el mismo del exterior según `findSameForeignClient`) y lo que el nuevo
+ * trae distinto (`clientDifferences`), o `undefined` si no está (y entonces `addClient`). El alias del mismo cliente
+ * no es error; el de otro cliente sí (`CLIENT_ALREADY_EXISTS` con `campo: alias`): no se puede pasar al guardado. No
+ * consulta el padrón: se compara lo escrito. Un país escrito por nombre se resuelve con la tabla de ARCA.
+ */
+export async function findExistingClient(
+  store: ClientStore,
+  input: ClientInput,
+  /** Usa `bankAccounts` y `countries`: se le pasa lo mismo que a `addClient`. */
+  options: Partial<ClientWriteOptions>,
+): Promise<ExistingClient | undefined> {
+  const parsed = parseClientInput(input);
+  const { numeroDocumento } = parsed.data;
+  // Con documento se busca por él; sin documento, el del exterior con el país ya resuelto.
+  const written = numeroDocumento === undefined ? await withCountry(parsed, options.countries) : parsed.data;
+  const saved =
+    numeroDocumento === undefined
+      ? await findSameForeignSaved(store, written)
+      : await store.findByDocument(numeroDocumento);
+
+  if (!saved) {
+    return undefined;
+  }
+
+  const aliasOwner = written.alias === undefined ? undefined : await store.findByAlias(written.alias);
+
+  if (aliasOwner && aliasOwner.id !== saved.id) {
+    throw clientAlreadyExistsError('alias');
+  }
+
+  // Los valores habituales, en la familia del guardado (es el mismo cliente) y sobre los que tenía, como `editClient`.
+  const family = familyBeforeNetwork(parsed, saved);
+  const habitual = hasHabitualChanges(parsed.habitual)
+    ? applyHabitualChanges(
+        saved.valoresPorDefecto,
+        family,
+        resolveHabitualBankAccount(parsed.habitual, family, options.bankAccounts ?? []),
+      )
+    : undefined;
+  const nuevo: ClientData = {
+    ...written,
+    emails: mergeClientEmails(saved.emails, written.emails),
+    valoresPorDefecto: habitual,
+  };
+
+  return { differences: clientDifferences(saved, nuevo), input, saved };
+}
+
+/**
+ * "Sí, actualizarlo" (sin `campos`: todo lo distinto) o "Elegir qué datos" (los `campos` elegidos) con uno que ya
+ * está: pasa esos datos al guardado con `editClient`, sobre el cliente que se mostró (`expectedUpdatedAt`): si otro
+ * ARCLI lo cambió desde `findExistingClient`, `CLIENT_CHANGED`. Lo que el nuevo no trae no se borra. Sin nada que
+ * pasar, no guarda nada (`saved: false`).
+ */
+export async function updateExistingClient(
+  store: ClientStore,
+  existing: ExistingClient,
+  options: ClientWriteOptions & {
+    readonly campos?: readonly ComparableClientField[];
+    /** Lo nuevo vino del padrón (el asistente): cuándo se consultó, como al agregar con el padrón. */
+    readonly padronConsultadoEl?: string;
+  },
+): Promise<ClientEditResult> {
+  const { campos, padronConsultadoEl, ...writeOptions } = options;
+  const chosen = existing.differences.filter((difference) => campos === undefined || campos.includes(difference.campo));
+
+  if (chosen.length === 0) {
+    return { client: existing.saved, saved: false, warnings: [] };
+  }
+
+  try {
+    return await editClient(store, existing.saved.id, existingClientEditInput(existing.input, chosen), {
+      ...writeOptions,
+      expectedUpdatedAt: existing.saved.updatedAt,
+      padronConsultadoEl,
+    });
+  } catch (error) {
+    // "Mientras lo editabas" no es lo que pasó: se estaba comparando.
+    throw error instanceof AppError && error.code === 'CLIENT_CHANGED' ? clientChangedError('agregar') : error;
   }
 }
 
@@ -212,7 +356,12 @@ export async function editClient(
   store: ClientStore,
   ref: string,
   input: ClientEditInput,
-  options: ClientWriteOptions & { readonly expectedUpdatedAt?: string; readonly refreshFromPadron?: boolean },
+  options: ClientWriteOptions & {
+    readonly expectedUpdatedAt?: string;
+    /** Cuándo se consultó el padrón del que vienen los datos, si no lo consulta acá (`updateExistingClient`). */
+    readonly padronConsultadoEl?: string;
+    readonly refreshFromPadron?: boolean;
+  },
 ): Promise<ClientEditResult> {
   const parsed = parseClientEditInput(input);
 
@@ -232,7 +381,8 @@ export async function editClient(
   // Que exista, antes de la red (la tabla de países, el padrón), y los valores habituales en su familia.
   const client = await findClient(store, ref);
   const habitual = habitualChangesOf(client, parsed, options.bankAccounts ?? []);
-  const changes = await withCountry(parsed, options.countries, client.extras);
+  const country = dropOldCountryCuit(client, await withCountry(parsed, options.countries, client.extras));
+  const { changes } = country;
   let fromPadron: Awaited<ReturnType<typeof padronChangesFor>> = { changes: {}, warnings: [] };
 
   if (options.refreshFromPadron) {
@@ -254,7 +404,12 @@ export async function editClient(
     fromPadron = await padronChangesFor(cuit, options.padron);
   }
 
-  const all = { ...fromPadron.changes, ...changes, ...habitual };
+  const all = {
+    ...fromPadron.changes,
+    ...changes,
+    ...habitual,
+    ...(options.padronConsultadoEl === undefined ? {} : { padronConsultadoEl: options.padronConsultadoEl }),
+  };
 
   // `--padron` en testing, solo: no hay nada que guardar.
   if (Object.keys(all).length === 0) {
@@ -265,7 +420,11 @@ export async function editClient(
     expectedUpdatedAt: options.expectedUpdatedAt ?? client.updatedAt,
   });
 
-  return { client: updated, saved: true, warnings: fromPadron.warnings };
+  return {
+    client: updated,
+    saved: true,
+    warnings: country.warning === undefined ? fromPadron.warnings : [...fromPadron.warnings, country.warning],
+  };
 }
 
 /**

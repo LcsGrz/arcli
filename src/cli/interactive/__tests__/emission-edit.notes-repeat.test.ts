@@ -78,7 +78,6 @@ vi.mock('../../../services/arca/arca-client.factory', () => ({
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public changeValues() {}
   },
 }));
@@ -462,7 +461,7 @@ describe('Repetir una factura con varias alícuotas y otro monto', () => {
     expect(requests.at(-1)).toMatchObject({ ImpTotal: 2420, Iva: [{ BaseImp: 1000, Id: 5, Importe: 210 }, { Id: 4 }] });
   });
 
-  it('con las mismas alícuotas después del aviso, la vista previa las rechaza y vuelve a ellas, no a los opcionales', async () => {
+  it('con las mismas alícuotas después del aviso, vuelve a ellas con el aviso, sin la vista previa ni los opcionales', async () => {
     const requests = await walk(
       [
         [/Qué comprobante querés repetir/, 'Factura B'],
@@ -472,7 +471,7 @@ describe('Repetir una factura con varias alícuotas y otro monto', () => {
         [/Período del servicio/, 'Este mes'],
         [/Agregamos/, []],
         [/^Alícuota de IVA:/, 'Varias alícuotas'],
-        // Las mismas: el control final las deja pasar y la vista previa las rechaza por lo mismo.
+        // Las mismas: el control final vuelve otra vez a ellas, con el aviso.
         [/Agregamos otra alícuota/, 'No, seguir'],
         // De vuelta en el resumen de las alícuotas con el aviso, y no en "¿Agregamos algún opcional?".
         ...fixRates,
@@ -482,6 +481,9 @@ describe('Repetir una factura con varias alícuotas y otro monto', () => {
     );
 
     expect(screens.asked.filter((message) => /algún opcional/.test(message))).toHaveLength(1);
+    // Las mismas no llegan a la vista previa: ni el error del CLI con los flags ni "No se emitió nada", solo el aviso.
+    expect(shown()).not.toMatch(/ERROR DE ENTRADA|Revisá `--monto`|Volvemos a la última pregunta/);
+    expect(shown().match(new RegExp(assistantNotice.source, 'g'))).toHaveLength(2);
     expect(requests.at(-1)).toMatchObject({ ImpTotal: 2420, Iva: [{ BaseImp: 1000, Id: 5, Importe: 210 }, { Id: 4 }] });
   });
 });
@@ -503,7 +505,7 @@ describe('una nota con varias alícuotas que no suman su monto', () => {
     total: 1762.5,
   };
 
-  it('con las mismas después del aviso, la vista previa las rechaza y vuelve a ellas, no a los opcionales', async () => {
+  it('con las mismas después del aviso, vuelve a ellas con el aviso, sin la vista previa ni los opcionales', async () => {
     const requests = await walk(
       [
         [/Sobre qué comprobante/, 'Facturas'],
@@ -516,7 +518,7 @@ describe('una nota con varias alícuotas que no suman su monto', () => {
         [/^Alícuota de IVA del comprobante:/, 'Varias alícuotas'],
         [/Van \$ 1\.210 al 21% y \$ 552,50 al 10,5%/, 'No, seguir'],
         [/Agregamos/, []],
-        // El control final vuelve al resumen con el aviso; las mismas pasan y la vista previa las rechaza.
+        // El control final vuelve al resumen con el aviso; con las mismas, otra vez.
         [/Van \$ 1\.210 al 21% y \$ 552,50 al 10,5%/, 'No, seguir'],
         // De vuelta en el resumen, y no en "¿Agregamos algún opcional?", la última pregunta.
         [/Van \$ 1\.210 al 21% y \$ 552,50 al 10,5%/, BACK],
@@ -532,6 +534,10 @@ describe('una nota con varias alícuotas que no suman su monto', () => {
     );
 
     expect(screens.asked.filter((message) => /algún opcional/.test(message))).toHaveLength(1);
+    // Las mismas no llegan a la vista previa: ni el error del CLI con los flags ni "No se emitió nada".
+    expect(screens.transcript().replace(/\s+/g, ' ')).not.toMatch(
+      /ERROR DE ENTRADA|Revisá `--monto`|Volvemos a la última pregunta/,
+    );
     expect(requests.at(-1)).toMatchObject({ ImpTotal: 605 });
   });
 });

@@ -2,8 +2,15 @@ import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { ticketPanel, withLegend } from '../../ui/components';
 import { uiSymbol } from '../../ui/primitives';
-import { formatMoneyLabel, MISSING_CAE_TEXT } from '../billing/billing.labels';
-import { formatLatestVouchersTitle } from '../billing/voucher-names';
+import { type ExportVoucherKind, getExportVoucherKindByArcaType } from '../catalog/export-kinds';
+import {
+  DEFAULT_EXPORT_UNIT_CODE,
+  EXPORT_AMOUNT_ONLY_UNIT_NAMES,
+  EXPORT_LANGUAGES,
+  EXPORT_TYPES,
+} from '../catalog/export-values';
+import { formatMoneyLabel, MISSING_CAE_TEXT } from '../catalog/labels';
+import { formatLatestVouchersTitle } from '../catalog/voucher-names';
 import { formatEnvironmentLabel } from '../config/config.schemas';
 import type { ListedVoucher } from '../vouchers/voucher-history';
 import {
@@ -12,11 +19,11 @@ import {
   formatEmptyVoucherList,
   formatUnreadableVouchers,
   serializeUnreadable,
+  serializeVoucherKind,
 } from '../vouchers/voucher-history.presenter';
 import { formatVoucherListingPanel, type VoucherPickerColumns } from '../vouchers/voucher-list.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
-import { type ExportVoucherKind, getExportVoucherKindByArcaType } from './export.kinds';
 import {
   type ExportItemLine,
   type ExportTextRow,
@@ -26,13 +33,7 @@ import {
   formatExportLanguageLabel,
   formatExportTicketContent,
 } from './export.text-rows';
-import {
-  DEFAULT_EXPORT_UNIT_CODE,
-  EXPORT_AMOUNT_ONLY_UNIT_NAMES,
-  EXPORT_LANGUAGES,
-  EXPORT_TYPES,
-  type ExportIssuedVoucher,
-} from './export.types';
+import type { ExportIssuedVoucher } from './export.types';
 
 interface ExportReport {
   readonly environment: 'produccion' | 'testing';
@@ -197,10 +198,6 @@ export function formatExportVoucherDetailAsText(
   return withLegend(ticket, legend);
 }
 
-function serializeKind(voucherKind: ExportVoucherKind): Record<string, unknown> {
-  return { atajo: voucherKind.shortcut, comprobante: voucherKind.displayName, tipoArca: voucherKind.arcaType };
-}
-
 /** Con las mismas claves que `exportacion` del JSON al emitir, donde coinciden. */
 function serializeVoucher(voucher: ExportIssuedVoucher): Record<string, unknown> {
   const associated = voucher.associatedVoucher;
@@ -239,7 +236,7 @@ function serializeVoucher(voucher: ExportIssuedVoucher): Record<string, unknown>
 
 export function serializeExportVoucherList(report: ExportVoucherListReport) {
   return {
-    ...serializeKind(report.voucherKind),
+    ...serializeVoucherKind(report.voucherKind),
     comprobantes: report.vouchers.map((voucher) =>
       voucher.unreadable ? serializeUnreadable(voucher) : serializeVoucher(voucher),
     ),
@@ -250,7 +247,7 @@ export function serializeExportVoucherList(report: ExportVoucherListReport) {
 
 export function serializeExportVoucherDetail(report: ExportVoucherDetailReport): Record<string, unknown> {
   return {
-    ...serializeKind(report.voucherKind),
+    ...serializeVoucherKind(report.voucherKind),
     ...serializeVoucher(report.voucher),
     entorno: report.environment,
     puntoVenta: report.pointOfSale,

@@ -20,9 +20,18 @@ import { afterEach, expect } from 'vitest';
 
 import type { Clock } from '../../../lib/time/clock';
 import type { ArcliEnvironment } from '../../../modules/config/config.schemas';
-import type { SaveOutcome, VoucherRecord, VoucherRecordStore } from '../../../modules/vouchers/voucher-record-store';
+import type {
+  SaveOutcome,
+  StoredVoucherRecord,
+  VoucherRecord,
+  VoucherRecordStore,
+} from '../../../modules/vouchers/voucher-record-store';
 import { latestVersion } from '../migrations';
-import { openSqliteVoucherRecordStore, type SqliteVoucherRecordStoreOptions } from '../sqlite-voucher-record-store';
+import {
+  findVoucherRecordByCae,
+  openSqliteVoucherRecordStore,
+  type SqliteVoucherRecordStoreOptions,
+} from '../sqlite-voucher-record-store';
 import { VOUCHERS_MIGRATIONS } from '../vouchers-schema';
 
 /**
@@ -88,18 +97,29 @@ export function voucherRecord(overrides: Partial<VoucherRecord> = {}): VoucherRe
   };
 }
 
+/** El adaptador de verdad, más una lectura por CAE para mirar qué quedó guardado. */
+export interface InspectableVoucherRecordStore extends VoucherRecordStore {
+  /** El guardado con ese CAE, también uno reemplazado (es historial). Sin base, `undefined`; lee como el adaptador. */
+  findByCae(cae: string): Promise<StoredVoucherRecord | undefined>;
+}
+
 export function openStore(
   dataDirectory: string,
   options: Partial<Omit<SqliteVoucherRecordStoreOptions, 'dataDirectory'>> = {},
-): VoucherRecordStore {
-  return openSqliteVoucherRecordStore({
+): InspectableVoucherRecordStore {
+  const storeOptions = {
     clock: movableClock(),
     cuit: CUIT,
     environment: 'testing',
     version: VERSION,
     ...options,
     dataDirectory,
-  });
+  } as const;
+
+  return {
+    ...openSqliteVoucherRecordStore(storeOptions),
+    findByCae: (cae) => findVoucherRecordByCae(storeOptions, cae),
+  };
 }
 
 export function vouchersFile(dataDirectory: string, cuit = CUIT, environment: ArcliEnvironment = 'testing'): string {

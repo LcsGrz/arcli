@@ -9,7 +9,7 @@ import {
   type UncoveredData,
 } from '../config-key-table';
 
-// Los tipos los controla `yarn typecheck`: en ejecución esas afirmaciones no hacen nada.
+// Los tipos los controla `bun run typecheck`: en ejecución esas afirmaciones no hacen nada.
 describe('tabla de claves de config', () => {
   it('cada dato del esquema tiene su clave', () => {
     expectTypeOf<UncoveredData<ArcliConfig>>().toEqualTypeOf<never>();

@@ -123,7 +123,6 @@ describe('billing.command.parser', () => {
       defaultIvaCondition: 'consumidor-final',
     });
 
-    expect(input.dryRun).toBe(true);
     expect(input.emit).toBe(false);
   });
 
@@ -139,7 +138,6 @@ describe('billing.command.parser', () => {
 
     expect(plan.modeSource).toBe('default');
     expect(plan.inputs[0]?.emit).toBe(true);
-    expect(plan.inputs[0]?.dryRun).toBe(false);
   });
 
   it('marks file mode when execution flags come from json input', () => {
@@ -168,7 +166,6 @@ describe('billing.command.parser', () => {
 
     expect(plan.modeSource).toBe('file');
     expect(plan.inputs[0]?.emit).toBe(true);
-    expect(plan.inputs[0]?.dryRun).toBe(false);
   });
 
   it('uses emit when explicitly requested', () => {
@@ -181,7 +178,6 @@ describe('billing.command.parser', () => {
     });
 
     expect(input.emit).toBe(true);
-    expect(input.dryRun).toBe(false);
   });
 
   it('rejects mixing emit and preview at the same time', () => {
@@ -197,7 +193,6 @@ describe('billing.command.parser', () => {
       });
 
       expect(input.emit).toBe(false);
-      expect(input.dryRun).toBe(true);
     });
 
     it('previews with --previsualizar even if the file says emitir', () => {
@@ -216,7 +211,6 @@ describe('billing.command.parser', () => {
       );
 
       expect(input.emit).toBe(true);
-      expect(input.dryRun).toBe(false);
     });
 
     it('rejects a file that asks for emitir and previsualizar', () => {
@@ -622,8 +616,8 @@ describe('billing.command.parser', () => {
       /^Usá `--concepto` o un flag corto de concepto \(`--cs`, `--cp`, `--csp`\), pero no ambos\.$/,
     ],
     [
-      ['--iva-receptor', 'consumidor-final', '--ir', 'consumidor-final'],
-      /^Usá `--iva-receptor` o `--ir` para indicar IVA receptor, pero no ambos\.$/,
+      ['--iva-receptor', 'consumidor-final', '--ir', 'exento'],
+      /^`--iva-receptor` y `--ir` son el mismo dato y llegaron con valores distintos \("consumidor-final" y "exento"\): dejá uno\.$/,
     ],
     [
       ['--ir', 'consumidor-final', '--ir-cf'],
@@ -642,6 +636,16 @@ describe('billing.command.parser', () => {
         defaultIvaCondition: 'consumidor-final',
       }),
     ).toThrow(message);
+  });
+
+  // Un alias con su flag largo y el mismo valor es el mismo dato: no es un error.
+  it.each([
+    [['--iva-receptor', 'responsable-inscripto', '--ir', 'responsable-inscripto']],
+    [['--ir', 'responsable-inscripto', '--iva-receptor', 'responsable-inscripto', '--cs']],
+  ])('accepts --iva-receptor and --ir with the same value: %j', (flags) => {
+    const input = parseSingleInput(createCommand(['--monto', '1000', '--cs', '--cuit', '20111111112', ...flags]), 'fa');
+
+    expect(input).toMatchObject({ ivaCondition: 'responsable-inscripto' });
   });
 
   it('rejects an alicuota amount that is not in the Argentine format', () => {

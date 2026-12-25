@@ -1,5 +1,7 @@
 import type { LocalDataErrorReason } from '../local-data/local-data-error';
 
+import type { ImportCandidate, ImportOutcome } from './voucher-import.plan';
+
 /**
  * El puerto de los comprobantes guardados en esta computadora (ARQ-12). El adaptador sobre SQLite está en
  * src/services/data; lo usa LIBRO-1. Un comprobante se identifica por su CAE, y tipo + punto de venta + número es
@@ -112,6 +114,11 @@ export interface VoucherRecord extends VoucherNumber {
   readonly asociados?: readonly RecordAssociated[];
   readonly caeVencimiento?: string;
   readonly concepto?: number;
+  /**
+   * La que va en el PDF (una clave de `SALE_CONDITION_LABELS` o texto libre, como se escribió). Solo la tiene ARCLI: ARCA
+   * nunca la pisa.
+   */
+  readonly condicionVenta?: string;
   readonly cotizacion?: string;
   readonly cotizacionFecha?: string;
   /** Solo la tiene ARCLI: ARCA nunca la pisa. */
@@ -125,7 +132,11 @@ export interface VoucherRecord extends VoucherNumber {
   readonly documentos?: readonly RecordDocument[];
   readonly exentoCentavos?: number;
   readonly exportacion?: RecordExport;
-  /** Lo que no tiene columna, con espacio de nombres (`{ "wsfex": { "fechaPago": "2026-11-30" } }`). */
+  /**
+   * Lo que no tiene columna, con espacio de nombres (`{ "wsfex": { "fechaPago": "2026-11-30" } }`). El emisor de la
+   * config al emitir va en `arcli.emisor` (voucher-record-issuer.ts) y los nombres que imprime el PDF de la E, en
+   * `arcli.exportacion` (voucher-record-export-extras.ts).
+   */
   readonly extras?: Readonly<Record<string, unknown>>;
   readonly items?: readonly RecordItem[];
   readonly ivaCentavos?: number;
@@ -185,9 +196,11 @@ interface RecordDifference {
  * - `saved`: era nuevo.
  * - `already-saved`: ya estaba con el mismo CAE y número. Se completa sin pisar: lo que faltaba se llena (evento
  *   `completado`), lo que solo tiene ARCLI no se toca y, si lo que llega es de ARCA (`fuente = 'arca'`) y no coincide
- *   con lo guardado, vale lo de ARCA y vuelve en `differences` (evento `diferencia` con lo anterior). Las listas solo se
+ *   con lo guardado, vale lo de ARCA y vuelve en `differences` (evento `diferencia` con lo anterior), salvo un texto que
+ *   solo cambió en las letras que ARCA no guarda (`isArcaRewrite`): queda el guardado. Las listas solo se
  *   escriben si lo guardado no tenía el detalle completo. Si ese CAE fue reemplazado, no se toca y `replacedBy` es el
- *   CAE vigente de ese número: el reemplazado no vuelve a valer.
+ *   CAE vigente de ese número: el reemplazado no vuelve a valer. Lo mismo, sin guardar nada, si llega de un archivo
+ *   (`fuente = 'importado'`) otro CAE para un número guardado: un archivo no reemplaza.
  * - `cae-on-other-number`: el CAE ya estaba con otro número; no se pisa (queda un evento `conflicto-numero`, uno por
  *   CAE y número aunque llegue varias veces).
  * - `replaced`: el número tenía otro CAE; el anterior queda marcado como reemplazado (evento `reemplazo`).
@@ -228,9 +241,11 @@ export interface SaveSideEffects {
  * (ARQ-12 PR 4b). Nada se borra.
  */
 export interface LocalDataRecovery {
+  /** `true` si la base no estaba (no se apartó nada ahora); si estaba dañada, no está. */
+  readonly missing?: true;
   /**
-   * Donde quedó la dañada: `comprobantes.danada-<día>-<hora>.db`, en la carpeta de la base (con su `-journal`). Si la
-   * base faltaba, la apartada más nueva que había; sin ninguna, no está.
+   * Donde quedó la dañada: `comprobantes.rota-<día>-<hora>.db`, en la carpeta de la base (con su `-journal`). Si la
+   * base faltaba (`missing`), la apartada más nueva que había, que puede ser vieja; sin ninguna, no está.
    */
   readonly setAside?: string;
   /** La copia desde la que se repuso (queda donde estaba); sin copia sana, no está y la base nueva salió vacía. */
@@ -240,12 +255,13 @@ export interface LocalDataRecovery {
 /** Un vecino de un período: un comprobante vigente fuera del período, por su número y su fecha (`YYYY-MM-DD`). */
 export interface PeriodNeighbor {
   readonly fecha: string;
+  readonly fuente: string;
   readonly numero: number;
 }
 
 /**
  * Un tipo y punto de venta con algún comprobante vigente guardado, y sus vecinos fuera de un período, para controlar
- * los bordes del Libro IVA Digital (`vat-book.completeness.ts`). Cada vecino está solo si lo hay.
+ * los bordes del Libro IVA Digital (`voucher-series.ts`). Cada vecino está solo si lo hay.
  */
 export interface PeriodBoundary {
   readonly puntoVenta: number;
@@ -304,6 +320,22 @@ export interface VoucherReceiver {
   readonly ultimo: ReceiverVoucher;
 }
 
+/**
+ * Lo que solo tiene ARCLI de un comprobante ya guardado, corregido después de emitir: el asistente pregunta lo del PDF
+ * después del CAE, y lo que quedó impreso gana sobre lo que se guardó al emitir. Cada campo sin indicar no se toca;
+ * `null` lo vacía. No es "completar desde ARCA" (`save`), que nunca pisa nada.
+ */
+export interface ArcliDataCorrection {
+  readonly condicionVenta?: string | null;
+  readonly descripcion?: string | null;
+  /** Solo en A/B/C: en la E lo informa ARCA, y no se toca. */
+  readonly receptorDomicilio?: string | null;
+  /** Solo en A/B/C: en la E lo informa ARCA, y no se toca. */
+  readonly receptorNombre?: string | null;
+  /** Claves de `extras` que reemplazan enteras a las que estaban (`arcli.emisor`); las demás quedan. */
+  readonly extras?: Readonly<Record<string, unknown>>;
+}
+
 /** Los errores de la base son `LocalDataError` (src/modules/local-data/local-data-error.ts). */
 export interface VoucherRecordStore {
   save(record: VoucherRecord): Promise<SaveOutcome>;
@@ -312,7 +344,6 @@ export interface VoucherRecordStore {
    * uno es inválido o falla, no queda ninguno.
    */
   saveAll(records: readonly VoucherRecord[]): Promise<readonly SaveOutcome[]>;
-  findByCae(cae: string): Promise<StoredVoucherRecord | undefined>;
   /** Solo entre los que no fueron reemplazados. */
   findByNumber(number: VoucherNumber): Promise<StoredVoucherRecord | undefined>;
   /** Una sola lectura: los vigentes de esos números (los que no están no vienen, sin un orden fijo). */
@@ -341,21 +372,14 @@ export interface VoucherRecordStore {
    */
   listReceivers(): Promise<readonly VoucherReceiver[]>;
   /**
-   * Los vigentes con fecha entre `desde` y `hasta` (`YYYY-MM-DD`, los dos incluidos), con su detalle, por tipo, punto
-   * de venta y número (el Libro IVA Digital de un mes). Vienen todos, también los que no tienen el detalle completo.
-   * Un período inválido o al revés es un error de entrada.
-   */
-  findByPeriod(desde: string, hasta: string): Promise<readonly StoredVoucherRecord[]>;
-  /**
-   * Una sola lectura: cada tipo y punto de venta con algún vigente guardado, por tipo y punto de venta, con el último
-   * antes de `desde` y el primero después de `hasta` (los bordes del Libro IVA Digital). Los del período no son vecinos.
-   */
-  findPeriodBoundaries(desde: string, hasta: string): Promise<readonly PeriodBoundary[]>;
-  /** Lo que se anotó con `recordLastNumber`, por tipo y punto de venta. */
-  lastNumbers(): Promise<readonly LastNumber[]>;
-  /**
-   * `findByPeriod`, `findPeriodBoundaries` y `lastNumbers` en una sola lectura, que ve la base como estaba en un
-   * momento: otro proceso no puede guardar en el medio. Es la que usa el Libro IVA. Sin base, las tres listas vacías.
+   * Lo que usa el Libro IVA Digital de un mes, en una sola lectura que ve la base como estaba en un momento (otro
+   * proceso no puede guardar en el medio). Sin base, las tres listas vacías. Un período inválido o al revés es un
+   * error de entrada.
+   * - `records`: los vigentes con fecha entre `desde` y `hasta` (`YYYY-MM-DD`, los dos incluidos), con su detalle, por
+   *   tipo, punto de venta y número. Vienen todos, también los que no tienen el detalle completo.
+   * - `boundaries`: cada tipo y punto de venta con algún vigente guardado, por tipo y punto de venta, con el último
+   *   antes de `desde` y el primero después de `hasta`. Los del período no son vecinos.
+   * - `lastNumbers`: lo que se anotó con `recordLastNumber`, por tipo y punto de venta.
    */
   readPeriod(desde: string, hasta: string): Promise<VoucherPeriod>;
   /**
@@ -365,8 +389,39 @@ export interface VoucherRecordStore {
    */
   linkClient(cae: string, clienteId: string): Promise<SaveSideEffects & { readonly linked: boolean }>;
   /**
+   * Corrige lo que solo tiene ARCLI de un comprobante vigente (`ArcliDataCorrection`), con un evento `corregido` que
+   * guarda lo anterior. `corrected` dice si cambió algo: un CAE que no está, uno reemplazado o lo mismo que ya estaba,
+   * `false`, sin escribir (sin base no la crea). Es una escritura: devuelve lo que pasó además, como `save`.
+   */
+  correctArcliData(
+    cae: string,
+    correction: ArcliDataCorrection,
+  ): Promise<SaveSideEffects & { readonly corrected: boolean }>;
+  /**
    * El último número que informó ARCA para ese tipo y punto de venta (`ultimos_numeros`), con la hora del reloj. Es
    * una escritura: devuelve lo que pasó además (`recovered`, `backupFailed`), como `save`.
    */
   recordLastNumber(tipo: number, puntoVenta: number, numero: number): Promise<SaveSideEffects>;
+}
+
+/**
+ * Lo que usa importar un archivo (`fuente = 'importado'`), del mismo adaptador. Cada comprobante se crea o se completa:
+ * ninguno cambia un dato guardado ni reemplaza a otro (`planImport`).
+ */
+export interface VoucherImportStore {
+  /**
+   * Lo que haría `importAll`, sin escribir. Sin base, no hay nada guardado y no se crea. `repeated`, los códigos que el
+   * archivo trae en varios números (`repeatedCodes`).
+   */
+  previewImport(
+    candidates: readonly ImportCandidate[],
+    repeated: ReadonlySet<string>,
+  ): Promise<readonly ImportOutcome[]>;
+  /** Todos en una transacción: si uno falla, no queda ninguno. Decide de nuevo, con lo que haya en ese momento. */
+  importAll(
+    candidates: readonly ImportCandidate[],
+    repeated: ReadonlySet<string>,
+  ): Promise<SaveSideEffects & { readonly outcomes: readonly ImportOutcome[] }>;
+  /** Si alguno de esos CAE está guardado, aunque esté reemplazado. */
+  hasAnyCae(caes: readonly string[]): Promise<boolean>;
 }

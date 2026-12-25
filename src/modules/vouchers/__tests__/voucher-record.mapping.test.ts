@@ -296,6 +296,16 @@ describe('recordFromExportEmission: lo emitido en la E (LIBRO-1)', () => {
     expect(recordFromExportEmission(exportResult())?.extras).toBeUndefined();
   });
 
+  it('la E guarda el emisor que recibe en extras, junto a la fecha de pago', () => {
+    const emisor = { condicionIva: 'responsable-inscripto' as const, iibb: 'Exento', razonSocial: 'Empresa SA' };
+
+    expect(recordFromExportEmission(exportResult({ Fecha_pago: '20261130' }), { emisor })?.extras).toEqual({
+      'arcli.emisor': { condicionIva: 'responsable-inscripto', iibb: 'Exento', razonSocial: 'Empresa SA' },
+      wsfex: { fechaPago: '2026-11-30' },
+    });
+    expect(recordFromExportEmission(exportResult(), { emisor: {} })?.extras).toBeUndefined();
+  });
+
   // Lo que manda ARCLI con los textos vacíos (`Incoterms`, `Obs`, `Id_impositivo`) no se guarda como '': queda NULL.
   it('los textos vacíos de la solicitud de la E no se guardan', () => {
     const record = recordFromExportEmission(exportResult({ Id_impositivo: '' }));
@@ -475,6 +485,23 @@ describe('bordes de los mapeos (LIBRO-1, revisión)', () => {
       receptorDomicilio: 'Calle Falsa 123',
       receptorNombre: 'Otro nombre',
     });
+  });
+
+  // El emisor de la config al emitir y la condición de venta: van en el PDF y ARCA no los tiene.
+  it('la emisión de A/B/C guarda el emisor que recibe en extras y la condición de venta; sin ellos, nada', () => {
+    const emisor = { domicilio: 'Calle 123, Ciudad', inicioActividades: '20200301', razonSocial: 'Empresa SA' };
+
+    expect(recordFromBillingEmission(billingResult(), { condicionVenta: 'contado', emisor })).toMatchObject({
+      condicionVenta: 'contado',
+      extras: {
+        'arcli.emisor': { domicilio: 'Calle 123, Ciudad', inicioActividades: '2020-03-01', razonSocial: 'Empresa SA' },
+      },
+    });
+
+    const bare = recordFromBillingEmission(billingResult(), { condicionVenta: '', emisor: {} });
+
+    expect(bare?.extras).toBeUndefined();
+    expect(bare).not.toHaveProperty('condicionVenta');
   });
 
   // La solicitud es lo que se envió: el número con que se mandó, aunque ARCA informe otro.

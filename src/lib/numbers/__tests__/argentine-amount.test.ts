@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  amountReason,
   EXCHANGE_RATE_DECIMALS,
   formatArgentineAmount,
   formatArgentineAmountInput,
+  formatArgentineAmountWithCents,
   formatArgentineMoney,
+  formatArgentineNumber,
+  formatArgentinePercentage,
   formatExchangeRate,
   hasAtMostDecimals,
   parseArgentineAmount,
@@ -36,16 +40,41 @@ describe('parseArgentineAmount', () => {
     ['1500,555', 'usá hasta 2 decimales'],
     ['0', 'tiene que ser mayor a 0'],
     ['0,00', 'tiene que ser mayor a 0'],
+    ['-10', 'tiene que ser mayor a 0'],
+    ['-$ 1.500,50', 'tiene que ser mayor a 0'],
+    ['-10,555', 'usá hasta 2 decimales'],
   ])('rechaza %s: %s', (raw, reason) => {
     expect(parseArgentineAmount(raw)).toEqual({ ok: false, reason });
   });
 
-  it.each(['', 'abc', '12abc', '1,5,0', '-10', '10e3', '1500.555', '1.50.000', '1.500.', ',50', 'Infinity'])(
-    'rechaza %s por formato',
-    (raw) => {
-      expect(parseArgentineAmount(raw)).toEqual({ ok: false, reason: expect.stringContaining('punto para miles') });
-    },
-  );
+  it.each([
+    '',
+    'abc',
+    '12abc',
+    '1,5,0',
+    '--10',
+    '-1500.5a',
+    '10e3',
+    '1500.555',
+    '1.50.000',
+    '1.500.',
+    ',50',
+    'Infinity',
+  ])('rechaza %s por formato', (raw) => {
+    expect(parseArgentineAmount(raw)).toEqual({ ok: false, reason: expect.stringContaining('punto para miles') });
+  });
+
+  it.each<[number, number | undefined, string | undefined]>([
+    [10.55, undefined, undefined],
+    [10.555, undefined, 'usá hasta 2 decimales'],
+    [10.555, 6, undefined],
+    [-10.555, undefined, 'usá hasta 2 decimales'],
+    [0, undefined, 'tiene que ser mayor a 0'],
+    [-1, 6, 'tiene que ser mayor a 0'],
+    [Number.NaN, undefined, 'tiene que ser mayor a 0'],
+  ])('un número (el JSON) da el mismo motivo: %s con %s decimales', (value, maxDecimals, reason) => {
+    expect(amountReason(value, maxDecimals)).toBe(reason);
+  });
 
   // PowerShell parte `-m 1500,50` en una lista y al programa le llega `1500 50`: no se puede leer como 150050.
   it.each(['1500 50', '1500 5', '1.5 50', '15 000', '1 500,50', '$ 1500 50', '1500\u00a050', '1500, 50'])(
@@ -130,6 +159,45 @@ describe('formatArgentineAmount', () => {
 
   it('se puede volver a leer con parseArgentineAmount', () => {
     expect(parseArgentineAmount(formatArgentineMoney(123456.5))).toEqual({ ok: true, value: 123456.5 });
+  });
+});
+
+describe('formatArgentineAmountWithCents', () => {
+  it.each([
+    [0, '0,00'],
+    [21, '21,00'],
+    [1500, '1.500,00'],
+    [1735.54, '1.735,54'],
+    [1500000.5, '1.500.000,50'],
+    [1499.999, '1.500,00'],
+  ])('escribe %s como %s', (value, expected) => {
+    expect(formatArgentineAmountWithCents(value)).toBe(expected);
+  });
+});
+
+describe('formatArgentineNumber', () => {
+  it.each([
+    [0, '0'],
+    [7, '7'],
+    [1234, '1.234'],
+    [20123456, '20.123.456'],
+    [1.5, '1,5'],
+    [1.23456, '1,235'],
+  ])('escribe %s como %s', (value, expected) => {
+    expect(formatArgentineNumber(value)).toBe(expected);
+  });
+});
+
+describe('formatArgentinePercentage', () => {
+  it.each([
+    ['21', '21%'],
+    ['10.5', '10,5%'],
+    ['2.5', '2,5%'],
+    ['0', '0%'],
+    [10.5, '10,5%'],
+    [27, '27%'],
+  ])('escribe %s como %s', (rate, expected) => {
+    expect(formatArgentinePercentage(rate)).toBe(expected);
   });
 });
 

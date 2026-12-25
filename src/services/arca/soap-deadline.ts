@@ -1,8 +1,9 @@
 import { SoapClient } from '@arcasdk/core';
 
 import { ArcaDeadlineError } from '../../lib/errors/deadline-error';
+import { ARCA_EMISSION_TIMEOUT_MS, ARCA_LOGIN_TIMEOUT_MS, ARCA_QUERY_TIMEOUT_MS } from '../../lib/time/times';
 
-import { currentQuerySignal } from './query-cancellation';
+import { currentLoginSignal, currentQuerySignal } from './query-cancellation';
 
 const LOGIN_OPERATION = 'loginCms';
 
@@ -16,19 +17,20 @@ interface SoapOperation {
 /**
  * Las operaciones que no son una consulta. La emision y el login no se cortan con ninguna señal de afuera, solo con su
  * plazo: una emision cortada quedaria sin saber si se autorizo, y el login va adentro de la emision cuando el ticket
- * vencio recien. Toda operacion nueva que escriba en ARCA entra aca con `cancellable: false`: lo que no esta en la
+ * vencio recien. La excepcion es el login de una consulta que lo pide (`withCancellableQueries` con `login`), que nunca es
+ * el de una emision. Toda operacion nueva que escriba en ARCA entra aca con `cancellable: false`: lo que no esta en la
  * tabla es una consulta y se cancela.
  *
  * @internal Exportada para los tests, que fijan por tipo que esas tres no se cancelan.
  */
 export const SOAP_OPERATIONS = {
-  FECAESolicitar: { cancellable: false, ms: 120_000 },
-  FEXAuthorize: { cancellable: false, ms: 120_000 },
-  [LOGIN_OPERATION]: { cancellable: false, ms: 60_000 },
+  FECAESolicitar: { cancellable: false, ms: ARCA_EMISSION_TIMEOUT_MS },
+  FEXAuthorize: { cancellable: false, ms: ARCA_EMISSION_TIMEOUT_MS },
+  [LOGIN_OPERATION]: { cancellable: false, ms: ARCA_LOGIN_TIMEOUT_MS },
 } as const satisfies Readonly<Record<string, SoapOperation>>;
 
 /** Lo que no esta en `SOAP_OPERATIONS`. */
-const QUERY: SoapOperation = { cancellable: true, ms: 30_000 };
+const QUERY: SoapOperation = { cancellable: true, ms: ARCA_QUERY_TIMEOUT_MS };
 
 function operationOf(name: string): SoapOperation {
   return Object.hasOwn(SOAP_OPERATIONS, name) ? SOAP_OPERATIONS[name as keyof typeof SOAP_OPERATIONS] : QUERY;
@@ -71,7 +73,7 @@ async function withDeadline<T>(
     if (cancelled) {
       // Rechaza antes de cortar la conexion: el error de axios llega despues y se ignora.
       cancel = () => {
-        reject(cancelled.reason);
+        reject(cancelled.reason as unknown);
         controller.abort();
       };
       cancelled.addEventListener('abort', cancel, { once: true });
@@ -102,10 +104,13 @@ function addDeadlines<T extends object>(client: T): T {
       const operation = property.slice(0, -ASYNC_SUFFIX.length);
       const { cancellable } = operationOf(operation);
       const callWithDeadline: SoapCall = async (args, options, ...rest) => {
-        // La emision y el login, solo con su plazo: ni la señal del contexto ni la de quien llama.
+        // La emision y el login no se cortan con la señal de quien llama; la del contexto, solo si es para el login.
         const external = cancellable ? options?.signal : undefined;
 
-        return withDeadline(operation, cancellable ? currentQuerySignal() : undefined, async (deadline) => {
+        const context =
+          operation === LOGIN_OPERATION ? currentLoginSignal() : cancellable ? currentQuerySignal() : undefined;
+
+        return withDeadline(operation, context, async (deadline) => {
           const signal = external ? AbortSignal.any([deadline, external]) : deadline;
 
           return call(args, { ...options, signal }, ...rest);

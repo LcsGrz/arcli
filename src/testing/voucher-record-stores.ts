@@ -1,6 +1,7 @@
 import { LocalDataError, type LocalDataErrorReason } from '../modules/local-data/local-data-error';
 import { newestVoucherFirst, RECEIVER_DOCUMENT_TYPES } from '../modules/vouchers/voucher-receivers';
 import type {
+  ArcliDataCorrection,
   LastNumber,
   PeriodBoundary,
   ReceiverVoucher,
@@ -17,6 +18,8 @@ import type {
  */
 
 export interface FakeVoucherRecordStore extends VoucherRecordStore {
+  /** Lo que recibió `correctArcliData`, en orden. */
+  readonly corrections: Array<{ readonly cae: string; readonly correction: ArcliDataCorrection }>;
   /** Los vínculos de `linkClient` (`--guardar-cliente`, CLIENTES-1 PR 5), por CAE. */
   readonly links: Map<string, string>;
   /** Lo que recibió `save`, en orden, aunque haya fallado. */
@@ -33,13 +36,17 @@ export function fakeVoucherRecordStore(
 ): FakeVoucherRecordStore {
   const saved: VoucherRecord[] = [];
   const links = new Map<string, string>();
+  const corrections: FakeVoucherRecordStore['corrections'] = [];
 
   return {
-    findByCae: notWhileEmitting,
+    // Anota lo que llega; corrige si ese CAE se mandó a guardar.
+    async correctArcliData(cae, correction) {
+      corrections.push({ cae, correction });
+      return { corrected: saved.some((record) => record.cae === cae) };
+    },
+    corrections,
     findByNumber: notWhileEmitting,
     findByNumbers: notWhileEmitting,
-    findByPeriod: notWhileEmitting,
-    findPeriodBoundaries: notWhileEmitting,
     findByReceiver: notWhileEmitting,
     listReceivers: notWhileEmitting,
     // Como el adaptador: solo un CAE que se mandó a guardar y que todavía no tiene cliente.
@@ -54,7 +61,6 @@ export function fakeVoucherRecordStore(
 
       return { linked: true };
     },
-    lastNumbers: notWhileEmitting,
     links,
     readPeriod: notWhileEmitting,
     recordLastNumber: notWhileEmitting,
@@ -102,7 +108,9 @@ export function memoryVoucherRecordStore(
 
   return {
     calls,
-    findByCae: (value) => run('findByCae', () => records.find((record) => record.cae === value)),
+    // Lo corregido no se anota: lo que ve cada test es `calls`.
+    correctArcliData: (cae) =>
+      run('correctArcliData', () => ({ corrected: [...records, ...saved].some((record) => record.cae === cae) })),
     findByNumber: (number) =>
       run('findByNumber', () =>
         records.find(
@@ -116,9 +124,6 @@ export function memoryVoucherRecordStore(
           (record) => record.tipo === type && record.puntoVenta === pointOfSale && numbers.includes(record.numero),
         ),
       ),
-    // Como el adaptador, salvo que acá no hay reemplazados ni se valida el período.
-    findByPeriod: (desde, hasta) => run('findByPeriod', () => periodRecords(records, desde, hasta)),
-    findPeriodBoundaries: (desde, hasta) => run('findPeriodBoundaries', () => periodBoundaries(records, desde, hasta)),
     findByReceiver: (numeroDocumento, limit, clienteId) =>
       run('findByReceiver', () =>
         records
@@ -144,8 +149,8 @@ export function memoryVoucherRecordStore(
 
         return { linked: true };
       }),
-    // `recordLastNumber` no anota nada: lo que haya en `ultimos_numeros` lo pasa el test.
-    lastNumbers: () => run('lastNumbers', () => lastNumbers),
+    // Como el adaptador, salvo que acá no hay reemplazados ni se valida el período. `recordLastNumber` no anota nada:
+    // lo que haya en `ultimos_numeros` lo pasa el test.
     readPeriod: (desde, hasta) =>
       run('readPeriod', () => ({
         boundaries: periodBoundaries(records, desde, hasta),
@@ -170,14 +175,14 @@ export function memoryVoucherRecordStore(
   };
 }
 
-/** Los de `findByPeriod`, como el adaptador. */
+/** Los `records` de `readPeriod`, como el adaptador. */
 function periodRecords(records: readonly StoredVoucherRecord[], desde: string, hasta: string): StoredVoucherRecord[] {
   return records
     .filter((record) => record.fecha >= desde && record.fecha <= hasta)
     .toSorted((a, b) => a.tipo - b.tipo || a.puntoVenta - b.puntoVenta || a.numero - b.numero);
 }
 
-/** Los vecinos de `findPeriodBoundaries`, como el adaptador: uno por tipo y punto de venta, ordenados. */
+/** Los `boundaries` de `readPeriod`, como el adaptador: uno por tipo y punto de venta, ordenados. */
 function periodBoundaries(records: readonly StoredVoucherRecord[], desde: string, hasta: string): PeriodBoundary[] {
   const groups = Map.groupBy(records, (record) => `${record.tipo}-${record.puntoVenta}`);
 
@@ -185,7 +190,7 @@ function periodBoundaries(records: readonly StoredVoucherRecord[], desde: string
     .map((group): PeriodBoundary => {
       const [{ puntoVenta, tipo }] = group as [StoredVoucherRecord];
       const neighbor = (found: StoredVoucherRecord | undefined) =>
-        found === undefined ? undefined : { fecha: found.fecha, numero: found.numero };
+        found === undefined ? undefined : { fecha: found.fecha, fuente: found.fuente, numero: found.numero };
       const previous = neighbor(
         group.filter((record) => record.fecha < desde).toSorted((a, b) => b.numero - a.numero)[0],
       );
@@ -319,3 +324,16 @@ export const JSON_REASONS: Readonly<Record<LocalDataErrorReason, string>> = {
   'read-only': 'solo-lectura',
   unavailable: 'no-disponible',
 };
+
+/**
+ * El vigente con ese CAE, leído con lo que expone la base (`readPeriod` de todas las fechas): para que los tests de
+ * afuera de src/services/data miren qué quedó guardado. Un reemplazado no viene.
+ */
+export async function findSavedByCae(
+  store: Pick<VoucherRecordStore, 'readPeriod'>,
+  cae: string,
+): Promise<StoredVoucherRecord | undefined> {
+  const { records } = await store.readPeriod('1900-01-01', '2999-12-31');
+
+  return records.find((record) => record.cae === cae);
+}

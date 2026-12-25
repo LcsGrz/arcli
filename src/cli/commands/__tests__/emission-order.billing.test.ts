@@ -7,8 +7,6 @@ import {
   EMIT,
   EMIT_WITH_PDF,
   FC,
-  INSTALL,
-  INSTALL_QUESTION,
   MAKE_PDF,
   PDF_QUESTION,
   runBilling,
@@ -83,18 +81,16 @@ describe('un comprobante', () => {
       QUESTION,
       ...FIRST,
       'salida: CAE',
-      'PDF cargar',
       'PDF generar 42',
       'salida: PDF guardado',
       'fin: exit 0',
     ]);
   });
 
-  it('--emitir: el CAE, y después preguntar, instalar y generar el PDF', async () => {
+  it('--emitir: el CAE, y después preguntar y generar el PDF', async () => {
     const { events } = await runBilling([...FC, '--emitir'], {
-      answers: [MAKE_PDF, INSTALL],
+      answers: [MAKE_PDF],
       config: ASK,
-      pluginInstalled: false,
       tty: true,
     });
 
@@ -102,9 +98,6 @@ describe('un comprobante', () => {
       ...FIRST,
       'salida: CAE',
       PDF_QUESTION,
-      INSTALL_QUESTION,
-      'PDF instalar',
-      'PDF cargar',
       'PDF generar 42',
       'salida: PDF guardado',
       'fin: exit 0',
@@ -150,7 +143,6 @@ describe('un comprobante', () => {
   it('--json: el PDF antes del único JSON, que lo trae', async () => {
     expect((await runBilling([...FC, '--emitir'], { config: ALWAYS, json: true, tty: true })).events).toEqual([
       ...FIRST,
-      'PDF cargar',
       'PDF generar 42',
       'salida: JSON aprobado 42 con PDF',
       'fin: exit 0',
@@ -173,6 +165,7 @@ describe('un comprobante', () => {
     expect((await runBilling([...FC, '--emitir'], { arca: [step], config: ALWAYS })).events).toEqual([
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 42 por 1000',
+      'ARCA getVoucher',
       'error: EMISSION_UNCERTAIN',
       'fin: exit 1',
     ]);
@@ -230,11 +223,11 @@ describe('lo que se consulta antes de la vista previa', () => {
       shortcut: 'fa',
     });
 
+    // La cotizacion se consulta una vez en el lote, no una por comprobante.
     expect(events).toEqual([
       'ARCA getTaxpayer',
       'ARCA getQuotation',
       'ARCA getTaxpayer',
-      'ARCA getQuotation',
       'ARCA getObligation',
       'ARCA getObligation',
       'salida: vista previa, vista previa',
@@ -249,13 +242,7 @@ describe('lo que se consulta antes de la vista previa', () => {
     }));
     const { events } = await runBilling(['--cargar', path, '--emitir'], { config: { verificarFce: true } });
 
-    expect(events).toEqual([
-      'ARCA getQuotation',
-      'ARCA getQuotation',
-      'ARCA getQuotation',
-      'error: BATCH_VALIDATION_ERROR',
-      'fin: exit 1',
-    ]);
+    expect(events).toEqual(['ARCA getQuotation', 'error: BATCH_VALIDATION_ERROR', 'fin: exit 1']);
   });
 });
 
@@ -272,7 +259,6 @@ describe('un lote', () => {
       ...SECOND,
       // Primero los PDF: lo que pasó con cada uno va en el resumen y debajo de su recuadro.
       'pregunta: ¿Generamos los PDFs de los 2 comprobantes?',
-      'PDF cargar',
       'PDF generar 42',
       'PDF generar 43',
       // Sin la vista previa del lote, tampoco la del resultado: todo seguido.
@@ -306,7 +292,6 @@ describe('un lote', () => {
       BATCH_QUESTION,
       ...FIRST,
       ...SECOND,
-      'PDF cargar',
       'PDF generar 42',
       'PDF generar 43',
       'salida: resumen del lote',
@@ -329,7 +314,6 @@ describe('un lote', () => {
     expect(events).toEqual([
       ...FIRST,
       ...SECOND,
-      'PDF cargar',
       'PDF generar 42',
       'PDF generar 43',
       'salida: JSON aprobado 42 con PDF, aprobado 43 con PDF',
@@ -343,7 +327,6 @@ describe('un lote', () => {
     expect((await runBilling(['--cargar', path], { config: ALWAYS, tty: true })).events).toEqual([
       ...FIRST,
       ...emitted(43, 3000, 'Factura C del punto de venta 3, 42 y 43'),
-      'PDF cargar',
       'PDF generar 42',
       'PDF generar 43',
       // También con resumen: el de la vista previa cuenta aparte, como "sin emitir".
@@ -359,7 +342,6 @@ describe('un lote', () => {
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 42 por 1000',
       ...emitted(42, 2000),
-      'PDF cargar',
       'PDF generar 42',
       'salida: resumen del lote, rechazado, CAE, PDF guardado',
       'fin: exit 2',
@@ -369,7 +351,7 @@ describe('un lote', () => {
 
 describe('un lote cortado en el medio', () => {
   it.each([
-    ['sin confirmar', 'incierta', ['ARCA getNextVoucherNumber', 'ARCA createVoucher 43 por 3000']],
+    ['sin confirmar', 'incierta', ['ARCA getNextVoucherNumber', 'ARCA createVoucher 43 por 3000', 'ARCA getVoucher']],
     ['antes de emitir', 'sin numero', ['ARCA getNextVoucherNumber']],
   ] as const)('%s: los procesados y sus PDF antes del error, y no sigue', async (_name, step, failing) => {
     const { events } = await runBilling(['--cargar', batch(4), '--emitir'], {
@@ -382,7 +364,6 @@ describe('un lote cortado en el medio', () => {
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 43 por 2000',
       ...failing,
-      'PDF cargar',
       'PDF generar 42',
       'salida: resumen del lote, CAE, PDF guardado, rechazado',
       'error: BATCH_EMISSION_ERROR',
@@ -401,7 +382,7 @@ describe('un lote cortado en el medio', () => {
       ...FIRST,
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 43 por 2000',
-      'PDF cargar',
+      'ARCA getVoucher',
       'PDF generar 42',
       'salida: JSON aprobado 42 con PDF',
       'error: BATCH_EMISSION_ERROR',
@@ -421,7 +402,7 @@ describe('un lote cortado en el medio', () => {
       ...FIRST,
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 43 por 2000',
-      'PDF cargar',
+      'ARCA getVoucher',
       'PDF generar 42',
       'salida: resumen del lote',
       'vista del resultado: CAE, PDF guardado',
@@ -442,6 +423,7 @@ describe('un lote cortado en el medio', () => {
       ...FIRST,
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 43 por 2000',
+      'ARCA getVoucher',
       // En un lote, el resultado sale después de los PDF: el aviso dice lo emitido.
       PDF_QUESTION,
       'stderr: no se pudieron mostrar',
@@ -456,6 +438,7 @@ describe('un lote cortado en el medio', () => {
     expect(events).toEqual([
       'ARCA getNextVoucherNumber',
       'ARCA createVoucher 42 por 1000',
+      'ARCA getVoucher',
       'error: BATCH_EMISSION_ERROR',
       'fin: exit 1',
     ]);

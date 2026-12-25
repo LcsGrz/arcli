@@ -1,14 +1,27 @@
 import type { Command } from 'commander';
 
 import { InputValidationError } from '../../lib/errors/app-error';
-import { billingIvaConditionSchema, IVA_RATE_ALIASES } from '../../modules/billing/billing.schemas';
-import { ISO_CURRENCY_ALIASES } from '../../modules/billing/currency-codes';
+import { listAssociableFamilies } from '../../modules/billing/billing.associated-vouchers';
+import { ISO_CURRENCY_ALIASES } from '../../modules/catalog/currency-codes';
+import {
+  EXPORT_VOUCHER_KINDS,
+  type ExportVoucherKind,
+  getExportVoucherKindByFamily,
+  getExportVoucherKindByShortcut,
+  isExportNote,
+} from '../../modules/catalog/export-kinds';
+import type { VoucherFamily, VoucherKindDefinition, VoucherLetter } from '../../modules/catalog/voucher-kind.types';
 import {
   getVoucherFamilyLetters,
+  getVoucherKindByFamilyAndLetter,
+  getVoucherKindByShortcut,
+  isNote,
   VOUCHER_FAMILIES,
+  VOUCHER_KIND_MAP,
   VOUCHER_LETTERS,
   VOUCHER_SHORTCUTS,
-} from '../../modules/billing/voucher-kind-map';
+} from '../../modules/catalog/voucher-kind-map';
+import { billingIvaConditionSchema, IVA_RATE_ALIASES } from '../../modules/catalog/voucher-values';
 import { completeWords, type CompletionCommand, type CompletionValues } from '../../modules/completion/completion';
 import {
   formatCompletionResultAsText,
@@ -30,22 +43,23 @@ import {
   type CompletionShell,
 } from '../../modules/completion/shell-scripts';
 import { BOOLEAN_CONFIG_KEYS, configPublicKeySchema } from '../../modules/config/config-key-table';
-import { getExportVoucherKindByFamily } from '../../modules/export/export.kinds';
 import { CONFIG_FIELDS } from '../../modules/interactive/config-fields';
 import { PARAMETER_TABLE_NAMES } from '../../modules/parameters/parameters';
-import { writeTerminalJson, writeTerminalOutput } from '../../ui';
-import { withConfigService } from '../config-service';
+import { PERIOD_WORDS } from '../../modules/period-vouchers/period-vouchers.range';
+import { writeCommandOutput } from '../command-output';
 import { registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp, createCompletionHelp } from '../help';
 
 /** No se ofrecen: herramientas internas. */
 const INTERNAL_COMMANDS = new Set([COMPLETE_COMMAND, 'storybook']);
 
+/** Los atajos de `ultimos` y `consultar`: A, B, C, FCE, recibos y las E (`fe`, `nde`, `nce`). `constatar` va sin la E. */
+const ALL_SHORTCUTS = [...VOUCHER_SHORTCUTS, ...EXPORT_VOUCHER_KINDS.map((kind) => kind.shortcut)];
+
 const IVA_RATES = [...new Set([...Object.values(IVA_RATE_ALIASES), '5', '2.5', ...Object.keys(IVA_RATE_ALIASES)])];
 
 /** Valores que aceptan las opciones, por flag largo. */
 const OPTION_VALUES: Readonly<Record<string, CompletionValues>> = {
-  '--ac': VOUCHER_SHORTCUTS,
   '--alicuota': IVA_RATES,
   '--concepto': ['productos', 'servicios', 'productos-servicios'],
   '--ir': billingIvaConditionSchema.options,
@@ -70,12 +84,91 @@ const ARGUMENT_VALUES: Readonly<Record<string, CompletionValues>> = {
   moneda: ISO_CURRENCY_ALIASES,
   shell: COMPLETION_SHELLS,
   tabla: [...PARAMETER_TABLE_NAMES, 'cotizacion'],
-  tipo: VOUCHER_SHORTCUTS,
+  tipo: ALL_SHORTCUTS,
   valor: configValues,
 };
 
+/** El comprobante del comando: por atajo (`nca`, `nce`) o por familia y letra (`nota-credito a`), si ya se escribió. */
+function commandVoucherKind(
+  command: Command,
+  letter: string | undefined,
+): ExportVoucherKind | VoucherKindDefinition | null | undefined {
+  const name = command.name();
+  const family = VOUCHER_FAMILIES.find((candidate) => candidate === name);
+
+  if (!family) {
+    return getVoucherKindByShortcut(name) ?? getExportVoucherKindByShortcut(name);
+  }
+
+  if (letter === undefined) {
+    return undefined;
+  }
+
+  // Como el argumento del comando: `nota-credito A` es la A.
+  const normalized = letter.toLowerCase();
+
+  return normalized === 'e'
+    ? getExportVoucherKindByFamily(family)
+    : getVoucherKindByFamilyAndLetter(family, normalized as VoucherLetter);
+}
+
+/** Las notas de A, B, C y FCE asocian, de su misma letra, las familias que permite ARCA (con anulación o sin ella). */
+function associableShortcuts(kind: VoucherKindDefinition): string[] {
+  const families = new Set<VoucherFamily>([
+    ...listAssociableFamilies(kind.family, false),
+    ...listAssociableFamilies(kind.family, true),
+  ]);
+
+  return Object.values(VOUCHER_KIND_MAP)
+    .filter((candidate) => candidate.letter === kind.letter && families.has(candidate.family))
+    .map((candidate) => candidate.shortcut);
+}
+
+/**
+ * `--ac`: lo que puede asociar la nota del comando. Una nota E, otro comprobante E (`fe`, `nde`, `nce`); una de A, B,
+ * C o FCE, los de su letra que acepta ARCA. Con la familia sin letra todavía, cualquiera.
+ */
+function associatedValues(command: Command): CompletionValues {
+  return ([letter]) => {
+    const kind = commandVoucherKind(command, letter);
+
+    if (kind === undefined) {
+      return ALL_SHORTCUTS;
+    }
+
+    if (kind === null || !isNote(kind)) {
+      return [];
+    }
+
+    if ('isElectronicCredit' in kind) {
+      return associableShortcuts(kind);
+    }
+
+    return isExportNote(kind) ? EXPORT_VOUCHER_KINDS.map((candidate) => candidate.shortcut) : [];
+  };
+}
+
+/** Los valores de una opción: `--ac` y `--periodo` dependen del comando; el resto, de la tabla. */
+function optionValues(command: Command, flag: string | undefined): CompletionValues | undefined {
+  if (flag === '--ac') {
+    return associatedValues(command);
+  }
+
+  // El `--periodo` de `libro-iva` es un mes: no tiene valores fijos.
+  if (flag === '--periodo' && command.name() === 'comprobantes') {
+    return PERIOD_WORDS;
+  }
+
+  return flag ? OPTION_VALUES[flag] : undefined;
+}
+
 /** Las letras de cada familia: `factura` y las notas tambien aceptan la E (exportacion). */
 function argumentValues(command: Command, name: string): CompletionValues | undefined {
+  // `constatar` acepta la E pero no la ofrece: WSCDC en testing no la encuentra (ver `resolveType`).
+  if (command.name() === 'constatar' && name === 'tipo') {
+    return VOUCHER_SHORTCUTS;
+  }
+
   const family = VOUCHER_FAMILIES.find((candidate) => candidate === command.name());
 
   if (name !== 'letra' || !family) {
@@ -96,7 +189,7 @@ function describeCompletionTree(command: Command): CompletionCommand {
       flags: [option.long, option.short].filter((flag): flag is string => Boolean(flag)),
       hidden: option.hidden,
       takesValue: option.required || option.optional,
-      values: option.long ? OPTION_VALUES[option.long] : undefined,
+      values: optionValues(command, option.long),
     })),
     subcommands: command.commands
       .filter((subcommand) => !INTERNAL_COMMANDS.has(subcommand.name()))
@@ -129,10 +222,9 @@ function resolveShell(value: string | undefined, environment: CompletionEnvironm
   return detected;
 }
 
+/** El autocompletado no necesita la config: si está rota, `json` vale como no puesto y el comando igual anda. */
 function isJson(command: Command): boolean {
-  return withConfigService((service) => {
-    return resolveOutputJson(command, service.getConfig());
-  });
+  return resolveOutputJson(command);
 }
 
 export function registerCompletionCommands(program: Command): void {
@@ -151,11 +243,10 @@ export function registerCompletionCommands(program: Command): void {
 
     const state = getCompletionState(resolveShell(undefined, environment), environment);
 
-    if (isJson(self)) {
-      writeTerminalJson(serializeCompletionState(state));
-    } else {
-      writeTerminalOutput(formatCompletionStateAsText(state, environment.home));
-    }
+    writeCommandOutput(isJson(self), {
+      json: () => serializeCompletionState(state),
+      text: () => formatCompletionStateAsText(state, environment.home),
+    });
   });
 
   configureSpanishHelp(command);
@@ -174,11 +265,10 @@ export function registerCompletionCommands(program: Command): void {
     ).action((shell: string | undefined, _options: unknown, self: Command) => {
       const result = run(resolveShell(shell, environment), environment);
 
-      if (isJson(self)) {
-        writeTerminalJson(serializeCompletionState(result));
-      } else {
-        writeTerminalOutput(formatCompletionResultAsText(result, environment.home));
-      }
+      writeCommandOutput(isJson(self), {
+        json: () => serializeCompletionState(result),
+        text: () => formatCompletionResultAsText(result, environment.home),
+      });
     });
 
     configureSpanishHelp(subcommand);

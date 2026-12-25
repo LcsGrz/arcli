@@ -2,7 +2,6 @@ import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BillingService } from '../../../modules/billing/billing.service';
-import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import {
   amountInPesos,
   describeConsumerIdentity,
@@ -13,11 +12,10 @@ import { buildEquivalentCommand } from '../../../modules/interactive/equivalent-
 import { buildInvoiceInput } from '../../../modules/interactive/invoice-input';
 import { buildNoteInput } from '../../../modules/interactive/note-input';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
-import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
-import { systemClock } from '../../../services/time/system-clock';
-import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
+import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
+import { createBillingSession } from '../../../testing/interactive-sessions';
+import { printed } from '../../../testing/printed';
 import { stripAnsi } from '../../../ui';
-import type { CliArcaRuntime } from '../../arca-runtime';
 import { runInvoiceFlow } from '../invoice.flow';
 import { noteInputEnv, noteSteps } from '../note.flow';
 import { type RepeatState, repeatSteps } from '../repeat.flow';
@@ -38,7 +36,6 @@ vi.mock('../export-note.flow', () => ({ runExportNoteFlow: vi.fn(async () => und
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public setValue() {}
   },
 }));
@@ -69,41 +66,10 @@ vi.mock('../prompts', () => ({
 const NOTICE = 'Desde $ 10.000.000, ARCA pide los datos del consumidor final.';
 
 function createSession(vouchers: IssuedVoucher[] = [], officialRate = 1000) {
-  const historyGateway: VoucherHistoryGateway = {
-    getLastNumber: async () => vouchers.reduce((max, voucher) => Math.max(max, voucher.number), 0),
-    getVoucher: async (number) => vouchers.find((voucher) => voucher.number === number),
+  return {
+    ...createBillingSession(vouchers, officialRate),
+    payload: vi.spyOn(BillingService.prototype, 'buildVoucherPayload'),
   };
-  const billingGateway = {
-    createVoucher: vi.fn(),
-    getNextVoucherNumber: vi.fn(async () => 15),
-    getQuotation: vi.fn(async () => officialRate),
-  };
-  const service = new BillingService({ clock: systemClock });
-  const session: InteractiveSession = {
-    arca: {} as never,
-    billingGateway,
-    historyGateway,
-    runtime: {
-      certificateNotices: [],
-      config: arcliConfigSchema.parse({
-        consultarPadron: false,
-        cuit: '20333333334',
-        pdf: 'nunca',
-        puntoVentaPorDefecto: 3,
-        verificarFce: false,
-      }),
-      context: { cuit: 20333333334 },
-      cuit: 20333333334,
-      environment: 'testing',
-      outputJson: false,
-      outputRaw: false,
-      pointOfSale: 3,
-    } as unknown as CliArcaRuntime,
-    salesPoints: NO_SALES_POINTS,
-    service,
-  };
-
-  return { billingGateway, payload: vi.spyOn(BillingService.prototype, 'buildVoucherPayload'), session };
 }
 
 const invoice = (overrides: Partial<IssuedVoucher> = {}): IssuedVoucher => ({
@@ -118,15 +84,6 @@ const invoice = (overrides: Partial<IssuedVoucher> = {}): IssuedVoucher => ({
   total: 121,
   ...overrides,
 });
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
-}
 
 /** Las opciones de la seleccion de opcionales numero `call` (desde 0), con su descripcion y sin la marca "(nuevo)". */
 function optionals(call = 0): Array<{ description?: string; name: string }> {
@@ -266,7 +223,11 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
         [/Documento del consumidor final/, 'DNI'],
         [
           /DNI del consumidor final/,
-          rejecting('30123456', ['12345', /^El DNI tiene de 6 a 8 dígitos\.$/], ['123456789', /de 6 a 8/]),
+          rejecting(
+            '30123456',
+            ['12345', /^El DNI no es válido: debe tener de 6 a 8 dígitos\.$/],
+            ['123456789', /de 6 a 8/],
+          ),
         ],
         [/Agregamos/, []],
         [/Emitimos/, 'No, dejar sin emitir'],

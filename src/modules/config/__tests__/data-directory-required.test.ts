@@ -34,8 +34,8 @@ describe.each([
   it('ConfigService falla sin escribir nada', () => {
     const before = homeEntries();
 
-    expect(() =>
-      new ConfigService({ files: nodeLocalFiles, store: openConfigFileStore(skippingTypes(value)) }).close(),
+    expect(
+      () => new ConfigService({ files: nodeLocalFiles, store: openConfigFileStore(skippingTypes(value)) }),
     ).toThrow(/carpeta de datos/);
     expect(homeEntries()).toEqual(before);
   });

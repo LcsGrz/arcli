@@ -16,15 +16,24 @@ describe('src/services/data/index (ARQ-33)', () => {
   // de clientes.db, simétricos a los de comprobantes.db (diseño de LIBRO-1 PR 4).
   // CLIENTES-1 suma openSqliteClientStore a propósito: el store de clientes.db (diseño, PR 1). Absorbe a
   // ensureClientsDatabase, que se va: crear la base es la primera escritura del store.
+  // La cola de pendientes suma openSqlitePendingStore y describePendingDatabase a propósito: el store de pendientes.db
+  // y lo que `arcli datos` muestra de ella. No tiene copias.
+  // Los recibidos suman las suyas a propósito: el store de recibidos.db, su estado y sus copias.
   it('expone solo abrir las bases, describirlas y las copias, sin el driver ni lo de abrir, migrar o reponer', () => {
     expect(Object.keys(data).sort()).toEqual([
       'describeClientDatabase',
+      'describePendingDatabase',
+      'describeReceivedDatabase',
       'describeVoucherDatabase',
       'listClientBackups',
+      'listReceivedBackups',
       'listVoucherBackups',
       'openSqliteClientStore',
+      'openSqlitePendingStore',
+      'openSqliteReceivedStore',
       'openSqliteVoucherRecordStore',
       'restoreClientBackup',
+      'restoreReceivedBackup',
       'restoreVoucherBackup',
     ]);
   });
@@ -38,5 +47,6 @@ describe('src/services/data/index (ARQ-33)', () => {
     expect(data.restoreClientBackup).toBe(backups.restoreClientBackup);
     expect(data.describeVoucherDatabase).toBe(descriptions.describeVoucherDatabase);
     expect(data.describeClientDatabase).toBe(descriptions.describeClientDatabase);
+    expect(data.describePendingDatabase).toBe(descriptions.describePendingDatabase);
   });
 });

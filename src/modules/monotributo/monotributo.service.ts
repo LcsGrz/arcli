@@ -3,6 +3,7 @@ import { ISSUES_URL } from '../../lib/links';
 import type { ArcliEnvironment } from '../config/config.schemas';
 
 import {
+  lastMonotributoUpdateCutoff,
   type MonotributoCategoryLetter,
   type MonotributoTable,
   type MonotributoTableSource,
@@ -123,8 +124,9 @@ export interface ResolveOwnCategoryOptions {
 
 /**
  * La categoria del CUIT de la config, para marcar su fila. Se consulta el padron una vez por CUIT y entorno y se
- * guarda; con `refresh`, de nuevo. Si no hay CUIT o el padron falla, null y no se guarda nada: no marcar la fila no
- * es un error, y la proxima vez se vuelve a intentar.
+ * guarda; con `refresh`, de nuevo. La guardada vence en cada corte de febrero y agosto: la recategorizacion es
+ * semestral (enero y julio) y despues la letra guardada puede ser vieja, asi que se vuelve a pedir. Si no hay CUIT o
+ * el padron falla, null y no se guarda nada: no marcar la fila no es un error, y la proxima vez se vuelve a intentar.
  */
 export async function resolveOwnCategory(
   options: ResolveOwnCategoryOptions,
@@ -135,7 +137,13 @@ export async function resolveOwnCategory(
 
   const saved = store.readOwnCategory();
 
-  if (!options.refresh && saved && saved.cuit === cuit && saved.environment === environment) {
+  if (
+    !options.refresh &&
+    saved &&
+    saved.cuit === cuit &&
+    saved.environment === environment &&
+    saved.consultedOn >= lastMonotributoUpdateCutoff(formatDateAsArcaDate(options.now))
+  ) {
     return saved.letter;
   }
 

@@ -1,10 +1,11 @@
-import { Arca, AuthRepository, type Context, FileSystemTicketStorage, MemoryTicketStorage } from '@arcasdk/core';
+import { Arca, AuthRepository, type Context, MemoryTicketStorage } from '@arcasdk/core';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ArcaClientFactory } from '../arca-client.factory';
+import { FileTicketStorage } from '../file-ticket-storage';
 
 /**
  * Donde guarda los tickets de WSAA el cliente de ARCA (REV-48). Ni `Arca` ni `AuthRepository` llegan a la red: son
@@ -63,11 +64,20 @@ afterEach(() => {
 });
 
 describe('ArcaClientFactory: almacenamiento de tickets', () => {
-  it('por defecto, WSFEX guarda los tickets en disco, en el ticketPath del perfil', () => {
+  it('por defecto, el cliente y WSFEX guardan los tickets en disco, en el ticketPath del perfil, sin dejarlos a medias', () => {
     new ArcaClientFactory().createExportGateway(runtime());
 
-    expect(authStorage()).toBeInstanceOf(FileSystemTicketStorage);
-    expect(Arca).toHaveBeenCalledWith(expect.objectContaining({ ticketPath }));
+    const storage = authStorage();
+
+    expect(storage).toBeInstanceOf(FileTicketStorage);
+    expect(Arca).toHaveBeenCalledWith(expect.objectContaining({ ticketPath, ticketStorage: storage }));
+  });
+
+  it('con handleTicket nadie guarda el ticket: el cliente sigue sin almacenamiento', () => {
+    const profile = runtime();
+
+    new ArcaClientFactory().create({ ...profile, context: { ...profile.context, handleTicket: true } as Context });
+
     expect(vi.mocked(Arca).mock.calls[0]?.[0]).not.toHaveProperty('ticketStorage');
   });
 
@@ -94,15 +104,5 @@ describe('ArcaClientFactory: almacenamiento de tickets', () => {
       expect.objectContaining({ cert: expect.stringContaining('WSFEX'), ticketStorage }),
     );
     expect(authStorage()).toBe(ticketStorage);
-  });
-
-  it('con certificado dedicado, createForExport pasa el ticketStorage al cliente', () => {
-    const ticketStorage = new MemoryTicketStorage({ cuit: CUIT, production: false });
-
-    new ArcaClientFactory({ ticketStorage }).createForExport(dedicatedRuntime());
-
-    expect(Arca).toHaveBeenCalledWith(
-      expect.objectContaining({ cert: expect.stringContaining('WSFEX'), ticketStorage }),
-    );
   });
 });

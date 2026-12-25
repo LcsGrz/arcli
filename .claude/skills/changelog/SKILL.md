@@ -50,7 +50,7 @@ arcli monotributo
 
 1. **Título:** `## [X.Y.Z] - AAAA-MM-DD`. Las X.Y.0 y X.0.0 con funciones nuevas suman ` · Nombre` (punto medio U+00B7 entre espacios): 2 a 4 palabras con lo más importante, como "Factura de exportación" o "Modo interactivo", sin nombres ingeniosos. Un patch va sin nombre. "Sin publicar" queda `## [Sin publicar]`, sin nombre.
 2. **Resumen:** 1 o 2 oraciones en la primera línea después del título, que no empiece con `#`, `>`, `<` ni `-`. La primera oración se lee sola (el aviso de actualización muestra solo esa) y nombra las 2 o 3 cosas más importantes. Si no hay aviso, el resumen cierra con qué del contrato no cambia cuando eso aporta.
-3. **Destacados:** 3 a 5 `####` (2 a 4 en una versión chica; ninguno en un patch de arreglos), elegidos por lo que le sirve a quien usa ARCLI. Cada uno con 1 o 2 oraciones y, si existe, un comando real en un bloque `sh`. Sin íconos. El comando y sus flags tienen que existir en esa versión: copialo de `docs/comprobantes/` o probalo con `yarn dev`.
+3. **Destacados:** 3 a 5 `####` (2 a 4 en una versión chica; ninguno en un patch de arreglos), elegidos por lo que le sirve a quien usa ARCLI. Cada uno con 1 o 2 oraciones y, si existe, un comando real en un bloque `sh`. Sin íconos. El comando y sus flags tienen que existir en esa versión: copialo de `docs/comprobantes/` o probalo con `bun run dev`.
 4. **Aviso** `> [!WARNING]` con `> **Puede afectar scripts**` sola en la línea siguiente, cuando la versión cambia un código de error, rechaza algo que antes pasaba, cambia o saca un campo de `--json`, un flag, un comando o una clave de config, o cambia un default. Lista corta y una última línea con lo que no cambia. En una versión mayor, explicá cómo pasar a la nueva. Si no hay nada que afecte, no va.
 5. Los destacados van antes del aviso, y después del aviso (o de los destacados) va `---`.
 6. **Secciones**, solo estas y en este orden: `### ✨ Agregado`, `### 🔧 Cambiado`, `### ⏳ Deprecado`, `### 🧹 Eliminado`, `### 🐛 Corregido`, `### 🔒 Seguridad`. Los íconos sin el selector de variante U+FE0F. Una sección sin entradas no va.
@@ -67,7 +67,7 @@ Si el cambio le afecta a quien usa el CLI, sumá en `## [Sin publicar]`, en la s
 
 Si el cambio cae en el aviso (punto 4), sumá la línea a la caja de "Sin publicar" o creala. El resumen, el nombre y los destacados se arman en la release, aunque puede haber un borrador.
 
-**Listo cuando:** la entrada y su detalle están en "Sin publicar" y el test de formato pasa (`yarn vitest run src/cli/__tests__/changelog-format.test.ts`).
+**Listo cuando:** la entrada y su detalle están en "Sin publicar" y el test de formato pasa (`bun run vitest run src/cli/__tests__/changelog-format.test.ts`).
 
 ## En /release
 
@@ -75,7 +75,7 @@ En el paso 3 de la skill `release`, con todas las entradas de "Sin publicar" a l
 
 1. Ordená cada sección por importancia para quien usa ARCLI: lo que habilita algo nuevo o puede romper un script arriba, los arreglos de detalle abajo.
 2. Escribí el resumen (punto 2) y, si es una X.Y.0 o X.0.0 con funciones nuevas, el nombre (punto 1).
-3. Elegí los destacados (punto 3) y verificá cada comando con `yarn dev`.
+3. Elegí los destacados (punto 3) y verificá cada comando con `bun run dev`.
 4. Armá o revisá el aviso (punto 4) leyendo las entradas, no los títulos de commit: códigos de error, rechazos nuevos, campos de `--json`, flags, claves y defaults.
 5. Mostrale al usuario el título, el resumen, los destacados y el aviso, y esperá su ok antes del Gate 1.
 

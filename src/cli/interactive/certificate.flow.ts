@@ -10,7 +10,7 @@ import {
   formatGeneratedRequestAsText,
   formatImportedCertificateAsText,
 } from '../../modules/certificates/certificate.presenter';
-import { DEFAULT_CERTIFICATE_ALIAS } from '../../modules/certificates/certificate.service';
+import { DEFAULT_CERTIFICATE_ALIAS, pendingRequestError } from '../../modules/certificates/certificate.service';
 import {
   type ArcliEnvironment,
   arcliEnvironmentSchema,
@@ -19,9 +19,11 @@ import {
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 import { withCertificateService } from '../certificate-service';
+import { confirmChange } from '../confirm-below';
 
 import { actionChoice } from './action-choice';
-import { askTextStep, chooseStep, confirm } from './prompts';
+import { askTextStep, chooseStep } from './prompts';
+import { runOptionMenu } from './saved-list-menu';
 import { showAssistantError } from './show-assistant-error';
 
 export type CertificateFlowResult = 'importado' | 'pendiente';
@@ -30,7 +32,15 @@ function environmentName(environment: ArcliEnvironment): string {
   return upperFirst(formatEnvironmentLabel(environment));
 }
 
-const LATER_NOTICE = `Cuando tengas el .crt, cargalo desde Configuración ${uiSymbol('arrow')} Certificados de ARCA, o con \`arcli certificado importar <archivo>\`. Hasta entonces seguís usando el certificado actual.`;
+/** Lo de "seguís usando el actual" solo si hay uno que se pueda usar en ese entorno. */
+function laterNotice(environment: ArcliEnvironment): string {
+  const hasActive = withCertificateService((service) => service.hasActiveCertificate(environment));
+
+  return [
+    `Cuando tengas el .crt, cargalo desde Configuración ${uiSymbol('arrow')} Certificados de ARCA, o con \`arcli certificado importar <archivo>\`.`,
+    ...(hasActive ? ['Hasta entonces seguís usando el certificado actual.'] : []),
+  ].join(' ');
+}
 
 function validateCertificateFile(value: string): string | true {
   const path = normalizeDroppedPath(value, process.platform);
@@ -79,13 +89,14 @@ export async function runImportCertificate(): Promise<'importado' | Back> {
       }
 
       // La misma caja que `arcli certificado importar`, y la pregunta en "No".
-      writeTerminalOutput(formatCertificateReplacementAsText(error.message));
-
       if (
-        !(await confirm('¿Lo reemplazamos por el nuevo?', 'Sí, reemplazar', 'No, dejar el actual', undefined, {
-          compactTop: true,
-          defaultAnswer: false,
-        }))
+        !(await confirmChange(
+          formatCertificateReplacementAsText(error.message),
+          '¿Lo reemplazamos por el nuevo?',
+          'Sí, reemplazar',
+          'No, dejar el actual',
+          'No se reemplazó nada: sigue el certificado actual.',
+        ))
       ) {
         return BACK;
       }
@@ -107,29 +118,44 @@ export async function runImportCertificate(): Promise<'importado' | Back> {
   }
 }
 
-/** Ya hay un pedido sin importar: mostrar su CSR de nuevo, o descartarlo y armar otro. */
+/**
+ * Ya hay un pedido sin importar (la misma regla que `certificado generar`: su clave): mostrar su CSR de nuevo, o
+ * descartarlo y armar otro. Sin el CSR, solo descartarlo. Si su clave no se puede leer, lo dice y vuelve.
+ */
 async function handlePendingRequest(environment: ArcliEnvironment): Promise<'reemplazar' | 'ver' | Back | undefined> {
-  const pendingCsr = withCertificateService((service) => service.readPendingRequest(environment));
+  const pending = withCertificateService((service) => service.pendingRequest(environment));
 
-  if (!pendingCsr) {
+  if (!pending) {
     return undefined;
   }
 
+  if (pending.problem) {
+    // El mismo error que `arcli certificado generar`.
+    await showAssistantError(pendingRequestError(environment, pending));
+
+    return BACK;
+  }
+
+  const { csrPem } = pending;
   const choice = await chooseStep<'reemplazar' | 'ver'>(
     `Ya hay un pedido de ${formatEnvironmentLabel(environment)} sin importar. ¿Qué hacemos?`,
     [
       // Deja el pedido como está: el ✕, como el "No" de un botón que borra.
-      actionChoice('cross', 'Ver el CSR de nuevo', 'ver' as const, {
-        description: 'Si ya lo subiste a ARCA, usá este',
-      }),
+      ...(csrPem
+        ? [
+            actionChoice('cross', 'Ver el CSR de nuevo', 'ver' as const, {
+              description: 'Si ya lo subiste a ARCA, usá este',
+            }),
+          ]
+        : []),
       actionChoice('check', 'Descartarlo y armar otro', 'reemplazar' as const, {
         description: 'El certificado de un CSR anterior ya no va a servir',
       }),
     ],
   );
 
-  if (choice === 'ver') {
-    writeTerminalOutput(pendingCsr.trim());
+  if (choice === 'ver' && csrPem) {
+    writeTerminalOutput(csrPem.trim());
   }
 
   return choice;
@@ -181,36 +207,36 @@ export async function runGenerateCertificate(environment?: ArcliEnvironment): Pr
     return 'importado';
   }
 
-  writeTerminalOutput(noticePanel(LATER_NOTICE, 'muted'));
+  writeTerminalOutput(noticePanel(laterNotice(target), 'muted'));
 
   return 'pendiente';
 }
 
 /** Configuracion → Certificados de ARCA: el estado de los dos entornos y que hacer. */
-export async function runCertificateMenu(): Promise<void> {
-  for (;;) {
-    writeTerminalOutput(
-      formatCertificateStatusAsText(
-        withCertificateService((service) =>
-          arcliEnvironmentSchema.options.map((environment) => service.status(environment)),
-        ),
-        new Date(),
-      ),
-    );
-
-    const action = await chooseStep<'generar' | 'importar'>('¿Qué querés hacer?', [
+export function runCertificateMenu(): Promise<void> {
+  return runOptionMenu<'generar' | 'importar'>(
+    '¿Qué querés hacer?',
+    [
       {
         description: 'Arma la clave y el pedido (CSR) para subir a ARCA',
         name: 'Sacar o renovar un certificado',
         value: 'generar',
       },
       { description: 'El que bajaste de ARCA', name: 'Cargar el certificado (.crt)', value: 'importar' },
-    ]);
-
-    if (action === BACK) {
-      return;
-    }
-
-    await (action === 'generar' ? runGenerateCertificate() : runImportCertificate());
-  }
+    ],
+    async (action) => {
+      await (action === 'generar' ? runGenerateCertificate() : runImportCertificate());
+    },
+    {
+      before: () =>
+        writeTerminalOutput(
+          formatCertificateStatusAsText(
+            withCertificateService((service) =>
+              arcliEnvironmentSchema.options.map((environment) => service.status(environment)),
+            ),
+            new Date(),
+          ),
+        ),
+    },
+  );
 }

@@ -45,7 +45,10 @@ describe('la fuente de la base nueva (ARQ-12 PR 4b)', () => {
 
     const outcome = await openStore(dataDirectory, { backups: OFF }).save(NEXT);
 
-    expect(outcome).toMatchObject({ kind: 'saved', recovered: { restoredFrom: replaced, setAside: replaced } });
+    expect(outcome).toMatchObject({
+      kind: 'saved',
+      recovered: { missing: true, restoredFrom: replaced, setAside: replaced },
+    });
     expect(caes(file)).toEqual([cae(1), NEXT.cae]);
   });
 
@@ -74,12 +77,15 @@ describe('la fuente de la base nueva (ARQ-12 PR 4b)', () => {
     writer.close();
 
     const before = { copy: fingerprint(newer), journal: fingerprint(`${newer}-journal`) };
+    // Si el SQLite que corre puede leer esa copia sin tocarla: el de Node (3.53) no puede deshacer el journal en solo
+    // lectura y la saltea; el de bun (3.54) la lee como estaba antes de la escritura y la usa. Las dos son seguras.
+    const source = (await readsHotCopy(newer)) ? newer : older;
 
     rmSync(file);
 
     const outcome = await openStore(dataDirectory, { backups: OFF }).save(NEXT);
 
-    expect(outcome).toMatchObject({ recovered: { restoredFrom: older } });
+    expect(outcome).toMatchObject({ recovered: { restoredFrom: source } });
     expect({ copy: fingerprint(newer), journal: fingerprint(`${newer}-journal`) }).toEqual(before);
   });
 });
@@ -113,7 +119,7 @@ describe('un -journal suelto al poner una base donde falta (ARQ-12 PR 4b)', () =
 
     const outcome = await openStore(dataDirectory, { backups: OFF }).save(NEXT);
 
-    expect(outcome).toMatchObject({ recovered: { setAside: aside } });
+    expect(outcome).toMatchObject({ recovered: { missing: true, setAside: aside } });
     expect(readFileSync(`${aside}-journal`, 'utf8')).toBe('el suyo');
     expect(readFileSync(join(folder, 'comprobantes.rota-2026-11-26-120000-2.db-journal'), 'utf8')).toBe('huérfano');
     expect(existsSync(join(folder, 'comprobantes.db-journal'))).toBe(false);
@@ -139,3 +145,20 @@ describe('un -journal suelto al poner una base donde falta (ARQ-12 PR 4b)', () =
     expect(existsSync(join(folder, 'comprobantes.rota-2026-11-26-120000.db'))).toBe(false);
   });
 });
+
+/** Si se puede leer en solo lectura una copia con su `-journal` caliente (depende de la versión de SQLite). */
+async function readsHotCopy(copy: string): Promise<boolean> {
+  try {
+    const connection = await openSqliteConnection(copy, { readOnly: true, timeoutMs: 1000 });
+
+    try {
+      connection.get('SELECT count(*) FROM sqlite_master', {});
+
+      return true;
+    } finally {
+      connection.close();
+    }
+  } catch {
+    return false;
+  }
+}

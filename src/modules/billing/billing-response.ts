@@ -1,34 +1,20 @@
 import { asArray } from '../../lib/arrays/as-array';
-
-import { ARCA_REJECTIONS, suggestFromRejections } from './arca-rejections';
-import type { BillingAuthorizationAnswer } from './authorization-answer';
-import type { BillingResponseSummary } from './billing.types.internal';
+import { WSFE_INTERNAL_ERRORS } from '../catalog/arca-codes';
+import { readResponseText } from '../emission/emission-failure';
 import {
+  describeRejection,
   NO_DETAIL_TEXT,
   readCae,
   readCaeExpiration,
   readErrorCode,
   readRejectedCae,
-  readResponseText,
   resolveEmissionStatus,
-  WSFE_INTERNAL_ERRORS,
-} from './emission-response';
+} from '../emission/emission-response';
+import { suggestFromRejections } from '../emission/rejection-suggestions';
+import type { IssuedVoucher } from '../vouchers/voucher-history';
 
-export function createDryRunResponse(): BillingResponseSummary {
-  return {
-    cae: null,
-    caeVencimiento: null,
-    errors: [],
-    events: [],
-    observaciones: [],
-    observacion: null,
-    raw: null,
-    resultado: null,
-    suggestions: [],
-    // Sin emision no hay resultado de ARCA: `estado` lo dice, en lugar de un "observado" que no paso.
-    status: 'previsualizacion',
-  };
-}
+import { ARCA_REJECTIONS } from './arca-rejections';
+import type { BillingAuthorizationAnswer, BillingResponseSummary } from './billing.types.internal';
 
 export function mapBillingResponse(answer: BillingAuthorizationAnswer): BillingResponseSummary {
   // Nada de esto puede costar el CAE: se acepta suelto, en lista, nulo o de otro tipo (ERR-16).
@@ -39,15 +25,16 @@ export function mapBillingResponse(answer: BillingAuthorizationAnswer): BillingR
   const errors = asArray<unknown>(answer.errors).map(toItem);
   const observations = asArray<unknown>(answer.observations);
   const observaciones = observations.map(readMessage).filter(Boolean);
-  const resultado = readResponseText(answer.result);
+  const resultado = readResponseText(answer.result)?.trim() ?? null;
   // Sin el resultado del comprobante vale el de la cabecera, que con uno solo es el mismo.
-  const rejected = (resultado ?? readResponseText(answer.headerResult)) === 'R';
+  const rejected = (resultado ?? readResponseText(answer.headerResult)?.trim()) === 'R';
   // El SDK solo devuelve el CAE con `A`; el JSON publico promete null.
   const readAnswerCae = rejected ? readRejectedCae : readCae;
   const cae = readAnswerCae(answer.cae) ?? readAnswerCae(answer.detailCae);
+  const reasonOf = (item: unknown) => ({ code: readCode(item), message: readMessage(item) || readText(item) });
   const status = resolveEmissionStatus({
     cae,
-    errors: errors.map((item) => ({ code: readCode(item), message: readMessage(item) || readText(item) })),
+    errors: errors.map(reasonOf),
     hasObservations: observaciones.length > 0,
     internalErrors: WSFE_INTERNAL_ERRORS,
     rejected,
@@ -65,10 +52,34 @@ export function mapBillingResponse(answer: BillingAuthorizationAnswer): BillingR
     observaciones,
     observacion: observaciones.join(' | ') || null,
     raw: answer.raw,
+    ...(status === 'rechazado' ? { rejection: describeRejection([...errors, ...observations].map(reasonOf)) } : {}),
     resultado,
     suggestions: buildResponseSuggestions({ emitted: status !== 'rechazado', errors, observations }),
     status,
   };
+}
+
+/**
+ * Lo que habria contestado ARCA, con lo que informa al consultar un comprobante. Con CAE esta autorizado. Sin respuesta
+ * cruda: la de la emision no llego, y otra no la reemplaza.
+ */
+export function confirmedBillingResponse(
+  cae: string,
+  { caeExpiration, observations }: Pick<IssuedVoucher, 'caeExpiration' | 'observations'>,
+): BillingResponseSummary {
+  return mapBillingResponse({
+    cae,
+    caeExpiration,
+    detailCae: undefined,
+    detailCaeExpiration: undefined,
+    errors: undefined,
+    events: undefined,
+    headerResult: undefined,
+    observations: observations?.map((Msg) => ({ Msg })),
+    raw: null,
+    result: 'A',
+    voucherNumber: undefined,
+  });
 }
 
 /** Lo que no es `{ Code, Msg }` (un texto suelto, un nulo), con la forma que tiene en el JSON. */

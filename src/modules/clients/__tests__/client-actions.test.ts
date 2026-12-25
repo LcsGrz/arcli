@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppError } from '../../../lib/errors/app-error';
 import { serializeError } from '../../../lib/errors/serialize-error';
 import { memoryClientStore } from '../../../testing/client-stores';
+import { failureOf } from '../../../testing/failures';
 import { memoryVoucherRecordStore, storedRecord } from '../../../testing/voucher-record-stores';
 import { LocalDataError } from '../../local-data/local-data-error';
 import type { PadronGateway, Taxpayer } from '../../padron/padron';
@@ -60,17 +61,6 @@ function padron(answer: () => Promise<Taxpayer | null> = async () => TAXPAYER) {
   return { gateway, options };
 }
 
-/** El error que lanzó `run`, como en el `--json`. */
-async function failureOf(run: () => Promise<unknown>) {
-  try {
-    await run();
-  } catch (error) {
-    return serializeError(error);
-  }
-
-  throw new Error('no falló');
-}
-
 describe('clientDataFromInput', () => {
   it('el documento sin guiones, con su tipo; la condición de IVA como el código de ARCA', async () => {
     expect(
@@ -96,7 +86,7 @@ describe('clientDataFromInput', () => {
     ['una razón social vacía', { nombre: '  ' }, 'nombre', /^La razón social no puede estar vacía\.$/],
     ['unas notas vacías', { notas: '' }, 'notas', /^Las notas no pueden estar vacías\.$/],
     ['un teléfono vacío', { telefono: ' ' }, 'telefono', /^El teléfono no puede estar vacío\.$/],
-    ['un DNI con letras', { dni: '12A45678' }, 'dni', /solo números/],
+    ['un DNI con letras', { dni: '12A45678' }, 'dni', /de 6 a 8 dígitos/],
     ['un DNI vacío', { dni: ' ' }, 'dni', /^`--dni` vacío no es un documento válido\.$/],
     ['un CUIT del país corto', { cuitPais: '123', paisDestino: '212' }, 'cuitPais', /11 dígitos/],
     ['Argentina como país', { paisDestino: '200' }, 'paisDestino', /Argentina/],

@@ -33,4 +33,16 @@ describe('normalizeHelpArgv', () => {
 
     expect(normalizeHelpArgv(args, true)).toEqual(args);
   });
+
+  it.each([[['--testing']], [['--produccion']], [['--testing', '--produccion']]])(
+    '%j sin comando hace lo mismo que arcli solo, en ese entorno',
+    (args) => {
+      expect(normalizeHelpArgv(run(...args), true)).toEqual(run('interactivo', ...args));
+      expect(normalizeHelpArgv(run(...args), false)).toEqual(run(...args));
+    },
+  );
+
+  it.each([['--json'], ['--bruto'], ['--testing']])('fc %s ayuda es la ayuda: el flag no lleva valor', (flag) => {
+    expect(normalizeHelpArgv(run('fc', flag, 'ayuda'), true)).toEqual(run('fc', flag, '--ayuda'));
+  });
 });

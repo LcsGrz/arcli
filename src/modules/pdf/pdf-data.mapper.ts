@@ -1,30 +1,37 @@
 import { roundToCents } from '../../lib/numbers/argentine-amount';
-import { conceptCode, CONSUMER_DOCUMENT_TYPE_CODE, documentTypeLabel } from '../billing/arca-codes';
 import { resolveIvaRateLabel } from '../billing/billing.amounts';
-import { formatIvaConditionLabel } from '../billing/billing.labels';
+import { FCE_OPTIONAL_IDS, FCE_TRANSFER_MODE_NAMES } from '../billing/billing.fce';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
-import { toIsoCurrencyCode } from '../billing/currency-codes';
 import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
-import { formatSaleCondition } from '../billing/sale-condition';
-import { discriminatesIva, isReceipt } from '../billing/voucher-kind-map';
-import type { VoucherRequestIva } from '../billing/voucher-request';
+import type { VoucherRequestIva, VoucherRequestOptional } from '../billing/voucher-request';
+import { conceptCode, CONSUMER_DOCUMENT_TYPE_CODE, documentTypeLabel } from '../catalog/arca-codes';
+import { findArcaCurrency, toIsoCurrencyCode } from '../catalog/currency-codes';
+import { DEFAULT_EXPORT_UNIT_CODE, SERVICES_EXPORT_TYPE } from '../catalog/export-values';
+import { formatIvaConditionLabel } from '../catalog/labels';
+import { formatSaleCondition } from '../catalog/sale-condition';
+import { discriminatesIva, isReceipt } from '../catalog/voucher-kind-map';
 import type { ExportExecutionResult } from '../export/export.types';
-import { DEFAULT_EXPORT_UNIT_CODE, SERVICES_EXPORT_TYPE } from '../export/export.types';
 
 import { PdfError } from './pdf.errors';
-import type { InvoicePdfData, InvoicePdfIssuer, InvoicePdfItem, InvoicePdfIva, PdfVoucherExtras } from './pdf.types';
+import type {
+  InvoicePdfData,
+  InvoicePdfFce,
+  InvoicePdfIssuer,
+  InvoicePdfItem,
+  InvoicePdfIva,
+  PdfVoucherExtras,
+} from './pdf.types';
 import { buildPdfLegends, EXPORT_IVA_LEGEND } from './pdf-legends';
 
 /**
- * El nombre del tipo de documento, el mismo que usa la plantilla del SDK para calcular el tipo del QR (`CUIT`, `CUIL`,
+ * El nombre del tipo de documento, el que usa `@arcli/pdf` para calcular el tipo del QR (`CUIT`, `CUIL`,
  * `DNI`). El consumidor final no tiene nombre ahi: sale con su codigo.
  */
 function documentTypeName(code: number): string {
   return (code === CONSUMER_DOCUMENT_TYPE_CODE ? undefined : documentTypeLabel(code)) ?? String(code);
 }
 
-// Un solo guion para el dato que falta. La plantilla escribe el valor tal cual (el helper `docNumber` no agrega nada),
-// pero si el domicilio llega vacio pone su propio "- -": por eso se lo manda siempre.
+// Un solo guion para el dato que falta.
 const EMPTY_TEXT = '-';
 
 function capitalizeWords(value: string): string {
@@ -38,11 +45,10 @@ function resolveIvaRateNumber(aliquotId: number): number | undefined {
   return label ? Number(label.replaceAll('%', '').replaceAll(',', '.')) : undefined;
 }
 
-// La plantilla busca cada alicuota por este texto exacto ("10.5%", con punto).
+// `@arcli/pdf` reconoce cada alicuota por su `id`; la descripcion sale solo si no conoce el codigo.
 function buildIvaEntries(iva: readonly VoucherRequestIva[] | undefined): InvoicePdfIva[] {
   return (iva ?? []).map((entry) => ({
-    baseImponible: entry.BaseImp,
-    descripcion: `${resolveIvaRateNumber(entry.Id) ?? entry.Id}%`,
+    descripcion: resolveIvaRateLabel(entry.Id) ?? `código ${entry.Id}`,
     id: entry.Id,
     importe: entry.Importe,
   }));
@@ -84,6 +90,32 @@ function buildItems(result: BillingExecutionResult, description: string): Invoic
   }
 
   return items.length > 0 ? items : [line(payload.ImpTotal)];
+}
+
+/** La moneda para `@arcli/pdf`: con el ISO y el nombre de la tabla de ARCLI, porque el paquete conoce solo algunas. */
+function currencyFields(arcaCode: string): Pick<InvoicePdfData, 'moneda' | 'monedaIso' | 'monedaNombre'> {
+  const currency = findArcaCurrency(arcaCode);
+
+  return { moneda: arcaCode, monedaIso: currency?.iso, monedaNombre: currency?.name };
+}
+
+/** Los datos de la FCE salen de sus `Opcionales`: CBU, alias y transferencia, o la anulación en las notas. */
+function buildFce(optionals: readonly VoucherRequestOptional[] | undefined): InvoicePdfFce | undefined {
+  const valueOf = (id: string) => optionals?.find((optional) => optional.Id === id)?.Valor.trim() || undefined;
+  const cancellation = valueOf(FCE_OPTIONAL_IDS.cancellation);
+  const cbu = valueOf(FCE_OPTIONAL_IDS.cbu);
+  const cbuAlias = valueOf(FCE_OPTIONAL_IDS.cbuAlias);
+  const transferMode = valueOf(FCE_OPTIONAL_IDS.transferMode);
+  const transferName = Object.entries(FCE_TRANSFER_MODE_NAMES).find(([mode]) => mode === transferMode?.toLowerCase());
+
+  return (cancellation ?? cbu ?? cbuAlias ?? transferMode) === undefined
+    ? undefined
+    : {
+        anulacion: cancellation === undefined ? undefined : cancellation === 'S',
+        cbu,
+        cbuAlias,
+        transferencia: transferName ? `${transferMode} - ${transferName[1]}` : transferMode,
+      };
 }
 
 function requireCae(response: { readonly cae: string | null; readonly caeVencimiento: string | null }) {
@@ -134,11 +166,9 @@ export function mapBillingResultToPdfData(
     ...(isReceipt(voucherKind) ? { cbteDescripcion: 'RECIBO' } : {}),
     cbteDesde: number,
     cbteFecha: payload.CbteFch,
-    cbteHasta: number,
     cbteLetra: voucherKind.letter.toUpperCase(),
     cbteTipo: voucherKind.arcaType,
     cbtesAsociados: payload.CbtesAsoc?.map((voucher) => ({
-      cuit: voucher.Cuit,
       fecha: voucher.CbteFch,
       numero: voucher.Nro,
       puntoVenta: voucher.PtoVta,
@@ -148,12 +178,12 @@ export function mapBillingResultToPdfData(
     condicionVenta: formatSaleCondition(extras.condicionVenta),
     cotizacion: payload.MonCotiz,
     emisor: issuer,
+    fce: buildFce(payload.Opcionales),
     fechaServicioDesde: payload.FchServDesde,
     fechaServicioHasta: payload.FchServHasta,
     fechaVtoPago: payload.FchVtoPago,
     importeExento: payload.ImpOpEx || undefined,
-    importeIva: discriminatesIva(voucherKind.letter) ? payload.ImpIVA : 0,
-    // La plantilla muestra este importe como "Subtotal" en la B y como neto gravado en la A.
+    // El PDF muestra este importe como "Subtotal" en la B y como neto gravado en la A.
     importeNetoGravado: !discriminatesIva(voucherKind.letter)
       ? payload.ImpTotal
       : voucherKind.letter === 'b'
@@ -163,13 +193,19 @@ export function mapBillingResultToPdfData(
     importeTotal: roundToCents(payload.ImpTotal),
     items: buildItems(result, extras.descripcion?.trim() || DEFAULT_PDF_DESCRIPTION),
     iva: iva.length > 0 ? iva : undefined,
-    // La plantilla del SDK solo conoce pesos y dolares; el resto se muestra con su codigo ARCA.
-    moneda: payload.MonId,
+    ...currencyFields(payload.MonId),
     observaciones: buildPdfLegends(result),
+    periodoAsociado: payload.PeriodoAsoc && {
+      desde: payload.PeriodoAsoc.FchDesde,
+      hasta: payload.PeriodoAsoc.FchHasta,
+    },
     puntoVenta: payload.PtoVta,
     receptor: {
-      condicionIva: capitalizeWords(formatIvaConditionLabel(payload.CondicionIVAReceptorId)),
-      // Consumidor final sin documento: el QR igual sale con tipo 99 y numero 0 (el SDK usa `Number(nro) || 0`).
+      // 0 no es una condicion: uno de antes de que ARCA la pidiera, que no la informo.
+      condicionIva: payload.CondicionIVAReceptorId
+        ? capitalizeWords(formatIvaConditionLabel(payload.CondicionIVAReceptorId))
+        : EMPTY_TEXT,
+      // Consumidor final sin documento: el QR igual sale con tipo 99 y numero 0 (`Number(nro) || 0`).
       documentoNro: isUnidentified ? EMPTY_TEXT : String(payload.DocNro),
       documentoTipo: isUnidentified ? 'Documento' : documentTypeName(payload.DocTipo),
       domicilio: extras.receptorDomicilio?.trim() || EMPTY_TEXT,
@@ -227,15 +263,11 @@ function formatExportIncoterm(payload: ExportExecutionResult['payload']): string
 }
 
 /**
- * La letra E tiene su propio diseno en `@arcasdk/pdf`: destino, divisa, forma y fecha de pago, incoterm y la leyenda
- * de IVA exento, con los items reales de WSFEX. `concepto` e `importeNetoGravado` los pide el tipo del plugin, pero la
- * plantilla de la E no los muestra.
+ * La letra E tiene su propio diseño en `@arcli/pdf`: destino, divisa, forma y fecha de pago, incoterm y la leyenda
+ * de IVA exento, con los items reales de WSFEX. `concepto` e `importeNetoGravado` los pide el tipo, pero la E no los
+ * muestra.
  */
-export function mapExportResultToPdfData(
-  result: ExportExecutionResult,
-  issuer: InvoicePdfIssuer,
-  extras: PdfVoucherExtras = {},
-): InvoicePdfData {
+export function mapExportResultToPdfData(result: ExportExecutionResult, issuer: InvoicePdfIssuer): InvoicePdfData {
   const { display, payload, response } = result;
 
   const { cae, caeVencimiento } = requireCae(response);
@@ -259,11 +291,9 @@ export function mapExportResultToPdfData(
     cbteDesde: number,
     cbteFecha: payload.Fecha_cbte,
     cbteDescripcion: result.voucherKind.pdfTitle,
-    cbteHasta: number,
     cbteLetra: result.voucherKind.letter.toUpperCase(),
     cbteTipo: payload.Cbte_Tipo,
     cbtesAsociados: payload.Cmps_asoc?.Cmp_asoc.map((voucher) => ({
-      cuit: String(voucher.Cbte_cuit),
       fecha: display.associatedVoucher?.date,
       numero: voucher.Cbte_nro,
       puntoVenta: voucher.Cbte_punto_vta,
@@ -277,12 +307,11 @@ export function mapExportResultToPdfData(
     emisor: issuer,
     fechaPago: payload.Fecha_pago,
     formaPago: payload.Forma_pago,
-    importeIva: 0,
     importeNetoGravado: payload.Imp_total,
     importeTotal: roundToCents(payload.Imp_total),
     incoterms: formatExportIncoterm(payload),
     items,
-    moneda: payload.Moneda_Id,
+    ...currencyFields(payload.Moneda_Id),
     observaciones: observaciones.length > 0 ? observaciones.join(' · ') : undefined,
     puntoVenta: payload.Punto_vta,
     receptor: {
@@ -291,9 +320,9 @@ export function mapExportResultToPdfData(
       // Sin CUIT del pais, el documento del cliente es su ID impositivo.
       documentoNro: payload.Cuit_pais_cliente === undefined ? payload.Id_impositivo : String(payload.Cuit_pais_cliente),
       documentoTipo: payload.Cuit_pais_cliente === undefined ? 'Otro' : 'CUIT',
-      domicilio: extras.receptorDomicilio?.trim() || payload.Domicilio_cliente,
+      domicilio: payload.Domicilio_cliente,
       idImpositivo: payload.Id_impositivo || undefined,
-      razonSocial: extras.receptorNombre?.trim() || payload.Cliente,
+      razonSocial: payload.Cliente,
     },
   };
 }

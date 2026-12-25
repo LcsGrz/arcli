@@ -6,8 +6,10 @@ import type { ClientBackupsOptions, VoucherBackupsOptions } from './backups';
 import { clientsDatabaseSpec } from './clients-database';
 import { type DatabaseSpec, toLocalDataError } from './database-file';
 import { latestVersion } from './migrations';
+import { pendingDatabaseSpec } from './pending-database';
 import { listSetAsideFiles } from './set-aside';
 import type { SqliteConnection } from './sqlite-driver';
+import { receivedDatabaseSpec } from './sqlite-received-store';
 import { vouchersDatabaseSpec } from './sqlite-voucher-record-store';
 import { readExistingDatabase } from './store-operations';
 
@@ -116,6 +118,27 @@ export async function describeClientDatabase(
   return { ...rest, clients: records };
 }
 
+/**
+ * Cómo está pendientes.db, con las mismas reglas. `pendings` son los que falta resolver, también uno que se está enviando.
+ */
+export async function describePendingDatabase(
+  options: Omit<DescribeVoucherDatabaseOptions, 'since'>,
+): Promise<{ readonly pendings: number } & Omit<DatabaseDescription, 'records' | 'savedSince'>> {
+  const { records, ...rest } = await describeDatabase(pendingDatabaseSpec(options), options, {
+    records: "SELECT count(*) AS cantidad FROM pendientes WHERE estado NOT IN ('emitido', 'descartado')",
+  });
+
+  return { ...rest, pendings: records };
+}
+
+/** Cómo está recibidos.db, con las mismas reglas. */
+export function describeReceivedDatabase(options: DescribeVoucherDatabaseOptions): Promise<DatabaseDescription> {
+  return describeDatabase(receivedDatabaseSpec(options), options, {
+    records: 'SELECT count(*) AS cantidad FROM recibidos',
+    since: 'SELECT count(*) AS cantidad FROM recibidos WHERE guardado_el > :since',
+  });
+}
+
 interface DatabaseDescription {
   readonly exists: boolean;
   readonly sizeBytes?: number;
@@ -125,10 +148,10 @@ interface DatabaseDescription {
   readonly setAside: readonly string[];
 }
 
-/** Las dos consultas de conteo de una base: los registros vigentes y los guardados después de `:since`. */
+/** Las consultas de conteo de una base: los registros vigentes y, si se puede pedir, los guardados después de `:since`. */
 interface DescriptionQueries {
   readonly records: string;
-  readonly since: string;
+  readonly since?: string;
 }
 
 async function describeDatabase(
@@ -153,7 +176,9 @@ async function describeDatabase(
       (connection) => ({
         records: count(connection, queries.records),
         savedSince:
-          options.since === undefined ? undefined : count(connection, queries.since, { since: options.since }),
+          options.since === undefined || queries.since === undefined
+            ? undefined
+            : count(connection, queries.since, { since: options.since }),
         sizeBytes: statSync(spec.file).size,
       }),
       { onRetry: options.onWaiting },

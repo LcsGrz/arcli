@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { InputValidationError } from '../../../lib/errors/app-error';
-import { getVoucherKindByShortcut } from '../../billing/voucher-kind-map';
+import { getVoucherKindByShortcut } from '../../catalog/voucher-kind-map';
 import {
   applyHabitualChanges,
   billingHabitualFor,
@@ -55,11 +55,7 @@ describe('parseHabitualInput', () => {
   it.each([
     ['alicuotaIva', '22', '`--alicuota` "22" no es válida.'],
     ['concepto', 'otros', '`--concepto` "otros" no existe.'],
-    [
-      'codigoMoneda',
-      'dolar',
-      '`--moneda` "dolar" no es válida: tiene que ser un código de 3 caracteres, como PES, DOL o USD.',
-    ],
+    ['codigoMoneda', 'dolar', '`--moneda` "dolar" no es válida: tiene que tener 3 caracteres, como PES, DOL o USD.'],
     ['tipoExpo', '3', '`--tipo-expo` "3" no es válido: usá 1 (bienes), 2 (servicios) o 4 (otros).'],
     ['idioma', 'ingles', '`--idioma` "ingles" no es válido.'],
     ['descripcion', '  ', '`--descripcion` no puede estar vacío.'],

@@ -3,6 +3,7 @@ import { basename } from 'node:path';
 import { formatArgentineDateTime } from '../../lib/dates/argentine-date-time';
 import { formatBytes } from '../../lib/numbers/format-bytes';
 import { maskPath } from '../../lib/paths/mask-path';
+import { upperFirst } from '../../lib/text/title-case';
 import { attentionNoticesPanel, sheetPanel, withLegend } from '../../ui/components';
 import { colorize, renderKeyValueSections, uiSymbol } from '../../ui/primitives';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
@@ -10,9 +11,9 @@ import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.
 import { localDataProblemText } from './local-data-app-errors';
 import type { LocalDataErrorReason } from './local-data-error';
 import type {
+  AnyLocalDatabaseRef,
   LocalDataBackupView,
   LocalDatabaseName,
-  LocalDatabaseRef,
   LocalDatabaseStatus,
   LocalDataStatus,
 } from './local-data-status';
@@ -36,11 +37,11 @@ function serializeBackupKind(kind: LocalDataBackupView['kind']): 'antes-de-migra
   return kind === 'daily' ? 'diaria' : 'antes-de-migrar';
 }
 
-/** El título de una base: `Comprobantes · producción` o `Clientes (ambos entornos)`. */
+/** El título de una base: `Comprobantes · producción`, `Pendientes · testing` o `Clientes (ambos entornos)`. */
 export function formatLocalDatabaseTitle(base: LocalDatabaseName, environment: ArcliEnvironment | null): string {
   return base === 'clientes' || environment === null
     ? 'Clientes (ambos entornos)'
-    : `Comprobantes ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`;
+    : `${upperFirst(base)} ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`;
 }
 
 /** `01/12/2026 09:14 · diaria · 1,1 MB`. */
@@ -54,9 +55,16 @@ export function formatBackupSummary(backup: LocalDataBackupView): string {
   ].join(separator);
 }
 
+const RECORD_NOUNS: Readonly<Record<LocalDatabaseName, readonly [string, string]>> = {
+  clientes: ['cliente', 'clientes'],
+  comprobantes: ['comprobante', 'comprobantes'],
+  pendientes: ['pendiente', 'pendientes'],
+  recibidos: ['recibido', 'recibidos'],
+};
+
 /** `148 comprobantes`, `1 cliente`. */
 export function formatRecordCount(base: LocalDatabaseName, count: number): string {
-  const [singular, plural] = base === 'clientes' ? ['cliente', 'clientes'] : ['comprobante', 'comprobantes'];
+  const [singular, plural] = RECORD_NOUNS[base];
 
   return `${count} ${count === 1 ? singular : plural}`;
 }
@@ -65,6 +73,8 @@ export function formatRecordCount(base: LocalDatabaseName, count: number): strin
 const NOT_CREATED: Readonly<Record<LocalDatabaseName, string>> = {
   clientes: 'Todavía no hay: se crea al guardar un cliente',
   comprobantes: 'Todavía no hay: se crea al emitir o consultar',
+  pendientes: 'Todavía no hay: se crea al emitir',
+  recibidos: 'Todavía no hay: se crea al importarlos',
 };
 
 /** Hasta cuántas apartadas se nombran; con más, la cuenta y la más nueva. */
@@ -83,15 +93,13 @@ function setAsideRow(setAside: readonly string[]): readonly [string, string] {
 }
 
 /** La base de una fila del estado, para armar sus comandos. */
-function refOf(database: LocalDatabaseStatus): LocalDatabaseRef {
-  return database.base === 'clientes' || database.environment === null
-    ? { base: 'clientes' }
-    : { base: 'comprobantes', environment: database.environment };
+function refOf({ base, environment }: LocalDatabaseStatus): AnyLocalDatabaseRef {
+  return base === 'clientes' || environment === null ? { base: 'clientes' } : { base, environment };
 }
 
 /**
  * Lo que se dice de una base que no se pudo leer. Dañada o de otra base: volver a la última copia, con la base
- * explícita (`--testing`, `--produccion` o `--clientes`: sin el flag, `ultima` usaría el entorno de la config); sin
+ * explícita (`--testing`, `--produccion`, `--clientes` o `--recibidos`: sin el flag, `ultima` usaría el entorno de la config); sin
  * copias, lo dice. Las demás llevan lo suyo (actualizar ARCLI, cerrar los otros, permisos).
  */
 function problemText(database: LocalDatabaseStatus, problem: LocalDataErrorReason) {
@@ -121,7 +129,7 @@ function baseRows(database: LocalDatabaseStatus): Array<readonly [string, string
 function databaseRows(database: LocalDatabaseStatus): Array<readonly [string, string]> {
   const lastBackup: Array<readonly [string, string]> = database.lastBackup
     ? [['Última copia', formatBackupSummary(database.lastBackup)]]
-    : database.exists
+    : database.exists && database.base !== 'pendientes'
       ? [['Última copia', colorize('Todavía no hay', 'muted')]]
       : [];
   const setAside: Array<readonly [string, string]> =

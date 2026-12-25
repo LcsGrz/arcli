@@ -64,7 +64,7 @@
 
 ? [texto] Cantidad:
   arranca escrito: "1"
-  = ""
+  = "1"
 
 ? [lista con filtro] Unidad:
   arranca en: unidades
@@ -124,11 +124,11 @@
       ╘══════════════════════════════════════════════════════════════════════════════╛
 
 == comando equivalente ==
-arcli nde -m 150 --ar 7 --apv 3 --descripcion Intereses --testing --emitir
+arcli nde --ar 7 --apv 3 --item 'Intereses|1|150' --testing --emitir
 
 == pantalla ==
 ▎ Esto equivale a:
-▎ arcli nde -m 150 --ar 7 --apv 3 --descripcion Intereses --testing --emitir
+▎ arcli nde --ar 7 --apv 3 --item 'Intereses|1|150' --testing --emitir
 
 ? [lista] ¿Emitimos la nota de débito de exportación E en testing?
   arranca en: ✓ Sí, emitir ahora

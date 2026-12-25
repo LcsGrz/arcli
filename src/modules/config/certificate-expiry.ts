@@ -9,6 +9,7 @@ import {
   isCertificateExpiringSoon,
   readCertificateExpiry,
 } from '../../lib/security/certificate';
+import { CERTIFICATE_EXPIRY_WARNING_DAYS } from '../../lib/time/times';
 
 import {
   type ArcliConfig,
@@ -16,9 +17,6 @@ import {
   arcliEnvironmentSchema,
   formatEnvironmentLabel,
 } from './config.schemas';
-
-/** A menos de estos dias de vencer, el certificado se avisa en cada comando y en `config revisar`. */
-export const CERTIFICATE_EXPIRY_WARNING_DAYS = 30;
 
 /** El propio de WSFEX (`exportacion.cert`); sin definir, el general (`cert`). */
 type CertificateUse = 'exportacion';
@@ -37,12 +35,24 @@ export interface CertificateExpiryNotice {
   readonly use?: CertificateUse;
 }
 
-function formatDaysRemaining(days: number): string {
+/**
+ * Si el certificado ya hay que avisarlo: no vencio y le quedan a lo sumo `CERTIFICATE_EXPIRY_WARNING_DAYS` dias. El
+ * umbral es el mismo en los avisos de cada comando, en `config revisar` y en "Certificados de ARCA".
+ */
+export function isCertificateExpiryWarning(expiry: CertificateExpiry): boolean {
+  return isCertificateExpiringSoon(expiry, CERTIFICATE_EXPIRY_WARNING_DAYS);
+}
+
+/**
+ * Cuanto falta para que venza, con los dias de `CertificateExpiry.daysRemaining` (fechas calendario en Argentina):
+ * `hoy`, `mañana`, `en 12 días`. Va despues de "vence" en todas las pantallas.
+ */
+export function formatDaysUntilExpiry(days: number): string {
   if (days <= 0) {
     return 'hoy';
   }
 
-  return days === 1 ? 'en 1 día' : `en ${days} días`;
+  return days === 1 ? 'mañana' : `en ${days} días`;
 }
 
 /** `El certificado de testing`, `El certificado de exportación de testing`. */
@@ -61,14 +71,14 @@ export function describeCertificateExpiry(
   environment: ArcliEnvironment,
   use?: CertificateUse,
 ): CertificateExpiryNotice | undefined {
-  if (!expiry.isExpired && !isCertificateExpiringSoon(expiry, CERTIFICATE_EXPIRY_WARNING_DAYS)) {
+  if (!expiry.isExpired && !isCertificateExpiryWarning(expiry)) {
     return undefined;
   }
 
   const expiresOn = formatArgentineDate(expiry.expiresAt);
   const status = expiry.isExpired
     ? `venció el ${expiresOn}`
-    : `vence el ${expiresOn} (${formatDaysRemaining(expiry.daysRemaining)})`;
+    : `vence el ${expiresOn} (${formatDaysUntilExpiry(expiry.daysRemaining)})`;
 
   const summary = `${certificateSubject(environment, use)} ${status}.`;
 

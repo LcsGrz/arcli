@@ -1,5 +1,5 @@
 import { AppError } from '../../lib/errors/app-error';
-import { documentTypeFromCode } from '../billing/arca-codes';
+import { documentTypeFromCode } from '../catalog/arca-codes';
 import type { ArcliEnvironment } from '../config/config.schemas';
 
 import type { ClientData, StoredClient } from './client-store';
@@ -41,8 +41,24 @@ export function serializeSavedClientLink(link: SavedClientLink): {
   };
 }
 
+/** De dónde salió la referencia: `--cliente` (vale para todo el lote) o la clave `cliente` del comprobante. */
+export interface SavedClientRef {
+  readonly from: 'file' | 'flag';
+  readonly ref: string;
+}
+
+/** `--cliente` gana a la clave `cliente` de cada comprobante, como todo flag frente al archivo (decidido el 4/12). */
+export function writtenClientRef(layers: {
+  readonly file: { readonly cliente?: string };
+  readonly flags: { readonly cliente?: string };
+}): SavedClientRef | undefined {
+  const [flag, file] = [layers.flags.cliente?.trim(), layers.file.cliente?.trim()];
+
+  return flag ? { from: 'flag', ref: flag } : file ? { from: 'file', ref: file } : undefined;
+}
+
 /** El documento argentino del cliente como lo escriben los flags (`cuit`, `cuil`, `dni`); sin documento, nada. */
-export function clientDocumentType(client: StoredClient): 'cuil' | 'cuit' | 'dni' | undefined {
+export function clientDocumentType(client: Pick<ClientData, 'tipoDocumento'>): 'cuil' | 'cuit' | 'dni' | undefined {
   const type = client.tipoDocumento === undefined ? undefined : documentTypeFromCode(client.tipoDocumento);
 
   return type === 'cuit' || type === 'cuil' || type === 'dni' ? type : undefined;

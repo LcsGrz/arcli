@@ -3,18 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, vi } from 'vitest';
 
-import { assertConfigIsolated } from './config-isolation';
+import { assertConfigIsolated, assertUsualDirectoryUnused, useTemporaryHome } from './config-isolation';
 import { JOURNAL_ON_DISK_MARK, withoutDiskFlush } from './sqlite-without-disk-flush';
 
 // Ningun test toca la config real ni depende de la terminal de quien corre la suite: con FORCE_COLOR, TERM=dumb o
-// ARCLI_ASCII en el entorno, las salidas esperadas cambian. Tampoco del gestor con que se corre (`yarn test` define
-// npm_config_user_agent y el comando para actualizar saldria con yarn).
+// ARCLI_ASCII en el entorno, las salidas esperadas cambian. Tampoco del gestor con que se corre (`bun run test` define
+// npm_config_user_agent y el comando para actualizar saldria con bun).
 const home = mkdtempSync(join(tmpdir(), 'arcli-test-'));
 
-process.env.HOME = home;
-process.env.USERPROFILE = home;
-process.env.APPDATA = join(home, 'AppData', 'Roaming');
-process.env.XDG_CONFIG_HOME = join(home, '.config');
+useTemporaryHome(home);
 // HOME solo no alcanza: `env-paths` (lo usa Conf) toma la carpeta de `os.homedir()` al cargarse, y en un worker
 // thread `os.homedir()` no ve el `process.env` del worker. ARCLI_CONFIG_DIR la lee `dataDirectory()` en cada
 // llamada, de donde salen la config y los cachés (TEST-14).
@@ -41,7 +38,11 @@ assertConfigIsolated(home, resolveConfigLocation({ cwd: dataDirectory() }));
 vi.resetModules();
 
 afterAll(() => {
-  rmSync(home, { force: true, recursive: true });
+  try {
+    assertUsualDirectoryUnused(home);
+  } finally {
+    rmSync(home, { force: true, recursive: true });
+  }
 });
 
 // Ver sqlite-without-disk-flush.ts. Los de src/services/data prueban bases cortadas, journals y copias: journal en disco.

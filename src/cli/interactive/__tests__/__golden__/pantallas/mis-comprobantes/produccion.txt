@@ -1,6 +1,8 @@
 ? [lista] ¿Qué comprobantes querés consultar?
-  arranca en: (ninguna)
-  · Factura A
+  arranca en: Factura A
+  · + Importar de ARCA… (nuevo) — Sumá lo que emitiste por fuera de ARCLI, desde el CSV de Mis Comprobantes
+    --- ──────────────
+  > Factura A
   · Factura B
   · Factura C
   · Nota de crédito A
@@ -52,6 +54,12 @@
 
                          Guardado en esta computadora el 15/11/2026
 
+? [lista] ¿Generamos el PDF del comprobante?
+  arranca en: ✕ No
+  · ✓ Sí, generar el PDF
+  > ✕ No
+  = ✕ No
+
 ? [lista] ¿Qué factura C querés ver?
   arranca en: 00003-00000014  ·   10/11/2026  ·   Consumidor final  ·   $ 150.000  ·  CAE 86400940834693
     --- ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
@@ -78,6 +86,12 @@
             │  CAE                              86400940834693                 │
             │                                                                  │
             ╘══════════════════════════════════════════════════════════════════╛
+
+? [lista] ¿Generamos el PDF del comprobante?
+  arranca en: ✕ No
+  · ✓ Sí, generar el PDF
+  > ✕ No
+  = ✕ No
 
 ? [lista] ¿Qué factura C querés ver?
   arranca en: 00003-00000015  ·   10/11/2026  ·   Consumidor final  ·     500 USD  ·  CAE 86400940834693

@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BACK } from '../../../modules/interactive/wizard';
-import { PdfPlugin } from '../../../services/pdf/pdf-plugin';
+import { mockPdfRender } from '../../../testing/pdf-renderer';
 import { stripAnsi } from '../../../ui';
 import { CLOCK_ASSISTANT_CONFIG, CLOCK_CONFIG, sdk } from '../../__tests__/clock.fixture';
 import { describeEmittedInThisRun } from '../../emitted-vouchers';
@@ -49,8 +49,8 @@ vi.mock('../../spinner', async (original) => ({
 vi.mock('../prompts', async (original) =>
   (await import('./one-path.prompts')).scriptedPrompts(await original<typeof import('../prompts')>()),
 );
-vi.mock('../../../modules/billing/billing.emit-decision', async (original) => {
-  const actual = await original<typeof import('../../../modules/billing/billing.emit-decision')>();
+vi.mock('../../../modules/emission/emit-decision', async (original) => {
+  const actual = await original<typeof import('../../../modules/emission/emit-decision')>();
 
   return {
     ...actual,
@@ -110,6 +110,18 @@ async function runBoth(family: Family, ending: Steps, onAsk?: (message: string) 
 
 const text = (chunks: readonly string[]) => stripAnsi(chunks.join(''));
 
+/** El error como sale en `--json`. El id del pendiente es al azar en cada corrida: solo se mira que esté y se nombre. */
+function withoutPendingId(error: unknown): unknown {
+  const output = serializeCliError(error);
+  const details = output.detalles as Record<string, unknown>;
+
+  return {
+    ...output,
+    detalles: { ...details, pendiente: typeof details.pendiente },
+    sugerencia: output.sugerencia?.replace(String(details.pendiente).slice(0, 8), '<id>'),
+  };
+}
+
 describe.each(FAMILIES)('$name: la emisión falla', (family) => {
   it.each<[string, () => void, string]>([
     ['se corta la conexión', () => family.emit.mockRejectedValue(new Error('ECONNRESET')), 'ECONNRESET'],
@@ -122,7 +134,7 @@ describe.each(FAMILIES)('$name: la emisión falla', (family) => {
     expect(assistant.requests).toHaveLength(1);
     expect(assistant.requests).toEqual(command.requests);
     expect(serializeCliError(assistant.error)).toMatchObject({ codigo: 'EMISSION_UNCERTAIN' });
-    expect(serializeCliError(assistant.error)).toEqual(serializeCliError(command.error));
+    expect(withoutPendingId(assistant.error)).toEqual(withoutPendingId(command.error));
     expect(JSON.stringify(serializeCliError(assistant.error))).toContain(cause);
     expect([assistant.emitted, command.emitted]).toEqual([[], []]);
     expect([assistant.after, command.after]).toEqual([[], []]);
@@ -301,7 +313,7 @@ describe.each(FAMILIES)('$name: no se confirma', (family) => {
   });
 
   it('Ctrl+C: el comando sale con EmissionCancelledError y al asistente le llega la cancelación', async () => {
-    const { assistant, command } = await runBoth(family, [EMIT], (message) => {
+    const { assistant, command } = await runBoth(family, [], (message) => {
       if (/Emitimos/.test(message)) {
         throw ctrlC();
       }
@@ -361,8 +373,7 @@ describe('"Sí, emitir y generar el PDF"', () => {
   function fakePdf() {
     const render = vi.fn(async (_data: unknown) => new Uint8Array());
 
-    vi.spyOn(PdfPlugin.prototype, 'getStatus').mockReturnValue({ installed: true } as never);
-    vi.spyOn(PdfPlugin.prototype, 'load').mockReturnValue({ render } as never);
+    mockPdfRender(render);
 
     return render;
   }
@@ -401,33 +412,35 @@ describe('"Sí, emitir y generar el PDF"', () => {
     expect(assistant.after).toHaveLength(command.after.length);
   });
 
-  it.each([
-    [FC, /Descripción/],
-    [FE, /domicilio|Domicilio/],
-  ])('$name: Ctrl+C mientras se piden los datos del PDF dice que ya quedó emitido', async (family, question) => {
-    const render = fakePdf();
+  // Solo A, B y C: la E no pregunta nada del PDF después de emitir (los datos del emisor van antes, ver
+  // `issuer-before-emission.test.ts`).
+  it.each([[FC, /Descripción/]])(
+    '$name: Ctrl+C mientras se piden los datos del PDF dice que ya quedó emitido',
+    async (family, question) => {
+      const render = fakePdf();
 
-    withIssuer({ razonSocial: 'Yo' });
+      withIssuer();
 
-    let confirmed = false;
-    const assistant = await runAssistant(invoiceFlow, {
-      onAsk: (message) => {
-        if (confirmed && question.test(message)) {
-          throw ctrlC();
-        }
+      let confirmed = false;
+      const assistant = await runAssistant(invoiceFlow, {
+        onAsk: (message) => {
+          if (confirmed && question.test(message)) {
+            throw ctrlC();
+          }
 
-        confirmed ||= /Emitimos/.test(message);
-      },
-      steps: [...family.steps, EMIT_WITH_PDF],
-    });
+          confirmed ||= /Emitimos/.test(message);
+        },
+        steps: [...family.steps, EMIT_WITH_PDF],
+      });
 
-    expect(assistant.error).toBeUndefined();
-    expect(assistant.requests).toHaveLength(1);
-    expect(assistant.emitted).toHaveLength(1);
-    expect(text(assistant.after)).toContain('El comprobante ya quedó emitido; no se generó el PDF.');
-    expect(text(assistant.after)).not.toContain('No se emitió nada');
-    expect(render).not.toHaveBeenCalled();
-  });
+      expect(assistant.error).toBeUndefined();
+      expect(assistant.requests).toHaveLength(1);
+      expect(assistant.emitted).toHaveLength(1);
+      expect(text(assistant.after)).toContain('El comprobante ya quedó emitido; no se generó el PDF.');
+      expect(text(assistant.after)).not.toContain('No se emitió nada');
+      expect(render).not.toHaveBeenCalled();
+    },
+  );
 
   describe('con "¿Guardamos a … como cliente?" prendida (CLIENTES-1 PR 5)', () => {
     const withOffer = () =>
@@ -543,6 +556,16 @@ describe('el asistente emite por los casos de uso de modules', () => {
     expect(assistant.emitted).toEqual([]);
     expect(assistant.after).toEqual([]);
   };
+
+  /** Con los datos del emisor: "emitir y generar el PDF" no pide nada antes de llegar a la emisión. */
+  beforeEach(() => {
+    profile.writeConfig(
+      profile.configWith(profile.healthy, {
+        ...CLOCK_ASSISTANT_CONFIG,
+        emisor: { domicilio: 'Calle 1', inicioActividades: '20200301', razonSocial: 'Yo' },
+      }),
+    );
+  });
 
   it('Factura E: si la entrada no pide emitir, no llega a ARCA', async () => {
     const assistant = await forcing('neverEmit', () =>

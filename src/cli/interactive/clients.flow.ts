@@ -13,12 +13,12 @@ import { savedClientWithoutInvoice } from '../../modules/interactive/saved-clien
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { attentionPanel, noticePanel, writeTerminalOutput } from '../../ui';
 import { loadLocalRuntime } from '../arca-runtime';
+import { confirmChange } from '../confirm-below';
 import { CANCELLED_NOTICE } from '../emission-texts';
-import { ResentSignalError } from '../interruption';
 import { type LocalClients, openLocalClients } from '../local-clients';
 import type { GlobalCliOptions } from '../types';
 
-import { addClientFlow, type ClientPreset } from './client-add.flow';
+import { addClientFlow } from './client-add.flow';
 import { editClientFlow } from './client-edit.flow';
 import { addClientsFromVouchersFlow } from './client-from-vouchers.flow';
 import { SAVED_CLIENTS_HELP, savedClientRows } from './client-rows';
@@ -35,10 +35,11 @@ import { runExportFlow } from './export.flow';
 import { runInvoiceFlow } from './invoice.flow';
 import { markIfNew } from './new-mark';
 import { createAssistantSalesPoints } from './point-of-sale';
-import { BACK_CHOICE, chooseFromFilterList, chooseOne, chooseStep, confirm, isPromptCancellation } from './prompts';
+import { chooseStep, isPromptCancellation } from './prompts';
 import { isUnreadableClients, writeUnreadableClients } from './saved-clients';
+import { browseSavedList, runOptionMenu } from './saved-list-menu';
 import { createInteractiveSession, type InteractiveSession } from './session';
-import { showAssistantError } from './show-assistant-error';
+import type { ClientPreset } from './steps/client-add';
 
 /*
  * El menú "Clientes" del asistente (CLIENTES-1 PR 4, docs/backlog/diseno-clientes-1-4.md §1): buscar, ver, editar,
@@ -186,15 +187,14 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
       continue;
     }
 
-    writeTerminalOutput(
-      attentionPanel('Eliminar cliente', `Se elimina ${name} de esta computadora. ${CLIENT_REMOVAL_NOTE}`),
-    );
-
     if (
-      await confirm('¿Lo eliminamos?', 'Sí, eliminar', 'No, dejarlo', undefined, {
-        compactTop: true,
-        defaultAnswer: false,
-      })
+      await confirmChange(
+        attentionPanel('Eliminar cliente', `Se elimina ${name} de esta computadora. ${CLIENT_REMOVAL_NOTE}`),
+        '¿Lo eliminamos?',
+        'Sí, eliminar',
+        'No, dejarlo',
+        'No se eliminó nada: el cliente sigue guardado.',
+      )
     ) {
       writeTerminalOutput(formatClientRemovedText(await removeClient(context.clients.store, client)));
       writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.takeBackupWarnings());
@@ -202,6 +202,23 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
       return 'seguir';
     }
   }
+}
+
+/**
+ * "Editar el cliente guardado" de Agregar con un documento que ya está: "Editar" de la ficha y, después, la ficha (con
+ * el pie `GUARDADO` si se guardó) y vuelve al menú Clientes.
+ */
+async function editSavedClient(context: ClientsContext, client: StoredClient): Promise<ClientsOutcome> {
+  const edited = await editClientFlow(context, client);
+
+  await writeSheet(context, client, edited?.saved === true);
+
+  if (edited) {
+    writeClientWarnings(PADRON_WARNINGS, edited.warnings);
+    writeClientWarnings(LOCAL_DATA_WARNINGS, context.clients.takeBackupWarnings());
+  }
+
+  return 'seguir';
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -213,39 +230,20 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
  * de nuevo (con lo que haya cambiado). Sin clientes, lo dice y ofrece agregar uno.
  */
 async function searchClients(context: ClientsContext): Promise<ClientsOutcome> {
-  let marked: string | undefined;
+  const outcome = await browseSavedList<StoredClient, ClientsOutcome>({
+    add: () => addClientFlow(context, (client) => editSavedClient(context, client)),
+    addLabel: 'un cliente',
+    emptyNotice: 'Todavía no guardaste clientes.',
+    help: SAVED_CLIENTS_HELP,
+    keyOf: (client) => client.id,
+    load: () => context.clients.store.list(),
+    // 'menu' corta la lista (se emitió); 'seguir' vuelve a ella.
+    open: async (client) => ((await clientSheet(context, client)) === 'menu' ? 'menu' : undefined),
+    question: '¿Qué cliente?',
+    rows: savedClientRows,
+  });
 
-  for (;;) {
-    const clients = await context.clients.store.list();
-
-    if (clients.length === 0) {
-      if (marked !== undefined) {
-        return 'seguir';
-      }
-
-      writeTerminalOutput(noticePanel('Todavía no guardaste clientes.', 'muted'));
-
-      return (await confirm('¿Agregás uno ahora?', 'Sí, agregar un cliente', 'No, volver'))
-        ? addClientFlow(context, (client) => clientSheet(context, client))
-        : 'seguir';
-    }
-
-    const rows = savedClientRows(clients);
-    const chosen = await chooseFromFilterList('¿Qué cliente?', rows, {
-      defaultValue: clients.find((client) => client.id === marked),
-      help: SAVED_CLIENTS_HELP,
-    });
-
-    if (chosen === BACK) {
-      return 'seguir';
-    }
-
-    marked = chosen.id;
-
-    if ((await clientSheet(context, chosen)) === 'menu') {
-      return 'menu';
-    }
-  }
+  return outcome ?? 'seguir';
 }
 
 /**
@@ -297,7 +295,7 @@ export async function savedClientByCuit(
 
 /** "Guardarlo como cliente" de "Datos de un CUIT": lo que trajo el padrón, sin otra consulta. */
 export function saveQueriedClient(context: ClientsContext, preset: ClientPreset): Promise<ClientsOutcome> {
-  return withReadableBase(() => addClientFlow(context, (client) => clientSheet(context, client), preset));
+  return withReadableBase(() => addClientFlow(context, (client) => editSavedClient(context, client), preset));
 }
 
 type ClientsOption = 'agregar' | 'buscar' | 'desde-comprobantes';
@@ -308,7 +306,7 @@ function runClientsOption(context: ClientsContext, option: ClientsOption): Promi
     case 'buscar':
       return searchClients(context);
     case 'agregar':
-      return addClientFlow(context, (client) => clientSheet(context, client));
+      return addClientFlow(context, (client) => editSavedClient(context, client));
     case 'desde-comprobantes':
       return addClientsFromVouchersFlow(context);
   }
@@ -331,50 +329,24 @@ export async function runClientsMenu(
     runtime,
     session: () => (session ??= createInteractiveSession(options, salesPoints)),
   };
-  let last: ClientsOption | undefined;
-
-  for (;;) {
-    const option = await chooseOne<Back | ClientsOption>(
-      '¿Qué querés hacer con tus clientes?',
-      [
+  await runOptionMenu<ClientsOption>(
+    '¿Qué querés hacer con tus clientes?',
+    [
+      {
+        description: 'Por nombre, alias, documento o email; los más usados arriba',
+        name: 'Buscar un cliente',
+        value: 'buscar',
+      },
+      { description: 'Con su CUIT, DNI o CUIL, o uno del exterior', name: 'Agregar un cliente', value: 'agregar' },
+      markIfNew(
         {
-          description: 'Por nombre, alias, documento o email; los más usados arriba',
-          name: 'Buscar un cliente',
-          value: 'buscar',
+          description: 'A quienes ya les emitiste y todavía no guardaste',
+          name: 'Agregar desde tus comprobantes',
+          value: 'desde-comprobantes',
         },
-        { description: 'Con su CUIT, DNI o CUIL, o uno del exterior', name: 'Agregar un cliente', value: 'agregar' },
-        markIfNew(
-          {
-            description: 'A quienes ya les emitiste y todavía no guardaste',
-            name: 'Agregar desde tus comprobantes',
-            value: 'desde-comprobantes',
-          },
-          'clientes-desde-comprobantes',
-        ),
-      ],
-      last,
-      { back: { label: BACK_CHOICE.name, value: BACK }, escapeValue: BACK },
-    );
-
-    if (option === BACK) {
-      return;
-    }
-
-    last = option;
-
-    try {
-      const outcome = await withReadableBase(() => runClientsOption(context, option));
-
-      if (outcome === 'menu') {
-        return;
-      }
-    } catch (error) {
-      // Con la segunda señal emitiendo, el proceso está por terminar: no se escribe nada más.
-      if (isPromptCancellation(error) || error instanceof ResentSignalError) {
-        throw error;
-      }
-
-      await showAssistantError(error);
-    }
-  }
+        'clientes-desde-comprobantes',
+      ),
+    ],
+    async (option) => (await withReadableBase(() => runClientsOption(context, option))) === 'menu',
+  );
 }

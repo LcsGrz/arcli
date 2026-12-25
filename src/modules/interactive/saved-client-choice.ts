@@ -1,9 +1,11 @@
-import { ivaConditionFromCode, ivaConditionLabel } from '../billing/arca-codes';
+import { lowerFirst } from '../../lib/text/title-case';
 import { isIvaConditionAllowed } from '../billing/billing.iva-receptor';
 import { savedConditionDoesNotFit } from '../billing/billing.saved-client';
-import type { BillingCommandInput, BillingIvaCondition } from '../billing/billing.schemas';
-import type { VoucherKindDefinition, VoucherLetter } from '../billing/billing.types';
-import { formatVoucherSubject } from '../billing/voucher-names';
+import type { BillingCommandInput } from '../billing/billing.schemas';
+import { ivaConditionFromCode, ivaConditionLabel } from '../catalog/arca-codes';
+import type { VoucherKindDefinition, VoucherLetter } from '../catalog/voucher-kind.types';
+import { formatVoucherSubject } from '../catalog/voucher-names';
+import type { BillingIvaCondition } from '../catalog/voucher-values';
 import { type BillingHabitual, billingHabitualOf } from '../clients/client-habitual';
 import { clientCommandRef } from '../clients/client-rules';
 import type { StoredClient } from '../clients/client-store';
@@ -131,7 +133,7 @@ function withoutDocumentProblem(
   const label = ivaConditionLabel(client.condicionIva) ?? '';
 
   return {
-    error: `El cliente "${ref}"${name ? ` (${name})` : ''} no tiene documento y es ${label.charAt(0).toLowerCase()}${label.slice(1)}: sin documento va como consumidor final, y ${subject} usa consumidor final solo con esa condición.`,
+    error: `El cliente "${ref}"${name ? ` (${name})` : ''} no tiene documento y es ${lowerFirst(label)}: sin documento va como consumidor final, y ${subject} usa consumidor final solo con esa condición.`,
     suggestion: `Agregale el documento con \`arcli clientes editar ${clientCommandRef(client)}\` y \`--cuit\`, \`--cuil\` o \`--dni\` o, para facturarle como consumidor final, usá \`--cliente ${clientCommandRef(client)} --ir-cf\`.`,
   };
 }

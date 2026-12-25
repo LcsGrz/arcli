@@ -1,15 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import { exportAnswer } from '../../../testing/arca-answers';
-import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
-import { stripAnsi } from '../../../ui';
-import type { CliArcaRuntime } from '../../arca-runtime';
+import { createExportSession } from '../../../testing/interactive-sessions';
+import { printed } from '../../../testing/printed';
 import { exportNoteSteps, runExportNoteFlow } from '../export-note.flow';
-import type { InteractiveSession } from '../session';
 
 import { createScript, noteExportItem } from './script';
 
@@ -115,30 +112,6 @@ vi.mock('../../commands/export.command.pdf', () => ({
   attachExportPdf: async (result: unknown) => result,
 }));
 
-function createSession(): InteractiveSession {
-  return {
-    arca: {} as never,
-    billingGateway: fakeBillingGateway(),
-    historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
-    runtime: {
-      config: arcliConfigSchema.parse({ cuit: '20111111112', puntoVentaPorDefecto: 4 }),
-      cuit: 20111111112,
-      environment: 'testing',
-      pointOfSale: 4,
-    } as unknown as CliArcaRuntime,
-    salesPoints: NO_SALES_POINTS,
-    service: {} as never,
-  };
-}
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
-}
 describe('notas E: la cotización, el tope y otro asociado', () => {
   beforeEach(() => {
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
@@ -204,7 +177,7 @@ describe('notas E: la cotización, el tope y otro asociado', () => {
       [/Agregamos algún opcional/, []],
     ]);
 
-    await runWizard([...exportNoteSteps('credito', createSession(), notesGateway, 4), stepBackOnce()], {});
+    await runWizard([...exportNoteSteps('credito', createExportSession(4), notesGateway, 4), stepBackOnce()], {});
 
     const rates = script.askTextStep.mock.calls.filter(([message]) => message.startsWith('Cotización de USD'));
 
@@ -225,7 +198,7 @@ describe('notas E: la cotización, el tope y otro asociado', () => {
       [/Agregamos algún opcional/, []],
     ]);
 
-    await runWizard(exportNoteSteps('credito', createSession(), gateway, 4), {});
+    await runWizard(exportNoteSteps('credito', createExportSession(4), gateway, 4), {});
 
     const rate = script.askTextStep.mock.calls.find(([message]) => message.startsWith('Cotización de USD'));
 
@@ -243,12 +216,12 @@ describe('notas E: la cotización, el tope y otro asociado', () => {
       [/Emitimos/, 'No, dejar sin emitir'],
     ]);
 
-    await runExportNoteFlow(createSession(), 'debito');
+    await runExportNoteFlow(createExportSession(4), 'debito');
 
     const [total] = script.chooseStep.mock.calls.filter(([message]) => /^Importe total/.test(message));
 
     expect(total?.[1][0]).toMatchObject({ disabled: false, short: 'Confirmar' });
-    expect(printed()).toContain('arcli nde -m 5000 --ar 1 --apv 4 --testing --emitir');
+    expect(printed()).toContain("arcli nde --ar 1 --apv 4 --item 'Según detalle|1|5000' --testing --emitir");
   });
 
   it('con otra factura del mismo incoterm, la descripción del incoterm también arranca como la primera vez', async () => {
@@ -284,7 +257,7 @@ describe('notas E: la cotización, el tope y otro asociado', () => {
     ]);
 
     const state = await runWizard(
-      [...exportNoteSteps('credito', createSession(), notesGateway, 4), stepBackOnce()],
+      [...exportNoteSteps('credito', createExportSession(4), notesGateway, 4), stepBackOnce()],
       {},
     );
     const lastSelection = script.chooseManyStep.mock.calls.at(-1);

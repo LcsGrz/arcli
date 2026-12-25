@@ -1,19 +1,20 @@
 import { isIvaConditionAllowed } from '../../modules/billing/billing.iva-receptor';
-import type { BillingCommandInput, BillingIvaCondition } from '../../modules/billing/billing.schemas';
-import type { VoucherLetter } from '../../modules/billing/billing.types';
+import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
+import type { VoucherLetter } from '../../modules/catalog/voucher-kind.types';
+import type { BillingIvaCondition } from '../../modules/catalog/voucher-values';
 import { isPadronLookupEnabled } from '../../modules/config/config.schemas';
 import { availableChoice, ivaConditionChoices } from '../../modules/interactive/choices';
 import type { ReceiverFromPadron } from '../../modules/interactive/receiver-document';
 import { validateCuil, validateCuit, validateDni } from '../../modules/interactive/validators';
 import { BACK, type Back } from '../../modules/interactive/wizard';
-import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { isPromptCancellation } from '../prompt-cancellation';
 
-import { waitForArca } from './arca-wait';
+import { waitForPadron } from './padron-wait';
 import { askTextStep, chooseStep } from './prompts';
 import type { InteractiveSession } from './session';
 
-const DOCUMENT_PROMPTS = {
+/** Cómo se pide cada documento: su nombre y su validación. También en Clientes › Agregar. */
+export const DOCUMENT_PROMPTS = {
   cuil: { label: 'CUIL', validate: validateCuil },
   cuit: { label: 'CUIT', validate: validateCuit },
   dni: { label: 'DNI', validate: validateDni },
@@ -75,9 +76,7 @@ async function lookupReceiver(
   }
 
   try {
-    const taxpayer = await waitForArca('Consultando el padrón...', () =>
-      new ArcaPadronGateway(session.arca).getTaxpayer(cuit),
-    );
+    const taxpayer = await waitForPadron(() => session, cuit);
     const found: ReceiverFromPadron = {
       address: taxpayer?.address ?? undefined,
       cuit,

@@ -1,14 +1,15 @@
 import type { Command, Option } from 'commander';
 
 import { InputValidationError } from '../../lib/errors/app-error';
-import type { VoucherLetter } from '../../modules/billing/billing.types';
+import { joinWithAnd } from '../../lib/text/join-with-and';
+import { getExportVoucherKindByFamily } from '../../modules/catalog/export-kinds';
+import type { VoucherLetter } from '../../modules/catalog/voucher-kind.types';
 import {
   getVoucherFamilyLetters,
   getVoucherKindByFamilyAndLetter,
   VOUCHER_FAMILIES,
   VOUCHER_KIND_MAP,
-} from '../../modules/billing/voucher-kind-map';
-import { getExportVoucherKindByFamily } from '../../modules/export/export.kinds';
+} from '../../modules/catalog/voucher-kind-map';
 import { configureSpanishHelp, createFamilyHelp } from '../help';
 import { GLOBAL_OPTION_FLAGS } from '../ignored-global-options';
 import { findPassedOptions, formatSkippedOptionsWarning } from '../skipped-options';
@@ -27,8 +28,12 @@ function skippedWarnings(command: Command, options: readonly Option[], voucherLa
 
 /** `a, b o c`, o solo `c` si la familia tiene una letra. */
 function formatLetters(letters: readonly string[]): string {
-  return letters.length === 1 ? (letters[0] ?? '') : `${letters.slice(0, -1).join(', ')} o ${letters.at(-1)}`;
+  return joinWithAnd(letters, ' o ');
 }
+
+/** Las letras como argumento, entre backticks: se escriben en minúscula (`` `a`, `b` o `c` ``). */
+const formatLetterArguments = (letters: readonly string[]): string =>
+  formatLetters(letters.map((letter) => `\`${letter}\``));
 
 export function registerBillingFamilyCommands(program: Command): void {
   for (const family of VOUCHER_FAMILIES) {
@@ -72,7 +77,7 @@ export function registerBillingFamilyCommands(program: Command): void {
       }
 
       if (!letters.includes(letter)) {
-        throw new InputValidationError(`La letra "${letter}" no es válida. Usá ${formatLetters(letters)}.`);
+        throw new InputValidationError(`La letra "${letter}" no es válida. Usá ${formatLetterArguments(letters)}.`);
       }
 
       const definition = getVoucherKindByFamilyAndLetter(family, letter as VoucherLetter);

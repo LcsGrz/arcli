@@ -8,7 +8,7 @@ import type { InteractiveSession } from '../session';
 
 import { createScreens, recordFlow, withoutTerminal } from './screens';
 import { createBillingSession, createExportGateway, NOW } from './screens.fixtures';
-import { editing, type ScriptedAnswer } from './script';
+import { editing, KEEP, type ScriptedAnswer } from './script';
 
 /**
  * TUI-15: Esc en "¿Emitimos…?" (la confirmacion despues de la vista previa) vuelve a la ultima pregunta del flujo con
@@ -85,7 +85,6 @@ vi.mock('../../../services/arca/arca-client.factory', () => ({
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public setValue() {}
   },
 }));
@@ -255,10 +254,10 @@ describe('TUI-15: Esc en la vista previa vuelve a la última pregunta', () => {
         [/Moneda del comprobante/, 'Dólares'],
         [/Cómo te pagan/, 'En dólares'],
         [/Descripción del ítem 1/, 'Consultoría'],
-        [/Cantidad/, ''],
+        [/Cantidad/, KEEP],
         [/Unidad/, 'unidades'],
         [/^(?:Importe|Precio unitario) en USD/, '1.500'],
-        [/Descripción del ítem 2/, ''],
+        [/Descripción del ítem 2/, KEEP],
         [/Importe total/, 'Confirmar'],
         [/Forma de pago/, ''],
         [/Actividad de WSFEX/, '620100'],
@@ -292,8 +291,8 @@ describe('TUI-15: Esc en la vista previa vuelve a la última pregunta', () => {
         [/^Número:/, '7'],
         [/En qué moneda va la nota/, 'En USD'],
         [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
-        [/Descripción del ítem 1/, ''],
-        [/Cantidad/, ''],
+        [/Descripción del ítem 1/, KEEP],
+        [/Cantidad/, KEEP],
         [/Unidad/, 'unidades'],
         [/^(?:Importe|Precio unitario) en USD/, '500'],
         [/Importe total/, 'Confirmar'],

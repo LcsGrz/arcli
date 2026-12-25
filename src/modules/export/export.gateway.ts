@@ -1,10 +1,10 @@
 import type { LastNumberPurpose } from '../../lib/errors/query-error';
-import type { AuthorizationAnswer } from '../billing/authorization-answer';
+import type { ExportCountry } from '../catalog/export-country';
+import type { AuthorizationAnswer } from '../emission/authorization-answer';
 import type { SalesPoint } from '../parameters/parameters';
 
 import type {
   ExportActivity,
-  ExportCountry,
   ExportCountryCuit,
   ExportCurrency,
   ExportIncoterm,
@@ -16,9 +16,23 @@ import type {
   ExportVoucherQuery,
 } from './export.types';
 
+/**
+ * Lo que contesto ARCA al emitir una E: ademas de lo comun, de que comprobante habla. Con un `Id` de solicitud ya
+ * usado, ARCA contesta con el comprobante que lo uso, sin ningun error. Sin definir, no lo informo.
+ */
+export interface ExportAuthorizationAnswer extends AuthorizationAnswer {
+  readonly answered?: {
+    readonly arcaType?: number;
+    readonly number?: number;
+    readonly pointOfSale?: number;
+    /** `Reproceso`: ya lo habia autorizado antes, con el mismo `Id`. */
+    readonly wasAuthorizedBefore: boolean;
+  };
+}
+
 /** Lo que el modulo necesita de ARCA. `authorize` es la unica llamada que emite. */
 export interface ExportGateway {
-  authorize(payload: ExportVoucherPayload): Promise<AuthorizationAnswer>;
+  authorize(payload: ExportVoucherPayload): Promise<ExportAuthorizationAnswer>;
   /** Tabla de actividades de WSFEX: el `Cmp` solo acepta estos codigos, no los del padron. */
   getActivities(): Promise<readonly ExportActivity[]>;
   /**

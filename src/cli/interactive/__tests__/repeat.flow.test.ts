@@ -12,7 +12,7 @@ import type { ArcaClient } from '../../../services/arca/arca-client.factory';
 import { ArcaVoucherHistoryGateway } from '../../../services/arca/arca-voucher-history.gateway';
 import { systemClock } from '../../../services/time/system-clock';
 import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
-import { stripAnsi } from '../../../ui';
+import { printed } from '../../../testing/printed';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { runExportRepeatFlow } from '../export-repeat.flow';
 import { type RepeatState, repeatSteps, runRepeatFlow } from '../repeat.flow';
@@ -85,15 +85,6 @@ async function repeat(session: InteractiveSession) {
   return state && buildInvoiceInput(state, session.runtime);
 }
 
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
-}
-
 describe('repetir un comprobante', () => {
   beforeEach(() => {
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
@@ -147,10 +138,11 @@ describe('repetir un comprobante', () => {
     expect(printed()).not.toContain('en el punto de venta 3');
   });
 
-  it('con un tipo de documento que el asistente no maneja avisa y vuelve al tipo', async () => {
+  it('con un tipo de documento que el asistente no maneja avisa y sigue en la lista para elegir otro', async () => {
     script = createScript([
       [/comprobante querés repetir/, 'Factura C'],
       [/Cuál repetimos/, '00003-00000014'],
+      [/Cuál repetimos/, BACK],
       [/comprobante querés repetir/, BACK],
     ]);
 
@@ -525,7 +517,7 @@ describe('runRepeatFlow', () => {
 describe('repetir un comprobante con datos que ya no valen', () => {
   const preview = async (input: ReturnType<typeof buildInvoiceInput>) =>
     new BillingService({ clock: systemClock }).preview({
-      input: { ...input, dryRun: true, emit: false },
+      input: { ...input, emit: false },
       runtime: createSession().runtime,
       warnings: [],
     });

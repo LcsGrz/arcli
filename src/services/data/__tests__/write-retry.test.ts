@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { WRITE_RETRY_BUDGET_MS, WRITE_RETRY_PAUSE_MS } from '../../../lib/time/times';
 import { LocalDataError } from '../../../modules/local-data/local-data-error';
-import { MOVED_ATTEMPTS, RETRY_PAUSE_MS, withWriteRetry, WRITE_RETRY_BUDGET_MS } from '../write-retry';
+import { MOVED_ATTEMPTS, withWriteRetry } from '../write-retry';
 
 const locked = () => new LocalDataError('locked', 'tomada por otro proceso');
 
@@ -248,7 +249,7 @@ describe('withWriteRetry: la pausa entre intentos, para que los procesos que esp
       })
       .mockReturnValue('guardado');
 
-    expect(RETRY_PAUSE_MS).toEqual({ max: 300, min: 50 });
+    expect(WRITE_RETRY_PAUSE_MS).toEqual({ max: 300, min: 50 });
     await withWriteRetry(unit, options);
     expect(pause).toHaveBeenCalledWith(ms);
   });
@@ -289,7 +290,7 @@ describe('withWriteRetry: la pausa entre intentos, para que los procesos que esp
       clearInterval(ticking);
     }
 
-    expect(performance.now() - started).toBeGreaterThanOrEqual(RETRY_PAUSE_MS.min - 5);
+    expect(performance.now() - started).toBeGreaterThanOrEqual(WRITE_RETRY_PAUSE_MS.min - 5);
     expect(ticks).toBeGreaterThan(0);
   });
 });
@@ -337,5 +338,41 @@ describe('withWriteRetry (ARQ-37): una base que otro movió después de abrirla 
 
     await expect(withWriteRetry(unit, pauses().options)).rejects.toMatchObject({ reason: 'read-only' });
     expect(unit).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** SQLITE_READONLY (8) como sale de la unidad: la conexión se abrió en solo lectura. */
+const openedReadOnly = () =>
+  new LocalDataError('read-only', 'attempt to write a readonly database', {
+    cause: Object.assign(new Error('attempt to write a readonly database'), { code: 'ERR_SQLITE_ERROR', errcode: 8 }),
+  });
+
+// En Windows, SQLite abre en solo lectura una base que otro proceso tiene agarrada en ese instante (CI del 22/12: 4
+// procesos con la base dañada a la vez, y uno no guardó).
+describe('withWriteRetry: una base que se abrió en solo lectura se vuelve a abrir', () => {
+  it('una vez: espera la pausa, la corre de nuevo y no avisa que está tomada', async () => {
+    const { options, pause } = pauses();
+    const onRetry = vi.fn();
+    const unit = vi
+      .fn<() => string>()
+      .mockImplementationOnce(() => {
+        throw openedReadOnly();
+      })
+      .mockReturnValue('guardado');
+
+    await expect(withWriteRetry(unit, { ...options, budgetMs: 0, onRetry })).resolves.toBe('guardado');
+    expect(unit).toHaveBeenCalledTimes(2);
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+
+  it(`cada vez (es un permiso): a los ${MOVED_ATTEMPTS} intentos sale read-only`, async () => {
+    const { options } = pauses();
+    const unit = vi.fn<() => string>(() => {
+      throw openedReadOnly();
+    });
+
+    await expect(withWriteRetry(unit, options)).rejects.toMatchObject({ reason: 'read-only' });
+    expect(unit).toHaveBeenCalledTimes(MOVED_ATTEMPTS);
   });
 });

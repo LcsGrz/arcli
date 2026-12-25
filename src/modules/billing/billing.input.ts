@@ -1,9 +1,12 @@
 import type { AppError } from '../../lib/errors/app-error';
+import { parseZodInput } from '../../lib/json/zod-issues';
+import type { VoucherShortcut } from '../catalog/voucher-kind.types';
+import { getVoucherKindByShortcut, isFceInvoice } from '../catalog/voucher-kind-map';
 import type { StoredClient } from '../clients/client-store';
 import type { SavedClients } from '../clients/saved-client';
+import { type EmitDecisionSource, resolveEmitDecision } from '../emission/emit-decision';
 
 import type { BillingDefaults } from './billing.defaults';
-import { type EmitDecisionSource, resolveEmitDecision } from './billing.emit-decision';
 import {
   type BillingInputLayers,
   resolveAmounts,
@@ -27,9 +30,6 @@ import {
   savedClientReceiverOrigin,
 } from './billing.saved-client';
 import { type BillingCommandInput, billingCommandSchema } from './billing.schemas';
-import type { VoucherShortcut } from './billing.types';
-import { parseZodInput } from './billing.zod-errors';
-import { getVoucherKindByShortcut, isFceInvoice } from './voucher-kind-map';
 
 /** Los grupos de flags que pueden ser incompatibles entre sí, en el orden en que se informan. */
 export type BillingFlagGroup =
@@ -192,7 +192,6 @@ export function resolveBillingInput({
     associatedVoucher,
     billingDate,
     concept,
-    dryRun: !emit,
     dueDay: written(layers, 'dia'),
     emit,
     fromFile: resolveFileFields(layers),

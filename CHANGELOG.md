@@ -8,6 +8,292 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [2.9.0] - 2026-12-25 · Pendientes y PDF incluido
+
+Si ARCA se corta al emitir, ARCLI averigua si el comprobante salió y te deja reintentarlo sin duplicarlo, y los PDF salen sin instalar nada más. También trae los comprobantes que hiciste en la web de ARCA y los muestra por período, con su total.
+
+#### Si ARCA se corta al emitir
+
+ARCLI consulta si el comprobante salió y, si es el tuyo, te muestra su CAE. Lo que no se llegó a mandar puede quedar pendiente, con sus datos, para emitirlo después.
+
+```sh
+arcli pendientes reintentar
+```
+
+#### El PDF, sin instalar nada más
+
+Ya no hace falta un plugin ni un navegador. También podés volver a hacer el PDF de un comprobante ya emitido.
+
+```sh
+arcli pdf generar fc 125
+```
+
+#### Tus comprobantes de un período
+
+Cuánto facturaste en el mes, en el año o entre dos fechas, con el total por moneda y para abrir en Excel.
+
+```sh
+arcli comprobantes --periodo 2026 --exportar 2026.csv
+```
+
+#### Los que hiciste en la web de ARCA
+
+Bajá el CSV de Mis Comprobantes y guardalos en tu computadora, emitidos o recibidos. Antes de guardar ves qué entra y qué no.
+
+```sh
+arcli comprobantes importar emitidos.csv
+```
+
+> [!WARNING]
+> **Puede afectar scripts**
+>
+> - `clientes editar` con otro `--pais-destino` y sin `--cuit-pais` borra el CUIT del país anterior: en `--json`, `exterior.cuitPais` queda en `null`.
+> - Un cliente del exterior repetido (mismo país y mismo ID impositivo o, si no lo tienen los dos, mismo nombre) da `CLIENT_ALREADY_EXISTS` (`detalles.campo`: `documento`) con `--json` o sin terminal; antes se guardaba duplicado.
+> - `--guardar-cliente` en la E reconoce como ya guardado a uno con el mismo país y nombre sin ID impositivo: `clienteGuardado.nuevo` es `false` y se le suma el ID.
+> - Un alias y su flag largo con valores distintos (`--pv 4 --punto-venta 3`) dan `INPUT_VALIDATION_ERROR`; antes ganaba uno de los dos. Con el mismo valor valen, también `--iva-receptor` y `--ir`.
+> - Con `--json`, la ayuda (`--ayuda` o `ayuda`) sale en JSON con exit 0; antes `arcli fc --json ayuda` era un error. `arcli clientes --json ayuda` muestra la ayuda en vez de buscar "ayuda".
+> - `arcli interactivo --testing --produccion` da `INPUT_VALIDATION_ERROR`; antes abría el asistente con el entorno de la config.
+> - `fe`, `nce` y `nde` con `--monto` (o `montoTotal` en `--cargar`) suman un aviso en `avisos` y una entrada en `deprecado`; el comando sigue andando igual.
+> - `arcli --testing` o `arcli --produccion` sin comando, en una terminal, abre el asistente; antes mostraba la ayuda con exit 1. `arcli completado instalar` con la config rota sale con 0.
+> - Un corte al emitir que ARCLI confirma consultando a ARCA sale con exit 0, el CAE y un aviso en `avisos`; antes era `EMISSION_UNCERTAIN` con exit 1. En un lote, ese comprobante sale en el array y el lote sigue; antes cortaba con `BATCH_EMISSION_ERROR`.
+> - Si ARCA no contesta claro al emitir, el comando puede tardar hasta 30 segundos más: revisá el timeout de tu script.
+> - Repetir una venta que quedó sin confirmar y ya estaba emitida da `EMISSION_UNCERTAIN` con `detalles.cae` (en un lote, `BATCH_EMISSION_ERROR` con `detalles.ventasIguales`) y no emite otra. Repetida de nuevo, sale: mirá `detalles.cae` antes.
+> - En `EMISSION_UNCERTAIN` y en un lote cortado, `sugerencia` y `error` ya no traen el `arcli ultimos` para verificar: usá `detalles.pendiente` con `arcli pendientes reintentar`.
+> - `CANCELLED` puede salir como `codigo` de un comprobante solo, o como `codigoCausa` de un lote, sin que nadie lo corte: pasó más de un minuto antes de enviarlo (por ejemplo, la computadora se suspendió). No se emitió y se puede repetir.
+> - `pdf instalar` ya no descarga nada y sale con 0, y los códigos `PDF_PLUGIN_*` ya no salen. En `pdf estado --json` y `pdf instalar --json`, `instalado` siempre es `true` y `navegador` y `origenNavegador`, `null`.
+> - Un logo que no es PNG ni JPG de verdad se rechaza al configurarlo (`INPUT_VALIDATION_ERROR`) y al generar el PDF (`PDF_GENERATION_ERROR`). `config revisar --json` da `ok: false` si el logo no está o no sirve.
+> - `pdf.error.sugerencia` trae siempre el comando para generar el PDF; antes podía ser `null`.
+> - Con PDF pedido y sin los datos del emisor, `avisos` suma uno que dice cuáles faltan.
+> - `--dni` con más de 8 dígitos por ceros adelante (`030111222`) da `INPUT_VALIDATION_ERROR`; antes valía. `05123456` sigue valiendo.
+> - En la E, `--cargar` con más de 6 decimales en `cantidad`, `precioUnitario` o `cotizacionMoneda`, y la cotización `1` escrita en moneda extranjera, dan `INPUT_VALIDATION_ERROR`.
+> - `fe`, `nce` y `nde` muestran en `solicitud` los signos tipográficos ya cambiados por los simples, y `avisos` puede sumar uno por las letras que ARCA no guarda.
+> - `--fecha ""` y `"fechaComprobante": ""` suman un aviso en `avisos`; siguen usando la fecha de hoy.
+> - Con el último número del punto de venta en 99.999.999, A, B y C dan `INPUT_VALIDATION_ERROR`; antes, `UNEXPECTED_ERROR`.
+> - Cambia el texto de varios errores de entrada (`error` y `mensaje`), con los mismos códigos y claves.
+>
+> Los demás comandos, flags, claves de config y campos de `--json` no cambian.
+
+---
+
+### ✨ Agregado
+
+- **Facturas:** si ARCA no contesta claro al emitir, ARCLI consulta el número y, si es tu comprobante, muestra su CAE (#522).
+- **Facturas:** `arcli pendientes reintentar` emite lo que quedó pendiente: primero lo consulta en ARCA y pregunta una sola vez antes de mandarlo (#532).
+- **Facturas:** si ARCA no contesta antes de mandar un comprobante, lo podés dejar pendiente con sus datos; en scripts, con `--dejar-pendiente` (#531).
+- **Consultas:** `arcli comprobantes importar` guarda en tu computadora los emitidos que bajás de Mis Comprobantes de ARCA, también los hechos en la web (#538).
+- **Consultas:** `arcli comprobantes` muestra los comprobantes de un período con su total por moneda, avisa si falta alguno y los exporta a CSV o JSON (#523).
+- **PDF:** `arcli pdf generar <tipo> <numero>` vuelve a generar el PDF de un comprobante ya emitido, sin emitir nada; también desde Mis comprobantes (#510).
+- **Facturas:** si cargás de nuevo una venta que se cortó y estaba emitida, ARCLI no la manda y muestra su CAE; si es otra, repetila (#534).
+- **Asistente:** con comprobantes pendientes, un botón arriba del menú dice cuántos hay y deja verlos, emitirlos o descartarlos (#536).
+- **Asistente:** Consultas suma Comprobantes de un período: verlos con sus totales, filtrarlos, exportarlos y traer de ARCA los que faltan (#526).
+- **Consultas:** `arcli comprobantes importar` acepta también el CSV de Recibidos de ARCA, y `arcli comprobantes --recibidos` los lista y exporta, aparte de lo facturado (#566).
+- **Asistente:** importar de ARCA desde Consultas › Mis comprobantes, con los pasos para bajar el CSV y vista previa antes de guardar (#543).
+- **Consultas:** `arcli libro-iva` usa los importes de una A o B importada si cierran al centavo, sin pedir su detalle a ARCA (#563).
+- **PDF:** `arcli pdf generar` y Mis comprobantes también vuelven a hacer el PDF de la factura E y sus notas (#518).
+- **Datos locales:** `arcli pendientes` muestra los comprobantes enviados sin respuesta clara y `arcli pendientes descartar` los revisa en ARCA antes de sacarlos (#525).
+- **Datos locales:** `arcli clientes agregar` y el asistente, con un cliente ya guardado, muestran lo guardado y lo nuevo y dejan actualizarlo (#486).
+- **Salida:** con `--json`, la ayuda de un comando sale en JSON: uso, argumentos, opciones, subcomandos y detalle (#490).
+- **Asistente:** con varias alícuotas, modificá o borrá una sin cargarlas todas de nuevo, y usá su suma como monto total (#502).
+- **Datos locales:** cada comprobante emitido guarda los datos del emisor y la condición de venta de su PDF, como estaban al emitir (#500).
+- **PDF:** un aviso dice qué caracteres no se pudieron dibujar (chino, japonés, árabe, emojis) y en qué dato (#524).
+
+<details><summary>Detalle</summary>
+
+**Agregar un cliente que ya está.** Antes, `arcli clientes agregar` con un documento ya guardado cortaba con `CLIENT_ALREADY_EXISTS`, y uno del exterior repetido se guardaba duplicado. Ahora, en una terminal, dice "Ese cliente ya está guardado como …", muestra lo guardado y lo nuevo lado a lado, solo con lo distinto, y pregunta si lo actualizás con todo (lo que no escribiste queda y los emails se suman), con los datos que elijas o lo dejás como está. En Clientes › Agregar del asistente, un CUIT ya guardado se compara apenas lo escribís con lo que trae el padrón de ARCA; sin padrón, lo dice y ofrece editar el guardado. Con `--json` o sin terminal no pregunta: sigue `CLIENT_ALREADY_EXISTS`, y la sugerencia dice cómo editarlo (a uno del exterior sin alias, con su id).
+
+**Ayuda en JSON.** Con `--json`, la ayuda pedida con `--ayuda` o `ayuda` sale en stdout como `{ comando, descripcion, uso, argumentos, opciones, comandos, detalle }`, con exit 0. `detalle` trae los ejemplos y las reglas que la ayuda en texto muestra al final. La clave `json` de la config no la cambia y la ayuda que acompaña un error de uso sigue en texto. El formato está en [docs/input-output.md](docs/input-output.md#ayuda-en-json).
+
+**Varias alícuotas.** En el resumen "Van … ¿Agregamos otra alícuota?" hay dos opciones nuevas. "Modificar o borrar alícuotas" abre la lista de las cargadas: cambiás la tasa o el monto de una, la borrás o sumás otra, y siempre queda al menos una. Si la suma no coincide con el monto total, "Usar $ X como monto total" te lleva, al terminar, al monto con la suma ya escrita (con el exento y el no gravado); Enter la confirma. No se ofrece si la suma pasa el tope de una nota de crédito, y en Repetir con el mismo monto del original no está. Vale para facturas, recibos, FCE, notas y Repetir. Los comandos no cambian.
+
+**El emisor, con cada comprobante.** Con cada comprobante emitido con CAE, con flags, `--cargar` o el asistente, quedan guardados la razón social, el domicilio, los ingresos brutos, el inicio de actividades y la condición de IVA de tu config de ese momento, y la condición de venta que llevó. Si después te mudás o cambiás la config, lo guardado sigue diciendo lo de entonces. En el asistente, lo que contestás en las preguntas del PDF (la condición de venta, la descripción y los datos del emisor que faltaban) es lo que queda guardado. La base no cambia de versión: la 2.8 la sigue abriendo.
+
+**Consultar después de un corte.** Antes, si se cortaba la conexión después de enviar un comprobante, ARCLI daba `EMISSION_UNCERTAIN` y la consulta quedaba para vos. Ahora consulta ese número en ARCA, con flags, `--cargar` o el asistente: si es el tuyo, sale el resultado de siempre con su CAE, exit 0 y un aviso en `avisos`, y un lote sigue con el próximo. Si lo ocupa otro comprobante o hay que revisarlo, el error lo dice. Si no se puede saber, sale el error de siempre. Suma 30 segundos como máximo y nunca lo envía de nuevo. Para eso, cada comprobante se guarda en esta computadora antes de enviarlo (#519), y `EMISSION_UNCERTAIN` y `BATCH_EMISSION_ERROR` suman `detalles.pendiente`, el id con que quedó guardado. Si no se puede guardar, se emite igual, con un aviso. El detalle está en [docs/input-output.md](docs/input-output.md#emisión-sin-confirmar).
+
+**Una venta repetida después de un corte.** Antes, si se cortaba la conexión al emitir y cargabas la venta de nuevo, podían salir dos facturas. Ahora, antes de mandarla, ARCLI busca en esta computadora una igual sin confirmar (mismo tipo, punto de venta, receptor, total y moneda) y la consulta en ARCA. Si está emitida, no manda nada y guarda ese comprobante. En la terminal y en el asistente pregunta "¿Es otra venta?"; con `--emitir` o `--json` sale `EMISSION_UNCERTAIN` con `detalles.cae`, y en un lote, `BATCH_EMISSION_ERROR` con `detalles.ventasIguales` y sin mandar ninguno. Frena una sola vez: si es otra venta, repetí el comando. Si ARCA no contesta esa consulta, no frena.
+
+**Dejar pendiente lo que no se mandó.** Si ARCA o su login no contestan antes de recibir el comprobante, la terminal y el asistente preguntan si dejarlo pendiente, uno solo o los que faltan de un lote. Queda en esta computadora con sus datos y su fecha, y se ve con `arcli pendientes`. En un script hace falta `--dejar-pendiente`, que si ARCA contesta emite como siempre: el código de error y el de salida son los mismos, con el id en `detalles.pendiente` o, con un array, en `detalles.pendientes`, y la `sugerencia` dice cuáles quedaron y cuáles hay que volver a cargar. Si no se pudo guardar, lo dice. No se ofrece con un dato inválido, un problema del certificado, un rechazo o uno sin confirmar.
+
+**Reintentar los pendientes.** Sin ids, `arcli pendientes reintentar` toma todos menos los que hay que revisar. Si ARCA ya no acepta la fecha, pregunta cuál usar (o `--fecha`). Con `--emitir` no pregunta, y sin `--emitir` ni terminal no emite nada. Uno que puede ser la misma venta que otra ya emitida no sale solo: queda para revisar con el CAE de la otra, y se emite con `--es-otra-venta` o se saca con `arcli pendientes descartar`. Si varios pueden ser la que ya salió, quedan todos y decidís por cada uno. `--json` da el resultado, el motivo y el CAE de cada uno, y el código `PENDING_NOT_EMITTED` si queda alguno (exit 1, o 2 si ARCA rechazó alguno).
+
+**Los pendientes en el asistente.** Al abrirlo consulta en ARCA los que quedaron sin confirmar, sin emitir nada: si uno ya estaba emitido, lo guarda y te avisa con su CAE. "Emitir todos" pide una sola confirmación y deja afuera los que hay que revisar, que se resuelven de a uno con "Es otra venta, emitirla" o "Descartarlo".
+
+**Importar los comprobantes de ARCA.** `arcli comprobantes importar <archivo>` lee el CSV de emitidos de Mis Comprobantes, solo en producción. Antes de guardar muestra cuántos son nuevos, cuántos se completan, cuántos ya estaban y cuáles no entran, con su motivo, y pregunta; sin terminal o con `--json` hace falta `--confirmar`. Completa lo que ya tenías sin cambiar ningún dato, se guardan todos o ninguno, e importarlo de nuevo no cambia nada. Un archivo de otro CUIT no se importa. No guarda los de moneda extranjera, porque el archivo trae los importes en pesos (si ya los tenías, cuentan como que ya estaban), ni los que chocan con un CAE guardado. Si ARCA no da el detalle de uno importado, `arcli consultar` y `pdf generar` dicen que está guardado en esta computadora y cómo verlo, con el código `VOUCHER_NOT_FOUND`. El archivo no trae todo: de una E se guarda solo el total, y el Libro IVA usa los importes de una A o B solo si cierran al centavo (detalle abajo). En el asistente, **+ Importar de ARCA…** hace lo mismo, solo en producción: explica cómo bajar el archivo, deja elegirlo y termina con el comando equivalente.
+
+**Comprobantes recibidos.** `arcli comprobantes importar` reconoce por sus columnas si el CSV de Mis Comprobantes es de emitidos o de recibidos, y lo dice primero; en `--json`, en `archivo`. Entran todos los tipos de la tabla de ARCA, también los que ARCLI no emite (un tique factura, la liquidación de un servicio público): van con su código y su nombre, y con `atajo` y `letra` en `null`. Las notas de crédito de cualquier tipo restan. Se guardan en otra base (`recibidos.db`) y nunca suman en `arcli comprobantes`, `arcli ultimos` ni el Libro IVA. Si alguno está hecho a otro CUIT, no se importa nada. `arcli comprobantes --recibidos` acepta los mismos períodos, `--exportar` y `--json`, no va con `--pv` ni `--cliente`, y dice hasta qué fecha importaste: no sabe si falta alguno. Los de moneda extranjera van en pesos, como los trae el archivo. `arcli datos` los muestra si los hay, y `datos copias` y `datos restaurar` suman `--recibidos`. En el asistente todavía no están.
+
+**El Libro IVA con comprobantes importados.** `arcli libro-iva` usa los importes del archivo de ARCA si las alícuotas suman el neto y el IVA, y todo junto suma el total, y un aviso dice cuántos son. Si no cierran, pide el detalle a ARCA, que puede no tenerlo, y al importar te avisa: pasa seguido con las B, que suelen venir sin neto ni IVA. Si todo lo de un tipo y punto de venta es importado y ARCA nunca informó su último número, el libro sale con un aviso para compararlo con Mis Comprobantes. Los que no se importaron, como los que están en moneda extranjera, no están en el libro. Si falta un número en el medio, o el anterior al primero del mes, no se escribe nada.
+
+**Comprobantes de un período.** `arcli comprobantes` lee lo guardado en esta computadora, sin ir a ARCA. El período es `hoy`, `ayer`, `semana`, `mes`, `año`, un día, un mes o un año, o `--desde` y `--hasta`; se combina con el tipo, `--pv` y `--cliente`. Las notas de crédito restan y cada moneda se suma aparte. Si pueden faltar números, dice con qué comando traerlos; en el `--json`, `completo` dice si está todo. `--exportar` escribe un `.csv` para Excel en español o un `.json`, y no pisa uno que ya existe salvo con `--reemplazar`. En el asistente, Consultas › Comprobantes de un período muestra lo mismo, con su comando equivalente, y trae de ARCA los que faltan.
+
+**El PDF de un comprobante ya emitido.** `arcli pdf generar fc 125` busca el comprobante como `consultar` y arma el PDF con lo guardado al emitir: descripción, receptor, condición de venta y datos del emisor (si no quedaron guardados, los de la config de hoy). Lo que ARCA no tiene se pasa con `--descripcion`, `--receptor-nombre`, `--receptor-domicilio` y `--condicion-venta`, y va solo a ese PDF; si falta, sale igual con un aviso. En Mis comprobantes lo pregunta debajo del detalle, con "No" marcado. No hace el de los que otro sistema emitió con otros tributos o con CAEA. Ver [PDF](docs/pdf.md#pdf-de-un-comprobante-ya-emitido).
+
+**El PDF de una E ya emitida.** `arcli pdf generar fe 12` (también `nce` y `nde`) sale con lo guardado al emitir o, si no está, con lo que tiene ARCA. ARCA cambia por `¿` algunas letras: valen los textos guardados y, si no hay, un aviso dice cuál revisar y con qué opción pasarlo. Si ARCA no contesta, una E guardada por una versión anterior sale con los códigos y un aviso. `--condicion-venta` no va en la E.
+
+**Comprobantes pendientes.** `arcli pendientes` lista, sin consultar ARCA, los que se enviaron y no se sabe si se emitieron, con qué pasó con cada uno; con `--json`, en `pendientes`, donde `hallazgo` dice qué mostró ARCA de uno dudoso. `arcli pendientes descartar <id>` consulta antes su número: si está emitido no lo descarta, lo guarda con su CAE; si no está y pasaron 5 minutos desde el envío, pregunta y lo saca de la lista; si ARCA no contesta, no lo descarta. Acepta varios ids o su principio. Sin terminal o con `--json` hace falta `--confirmar`, y si alguno no se descartó sale con código 1 y `PENDING_NOT_DISCARDED`. `arcli datos` muestra `pendientes.db` donde exista; en `--json`, una base más en `bases`. A los 30 días de resuelto, el receptor y los importes de un pendiente se borran al emitir o al mirar los pendientes: quedan el tipo, el número y el CAE.
+
+</details>
+
+### 🔧 Cambiado
+
+- **PDF:** los PDF salen con ARCLI, sin instalar un plugin ni tener un navegador, en todos los comprobantes (#524).
+- **PDF:** si faltan datos del emisor, ARCLI los pide antes de emitir y los guarda; sin nadie que responda, lo dice en `avisos` (#528).
+- **Errores:** un dato mal escrito dice lo mismo en un flag, en el JSON de `--cargar` y en el asistente, y siempre nombra el dato (#513).
+- **Facturas:** un DNI con un cero de más (`030111222`) da error en `--dni`, en `arcli clientes` y en el asistente; `05123456` sigue valiendo (#513).
+- **Factura E:** con `--cargar`, más de 6 decimales en la cantidad, el precio o la cotización da error, como en los flags (#513).
+- **Factura E:** en moneda extranjera, la cotización `1` escrita da error, como en el asistente (#513).
+- **Asistente:** en las notas, la nota E y "Repetir", un comprobante que no sirve se avisa y seguís en la lista para elegir otro (#487).
+- **Datos locales:** un cliente del exterior con el mismo país y nombre, y el ID impositivo en uno solo, es el mismo cliente (#486).
+- **Errores:** un alias y su flag largo con valores distintos, como `--pv` y `--punto-venta`, dan error de entrada en todos los comandos (#490).
+- **Asistente:** Configuración › Cuentas bancarias se ve como Clientes: elegir o agregar, lista con búsqueda y ficha de cada cuenta (#497).
+- **Asistente:** Cargar un archivo pregunta primero la familia del comprobante y después cuál, como las notas (#498).
+- **Asistente:** al elegir el archivo de un lote, las pistas van en colores, con aire, y se eligen con ↑↓ (#499).
+- **Salida:** en la vista del lote, un comprobante más alto que la terminal sale entero y se recorre con el scroll, sin ↑↓ (#511).
+
+<details><summary>Detalle</summary>
+
+**Un comprobante que no sirve, en la lista.** Antes, elegir uno que no servía avisaba y volvía a la pregunta anterior: en las notas A, B y C a "¿A qué la asociamos?", en "Repetir" al tipo de comprobante y en "Repetir" una E al paso anterior; la nota E volvía a la lista pero la cargaba otra vez de ARCA. Ahora el aviso sale y seguís en la misma lista, con lo cargado y el elegido marcado, sin otra consulta a ARCA. Los motivos son los mismos: un tipo de documento que el asistente no maneja, un destino que ya no está en la tabla de países de ARCA o, en la nota E, un comprobante que la nota no puede ajustar. Los comandos no cambian.
+
+**El mismo cliente del exterior.** Antes, uno guardado sin ID impositivo y uno nuevo con él (o al revés) eran dos clientes. Ahora, con el mismo país y nombre, son el mismo, como ya pasaba con el CUIT del país. Con ID impositivo en los dos, sigue mandando el ID; sin ID en ninguno, un domicilio distinto sigue separándolos. Al guardar el receptor de una E (`--guardar-cliente` o el asistente), si es uno guardado sin ID impositivo, se le suma y el aviso lo dice.
+
+**Alias con valores distintos.** Antes ganaba uno sin avisar, y no siempre el mismo: el flag largo en la emisión, `--pv` en `ultimos` y `consultar`. Ahora el error nombra los dos. Se compara el dato como lo usa el comando: `--mda usd --moneda USD` o `--vto hoy` con la fecha de hoy valen. `--iva-receptor` y `--ir` con el mismo valor, que antes eran error, valen.
+
+**Cuentas bancarias como clientes.** Antes, la lista de cuentas y "Agregar una cuenta" iban juntas. Ahora hay un menú con "Elegir una cuenta" y "Agregar una cuenta"; elegir abre la lista, con búsqueda por nombre, CBU o alias, y la ficha de la cuenta, donde le cambiás el alias, la hacés predeterminada o la eliminás. Los comandos `arcli config` no cambian.
+
+**Cargar un archivo en dos pasos.** El tipo de comprobante era una lista de 21 opciones. Ahora primero elegís Facturas, Notas de crédito, Notas de débito o Recibos, y después el comprobante. Esc vuelve con lo elegido marcado, y escribir un atajo como `ncb` encuentra la familia.
+
+**Elegir el archivo de un lote.** Las carpetas llevan la barra al final y color propio, los `.json` otro, y los demás archivos se ven atenuados (antes no se mostraban). Con ↑↓ marcás una pista: Enter entra a la carpeta o elige el archivo. Escribir suelta la marca, y Tab completa como antes, solo con carpetas y `.json`.
+
+**PDF sin plugin.** Antes había que instalar un plugin de unos 160 MB, más un navegador de 200 MB si no tenías Chrome. Ahora ARCLI dibuja los PDF solo, también sin conexión, al emitir, con `arcli pdf generar` y en el asistente. Si te quedó el plugin, no se usa: `arcli pdf` y `arcli config revisar` dicen cuánto ocupa y se borra con `arcli pdf desinstalar`. Las FCE suman el CBU, el alias y la modalidad de transferencia. Si el PDF falla, el comprobante sigue emitido y el error trae el comando para generarlo después.
+
+**Datos del emisor antes de emitir.** Antes el PDF fallaba con el comprobante ya emitido. Ahora, al emitir en una terminal o en el asistente, se piden la razón social, el domicilio y el inicio de actividades que falten y se guardan en la config. Con Esc antes de "¿Emitimos?" se sigue sin PDF; si ya elegiste emitir y generar el PDF, Esc vuelve a esa pregunta sin emitir. Con `--json`, sin terminal, con `--emitir` o con `--previsualizar` no pregunta, y cada comprobante con PDF lo dice en `avisos`. `arcli pdf generar` en una terminal también los pide.
+
+**Un motivo por dato.** Antes cada entrada decía lo suyo: un monto en 0 era "El monto debe ser mayor a 0." en el JSON y otra cosa en `--monto`. Ahora el error es `El monto "0" no es válido: tiene que ser mayor a 0.`, con el mismo motivo por los tres caminos, para montos, cotización, números enteros, CUIT, CUIL, DNI, fechas, moneda y alícuota. No cambian los códigos de error, las claves de `--json` ni los códigos de salida.
+
+**DNI con un cero de más.** El DNI lleva de 6 a 8 dígitos y ahora cuentan los ceros de adelante. `05123456` y `05.123.456` valen y a ARCA llega 5123456, como antes. `030111222`, de 9, da error: antes `--dni` le sacaba el cero y el asistente lo rechazaba. Si tu script rellena el DNI con ceros, que sea hasta 8 dígitos.
+
+**Decimales y cotización de la E.** `cantidad`, `precioUnitario` y `cotizacionMoneda` del JSON aceptan hasta 6 decimales, como `--item` y `--cm`; antes, con más, iban así a ARCA. Con dólares u otra moneda extranjera, `--cm 1` y `"cotizacionMoneda": 1` dan error: sin cotización se usa la de aduana de ARCA, y una nota usa la del comprobante que ajusta. En pesos, `1` sigue valiendo.
+
+**Comprobantes altos en la vista del lote.** Antes, lo que no entraba en la terminal se veía por una ventana que movían ↑↓, PgUp/PgDn, Inicio y Fin. Ahora sale entero, se recorre con el scroll de la terminal y el paginador se repite abajo. Al pasar de comprobante, el anterior queda completo en el historial. El paginador ya no repite cuál estás viendo: lo dice el título de cada uno.
+
+</details>
+
+### ⏳ Deprecado
+
+- **Factura E:** `--monto` en `fe`, `nce` y `nde`, y `montoTotal` en `--cargar`, hasta la 3.0.0: el total sale de `--item` o `items` (#505).
+- **PDF:** `arcli pdf instalar` y la clave `pdfNavegador` ya no hacen falta: se aceptan sin hacer nada hasta la 3.0.0 (#524).
+- **Fechas:** `--fecha` o `fechaComprobante` vacíos avisan que va la fecha de hoy; en la 3.0.0 va a ser un error (#513).
+
+<details><summary>Detalle</summary>
+
+**El total de la `E` sale de los ítems.** Hasta la 3.0.0, `--monto` y `montoTotal` (y la vieja `monto`) siguen andando, con un aviso en la terminal, en `avisos` y en `deprecado` que dice qué escribir: sin ítems, el `--item "<descripción>|1|<monto>"` (o `items`) con lo que escribiste; con ítems, que lo saques. El comando equivalente del asistente, los ejemplos y la ayuda ya van con `--item`. En la 3.0.0, el total es siempre la suma de los ítems.
+
+**Fecha vacía.** `--fecha ""` (por ejemplo, `--fecha "$FECHA"` con la variable vacía) y `"fechaComprobante": ""` usan la fecha de hoy, en A, B, C y E. Ahora lo dicen en un aviso, en texto y en `avisos` con `--json`, con la fecha que va. Sin el flag ni la clave no avisa nada.
+
+</details>
+
+### 🐛 Corregido
+
+- **Errores:** si una emisión queda sin confirmar, el error trae el `arcli pendientes reintentar <id>` que dice si salió, sin cargarla de nuevo (#568).
+- **Factura E:** si dos programas emiten a la vez, el CAE del otro ya no se toma como propio: queda sin confirmar (#529).
+- **Datos locales:** en Windows, guardar ya no falla por "solo lectura" si otro programa tiene la base abierta un instante (#541).
+- **Datos locales:** en Windows, varios ARCLI que actualizan la base a la vez ya no fallan al hacer la copia previa (#539).
+- **Factura E:** los apóstrofos, comillas y rayas tipográficos se mandan como los simples, y se avisa qué otras letras ARCA cambiaría por `¿` (#521).
+- **Consultas:** dos consultas a la vez sin ticket de ARCA (como al abrir el asistente) piden un solo login, y la segunda ya no falla (#474).
+- **PDF:** en moneda extranjera, los importes y las leyendas salen con `US$` o el código ISO, no con el de ARCA (#524).
+- **PDF:** la nota de crédito o débito A, B o C emitida por período dice en el PDF qué período ajusta (#549).
+- **Errores:** en A, B y C, un `Resultado` de ARCA con espacios se lee bien, y llegar al número 99.999.999 dice qué hacer (#547).
+- **Certificados:** volver a importar el certificado activo ya no pisa el respaldo `.anterior` con el actual (#470).
+- **Factura E:** en servicios, si ARCA da una cotización más vieja que la del día anterior, ARCLI consulta otra vez y la usa si aparece (#602).
+- **Certificados:** un certificado que vence mañana dice "vence mañana" en todas las pantallas; antes "Certificados de ARCA" decía "vence hoy" y `config revisar`, "1 días" (#471).
+- **Datos locales:** un `-journal` viejo al lado de `clientes.db` se aparta al crearla, como en `comprobantes.db`, en vez de dejarla rota (#472).
+- **Asistente:** agregar o editar un cliente que no se puede guardar ya no pierde lo cargado: lo dice y deja corregir el dato (#473).
+- **Consultas:** un corte mientras se guarda el ticket de ARCA ya no lo deja roto: se escribe aparte y se reemplaza de una vez (#474).
+- **Certificados:** con la clave del pedido pendiente sin permiso, "Certificados de ARCA" abre y dice qué archivo no puede leer (#475).
+- **Asistente:** ve el mismo pedido pendiente que `arcli certificado generar` y, sin certificado, ya no dice que seguís usando el actual (#475).
+- **Facturas:** un lote en moneda extranjera pide la cotización oficial una vez por moneda, no una por comprobante, y tarda menos (#477).
+- **Monotributo:** después de recategorizarte, `arcli monotributo` marca tu categoría nueva; antes seguía marcando la vieja hasta usar `--actualizar` (#478).
+- **Monotributo:** un carácter raro en la página de categorías de ARCA ya no corta el comando: usa la tabla guardada o la incluida (#478).
+- **Asistente:** al volver a una pregunta, borrar entera la respuesta anterior y dar Enter deja el campo vacío; antes volvía la respuesta borrada (#479).
+- **Asistente:** insistir con una respuesta rechazada, como alícuotas que no suman el monto, muestra solo su aviso, sin el error del CLI (#480).
+- **Config:** en macOS y Linux, un `config.json` que otros usuarios podían leer queda solo para vos al emitir, guardar o correr `config revisar` (#481).
+- **Factura E:** con el CUIT del país, el cliente guardado sin él ya no se duplica: `--guardar-cliente` y el asistente se lo suman (#482).
+- **Datos locales:** cambiar el país de un cliente del exterior sin `--cuit-pais` borra el CUIT del país anterior, con un aviso (#482).
+- **Asistente:** la lista de clientes muestra el país de uno del exterior igual que `arcli clientes`: `Exterior · Estados Unidos (212)` (#482).
+- **Asistente:** un error en Configuración se muestra y seguís ahí, Ctrl+C ya no deja la barra vieja y desinstalar el plugin de PDF pide confirmación (#488).
+- **Asistente:** los opcionales que corrige la validación siguen marcados al volver con Esc, y los avisos de la E salen después del resultado (#488).
+- **Asistente:** `arcli --testing` y `arcli --produccion` sin comando abren el asistente en ese entorno, como `arcli` solo (#490).
+- **Salida:** ya no se ven "Cotización 1" sin cotización, "iVA liberado", fechas de baja sin formato ni USD en una E en euros (#489).
+- **Salida:** el spinner mira stderr, donde escribe: se ve con `| jq` y no deja líneas en un `2> archivo` (#490).
+- **Instalación:** el autocompletado ofrece `fe`, `nde` y `nce`, en `--ac` solo lo que la nota puede asociar, y `completado instalar` anda con la config rota (#490).
+- **Consultas:** en `arcli libro-iva`, el aviso de una factura E desordenada muestra el par correcto cuando el comprobante de afuera tiene fecha del mes siguiente (#507).
+- **Facturas:** en la C, el aviso de la alícuota habitual inválida nombra al cliente sin alias por su documento, no por su id interno (#507).
+- **Factura E:** avisa si no pudo comparar la cotización, muestra eventos de ARCA sin código y una cotización inválida de `--cargar` nombra su clave (#520).
+- **Asistente:** rechaza en la pregunta importes, puntos de venta y números que ARCA no acepta, y toma el DNI con guiones o espacios (#513).
+- **Consultas:** `arcli constatar` acepta el DNI del receptor con guiones o espacios, también en el asistente (#513).
+- **Consultas:** `arcli libro-iva` ya no pide facturas E que están guardadas cuando el último número que dijo ARCA quedó viejo (#523).
+- **Asistente:** Esc al agregar un cliente vuelve a la pregunta anterior, con lo respondido, en vez de salir y perder lo cargado (#552).
+- **Asistente:** Configuración y sus submenús recuerdan la última opción, siguen después de un error y avisan cuando respondés que no (#556).
+
+<details><summary>Detalle</summary>
+
+**La base en Windows.** Un antivirus, OneDrive u otro ARCLI podían tener agarrado el archivo justo al abrirlo, y Windows lo abría en solo lectura: ahora ARCLI espera un momento y vuelve a intentar. Al actualizar la base, si otro ARCLI estaba borrando una copia con el mismo nombre, la nueva usa el nombre siguiente en vez de dar error.
+
+**Respaldo del certificado anterior.** `arcli certificado importar` movía siempre el certificado activo a `.anterior.crt`, aunque se importara el mismo: el respaldo del que de verdad era el anterior se perdía. Ahora, si el certificado importado es el que ya está activo (aunque cambien los saltos de línea o los espacios), el archivo no se mueve ni se reescribe. Importar uno distinto sigue guardando el activo como `.anterior.crt`.
+
+**Agregar o editar un cliente que falla.** Con un alias de otro cliente, un país o un CUIT del país que no valen, o el padrón que no responde, el asistente mostraba el error y volvía al menú Clientes, y había que cargar todo de nuevo. Ahora Editar vuelve a la lista con lo cambiado y el cursor en ese dato, y Agregar abre "¿Qué querés corregir?" con lo cargado. El error nombra el dato como se ve en pantalla ("el CUIT del país"), no el flag. `arcli clientes agregar` y `editar` no cambian.
+
+**Un login por servicio.** ARCA rechaza un segundo login mientras el primero está vigente ("El CEE ya posee un TA valido"). Ahora las consultas que van a la vez al mismo servicio (facturación, padrón, constatación o exportación) esperan el mismo login, como ya pasaba en las tablas de la factura E; si falla, fallan con el mismo error y la siguiente lo vuelve a pedir.
+
+**Tickets que no quedan a medias.** El ticket se escribe en un archivo temporal de la misma carpeta, solo para vos, y después reemplaza al anterior. Los tickets ya guardados siguen sirviendo.
+
+**Pedido pendiente.** Con la clave del pedido pendiente (`<entorno>.nueva.key`) sin permiso de lectura, "Certificados de ARCA" se cerraba con un error de permisos; ahora abre y, debajo del pedido, dice qué clave no se pudo leer y por qué. `arcli certificado importar` y "Cargar el certificado (.crt)" dan `CERTIFICATE_KEY_MISMATCH` con esa clave en vez del error crudo del sistema (`UNEXPECTED_ERROR` en `--json`), y volver a importar el certificado de la clave activa sigue andando. `arcli certificado generar` sin `--reemplazar` da `CERTIFICATE_REQUEST_PENDING` nombrando esa clave, antes `UNEXPECTED_ERROR`, y el asistente muestra el mismo error. El asistente tomaba como pedido pendiente el CSR y `generar`, la clave: ahora los dos miran la clave. Un CSR sin su clave ya no ofrece "Ver el CSR de nuevo" (no sirve para importar) y una clave sin su CSR ofrece solo descartarlo. "Hasta entonces seguís usando el certificado actual", en el asistente y en la caja de `generar`, sale solo si hay un certificado que se pueda usar en ese entorno: configurado, legible, sin vencer y con su clave.
+
+**Cotización en un lote.** Con `--cargar` y `--revisar` (y en "Cargar un archivo" del asistente), cada comprobante en dólares o en otra moneda sin `--cotizacion-moneda` pedía la cotización oficial a ARCA, y uno con `--cotizacion-moneda` la volvía a pedir para compararla: 50 comprobantes eran 50 consultas iguales. Ahora se consulta una vez por moneda en cada vista previa (con `--misma-moneda`, una por moneda y fecha). Si una consulta falla, el comprobante siguiente vuelve a consultar, como antes.
+
+**Tu categoría del monotributo después de recategorizarte.** La categoría que sale del padrón se guardaba una sola vez y no se volvía a consultar salvo con `--actualizar`, así que después de una recategorización (en enero y en julio) la fila marcada seguía siendo la anterior, también en `tuCategoria` del `--json` y en el asistente. Ahora la guardada vence en cada corte de febrero y agosto, igual que el aviso de tabla vieja: la primera vez que se usa el comando después del corte se vuelve a consultar el padrón. Vale también para quien estaba guardado como no monotributista y después se adhirió.
+
+**Borrar una respuesta anterior.** Al volver a una pregunta de texto del asistente, la respuesta anterior arranca escrita para editarla. Si se borraba entera y se daba Enter, volvía la respuesta borrada: no había forma de dejar vacío un dato opcional como la parte exenta, la no gravada o la descripción del PDF. Ahora lo que queda en el campo es la respuesta: vacío en una pregunta opcional saca el dato, y en una obligatoria muestra el error de vacío. Si la pregunta tiene un valor propuesto (el punto de venta de la config, el nombre automático de una cuenta), al borrar la respuesta anterior vuelve a verse como la primera vez, `enter: …`, y Backspace lo descarta.
+
+**Una respuesta rechazada que se repite.** Si el control final del asistente rechazaba una respuesta (por ejemplo, varias alícuotas que suman más o menos que lo gravado del monto total) y respondías lo mismo, como "No, seguir" en "¿Agregamos otra alícuota?", se veían tres avisos: el error del CLI con `--monto`, `--alicuota`, `--exento` y `--nogravado`, "No se emitió nada" y recién después el aviso del asistente. Ahora vuelve a esa pregunta solo con el aviso del asistente, sin el panel de error del CLI ni "No se emitió nada", hasta que la corrijas o vuelvas con Esc. Vale para facturas, recibos, FCE, notas, la `E` y Repetir. Con flags no cambia nada.
+
+**Permisos de la config.** `config.json` guarda tu CUIT y tus cuentas bancarias. ARCLI lo crea solo para vos desde la 2.0.0, pero uno de antes o copiado de otra computadora podía quedar legible por otros usuarios (permisos `644`). Ahora pasa a `600` cada vez que ARCLI lo guarda y también al emitir o correr `arcli config revisar`, sin reescribirlo; la carpeta de datos ya quedaba en `700` en esos mismos momentos. No hay aviso nuevo ni cambia `--json`. En Windows no cambia nada.
+
+**Clientes del exterior con y sin CUIT del país.** Un cliente del exterior guardado sin CUIT del país y el mismo receptor emitido con él se reconocían en un solo sentido, y `--guardar-cliente` creaba otro cliente. Ahora el CUIT del país, como el domicilio, solo distingue si los dos lo tienen: es el mismo cliente y se le suma el CUIT que no tenía, con `--guardar-cliente` o, en el asistente, sin preguntar, porque ya está guardado. El aviso lo dice ("se le sumó el CUIT del país"). Si quedaron dos clientes por el error anterior, gana el del mismo CUIT del país. Si los dos tienen CUIT del país y es distinto, siguen siendo dos clientes.
+
+**Cambiar el país de un cliente.** El CUIT del país es de cada país: `arcli clientes editar --pais-destino` (y Editar en el asistente) dejaba el del país anterior. Ahora, si no se pasa `--cuit-pais` con el país nuevo, se borra y sale en `avisos`; en `--json`, `exterior.cuitPais` queda en `null`. Con el mismo país, por código o por nombre, no se borra nada, y el ID impositivo no cambia.
+
+**Configuración en el asistente.** Antes, un error en una opción (como escribir el autocompletado sin permiso) te sacaba al menú principal; ahora se muestra y seguís en Configuración, como en Clientes y Consultas. Salir con Ctrl+C rearma la barra y los puntos de venta, igual que "← Volver". Borrar el plugin de PDF de una versión anterior muestra qué se borra y pregunta "¿Lo desinstalamos?", que arranca en "No, dejarlo"; `arcli pdf desinstalar` no cambia.
+
+**Opcionales y avisos de la E.** Si la validación final te hacía corregir un opcional que habías desmarcado, al volver con Esc se veía desmarcado y la corrección se perdía; ahora queda marcado con lo corregido. Los avisos del cliente guardado en la factura E (último uso que no se anotó, copias que faltaron) salían debajo del spinner; ahora salen después del resultado, como en A, B y C.
+
+**Datos mal mostrados.** El detalle de una A, B o C en otra moneda sin cotización ya no muestra "Cotización 1": la fila no va. Un cliente guardado IVA liberado o IVA no alcanzado ya no sale como "iVA". En `arcli parametros puntos-venta`, un punto dado de baja muestra la fecha como 01/03/2025; el `--json` no cambia. En una factura E en euros, el error de ítems que no suman el monto dice EUR, no USD. Si la base de comprobantes faltaba y se repuso, el aviso dice que no estaba en vez de "dañada" y no nombra una apartada vieja. `arcli factura x` muestra las letras entre backticks, y el aviso del último uso de un cliente sin alias ya no muestra su id.
+
+**Autocompletado y bordes de la CLI.** `ultimos` y `consultar` completan `fe`, `nde` y `nce` (`constatar` sigue sin la E), y `--ac` ofrece solo los comprobantes que esa nota puede asociar, también con la letra en mayúscula. `arcli completado instalar` ya no lee la config. El spinner se anima solo si stderr es una terminal.
+
+**Factura E desordenada en el Libro IVA.** Si en noviembre estaban la 20 y la 22 de una factura E, y la 21 tenía fecha 1 de diciembre, el aviso de numeración desordenada mostraba la 20 y la 21, que están en orden. Ahora muestra la 21 y la 22.
+
+**Alícuota habitual en la C.** Al facturar C a un cliente guardado sin alias con una alícuota habitual, el aviso decía `del cliente "<id>"`. Ahora usa el documento, como los demás mensajes de clientes.
+
+**Emisión sin confirmar.** En A, B, C, FCE, recibos y sus notas, `EMISSION_UNCERTAIN` mandaba a verificar con `arcli ultimos` y decía que, si el comprobante figuraba, ya estaba emitido. Pero otro programa pudo quedarse con ese número, y la lista puede no mostrarlo si después se emitieron más. Ahora, como el comprobante queda guardado entre los pendientes, la sugerencia trae `arcli pendientes reintentar` con su id y su entorno, también en la E: lo busca en ARCA y, si no está emitido, pregunta antes de emitirlo. Si no se pudo guardar, la sugerencia usa `arcli consultar <tipo> <número> --pv <n>` y dice qué hacer en cada caso: si figura, comparar receptor y total; si no existe en ARCA, reintentar; si la consulta falla, repetir la consulta y no la emisión (#512). El lote cortado (`BATCH_EMISSION_ERROR`) dice lo mismo, y su `error` ya no trae el comando.
+
+**Letras que ARCA no guarda en la factura E.** ARCA cambia por `¿` las letras fuera de Latin-1: un `O’Neill` copiado de una web quedaba como `O¿Neill`. Ahora `fe`, `nce` y `nde` mandan comillas, apóstrofos, rayas, guiones y espacios raros como los simples, y la `solicitud` del `--json` los muestra así. Las demás (`Ł`, `€`, `…`, otros alfabetos) no se cambian: la vista previa, el asistente y `avisos` dicen cuáles son y en qué dato, y se puede emitir igual. Una nota toma primero los textos de la factura guardada en esta computadora; si no está, usa los de ARCA y avisa si traen `¿`. Las tildes, la eñe, `°` y `&` salen igual que antes.
+
+**Avisos de la factura E.** En una `E` de bienes u otros con `--cm` o `cotizacionMoneda`, si ARCA no contesta, la vista previa, el asistente y `avisos` del `--json` dicen que no se pudo comparar, y se puede emitir igual. Una cotización inválida que vino de `--cargar` nombra `cotizacionMoneda` en vez del flag. Un evento de ARCA sin código sale en la terminal y en `eventos` como `{"codigo": null, "mensaje": "…"}`; antes se perdía.
+
+**Topes en el asistente.** Un importe de más de 13 enteros, un punto de venta mayor a 99998 o, en una nota A, B, C o FCE, el número de un comprobante asociado de más de 8 dígitos se rechazan al escribirlos. Antes el error salía al final. El DNI y el CUIT se pueden escribir con guiones, puntos o espacios, como en los flags.
+
+**El período asociado en el PDF.** Una nota emitida con `--periodo-desde` y `--periodo-hasta` salía en el PDF sin decir qué ajustaba. Ahora dice "Período asociado: 01/10/2026 al 31/10/2026" donde va el comprobante asociado, al emitir y con `arcli pdf generar`: sirve para rehacer el de una nota ya emitida. Los demás PDF no cambian.
+
+**Resultado con espacios y número máximo en A, B y C.** Si ARCA contesta `Resultado` con espacios, `resultado` sale sin ellos y un rechazo es un rechazo, como en la E; antes podía salir como observado o `EMISSION_UNCERTAIN`. Si el último número del punto de venta ya es 99.999.999, el error es `INPUT_VALIDATION_ERROR` (antes `UNEXPECTED_ERROR`), con exit 1 como antes, y sugiere usar otro punto de venta. No se manda nada a ARCA.
+
+**Esc al agregar un cliente.** En Clientes › Agregar un cliente, Esc salía al menú sin aviso. Ahora vuelve a la pregunta anterior con lo respondido escrito o marcado, también desde "¿Agregás más datos?" (antes guardaba), "¿Qué datos agregás?" y "¿Qué querés corregir?". En la primera pregunta sale, y Ctrl+C no cambia. Si al volver cambiás el documento, lo respondido después se descarta, incluido lo del padrón.
+
+**Menús de gestión.** Configuración y Certificados de ARCA vuelven con la última opción marcada. Un error dentro de Certificados, Datos locales o Cuentas bancarias se muestra y se sigue en ese menú, en vez de salir a Configuración; Ctrl+C sale como antes. Decir "No" en una pregunta que elimina o reemplaza (cliente, cuenta, certificado, Libro IVA o archivo de un período) avisa que no se hizo nada.
+
+**La cotización del día hábil anterior.** En una factura E de servicios, o con `--misma-moneda`, ARCA exige la cotización del día hábil anterior. A veces, pedida a ese día, contesta una más vieja, aunque la correcta ya esté publicada: ARCLI usaba esa y ARCA rechazaba la factura (error 2053), y `--cotizacion-moneda` con la correcta tampoco pasaba. Ahora, si la que viene es más vieja que la pedida, ARCLI consulta una vez más, a la fecha del comprobante (o a hoy, si es futura), y usa esa si es más nueva y no pasa del día anterior. Si no aparece o la consulta falla, sigue con la primera, como antes. Vale para el comando, `--cargar`, el asistente y el control de `--cotizacion-moneda`. En bienes y otros sin `--misma-moneda`, y en las notas, no cambia nada.
+
+</details>
+
 ## [2.8.1] - 2026-12-17
 
 En PowerShell, un monto con coma sin comillas ya no se lee como otro monto: da error y dice cómo escribirlo.
@@ -2692,7 +2978,8 @@ arcli fc --monto 15000 --cs --ir-cf --cfinal
 
 - **Instalación:** se publica en npm con Trusted Publishers (OIDC).
 
-[Sin publicar]: https://github.com/LcsGrz/arcli/compare/v2.8.1...HEAD
+[Sin publicar]: https://github.com/LcsGrz/arcli/compare/v2.9.0...HEAD
+[2.9.0]: https://github.com/LcsGrz/arcli/compare/v2.8.1...v2.9.0
 [2.8.1]: https://github.com/LcsGrz/arcli/compare/v2.8.0...v2.8.1
 [2.8.0]: https://github.com/LcsGrz/arcli/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/LcsGrz/arcli/compare/v2.6.0...v2.7.0

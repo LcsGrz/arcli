@@ -1,6 +1,6 @@
 import { AppError } from '../../lib/errors/app-error';
-import { documentTypeFromCode, ivaConditionFromCode } from '../billing/arca-codes';
-import type { ExportCountry } from '../export/export.types';
+import { ivaConditionFromCode } from '../catalog/arca-codes';
+import type { ExportCountry } from '../catalog/export-country';
 import type { Taxpayer } from '../padron/padron';
 import { newestVoucherFirst, RECEIVER_DOCUMENT_TYPES } from '../vouchers/voucher-receivers';
 import { isLasting } from '../vouchers/voucher-record-saving';
@@ -13,6 +13,7 @@ import { type ClientInput, parseClientInput } from './client-input';
 import { type ClientPadronOptions, padronCuitOf } from './client-padron';
 import type { ClientData, ClientStore, StoredClient } from './client-store';
 import { localDataReasonOf } from './client-to-save';
+import { clientDocumentType, isForeignClient } from './saved-client';
 
 /**
  * "Agregar desde tus comprobantes" (Clientes en el asistente; diseño de clientes, "Completar desde lo emitido"): los
@@ -108,9 +109,7 @@ function documentFieldOf(tipo: number | undefined): ClientDocumentField | undefi
     return undefined;
   }
 
-  const type = documentTypeFromCode(tipo);
-
-  return type === 'cuit' || type === 'cuil' || type === 'dni' ? type : undefined;
+  return clientDocumentType({ tipoDocumento: tipo });
 }
 
 /**
@@ -167,8 +166,6 @@ interface Receiver {
   readonly ultimo: ReceiverVoucher;
 }
 
-const isForeignData = (data: ClientData) => data.numeroDocumento === undefined && data.pais !== undefined;
-
 /** Si dos del exterior son el mismo cliente: `findSameForeignClient` en cualquiera de los dos sentidos. */
 function sameForeign(a: ClientData, b: ClientData): boolean {
   return findSameForeignClient([a], b) !== undefined || findSameForeignClient([b], a) !== undefined;
@@ -176,7 +173,7 @@ function sameForeign(a: ClientData, b: ClientData): boolean {
 
 /** El cliente del exterior que es este receptor, mirando en los dos sentidos (como al juntar los receptores). */
 function findSameForeign<C extends ClientData>(clients: readonly C[], data: ClientData): C | undefined {
-  return clients.find((client) => isForeignData(client) && sameForeign(client, data));
+  return clients.find((client) => isForeignClient(client) && sameForeign(client, data));
 }
 
 /**
@@ -207,9 +204,9 @@ function mergeSameForeign(receivers: readonly Receiver[]): Receiver[] {
   const groups: Array<{ members: ClientData[]; receiver: Receiver }> = [];
 
   for (const receiver of receivers) {
-    const group = isForeignData(receiver.data)
+    const group = isForeignClient(receiver.data)
       ? groups.find(({ members }) =>
-          members.every((member) => isForeignData(member) && sameForeign(member, receiver.data)),
+          members.every((member) => isForeignClient(member) && sameForeign(member, receiver.data)),
         )
       : undefined;
 
@@ -273,7 +270,7 @@ export function withCountryNames(
 ): ClientCandidate[] {
   return candidates.map((candidate) => {
     const { pais } = candidate.data;
-    const name = isForeignData(candidate.data)
+    const name = isForeignClient(candidate.data)
       ? countries.find((country) => country.code === pais)?.name.trim()
       : undefined;
 
@@ -404,7 +401,7 @@ export async function addClientsFromVouchers(
 
     try {
       const { data } = candidate;
-      const same = isForeignData(data)
+      const same = isForeignClient(data)
         ? (findSameForeign(created, data) ?? findSameForeign(await store.list(), data))
         : undefined;
 

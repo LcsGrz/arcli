@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { CONSUMER_IDENTIFICATION_THRESHOLD } from '../../../billing/billing.iva-receptor';
-import { VOUCHER_KIND_MAP } from '../../../billing/voucher-kind-map';
+import { VOUCHER_KIND_MAP } from '../../../catalog/voucher-kind-map';
 import type { ExportIssuedVoucher } from '../../../export/export.types';
 import { noteReceiverKey } from '../../note-input';
 import { AMOUNT_CURRENCY_FIELD, amountCurrencyCode, amountCurrencyFinalize, amountQuestion } from '../amount';

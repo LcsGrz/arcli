@@ -24,4 +24,9 @@ function filePermissions(path: string): number | undefined {
 }
 
 /** Los archivos del disco, para el núcleo. */
-export const nodeLocalFiles: LocalFiles = { exists: existsSync, permissions: filePermissions, readText: readTextFile };
+export const nodeLocalFiles: LocalFiles = {
+  exists: existsSync,
+  permissions: filePermissions,
+  readBytes: (path) => withFilePath(path, () => readFileSync(path)),
+  readText: readTextFile,
+};

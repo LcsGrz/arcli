@@ -1,5 +1,5 @@
 import { Separator } from '@inquirer/core';
-import { vi } from 'vitest';
+import { afterEach, vi } from 'vitest';
 
 import type { RowEdits } from '../../../modules/interactive/row-marks';
 import { BACK, type Back } from '../../../modules/interactive/wizard';
@@ -35,6 +35,12 @@ export interface TypedAfterRejections {
 export function rejecting(answer: string, ...rejected: ReadonlyArray<readonly [string, RegExp]>): TypedAfterRejections {
   return { answer, rejected };
 }
+
+/**
+ * Enter sin tocar una pregunta de texto: la respuesta es lo que arranco escrito (`previousAnswer`) o, si no hay, el
+ * valor por defecto, como el prompt real. `''` es el campo vacio: lo escrito antes borrado.
+ */
+export const KEEP = '\u0000enter sin tocar';
 
 /**
  * Lo que se marca en la lista con acciones por fila (el editor de items de la E), por el comienzo o una parte del
@@ -143,6 +149,38 @@ export function enterOnChooseOrType<T>(
   return valid === true ? { value: options.parse(term.trim()) } : { error: valid };
 }
 
+/** La última respuesta del guion no pasó el validador de su pregunta: `reason` es el texto que ve quien usa el asistente. */
+export class RejectedAnswerError extends Error {
+  public constructor(
+    message: string,
+    public readonly reason: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Lo que dice cada guion del test que corre que le quedó sin usar. */
+let unusedAnswers: Array<() => readonly string[]> = [];
+
+/**
+ * Al terminar cada test, falla si a este guion le quedaron respuestas: el flujo dejó de hacer una pregunta. `unused` las
+ * describe. Lo llaman `createScript` y los guiones que responden por lo que se pregunta y no por el orden.
+ */
+export function failOnUnusedAnswers(unused: () => readonly string[]): void {
+  unusedAnswers.push(unused);
+}
+
+afterEach(({ task }) => {
+  const unused = unusedAnswers.flatMap((read) => read());
+
+  unusedAnswers = [];
+
+  // Si el test ya falló, el guion quedó a medias por eso: ese es el error que sirve.
+  if (unused.length > 0 && task?.result?.state !== 'fail') {
+    throw new Error(`Quedaron respuestas del guion sin preguntar: ${unused.join(', ')}`);
+  }
+});
+
 interface ScriptStep {
   readonly answer: ScriptedAnswer;
   readonly question: RegExp;
@@ -150,11 +188,16 @@ interface ScriptStep {
 
 /**
  * Guion de un flujo interactivo. Cada pregunta tiene que coincidir con la siguiente del guion,
- * asi el test falla si el flujo pregunta otra cosa o en otro orden.
+ * asi el test falla si el flujo pregunta otra cosa o en otro orden. Tambien falla, al terminar, si quedan respuestas sin
+ * usar.
  */
 export function createScript(steps: ReadonlyArray<readonly [RegExp, ScriptedAnswer]>) {
   const queue: ScriptStep[] = steps.map(([question, answer]) => ({ answer, question }));
   const asked: string[] = [];
+  /** Las que tocaban y se pregunto otra cosa: el flujo puede atajar ese error y seguir (el menu lo muestra). */
+  const skipped: ScriptStep[] = [];
+
+  failOnUnusedAnswers(() => [...skipped, ...queue].map(({ question }) => String(question)));
 
   /** Para preguntas de una sola respuesta: una lista de opciones solo vale en la seleccion multiple. */
   function nextSingle(message: string): string | TypedAfterRejections | typeof BACK {
@@ -176,6 +219,7 @@ export function createScript(steps: ReadonlyArray<readonly [RegExp, ScriptedAnsw
     }
 
     if (!step.question.test(message)) {
+      skipped.push(step);
       throw new Error(`Se esperaba ${step.question} y se pregunto "${message}"`);
     }
 
@@ -262,7 +306,8 @@ export function createScript(steps: ReadonlyArray<readonly [RegExp, ScriptedAnsw
         return BACK;
       }
 
-      const answer = typeof scripted === 'string' ? scripted : scripted.answer;
+      const typed = typeof scripted === 'string' ? scripted : scripted.answer;
+      const answer = typed === KEEP ? options.previousAnswer?.trim() || options.defaultValue || '' : typed;
 
       for (const [value, error] of typeof scripted === 'string' ? [] : scripted.rejected) {
         const result = options.validate?.(value) ?? true;
@@ -277,7 +322,7 @@ export function createScript(steps: ReadonlyArray<readonly [RegExp, ScriptedAnsw
       const valid = options.validate?.(answer) ?? true;
 
       if (valid !== true) {
-        throw new Error(`"${answer}" no pasa la validacion de "${message}": ${valid}`);
+        throw new RejectedAnswerError(`"${answer}" no pasa la validacion de "${message}": ${valid}`, valid);
       }
 
       return answer;
@@ -345,7 +390,7 @@ export function createScript(steps: ReadonlyArray<readonly [RegExp, ScriptedAnsw
       const result = enterOnChooseOrType(rows, options, term, answer === '' && term !== '');
 
       if ('error' in result) {
-        throw new Error(`"${term}" no cierra "${message}": ${result.error}`);
+        throw new RejectedAnswerError(`"${term}" no cierra "${message}": ${result.error}`, result.error);
       }
 
       return result.value;
@@ -414,7 +459,7 @@ export function createScript(steps: ReadonlyArray<readonly [RegExp, ScriptedAnsw
 export function singleExportItem(price: string, description = ''): ReadonlyArray<readonly [RegExp, ScriptedAnswer]> {
   return [
     [/^Descripción del ítem 1:/, description],
-    [/^Cantidad:/, ''],
+    [/^Cantidad:/, KEEP],
     [/^Unidad:/, 'unidades'],
     [/^(?:Importe|Precio unitario)/, price],
     [/^Descripción del ítem 2 \(Enter para terminar\):/, ''],
@@ -432,11 +477,11 @@ export const KEEP_EXPORT_ITEMS: ReadonlyArray<readonly [RegExp, ScriptedAnswer]>
  * La nota E arranca en el editor con los ítems del asociado (NAV-10): modifica el primero con otro precio (y, si se da,
  * otra descripción), con la cantidad y la unidad que tenía, y confirma el total. Es lo que antes era el monto y el detalle.
  */
-export function noteExportItem(price: string, description = ''): ReadonlyArray<readonly [RegExp, ScriptedAnswer]> {
+export function noteExportItem(price: string, description = KEEP): ReadonlyArray<readonly [RegExp, ScriptedAnswer]> {
   return [
     [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: [''] })],
     [/^Descripción del ítem 1:/, description],
-    [/^Cantidad:/, ''],
+    [/^Cantidad:/, KEEP],
     [/^Unidad:/, ''],
     [/^(?:Importe|Precio unitario)/, price],
     [/^Importe total/, 'Confirmar'],

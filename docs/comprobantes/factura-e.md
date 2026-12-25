@@ -1,4 +1,4 @@
-<!-- Generado por `yarn docs:comprobantes` desde scripts/docs/comprobantes.ts: se edita allá, no acá. -->
+<!-- Generado por `bun run docs:comprobantes` desde scripts/docs/comprobantes.ts: se edita allá, no acá. -->
 
 [← Comprobantes](README.md)
 
@@ -13,7 +13,7 @@ Bienes o servicios a un cliente del exterior. Usa el servicio wsfex, con su prop
 ## Ejemplo
 
 ```bash
-arcli fe -m 1500 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212
+arcli fe --item "Servicios de consultoría|1|1500" --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212
 ```
 
 Sin `--emitir` muestra la vista previa y pregunta antes de emitir. También se emite desde el [asistente](../modo-interactivo.md), sin recordar flags.
@@ -24,15 +24,17 @@ Sin esto no se puede emitir. Lo que guardaste en la config no hace falta repetir
 
 <!-- arcli: opciones=req -->
 
-### Importe
+### Ítems
 
-El total del comprobante, en formato argentino: punto para miles y coma para decimales. Con `--item` es opcional: el total es la suma de los ítems.
+Repetible. El total es la suma de los ítems, en formato argentino: punto para miles y coma para decimales. `--monto` sigue andando hasta la 3.0.0 con un aviso que dice qué `--item` usar; con ítems, si va, tiene que coincidir con la suma.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
-| `--monto <número>` | `-m` | 15000, 15.000 o "1.500,50" |
+| `--item <partes>` |  | "código\|descripción\|cantidad\|precio\|unidad"; el código y la unidad son opcionales |
+| `--monto <número>` | `-m` | Deprecado: se saca en la 3.0.0 |
+| `--descripcion <texto>` |  | Detalle del renglón de `--monto` |
 
-Ej.: `-m 15000`
+Ej.: `--item "Servicios de consultoría|1|1500"`
 
 ### Cliente del exterior
 
@@ -53,9 +55,9 @@ El CUIT del país sale solo de la tabla de ARCA.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
-| `--pais-destino <código\|nombre>` |  | Por código (203) o nombre (Brasil) |
+| `--pais-destino <código\|nombre>` |  | Por código (212) o nombre ("Estados Unidos") |
 
-Ej.: `--pais-destino Brasil`
+Ej.: `--pais-destino "Estados Unidos"`
 
 ## Opcional
 
@@ -82,17 +84,6 @@ Sin actividad, la E va sin ella. Si la usás, mejor guardarla en la config (`exp
 | `--actividad <código>` |  | Código de la tabla de actividades de WSFEX |
 
 Ej.: `--actividad 620100`
-
-### Ítems
-
-Repetible. El total es la suma de los ítems y, si pasás `-m`, tienen que coincidir. Sin ítems, va un renglón con `-m` y `--descripcion`.
-
-| Largo | Corto | Qué es |
-| --- | --- | --- |
-| `--item <partes>` |  | "código\|descripción\|cantidad\|precio\|unidad" |
-| `--descripcion <texto>` |  | Detalle cuando no hay ítems |
-
-Ej.: `--item "001|Servicio|1|1500|7"`
 
 ### Más datos del cliente
 
@@ -186,6 +177,7 @@ Sin ninguno, muestra la vista previa y pregunta antes de emitir.
 | `--previsualizar` |  | Solo la vista previa: no emite |
 | `--emitir` |  | Emite sin preguntar |
 | `--revisar` |  | Revisa el comprobante, sin emitir ni preguntar |
+| `--dejar-pendiente` |  | Al emitir, si ARCA no contesta antes de mandarlo, lo deja pendiente sin preguntar; si contesta, se emite |
 
 Ej.: `--emitir`
 
@@ -202,7 +194,7 @@ Ej.: `--produccion`
 
 ### PDF
 
-Aunque la config diga otra cosa.
+Aunque la config diga otra cosa. El de uno ya emitido sale con `arcli pdf generar`.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
@@ -232,6 +224,7 @@ Ej.: `--cargar facturas.json`
 
 - El CUIT del país de destino sale solo de la tabla de ARCA.
 - Sin `--numero`, ARCLI toma el que sigue en ARCA para ese punto de venta.
+- Si se corta al emitir, no lo cargues de nuevo sin mirar: [qué hacer](../consultas.md#si-se-cortó-al-emitir).
 
 ## No aplica
 

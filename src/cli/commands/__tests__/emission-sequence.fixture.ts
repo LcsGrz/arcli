@@ -5,15 +5,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, vi } from 'vitest';
 
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
+import type { VoucherRequest } from '../../../modules/billing/voucher-request';
+import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/catalog/export-kinds';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
-import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/export/export.kinds';
-import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
+import type { ExportIssuedVoucher, ExportVoucherPayload } from '../../../modules/export/export.types';
+import {
+  exportLookup,
+  isTaken,
+  type LookOptions,
+  wsfeLookup,
+} from '../../../modules/pending/__tests__/number-lookup.fixture';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
-import { PdfPlugin } from '../../../services/pdf/pdf-plugin';
 import { billingAnswer, exportAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, fakeExportGateway } from '../../../testing/arca-gateways';
+import { mockPdfRender } from '../../../testing/pdf-renderer';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { describeEmittedInThisRun, resetEmittedInThisRun } from '../../emitted-vouchers';
@@ -46,10 +53,11 @@ export const FC = ['-m', '1000', '--cs', '--cfinal'];
 export const FE = [
   // Con los flags nuevos: `--cliente` con un nombre está deprecado y avisa (CLIENTES-1 PR 3).
   ...['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212'],
-  ...['-m', '1500', '--moneda', 'PES'],
+  // Sin `-m`, deprecado en la E: el renglón que armaba `-m 1500`.
+  ...['--item', 'Según detalle|1|1500', '--moneda', 'PES'],
 ];
 /** Una nota E sobre la factura E 1. */
-export const E_NOTE = ['-m', '500', '--ar', '1'];
+export const E_NOTE = ['--item', 'Según detalle|1|500', '--ar', '1'];
 
 /** Lo que consulta la factura E antes de la vista previa. No emite: el número y el ID son lecturas. */
 export const FE_READS = [
@@ -61,10 +69,7 @@ export const EMIT = 'Sí, emitir ahora';
 export const EMIT_WITH_PDF = 'Sí, emitir y generar el PDF';
 export const DO_NOT_EMIT = 'No, dejar sin emitir';
 export const MAKE_PDF = 'Sí, generar el PDF';
-export const INSTALL = 'Sí, instalar';
 export const PDF_QUESTION = 'pregunta: ¿Generamos el PDF del comprobante?';
-export const INSTALL_QUESTION =
-  'pregunta: Para generar PDFs hay que descargar un componente (~160 MB, o ~360 MB si no tenés Chrome). ¿Instalarlo ahora?';
 
 /** Cómo responde ARCA a cada emisión. `sin numero` falla antes de emitir; `incierta`, después de mandarla. */
 type ArcaStep = 'A' | 'ilegible' | 'incierta' | 'R' | 'sin numero';
@@ -76,9 +81,9 @@ type ArcaStep = 'A' | 'ilegible' | 'incierta' | 'R' | 'sin numero';
 type Answer = Error | string;
 
 /** El paso del PDF que falla; `generar 42`, solo el de ese comprobante. */
-type PdfFailure = 'cargar' | 'generar' | `generar ${number}` | 'instalar';
+type PdfFailure = 'generar' | `generar ${number}`;
 
-export interface RunOptions {
+export interface RunOptions extends LookOptions {
   readonly answers?: readonly Answer[];
   readonly arca?: readonly ArcaStep[];
   /** Los avisos del certificado por vencer del perfil (`certificateNotices`). */
@@ -93,14 +98,15 @@ export interface RunOptions {
   /** Si el receptor está obligado a recibir FCE (con `verificarFce`). Por defecto, no. */
   readonly fceObligated?: boolean;
   readonly json?: boolean;
+  /** Lo que contesta la consulta del número después de una `incierta` o `ilegible`. Por defecto, tampoco responde. */
+  readonly looks?: LookOptions['looks'];
   /** Corre (y se espera) cuando ARCA ya recibió la llamada y todavía no contestó: para interrumpir en ese momento. */
   readonly onArcaCall?: (method: string, args: readonly unknown[]) => Promise<void> | void;
   /** En cada evento, apenas pasa: para mirar el estado del proceso en ese momento. */
   readonly onEvent?: (text: string) => void;
-  /** Corre (y se espera) en cada paso del PDF, `instalar` o `generar 42`: para interrumpir en ese momento. */
+  /** Corre (y se espera) al dibujar cada PDF, con `generar 42`: para interrumpir en ese momento. */
   readonly onPdfStep?: (step: string) => Promise<void> | void;
   readonly pdfFailure?: PdfFailure;
-  readonly pluginInstalled?: boolean;
   /** `bruto` en la config. */
   readonly raw?: boolean;
   /** Si stdin y stdout son una terminal; con un par, cada una por separado. */
@@ -301,20 +307,33 @@ function billingGateways(
   issued: Partial<IssuedVoucher> = {},
   distinctCaes = false,
   fceObligated = false,
+  looks: LookOptions = {},
 ): BillingCommandGateways {
   let position = 0;
   let next = 42;
+  /** La que se mandó y ARCA no contestó claro: se puede consultar su número. */
+  let unconfirmed: VoucherRequest | undefined;
+  const lookUp = wsfeLookup(
+    looks,
+    () => unconfirmed!,
+    (number) => ({ CodAutorizacion: caeFor(number, distinctCaes), FchVto: '20261130' }),
+  );
 
   return {
     billing: watched(
       fakeBillingGateway({
-        createVoucher: async () => {
+        createVoucher: async (request) => {
           const step = steps[position] ?? 'A';
+          const number = next;
 
           position += 1;
 
+          if (step === 'incierta' || step === 'ilegible') {
+            unconfirmed = request;
+            next += isTaken(looks.looks) ? 1 : 0;
+          }
+
           const result = answerStep(step, 'FeDetResp');
-          const number = next;
 
           next += result === 'A' ? 1 : 0;
 
@@ -337,19 +356,31 @@ function billingGateways(
     ),
     fce: watched({ getObligation: async () => ({ minimumAmount: 1, obligated: fceObligated }) }) as never,
     fceRegistry: watched({ getVoucherState: async () => 'Rechazado' as const }),
-    history: watched({ getLastNumber: async () => 12, getVoucher: async () => ({ ...ISSUED, ...issued }) }),
+    history: watched({
+      getLastNumber: async () => 12,
+      getVoucher: async (...query) =>
+        unconfirmed?.CbteDesde === query[0] ? lookUp(...query) : { ...ISSUED, ...issued },
+    }),
     padron: watched({
       getTaxpayer: async () => ({ address: null, ivaCondition: 'responsable-inscripto', name: null }) as never,
     }),
   };
 }
 
-export function exportGateway(steps: readonly ArcaStep[] = []): ExportGateway {
+export function exportGateway(steps: readonly ArcaStep[] = [], looks: LookOptions = {}): ExportGateway {
   const step = steps[0] ?? 'A';
+  let sentPayload: ExportVoucherPayload | undefined;
+  const lookUp = exportLookup(
+    looks,
+    () => sentPayload!,
+    (number) => ({ Cae: caeFor(number), Fch_venc_Cae: '20261130' }),
+  );
 
   return watched(
     fakeExportGateway({
       authorize: async (payload) => {
+        sentPayload = payload;
+
         const result = answerStep(step, 'FEXResultAuth');
 
         return exportAnswer({
@@ -379,7 +410,7 @@ export function exportGateway(steps: readonly ArcaStep[] = []): ExportGateway {
 
         return 41;
       },
-      getVoucher: async () => ISSUED_EXPORT,
+      getVoucher: async (query) => (sentPayload?.Cbte_nro === query.number ? lookUp(query) : ISSUED_EXPORT),
     }),
   );
 }
@@ -451,35 +482,17 @@ function prepareAnswers(answers: readonly Answer[]): void {
 }
 
 function preparePdf(options: RunOptions): void {
-  let installed = options.pluginInstalled ?? true;
-  const failIf = (step: string) => {
-    if (options.pdfFailure === step || options.pdfFailure === step.split(' ')[0]) {
+  mockPdfRender(async ({ cbteDesde }) => {
+    const step = `generar ${cbteDesde}`;
+
+    event(`PDF ${step}`);
+    await options.onPdfStep?.(step);
+
+    if (options.pdfFailure === 'generar' || options.pdfFailure === step) {
       throw new Error(`falló ${step}`);
     }
-  };
 
-  vi.spyOn(PdfPlugin.prototype, 'getStatus').mockImplementation(() => ({ installed }) as never);
-  vi.spyOn(PdfPlugin.prototype, 'install').mockImplementation(async () => {
-    event('PDF instalar');
-    await options.onPdfStep?.('instalar');
-    failIf('instalar');
-    installed = true;
-
-    return { installed } as never;
-  });
-  vi.spyOn(PdfPlugin.prototype, 'load').mockImplementation(() => {
-    event('PDF cargar');
-    failIf('cargar');
-
-    return {
-      render: async ({ cbteDesde }) => {
-        event(`PDF generar ${cbteDesde}`);
-        await options.onPdfStep?.(`generar ${cbteDesde}`);
-        failIf(`generar ${cbteDesde}`);
-
-        return new Uint8Array([1]);
-      },
-    };
+    return new Uint8Array([1]);
   });
 }
 
@@ -496,7 +509,7 @@ export async function runSequence(execute: () => Promise<unknown>, options: RunO
   onEvent = options.onEvent;
   pending = undefined;
   recorded = '';
-  process.exitCode = undefined;
+  process.exitCode = 0;
   process.stdin.isTTY = stdinTty;
   process.stdout.isTTY = stdoutTty;
   resetEmittedInThisRun();
@@ -543,7 +556,7 @@ export async function runBilling(
         {},
         {
           createGateways: () =>
-            billingGateways(options.arca ?? [], options.issued, options.distinctCaes, options.fceObligated),
+            billingGateways(options.arca ?? [], options.issued, options.distinctCaes, options.fceObligated, options),
           resolveRuntime: () => emissionRuntime(options),
         },
       ),
@@ -573,7 +586,10 @@ export async function runExport(
         { voucherKind },
         options.defaultDependencies
           ? undefined
-          : { createGateway: () => exportGateway(options.arca), resolveRuntime: () => emissionRuntime(options) },
+          : {
+              createGateway: () => exportGateway(options.arca, options),
+              resolveRuntime: () => emissionRuntime(options),
+            },
       ),
     options,
   );
@@ -636,7 +652,7 @@ export function useEmissionSequence(): void {
     vi.mocked(listSelect).mockReset();
     onBatchResult(undefined);
     resetEmittedInThisRun();
-    process.exitCode = undefined;
+    process.exitCode = 0;
     [process.stdin.isTTY, process.stdout.isTTY] = originalTty;
     rmSync(directory, { force: true, recursive: true });
   });

@@ -711,6 +711,40 @@ describe.each(LOGINS)('no cancelable, $service: $operation', ({ run }) => {
   });
 });
 
+describe('con `login`, para verificar una emisión', () => {
+  const withLogin = async (signal: AbortSignal, run: () => Promise<unknown>) =>
+    withCancellableQueries(signal, run, { login: true });
+
+  it.each(LOGINS)('$service: cortada la señal, el login corta enseguida y cierra la conexión', async ({ run }) => {
+    const controller = new AbortController();
+    const reason = new Error('Lo cortó quien llama.');
+
+    arca.server.respond((name) => (name === 'loginCms' ? 'cuelga' : undefined));
+    arca.holdDeadlines();
+
+    const settled = arca.settle(withLogin(controller.signal, run));
+
+    await vi.waitFor(() => expect(arca.server.count('loginCms')).toBe(1), WAIT);
+    controller.abort(reason);
+    expect(await settled).toMatchObject({ end: 'se cortó' });
+    await vi.waitFor(() => expect(requestsOf('loginCms')[0]?.dropped).toBe(true), WAIT);
+    expect(arca.server.requests.filter(({ operation }) => operation !== 'loginCms')).toEqual([]);
+  });
+
+  it.each(EMISSIONS)('$service: $operation no se corta tampoco así', async ({ operation, run }) => {
+    const controller = new AbortController();
+
+    arca.server.respond((name) => (name === operation ? SLOW_MS : undefined));
+
+    const settled = arca.settle(withLogin(controller.signal, run));
+
+    await vi.waitFor(() => expect(arca.server.count(operation)).toBe(1), WAIT);
+    controller.abort();
+    expect(await settled).toMatchObject({ end: 'contestó' });
+    expect(await finishedRequests(operation)).toEqual([expect.objectContaining({ dropped: false })]);
+  });
+});
+
 /** Los WSDL del SDK en testing: un pedido directo, sin los servicios del SDK, para pasarle `options.signal`. */
 const WSDLS = { FECAESolicitar: 'wsfe.wsdl', FEXAuthorize: 'wsfex.wsdl', loginCms: 'wsaa.wsdl' } as const;
 

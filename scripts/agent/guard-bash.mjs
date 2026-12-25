@@ -24,7 +24,7 @@ export function decide(command, branch = '') {
 
 function stryker(words) {
   const [first = '', second = ''] = words;
-  const runner = ['npx', 'bunx', 'yarn', 'pnpm'].includes(first) ? second : first;
+  const runner = packageScript(words) ?? (['npx', 'bunx'].includes(first) ? second : first);
   const isStryker = /(?:^|\/)stryker(?:\.js)?$/.test(runner) || runner.startsWith('@stryker-mutator/core');
   if (!isStryker || !words.includes('run')) return undefined;
   return {
@@ -42,33 +42,54 @@ function prCreate(words, branch) {
   const base = flag(words, '--base', '-B');
   const head = flag(words, '--head', '-H') ?? branch;
   if (base === 'dev') return undefined;
+  // La versión que sigue, mientras `dev` espera que se publique la actual.
+  if (/^\d+\.\d+$/.test(base ?? '')) return undefined;
   if (base === 'main' && /^(?:release|hotfix)\//.test(head)) return undefined;
   const why =
     base === undefined
       ? 'Sin `--base`, el PR va a `main` (la rama default).'
       : base === 'main'
         ? `A \`main\` solo van releases (\`release/vX.Y.Z\`) y hotfixes (\`hotfix/…\`); la rama es \`${head || 'desconocida'}\`.`
-        : `La base es siempre \`dev\`, nunca la rama de otro PR (\`${base}\`).`;
+        : `La base es \`dev\` o la rama de una versión (\`2.10\`), nunca la rama de otro PR (\`${base}\`).`;
   return { decision: 'deny', reason: `${why} Usá \`gh pr create --base dev\`.` };
 }
 
-/** `yarn dev:prod` corre con la config real de quien mantiene el proyecto (ARQ-20, ARQ-40): solo a propósito. */
+/**
+ * El script o binario que corre un gestor de paquetes (`bun run --silent dev`, `bun dev`, `bun x stryker`, `yarn -s dev`,
+ * `npm run dev`), o `undefined` si el comando no es de un gestor.
+ */
+function packageScript(words) {
+  const [first = '', ...rest] = words;
+  if (!['bun', 'yarn', 'pnpm', 'npm'].includes(first)) return undefined;
+  let index = 0;
+  const skipFlags = () => {
+    while (rest[index]?.startsWith('-')) index += 1;
+  };
+  skipFlags();
+  if (rest[index] === 'run' || (first === 'bun' && rest[index] === 'x')) {
+    index += 1;
+    skipFlags();
+  } else if (first === 'npm') {
+    return undefined;
+  }
+  return rest[index];
+}
+
+/** `bun run dev:prod` corre con la config real de quien mantiene el proyecto (ARQ-20, ARQ-40): solo a propósito. */
 function realConfig(words) {
-  const [first = '', second = '', third = ''] = words;
-  const script = second.startsWith('-') ? third : second;
-  if (first !== 'yarn' || script !== 'dev:prod') return undefined;
+  if (packageScript(words) !== 'dev:prod') return undefined;
   return {
     decision: 'ask',
-    reason: '`yarn dev:prod` usa la config real. Para probar, `yarn dev` con `ARCLI_CONFIG_DIR=$(mktemp -d)`.',
+    reason: '`bun run dev:prod` usa la config real. Para probar, `bun run dev` con `ARCLI_CONFIG_DIR=$(mktemp -d)`.',
   };
 }
 
 function production(words) {
-  const [first = '', second = '', third = ''] = words;
+  const [first = '', second = ''] = words;
   const runsCli =
     /(?:^|\/)arcli$/.test(first) ||
     (['npx', 'bunx'].includes(first) && second === 'arcli') ||
-    (first === 'yarn' && (second === 'dev' || (second.startsWith('-') && third === 'dev'))) ||
+    packageScript(words) === 'dev' ||
     (first === 'node' && words.some((word) => /(?:^|\/)dist\/cli\/index\.js$/.test(word))) ||
     (first === 'tsx' && words.some((word) => /(?:^|\/)src\/cli\/index\.ts$/.test(word)));
   if (!runsCli || !words.some((word) => /^(?:--entorno=|--)?producci[oó]n$/.test(word))) return undefined;

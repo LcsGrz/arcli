@@ -1,29 +1,30 @@
 #!/usr/bin/env node
 // Falla si una dependencia de producción (lo que se instala con `arcli`) tiene una licencia que no está en la lista
 // permitida: GPL, AGPL, LGPL, SSPL, sin licencia declarada, UNLICENSED o cualquier otra que no esté abajo. Cuenta
-// también las dependencias de las dependencias. Corre en `yarn lint` (guardarraíles): en el CI, en el release y antes
-// de cada push. Con `--sbom <archivo>` guarda además el SBOM CycloneDX de ese mismo árbol (el que se adjunta a cada
-// release).
+// también las dependencias de las dependencias. Corre en `bun run lint` (guardarraíles): en el CI, en el release y antes
+// de cada push. Controla también las de producción de cada workspace (`packages/*`), que se publican aparte: ARCLI puede
+// no depender de ese paquete, o tenerlo en desarrollo. Con `--sbom <archivo>` guarda además el SBOM CycloneDX del árbol
+// de ARCLI, sin lo que solo usan los workspaces (es el que se adjunta a cada release).
 //
 // El árbol de producción lo arma este script desde node_modules, resolviendo como Node cada `dependencies`,
 // `optionalDependencies` y peer obligatorio desde `dependencies` y `optionalDependencies` de package.json (un peer
 // opcional no cuenta: @inquirer/* declaran así @types/node, que solo instala desarrollo). La licencia que se
 // controla es la del package.json instalado (npm sbom la lee distinto según la versión: npm 10 deja el viejo
 // `licenses` sin declarar). El SBOM sale de `npm sbom` completo, recortado a ese árbol. No se usa `npm sbom --omit dev` ni el grafo de npm: sobre el
-// árbol que instala yarn, `--omit dev` deja afuera dependencias de producción que también usa una de desarrollo
+// árbol hoisted que instalaba yarn (y ahora bun), `--omit dev` deja afuera dependencias de producción que también usa una de desarrollo
 // (commander, zod, semver y otras 8 el 30/11/2026), el grafo cuenta los peer opcionales instalados y una copia
 // repetida del mismo nombre@versión aparece una sola vez, con las dependencias de una de las copias. Se le pasa
-// `--include` para que `NODE_ENV=production` o `npm_config_omit=dev` (yarn los pasa) no recorten nada.
+// `--include` para que `NODE_ENV=production` o `npm_config_omit=dev` (los gestores los pasan) no recorten nada.
 //
 // Si el árbol no se puede armar, falla en vez de dar todo por permitido: `npm sbom` con error, un SBOM sin componentes
 // o sin alguno del árbol, o una dependencia que no está instalada. Una `optionalDependencies` directa que no se instala
 // en una plataforma también hace fallar el control (falla cerrado): si se agrega una, revisá este caso. Con "npm error code ESBOMPROBLEMS", npm encontró el árbol
 // instalado incompleto o inconsistente (una dependencia o un peer faltante o con versión inválida, que lista abajo):
-// corré `yarn install --frozen-lockfile` y, si sigue, revisá esa dependencia en yarn.lock; no lo saltees.
+// corré `bun install --frozen-lockfile` y, si sigue, revisá esa dependencia en bun.lock; no lo saltees.
 //
 // Uso: node scripts/licenses/check-licenses.mjs [--sbom archivo.cdx.json] [carpeta del proyecto]
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, globSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -54,7 +55,19 @@ export const LICENCIAS_PERMITIDAS = new Set([
  *
  * node-forge ("(BSD-3-Clause OR GPL-2.0)") no necesita excepción: se usa bajo BSD-3-Clause y el OR ya lo acepta.
  */
-export const EXCEPCIONES = new Map();
+export const EXCEPCIONES = new Map([
+  [
+    '@expo-google-fonts/arimo',
+    {
+      // El código del paquete es MIT; los TTF de Arimo, OFL-1.1. Trae la fuente completa (latin-ext incluido) en un
+      // archivo por estilo, que es lo que necesita PDFKit para incrustarla.
+      licencia: 'MIT AND OFL-1.1',
+      fecha: '2026-12-20',
+      motivo:
+        'La fuente Arimo, que @arcli/pdf incrusta en los PDF. La OFL permite redistribuirla y embeberla en documentos; solo prohíbe venderla sola y usar su nombre en una versión modificada.',
+    },
+  ],
+]);
 
 /** Separa una expresión SPDX en identificadores, operadores y paréntesis. */
 function tokens(expresion) {
@@ -176,9 +189,9 @@ function dependenciasDe(manifiesto) {
  * Arma el árbol de producción instalado en `carpeta`: `{ directas, nodos }`, con `nodos` de `nombre@versión` a
  * `{ requerido, dependsOn }`. `requerido` es falso si solo se llega por `optionalDependencies`. Las copias repetidas
  * de un mismo `nombre@versión` suman sus dependencias. Falla si falta una dependencia que no es opcional, o una
- * opcional directa.
+ * opcional directa. Con `workspace` (la carpeta de uno), el árbol sale de su package.json y no del de la raíz.
  */
-export function arbolDeProduccion(carpeta) {
+export function arbolDeProduccion(carpeta, workspace = carpeta) {
   const raiz = realpathSync(carpeta);
   const nodos = new Map();
   const visitadas = new Set();
@@ -206,8 +219,10 @@ export function arbolDeProduccion(carpeta) {
     return lista;
   }
 
-  const paquete = leerJson(join(raiz, 'package.json'));
-  const pendientes = hijos(raiz, paquete, 'package.json', true).map((hijo) => ({ ...hijo, requerido: !hijo.opcional }));
+  const origen = realpathSync(workspace);
+  const paquete = leerJson(join(origen, 'package.json'));
+  const deQuien = join(relative(raiz, origen), 'package.json');
+  const pendientes = hijos(origen, paquete, deQuien, true).map((hijo) => ({ ...hijo, requerido: !hijo.opcional }));
   const directas = [];
   for (const { dir } of pendientes) directas.push(claveDe(leerJson(join(dir, 'package.json'))));
 
@@ -236,12 +251,33 @@ export function arbolDeProduccion(carpeta) {
   return { directas: [...new Set(directas)], nodos };
 }
 
+/** Las carpetas de los workspaces de `carpeta`. Falla si un patrón de `workspaces` no encuentra ninguno. */
+export function carpetasDeWorkspaces(carpeta) {
+  const { workspaces = [] } = leerJson(join(carpeta, 'package.json'));
+  const patrones = Array.isArray(workspaces) ? workspaces : (workspaces.packages ?? []);
+
+  return patrones.flatMap((patron) => {
+    const encontrados = globSync(`${patron}/package.json`, { cwd: carpeta });
+    if (encontrados.length === 0) throw new Error(`no hay ningún workspace en ${patron}.`);
+    return encontrados.map((archivo) => join(carpeta, dirname(archivo)));
+  });
+}
+
+/**
+ * El nombre del paquete de un componente. npm 10 y 11 le ponen a un workspace el de su carpeta (`pdf` por
+ * `@arcli/pdf`); el del `purl` (`pkg:npm/%40arcli/pdf@0.1.0`) es siempre el del paquete.
+ */
+function nombreDeComponente({ name, purl }) {
+  const [, nombre] = /^pkg:npm\/(.+)@/.exec(purl ?? '') ?? [];
+  return nombre === undefined ? name : decodeURIComponent(nombre);
+}
+
 const ETIQUETAS_DE_NPM = new Set(['cdx:npm:package:development', 'cdx:npm:package:extraneous']);
 
 /**
  * Recorta el SBOM CycloneDX completo de `npm sbom` al árbol de producción: cada componente una vez, con el scope del
  * árbol (`required`, u `optional` si solo se llega por `optionalDependencies`), sin las etiquetas de desarrollo que
- * npm pone mal sobre el árbol de yarn, y con el grafo del árbol. Falla si no tiene la forma esperada, si no trae
+ * npm pone mal sobre un árbol hoisted, y con el grafo del árbol. Falla si no tiene la forma esperada, si no trae
  * componentes o si le falta alguno del árbol.
  */
 export function sbomDeProduccion(sbom, arbol) {
@@ -253,8 +289,9 @@ export function sbomDeProduccion(sbom, arbol) {
   if (arbol.nodos.size === 0) throw new Error('el SBOM vino sin componentes de producción.');
   const porClave = new Map();
   for (const componente of sbom.components) {
-    const clave = `${componente.name}@${componente.version}`;
-    if (!porClave.has(clave)) porClave.set(clave, componente);
+    const name = nombreDeComponente(componente);
+    const clave = `${name}@${componente.version}`;
+    if (!porClave.has(clave)) porClave.set(clave, { ...componente, name });
   }
   const faltantes = [...arbol.nodos.keys()].filter((clave) => !porClave.has(clave));
   if (faltantes.length > 0) throw new Error(`el SBOM no trae: ${faltantes.join(', ')}.`);
@@ -292,7 +329,7 @@ export function sbomDeProduccion(sbom, arbol) {
 
 /** Corre `npm sbom` sobre todo lo instalado en `carpeta` y devuelve el SBOM CycloneDX. */
 function sbomCompleto(carpeta) {
-  // --include: que NODE_ENV=production o npm_config_omit (yarn los pasa) no recorten el SBOM sin avisar.
+  // --include: que NODE_ENV=production o npm_config_omit (los gestores los pasan) no recorten el SBOM sin avisar.
   const [comando, args] = npm([
     'sbom',
     '--sbom-format',
@@ -327,18 +364,22 @@ function main() {
   const { values, positionals } = parseArgs({ options: { sbom: { type: 'string' } }, allowPositionals: true });
   const carpeta = positionals[0] ?? process.cwd();
   let sbom;
-  let arbol;
+  let nodos;
   try {
     const completo = sbomCompleto(carpeta);
-    arbol = arbolDeProduccion(carpeta);
+    const arbol = arbolDeProduccion(carpeta);
     sbom = sbomDeProduccion(completo, arbol);
+    nodos = new Map(arbol.nodos);
+    for (const workspace of carpetasDeWorkspaces(carpeta)) {
+      for (const [clave, nodo] of arbolDeProduccion(carpeta, workspace).nodos) nodos.set(clave, nodo);
+    }
   } catch (error) {
     console.error(`No se pudo armar el árbol de dependencias de producción: ${error.message}`);
     console.error('Qué hacer, en el comentario de scripts/licenses/check-licenses.mjs.');
     process.exit(1);
   }
   // La licencia del control es la del package.json instalado, no la del SBOM: así da lo mismo con npm 10, 11 o 12.
-  const componentes = [...arbol.nodos.values()].map(({ nombre, version, licencia }) => ({
+  const componentes = [...nodos.values()].map(({ nombre, version, licencia }) => ({
     name: nombre,
     version,
     licenses: licencia === undefined ? [] : [{ expression: licencia }],

@@ -1,4 +1,4 @@
-import { formatIvaConditionName } from '../billing/arca-codes';
+import { formatIvaConditionName } from '../catalog/arca-codes';
 import type { ArcliConfig } from '../config/config.schemas';
 
 import { PdfError } from './pdf.errors';

@@ -11,7 +11,7 @@ import { runRepeatFlow } from '../repeat.flow';
 import { approvingSession, EMIT, emitted, WHAT_TO_EDIT } from './emission-edit.harness';
 import { withoutTerminal } from './screens';
 import { NOW } from './screens.fixtures';
-import { createScript, type ScriptedAnswer } from './script';
+import { createScript, failOnUnusedAnswers, type ScriptedAnswer } from './script';
 
 /*
  * TUI-50, tests primero: con la config en pesos y la moneda extranjera elegida en los opcionales, el monto se pregunta
@@ -50,6 +50,12 @@ function createAnswerer(rules: readonly Rule[]) {
   const asked: string[] = [];
   const typed: Array<readonly [string, string | undefined]> = [];
   const used = new Map<number, number>();
+
+  failOnUnusedAnswers(() =>
+    rules.flatMap(([question, answer], index) =>
+      (used.get(index) ?? 0) < (isTurns(answer) ? answer.turns.length : 1) ? [String(question)] : [],
+    ),
+  );
 
   function scriptFor(message: string) {
     asked.push(message);
@@ -152,7 +158,6 @@ vi.mock('../prompts', () => ({
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public changeValues() {}
     public setValue() {}
   },
@@ -236,9 +241,11 @@ describe('el monto en la moneda de los opcionales, avanzando (TUI-50, criterio 1
     [/^Monto total:/, amount],
     [/^Monto total en USD:/, usdAmount],
     ...usdInPesos('1.420'),
+    EMIT,
+  ];
+  const withDocument: Rule[] = [
     [/^Documento del consumidor final/, 'DNI'],
     [/^DNI del consumidor final/, '30.123.456'],
-    EMIT,
     // Con documento, se ofrece guardarlo como cliente (CLIENTES-1 PR 5).
     [/como cliente para la próxima\?/, 'No'],
   ];
@@ -246,7 +253,7 @@ describe('el monto en la moneda de los opcionales, avanzando (TUI-50, criterio 1
   it('B a consumidor final, 10.000 USD a 1.420: el monto una vez en pesos y una en USD, los opcionales y el documento una vez', async () => {
     const session = approvingSession();
 
-    await walk(facturaB('10.000', '10.000'), () => runInvoiceFlow(session));
+    await walk([...facturaB('10.000', '10.000'), ...withDocument], () => runInvoiceFlow(session));
 
     expect(count(/^Monto total:/)).toBe(1);
     expect(count(/^Monto total en USD:/)).toBe(1);
@@ -260,7 +267,7 @@ describe('el monto en la moneda de los opcionales, avanzando (TUI-50, criterio 1
   });
 
   it('la pregunta en USD va después de elegir la moneda y arranca con lo escrito', async () => {
-    await walk(facturaB('10.000', '10.000'), () => runInvoiceFlow(approvingSession()));
+    await walk([...facturaB('10.000', '10.000'), ...withDocument], () => runInvoiceFlow(approvingSession()));
 
     expect(firstAt(/^Monto total en USD:/)).toBeGreaterThan(firstAt(/^Cotización de USD/));
     expect(firstAt(EMITIMOS)).toBeGreaterThan(firstAt(/^Monto total en USD:/));
@@ -270,7 +277,7 @@ describe('el monto en la moneda de los opcionales, avanzando (TUI-50, criterio 1
   it('criterio 5: ARCA recibe el monto en USD con la cotización elegida, y el comando lo dice', async () => {
     const session = approvingSession();
 
-    await walk(facturaB('10.000', '10.000'), () => runInvoiceFlow(session));
+    await walk([...facturaB('10.000', '10.000'), ...withDocument], () => runInvoiceFlow(session));
 
     expect(emitted(session)).toHaveLength(1);
     expect(emitted(session)[0]).toMatchObject({
@@ -288,7 +295,7 @@ describe('el monto en la moneda de los opcionales, avanzando (TUI-50, criterio 1
     const session = approvingSession();
 
     // 5.000 × 1.420 no llega a $ 10.000.000; 8.000 × 1.420, sí.
-    await walk(facturaB('5.000', '8.000'), () => runInvoiceFlow(session));
+    await walk([...facturaB('5.000', '8.000'), ...withDocument], () => runInvoiceFlow(session));
 
     expect(count(/^Monto total en USD:/)).toBe(1);
     expect(count(OPTIONALS)).toBe(1);
@@ -361,18 +368,18 @@ describe('editar "Monto total" con la moneda de los opcionales (TUI-50, criterio
 });
 
 describe('con `monedaPorDefecto: USD` en la config, como hoy (TUI-50, criterio 3)', () => {
-  const facturaC: Rule[] = [
+  const facturaC = (...usdAmounts: string[]): Rule[] => [
     [/^¿Qué comprobante querés emitir/, 'Factura C'],
     [/A quién/, 'Consumidor final'],
     [/Qué estás facturando/, 'Servicios'],
-    [/^Monto total en USD:/, turns('1.000', '2.000')],
+    [/^Monto total en USD:/, turns(...usdAmounts)],
     ...usdInPesos('1.420'),
   ];
 
   it('avanzando: el monto una vez, en USD, y los opcionales una vez', async () => {
     const session = approvingSession({ monedaPorDefecto: 'USD' });
 
-    await walk([...facturaC, EMIT], () => runInvoiceFlow(session));
+    await walk([...facturaC('1.000'), EMIT], () => runInvoiceFlow(session));
 
     expect(count(/^Monto total:/)).toBe(0);
     expect(count(/^Monto total en USD:/)).toBe(1);
@@ -384,7 +391,11 @@ describe('con `monedaPorDefecto: USD` en la config, como hoy (TUI-50, criterio 3
     const session = approvingSession({ monedaPorDefecto: 'USD' });
 
     await walk(
-      [...facturaC, [EMITIMOS, turns('No, editar datos', 'Sí, emitir ahora')], [WHAT_TO_EDIT, ['Monto total']]],
+      [
+        ...facturaC('1.000', '2.000'),
+        [EMITIMOS, turns('No, editar datos', 'Sí, emitir ahora')],
+        [WHAT_TO_EDIT, ['Monto total']],
+      ],
       () => runInvoiceFlow(session),
     );
 
@@ -398,19 +409,19 @@ describe('con `monedaPorDefecto: USD` en la config, como hoy (TUI-50, criterio 3
 });
 
 describe('lo mismo en recibos, notas por período y Repetir (TUI-50, criterio 4)', () => {
-  const reciboC: Rule[] = [
+  const reciboC = (...usdAmounts: string[]): Rule[] => [
     [/Qué recibo/, 'Recibo C'],
     [/A quién le hacés el recibo/, 'Consumidor final'],
     [/Qué estás cobrando/, 'Servicios'],
     [/^Monto total:/, '1.000'],
-    [/^Monto total en USD:/, turns('1.000', '2.000')],
+    [/^Monto total en USD:/, turns(...usdAmounts)],
     ...usdInPesos('1.420'),
   ];
 
   it('recibo C, avanzando: el monto en USD una vez y los opcionales una vez; ARCA recibe USD a 1.420', async () => {
     const session = approvingSession();
 
-    await walk([...reciboC, EMIT], () => runInvoiceFlow(session, true));
+    await walk([...reciboC('1.000'), EMIT], () => runInvoiceFlow(session, true));
 
     expect(count(/^Monto total:/)).toBe(1);
     expect(count(/^Monto total en USD:/)).toBe(1);
@@ -422,7 +433,11 @@ describe('lo mismo en recibos, notas por período y Repetir (TUI-50, criterio 4)
     const session = approvingSession();
 
     await walk(
-      [...reciboC, [EMITIMOS, turns('No, editar datos', 'Sí, emitir ahora')], [WHAT_TO_EDIT, ['Monto total']]],
+      [
+        ...reciboC('1.000', '2.000'),
+        [EMITIMOS, turns('No, editar datos', 'Sí, emitir ahora')],
+        [WHAT_TO_EDIT, ['Monto total']],
+      ],
       () => runInvoiceFlow(session, true),
     );
 
@@ -435,7 +450,7 @@ describe('lo mismo en recibos, notas por período y Repetir (TUI-50, criterio 4)
   });
 
   // La moneda de una nota sobre una factura sale de la factura: solo la de un período la elige en los opcionales.
-  const ncPorPeriodo: Rule[] = [
+  const ncPorPeriodo = (...usdAmounts: string[]): Rule[] => [
     [/Sobre qué comprobante/, 'Facturas'],
     [/Qué factura\?/, 'Factura C'],
     [/A qué la asociamos/, 'A un período'],
@@ -444,14 +459,14 @@ describe('lo mismo en recibos, notas por período y Repetir (TUI-50, criterio 4)
     [/A quién va la nota/, 'Consumidor final'],
     [/Qué concepto ajusta la nota/, 'Servicios'],
     [/^Monto de la nota de crédito:/, '1.000'],
-    [/^Monto de la nota de crédito en USD:/, turns('1.000', '2.000')],
+    [/^Monto de la nota de crédito en USD:/, turns(...usdAmounts)],
     ...usdInPesos('1.420'),
   ];
 
   it('nota de crédito por período, avanzando: el monto en USD una vez y los opcionales una vez', async () => {
     const session = approvingSession();
 
-    await walk([...ncPorPeriodo, EMIT], () => runNoteFlow(session, 'credito'));
+    await walk([...ncPorPeriodo('1.000'), EMIT], () => runNoteFlow(session, 'credito'));
 
     expect(count(/^Monto de la nota de crédito:/)).toBe(1);
     expect(count(/^Monto de la nota de crédito en USD:/)).toBe(1);
@@ -465,7 +480,7 @@ describe('lo mismo en recibos, notas por período y Repetir (TUI-50, criterio 4)
 
     await walk(
       [
-        ...ncPorPeriodo,
+        ...ncPorPeriodo('1.000', '2.000'),
         [EMITIMOS, turns('No, editar datos', 'Sí, emitir ahora')],
         [WHAT_TO_EDIT, ['Monto de la nota de crédito']],
       ],
@@ -481,12 +496,12 @@ describe('lo mismo en recibos, notas por período y Repetir (TUI-50, criterio 4)
   });
 
   // Con un original en pesos y "¿Mismo monto? No", la moneda no esta trabada y se elige en los opcionales (REV-73).
-  const repetirC: Rule[] = [
+  const repetirC = (...usdAmounts: string[]): Rule[] => [
     [/Qué comprobante querés repetir/, 'Factura C'],
     [/Cuál repetimos/, '00003-00000014'],
     [/Mismo monto/, 'No'],
     [/^Monto total:/, '1.000'],
-    [/^Monto total en USD:/, turns('1.000', '2.000')],
+    [/^Monto total en USD:/, turns(...usdAmounts)],
     [/Período del servicio/, 'Este mes'],
     ...usdInPesos('1.420'),
   ];
@@ -494,7 +509,7 @@ describe('lo mismo en recibos, notas por período y Repetir (TUI-50, criterio 4)
   it('Repetir C en pesos con otro monto, avanzando: el monto en USD una vez, y el período y los opcionales una vez', async () => {
     const session = approvingSession();
 
-    await walk([...repetirC, EMIT], () => runRepeatFlow(session));
+    await walk([...repetirC('1.000'), EMIT], () => runRepeatFlow(session));
 
     expect(count(/^Monto total:/)).toBe(1);
     expect(count(/^Monto total en USD:/)).toBe(1);
@@ -507,7 +522,11 @@ describe('lo mismo en recibos, notas por período y Repetir (TUI-50, criterio 4)
     const session = approvingSession();
 
     await walk(
-      [...repetirC, [EMITIMOS, turns('No, editar datos', 'Sí, emitir ahora')], [WHAT_TO_EDIT, ['Monto total']]],
+      [
+        ...repetirC('1.000', '2.000'),
+        [EMITIMOS, turns('No, editar datos', 'Sí, emitir ahora')],
+        [WHAT_TO_EDIT, ['Monto total']],
+      ],
       () => runRepeatFlow(session),
     );
 

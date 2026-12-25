@@ -1,9 +1,6 @@
 import { POINT_OF_SALE_GUIDE_URL, TROUBLESHOOTING_URL } from '../../lib/links';
-import {
-  type ArcaRejection,
-  MONOTRIBUTO_CATEGORY_LIMIT,
-  MONOTRIBUTO_MAX_CATEGORY_LIMIT,
-} from '../billing/arca-rejections';
+import { MONOTRIBUTO_CATEGORY_LIMIT, MONOTRIBUTO_MAX_CATEGORY_LIMIT } from '../billing/arca-rejections';
+import type { ArcaRejection } from '../emission/rejection-suggestions';
 
 const E_REJECTIONS_GUIDE = `${TROUBLESHOOTING_URL}#rechazos-de-la-factura-e-por-código`;
 

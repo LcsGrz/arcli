@@ -1,18 +1,15 @@
 import { asArray } from '../../lib/arrays/as-array';
 import { addDaysToArcaDate, formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { AppError } from '../../lib/errors/app-error';
-import type { BillingAuthorizationAnswer } from '../../modules/billing/authorization-answer';
-import type { BillingGateway } from '../../modules/billing/billing.types.internal';
+import { MAX_WSFE_VOUCHER_NUMBER } from '../../modules/billing/billing.schemas';
+import type { BillingAuthorizationAnswer, BillingGateway } from '../../modules/billing/billing.types.internal';
 import type { VoucherRequest } from '../../modules/billing/voucher-request';
 
 import { arcaErrorDetails, toDetailErrors, withDeprecatedErrors } from './arca-error-details';
 import type { Arca, IVoucher } from './arca-sdk.types';
 import { readBillingAnswer } from './authorization-answer';
-import { getLastAuthorizedNumber, rethrowIfWsfeNotAuthorized } from './last-voucher';
+import { exhaustedNumberingError, getLastAuthorizedNumber, rethrowIfWsfeNotAuthorized } from './last-voucher';
 import type { SdkRequest } from './sdk-request';
-
-/** Tope de numeracion de ARCA; el SDK lo valida igual en `createNextVoucher`. */
-const MAX_VOUCHER_NUMBER = 99_999_999;
 
 export class ArcaBillingGateway implements BillingGateway {
   public constructor(private readonly arca: Arca) {}
@@ -24,8 +21,8 @@ export class ArcaBillingGateway implements BillingGateway {
   public async getNextVoucherNumber(pointOfSale: number, voucherType: number): Promise<number> {
     const nextNumber = (await getLastAuthorizedNumber(this.arca, pointOfSale, voucherType, 'emitir')) + 1;
 
-    if (nextNumber > MAX_VOUCHER_NUMBER) {
-      throw new Error(`Número de comprobante no puede ser mayor a ${MAX_VOUCHER_NUMBER}.`);
+    if (nextNumber > MAX_WSFE_VOUCHER_NUMBER) {
+      throw exhaustedNumberingError(pointOfSale, voucherType);
     }
 
     return nextNumber;

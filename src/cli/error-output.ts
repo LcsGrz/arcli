@@ -22,6 +22,7 @@ import { describeEmittedInThisRun, describeEmittedInThisRunAsNotices } from './e
 import { readJsonDefault } from './global-options';
 import { isPromptCancellation } from './interactive/prompts';
 import { ResentSignalError } from './interruption';
+import { ReportedError } from './reported-error';
 import { UsageErrorWithSuggestion } from './usage-error';
 
 /** Cualquier error, como panel. Los de un esquema los describe billing: la UI no conoce sus campos. */
@@ -33,11 +34,7 @@ export function formatCliError(error: unknown): string {
   return error instanceof ZodError ? formatInputIssues(describeZodIssues(error)) : formatAppError(error);
 }
 
-/**
- * Cualquier error, como el objeto del `--json`.
- *
- * @internal Exportado para los tests.
- */
+/** Cualquier error, como el objeto del `--json`. */
 export function serializeCliError(error: unknown): SerializedError {
   return serializeError(describeSchemaError(error));
 }
@@ -67,8 +64,8 @@ function isCommanderExit(error: unknown): error is CommanderError {
 }
 
 /** Solo da el exit code: no hay nada que escribir. */
-export function isSilentExit(error: unknown): error is CommanderError | ResentSignalError {
-  return isCommanderExit(error) || error instanceof ResentSignalError;
+export function isSilentExit(error: unknown): error is CommanderError | ReportedError | ResentSignalError {
+  return isCommanderExit(error) || error instanceof ResentSignalError || error instanceof ReportedError;
 }
 
 /** Un error de uso de commander: opcion desconocida, valor faltante, argumento de mas, etc. */
@@ -271,7 +268,7 @@ export function configureUsageErrors(program: Command): void {
       failing = true;
     },
     writeErr: (text) => {
-      // Despues de un error, commander escribe la pista de la ayuda: la sugerencia del panel ya la da.
+      // Despues de un error no se escribe nada mas (ni una pista de la ayuda): la sugerencia del panel ya la da.
       if (!failing) {
         process.stderr.write(text);
       }
@@ -318,7 +315,11 @@ export function reportCliError(
     writeTerminalError(() => formatErrorPanel(error));
   }
 
-  return usageError ? error.exitCode : 1;
+  if (usageError) {
+    return error.exitCode;
+  }
+
+  return (error instanceof AppError && error.exitCode) || 1;
 }
 
 function addOutputFailure(report: SerializedError, outputFailures: OutputFailures): SerializedError {
@@ -367,8 +368,12 @@ export function reportOutputFailure(
   } else if (!options.json) {
     writeTerminalOutput(formatNotice());
 
-    if (options.commandError !== undefined && !isSilentExit(options.commandError)) {
-      writeTerminalOutput(formatErrorPanel(options.commandError));
+    // Uno que ya se mostro se mostro por stderr: tambien se perdio.
+    const { commandError } = options;
+    const lost = commandError instanceof ReportedError ? commandError.cause : commandError;
+
+    if (lost !== undefined && !isSilentExit(lost)) {
+      writeTerminalOutput(formatErrorPanel(lost));
     }
   }
 }

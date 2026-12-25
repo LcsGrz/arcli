@@ -9,12 +9,14 @@ import { clientDataFromBillingInput } from '../../modules/billing/billing.save-c
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import { BillingService } from '../../modules/billing/billing.service';
 import type { BillingExecutionResult, BillingGateway } from '../../modules/billing/billing.types.internal';
+import { unsentAfterBillingPreview } from '../../modules/billing/billing.unsent';
 import { listBankAccounts } from '../../modules/config/bank-accounts';
 import { buildEquivalentCommand } from '../../modules/interactive/equivalent-command';
 import type { SalesPointsCache } from '../../modules/interactive/sales-points';
 import type { SavedClientChoice } from '../../modules/interactive/saved-client-choice';
 import { BACK, type Back, type WizardConfirmContext, type WizardConfirmResult } from '../../modules/interactive/wizard';
 import { localSaveOfBilling } from '../../modules/local-data/local-save.presenter';
+import type { UnsentVoucher } from '../../modules/pending/unsent';
 import type { VoucherHistoryGateway } from '../../modules/vouchers/voucher-history';
 import { ArcaBillingGateway } from '../../services/arca/arca-billing.gateway';
 import { type ArcaClient, ArcaClientFactory } from '../../services/arca/arca-client.factory';
@@ -25,7 +27,7 @@ import { createBillingGateways } from '../billing-gateways';
 import { formatBillingOutputs } from '../commands/billing.command.output';
 import { recordEmission } from '../emitted-vouchers';
 import { openLocalClients, type SavedClientsAccess, writeSavedClientNotices } from '../local-clients';
-import { batchIdFor, openLocalVoucherRecords } from '../local-records';
+import { batchIdFor, openLocalPendings, openLocalVoucherRecords } from '../local-records';
 import type { GlobalCliOptions } from '../types';
 
 import { waitForArca } from './arca-wait';
@@ -110,6 +112,7 @@ export function emissionStep<S, P>(
   let authorized = false;
   let emitted: EmittedVoucher | undefined;
   let kept: { readonly previewed: P; readonly state: S } | undefined;
+  const issuerMemo = { declined: false };
 
   return {
     authorized: () => authorized,
@@ -125,6 +128,7 @@ export function emissionStep<S, P>(
       const result = await emit(state, {
         ...context,
         ...(options.fixed ? { fixed: options.fixed } : {}),
+        issuerMemo,
         keepPreview: (preview) => {
           kept = { previewed: preview, state };
         },
@@ -139,6 +143,8 @@ export function emissionStep<S, P>(
       }
 
       authorized = result ?? false;
+
+      return undefined;
     },
   };
 }
@@ -202,6 +208,14 @@ export async function previewAndEmit(
 
         return item;
       },
+      unsentAfterPreview: (error) =>
+        unsentAfterBillingPreview(error, {
+          clock: systemClock,
+          loteId: undefined,
+          plan: { ...SINGLE, inputs: [entry] },
+          runtime,
+          wasForEmission: () => true,
+        }),
     }),
     context,
   );
@@ -234,15 +248,18 @@ export function billingEmissionClosing(
     readonly pdf: boolean | undefined;
     readonly preview: () => Promise<BillingPreviewItem>;
     readonly savedClients?: SavedClientsAccess;
+    /** Ver `EmissionClosing.leavePending`. */
+    readonly unsentAfterPreview?: (error: unknown) => readonly UnsentVoucher[];
   },
 ): EmissionClosing<BillingExecutionResult, BillingPreviewItem> {
   const { runtime } = session;
   const { batch = false, savedClients } = options;
   // La base de clientes que abrió la emisión: sus avisos salen después del resultado (`notices`).
   let clients: ReturnType<typeof openLocalClients> | undefined;
+  const pendings = openLocalPendings(runtime);
 
   return {
-    emit: async (item, interruption, onWaiting) => {
+    emit: async (item, interruption, onWaiting, config, seenSales) => {
       const usesClients = Boolean(item.input.savedClient ?? item.input.saveClient);
 
       clients = !savedClients && usesClients ? openLocalClients(runtime.config) : undefined;
@@ -257,14 +274,17 @@ export function billingEmissionClosing(
         clients: savedClients ? savedClients.touchStore() : clients?.store,
         clock: systemClock,
         gateway: session.billingGateway,
-        items: planBillingEmission([{ ...item, confirmed: true, input: { ...item.input, dryRun: false, emit: true } }]),
+        history: session.historyGateway,
+        items: planBillingEmission([{ ...item, confirmed: true, input: { ...item.input, emit: true } }]),
         loteId: batchIdFor(batch),
         onEmitted: (result) => {
           recordEmission(result);
         },
+        pending: pendings.store,
         records: openLocalVoucherRecords(runtime, { onWaiting }),
-        runtime,
+        runtime: { ...runtime, config },
         scope: batch ? BATCH_OF_ONE : SINGLE,
+        seenSales,
       });
 
       return outcome;
@@ -286,7 +306,14 @@ export function billingEmissionClosing(
         writeSavedClientUseNotices(results, clients);
       }
     },
-    generatePdf: (result, { input }, pdf, delivery) => offerPdf(runtime.config, { ...input, pdf }, result, delivery),
+    leavePending: { pendings, unsentAfterPreview: options.unsentAfterPreview },
+    pendingNotices: pendings.writeNotices,
+    generatePdf: (result, { input }, pdf, delivery, issuer) => {
+      const records = () => openLocalVoucherRecords(runtime);
+      const args = [issuer.config(), { ...input, pdf }, result, delivery, records] as const;
+
+      return issuer.declined() ? offerPdf(...args, true) : offerPdf(...args);
+    },
     pdf: options.pdf,
     receiver: (_result, { input }, written) => clientDataFromBillingInput(input, systemClock.now(), written),
     preview: options.preview,

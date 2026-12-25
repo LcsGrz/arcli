@@ -1,3 +1,4 @@
+import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BACK } from '../../../modules/interactive/wizard';
@@ -99,8 +100,15 @@ function windowOf(frame: string): { readonly first: number; readonly last: numbe
 const ownRow = (frame: string) => frame.split('\n').find((line) => /^\s+❯ E\s/.test(line)) ?? '';
 
 describe('"Todas las columnas" cuando un bloque no entra (TUI-27)', { timeout: TIMEOUT }, () => {
+  /** El stdin de verdad, que se repone al terminar cada test. */
+  const realStdin = Object.getOwnPropertyDescriptor(process, 'stdin');
+
   beforeEach(() => {
     output = '';
+    // Un stdin que no se termina nunca: las teclas se emiten a mano. El del proceso puede ser un pipe ya terminado
+    // (los workers de `bun test --parallel`); ahí el readline del visor se cierra apenas abre y, sin TTY, @inquirer
+    // deja el visor esperando sin escuchar las teclas.
+    Object.defineProperty(process, 'stdin', { configurable: true, value: new PassThrough() });
     vi.mocked(loadMonotributoReport).mockResolvedValue(REPORT);
     vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
       output += String(chunk);
@@ -110,6 +118,7 @@ describe('"Todas las columnas" cuando un bloque no entra (TUI-27)', { timeout: T
   });
 
   afterEach(() => {
+    if (realStdin) Object.defineProperty(process, 'stdin', realStdin);
     vi.restoreAllMocks();
     expect(script.remaining()).toBe(0);
   });
@@ -179,6 +188,7 @@ describe('"Todas las columnas" cuando un bloque no entra (TUI-27)', { timeout: T
 
     expect(windowOf(frames[1] ?? '')).toMatchObject({ first: 2 });
     // La ayuda dice que ←/→ corren las columnas y, después de la última, cambian de bloque.
+    expect(frames[0]?.replace(/\s+/g, ' ')).toContain('cambiar de bloque • ⏎ volver al menú');
     expect(frames[0]).toContain('←→ mover columnas; después de la última, cambiar de bloque');
     // Despues de Esc el guion sigue en "¿Y ahora?" (volver): `afterEach` controla que se respondió.
     expect(script.chooseStep).toHaveBeenCalledTimes(2);

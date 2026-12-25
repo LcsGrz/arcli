@@ -100,7 +100,7 @@ describe('help', () => {
       recibo?.exitOverride();
 
       await expect(program.parseAsync(['node', 'arcli', 'recibo', 'e'])).rejects.toThrow(
-        'La letra "e" no es válida. Usá a, b o c.',
+        'La letra "e" no es válida. Usá `a`, `b` o `c`.',
       );
     });
   });

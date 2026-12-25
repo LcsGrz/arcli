@@ -1,8 +1,8 @@
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { portableShellArgument } from '../../lib/shell/shell-argument';
 import { containsSearchWords, normalizeSearchText } from '../../lib/text/search';
-import { documentTypeLabel, isTaxIdDocumentType } from '../billing/arca-codes';
-import { formatNumericLabel } from '../billing/billing.labels';
+import { documentTypeLabel, isTaxIdDocumentType } from '../catalog/arca-codes';
+import { formatNumericLabel } from '../catalog/labels';
 
 import type { ClientData, StoredClient } from './client-store';
 
@@ -159,4 +159,9 @@ export function clientDisplayName(
   client: Pick<ClientData, 'alias' | 'nombre' | 'nombreFantasia' | 'numeroDocumento' | 'tipoDocumento'>,
 ): string {
   return client.nombre ?? client.nombreFantasia ?? client.alias ?? formatClientDocument(client) ?? 'Cliente sin nombre';
+}
+
+/** Un dato de texto del cliente para guardar: sin blancos a los costados y, vacio, como si no estuviera. */
+export function clientText(value: string | undefined): string | undefined {
+  return value?.trim() || undefined;
 }

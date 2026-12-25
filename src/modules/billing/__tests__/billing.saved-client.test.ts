@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { serializeError } from '../../../lib/errors/serialize-error';
 import { memoryClientStore } from '../../../testing/client-stores';
+import { failureOf } from '../../../testing/failures';
+import type { VoucherShortcut } from '../../catalog/voucher-kind.types';
 import {
   CLIENT_CUIT,
   CLIENT_DNI,
@@ -19,7 +20,6 @@ import { resolveBillingInputPlan } from '../billing.input-plan';
 import type { BillingJsonInput } from '../billing.json-input';
 import { resolveIvaConditionFromPadron } from '../billing.padron';
 import { billingSavedClientRefs, lookupBillingSavedClients } from '../billing.saved-client';
-import type { VoucherShortcut } from '../billing.types';
 
 /**
  * El cliente guardado en la entrada de A, B y C (CLIENTES-1 PR 3): flags > `--cargar` > cliente > config, los dos
@@ -78,16 +78,6 @@ async function plan(
 }
 
 const one = async (options: Parameters<typeof plan>[0]) => (await plan(options)).inputs[0]!;
-
-async function failureOf(run: () => Promise<unknown>) {
-  try {
-    await run();
-  } catch (error) {
-    return serializeError(error);
-  }
-
-  throw new Error('no falló');
-}
 
 describe('--cliente completa el receptor', () => {
   it('documento, condición, nombre, domicilio y el vínculo', async () => {

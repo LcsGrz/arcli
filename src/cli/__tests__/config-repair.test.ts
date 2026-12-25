@@ -82,7 +82,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
-  process.exitCode = undefined;
+  process.exitCode = 0;
   rmSync(directory, { force: true, recursive: true });
 });
 
@@ -301,9 +301,10 @@ describe('certificado generar con el pedido pendiente ilegible (ERR-21)', () => 
       chmodSync(path(), 0o700);
     }
 
+    // El mismo error de pedido pendiente que con la clave legible, nombrando la que no se pudo leer.
     expect(error).toMatchObject({
-      codigo: 'UNEXPECTED_ERROR',
-      error: expect.stringMatching(/^No se pudo abrir .*testing\.nueva\.key: no tenés permiso\.$/),
+      codigo: 'CERTIFICATE_REQUEST_PENDING',
+      error: `Ya hay un pedido de certificado de testing sin importar, y no se pudo leer la clave privada .../${CUIT}/testing.nueva.key: no tenés permiso.`,
     });
     expect(error.sugerencia).toContain('permiso');
     expect(modeAfter).toBe(0);

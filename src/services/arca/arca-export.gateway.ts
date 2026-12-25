@@ -1,33 +1,31 @@
 import { asArray } from '../../lib/arrays/as-array';
-import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
+import { dayMonthYearToArcaDate, formatArcaDateAsArgentineDate, isValidArcaDate } from '../../lib/dates/arca-date';
 import { AppError } from '../../lib/errors/app-error';
 import { lastNumberErrorSuggestion, type LastNumberPurpose } from '../../lib/errors/query-error';
-import type { AuthorizationAnswer } from '../../modules/billing/authorization-answer';
-import { readRejectedCae } from '../../modules/billing/emission-response';
-import type { ExportGateway } from '../../modules/export/export.gateway';
-import {
-  DEFAULT_EXPORT_UNIT_CODE,
-  type ExportActivity,
-  type ExportCountry,
-  type ExportCountryCuit,
-  type ExportCurrency,
-  type ExportIncoterm,
-  type ExportIssuedItem,
-  type ExportIssuedPermit,
-  type ExportIssuedVoucher,
-  type ExportLanguage,
-  type ExportQuotation,
-  type ExportType,
-  type ExportUnit,
-  type ExportVoucherPayload,
-  type ExportVoucherQuery,
+import type { ExportCountry } from '../../modules/catalog/export-country';
+import { DEFAULT_EXPORT_UNIT_CODE, type ExportType } from '../../modules/catalog/export-values';
+import { readRejectedCae } from '../../modules/emission/emission-response';
+import type { ExportAuthorizationAnswer, ExportGateway } from '../../modules/export/export.gateway';
+import type {
+  ExportActivity,
+  ExportCountryCuit,
+  ExportCurrency,
+  ExportIncoterm,
+  ExportIssuedItem,
+  ExportIssuedPermit,
+  ExportIssuedVoucher,
+  ExportLanguage,
+  ExportQuotation,
+  ExportUnit,
+  ExportVoucherPayload,
+  ExportVoucherQuery,
 } from '../../modules/export/export.types';
 import type { SalesPoint } from '../../modules/parameters/parameters';
 
-import type { Arca, IFEXAuthorizeInput, IFEXGetLast_CMPInput } from './arca-sdk.types';
+import type { Arca, IFEXAuthorizeInput } from './arca-sdk.types';
 import { readExportAnswer } from './authorization-answer';
 import { missingLastNumberError, missingLastRequestIdError } from './last-voucher';
-import { AUTHORIZE_SERVICE_SUGGESTION, isNotAuthorized, notAuthorizedTitle } from './not-authorized';
+import { AUTHORIZE_SERVICE_SUGGESTION, notAuthorizedTitle, rethrowIfNotAuthorized } from './not-authorized';
 import type { SdkRequest } from './sdk-request';
 import { readLastNumber, readNumber, readOptionalText, readText } from './soap-values';
 import { unreadableVoucherError, voucherQueryError } from './voucher-query-error';
@@ -75,7 +73,7 @@ function parseWsfexQuotationDate(value: string): string | undefined {
   // Los tres grupos son obligatorios en la regex: los defaults '' nunca se usan, solo le dicen al tipo que hay string.
   const [, day = '', month = '', year = ''] = match;
 
-  return `${year}${month.padStart(2, '0')}${day.padStart(2, '0')}`;
+  return dayMonthYearToArcaDate(day, month, year);
 }
 
 /** Los arrays de `FEXGetCMP` vienen envueltos (`Actividades.Actividad`, `Cmps_asoc.Cmp_asoc`). */
@@ -89,12 +87,14 @@ function isExportType(value: number | undefined): value is ExportType {
   return value === 1 || value === 2 || value === 4;
 }
 
-function mapAssociatedVoucher(row: Record<string, unknown> | undefined): ExportVoucherQuery | undefined {
+function mapAssociatedVoucher(row: Record<string, unknown> | undefined): ExportIssuedVoucher['associatedVoucher'] {
   const arcaType = readNumber(row?.Cbte_tipo);
   const number = readNumber(row?.Cbte_nro);
   const pointOfSale = readNumber(row?.Cbte_punto_vta);
 
-  return arcaType && number && pointOfSale ? { arcaType, number, pointOfSale } : undefined;
+  return arcaType && number && pointOfSale
+    ? { arcaType, cuit: readNumber(row?.Cbte_cuit) || undefined, number, pointOfSale }
+    : undefined;
 }
 
 /** Un renglon de `Items.Item`; sin descripcion, cantidad o precio no sirve para repetirlo y se descarta. */
@@ -148,6 +148,7 @@ function mapIssuedVoucher(row: Record<string, unknown> | null | undefined): Expo
 
   // Sin incoterm ARCA devuelve `Incoterms_Ds` en "0": copiado a la nota, seria el error 1641.
   const incoterm = readOptionalText(row.Incoterms);
+  const paymentDate = readText(row.Fecha_pago);
 
   return {
     activities: readRows(row.Actividades, 'Actividad').flatMap((activity) => readNumber(activity.Id) ?? []),
@@ -159,6 +160,7 @@ function mapIssuedVoucher(row: Record<string, unknown> | null | undefined): Expo
     clientCountryCuit: readNumber(row.Cuit_pais_cliente),
     clientName: readText(row.Cliente),
     clientTaxId: readOptionalText(row.Id_impositivo),
+    commercialObservations: readOptionalText(row.Obs_comerciales),
     currencyCode,
     date: readText(row.Fecha_cbte),
     destinationCountry: readNumber(row.Dst_cmp) ?? 0,
@@ -169,10 +171,14 @@ function mapIssuedVoucher(row: Record<string, unknown> | null | undefined): Expo
     items: readRows(row.Items, 'Item').flatMap(mapIssuedItem),
     language: readNumber(row.Idioma_cbte),
     number,
+    observations: readOptionalText(row.Obs),
+    paymentDate: isValidArcaDate(paymentDate) ? paymentDate : undefined,
     paymentTerms: readOptionalText(row.Forma_pago),
     // Como los items: sin `Permisos`, no tiene (ARCA devuelve el comprobante entero).
     permits: readRows(row.Permisos, 'Permiso').flatMap(mapIssuedPermit),
     pointOfSale: readNumber(row.Punto_vta) ?? 0,
+    // El WSDL lo hace obligatorio (`ClsFEXGetCMPR`): un 0 es que ARCA no lo tiene.
+    requestId: readNumber(row.Id) || undefined,
     result: readOptionalText(row.Resultado),
     sameCurrency: readSameCurrency(row.CanMisMonExt),
     total: readNumber(row.Imp_total) ?? 0,
@@ -209,8 +215,6 @@ export class ArcaExportGateway implements ExportGateway {
   public constructor(
     private readonly arca: Arca,
     private readonly authenticate?: WsfexAuthenticator,
-    /** Deja un ticket valido donde lo busca el SDK, con un solo login en vuelo. Sin el, cada llamada hace el suyo. */
-    private readonly ensureTicket?: () => Promise<unknown>,
   ) {}
 
   /** Todas las llamadas autentican en WSAA: si el certificado no esta autorizado a wsfex, el error lo dice. */
@@ -218,24 +222,20 @@ export class ArcaExportGateway implements ExportGateway {
     try {
       return await request(this.arca.wsfexService);
     } catch (error) {
-      if (isNotAuthorized(error)) {
-        throw new AppError(NOT_AUTHORIZED_MESSAGE, {
-          code: 'WSFEX_SERVICE_NOT_AUTHORIZED',
-          suggestion: AUTHORIZE_SERVICE_SUGGESTION,
-        });
-      }
-
-      throw error;
+      return rethrowIfNotAuthorized(error, {
+        code: 'WSFEX_SERVICE_NOT_AUTHORIZED',
+        message: NOT_AUTHORIZED_MESSAGE,
+        suggestion: AUTHORIZE_SERVICE_SUGGESTION,
+      });
     }
   }
 
-  /** Una lectura. Las que van a la vez esperan el mismo login: el SDK haria uno por llamada. `authorize` no pasa por aca. */
+  /**
+   * Una lectura. Las que van a la vez esperan el mismo login (`installSharedLogin`, en la fabrica). `authorize` no pasa
+   * por aca.
+   */
   private read<T>(request: (service: Arca['wsfexService']) => Promise<T>): Promise<T> {
-    return this.call(async (service) => {
-      await this.ensureTicket?.();
-
-      return request(service);
-    });
+    return this.call(request);
   }
 
   /**
@@ -245,7 +245,7 @@ export class ArcaExportGateway implements ExportGateway {
    * 1720) y en los tipos de exportacion 2 y 4 pide ese campo vacio (error 1550): sin permisos el `Cmp` no trae la
    * clave y el serializador de SOAP omite los campos ausentes. El `as` es solo por esos: ver `FexRequest`.
    */
-  public async authorize(payload: SdkRequest<ExportVoucherPayload, FexCmp>): Promise<AuthorizationAnswer> {
+  public async authorize(payload: SdkRequest<ExportVoucherPayload, FexCmp>): Promise<ExportAuthorizationAnswer> {
     const request: FexRequest = { Cmp: payload };
 
     const output = await this.call((service) => service.authorize(request as IFEXAuthorizeInput));
@@ -459,7 +459,7 @@ export class ArcaExportGateway implements ExportGateway {
 
         return service.getLastCmp({
           Auth: { ...auth, Cbte_Tipo: arcaType, Pto_venta: pointOfSale },
-        } as IFEXGetLast_CMPInput);
+        });
       })
     ).FEXGetLast_CMPResult;
 
@@ -493,7 +493,8 @@ export class ArcaExportGateway implements ExportGateway {
 
   /**
    * La cotizacion de la `E` es la de aduana, que WSFEX publica una vez por dia: `FEXGetPARAM_MON_CON_COTIZACION`
-   * devuelve por moneda la ultima publicada hasta `arcaDate`, con el dia al que corresponde. `Fecha_CTZ` va en
+   * devuelve por moneda la de `arcaDate` o una anterior, con el dia al que corresponde; no siempre es la ultima
+   * publicada hasta ese dia (`readExportQuotations`). `Fecha_CTZ` va en
    * `yyyymmdd`: con guiones ARCA contesta el error 2054.
    */
   public async getQuotations(arcaDate: string): Promise<ExportQuotation[]> {

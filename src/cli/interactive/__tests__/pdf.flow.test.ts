@@ -2,15 +2,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { billingCommandSchema } from '../../../modules/billing/billing.schemas';
 import type { BillingExecutionResult } from '../../../modules/billing/billing.types.internal';
-import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
+import { getVoucherKindByShortcut } from '../../../modules/catalog/voucher-kind-map';
 import type { ArcliConfig } from '../../../modules/config/config.schemas';
 import { BACK } from '../../../modules/interactive/wizard';
+import { LocalDataError } from '../../../modules/local-data/local-data-error';
+import { fakeVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { writeTerminalOutput } from '../../../ui';
 import { outputState } from '../../closed-output';
 import { writePdfOutcomes } from '../../commands/billing.command.output';
 import { attachPdfs } from '../../commands/billing.command.pdf';
 import { describeEmittedInThisRun, resetEmittedInThisRun } from '../../emitted-vouchers';
 import type { DeliveryInterruption } from '../../interruption';
+import { writeLocalDataNotices } from '../../local-records';
 import { offerPdf } from '../pdf.flow';
 import { askText, confirm } from '../prompts';
 
@@ -18,22 +21,28 @@ import { chooseOrTypeInitialTerm, createScript, enterOnChooseOrType } from './sc
 
 let script = createScript([]);
 
-vi.mock('../prompts', () => ({
-  askText: vi.fn(),
-  // Sin respuesta preparada, Enter: lo marcado o escrito, o la primera fila (Omitir).
-  chooseOrTypeStep: (...args: Parameters<typeof script.chooseOrTypeStep>) => {
-    if (script.remaining() > 0) {
-      return script.chooseOrTypeStep(...args);
-    }
+vi.mock('../prompts', () => {
+  const askText = vi.fn();
 
-    const [, rows, options] = args;
-    const enter = enterOnChooseOrType(rows, options, chooseOrTypeInitialTerm(rows, options));
+  return {
+    askText,
+    // Las del emisor van por `askTextStep` (con Esc): responden lo mismo.
+    askTextStep: askText,
+    // Sin respuesta preparada, Enter: lo marcado o escrito, o la primera fila (Omitir).
+    chooseOrTypeStep: (...args: Parameters<typeof script.chooseOrTypeStep>) => {
+      if (script.remaining() > 0) {
+        return script.chooseOrTypeStep(...args);
+      }
 
-    return 'value' in enter ? enter.value : Promise.reject(new Error(enter.error));
-  },
-  confirm: vi.fn(),
-  isPromptCancellation: (error: unknown) => error instanceof Error && error.name === 'ExitPromptError',
-}));
+      const [, rows, options] = args;
+      const enter = enterOnChooseOrType(rows, options, chooseOrTypeInitialTerm(rows, options));
+
+      return 'value' in enter ? enter.value : Promise.reject(new Error(enter.error));
+    },
+    confirm: vi.fn(),
+    isPromptCancellation: (error: unknown) => error instanceof Error && error.name === 'ExitPromptError',
+  };
+});
 vi.mock('../../../ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../ui')>()),
   writeTerminalOutput: vi.fn(),
@@ -43,13 +52,14 @@ vi.mock('../../commands/billing.command.pdf', () => ({
   interruptiblePdfSteps: vi.fn(() => ({})),
 }));
 vi.mock('../../commands/billing.command.output', () => ({ writePdfOutcomes: vi.fn() }));
+vi.mock('../../local-records', () => ({ writeLocalDataNotices: vi.fn() }));
 
-const setValue = vi.fn();
+const changeValues = vi.fn();
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close = vi.fn();
-    public setValue = setValue;
+    public changeValues = changeValues;
+    public getConfig = () => ({ emisor: {} });
   },
 }));
 
@@ -145,7 +155,7 @@ describe('offerPdf', () => {
   });
 
   it.each([
-    [{ error: { code: 'PDF_PLUGIN_MISSING', message: 'x' } }, 1],
+    [{ error: { code: 'PDF_GENERATION_ERROR', message: 'x' } }, 1],
     [{ path: '/x.pdf' }, 0],
   ])('con el resultado %j quedan %i sin PDF (ERR-18)', async (pdf, missing) => {
     confirmMock.mockResolvedValueOnce(true);
@@ -306,30 +316,6 @@ describe('offerPdf', () => {
     await expect(offerPdf(CONFIG, input, result, DELIVERY)).resolves.toBeUndefined();
   });
 
-  it('asks the missing issuer data once and saves it when the user agrees', async () => {
-    // Con `pdf siempre` no se pregunta si generarlo: la unica confirmacion es la de guardar.
-    confirmMock.mockResolvedValueOnce(true);
-    askTextMock
-      .mockResolvedValueOnce('')
-      .mockResolvedValueOnce('')
-      .mockResolvedValueOnce('')
-      .mockResolvedValueOnce('Calle 9')
-      .mockResolvedValueOnce('1/03/2020');
-
-    await offerPdf({ ...CONFIG, emisor: { razonSocial: 'Ana Gomez' }, pdf: 'siempre' }, input, result, DELIVERY);
-
-    expect(setValue).toHaveBeenCalledWith('emisor.domicilio', 'Calle 9');
-    expect(setValue).toHaveBeenCalledWith('emisor.inicioActividades', '1/03/2020');
-    expect(attachPdfsMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        config: expect.objectContaining({
-          emisor: { domicilio: 'Calle 9', inicioActividades: '20200301', razonSocial: 'Ana Gomez' },
-        }),
-      }),
-      expect.anything(),
-    );
-  });
-
   it('skips vouchers without CAE', async () => {
     await offerPdf(CONFIG, input, { ...result, response: { ...result.response, cae: null } }, DELIVERY);
 
@@ -342,28 +328,6 @@ describe('offerPdf: datos que faltan y errores despues de emitir', () => {
     askTextMock.mockReset();
     confirmMock.mockReset();
     attachPdfsMock.mockImplementation(async ({ results }) => [...results]);
-  });
-
-  it('sin CUIT en la config lo pide para el PDF, y "solo esta vez" no lo guarda', async () => {
-    // Con `pdf siempre` no se pregunta si generarlo: la unica confirmacion es la de guardar.
-    confirmMock.mockResolvedValueOnce(false);
-    askTextMock.mockImplementation(async (message, options) => {
-      if (/CUIT/.test(message)) {
-        expect(options?.validate?.('123')).not.toBe(true);
-
-        return '20123456786';
-      }
-
-      return '';
-    });
-
-    await offerPdf({ ...CONFIG, cuit: undefined, pdf: 'siempre' } as never, input, result, DELIVERY);
-
-    expect(setValue).not.toHaveBeenCalled();
-    expect(attachPdfsMock).toHaveBeenCalledWith(
-      expect.objectContaining({ config: expect.objectContaining({ cuit: '20123456786' }) }),
-      expect.anything(),
-    );
   });
 
   it('con "Omitir" ya elegido en la entrada, no propone la condición de la config', async () => {
@@ -459,5 +423,57 @@ describe('offerPdf: la condición de venta de una lista donde también se escrib
 
   it('con una de la lista guardada arranca marcada: Enter la deja', async () => {
     expect(await saleConditionAfter('', { ...CONFIG, condicionVenta: 'cuenta-corriente' })).toBe('cuenta-corriente');
+  });
+});
+
+/*
+ * El asistente pregunta lo del PDF después del CAE, con el comprobante ya guardado: con el PDF generado, lo que quedó
+ * impreso corrige lo guardado (emisor completado, condición de venta, descripción y receptor).
+ */
+describe('offerPdf corrige lo guardado con lo que usó el PDF', () => {
+  const saved = { ...result, localRecord: { kind: 'saved' } } as BillingExecutionResult;
+  const generated = () =>
+    attachPdfsMock.mockImplementationOnce(async ({ results }) =>
+      results.map((one) => ({ ...one, pdf: { path: '/x.pdf' } })),
+    );
+
+  it('la habitual del cliente era cheque y en el PDF se eligió transferencia: queda transferencia', async () => {
+    const records = fakeVoucherRecordStore();
+
+    generated();
+    script = createScript([[/^Condición de venta/, 'Transferencia Bancaria']]);
+    askTextMock.mockResolvedValueOnce('Horas').mockResolvedValueOnce('Ana Ficticia').mockResolvedValueOnce('Calle 9');
+
+    await offerPdf(CONFIG, { ...input, pdf: true, saleCondition: 'cheque' }, saved, DELIVERY, () => records);
+
+    expect(records.corrections[0]?.correction).toMatchObject({
+      condicionVenta: 'transferencia',
+      descripcion: 'Horas',
+      receptorDomicilio: 'Calle 9',
+      receptorNombre: 'Ana Ficticia',
+    });
+  });
+
+  it('sin PDF generado o sin el comprobante guardado no corrige; si la base falla, avisa', async () => {
+    const records = fakeVoucherRecordStore();
+
+    askTextMock.mockResolvedValue('');
+    await offerPdf(CONFIG, { ...input, pdf: true }, saved, DELIVERY, () => records);
+    generated();
+    await offerPdf(CONFIG, { ...input, pdf: true }, result, DELIVERY, () => records);
+
+    expect(records.corrections).toEqual([]);
+
+    generated();
+    await offerPdf(CONFIG, { ...input, pdf: true }, saved, DELIVERY, () => ({
+      correctArcliData: async () => {
+        throw new LocalDataError('locked', 'tomada');
+      },
+    }));
+
+    expect(vi.mocked(writeLocalDataNotices)).toHaveBeenLastCalledWith([
+      { text: expect.stringContaining('lo que escribiste para él no se pudo guardar') },
+    ]);
+    askTextMock.mockReset();
   });
 });

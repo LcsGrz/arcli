@@ -6,6 +6,7 @@ import { CertificateExpiredError } from '../../modules/config/certificate-expiry
 import { MISSING_CUIT_MESSAGE } from '../../modules/config/config.schemas';
 import { getConfigField } from '../../modules/interactive/config-fields';
 import { ArcaExportGateway } from '../../services/arca/arca-export.gateway';
+import { FileTicketStorage } from '../../services/arca/file-ticket-storage';
 import { stripAnsi } from '../../ui';
 import { buildRuntimeChecks } from '../commands/config.command';
 import { openConfigService } from '../config-service';
@@ -63,7 +64,7 @@ describe('sesion de ARCA del asistente (createInteractiveSession)', () => {
       production: false,
       ticketPath: join(profile.configDirectory, 'tickets'),
     });
-    expect(Arca).toHaveBeenCalledWith(session.runtime.context);
+    expect(Arca).toHaveBeenCalledWith({ ...session.runtime.context, ticketStorage: expect.any(FileTicketStorage) });
   });
 
   it('respeta los flags de entorno y de salida', () => {
@@ -290,11 +291,7 @@ describe('config revisar: validacion de cada entorno (buildRuntimeChecks)', () =
 
     const service = openConfigService();
 
-    try {
-      return buildRuntimeChecks(service.getConfig());
-    } finally {
-      service.close();
-    }
+    return buildRuntimeChecks(service.getConfig());
   }
 
   it('valida el entorno por defecto aunque no tenga nada cargado', () => {

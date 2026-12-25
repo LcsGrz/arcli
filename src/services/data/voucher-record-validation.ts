@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { VoucherRecord } from '../../modules/vouchers/voucher-record-store';
+import type { ArcliDataCorrection, VoucherRecord } from '../../modules/vouchers/voucher-record-store';
 
 import { parseAtBoundary } from './boundary-validation';
 
@@ -21,8 +21,10 @@ const positive = z.number().int().min(0);
 /**
  * Lo que entra a la base, validado en el borde del adaptador con los mismos límites que los CHECK del esquema: uno
  * inválido lanza un error claro con el campo, y no un CHECK crudo de SQLite. Lo vacío no se guarda como `''`: no va.
+ *
+ * @internal Exportada para sqlite-received-store.ts.
  */
-const recordSchema = z.object({
+export const recordSchema = z.object({
   actividades: z.array(z.number().int()).optional(),
   alicuotasIva: z
     .array(z.object({ alicuotaId: z.number().int(), baseCentavos: cents, importeCentavos: cents }))
@@ -41,6 +43,7 @@ const recordSchema = z.object({
   cae: digits,
   caeVencimiento: isoDate.optional(),
   concepto: z.number().int().optional(),
+  condicionVenta: nonEmpty.optional(),
   cotizacion: sixDecimals.optional(),
   cotizacionFecha: isoDate.optional(),
   descripcion: nonEmpty.optional(),
@@ -164,4 +167,23 @@ const clientLinkSchema = z.object({
 /** `linkClient` (CLIENTES-1 PR 5): un CAE de dígitos y el id del cliente no vacío. Devuelve el id como se guarda. */
 export function validateClientLink(cae: string, clienteId: string): string {
   return parseAtBoundary(clientLinkSchema, { cae, clienteId }, 'El vínculo con el cliente').clienteId.toLowerCase();
+}
+
+const correctionText = nonEmpty.nullable().optional();
+
+const correctionSchema = z.object({
+  cae: digits,
+  correction: z.strictObject({
+    condicionVenta: correctionText,
+    descripcion: correctionText,
+    // Solo las claves de ARCLI: las de ARCA (`wsfex`) no se corrigen, se reemplazarían enteras.
+    extras: z.record(z.string().regex(/^arcli\./), z.unknown()).optional(),
+    receptorDomicilio: correctionText,
+    receptorNombre: correctionText,
+  }),
+});
+
+/** `correctArcliData`: un CAE de dígitos, textos no vacíos (`null` vacía el dato) y claves de `extras` `arcli.*`. */
+export function validateArcliCorrection(cae: string, correction: ArcliDataCorrection): void {
+  parseAtBoundary(correctionSchema, { cae, correction }, 'El cambio de lo guardado');
 }

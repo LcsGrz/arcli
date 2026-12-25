@@ -27,6 +27,7 @@ function setup(overrides: Partial<ArcliConfig> = {}) {
 
   directories.push(root);
 
+  let now = new Date('2026-11-04T12:00:00Z');
   let config: ArcliConfig = {
     cert: {},
     cuit: CUIT,
@@ -60,11 +61,20 @@ function setup(overrides: Partial<ArcliConfig> = {}) {
   const service = new CertificateService({
     certificatesRoot: root,
     config: configPort,
-    clock: { now: () => new Date('2026-11-04T12:00:00Z') },
+    clock: { now: () => now },
     store: nodeCertificateStore,
   });
 
-  return { config: () => config, root, service, writes };
+  return {
+    config: () => config,
+    root,
+    service,
+    /** Adelanta o atrasa el reloj del servicio. */
+    setNow: (date: Date) => {
+      now = date;
+    },
+    writes,
+  };
 }
 
 afterEach(() => {
@@ -385,6 +395,50 @@ describe('CertificateService', () => {
       expect([existsSync(files.pendingKey), existsSync(files.pendingRequest)]).toEqual([false, false]);
     });
 
+    it('volver a importar el certificado activo no pisa el respaldo .anterior', () => {
+      const { root, service } = setup();
+      const files = resolveCertificateFiles(root, CUIT, 'testing');
+
+      service.import({ content: signRequestLikeArca(service.generate({ environment: 'testing' }).csrPem) });
+
+      const firstCertificate = readFileSync(files.certificate, 'utf8');
+      // Con saltos CRLF y espacios: es el mismo certificado aunque el archivo no sea idéntico byte a byte.
+      const renewal = `${signRequestLikeArca(service.generate({ environment: 'testing' }).csrPem).replace(/\n/g, '\r\n')}  \n`;
+
+      service.import({ content: renewal });
+
+      const activeCertificate = readFileSync(files.certificate, 'utf8');
+      const previousKey = readFileSync(files.previousKey, 'utf8');
+
+      expect(readFileSync(files.previousCertificate, 'utf8')).toBe(firstCertificate);
+
+      service.import({ content: renewal });
+
+      expect(readFileSync(files.previousCertificate, 'utf8')).toBe(firstCertificate);
+      expect(readFileSync(files.previousKey, 'utf8')).toBe(previousKey);
+      expect(readFileSync(files.certificate, 'utf8')).toBe(activeCertificate);
+    });
+
+    it('importar uno nuevo con la misma clave sigue moviendo el activo a .anterior', () => {
+      const { root, service } = setup();
+      const files = resolveCertificateFiles(root, CUIT, 'testing');
+      const csr = service.generate({ environment: 'testing' }).csrPem;
+
+      service.import({ content: signRequestLikeArca(csr) });
+
+      const firstCertificate = readFileSync(files.certificate, 'utf8');
+      // ARCA vuelve a firmar el mismo CSR: otro certificado para la misma clave, sin pedido pendiente.
+      const second = signRequestLikeArca(csr, { notAfter: new Date('2028-06-01T00:00:00Z') });
+
+      expect(normalizeCertificatePem(second)).not.toBe(firstCertificate);
+
+      service.import({ content: second });
+
+      expect(readFileSync(files.previousCertificate, 'utf8')).toBe(firstCertificate);
+      expect(readFileSync(files.certificate, 'utf8')).toBe(normalizeCertificatePem(second));
+      expect(existsSync(files.previousKey)).toBe(false);
+    });
+
     it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
       'generar con un pedido que no se puede leer falla, no lo trata como ausente ni lo pisa',
       () => {
@@ -402,8 +456,13 @@ describe('CertificateService', () => {
         chmodSync(files.pendingKey, 0o200);
 
         try {
+          // El mismo error de pedido pendiente, con la clave que no se pudo leer, y no el EACCES crudo.
           expect(() => service.generate({ environment: 'testing' })).toThrow(
-            expect.objectContaining({ code: 'EACCES', path: files.pendingKey }),
+            expect.objectContaining({
+              code: 'CERTIFICATE_REQUEST_PENDING',
+              message: `Ya hay un pedido de certificado de testing sin importar, y no se pudo leer la clave privada .../${CUIT}/testing.nueva.key: no tenés permiso.`,
+              suggestion: 'Revisá que tu usuario tenga permiso para leer esa clave y su carpeta, y volvé a intentar.',
+            }),
           );
         } finally {
           chmodSync(files.pendingKey, 0o600);
@@ -442,8 +501,8 @@ describe('CertificateService', () => {
         pendingRequestPath: files.pendingRequest,
         unreadable: false,
       });
-      expect(service.readPendingRequest('testing')).toBe(renewal.csrPem);
-      expect(service.readPendingRequest('produccion')).toBeUndefined();
+      expect(service.pendingRequest('testing')?.csrPem).toBe(renewal.csrPem);
+      expect(service.pendingRequest('produccion')).toBeUndefined();
     });
 
     it('estado: un certificado configurado que no está o no es X.509 queda ilegible, sin fallar', () => {
@@ -461,7 +520,115 @@ describe('CertificateService', () => {
     });
 
     it('sin CUIT no hay pedido que leer', () => {
-      expect(setup({ cuit: undefined }).service.readPendingRequest('testing')).toBeUndefined();
+      expect(setup({ cuit: undefined }).service.pendingRequest('testing')).toBeUndefined();
+    });
+
+    it('generar dice si hay un certificado activo que se sigue usando', () => {
+      const { service } = setup();
+      const first = service.generate({ environment: 'testing' });
+
+      expect(first.hasActiveCertificate).toBe(false);
+
+      service.import({ content: signRequestLikeArca(first.csrPem) });
+
+      expect(service.generate({ environment: 'testing', replace: true }).hasActiveCertificate).toBe(true);
+    });
+
+    it('un certificado vencido, o sin su clave, no cuenta como activo', () => {
+      const { config, service, setNow } = setup();
+      const imported = service.import({
+        content: signRequestLikeArca(service.generate({ environment: 'testing' }).csrPem),
+      });
+
+      setNow(new Date(imported.expiresAt.getTime() + 1000));
+      expect(service.generate({ environment: 'testing', replace: true }).hasActiveCertificate).toBe(false);
+
+      setNow(new Date('2026-11-04T12:00:00Z'));
+      expect(service.hasActiveCertificate('testing')).toBe(true);
+      rmSync(config().key.testing ?? '');
+      expect(service.hasActiveCertificate('testing')).toBe(false);
+    });
+
+    it('el pedido pendiente lo decide la clave .nueva.key, no el CSR', () => {
+      const { root, service } = setup();
+      const files = resolveCertificateFiles(root, CUIT, 'testing');
+      const request = service.generate({ environment: 'testing' });
+
+      expect(service.pendingRequest('testing')).toEqual({ csrPem: request.csrPem, requestPath: files.pendingRequest });
+
+      // Sin el CSR la clave sigue sirviendo para importar: el pedido está, pero no hay CSR que mostrar.
+      rmSync(files.pendingRequest);
+      expect(service.pendingRequest('testing')).toEqual({ requestPath: files.pendingRequest });
+      expect(service.status('testing').pendingRequestPath).toBe(files.pendingRequest);
+
+      // Un CSR sin su clave no sirve para importar: no es un pedido, y `generar` lo pisa sin preguntar.
+      writeFileSync(files.pendingRequest, request.csrPem);
+      rmSync(files.pendingKey);
+      expect(service.pendingRequest('testing')).toBeUndefined();
+      expect(service.status('testing').pendingRequestPath).toBeUndefined();
+      expect(() => service.generate({ environment: 'testing' })).not.toThrow();
+    });
+
+    describe.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)('la clave pendiente sin permiso', () => {
+      /** Un par importado y un pedido nuevo cuya clave queda en `000`; `run` corre con la clave así. */
+      function withLockedPendingKey(run: (context: ReturnType<typeof setup> & { active: string }) => void) {
+        const context = setup();
+        const active = signRequestLikeArca(context.service.generate({ environment: 'testing' }).csrPem);
+
+        context.service.import({ content: active });
+        context.service.generate({ environment: 'testing' });
+
+        const { pendingKey } = resolveCertificateFiles(context.root, CUIT, 'testing');
+
+        chmodSync(pendingKey, 0o000);
+
+        try {
+          run({ ...context, active });
+        } finally {
+          chmodSync(pendingKey, 0o600);
+        }
+      }
+
+      it('estado: no falla, marca el pedido y dice qué archivo no se puede leer', () => {
+        withLockedPendingKey(({ root, service }) => {
+          const files = resolveCertificateFiles(root, CUIT, 'testing');
+          const status = service.status('testing');
+
+          expect(status).toMatchObject({
+            certificatePath: files.certificate,
+            pendingProblem: `la clave privada .../${CUIT}/testing.nueva.key: no tenés permiso`,
+            pendingRequestPath: files.pendingRequest,
+            unreadable: false,
+          });
+          expect(JSON.stringify(status.pendingProblem)).not.toContain(root);
+          expect(service.pendingRequest('testing')).toMatchObject({
+            problem: `la clave privada .../${CUIT}/testing.nueva.key: no tenés permiso`,
+          });
+        });
+      });
+
+      it('importar uno que no es de la clave activa da un error que nombra la clave pendiente, no EACCES', () => {
+        withLockedPendingKey(({ service }) => {
+          const other = signRequestLikeArca(setup().service.generate({ environment: 'testing' }).csrPem);
+
+          expect(() => service.import({ content: other })).toThrow(
+            expect.objectContaining({
+              code: 'CERTIFICATE_KEY_MISMATCH',
+              message: `No se pudo leer la clave privada .../${CUIT}/testing.nueva.key: no tenés permiso.`,
+            }),
+          );
+        });
+      });
+
+      it('reimportar el certificado de la clave activa sigue andando sin leer la pendiente', () => {
+        withLockedPendingKey(({ active, config, root, service }) => {
+          const files = resolveCertificateFiles(root, CUIT, 'testing');
+
+          expect(service.import({ content: active })).toMatchObject({ keyPath: files.key });
+          expect(config().key.testing).toBe(files.key);
+          expect(existsSync(files.pendingKey)).toBe(true);
+        });
+      });
     });
   });
 

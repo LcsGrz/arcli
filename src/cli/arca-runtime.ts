@@ -10,7 +10,7 @@ import {
 import type { ArcliConfig, ArcliEnvironment } from '../modules/config/config.schemas';
 import type { ConfigService } from '../modules/config/config.service';
 import { checkArcaProfile, loadArcaProfile } from '../services/arca/arca-profile.loader';
-import { restrictFolderToOwner } from '../services/files/restrict-to-owner';
+import { restrictFileToOwner, restrictFolderToOwner } from '../services/files/restrict-to-owner';
 import { certificateBanner, writeTerminalNotice } from '../ui';
 
 import { withConfigService } from './config-service';
@@ -75,10 +75,11 @@ function assertProfileConfigured(config: ArcliConfig, environment: ArcliEnvironm
 
 /**
  * Los tickets dan acceso a ARCA como este CUIT por unas horas: las carpetas de versiones viejas pasan a 0700, antes de
- * leer los certificados.
+ * leer los certificados. El config.json (CUIT y cuentas bancarias) de una version vieja pasa a 0600, sin reescribirlo.
  */
 function restrictProfileFolders(service: ConfigService, config: ArcliConfig): void {
   restrictFolderToOwner(dirname(service.getPath()));
+  restrictFileToOwner(service.getPath());
   restrictFolderToOwner(service.resolveTicketPath(config));
 }
 

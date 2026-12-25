@@ -1,4 +1,4 @@
-// Los avisos de `yarn dev` en una caja, con el aspecto de `attentionPanel` y `errorPanel` de src/ui. El wrapper corre
+// Los avisos de `bun run dev` en una caja, con el aspecto de `attentionPanel` y `errorPanel` de src/ui. El wrapper corre
 // antes de tsx y no puede importar esos paneles (son TypeScript), así que arma uno mínimo con boxen, el mismo que usa
 // `renderPanel`. Los bordes, colores, márgenes y ancho son copia de `UI_THEME` (src/ui/theme/theme.ts):
 // scripts/dev/__tests__/aviso.test.mjs controla que sigan iguales.

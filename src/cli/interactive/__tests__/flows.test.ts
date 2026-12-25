@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { checkAssociatedInArca } from '../../../modules/billing/billing.associated-lookup';
 import { BillingService } from '../../../modules/billing/billing.service';
-import { getVoucherKindByShortcut, VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
+import { getVoucherKindByShortcut, VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
 import { initialAdvancedOptions } from '../../../modules/interactive/billing-optionals';
 import { buildEquivalentCommand } from '../../../modules/interactive/equivalent-command';
 import { buildInvoiceInput, type InvoiceState } from '../../../modules/interactive/invoice-input';
@@ -41,7 +41,6 @@ const savedConfig = vi.fn();
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     // Sin cuentas guardadas: la oferta de la cuenta escrita la suma.
     public getConfig() {
       return {};
@@ -2146,6 +2145,7 @@ describe('flujos del modo interactivo', () => {
       script = createScript([
         [/Qué comprobantes querés consultar/, 'Nota de crédito B'],
         [/Qué nota de crédito B querés ver/, '00003-00000014'],
+        [/¿Generamos el PDF/, 'No'],
         [/Qué nota de crédito B querés ver/, BACK],
       ]);
 
@@ -2180,6 +2180,7 @@ describe('flujos del modo interactivo', () => {
         [/Qué factura B querés ver/, 'Ingresar el número a mano'],
         [/Punto de venta/, '7'],
         [/^Número/, '14'],
+        [/¿Generamos el PDF/, 'No'],
         [/Qué factura B querés ver/, BACK],
       ]);
 
@@ -2193,7 +2194,19 @@ describe('flujos del modo interactivo', () => {
     it('volver sale sin consultar', async () => {
       script = createScript([[/Qué comprobantes/, BACK]]);
 
-      await runHistoryFlow(createSession([invoice()]));
+      const session = createSession([invoice()]);
+      const getLastNumber = vi.spyOn(session.historyGateway, 'getLastNumber');
+      const getVoucher = vi.spyOn(session.historyGateway, 'getVoucher');
+      const getSalesPoints = vi.spyOn(session.salesPoints, 'get');
+      const printed = capture();
+
+      await runHistoryFlow(session);
+
+      expect(script.asked).toHaveLength(1);
+      expect(getLastNumber).not.toHaveBeenCalled();
+      expect(getVoucher).not.toHaveBeenCalled();
+      expect(getSalesPoints).not.toHaveBeenCalled();
+      expect(printed()).toBe('');
     });
   });
 });

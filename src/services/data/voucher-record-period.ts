@@ -39,14 +39,10 @@ function readPeriodRecordsInTransaction(
   return decodeRecords(connection, rows, `cae IN (SELECT cae FROM comprobantes WHERE ${IN_PERIOD})`, { desde, hasta });
 }
 
-export function readPeriodRecords(connection: SqliteConnection, desde: string, hasta: string): StoredVoucherRecord[] {
-  return inReadTransaction(connection, () => readPeriodRecordsInTransaction(connection, desde, hasta));
-}
-
 /**
- * Por tipo y punto de venta, el número más alto antes del período y el más bajo después, y la fecha de cada uno (del
- * vigente con ese número: el número es único entre los vigentes). Se elige por número y no por fecha porque el control
- * de bordes compara números contiguos (`vat-book.completeness.ts`): en WSFE las fechas no bajan con el número, y cuando
+ * Por tipo y punto de venta, el número más alto antes del período y el más bajo después, con la fecha y la fuente de
+ * cada uno (del vigente con ese número: el número es único entre los vigentes). Se elige por número y no por fecha porque el control
+ * de bordes compara números contiguos (`voucher-series.ts`): en WSFE las fechas no bajan con el número, y cuando
  * bajan (WSFEX, homologación reiniciada) el Libro IVA lo trata como numeración desordenada.
  */
 const BOUNDARIES_SQL = `WITH vecinos AS (
@@ -58,8 +54,8 @@ const BOUNDARIES_SQL = `WITH vecinos AS (
   GROUP BY tipo_arca, punto_venta
 )
 SELECT vecinos.tipo_arca, vecinos.punto_venta,
-  vecinos.anterior, anterior.fecha AS anterior_fecha,
-  vecinos.siguiente, siguiente.fecha AS siguiente_fecha
+  vecinos.anterior, anterior.fecha AS anterior_fecha, anterior.fuente AS anterior_fuente,
+  vecinos.siguiente, siguiente.fecha AS siguiente_fecha, siguiente.fuente AS siguiente_fuente
 FROM vecinos
 LEFT JOIN comprobantes AS anterior ON anterior.tipo_arca = vecinos.tipo_arca
   AND anterior.punto_venta = vecinos.punto_venta AND anterior.numero = vecinos.anterior
@@ -69,22 +65,27 @@ LEFT JOIN comprobantes AS siguiente ON siguiente.tipo_arca = vecinos.tipo_arca
   AND siguiente.reemplazado_por IS NULL
 ORDER BY vecinos.tipo_arca, vecinos.punto_venta`;
 
-/** Un vecino: número y fecha juntos, o ninguno de los dos. */
+/** Un vecino: número, fecha y fuente juntos, o ninguno. */
 function neighbor(
   row: Readonly<Record<string, unknown>>,
   column: 'anterior' | 'siguiente',
 ): PeriodNeighbor | undefined {
   const numero = decode(row, column, 'int') as number | undefined;
   const fecha = decode(row, `${column}_fecha`, 'text') as string | undefined;
+  const fuente = decode(row, `${column}_fuente`, 'text') as string | undefined;
 
-  if ((numero === undefined) !== (fecha === undefined)) {
+  if (numero === undefined && fecha === undefined && fuente === undefined) {
+    return undefined;
+  }
+
+  if (numero === undefined || fecha === undefined || fuente === undefined) {
     throw damaged('Un vecino del período');
   }
 
-  return numero === undefined || fecha === undefined ? undefined : { fecha, numero };
+  return { fecha, fuente, numero };
 }
 
-export function readPeriodBoundaries(connection: SqliteConnection, desde: string, hasta: string): PeriodBoundary[] {
+function readPeriodBoundaries(connection: SqliteConnection, desde: string, hasta: string): PeriodBoundary[] {
   return connection.all(BOUNDARIES_SQL, { desde, hasta }).map((row) => {
     const previous = neighbor(row, 'anterior');
     const next = neighbor(row, 'siguiente');
@@ -98,7 +99,7 @@ export function readPeriodBoundaries(connection: SqliteConnection, desde: string
   });
 }
 
-export function readLastNumbers(connection: SqliteConnection): LastNumber[] {
+function readLastNumbers(connection: SqliteConnection): LastNumber[] {
   return connection
     .all('SELECT tipo_arca, punto_venta, numero, consultado_el FROM ultimos_numeros ORDER BY tipo_arca, punto_venta')
     .map((row) => {

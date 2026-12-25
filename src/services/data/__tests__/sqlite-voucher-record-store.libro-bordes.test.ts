@@ -257,6 +257,11 @@ describe('completar: bordes (LIBRO-1)', () => {
     ['las mismas filas en otro orden', { items: [ITEM, OTHER_ITEM] }, { items: [OTHER_ITEM, ITEM] }],
     ['menos filas guardadas que las de ARCA', { items: [ITEM] }, { items: [ITEM, OTHER_ITEM] }],
     ['más filas guardadas que las de ARCA', { items: [ITEM, OTHER_ITEM] }, { items: [ITEM] }],
+    [
+      'la primera fila igual y la segunda distinta',
+      { items: [ITEM, OTHER_ITEM] },
+      { items: [ITEM, { ...OTHER_ITEM, cantidad: '3.000000' }] },
+    ],
     ['un dato guardado en NULL que ARCA informa', { items: [{ ...ITEM, codigo: undefined }] }, { items: [ITEM] }],
   ])('%s deja el detalle incompleto', async (_name, stored, fromArca) => {
     await expect(completenessAfter(stored, fromArca)).resolves.toBe(0);

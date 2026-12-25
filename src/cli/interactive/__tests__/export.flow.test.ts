@@ -6,7 +6,9 @@ import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { BACK } from '../../../modules/interactive/wizard';
 import { exportAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
-import { noticePanel, stripAnsi } from '../../../ui';
+import { printed } from '../../../testing/printed';
+import { noticePanel } from '../../../ui';
+import { useFreshDataDirectory } from '../../__tests__/fresh-data-directory.fixture';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { outputState } from '../../closed-output';
 import { attachExportPdf } from '../../commands/export.command.pdf';
@@ -15,7 +17,9 @@ import { runExportFlow } from '../export.flow';
 import { withOutputGuard } from '../output-guard';
 import type { InteractiveSession } from '../session';
 
-import { createScript, editing, onlyChoices, rejecting, type ScriptedAnswer, singleExportItem } from './script';
+import { createScript, editing, KEEP, onlyChoices, rejecting, type ScriptedAnswer, singleExportItem } from './script';
+
+useFreshDataDirectory();
 
 let script = createScript([]);
 const savedConfig = vi.fn();
@@ -101,7 +105,6 @@ vi.mock('../../commands/export.command.pdf', () => ({
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public changeValues({ set }: { set: ReadonlyArray<readonly [string, string]> }) {
       set.forEach(([key, value]) => savedConfig(key, value));
     }
@@ -132,15 +135,6 @@ function createSession(config: Record<string, unknown> = {}): InteractiveSession
     salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
-}
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
 }
 
 describe('runExportFlow', () => {
@@ -189,6 +183,30 @@ describe('runExportFlow', () => {
     }
   });
 
+  it('cambia los signos tipográficos y avisa de las letras que ARCA no guarda, sin frenar', async () => {
+    script = createScript([
+      [/cliente del exterior/, 'Łódź O’Neill'],
+      [/Domicilio/, '123 Main St'],
+      [/País de destino/, 'estados unidos'],
+      [/ID impositivo/, '12-3456789'],
+      [/Qué exportás/, 'Servicios'],
+      [/Moneda del comprobante/, 'Dólares'],
+      [/Cómo te pagan/, 'En dólares'],
+      ...singleExportItem('1.500', 'Consultoría de software'),
+      [/Forma de pago/, 'Transferencia Internacional'],
+      [/Actividad de WSFEX/, '620100'],
+      [/Fecha de pago/, ''],
+      [/Agregamos algún opcional/, []],
+      [/Emitimos la factura de exportación E en testing/, 'Sí, emitir ahora'],
+      [/Guardamos la actividad 620100/, 'No'],
+    ]);
+
+    await runExportFlow(createSession());
+
+    expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ Cliente: "Łódź O'Neill" }));
+    expect(printed().replace(/[│┃╏\s]+/g, ' ')).toContain('"Ł" y "ź" en el nombre del receptor.');
+  });
+
   it('emite una E de servicios en dólares y ofrece guardar la actividad escrita a mano', async () => {
     script = createScript([
       [/cliente del exterior/, 'ACME LLC'],
@@ -230,7 +248,7 @@ describe('runExportFlow', () => {
       expect.stringContaining('`arcli ultimos fe --pv 4'),
     ]);
     expect(printed()).toContain(
-      "arcli fe -m 1500 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --descripcion 'Consultoría de software' --moneda DOL --misma-moneda --testing --emitir",
+      "arcli fe --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --id-impositivo 12-3456789 --actividad 620100 --item 'Consultoría de software|1|1500' --moneda DOL --misma-moneda --testing --emitir",
     );
     expect(savedConfig).toHaveBeenCalledWith('exportacion.actividad', '620100');
   });
@@ -280,7 +298,7 @@ describe('runExportFlow', () => {
     expect(savedConfig).not.toHaveBeenCalled();
     expect(printed()).toContain('No se emitió nada.');
     expect(printed()).toContain(
-      "--tipo-expo 1 --actividad 620100 --moneda PES --incoterm FOB --permiso 26001EC01000123A --permiso 26001EC01000124B --permiso-existente --forma-pago 'Carta de crédito'",
+      "--tipo-expo 1 --actividad 620100 --item 'Según detalle|1|800' --moneda PES --incoterm FOB --permiso 26001EC01000123A --permiso 26001EC01000124B --permiso-existente --forma-pago 'Carta de crédito'",
     );
   });
 
@@ -303,7 +321,7 @@ describe('runExportFlow', () => {
       [/Cantidad/, '1'],
       [/Unidad/, 'unidades'],
       [/^(?:Importe|Precio unitario)/, '500'],
-      [/Descripción del ítem 3/, ''],
+      [/Descripción del ítem 3/, KEEP],
       [/Importe total de la factura de exportación E: 1\.500 USD \(2 ítems\)/, 'Confirmar'],
       [/Incoterm/, 'FOB'],
       [/Permisos de embarque/, ''],
@@ -341,7 +359,7 @@ describe('runExportFlow', () => {
         Obs: 'Pedido 42',
       }),
     );
-    expect(printed()).toContain("-m 1500 --receptor-nombre 'ACME LLC'");
+    expect(printed()).toContain("arcli fe --receptor-nombre 'ACME LLC'");
     expect(printed()).toContain(
       "--item 'Bienes varios|2|500|1' --item 'Flete|1|500' --moneda DOL --cm 1200,50 --incoterm FOB --incoterms-desc 'Free on board, BA' --idioma 2 --observaciones 'Pedido 42' --testing --emitir",
     );
@@ -443,7 +461,7 @@ describe('runExportFlow', () => {
 
       expect(gateway.authorize).not.toHaveBeenCalled();
       expect(printed()).toContain(
-        "--descripcion 'Consultoría' --moneda PES --forma-pago Transferencia --observaciones 'Pedido 42'",
+        "--item 'Consultoría|1|100' --moneda PES --forma-pago Transferencia --observaciones 'Pedido 42'",
       );
     });
 
@@ -518,8 +536,9 @@ describe('runExportFlow', () => {
       await runExportFlow(createSession({ exportacion: { actividad: 620100 } }));
 
       // Servicios en dólares: la vista previa usa la de aduana del día hábil anterior a la fecha elegida (EXPO-7). El
-      // aviso de la cotización, antes de elegir la fecha, mostró la del día hábil anterior a hoy (NAV-9).
-      expect(quotations.mock.calls).toEqual([['20261117'], ['20261115']]);
+      // aviso de la cotización, antes de elegir la fecha, mostró la del día hábil anterior a hoy (NAV-9). ARCA da una
+      // más vieja que la pedida, así que cada una se consulta también al día siguiente.
+      expect(quotations.mock.calls).toEqual([['20261117'], ['20261118'], ['20261115'], ['20261116']]);
       expect(printed()).toContain('--fecha 16/11/2026');
       expect(printed()).toContain('--fecha-pago 17/11/2026');
     });
@@ -1135,7 +1154,7 @@ describe('runExportFlow: volver en cada paso, ARCA que falla y el PDF despues de
   it.each([
     ['cortado por la salida rota', true, cancelled, 1],
     ['cancelado con Ctrl+C', false, cancelled, 0],
-    ['que falló', false, { error: { code: 'PDF_PLUGIN_MISSING', message: 'x' } }, 1],
+    ['que falló', false, { error: { code: 'PDF_GENERATION_ERROR', message: 'x' } }, 1],
     ['generado', false, { path: '/x.pdf' }, 0],
   ])('un PDF %s: lo que dice el aviso de la salida (ERR-18)', async (_name, lost, outcome, missing) => {
     vi.mocked(attachExportPdf).mockImplementationOnce(async (result) => {
@@ -1241,7 +1260,7 @@ describe('runExportFlow: la cotización después de la moneda (NAV-9)', () => {
   });
 
   it('valida como `--cm`: 0 y 1 no son cotizaciones', async () => {
-    script = goodsIn('Dólares', rejecting('1.300', ['0', /mayor a 0|acordada/], ['1', /acordada/]));
+    script = goodsIn('Dólares', rejecting('1.300', ['0', /mayor a 0/], ['1', /no puede ser 1/]));
 
     await runExportFlow(createSession({ exportacion: { actividad: 620100 } }));
 
@@ -1581,7 +1600,7 @@ describe('runExportFlow: el cobro y la moneda (ARQ-22)', () => {
       const errors = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
 
       vi.mocked(gateway.getQuotations)
-        .mockResolvedValueOnce([{ code: 'DOL', date: '20261029', rate: 1174.6 }])
+        .mockResolvedValueOnce([{ code: 'DOL', rate: 1174.6 }])
         .mockResolvedValueOnce([{ code: '060', date: '20261029', rate: 1350.25 }]);
       script = createScript([
         [/cliente del exterior/, 'ACME LLC'],
@@ -1620,7 +1639,7 @@ describe('runExportFlow: el cobro y la moneda (ARQ-22)', () => {
   ])('con la tabla de monedas %s ofrece dólares, pesos o escribir el código', async (_case, fail) => {
     fail();
     script = exportOf('Servicios', [
-      [/Moneda del comprobante/, rejecting('eur', ['euros', /código de tres caracteres/])],
+      [/Moneda del comprobante/, rejecting('eur', ['euros', /tiene que tener 3 caracteres/])],
       [/Cómo te pagan/, 'En euros'],
     ]);
 
@@ -1691,7 +1710,7 @@ describe('runExportFlow: el país y el CUIT del país de una lista donde tambié
 
     expect(byName.sent).toMatchObject({ Dst_cmp: 212 });
     expect(byName.command).toBe(
-      "arcli fe -m 100 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --moneda PES --testing --emitir",
+      "arcli fe --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --item 'Según detalle|1|100' --moneda PES --testing --emitir",
     );
 
     for (const typed of ['estados unidos', '212']) {

@@ -1,4 +1,6 @@
 import { InputValidationError } from '../../lib/errors/app-error';
+import { documentTypeCode, ivaConditionCode } from '../catalog/arca-codes';
+import { clientText } from '../clients/client-rules';
 import type { ClientData, StoredClient } from '../clients/client-store';
 import {
   assertNotWithSavedClient,
@@ -10,8 +12,8 @@ import {
   type SaveClientSkipReason,
   type SourcedSaveClientRequest,
 } from '../clients/client-to-save';
+import { writtenClientRef } from '../clients/saved-client';
 
-import { documentTypeCode, ivaConditionCode } from './arca-codes';
 import type { BatchItemError } from './billing.batch';
 import { toBatchItemError } from './billing.batch';
 import type { BillingInputLayers } from './billing.input-groups';
@@ -98,7 +100,7 @@ export function resolveBillingSaveClientRequest(
     }
   }
 
-  const savedClient = Boolean(layers.flags.cliente?.trim() || layers.file.cliente?.trim());
+  const savedClient = writtenClientRef(layers) !== undefined;
 
   assertSaveClientApplies(request, { hasAssociatedVoucher, savedClient });
 
@@ -245,8 +247,8 @@ export function clientDataFromBillingInput(
   const padron = input.ivaConditionSource === 'padron' || (input.receiverFromPadron?.length ?? 0) > 0;
   const hasDocument = input.documentType !== 'consumidor-final' && input.documentNumber !== undefined;
   const alias = written.alias ?? input.saveClient?.alias;
-  const nombre = text(written.name) ?? text(input.receiverName);
-  const domicilio = text(written.address) ?? text(input.receiverAddress);
+  const nombre = clientText(written.name) ?? clientText(input.receiverName);
+  const domicilio = clientText(written.address) ?? clientText(input.receiverAddress);
 
   return {
     ...(alias === undefined ? {} : { alias }),
@@ -258,10 +260,4 @@ export function clientDataFromBillingInput(
       : {}),
     ...(padron ? { padronConsultadoEl: now.toISOString() } : {}),
   };
-}
-
-function text(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-
-  return trimmed ? trimmed : undefined;
 }

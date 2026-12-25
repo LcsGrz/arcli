@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
 import { clientCount, voucherCount } from '../../cli/__tests__/local-data-seed.fixture';
 import { clientCountryName } from '../../modules/clients/client-country';
@@ -11,7 +11,7 @@ import { openSqliteClientStore, openSqliteVoucherRecordStore } from '../../servi
 import { localDataPathsFor, movableClock, SEED_VERSION } from '../local-data-seed';
 
 /**
- * TEST-26: `yarn datos:ejemplo` (scripts/dev/datos-ejemplo.ts) sobre una carpeta temporal, como lo corre quien
+ * TEST-26: `bun run datos:ejemplo` (scripts/dev/datos-ejemplo.ts) sobre una carpeta temporal, como lo corre quien
  * desarrolla. Vive acá y no al lado del script porque fuera de src/ solo src/cli/data-directory.ts nombra ARCLI_CONFIG_DIR.
  */
 
@@ -30,8 +30,12 @@ function dataFolder(config?: Record<string, unknown>): string {
   return folder;
 }
 
+// Los scripts corren con Node, como en el CI y en la máquina de quien los usa. Con `bun test`, process.execPath es
+// bun, que en Windows no corre estos scripts igual (`--import tsx`, el npm que viene con Node).
+const NODE = process.versions.bun ? 'node' : process.execPath;
+
 function run(folder: string, args: readonly string[]) {
-  const result = spawnSync(process.execPath, ['--import', import.meta.resolve('tsx'), ...args], {
+  const result = spawnSync(NODE, ['--import', import.meta.resolve('tsx'), ...args], {
     encoding: 'utf8',
     env: { ...process.env, ARCLI_CONFIG_DIR: folder },
   });
@@ -40,6 +44,23 @@ function run(folder: string, args: readonly string[]) {
 }
 
 const seed = (folder: string) => run(folder, [SCRIPT]);
+
+let shared: { readonly folder: string; readonly result: ReturnType<typeof seed> } | undefined;
+
+/**
+ * Una carpeta ya sembrada y lo que contestó el script: la siembra el primer test que la pide y la usan los demás, que
+ * solo la leen o vuelven a sembrar (que no cambia nada). Sembrar es lo que más tarda.
+ */
+function seededFolder() {
+  if (!shared) {
+    const folder = mkdtempSync(join(tmpdir(), 'arcli-datos-ejemplo-'));
+
+    writeFileSync(join(folder, 'config.json'), JSON.stringify({ cuit: CUIT }));
+    shared = { folder, result: seed(folder) };
+  }
+
+  return shared;
+}
 
 /** Lo que lista `arcli datos copias`: nombre y tipo, de la más nueva a la más vieja. */
 function listedCopies(folder: string, flag: '--clientes' | '--testing') {
@@ -90,10 +111,13 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { force: true, recursive: true });
 });
 
-describe('yarn datos:ejemplo', () => {
+afterAll(() => {
+  if (shared) rmSync(shared.folder, { force: true, recursive: true });
+});
+
+describe('bun run datos:ejemplo', () => {
   it('siembra clientes t- y comprobantes de testing a su documento, con copias, y nunca producción', async () => {
-    const folder = dataFolder({ cuit: CUIT });
-    const run = seed(folder);
+    const { folder, result: run } = seededFolder();
     const paths = localDataPathsFor(folder, CUIT);
 
     expect(run.stderr).toBe('');
@@ -155,10 +179,10 @@ describe('yarn datos:ejemplo', () => {
   }, 30_000);
 
   it('deja copias de comprobantes y de clientes que `arcli datos copias` lista, cada una con menos que la siguiente', () => {
-    const folder = dataFolder({ cuit: CUIT });
+    const { folder, result } = seededFolder();
     const { clientCopy, voucherCopy } = localDataPathsFor(folder, CUIT);
 
-    expect(seed(folder).stdout).toContain(
+    expect(result.stdout).toContain(
       '- Copias de clientes: clientes-2026-11-28-120000.db, clientes-2026-11-27-110000.db, clientes-2026-11-26-120000.db, clientes-2026-11-25-120000.db',
     );
     expect(listedCopies(folder, '--testing')).toEqual([
@@ -194,10 +218,10 @@ describe('yarn datos:ejemplo', () => {
   }, 60_000);
 
   it('la segunda vez no duplica nada y dice que ya estaban', async () => {
-    const folder = dataFolder({ cuit: CUIT });
+    const { folder, result } = seededFolder();
     const paths = localDataPathsFor(folder, CUIT);
 
-    expect(seed(folder).code).toBe(0);
+    expect(result.code).toBe(0);
     const clientsBefore = await clients(folder);
     const copiesBefore = readdirSync(join(paths.cuitFolder, 'testing', 'copias')).sort();
     const again = seed(folder);

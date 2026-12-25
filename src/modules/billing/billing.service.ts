@@ -3,11 +3,20 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { errorText } from '../../lib/files/file-error';
 import { assertRules } from '../../lib/rules/rules';
 import type { Clock } from '../../lib/time/clock';
+import { conceptCode, documentTypeCode, ivaConditionCode } from '../catalog/arca-codes';
+import { findArcaCurrency, resolveBillingCurrencyCode } from '../catalog/currency-codes';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { getVoucherKindByShortcut } from '../catalog/voucher-kind-map';
+import { formatNextVouchers, formatVoucherSubject } from '../catalog/voucher-names';
 import { MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
+import type { SentVoucher } from '../emission/emission.errors';
+import { createDryRunResponse } from '../emission/emission-result';
+import { shouldEmit } from '../emission/emit-decision';
+import { type BeforeSending, type SaveBeforeSending, sendVoucher } from '../emission/send-voucher';
 import { evaluateFceObligation, type FceObligationGateway, shouldCheckFceObligation } from '../fce/fce-obligation';
 import type { PadronGateway } from '../padron/padron';
+import type { IssuedVoucher } from '../vouchers/voucher-history';
 
-import { conceptCode, documentTypeCode, ivaConditionCode } from './arca-codes';
 import { resolveTaxAmounts, sumTaxAmounts } from './billing.amounts';
 import { resolveAssociatedPeriod } from './billing.associated-period';
 import { resolveAssociatedVouchers } from './billing.associated-vouchers';
@@ -22,27 +31,15 @@ import {
 } from './billing.currency';
 import { resolveBillingDateRange } from './billing.date-range';
 import { futureDateWarnings, resolveBillingDate } from './billing.dates';
-import { shouldEmit } from './billing.emit-decision';
-import { EmissionUncertainError, type SentVoucher } from './billing.errors';
 import { resolveElectronicCreditOptionals } from './billing.fce';
 import { missingIvaReceiverMessage, validateIvaConditionForVoucher } from './billing.iva-receptor';
 import { type PadronResolution, resolveIvaConditionFromPadron } from './billing.padron';
 import { CONSUMER_IDENTIFICATION_THRESHOLD_RULE } from './billing.rules';
-import { type BillingCommandInput, describePointOfSaleOutOfRange, MAX_WSFE_POINT_OF_SALE } from './billing.schemas';
-import type { VoucherKindDefinition } from './billing.types';
-import type {
-  BillingExecutionResult,
-  BillingGateway,
-  BillingResponseSummary,
-  BillingRuntime,
-} from './billing.types.internal';
+import { type BillingCommandInput, pointOfSaleLimitProblem } from './billing.schemas';
+import type { BillingExecutionResult, BillingGateway, BillingRuntime } from './billing.types.internal';
 import { validateDocumentIdentity, validateUncategorizedReceiver } from './billing.validation';
-import { createDryRunResponse, mapBillingResponse } from './billing-response';
-import { findArcaCurrency, resolveBillingCurrencyCode } from './currency-codes';
-import type { BeforeSending } from './emission-interruption';
-import { getVoucherKindByShortcut } from './voucher-kind-map';
-import { formatNextVouchers, formatVoucherSubject } from './voucher-names';
-import type { UnnumberedVoucherRequest } from './voucher-request';
+import { confirmedBillingResponse, mapBillingResponse } from './billing-response';
+import type { UnnumberedVoucherRequest, VoucherRequest } from './voucher-request';
 
 export interface BillingPreviewOptions {
   readonly input: BillingCommandInput;
@@ -61,6 +58,12 @@ export interface BillingEmitOptions extends BillingPreviewOptions {
    * y solo se pide el numero. Sin ella (`--emitir`, `--json`), se arma al emitir.
    */
   readonly preview?: Pick<BillingExecutionResult, 'payload'>;
+  readonly saveBeforeSending?: SaveBeforeSending<VoucherRequest>;
+  /**
+   * El numero con que ya se mando, para reintentarlo: no se pide otro. ARCA no autoriza dos veces el mismo, asi que si la
+   * solicitud anterior llega tarde sale una sola.
+   */
+  readonly voucherNumber?: number;
 }
 
 type ExchangeRateInput = Pick<
@@ -76,6 +79,15 @@ export interface BillingServiceOptions {
   readonly clock: Clock;
 }
 
+/**
+ * Lo que muestra el resultado: la solicitud sin el numero, que va aparte.
+ */
+export const withoutNumber = ({
+  CbteDesde: _from,
+  CbteHasta: _to,
+  ...payload
+}: VoucherRequest): UnnumberedVoucherRequest => payload;
+
 export class BillingService {
   private readonly clock: Clock;
 
@@ -83,10 +95,6 @@ export class BillingService {
     this.clock = options.clock;
   }
 
-  /**
-   * Completa la cotizacion oficial en moneda extranjera sin --cm: con --misma-moneda es obligatoria y sin ella es el
-   * default. Se resuelve antes de la vista previa para que el preview muestre el valor que se va a enviar.
-   */
   /**
    * Una moneda que ARCLI no conoce se busca en la tabla de WSFEv1 antes de pedir su cotizacion: si no esta, es error
    * de entrada (10037). Las de `ARCA_CURRENCIES` no se consultan. Si la tabla no se puede leer, sigue: decide ARCA.
@@ -227,9 +235,10 @@ export class BillingService {
       );
     }
 
-    // Fuera del try: si falla la autenticacion o el pedido del ultimo numero, no se envio nada a ARCA
+    // Fuera de `sendVoucher`: si falla la autenticacion o el pedido del ultimo numero, no se envio nada a ARCA
     // y el error sale tal cual (certificado, ARCA no disponible), sin sugerir que pudo emitirse.
-    const voucherNumber = await options.gateway.getNextVoucherNumber(payload.PtoVta, payload.CbteTipo);
+    const voucherNumber =
+      options.voucherNumber ?? (await options.gateway.getNextVoucherNumber(payload.PtoVta, payload.CbteTipo));
     const sent: SentVoucher = {
       arcaType: voucherKind.arcaType,
       environment: options.runtime.environment,
@@ -237,35 +246,62 @@ export class BillingService {
       shortcut: voucherKind.shortcut,
       voucherNumber,
     };
-    let response: BillingResponseSummary;
+    const request: VoucherRequest = { ...payload, CbteDesde: voucherNumber, CbteHasta: voucherNumber };
+    const response = await sendVoucher({
+      beforeSending: options.beforeSending,
+      read: mapBillingResponse,
+      request,
+      saveBeforeSending: options.saveBeforeSending,
+      send: (toSend) => options.gateway.createVoucher(toSend),
+      sent,
+    });
 
-    // Tambien fuera del try: si frena, no se envio. Sin `await` entre esto y la llamada que emite.
-    options.beforeSending?.(sent);
+    return this.issuedResult(options, { payload, response, voucherNumber });
+  }
 
-    try {
-      const answer = await options.gateway.createVoucher({
-        ...payload,
-        CbteDesde: voucherNumber,
-        CbteHasta: voucherNumber,
-      });
-
-      // Adentro del try: lo que no se puede leer es una emision sin confirmar (ERR-16).
-      response = mapBillingResponse(answer);
-    } catch (error) {
-      throw new EmissionUncertainError({ ...sent, cause: error });
-    }
+  /**
+   * El resultado de uno que se mando sin respuesta clara y que ARCA confirmo al consultar su numero: el mismo que habria
+   * dado `emit`, con `notice` entre sus avisos.
+   */
+  public confirmedResult(
+    options: Pick<BillingEmitOptions, 'input' | 'runtime' | 'warnings'>,
+    confirmed: {
+      readonly cae: string;
+      readonly notice: string;
+      readonly request: VoucherRequest;
+      readonly voucher: IssuedVoucher;
+    },
+  ): BillingExecutionResult {
+    const { request } = confirmed;
+    const response = confirmedBillingResponse(confirmed.cae, confirmed.voucher);
+    const result = this.issuedResult(options, {
+      payload: withoutNumber(request),
+      response,
+      voucherNumber: request.CbteDesde,
+    });
 
     return {
+      ...result,
+      warnings: [...(result.warnings ?? []), confirmed.notice],
+      warningsOnEmission: [confirmed.notice],
+    };
+  }
+
+  private issuedResult(
+    { input, runtime, warnings = [] }: Pick<BillingEmitOptions, 'input' | 'runtime' | 'warnings'>,
+    issued: Required<Pick<BillingExecutionResult, 'payload' | 'response' | 'voucherNumber'>>,
+  ): BillingExecutionResult {
+    return {
       dryRun: false,
-      environment: options.runtime.environment,
-      payload,
-      receiver: describeReceiver(options.input),
-      ...(options.input.bankAccount ? { bankAccount: options.input.bankAccount } : {}),
-      ...(options.input.savedClient ? { savedClient: options.input.savedClient } : {}),
-      response,
-      voucherNumber,
-      voucherKind,
-      warnings: options.warnings ?? [],
+      environment: runtime.environment,
+      payload: issued.payload,
+      receiver: describeReceiver(input),
+      ...(input.bankAccount ? { bankAccount: input.bankAccount } : {}),
+      ...(input.savedClient ? { savedClient: input.savedClient } : {}),
+      response: issued.response,
+      voucherNumber: issued.voucherNumber,
+      voucherKind: this.requireVoucherKind(input.shortcut),
+      warnings,
     };
   }
 
@@ -380,7 +416,7 @@ export class BillingService {
   }
 
   /** Hoy en Argentina (yyyymmdd), leido en cada operacion. */
-  private today(): string {
+  today(): string {
     return formatDateAsArcaDate(this.clock.now());
   }
 
@@ -392,8 +428,10 @@ export class BillingService {
     }
 
     // El de `--pv` lo frena la entrada; el de la config, aca.
-    if (pointOfSale > MAX_WSFE_POINT_OF_SALE) {
-      throw new InputValidationError(describePointOfSaleOutOfRange('El punto de venta', pointOfSale, 10004));
+    const problem = pointOfSaleLimitProblem('El punto de venta', pointOfSale, 10_004);
+
+    if (problem) {
+      throw new InputValidationError(problem);
     }
 
     return pointOfSale;

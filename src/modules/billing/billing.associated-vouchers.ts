@@ -1,13 +1,18 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { assertRules } from '../../lib/rules/rules';
+import type { VoucherFamily, VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import {
+  getVoucherKindByArcaType,
+  getVoucherKindByFamilyAndLetter,
+  isNote,
+  isReceipt,
+} from '../catalog/voucher-kind-map';
+import { formatVoucherLabel, formatVoucherSubject, formatVoucherWithArticle } from '../catalog/voucher-names';
 
 import { parseBillingDateInput } from './billing.dates';
 import { ASSOCIATED_NOT_AFTER_NOTE_RULE } from './billing.rules';
 import type { BillingCommandInput } from './billing.schemas';
-import type { VoucherFamily, VoucherKindDefinition } from './billing.types';
-import { getVoucherKindByArcaType, getVoucherKindByFamilyAndLetter, isNote, isReceipt } from './voucher-kind-map';
-import { formatVoucherLabel, formatVoucherSubject, formatVoucherWithArticle } from './voucher-names';
 import type { VoucherRequestAssociated } from './voucher-request';
 
 interface ResolveAssociatedVoucherOptions {

@@ -1,16 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { arcliConfigSchema } from '../../../modules/config/config.schemas';
+import { EXPORT_VOUCHER_KIND } from '../../../modules/catalog/export-kinds';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
-import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
 import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
 import { BACK } from '../../../modules/interactive/wizard';
 import { formatEmptyVoucherList } from '../../../modules/vouchers/voucher-history.presenter';
-import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
+import { createExportSession } from '../../../testing/interactive-sessions';
+import { printed } from '../../../testing/printed';
 import { stripAnsi } from '../../../ui';
-import type { CliArcaRuntime } from '../../arca-runtime';
 import { runExportNoteFlow } from '../export-note.flow';
-import type { InteractiveSession } from '../session';
 
 import { createScript, noteExportItem, onlyChoices } from './script';
 
@@ -96,31 +94,6 @@ vi.mock('../../commands/export.command.pdf', () => ({
   attachExportPdf: async (result: unknown) => result,
 }));
 
-function createSession(): InteractiveSession {
-  return {
-    arca: {} as never,
-    billingGateway: fakeBillingGateway(),
-    historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
-    runtime: {
-      config: arcliConfigSchema.parse({ cuit: '20111111112', puntoVentaPorDefecto: 4 }),
-      cuit: 20111111112,
-      environment: 'testing',
-      pointOfSale: 4,
-    } as unknown as CliArcaRuntime,
-    salesPoints: NO_SALES_POINTS,
-    service: {} as never,
-  };
-}
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
-}
-
 /** Las opciones de la lista de facturas E que se mostró. */
 function pickerChoices(): string[] {
   const call = script.chooseStep.mock.calls.find(([message]) => /^¿Sobre qué factura de exportación E\?/.test(message));
@@ -144,6 +117,21 @@ afterEach(() => {
   expect(script.remaining()).toBe(0);
 });
 
+/** La factura E 39 sale rechazada en ARCA: una nota E no la puede ajustar. Al terminar el test, todas aprobadas. */
+function rejectInvoice39(): void {
+  vi.mocked(gateway.getVoucher).mockClear();
+  vi.mocked(gateway.getVoucher).mockImplementation(async (query) =>
+    query.arcaType === 19 && query.pointOfSale === 4 && query.number <= LAST_NUMBER
+      ? { ...invoice(query.number), ...(query.number === 39 ? { result: 'R' } : {}) }
+      : null,
+  );
+  onTestFinished(() => {
+    vi.mocked(gateway.getVoucher).mockImplementation(async (query) =>
+      query.arcaType === 19 && query.pointOfSale === 4 && query.number <= LAST_NUMBER ? invoice(query.number) : null,
+    );
+  });
+}
+
 describe.each(KINDS)('nota E ($command) con el selector de las notas A, B y C', ({ command, kind }) => {
   it('elige la factura E de la lista de las últimas, con "Cargar más" y "Ingresar el número a mano"', async () => {
     script = createScript([
@@ -154,7 +142,7 @@ describe.each(KINDS)('nota E ($command) con el selector de las notas A, B y C', 
       [/Emitimos/, 'No, dejar sin emitir'],
     ]);
 
-    await runExportNoteFlow(createSession(), kind);
+    await runExportNoteFlow(createExportSession(4), kind);
 
     expect(pickerChoices()).toEqual(
       expect.arrayContaining([
@@ -163,14 +151,14 @@ describe.each(KINDS)('nota E ($command) con el selector de las notas A, B y C', 
         expect.stringContaining('Ingresar el número a mano'),
       ]),
     );
-    expect(printed()).toContain(`arcli ${command} -m 500 --ar 39 --apv 4 --testing --emitir`);
+    expect(printed()).toContain(`arcli ${command} --ar 39 --apv 4 --item 'Según detalle|1|500' --testing --emitir`);
   });
 
   it('sin facturas E en el punto de venta, el mismo aviso que las notas A, B y C', async () => {
     vi.mocked(gateway.getLastVoucherNumber).mockImplementation(async () => 0);
     script = createScript([[/^¿Sobre qué factura de exportación E\?/, BACK]]);
 
-    await runExportNoteFlow(createSession(), kind);
+    await runExportNoteFlow(createExportSession(4), kind);
 
     expect(printed()).toContain(stripAnsi(formatEmptyVoucherList(EXPORT_VOUCHER_KIND, 4)));
   });
@@ -183,9 +171,60 @@ describe.each(KINDS)('nota E ($command) con el selector de las notas A, B y C', 
       [/^¿Sobre qué factura de exportación E\?/, BACK],
     ]);
 
-    await runExportNoteFlow(createSession(), kind);
+    await runExportNoteFlow(createExportSession(4), kind);
 
     expect(printed()).toContain('No existe la factura de exportación E N° 00004-00000099.');
     expect(printed()).not.toContain('ARCA no tiene');
+  });
+
+  it('con una factura E que la nota no puede ajustar, dice por qué y se elige otra sin volver a consultar ARCA', async () => {
+    rejectInvoice39();
+    script = createScript([
+      [/^¿Sobre qué factura de exportación E\?/, '00004-00000039'],
+      [/^¿Sobre qué factura de exportación E\?/, '00004-00000040'],
+      [/En qué moneda va la nota/, 'En USD'],
+      ...noteExportItem('500'),
+      [/Agregamos algún opcional/, []],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
+
+    await runExportNoteFlow(createExportSession(4), kind);
+
+    expect(printed().replace(/\s+/g, ' ')).toContain('no está autorizada en ARCA');
+    expect(printed()).toContain(`arcli ${command} --ar 40 --apv 4 --item 'Según detalle|1|500' --testing --emitir`);
+    // La lista se cargó una vez: el último número de las facturas E y cada factura de la tanda, sin repetir ninguna.
+    expect(vi.mocked(gateway.getLastVoucherNumber).mock.calls.filter(([arcaType]) => arcaType === 19)).toHaveLength(1);
+
+    const asked = vi.mocked(gateway.getVoucher).mock.calls.map(([query]) => query.number);
+
+    expect(new Set(asked).size).toBe(asked.length);
+  });
+  it('Esc en la lista después del aviso vuelve sin seguir con la nota', async () => {
+    rejectInvoice39();
+    script = createScript([
+      [/^¿Sobre qué factura de exportación E\?/, '00004-00000039'],
+      [/^¿Sobre qué factura de exportación E\?/, BACK],
+    ]);
+
+    await runExportNoteFlow(createExportSession(4), kind);
+
+    expect(printed().replace(/\s+/g, ' ')).toContain('no está autorizada en ARCA');
+    expect(script.chooseStep.mock.calls[1]?.[2]).toMatchObject({ number: 39 });
+    expect(printed()).not.toContain(`arcli ${command}`);
+  });
+
+  it('una factura E ingresada a mano que no sirve: dice por qué y vuelve con "a mano" marcado y el número escrito', async () => {
+    rejectInvoice39();
+    script = createScript([
+      [/^¿Sobre qué factura de exportación E\?/, 'Ingresar el número a mano'],
+      [/^Punto de venta:/, '4'],
+      [/^Número:/, '39'],
+      [/^¿Sobre qué factura de exportación E\?/, BACK],
+    ]);
+
+    await runExportNoteFlow(createExportSession(4), kind);
+
+    expect(printed().replace(/\s+/g, ' ')).toContain('no está autorizada en ARCA');
+    expect(script.chooseStep.mock.calls[1]?.[2]).toBe('a-mano');
   });
 });

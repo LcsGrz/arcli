@@ -138,9 +138,11 @@ Usalos cuando necesitás controlar el entorno, la salida o el modo de inspecció
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | comprobantes (`fa`, `fc`, `nca`, `factura`, ...)                                                     | `--testing`, `--produccion`, `--json`, `--bruto` |
 | `padron`, `fce-obligado`, `constatar`, `ultimos`, `consultar`, `parametros`, `estado`, `monotributo` | `--testing`, `--produccion`, `--json`            |
+| `comprobantes`, `comprobantes importar`, `libro-iva`, `datos`, `pendientes` (y sus subcomandos)      | `--testing`, `--produccion`, `--json`            |
+| `pdf generar`, `clientes ver`, `clientes agregar`, `clientes editar`                                 | `--testing`, `--produccion`, `--json`            |
 | `certificado generar`, `certificado importar`                                                        | `--testing`, `--produccion`, `--json`            |
 | `interactivo`                                                                                        | `--testing`, `--produccion`                      |
-| `config` (y sus subcomandos), `pdf` (y sus subcomandos), `completado`, `acceso-directo`              | `--json`                                         |
+| `config`, `completado` (y sus subcomandos), `pdf`, `clientes`, `clientes eliminar`, `acceso-directo` | `--json`                                         |
 
 ### Emisión en producción
 
@@ -151,6 +153,14 @@ El entorno y la decisión de emitir son independientes:
 
 Así, `--produccion --emitir` emite en producción sin preguntar, y también lo hace un comando sin flags si la config tiene `entorno produccion` y `emitir true`. Es a propósito, para quien no quiere confirmar cada vez. Para no depender de la config (scripts, agentes), pasá siempre el entorno y `--emitir` o `--previsualizar`.
 
+### Si se corta al emitir
+
+Si ARCA no contesta claro después de recibir un comprobante, ARCLI consulta ese número: si es el tuyo, sale el resultado de siempre con su CAE, exit `0` y un aviso, y un lote sigue. Si no lo puede confirmar, da `EMISSION_UNCERTAIN`, queda en [`arcli pendientes`](#comprobantes-pendientes) y la sugerencia trae el `arcli pendientes reintentar <id>` que lo resuelve. La consulta suma hasta 30 segundos: revisá el plazo de tus scripts.
+
+Si cargás de nuevo una venta que quedó sin confirmar y ya estaba emitida, no se manda. Formato y casos: [Emisión sin confirmar](input-output.md#emisión-sin-confirmar) y [Una venta igual que ya está emitida](input-output.md#una-venta-igual-que-ya-está-emitida). Paso a paso: [Consultas](consultas.md#si-se-cortó-al-emitir).
+
+### Flags de entorno y salida
+
 | Flag           | Alias   | Tipo      | Valor por defecto                    | Descripción                                   |
 | -------------- | ------- | --------- | ------------------------------------ | --------------------------------------------- |
 | `--testing`    | ninguno | `boolean` | `false`                              | Fuerza entorno `testing` en esta ejecución    |
@@ -158,9 +168,15 @@ Así, `--produccion --emitir` emite en producción sin preguntar, y también lo 
 | `--json`       | ninguno | `boolean` | `config.json` (`false` por defecto)  | Devuelve salida estructurada                  |
 | `--bruto`      | ninguno | `boolean` | `config.bruto` (`false` por defecto) | Agrega respuesta cruda de ARCA cuando exista  |
 
+`arcli --testing` o `arcli --produccion` sin comando hacen lo mismo que `arcli` solo, en ese entorno: en una terminal abren el [modo interactivo](modo-interactivo.md) y, sin terminal, muestran la ayuda.
+
 Si pasás una de estas opciones a un comando que no la usa (por ejemplo `arcli padron 20201797064 --bruto`), el comando corre igual y en stderr aparece una caja `AVISOS` que dice `` `--bruto` no aplica a `arcli padron`, se ignora. ``
 
 Todos los comandos con `--json` lo resuelven igual: el flag o, si no está, la clave de config `json`. También los errores de uso (opción desconocida, valor faltante, comando que no existe): con `--json` o `json=true` salen como `INPUT_VALIDATION_ERROR` en el [formato de error JSON](input-output.md#errores-json-de-uso); sin JSON, en el mismo panel que el resto de los errores. La sugerencia manda a la ayuda; si la opción desconocida tiene un solo guion y el comando lleva argumentos (`arcli padron 20333333334 -j`), además muestra el comando con `--` antes de los valores, por si era un valor (ver [Errores JSON de uso](input-output.md#errores-json-de-uso)).
+
+La ayuda también: `arcli fc --json --ayuda` (o `arcli fc --json ayuda`) la devuelve en JSON por stdout, con el formato de [Ayuda en JSON](input-output.md#ayuda-en-json). Acá cuenta solo el flag, no la clave `json`: la ayuda que pedís en la terminal sigue en texto.
+
+Un alias y su flag largo (`--pv` y `--punto-venta`, `--ir` y `--iva-receptor`, `--mda` y `--moneda`…) son el mismo dato: juntos valen si traen el mismo valor, aunque esté escrito de otra forma (`usd` y `USD`, `hoy` y la fecha de hoy); con valores distintos, en cualquier comando, es `INPUT_VALIDATION_ERROR` y el mensaje nombra los dos.
 
 ## Flags de comprobantes
 
@@ -170,15 +186,16 @@ Esta sección describe qué existe. Más abajo vas a encontrar qué hace falta e
 
 Estos flags controlan si ARCLI previsualiza o emite de verdad.
 
-| Flag              | Alias   | Tipo      | Valor por defecto                                             | Descripción                                                                                                      |
-| ----------------- | ------- | --------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `--previsualizar` | ninguno | `boolean` | lo contrario de `emitir`, resuelto desde flags, JSON o config | Muestra la solicitud sin emitir                                                                                  |
-| `--emitir`        | ninguno | `boolean` | `config.emitir` (`false` por defecto)                         | Emite realmente en ARCA                                                                                          |
-| `--revisar`       | ninguno | `boolean` | `false`                                                       | Revisa el comprobante o el lote de `--cargar` con la validación de antes de emitir, sin emitir nada ni preguntar |
+| Flag                | Alias   | Tipo      | Valor por defecto                                             | Descripción                                                                                                                                                                     |
+| ------------------- | ------- | --------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--previsualizar`   | ninguno | `boolean` | lo contrario de `emitir`, resuelto desde flags, JSON o config | Muestra la solicitud sin emitir                                                                                                                                                 |
+| `--emitir`          | ninguno | `boolean` | `config.emitir` (`false` por defecto)                         | Emite realmente en ARCA                                                                                                                                                         |
+| `--revisar`         | ninguno | `boolean` | `false`                                                       | Revisa el comprobante o el lote de `--cargar` con la validación de antes de emitir, sin emitir nada ni preguntar                                                                |
+| `--dejar-pendiente` | ninguno | `boolean` | `false`                                                       | Al emitir, si ARCA no contesta antes de mandar el comprobante, lo deja pendiente sin preguntar; si contesta, se emite ([detalle](#dejar-pendiente-lo-que-no-se-llegó-a-mandar)) |
 
-`--revisar` muestra arriba un resumen (válidos, con avisos, con errores) y después cada comprobante con avisos o errores, con su índice, su código y su mensaje. Sale con `0` si ninguno tiene errores y con `1` si alguno tiene. No va con `--emitir`, `--previsualizar`, `--exportar-pdf` ni `--guardar-cliente`, que solo sirven al emitir. La salida `--json` está en [Revisar sin emitir](input-output.md#revisar-sin-emitir).
+`--revisar` muestra arriba un resumen (válidos, con avisos, con errores) y después cada comprobante con avisos o errores, con su índice, su código y su mensaje. Sale con `0` si ninguno tiene errores y con `1` si alguno tiene. No va con `--emitir`, `--previsualizar`, `--exportar-pdf`, `--guardar-cliente` ni `--dejar-pendiente`, que solo sirven al emitir. La salida `--json` está en [Revisar sin emitir](input-output.md#revisar-sin-emitir).
 
-Lo que se emite con CAE se guarda en esta computadora, con la descripción y el nombre y domicilio del receptor que pasaste (ver [Datos locales](configuration.md#datos-locales)); un lote de `--cargar` queda con un mismo identificador de lote. Si no se puede guardar, la emisión sale igual, con un aviso en stderr (con `--json`, también en `avisos` y en `guardadoLocal`, ver [Guardado local](input-output.md#guardado-local)): no la repitas. Si otro ARCLI tiene la base tomada, después del primer intento (que puede tardar hasta 5 s) el spinner dice que espera, hasta unos 35 s en total. Con dos `Ctrl+C` mientras se guarda, deja de esperar: el comprobante queda emitido, se ve el aviso de no guardado y ARCLI corta ahí, sin PDF ni el resto del lote.
+Lo que se emite con CAE se guarda en esta computadora, con la descripción, la condición de venta y el nombre y domicilio del receptor que pasaste, y los datos del emisor de tu config (ver [Datos locales](configuration.md#datos-locales)); un lote de `--cargar` queda con un mismo identificador de lote. Si no se puede guardar, la emisión sale igual, con un aviso en stderr (con `--json`, también en `avisos` y en `guardadoLocal`, ver [Guardado local](input-output.md#guardado-local)): no la repitas. Si otro ARCLI tiene la base tomada, después del primer intento (que puede tardar hasta 5 s) el spinner dice que espera, hasta unos 35 s en total. Con dos `Ctrl+C` mientras se guarda, deja de esperar: el comprobante queda emitido, se ve el aviso de no guardado y ARCLI corta ahí, sin PDF ni el resto del lote.
 
 ### Identidad e IVA receptor
 
@@ -238,7 +255,7 @@ arcli fc --cuit 30711111111 --ir-ri -m 15000 --cs --emitir --guardar-cliente=acm
 ```
 
 - **Qué guarda:** lo que usó el comprobante: documento, condición de IVA y, si estaban, nombre y domicilio (los escritos o los que ya trajo el padrón, sin consultarlo de nuevo). En la `E`, nombre, domicilio, país, CUIT del país e ID impositivo.
-- **Ya guardado:** si el receptor ya es un cliente (por su documento; en la `E`, por el mismo país y el mismo ID impositivo o, sin ID impositivo, uno que tampoco tiene, con el mismo nombre, CUIT del país y domicilio), no cambia sus datos (para eso está `arcli clientes editar`), avisa "Ya es tu cliente …: no se guardó de nuevo", vincula lo emitido y anota su último uso.
+- **Ya guardado:** si el receptor ya es un cliente (por su documento; en la `E`, por el mismo país y, si los dos tienen ID impositivo, el mismo; si lo tiene uno solo o ninguno, el mismo nombre y, si los dos los tienen, el mismo CUIT del país y domicilio; si sirven varios, el que coincide en más), no cambia sus datos (para eso está `arcli clientes editar`), avisa "Ya es tu cliente …: no se guardó de nuevo", vincula lo emitido y anota su último uso. La excepción es el CUIT del país y el ID impositivo: si el cliente de la `E` no lo tenía y el emitido lo trae, se le suma y el aviso lo dice ("se le sumó el CUIT del país", "se le sumó el ID impositivo").
 - **`--json`:** `clienteGuardado: { id, alias, nuevo }`, con `nuevo: true` si se creó y `false` si ya estaba. Primero se guarda el comprobante en esta computadora y después el cliente, que se vincula por el CAE: si el guardado del cliente falla, o el comprobante no quedó guardado, sale sin la clave, con un aviso en stderr: lo emitido no cambia.
 - **Antes de ARCA** (`INPUT_VALIDATION_ERROR`): junto con `--cliente` (aunque ese cliente no exista), con un alias inválido o de otro cliente, con un consumidor final sin documento o en una nota sobre un comprobante asociado. Una base de clientes que no se puede leer es `LOCAL_DATA_ERROR`.
 - **En un lote:** sin alias guarda cada receptor distinto que no esté guardado, y saltea con un aviso los que no se pueden guardar (consumidor final sin documento, nota con asociado, comprobante con la clave `cliente`); con alias y más de un receptor, o un receptor con dos alias, `BATCH_VALIDATION_ERROR`. Cada comprobante puede traer la clave `guardarCliente` (`true` o el alias); el flag le gana, salvo `false`, que excluye ese comprobante (ver [Lotes y JSON](lotes-y-json.md)).
@@ -315,6 +332,8 @@ arcli fc -m 1000 --cs --cfinal --sd 1 --sh hoy --vto +10
 arcli ncc -m 500 --cs --cfinal --pd 1/10/2026 --ph 31/10/2026
 ```
 
+Un `--fecha` vacío (por ejemplo, `--fecha "$FECHA"` sin valor) usa hoy y lo avisa en `avisos`; desde la 3.0.0 va a ser un error.
+
 Para facturar con otra fecha, sumá `-f`: por ejemplo, `-f 31/10` el 3/11 (en servicios, hasta 10 días antes o después de hoy).
 
 Las cuatro se escriben igual: formato argentino (día primero), con mes y año opcionales; sin año se toma la fecha más cercana a hoy. Detalle completo en [Fechas aceptadas](validation-rules.md#fechas-aceptadas).
@@ -387,20 +406,38 @@ Estos flags controlan el PDF del comprobante emitido. Los datos que se pasan ac�
 
 `--condicion-venta` acepta `contado`, `tarjeta-debito`, `tarjeta-credito`, `cuenta-corriente`, `cheque`, `transferencia`, `otros-medios-electronicos` u `otra`, que se imprimen con su nombre (`cuenta-corriente` sale "Cuenta Corriente"). Cualquier otro texto se imprime tal cual: `--cv "Billetera virtual"`. `--sin-condicion-venta` permite omitirla en un comprobante aunque exista un valor en la config; no se combina con `--condicion-venta` ni `--cv`. Solo en A, B y C; en la factura `E` va `--forma-pago`, que sí viaja a ARCA.
 
-`--exportar-pdf` y `--sin-pdf` no se combinan. Sin ninguno de los dos, si confirmás la emisión a mano lo decide la opción que elijas (**Sí, emitir ahora** o **Sí, emitir y generar el PDF**); si se emite sin confirmar, decide `config.pdf` (`preguntar` por defecto: en una terminal pregunta después de emitir, con `--json` o sin terminal no genera).
+`--exportar-pdf` y `--sin-pdf` no se combinan. Sin ninguno de los dos, si confirmás la emisión a mano lo decide la opción que elijas (**Sí, emitir ahora** o **Sí, emitir y generar el PDF**); si se emite sin confirmar, decide `config.pdf` (`preguntar` por defecto: en una terminal pregunta después de emitir, con `--json` o sin terminal no genera). Si el PDF va y faltan datos del emisor, se piden antes de emitir o se avisa en `avisos` ([detalle](pdf.md#si-faltan-los-datos-del-emisor)).
 
 ### Comando `arcli pdf`
 
-Instala o revisa el plugin que genera los PDFs. No viene con ARCLI porque pesa unos 160 MB.
+Genera el PDF de un comprobante ya emitido y dice con qué se dibujan. No hay que instalar nada: los PDF salen con ARCLI, sin navegador.
 
-| Comando                 | Descripción                                            |
-| ----------------------- | ------------------------------------------------------ |
-| `arcli pdf`             | Estado del plugin: instalado o no, versión y navegador |
-| `arcli pdf estado`      | Igual que `arcli pdf`                                  |
-| `arcli pdf instalar`    | Descarga el plugin (y un navegador si no hay Chrome)   |
-| `arcli pdf desinstalar` | Borra el plugin y el navegador que haya descargado     |
+| Comando                             | Descripción                                                                |
+| ----------------------------------- | -------------------------------------------------------------------------- |
+| `arcli pdf`                         | Con qué versión se generan los PDF y si quedó el plugin de antes           |
+| `arcli pdf estado`                  | Igual que `arcli pdf`                                                      |
+| `arcli pdf instalar`                | Ya no hace falta: no descarga nada (deprecado, se saca en la 3.0.0)        |
+| `arcli pdf desinstalar`             | Borra el plugin de una versión anterior y el navegador que haya descargado |
+| `arcli pdf generar <tipo> <numero>` | Genera el PDF de un comprobante ya emitido, sin emitir nada                |
 
-Todos aceptan `--json`. El formato está en [Entrada y salida](input-output.md#plugin-de-pdf-pdf-estado).
+Todos aceptan `--json`. El formato está en [Entrada y salida](input-output.md#estado-del-pdf-pdf-estado).
+
+#### `arcli pdf generar`
+
+```bash
+arcli pdf generar fc 125
+arcli pdf generar fb 14 --pv 3 --receptor-nombre "Cliente SA" --descripcion "Servicios de septiembre"
+arcli pdf generar fe 12
+```
+
+- Flags: `--pv` / `--punto-venta`, `--arca`, `--descripcion <texto>`, `--condicion-venta <tipo>` (`--cv`), `--receptor-nombre <texto>`, `--receptor-domicilio <texto>`, `--testing`, `--produccion` y `--json`.
+- Busca el comprobante como `consultar`. Los datos del PDF son los guardados al emitir; los flags ganan y van solo a ese PDF.
+- Si falta algún dato que ARCA no tiene, lo avisa y genera el PDF igual. Si el PDF no sale, termina con error.
+- En una terminal, si faltan datos del emisor los pide y los guarda en la config.
+- En la `E` y sus notas, `--condicion-venta` es un error (llevan forma de pago), y `--descripcion` también si hay más de un ítem. Avisa los textos en los que ARCA puede haber cambiado letras por `¿`.
+- Uno que otro sistema emitió con otros tributos o con CAEA todavía no: es `PDF_GENERATION_ERROR`.
+
+Detalle en [PDF de un comprobante ya emitido](pdf.md#pdf-de-un-comprobante-ya-emitido).
 
 ### Comando `arcli certificado`
 
@@ -638,14 +675,14 @@ WSFEX pide un certificado autorizado al servicio `wsfex`. ARCLI usa `exportacion
 
 **Obligatorio**
 
-- importe total: `--monto`, salvo con `--item`, donde el total es la suma de los ítems
+- ítems: uno o más `--item`; el total es su suma. `--monto` está deprecado y se saca en la 3.0.0: hasta entonces anda, con un aviso que dice qué `--item` usar
 - cliente y domicilio en el exterior: `--receptor-nombre`, `--receptor-domicilio`
-- país de destino: `--pais-destino`, por código (`203`) o por nombre (`Brasil`)
+- país de destino: `--pais-destino`, por código (`212`) o por nombre (`Estados Unidos`)
 
 Con un cliente del exterior guardado en [`arcli clientes`](clientes.md), `--cliente <alias>` completa nombre, domicilio, país, CUIT del país e ID impositivo; lo escrito en esos flags gana a lo guardado:
 
 ```bash
-arcli fe --cliente acme-us -m 1500 --actividad 620100 --previsualizar
+arcli fe --cliente acme-us --item "Servicios de consultoría|1|1500" --actividad 620100 --previsualizar
 ```
 
 Un cliente guardado con documento argentino no va en la `E` (se le factura con `fa`, `fb` o `fc`). En `nce`/`nde` sobre un comprobante asociado el receptor sale de ese comprobante, así que no llevan un cliente guardado; sin asociado (bienes u otros), sí, como en A, B y C. Como en A, B y C, lo escrito pisa lo guardado (flags > `--cargar` > cliente guardado > config): `receptorDomicilio`, `domicilioCliente` o `idImpositivo` en `--cargar` reemplazan ese dato del cliente. Un nombre propio en `--cargar` (`receptorNombre`, o `cliente` como nombre con `--cliente` en la línea) junto con un cliente guardado son dos receptores: `INPUT_VALIDATION_ERROR`; para cambiar el nombre del guardado, `--receptor-nombre`. Otro `--pais-destino` que el del cliente (por código o por nombre: se compara con la tabla de países de ARCA) descarta su CUIT del país y su ID impositivo.
@@ -659,7 +696,7 @@ Un cliente guardado con documento argentino no va en la `E` (se le factura con `
   publica un CUIT para ese país —Irlanda, Alemania, las zonas francas…—, la `E` va solo con `--id-impositivo`:
   ARCA pide uno de los dos, error 1580)
 - `--tipo-expo` (`1` bienes, `2` servicios, `4` otros; por defecto `2`)
-- el detalle, en una de dos formas ([lado a lado](exportacion.md#el-detalle-de-la-e-rápido-o-por-ítems)): rápida, sin `--item`, va un renglón con `--descripcion` (por defecto "Según detalle"), cantidad 1, unidad `unidades` y `--monto` como precio; detallada, un `--item` por renglón, y el total es su suma (con `--monto`, tienen que coincidir)
+- el detalle: un `--item` por renglón, y el total es su suma ([ítems de la E](exportacion.md#el-detalle-de-la-e-los-ítems)). Sin `--item`, con el `--monto` deprecado, va un solo renglón con `--descripcion` (por defecto "Según detalle"), cantidad 1 y unidad `unidades`
 - `--incoterm` y `--incoterms-desc`, `--idioma`, `--forma-pago` (por defecto `Transferencia Internacional`)
 - `--permiso` y `--permiso-existente` para permisos de embarque (solo con `--tipo-expo 1`; en `2` y `4` ARCA exige `Permiso_existente` vacío)
 - `--numero` y `--id-solicitud` si los querés fijar a mano (por defecto, los siguientes de WSFEX)
@@ -679,15 +716,15 @@ La factura `E` no lleva comprobantes asociados ni datos opcionales, así que `so
 #### Ejemplo mínimo funcional
 
 ```bash
-arcli fe --monto 1500 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 203 \
-  --actividad 620100
+arcli fe --item "Servicios de consultoría|1|1500" --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" \
+  --pais-destino 212 --actividad 620100
 ```
 
 Con los datos del receptor del exterior (CUIT del país, ID impositivo, razón social y domicilio), ítems, incoterm y
 salida JSON:
 
 ```bash
-arcli fe -m 1500 --receptor-nombre "ACME LLC" --id-impositivo "12-3456789" --receptor-domicilio "123 Main St" \
+arcli fe --receptor-nombre "ACME LLC" --id-impositivo "12-3456789" --receptor-domicilio "123 Main St" \
   --pais-destino 212 --cuit-pais 55000002126 --tipo-expo 1 --incoterm FOB --actividad 620100 \
   --item "001|Bienes varios|1|1500|unidad" --emitir --json
 ```
@@ -695,44 +732,44 @@ arcli fe -m 1500 --receptor-nombre "ACME LLC" --id-impositivo "12-3456789" --rec
 Cobrando en dólares, con la cotización de aduana de ARCA (sin `--cm`) y el pago en la misma moneda (`--misma-moneda`):
 
 ```bash
-arcli fe -m 1500 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212 \
-  --actividad 620100 --misma-moneda --previsualizar
+arcli fe --item "Servicios de consultoría|1|1500" --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" \
+  --pais-destino 212 --actividad 620100 --misma-moneda --previsualizar
 ```
 
 #### Resumen rápido de parámetros
 
-| Parámetro                         | Alias           | Tipo                                 | Requerido   | Cuándo usarlo                                                                                                                                                                                                           |
-| --------------------------------- | --------------- | ------------------------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--monto <numero>`                | `-m`            | `number`                             | Sí          | Siempre                                                                                                                                                                                                                 |
-| `--receptor-nombre <texto>`       | ninguno         | `string`                             | Sí          | Siempre: nombre o razón social del cliente del exterior, salvo con `--cliente`                                                                                                                                          |
-| `--receptor-domicilio <texto>`    | ninguno         | `string`                             | Sí          | Siempre, salvo con `--cliente`                                                                                                                                                                                          |
-| `--cliente <alias\|documento>`    | ninguno         | `string`                             | No          | Un cliente guardado del exterior: completa nombre, domicilio, país, CUIT del país e ID impositivo. Con un nombre, deprecado hasta la 3.0: `--receptor-nombre`                                                           |
-| `--guardar-cliente [alias]`       | ninguno         | `boolean \| string`                  | No          | Con CAE, guarda el receptor como cliente (ver [Guardar el cliente](#guardar-el-cliente)); no en `nce`/`nde` con asociado                                                                                                |
-| `--domicilio-cliente <texto>`     | ninguno         | `string`                             | No          | Deprecado hasta la 3.0: `--receptor-domicilio`                                                                                                                                                                          |
-| `--pais-destino <codigo\|nombre>` | ninguno         | `string`                             | Sí          | Siempre: código de ARCA o nombre tal como lo informa ARCA                                                                                                                                                               |
-| `--id-impositivo <texto>`         | ninguno         | `string`                             | No          | ID fiscal del cliente en su país                                                                                                                                                                                        |
-| `--cuit-pais <numero>`            | ninguno         | `integer`                            | No          | CUIT del país del cliente; sin el flag sale de la tabla de ARCA, y si la tabla no trae el destino va solo `--id-impositivo` (1580)                                                                                      |
-| `--tipo-expo <1\|2\|4>`           | ninguno         | `1` bienes, `2` servicios, `4` otros | No          | Por defecto `2` (servicios)                                                                                                                                                                                             |
-| `--actividad <codigo>`            | ninguno         | `integer`                            | No          | Código de la tabla de WSFEX; por defecto `exportacion.actividad`. Sin ninguno, la `E` va sin actividad                                                                                                                  |
-| `--item <partes>`                 | ninguno         | `string` repetible                   | No          | `codigo\|descripcion\|cantidad\|precio\|unidad`; la suma debe dar `--monto`                                                                                                                                             |
-| `--incoterm <codigo>`             | ninguno         | `string`                             | Condicional | Obligatorio en bienes (`--tipo-expo 1`, error 1640). Por ejemplo `FOB`; se valida contra la tabla de ARCA                                                                                                               |
-| `--incoterms-desc <texto>`        | ninguno         | `string`                             | No          | Por defecto, la descripción de la tabla de ARCA. Solo con `--incoterm` (error 1641) y hasta 20 caracteres (1642)                                                                                                        |
-| `--idioma <codigo>`               | ninguno         | `integer`                            | No          | `1` español (por defecto), `2` inglés, `3` portugués                                                                                                                                                                    |
-| `--forma-pago <texto>`            | ninguno         | `string`                             | No          | Por defecto `Transferencia Internacional`                                                                                                                                                                               |
-| `--permiso <id>`                  | ninguno         | `string` repetible                   | No          | Permiso de embarque ya existente; solo con `--tipo-expo 1`. En la factura requiere `--permiso-existente`                                                                                                                |
-| `--permiso-existente`             | ninguno         | `boolean`                            | No          | Marca que los permisos informados ya están en ARCA                                                                                                                                                                      |
-| `--numero <numero>`               | ninguno         | `integer`                            | No          | Por defecto, el siguiente al último de ese tipo en el punto de venta. Hasta 99.999.999 (error 1520)                                                                                                                     |
-| `--id-solicitud <numero>`         | ninguno         | `integer`                            | No          | Por defecto, el siguiente de WSFEX. Hasta 15 dígitos                                                                                                                                                                    |
-| `--punto-venta <numero>`          | `--pv <numero>` | `integer`                            | Condicional | Si no está en config. Hasta 99.998 (error 1510)                                                                                                                                                                         |
-| `--fecha <fecha>`                 | `-f`            | `string`                             | No          | De 5 días antes a 5 días después de hoy; en servicios, no después del fin de mes (error 1500). También `hoy`, `ayer`, `+N` o `-N` ([fechas relativas](validation-rules.md#fechas-relativas))                            |
-| `--fecha-pago <fecha>`            | ninguno         | `string`                             | No          | Solo en servicios y otros; por defecto, la fecha del comprobante, y no anterior a ella (error 1674). En bienes no se usa (error 1673). También `hoy`, `ayer`, `+N` o `-N`                                               |
-| `--moneda <codigo>`               | `--mda`         | `string`                             | No          | Código ISO o de ARCA, por ejemplo `USD` o `DOL`; por defecto `DOL`                                                                                                                                                      |
-| `--cotizacion-moneda <numero>`    | `--cm`          | `number`                             | No          | Sin flag se usa la cotización de aduana de ARCA. En servicios y con `--misma-moneda`, ARCA exige la del día hábil anterior a la fecha del comprobante (errores 2053 y 1604): si la pasás, tiene que ser esa, o es error |
-| `--misma-moneda`                  | ninguno         | `boolean`                            | No          | El pago se cancela en la misma moneda extranjera: manda `CanMisMonExt` en `S`                                                                                                                                           |
-| `--observaciones <texto>`         | ninguno         | `string`                             | No          | Observaciones del comprobante                                                                                                                                                                                           |
-| `--obs-comerciales <texto>`       | ninguno         | `string`                             | No          | Observaciones comerciales                                                                                                                                                                                               |
-| `--descripcion <texto>`           | ninguno         | `string`                             | No          | Solo sin `--item`: el renglón único (por defecto `Según detalle`); también va al PDF                                                                                                                                    |
-| `--cargar <ruta>`                 | ninguno         | `string`                             | No          | Un objeto con un comprobante, no un lote                                                                                                                                                                                |
+| Parámetro                         | Alias           | Tipo                                 | Requerido   | Cuándo usarlo                                                                                                                                                                                                                                                  |
+| --------------------------------- | --------------- | ------------------------------------ | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--monto <numero>`                | `-m`            | `number`                             | No          | Deprecado, se saca en la 3.0.0: usá `--item`. Hasta entonces anda con un aviso; con `--item`, tiene que dar la suma                                                                                                                                            |
+| `--receptor-nombre <texto>`       | ninguno         | `string`                             | Sí          | Siempre: nombre o razón social del cliente del exterior, salvo con `--cliente`                                                                                                                                                                                 |
+| `--receptor-domicilio <texto>`    | ninguno         | `string`                             | Sí          | Siempre, salvo con `--cliente`                                                                                                                                                                                                                                 |
+| `--cliente <alias\|documento>`    | ninguno         | `string`                             | No          | Un cliente guardado del exterior: completa nombre, domicilio, país, CUIT del país e ID impositivo. Con un nombre, deprecado hasta la 3.0: `--receptor-nombre`                                                                                                  |
+| `--guardar-cliente [alias]`       | ninguno         | `boolean \| string`                  | No          | Con CAE, guarda el receptor como cliente (ver [Guardar el cliente](#guardar-el-cliente)); no en `nce`/`nde` con asociado                                                                                                                                       |
+| `--domicilio-cliente <texto>`     | ninguno         | `string`                             | No          | Deprecado hasta la 3.0: `--receptor-domicilio`                                                                                                                                                                                                                 |
+| `--pais-destino <codigo\|nombre>` | ninguno         | `string`                             | Sí          | Siempre: código de ARCA o nombre tal como lo informa ARCA                                                                                                                                                                                                      |
+| `--id-impositivo <texto>`         | ninguno         | `string`                             | No          | ID fiscal del cliente en su país                                                                                                                                                                                                                               |
+| `--cuit-pais <numero>`            | ninguno         | `integer`                            | No          | CUIT del país del cliente; sin el flag sale de la tabla de ARCA, y si la tabla no trae el destino va solo `--id-impositivo` (1580)                                                                                                                             |
+| `--tipo-expo <1\|2\|4>`           | ninguno         | `1` bienes, `2` servicios, `4` otros | No          | Por defecto `2` (servicios)                                                                                                                                                                                                                                    |
+| `--actividad <codigo>`            | ninguno         | `integer`                            | No          | Código de la tabla de WSFEX; por defecto `exportacion.actividad`. Sin ninguno, la `E` va sin actividad                                                                                                                                                         |
+| `--item <partes>`                 | ninguno         | `string` repetible                   | Sí          | `codigo\|descripcion\|cantidad\|precio\|unidad`; el total es la suma de los ítems                                                                                                                                                                              |
+| `--incoterm <codigo>`             | ninguno         | `string`                             | Condicional | Obligatorio en bienes (`--tipo-expo 1`, error 1640). Por ejemplo `FOB`; se valida contra la tabla de ARCA                                                                                                                                                      |
+| `--incoterms-desc <texto>`        | ninguno         | `string`                             | No          | Por defecto, la descripción de la tabla de ARCA. Solo con `--incoterm` (error 1641) y hasta 20 caracteres (1642)                                                                                                                                               |
+| `--idioma <codigo>`               | ninguno         | `integer`                            | No          | `1` español (por defecto), `2` inglés, `3` portugués                                                                                                                                                                                                           |
+| `--forma-pago <texto>`            | ninguno         | `string`                             | No          | Por defecto `Transferencia Internacional`                                                                                                                                                                                                                      |
+| `--permiso <id>`                  | ninguno         | `string` repetible                   | No          | Permiso de embarque ya existente; solo con `--tipo-expo 1`. En la factura requiere `--permiso-existente`                                                                                                                                                       |
+| `--permiso-existente`             | ninguno         | `boolean`                            | No          | Marca que los permisos informados ya están en ARCA                                                                                                                                                                                                             |
+| `--numero <numero>`               | ninguno         | `integer`                            | No          | Por defecto, el siguiente al último de ese tipo en el punto de venta. Hasta 99.999.999 (error 1520)                                                                                                                                                            |
+| `--id-solicitud <numero>`         | ninguno         | `integer`                            | No          | Por defecto, el siguiente de WSFEX. Hasta 15 dígitos                                                                                                                                                                                                           |
+| `--punto-venta <numero>`          | `--pv <numero>` | `integer`                            | Condicional | Si no está en config. Hasta 99.998 (error 1510)                                                                                                                                                                                                                |
+| `--fecha <fecha>`                 | `-f`            | `string`                             | No          | De 5 días antes a 5 días después de hoy; en servicios, no después del fin de mes (error 1500). También `hoy`, `ayer`, `+N` o `-N` ([fechas relativas](validation-rules.md#fechas-relativas))                                                                   |
+| `--fecha-pago <fecha>`            | ninguno         | `string`                             | No          | Solo en servicios y otros; por defecto, la fecha del comprobante, y no anterior a ella (error 1674). En bienes no se usa (error 1673). También `hoy`, `ayer`, `+N` o `-N`                                                                                      |
+| `--moneda <codigo>`               | `--mda`         | `string`                             | No          | Código ISO o de ARCA, por ejemplo `USD` o `DOL`; por defecto `DOL`                                                                                                                                                                                             |
+| `--cotizacion-moneda <numero>`    | `--cm`          | `number`                             | No          | Sin flag se usa la cotización de aduana de ARCA. En moneda extranjera no puede ser `1`. En servicios y con `--misma-moneda`, ARCA exige la del día hábil anterior a la fecha del comprobante (errores 2053 y 1604): si la pasás, tiene que ser esa, o es error |
+| `--misma-moneda`                  | ninguno         | `boolean`                            | No          | El pago se cancela en la misma moneda extranjera: manda `CanMisMonExt` en `S`                                                                                                                                                                                  |
+| `--observaciones <texto>`         | ninguno         | `string`                             | No          | Observaciones del comprobante                                                                                                                                                                                                                                  |
+| `--obs-comerciales <texto>`       | ninguno         | `string`                             | No          | Observaciones comerciales                                                                                                                                                                                                                                      |
+| `--descripcion <texto>`           | ninguno         | `string`                             | No          | Solo con `--monto`, sin `--item`: el renglón único (por defecto `Según detalle`); también va al PDF                                                                                                                                                            |
+| `--cargar <ruta>`                 | ninguno         | `string`                             | No          | Un objeto con un comprobante, no un lote                                                                                                                                                                                                                       |
 
 Los flags globales (`--testing`, `--produccion`, `--json`, `--bruto`) y los de modo (`--previsualizar`, `--emitir`) funcionan igual que en el resto de los comprobantes.
 
@@ -743,18 +780,18 @@ Cada `--item` se separa con `|` para no pelear con las comas de los importes. La
 Un descuento va con la unidad `99` (bonificación) y una seña o anticipo, con la `97`, escritos como cualquier ítem: cantidad por precio es el importe del renglón. La bonificación va en negativo y la seña o anticipo, con cualquier signo: en negativo es el anticipo que se descuenta en la factura final (error 1810). ARCA recibe esos dos renglones sin cantidad ni precio, solo con el importe (error 1775), y así salen en la vista previa, el `--json` y el PDF. La unidad `0`, que también va sin cantidad ni precio, no se acepta. El total, la suma de todos los renglones, tiene que quedar mayor a 0.
 
 ```bash
-arcli fe --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 203 \
+arcli fe --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212 \
   --actividad 620100 --tipo-expo 1 --incoterm FOB --item "Producto|10|153|unidades" \
   --item "Muestra sin cargo|1|0" --item "Descuento|1|-10|99" --item "Anticipo del 1/12|1|-500|97" --previsualizar
 ```
 
 ```bash
-arcli fe --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 203 \
+arcli fe --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212 \
   --actividad 620100 --item "001|Servicio de consultoría|1|1000|unidad" \
   --item "002|Soporte|2|250|unidades" --previsualizar
 ```
 
-Hay dos formas, y con las dos ARCA recibe al menos un ítem. La **rápida**, `-m` con `--descripcion`, manda un renglón por el total en unidades (código `7`). La **detallada**, un `--item` por renglón, no necesita `-m`: el total es la suma de los ítems, cada renglón redondeado a dos decimales. Si además pasás `-m`, tiene que dar lo mismo: WSFEX no controla que `Imp_total` coincida con los ítems, así que ARCLI lo valida antes de ir a ARCA y, si no coinciden, el comando corta con un error de validación (la regla 1610 del manual). Sin `-m` ni `--item` falta el monto. En `--cargar` es igual con `montoTotal` e `items`.
+Hay dos formas, y con las dos ARCA recibe al menos un ítem. La **rápida**, `-m` con `--descripcion`, manda un renglón por el total en unidades (código `7`); está deprecada y se saca en la 3.0.0: hasta entonces anda, con un aviso que sugiere el `--item` equivalente (`--item "<descripción>|1|<monto>"`). La **detallada**, un `--item` por renglón, no necesita `-m`: el total es la suma de los ítems, cada renglón redondeado a dos decimales. Si además pasás `-m`, tiene que dar lo mismo: WSFEX no controla que `Imp_total` coincida con los ítems, así que ARCLI lo valida antes de ir a ARCA y, si no coinciden, el comando corta con un error de validación (la regla 1610 del manual). Sin `-m` ni `--item` falta el monto. En `--cargar` es igual con `montoTotal` e `items`.
 
 #### Qué no aplica
 
@@ -771,6 +808,7 @@ Los defaults de config de esos campos (concepto, IVA receptor, alícuota, CBU) n
 #### Vista previa, numeración y PDF
 
 - La vista previa consulta las tablas de WSFEX (países, monedas, unidades, incoterms, idiomas, actividades), la cotización y el ID de la solicitud, pero no emite.
+- ARCA cambia por `¿` las letras que no guarda. Las comillas, apóstrofos y rayas tipográficos van como los simples; de las demás avisa antes de emitir ([detalle](exportacion.md#resultado-esperado)).
 - WSFEX numera por punto de venta y tipo de comprobante. Sin `--numero`, ARCLI consulta el último (`FEXGetLast_CMP`) y usa el siguiente, también en la vista previa; si pasás otro, ARCA rechaza el comprobante. El ID de la solicitud también se consulta (`FEXGetLast_ID`). Fijá los dos con `--numero` e `--id-solicitud` si emitís en paralelo.
 - El PDF se genera después de emitir, como en el resto de los comprobantes. Se guarda como `factura-e_<pv>-<numero>.pdf` y usa el diseño de exportación: ítems reales, país de destino, CUIT del país, ID impositivo, divisa, forma y fecha de pago, incoterm y la leyenda de IVA exento. Ver [PDF](pdf.md#factura-de-exportación-e).
 - Un comprobante rechazado por WSFEX sale como respuesta válida con exit code `2`, igual que en las letras A, B y C.
@@ -781,17 +819,19 @@ El JSON de salida y el de `--cargar` están en [Entrada y salida](input-output.m
 
 `arcli nce` (`nota-credito e`, tipo ARCA `21`) y `arcli nde` (`nota-debito e`, tipo `20`) ajustan una Factura de exportación `E` ya emitida por WSFEX. Usan el mismo servicio, credenciales y flags que `fe`, más el comprobante asociado.
 
-Antes de armar la nota, ARCLI consulta el asociado en ARCA (`FEXGetCMP`) y toma de ahí lo que no venga por flag: cliente, domicilio, ID impositivo, país de destino, CUIT del país, tipo de exportación, moneda y cotización, idioma, incoterm, forma de pago y actividad. Por eso alcanza con el monto (o los `--item`, que lo dan con su suma) y el asociado (el número de la nota también sale de ARCA):
+Antes de armar la nota, ARCLI consulta el asociado en ARCA (`FEXGetCMP`) y toma de ahí lo que no venga por flag: cliente, domicilio, ID impositivo, país de destino, CUIT del país, tipo de exportación, moneda y cotización, idioma, incoterm, forma de pago y actividad. Por eso alcanza con los `--item` (el total es su suma; `-m`, deprecado, sigue andando hasta la 3.0.0) y el asociado (el número de la nota también sale de ARCA):
 
 ```bash
-arcli nce -m 500 --ar 1
+arcli nce --item "Ajuste de precio|1|500" --ar 1
 ```
+
+Los textos (nombre, domicilio, ID impositivo, incoterm y forma de pago) salen primero de lo guardado en esta computadora, porque ARCA cambia por `¿` las letras que no guarda. Si el asociado no está guardado, van los de ARCA y, si traen `¿`, un aviso dice cuáles y con qué flag corregirlos.
 
 En bienes y otros (`--tipo-expo 1` o `4`) el asociado es opcional, por ejemplo para un descuento por volumen sobre varias facturas: sin `--ar` la nota no hereda nada y cliente, domicilio, país de destino y lo demás van por flag, como en `fe`. Se emite solo por comando: el asistente siempre pide el asociado. En servicios, ARCA lo exige (error 2047).
 
 ```bash
-arcli nce -m 300 --tipo-expo 1 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212 \
-  --incoterm FOB --actividad 620100 --descripcion "Descuento por volumen" --previsualizar
+arcli nce --item "Descuento por volumen|1|300" --tipo-expo 1 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" \
+  --pais-destino 212 --incoterm FOB --actividad 620100 --previsualizar
 ```
 
 #### Comprobante asociado
@@ -821,8 +861,8 @@ Las notas `E` no llevan fecha de pago (ARCA la rechaza, error 1673), `--misma-mo
 #### Ejemplos
 
 ```bash
-arcli nde -m 200 --ar 1 --apv 4 --item "001|Ajuste de precio|1|200|unidades" --previsualizar
-arcli nce -m 100 --ac nde --ar 1 --emitir --json
+arcli nde --ar 1 --apv 4 --item "001|Ajuste de precio|1|200|unidades" --previsualizar
+arcli nce --item "Ajuste|1|100" --ac nde --ar 1 --emitir --json
 ```
 
 El PDF se guarda como `nota-credito-e_<pv>-<numero>.pdf` o `nota-debito-e_<pv>-<numero>.pdf`, con el comprobante asociado.
@@ -886,9 +926,78 @@ arcli consultar fb 14 --arca      # en ARCA, aunque esté guardado en esta compu
 
 `consultar` muestra el CAE, el receptor, los importes con sus alícuotas y tributos, y, si los tiene, el período de servicio, el vencimiento del pago, el comprobante asociado de una nota (o su período asociado), si se cobra en la misma moneda extranjera, los datos de FCE (CBU, alias, transferencia, anulación) y las observaciones de ARCA. En la `E` muestra lo mismo que su vista previa al emitir: el país de destino con su nombre, el tipo de exportación, la actividad, los permisos de embarque, el incoterm, el idioma, la forma de pago, la moneda con su cotización, si se cobra en la misma moneda y los ítems, solo lo que el comprobante tiene. El nombre del país sale de la tabla de WSFEX, que en texto se consulta junto con el comprobante (con `--json` no, y si no contesta va el código); si contesta lo guardado en esta computadora no se consulta y va el código.
 
-`ultimos` muestra una tabla con número, fecha, receptor y total; el CAE no va en la tabla, y debajo dice el `consultar` que lo muestra. En una terminal angosta, cada comprobante va en dos líneas. Sin `--pv` usan el punto de venta de la config. Aceptan también la `E` (`fe`, `nde`, `nce`), que se consulta en WSFEX con su certificado. Si el comprobante no existe, `consultar` termina con el error `VOUCHER_NOT_FOUND`. Si ARCA contesta con un error o sin los datos del comprobante, los dos comandos terminan con `ARCA_VOUCHER_QUERY_ERROR` (en la `E`, un error es `ARCA_EXPORT_ERROR`): no se sabe si el comprobante existe, y `ultimos` no muestra una lista incompleta. Uno que existe (vino con su número y su CAE) y ARCLI no pudo leer es la excepción: `consultar` falla diciendo que existe, y `ultimos` lo muestra en su lugar con su número y su CAE (en `--json`, solo `numero`, `cae` y `error`) y avisa. El formato del JSON está en [Entrada y salida](input-output.md#comprobantes-emitidos-ultimos-y-consultar).
+`ultimos` muestra una tabla con número, fecha, receptor y total; el CAE no va en la tabla, y debajo dice el `consultar` que lo muestra. En una terminal angosta, cada comprobante va en dos líneas. Sin `--pv` usan el punto de venta de la config. Aceptan también la `E` (`fe`, `nde`, `nce`), que se consulta en WSFEX con su certificado. Si el comprobante no existe, `consultar` termina con el error `VOUCHER_NOT_FOUND`; si está guardado en esta computadora sin el detalle (uno importado) y ARCA no lo da, es el mismo error, pero lo dice y sugiere el comando que lo muestra. Si ARCA contesta con un error o sin los datos del comprobante, los dos comandos terminan con `ARCA_VOUCHER_QUERY_ERROR` (en la `E`, un error es `ARCA_EXPORT_ERROR`): no se sabe si el comprobante existe, y `ultimos` no muestra una lista incompleta. Uno que existe (vino con su número y su CAE) y ARCLI no pudo leer es la excepción: `consultar` falla diciendo que existe, y `ultimos` lo muestra en su lugar con su número y su CAE (en `--json`, solo `numero`, `cae` y `error`) y avisa. El formato del JSON está en [Entrada y salida](input-output.md#comprobantes-emitidos-ultimos-y-consultar).
 
 **Primero lo guardado.** En producción, `consultar` contesta con lo guardado en esta computadora (lo emitido con ARCLI y lo ya consultado), sin ir a ARCA ni leer el certificado, y lo dice al pie ("Guardado en esta computadora el DD/MM/AAAA"); si no está, lo pide a ARCA y lo guarda. `ultimos` pide siempre a ARCA el último número y, de la lista, solo lo que no está guardado, y lo guarda; si en esa consulta guardó alguno que no estaba, debajo de la lista dice cuántos (si todo salió de lo guardado, no). `--arca` va siempre a ARCA (y guarda lo que trae); en testing van siempre a ARCA. Con `--arca` o en testing, lo que ya estaba guardado no cuenta en esa línea. Con `--json`, cada comprobante trae `origen` (`"local"` o `"arca"`) y, si es local, `guardadoEl`. Si la base no se puede leer o guardar, la consulta sale igual con un aviso en stderr. Un CAEA no se guarda.
+
+## Comprobantes de un período
+
+`arcli comprobantes [tipo]` lista los comprobantes de un período con su total por moneda y los exporta, desde lo guardado en esta computadora, sin ir a ARCA ni leer el certificado. Cómo se usa: [Consultas](consultas.md#comprobantes-de-un-período).
+
+```bash
+arcli comprobantes
+arcli comprobantes --periodo ayer --json
+arcli comprobantes fb --periodo 11/2026 --pv 3
+arcli comprobantes --desde 1/10/2026 --hasta 15/11/2026 --cliente acme
+arcli comprobantes --periodo 2026 --exportar 2026.csv --reemplazar
+arcli comprobantes --recibidos --periodo 11/2026
+```
+
+| Flag                                  | Alias   | Descripción                                                                                                                                                                                                 |
+| ------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--periodo <periodo>`                 | ninguno | `hoy`, `ayer`, `semana`, `mes`, `año` (o `anio`), un día (`15/11/2026`), un mes (`11/2026`, `2026-11` o `202611`) o un año (`2026`), del 2000 en adelante. Por defecto, el mes en curso (hora de Argentina) |
+| `--desde <fecha>`                     | ninguno | Primer día, en lugar de `--periodo`. Acepta las mismas [fechas](input-output.md#campos-soportados) que al facturar: `hoy`, `ayer`, `-N`, `mes-actual`, `mes-pasado`                                         |
+| `--hasta <fecha>`                     | ninguno | Último día, con `--desde`. Por defecto, hoy                                                                                                                                                                 |
+| `--punto-venta <n>`                   | `--pv`  | Solo ese punto de venta. Por defecto, todos: no usa el de la config                                                                                                                                         |
+| `--cliente <cliente>`                 | ninguno | Solo los de un cliente guardado (alias o documento) o de un CUIT, CUIL o DNI, esté o no en tus clientes                                                                                                     |
+| `--recibidos`                         | ninguno | Los que te hicieron otros, importados de ARCA, en lugar de los emitidos. No va con `--pv` ni `--cliente`                                                                                                    |
+| `--exportar <archivo>`                | ninguno | Escribirlos en un `.csv` o un `.json`, según la extensión                                                                                                                                                   |
+| `--reemplazar`                        | ninguno | Pisar el archivo de `--exportar` si ya existe. Sin `--exportar` es un error                                                                                                                                 |
+| `--json`, `--testing`, `--produccion` | ninguno | Flags globales                                                                                                                                                                                              |
+
+- **Tipo:** el atajo del comprobante (`fb`, `nca`, `rc`, `fcea`, `fe`…). Sin él, todos.
+- **Período:** la semana va de lunes a domingo. `--periodo` no se combina con `--desde` ni `--hasta`. Un período mal escrito es `INPUT_VALIDATION_ERROR` y no se abre la base.
+- **Total:** uno por moneda, sin convertir a pesos. Las notas de crédito restan.
+- **Lo que puede faltar:** números sin guardar entre los del período, o antes del primero y después del último, con el comando que los trae. Es un aviso: el listado y el archivo salen igual (exit 0). Los comandos llevan `--testing` o `--produccion` si el entorno no es el de la config. En un período que no terminó, el final se avisa solo si ARCA ya informó un número mayor. Desde que termina, hace falta que `arcli ultimos` haya dicho el último después; pasados 10 días del final (hasta ahí se puede emitir con fecha del período), que lo haya dicho después de ese plazo, como en el [Libro IVA](#libro-iva-digital). Si está todo, el `--json` trae `completo: true`. Con `--cliente` se controla la numeración entera, porque de un número que no está no se sabe el receptor.
+- **Exportar:** en pantalla van los totales y dónde quedó el archivo, sin la lista. Un período sin comprobantes escribe el archivo igual y lo dice. Se escribe entero o nada, con permiso solo para tu usuario; si la carpeta no existe, la crea. Si el archivo ya existe, `FILE_REPLACE_CONFIRMATION` (con la ruta en `detalles.ruta`), sin tocarlo.
+- **Cliente:** un alias que no está guardado es `CLIENT_NOT_FOUND`. De uno del exterior entran también las `E` traídas de ARCA con su país y su ID impositivo o, sin ese, su nombre. Una que puede ser de otro no entra: por ejemplo, si hay dos clientes guardados con ese nombre.
+- **Receptor:** en A, B y C, ARCA no informa el nombre: va el del [cliente guardado](clientes.md) con ese documento.
+- **Recibidos:** con `--recibidos`, los que importaste con el [CSV de Recibidos](#importar-comprobantes-de-arca), con su emisor. Van aparte: sin el flag no aparecen, y nunca suman en lo emitido ni en el Libro IVA. No se controla la numeración: dice siempre que son los importados y hasta qué fecha llega el último. El total va en pesos, también el de los hechos en moneda extranjera, como los trae el archivo. `--pv` y `--cliente` filtran los emitidos: con `--recibidos` son `INPUT_VALIDATION_ERROR`. Uno que ARCLI no emite va con su código de ARCA en lugar del atajo, con el nombre debajo de la lista. Se importan en producción, así que en testing la lista sale vacía.
+- El JSON y las columnas del CSV están en [Entrada y salida](input-output.md#comprobantes-de-un-período-comprobantes).
+
+## Importar comprobantes de ARCA
+
+`arcli comprobantes importar <archivo>` guarda en esta computadora los comprobantes de un CSV de Mis Comprobantes: el de emitidos, con lo que hiciste en la web de ARCA, o el de recibidos, con lo que te hicieron otros. Paso a paso: [Consultas](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca).
+
+```bash
+arcli comprobantes importar emitidos.csv
+arcli comprobantes importar emitidos.csv --produccion
+arcli comprobantes importar emitidos.csv --confirmar --json
+arcli comprobantes importar recibidos.csv
+```
+
+| Flag                                  | Alias   | Descripción                                                                                                   |
+| ------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
+| `--confirmar`                         | ninguno | Importar sin preguntar. Sin terminal o con `--json` hace falta: sin él, muestra lo que haría y no guarda nada |
+| `--json`, `--testing`, `--produccion` | ninguno | Flags globales. Solo importa en producción: en testing es un error                                            |
+
+- **Archivo:** el CSV de emitidos o el de recibidos, como lo baja ARCA. Cuál es sale de sus columnas, que se buscan por su nombre, y lo primero que muestra es eso. Un ZIP, un Excel u otro archivo es `INPUT_VALIDATION_ERROR`, con lo que hay que hacer.
+- **Recibidos:** van a una base aparte (`recibidos.db`) y se ven con [`arcli comprobantes --recibidos`](#comprobantes-de-un-período). No consulta ARCA. Lo que sigue vale para los dos, salvo esto:
+  - **De quién es:** el archivo trae el CUIT del receptor. Si algún comprobante dice otro CUIT, no importa nada (`INPUT_VALIDATION_ERROR`). Los que no traen un CUIT no frenan; si ninguno lo trae, avisa.
+  - **Lo guardado:** dos son el mismo si coinciden el emisor, el tipo, el punto de venta y el número. No se compara el código de autorización: varios con el mismo se importan.
+  - **Moneda extranjera:** se importan, con los pesos que trae el archivo; la moneda y la cotización quedan anotadas.
+  - **Importes:** si no suman el total, por ejemplo en una B o C con el neto y el IVA en 0, queda solo el total.
+  - **Tipos:** todos los de la [tabla de comprobantes de ARCA](https://www.arca.gob.ar/fe/documentos/TABLACOMPROBANTES.xls) y los que suma la del Libro IVA Digital, también los que ARCLI no emite (tiques, liquidaciones). Las notas de crédito de cualquier tipo restan. Si un tipo no estaba en una versión anterior, volvé a importar el archivo: se suma sin duplicar el resto.
+  - **No se importan** los que abarcan varios números, los de un código que no está en esa tabla, porque no se sabe si suman o restan, y las filas que no se pudieron leer.
+- **Lo guardado no cambia:** uno nuevo se guarda; en uno que ya estaba con ese CAE se llena solo lo que faltaba. Si estaba con otro total u otra fecha, no se usa nada de esa fila: queda como estaba y avisa. En moneda extranjera los importes no se comparan, porque el archivo los trae en pesos: si el CAE ya está con ese número, cuenta como que ya estaba.
+- **No se importan**, y dice por qué: los de un número que ya tiene otro CAE, los de un CAE que ya está guardado en otro número, los de un código que el archivo repite en varios números (puede ser un CAEA, y ARCLI no los guarda), los de moneda extranjera que no estén guardados, los que abarcan varios números, los de un tipo que ARCLI no maneja y las filas que no se pudieron leer. Los demás se importan igual (exit 0). Cuando sirve, va el `arcli consultar` para pedirlo a ARCA.
+- **De quién es:** si ningún CAE del archivo está guardado de tu CUIT, consulta uno en ARCA con tu certificado. Si ARCA lo tiene con otro CAE, o no lo tiene y es de un punto de venta que ARCA informa como tuyo, no importa nada y sale con error. Si no se puede comprobar, avisa: en la terminal decidís al confirmar, y en un script `--confirmar` lo importa igual.
+- **Todos o ninguno:** se guardan juntos. Si algo falla al guardar, no queda ninguno.
+- **Importes:** el neto, el IVA y los demás se guardan solo si suman el total. Si no, queda solo el total: por ejemplo, en una B o C que el archivo trae con el neto y el IVA en 0. De una E se guarda siempre solo el total.
+- **Receptor:** un documento que no es un número no frena la fila: se guarda sin él.
+- **Sin el detalle completo:** para el PDF hace falta el resto, que `arcli consultar` le pide a ARCA. ARCA puede no tenerlo. El [Libro IVA](#libro-iva-digital) usa los importes del archivo si cierran; si importás A o B que no cierran, avisa antes de confirmar que va a pedir su detalle. Cuando ARCA lo da, valen sus alícuotas y no las del archivo.
+- **Los flags de `arcli comprobantes`** (`--periodo`, `--desde`, `--hasta`, `--pv`, `--cliente`, `--recibidos`, `--exportar`, `--reemplazar`) no van con `importar`: es `INPUT_VALIDATION_ERROR`.
+- El JSON y los motivos están en [Entrada y salida](input-output.md#importar-comprobantes-de-arca-comprobantes-importar).
 
 ## Consultar el régimen FCE
 
@@ -999,7 +1108,7 @@ Antes de usar lo leído, ARCLI lo controla: 11 filas de la A a la K, topes que c
 | La página cambió y no pasa el control                   | "La página de ARCA cambió y ARCLI no pudo leer la tabla. Se usa la guardada el …. Si sigue, avisanos en GitHub: …"    |
 | Ya pasó el 1/2 o el 1/8 y la tabla rige desde antes     | "ARCA actualiza las categorías en febrero y agosto. La tabla guardada es del … y puede haber una nueva. Actualizala…" |
 
-**Tu categoría.** Sale del padrón (`ws_sr_constancia_inscripcion`) con el CUIT y el certificado de la config, en el entorno activo. Se consulta una vez y se guarda junto con la tabla; `--actualizar` la vuelve a leer. Sin certificado, sin el servicio autorizado o si el CUIT no es monotributista, no se marca ninguna fila y el comando sigue igual. En testing el padrón tiene datos ficticios, así que tu CUIT real no aparece.
+**Tu categoría.** Sale del padrón (`ws_sr_constancia_inscripcion`) con el CUIT y el certificado de la config, en el entorno activo. Se consulta una vez y se guarda junto con la tabla; se vuelve a leer después de cada corte de febrero y agosto (la recategorización es en enero y julio) o con `--actualizar`. Sin certificado, sin el servicio autorizado o si el CUIT no es monotributista, no se marca ninguna fila y el comando sigue igual. En testing el padrón tiene datos ficticios, así que tu CUIT real no aparece.
 
 **Tu tope.** Con `monotributo.tope` en la config (ver [Configuración](configuration.md)), la tabla lo muestra debajo, junto a la fuente.
 
@@ -1028,6 +1137,7 @@ arcli libro-iva --testing --json
 - **Qué entra:** los comprobantes vigentes con fecha del mes, de A y B (facturas, notas, recibos y FCE) y de la E con sus notas. Las notas de crédito van en positivo: el tipo dice que es nota. Un receptor sin nombre guardado (lo traído de ARCA en A y B no lo trae) lo toma de tus [clientes](clientes.md) por su documento.
 - **El período:** un mes que todavía no terminó en la Argentina, o uno mal escrito, es `INPUT_VALIDATION_ERROR`, y no se abre la base.
 - **Si falta algo** (un número, el anterior o el siguiente del mes, el detalle completo de uno, o uno que no se puede escribir), no escribe nada y sale con `VAT_BOOK_INCOMPLETE` (exit 1): todo lo que falta junto, con el comando que lo completa. Los comandos llevan `--testing` o `--produccion` si el libro es de otro entorno que el de la config. Para confirmar que no hubo más comprobantes después del último guardado, `arcli ultimos` sirve corrido después de que pasa el plazo para fechar en ese mes (10 días después del último día).
+- **Lo importado de ARCA:** una A o B importada sin el detalle completo entra si sus importes cierran al centavo: las alícuotas suman el neto y el IVA, y neto, IVA, exento, no gravado y tributos suman el total. Un aviso dice cuántas son. Si no cierra, si el total es 0 o si es una E, falta el detalle. Cuando todo lo leído de un tipo y punto de venta (lo del mes y el anterior al mes) es importado, no hay ninguno guardado después del mes y ARCA nunca informó su último número, o informó 0, el final sin confirmar es un aviso y no frena: compará con Mis Comprobantes, porque los que no se importaron (como los que están en moneda extranjera) no están en el libro. Con uno guardado después, un número faltante en el medio o el anterior al primero sin guardar, frena. Si todo es importado, el texto de un borde sin confirmar manda a importar un archivo con los días que faltan, salvo que ARCA ya haya informado el último número y no haya ninguno guardado después: ahí se confirma con `arcli ultimos`. En `detalles`, `comando` sigue siendo `arcli consultar` o `arcli ultimos`.
 - **La E:** WSFEX deja fechar hasta 5 días antes o después del envío, así que las fechas pueden bajar con el número. Por eso ARCLI sigue los números guardados seguidos hacia atrás desde el primero del mes y hacia adelante desde el último, hasta uno con fecha a más de 10 días del mes (o el número 1); si en esa cadena falta uno, pide ese. Hacia adelante también alcanza con que `arcli ultimos`, corrido después de ese plazo, diga como último justo el último guardado de la cadena; si dice uno mayor, pide traer los que faltan, y si dice uno menor (la homologación de testing se reinició), pide volver a correr `arcli ultimos`. Un número guardado de antes de un reinicio de la homologación no cierra la cadena. Si hay demasiados comprobantes seguidos cerca del mes para revisarlos, esa serie sale en `detalles.sinRevisar` y hay que revisarla en el Portal. Un mes sin comprobantes de la E se revisa igual de los dos lados. Una E de otro mes con un número del medio no es un hueco: el libro sale con un aviso que dice qué número tiene qué fecha. En las demás, un número de otro mes no tapa un hueco (pasa en testing, cuando la homologación se reinicia).
 - **Ya existe:** con los archivos ya escritos en esa carpeta y sin `--reemplazar`, `VAT_BOOK_REPLACE_CONFIRMATION` (con la carpeta en `detalles.ruta`), sin tocarlos. Los dos archivos se escriben como un juego: si uno no se puede escribir (por ejemplo, abierto en otro programa), quedan los dos como estaban. Si además el anterior no se puede devolver a su lugar, queda una copia `LIBRO_IVA_DIGITAL_VENTAS_….txt.anterior-<letras>` en la misma carpeta, y el error dice dónde (en `detalles.ruta`) y cómo recuperarlo. Si después de escribir no se puede borrar una copia así, el libro queda escrito y un aviso dice cuál sobra.
 - **Monotributo:** con `emisor.condicionIva` de monotributo, o sin configurar y con solo comprobantes C en el mes, `VAT_BOOK_NOT_APPLICABLE` (los monotributistas no presentan el Libro IVA, RG 4597). Con `sujeto-exento`, también: el libro de los exentos todavía no está.
@@ -1037,7 +1147,7 @@ arcli libro-iva --testing --json
 
 ## Autocompletado
 
-Completa con Tab comandos, flags y valores en bash, zsh y fish: atajos (`arcli ultimos nc<Tab>`), flags (`arcli fc --ir-<Tab>`), valores de `--iva-receptor`, `--concepto`, `--alicuota`, `--moneda`, `--transferencia` y `--ac`, claves de config y sus valores (`arcli config establecer entorno <Tab>`), tablas de `parametros` y letras de las familias. Donde va una ruta (`--cargar`), completa archivos.
+Completa con Tab comandos, flags y valores en bash, zsh y fish: atajos (`arcli ultimos nc<Tab>`, también `fe`, `nde` y `nce`), flags (`arcli fc --ir-<Tab>`), valores de `--iva-receptor`, `--concepto`, `--alicuota`, `--moneda`, `--transferencia` y `--ac` (solo los comprobantes que esa nota puede asociar: en `nce` y `nde`, `fe`, `nde` y `nce`), claves de config y sus valores (`arcli config establecer entorno <Tab>`), tablas de `parametros` y letras de las familias. Donde va una ruta (`--cargar`), completa archivos.
 
 ```bash
 arcli completado instalar        # con el shell de $SHELL; o: arcli completado instalar zsh
@@ -1053,7 +1163,7 @@ arcli completado desinstalar
 | bash  | `~/.bashrc`; en macOS, el primero que exista de `~/.bash_profile`, `~/.bash_login` y `~/.profile`                                                   |
 | fish  | `~/.config/fish/completions/arcli.fish`, o `$XDG_CONFIG_HOME/fish/completions/arcli.fish` si está definida (archivo propio; `desinstalar` lo borra) |
 
-Pedir el comando ya es la confirmación: no vuelve a preguntar, como `arcli pdf instalar`. Con `--json` devuelve `{ "cambio", "instalado", "ruta", "shell" }`. Si no se puede saber el shell, da `INPUT_VALIDATION_ERROR` y hay que indicarlo. Un programa no puede cambiar la terminal que ya está abierta: después de instalar, abrí una nueva.
+Pedir el comando ya es la confirmación: no vuelve a preguntar. Con `--json` devuelve `{ "cambio", "instalado", "ruta", "shell" }`. Si no se puede saber el shell, da `INPUT_VALIDATION_ERROR` y hay que indicarlo. No necesita la config: con la config rota instala igual (y, sin `--json`, sale en texto). Un programa no puede cambiar la terminal que ya está abierta: después de instalar, abrí una nueva.
 
 `arcli completado <bash|zsh|fish>` solo imprime el script, para instalarlo a mano. Cada Tab le pregunta a la versión instalada qué sigue, así que después de actualizar ARCLI no hay que reinstalar nada. En el modo interactivo está en Configuración → Autocompletado.
 
@@ -1074,7 +1184,7 @@ arcli acceso-directo ~/Documentos   # en otra carpeta, que tiene que existir
 
 Abre una terminal con ARCLI. Si termina con un error, la ventana espera un Enter para que se pueda leer. Con `--json` devuelve `{ "reemplazado", "ruta", "usaArcliInstalado" }`.
 
-- **Creado desde el código fuente** (`yarn dev acceso-directo`): abre el `arcli` instalado en lugar del `.ts` del repo, que Node no puede correr sin el cargador de `yarn dev`. Lo avisa al crearlo y en `usaArcliInstalado`. Si no hay un `arcli` instalado, el ícono avisa que falta instalarlo.
+- **Creado desde el código fuente** (`bun run dev acceso-directo`): abre el `arcli` instalado en lugar del `.ts` del repo, que Node no puede correr sin el cargador de `bun run dev`. Lo avisa al crearlo y en `usaArcliInstalado`. Si no hay un `arcli` instalado, el ícono avisa que falta instalarlo.
 
 - **Repetirlo:** actualiza el acceso directo de esa carpeta. En macOS y Linux, si ya hay un archivo con ese nombre que no creó ARCLI, da `INPUT_VALIDATION_ERROR` y no lo toca.
 - **Si cambiás Node o ARCLI de lugar:** el acceso directo guarda sus rutas al crearse. Si ya no están, prueba con el `arcli` del `PATH`; si tampoco anda, volvé a correr el comando.
@@ -1136,41 +1246,123 @@ arcli clientes eliminar acme --confirmar --json
 
 - **El padrón al agregar:** con `--cuit`, en producción y con `consultarPadron` prendido, completa razón social, condición de IVA y domicilio que no se escribieron (lo escrito gana). Si falla, guarda igual y lo dice en `avisos` (en texto, en stderr). En testing no se consulta y también se avisa. Con DNI, CUIL o sin documento no hay padrón.
 - **`editar --padron`** consulta aunque `consultarPadron` esté apagado. Si el padrón falla, corta con su error y no cambia nada. En testing no consulta y lo avisa.
+- **Agregar uno que ya está** (el mismo documento o, del exterior, el mismo país y el mismo ID impositivo o, si no lo tienen los dos, el mismo nombre, como en [Ya guardado](#guardar-el-cliente)): en una terminal y sin `--json`, muestra lo guardado y lo nuevo lado a lado, solo lo distinto, y pregunta **¿Querés actualizarlo?** con **Sí, actualizarlo con lo nuevo** (lo que no se escribió queda; los emails nuevos se suman), **Elegir qué datos actualizar** y **No, dejarlo como está** (arranca ahí y sale sin error). Lo actualizado sale como `editar`, con la ficha y `GUARDADO`. Si no hay nada distinto, lo dice sin preguntar. Sin terminal o con `--json`, `CLIENT_ALREADY_EXISTS` sin preguntar, con la sugerencia `arcli clientes editar <cliente>` (a uno del exterior sin alias, con su id, porque la lista no lo muestra). Compara lo escrito en los flags: no consulta el padrón para un cliente que ya está.
 - **Eliminar** en una terminal muestra la ficha, que lo emitido no cambia y que las copias de esta computadora lo guardan hasta 7 días, y pregunta. Sin terminal o con `--json`, hace falta `--confirmar`; si no (o si se contesta que no), `CLIENT_DELETE_CONFIRMATION` y no toca nada.
-- **Errores:** un dato inválido (documento, email, alias solo de números, `--cuit` y `--dni` juntos) es `INPUT_VALIDATION_ERROR` con `detalles.campo`; un documento o alias que ya tiene otro, `CLIENT_ALREADY_EXISTS`; si otro ARCLI cambió el cliente mientras se editaba, `CLIENT_CHANGED`; una base dañada, tomada o de solo lectura, `LOCAL_DATA_ERROR` con la sugerencia `arcli datos restaurar ultima --clientes` si se arregla volviendo a una copia.
+- **Errores:** un dato inválido (documento, email, alias solo de números, `--cuit` y `--dni` juntos) es `INPUT_VALIDATION_ERROR` con `detalles.campo`; un documento o alias que ya tiene otro, o uno del exterior que ya está, `CLIENT_ALREADY_EXISTS` (al agregar en una terminal, pregunta si actualizarlo); si otro ARCLI cambió el cliente mientras se editaba (o, al agregar uno que ya está, mientras se comparaba), `CLIENT_CHANGED`; una base dañada, tomada o de solo lectura, `LOCAL_DATA_ERROR` con la sugerencia `arcli datos restaurar ultima --clientes` si se arregla volviendo a una copia.
 - **`--pais-destino`** con el código no se conecta a nada; con el nombre consulta la tabla de países de ARCA (WSFEX, como `arcli fe`) y necesita el certificado. Un nombre que no está, `INPUT_VALIDATION_ERROR` con `detalles.campo: "paisDestino"`.
 - **`ver`** con la base de comprobantes dañada o tomada no corta: la ficha sale sin comprobantes y con un aviso (en `--json`, en `avisos`).
 - Listar o ver sin la base no la crea. Si otro ARCLI la tiene tomada, la espera hasta unos 35 s con un aviso en la terminal (sin aviso con `--json`).
 - Todos aceptan `--json`; `ver`, `agregar`, `editar` y `eliminar` traen siempre `avisos`. El formato está en [Entrada y salida](input-output.md#clientes-clientes).
-- Para facturarle a un cliente guardado: `--cliente <alias|documento>` en cualquier comprobante (ver [Cliente guardado](#cliente-guardado)). Todavía no está en el modo interactivo: llega en las próximas versiones.
+- Para facturarle a un cliente guardado: `--cliente <alias|documento>` en cualquier comprobante (ver [Cliente guardado](#cliente-guardado)). En el asistente es [Clientes](modo-interactivo.md#clientes).
 
 ## Datos locales
 
 Lo que ARCLI guarda en esta computadora (ver [Datos locales](configuration.md#datos-locales)): dónde está, cuánto ocupa, sus copias y cómo volver a una. No consulta ARCA. Usan el CUIT de la config; sin CUIT, `CONFIGURATION_ERROR`.
 
-| Comando                                                                                       | Descripción                                                                                                                        |
-| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `arcli datos [--testing\|--produccion]`                                                       | La carpeta, si las copias diarias están prendidas y, por base, su tamaño, cuántos registros tiene, su última copia y las apartadas |
-| `arcli datos copias [--testing\|--produccion] [--clientes]`                                   | Las copias de una base, de la más nueva a la más vieja: nombre, fecha y hora, tipo y tamaño (las de comprobantes, por tipo)        |
-| `arcli datos restaurar <copia\|ultima> [--testing\|--produccion] [--clientes] [--reemplazar]` | Vuelve a una copia: la base actual queda apartada como `….reemplazada-<día>-<hora>.db`, no se borra                                |
+| Comando                                                                                                    | Descripción                                                                                                                        |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `arcli datos [--testing\|--produccion]`                                                                    | La carpeta, si las copias diarias están prendidas y, por base, su tamaño, cuántos registros tiene, su última copia y las apartadas |
+| `arcli datos copias [--testing\|--produccion] [--clientes\|--recibidos]`                                   | Las copias de una base, de la más nueva a la más vieja: nombre, fecha y hora, tipo y tamaño (las de comprobantes, por tipo)        |
+| `arcli datos restaurar <copia\|ultima> [--testing\|--produccion] [--clientes\|--recibidos] [--reemplazar]` | Vuelve a una copia: la base actual queda apartada como `….reemplazada-<día>-<hora>.db`, no se borra                                |
 
 ```bash
 arcli datos
 arcli datos copias
 arcli datos copias --clientes
+arcli datos copias --recibidos
 arcli datos restaurar ultima
 arcli datos restaurar comprobantes-2026-11-26-120000.db --testing --reemplazar
 ```
 
-- **Las bases:** comprobantes, una por entorno (`datos/<CUIT>/<entorno>/comprobantes.db`), y clientes, una para los dos entornos (`datos/<CUIT>/clientes.db`). `arcli datos` muestra las tres; `--testing` o `--produccion` deja solo los comprobantes de ese entorno (clientes sale siempre). Mirar no crea nada.
+- **Las bases:** comprobantes, una por entorno (`datos/<CUIT>/<entorno>/comprobantes.db`), y clientes, una para los dos entornos (`datos/<CUIT>/clientes.db`). `arcli datos` muestra las tres y, donde haya, la de comprobantes recibidos (`recibidos.db`) y la de [comprobantes pendientes](#comprobantes-pendientes) (`pendientes.db`), una por entorno. La de pendientes no tiene copias. `--testing` o `--produccion` deja solo las de ese entorno (clientes sale siempre). Mirar no crea nada.
 - **Las copias:** una diaria (la primera vez que ARCLI guarda algo en el día) y otra antes de actualizar ARCLI; quedan las últimas 7 diarias y 2 de antes de actualizar. La diaria se apaga con `arcli config establecer copias no`.
-- `datos copias` y `datos restaurar` usan los comprobantes del entorno de `--testing`/`--produccion` o, sin flag, el de la config. Con `--clientes`, la base de clientes. Una base que no se puede leer no corta `arcli datos`: sale con el motivo y, debajo del panel, un aviso con cuál es y cómo volver a una copia.
-- **Restaurar** es por el nombre de una copia de `datos copias` (no una ruta) o `ultima`, la más nueva. Con un nombre `clientes-….db`, la base sale del nombre; `ultima` es de comprobantes salvo con `--clientes`. Restaurar en testing no toca producción.
+- `datos copias` y `datos restaurar` usan los comprobantes del entorno de `--testing`/`--produccion` o, sin flag, el de la config. Con `--clientes`, la base de clientes; con `--recibidos`, la de recibidos. Los dos juntos son `INPUT_VALIDATION_ERROR`. Una base que no se puede leer no corta `arcli datos`: sale con el motivo y, debajo del panel, un aviso con cuál es y cómo volver a una copia.
+- **Restaurar** es por el nombre de una copia de `datos copias` (no una ruta) o `ultima`, la más nueva. Sin flag, con un nombre `clientes-….db` o `recibidos-….db` la base sale del nombre; `ultima` es de comprobantes salvo con `--clientes` o `--recibidos`. Restaurar en testing no toca producción.
 - Antes de restaurar, en una terminal muestra la fecha de la copia, que la actual queda apartada, cuántos comprobantes se guardaron después de la copia (quedan solo en la apartada; se vuelven a traer con `arcli consultar`) y que hay que cerrar los otros ARCLI, y pregunta con "No" marcado: un Enter de más no restaura. Sin terminal o con `--json`, hace falta `--reemplazar`; si no, `LOCAL_DATA_RESTORE_CONFIRMATION` y no toca nada.
 - Una copia que no está da `LOCAL_DATA_ERROR` con `detalles.motivo: "no-existe"`; una dañada, de otra base o de un ARCLI más nuevo, `LOCAL_DATA_ERROR` con su motivo, sin tocar la base.
 - Los tres aceptan `--json`, con las rutas enmascaradas como en `arcli config --json`. El formato está en [Entrada y salida](input-output.md#datos-locales-datos).
 - Si otro ARCLI tiene una base tomada, `datos` y `datos restaurar` la esperan hasta unos 35 s, con un aviso en la terminal (sin aviso con `--json`); si sigue tomada, la base sale con `problema` o el error es `LOCAL_DATA_ERROR` con motivo `base-tomada`.
 - En el modo interactivo está en Configuración → Datos locales.
+
+## Comprobantes pendientes
+
+Los comprobantes que se enviaron a ARCA sin una respuesta clara (se cortó internet o la luz, ARCA no contestó) quedan guardados en esta computadora: pueden estar emitidos, así que no hay que repetirlos sin revisarlos. También están los que [dejaste pendientes](#dejar-pendiente-lo-que-no-se-llegó-a-mandar) porque ARCA no contestó antes de mandarlos: esos no están emitidos. Usan el CUIT de la config; sin CUIT, `CONFIGURATION_ERROR`.
+
+| Comando                                                                                                        | Descripción                                                                                           |
+| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `arcli pendientes [--testing\|--produccion]`                                                                   | La lista, del más viejo al más nuevo: id, comprobante, receptor, fecha, total y qué pasó con cada uno |
+| `arcli pendientes reintentar [id...] [--testing\|--produccion] [--emitir] [--fecha <fecha>] [--es-otra-venta]` | Consulta cada uno en ARCA y emite los que no están emitidos, con una sola confirmación                |
+| `arcli pendientes descartar <id...> [--testing\|--produccion] [--confirmar]`                                   | Consulta cada uno en ARCA y, si no está emitido, lo saca de la lista                                  |
+
+```bash
+arcli pendientes
+arcli pendientes --produccion --json
+arcli pendientes reintentar
+arcli pendientes reintentar 1a2b3c4d
+arcli pendientes reintentar --emitir --fecha hoy --json
+arcli pendientes descartar 1a2b3c4d
+arcli pendientes descartar 1a2b3c4d 5e6f7a8b --confirmar --json
+```
+
+- **La lista** mira solo esta computadora: no consulta ARCA ni necesita el certificado. Es del entorno de `--testing`/`--produccion` o del de la config; si hay pendientes en el otro, un aviso lo dice. Uno que se está enviando aparece a los 5 minutos, si no hubo respuesta.
+- **Reintentar** emite en ARCA, y va aparte más abajo: [Reintentar los pendientes](#reintentar-los-pendientes).
+- **Descartar** acepta varios ids, enteros o su principio (si alcanza para saber cuál es). Uno que falla no frena a los demás. Antes consulta el número de cada uno en ARCA, con el certificado:
+
+| Lo que hay en su número                       | Qué hace                                                                     |
+| --------------------------------------------- | ---------------------------------------------------------------------------- |
+| Es el tuyo                                    | No lo descarta: lo guarda como emitido, con su CAE, y sale de los pendientes |
+| Nada, y pasaron 5 minutos desde que se envió  | Pregunta y lo descarta                                                       |
+| Nada, y se envió hace menos                   | No lo descarta y dice cuánto falta: todavía puede llegar a ARCA              |
+| Otro comprobante, o uno que puede ser el tuyo | Muestra qué hay y pregunta                                                   |
+| ARCA no contesta                              | No lo descarta                                                               |
+| Nunca se envió                                | No consulta: pregunta y lo descarta                                          |
+
+- **Preguntas:** una por cada uno, con "No" marcado; `Ctrl+C` corta las que faltan. Si otro ARCLI lo cambia mientras tanto, no se descarta y lo dice.
+- **Sin terminal o con `--json`** hace falta `--confirmar`; si no, `INPUT_VALIDATION_ERROR` sin consultar nada. Con `--confirmar`, uno que recién ahora puede estar emitido no se descarta: queda para revisar, y se descarta si lo volvés a pedir.
+- **Código de salida:** `0` si todos se descartaron o ya estaban emitidos; si no, `1`, y con `--json` también `PENDING_NOT_DISCARDED` en stderr. El formato está en [Entrada y salida](input-output.md#comprobantes-pendientes-pendientes).
+- **Base dañada:** los tres comandos dan `LOCAL_DATA_ERROR` y no la tocan. No tiene copias: revisá en ARCA los que no se confirmaron.
+- Descartar no anula nada: en ARCA no cambia nada.
+
+### Dejar pendiente lo que no se llegó a mandar
+
+Si ARCA (o su login) no contesta antes de mandar el comprobante, no se emitió nada. Después del error, la terminal pregunta **¿Lo dejamos pendiente?** y, si decís que sí, lo guarda en esta computadora con todos sus datos y su fecha. Cuando ARCA conteste, lo emitís con [`arcli pendientes reintentar`](#reintentar-los-pendientes), sin cargarlo de nuevo. En un lote pregunta una sola vez por los que faltan, también los que fallaron porque ARCA no contestó. No van los ya emitidos, los sin confirmar ni los que tienen un error para corregir: el mensaje dice cuáles hay que volver a cargar.
+
+```bash
+arcli fc -m 15000 --cs --consumidor-final --emitir --dejar-pendiente
+arcli pendientes reintentar
+```
+
+- **`--dejar-pendiente`** va con `--emitir`: si ARCA contesta, lo emite de verdad; si no, lo guarda sin preguntar. En un script (con `--json` o sin terminal) hace falta: sin el flag no se guarda nada. El error y el código de salida son los mismos, y el id va en `detalles` ([formato](input-output.md#dejar-pendiente-al-emitir)).
+- **Solo si ARCA no contesta:** sin conexión, un plazo vencido o ARCA caída. Un dato inválido, un problema del certificado, un rechazo o un comprobante sin confirmar no se dejan pendientes así.
+- **Pide emitir:** con `--revisar`, con `--previsualizar` o sin nada que pida emitir, es un `INPUT_VALIDATION_ERROR`.
+- **Lo que no se pudo consultar no se inventa:** el número y la cotización oficial se piden al emitirlo.
+- **En la E, un cliente guardado con el país escrito por nombre** (`--cliente acme --pais-destino "Estados Unidos"`): si ARCA no llegó a confirmar qué país es, no se deja pendiente, porque de eso dependen su ID impositivo y su CUIT del país. Con el flag, lo dice: escribí el país por código.
+- Si no se pudo guardar, lo dice.
+
+### Reintentar los pendientes
+
+`arcli pendientes reintentar` consulta en ARCA el número de cada uno que ya se había enviado, muestra los que va a emitir con el total de cada moneda (las notas de crédito, aparte) y la cotización de los que van en moneda extranjera, y pregunta **una sola vez** para todos, con "Volver" marcado. Si mientras tanto los facturaste por otro lado (la web de ARCA u otro programa), no los emitas de nuevo.
+
+| Cómo está                                              | Qué hace                                                                           |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Ya está emitido                                        | No lo manda: lo guarda con su CAE y sale de los pendientes                         |
+| Se había enviado y ARCA no lo tiene                    | Lo manda con el mismo número: ARCA no autoriza dos veces el mismo                  |
+| Nunca se envió, o su número es de otro comprobante     | Lo manda con un número nuevo                                                       |
+| ARCA tiene en su número uno que puede ser este         | No lo manda: hay que compararlo, y después `--es-otra-venta` o `descartar`         |
+| Se emitió una venta igual, que puede ser la misma      | No lo manda. Muestra su número y su CAE, y después `--es-otra-venta` o `descartar` |
+| Una venta igual, que puede ser la misma, está en duda  | No lo manda y dice cuál es: primero hay que resolver esa                           |
+| ARCA lo rechaza                                        | Muestra el código y el texto de ARCA, y queda para revisar                         |
+| ARCA no contesta, o lo está emitiendo otro ARCLI       | No lo manda y sigue pendiente                                                      |
+| Uno anterior de su tipo y punto de venta quedó en duda | No lo manda: primero hay que saber qué pasó con ese                                |
+
+- **Cuáles:** los de los ids que nombres, enteros o su principio. Sin ids, los que quedaron sin confirmar o sin enviar; los que hay que revisar (rechazados o que ARCA puede tener) van solo por su id, y un aviso dice cuántos quedaron afuera. Los de testing y producción no se mezclan.
+- **Quién confirma:** en una terminal, la pregunta. Sin terminal o con `--json` hace falta `--emitir`, que no pregunta nada; sin él solo consulta y dice qué emitiría. `emitir true` en la config no alcanza.
+- **Fechas:** si ARCA ya no acepta la fecha de alguno (por vieja, o porque después se emitió otro con una fecha posterior), pregunta una vez por tipo y punto de venta: hoy, otra o dejarlos pendientes. `--fecha` da la fecha para esos, sin preguntar (`hoy` o `DD/MM/AAAA`); los demás conservan la suya. Sin `--fecha` y sin quien conteste, quedan pendientes y dice qué fechas sirven. El vencimiento de pago se corre solo si quedaba antes de lo que ARCA acepta, y se ve antes de confirmar. El período de servicio no cambia.
+- **Una venta igual** tiene el mismo tipo, punto de venta, receptor, total y moneda, con cualquier fecha. Puede ser la misma si la cargaste después que el pendiente, o si cuando lo cargaste seguía sin resolver: por ejemplo, se cortó una factura que sí salió y, con ARCA caída, dejaste pendiente la misma. Una que ya estaba emitida cuando lo cargaste es otra venta y no lo frena. Si hay varios pendientes que pueden ser la emitida, quedan todos y decidís por cada uno. `--es-otra-venta` vale para la emitida que se mostró: si hay otra que también puede ser la misma, no sale y pregunta por esa. Varios que dejaste pendientes sin haber mandado ninguno salen todos.
+- **`--es-otra-venta`:** con el id de uno solo que ARCA puede tener ya emitido, o que ya cargaste de nuevo y se emitió, para decir que no es el mismo. Va con un número nuevo. Sin emitirlo sigue para revisar.
+- **`Ctrl+C`:** en una pregunta, no emite nada. Mientras se emite, el primero espera la respuesta de ARCA y no manda los que siguen; el segundo deja de esperar, y ese sigue sin confirmar con su número.
+- **Lo que no hace:** no genera el PDF (dice con qué `arcli pdf generar`), no guarda el cliente que habías pedido guardar (avisa y dice cómo agregarlo) ni anota su último uso.
+- **Código de salida:** `0` si no quedó ninguno de los pedidos; `2` si ARCA rechazó alguno; `1` si alguno sigue pendiente. Con `--json`, en `1` y `2` va `PENDING_NOT_EMITTED` en stderr y el resultado sale igual en stdout. El formato está en [Entrada y salida](input-output.md#comprobantes-pendientes-pendientes).
 
 ## Configuración
 

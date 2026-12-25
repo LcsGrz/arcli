@@ -1,9 +1,8 @@
 import { Separator } from '@inquirer/core';
-import { join } from 'node:path';
 
-import { AppError } from '../../lib/errors/app-error';
-import { errorText, isFileSystemError } from '../../lib/files/file-error';
+import { errorText } from '../../lib/files/file-error';
 import { DOCS_SITE_URL } from '../../lib/links';
+import { formatBytes } from '../../lib/numbers/format-bytes';
 import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
 import {
   formatCompletionResultAsText,
@@ -24,7 +23,12 @@ import {
   formatConfigDoctorAsText,
   formatConfigValue,
 } from '../../modules/config/config.presenter';
-import { type ArcliConfig, type ArcliEnvironment, formatEnvironmentLabel } from '../../modules/config/config.schemas';
+import {
+  type ArcliConfig,
+  type ArcliEnvironment,
+  formatEnvironmentLabel,
+  PDF_BROWSER_DEPRECATION_WARNING,
+} from '../../modules/config/config.schemas';
 import { CONFIG_SECTIONS } from '../../modules/config/config.sections';
 import { type ConfigService, validateConfigValue } from '../../modules/config/config.service';
 import { buildConfigDoctorReport } from '../../modules/config/config-doctor';
@@ -40,13 +44,20 @@ import {
 import { changesArcaAccess } from '../../modules/interactive/config-lists';
 import { inspectProductionCredentials } from '../../modules/interactive/production-credentials';
 import { BACK, type Back, runWizard, type WizardStep } from '../../modules/interactive/wizard';
-import { formatPdfPluginStatusAsText } from '../../modules/pdf/pdf.presenter';
 import { nodeLocalFiles } from '../../services/files/local-files';
-import { PdfPlugin } from '../../services/pdf/pdf-plugin';
-import { bold, noticePanel, productionBanner, uiSymbol, withIcon, writeTerminalOutput } from '../../ui';
+import { hasOldPdfPlugin, readOldPdfPlugin, removeOldPdfPlugin } from '../../services/pdf/old-pdf-plugin';
+import {
+  attentionNoticesPanel,
+  attentionPanel,
+  bold,
+  noticePanel,
+  productionBanner,
+  uiSymbol,
+  writeTerminalOutput,
+} from '../../ui';
 import { buildRuntimeChecks } from '../commands/config.command';
-import { type Synchronous, withConfigService } from '../config-service';
-import { startSpinner } from '../spinner';
+import { oldPdfPluginPath, withConfigService } from '../config-service';
+import { confirmChange } from '../confirm-below';
 import type { GlobalCliOptions } from '../types';
 
 import { actionChoice } from './action-choice';
@@ -55,8 +66,8 @@ import { runCertificateMenu, runGenerateCertificate } from './certificate.flow';
 import { type ConfigFieldLists, configFieldLists } from './config-lists';
 import { runLocalDataMenu } from './local-data.flow';
 import { markIfNew } from './new-mark';
-import { askTextStep, type Choice, chooseOne, chooseOrTypeStep, chooseStep, confirm, fitPageSize } from './prompts';
-import { showAssistantError } from './show-assistant-error';
+import { askTextStep, type Choice, chooseOrTypeStep, chooseStep, confirm, fitPageSize } from './prompts';
+import { runOptionMenu } from './saved-list-menu';
 
 /** `--produccion` o `--testing` de `arcli interactivo`: la configuracion guiada pide el certificado de ese entorno. */
 type EnvironmentFlags = Pick<GlobalCliOptions, 'produccion' | 'testing'>;
@@ -85,21 +96,22 @@ const ISSUER_KEYS: readonly ConfigPublicKey[] = [
   'emisor.iibb',
 ];
 
-function withInitializedConfig<T>(run: (service: ConfigService) => Synchronous<T>): Synchronous<T> {
-  return withConfigService<T>((service) => {
-    service.ensureInitialized();
+/** Con la config validada antes: una rota frena antes de escribir. */
+function withInitializedConfig<T>(run: (service: ConfigService) => T): T {
+  return withConfigService((service) => {
+    service.getConfig();
 
     return run(service);
   });
 }
 
 function readConfig(): ArcliConfig {
-  return withInitializedConfig((service) => service.getConfig());
+  return withConfigService((service) => service.getConfig());
 }
 
 /** La config y sus carpetas, para mostrar cada dato como `arcli config`. */
 function readConfigView(): { readonly config: ArcliConfig; readonly paths: ConfigPathSnapshot } {
-  return withInitializedConfig((service) => {
+  return withConfigService((service) => {
     const config = service.getConfig();
 
     return { config, paths: service.resolvePaths(config) };
@@ -457,67 +469,29 @@ async function runChangeField(flags: EnvironmentFlags): Promise<void> {
           result === 'sin-cambios' ? 'muted' : 'success',
         ),
       );
+
+      if (field.key === 'pdfNavegador' && result === 'guardado') {
+        writeTerminalOutput(attentionNoticesPanel('Avisos', [PDF_BROWSER_DEPRECATION_WARNING]));
+      }
     }
   }
 }
 
-async function runPdfPluginMenu(): Promise<void> {
-  const plugin = withInitializedConfig(
-    (service) =>
-      new PdfPlugin({
-        configuredBrowser: service.getConfig().pdfNavegador,
-        path: join(service.getPluginsPath(), 'pdf'),
-      }),
+/** El plugin de PDF de una versión anterior: ya no se usa, así que lo único que queda es borrarlo. */
+async function removeOldPlugin(): Promise<void> {
+  const { bytes = 0, path } = readOldPdfPlugin(withConfigService(oldPdfPluginPath));
+
+  const panel = attentionPanel(
+    'Plugin de PDF',
+    `ARCLI ya no lo usa: genera los PDF sin él. Ocupa ${formatBytes(bytes)}, con el navegador que haya descargado.`,
   );
-  const status = plugin.getStatus();
 
-  writeTerminalOutput(formatPdfPluginStatusAsText(status));
-
-  const action = await chooseStep<'desinstalar' | 'instalar'>('¿Qué hacemos con el plugin de PDF?', [
-    ...(status.installed && !status.staleInstall
-      ? []
-      : [
-          {
-            description: '~160 MB, o ~360 MB si no tenés Chrome',
-            name: status.installedVersion ? 'Actualizar' : 'Instalar',
-            value: 'instalar' as const,
-          },
-        ]),
-    ...(status.installed
-      ? [
-          {
-            description: 'Borra el plugin y el navegador descargado',
-            name: 'Desinstalar',
-            value: 'desinstalar' as const,
-          },
-        ]
-      : []),
-  ]);
-
-  if (action === BACK) {
+  if (!(await confirmChange(panel, '¿Lo borramos?', 'Sí, borrarlo', 'No, dejarlo', 'No se borró nada.'))) {
     return;
   }
 
-  if (action === 'desinstalar') {
-    plugin.uninstall();
-    writeTerminalOutput(noticePanel('Plugin de PDF desinstalado.', 'success'));
-
-    return;
-  }
-
-  const spinner = startSpinner('Instalando el plugin de PDF...');
-
-  try {
-    await plugin.install((message) => {
-      if (spinner) {
-        spinner.text = message;
-      }
-    });
-  } finally {
-    spinner?.stop();
-  }
-
-  writeTerminalOutput(formatPdfPluginStatusAsText(plugin.getStatus(), 'Plugin de PDF instalado'));
+  removeOldPdfPlugin(path);
+  writeTerminalOutput(noticePanel('Plugin de PDF desinstalado. Los PDF se siguen generando sin él.', 'success'));
 }
 
 async function runCompletionMenu(): Promise<void> {
@@ -566,22 +540,13 @@ type ConfigOption =
   | 'guiada'
   | 'pdf'
   | 'revisar'
-  | 'ver'
-  | 'volver';
+  | 'ver';
 
-/** Un error aca no corta el menu: se avisa y se puede seguir (por ejemplo, si no hay escritorio). */
-async function runDesktopShortcut(): Promise<void> {
-  try {
-    const environment = withInitializedConfig((service) => currentDesktopShortcutEnvironment(service.getPath()));
+/** Un error aca (por ejemplo, si no hay escritorio) lo muestra el menu de Configuracion, que sigue. */
+function runDesktopShortcut(): void {
+  const environment = withInitializedConfig((service) => currentDesktopShortcutEnvironment(service.getPath()));
 
-    writeTerminalOutput(formatDesktopShortcutAsText(createDesktopShortcut(undefined, environment)));
-  } catch (error) {
-    if (!(error instanceof AppError) && !isFileSystemError(error)) {
-      throw error;
-    }
-
-    await showAssistantError(error);
-  }
+  writeTerminalOutput(formatDesktopShortcutAsText(createDesktopShortcut(undefined, environment)));
 }
 
 function showConfig(): void {
@@ -593,96 +558,101 @@ function showConfig(): void {
 }
 
 /** Submenu de configuracion: ver, revisar, configuracion guiada, modificar, el plugin de PDF y los datos locales. */
-export async function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void> {
-  for (;;) {
-    const option = await chooseOne<ConfigOption>(
-      'Configuración',
-      [
-        { description: 'Todos los datos guardados, como `arcli config`', name: 'Ver configuración', value: 'ver' },
+export function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void> {
+  return runOptionMenu<ConfigOption>(
+    'Configuración',
+    // Una función: el plugin de PDF deja de estar en la lista después de borrarlo.
+    () => [
+      { description: 'Todos los datos guardados, como `arcli config`', name: 'Ver configuración', value: 'ver' },
+      {
+        description: 'Credenciales, defaults y validación contra ARCA',
+        name: 'Revisar configuración',
+        value: 'revisar',
+      },
+      {
+        description: 'CUIT, certificado, punto de venta y defaults, paso a paso',
+        name: 'Configuración guiada',
+        value: 'guiada',
+      },
+      {
+        description: 'Elegís un dato, agrupado por sección, y lo cambiás',
+        name: 'Modificar configuración',
+        value: 'cambiar',
+      },
+      markIfNew(
         {
-          description: 'Credenciales, defaults y validación contra ARCA',
-          name: 'Revisar configuración',
-          value: 'revisar',
+          description: 'Sacar, renovar o cargar el certificado',
+          name: 'Certificados de ARCA',
+          value: 'certificados',
         },
+        'certificados',
+      ),
+      markIfNew(
         {
-          description: 'CUIT, certificado, punto de venta y defaults, paso a paso',
-          name: 'Configuración guiada',
-          value: 'guiada',
+          description: 'CBU y alias de la FCE: agregar, eliminar y elegir la predeterminada',
+          name: 'Cuentas bancarias',
+          value: 'cuentas',
         },
+        'cuentas-bancarias',
+      ),
+      ...(hasOldPdfPlugin(withConfigService(oldPdfPluginPath))
+        ? [{ description: 'Ya no se usa: ver cuánto ocupa y borrarlo', name: 'Plugin de PDF', value: 'pdf' as const }]
+        : []),
+      markIfNew(
         {
-          description: 'Elegís un dato, agrupado por sección, y lo cambiás',
-          name: 'Modificar configuración',
-          value: 'cambiar',
+          description: 'Dónde están tus comprobantes y clientes, sus copias y volver a una',
+          name: 'Datos locales',
+          value: 'datos',
         },
-        markIfNew(
-          {
-            description: 'Sacar, renovar o cargar el certificado',
-            name: 'Certificados de ARCA',
-            value: 'certificados',
-          },
-          'certificados',
+        'datos-locales',
+      ),
+      markIfNew(
+        {
+          description: 'Completar comandos y flags con Tab en la terminal',
+          name: 'Autocompletado',
+          value: 'completado',
+        },
+        'autocompletado',
+      ),
+      markIfNew(
+        {
+          description: 'Un ícono para abrir ARCLI con doble clic',
+          name: 'Acceso directo en el escritorio',
+          value: 'acceso-directo',
+        },
+        'acceso-directo',
+      ),
+    ],
+    (option) => runConfigOption(option, flags),
+    { backLabel: 'Volver al menú' },
+  );
+}
+
+async function runConfigOption(option: ConfigOption, flags: EnvironmentFlags): Promise<void> {
+  if (option === 'ver') showConfig();
+
+  if (option === 'revisar') {
+    const config = readConfig();
+
+    writeTerminalOutput(
+      formatConfigDoctorAsText(
+        buildConfigDoctorReport(
+          config,
+          new Date(),
+          nodeLocalFiles,
+          buildRuntimeChecks(config),
+          readOldPdfPlugin(withConfigService(oldPdfPluginPath)).bytes,
         ),
-        markIfNew(
-          {
-            description: 'CBU y alias de la FCE: agregar, eliminar y elegir la predeterminada',
-            name: 'Cuentas bancarias',
-            value: 'cuentas',
-          },
-          'cuentas-bancarias',
-        ),
-        { description: 'Estado, instalar o desinstalar', name: 'Plugin de PDF', value: 'pdf' },
-        markIfNew(
-          {
-            description: 'Dónde están tus comprobantes y clientes, sus copias y volver a una',
-            name: 'Datos locales',
-            value: 'datos',
-          },
-          'datos-locales',
-        ),
-        markIfNew(
-          {
-            description: 'Completar comandos y flags con Tab en la terminal',
-            name: 'Autocompletado',
-            value: 'completado',
-          },
-          'autocompletado',
-        ),
-        markIfNew(
-          {
-            description: 'Un ícono para abrir ARCLI con doble clic',
-            name: 'Acceso directo en el escritorio',
-            value: 'acceso-directo',
-          },
-          'acceso-directo',
-        ),
-      ],
-      undefined,
-      { back: { label: withIcon('back', 'Volver al menú'), value: 'volver' }, escapeValue: 'volver' },
+      ),
     );
-
-    if (option === 'volver') {
-      return;
-    }
-
-    if (option === 'ver') showConfig();
-
-    if (option === 'revisar') {
-      const config = readConfig();
-
-      writeTerminalOutput(
-        formatConfigDoctorAsText(
-          buildConfigDoctorReport(config, new Date(), nodeLocalFiles, buildRuntimeChecks(config)),
-        ),
-      );
-    }
-
-    if (option === 'guiada') await runGuidedSetup(flags);
-    if (option === 'cambiar') await runChangeField(flags);
-    if (option === 'certificados') await runCertificateMenu();
-    if (option === 'cuentas') await runBankAccountsMenu();
-    if (option === 'pdf') await runPdfPluginMenu();
-    if (option === 'datos') await runLocalDataMenu(flags);
-    if (option === 'completado') await runCompletionMenu();
-    if (option === 'acceso-directo') await runDesktopShortcut();
   }
+
+  if (option === 'guiada') await runGuidedSetup(flags);
+  if (option === 'cambiar') await runChangeField(flags);
+  if (option === 'certificados') await runCertificateMenu();
+  if (option === 'cuentas') await runBankAccountsMenu();
+  if (option === 'pdf') await removeOldPlugin();
+  if (option === 'datos') await runLocalDataMenu(flags);
+  if (option === 'completado') await runCompletionMenu();
+  if (option === 'acceso-directo') runDesktopShortcut();
 }

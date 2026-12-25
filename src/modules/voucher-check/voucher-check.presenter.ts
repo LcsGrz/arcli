@@ -3,10 +3,10 @@ import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { attentionPanel, errorListPanel, sheetPanel } from '../../ui/components';
 import { renderKeyValueRows, resolveKeyValueLabelWidth } from '../../ui/primitives';
-import { documentTypeFromCode, documentTypeLabel, isTaxIdDocumentType } from '../billing/arca-codes';
-import { formatArcaMessages, formatMoneyLabel, formatNumericLabel } from '../billing/billing.labels';
-import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
-import { getExportVoucherKindByArcaType } from '../export/export.kinds';
+import { documentTypeFromCode, documentTypeLabel, isTaxIdDocumentType } from '../catalog/arca-codes';
+import { getExportVoucherKindByArcaType } from '../catalog/export-kinds';
+import { formatArcaMessages, formatMoneyLabel, formatNumericLabel } from '../catalog/labels';
+import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
 import { type ArcaMessage, isChecked, type VoucherCheckReceiver, type VoucherCheckReport } from './voucher-check';
@@ -71,9 +71,9 @@ function formatTotal(total: number, currency: string | null): string {
 
 /** `FchProceso` (`yyyymmddhhmmss`) como `17/11/2026 12:00`; lo que no tenga esa forma no se muestra. */
 function formatProcessedAt(value: string | null): string | undefined {
-  const match = value ? /^(\d{8})(\d{2})(\d{2})\d{2}$/.exec(value) : null;
+  const [, day, hour, minute] = /^(\d{8})(\d{2})(\d{2})\d{2}$/.exec(value ?? '') ?? [];
 
-  return match ? `${formatArcaDateAsArgentineDate(match[1]!)} ${match[2]}:${match[3]}` : undefined;
+  return day ? `${formatArcaDateAsArgentineDate(day)} ${hour}:${minute}` : undefined;
 }
 
 function messageRows(messages: readonly ArcaMessage[]): string {

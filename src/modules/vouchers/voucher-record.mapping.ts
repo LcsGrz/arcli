@@ -1,21 +1,26 @@
 import Big from 'big.js';
 
 import { arcaDateToIsoDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
+import { defined } from '../../lib/objects/defined';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import {
   DEFAULT_EXPORT_TYPE,
   DEFAULT_EXPORT_UNIT_CODE,
   EXPORT_TYPE_VALUES,
-  type ExportExecutionResult,
-  type ExportIssuedItem,
-  type ExportIssuedVoucher,
   type ExportType,
+} from '../catalog/export-values';
+import type { ArcliConfig } from '../config/config.schemas';
+import { printedNamesOf } from '../export/export.printed-names';
+import type {
+  ExportExecutionResult,
+  ExportIssuedItem,
+  ExportIssuedVoucher,
+  ExportSavedDisplay,
 } from '../export/export.types';
 
 import type { IssuedVoucher } from './voucher-history';
 import {
   arcaDate,
-  defined,
   emissionDocuments,
   fromCents,
   fromDecimalText,
@@ -28,6 +33,8 @@ import {
   toCents,
   toSixDecimals,
 } from './voucher-record.values';
+import { exportExtras, exportExtrasOf } from './voucher-record-export-extras';
+import { issuerExtras } from './voucher-record-issuer';
 import type { RecordItem, VoucherRecord } from './voucher-record-store';
 
 /*
@@ -43,6 +50,11 @@ export interface RecordFromEmissionOptions {
   readonly loteId?: string;
   /** El cliente guardado al que se facturó (`--cliente`): su id. */
   readonly clienteId?: string;
+  /**
+   * El emisor de la config al emitir, que va en el PDF y ARCA no tiene: queda en `extras` (voucher-record-issuer.ts)
+   * para rehacer el PDF con lo de ese momento.
+   */
+  readonly emisor?: ArcliConfig['emisor'];
 }
 
 /**
@@ -50,6 +62,8 @@ export interface RecordFromEmissionOptions {
  * emitido queda con el detalle completo, después no se puede sumar.
  */
 export interface RecordFromBillingEmissionOptions extends RecordFromEmissionOptions {
+  /** La del PDF: la de la entrada o la de la config (`resolveSaleCondition`). */
+  readonly condicionVenta?: string;
   readonly descripcion?: string;
   /** Los renglones que ARCLI no manda a ARCA (`enviadoAArca: false`), para el PDF y "Repetir". */
   readonly items?: readonly RecordItem[];
@@ -63,7 +77,7 @@ export interface RecordFromBillingEmissionOptions extends RecordFromEmissionOpti
  * ARCA. Sin CAE (vista previa, rechazo) no se guarda; el observado con CAE sí.
  */
 export function recordFromBillingEmission(
-  result: BillingExecutionResult,
+  result: Pick<BillingExecutionResult, 'dryRun' | 'payload' | 'receiver' | 'response' | 'voucherNumber'>,
   options: RecordFromBillingEmissionOptions = {},
 ): VoucherRecord | undefined {
   const { payload, response } = result;
@@ -93,6 +107,7 @@ export function recordFromBillingEmission(
     cae: response.cae,
     caeVencimiento: isoDate(response.caeVencimiento),
     concepto: payload.Concepto,
+    condicionVenta: text(options.condicionVenta?.trim()),
     cotizacion: toSixDecimals(payload.MonCotiz),
     detalleCompleto: true,
     documentos: emissionDocuments(
@@ -102,6 +117,7 @@ export function recordFromBillingEmission(
     ),
     descripcion: text(options.descripcion),
     exentoCentavos: toCents(payload.ImpOpEx),
+    extras: issuerExtras(options.emisor),
     fecha: arcaDateToIsoDate(payload.CbteFch),
     fuente: 'emitido',
     items: options.items?.map((item) => ({ ...item })),
@@ -139,16 +155,19 @@ export function recordFromBillingEmission(
 }
 
 /**
- * Lo emitido en la E y sus notas (WSFEX). WSFEX no tiene tipo de emisión: autoriza solo con CAE. `Fecha_pago` no tiene
- * columna (no es el vencimiento del pago de WSFE): va a `extras.wsfex.fechaPago`.
+ * Lo emitido en la E y sus notas (WSFEX). WSFEX no tiene tipo de emisión: autoriza solo con CAE. Lo que no tiene columna
+ * va en `extras` (voucher-record-export-extras.ts).
  */
 export function recordFromExportEmission(
-  result: ExportExecutionResult,
+  result: { readonly display: ExportSavedDisplay } & Pick<ExportExecutionResult, 'dryRun' | 'payload' | 'response'>,
   options: RecordFromEmissionOptions = {},
 ): VoucherRecord | undefined {
   const { payload, response } = result;
   const numero = response.arcaNumber ?? payload.Cbte_nro;
-  const paymentDate = isoDate(payload.Fecha_pago);
+  const extras = {
+    ...issuerExtras(options.emisor),
+    ...exportExtras({ paymentDate: payload.Fecha_pago, printedNames: printedNamesOf(result.display, payload) }),
+  };
 
   if (result.dryRun || !response.cae) {
     return undefined;
@@ -178,7 +197,7 @@ export function recordFromExportEmission(
       permisoExistente: text(payload.Permiso_existente),
       tipoExpo: payload.Tipo_expo,
     }),
-    extras: paymentDate === undefined ? undefined : { wsfex: { fechaPago: paymentDate } },
+    extras: Object.keys(extras).length === 0 ? undefined : extras,
     fecha: arcaDateToIsoDate(payload.Fecha_cbte),
     fuente: 'emitido',
     items: payload.Items.Item.map((item) =>
@@ -314,11 +333,19 @@ export function recordFromExportIssuedVoucher(
   }
 
   const associated = voucher.associatedVoucher;
+  const extras = exportExtras(voucher);
 
   return defined<VoucherRecord>({
     actividades: [...voucher.activities],
     asociados: associated
-      ? [{ numero: associated.number, puntoVenta: associated.pointOfSale, tipo: associated.arcaType }]
+      ? [
+          defined({
+            cuit: associated.cuit === undefined ? undefined : String(associated.cuit),
+            numero: associated.number,
+            puntoVenta: associated.pointOfSale,
+            tipo: associated.arcaType,
+          }),
+        ]
       : [],
     cae: voucher.cae,
     caeVencimiento: isoDate(voucher.caeExpiration),
@@ -330,8 +357,11 @@ export function recordFromExportIssuedVoucher(
       idioma: voucher.language,
       incoterm: text(voucher.incoterm),
       incotermDescripcion: text(voucher.incotermDescription),
+      observaciones: text(voucher.observations),
+      observacionesComerciales: text(voucher.commercialObservations),
       tipoExpo: voucher.exportType,
     }),
+    extras: Object.keys(extras).length === 0 ? undefined : extras,
     fecha: arcaDateToIsoDate(voucher.date),
     fuente: 'arca',
     items: voucher.items?.map(itemRecord),
@@ -424,21 +454,26 @@ const isExportType = (value: number | undefined): value is ExportType =>
 export function exportIssuedVoucherFromRecord(record: Omit<VoucherRecord, 'documentos'>): ExportIssuedVoucher {
   const exportData = record.exportacion ?? {};
   const [associated] = record.asociados ?? [];
+  const { paymentDate, printedNames } = exportExtrasOf(record);
 
   return defined<ExportIssuedVoucher>({
     activities: [...(record.actividades ?? [])],
     arcaType: record.tipo,
-    associatedVoucher: associated && {
-      arcaType: associated.tipo,
-      number: associated.numero,
-      pointOfSale: associated.puntoVenta,
-    },
+    associatedVoucher:
+      associated &&
+      defined({
+        arcaType: associated.tipo,
+        cuit: associated.cuit === undefined ? undefined : Number(associated.cuit),
+        number: associated.numero,
+        pointOfSale: associated.puntoVenta,
+      }),
     cae: record.cae,
     caeExpiration: arcaDate(record.caeVencimiento),
     clientAddress: record.receptorDomicilio ?? '',
     clientCountryCuit: record.receptorCuitPais === undefined ? undefined : Number(record.receptorCuitPais),
     clientName: record.receptorNombre ?? '',
     clientTaxId: record.receptorIdImpositivo,
+    commercialObservations: exportData.observacionesComerciales,
     currencyCode: record.moneda ?? '',
     date: isoDateToArcaDate(record.fecha),
     destinationCountry: record.receptorPais ?? 0,
@@ -459,9 +494,12 @@ export function exportIssuedVoucherFromRecord(record: Omit<VoucherRecord, 'docum
     ),
     language: exportData.idioma,
     number: record.numero,
+    observations: exportData.observaciones,
+    paymentDate,
     paymentTerms: exportData.formaPago,
     permits: record.permisos?.map((permit) => defined({ destination: permit.destino, permit: permit.permiso })),
     pointOfSale: record.puntoVenta,
+    printedNames,
     result: record.resultado,
     sameCurrency: record.mismaMoneda,
     total: fromCents(record.totalCentavos),

@@ -1,4 +1,4 @@
-<!-- Generado por `yarn docs:comprobantes` desde scripts/docs/comprobantes.ts: se edita allá, no acá. -->
+<!-- Generado por `bun run docs:comprobantes` desde scripts/docs/comprobantes.ts: se edita allá, no acá. -->
 
 [← Comprobantes](README.md)
 
@@ -177,6 +177,7 @@ Sin ninguno, muestra la vista previa y pregunta antes de emitir.
 | `--previsualizar` |  | Solo la vista previa: no emite |
 | `--emitir` |  | Emite sin preguntar |
 | `--revisar` |  | Revisa el comprobante o el lote, sin emitir ni preguntar |
+| `--dejar-pendiente` |  | Al emitir, si ARCA no contesta antes de mandarlo, lo deja pendiente sin preguntar; si contesta, se emite |
 
 Ej.: `--emitir`
 
@@ -193,7 +194,7 @@ Ej.: `--produccion`
 
 ### PDF
 
-Aunque la config diga otra cosa.
+Aunque la config diga otra cosa. El de uno ya emitido sale con `arcli pdf generar`.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
@@ -222,6 +223,7 @@ Ej.: `--cargar facturas.json`
 ## Para tener en cuenta
 
 - El IVA va incluido en el total y no se muestra discriminado en el PDF.
+- Si se corta al emitir, no lo cargues de nuevo sin mirar: [qué hacer](../consultas.md#si-se-cortó-al-emitir).
 
 ## No aplica
 

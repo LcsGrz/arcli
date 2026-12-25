@@ -50,4 +50,10 @@ describe('partsInPesos', () => {
   it('un total que no sale de redondear las partes es un error de programación', () => {
     expect(() => partsInPesos({ neto: 100 }, '1450.100000', 145_012)).toThrow('no sale de redondear las partes');
   });
+
+  // Solo suben las que tienen resto: una exacta o en 0 quedaría a un centavo entero de su conversión.
+  it('un centavo de más no lo absorbe una parte exacta ni una en 0: también es error', () => {
+    expect(() => partsInPesos({ exento: 1, neto: 0 }, '1.500000', 3)).toThrow('no sale de redondear las partes');
+    expect(() => partsInPesos({ iva: 21, neto: 100 }, '1.000000', 122)).toThrow('no sale de redondear las partes');
+  });
 });

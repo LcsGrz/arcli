@@ -1,11 +1,10 @@
 import Conf from 'conf';
 
 import { requireDataDirectory } from '../../lib/files/require-data-directory';
+import { VERSION_CHECK_INTERVAL_MS, VERSION_FETCH_TIMEOUT_MS } from '../../lib/time/times';
 
 const PACKAGE_NAME = 'arcli';
 const REGISTRY_URL = `https://registry.npmjs.org/${PACKAGE_NAME}/latest`;
-const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
-const FETCH_TIMEOUT_MS = 1500;
 
 interface UpdateCheckCache {
   readonly lastCheckedAt: number;
@@ -50,7 +49,7 @@ async function fetchLatestVersion({
 }: Pick<CheckForUpdateOptions, 'request' | 'signal'>): Promise<string | null> {
   const controller = new AbortController();
   const cancel = () => controller.abort();
-  const timeout = setTimeout(cancel, FETCH_TIMEOUT_MS);
+  const timeout = setTimeout(cancel, VERSION_FETCH_TIMEOUT_MS);
 
   signal?.addEventListener('abort', cancel);
 
@@ -106,7 +105,7 @@ export async function checkForUpdate(
   }
 
   const cache = createCacheStore(options.cwd);
-  const isCacheStale = Date.now() - cache.get('lastCheckedAt') > (options.maxAgeMs ?? CHECK_INTERVAL_MS);
+  const isCacheStale = Date.now() - cache.get('lastCheckedAt') > (options.maxAgeMs ?? VERSION_CHECK_INTERVAL_MS);
   let latestVersion = cache.get('latestVersion');
 
   if (isCacheStale) {

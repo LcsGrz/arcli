@@ -11,7 +11,7 @@ import { askTextStep, chooseOne, chooseOrTypeStep, chooseStep } from '../prompts
 /**
  * "Modificar configuración" con cada clave (REV-37): las secciones, el orden, la etiqueta y el valor de la lista, y la
  * pregunta de cada dato con su aclaración, sus opciones y lo que propone. No es contrato. Para regenerarlo a propósito:
- * `yarn test src/cli/interactive/__tests__/config.flow.characterization.test.ts -u`, y revisar el diff.
+ * `bun run test src/cli/interactive/__tests__/config.flow.characterization.test.ts -u`, y revisar el diff.
  */
 
 vi.mock('../prompts', () => ({
@@ -70,7 +70,7 @@ async function describeMenu(): Promise<string[]> {
 
     menus += 1;
 
-    return (menus === 1 ? 'cambiar' : 'volver') as never;
+    return (menus === 1 ? 'cambiar' : BACK) as never;
   });
   vi.mocked(askTextStep).mockImplementation((message, options) =>
     ask(`    escribe: ${message}`, `      propone ${shown(options?.defaultValue)}`),

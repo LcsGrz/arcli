@@ -1,12 +1,13 @@
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import { upperFirst } from '../../lib/text/title-case';
+import { type ExportVoucherKind, isExportNote } from '../catalog/export-kinds';
 import { clientCommandRef } from '../clients/client-rules';
 import type { StoredClient } from '../clients/client-store';
 import { describeUnreadableClientsForName } from '../clients/client-warnings.presenter';
-import { type SavedClientLink, savedClientLink } from '../clients/saved-client';
+import { type SavedClientLink, savedClientLink, type SavedClientRef, writtenClientRef } from '../clients/saved-client';
 import { LocalDataError } from '../local-data/local-data-error';
 
 import type { ExportJsonInput } from './export.json-input';
-import { type ExportVoucherKind, isExportNote } from './export.kinds';
 import { isSameExportCountry } from './export.same';
 import type { ExportSavedClientCountry } from './export.types';
 
@@ -20,20 +21,12 @@ import type { ExportSavedClientCountry } from './export.types';
  */
 
 /** De dónde salió `cliente`: el flag gana al archivo. */
-type Level = 'file' | 'flag';
+type Level = SavedClientRef['from'];
 
 /** Lo que es `--cliente x` en la E, ya buscado (`lookupExportSavedClient`). */
 export type ExportSavedClient =
   | { readonly client: StoredClient; readonly from: Level; readonly kind: 'saved'; readonly ref: string }
   | { readonly from: Level; readonly kind: 'name'; readonly ref: string; readonly unreadable?: unknown };
-
-function clientRefOf({ file, flags }: { readonly file: ExportJsonInput; readonly flags: ExportJsonInput }) {
-  if (flags.cliente?.trim()) {
-    return { from: 'flag' as const, ref: flags.cliente.trim() };
-  }
-
-  return file.cliente?.trim() ? { from: 'file' as const, ref: file.cliente.trim() } : undefined;
-}
 
 /**
  * Antes de armar la entrada de la E: si `--cliente` (o la clave `cliente`) es un cliente guardado. Uno que no está es
@@ -45,7 +38,7 @@ export async function lookupExportSavedClient(options: {
   readonly find: (ref: string) => Promise<StoredClient>;
   readonly flags?: ExportJsonInput;
 }): Promise<ExportSavedClient | undefined> {
-  const written = clientRefOf({ file: options.file ?? {}, flags: options.flags ?? {} });
+  const written = writtenClientRef({ file: options.file ?? {}, flags: options.flags ?? {} });
 
   if (!written) {
     return undefined;
@@ -120,7 +113,7 @@ function writtenReceiver(
       const keys = NAME_KEYS[level];
 
       throw new InputValidationError(
-        `${keys.client.charAt(0).toUpperCase()}${keys.client.slice(1)} ("${asName}") no es un cliente guardado y ${keys.name} ya dice el nombre: son dos nombres.`,
+        `${upperFirst(keys.client)} ("${asName}") no es un cliente guardado y ${keys.name} ya dice el nombre: son dos nombres.`,
         { campo: 'receptorNombre' },
         `Dejá ${keys.name} para el nombre, o usá ${keys.client} con un cliente guardado.`,
       );
@@ -156,7 +149,6 @@ function writtenReceiver(
   return { address: flagAddress ?? fileAddress, name: flagName ?? fileName, warnings };
 }
 
-/** Lo del receptor que el comprobante de `--cargar` puede traer por su cuenta. */
 /**
  * Un cliente guardado y un nombre propio en `--cargar` (`receptorNombre`, o `cliente` como nombre con `--cliente` en la
  * línea) son dos receptores, como el documento en A, B y C. El domicilio y el ID impositivo del archivo, en cambio,
@@ -201,7 +193,7 @@ export function resolveExportReceiver(
   } = {},
 ): ExportReceiverFields {
   // Sin buscar (quien llama no tiene la base de clientes), `cliente` es el nombre, como antes de los clientes guardados.
-  const notLooked = saved === undefined ? clientRefOf(layers) : undefined;
+  const notLooked = saved === undefined ? writtenClientRef(layers) : undefined;
   const asName = saved?.kind === 'name' ? saved : notLooked && { ...notLooked, kind: 'name' as const };
   const receiver = writtenReceiver(layers, asName);
   const nameWarnings =
@@ -248,7 +240,7 @@ export function resolveExportReceiver(
   // con la tabla de países (`savedClientCountry`, que mira `ExportService`).
   const byCode = written.destinationCountry !== undefined && /^\s*\d+\s*$/.test(written.destinationCountry);
   const otherCountry =
-    byCode && savedCountry !== undefined && !isSameExportCountry(written.destinationCountry as string, savedCountry);
+    byCode && savedCountry !== undefined && !isSameExportCountry(written.destinationCountry, savedCountry);
   const countryCuit = written.countryCuit ?? (otherCountry ? undefined : countryCuitOf(client.cuitPais));
   const taxId = written.taxId ?? (otherCountry ? undefined : client.idImpositivo);
   const fromSaved = {
@@ -267,7 +259,7 @@ export function resolveExportReceiver(
     clientName: receiver.name ?? client.nombre ?? client.nombreFantasia,
     clientTaxId: taxId,
     destinationCountry: written.destinationCountry ?? savedCountry,
-    savedClientCountry: toCompare ? { code: client.pais as number, ...fromSaved } : undefined,
+    savedClientCountry: toCompare ? { code: client.pais, ...fromSaved } : undefined,
     savedClient: savedClientLink(client),
     warnings: receiver.warnings,
   };

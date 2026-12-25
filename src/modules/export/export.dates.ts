@@ -4,18 +4,19 @@ import {
   formatArcaDateAsArgentineDate,
   formatDateAsArcaDate,
   lastDayOfArcaMonth,
+  minArcaDate,
   parseArgentineDateInputAsArcaDate,
   parseFullArgentineDateAsArcaDate,
 } from '../../lib/dates/arca-date';
 import { assertRules } from '../../lib/rules/rules';
-
-import type { ExportRule } from './export.rule-types';
 import {
   DEFAULT_EXPORT_TYPE,
   EXPORT_TYPES_WITH_PAYMENT_DATE,
   type ExportType,
   SERVICES_EXPORT_TYPE,
-} from './export.types';
+} from '../catalog/export-values';
+
+import type { ExportRule } from './export.rule-types';
 
 /** La fecha del comprobante, en formato ARCA: por defecto hoy en Argentina. */
 export function resolveExportVoucherDate(value: string | undefined, now: Date): string {
@@ -59,6 +60,16 @@ export function earliestExportVoucherDate(today: string): string {
 }
 
 /**
+ * La fecha mas tardia que ARCA acepta para la E (1500, WSFEX v3.1.0), la otra punta de la misma ventana: hoy + 5 y, en
+ * servicios, no despues del fin de mes.
+ */
+export function latestExportVoucherDate(exportType: ExportType, today: string): string {
+  const windowEnd = addDaysToArcaDate(today, EXPORT_DATE_WINDOW_DAYS);
+
+  return exportType === SERVICES_EXPORT_TYPE ? minArcaDate(windowEnd, lastDayOfArcaMonth(today)) : windowEnd;
+}
+
+/**
  * ARCA 1500 (WSFEX v3.1.0): la fecha de la factura y de las notas E va de hoy - 5 a hoy + 5 (N = fecha de envio) y,
  * en servicios, no puede pasar del mes en curso. Testing lo confirma: +1 aprobada, +6 y -6 rechazadas con el periodo
  * en el mensaje. Una fecha futura vale (por ejemplo, la del embarque del lunes), pero traba el punto de venta: ver
@@ -73,10 +84,8 @@ export const EXPORT_VOUCHER_DATE_WINDOW_RULE: ExportRule = {
     const exportType = input.exportType ?? DEFAULT_EXPORT_TYPE;
     const voucherDate = resolveExportVoucherDate(input.voucherDate, arcaDateToInstant(today));
     const from = earliestExportVoucherDate(today);
-    const windowEnd = addDaysToArcaDate(today, EXPORT_DATE_WINDOW_DAYS);
-    const monthEnd = lastDayOfArcaMonth(today);
-    const capsAtMonthEnd = exportType === SERVICES_EXPORT_TYPE && monthEnd < windowEnd;
-    const to = capsAtMonthEnd ? monthEnd : windowEnd;
+    const to = latestExportVoucherDate(exportType, today);
+    const capsAtMonthEnd = to < addDaysToArcaDate(today, EXPORT_DATE_WINDOW_DAYS);
 
     if (voucherDate >= from && voucherDate <= to) {
       return undefined;

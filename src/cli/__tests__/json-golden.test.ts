@@ -6,8 +6,9 @@ import forge from 'node-forge';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDesktopShortcut } from '../../modules/desktop-shortcut/installer';
-import { PdfPlugin } from '../../services/pdf/pdf-plugin';
+import { pdfRendererVersion } from '../../services/pdf/pdf-renderer';
 import { at } from '../../testing/indices';
+import { mockPdfRender } from '../../testing/pdf-renderer';
 import { type OutputFailures, outputState } from '../closed-output';
 import { resetEmittedInThisRun } from '../emitted-vouchers';
 import { reportCliError, reportOutputFailure, shouldPrintErrorAsJson } from '../error-output';
@@ -19,7 +20,7 @@ import { createProgram } from '../program';
  * compara byte a byte con su archivo en `__golden__/`: exit code, stdout y stderr.
  *
  * Un cambio en esos archivos es un cambio de contrato (ver "Contrato público" en AGENTS.md). Para regenerarlos a
- * propósito: `yarn test src/cli/__tests__/json-golden.test.ts -u`, y revisar el diff.
+ * propósito: `bun run test src/cli/__tests__/json-golden.test.ts -u`, y revisar el diff.
  *
  * Lo no determinista sale de aca: el reloj fijo (`NOW`), el CAE y los numeros del SDK falso y la carpeta de config,
  * que en los archivos se ve como `<config>`, y el CSR, como `<csr>`.
@@ -79,6 +80,28 @@ const sdk = vi.hoisted(() => ({
   },
 }));
 
+/** Las emisiones que hubo antes del comando en curso. */
+const run = vi.hoisted(() => ({ sentBefore: 0 }));
+const sentCount = vi.hoisted(
+  () => () => sdk.wsfe.createVoucher.mock.calls.length + sdk.wsfex.authorize.mock.calls.length,
+);
+
+/**
+ * Después de mandar un comprobante, ARCA no contesta las consultas: una emisión sin respuesta clara queda sin confirmar, y
+ * los archivos dorados fijan ese error. Lo que pasa si contesta, en pending-emission.command.test.ts.
+ */
+const lookup = vi.hoisted(
+  () =>
+    <Args extends readonly unknown[]>(query: (...args: Args) => unknown) =>
+    async (...args: Args): Promise<unknown> => {
+      if (sentCount() > run.sentBefore) {
+        throw new Error('connect ECONNREFUSED');
+      }
+
+      return query(...args);
+    },
+);
+
 /** El ticket de WSAA, con valores que no se confunden con un texto de la salida. */
 const WSAA = vi.hoisted(() => ({ sign: 'FIRMA-DE-WSAA', token: 'TOKEN-DE-WSAA' }));
 
@@ -91,10 +114,10 @@ vi.mock('@arcasdk/core', async (importOriginal) => {
     ...original,
     Arca: class {
       public readonly electronicBillingService = sdk.wsfe;
-      public readonly genericService = sdk.generic;
+      public readonly genericService = { call: lookup(sdk.generic.call) };
       public readonly registerInscriptionProofService = sdk.padron;
       public readonly wsfecredService = sdk.wsfecred;
-      public readonly wsfexService = sdk.wsfex;
+      public readonly wsfexService = { ...sdk.wsfex, getCmp: lookup(sdk.wsfex.getCmp) };
     },
     AuthRepository: class {
       public getAuthParams() {
@@ -240,7 +263,9 @@ const NO_FEX_ERROR = { FEXErr: { ErrCode: 0, ErrMsg: 'OK' }, FEXEvents: { EventC
 
 /** `FEXAuthorize`: la E 4-8 con su CAE, o rechazada con el motivo. */
 function wsfexAnswer(result: 'A' | 'R') {
-  return async (input: { Cmp: { Cbte_nro: number; Cbte_Tipo: number; Fecha_cbte: string; Id: number } }) => ({
+  return async (input: {
+    Cmp: { Cbte_nro: number; Cbte_Tipo: number; Fecha_cbte: string; Id: number; Punto_vta: number };
+  }) => ({
     FEXAuthorizeResult: {
       ...NO_FEX_ERROR,
       FEXResultAuth: {
@@ -252,7 +277,7 @@ function wsfexAnswer(result: 'A' | 'R') {
         Fch_venc_Cae: result === 'A' ? '20261127' : '',
         Id: input.Cmp.Id,
         Motivos_Obs: result === 'R' ? '1560: El campo Dst_cmp no es valido.' : '',
-        Punto_vta: 4,
+        Punto_vta: input.Cmp.Punto_vta,
         Reproceso: 'N',
         Resultado: result,
       },
@@ -544,6 +569,7 @@ async function runCli(
   let stdout = '';
   let stderr = '';
 
+  run.sentBefore = sentCount();
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     stdout += String(chunk);
 
@@ -594,11 +620,24 @@ function normalize(text: string): string {
   const paths = [...new Set([realpathSync(configDir), realpathSync.native(configDir), configDir])];
   const forms = paths.flatMap((path) => [path.replaceAll('\\', '\\\\'), path]);
 
-  return forms
-    .reduce((result, path) => result.split(path).join('<config>'), text)
-    .replace(/-----BEGIN CERTIFICATE REQUEST-----.*?-----END CERTIFICATE REQUEST-----/g, '<csr>')
-    .replace(/<config>(?:\\{1,2}[\w.-]+)+/g, (match) => match.replace(/\\{1,2}/g, '/'));
+  return (
+    forms
+      .reduce((result, path) => result.split(path).join('<config>'), text)
+      // El id de la cola es al azar.
+      .replace(/("pendiente": )"[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}"/g, '$1"<id>"')
+      // También el del comando, que un panel puede partir en dos renglones: del mismo largo, para no correrlos.
+      .replace(/(pendientes[\s│┃]+reintentar[\s│┃]+)[\da-f]{8}\b/g, (_match, command: string) => `${command}1a2b3c4d`)
+      .replace(/-----BEGIN CERTIFICATE REQUEST-----.*?-----END CERTIFICATE REQUEST-----/g, '<csr>')
+      .replaceAll(`"${pdfRendererVersion()}"`, '"<versión de @arcli/pdf>"')
+      .replace(/<config>(?:\\{1,2}[\w.-]+)+/g, (match) => match.replace(/\\{1,2}/g, '/'))
+  );
 }
+
+/** El id de su fila en la cola: va siempre que se pudo guardar. */
+const PENDING_ID: unknown = expect.stringMatching(/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/);
+
+/** Como seguir con uno que quedo en la cola: su id corto y su entorno. */
+const RETRY_COMMAND = /`arcli pendientes reintentar [\da-f]{8} --testing`/;
 
 async function golden(name: string, args: readonly string[], setup: Setup = {}): Promise<void> {
   prepareConfig(setup);
@@ -621,7 +660,7 @@ beforeEach(() => {
   configDir = join(mkdtempSync(join(tmpdir(), 'arcli-golden-')), 'config');
   mkdirSync(configDir);
   vi.stubEnv('ARCLI_CONFIG_DIR', configDir);
-  process.exitCode = undefined;
+  process.exitCode = 0;
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   resetSdk();
@@ -633,7 +672,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   // Vuelve al ARCLI_CONFIG_DIR temporal del setup, no a la carpeta real.
   vi.unstubAllEnvs();
-  process.exitCode = undefined;
+  process.exitCode = 0;
   rmSync(dirname(configDir), { force: true, recursive: true });
 });
 
@@ -689,7 +728,8 @@ const NCC = [
 const FE = [
   'fe',
   // Con los flags nuevos: `--cliente` con un nombre y `--domicilio-cliente` están deprecados (CLIENTES-1 PR 3).
-  ...['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212', '-m', '1500'],
+  ...['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212'],
+  // Sin `-m`, deprecado en la E: el total es la suma de los ítems.
   ...['--item', '001|Servicios de consultoría|1|1500|unidad'],
 ];
 const FE_GOODS = [
@@ -702,7 +742,7 @@ const FE_GOODS = [
   '--permiso',
   '26001EC01000123A',
 ];
-const NCE = ['nce', '-m', '500', '--ar', '1', '--apv', '4', '--pv', '4'];
+const NCE = ['nce', '--item', 'Según detalle|1|500', '--ar', '1', '--apv', '4', '--pv', '4'];
 
 function batchItem(montoTotal: number, extra: Record<string, unknown> = {}) {
   return {
@@ -809,8 +849,8 @@ describe('A, B y C', () => {
   it('el aviso del certificado por vencer va en avisos y en stderr', () =>
     golden('fc-certificado-por-vencer', [...FC, '--emitir', '--json'], { cert: certificate('2026-11-27') }));
 
-  it('fc con --exportar-pdf sin el plugin: pdf.error, exit 0', () =>
-    golden('fc-pdf-sin-plugin', [...FC, '--emitir', '--exportar-pdf', '--json']));
+  it('fc con --exportar-pdf sin los datos del emisor: pdf.error, exit 0', () =>
+    golden('fc-pdf-sin-emisor', [...FC, '--emitir', '--exportar-pdf', '--json'], { config: { emisor: {} } }));
 });
 
 describe('FCE', () => {
@@ -1189,7 +1229,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
 
     expect(text).toMatchObject({ code, stderr: '' });
     expect(text.stdout).toContain(cae);
-    process.exitCode = undefined;
+    process.exitCode = 0;
 
     const json = await runCli([...args, '--emitir', '--json']);
 
@@ -1198,14 +1238,14 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
     return JSON.parse(json.stdout) as Record<string, unknown>;
   }
 
-  it.each(UNREADABLE)('fc, %s: EMISSION_UNCERTAIN con el comando para verificar', async (_name, answer, causa) => {
+  it.each(UNREADABLE)('fc, %s: EMISSION_UNCERTAIN con el comando para resolverlo', async (_name, answer, causa) => {
     sdk.wsfe.createVoucher.mockImplementation(answer);
 
     expect(await uncertain(FC)).toEqual({
       codigo: 'EMISSION_UNCERTAIN',
-      detalles: { causa, entorno: 'testing', numero: 42, puntoVenta: 3, tipoArca: 11 },
+      detalles: { causa, entorno: 'testing', numero: 42, pendiente: PENDING_ID, puntoVenta: 3, tipoArca: 11 },
       error: `No se pudo confirmar la emisión: ${causa}`,
-      sugerencia: expect.stringContaining('`arcli ultimos fc --pv 3 --testing`'),
+      sugerencia: expect.stringMatching(RETRY_COMMAND),
     });
     expect(sdk.wsfe.createVoucher).toHaveBeenCalledTimes(1);
   });
@@ -1218,7 +1258,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
 
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('EMISIÓN SIN CONFIRMAR');
-    expect(result.stderr.replace(/[│┃\s]+/g, ' ')).toContain('arcli ultimos fc --pv 3 --testing');
+    expect(result.stderr.replace(/[│┃\s]+/g, ' ')).toMatch(RETRY_COMMAND);
   });
 
   it.each(READABLE)('fc, %s: se ve el CAE', async (_name, answer, expected) => {
@@ -1244,7 +1284,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
   ])('%s con --exportar-pdf y sin el vencimiento: el CAE, y por qué no hay PDF', async (_name, answer, args) => {
     const render = vi.fn();
 
-    vi.spyOn(PdfPlugin.prototype, 'load').mockResolvedValue({ render });
+    mockPdfRender(render);
     answer();
     prepareConfig({
       config: {
@@ -1296,7 +1336,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
     expect(await uncertain(args)).toMatchObject({
       codigo: 'EMISSION_UNCERTAIN',
       detalles: { causa: CAUSE, numero: 42 },
-      sugerencia: expect.stringContaining(`\`arcli ultimos ${shortcut} --pv 3 --testing\``),
+      sugerencia: expect.stringMatching(RETRY_COMMAND),
     });
   });
 
@@ -1317,9 +1357,17 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
 
     expect(await uncertain(FE_APPROVABLE)).toEqual({
       codigo: 'EMISSION_UNCERTAIN',
-      detalles: { causa, entorno: 'testing', idSolicitud: 42, numero: 8, puntoVenta: 4, tipoArca: 19 },
+      detalles: {
+        causa,
+        entorno: 'testing',
+        idSolicitud: 42,
+        numero: 8,
+        pendiente: PENDING_ID,
+        puntoVenta: 4,
+        tipoArca: 19,
+      },
       error: `No se pudo confirmar la emisión: ${causa}`,
-      sugerencia: expect.stringContaining('`arcli consultar fe 8 --pv 4 --testing`'),
+      sugerencia: expect.stringMatching(RETRY_COMMAND),
     });
     expect(sdk.wsfex.authorize).toHaveBeenCalledTimes(1);
   });
@@ -1384,7 +1432,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
     expect(await uncertain([shortcut, ...NCE.slice(1)])).toMatchObject({
       codigo: 'EMISSION_UNCERTAIN',
       detalles: { causa: CAUSE, idSolicitud: 42, numero: 8 },
-      sugerencia: expect.stringContaining(`\`arcli consultar ${shortcut} 8 --pv 4 --testing\``),
+      sugerencia: expect.stringMatching(RETRY_COMMAND),
     });
   });
 
@@ -1506,7 +1554,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
     it.each(ZEROS)('un CAE %j es "sin CAE": incierta si está aprobada, rechazada si es R', async (zero) => {
       const reject = async (args: string[]) => {
         prepareConfig({});
-        process.exitCode = undefined;
+        process.exitCode = 0;
 
         const rejected = await runCli([...args, '--emitir', '--json']);
 
@@ -1538,7 +1586,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
 
       for (const args of [FC, FE_APPROVABLE]) {
         prepareConfig({});
-        process.exitCode = undefined;
+        process.exitCode = 0;
 
         const rejected = await runCli([...args, '--emitir', '--json']);
 
@@ -1624,6 +1672,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
           causa,
           entorno: 'testing',
           numero: 42,
+          pendiente: PENDING_ID,
           puntoVenta: 'idSolicitud' in extra ? 4 : 3,
           tipoArca: ARCA_TYPES[args[0]!],
           ...extra,
@@ -1640,7 +1689,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
 
       const error = await uncertainCause(FC, causa);
 
-      expect(error.sugerencia).toContain('`arcli ultimos fc --pv 3 --testing`');
+      expect(error.sugerencia).toMatch(RETRY_COMMAND);
       expect(sdk.wsfe.createVoucher).toHaveBeenCalledTimes(1);
     });
 
@@ -1649,7 +1698,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
 
       const error = await uncertainCause(FE_APPROVABLE, causa, { idSolicitud: 42, numero: 8 });
 
-      expect(error.sugerencia).toContain('`arcli consultar fe 8 --pv 4 --testing`');
+      expect(error.sugerencia).toMatch(RETRY_COMMAND);
       expect(sdk.wsfex.authorize).toHaveBeenCalledTimes(1);
     });
 
@@ -1667,9 +1716,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
       );
       sdk.wsfe.createVoucher.mockResolvedValue(withErrors(INTERNAL));
 
-      expect((await uncertainCause(args, INTERNAL_CAUSE)).sugerencia).toContain(
-        `\`arcli ultimos ${shortcut} --pv 3 --testing\``,
-      );
+      expect((await uncertainCause(args, INTERNAL_CAUSE)).sugerencia).toMatch(RETRY_COMMAND);
     });
 
     it.each(['nce', 'nde'])('%s', async (shortcut) => {
@@ -1677,13 +1724,13 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
 
       const error = await uncertainCause([shortcut, ...NCE.slice(1)], EMPTY_CAUSE, { idSolicitud: 42, numero: 8 });
 
-      expect(error.sugerencia).toContain(`\`arcli consultar ${shortcut} 8 --pv 4 --testing\``);
+      expect(error.sugerencia).toMatch(RETRY_COMMAND);
     });
 
-    it.each<[string, string[], string]>([
-      ['fc', FC, 'arcli ultimos fc --pv 3'],
-      ['fe', FE_APPROVABLE, 'arcli consultar fe 8 --pv 4'],
-    ])('%s en la terminal: el mismo error y el comando, sin la respuesta cruda', async (_name, args, command) => {
+    it.each<[string, string[]]>([
+      ['fc', FC],
+      ['fe', FE_APPROVABLE],
+    ])('%s en la terminal: el mismo error y el comando, sin la respuesta cruda', async (_name, args) => {
       sdk.wsfe.createVoucher.mockResolvedValue(empty({ secreto: 'crudo' }));
       sdk.wsfex.authorize.mockResolvedValue({ secreto: 'crudo' });
       prepareConfig({});
@@ -1694,7 +1741,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
       expect(shown.code).toBe(1);
       expect(text).toContain('EMISIÓN SIN CONFIRMAR');
       expect(text).toContain(EMPTY_CAUSE);
-      expect(text).toContain(command);
+      expect(text).toMatch(RETRY_COMMAND);
       expect(shown.stdout + shown.stderr).not.toContain('crudo');
     });
 
@@ -1713,7 +1760,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
     ])('%s: no se genera el PDF', async (_name, args) => {
       const render = vi.fn();
 
-      vi.spyOn(PdfPlugin.prototype, 'load').mockResolvedValue({ render });
+      mockPdfRender(render);
       sdk.wsfe.createVoucher.mockResolvedValue(empty({}));
       sdk.wsfex.authorize.mockResolvedValue({});
 
@@ -1823,7 +1870,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
     ])('%s con CAE y un error: lleva PDF', async (_name, answer, args) => {
       const render = vi.fn(async () => Buffer.from('%PDF-1.4'));
 
-      vi.spyOn(PdfPlugin.prototype, 'load').mockResolvedValue({ render } as never);
+      mockPdfRender(render);
       answer();
       prepareConfig({
         config: {
@@ -1993,7 +2040,7 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
       sdk.wsfe.createVoucher.mockImplementation(
         approvedWith({ Errors: { Err: [VALIDATION] } }, { Observaciones: { Obs: [obs] } }),
       );
-      process.exitCode = undefined;
+      process.exitCode = 0;
       expect((await showsCae(FC, CAE)).sugerencias).toEqual([EMITTED_HINT]);
     });
 
@@ -2060,6 +2107,24 @@ describe('ARCA contesta a la emisión algo que no se puede leer (ERR-16)', () =>
         caeVencimiento: null,
         estado: 'rechazado',
       });
+    });
+
+    it.each([
+      ['con ceros', { Cbte_nro: 0, Cbte_tipo: 0, Punto_vta: 0 }],
+      ['con ceros como texto', { Cbte_nro: '0', Cbte_tipo: '0', Punto_vta: '0' }],
+      ['vacío', { Cbte_nro: '', Cbte_tipo: '', Punto_vta: '' }],
+      ['sin esos datos', { Cbte_nro: undefined, Cbte_tipo: undefined, Punto_vta: undefined }],
+      ['con otro número', { Cbte_nro: 72 }],
+      ['con otro tipo y punto de venta', { Cbte_tipo: 21, Punto_vta: 9 }],
+      ['marcado como repetido', { Reproceso: 'S' }],
+    ])('fe rechazada, el comprobante de la respuesta %s: es un rechazo, con exit 2', async (_name, answered) => {
+      sdk.wsfex.authorize.mockImplementation(approvedExport({ Cae: '', Resultado: 'R', ...answered }));
+      prepareConfig({});
+
+      const { code, stdout } = await runCli([...FE_APPROVABLE, '--emitir', '--json']);
+
+      expect(code).toBe(2);
+      expect(JSON.parse(stdout)).toMatchObject({ cae: null, estado: 'rechazado', numero: 8 });
     });
 
     it('R con un CAE legible y un error: el motivo trae los dos', async () => {
@@ -2188,7 +2253,7 @@ describe('el certificado sin autorizar, en las consultas (ERR-7)', () => {
     sdk.wsfe.getSalesPoints.mockRejectedValue(NOT_AUTHORIZED);
 
     await golden('error-ultimos-fe-sin-autorizar', ['ultimos', 'fe', '--json']);
-    process.exitCode = undefined;
+    process.exitCode = 0;
     await golden('error-parametros-sin-autorizar', ['parametros', 'puntos-venta', '--json']);
   });
 
@@ -2293,7 +2358,7 @@ describe('un dato local inválido corta antes de ARCA (ERR-11)', () => {
     expect(await localError(args)).toEqual({
       codigo: 'INPUT_VALIDATION_ERROR',
       detalles: null,
-      error: expect.stringMatching(/--cui[tl]` 20168598205 no es válido en .*dígito verificador/),
+      error: expect.stringMatching(/El CUI[TL] "20168598205" no es válido en .*dígito verificador/),
       sugerencia: null,
     });
   });
@@ -2310,7 +2375,7 @@ describe('un dato local inválido corta antes de ARCA (ERR-11)', () => {
 
     expect(await localError(['fb', '--cargar', writeInput('fb.json', item)])).toMatchObject({
       codigo: 'INPUT_VALIDATION_ERROR',
-      error: expect.stringContaining('20168598205 no es válido'),
+      error: expect.stringContaining('20168598205" no es válido'),
     });
   });
 
@@ -2366,7 +2431,7 @@ describe('un dato local inválido corta antes de ARCA (ERR-11)', () => {
   it('fb y fe: el error entero', async () => {
     breakNetwork();
     await golden('error-cuit-antes-de-arca', ['fb', ...receiver(), '--json']);
-    process.exitCode = undefined;
+    process.exitCode = 0;
     await golden('error-fe-punto-venta-antes-de-arca', [...FE_PREVIEW, '--pv', '0', '--json']);
     expectNoArcaCalls();
   });
@@ -2560,6 +2625,11 @@ describe('errores de facturacion (stderr, exit 1)', () => {
 
 describe('factura E y sus notas', () => {
   it('fe vista previa', () => golden('fe-previsualizar', [...FE, '--previsualizar', '--json']));
+  it('fe con --monto, deprecado: anda y avisa qué --item usar, en avisos y en deprecado', () =>
+    golden('fe-monto-deprecado', [
+      ...['fe', '--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212'],
+      ...['-m', '1500', '--descripcion', 'Servicios de consultoría', '--previsualizar', '--json'],
+    ]));
   it('fe aprobada', () => golden('fe-aprobada', [...FE, '--emitir', '--json']));
   it('fe aprobada con --bruto', () => golden('fe-aprobada-bruto', [...FE, '--emitir', '--json', '--bruto']));
   it('fe vista previa con --bruto', () =>
@@ -2823,7 +2893,7 @@ describe('otros comandos que van a ARCA', () => {
           codigo: 'ARCA_EXPORT_ERROR',
           detalles: { errores: [{ codigo: 1510, mensaje: 'Punto de venta' }] },
         });
-        process.exitCode = undefined;
+        process.exitCode = 0;
       }
     });
 
@@ -3131,7 +3201,7 @@ describe('otros comandos que van a ARCA', () => {
         codigo: 'INPUT_VALIDATION_ERROR',
         error: expect.stringContaining('Falta el punto de venta del comprobante asociado'),
       });
-      process.exitCode = undefined;
+      process.exitCode = 0;
       expect(await load(CUIT)).toMatchObject({ code: 0 });
     },
   );
@@ -3224,7 +3294,7 @@ describe('otros comandos que van a ARCA', () => {
 
     async function failure(args: readonly string[]): Promise<Record<string, unknown>> {
       prepareConfig({});
-      process.exitCode = undefined;
+      process.exitCode = 0;
 
       const result = await runCli([...args, '--json']);
 
@@ -3502,7 +3572,7 @@ describe('certificado (CERTIFICATE_*)', () => {
   it('CERTIFICATE_REQUEST_PENDING', async () => {
     prepareConfig({});
     await runCli(['certificado', 'generar', '--testing', '--json']);
-    process.exitCode = undefined;
+    process.exitCode = 0;
 
     await golden('error-certificado-pedido-pendiente', ['certificado', 'generar', '--testing', '--json']);
   });
@@ -3549,18 +3619,6 @@ describe('certificado (CERTIFICATE_*)', () => {
 // Lo que faltaba fijar antes de REV-49 (el JSON como objetos): byte a byte, por el comando entero.
 
 describe('consultas y comandos sin dorado (REV-49)', () => {
-  function pdfStatus(overrides: Partial<ReturnType<PdfPlugin['getStatus']>> = {}): void {
-    vi.spyOn(PdfPlugin.prototype, 'getStatus').mockReturnValue({
-      browser: '/opt/chrome',
-      browserSource: 'sistema',
-      installed: true,
-      installedVersion: '25.0.0',
-      path: join(configDir, 'plugins', 'pdf'),
-      version: '25.0.0',
-      ...overrides,
-    });
-  }
-
   it('parametros: la lista de tablas', () => golden('parametros', ['parametros', '--json']));
 
   it('parametros de una tabla, con y sin detalle y vigencia', () => {
@@ -3716,32 +3774,16 @@ describe('consultas y comandos sin dorado (REV-49)', () => {
       config: { cuit: '123', filasPorLista: 'x', pdfCarpeta: join(configDir, 'pdfs') },
     }));
 
-  it('config revisar', () => {
-    pdfStatus();
-
-    return golden('config-revisar', ['config', 'revisar', '--json'], {
+  it('config revisar', () =>
+    golden('config-revisar', ['config', 'revisar', '--json'], {
       config: { pdfCarpeta: join(configDir, 'pdfs') },
-    });
-  });
+    }));
 
-  it('pdf estado, instalado', () => {
-    pdfStatus();
+  it('pdf estado', () => golden('pdf-estado', ['pdf', 'estado', '--json']));
 
-    return golden('pdf-estado', ['pdf', 'estado', '--json']);
-  });
+  it('pdf instalar', () => golden('pdf-instalar', ['pdf', 'instalar', '--json']));
 
-  it('pdf, sin instalar', () => {
-    pdfStatus({ browser: undefined, browserSource: undefined, installed: false, installedVersion: undefined });
-
-    return golden('pdf-sin-instalar', ['pdf', '--json']);
-  });
-
-  it('pdf desinstalar', () => {
-    pdfStatus();
-    vi.spyOn(PdfPlugin.prototype, 'uninstall').mockReturnValue(undefined);
-
-    return golden('pdf-desinstalar', ['pdf', 'desinstalar', '--json']);
-  });
+  it('pdf desinstalar', () => golden('pdf-desinstalar', ['pdf', 'desinstalar', '--json']));
 
   it.each([
     ['completado', ['completado']],
@@ -3802,20 +3844,10 @@ describe('el PDF en el resultado (REV-49)', () => {
   const APPROVED_FE = [...FE, '--pv', '4', '--cuit-pais', '55000002126'];
   const PDF = ['--emitir', '--exportar-pdf', '--json'];
 
-  /** El plugin, instalado: escribe un PDF o falla al generarlo. */
-  function plugin(render: () => Promise<Uint8Array>): void {
-    vi.spyOn(PdfPlugin.prototype, 'getStatus').mockReturnValue({
-      installed: true,
-      path: join(configDir, 'plugins', 'pdf'),
-      version: '25.0.0',
-    });
-    vi.spyOn(PdfPlugin.prototype, 'load').mockReturnValue({ render } as never);
-  }
-
-  const saved = () => plugin(async () => new Uint8Array([1]));
+  const saved = () => mockPdfRender(async () => new Uint8Array([1]));
   const broken = () =>
-    plugin(async () => {
-      throw new Error('el navegador se cerró');
+    mockPdfRender(async () => {
+      throw new Error('no se pudo abrir la fuente');
     });
 
   it.each<[string, string[]]>([
@@ -3842,7 +3874,7 @@ describe('el PDF en el resultado (REV-49)', () => {
   it.each<[string, string[]]>([
     ['fc-pdf-error-bruto', FC],
     ['fe-pdf-error-bruto', APPROVED_FE],
-  ])('%s: pdf.error con sugerencia null', (name, args) => {
+  ])('%s: pdf.error sin sugerencia propia, con el comando para generarlo', (name, args) => {
     broken();
 
     return golden(name, [...args, ...PDF, '--bruto'], withIssuer());
@@ -3972,6 +4004,7 @@ describe('lo que suma el JSON de error (REV-49)', () => {
     expect((await jsonError([...args, '--emitir'])).detalles).toEqual({
       causa: 'socket hang up',
       entorno: 'testing',
+      pendiente: PENDING_ID,
       ...details,
     });
   });
@@ -3992,6 +4025,7 @@ describe('lo que suma el JSON de error (REV-49)', () => {
     expect((await jsonError([...args, '--produccion', '--emitir'], { config })).detalles).toEqual({
       causa: 'socket hang up',
       entorno: 'produccion',
+      pendiente: PENDING_ID,
       ...details,
     });
   });
@@ -4057,10 +4091,10 @@ describe('lo que suma el JSON de error (REV-49)', () => {
       { lostStdout: true },
     );
 
-    expect(sugerencia).toBe(
+    expect(normalize(String(sugerencia))).toBe(
       [
         'Los procesados con CAE ya se emitieron: recordá no volver a cargarlos.',
-        'Verificá el #2 antes de reintentarlo.',
+        'El #2 quedó entre los pendientes de esta computadora: no lo vuelvas a cargar. Con `arcli pendientes reintentar 1a2b3c4d --testing` lo buscamos en ARCA y, si no está emitido, te preguntamos antes de emitirlo (con `--json` o sin terminal, solo se emite si sumás `--emitir`).',
         'Después reintentá únicamente los que quedaron sin procesar.',
         'No se pudo escribir toda la salida: no queda espacio en el disco.',
         'Se emitió: Factura C del punto de venta 3, 42. Verificalo con `arcli ultimos fc --pv 3 --cantidad 2 --testing`.',
@@ -4270,7 +4304,7 @@ describe('los mismos datos en los errores de todas las familias (REV-58)', () =>
       const content = { comprobanteAsociado: { numero: '1' }, montototal: 1000, puntoVenta: '4' };
       const fc = await load(['fc'], content);
 
-      process.exitCode = undefined;
+      process.exitCode = 0;
 
       expect(await load(['fe'], content)).toEqual(fc);
     });
@@ -4309,7 +4343,7 @@ describe('los mismos datos en los errores de todas las familias (REV-58)', () =>
         'ARCA no informó la cotización de DOL para el 16/11/2026. Informá la cotización con `--cotizacion-moneda`.';
 
       expect(await failure(FE)).toMatchObject({ codigo: 'ARCA_QUOTATION_ERROR', error, sugerencia: null });
-      process.exitCode = undefined;
+      process.exitCode = 0;
 
       const shown = await panel(FE);
 

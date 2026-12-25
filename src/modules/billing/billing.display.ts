@@ -1,9 +1,6 @@
 import { renderKeyValueRows, resolveKeyValueLabelWidth } from '../../ui/primitives';
-import { formatVoucherNumber } from '../vouchers/voucher-number';
-
-import { CONSUMER_DOCUMENT_TYPE_CODE, CONSUMER_IVA_CONDITION_CODE, isTaxIdDocumentType } from './arca-codes';
-import { resolveIvaRateLabel } from './billing.amounts';
-import { FCE_OPTIONAL_IDS } from './billing.fce';
+import { CONSUMER_DOCUMENT_TYPE_CODE, CONSUMER_IVA_CONDITION_CODE, isTaxIdDocumentType } from '../catalog/arca-codes';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import {
   formatConceptLabel,
   formatCurrencyLabel,
@@ -16,10 +13,13 @@ import {
   formatNumericLabel,
   formatTaxIdLabel,
   MISSING_CAE_TEXT,
-} from './billing.labels';
+} from '../catalog/labels';
+import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
+import { formatVoucherNumber } from '../vouchers/voucher-number';
+
+import { resolveIvaRateLabel } from './billing.amounts';
+import { FCE_OPTIONAL_IDS } from './billing.fce';
 import type { BillingExecutionResult } from './billing.types.internal';
-import { ARCA_LOCAL_CURRENCY_CODE } from './currency-codes';
-import { getVoucherKindByArcaType } from './voucher-kind-map';
 import type { VoucherRequestIva } from './voucher-request';
 
 /** Una fila sin valor no se muestra (renderKeyValueRows). */

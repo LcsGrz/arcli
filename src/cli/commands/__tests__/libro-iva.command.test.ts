@@ -124,7 +124,7 @@ describe('arcli libro-iva: el mes entero', () => {
     // dice qué tipos y puntos de venta revisó y que lo emitido con otros hay que traerlo antes.
     expect(text).toMatch(/(punto de venta|pv) 4\b/);
     expect(text).toMatch(/otro tipo o punto de venta/i);
-    expect(text).toContain('arcli ultimos');
+    expect(text).toContain('arcli comprobantes importar');
   });
 
   it('--json: periodo, carpeta, archivos, comprobantes, lo revisado y el aviso de los tipos y puntos de venta no vistos', async () => {
@@ -160,7 +160,9 @@ describe('arcli libro-iva: el mes entero', () => {
       ]),
     );
     expect(
-      book.avisos.some((aviso) => /otro tipo o punto de venta/i.test(aviso) && aviso.includes('arcli ultimos')),
+      book.avisos.some(
+        (aviso) => /otro tipo o punto de venta/i.test(aviso) && aviso.includes('arcli comprobantes importar'),
+      ),
     ).toBe(true);
   });
 
@@ -354,6 +356,31 @@ describe('arcli libro-iva: la carpeta', () => {
   });
 });
 
+describe('arcli libro-iva: el orden de porTipo', () => {
+  it('por punto de venta y tipo, aunque la base los dé por tipo primero', async () => {
+    const series = [
+      { desde: 201, hasta: 201, puntoVenta: 3, tipo: 6 },
+      { desde: 50, hasta: 50, puntoVenta: 5, tipo: 1 },
+      { desde: 101, hasta: 101, puntoVenta: 3, tipo: 1 },
+    ];
+
+    await seed(
+      series.flatMap((serie) => [
+        voucher({ fecha: '2026-11-10', numero: serie.desde, puntoVenta: serie.puntoVenta, tipo: serie.tipo }),
+        ...neighbors(serie),
+      ]),
+    );
+
+    const book = json<VatBookJson>(await libroIva('--periodo', '11/2026', '--json'));
+
+    expect(book.comprobantes.porTipo.map(({ puntoVenta, tipo }) => [puntoVenta, tipo])).toEqual([
+      [3, 1],
+      [3, 6],
+      [5, 1],
+    ]);
+  });
+});
+
 describe('arcli libro-iva: para quién', () => {
   it('monotributo (emisor.condicionIva): VAT_BOOK_NOT_APPLICABLE, con la RG 4597 y arcli monotributo, sin escribir', async () => {
     await seedCompleteNovember();
@@ -365,6 +392,17 @@ describe('arcli libro-iva: para quién', () => {
     expect(error.codigo).toBe('VAT_BOOK_NOT_APPLICABLE');
     expect(`${error.error} ${error.sugerencia}`).toContain('RG 4597');
     expect(`${error.error} ${error.sugerencia}`).toContain('arcli monotributo');
+    expect(writtenEntries()).toEqual([]);
+  });
+
+  it('sujeto exento: VAT_BOOK_NOT_APPLICABLE, con la sugerencia de traerlos desde ARCA en el Portal IVA', async () => {
+    await seedCompleteNovember();
+    expect((await runCli('config', 'establecer', 'emisor.condicionIva', 'sujeto-exento')).code).toBe(0);
+
+    const error = jsonError(await libroIva('--periodo', '11/2026', '--json'));
+
+    expect(error.codigo).toBe('VAT_BOOK_NOT_APPLICABLE');
+    expect(error.sugerencia).toContain('Importar desde ARCA');
     expect(writtenEntries()).toEqual([]);
   });
 
@@ -423,6 +461,23 @@ describe('arcli libro-iva: testing', () => {
     expect(linesOf(writtenFile(CBTE_FILE, '202611', 'testing')).map(cbteKey)).toEqual([
       `00100003${'7'.padStart(20, '0')}`,
     ]);
+  });
+
+  it('para lo que falta manda a `arcli ultimos`: importar es solo de producción', async () => {
+    const fetchBefore = /traelo antes con `?arcli ultimos <atajo> --pv <punto de venta>/;
+
+    await seed([...facturasA(7), ...neighbors({ desde: 7, hasta: 7, puntoVenta: 3, tipo: 1 })], 'testing');
+
+    const book = json<VatBookJson>(await libroIva('--periodo', '11/2026', '--testing', '--json'));
+
+    expect(book.avisos.at(-1)).toMatch(fetchBefore);
+    expect(seen(await libroIva('--periodo', '11/2026', '--testing', '--reemplazar'))).toMatch(fetchBefore);
+
+    // Sin el siguiente, el mismo aviso va en el error.
+    const { error } = jsonError(await libroIva('--periodo', '10/2026', '--testing', '--json'));
+
+    expect(error).toMatch(fetchBefore);
+    expect(error).not.toContain('importar');
   });
 
   it('en texto, el aviso de testing también se ve', async () => {

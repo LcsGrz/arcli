@@ -1,5 +1,5 @@
-import { DEFAULT_CURRENCY_CODE } from '../../billing/billing.constants';
 import type { BillingCommandInput } from '../../billing/billing.schemas';
+import { DEFAULT_CURRENCY_CODE } from '../../catalog/currency-defaults';
 import { amountInPesos, type AmountInPesosInput, reachesConsumerThreshold } from '../consumer-identification';
 
 /** Monto, moneda y fecha del comprobante: con la fecha se consulta la cotizacion oficial con `--misma-moneda` (10038). */

@@ -5,6 +5,17 @@ import { errorText } from '../../lib/files/file-error';
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { portableShellArgument } from '../../lib/shell/shell-argument';
 import { joinWithAnd } from '../../lib/text/join-with-and';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import { formatMoneyLabel } from '../catalog/labels';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import {
+  getVoucherKindByArcaType,
+  getVoucherKindByShortcut,
+  isFceInvoice,
+  isNote,
+  noteSide,
+} from '../catalog/voucher-kind-map';
+import { formatVoucherSubject, formatVoucherWithArticle } from '../catalog/voucher-names';
 import { FCE_REGISTRY_STATE_LABELS, type FceRegistryGateway, type FceRegistryState } from '../fce/fce-registry';
 import type { ParametersGateway } from '../parameters/parameters';
 import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
@@ -12,14 +23,9 @@ import { type IssuedVoucher, type VoucherHistoryGateway, VoucherQueryError } fro
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { toCents, toSixDecimals } from '../vouchers/voucher-record.values';
 
-import { formatMoneyLabel } from './billing.labels';
 import type { BillingCommandInput } from './billing.schemas';
 import type { BillingService } from './billing.service';
-import type { VoucherKindDefinition } from './billing.types';
 import type { BillingRuntime } from './billing.types.internal';
-import { ARCA_LOCAL_CURRENCY_CODE } from './currency-codes';
-import { getVoucherKindByArcaType, getVoucherKindByShortcut, isFceInvoice, isNote, noteSide } from './voucher-kind-map';
-import { formatVoucherSubject, formatVoucherWithArticle } from './voucher-names';
 import type { VoucherRequest, VoucherRequestAssociated } from './voucher-request';
 
 /** `la factura A 00003-00000012`, para usar dentro de una frase. */
@@ -248,7 +254,7 @@ export async function classifyAssociatedPointOfSale(options: {
 }
 
 /** `No se pudo consultar la factura C 00050-00000015 en ARCA (600 …)`: ARCA contesto con un error. */
-export function describeQueryFailure(label: string, reason: string): string {
+export function describeFailedVoucherQuery(label: string, reason: string): string {
   return `No se pudo consultar ${label} en ARCA (${reason})`;
 }
 
@@ -273,7 +279,7 @@ function missingAssociatedWarning(options: {
       : `no se pudo consultar si el punto de venta ${pointOfSale} es de web service`;
 
   return [
-    `${queryReason === undefined ? `No se encontró ${label} en ARCA` : describeQueryFailure(label, queryReason)} y ${where}: si es de Comprobantes en línea, de un controlador fiscal o de otro sistema, está bien; si no, revisá \`--ar\`, \`--apv\` y \`--ac\`.`,
+    `${queryReason === undefined ? `No se encontró ${label} en ARCA` : describeFailedVoucherQuery(label, queryReason)} y ${where}: si es de Comprobantes en línea, de un controlador fiscal o de otro sistema, está bien; si no, revisá \`--ar\`, \`--apv\` y \`--ac\`.`,
     ...(isCreditNote ? ['No se pudo controlar que la nota de crédito no lo supere.'] : []),
     ...(hasDate
       ? []
@@ -485,6 +491,7 @@ function checkLookedUpAssociated(options: {
         `No se pudo consultar en ARCA ${label} para tomar su fecha: ${reasonOf(unanswered)}`,
         causeDetails(unanswered),
         'Probá de nuevo en un rato o pasá la fecha del asociado con `--afecha <fecha>`.',
+        unanswered,
       );
     }
 
@@ -506,7 +513,7 @@ function checkLookedUpAssociated(options: {
         `${
           queryReason === undefined
             ? `No se encontró ${label} en ARCA`
-            : `${describeQueryFailure(label, queryReason)} y el punto de venta ${reference.PtoVta} no es de web service`
+            : `${describeFailedVoucherQuery(label, queryReason)} y el punto de venta ${reference.PtoVta} no es de web service`
         }, así que no se puede tomar su fecha.`,
         error && causeDetails(error),
         'Si es de Comprobantes en línea o de un controlador fiscal, pasá su fecha con `--afecha <fecha>`. Si no, revisá `--ar`, `--apv` y `--ac`.',

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { parseBillingCommandPlan, registerBillingOptions } from '../../../cli/commands/billing.command.parser';
 import { registerGlobalOptions } from '../../../cli/global-options';
 import { type BillingCommandInput, billingCommandSchema } from '../../billing/billing.schemas';
-import type { VoucherShortcut } from '../../billing/billing.types';
+import type { VoucherShortcut } from '../../catalog/voucher-kind.types';
 import { buildEquivalentCommand } from '../equivalent-command';
 
 /** Separa el comando como lo haria una shell POSIX: `'...'` es literal y `\\` escapa el caracter que sigue. */
@@ -133,7 +133,7 @@ describe('buildEquivalentCommand', () => {
     const command = buildEquivalentCommand(original, { environment: 'testing', platform: 'linux' });
     const reparsed = parseCommand(command, 'ncb');
 
-    expect({ ...reparsed, dryRun: false }).toEqual({ ...original, dryRun: false });
+    expect(reparsed).toEqual(original);
   });
 
   it('incluye fecha, CUIL, otra moneda y las fechas y montos opcionales de una nota, y el parser los lee igual', () => {
@@ -159,7 +159,7 @@ describe('buildEquivalentCommand', () => {
     expect(command).toBe(
       'arcli ncb -m 1210 --cs --cuil 20333333334 --ir-cf -f 31/10 --moneda EUR --misma-moneda --exento 50 --sd 1/10 --sh 31/10 --vto 15/11 --pd 1/10 --ph 31/10 --testing --emitir',
     );
-    expect({ ...parseCommand(command, 'ncb'), dryRun: false }).toEqual({ ...original, dryRun: false });
+    expect(parseCommand(command, 'ncb')).toEqual(original);
   });
 
   it('lleva nombre y domicilio del padrón entre comillas, y el parser los lee igual', () => {

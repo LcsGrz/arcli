@@ -1,5 +1,4 @@
-import { Command } from 'commander';
-import { join } from 'node:path';
+import type { Command } from 'commander';
 
 import { errorText } from '../../lib/files/file-error';
 import {
@@ -14,36 +13,22 @@ import {
   type ArcliConfig,
   type ArcliEnvironment,
   COTIZACION_DEPRECATION_WARNING,
+  PDF_BROWSER_DEPRECATION_WARNING,
 } from '../../modules/config/config.schemas';
 import { type ConfigChange, type ConfigService, deprecatedConfigKeyWarning } from '../../modules/config/config.service';
 import { buildConfigDoctorReport, type ConfigDoctorRuntimeCheck } from '../../modules/config/config-doctor';
 import { acceptsAlias } from '../../modules/config/config-keys';
 import { nodeLocalFiles } from '../../services/files/local-files';
-import { PdfPlugin } from '../../services/pdf/pdf-plugin';
-import { attentionNoticesPanel, writeTerminalJson, writeTerminalNotice, writeTerminalOutput } from '../../ui';
+import { readOldPdfPlugin } from '../../services/pdf/old-pdf-plugin';
+import { attentionNoticesPanel, writeTerminalNotice } from '../../ui';
 import { checkProfileFromConfig } from '../arca-runtime';
-import { openConfigService, withConfigService } from '../config-service';
+import { writeCommandOutput } from '../command-output';
+import { oldPdfPluginPath, openConfigService, withConfigService } from '../config-service';
 import { registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp, createConfigAddAccountHelp, createConfigHelp, createConfigSetHelp } from '../help';
 import { removedAccountsClientWarnings } from '../local-clients';
 import { startSpinner } from '../spinner';
 import { UsageErrorWithSuggestion } from '../usage-error';
-
-function createConfigService(): ConfigService {
-  const service = openConfigService();
-  service.ensureInitialized();
-
-  return service;
-}
-
-function printConfigResult(textValue: string, jsonValue: object, useJson = false): void {
-  if (useJson) {
-    writeTerminalJson(jsonValue);
-    return;
-  }
-
-  writeTerminalOutput(textValue);
-}
 
 /**
  * La config como quedo, con el pie `GUARDADO`, y debajo, en una sola caja de avisos, la clave deprecada que se usó y lo
@@ -59,11 +44,10 @@ function printConfigChange(
   const paths = service.resolvePaths(config);
   const useJson = resolveOutputJson(command, config);
 
-  printConfigResult(
-    formatConfigAsText(config, paths, { pending, saved: true }),
-    serializeConfig(config, paths, pending, warnings),
-    useJson,
-  );
+  writeCommandOutput(useJson, {
+    json: () => serializeConfig(config, paths, pending, warnings),
+    text: () => formatConfigAsText(config, paths, { pending, saved: true }),
+  });
 
   if (!useJson) {
     writeTerminalNotice(() => formatConfigChangeWarnings(pending, [...deprecations, ...warnings]));
@@ -72,12 +56,13 @@ function printConfigChange(
   }
 }
 
-/** Una clave deprecada (`comprobantesPorLista`, `cbu`, `cotizacion`) sigue andando: se avisa para que la cambien. */
+/** Una clave deprecada (`comprobantesPorLista`, `cbu`, `cotizacion`, `pdfNavegador`) sigue andando: se avisa para que la cambien. */
 function deprecationWarnings(key: string, action: 'eliminar' | 'establecer'): string[] {
   const warning = deprecatedConfigKeyWarning(key, action);
 
   return [
     ...(action === 'establecer' && key === 'cotizacion' ? [COTIZACION_DEPRECATION_WARNING] : []),
+    ...(action === 'establecer' && key === 'pdfNavegador' ? [PDF_BROWSER_DEPRECATION_WARNING] : []),
     ...(warning ? [warning] : []),
   ];
 }
@@ -134,19 +119,13 @@ export function registerConfigCommand(program: Command): void {
   configureSpanishHelp(configCommand);
 
   registerJsonOption(configCommand).action((_options: unknown, command: Command) => {
-    const service = createConfigService();
-
-    try {
-      const config = service.getConfig();
-      const paths = service.resolvePaths(config);
-      printConfigResult(
-        formatConfigAsText(config, paths),
-        serializeConfig(config, paths),
-        resolveOutputJson(command, config),
-      );
-    } finally {
-      service.close();
-    }
+    const service = openConfigService();
+    const config = service.getConfig();
+    const paths = service.resolvePaths(config);
+    writeCommandOutput(resolveOutputJson(command, config), {
+      json: () => serializeConfig(config, paths),
+      text: () => formatConfigAsText(config, paths),
+    });
   });
 
   configCommand.addHelpText('after', createConfigHelp());
@@ -155,31 +134,28 @@ export function registerConfigCommand(program: Command): void {
     .command('revisar')
     .description('revisar configuración, valores por defecto, credenciales y validación de cada entorno')
     .action((_options: unknown, command: Command) => {
-      const service = createConfigService();
+      const service = openConfigService();
       let spinner: ReturnType<typeof startSpinner> = null;
 
       try {
         const config = service.getConfig();
         const useJson = resolveOutputJson(command, config);
         spinner = useJson ? null : startSpinner('Generando revisión...');
-        const pdfPlugin = new PdfPlugin({
-          configuredBrowser: config.pdfNavegador,
-          path: join(service.getPluginsPath(), 'pdf'),
-        }).getStatus();
         const report = buildConfigDoctorReport(
           config,
           new Date(),
           nodeLocalFiles,
           buildRuntimeChecks(config),
-          pdfPlugin,
+          readOldPdfPlugin(oldPdfPluginPath(service)).bytes,
         );
         spinner?.stop();
-        printConfigResult(formatConfigDoctorAsText(report), serializeConfigDoctor(report), useJson);
+        writeCommandOutput(useJson, {
+          json: () => serializeConfigDoctor(report),
+          text: () => formatConfigDoctorAsText(report),
+        });
       } catch (error) {
         spinner?.stop();
         throw error;
-      } finally {
-        service.close();
       }
     });
   registerJsonOption(revisarCommand);
@@ -188,15 +164,14 @@ export function registerConfigCommand(program: Command): void {
   const rutaCommand = registerJsonOption(
     configCommand.command('ruta').description('mostrar la ruta del archivo de configuración'),
   ).action((_options: unknown, command: Command) => {
-    const service = createConfigService();
+    const service = openConfigService();
+    const config = service.getConfig();
+    const path = service.getPath();
 
-    try {
-      const path = service.getPath();
-
-      printConfigResult(path, serializeConfigPath(path), resolveOutputJson(command, service.getConfig()));
-    } finally {
-      service.close();
-    }
+    writeCommandOutput(resolveOutputJson(command, config), {
+      json: () => serializeConfigPath(path),
+      text: () => path,
+    });
   });
   configureSpanishHelp(rutaCommand);
 
@@ -214,7 +189,7 @@ export function registerConfigCommand(program: Command): void {
     .action((key: string, value: string, alias: string | undefined, _options: unknown, command: Command) => {
       rejectExcessArguments(key, command);
 
-      // Sin ensureInitialized: si la config quedo invalida, establecer o eliminar la clave es la forma de arreglarla.
+      // Sin validar la config antes: si quedo invalida, establecer o eliminar la clave es la forma de arreglarla.
       withConfigService((service) => {
         const change = service.repairValue(key, value, alias);
 
@@ -233,7 +208,7 @@ export function registerConfigCommand(program: Command): void {
       'solo en `cuenta`: el nombre o el CBU de la que se borra; con una sola guardada, no hace falta',
     )
     .action(async (key: string, account: string | undefined, _options: unknown, command: Command) => {
-      // Sin ensureInitialized: si la config quedo invalida, establecer o eliminar la clave es la forma de arreglarla.
+      // Sin validar la config antes: si quedo invalida, establecer o eliminar la clave es la forma de arreglarla.
       const change = withConfigService((service) => service.repairUnset(key, account));
       // Una cuenta que era la habitual de un cliente se elimina igual: se avisa a quiénes (decidido el 11/12).
       const clientWarnings = await removedAccountsClientWarnings(change.config, change.removedBankAccounts);

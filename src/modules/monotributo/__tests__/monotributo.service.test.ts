@@ -153,6 +153,23 @@ describe('loadMonotributoTable', () => {
   });
 });
 
+describe('loadMonotributoTable con una entidad inválida en la página', () => {
+  it('no tira: usa la guardada con el aviso de que la página cambió', async () => {
+    const store = new MemoryMonotributoStore({ table: { consultedOn: '20261101', table: BUNDLED_MONOTRIBUTO_TABLE } });
+    const html = PAGE.replace('$2.792.886,15', '$2.792.886,15&#99999999;');
+    const loaded = await loadMonotributoTable({
+      fetchPage: fetcher({ html, ok: true }),
+      now: NOW,
+      refresh: true,
+      store,
+      version: VERSION,
+    });
+
+    expect(loaded).toMatchObject({ consultedOn: '20261101', source: 'guardada' });
+    expect(loaded.notices[0]).toMatch(/^La página de ARCA cambió y ARCLI no pudo leer la tabla/);
+  });
+});
+
 describe('resolveOwnCategory', () => {
   const base = { cuit: '20333333334', environment: 'testing' as const, now: NOW, refresh: false };
 
@@ -216,6 +233,44 @@ describe('resolveOwnCategory', () => {
     await expect(resolveOwnCategory({ ...base, ...overrides, lookup, store })).resolves.toBe('E');
     expect(lookup).toHaveBeenCalledOnce();
     expect(store.readOwnCategory()).toMatchObject({ letter: 'E', ...overrides });
+  });
+
+  // La recategorizacion es semestral (enero y julio, rige desde febrero y agosto): la letra guardada antes del ultimo
+  // corte puede ser vieja y se vuelve a pedir al padron.
+  it('después de una recategorización vuelve a consultar y muestra la categoría nueva', async () => {
+    const store = new MemoryMonotributoStore({
+      ownCategory: { consultedOn: '20260715', cuit: '20333333334', environment: 'testing', letter: 'B' },
+    });
+    const lookup = vi.fn(async () => 'D' as const);
+
+    await expect(resolveOwnCategory({ ...base, lookup, store })).resolves.toBe('D');
+    expect(lookup).toHaveBeenCalledOnce();
+    expect(store.readOwnCategory()).toEqual({
+      consultedOn: '20261118',
+      cuit: '20333333334',
+      environment: 'testing',
+      letter: 'D',
+    });
+  });
+
+  it('también vence el "no es monotributista" guardado antes del corte', async () => {
+    const store = new MemoryMonotributoStore({
+      ownCategory: { consultedOn: '20260601', cuit: '20333333334', environment: 'testing', letter: null },
+    });
+    const lookup = vi.fn(async () => 'A' as const);
+
+    await expect(resolveOwnCategory({ ...base, lookup, store })).resolves.toBe('A');
+    expect(lookup).toHaveBeenCalledOnce();
+  });
+
+  it('la categoría guardada desde el último corte se sigue usando sin consultar', async () => {
+    const store = new MemoryMonotributoStore({
+      ownCategory: { consultedOn: '20260802', cuit: '20333333334', environment: 'testing', letter: 'B' },
+    });
+    const lookup = vi.fn(async () => 'D' as const);
+
+    await expect(resolveOwnCategory({ ...base, lookup, store })).resolves.toBe('B');
+    expect(lookup).not.toHaveBeenCalled();
   });
 
   it('si el padrón falla no marca nada, no guarda y no lanza', async () => {

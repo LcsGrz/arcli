@@ -8,7 +8,7 @@ import type { InteractiveSession } from '../session';
 
 import { createScreens, expectScreens, recordFlow, withoutTerminal } from './screens';
 import { createBillingSession, createExportGateway, NOW } from './screens.fixtures';
-import { editing, type ScriptedAnswer } from './script';
+import { editing, KEEP, type ScriptedAnswer } from './script';
 
 /**
  * Golden de pantallas del asistente (NAV-0), por flujo: factura A, B y C, FCE, recibo, consumidor final, notas (sobre
@@ -99,7 +99,6 @@ vi.mock('../../../services/arca/arca-client.factory', () => ({
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public changeValues({ set }: { set: ReadonlyArray<readonly [string, string]> }) {
       set.forEach(([key, value]) => savedConfig(key, value));
     }
@@ -904,10 +903,10 @@ const facturaE = [
   [/Cómo te pagan/, 'En dólares'],
   // Sin "Monto total": el primer ítem con la cantidad y la unidad por defecto, y el total es su suma (NAV-10).
   [/Descripción del ítem 1/, 'Consultoría de software'],
-  [/Cantidad/, ''],
+  [/Cantidad/, KEEP],
   [/Unidad/, 'unidades'],
   [/^(?:Importe|Precio unitario) en USD/, '1.500'],
-  [/Descripción del ítem 2/, ''],
+  [/Descripción del ítem 2/, KEEP],
   [/Importe total/, 'Confirmar'],
   [/Forma de pago/, ''],
   [/Actividad de WSFEX/, '620100'],
@@ -969,11 +968,11 @@ describe('golden de pantallas: factura E', () => {
       // Despues de la moneda, arrancando con la de aduana de ARCA (NAV-9).
       [/Cotización de USD/, '1.180'],
       // El primer ítem con los valores por defecto: la misma solicitud que sin ítems (NAV-10).
-      [/Descripción del ítem 1/, ''],
-      [/Cantidad/, ''],
+      [/Descripción del ítem 1/, KEEP],
+      [/Cantidad/, KEEP],
       [/Unidad/, 'unidades'],
       [/^(?:Importe|Precio unitario) en USD/, '2.000'],
-      [/Descripción del ítem 2/, ''],
+      [/Descripción del ítem 2/, KEEP],
       [/Importe total/, 'Confirmar'],
       [/Incoterm/, 'FOB'],
       [/Permisos de embarque/, ''],
@@ -1008,7 +1007,7 @@ describe('golden de pantallas: ítems de la factura E (NAV-10)', () => {
       [/Cantidad/, '1'],
       [/Unidad/, 'unidades'],
       [/^(?:Importe|Precio unitario) en USD/, '500'],
-      [/Descripción del ítem 3/, ''],
+      [/Descripción del ítem 3/, KEEP],
       [/Importe total/, 'Modificar los ítems'],
       [/^Ítems de .*: modificá o eliminá ítems/, editing({ add: true, edit: ['Jugo'], remove: ['Flete'] })],
       // El marcado para modificar arranca con lo que tenía.
@@ -1020,7 +1019,7 @@ describe('golden de pantallas: ítems de la factura E (NAV-10)', () => {
       [/Cantidad/, '1'],
       [/Unidad/, 'unidades'],
       [/^(?:Importe|Precio unitario) en USD/, '100'],
-      [/Descripción del ítem 3/, ''],
+      [/Descripción del ítem 3/, KEEP],
       [/Importe total/, 'Confirmar'],
       [/Incoterm/, 'FOB'],
       [/Permisos de embarque/, ''],
@@ -1041,7 +1040,7 @@ describe('golden de pantallas: ítems de la factura E (NAV-10)', () => {
       [/Cantidad/, '1.200'],
       [/Unidad/, 'kilogramos'],
       [/^(?:Importe|Precio unitario) en USD/, '1,50'],
-      [/Descripción del ítem 2/, ''],
+      [/Descripción del ítem 2/, KEEP],
       // En la primera carga, Volver desde el total va al último dato del último ítem, y desde el primero, al paso
       // anterior. Nada se pierde: al regresar arranca en el editor.
       [/Importe total/, BACK],
@@ -1076,8 +1075,8 @@ const notaCreditoE = [
 /** La NC arranca con el renglón de la factura (1.500 USD): se modifica el precio a 500. */
 const creditNoteFor500 = [
   [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
-  [/Descripción del ítem 1/, ''],
-  [/Cantidad/, ''],
+  [/Descripción del ítem 1/, KEEP],
+  [/Cantidad/, KEEP],
   [/Unidad/, 'unidades'],
   [/^(?:Importe|Precio unitario) en USD/, '500'],
   [/Importe total/, 'Confirmar'],
@@ -1100,14 +1099,14 @@ describe('golden de pantallas: notas E', () => {
         [/En qué moneda va la nota/, 'En USD'],
         [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
         [/Descripción del ítem 1/, 'Descuento por volumen'],
-        [/Cantidad/, ''],
+        [/Cantidad/, KEEP],
         [/Unidad/, 'unidades'],
         // Más que la factura: la NC no se puede confirmar.
         [/^(?:Importe|Precio unitario) en USD/, '1.600'],
         [/Importe total/, 'Modificar los ítems'],
         [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Descuento'] })],
-        [/Descripción del ítem 1/, ''],
-        [/Cantidad/, ''],
+        [/Descripción del ítem 1/, KEEP],
+        [/Cantidad/, KEEP],
         [/Unidad/, 'unidades'],
         [/^(?:Importe|Precio unitario) en USD/, BACK],
         [/Unidad/, BACK],
@@ -1115,8 +1114,8 @@ describe('golden de pantallas: notas E', () => {
         [/Descripción del ítem 1/, BACK],
         // Esc en las preguntas de un ítem que se modifica deja todo como estaba y vuelve al editor.
         [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Descuento'] })],
-        [/Descripción del ítem 1/, ''],
-        [/Cantidad/, ''],
+        [/Descripción del ítem 1/, KEEP],
+        [/Cantidad/, KEEP],
         [/Unidad/, 'unidades'],
         [/^(?:Importe|Precio unitario) en USD/, '400'],
         [/Importe total/, 'Confirmar'],
@@ -1167,7 +1166,7 @@ describe('golden de pantallas: notas E', () => {
         [/Cantidad/, '1'],
         [/Unidad/, 'unidades'],
         [/^Importe:/, '250.000'],
-        [/Descripción del ítem 2/, ''],
+        [/Descripción del ítem 2/, KEEP],
         [/Importe total/, 'Confirmar'],
         [/Agregamos/, []],
         NO_EMIT,
@@ -1183,7 +1182,7 @@ describe('golden de pantallas: notas E', () => {
         // La ND arranca con el renglón de la factura: se modifica la descripción y el precio.
         [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
         [/Descripción del ítem 1/, 'Intereses'],
-        [/Cantidad/, ''],
+        [/Cantidad/, KEEP],
         [/Unidad/, 'unidades'],
         [/^(?:Importe|Precio unitario) en USD/, '150'],
         [/Importe total/, 'Confirmar'],
@@ -1221,8 +1220,8 @@ describe('golden de pantallas: Repetir E', () => {
         [/^Ítems de .*: modificá o eliminá ítems/, BACK],
         [/Cuál repetimos/, '00003-00000007'],
         [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
-        [/Descripción del ítem 1/, ''],
-        [/Cantidad/, ''],
+        [/Descripción del ítem 1/, KEEP],
+        [/Cantidad/, KEEP],
         [/Unidad/, 'unidades'],
         [/^(?:Importe|Precio unitario) en USD/, '1.800'],
         [/Importe total/, 'Confirmar'],

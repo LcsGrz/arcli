@@ -82,7 +82,7 @@ async function run(...args: readonly string[]): Promise<Run> {
   ];
   const argv = ['node', 'arcli', ...args];
 
-  process.exitCode = undefined;
+  process.exitCode = 0;
 
   try {
     await createProgram().parseAsync(argv);

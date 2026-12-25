@@ -1,4 +1,4 @@
-import { compactList, section } from './help';
+import { compactList, section } from './help-format';
 
 /*
  * La ayuda de `arcli clientes` y sus subcomandos (CLIENTES-1), aparte de help.ts para no seguir agrandándolo.
@@ -58,6 +58,14 @@ export function createClientsAddHelp(): string {
       compactList([
         'Con --cuit, en producción y con consultarPadron prendido, completa razón social, condición de IVA y domicilio que falten. Lo que escribiste gana.',
         'Si el padrón no contesta, lo guarda igual y te avisa. En testing no se consulta. --sin-padron lo saltea.',
+      ]),
+    ),
+    '',
+    section(
+      'Si ya está guardado',
+      compactList([
+        'En una terminal muestra lo guardado y lo nuevo, y pregunta si lo actualizás con todo, con los datos que elijas o lo dejás.',
+        'Con --json o sin terminal no pregunta: CLIENT_ALREADY_EXISTS. Para cambiarlo, arcli clientes editar.',
       ]),
     ),
     '',

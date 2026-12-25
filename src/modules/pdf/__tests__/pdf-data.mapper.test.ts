@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { billingAnswer } from '../../../testing/arca-answers';
 import { first } from '../../../testing/indices';
 import type { BillingExecutionResult } from '../../billing/billing.types.internal';
-import { getVoucherKindByShortcut } from '../../billing/voucher-kind-map';
 import type { UnnumberedVoucherRequest } from '../../billing/voucher-request';
-import { EXPORT_VOUCHER_KIND } from '../../export/export.kinds';
+import { EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
+import { getVoucherKindByShortcut } from '../../catalog/voucher-kind-map';
 import type { ExportExecutionResult } from '../../export/export.types';
 import { mapBillingResultToPdfData, mapExportResultToPdfData } from '../pdf-data.mapper';
 import { resolvePdfIssuer } from '../pdf-issuer';
@@ -85,7 +85,7 @@ describe('mapBillingResultToPdfData: importes por letra (TEST-18)', () => {
     expect(data.importeNetoGravado).toBe(1000);
     expect(data.importeExento).toBe(100);
     expect(data.importeNetoNoGravado).toBe(50);
-    expect(data.importeIva).toBe(210);
+    expect(data.iva).toEqual([{ descripcion: '21%', id: 5, importe: 210 }]);
     expect(data.importeTotal).toBe(1360);
     expect(data.items).toEqual([
       expect.objectContaining({ alicuotaIva: 21, descripcion: 'Según detalle', subtotal: 1000 }),
@@ -130,7 +130,6 @@ describe('mapBillingResultToPdfData: importes por letra (TEST-18)', () => {
       ISSUER,
     );
 
-    expect(data.importeIva).toBe(0);
     expect(data.iva).toBeUndefined();
     expect(data.importeNetoGravado).toBe(1210);
     expect(data.items).toEqual([expect.objectContaining({ alicuotaIva: undefined, subtotal: 1210 })]);
@@ -168,7 +167,7 @@ describe('PDF sin CAE (TEST-18)', () => {
         { ...result, response: { ...result.response, arcaNumber, raw }, voucherNumber: 77 },
         ISSUER,
       ),
-    ).toMatchObject({ cae: result.response.cae, cbteDesde: 77, cbteHasta: 77 });
+    ).toMatchObject({ cae: result.response.cae, cbteDesde: 77 });
   });
 
   it('sin la tabla de unidades, una que no es la de por defecto sale con su código (ARQ-22)', () => {

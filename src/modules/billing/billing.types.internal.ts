@@ -1,11 +1,13 @@
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import type { EmittedClientSave, SaveClientSkipReason } from '../clients/client-to-save';
 import type { SavedClientLink } from '../clients/saved-client';
 import type { ArcliEnvironment } from '../config/config.schemas';
+import type { AuthorizationAnswer } from '../emission/authorization-answer';
+import type { EmissionResponse } from '../emission/emission-result';
 import type { PdfOutcome } from '../pdf/pdf.types';
+import type { PendingSaveReport } from '../pending/pending-recorder';
 import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
-import type { BillingAuthorizationAnswer } from './authorization-answer';
-import type { VoucherKindDefinition } from './billing.types';
 import type { UnnumberedVoucherRequest, VoucherRequest } from './voucher-request';
 
 /** Quien emite y donde: lo que facturar necesita del perfil de ARCA. */
@@ -13,6 +15,16 @@ export interface BillingRuntime {
   readonly cuit: number;
   readonly environment: ArcliEnvironment;
   readonly pointOfSale?: number;
+}
+
+/** Lo que contesto ARCA al emitir A, B o C: ademas del CAE del SDK, lo que dice el detalle del comprobante. */
+export interface BillingAuthorizationAnswer extends AuthorizationAnswer {
+  /** Se lee al pedirlo: vale si no esta `cae`. */
+  readonly detailCae: unknown;
+  /** Se lee al pedirlo: vale si no esta `caeExpiration`. */
+  readonly detailCaeExpiration: unknown;
+  /** El resultado de la cabecera. Se lee al pedirlo: vale si no esta `result`. */
+  readonly headerResult: unknown;
 }
 
 export interface BillingGateway {
@@ -32,20 +44,8 @@ export interface BillingGateway {
   getCurrencyCodes?(): Promise<readonly string[]>;
 }
 
-export interface BillingResponseSummary {
-  /** El numero que informo ARCA, si lo informo. Se lee al pedirlo: ver `AuthorizationAnswer`. */
-  readonly arcaNumber?: number;
-  readonly cae: string | null;
-  readonly caeVencimiento: string | null;
-  readonly errors: unknown[];
-  readonly events: unknown[];
-  readonly observaciones: string[];
-  readonly observacion: string | null;
-  readonly raw: unknown;
-  readonly resultado: string | null;
-  readonly suggestions: string[];
-  readonly status: 'aprobado' | 'observado' | 'previsualizacion' | 'rechazado';
-}
+/** Los errores y eventos van como los manda WSFEv1: `{ Code, Msg }`, o lo que haya venido. */
+export type BillingResponseSummary = EmissionResponse<unknown>;
 
 export interface BillingExecutionResult {
   /** Solo para mostrar: el nombre de la cuenta guardada elegida (`--cuenta`, o en el asistente), al lado del CBU. */
@@ -60,6 +60,8 @@ export interface BillingExecutionResult {
   readonly payload: UnnumberedVoucherRequest;
   /** Solo si se intento generar el PDF. */
   readonly pdf?: PdfOutcome;
+  /** Lo que no se pudo hacer en la cola de pendientes con uno que se mandó: solo para avisarlo. */
+  readonly pendingRecord?: PendingSaveReport;
   /** Solo para mostrar: ARCA no recibe el nombre del receptor. */
   readonly receiver?: {
     readonly ivaConditionFromPadron: boolean;
@@ -84,4 +86,6 @@ export interface BillingExecutionResult {
   readonly voucherNumber?: number;
   readonly voucherKind: VoucherKindDefinition;
   readonly warnings?: readonly string[];
+  /** De `warnings`, los que aparecieron al emitir y no estaban en la vista previa. */
+  readonly warningsOnEmission?: readonly string[];
 }

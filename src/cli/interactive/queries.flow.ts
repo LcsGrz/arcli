@@ -1,6 +1,6 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { formatCuit } from '../../lib/identity/format-cuit';
-import { toIsoCurrencyCode } from '../../modules/billing/currency-codes';
+import { toIsoCurrencyCode } from '../../modules/catalog/currency-codes';
 import { resolveRowsPerList } from '../../modules/config/config.schemas';
 import { formatFceObligationAsText } from '../../modules/fce/fce-obligation.presenter';
 import { normalizeDocumentNumber, validateCuit } from '../../modules/interactive/validators';
@@ -27,7 +27,6 @@ import { ArcaFceObligationGateway } from '../../services/arca/arca-fce-obligatio
 import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { ArcaParametersGateway } from '../../services/arca/arca-parameters.gateway';
 import { writeTerminalOutput } from '../../ui';
-import { ResentSignalError } from '../interruption';
 
 import { actionChoice } from './action-choice';
 import { waitForArca } from './arca-wait';
@@ -42,25 +41,33 @@ import { runHistoryFlow } from './history.flow';
 import { runInvoiceFlow } from './invoice.flow';
 import { runMonotributoQuery } from './monotributo.flow';
 import { markIfNew } from './new-mark';
+import { runPeriodVouchersQuery } from './period-vouchers.flow';
 import {
   askTextStep,
-  BACK_CHOICE,
   browseFilterList,
   chooseFromFilterList,
   chooseOne,
   chooseStep,
   FILTER_LIST_EXTRA_LINES,
   fitPageSize,
-  isPromptCancellation,
 } from './prompts';
+import { runOptionMenu } from './saved-list-menu';
 import type { InteractiveSession } from './session';
-import { showAssistantError } from './show-assistant-error';
 import { runStatusFlow } from './status.flow';
 import { runVatBookQuery } from './vat-book.flow';
 import { runVoucherCheckQuery } from './voucher-check.flow';
 
 type QueryOption =
-  'comprobantes' | 'constatar' | 'cotizacion' | 'cuit' | 'estado' | 'fce' | 'libro-iva' | 'monotributo' | 'tablas';
+  | 'comprobantes'
+  | 'constatar'
+  | 'cotizacion'
+  | 'cuit'
+  | 'estado'
+  | 'fce'
+  | 'libro-iva'
+  | 'monotributo'
+  | 'periodo'
+  | 'tablas';
 
 /** Lo que pasa despues de una consulta: seguir en el submenu, o volver al menu principal (se emitio una factura). */
 type QueryOutcome = 'menu' | 'seguir';
@@ -294,6 +301,9 @@ async function runQuery(session: InteractiveSession, option: QueryOption): Promi
     case 'comprobantes':
       await runHistoryFlow(session);
       return 'seguir';
+    case 'periodo':
+      await runPeriodVouchersQuery(session);
+      return 'seguir';
     case 'cuit':
       return runPadronQuery(session);
     case 'constatar':
@@ -329,97 +339,87 @@ export async function runQueriesMenu(
   /** Despues de "Estado de ARCA": la barra del menu ya no tiene que avisar como esta ARCA. */
   onStatusShown: () => void = () => undefined,
 ): Promise<void> {
-  let last: QueryOption | undefined;
-
-  for (;;) {
-    const option = await chooseOne<QueryOption | typeof BACK>(
-      '¿Qué querés consultar?',
-      [
+  await runOptionMenu<QueryOption>(
+    '¿Qué querés consultar?',
+    [
+      {
+        description: 'Los últimos de cada tipo, o buscar uno por número',
+        name: 'Mis comprobantes',
+        value: 'comprobantes',
+      },
+      markIfNew(
         {
-          description: 'Los últimos de cada tipo, o buscar uno por número',
-          name: 'Mis comprobantes',
-          value: 'comprobantes',
+          description: 'Por día, semana, mes, año o fechas, con su total y para exportar',
+          name: 'Comprobantes de un período',
+          value: 'periodo',
         },
-        markIfNew(
-          {
-            description: 'Los archivos de ventas de un mes, para importar en el Portal IVA',
-            name: 'Libro IVA',
-            value: 'libro-iva',
-          },
-          'libro-iva',
-        ),
-        markIfNew(
-          { description: 'Nombre, domicilio y condición frente al IVA', name: 'Datos de un CUIT', value: 'cuit' },
-          'consultas',
-        ),
-        markIfNew(
-          {
-            description: 'Si un comprobante que te dieron existe en ARCA y sus datos coinciden',
-            name: 'Constatar un comprobante recibido',
-            value: 'constatar',
-          },
-          'constatar',
-        ),
-        markIfNew(
-          {
-            description: 'Si está obligado a recibir Factura de Crédito Electrónica, y desde qué importe',
-            name: 'Si un cliente recibe FCE',
-            value: 'fce',
-          },
-          'consultas',
-        ),
-        markIfNew(
-          {
-            description: 'Las monedas de ARCA y la cotización oficial de cada una',
-            name: 'Monedas y cotizaciones',
-            value: 'cotizacion',
-          },
-          'consultas',
-        ),
-        markIfNew(
-          {
-            description: 'Topes de ingresos y cuota mensual de cada categoría',
-            name: 'Categorías del monotributo',
-            value: 'monotributo',
-          },
-          'monotributo',
-        ),
-        markIfNew(
-          {
-            description: 'Puntos de venta, comprobantes, documentos, alícuotas y más',
-            name: 'Tablas de ARCA',
-            value: 'tablas',
-          },
-          'consultas',
-        ),
-        // Antes en el menú principal: acá deja lugar para que el menú entre en 80x24 (decisión del 11/12).
-        { description: 'Servidores, punto de venta y cotización del dólar', name: 'Estado de ARCA', value: 'estado' },
-      ],
-      last,
-      { back: { label: BACK_CHOICE.name, value: BACK }, escapeValue: BACK },
-    );
-
-    if (option === BACK) {
-      return;
-    }
-
-    last = option;
-
-    try {
+        'comprobantes-periodo',
+      ),
+      markIfNew(
+        {
+          description: 'Los archivos de ventas de un mes, para importar en el Portal IVA',
+          name: 'Libro IVA',
+          value: 'libro-iva',
+        },
+        'libro-iva',
+      ),
+      markIfNew(
+        { description: 'Nombre, domicilio y condición frente al IVA', name: 'Datos de un CUIT', value: 'cuit' },
+        'consultas',
+      ),
+      markIfNew(
+        {
+          description: 'Si un comprobante que te dieron existe en ARCA y sus datos coinciden',
+          name: 'Constatar un comprobante recibido',
+          value: 'constatar',
+        },
+        'constatar',
+      ),
+      markIfNew(
+        {
+          description: 'Si está obligado a recibir Factura de Crédito Electrónica, y desde qué importe',
+          name: 'Si un cliente recibe FCE',
+          value: 'fce',
+        },
+        'consultas',
+      ),
+      markIfNew(
+        {
+          description: 'Las monedas de ARCA y la cotización oficial de cada una',
+          name: 'Monedas y cotizaciones',
+          value: 'cotizacion',
+        },
+        'consultas',
+      ),
+      markIfNew(
+        {
+          description: 'Topes de ingresos y cuota mensual de cada categoría',
+          name: 'Categorías del monotributo',
+          value: 'monotributo',
+        },
+        'monotributo',
+      ),
+      markIfNew(
+        {
+          description: 'Puntos de venta, comprobantes, documentos, alícuotas y más',
+          name: 'Tablas de ARCA',
+          value: 'tablas',
+        },
+        'consultas',
+      ),
+      // Antes en el menú principal: acá deja lugar para que el menú entre en 80x24 (decisión del 11/12).
+      { description: 'Servidores, punto de venta y cotización del dólar', name: 'Estado de ARCA', value: 'estado' },
+    ],
+    async (option) => {
       if ((await runQuery(session, option)) === 'menu') {
-        return;
+        return true;
       }
 
       if (option === 'estado') {
         onStatusShown();
       }
-    } catch (error) {
-      // Con la segunda señal emitiendo, el proceso esta por terminar: no se escribe nada mas.
-      if (isPromptCancellation(error) || error instanceof ResentSignalError) {
-        throw error;
-      }
 
-      await showAssistantError(error);
-    }
-  }
+      return false;
+    },
+  );
 }

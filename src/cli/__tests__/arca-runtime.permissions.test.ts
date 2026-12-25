@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, statSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -33,6 +33,27 @@ describe.skipIf(process.platform === 'win32')('permisos de las carpetas del perf
 
     expect(buildRuntimeChecks(arcliConfigSchema.parse(config))[0]).toEqual({ environment: 'testing' });
     expect(folders.map(mode)).toEqual([0o700, 0o700]);
+  });
+
+  // Una config de una version vieja (0644): se corrige sin reescribirla, al emitir o en config revisar.
+  it.each([
+    ['config revisar', () => buildRuntimeChecks(arcliConfigSchema.parse(profile.configWith(profile.healthy)))],
+    ['emitir', () => resolveArcaRuntime({})],
+  ])('%s deja el config.json en 0600 sin cambiar lo que dice', (_case, run) => {
+    profile.writeConfig(profile.configWith(profile.healthy));
+    const configPath = join(profile.configDirectory, 'config.json');
+
+    // La primera vez completa los valores por defecto y la reescribe; la segunda ya no la escribe.
+    run();
+    chmodSync(configPath, 0o644);
+    chmodSync(profile.configDirectory, 0o755);
+    const before = readFileSync(configPath, 'utf8');
+
+    run();
+
+    expect(mode(configPath)).toBe(0o600);
+    expect(mode(profile.configDirectory)).toBe(0o700);
+    expect(readFileSync(configPath, 'utf8')).toBe(before);
   });
 
   it.each([

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
+import { VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
 import type { ArcliConfig } from '../../../modules/config/config.schemas';
 import type { ConfigService } from '../../../modules/config/config.service';
 import type { InvoiceState } from '../../../modules/interactive/invoice-input';
@@ -39,11 +39,7 @@ let output = '';
 function withConfig<T>(run: (service: ConfigService) => T): T {
   const service = openConfigService();
 
-  try {
-    return run(service);
-  } finally {
-    service.close();
-  }
+  return run(service);
 }
 
 const saved = (): Pick<ArcliConfig, 'aliasCbu' | 'cbu'> => {
@@ -151,7 +147,7 @@ describe('guardar el CBU con un alias de otra cuenta en la config', () => {
     ['el CBU, borrando el alias', STATE],
   ])('%s se guardan en una sola escritura', async (_name, state) => {
     vi.mocked(confirm).mockResolvedValueOnce(true);
-    withConfig((service) => service.ensureInitialized());
+    withConfig((service) => service.getConfig());
 
     const original = Object.getOwnPropertyDescriptor(Conf.prototype, 'store');
     let writes = 0;

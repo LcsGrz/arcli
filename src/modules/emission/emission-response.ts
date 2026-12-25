@@ -1,0 +1,139 @@
+import { addDaysToArcaDate } from '../../lib/dates/arca-date';
+
+import { readResponseText, shortenReason } from './emission-failure';
+import type { EmissionRejection } from './emission-result';
+
+/*
+ * Lo que contesta ARCA a la llamada que emite, A, B, C y E: si hay CAE, el resultado se muestra aunque un dato accesorio
+ * (un evento, una observacion, el vencimiento) venga con otra forma. Solo si no se puede saber si hay CAE falla, y sale
+ * `EmissionUncertainError` (ERR-16, ERR-20).
+ */
+
+/** Lo que dice la fila de un error o un evento que ARCA mando sin texto. */
+export const NO_DETAIL_TEXT = 'ARCA no informó el detalle.';
+
+/** Lo que se sugiere si hay CAE y ademas un error: las sugerencias del error pueden proponer emitir de nuevo. */
+export const EMITTED_WITH_ERROR_SUGGESTION =
+  'El comprobante está emitido: ARCA dio el CAE, aunque también informó un error. No lo repitas: revisá el error.';
+
+/** Lo mismo, con una observacion que proponia emitir de nuevo. */
+export const EMITTED_WITH_OBSERVATION_SUGGESTION =
+  'El comprobante está emitido: ARCA dio el CAE. No lo repitas: revisá la observación.';
+
+export type EmissionStatus = 'aprobado' | 'observado' | 'rechazado';
+
+/** Un error de la respuesta: el codigo, si se puede leer, y lo que se cita en el motivo. */
+export interface EmissionAnswerError {
+  readonly code?: number;
+  readonly message?: string | null;
+}
+
+/** El codigo de un error; cero, vacio o algo que no es un numero es "sin codigo". */
+export function readErrorCode(value: unknown): number | undefined {
+  const code = Number(readResponseText(value) ?? NaN);
+
+  return Number.isInteger(code) && code !== 0 ? code : undefined;
+}
+
+function describeErrors(errors: readonly EmissionAnswerError[]): string {
+  return errors
+    .map(({ code, message }) => [readErrorCode(code) ?? '', message ?? ''].join(' ').trim() || NO_DETAIL_TEXT)
+    .join('; ');
+}
+
+/**
+ * El estado de lo que contesto ARCA a la llamada que emite, para todas las familias (ERR-20). Manda el CAE: se emitio
+ * si y solo si hay CAE, aunque haya un error. Sin CAE es un rechazo si ARCA lo dice (`R`) o si no hay resultado y si
+ * un error con codigo que no es interno. Lo demas (vacia, aprobada sin CAE, rechazada con CAE, un error interno o sin
+ * codigo) no dice si se emitio: falla, y quien llama lo convierte en `EmissionUncertainError`.
+ */
+export function resolveEmissionStatus(answer: {
+  readonly cae: string | null;
+  readonly errors: readonly EmissionAnswerError[];
+  readonly hasObservations: boolean;
+  readonly internalErrors: ReadonlySet<number>;
+  /** `R` en el resultado del comprobante o, sin el, en la cabecera. */
+  readonly rejected: boolean;
+  readonly result: string | null;
+}): EmissionStatus {
+  const { cae, errors, hasObservations, internalErrors, rejected, result } = answer;
+  const reasons = describeErrors(errors);
+
+  if (rejected && cae !== null) {
+    throw new Error(
+      shortenReason(`ARCA contestó rechazado y con el CAE ${cae}${reasons ? `, con errores: ${reasons}` : ''}`),
+    );
+  }
+
+  if (rejected) {
+    return 'rechazado';
+  }
+
+  if (cae !== null) {
+    return result === 'A' && !hasObservations && errors.length === 0 ? 'aprobado' : 'observado';
+  }
+
+  const isRejection = ({ code: value }: EmissionAnswerError) => {
+    const code = readErrorCode(value);
+
+    return code !== undefined && !internalErrors.has(code);
+  };
+
+  if (result === null && errors.some(isRejection)) {
+    return 'rechazado';
+  }
+
+  throw new Error(
+    shortenReason(
+      `ARCA contestó sin CAE, ${result === null ? 'sin resultado' : `con el resultado ${result}`} y ${reasons ? `con errores: ${reasons}` : 'sin errores'}`,
+    ),
+  );
+}
+
+export function describeRejection(reasons: readonly EmissionAnswerError[]): EmissionRejection {
+  const code = reasons.map((reason) => readErrorCode(reason.code)).find((value) => value !== undefined);
+
+  return { ...(code === undefined ? {} : { codigo: String(code) }), texto: describeErrors(reasons) };
+}
+
+/**
+ * El CAE, o `null` si ARCA no lo dio (vacio, nulo o en ceros). Si vino algo que no es un CAE, falla: no se sabe si hay.
+ * No controla el largo.
+ */
+export function readCae(value: unknown): string | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+
+  const text = readResponseText(value)?.trim();
+
+  if (text === undefined && typeof value !== 'string') {
+    throw new Error('el CAE de la respuesta no es un texto ni un número');
+  }
+
+  if (!text || /^0+$/.test(text)) {
+    return null;
+  }
+
+  if (!/[1-9]/.test(text)) {
+    throw new Error('el CAE de la respuesta no se puede leer');
+  }
+
+  return text;
+}
+
+/** El CAE de un rechazo: algo que no se puede leer no lo vuelve incierto. */
+export function readRejectedCae(value: unknown): string | null {
+  try {
+    return readCae(value);
+  } catch {
+    return null;
+  }
+}
+
+/** El vencimiento del CAE en `yyyymmdd`; si no es una fecha, `null`: no es motivo para perder el CAE. */
+export function readCaeExpiration(value: unknown): string | null {
+  const digits = (readResponseText(value) ?? '').replace(/\D/g, '').slice(0, 8);
+
+  return /^20\d{6}$/.test(digits) && addDaysToArcaDate(digits, 0) === digits ? digits : null;
+}

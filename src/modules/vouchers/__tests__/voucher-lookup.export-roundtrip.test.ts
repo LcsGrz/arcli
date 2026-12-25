@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
 import { openSqliteVoucherRecordStore } from '../../../services/data';
+import { findSavedByCae } from '../../../testing/voucher-record-stores';
 import { lookupVoucher } from '../voucher-lookup';
 import { resolveQueryableVoucher, type VoucherSource } from '../voucher-query';
 import { recordFromExportEmission, recordFromExportIssuedVoucher } from '../voucher-record.mapping';
@@ -285,7 +286,7 @@ describe('una E emitida con ARCLI, contra lo que devuelve FEXGetCMP', () => {
 
     expect(first.askedArca).toBe(true);
     expect(detailComplete(record.cae)).toBe(1);
-    await expect(records().findByCae(record.cae)).resolves.toMatchObject({
+    await expect(findSavedByCae(records(), record.cae)).resolves.toMatchObject({
       exportacion: { idSolicitud: 77, permisoExistente: 'S' },
       permisos: [{ destino: 212, permiso: '26001EC01000123A' }],
     });

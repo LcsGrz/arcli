@@ -1,5 +1,5 @@
 # Contrato público de ARCLI: comandos, flags (incluidos los alias ocultos) y claves de config.
-# Lo genera `yarn contrato:actualizar` desde commander y el esquema de config; no se edita a mano.
+# Lo genera `bun run contrato:actualizar` desde commander y el esquema de config; no se edita a mano.
 # Una línea que se va es un cambio que rompe: ver "Contrato público" en AGENTS.md.
 clave aliasCbu
 clave alicuota
@@ -56,6 +56,8 @@ comando arcli clientes ver
 comando arcli completado
 comando arcli completado desinstalar
 comando arcli completado instalar
+comando arcli comprobantes
+comando arcli comprobantes importar
 comando arcli config
 comando arcli config agregar
 comando arcli config agregar cuenta
@@ -106,7 +108,11 @@ comando arcli parametros
 comando arcli pdf
 comando arcli pdf desinstalar
 comando arcli pdf estado
+comando arcli pdf generar
 comando arcli pdf instalar
+comando arcli pendientes
+comando arcli pendientes descartar
+comando arcli pendientes reintentar
 comando arcli ra
 comando arcli rb
 comando arcli rc
@@ -236,6 +242,22 @@ flag arcli clientes ver --testing
 flag arcli completado --json
 flag arcli completado desinstalar --json
 flag arcli completado instalar --json
+flag arcli comprobantes --cliente
+flag arcli comprobantes --desde
+flag arcli comprobantes --exportar
+flag arcli comprobantes --hasta
+flag arcli comprobantes --json
+flag arcli comprobantes --periodo
+flag arcli comprobantes --produccion
+flag arcli comprobantes --punto-venta
+flag arcli comprobantes --pv
+flag arcli comprobantes --recibidos
+flag arcli comprobantes --reemplazar
+flag arcli comprobantes --testing
+flag arcli comprobantes importar --confirmar
+flag arcli comprobantes importar --json
+flag arcli comprobantes importar --produccion
+flag arcli comprobantes importar --testing
 flag arcli config --json
 flag arcli config agregar cuenta --json
 flag arcli config agregar cuenta --nombre
@@ -270,10 +292,12 @@ flag arcli datos --testing
 flag arcli datos copias --clientes
 flag arcli datos copias --json
 flag arcli datos copias --produccion
+flag arcli datos copias --recibidos
 flag arcli datos copias --testing
 flag arcli datos restaurar --clientes
 flag arcli datos restaurar --json
 flag arcli datos restaurar --produccion
+flag arcli datos restaurar --recibidos
 flag arcli datos restaurar --reemplazar
 flag arcli datos restaurar --testing
 flag arcli estado --json
@@ -306,6 +330,7 @@ flag arcli fa --cuenta
 flag arcli fa --cuil
 flag arcli fa --cuit
 flag arcli fa --cv
+flag arcli fa --dejar-pendiente
 flag arcli fa --descripcion
 flag arcli fa --dia
 flag arcli fa --dni
@@ -388,6 +413,7 @@ flag arcli factura --cuil
 flag arcli factura --cuit
 flag arcli factura --cuit-pais
 flag arcli factura --cv
+flag arcli factura --dejar-pendiente
 flag arcli factura --descripcion
 flag arcli factura --dia
 flag arcli factura --dni
@@ -484,6 +510,7 @@ flag arcli factura-credito-electronica --cuenta
 flag arcli factura-credito-electronica --cuil
 flag arcli factura-credito-electronica --cuit
 flag arcli factura-credito-electronica --cv
+flag arcli factura-credito-electronica --dejar-pendiente
 flag arcli factura-credito-electronica --descripcion
 flag arcli factura-credito-electronica --dia
 flag arcli factura-credito-electronica --dni
@@ -564,6 +591,7 @@ flag arcli fb --cuenta
 flag arcli fb --cuil
 flag arcli fb --cuit
 flag arcli fb --cv
+flag arcli fb --dejar-pendiente
 flag arcli fb --descripcion
 flag arcli fb --dia
 flag arcli fb --dni
@@ -644,6 +672,7 @@ flag arcli fc --cuenta
 flag arcli fc --cuil
 flag arcli fc --cuit
 flag arcli fc --cv
+flag arcli fc --dejar-pendiente
 flag arcli fc --descripcion
 flag arcli fc --dia
 flag arcli fc --dni
@@ -729,6 +758,7 @@ flag arcli fcea --cuenta
 flag arcli fcea --cuil
 flag arcli fcea --cuit
 flag arcli fcea --cv
+flag arcli fcea --dejar-pendiente
 flag arcli fcea --descripcion
 flag arcli fcea --dia
 flag arcli fcea --dni
@@ -809,6 +839,7 @@ flag arcli fceb --cuenta
 flag arcli fceb --cuil
 flag arcli fceb --cuit
 flag arcli fceb --cv
+flag arcli fceb --dejar-pendiente
 flag arcli fceb --descripcion
 flag arcli fceb --dia
 flag arcli fceb --dni
@@ -889,6 +920,7 @@ flag arcli fcec --cuenta
 flag arcli fcec --cuil
 flag arcli fcec --cuit
 flag arcli fcec --cv
+flag arcli fcec --dejar-pendiente
 flag arcli fcec --descripcion
 flag arcli fcec --dia
 flag arcli fcec --dni
@@ -949,6 +981,7 @@ flag arcli fe --cliente
 flag arcli fe --cm
 flag arcli fe --cotizacion-moneda
 flag arcli fe --cuit-pais
+flag arcli fe --dejar-pendiente
 flag arcli fe --descripcion
 flag arcli fe --domicilio-cliente
 flag arcli fe --emitir
@@ -1028,6 +1061,7 @@ flag arcli nca --cuenta
 flag arcli nca --cuil
 flag arcli nca --cuit
 flag arcli nca --cv
+flag arcli nca --dejar-pendiente
 flag arcli nca --descripcion
 flag arcli nca --dia
 flag arcli nca --dni
@@ -1108,6 +1142,7 @@ flag arcli ncb --cuenta
 flag arcli ncb --cuil
 flag arcli ncb --cuit
 flag arcli ncb --cv
+flag arcli ncb --dejar-pendiente
 flag arcli ncb --descripcion
 flag arcli ncb --dia
 flag arcli ncb --dni
@@ -1188,6 +1223,7 @@ flag arcli ncc --cuenta
 flag arcli ncc --cuil
 flag arcli ncc --cuit
 flag arcli ncc --cv
+flag arcli ncc --dejar-pendiente
 flag arcli ncc --descripcion
 flag arcli ncc --dia
 flag arcli ncc --dni
@@ -1254,6 +1290,7 @@ flag arcli nce --cliente
 flag arcli nce --cm
 flag arcli nce --cotizacion-moneda
 flag arcli nce --cuit-pais
+flag arcli nce --dejar-pendiente
 flag arcli nce --descripcion
 flag arcli nce --domicilio-cliente
 flag arcli nce --emitir
@@ -1316,6 +1353,7 @@ flag arcli ncea --cuenta
 flag arcli ncea --cuil
 flag arcli ncea --cuit
 flag arcli ncea --cv
+flag arcli ncea --dejar-pendiente
 flag arcli ncea --descripcion
 flag arcli ncea --dia
 flag arcli ncea --dni
@@ -1396,6 +1434,7 @@ flag arcli nceb --cuenta
 flag arcli nceb --cuil
 flag arcli nceb --cuit
 flag arcli nceb --cv
+flag arcli nceb --dejar-pendiente
 flag arcli nceb --descripcion
 flag arcli nceb --dia
 flag arcli nceb --dni
@@ -1476,6 +1515,7 @@ flag arcli ncec --cuenta
 flag arcli ncec --cuil
 flag arcli ncec --cuit
 flag arcli ncec --cv
+flag arcli ncec --dejar-pendiente
 flag arcli ncec --descripcion
 flag arcli ncec --dia
 flag arcli ncec --dni
@@ -1556,6 +1596,7 @@ flag arcli nda --cuenta
 flag arcli nda --cuil
 flag arcli nda --cuit
 flag arcli nda --cv
+flag arcli nda --dejar-pendiente
 flag arcli nda --descripcion
 flag arcli nda --dia
 flag arcli nda --dni
@@ -1636,6 +1677,7 @@ flag arcli ndb --cuenta
 flag arcli ndb --cuil
 flag arcli ndb --cuit
 flag arcli ndb --cv
+flag arcli ndb --dejar-pendiente
 flag arcli ndb --descripcion
 flag arcli ndb --dia
 flag arcli ndb --dni
@@ -1716,6 +1758,7 @@ flag arcli ndc --cuenta
 flag arcli ndc --cuil
 flag arcli ndc --cuit
 flag arcli ndc --cv
+flag arcli ndc --dejar-pendiente
 flag arcli ndc --descripcion
 flag arcli ndc --dia
 flag arcli ndc --dni
@@ -1782,6 +1825,7 @@ flag arcli nde --cliente
 flag arcli nde --cm
 flag arcli nde --cotizacion-moneda
 flag arcli nde --cuit-pais
+flag arcli nde --dejar-pendiente
 flag arcli nde --descripcion
 flag arcli nde --domicilio-cliente
 flag arcli nde --emitir
@@ -1844,6 +1888,7 @@ flag arcli ndea --cuenta
 flag arcli ndea --cuil
 flag arcli ndea --cuit
 flag arcli ndea --cv
+flag arcli ndea --dejar-pendiente
 flag arcli ndea --descripcion
 flag arcli ndea --dia
 flag arcli ndea --dni
@@ -1924,6 +1969,7 @@ flag arcli ndeb --cuenta
 flag arcli ndeb --cuil
 flag arcli ndeb --cuit
 flag arcli ndeb --cv
+flag arcli ndeb --dejar-pendiente
 flag arcli ndeb --descripcion
 flag arcli ndeb --dia
 flag arcli ndeb --dni
@@ -2004,6 +2050,7 @@ flag arcli ndec --cuenta
 flag arcli ndec --cuil
 flag arcli ndec --cuit
 flag arcli ndec --cv
+flag arcli ndec --dejar-pendiente
 flag arcli ndec --descripcion
 flag arcli ndec --dia
 flag arcli ndec --dni
@@ -2086,6 +2133,7 @@ flag arcli nota-credito --cuil
 flag arcli nota-credito --cuit
 flag arcli nota-credito --cuit-pais
 flag arcli nota-credito --cv
+flag arcli nota-credito --dejar-pendiente
 flag arcli nota-credito --descripcion
 flag arcli nota-credito --dia
 flag arcli nota-credito --dni
@@ -2180,6 +2228,7 @@ flag arcli nota-credito-electronica --cuenta
 flag arcli nota-credito-electronica --cuil
 flag arcli nota-credito-electronica --cuit
 flag arcli nota-credito-electronica --cv
+flag arcli nota-credito-electronica --dejar-pendiente
 flag arcli nota-credito-electronica --descripcion
 flag arcli nota-credito-electronica --dia
 flag arcli nota-credito-electronica --dni
@@ -2262,6 +2311,7 @@ flag arcli nota-debito --cuil
 flag arcli nota-debito --cuit
 flag arcli nota-debito --cuit-pais
 flag arcli nota-debito --cv
+flag arcli nota-debito --dejar-pendiente
 flag arcli nota-debito --descripcion
 flag arcli nota-debito --dia
 flag arcli nota-debito --dni
@@ -2356,6 +2406,7 @@ flag arcli nota-debito-electronica --cuenta
 flag arcli nota-debito-electronica --cuil
 flag arcli nota-debito-electronica --cuit
 flag arcli nota-debito-electronica --cv
+flag arcli nota-debito-electronica --dejar-pendiente
 flag arcli nota-debito-electronica --descripcion
 flag arcli nota-debito-electronica --dia
 flag arcli nota-debito-electronica --dni
@@ -2418,7 +2469,31 @@ flag arcli parametros --testing
 flag arcli pdf --json
 flag arcli pdf desinstalar --json
 flag arcli pdf estado --json
+flag arcli pdf generar --arca
+flag arcli pdf generar --condicion-venta
+flag arcli pdf generar --cv
+flag arcli pdf generar --descripcion
+flag arcli pdf generar --json
+flag arcli pdf generar --produccion
+flag arcli pdf generar --punto-venta
+flag arcli pdf generar --pv
+flag arcli pdf generar --receptor-domicilio
+flag arcli pdf generar --receptor-nombre
+flag arcli pdf generar --testing
 flag arcli pdf instalar --json
+flag arcli pendientes --json
+flag arcli pendientes --produccion
+flag arcli pendientes --testing
+flag arcli pendientes descartar --confirmar
+flag arcli pendientes descartar --json
+flag arcli pendientes descartar --produccion
+flag arcli pendientes descartar --testing
+flag arcli pendientes reintentar --emitir
+flag arcli pendientes reintentar --es-otra-venta
+flag arcli pendientes reintentar --fecha
+flag arcli pendientes reintentar --json
+flag arcli pendientes reintentar --produccion
+flag arcli pendientes reintentar --testing
 flag arcli ra --ac
 flag arcli ra --acuit
 flag arcli ra --afecha
@@ -2446,6 +2521,7 @@ flag arcli ra --cuenta
 flag arcli ra --cuil
 flag arcli ra --cuit
 flag arcli ra --cv
+flag arcli ra --dejar-pendiente
 flag arcli ra --descripcion
 flag arcli ra --dia
 flag arcli ra --dni
@@ -2526,6 +2602,7 @@ flag arcli rb --cuenta
 flag arcli rb --cuil
 flag arcli rb --cuit
 flag arcli rb --cv
+flag arcli rb --dejar-pendiente
 flag arcli rb --descripcion
 flag arcli rb --dia
 flag arcli rb --dni
@@ -2606,6 +2683,7 @@ flag arcli rc --cuenta
 flag arcli rc --cuil
 flag arcli rc --cuit
 flag arcli rc --cv
+flag arcli rc --dejar-pendiente
 flag arcli rc --descripcion
 flag arcli rc --dia
 flag arcli rc --dni
@@ -2686,6 +2764,7 @@ flag arcli recibo --cuenta
 flag arcli recibo --cuil
 flag arcli recibo --cuit
 flag arcli recibo --cv
+flag arcli recibo --dejar-pendiente
 flag arcli recibo --descripcion
 flag arcli recibo --dia
 flag arcli recibo --dni

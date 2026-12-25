@@ -1,8 +1,8 @@
 import { normalizeClientAlias, proposeClientAlias } from '../../modules/clients/client-rules';
 import type { ClientData, ClientStore } from '../../modules/clients/client-store';
-import { lookupClientToOffer, saveEmittedClient } from '../../modules/clients/client-to-save';
+import { completeRecognizedClient, lookupClientToOffer, saveEmittedClient } from '../../modules/clients/client-to-save';
 import { describeEmittedClientSave } from '../../modules/clients/client-warnings.presenter';
-import { type ArcliConfig, isSaveClientOffered } from '../../modules/config/config.schemas';
+import { isSaveClientOffered } from '../../modules/config/config.schemas';
 import { type ClientOffer, clientOfferOffNotice, clientToSave } from '../../modules/interactive/steps/client-offer';
 import { BACK } from '../../modules/interactive/wizard';
 import type { LocalSaveNotice } from '../../modules/local-data/local-save.presenter';
@@ -14,10 +14,10 @@ import { openLocalClients } from '../local-clients';
 import { openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 
 import { actionChoice } from './action-choice';
-import { askAlias } from './client-add.flow';
 import type { EmittedVoucher } from './emission-closing';
 import { askTextStep, type Choice, chooseOne, isPromptCancellation } from './prompts';
 import { isUnreadableClients } from './saved-clients';
+import { askAlias } from './steps/client-add';
 
 /*
  * "¿Guardamos a … como cliente para la próxima?" después de emitir (CLIENTES-1 PR 5, docs/backlog/diseno-clientes-1-5.md
@@ -68,14 +68,19 @@ export async function offerSavingClient(
 
   const clients = openLocalClients(config);
   // Una base que no se puede leer no se ofrece ni se avisa de nuevo: ya avisó al facturar.
-  const offer = decide(await lookupClientToOffer(clients.store, emitted.receiver));
+  const lookup = await lookupClientToOffer(clients.store, emitted.receiver);
+  const offer = decide(lookup);
 
   if (!offer) {
+    if (lookup.kind === 'read' && lookup.saved) {
+      await completeAndReport(clients, lookup.saved, emitted.receiver);
+    }
+
     return;
   }
 
   try {
-    const data = await askClientToSave(config, offer, clients.store);
+    const data = await askClientToSave(offer, clients.store);
 
     if (data) {
       await saveAndReport(runtime, clients.store, data, emitted.cae);
@@ -101,7 +106,6 @@ export async function offerSavingClient(
  * preguntar" apaga `asistente.ofrecerGuardarCliente` y dice cómo activarla.
  */
 async function askClientToSave(
-  config: Pick<ArcliConfig, 'asistente'>,
   offer: ClientOffer,
   store: Pick<ClientStore, 'findByAlias'>,
 ): Promise<ClientData | undefined> {
@@ -165,6 +169,21 @@ async function saveAndReport(runtime: SaveClientRuntime, clients: ClientStore, d
   }
 
   writeNotices(warnings);
+}
+
+/** El receptor ya guardado, con el CUIT del país que le faltaba (como `--guardar-cliente`) y su aviso. */
+async function completeAndReport(
+  clients: ReturnType<typeof openLocalClients>,
+  saved: Parameters<typeof completeRecognizedClient>[1],
+  data: ClientData,
+): Promise<void> {
+  const completed = await completeRecognizedClient(clients.store, saved, data);
+
+  if (completed) {
+    writeNotices(describeEmittedClientSave(completed).warnings);
+  }
+
+  writeNotices(clients.takeBackupWarnings());
 }
 
 /** La base de comprobantes, abierta recién al vincular: lo emitido ya se guardó antes del PDF. */

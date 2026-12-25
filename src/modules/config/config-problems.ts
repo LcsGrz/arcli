@@ -1,9 +1,11 @@
 import { ZodError } from 'zod';
 
 import { InputIssuesError } from '../../lib/errors/app-error';
-import { describeZodIssues, parseZodInput } from '../billing/billing.zod-errors';
+import { parseZodInput } from '../../lib/json/zod-issues';
+import { upperFirst } from '../../lib/text/title-case';
 
 import { arcliConfigSchema } from './config.schemas';
+import { describeConfigIssues } from './config-issues';
 import { type CanonicalConfigKey, type ConfigPublicKey, configPublicKeySchema, storedKeyOf } from './config-key-table';
 import { findDeprecatedConfigKey } from './config-keys';
 
@@ -14,7 +16,7 @@ import { findDeprecatedConfigKey } from './config-keys';
 export function invalidSavedCbuError(reason: string, suggestion?: string): InputIssuesError {
   return new InputIssuesError(
     `El CBU guardado en la config no es válido: ${reason}.`,
-    [{ label: 'CBU', mensaje: `${reason[0]?.toUpperCase() ?? ''}${reason.slice(1)}.`, ruta: ['cbu'] }],
+    [{ label: 'CBU', mensaje: `${upperFirst(reason)}.`, ruta: ['cbu'] }],
     suggestion ??
       'Cambialo por el correcto con `arcli config establecer cuenta <CBU> [ALIAS]` (sin el alias, se borra el guardado); copialo desde el home banking o la constancia del banco.',
   );
@@ -82,12 +84,12 @@ function describeReason(mensaje: string, path: string): string {
 
 /** Cada problema con sus claves publicas: "`cuit`: el CUIT debe tener 11 digitos." */
 function describeSavedProblems(error: ZodError): string[] {
-  const issues = describeZodIssues(error);
+  const issues = describeConfigIssues(error);
 
   return error.issues.map((issue, index) => {
     const path = issuePath(issue);
     const names = findSavedKey(path)?.names ?? [path];
-    // `describeZodIssues` describe cada issue en el mismo orden: el de zod nunca se usa, solo le dice al tipo que hay.
+    // `describeConfigIssues` describe cada issue en el mismo orden: el de zod nunca se usa, solo le dice al tipo que hay.
     const mensaje = issues[index]?.mensaje ?? issue.message;
 
     return `${names.map((name) => `\`${name}\``).join(', ')}: ${describeReason(mensaje, path)}`;
@@ -101,7 +103,7 @@ function describeSavedProblems(error: ZodError): string[] {
  * @param saved los problemas del archivo tal como esta, para la sugerencia.
  */
 export function invalidSavedConfigError(error: ZodError, saved: ZodError, configPath: string): InputIssuesError {
-  const issues = describeZodIssues(error);
+  const issues = describeConfigIssues(error);
   const problems = describeSavedProblems(error);
   const subject = problems.length === 1 ? 'un dato inválido' : 'datos inválidos';
 

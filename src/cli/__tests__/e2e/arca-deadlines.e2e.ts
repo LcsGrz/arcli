@@ -108,7 +108,7 @@ const EXPORT_INVOICE = [
 
 beforeAll(() => {
   if (!existsSync(CLI)) {
-    throw new Error('No está dist/cli/index.js: corré `yarn build` antes de `yarn test:e2e`.');
+    throw new Error('No está dist/cli/index.js: corré `bun run build` antes de `bun run test:e2e`.');
   }
 });
 
@@ -161,6 +161,28 @@ describe('si ARCA no contesta, avisa y el proceso termina', () => {
     expect(result).toMatchObject({ code: 1, killed: false, stdout: '' });
     expect(JSON.parse(result.stderr)).toMatchObject({ codigo });
     expect(server.count(operation)).toBe(1);
+  });
+
+  it('el login de la emisión, y después el de la consulta que la verifica', async () => {
+    let expired = false;
+
+    // El ticket deja de estar después de pedir el número: desde ahí, cada pedido a ARCA pide el login, que cuelga.
+    server.respond((name) => {
+      if (name === 'FECompUltimoAutorizado') {
+        rmSync(file('tickets'), { force: true, recursive: true });
+        expired = true;
+      }
+
+      return expired && name === 'loginCms' ? 'cuelga' : undefined;
+    });
+
+    const result = await run(INVOICE);
+
+    expect(result).toMatchObject({ code: 1, killed: false, stdout: '' });
+    expect(JSON.parse(result.stderr)).toMatchObject({ codigo: 'EMISSION_UNCERTAIN' });
+    expect([server.count('loginCms'), server.count('FECAESolicitar'), server.count('FECompConsultar')]).toEqual([
+      3, 0, 0,
+    ]);
   });
 
   it('las tablas de la E que quedaron en vuelo tampoco lo dejan vivo', async () => {

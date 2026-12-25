@@ -2,7 +2,7 @@ import { normalizeSearchText } from '../../lib/text/search';
 import type { ClientData, StoredClient } from '../../modules/clients/client-store';
 
 import { normalizeEmail, normalizePhone } from './client-validation';
-import type { SqliteConnection, SqliteParameters } from './sqlite-driver';
+import type { SqliteConnection, SqliteParameters, SqliteRow } from './sqlite-driver';
 
 /**
  * Las filas de un cliente en clientes.db 1001 (CLIENTES-1): qué dato de `ClientData` va en qué columna de `clientes`,
@@ -41,8 +41,6 @@ export const CLIENT_COLUMNS = [
   'actualizado_el',
   'ultimo_uso_el',
 ].join(', ');
-
-type Row = Readonly<Record<string, unknown>>;
 
 /** Los medios de `contactos` que usa ARCLI; lo que se carga a mano es `fuente = 'manual'`. */
 type ContactMedium = 'email' | 'telefono';
@@ -117,7 +115,7 @@ export function clearedAssignments(connection: SqliteConnection, table: keyof ty
 }
 
 /** Un cliente de su fila y sus contactos. Lo NULL no aparece; las columnas que no conoce, tampoco. */
-export function decodeClient(row: Row, contacts: ClientContacts | undefined): StoredClient {
+export function decodeClient(row: SqliteRow, contacts: ClientContacts | undefined): StoredClient {
   const client: Record<string, unknown> = {
     createdAt: String(row.creado_el),
     id: String(row.id),

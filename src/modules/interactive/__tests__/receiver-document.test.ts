@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CONSUMER_DOCUMENT_NUMBER } from '../../billing/arca-codes';
+import { CONSUMER_DOCUMENT_NUMBER } from '../../catalog/arca-codes';
 import { receiverDocumentNumber, type ReceiverFromPadron, receiverInputFields } from '../receiver-document';
 
 const FROM_PADRON: ReceiverFromPadron = {

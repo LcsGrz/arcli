@@ -1,15 +1,15 @@
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
-import { DEFAULT_CURRENCY_CODE } from '../billing/billing.constants';
 import { isForeignCurrency, resolveConfigExchangeRate } from '../billing/billing.currency';
 import { billingVoucherDefaults } from '../billing/billing.defaults';
-import { formatMoneyLabel } from '../billing/billing.labels';
 import type { BillingRuleContext } from '../billing/billing.rules';
 import type { BillingCommandInput } from '../billing/billing.schemas';
-import type { VoucherKindDefinition } from '../billing/billing.types';
-import { findArcaCurrency, toIsoCurrencyCode } from '../billing/currency-codes';
 import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
-import { formatSaleCondition } from '../billing/sale-condition';
-import { discriminatesIva, isFceInvoice } from '../billing/voucher-kind-map';
+import { findArcaCurrency, toIsoCurrencyCode } from '../catalog/currency-codes';
+import { DEFAULT_CURRENCY_CODE } from '../catalog/currency-defaults';
+import { formatMoneyLabel } from '../catalog/labels';
+import { formatSaleCondition, resolveSaleCondition } from '../catalog/sale-condition';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { discriminatesIva, isFceInvoice } from '../catalog/voucher-kind-map';
 import type { ArcliConfig } from '../config/config.schemas';
 
 import {
@@ -43,7 +43,13 @@ export type AdvancedOptions = Pick<
   | 'transferMode'
   | 'untaxedAmount'
 > &
-  ConsumerIdentity;
+  ConsumerIdentity & {
+    /**
+     * "Usar $ X como monto total" en las alicuotas: la marca de que se eligio (una por vez). No es de la entrada: el
+     * `finalize` del flujo la consume y vuelve al monto con la suma propuesta (`totalProposal`).
+     */
+    readonly useRatesTotal?: number;
+  };
 
 export type AdvancedOptionKey =
   'alicuota' | 'consumidor' | 'divisas' | 'exento' | 'fecha' | 'pdf' | 'servicio' | 'transferencia' | 'vencimiento';
@@ -75,6 +81,11 @@ export interface BillingOptionalsContext {
   readonly consumer?: ConsumerContext;
   /** El monto total ya respondido: con varias alicuotas, la siguiente arranca con lo que falta repartir. */
   readonly totalAmount?: number;
+  /**
+   * El monto total no se puede cambiar desde las alicuotas ("Actualizar el monto total"): en "Repetir" con "Mismo monto"
+   * es el del original.
+   */
+  readonly totalLocked?: boolean;
   /** Alicuota que se usa si no se elige otra: la de la config o 21%. */
   readonly defaultIvaRate: NonNullable<BillingCommandInput['ivaRate']>;
   /** La moneda no se puede cambiar: en "Repetir", el monto ya esta en la moneda del original (REV-73). */
@@ -194,10 +205,9 @@ export function describeServicePeriod(options: AdvancedOptions): string {
 
 /** "Mantenimiento mensual, Contado"; sin descripcion, la del PDF ("Según detalle"). */
 function describePdfData(options: AdvancedOptions, context: BillingOptionalsContext): string {
-  const condition =
-    options.saleCondition === null
-      ? undefined
-      : formatSaleCondition(options.saleCondition ?? context.savedClientPdf?.configSaleCondition);
+  const condition = formatSaleCondition(
+    resolveSaleCondition(options, { condicionVenta: context.savedClientPdf?.configSaleCondition }),
+  );
 
   return `${options.pdfDescription ?? DEFAULT_PDF_DESCRIPTION}, ${condition ?? 'sin condición de venta'}`;
 }
@@ -241,7 +251,7 @@ export function billingOptionals(questions: BillingOptionalQuestions): readonly 
       key: 'alicuota',
       label: 'Alícuota de IVA',
       // Una tasa (`--alicuota TASA`) o varias con su monto (`--alicuota TASA:MONTO` repetido).
-      owns: ['ivaRate', 'ivaRateAmounts'],
+      owns: ['ivaRate', 'ivaRateAmounts', 'useRatesTotal'],
       resetWhen: copiedFrom,
       steps: questions.alicuota,
     },
@@ -311,13 +321,13 @@ export function billingOptionals(questions: BillingOptionalQuestions): readonly 
 }
 
 const CONSUMER_FIELDS: ReadonlySet<string> = new Set(['consumerDocumentNumber', 'consumerDocumentType']);
+/** Lo que cargan los opcionales y no se copia a la entrada: `advancedInputFields` lo saca al armarla y en las reglas. */
+const NOT_INPUT_FIELDS: ReadonlySet<string> = new Set([...CONSUMER_FIELDS, 'useRatesTotal']);
 
 /**
  * Los campos de la entrada que cargan los opcionales, para las reglas: todos menos el documento del consumidor, que va
- * como el del receptor.
+ * como el del receptor, y la marca de "Usar como monto total" (`useRatesTotal`).
  */
 export function advancedInputFields(current: AdvancedOptions): Partial<BillingCommandInput> {
-  return Object.fromEntries(
-    Object.entries(current).filter(([key]) => !CONSUMER_FIELDS.has(key)),
-  ) as Partial<BillingCommandInput>;
+  return Object.fromEntries(Object.entries(current).filter(([key]) => !NOT_INPUT_FIELDS.has(key)));
 }

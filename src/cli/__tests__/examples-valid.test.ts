@@ -1,21 +1,21 @@
 import type { Command } from 'commander';
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
 import { BillingService } from '../../modules/billing/billing.service';
-import type { VoucherShortcut } from '../../modules/billing/billing.types';
 import type { BillingGateway } from '../../modules/billing/billing.types.internal';
-import { VOUCHER_FAMILIES, VOUCHER_SHORTCUTS } from '../../modules/billing/voucher-kind-map';
+import { EXPORT_VOUCHER_KIND, EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/catalog/export-kinds';
+import type { VoucherShortcut } from '../../modules/catalog/voucher-kind.types';
+import { VOUCHER_FAMILIES, VOUCHER_SHORTCUTS } from '../../modules/catalog/voucher-kind-map';
 import { clientNotFoundError } from '../../modules/clients/client-errors';
 import type { ClientData, StoredClient } from '../../modules/clients/client-store';
 import { ConfigService } from '../../modules/config/config.service';
 import { acceptsAlias } from '../../modules/config/config-keys';
 import { renderExamples } from '../../modules/examples/examples';
 import type { ExportGateway } from '../../modules/export/export.gateway';
-import { EXPORT_VOUCHER_KIND, EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/export/export.kinds';
 import { ExportService } from '../../modules/export/export.service';
 import type { PadronGateway } from '../../modules/padron/padron';
 import { openConfigFileStore } from '../../services/files/conf-config-store';
@@ -269,13 +269,18 @@ function shellWords(line: string): string[] {
   return words;
 }
 
-/** Los argumentos despues de `arcli` (o `yarn dev`), o null si la linea no es un comando de arcli. */
+/** Los argumentos despues de `arcli` (o `bun run dev`), o null si la linea no es un comando de arcli. */
 function arcliArgs(line: string): string[] | null {
   const words = shellWords(line);
-  const start = words.findIndex((word, index) => word === 'arcli' || (word === 'dev' && words[index - 1] === 'yarn'));
+  const start = words.findIndex(
+    (word, index) => word === 'arcli' || (word === 'dev' && /^(yarn|run)$/.test(words[index - 1] ?? '')),
+  );
 
-  // Antes de `arcli` solo puede haber variables de entorno (`ARCLI_ASCII=1 arcli ...`), `npx` o `yarn`.
-  if (start === -1 || !words.slice(0, start).every((word) => /^[A-Z_]+=/.test(word) || /^(npx|yarn)$/.test(word))) {
+  // Antes de `arcli` solo puede haber variables de entorno (`ARCLI_ASCII=1 arcli ...`), `npx`, `bun run` o `yarn`.
+  if (
+    start === -1 ||
+    !words.slice(0, start).every((word) => /^[A-Z_]+=/.test(word) || /^(npx|bun|run|yarn)$/.test(word))
+  ) {
     return null;
   }
 
@@ -459,6 +464,21 @@ function createTestProgram(): Command {
   return program;
 }
 
+const folders: string[] = [];
+
+/** Una carpeta temporal que se borra al terminar el archivo. */
+function temporaryFolder(prefix: string): string {
+  const folder = mkdtempSync(join(tmpdir(), prefix));
+
+  folders.push(folder);
+
+  return folder;
+}
+
+afterAll(() => {
+  for (const folder of folders.splice(0)) rmSync(folder, { force: true, recursive: true });
+});
+
 const configs = new Map<string, ReturnType<ConfigService['getConfig']>>();
 
 /**
@@ -473,23 +493,19 @@ function createConfig(settings: readonly Setting[]) {
 
   const service = new ConfigService({
     files: nodeLocalFiles,
-    store: openConfigFileStore(mkdtempSync(join(tmpdir(), 'arcli-ejemplos-'))),
+    store: openConfigFileStore(temporaryFolder('arcli-ejemplos-')),
   });
 
-  try {
-    for (const [key, value, alias, nombre] of [...BASE_CONFIG, ...settings] as Setting[]) {
-      if (key === AGREGAR_CUENTA) service.addAccount(value, alias, { nombre });
-      else service.setValue(key, value, alias);
-    }
-
-    const config = service.getConfig();
-
-    configs.set(id, config);
-
-    return config;
-  } finally {
-    service.close();
+  for (const [key, value, alias, nombre] of [...BASE_CONFIG, ...settings] as Setting[]) {
+    if (key === AGREGAR_CUENTA) service.addAccount(value, alias, { nombre });
+    else service.setValue(key, value, alias);
   }
+
+  const config = service.getConfig();
+
+  configs.set(id, config);
+
+  return config;
 }
 
 /** El camino de `executeBillingCommand` hasta la solicitud a ARCA, sin emitir. */
@@ -607,7 +623,7 @@ describe.each(EPOCHS)('ejemplos de facturacion validos, a %s', (_epoch, now) => 
     const invalid: string[] = [];
 
     for (const example of collectJsonExamples()) {
-      const path = join(mkdtempSync(join(tmpdir(), 'arcli-ejemplo-')), 'comprobante.json');
+      const path = join(temporaryFolder('arcli-ejemplo-'), 'comprobante.json');
 
       // La E toma un objeto, nunca un lote.
       const isExport = EXPORT_VOUCHER_KINDS.some((kind) => kind.shortcut === example.shortcut);

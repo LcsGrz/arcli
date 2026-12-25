@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,9 +7,15 @@ import { signRequestLikeArca } from '../../../modules/certificates/__tests__/fak
 import { BACK } from '../../../modules/interactive/wizard';
 import { stripAnsi } from '../../../ui';
 import { runCertificateMenu, runGenerateCertificate, runImportCertificate } from '../certificate.flow';
-import { askTextStep, chooseStep, confirm } from '../prompts';
+import { askTextStep, chooseOne, chooseStep, confirm } from '../prompts';
 
-vi.mock('../prompts', () => ({ askTextStep: vi.fn(), chooseStep: vi.fn(), confirm: vi.fn() }));
+vi.mock('../prompts', async () => ({
+  askTextStep: vi.fn(),
+  chooseOne: vi.fn(),
+  chooseStep: vi.fn(),
+  confirm: vi.fn(),
+  isPromptCancellation: (await import('../../prompt-cancellation')).isPromptCancellation,
+}));
 
 // Pocas claves RSA por archivo, reusadas: generar una por pedido hacía lento el archivo.
 vi.mock('node:crypto', async (importOriginal) => {
@@ -26,7 +32,6 @@ vi.mock('../../../modules/config/config.service', () => ({
     public changeValues({ set }: { readonly set: ReadonlyArray<readonly [string, string]> }) {
       set.forEach(([key, value]) => this.setValue(key, value));
     }
-    public close() {}
     public getCertificatesPath() {
       return join(state.root, 'certificados');
     }
@@ -46,6 +51,7 @@ vi.mock('../../../modules/config/config.service', () => ({
 
 const askTextMock = vi.mocked(askTextStep);
 const chooseStepMock = vi.mocked(chooseStep);
+const menuMock = vi.mocked(chooseOne);
 let output = '';
 
 beforeEach(() => {
@@ -133,6 +139,84 @@ describe('runGenerateCertificate', () => {
   });
 });
 
+describe('runGenerateCertificate: el pedido pendiente y el aviso de después', () => {
+  const folder = () => join(state.root, 'certificados', '20123456786');
+
+  it('sin certificado activo, el aviso no habla de seguir usando el actual', async () => {
+    askTextMock.mockResolvedValueOnce('arcli');
+    chooseStepMock.mockResolvedValueOnce('despues');
+
+    await runGenerateCertificate('testing');
+
+    expect(stripAnsi(output)).toContain('Cuando tengas el .crt');
+    expect(output).not.toContain('certificado actual');
+  });
+
+  it('con certificado activo, el aviso dice que se sigue usando', async () => {
+    askTextMock.mockResolvedValueOnce('arcli');
+    chooseStepMock.mockResolvedValueOnce('importar');
+    askTextMock.mockImplementationOnce(async () => downloadCertificate());
+    await expect(runGenerateCertificate('testing')).resolves.toBe('importado');
+
+    output = '';
+    askTextMock.mockResolvedValueOnce('arcli');
+    chooseStepMock.mockResolvedValueOnce('despues');
+    await runGenerateCertificate('testing');
+
+    expect(stripAnsi(output).replace(/[│\s]+/g, ' ')).toContain('Hasta entonces seguís usando el certificado actual.');
+    expect(stripAnsi(output).replace(/[│\s]+/g, ' ')).toContain('Tu certificado actual sigue andando');
+  });
+
+  it('un CSR sin su clave no es un pedido: arma otro sin preguntar, como `certificado generar`', async () => {
+    askTextMock.mockResolvedValueOnce('arcli');
+    chooseStepMock.mockResolvedValueOnce('despues');
+    await runGenerateCertificate('testing');
+    rmSync(join(folder(), 'testing.nueva.key'));
+
+    askTextMock.mockResolvedValueOnce('arcli');
+    chooseStepMock.mockResolvedValueOnce('despues');
+
+    await expect(runGenerateCertificate('testing')).resolves.toBe('pendiente');
+    expect(chooseStepMock).not.toHaveBeenCalledWith(expect.stringContaining('sin importar'), expect.anything());
+  });
+
+  it('una clave pendiente sin su CSR sigue siendo un pedido: solo ofrece descartarlo', async () => {
+    askTextMock.mockResolvedValueOnce('arcli');
+    chooseStepMock.mockResolvedValueOnce('despues');
+    await runGenerateCertificate('testing');
+    rmSync(join(folder(), 'testing.nueva.csr'));
+
+    chooseStepMock.mockResolvedValueOnce(BACK);
+
+    await expect(runGenerateCertificate('testing')).resolves.toBe(BACK);
+    expect(chooseStepMock).toHaveBeenLastCalledWith(expect.stringContaining('sin importar'), [
+      expect.objectContaining({ value: 'reemplazar' }),
+    ]);
+  });
+
+  it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
+    'con la clave pendiente sin permiso, dice qué archivo no se puede leer y no arma nada',
+    async () => {
+      askTextMock.mockResolvedValueOnce('arcli');
+      chooseStepMock.mockResolvedValueOnce('despues');
+      await runGenerateCertificate('testing');
+      chmodSync(join(folder(), 'testing.nueva.key'), 0o000);
+      output = '';
+      vi.clearAllMocks();
+
+      try {
+        await expect(runGenerateCertificate('testing')).resolves.toBe(BACK);
+      } finally {
+        chmodSync(join(folder(), 'testing.nueva.key'), 0o600);
+      }
+
+      expect(stripAnsi(output)).toContain('.../20123456786/testing.nueva.key: no tenés permiso');
+      expect(output).not.toContain('EACCES');
+      expect(askTextMock).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe('runImportCertificate', () => {
   it('pregunta antes de reemplazar otro certificado y no toca nada si se dice que no', async () => {
     askTextMock.mockResolvedValueOnce('arcli');
@@ -147,6 +231,7 @@ describe('runImportCertificate', () => {
     expect(state.config.cert).toEqual({ testing: '/otra/carpeta/cert.crt' });
     // La misma caja que `arcli certificado importar`, en vez del aviso amarillo centrado.
     expect(stripAnsi(output)).toContain('REEMPLAZAR CERTIFICADO');
+    expect(stripAnsi(output)).toContain('No se reemplazó nada: sigue el certificado actual.');
     // Revisión de #362 (decidido por Lucas): arranca en "No", como restaurar y eliminar.
     expect(confirm).toHaveBeenCalledWith(
       '¿Lo reemplazamos por el nuevo?',
@@ -192,7 +277,7 @@ describe('runImportCertificate', () => {
 
 describe('runCertificateMenu', () => {
   it('muestra el estado de los dos entornos', async () => {
-    chooseStepMock.mockResolvedValueOnce(BACK);
+    menuMock.mockResolvedValueOnce(BACK);
 
     await runCertificateMenu();
 
@@ -200,6 +285,37 @@ describe('runCertificateMenu', () => {
     expect(output.toUpperCase()).toContain('CERTIFICADO DE TESTING');
     expect(output.toUpperCase()).toContain('CERTIFICADO DE PRODUCCIÓN');
   });
+});
+
+describe('runCertificateMenu: la clave pendiente sin permiso', () => {
+  it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
+    'el menú abre y dice qué archivo no se puede leer',
+    async () => {
+      askTextMock.mockResolvedValueOnce('arcli');
+      chooseStepMock.mockResolvedValueOnce('despues');
+      await runGenerateCertificate('testing');
+
+      const pendingKey = join(state.root, 'certificados', '20123456786', 'testing.nueva.key');
+
+      chmodSync(pendingKey, 0o000);
+      output = '';
+      menuMock.mockResolvedValueOnce(BACK);
+
+      try {
+        await expect(runCertificateMenu()).resolves.toBeUndefined();
+      } finally {
+        chmodSync(pendingKey, 0o600);
+      }
+
+      const text = stripAnsi(output);
+
+      // La caja parte la línea: se compara sin los bordes.
+      expect(text.replace(/[│\s]+/g, ' ')).toContain(
+        'No se pudo leer la clave privada .../20123456786/testing.nueva.key: no tenés permiso',
+      );
+      expect(text).not.toContain(state.root);
+    },
+  );
 });
 
 describe('certificados: volver y casos raros', () => {
@@ -283,16 +399,41 @@ describe('certificados: volver y casos raros', () => {
 
   it('desde el menu se saca o carga un certificado y se vuelve al menu', async () => {
     askTextMock.mockResolvedValueOnce('arcli').mockResolvedValueOnce(BACK);
-    chooseStepMock
-      .mockResolvedValueOnce('generar')
-      .mockResolvedValueOnce('testing')
-      .mockResolvedValueOnce('despues')
-      .mockResolvedValueOnce('importar')
-      .mockResolvedValueOnce(BACK);
+    menuMock.mockResolvedValueOnce('generar').mockResolvedValueOnce('importar').mockResolvedValueOnce(BACK);
+    chooseStepMock.mockResolvedValueOnce('testing').mockResolvedValueOnce('despues');
 
     await runCertificateMenu();
 
     expect(output).toContain('BEGIN CERTIFICATE REQUEST');
-    expect(chooseStepMock).toHaveBeenCalledTimes(5);
+    expect(menuMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('vuelve al menú con la última opción marcada', async () => {
+    askTextMock.mockResolvedValueOnce(BACK);
+    menuMock.mockResolvedValueOnce('importar').mockResolvedValueOnce(BACK);
+
+    await runCertificateMenu();
+
+    expect(menuMock.mock.calls.map(([, , marked]) => marked)).toEqual([undefined, 'importar']);
+  });
+
+  it('un error se muestra y sigue en el menú', async () => {
+    chooseStepMock.mockRejectedValueOnce(new Error('se rompió adentro'));
+    menuMock.mockResolvedValueOnce('generar').mockResolvedValueOnce(BACK);
+
+    await expect(runCertificateMenu()).resolves.toBeUndefined();
+
+    expect(stripAnsi(output)).toContain('se rompió adentro');
+    expect(menuMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('Ctrl+C sale del menú', async () => {
+    const cancelled = Object.assign(new Error('x'), { name: 'ExitPromptError' });
+
+    chooseStepMock.mockRejectedValueOnce(cancelled);
+    menuMock.mockResolvedValueOnce('generar').mockResolvedValueOnce(BACK);
+
+    await expect(runCertificateMenu()).rejects.toBe(cancelled);
+    expect(menuMock).toHaveBeenCalledTimes(1);
   });
 });

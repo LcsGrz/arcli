@@ -1,6 +1,6 @@
 import { asQuery } from '../../lib/errors/query-error';
-import type { EmissionOutcome } from '../../modules/billing/billing.batch-run';
-import type { EmissionInterruption } from '../../modules/billing/emission-interruption';
+import type { EmissionInterruption } from '../../modules/emission/emission-interruption';
+import type { EmissionOutcome } from '../../modules/emission/emission-outcome';
 import { withCancellableQueries } from '../../services/arca/query-cancellation';
 import {
   type DeliveryInterruption,
@@ -11,8 +11,9 @@ import {
   ResentSignalError,
 } from '../interruption';
 import { withPendingSpinner } from '../pending-spinner';
+import { createProgress } from '../progress';
 import { isPromptCancellation } from '../prompt-cancellation';
-import { startSpinner, withSpinner } from '../spinner';
+import { withSpinner } from '../spinner';
 
 import { showAssistantError } from './show-assistant-error';
 
@@ -62,10 +63,11 @@ export function waitForArca<T>(
 
 /**
  * Espera algo de esta computadora que ya está en curso y no se corta (lo que sigue guardándose al cerrar el asistente),
- * con un spinner que arranca solo si tarda. No es una espera a ARCA: Ctrl+C no se ataja y corta ARCLI como siempre.
+ * con un spinner que arranca solo si tarda (`setText` le cambia el texto). No es una espera a ARCA: Ctrl+C no se ataja
+ * y corta ARCLI como siempre.
  */
-export function waitForLocalSaves<T>(text: string, run: () => Promise<T>): Promise<T> {
-  return withPendingSpinner(text, () => run());
+export function waitForLocalSaves<T>(text: string, run: (setText: (text: string) => void) => Promise<T>): Promise<T> {
+  return withPendingSpinner(text, run);
 }
 
 /**
@@ -77,27 +79,25 @@ export function waitForLocalSaves<T>(text: string, run: () => Promise<T>): Promi
  */
 export async function emitWaitingForArca<R>(
   text: string,
-  emit: (interruption: EmissionInterruption, setSpinnerText: (text: string) => void) => Promise<EmissionOutcome<R>>,
+  emit: (
+    interruption: EmissionInterruption,
+    setSpinnerText: (text: string) => void,
+    /** Para lo que pregunta en el medio: saca el spinner y lo vuelve a poner. */
+    progress: ReturnType<typeof createProgress>,
+  ) => Promise<EmissionOutcome<R>>,
   deliver: (outcome: EmissionOutcome<R>, delivery: DeliveryInterruption) => Promise<void>,
 ): Promise<void> {
-  const spinner = startSpinner(text);
-  const stop = (): void => {
-    spinner?.stop();
-  };
+  const progress = createProgress(false);
+  const stop = progress.stop;
+
+  progress.show(text);
 
   let failure: { readonly error: unknown } | undefined;
 
   try {
     await guardEmission(
       { beforeNotice: stop, cancelBeforeSending: true, json: false, onCut: stop },
-      (interruption, queries) =>
-        withCancellableQueries(queries, () =>
-          emit(interruption, (next) => {
-            if (spinner) {
-              spinner.text = next;
-            }
-          }),
-        ),
+      (interruption, queries) => withCancellableQueries(queries, () => emit(interruption, progress.setText, progress)),
       async (outcome, delivery) => {
         stop();
         await deliver(outcome, delivery);

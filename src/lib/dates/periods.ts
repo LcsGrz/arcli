@@ -1,4 +1,9 @@
-import { calendarDateToArcaDate, formatArcaDateAsArgentineDate, toArgentineCalendarDate } from './arca-date';
+import {
+  calendarDateToArcaDate,
+  formatArcaDateAsArgentineDate,
+  lastDayOfArcaMonth,
+  toArgentineCalendarDate,
+} from './arca-date';
 
 /** Los meses en castellano, en minúscula: `MONTH_NAMES[0]` es enero. */
 export const MONTH_NAMES = [
@@ -37,6 +42,37 @@ export function monthArcaPeriod(now: Date, monthsAgo: number): MonthPeriod {
     calendarDateToArcaDate({ day: value.getUTCDate(), month: value.getUTCMonth() + 1, year: value.getUTCFullYear() });
 
   return { from: toArca(first), to: toArca(last) };
+}
+
+/** `MM/AAAA` (como muestra ARCLI los períodos), `AAAA-MM` y `AAAAMM`. */
+const MONTH_FORMATS: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray) => readonly [string, string]]> = [
+  [/^(\d{1,2})\/(\d{4})$/, (match) => [match[2] ?? '', match[1] ?? '']],
+  [/^(\d{4})-(\d{2})$/, (match) => [match[1] ?? '', match[2] ?? '']],
+  [/^(\d{4})(\d{2})$/, (match) => [match[1] ?? '', match[2] ?? '']],
+];
+
+/** Un mes escrito a mano (`MM/AAAA`, `AAAA-MM` o `AAAAMM`) de punta a punta, o `undefined` si no es un mes. */
+export function parseMonthInput(raw: string): MonthPeriod | undefined {
+  for (const [pattern, pick] of MONTH_FORMATS) {
+    const match = pattern.exec(raw.trim());
+
+    if (match) {
+      const [year, month] = pick(match);
+
+      return Number(month) < 1 || Number(month) > 12 || Number(year) < 1000
+        ? undefined
+        : arcaMonth(`${year}${month.padStart(2, '0')}`);
+    }
+  }
+
+  return undefined;
+}
+
+/** El mes `yyyymm`, del día 1 al último, en fechas ARCA. */
+function arcaMonth(yearMonth: string): MonthPeriod {
+  const from = `${yearMonth}01`;
+
+  return { from, to: lastDayOfArcaMonth(from) };
 }
 
 function toArgentinePeriod(period: MonthPeriod): ServicePeriod {

@@ -1,10 +1,9 @@
 import { Separator } from '@inquirer/core';
 
-import { AppError } from '../../lib/errors/app-error';
 import { formatCuit } from '../../lib/identity/format-cuit';
-import { ivaConditionCode, ivaConditionFromCode } from '../../modules/billing/arca-codes';
-import { formatIvaConditionLabel } from '../../modules/billing/billing.labels';
-import type { BillingIvaCondition } from '../../modules/billing/billing.schemas';
+import { ivaConditionCode, ivaConditionFromCode } from '../../modules/catalog/arca-codes';
+import { formatIvaConditionLabel } from '../../modules/catalog/labels';
+import type { BillingIvaCondition } from '../../modules/catalog/voucher-values';
 import { editClient } from '../../modules/clients/client-actions';
 import {
   billingHabitualOf,
@@ -30,12 +29,15 @@ import { bold, colorize, noticePanel, uiSymbol, writeTerminalOutput } from '../.
 import { actionChoice } from './action-choice';
 import { askHabitualValue, editableHabitualKeys } from './client-habitual';
 import {
+  clientErrorField,
   type ClientsContext,
   countriesOf,
+  isCorrectableClientError,
   ivaConditionChoices,
   padronOptions,
   splitEmails,
   validateEmails,
+  writeClientSaveError,
 } from './clients-shared';
 import { askTextStep, type Choice, chooseStep, fitPageSize } from './prompts';
 
@@ -44,7 +46,7 @@ import { askTextStep, type Choice, chooseStep, fitPageSize } from './prompts';
  * "Listo" guarda con `editClient`, lo mismo que `arcli clientes editar`.
  */
 
-type EditField =
+export type EditField =
   | 'alias'
   | 'condicionIva'
   | 'contacto'
@@ -58,7 +60,7 @@ type EditField =
   | 'paisDestino'
   | 'telefono';
 
-interface EditFieldDef {
+export interface EditFieldDef {
   readonly id: EditField;
   readonly label: string;
   /** Solo en un cliente del exterior. */
@@ -71,33 +73,50 @@ const NOT_EMPTY: Partial<Record<EditField, string>> = {
   nombre: 'La razón social no se puede dejar vacía.',
 };
 
-const EDIT_FIELDS: readonly EditFieldDef[] = [
-  { id: 'nombre', label: 'Razón social', value: (client) => client.nombre },
-  { id: 'nombreFantasia', label: 'Nombre de fantasía', value: (client) => client.nombreFantasia },
-  { id: 'alias', label: 'Alias', value: (client) => client.alias },
+/** El nombre de cada dato en Agregar, Editar y "¿Qué querés corregir?". */
+export const EDIT_LABELS: Readonly<Record<EditField, string>> = {
+  alias: 'Alias',
+  condicionIva: 'Condición frente al IVA',
+  contacto: 'Persona de contacto',
+  cuitPais: 'CUIT del país',
+  domicilio: 'Domicilio',
+  emails: 'Emails',
+  idImpositivo: 'ID impositivo',
+  nombre: 'Razón social',
+  nombreFantasia: 'Nombre de fantasía',
+  notas: 'Notas',
+  paisDestino: 'País',
+  telefono: 'Teléfono',
+};
+
+/** Los datos de un cliente que se cambian en el asistente, en orden: los usa también "¿Qué querés corregir?" al agregar. */
+export const EDIT_FIELDS: readonly EditFieldDef[] = [
+  { id: 'nombre', label: EDIT_LABELS.nombre, value: (client) => client.nombre },
+  { id: 'nombreFantasia', label: EDIT_LABELS.nombreFantasia, value: (client) => client.nombreFantasia },
+  { id: 'alias', label: EDIT_LABELS.alias, value: (client) => client.alias },
   {
     id: 'condicionIva',
-    label: 'Condición frente al IVA',
+    label: EDIT_LABELS.condicionIva,
     value: (client) => formatIvaConditionLabel(client.condicionIva),
   },
-  { id: 'domicilio', label: 'Domicilio', value: (client) => client.domicilio },
-  { id: 'emails', label: 'Emails', value: (client) => client.emails?.join(', ') },
-  { id: 'telefono', label: 'Teléfono', value: (client) => client.telefono },
-  { id: 'contacto', label: 'Persona de contacto', value: (client) => client.contacto },
-  { id: 'notas', label: 'Notas', value: (client) => client.notas },
+  { id: 'domicilio', label: EDIT_LABELS.domicilio, value: (client) => client.domicilio },
+  { id: 'emails', label: EDIT_LABELS.emails, value: (client) => client.emails?.join(', ') },
+  { id: 'telefono', label: EDIT_LABELS.telefono, value: (client) => client.telefono },
+  { id: 'contacto', label: EDIT_LABELS.contacto, value: (client) => client.contacto },
+  { id: 'notas', label: EDIT_LABELS.notas, value: (client) => client.notas },
   {
     foreign: true,
     id: 'paisDestino',
-    label: 'País',
+    label: EDIT_LABELS.paisDestino,
     value: (client) => (client.pais === undefined ? undefined : String(client.pais)),
   },
   {
     foreign: true,
     id: 'cuitPais',
-    label: 'CUIT del país',
+    label: EDIT_LABELS.cuitPais,
     value: (client) => (client.cuitPais ? formatCuit(client.cuitPais) : undefined),
   },
-  { foreign: true, id: 'idImpositivo', label: 'ID impositivo', value: (client) => client.idImpositivo },
+  { foreign: true, id: 'idImpositivo', label: EDIT_LABELS.idImpositivo, value: (client) => client.idImpositivo },
 ];
 
 const isClearable = (field: EditField): field is ClearableClientField =>
@@ -135,8 +154,12 @@ function describeHabitual(key: HabitualKey, value: string, bankAccounts: BankAcc
 const DONE = 'listo';
 const PADRON = 'padron';
 
-/** La pregunta de un dato, con el valor de antes escrito. */
-async function askEditedValue(field: EditFieldDef, current: string | undefined): Promise<Back | string> {
+/** La pregunta de un dato, con el valor de antes escrito. `clearable`: si vacío lo borra (al editar, `isClearable`). */
+export async function askEditedValue(
+  field: Pick<EditFieldDef, 'id' | 'label'>,
+  current: string | undefined,
+  clearable: boolean = isClearable(field.id),
+): Promise<Back | string> {
   if (field.id === 'condicionIva') {
     return chooseStep(
       'Condición frente al IVA:',
@@ -146,8 +169,6 @@ async function askEditedValue(field: EditFieldDef, current: string | undefined):
       { filter: true },
     );
   }
-
-  const clearable = isClearable(field.id);
 
   return askTextStep(`${field.id === 'emails' ? 'Emails, separados por coma' : field.label}:`, {
     hint: clearable && current ? '(vacío lo borra)' : undefined,
@@ -280,7 +301,15 @@ export async function editClientFlow(context: ClientsContext, client: StoredClie
     }
 
     if (answer === DONE) {
-      return saveEdit(context, client, draft);
+      const outcome = await saveEdit(context, client, draft);
+
+      if (outcome.kind === 'done') {
+        return outcome.saved;
+      }
+
+      // No se guardó: de vuelta en la lista, con lo cambiado y el cursor en el dato del error.
+      last = rowOfField(outcome.field, fields, habitualKeys, canRefresh) ?? DONE;
+      continue;
     }
 
     if (answer.startsWith(HABITUAL_PREFIX)) {
@@ -312,17 +341,41 @@ export async function editClientFlow(context: ClientsContext, client: StoredClie
   }
 }
 
+/** La fila de la lista del dato que nombra un error (`detalles.campo`), si está en la lista. */
+function rowOfField(
+  field: string | undefined,
+  fields: readonly EditFieldDef[],
+  habitualKeys: readonly HabitualKey[],
+  canRefresh: boolean,
+): string | undefined {
+  if (field === undefined) {
+    return undefined;
+  }
+
+  if (field === PADRON) {
+    return canRefresh ? PADRON : undefined;
+  }
+
+  if (fields.some((entry) => entry.id === field)) {
+    return field;
+  }
+
+  return (habitualKeys as readonly string[]).includes(field) ? `${HABITUAL_PREFIX}${field}` : undefined;
+}
+
+/** Lo que pasó con "Listo": terminó (guardado, sin cambios o cambiado por otro ARCLI) o vuelve a la lista. */
+type SaveOutcome =
+  { readonly field?: string; readonly kind: 'corregir' } | { readonly kind: 'done'; readonly saved?: SavedEdit };
+
 /**
  * "Listo": guarda lo cambiado y devuelve los avisos del padrón, o avisa que otro ARCLI lo cambió. Sin cambios, nada. La
- * ficha con el pie `GUARDADO` la muestra quien abrió la edición, que igual la vuelve a mostrar.
+ * ficha con el pie `GUARDADO` la muestra quien abrió la edición, que igual la vuelve a mostrar. Un error que se arregla
+ * desde la lista (un alias de otro, un país que no existe, el padrón que no respondió) se avisa y vuelve a la lista, sin
+ * perder lo cambiado.
  */
-async function saveEdit(
-  context: ClientsContext,
-  client: StoredClient,
-  draft: EditDraft,
-): Promise<SavedEdit | undefined> {
+async function saveEdit(context: ClientsContext, client: StoredClient, draft: EditDraft): Promise<SaveOutcome> {
   if (Object.keys(draft.changes).length === 0 && Object.keys(draft.habitual).length === 0 && !draft.padron) {
-    return undefined;
+    return { kind: 'done' };
   }
 
   try {
@@ -334,19 +387,26 @@ async function saveEdit(
       refreshFromPadron: draft.padron,
     });
 
-    return { saved: result.saved, warnings: result.warnings };
+    return { kind: 'done', saved: { saved: result.saved, warnings: result.warnings } };
   } catch (error) {
-    if (!(error instanceof AppError) || error.code !== 'CLIENT_CHANGED') {
+    if (!isCorrectableClientError(error)) {
       throw error;
     }
 
-    writeTerminalOutput(
-      noticePanel(
-        'Otro ARCLI cambió este cliente mientras lo editabas: no se guardaron tus cambios. Abajo está lo que guardó; repetí el cambio si hace falta.',
-        'warning',
-      ),
-    );
+    if (error.code === 'CLIENT_CHANGED') {
+      writeTerminalOutput(
+        noticePanel(
+          'Otro ARCLI cambió este cliente mientras lo editabas: no se guardaron tus cambios. Abajo está lo que guardó; repetí el cambio si hace falta.',
+          'warning',
+        ),
+      );
 
-    return undefined;
+      return { kind: 'done' };
+    }
+
+    writeClientSaveError(error);
+
+    // El padrón que no respondió no nombra un dato: con "Actualizar desde el padrón" marcado, el cursor va ahí.
+    return { field: clientErrorField(error) ?? (draft.padron ? PADRON : undefined), kind: 'corregir' };
   }
 }

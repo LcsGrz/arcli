@@ -3,10 +3,11 @@ import { describe, expect, it } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
 import { serializeError } from '../../../lib/errors/serialize-error';
+import { stripAnsi } from '../../../ui/primitives';
 import { LocalDataError } from '../local-data-error';
 import { InvalidLocalDataCuitError } from '../local-data-files';
 import { readLocalDataStatus } from '../local-data-status';
-import { serializeLocalDataStatus } from '../local-data-status.presenter';
+import { formatLocalDataStatusAsText, serializeLocalDataStatus } from '../local-data-status.presenter';
 
 import { backupView, fakeLocalDataPort } from './local-data-port.fixtures';
 
@@ -66,6 +67,35 @@ describe('readLocalDataStatus (DATOS-1)', () => {
     ]);
     // Mirar no pide contar lo guardado después de nada.
     expect(port.calls.describe.every(({ since }) => since === undefined)).toBe(true);
+  });
+
+  it('pendientes solo donde hay una base, sin pedir copias, y dañada no manda a restaurar', async () => {
+    const port = fakeLocalDataPort({
+      descriptions: {
+        'pendientes-testing': { exists: true, problem: 'damaged', records: 0, setAside: [], sizeBytes: 20 },
+      },
+    });
+    const listed: string[] = [];
+    const status = await readLocalDataStatus(
+      { ...port, listBackups: (database) => (listed.push(database.base), port.listBackups(database)) },
+      request,
+    );
+    const text = stripAnsi(formatLocalDataStatusAsText(status)).replace(/[│┃╏\s]+/g, ' ');
+
+    expect(status.databases.filter(({ base }) => base === 'pendientes')).toEqual([
+      {
+        base: 'pendientes',
+        environment: 'testing',
+        exists: true,
+        problem: 'damaged',
+        records: null,
+        setAside: [],
+        sizeBytes: 20,
+      },
+    ]);
+    expect(listed).toEqual(['comprobantes', 'comprobantes', 'clientes', 'recibidos', 'recibidos']);
+    expect(text).toContain('La base de pendientes de testing está dañada. No tiene copias');
+    expect(text).not.toContain('datos restaurar');
   });
 
   it('un CUIT que no es un CUIT no llega a una ruta ni al puerto', async () => {

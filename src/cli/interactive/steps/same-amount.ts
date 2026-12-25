@@ -1,4 +1,4 @@
-import { formatMoneyLabel } from '../../../modules/billing/billing.labels';
+import { formatMoneyLabel } from '../../../modules/catalog/labels';
 import type { Lens } from '../../../modules/interactive/steps/lens';
 import { BACK, type WizardStep } from '../../../modules/interactive/wizard';
 import { actionChoice } from '../action-choice';
@@ -37,7 +37,7 @@ export function sameAmountStep<S extends { readonly sameAmount?: boolean }>(def:
       }
 
       return scope === 'mismo'
-        ? ({ ...def.amount.set(total, state), sameAmount: true } as Partial<S>)
+        ? { ...def.amount.set(total, state), sameAmount: true }
         : ({ sameAmount: false } as Partial<S>);
     },
     skip: def.skip,

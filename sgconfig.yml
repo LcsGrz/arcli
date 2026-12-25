@@ -1,0 +1,6 @@
+# ast-grep: las reglas que bloquean, con sus casos de prueba (docs/development.md, "Guardarraíles"). Corren con
+# `bun run lint:ast-grep`. Las del reporte, que no bloquean, están en scripts/ast-grep/report.yml.
+ruleDirs:
+  - scripts/ast-grep/rules
+testConfigs:
+  - testDir: scripts/ast-grep/rule-tests

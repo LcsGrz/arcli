@@ -7,18 +7,13 @@ import { AppError } from '../../../lib/errors/app-error';
 import { hasAtMostDecimals } from '../../../lib/numbers/argentine-amount';
 import { systemClock } from '../../../services/time/system-clock';
 import { at } from '../../../testing/indices';
+import { EXPORT_TYPES_WITH_PAYMENT_DATE, type ExportType } from '../../catalog/export-values';
 import { arcliConfigSchema } from '../../config/config.schemas';
 import type { ExportGateway } from '../export.gateway';
 import { buildExportItems, parseExportItemArgument, sumExportItems } from '../export.items';
 import { readExportJsonInput } from '../export.json-input';
 import { ExportService } from '../export.service';
-import {
-  EXPORT_TYPES_WITH_PAYMENT_DATE,
-  type ExportItemInput,
-  type ExportType,
-  type ExportUnit,
-  type ExportVoucherInput,
-} from '../export.types';
+import type { ExportItemInput, ExportUnit, ExportVoucherInput } from '../export.types';
 
 const UNITS: readonly ExportUnit[] = [
   { id: 1, name: 'Kilogramo' },
@@ -132,12 +127,15 @@ describe('items de la E (propiedades)', () => {
 
           expect(parsed.description.trim()).not.toBe('');
           expect(parsed.quantity).toBeGreaterThan(0);
-          expect(parsed.unitPrice).toBeGreaterThan(0);
+          // El precio va con signo: 0 lo acepta WSFEX (1800) y los negativos van con la unidad 99, que se
+          // valida después (`exportItemPriceProblem`). El parser solo garantiza un número finito.
+          expect(Number.isFinite(parsed.unitPrice)).toBe(true);
         } catch (error) {
           expect(isControlledInputError(error)).toBe(true);
         }
       }),
-      { numRuns: 300 },
+      // Contraejemplos de CI (semillas 548517881 y 1343516753): precio 0 y negativo son lecturas válidas.
+      { examples: [['!|1|0'], ['!|1|-1']], numRuns: 300 },
     );
   });
 });
@@ -237,14 +235,14 @@ describe('ExportService.resolve (propiedades)', () => {
       amount: 1,
       clientAddress: '!',
       clientName: '!',
-      currencyCode: 'brasil',
+      currencyCode: 'bra',
       destinationCountry: 'brasil',
       emit: false,
     };
 
     await expect(service.resolve(fields, createGateway(), RUNTIME)).rejects.toMatchObject({
       code: 'INPUT_VALIDATION_ERROR',
-      message: expect.stringMatching(/La moneda BRASIL no está en la tabla de monedas de ARCA.*1590/),
+      message: expect.stringMatching(/La moneda BRA no está en la tabla de monedas de ARCA.*1590/),
     });
   });
 

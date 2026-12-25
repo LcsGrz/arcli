@@ -17,6 +17,7 @@ const ERROR_TITLES: Readonly<Partial<Record<ErrorCode, string>>> = {
   CERTIFICATE_EXPIRED: 'Certificado vencido',
   CONFIGURATION_ERROR: 'Error de configuración',
   EMISSION_UNCERTAIN: 'Emisión sin confirmar',
+  FILE_REPLACE_CONFIRMATION: 'El archivo ya existe',
   INPUT_VALIDATION_ERROR: 'Error de entrada',
   PDF_GENERATION_ERROR: 'PDF no generado',
   PDF_ISSUER_INCOMPLETE: 'PDF no generado',
@@ -28,14 +29,19 @@ const ERROR_TITLES: Readonly<Partial<Record<ErrorCode, string>>> = {
 };
 
 /** La sugerencia del panel para los errores que no traen la suya. */
+/** También la dice quien la saca del panel para preguntar antes si se dejan pendientes. */
+export const BATCH_VALIDATION_HINT = 'Corregí esos comprobantes en el archivo y volvé a correr el lote completo.';
+
 const ERROR_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
-  BATCH_VALIDATION_ERROR: 'Corregí esos comprobantes en el archivo y volvé a correr el lote completo.',
+  BATCH_VALIDATION_ERROR: BATCH_VALIDATION_HINT,
   CONFIGURATION_ERROR: 'Revisá la configuración con `arcli config` o corré `arcli config revisar`.',
   INPUT_VALIDATION_ERROR: HELP_SUGGESTION,
 };
 
 function formatErrorHint(error: AppError): string | null {
-  return error.suggestion || (ERROR_HINTS[error.code] ?? null);
+  const hint = error.suggestion || ERROR_HINTS[error.code];
+
+  return [hint, error.screenNote].filter(Boolean).join('\n\n') || null;
 }
 
 /** Lo que dicen Node y los clientes HTTP cuando no hubo conexion o se corto. */
@@ -69,8 +75,8 @@ const JSON_ONLY_DETAILS: ReadonlySet<string> = new Set(['codigoCausa']);
 
 /** Los que son solo para el JSON en un codigo y en otros se muestran. */
 const JSON_ONLY_DETAILS_BY_CODE: Readonly<Partial<Record<ErrorCode, ReadonlySet<string>>>> = {
-  BATCH_EMISSION_ERROR: new Set(['numero']),
-  EMISSION_UNCERTAIN: new Set(['entorno', 'numero', 'puntoVenta', 'tipoArca']),
+  BATCH_EMISSION_ERROR: new Set(['numero', 'pendiente']),
+  EMISSION_UNCERTAIN: new Set(['entorno', 'numero', 'pendiente', 'puntoVenta', 'tipoArca']),
   // El motivo (`danada`, `no-existe`) es para quien lee el JSON: el mensaje ya lo dice en castellano.
   LOCAL_DATA_ERROR: new Set(['motivo']),
   // El mes y el día de `ultimos` ya están en el mensaje, en castellano.
@@ -92,14 +98,18 @@ function formatErrorDetails({ code, details }: AppError, said: string): string[]
 
   // Arrays y objetos (por ejemplo, la lista de items de un lote) solo van en el JSON:
   // en texto se verian como "[object Object]" y ya estan en el mensaje.
-  return Object.entries(details)
-    .filter(([key]) => !JSON_ONLY_DETAILS.has(key) && !JSON_ONLY_DETAILS_BY_CODE[code]?.has(key))
-    .filter(([, value]) => value !== null && value !== undefined && value !== '' && typeof value !== 'object')
-    .filter(
-      ([key, value]) =>
-        !alreadySaid(said, key === 'path' ? shortenPath(String(value)) : value) && !alreadySaid(said, value),
-    )
-    .map(([key, value]) => `${bold(`${DETAIL_LABELS[key] ?? key}:`)} ${String(value)}`);
+  return (
+    Object.entries(details)
+      .filter(([key]) => !JSON_ONLY_DETAILS.has(key) && !JSON_ONLY_DETAILS_BY_CODE[code]?.has(key))
+      // Con el pendiente guardado se sigue por su id: el de la solicitud no le sirve a quien lee.
+      .filter(([key]) => key !== 'idSolicitud' || !('pendiente' in details))
+      .filter(([, value]) => value !== null && value !== undefined && value !== '' && typeof value !== 'object')
+      .filter(
+        ([key, value]) =>
+          !alreadySaid(said, key === 'path' ? shortenPath(String(value)) : value) && !alreadySaid(said, value),
+      )
+      .map(([key, value]) => `${bold(`${DETAIL_LABELS[key] ?? key}:`)} ${String(value)}`)
+  );
 }
 
 /** Un error de la app o inesperado. Los de un esquema (zod) los describe el dominio: ver `formatInputIssues`. */

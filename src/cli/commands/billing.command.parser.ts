@@ -6,7 +6,7 @@ import type { BillingFlags } from '../../modules/billing/billing.input';
 import { type BillingInputPlan, resolveBillingInputPlan } from '../../modules/billing/billing.input-plan';
 import { assertBillingSaveClientNotWithSavedClient } from '../../modules/billing/billing.save-client';
 import { lookupBillingSavedClients } from '../../modules/billing/billing.saved-client';
-import type { VoucherShortcut } from '../../modules/billing/billing.types';
+import type { VoucherShortcut } from '../../modules/catalog/voucher-kind.types';
 import type { StoredClient } from '../../modules/clients/client-store';
 import { isSaveClientRequested } from '../../modules/clients/client-to-save';
 import type { SavedClients } from '../../modules/clients/saved-client';

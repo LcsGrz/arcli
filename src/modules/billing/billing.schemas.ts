@@ -1,95 +1,45 @@
 import { z } from 'zod';
 
-import { describeInvalidCbu, parseCbu } from '../../lib/identity/cbu';
-import { describeInvalidCbuAlias, parseCbuAlias } from '../../lib/identity/cbu-alias';
-import { parseCuit } from '../../lib/identity/cuit';
+import { CUIT_LENGTH_REASON, parseCuit } from '../../lib/identity/cuit';
+import { DNI_LENGTH_REASON } from '../../lib/identity/dni';
 import {
   AMOUNT_DECIMALS,
+  amountReason,
   EXCHANGE_RATE_DECIMALS,
   formatArgentineAmount,
-  hasAtMostDecimals,
 } from '../../lib/numbers/argentine-amount';
+import { isPositiveInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
+import { currencyCodeLengthReason } from '../../lib/text/currency-code';
+import { DEFAULT_CURRENCY_CODE } from '../catalog/currency-defaults';
+import { saleConditionSchema } from '../catalog/sale-condition';
+import {
+  billingConceptSchema,
+  billingDocumentTypeSchema,
+  billingIvaConditionSchema,
+  billingIvaRateSchema,
+  cbuAliasSchema,
+  cbuSchema,
+} from '../catalog/voucher-values';
 
-import { DEFAULT_CURRENCY_CODE } from './billing.constants';
 import { PDF_DESCRIPTION_MAX } from './pdf-description';
-import { saleConditionSchema } from './sale-condition';
 
-const BILLING_CONCEPT_ALIASES = {
-  p: 'productos',
-  producto: 'productos',
-  productos: 'productos',
-  ps: 'productos-servicios',
-  'productos-y-servicios': 'productos-servicios',
-  'productos-servicios': 'productos-servicios',
-  s: 'servicios',
-  servicio: 'servicios',
-  servicios: 'servicios',
-} as const;
-
-export const billingConceptValueSchema = z.enum(['productos', 'productos-servicios', 'servicios']);
-const billingConceptSchema = z.preprocess((value) => {
-  if (typeof value !== 'string') {
-    return value;
-  }
-
-  const normalizedValue = value.trim().toLowerCase();
-
-  return BILLING_CONCEPT_ALIASES[normalizedValue as keyof typeof BILLING_CONCEPT_ALIASES] ?? value;
-}, billingConceptValueSchema);
-/** @internal Exportado para los tests. */
-export const billingDocumentTypeSchema = z.enum(['consumidor-final', 'cuil', 'cuit', 'dni']);
-export const billingIvaConditionSchema = z.enum([
-  'cliente-del-exterior',
-  'consumidor-final',
-  'iva-liberado',
-  'iva-no-alcanzado',
-  'monotributista-social',
-  'monotributo-trabajador-independiente-promovido',
-  'proveedor-del-exterior',
-  'responsable-inscripto',
-  'responsable-monotributo',
-  'sujeto-exento',
-  'sujeto-no-categorizado',
-]);
-
-const IVA_RATE_VALUES = ['0', '2.5', '5', '10.5', '21', '27'] as const;
-
-/** Nombres con que ARCA llama a las alicuotas mas usadas; se aceptan igual que el numero. */
-export const IVA_RATE_ALIASES: Readonly<Record<string, (typeof IVA_RATE_VALUES)[number]>> = {
-  cero: '0',
-  general: '21',
-  incrementada: '27',
-  reducida: '10.5',
-};
-
-export const IVA_RATE_HINT = 'general (21), reducida (10.5), incrementada (27), cero (0), 5 o 2.5';
-
-/** Acepta el alias o el numero: "reducida", "10,5", "10.5" o "10.5%". */
-function normalizeIvaRateInput(value: unknown): unknown {
-  if (typeof value === 'number') {
-    return String(value);
-  }
-
-  if (typeof value !== 'string') {
-    return value;
-  }
-
-  const normalized = value.trim().toLowerCase();
-
-  return IVA_RATE_ALIASES[normalized] ?? normalized.replace(',', '.').replace(/%$/, '');
+/**
+ * Un valor que no cumple su regla: el mensaje es solo el motivo (el de `src/lib`, el mismo que en los flags y en el
+ * asistente), y `describeZodIssues` le pone el dato (`subject`, si depende de otro dato) y el valor.
+ */
+function invalidValueIssue(value: number | string, reason: string, subject?: string) {
+  return { code: 'custom' as const, message: reason, params: { invalidValue: value, subject } };
 }
-
-export const billingIvaRateSchema = z.preprocess(
-  normalizeIvaRateInput,
-  z.enum(IVA_RATE_VALUES, { message: `La alícuota debe ser ${IVA_RATE_HINT}.` }),
-);
 
 /** Importe positivo con los decimales que acepta ARCA: 2 en importes y 6 en la cotizacion. */
 function positiveAmountSchema(decimals = AMOUNT_DECIMALS) {
-  return z
-    .number()
-    .positive()
-    .refine((value) => hasAtMostDecimals(value, decimals), { message: `Usá hasta ${decimals} decimales.` });
+  return z.number().superRefine((value, context) => {
+    const reason = amountReason(value, decimals);
+
+    if (reason) {
+      context.addIssue(invalidValueIssue(value, reason));
+    }
+  });
 }
 
 /** Tope de los importes de WSFEv1: Double (13+2), menos que 10^13. */
@@ -99,7 +49,7 @@ const WSFE_AMOUNT_LIMIT = 10_000_000_000_000;
 export const MAX_WSFE_POINT_OF_SALE = 99_998;
 
 /** CbteDesde, CbteHasta y el Nro del asociado son Long (8): de 1 a 99.999.999 (WSFEv1, 10008 y 10059). */
-const MAX_WSFE_VOUCHER_NUMBER = 99_999_999;
+export const MAX_WSFE_VOUCHER_NUMBER = 99_999_999;
 
 /**
  * Importe de A, B, C, FCE o recibo: los importes de WSFEv1 (ImpTotal, ImpNeto, ImpIVA, BaseImp...) son Double (13+2),
@@ -107,17 +57,55 @@ const MAX_WSFE_VOUCHER_NUMBER = 99_999_999;
  * total o de las alicuotas, asi que alcanza con topear lo que entra.
  */
 function billingAmountSchema(label: string) {
-  return positiveAmountSchema().refine((value) => value < WSFE_AMOUNT_LIMIT, {
-    message: `${label} supera el máximo de ARCA: hasta 13 enteros (${formatArgentineAmount(WSFE_AMOUNT_LIMIT - 0.01)}).`,
+  return positiveAmountSchema().superRefine((value, context) => {
+    const problem = amountLimitProblem(label, value);
+
+    if (problem) {
+      context.addIssue({ code: 'custom', message: problem });
+    }
   });
 }
 
-/** Un punto de venta en cero o negativo: lo mismo al facturar, en la E y en las consultas. */
-export const INVALID_POINT_OF_SALE_MESSAGE = 'El punto de venta tiene que ser un número entero positivo.';
+/** Lo que dice un importe que no entra en 13 enteros, igual en la entrada y en las preguntas del asistente. */
+export function amountLimitProblem(label: string, value: number): string | undefined {
+  return value < WSFE_AMOUNT_LIMIT
+    ? undefined
+    : `${label} supera el máximo de ARCA: hasta 13 enteros (${formatArgentineAmount(WSFE_AMOUNT_LIMIT - 0.01)}).`;
+}
 
-/** El mensaje del punto de venta fuera de rango, igual en la entrada y en la config. */
-export function describePointOfSaleOutOfRange(label: string, value: unknown, code: number): string {
-  return `${label} va de 1 a ${MAX_WSFE_POINT_OF_SALE}: ARCA rechaza ${String(value)} (error ${code}).`;
+/** Un punto de venta en cero o negativo: lo mismo al facturar, en la E y en las consultas. */
+export const INVALID_POINT_OF_SALE_MESSAGE = `El punto de venta ${POSITIVE_INTEGER_REASON}.`;
+
+/** Un punto de venta mayor al que acepta WSFEv1, igual en la entrada, en la config y en las preguntas del asistente. */
+export function pointOfSaleLimitProblem(label: string, value: number, code: number): string | undefined {
+  return value > MAX_WSFE_POINT_OF_SALE
+    ? `${label} va de 1 a ${MAX_WSFE_POINT_OF_SALE}: ARCA rechaza ${value} (error ${code}).`
+    : undefined;
+}
+
+/** El punto de venta del asociado de una nota, igual en la entrada y en la pregunta del asistente. */
+export function associatedPointOfSaleLimitProblem(value: number): string | undefined {
+  return pointOfSaleLimitProblem('El punto de venta del comprobante asociado', value, 10_058);
+}
+
+/** El numero del asociado de una nota, igual en la entrada y en la pregunta del asistente. */
+export function associatedNumberLimitProblem(value: number): string | undefined {
+  return value > MAX_WSFE_VOUCHER_NUMBER
+    ? `El número del comprobante asociado va de 1 a ${MAX_WSFE_VOUCHER_NUMBER}: ARCA rechaza ${value} (error 10059).`
+    : undefined;
+}
+
+/** Un entero mayor a 0. `limitProblem` es el tope de ARCA, con su mensaje: va antes, asi un numero enorme dice el tope. */
+function positiveIntegerSchema(limitProblem: (value: number) => string | undefined = () => undefined) {
+  return z.number().superRefine((value, context) => {
+    const problem = Number.isInteger(value) ? limitProblem(value) : undefined;
+
+    if (problem) {
+      context.addIssue({ code: 'custom', message: problem });
+    } else if (!isPositiveInteger(value) || !Number.isSafeInteger(value)) {
+      context.addIssue(invalidValueIssue(value, POSITIVE_INTEGER_REASON));
+    }
+  });
 }
 
 /** Una alicuota con el importe que le corresponde, IVA incluido (igual que --monto). */
@@ -146,26 +134,10 @@ const billingAssociatedVoucherSchema = z
       })
       .optional(),
     fecha: z.string().trim().optional(),
-    numero: z
-      .number()
-      .int()
-      .positive()
-      .max(MAX_WSFE_VOUCHER_NUMBER, {
-        error: (issue) =>
-          `El número del comprobante asociado va de 1 a ${MAX_WSFE_VOUCHER_NUMBER}: ARCA rechaza ${String(issue.input)} (error 10059).`,
-      })
-      .optional(),
-    puntoVenta: z
-      .number()
-      .int()
-      .positive()
-      .max(MAX_WSFE_POINT_OF_SALE, {
-        error: (issue) =>
-          describePointOfSaleOutOfRange('El punto de venta del comprobante asociado', issue.input, 10058),
-      })
-      .optional(),
+    numero: positiveIntegerSchema(associatedNumberLimitProblem).optional(),
+    puntoVenta: positiveIntegerSchema(associatedPointOfSaleLimitProblem).optional(),
     shortcut: z.string().trim().min(1).optional(),
-    tipo: z.number().int().positive().optional(),
+    tipo: positiveIntegerSchema().optional(),
   })
   .optional();
 
@@ -176,33 +148,16 @@ const billingAssociatedPeriodSchema = z
   })
   .optional();
 
-/** CBU de 22 dígitos con sus dos verificadores, el mismo en flags, `--cargar` y la config. */
-export const cbuSchema = z.string().transform((value, context) => {
-  const result = parseCbu(value);
+/** Cómo se nombra el documento de cada tipo y su motivo, si no es un entero. */
+const DOCUMENT_NUMBER_RULES: Readonly<Record<z.infer<typeof billingDocumentTypeSchema>, readonly [string, string]>> = {
+  'consumidor-final': ['El número de documento', POSITIVE_INTEGER_REASON],
+  cuil: ['El CUIL', CUIT_LENGTH_REASON],
+  cuit: ['El CUIT', CUIT_LENGTH_REASON],
+  dni: ['El DNI', DNI_LENGTH_REASON],
+};
 
-  if (!result.ok) {
-    context.addIssue({ code: 'custom', message: describeInvalidCbu(result.reason) });
-
-    return z.NEVER;
-  }
-
-  return result.value;
-});
-
-/** Alias del CBU de la FCE, el mismo en flags, `--cargar` y la config. */
-export const cbuAliasSchema = z.string().transform((value, context) => {
-  const result = parseCbuAlias(value);
-
-  if (!result.ok) {
-    context.addIssue({ code: 'custom', message: describeInvalidCbuAlias(result.reason) });
-
-    return z.NEVER;
-  }
-
-  return result.value;
-});
-
-export const billingCommandSchema = z.object({
+/** Los campos sin el control del documento, para elegir algunos: zod no deja `pick` en un esquema con `superRefine`. */
+export const billingCommandFields = z.object({
   associatedPeriod: billingAssociatedPeriodSchema,
   associatedVoucher: billingAssociatedVoucherSchema,
   /**
@@ -215,16 +170,28 @@ export const billingCommandSchema = z.object({
   cbu: cbuSchema.optional(),
   cbuAlias: cbuAliasSchema.optional(),
   concept: billingConceptSchema,
-  currencyCode: z.string().trim().length(3).default(DEFAULT_CURRENCY_CODE),
-  documentNumber: z.number().int().nonnegative().optional(),
+  currencyCode: z
+    .string()
+    .trim()
+    .superRefine((value, context) => {
+      const reason = currencyCodeLengthReason(value);
+
+      if (reason) {
+        context.addIssue(invalidValueIssue(value, reason));
+      }
+    })
+    .default(DEFAULT_CURRENCY_CODE),
+  /** Que sea un entero se mira con el tipo de documento (`DOCUMENT_NUMBER_RULES`); su largo, en `validateDocumentIdentity`. */
+  documentNumber: z.number().optional(),
   documentType: billingDocumentTypeSchema.default('consumidor-final'),
-  dryRun: z.boolean().default(false),
   emit: z.boolean().default(false),
   exchangeRate: positiveAmountSchema(EXCHANGE_RATE_DECIMALS).optional(),
   exemptAmount: billingAmountSchema('El importe exento').optional(),
   ivaRate: billingIvaRateSchema.optional(),
   ivaRateAmounts: z.array(billingIvaRateAmountSchema).min(1).optional(),
-  dueDay: z.number().int().min(1).max(31, 'Día de vencimiento debe ser 31 o menos.').optional(),
+  dueDay: positiveIntegerSchema((value) =>
+    value > 31 ? 'El día de vencimiento debe ser 31 o menos.' : undefined,
+  ).optional(),
   ivaCondition: billingIvaConditionSchema,
   /**
    * De donde salio `ivaCondition`; sin definir, la indico el usuario (flag, JSON o modo interactivo). Con `default`
@@ -247,18 +214,21 @@ export const billingCommandSchema = z.object({
   pdf: z.boolean().optional(),
   /** Solo para el PDF: ARCA no guarda descripcion ni datos del receptor. */
   pdfDescription: z.string().trim().min(1).max(PDF_DESCRIPTION_MAX).optional(),
-  pointOfSale: z
-    .number()
-    .int()
-    .positive()
-    .max(MAX_WSFE_POINT_OF_SALE, {
-      error: (issue) => describePointOfSaleOutOfRange('El punto de venta', issue.input, 10004),
-    })
-    .optional(),
+  pointOfSale: positiveIntegerSchema((value) => pointOfSaleLimitProblem('El punto de venta', value, 10_004)).optional(),
   receiverAddress: z.string().trim().min(1).max(200).optional(),
   /** Datos que salieron del JSON de `--cargar` y no de un flag: los avisos nombran la clave del JSON. */
   fromFile: z
-    .array(z.enum(['dueDay', 'exchangeRate', 'pdfDescription', 'receiverAddress', 'receiverName', 'saleCondition']))
+    .array(
+      z.enum([
+        'billingDate',
+        'dueDay',
+        'exchangeRate',
+        'pdfDescription',
+        'receiverAddress',
+        'receiverName',
+        'saleCondition',
+      ]),
+    )
     .optional(),
   /**
    * Datos que completó el cliente guardado (sus valores habituales, y el nombre y el domicilio del receptor): no los
@@ -313,8 +283,14 @@ export const billingCommandSchema = z.object({
     .optional(),
 });
 
-export type BillingConcept = z.infer<typeof billingConceptSchema>;
-export type BillingDocumentType = z.infer<typeof billingDocumentTypeSchema>;
-export type BillingIvaCondition = z.infer<typeof billingIvaConditionSchema>;
-export type BillingIvaRate = z.infer<typeof billingIvaRateSchema>;
+export const billingCommandSchema = billingCommandFields.superRefine(({ documentNumber, documentType }, context) => {
+  if (documentNumber === undefined || (Number.isSafeInteger(documentNumber) && documentNumber >= 0)) {
+    return;
+  }
+
+  const [subject, reason] = DOCUMENT_NUMBER_RULES[documentType];
+
+  context.addIssue({ ...invalidValueIssue(documentNumber, reason, subject), path: ['documentNumber'] });
+});
+
 export type BillingCommandInput = z.infer<typeof billingCommandSchema>;

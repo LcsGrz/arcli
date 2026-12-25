@@ -64,10 +64,11 @@ exit: 1
     ],
     "sinConfirmar": 2,
     "numero": 42,
+    "pendiente": "<id>",
     "total": 3,
     "codigoCausa": "EMISSION_UNCERTAIN"
   },
-  "error": "El lote se interrumpió en el comprobante #2: No se pudo confirmar la emisión: hubo un error inesperado al emitir (Cannot read properties of undefined (reading 'FeDetResp'))\nProcesados: 1 de 3.\nSin procesar: #3.\nEl #2 puede haberse emitido: verificalo con `arcli ultimos fc --pv 3 --testing` antes de reintentarlo.",
-  "sugerencia": "Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. Verificá el #2 antes de reintentarlo. Después reintentá únicamente los que quedaron sin procesar."
+  "error": "El lote se interrumpió en el comprobante #2: No se pudo confirmar la emisión: hubo un error inesperado al emitir (Cannot read properties of undefined (reading 'FeDetResp'))\nProcesados: 1 de 3.\nSin procesar: #3.\nEl #2 puede haberse emitido.",
+  "sugerencia": "Los procesados con CAE ya se emitieron: recordá no volver a cargarlos. El #2 quedó entre los pendientes de esta computadora: no lo vuelvas a cargar. Con `arcli pendientes reintentar 1a2b3c4d --testing` lo buscamos en ARCA y, si no está emitido, te preguntamos antes de emitirlo (con `--json` o sin terminal, solo se emite si sumás `--emitir`). Después reintentá únicamente los que quedaron sin procesar."
 }
 

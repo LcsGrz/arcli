@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
+import { EXPORT_VOUCHER_KIND } from '../../../modules/catalog/export-kinds';
 import { registerExportOptions } from '../export.command.options';
 import { parseExportCommandPlan } from '../export.command.parser';
 
@@ -17,7 +17,6 @@ afterEach(() => {
 const BASE = {
   receptorDomicilio: '123 Main St',
   receptorNombre: 'ACME LLC',
-  montoTotal: 1500,
   numero: 1,
   paisDestino: 212,
 };

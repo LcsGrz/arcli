@@ -1,7 +1,14 @@
+import { isUnreachableError } from '../../lib/errors/connection-error';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { LocalDataErrorReason } from '../local-data/local-data-error';
 
-import { fetchVoucherNumbers, type IssuedVoucher, type ListedVoucher, recentVoucherNumbers } from './voucher-history';
+import {
+  fetchVoucherNumbers,
+  type IssuedVoucher,
+  type ListedVoucher,
+  recentVoucherNumbers,
+  VoucherQueryError,
+} from './voucher-history';
 import {
   findVoucher,
   type QueryableVoucher,
@@ -175,21 +182,27 @@ function detailOfRecord(
 }
 
 type LookupVoucherOptions = VoucherLookupOptions & {
+  /**
+   * Si a lo guardado con el detalle completo le falta algo que quien llama querría: va a ARCA a buscarlo, y si no
+   * contesta (`arcaDidNotAnswer`) vale lo guardado. Sin indicar, alcanza.
+   */
+  readonly lacks?: (saved: VoucherDetail) => boolean;
   readonly queryArca: <T>(run: (source: VoucherSource) => Promise<T>) => Promise<T>;
 };
 
 /**
  * Un comprobante emitido (`consultar`): primero lo guardado y, si no está (o falta su detalle), ARCA, con
  * `queryArca`, que abre la conexión solo si hace falta (así, contestar desde la base no lee el certificado). Lo traído
- * se guarda. Si ARCA dice que no existe, `VOUCHER_NOT_FOUND`, como `getVoucher`.
+ * se guarda. Si ARCA dice que no existe, `VOUCHER_NOT_FOUND`; si está guardado y no alcanza (`savedShort`), el error lo
+ * dice.
  */
 export async function lookupVoucher(
   voucher: QueryableVoucher,
   request: Pick<VoucherDetail, 'environment' | 'pointOfSale'> & { readonly number: number },
   options: LookupVoucherOptions,
 ): Promise<LookedUpVoucherDetail> {
-  return lookupDetail(voucher, request, options, () => {
-    throw voucherNotFoundError(voucher, request);
+  return lookupDetail(voucher, request, options, (_local, saved) => {
+    throw voucherNotFoundError(voucher, request, saved);
   });
 }
 
@@ -197,6 +210,8 @@ export async function lookupVoucher(
 export interface MissingLookedUpVoucher {
   readonly local: LocalLookupReport;
   readonly missing: true;
+  /** Está guardado, pero sin el detalle que hace falta para contestar: por ejemplo, uno importado. */
+  readonly saved?: StoredVoucherRecord;
 }
 
 /**
@@ -207,35 +222,59 @@ export interface MissingLookedUpVoucher {
 export async function lookupVoucherIfExists(
   ...[voucher, request, options]: Parameters<typeof lookupVoucher>
 ): Promise<LookedUpVoucherDetail | MissingLookedUpVoucher> {
-  return lookupDetail<MissingLookedUpVoucher>(voucher, request, options, (local) => ({ local, missing: true }));
+  return lookupDetail<MissingLookedUpVoucher>(voucher, request, options, (local, saved) => ({
+    local,
+    missing: true,
+    ...(saved ? { saved } : {}),
+  }));
 }
 
-/** Lo de `lookupVoucher`; si ARCA no lo tiene, lo que diga `onMissing` con el reporte de la base. */
+/**
+ * ARCA no dio el comprobante: no se llegó a ella (o a WSAA), venció el plazo o contestó con un error. Que diga que no
+ * existe, un certificado que no sirve o un Ctrl+C son otra cosa, y siguen siendo errores.
+ */
+const arcaDidNotAnswer = (error: unknown): boolean => isUnreachableError(error) || error instanceof VoucherQueryError;
+
+/** Lo de `lookupVoucher`; si ARCA no lo tiene, lo que diga `onMissing` con el reporte de la base y lo guardado que no alcanzó. */
 async function lookupDetail<Missing>(
   voucher: QueryableVoucher,
   request: Pick<VoucherDetail, 'environment' | 'pointOfSale'> & { readonly number: number },
   options: LookupVoucherOptions,
-  onMissing: (local: LocalLookupReport) => Missing,
+  onMissing: (local: LocalLookupReport, saved?: StoredVoucherRecord) => Missing,
 ): Promise<LookedUpVoucherDetail | Missing> {
   const { arcaOnly, records } = options;
   const scope = { environment: request.environment, pointOfSale: request.pointOfSale };
   let local: LocalLookupReport = {};
-
-  if (records && !arcaOnly) {
-    const read = await attempt(() =>
-      records.findByNumber({
+  let lacking: LookedUpVoucherDetail | undefined;
+  let savedShort: StoredVoucherRecord | undefined;
+  const readSaved = (from: VoucherRecordStore) =>
+    attempt(() =>
+      from.findByNumber({
         numero: request.number,
         puntoVenta: request.pointOfSale,
         tipo: voucher.voucherKind.arcaType,
       }),
     );
 
+  if (records && !arcaOnly) {
+    const read = await readSaved(records);
+
+    // Si alcanza, se contesta con él y no se llega a ARCA.
+    savedShort = read.ok ? read.value : undefined;
+
     if (read.ok && isComplete(read.value)) {
-      return {
-        ...detailOfRecord(voucher, scope, read.value),
+      const saved = detailOfRecord(voucher, scope, read.value);
+      const found: LookedUpVoucherDetail = {
+        ...saved,
         local,
         origin: { kind: 'local', savedAt: read.value.savedAt },
       };
+
+      if (!options.lacks?.(saved)) {
+        return found;
+      }
+
+      lacking = found;
     }
 
     if (!read.ok) {
@@ -243,11 +282,18 @@ async function lookupDetail<Missing>(
     }
   }
 
-  return options.queryArca(async (source) => {
+  const query = options.queryArca<LookedUpVoucherDetail | Missing>(async (source) => {
     const detail = await findVoucher(source, request);
 
     if (!detail) {
-      return onMissing(local);
+      if (records && arcaOnly) {
+        // Solo para decir que está guardado: si no se puede leer, no hace falta avisarlo.
+        const read = await readSaved(records);
+
+        savedShort = read.ok && !isComplete(read.value) ? read.value : undefined;
+      }
+
+      return onMissing(local, savedShort);
     }
 
     if (records && canWrite(local)) {
@@ -256,6 +302,51 @@ async function lookupDetail<Missing>(
 
     return { ...detail, local, origin: { kind: 'arca' } };
   });
+
+  return query.catch((error: unknown) => {
+    if (lacking && arcaDidNotAnswer(error)) {
+      return lacking;
+    }
+
+    throw error;
+  });
+}
+
+/** Lo guardado de un comprobante. Sin nada es que no estaba; `readFailed`, que no se pudo leer. */
+export interface SavedRecordRead {
+  readonly readFailed?: LocalSaveFailureReason;
+  readonly record?: StoredVoucherRecord;
+}
+
+/**
+ * Lo guardado de un comprobante ya consultado, con lo que ARCA no tiene (descripción, domicilio, condición de venta,
+ * emisor): también en testing o con `--arca`, que contestan con ARCA. Tiene que ser el mismo CAE: el número puede ser de
+ * otro si ARCA reinició la homologación y no se pudo guardar. `lookup` es lo que pasó con la base al consultarlo: si leer
+ * falló por algo que dura, o guardar porque estaba tomada, no se vuelve a esperar. Con las demás fallas de guardar (sin
+ * lugar, solo lectura) todavía se puede leer.
+ */
+export async function savedRecordOf(
+  records: Pick<VoucherRecordStore, 'findByNumber'>,
+  voucher: { readonly arcaType: number; readonly cae?: string; readonly number: number; readonly pointOfSale: number },
+  lookup: LocalLookupReport = {},
+): Promise<SavedRecordRead> {
+  if (lookup.readFailed && isLasting(lookup.readFailed)) {
+    return { readFailed: lookup.readFailed };
+  }
+
+  if (lookup.saveFailed === 'locked') {
+    return { readFailed: 'locked' };
+  }
+
+  const read = await attempt(() =>
+    records.findByNumber({ numero: voucher.number, puntoVenta: voucher.pointOfSale, tipo: voucher.arcaType }),
+  );
+
+  if (!read.ok) {
+    return { readFailed: read.reason };
+  }
+
+  return read.value?.cae === voucher.cae ? { record: read.value } : {};
 }
 
 /**

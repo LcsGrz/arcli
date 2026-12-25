@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { EXPORT_VOUCHER_KIND } from '../../../modules/catalog/export-kinds';
 import type { ArcliPdfMode } from '../../../modules/config/config.schemas';
-import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
 import { type PdfDecision, resolvePdfDecision } from '../../../modules/pdf/pdf-decision';
 import { parseBillingCommandPlan, registerBillingOptions } from '../billing.command.parser';
 import { registerExportOptions } from '../export.command.options';
@@ -52,7 +52,6 @@ function writeFile(content: Record<string, unknown> | ReadonlyArray<Record<strin
 }
 
 interface Parsed {
-  readonly dryRun?: boolean;
   readonly emit: boolean;
   readonly modeSource: 'default' | 'file' | 'flags';
   readonly pdf: boolean | undefined;
@@ -83,7 +82,7 @@ function parse(
   const plan = parseBillingCommandPlan(command, 'fc', { defaultEmit });
   const [input] = plan.inputs;
 
-  return { dryRun: input?.dryRun, emit: Boolean(input?.emit), modeSource: plan.modeSource, pdf: input?.pdf };
+  return { emit: Boolean(input?.emit), modeSource: plan.modeSource, pdf: input?.pdf };
 }
 
 const FAMILIES: readonly Family[] = ['A/B/C', 'E'];
@@ -179,11 +178,6 @@ describe('emitir: flags × archivo × config (caracterización de ARQ8-2)', () =
         const parsed = run();
 
         expect({ emit: parsed.emit, modeSource: parsed.modeSource }).toEqual(want);
-
-        if (family === 'A/B/C') {
-          // A/B/C también arma `dryRun`, y el servicio no emite si es true: tiene que ser siempre lo contrario de `emit`.
-          expect(parsed.dryRun).toBe(!want.emit);
-        }
       },
     );
   });
@@ -319,10 +313,7 @@ describe('emitir en un lote de `--cargar` (caracterización de ARQ8-2)', () => {
 
     expect(plan).toMatchObject({ inputIndexes: [1, 2], invalidItems: [], isBatch: true, total: 2 });
     // El primero emite por el archivo (fuente `file`); el segundo, sin "emitir", queda en la config (fuente `default`).
-    expect(plan.inputs.map((input) => ({ dryRun: input.dryRun, emit: input.emit }))).toEqual([
-      { dryRun: false, emit: true },
-      { dryRun: true, emit: false },
-    ]);
+    expect(plan.inputs.map((input) => ({ emit: input.emit }))).toEqual([{ emit: true }, { emit: false }]);
     // El lote junta las fuentes: `flags` gana sobre `file` y `file` sobre `default`.
     expect(plan.modeSource).toBe('file');
   });
@@ -363,8 +354,6 @@ describe('emitir sin `--cargar`: flags × config (caracterización de ARQ8-2)', 
     command.parse(argv, { from: 'node' });
 
     const plan = parseBillingCommandPlan(command, 'fc', { defaultEmit });
-
-    expect(plan.inputs[0]?.dryRun).toBe(!plan.inputs[0]?.emit);
 
     return { emit: Boolean(plan.inputs[0]?.emit), modeSource: plan.modeSource };
   }

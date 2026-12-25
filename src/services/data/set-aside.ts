@@ -10,10 +10,11 @@ import {
   unlinkSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { setTimeout as pause } from 'node:timers/promises';
 
+import { RENAME_PAUSE_MS } from '../../lib/time/times';
 import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-data/local-data-error';
 import { parseSetAsideName, setAsideFileName, type SetAsideReason } from '../../modules/local-data/set-aside-name';
+import { renameWithRetry } from '../files/rename-with-retry';
 
 import { argentineStamp, argentineStampToIso } from './backup-files';
 import { toLocalDataError } from './database-file';
@@ -30,7 +31,6 @@ const identityOf = fileIdentity;
 
 /** En Windows, mover un archivo que otro tiene abierto da EBUSY o EPERM: se reintenta un rato y después se rinde. */
 const MOVE_ATTEMPTS = 5;
-const MOVE_PAUSE_MS = 100;
 const BUSY_CODES = new Set(['EBUSY', 'EPERM']);
 
 /**
@@ -128,26 +128,18 @@ export function dropPlaceholders({ placeholders }: Reservation): void {
 
 /** Mueve `from` a su reserva `to`. Si está abierto por otro (Windows), `LocalDataError(busyReason)` sin moverlo. */
 export async function moveToReserved(from: string, to: string, busyReason: LocalDataErrorReason): Promise<void> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      renameSync(from, to);
+  const busy = ({ code = '' }: NodeJS.ErrnoException) => BUSY_CODES.has(code);
 
-      return;
-    } catch (error) {
-      const { code = '' } = error as NodeJS.ErrnoException;
-
-      if (!BUSY_CODES.has(code)) {
-        throw toLocalDataError(error);
-      }
-
-      if (attempt >= MOVE_ATTEMPTS) {
-        throw new LocalDataError(busyReason, `${from} está abierta por otro programa: no se pudo mover.`, {
-          cause: error,
-        });
-      }
+  try {
+    await renameWithRetry(from, to, { attempts: MOVE_ATTEMPTS, pauseMs: RENAME_PAUSE_MS, retries: busy });
+  } catch (error) {
+    if (!busy(error as NodeJS.ErrnoException)) {
+      throw toLocalDataError(error);
     }
 
-    await pause(MOVE_PAUSE_MS);
+    throw new LocalDataError(busyReason, `${from} está abierta por otro programa: no se pudo mover.`, {
+      cause: error,
+    });
   }
 }
 
@@ -225,7 +217,6 @@ export async function withSetAside<T>(
   file: string,
   reason: SetAsideReason,
   now: Date,
-  busyReason: LocalDataErrorReason,
   replace: (aside: string) => Promise<T> | T,
 ): Promise<T> {
   const reservation = reserve(file, reason, now);

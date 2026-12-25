@@ -1,12 +1,14 @@
+import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
-import { parseStrictInteger } from '../../lib/numbers/strict-integer';
+import { describeInvalidInput } from '../../lib/errors/input-issue';
+import { isPositiveInteger, parseStrictInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { INVALID_POINT_OF_SALE_MESSAGE } from '../billing/billing.schemas';
-import type { VoucherKindDefinition } from '../billing/billing.types';
-import { getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../billing/voucher-kind-map';
-import { formatVoucherWithArticle } from '../billing/voucher-names';
+import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind, getExportVoucherKindByShortcut } from '../catalog/export-kinds';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../catalog/voucher-kind-map';
+import { formatSavedVoucher, formatVoucherWithArticle } from '../catalog/voucher-names';
 import { type ArcliEnvironment, formatEnvironmentLabel, MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
 import type { ExportGateway } from '../export/export.gateway';
-import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind, getExportVoucherKindByShortcut } from '../export/export.kinds';
 import type { ExportIssuedVoucher } from '../export/export.types';
 
 import {
@@ -16,6 +18,7 @@ import {
   type VoucherHistoryGateway,
 } from './voucher-history';
 import { formatVoucherNumber } from './voucher-number';
+import type { VoucherRecord } from './voucher-record-store';
 
 /** A, B, C, FCE y recibos se consultan por wsfe. */
 interface WsfeVoucher {
@@ -79,8 +82,8 @@ export function validateVoucherQuantity(quantity: number | undefined): void {
 export function parseQueriedNumber(raw: string): number {
   const number = parseStrictInteger(raw);
 
-  if (number === undefined || number <= 0) {
-    throw new InputValidationError(`El número "${raw}" no es válido: tiene que ser un entero positivo.`);
+  if (!isPositiveInteger(number)) {
+    throw new InputValidationError(describeInvalidInput('El número', POSITIVE_INTEGER_REASON, raw));
   }
 
   return number;
@@ -119,13 +122,32 @@ export async function findVoucher(
   return voucher ? { environment, pointOfSale, service, voucher, voucherKind } : undefined;
 }
 
-/** `VOUCHER_NOT_FOUND`: ARCA dice que no existe (`findVoucher` dio `undefined`). */
+/**
+ * `VOUCHER_NOT_FOUND`: ARCA dice que no existe (`findVoucher` dio `undefined`). Con `saved`, lo guardado que no alcanza
+ * para contestar: `No existe` haría creer que no es válido. El motivo no se sabe y no se dice.
+ */
 export function voucherNotFoundError(
   voucher: Pick<VoucherSource, 'voucherKind'>,
   { environment, number, pointOfSale }: VoucherScope & { readonly number: number },
+  saved?: Pick<VoucherRecord, 'fecha'>,
 ): AppError {
+  const label = formatVoucherNumber(pointOfSale, number);
+
+  if (saved) {
+    const { shortcut } = voucher.voucherKind;
+
+    return new AppError(
+      `${formatSavedVoucher(voucher.voucherKind, label)}, pero ARCA (${formatEnvironmentLabel(environment)}) no da su detalle.`,
+      {
+        code: 'VOUCHER_NOT_FOUND',
+        // Con el entorno, porque el de la config puede ser otro.
+        suggestion: `Lo guardado se ve con \`arcli comprobantes ${shortcut} --periodo ${formatArgentineDate(saved.fecha)} --pv ${pointOfSale} --${environment}\`.`,
+      },
+    );
+  }
+
   return new AppError(
-    `No existe ${formatVoucherWithArticle(voucher.voucherKind)} N° ${formatVoucherNumber(pointOfSale, number)} en ARCA (${formatEnvironmentLabel(environment)}).`,
+    `No existe ${formatVoucherWithArticle(voucher.voucherKind)} N° ${label} en ARCA (${formatEnvironmentLabel(environment)}).`,
     { code: 'VOUCHER_NOT_FOUND' },
   );
 }

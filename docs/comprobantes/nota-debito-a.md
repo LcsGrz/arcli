@@ -1,4 +1,4 @@
-<!-- Generado por `yarn docs:comprobantes` desde scripts/docs/comprobantes.ts: se edita allá, no acá. -->
+<!-- Generado por `bun run docs:comprobantes` desde scripts/docs/comprobantes.ts: se edita allá, no acá. -->
 
 [← Comprobantes](README.md)
 
@@ -196,6 +196,7 @@ Sin ninguno, muestra la vista previa y pregunta antes de emitir.
 | `--previsualizar` |  | Solo la vista previa: no emite |
 | `--emitir` |  | Emite sin preguntar |
 | `--revisar` |  | Revisa el comprobante o el lote, sin emitir ni preguntar |
+| `--dejar-pendiente` |  | Al emitir, si ARCA no contesta antes de mandarlo, lo deja pendiente sin preguntar; si contesta, se emite |
 
 Ej.: `--emitir`
 
@@ -212,7 +213,7 @@ Ej.: `--produccion`
 
 ### PDF
 
-Aunque la config diga otra cosa.
+Aunque la config diga otra cosa. El de uno ya emitido sale con `arcli pdf generar`.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
@@ -243,6 +244,7 @@ Ej.: `--cargar facturas.json`
 - La nota de débito suma: no tiene tope.
 - El comprobante que ajusta también puede ser un Recibo A: `--ac ra`.
 - Con un período (`--pd` y `--ph`) en vez de un comprobante, el período no puede terminar después de la fecha de la nota.
+- Si se corta al emitir, no lo cargues de nuevo sin mirar: [qué hacer](../consultas.md#si-se-cortó-al-emitir).
 
 ## No aplica
 

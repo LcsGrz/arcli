@@ -4,7 +4,7 @@ import type { ExportIssuedVoucher, ExportVoucherQuery } from '../../../modules/e
 import { BACK } from '../../../modules/interactive/wizard';
 import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { at } from '../../../testing/indices';
-import { stripAnsi } from '../../../ui';
+import { printed } from '../../../testing/printed';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { runHistoryFlow } from '../history.flow';
 import type { InteractiveSession } from '../session';
@@ -16,6 +16,8 @@ let script = createScript([]);
 vi.mock('../prompts', () => ({
   askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
   chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
+  // La pregunta del PDF: acá siempre es "No" (la prueba history.flow.pdf.test.ts).
+  confirm: async () => false,
   chooseStepWhileLoading: (...args: Parameters<typeof script.chooseStepWhileLoading>) =>
     script.chooseStepWhileLoading(...args),
   eraseLastAnswer: () => undefined,
@@ -92,15 +94,6 @@ function createSession(): InteractiveSession {
     salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
-}
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
 }
 
 describe('consultar comprobantes de exportación E', () => {

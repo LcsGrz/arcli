@@ -19,8 +19,8 @@ Formatos, combinaciones y las reglas de ARCA que se pueden chequear antes. Si al
 <!-- arcli: muestra=error -->
 
 ```text
-Error
-Falta el monto. Usá -m 15000.
+Error de entrada
+monto: Falta el dato: monto.
 ```
 
 ### 3. Te muestra la vista previa
@@ -43,12 +43,26 @@ Solo si confirmás o pasaste `--emitir`. La decisión es de ARCA: aprueba con un
 
 El CAE en pantalla o en JSON, y el [PDF](pdf.md) con el QR si lo pediste. Si el PDF falla, el comprobante ya está emitido: no lo vuelvas a emitir.
 
+## Si se corta internet o ARCA no contesta
+
+No cargues la venta de nuevo sin mirar qué pasó. ARCLI te lo dice:
+
+| Cuándo falló                                  | Qué hace ARCLI                                                                                             |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Antes de mandar el comprobante                | No se emitió. Te pregunta **¿Lo dejamos pendiente?** y guarda la venta con sus datos para emitirla después |
+| Después de mandarlo                           | Consulta ese número en ARCA. Si es tu comprobante, te muestra su CAE: ya está emitido                      |
+| Después de mandarlo, y la consulta no alcanzó | Queda sin confirmar: puede estar emitido. El asistente lo vuelve a revisar al abrirlo                      |
+| Cargás de nuevo una venta sin confirmar       | Si ya estaba emitida, no la manda: te muestra su CAE y en la terminal pregunta **¿Es otra venta?**         |
+
+En un script no pregunta: hace falta `--dejar-pendiente`. Lo que quedó pendiente se ve con **N comprobantes pendientes**, arriba del menú del asistente, o con `arcli pendientes`. Ahí lo emitís o lo descartás ([comandos](cli-reference.md#comprobantes-pendientes)).
+
 ## Qué queda en tu computadora
 
-Cada comprobante que sale con CAE queda guardado en esta computadora, con el receptor y los importes. También tus [clientes](clientes.md), si los guardás. Nada de eso se manda a otro lado.
+Cada comprobante que sale con CAE queda guardado en esta computadora, con el receptor y los importes. Antes de enviarlo a ARCA también se guarda, para no perderlo si se corta la luz o internet. También tus [clientes](clientes.md), si los guardás. Nada de eso se manda a otro lado.
 
 - **Dónde:** en `datos/`, dentro de la carpeta de la config. `arcli datos` te dice cuál es y qué hay guardado.
 - **Copias:** una por día, y quedan las últimas 7. Si algo se rompe, `arcli datos restaurar` vuelve a una ([cómo](cli-reference.md#datos-locales)).
+- **Tu facturación:** `arcli comprobantes` muestra los de un período con su total, solo con lo guardado acá ([cómo](consultas.md#comprobantes-de-un-período)). Lo que hiciste en la web de ARCA se puede [importar](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca).
 - **Consultas:** `consultar` y `ultimos` usan primero lo guardado y le piden a ARCA solo lo que falta; con `--arca`, van a ARCA igual. En testing van siempre a ARCA, porque la homologación se reinicia.
 
 ## Si un dato está en dos lugares

@@ -11,13 +11,13 @@ import { prepareBillingInput } from '../../../modules/billing/billing.prepare';
 import { BILLING_RULES } from '../../../modules/billing/billing.rules';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import { BillingService } from '../../../modules/billing/billing.service';
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
 import { DEFAULT_PDF_DESCRIPTION } from '../../../modules/billing/pdf-description';
+import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/catalog/export-kinds';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { findClient } from '../../../modules/clients/client-actions';
 import type { ClientData, ClientStore } from '../../../modules/clients/client-store';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { DEFAULT_EXPORT_ITEM_DESCRIPTION, sumExportItems } from '../../../modules/export/export.items';
-import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/export/export.kinds';
 import { EXPORT_RULES } from '../../../modules/export/export.rules';
 import { ExportService } from '../../../modules/export/export.service';
 import type { ExportItemInput, ExportVoucherInput, ResolvedExportVoucher } from '../../../modules/export/export.types';
@@ -39,7 +39,7 @@ import { runNoteFlow } from '../note.flow';
 import { runRepeatFlow } from '../repeat.flow';
 import type { InteractiveSession } from '../session';
 
-import { captured, comparableInput, parseWithProgram } from './equivalent-command.parse';
+import { asEquivalentItems, captured, comparableInput, parseWithProgram } from './equivalent-command.parse';
 import {
   createRandomAssistant,
   describeEvents,
@@ -292,7 +292,6 @@ const NAV_CLIENTS: readonly ClientData[] = [
 ];
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public setValue() {}
   },
 }));
@@ -608,7 +607,7 @@ async function assertEquivalentRoundtrip(run: Walk): Promise<void> {
       const plan = await loadExportCommandPlan(call.command, { voucherKind: call.exportKind }, findSavedClient);
 
       expect(comparableInput(plan.input, issuerCuit), `${line}${context(run)}`).toEqual(
-        comparableInput(shown.export.input, issuerCuit),
+        comparableInput(asEquivalentItems(shown.export.input), issuerCuit),
       );
 
       const resolved = await new ExportService({ clock: { now: () => NOW } }).resolve(
@@ -700,6 +699,7 @@ function assertTypedValuesReachInput(flow: Flow, run: Walk): void {
   const path = finalPath(run.events, OPTIONALS);
 
   for (const [question, field, normalize] of TYPED_FIELDS[flow.family]) {
+    // "Usar como monto total" solo propone la suma en el monto: lo que se escribe ahí es el total, como siempre.
     const answered = path.findLast((event) => event.kind === 'text' && question.test(event.message));
 
     if (answered?.kind !== 'text' || answered.answer === BACK) {

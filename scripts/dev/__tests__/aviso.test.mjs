@@ -5,7 +5,7 @@ import { BORDERS, COLORS, PADDING, renderNotice, usesAscii, usesColor, WIDTH } f
 
 const ESC = '\u001B';
 
-describe('la caja de los avisos de yarn dev', () => {
+describe('la caja de los avisos de bun run dev', () => {
   it('copia bordes, colores, margen y ancho del tema de src/ui', () => {
     expect(BORDERS).toEqual({
       ascii: UI_THEME.asciiBorderStyle.box,

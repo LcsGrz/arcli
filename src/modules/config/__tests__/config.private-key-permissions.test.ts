@@ -103,7 +103,8 @@ describe.skipIf(process.platform === 'win32')('clave privada legible por otros u
   });
 
   it('config revisar no avisa si los archivos no dicen permisos (Windows)', () => {
-    const files: LocalFiles = { exists: nodeLocalFiles.exists, readText: nodeLocalFiles.readText };
+    const { exists, readBytes, readText } = nodeLocalFiles;
+    const files: LocalFiles = { exists, readBytes, readText };
 
     expect(permissionChecks(configWithKeys({ testing: fakeKey(0o644) }), files)).toEqual([]);
   });
@@ -113,28 +114,20 @@ describe.skipIf(process.platform === 'win32')('clave privada legible por otros u
     const doctorDetail = permissionChecks(configWithKeys({ testing: path }))[0]?.detail;
     const service = new ConfigService({ files: nodeLocalFiles, store: openConfigFileStore(temporaryDirectory()) });
 
-    try {
-      const change = service.repairValue('key.testing', path);
+    const change = service.repairValue('key.testing', path);
 
-      expect(change.config.key.testing).toBe(path);
-      expect(change.warnings).toEqual([doctorDetail]);
-      expect(
-        serializeConfig(change.config, service.resolvePaths(change.config), undefined, change.warnings),
-      ).toMatchObject({ avisos: [doctorDetail] });
-      expect(service.getConfig().key.testing).toBe(path);
-    } finally {
-      service.close();
-    }
+    expect(change.config.key.testing).toBe(path);
+    expect(change.warnings).toEqual([doctorDetail]);
+    expect(
+      serializeConfig(change.config, service.resolvePaths(change.config), undefined, change.warnings),
+    ).toMatchObject({ avisos: [doctorDetail] });
+    expect(service.getConfig().key.testing).toBe(path);
   });
 
   it('config establecer no avisa con la clave en 0600', () => {
     const service = new ConfigService({ files: nodeLocalFiles, store: openConfigFileStore(temporaryDirectory()) });
 
-    try {
-      expect(service.repairValue('exportacion.key.produccion', fakeKey(0o600)).warnings).toBeUndefined();
-    } finally {
-      service.close();
-    }
+    expect(service.repairValue('exportacion.key.produccion', fakeKey(0o600)).warnings).toBeUndefined();
   });
 });
 

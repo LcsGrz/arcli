@@ -65,7 +65,7 @@ const INVALID_QUANTITY = '`--cantidad` tiene que ser un número entre 1 y 50.';
 const INVALID_POINT_OF_SALE = 'El punto de venta tiene que ser un número entero positivo.';
 const MISSING_POINT_OF_SALE =
   'Falta el punto de venta. Usá `--pv <numero>` o configuralo con `arcli config establecer puntoVenta <numero>`.';
-const invalidNumber = (raw: string) => `El número "${raw}" no es válido: tiene que ser un entero positivo.`;
+const invalidNumber = (raw: string) => `El número "${raw}" no es válido: tiene que ser un número entero positivo.`;
 
 const EXPORT_ROW = {
   Cae: '76463926585300',
@@ -342,7 +342,7 @@ describe.each(SERVICES)('ultimos %s: la cantidad', (shortcut) => {
   it.each(['1.5', '1,5', 'abc', '3a'])('--cantidad %s no es un entero', async (quantity) => {
     await expectRejected(
       ['ultimos', shortcut, '--cantidad', quantity],
-      `\`--cantidad\` "${quantity}" no es válido: tiene que ser un número entero.`,
+      `\`--cantidad\` "${quantity}" no es válido: tiene que ser un número entero positivo.`,
     );
   });
 
@@ -410,14 +410,18 @@ describe.each(QUERIES)('$name: el punto de venta', ({ args, first, shortcut }) =
   });
 
   it.each(['--pv', '--punto-venta'])('%s 3a', async (flag) => {
-    await expectRejected([...args, flag, '3a'], `\`${flag}\` "3a" no es válido: tiene que ser un número entero.`);
+    await expectRejected(
+      [...args, flag, '3a'],
+      `\`${flag}\` "3a" no es válido: tiene que ser un número entero positivo.`,
+    );
   });
 
   it.each<[string, string[], number]>([
     ['el de la config', [], 3],
     ['--pv sobre la config', ['--pv', '5'], 5],
     ['--punto-venta sobre la config', ['--punto-venta', '7'], 7],
-    ['--pv sobre --punto-venta', ['--punto-venta', '7', '--pv', '5'], 5],
+    // Con valores distintos es un error de entrada (option-aliases.test.ts).
+    ['--pv y --punto-venta con el mismo valor', ['--punto-venta', '5', '--pv', '5'], 5],
   ])('%s', async (_name, flags, expected) => {
     const { stdout } = await run([...args, ...flags, '--json']);
 
@@ -489,7 +493,12 @@ describe('spinner y salidas en una terminal', () => {
 
   /** Corre en una terminal y anota las salidas en la misma secuencia; lo que se escribe seguido es una sola. */
   async function runInTerminal(args: readonly string[]): Promise<Run> {
-    const original = [process.stdout.isTTY, process.stdout.columns] as const;
+    const original = [
+      process.stdout.isTTY,
+      process.stdout.columns,
+      process.stderr.isTTY,
+      process.stderr.columns,
+    ] as const;
 
     for (const name of ['stdout', 'stderr'] as const) {
       const write = vi.mocked(process[name].write);
@@ -504,12 +513,18 @@ describe('spinner y salidas en una terminal', () => {
       });
     }
 
-    [process.stdout.isTTY, process.stdout.columns] = [true, 100];
+    // El spinner mira stderr, donde escribe.
+    [process.stdout.isTTY, process.stdout.columns, process.stderr.isTTY, process.stderr.columns] = [
+      true,
+      100,
+      true,
+      100,
+    ];
 
     try {
       return await run(args);
     } finally {
-      [process.stdout.isTTY, process.stdout.columns] = original;
+      [process.stdout.isTTY, process.stdout.columns, process.stderr.isTTY, process.stderr.columns] = original;
     }
   }
 

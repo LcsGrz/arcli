@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { VOUCHER_SHORTCUTS } from '../../../modules/billing/voucher-kind-map';
-import { EXPORT_VOUCHER_KINDS } from '../../../modules/export/export.kinds';
+import { EXPORT_VOUCHER_KINDS } from '../../../modules/catalog/export-kinds';
+import { VOUCHER_SHORTCUTS } from '../../../modules/catalog/voucher-kind-map';
 
 /**
  * El `arcli` compilado, como lo usa la gente: un proceso aparte, con su salida, su JSON y su exit code. Sin red ni
- * certificados: cada test usa una carpeta de config vacia con `ARCLI_CONFIG_DIR`. Corre con `yarn test:e2e`,
- * despues de `yarn build`.
+ * certificados: cada test usa una carpeta de config vacia con `ARCLI_CONFIG_DIR`. Corre con `bun run test:e2e`,
+ * despues de `bun run build`.
  */
 const CLI = resolve('dist/cli/index.js');
 const VERSION = (JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version;
@@ -48,7 +48,7 @@ function json(text: string): Record<string, unknown> {
 
 beforeAll(() => {
   if (!existsSync(CLI)) {
-    throw new Error('No está dist/cli/index.js: corré `yarn build` antes de `yarn test:e2e`.');
+    throw new Error('No está dist/cli/index.js: corré `bun run build` antes de `bun run test:e2e`.');
   }
 });
 

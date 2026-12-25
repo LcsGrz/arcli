@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { InputValidationError } from '../../../lib/errors/app-error';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
 import { type ExportInputOptions, resolveExportInput } from '../export.input';
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../export.kinds';
 
 /** REV-52: la entrada de la E sin commander ni disco, como la arma quien no es el CLI. */
 
@@ -16,10 +16,9 @@ describe('resolveExportInput', () => {
 
     expect(
       // El nombre con la clave nueva: `cliente` con un nombre está deprecado y avisa (CLIENTES-1 PR 3).
-      resolve({ file: { fechaComprobante: 'hoy', items, montoTotal: 20, paisDestino: 203, receptorNombre: 'ACME' } }),
+      resolve({ file: { fechaComprobante: 'hoy', items, paisDestino: 203, receptorNombre: 'ACME' } }),
     ).toMatchObject({
       input: {
-        amount: 20,
         clientName: 'ACME',
         destinationCountry: '203',
         emit: false,

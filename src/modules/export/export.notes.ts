@@ -1,17 +1,14 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
+import { isPositiveInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { assertRules } from '../../lib/rules/rules';
+import { arcaRewrite, fitsArcaRewrite } from '../../lib/text/arca-rewrite';
+import { joinWithAnd } from '../../lib/text/join-with-and';
+import { normalizeSearchText } from '../../lib/text/search';
 import { upperFirst } from '../../lib/text/title-case';
 import { creditNoteOverTotalError, isCreditNoteOverTotal } from '../billing/billing.associated-lookup';
-import { ARCA_LOCAL_CURRENCY_CODE, isSameCurrency } from '../billing/currency-codes';
-import { formatVoucherSubject, formatVoucherWithArticle } from '../billing/voucher-names';
-import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
-import { VoucherQueryError, voucherQueryErrorMessage } from '../vouchers/voucher-history';
-import { formatVoucherNumber } from '../vouchers/voucher-number';
-
-import { resolveExportRuleDate } from './export.dates';
-import type { ExportGateway } from './export.gateway';
+import { ARCA_LOCAL_CURRENCY_CODE, isSameCurrency } from '../catalog/currency-codes';
 import {
   EXPORT_CREDIT_NOTE_KIND,
   EXPORT_DEBIT_NOTE_KIND,
@@ -20,20 +17,27 @@ import {
   type ExportVoucherKind,
   getExportVoucherKindByArcaType,
   getExportVoucherKindByShortcut,
-} from './export.kinds';
-import { assertExportPointOfSaleRange } from './export.numbering';
+} from '../catalog/export-kinds';
+import { EXPORT_TEXT_LIMITS } from '../catalog/export-texts';
+import { DEFAULT_EXPORT_TYPE, SERVICES_EXPORT_TYPE } from '../catalog/export-values';
+import { formatVoucherSubject, formatVoucherWithArticle } from '../catalog/voucher-names';
+import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
+import { VoucherQueryError, voucherQueryErrorMessage } from '../vouchers/voucher-history';
+import { formatVoucherNumber } from '../vouchers/voucher-number';
+
+import { describeWrittenRate } from './export.currency';
+import { resolveExportRuleDate } from './export.dates';
+import { CHECK_COPIED_TEXTS_HINT, copiedDoubtfulWarnings } from './export.free-texts';
+import type { ExportGateway } from './export.gateway';
+import { assertExportPointOfSaleRange, EXPORT_ASSOCIATED_POINT_OF_SALE_LABEL } from './export.numbering';
 import type { ExportRule, ExportRuleContext } from './export.rule-types';
 import { isSameExportClient, isSameExportCountry, isSameExportIncoterm } from './export.same';
-import {
-  DEFAULT_EXPORT_TYPE,
-  type ExportAssociatedVoucherInput,
-  type ExportIssuedVoucher,
-  type ExportVoucherInput,
-  type ExportVoucherQuery,
-  SERVICES_EXPORT_TYPE,
+import type {
+  ExportAssociatedVoucherInput,
+  ExportIssuedVoucher,
+  ExportVoucherInput,
+  ExportVoucherQuery,
 } from './export.types';
-
-/** Servicios: el tipo de la nota en el que ARCA la compara con el asociado (2040 a 2055, WSFEX v3.1.0). */
 
 const ASSOCIATED_SHORTCUTS = EXPORT_VOUCHER_KINDS.map((kind) => `\`${kind.shortcut}\``)
   .join(', ')
@@ -133,19 +137,17 @@ export function resolveExportAssociatedQuery(options: {
     throw missingAssociatedNumberError(kind);
   }
 
-  if (!Number.isInteger(input.number) || input.number < 1) {
-    throw new InputValidationError('El número del comprobante asociado tiene que ser un número entero positivo.');
+  if (!isPositiveInteger(input.number)) {
+    throw new InputValidationError(`El número del comprobante asociado ${POSITIVE_INTEGER_REASON}.`);
   }
 
   const pointOfSale = input.pointOfSale ?? options.pointOfSale;
 
-  if (!Number.isInteger(pointOfSale) || pointOfSale < 1) {
-    throw new InputValidationError(
-      'El punto de venta del comprobante asociado tiene que ser un número entero positivo.',
-    );
+  if (!isPositiveInteger(pointOfSale)) {
+    throw new InputValidationError(`El punto de venta del comprobante asociado ${POSITIVE_INTEGER_REASON}.`);
   }
 
-  assertExportPointOfSaleRange(pointOfSale, 'El punto de venta del comprobante asociado');
+  assertExportPointOfSaleRange(pointOfSale, EXPORT_ASSOCIATED_POINT_OF_SALE_LABEL);
 
   if (isForeignAssociated(input.cuit, emitterCuit)) {
     throw new InputValidationError(
@@ -196,6 +198,52 @@ export function assertExportNoteFields(input: ExportVoucherInput, kind: ExportVo
   }
 }
 
+/**
+ * El aviso de los textos que la nota tomo de ARCA con `¿` (`doubtfulTexts` del asociado): puede faltar una letra, o ser
+ * el signo de una pregunta. Lo que se escribio en la nota no cuenta. Sin `namesOptions` (el asistente) tambien mira los
+ * items, que arrancan con los del asociado.
+ */
+export function associatedTextsWarnings(
+  associated: ExportIssuedVoucher,
+  note: {
+    /** La nota ya completada con su asociado. */
+    readonly input: ExportVoucherInput;
+    readonly namesOptions: boolean;
+    readonly rawInput: ExportVoucherInput;
+  },
+): string[] {
+  const { input, namesOptions, rawInput } = note;
+  const texts = (associated.doubtfulTexts ?? []).filter(({ field, value }) =>
+    field === 'item' || field === 'itemCode'
+      ? !namesOptions &&
+        (rawInput.description === value || rawInput.items?.some(({ description }) => description === value))
+      : rawInput[field] === undefined && input[field] === value,
+  );
+  const flags = texts.flatMap(({ field }) =>
+    field === 'item' || field === 'itemCode' ? [] : [`\`${EXPORT_TEXT_LIMITS[field].flag}\``],
+  );
+
+  return copiedDoubtfulWarnings(
+    `La nota toma de ${describeVoucher(associated)}`,
+    texts,
+    namesOptions
+      ? `Si falta alguna, pasá el texto correcto con ${joinWithAnd(flags, ' o ')}.`
+      : CHECK_COPIED_TEXTS_HINT,
+  );
+}
+
+/**
+ * El mismo cliente, tambien si se corrigio el nombre que ARCA guardo con `¿`: no se pierde lo que depende de el. Se
+ * compara con el nombre como lo devuelve ARCA: da lo mismo si el asociado esta guardado en esta computadora (con sus
+ * letras) o no.
+ */
+function isAssociatedClient(written: string, associated: string): boolean {
+  return (
+    isSameExportClient(written, associated) ||
+    fitsArcaRewrite(normalizeSearchText(written).trim(), normalizeSearchText(arcaRewrite(associated)).trim())
+  );
+}
+
 /** Lo del asociado que depende de otro dato: va solo si ese dato de la nota es el mismo. */
 function dependentFields(
   associated: ExportIssuedVoucher,
@@ -209,7 +257,7 @@ function dependentFields(
   ExportVoucherInput,
   'clientAddress' | 'clientCountryCuit' | 'clientTaxId' | 'exchangeRate' | 'incotermDescription'
 > {
-  const sameClient = isSameExportClient(note.clientName, associated.clientName);
+  const sameClient = isAssociatedClient(note.clientName, associated.clientName);
   const sameCountry = isSameExportCountry(note.destinationCountry, String(associated.destinationCountry));
   const sameIncoterm = isSameExportIncoterm(note.incoterm ?? '', associated.incoterm ?? '');
   const sameCurrency = isSameCurrency(note.currencyCode, associated.currencyCode);
@@ -303,6 +351,8 @@ export function assertExportNoteMatchesAssociated(options: {
     readonly destinationCountry: number;
     readonly exchangeRate: number;
     readonly exportType: number;
+    /** De donde salio la cotizacion escrita, para nombrarla. */
+    readonly fromFile?: ExportVoucherInput['fromFile'];
   };
 }): void {
   const { associated, kind, note } = options;
@@ -385,7 +435,7 @@ export function assertExportNoteMatchesAssociated(options: {
 
   if (sameCurrency && note.exchangeRate !== associated.exchangeRate) {
     throw new InputValidationError(
-      `En servicios la cotización tiene que ser la de ${label} (${formatExchangeRate(associated.exchangeRate)}): ARCA rechaza otra (error 2053). Sacá \`--cotizacion-moneda\`.`,
+      `En servicios la cotización tiene que ser la de ${label} (${formatExchangeRate(associated.exchangeRate)}): ARCA rechaza otra (error 2053). Sacá ${describeWrittenRate(note)}.`,
     );
   }
 }

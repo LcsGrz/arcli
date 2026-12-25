@@ -76,6 +76,15 @@ describe('el texto de arcli datos copias (DATOS-1)', () => {
     expect(plain(formatLocalDataBackupsAsText({ base: 'clientes' }, [], true))).toContain(
       'Todavía no hay copias de clientes: la primera se hace al guardar un cliente.',
     );
+    expect(plain(formatLocalDataBackupsAsText({ base: 'recibidos', environment: 'produccion' }, [], true))).toContain(
+      'recibidos de producción: la primera se hace al importarlos.',
+    );
+  });
+
+  it.each([true, false])('de recibidos en testing no promete una copia: solo se importan en producción', (enabled) => {
+    expect(plain(formatLocalDataBackupsAsText({ base: 'recibidos', environment: 'testing' }, [], enabled))).toMatch(
+      /No hay copias de .*recibidos de testing: solo se importan en producción\./,
+    );
   });
 
   it('sin copias y con copias apagada: cómo prenderla', () => {

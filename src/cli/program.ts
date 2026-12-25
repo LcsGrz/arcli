@@ -19,6 +19,8 @@ import { registerMonotributoCommand } from './commands/monotributo.command';
 import { registerPadronCommand } from './commands/padron.command';
 import { registerParametersCommands } from './commands/parameters.command';
 import { registerPdfCommand } from './commands/pdf.command';
+import { registerPendingsCommand } from './commands/pending.command';
+import { registerPeriodVouchersCommand } from './commands/period-vouchers.command';
 import { registerStorybookCommand } from './commands/storybook.command';
 import { registerVatBookCommand } from './commands/vat-book.command';
 import { registerVoucherCheckCommand } from './commands/voucher-check.command';
@@ -27,6 +29,8 @@ import { configureCommandExits, configureUsageErrors, matchVersionByLongFlagOnly
 import { registerGlobalOptions } from './global-options';
 import { configureSpanishHelp, createProgramHeader, createProgramHelp } from './help';
 import { warnAboutIgnoredGlobalOptions } from './ignored-global-options';
+import { enableJsonHelp } from './json-help';
+import { rejectConflictingAliases } from './option-aliases';
 import { CLI_VERSION } from './version';
 
 export function createProgram(): Command {
@@ -42,13 +46,13 @@ export function createProgram(): Command {
     .description(
       'Emití y revisá comprobantes de ARCA desde la terminal, con validaciones claras y salida lista para automatizar.',
     )
-    .version(CLI_VERSION, '-V, --version', 'mostrar la versión instalada')
-    .showHelpAfterError('(usá `ayuda` para ver comandos y ejemplos)');
+    .version(CLI_VERSION, '-V, --version', 'mostrar la versión instalada');
 
   matchVersionByLongFlagOnly(program);
   configureSpanishHelp(program);
   registerGlobalOptions(program);
   warnAboutIgnoredGlobalOptions(program);
+  rejectConflictingAliases(program);
 
   registerBillingShortcutCommands(program);
   registerBillingFamilyCommands(program);
@@ -57,6 +61,7 @@ export function createProgram(): Command {
   registerCompletionCommands(program);
   registerConfigCommand(program);
   registerLocalDataCommand(program);
+  registerPendingsCommand(program);
   registerDesktopShortcutCommand(program);
   registerExamplesCommand(program);
   registerExportShortcutCommand(program);
@@ -67,10 +72,12 @@ export function createProgram(): Command {
   registerPdfCommand(program);
   registerParametersCommands(program);
   registerVoucherQueryCommands(program);
+  registerPeriodVouchersCommand(program);
   registerVatBookCommand(program);
   registerVoucherCheckCommand(program);
   registerStorybookCommand(program);
   configureCommandExits(program);
+  enableJsonHelp(program);
 
   program.addHelpText('beforeAll', ({ command }) => (command === program ? createProgramHeader() : ''));
   program.addHelpText('afterAll', ({ command }) => (command === program ? createProgramHelp() : ''));

@@ -6,7 +6,7 @@ import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
 import { systemClock } from '../../../services/time/system-clock';
 import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
-import { stripAnsi } from '../../../ui';
+import { printedInline } from '../../../testing/printed';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { runExportNoteFlow } from '../export-note.flow';
 import { noteInputEnv, noteSteps, runNoteFlow } from '../note.flow';
@@ -74,15 +74,6 @@ async function note(session: InteractiveSession, kind: 'credito' | 'debito' = 'c
   const state = await runWizard(noteSteps(session, 3, kind), { kind });
 
   return state && buildNoteInput(state, noteInputEnv(session, 3));
-}
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  ).replace(/[│┃╏\s]+/g, ' ');
 }
 
 describe('notas: volver y cambiar respuestas', () => {
@@ -192,18 +183,19 @@ describe('notas: volver y cambiar respuestas', () => {
     ).toEqual([undefined, 'periodo', 'periodo']);
   });
 
-  it('con un tipo de documento que el asistente no maneja avisa y vuelve a la asociación', async () => {
+  it('con un tipo de documento que el asistente no maneja avisa y sigue en la lista para elegir otra', async () => {
     script = createScript([
       [/Sobre qué comprobante/, 'Facturas'],
       [/Qué factura\?/, 'Factura C'],
       [/A qué la asociamos/, 'A una factura'],
       [/Sobre qué factura C/, '00003-00000014'],
+      [/Sobre qué factura C/, BACK],
       [/A qué la asociamos/, BACK],
       [/Sobre qué comprobante/, BACK],
     ]);
 
     expect(await note(createSession([invoice({ documentNumber: 1234, documentTypeCode: 89 })]))).toBeUndefined();
-    expect(printed()).toContain('tipo de documento que el asistente no soporta');
+    expect(printedInline()).toContain('tipo de documento que el asistente no soporta');
   });
 
   it('en una de período A: volver desde la alícuota y los opcionales cambia la alícuota', async () => {

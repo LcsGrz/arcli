@@ -1,18 +1,20 @@
 import type { Command } from 'commander';
 
-import { BatchEmissionError } from '../../modules/billing/billing.batch';
 import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
-import { previewBilling, reviewBilling } from '../../modules/billing/billing.preview';
+import { type BillingPreviewItem, previewBilling, reviewBilling } from '../../modules/billing/billing.preview';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
-import type { VoucherShortcut } from '../../modules/billing/billing.types';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
-import { getVoucherKindByShortcut } from '../../modules/billing/voucher-kind-map';
-import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import { unsentAfterBillingPreview } from '../../modules/billing/billing.unsent';
 import { buildVoucherReview } from '../../modules/billing/voucher-review';
+import type { VoucherShortcut } from '../../modules/catalog/voucher-kind.types';
+import { getVoucherKindByShortcut } from '../../modules/catalog/voucher-kind-map';
+import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import { canCompleteSavedClientFromPadron } from '../../modules/clients/saved-client';
 import { type ArcliConfig, isPadronLookupEnabled } from '../../modules/config/config.schemas';
+import { BatchEmissionError } from '../../modules/emission/batch.errors';
 import { localSaveOfBilling } from '../../modules/local-data/local-save.presenter';
+import { missingIssuerWarning } from '../../modules/pdf/pdf-issuer-warning';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { systemClock } from '../../services/time/system-clock';
 import { certificateWarnings, type CliArcaRuntime, resolveArcaRuntime } from '../arca-runtime';
@@ -20,21 +22,26 @@ import { type BillingGateways, createBillingGateways } from '../billing-gateways
 import { recordEmission, recordFailedPdfs } from '../emitted-vouchers';
 import { reportCliError } from '../error-output';
 import { getGlobalOptions, registerGlobalOptions } from '../global-options';
+import { isInteractiveTerminal } from '../interactive-terminal';
 import { type DeliveryInterruption, guardEmission, isCutting, type WhileAskingOptions } from '../interruption';
+import { failLeavingPending } from '../leave-pending';
 import { savedClientsAccess, writeSavedClientNotices } from '../local-clients';
 import {
   batchIdFor,
   LOCAL_RECORDS_WAITING_TEXT,
+  openLocalPendings,
   openLocalVoucherRecords,
   withLocalSaveWarnings,
   writeLocalSaveNotices,
   writeLocalSaveNoticesAfterJson,
 } from '../local-records';
 import { withPendingSpinner } from '../pending-spinner';
+import type { CorrectableRecords } from '../record-correction';
+import { emitUnlessRepeated } from '../repeated-sale';
 import { startSpinner } from '../spinner';
 
 import { showsBatchResult, writeBatchResult } from './billing.command.batch-result';
-import { runInteractiveBillingPreview } from './billing.command.interactive-preview';
+import { asksEmission, runInteractiveBillingPreview } from './billing.command.interactive-preview';
 import { writeBillingCommandResults, writePartialResultsFailure, writePdfOutcomes } from './billing.command.output';
 import { loadBillingCommandPlan, registerBillingOptions } from './billing.command.parser';
 import {
@@ -43,6 +50,7 @@ import {
   interruptiblePdfSteps,
   withoutGeneratingPdfs,
 } from './billing.command.pdf';
+import { assertLeavePendingApplies, readLeavePendingFlag, willAskToEmit } from './leave-pending-flag';
 import { readReviewFlag } from './review-flag';
 import { writeVoucherReview } from './voucher-review.output';
 
@@ -89,6 +97,8 @@ export async function writeResultsWithPdfs(
     readonly inputs: readonly BillingCommandInput[];
     readonly interactive: boolean;
     readonly interruption: DeliveryInterruption;
+    /** Ver `PdfStepOptions.records`. */
+    readonly records?: CorrectableRecords;
     readonly output: Parameters<typeof writeBillingCommandResults>[1];
   },
 ): Promise<boolean> {
@@ -160,13 +170,17 @@ export async function writeResultsWithPdfs(
 /** Los resultados con su PDF. Tras la segunda señal no se espera ni se pregunta nada: solo se muestra lo que se sabe. */
 async function attachPdfsOf(
   results: BillingExecutionResult[],
-  options: Pick<Parameters<typeof writeResultsWithPdfs>[1], 'config' | 'inputs' | 'interactive' | 'interruption'>,
+  options: Pick<
+    Parameters<typeof writeResultsWithPdfs>[1],
+    'config' | 'inputs' | 'interactive' | 'interruption' | 'records'
+  >,
   asking: WhileAskingOptions = {},
 ): Promise<BillingExecutionResult[]> {
   const pdfOptions = {
     config: options.config,
     inputs: options.inputs.slice(0, results.length),
     interactive: options.interactive,
+    records: options.records,
     results,
   };
 
@@ -175,9 +189,9 @@ async function attachPdfsOf(
     : attachPdfs(pdfOptions, interruptiblePdfSteps(options.interruption, asking));
 }
 
-/** Un lote cortado con Ctrl+C o `SIGTERM`: antes de enviar el que seguía (`CANCELLED`). */
+/** Un lote cortado con Ctrl+C o `SIGTERM`, antes de enviar el que seguía. */
 function isCutBySignal(error: unknown): boolean {
-  return error instanceof BatchEmissionError && error.details.codigoCausa === 'CANCELLED';
+  return error instanceof BatchEmissionError && error.isCutBySignal;
 }
 
 /** Si tampoco se puede escribir el aviso, lo que importa es el error de emision. */
@@ -258,6 +272,18 @@ export async function deliverBillingOutcome(
   }
 }
 
+function withMissingIssuerWarning(item: BillingPreviewItem, config: ArcliConfig): BillingPreviewItem {
+  const warning = missingIssuerWarning(config, item.input.pdf);
+
+  if (!warning) {
+    return item;
+  }
+
+  const warnings = [...item.warnings, warning];
+
+  return { ...item, preview: { ...item.preview, warnings }, warnings };
+}
+
 export interface BillingCommandOptions {
   /** Avisos que arma quien llama, como los flags de la E salteados en `arcli factura a`. */
   readonly extraWarnings?: readonly string[];
@@ -284,12 +310,14 @@ export async function executeBillingCommand(
   dependencies: BillingCommandDependencies = DEFAULT_DEPENDENCIES,
 ): Promise<void> {
   const globalOptions = getGlobalOptions(command);
-  let spinner: ReturnType<typeof startSpinner> = null;
+  // Con el tipo así, TypeScript no lo da por `null` al atajar un error: se asigna en otra función.
+  let spinner = null as ReturnType<typeof startSpinner>;
   const voucherKind = getVoucherKindByShortcut(shortcut);
 
   try {
     // Antes de leer nada: con un flag de emisión es un error de entrada.
     const reviewing = readReviewFlag(command);
+    const leavesPending = readLeavePendingFlag(command);
     const runtime = dependencies.resolveRuntime(globalOptions);
     // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1).
     const savedClients = savedClientsAccess(runtime.config, { quiet: runtime.outputJson });
@@ -305,6 +333,23 @@ export async function executeBillingCommand(
       systemClock,
       { collectErrors: reviewing },
     );
+    const willAsk = willAskToEmit(plan.modeSource, runtime.outputJson);
+    const wasForEmission = (input: BillingCommandInput) => input.emit || willAsk;
+
+    // Con todo el lote ilegible, el error es el de cada comprobante.
+    assertLeavePendingApplies(leavesPending, plan.inputs.length === 0 || plan.inputs.some(wasForEmission));
+
+    const loteId = batchIdFor(plan.isBatch);
+    const pendings = openLocalPendings(runtime);
+    const leaving = {
+      environment: runtime.environment,
+      flag: leavesPending,
+      interactive: isInteractiveTerminal(),
+      isArray: plan.isBatch,
+      isBatch: plan.total > 1,
+      json: runtime.outputJson,
+      pendings,
+    };
     const gateways = dependencies.createGateways(runtime);
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
     const previewOptions = {
@@ -331,9 +376,18 @@ export async function executeBillingCommand(
       return;
     }
 
-    const items = await withPendingSpinner(runtime.outputJson ? null : 'Consultando ARCA...', () =>
+    const previewed = await withPendingSpinner(runtime.outputJson ? null : 'Consultando ARCA...', () =>
       previewBilling(previewOptions),
+    ).catch((error: unknown) =>
+      failLeavingPending(error, {
+        ...leaving,
+        unsent: unsentAfterBillingPreview(error, { clock: systemClock, loteId, plan, runtime, wasForEmission }),
+      }),
     );
+    // Sin nadie que confirme no se piden los datos del emisor: cada comprobante que pide PDF lo avisa.
+    const items = asksEmission({ items: previewed, modeSource: plan.modeSource, runtime })
+      ? previewed
+      : previewed.map((item) => withMissingIssuerWarning(item, runtime.config));
 
     const preview = await runInteractiveBillingPreview({
       batch: plan.isBatch,
@@ -351,6 +405,7 @@ export async function executeBillingCommand(
     const { excluded, previewShown } = preview;
     // Con comprobantes sacados en la vista del lote, `preview.items` trae solo los que se emiten, en orden.
     const inputs = preview.items.map(({ input }) => input);
+    const config = preview.completedConfig ?? runtime.config;
 
     const emitting = inputs.some((input) => input.emit);
     const emittedVouchers =
@@ -360,16 +415,13 @@ export async function executeBillingCommand(
           ? formatVoucherWithArticle(voucherKind)
           : 'el comprobante';
 
-    spinner = runtime.outputJson
-      ? null
-      : startSpinner(emitting ? `Emitiendo ${emittedVouchers} en ARCA...` : 'Preparando la vista previa...');
-
     const deliveryOptions = {
       batchViewShown: preview.batchViewShown,
-      config: runtime.config,
+      config,
       excluded,
       inputs,
-      interactive: !runtime.outputJson && Boolean(process.stdin.isTTY && process.stdout.isTTY),
+      interactive: !runtime.outputJson && isInteractiveTerminal(),
+      records: () => openLocalVoucherRecords(runtime),
       output: {
         batch: plan.isBatch,
         environment: runtime.environment,
@@ -391,31 +443,63 @@ export async function executeBillingCommand(
       },
     });
 
-    await guardEmission(
-      { json: runtime.outputJson, onCut: () => spinner?.stop() },
-      (interruption) =>
-        emitBilling({
-          ...interruption,
-          clients: savedClients.touchStore(),
-          clock: systemClock,
-          gateway: gateways.billing,
-          items: planBillingEmission(preview.items),
-          loteId: batchIdFor(plan.isBatch),
-          onEmitted: (result) => {
-            recordEmission(result);
+    await emitUnlessRepeated(
+      {
+        // La persona que confirmó la vista previa.
+        asks: asksEmission({ items: previewed, modeSource: plan.modeSource, runtime }),
+        cleanUp: pendings.cleanUp,
+        environment: runtime.environment,
+        isBatch: plan.isBatch,
+        writeNotices: pendings.writeNotices,
+      },
+      async ({ seenSales, willAsk: asksIfRepeated }) => {
+        spinner = runtime.outputJson
+          ? null
+          : startSpinner(emitting ? `Emitiendo ${emittedVouchers} en ARCA...` : 'Preparando la vista previa...');
+
+        await guardEmission(
+          { json: runtime.outputJson, onCut: () => spinner?.stop() },
+          (interruption) =>
+            emitBilling({
+              ...interruption,
+              clients: savedClients.touchStore(),
+              clock: systemClock,
+              gateway: gateways.billing,
+              history: gateways.history,
+              items: planBillingEmission(preview.items),
+              loteId,
+              onEmitted: (result) => {
+                recordEmission(result);
+              },
+              pending: pendings.store,
+              records,
+              runtime: { ...runtime, config },
+              scope: { ...plan, excluded },
+              seenSales,
+            }),
+          async (outcome, interruption) => {
+            spinner?.stop();
+
+            if (asksIfRepeated(outcome)) {
+              return;
+            }
+
+            if (!('error' in outcome)) {
+              setExitCodeForResults(outcome.results);
+            }
+
+            try {
+              await deliverBillingOutcome(outcome, { ...deliveryOptions, interruption }, savedClients);
+            } catch (error) {
+              // Con lo ya emitido a la vista. Un error de la entrega no deja nada pendiente.
+              const unsent = 'error' in outcome && error === outcome.error ? (outcome.unsent ?? []) : [];
+
+              await failLeavingPending(error, { ...leaving, unsent, whileAsking: interruption.whileAsking });
+            } finally {
+              await pendings.writeNotices();
+            }
           },
-          records,
-          runtime,
-          scope: { ...plan, excluded },
-        }),
-      async (outcome, interruption) => {
-        spinner?.stop();
-
-        if (!('error' in outcome)) {
-          setExitCodeForResults(outcome.results);
-        }
-
-        await deliverBillingOutcome(outcome, { ...deliveryOptions, interruption }, savedClients);
+        );
       },
     );
   } catch (error) {

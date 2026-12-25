@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Hook Stop de Claude Code. Si src/ cambió desde la última verificación verde de la sesión, corre
+// Hook Stop de Claude Code. Si src/ o el código de un paquete (packages/*/src) cambió desde la última verificación verde de la sesión, corre
 // ESLint --fix y los tests relacionados sobre los archivos cambiados, y typecheck del proyecto.
 // También corre al terminar un agente que lo declara en su frontmatter (SubagentStop): ahí compara contra
 // origin/dev y no contra HEAD, porque el agente suele commitear antes de terminar, en su propio worktree.
@@ -18,6 +18,8 @@ const TESTABLE = /\.(?:[cm]?[jt]sx?)$/;
 // Lo que ve quien usa el CLI: comandos (src/cli) y las validaciones y textos de cada módulo. Quedan afuera
 // los tests, la storybook (solo desarrollo) y los tipos internos (*.internal.ts).
 const CONTRACT = /^src\/(?:cli|modules\/(?!storybook\/)[^/]+)\/(?!(?:.*\/)?__tests__\/)(?!.*\.internal\.ts$)/;
+// `:(glob)`: sin eso, el `*` de git también cruza carpetas.
+const SOURCES = ['src', ':(glob)packages/*/src/**'];
 const DOCS = ['CHANGELOG.md', 'README.md', 'llms.txt', 'docs'];
 
 const input = readInput();
@@ -39,20 +41,17 @@ const before = fingerprint(changed);
 if (stamp.green === before) process.exit(0);
 if (stamp.failed === before) {
   // Ya se bloqueó una vez por este mismo diff: no insistir, avisarle a la persona.
-  writeOutput({ systemMessage: `La verificación de src/ sigue fallando con este diff (hook ${event}).` });
+  writeOutput({ systemMessage: `La verificación del código sigue fallando con este diff (hook ${event}).` });
   process.exit(0);
 }
 
 const existing = changed.filter((file) => existsSync(join(root, file)));
 const lintable = existing.filter((file) => LINTABLE.test(file));
 const testable = existing.filter((file) => TESTABLE.test(file));
-// Con la config del pre-commit, que da 30 s por test (ver vitest.related.config.ts).
-const RELATED_CONFIG = ['--config', 'vitest.related.config.ts'];
 const failures = [
   lintable.length > 0 && check('ESLint', 'eslint', ['--fix', ...lintable]),
   check('typecheck', 'tsc', ['--project', 'tsconfig.typecheck.json', '--pretty', 'false']),
-  testable.length > 0 &&
-    check('tests relacionados', 'vitest', ['related', '--run', '--passWithNoTests', ...RELATED_CONFIG, ...testable]),
+  testable.length > 0 && check('tests relacionados', 'vitest', ['related', '--run', '--passWithNoTests', ...testable]),
 ].filter(Boolean);
 
 // ESLint --fix puede haber reformateado: la huella que se guarda es la de después.
@@ -63,11 +62,11 @@ if (failures.length > 0) {
   if (event === 'SubagentStop') {
     // Si el agente termina con su informe, el bloqueo puede no llegarle: el aviso le llega igual a quien lo lanzó.
     writeOutput({
-      systemMessage: `El agente ${input.agent_type ?? ''} terminó con la verificación de src/ fallida en ${root}: no mergear sin revisarlo.`,
+      systemMessage: `El agente ${input.agent_type ?? ''} terminó con la verificación del código fallida en ${root}: no mergear sin revisarlo.`,
     });
   }
   process.stderr.write(
-    `Verificación de src/ fallida (hook ${event}, scripts/agent/stop-check.mjs):\n\n${failures.join('\n\n')}\n\n` +
+    `Verificación del código fallida (hook ${event}, scripts/agent/stop-check.mjs):\n\n${failures.join('\n\n')}\n\n` +
       'Arreglalo antes de terminar; si el error no lo causó tu cambio, decilo.\n',
   );
   process.exit(2);
@@ -89,14 +88,14 @@ if (remind) {
 process.exit(0);
 
 function changedSourceFiles() {
-  const tracked = lines(git('diff', '--name-only', base, '--', 'src'));
-  return [...new Set([...tracked, ...untracked('src')])].sort();
+  const tracked = lines(git('diff', '--name-only', base, '--', ...SOURCES));
+  return [...new Set([...tracked, ...untracked(...SOURCES)])].sort();
 }
 
 function fingerprint(files) {
   if (files.length === 0) return '';
-  const hash = createHash('sha256').update(git('diff', base, '--', 'src'));
-  for (const file of untracked('src')) hash.update(file).update(readText(join(root, file)));
+  const hash = createHash('sha256').update(git('diff', base, '--', ...SOURCES));
+  for (const file of untracked(...SOURCES)) hash.update(file).update(readText(join(root, file)));
   return hash.digest('hex');
 }
 
@@ -120,7 +119,7 @@ function check(label, bin, args) {
   return `## ${label}\n${shown || result.error?.message || 'falló sin salida'}${rest}`;
 }
 
-// Un worktree de agente sin `yarn install` usa las herramientas del checkout principal.
+// Un worktree de agente sin `bun install` usa las herramientas del checkout principal.
 function binPath(bin) {
   const local = join(root, 'node_modules', '.bin', bin);
   const main = process.env.CLAUDE_PROJECT_DIR && join(process.env.CLAUDE_PROJECT_DIR, 'node_modules', '.bin', bin);

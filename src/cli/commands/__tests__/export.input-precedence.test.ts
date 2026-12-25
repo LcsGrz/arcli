@@ -7,7 +7,7 @@ import {
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
   isExportNote,
-} from '../../../modules/export/export.kinds';
+} from '../../../modules/catalog/export-kinds';
 
 import { CBU_A, CUIT_A, CUIT_B } from './billing-fields.fixtures';
 import {
@@ -31,14 +31,20 @@ vi.mock('../../../services/files/read-json-file', async (importOriginal) => {
 
 const ITEM = { code: undefined, description: 'Del archivo', quantity: 2, unit: undefined, unitPrice: 10 };
 
+const AMOUNT_DEPRECATIONS = expect.arrayContaining([expect.stringContaining('deprecad')]);
+
 /** Los de la E; los de las notas van con su `kind`. */
 const FIELDS: ReadonlyArray<FieldCase<ExportVoucherKind>> = [
   {
+    // Deprecados hasta la 3.0.0: andan igual y avisan (los avisos, en export.amount-deprecation.test.ts).
     file: [
-      [{ montoTotal: 250.5 }, { amount: 250.5 }],
-      [{ monto: 250.5 }, { amount: 250.5 }],
+      [{ montoTotal: 250.5 }, { amount: 250.5, deprecations: AMOUNT_DEPRECATIONS }],
+      [{ monto: 250.5 }, { amount: 250.5, deprecations: AMOUNT_DEPRECATIONS }],
     ],
-    flags: forms(['--monto', '-m'], '1.500,50', 'amount', 1500.5),
+    flags: forms(['--monto', '-m'], '1.500,50', 'amount', 1500.5).map(([args, changes]) => [
+      args,
+      { ...changes, deprecations: AMOUNT_DEPRECATIONS },
+    ]),
     name: 'monto',
   },
   {
@@ -158,7 +164,8 @@ const FIELDS: ReadonlyArray<FieldCase<ExportVoucherKind>> = [
   },
   {
     // Con la moneda por defecto (DOL) en los dos niveles.
-    file: [[{ cotizacionMoneda: 1300 }, { exchangeRate: 1300 }]],
+    // `fromFile` hace que los mensajes nombren la clave del JSON.
+    file: [[{ cotizacionMoneda: 1300 }, { exchangeRate: 1300, fromFile: ['exchangeRate'] }]],
     flags: forms(['--cotizacion-moneda', '--cm'], '1.400,50', 'exchangeRate', 1400.5),
     name: 'cotización',
   },

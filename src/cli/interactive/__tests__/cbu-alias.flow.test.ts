@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { billingDefaultsFromConfig } from '../../../modules/billing/billing.defaults';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import { BillingService } from '../../../modules/billing/billing.service';
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { type ArcliConfig, arcliConfigSchema } from '../../../modules/config/config.schemas';
 import { buildEquivalentCommand } from '../../../modules/interactive/equivalent-command';
 import { buildInvoiceInput } from '../../../modules/interactive/invoice-input';

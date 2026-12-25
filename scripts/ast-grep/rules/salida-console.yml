@@ -1,0 +1,7 @@
+id: salida-console
+language: typescript
+severity: error
+message: console escribe sin sanitizar ni respetar `--json`. Usá writeTerminal* de src/ui/stream.
+rule:
+  pattern: console.$METHOD
+ignores: ["**/__tests__/**", "**/testing/**", "**/*.test.ts"]

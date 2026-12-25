@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { first } from '../../../testing/indices';
 import type { LastNumber, PeriodBoundary, VoucherPeriod } from '../../vouchers/voucher-record-store';
+import type { PeriodVoucher } from '../../vouchers/voucher-series';
 import {
   checkVatBookCompleteness,
   exportLookups,
-  type PeriodVoucher,
   type VatBookCompleteness,
   type VatBookCompletenessInput,
 } from '../vat-book.completeness';
@@ -31,9 +31,9 @@ const facturasA = (...numeros: number[]): PeriodVoucher[] =>
 
 /** El anterior y el siguiente de las facturas A del punto de venta 3, guardados fuera del mes. */
 const bordesA = (anterior?: number, siguiente?: number): PeriodBoundary => ({
-  ...(anterior === undefined ? {} : { previous: { fecha: '2026-10-31', numero: anterior } }),
+  ...(anterior === undefined ? {} : { previous: { fecha: '2026-10-31', fuente: 'arca', numero: anterior } }),
   puntoVenta: 3,
-  ...(siguiente === undefined ? {} : { next: { fecha: '2026-12-01', numero: siguiente } }),
+  ...(siguiente === undefined ? {} : { next: { fecha: '2026-12-01', fuente: 'arca', numero: siguiente } }),
   tipo: 1,
 });
 
@@ -127,6 +127,19 @@ describe('checkVatBookCompleteness: huecos', () => {
     expect(first(result.huecos).comando).toMatch(/^arcli \S+ fa\b.*--pv 3\b/);
   });
 
+  it('un último de ARCA viejo, anterior al hueco, no sirve: consultar de a uno, no ultimos --cantidad 0', async () => {
+    const result = await missing({
+      boundaries: [bordesA(100, 111)],
+      lastNumbers: [ultimoA(104, '2026-11-10T12:00:00.000Z')],
+      records: facturasA(101, 105, 110),
+    });
+
+    expect(result.huecos.map(({ comando, desde }) => [desde, comando])).toContainEqual([
+      106,
+      'arcli consultar fa <número> --pv 3',
+    ]);
+  });
+
   it('un rango usa ultimos si ARCA dijo un último que lo alcanza; si no, consultar de a uno', async () => {
     const withLast = (numero: number) =>
       missing({
@@ -150,9 +163,9 @@ describe('checkVatBookCompleteness: huecos', () => {
     const result = await missing({
       boundaries: [
         {
-          previous: { fecha: '2026-10-20', numero: 30 },
+          previous: { fecha: '2026-10-20', fuente: 'arca', numero: 30 },
           puntoVenta: 4,
-          next: { fecha: '2026-12-02', numero: 34 },
+          next: { fecha: '2026-12-02', fuente: 'arca', numero: 34 },
           tipo: 19,
         },
       ],
@@ -244,19 +257,36 @@ describe('checkVatBookCompleteness: los bordes del mes', () => {
     const result = await missing({
       boundaries: [bordesA(100)],
       records: facturasA(101, 102, 103, 104),
-      lastNumbers: [ultimoA(106, '2026-12-02T15:00:00.000Z')],
+      lastNumbers: [ultimoA(106, '2026-12-15T15:00:00.000Z')],
     });
 
     expect(result.bordes.map(({ lado }) => lado)).toEqual(['fin']);
+  });
+
+  it('con los dos bordes sin confirmar dice desde cuándo correr ultimos', async () => {
+    const result = await missing({ boundaries: [bordesA(98)], records: facturasA(101, 102, 103, 104) });
+
+    expect(result.bordes.map(({ lado }) => lado)).toEqual(['inicio', 'fin']);
+    expect(result.ultimosDespuesDel).toBe('2026-12-10');
+  });
+
+  it('el último de ARCA de otro tipo no confirma el fin', async () => {
+    const result = await missing({
+      boundaries: [bordesA(100)],
+      lastNumbers: [{ consultadoEl: '2026-12-15T12:00:00.000Z', numero: 104, puntoVenta: 3, tipo: 6 }],
+      records: facturasA(101, 102, 103, 104),
+    });
+
+    expect(result.bordes.filter(({ tipo }) => tipo === 1).map(({ lado }) => lado)).toEqual(['fin']);
   });
 });
 
 describe('checkVatBookCompleteness: tipos y puntos de venta sin comprobantes en el mes', () => {
   /** Notas de crédito B del punto de venta 3: la última guardada es de octubre. */
   const notasB = (siguiente?: number): PeriodBoundary => ({
-    previous: { fecha: '2026-10-15', numero: 40 },
+    previous: { fecha: '2026-10-15', fuente: 'arca', numero: 40 },
     puntoVenta: 3,
-    ...(siguiente === undefined ? {} : { next: { fecha: '2026-12-03', numero: siguiente } }),
+    ...(siguiente === undefined ? {} : { next: { fecha: '2026-12-03', fuente: 'arca', numero: siguiente } }),
     tipo: 8,
   });
 
@@ -292,6 +322,48 @@ describe('checkVatBookCompleteness: tipos y puntos de venta sin comprobantes en 
 
     expect(result.bordes.map(({ lado }) => lado)).toEqual(['mes']);
     expect(result.ultimosDespuesDel).toBe('2026-12-10');
+  });
+});
+
+describe('checkVatBookCompleteness: series de WSFEv1 sin nada en el mes', () => {
+  it('la serie arranca en diciembre (la 1 es la siguiente al mes): no hubo en noviembre', async () => {
+    const result = await check({
+      boundaries: [{ next: { fecha: '2026-12-03', fuente: 'arca', numero: 1 }, puntoVenta: 3, tipo: 1 }],
+    });
+
+    expect(result).toEqual({ completo: true, revisado: [{ puntoVenta: 3, tipo: 1 }] });
+  });
+
+  it('solo la conoce ultimos, que dijo 0 pasada la ventana de fechas: no hubo en noviembre', async () => {
+    const result = await check({ lastNumbers: [ultimoA(0, '2026-12-15T12:00:00.000Z')] });
+
+    expect(result).toEqual({ completo: true, revisado: [{ puntoVenta: 3, tipo: 1 }] });
+  });
+});
+
+describe('checkVatBookCompleteness: el orden de las listas', () => {
+  it('por punto de venta, tipo y número, aunque la base los dé por tipo primero', async () => {
+    const sinDetalle = (numero: number, puntoVenta: number, tipo: number): PeriodVoucher => ({
+      fecha: '2026-11-10',
+      numero,
+      puntoVenta,
+      tipo,
+    });
+    const result = await missing({
+      records: [sinDetalle(20, 3, 6), sinDetalle(10, 5, 1), sinDetalle(18, 3, 6), sinDetalle(7, 3, 1)],
+    });
+
+    expect(result.sinDetalle.map(({ numero, puntoVenta, tipo }) => [puntoVenta, tipo, numero])).toEqual([
+      [3, 1, 7],
+      [3, 6, 18],
+      [3, 6, 20],
+      [5, 1, 10],
+    ]);
+    expect(result.revisado).toEqual([
+      { puntoVenta: 3, tipo: 1 },
+      { puntoVenta: 3, tipo: 6 },
+      { puntoVenta: 5, tipo: 1 },
+    ]);
   });
 });
 
@@ -344,8 +416,8 @@ describe('checkVatBookCompleteness: numeración que no sigue las fechas', () => 
   const desordenada = {
     boundaries: [
       {
-        next: { fecha: '2026-12-12', numero: 23 },
-        previous: { fecha: '2026-10-30', numero: 21 },
+        next: { fecha: '2026-12-12', fuente: 'arca', numero: 23 },
+        previous: { fecha: '2026-10-30', fuente: 'arca', numero: 21 },
         puntoVenta: 4,
         tipo: 19,
       },
@@ -359,7 +431,7 @@ describe('checkVatBookCompleteness: numeración que no sigue las fechas', () => 
   const afuera = (numero: number, fecha: string) => ({ fecha, numero, puntoVenta: 4, tipo: 19 });
 
   it('en la E, pide los que faltan en el mes y una tanda de anteriores desde el primero; en WSFEv1, nada', () => {
-    // La 21 falta en el mes; hacia atrás, de la 19 a la 1 (menos de una tanda de 50). El fin lo cierra la 23 (12/12).
+    // La 21 falta en el mes; hacia atrás, de la 19 a la 1 (menos de una tanda de 1000). El fin lo cierra la 23 (12/12).
     expect(exportLookups({ ...desordenada, lastNumbers: [], periodo: NOVEMBER })).toEqual([
       { numeros: [21, ...Array.from({ length: 19 }, (_, step) => 19 - step)], puntoVenta: 4, tipo: 19 },
     ]);
@@ -461,8 +533,8 @@ describe('checkVatBookCompleteness: los bordes de la E (WSFEX deja fechar 5 día
     tipo: 19,
   });
   const bordesE = (previous: { fecha: string; numero: number }, next: { fecha: string; numero: number }) => ({
-    next,
-    previous,
+    next: { ...next, fuente: 'arca' },
+    previous: { ...previous, fuente: 'arca' },
     puntoVenta: 4,
     tipo: 19,
   });
@@ -498,7 +570,7 @@ describe('checkVatBookCompleteness: los bordes de la E (WSFEX deja fechar 5 día
 describe('checkVatBookCompleteness: una serie de la E que no se terminó de revisar', () => {
   it('va en sinRevisar, sin pedir un número que tal vez ya está guardado', async () => {
     const result = await missing({
-      boundaries: [{ previous: { fecha: '2026-10-29', numero: 30 }, puntoVenta: 4, tipo: 19 }],
+      boundaries: [{ previous: { fecha: '2026-10-29', fuente: 'arca', numero: 30 }, puntoVenta: 4, tipo: 19 }],
       records: [{ detalleCompleto: true, fecha: '2026-11-03', numero: 31, puntoVenta: 4, tipo: 19 }],
       sinTerminar: [{ puntoVenta: 4, tipo: 19 }],
     });

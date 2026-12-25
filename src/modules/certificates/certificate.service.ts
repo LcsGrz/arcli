@@ -9,6 +9,7 @@ import {
   normalizeCertificatePem,
   readArcaCertificate,
 } from '../../lib/security/arca-certificate';
+import { computeCertificateExpiry } from '../../lib/security/certificate';
 import { createCertificateRequest } from '../../lib/security/certificate-request';
 import type { Clock } from '../../lib/time/clock';
 import { type ArcliConfig, type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
@@ -46,6 +47,8 @@ export interface GeneratedCertificateRequest {
   readonly csrPem: string;
   readonly cuit: string;
   readonly environment: ArcliEnvironment;
+  /** Ya habia un certificado que se puede usar: se sigue facturando con el hasta importar el nuevo. */
+  readonly hasActiveCertificate: boolean;
   readonly keyPath: string;
   readonly requestPath: string;
 }
@@ -76,13 +79,44 @@ export interface CertificateStatus {
   readonly environment: ArcliEnvironment;
   readonly expiresAt?: Date;
   readonly keyPath?: string;
-  /** El CSR de un pedido de `generar` sin importar. */
+  /** El CSR de un pedido de `generar` sin importar (ver `pendingRequest`). */
   readonly pendingRequestPath?: string;
+  /** La clave del pedido pendiente existe y no se puede leer: cual y por que, con la ruta abreviada. */
+  readonly pendingProblem?: string;
   /** El certificado configurado no se pudo leer (no existe o no es X.509). */
   readonly unreadable: boolean;
 }
 
+/** Un pedido de `generar` sin importar. */
+export interface PendingCertificateRequest {
+  /** El CSR, para volver a mostrarlo; falta si se borro o no se puede leer. */
+  readonly csrPem?: string;
+  /** La clave existe y no se puede leer: cual y por que. Importar con ese pedido va a fallar. */
+  readonly problem?: string;
+  readonly requestPath: string;
+}
+
 export const DEFAULT_CERTIFICATE_ALIAS = 'arcli';
+
+/**
+ * El error de `generar` cuando ya hay un pedido sin importar; el asistente muestra el mismo. Si su clave no se puede
+ * leer, lo dice: `--reemplazar` no la arregla, hay que reponer el permiso.
+ */
+export function pendingRequestError(environment: ArcliEnvironment, pending: PendingCertificateRequest): AppError {
+  const label = formatEnvironmentLabel(environment);
+
+  return pending.problem
+    ? certificateError(
+        'CERTIFICATE_REQUEST_PENDING',
+        `Ya hay un pedido de certificado de ${label} sin importar, y no se pudo leer ${pending.problem}.`,
+        'Revisá que tu usuario tenga permiso para leer esa clave y su carpeta, y volvé a intentar.',
+      )
+    : certificateError(
+        'CERTIFICATE_REQUEST_PENDING',
+        `Ya hay un pedido de certificado de ${label} sin importar.`,
+        `Si ya subiste el CSR a ARCA, importá el certificado con \`arcli certificado importar <archivo>\`. Para descartarlo y armar otro, sumá \`--reemplazar\`.`,
+      );
+}
 
 function certificateError(code: ErrorCode, message: string, suggestion?: string): AppError {
   return new AppError(message, { code, suggestion });
@@ -107,18 +141,14 @@ export class CertificateService {
     const cuit = this.requireCuit(config);
     const files = this.files(cuit, options.environment);
 
-    // Sin `--reemplazar`, un pedido que no se puede leer no se pisa: la clave podria ser la del CSR que ya se subio.
-    const pendingKey = options.replace
-      ? this.store.readIfExists(files.pendingKey)
-      : this.store.readUnlessMissing(files.pendingKey);
+    // Sin `--reemplazar`, un pedido no se pisa, tampoco si su clave no se puede leer: podria ser la del CSR ya subido.
+    const pending = options.replace ? undefined : this.pendingRequest(options.environment);
 
-    if (pendingKey && !options.replace) {
-      throw certificateError(
-        'CERTIFICATE_REQUEST_PENDING',
-        `Ya hay un pedido de certificado de ${formatEnvironmentLabel(options.environment)} sin importar.`,
-        `Si ya subiste el CSR a ARCA, importá el certificado con \`arcli certificado importar <archivo>\`. Para descartarlo y armar otro, sumá \`--reemplazar\`.`,
-      );
+    if (pending) {
+      throw pendingRequestError(options.environment, pending);
     }
+
+    const hasActive = this.hasActiveCertificate(options.environment);
 
     const alias = options.alias?.trim() || DEFAULT_CERTIFICATE_ALIAS;
     const request = createCertificateRequest({ alias, cuit, organization: config.emisor.razonSocial });
@@ -133,6 +163,7 @@ export class CertificateService {
       csrPem: request.csrPem,
       cuit,
       environment: options.environment,
+      hasActiveCertificate: hasActive,
       keyPath: files.pendingKey,
       requestPath: files.pendingRequest,
     };
@@ -142,8 +173,7 @@ export class CertificateService {
   public status(environment: ArcliEnvironment): CertificateStatus {
     const config = this.config.getConfig();
     const certificatePath = config.cert[environment];
-    const files = config.cuit ? this.files(config.cuit, environment) : undefined;
-    const pending = files && this.store.readIfExists(files.pendingKey) !== undefined ? files.pendingRequest : undefined;
+    const pending = this.pendingRequest(environment);
     let info: ArcaCertificateInfo | undefined;
 
     try {
@@ -158,16 +188,57 @@ export class CertificateService {
       environment,
       expiresAt: info?.expiresAt,
       keyPath: config.key[environment],
-      pendingRequestPath: pending,
+      pendingProblem: pending?.problem,
+      pendingRequestPath: pending?.requestPath,
       unreadable: Boolean(certificatePath) && !info,
     };
   }
 
-  /** El CSR pendiente del entorno, para volver a mostrarlo. */
-  public readPendingRequest(environment: ArcliEnvironment): string | undefined {
+  /**
+   * Hay un certificado con el que se sigue facturando mientras haya un pedido pendiente: configurado, legible, sin
+   * vencer y con su clave configurada y legible.
+   */
+  public hasActiveCertificate(environment: ArcliEnvironment): boolean {
+    const status = this.status(environment);
+
+    if (!status.certificatePath || status.unreadable || !status.expiresAt || !status.keyPath) {
+      return false;
+    }
+
+    const key = readKey(this.store, status.keyPath);
+
+    return key.content !== undefined && !computeCertificateExpiry(status.expiresAt, this.clock.now()).isExpired;
+  }
+
+  /**
+   * Si quedo un pedido sin importar. Lo decide la clave `.nueva.key`, como en `generar` e `importar`: es lo que hace
+   * falta para importar el certificado; un CSR sin su clave no sirve y `generar` lo pisa. Una clave que existe y no se
+   * puede leer sigue siendo un pedido, con `problem`. Solo lee archivos locales y no falla.
+   */
+  public pendingRequest(environment: ArcliEnvironment): PendingCertificateRequest | undefined {
     const cuit = this.config.getConfig().cuit;
 
-    return cuit ? this.store.readIfExists(this.files(cuit, environment).pendingRequest) : undefined;
+    if (!cuit) {
+      return undefined;
+    }
+
+    const files = this.files(cuit, environment);
+    const key = readKey(this.store, files.pendingKey);
+
+    if (key.content === undefined && !key.problem) {
+      return undefined;
+    }
+
+    let csrPem: string | undefined;
+
+    try {
+      csrPem = this.store.readUnlessMissing(files.pendingRequest);
+    } catch {
+      // El CSR solo se muestra: si no se puede leer, el pedido sigue estando.
+      csrPem = undefined;
+    }
+
+    return { csrPem, problem: key.problem, requestPath: files.pendingRequest };
   }
 
   /**
@@ -219,6 +290,10 @@ export class CertificateService {
       );
     }
 
+    // Volver a importar el activo no lo manda a `.anterior`: pisaría el respaldo del que de verdad era el anterior.
+    const activeCertificate = this.store.readIfExists(files.certificate);
+    const isActiveCertificate = activeCertificate !== undefined && normalizeCertificatePem(activeCertificate) === pem;
+
     this.store.ensureFolder(files);
 
     let keyPath = key.path;
@@ -230,8 +305,11 @@ export class CertificateService {
       keyPath = files.key;
     }
 
-    this.store.moveIfExists(files.certificate, files.previousCertificate);
-    this.store.write(files.certificate, pem);
+    if (!isActiveCertificate) {
+      this.store.moveIfExists(files.certificate, files.previousCertificate);
+      this.store.write(files.certificate, pem);
+    }
+
     // El certificado y su clave en una sola escritura: no puede quedar uno nuevo con la clave vieja.
     this.config.changeValues({
       remove: [],
@@ -307,7 +385,9 @@ export class CertificateService {
     config: ArcliConfig,
     environment: ArcliEnvironment,
   ): { readonly path: string; readonly pending: boolean } {
-    const pendingKey = this.store.readIfExists(files.pendingKey);
+    // Una pendiente que no se puede leer no frena: el certificado puede ser de la clave configurada.
+    const pending = readKey(this.store, files.pendingKey);
+    const pendingKey = pending.content;
 
     if (pendingKey && certificateMatchesKey(pem, pendingKey)) {
       return { path: files.pendingKey, pending: true };
@@ -320,8 +400,7 @@ export class CertificateService {
       return { path: configuredKeyPath, pending: false };
     }
 
-    // Sin permiso en la carpeta, `readIfExists` da lo mismo que si no hubiera pedido.
-    const pendingProblem = pendingKey === undefined ? readKey(this.store, files.pendingKey).problem : undefined;
+    const pendingProblem = pending.problem;
     const problem = configuredKey?.problem ?? pendingProblem;
     const downloadLatest = 'Bajá de ARCA el certificado que creaste con el último CSR de `arcli certificado generar`.';
 

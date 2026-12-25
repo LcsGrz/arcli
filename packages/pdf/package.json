@@ -1,0 +1,53 @@
+{
+  "name": "@arcli/pdf",
+  "version": "0.1.1",
+  "description": "PDF de los comprobantes electrónicos de ARCA, sin navegador.",
+  "homepage": "https://arcli.com.ar",
+  "bugs": {
+    "url": "https://github.com/LcsGrz/arcli/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LcsGrz/arcli.git",
+    "directory": "packages/pdf"
+  },
+  "license": "MIT",
+  "author": "LcsGrz",
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.22.1"
+  },
+  "scripts": {
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.json",
+    "test": "vitest run --root ../.. packages/pdf",
+    "ejemplo": "tsc --project tsconfig.json && node scripts/ejemplo.mjs"
+  },
+  "dependencies": {
+    "@expo-google-fonts/arimo": "0.4.3",
+    "pdfkit": "0.21.0",
+    "qrcode-generator": "2.0.4"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/pdfkit": "0.17.7",
+    "typescript": "6.0.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

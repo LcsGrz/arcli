@@ -21,6 +21,7 @@ import {
 import { removeTemporary } from './database-temporary';
 import { withSetAside } from './set-aside';
 import { loadSqliteDriver, type SqliteConnection, type SqliteDriver } from './sqlite-driver';
+import { receivedDatabaseSpec } from './sqlite-received-store';
 import { vouchersDatabaseSpec } from './sqlite-voucher-record-store';
 
 /**
@@ -78,6 +79,11 @@ export function listClientBackups(options: ClientBackupsOptions): Promise<readon
   return listBackups(clientsDatabaseSpec(options));
 }
 
+/** Las copias de recibidos.db de un CUIT y entorno, como `listVoucherBackups`. */
+export function listReceivedBackups(options: VoucherBackupsOptions): Promise<readonly LocalDataBackup[]> {
+  return listBackups(receivedDatabaseSpec(options));
+}
+
 function listBackups({ backups }: DatabaseSpec): Promise<readonly LocalDataBackup[]> {
   return Promise.resolve(
     listBackupFiles(backups).map(({ createdAt, kind, path, sizeBytes }) => ({ createdAt, kind, path, sizeBytes })),
@@ -128,6 +134,11 @@ export function restoreClientBackup(options: ClientBackupsOptions, backup: strin
   return restoreBackup(clientsDatabaseSpec(options), options, backup);
 }
 
+/** Repone recibidos.db desde una de sus copias, como `restoreClientBackup`: tampoco tiene tabla de eventos. */
+export function restoreReceivedBackup(options: VoucherBackupsOptions, backup: string): Promise<RestoredVoucherBackup> {
+  return restoreBackup(receivedDatabaseSpec(options), options, backup);
+}
+
 /** Restaurar una base cualquiera desde una copia: lo de `restoreVoucherBackup`, con la base que dice `spec`. */
 async function restoreBackup(
   spec: DatabaseSpec,
@@ -173,7 +184,7 @@ async function restoreBackup(
 
     waitForWriters(driver, spec);
 
-    return withSetAside(spec.file, 'reemplazada', now, 'locked', async (aside) => {
+    return withSetAside(spec.file, 'reemplazada', now, async (aside) => {
       await swapIn(spec, aside, build({ reemplazada: basename(aside) }), 'locked');
 
       return { replaced: aside, restoredFrom: backup };

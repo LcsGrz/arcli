@@ -43,6 +43,7 @@ const REQUIRED_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
   'certificado importar': [fileURLToPath(import.meta.url)],
   'clientes editar': ['acme'],
   'clientes ver': ['acme'],
+  'comprobantes importar': [fileURLToPath(import.meta.url)],
   // Los argumentos son opcionales (va `--qr` o los datos), pero sin ellos corta antes la validación.
   constatar: ['fb', '3-1', '--emisor', '30709965812', '-f', '1/11/2026', '-m', '1', '--cae', '76463926585341'],
   consultar: ['fc', '1'],
@@ -51,10 +52,12 @@ const REQUIRED_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
   padron: ['20123456786'],
   // Sin tabla, lista las que hay: no usa el entorno (ver abajo).
   parametros: ['comprobantes'],
+  'pendientes descartar': ['1a2b3c4d', '--confirmar'],
+  'pdf generar': ['fc', '1'],
   ultimos: ['fc'],
 };
 
-/** Los comandos que declaran los dos flags. El del asistente necesita una terminal: su sesión se prueba aparte. */
+/** Los comandos que declaran los dos flags, el del asistente incluido: los dos flags fallan antes de pedir la terminal. */
 function commandsWithBothFlags(): Array<[string, string[]]> {
   const found: Array<[string, string[]]> = [];
 
@@ -63,7 +66,7 @@ function commandsWithBothFlags(): Array<[string, string[]]> {
       const path = `${parentPath} ${command.name()}`.trim();
       const flags = command.options.map(({ long }) => long);
 
-      if (path !== 'interactivo' && flags.includes('--testing') && flags.includes('--produccion')) {
+      if (flags.includes('--testing') && flags.includes('--produccion')) {
         const required = command.registeredArguments.filter((argument) => argument.required);
         const letter = required.length === 1 && at(required, 0).name() === 'letra';
         const letters = ['a', 'b', 'c', 'e'].filter(
@@ -98,7 +101,18 @@ describe('--testing con --produccion', () => {
 
   it('recorre los comandos registrados', () => {
     expect(COMMANDS.map(([name]) => name)).toEqual(
-      expect.arrayContaining(['fa', 'rc', 'fcea', 'fe', 'nce', 'factura e', 'recibo c', 'consultar', 'monotributo']),
+      expect.arrayContaining([
+        'fa',
+        'rc',
+        'fcea',
+        'fe',
+        'nce',
+        'factura e',
+        'recibo c',
+        'consultar',
+        'monotributo',
+        'interactivo',
+      ]),
     );
   });
 

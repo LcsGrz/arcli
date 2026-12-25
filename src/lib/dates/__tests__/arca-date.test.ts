@@ -4,6 +4,7 @@ import { InputValidationError } from '../../errors/app-error';
 import {
   addDaysToArcaDate,
   arcaDateToInstant,
+  dayMonthYearToArcaDate,
   diffArcaDatesInDays,
   formatArcaDateAsArgentineDate,
   formatArcaPeriodAsArgentinePeriod,
@@ -187,4 +188,11 @@ describe('isValidArcaDate', () => {
       expect(isValidArcaDate(value)).toBe(false);
     },
   );
+});
+
+describe('dayMonthYearToArcaDate', () => {
+  it('completa el día y el mes con ceros', () => {
+    expect(dayMonthYearToArcaDate('1', '8', '2026')).toBe('20260801');
+    expect(dayMonthYearToArcaDate('31', '12', '2026')).toBe('20261231');
+  });
 });

@@ -1,92 +1,74 @@
-import { Command } from 'commander';
-import { join } from 'node:path';
+import type { Command } from 'commander';
 
-import { formatPdfPluginStatusAsText, serializePdfPluginStatus } from '../../modules/pdf/pdf.presenter';
-import { PdfPlugin } from '../../services/pdf/pdf-plugin';
-import { noticePanel, writeTerminalJson, writeTerminalOutput } from '../../ui';
-import { withConfigService } from '../config-service';
+import { formatPdfStatusAsText, serializePdfStatus } from '../../modules/pdf/pdf.presenter';
+import { readOldPdfPlugin, removeOldPdfPlugin } from '../../services/pdf/old-pdf-plugin';
+import { pdfRendererVersion } from '../../services/pdf/pdf-renderer';
+import { noticePanel } from '../../ui';
+import { writeCommandOutput } from '../command-output';
+import { oldPdfPluginPath, withConfigService } from '../config-service';
 import { registerJsonOption, resolveOutputJson } from '../global-options';
 import { configureSpanishHelp } from '../help';
-import { startSpinner } from '../spinner';
 
-interface PdfContext {
-  readonly json: boolean;
-  readonly plugin: PdfPlugin;
-}
+import { registerPdfGenerateCommand } from './pdf-generate.command';
 
-function createContext(command: Command): PdfContext {
-  return withConfigService((service) => {
+const INSTALL_NOT_NEEDED = '`arcli pdf instalar` ya no hace falta: ARCLI genera los PDF sin instalar nada.';
+
+const createContext = (command: Command) =>
+  withConfigService((service) => {
     const config = service.getConfig();
 
     return {
+      browserKey: config.pdfNavegador !== undefined,
       json: resolveOutputJson(command, config),
-      plugin: new PdfPlugin({ configuredBrowser: config.pdfNavegador, path: join(service.getPluginsPath(), 'pdf') }),
+      path: oldPdfPluginPath(service),
     };
   });
-}
 
-function printStatus({ json, plugin }: PdfContext, title?: string): void {
-  const status = plugin.getStatus();
+function printStatus(command: Command, notices: readonly string[] = []): void {
+  const { browserKey, json, path } = createContext(command);
+  const status = { browserKey, oldPlugin: readOldPdfPlugin(path), version: pdfRendererVersion() };
 
-  if (json) {
-    writeTerminalJson(serializePdfPluginStatus(status));
-
-    return;
-  }
-
-  writeTerminalOutput(formatPdfPluginStatusAsText(status, title));
+  writeCommandOutput(json, {
+    json: () => serializePdfStatus(status, notices),
+    text: () => formatPdfStatusAsText(status, notices),
+  });
 }
 
 export function registerPdfCommand(program: Command): void {
   const pdfCommand = registerJsonOption(
-    program.command('pdf').description('instalar o revisar el plugin que genera los PDFs de los comprobantes'),
-  ).action((_options: unknown, command: Command) => printStatus(createContext(command)));
+    program.command('pdf').description('generar el PDF de un comprobante ya emitido, sin instalar nada'),
+  ).action((_options: unknown, command: Command) => printStatus(command));
 
   configureSpanishHelp(pdfCommand);
 
   const estadoCommand = registerJsonOption(
-    pdfCommand.command('estado').description('mostrar si el plugin está instalado, su versión y el navegador que usa'),
-  ).action((_options: unknown, command: Command) => printStatus(createContext(command)));
+    pdfCommand
+      .command('estado')
+      .description('mostrar la versión que genera los PDF y si quedó el plugin de una versión anterior'),
+  ).action((_options: unknown, command: Command) => printStatus(command));
   configureSpanishHelp(estadoCommand);
 
-  // Pedir el comando ya es la confirmacion: no se vuelve a preguntar, asi tambien sirve en scripts.
+  registerPdfGenerateCommand(pdfCommand);
+
+  // Deprecado hasta la 3.0: sigue saliendo con 0 para los scripts que lo corren antes de facturar.
   const instalarCommand = registerJsonOption(
-    pdfCommand
-      .command('instalar')
-      .description('descargar el plugin de PDF (~160 MB, o ~360 MB si no hay Chrome instalado)'),
-  ).action(async (_options: unknown, command: Command) => {
-    const context = createContext(command);
-    const { json, plugin } = context;
-    const spinner = json ? null : startSpinner('Instalando el plugin de PDF...');
-
-    try {
-      await plugin.install((message) => {
-        if (spinner) {
-          spinner.text = message;
-        }
-      });
-    } finally {
-      spinner?.stop();
-    }
-
-    printStatus(context, 'Plugin de PDF instalado');
-  });
+    pdfCommand.command('instalar').description('ya no hace falta: los PDF salen sin instalar nada (deprecado)'),
+  ).action((_options: unknown, command: Command) => printStatus(command, [INSTALL_NOT_NEEDED]));
   configureSpanishHelp(instalarCommand);
 
   const desinstalarCommand = registerJsonOption(
-    pdfCommand.command('desinstalar').description('borrar el plugin de PDF y el navegador que haya descargado'),
+    pdfCommand
+      .command('desinstalar')
+      .description('borrar el plugin de PDF de una versión anterior y el navegador que haya descargado'),
   ).action((_options: unknown, command: Command) => {
-    const { json, plugin } = createContext(command);
+    const { json, path } = createContext(command);
 
-    plugin.uninstall();
+    removeOldPdfPlugin(path);
 
-    if (json) {
-      writeTerminalJson({ desinstalado: true, ruta: plugin.getStatus().path });
-
-      return;
-    }
-
-    writeTerminalOutput(noticePanel('Plugin de PDF desinstalado.', 'success'));
+    writeCommandOutput(json, {
+      json: () => ({ desinstalado: true, ruta: path }),
+      text: () => noticePanel('Plugin de PDF desinstalado. Los PDF se siguen generando sin él.', 'success'),
+    });
   });
   configureSpanishHelp(desinstalarCommand);
 }

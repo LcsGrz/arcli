@@ -3,6 +3,7 @@ import { basename, dirname } from 'node:path';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { CERTIFICATE_GUIDE_URL } from '../../lib/links';
+import { computeCertificateExpiry } from '../../lib/security/certificate';
 import { attentionPanel, sheetPanel } from '../../ui/components';
 import {
   bold,
@@ -16,6 +17,7 @@ import {
   uiSymbol,
 } from '../../ui/primitives';
 import type { UiColorToken } from '../../ui/theme';
+import { formatDaysUntilExpiry, isCertificateExpiryWarning } from '../config/certificate-expiry';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 
 import type { CertificateStatus, GeneratedCertificateRequest, ImportedCertificate } from './certificate.service';
@@ -67,9 +69,8 @@ function serviceRows(): Array<readonly [label: string, value: string]> {
 /**
  * Filas "etiqueta  valor": con dos espacios o mas, el panel parte el valor sin perder la columna. En un panel con la
  * lista de servicios (`besideServices`), todas las secciones toman el ancho de esa lista, asi los valores quedan en
- * la misma columna.
+ * la misma columna. Una fila sin valor (un certificado sin alias) no se muestra.
  */
-/** Una fila sin valor (un certificado sin alias) no se muestra. */
 function rows(
   entries: ReadonlyArray<readonly [label: string, value: string | undefined]>,
   besideServices = false,
@@ -117,7 +118,14 @@ export function formatGeneratedRequestAsText(request: GeneratedCertificateReques
       '',
       ...servicesSection(),
     ],
-    { footer: 'Tu certificado actual sigue andando hasta que importes el nuevo.', footerTone: 'muted', tone: color },
+    {
+      // Sin un certificado que ya ande, no hay "actual" del que hablar.
+      footer: request.hasActiveCertificate
+        ? 'Tu certificado actual sigue andando hasta que importes el nuevo.'
+        : undefined,
+      footerTone: 'muted',
+      tone: color,
+    },
   );
 
   // El CSR va suelto, sin bordes: se copia entero para pegarlo en ARCA.
@@ -195,19 +203,17 @@ export function serializeImportedCertificate(imported: ImportedCertificate) {
   };
 }
 
-const EXPIRY_WARNING_DAYS = 30;
-
 function describeExpiry(expiresAt: Date, now: Date): string {
-  const days = Math.floor((expiresAt.getTime() - now.getTime()) / 86_400_000);
+  const expiry = computeCertificateExpiry(expiresAt, now);
   const date = formatArgentineDate(expiresAt);
 
-  if (days < 0) {
+  if (expiry.isExpired) {
     return `${toneText(date, 'danger')}  ${colorize('(vencido: renovalo)', 'danger')}`;
   }
 
-  const remaining = days === 0 ? 'vence hoy' : days === 1 ? 'falta 1 día' : `faltan ${days} días`;
+  const remaining = `vence ${formatDaysUntilExpiry(expiry.daysRemaining)}`;
 
-  return days <= EXPIRY_WARNING_DAYS
+  return isCertificateExpiryWarning(expiry)
     ? `${toneText(date, 'warning')}  ${colorize(`(${remaining}: renovalo)`, 'warning')}`
     : `${bold(date)}  ${colorize(`(${remaining})`, 'muted')}`;
 }
@@ -217,6 +223,10 @@ function statusRows(status: CertificateStatus, now: Date): string[] {
     ? [
         '',
         `  ${toneText('!', 'warning')}  Hay un pedido sin importar: ${pathLink(status.pendingRequestPath, basename(status.pendingRequestPath))}`,
+        // Importar ese pedido va a fallar hasta que se arregle el permiso: se dice cual archivo, sin la ruta entera.
+        ...(status.pendingProblem
+          ? [`  ${toneText('x', 'danger')}  ${colorize(`No se pudo leer ${status.pendingProblem}.`, 'danger')}`]
+          : []),
       ]
     : [];
 

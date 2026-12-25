@@ -1,6 +1,6 @@
 import type { Arca } from '@arcasdk/core';
 
-import { AppError } from '../../lib/errors/app-error';
+import { asArray } from '../../lib/arrays/as-array';
 import {
   type FceRegistryGateway,
   type FceRegistryState,
@@ -9,20 +9,11 @@ import {
   latestFceRegistryState,
 } from '../../modules/fce/fce-registry';
 
-import { FCE_NOT_AUTHORIZED_MESSAGE } from './arca-fce-obligation.gateway';
-import { isNotAuthorized } from './not-authorized';
+import { FCE_NOT_AUTHORIZED } from './arca-fce-obligation.gateway';
+import { rethrowIfNotAuthorized } from './not-authorized';
 
 /** wsfecred `consultarHistorialEstadosComprobante`: "No existe el comprobante indicado". */
 const VOUCHER_NOT_FOUND = 1105;
-
-/** SOAP devuelve un objeto suelto cuando la lista tiene un solo elemento. */
-function asList<T>(value: T | readonly T[] | undefined): readonly T[] {
-  if (value === undefined) {
-    return [];
-  }
-
-  return Array.isArray(value) ? value : [value as T];
-}
 
 export class ArcaFceRegistryGateway implements FceRegistryGateway {
   public constructor(private readonly arca: Arca) {}
@@ -35,15 +26,11 @@ export class ArcaFceRegistryGateway implements FceRegistryGateway {
         idComprobante: { CUITEmisor: id.cuit, codTipoCmp: id.arcaType, nroCmp: id.number, ptoVta: id.pointOfSale },
       });
     } catch (error) {
-      if (isNotAuthorized(error)) {
-        throw new AppError(FCE_NOT_AUTHORIZED_MESSAGE, { code: 'FCE_SERVICE_NOT_AUTHORIZED' });
-      }
-
-      throw error;
+      return rethrowIfNotAuthorized(error, FCE_NOT_AUTHORIZED);
     }
 
     const result = output.consultarHistorialEstadosComprobanteReturn;
-    const errors = asList(result.arrayErrores?.codigoDescripcion);
+    const errors = asArray(result.arrayErrores?.codigoDescripcion);
 
     if (errors.some((item) => Number(item.codigo) === VOUCHER_NOT_FOUND)) {
       return undefined;
@@ -56,8 +43,6 @@ export class ArcaFceRegistryGateway implements FceRegistryGateway {
       );
     }
 
-    return latestFceRegistryState(
-      asList<FceRegistryStateEntry>(result.arrayHistorialEstados?.estadoHistorico as FceRegistryStateEntry[]),
-    );
+    return latestFceRegistryState(asArray<FceRegistryStateEntry>(result.arrayHistorialEstados?.estadoHistorico));
   }
 }

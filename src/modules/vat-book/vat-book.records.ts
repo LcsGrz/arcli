@@ -1,10 +1,11 @@
 import { isoDateToArcaDate, isValidArcaDate } from '../../lib/dates/arca-date';
 import { alpha, amount, latin1Lines, numeric, rate, toLatin1 } from '../../lib/text/fixed-width';
-import { documentTypeFromCode, ivaRateFromId } from '../billing/arca-codes';
-import { ARCA_CURRENCIES, ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
+import { documentTypeFromCode, ivaRateFromId } from '../catalog/arca-codes';
+import { ARCA_CURRENCIES, ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import { isExportVoucherType } from '../catalog/voucher-types';
 import type { StoredVoucherRecord, VoucherNumber } from '../vouchers/voucher-record-store';
 
-import { isExportVoucherType, isVatBookVoucherType, lacksFullDetail } from './vat-book.voucher-types';
+import { isVatBookVoucherType, lacksFullDetail } from './vat-book.voucher-types';
 
 /*
  * Un comprobante guardado a las líneas de LIBRO_IVA_DIGITAL_VENTAS_CBTE (266) y LIBRO_IVA_DIGITAL_VENTAS_ALICUOTAS (62),
@@ -44,7 +45,7 @@ export type VatBookUnrepresentableReason =
   | 'sin-cuit-pais'
   /** Le falta la moneda, la cotización (fuera de `PES`) o el tipo de documento, que ARCA siempre informa. */
   | 'sin-dato-de-cabecera'
-  /** `detalleCompleto` distinto de `true`: las alícuotas pueden no estar todas. */
+  /** `lacksFullDetail`: las alícuotas pueden no estar todas. */
   | 'sin-detalle'
   /** Solo alícuotas del 0 % sin un código de operación que se pueda elegir con la fuente (campo 20). */
   | 'sin-codigo-de-operacion'
@@ -58,6 +59,7 @@ export type VatBookUnrepresentableReason =
 /** Un texto que se escribió distinto de como está guardado: un carácter fuera de Latin-1, o cortado a 30. */
 interface VatBookNotice {
   readonly campo: 'nombre';
+  /** Como quedó escrito, sin espacios al final: el presentador lo muestra tal cual. */
   readonly escrito: string;
   readonly original: string;
 }
@@ -333,12 +335,13 @@ export function vatBookAmounts(record: StoredVoucherRecord): {
 
 /**
  * Campo 9: "deberá ser igual a la suma de todos los importes que componen el comprobante". Se suma lo que se escribe:
- * el neto y el impuesto de las filas de alícuotas, el no gravado, el exento y los tributos.
+ * el neto y el impuesto de las filas de alícuotas, el no gravado y el exento. Uno con tributos no llega acá
+ * (`con-tributos`).
  */
 function totalAddsUp(record: StoredVoucherRecord, rows: readonly AliquotRow[]): boolean {
   const parts = rows.reduce(
     (sum, row) => sum + row.baseCentavos + row.importeCentavos,
-    (record.noGravadoCentavos ?? 0) + (record.exentoCentavos ?? 0) + (record.tributosCentavos ?? 0),
+    (record.noGravadoCentavos ?? 0) + (record.exentoCentavos ?? 0),
   );
 
   return parts === record.totalCentavos;

@@ -5,15 +5,15 @@ import { billingDefaultsFromConfig } from '../../../modules/billing/billing.defa
 import { prepareBillingInput } from '../../../modules/billing/billing.prepare';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
 import { BillingService } from '../../../modules/billing/billing.service';
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
 import type { BillingGateway } from '../../../modules/billing/billing.types.internal';
-import { arcliConfigSchema } from '../../../modules/config/config.schemas';
-import type { ExportGateway } from '../../../modules/export/export.gateway';
 import {
   EXPORT_CREDIT_NOTE_KIND,
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
-} from '../../../modules/export/export.kinds';
+} from '../../../modules/catalog/export-kinds';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
+import { arcliConfigSchema } from '../../../modules/config/config.schemas';
+import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { ExportService } from '../../../modules/export/export.service';
 import type { ExportVoucherInput } from '../../../modules/export/export.types';
 import { initialAdvancedOptions } from '../../../modules/interactive/billing-optionals';
@@ -39,7 +39,7 @@ import { noteInputEnv, noteSteps } from '../note.flow';
 import { repeatSteps } from '../repeat.flow';
 import type { InteractiveSession } from '../session';
 
-import { captured, comparableInput, parseWithProgram } from './equivalent-command.parse';
+import { asEquivalentItems, captured, comparableInput, parseWithProgram } from './equivalent-command.parse';
 import {
   createScript,
   KEEP_EXPORT_ITEMS,
@@ -765,7 +765,7 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
       const plan = parseExportCommandPlan(call.command, { voucherKind: call.exportKind });
 
       expect(comparableInput(plan.input, 20111111112), line).toEqual(
-        comparableInput({ activity: 620100, ...input }, 20111111112),
+        comparableInput({ activity: 620100, ...asEquivalentItems(input) }, 20111111112),
       );
 
       const resolved = await service.resolve(plan.input, exportGateway, exportRuntime);
@@ -837,7 +837,7 @@ describe('el comando equivalente de la E con textos raros pasa por el parser rea
 
     expect(
       buildExportEquivalentCommand(withItem, { activity: 620100, environment: 'testing', platform: 'linux' }),
-    ).toContain("-m 1500,50 --receptor-nombre 'ACME LLC'");
+    ).not.toMatch(/ -m |--monto/);
     expect(
       buildExportEquivalentCommand(withItem, { activity: 620100, environment: 'testing', platform: 'linux' }),
     ).toContain("--item 'Según detalle|1|1500,50'");

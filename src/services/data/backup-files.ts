@@ -1,4 +1,14 @@
-import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, statSync } from 'node:fs';
+import {
+  chmodSync,
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { basename, join } from 'node:path';
 
 import { restrictFolderToOwner } from '../files/restrict-to-owner';
@@ -134,8 +144,10 @@ export function listBackupFiles(target: BackupTarget): BackupFile[] {
     .map(({ createdAt, day, kind, path, sizeBytes }) => ({ createdAt, day, kind, path, sizeBytes }));
 }
 
-/** Borra sin fallar: la retención nunca hace fallar un guardado. */
-/** Deja las `KEPT_BACKUPS[kind]` más nuevas de ese tipo; las del otro tipo no se tocan. */
+/**
+ * Deja las `KEPT_BACKUPS[kind]` más nuevas de ese tipo; las del otro tipo no se tocan. Borra sin fallar: la retención
+ * nunca hace fallar un guardado.
+ */
 function pruneBackups(
   target: BackupTarget,
   kind: BackupKind,
@@ -191,9 +203,29 @@ function syncFile(path: string): void {
  * y a disco. `VACUUM INTO` lee en su propia transacción: es una foto entera aunque otro proceso escriba en el medio.
  */
 export function vacuumInto(connection: SqliteConnection, emptyFile: string): void {
-  connection.run('VACUUM INTO :destino', { destino: emptyFile });
+  try {
+    connection.run('VACUUM INTO :destino', { destino: emptyFile });
+  } catch (error) {
+    // Solo el destino vacío que se creó para esto: con algo adentro no se borra.
+    if (!OUTPUT_FILE_EXISTS.test(String((error as Error).message)) || statSync(emptyFile).size !== 0) {
+      throw error;
+    }
+
+    // El SQLite de Bun no acepta un destino ya creado aunque esté vacío: lo crea él, con el umask, y se lo deja solo
+    // para el dueño. Hasta el chmod lo protege la carpeta, que ya es solo del dueño (la de copias y la de cada base).
+    rmSync(emptyFile);
+    connection.run('VACUUM INTO :destino', { destino: emptyFile });
+
+    if (process.platform !== 'win32') {
+      chmodSync(emptyFile, 0o600);
+    }
+  }
+
   syncFile(emptyFile);
 }
+
+/** El error de `VACUUM INTO` cuando el destino ya existe (el SQLite de Bun, aunque el archivo esté vacío). */
+const OUTPUT_FILE_EXISTS = /output file already exists/i;
 
 /**
  * Hace una copia de la base de `connection` en la carpeta de copias (que se crea solo para el dueño) y aplica la
@@ -229,6 +261,20 @@ export function writeBackup(
   return path;
 }
 
+/** Cuántos nombres seguidos pueden dar `EPERM` antes de creer que no es el nombre sino la carpeta. */
+const DELETING_NAMES = 20;
+
+/**
+ * Si el nombre no está libre. En Windows, el de un archivo que otro proceso está borrando da `EPERM` y no `EEXIST`
+ * hasta que se cierra del todo: pasa cuando varios migran a la vez y uno descarta su copia. En la carpeta se puede
+ * escribir (el temporal se creó ahí recién), así que lo que falla es el nombre.
+ */
+const isNameTaken = (error: unknown, counter: number) => {
+  const { code } = error as NodeJS.ErrnoException;
+
+  return code === 'EEXIST' || (code === 'EPERM' && counter < DELETING_NAMES);
+};
+
 /**
  * Le pone a la copia terminada un nombre libre sin pisar otra: el nombre se reserva con `wx`, que falla si otro
  * proceso lo tomó en el mismo segundo (varios migran a la vez), y se prueba el siguiente (`-2`, `-3`). El rename
@@ -241,7 +287,7 @@ function claimName(temporary: string, folder: string, base: string): string {
     try {
       closeSync(openSync(path, 'wx', 0o600));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+      if (isNameTaken(error, counter)) {
         continue;
       }
 

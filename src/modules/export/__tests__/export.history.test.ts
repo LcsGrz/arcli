@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { stripAnsi } from '../../../ui/primitives';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
 import { lookupVoucherList } from '../../vouchers/voucher-lookup';
 import { resolveQueryableVoucher, type VoucherSource } from '../../vouchers/voucher-query';
 import type { ExportGateway } from '../export.gateway';
@@ -11,10 +12,12 @@ import {
   serializeExportVoucherDetail,
   serializeExportVoucherList,
 } from '../export.history.presenter';
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../export.kinds';
 import type { ExportIssuedVoucher } from '../export.types';
 
 /** La nota de credito E 4-1 de testing, como la devuelve FEXGetCMP. */
+const GREEN = '\u001B[32m';
+const RED = '\u001B[31m';
+
 const NOTE: ExportIssuedVoucher = {
   activities: [620100],
   arcaType: 21,
@@ -212,6 +215,38 @@ describe('salida de la E con datos que faltan, en pesos o rechazada', () => {
 
     for (const label of ['Actividad', 'Incoterm', 'Idioma', 'Forma de pago', 'Pago en la misma moneda', ' x ']) {
       expect(text).not.toContain(label);
+    }
+  });
+
+  // 0 es lo que pone services/arca si ARCA no informa el destino o la cotización: no es un país ni una cotización.
+  it('sin destino ni cotización informados (0), esas filas no van', () => {
+    const text = stripAnsi(
+      formatExportVoucherDetailAsText({
+        ...report,
+        voucher: { ...NOTE, destinationCountry: 0, exchangeRate: 0 },
+      }),
+    );
+
+    expect(text).not.toContain('País de destino');
+    expect(text).not.toContain('Cotización');
+    expect(text).toContain('Dólares estadounidenses (USD)');
+  });
+
+  // Con color, el recuadro de una aprobada va en verde y el de una rechazada en rojo.
+  it.each([
+    ['A', GREEN, RED],
+    ['R', RED, GREEN],
+  ] as const)('con color, una con resultado %s va en su tono', (result, tone, other) => {
+    vi.stubEnv('NO_COLOR', '');
+    vi.stubEnv('FORCE_COLOR', '1');
+
+    try {
+      const output = formatExportVoucherDetailAsText({ ...report, voucher: { ...BARE, result } });
+
+      expect(output).toContain(tone);
+      expect(output).not.toContain(other);
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 

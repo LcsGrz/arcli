@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { nodeLocalFiles } from '../../../services/files/local-files';
 import { type BillingCommandInput, billingCommandSchema } from '../../billing/billing.schemas';
 import { validateDocumentIdentity } from '../../billing/billing.validation';
-import { getVoucherKindByShortcut } from '../../billing/voucher-kind-map';
+import { getVoucherKindByShortcut } from '../../catalog/voucher-kind-map';
 import { arcliConfigSchema } from '../../config/config.schemas';
 import { parseConfigValue } from '../../config/config-value-parser';
 import { validateDni, validateOptionalCbuAlias } from '../validators';

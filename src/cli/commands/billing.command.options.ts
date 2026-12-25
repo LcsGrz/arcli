@@ -1,10 +1,13 @@
 import { type Command, Option } from 'commander';
 
+import { CUIT_LENGTH_REASON } from '../../lib/identity/cuit';
+import { DNI_LENGTH_REASON, parseDniNumber } from '../../lib/identity/dni';
 import { EXCHANGE_RATE_DECIMALS } from '../../lib/numbers/argentine-amount';
-import { discriminatesIva } from '../../modules/billing/voucher-kind-map';
+import { discriminatesIva } from '../../modules/catalog/voucher-kind-map';
 import { amountOption, cuitOption, documentNumberOption, integerOption } from '../option-parsers';
 import type { VoucherScope } from '../voucher-scope';
 
+import { LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION } from './leave-pending-flag';
 import { REVIEW_FLAG, REVIEW_FLAG_DESCRIPTION } from './review-flag';
 
 /**
@@ -79,9 +82,9 @@ export function registerBillingOptions(command: Command): void {
       '--guardar-cliente [alias]',
       'después de emitir con CAE, guardar el receptor como cliente (arcli clientes), con alias opcional; va al final o como --guardar-cliente=acme',
     )
-    .option('--cuit <numero>', 'usar CUIT del receptor', documentNumberOption('--cuit'))
-    .option('--cuil <numero>', 'usar CUIL del receptor', documentNumberOption('--cuil'))
-    .option('--dni <numero>', 'usar DNI del receptor', documentNumberOption('--dni'))
+    .option('--cuit <numero>', 'usar CUIT del receptor', documentNumberOption('--cuit', CUIT_LENGTH_REASON))
+    .option('--cuil <numero>', 'usar CUIL del receptor', documentNumberOption('--cuil', CUIT_LENGTH_REASON))
+    .option('--dni <numero>', 'usar DNI del receptor', documentNumberOption('--dni', DNI_LENGTH_REASON, parseDniNumber))
     .option('--consumidor-final', 'usar consumidor final con documento 0 (alias: --cfinal)')
     .option('--cfinal', 'alias de --consumidor-final');
   registerIvaReceptorOptions(
@@ -158,7 +161,8 @@ export function registerBillingOptions(command: Command): void {
     .option('--receptor-domicilio <texto>', 'domicilio del receptor en el PDF')
     .option('--previsualizar', 'mostrar la solicitud sin emitir en ARCA')
     .option(REVIEW_FLAG, REVIEW_FLAG_DESCRIPTION)
-    .addOption(new Option('--emitir', 'emitir realmente en ARCA'));
+    .addOption(new Option('--emitir', 'emitir realmente en ARCA'))
+    .option(LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION);
 }
 
 /** Alias de otra opcion: se mencionan en la descripcion de la principal y no ocupan un renglon propio. */

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { getVoucherKindByShortcut } from '../../../modules/billing/voucher-kind-map';
-import { formatNoVouchersEmitted } from '../../../modules/billing/voucher-names';
-import { EXPORT_VOUCHER_KIND } from '../../../modules/export/export.kinds';
+import { EXPORT_VOUCHER_KIND } from '../../../modules/catalog/export-kinds';
+import { getVoucherKindByShortcut } from '../../../modules/catalog/voucher-kind-map';
+import { formatNoVouchersEmitted } from '../../../modules/catalog/voucher-names';
 import { createSalesPointsCache } from '../../../modules/interactive/sales-points';
 import { BACK } from '../../../modules/interactive/wizard';
 import type { SalesPoint } from '../../../modules/parameters/parameters';
@@ -19,7 +19,7 @@ import { missingNonWebServiceInvoiceNotice, pickExportVoucher, pickInvoice, pick
 import { finishPageSaves } from '../page-saves';
 import type { InteractiveSession } from '../session';
 
-import { localData } from './local-first.fixture';
+import { localData, storedInvoice } from './local-first.fixture';
 import { createScript, onlyChoices } from './script';
 
 let script = createScript([]);
@@ -74,6 +74,7 @@ const getSalesPoints = vi.fn(async (): Promise<SalesPoint[]> => [{ blocked: fals
 
 const invoice = (number: number): IssuedVoucher => ({
   cae: '86400940834693',
+  emissionType: 'CAE',
   concept: 2,
   date: '20261001',
   documentNumber: 0,
@@ -482,6 +483,55 @@ describe('pickInvoice', () => {
   });
 });
 
+// Un comprobante que no sirve para lo que se arma (la nota, "Repetir"): lo dice y se elige otro sin salir del selector.
+describe('pickInvoice con un comprobante que no sirve (accept)', () => {
+  const accept = (picked: { readonly invoice: IssuedVoucher }) =>
+    picked.invoice.number === 2 ? 'La factura C 00003-00000002 no sirve.' : undefined;
+
+  it('de la lista: dice por qué, vuelve a la lista con ese marcado y sin volver a consultar ARCA', async () => {
+    const session = createSession([invoice(1), invoice(2)]);
+
+    script = createScript([
+      [/Cuál/, '00003-00000002'],
+      [/Cuál/, '00003-00000001'],
+    ]);
+
+    expect(await pickInvoice(session, { ...options, accept })).toMatchObject({ invoice: { number: 1 } });
+    expect(stripAnsi(output).replace(/\s+/g, ' ')).toContain('La factura C 00003-00000002 no sirve.');
+    expect(script.chooseStep.mock.calls[1]?.[2]).toMatchObject({ number: 2 });
+    // La lista ya estaba cargada: el 1 y el 2 una vez cada uno, y el ultimo numero una sola vez.
+    expect(session.historyGateway.getVoucher).toHaveBeenCalledTimes(2);
+    expect(session.historyGateway.getLastNumber).toHaveBeenCalledTimes(1);
+  });
+
+  it('a mano: dice por qué y vuelve a la lista con "a mano" marcado y el número escrito', async () => {
+    script = createScript([
+      [/Cuál/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '3'],
+      [/Número/, '2'],
+      [/Cuál/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '3'],
+      [/Número/, '1'],
+    ]);
+
+    expect(await pickInvoice(createSession([invoice(1), invoice(2)], 1), { ...options, accept })).toMatchObject({
+      invoice: { number: 1 },
+    });
+    expect(stripAnsi(output).replace(/\s+/g, ' ')).toContain('La factura C 00003-00000002 no sirve.');
+    expect(script.chooseStep.mock.calls[1]?.[2]).toBe('a-mano');
+    expect(script.askTextStep.mock.calls[1]?.[1]).toMatchObject({ previousAnswer: '2' });
+  });
+
+  it('uno que sirve sale del selector sin aviso', async () => {
+    script = createScript([[/Cuál/, '00003-00000001']]);
+
+    expect(await pickInvoice(createSession([invoice(1), invoice(2)]), { ...options, accept })).toMatchObject({
+      invoice: { number: 1 },
+    });
+    expect(stripAnsi(output)).not.toContain('no sirve');
+  });
+});
+
 // El selector de "Repetir", notas y "Mis comprobantes" de la E, con el gateway real (ERR-15).
 describe('pickExportVoucher', () => {
   const row = (number: number, extra: Record<string, unknown> = {}) => ({
@@ -723,6 +773,45 @@ describe('pickNoteInvoice', () => {
     ]);
 
     expect(await pickNoteInvoice(createSession([invoice(1)]), options)).toBe(BACK);
+  });
+
+  describe('una importada que ARCA no da', () => {
+    const imported = (puntoVenta: number) => {
+      localData.store = () =>
+        memoryVoucherRecordStore([
+          { ...storedInvoice(invoice(15), { puntoVenta, tipo: 11 }), detalleCompleto: false, fuente: 'importado' },
+        ]);
+      onTestFinished(() => {
+        localData.store = undefined;
+      });
+    };
+    const shown = () => stripAnsi(output).replace(/[│┃╏\s]+/g, ' ');
+
+    it('en un PV de web service dice que está guardada y vuelve a la lista', async () => {
+      imported(3);
+      script = createScript([...searchByHand('3'), [/Cuál/, BACK]]);
+
+      expect(await pickNoteInvoice(createSession([invoice(1)]), options)).toBe(BACK);
+      expect(shown()).toContain(
+        'La factura C N° 00003-00000015 está guardada en esta computadora, pero ARCA no da su detalle.',
+      );
+      expect(shown()).not.toContain('No existe');
+    });
+
+    it('en un PV de otro sistema lo dice y sigue preguntando sus datos', async () => {
+      imported(50);
+      script = createScript(searchByHand('50'));
+
+      expect(await pickNoteInvoice(createSession([invoice(1)]), options)).toEqual({
+        number: 15,
+        origin: 'other',
+        otherSystem: true,
+        pointOfSale: 50,
+      });
+      expect(shown()).toContain(
+        'La factura C N° 00050-00000015 está guardada en esta computadora, pero ARCA no da su detalle y el punto de venta 50 no es de web service. Si es de Comprobantes en línea',
+      );
+    });
   });
 
   const searchByHand = (pointOfSale: string) =>

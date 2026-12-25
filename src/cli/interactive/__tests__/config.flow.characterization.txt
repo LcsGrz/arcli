@@ -44,7 +44,7 @@ Datos del emisor (PDF)
 PDF
   Cuándo generar el PDF: preguntar (por defecto) [pdf]
   Carpeta de PDFs: .../arcli/comprobantes (por defecto) [pdfCarpeta]
-  Navegador para PDFs: automático [pdfNavegador]
+  Navegador para PDFs (deprecado): no se usa [pdfNavegador]
   Condición de venta (PDF de A, B y C): sin configurar [condicionVenta]
 
 Salida y listados
@@ -147,6 +147,9 @@ Preguntas
     escribe: Cotización (deprecada) (solo para moneda extranjera, "-" para volver al de por defecto):
       propone "1"
   cuenta
+    elige: ¿Qué querés hacer con tus cuentas?
+      Elegir una cuenta
+      Agregar una cuenta
   verificarFce
     elige: Verificar régimen FCE del receptor:
       "si" Sí
@@ -200,7 +203,7 @@ Preguntas
     escribe: Carpeta de PDFs (podés arrastrar la carpeta):
       propone nada
   pdfNavegador
-    escribe: Navegador para PDFs (podés arrastrar el archivo):
+    escribe: Navegador para PDFs (deprecado) (podés arrastrar el archivo):
       propone nada
   condicionVenta
     elige o escribe: Condición de venta (PDF de A, B y C):
@@ -282,7 +285,7 @@ Datos del emisor (PDF)
 PDF
   Cuándo generar el PDF: siempre [pdf]
   Carpeta de PDFs: .../config/pdfs [pdfCarpeta]
-  Navegador para PDFs: .../config/navegador [pdfNavegador]
+  Navegador para PDFs (deprecado): .../config/navegador [pdfNavegador]
   Condición de venta (PDF de A, B y C): a 45 días [condicionVenta]
 
 Salida y listados
@@ -385,8 +388,8 @@ Preguntas
     escribe: Cotización (deprecada) (solo para moneda extranjera, "-" para volver al de por defecto):
       propone "1350,50"
   cuenta
-    elige: Cuentas bancarias
-      cuenta-5678: 0110599520000012345678 (mi.alias.cbu) • predeterminada
+    elige: ¿Qué querés hacer con tus cuentas?
+      Elegir una cuenta
       Agregar una cuenta
   verificarFce
     elige: Verificar régimen FCE del receptor:
@@ -441,7 +444,7 @@ Preguntas
     escribe: Carpeta de PDFs (podés arrastrar la carpeta, "-" para volver al de por defecto):
       propone "<config>/pdfs"
   pdfNavegador
-    escribe: Navegador para PDFs (podés arrastrar el archivo, "-" para volver al de por defecto):
+    escribe: Navegador para PDFs (deprecado) (podés arrastrar el archivo, "-" para volver al de por defecto):
       propone "<config>/navegador"
   condicionVenta
     elige o escribe: Condición de venta (PDF de A, B y C):

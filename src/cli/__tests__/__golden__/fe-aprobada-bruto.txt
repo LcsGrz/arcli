@@ -1,4 +1,4 @@
-$ arcli fe --receptor-nombre ACME LLC --receptor-domicilio 123 Main St --pais-destino 212 -m 1500 --item 001|Servicios de consultoría|1|1500|unidad --emitir --json --bruto
+$ arcli fe --receptor-nombre ACME LLC --receptor-domicilio 123 Main St --pais-destino 212 --item 001|Servicios de consultoría|1|1500|unidad --emitir --json --bruto
 exit: 0
 --- stdout ---
 
@@ -120,7 +120,7 @@ exit: 0
         "Fch_venc_Cae": "20261127",
         "Id": 42,
         "Motivos_Obs": "",
-        "Punto_vta": 4,
+        "Punto_vta": 3,
         "Reproceso": "N",
         "Resultado": "A"
       }

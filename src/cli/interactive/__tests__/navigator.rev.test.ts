@@ -16,7 +16,7 @@ import type { InteractiveSession } from '../session';
 
 import { createScreens, recordFlow, withoutTerminal } from './screens';
 import { createBillingSession, createExportGateway, NOW } from './screens.fixtures';
-import { editing, KEEP_EXPORT_ITEMS, rejecting, type ScriptedAnswer, singleExportItem } from './script';
+import { editing, KEEP, KEEP_EXPORT_ITEMS, rejecting, type ScriptedAnswer, singleExportItem } from './script';
 
 /**
  * Reproducciones de la auditoria del asistente del 19/11 (REV-67 a REV-76, docs/backlog/auditoria-asistente-19-11.md):
@@ -97,7 +97,6 @@ vi.mock('../../../services/data', async (original) =>
 );
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public setValue() {}
   },
 }));
@@ -895,11 +894,11 @@ describe('auditoría del asistente del 19/11: pasos compartidos (NAV-6)', () => 
       [/Moneda del comprobante/, currency],
       ...(currency === 'Dólares' ? ([[/Cómo te pagan/, 'En dólares']] as const) : []),
       // Sin monto (NAV-10): el precio del ítem nombra la moneda.
-      [/^Descripción del ítem 1:/, ''],
-      [/^Cantidad:/, ''],
+      [/^Descripción del ítem 1:/, KEEP],
+      [/^Cantidad:/, KEEP],
       [/^Unidad:/, 'unidades'],
       [amount, '1.500'],
-      [/^Descripción del ítem 2/, ''],
+      [/^Descripción del ítem 2/, KEEP],
       [/^Importe total/, 'Confirmar'],
       [/Forma de pago/, ''],
       [/Actividad de WSFEX/, '620100'],
@@ -1049,8 +1048,8 @@ describe('auditoría del asistente del 19/11: pasos compartidos (NAV-6)', () => 
           [/Cómo te pagan/, BACK],
           [/Moneda del comprobante/, 'Pesos'],
           [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
-          [/^Descripción del ítem 1:/, ''],
-          [/^Cantidad:/, ''],
+          [/^Descripción del ítem 1:/, KEEP],
+          [/^Cantidad:/, KEEP],
           [/^Unidad:/, ''],
           [/^Importe:$/, '1.500.000'],
           [/^Importe total de la factura de exportación E: \$ 1\.500\.000/, 'Confirmar'],

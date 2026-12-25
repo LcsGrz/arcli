@@ -31,7 +31,11 @@ export const CLOCK_CONFIG = {
  */
 export const CLOCK_ASSISTANT_CONFIG = { ...CLOCK_CONFIG, asistente: { ofrecerGuardarCliente: false } };
 
-export const sdk = {
+/**
+ * Uno solo por proceso, en `globalThis`: bun carga dos copias de este archivo (la que importa la fábrica de
+ * `vi.mock('@arcasdk/core')` y la que importa el test), y sin esto el mock usaría un `sdk` y el test configuraría otro.
+ */
+const sdkInstance = {
   generic: { call: vi.fn() },
   padron: { getTaxpayerDetails: vi.fn() },
   wsfe: {
@@ -63,6 +67,7 @@ export const sdk = {
     getParamUMed: vi.fn(),
   },
 };
+export const sdk: typeof sdkInstance = ((globalThis as { __arcliSdk?: typeof sdkInstance }).__arcliSdk ??= sdkInstance);
 
 /** El modulo `@arcasdk/core` para `vi.mock`, sin red. */
 export function fakeArcaSdk(actual: Record<string, unknown>): Record<string, unknown> {
@@ -219,7 +224,11 @@ function resetSdk(): void {
     consultarMontoObligadoRecepcionReturn: { montoDesde: 3958316, obligado: 'N' },
   });
   sdk.wsfex.authorize.mockImplementation(
-    async ({ Cmp }: { Cmp: { Cbte_nro: number; Cbte_Tipo: number; Fecha_cbte: string; Id: number } }) => ({
+    async ({
+      Cmp,
+    }: {
+      Cmp: { Cbte_nro: number; Cbte_Tipo: number; Fecha_cbte: string; Id: number; Punto_vta: number };
+    }) => ({
       FEXAuthorizeResult: {
         ...OK,
         FEXResultAuth: {
@@ -231,7 +240,7 @@ function resetSdk(): void {
           Fch_venc_Cae: '20261121',
           Id: Cmp.Id,
           Motivos_Obs: '',
-          Punto_vta: 3,
+          Punto_vta: Cmp.Punto_vta,
           Reproceso: 'N',
           Resultado: 'A',
         },

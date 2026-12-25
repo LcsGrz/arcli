@@ -1,9 +1,10 @@
-import { isSameCurrency } from '../billing/currency-codes';
+import { isSameCurrency } from '../catalog/currency-codes';
+import { type ExportVoucherKind, isExportNote } from '../catalog/export-kinds';
+import { DEFAULT_EXPORT_CURRENCY_CODE } from '../catalog/export-values';
+import { type Discards, dropOverridden } from '../vouchers/overridden-input';
 
 import type { ExportJsonInput } from './export.json-input';
-import { type ExportVoucherKind, isExportNote } from './export.kinds';
 import { isSameExportClient, isSameExportCountry, isSameExportIncoterm } from './export.same';
-import { DEFAULT_EXPORT_CURRENCY_CODE } from './export.types';
 
 interface Levels {
   /** Los valores habituales del cliente guardado del exterior (`exportHabitualOf`). */
@@ -12,8 +13,6 @@ interface Levels {
   readonly flags: ExportJsonInput;
   readonly voucherKind: ExportVoucherKind;
 }
-
-type FileKey = keyof ExportJsonInput;
 
 /** El flag dice otra cosa que el archivo; lo que el archivo no trae no contradice nada. */
 function changes(
@@ -54,8 +53,7 @@ function changesRateCurrency({ client, file, flags, voucherKind }: Levels): bool
   return fileCurrency === undefined || !isSameCurrency(currency, fileCurrency);
 }
 
-/** Que flag hace que cada dato del archivo no vaya. */
-const DISCARDS: ReadonlyArray<readonly [when: (levels: Levels) => boolean, keys: readonly FileKey[]]> = [
+const DISCARDS: Discards<Levels, ExportJsonInput> = [
   [changesRateCurrency, ['cotizacionMoneda']],
   [({ flags }) => flags.mismaMoneda === true, ['cotizacionMoneda']],
   [({ flags }) => flags.cotizacionMoneda !== undefined, ['mismaMoneda']],
@@ -67,15 +65,7 @@ const DISCARDS: ReadonlyArray<readonly [when: (levels: Levels) => boolean, keys:
   [({ flags }) => flags.items !== undefined, ['montoTotal', 'monto']],
 ];
 
-/**
- * Como en A, B y C: un flag que cambia a quien, que comprobante o que moneda descarta del archivo los datos que
- * dependian del valor anterior. Los del comprobante asociado se deciden al mezclarlo.
- */
+/** Lo que un flag descarta del archivo (`dropOverridden`). */
 export function discardExportOverridden<T extends Levels>(levels: T): T {
-  const discarded = new Set(DISCARDS.flatMap(([when, keys]) => (when(levels) ? keys : [])));
-  const file = Object.fromEntries(
-    Object.entries(levels.file).filter(([key]) => !discarded.has(key as FileKey)),
-  ) as ExportJsonInput;
-
-  return { ...levels, file };
+  return { ...levels, file: dropOverridden(levels, DISCARDS).file };
 }

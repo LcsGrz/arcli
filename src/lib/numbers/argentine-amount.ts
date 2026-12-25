@@ -9,6 +9,23 @@ export const EXCHANGE_RATE_DECIMALS = 6;
 export type ArgentineAmountResult =
   { readonly ok: true; readonly value: number } | { readonly ok: false; readonly reason: string };
 
+/** El motivo de un monto o una cotizacion en 0 o negativos. */
+const GREATER_THAN_ZERO_REASON = 'tiene que ser mayor a 0';
+
+/** El motivo de un numero que tiene que ser mayor a 0 y no lo es, o `undefined`. */
+export function greaterThanZeroReason(value: number): string | undefined {
+  return value > 0 ? undefined : GREATER_THAN_ZERO_REASON;
+}
+
+function decimalsReason(maxDecimals: number): string {
+  return `usá hasta ${maxDecimals} decimales`;
+}
+
+/** El motivo de un numero (el JSON de `--cargar`) con decimales de mas, o `undefined`: el de `parseArgentineAmount`. */
+export function tooManyDecimalsReason(value: number, maxDecimals: number): string | undefined {
+  return Number.isFinite(value) && !hasAtMostDecimals(value, maxDecimals) ? decimalsReason(maxDecimals) : undefined;
+}
+
 const FORMAT_HINT = 'usá punto para miles y coma para decimales, por ejemplo 15000, 15.000 o 1.500,50';
 
 /**
@@ -22,6 +39,11 @@ export function amountFlagReason(reason: string): string {
   return reason === SPACED_AMOUNT_REASON
     ? `${reason}. En PowerShell, un monto con coma va entre comillas: "1500,50"`
     : reason;
+}
+
+/** El motivo por el que no sirve un importe que ya es un numero (el JSON de `--cargar`): los de `parseArgentineAmount`. */
+export function amountReason(value: number, maxDecimals = AMOUNT_DECIMALS): string | undefined {
+  return tooManyDecimalsReason(value, maxDecimals) ?? greaterThanZeroReason(value);
 }
 
 /**
@@ -47,7 +69,7 @@ export function parseArgentineAmount(
     .trim()
     .replace(/^[-$\s]+/, (prefix) => prefix.replace(/\s/g, ''))
     .replace(/^\$/, '');
-  const negative = Boolean(options.allowNegative) && unsigned.startsWith('-');
+  const negative = unsigned.startsWith('-');
   const value = negative ? unsigned.slice(1).replace(/^\$/, '') : unsigned;
 
   if (/[\d.,]\s+[\d.,]/.test(value)) {
@@ -63,7 +85,7 @@ export function parseArgentineAmount(
   const [, integerPart = '', decimalPart = ''] = match;
 
   if (decimalPart.length > maxDecimals) {
-    return { ok: false, reason: `usá hasta ${maxDecimals} decimales` };
+    return { ok: false, reason: decimalsReason(maxDecimals) };
   }
 
   const amount = Number(`${integerPart.replace(/\./g, '')}.${decimalPart || '0'}`);
@@ -72,8 +94,8 @@ export function parseArgentineAmount(
     return { ok: true, value: negative && amount !== 0 ? -amount : amount };
   }
 
-  if (!Number.isFinite(amount) || amount < 0 || (amount === 0 && !options.allowZero)) {
-    return { ok: false, reason: options.allowZero ? 'tiene que ser 0 o más' : 'tiene que ser mayor a 0' };
+  if (!Number.isFinite(amount) || negative || (amount === 0 && !options.allowZero)) {
+    return { ok: false, reason: options.allowZero ? 'tiene que ser 0 o más' : GREATER_THAN_ZERO_REASON };
   }
 
   return { ok: true, value: amount };
@@ -103,6 +125,29 @@ const AMOUNT_FORMATTER = new Intl.NumberFormat('es-AR', {
 /** Importe para leer, sin simbolo: `1500` pasa a `1.500` y `1500.5` a `1.500,50`. Sin centavos no se muestra `,00`. */
 export function formatArgentineAmount(value: number): string {
   return AMOUNT_FORMATTER.format(value).replace(/,00$/, '');
+}
+
+/**
+ * Importe con centavos siempre, `,00` incluido: `1500` pasa a `1.500,00`. Para un documento fiscal, como las leyendas
+ * del PDF, donde el importe va con dos decimales como en los comprobantes de ARCA.
+ */
+export function formatArgentineAmountWithCents(value: number): string {
+  return AMOUNT_FORMATTER.format(value);
+}
+
+const NUMBER_FORMATTER = new Intl.NumberFormat('es-AR');
+
+/**
+ * Un numero que no es un importe (un documento, una cantidad), con punto para los miles: `20123456` pasa a
+ * `20.123.456`. Con decimales, hasta 3 y redondeados, como `Intl.NumberFormat('es-AR')` por defecto.
+ */
+export function formatArgentineNumber(value: number): string {
+  return NUMBER_FORMATTER.format(value);
+}
+
+/** Un porcentaje como se lee, con coma para los decimales: `10.5` pasa a `10,5%` y `21` a `21%`. */
+export function formatArgentinePercentage(rate: number | string): string {
+  return `${String(rate).replace('.', ',')}%`;
 }
 
 const EXCHANGE_RATE_FORMATTER = new Intl.NumberFormat('es-AR', {

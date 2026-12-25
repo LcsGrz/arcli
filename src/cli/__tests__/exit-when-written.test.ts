@@ -14,7 +14,7 @@ function prepare(pending: { stderr?: number; stdout?: number }, timeoutMs = 5000
 }
 
 afterEach(() => {
-  process.exitCode = undefined;
+  process.exitCode = 0;
 });
 
 describe('exitWhenWritten', () => {
@@ -42,7 +42,7 @@ describe('exitWhenWritten', () => {
     await running;
 
     expect(wasWaiting).toBe(true);
-    expect(process.exitCode).toBeUndefined();
+    expect(process.exitCode ?? 0).toBe(0);
   });
 
   it('con una salida que ya no lee nadie, no espera', async () => {
@@ -52,7 +52,7 @@ describe('exitWhenWritten', () => {
     void run();
 
     expect(order).toEqual(['aviso', 'salir']);
-    expect(process.exitCode).toBeUndefined();
+    expect(process.exitCode ?? 0).toBe(0);
   });
 
   it.each([

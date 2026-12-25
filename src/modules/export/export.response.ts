@@ -1,19 +1,24 @@
 import { asArray } from '../../lib/arrays/as-array';
-import { suggestFromRejections } from '../billing/arca-rejections';
-import type { AuthorizationAnswer } from '../billing/authorization-answer';
+import { WSFE_INTERNAL_ERRORS } from '../catalog/arca-codes';
+import type { AuthorizationAnswer } from '../emission/authorization-answer';
+import { readResponseText, ReusedRequestIdError } from '../emission/emission-failure';
 import {
+  describeRejection,
   NO_DETAIL_TEXT,
   readCae,
   readCaeExpiration,
   readErrorCode,
   readRejectedCae,
-  readResponseText,
   resolveEmissionStatus,
-  WSFEX_INTERNAL_ERRORS,
-} from '../billing/emission-response';
+} from '../emission/emission-response';
+import { suggestFromRejections } from '../emission/rejection-suggestions';
 
+import type { ExportAuthorizationAnswer } from './export.gateway';
 import { EXPORT_REJECTIONS } from './export.rejections';
-import type { ExportResponseError, ExportResponseSummary } from './export.types';
+import type { ExportResponseError, ExportResponseSummary, ExportVoucherPayload } from './export.types';
+
+/** Los errores internos de A, B y C y, en WSFEX, ademas el 1000, "Error interno de la aplicacion". */
+const WSFEX_INTERNAL_ERRORS: ReadonlySet<number> = new Set([...WSFE_INTERNAL_ERRORS, 1000]);
 
 /** El codigo sale como vino: ARCA manda un numero. */
 interface RawEvent {
@@ -25,12 +30,19 @@ interface RawEvent {
  * WSFEX informa los errores en `FEXErr` y los avisos en `FEXEvents`, con el codigo en 0 cuando no hay nada que
  * decir: en la autorizacion exitosa manda `ErrCode: 0` con `ErrMsg: "OK"`, que no es un error.
  */
-function toEntry(code: number | undefined, message: unknown): ExportResponseError[] {
-  if (!code) {
-    return [];
+function toEventEntry(event: unknown): ExportResponseError[] {
+  if (typeof event !== 'object' || event === null) {
+    return toTextEntry(event);
   }
 
-  return [{ code, message: readResponseText(message)?.trim() || NO_DETAIL_TEXT }];
+  const { EventCode: code, EventMsg } = event as RawEvent;
+
+  // Sin codigo se muestra el texto, como en A, B y C; sin codigo ni texto no hay evento.
+  if (!code) {
+    return code === 0 ? [] : toTextEntry(EventMsg);
+  }
+
+  return [{ code, message: readResponseText(EventMsg)?.trim() || NO_DETAIL_TEXT }];
 }
 
 /**
@@ -72,30 +84,54 @@ function readObservationCodes(text: string): number[] {
   return [...new Set([leading, ...listed])].flatMap((code) => readErrorCode(code) ?? []);
 }
 
-export function createDryRunExportResponse(): ExportResponseSummary {
-  return {
-    cae: null,
-    caeVencimiento: null,
-    errors: [],
-    events: [],
-    observacion: null,
-    observaciones: [],
+/** Lo mismo que `confirmedBillingResponse`. Las observaciones de ARCA (`Motivos_Obs`) no estan en la consulta que leemos. */
+export function confirmedExportResponse(cae: string, caeExpiration: string | undefined): ExportResponseSummary {
+  return mapExportResponse({
+    cae,
+    caeExpiration,
+    errors: undefined,
+    events: undefined,
+    observations: undefined,
     raw: null,
-    resultado: null,
-    // Sin emision no hay resultado de ARCA: `estado` lo dice, en lugar de un "observado" que no paso.
-    status: 'previsualizacion',
-    suggestions: [],
-  };
+    result: 'A',
+    voucherNumber: undefined,
+  });
+}
+
+/**
+ * Corta si la respuesta es de otro comprobante. El `Id` de solicitud es del emisor, no del punto de venta: con uno que ya
+ * uso otra E, ARCA contesta aprobado, sin error y con el CAE de esa (probado en testing). Si la otra tiene ademas el
+ * mismo numero, lo unico que lo dice es `Reproceso`. Sin CAE no hay uno ajeno que tomar: un rechazo sigue siendo un
+ * rechazo.
+ */
+export function assertAnswersSent({ answered, cae }: ExportAuthorizationAnswer, sent: ExportVoucherPayload): void {
+  if (!answered || readRejectedCae(cae) === null) {
+    return;
+  }
+
+  const { arcaType, number, pointOfSale, wasAuthorizedBefore } = answered;
+  const isOther = (value: number | undefined, expected: number) => value !== undefined && value !== expected;
+
+  if (isOther(arcaType, sent.Cbte_Tipo) || isOther(pointOfSale, sent.Punto_vta) || isOther(number, sent.Cbte_nro)) {
+    const other = [
+      arcaType && `tipo ${arcaType}`,
+      pointOfSale && `punto de venta ${pointOfSale}`,
+      number && `número ${number}`,
+    ];
+
+    throw new ReusedRequestIdError(`ARCA contestó con otro comprobante (${other.filter(Boolean).join(', ')})`);
+  }
+
+  if (wasAuthorizedBefore) {
+    throw new ReusedRequestIdError('ARCA contestó con un comprobante que ya había autorizado con ese ID de solicitud');
+  }
 }
 
 /** WSFEX informa el rechazo en `Resultado` y los errores duros en `FEXErr`, sin lanzar excepcion. */
 export function mapExportResponse(answer: AuthorizationAnswer): ExportResponseSummary {
   // Nada de esto puede costar el CAE: se acepta suelto, en lista, nulo o de otro tipo (ERR-16).
   const errors = asArray<unknown>(answer.errors).flatMap(toErrorEntry);
-  const events = asArray(answer.events as RawEvent | RawEvent[] | null | undefined).flatMap((event) => [
-    ...toEntry(event?.EventCode, event?.EventMsg),
-    ...toTextEntry(event),
-  ]);
+  const events = asArray<unknown>(answer.events).flatMap(toEventEntry);
   const observaciones = asArray<unknown>(answer.observations).flatMap(
     (motivo) => readResponseText(motivo)?.trim() ?? [],
   );
@@ -134,6 +170,14 @@ export function mapExportResponse(answer: AuthorizationAnswer): ExportResponseSu
     observacion: observaciones.join(' | ') || null,
     observaciones,
     raw: answer.raw,
+    ...(emitted
+      ? {}
+      : {
+          rejection: describeRejection([
+            ...errors,
+            ...observaciones.map((message) => ({ code: readObservationCodes(message)[0], message })),
+          ]),
+        }),
     resultado,
     status,
     suggestions,

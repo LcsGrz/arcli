@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { restrictFolderToOwner } from '../restrict-to-owner';
+import { restrictFileToOwner, restrictFolderToOwner } from '../restrict-to-owner';
 
 // `chmodSync` pasa al real salvo cuando un test lo hace fallar, como en una carpeta de otro usuario.
 vi.mock('node:fs', async (importOriginal) => {
@@ -114,5 +114,29 @@ describe.skipIf(process.platform === 'win32')('restrictFolderToOwner', () => {
     expect(() => restrictFolderToOwner(root)).not.toThrow();
     expect(chmodMock).not.toHaveBeenCalled();
     expect(statSync(root).mode & 0o777).toBe(0o755);
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('restrictFileToOwner', () => {
+  it.each([
+    [0o644, 0o600],
+    [0o640, 0o600],
+    [0o600, 0o600],
+    [0o444, 0o400],
+  ])('un archivo en %o queda en %o', (before, after) => {
+    const root = mkdtempSync(join(tmpdir(), 'arcli-perms-'));
+    const file = join(root, 'config.json');
+
+    directories.push(root);
+    writeFileSync(file, '{}');
+    chmodSync(file, before);
+
+    restrictFileToOwner(file);
+
+    expect(statSync(file).mode & 0o777).toBe(after);
+  });
+
+  it('si no existe, sigue', () => {
+    expect(() => restrictFileToOwner(join(tmpdir(), 'arcli-no-existe', 'config.json'))).not.toThrow();
   });
 });

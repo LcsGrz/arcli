@@ -1,3 +1,4 @@
+import { joinWithAnd } from '../lib/text/join-with-and';
 import type { BillingExecutionResult } from '../modules/billing/billing.types.internal';
 import type { ExportExecutionResult } from '../modules/export/export.types';
 import type { PdfOutcome } from '../modules/pdf/pdf.types';
@@ -81,7 +82,7 @@ function listEmittedExport(result: ExportExecutionResult): EmittedVoucher[] {
     : [];
 }
 
-/** El PDF que se eligio al emitir no se genero: lo dice el aviso, porque no se puede generar despues. */
+/** El PDF que se eligio al emitir no se genero: lo dice el aviso, para que se genere despues (`arcli pdf generar`). */
 export function recordMissingPdf(result: BillingExecutionResult): void {
   withoutPdf.push(...listEmittedVouchers([result]));
 }
@@ -176,7 +177,7 @@ function formatNumberRuns(numbers: readonly number[]): string {
     to - from > 1 ? [`del ${from} al ${to}`] : from === to ? [String(from)] : [String(from), String(to)],
   );
 
-  return labels.length > 1 ? `${labels.slice(0, -1).join(', ')} y ${labels.at(-1)}` : labels.join('');
+  return joinWithAnd(labels);
 }
 
 /** `Factura C del punto de venta 3, 42 y 43`. */

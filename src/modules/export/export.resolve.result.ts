@@ -1,23 +1,21 @@
 import { futureDateWarnings } from '../billing/billing.dates';
-import { formatNextVouchers } from '../billing/voucher-names';
+import type { ExportCountry } from '../catalog/export-country';
+import { isExportNote } from '../catalog/export-kinds';
+import { DEFAULT_EXPORT_UNIT_CODE } from '../catalog/export-values';
+import { formatNextVouchers } from '../catalog/voucher-names';
 
 import { exportEmptyTableWarning } from './export.catalogs';
 import { exportTypeTakesPaymentDate } from './export.dates';
-import { isExportNote } from './export.kinds';
-import { exportAssociatedVoucherWarnings } from './export.notes';
+import { lostLettersWarnings } from './export.free-texts';
+import { associatedTextsWarnings, exportAssociatedVoucherWarnings } from './export.notes';
 import type { checkExportPermits } from './export.permits';
+import { findCountryCuitName, findCurrencyName } from './export.printed-names';
 import { describeAssociated } from './export.resolve.associated';
 import type { resolveExportMoney } from './export.resolve.currency';
 import type { ExportRequest } from './export.resolve.local';
 import type { resolveExportActivityCode, resolveExportCatalogs } from './export.resolve.tables';
 import { unreadExportTableWarnings } from './export.tables';
-import {
-  DEFAULT_EXPORT_UNIT_CODE,
-  type ExportCountry,
-  type ExportDisplayInfo,
-  type ExportVoucherInput,
-  type ExportVoucherPayload,
-} from './export.types';
+import type { ExportDisplayInfo, ExportVoucherInput, ExportVoucherPayload } from './export.types';
 
 /** Lo que dejo cada paso de la resolucion. */
 interface ExportResolution {
@@ -45,16 +43,12 @@ export function buildExportDisplay(resolution: ExportResolution): ExportDisplayI
   const { clientCountryCuit, countryCuitTable, incoterm, languageId, languageTable, unitTable } = catalogs;
   const { associated } = request;
   const { currencyTable } = money;
-  const currencyCode = payload.Moneda_Id.trim().toUpperCase();
 
   return {
     ...(associated ? { associatedVoucher: describeAssociated(associated.voucher) } : {}),
-    countryCuitName:
-      clientCountryCuit === undefined
-        ? undefined
-        : countryCuitTable.rows.find((entry) => entry.cuit === clientCountryCuit)?.countryName,
+    countryCuitName: findCountryCuitName(countryCuitTable.rows, clientCountryCuit),
     countryName: destinationCountry.name,
-    currencyName: currencyTable.rows.find((entry) => entry.code.trim().toUpperCase() === currencyCode)?.name,
+    currencyName: findCurrencyName(currencyTable.rows, payload.Moneda_Id),
     incotermName: incoterm?.name,
     languageName: languageTable.rows.find((language) => language.id === languageId)?.name,
     ...(permitChecks ? { permitChecks: permitChecks.checks } : {}),
@@ -63,8 +57,11 @@ export function buildExportDisplay(resolution: ExportResolution): ExportDisplayI
 }
 
 /** Los avisos de la resolucion, en su orden. */
-export function buildExportWarnings(resolution: ExportResolution): string[] {
-  const { activities, catalogs, money, permitChecks, request } = resolution;
+export function buildExportWarnings(
+  resolution: ExportResolution,
+  { namesOptions }: { readonly namesOptions: boolean },
+): string[] {
+  const { activities, catalogs, money, payload, permitChecks, request } = resolution;
   const { activity, activityTable } = activities;
   const { clientCountryCuit, countryCuitTable, incoterm, incotermTable, languageId, languageTable, unitTable } =
     catalogs;
@@ -89,6 +86,8 @@ export function buildExportWarnings(resolution: ExportResolution): string[] {
     ...quotationWarnings,
     ...exchangeRateWarnings,
     ...exportAssociatedVoucherWarnings(rawInput.associatedVoucher),
+    ...(associated ? associatedTextsWarnings(associated.voucher, { input, namesOptions, rawInput }) : []),
+    ...lostLettersWarnings(payload),
     ...futureDateWarnings({
       code: 1535,
       next: formatNextVouchers(voucherKind),

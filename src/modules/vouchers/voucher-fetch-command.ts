@@ -1,11 +1,16 @@
-import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
-import { getExportVoucherKindByArcaType } from '../export/export.kinds';
+import { getExportVoucherKindByArcaType } from '../catalog/export-kinds';
+import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
 
 import { MAX_RECENT_VOUCHERS } from './voucher-history';
 
 /** El atajo de `consultar` y `ultimos` de un código de ARCA (`1` → `fa`, `19` → `fe`), de A/B/C o de la E. */
 export function voucherShortcutByArcaType(arcaType: number): string | undefined {
   return getVoucherKindByArcaType(arcaType)?.shortcut ?? getExportVoucherKindByArcaType(arcaType)?.shortcut;
+}
+
+/** El atajo para los comandos sugeridos (`fa`, `ncb`, `fe`); el código de ARCA si no tiene. */
+export function voucherShortcut(tipo: number): string {
+  return voucherShortcutByArcaType(tipo) ?? String(tipo);
 }
 
 interface FetchRange {

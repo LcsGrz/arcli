@@ -24,8 +24,8 @@ exit: 1
 |  emitiste con otro tipo o punto de   |
 |  venta (por ejemplo, desde           |
 |  Comprobantes en línea), traelo      |
-|  antes con `arcli ultimos <atajo>    |
-|  --pv <punto de venta>`.             |
+|  antes con `arcli comprobantes       |
+|  importar <archivo>`.                |
 |                                      |
 |  Sugerencia                          |
 |  Corré esos comandos y volvé a       |

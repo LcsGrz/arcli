@@ -2,6 +2,7 @@ import { existsSync, renameSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 
+import { RECENT_DAMAGE_MS, RECENT_DAMAGE_WAIT_MS } from '../../lib/time/times';
 import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-data/local-data-error';
 import type { LocalDataRecovery } from '../../modules/vouchers/voucher-record-store';
 
@@ -48,10 +49,7 @@ import type { SqliteConnection, SqliteDriver } from './sqlite-driver';
 
 type OnTablesRestored = OpenVerifiedOptions['onTablesRestored'];
 
-/** Una base cortada con menos de esto puede ser otra que se está copiando a su lugar (sin hard links). */
-const RECENT_DAMAGE_MS = 10_000;
-/** Cuánto se vuelve a mirar una base cortada muy reciente antes de apartarla, y cada cuánto. */
-const RECENT_DAMAGE_WAIT_MS = 3000;
+/** Cada cuánto se vuelve a mirar una base cortada muy reciente, hasta `RECENT_DAMAGE_WAIT_MS`. */
 const RECENT_DAMAGE_POLL_MS = 250;
 
 /** Anota en la base nueva de dónde salió: el evento `base-repuesta` (sin CAE), con los nombres de los archivos. */
@@ -93,7 +91,7 @@ export function buildFromCopy(
  * La base que va a reponer la que falta o está dañada, armada en un temporal: desde `preferred` si sirve (la
  * reemplazada de un restaurar que se cortó, que era la sana), o desde la copia más nueva que sea sana y de esta base
  * (una dañada, de otra base o de un ARCLI más nuevo se saltea, sin tocarla) o, sin ninguna, vacía. Un error al armarla
- * (sin lugar en el disco) sale: no se repone con una vacía por eso.
+ * (sin lugar en el disco) sale: no se repone con una vacía por eso. Con `rebuildEmpty` (pendientes.db), siempre vacía.
  */
 function buildReplacement(
   driver: SqliteDriver,
@@ -102,10 +100,9 @@ function buildReplacement(
   datos: Record<string, string>,
   preferred?: string,
 ): { readonly temporary: string; readonly restoredFrom?: string } {
-  const candidates = [
-    ...(preferred === undefined ? [] : [preferred]),
-    ...listBackupFiles(spec.backups).map(({ path }) => path),
-  ];
+  const candidates = spec.rebuildEmpty
+    ? []
+    : [...(preferred === undefined ? [] : [preferred]), ...listBackupFiles(spec.backups).map(({ path }) => path)];
 
   for (const path of candidates) {
     let source: SqliteConnection;
@@ -227,6 +224,7 @@ async function rebuildMissing(
   publishBuilt(spec, temporary, 'fail');
 
   return {
+    missing: true,
     ...(restoredFrom === undefined ? {} : { restoredFrom }),
     ...(setAside === undefined ? {} : { setAside: setAside.path }),
   };
@@ -242,10 +240,22 @@ async function createOrRebuild(
     return rebuildMissing(driver, spec, context);
   }
 
-  await setAsideOrphanJournal(spec.file, undefined, new Date(context.now));
-  createDatabase(driver, spec, context);
+  await createFreshDatabase(driver, spec, context);
 
   return undefined;
+}
+
+/**
+ * Con el turno y sin base, la primera vez: aparta el `-journal` huérfano que haya quedado al lado (de una base
+ * anterior, se reproduciría sobre la nueva y la rompería) y crea una vacía. Lo usan comprobantes.db y clientes.db.
+ */
+export async function createFreshDatabase(
+  driver: SqliteDriver,
+  spec: DatabaseSpec,
+  context: MigrationContext,
+): Promise<void> {
+  await setAsideOrphanJournal(spec.file, undefined, new Date(context.now));
+  createDatabase(driver, spec, context);
 }
 
 /**
@@ -309,7 +319,7 @@ async function recoverWithLock(
     }
   }
 
-  return withSetAside(spec.file, 'rota', new Date(context.now), 'damaged', async (aside) => {
+  return withSetAside(spec.file, 'rota', new Date(context.now), async (aside) => {
     const { restoredFrom, temporary } = buildReplacement(driver, spec, context, { apartada: basename(aside) });
 
     await swapIn(spec, aside, temporary, 'damaged');

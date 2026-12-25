@@ -1,10 +1,11 @@
 import type { BillingCommandInput } from '../billing/billing.schemas';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
+import { resolveSaleCondition } from '../catalog/sale-condition';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { ExportExecutionResult } from '../export/export.types';
 
 import { interruptedPdfError } from './pdf.errors';
-import type { PdfOutcome, PdfVoucherExtras } from './pdf.types';
+import type { PdfOutcome, PdfVoucherExtras, SavedPdf } from './pdf.types';
 import { toPdfFailure } from './pdf-failure';
 import { resolvePdfIssuer } from './pdf-issuer';
 
@@ -15,19 +16,16 @@ export type PdfVoucher =
 
 type PdfIssuerConfig = Pick<ArcliConfig, 'cuit' | 'emisor'>;
 
-/** El puerto que genera y guarda un PDF: el renderer y los archivos son de `services/pdf`. Devuelve la ruta. */
+/** El puerto que genera y guarda un PDF: el renderer y los archivos son de `services/pdf`. */
 export interface PdfExporter {
-  export(voucher: PdfVoucher, config: PdfIssuerConfig): Promise<string>;
+  export(voucher: PdfVoucher, config: PdfIssuerConfig): Promise<SavedPdf>;
 }
 
-type BillingPdfInput = Pick<
+/** Lo que quien factura escribe solo para el PDF de un A, B o C. */
+export type BillingPdfInput = Pick<
   BillingCommandInput,
   'pdfDescription' | 'receiverAddress' | 'receiverName' | 'saleCondition'
 >;
-
-function resolveSaleCondition(input: BillingPdfInput, config: Pick<ArcliConfig, 'condicionVenta'>): string | undefined {
-  return input.saleCondition === null ? undefined : (input.saleCondition ?? config.condicionVenta);
-}
 
 /** Un comprobante A, B, C o FCE con los datos del PDF de su entrada; la condicion de venta puede salir de la config. */
 export function billingPdfVoucher(
@@ -49,15 +47,9 @@ export function billingPdfVoucher(
 
 export interface GeneratePdfsOptions {
   readonly config: PdfIssuerConfig;
-  /**
-   * Se llama recien con los datos del emisor completos, y una vez: puede preguntar, instalar o fallar, y entonces
-   * ninguno tiene PDF.
-   */
-  readonly loadExporter: () => Promise<PdfExporter>;
-  /**
-   * Al abortarse, lo que falta no se espera: cada PDF sin terminar sale como no generado. A `loadExporter` si, para no
-   * dejar una instalacion a medias: le toca cortarse.
-   */
+  /** Se llama recien con los datos del emisor completos, y una vez: si falla, ninguno tiene PDF. */
+  readonly createExporter: () => PdfExporter;
+  /** Al abortarse, lo que falta no se espera: cada PDF sin terminar sale como no generado. */
   readonly signal?: AbortSignal;
   readonly vouchers: readonly PdfVoucher[];
 }
@@ -87,11 +79,11 @@ async function unlessAborted<T>(signal: AbortSignal | undefined, run: () => Prom
 
 /**
  * Genera los PDF de comprobantes ya emitidos, de cualquier familia, de a uno y en orden. Nunca lanza: un PDF que falla
- * es su `error`, no cambia la emision ni frena a los demas. Sin los datos del emisor no se carga nada.
+ * es su `error`, no cambia la emision ni frena a los demas. Sin los datos del emisor no se dibuja nada.
  */
 export async function generatePdfs({
   config,
-  loadExporter,
+  createExporter,
   signal,
   vouchers,
 }: GeneratePdfsOptions): Promise<PdfOutcome[]> {
@@ -110,7 +102,7 @@ export async function generatePdfs({
       throw interruptedPdfError();
     }
 
-    exporter = await loadExporter();
+    exporter = createExporter();
   } catch (error) {
     return vouchers.map(() => toPdfFailure(signal?.aborted ? interruptedPdfError() : error));
   }
@@ -119,7 +111,7 @@ export async function generatePdfs({
 
   for (const voucher of vouchers) {
     try {
-      outcomes.push({ path: await unlessAborted(signal, () => exporter.export(voucher, config)) });
+      outcomes.push(await unlessAborted(signal, () => exporter.export(voucher, config)));
     } catch (error) {
       outcomes.push(toPdfFailure(error));
     }

@@ -1,16 +1,19 @@
 import { basename } from 'node:path';
 
+import { joinWithAnd } from '../../lib/text/join-with-and';
 import { upperFirst } from '../../lib/text/title-case';
 import type { AssociatedVerification } from '../billing/billing.associated-verify';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
-import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
-import { formatVouchersWithArticle, formatVoucherWithArticle } from '../billing/voucher-names';
+import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
+import { formatVouchersWithArticle, formatVoucherWithArticle } from '../catalog/voucher-names';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import type { ExportExecutionResult } from '../export/export.types';
+import type { PendingSaveReport } from '../pending/pending-recorder';
 import type { LocalLookupReport } from '../vouchers/voucher-lookup';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
+import type { RecordCorrectionReport } from '../vouchers/voucher-record-correction';
 import { isLasting, type LocalSaveFailureReason, type LocalSaveReport } from '../vouchers/voucher-record-saving';
-import type { LocalDataRecovery } from '../vouchers/voucher-record-store';
+import type { LocalDataRecovery, SaveSideEffects } from '../vouchers/voucher-record-store';
 
 import { backupsCommandFor, restoreCommandFor } from './local-data-commands';
 import type { LocalDatabaseRef } from './local-data-status';
@@ -26,6 +29,8 @@ export interface LocalSaveSubject {
   readonly cae: string;
   readonly environment: ArcliEnvironment;
   readonly number: number;
+  /** Lo que no se pudo hacer en la cola de pendientes. */
+  readonly pending?: PendingSaveReport;
   readonly pointOfSale: number;
   readonly report: LocalSaveReport;
   /** El atajo del comando (`fc`, `fe`, `nce`): es con el que se consulta. */
@@ -41,6 +46,7 @@ export function localSaveOfBilling(result: BillingExecutionResult): LocalSaveSub
         cae: result.response.cae,
         environment: result.environment,
         number,
+        pending: result.pendingRecord,
         pointOfSale: result.payload.PtoVta,
         report: result.localRecord,
         shortcut: result.voucherKind.shortcut,
@@ -55,6 +61,7 @@ export function localSaveOfExport(result: ExportExecutionResult): LocalSaveSubje
         cae: result.response.cae,
         environment: result.environment,
         number: result.response.arcaNumber ?? result.payload.Cbte_nro,
+        pending: result.pendingRecord,
         pointOfSale: result.payload.Punto_vta,
         report: result.localRecord,
         shortcut: result.voucherKind.shortcut,
@@ -122,13 +129,17 @@ const unsaved = (report: LocalSaveReport): LocalSaveFailureReason | undefined =>
 
 /** Por qué no se guardó, para seguir a "no se pudo guardar en esta computadora: ". Con un CUIT inválido, cómo corregirlo. */
 function failureText(reason: LocalSaveFailureReason, subjects: readonly LocalSaveSubject[]): string {
-  if (reason !== 'invalid-cuit') {
-    return FAILURE_TEXTS[reason];
-  }
+  return reasonText(
+    reason,
+    subjects.map(({ report }) => (report.kind === 'failed' ? report.cuit : undefined)).find(Boolean),
+  );
+}
 
-  const cuit = subjects.map(({ report }) => (report.kind === 'failed' ? report.cuit : undefined)).find(Boolean);
-
-  return `el CUIT de la configuración${cuit ? ` (${cuit})` : ''} no es válido. Corregilo con \`arcli config establecer cuit <CUIT>\``;
+/** Lo de `failureText` con el CUIT inválido ya sabido. */
+export function reasonText(reason: LocalSaveFailureReason, cuit?: string): string {
+  return reason === 'invalid-cuit'
+    ? `el CUIT de la configuración${cuit ? ` (${cuit})` : ''} no es válido. Corregilo con \`arcli config establecer cuit <CUIT>\``
+    : FAILURE_TEXTS[reason];
 }
 
 const consultCommand = (subject: LocalSaveSubject, number: number | string): string =>
@@ -137,9 +148,12 @@ const consultCommand = (subject: LocalSaveSubject, number: number | string): str
 const voucherLabel = (subject: LocalSaveSubject): string =>
   `${subject.shortcut} ${subject.number} del punto de venta ${subject.pointOfSale}`;
 
-/** La base de comprobantes dañada o que faltaba, repuesta al escribir (también al vincular un cliente, CLIENTES-1). */
+/**
+ * La base de comprobantes dañada o que faltaba, repuesta al escribir (también al vincular un cliente, CLIENTES-1). Si
+ * faltaba, la apartada que trae es una que ya había (quizá vieja) y no se nombra: lo de ahora no está ahí.
+ */
 export function recoveryText(recovered: LocalDataRecovery): string {
-  const setAside = recovered.setAside && `\`${basename(recovered.setAside)}\``;
+  const setAside = !recovered.missing && recovered.setAside && `\`${basename(recovered.setAside)}\``;
   const restored = recovered.restoredFrom
     ? `se repuso desde la copia \`${basename(recovered.restoredFrom)}\``
     : 'se empezó una nueva, vacía';
@@ -154,27 +168,42 @@ export function recoveryText(recovered: LocalDataRecovery): string {
   return `La base estaba dañada: quedó apartada como ${setAside} y ${restored}. ${kept} quedó en la apartada.`;
 }
 
+/**
+ * La base de la cola de pendientes estaba dañada o faltaba (o su tabla, sin `recovered`) y se empezó otra: lo que tenía
+ * sin confirmar ya no se ve.
+ */
+export function describeLostPendings(recovered?: LocalDataRecovery): LocalSaveNotice {
+  const problem = recovered && !recovered.missing ? 'estaba dañada' : 'no estaba';
+  const setAside =
+    recovered?.setAside && !recovered.missing
+      ? `: la anterior quedó apartada como \`${basename(recovered.setAside)}\``
+      : '';
+
+  return {
+    text: `La base de comprobantes pendientes de esta computadora ${problem} y se empezó una nueva, vacía${setAside}. Si tenías alguno sin confirmar, revisalo en ARCA con \`arcli ultimos\` antes de repetirlo.`,
+  };
+}
+
 /** `` `a` ``, `` `a` y `b` ``, `` `a`, `b` y `c` ``. */
 function listNames(names: readonly string[]): string {
   const quoted = names.map((name) => `\`${name}\``);
 
-  return quoted.length > 1 ? `${quoted.slice(0, -1).join(', ')} y ${quoted.at(-1)}` : quoted.join('');
+  return joinWithAnd(quoted);
 }
 
 /**
  * A la base le faltaban tablas (alguien las borró) y al guardar se volvieron a crear vacías (`restoredTables`). En la
- * de comprobantes, lo que informa ARCA se completa al consultar cada comprobante; lo demás, y en la de clientes todo
- * (los contactos no salen de ARCA), solo volviendo a una copia.
+ * de comprobantes, lo que informa ARCA se completa al consultar cada comprobante; lo demás, y en las de clientes y
+ * recibidos todo, solo volviendo a una copia.
  */
 export function restoredTablesText(tables: readonly string[], database: LocalDatabaseRef): string {
   const plural = tables.length > 1;
-  const noun = database.base === 'clientes' ? 'clientes' : 'comprobantes';
   const what = plural
-    ? `Faltaban las tablas ${listNames(tables)} en la base de ${noun} y se volvieron a crear vacías.`
-    : `Faltaba la tabla ${listNames(tables)} en la base de ${noun} y se volvió a crear vacía.`;
+    ? `Faltaban las tablas ${listNames(tables)} en la base de ${database.base} y se volvieron a crear vacías.`
+    : `Faltaba la tabla ${listNames(tables)} en la base de ${database.base} y se volvió a crear vacía.`;
   const copies = `mirá cuáles hay con ${backupsCommandFor(database)} y volvé a una con ${restoreCommandFor(database, '<copia>')}`;
 
-  return database.base === 'clientes'
+  return database.base !== 'comprobantes'
     ? `${what} Lo que ${plural ? 'tenían' : 'tenía'} se recupera volviendo a una copia: ${copies}.`
     : `${what} Lo que informa ARCA se completa la próxima vez que consultes cada comprobante; lo demás se recupera volviendo a una copia: ${copies}.`;
 }
@@ -182,6 +211,15 @@ export function restoredTablesText(tables: readonly string[], database: LocalDat
 /** La copia diaria que no se hizo después de guardar (comprobantes o clientes): lo guardado vale igual. */
 export function describeBackupFailure(reason: LocalSaveFailureReason): string {
   return `Se guardó, pero no se pudo hacer la copia diaria: ${FAILURE_TEXTS[reason]}.`;
+}
+
+/** Lo que pasó además en la base al escribir (guardar o corregir): la base repuesta, las tablas repuestas y la copia. */
+export function describeSideEffects(effects: SaveSideEffects, database: LocalDatabaseRef): string[] {
+  return [
+    ...(effects.recovered ? [recoveryText(effects.recovered)] : []),
+    ...(effects.restoredTables ? [restoredTablesText(effects.restoredTables, database)] : []),
+    ...(effects.backupFailed ? [describeBackupFailure(effects.backupFailed.reason)] : []),
+  ];
 }
 
 /** Lo que pasó además al guardar, que no es una falla: la base repuesta, la copia que no se hizo y, en producción, ARCA. */
@@ -192,13 +230,7 @@ function sideNotices(subject: LocalSaveSubject): string[] {
     return [];
   }
 
-  const notices = [
-    ...(report.recovered ? [recoveryText(report.recovered)] : []),
-    ...(report.restoredTables
-      ? [restoredTablesText(report.restoredTables, { base: 'comprobantes', environment: subject.environment })]
-      : []),
-    ...(report.backupFailed ? [describeBackupFailure(report.backupFailed.reason)] : []),
-  ];
+  const notices = describeSideEffects(report, { base: 'comprobantes', environment: subject.environment });
 
   // En testing ARCA reinicia la homologación y los números vuelven con otro CAE: sería ruido (decisión P7).
   if (subject.environment !== 'produccion') {
@@ -244,18 +276,57 @@ function failureNotice(subject: LocalSaveSubject, reason: LocalSaveFailureReason
   return `El comprobante está emitido (CAE ${subject.cae}), pero no se pudo guardar en esta computadora: ${failureText(reason, [subject])}. No lo vuelvas a emitir. ${whenSaved(reason, false, consultCommand(subject, subject.number))}`;
 }
 
+/** Lo que no se pudo hacer en la cola con uno que tiene CAE: guardarlo antes de enviarlo, o cerrarlo después. */
+function pendingNotices({ cae, pending }: LocalSaveSubject): string[] {
+  if (pending?.closing === 'other-cae') {
+    return [
+      `El comprobante está emitido (CAE ${cae}), pero en esta computadora ya figuraba emitido con otro CAE: puede estar dos veces en ARCA. No lo vuelvas a emitir y revisá los dos.`,
+    ];
+  }
+
+  if (pending?.closing === 'other-sale') {
+    return [
+      `ARCA tiene el comprobante (CAE ${cae}), pero otra venta de esta computadora usa ese mismo número y puede ser de ella, o la misma cargada dos veces. Revisá las dos antes de volver a emitir.`,
+    ];
+  }
+
+  if (pending?.closing) {
+    return [
+      `El comprobante está emitido (CAE ${cae}), pero en esta computadora quedó anotado como pendiente: ${FAILURE_TEXTS[pending.closing]}. No lo vuelvas a emitir.`,
+    ];
+  }
+
+  return pending?.before
+    ? [`No se pudo guardar en esta computadora antes de enviar a ARCA: ${reasonText(pending.before)}. Se emitió igual.`]
+    : [];
+}
+
 /** Los avisos de un comprobante, para sus `avisos` del `--json`. Sin nada que avisar, vacío. */
 export function describeLocalSave(subject: LocalSaveSubject): string[] {
   const reason = unsaved(subject.report);
 
-  return reason ? [failureNotice(subject, reason)] : sideNotices(subject);
+  return [...(reason ? [failureNotice(subject, reason)] : sideNotices(subject)), ...pendingNotices(subject)];
+}
+
+/**
+ * Los avisos de corregir lo guardado con lo que se escribió para el PDF (el asistente, después del CAE): si no se pudo,
+ * qué quedó guardado; si se pudo, lo que pasó además en la base. Sin nada que avisar, vacío.
+ */
+export function describeRecordCorrection(report: RecordCorrectionReport, environment: ArcliEnvironment): string[] {
+  if (report.kind === 'failed') {
+    return [
+      `El PDF está generado, pero lo que escribiste para él no se pudo guardar en esta computadora: ${reasonText(report.reason, report.cuit)}. En esta computadora el comprobante quedó como al emitir.`,
+    ];
+  }
+
+  return describeSideEffects(report, { base: 'comprobantes', environment });
 }
 
 /** `42, 43 y 44`, en orden. */
 function listNumbers(numbers: readonly number[]): string {
   const sorted = [...numbers].sort((left, right) => left - right).map(String);
 
-  return sorted.length > 1 ? `${sorted.slice(0, -1).join(', ')} y ${sorted.at(-1)}` : sorted.join('');
+  return joinWithAnd(sorted);
 }
 
 /** Un aviso para el panel: un texto y, si es de varios comprobantes, la lista. */
@@ -274,7 +345,9 @@ export function describeLocalSaves(subjects: readonly LocalSaveSubject[]): Local
 
     return reason ? [{ reason, subject }] : [];
   });
-  const others = [...new Set(subjects.flatMap(sideNotices))].map((text) => ({ text }));
+  const others = [...new Set([...subjects.flatMap(sideNotices), ...subjects.flatMap(pendingNotices)])].map((text) => ({
+    text,
+  }));
 
   if (failed.length <= 1) {
     return [...failed.map(({ reason, subject }) => ({ text: failureNotice(subject, reason) })), ...others];
@@ -367,6 +440,11 @@ export function describeLocalLookup(report: LocalLookupReport, scope: LocalLooku
   ];
 
   return texts.map((text) => ({ text }));
+}
+
+/** Lo guardado al emitir no se pudo leer para rehacer el PDF: no es lo mismo que no tenerlo. */
+export function describeUnreadSavedData(reason: LocalSaveFailureReason): string {
+  return `No se pudieron leer los datos guardados en esta computadora: ${readFailureText(reason)}. El PDF no lleva lo que se guardó al emitir.`;
 }
 
 /** `la factura B 00003-00000014`; uno que ARCLI no conoce, `el comprobante 00003-00000014`. */

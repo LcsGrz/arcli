@@ -434,7 +434,7 @@ describe('mientras se entrega', () => {
   it.each<readonly [string, readonly Signal[]]>([
     ['sin cortar, no se repone', []],
     ['al cortar, se repone', ['SIGINT']],
-  ])('el listener que otro agrega, como el de Puppeteer, se aparta: %s', async (_name, sent) => {
+  ])('el listener que otro agrega se aparta: %s', async (_name, sent) => {
     const added = vi.fn();
     const alone: number[] = [];
 
@@ -469,7 +469,7 @@ describe('mientras se entrega', () => {
     });
     exit.mockImplementation(() => {
       exitCode = process.exitCode;
-      process.exitCode = undefined;
+      process.exitCode = 0;
     });
 
     try {
@@ -495,7 +495,7 @@ describe('mientras se entrega', () => {
     const added = vi.fn();
     const exitCodes: Array<typeof process.exitCode> = [];
 
-    // Como el de Puppeteer con SIGTERM: cierra el navegador y nada más.
+    // Un listener ajeno que ataja la señal y no termina el proceso.
     vi.mocked(process.kill).mockImplementation(() => true);
 
     try {
@@ -511,7 +511,7 @@ describe('mientras se entrega', () => {
       expect(process.listeners('SIGTERM')).toContain(added);
       await vi.waitFor(() => expect(exitCodes).toEqual([143, 143]));
     } finally {
-      process.exitCode = undefined;
+      process.exitCode = 0;
       process.off('SIGTERM', added);
     }
   });
@@ -526,7 +526,7 @@ describe('mientras se entrega', () => {
 
     expect(process.kill).toHaveBeenCalledExactlyOnceWith(process.pid, 'SIGTERM');
     expect(exit).not.toHaveBeenCalled();
-    expect(process.exitCode).toBeUndefined();
+    expect(process.exitCode ?? 0).toBe(0);
   });
 
   it('sin nada enviado (una vista previa) no se ataja nada', async () => {

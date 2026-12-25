@@ -80,10 +80,17 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'estado-arca': { en: ['estado'] },
   'exportar-libro-iva': { en: ['libro-iva'] },
   'generar-pdf': { en: withFlag([...WSFE, ...WSFEX], '--exportar-pdf') },
+  'generar-pdf-emitido': { en: ['pdf generar'] },
   'listar-ultimos': { en: ['ultimos'] },
+  'importar-comprobantes': { en: ['comprobantes importar'] },
+  'listar-periodo': { en: ['comprobantes'] },
   'pdf-desinstalar': { en: ['pdf desinstalar'] },
   'pdf-estado': { en: ['pdf', 'pdf estado'] },
   'pdf-instalar': { en: ['pdf instalar'] },
+  'pendientes-dejar': { en: withFlag([...WSFE, ...WSFEX], '--dejar-pendiente') },
+  'pendientes-descartar': { en: ['pendientes descartar'] },
+  'pendientes-listar': { en: ['pendientes'] },
+  'pendientes-reintentar': { en: ['pendientes reintentar'] },
   previsualizar: { en: withFlag([...WSFE, ...WSFEX], '--previsualizar') },
   'revisar-comprobantes': { en: withFlag([...WSFE, ...WSFEX], '--revisar') },
   'repetir-comprobante': {
@@ -92,6 +99,9 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
       'docs/architecture.md: repetir un comprobante está solo en el asistente, porque en la terminal alcanza con el historial',
   },
 };
+
+/** El botón del menú, que está solo si hay pendientes. */
+const PENDINGS_SCREEN = ['Comprobantes pendientes'];
 
 /** Ver, editar y eliminar se hacen desde la ficha del cliente que se busca. */
 const CLIENTS_SEARCH = ['Clientes > Buscar un cliente'];
@@ -144,10 +154,20 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'exportar-libro-iva': { en: ['Consultas > Libro IVA'] },
   // Se elige en "¿Emitimos?".
   'generar-pdf': { en: EMISSION_SCREENS },
+  'generar-pdf-emitido': { en: ['Consultas > Mis comprobantes'] },
   'listar-ultimos': { en: ['Consultas > Mis comprobantes'] },
+  'importar-comprobantes': { en: ['Consultas > Mis comprobantes'] },
+  'listar-periodo': { en: ['Consultas > Comprobantes de un período'] },
   'pdf-desinstalar': { en: ['Configuración > Plugin de PDF'] },
   'pdf-estado': { en: ['Configuración > Plugin de PDF'] },
-  'pdf-instalar': { en: ['Configuración > Plugin de PDF'] },
+  'pdf-instalar': {
+    en: [],
+    excepcion: 'docs/modo-interactivo.md: `arcli pdf instalar` está solo en los comandos, porque ya no hace falta',
+  },
+  'pendientes-dejar': { en: EMISSION_SCREENS },
+  'pendientes-descartar': { en: PENDINGS_SCREEN },
+  'pendientes-listar': { en: PENDINGS_SCREEN },
+  'pendientes-reintentar': { en: PENDINGS_SCREEN },
   previsualizar: { en: EMISSION_SCREENS },
   'repetir-comprobante': { en: ['Repetir un comprobante anterior'] },
   'revisar-comprobantes': {

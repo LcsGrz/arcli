@@ -127,6 +127,8 @@ export interface UiTheme {
 }
 
 const CONTENT_WIDTH: UiWidthRange = { max: 92, min: 92 };
+/** Porcentaje del panel para la columna de etiquetas de todos los paneles menos el comprobante. */
+const LABEL_COLUMN = 30;
 
 export const UI_THEME: UiTheme = {
   badgeBrackets: ['[', ']'],
@@ -384,7 +386,7 @@ export const UI_THEME: UiTheme = {
     gap: 2,
     // Porcentaje del panel para la columna de etiquetas (ver resolveKeyValueLabelWidth). El comprobante, angosto
     // como un ticket, lleva los valores en la mitad derecha; el resto de los paneles, todos con el mismo.
-    labelColumn: { compact: 30, standard: 30, ticket: 50, wide: 30 },
+    labelColumn: { compact: LABEL_COLUMN, standard: LABEL_COLUMN, ticket: 50, wide: LABEL_COLUMN },
   },
   // Un solo ancho para todas las cajas, igual al de la barra de estado y al que centra el logo, asi todo ocupa
   // el mismo espacio. En una terminal mas angosta se achica (ver renderPanel y fitToTerminal).

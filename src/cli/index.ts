@@ -6,10 +6,10 @@ import { OWNER_ONLY_UMASK } from '../services/files/restrict-to-owner';
 import { writeTerminalError } from '../ui';
 
 import { exitWhenWritten, settleOutput, watchOutputs } from './closed-output';
-import { isInteractiveTerminal } from './commands/interactive.command';
 import { isSilentExit, reportCliError, reportOutputFailure, shouldPrintErrorAsJson } from './error-output';
 import { normalizeHelpArgv } from './help-argv';
 import { wasAssistantOpened } from './interactive/output-guard';
+import { isInteractiveTerminal } from './interactive-terminal';
 import { finishCut } from './interruption';
 import { createProgram } from './program';
 import { checkCliUpdate } from './update-check';

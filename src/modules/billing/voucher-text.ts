@@ -8,8 +8,7 @@ import {
   tipPanel,
 } from '../../ui/components';
 import { renderKeyValueRows, renderObject, resolveKeyValueLabelWidth, toneText, uiSymbol } from '../../ui/primitives';
-
-import { formatArcaMessages, formatResponseCountRows } from './billing.labels';
+import { formatArcaMessages, formatResponseCountRows } from '../catalog/labels';
 
 /** El lugar del comprobante en un lote de `--cargar`: va en el título del recuadro ("Factura A · 3 de 7"). */
 export interface BatchPosition {
@@ -59,6 +58,8 @@ export interface VoucherTextParts {
   readonly summary: ReadonlyArray<readonly [string, string | number | undefined]>;
   readonly title: string;
   readonly warnings: readonly string[];
+  /** De `warnings`, los que aparecieron al emitir: se muestran aunque la vista previa ya se haya mostrado. */
+  readonly warningsOnEmission?: readonly string[];
 }
 
 const STATUS_FOOTERS = {
@@ -117,15 +118,16 @@ function responsePanels(response: VoucherTextParts['response']): string[] {
 }
 
 export function formatVoucherText(parts: VoucherTextParts, options: VoucherTextOptions = {}): string {
-  // Con la vista previa ya mostrada (el modo interactivo la muestra antes de preguntar), no se repiten el banner,
-  // los avisos ni el comprobante.
+  // Con la vista previa ya mostrada (el modo interactivo la muestra antes de preguntar), no se repiten el banner, sus
+  // avisos ni el comprobante.
   const environment = options.environment ?? parts.environment;
-  const warnings =
-    options.previewShown || parts.warnings.length === 0 ? [] : [attentionNoticesPanel('Avisos', parts.warnings)];
+  const notices = options.previewShown ? (parts.warningsOnEmission ?? []) : parts.warnings;
+  const warnings = notices.length === 0 ? [] : [attentionNoticesPanel('Avisos', notices)];
   const [above, below] = options.warningsBelow ? [[], warnings] : [warnings, []];
-  const lines = options.previewShown
-    ? []
-    : [...(environment === 'testing' && options.banner !== false ? [testingBanner()] : []), ...above];
+  const lines = [
+    ...(environment === 'testing' && options.banner !== false && !options.previewShown ? [testingBanner()] : []),
+    ...above,
+  ];
 
   if (parts.dryRun) {
     return [...lines, previewPanel(parts, options), ...below].join('\n\n');

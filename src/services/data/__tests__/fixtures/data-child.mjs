@@ -2,7 +2,8 @@
 // publica), salvo los modos "crudos", que tocan el archivo con SQLite directo para armar el caso.
 //
 // Uso: node data-child.mjs <modo> <carpeta de datos o archivo> ...
-// Entorno: ARCLI_TEST_DIST (la carpeta dist/), ARCLI_TEST_BARRIER (si está, espera a que exista ese archivo).
+// Entorno: ARCLI_TEST_DIST (la carpeta dist/), ARCLI_TEST_BARRIER (si está, espera a que exista ese archivo),
+// ARCLI_TEST_WITHOUT_FLUSH (si está, las bases de ARCLI no esperan al disco).
 /* global process, setTimeout */
 import { closeSync, existsSync, openSync, rmSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
@@ -63,8 +64,8 @@ const describeError = (error) => ({
   reason: error?.reason,
 });
 
-/** SQLite directo, sin el aviso de Node 22: solo para los modos crudos. */
-function rawDatabase(file) {
+/** `node:sqlite` sin el aviso de Node 22: para los modos crudos y `withoutFlush`. */
+function quietSqlite() {
   const original = process.emitWarning;
 
   process.emitWarning = (warning, ...rest) => {
@@ -72,11 +73,34 @@ function rawDatabase(file) {
   };
 
   try {
-    const sqlite = process.getBuiltinModule('node:sqlite');
-
-    return new sqlite.DatabaseSync(file, { timeout: 5000 });
+    return process.getBuiltinModule('node:sqlite');
   } finally {
     process.emitWarning = original;
+  }
+}
+
+/** SQLite directo: solo para los modos crudos. */
+function rawDatabase(file) {
+  const { DatabaseSync } = quietSqlite();
+
+  return new DatabaseSync(file, { timeout: 5000 });
+}
+
+/** Como `src/__tests__/sqlite-without-disk-flush.ts` en los unitarios, debajo del driver y con el -journal en disco. */
+function withoutFlush() {
+  const { Database, DatabaseSync } = quietSqlite();
+
+  for (const { prototype } of new Set([Database ?? DatabaseSync, DatabaseSync])) {
+    const { exec } = prototype;
+
+    prototype.exec = function (sql) {
+      return exec.call(
+        this,
+        sql
+          .replace(/^PRAGMA synchronous = (?:FULL|EXTRA)$/, 'PRAGMA synchronous = OFF')
+          .replace(/^PRAGMA fullfsync = 1$/, 'PRAGMA fullfsync = 0'),
+      );
+    };
   }
 }
 
@@ -92,7 +116,64 @@ const migration = (hang) => ({
   },
 });
 
+async function openPending() {
+  const { openSqlitePendingStore } = await importDist('index.js');
+
+  return openSqlitePendingStore({
+    clock: { now: () => new Date() },
+    cuit: CUIT,
+    dataDirectory: target,
+    environment: 'testing',
+    onRecovered: () => undefined,
+    onTablesRestored: () => undefined,
+    version: '9.9.9-test',
+  });
+}
+
+/** La solicitud de una Factura C, con ese número. */
+const request = (numero) => ({
+  CantReg: 1,
+  CbteDesde: numero,
+  CbteFch: '20261126',
+  CbteHasta: numero,
+  CbteTipo: 11,
+  ImpTotal: 100,
+  MonId: 'PES',
+  PtoVta: 2,
+});
+
 const modes = {
+  /** tomar <carpeta> <id> <número>: toma ese pendiente, que nunca se mandó, y dice qué le contestó. */
+  async tomar() {
+    const [id, numero] = args;
+    const store = await openPending();
+
+    waitForBarrier();
+
+    try {
+      say({ kind: (await store.take({ id, intento: 0 }, request(Number(numero)))).kind });
+    } catch (error) {
+      say({ error: describeError(error) });
+    }
+  },
+
+  /** por-mandar <carpeta>: guarda una emisión, dice su id apenas vuelve y se queda como esperando a ARCA (lo matan). */
+  async 'por-mandar'() {
+    const { id } = await (
+      await openPending()
+    ).create({
+      entrada: { montoTotal: 100 },
+      origen: 'emision',
+      puntoVenta: 2,
+      servicio: 'wsfe',
+      solicitud: request(41),
+      tipo: 11,
+    });
+
+    say(id);
+    sleep(120_000);
+  },
+
   /** guardar <carpeta> <desde> <cantidad> [espera ms]: guarda de a uno y dice cuántos y qué errores. */
   async guardar() {
     const [from, count, busyTimeoutMs] = args.map(Number);
@@ -286,5 +367,7 @@ const modes = {
     }
   },
 };
+
+if (process.env.ARCLI_TEST_WITHOUT_FLUSH) withoutFlush();
 
 await modes[mode]();

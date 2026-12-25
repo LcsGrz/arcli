@@ -1,10 +1,11 @@
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { isForeignCurrency } from '../../modules/billing/billing.currency';
-import { formatMoneyLabel } from '../../modules/billing/billing.labels';
+import type { ExportType } from '../../modules/catalog/export-values';
+import { formatMoneyLabel } from '../../modules/catalog/labels';
 import { sumExportItems } from '../../modules/export/export.items';
 import { DEFAULT_EXPORT_PAYMENT_TERMS } from '../../modules/export/export.payload';
-import type { ExportItemInput, ExportType } from '../../modules/export/export.types';
+import type { ExportItemInput } from '../../modules/export/export.types';
 import { currencyName } from '../../modules/interactive/billing-optionals';
 import { choiceName, exportCurrencyName, exportTypeChoices } from '../../modules/interactive/choices';
 

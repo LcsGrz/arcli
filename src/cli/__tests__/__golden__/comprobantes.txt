@@ -1,0 +1,156 @@
+$ arcli comprobantes --periodo 11/2026 --json
+exit: 0
+--- stdout ---
+
+{
+  "completo": false,
+  "comprobantes": [
+    {
+      "atajo": "fa",
+      "cae": "86000000000001",
+      "comprobante": "Factura A",
+      "cotizacion": 1,
+      "exento": 0,
+      "fecha": "2026-11-03",
+      "iva": 2100,
+      "letra": "A",
+      "moneda": "PES",
+      "neto": 10000,
+      "noGravado": 0,
+      "numero": 101,
+      "numeroDocumento": 30711111111,
+      "puntoVenta": 3,
+      "receptor": "ACME S.A.",
+      "tipoArca": 1,
+      "tipoDocumento": 80,
+      "total": 12100,
+      "tributos": 0
+    },
+    {
+      "atajo": "fa",
+      "cae": "86000000000002",
+      "comprobante": "Factura A",
+      "cotizacion": 1,
+      "exento": 0,
+      "fecha": "2026-11-05",
+      "iva": 2100,
+      "letra": "A",
+      "moneda": "PES",
+      "neto": 10000,
+      "noGravado": 0,
+      "numero": 103,
+      "numeroDocumento": 20111111112,
+      "puntoVenta": 3,
+      "receptor": "ACME S.A.",
+      "tipoArca": 1,
+      "tipoDocumento": 80,
+      "total": 12100,
+      "tributos": 0
+    },
+    {
+      "atajo": "nca",
+      "cae": "86000000000003",
+      "comprobante": "Nota de crédito A",
+      "cotizacion": 1,
+      "exento": 0,
+      "fecha": "2026-11-10",
+      "iva": 0,
+      "letra": "A",
+      "moneda": "PES",
+      "neto": -1210.5,
+      "noGravado": 0,
+      "numero": 15,
+      "numeroDocumento": 20111111112,
+      "puntoVenta": 3,
+      "receptor": "ACME S.A.",
+      "tipoArca": 3,
+      "tipoDocumento": 80,
+      "total": -1210.5,
+      "tributos": 0
+    },
+    {
+      "atajo": "rc",
+      "cae": "86000000000004",
+      "comprobante": "Recibo C",
+      "cotizacion": 1,
+      "exento": 0,
+      "fecha": "2026-11-12",
+      "iva": 0,
+      "letra": "C",
+      "moneda": "PES",
+      "neto": 500,
+      "noGravado": 0,
+      "numero": 1,
+      "numeroDocumento": 12345678,
+      "puntoVenta": 3,
+      "receptor": null,
+      "tipoArca": 15,
+      "tipoDocumento": 96,
+      "total": 500,
+      "tributos": 0
+    },
+    {
+      "atajo": "fe",
+      "cae": "86000000000005",
+      "comprobante": "Factura de exportación E",
+      "cotizacion": 1450.5,
+      "exento": null,
+      "fecha": "2026-11-21",
+      "iva": null,
+      "letra": "E",
+      "moneda": "DOL",
+      "neto": null,
+      "noGravado": null,
+      "numero": 31,
+      "numeroDocumento": "12-3456789",
+      "puntoVenta": 4,
+      "receptor": "Acme Inc.",
+      "tipoArca": 19,
+      "tipoDocumento": null,
+      "total": 2500,
+      "tributos": null
+    }
+  ],
+  "cuit": 20111111112,
+  "entorno": "produccion",
+  "faltantes": [
+    {
+      "comando": "arcli consultar fa 102 --pv 3",
+      "desde": 102,
+      "hasta": 102,
+      "puntoVenta": 3,
+      "tipoArca": 1
+    },
+    {
+      "comando": "arcli ultimos rc --pv 3",
+      "desde": 2,
+      "hasta": null,
+      "puntoVenta": 3,
+      "tipoArca": 15
+    }
+  ],
+  "filtros": {
+    "cliente": null,
+    "puntoVenta": null,
+    "tipoArca": null
+  },
+  "periodo": {
+    "desde": "2026-11-01",
+    "hasta": "2026-11-30"
+  },
+  "totales": [
+    {
+      "cantidad": 4,
+      "moneda": "PES",
+      "total": 23489.5
+    },
+    {
+      "cantidad": 1,
+      "moneda": "DOL",
+      "total": 2500
+    }
+  ]
+}
+
+
+--- stderr ---

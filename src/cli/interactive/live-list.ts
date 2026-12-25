@@ -3,6 +3,7 @@ import type { Separator } from '@inquirer/core';
 import { visibleWidth } from '../../ui';
 
 import type { ListSelectChoice } from './list-select';
+import { terminalRows } from './terminal';
 
 /** El prefijo, la pregunta, las lineas en blanco y las de la opcion que se puede sumar, con su separador. */
 const CHROME_LINES = 8;
@@ -11,7 +12,6 @@ const FILTER_LINES = 2;
 /** Lo que puede medir la ayuda de teclas (con `ARCLI_ASCII=1` es mas larga). */
 const HELP_WIDTH = 80;
 const DEFAULT_COLUMNS = 80;
-const DEFAULT_ROWS = 24;
 
 /**
  * Si la lista entra entera en la terminal con cualquiera de los `tops`. Si no, al redibujarla quedarian lineas de mas:
@@ -33,7 +33,5 @@ export function liveListFits<T>(
   const description = Math.max(1, ...options.map((option) => height(option.description ?? '')));
   const top = Math.max(0, ...tops.map((text) => (text ? height(text) + 1 : 0)));
 
-  return (
-    top + CHROME_LINES + rows + separators + description + linesOf(HELP_WIDTH) <= (process.stdout.rows || DEFAULT_ROWS)
-  );
+  return top + CHROME_LINES + rows + separators + description + linesOf(HELP_WIDTH) <= terminalRows();
 }

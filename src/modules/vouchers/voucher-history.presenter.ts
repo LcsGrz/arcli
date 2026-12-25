@@ -12,14 +12,15 @@ import {
   withLegend,
 } from '../../ui/components';
 import { renderKeyValueRows, resolveKeyValueLabelWidth, uiSymbol, visibleWidth } from '../../ui/primitives';
+import { resolveIvaRateLabel } from '../billing/billing.amounts';
 import {
   CONSUMER_DOCUMENT_TYPE_CODE,
   CONSUMER_IVA_CONDITION_CODE,
   documentTypeFromCode,
   documentTypeLabel,
   isTaxIdDocumentType,
-} from '../billing/arca-codes';
-import { resolveIvaRateLabel } from '../billing/billing.amounts';
+} from '../catalog/arca-codes';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import {
   formatConceptLabel,
   formatCurrencyLabel,
@@ -29,11 +30,10 @@ import {
   formatNumericLabel,
   formatTaxIdLabel,
   MISSING_CAE_TEXT,
-} from '../billing/billing.labels';
-import type { VoucherKindDefinition } from '../billing/billing.types';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
-import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
-import { formatLatestVouchersTitle, formatNoVouchersEmitted, type NamedVoucher } from '../billing/voucher-names';
+} from '../catalog/labels';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
+import { formatLatestVouchersTitle, formatNoVouchersEmitted, type NamedVoucher } from '../catalog/voucher-names';
 import { formatEnvironmentLabel } from '../config/config.schemas';
 
 import type { IssuedVoucher, ListedVoucher, UnreadableVoucher } from './voucher-history';
@@ -55,7 +55,7 @@ export interface VoucherDetailReport {
   readonly voucherKind: VoucherKindDefinition;
 }
 
-export function formatReceiver(voucher: IssuedVoucher): string {
+export function formatReceiver(voucher: Pick<IssuedVoucher, 'documentNumber' | 'documentTypeCode'>): string {
   if (voucher.documentTypeCode === CONSUMER_DOCUMENT_TYPE_CODE) {
     return 'Consumidor final';
   }
@@ -153,11 +153,18 @@ interface PickerLayout {
   readonly total: number;
 }
 
+/** Sin CAE ni fecha: la que queda si ninguna entra. */
+const NARROWEST_LAYOUT: PickerLayout = {
+  cells: (column) => [column.number, column.receiver, column.total],
+  receiver: 1,
+  total: 2,
+};
+
 /** De la más completa a la más angosta: primero sale el CAE y después la fecha; el número y el total quedan siempre. */
 const PICKER_LAYOUTS: readonly PickerLayout[] = [
   { cells: (column) => [column.number, column.date, column.receiver, column.total, column.cae], receiver: 2, total: 3 },
   { cells: (column) => [column.number, column.date, column.receiver, column.total], receiver: 2, total: 3 },
-  { cells: (column) => [column.number, column.receiver, column.total], receiver: 1, total: 2 },
+  NARROWEST_LAYOUT,
 ];
 
 /** Si en `width` el receptor entra entero o con al menos `MIN_PICKER_RECEIVER_WIDTH` columnas. */
@@ -187,12 +194,7 @@ export function alignVoucherPickerRows(
   const layout =
     PICKER_LAYOUTS.find(
       ({ cells, receiver }) => width === undefined || receiverFits(columns.map(cells), receiver, separator, width),
-    ) ?? PICKER_LAYOUTS[PICKER_LAYOUTS.length - 1];
-
-  if (!layout) {
-    return [];
-  }
-
+    ) ?? NARROWEST_LAYOUT;
   const align = Array.from({ length: 5 }, (_, column) => (column === layout.total ? 'end' : 'start'));
 
   return alignCells(columns.map(layout.cells), {
@@ -322,7 +324,10 @@ function serializeVoucherExtras(voucher: IssuedVoucher): Record<string, unknown>
   };
 }
 
-function serializeVoucherKind(voucherKind: VoucherKindDefinition): Record<string, unknown> {
+/** El tipo de un comprobante en el `--json` de `ultimos`, `consultar` y `pdf generar`. */
+export function serializeVoucherKind(
+  voucherKind: Pick<VoucherKindDefinition, 'arcaType'> & { readonly displayName: string; readonly shortcut: string },
+): Record<string, unknown> {
   return { atajo: voucherKind.shortcut, comprobante: voucherKind.displayName, tipoArca: voucherKind.arcaType };
 }
 
@@ -460,7 +465,7 @@ export function formatVoucherDetailAsText(
     ...formatReceiverIvaRows(voucher),
     // 0 no es un concepto de ARCA: sin dato, la fila no va.
     ['Concepto', voucher.concept ? formatConceptLabel(voucher.concept) : undefined],
-    ...formatCurrencyRows(voucher.currency, voucher.exchangeRate ?? 1, voucher.sameCurrency),
+    ...formatCurrencyRows(voucher.currency, voucher.exchangeRate, voucher.sameCurrency),
   ];
 
   rows.push(['Importe neto', formatMoneyLabel(voucher.netAmount, voucher.currency)]);

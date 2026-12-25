@@ -1,5 +1,6 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatCuit } from '../../lib/identity/format-cuit';
+import { formatArgentinePercentage } from '../../lib/numbers/argentine-amount';
 import { centsInPesos } from '../../lib/numbers/pesos';
 import { findSearchMatches } from '../../lib/text/search';
 import { titleCaseName, upperFirst } from '../../lib/text/title-case';
@@ -18,20 +19,19 @@ import {
 import {
   conceptCode,
   conceptLabel,
-  documentTypeFromCode,
   documentTypeLabel,
   ivaConditionFromCode,
   ivaConditionLabel,
-} from '../billing/arca-codes';
-import { formatCurrencyLabel, formatMoneyLabel } from '../billing/billing.labels';
-import type { BillingConcept } from '../billing/billing.schemas';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
-import { formatSaleCondition } from '../billing/sale-condition';
-import { getVoucherKindByArcaType } from '../billing/voucher-kind-map';
+} from '../catalog/arca-codes';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import { getExportVoucherKindByArcaType } from '../catalog/export-kinds';
+import { EXPORT_LANGUAGES, EXPORT_TYPES } from '../catalog/export-values';
+import { formatCurrencyLabel, formatMoneyLabel } from '../catalog/labels';
+import { formatSaleCondition } from '../catalog/sale-condition';
+import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
+import type { BillingConcept } from '../catalog/voucher-values';
 import { type BankAccount, findBankAccount } from '../config/bank-accounts';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
-import { getExportVoucherKindByArcaType } from '../export/export.kinds';
-import { EXPORT_LANGUAGES, EXPORT_TYPES } from '../export/export.types';
 import { formatVoucherTableLines } from '../vouchers/voucher-list.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
@@ -48,14 +48,12 @@ import {
 } from './client-habitual';
 import { clientDisplayName, formatClientDocument, formatClientDocumentNumber } from './client-rules';
 import type { ClientData, StoredClient } from './client-store';
+import { clientDocumentType } from './saved-client';
 
 /**
  * Cómo se ven los clientes guardados (CLIENTES-1 PR 2): el `Cliente` del `--json` y los textos de `arcli clientes`,
  * `clientes ver`, `agregar`, `editar` y `eliminar`. Devuelve datos y texto, sin saber quién lo llama.
  */
-
-/** El documento en el `--json`: `cuit`, `cuil` o `dni`. */
-type ClientDocumentKind = 'cuil' | 'cuit' | 'dni';
 
 /**
  * Un comprobante de `ultimosComprobantes` en `clientes ver --json`.
@@ -84,12 +82,6 @@ interface ClientVouchersView {
 /** Lo vacío en `null`: el `Cliente` tiene forma fija. */
 const orNull = <T>(value: T | undefined): T | null => value ?? null;
 
-function documentKindOf(client: StoredClient): ClientDocumentKind | undefined {
-  const kind = client.tipoDocumento === undefined ? undefined : documentTypeFromCode(client.tipoDocumento);
-
-  return kind === 'cuit' || kind === 'cuil' || kind === 'dni' ? kind : undefined;
-}
-
 /** Una familia de los valores habituales: sus claves de `--cargar`, o `null` sin ninguna. */
 const habitualOrNull = (values: BillingHabitual | ExportHabitual) =>
   Object.keys(values).length === 0 ? null : { ...values };
@@ -101,7 +93,8 @@ const habitualOrNull = (values: BillingHabitual | ExportHabitual) =>
  * @internal Exportado para los tests.
  */
 export function serializeClient(client: StoredClient) {
-  const kind = documentKindOf(client);
+  // El documento en el `--json`: `cuit`, `cuil` o `dni`.
+  const kind = clientDocumentType(client);
 
   return {
     actualizadoEl: client.updatedAt,
@@ -203,7 +196,7 @@ export function serializeRemovedClient(client: StoredClient, warnings: readonly 
  * `Estados Unidos (212)`, con el nombre guardado de la tabla de ARCA. Cargado por código sin red no hay nombre: el
  * código solo, o con `fallback` (`212 (código de ARCA)` en la ficha).
  */
-function formatCountry(
+export function formatClientCountry(
   client: Pick<ClientData, 'extras' | 'pais'>,
   fallback: (code: number) => string,
 ): string | undefined {
@@ -221,7 +214,7 @@ function formatCountry(
  * comprobantes" del asistente.
  */
 export function formatForeign(client: Pick<ClientData, 'extras' | 'pais'>): string | undefined {
-  const country = formatCountry(client, (code) => `país ${code}`);
+  const country = formatClientCountry(client, (code) => `país ${code}`);
 
   return country === undefined ? undefined : `Exterior ${uiSymbol('separator')} ${country}`;
 }
@@ -350,7 +343,7 @@ export function formatHabitualValue(
         ? `${value} (ya no está guardada)`
         : String(value);
     case 'alicuotaIva':
-      return `${String(value).replace('.', ',')}%`;
+      return formatArgentinePercentage(value);
     case 'concepto':
       return conceptLabel(conceptCode(value as BillingConcept));
     case 'condicionVenta':
@@ -416,7 +409,7 @@ function clientBlocks(
     },
     {
       rows: [
-        ['País', formatCountry(client, (code) => `${code} (código de ARCA)`)],
+        ['País', formatClientCountry(client, (code) => `${code} (código de ARCA)`)],
         ['CUIT del país', client.cuitPais ? formatCuit(client.cuitPais) : undefined],
         ['ID impositivo', client.idImpositivo],
       ],

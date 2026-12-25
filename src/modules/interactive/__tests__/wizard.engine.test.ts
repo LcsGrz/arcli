@@ -35,61 +35,70 @@ function scriptedSteps(
   return { runs, steps };
 }
 
-describe('runWizard: finalize con un dueño que insiste', () => {
+describe('runWizard: finalize con un dueño que repite la respuesta', () => {
   const finalize: WizardFinalize<State> = (state) =>
     state.b === 'malo' ? { field: 'b', message: 'b no puede ser malo' } : undefined;
 
-  it('si el dueño repite la respuesta que fallo, termina con ella (el error queda para la vista previa)', async () => {
-    let runs = 0;
-    const steps: Array<WizardStep<State>> = [
-      {
-        name: 'b',
-        run: async () => {
-          runs += 1;
-
-          return { b: 'malo' };
-        },
-        writes: ['b'],
-      },
-    ];
-
-    expect(await runWizard(steps, {}, new Map(), { finalize })).toEqual({ b: 'malo' });
-    expect(runs).toBe(2);
-  });
-
-  it('si la cambia por otra que tambien falla, vuelve a preguntar', async () => {
-    const strict: WizardFinalize<State> = (state) =>
-      state.b === 'bueno' ? undefined : { field: 'b', message: 'b tiene que ser bueno' };
-    const { runs, steps } = scriptedSteps({ b: ['malo', 'peor', 'peor'] }, { b: {} });
-
-    expect(await runWizard(steps, {}, new Map(), { finalize: strict })).toEqual({ b: 'peor' });
-    expect(runs.map(({ error }) => error)).toEqual([undefined, 'b tiene que ser bueno', 'b tiene que ser bueno']);
-  });
-
-  // La vista previa rechaza lo que se insistio por la misma regla: no vuelve a la ultima pregunta, que puede ser otra.
-  it('si la vista previa rechaza lo que el dueño insistio, vuelve al dueño con el error y no a la ultima pregunta', async () => {
-    const { runs, steps } = scriptedSteps({ b: ['malo', 'malo', 'bueno'], c: ['1'] }, { b: {}, c: {} });
+  // La vista previa la rechazaria por la misma regla, con el error del CLI (con los flags) y "No se emitió nada" antes
+  // del aviso del asistente: la misma respuesta vuelve al dueño, con el error, cada vez.
+  it('si el dueño repite la respuesta que fallo, vuelve a el con el error, sin pasar por la vista previa', async () => {
+    const { runs, steps } = scriptedSteps({ b: ['malo', 'malo', 'malo', 'bueno'], c: ['1'] }, { b: {}, c: {} });
     const confirmed: unknown[] = [];
 
     const state = await runWizard(steps, {}, new Map(), {
-      // Como `rejectedAsBack`: con la regla que falla, la vista previa no se arma y vuelve.
       confirm: async (current) => {
         confirmed.push(current.b);
 
-        return current.b === 'malo' ? BACK : undefined;
+        return undefined;
       },
       finalize,
     });
 
     expect(state).toEqual({ b: 'bueno', c: '1' });
-    expect(confirmed).toEqual(['malo', 'bueno']);
+    expect(confirmed).toEqual(['bueno']);
     // c (la ultima pregunta) no se vuelve a preguntar: pasa con su respuesta despues del dueño (TUI-50).
     expect(runs.map(({ error, name }) => [name, error])).toEqual([
       ['b', undefined],
       ['c', undefined],
       ['b', 'b no puede ser malo'],
       ['b', 'b no puede ser malo'],
+      ['b', 'b no puede ser malo'],
     ]);
+  });
+
+  it('si la cambia por otra que tambien falla, vuelve a preguntar', async () => {
+    const strict: WizardFinalize<State> = (state) =>
+      state.b === 'bueno' ? undefined : { field: 'b', message: 'b tiene que ser bueno' };
+    const { runs, steps } = scriptedSteps({ b: ['malo', 'peor', 'peor', 'bueno'] }, { b: {} });
+
+    expect(await runWizard(steps, {}, new Map(), { finalize: strict })).toEqual({ b: 'bueno' });
+    expect(runs.map(({ error }) => error)).toEqual([
+      undefined,
+      'b tiene que ser bueno',
+      'b tiene que ser bueno',
+      'b tiene que ser bueno',
+    ]);
+  });
+
+  it('con Esc en el dueño vuelve a la pregunta anterior, como siempre', async () => {
+    const { runs, steps } = scriptedSteps({ a: ['1', '2'], b: ['malo', BACK, 'bueno'] }, { a: {}, b: {} });
+
+    expect(await runWizard(steps, {}, new Map(), { finalize })).toEqual({ a: '2', b: 'bueno' });
+    expect(runs.map(({ error, name }) => [name, error])).toEqual([
+      ['a', undefined],
+      ['b', undefined],
+      ['b', 'b no puede ser malo'],
+      ['a', undefined],
+      ['b', undefined],
+    ]);
+  });
+
+  it('si ningun paso respondido escribe el campo, termina igual: el error queda para la vista previa', async () => {
+    const orphan: WizardFinalize<State> = () => ({ field: 'z', message: 'z falta' });
+    const { runs, steps } = scriptedSteps({ a: ['1'] }, { a: {} });
+
+    expect(await runWizard(steps, {}, new Map(), { finalize: orphan })).toEqual({ a: '1' });
+    expect(runs).toHaveLength(1);
   });
 
   it('busca al dueño en lo respondido, no en un paso salteado que tambien lo escribe', async () => {

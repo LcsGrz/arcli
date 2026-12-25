@@ -6,6 +6,7 @@ import {
   describeLocalLookup,
   describeLocalSave,
   describeLocalSaves,
+  describeLostPendings,
   type LocalLookupScope,
   localSaveOfBilling,
   localSaveOfExport,
@@ -115,6 +116,25 @@ describe('describeLocalSave', () => {
     ).toEqual(['La base no estaba: se repuso desde la copia `comprobantes-1.db`.']);
   });
 
+  // Faltaba la base: la apartada que trae es una que ya había (quizá vieja), no la de ahora. No se nombra ni se dice
+  // "dañada".
+  it.each([
+    [
+      'un restaurar cortado: la reemplazada es apartada y copia',
+      { restoredFrom: 'datos/comprobantes.reemplazada-1.db', setAside: 'datos/comprobantes.reemplazada-1.db' },
+      'La base no estaba: se repuso desde la copia `comprobantes.reemplazada-1.db`.',
+    ],
+    [
+      'borrada a mano, sin copias y con una rota vieja al lado',
+      { setAside: 'datos/comprobantes.rota-2026-10-01.db' },
+      'La base no estaba: se empezó una nueva, vacía.',
+    ],
+  ])('la base que faltaba con una apartada vieja (%s)', (_name, recovered, text) => {
+    expect(describeLocalSave(subject(42, { kind: 'saved', recovered: { missing: true, ...recovered } }))).toEqual([
+      text,
+    ]);
+  });
+
   it('la base dañada sin copia: se empezó una nueva', () => {
     expect(
       describeLocalSave(subject(42, { kind: 'saved', recovered: { setAside: 'datos/comprobantes.danada-1.db' } })),
@@ -138,6 +158,56 @@ describe('describeLocalSave', () => {
 
     expect(describeLocalSave(subject(42, report))).toEqual([]);
     expect(describeLocalSave(subject(42, report, { environment: 'produccion' }))).toHaveLength(1);
+  });
+});
+
+describe('la cola de pendientes', () => {
+  const saved = { kind: 'saved' } as const;
+
+  it('no se pudo guardar antes: en un lote, un solo aviso aunque sean varios', () => {
+    const notices = describeLocalSaves([
+      subject(42, saved, { pending: { before: 'locked' } }),
+      subject(43, saved, { pending: { before: 'locked' } }),
+    ]);
+
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.text).toMatch(
+      /^No se pudo guardar en esta computadora antes de enviar a ARCA: .+ Se emitió igual\.$/,
+    );
+  });
+
+  it('no se pudo cerrar: con el CAE y que no hay que repetirlo', () => {
+    expect(describeLocalSave(subject(42, saved, { pending: { closing: 'disk-full' } }))).toEqual([
+      expect.stringMatching(
+        /está emitido \(CAE 75123456789042\), pero .+ quedó anotado como pendiente: .+ No lo vuelvas a emitir\.$/,
+      ),
+    ]);
+  });
+
+  it('ya emitido con otro CAE: puede estar dos veces', () => {
+    expect(describeLocalSave(subject(42, saved, { pending: { closing: 'other-cae' } }))).toEqual([
+      expect.stringContaining('puede estar dos veces en ARCA'),
+    ]);
+  });
+
+  it('otra venta usa ese número: que las revise antes de repetir', () => {
+    expect(describeLocalSave(subject(42, saved, { pending: { closing: 'other-sale' } }))).toEqual([
+      expect.stringMatching(/CAE 75123456789042.+otra venta.+[Rr]evisá las dos/),
+    ]);
+  });
+
+  it('fallaron las dos bases: el aviso de siempre y el de la cola', () => {
+    const report = { kind: 'failed', reason: 'disk-full' } as const;
+
+    expect(describeLocalSave(subject(42, report, { pending: { closing: 'disk-full' } }))).toHaveLength(2);
+  });
+
+  it.each<[Parameters<typeof describeLostPendings>[0], RegExp]>([
+    [{ setAside: 'datos/pendientes.rota-1.db' }, /estaba dañada .+ apartada como `pendientes\.rota-1\.db`/],
+    [{ missing: true }, /no estaba y se empezó una nueva, vacía\. Si tenías/],
+    [undefined, /no estaba y se empezó una nueva, vacía\. Si tenías/],
+  ])('se perdió la cola (%j): lo dice y manda a revisar en ARCA', (recovered, text) => {
+    expect(describeLostPendings(recovered).text).toMatch(text);
   });
 });
 

@@ -1,24 +1,22 @@
+import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { resolveRelativeDateInput } from '../../lib/dates/relative-date';
 import { type AppError, InputValidationError } from '../../lib/errors/app-error';
-import { resolveEmitDecision } from '../billing/billing.emit-decision';
-import { formatVoucherWithArticle } from '../billing/voucher-names';
-import { exportHabitualOf } from '../clients/client-habitual';
-import type { StoredClient } from '../clients/client-store';
-import { mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
-
-import { discardExportOverridden } from './export.input-overrides';
-import {
-  type ExportFlagInput,
-  type ExportJsonInput,
-  exportJsonInputWarnings,
-  mapExportJsonItems,
-} from './export.json-input';
+import { emptyVoucherDateWarning } from '../billing/billing.dates';
 import {
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
   getExportVoucherKindByShortcut,
   isExportNote,
-} from './export.kinds';
+} from '../catalog/export-kinds';
+import { formatVoucherWithArticle } from '../catalog/voucher-names';
+import { exportHabitualOf } from '../clients/client-habitual';
+import type { StoredClient } from '../clients/client-store';
+import { resolveEmitDecision } from '../emission/emit-decision';
+import { mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
+
+import { exportAmountDeprecations } from './export.amount-deprecation';
+import { discardExportOverridden } from './export.input-overrides';
+import { type ExportFlagInput, type ExportJsonInput, mapExportJsonItems } from './export.json-input';
 import { exportReceiverIdentity, resolveExportSaveClient } from './export.save-client';
 import { type ExportSavedClient, resolveExportReceiver } from './export.saved-client';
 import type { ExportAssociatedVoucherInput, ExportModeSource, ExportVoucherInput } from './export.types';
@@ -150,6 +148,18 @@ function itemsDescriptionWarnings(layers: ExportInputLayers): string[] {
   return [`${description} se usa solo cuando no hay ${items}: el detalle del comprobante sale de los ítems.`];
 }
 
+/** La fecha del comprobante escrita pero vacia, en el flag o en el JSON: va la de hoy y se avisa. */
+function emptyDateWarnings(layers: ExportInputLayers, now: Date): string[] {
+  return written(layers, 'fechaComprobante')?.trim() === ''
+    ? [
+        emptyVoucherDateWarning(
+          layers.flags.fechaComprobante === undefined ? 'file' : 'flag',
+          formatDateAsArcaDate(now),
+        ),
+      ]
+    : [];
+}
+
 /**
  * La entrada de una E: mezcla flags, archivo y config, igual que en A, B y C. Los valores los valida `ExportService`,
  * vengan de donde vengan. El orden de los controles decide qué error sale cuando hay más de uno.
@@ -203,10 +213,15 @@ export function resolveExportInput({
     },
   );
 
+  // Los ítems que se usan, con los del archivo ya descartados si hay `--item`.
+  const itemsSource = layers.flags.items?.length ? 'flag' : layers.file.items?.length ? 'file' : undefined;
+  // Del archivo como vino: la clave deprecada se avisa aunque `--item` la descarte.
+  const deprecations = exportAmountDeprecations({ file, flags }, itemsSource);
+
   return {
     input: {
       activity: written(layers, 'actividad'),
-      // `monto` es la clave deprecada.
+      // Deprecados hasta la 3.0.0, con `monto`, la clave vieja del archivo: el total sale de los ítems.
       amount: written(layers, 'montoTotal') ?? written(layers, 'monto'),
       associatedVoucher,
       clientAddress: receiver.clientAddress,
@@ -215,12 +230,16 @@ export function resolveExportInput({
       clientTaxId: receiver.clientTaxId,
       commercialObservations: written(layers, 'observacionesComerciales'),
       currencyCode: habitual('codigoMoneda'),
+      ...(deprecations.length > 0 ? { deprecations } : {}),
       // Con ítems la descripción no se usa: la habitual no va (lo escrito sí, con su aviso).
       description: written(layers, 'items')?.length ? written(layers, 'descripcion') : habitual('descripcion'),
       destinationCountry: receiver.destinationCountry,
       emit,
       exchangeRate: written(layers, 'cotizacionMoneda'),
       exportType: habitual('tipoExpo'),
+      ...(layers.flags.cotizacionMoneda === undefined && layers.file.cotizacionMoneda !== undefined
+        ? { fromFile: ['exchangeRate' as const] }
+        : {}),
       incoterm: habitual('incoterm'),
       incotermDescription: written(layers, 'descripcionIncoterm'),
       items: mapExportJsonItems(written(layers, 'items')),
@@ -243,6 +262,11 @@ export function resolveExportInput({
       voucherNumber: written(layers, 'numero'),
     },
     modeSource,
-    warnings: [...exportJsonInputWarnings(file), ...receiver.warnings, ...itemsDescriptionWarnings(layers)],
+    warnings: [
+      ...deprecations,
+      ...emptyDateWarnings(layers, now),
+      ...receiver.warnings,
+      ...itemsDescriptionWarnings(layers),
+    ],
   };
 }

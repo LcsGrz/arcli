@@ -7,33 +7,40 @@ import { emitBilling, planBillingEmission } from '../../modules/billing/billing.
 import type { BillingInputPlan } from '../../modules/billing/billing.input-plan';
 import { type BillingPreviewItem, previewBilling } from '../../modules/billing/billing.preview';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
-import type { VoucherKindDefinition } from '../../modules/billing/billing.types';
-import { formatVoucherWithArticle } from '../../modules/billing/voucher-names';
+import { unsentAfterBillingPreview } from '../../modules/billing/billing.unsent';
 import { isEnvironmentError } from '../../modules/billing/voucher-review';
+import type { VoucherKindDefinition } from '../../modules/catalog/voucher-kind.types';
+import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import { canCompleteSavedClientFromPadron } from '../../modules/clients/saved-client';
+import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { isEquivalentCommandShown, isPadronLookupEnabled } from '../../modules/config/config.schemas';
-import { fileVoucherKindChoices, initialVoucherKind } from '../../modules/interactive/choices';
+import { fileVoucherKindGroups } from '../../modules/interactive/associated-kinds';
 import { buildFileEquivalentCommand } from '../../modules/interactive/equivalent-command';
 import { BACK, type Back } from '../../modules/interactive/wizard';
-import { planEmissionConfirmation } from '../../modules/pdf/pdf-decision';
 import { readJsonFile } from '../../services/files/read-json-file';
 import { systemClock } from '../../services/time/system-clock';
-import { commandPanel, noticePanel, writeTerminalOutput } from '../../ui';
+import { noticePanel, writeTerminalOutput } from '../../ui';
 import { applyEmitDecision } from '../commands/billing.command.interactive-preview';
 import { loadBillingSourcePlan } from '../commands/billing.command.parser';
 import { deliverBillingOutcome } from '../commands/billing.command.shared';
 import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-texts';
 import { recordEmission } from '../emitted-vouchers';
 import { savedClientsAccess } from '../local-clients';
-import { batchIdFor, LOCAL_RECORDS_WAITING_TEXT, openLocalVoucherRecords } from '../local-records';
+import { batchIdFor, LOCAL_RECORDS_WAITING_TEXT, openLocalPendings, openLocalVoucherRecords } from '../local-records';
+import { emitUnlessRepeated } from '../repeated-sale';
+import { ReportedError } from '../reported-error';
 
 import { emitWaitingForArca, waitForArca } from './arca-wait';
 import { reviewBatch } from './batch-review';
 import { chooseDataToEdit, closeWithEmission } from './emission-closing';
 import { askEmission, EDIT_DATA } from './emission-prompt';
+import { equivalentCommandPanel } from './equivalent-command-panel';
 import { askEdits, editableRows, fileEdits, toJsonKeys } from './file-load-edits';
+import { createEmissionIssuer, type IssuerMemo } from './issuer';
+import { chooseKindInTwoSteps } from './kind-two-steps';
+import { failOfferingPending, showErrorAndOffer } from './offer-pending';
 import { assertOutputVisible } from './output-guard';
-import { askPathStep, chooseStep } from './prompts';
+import { askPathStep } from './prompts';
 import { assistantPreviewGateways, billingEmissionClosing, type InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
 
@@ -129,6 +136,50 @@ function previewPlan(session: InteractiveSession, plan: BillingInputPlan): Promi
   );
 }
 
+/**
+ * La vista previa de un plan, con todos sus comprobantes para emitir. Si falla porque ARCA no contesta, ofrece dejarlos
+ * pendientes: con "Sí" se vuelve al menú; con "No", el error sale ya mostrado, con su causa.
+ */
+async function previewOrLeave(session: InteractiveSession, plan: BillingInputPlan): Promise<BillingPreviewItem[]> {
+  const { runtime } = session;
+
+  try {
+    return await previewPlan(session, plan);
+  } catch (error) {
+    const left = await showErrorAndOffer(error, {
+      environment: runtime.environment,
+      isBatch: plan.total > 1,
+      pendings: openLocalPendings(runtime),
+      unsent: unsentAfterBillingPreview(error, {
+        clock: systemClock,
+        loteId: batchIdFor(plan.isBatch),
+        plan,
+        runtime,
+        wasForEmission: () => true,
+      }),
+    });
+
+    if (left === undefined) {
+      throw error;
+    }
+
+    throw left ? new ReportedError(error) : new DeclinedPending(error);
+  }
+}
+
+/** Se dijo que no: sigue como si no se hubiera preguntado, sin repetir el error. */
+class DeclinedPending extends ReportedError {}
+
+/** Un error que el flujo muestra y con el que sigue (`isFileError`). Los demás vuelven al menú. */
+async function showFileError(error: unknown, notice: string): Promise<void> {
+  if (!isFileError(error instanceof DeclinedPending ? error.cause : error)) {
+    throw error;
+  }
+
+  await showAssistantError(error);
+  writeTerminalOutput(noticePanel(notice, 'muted'));
+}
+
 /** El archivo leído y validado, o `undefined` si no sirve (el error ya se mostró). */
 async function loadFile(
   session: InteractiveSession,
@@ -141,18 +192,13 @@ async function loadFile(
   try {
     const source = readJsonFile<unknown>(path);
     const plan = await loadPlan(session, { kind, savedClients }, source);
-    const items = await previewPlan(session, plan);
+    const items = await previewOrLeave(session, plan);
     const raw = Array.isArray(source) ? source : [source];
     const sources = new Map(raw.map((item, position) => [position + 1, item as Record<string, unknown>]));
 
     return { items, kind, path, plan, savedClients, sources };
   } catch (error) {
-    if (!isFileError(error)) {
-      throw error;
-    }
-
-    await showAssistantError(error);
-    writeTerminalOutput(noticePanel(CHOOSE_ANOTHER_NOTICE, 'muted'));
+    await showFileError(error, CHOOSE_ANOTHER_NOTICE);
 
     return undefined;
   }
@@ -174,7 +220,8 @@ async function revalidate(
   try {
     // En un lote, como un lote de uno: las mismas reglas de un comprobante del lote, con su lugar en el archivo.
     const plan = await loadPlan(session, file, file.plan.isBatch ? [source] : source);
-    const [item] = await previewPlan(
+    // En un lote, los demás siguen en la vista: acá no se deja nada pendiente.
+    const [item] = await (file.items.length > 1 ? previewPlan : previewOrLeave)(
       session,
       file.plan.isBatch
         ? {
@@ -194,12 +241,7 @@ async function revalidate(
 
     return item;
   } catch (error) {
-    if (!isFileError(error)) {
-      throw error;
-    }
-
-    await showAssistantError(error);
-    writeTerminalOutput(noticePanel(EDIT_REJECTED_NOTICE, 'muted'));
+    await showFileError(error, EDIT_REJECTED_NOTICE);
 
     return undefined;
   }
@@ -247,7 +289,11 @@ function fileCommand(session: InteractiveSession, file: LoadedFile): string {
  * sacar ni editar ninguno) y "¿Emitimos?"; Esc ahí vuelve a la vista con lo marcado. Emite los marcados como `--cargar`
  * y muestra el resultado del lote con la misma vista. El banner de testing va una sola vez, al abrir la vista.
  */
-async function reviewAndEmitBatch(session: InteractiveSession, file: LoadedFile): Promise<void> {
+async function reviewAndEmitBatch(
+  session: InteractiveSession,
+  file: LoadedFile,
+  issuerMemo: IssuerMemo,
+): Promise<void> {
   const { runtime } = session;
   let items = file.items;
   let kept: readonly number[] | undefined;
@@ -297,19 +343,26 @@ async function reviewAndEmitBatch(session: InteractiveSession, file: LoadedFile)
         : undefined;
 
     if (command !== undefined) {
-      writeTerminalOutput(commandPanel('Esto equivale a:', command));
+      writeTerminalOutput(equivalentCommandPanel(command));
     }
 
     const count = chosen.length;
-    const choice = await askEmission(
-      formatEmissionQuestion(
-        count > 1 ? `los ${count} comprobantes` : formatVoucherWithArticle(file.kind),
-        runtime.environment,
+    const issuer = createEmissionIssuer(
+      runtime.config,
+      chosen.map(({ input }) => input.pdf),
+      issuerMemo,
+    );
+    const choice = await issuer.confirm((plan) =>
+      askEmission(
+        formatEmissionQuestion(
+          count > 1 ? `los ${count} comprobantes` : formatVoucherWithArticle(file.kind),
+          runtime.environment,
+        ),
+        plan,
+        'volver',
+        // Con el comando arriba, la tecla c lo copia, como en un comprobante suelto.
+        { ...(command === undefined ? {} : { copyCommand: () => command }), editable: false },
       ),
-      planEmissionConfirmation({ flags: chosen.map(({ input }) => input.pdf), mode: runtime.config.pdf }),
-      'volver',
-      // Con el comando arriba, la tecla c lo copia, como en un comprobante suelto.
-      { ...(command === undefined ? {} : { copyCommand: () => command }), editable: false },
     );
 
     // Sin `editable` no se ofrece "No, editar datos": en el lote se edita desde la vista.
@@ -324,6 +377,7 @@ async function reviewAndEmitBatch(session: InteractiveSession, file: LoadedFile)
     }
 
     await emitBatch(session, file, {
+      config: issuer.config(),
       decided: applyEmitDecision(chosen, choice),
       excluded: items.filter((item) => !chosen.includes(item)).map(({ index }) => index),
     });
@@ -336,50 +390,84 @@ async function reviewAndEmitBatch(session: InteractiveSession, file: LoadedFile)
 async function emitBatch(
   session: InteractiveSession,
   file: LoadedFile,
-  chosen: { readonly decided: ReturnType<typeof applyEmitDecision>; readonly excluded: readonly number[] },
+  chosen: {
+    /** Con los datos del emisor completados antes de emitir. */
+    readonly config: ArcliConfig;
+    readonly decided: ReturnType<typeof applyEmitDecision>;
+    readonly excluded: readonly number[];
+  },
 ): Promise<void> {
   const { runtime } = session;
-  const { decided, excluded } = chosen;
+  const { config, decided, excluded } = chosen;
   const { isBatch, total } = file.plan;
+  const pendings = openLocalPendings(runtime);
 
   await assertOutputVisible();
-  await emitWaitingForArca(
-    `Emitiendo ${decided.length > 1 ? `${decided.length} comprobantes` : formatVoucherWithArticle(file.kind)} en ARCA...`,
-    (interruption, setSpinnerText) =>
-      emitBilling({
-        ...interruption,
-        clients: file.savedClients.touchStore(),
-        clock: systemClock,
-        gateway: session.billingGateway,
-        items: planBillingEmission(decided),
-        loteId: batchIdFor(isBatch),
-        onEmitted: (result) => {
-          recordEmission(result);
+  await emitUnlessRepeated(
+    {
+      asks: true,
+      cleanUp: pendings.cleanUp,
+      environment: runtime.environment,
+      isBatch,
+      writeNotices: pendings.writeNotices,
+    },
+    ({ seenSales, willAsk }) =>
+      emitWaitingForArca(
+        `Emitiendo ${decided.length > 1 ? `${decided.length} comprobantes` : formatVoucherWithArticle(file.kind)} en ARCA...`,
+        (interruption, setSpinnerText) =>
+          emitBilling({
+            ...interruption,
+            clients: file.savedClients.touchStore(),
+            clock: systemClock,
+            gateway: session.billingGateway,
+            history: session.historyGateway,
+            items: planBillingEmission(decided),
+            loteId: batchIdFor(isBatch),
+            onEmitted: (result) => {
+              recordEmission(result);
+            },
+            pending: pendings.store,
+            records: openLocalVoucherRecords(runtime, { onWaiting: () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT) }),
+            runtime: { ...runtime, config },
+            scope: { excluded, isBatch, total },
+            seenSales,
+          }),
+        async (outcome, interruption) => {
+          if (willAsk(outcome)) {
+            return;
+          }
+
+          const delivery = deliverBillingOutcome(
+            outcome,
+            {
+              batchViewShown: true,
+              config,
+              excluded,
+              inputs: decided.map(({ input }) => input),
+              interactive: true,
+              interruption,
+              output: {
+                batch: isBatch,
+                environment: runtime.environment,
+                outputJson: false,
+                positions: isBatch ? decided.map(({ index }) => ({ index, total })) : undefined,
+                previewShown: false,
+                raw: false,
+              },
+            },
+            file.savedClients,
+          ).finally(pendings.writeNotices);
+
+          await delivery.catch((error: unknown) =>
+            failOfferingPending(error, {
+              environment: runtime.environment,
+              isBatch: total > 1,
+              pendings,
+              unsent: 'error' in outcome && error === outcome.error ? (outcome.unsent ?? []) : [],
+              whileAsking: interruption.whileAsking,
+            }),
+          );
         },
-        records: openLocalVoucherRecords(runtime, { onWaiting: () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT) }),
-        runtime,
-        scope: { excluded, isBatch, total },
-      }),
-    (outcome, interruption) =>
-      deliverBillingOutcome(
-        outcome,
-        {
-          batchViewShown: true,
-          config: runtime.config,
-          excluded,
-          inputs: decided.map(({ input }) => input),
-          interactive: true,
-          interruption,
-          output: {
-            batch: isBatch,
-            environment: runtime.environment,
-            outputJson: false,
-            positions: isBatch ? decided.map(({ index }) => ({ index, total })) : undefined,
-            previewShown: false,
-            raw: false,
-          },
-        },
-        file.savedClients,
       ),
   );
 }
@@ -389,7 +477,11 @@ async function emitBatch(
  * "No, editar datos". Un array de uno se emite como lote de uno ("1 de 1"), como `--cargar`. Esc en "¿Emitimos?"
  * devuelve BACK: se elige el archivo de nuevo.
  */
-async function emitSingle(session: InteractiveSession, file: LoadedFile): Promise<Back | undefined> {
+async function emitSingle(
+  session: InteractiveSession,
+  file: LoadedFile,
+  issuerMemo: IssuerMemo,
+): Promise<Back | undefined> {
   const edits = fileEdits(file.kind);
   let [item] = file.items;
   let edited = false;
@@ -404,7 +496,7 @@ async function emitSingle(session: InteractiveSession, file: LoadedFile): Promis
         preview: () => Promise.resolve(shown),
         savedClients: file.savedClients,
       }),
-      { editable: editableRows(edits, shown.input), fixed: 'archivo' },
+      { editable: editableRows(edits, shown.input), fixed: 'archivo', issuerMemo },
     );
 
     if (result === BACK) {
@@ -428,48 +520,45 @@ async function emitSingle(session: InteractiveSession, file: LoadedFile): Promis
 }
 
 /**
- * "Cargar un archivo" del menú: el comprobante, el archivo y, con lo que tiene, la vista previa de cada uno. Un archivo
- * que no sirve muestra el error de `--cargar` y se elige otro. Esc vuelve a la pregunta anterior y, desde el
- * comprobante, al menú.
+ * "Cargar un archivo" del menú: el comprobante en dos pasos (la familia y adentro el comprobante, como en las notas), el
+ * archivo y, con lo que tiene, la vista previa de cada uno. Un archivo que no sirve muestra el error de `--cargar` y se
+ * elige otro. Esc vuelve a la pregunta anterior, con lo elegido marcado, y desde las familias, al menú.
  */
 export async function runFileLoadFlow(session: InteractiveSession): Promise<void> {
-  const choices = fileVoucherKindChoices();
-  let kind: VoucherKindDefinition | undefined;
+  await chooseKindInTwoSteps<VoucherKindDefinition, true>({
+    familyQuestion: KIND_QUESTION,
+    groups: fileVoucherKindGroups(),
+    onPicked: (picked) => askFileAndEmit(session, picked),
+  });
+}
 
+/** El archivo del comprobante elegido y su emision; `BACK` vuelve a elegir el comprobante. */
+async function askFileAndEmit(session: InteractiveSession, picked: VoucherKindDefinition): Promise<Back | true> {
   for (;;) {
-    const picked = await chooseStep(KIND_QUESTION, choices, kind ?? initialVoucherKind(choices), undefined, {
-      filter: true,
-    });
+    const answer = await askPathStep(FILE_QUESTION, { extensions: FILE_EXTENSIONS, validate: validateFilePath });
 
-    if (picked === BACK) {
-      return;
+    if (answer === BACK) {
+      return BACK;
     }
 
-    kind = picked;
+    // `pathInput` ya devuelve la ruta absoluta, sin comillas ni escapes.
+    const file = await loadFile(session, picked, answer);
 
-    for (;;) {
-      const answer = await askPathStep(FILE_QUESTION, { extensions: FILE_EXTENSIONS, validate: validateFilePath });
+    if (!file) {
+      continue;
+    }
 
-      if (answer === BACK) {
-        break;
-      }
+    // Lo que se respondió de los datos del emisor vale para este archivo.
+    const issuerMemo: IssuerMemo = { declined: false };
 
-      // `pathInput` ya devuelve la ruta absoluta, sin comillas ni escapes.
-      const file = await loadFile(session, picked, answer);
+    if (file.items.length > 1) {
+      await reviewAndEmitBatch(session, file, issuerMemo);
 
-      if (!file) {
-        continue;
-      }
+      return true;
+    }
 
-      if (file.items.length > 1) {
-        await reviewAndEmitBatch(session, file);
-
-        return;
-      }
-
-      if ((await emitSingle(session, file)) !== BACK) {
-        return;
-      }
+    if ((await emitSingle(session, file, issuerMemo)) !== BACK) {
+      return true;
     }
   }
 }

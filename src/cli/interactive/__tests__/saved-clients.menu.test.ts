@@ -10,6 +10,7 @@ import { noticePanel, stripAnsi } from '../../../ui';
 import { touchClientAt } from '../../__tests__/clients-seed.fixture';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { dataDirectory } from '../../data-directory';
+import { promptCancellation } from '../../prompt-cancellation';
 import { filterRows } from '../filter-list';
 import { runInteractiveMode } from '../interactive-mode';
 import { runInvoiceFlow } from '../invoice.flow';
@@ -29,10 +30,11 @@ import {
   removeLocalData,
   savedClient,
   savedClientByDocument,
+  savedClients,
   seedClients,
   UNREADABLE_CLIENTS,
 } from './saved-clients.fixture';
-import { createScript, rejecting, type ScriptedAnswer } from './script';
+import { createScript, KEEP, rejecting, type ScriptedAnswer } from './script';
 
 /*
  * CLIENTES-1 PR 4, tests primero (docs/backlog/diseno-clientes-1-4.md §1 y §5, "Decidido el 4/12"): el menú
@@ -215,8 +217,6 @@ vi.mock('../../../modules/config/config.service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../modules/config/config.service')>()),
   ConfigService: class {
     public changeValues(): void {}
-    public close(): void {}
-    public ensureInitialized(): void {}
     public getConfig(): object {
       return createSession().runtime.config;
     }
@@ -242,6 +242,16 @@ vi.mock('../../../services/arca/arca-padron.gateway', () => ({
   },
 }));
 vi.mock('../invoice.flow', () => ({ runInvoiceFlow: vi.fn(async () => undefined) }));
+// La tabla de países de ARCA, para un país escrito por nombre al agregar o editar uno del exterior.
+vi.mock('../../export-voucher-gateway', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../export-voucher-gateway')>()),
+  createExportVoucherGateway: () => ({
+    getDestinationCountries: async () => [
+      { code: 200, name: 'ARGENTINA' },
+      { code: 212, name: 'ESTADOS UNIDOS' },
+    ],
+  }),
+}));
 // Un error del guion que el asistente muestra y sigue tiene que hacer fallar el test.
 vi.mock('../show-assistant-error', async (importOriginal) => {
   const original = await importOriginal<typeof import('../show-assistant-error')>();
@@ -476,6 +486,25 @@ describe('Buscar un cliente (CLIENTES-1 PR 4)', () => {
     expect(await savedClient('acme')).toBeUndefined();
     expect(labels(clientRows()[1]).some((row) => row.includes('ACME S.A.'))).toBe(false);
     expect(stripAnsi(output)).toContain('Lo emitido no cambia');
+  });
+
+  it('"No, dejarlo" avisa que no se eliminó nada y lo deja guardado', async () => {
+    await seedClients(ACME);
+
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Eliminar'],
+      [/^¿Lo eliminamos\?/, 'No, dejarlo'],
+      [ACME_ACTIONS, BACK],
+      [CLIENT_LIST, BACK],
+      [CLIENTS_MENU, BACK],
+      SALIR,
+    ]);
+
+    expect(stripAnsi(written)).toContain('No se eliminó nada: el cliente sigue guardado.');
+    expect(await savedClient('acme')).toBeDefined();
   });
 
   it('sin clientes lo dice y ofrece agregar uno', async () => {
@@ -790,7 +819,10 @@ describe('los valores habituales de un cliente, en Agregar y Editar', () => {
       [/^Concepto habitual/, 'Servicios'],
       [/^Alícuota habitual/, '10,5%'],
       // La misma validación que `--moneda`: un código de 3 caracteres.
-      [/^Moneda habitual/, rejecting('(USD)', ['ABCD', /^La moneda "ABCD" no es válida: .*código de 3 caracteres/])],
+      [
+        /^Moneda habitual/,
+        rejecting('(USD)', ['ABCD', /^La moneda "ABCD" no es válida: tiene que tener 3 caracteres/]),
+      ],
       [/^Condición de venta habitual/, 'Contado'],
       ...toMenu,
     ]);
@@ -1049,5 +1081,471 @@ describe('la cuenta bancaria habitual de un cliente, en Agregar y Editar', () =>
     expect(lists[0]).toEqual(expect.arrayContaining(['Cuenta bancaria — bna (ya no está guardada)']));
     expect(lists[1]).toEqual(expect.arrayContaining(['Cuenta bancaria — nacion']));
     expect((await savedClient('acme'))?.valoresPorDefecto).toEqual({ abc: { concepto: 'servicios' } });
+  });
+});
+
+// Un guardado que falla (un alias de otro, un país que no existe, el padrón que no responde) no saca del formulario:
+// el error nombra el dato como se ve en la pantalla, no el flag de `arcli clientes`, y lo cargado sigue ahí.
+describe('un guardado de cliente que falla vuelve al formulario con lo cargado', () => {
+  const FIX_LIST = /^¿Qué querés corregir\?/;
+  const US_ACTIONS = /^¿Qué hacemos con ACME LLC\?/;
+  const toMenu = [[CLIENTS_MENU, BACK], SALIR] as const;
+  const fromSheet = (actions: RegExp) => [[actions, BACK], [CLIENT_LIST, BACK], ...toMenu] as const;
+
+  /** El valor con que arrancó el cursor en cada vez que se abrió la lista que coincide. */
+  const cursorsOf = (question: RegExp) =>
+    script.chooseStep.mock.calls.filter(([message]) => question.test(stripAnsi(message))).map(([, , last]) => last);
+
+  it('Editar con un alias de otro: lo dice y vuelve a la lista con lo cambiado, en el alias', async () => {
+    await seedClients(ACME, COOP);
+
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Teléfono'],
+      [/^Teléfono/, '11 5555-6666'],
+      [EDIT_LIST, 'Alias'],
+      [/^Alias/, 'coop'],
+      [EDIT_LIST, 'Listo'],
+      [EDIT_LIST, 'Alias'],
+      [/^Alias/, 'acme-ar'],
+      [EDIT_LIST, 'Listo'],
+      ...fromSheet(ACME_ACTIONS),
+    ]);
+
+    expect(written).toContain('Ya hay un cliente guardado con ese alias.');
+    expect(written).not.toContain('arcli clientes editar');
+    expect(optionsOf(EDIT_LIST)[3]).toEqual(expect.arrayContaining(['Teléfono — 11 5555-6666', 'Alias — coop']));
+    expect(cursorsOf(EDIT_LIST)[3]).toBe('alias');
+    expect(await savedClient('acme-ar')).toMatchObject({ nombre: 'ACME S.A.', telefono: '11 5555-6666' });
+    expect((await savedClient('coop'))?.nombre).toBe('Cooperativa Exenta Ltda');
+  });
+
+  it('Editar con un CUIT del país y un país que no existen: cada error nombra el dato de la pantalla', async () => {
+    await seedClients(ACME_US);
+
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME LLC'],
+      [US_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'País'],
+      [/^País/, 'Narnia'],
+      [EDIT_LIST, 'CUIT del país'],
+      [/^CUIT del país/, '123'],
+      [EDIT_LIST, 'Listo'],
+      [EDIT_LIST, 'CUIT del país'],
+      [/^CUIT del país/, '30-71222222-7'],
+      [EDIT_LIST, 'Listo'],
+      [EDIT_LIST, 'País'],
+      [/^País/, 'Estados Unidos'],
+      [EDIT_LIST, 'Listo'],
+      ...fromSheet(US_ACTIONS),
+    ]);
+
+    expect(written).toContain('El CUIT del país 123 no es válido: tiene que tener 11 dígitos.');
+    expect(written).toContain('El país de destino "Narnia" no existe');
+    expect(written).not.toMatch(/--cuit-pais|--pais-destino|arcli` >/);
+    expect(cursorsOf(EDIT_LIST).slice(-3)).toEqual(['cuitPais', 'paisDestino', 'paisDestino']);
+    expect(optionsOf(EDIT_LIST)[5]).toEqual(expect.arrayContaining(['País — Narnia', 'CUIT del país — 30-71222222-7']));
+    expect(await savedClient('acme-us')).toMatchObject({ cuitPais: '30712222227', pais: 212 });
+  });
+
+  it('Editar con el padrón caído: lo dice y vuelve a la lista con lo cambiado, para guardar sin el padrón', async () => {
+    session.environment = 'produccion';
+    await seedClients(ACME);
+    getTaxpayer.mockRejectedValue(new Error('ARCA no respondió'));
+
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Teléfono'],
+      [/^Teléfono/, '11 5555-6666'],
+      [EDIT_LIST, 'Actualizar desde el padrón'],
+      [EDIT_LIST, 'Listo'],
+      [EDIT_LIST, 'Actualizar desde el padrón'],
+      [EDIT_LIST, 'Listo'],
+      ...fromSheet(ACME_ACTIONS),
+    ]);
+
+    expect(written).toContain('No se pudo consultar el padrón de ARCA');
+    expect(optionsOf(EDIT_LIST)[3]).toEqual(
+      expect.arrayContaining(['Teléfono — 11 5555-6666', 'Actualizar desde el padrón — sí, al guardar']),
+    );
+    expect(cursorsOf(EDIT_LIST)[3]).toBe('padron');
+    expect((await savedClient('acme'))?.telefono).toBe('11 5555-6666');
+  });
+
+  it('Ctrl+C mientras espera al padrón en Editar corta como en una pregunta, sin el aviso ni volver a la lista', async () => {
+    session.environment = 'produccion';
+    await seedClients(ACME);
+    getTaxpayer.mockRejectedValue(promptCancellation());
+
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Buscar'],
+      [CLIENT_LIST, 'ACME S.A.'],
+      [ACME_ACTIONS, 'Editar'],
+      [EDIT_LIST, 'Teléfono'],
+      [/^Teléfono/, '11 5555-6666'],
+      [EDIT_LIST, 'Actualizar desde el padrón'],
+      [EDIT_LIST, 'Listo'],
+      SALIR,
+    ]);
+
+    expect(written).not.toContain('No se pudo consultar el padrón');
+    expect(optionsOf(EDIT_LIST)).toHaveLength(3);
+    expect((await savedClient('acme'))?.telefono).toBe('11 4444-5555');
+  });
+
+  it('Agregar uno del exterior con un CUIT del país y un país que no existen: se corrigen sin volver a empezar', async () => {
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Agregar'],
+      [/documento/i, 'Del exterior'],
+      [/^Nombre o razón social del cliente del exterior/, 'Globex Corp.'],
+      [/^País/, 'Narnia'],
+      [/^CUIT del país/, '123'],
+      [/^ID impositivo/, '98-7654321'],
+      [/alias/i, 'globex'],
+      [/^¿Agregás más datos\?/, 'No'],
+      [FIX_LIST, 'CUIT del país'],
+      [/^CUIT del país/, ''],
+      [FIX_LIST, 'Guardar'],
+      [FIX_LIST, 'País'],
+      [/^País/, 'Estados Unidos'],
+      [FIX_LIST, 'Guardar'],
+      ...toMenu,
+    ]);
+
+    expect(written).toContain('El CUIT del país 123 no es válido: tiene que tener 11 dígitos.');
+    expect(written).toContain('El país de destino "Narnia" no existe');
+    expect(written).not.toMatch(/--cuit-pais|--pais-destino|arcli` >/);
+    expect(optionsOf(FIX_LIST)[0]).toEqual(
+      expect.arrayContaining([
+        'Razón social — Globex Corp.',
+        'Alias — globex',
+        'País — Narnia',
+        'CUIT del país — 123',
+        'ID impositivo — 98-7654321',
+      ]),
+    );
+    expect(cursorsOf(FIX_LIST)[0]).toBe('cuitPais');
+    expect(startedWith(/^CUIT del país/)).toBeUndefined();
+    expect(written).toMatch(/GUARDADO/);
+
+    const saved = await savedClient('globex');
+
+    expect(saved).toMatchObject({ idImpositivo: '98-7654321', nombre: 'Globex Corp.', pais: 212 });
+    expect(saved?.cuitPais).toBeUndefined();
+  });
+
+  it('Agregar con un alias que otro ARCLI tomó en el medio: se corrige el alias y se guarda', async () => {
+    hooks.beforeAnswer = async (message) => {
+      if (/^¿Agregás más datos\?/.test(message)) {
+        await seedClients({ ...COOP, alias: 'acme' });
+      }
+    };
+
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Agregar'],
+      [/documento/i, 'CUIT'],
+      [/^CUIT/, '30-71222222-7'],
+      [/^Razón social o nombre/, 'ACME S.A.'],
+      [/alias/i, 'acme'],
+      [/^¿Agregás más datos\?/, 'No'],
+      [FIX_LIST, 'Alias'],
+      [/^Alias/, 'acme-ar'],
+      [FIX_LIST, 'Guardar'],
+      ...toMenu,
+    ]);
+
+    expect(written).toContain('Ya hay un cliente guardado con ese alias.');
+    expect(written).not.toContain('arcli clientes editar');
+    expect(cursorsOf(FIX_LIST)[0]).toBe('alias');
+    expect(await savedClient('acme-ar')).toMatchObject({ nombre: 'ACME S.A.', numeroDocumento: '30712222227' });
+  });
+
+  it('Agregar con el padrón caído lo guarda con lo escrito y lo avisa', async () => {
+    session.environment = 'produccion';
+    getTaxpayer.mockRejectedValue(new Error('ARCA no respondió'));
+
+    const written = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Agregar'],
+      [/documento/i, 'CUIT'],
+      [/^CUIT/, '30-71222222-7'],
+      [/^Razón social o nombre/, 'ACME S.A.'],
+      [/alias/i, 'acme'],
+      [/^¿Agregás más datos\?/, 'No'],
+      ...toMenu,
+    ]);
+
+    expect(written).toContain('No se pudo consultar el padrón de ARCA');
+    expect(await savedClient('acme')).toMatchObject({ nombre: 'ACME S.A.' });
+  });
+
+  it('Esc en "¿Qué querés corregir?" vuelve a la última pregunta, sin guardar', async () => {
+    await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Agregar'],
+      [/documento/i, 'Del exterior'],
+      [/^Nombre o razón social del cliente del exterior/, 'Globex Corp.'],
+      [/^País/, '200'],
+      [/^CUIT del país/, ''],
+      [/^ID impositivo/, ''],
+      [/alias/i, 'globex'],
+      [/^¿Agregás más datos\?/, 'No'],
+      [FIX_LIST, BACK],
+      [/^¿Agregás más datos\?/, BACK],
+      [/alias/i, BACK],
+      [/^ID impositivo/, BACK],
+      [/^CUIT del país/, BACK],
+      [/^País/, BACK],
+      [/^Nombre o razón social del cliente del exterior/, BACK],
+      [/documento/i, BACK],
+      ...toMenu,
+    ]);
+
+    expect(cursorsOf(FIX_LIST)[0]).toBe('paisDestino');
+    expect(await savedClient('globex')).toBeUndefined();
+  });
+});
+
+/**
+ * Esc a mitad de "Agregar un cliente" vuelve a la pregunta anterior, con lo respondido escrito o marcado; en la primera,
+ * al menú. Una fila por pregunta: se contesta hasta ahí, se aprieta Esc, se vuelve a la anterior y se termina.
+ */
+describe('Esc en cada pregunta de Agregar un cliente', () => {
+  type Step = readonly [RegExp, ScriptedAnswer];
+
+  const DOCUMENT = /documento tiene/i;
+  const MORE = /^¿Agregás más datos\?/;
+  const EXTRAS = /^¿Qué datos agregás\?/;
+  const toMenu: readonly Step[] = [[CLIENTS_MENU, BACK], SALIR];
+  const start: readonly Step[] = [
+    [MAIN, 'Clientes'],
+    [CLIENTS_MENU, 'Agregar'],
+  ];
+  const extras: readonly Step[] = [
+    [MORE, 'Sí, agregar más datos'],
+    [EXTRAS, ['Teléfono', 'Notas']],
+    [/^Teléfono/, '11 4444-5555'],
+    [/^Notas/, 'Paga a 30 días'],
+  ];
+
+  const localPath = (kind: 'CUIL' | 'CUIT' | 'DNI', number: string): readonly Step[] => [
+    [DOCUMENT, kind],
+    [new RegExp(`^${kind} del cliente`), number],
+    [/^Razón social o nombre/, 'ACME S.A.'],
+    [/^Alias para encontrarlo/, 'mi-alias'],
+    ...extras,
+  ];
+  const foreignPath: readonly Step[] = [
+    [DOCUMENT, 'Del exterior'],
+    [/^Nombre o razón social del cliente del exterior/, 'Globex Corp.'],
+    [/^País/, '212'],
+    [/^CUIT del país/, '55000000018'],
+    [/^ID impositivo/, '98-7654321'],
+    [/^Alias para encontrarlo/, 'mi-alias'],
+    ...extras,
+  ];
+
+  /** Con qué arrancó la última vez la pregunta que coincide: lo escrito o lo marcado. */
+  function lastStart([question, answer]: Step): void {
+    const of = <T extends unknown[]>(calls: T[]) => calls.filter((call) => question.test(String(call[0]))).at(-1);
+    const text = of(script.askTextStep.mock.calls);
+    const list = of(script.chooseStep.mock.calls);
+    const many = of(script.chooseManyStep.mock.calls);
+
+    if (text) {
+      expect(String(text[1]?.previousAnswer).replace(/\D/g, '') || text[1]?.previousAnswer).toBe(
+        String(answer).replace(/\D/g, '') || answer,
+      );
+    } else if (many) {
+      expect(many[2]).toHaveLength((answer as string[]).length);
+    } else {
+      const [, choices, marked] = list ?? [];
+      const choice = (choices as ReadonlyArray<Choice<unknown>>).find((item) => item.value === marked);
+
+      expect(choice?.name).toContain(answer);
+    }
+  }
+
+  async function escapeAt(path: readonly Step[], index: number): Promise<void> {
+    const [question] = path[index] as Step;
+
+    await walk([...start, ...path.slice(0, index), [question, BACK], ...path.slice(index - 1), ...toMenu]);
+    lastStart(path[index - 1] as Step);
+    expect(await savedClients()).toHaveLength(1);
+    expect(await savedClient('mi-alias')).toMatchObject({ notas: 'Paga a 30 días', telefono: '11 4444-5555' });
+  }
+
+  const questions = [
+    ['el número', 1],
+    ['la razón social', 2],
+    ['el alias', 3],
+    ['"¿Agregás más datos?"', 4],
+    ['"¿Qué datos agregás?"', 5],
+    ['el primer dato', 6],
+    ['el segundo dato', 7],
+  ] as const;
+
+  describe.each([
+    ['CUIT', '30-71222222-7'],
+    ['DNI', '12345678'],
+    ['CUIL', '20-11111111-2'],
+  ] as const)('con %s', (kind, number) => {
+    it.each(questions)('en %s vuelve a la anterior', async (_name, index) => {
+      await escapeAt(localPath(kind, number), index);
+    });
+  });
+
+  describe('del exterior', () => {
+    it.each([
+      ['el nombre', 1],
+      ['el país', 2],
+      ['el CUIT del país', 3],
+      ['el ID impositivo', 4],
+      ['el alias', 5],
+      ['"¿Agregás más datos?"', 6],
+      ['"¿Qué datos agregás?"', 7],
+      ['el primer dato', 8],
+      ['el segundo dato', 9],
+    ] as const)('en %s vuelve a la anterior', async (_name, index) => {
+      await escapeAt(foreignPath, index);
+    });
+  });
+
+  it('en la primera pregunta sale al menú Clientes', async () => {
+    await walk([...start, [DOCUMENT, BACK], ...toMenu]);
+
+    expect(await savedClients()).toHaveLength(0);
+  });
+
+  it('en "¿Qué querés corregir?" vuelve a la última pregunta y lo ya corregido se conserva', async () => {
+    await walk([
+      ...start,
+      [DOCUMENT, 'Del exterior'],
+      [/^Nombre o razón social del cliente del exterior/, 'Globex Corp.'],
+      [/^País/, 'Narnia'],
+      [/^CUIT del país/, '123'],
+      [/^ID impositivo/, '98-7654321'],
+      [/^Alias/, 'mi-alias'],
+      [MORE, 'No'],
+      [/^¿Qué querés corregir\?/, 'CUIT del país'],
+      [/^CUIT del país/, ''],
+      // Guardar falla de nuevo por el país: lo del CUIT del país ya quedó corregido.
+      [/^¿Qué querés corregir\?/, 'Guardar'],
+      [/^¿Qué querés corregir\?/, BACK],
+      [MORE, BACK],
+      [/^Alias/, KEEP],
+      [MORE, BACK],
+      [/^Alias/, KEEP],
+      [MORE, 'No'],
+      [/^¿Qué querés corregir\?/, 'País'],
+      [/^País/, '212'],
+      [/^¿Qué querés corregir\?/, 'Guardar'],
+      ...toMenu,
+    ]);
+
+    expect(await savedClient('mi-alias')).toMatchObject({ idImpositivo: '98-7654321', pais: 212 });
+    expect((await savedClient('mi-alias'))?.cuitPais).toBeUndefined();
+  });
+
+  it('volver y cambiar el CUIT no deja nada del padrón del anterior', async () => {
+    session.environment = 'produccion';
+    getTaxpayer.mockImplementation(async (cuit) => (cuit === ACME_TAXPAYER.cuit ? ACME_TAXPAYER : null));
+
+    await walk([
+      ...start,
+      [DOCUMENT, 'CUIT'],
+      [/^CUIT del cliente/, '30-71222222-7'],
+      [/^Alias/, KEEP],
+      [MORE, 'Sí, agregar más datos'],
+      // El domicilio arranca con el del padrón: se acepta y después se vuelve hasta el número.
+      [EXTRAS, ['Domicilio', 'Notas']],
+      [/^Domicilio/, KEEP],
+      [/^Notas/, BACK],
+      [/^Domicilio/, BACK],
+      [EXTRAS, BACK],
+      [MORE, BACK],
+      [/^Alias/, BACK],
+      [/^CUIT del cliente/, '30-70996581-2'],
+      [/^Razón social o nombre/, 'Otro S.A.'],
+      [/^Alias/, KEEP],
+      [MORE, 'Sí, agregar más datos'],
+      [EXTRAS, ['Domicilio']],
+      [/^Domicilio/, KEEP],
+      ...toMenu,
+    ]);
+
+    const saved = await savedClientByDocument('30709965812');
+
+    expect(saved).toMatchObject({ alias: 'otro-sa', nombre: 'Otro S.A.' });
+    expect(saved?.domicilio).toBeUndefined();
+    expect(saved?.condicionIva).toBeUndefined();
+  });
+
+  it('volver y pasar del exterior a CUIT no deja el país ni lo cargado', async () => {
+    await walk([
+      ...start,
+      ...foreignPath.slice(0, 7),
+      [EXTRAS, BACK],
+      [MORE, BACK],
+      [/^Alias/, BACK],
+      [/^ID impositivo/, BACK],
+      [/^CUIT del país/, BACK],
+      [/^País/, BACK],
+      [/^Nombre o razón social del cliente del exterior/, BACK],
+      [DOCUMENT, 'CUIT'],
+      [/^CUIT del cliente/, '30-71222222-7'],
+      [/^Razón social o nombre/, ''],
+      [/^Alias/, ''],
+      [MORE, 'No'],
+      ...toMenu,
+    ]);
+
+    const saved = await savedClientByDocument('30712222227');
+
+    expect(saved?.pais).toBeUndefined();
+    expect(saved?.cuitPais).toBeUndefined();
+    expect(saved?.idImpositivo).toBeUndefined();
+    expect(saved?.nombre).toBeUndefined();
+  });
+
+  it('cambiar el país olvida el CUIT del país que se había escrito', async () => {
+    await walk([
+      ...start,
+      ...foreignPath.slice(0, 4),
+      [/^ID impositivo/, BACK],
+      [/^CUIT del país/, BACK],
+      [/^País/, '200'],
+      [/^CUIT del país/, KEEP],
+      [/^ID impositivo/, '98-7654321'],
+      [/^Alias/, 'mi-alias'],
+      [MORE, 'No'],
+      [/^¿Qué querés corregir\?/, BACK],
+      [MORE, BACK],
+      [/^Alias/, BACK],
+      [/^ID impositivo/, BACK],
+      [/^CUIT del país/, BACK],
+      [/^País/, BACK],
+      [/^Nombre o razón social del cliente del exterior/, BACK],
+      [DOCUMENT, BACK],
+      ...toMenu,
+    ]);
+
+    const starts = script.askTextStep.mock.calls
+      .filter(([message]) => /^CUIT del país/.test(message))
+      .map(([, options]) => options?.previousAnswer);
+
+    // La primera vez, al volver desde el ID impositivo y con el país ya cambiado.
+    expect(starts.slice(0, 3)).toEqual([undefined, '55000000018', undefined]);
   });
 });

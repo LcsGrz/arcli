@@ -29,12 +29,6 @@ import type { SqliteConnection, SqliteDriver } from './sqlite-driver';
 import { classifySqliteError } from './sqlite-errors';
 
 /**
- * La espera de cada sentencia cuando otro proceso tiene la base, por intento (decidido el 26/11: 5 s). El driver la hace
- * de a vueltas cortas (`BUSY_SLICE_MS`, ARQ-30); los intentos siguen mientras dure `WRITE_RETRY_BUDGET_MS` (ARQ-31).
- */
-export const DEFAULT_BUSY_TIMEOUT_MS = 5000;
-
-/**
  * En Windows SQLite no abre rutas de 259 caracteres o más (medido en el CI del 25/11 con Node 22, 24 y 26: 250 abre y
  * escribe, con un `-journal` de 258; 259 da SQLITE_CANTOPEN). La base tiene que dejar lugar a su `-journal` (8 más):
  * 250 es lo medido. El temporal donde se arma tiene el mismo largo que la base (database-temporary.ts). Se dice
@@ -70,6 +64,11 @@ export interface DatabaseSpec {
   readonly eventLog: boolean;
   /** Lo que hace la base después de reponer tablas que faltaban, en la misma transacción (`SchemaRepairSpec`). */
   readonly afterTablesRestored?: SchemaRepairSpec['afterTablesRestored'];
+  /**
+   * Dañada o perdida, se repone siempre vacía y nunca desde una copia ni una apartada (pendientes.db: una fila vieja que
+   * revive puede facturar dos veces).
+   */
+  readonly rebuildEmpty?: boolean;
 }
 
 const ERRNO_REASONS: Readonly<Record<string, LocalDataErrorReason>> = {
@@ -487,14 +486,15 @@ export async function openExistingDatabase(
 /**
  * Para escribir: la abre o, si no está, la crea en la última versión, con `metadatos` y carpetas solo del dueño. Crear
  * es con el turno de la base: si otro la está creando o reponiendo, se espera y vale la suya. Con el turno y sin base,
- * `whenMissing` decide qué poner (por defecto, una vacía; `save` repone desde las copias si las hay). Como es para
- * escribir, crea vacías las tablas que faltan (schema-repair.ts).
+ * `whenMissing` decide qué poner: una vacía con `createFreshDatabase` (damaged.ts), que antes aparta un `-journal`
+ * huérfano, o en `save` la repuesta desde las copias si las hay. No tiene default: crear sin apartar ese journal
+ * dejaba la base nueva rota. Como es para escribir, crea vacías las tablas que faltan (schema-repair.ts).
  */
 export async function openOrCreateDatabase(
   driver: SqliteDriver,
   spec: DatabaseSpec,
   context: MigrationContext,
-  whenMissing: () => Promise<void> | void = () => createDatabase(driver, spec, context),
+  whenMissing: () => Promise<void> | void,
   onTablesRestored?: OpenVerifiedOptions['onTablesRestored'],
 ): Promise<SqliteConnection> {
   checkPathLength(spec.file);

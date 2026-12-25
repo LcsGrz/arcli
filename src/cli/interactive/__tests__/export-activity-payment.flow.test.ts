@@ -6,6 +6,7 @@ import type { ExportGateway } from '../../../modules/export/export.gateway';
 import type { ExportIssuedVoucher, ExportVoucherPayload } from '../../../modules/export/export.types';
 import { exportAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
+import { printed } from '../../../testing/printed';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { runExportFlow } from '../export.flow';
@@ -127,7 +128,6 @@ vi.mock('../../commands/export.command.pdf', () => ({
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public changeValues({ set }: { set: ReadonlyArray<readonly [string, string]> }) {
       set.forEach(([key, value]) => savedConfig(key, value));
     }
@@ -161,15 +161,6 @@ function createSession(config: Record<string, unknown> = {}): InteractiveSession
   };
 }
 
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
-}
-
 /**
  * TUI-25 y TUI-26: la actividad de WSFEX y la forma de pago, de una lista donde también se escribe (`chooseOrTypeStep`).
  * Lo que hoy funciona (el código escrito entero, el error de un código fuera de la tabla, la forma de pago por defecto o
@@ -183,7 +174,7 @@ describe('runExportFlow: la actividad y la forma de pago de una lista donde tamb
 
   /** El comando de la E de `emitted` con la actividad 620100 y la forma de pago por defecto. */
   const COMMAND_WITH_ACTIVITY =
-    "arcli fe -m 100 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --moneda PES --testing --emitir";
+    "arcli fe --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --item 'Según detalle|1|100' --moneda PES --testing --emitir";
 
   beforeEach(() => {
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
@@ -416,7 +407,7 @@ describe('runExportFlow: la actividad y la forma de pago de una lista donde tamb
 
     expect(sent).toMatchObject({ Forma_pago: 'Según contrato 42' });
     expect(command).toBe(
-      "arcli fe -m 100 --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --moneda PES --forma-pago 'Según contrato 42' --testing --emitir",
+      "arcli fe --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-destino 'ESTADOS UNIDOS' --actividad 620100 --item 'Según detalle|1|100' --moneda PES --forma-pago 'Según contrato 42' --testing --emitir",
     );
   });
 

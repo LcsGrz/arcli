@@ -17,7 +17,7 @@ arcli fc --cargar ejemplos/lote-con-errores.json --revisar --testing
 arcli fe --cargar ejemplos/factura-exportacion-e.json --testing
 ```
 
-Desde el repo, en desarrollo, lo mismo con `yarn dev` (por ejemplo `yarn dev fc --cargar ejemplos/lote-facturas.json --testing`).
+Desde el repo, en desarrollo, lo mismo con `bun run dev` (por ejemplo `bun run dev fc --cargar ejemplos/lote-facturas.json --testing`).
 
 En una terminal, un lote de más de uno abre la [vista del lote](../docs/lotes-y-json.md#la-vista-del-lote-en-la-terminal) antes de emitir; con `--previsualizar` muestra todos sin emitir, y con `--json`, el resultado para un script.
 
@@ -36,4 +36,4 @@ Da `BATCH_VALIDATION_ERROR`, con cada uno en `detalles.comprobantes` como `INPUT
 | 9   | Una clave que no existe (`importe`)                               |
 | 10  | Condición de IVA que no existe (`monotributo`)                    |
 
-Si cambiás un archivo, cambiá también sus tests: `src/cli/commands/__tests__/example-batches.test.ts` (sin red) y el caso del lote con errores de `src/cli/__tests__/e2e/arca-testing.arca.ts` (`yarn build && yarn test:arca`).
+Si cambiás un archivo, cambiá también sus tests: `src/cli/commands/__tests__/example-batches.test.ts` (sin red) y el caso del lote con errores de `src/cli/__tests__/e2e/arca-testing.arca.ts` (`bun run build && bun run test:arca`).

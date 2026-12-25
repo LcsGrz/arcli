@@ -1,4 +1,4 @@
-// Generado por `yarn monotributo:tabla` (scripts/monotributo/actualizar-tabla.ts): no se edita a mano.
+// Generado por `bun run monotributo:tabla` (scripts/monotributo/actualizar-tabla.ts): no se edita a mano.
 import type { MonotributoTable } from './monotributo';
 
 /**

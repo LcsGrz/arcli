@@ -1,5 +1,6 @@
+import { asArray } from '../../lib/arrays/as-array';
 import { isValidArcaDate } from '../../lib/dates/arca-date';
-import { readRejectedCae } from '../../modules/billing/emission-response';
+import { readRejectedCae } from '../../modules/emission/emission-response';
 import type {
   IssuedAssociatedVoucher,
   IssuedIvaAliquot,
@@ -99,6 +100,18 @@ function readExistingCae(row: Row | null | undefined, number: number): string | 
     : null;
 }
 
+/** Los datos que `mapIssuedVoucher` completa si no vienen, con su campo de `FECompConsultar`. */
+const COMPLETED_FIELDS = [
+  ['documentNumber', 'DocNro'],
+  ['documentTypeCode', 'DocTipo'],
+  ['exemptAmount', 'ImpOpEx'],
+  ['ivaAmount', 'ImpIVA'],
+  ['netAmount', 'ImpNeto'],
+  ['taxesAmount', 'ImpTrib'],
+  ['total', 'ImpTotal'],
+  ['untaxedAmount', 'ImpTotConc'],
+] as const;
+
 /** Sin una fecha real no es un comprobante: si existe o no lo dicen los errores de la respuesta. */
 function mapIssuedVoucher(row: Row | null | undefined, number: number): IssuedVoucher | undefined {
   const date = readDate(row?.CbteFch);
@@ -109,6 +122,7 @@ function mapIssuedVoucher(row: Row | null | undefined, number: number): IssuedVo
 
   const associatedPeriod = readPeriod(row.PeriodoAsoc);
   const emissionType = readEmissionType(row.EmisionTipo);
+  const uninformed = COMPLETED_FIELDS.flatMap(([field, key]) => (readNumber(row[key]) === undefined ? [field] : []));
 
   return {
     ...(associatedPeriod ? { associatedPeriod } : {}),
@@ -138,6 +152,7 @@ function mapIssuedVoucher(row: Row | null | undefined, number: number): IssuedVo
     taxes: readRows(row.Tributos, 'Tributo').flatMap(mapTax),
     taxesAmount: readNumber(row.ImpTrib) ?? 0,
     total: readNumber(row.ImpTotal) ?? 0,
+    ...(uninformed.length > 0 ? { uninformed } : {}),
     untaxedAmount: readNumber(row.ImpTotConc) ?? 0,
   };
 }
@@ -209,11 +224,5 @@ function readSameCurrency(value: unknown): boolean | undefined {
 
 /** El XML de ARCA trae un solo elemento donde el WSDL promete un array, y los arrays vienen envueltos. */
 function readRows(value: unknown, key: string): Row[] {
-  const rows = (value as Row | null | undefined)?.[key] as Row | Row[] | null | undefined;
-
-  if (rows === undefined || rows === null) {
-    return [];
-  }
-
-  return Array.isArray(rows) ? rows : [rows];
+  return asArray((value as Row | null | undefined)?.[key] as Row | Row[] | null | undefined);
 }

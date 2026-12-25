@@ -1,12 +1,12 @@
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
+import { isForeignCurrency } from '../billing/billing.currency';
+import { DEFAULT_EXPORT_LANGUAGE, EXPORT_UNSUPPORTED_UNIT_CODE } from '../catalog/export-values';
+import { CHECK_COPIED_TEXTS_HINT, copiedDoubtfulWarnings } from '../export/export.free-texts';
 import { isAmountOnlyUnit, sumExportItems } from '../export/export.items';
-import {
-  DEFAULT_EXPORT_LANGUAGE,
-  EXPORT_UNSUPPORTED_UNIT_CODE,
-  type ExportIssuedItem,
-  type ExportIssuedVoucher,
-  type ExportItemInput,
-  type ExportVoucherInput,
+import type {
+  ExportIssuedItem,
+  ExportIssuedVoucher,
+  ExportItemInput,
+  ExportVoucherInput,
 } from '../export/export.types';
 
 import { summaryExportItem } from './export-items';
@@ -98,7 +98,7 @@ export function copyExportItems(voucher: Pick<ExportIssuedVoucher, 'items' | 'to
  */
 export function copyExportInvoice(original: ExportIssuedVoucher, defaultCountryCuit?: number): ExportInvoiceCopy {
   const { limitation } = copyExportItems(original);
-  const inPesos = original.currencyCode.trim().toUpperCase() === ARCA_LOCAL_CURRENCY_CODE;
+  const inPesos = !isForeignCurrency(original);
 
   return {
     input: {
@@ -120,4 +120,16 @@ export function copyExportInvoice(original: ExportIssuedVoucher, defaultCountryC
     },
     limitation,
   };
+}
+
+/** El aviso de lo que "Repetir" copia de la factura y ARCA puede haber cambiado. Las observaciones no se copian. */
+export function copiedTextsWarnings(original: ExportIssuedVoucher): string[] {
+  const { items } = copyExportItems(original);
+  const texts = (original.doubtfulTexts ?? []).filter(({ field, value }) =>
+    field === 'item'
+      ? items.some(({ description }) => description === value)
+      : field !== 'observations' && field !== 'commercialObservations',
+  );
+
+  return copiedDoubtfulWarnings('Se copian de la factura', texts, CHECK_COPIED_TEXTS_HINT);
 }

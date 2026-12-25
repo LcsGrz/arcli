@@ -1,15 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { exportAnswer } from '../../../testing/arca-answers';
-import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
+import { createExportSession } from '../../../testing/interactive-sessions';
+import { printed } from '../../../testing/printed';
 import { stripAnsi } from '../../../ui';
-import type { CliArcaRuntime } from '../../arca-runtime';
 import { resetEmittedInThisRun } from '../../emitted-vouchers';
 import { runClientsMenu } from '../clients.flow';
 import { runExportFlow } from '../export.flow';
-import type { InteractiveSession } from '../session';
+import { writeSavedClientUseNotices } from '../saved-clients';
 
 import {
   ACME,
@@ -79,6 +78,26 @@ const gateway: ExportGateway = {
   getVoucher: async () => null,
 };
 
+/** Lo que pasa alrededor de la emisión, en orden: el spinner que para y los avisos del cliente guardado. */
+const events: string[] = [];
+
+vi.mock('../../spinner', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../spinner')>()),
+  startSpinner: () => ({ stop: () => events.push('spinner:stop'), text: '' }),
+}));
+
+vi.mock('../saved-clients', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../saved-clients')>();
+
+  return {
+    ...actual,
+    writeSavedClientUseNotices: vi.fn((...args: Parameters<typeof actual.writeSavedClientUseNotices>) => {
+      events.push(printed().includes(CAE) ? 'avisos:con-resultado' : 'avisos:sin-resultado');
+      actual.writeSavedClientUseNotices(...args);
+    }),
+  };
+});
+
 vi.mock('../../../lib/shell/shell-argument', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../lib/shell/shell-argument')>();
 
@@ -117,12 +136,11 @@ vi.mock('../../commands/export.command.pdf', () => ({
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public changeValues({ set }: { set: ReadonlyArray<readonly [string, string]> }) {
       set.forEach(([key, value]) => savedConfig(key, value));
     }
     public getConfig() {
-      return createSession().runtime.config;
+      return createExportSession().runtime.config;
     }
   },
 }));
@@ -130,32 +148,8 @@ vi.mock('../../../modules/config/config.service', () => ({
 // El menú Clientes arma la sesión de ARCA recién al emitir (revisión de #367).
 vi.mock('../session', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../session')>()),
-  createInteractiveSession: () => createSession(),
+  createInteractiveSession: () => createExportSession(),
 }));
-
-function createSession(): InteractiveSession {
-  return {
-    arca: {} as never,
-    billingGateway: fakeBillingGateway(),
-    historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
-    runtime: {
-      config: arcliConfigSchema.parse({ cuit: ISSUER_CUIT, puntoVentaPorDefecto: 4 }),
-      cuit: Number(ISSUER_CUIT),
-      environment: 'testing',
-    } as unknown as CliArcaRuntime,
-    salesPoints: NO_SALES_POINTS,
-    service: {} as never,
-  };
-}
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
-}
 
 /** Desde "¿Qué exportás?" hasta emitir: servicios en dólares, cobrados en dólares. */
 const SERVICES_IN_DOLLARS: ReadonlyArray<readonly [RegExp, ScriptedAnswer]> = [
@@ -196,7 +190,7 @@ describe('la E con un cliente del exterior guardado (CLIENTES-1 PR 4)', () => {
     await seedClients(ACME, ACME_US);
     script = createScript([[/cliente del exterior/, 'ACME LLC'], ...SERVICES_IN_DOLLARS]);
 
-    await runExportFlow(createSession());
+    await runExportFlow(createExportSession());
 
     const client = await savedClient('acme-us');
 
@@ -211,10 +205,22 @@ describe('la E con un cliente del exterior guardado (CLIENTES-1 PR 4)', () => {
       }),
     );
     // P1 a: el cliente, sin el receptor expandido.
-    expect(printed()).toMatch(/arcli fe -m 1500 --cliente acme-us /);
+    expect(printed()).toMatch(/arcli fe --cliente acme-us /);
     expect(printed()).not.toMatch(/--receptor-nombre|--receptor-domicilio|--pais-destino|--id-impositivo/);
     expect((await emittedRecord(CAE))?.clienteId).toBe(client?.id);
     expect(client?.lastUsedAt).toBeDefined();
+  });
+
+  it('los avisos del cliente guardado salen con el spinner parado y después del resultado, como en A, B y C', async () => {
+    await seedClients(ACME_US);
+    events.length = 0;
+    script = createScript([[/cliente del exterior/, 'ACME LLC'], ...SERVICES_IN_DOLLARS]);
+
+    await runExportFlow(createExportSession());
+
+    expect(writeSavedClientUseNotices).toHaveBeenCalledTimes(1);
+    expect(events).toEqual(['spinner:stop', 'avisos:con-resultado', 'spinner:stop']);
+    expect(events).not.toContain('avisos:sin-resultado');
   });
 
   it('"Usar lo escrito" sigue a mano, sin el cliente', async () => {
@@ -230,7 +236,7 @@ describe('la E con un cliente del exterior guardado (CLIENTES-1 PR 4)', () => {
       ...SERVICES_IN_DOLLARS.slice(-1),
     ]);
 
-    await runExportFlow(createSession());
+    await runExportFlow(createExportSession());
 
     // La lista estaba, con el guardado.
     expect(nameRows()).toEqual([expect.stringContaining('ACME LLC')]);
@@ -289,7 +295,7 @@ describe('la E con un cliente del exterior, revisión de #367', () => {
       ...EMIT_AND_SAVE,
     ]);
 
-    await runExportFlow(createSession());
+    await runExportFlow(createExportSession());
 
     expect(gateway.authorize).toHaveBeenCalledWith(expect.objectContaining({ Domicilio_cliente: '9 Other St' }));
     expect(lastCommand()).toMatch(/--cliente acme-us --receptor-domicilio '9 Other St' /);
@@ -310,7 +316,7 @@ describe('la E con un cliente del exterior, revisión de #367', () => {
       ...EMIT_AND_SAVE,
     ]);
 
-    await runExportFlow(createSession());
+    await runExportFlow(createExportSession());
 
     expect(gateway.authorize).toHaveBeenCalledWith(
       expect.objectContaining({ Cliente: 'ACME LLC', Dst_cmp: 203, Id_impositivo: 'BR-1' }),
@@ -328,13 +334,12 @@ describe('la E con un cliente del exterior, revisión de #367', () => {
       EDIT_EXPORT,
       [WHAT_TO_EDIT, ['ID impositivo']],
       [/^ID impositivo/, ''],
-      EMIT_AND_SAVE[0]!,
-      // Desvinculado, la E no tiene documento con qué reconocerlo: se ofrece guardarlo (CLIENTES-1 PR 5).
-      [/^¿Guardamos a ACME LLC como cliente para la próxima\?/, 'No'],
-      EMIT_AND_SAVE[1]!,
+      // Desvinculado, pero el mismo país y el mismo nombre, con ID impositivo solo en el guardado, es el mismo cliente
+      // (decidido el 20/12): no se ofrece guardarlo de nuevo.
+      ...EMIT_AND_SAVE,
     ]);
 
-    await runExportFlow(createSession());
+    await runExportFlow(createExportSession());
 
     expect(lastCommand()).not.toContain('--cliente');
     expect(lastCommand()).toContain("--receptor-nombre 'ACME LLC'");
@@ -351,7 +356,7 @@ describe('la E con un cliente del exterior, revisión de #367', () => {
       ...SERVICES_IN_DOLLARS,
     ]);
 
-    await runExportFlow(createSession());
+    await runExportFlow(createExportSession());
 
     expect(printed().replace(/\s+/g, ' ')).toContain('(999) no está en la tabla de países de ARCA');
     expect(printed()).toMatch(/--cliente acme-zz --pais-destino 212 /);
@@ -389,7 +394,7 @@ describe('"Emitir una factura a este cliente" con uno del exterior', () => {
     expect(gateway.authorize).toHaveBeenCalledWith(
       expect.objectContaining({ Cliente: 'ACME LLC', Dst_cmp: 212, Id_impositivo: '12-3456789' }),
     );
-    expect(printed()).toMatch(/arcli fe -m 1500 --cliente acme-us /);
+    expect(printed()).toMatch(/arcli fe --cliente acme-us /);
     expect((await emittedRecord(CAE))?.clienteId).toBe(client?.id);
   });
 });

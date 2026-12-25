@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { billingCommandSchema } from '../../modules/billing/billing.schemas';
 import { BillingService } from '../../modules/billing/billing.service';
+import { EXPORT_VOUCHER_KIND } from '../../modules/catalog/export-kinds';
 import { arcliConfigSchema } from '../../modules/config/config.schemas';
-import { EXPORT_VOUCHER_KIND } from '../../modules/export/export.kinds';
 import type { ExportExecutionResult } from '../../modules/export/export.types';
 import { systemClock } from '../../services/time/system-clock';
 import { fakeBillingGateway, NO_SALES_POINTS } from '../../testing/arca-gateways';
@@ -185,9 +185,10 @@ describe('consultar antes de la vista previa', () => {
 });
 
 describe('"Generando PDF..." de la E', () => {
-  it('arranca después de preguntar, instalar y cargar el plugin', async () => {
+  it('arranca después de preguntar', async () => {
     const result = {
       dryRun: false,
+      payload: { Cbte_nro: 42 },
       response: { cae: '75123456789012', status: 'aprobado' },
       voucherKind: EXPORT_VOUCHER_KIND,
     } as unknown as ExportExecutionResult;
@@ -199,7 +200,7 @@ describe('"Generando PDF..." de la E', () => {
           cuit: '20111111112',
           emisor: { domicilio: 'Calle 123', inicioActividades: '20200301', razonSocial: 'Ana Gomez' },
         }),
-        input: { pdf: true } as never,
+        input: {} as never,
         interactive: true,
       },
       {
@@ -208,29 +209,12 @@ describe('"Generando PDF..." de la E', () => {
 
           return true;
         },
-        createPlugin: () =>
-          ({
-            getStatus: () => ({ installed: false }),
-            install: async () => log.push('instala'),
-            load: () => {
-              log.push('carga');
-
-              // Falla: el test no escribe archivos, y el spinner para igual.
-              return { render: () => Promise.reject(new Error('boom')) };
-            },
-          }) as never,
+        // Falla: el test no escribe archivos, y el spinner para igual.
+        renderer: () => ({ render: () => Promise.reject(new Error('boom')) }),
         resolveFolder: () => '/no-existe',
       },
     );
 
-    expect(log).toEqual([
-      'pregunta',
-      'gira: Instalando el plugin de PDF...',
-      'instala',
-      'para',
-      'carga',
-      'gira: Generando PDF...',
-      'para',
-    ]);
+    expect(log).toEqual(['pregunta', 'gira: Generando PDF...', 'para']);
   });
 });

@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { fakeExportGateway } from '../../../testing/arca-gateways';
+import { EXPORT_CREDIT_NOTE_KIND } from '../../catalog/export-kinds';
 import { arcliConfigSchema } from '../../config/config.schemas';
 import type { ExportGateway } from '../export.gateway';
-import { EXPORT_CREDIT_NOTE_KIND } from '../export.kinds';
 import { ExportService } from '../export.service';
 import type { ExportIssuedVoucher, ExportVoucherInput } from '../export.types';
 
@@ -83,6 +83,36 @@ const CASES = [
     1604,
   ],
 ] as const;
+
+describe('la cotización 1', () => {
+  const REASON = 'La cotización no puede ser 1 en moneda extranjera.';
+
+  it.each([
+    ['en euros', INVOICE, 'de aduana que publica ARCA'],
+    ['sin moneda, que va en dólares', { ...INVOICE, currencyCode: undefined }, 'de aduana que publica ARCA'],
+    ['en una nota, que hereda la moneda', NOTE, 'del comprobante asociado'],
+  ])('escrita %s es un error de entrada, antes de las tablas', async (_name, input, instead) => {
+    const getQuotations = vi.fn(euro('20260531').getQuotations);
+
+    await expect(resolve({ ...input, exchangeRate: 1 }, { getQuotations })).rejects.toMatchObject({
+      code: 'INPUT_VALIDATION_ERROR',
+      message: `${REASON} Pasá la real con \`--cotizacion-moneda\` (o \`cotizacionMoneda\` del JSON de \`--cargar\`), o sacala para usar la ${instead}.`,
+    });
+    expect(getQuotations).not.toHaveBeenCalled();
+  });
+
+  it('heredada del asociado va igual', async () => {
+    const { payload } = await resolve(NOTE, { getVoucher: async () => ({ ...ASSOCIATED, exchangeRate: 1 }) });
+
+    expect(payload).toMatchObject({ Moneda_ctz: 1, Moneda_Id: 'DOL' });
+  });
+
+  it.each(['PES', 'ARS'])('en pesos (%s) vale', async (currencyCode) => {
+    const { payload } = await resolve({ ...INVOICE, currencyCode, exchangeRate: 1 });
+
+    expect(payload).toMatchObject({ Moneda_ctz: 1, Moneda_Id: 'PES' });
+  });
+});
 
 describe.each(CASES)('la cotización, %s', (_name, input, exacts, subject, code) => {
   it('la escrita se compara con la de su moneda: si coincide, sin avisos', async () => {

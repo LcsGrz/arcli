@@ -1,30 +1,45 @@
 import { basename, dirname, join } from 'node:path';
 
 import type { Clock } from '../../lib/time/clock';
+import { DEFAULT_BUSY_TIMEOUT_MS, RESPONSIVE_BUSY_TIMEOUT_MS } from '../../lib/time/times';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { resolveLocalDataFiles } from '../../modules/local-data/local-data-files';
+import {
+  type ImportCandidate,
+  type ImportOutcome,
+  isImportRecord,
+  planImport,
+  type SavedVouchers,
+} from '../../modules/vouchers/voucher-import.plan';
 import type {
-  LocalDataRecovery,
   SaveOutcome,
-  SaveSideEffects,
+  StoredVoucherRecord,
+  VoucherImportStore,
   VoucherNumber,
   VoucherRecord,
   VoucherRecordStore,
 } from '../../modules/vouchers/voucher-record-store';
 
-import { openRecoveringDatabase } from './damaged';
-import { type DatabaseSpec, DEFAULT_BUSY_TIMEOUT_MS, toLocalDataError } from './database-file';
-import { inImmediateTransaction, latestVersion, type MigrationContext, type SqliteMigration } from './migrations';
-import { loadSqliteDriver, type SqliteConnection } from './sqlite-driver';
-import { dailyBackup, readExistingDatabase } from './store-operations';
+import type { DatabaseSpec } from './database-file';
+import { latestVersion, type MigrationContext, type SqliteMigration } from './migrations';
+import type { SqliteConnection, SqliteRow } from './sqlite-driver';
+import { readExistingDatabase } from './store-operations';
+import { writeRecoveringDatabase } from './store-write';
+import { correctionChanges, readCorrectable } from './voucher-record-correction';
 import { markIncompleteAfterLostTables } from './voucher-record-lost-tables';
-import { readLastNumbers, readPeriod, readPeriodBoundaries, readPeriodRecords } from './voucher-record-period';
+import { readPeriod } from './voucher-record-period';
 import { decodeRecord } from './voucher-record-read';
 import { readReceivers } from './voucher-record-receivers';
-import { completeRecord, insertRecord, RECORD_COLUMNS } from './voucher-record-rows';
-import { validateClientLink, validateLastNumber, validatePeriod, validateRecord } from './voucher-record-validation';
+import { completeRecord, insertRecord, lacksFromImport, RECORD_COLUMNS } from './voucher-record-rows';
+import {
+  validateArcliCorrection,
+  validateClientLink,
+  validateLastNumber,
+  validatePeriod,
+  validateRecord,
+} from './voucher-record-validation';
 import { VOUCHERS_MIGRATIONS } from './vouchers-schema';
-import { withWriteRetry, type WriteRetryOptions } from './write-retry';
+import type { WriteRetryOptions } from './write-retry';
 
 export interface SqliteVoucherRecordStoreOptions {
   readonly clock: Clock;
@@ -69,14 +84,6 @@ export interface SqliteVoucherRecordStoreOptions {
   /** @internal Solo tests: pasos que se corren después del esquema v1 (una "menor" de prueba). */
   readonly extraMigrations?: readonly SqliteMigration[];
 }
-
-/**
- * La espera de cada sentencia por intento con `responsive`, en ms: bastante menos que lo que se nota en una pantalla
- * (unos 200 ms), la misma que el turno de database-lock.ts (`LOCK_BUSY_TIMEOUT_MS`). Medido el 8/12 en macOS con otro
- * hilo teniendo la base 3 s y 8 s: con los 5 s de siempre el proceso quedaba bloqueado 3,1 s y 5 s; con 50 ms, a lo
- * sumo 89 y 98 ms (con 100 ms, 131 y 159 ms), y lo traído se guardó apenas el otro soltó.
- */
-const RESPONSIVE_BUSY_TIMEOUT_MS = 50;
 
 const sameNumber = (number: VoucherNumber, row: Readonly<Record<string, unknown>>) =>
   row.tipo_arca === number.tipo && row.punto_venta === number.puntoVenta && row.numero === number.numero;
@@ -136,27 +143,85 @@ function completeSaved(
   };
 }
 
+const findByCae = (connection: SqliteConnection, cae: string): SqliteRow | undefined =>
+  connection.get(`SELECT ${RECORD_COLUMNS}, reemplazado_por FROM comprobantes WHERE cae = :cae`, { cae });
+
+/** El CAE vigente de un número. */
+function findCurrentCae(connection: SqliteConnection, number: VoucherNumber): string | undefined {
+  const row = connection.get(
+    'SELECT cae FROM comprobantes WHERE tipo_arca = :tipo_arca AND punto_venta = :punto_venta AND numero = :numero AND reemplazado_por IS NULL',
+    { numero: number.numero, punto_venta: number.puntoVenta, tipo_arca: number.tipo },
+  );
+
+  return row === undefined ? undefined : String(row.cae);
+}
+
+/** Lo guardado, como lo mira `planImport`. */
+const savedVouchers = (connection: SqliteConnection): SavedVouchers => ({
+  byCae: (cae) => {
+    const row = findByCae(connection, cae);
+
+    return (
+      row && {
+        fecha: String(row.fecha),
+        lacks: (record) => lacksFromImport(connection, row, record),
+        numero: Number(row.numero),
+        puntoVenta: Number(row.punto_venta),
+        replaced: row.reemplazado_por !== null,
+        tipo: Number(row.tipo_arca),
+        totalCentavos: Number(row.total_centavos),
+      }
+    );
+  },
+  currentCae: (number) => findCurrentCae(connection, number),
+});
+
+/** Sin base no hay nada guardado. */
+const NOTHING_SAVED: SavedVouchers = { byCae: () => undefined, currentCae: () => undefined };
+
+/** Los de un archivo, adentro de un `BEGIN IMMEDIATE`: primero se decide qué va con cada uno y después se escribe. */
+function importInTransaction(
+  connection: SqliteConnection,
+  candidates: readonly ImportCandidate[],
+  repeated: ReadonlySet<string>,
+  context: SaveContext,
+): readonly ImportOutcome[] {
+  const outcomes = planImport(candidates, repeated, savedVouchers(connection));
+
+  candidates.forEach((record, index) => {
+    if (!isImportRecord(record)) {
+      return;
+    }
+
+    const { kind } = outcomes[index] ?? {};
+    const stored = kind === 'completado' ? findByCae(connection, record.cae) : undefined;
+
+    if (kind === 'nuevo') {
+      insertRecord(connection, record, context);
+    } else if (stored) {
+      completeSaved(connection, record, stored, context);
+    }
+  });
+
+  return outcomes;
+}
+
 /**
  * Las reglas de `save`, adentro de un `BEGIN IMMEDIATE`: el CAE ya guardado con el mismo número se completa sin pisar
  * (`completado`, y `diferencia` si ARCA manda otro valor); con otro número no se pisa (`conflicto-numero`); otro CAE
  * para un número guardado marca el anterior como reemplazado (`reemplazo`). Nunca INSERT OR REPLACE ni borrar filas.
  */
 function saveInTransaction(connection: SqliteConnection, record: VoucherRecord, context: SaveContext): SaveOutcome {
-  const byCae = connection.get(`SELECT ${RECORD_COLUMNS}, reemplazado_por FROM comprobantes WHERE cae = :cae`, {
-    cae: record.cae,
-  });
-  const number = { numero: record.numero, punto_venta: record.puntoVenta, tipo_arca: record.tipo };
-  const currentCae = () =>
-    connection.get(
-      'SELECT cae FROM comprobantes WHERE tipo_arca = :tipo_arca AND punto_venta = :punto_venta AND numero = :numero AND reemplazado_por IS NULL',
-      number,
-    )?.cae;
+  const byCae = findByCae(connection, record.cae);
 
   if (byCae) {
     if (sameNumber(record, byCae)) {
       // Un CAE reemplazado que vuelve no vuelve a valer ni se completa: se dice cuál es el vigente.
       if (byCae.reemplazado_por !== null) {
-        return { kind: 'already-saved', replacedBy: String(currentCae() ?? byCae.reemplazado_por) };
+        return {
+          kind: 'already-saved',
+          replacedBy: findCurrentCae(connection, record) ?? String(byCae.reemplazado_por),
+        };
       }
 
       return completeSaved(connection, record, byCae, context);
@@ -174,8 +239,12 @@ function saveInTransaction(connection: SqliteConnection, record: VoucherRecord, 
     };
   }
 
-  const current = currentCae();
-  const previousCae = current === undefined ? undefined : String(current);
+  const previousCae = findCurrentCae(connection, record);
+
+  // Un archivo no reemplaza nada: el vigente sigue siendo el guardado.
+  if (previousCae !== undefined && record.fuente === 'importado') {
+    return { kind: 'already-saved', replacedBy: previousCae };
+  }
 
   if (previousCae !== undefined) {
     connection.run(
@@ -229,13 +298,8 @@ export function vouchersDatabaseSpec(
 /** Cuántos números se piden por sentencia en `findByNumbers` (muy por debajo del límite de parámetros de SQLite). */
 const NUMBERS_PER_QUERY = 500;
 
-/**
- * Los comprobantes de un CUIT y entorno en SQLite. No abre nada al armarse: cada operación abre, hace lo suyo y
- * cierra, y la base se crea en la primera escritura (`save`, `saveAll`, `recordLastNumber`). Leer sin base no crea
- * nada. Cada operación entera se reintenta si la base está tomada por otro proceso (abrir también puede escribir:
- * migrar). Solo las escrituras apartan y reponen una base dañada (damaged.ts); leer una dañada da `damaged` sin tocarla.
- */
-export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOptions): VoucherRecordStore {
+/** Cómo se abre comprobantes.db de esas opciones: la ruta y los pasos, lo que se anota al escribir y el reintento. */
+function vouchersAccess(options: SqliteVoucherRecordStoreOptions) {
   const migrations = [...VOUCHERS_MIGRATIONS, ...(options.extraMigrations ?? [])];
   const spec = () => vouchersDatabaseSpec(options, migrations);
 
@@ -254,63 +318,41 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
   const read = <T>(query: (connection: SqliteConnection) => T): Promise<T | undefined> =>
     readExistingDatabase(spec(), context, query, retry);
 
-  /**
-   * Una escritura en un `BEGIN IMMEDIATE`, creando la base o reponiendo una dañada si hace falta, con la copia diaria
-   * después del COMMIT. Devuelve también lo que pasó además (`recovered`, `backupFailed`).
-   */
-  async function write<T>(
-    work: (connection: SqliteConnection, saveContext: SaveContext) => T,
-  ): Promise<{ readonly effects: SaveSideEffects; readonly result: T }> {
-    const databaseSpec = spec();
-    const driver = await loadSqliteDriver();
-    // Si se repuso la base y después la escritura se reintenta (tomada, también al abrir la repuesta), el reintento
-    // ya la encuentra sana: el dato de la recuperación es del primero, anotado apenas se repuso.
-    let recovered: LocalDataRecovery | undefined;
-    // Lo mismo con las tablas repuestas: un reintento ya las encuentra.
-    let restoredTables: readonly string[] | undefined;
+  return { context, read, retry, spec };
+}
 
-    return withWriteRetry(async () => {
-      const saveContext = context();
-      const { connection } = await openRecoveringDatabase(
-        driver,
-        databaseSpec,
-        saveContext,
-        (now) => {
-          recovered ??= now;
-        },
-        (tables) => {
-          restoredTables = [...new Set([...(restoredTables ?? []), ...tables])];
-        },
-      );
+/**
+ * El guardado con ese CAE, también uno reemplazado (es historial), leído como las lecturas del adaptador. No es del
+ * puerto: producción busca por número.
+ *
+ * @internal Lo usan los tests de src/services/data, para mirar qué quedó guardado (no está en el index).
+ */
+export async function findVoucherRecordByCae(
+  options: SqliteVoucherRecordStoreOptions,
+  cae: string,
+): Promise<StoredVoucherRecord | undefined> {
+  return vouchersAccess(options).read((connection) => {
+    const row = connection.get(`SELECT ${RECORD_COLUMNS} FROM comprobantes WHERE cae = :cae`, { cae });
 
-      try {
-        const result = inImmediateTransaction(connection, () => work(connection, saveContext));
-        const backup = options.backups?.enabled ? dailyBackup(connection, databaseSpec, new Date(saveContext.now)) : {};
+    return row === undefined ? undefined : decodeRecord(connection, row);
+  });
+}
 
-        const effects: SaveSideEffects = {
-          ...(recovered === undefined ? {} : { recovered }),
-          ...(restoredTables === undefined ? {} : { restoredTables }),
-          ...backup,
-        };
+/**
+ * Los comprobantes de un CUIT y entorno en SQLite. No abre nada al armarse: cada operación abre, hace lo suyo y
+ * cierra, y la base se crea en la primera escritura (`save`, `saveAll`, `recordLastNumber`). Leer sin base no crea
+ * nada. Cada operación entera se reintenta si la base está tomada por otro proceso (abrir también puede escribir:
+ * migrar). Solo las escrituras apartan y reponen una base dañada (damaged.ts); leer una dañada da `damaged` sin tocarla.
+ */
+export function openSqliteVoucherRecordStore(
+  options: SqliteVoucherRecordStoreOptions,
+): VoucherImportStore & VoucherRecordStore {
+  const { context, read, retry, spec } = vouchersAccess(options);
 
-        return { effects, result };
-      } catch (error) {
-        throw toLocalDataError(error);
-      } finally {
-        connection.close();
-      }
-    }, retry);
-  }
+  const write = <T>(work: (connection: SqliteConnection, saveContext: SaveContext) => T) =>
+    writeRecoveringDatabase({ backups: options.backups, context, retry, spec: spec() }, work);
 
   return {
-    async findByCae(cae) {
-      return read((connection) => {
-        const row = connection.get(`SELECT ${RECORD_COLUMNS} FROM comprobantes WHERE cae = :cae`, { cae });
-
-        return row === undefined ? undefined : decodeRecord(connection, row);
-      });
-    },
-
     async findByNumber(number) {
       return read((connection) => {
         const row = connection.get(
@@ -383,22 +425,6 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
       return (await read(readReceivers)) ?? [];
     },
 
-    async findByPeriod(desde, hasta) {
-      validatePeriod(desde, hasta);
-
-      return (await read((connection) => readPeriodRecords(connection, desde, hasta))) ?? [];
-    },
-
-    async findPeriodBoundaries(desde, hasta) {
-      validatePeriod(desde, hasta);
-
-      return (await read((connection) => readPeriodBoundaries(connection, desde, hasta))) ?? [];
-    },
-
-    async lastNumbers() {
-      return (await read(readLastNumbers)) ?? [];
-    },
-
     async readPeriod(desde, hasta) {
       validatePeriod(desde, hasta);
 
@@ -449,6 +475,43 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
       return { ...effects, linked: result };
     },
 
+    async correctArcliData(cae, correction) {
+      validateArcliCorrection(cae, correction);
+
+      // Como `linkClient`: sin base, sin ese CAE o sin nada distinto, no se escribe (ni se crea la base).
+      const before = await read((connection) => readCorrectable(connection, cae));
+
+      if (before === undefined || Object.keys(correctionChanges(before, correction).updates).length === 0) {
+        return { corrected: false };
+      }
+
+      const { effects, result } = await write((connection, saveContext) => {
+        // Otra vez adentro de la transacción: entre la lectura y acá pudo escribir otro proceso.
+        const row = readCorrectable(connection, cae);
+        const { changes, updates } =
+          row === undefined ? { changes: {}, updates: {} } : correctionChanges(row, correction);
+        const columns = Object.keys(updates);
+
+        if (columns.length === 0) {
+          return false;
+        }
+
+        const corrections = columns.map((column) => `${column} = :${column}`).join(', ');
+
+        connection.run(
+          `UPDATE comprobantes SET ${corrections}, actualizado_el = :ahora,
+            version_arcli_actualizado = :version, esquema_actualizado = :esquema
+          WHERE cae = :cae`,
+          { ...updates, ahora: saveContext.now, cae, esquema: saveContext.schema, version: saveContext.version },
+        );
+        addEvent(connection, saveContext, cae, 'corregido', { campos: changes });
+
+        return true;
+      });
+
+      return { ...effects, corrected: result };
+    },
+
     async recordLastNumber(tipo, puntoVenta, numero) {
       validateLastNumber(tipo, puntoVenta, numero);
 
@@ -487,6 +550,29 @@ export function openSqliteVoucherRecordStore(options: SqliteVoucherRecordStoreOp
 
       // Lo que pasó además es de toda la escritura: va en cada resultado.
       return result.map((outcome) => ({ ...outcome, ...effects }));
+    },
+
+    async previewImport(candidates, repeated) {
+      candidates.filter(isImportRecord).forEach(validateRecord);
+
+      return (
+        (await read((connection) => planImport(candidates, repeated, savedVouchers(connection)))) ??
+        planImport(candidates, repeated, NOTHING_SAVED)
+      );
+    },
+
+    async importAll(candidates, repeated) {
+      candidates.filter(isImportRecord).forEach(validateRecord);
+
+      const { effects, result } = await write((connection, saveContext) =>
+        importInTransaction(connection, candidates, repeated, saveContext),
+      );
+
+      return { ...effects, outcomes: result };
+    },
+
+    async hasAnyCae(caes) {
+      return (await read((connection) => caes.some((cae) => findByCae(connection, cae) !== undefined))) ?? false;
     },
   };
 }

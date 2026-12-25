@@ -4,9 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
-import { VOUCHER_KIND_MAP } from '../../../modules/billing/voucher-kind-map';
-import { EXPORT_VOUCHER_KINDS, isExportNote } from '../../../modules/export/export.kinds';
+import { EXPORT_VOUCHER_KINDS, isExportNote } from '../../../modules/catalog/export-kinds';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
+import { VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
 import { stripAnsi } from '../../../ui';
 import { argsForKind } from '../../__tests__/voucher-args.fixture';
 import { createProgram } from '../../program';
@@ -116,8 +116,8 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 /** Lo que tiene mal cada uno de `ejemplos/lote-con-errores.json` (el #1 y el #5 son válidos), como en example-batches. */
 const EXPECTED_ERRORS: ReadonlyArray<readonly [indice: number, fragmento: string]> = [
   [2, 'el dígito verificador no coincide'],
-  [3, 'El monto debe ser mayor a 0'],
-  [4, 'El monto debe ser mayor a 0'],
+  [3, 'tiene que ser mayor a 0'],
+  [4, 'tiene que ser mayor a 0'],
   [6, 'La factura C requiere documento del receptor'],
   [7, 'Tipo de documento tiene un valor no soportado'],
   [8, 'está fuera de rango para la factura C'],
@@ -289,7 +289,7 @@ describe('--revisar con un solo comprobante (un objeto, no un array)', () => {
           errores: [
             expect.objectContaining({
               codigo: 'INPUT_VALIDATION_ERROR',
-              error: expect.stringContaining('El monto debe ser mayor a 0'),
+              error: expect.stringContaining('tiene que ser mayor a 0'),
             }),
           ],
           estado: 'con-errores',
@@ -300,6 +300,14 @@ describe('--revisar con un solo comprobante (un objeto, no un array)', () => {
     });
     expect(emissionCalls(run)).toEqual([]);
     expect(exitOf(run)).toBe('fin: exit 1');
+  });
+
+  it('con un error, en texto: el título es el de un comprobante, no el de un lote', async () => {
+    const run = await reviewBilling(['--cargar', writeInput({ ...C_INVOICE, montoTotal: -500 })], { tty: true });
+    const text = plain(run.stdout);
+
+    expect(text).toContain('REVISIÓN DEL COMPROBANTE');
+    expect(text).not.toContain('REVISIÓN DEL LOTE');
   });
 });
 

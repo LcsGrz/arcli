@@ -1,6 +1,6 @@
 /**
  * Íconos de los títulos `##` del README: los mismos dibujos del sitio (`site/src/icons.ts`), como SVG sueltos en
- * `docs/assets/iconos/`, porque GitHub no deja poner SVG en línea. `yarn docs:readme-iconos` los escribe y pone los
+ * `docs/assets/iconos/`, porque GitHub no deja poner SVG en línea. `bun run docs:readme-iconos` los escribe y pone los
  * títulos del README; `readme-iconos.test.ts` falla si quedaron desincronizados.
  */
 import { type IconName, ICONS } from '../../site/src/icons';

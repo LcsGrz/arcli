@@ -67,7 +67,7 @@ describe('ArcaClientFactory', () => {
   });
 
   it('excludes DHE too when WSFEX uses its own certificate in production', () => {
-    new ArcaClientFactory().createForExport({
+    new ArcaClientFactory().createExportGateway({
       certificateExpiry: undefined,
       config: {
         cert: {},

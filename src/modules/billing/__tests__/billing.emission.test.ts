@@ -4,10 +4,12 @@ import { InputValidationError } from '../../../lib/errors/app-error';
 import { billingAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway } from '../../../testing/arca-gateways';
 import { first } from '../../../testing/indices';
-import { BatchEmissionError, BatchValidationError } from '../billing.batch';
-import type { BatchPlan, OnEmitted } from '../billing.batch-run';
+import { BatchEmissionError } from '../../emission/batch.errors';
+import { EmissionUncertainError } from '../../emission/emission.errors';
+import type { OnEmitted } from '../../emission/emission-outcome';
+import { BatchValidationError } from '../billing.batch';
+import type { BatchPlan } from '../billing.batch-run';
 import { type BillingEmissionItem, emitBilling, planBillingEmission } from '../billing.emission';
-import { EmissionUncertainError } from '../billing.errors';
 import { type BillingPreviewGateways, previewBilling, type PreviewBillingOptions } from '../billing.preview';
 import { type BillingCommandInput, billingCommandSchema } from '../billing.schemas';
 import type { BillingExecutionResult, BillingGateway } from '../billing.types.internal';
@@ -16,7 +18,7 @@ import type { BillingExecutionResult, BillingGateway } from '../billing.types.in
 
 const CLIENT_CUIT = 30709965812;
 const runtime = {
-  config: { verificarFce: true },
+  config: { emisor: {}, verificarFce: true },
   cuit: 20111111112,
   environment: 'testing' as const,
   pointOfSale: 3,
@@ -310,13 +312,9 @@ describe('previewBilling: fecha futura (10016, ARQ-22)', () => {
 });
 
 describe('planBillingEmission', () => {
-  it.each([
-    { dryRun: false, emit: false },
-    { dryRun: true, emit: true },
-    { dryRun: true, emit: false },
-  ])('dryRun $dryRun y emit $emit: queda la vista previa, sin la entrada con que emitirla', async (mode) => {
+  it('sin emit: queda la vista previa, sin la entrada con que emitirla', async () => {
     const item = await previewOne(planOf([input()]));
-    const items = planBillingEmission([{ ...item, confirmed: true, input: { ...item.input, ...mode } }]);
+    const items = planBillingEmission([{ ...item, confirmed: true, input: { ...item.input, emit: false } }]);
 
     expect(items).toEqual([{ index: 1, kind: 'preview', result: item.preview }]);
   });

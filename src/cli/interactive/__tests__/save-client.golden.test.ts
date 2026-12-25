@@ -16,7 +16,7 @@ import type { ScriptedAnswer } from './script';
  * mecanismo de `screens.golden.test.ts`: la pregunta con sus tres opciones, el alias propuesto (y uno tomado que se
  * vuelve a pedir), el nombre de un DNI sin nombre, "Guardado: …" y "No volver a preguntar". La base de clientes es de
  * SQLite de verdad, en una carpeta temporal, sin color y con la hora fija. A 72 y a 40 columnas (este, en ASCII). Para
- * regenerarlos a propósito, `yarn test <archivo> -u` y revisar el diff.
+ * regenerarlos a propósito, `bun run test <archivo> -u` y revisar el diff.
  */
 
 let screens = createScreens([]);
@@ -32,7 +32,6 @@ vi.mock('../prompts', async (importOriginal) => ({
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public changeValues() {}
   },
 }));

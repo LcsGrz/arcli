@@ -1,3 +1,4 @@
+import type { ExportCountry } from '../../modules/catalog/export-country';
 import {
   addClientsFromVouchers,
   type ClientCandidate,
@@ -6,7 +7,6 @@ import {
 } from '../../modules/clients/client-from-vouchers';
 import type { ClientCountries } from '../../modules/clients/client-input';
 import { isPadronLookupEnabled } from '../../modules/config/config.schemas';
-import type { ExportCountry } from '../../modules/export/export.types';
 import { BACK } from '../../modules/interactive/wizard';
 import type { VoucherReceiver } from '../../modules/vouchers/voucher-record-store';
 import { noticePanel, writeTerminalError, writeTerminalOutput } from '../../ui';
@@ -204,6 +204,7 @@ export async function addClientsFromVouchersFlow(context: ClientsContext): Promi
 
   // Ctrl+C a mitad: lo guardado hasta ahí ya se mostró; el corte sigue como siempre (al menú principal).
   if (outcome.interrupted !== undefined) {
+    // eslint-disable-next-line @typescript-eslint/only-throw-error -- es el corte, como llegó
     throw outcome.interrupted;
   }
 

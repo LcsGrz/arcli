@@ -56,6 +56,13 @@ describe('classifySqliteError (ARQ-12): por el código base, no el extendido', (
     expect(isSqliteDatabaseMoved(undefined)).toBe(false);
   });
 
+  it('6922 (IOERR_VNODE, el SQLite de Apple que usa bun) también es la base movida; otro IOERR no', () => {
+    expect(isSqliteDatabaseMoved(sqliteError(6922))).toBe(true);
+    expect(isSqliteDatabaseMoved(new Error('envuelto', { cause: sqliteError(6922) }))).toBe(true);
+    expect(isSqliteDatabaseMoved(sqliteError(10))).toBe(false);
+    expect(isSqliteDatabaseMoved(sqliteError(778))).toBe(false);
+  });
+
   it('una tabla o columna que falta (1) se reconoce aparte y no se clasifica: solo leer la toma como damaged (ARQ-38)', () => {
     expect(isSqliteMissingSchema(sqliteError(1, 'no such table: permisos'))).toBe(true);
     expect(isSqliteMissingSchema(sqliteError(1, 'no such column: descripcion'))).toBe(true);

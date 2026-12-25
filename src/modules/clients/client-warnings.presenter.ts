@@ -1,4 +1,5 @@
 import { AppError } from '../../lib/errors/app-error';
+import { lowerFirst } from '../../lib/text/title-case';
 import { toLocalDataAppError } from '../local-data/local-data-app-errors';
 import { describeBackupFailure, type LocalSaveNotice, recoveryText } from '../local-data/local-save.presenter';
 
@@ -87,15 +88,16 @@ export function describeSavedClientUse(
       ? []
       : [`${prefix}${lowerFirst(describeSaveClientSkip(savedClientSkipped))}`];
   const saving = savedClientSave === undefined ? [] : describeClientSaveReport(savedClientSave);
-  const name = savedClient?.alias ?? savedClient?.id;
+  // Sin alias, el cliente va sin nombre: su id es un UUID que nadie reconoce.
+  const name = savedClient?.alias === undefined ? '' : ` ${savedClient.alias}`;
   const notice = (failure: unknown, what: string): string[] => {
-    if (failure === undefined || name === undefined) {
+    if (failure === undefined || savedClient === undefined) {
       return [];
     }
 
     const { reason, suggestion } = causeOf(failure);
 
-    return [`No se pudo ${what} ${name} (${reason}): lo emitido no cambia.${suggestion}`];
+    return [`No se pudo ${what}${name} (${reason}): lo emitido no cambia.${suggestion}`];
   };
 
   return [
@@ -149,10 +151,6 @@ function voucherPrefix({ voucherKind, voucherNumber }: SavedClientOutcome): stri
   return voucherKind && voucherNumber !== undefined ? `${voucherKind.shortcut} ${voucherNumber}: ` : '';
 }
 
-function lowerFirst(text: string): string {
-  return `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
-}
-
 /**
  * Por qué un comprobante de un lote con `--guardar-cliente` no guardó su receptor (decidido el 5/12): va en sus
  * `avisos` y en stderr.
@@ -168,12 +166,23 @@ export function describeSaveClientSkip(reason: SaveClientSkipReason): string {
   }
 }
 
-/** P1: el receptor ya era un cliente guardado; no se cambian sus datos. */
-function alreadySavedText(client: StoredClient): string {
+/**
+ * P1: el receptor ya era un cliente guardado; no se cambian sus datos, salvo el CUIT del país y el ID impositivo que le
+ * faltaban.
+ */
+function alreadySavedText(client: StoredClient, countryCuitAdded: boolean, taxIdAdded: boolean): string {
   const name = client.alias ?? clientDisplayName(client);
   const ref = clientCommandRef(client);
+  const added =
+    countryCuitAdded && taxIdAdded
+      ? '; se le sumaron el CUIT del país y el ID impositivo'
+      : countryCuitAdded
+        ? '; se le sumó el CUIT del país'
+        : taxIdAdded
+          ? '; se le sumó el ID impositivo'
+          : '';
 
-  return `Ya es tu cliente ${name}: no se guardó de nuevo. Para cambiar sus datos: \`arcli clientes editar ${ref}\`.`;
+  return `Ya es tu cliente ${name}: no se guardó de nuevo${added}. Para cambiar sus datos: \`arcli clientes editar ${ref}\`.`;
 }
 
 /**
@@ -218,7 +227,9 @@ export function describeClientSaveReport(save: EmittedClientSave): string[] {
   const link = save.link;
 
   return [
-    ...(result.kind === 'already-saved' && !save.repeated ? [alreadySavedText(result.client)] : []),
+    ...(result.kind === 'already-saved' && !save.repeated
+      ? [alreadySavedText(result.client, result.countryCuitAdded === true, result.taxIdAdded === true)]
+      : []),
     ...after(save.linkFailed, 'vincular el comprobante con el cliente'),
     ...(link && !link.linked
       ? [

@@ -1,17 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { BillingService } from '../../../modules/billing/billing.service';
-import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
-import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
-import { systemClock } from '../../../services/time/system-clock';
+import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import { billingAnswer } from '../../../testing/arca-answers';
-import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
+import { createBillingSession } from '../../../testing/interactive-sessions';
+import { printed } from '../../../testing/printed';
 import { stripAnsi } from '../../../ui';
-import type { CliArcaRuntime } from '../../arca-runtime';
 import { invoiceSteps, runInvoiceFlow } from '../invoice.flow';
 import { runNoteFlow } from '../note.flow';
-import type { InteractiveSession } from '../session';
 
 import { createScript, onlyChoices, rejecting } from './script';
 
@@ -28,7 +24,6 @@ vi.mock('../export-note.flow', () => ({ runExportNoteFlow: vi.fn(async () => und
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public setValue() {}
   },
 }));
@@ -56,46 +51,6 @@ vi.mock('../prompts', () => ({
   fitPageSize: () => 12,
 }));
 
-/** El CUIT que emite, el de la config. */
-const EMITTER_CUIT = 20333333334;
-
-function createSession(vouchers: IssuedVoucher[] = [], officialRate = 1000) {
-  const historyGateway: VoucherHistoryGateway = {
-    getLastNumber: async () => vouchers.reduce((max, voucher) => Math.max(max, voucher.number), 0),
-    getVoucher: async (number) => vouchers.find((voucher) => voucher.number === number),
-  };
-  const billingGateway = {
-    createVoucher: vi.fn(),
-    getNextVoucherNumber: vi.fn(async () => 15),
-    getQuotation: vi.fn(async () => officialRate),
-  };
-  const session: InteractiveSession = {
-    arca: {} as never,
-    billingGateway,
-    historyGateway,
-    runtime: {
-      certificateNotices: [],
-      config: arcliConfigSchema.parse({
-        consultarPadron: false,
-        cuit: String(EMITTER_CUIT),
-        pdf: 'nunca',
-        puntoVentaPorDefecto: 3,
-        verificarFce: false,
-      }),
-      context: { cuit: EMITTER_CUIT },
-      cuit: EMITTER_CUIT,
-      environment: 'testing',
-      outputJson: false,
-      outputRaw: false,
-      pointOfSale: 3,
-    } as unknown as CliArcaRuntime,
-    salesPoints: NO_SALES_POINTS,
-    service: new BillingService({ clock: systemClock }),
-  };
-
-  return { billingGateway, session };
-}
-
 const invoice = (overrides: Partial<IssuedVoucher> = {}): IssuedVoucher => ({
   cae: '86400940834693',
   concept: 2,
@@ -108,15 +63,6 @@ const invoice = (overrides: Partial<IssuedVoucher> = {}): IssuedVoucher => ({
   total: 121,
   ...overrides,
 });
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
-}
 
 /** Las opciones que mostro la pregunta que coincide con `question`. */
 function choicesOf(question: RegExp): string[] {
@@ -151,7 +97,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/comprobante/, BACK],
       ]);
 
-      await runWizard(invoiceSteps(createSession().session), {
+      await runWizard(invoiceSteps(createBillingSession().session), {
         advanced: { currencyCode: 'ARS', sameCurrency: false },
       });
 
@@ -165,7 +111,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/comprobante/, BACK],
       ]);
 
-      await runWizard(invoiceSteps(createSession().session), {
+      await runWizard(invoiceSteps(createBillingSession().session), {
         advanced: { currencyCode: 'ARS', sameCurrency: false },
       });
 
@@ -189,7 +135,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'Sí, emitir ahora'],
       ]);
 
-      const { billingGateway, session } = createSession();
+      const { billingGateway, session } = createBillingSession();
 
       billingGateway.createVoucher.mockImplementationOnce(async () =>
         billingAnswer({
@@ -222,7 +168,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      const { billingGateway, session } = createSession();
+      const { billingGateway, session } = createBillingSession();
 
       await runInvoiceFlow(session);
 
@@ -240,8 +186,8 @@ describe('reglas de ARCA en el asistente (#220)', () => {
           /DNI del receptor/,
           rejecting(
             '123456',
-            ['12345', /^El DNI tiene de 6 a 8 dígitos\.$/],
-            ['123456789', /^El DNI tiene de 6 a 8 dígitos\.$/],
+            ['12345', /^El DNI no es válido: debe tener de 6 a 8 dígitos\.$/],
+            ['123456789', /^El DNI no es válido: debe tener de 6 a 8 dígitos\.$/],
           ),
         ],
         [/Condición frente al IVA/, 'Consumidor final'],
@@ -251,7 +197,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      const { billingGateway, session } = createSession();
+      const { billingGateway, session } = createBillingSession();
 
       await runInvoiceFlow(session);
 
@@ -271,7 +217,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      await runInvoiceFlow(createSession().session);
+      await runInvoiceFlow(createBillingSession().session);
 
       expect(printed()).toMatch(/--dni 12345678\b/);
     });
@@ -307,7 +253,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/CUIT del receptor/, '20-33333333-4'],
       ]);
 
-      const { billingGateway, session } = createSession();
+      const { billingGateway, session } = createBillingSession();
 
       await expect(runInvoiceFlow(session)).rejects.toThrow(
         '"20-33333333-4" no pasa la validacion de "CUIT del receptor:": El receptor no puede ser el mismo CUIT que emite (20333333334): ARCA lo rechaza (error 10069).',
@@ -335,7 +281,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/comprobante/, BACK],
       ]);
 
-      const { billingGateway, session } = createSession();
+      const { billingGateway, session } = createBillingSession();
       const errors = captureStderr();
 
       await expect(runInvoiceFlow(session)).resolves.toBe(BACK);
@@ -367,7 +313,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      const { billingGateway, session } = createSession([], 1000);
+      const { billingGateway, session } = createBillingSession([], 1000);
       const errors = captureStderr();
 
       await runInvoiceFlow(session);
@@ -392,7 +338,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      await runInvoiceFlow(createSession([], 1000).session);
+      await runInvoiceFlow(createBillingSession([], 1000).session);
 
       expect(printed()).toMatch(/arcli fc .*--moneda EUR --cm 1450,50/);
     });
@@ -401,7 +347,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
   describe('dos Enter seguidos en "No, seguir" después del error de la suma de las alícuotas', () => {
     const SUMMARY = /Agregamos otra alícuota/;
 
-    // El error de la vista previa sale por stderr: sin mostrarlo en la salida de los tests.
+    // Por si la vista previa mostrara un error (sale por stderr): sin mostrarlo en la salida de los tests.
     beforeEach(() => {
       vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     });
@@ -411,7 +357,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
       return script.chooseStep.mock.calls.filter(([message]) => SUMMARY.test(message)).map(([, , marked]) => marked);
     }
 
-    // El primer Enter repite lo que la suma rechazó y la vista previa lo rechaza por lo mismo: antes volvía a la
+    // El primer Enter repite lo que la suma rechazó y el control final vuelve otra vez al resumen: antes volvía a la
     // selección de opcionales (la última pregunta del flujo), donde caía el segundo Enter.
     it('factura A: el primer Enter vuelve al resumen de las alícuotas y el segundo elige su opción marcada', async () => {
       script = createScript([
@@ -430,7 +376,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [SUMMARY, 'No, seguir'],
         // El control final de la suma vuelve al resumen, con el aviso. Primer Enter: la misma respuesta.
         [SUMMARY, 'No, seguir'],
-        // La vista previa la rechaza por lo mismo: de vuelta en el resumen. Segundo Enter: la opción marcada.
+        // De vuelta en el resumen, otra vez con el aviso. Segundo Enter: la opción marcada.
         [SUMMARY, 'Sí, agregar otra alícuota'],
         [/^Alícuota 3:/, '27%'],
         // Enter: lo que falta del monto total.
@@ -439,7 +385,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      const { billingGateway, session } = createSession();
+      const { billingGateway, session } = createBillingSession();
 
       await runInvoiceFlow(session);
 
@@ -449,6 +395,66 @@ describe('reglas de ARCA en el asistente (#220)', () => {
       expect(script.asked.filter((message) => SUMMARY.test(message)).at(-1)).toMatch(
         /^Van \$ 1\.210 al 21%, \$ 552,50 al 10,5% y \$ 237,50 al 27%\./,
       );
+      expect(billingGateway.createVoucher).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('varias alícuotas que se pasan de lo gravado del monto total', () => {
+    const SUMMARY = /Agregamos otra alícuota/;
+    const NOTICE =
+      /La suma de las alícuotas \(\$ 125\) no coincide con lo gravado del monto total \(\$ 123\)\. Revisá el monto de cada alícuota, el exento y el no gravado\./g;
+    beforeEach(() => {
+      vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    });
+
+    /** Lo que se mostró, en una línea: los avisos van en un panel, partidos en varias. */
+    const shown = () => printed().replace(/\s+/g, ' ');
+
+    // Repetir "No, seguir" con la misma suma no llega a la vista previa: antes salían el panel de error de la CLI (con
+    // los flags), "No se emitió nada" y recién después el aviso del asistente.
+    it('factura A: "No, seguir" dos veces muestra solo el aviso del asistente y queda en las alícuotas', async () => {
+      script = createScript([
+        [/comprobante/, 'Factura A'],
+        [/A quién/, 'Con CUIT'],
+        [/CUIT del receptor/, '30-70996581-2'],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+        [/Qué estás facturando/, 'Servicios'],
+        [/Monto total/, '123'],
+        [/Agregamos/, ['Alícuota']],
+        [/^Alícuota de IVA:/, 'Varias alícuotas'],
+        [/^Alícuota 1:/, '21%'],
+        [/^Monto con IVA al 21%/, '12'],
+        [/^Alícuota 2:/, '10,5%'],
+        [/^Monto con IVA al 10,5%/, '23'],
+        [SUMMARY, 'Sí, agregar otra alícuota'],
+        [/^Alícuota 3:/, '27%'],
+        [/^Monto con IVA al 27%/, '90'],
+        [SUMMARY, 'No, seguir'],
+        // El control final vuelve al resumen con el aviso; la misma respuesta vuelve otra vez, con el aviso.
+        [SUMMARY, 'No, seguir'],
+        [SUMMARY, BACK],
+        [/^Monto con IVA al 27%/, '88'],
+        [SUMMARY, 'No, seguir'],
+        [/Emitimos/, 'No, dejar sin emitir'],
+      ]);
+
+      const { billingGateway, session } = createBillingSession();
+
+      await runInvoiceFlow(session);
+
+      const errors = stripAnsi(
+        vi
+          .mocked(process.stderr.write)
+          .mock.calls.map(([chunk]) => String(chunk))
+          .join(''),
+      );
+
+      expect(shown().match(NOTICE)).toHaveLength(2);
+      expect(errors).not.toContain('ERROR DE ENTRADA');
+      expect(errors).not.toContain('--alicuota');
+      expect(shown()).not.toContain('Volvemos a la última pregunta');
+      expect(script.asked.filter((message) => /Emitimos/.test(message))).toHaveLength(1);
+      expect(printed()).toContain('--alicuota 21:12 --alicuota 10.5:23 --alicuota 27:88');
       expect(billingGateway.createVoucher).not.toHaveBeenCalled();
     });
   });
@@ -466,7 +472,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      const { billingGateway, session } = createSession([invoice({ currency: 'DOL', exchangeRate: 1450 })]);
+      const { billingGateway, session } = createBillingSession([invoice({ currency: 'DOL', exchangeRate: 1450 })]);
 
       await runNoteFlow(session, 'debito');
 
@@ -491,7 +497,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      const { billingGateway, session } = createSession([
+      const { billingGateway, session } = createBillingSession([
         invoice({ currency: 'DOL', documentNumber: 30709965812, documentTypeCode: 80, exchangeRate: 1450 }),
       ]);
 
@@ -518,7 +524,7 @@ describe('reglas de ARCA en el asistente (#220)', () => {
         [/Emitimos/, 'No, dejar sin emitir'],
       ]);
 
-      const { session } = createSession([
+      const { session } = createBillingSession([
         invoice({ currency: 'DOL', documentNumber: 30709965812, documentTypeCode: 80, exchangeRate: 1450 }),
       ]);
 

@@ -4,6 +4,9 @@ import type { DateInputRole } from '../../lib/dates/date-input-text';
 import { resolveRelativeDateInput } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { isSameCbu } from '../../lib/identity/cbu';
+import type { VoucherShortcut } from '../catalog/voucher-kind.types';
+import { discriminatesIva, getVoucherKindByShortcut, isFceInvoice } from '../catalog/voucher-kind-map';
+import { formatVoucherSubject } from '../catalog/voucher-names';
 import { resolveBankAccountChoice } from '../config/bank-account-choice';
 import { type BankAccount, describeBankAccounts, requireBankAccount } from '../config/bank-accounts';
 import { isForeignAssociated, mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
@@ -15,9 +18,6 @@ import { missingIvaReceiverMessage } from './billing.iva-receptor';
 import type { BillingFlagInput, BillingJsonInput } from './billing.json-input';
 import type { HabitualAccountLayer } from './billing.saved-client';
 import { type BillingCommandInput, MAX_WSFE_POINT_OF_SALE } from './billing.schemas';
-import type { VoucherShortcut } from './billing.types';
-import { discriminatesIva, getVoucherKindByShortcut, isFceInvoice } from './voucher-kind-map';
-import { formatVoucherSubject } from './voucher-names';
 
 /**
  * Los niveles de los que sale un comprobante: los flags ganan al archivo de `--cargar`, el archivo a los valores
@@ -329,11 +329,9 @@ export function resolveFceFields(layers: BillingInputLayers) {
   const account =
     fceDefaults && accountRef !== undefined ? chosenBankAccount(accountRef, defaults.bankAccounts ?? []) : undefined;
   const writtenCbu = account ? undefined : written(layers, 'cbu');
-  // El alias del archivo es del CBU que trae, si trae uno.
+  // El alias del archivo es del CBU que trae, si trae uno. Con `file.cbu`, `writtenCbu` está (o la cuenta).
   const fileAlias =
-    file.cbu === undefined || isSameCbu(file.cbu, account?.cbu ?? writtenCbu ?? fceDefaults?.defaultCbu)
-      ? file.aliasCbu
-      : undefined;
+    file.cbu === undefined || isSameCbu(file.cbu, account?.cbu ?? writtenCbu) ? file.aliasCbu : undefined;
   const { habitualAccount } = layers;
   const choice = {
     alias: flags.aliasCbu ?? fileAlias,
@@ -373,6 +371,7 @@ export function resolveFceFields(layers: BillingInputLayers) {
 type FileField = NonNullable<BillingCommandInput['fromFile']>[number];
 
 const FILE_FIELD_KEYS: Readonly<Record<FileField, keyof BillingJsonInput>> = {
+  billingDate: 'fechaComprobante',
   dueDay: 'dia',
   exchangeRate: 'cotizacionMoneda',
   pdfDescription: 'descripcion',
@@ -389,6 +388,11 @@ export function resolveFileFields({ file, flags }: BillingInputLayers): FileFiel
 
   const fields = (Object.keys(FILE_FIELD_KEYS) as FileField[]).filter((field) => {
     const key = FILE_FIELD_KEYS[field];
+
+    // La fecha avisa solo si vino vacia.
+    if (field === 'billingDate' && file.fechaComprobante?.trim()) {
+      return false;
+    }
 
     return !isOverridden(key) && file[key] !== undefined && file[key] !== null;
   });

@@ -3,16 +3,13 @@ import { type Command, Option } from 'commander';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { EXCHANGE_RATE_DECIMALS } from '../../lib/numbers/argentine-amount';
 import { parseStrictInteger } from '../../lib/numbers/strict-integer';
+import { type ExportVoucherKind, isExportNote } from '../../modules/catalog/export-kinds';
+import { DEFAULT_EXPORT_LANGUAGE, EXPORT_LANGUAGE_HINT, type ExportType } from '../../modules/catalog/export-values';
 import { parseExportItemArgument } from '../../modules/export/export.items';
-import { type ExportVoucherKind, isExportNote } from '../../modules/export/export.kinds';
-import {
-  DEFAULT_EXPORT_LANGUAGE,
-  EXPORT_LANGUAGE_HINT,
-  type ExportItemInput,
-  type ExportType,
-} from '../../modules/export/export.types';
+import type { ExportItemInput } from '../../modules/export/export.types';
 import { amountOption, cuitOption, integerOption } from '../option-parsers';
 
+import { LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION } from './leave-pending-flag';
 import { EXPORT_REVIEW_FLAG_DESCRIPTION, REVIEW_FLAG } from './review-flag';
 
 function exportTypeOption(value: string): ExportType {
@@ -43,7 +40,7 @@ interface ExportOptionDefinition {
 
 const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
   {
-    description: 'importe total del comprobante, por ejemplo 15000 o "1.500,50"; con --item es opcional',
+    description: 'deprecado, usá --item: el total es la suma de los ítems (se saca en la 3.0.0)',
     flags: '-m, --monto <numero>',
     parser: amountOption('--monto'),
   },
@@ -145,7 +142,7 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
   },
   {
     description:
-      'ítem del comprobante: "codigo|descripcion|cantidad|precio|unidad". Repetible; el total es la suma y, con --monto, tienen que coincidir',
+      'ítem del comprobante: "codigo|descripcion|cantidad|precio|unidad" (código y unidad opcionales). Repetible; el total es la suma',
     flags: '--item <partes>',
     parser: repeatable<ExportItemInput>((value) => parseExportItemArgument(value)),
   },
@@ -205,6 +202,7 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
   { description: 'mostrar la solicitud sin emitir en ARCA', flags: '--previsualizar' },
   { description: EXPORT_REVIEW_FLAG_DESCRIPTION, flags: REVIEW_FLAG },
   { description: 'emitir realmente en ARCA', flags: '--emitir' },
+  { description: LEAVE_PENDING_FLAG_DESCRIPTION, flags: LEAVE_PENDING_FLAG },
 ];
 
 function optionsFor(kind: ExportVoucherKind): readonly ExportOptionDefinition[] {

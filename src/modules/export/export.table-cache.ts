@@ -105,7 +105,8 @@ export function cacheExportTables(gateway: ExportGateway): CachedExportGateway {
 
         return read();
       },
-      failedWith: (error: unknown) => error !== undefined && (error === lastError || error === stored),
+      // Mientras está guardado no se consulta: `stored` es también `lastError`.
+      failedWith: (error: unknown) => error !== undefined && error === lastError,
       forget,
       name,
       read,

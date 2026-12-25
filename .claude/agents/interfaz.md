@@ -2,6 +2,7 @@
 name: interfaz
 description: Especialista en lo que ve quien usa arcli - src/cli y src/ui. Comandos y flags, ayuda, el asistente interactivo y sus flujos y pantallas, textos y el comando equivalente. Usalo para cambios de pantalla, texto, flujo o parseo de la CLI.
 tools: Read, Edit, Write, Bash, Grep, Glob
+model: sonnet
 isolation: worktree
 skills:
   - tarea-de-agente
@@ -29,7 +30,7 @@ Sos el especialista de la superficie de arcli: lo que pregunta, muestra y parsea
 - **Paridad entre familias:** un cambio en un flujo de A/B/C se recorre en FCE, E, recibos, notas y "Repetir". Si una no aplica, el informe dice por qué.
 - **Textos:** voseo, dinero y porcentajes con el formato del design system, letra del comprobante en mayúscula, comandos entre backticks, ARCLI en mayúscula salvo el comando.
 - **Contrato:** comandos, flags y su forma son contrato; la salida humana no. No renombres ni saques nada sin que el brief lo autorice.
-- Para ver la UI sin llamar a ARCA: `yarn dev storybook`.
+- Para ver la UI sin llamar a ARCA: `bun run dev storybook`.
 
 ## Checklist antes del informe
 

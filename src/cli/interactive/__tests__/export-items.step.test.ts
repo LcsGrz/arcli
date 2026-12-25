@@ -6,7 +6,7 @@ import { fieldLens } from '../../../modules/interactive/steps/lens';
 import { BACK, runWizard, type WizardStep } from '../../../modules/interactive/wizard';
 import { exportItemsStep, itemsCount } from '../steps/export-items';
 
-import { createScript, editing, type ScriptedAnswer } from './script';
+import { createScript, editing, KEEP, rejecting, type ScriptedAnswer } from './script';
 
 let script = createScript([]);
 
@@ -139,11 +139,11 @@ describe('exportItemsStep (NAV-10)', () => {
       [/ítem 3/, ''],
       [TOTAL, 'Modificar los ítems'],
       [ITEMS, editing({ edit: ['Según detalle', 'Jugo'] })],
-      [/ítem 1/, ''],
+      [/ítem 1/, KEEP],
       [/^Cantidad/, '2'],
       [/^Unidad/, ''],
       [/^Precio unitario en USD:$/, '750'],
-      [/ítem 2/, ''],
+      [/ítem 2/, KEEP],
       [/^Cantidad/, '1'],
       [/^Unidad/, ''],
       [/^Importe en USD:$/, '250'],
@@ -197,7 +197,7 @@ describe('exportItemsStep (NAV-10)', () => {
       [/ítem 1/, { answer: 'Jugo', rejected: [['Jugo | naranja', /"\|"/]] }],
       [/^Cantidad/, { answer: '0,125', rejected: [['0', /mayor a 0/]] }],
       [/^Unidad/, 'litros'],
-      [/^(?:Importe|Precio)/, { answer: '1.000,123456', rejected: [['1,1234567', /formato/]] }],
+      [/^(?:Importe|Precio)/, { answer: '1.000,123456', rejected: [['1,1234567', /hasta 6 decimales/]] }],
       [/ítem 2/, ''],
       [TOTAL, 'Confirmar'],
     ]);
@@ -305,6 +305,31 @@ describe('exportItemsStep (NAV-10)', () => {
     expect(items).toEqual([JUICE]);
     expect(textOptions(/^Cantidad/, 1)?.previousAnswer).toBe('100');
     expect(textOptions(/ítem 1/, 1)?.previousAnswer).toBe('Jugo');
+  });
+
+  it('borrar la respuesta anterior de un ítem no la devuelve: la descripción pide escribirla y la cantidad queda en 1', async () => {
+    const { items } = await run([
+      [/ítem 1/, 'Jugo'],
+      [/^Cantidad/, '3'],
+      [/^Unidad/, BACK],
+      // Volviendo con Esc, la cantidad arranca en 3: borrada, Enter es el 1 por defecto, no el 3.
+      [/^Cantidad/, ''],
+      [/^Unidad/, 'litros'],
+      [/^(?:Importe|Precio)/, '2,50'],
+      [/ítem 2/, ''],
+      [TOTAL, 'Modificar los ítems'],
+      [ITEMS, editing({ edit: ['Jugo'] })],
+      // Al modificarlo, la descripción borrada es vacía: el error, en vez de volver "Jugo".
+      [/^Descripción del ítem 1:$/, rejecting('Jugo de uva', ['', /necesita una descripción/])],
+      [/^Cantidad/, '1'],
+      [/^Unidad/, 'litros'],
+      [/^(?:Importe|Precio)/, '2,50'],
+      [TOTAL, 'Confirmar'],
+    ]);
+
+    expect(textOptions(/^Cantidad/, 1)?.previousAnswer).toBe('3');
+    expect(textOptions(/^Descripción del ítem 1:$/, 1)?.previousAnswer).toBe('Jugo');
+    expect(items).toEqual([{ description: 'Jugo de uva', quantity: 1, unit: 5, unitPrice: 2.5 }]);
   });
 
   it('2 y 3: no hay pregunta del monto; el total es la suma, y se confirma o se modifican los ítems', async () => {
@@ -469,10 +494,10 @@ describe('exportItemsStep (NAV-10)', () => {
       [/^Cantidad/, BACK],
       [/^Descripción del ítem 2:$/, BACK],
       [/^Precio unitario/, '3'],
-      [/^Descripción del ítem 2:$/, ''],
-      [/^Cantidad/, ''],
+      [/^Descripción del ítem 2:$/, KEEP],
+      [/^Cantidad/, KEEP],
       [/^Unidad/, ''],
-      [/^Importe/, ''],
+      [/^Importe/, KEEP],
       [/ítem 3/, ''],
       [TOTAL, 'Confirmar'],
     ]);
@@ -522,8 +547,8 @@ describe('exportItemsStep (NAV-10)', () => {
         // Del paso siguiente al editor, y de ahí a la moneda, que ahora es pesos.
         [ITEMS, BACK],
         [ITEMS, editing({ edit: ['Según detalle'] })],
-        [/ítem 1/, ''],
-        [/^Cantidad/, ''],
+        [/ítem 1/, KEEP],
+        [/^Cantidad/, KEEP],
         [/^Unidad/, ''],
         [/^Importe:$/, '15.000'],
         [/^Importe total de la factura de exportación E: \$ 15\.000/, 'Confirmar'],
@@ -559,8 +584,8 @@ describe('exportItemsStep (NAV-10)', () => {
     const { items } = await run(
       [
         [ITEMS, editing({ edit: ['Jugo'] })],
-        [/ítem 1/, ''],
-        [/^Cantidad/, ''],
+        [/ítem 1/, KEEP],
+        [/^Cantidad/, KEEP],
         [TYPED_UNIT, ''],
         [/^Precio unitario/, '3'],
         [TOTAL, 'Confirmar'],
@@ -588,8 +613,8 @@ describe('exportItemsStep (NAV-10)', () => {
     const { items } = await run(
       [
         [ITEMS, editing({ edit: ['Jugo'] })],
-        [/ítem 1/, ''],
-        [/^Cantidad/, ''],
+        [/ítem 1/, KEEP],
+        [/^Cantidad/, KEEP],
         [/^Unidad/, 'litros'],
         [/^(?:Importe|Precio)/, '3'],
         [TOTAL, 'Confirmar'],
@@ -631,8 +656,8 @@ describe('exportItemsStep (NAV-10)', () => {
         [ITEMS, editing({})],
         [TOTAL, 'Modificar los ítems'],
         [ITEMS, editing({ edit: ['Flete'] })],
-        [/ítem 1/, ''],
-        [/^Cantidad/, ''],
+        [/ítem 1/, KEEP],
+        [/^Cantidad/, KEEP],
         [/^Unidad/, 'unidades'],
         [/^(?:Importe|Precio)/, '200'],
         [TOTAL, 'Confirmar'],
@@ -676,7 +701,7 @@ describe('exportItemsStep (NAV-10)', () => {
 
 /** La cantidad del segundo ítem no tiene valor por defecto: vacía, se rechaza. */
 function rejectingEmpty(answer: string) {
-  return { answer, rejected: [['', /formato/]] as const };
+  return { answer, rejected: [['', /punto para miles/]] as const };
 }
 
 describe('itemsCount', () => {

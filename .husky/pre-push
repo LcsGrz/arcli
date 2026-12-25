@@ -8,4 +8,4 @@ done
 
 [ -n "$check" ] || exit 0
 
-yarn -s lint:guardrails && yarn -s check:repo
+bun run --silent lint:guardrails && bun run --silent check:repo

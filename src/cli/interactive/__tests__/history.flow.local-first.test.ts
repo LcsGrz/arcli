@@ -35,10 +35,16 @@ import { createScript, onlyChoices } from './script';
  * la consulta: cae a ARCA con el panel "Datos locales".
  */
 
+/** Después del detalle de un A, B o C con CAE. */
+const PDF_QUESTION = /¿Generamos el PDF/;
+const NO_PDF = 'No';
+
 let script = createScript([]);
 
 vi.mock('../prompts', () => ({
   askTextStep: (...args: Parameters<typeof script.askTextStep>) => script.askTextStep(...args),
+  // La pregunta del PDF consume el guion sin contar como una lista (`listTexts` mira las llamadas a `chooseStep`).
+  confirm: async (message: string, yes: string) => (await script.askTextStep(message)) === yes,
   chooseStep: (...args: Parameters<typeof script.chooseStep>) => script.chooseStep(...args),
   chooseStepWhileLoading: (...args: Parameters<typeof script.chooseStepWhileLoading>) =>
     script.chooseStepWhileLoading(...args),
@@ -186,6 +192,7 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura C'],
       [/Qué factura C querés ver/, 'Cargar más'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura C querés ver/, BACK],
     ]);
     // Mientras carga, se elige la 6: la tanda llega y se guarda, pero no se muestra.
@@ -212,6 +219,7 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura C'],
       [/Qué factura C querés ver/, '00003-00000005'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura C querés ver/, BACK],
     ]);
 
@@ -227,6 +235,7 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura C'],
       [/Qué factura C querés ver/, '00003-00000006'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura C querés ver/, BACK],
     ]);
 
@@ -245,6 +254,7 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
       [/Qué factura C querés ver/, 'Ingresar el número a mano'],
       [/Punto de venta/, '3'],
       [/^Número/, '3'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura C querés ver/, BACK],
     ]);
 
@@ -271,6 +281,29 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
     expect(terminal.text()).toContain('No existe la factura C N° 00003-00000009.');
   });
 
+  it.each(['produccion', 'testing'] as const)(
+    'a mano, uno guardado sin el detalle que ARCA no da: lo dice y dónde se ve (%s)',
+    async (environment) => {
+      localData.store = () =>
+        memoryVoucherRecordStore([{ ...storedInvoice(issuedInvoice(9)), detalleCompleto: false, fuente: 'importado' }]);
+      script = createScript([
+        [/Qué comprobantes querés consultar/, 'Factura C'],
+        [/Qué factura C querés ver/, 'Ingresar el número a mano'],
+        [/Punto de venta/, '3'],
+        [/^Número/, '9'],
+        [/Qué factura C querés ver/, BACK],
+      ]);
+
+      await runHistoryFlow(createLocalFirstSession(environment, arcaHistory(INVOICES)));
+
+      expect(terminal.text()).toContain(
+        'La factura C N° 00003-00000009 está guardada en esta computadora, pero ARCA no da su detalle.',
+      );
+      expect(terminal.text()).toContain('"Comprobantes de un período"');
+      expect(terminal.text()).not.toContain('No existe');
+    },
+  );
+
   // Revisión de LIBRO-1 PR 3b (hallazgo 3): lo que pasó con la base se avisa también si no existe.
   it('a mano, con la base dañada y uno que no existe: el panel "Datos locales" y que no existe', async () => {
     localData.store = () =>
@@ -291,6 +324,26 @@ describe('Mis comprobantes A, B y C en producción (LIBRO-1 PR 3b)', () => {
 });
 
 describe('Mis comprobantes E en producción (LIBRO-1 PR 3b)', () => {
+  it('a mano, una guardada sin el detalle que ARCA no da: lo dice', async () => {
+    localData.store = () =>
+      memoryVoucherRecordStore([
+        { ...storedExportVoucher({ ...EXPORT_INVOICE, number: 9 }), detalleCompleto: false, fuente: 'importado' },
+      ]);
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura de exportación E'],
+      [/Qué factura de exportación E querés ver/, 'Ingresar el número a mano'],
+      [/Punto de venta/, '4'],
+      [/^Número/, '9'],
+      [/Qué factura de exportación E querés ver/, BACK],
+    ]);
+
+    await runHistoryFlow(createLocalFirstSession('produccion', arcaHistory([]), { pointOfSale: 4 }));
+
+    expect(terminal.text()).toContain(
+      'La factura de exportación E N° 00004-00000009 está guardada en esta computadora, pero ARCA no da su detalle.',
+    );
+  });
+
   it('pide a ARCA solo la que no está guardada, la guarda y muestra la leyenda', async () => {
     const store = memoryVoucherRecordStore([storedExportVoucher(EXPORT_INVOICE)]);
 
@@ -313,6 +366,7 @@ describe('Mis comprobantes E en producción (LIBRO-1 PR 3b)', () => {
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura de exportación E'],
       [/Qué factura de exportación E querés ver/, '00004-00000001'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura de exportación E querés ver/, BACK],
     ]);
 
@@ -334,6 +388,7 @@ describe('Mis comprobantes en testing (LIBRO-1 PR 3b, decisión 10)', () => {
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura C'],
       [/Qué factura C querés ver/, '00003-00000005'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura C querés ver/, BACK],
     ]);
 
@@ -350,6 +405,7 @@ describe('Mis comprobantes en testing (LIBRO-1 PR 3b, decisión 10)', () => {
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura C'],
       [/Qué factura C querés ver/, '00003-00000005'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura C querés ver/, BACK],
     ]);
 
@@ -399,6 +455,7 @@ describe('la base no hace fallar Mis comprobantes (LIBRO-1 PR 3b)', () => {
       script = createScript([
         [/Qué comprobantes querés consultar/, 'Factura C'],
         [/Qué factura C querés ver/, '00003-00000005'],
+        [PDF_QUESTION, NO_PDF],
         [/Qué factura C querés ver/, BACK],
       ]);
 
@@ -413,16 +470,16 @@ describe('la base no hace fallar Mis comprobantes (LIBRO-1 PR 3b)', () => {
   );
 
   describe('con spinner', () => {
-    const tty = { columns: process.stdout.columns, isTTY: process.stdout.isTTY };
+    const tty = { columns: process.stderr.columns, isTTY: process.stderr.isTTY };
 
     beforeEach(() => {
       resetSpinners();
-      // El spinner sale solo en una terminal con ancho conocido.
-      Object.assign(process.stdout, { columns: 100, isTTY: true });
+      // El spinner sale solo si stderr, donde escribe, es una terminal con ancho conocido.
+      Object.assign(process.stderr, { columns: 100, isTTY: true });
     });
 
     afterEach(() => {
-      Object.assign(process.stdout, tty);
+      Object.assign(process.stderr, tty);
     });
 
     /** ARCA que tarda un poco en dar el último número: el spinner llega a aparecer. */
@@ -483,6 +540,7 @@ describe('la base no hace fallar Mis comprobantes (LIBRO-1 PR 3b)', () => {
         [/Qué factura C querés ver/, 'Ingresar el número a mano'],
         [/Punto de venta/, '3'],
         [/^Número/, '3'],
+        [PDF_QUESTION, NO_PDF],
         [/Qué factura C querés ver/, BACK],
       ]);
 
@@ -526,6 +584,7 @@ describe('Mis comprobantes en producción: lo que el selector deja en la base y 
       [/Qué factura C querés ver/, 'Ingresar el número a mano'],
       [/Punto de venta/, '3'],
       [/^Número/, '3'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura C querés ver/, BACK],
     ]);
 
@@ -543,6 +602,7 @@ describe('Mis comprobantes en producción: lo que el selector deja en la base y 
       [/Qué factura de exportación E querés ver/, 'Ingresar el número a mano'],
       [/Punto de venta/, '4'],
       [/^Número/, '1'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura de exportación E querés ver/, BACK],
     ]);
 
@@ -578,6 +638,7 @@ describe('Mis comprobantes en producción: lo que el selector deja en la base y 
       [/Qué factura C querés ver/, 'Ingresar el número a mano'],
       [/Punto de venta/, '3'],
       [/^Número/, '3'],
+      [PDF_QUESTION, NO_PDF],
       [/Qué factura C querés ver/, BACK],
     ]);
 
@@ -621,15 +682,15 @@ describe('"Cargar más" no espera el guardado de lo traído', () => {
 
   /** Corre `run` en una terminal con ancho conocido, donde sale el spinner. */
   async function withSpinners<T>(run: () => Promise<T>): Promise<T> {
-    const tty = { columns: process.stdout.columns, isTTY: process.stdout.isTTY };
+    const tty = { columns: process.stderr.columns, isTTY: process.stderr.isTTY };
 
     resetSpinners();
-    Object.assign(process.stdout, { columns: 100, isTTY: true });
+    Object.assign(process.stderr, { columns: 100, isTTY: true });
 
     try {
       return await run();
     } finally {
-      Object.assign(process.stdout, tty);
+      Object.assign(process.stderr, tty);
     }
   }
 

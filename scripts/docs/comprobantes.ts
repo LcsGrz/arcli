@@ -6,8 +6,8 @@
  * Los textos siguen el design system: voseo, corto primero, y el valor de cada flag explicado fila por fila.
  */
 import { listAllowedIvaConditions } from '../../src/modules/billing/billing.iva-receptor';
-import type { BillingIvaCondition } from '../../src/modules/billing/billing.schemas';
-import type { VoucherLetter as BillingLetter } from '../../src/modules/billing/billing.types';
+import type { VoucherLetter as BillingLetter } from '../../src/modules/catalog/voucher-kind.types';
+import type { BillingIvaCondition } from '../../src/modules/catalog/voucher-values';
 
 /** A, B y C (wsfe) y E (wsfex). */
 export type VoucherLetter = BillingLetter | 'e';
@@ -53,10 +53,14 @@ export const OPTIONS = {
     text: 'El total del comprobante, en formato argentino: punto para miles y coma para decimales.',
   },
   montoE: {
-    ej: '-m 15000',
-    name: 'Importe',
-    rows: [['-m', '--monto <número>', '15000, 15.000 o "1.500,50"']],
-    text: 'El total del comprobante, en formato argentino: punto para miles y coma para decimales. Con `--item` es opcional: el total es la suma de los ítems.',
+    ej: '--item "Servicios de consultoría|1|1500"',
+    name: 'Ítems',
+    rows: [
+      ['', '--item <partes>', '"código|descripción|cantidad|precio|unidad"; el código y la unidad son opcionales'],
+      ['-m', '--monto <número>', 'Deprecado: se saca en la 3.0.0'],
+      ['', '--descripcion <texto>', 'Detalle del renglón de `--monto`'],
+    ],
+    text: 'Repetible. El total es la suma de los ítems, en formato argentino: punto para miles y coma para decimales. `--monto` sigue andando hasta la 3.0.0 con un aviso que dice qué `--item` usar; con ítems, si va, tiene que coincidir con la suma.',
   },
   concepto: {
     ej: '--cs',
@@ -263,9 +267,9 @@ export const OPTIONS = {
     text: 'Con un cliente de `arcli clientes`, `--cliente` completa nombre, domicilio, país, CUIT del país e ID impositivo, y sus valores habituales (descripción, moneda, tipo, idioma, incoterm y forma de pago) en lo que no escribas. `--cliente` con un nombre y `--domicilio-cliente` siguen andando con un aviso hasta la 3.0.',
   },
   pais: {
-    ej: '--pais-destino Brasil',
+    ej: '--pais-destino "Estados Unidos"',
     name: 'País de destino',
-    rows: [['', '--pais-destino <código|nombre>', 'Por código (203) o nombre (Brasil)']],
+    rows: [['', '--pais-destino <código|nombre>', 'Por código (212) o nombre ("Estados Unidos")']],
     text: 'El CUIT del país sale solo de la tabla de ARCA.',
   },
   actividad: {
@@ -292,15 +296,6 @@ export const OPTIONS = {
       ['', '--tipo-expo 4', 'Otros'],
     ],
     text: '',
-  },
-  item: {
-    ej: '--item "001|Servicio|1|1500|7"',
-    name: 'Ítems',
-    rows: [
-      ['', '--item <partes>', '"código|descripción|cantidad|precio|unidad"'],
-      ['', '--descripcion <texto>', 'Detalle cuando no hay ítems'],
-    ],
-    text: 'Repetible. El total es la suma de los ítems y, si pasás `-m`, tienen que coincidir. Sin ítems, va un renglón con `-m` y `--descripcion`.',
   },
   expoDatos: {
     ej: '--idioma 2',
@@ -364,6 +359,11 @@ export const OPTIONS = {
         '--revisar',
         `Revisa ${letter === 'e' ? 'el comprobante' : 'el comprobante o el lote'}, sin emitir ni preguntar`,
       ],
+      [
+        '',
+        '--dejar-pendiente',
+        'Al emitir, si ARCA no contesta antes de mandarlo, lo deja pendiente sin preguntar; si contesta, se emite',
+      ],
     ],
     text: 'Sin ninguno, muestra la vista previa y pregunta antes de emitir.',
   },
@@ -383,7 +383,7 @@ export const OPTIONS = {
       ['--pdf', '--exportar-pdf', 'Genera el PDF'],
       ['', '--sin-pdf', 'No lo genera'],
     ],
-    text: 'Aunque la config diga otra cosa.',
+    text: 'Aunque la config diga otra cosa. El de uno ya emitido sale con `arcli pdf generar`.',
   },
   salida: {
     ej: '--json',
@@ -689,7 +689,7 @@ const SPECS: readonly VoucherSpec[] = [
 
   {
     atajo: 'fe',
-    ej: 'arcli fe -m 1500 --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212',
+    ej: 'arcli fe --item "Servicios de consultoría|1|1500" --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212',
     familia: 'Exportación · E',
     familiaComando: 'arcli factura e',
     icon: 'mundo',
@@ -697,7 +697,7 @@ const SPECS: readonly VoucherSpec[] = [
       'Bienes o servicios a un cliente del exterior. Usa el servicio wsfex, con su propio certificado y punto de venta.',
     letter: 'e',
     na: ['--cuit', '--ir', '--concepto'],
-    opt: ['tipoExpo', 'actividad', 'item', 'clienteExtra', 'expoDatos', 'permiso', 'monedaE', ...EXPO_OPT],
+    opt: ['tipoExpo', 'actividad', 'clienteExtra', 'expoDatos', 'permiso', 'monedaE', ...EXPO_OPT],
     req: ['montoE', 'cliente', 'pais'],
     tips: [
       'El CUIT del país de destino sale solo de la tabla de ARCA.',
@@ -707,11 +707,11 @@ const SPECS: readonly VoucherSpec[] = [
   },
   ...notes({
     atajos: ['nce', 'nde'],
-    ej: 'arcli nce -m 500 --ar 1 --apv 4',
+    ej: 'arcli nce --item "Ajuste de precio|1|500" --ar 1 --apv 4',
     familia: 'Exportación · E',
     letter: 'e',
     na: ['--fecha-pago', '--misma-moneda', '--permiso-existente'],
-    opt: ['permisoNota', 'item', 'expoDatos', ...EXPO_OPT],
+    opt: ['permisoNota', 'expoDatos', ...EXPO_OPT],
     req: ['montoE', 'asociadoE'],
     rest: 'Cliente, destino, moneda y actividad salen de la factura, que ARCLI consulta en ARCA.',
     target: 'una Factura E',
@@ -728,8 +728,12 @@ const slug = (title: string) =>
     .replace(/^-|-$/g, '')
     .replace(/^nota-de-/, 'nota-');
 
+const CUT_TIP =
+  'Si se corta al emitir, no lo cargues de nuevo sin mirar: [qué hacer](../consultas.md#si-se-cortó-al-emitir).';
+
 export const VOUCHER_PAGES: readonly VoucherPage[] = SPECS.map((spec) => ({
   ...spec,
+  tips: [...spec.tips, CUT_TIP],
   file: `${slug(spec.title)}.md`,
   icon: spec.icon ?? 'factura',
 }));

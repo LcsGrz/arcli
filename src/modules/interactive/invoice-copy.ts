@@ -1,18 +1,19 @@
 import Big from 'big.js';
 
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { conceptFromCode, ivaRateFromId } from '../billing/arca-codes';
+import { isForeignCurrency } from '../billing/billing.currency';
 import { FCE_OPTIONAL_IDS } from '../billing/billing.fce';
+import { conceptFromCode, ivaRateFromId } from '../catalog/arca-codes';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { discriminatesIva } from '../catalog/voucher-kind-map';
+import { formatVoucherSubject } from '../catalog/voucher-names';
 import type {
   BillingConcept,
   BillingDocumentType,
   BillingIvaCondition,
   BillingIvaRate,
-} from '../billing/billing.schemas';
-import type { VoucherKindDefinition } from '../billing/billing.types';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../billing/currency-codes';
-import { discriminatesIva } from '../billing/voucher-kind-map';
-import { formatVoucherSubject } from '../billing/voucher-names';
+} from '../catalog/voucher-values';
 import { inferIvaRate, type IssuedVoucher, resolveDocumentType } from '../vouchers/voucher-history';
 import { formatReceiver } from '../vouchers/voucher-history.presenter';
 
@@ -61,7 +62,7 @@ function copyIvaRateAmounts(invoice: IssuedVoucher): IvaRateAmounts | undefined 
  */
 export function copyInvoiceAmounts(invoice: IssuedVoucher, letter: VoucherKindDefinition['letter']): InvoiceCopy {
   const currencyCode = invoice.currency ?? ARCA_LOCAL_CURRENCY_CODE;
-  const foreign = currencyCode !== ARCA_LOCAL_CURRENCY_CODE;
+  const foreign = isForeignCurrency({ currencyCode });
   const withIva = discriminatesIva(letter);
   // Con varias alicuotas en el detalle, las suyas: neto/IVA puede parecer otra tasa (1.000 al 21% y 1.000 al 0% dan
   // 10,5%). La deduccion queda para una sola.
@@ -97,7 +98,7 @@ export interface InvoiceReceiverCopy {
 }
 
 /** El aviso cuando el comprobante tiene un tipo de documento que `copyInvoiceReceiver` no reconoce. */
-export const UNSUPPORTED_DOCUMENT_TYPE_NOTICE =
+const UNSUPPORTED_DOCUMENT_TYPE_NOTICE =
   'El comprobante tiene un tipo de documento que el asistente no soporta. Usá los flags del CLI.';
 
 /**
@@ -119,6 +120,11 @@ export function copyInvoiceReceiver(invoice: IssuedVoucher): InvoiceReceiverCopy
     documentType,
     ivaCondition: consumer ? 'consumidor-final' : undefined,
   };
+}
+
+/** Por que no se puede copiar el receptor de un comprobante (un tipo de documento que ARCLI no maneja), o `undefined`. */
+export function unsupportedDocumentNotice(invoice: IssuedVoucher): string | undefined {
+  return copyInvoiceReceiver(invoice) ? undefined : UNSUPPORTED_DOCUMENT_TYPE_NOTICE;
 }
 
 const COPIED_DOCUMENT_LABELS: Record<BillingDocumentType, string> = {
@@ -174,7 +180,7 @@ export function copiedInvoiceNotice(invoice: IssuedVoucher, voucherKind: Voucher
     ...(ivaRate ? ['la alícuota'] : ivaRateAmounts ? ['las alícuotas'] : []),
     ...(limitation ? [] : exemptLabels(exemptAmount, untaxedAmount)),
   ];
-  const renewed = currencyCode === ARCA_LOCAL_CURRENCY_CODE ? 'Las fechas' : 'Las fechas y la cotización';
+  const renewed = isForeignCurrency({ currencyCode }) ? 'Las fechas y la cotización' : 'Las fechas';
 
   return `Se copian ${joinWithAnd(copied)}. ${renewed} son nuevas.`;
 }

@@ -1,18 +1,21 @@
 import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
+import { errorText } from '../../lib/files/file-error';
 import { creditNoteOverTotalHint, isCreditNoteOverTotal } from '../../modules/billing/billing.associated-lookup';
-import { formatMoneyLabel } from '../../modules/billing/billing.labels';
-import { formatVoucherLabel, formatVoucherWithArticle } from '../../modules/billing/voucher-names';
-import type { ExportPreview } from '../../modules/export/export.emission';
-import type { ExportGateway } from '../../modules/export/export.gateway';
 import {
   EXPORT_CREDIT_NOTE_KIND,
   EXPORT_DEBIT_NOTE_KIND,
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
   getExportVoucherKindByArcaType,
-} from '../../modules/export/export.kinds';
+} from '../../modules/catalog/export-kinds';
+import { BILLS_EXPORT_TYPE } from '../../modules/catalog/export-values';
+import { formatMoneyLabel } from '../../modules/catalog/labels';
+import { formatVoucherLabel, formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
+import type { ExportPreview } from '../../modules/export/export.emission';
+import type { ExportGateway } from '../../modules/export/export.gateway';
 import { assertExportNoteMatchesAssociated } from '../../modules/export/export.notes';
-import { BILLS_EXPORT_TYPE, type ExportIssuedVoucher } from '../../modules/export/export.types';
+import { completeWithSavedTexts } from '../../modules/export/export.saved-texts';
+import type { ExportIssuedVoucher } from '../../modules/export/export.types';
 import { copyExportItems } from '../../modules/interactive/export-copy';
 import {
   buildExportNoteInput,
@@ -24,6 +27,7 @@ import {
 import { canChooseNoteCurrency, noteCurrencyChoices } from '../../modules/interactive/note-currency';
 import { exportAsksExchangeRate } from '../../modules/interactive/steps/currency';
 import { fieldLens } from '../../modules/interactive/steps/lens';
+import { validateExportAssociatedVoucher } from '../../modules/interactive/validators';
 import { BACK, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
 import { noticePanel, writeTerminalOutput } from '../../ui';
@@ -86,7 +90,7 @@ function validateAssociated(
 
     return true;
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    return errorText(error);
   }
 }
 
@@ -128,40 +132,39 @@ export function exportNoteSteps(
       name: 'factura',
       run: async (state, { previous }) => {
         const associatedKind = state.associatedKind ?? EXPORT_VOUCHER_KIND;
-        let chosen = previous?.invoice;
+        const chosen = previous?.invoice;
+        // Si la nota no puede ajustar el elegido, el selector lo dice y vuelve a la lista con lo cargado, hasta que
+        // sirva o hasta "Volver".
+        const picked = await pickExportVoucher(session, gateway, {
+          accept: ({ invoice }) => {
+            writeTerminalOutput(noticePanel(describeInvoice(invoice), 'info'));
 
-        // Si la nota no puede ajustar el elegido, lo dice y vuelve a la lista, hasta que sirva o hasta "Volver".
-        for (;;) {
-          const picked = await pickExportVoucher(session, gateway, {
-            arcaOnly: true,
-            message: `¿Sobre qué ${formatVoucherLabel(associatedKind)}?`,
-            pointOfSale,
-            previous: chosen && { number: chosen.number, pointOfSale: chosen.pointOfSale },
-            voucherKind: associatedKind,
-          });
+            const valid = validateAssociated(voucherKind, invoice);
 
-          if (picked === BACK) {
-            return BACK;
-          }
+            return valid === true ? undefined : valid;
+          },
+          arcaOnly: true,
+          // ARCA cambia letras en sus textos: los de la nota salen de los guardados, si estan.
+          complete: completeWithSavedTexts,
+          message: `¿Sobre qué ${formatVoucherLabel(associatedKind)}?`,
+          pointOfSale,
+          previous: chosen && { number: chosen.number, pointOfSale: chosen.pointOfSale },
+          validate: validateExportAssociatedVoucher,
+          voucherKind: associatedKind,
+        });
 
-          const { invoice } = picked;
-
-          writeTerminalOutput(noticePanel(describeInvoice(invoice), 'info'));
-
-          const valid = validateAssociated(voucherKind, invoice);
-
-          if (valid === true) {
-            // Si se puede elegir la moneda, recien ahi se sabe si se copian.
-            if (!canChooseNoteCurrency({ currency: invoice.currencyCode })) {
-              showItemsLimitation(invoice);
-            }
-
-            return { currency: undefined, invoice };
-          }
-
-          writeTerminalOutput(noticePanel(valid, 'warning'));
-          chosen = invoice;
+        if (picked === BACK) {
+          return BACK;
         }
+
+        const { invoice } = picked;
+
+        // Si se puede elegir la moneda, recien ahi se sabe si se copian.
+        if (!canChooseNoteCurrency({ currency: invoice.currencyCode })) {
+          showItemsLimitation(invoice);
+        }
+
+        return { currency: undefined, invoice };
       },
     },
     {

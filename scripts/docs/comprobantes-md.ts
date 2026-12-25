@@ -13,7 +13,7 @@ import {
 } from './comprobantes';
 
 const HEADER =
-  '<!-- Generado por `yarn docs:comprobantes` desde scripts/docs/comprobantes.ts: se edita allá, no acá. -->';
+  '<!-- Generado por `bun run docs:comprobantes` desde scripts/docs/comprobantes.ts: se edita allá, no acá. -->';
 
 /** Un `|` dentro de una celda rompe la tabla: va escapado. */
 const cell = (text: string) => text.replace(/\|/g, '\\|');

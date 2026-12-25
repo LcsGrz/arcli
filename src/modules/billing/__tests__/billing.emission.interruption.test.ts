@@ -2,10 +2,10 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import { billingAnswer, exportAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, fakeExportGateway } from '../../../testing/arca-gateways';
+import { EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
 import { arcliConfigSchema } from '../../config/config.schemas';
 import { emitExport, previewExport } from '../../export/export.emission';
 import type { ExportGateway } from '../../export/export.gateway';
-import { EXPORT_VOUCHER_KIND } from '../../export/export.kinds';
 import type { ExportVoucherPayload } from '../../export/export.types';
 import { emitBilling, planBillingEmission } from '../billing.emission';
 import { previewBilling } from '../billing.preview';
@@ -21,7 +21,12 @@ interface Interruption {
   readonly shouldStop?: () => boolean;
 }
 
-const runtime = { config: { verificarFce: false }, cuit: 20111111112, environment: 'testing' as const, pointOfSale: 3 };
+const runtime = {
+  config: { emisor: {}, verificarFce: false },
+  cuit: 20111111112,
+  environment: 'testing' as const,
+  pointOfSale: 3,
+};
 const clock = { now: () => new Date('2026-11-18T15:00:00.000Z') };
 
 /** Emite un lote de facturas C con un ARCA que anota en `calls`; las de `previews` quedan sin emitir. */

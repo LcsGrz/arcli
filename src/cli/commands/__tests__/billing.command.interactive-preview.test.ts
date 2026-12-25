@@ -42,7 +42,8 @@ function createRuntime(overrides: Partial<CliArcaRuntime> = {}): CliArcaRuntime 
     certificateNotices: [],
     config: {
       cert: {},
-      emisor: {},
+      cuit: '20123456786',
+      emisor: { domicilio: 'Calle 1', inicioActividades: '20200301', razonSocial: 'Yo' },
       entornoPorDefecto: 'testing',
       key: {},
       output: {
@@ -73,7 +74,6 @@ function createInput(overrides: Partial<BillingCommandInput> = {}): BillingComma
     concept: 'servicios',
     currencyCode: 'PES',
     documentType: 'consumidor-final',
-    dryRun: true,
     emit: false,
     exchangeRate: 1,
     ivaCondition: 'consumidor-final',
@@ -126,7 +126,6 @@ describe('runInteractiveBillingPreview', () => {
 
     expect(outcome).toEqual({
       batchViewShown: false,
-      confirmedInteractively: false,
       excluded: [],
       items: itemsOf([createInput()]),
       previewShown: false,
@@ -157,7 +156,7 @@ describe('runInteractiveBillingPreview', () => {
     const outcome = await runInteractiveBillingPreview({
       modeSource: 'default',
       runtime: createRuntime(),
-      items: itemsOf([createInput({ dryRun: false, emit: true })]),
+      items: itemsOf([createInput({ emit: true })]),
       useRaw: false,
       voucherLabel: 'Factura A',
     });
@@ -198,14 +197,13 @@ describe('runInteractiveBillingPreview', () => {
     expect(writeTerminalOutput).toHaveBeenCalledTimes(1);
     expect(outcome).toEqual({
       batchViewShown: false,
-      confirmedInteractively: true,
       excluded: [],
       items: [
         expect.objectContaining({
           // Lo que se mostró, para emitirlo sin armarlo de nuevo (ARQ-21).
           confirmed: true,
           // "Sí, emitir ahora" también decide el PDF: después de emitir no se pregunta.
-          input: createInput({ dryRun: false, emit: true, pdf: false }),
+          input: createInput({ emit: true, pdf: false }),
           preview: expect.objectContaining({ dryRun: true, payload: expect.objectContaining({ CbteTipo: 6 }) }),
         }),
       ],
@@ -234,7 +232,7 @@ describe('runInteractiveBillingPreview', () => {
       ],
       default: 'emitir',
     });
-    expect(outcome.items.map(({ input }) => input)).toEqual([createInput({ dryRun: false, emit: true, pdf: true })]);
+    expect(outcome.items.map(({ input }) => input)).toEqual([createInput({ emit: true, pdf: true })]);
   });
 
   it('starts on the PDF option with `pdf siempre`', async () => {
@@ -288,7 +286,6 @@ describe('runInteractiveBillingPreview', () => {
 
     expect(outcome).toEqual({
       batchViewShown: false,
-      confirmedInteractively: false,
       excluded: [],
       items: itemsOf([createInput()]),
       previewShown: true,
@@ -366,7 +363,7 @@ describe('runInteractiveBillingPreview', () => {
     await vi.waitFor(() => expect(select).toHaveBeenCalled());
     process.stdin.emit('keypress', '', { name: 'escape' });
 
-    expect(await run).toMatchObject({ confirmedInteractively: false, previewShown: true, proceed: false });
+    expect(await run).toMatchObject({ previewShown: true, proceed: false });
   });
 
   describe('un lote, en la vista del lote', () => {
@@ -402,7 +399,7 @@ describe('runInteractiveBillingPreview', () => {
         voucherLabel: 'la factura B',
       });
 
-      expect(outcome).toMatchObject({ confirmedInteractively: false, previewShown: false, proceed: false });
+      expect(outcome).toMatchObject({ previewShown: false, proceed: false });
       expect(select).not.toHaveBeenCalled();
       expect(vi.mocked(writeTerminalOutput).mock.lastCall?.[0]).toContain('No se emitió nada.');
     });

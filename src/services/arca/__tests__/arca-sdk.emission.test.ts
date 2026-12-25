@@ -1,7 +1,7 @@
 import { Arca } from '@arcasdk/core';
 import { describe, expect, it } from 'vitest';
 
-import { EmissionUncertainError } from '../../../modules/billing/billing.errors';
+import { EmissionUncertainError } from '../../../modules/emission/emission.errors';
 
 import { createSoapArca } from './arca-soap.fixture';
 

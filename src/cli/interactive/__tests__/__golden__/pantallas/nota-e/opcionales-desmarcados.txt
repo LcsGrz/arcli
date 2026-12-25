@@ -60,11 +60,11 @@
 
 ? [texto] Descripción del ítem 1:
   arranca escrito: "Según detalle"
-  = ""
+  = "Según detalle"
 
 ? [texto] Cantidad:
   arranca escrito: "1"
-  = ""
+  = "1"
 
 ? [lista con filtro] Unidad:
   arranca en: unidades
@@ -145,11 +145,11 @@
       ╘══════════════════════════════════════════════════════════════════════════════╛
 
 == comando equivalente ==
-arcli nce -m 500 --ar 7 --apv 3 --testing --emitir
+arcli nce --ar 7 --apv 3 --item 'Según detalle|1|500' --testing --emitir
 
 == pantalla ==
 ▎ Esto equivale a:
-▎ arcli nce -m 500 --ar 7 --apv 3 --testing --emitir
+▎ arcli nce --ar 7 --apv 3 --item 'Según detalle|1|500' --testing --emitir
 
 ? [lista] ¿Emitimos la nota de crédito de exportación E en testing?
   arranca en: ✓ Sí, emitir ahora

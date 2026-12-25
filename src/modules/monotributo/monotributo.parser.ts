@@ -1,3 +1,5 @@
+import { dayMonthYearToArcaDate } from '../../lib/dates/arca-date';
+
 import {
   checkMonotributoTable,
   type MonotributoCategory,
@@ -24,13 +26,21 @@ const NAMED_ENTITIES: Readonly<Record<string, string>> = {
   uacute: 'ú',
 };
 
-/** Las entidades que usa la pagina (`&#178;`, `&oacute;`, `&nbsp;`); una desconocida queda como esta. */
+/** Un caracter Unicode que se puede escribir: hasta U+10FFFF y sin las mitades sueltas de un par (U+D800 a U+DFFF). */
+function isWritableCodePoint(code: number): boolean {
+  return Number.isInteger(code) && code >= 0 && code <= 0x10_ffff && (code < 0xd8_00 || code > 0xdf_ff);
+}
+
+/**
+ * Las entidades que usa la pagina (`&#178;`, `&oacute;`, `&nbsp;`); una desconocida o con un numero que no es un
+ * caracter (`&#99999999;`) queda como esta, sin tirar: el control de la tabla decide si la pagina sirve.
+ */
 function decodeEntities(text: string): string {
   return text.replace(/&(#x?[\da-f]+|[a-z\d]+);/gi, (entity: string, name: string) => {
     if (name.startsWith('#')) {
       const code = name[1]?.toLowerCase() === 'x' ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
 
-      return Number.isFinite(code) ? String.fromCodePoint(code) : entity;
+      return isWritableCodePoint(code) ? String.fromCodePoint(code) : entity;
     }
 
     return NAMED_ENTITIES[name.toLowerCase()] ?? entity;
@@ -82,7 +92,7 @@ function readValidFrom(text: string): string | undefined {
   // Los tres grupos son obligatorios en la regex: los defaults '' nunca se usan, solo le dicen al tipo que hay string.
   const [, day = '', month = '', year = ''] = match;
 
-  return `${year}${month.padStart(2, '0')}${day.padStart(2, '0')}`;
+  return dayMonthYearToArcaDate(day, month, year);
 }
 
 function readCategory(cells: readonly string[]): MonotributoCategory | string {

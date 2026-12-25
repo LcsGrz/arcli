@@ -5,8 +5,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { billingDefaultsFromConfig } from '../../../modules/billing/billing.defaults';
 import type { BillingCommandInput } from '../../../modules/billing/billing.schemas';
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
 import type { UnnumberedVoucherRequest } from '../../../modules/billing/voucher-request';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { findClient } from '../../../modules/clients/client-actions';
 import type { ClientData } from '../../../modules/clients/client-store';
 import { resolveConfigLocation } from '../../../modules/config/config.service';

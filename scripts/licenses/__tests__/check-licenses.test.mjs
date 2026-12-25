@@ -1,11 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import {
+  carpetasDeWorkspaces,
   licenciaDeComponente,
   licenciaDeManifiesto,
   licenciaPermitida,
@@ -20,12 +21,16 @@ const NPM_TEST_MS = 30_000;
 /** El primero, con npm frío (ver el beforeAll). */
 const NPM_WARM_UP_MS = 120_000;
 
+// Los scripts corren con Node, como en el CI y en la máquina de quien los usa. Con `bun test`, process.execPath es
+// bun, que en Windows no corre estos scripts igual (`--import tsx`, el npm que viene con Node).
+const NODE = process.versions.bun ? 'node' : process.execPath;
+
 /**
  * Corre el script con `spawnSync`, que bloquea el proceso: el límite de vitest no lo corta, así que se le pasa uno
  * propio, un poco menor, para que un npm colgado termine y el test falle diciendo por qué.
  */
 function correrScript(args, limiteMs, env = {}) {
-  const resultado = spawnSync(process.execPath, [script, ...args], {
+  const resultado = spawnSync(NODE, [script, ...args], {
     encoding: 'utf8',
     env: { ...process.env, ...env },
     timeout: limiteMs - 2_000,
@@ -153,12 +158,18 @@ describe('licenciasRechazadas', () => {
     expect(licenciasRechazadas([componente('raro', 'GPL-3.0-only')], excepciones)).toHaveLength(1);
     expect(licenciasRechazadas([componente('otro', 'LGPL-3.0-only')], excepciones)).toHaveLength(1);
   });
+
+  it('la OFL-1.1 se acepta solo en la fuente Arimo de @arcli/pdf', () => {
+    expect(licenciasRechazadas([componente('@expo-google-fonts/arimo', 'MIT AND OFL-1.1')])).toEqual([]);
+    expect(licenciasRechazadas([componente('@expo-google-fonts/arimo', 'OFL-1.1')])).toHaveLength(1);
+    expect(licenciasRechazadas([componente('@expo-google-fonts/otra', 'MIT AND OFL-1.1')])).toHaveLength(1);
+  });
 });
 
 describe('sbomDeProduccion', () => {
   const ref = (nombre) => `${nombre}@1.0.0`;
   const componente = (name, extra = {}) => ({ 'bom-ref': ref(name), name, version: '1.0.0', ...extra });
-  // Lo que npm sbom devuelve: todo lo instalado, con etiquetas de desarrollo que sobre el árbol de yarn pueden estar mal.
+  // Lo que npm sbom devuelve: todo lo instalado, con etiquetas de desarrollo que sobre un árbol hoisted pueden estar mal.
   const sbom = (extra = {}) => ({
     bomFormat: 'CycloneDX',
     metadata: { component: { 'bom-ref': ref('arcli') } },
@@ -221,6 +232,20 @@ describe('sbomDeProduccion', () => {
     expect(a.licenses).toEqual([{ license: { id: 'MIT' } }]);
     expect(b.licenses).toEqual([{ expression: 'MIT OR GPL-2.0' }]);
     expect(compartida.licenses).toBeUndefined();
+  });
+
+  it('un workspace que npm 10 y 11 nombran por su carpeta sale con el nombre del paquete', () => {
+    const clave = '@arcli/pdf@0.1.0';
+    const { components } = sbomDeProduccion(
+      {
+        bomFormat: 'CycloneDX',
+        components: [{ 'bom-ref': clave, name: 'pdf', purl: 'pkg:npm/%40arcli/pdf@0.1.0', version: '0.1.0' }],
+        metadata: { component: { 'bom-ref': 'arcli@1.0.0' } },
+      },
+      { directas: [clave], nodos: new Map([[clave, { dependsOn: [], requerido: true }]]) },
+    );
+
+    expect(components).toMatchObject([{ name: '@arcli/pdf', scope: 'required' }]);
   });
 
   it('falla si el SBOM no trae un paquete del árbol', () => {
@@ -365,6 +390,42 @@ describe('el script sobre un proyecto instalado', () => {
     expect(resultado.stderr).toContain('ref@1.0.0: LicenseRef-Propia');
     expect(resultado.stderr).toContain('minuscula@1.0.0: mit');
     expect(resultado.stderr).toContain('muda@1.0.0: sin declarar');
+  });
+
+  // `@arcli/pdf` está en `devDependencies` de la raíz: sus dependencias no salían en el árbol y una GPL pasaba.
+  it('controla las dependencias de cada workspace, y no las suma al SBOM', { timeout: NPM_TEST_MS }, () => {
+    const dir = arbolInstalado(
+      { dependencies: { base: '1.0.0' }, workspaces: ['packages/*'] },
+      {
+        'node_modules/base': { name: 'base' },
+        'packages/pdf': { name: 'pdf', dependencies: { dibujo: '1.0.0' }, devDependencies: { 'dev-gpl': '1.0.0' } },
+        'node_modules/dibujo': { name: 'dibujo', dependencies: { indirecta: '1.0.0' } },
+        'node_modules/dev-gpl': { name: 'dev-gpl', license: 'GPL-3.0-only' },
+        'node_modules/indirecta': { name: 'indirecta', license: 'GPL-3.0-only' },
+      },
+    );
+    // El enlace que hace Bun al instalar; `junction`, para que Windows no pida permisos.
+    symlinkSync(join(dir, 'packages/pdf'), join(dir, 'node_modules/pdf'), 'junction');
+    const conGpl = correr(dir);
+    expect(conGpl.status).toBe(1);
+    expect(conGpl.stderr).toContain('indirecta@1.0.0: GPL-3.0-only');
+    expect(conGpl.stderr).not.toContain('dev-gpl');
+
+    writeFileSync(
+      join(dir, 'node_modules', 'indirecta', 'package.json'),
+      JSON.stringify({ name: 'indirecta', version: '1.0.0', license: 'MIT' }),
+    );
+    const archivo = join(dir, 'sbom.cdx.json');
+    const resultado = correr(dir, ['--sbom', archivo]);
+    expect(resultado.stderr).toBe('');
+    expect(resultado.status).toBe(0);
+    expect(resultado.stdout).toContain('3 dependencias de producción');
+    expect(leerSbom(archivo).components.map(({ name }) => name)).toEqual(['base']);
+  });
+
+  it('falla si un patrón de workspaces no encuentra ninguno', () => {
+    const dir = arbolInstalado({ workspaces: ['paquetes/*'] }, {});
+    expect(() => carpetasDeWorkspaces(dir)).toThrow('no hay ningún workspace en paquetes/*');
   });
 
   it('si npm sbom falla, sale con error y un mensaje legible', { timeout: NPM_TEST_MS }, () => {

@@ -1,7 +1,7 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
-import { ivaConditionCode, ivaConditionLabel } from '../billing/arca-codes';
-import { SALE_CONDITION_KEYS, SALE_CONDITION_LABELS } from '../billing/sale-condition';
+import { ivaConditionCode, ivaConditionLabel } from '../catalog/arca-codes';
+import { SALE_CONDITION_KEYS, SALE_CONDITION_LABELS } from '../catalog/sale-condition';
 import { formatSavedAccount } from '../config/bank-accounts';
 import {
   type ArcliConfig,

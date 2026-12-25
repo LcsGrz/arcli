@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { stripAnsi, visibleWidth } from '../../../ui/primitives';
-import { EXPORT_VOUCHER_KIND } from '../export.kinds';
+import { EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
 import { formatExportResultAsText } from '../export.text';
 import type { ExportExecutionResult, ExportVoucherPayload } from '../export.types';
+
+import { emitWithExportAnswer } from './export-answer.fixture';
 
 function result(
   payload: Partial<ExportVoucherPayload> = {},
@@ -369,4 +371,18 @@ describe('formatExportResultAsText: ítems especiales', () => {
     expect(lines.some((line) => line.startsWith('0 x'))).toBe(false);
     expect(lines.find((line) => line.startsWith('Importe total'))).toMatch(/\s70 USD$/);
   });
+});
+
+it('un evento de ARCA sin código sale en su panel, solo con el texto', async () => {
+  const response = await emitWithExportAnswer({
+    FEXAuthorizeResult: {
+      FEXErr: { ErrCode: 0, ErrMsg: 'OK' },
+      FEXEvents: { EventMsg: 'Mantenimiento programado' },
+      FEXResultAuth: { Cae: '75123456789012', Fch_venc_Cae: '20260611', Motivos_Obs: '', Resultado: 'A' },
+    },
+  });
+  const text = stripAnsi(formatExportResultAsText({ ...result(), dryRun: false, response }));
+
+  expect(text).toMatch(/EVENTOS DE ARCA/i);
+  expect(text).toContain('1. Mantenimiento programado');
 });

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { parseCuit } from '../../lib/identity/cuit';
 import { parseDni } from '../../lib/identity/dni';
-import { documentTypeCode } from '../../modules/billing/arca-codes';
+import { documentTypeCode } from '../../modules/catalog/arca-codes';
 import { normalizeClientAlias } from '../../modules/clients/client-rules';
 import type { ClientChanges, ClientData } from '../../modules/clients/client-store';
 
@@ -162,7 +162,7 @@ export function applyClientChanges(stored: ClientData, changes: ClientChanges): 
     }
   }
 
-  return merged as ClientData;
+  return merged;
 }
 
 /** Una lista vacía de emails es "no tiene": no va. */

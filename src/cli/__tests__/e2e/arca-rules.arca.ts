@@ -3,12 +3,12 @@ import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { formatDateAsArcaDate } from '../../../lib/dates/arca-date';
-import { BILLING_IVA_RATES, ivaConditionCode, ivaRateId } from '../../../modules/billing/arca-codes';
 import { listAllowedIvaConditions } from '../../../modules/billing/billing.iva-receptor';
-import type { BillingIvaCondition } from '../../../modules/billing/billing.schemas';
-import type { VoucherLetter } from '../../../modules/billing/billing.types';
-import { readCae } from '../../../modules/billing/emission-response';
 import type { VoucherRequest } from '../../../modules/billing/voucher-request';
+import { BILLING_IVA_RATES, ivaConditionCode, ivaRateId } from '../../../modules/catalog/arca-codes';
+import type { VoucherLetter } from '../../../modules/catalog/voucher-kind.types';
+import type { BillingIvaCondition } from '../../../modules/catalog/voucher-values';
+import { readCae } from '../../../modules/emission/emission-response';
 import { mapExportResponse } from '../../../modules/export/export.response';
 import type { ExportVoucherPayload } from '../../../modules/export/export.types';
 import { ArcaBillingGateway } from '../../../services/arca/arca-billing.gateway';
@@ -29,7 +29,7 @@ import { assertArcaTestingReady } from './arca-guard';
  *    test falla con el CAE de lo que se emitió.
  *
  * Solo testing: el contexto se arma con `testing` y el test se niega si da producción. Puede emitir comprobantes de
- * prueba (los que ARCA aprueba), sin validez fiscal. Como `arca-testing.arca.ts`, necesita `yarn build` antes.
+ * prueba (los que ARCA aprueba), sin validez fiscal. Como `arca-testing.arca.ts`, necesita `bun run build` antes.
  */
 const CLI = resolve('dist/cli/index.js');
 

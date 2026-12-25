@@ -1,18 +1,18 @@
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
-import { isSameCurrency } from '../billing/currency-codes';
-import { EXPORT_VOUCHER_KIND, isExportNote } from '../export/export.kinds';
-import { DEFAULT_EXPORT_PAYMENT_TERMS } from '../export/export.payload';
+import { isSameCurrency } from '../catalog/currency-codes';
+import { EXPORT_VOUCHER_KIND, isExportNote } from '../catalog/export-kinds';
 import {
   DEFAULT_EXPORT_CURRENCY_CODE,
   DEFAULT_EXPORT_LANGUAGE,
   DEFAULT_EXPORT_TYPE,
   DEFAULT_EXPORT_UNIT_CODE,
-  type ExportItemInput,
-  type ExportVoucherInput,
-} from '../export/export.types';
+} from '../catalog/export-values';
+import { DEFAULT_EXPORT_PAYMENT_TERMS } from '../export/export.payload';
+import type { ExportItemInput, ExportVoucherInput } from '../export/export.types';
 
 import type { SavedExportClientChoice } from './export-input';
+import { summaryExportItem } from './export-items';
 
 /** Un `--item` en el formato del CLI: `codigo|descripcion|cantidad|precio|unidad`, sin las partes por defecto. */
 function itemArgument(item: ExportItemInput): string {
@@ -31,6 +31,18 @@ function itemArgument(item: ExportItemInput): string {
 }
 
 /**
+ * Los `--item` del comando: los de la entrada o, en la forma rapida (un renglon por el total), ese renglon con su
+ * descripcion. Sin `--monto`, deprecado hasta la 3.0.0: el total es la suma, que es el monto de la entrada.
+ */
+function itemsOf(input: ExportVoucherInput): readonly ExportItemInput[] {
+  if (input.items?.length) return input.items;
+
+  const summary = summaryExportItem(input.amount ?? 0);
+
+  return [{ ...summary, description: input.description?.trim() || summary.description }];
+}
+
+/**
  * `arcli fe`, `nde` o `nce` que reproduce la E armada por el asistente. En la factura la actividad va siempre
  * explicita: si la config cambia, el comando pegado sigue informando la misma. Las notas la toman del asociado.
  */
@@ -46,7 +58,7 @@ export function buildExportEquivalentCommand(
   },
 ): string {
   const kind = input.voucherKind ?? EXPORT_VOUCHER_KIND;
-  const parts = ['arcli', kind.shortcut, '-m', formatArgentineAmountInput(input.amount ?? 0)];
+  const parts = ['arcli', kind.shortcut];
   const associated = input.associatedVoucher;
 
   // Solo si se eligio en el asistente: sin el, el comando pegado usa el de la config.
@@ -100,8 +112,8 @@ export function buildExportEquivalentCommand(
   // Completa (dd/mm/aaaa) desde el asistente: el comando pegado otro dia emite con la misma fecha.
   text('--fecha', input.voucherDate);
 
-  text('--descripcion', input.description);
-  for (const item of input.items ?? []) text('--item', itemArgument(item));
+  // La descripcion va en el renglon: con `--item`, `--descripcion` no se usa.
+  for (const item of itemsOf(input)) text('--item', itemArgument(item));
   if (habitual.codigoMoneda === undefined) {
     text('--moneda', input.currencyCode);
   } else if (!isSameCurrency(input.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE, habitual.codigoMoneda)) {

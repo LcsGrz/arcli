@@ -1,20 +1,34 @@
 import { addDaysToArcaDate, formatArcaDateAsArgentineDate, minArcaDate } from '../../lib/dates/arca-date';
-import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import { AppError } from '../../lib/errors/app-error';
+import { greaterThanZeroReason } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
-import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../billing/currency-codes';
+import { EXCHANGE_RATE_JSON_KEY, isForeignCurrency } from '../billing/billing.currency';
+import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../catalog/currency-codes';
+import { DEFAULT_EXCHANGE_RATE } from '../catalog/currency-defaults';
+import { DEFAULT_EXPORT_CURRENCY_CODE, type ExportType, SERVICES_EXPORT_TYPE } from '../catalog/export-values';
+import { assertNotSameCurrencyInPesos, pesoRateFailure } from '../emission/peso-rules';
 
+import type { ExportGateway } from './export.gateway';
 import type { ExportRule } from './export.rule-types';
-import {
-  DEFAULT_EXPORT_CURRENCY_CODE,
-  type ExportCurrencyResolution,
-  type ExportQuotation,
-  type ExportType,
-  type ExportVoucherInput,
-  SERVICES_EXPORT_TYPE,
-} from './export.types';
+import type { ExportCurrencyResolution, ExportQuotation, ExportVoucherInput } from './export.types';
 
-/** ARCA no acepta cotizaciones en pesos distintas de 1. */
-const LOCAL_EXCHANGE_RATE = 1;
+/** Si la E va en moneda extranjera: sin moneda, en dolares. */
+export function isForeignExportCurrency(currencyCode: string | undefined): boolean {
+  return isForeignCurrency({ currencyCode: currencyCode?.trim() || DEFAULT_EXPORT_CURRENCY_CODE });
+}
+
+/** Como se nombra la cotizacion escrita: la clave del JSON si vino de `--cargar` o, si no, el flag. */
+export function describeWrittenRate(
+  input: Pick<Partial<ExportVoucherInput>, 'fromFile'>,
+  flag = '`--cotizacion-moneda`',
+): string {
+  return input.fromFile?.includes('exchangeRate') ? EXCHANGE_RATE_JSON_KEY : flag;
+}
+
+/** La sugerencia de un mensaje que no nombra el dato: solo si vino de `--cargar`, porque el flag lo nombra su parser. */
+export function writtenRateHint(input: Pick<Partial<ExportVoucherInput>, 'fromFile'>): string | undefined {
+  return input.fromFile?.includes('exchangeRate') ? `Revisá ${EXCHANGE_RATE_JSON_KEY}.` : undefined;
+}
 
 /**
  * La cotizacion escrita (`--cotizacion-moneda`): en pesos, 1; en moneda extranjera, mayor a 0 (errores 1600 y 1602,
@@ -32,15 +46,18 @@ export const EXPORT_EXCHANGE_RATE_RULE: ExportRule = {
     const requested = input.currencyCode?.trim() || DEFAULT_EXPORT_CURRENCY_CODE;
 
     if (resolveBillingCurrencyCode(requested) === ARCA_LOCAL_CURRENCY_CODE) {
-      return rate === LOCAL_EXCHANGE_RATE
-        ? undefined
-        : {
-            message: 'En pesos la cotización tiene que ser 1. Sacá `--cotizacion-moneda` o usá `--cm 1`.',
-            question: 'En pesos la cotización tiene que ser 1.',
-          };
+      return pesoRateFailure(
+        rate,
+        `Sacá ${describeWrittenRate(input)} o ${input.fromFile ? 'poné 1' : 'usá `--cm 1`'}.`,
+      );
     }
 
-    return rate > 0 ? undefined : `La cotización de ${requested.toUpperCase()} tiene que ser mayor a 0.`;
+    const reason = greaterThanZeroReason(rate);
+
+    const message = reason && `La cotización de ${requested.toUpperCase()} ${reason}.`;
+    const hint = writtenRateHint(input);
+
+    return message && hint ? { hint, message } : message;
   },
   fields: ['exchangeRate'],
   id: 'export-exchange-rate',
@@ -53,21 +70,18 @@ export const EXPORT_EXCHANGE_RATE_RULE: ExportRule = {
  * queda vieja en dias (REV-35).
  */
 export function resolveExportCurrency(
-  input: Pick<ExportVoucherInput, 'currencyCode' | 'exchangeRate' | 'sameCurrency'>,
+  input: Pick<ExportVoucherInput, 'currencyCode' | 'exchangeRate' | 'fromFile' | 'sameCurrency'>,
 ): ExportCurrencyResolution {
   const requested = input.currencyCode?.trim() || DEFAULT_EXPORT_CURRENCY_CODE;
   const currencyCode = resolveBillingCurrencyCode(requested);
 
   if (currencyCode === ARCA_LOCAL_CURRENCY_CODE) {
-    if (input.sameCurrency) {
-      throw new InputValidationError('`--misma-moneda` solo aplica a comprobantes en moneda extranjera.');
-    }
-
+    assertNotSameCurrencyInPesos(input.sameCurrency);
     assertRules([EXPORT_EXCHANGE_RATE_RULE], input, {});
 
     // Con la E en pesos ARCA pide que `CanMisMonExt` no se informe (error 1605): testing lo acepta, produccion no.
     return {
-      fields: { Moneda_ctz: LOCAL_EXCHANGE_RATE, Moneda_Id: currencyCode },
+      fields: { Moneda_ctz: DEFAULT_EXCHANGE_RATE, Moneda_Id: currencyCode },
       needsQuotation: false,
     };
   }
@@ -101,8 +115,8 @@ export interface ExportQuotationDate {
  * La fecha de la cotizacion que exige ARCA. En la factura de servicios en moneda extranjera tiene que ser la del dia
  * habil anterior a la fecha de emision, o a la de la solicitud si la factura es posterior (error 2053). Con el pago
  * en la misma moneda (`CanMisMonExt` en `S`), lo mismo, por el historial 3.0.0 del manual. Se consulta el dia
- * anterior y WSFEX devuelve la ultima publicada hasta ese dia, que en un lunes o despues de un feriado es la del
- * ultimo dia habil. Las notas heredan la cotizacion del asociado (2053) y bienes y otros siguen con la del dia.
+ * anterior (`readExportQuotations`), que en un lunes o despues de un feriado trae la del ultimo dia habil. Las notas
+ * heredan la cotizacion del asociado (2053) y bienes y otros siguen con la del dia.
  * Con fecha futura (1500 la acepta hasta 5 dias) no hay cotizacion de ese dia: se toma la de hoy o, en servicios y con
  * `--misma-moneda`, la del dia habil anterior a hoy, como pide el manual (2053 e historial 3.0.0).
  */
@@ -123,8 +137,42 @@ export function resolveExportQuotationDate(options: {
   return { date: addDaysToArcaDate(reference, -1), rule: 'previous-business-day' };
 }
 
+/** La fila de esa moneda, si ARCA la informo. */
+export function findExportQuotation(
+  currencyCode: string,
+  quotations: readonly ExportQuotation[],
+): ExportQuotation | undefined {
+  const code = currencyCode.trim().toUpperCase();
+
+  return quotations.find((entry) => entry.code.trim().toUpperCase() === code);
+}
+
 /**
- * La cotizacion de aduana de la fecha del comprobante. WSFEX devuelve por moneda la ultima publicada, asi que el
+ * Las cotizaciones de ARCA que valen para esa moneda. Pedida a un dia, WSFEX no siempre devuelve la ultima publicada
+ * hasta ese dia: en testing, el 25/12/2026, pedida al 24 dio la del 23 y pedida al 25, la del 24, que es la que exige al
+ * emitir (2053). Por eso, si tiene que ser la del dia habil anterior y vino una mas vieja que la pedida, se pide tambien
+ * al dia siguiente, y va esa si es mas nueva y no pasa del dia anterior. Si esa consulta falla, vale la primera.
+ */
+export async function readExportQuotations(
+  gateway: Pick<ExportGateway, 'getQuotations'>,
+  currencyCode: string,
+  { date, rule }: ExportQuotationDate,
+): Promise<readonly ExportQuotation[]> {
+  const quotations = await gateway.getQuotations(date);
+  const first = findExportQuotation(currencyCode, quotations)?.date;
+
+  if (rule !== 'previous-business-day' || !first || first >= date) {
+    return quotations;
+  }
+
+  const nextDay = await gateway.getQuotations(addDaysToArcaDate(date, 1)).catch(() => []);
+  const second = findExportQuotation(currencyCode, nextDay)?.date;
+
+  return second && second > first && second <= date ? nextDay : quotations;
+}
+
+/**
+ * La cotizacion de aduana de la fecha del comprobante. WSFEX devuelve por moneda una ya publicada, asi que el
  * dia en curso —que todavia no tiene— o un fin de semana traen la anterior. Sin fila para la moneda no hay
  * cotizacion que usar: es error, salvo que el usuario la informe con `--cotizacion-moneda`.
  */
@@ -133,13 +181,13 @@ export function resolveExportQuotation(
   quotations: readonly ExportQuotation[],
   voucherDate: string,
 ): ExportQuotation {
-  const code = currencyCode.trim().toUpperCase();
-  const quotation = quotations.find((entry) => entry.code.trim().toUpperCase() === code);
+  const quotation = findExportQuotation(currencyCode, quotations);
 
   if (quotation) {
     return quotation;
   }
 
+  const code = currencyCode.trim().toUpperCase();
   const available = quotations.map((entry) => entry.code).join(', ');
 
   throw new AppError(

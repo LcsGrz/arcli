@@ -1,14 +1,10 @@
 import { parseStrictInteger } from '../../../lib/numbers/strict-integer';
-import { DEFAULT_CURRENCY_CODE } from '../../../modules/billing/billing.constants';
-import { formatMoneyLabel, formatNumericLabel } from '../../../modules/billing/billing.labels';
+import { DEFAULT_CURRENCY_CODE } from '../../../modules/catalog/currency-defaults';
+import { exportTextFieldError } from '../../../modules/catalog/export-texts';
+import { DEFAULT_EXPORT_UNIT_CODE, EXPORT_UNSUPPORTED_UNIT_CODE } from '../../../modules/catalog/export-values';
+import { formatMoneyLabel, formatNumericLabel } from '../../../modules/catalog/labels';
 import { exportItemsTotalProblem, sumExportItems } from '../../../modules/export/export.items';
-import { exportTextFieldError } from '../../../modules/export/export.text-fields';
-import {
-  DEFAULT_EXPORT_UNIT_CODE,
-  EXPORT_UNSUPPORTED_UNIT_CODE,
-  type ExportItemInput,
-  type ExportUnit,
-} from '../../../modules/export/export.types';
+import type { ExportItemInput, ExportUnit } from '../../../modules/export/export.types';
 import {
   amountInputText,
   parseExchangeRateInput,
@@ -154,8 +150,8 @@ interface TypedItem {
 }
 
 /**
- * Una pregunta de texto del item: arranca con lo escrito y, vacia, es lo escrito o el valor por defecto (como lo
- * devuelve el prompt, que con algo escrito o un valor por defecto no devuelve vacio).
+ * Una pregunta de texto del item: arranca con lo escrito, que se puede borrar. Vacia, es el valor por defecto si hay
+ * (como lo devuelve el prompt) y, si no, vacia: lo escrito antes no vuelve, y la descripcion pide escribirla.
  */
 async function askTextPart(
   message: string,
@@ -169,18 +165,17 @@ async function askTextPart(
   },
 ): Promise<Back | true> {
   const { defaultValue } = options;
-  const fallback = (options.blank ? undefined : typed[key]?.trim()) || defaultValue;
   const answer = await askTextStep(message, {
     defaultValue,
     previousAnswer: options.blank ? undefined : typed[key],
-    validate: (value) => (!value.trim() && fallback !== undefined ? true : options.validate(value)),
+    validate: (value) => (!value.trim() && defaultValue !== undefined ? true : options.validate(value)),
   });
 
   if (answer === BACK) {
     return BACK;
   }
 
-  typed[key] = answer.trim() || fallback || '';
+  typed[key] = answer.trim() || defaultValue || '';
 
   return true;
 }

@@ -111,6 +111,7 @@ const exportIssuedVoucher: fc.Arbitrary<ExportIssuedVoucher> = fc
     associatedVoucher: optional(
       fc.record({
         arcaType: fc.constantFrom(19, 20, 21),
+        cuit: fc.constant(20111111112),
         number: fc.integer({ max: 99_999_999, min: 1 }),
         pointOfSale: fc.integer({ max: 99_999, min: 1 }),
       }),
@@ -121,6 +122,7 @@ const exportIssuedVoucher: fc.Arbitrary<ExportIssuedVoucher> = fc
     clientCountryCuit: optional(fc.constantFrom(50000000016, 55000000018)),
     clientName: text,
     clientTaxId: optional(text),
+    commercialObservations: optional(text),
     currencyCode: fc.constantFrom('DOL', '060', 'PES'),
     date: arcaDate,
     destinationCountry: fc.integer({ max: 999, min: 100 }),
@@ -131,8 +133,19 @@ const exportIssuedVoucher: fc.Arbitrary<ExportIssuedVoucher> = fc
     items: fc.array(exportItem, { maxLength: 3 }),
     language: optional(fc.constantFrom(1, 2, 3)),
     number: fc.integer({ max: 99_999_999, min: 1 }),
+    observations: optional(text),
+    paymentDate: optional(arcaDate),
     paymentTerms: optional(text),
     pointOfSale: fc.integer({ max: 99_999, min: 1 }),
+    printedNames: optional(
+      fc.record({
+        associatedDate: arcaDate,
+        country: text,
+        countryCuit: text,
+        currency: text,
+        units: fc.constant({ 7: 'unidades' }),
+      }),
+    ),
     result: optional(fc.constant('A')),
     sameCurrency: optional(fc.boolean()),
     total: pesos,

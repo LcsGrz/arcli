@@ -373,7 +373,7 @@ const READ_TEXTS: Partial<Record<LocalDataErrorReason, string>> = {
 };
 
 /** Los que leen la base, por si uno se usa en lugar de otro. */
-const READS = ['findByCae', 'findByNumber', 'findByNumbers'] as const;
+const READS = ['findByNumber', 'findByNumbers'] as const;
 
 beforeEach(() => {
   log.length = 0;
@@ -799,16 +799,27 @@ describe('con --json y stdout caído', () => {
 
 describe('la base tomada: se ve que espera', () => {
   const WAITING = 'Esperando la base de esta computadora: la está usando otro ARCLI (hasta unos 35 s)...';
-  const original = [process.stdout.isTTY, process.stdout.columns] as const;
+  const original = [
+    process.stdout.isTTY,
+    process.stdout.columns,
+    process.stderr.isTTY,
+    process.stderr.columns,
+  ] as const;
 
   /** En una terminal, donde hay spinner. */
   async function runInTerminal(args: readonly string[]): Promise<Run> {
-    [process.stdout.isTTY, process.stdout.columns] = [true, 100];
+    // El spinner mira stderr, donde escribe.
+    [process.stdout.isTTY, process.stdout.columns, process.stderr.isTTY, process.stderr.columns] = [
+      true,
+      100,
+      true,
+      100,
+    ];
 
     try {
       return await run(args);
     } finally {
-      [process.stdout.isTTY, process.stdout.columns] = original;
+      [process.stdout.isTTY, process.stdout.columns, process.stderr.isTTY, process.stderr.columns] = original;
     }
   }
 

@@ -3,15 +3,16 @@ import { parseDateInputAsArcaDate } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { parseDni } from '../../lib/identity/dni';
 import { AMOUNT_DECIMALS, formatArgentineAmount, hasAtMostDecimals } from '../../lib/numbers/argentine-amount';
+import { withoutDocumentSeparators } from '../../lib/numbers/strict-integer';
 import { type ArcaQrValue, parseArcaQrUrl } from '../../lib/qr/arca-qr';
 import { assertRules, findRuleFailure, type Rule } from '../../lib/rules/rules';
-import { documentTypeCode, documentTypeFromCode, documentTypeLabel } from '../billing/arca-codes';
-import { formatMoneyLabel } from '../billing/billing.labels';
-import type { VoucherKindDefinition } from '../billing/billing.types';
-import { getVoucherKindByArcaType, getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../billing/voucher-kind-map';
-import { formatVoucherSubject } from '../billing/voucher-names';
+import { documentTypeCode, documentTypeFromCode, documentTypeLabel } from '../catalog/arca-codes';
+import { getExportVoucherKindByShortcut } from '../catalog/export-kinds';
+import { formatMoneyLabel } from '../catalog/labels';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { getVoucherKindByArcaType, getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../catalog/voucher-kind-map';
+import { formatVoucherSubject } from '../catalog/voucher-names';
 import type { ArcliEnvironment } from '../config/config.schemas';
-import { getExportVoucherKindByShortcut } from '../export/export.kinds';
 import { voucherShortcutByArcaType } from '../vouchers/voucher-fetch-command';
 
 /*
@@ -202,12 +203,12 @@ export function parseAuthorizationCode(raw: string, mode: AuthorizationMode): st
   return code;
 }
 
-/** Propia, la misma que al emitir (`parseDni`): de 6 a 8 dígitos. */
+/** Propia, la misma que al emitir (`parseDni`): de 6 a 8 dígitos, con guiones, puntos o espacios. Va con sus ceros. */
 export function parseReceiverDni(raw: string): string {
-  const dni = parseDni(raw);
+  const dni = parseDni(withoutDocumentSeparators(raw));
 
   if (!dni.ok) {
-    throw new InputValidationError(`El DNI "${raw}" no es válido: debe tener ${dni.reason}.`);
+    throw new InputValidationError(`El DNI "${raw}" no es válido: ${dni.reason}.`);
   }
 
   return dni.value;
@@ -382,7 +383,6 @@ export function assertTotalFormat(total: number): void {
   }
 }
 
-/** El QR ya trae todo; acá van los límites de WSCDC que su especificación no pone, y el receptor que pide el tipo. */
 /** Qué hacer si al QR le falta el receptor: el comando nombra los flags (`message`) y la pregunta del asistente no. */
 const QR_WITHOUT_RECEIVER_NEXT = {
   message:

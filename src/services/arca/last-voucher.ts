@@ -1,6 +1,6 @@
 import type { Arca } from '@arcasdk/core';
 
-import { AppError } from '../../lib/errors/app-error';
+import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import {
   lastNumberErrorSuggestion,
@@ -8,12 +8,13 @@ import {
   missingLastNumberSuggestion,
 } from '../../lib/errors/query-error';
 import { CERTIFICATE_GUIDE_URL, POINT_OF_SALE_GUIDE_URL } from '../../lib/links';
-import { getVoucherKindByArcaType } from '../../modules/billing/voucher-kind-map';
-import { formatVoucherLabel } from '../../modules/billing/voucher-names';
-import { getExportVoucherKindByArcaType } from '../../modules/export/export.kinds';
+import { MAX_WSFE_VOUCHER_NUMBER } from '../../modules/billing/billing.schemas';
+import { getExportVoucherKindByArcaType } from '../../modules/catalog/export-kinds';
+import { getVoucherKindByArcaType } from '../../modules/catalog/voucher-kind-map';
+import { formatVoucherLabel } from '../../modules/catalog/voucher-names';
 
 import { arcaErrorDetails } from './arca-error-details';
-import { isNotAuthorized } from './not-authorized';
+import { rethrowIfNotAuthorized } from './not-authorized';
 import { readLastNumber } from './soap-values';
 
 /**
@@ -28,14 +29,11 @@ const POINT_OF_SALE_ERROR_CODES = new Set([10005, 11002]);
  * consultas no iban a emitir y los avisos lo citan.
  */
 export function rethrowIfWsfeNotAuthorized(error: unknown): never {
-  if (isNotAuthorized(error)) {
-    throw new AppError('El certificado no está autorizado para facturar (servicio wsfe).', {
-      code: 'WSFE_SERVICE_NOT_AUTHORIZED',
-      suggestion: `Autorizalo en ARCA: en testing desde WSASS ("Crear autorización a servicio"), y en producción desde el Administrador de Relaciones de Clave Fiscal. Guía: ${CERTIFICATE_GUIDE_URL}`,
-    });
-  }
-
-  throw error;
+  return rethrowIfNotAuthorized(error, {
+    code: 'WSFE_SERVICE_NOT_AUTHORIZED',
+    message: 'El certificado no está autorizado para facturar (servicio wsfe).',
+    suggestion: `Autorizalo en ARCA: en testing desde WSASS ("Crear autorización a servicio"), y en producción desde el Administrador de Relaciones de Clave Fiscal. Guía: ${CERTIFICATE_GUIDE_URL}`,
+  });
 }
 
 /**
@@ -112,4 +110,16 @@ export function missingLastRequestIdError(): AppError {
     details: { errores: [] },
     suggestion: missingLastNumberSuggestion('emitir', 'el último ID de solicitud'),
   });
+}
+
+/**
+ * En A, B y C, el ultimo numero ya es el tope de `CbteDesde` y no queda otro para emitir: error de entrada, como en la E
+ * (`resolveExportNumber`). Sin codigo de ARCA: el 1520 es de WSFEX, y aca no se manda nada.
+ */
+export function exhaustedNumberingError(pointOfSale: number, arcaType: number): InputValidationError {
+  return new InputValidationError(
+    `El próximo número de ${voucherNameOf(arcaType)} del punto de venta ${pointOfSale} supera el máximo de ARCA (${MAX_WSFE_VOUCHER_NUMBER}): ya no se pueden emitir más ahí.`,
+    undefined,
+    'Usá otro punto de venta: los habilitados salen con `arcli parametros puntos-venta`. Si no tenés otro, creá uno para web service en ARCA.',
+  );
 }

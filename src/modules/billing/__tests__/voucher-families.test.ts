@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { InputValidationError } from '../../../lib/errors/app-error';
-import { associatedKindGroups } from '../../interactive/associated-kinds';
-import { reciboChoices } from '../../interactive/choices';
-import { resolveTaxAmounts } from '../billing.amounts';
-import { resolveAssociatedVouchers } from '../billing.associated-vouchers';
-import { FCE_OPTIONAL_IDS, resolveElectronicCreditOptionals } from '../billing.fce';
-import type { BillingCommandInput } from '../billing.schemas';
-import type { VoucherFamily, VoucherLetter } from '../billing.types';
+import type { VoucherFamily, VoucherLetter } from '../../catalog/voucher-kind.types';
 import {
   discriminatesIva,
   isFceInvoice,
@@ -18,7 +12,13 @@ import {
   VOUCHER_KIND_MAP,
   VOUCHER_LETTERS,
   VOUCHER_SHORTCUTS,
-} from '../voucher-kind-map';
+} from '../../catalog/voucher-kind-map';
+import { associatedKindGroups } from '../../interactive/associated-kinds';
+import { reciboChoices } from '../../interactive/choices';
+import { resolveTaxAmounts } from '../billing.amounts';
+import { resolveAssociatedVouchers } from '../billing.associated-vouchers';
+import { FCE_OPTIONAL_IDS, resolveElectronicCreditOptionals } from '../billing.fce';
+import type { BillingCommandInput } from '../billing.schemas';
 
 /** Hoy (yyyymmdd): las reglas de los importes no lo usan. */
 const TODAY = '20261118';

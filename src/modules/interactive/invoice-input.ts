@@ -1,13 +1,13 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { BILLING_RULES, type BillingRuleContext } from '../billing/billing.rules';
 import { type BillingCommandInput, billingCommandSchema } from '../billing/billing.schemas';
-import type { VoucherKindDefinition } from '../billing/billing.types';
-import { discriminatesIva, isFceInvoice } from '../billing/voucher-kind-map';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { discriminatesIva, isFceInvoice } from '../catalog/voucher-kind-map';
 import { resolveBankAccountChoice } from '../config/bank-account-choice';
 import { listBankAccounts } from '../config/bank-accounts';
 import type { ArcliConfig } from '../config/config.schemas';
 
-import type { AdvancedOptions, BillingRuleScope } from './billing-optionals';
+import { advancedInputFields, type AdvancedOptions, type BillingRuleScope } from './billing-optionals';
 import { resolveReceiverIdentity } from './consumer-identification';
 import { habitualBankAccountOf, habitualInputFields, hasHabitualIvaRate } from './habitual-prefill';
 import { defaultIvaRate, explicitIvaRate } from './iva-rate';
@@ -88,7 +88,8 @@ function invoiceInputFields(state: InvoiceState, env: InvoiceInputEnv): Partial<
   // Varias alícuotas, cada una con su monto (`--alicuota TASA:MONTO` repetido): sin una tasa sola.
   const ivaRateAmounts = withIva && state.advanced.ivaRateAmounts?.length ? state.advanced.ivaRateAmounts : undefined;
   const ivaRate = withIva && !ivaRateAmounts ? defaultIvaRate(config, state.advanced.ivaRate) : undefined;
-  const { consumerDocumentNumber, consumerDocumentType, ...advanced } = state.advanced;
+  const { consumerDocumentNumber, consumerDocumentType } = state.advanced;
+  const advanced = advancedInputFields(state.advanced);
   const receiver = resolveReceiverIdentity(state, { consumerDocumentNumber, consumerDocumentType });
   const fce = isFceInvoiceState(state);
   const receiverFields = receiverInputFields(state, receiver);

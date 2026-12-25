@@ -9,14 +9,14 @@ import type { ArcaClient } from '../../../services/arca/arca-client.factory';
 import { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
 import { exportAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
-import { stripAnsi } from '../../../ui';
+import { printed } from '../../../testing/printed';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { attachExportPdf } from '../../commands/export.command.pdf';
 import { exportRepeatSteps, runExportRepeatFlow } from '../export-repeat.flow';
 import type { Choice } from '../prompts';
 import type { InteractiveSession } from '../session';
 
-import { createScript, editing, KEEP_EXPORT_ITEMS, rejecting } from './script';
+import { createScript, editing, KEEP, KEEP_EXPORT_ITEMS, rejecting } from './script';
 
 let script = createScript([]);
 
@@ -130,7 +130,6 @@ const savedConfig = vi.fn();
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public changeValues({ set }: { set: ReadonlyArray<readonly [string, string]> }) {
       set.forEach(([key, value]) => savedConfig(key, value));
     }
@@ -147,7 +146,12 @@ function createSession(config: Record<string, unknown> = {}): InteractiveSession
     billingGateway: fakeBillingGateway(),
     historyGateway: { getLastNumber: vi.fn(), getVoucher: vi.fn() },
     runtime: {
-      config: arcliConfigSchema.parse({ cuit: '20111111112', puntoVentaPorDefecto: 4, ...config }),
+      config: arcliConfigSchema.parse({
+        cuit: '20111111112',
+        emisor: { domicilio: 'Calle 1', inicioActividades: '20200301', razonSocial: 'Yo' },
+        puntoVentaPorDefecto: 4,
+        ...config,
+      }),
       cuit: 20111111112,
       environment: 'testing',
       pointOfSale: 4,
@@ -155,15 +159,6 @@ function createSession(config: Record<string, unknown> = {}): InteractiveSession
     salesPoints: NO_SALES_POINTS,
     service: {} as never,
   };
-}
-
-function printed(): string {
-  return stripAnsi(
-    vi
-      .mocked(process.stdout.write)
-      .mock.calls.map(([chunk]) => String(chunk))
-      .join(''),
-  );
 }
 
 describe('runExportRepeatFlow', () => {
@@ -433,6 +428,30 @@ describe('runExportRepeatFlow', () => {
     expect(printed()).toContain('--fecha-pago 12/11/2026');
   });
 
+  it('avisa de los textos que ARCA trae con ¿ y no estaban guardados', async () => {
+    vi.mocked(gateway.getVoucher).mockImplementationOnce(async () => ({
+      ...INVOICE,
+      cae: '76443017205099',
+      clientName: '¿ód¿',
+      observations: '¿Dudas?',
+    }));
+    script = createScript([
+      [/Cuál repetimos/, '00004-00000001'],
+      ...KEEP_EXPORT_ITEMS,
+      [/Cómo te pagan/, 'En dólares'],
+      [/Permisos de embarque/, ''],
+      [/Agregamos algún opcional/, []],
+      [/Emitimos/, 'No, dejar sin emitir'],
+    ]);
+
+    await runExportRepeatFlow(createSession(), 4);
+
+    const text = printed().replace(/[│┃\s]+/g, ' ');
+
+    expect(text).toContain('Se copian de la factura el nombre del receptor ("¿ód¿"): ARCA puede haber cambiado');
+    expect(text).not.toContain('¿Dudas?');
+  });
+
   it('copia la seña o anticipo (97) como 1 x su importe y la repite con `--item` (1775, 1810)', async () => {
     const withAdvance: ExportIssuedVoucher = {
       ...INVOICE,
@@ -464,8 +483,8 @@ describe('runExportRepeatFlow', () => {
     script = createScript([
       [/Cuál repetimos/, '00004-00000001'],
       [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Flete'] })],
-      [/^Descripción del ítem 2:/, ''],
-      [/Cantidad/, ''],
+      [/^Descripción del ítem 2:/, KEEP],
+      [/Cantidad/, KEEP],
       [/Unidad/, 'unidades'],
       [/^(?:Importe|Precio unitario) en USD/, '1.000'],
       [/Importe total de la factura de exportación E: 2\.000 USD \(2 ítems\)/, 'Confirmar'],
@@ -479,7 +498,9 @@ describe('runExportRepeatFlow', () => {
 
     expect(gateway.authorize).not.toHaveBeenCalled();
     expect(script.asked.some((message) => /Mismo monto|Monto total/.test(message))).toBe(false);
-    expect(printed()).toContain('arcli fe -m 2000');
+    // Sin `-m`, deprecado en la E: el total es la suma de los ítems.
+    expect(printed()).toContain('arcli fe --');
+    expect(printed()).not.toContain('arcli fe -m');
     expect(printed()).toContain("--item 'Bienes varios|2|500|1' --item 'Flete|1|1000'");
   });
 
@@ -583,8 +604,11 @@ describe('exportRepeatSteps: volver, cambiar respuestas y lo que se pregunta seg
     expect(script.remaining()).toBe(0);
   });
 
-  it('si el destino ya no esta en la tabla de ARCA avisa y vuelve al selector de comprobantes', async () => {
-    script = createScript([[/Cuál repetimos/, '00004-00000001']]);
+  it('si el destino ya no esta en la tabla de ARCA avisa y sigue en la lista para elegir otra', async () => {
+    script = createScript([
+      [/Cuál repetimos/, '00004-00000001'],
+      [/Cuál repetimos/, BACK],
+    ]);
 
     expect(await repeatOf({ ...INVOICE, destinationCountry: 1 })).toBeUndefined();
     // El aviso va centrado y partido en líneas parejas: se compara sin los saltos.

@@ -92,7 +92,7 @@ export function useArcaProfileFixture(): ArcaProfileFixture {
     vi.useRealTimers();
     vi.restoreAllMocks();
     process.env.ARCLI_CONFIG_DIR = originalConfigDirectory;
-    process.exitCode = undefined;
+    process.exitCode = 0;
     for (const directory of temporaryDirectories.splice(0)) {
       rmSync(directory, { force: true, recursive: true });
     }

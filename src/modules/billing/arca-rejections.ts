@@ -1,24 +1,5 @@
 import { POINT_OF_SALE_GUIDE_URL, TROUBLESHOOTING_URL } from '../../lib/links';
-
-import { EMITTED_WITH_ERROR_SUGGESTION, EMITTED_WITH_OBSERVATION_SUGGESTION } from './emission-response';
-
-/**
- * Rechazos y observaciones de WSFE que arcli no puede anticipar, con que paso y que hacer. Los que arcli valida antes
- * de enviar (ventana de fechas, IVA por letra, opcionales FCE...) estan igual: si ARCA los devuelve, el texto ayuda.
- * Cada codigo tiene su fila en la tabla "Rechazos de ARCA por codigo" de docs/troubleshooting.md (un test lo verifica).
- * Los que ARCA no informa con codigo se reconocen por el mensaje.
- */
-export interface ArcaRejection {
-  /** Codigos de `Errors` u `Observaciones` de WSFE (en la E, de `FEXErr` o `Motivos_Obs`). */
-  readonly codes: readonly number[];
-  readonly guide?: string;
-  /** Para los que llegan sin codigo o con uno que varia. */
-  readonly pattern?: RegExp;
-  /** Propone emitir de nuevo: con CAE no se muestra, porque duplicaria el comprobante. */
-  readonly retry?: true;
-  readonly what: string;
-  readonly todo: string;
-}
+import type { ArcaRejection } from '../emission/rejection-suggestions';
 
 /** El importe excede el tope de la categoria de Monotributo: la misma observacion en WSFE y en WSFEX, con otro codigo. */
 export const MONOTRIBUTO_CATEGORY_LIMIT: Omit<ArcaRejection, 'codes'> = {
@@ -34,10 +15,12 @@ export const MONOTRIBUTO_MAX_CATEGORY_LIMIT: Omit<ArcaRejection, 'codes'> = {
   what: 'ARCA avisa que el importe del comprobante excede el límite de la categoría máxima del Monotributo.',
 };
 
-/** Lo que se sugiere ante un rechazo que no esta en la tabla. */
-const GENERIC_REJECTION_SUGGESTION = 'Revisá observaciones y errores de ARCA antes de volver a emitir.';
-
-/** La tabla de WSFE. */
+/**
+ * Rechazos y observaciones de WSFE que arcli no puede anticipar, con que paso y que hacer. Los que arcli valida antes
+ * de enviar (ventana de fechas, IVA por letra, opcionales FCE...) estan igual: si ARCA los devuelve, el texto ayuda.
+ * Cada codigo tiene su fila en la tabla "Rechazos de ARCA por codigo" de docs/troubleshooting.md (un test lo verifica).
+ * Los que ARCA no informa con codigo se reconocen por el mensaje.
+ */
 export const ARCA_REJECTIONS: readonly ArcaRejection[] = [
   {
     codes: [10005, 11002],
@@ -152,58 +135,3 @@ export const ARCA_REJECTIONS: readonly ArcaRejection[] = [
     what: 'ARCA pide el detalle de IVA.',
   },
 ];
-
-/** @internal Exportado para los tests. */
-export function formatArcaRejection(rejection: ArcaRejection): string {
-  const text = `${rejection.what} ${rejection.todo}`;
-
-  return rejection.guide ? `${text} Más info: ${rejection.guide}` : text;
-}
-
-/**
- * Las filas que coinciden por codigo o por mensaje, en el orden de la tabla. Cada patron se prueba contra cada mensaje,
- * no contra todos juntos. Por defecto, la tabla de WSFE; la E pasa la suya (`export.rejections.ts`).
- *
- * @internal Exportado para los tests.
- */
-export function findArcaRejections(
-  codes: readonly number[],
-  messages: readonly string[],
-  table: readonly ArcaRejection[] = ARCA_REJECTIONS,
-): ArcaRejection[] {
-  return table.filter(
-    (rejection) =>
-      rejection.codes.some((code) => codes.includes(code)) ||
-      messages.some((message) => Boolean(rejection.pattern?.test(message))),
-  );
-}
-
-/**
- * Las sugerencias de una respuesta de la llamada que emite, A, B, C y E, con la tabla de rechazos de su servicio. Con
- * CAE no sale ninguna fila que proponga emitir de nuevo (`retry`): en su lugar, que no lo repita. Un rechazo sin fila
- * pide revisar lo que dijo ARCA.
- */
-export function suggestFromRejections(options: {
-  /** Los codigos de errores y observaciones. Con CAE y un error, solo los de las observaciones. */
-  readonly codes: readonly number[];
-  /** Hay CAE (no es un rechazo). */
-  readonly emitted: boolean;
-  /** Hay CAE y ademas un error: las sugerencias del error pueden proponer emitir de nuevo. */
-  readonly emittedWithError: boolean;
-  readonly messages: readonly string[];
-  readonly table: readonly ArcaRejection[];
-}): string[] {
-  const rejections = findArcaRejections(options.codes, options.messages, options.table);
-  const shown = options.emitted ? rejections.filter(({ retry }) => !retry) : rejections;
-  const suggestions = shown.map(formatArcaRejection);
-
-  if (!options.emitted && suggestions.length === 0) {
-    suggestions.push(GENERIC_REJECTION_SUGGESTION);
-  }
-
-  if (options.emittedWithError) {
-    return [...suggestions, EMITTED_WITH_ERROR_SUGGESTION];
-  }
-
-  return shown.length < rejections.length ? [...suggestions, EMITTED_WITH_OBSERVATION_SUGGESTION] : suggestions;
-}

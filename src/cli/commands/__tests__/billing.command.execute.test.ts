@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { VoucherShortcut } from '../../../modules/billing/billing.types';
+import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import { billingAnswer } from '../../../testing/arca-answers';
@@ -109,7 +109,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  process.exitCode = undefined;
+  process.exitCode = 0;
   rmSync(directory, { force: true, recursive: true });
 });
 
@@ -119,14 +119,14 @@ describe('executeBillingCommand con --json', () => {
 
     expect(JSON.parse(stdout)).toMatchObject({ estado: 'previsualizacion', previsualizacion: true });
     expect(used.billing.createVoucher).not.toHaveBeenCalled();
-    expect(process.exitCode).toBeUndefined();
+    expect(process.exitCode ?? 0).toBe(0);
   });
 
   it('emitido y aprobado: un JSON con el CAE y exit 0', async () => {
     await run([...BASE, '--emitir']);
 
     expect(JSON.parse(stdout)).toMatchObject({ cae: '75123456789012', estado: 'aprobado' });
-    expect(process.exitCode).toBeUndefined();
+    expect(process.exitCode ?? 0).toBe(0);
   });
 
   it('rechazado por ARCA: el resultado sale igual, con exit 2', async () => {
@@ -338,7 +338,7 @@ describe('sin flag de emision no se emite (el comando entero, con --json)', () =
 
     expect(JSON.parse(stdout)).toMatchObject({ estado: 'previsualizacion', previsualizacion: true });
     expect(used.billing.createVoucher).not.toHaveBeenCalled();
-    expect(process.exitCode).toBeUndefined();
+    expect(process.exitCode ?? 0).toBe(0);
   });
 
   it('un lote sin "emitir" tampoco emite ninguno', async () => {

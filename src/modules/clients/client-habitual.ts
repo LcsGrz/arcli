@@ -1,12 +1,13 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { parseStrictInteger } from '../../lib/numbers/strict-integer';
-import { billingCommandSchema, billingIvaRateSchema, IVA_RATE_HINT } from '../billing/billing.schemas';
-import type { VoucherKindDefinition } from '../billing/billing.types';
-import { saleConditionSchema } from '../billing/sale-condition';
-import { discriminatesIva, isFceInvoice } from '../billing/voucher-kind-map';
+import { currencyCodeLengthReason } from '../../lib/text/currency-code';
+import { type ExportTextField, exportTextFieldError } from '../catalog/export-texts';
+import { EXPORT_LANGUAGE_HINT, EXPORT_TYPE_VALUES, type ExportType } from '../catalog/export-values';
+import { saleConditionSchema } from '../catalog/sale-condition';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { discriminatesIva, isFceInvoice } from '../catalog/voucher-kind-map';
+import { billingConceptSchema, billingIvaRateSchema, IVA_RATE_HINT } from '../catalog/voucher-values';
 import { type BankAccount, findBankAccount, requireBankAccount } from '../config/bank-accounts';
-import { type ExportTextField, exportTextFieldError } from '../export/export.text-fields';
-import { EXPORT_LANGUAGE_HINT, EXPORT_TYPE_VALUES, type ExportType } from '../export/export.types';
 
 import { clientCommandRef, clientDisplayName } from './client-rules';
 import type { ClientData, StoredClient } from './client-store';
@@ -120,7 +121,7 @@ function text(key: HabitualKey, raw: string, naming: Naming): string {
 
 /**
  * Un valor escrito como lo guarda el cliente: con las mismas reglas que al facturar (concepto, alícuota y condición de
- * venta de `billingCommandSchema`; la moneda, como la de la config: un código de 3 caracteres), ya normalizado.
+ * venta de los catálogos; la moneda, como la de la config: un código de 3 caracteres), ya normalizado.
  */
 function parseHabitualValue(key: HabitualKey, raw: string, naming: Naming = { named: false }): number | string {
   const subject = subjectOf(key, naming);
@@ -137,11 +138,12 @@ function parseHabitualValue(key: HabitualKey, raw: string, naming: Naming = { na
     }
     case 'codigoMoneda': {
       const code = text(key, raw, naming).toUpperCase();
+      const reason = currencyCodeLengthReason(code);
 
-      if (code.length !== 3) {
+      if (reason) {
         throw invalid(
           key,
-          `${subject} "${raw.trim()}" no es válida: tiene que ser un código de 3 caracteres, como PES, DOL o USD.`,
+          `${subject} "${raw.trim()}" no es válida: ${reason}, como PES, DOL o USD.`,
           'Los ves con `arcli parametros monedas`.',
         );
       }
@@ -149,7 +151,7 @@ function parseHabitualValue(key: HabitualKey, raw: string, naming: Naming = { na
       return code;
     }
     case 'concepto': {
-      const parsed = billingCommandSchema.shape.concept.safeParse(raw);
+      const parsed = billingConceptSchema.safeParse(raw);
 
       if (!parsed.success) {
         throw invalid(key, `${subject} "${raw.trim()}" no existe.`, 'Usá productos, servicios o productos-servicios.');
@@ -311,7 +313,7 @@ export function applyHabitualChanges(
     ),
   );
 
-  return Object.keys(result).length === 0 ? undefined : (result as ClientData['valoresPorDefecto']);
+  return Object.keys(result).length === 0 ? undefined : result;
 }
 
 /**
@@ -344,11 +346,11 @@ function storedHabitual(client: Pick<ClientData, 'valoresPorDefecto'>, family: H
 }
 
 export function billingHabitualOf(client: Pick<ClientData, 'valoresPorDefecto'>): BillingHabitual {
-  return storedHabitual(client, 'abc') as BillingHabitual;
+  return storedHabitual(client, 'abc');
 }
 
 export function exportHabitualOf(client: Pick<ClientData, 'valoresPorDefecto'>): ExportHabitual {
-  return storedHabitual(client, 'e') as ExportHabitual;
+  return storedHabitual(client, 'e');
 }
 
 /** Lo habitual que no sirve para un comprobante: no se usa y se avisa. */

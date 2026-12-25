@@ -3,9 +3,9 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { VOUCHER_KIND_MAP } from '../../modules/billing/voucher-kind-map';
-import { PdfPlugin } from '../../services/pdf/pdf-plugin';
+import { VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
 import { first } from '../../testing/indices';
+import { mockPdfRender } from '../../testing/pdf-renderer';
 import { stripAnsi } from '../../ui';
 import { onBatchResult } from '../commands/__tests__/batch-review.fake';
 import type { ReviewBatchResultOptions } from '../interactive/batch-review';
@@ -57,12 +57,11 @@ const FC = ['fc', '-m', '1000', '--cs', '--cfinal'];
 const FCEA = ['fcea', '-m', '5000000', '--cs', ...CUIT, '--cbu', '0110599520000012345678'];
 const NCC = ['ncc', '-m', '100', '--cs', '--cfinal'];
 
-/** Config con los datos del emisor y el plugin de PDF falso: devuelve lo que recibe la plantilla. */
+/** Config con los datos del emisor y sin dibujar el PDF: devuelve lo que recibe `@arcli/pdf`. */
 function fakePdf() {
   const render = vi.fn(async (_data: unknown) => new Uint8Array());
 
-  vi.spyOn(PdfPlugin.prototype, 'getStatus').mockReturnValue({ installed: true } as never);
-  vi.spyOn(PdfPlugin.prototype, 'load').mockReturnValue({ render } as never);
+  mockPdfRender(render);
   profile.writeConfig(
     profile.configWith(profile.healthy, {
       ...CLOCK_CONFIG,

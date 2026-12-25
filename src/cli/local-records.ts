@@ -4,11 +4,14 @@ import { type ArcliConfig, type ArcliEnvironment, areBackupsEnabled } from '../m
 import {
   describeLocalSave,
   describeLocalSaves,
+  describeLostPendings,
   type LocalSaveNotice,
   type LocalSaveSubject,
 } from '../modules/local-data/local-save.presenter';
-import type { VoucherRecordStore } from '../modules/vouchers/voucher-record-store';
-import { openSqliteVoucherRecordStore } from '../services/data';
+import type { PendingStore } from '../modules/pending/pending-store';
+import type { ReceivedVoucherStore } from '../modules/vouchers/received-store';
+import type { VoucherImportStore, VoucherRecordStore } from '../modules/vouchers/voucher-record-store';
+import { openSqlitePendingStore, openSqliteReceivedStore, openSqliteVoucherRecordStore } from '../services/data';
 import { systemClock } from '../services/time/system-clock';
 import { attentionNoticesPanel, writeTerminalError } from '../ui';
 
@@ -53,7 +56,7 @@ export function openLocalVoucherRecords(
     readonly environment: ArcliEnvironment;
   },
   options: LocalRecordsOptions = {},
-): VoucherRecordStore {
+): VoucherImportStore & VoucherRecordStore {
   return openSqliteVoucherRecordStore({
     backups: { enabled: areBackupsEnabled(runtime.config) },
     clock: systemClock,
@@ -65,6 +68,69 @@ export function openLocalVoucherRecords(
     singleAttempt: options.singleAttempt,
     version: CLI_VERSION,
   });
+}
+
+/** Los comprobantes recibidos del CUIT y el entorno de `runtime`, en su propia base. */
+export function openLocalReceivedVouchers(
+  runtime: Parameters<typeof openLocalVoucherRecords>[0],
+  onWaiting: () => void,
+): ReceivedVoucherStore {
+  return openSqliteReceivedStore({
+    backups: { enabled: areBackupsEnabled(runtime.config) },
+    clock: systemClock,
+    cuit: String(runtime.cuit),
+    dataDirectory: dataDirectory(),
+    environment: runtime.environment,
+    onWaiting,
+    version: CLI_VERSION,
+  });
+}
+
+export interface LocalPendings {
+  /**
+   * Vacía los datos de los resueltos hace 30 días (`PendingStore.emptyClosed`), después de emitir. Es limpieza: un solo
+   * intento, sin esperar a otro ARCLI, y si falla no se dice nada: queda para la próxima.
+   */
+  readonly cleanUp: () => Promise<void>;
+  readonly store: PendingStore;
+  /** Los avisos de `writeNotices`, para decirlos de otra forma: ya no los escribe. */
+  readonly takeNotices: () => readonly LocalSaveNotice[];
+  /** Si la base estaba dañada y se empezó otra vacía, lo avisa en stderr (después del JSON). Sin nada que avisar, nada. */
+  readonly writeNotices: () => Promise<void>;
+}
+
+/**
+ * La cola de pendientes del CUIT y el entorno de `runtime`, para los cinco lugares que emiten: cada comprobante se
+ * guarda ahí antes de mandarlo. No abre nada hasta el primero. Con la base tomada espera `PENDING_BUSY_TIMEOUT_MS` en total, y un Ctrl+C la corta.
+ */
+export function openLocalPendings(runtime: {
+  readonly cuit: number;
+  readonly environment: ArcliEnvironment;
+}): LocalPendings {
+  const notices: LocalSaveNotice[] = [];
+  const open = (singleAttempt = false) =>
+    openSqlitePendingStore({
+      clock: systemClock,
+      cuit: String(runtime.cuit),
+      dataDirectory: dataDirectory(),
+      environment: runtime.environment,
+      onRecovered: (recovered) => notices.push(describeLostPendings(recovered)),
+      onTablesRestored: () => notices.push(describeLostPendings()),
+      responsive: true,
+      singleAttempt,
+      version: CLI_VERSION,
+    });
+
+  return {
+    async cleanUp() {
+      await open(true)
+        .emptyClosed()
+        .catch(() => undefined);
+    },
+    store: open(),
+    takeNotices: () => notices.splice(0),
+    writeNotices: () => writeLocalDataNoticesAfterJson(notices.splice(0)),
+  };
 }
 
 /** El `lote_id` de un `--cargar` con un array: uno por corrida, el mismo para todos. Uno suelto va sin lote. */

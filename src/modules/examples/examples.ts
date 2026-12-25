@@ -1,14 +1,14 @@
 import { toArgentineCalendarDate } from '../../lib/dates/arca-date';
 import { sectionHeading } from '../../ui/components';
 import { badge, renderLogo, toneText } from '../../ui/primitives';
-import type { VoucherFamily, VoucherKindDefinition } from '../billing/billing.types';
-import { isNote, VOUCHER_FAMILIES, VOUCHER_KIND_MAP, VOUCHER_SHORTCUTS } from '../billing/voucher-kind-map';
 import {
   EXPORT_VOUCHER_KIND,
   type ExportVoucherKind,
   getExportVoucherKindByFamily,
   isExportNote,
-} from '../export/export.kinds';
+} from '../catalog/export-kinds';
+import type { VoucherFamily, VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { isNote, VOUCHER_FAMILIES, VOUCHER_KIND_MAP, VOUCHER_SHORTCUTS } from '../catalog/voucher-kind-map';
 
 const ISSUER_HINT =
   'Estos ejemplos asumen que ya resolviste CUIT emisor, credenciales y, en la versión mínima, también punto de venta por config.';
@@ -231,15 +231,24 @@ function renderFamilyExamples(family: VoucherFamily, dates: ExampleDates): strin
 
 const EXPORT_CLIENT = '--receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" --pais-destino 212';
 
+/**
+ * El total de la E sale de los ítems: `--monto` está deprecado y se saca en la 3.0.0, asi que los ejemplos no lo usan.
+ */
+const EXPORT_ITEM = '--item "Servicios de consultoría|1|1500"';
+
+const EXPORT_NOTE_ITEM = '--item "Ajuste de precio|1|500"';
+
 /** El comando minimo de la factura E por shortcut, sin modo de ejecucion. Lo usa tambien la ayuda de `fe`. */
-const EXPORT_MINIMAL_EXAMPLE = `arcli ${EXPORT_VOUCHER_KIND.shortcut} -m 1500 ${EXPORT_CLIENT} --actividad 620100`;
+const EXPORT_MINIMAL_EXAMPLE = `arcli ${EXPORT_VOUCHER_KIND.shortcut} ${EXPORT_ITEM} ${EXPORT_CLIENT} --actividad 620100`;
 
 /** La nota E toma el cliente, el destino y la moneda de la factura E que ajusta: alcanza con `--ar`. */
 const EXPORT_NOTE_ASSOCIATED = '--ar 1';
 
 /** El comando minimo de una E por shortcut, sin modo de ejecucion. Lo usa tambien la ayuda de `fe`, `nde` y `nce`. */
 export function exportMinimalExample(kind: ExportVoucherKind): string {
-  return isExportNote(kind) ? `arcli ${kind.shortcut} -m 500 ${EXPORT_NOTE_ASSOCIATED}` : EXPORT_MINIMAL_EXAMPLE;
+  return isExportNote(kind)
+    ? `arcli ${kind.shortcut} ${EXPORT_NOTE_ITEM} ${EXPORT_NOTE_ASSOCIATED}`
+    : EXPORT_MINIMAL_EXAMPLE;
 }
 
 /** Las notas E: el asociado alcanza para el minimo; el completo suma items, punto de venta y tipo del asociado. */
@@ -255,16 +264,16 @@ function formatExportNoteExample(kind: ExportVoucherKind): string {
     sectionHeading(kind.displayName),
     '',
     `${badge('MÍNIMA LARGA', 'info')}`,
-    `arcli ${family} ${letter} --monto 500 ${EXPORT_NOTE_ASSOCIATED} --previsualizar`,
+    `arcli ${family} ${letter} ${EXPORT_NOTE_ITEM} ${EXPORT_NOTE_ASSOCIATED} --previsualizar`,
     '',
     `${badge('MÍNIMA CORTA', 'success')}`,
     `${exportMinimalExample(kind)} --previsualizar`,
     '',
     `${badge('COMPLETA LARGA', 'warning')}`,
-    `arcli ${family} ${letter} --monto 500 ${EXPORT_NOTE_ASSOCIATED} --ac fe ${fullFlags.join(' ')} --previsualizar`,
+    `arcli ${family} ${letter} ${EXPORT_NOTE_ASSOCIATED} --ac fe ${fullFlags.join(' ')} --previsualizar`,
     '',
     `${badge('COMPLETA CORTA', 'info')}`,
-    `arcli ${shortcut} -m 500 ${EXPORT_NOTE_ASSOCIATED} --ac fe ${fullFlags.join(' ')} --previsualizar`,
+    `arcli ${shortcut} ${EXPORT_NOTE_ASSOCIATED} --ac fe ${fullFlags.join(' ')} --previsualizar`,
   ].join('\n');
 }
 
@@ -285,16 +294,16 @@ function formatExportExample(dates: ExampleDates): string {
     sectionHeading(EXPORT_VOUCHER_KIND.displayName),
     '',
     `${badge('MÍNIMA LARGA', 'info')}`,
-    `arcli ${family} ${letter} --monto 1500 ${EXPORT_CLIENT} --actividad 620100 --previsualizar`,
+    `arcli ${family} ${letter} ${EXPORT_ITEM} ${EXPORT_CLIENT} --actividad 620100 --previsualizar`,
     '',
     `${badge('MÍNIMA CORTA', 'success')}`,
     `${EXPORT_MINIMAL_EXAMPLE} --previsualizar`,
     '',
     `${badge('COMPLETA LARGA', 'warning')}`,
-    `arcli ${family} ${letter} --monto 1500 ${EXPORT_CLIENT} --actividad 620100 ${fullFlags.join(' ')} --moneda USD --misma-moneda --previsualizar`,
+    `arcli ${family} ${letter} ${EXPORT_CLIENT} --actividad 620100 ${fullFlags.join(' ')} --moneda USD --misma-moneda --previsualizar`,
     '',
     `${badge('COMPLETA CORTA', 'info')}`,
-    `arcli ${shortcut} -m 1500 ${EXPORT_CLIENT} --actividad 620100 ${fullFlags.join(' ')} --mda USD --misma-moneda --previsualizar`,
+    `arcli ${shortcut} ${EXPORT_CLIENT} --actividad 620100 ${fullFlags.join(' ')} --mda USD --misma-moneda --previsualizar`,
   ].join('\n');
 }
 

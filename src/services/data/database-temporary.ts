@@ -12,6 +12,8 @@ import {
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
+import { STALE_TEMPORARY_MS } from '../../lib/time/times';
+
 /**
  * Los temporales donde se arma una base nueva antes de ponerla en su lugar (ARQ-12): `.nueva-<hex>` en la carpeta de
  * la base, con el nombre del mismo largo que el de la base (`comprobantes.db`, `clientes.db`). Así el límite de
@@ -20,12 +22,6 @@ import { basename, dirname, join } from 'node:path';
  */
 const TEMPORARY_PREFIX = '.nueva-';
 const TEMPORARY_NAME = /^\.nueva-[0-9a-f]+$/;
-
-/**
- * Un temporal con más de esto sin tocarse es de un proceso que murió creando la base: se borra. Crear una base tarda
- * milisegundos; el margen es para no borrar nunca uno vivo.
- */
-const STALE_TEMPORARY_MS = 10 * 60 * 1000;
 
 /** Borra sin fallar: la limpieza nunca hace fallar un guardado ni tapa el error que importa. */
 export function removeQuietly(path: string): void {

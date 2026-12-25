@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { stripAnsi } from '../../../ui/primitives';
-import { VOUCHER_KIND_MAP } from '../../billing/voucher-kind-map';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
+import { VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
 import { formatExportVoucherListAsText } from '../../export/export.history.presenter';
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../../export/export.kinds';
 import { formatEmptyVoucherList, formatVoucherListAsText } from '../voucher-history.presenter';
 
 /*

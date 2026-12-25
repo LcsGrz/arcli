@@ -1,0 +1,48 @@
+# Lo rápido, para un PR en borrador: lint, tipos y la suite en un solo Linux. Al pasarlo a listo corre `CI` entero.
+# Es un workflow aparte, y no un modo de `CI`, para que un borrador nunca deje una corrida de `CI` en verde ni un check
+# "validate", que es el que piden `dev` y `main`.
+name: Borrador
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+# Un push nuevo corta la corrida anterior del mismo PR, y pasarlo a listo también: desde ahí corre `CI`.
+concurrency:
+  group: borrador-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  rapido:
+    name: borrador (lint, tipos y suite)
+    if: github.event.pull_request.draft
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Tests
+        run: bun run test

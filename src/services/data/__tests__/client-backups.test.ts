@@ -18,6 +18,7 @@ import {
   openStore,
   OTHER_CUIT,
   scalar,
+  SCHEMA_V1,
   temporaryDataDirectory,
   VERSION,
   voucherRecord,
@@ -173,6 +174,27 @@ describe('restoreClientBackup (DATOS-1)', () => {
     expect(fingerprint(file)).toEqual(before);
     expect(fingerprint(copy)).toEqual(copyBefore);
     expect(readdirSync(dirname(file)).filter((name) => name.includes('reemplazada'))).toEqual([]);
+  });
+
+  // Una copia de antes de migrar es de la versión anterior: se compara con lo que armaban los pasos hasta ahí, no con el
+  // esquema de ahora (al que le faltan columnas de la 1001, pero no le falta nada de lo suyo).
+  it('una copia de la versión anterior sirve: la repone, la migra y la base se sigue usando', async () => {
+    const { copy, dataDirectory, file, open } = await withClientCopy();
+
+    // Como la dejaba la 2.7: sin las columnas de la 1001 ni su índice, en la v1.
+    inspect(copy, (database) =>
+      database.exec(`DROP INDEX clientes_por_uso; ALTER TABLE clientes DROP COLUMN nombre_fantasia;
+        ALTER TABLE clientes DROP COLUMN contacto; ALTER TABLE clientes DROP COLUMN ultimo_uso_el;
+        DELETE FROM migraciones WHERE esquema > ${SCHEMA_V1}; PRAGMA user_version = ${SCHEMA_V1}`),
+    );
+
+    const restored = await restoreClientBackup(options(dataDirectory), copy);
+
+    expect(restored.restoredFrom).toBe(copy);
+    expect(clientCount(file)).toBe(1);
+    await expect(open().create(companyClient({ alias: 'otro', numeroDocumento: '27222222228' }))).resolves.toEqual(
+      expect.objectContaining({ alias: 'otro' }),
+    );
   });
 
   it('una copia de comprobantes.db puesta entre las de clientes da mismatch y no toca la base', async () => {

@@ -27,7 +27,7 @@ import { chooseOrTypeInitialTerm, createScript, type ScriptedAnswer } from './sc
  * mensaje, opciones con las deshabilitadas y su motivo, lo que arranca marcado o escrito, los intentos rechazados y la
  * respuesta), lo que se escribe en la terminal (la vista previa), el comando equivalente y la solicitud a ARCA. La
  * transcripcion se compara con un archivo de `__golden__/pantallas/`, como los golden del `--json`
- * (`src/cli/__tests__/json-golden.test.ts`): para regenerarlos a proposito, `yarn test <archivo> -u` y revisar el diff.
+ * (`src/cli/__tests__/json-golden.test.ts`): para regenerarlos a proposito, `bun run test <archivo> -u` y revisar el diff.
  *
  * Es texto plano: sin color, sin ancho de terminal (los paneles salen con su ancho por defecto), con `\n` y sin la
  * carpeta temporal del sistema, asi da lo mismo en Windows, Linux y macOS.
@@ -338,9 +338,9 @@ export function createScreens(steps: ReadonlyArray<readonly [RegExp, ScriptedAns
   /** La lista que se ve mientras carga: no consume el guion (ver `createScript`). */
   async function chooseStepWhileLoading<T, L>(
     message: string,
-    choices: ReadonlyArray<Choice<T> | Separator>,
-    defaultValue: T | undefined,
-    pageSize: number,
+    _choices: ReadonlyArray<Choice<T> | Separator>,
+    _defaultValue: T | undefined,
+    _pageSize: number,
     loading: Promise<L>,
   ): Promise<{ loaded: L }> {
     events.push({

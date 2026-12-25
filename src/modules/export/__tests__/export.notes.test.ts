@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND, type ExportVoucherKind } from '../../catalog/export-kinds';
 import { resolveExportCurrency } from '../export.currency';
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND, type ExportVoucherKind } from '../export.kinds';
 import {
   applyExportAssociatedDefaults,
   assertExportNoteFields,

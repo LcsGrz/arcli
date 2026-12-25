@@ -44,7 +44,7 @@ cd "$repo"
 if [ "${#tapes[@]}" -eq 0 ]; then
   tapes=(docs/assets/tapes/*.tape)
 fi
-yarn -s build >/dev/null
+bun run --silent build >/dev/null
 
 ARCLI_DEMO_CUIT="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).cuit ?? "")' "$config")"
 export ARCLI_DEMO_HOME="$demo_home" ARCLI_REPO="$repo" ARCLI_DEMO_CUIT

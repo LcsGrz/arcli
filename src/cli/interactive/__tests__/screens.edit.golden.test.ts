@@ -8,7 +8,7 @@ import type { InteractiveSession } from '../session';
 
 import { createScreens, expectScreens, recordFlow, withoutTerminal } from './screens';
 import { createBillingSession, createExportGateway, NOW } from './screens.fixtures';
-import { editing, type ScriptedAnswer } from './script';
+import { editing, KEEP, type ScriptedAnswer } from './script';
 
 /**
  * Golden de pantallas de "No, editar datos" en "¿Emitimos?" (TUI-29 PR 2b): factura, recibo, FCE y consumidor final,
@@ -98,7 +98,6 @@ vi.mock('../../../services/arca/arca-client.factory', () => ({
 
 vi.mock('../../../modules/config/config.service', () => ({
   ConfigService: class {
-    public close() {}
     public changeValues({ set }: { set: ReadonlyArray<readonly [string, string]> }) {
       set.forEach(([key, value]) => savedConfig(key, value));
     }
@@ -363,10 +362,10 @@ const facturaE = [
   [/Moneda del comprobante/, 'Dólares'],
   [/Cómo te pagan/, 'En dólares'],
   [/Descripción del ítem 1/, 'Consultoría de software'],
-  [/Cantidad/, ''],
+  [/Cantidad/, KEEP],
   [/Unidad/, 'unidades'],
   [/^(?:Importe|Precio unitario) en USD/, '1.500'],
-  [/Descripción del ítem 2/, ''],
+  [/Descripción del ítem 2/, KEEP],
   [/Importe total/, 'Confirmar'],
   [/Forma de pago/, ''],
   [/Actividad de WSFEX/, '620100'],
@@ -424,8 +423,8 @@ describe('golden de "No, editar datos": factura E (TUI-29 PR 3)', () => {
 const exportNoteItem = (price: string) =>
   [
     [/^Ítems de .*: modificá o eliminá ítems/, editing({ edit: ['Según detalle'] })],
-    [/Descripción del ítem 1/, ''],
-    [/Cantidad/, ''],
+    [/Descripción del ítem 1/, KEEP],
+    [/Cantidad/, KEEP],
     [/Unidad/, 'unidades'],
     [/^(?:Importe|Precio unitario) en USD/, price],
     [/Importe total/, 'Confirmar'],

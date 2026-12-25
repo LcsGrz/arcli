@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { EXPORT_CREDIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../export.kinds';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
+import { resolveExportInput } from '../export.input';
 import { serializeExportResult } from '../export.serialize';
 import type { ExportExecutionResult, ExportVoucherPayload } from '../export.types';
 
@@ -157,6 +158,18 @@ describe('serializeExportResult', () => {
     expect(json.respuesta).toBeUndefined();
   });
 
+  it('`deprecado` lleva primero las claves de errores y eventos y después lo de la entrada (`--monto`)', async () => {
+    const { input } = resolveExportInput({ flags: { montoTotal: 1500 }, now: new Date('2026-11-11T15:00:00Z') });
+    const response = await emitWithExportAnswer({
+      FEXAuthorizeResult: { ...AUTHORIZATION.FEXAuthorizeResult, FEXEvents: { EventCode: 39, EventMsg: 'Corte' } },
+    });
+
+    expect(serializeExportResult(result({ deprecations: input.deprecations, response })).deprecado).toEqual([
+      '`code` y `message` de `errores` y `eventos` se sacan en la 3.0.0: usá `codigo` y `mensaje`.',
+      expect.stringContaining('`--monto` está deprecado'),
+    ]);
+  });
+
   it('deja el nombre de la unidad en null si la tabla de ARCA no lo trae', () => {
     const json = serializeExportResult(result({ display: { countryName: 'Brasil', unitNames: {} } }));
     const exportacion = json.exportacion as { items: Array<{ unidad: string | null; unidadCodigo: number }> };
@@ -209,11 +222,11 @@ describe('serializeExportResult', () => {
     expect(
       serializeExportResult(
         result({
-          pdf: { error: { code: 'PDF_PLUGIN_MISSING', message: 'Falta el plugin.', suggestion: 'Instalelo.' } },
+          pdf: { error: { code: 'PDF_GENERATION_ERROR', message: 'No se pudo.', suggestion: 'Generalo.' } },
         }),
       ),
     ).toMatchObject({
-      pdf: { error: { codigo: 'PDF_PLUGIN_MISSING', mensaje: 'Falta el plugin.', sugerencia: 'Instalelo.' } },
+      pdf: { error: { codigo: 'PDF_GENERATION_ERROR', mensaje: 'No se pudo.', sugerencia: 'Generalo.' } },
     });
   });
 

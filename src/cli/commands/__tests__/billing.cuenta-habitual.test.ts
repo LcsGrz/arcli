@@ -203,6 +203,9 @@ describe('una cuenta habitual que ya no está guardada', () => {
     expect(error.codigo).toBe('INPUT_VALIDATION_ERROR');
     expect(error.error).toContain('bna');
     expect(error.error).toContain('loro');
+    // No hay otra para elegir: la sugerencia lleva a agregar una, no a una lista vacía.
+    expect(error.sugerencia).toContain('No hay cuentas guardadas: agregá una con `arcli config agregar cuenta');
+    expect(error.sugerencia).not.toContain('Las guardadas');
     expect(sdk.wsfe.createVoucher).not.toHaveBeenCalled();
   });
 

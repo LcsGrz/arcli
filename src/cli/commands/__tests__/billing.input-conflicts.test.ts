@@ -16,7 +16,7 @@ interface Conflict {
   readonly writes?: 'concept' | 'iva';
 }
 
-const IR_TWO = 'Usá `--iva-receptor` o `--ir` para indicar IVA receptor, pero no ambos.';
+const IR_TWO = '`--iva-receptor` y `--ir` son el mismo dato y llegaron con valores distintos ("ri" y "cf")';
 const IR_MIXED = 'Usá `--iva-receptor`, `--ir` o un flag corto `--ir-*`, pero no varios a la vez.';
 const IDENTITY = 'Usá solo una identidad de receptor: `--cuit`, `--cuil`, `--dni`, `--consumidor-final` o `--cfinal`.';
 const CONCEPTS = 'Usá solo un flag de concepto entre `--cs`, `--cp` o `--csp`.';
@@ -50,7 +50,7 @@ const CONFLICTS: readonly Conflict[] = [
     writes: 'iva',
   },
   { args: ['--concepto', 's', '--csp'], message: CONCEPT_MIXED, name: '--concepto con uno corto', writes: 'concept' },
-  { args: ['--ir', 'cf', '--iva-receptor', 'cf'], message: IR_TWO, name: '--ir con --iva-receptor', writes: 'iva' },
+  { args: ['--ir', 'cf', '--iva-receptor', 'ri'], message: IR_TWO, name: '--ir con --iva-receptor', writes: 'iva' },
   { args: ['--ir', 'cf', '--ir-ri'], message: IR_MIXED, name: '--ir con uno corto', writes: 'iva' },
   { message: 'Falta el concepto.', name: 'sin concepto', without: 'concept' },
   { message: 'Falta IVA receptor', name: 'sin IVA receptor', without: 'iva' },
@@ -135,7 +135,7 @@ describe('datos incompatibles en A, B y C', () => {
     [['--cp', '--csp'], CONCEPTS],
     [['--concepto', 's', '--cs'], CONCEPT_MIXED],
     [['--concepto', 's', '--cp'], CONCEPT_MIXED],
-    [['--ir', 'cf', '--iva-receptor', 'cf', '--ir-ri'], IR_TWO],
+    [['--ir', 'cf', '--iva-receptor', 'ri', '--ir-ri'], IR_TWO],
     [['--iva-receptor', 'cf', '--ir-ri'], IR_MIXED],
     [['--cuit', '20111111112', '--cuil', '20111111112'], IDENTITY],
     [['--cuit', '20111111112', '--cfinal'], IDENTITY],

@@ -31,4 +31,10 @@ describe('parseVatBookPeriod', () => {
       expect.objectContaining({ suggestion: expect.stringContaining('--periodo 11/2026') }),
     );
   });
+
+  it('en enero, el mes en curso sugiere diciembre del año anterior', () => {
+    expect(() => parseVatBookPeriod('01/2027', new Date('2027-01-10T15:00:00Z'))).toThrow(
+      expect.objectContaining({ suggestion: 'Probá con un mes cerrado, como `--periodo 12/2026`.' }),
+    );
+  });
 });
