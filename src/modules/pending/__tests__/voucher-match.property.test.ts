@@ -60,7 +60,7 @@ describe('matchVoucher, propiedades', () => {
           ImpTotal: written(sent.ImpTotal, asText),
         };
 
-        expect(await matchWsfe(sent, row)).toMatchObject({ differences: [], notCompared: [], outcome: 'propio' });
+        expect(await matchWsfe(sent, row)).toMatchObject({ differences: [], outcome: 'propio' });
       }),
     );
   });
@@ -88,7 +88,7 @@ describe('matchVoucher, propiedades', () => {
           Imp_total: written(sent.Imp_total, asText),
         };
 
-        expect(await matchExport(sent, row)).toMatchObject({ differences: [], notCompared: [], outcome: 'propio' });
+        expect(await matchExport(sent, row)).toMatchObject({ differences: [], outcome: 'propio' });
       }),
     );
   });

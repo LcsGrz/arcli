@@ -29,7 +29,6 @@
   "exports": {
     ".": "./dist/cli/index.js"
   },
-  "main": "./dist/cli/index.js",
   "bin": {
     "arcli": "dist/cli/index.js"
   },

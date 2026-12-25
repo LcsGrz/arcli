@@ -209,8 +209,8 @@ El CUIT es el de siempre (`cuit`). En una terminal los que falten [se piden ante
 | `--descripcion <texto>`             | `descripcion`            | "Según detalle"                                        |
 | `--condicion-venta <tipo>` (`--cv`) | `condicionVenta`         | `condicionVenta` de la config; sin ella, no se muestra |
 | `--sin-condicion-venta`             | `condicionVenta: null`   | Omite también el valor de la config                    |
-| `--receptor-nombre <texto>`         | `receptorNombre`         | "Consumidor Final" o `- -`                             |
-| `--receptor-domicilio <texto>`      | `receptorDomicilio`      | `- -`                                                  |
+| `--receptor-nombre <texto>`         | `receptorNombre`         | "Consumidor Final" o `-`                               |
+| `--receptor-domicilio <texto>`      | `receptorDomicilio`      | `-`                                                    |
 
 Al facturar con `--cuit` y sin `--ir` (con `consultarPadron` activo, como viene por defecto), el nombre y el domicilio del receptor que no pases salen del padrón de ARCA. Con `--ir` explícito no se consulta el padrón y valen los de la tabla.
 
