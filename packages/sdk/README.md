@@ -187,6 +187,19 @@ const { total, neto, iva, exento, noGravado, alicuotas } = calcularImportes({
 - El descuento sobre el total se reparte entre las alícuotas según lo que pesa cada una. Si los precios tienen el IVA adentro, el descuento en pesos también.
 - El IVA se calcula una vez por alícuota, no por ítem. Las partes suman siempre el total, y la mitad exacta de un centavo redondea al par, como dice el manual de ARCA.
 
+## Revisar una venta antes de emitirla
+
+```js
+import { validar } from '@arcli/sdk';
+
+const problemas = validar(venta, { cuit: '20333333334' });
+// [{ campo: 'servicio.vencimientoPago', codigo: 10036, mensaje: 'El pago no puede vencer antes…' }]
+```
+
+Devuelve todo lo que está mal de una vez, sin hablar con ARCA. `codigo` es el error con el que ARCA la rechazaría, y falta si el dato está tan mal que ni se podría mandar. `emitir` no corre estas reglas: frena lo que no se puede armar, y del resto decide ARCA.
+
+Que no encuentre nada no asegura que ARCA la apruebe: no mira el punto de venta, la cotización del día ni si el CUIT existe. Para armar un formulario están `fechasValidas(concepto)` y `tiposAsociables(letra)`.
+
 ## Consultar el padrón y saber qué letra va
 
 ```js

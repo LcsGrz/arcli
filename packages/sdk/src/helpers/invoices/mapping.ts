@@ -11,7 +11,7 @@ import { isCuit, isDate } from '../validation/shape.js';
 
 import type { Asociado, Clase, CondicionIva, Receptor, Venta } from './types.js';
 
-const CODES: Readonly<Record<Venta['letra'], Readonly<Record<Clase, number>>>> = {
+export const CODES: Readonly<Record<Venta['letra'], Readonly<Record<Clase, number>>>> = {
   A: { factura: 1, 'nota de credito': 3, 'nota de debito': 2, recibo: 4 },
   B: { factura: 6, 'nota de credito': 8, 'nota de debito': 7, recibo: 9 },
   C: { factura: 11, 'nota de credito': 13, 'nota de debito': 12, recibo: 15 },
@@ -36,6 +36,7 @@ const IVA_CONDITIONS: Readonly<Record<CondicionIva, number>> = {
 const IVA_RATES: Readonly<Record<AlicuotaIva, number>> = { 0: 3, 2.5: 9, 5: 8, 10.5: 4, 21: 5, 27: 6 };
 const MAX_POINT_OF_SALE = 99_998;
 
+const isPositiveInteger = (value: number): boolean => Number.isInteger(value) && value > 0;
 const invalid = (mensaje: string): ArcaError => new ArcaError('ENTRADA_INVALIDA', mensaje, { enviado: false });
 
 /** El valor de una tabla. Los tipos ya lo aseguran; desde JavaScript puede venir cualquier cosa. */
@@ -62,15 +63,7 @@ export interface Prepared {
   readonly importes: Importes;
 }
 
-function readReceiver(receptor: Receptor | undefined): {
-  readonly condition: number;
-  readonly receptor?: ComprobanteQr['receptor'];
-} {
-  if (!receptor) {
-    return { condition: IVA_CONDITIONS['consumidor final'] };
-  }
-
-  const { condicionIva, documento } = receptor;
+function readDocument({ documento }: Receptor): NonNullable<ComprobanteQr['receptor']> {
   const tipo = lookUp(DOCUMENTS, documento.tipo, 'El tipo de documento del receptor');
   const numero = documento.numero.replace(/[-.\s]/g, '');
 
@@ -78,10 +71,20 @@ function readReceiver(receptor: Receptor | undefined): {
     throw invalid(`El ${documento.tipo} del receptor no es válido.`);
   }
 
-  return {
-    condition: lookUp(IVA_CONDITIONS, condicionIva, 'La condición frente al IVA del receptor'),
-    receptor: { numero, tipo },
-  };
+  return { numero, tipo };
+}
+
+const readIvaCondition = ({ receptor }: Venta): number =>
+  lookUp(IVA_CONDITIONS, receptor?.condicionIva ?? 'consumidor final', 'La condición frente al IVA del receptor');
+
+function readReceiver({ letra, receptor }: Venta): ComprobanteQr['receptor'] {
+  const document = receptor && readDocument(receptor);
+
+  if ((letra === 'A' || letra === 'M') && document?.tipo !== DOCUMENTS.CUIT) {
+    throw invalid(`Una ${letra} va a un receptor con CUIT.`);
+  }
+
+  return document;
 }
 
 function associatedFields(asociado: Asociado): Pick<FECAEDetRequest, 'CbtesAsoc' | 'PeriodoAsoc'> {
@@ -110,25 +113,113 @@ function associatedFields(asociado: Asociado): Pick<FECAEDetRequest, 'CbtesAsoc'
   };
 }
 
-function serviceFields({
-  concepto,
-  servicio,
-}: Venta): Pick<FECAEDetRequest, 'FchServDesde' | 'FchServHasta' | 'FchVtoPago'> {
-  if (concepto === undefined || concepto === 'productos') {
-    return {};
-  }
-
-  // Los tipos ya lo piden; desde JavaScript puede faltar.
-  if (!servicio) {
+/** Los tipos ya lo piden; desde JavaScript puede faltar. */
+function assertService({ concepto = 'productos', servicio }: Venta): void {
+  if (concepto !== 'productos' && !servicio) {
     throw invalid('Un servicio lleva su período y el vencimiento del pago, en `servicio`.');
   }
-
-  return {
-    FchServDesde: toArcaDate(servicio.desde, 'El comienzo del servicio'),
-    FchServHasta: toArcaDate(servicio.hasta, 'El final del servicio'),
-    FchVtoPago: toArcaDate(servicio.vencimientoPago, 'El vencimiento del pago'),
-  };
 }
+
+const SERVICE_DATES = {
+  desde: 'El comienzo del servicio',
+  hasta: 'El final del servicio',
+  vencimientoPago: 'El vencimiento del pago',
+} as const;
+
+function serviceDate(
+  { concepto = 'productos', servicio }: Venta,
+  field: keyof typeof SERVICE_DATES,
+): string | undefined {
+  return concepto === 'productos' || !servicio ? undefined : toArcaDate(servicio[field], SERVICE_DATES[field]);
+}
+
+function serviceFields(venta: Venta): Pick<FECAEDetRequest, 'FchServDesde' | 'FchServHasta' | 'FchVtoPago'> {
+  const FchServDesde = serviceDate(venta, 'desde');
+  const FchServHasta = serviceDate(venta, 'hasta');
+  const FchVtoPago = serviceDate(venta, 'vencimientoPago');
+
+  return FchServDesde && FchServHasta && FchVtoPago ? { FchServDesde, FchServHasta, FchVtoPago } : {};
+}
+
+function assertPointOfSale({ puntoVenta }: Venta): void {
+  if (!Number.isInteger(puntoVenta) || puntoVenta < 1 || puntoVenta > MAX_POINT_OF_SALE) {
+    throw invalid(`El punto de venta tiene que ser un número de 1 a ${MAX_POINT_OF_SALE}.`);
+  }
+}
+
+function assertLetter({ letra }: Venta): void {
+  if (!Object.hasOwn(CODES, letra)) {
+    throw invalid('La letra tiene que ser A, B, C o M.');
+  }
+}
+
+function assertAssociated({ asociado, clase = 'factura' }: Venta): void {
+  const isNote = clase === 'nota de credito' || clase === 'nota de debito';
+
+  if (isNote !== (asociado !== undefined)) {
+    throw invalid(
+      isNote
+        ? 'Una nota lleva el comprobante o el período que corrige, en `asociado`.'
+        : 'Solo una nota lleva `asociado`.',
+    );
+  }
+
+  if (!asociado) return;
+
+  if (!('periodo' in asociado) && ![asociado.numero, asociado.puntoVenta, asociado.tipo].every(isPositiveInteger)) {
+    throw invalid('El comprobante asociado lleva `tipo`, `puntoVenta` y `numero`, enteros mayores que 0.');
+  }
+
+  associatedFields(asociado);
+}
+
+/** Los tipos ya la piden. Desde JavaScript, tomarla como 1 emitiría por otro valor. */
+function assertCurrency({ moneda }: Venta): void {
+  if (moneda && !(moneda.cotizacion > 0)) {
+    throw invalid('Una moneda lleva su `cotizacion`: cuántos pesos vale una unidad.');
+  }
+}
+
+const readTaxes = ({ tributos }: Venta) =>
+  (tributos ?? []).map(({ alicuota, base, descripcion, id, importe }) => {
+    const cents = toCents(readDecimal(importe, 'El importe de un tributo', 2));
+
+    return {
+      cents,
+      row: {
+        Alic: alicuota,
+        BaseImp: fromCents(toCents(readDecimal(base, 'La base de un tributo', 2))),
+        Desc: descripcion,
+        Id: id,
+        Importe: fromCents(cents),
+      },
+    };
+  });
+
+const SHAPE_CHECKS: readonly (readonly [campo: string, check: (venta: Venta) => unknown])[] = [
+  ['puntoVenta', assertPointOfSale],
+  ['letra', assertLetter],
+  ['clase', ({ clase = 'factura' }) => lookUp(CODES.A, clase, 'La clase')],
+  ['fecha', ({ fecha }) => fecha !== undefined && toArcaDate(fecha, 'La fecha')],
+  ['concepto', ({ concepto = 'productos' }) => lookUp(CONCEPTS, concepto, 'El concepto')],
+  ['servicio', assertService],
+  ['servicio.desde', (venta) => serviceDate(venta, 'desde')],
+  ['servicio.hasta', (venta) => serviceDate(venta, 'hasta')],
+  ['servicio.vencimientoPago', (venta) => serviceDate(venta, 'vencimientoPago')],
+  ['asociado', assertAssociated],
+  ['receptor.condicionIva', readIvaCondition],
+  ['receptor.documento', readReceiver],
+  ['moneda', assertCurrency],
+  ['items', calcularImportes],
+  ['tributos', readTaxes],
+];
+
+/**
+ * Lo que hace falta para poder armar el pedido, sin mirar las reglas de ARCA: cada revisión con el campo que mira. Falla
+ * con un `ArcaError`.
+ */
+export const shapeChecks = (venta: Venta): readonly (readonly [campo: string, check: () => unknown])[] =>
+  SHAPE_CHECKS.map(([campo, check]) => [campo, () => check(venta)]);
 
 /** Lo arma como para mandarlo: lo que no se podría escribir falla acá, y no con medio lote emitido. */
 function assertWritable(detail: Prepared['detail'], CbteTipo: number, PtoVta: number): void {
@@ -147,58 +238,15 @@ function assertWritable(detail: Prepared['detail'], CbteTipo: number, PtoVta: nu
 
 /** Revisa la venta y la pasa a los nombres de ARCA. No habla con ARCA: lo que está mal falla acá. */
 export function prepare(venta: Venta, cuit: string, now: number): Prepared {
-  const {
-    asociado,
-    clase = 'factura',
-    concepto = 'productos',
-    letra,
-    moneda,
-    opcionales,
-    puntoVenta,
-    tributos,
-  } = venta;
+  for (const [, check] of shapeChecks(venta)) {
+    check();
+  }
+
+  const { asociado, clase = 'factura', concepto = 'productos', letra, moneda, opcionales, puntoVenta } = venta;
   const fecha = venta.fecha ?? todayInArgentina(now);
-
-  if (!Number.isInteger(puntoVenta) || puntoVenta < 1 || puntoVenta > MAX_POINT_OF_SALE) {
-    throw invalid(`El punto de venta tiene que ser un número de 1 a ${MAX_POINT_OF_SALE}.`);
-  }
-
-  if (!Object.hasOwn(CODES, letra)) {
-    throw invalid('La letra tiene que ser A, B, C o M.');
-  }
-
-  const isNote = clase === 'nota de credito' || clase === 'nota de debito';
-
-  if (isNote !== (asociado !== undefined)) {
-    throw invalid(
-      isNote
-        ? 'Una nota lleva el comprobante o el período que corrige, en `asociado`.'
-        : 'Solo una nota lleva `asociado`.',
-    );
-  }
-
-  const { condition, receptor } = readReceiver(venta.receptor);
-
-  if ((letra === 'A' || letra === 'M') && receptor?.tipo !== DOCUMENTS.CUIT) {
-    throw invalid(`Una ${letra} va a un receptor con CUIT.`);
-  }
-
-  // Los tipos ya la piden. Desde JavaScript, tomarla como 1 emitiría por otro valor.
-  if (moneda && !(moneda.cotizacion > 0)) {
-    throw invalid('Una moneda lleva su `cotizacion`: cuántos pesos vale una unidad.');
-  }
-
+  const receptor = readReceiver(venta);
   const importes = calcularImportes(venta);
-  const taxes = (tributos ?? []).map(({ alicuota, base, descripcion, id, importe }) => ({
-    cents: toCents(readDecimal(importe, 'El importe de un tributo', 2)),
-    row: {
-      Alic: alicuota,
-      BaseImp: fromCents(toCents(readDecimal(base, 'La base de un tributo', 2))),
-      Desc: descripcion,
-      Id: id,
-      Importe: fromCents(toCents(readDecimal(importe, 'El importe de un tributo', 2))),
-    },
-  }));
+  const taxes = readTaxes(venta);
   const taxCents = taxes.reduce((sum, { cents }) => sum + cents, 0n);
   const total = fromCents(BigInt(Math.round(importes.total * 100)) + taxCents);
   const { codigo = 'PES', cotizacion = 1 } = moneda ?? {};
@@ -207,7 +255,7 @@ export function prepare(venta: Venta, cuit: string, now: number): Prepared {
   const detail: Prepared['detail'] = {
     CbteFch: toArcaDate(fecha, 'La fecha'),
     Concepto: lookUp(CONCEPTS, concepto, 'El concepto'),
-    CondicionIVAReceptorId: condition,
+    CondicionIVAReceptorId: readIvaCondition(venta),
     DocNro: Number(receptor?.numero ?? 0),
     DocTipo: receptor?.tipo ?? UNIDENTIFIED,
     ImpIVA: importes.iva,

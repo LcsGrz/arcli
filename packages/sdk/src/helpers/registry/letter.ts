@@ -1,7 +1,7 @@
 import type { CondicionIva } from '../invoices/types.js';
 
 /** A quiénes un responsable inscripto les hace A (WSFEv1, condiciones de IVA por letra: si no coincide, error 10243). */
-const RECEIVES_A: ReadonlySet<CondicionIva> = new Set([
+export const RECEIVES_A: ReadonlySet<CondicionIva> = new Set([
   'monotributista social',
   'monotributo',
   'monotributo promovido',

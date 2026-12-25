@@ -33,6 +33,8 @@ export type {
   ResultadoLote,
   Venta,
 } from './helpers/invoices/types.js';
+export type { OpcionesValidar, Problema } from './helpers/invoices/validate.js';
+export { fechasValidas, tiposAsociables, validar } from './helpers/invoices/validate.js';
 export { letraPara } from './helpers/registry/letter.js';
 export type { Padron, Persona } from './helpers/registry/registry.js';
 export type {
