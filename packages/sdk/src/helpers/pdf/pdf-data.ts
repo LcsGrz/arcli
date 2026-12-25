@@ -3,7 +3,16 @@ import type { FECompConsResponse } from '../../arca/services/wsfe/types.js';
 import { ArcaError } from '../../arca/transport/errors.js';
 import { calcularImportes, type VentaConIva, type VentaSinIva } from '../amounts/amounts.js';
 import { distribute } from '../amounts/decimal.js';
-import { CODES, DOCUMENTS, IVA_CONDITIONS, IVA_RATES, prepare, UNIDENTIFIED } from '../invoices/mapping.js';
+import {
+  CODES,
+  DOCUMENTS,
+  FCE_CODES,
+  FCE_OPTIONALS,
+  IVA_CONDITIONS,
+  IVA_RATES,
+  prepare,
+  UNIDENTIFIED,
+} from '../invoices/mapping.js';
 import type { CondicionIva, IdentidadComprobante, Resultado, Venta } from '../invoices/types.js';
 import { toArcaDate } from '../validation/dates.js';
 
@@ -117,10 +126,6 @@ const addAmounts = (...amounts: readonly (number | undefined)[]): number =>
 
 const EMPTY = '-';
 const GENERIC_ITEM = 'Según detalle';
-/** Las FCE, por letra: factura, nota de débito y nota de crédito. */
-const FCE_CODES = { A: [201, 202, 203], B: [206, 207, 208], C: [211, 212, 213] } as const;
-/** Los `Opcionales` de una FCE (WSFEv1). */
-const FCE_OPTIONALS = { alias: '2102', cancellation: '22', cbu: '2101', transfer: '27' } as const;
 const FCE_TRANSFERS: Readonly<Record<string, string>> = {
   ADC: 'ADC - Agente de Depósito Colectivo',
   SCA: 'SCA - Sistema de Circulación Abierta',
@@ -150,9 +155,11 @@ const MONOTRIBUTO_CONDITIONS: ReadonlySet<number> = new Set([
 /** Los tributos nacionales indirectos de la tabla de ARCA: impuestos nacionales e internos. */
 const INDIRECT_TAXES: ReadonlySet<number> = new Set([1, 4]);
 
+const isFce = (letter: Letter, tipo: number): boolean => Object.values(FCE_CODES[letter]).includes(tipo);
+
 function letterOf(tipo: number): Letter {
   const letter = (['A', 'B', 'C'] as const).find(
-    (candidate) => Object.values(CODES[candidate]).includes(tipo) || FCE_CODES[candidate].some((code) => code === tipo),
+    (candidate) => Object.values(CODES[candidate]).includes(tipo) || isFce(candidate, tipo),
   );
 
   if (!letter) throw invalid('Por ahora hay PDF de A, B y C: no de M ni de exportación.');
@@ -387,7 +394,7 @@ export function toPdfData(
         iibb: emisor.ingresosBrutos,
         razonSocial: emisor.razonSocial,
       },
-      ...(FCE_CODES[letter].some((code) => code === tipo) ? { fce: fceOf(detail) ?? {} } : {}),
+      ...(isFce(letter, tipo) ? { fce: fceOf(detail) ?? {} } : {}),
       ...optionalDates(detail),
       ...(ImpOpEx ? { importeExento: ImpOpEx } : {}),
       // La A discrimina el neto; en la B y la C este renglón es el subtotal.

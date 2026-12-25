@@ -196,7 +196,7 @@ describe('lo que no se puede anular bien, no se adivina', () => {
     await expect(cancel(a, {}, changes)).rejects.toMatchObject({ codigo });
   });
 
-  it('uno que no existe, o una FCE', async () => {
+  it('uno que no existe, o una FCE sin decir si anula', async () => {
     const wsfe = {
       FECompConsultar: async () =>
         Promise.resolve({ FECompConsultarResult: { Errors: { Err: [{ Code: 602, Msg: 'No existe' }] } } }),
@@ -204,7 +204,7 @@ describe('lo que no se puede anular bien, no se adivina', () => {
     const { prepararAnulacion } = createInvoices({ wsfe }, { cuit, entorno: 'testing' });
 
     await expect(prepararAnulacion({ numero: 7, puntoVenta: 4, tipo: 11 })).rejects.toThrow('no tiene ese comprobante');
-    await expect(prepararAnulacion({ numero: 7, puntoVenta: 4, tipo: 201 })).rejects.toThrow('no FCE');
+    await expect(prepararAnulacion({ numero: 7, puntoVenta: 4, tipo: 201 })).rejects.toThrow('anulaFce');
   });
 });
 

@@ -50,6 +50,8 @@ export type {
   Asociado,
   Clase,
   CondicionIva,
+  DatosFacturaFce,
+  DatosNotaFce,
   IdentidadComprobante,
   Motivo,
   Receptor,

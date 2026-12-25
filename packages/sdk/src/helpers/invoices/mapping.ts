@@ -17,6 +17,14 @@ export const CODES: Readonly<Record<Venta['letra'], Readonly<Record<Clase, numbe
   C: { factura: 11, 'nota de credito': 13, 'nota de debito': 12, recibo: 15 },
   M: { factura: 51, 'nota de credito': 53, 'nota de debito': 52, recibo: 54 },
 };
+/** Las FCE, por letra. */
+export const FCE_CODES: Readonly<Record<'A' | 'B' | 'C', Readonly<Record<Exclude<Clase, 'recibo'>, number>>>> = {
+  A: { factura: 201, 'nota de credito': 203, 'nota de debito': 202 },
+  B: { factura: 206, 'nota de credito': 208, 'nota de debito': 207 },
+  C: { factura: 211, 'nota de credito': 213, 'nota de debito': 212 },
+};
+/** Los `Opcionales` de una FCE. */
+export const FCE_OPTIONALS = { alias: '2102', cancellation: '22', cbu: '2101', transfer: '27' } as const;
 export const CONCEPTS = { productos: 1, 'productos y servicios': 3, servicios: 2 } as const;
 export const DOCUMENTS = { CUIL: 86, CUIT: 80, DNI: 96 } as const;
 export const UNIDENTIFIED = 99;
@@ -92,7 +100,8 @@ function readReceiver({ letra, receptor }: Venta): ComprobanteQr['receptor'] {
   return document;
 }
 
-function associatedFields(asociado: Asociado): Pick<FECAEDetRequest, 'CbtesAsoc' | 'PeriodoAsoc'> {
+/** Una nota FCE dice además de quién es el comprobante: tiene que ser de quien la emite. */
+function associatedFields(asociado: Asociado, cuit?: string): Pick<FECAEDetRequest, 'CbtesAsoc' | 'PeriodoAsoc'> {
   if ('periodo' in asociado) {
     return {
       PeriodoAsoc: {
@@ -109,6 +118,7 @@ function associatedFields(asociado: Asociado): Pick<FECAEDetRequest, 'CbtesAsoc'
       CbteAsoc: [
         {
           ...(fecha === undefined ? {} : { CbteFch: toArcaDate(fecha, 'La fecha del comprobante asociado') }),
+          ...(cuit === undefined ? {} : { Cuit: cuit }),
           Nro: numero,
           PtoVta: puntoVenta,
           Tipo: tipo,
@@ -138,12 +148,90 @@ function serviceDate(
   return concepto === 'productos' || !servicio ? undefined : toArcaDate(servicio[field], SERVICE_DATES[field]);
 }
 
-function serviceFields(venta: Venta): Pick<FECAEDetRequest, 'FchServDesde' | 'FchServHasta' | 'FchVtoPago'> {
+const isNote = ({ clase }: Venta): boolean => clase === 'nota de credito' || clase === 'nota de debito';
+
+/** Las notas FCE van sin vencimiento del pago (10175), y las facturas FCE de productos, con él (10163). */
+function paymentField(venta: Venta): Pick<FECAEDetRequest, 'FchVtoPago'> {
+  const { fce } = venta;
+
+  if (fce && 'anula' in fce) return {};
+
+  const date =
+    fce?.vencimientoPago === undefined
+      ? serviceDate(venta, 'vencimientoPago')
+      : toArcaDate(fce.vencimientoPago, SERVICE_DATES.vencimientoPago);
+
+  return date ? { FchVtoPago: date } : {};
+}
+
+function typeOf({ clase = 'factura', fce, letra }: Venta): number {
+  if (!fce) return lookUp(CODES[letra], clase, 'La clase');
+  if (letra === 'M' || clase === 'recibo') throw invalid('Una FCE es una factura o una nota A, B o C.');
+
+  return lookUp(FCE_CODES[letra], clase, 'La clase');
+}
+
+function assertFce(venta: Venta): void {
+  const { asociado, concepto = 'productos', fce } = venta;
+
+  if (!fce) return;
+
+  typeOf(venta);
+
+  if (readReceiver(venta)?.tipo !== DOCUMENTS.CUIT) throw invalid('Una FCE va a un receptor con CUIT.');
+
+  if (isNote(venta)) {
+    if (!('anula' in fce) || typeof fce.anula !== 'boolean') {
+      throw invalid('Una nota FCE dice si anula, en `fce.anula`, y no lleva los datos de la factura.');
+    }
+
+    if (!asociado || 'periodo' in asociado || !asociado.fecha) {
+      throw invalid('Una nota FCE lleva el comprobante que corrige con su fecha, y no un período.');
+    }
+
+    return;
+  }
+
+  if ('anula' in fce) throw invalid('Solo una nota FCE lleva `fce.anula`.');
+  if (!/^\d{22}$/.test(fce.cbu)) throw invalid('Una factura FCE lleva una CBU de 22 números.');
+  if (fce.alias !== undefined && !/^[\w.-]{6,20}$/.test(fce.alias))
+    throw invalid('El alias tiene de 6 a 20 caracteres.');
+  if (!['ADC', 'SCA'].includes(fce.transferencia)) throw invalid('`fce.transferencia` es SCA o ADC.');
+
+  if ((concepto === 'productos') !== (fce.vencimientoPago !== undefined)) {
+    throw invalid(
+      concepto === 'productos'
+        ? 'Una factura FCE lleva cuándo vence el pago, en `fce.vencimientoPago`.'
+        : 'En servicios, cuándo vence el pago va en `servicio.vencimientoPago`.',
+    );
+  }
+
+  paymentField(venta);
+}
+
+function readOptionals({ fce, opcionales = [] }: Venta): readonly { readonly Id: string; readonly Valor: string }[] {
+  const own = !fce
+    ? []
+    : 'anula' in fce
+      ? [{ Id: FCE_OPTIONALS.cancellation, Valor: fce.anula ? 'S' : 'N' }]
+      : [
+          { Id: FCE_OPTIONALS.cbu, Valor: fce.cbu },
+          ...(fce.alias === undefined ? [] : [{ Id: FCE_OPTIONALS.alias, Valor: fce.alias }]),
+          { Id: FCE_OPTIONALS.transfer, Valor: fce.transferencia },
+        ];
+
+  if (opcionales.some(({ id }) => own.some(({ Id }) => Id === id))) {
+    throw invalid('Un dato de `opcionales` ya va en `fce`.');
+  }
+
+  return [...own, ...opcionales.map(({ id, valor }) => ({ Id: id, Valor: valor }))];
+}
+
+function serviceFields(venta: Venta): Pick<FECAEDetRequest, 'FchServDesde' | 'FchServHasta'> {
   const FchServDesde = serviceDate(venta, 'desde');
   const FchServHasta = serviceDate(venta, 'hasta');
-  const FchVtoPago = serviceDate(venta, 'vencimientoPago');
 
-  return FchServDesde && FchServHasta && FchVtoPago ? { FchServDesde, FchServHasta, FchVtoPago } : {};
+  return FchServDesde && FchServHasta ? { FchServDesde, FchServHasta } : {};
 }
 
 function assertPointOfSale({ puntoVenta }: Venta): void {
@@ -158,12 +246,12 @@ function assertLetter({ letra }: Venta): void {
   }
 }
 
-function assertAssociated({ asociado, clase = 'factura' }: Venta): void {
-  const isNote = clase === 'nota de credito' || clase === 'nota de debito';
+function assertAssociated(venta: Venta): void {
+  const { asociado } = venta;
 
-  if (isNote !== (asociado !== undefined)) {
+  if (isNote(venta) !== (asociado !== undefined)) {
     throw invalid(
-      isNote
+      isNote(venta)
         ? 'Una nota lleva el comprobante o el período que corrige, en `asociado`.'
         : 'Solo una nota lleva `asociado`.',
     );
@@ -214,6 +302,8 @@ const SHAPE_CHECKS: readonly (readonly [campo: string, check: (venta: Venta) => 
   ['asociado', assertAssociated],
   ['receptor.condicionIva', readIvaCondition],
   ['receptor.documento', readReceiver],
+  ['fce', assertFce],
+  ['opcionales', readOptionals],
   ['moneda', assertCurrency],
   ['items', calcularImportes],
   ['tributos', readTaxes],
@@ -247,7 +337,7 @@ export function prepare(venta: Venta, cuit: string, now: number): Prepared {
     check();
   }
 
-  const { asociado, clase = 'factura', concepto = 'productos', letra, moneda, opcionales, puntoVenta } = venta;
+  const { asociado, concepto = 'productos', fce, moneda, puntoVenta } = venta;
   const fecha = venta.fecha ?? todayInArgentina(now);
   const receptor = readReceiver(venta);
   const importes = calcularImportes(venta);
@@ -255,7 +345,8 @@ export function prepare(venta: Venta, cuit: string, now: number): Prepared {
   const taxCents = taxes.reduce((sum, { cents }) => sum + cents, 0n);
   const total = fromCents(BigInt(Math.round(importes.total * 100)) + taxCents);
   const { codigo = 'PES', cotizacion = 1 } = moneda ?? {};
-  const tipo = lookUp(CODES[letra], clase, 'La clase');
+  const tipo = typeOf(venta);
+  const optionals = readOptionals(venta);
 
   const detail: Prepared['detail'] = {
     CbteFch: toArcaDate(fecha, 'La fecha'),
@@ -273,7 +364,8 @@ export function prepare(venta: Venta, cuit: string, now: number): Prepared {
     MonId: codigo,
     ...(codigo !== 'PES' && moneda ? { CanMisMonExt: moneda.seCobraEnElla ? 'S' : 'N' } : {}),
     ...serviceFields(venta),
-    ...(asociado ? associatedFields(asociado) : {}),
+    ...paymentField(venta),
+    ...(asociado ? associatedFields(asociado, fce ? cuit : undefined) : {}),
     ...(importes.alicuotas.length > 0
       ? {
           Iva: {
@@ -286,9 +378,7 @@ export function prepare(venta: Venta, cuit: string, now: number): Prepared {
         }
       : {}),
     ...(taxes.length > 0 ? { Tributos: { Tributo: taxes.map(({ row }) => row) } } : {}),
-    ...(opcionales?.length
-      ? { Opcionales: { Opcional: opcionales.map(({ id, valor }) => ({ Id: id, Valor: valor })) } }
-      : {}),
+    ...(optionals.length > 0 ? { Opcionales: { Opcional: optionals } } : {}),
   };
 
   assertWritable(detail, tipo, puntoVenta);

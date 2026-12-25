@@ -5,7 +5,7 @@ import { RECEIVES_A } from '../registry/letter.js';
 import { addDays, todayInArgentina } from '../validation/dates.js';
 import { isDate } from '../validation/shape.js';
 
-import { CODES, prepare, shapeChecks } from './mapping.js';
+import { CODES, FCE_CODES, prepare, shapeChecks } from './mapping.js';
 import type { CondicionIva, Venta } from './types.js';
 
 export interface Problema {
@@ -70,18 +70,26 @@ export function fechasValidas(
   return { desde: addDays(hoy, -5), hasta: latest < endOfMonth ? latest : endOfMonth };
 }
 
+/** Una FCE, hasta 5 días para atrás y 1 para adelante, sin pasar de mes. También en servicios. */
+function fceDates(hoy: string): { readonly desde: string; readonly hasta: string } {
+  const { desde, hasta } = fechasValidas('productos', hoy);
+  const tomorrow = addDays(hoy, 1);
+
+  return { desde, hasta: tomorrow < hasta ? tomorrow : hasta };
+}
+
 /** Los tipos de comprobante que puede corregir una nota de esa letra (error 10040): los de la misma. */
 export const tiposAsociables = (letra: Venta['letra']): readonly number[] => Object.values(CODES[letra]);
 
 /** Los números son los errores de WSFEv1 v4.7; están probados contra ARCA testing. */
 const RULES: readonly Rule[] = [
-  ({ concepto }, { fecha, hoy }) => {
-    const { desde, hasta } = fechasValidas(concepto, hoy);
+  ({ concepto, fce }, { fecha, hoy }) => {
+    const { desde, hasta } = fce ? fceDates(hoy) : fechasValidas(concepto, hoy);
 
     if (!isDate(fecha) || (fecha >= desde && fecha <= hasta)) return undefined;
 
     // Si no pasa los 5 días, lo que la deja afuera es el mes.
-    const isOtherMonth = fecha > hasta && fecha <= addDays(hoy, 5);
+    const isOtherMonth = fecha > hasta && fecha <= addDays(hoy, fce ? 1 : 5);
 
     return {
       campo: 'fecha',
@@ -150,8 +158,34 @@ const RULES: readonly Rule[] = [
           mensaje: 'A un no categorizado se le percibe IVA: falta el tributo 13.',
         }
       : undefined,
-  ({ asociado, letra }) => {
-    if (!asociado || 'periodo' in asociado) return undefined;
+  ({ concepto = 'productos', fce, servicio }, { fecha, hoy }) => {
+    if (!fce || 'anula' in fce) return undefined;
+
+    const isProduct = concepto === 'productos';
+    const due = isProduct ? fce.vencimientoPago : servicio?.vencimientoPago;
+
+    return due !== undefined && areDates(due, fecha) && (due < fecha || due < hoy)
+      ? {
+          campo: isProduct ? 'fce.vencimientoPago' : 'servicio.vencimientoPago',
+          codigo: 10_164,
+          mensaje: 'El pago de una FCE no puede vencer antes de hoy ni de la fecha de la factura.',
+        }
+      : undefined;
+  },
+  ({ asociado, fce, letra }) =>
+    fce &&
+    asociado &&
+    !('periodo' in asociado) &&
+    letra !== 'M' &&
+    !Object.values(FCE_CODES[letra]).includes(asociado.tipo)
+      ? {
+          campo: 'asociado.tipo',
+          codigo: 10_156,
+          mensaje: `Una nota FCE ${letra} corrige una FCE ${letra}.`,
+        }
+      : undefined,
+  ({ asociado, fce, letra }) => {
+    if (fce || !asociado || 'periodo' in asociado) return undefined;
 
     const { tipo } = asociado;
     const other = (['A', 'B', 'C', 'M'] as const).find((candidate) => tiposAsociables(candidate).includes(tipo));

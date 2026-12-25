@@ -5,10 +5,15 @@ import type { AlicuotaIva, Importe } from '../amounts/amounts.js';
 import { distribute, divideHalfEven, fromCents, readDecimal, toCents } from '../amounts/decimal.js';
 import { fromArcaDate, todayInArgentina } from '../validation/dates.js';
 
-import { CODES, CONCEPTS, DOCUMENTS, IVA_CONDITIONS, IVA_RATES, UNIDENTIFIED } from './mapping.js';
+import { CODES, CONCEPTS, DOCUMENTS, FCE_CODES, IVA_CONDITIONS, IVA_RATES, UNIDENTIFIED } from './mapping.js';
 import type { Clase, CondicionIva, IdentidadComprobante, Receptor, Venta } from './types.js';
 
 export interface OpcionesAnulacion extends QueryOptions {
+  /**
+   * Solo para una factura FCE, y obligatorio: `true` si el comprador ya la rechazó en el Registro de FCE, `false` si la
+   * nota ajusta el saldo. Se ve con `arca.fce.cuenta`.
+   */
+  readonly anulaFce?: boolean;
   /** La del receptor, si ARCA no la tiene: en los comprobantes viejos no se informaba. */
   readonly condicionIva?: CondicionIva;
   /** Para anular una parte: cuánto, con IVA y tributos, en la moneda del comprobante. Si falta, todo. */
@@ -31,14 +36,19 @@ function nameOf<Name extends string>(
   return (Object.keys(table) as Name[]).find((name) => table[name] === code);
 }
 
-function readType(tipo: number): { readonly clase: Clase; readonly letra: Venta['letra'] } {
+function readType(tipo: number): {
+  readonly clase: Clase;
+  readonly isFce: boolean;
+  readonly letra: Venta['letra'];
+} {
   for (const letra of ['A', 'B', 'C', 'M'] as const) {
     const clase = nameOf(CODES[letra], tipo);
 
-    if (clase) return { clase, letra };
+    if (clase) return { clase, isFce: false, letra };
+    if (letra !== 'M' && FCE_CODES[letra].factura === tipo) return { clase: 'factura', isFce: true, letra };
   }
 
-  throw invalid('Por ahora se anulan comprobantes A, B, C y M: no FCE ni de exportación.');
+  throw invalid('Por ahora se anulan comprobantes A, B, C y M, y facturas FCE: no notas FCE ni exportación.');
 }
 
 function readReceiver(original: Original, condicionIva: CondicionIva | undefined): Receptor | undefined {
@@ -146,10 +156,19 @@ function readService(original: Original): Pick<Venta, 'concepto' | 'servicio'> {
 export async function prepareCancellation(
   consult: (comprobante: IdentidadComprobante, opciones: QueryOptions) => Promise<Original | undefined>,
   comprobante: IdentidadComprobante,
-  { condicionIva, importe, ...options }: OpcionesAnulacion,
+  { anulaFce, condicionIva, importe, ...options }: OpcionesAnulacion,
 ): Promise<Venta> {
   const { numero, puntoVenta, tipo } = comprobante;
-  const { clase, letra } = readType(tipo);
+  const { clase, isFce, letra } = readType(tipo);
+
+  if (isFce !== (anulaFce !== undefined)) {
+    throw invalid(
+      isFce
+        ? 'Para una FCE falta `anulaFce`: si el comprador ya la rechazó.'
+        : '`anulaFce` va solo para una factura FCE.',
+    );
+  }
+
   const original = await consult(comprobante, options);
 
   if (!original) throw invalid('ARCA no tiene ese comprobante: no hay nada que anular.');
@@ -171,6 +190,7 @@ export async function prepareCancellation(
   return {
     asociado: { ...(fecha === undefined ? {} : { fecha }), numero, puntoVenta, tipo },
     clase: clase === 'nota de credito' ? 'nota de debito' : 'nota de credito',
+    ...(anulaFce === undefined ? {} : { fce: { anula: anulaFce } }),
     ...readService(original),
     items,
     letra,

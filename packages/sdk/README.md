@@ -292,6 +292,23 @@ También están `consultar`, `ultimoNumero` y `recorrer`, y `existePermiso(permi
 
 ## Facturas de Crédito Electrónicas (FCE)
 
+Se emiten como cualquier factura, con `fce`:
+
+```js
+await arca.facturas.emitir({
+  letra: 'A',
+  puntoVenta: 3,
+  preciosConIva: false,
+  items: [{ precio: 6000000, iva: 21 }],
+  receptor: { condicionIva: 'responsable inscripto', documento: { tipo: 'CUIT', numero: '30500010912' } },
+  fce: { cbu: '0110599520000012345678', transferencia: 'SCA', vencimientoPago: '2027-01-31' },
+});
+```
+
+En servicios, el vencimiento va en `servicio.vencimientoPago`. Una nota lleva `fce: { anula: false }` si ajusta el saldo. Va `true` solo si anula una factura que el comprador ya rechazó; si no la rechazó, ARCA no acepta la nota (error 10154). `prepararAnulacion` lo pide en `anulaFce`.
+
+Para saber si corresponde y en qué anda cada una:
+
 ```js
 // ¿A este cliente, por este monto en pesos, va FCE?
 const { corresponde, desde } = await arca.fce.corresponde({ cuit: '30500010912', monto: 6000000 });
