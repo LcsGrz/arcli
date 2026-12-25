@@ -1,3 +1,7 @@
+export type { AccessOptions, ArcaEnvironment } from './access/access.js';
+export { ArcaAccess } from './access/access.js';
+export type { FileTicketsOptions, Ticket, TicketStore } from './access/ticket-store.js';
+export { fileTickets, memoryTickets } from './access/ticket-store.js';
 export type { ArcaErrorCode, ArcaFault } from './transport/errors.js';
 export { ArcaError } from './transport/errors.js';
 export type { SoapEndpoint, SoapQuery, SoapRequest, SoapWrite } from './transport/soap.js';

@@ -167,6 +167,14 @@ Comportamiento para usuarios: [PDF de comprobantes](pdf.md).
 - **Sin DHE solo donde hace falta.** `withoutDhe` va en cada conexión y no en `tls.DEFAULT_CIPHERS`, que es de todo el proceso (el porqué, en [Producción sin DHE](#decisiones-de-diseño)).
 - **Lector de XML propio.** Las respuestas de ARCA usan una parte chica de XML, y así no entra una dependencia. Rechaza cualquier `DOCTYPE`, así que no hay entidades externas ni que se expandan, y un XML cortado. En cambio acepta caracteres de control y bytes mal codificados: rechazar por uno la respuesta de una emisión dejaría en duda un comprobante que ARCA sí autorizó.
 
+Y del login (`src/arca/access`):
+
+- **Un ticket por certificado, servicio y entorno.** Mientras hay uno vigente, WSAA no da otro. Los pedidos simultáneos comparten el login, también entre dos clientes del mismo programa. Si WSAA contesta que ya hay uno, se espera unos segundos a que otro programa termine de guardarlo.
+- **Un login empezado no se corta.** Cancelar deja de esperarlo, pero sigue y guarda su ticket: cortado, ARCA lo daría por entregado y nadie lo tendría. Si no se puede guardar, se avisa y se sigue usando desde la memoria.
+- **El ticket se guarda por el nombre del certificado**, no por sus bytes: para WSAA, uno renovado con el mismo nombre es el mismo.
+- **La firma, con `node:crypto`.** El CMS se arma a mano (`der.ts`, `credential.ts`) y un test lo verifica con OpenSSL.
+- **El reloj corrido se corrige solo.** Si WSAA rechaza la hora, se toma la de su respuesta y se prueba una vez más. Es el único pedido que se repite: no emite nada.
+
 ## Conexión con IA
 
 `arcli mcp` no suma operaciones: corre los comandos que ya existen. Es un servidor MCP por `stdio` que abre un programa de IA en la computadora de la persona. Atiende la revisión 2026-07-28 del protocolo y las anteriores.

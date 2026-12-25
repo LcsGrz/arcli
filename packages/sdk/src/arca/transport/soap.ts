@@ -20,6 +20,8 @@ interface SoapCall {
   /** El elemento del pedido, con su `xmlns`. Falta si el WSDL no declara ninguno, como el `dummy` de wsfecred. */
   readonly body?: XmlNode;
   readonly endpoint: SoapEndpoint;
+  /** La hora de ARCA, también si contestó con un error. */
+  readonly onServerDate?: (date: Date) => void;
   readonly timeoutMs?: number;
 }
 
@@ -124,15 +126,20 @@ export async function callSoap(request: SoapRequest): Promise<XmlElement> {
     name: 'soap:Envelope',
   });
 
-  return readAnswer(
-    await postXml({
-      agent,
-      body: `<?xml version="1.0" encoding="utf-8"?>${envelope}`,
-      headers: headersOf(request),
-      signal,
-      timeoutMs,
-      url: endpoint.url,
-      withoutDhe: endpoint.withoutDhe ?? false,
-    }),
-  );
+  const answer = await postXml({
+    agent,
+    body: `<?xml version="1.0" encoding="utf-8"?>${envelope}`,
+    headers: headersOf(request),
+    signal,
+    timeoutMs,
+    url: endpoint.url,
+    withoutDhe: endpoint.withoutDhe ?? false,
+  });
+  const serverDate = new Date(answer.date ?? Number.NaN);
+
+  if (!Number.isNaN(serverDate.getTime())) {
+    request.onServerDate?.(serverDate);
+  }
+
+  return readAnswer(answer);
 }

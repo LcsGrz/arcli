@@ -6,7 +6,11 @@ import type { AddressInfo } from 'node:net';
 import type { TLSSocket } from 'node:tls';
 import forge from 'node-forge';
 
-function certificateFor(host: string): { cert: string; key: string } {
+/** Un certificado autofirmado, solo para los tests. */
+export function certificateFor(
+  host: string,
+  validUntil = new Date(Date.now() + 86_400_000),
+): { cert: string; key: string } {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', {
     modulusLength: 2048,
     privateKeyEncoding: { format: 'pem', type: 'pkcs8' },
@@ -17,8 +21,8 @@ function certificateFor(host: string): { cert: string; key: string } {
 
   certificate.publicKey = forge.pki.publicKeyFromPem(publicKey);
   certificate.serialNumber = '01';
-  certificate.validity.notBefore = new Date(Date.now() - 86_400_000);
-  certificate.validity.notAfter = new Date(Date.now() + 86_400_000);
+  certificate.validity.notBefore = new Date(Date.now() - 2 * 86_400_000);
+  certificate.validity.notAfter = validUntil;
   certificate.setSubject(name);
   certificate.setIssuer(name);
   certificate.setExtensions([

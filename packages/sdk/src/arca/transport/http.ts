@@ -18,6 +18,8 @@ export interface HttpRequest {
 
 export interface HttpAnswer {
   readonly body: string;
+  /** La hora del servidor, si la mandó. */
+  readonly date: string | undefined;
   readonly status: number;
 }
 
@@ -117,7 +119,11 @@ export async function postXml(options: HttpRequest): Promise<HttpAnswer> {
       });
       answer.on('end', () => {
         settle(() => {
-          resolve({ body: decodeBody(Buffer.concat(chunks), answer.headers['content-type']), status: status ?? 0 });
+          resolve({
+            body: decodeBody(Buffer.concat(chunks), answer.headers['content-type']),
+            date: answer.headers.date,
+            status: status ?? 0,
+          });
         });
       });
     };
