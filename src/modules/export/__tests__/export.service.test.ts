@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
+import { ArcaDeadlineError } from '../../../lib/errors/deadline-error';
 import { exportAnswer } from '../../../testing/arca-answers';
 import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../../catalog/export-kinds';
 import { arcliConfigSchema } from '../../config/config.schemas';
@@ -921,6 +922,17 @@ describe('ExportService.resolve: tablas que no responden (EXPO-13, ARQ-22)', () 
       read({ checkPermit: down(new Error('socket hang up')), getActivities: down() }, permits),
     ).rejects.toThrow(TIMEOUT);
     expect((await read({ getCurrencies: down(answered), getLanguages: down(answered) })).warnings).toHaveLength(2);
+  });
+
+  it('sin `countsTableDeadlines` (el comando), dos plazos vencidos cortan con el primero; con `false`, avisa y sigue', async () => {
+    const first = new ArcaDeadlineError('ARCA', 30_000);
+    const input: ExportVoucherInput = { ...CODES, currencyCode: 'ARS' };
+    const gateway = () =>
+      createGateway({ getCurrencies: down(new ArcaDeadlineError('ARCA', 30_000)), getLanguages: down(first) });
+    const assistant = new ExportService({ clock: { now: () => NOW }, countsTableDeadlines: false });
+
+    await expect(service.resolve(input, gateway(), RUNTIME)).rejects.toBe(first);
+    expect((await assistant.resolve(input, gateway(), RUNTIME)).warnings).toHaveLength(2);
   });
 
   it('un error de WSFEX en una tabla se tolera, salvo el del token', async () => {
