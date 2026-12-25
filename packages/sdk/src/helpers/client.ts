@@ -55,10 +55,10 @@ export function crearArca(opciones: OpcionesArca): Arca | ArcaSoloLectura {
   const tablas = createTables(servicios);
 
   if (soloLectura) {
-    const { consultar, prepararAnulacion, ultimoNumero } = facturas;
+    const { consultar, prepararAnulacion, recorrer, ultimoNumero } = facturas;
 
     // Sin `emitir`, que antes de fallar pediría el número.
-    return { facturas: { consultar, prepararAnulacion, ultimoNumero }, padron, servicios, tablas };
+    return { facturas: { consultar, prepararAnulacion, recorrer, ultimoNumero }, padron, servicios, tablas };
   }
 
   return { facturas, padron, servicios, tablas };

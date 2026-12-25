@@ -8,6 +8,7 @@ import { type OpcionesAnulacion, prepareCancellation } from './cancel.js';
 import { assertNoErrors, issue, issueBatch, lastNumber, toMotivos } from './issue.js';
 import { prepare } from './mapping.js';
 import type { IdentidadComprobante, Resultado, ResultadoLote, Venta } from './types.js';
+import { type OpcionesRecorrido, walk } from './walk.js';
 
 /** Lo que tiene ARCA de un comprobante. Un dato que no mandó, falta. */
 export interface ComprobanteEmitido extends IdentidadComprobante {
@@ -33,6 +34,14 @@ export interface ConsultasFacturas {
    * crédito. No la emite: se revisa y se le pasa a `emitir`. ARCA no dice si el original ya tenía una nota.
    */
   readonly prepararAnulacion: (comprobante: IdentidadComprobante, opciones?: OpcionesAnulacion) => Promise<Venta>;
+  /**
+   * Los emitidos de un punto de venta y tipo, del último para atrás. ARCA no los lista: es un pedido por cada uno, y se
+   * piden a medida que se recorren. Si falla uno, el error dice cuál y se puede retomar con `desdeNumero`.
+   */
+  readonly recorrer: (
+    serie: Omit<IdentidadComprobante, 'numero'>,
+    opciones?: OpcionesRecorrido,
+  ) => AsyncIterableIterator<ComprobanteEmitido>;
   /** El último autorizado; 0 si no hay ninguno. */
   readonly ultimoNumero: (serie: Omit<IdentidadComprobante, 'numero'>) => Promise<number>;
 }
@@ -78,30 +87,32 @@ export function createInvoices(
     return answer.ResultGet;
   };
 
+  const consultar: Facturas['consultar'] = async (comprobante, opciones = {}) => {
+    const { numero, puntoVenta, tipo } = comprobante;
+    const found = await find(comprobante, opciones);
+
+    if (!found) return undefined;
+
+    const fecha = fromArcaDate(found.CbteFch);
+    const vencimiento = fromArcaDate(found.FchVto);
+
+    return {
+      ...(found.CodAutorizacion ? { autorizacion: found.CodAutorizacion } : {}),
+      ...(found.DocNro === undefined || found.DocTipo === undefined
+        ? {}
+        : { documentoReceptor: { numero: String(found.DocNro), tipo: found.DocTipo } }),
+      ...(fecha === undefined ? {} : { fecha }),
+      ...(found.MonId === undefined ? {} : { moneda: found.MonId }),
+      numero,
+      puntoVenta,
+      tipo,
+      ...(found.ImpTotal === undefined ? {} : { total: found.ImpTotal }),
+      ...(vencimiento === undefined ? {} : { vencimiento }),
+    };
+  };
+
   return {
-    consultar: async (comprobante, opciones = {}) => {
-      const { numero, puntoVenta, tipo } = comprobante;
-      const found = await find(comprobante, opciones);
-
-      if (!found) return undefined;
-
-      const fecha = fromArcaDate(found.CbteFch);
-      const vencimiento = fromArcaDate(found.FchVto);
-
-      return {
-        ...(found.CodAutorizacion ? { autorizacion: found.CodAutorizacion } : {}),
-        ...(found.DocNro === undefined || found.DocTipo === undefined
-          ? {}
-          : { documentoReceptor: { numero: String(found.DocNro), tipo: found.DocTipo } }),
-        ...(fecha === undefined ? {} : { fecha }),
-        ...(found.MonId === undefined ? {} : { moneda: found.MonId }),
-        numero,
-        puntoVenta,
-        tipo,
-        ...(found.ImpTotal === undefined ? {} : { total: found.ImpTotal }),
-        ...(vencimiento === undefined ? {} : { vencimiento }),
-      };
-    },
+    consultar,
     emitir: async (venta, opciones = {}) => issue(wsfe, owner, prepare(venta, cuit, Date.now()), opciones),
     emitirLote: async (ventas, opciones = {}) => {
       const now = Date.now();
@@ -121,6 +132,15 @@ export function createInvoices(
       return issueBatch(wsfe, owner, prepared, opciones);
     },
     prepararAnulacion: async (comprobante, opciones = {}) => prepareCancellation(find, comprobante, opciones),
+    recorrer: (serie, opciones = {}) =>
+      walk(
+        {
+          consult: consultar,
+          last: async ({ puntoVenta, tipo }, options) => lastNumber(wsfe, puntoVenta, tipo, options),
+        },
+        serie,
+        opciones,
+      ),
     ultimoNumero: async ({ puntoVenta, tipo }) => lastNumber(wsfe, puntoVenta, tipo),
   };
 }

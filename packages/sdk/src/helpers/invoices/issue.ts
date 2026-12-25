@@ -1,5 +1,5 @@
 import type { ArcaServices } from '../../arca/services/index.js';
-import type { WriteOptions } from '../../arca/services/operation.js';
+import type { QueryOptions, WriteOptions } from '../../arca/services/operation.js';
 import { ArcaError } from '../../arca/transport/errors.js';
 import { fromArcaDate } from '../validation/dates.js';
 
@@ -94,8 +94,9 @@ export async function lastNumber(
   wsfe: Pick<Wsfe, 'FECompUltimoAutorizado'>,
   PtoVta: number,
   CbteTipo: number,
+  options: QueryOptions = {},
 ): Promise<number> {
-  const { FECompUltimoAutorizadoResult: result } = await wsfe.FECompUltimoAutorizado({ CbteTipo, PtoVta });
+  const { FECompUltimoAutorizadoResult: result } = await wsfe.FECompUltimoAutorizado({ CbteTipo, PtoVta }, options);
 
   assertNoErrors(toMotivos(result?.Errors?.Err));
 

@@ -212,6 +212,16 @@ const resultado = await arca.facturas.emitir(nota);
 
 Con `{ importe: 500 }` anula solo una parte. Anda con A, B, C y M; todavía no con FCE ni exportación. No copia los datos opcionales. ARCA no dice si el original ya tenía una nota: eso lo tiene que saber tu sistema.
 
+## Recorrer lo emitido
+
+```js
+for await (const comprobante of arca.facturas.recorrer({ puntoVenta: 4, tipo: 11 }, { fechaDesde: '2026-12-01' })) {
+  console.log(comprobante.numero, comprobante.total);
+}
+```
+
+ARCA no lista comprobantes: va del último para atrás, con un pedido por cada uno. Se corta con `break`, `maximo` o una `senal`, y se retoma con `desdeNumero`. Si uno falla, el error dice cuál. Solo ve lo emitido por web service.
+
 ## Entender un rechazo
 
 ```js
