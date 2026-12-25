@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import type { FECAEDetRequest } from '../../arca/services/wsfe/types.js';
 import type { Arca } from '../../helpers/client.js';
+import { toArcaDate, todayInArgentina } from '../../helpers/validation/dates.js';
 
 /** Lo que tiene que cumplir ARCA, la simulada y la de testing: si una cambia, la otra deja de servir para probar. */
 export function describeArca(name: string, open: () => Arca, puntoVenta: number): void {
@@ -46,42 +48,62 @@ export function describeArca(name: string, open: () => Arca, puntoVenta: number)
       );
     });
 
-    it.each([
-      ['un número salteado', { skip: 5, total: 100 }, 10016],
-      ['un total que no es la suma', { skip: 1, total: 101 }, 10048],
-    ])('rechaza %s, y no gasta el número', async (_name, { skip, total }, code) => {
-      const { facturas, servicios } = open();
+    /** Uno por cada cambio, con los números que siguen. */
+    const request = async ({ facturas, servicios }: Arca, changes: readonly Partial<FECAEDetRequest>[]) => {
       const last = await facturas.ultimoNumero(serie);
       const { FECAESolicitarResult: answer } = await servicios.wsfe.FECAESolicitar({
         FeCAEReq: {
-          FeCabReq: { CantReg: 1, CbteTipo: 11, PtoVta: puntoVenta },
+          FeCabReq: { CantReg: changes.length, CbteTipo: 11, PtoVta: puntoVenta },
           FeDetReq: {
-            FECAEDetRequest: [
-              {
-                CbteDesde: last + skip,
-                CbteHasta: last + skip,
-                Concepto: 1,
-                CondicionIVAReceptorId: 5,
-                DocNro: 0,
-                DocTipo: 99,
-                ImpIVA: 0,
-                ImpNeto: 100,
-                ImpOpEx: 0,
-                ImpTotal: total,
-                ImpTotConc: 0,
-                ImpTrib: 0,
-                MonCotiz: 1,
-                MonId: 'PES',
-              },
-            ],
+            FECAEDetRequest: changes.map((change, index) => ({
+              CbteDesde: last + 1 + index,
+              CbteFch: toArcaDate(todayInArgentina(Date.now())),
+              CbteHasta: last + 1 + index,
+              Concepto: 1,
+              CondicionIVAReceptorId: 5,
+              DocNro: 0,
+              DocTipo: 99,
+              ImpIVA: 0,
+              ImpNeto: 100,
+              ImpOpEx: 0,
+              ImpTotal: 100,
+              ImpTotConc: 0,
+              ImpTrib: 0,
+              MonCotiz: 1,
+              MonId: 'PES',
+              ...change,
+            })),
           },
         },
       });
-      const [detail] = answer?.FeDetResp?.FECAEDetResponse ?? [];
 
-      expect(detail?.Resultado).toBe('R');
-      expect(detail?.Observaciones?.Obs.map(({ Code }) => Code)).toContain(code);
       expect(await facturas.ultimoNumero(serie)).toBe(last);
+
+      return {
+        details: (answer?.FeDetResp?.FECAEDetResponse ?? []).map(({ Observaciones, Resultado }) => ({
+          codes: Observaciones?.Obs.map(({ Code }) => Code) ?? [],
+          result: Resultado,
+        })),
+        errors: answer?.Errors?.Err.map(({ Code }) => Code) ?? [],
+      };
+    };
+
+    it.each<[string, Partial<FECAEDetRequest>]>([
+      ['un número salteado', { CbteDesde: 99_999_999, CbteHasta: 99_999_999 }],
+      ['una fecha fuera de plazo', { CbteFch: '20200101' }],
+      ['uno sin fecha', { CbteFch: '' }],
+    ])('rechaza %s en `Errors`, y no gasta el número', async (_name, change) => {
+      expect(await request(open(), [change])).toEqual({ details: [{ codes: [], result: 'R' }], errors: [10016] });
+    });
+
+    it('rechaza un total que no es la suma en `Observaciones`, y sin motivo los que van detrás', async () => {
+      expect(await request(open(), [{ ImpTotal: 101 }, {}])).toEqual({
+        details: [
+          { codes: [10048], result: 'R' },
+          { codes: [], result: 'R' },
+        ],
+        errors: [],
+      });
     });
   });
 }

@@ -10,7 +10,7 @@ Tiene tres entradas:
 - `@arcli/sdk`: las ayudas de ARCLI, con nombres claros, armadas sobre la otra.
 - `@arcli/sdk/pruebas`: una ARCA simulada, para probar tu programa sin conexión.
 
-Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 15 servicios con sus tipos. De las ayudas están emitir A, B, C y M, el cálculo de importes, el QR, la constatación, el padrón, las tablas y el certificado. Falta probarlo con un certificado contra ARCA testing.
+Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 15 servicios con sus tipos. De las ayudas están emitir A, B, C y M, el cálculo de importes, el QR, la constatación, el padrón, las tablas y el certificado. El login y emitir, consultar y anular una C andan contra ARCA testing; el padrón todavía no se pudo probar ahí.
 
 ## Emitir una factura
 
@@ -46,7 +46,7 @@ Los tres traen `numero`, `importes` y `comprobante`. **Uno dudoso no se vuelve a
 
 - Una nota lleva `clase: 'nota de credito'` y el comprobante o el período que corrige en `asociado`. Un servicio lleva `concepto: 'servicios'` y sus fechas en `servicio`. Si falta algo, no compila.
 - Dos emisiones a la vez del mismo punto de venta y tipo esperan su turno dentro del programa. Si una queda dudosa, las que ya esperaban no salen (`ANTERIOR_DUDOSO`), para no tomar su número. Entre dos programas no: usá un punto de venta para cada uno.
-- `emitirLote(ventas)` revisa todas antes de mandar la primera, las parte según el máximo de ARCA y devuelve un resultado por cada una. Si algo corta en el medio, las que no salieron quedan `sin enviar`. Si ARCA rechaza una, puede rechazar también las que iban detrás en el mismo pedido, porque el número ya no es el que sigue: esas se pueden volver a emitir.
+- `emitirLote(ventas)` revisa todas antes de mandar la primera, las parte según el máximo de ARCA y devuelve un resultado por cada una. Si algo corta en el medio, las que no salieron quedan `sin enviar`. Si ARCA rechaza una, puede rechazar también las que iban detrás en el mismo pedido, y esas vienen con `motivos` vacío: se pueden volver a emitir.
 - Todavía no emite FCE ni exportación. Para eso está `arca.servicios`, con las operaciones de ARCA.
 
 ## Entrar a ARCA
@@ -275,6 +275,8 @@ const { estado, motivos } = await constatar(arca, enlaceDelQr);
 | `autorizado`  | ARCA lo autorizó con estos datos                                               |
 | `no coincide` | No existe, o algún dato es otro: `motivos` dice cuál, con las palabras de ARCA |
 | `sin revisar` | ARCA no aceptó la consulta. No dice nada del comprobante                       |
+
+En testing, ARCA dio por `autorizado` un comprobante con una diferencia de hasta cerca del 1 % en el total, y a un consumidor final con el documento de otro. Si te importa el importe exacto, compará el del QR con el que te pasaron.
 
 `leerQr(enlace)` devuelve los datos del QR sin consultar nada, y `armarQr(comprobante)` arma el enlace para imprimirlo.
 

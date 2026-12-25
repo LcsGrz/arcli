@@ -14,7 +14,7 @@ export type Falla =
   | { readonly tipo: 'respuesta perdida' }
   /** No hay conexión: no sale. */
   | { readonly tipo: 'sin conexion' }
-  /** ARCA rechaza todos los comprobantes del pedido. */
+  /** ARCA rechaza el primer comprobante del pedido, y con él los que van detrás. */
   | { readonly codigo: number; readonly mensaje?: string; readonly tipo: 'rechazo' };
 
 interface Issued {
@@ -41,6 +41,14 @@ const PRODUCTS = 1;
 
 const cents = (amount: number): number => Math.round(amount * 100);
 const todayAsArcaDate = (): string => toArcaDate(todayInArgentina(Date.now()));
+
+function checkTotal({ ImpIVA, ImpNeto, ImpOpEx, ImpTotal, ImpTotConc, ImpTrib }: FECAEDetRequest): Reason | undefined {
+  const parts = [ImpIVA, ImpNeto, ImpOpEx, ImpTotConc, ImpTrib].reduce((sum, part) => sum + cents(part), 0);
+
+  return cents(ImpTotal) === parts
+    ? undefined
+    : { Code: 10048, Msg: "El campo 'Importe Total' ImpTotal, debe ser igual a la suma de sus partes" };
+}
 
 const lost = (): ArcaError =>
   new ArcaError('SIN_CONEXION', 'Simulado: la conexión se cortó después de mandar el pedido.', { enviado: true });
@@ -127,46 +135,60 @@ export class SimulatedWsfe {
   private process({ FeCabReq, FeDetReq }: FECAERequest, rejection?: Reason): object {
     const { CbteTipo = 0, PtoVta = 0 } = FeCabReq ?? {};
     const details = FeDetReq?.FECAEDetRequest ?? [];
+    let error: Reason | undefined;
+    let stopped = false;
     const answers = details.map((detail) => {
-      const { CbteDesde, CbteHasta, Concepto, DocNro, DocTipo } = detail;
-      const CbteFch = detail.CbteFch ?? todayAsArcaDate();
-      const reason = rejection ?? this.reject(PtoVta, CbteTipo, { ...detail, CbteFch });
+      const { CbteDesde, CbteFch, CbteHasta, Concepto, DocNro, DocTipo } = detail;
       const base = { CbteDesde, CbteFch, CbteHasta, Concepto, DocNro, DocTipo };
+      const rejected = { ...base, CAE: '', CAEFchVto: '', Resultado: 'R' };
 
-      if (reason) return { ...base, CAE: '', CAEFchVto: '', Observaciones: { Obs: [reason] }, Resultado: 'R' };
+      // Lo que va detrás de un rechazo se rechaza también, y ARCA no dice por qué.
+      if (stopped) return rejected;
 
-      const { cae, dueDate } = this.approve(PtoVta, CbteTipo, { ...detail, CbteFch });
+      const outOfTurn = rejection ? undefined : this.checkTurn(PtoVta, CbteTipo, detail);
+      const observation = rejection ?? checkTotal(detail);
+
+      if (outOfTurn || observation) {
+        stopped = true;
+        error = outOfTurn;
+
+        return outOfTurn || !observation ? rejected : { ...rejected, Observaciones: { Obs: [observation] } };
+      }
+
+      const { cae, dueDate } = this.approve(PtoVta, CbteTipo, detail);
 
       return { ...base, CAE: cae, CAEFchVto: dueDate, Resultado: 'A' };
     });
     const results = new Set(answers.map(({ Resultado }) => Resultado));
 
     return {
+      ...(error ? { Errors: { Err: [error] } } : {}),
       FeCabResp: { CantReg: details.length, CbteTipo, PtoVta, Resultado: results.size > 1 ? 'P' : [...results][0] },
       FeDetResp: { FECAEDetResponse: answers },
     };
   }
 
-  private reject(pointOfSale: number, type: number, detail: FECAEDetRequest): Reason | undefined {
-    const { CbteDesde, CbteFch = '', Concepto, ImpIVA, ImpNeto, ImpOpEx, ImpTotal, ImpTotConc, ImpTrib } = detail;
+  /** El número y la fecha. ARCA lo contesta en `Errors`, y los demás rechazos en `Observaciones`. */
+  private checkTurn(
+    pointOfSale: number,
+    type: number,
+    { CbteDesde, CbteFch, Concepto }: FECAEDetRequest,
+  ): Reason | undefined {
+    const fecha = fromArcaDate(CbteFch);
+
+    if (CbteFch === undefined || fecha === undefined) {
+      return { Code: 10016, Msg: 'Campo CbteFch No corresponde a una fecha valida con formato YYYYMMDD' };
+    }
+
     const last = this.seriesOf(pointOfSale, type).at(-1)?.detail.CbteFch ?? '';
     const { desde, hasta } = fechasValidas(Concepto === PRODUCTS ? 'productos' : 'servicios');
-    const fecha = fromArcaDate(CbteFch) ?? '';
 
-    if (CbteDesde !== this.lastNumber(pointOfSale, type) + 1 || CbteFch < last || fecha < desde || fecha > hasta) {
-      return {
-        Code: 10016,
-        Msg: 'El numero o fecha del comprobante no se corresponde con el proximo a autorizar.',
-      };
-    }
-
-    if (
-      cents(ImpTotal) !== [ImpIVA, ImpNeto, ImpOpEx, ImpTotConc, ImpTrib].reduce((sum, part) => sum + cents(part), 0)
-    ) {
-      return { Code: 10048, Msg: 'El campo ImpTotal no coincide con la suma de sus partes.' };
-    }
-
-    return undefined;
+    return CbteDesde !== this.lastNumber(pointOfSale, type) + 1 || CbteFch < last || fecha < desde || fecha > hasta
+      ? {
+          Code: 10016,
+          Msg: 'El numero o fecha del comprobante no se corresponde con el proximo a autorizar. Consultar metodo FECompUltimoAutorizado.',
+        }
+      : undefined;
   }
 
   private approve(pointOfSale: number, type: number, detail: FECAEDetRequest): Issued {

@@ -130,6 +130,7 @@ export type Resultado =
   | (Emitido & {
       /** No se emitió: el número queda libre. */
       readonly estado: 'rechazado';
+      /** Vacío si la rechazó por ir en un lote detrás de otra rechazada: ARCA no lo aclara. */
       readonly motivos: readonly Motivo[];
     });
 
