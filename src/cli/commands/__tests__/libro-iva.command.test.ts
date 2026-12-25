@@ -98,6 +98,25 @@ describe('arcli libro-iva: el mes entero', () => {
     expect(positions).toEqual([...positions].sort((left, right) => left - right));
   });
 
+  it('los A sujetos a retención van con su código, con las mismas alícuotas que los comunes', async () => {
+    const series = [51, 52, 53, 54].map((tipo) => ({ desde: 5, hasta: 5, puntoVenta: 3, tipo }));
+
+    await seed(
+      series.flatMap((serie) => [voucher({ fecha: '2026-11-10', numero: 5, tipo: serie.tipo }), ...neighbors(serie)]),
+    );
+
+    const result = await libroIva('--periodo', '11/2026', '--json');
+
+    expect(result.code, seen(result)).toBe(0);
+    expect(linesOf(writtenFile(CBTE_FILE)).map((line) => line.slice(8, 11))).toEqual(['051', '052', '053', '054']);
+    expect(linesOf(writtenFile(ALICUOTAS_FILE)).map((line) => [line.slice(0, 3), line.slice(43, 47)])).toEqual([
+      ['051', '0005'],
+      ['052', '0005'],
+      ['053', '0005'],
+      ['054', '0005'],
+    ]);
+  });
+
   it('la B va con sus alícuotas reales, una línea por alícuota con el IVA contenido', async () => {
     await seedCompleteNovember();
 

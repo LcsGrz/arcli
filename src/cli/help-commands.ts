@@ -160,7 +160,7 @@ export function createVoucherCheckHelp(): string {
     section(
       'Detalles',
       compactList([
-        'El tipo es el atajo (fa, fb, fc, nca, fcea…) o el código de ARCA: también se constatan los que ARCLI no emite, como la A con leyenda "Operación sujeta a retención" (51).',
+        'El tipo es el atajo (fa, fb, fc, nca, fcea…) o el código de ARCA: también se constatan los que ARCLI no emite, como el tique factura A (81). La A sujeta a retención va con 51.',
         'En clase A (también la A con leyenda) y en FCE (A, B y C) va --cuit con el CUIT del receptor. En B y C comunes, el documento del receptor solo si el importe supera $ 10.000.000.',
         'El importe coincide aunque difiera hasta $ 1 o un 0,01 %: ARCA tiene ese margen.',
         'Constatado: exit 0. No constatado (no existe o no coincide): exit 2, con el motivo de ARCA. Un error: exit 1.',

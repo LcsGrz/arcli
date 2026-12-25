@@ -1,6 +1,8 @@
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import { isMonotributoIvaCondition, ivaConditionCode } from '../catalog/arca-codes';
-import { billingIvaConditionSchema } from '../catalog/voucher-values';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { isWithheld } from '../catalog/voucher-kind-map';
+import { billingIvaConditionSchema, type FacturaA } from '../catalog/voucher-values';
 
 import type { InvoicePdfData } from './pdf.types';
 
@@ -16,7 +18,22 @@ export const EXPORT_IVA_LEGEND = 'IVA EXENTO OPERACIÓN DE EXPORTACIÓN';
  * notas y recibos (RG 5782/2025, art. 3) y a la FCE A (RG 4367, art. 3); la norma no nombra las notas FCE A, que van por
  * ser clase A. ARCA no informa a quién le corresponde ni rechaza si falta: sale de la config.
  */
-export const INFORMED_CBU_LEGEND = 'PAGO EN CBU INFORMADA';
+const INFORMED_CBU_LEGEND = 'PAGO EN CBU INFORMADA';
+
+/** RG 5762/2025, art. 10: junto a la letra, en los A sujetos a retención. */
+const WITHHELD_LEGEND = 'OPERACIÓN SUJETA A RETENCIÓN';
+
+/** La leyenda junto a la letra, una sola: la de la retención sale del código; la del CBU, de la config. */
+export function voucherLetterLegend(
+  voucherKind: VoucherKindDefinition,
+  facturaA: FacturaA | undefined,
+): string | undefined {
+  if (isWithheld(voucherKind)) {
+    return WITHHELD_LEGEND;
+  }
+
+  return voucherKind.letter === 'a' && facturaA === 'cbu-informada' ? INFORMED_CBU_LEGEND : undefined;
+}
 
 const MONOTRIBUTO_CONDITION_CODES: ReadonlySet<number> = new Set(
   billingIvaConditionSchema.options.filter(isMonotributoIvaCondition).map(ivaConditionCode),

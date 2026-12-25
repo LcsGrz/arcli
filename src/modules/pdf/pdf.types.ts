@@ -5,6 +5,7 @@
 import type { InvoicePdfMissingCharacters } from '@arcli/pdf';
 
 import type { ErrorCode } from '../../lib/errors/error-codes';
+import type { FacturaA } from '../catalog/voucher-values';
 
 export type {
   InvoicePdfData,
@@ -20,8 +21,8 @@ export interface PdfVoucherExtras {
   /** Clave de `SALE_CONDITION_LABELS` o texto libre. */
   readonly condicionVenta?: string;
   readonly descripcion?: string;
-  /** `emisor.pagoEnCbuInformada`: el A lleva la leyenda junto a la letra. */
-  readonly pagoEnCbuInformada?: boolean;
+  /** `emisor.facturaA`: decide la leyenda junto a la letra (`voucherLetterLegend`). */
+  readonly facturaA?: FacturaA;
   readonly receptorDomicilio?: string;
   readonly receptorNombre?: string;
 }

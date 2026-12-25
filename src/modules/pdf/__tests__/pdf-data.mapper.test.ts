@@ -5,7 +5,8 @@ import { first } from '../../../testing/indices';
 import type { BillingExecutionResult } from '../../billing/billing.types.internal';
 import type { UnnumberedVoucherRequest } from '../../billing/voucher-request';
 import { EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
-import { getVoucherKindByShortcut, VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
+import { getVoucherKindByArcaType, getVoucherKindByShortcut, VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
+import { type FacturaA, facturaASchema } from '../../catalog/voucher-values';
 import type { ExportExecutionResult } from '../../export/export.types';
 import { mapBillingResultToPdfData, mapExportResultToPdfData } from '../pdf-data.mapper';
 import { resolvePdfIssuer } from '../pdf-issuer';
@@ -79,22 +80,36 @@ const FACTURA_A = {
 } satisfies Partial<UnnumberedVoucherRequest>;
 
 describe('mapBillingResultToPdfData: la leyenda junto a la letra', () => {
-  const legendOf = (shortcut: string, pagoEnCbuInformada?: boolean) =>
-    mapBillingResultToPdfData(createResult(shortcut, FACTURA_A), ISSUER, { pagoEnCbuInformada }).leyendaLetra;
+  const legendOf = (shortcut: string, facturaA?: FacturaA) =>
+    mapBillingResultToPdfData(createResult(shortcut, FACTURA_A), ISSUER, { facturaA }).leyendaLetra;
 
   it('con pago en CBU informada va en todos los A y en ningún B ni C', () => {
     const kinds = Object.entries(VOUCHER_KIND_MAP);
-    const withLegend = kinds.filter(([shortcut]) => legendOf(shortcut, true) !== undefined);
+    const withLegend = kinds.filter(([shortcut]) => legendOf(shortcut, 'cbu-informada') !== undefined);
 
     expect(withLegend.map(([, kind]) => kind.arcaType).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 201, 202, 203]);
-    expect(new Set(withLegend.map(([shortcut]) => legendOf(shortcut, true)))).toEqual(
+    expect(new Set(withLegend.map(([shortcut]) => legendOf(shortcut, 'cbu-informada')))).toEqual(
       new Set(['PAGO EN CBU INFORMADA']),
     );
   });
 
-  it('sin configurar, o con `no`, no va', () => {
+  it('con otro valor o sin configurar, no va', () => {
     expect(legendOf('fa')).toBeUndefined();
-    expect(legendOf('fa', false)).toBeUndefined();
+    expect(legendOf('fa', 'comun')).toBeUndefined();
+    expect(legendOf('fa', 'sujeta-a-retencion')).toBeUndefined();
+  });
+
+  it.each([51, 52, 53, 54])('el %i lleva la de la retención y nunca la del CBU, diga lo que diga la config', (type) => {
+    const voucherKind = getVoucherKindByArcaType(type)!;
+    const result = { ...createResult(voucherKind.shortcut, FACTURA_A), voucherKind };
+
+    for (const facturaA of [undefined, ...facturaASchema.options]) {
+      expect(mapBillingResultToPdfData(result, ISSUER, { facturaA })).toMatchObject({
+        cbteLetra: 'A',
+        cbteTipo: type,
+        leyendaLetra: 'OPERACIÓN SUJETA A RETENCIÓN',
+      });
+    }
   });
 });
 

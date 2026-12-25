@@ -37,6 +37,7 @@ arcli nca -m 5000 --cs --cuit 20168598204 --ir-ri \
 
 - falta `--ar` (`--apv` y `--acuit` son opcionales: sin ellos, el asociado es del punto de venta de la nota y tuyo; con `--acuit` de otro CUIT, `--apv` es obligatorio)
 - usar `--ac` y `--at` juntos
+- en A, `--ac fa` con un número que tienen la factura común y la [sujeta a retención](configuration.md#qué-factura-a-emitís): pasá `--at 1` o `--at 51`
 - referenciar un comprobante de otra letra
 - en FCE, asociar una nota FCE sin `--anulacion`, o una ND FCE con `--anulacion` sobre la factura
 

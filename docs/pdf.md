@@ -189,15 +189,15 @@ ARCA solo guarda números: no tiene el nombre del emisor, ni el del cliente, ni 
 
 ### Del emisor (config)
 
-| Clave                       | Obligatoria | Nota                                                                                                 |
-| --------------------------- | ----------- | ---------------------------------------------------------------------------------------------------- |
-| `emisor.razonSocial`        | sí          | Nombre o razón social                                                                                |
-| `emisor.domicilio`          | sí          | Domicilio comercial                                                                                  |
-| `emisor.inicioActividades`  | sí          | Fecha con año, por ejemplo `1/03/2020`                                                               |
-| `emisor.iibb`               | no          | Número de Ingresos Brutos, o `Exento`. Si falta, sale "-"                                            |
-| `emisor.condicionIva`       | no          | Por defecto sale de la letra: `A` y `B` → responsable inscripto, `C` → responsable monotributo       |
-| `emisor.pagoEnCbuInformada` | no          | `si` agrega la leyenda a los A ([a quién le corresponde](#pago-en-cbu-informada)). Por defecto, `no` |
-| `emisor.logo`               | no          | Ruta a una imagen PNG o JPG. Se mira el contenido: un WebP llamado `logo.png` no se acepta           |
+| Clave                      | Obligatoria | Nota                                                                                                                                 |
+| -------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `emisor.razonSocial`       | sí          | Nombre o razón social                                                                                                                |
+| `emisor.domicilio`         | sí          | Domicilio comercial                                                                                                                  |
+| `emisor.inicioActividades` | sí          | Fecha con año, por ejemplo `1/03/2020`                                                                                               |
+| `emisor.iibb`              | no          | Número de Ingresos Brutos, o `Exento`. Si falta, sale "-"                                                                            |
+| `emisor.condicionIva`      | no          | Por defecto sale de la letra: `A` y `B` → responsable inscripto, `C` → responsable monotributo                                       |
+| `emisor.facturaA`          | no          | La factura A que emitís: decide [la leyenda junto a la letra](#leyenda-junto-a-la-letra-de-los-a). Por defecto, `comun`, sin leyenda |
+| `emisor.logo`              | no          | Ruta a una imagen PNG o JPG. Se mira el contenido: un WebP llamado `logo.png` no se acepta                                           |
 
 El CUIT es el de siempre (`cuit`). En una terminal los que falten [se piden antes de emitir](#si-faltan-los-datos-del-emisor); si quedan sin completar, el PDF no se genera y el error `PDF_ISSUER_INCOMPLETE` lista los comandos para cargarlos.
 
@@ -253,19 +253,16 @@ ARCLI agrega al PDF las leyendas que pide la normativa. Estas salen solas:
 
 Las facturas C no llevan ninguna de las dos.
 
-### Pago en CBU informada
+### Leyenda junto a la letra de los A
 
-Si emitís comprobantes `A` con pago en CBU informada, la RG 5762/2025 (art. 21) pide la leyenda "PAGO EN CBU INFORMADA" junto a la letra. Configurala una vez:
+La RG 5762/2025 pide una leyenda junto a la letra según [qué factura A emitís](configuration.md#qué-factura-a-emitís):
 
-```bash
-arcli config establecer emisor.pagoEnCbuInformada si
-```
+- **"PAGO EN CBU INFORMADA"** (art. 21), con `emisor.facturaA` en `cbu-informada`: en la factura, las notas y el recibo `A`, y en la FCE `A` con sus notas. La CBU no se imprime: la norma pide solo la leyenda. No es la cuenta de las FCE (`cuenta`).
+- **"OPERACIÓN SUJETA A RETENCIÓN"** (art. 10), en los comprobantes 51 a 54, los que salen con `sujeta-a-retencion`.
 
-- **A quién le corresponde:** a los responsables inscriptos que no acreditaron solvencia patrimonial y eligieron esa opción ante ARCA para emitir A. Si no es tu caso, dejala en `no`.
-- **ARCLI no lo puede saber:** ARCA no informa qué opción tenés ni rechaza el comprobante si falta la leyenda. Si no sabés, consultalo con tu contador.
-- **Dónde sale:** en la factura, las notas y el recibo `A`, y en la FCE `A` con sus notas. En `B`, `C` y `E` no sale, aunque esté configurada.
-- **La CBU no se imprime:** la norma pide solo la leyenda. No es la cuenta de las FCE (`cuenta`).
-- **Al rehacer un PDF** con `arcli pdf generar` o desde Mis comprobantes, la leyenda sale si la tenías en `si` al emitir o si la tenés en `si` ahora: si te olvidaste, configurala y volvé a generarlo. Por eso, si rehacés un A de antes de estar en esa opción, también sale con la leyenda.
+Nunca van las dos, y en `B`, `C` y `E` no va ninguna.
+
+**Al rehacer un PDF** con `arcli pdf generar` o desde Mis comprobantes, la de la retención sale siempre, por el código del comprobante. La del CBU sale si tenías `cbu-informada` al emitir o si la tenés ahora: si te olvidaste, configurala y volvé a generarlo. Por eso, si rehacés un A de antes de estar en esa opción, también sale con la leyenda.
 
 ## Carpeta y nombre del archivo
 

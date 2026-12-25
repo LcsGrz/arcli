@@ -62,7 +62,7 @@ function createSession(pointOfSale = 3): InteractiveSession {
     billingGateway: { createVoucher: vi.fn(), getNextVoucherNumber: vi.fn(), getQuotation: vi.fn() },
     historyGateway: { getLastNumber: vi.fn(async () => 0), getVoucher: vi.fn() },
     runtime: {
-      config: { cert: {}, entornoPorDefecto: 'testing', key: {}, output: {} },
+      config: { cert: {}, emisor: {}, entornoPorDefecto: 'testing', key: {}, output: {} },
       environment: 'testing',
       pointOfSale,
     } as unknown as CliArcaRuntime,

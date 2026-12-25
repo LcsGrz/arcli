@@ -418,6 +418,33 @@ describe('lo que sale del padrón, del cliente o de la config queda como en el c
   });
 });
 
+describe('con `emisor.facturaA` en `sujeta-a-retencion`', () => {
+  const FACTURA = {
+    concepto: 'servicios',
+    ivaReceptor: 'responsable-inscripto',
+    montoTotal: 1210,
+    numeroDocumento: 30_709_965_812,
+    tipoDocumento: 'cuit',
+  };
+
+  it('muestra la que sale, avisa si ya hay una igual, y la nota va sobre ese código', async () => {
+    writeConfig({ consultarPadron: false, emisor: { facturaA: 'sujeta-a-retencion' } });
+    await connect(YES);
+
+    expect((await emit(FACTURA, 'fa')).data).toMatchObject({ emitido: 'si', solicitud: { CbteTipo: 51 } });
+    await emit(FACTURA, 'fa');
+    await emit({ ...FACTURA, comprobanteAsociado: { atajo: 'fa', numero: NEXT } }, 'nca');
+
+    expect(shownMessages().map((message) => message.split('\n')[0])).toEqual([
+      '¿Emitimos la factura A sujeta a retención en testing?',
+      expect.stringMatching(/^Ya hay una venta igual emitida\. .*la factura A sujeta a retención/),
+      '¿Emitimos la nota de crédito A sujeta a retención en testing?',
+    ]);
+    expect(lastSent()).toMatch(/CbteTipo>53</);
+    expect(lastSent()).toMatch(/Tipo>51</);
+  });
+});
+
 describe('lo que contesta el comando que emite', () => {
   const tool = MCP_TOOLS.find(({ name }) => name === 'emitir_comprobante') as ConfirmedTool;
   /** La vista previa de verdad, sin el servidor. */

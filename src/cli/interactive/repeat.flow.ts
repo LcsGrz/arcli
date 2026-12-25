@@ -9,7 +9,12 @@ import {
   describeCurrency,
   describeServicePeriod,
 } from '../../modules/interactive/billing-optionals';
-import { exportInvoiceChoice, invoiceKindChoices, reciboChoices } from '../../modules/interactive/choices';
+import {
+  exportInvoiceChoice,
+  invoiceKindChoices,
+  reciboChoices,
+  withWithheldChoices,
+} from '../../modules/interactive/choices';
 import {
   asksCopiedExempt,
   copiedInvoiceCbu,
@@ -108,7 +113,7 @@ export function repeatSteps(
   // El punto de venta elegido para la E: al volver a elegirla, su lista arranca en ese (TUI-38).
   const exportPointOfSale: ChosenExportPointOfSale = {};
   const copiedFrom = (state: RepeatState) =>
-    `${state.voucherKind?.shortcut}:${state.originalPointOfSale}:${state.original?.number}`;
+    `${state.voucherKind?.arcaType}:${state.originalPointOfSale}:${state.original?.number}`;
   // Con "¿Mismo monto? Sí", o con el monto en la moneda del original, la moneda no se cambia (REV-73).
   const currencyLock = (state: RepeatState) => repeatCurrencyLock(state.original, state.sameAmount);
   const optionals = billingOptionalsGroup<RepeatState>({
@@ -148,7 +153,10 @@ export function repeatSteps(
     name: 'tipo',
     run: (_state, { previous }) =>
       voucherKindStep({
-        choices: () => [...invoiceKindChoices(), ...reciboChoices(), markIfNew(exportInvoiceChoice(), 'repetir-e')],
+        choices: () => [
+          ...withWithheldChoices([...invoiceKindChoices(), ...reciboChoices()], config.emisor.facturaA),
+          markIfNew(exportInvoiceChoice(), 'repetir-e'),
+        ],
         message: '¿Qué comprobante querés repetir?',
         previous: previous?.voucherKind,
         // La E, del punto de venta de la config o de la lista de WSFEX (TUI-38): volver desde su primera pregunta

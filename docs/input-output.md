@@ -883,7 +883,7 @@ Si el CUIT no figura, es el error `TAXPAYER_NOT_FOUND` (ver [códigos](#códigos
 | -------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `constatado`         | `boolean`        | `true` si ARCA lo constató (`resultado` `A`): existe y coincide con los datos                                                                  |
 | `resultado`          | `string`         | `A` (constatado) o `R` (no constatado) de ARCA                                                                                                 |
-| `atajo`              | `string \| null` | El atajo de ARCLI (`fa`, `ncb`…); `null` si es un tipo que ARCLI no emite, como la A con leyenda (51)                                          |
+| `atajo`              | `string \| null` | El atajo de ARCLI (`fa`, `ncb`…); `null` si no tiene, o si es un A sujeto a retención (51 a 54)                                                |
 | `tipoArca`           | `number`         | El código del tipo de comprobante en ARCA                                                                                                      |
 | `emisor`             | `string`         | CUIT de quien emitió el comprobante                                                                                                            |
 | `puntoVenta`         | `number`         | Punto de venta del comprobante                                                                                                                 |

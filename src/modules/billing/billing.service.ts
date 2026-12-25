@@ -39,6 +39,7 @@ import { CONSUMER_IDENTIFICATION_THRESHOLD_RULE } from './billing.rules';
 import { type BillingCommandInput, pointOfSaleLimitProblem } from './billing.schemas';
 import type { BillingExecutionResult, BillingGateway, BillingRuntime } from './billing.types.internal';
 import { validateDocumentIdentity, validateUncategorizedReceiver } from './billing.validation';
+import { billingVoucherKind } from './billing.voucher-kind';
 import { confirmedBillingResponse, mapBillingResponse } from './billing-response';
 import type { UnnumberedVoucherRequest, VoucherRequest } from './voucher-request';
 
@@ -193,7 +194,7 @@ export class BillingService {
    * solicitud ya validada.
    */
   public preview(options: BillingPreviewOptions): BillingExecutionResult {
-    const voucherKind = this.requireVoucherKind(options.input.shortcut);
+    const voucherKind = this.voucherKindOf(options.input);
     const payload = this.buildVoucherPayload(options.input, options.runtime, voucherKind);
     const futureDate = futureDateWarnings({
       code: 10016,
@@ -226,7 +227,7 @@ export class BillingService {
       throw new Error('BillingService.emit recibió una entrada que no pide emitir.');
     }
 
-    const voucherKind = this.requireVoucherKind(options.input.shortcut);
+    const voucherKind = this.voucherKindOf(options.input);
     const payload = options.preview?.payload ?? this.buildVoucherPayload(options.input, options.runtime, voucherKind);
 
     // Resguardo: una nota FCE no llega a ARCA sin la fecha del asociado (10158). Sin `--afecha` la completa
@@ -304,7 +305,7 @@ export class BillingService {
       ...(input.savedClient ? { savedClient: input.savedClient } : {}),
       response: issued.response,
       voucherNumber: issued.voucherNumber,
-      voucherKind: this.requireVoucherKind(input.shortcut),
+      voucherKind: this.voucherKindOf(input),
       warnings,
     };
   }
@@ -314,7 +315,7 @@ export class BillingService {
    * Es informativo: si ARCA no responde, devuelve el motivo como aviso y no frena la emision.
    */
   public async resolveFceWarnings(input: BillingCommandInput, gateway: FceObligationGateway): Promise<string[]> {
-    const voucherKind = this.requireVoucherKind(input.shortcut);
+    const voucherKind = this.voucherKindOf(input);
 
     if (!shouldCheckFceObligation(input, voucherKind)) {
       return [];
@@ -343,7 +344,7 @@ export class BillingService {
    */
   public assertLocalFields(input: BillingCommandInput, runtime: BillingRuntime): void {
     this.requirePointOfSale(input, runtime);
-    validateDocumentIdentity(input, this.requireVoucherKind(input.shortcut), {
+    validateDocumentIdentity(input, this.voucherKindOf(input), {
       emitterCuit: runtime.cuit,
       today: this.today(),
     });
@@ -352,7 +353,7 @@ export class BillingService {
   public buildVoucherPayload(
     input: BillingCommandInput,
     runtime: BillingRuntime,
-    voucherKind = this.requireVoucherKind(input.shortcut),
+    voucherKind = this.voucherKindOf(input),
   ): UnnumberedVoucherRequest {
     // Resguardo: un IVA receptor que esperaba al padron nunca llega a ARCA con el valor provisorio.
     if (input.ivaConditionSource === 'missing') {
@@ -439,6 +440,10 @@ export class BillingService {
     }
 
     return pointOfSale;
+  }
+
+  private voucherKindOf(input: BillingCommandInput): VoucherKindDefinition {
+    return billingVoucherKind(input) ?? this.requireVoucherKind(input.shortcut);
   }
 
   private requireVoucherKind(shortcut: string): VoucherKindDefinition {

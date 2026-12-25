@@ -1,4 +1,6 @@
 import { isUnreachableError } from '../../lib/errors/connection-error';
+import { voucherKindsOf } from '../catalog/voucher-kind-map';
+import type { FacturaA } from '../catalog/voucher-values';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { LocalDataErrorReason } from '../local-data/local-data-error';
 
@@ -12,6 +14,7 @@ import {
 import {
   findVoucher,
   type QueryableVoucher,
+  twoVouchersError,
   type VoucherDetail,
   type VoucherList,
   voucherNotFoundError,
@@ -170,6 +173,33 @@ function recordOfDetail(detail: VoucherDetail): VoucherRecord | undefined {
     : recordFromIssuedVoucher(detail.voucher, scope);
 }
 
+const readRecord = (
+  records: VoucherRecordStore,
+  { voucherKind }: QueryableVoucher,
+  { number, pointOfSale }: { readonly number: number; readonly pointOfSale: number },
+) => attempt(() => records.findByNumber({ numero: number, puntoVenta: pointOfSale, tipo: voucherKind.arcaType }));
+
+/** Lo guardado de cada uno, si se puede contestar con eso. Si uno no se pudo leer, los que siguen tampoco se intentan. */
+async function readEach(
+  vouchers: readonly QueryableVoucher[],
+  request: { readonly number: number; readonly pointOfSale: number },
+  { arcaOnly, records }: VoucherLookupOptions,
+) {
+  if (!records || arcaOnly) {
+    return undefined;
+  }
+
+  const reads: Array<Awaited<ReturnType<typeof readRecord>>> = [];
+
+  for (const voucher of vouchers) {
+    const last = reads.at(-1);
+
+    reads.push(last?.ok === false ? last : await readRecord(records, voucher, request));
+  }
+
+  return reads;
+}
+
 /** Lo guardado con la forma de la consulta a ARCA, para mostrarlo con los presenters de siempre. */
 function detailOfRecord(
   voucher: QueryableVoucher,
@@ -181,6 +211,8 @@ function detailOfRecord(
     : { ...scope, ...voucher, voucher: issuedVoucherFromRecord(record) };
 }
 
+type WsfeDetail = Extract<VoucherDetail, { readonly service: 'wsfe' }>;
+
 type LookupVoucherOptions = VoucherLookupOptions & {
   /**
    * Si a lo guardado con el detalle completo le falta algo que quien llama querría: va a ARCA a buscarlo, y si no
@@ -188,6 +220,8 @@ type LookupVoucherOptions = VoucherLookupOptions & {
    */
   readonly lacks?: (saved: VoucherDetail) => boolean;
   readonly queryArca: <T>(run: (source: VoucherSource) => Promise<T>) => Promise<T>;
+  /** Lo guardado, si quien llama ya lo leyó. */
+  readonly read?: Attempt<StoredVoucherRecord | undefined>;
 };
 
 /**
@@ -203,6 +237,79 @@ export async function lookupVoucher(
 ): Promise<LookedUpVoucherDetail> {
   return lookupDetail(voucher, request, options, (_local, saved) => {
     throw voucherNotFoundError(voucher, request, saved);
+  });
+}
+
+/**
+ * `lookupVoucher` de un atajo. En los A puede ser el común o el sujeto a retención, que ARCA numera aparte: vale el que
+ * existe, sea cual sea `emisor.facturaA` hoy; si existen los dos, `twoVouchersError`. Si esa clave nunca se configuró, el
+ * sujeto a retención se busca solo si no está el común.
+ */
+export async function lookupVoucherByShortcut(
+  voucher: QueryableVoucher,
+  request: Parameters<typeof lookupVoucher>[1],
+  { facturaA, ...options }: { readonly facturaA: FacturaA | undefined } & LookupVoucherOptions,
+): Promise<LookedUpVoucherDetail> {
+  const vouchers =
+    voucher.service === 'wsfe'
+      ? voucherKindsOf(voucher.voucherKind.shortcut).map((voucherKind) => ({ ...voucher, voucherKind }))
+      : [];
+  if (vouchers.length < 2) {
+    return lookupVoucher(voucher, request, options);
+  }
+
+  const scope = { environment: request.environment, pointOfSale: request.pointOfSale };
+  const reads = await readEach(vouchers, request, options);
+  const candidates = vouchers.map((candidate, index) => ({ candidate, read: reads?.[index] }));
+  const saved = candidates.flatMap(({ candidate, read }) =>
+    read?.ok && isComplete(read.value)
+      ? [{ candidate, detail: detailOfRecord(candidate, scope, read.value), read }]
+      : [],
+  );
+  const [onlySaved] = saved;
+
+  if (saved.length > 1) {
+    throw twoVouchersError(saved.map(({ detail }) => detail as WsfeDetail));
+  }
+
+  // Con uno solo guardado se contesta con él, sin ir a ARCA.
+  if (onlySaved) {
+    return lookupVoucher(onlySaved.candidate, request, { ...options, read: onlySaved.read });
+  }
+
+  return options.queryArca(async (source) => {
+    const found: Array<LookedUpVoucherDetail & WsfeDetail> = [];
+    let missing: [QueryableVoucher, MissingLookedUpVoucher] | undefined;
+
+    for (const { candidate, read } of candidates) {
+      const answer = await lookupVoucherIfExists(candidate, request, {
+        ...options,
+        read,
+        queryArca: (run) => run({ ...source, ...candidate } as VoucherSource),
+      });
+
+      if ('missing' in answer) {
+        missing = missing?.[1].saved ? missing : [candidate, answer];
+      } else if (answer.service === 'wsfe') {
+        found.push(answer);
+      }
+
+      if (facturaA === undefined && found.length > 0) {
+        break;
+      }
+    }
+
+    if (found.length > 1) {
+      throw twoVouchersError(found);
+    }
+
+    const [only] = found;
+
+    if (only) {
+      return only;
+    }
+
+    throw voucherNotFoundError(missing?.[1].saved ? missing[0] : voucher, request, missing?.[1].saved);
   });
 }
 
@@ -247,17 +354,10 @@ async function lookupDetail<Missing>(
   let local: LocalLookupReport = {};
   let lacking: LookedUpVoucherDetail | undefined;
   let savedShort: StoredVoucherRecord | undefined;
-  const readSaved = (from: VoucherRecordStore) =>
-    attempt(() =>
-      from.findByNumber({
-        numero: request.number,
-        puntoVenta: request.pointOfSale,
-        tipo: voucher.voucherKind.arcaType,
-      }),
-    );
+  const readSaved = (from: VoucherRecordStore) => readRecord(from, voucher, request);
 
   if (records && !arcaOnly) {
-    const read = await readSaved(records);
+    const read = options.read ?? (await readSaved(records));
 
     // Si alcanza, se contesta con él y no se llega a ARCA.
     savedShort = read.ok ? read.value : undefined;

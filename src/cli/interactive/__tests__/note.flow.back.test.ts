@@ -44,7 +44,7 @@ function createSession(vouchers: IssuedVoucher[] = [], pointOfSale = 3): Interac
     billingGateway: { createVoucher: vi.fn(), getNextVoucherNumber: vi.fn(), getQuotation: vi.fn() },
     historyGateway,
     runtime: {
-      config: { cert: {}, consultarPadron: false, entornoPorDefecto: 'testing', key: {}, output: {} },
+      config: { cert: {}, consultarPadron: false, emisor: {}, entornoPorDefecto: 'testing', key: {}, output: {} },
       context: { cuit: 20333333334 },
       cuit: 20333333334,
       environment: 'testing',

@@ -1,13 +1,30 @@
+import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
 import { isPositiveInteger, parseStrictInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { INVALID_POINT_OF_SALE_MESSAGE } from '../billing/billing.schemas';
-import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind, getExportVoucherKindByShortcut } from '../catalog/export-kinds';
+import {
+  EXPORT_VOUCHER_KINDS,
+  type ExportVoucherKind,
+  getExportVoucherKindByArcaType,
+  getExportVoucherKindByShortcut,
+} from '../catalog/export-kinds';
+import { formatMoneyLabel } from '../catalog/labels';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
-import { getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../catalog/voucher-kind-map';
+import {
+  getVoucherKindByArcaType,
+  getVoucherKindByShortcut,
+  issuedVoucherKind,
+  VOUCHER_SHORTCUTS,
+} from '../catalog/voucher-kind-map';
 import { formatSavedVoucher, formatVoucherWithArticle } from '../catalog/voucher-names';
-import { type ArcliEnvironment, formatEnvironmentLabel, MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
+import {
+  type ArcliConfig,
+  type ArcliEnvironment,
+  formatEnvironmentLabel,
+  MISSING_POINT_OF_SALE_MESSAGE,
+} from '../config/config.schemas';
 import type { ExportGateway } from '../export/export.gateway';
 import type { ExportIssuedVoucher } from '../export/export.types';
 
@@ -72,6 +89,26 @@ export function resolveQueryableVoucher(shortcut: string): QueryableVoucher {
   );
 }
 
+/** El de un código de ARCA, que dice exactamente cuál es (1 o 51, los dos `fa`). */
+export function queryableVoucherOf(arcaType: number): QueryableVoucher | undefined {
+  const voucherKind = getVoucherKindByArcaType(arcaType);
+
+  if (voucherKind) {
+    return { service: 'wsfe', voucherKind };
+  }
+
+  const exportKind = getExportVoucherKindByArcaType(arcaType);
+
+  return exportKind ? { service: 'wsfex', voucherKind: exportKind } : undefined;
+}
+
+/** Los que se emiten hoy con ese atajo, según `emisor.facturaA`: para lo que mira una sola numeración. */
+export function sourceOfIssued(source: VoucherSource, { emisor }: Pick<ArcliConfig, 'emisor'>): VoucherSource {
+  return source.service === 'wsfe'
+    ? { ...source, voucherKind: issuedVoucherKind(source.voucherKind.shortcut, emisor.facturaA) }
+    : source;
+}
+
 /** Cuantos listar. Sin pedir una cantidad no hay nada que validar: la decide la config. */
 export function validateVoucherQuantity(quantity: number | undefined): void {
   if (quantity !== undefined && (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_RECENT_VOUCHERS)) {
@@ -120,6 +157,20 @@ export async function findVoucher(
   const voucher = await gateway.getVoucher(number, pointOfSale, voucherKind.arcaType);
 
   return voucher ? { environment, pointOfSale, service, voucher, voucherKind } : undefined;
+}
+
+/** Los dos A de un atajo, el común y el sujeto a retención, tienen ese número: no hay cómo saber cuál se pide. */
+export function twoVouchersError(details: ReadonlyArray<VoucherDetail & WsfeVoucher>): InputValidationError {
+  const names = details.map(
+    ({ pointOfSale, voucher, voucherKind }) =>
+      `${formatVoucherWithArticle(voucherKind)} ${formatVoucherNumber(pointOfSale, voucher.number)} (del ${formatArcaDateAsArgentineDate(voucher.date)}, por ${formatMoneyLabel(voucher.total, voucher.currency)})`,
+  );
+
+  return new InputValidationError(
+    `Hay dos comprobantes con ese atajo y ese número: ${names.join(' y ')}.`,
+    undefined,
+    'Elegí cuál en el asistente: corré `arcli` sin nada más.',
+  );
 }
 
 /**

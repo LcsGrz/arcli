@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { FacturaA } from '../../../modules/catalog/voucher-values';
 import type { ExportIssuedVoucher, ExportVoucherQuery } from '../../../modules/export/export.types';
 import { BACK } from '../../../modules/interactive/wizard';
 import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
@@ -81,13 +82,13 @@ vi.mock('../../../services/arca/arca-client.factory', () => ({
   },
 }));
 
-function createSession(): InteractiveSession {
+function createSession(facturaA?: FacturaA): InteractiveSession {
   return {
     arca: {} as never,
     billingGateway: { createVoucher: vi.fn(), getNextVoucherNumber: vi.fn(), getQuotation: vi.fn() },
     historyGateway: { getLastNumber: vi.fn(async () => 0), getVoucher: vi.fn() },
     runtime: {
-      config: { cert: {}, key: {}, output: {} },
+      config: { cert: {}, emisor: { facturaA }, key: {}, output: {} },
       environment: 'testing',
       pointOfSale: 4,
     } as unknown as CliArcaRuntime,
@@ -121,6 +122,35 @@ describe('consultar comprobantes de exportación E', () => {
       'Nota de crédito de exportación E',
     ]);
     expect(createExportGateway).not.toHaveBeenCalled();
+  });
+
+  it('con `emisor.facturaA` configurada, al lado de cada A va el sujeto a retención, con su propia lista', async () => {
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura A sujeta a retención'],
+      [/factura A sujeta a retención querés ver/, BACK],
+    ]);
+
+    const session = createSession('comun');
+
+    vi.mocked(session.historyGateway.getLastNumber).mockResolvedValue(1);
+    vi.mocked(session.historyGateway.getVoucher).mockResolvedValue({
+      date: '20261101',
+      documentNumber: 30709965812,
+      documentTypeCode: 80,
+      ivaAmount: 210,
+      netAmount: 1000,
+      number: 1,
+      result: 'A',
+      total: 1210,
+    });
+
+    await runHistoryFlow(session);
+
+    const names = onlyChoices(at(script.chooseStep.mock.calls, 0)[1]).map((choice) => choice.name);
+
+    expect(names).toHaveLength(28);
+    expect(names.slice(0, 2)).toEqual(['Factura A', 'Factura A sujeta a retención']);
+    expect(session.historyGateway.getLastNumber).toHaveBeenCalledWith(4, 51);
   });
 
   it('lista las facturas E por wsfex y muestra el detalle como `arcli consultar fe`', async () => {

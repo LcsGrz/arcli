@@ -160,7 +160,8 @@ function billingSale(pending: StoredPending, options: SaleOptions): RetriedSale 
     now: loadedAt,
     shortcut: kind.shortcut,
   });
-  const input: BillingCommandInput = { ...resolved.input, savedClient: clientLink(pending) };
+  // Con el código con que se intentó, aunque `emisor.facturaA` haya cambiado.
+  const input: BillingCommandInput = { ...resolved.input, savedClient: clientLink(pending), voucherType: pending.tipo };
   const request = pending.solicitud as undefined | VoucherRequest;
 
   async function arm(fecha: string) {

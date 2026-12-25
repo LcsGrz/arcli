@@ -571,7 +571,10 @@ const SPECS: readonly VoucherSpec[] = [
     na: ['--cfinal', '--dni', '--ac'],
     opt: ['irOpt', 'clienteGuardado', 'iva', ...BASE_OPT],
     req: ['monto', 'concepto', 'receptorCuit'],
-    tips: ['El monto es el total con IVA: ARCLI calcula el neto y el IVA.'],
+    tips: [
+      'El monto es el total con IVA: ARCLI calcula el neto y el IVA.',
+      'Si ARCA te habilitó la A sujeta a retención o con pago en CBU informada, configuralo una vez: [qué factura A emitís](../configuration.md#qué-factura-a-emitís).',
+    ],
     title: 'Factura A',
   },
   ...notes({

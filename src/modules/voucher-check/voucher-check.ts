@@ -10,7 +10,12 @@ import { documentTypeCode, documentTypeFromCode, documentTypeLabel } from '../ca
 import { getExportVoucherKindByShortcut } from '../catalog/export-kinds';
 import { formatMoneyLabel } from '../catalog/labels';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
-import { getVoucherKindByArcaType, getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../catalog/voucher-kind-map';
+import {
+  getVoucherKindByArcaType,
+  getVoucherKindByShortcut,
+  isWithheld,
+  VOUCHER_SHORTCUTS,
+} from '../catalog/voucher-kind-map';
 import { formatVoucherSubject } from '../catalog/voucher-names';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { voucherShortcutByArcaType } from '../vouchers/voucher-fetch-command';
@@ -141,7 +146,8 @@ function fromArcaType(voucherType: number): ResolvedType {
 
   return {
     kind,
-    shortcut: voucherShortcutByArcaType(voucherType) ?? null,
+    // Acá `fa` es siempre el 1: el 51 se constata solo por su código.
+    shortcut: kind && isWithheld(kind) ? null : (voucherShortcutByArcaType(voucherType) ?? null),
     voucherType,
   };
 }

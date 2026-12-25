@@ -47,7 +47,7 @@ export function billingPdfVoucher(
     extras: {
       condicionVenta: resolveSaleCondition(input, config),
       descripcion: input.pdfDescription,
-      pagoEnCbuInformada: config.emisor.pagoEnCbuInformada,
+      facturaA: config.emisor.facturaA,
       receptorDomicilio: input.receiverAddress,
       receptorNombre: input.receiverName,
     },

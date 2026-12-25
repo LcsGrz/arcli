@@ -28,10 +28,11 @@ const pdf = await generateInvoicePdf(data, { copies: ['ORIGINAL', 'DUPLICADO'], 
 
 ## Leyenda junto a la letra
 
-`leyendaLetra` sale debajo de la letra y del código, en la cabecera. Es para quien emite A con pago en CBU informada, que tiene que llevar esa leyenda (RG 5762/2025, art. 21):
+`leyendaLetra` sale debajo de la letra y del código, en la cabecera. Es la que pide la RG 5762/2025 en los A con pago en CBU informada (art. 21) y en los sujetos a retención (art. 10):
 
 ```js
-{ cbteLetra: 'A', leyendaLetra: 'PAGO EN CBU INFORMADA' }
+{ cbteLetra: 'A', cbteTipo: 1, leyendaLetra: 'PAGO EN CBU INFORMADA' }
+{ cbteLetra: 'A', cbteTipo: 51, leyendaLetra: 'OPERACIÓN SUJETA A RETENCIÓN' }
 ```
 
 El paquete no puede saber si corresponde y ARCA no lo informa: la dibuja si viene, con cualquier letra. Mandala solo en los A.

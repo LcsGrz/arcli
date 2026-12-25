@@ -38,10 +38,10 @@
   "emisor": {
     "condicionIva": "responsable-inscripto",
     "domicilio": "Calle Ficticia 123",
+    "facturaA": "cbu-informada",
     "iibb": "901-123456-7",
     "inicioActividades": "20200301",
     "logo": ".../config/logo.png",
-    "pagoEnCbuInformada": true,
     "razonSocial": "Ana Ficticia"
   },
   "emitir": true,

@@ -27,10 +27,10 @@ clave email.servidor
 clave email.usuario
 clave emisor.condicionIva
 clave emisor.domicilio
+clave emisor.facturaA
 clave emisor.iibb
 clave emisor.inicioActividades
 clave emisor.logo
-clave emisor.pagoEnCbuInformada
 clave emisor.razonSocial
 clave emitir
 clave entorno

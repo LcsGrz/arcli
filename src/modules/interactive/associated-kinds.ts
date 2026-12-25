@@ -1,6 +1,7 @@
 import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND, type ExportVoucherKind } from '../catalog/export-kinds';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import { noteSide, VOUCHER_KIND_MAP } from '../catalog/voucher-kind-map';
+import type { FacturaA } from '../catalog/voucher-values';
 
 import {
   associableNoteChoices,
@@ -10,6 +11,7 @@ import {
   invoiceKindChoices,
   reciboChoices,
   voucherKindKeywords,
+  withWithheldChoices,
 } from './choices';
 import type { NewOption } from './new-options';
 
@@ -75,7 +77,7 @@ function noteOptions(
  * Lo que puede ajustar una nota de `kind`, en dos niveles: primero el tipo de documento y despues el comprobante.
  * Adentro, las letras van de A a C, despues las FCE y al final la E (arranca marcada la C: `initialVoucherKind`). Solo quedan las familias con alguna opcion.
  */
-export function associatedKindGroups(kind: 'credito' | 'debito'): AssociatedKindGroup[] {
+export function associatedKindGroups(kind: 'credito' | 'debito', facturaA?: FacturaA): AssociatedKindGroup[] {
   const invoices = invoiceKindChoices();
   const groups: AssociatedKindGroup[] = [
     {
@@ -111,7 +113,9 @@ export function associatedKindGroups(kind: 'credito' | 'debito'): AssociatedKind
     },
   ];
 
-  return groups.filter((group) => group.options.length > 0);
+  return groups
+    .filter((group) => group.options.length > 0)
+    .map((group) => ({ ...group, options: withWithheldChoices(group.options, facturaA) }));
 }
 
 /** Las opciones nuevas de una familia: la familia lleva la marca mientras tenga alguna, como un submenu. */

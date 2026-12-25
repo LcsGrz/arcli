@@ -42,7 +42,7 @@ export function serializeVoucherCheck(report: VoucherCheckReport) {
   };
 }
 
-/** `Factura A`; un tipo que ARCLI no emite, con su código: `Tipo 51 de ARCA`. */
+/** `Factura A`; un tipo que ARCLI no emite, con su código: `Tipo 49 de ARCA`. */
 function voucherTypeLabel(voucherType: number): string {
   return (
     getVoucherKindByArcaType(voucherType)?.displayName ??

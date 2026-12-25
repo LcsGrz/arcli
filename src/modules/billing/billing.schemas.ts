@@ -284,6 +284,11 @@ export const billingCommandFields = z.object({
     .toLowerCase()
     .pipe(z.enum(['adc', 'sca']))
     .optional(),
+  /**
+   * El código de ARCA, si no es el de siempre de su atajo: los A de quien emite "operación sujeta a retención"
+   * (`withVoucherType`). Al reintentar uno pendiente, el código con que se intentó.
+   */
+  voucherType: z.number().int().positive().optional(),
 });
 
 export const billingCommandSchema = billingCommandFields.superRefine(({ documentNumber, documentType }, context) => {

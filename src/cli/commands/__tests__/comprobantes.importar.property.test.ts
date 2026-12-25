@@ -40,7 +40,7 @@ const voucher: fc.Arbitrary<CsvVoucher> = fc.record(
     receptorNombre: fc.constantFrom('', 'UNO', 'DOS; "Y" CIA'),
     receptorNumero: fc.constantFrom('0', '30712345671'),
     receptorTipo: fc.constantFrom(80, 99),
-    tipo: fc.constantFrom(1, 6, 11, 13, 19, 51),
+    tipo: fc.constantFrom(1, 6, 11, 13, 19, 55),
     total: fc.nat({ max: 100_000 }),
   },
   { requiredKeys: ['cae', 'numero', 'total'] },
@@ -61,7 +61,7 @@ const record: fc.Arbitrary<VoucherRecord> = fc
       { requiredKeys: [] },
     ),
     fuente: fc.constantFrom('emitido', 'arca', 'importado'),
-    voucher: voucher.filter(({ fecha, tipo }) => fecha !== '2026-02-30' && tipo !== 51),
+    voucher: voucher.filter(({ fecha, tipo }) => fecha !== '2026-02-30' && tipo !== 55),
   })
   .map(({ changes, fuente, voucher: from }) =>
     emitted(from, { fuente, ...(from.tipo === 19 ? { servicio: 'wsfex' } : {}), ...changes }),

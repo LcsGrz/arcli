@@ -7,6 +7,7 @@ import { isArcaOnly, type LookedUpVoucherList, lookupVoucherList } from '../../m
 import {
   parseQueriedNumber,
   resolveQueryableVoucher,
+  sourceOfIssued,
   validateVoucherQuantity,
 } from '../../modules/vouchers/voucher-query';
 import { writeTerminalNotice } from '../../ui';
@@ -51,7 +52,8 @@ export async function listRecentVouchers(
   validateVoucherQuantity(options.cantidad);
 
   // El último número va siempre a ARCA: se abre la conexión (con el aviso del certificado) antes de todo.
-  const { runtime, source } = openVoucherQuery(self, voucher);
+  const { runtime, source: opened } = openVoucherQuery(self, voucher);
+  const source = sourceOfIssued(opened, runtime.config);
   const limit = options.cantidad ?? resolveRowsPerList(runtime.config);
   const pointOfSale = requestedPointOfSale(options, runtime);
   let spinner: Ora | null = null;
