@@ -1,0 +1,22 @@
+{
+  // Lo común al CLI y a los paquetes: qué tan estricto es el chequeo y para qué Node se compila.
+  "compilerOptions": {
+    "target": "es2024",
+    // Sin "dom": un `name` o un `document` sin declarar no compila. Lo de Node lo trae @types/node.
+    "lib": ["es2024"],
+    "types": ["node"],
+    "strict": true,
+    "verbatimModuleSyntax": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noUncheckedSideEffectImports": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "esModuleInterop": true,
+    "skipLibCheck": true
+  }
+}

@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 
+import { expected } from '../../lib/objects/expected';
 import { findRequestedPendings, type RequestedPending } from '../../modules/pending/pending-discard';
 import {
   hasRejection,
@@ -138,7 +139,7 @@ export async function retryPendingsCommand(
       }
 
       // `retryPendings` da un resultado por pendiente.
-      const result = byId.get(requested.pending.id)!;
+      const result = expected(byId.get(requested.pending.id), 'el resultado de un pendiente');
       const item = notConfirmed.get(requested.pending.id);
 
       return item && result.kind === 'sin-emitir' && result.reason === 'cancelado'

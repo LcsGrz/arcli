@@ -139,7 +139,7 @@ const BILLING_JSON_INTERNAL_KEYS = {
 export const BILLING_JSON_KEY_BY_INTERNAL_KEY: Readonly<Record<string, BillingJsonKey>> = Object.fromEntries(
   Object.entries(BILLING_JSON_INTERNAL_KEYS)
     .filter(([, internalKey]) => internalKey !== null)
-    .map(([jsonKey, internalKey]) => [internalKey, jsonKey as BillingJsonKey]),
+    .map(([jsonKey, internalKey]): [string, BillingJsonKey] => [String(internalKey), jsonKey as BillingJsonKey]),
 );
 
 /** Lo mismo adentro de un objeto del JSON, por el campo interno que lo contiene; las que no estan se llaman igual. */

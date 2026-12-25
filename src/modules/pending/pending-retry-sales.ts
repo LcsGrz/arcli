@@ -6,6 +6,7 @@ import {
   parseArgentineDateInputAsArcaDate,
 } from '../../lib/dates/arca-date';
 import { defined } from '../../lib/objects/defined';
+import { expected } from '../../lib/objects/expected';
 import { resolveBillingDateRange } from '../billing/billing.date-range';
 import { minimumPaymentDueDate, parseBillingDateInput } from '../billing/billing.dates';
 import { billingDefaultsFromConfig } from '../billing/billing.defaults';
@@ -109,8 +110,10 @@ function outcomeOf<R>(outcome: EmissionOutcome<R>, toVoucher: (result: R) => Ret
 
   const [result] = outcome.results;
 
-  // Sin error, `emitBatch` devuelve un resultado por item.
-  return { voucher: toVoucher(result!) };
+  // Sin error, `emitBatch` devuelve un resultado por item. Como `send` nunca tira, que falte también vuelve como error.
+  return result === undefined
+    ? { error: new Error('Error interno de ARCLI: falta el resultado de la emisión.') }
+    : { voucher: toVoucher(result) };
 }
 
 /**
@@ -152,7 +155,7 @@ function redateBilling(
 function billingSale(pending: StoredPending, options: SaleOptions): RetriedSale {
   const { clock, gateways, runtime } = options;
   const loadedAt = new Date(pending.creadoEl);
-  const kind = getVoucherKindByArcaType(pending.tipo)!;
+  const kind = expected(getVoucherKindByArcaType(pending.tipo), 'el tipo de comprobante del pendiente');
   const resolved = resolveBillingInput({
     defaults: billingDefaultsFromConfig(runtime.config),
     file: parseBillingJsonInput(defined({ ...pending.entrada, guardarCliente: undefined })),
@@ -199,7 +202,7 @@ function billingSale(pending: StoredPending, options: SaleOptions): RetriedSale 
       runtime,
     });
 
-    return { item: item!, vencimiento };
+    return { item: expected(item, 'la vista previa del pendiente'), vencimiento };
   }
 
   return {
@@ -213,7 +216,7 @@ function billingSale(pending: StoredPending, options: SaleOptions): RetriedSale 
         {
           cae,
           notice: alreadyIssuedNotice(unidentifiedReceiver),
-          request: request!,
+          request: expected(request, 'la solicitud del pendiente'),
           voucher: voucher as IssuedVoucher,
         },
       );
@@ -283,7 +286,7 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
   const { clock, gateways, records, runtime } = options;
   const gateway = gateways.exportation;
   const loadedAt = new Date(pending.creadoEl);
-  const voucherKind = getExportVoucherKindByArcaType(pending.tipo)!;
+  const voucherKind = expected(getExportVoucherKindByArcaType(pending.tipo), 'el tipo de comprobante del pendiente');
   const request = pending.solicitud as ExportVoucherPayload | undefined;
   const resolved = resolveExportInput({
     emitterCuit: runtime.cuit,
@@ -328,7 +331,7 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
       to: latestExportVoucherDate(resolveExportType(input.exportType), today),
     }),
     async issued({ cae, unidentifiedReceiver, voucher }) {
-      const { resolved: sent } = await asSent(request!);
+      const { resolved: sent } = await asSent(expected(request, 'la solicitud del pendiente'));
       const result = new ExportService({ clock }).confirmedResult(
         { resolved: sent, runtime },
         { cae, notice: alreadyIssuedNotice(unidentifiedReceiver), voucher: voucher as ExportIssuedVoucher },

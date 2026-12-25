@@ -11,6 +11,149 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 > [!WARNING]
 > **Puede afectar scripts**
 >
+> - `arcli clientes agregar` y `clientes editar` rechazan un email con caracteres como `<`, `>`, `;` o `"` (`INPUT_VALIDATION_ERROR`); antes se guardaba.
+> - Con varios números seguidos sin guardar, el `comando` de `faltantes` en `comprobantes --json` y el de `huecos` en `VAT_BOOK_INCOMPLETE` puede ser `arcli comprobantes importar emitidos.csv`: ese archivo se baja de ARCA.
+> - La vista previa y la emisión pueden sumar un aviso en `avisos` si pasás el tope del monotributo. No cambia el código de salida.
+> - Si pegás una clave privada donde va su ruta, `detalles` de `CONFIGURATION_ERROR` sale en `null`.
+>
+> Los demás comandos, flags, claves de config y campos de `--json` no cambian.
+
+---
+
+### ✨ Agregado
+
+- **Facturas:** `--email` manda el comprobante con su PDF al emitir, también en `--cargar` y en lotes; `--asunto` cambia el asunto (#589).
+- **Monotributo:** `arcli resumen` (experimental) suma lo facturado en los 12 meses que mira ARCA y, si no falta nada, cuánto te queda del tope (#572).
+- **Consultas:** `arcli mcp` conecta ARCLI con Claude: preguntale cuánto facturaste, buscá comprobantes o armá una vista previa (#578).
+- **Facturas:** desde Claude, con `arcli mcp`, emitís facturas, notas y recibos A, B y C; antes ves la vista previa y la confirmás (#586).
+- **Asistente:** mandá el comprobante por email al emitirlo o desde Mis comprobantes, y configurá el correo en Configuración (#591).
+- **Asistente:** sin configurar el email, ARCLI abre un borrador en tu programa de correo y vos apretás enviar (#593).
+- **Facturas:** `arcli email enviar <tipo> <numero> --email <direccion>` manda un comprobante ya emitido, con su PDF; con `--borrador`, abre un borrador (#590).
+- **Config:** `arcli email configurar` prepara la casilla desde la que manda ARCLI, con Gmail u otro proveedor, y `arcli email probar` manda una prueba (#584).
+- **Config:** `email.copia` te manda una copia oculta de cada comprobante que mandás por email: tu cliente no la ve (#594).
+- **Facturas:** con `--email` y el correo sin configurar, en una terminal ofrece configurarlo antes de emitir (#592).
+- **Asistente:** en Consultas, cuánto te queda del tope del monotributo, con el período anterior y la opción de importar lo que falta (#574).
+- **Monotributo:** la vista previa avisa si con lo que vas a emitir pasás el tope, según lo guardado en esta computadora. No frena (#585).
+- **Datos locales:** desde Claude, con `arcli mcp`, importás comprobantes, cargás clientes y cambiás la configuración, siempre con tu confirmación (#581).
+- **Facturas:** desde Claude, con `arcli mcp`, ves los comprobantes pendientes y resolvés uno; antes de emitirlo lo confirmás (#599).
+- **PDF:** `--item` y `items` en `--cargar` detallan cantidad y precio en facturas, notas, FCE y recibos A, B y C (#604).
+- **Facturas:** `emisor.facturaA` dice qué A emitís: común, con pago en CBU informada o sujeta a retención (51 a 54), con su leyenda en el PDF (#597, #608).
+- **Consultas:** `consultar`, `ultimos`, `pdf generar` y `email enviar` aceptan el código de ARCA en lugar del atajo: `arcli consultar 51 5` (#608).
+- **Docs:** skill para que tu programa de IA use ARCLI sin que sepas los comandos y te acompañe en la página de ARCA (#595).
+
+<details><summary>Detalle</summary>
+
+**Mandar el comprobante al emitir.** `--email` acepta una o varias direcciones, en A, B, C, FCE, recibos, factura E y sus notas, y siempre genera el PDF. Las direcciones, el asunto y las variables se controlan antes de emitir. Si el email falla, el comprobante sigue emitido y el código de salida no cambia: el resultado trae `email: { para, enviado, error? }`, con `enviado` en `null` si puede haber salido. Reintentar un pendiente no manda el email. El asunto y el cuerpo se cambian con `email.asunto` y `email.cuerpo`. Ver [Email](docs/email.md).
+
+**`arcli resumen`.** Suma los comprobantes guardados en esta computadora de los 12 meses de la próxima recategorización, con las notas de crédito restando y la moneda extranjera en pesos. Con `--anterior`, los del último semestre cerrado. Le pide a ARCA el último número de cada punto de venta y solo muestra tope, porcentaje y lo que queda si no falta ninguno y confirmás que importaste lo que emitiste fuera de esta computadora (`--todo-importado` en un script). Si no, el total es parcial y dice qué falta y qué comando lo trae, también en `faltantes` de `--json`. Es una función experimental: compará el número con el del Portal Monotributo de ARCA.
+
+**`arcli mcp`.** Conecta ARCLI con Claude u otro programa de IA de la misma computadora. Consulta el resumen, los comprobantes, los datos de un CUIT, las categorías y el estado de ARCA. Las respuestas no llevan certificados, claves, rutas ni cuentas bancarias, y las listas no dicen de quién es cada comprobante salvo que se pida. Cómo conectarlo y qué datos salen: [Conectar ARCLI con Claude](docs/conectar-con-ia.md).
+
+**Emitir desde la IA.** Antes de emitir, el programa de IA te muestra la vista previa en un cuadro, que dice si es testing o producción. Si no lo confirmás, o el programa no puede mostrarlo, no se emite y te pasa el comando para correrlo a mano. Si algo cambió mientras confirmabas, hay que confirmar de nuevo. La Factura E, la FCE y los lotes siguen en la terminal.
+
+**Guardar desde la IA.** Importar, agregar o editar un cliente y cambiar la configuración también piden tu confirmación, con lo que cambia a la vista. No puede cambiar certificados, claves, el CUIT, cuentas bancarias, el entorno ni la opción de emitir sin preguntar.
+
+**Pendientes desde la IA.** Busca el pendiente en ARCA. Si ya estaba emitido, da su CAE y no manda nada. Si no, ves el comprobante y se emite solo si lo confirmás. Un dudoso en otra moneda o de una FCE se resuelve en la terminal.
+
+**Email desde el asistente.** Después de emitir con PDF pregunta si mandarlo y propone la dirección de la ficha del cliente. En Mis comprobantes suma "Mandar por email" y en Configuración, "Email": estado, configurar y mandar uno de prueba.
+
+**Sin dar la contraseña.** El asistente ofrece abrir un borrador o configurar el envío automático. `arcli email enviar` suma `--borrador`, y en una terminal sin el email configurado abre el borrador. En una Mac con Mail el PDF va adjunto; en el resto se muestra su carpeta para adjuntarlo. Con `--json` o sin terminal, sin configurar, da `EMAIL_NOT_CONFIGURED`.
+
+**Mandar por email uno ya emitido.** `arcli email enviar` busca el comprobante y hace el PDF como `arcli pdf generar`, con sus mismas opciones. No emite nada. En una terminal, si al PDF le falta algún dato, muestra los avisos y pregunta antes de mandarlo. Si el email no sale, termina con error y dice dónde quedó el PDF; con `EMAIL_UNCERTAIN`, puede haber salido.
+
+**Configurar el email.** `arcli email configurar` explica cómo crear la contraseña de aplicación de Gmail y la pide sin mostrarla. Queda en un archivo aparte de la config, que en macOS y Linux solo puede leer tu usuario. `arcli email` muestra cómo está y qué falta. Siempre va cifrado y con el certificado del servidor verificado.
+
+**Copia propia del email.** Con `email.copia` en `si`, cada comprobante que mandás le llega también a tu remitente, en copia oculta. Por defecto está apagada.
+
+**El email, antes de emitir.** La oferta sale una sola vez por lote, y con Ahora no se puede emitir igual. Con `--emitir`, `emitir si`, `--json` o sin terminal no pregunta.
+
+**Aviso del tope del monotributo.** Sale en pantalla, en `avisos` del `--json` y en el asistente; en un lote, una vez y con la suma de todos. Usa `monotributo.tope` o tu categoría, que queda guardada al correr `arcli resumen` o `arcli monotributo`. En testing no sale.
+
+**Ítems en el PDF de A, B y C.** `--item "Remera|2|15000"`, repetible, o la clave `items` en `--cargar` (también en lotes) reemplazan a `--monto`: el total es la suma. El precio va con IVA incluido; en la A el PDF muestra el neto de cada renglón y los centavos del redondeo van al último. ARCA recibe lo mismo que con `--monto`. Quedan guardados para `pdf generar`, `email enviar` y `pendientes reintentar`. Ítems con `--monto`, con más de una alícuota o con exento o no gravado dan `INPUT_VALIDATION_ERROR`. Sin ítems no cambia nada, y el `--json` tampoco.
+
+**Qué factura A emitís.** La RG 5762/2025 separa las A en tres. `emisor.facturaA` puede ser `comun` (por defecto), `cbu-informada` (el código de siempre y la leyenda "PAGO EN CBU INFORMADA" en el PDF) o `sujeta-a-retencion` (códigos 51 a 54 y la leyenda "OPERACIÓN SUJETA A RETENCIÓN"). Se cambia con `arcli config establecer emisor.facturaA sujeta-a-retencion`. ARCLI no puede saber cuál te corresponde, porque ARCA no lo informa. Una nota sobre un comprobante sale según ese comprobante, y lo ya emitido se consulta y se reintenta con el código con que salió. Si existen una A común y una sujeta a retención con el mismo número, ARCLI pide el código.
+
+**Skill de ARCLI.** `skills/arcli` entiende pedidos como cuánto facturaste o cuánto te queda del tope, lleva paso a paso la importación de Mis Comprobantes y el certificado, y trae un mensaje para tu contador. Se copia del repo; no viene en el paquete de npm.
+
+</details>
+
+### 🔧 Cambiado
+
+- **PDF:** en las B, la transparencia fiscal sale en un recuadro propio; la leyenda de las A a monotributistas ya no dice "Observaciones:" (#600).
+- **Salida:** la ayuda, `arcli --version` y el autocompletado con Tab arrancan en menos de la mitad del tiempo (#575).
+- **Asistente:** en Consultas, un error y los resultados que el menú taparía esperan a que elijas volver (#574).
+- **Asistente:** las instrucciones de "Importar de ARCA" dicen que cada archivo abarca hasta 365 días y que repetir días no duplica (#577).
+
+<details><summary>Detalle</summary>
+
+**Transparencia fiscal en un recuadro.** Antes, el Régimen de Transparencia Fiscal al Consumidor (Ley 27.743) de las B y la leyenda de la Ley 27.618 de las A a monotributistas salían debajo del CAE con "Observaciones:" adelante. Ahora la primera va en un recuadro debajo de los totales, con un renglón por importe, y la segunda sale sola debajo del CAE. Los textos, los importes y los comprobantes que las llevan no cambian.
+
+**Arranque más rápido.** Cada comando carga lo suyo recién al usarlo, en vez de cargar todo ARCLI. Los comandos, sus opciones y sus salidas son los mismos.
+
+</details>
+
+### 🐛 Corregido
+
+- **Consultas:** si faltan varios números seguidos que ningún comando trae juntos, `arcli comprobantes` y el Libro IVA mandan a importarlos y dicen cuáles (#580).
+- **Config:** cambiarla a la vez desde la terminal y desde `arcli mcp` ya no pierde ninguno de los dos cambios (#606).
+
+<details><summary>Detalle</summary>
+
+**Varios números seguidos que faltan.** `arcli comprobantes` y `arcli libro-iva` sugerían `arcli consultar`, de a uno. Ahora, en producción, mandan a importar el archivo de Mis Comprobantes y dicen de qué número a qué número tiene que llegar. En `--json`, el `comando` de `faltantes` y de `huecos` pasa a ser el de importar, con las mismas claves; el de `bordes` no cambia. En testing, en la E y si falta uno solo, todo sigue igual.
+
+**Dos ARCLI cambiando la config.** Los que guardan `config.json` o `monotributo.json` al mismo tiempo se esperan y quedan los dos cambios. Si el archivo sigue ocupado a los 5 segundos, el comando falla sin cambiar la config y dice que lo está usando otro programa. En la carpeta de datos aparecen `.turno-config.db` y `.turno-monotributo.db`, vacíos.
+
+</details>
+
+### 🔒 Seguridad
+
+- **Config:** si pegás tu clave privada donde va la ruta del archivo, el error ya no la muestra y te dice qué va ahí (#587).
+
+<details><summary>Detalle</summary>
+
+**Clave privada pegada por error.** Pasaba en `arcli config establecer` con `key.*`, `cert.*` y las de `exportacion.*`, y en `arcli certificado importar`, en pantalla y con `--json`. Una ruta que no existe se sigue mostrando igual.
+
+</details>
+
+## [2.9.0] - 2026-12-25 · Pendientes y PDF incluido
+
+Si ARCA se corta al emitir, ARCLI averigua si el comprobante salió y te deja reintentarlo sin duplicarlo, y los PDF salen sin instalar nada más. También trae los comprobantes que hiciste en la web de ARCA y los muestra por período, con su total.
+
+#### Si ARCA se corta al emitir
+
+ARCLI consulta si el comprobante salió y, si es el tuyo, te muestra su CAE. Lo que no se llegó a mandar puede quedar pendiente, con sus datos, para emitirlo después.
+
+```sh
+arcli pendientes reintentar
+```
+
+#### El PDF, sin instalar nada más
+
+Ya no hace falta un plugin ni un navegador. También podés volver a hacer el PDF de un comprobante ya emitido.
+
+```sh
+arcli pdf generar fc 125
+```
+
+#### Tus comprobantes de un período
+
+Cuánto facturaste en el mes, en el año o entre dos fechas, con el total por moneda y para abrir en Excel.
+
+```sh
+arcli comprobantes --periodo 2026 --exportar 2026.csv
+```
+
+#### Los que hiciste en la web de ARCA
+
+Bajá el CSV de Mis Comprobantes y guardalos en tu computadora, emitidos o recibidos. Antes de guardar ves qué entra y qué no.
+
+```sh
+arcli comprobantes importar emitidos.csv
+```
+
+> [!WARNING]
+> **Puede afectar scripts**
+>
 > - `clientes editar` con otro `--pais-destino` y sin `--cuit-pais` borra el CUIT del país anterior: en `--json`, `exterior.cuitPais` queda en `null`.
 > - Un cliente del exterior repetido (mismo país y mismo ID impositivo o, si no lo tienen los dos, mismo nombre) da `CLIENT_ALREADY_EXISTS` (`detalles.campo`: `documento`) con `--json` o sin terminal; antes se guardaba duplicado.
 > - `--guardar-cliente` en la E reconoce como ya guardado a uno con el mismo país y nombre sin ID impositivo: `clienteGuardado.nuevo` es `false` y se le suma el ID.
@@ -42,17 +185,17 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### ✨ Agregado
 
 - **Facturas:** si ARCA no contesta claro al emitir, ARCLI consulta el número y, si es tu comprobante, muestra su CAE (#522).
-- **Facturas:** si cargás de nuevo una venta que se cortó y estaba emitida, ARCLI no la manda y muestra su CAE; si es otra, repetila (#534).
-- **Facturas:** si ARCA no contesta antes de mandar un comprobante, lo podés dejar pendiente con sus datos; en scripts, con `--dejar-pendiente` (#531).
 - **Facturas:** `arcli pendientes reintentar` emite lo que quedó pendiente: primero lo consulta en ARCA y pregunta una sola vez antes de mandarlo (#532).
-- **Asistente:** con comprobantes pendientes, un botón arriba del menú dice cuántos hay y deja verlos, emitirlos o descartarlos (#536).
+- **Facturas:** si ARCA no contesta antes de mandar un comprobante, lo podés dejar pendiente con sus datos; en scripts, con `--dejar-pendiente` (#531).
 - **Consultas:** `arcli comprobantes importar` guarda en tu computadora los emitidos que bajás de Mis Comprobantes de ARCA, también los hechos en la web (#538).
-- **Asistente:** importar de ARCA desde Consultas › Mis comprobantes, con los pasos para bajar el CSV y vista previa antes de guardar (#543).
-- **Consultas:** `arcli comprobantes importar` acepta también el CSV de Recibidos de ARCA, y `arcli comprobantes --recibidos` los lista y exporta, aparte de lo facturado (#566).
-- **Consultas:** `arcli libro-iva` usa los importes de una A o B importada si cierran al centavo, sin pedir su detalle a ARCA (#563).
 - **Consultas:** `arcli comprobantes` muestra los comprobantes de un período con su total por moneda, avisa si falta alguno y los exporta a CSV o JSON (#523).
-- **Asistente:** Consultas suma Comprobantes de un período: verlos con sus totales, filtrarlos, exportarlos y traer de ARCA los que faltan (#526).
 - **PDF:** `arcli pdf generar <tipo> <numero>` vuelve a generar el PDF de un comprobante ya emitido, sin emitir nada; también desde Mis comprobantes (#510).
+- **Facturas:** si cargás de nuevo una venta que se cortó y estaba emitida, ARCLI no la manda y muestra su CAE; si es otra, repetila (#534).
+- **Asistente:** con comprobantes pendientes, un botón arriba del menú dice cuántos hay y deja verlos, emitirlos o descartarlos (#536).
+- **Asistente:** Consultas suma Comprobantes de un período: verlos con sus totales, filtrarlos, exportarlos y traer de ARCA los que faltan (#526).
+- **Consultas:** `arcli comprobantes importar` acepta también el CSV de Recibidos de ARCA, y `arcli comprobantes --recibidos` los lista y exporta, aparte de lo facturado (#566).
+- **Asistente:** importar de ARCA desde Consultas › Mis comprobantes, con los pasos para bajar el CSV y vista previa antes de guardar (#543).
+- **Consultas:** `arcli libro-iva` usa los importes de una A o B importada si cierran al centavo, sin pedir su detalle a ARCA (#563).
 - **PDF:** `arcli pdf generar` y Mis comprobantes también vuelven a hacer el PDF de la factura E y sus notas (#518).
 - **Datos locales:** `arcli pendientes` muestra los comprobantes enviados sin respuesta clara y `arcli pendientes descartar` los revisa en ARCA antes de sacarlos (#525).
 - **Datos locales:** `arcli clientes agregar` y el asistente, con un cliente ya guardado, muestran lo guardado y lo nuevo y dejan actualizarlo (#486).
@@ -162,11 +305,15 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Datos locales:** en Windows, guardar ya no falla por "solo lectura" si otro programa tiene la base abierta un instante (#541).
 - **Datos locales:** en Windows, varios ARCLI que actualizan la base a la vez ya no fallan al hacer la copia previa (#539).
 - **Factura E:** los apóstrofos, comillas y rayas tipográficos se mandan como los simples, y se avisa qué otras letras ARCA cambiaría por `¿` (#521).
+- **Consultas:** dos consultas a la vez sin ticket de ARCA (como al abrir el asistente) piden un solo login, y la segunda ya no falla (#474).
+- **PDF:** en moneda extranjera, los importes y las leyendas salen con `US$` o el código ISO, no con el de ARCA (#524).
+- **PDF:** la nota de crédito o débito A, B o C emitida por período dice en el PDF qué período ajusta (#549).
+- **Errores:** en A, B y C, un `Resultado` de ARCA con espacios se lee bien, y llegar al número 99.999.999 dice qué hacer (#547).
 - **Certificados:** volver a importar el certificado activo ya no pisa el respaldo `.anterior` con el actual (#470).
+- **Factura E:** en servicios, si ARCA da una cotización más vieja que la del día anterior, ARCLI consulta otra vez y la usa si aparece (#602).
 - **Certificados:** un certificado que vence mañana dice "vence mañana" en todas las pantallas; antes "Certificados de ARCA" decía "vence hoy" y `config revisar`, "1 días" (#471).
 - **Datos locales:** un `-journal` viejo al lado de `clientes.db` se aparta al crearla, como en `comprobantes.db`, en vez de dejarla rota (#472).
 - **Asistente:** agregar o editar un cliente que no se puede guardar ya no pierde lo cargado: lo dice y deja corregir el dato (#473).
-- **Consultas:** dos consultas a la vez sin ticket de ARCA (como al abrir el asistente) piden un solo login, y la segunda ya no falla (#474).
 - **Consultas:** un corte mientras se guarda el ticket de ARCA ya no lo deja roto: se escribe aparte y se reemplaza de una vez (#474).
 - **Certificados:** con la clave del pedido pendiente sin permiso, "Certificados de ARCA" abre y dice qué archivo no puede leer (#475).
 - **Asistente:** ve el mismo pedido pendiente que `arcli certificado generar` y, sin certificado, ya no dice que seguís usando el actual (#475).
@@ -187,13 +334,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Instalación:** el autocompletado ofrece `fe`, `nde` y `nce`, en `--ac` solo lo que la nota puede asociar, y `completado instalar` anda con la config rota (#490).
 - **Consultas:** en `arcli libro-iva`, el aviso de una factura E desordenada muestra el par correcto cuando el comprobante de afuera tiene fecha del mes siguiente (#507).
 - **Facturas:** en la C, el aviso de la alícuota habitual inválida nombra al cliente sin alias por su documento, no por su id interno (#507).
-- **PDF:** en moneda extranjera, los importes y las leyendas salen con `US$` o el código ISO, no con el de ARCA (#524).
 - **Factura E:** avisa si no pudo comparar la cotización, muestra eventos de ARCA sin código y una cotización inválida de `--cargar` nombra su clave (#520).
 - **Asistente:** rechaza en la pregunta importes, puntos de venta y números que ARCA no acepta, y toma el DNI con guiones o espacios (#513).
 - **Consultas:** `arcli constatar` acepta el DNI del receptor con guiones o espacios, también en el asistente (#513).
 - **Consultas:** `arcli libro-iva` ya no pide facturas E que están guardadas cuando el último número que dijo ARCA quedó viejo (#523).
-- **PDF:** la nota de crédito o débito A, B o C emitida por período dice en el PDF qué período ajusta (#549).
-- **Errores:** en A, B y C, un `Resultado` de ARCA con espacios se lee bien, y llegar al número 99.999.999 dice qué hacer (#547).
 - **Asistente:** Esc al agregar un cliente vuelve a la pregunta anterior, con lo respondido, en vez de salir y perder lo cargado (#552).
 - **Asistente:** Configuración y sus submenús recuerdan la última opción, siguen después de un error y avisan cuando respondés que no (#556).
 
@@ -252,6 +396,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Esc al agregar un cliente.** En Clientes › Agregar un cliente, Esc salía al menú sin aviso. Ahora vuelve a la pregunta anterior con lo respondido escrito o marcado, también desde "¿Agregás más datos?" (antes guardaba), "¿Qué datos agregás?" y "¿Qué querés corregir?". En la primera pregunta sale, y Ctrl+C no cambia. Si al volver cambiás el documento, lo respondido después se descarta, incluido lo del padrón.
 
 **Menús de gestión.** Configuración y Certificados de ARCA vuelven con la última opción marcada. Un error dentro de Certificados, Datos locales o Cuentas bancarias se muestra y se sigue en ese menú, en vez de salir a Configuración; Ctrl+C sale como antes. Decir "No" en una pregunta que elimina o reemplaza (cliente, cuenta, certificado, Libro IVA o archivo de un período) avisa que no se hizo nada.
+
+**La cotización del día hábil anterior.** En una factura E de servicios, o con `--misma-moneda`, ARCA exige la cotización del día hábil anterior. A veces, pedida a ese día, contesta una más vieja, aunque la correcta ya esté publicada: ARCLI usaba esa y ARCA rechazaba la factura (error 2053), y `--cotizacion-moneda` con la correcta tampoco pasaba. Ahora, si la que viene es más vieja que la pedida, ARCLI consulta una vez más, a la fecha del comprobante (o a hoy, si es futura), y usa esa si es más nueva y no pasa del día anterior. Si no aparece o la consulta falla, sigue con la primera, como antes. Vale para el comando, `--cargar`, el asistente y el control de `--cotizacion-moneda`. En bienes y otros sin `--misma-moneda`, y en las notas, no cambia nada.
 
 </details>
 
@@ -2939,7 +3085,8 @@ arcli fc --monto 15000 --cs --ir-cf --cfinal
 
 - **Instalación:** se publica en npm con Trusted Publishers (OIDC).
 
-[Sin publicar]: https://github.com/LcsGrz/arcli/compare/v2.8.1...HEAD
+[Sin publicar]: https://github.com/LcsGrz/arcli/compare/v2.9.0...HEAD
+[2.9.0]: https://github.com/LcsGrz/arcli/compare/v2.8.1...v2.9.0
 [2.8.1]: https://github.com/LcsGrz/arcli/compare/v2.8.0...v2.8.1
 [2.8.0]: https://github.com/LcsGrz/arcli/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/LcsGrz/arcli/compare/v2.6.0...v2.7.0

@@ -325,7 +325,7 @@ export function withHabitualAdvanced<S extends ReceiverStepState>(
       return {
         ...answer,
         advanced: advancedWithHabitual(options.read(state), chosen, options.voucherKind(state), options.config),
-      } as Partial<S>;
+      };
     },
   };
 }

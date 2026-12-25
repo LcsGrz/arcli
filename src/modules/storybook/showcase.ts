@@ -168,7 +168,7 @@ function createBillingResult(partial: Partial<BillingExecutionResult> = {}): Bil
       MonId: 'PES',
       PtoVta: 3,
       ...(partial.payload ?? {}),
-    } as BillingExecutionResult['payload'],
+    },
     response: {
       cae: '86120020280000',
       caeVencimiento: '20260330',
@@ -368,7 +368,7 @@ function buildBillingScene(fromApp: readonly string[] = []): string {
         CondicionIVAReceptorId: 1,
         ImpNeto: 0.83,
         ImpIVA: 0.17,
-      } as BillingExecutionResult['payload'],
+      },
     }),
   );
 

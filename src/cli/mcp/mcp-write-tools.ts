@@ -215,10 +215,10 @@ function clientIdentity(client: ClientData): string {
 
 /** Uno que ya está se avisa antes de preguntar, con el error de `clientes agregar`. */
 async function rejectSavedClient({ alias, numeroDocumento }: ClientData, read: ReadArcli): Promise<void> {
-  const search = async (text: string | undefined, matches: (client: SerializedClient) => boolean) =>
-    text !== undefined &&
+  const search = async (searched: string | undefined, matches: (client: SerializedClient) => boolean) =>
+    searched !== undefined &&
     (
-      await read({ args: ['clientes', text, '--json'], shown: ownJson<ReturnType<typeof serializeClientList>>() })
+      await read({ args: ['clientes', searched, '--json'], shown: ownJson<ReturnType<typeof serializeClientList>>() })
     ).clientes.some(matches);
 
   if (await search(numeroDocumento, ({ documento }) => documento?.numero === numeroDocumento)) {

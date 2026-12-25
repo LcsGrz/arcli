@@ -100,7 +100,7 @@ export function toCmpReq(request: VoucherCheckRequest): Record<string, number | 
 function readMessages(container: unknown, item: string): ArcaMessage[] {
   const list = (container as Record<string, unknown> | null | undefined)?.[item];
 
-  return asArray(list as unknown).flatMap((entry) => {
+  return asArray(list).flatMap((entry) => {
     const { Code, Msg } = (entry ?? {}) as Record<string, unknown>;
     const code = readNumber(Code);
     const message = readText(Msg);

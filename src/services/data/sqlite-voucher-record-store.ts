@@ -22,7 +22,7 @@ import type {
 
 import type { DatabaseSpec } from './database-file';
 import { latestVersion, type MigrationContext, type SqliteMigration } from './migrations';
-import type { SqliteConnection } from './sqlite-driver';
+import type { SqliteConnection, SqliteRow } from './sqlite-driver';
 import { readExistingDatabase } from './store-operations';
 import { writeRecoveringDatabase } from './store-write';
 import { correctionChanges, readCorrectable } from './voucher-record-correction';
@@ -143,9 +143,7 @@ function completeSaved(
   };
 }
 
-type Row = Readonly<Record<string, unknown>>;
-
-const findByCae = (connection: SqliteConnection, cae: string): Row | undefined =>
+const findByCae = (connection: SqliteConnection, cae: string): SqliteRow | undefined =>
   connection.get(`SELECT ${RECORD_COLUMNS}, reemplazado_por FROM comprobantes WHERE cae = :cae`, { cae });
 
 /** El CAE vigente de un número. */

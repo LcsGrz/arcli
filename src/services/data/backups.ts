@@ -184,7 +184,7 @@ async function restoreBackup(
 
     waitForWriters(driver, spec);
 
-    return withSetAside(spec.file, 'reemplazada', now, 'locked', async (aside) => {
+    return withSetAside(spec.file, 'reemplazada', now, async (aside) => {
       await swapIn(spec, aside, build({ reemplazada: basename(aside) }), 'locked');
 
       return { replaced: aside, restoredFrom: backup };

@@ -144,6 +144,8 @@ export function emissionStep<S, P>(
       }
 
       authorized = result ?? false;
+
+      return undefined;
     },
   };
 }

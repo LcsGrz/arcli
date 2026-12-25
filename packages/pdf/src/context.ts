@@ -97,11 +97,11 @@ function currentFontBox(doc: Doc): { readonly ascender: number; readonly descend
 function lineMetrics(ctx: Ctx, size: number): { readonly gap: number; readonly offset: number } {
   const { doc } = ctx;
   const { ascender, descender } = currentFontBox(doc.fontSize(size));
-  const line = size * ctx.theme.lineHeight;
+  const rowHeight = size * ctx.theme.lineHeight;
 
   return {
-    gap: line - doc.currentLineHeight(true),
-    offset: (line - ((ascender - descender) / 1000) * size) / 2,
+    gap: rowHeight - doc.currentLineHeight(true),
+    offset: (rowHeight - ((ascender - descender) / 1000) * size) / 2,
   };
 }
 
@@ -117,7 +117,7 @@ export function wrapLines(ctx: Ctx, text: string, style: TextStyle): string[] {
     doc as unknown as {
       _text(text: string, x: number, y: number, options: object, onLine: (line: string) => void): void;
     }
-  )._text(text, x, y, { height: Infinity, width: style.width }, (line) => lines.push(line.trimEnd()));
+  )._text(text, x, y, { height: Infinity, width: style.width }, (wrapped) => lines.push(wrapped.trimEnd()));
   doc.x = x;
   doc.y = y;
 

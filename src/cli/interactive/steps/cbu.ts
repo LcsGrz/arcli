@@ -117,7 +117,7 @@ export function cbuSteps<S extends InvoiceState>(
   const habitualNotice: WizardStep<S> = {
     // No pregunta: solo el aviso de una cuenta habitual que ya no está, antes de la lista (o sin ella, con una sola).
     name: 'cuenta-habitual',
-    run: async () => ({}) as Partial<S>,
+    run: async () => ({}),
     skip: () => true,
     skipNotice: async (state, { before }) => {
       const habitual = implied(state).missing;

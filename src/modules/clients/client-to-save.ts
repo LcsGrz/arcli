@@ -264,7 +264,7 @@ export async function saveReceiverAsClient(
     const saved = await findSaved();
 
     if (saved) {
-      return completeCountryCuit(store, saved, data);
+      return await completeCountryCuit(store, saved, data);
     }
 
     if (stopped()) {

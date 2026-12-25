@@ -1,5 +1,6 @@
 import { setImmediate } from 'node:timers/promises';
 
+import { expected } from '../../lib/objects/expected';
 import type { Clock } from '../../lib/time/clock';
 import { MAX_SENDING_DELAY_MS } from '../../lib/time/times';
 import { failureOf, isLasting, type LocalSaveFailureReason, notifySaving } from '../vouchers/voucher-record-saving';
@@ -319,9 +320,10 @@ export function createPendingRecorder(
 /** Lo que contestó ARCA en cualquiera de las dos familias. `sent` es el número con que se mandó. */
 export function pendingAnswerOf(
   response: { readonly arcaNumber?: number; readonly cae: string | null; readonly rejection?: PendingError },
-  sent: number,
+  sent: number | undefined,
 ): PendingAnswer {
   return response.cae === null
     ? { rechazo: response.rejection ?? { texto: '' } }
-    : { cae: response.cae, numero: response.arcaNumber ?? sent };
+    : // Con CAE lo llama `answered`, que atrapa el error: el comprobante sale igual y se avisa que no se pudo cerrar.
+      { cae: response.cae, numero: expected(response.arcaNumber ?? sent, 'el número del comprobante') };
 }

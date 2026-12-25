@@ -48,4 +48,5 @@ reports/
 
 # Configs temporales que arman algunas herramientas de typecheck
 tsconfig.*.json
+!tsconfig.base.json
 !tsconfig.typecheck.json

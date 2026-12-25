@@ -104,7 +104,7 @@ export function amountStep<S>(def: AmountStepDef<S>): WizardStep<S> {
       const amount = parseAmountInput(answer);
       const written = def.write ? def.write(amount, state) : def.amount.set(amount, state);
 
-      return def.retry ? ({ ...written, amountCurrency: amountCurrencyCode(currency) } as Partial<S>) : written;
+      return def.retry ? { ...written, amountCurrency: amountCurrencyCode(currency) } : written;
     },
     reapply: def.reapply ?? reapplyLens(def.amount),
     skip: def.skip,

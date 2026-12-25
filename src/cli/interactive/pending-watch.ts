@@ -153,9 +153,13 @@ export function createPendingWatch(options: GlobalCliOptions): PendingWatch {
 
   return {
     button: () => {
-      const count = current === undefined ? 0 : (counts.get(current) ?? 0);
+      if (current === undefined) {
+        return undefined;
+      }
 
-      return count > 0 ? { count, verifying: verifying.has(current!) } : undefined;
+      const count = counts.get(current) ?? 0;
+
+      return count > 0 ? { count, verifying: verifying.has(current) } : undefined;
     },
     close: () => {
       controller.abort();

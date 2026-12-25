@@ -216,6 +216,7 @@ export function createConfirmation(server: McpServer): Confirm {
     // Los programas de la revisión nueva dicen en cada pedido qué saben hacer; los de antes, al conectarse.
     const envelope: Readonly<Record<string, unknown>> = mcpReq.envelope ?? {};
     const current = envelope[CLIENT_CAPABILITIES_META_KEY] as ClientCapabilities | undefined;
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- es la de los programas de antes; los nuevos van por `current`
     const { elicitation } = current ?? server.server.getClientCapabilities() ?? {};
 
     // `elicitation: {}` es la forma vieja de decir que muestra formularios.
@@ -234,6 +235,7 @@ export function createConfirmation(server: McpServer): Confirm {
     }
 
     const response = await server.server
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- solo llega acá un programa de antes
       .elicitInput(form, { relatedRequestId: mcpReq.id, signal: mcpReq.signal, timeout: ANSWER_TIMEOUT_MS })
       .catch(() => undefined);
 

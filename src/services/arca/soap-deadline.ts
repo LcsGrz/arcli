@@ -73,7 +73,7 @@ async function withDeadline<T>(
     if (cancelled) {
       // Rechaza antes de cortar la conexion: el error de axios llega despues y se ignora.
       cancel = () => {
-        reject(cancelled.reason);
+        reject(cancelled.reason as unknown);
         controller.abort();
       };
       cancelled.addEventListener('abort', cancel, { once: true });

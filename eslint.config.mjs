@@ -52,6 +52,8 @@ const UI_BARREL = {
 // =========================
 const CORE_FILES = ['src/lib/**/*.ts', 'src/modules/**/*.ts'];
 const TEST_FILES = ['src/**/__tests__/**/*.ts', 'src/**/*.test.ts'];
+/** El código TypeScript del CLI y de los paquetes: las reglas que usan los tipos valen igual en los dos. */
+const TYPED_FILES = ['src/**/*.ts', 'packages/*/src/**/*.ts'];
 /** Lo que puede importar src/testing. */
 const TESTING_USERS = [...TEST_FILES, 'src/testing/**', 'src/**/*.arca.ts'];
 /**
@@ -210,6 +212,9 @@ const coreImportRules = (extraPaths = [], extraPatterns = []) => ({
 });
 
 export default defineConfig([
+  // Un `eslint-disable` que ya no hace falta se saca: si queda, tapa el próximo error de esa línea.
+  { linterOptions: { reportUnusedDisableDirectives: 'error' } },
+
   // =========================
   // Global ignores
   // =========================
@@ -263,11 +268,11 @@ export default defineConfig([
   },
 
   // =========================
-  // Lint con tipos, solo en src/ (los .mjs de scripts/ y site/ no están en ningún tsconfig).
+  // Lint con tipos, en src/ y en los paquetes (los .mjs de scripts/ y site/ no están en ningún tsconfig).
   // tsconfig.typecheck.json incluye los tests; tsconfig.json los excluye.
   // =========================
   {
-    files: ['src/**/*.ts'],
+    files: TYPED_FILES,
     languageOptions: {
       parserOptions: {
         // `project` y no `projectService`: el servicio usa el tsconfig.json más cercano, que deja afuera los tests.
@@ -287,6 +292,45 @@ export default defineConfig([
       // con `default`. Si el `default` es la respuesta correcta para todo lo demás (un `typeof`, el sistema
       // operativo), desactivala en esa línea con el motivo.
       '@typescript-eslint/switch-exhaustiveness-check': 'error',
+    },
+  },
+
+  // =========================
+  // Lo que los tipos dejan pasar callado, solo en el código que se publica: los tests arman datos incompletos a propósito.
+  // =========================
+  {
+    files: TYPED_FILES,
+    ignores: [...TESTING_USERS, 'packages/*/src/**/__tests__/**'],
+    // Lo recomendado por typescript-eslint para código con tipos: `any` que se propaga, promesas donde no van,
+    // `[object Object]` en un texto, `as` y `await` que sobran. Abajo, lo que se suma o se cambia.
+    extends: [eslintTS.configs.recommendedTypeCheckedOnly],
+    rules: {
+      // `async` sin `await` es a propósito: así lo que tira llega como promesa rechazada.
+      '@typescript-eslint/require-await': 'off',
+      // Lo que se tira o se rechaza es un Error. Volver a tirar lo que llegó (`unknown`) vale.
+      '@typescript-eslint/only-throw-error': ['error', { allowThrowingUnknown: true }],
+      '@typescript-eslint/prefer-promise-reject-errors': ['error', { allowThrowingUnknown: true }],
+      'preserve-caught-error': 'error',
+      '@typescript-eslint/use-unknown-in-catch-callback-variable': 'error',
+      // `!` sigue con `undefined` si el dato falta. En src/, `expected` (src/lib/objects) dice cuál faltó.
+      '@typescript-eslint/no-non-null-assertion': 'error',
+      // `return promesa` dentro de un `try`: si falla, el `catch` no se entera.
+      '@typescript-eslint/return-await': ['error', 'error-handling-correctness-only'],
+      '@typescript-eslint/no-deprecated': 'error',
+      // `sort()` sin comparador ordena como texto: 10 queda antes que 9.
+      '@typescript-eslint/require-array-sort-compare': 'error',
+      '@typescript-eslint/consistent-type-imports': 'error',
+      // Errores de tipeo que compilan.
+      'array-callback-return': 'error',
+      eqeqeq: 'error',
+      'no-self-compare': 'error',
+      'no-shadow': 'error',
+      'no-template-curly-in-string': 'error',
+      'no-unreachable-loop': 'error',
+      // Las dos con deuda registrada en eslint-suppressions.json (docs/development.md, "Deuda de lint registrada").
+      // `as` a un tipo más angosto: validá el dato o desactivala en esa línea con el motivo.
+      '@typescript-eslint/no-unsafe-type-assertion': 'error',
+      '@typescript-eslint/explicit-module-boundary-types': 'error',
     },
   },
 
