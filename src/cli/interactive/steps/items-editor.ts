@@ -46,6 +46,8 @@ export interface ItemsKit<T> {
   readonly totalProblem: (items: readonly T[]) => string | true;
   /** Con esto el total también ofrece escribir un monto sin ítems (A, B y C; en la E los ítems son obligatorios). */
   readonly amountChoice?: boolean;
+  /** Lo que dice el editor al querer borrar el último. */
+  readonly minRowsNotice: string;
 }
 
 /** "1 ítem", "3 ítems", "1.200 ítems": el total del paso y la fila de "¿Qué datos cambiamos?". */
@@ -256,12 +258,7 @@ function currencyName(currency: string): string {
   return code === DEFAULT_CURRENCY_CODE ? 'pesos' : code;
 }
 
-const EDITOR_OPTIONS = {
-  addLabel: '+ Agregar ítem',
-  minRows: 1,
-  minRowsNotice:
-    'Queda al menos un ítem: ARCA no acepta un comprobante sin ítems. Para cambiarlo, modificalo con espacio.',
-};
+const EDITOR_OPTIONS = { addLabel: '+ Agregar ítem', minRows: 1 };
 
 interface EditItemsOptions<T> {
   /** Donde queda la última lista, terminada o a medias: al volver se arranca con ella. */
@@ -362,7 +359,10 @@ export async function editItems<T>(kit: ItemsKit<T>, options: EditItemsOptions<T
       continue;
     }
 
-    const edits = await editRowsStep(editorTitle(kit.voucher, items.length), items.map(kit.describe), EDITOR_OPTIONS);
+    const edits = await editRowsStep(editorTitle(kit.voucher, items.length), items.map(kit.describe), {
+      ...EDITOR_OPTIONS,
+      minRowsNotice: kit.minRowsNotice,
+    });
 
     if (edits === BACK) {
       if (!fromTotal) {

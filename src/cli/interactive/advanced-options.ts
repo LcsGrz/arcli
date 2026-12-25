@@ -161,7 +161,6 @@ const QUESTIONS: BillingOptionalQuestions = {
   // La descripcion y la condicion de venta del cliente guardado, antes de emitir: vacia, "Según detalle".
   pdf: (context) => [
     // Con ítems el detalle es el de ellos: no hay descripción que preguntar.
-    // Con ítems el detalle es el de ellos: no hay descripción que preguntar.
     ...(context.itemized ? [] : [descriptionStep]),
     {
       name: 'pdf-condicion-venta',

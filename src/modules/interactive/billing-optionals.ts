@@ -257,6 +257,7 @@ export function billingOptionals(questions: BillingOptionalQuestions): readonly 
       // Una tasa (`--alicuota TASA`) o varias con su monto (`--alicuota TASA:MONTO` repetido).
       owns: ['ivaRate', 'ivaRateAmounts', 'useRatesTotal'],
       resetWhen: copiedFrom,
+      stale: (current, context) => context.itemized === true && Boolean(current.ivaRateAmounts?.length),
       steps: questions.alicuota,
     },
     {

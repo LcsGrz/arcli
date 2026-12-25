@@ -112,6 +112,8 @@ function exportItemsKit(
       unitPrice: parseExportItemPriceInput(typed.unitPrice ?? '') ?? 0,
     }),
     currency,
+    minRowsNotice:
+      'Queda al menos un ítem: ARCA no acepta un comprobante sin ítems. Para cambiarlo, modificalo con espacio.',
     describe: (item) => describeExportItem(item, units, currency),
     questions: [
       (question) =>

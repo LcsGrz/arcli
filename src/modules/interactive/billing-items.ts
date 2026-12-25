@@ -3,6 +3,7 @@ import { describeInvalidInput } from '../../lib/errors/input-issue';
 import { formatExchangeRate, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { type BillingItem, billingItemsTotal, billingItemText, parseBillingItems } from '../billing/billing.items';
 import type { BillingCommandInput } from '../billing/billing.schemas';
+import { DEFAULT_CURRENCY_CODE } from '../catalog/currency-defaults';
 import { formatMoneyLabel } from '../catalog/labels';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
 import { itemAmount, type VoucherItemInput } from '../vouchers/voucher-item';
@@ -38,9 +39,8 @@ function billingItemProblem(item: Partial<VoucherItemInput>): string | true {
   return ruleOf(() => parseBillingItems([{ description: 'Ítem', quantity: 1, unitPrice: 1, ...item }]));
 }
 
-/** Como en `--item`: sin `|`, que separa las partes (el comando equivalente lo escribe así). */
 export function billingItemDescriptionProblem(description: string): string | true {
-  return description.includes('|') ? 'La descripción no puede llevar "|".' : billingItemProblem({ description });
+  return billingItemProblem({ description });
 }
 
 /** La cantidad escrita, con su formato y la regla de los ítems. */
@@ -71,7 +71,7 @@ export function billingItemsProblem(items: readonly BillingItem[]): string | tru
 /** Como se ve un ítem: la descripción, cantidad y precio, y su total. "2 x $ 150", "3 kg x 1,5 USD". */
 export function describeBillingItem(item: BillingItem, currencyCode: string) {
   const price =
-    currencyCode === 'ARS'
+    currencyCode === DEFAULT_CURRENCY_CODE
       ? `$ ${formatExchangeRate(item.unitPrice)}`
       : `${formatExchangeRate(item.unitPrice)} ${currencyCode}`;
   const quantity = [formatExchangeRate(item.quantity), item.unit].filter(Boolean).join(' ');

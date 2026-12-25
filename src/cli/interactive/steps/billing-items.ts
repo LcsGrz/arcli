@@ -46,6 +46,8 @@ export function billingItemsKit({
         },
       ])[0]!,
     currency,
+    minRowsNotice:
+      'Queda al menos un ítem. Para cambiarlo, modificalo con espacio; para dejar solo el monto, seguí con Enter y elegí "Escribir el monto, sin ítems".',
     describe: (item) => describeBillingItem(item, currency),
     questions: [
       (question) =>

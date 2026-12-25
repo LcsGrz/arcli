@@ -27,8 +27,10 @@ import { buildNoteInput } from '../../../modules/interactive/note-input';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import type { PadronGateway } from '../../../modules/padron/padron';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../../../modules/vouchers/voucher-history';
+import { billingRecordItems, itemExtras } from '../../../modules/vouchers/voucher-record-items';
 import { systemClock } from '../../../services/time/system-clock';
 import { NO_SALES_POINTS, WSFE_POINT_3 } from '../../../testing/arca-gateways';
+import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { parseBillingCommandPlan } from '../../commands/billing.command.parser';
 import { parseExportCommandPlan } from '../../commands/export.command.parser';
@@ -40,6 +42,7 @@ import { repeatSteps } from '../repeat.flow';
 import type { InteractiveSession } from '../session';
 
 import { asEquivalentItems, captured, comparableInput, parseWithProgram } from './equivalent-command.parse';
+import { issuedInvoice, localData, storedInvoice } from './local-first.fixture';
 import {
   createScript,
   KEEP_EXPORT_ITEMS,
@@ -71,6 +74,10 @@ vi.mock('../prompts', () => ({
   eraseLastAnswer: () => undefined,
   fitPageSize: () => 12,
 }));
+
+vi.mock('../../../services/data', async (original) =>
+  (await import('./local-first.fixture')).withLocalData(await original()),
+);
 
 vi.mock('../../commands/export.command', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../commands/export.command')>()),
@@ -280,6 +287,35 @@ describe('el comando equivalente del asistente pasa por el parser real y arma la
       /^arcli fc --item 'Remera\|2\|150' --item 'Envío\|1\|150' --cp /,
     );
     expect((await expectSameBillingRequest(itemized)).parsed.items).toEqual(itemized.items);
+  });
+
+  it('los ítems copiados con código, unidad, comillas y decimales se vuelven a leer iguales', async () => {
+    const items = [
+      { code: 'A-1', description: 'Remera O\'Higgins "XL"', quantity: 2.5, unit: 'kg', unitPrice: 100.5 },
+      { description: 'Envío, a $ domicilio & más', quantity: 1, unitPrice: 48.75 },
+    ];
+    const invoice = issuedInvoice(14, { total: 300 });
+    const stored = storedInvoice(invoice, { puntoVenta: 3, tipo: 11 });
+
+    localData.store = () =>
+      memoryVoucherRecordStore([{ ...stored, extras: itemExtras(items), items: billingRecordItems(items) }]);
+    script = createScript([
+      [/comprobante querés repetir/, 'Factura C'],
+      [/Cuál repetimos/, '00003-00000014'],
+      [/Mismo monto/, 'Sí'],
+      [/Período del servicio/, 'Un solo día'],
+      [/Agregamos/, []],
+    ]);
+
+    const session = createSession([invoice]);
+    const state = await runWizard(repeatSteps(session, 3, NOW), {
+      advanced: { currencyCode: 'ARS', sameCurrency: false },
+    });
+    const input = buildInvoiceInput(state!, session.runtime);
+    const { line, parsed } = await expectSameBillingRequest(input);
+
+    expect(line).toContain(`--item 'A-1|Remera O'\\''Higgins "XL"|2,50|100,50|kg'`);
+    expect(parsed.items).toEqual(input.items);
   });
 
   it('a consumidor final el asistente manda DocNro 0, como el comando equivalente', async () => {

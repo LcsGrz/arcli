@@ -306,8 +306,12 @@ export function repeatSteps(
         currency: (state) => foreignCurrencyOf(state.original),
         items: {
           list: fieldLens('items'),
-          // El exento y el no gravado del original no se copian con otro monto.
-          offered: (state) => itemsFit({ ivaRateAmounts: state.advanced.ivaRateAmounts }),
+          // El exento y el no gravado del original no se copian con otro monto y no cuentan; los que se cargaron en los
+          // opcionales, sí (con "Mismo monto" lo que hay en `latest` es lo copiado).
+          offered: (state, latest) =>
+            itemsFit({ ivaRateAmounts: state.advanced.ivaRateAmounts }) &&
+            (!latest ||
+              itemsFit(latest.sameAmount ? { ivaRateAmounts: latest.advanced.ivaRateAmounts } : latest.advanced)),
           voucherKind: (state) => requireStepValue(state.voucherKind, 'voucherKind'),
         },
         label: 'Monto total',

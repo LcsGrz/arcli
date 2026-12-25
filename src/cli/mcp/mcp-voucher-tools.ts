@@ -63,9 +63,6 @@ export function shortcutOf(kinds: ReadonlyArray<{ readonly displayName: string; 
 
 // --- Entrada ----------------------------------------------------------------------------------------------------------
 
-/** Un texto de un ítem: en un renglón, como los demás que salen en el PDF, y sin `|`. */
-const itemText = (max: number) => lineText(max).refine((value) => !value.includes('|'), 'no puede llevar "|"');
-
 /**
  * Las claves de `--cargar`, sin las que emiten, guardan, mandan un email o hacen un PDF, ni las de la FCE, que llevan la cuenta bancaria.
  * Los textos libres salen en el PDF: en un renglón y sin caracteres invisibles, como se ven en el cuadro.
@@ -88,13 +85,12 @@ const voucherInput = billingJsonInputSchema
     cliente: lineText(100).optional(),
     condicionVenta: lineText(200).nullable().optional(),
     descripcion: lineText(PDF_DESCRIPTION_MAX).optional(),
-    // Como `--item`: sin `|`, que separa las partes (así los escribe el comando que se le da a la persona).
     items: z
       .array(
         itemJsonSchema.extend({
-          codigo: itemText(50).optional(),
-          descripcion: itemText(PDF_DESCRIPTION_MAX),
-          unidad: z.union([itemText(50), z.number()]).optional(),
+          codigo: lineText(50).optional(),
+          descripcion: lineText(PDF_DESCRIPTION_MAX),
+          unidad: z.union([lineText(50), z.number()]).optional(),
         }),
       )
       .optional(),

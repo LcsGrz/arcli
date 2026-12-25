@@ -81,8 +81,11 @@ export interface AmountStepDef<S> {
 interface AmountItemsDef<S> {
   readonly list: Lens<S, BillingItem[]>;
   readonly voucherKind: (state: S) => VoucherKindDefinition;
-  /** Si con lo ya elegido se pueden cargar ítems (`itemsFit`). */
-  readonly offered: (state: S) => boolean;
+  /**
+   * Si con lo ya elegido se pueden cargar ítems (`itemsFit`). `latest` es lo respondido la última vez que se llegó al
+   * final: al editar el monto desde la vista previa, ahí está lo elegido en los opcionales.
+   */
+  readonly offered: (state: S, latest: S | undefined) => boolean;
 }
 
 /** Lo que dice la ayuda de la pregunta del monto. */
@@ -112,8 +115,7 @@ export function amountStep<S>(def: AmountStepDef<S>): WizardStep<S> {
     run: async (state, { error, memo, previous, proposed }) => {
       const currency = def.retry?.currency(error) ?? askedCurrency(def, previous) ?? def.currency(state);
       const label = typeof def.label === 'string' ? def.label : def.label(state);
-      const latest = def.retry?.last();
-      const offered = def.items !== undefined && def.items.offered(state) && (!latest || def.items.offered(latest));
+      const offered = def.items !== undefined && def.items.offered(state, def.retry?.last());
       // Lo ya respondido manda (con monto, sin ítems); sin respuesta, los copiados.
       const start = offered ? (def.items?.list.get(previous ? (previous as S) : state) ?? []) : [];
       let loading = start.length > 0;

@@ -119,7 +119,7 @@ Después muestra la vista previa (la misma de `--previsualizar`), el comando equ
 
 Para que el PDF detalle lo que vendiste, en "Monto total:" apretá Tab, como dice la ayuda de la pregunta ("[tab] para cargar ítems (cantidad y precio)"). En lugar del monto se cargan los ítems, con el mismo editor que [los de la E](#ítems-de-la-e) y el total igual a su suma. Sirve en facturas, FCE, recibos, notas, "Repetir" y "Cargar un archivo"; si escribís el monto, los pasos son los de siempre.
 
-Cada ítem pide descripción, cantidad y precio (en A, B y sus notas, **con IVA incluido**). El primero arranca con "Según detalle" y 1. Al total podés confirmarlo, **Modificar los ítems** o **Escribir el monto, sin ítems**, que descarta los cargados; Esc en la primera pregunta también vuelve al monto. La unidad y el código no se preguntan: se conservan los de un ítem copiado o leído de un archivo.
+Cada ítem pide descripción, cantidad y precio (en A, B y sus notas, **con IVA incluido**). El primero arranca con "Según detalle" y 1. Al total podés confirmarlo, **Modificar los ítems** o **Escribir el monto, sin ítems**, que descarta los cargados. Si llegaste con Tab, Esc en la primera pregunta también vuelve al monto. La unidad y el código no se preguntan: se conservan los de un ítem copiado o leído de un archivo.
 
 Los ítems van todos gravados con la misma alícuota y son solo del PDF, como `--item` ([Ítems en A, B y C](validation-rules.md#ítems-en-a-b-y-c)). Por eso, con ítems no se ofrecen "Varias alícuotas", el importe exento o no gravado ni la descripción del PDF; y si ya elegiste alguno de los dos primeros, "Monto total:" no ofrece Tab. "Repetir" y las notas copian los ítems del original cuando están guardados en esta computadora y suman su total.
 

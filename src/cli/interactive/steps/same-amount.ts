@@ -14,7 +14,7 @@ export interface SameAmountStepDef<S> {
 
 /**
  * "¿Mismo monto?" al repetir un comprobante: "Sí" copia el total del original y "No" lo pide en el paso siguiente.
- * Depende del comprobante elegido (`factura`). Lo comparten "Repetir" y "Repetir" E.
+ * Depende del comprobante elegido (`factura`). "Repetir" E no lo usa: ahí el total es la suma de los ítems.
  */
 export function sameAmountStep<S extends { readonly items?: readonly unknown[]; readonly sameAmount?: boolean }>(
   def: SameAmountStepDef<S>,

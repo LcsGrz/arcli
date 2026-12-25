@@ -67,11 +67,20 @@ export function parseBillingItems(inputs: readonly VoucherItemInput[]): BillingI
     assertLength(description, 'La descripción de un ítem', PDF_DESCRIPTION_MAX);
     assertLength(code, `El código del ítem "${description}"`, MAX_SHORT_TEXT_LENGTH);
 
+    const unit = unitText(item);
+
+    // De `--cargar`, el asistente o la IA puede llegar, y el comando que repite el comprobante no lo podría escribir.
+    if ([code, description, unit].some((text) => text?.includes('|'))) {
+      throw new InputValidationError(
+        `El ítem "${description}" no puede llevar "|" en la descripción, el código ni la unidad: separa las partes de \`--item\`.`,
+      );
+    }
+
     return {
       ...(code ? { code } : {}),
       description,
       quantity: item.quantity,
-      unit: unitText(item),
+      unit,
       unitPrice: item.unitPrice,
     };
   });

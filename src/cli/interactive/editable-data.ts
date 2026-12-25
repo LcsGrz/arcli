@@ -77,7 +77,8 @@ export const amountEdit = <S extends { readonly items?: readonly unknown[]; read
   describe: (state) => {
     const amount = describe?.(state) ?? formatMoneyLabel(state.totalAmount, currency(state)) ?? '';
 
-    return state.items ? `${amount} (${itemsCount(state.items.length)})` : amount;
+    // Con coma: el valor puede terminar en un paréntesis ("el del original").
+    return state.items ? `${amount}, ${itemsCount(state.items.length)}` : amount;
   },
   id: 'monto',
   label,

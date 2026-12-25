@@ -181,7 +181,8 @@ async function askAnnulScope(
     '¿Total o parcial?',
     [
       { name: `Anular el total (${formatMoneyLabel(invoice.total, invoice.currency)})`, value: 'total' as const },
-      { name: 'Parcial (ingresar monto)', value: 'parcial' as const },
+      // Con ítems copiados, el paso siguiente es su editor.
+      { name: state.items ? 'Parcial (cambiar los ítems)' : 'Parcial (ingresar monto)', value: 'parcial' as const },
     ],
     previous === undefined ? undefined : previous ? 'total' : 'parcial',
   );
@@ -244,6 +245,9 @@ export function noteSteps(
   const exchangeRateSuggestion = exchangeRateSuggestionLoader(config, officialExchangeRate);
   const advancedOf = (state: NoteState): AdvancedOptions => state.advanced ?? initialAdvancedOptions(config);
   const pointOfSaleOf = (state: NoteState) => notePointOfSale(state, pointOfSale);
+  // Las varias alícuotas de la nota van aparte de los opcionales.
+  const noteItemsFit = (state: NoteState): boolean =>
+    itemsFit({ ...advancedOf(state), ivaRateAmounts: state.ivaRateAmounts ?? advancedOf(state).ivaRateAmounts });
   const ruleEnv = (state: NoteState) => noteRuleEnv(session, pointOfSaleOf(state));
   const rules = (state: NoteState) => noteRuleScope(state, ruleEnv);
   const noteRule = (
@@ -544,11 +548,7 @@ export function noteSteps(
         currency: (state) => noteCurrency(state, advancedOf(state)).currencyCode,
         items: {
           list: fieldLens('items'),
-          offered: (state) =>
-            itemsFit({
-              ...advancedOf(state),
-              ivaRateAmounts: state.ivaRateAmounts ?? advancedOf(state).ivaRateAmounts,
-            }),
+          offered: (state, latest) => noteItemsFit(state) && (!latest || noteItemsFit(latest)),
           voucherKind: (state) =>
             noteKindChoices(state.kind ?? 'credito', requireStepValue(state.invoiceKind, 'invoiceKind')),
         },

@@ -241,7 +241,7 @@ export function invoiceSteps(
         currency: (state) => state.advanced.currencyCode,
         items: {
           list: fieldLens('items'),
-          offered: (state) => itemsFit(state.advanced),
+          offered: (state, latest) => itemsFit(state.advanced) && (!latest || itemsFit(latest.advanced)),
           voucherKind: (state) => requireStepValue(state.voucherKind, 'voucherKind'),
         },
         label: 'Monto total',

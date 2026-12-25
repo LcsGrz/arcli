@@ -687,12 +687,12 @@ describe('con ítems', () => {
     ['ítems y monto juntos', { ...WITH_ITEMS, montoTotal: 400 }],
     ['una descripción con "|"', { ...WITH_ITEMS, items: [{ ...ITEMS[0]!, descripcion: 'a|b' }] }],
     ['una descripción con dos renglones', { ...WITH_ITEMS, items: [{ ...ITEMS[0]!, descripcion: 'a\nb' }] }],
-  ])('no acepta %s: no hay cuadro ni se le pide el CAE a ARCA', async (_what, comprobante) => {
+  ])('no acepta %s: no hay cuadro ni ningún pedido a ARCA', async (_what, comprobante) => {
     await connect(YES);
 
     expect(await emit(comprobante)).toMatchObject({ data: { codigo: 'INPUT_VALIDATION_ERROR' }, isError: true });
     expect(shownForms()).toEqual([]);
-    expect(sentToArca()).toBe(0);
+    expect(arca().requests).toEqual([]);
   });
 });
 

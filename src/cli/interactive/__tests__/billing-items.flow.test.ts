@@ -168,6 +168,23 @@ describe('cargar ítems desde la pregunta del monto', () => {
     expect(input?.items).toBeUndefined();
   });
 
+  it('al borrar el último ítem, el aviso manda a escribir el monto', async () => {
+    await invoiceState([
+      ...START,
+      [/Monto total/, TAB],
+      ...ITEM_STEPS,
+      [/Importe total de/, 'Modificar los ítems'],
+      [/Ítems de la factura C \(1\)/, editing({})],
+      CONFIRM,
+      [/Agregamos/, []],
+    ]);
+
+    const [, , options] = script.editRowsStep.mock.calls.at(-1)!;
+
+    expect(options.minRowsNotice).toContain('"Escribir el monto, sin ítems"');
+    expect(options.minRowsNotice).not.toContain('ARCA');
+  });
+
   it('las reglas de los ítems se avisan al escribir', async () => {
     const { input } = await invoiceState([
       ...START,
@@ -306,5 +323,9 @@ describe('nota sobre un comprobante con ítems guardados', () => {
     );
 
     expect(input).toMatchObject({ items: [{ ...ITEMS[0], quantity: 1 }], totalAmount: 150 });
+
+    const [, scopes] = script.chooseStep.mock.calls.find(([message]) => message === '¿Total o parcial?')!;
+
+    expect(JSON.stringify(scopes)).toContain('Parcial (cambiar los ítems)');
   });
 });
