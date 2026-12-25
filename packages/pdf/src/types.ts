@@ -82,6 +82,12 @@ export interface InvoicePdfFce {
   readonly transferencia?: string;
 }
 
+/** Los importes del Régimen de Transparencia Fiscal al Consumidor (RG 5614, Ley 27.743). */
+export interface InvoicePdfFiscalTransparency {
+  readonly ivaContenido: number;
+  readonly otrosImpuestosNacionalesIndirectos: number;
+}
+
 export interface InvoicePdfData {
   readonly cae: string;
   /** yyyymmdd */
@@ -130,6 +136,8 @@ export interface InvoicePdfData {
    * A, y solo si a quien emite le corresponde: el paquete no lo deduce, la dibuja si viene.
    */
   readonly leyendaLetra?: string;
+  /** Debajo del CAE, una por renglón y tal cual vienen: las leyendas que exige la normativa, como la de la Ley 27.618. */
+  readonly leyendas?: readonly string[];
   /** Código de moneda de ARCA (`PES`, `DOL`, `060`); sin esto, pesos. */
   readonly moneda?: string;
   /**
@@ -139,11 +147,13 @@ export interface InvoicePdfData {
   readonly monedaIso?: string;
   /** El nombre de `moneda` en plural ("Francos suizos"), para el importe en letras y "Moneda:". */
   readonly monedaNombre?: string;
-  /** Debajo del CAE: las leyendas que exige la normativa y las observaciones. */
+  /** Debajo del CAE y de las `leyendas`, con "Observaciones:" adelante. */
   readonly observaciones?: string;
   readonly periodoAsociado?: InvoicePdfPeriod;
   readonly puntoVenta: number;
   readonly receptor: InvoicePdfReceiver;
+  /** Sale en un recuadro debajo de los totales. El paquete no deduce si corresponde: lo dibuja si viene. */
+  readonly transparenciaFiscal?: InvoicePdfFiscalTransparency;
   /** En la A, la B y la C; la E no lleva. */
   readonly tributos?: readonly InvoicePdfTax[];
 }

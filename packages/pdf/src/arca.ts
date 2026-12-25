@@ -1,6 +1,7 @@
 /**
  * Lo que el comprobante tiene que mostrar siempre (RG 1415 y RG 4291 para la letra, el código y el CAE; RG 4892/2020
- * para el QR; RG 5762/2025, art. 21, para la leyenda junto a la letra; las que arma quien llama, en `observaciones`).
+ * para el QR; RG 5762/2025, art. 21, para la leyenda junto a la letra; RG 5614 para la transparencia fiscal; las demás
+ * las manda quien llama, en `leyendas`).
  * Medidas y color fijos, en puntos: no dependen del tema, así un tema no lo puede achicar ni pintar del color del fondo.
  */
 export const ARCA_MARKS = {
@@ -14,5 +15,11 @@ export const ARCA_MARKS = {
   qr: 48.75,
   /** "CAE N°" y "Fecha de Vto. de CAE". */
   cae: { size: 8.5 },
+  /** El recuadro de `transparenciaFiscal`: los textos son los de la RG 5614 (Ley 27.743). */
+  transparency: {
+    iva: 'IVA Contenido:',
+    otherTaxes: 'Otros Impuestos Nacionales Indirectos:',
+    title: 'Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)',
+  },
   color: '#000000',
 } as const;

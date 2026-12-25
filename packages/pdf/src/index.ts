@@ -7,6 +7,7 @@ export type {
   InvoicePdfAssociatedVoucher,
   InvoicePdfData,
   InvoicePdfFce,
+  InvoicePdfFiscalTransparency,
   InvoicePdfIssuer,
   InvoicePdfItem,
   InvoicePdfIva,

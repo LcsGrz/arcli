@@ -1,11 +1,8 @@
-import { formatArgentineAmountWithCents } from '../../lib/numbers/argentine-amount';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import { isMonotributoIvaCondition, ivaConditionCode } from '../catalog/arca-codes';
-import { ARCA_DOLLAR_CODE, ARCA_LOCAL_CURRENCY_CODE, toIsoCurrencyCode } from '../catalog/currency-codes';
 import { billingIvaConditionSchema } from '../catalog/voucher-values';
 
-/** RG 5614 (Ley 27.743): titulo y datos del regimen de transparencia fiscal, en comprobantes a consumidor final. */
-const TRANSPARENCY_TITLE = 'Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)';
+import type { InvoicePdfData } from './pdf.types';
 
 /** RG 5003 (RG 1415, art. 15, inc. a): comprobante A a un sujeto adherido al monotributo. */
 const MONOTRIBUTO_CREDIT_LEGEND =
@@ -25,36 +22,19 @@ const MONOTRIBUTO_CONDITION_CODES: ReadonlySet<number> = new Set(
   billingIvaConditionSchema.options.filter(isMonotributoIvaCondition).map(ivaConditionCode),
 );
 
-/** ARCA tiene dos códigos para el dólar: `DOL` y `002` ("Dólar libre EEUU"), que no tiene ISO en la lista de ARCLI. */
-const DOLLAR_CODES: ReadonlySet<string> = new Set([ARCA_DOLLAR_CODE, '002']);
-
-/** La moneda como en el resto del PDF (`currencySymbol` de `@arcli/pdf`): `$`, `US$` o el código ISO. */
-function formatAmount(value: number, currency: string): string {
-  const symbol =
-    currency === ARCA_LOCAL_CURRENCY_CODE ? '$' : DOLLAR_CODES.has(currency) ? 'US$' : toIsoCurrencyCode(currency);
-
-  return `${symbol} ${formatArgentineAmountWithCents(value)}`;
-}
-
-/**
- * Leyendas que la normativa exige en el comprobante y `@arcli/pdf` no arma solo.
- * Van en texto plano: el PDF las muestra como observaciones, debajo del CAE.
- */
-export function buildPdfLegends(result: BillingExecutionResult): string | undefined {
-  const { payload, voucherKind } = result;
-
+/** Las leyendas que la normativa exige en el comprobante y `@arcli/pdf` dibuja si vienen: no deduce a quién le tocan. */
+export function buildPdfLegends({
+  payload,
+  voucherKind,
+}: BillingExecutionResult): Pick<InvoicePdfData, 'leyendas' | 'transparenciaFiscal'> {
   if (voucherKind.letter === 'b') {
-    // arcli no informa tributos: no hay impuestos internos ni otros nacionales indirectos que mostrar.
-    return [
-      TRANSPARENCY_TITLE,
-      `IVA Contenido: ${formatAmount(payload.ImpIVA, payload.MonId)}`,
-      `Otros Impuestos Nacionales Indirectos: ${formatAmount(0, payload.MonId)}`,
-    ].join(' · ');
+    // RG 5614 (Ley 27.743). arcli no informa tributos: no hay impuestos internos ni otros nacionales indirectos.
+    return { transparenciaFiscal: { ivaContenido: payload.ImpIVA, otrosImpuestosNacionalesIndirectos: 0 } };
   }
 
   if (voucherKind.letter === 'a' && MONOTRIBUTO_CONDITION_CODES.has(payload.CondicionIVAReceptorId)) {
-    return MONOTRIBUTO_CREDIT_LEGEND;
+    return { leyendas: [MONOTRIBUTO_CREDIT_LEGEND] };
   }
 
-  return undefined;
+  return {};
 }

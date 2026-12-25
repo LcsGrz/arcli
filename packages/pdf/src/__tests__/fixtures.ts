@@ -74,6 +74,15 @@ const FACTURA_A_CBU_INFORMADA: InvoicePdfData = {
   leyendaLetra: 'PAGO EN CBU INFORMADA',
 };
 
+const FACTURA_A_MONOTRIBUTISTA: InvoicePdfData = {
+  ...FACTURA_A,
+  cbteDesde: 54,
+  leyendas: [
+    'El crédito fiscal discriminado en el presente comprobante, sólo podrá ser computado a efectos del Régimen de Sostenimiento e Inclusión Fiscal para Pequeños Contribuyentes de la Ley Nº 27.618',
+  ],
+  receptor: { ...FACTURA_A.receptor, condicionIva: 'Responsable Monotributo' },
+};
+
 const FACTURA_A_DOLARES: InvoicePdfData = {
   ...FACTURA_A,
   cbteDesde: 52,
@@ -97,8 +106,6 @@ const FACTURA_B: InvoicePdfData = {
   importeNetoGravado: 12100,
   importeTotal: 12100,
   items: [item('Reparación de heladera', 12100)],
-  observaciones:
-    'Régimen de Transparencia Fiscal al Consumidor (Ley 27.743) · IVA Contenido: $ 2.100,00 · Otros Impuestos Nacionales Indirectos: $ 0,00',
   receptor: {
     condicionIva: 'Consumidor Final',
     documentoNro: '30111222',
@@ -106,6 +113,7 @@ const FACTURA_B: InvoicePdfData = {
     domicilio: 'Mitre 450, Rosario',
     razonSocial: 'José Pérez',
   },
+  transparenciaFiscal: { ivaContenido: 2100, otrosImpuestosNacionalesIndirectos: 0 },
 };
 
 const FACTURA_C: InvoicePdfData = {
@@ -242,7 +250,7 @@ const FACTURA_B_EUROS: InvoicePdfData = {
   cbteDesde: 231,
   cotizacion: 1700,
   moneda: '060',
-  observaciones: undefined,
+  transparenciaFiscal: undefined,
 };
 
 /** Una moneda que el paquete no conoce: el código ISO y el nombre los manda quien llama. */
@@ -284,6 +292,7 @@ export const FAMILIES = {
   'factura-a': FACTURA_A,
   'factura-a-cbu-informada': FACTURA_A_CBU_INFORMADA,
   'factura-a-dolares': FACTURA_A_DOLARES,
+  'factura-a-monotributista': FACTURA_A_MONOTRIBUTISTA,
   'factura-b': FACTURA_B,
   'factura-b-euros': FACTURA_B_EUROS,
   'factura-c': FACTURA_C,

@@ -65,11 +65,13 @@ páginas: 1
 1 | Importe Total:
 1 | $ 12.100,00
 1 | Son PESOS ARGENTINOS (ARS) DOCE MIL CIEN CON 00/100
+1 | Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)
+1 | IVA Contenido: $ 2.100,00
+1 | Otros Impuestos Nacionales Indirectos: $ 0,00
 1 | ARCA
 1 | AGENCIA DE RECAUDACIÓN
 1 | Y CONTROL ADUANERO
 1 | Comprobante Autorizado
 1 | Esta Administración Federal no se responsabiliza por los datos ingresados en el detalle de la operación.
 1 | CAE N°: 86451064378488    Fecha de Vto. de CAE: 18/11/2026
-1 | Observaciones: Régimen de Transparencia Fiscal al Consumidor (Ley 27.743) · IVA Contenido: $ 2.100,00 · Otros Impuestos Nacionales Indirectos: $ 0,00
 1 | Pág. 1/1

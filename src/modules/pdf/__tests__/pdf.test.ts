@@ -1,5 +1,7 @@
+import { generateInvoicePdf } from '@arcli/pdf';
 import { describe, expect, it } from 'vitest';
 
+import { readPdf } from '../../../../packages/pdf/src/__tests__/read-pdf';
 import type { BillingExecutionResult } from '../../billing/billing.types.internal';
 import type { UnnumberedVoucherRequest } from '../../billing/voucher-request';
 import { getVoucherKindByShortcut, VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
@@ -412,46 +414,66 @@ describe('mapBillingResultToPdfData', () => {
 describe('leyendas obligatorias en el PDF', () => {
   const issuer = resolvePdfIssuer(ISSUER_CONFIG, 'b');
 
-  it('adds the RG 5614 transparency block with the IVA contained to every B voucher', () => {
-    const invoice = createResult('fb', { ImpIVA: 1735.54, ImpNeto: 8264.46, ImpTotal: 10000 });
-    const note = createResult('ncb', { ImpIVA: 21, ImpNeto: 100, ImpTotal: 121 });
-
-    expect(mapBillingResultToPdfData(invoice, issuer).observaciones).toBe(
-      'Régimen de Transparencia Fiscal al Consumidor (Ley 27.743) · IVA Contenido: $ 1.735,54 · Otros Impuestos Nacionales Indirectos: $ 0,00',
+  /** Todos los atajos de una letra: facturas, notas, recibos y FCE. */
+  const shortcutsOf = (letter: string) =>
+    Object.entries(VOUCHER_KIND_MAP).flatMap(([shortcut, kind]) => (kind.letter === letter ? [shortcut] : []));
+  const legendsOf = (shortcut: string, payload: Parameters<typeof createResult>[1] = {}) => {
+    const { leyendas, observaciones, transparenciaFiscal } = mapBillingResultToPdfData(
+      createResult(shortcut, { ImpIVA: 1735.54, ImpNeto: 8264.46, ImpTotal: 10000, ...payload }),
+      issuer,
     );
-    expect(mapBillingResultToPdfData(note, issuer).observaciones).toContain('IVA Contenido: $ 21,00');
+
+    return { leyendas, observaciones, transparenciaFiscal };
+  };
+
+  it('toda la clase B lleva la transparencia fiscal (RG 5614), con el IVA contenido y sin observaciones', () => {
+    const shortcuts = shortcutsOf('b');
+
+    expect(shortcuts.length).toBeGreaterThan(0);
+
+    for (const shortcut of shortcuts) {
+      expect(legendsOf(shortcut)).toEqual({
+        transparenciaFiscal: { ivaContenido: 1735.54, otrosImpuestosNacionalesIndirectos: 0 },
+      });
+    }
+  });
+
+  it.each([6, 13, 16])(
+    'toda la clase A a la condición de monotributo %i lleva la leyenda de la RG 5003',
+    (condition) => {
+      for (const shortcut of shortcutsOf('a')) {
+        expect(legendsOf(shortcut, { CondicionIVAReceptorId: condition })).toEqual({
+          leyendas: [
+            'El crédito fiscal discriminado en el presente comprobante, sólo podrá ser computado a efectos del Régimen de Sostenimiento e Inclusión Fiscal para Pequeños Contribuyentes de la Ley Nº 27.618',
+          ],
+        });
+      }
+    },
+  );
+
+  it('una A a un responsable inscripto y toda la clase C no llevan ninguna', () => {
+    for (const shortcut of [...shortcutsOf('a'), ...shortcutsOf('c')]) {
+      expect(legendsOf(shortcut, { CondicionIVAReceptorId: 1 })).toEqual({});
+    }
   });
 
   it.each([
+    ['PES', '$'],
     ['DOL', 'US$'],
     ['002', 'US$'],
     ['060', 'EUR'],
     ['009', 'CHF'],
     // El oro no tiene código ISO en la lista de ARCLI.
     ['049', '049'],
-  ])('en moneda extranjera %s, los importes de la leyenda van en %s', (MonId, symbol) => {
-    const invoice = createResult('fb', { ImpIVA: 21, ImpNeto: 100, ImpTotal: 121, MonCotiz: 1000, MonId });
-    const legends = mapBillingResultToPdfData(invoice, issuer).observaciones;
+  ])('en la moneda %s, los importes de la transparencia salen en %s', async (MonId, symbol) => {
+    const invoice = createResult('fb', { ImpIVA: 1735.54, ImpNeto: 8264.46, ImpTotal: 10000, MonCotiz: 1000, MonId });
+    const { texts } = readPdf(await generateInvoicePdf(mapBillingResultToPdfData(invoice, issuer)));
 
-    expect(legends).toContain(`IVA Contenido: ${symbol} 21,00`);
-    expect(legends).toContain(`Indirectos: ${symbol} 0,00`);
-  });
-
-  it.each([6, 13, 16])('adds the RG 5003 legend to an A voucher for monotributo condition %i', (condition) => {
-    const invoice = createResult('fa', { CondicionIVAReceptorId: condition, ImpIVA: 21, ImpNeto: 100, ImpTotal: 121 });
-
-    expect(mapBillingResultToPdfData(invoice, resolvePdfIssuer(ISSUER_CONFIG, 'a')).observaciones).toMatch(
-      /^El crédito fiscal discriminado en el presente comprobante, sólo podrá ser computado .* Ley Nº 27\.618$/,
+    expect(texts.map((entry) => entry.text)).toEqual(
+      expect.arrayContaining([
+        `IVA Contenido: ${symbol} 1.735,54`,
+        `Otros Impuestos Nacionales Indirectos: ${symbol} 0,00`,
+      ]),
     );
-  });
-
-  it('adds nothing to an A voucher for a responsable inscripto or to a C voucher', () => {
-    const toInscripto = createResult('fa', { CondicionIVAReceptorId: 1, ImpIVA: 21, ImpNeto: 100, ImpTotal: 121 });
-    const monotributoIssuer = createResult('fc', { ImpTotal: 100 });
-
-    expect(mapBillingResultToPdfData(toInscripto, resolvePdfIssuer(ISSUER_CONFIG, 'a')).observaciones).toBeUndefined();
-    expect(
-      mapBillingResultToPdfData(monotributoIssuer, resolvePdfIssuer(ISSUER_CONFIG, 'c')).observaciones,
-    ).toBeUndefined();
   });
 });

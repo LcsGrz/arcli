@@ -195,7 +195,7 @@ export function mapBillingResultToPdfData(
     iva: iva.length > 0 ? iva : undefined,
     leyendaLetra: extras.pagoEnCbuInformada && voucherKind.letter === 'a' ? INFORMED_CBU_LEGEND : undefined,
     ...currencyFields(payload.MonId),
-    observaciones: buildPdfLegends(result),
+    ...buildPdfLegends(result),
     periodoAsociado: payload.PeriodoAsoc && {
       desde: payload.PeriodoAsoc.FchDesde,
       hasta: payload.PeriodoAsoc.FchHasta,
