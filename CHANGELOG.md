@@ -158,7 +158,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### 🐛 Corregido
 
 - **Errores:** si una emisión queda sin confirmar, el error trae el `arcli pendientes reintentar <id>` que dice si salió, sin cargarla de nuevo (#568).
-- **Factura E:** en servicios y con `--misma-moneda`, si ARCA da una cotización más vieja que la del día anterior, ARCLI consulta otra vez y la usa si aparece (#602).
+- **Factura E:** en servicios, si ARCA da una cotización más vieja que la del día anterior, ARCLI consulta otra vez y la usa si aparece (#602).
 - **Factura E:** si dos programas emiten a la vez, el CAE del otro ya no se toma como propio: queda sin confirmar (#529).
 - **Datos locales:** en Windows, guardar ya no falla por "solo lectura" si otro programa tiene la base abierta un instante (#541).
 - **Datos locales:** en Windows, varios ARCLI que actualizan la base a la vez ya no fallan al hacer la copia previa (#539).
