@@ -1,3 +1,4 @@
+import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { renderKeyValueRows, resolveKeyValueLabelWidth } from '../../ui/primitives';
 import { CONSUMER_DOCUMENT_TYPE_CODE, CONSUMER_IVA_CONDITION_CODE, isTaxIdDocumentType } from '../catalog/arca-codes';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
@@ -16,10 +17,13 @@ import {
 } from '../catalog/labels';
 import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
 import { emailPreviewRow } from '../email/email-outcome.presenter';
+import { itemAmount } from '../vouchers/voucher-item';
+import { formatItemLines, itemAmountWidth, type ItemLine } from '../vouchers/voucher-item.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
 import { resolveIvaRateLabel } from './billing.amounts';
 import { FCE_OPTIONAL_IDS } from './billing.fce';
+import { billingItemText } from './billing.items';
 import type { BillingExecutionResult } from './billing.types.internal';
 import type { VoucherRequestIva } from './voucher-request';
 
@@ -168,12 +172,23 @@ export function billingPayloadRows(result: ShownVoucher): Row[] {
   return rows;
 }
 
+/** Los ítems del PDF como en la vista previa de la E, con el precio como se escribió (IVA incluido). */
+function itemLines({ items = [], payload }: BillingExecutionResult): ItemLine[] {
+  return items.map((item) => ({
+    amount: formatMoneyLabel(itemAmount(item).toNumber(), payload.MonId),
+    description: `${formatExchangeRate(item.quantity)} x ${billingItemText(item)}${item.unit ? ` (${item.unit})` : ''}`,
+  }));
+}
+
 export function formatPayloadTable(result: BillingExecutionResult): string {
   const rows = [...billingPayloadRows(result), ...emailPreviewRow(result)];
+  const labelWidth = resolveKeyValueLabelWidth('ticket', rows);
+  const items = itemLines(result);
 
-  return renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('ticket', rows), panel: 'ticket' }).join(
-    '\n',
-  );
+  return [
+    ...renderKeyValueRows(rows, { labelWidth, panel: 'ticket' }),
+    ...(items.length > 0 ? ['', ...formatItemLines(items, { amountWidth: itemAmountWidth(items), labelWidth })] : []),
+  ].join('\n');
 }
 
 /** CAE, vencimiento, numero e importe: el resumen del resultado. Sin CAE, la fila lo dice y el vencimiento no va. */

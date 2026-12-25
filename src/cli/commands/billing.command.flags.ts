@@ -12,7 +12,7 @@ import {
   resolveIvaReceptorFlags,
   resolveIvaShortcut,
 } from './billing.command.shortcuts';
-import { type OptionValues, pickNumber, pickString, pickSwitch, pickSwitchOrString } from './option-values';
+import { type OptionValues, pickItems, pickNumber, pickString, pickSwitch, pickSwitchOrString } from './option-values';
 
 const ASSOCIATED_FLAGS = ['ac', 'acuit', 'afecha', 'apv', 'ar', 'asociadoPuntoVenta', 'at'] as const;
 
@@ -208,6 +208,7 @@ function readOtherFlags(command: Command, options: OptionValues): BillingFlagInp
     guardarCliente: pickSwitchOrString(options.guardarCliente),
     importeExento: pickNumber(options.exento),
     importeNoGravado: pickNumber(options.nogravado),
+    items: pickItems(options.item),
     montoTotal: pickNumber(options.monto),
     periodoAsociado: readAssociatedPeriod(options),
     previsualizar: fromCli('previsualizar'),

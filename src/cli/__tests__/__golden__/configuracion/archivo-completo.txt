@@ -6,10 +6,10 @@
 	"emisor": {
 		"condicionIva": "responsable-inscripto",
 		"domicilio": "Calle Ficticia 123",
+		"facturaA": "cbu-informada",
 		"iibb": "901-123456-7",
 		"inicioActividades": "20200301",
 		"logo": "<config>/logo.png",
-		"pagoEnCbuInformada": true,
 		"razonSocial": "Ana Ficticia"
 	},
 	"entornoPorDefecto": "produccion",
@@ -105,23 +105,23 @@ emisor.condicionIva
 emisor.domicilio
     línea 8
     - 		"domicilio": "Calle Ficticia 123",
-emisor.iibb
+emisor.facturaA
     línea 9
+    - 		"facturaA": "cbu-informada",
+emisor.iibb
+    línea 10
     - 		"iibb": "901-123456-7",
 emisor.inicioActividades
-    línea 10
+    línea 11
     - 		"inicioActividades": "20200301",
 emisor.logo
-    línea 11
-    - 		"logo": "<config>/logo.png",
-emisor.pagoEnCbuInformada
     línea 12
-    - 		"pagoEnCbuInformada": true,
+    - 		"logo": "<config>/logo.png",
 emisor.razonSocial
     línea 12
-    - 		"pagoEnCbuInformada": true,
+    - 		"logo": "<config>/logo.png",
     - 		"razonSocial": "Ana Ficticia"
-    + 		"pagoEnCbuInformada": true
+    + 		"logo": "<config>/logo.png"
 entorno
     línea 15
     - 	"entornoPorDefecto": "produccion",

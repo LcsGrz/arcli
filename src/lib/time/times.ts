@@ -84,6 +84,9 @@ export const RECENT_DAMAGE_MS = 10 * SECOND;
 /** Cuánto se vuelve a mirar una base cortada muy reciente antes de apartarla. */
 export const RECENT_DAMAGE_WAIT_MS = 3 * SECOND;
 
+/** Cuánto se espera para cambiar config.json o monotributo.json si otro ARCLI lo está cambiando: tarda milisegundos. */
+export const CONFIG_WAIT_MS = 5 * SECOND;
+
 /** La pausa antes de volver a mover un archivo que en Windows tiene abierto otro programa (`renameWithRetry`). */
 export const RENAME_PAUSE_MS = 100;
 

@@ -142,7 +142,7 @@ const STEPS: ReadonlyArray<WizardStep<VoucherCheckAnswers>> = [
     name: 'codigo',
     run: async (_state, { previous }) => {
       const code = await askTextStep('Código de ARCA del comprobante:', {
-        inputHelp: 'de 1 a 999, como 51',
+        inputHelp: 'de 1 a 999, como 81',
         previousAnswer: previous?.typeCode,
         validate: validateVoucherCheckTypeCode,
       });

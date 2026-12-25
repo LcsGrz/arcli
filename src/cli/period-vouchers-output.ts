@@ -1,9 +1,11 @@
 import { formatArgentineDate } from '../lib/dates/argentine-date-time';
 import { formatCuit } from '../lib/identity/format-cuit';
 import { formatArgentineNumber } from '../lib/numbers/argentine-amount';
+import { lowerFirst } from '../lib/text/title-case';
 import { formatCurrencyLabel, formatMoneyLabel } from '../modules/catalog/labels';
 import { formatVoucherPlural } from '../modules/catalog/voucher-names';
 import {
+  arcaVoucherName,
   isCreditNoteType,
   isExportVoucherType,
   namedVoucherKind,
@@ -14,7 +16,7 @@ import { type PeriodVouchers, signedCents } from '../modules/period-vouchers/per
 import type { ClientFilter } from '../modules/period-vouchers/period-vouchers.client';
 import type { PeriodVouchersOwner } from '../modules/period-vouchers/period-vouchers.export';
 import type { MissingVouchers } from '../modules/period-vouchers/period-vouchers.missing';
-import { voucherShortcut } from '../modules/vouchers/voucher-fetch-command';
+import { voucherCommandType } from '../modules/vouchers/voucher-fetch-command';
 import { formatReceiver } from '../modules/vouchers/voucher-history.presenter';
 import { formatVoucherTableLines, type VoucherTableRow } from '../modules/vouchers/voucher-list.presenter';
 import { formatVoucherNumber } from '../modules/vouchers/voucher-number';
@@ -67,16 +69,27 @@ function receiverOf(record: StoredVoucherRecord): string {
       });
 }
 
+/** La fila que lleva el código de ARCA, que solo no dice qué es. */
+export function codeNames(records: ReadonlyArray<Pick<StoredVoucherRecord, 'tipo'>>): string[] {
+  const codes = [...new Set(records.map(({ tipo }) => tipo))]
+    .filter((tipo) => voucherCommandType(tipo) === String(tipo))
+    .toSorted((a, b) => a - b);
+
+  return codes.length === 0
+    ? []
+    : [`Códigos de ARCA: ${codes.map((tipo) => `${tipo}, ${lowerFirst(arcaVoucherName(tipo))}`).join('; ')}.`];
+}
+
 /** Cada fila arranca con el atajo: con el número alcanza para `arcli consultar`. */
 export function tableRows<
   R extends Pick<StoredVoucherRecord, 'fecha' | 'moneda' | 'numero' | 'puntoVenta' | 'tipo' | 'totalCentavos'>,
 >(records: readonly R[], detailOf: (record: R) => string): VoucherTableRow[] {
-  const width = Math.max(...records.map(({ tipo }) => voucherShortcut(tipo).length));
+  const width = Math.max(...records.map(({ tipo }) => voucherCommandType(tipo).length));
 
   return records.map((record) => ({
     date: formatArgentineDate(record.fecha),
     detail: detailOf(record),
-    number: `${voucherShortcut(record.tipo).padEnd(width)} ${formatVoucherNumber(record.puntoVenta, record.numero)}`,
+    number: `${voucherCommandType(record.tipo).padEnd(width)} ${formatVoucherNumber(record.puntoVenta, record.numero)}`,
     total: formatMoneyLabel(fromCents(signedCents(record.tipo, record.totalCentavos)), record.moneda),
   }));
 }
@@ -195,6 +208,7 @@ export function formatPeriodVouchersAsText(
     {
       legend: [
         ...legend,
+        ...codeNames(records),
         `El detalle de uno, con su CAE: ${assistant ? '"Mis comprobantes", en Consultas' : '`arcli consultar <tipo> <número> --pv <punto de venta>`'}.`,
       ],
     },

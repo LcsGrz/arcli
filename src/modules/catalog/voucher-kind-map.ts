@@ -1,4 +1,5 @@
 import type { VoucherFamily, VoucherKindDefinition, VoucherLetter, VoucherShortcut } from './voucher-kind.types';
+import type { FacturaA } from './voucher-values';
 
 export const VOUCHER_KIND_MAP: Record<VoucherShortcut, VoucherKindDefinition> = {
   fa: {
@@ -171,7 +172,23 @@ export const VOUCHER_KIND_MAP: Record<VoucherShortcut, VoucherKindDefinition> = 
   },
 };
 
+/**
+ * Los A de quien emite "operación sujeta a retención": el mismo comprobante con otro código, que ARCA numera aparte
+ * (RG 5762/2025, art. 10; "Tipos de Comprobantes" de ARCA, 51 a 54). Se piden con el atajo de siempre: cuál sale lo dice
+ * `emisor.facturaA` o, en una nota sobre un comprobante, su asociado. La FCE A no tiene uno propio.
+ */
+const WITHHELD_KINDS: Partial<Record<VoucherShortcut, VoucherKindDefinition>> = {
+  fa: { ...VOUCHER_KIND_MAP.fa, arcaType: 51, displayName: 'Factura A sujeta a retención' },
+  nca: { ...VOUCHER_KIND_MAP.nca, arcaType: 53, displayName: 'Nota de crédito A sujeta a retención' },
+  nda: { ...VOUCHER_KIND_MAP.nda, arcaType: 52, displayName: 'Nota de débito A sujeta a retención' },
+  ra: { ...VOUCHER_KIND_MAP.ra, arcaType: 54, displayName: 'Recibo A sujeto a retención' },
+};
+
 export const VOUCHER_SHORTCUTS = Object.freeze(Object.keys(VOUCHER_KIND_MAP) as VoucherShortcut[]);
+const ALL_KINDS: readonly VoucherKindDefinition[] = [
+  ...Object.values(VOUCHER_KIND_MAP),
+  ...Object.values(WITHHELD_KINDS),
+];
 export const VOUCHER_FAMILIES = Object.freeze(
   Array.from(new Set(VOUCHER_SHORTCUTS.map((shortcut) => VOUCHER_KIND_MAP[shortcut].family))),
 ) as readonly VoucherFamily[];
@@ -198,10 +215,46 @@ export function getVoucherFamilyLetters(family: VoucherFamily): readonly Voucher
 }
 
 export function getVoucherKindByArcaType(arcaType: number): VoucherKindDefinition | null {
+  return ALL_KINDS.find((definition) => definition.arcaType === arcaType) ?? null;
+}
+
+/** Los comprobantes que se piden con un atajo: el de siempre y, en los A, el sujeto a retención. */
+export function voucherKindsOf(shortcut: string | undefined): readonly VoucherKindDefinition[] {
+  return ALL_KINDS.filter((definition) => definition.shortcut === shortcut);
+}
+
+/** El que sale con un atajo según `emisor.facturaA`. */
+export function issuedVoucherKind(shortcut: VoucherShortcut, facturaA: FacturaA | undefined): VoucherKindDefinition {
+  return (facturaA === 'sujeta-a-retencion' && WITHHELD_KINDS[shortcut]) || VOUCHER_KIND_MAP[shortcut];
+}
+
+/** Un A "operación sujeta a retención". */
+export function isWithheld(kind: null | Pick<VoucherKindDefinition, 'arcaType' | 'shortcut'> | undefined): boolean {
+  return kind ? WITHHELD_KINDS[kind.shortcut]?.arcaType === kind.arcaType : false;
+}
+
+/** El mismo atajo, sujeto a retención o no como `reference`; el que está, si no tiene los dos. */
+export function likeWithheld(
+  kind: VoucherKindDefinition,
+  reference: null | VoucherKindDefinition,
+): VoucherKindDefinition {
+  return voucherKindsOf(kind.shortcut).find((one) => isWithheld(one) === isWithheld(reference)) ?? kind;
+}
+
+/**
+ * Si el atajo no alcanza para decir cuál es: un sujeto a retención, siempre; un A común, solo si `emisor.facturaA` está
+ * configurada, porque ahí `fa` puede ser cualquiera de los dos.
+ */
+export function isAmbiguousShortcut(arcaType: number, facturaA?: FacturaA): boolean {
+  const kind = getVoucherKindByArcaType(arcaType);
+
+  return isWithheld(kind) || (facturaA !== undefined && voucherKindsOf(kind?.shortcut).length > 1);
+}
+
+/** El mismo atajo: 1 y 51 son los dos `fa`. */
+export function haveSameShortcut(left: number, right: number): boolean {
   return (
-    VOUCHER_SHORTCUTS.map((shortcut) => VOUCHER_KIND_MAP[shortcut]).find(
-      (definition) => definition.arcaType === arcaType,
-    ) ?? null
+    left === right || (getVoucherKindByArcaType(left)?.shortcut ?? left) === getVoucherKindByArcaType(right)?.shortcut
   );
 }
 

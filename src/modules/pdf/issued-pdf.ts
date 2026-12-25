@@ -1,3 +1,5 @@
+import { InputValidationError } from '../../lib/errors/app-error';
+import type { BillingItem } from '../billing/billing.items';
 import { billingCommandFields } from '../billing/billing.schemas';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import type { UnnumberedVoucherRequest } from '../billing/voucher-request';
@@ -8,6 +10,7 @@ import type { ArcliConfig } from '../config/config.schemas';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
 import type { VoucherDetail } from '../vouchers/voucher-query';
 import { savedIssuerOf } from '../vouchers/voucher-record-issuer';
+import { billingItemsOf } from '../vouchers/voucher-record-items';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
 
 import { PdfError } from './pdf.errors';
@@ -46,6 +49,19 @@ export function assertIssuedPdfSupported(voucher: IssuedVoucher): void {
       suggestion: 'El comprobante está emitido: pedí el PDF en el sistema con el que lo emitiste.',
     });
   }
+}
+
+/** El ítem que cambia `--descripcion` en uno ya emitido: con más de uno no se sabe cuál. */
+export function singleItemToDescribe<T>(items: readonly T[]): T {
+  const [item] = items;
+
+  if (items.length !== 1 || !item) {
+    throw new InputValidationError(
+      `Este comprobante tiene ${items.length} ítems: \`--descripcion\` cambia la descripción solo cuando hay uno.`,
+    );
+  }
+
+  return item;
 }
 
 /** Lo que lleva el PDF, ARCA no tiene y no se sabe. */
@@ -140,8 +156,8 @@ function resultOfIssued(detail: IssuedDetail, cuit: string | undefined): Billing
 /**
  * El emisor como estaba al emitir. Guardado con los datos obligatorios, es ese: lo que no tiene (IIBB, condición de IVA)
  * no estaba configurado, y no se completa con lo de hoy. Si le falta alguno, o no se guardó, lo que falta sale de la
- * config. El logo, siempre de la config: no se guarda. El pago en CBU informada, de la config si no se guardó un sí: así
- * quien no lo había configurado, o tenía `no`, lo corrige y rehace el PDF.
+ * config. El logo, siempre de la config: no se guarda. `facturaA`, de la config si no se guardó: así quien no la
+ * había configurado, o tenía `comun`, la corrige y rehace el PDF.
  */
 export function issuerAtEmission(config: ArcliConfig, record: StoredVoucherRecord | undefined): ArcliConfig['emisor'] {
   const saved = record && savedIssuerOf(record);
@@ -155,10 +171,19 @@ export function issuerAtEmission(config: ArcliConfig, record: StoredVoucherRecor
   return complete
     ? {
         ...saved,
+        facturaA: saved.facturaA ?? config.emisor.facturaA,
         logo: config.emisor.logo,
-        pagoEnCbuInformada: saved.pagoEnCbuInformada ?? config.emisor.pagoEnCbuInformada,
       }
     : { ...config.emisor, ...saved };
+}
+
+/** Con la descripción pasada a mano, que gana: cambia la de su único ítem. */
+function itemsWithTyped(items: BillingItem[] | undefined, description: string | undefined): BillingItem[] | undefined {
+  if (!items || !description) {
+    return items;
+  }
+
+  return [{ ...singleItemToDescribe(items), description }];
 }
 
 /**
@@ -172,6 +197,7 @@ export function issuedPdf(options: {
   readonly typed?: BillingPdfInput;
 }): IssuedPdf {
   const { config, detail, record, typed = {} } = options;
+  const items = itemsWithTyped(record && billingItemsOf(record), typed.pdfDescription);
   const { documentNumber, documentTypeCode } = detail.voucher;
   // El emisor y la condición de venta se guardan juntos al emitir: con el emisor, que falte la condición es que no tenía.
   const saleConditionKnown =
@@ -191,11 +217,11 @@ export function issuedPdf(options: {
     config: { ...config, emisor: issuerAtEmission(config, record) },
     input,
     missing: [
-      ...(input.pdfDescription ? [] : (['descripcion'] as const)),
+      ...(input.pdfDescription || items ? [] : (['descripcion'] as const)),
       ...(input.receiverName || unidentified ? [] : (['receptorNombre'] as const)),
       ...(input.receiverAddress || unidentified ? [] : (['receptorDomicilio'] as const)),
       ...(saleConditionKnown ? [] : (['condicionVenta'] as const)),
     ],
-    result: resultOfIssued(detail, config.cuit),
+    result: { ...resultOfIssued(detail, config.cuit), items },
   };
 }

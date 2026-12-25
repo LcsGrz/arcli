@@ -63,3 +63,8 @@ export function documentNumberOption(
     return parsed;
   };
 }
+
+/** Un flag que se puede repetir: cada valor se suma a los anteriores. */
+export function repeatable<T>(parse: (value: string) => T): (value: string, previous: unknown) => unknown {
+  return (value, previous) => [...(Array.isArray(previous) ? (previous as T[]) : []), parse(value)];
+}

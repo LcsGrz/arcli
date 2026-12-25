@@ -6,6 +6,7 @@ import type { VoucherFamily, VoucherKindDefinition } from '../catalog/voucher-ki
 import {
   getVoucherKindByArcaType,
   getVoucherKindByFamilyAndLetter,
+  haveSameShortcut,
   isNote,
   isReceipt,
 } from '../catalog/voucher-kind-map';
@@ -124,13 +125,13 @@ function resolveAssociatedVoucherKind(
   const byShortcut = associatedVoucher?.shortcut ? requireVoucherKind(associatedVoucher.shortcut) : undefined;
   const byType = associatedVoucher?.tipo ? (getVoucherKindByArcaType(associatedVoucher.tipo) ?? undefined) : undefined;
 
-  if (byShortcut && associatedVoucher?.tipo && byShortcut.arcaType !== associatedVoucher.tipo) {
+  if (byShortcut && associatedVoucher?.tipo && !haveSameShortcut(byShortcut.arcaType, associatedVoucher.tipo)) {
     throw new InputValidationError(
       `El atajo "${associatedVoucher.shortcut}" es el tipo ${byShortcut.arcaType}, no el ${associatedVoucher.tipo}. Usá uno solo para el comprobante asociado.`,
     );
   }
 
-  return byShortcut ?? byType;
+  return byType ?? byShortcut;
 }
 
 function resolveAssociatedVoucherDate(

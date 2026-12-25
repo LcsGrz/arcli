@@ -233,6 +233,30 @@ describe.each(ERAS)('emitir desde la IA (%s)', (era) => {
       expect(sentToArca()).toBe(1);
     });
 
+    it('cambia `emisor.facturaA`: no emite la que no se mostró', async () => {
+      writeConfig({ consultarPadron: false, emisor: { facturaA: 'sujeta-a-retencion' } });
+      await connect(async () => {
+        writeConfig({ consultarPadron: false, emisor: { facturaA: 'comun' } });
+
+        return YES();
+      }, era);
+
+      const { data } = await emit(
+        {
+          concepto: 'servicios',
+          ivaReceptor: 'responsable-inscripto',
+          montoTotal: 1210,
+          numeroDocumento: 30_709_965_812,
+          tipoDocumento: 'cuit',
+        },
+        'fa',
+      );
+
+      expect(shownMessages()[0]).toContain('la factura A sujeta a retención');
+      expect(data).toMatchObject({ emitido: 'no', motivo: 'cambio' });
+      expect(sentToArca()).toBe(0);
+    });
+
     it('cambia el cliente guardado: no emite', async () => {
       await run('clientes', 'agregar', '--cuit', CLIENT_CUIT, '--nombre', 'Acme SA', '--alias', 'acme', '--ir-ri');
       await connect(async () => {
@@ -415,6 +439,33 @@ describe('lo que sale del padrón, del cliente o de la config queda como en el c
     const { data } = await emit({ montoTotal: 1105, tipoDocumento: 'consumidor-final' }, 'fb');
 
     expect(data).toMatchObject({ emitido: 'si', solicitud: { Concepto: 2, ImpIVA: 105, MonId: 'PES' } });
+  });
+});
+
+describe('con `emisor.facturaA` en `sujeta-a-retencion`', () => {
+  const FACTURA = {
+    concepto: 'servicios',
+    ivaReceptor: 'responsable-inscripto',
+    montoTotal: 1210,
+    numeroDocumento: 30_709_965_812,
+    tipoDocumento: 'cuit',
+  };
+
+  it('muestra la que sale, avisa si ya hay una igual, y la nota va sobre ese código', async () => {
+    writeConfig({ consultarPadron: false, emisor: { facturaA: 'sujeta-a-retencion' } });
+    await connect(YES);
+
+    expect((await emit(FACTURA, 'fa')).data).toMatchObject({ emitido: 'si', solicitud: { CbteTipo: 51 } });
+    await emit(FACTURA, 'fa');
+    await emit({ ...FACTURA, comprobanteAsociado: { atajo: 'fa', numero: NEXT } }, 'nca');
+
+    expect(shownMessages().map((message) => message.split('\n')[0])).toEqual([
+      '¿Emitimos la factura A sujeta a retención en testing?',
+      expect.stringMatching(/^Ya hay una venta igual emitida\. .*la factura A sujeta a retención/),
+      '¿Emitimos la nota de crédito A sujeta a retención en testing?',
+    ]);
+    expect(lastSent()).toMatch(/CbteTipo>53</);
+    expect(lastSent()).toMatch(/Tipo>51</);
   });
 });
 

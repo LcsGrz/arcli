@@ -1,10 +1,13 @@
 import { isoDateToArcaDate } from '../../lib/dates/arca-date';
+import { parseBillingItems } from '../billing/billing.items';
+import type { BillingJsonInput } from '../billing/billing.json-input';
 import { confirmedBillingResponse } from '../billing/billing-response';
 import type { VoucherRequest } from '../billing/voucher-request';
 import type { ArcliConfig } from '../config/config.schemas';
 import { confirmedExportResponse } from '../export/export.response';
 import type { ExportIssuedVoucher, ExportVoucherPayload, ExportVoucherQuery } from '../export/export.types';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../vouchers/voucher-history';
+import { itemsFromJson } from '../vouchers/voucher-item.json-input';
 import { recordFromBillingEmission, recordFromExportEmission } from '../vouchers/voucher-record.mapping';
 import type { LocalRecorder, LocalSaveReport } from '../vouchers/voucher-record-saving';
 import type { VoucherRecord } from '../vouchers/voucher-record-store';
@@ -189,6 +192,8 @@ export function lookUp(pending: StoredPending, sending: PendingSending, options:
   }
 
   const sent = pending.solicitud as VoucherRequest;
+  // Los ítems son solo de la entrada: ARCA no los recibe.
+  const { items } = (pending.entrada ?? {}) as BillingJsonInput;
 
   return verify<IssuedVoucher>(sending, options, {
     find: () => required(history).getVoucher(sent.CbteDesde, sent.PtoVta, sent.CbteTipo),
@@ -197,6 +202,7 @@ export function lookUp(pending: StoredPending, sending: PendingSending, options:
       recordFromBillingEmission(
         {
           dryRun: false,
+          items: items && parseBillingItems(itemsFromJson(items)),
           payload: sent,
           response: confirmedBillingResponse(cae, voucher),
           voucherNumber: sent.CbteDesde,

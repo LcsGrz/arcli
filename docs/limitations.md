@@ -76,9 +76,9 @@ El PDF de los recibos (`ra`, `rb`, `rc`) usa la plantilla de factura con el tít
 
 `arcli pdf generar` vuelve a generar el PDF de un comprobante ya emitido, pero no el de los que emitió otro sistema con otros tributos (percepciones, por ejemplo) o con CAEA. En A, B y C, los nombres, el domicilio y la descripción no los tiene ARCA: si el comprobante no se emitió con ARCLI en esta computadora, hay que pasarlos. En la `E` sí los tiene, pero cambia por `¿` las letras que no son Latin-1. Ver [PDF de un comprobante ya emitido](pdf.md#pdf-de-un-comprobante-ya-emitido).
 
-### Sin ítems detallados en el PDF de A, B y C
+### Los ítems de A, B y C, con una sola alícuota
 
-El PDF lleva un renglón por alícuota con la descripción que pases (la factura de exportación `E` sí imprime los ítems de WSFEX).
+Los ítems del PDF (`--item`) llevan todos la misma alícuota de IVA: no se combinan con varias alícuotas, exento ni no gravado, y no tienen bonificación por renglón. ARCA no los recibe: si el comprobante no se emitió con ARCLI en esta computadora, `arcli pdf generar` no los sabe y arma un solo renglón. El asistente y `arcli mcp` todavía no los preguntan. En los recibos, el PDF nombra los ítems sin cantidad ni precio.
 
 ## Decisiones de diseño
 

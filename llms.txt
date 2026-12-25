@@ -368,7 +368,12 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
 
 ### Importe
 
-- `-m, --monto <n>`: el importe total, con IVA incluido. Obligatorio, salvo con varias `--alicuota`.
+- `-m, --monto <n>`: el importe total, con IVA incluido. Obligatorio, salvo con `--item` o varias `--alicuota`.
+- `--item <partes>` (repetible), en lugar de `--monto`: los renglones del PDF, `codigo|descripcion|cantidad|precio|unidad`
+  (código y unidad opcionales), con el precio final (en A y B, **con IVA incluido**): `--item "Remera|2|15000" --item "Envío|1|3500"`. El
+  total es la suma y ARCA no recibe los ítems. Precio hasta 2 decimales, cantidad hasta 6; la unidad es un texto (`kg`).
+  Error con `--monto`, `--exento`, `--nogravado` o `--alicuota TASA:MONTO`. En `--cargar`:
+  `"items": [{"descripcion": "Remera", "cantidad": 2, "precioUnitario": 15000}]`, sin `montoTotal`.
 - Formato argentino: punto para miles, coma para decimales (`15000`, `15.000`, `1.500,50`). `1500.50` y `1500 50` dan error.
   Hasta 2 decimales (la cotización, 6) y 13 enteros.
 - **Un valor con coma va entre comillas dobles** (`-m "1500,50"`): sin ellas, PowerShell cambia la coma por un espacio.
@@ -441,6 +446,9 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
   `--ar <n>` (su número) y `--apv <n>` (`--asociado-punto-venta`; sin él, el de la nota).
 - `--afecha <fecha>` (la fecha del original) y `--acuit <n>` (el CUIT que lo emitió) son opcionales: por defecto, los del
   original en ARCA y el emisor. Con `--acuit` de otro CUIT, `--apv` es obligatorio.
+- `--ac fa` (también `nca`, `nda` y `ra`) vale para el A común y para el sujeto a retención: ARCLI usa el que existe. Si
+  existen los dos con ese número, `INPUT_VALIDATION_ERROR`: preguntá cuál es y pasá `--at 1` o `--at 51`, sin `--ac`. La
+  nota sale con el código que corresponde a su asociado, sin mirar `emisor.facturaA`.
 - En lugar del asociado, un período: `--periodo-desde` (`--pd`) y `--periodo-hasta` (`--ph`). No va en FCE.
 - ARCLI consulta el original antes de la vista previa. Si no existe, o la nota de crédito supera su total en la misma
   moneda, `INPUT_VALIDATION_ERROR` (`sugerencia` trae el `--monto` que la anula entera). El tope es contra el original: no
@@ -489,7 +497,7 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
 
 - `--exportar-pdf` (`--pdf`) lo genera después de emitir; `--sin-pdf`, no. Sin flag decide la clave `pdf` (con `--json` y el
   default `preguntar`, no lo genera). No hay que instalar nada.
-- Solo para el PDF: `--descripcion <texto>`, `--condicion-venta <tipo>` (`--cv`), `--sin-condicion-venta`,
+- Solo para el PDF: `--descripcion <texto>` (sin `--item`), `--condicion-venta <tipo>` (`--cv`), `--sin-condicion-venta`,
   `--receptor-nombre`, `--receptor-domicilio`.
 - Necesita `emisor.razonSocial`, `emisor.domicilio` y `emisor.inicioActividades` en la config. Si faltan, con `--json` o
   `--emitir` se emite igual, `avisos` lo dice desde la vista previa y `pdf.error` es `PDF_ISSUER_INCOMPLETE`.
@@ -665,7 +673,11 @@ Un objeto, o un array del mismo tipo (el del comando). `indice` empieza en 1.
 Los que miran comprobantes o van a ARCA aceptan `--testing` o `--produccion`, y todos los que devuelven datos, `--json`.
 `consultar`, `ultimos`, `pdf generar` y `email enviar` usan, sin `--pv`, el punto de venta de la config; `comprobantes`, todos.
 
-### `arcli consultar <atajo> <numero> [--pv N] [--arca]`
+Esos cuatro aceptan también el código de ARCA en lugar del atajo (`arcli consultar 51 5`). Hace falta con `fa`, `nca`, `nda` y
+`ra` si existen el A común y el sujeto a retención con ese número: es `INPUT_VALIDATION_ERROR` y `sugerencia` trae los dos
+comandos. Preguntá cuál es.
+
+### `arcli consultar <atajo|código> <numero> [--pv N] [--arca]`
 
 Un comprobante emitido. En A, B, C, FCE y recibos: `cae`, `caeVencimiento`, `fecha` (`AAAAMMDD`), `concepto` (1 productos, 2
 servicios, 3 los dos), `importes: {total, neto, iva, exento, noGravado, tributos}`, `moneda`, `cotizacion`, `tipoDocumento`,
@@ -676,7 +688,7 @@ En producción contesta primero con lo guardado en esta computadora, sin ir a AR
 `--arca` va siempre a ARCA, y en testing siempre va. `origen` dice de dónde salió (`local` o `arca`) y `guardadoEl`, cuándo
 se guardó.
 
-### `arcli ultimos <atajo> [--cantidad N] [--pv N] [--arca]`
+### `arcli ultimos <atajo|código> [--cantidad N] [--pv N] [--arca]`
 
 Los últimos emitidos de ese tipo, del más nuevo al más viejo (de 1 a 50; por defecto, `filasPorLista` de la config o 15). Pide a ARCA el último número y
 solo lo que falta. Uno que existe y no se pudo leer va con `numero`, `cae` y `error`: ya está emitido.
@@ -763,7 +775,7 @@ Consulta cada uno en ARCA. Si está emitido no lo descarta: lo guarda con su CAE
 emitido: pasó a `a-revisar`, mostráselo a la persona antes de repetirlo), `otro-arcli-lo-cambio`, `ya-descartado`, `cancelado`,
 `no-existe`, `ambiguo` o `base-no-disponible`. Si alguno quedó, exit `1` y `PENDING_NOT_DISCARDED` en stderr.
 
-### `arcli pdf generar <atajo> <numero> [--pv N] [--arca]`
+### `arcli pdf generar <atajo|código> <numero> [--pv N] [--arca]`
 
 `[--descripcion <t>] [--condicion-venta|--cv <t>] [--receptor-nombre <t>] [--receptor-domicilio <t>]`
 
@@ -772,7 +784,7 @@ PDF. `avisos` dice qué dato falta y con qué flag pasarlo.
 
 `{atajo, comprobante, tipoArca, entorno, puntoVenta, numero, origen, guardadoEl?, pdf: {ruta}, avisos}`
 
-En la E, `--condicion-venta` es error, y `--descripcion` también si hay más de un ítem. No hace el de uno que otro sistema
+Con más de un ítem, `--descripcion` es error; en la E, `--condicion-venta` también. No hace el de uno que otro sistema
 emitió con otros tributos o con CAEA.
 
 `arcli pdf [estado|instalar|desinstalar]`: con qué versión se generan. `instalar` está deprecado y no hace nada;
@@ -930,7 +942,7 @@ Desde qué casilla manda ARCLI, y mandar un comprobante ya emitido.
 - `--borrador` en `email enviar` no manda nada: abre un borrador en el programa de correo de la persona, que lo envía ella (con
   el PDF adjunto solo en una Mac con Mail). Necesita una terminal: con `--json` o sin ella es `INPUT_VALIDATION_ERROR`, así
   que desde un agente lo corre la persona. En una terminal y sin email configurado, `email enviar` hace eso solo.
-- `arcli email enviar <atajo> <numero> --email <emails> [--asunto <t>]`, con las demás opciones de `pdf generar`: manda uno ya
+- `arcli email enviar <atajo|código> <numero> --email <emails> [--asunto <t>]`, con las demás opciones de `pdf generar`: manda uno ya
   emitido con su PDF, de cualquier tipo. Nunca emite. El email sale de verdad, también en testing: preguntale antes a la persona a
   quién. Con `--json` o sin terminal sale aunque al PDF le falten datos (`avisos`): corré antes `pdf generar` y
   pasá los que pida. Si el email falla, esos avisos van en `sugerencia`.
@@ -1001,7 +1013,7 @@ arcli config eliminar cuenta [nombre|CBU]
 | `cuenta` | CBU y alias para las FCE; se pueden guardar varias |
 | `pdf`, `pdfCarpeta`, `condicionVenta` | `siempre`, `preguntar` o `nunca`; dónde se guardan (por defecto `~/arcli/comprobantes`); condición de venta |
 | `emisor.razonSocial`, `emisor.domicilio`, `emisor.inicioActividades`, `emisor.iibb`, `emisor.condicionIva`, `emisor.logo` | Datos del emisor en el PDF (el logo, PNG o JPG) |
-| `emisor.pagoEnCbuInformada` | `true` pone "PAGO EN CBU INFORMADA" junto a la letra en el PDF de los A (RG 5762/2025); `false` por defecto. Solo si la persona los emite con esa opción ante ARCA: ARCLI no lo puede saber, preguntale |
+| `emisor.facturaA` | Qué factura A emite (RG 5762/2025): `comun` (por defecto), `cbu-informada` (leyenda "PAGO EN CBU INFORMADA" en el PDF) o `sujeta-a-retencion` (`fa` y `ra`, y `nda` y `nca` por período, salen con los códigos 51, 54, 52 y 53, que ARCA numera aparte, y su leyenda; una nota sobre un comprobante sigue a ese comprobante). La define ARCA para cada CUIT y ARCLI no la puede saber: preguntale a la persona |
 | `filasPorLista` | Filas de `ultimos` y de las listas (1 a 50, por defecto 15) |
 | `monotributo.tope` | Tope anual propio, en pesos |
 | `email.servidor`, `email.puerto`, `email.usuario`, `email.claveArchivo`, `email.remitente` | La casilla para mandar emails; `claveArchivo` es la ruta de un archivo con la contraseña |

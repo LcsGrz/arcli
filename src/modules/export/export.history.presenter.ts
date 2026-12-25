@@ -21,11 +21,11 @@ import {
   serializeUnreadable,
   serializeVoucherKind,
 } from '../vouchers/voucher-history.presenter';
+import type { ItemLine } from '../vouchers/voucher-item.presenter';
 import { formatVoucherListingPanel, type VoucherPickerColumns } from '../vouchers/voucher-list.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
 import {
-  type ExportItemLine,
   type ExportTextRow,
   formatExportCountryLabel,
   formatExportIncotermLabel,
@@ -130,7 +130,7 @@ function itemUnit(unit: number): string | undefined {
   return EXPORT_AMOUNT_ONLY_UNIT_NAMES[unit] ?? `unidad de medida ${unit}`;
 }
 
-function formatItemLines(voucher: ExportIssuedVoucher): ExportItemLine[] {
+function formatItemLines(voucher: ExportIssuedVoucher): ItemLine[] {
   return (voucher.items ?? []).map((item) => ({
     amount: formatMoneyLabel(item.total, voucher.currencyCode),
     description: formatExportItemDescription(item.quantity, item.description, itemUnit(item.unit), item.unit),

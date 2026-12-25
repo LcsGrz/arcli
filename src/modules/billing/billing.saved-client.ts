@@ -184,7 +184,8 @@ const OVERRIDDEN_BY: Readonly<Record<keyof BillingHabitual, ReadonlyArray<keyof 
   // La cuenta: `--cuenta` o `"cuenta"`, y también un CBU escrito (`--cbu`, `"cbu"`), que elige otra. El alias solo
   // no: va el CBU de la habitual con el alias escrito, como con la cuenta del archivo.
   cuenta: ['cuenta', 'cbu'],
-  descripcion: ['descripcion'],
+  // Con ítems la descripción no se usa, así que la habitual no va.
+  descripcion: ['descripcion', 'items'],
 };
 
 /**

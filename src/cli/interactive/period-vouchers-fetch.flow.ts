@@ -15,7 +15,7 @@ import {
 } from '../../modules/period-vouchers/period-vouchers.fetch';
 import { voucherShortcut } from '../../modules/vouchers/voucher-fetch-command';
 import { isArcaOnly } from '../../modules/vouchers/voucher-lookup';
-import { resolveQueryableVoucher, type VoucherSource } from '../../modules/vouchers/voucher-query';
+import { queryableVoucherOf, resolveQueryableVoucher, type VoucherSource } from '../../modules/vouchers/voucher-query';
 import { bySeries, type VoucherSeries } from '../../modules/vouchers/voucher-series';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { attentionNoticesPanel, noticePanel, writeTerminalOutput } from '../../ui';
@@ -41,7 +41,7 @@ const MAX_NAMED = 10;
 /** El gateway del servicio de ese tipo, como `ultimos`. */
 function sourcesOf({ session }: PeriodContext): (tipo: number) => VoucherSource {
   return (tipo) => {
-    const voucher = resolveQueryableVoucher(voucherShortcut(tipo));
+    const voucher = queryableVoucherOf(tipo) ?? resolveQueryableVoucher(voucherShortcut(tipo));
 
     return voucher.service === 'wsfex'
       ? { ...voucher, gateway: new ArcaClientFactory().createExportGateway(session.runtime) }

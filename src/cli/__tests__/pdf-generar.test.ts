@@ -331,6 +331,61 @@ describe.each(FAMILIES.map((family) => ({ ...family, name: family.name ?? family
   },
 );
 
+/** Con ítems: ARCA no los tiene, así que solo salen de lo guardado en esta computadora. */
+describe('pdf generar: los ítems de un A, B o C', () => {
+  const ITEMS = ['--item', 'Remera|2|15000', '--item', 'ENV-1|Envío|0,5|3500,55|servicio'];
+
+  it.each<[string, readonly string[]]>([
+    ['fa', CLIENT],
+    ['fb', CONSUMER],
+    ['fc', CONSUMER],
+    ['ra', CLIENT],
+    ['fcea', [...CLIENT, ...CBU]],
+  ])('%s: el mismo PDF que al emitir, también con --arca', async (shortcut, args) => {
+    const original = await emit(shortcut, [...args, ...ITEMS]);
+    const { importeNetoGravado, items } = original.data;
+
+    expect(items.map(({ descripcion, unidadMedida }) => [descripcion, unidadMedida])).toEqual([
+      ['Remera', 'unidades'],
+      ['ENV-1 - Envío', 'servicio'],
+    ]);
+    expect(items.reduce((sum, { subtotal }) => sum + subtotal, 0)).toBeCloseTo(importeNetoGravado, 6);
+
+    const again = await regenerate(shortcut, '42');
+
+    expect(again.data).toEqual(original.data);
+    // La descripción está: es la de cada ítem.
+    expect(noticesOf(again.json)).not.toContain('--descripcion');
+    expect((await regenerate(shortcut, '42', '--arca')).data).toEqual(original.data);
+  });
+
+  it('desde otra computadora sale un solo renglón y avisa que falta la descripción', async () => {
+    await emit('fc', [...CONSUMER, ...ITEMS]);
+    otherComputer();
+
+    const { data, json } = await regenerate('fc', '42');
+
+    expect(data.items).toMatchObject([{ descripcion: 'Según detalle', subtotal: 31_750.28 }]);
+    expect(noticesOf(json)).toContain('--descripcion');
+  });
+
+  it('--descripcion cambia la de su único ítem; con más de uno es un error', async () => {
+    await emit('fc', [...CONSUMER, '--item', 'Clase|4|2500']);
+
+    expect((await regenerate('fc', '42', '--descripcion', 'Clases de noviembre')).data.items).toMatchObject([
+      { cantidad: 4, descripcion: 'Clases de noviembre', precioUnitario: 2500, subtotal: 10_000 },
+    ]);
+
+    otherComputer();
+    await emit('fc', [...CONSUMER, ...ITEMS]);
+
+    const { code, error } = await generate('fc', '42', '--descripcion', 'Ropa', '--json');
+
+    expect(code).toBe(1);
+    expect(JSON.stringify(error)).toContain('2 ítems');
+  });
+});
+
 describe('pdf generar: la nota que ajusta un período', () => {
   it.each([
     ['nca', CLIENT],

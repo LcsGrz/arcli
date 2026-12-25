@@ -5,9 +5,8 @@ import { EXCHANGE_RATE_DECIMALS } from '../../lib/numbers/argentine-amount';
 import { parseStrictInteger } from '../../lib/numbers/strict-integer';
 import { type ExportVoucherKind, isExportNote } from '../../modules/catalog/export-kinds';
 import { DEFAULT_EXPORT_LANGUAGE, EXPORT_LANGUAGE_HINT, type ExportType } from '../../modules/catalog/export-values';
-import type { ExportItemInput } from '../../modules/export/export.types';
-import { parseExportItemArgument } from '../export-item-option';
-import { amountOption, cuitOption, integerOption } from '../option-parsers';
+import { parseItemArgument } from '../item-option';
+import { amountOption, cuitOption, integerOption, repeatable } from '../option-parsers';
 
 import { collectEmails, EMAIL_FLAG_DESCRIPTION, EMAIL_SUBJECT_FLAG_DESCRIPTION } from './email-flags';
 import { LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION } from './leave-pending-flag';
@@ -23,10 +22,6 @@ function exportTypeOption(value: string): ExportType {
   }
 
   return parsed;
-}
-
-function repeatable<T>(parse: (value: string) => T): (value: string, previous: unknown) => unknown {
-  return (value, previous) => [...(Array.isArray(previous) ? (previous as T[]) : []), parse(value)];
 }
 
 interface ExportOptionDefinition {
@@ -145,7 +140,7 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
     description:
       'ítem del comprobante: "codigo|descripcion|cantidad|precio|unidad" (código y unidad opcionales). Repetible; el total es la suma',
     flags: '--item <partes>',
-    parser: repeatable<ExportItemInput>((value) => parseExportItemArgument(value)),
+    parser: repeatable(parseItemArgument),
   },
   {
     description: 'número del comprobante; por defecto, el siguiente al último de ARCA en el punto de venta',

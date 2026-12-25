@@ -12,7 +12,7 @@ export function registerVoucherQueryCommands(program: Command): void {
   const recent = addPointOfSaleOptions(
     program
       .command('ultimos')
-      .argument('<tipo>', 'atajo del comprobante, por ejemplo fb, fc, nca o fe')
+      .argument('<tipo>', 'atajo del comprobante (fb, fc, nca, fe…) o su código de ARCA (6, 11, 51…)')
       .description('listar los últimos comprobantes emitidos en ARCA')
       .option(
         '--cantidad <numero>',
@@ -31,7 +31,7 @@ export function registerVoucherQueryCommands(program: Command): void {
   const detail = addPointOfSaleOptions(
     program
       .command('consultar')
-      .argument('<tipo>', 'atajo del comprobante, por ejemplo fb, fc, nca o fe')
+      .argument('<tipo>', 'atajo del comprobante (fb, fc, nca, fe…) o su código de ARCA (6, 11, 51…)')
       .argument('<numero>', 'número del comprobante')
       .description('ver el detalle de un comprobante emitido en ARCA'),
   ).addHelpText('after', createVoucherQueryHelp());

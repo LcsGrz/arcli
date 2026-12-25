@@ -26,14 +26,17 @@ import type { VoucherKindDefinition, VoucherLetter, VoucherShortcut } from '../c
 import {
   getVoucherKindByFamilyAndLetter,
   isNote,
+  isWithheld,
   VOUCHER_FAMILIES,
   VOUCHER_KIND_MAP,
+  voucherKindsOf,
 } from '../catalog/voucher-kind-map';
 import type {
   BillingConcept,
   BillingDocumentType,
   BillingIvaCondition,
   BillingIvaRate,
+  FacturaA,
 } from '../catalog/voucher-values';
 
 export interface InteractiveChoice<T> {
@@ -109,6 +112,24 @@ export function invoiceKindChoices(): Array<InteractiveChoice<VoucherKindDefinit
 
     return { description, keywords: voucherKindKeywords(definition), name: definition.displayName, value: definition };
   });
+}
+
+/**
+ * Para elegir uno ya emitido: con `emisor.facturaA` configurada, al lado de cada A va el sujeto a retención, que tiene su
+ * propia numeración. Al emitir no se elige: lo dice la config.
+ */
+export function withWithheldChoices<T extends InteractiveChoice<ExportVoucherKind | VoucherKindDefinition>>(
+  choices: readonly T[],
+  facturaA: FacturaA | undefined,
+): T[] {
+  return facturaA === undefined
+    ? [...choices]
+    : choices.flatMap((choice) => [
+        choice,
+        ...voucherKindsOf(choice.value.shortcut)
+          .filter(isWithheld)
+          .map((kind) => ({ ...choice, keywords: voucherKindKeywords(kind), name: kind.displayName, value: kind })),
+      ]);
 }
 
 const RECEIPT_DESCRIPTIONS: Record<VoucherLetter, string> = {

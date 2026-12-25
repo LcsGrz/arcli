@@ -242,6 +242,26 @@ describe('Mis comprobantes: el PDF del que se está viendo', () => {
     expect(await store.findByNumber({ numero: 2, puntoVenta: 3, tipo: 11 })).toEqual(at(saved, 1));
   });
 
+  describe('con ítems guardados', () => {
+    const item = (descripcion: string) => ({
+      cantidad: '1.000000',
+      descripcion,
+      enviadoAArca: false,
+      precioUnitario: '500.000000',
+      total: '500.000000',
+    });
+
+    it.each([[['Remera']], [['Remera', 'Envío']]])(
+      'el PDF lleva los ítems %j, no la descripción guardada',
+      async (names) => {
+        await viewSecondInvoice(MAKE_PDF, { saved: EMITTED.map((record) => ({ ...record, items: names.map(item) })) });
+
+        expect(at(drawn, 0).items.map(({ descripcion }) => descripcion)).toEqual(names);
+        expect(at(drawn, 0).receptor).toMatchObject({ domicilio: 'Calle Falsa 123' });
+      },
+    );
+  });
+
   it('lo que se saltea sale en los avisos, sin nombrar opciones de la línea de comandos', async () => {
     await viewSecondInvoice(MAKE_PDF, {
       saved: EMITTED.map((record) => ({

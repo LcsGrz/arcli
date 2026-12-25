@@ -1,7 +1,6 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { causeDetails } from '../../lib/errors/error-summary';
-import { errorText } from '../../lib/files/file-error';
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { portableShellArgument } from '../../lib/shell/shell-argument';
 import { joinWithAnd } from '../../lib/text/join-with-and';
@@ -10,22 +9,31 @@ import { formatMoneyLabel } from '../catalog/labels';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import {
   getVoucherKindByArcaType,
-  getVoucherKindByShortcut,
+  haveSameShortcut,
   isFceInvoice,
   isNote,
+  isWithheld,
   noteSide,
+  voucherKindsOf,
 } from '../catalog/voucher-kind-map';
 import { formatVoucherSubject, formatVoucherWithArticle } from '../catalog/voucher-names';
+import type { FacturaA } from '../catalog/voucher-values';
 import { FCE_REGISTRY_STATE_LABELS, type FceRegistryGateway, type FceRegistryState } from '../fce/fce-registry';
 import type { ParametersGateway } from '../parameters/parameters';
 import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
-import { type IssuedVoucher, type VoucherHistoryGateway, VoucherQueryError } from '../vouchers/voucher-history';
+import {
+  type IssuedVoucher,
+  reasonOf,
+  type VoucherHistoryGateway,
+  VoucherQueryError,
+} from '../vouchers/voucher-history';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { toCents, toSixDecimals } from '../vouchers/voucher-record.values';
 
 import type { BillingCommandInput } from './billing.schemas';
 import type { BillingService } from './billing.service';
 import type { BillingRuntime } from './billing.types.internal';
+import { billingVoucherKind } from './billing.voucher-kind';
 import type { VoucherRequest, VoucherRequestAssociated } from './voucher-request';
 
 /** `la factura A 00003-00000012`, para usar dentro de una frase. */
@@ -360,15 +368,6 @@ export interface CheckedAssociated {
   readonly warnings: readonly string[];
 }
 
-/** El motivo de un fallo de ARCA, para otra frase. */
-export function reasonOf(error: unknown): string {
-  if (error instanceof VoucherQueryError) {
-    return error.reason;
-  }
-
-  return error instanceof Error ? errorText(error) : 'error desconocido';
-}
-
 /**
  * Lo que se controla contra el asociado propio de una nota A, B, C o FCE, con una sola consulta a ARCA antes de la
  * vista previa (o ninguna, si quien llama ya lo leyo: `read`): que exista, que una NC no supere su total y, en una nota FCE sin `--afecha`, su fecha. Devuelve la
@@ -386,6 +385,8 @@ export function reasonOf(error: unknown): string {
  * service sigue como si no estuviera, con el motivo en el texto, y si lo es o no se puede saber, como si no respondiera.
  */
 export async function checkAssociatedInArca(options: {
+  /** `emisor.facturaA`: sin configurar, el asociado `fa` es el 1 y el 51 se busca solo si no está. */
+  readonly facturaA?: FacturaA;
   readonly gateway: Pick<VoucherHistoryGateway, 'getLastNumber' | 'getVoucher'>;
   readonly input: BillingCommandInput;
   /** El ya consultado: se controla igual, sin volver a consultar, si es el de la entrada. */
@@ -394,8 +395,8 @@ export async function checkAssociatedInArca(options: {
   readonly salesPoints?: Pick<ParametersGateway, 'getSalesPoints'>;
   readonly service: Pick<BillingService, 'buildVoucherPayload'>;
 }): Promise<CheckedAssociated> {
-  const { gateway, input, read, runtime, salesPoints, service } = options;
-  const voucherKind = getVoucherKindByShortcut(input.shortcut);
+  const { facturaA, gateway, input, read, runtime, salesPoints, service } = options;
+  const voucherKind = billingVoucherKind(input);
   const associated = input.associatedVoucher;
   const unchanged: CheckedAssociated = { input, warnings: [] };
 
@@ -405,14 +406,115 @@ export async function checkAssociatedInArca(options: {
 
   // Valida la entrada antes de consultar: si la nota no se puede armar, no hace falta ir a ARCA.
   const payload = service.buildVoucherPayload(input, runtime, voucherKind);
-  const reference = associatedReference(payload);
-  const query = { arcaType: reference.Tipo, number: reference.Nro, pointOfSale: reference.PtoVta };
-  const lookup =
-    read && !isStored(read) && isSameReference(read, query)
+  const written = associatedReference(payload);
+  const query = { arcaType: written.Tipo, number: written.Nro, pointOfSale: written.PtoVta };
+  // El que ya leyó quien llama dice también cuál de los de su atajo es.
+  const known =
+    read &&
+    isSameReference({ ...read, arcaType: query.arcaType }, query) &&
+    haveSameShortcut(read.arcaType, written.Tipo)
       ? read
-      : await lookUpAssociated({ gateway, query, salesPoints });
+      : undefined;
+  const lookUp = (arcaType: number) => lookUpAssociated({ gateway, query: { ...query, arcaType }, salesPoints });
+  const { arcaType, lookup } =
+    associated.tipo !== undefined || known
+      ? await lookUpKnownType(associated.tipo ?? known?.arcaType ?? written.Tipo, known, lookUp)
+      : await lookUpByShortcut({ facturaA, lookUp, query });
 
-  return checkLookedUpAssociated({ associated, input, lookup, payload, reference, voucherKind });
+  return checkLookedUpAssociated({
+    associated,
+    // Con `facturaA`, el atajo puede ser cualquiera de los dos: queda escrito cuál, para no volver a preguntarlo.
+    input:
+      arcaType === written.Tipo && (facturaA === undefined || !withheldOf(arcaType))
+        ? input
+        : { ...input, associatedVoucher: { ...associated, tipo: arcaType } },
+    lookup,
+    payload,
+    reference: { ...written, Tipo: arcaType },
+    voucherKind,
+  });
+}
+
+interface TypedLookup {
+  readonly arcaType: number;
+  readonly lookup: AssociatedLookup;
+}
+
+async function lookUpKnownType(
+  arcaType: number,
+  read: ReadAssociated | undefined,
+  lookUp: (arcaType: number) => Promise<AssociatedLookup>,
+): Promise<TypedLookup> {
+  return { arcaType, lookup: read && !isStored(read) && read.arcaType === arcaType ? read : await lookUp(arcaType) };
+}
+
+/** El sujeto a retención del mismo atajo, si lo hay. */
+const withheldOf = (arcaType: number) => voucherKindsOf(getVoucherKindByArcaType(arcaType)?.shortcut).find(isWithheld);
+
+const existsInArca = (lookup: AssociatedLookup) => 'voucher' in lookup || 'unreadable' in lookup;
+
+/**
+ * El asociado escrito con su atajo (`--ac fa`) puede ser el A común o el sujeto a retención, que ARCA numera aparte: vale
+ * el que existe, sea cual sea la config de hoy. Si existen los dos, o no se sabe, no se adivina: hay que pasar el código.
+ */
+async function lookUpByShortcut(options: {
+  readonly facturaA: FacturaA | undefined;
+  readonly lookUp: (arcaType: number) => Promise<AssociatedLookup>;
+  readonly query: AssociatedReference;
+}): Promise<TypedLookup> {
+  const { facturaA, lookUp, query } = options;
+  const first = { arcaType: query.arcaType, lookup: await lookUp(query.arcaType) };
+  const withheld = withheldOf(query.arcaType);
+
+  // Quien nunca configuró `emisor.facturaA` no emite los sujetos a retención: el otro se busca solo si este no está.
+  if (!withheld || (facturaA === undefined && (existsInArca(first.lookup) || 'unanswered' in first.lookup))) {
+    return first;
+  }
+
+  const second = { arcaType: withheld.arcaType, lookup: await lookUp(withheld.arcaType) };
+  const [found, other] = existsInArca(first.lookup) ? [first, second] : [second, first];
+
+  if (existsInArca(found.lookup) && !existsInArca(other.lookup) && !('unanswered' in other.lookup)) {
+    return found;
+  }
+
+  if (
+    !existsInArca(found.lookup) &&
+    (facturaA === undefined || ('missing' in first.lookup && 'missing' in second.lookup))
+  ) {
+    return first;
+  }
+
+  throw ambiguousAssociatedError(query, [first, second]);
+}
+
+/** El asociado puede ser cualquiera de los dos: existen ambos, o ARCA no dijo cuál. */
+function ambiguousAssociatedError(query: AssociatedReference, lookups: readonly TypedLookup[]): InputValidationError {
+  const names = lookups
+    .map(({ arcaType }) => describeAssociated(arcaType, query.pointOfSale, query.number))
+    .join(' o ');
+  const codes = lookups.map(({ arcaType }) => `\`--at ${arcaType}\``).join(' o ');
+  const suggestion = `Decí cuál es con su código en lugar de \`--ac\`: ${codes}.`;
+  const unanswered = lookups.find(({ lookup }) => 'unanswered' in lookup)?.lookup;
+
+  if (unanswered && 'unanswered' in unanswered) {
+    const { unanswered: error } = unanswered;
+
+    return new InputValidationError(
+      `No se pudo consultar en ARCA si el comprobante asociado es ${names}: ${reasonOf(error)}`,
+      causeDetails(error),
+      suggestion,
+      error,
+    );
+  }
+
+  return new InputValidationError(
+    lookups.every(({ lookup }) => existsInArca(lookup))
+      ? `El comprobante asociado puede ser ${names}: ARCA tiene los dos.`
+      : `No se sabe si el comprobante asociado es ${names}: ARCA no tiene ninguno de los dos.`,
+    undefined,
+    suggestion,
+  );
 }
 
 function isStored(read: ReadAssociated): boolean {
@@ -643,7 +745,7 @@ export async function checkFceCancellationInRegistry(options: {
   readonly service: Pick<BillingService, 'buildVoucherPayload'>;
 }): Promise<string[]> {
   const { gateway, input, runtime, service } = options;
-  const voucherKind = getVoucherKindByShortcut(input.shortcut);
+  const voucherKind = billingVoucherKind(input);
   const associated = input.associatedVoucher;
   const emitterCuit = runtime.cuit;
 

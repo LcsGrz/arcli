@@ -10,14 +10,20 @@ import {
   type LocalLookupReport,
   type LookedUpVoucherDetail,
   type LookedUpVoucherList,
-  lookupVoucher,
+  lookupVoucherByShortcut,
 } from '../modules/vouchers/voucher-lookup';
-import { type QueryableVoucher, resolveQueryPointOfSale, type VoucherSource } from '../modules/vouchers/voucher-query';
+import {
+  type QueryableVoucher,
+  type RequestedVoucher,
+  resolveQueryPointOfSale,
+  type VoucherSource,
+} from '../modules/vouchers/voucher-query';
 import type { VoucherRecordStore } from '../modules/vouchers/voucher-record-store';
 import { ArcaVoucherHistoryGateway } from '../services/arca/arca-voucher-history.gateway';
 
 import { createArcaQuery, createExportQuery, withQuerySpinner } from './arca-query';
 import { type CliArcaRuntime, type CliLocalRuntime, loadLocalRuntime } from './arca-runtime';
+import { commandNames } from './command-exits';
 import { type ExportCountryNames, readExportCountryNames } from './export-country-names';
 import { getGlobalOptions } from './global-options';
 import {
@@ -163,7 +169,7 @@ export interface CommandLookup {
   readonly waiting: ReturnType<typeof waitingSpinner>;
 }
 
-/** Un comprobante para un comando: primero lo guardado y, si no está, ARCA (`lookupVoucher`), con sus spinners. */
+/** Un comprobante para un comando: primero lo guardado y, si no está, ARCA (`lookupVoucherByShortcut`), con sus spinners. */
 export async function lookupDetailForCommand(
   command: Command,
   options: VoucherQueryOptions,
@@ -171,7 +177,7 @@ export async function lookupDetailForCommand(
     forPdf = false,
     number,
     voucher,
-  }: { readonly forPdf?: boolean; readonly number: number; readonly voucher: QueryableVoucher },
+  }: { readonly forPdf?: boolean; readonly number: number; readonly voucher: RequestedVoucher },
 ): Promise<CommandLookup> {
   // Primero lo guardado, sin leer el certificado: el runtime de ARCA se arma solo si hay que ir a ARCA.
   const local = loadLocalRuntime(getGlobalOptions(command));
@@ -184,11 +190,13 @@ export async function lookupDetailForCommand(
   // La E nombra el país de destino con la tabla de WSFEX, en paralelo con el comprobante y bajo el mismo spinner.
   // Si contesta lo guardado en esta computadora no se consulta: esa respuesta no toca ARCA.
   let countryNames: ExportCountryNames | undefined;
-  const detail = await lookupVoucher(
+  const detail = await lookupVoucherByShortcut(
     voucher,
     { environment: local.environment, number, pointOfSale },
     {
       arcaOnly: isArcaOnly(options, local),
+      command: commandNames(command).join(' '),
+      facturaA: local.config.emisor.facturaA,
       lacks: forPdf ? lacksPrintedNames : undefined,
       queryArca: (run) => {
         // Lo que se esperó al leer ya pasó: el aviso del certificado y el spinner de ARCA van limpios.

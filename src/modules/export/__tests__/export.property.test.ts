@@ -2,7 +2,7 @@ import Big from 'big.js';
 import * as fc from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { parseExportItemArgument } from '../../../cli/export-item-option';
+import { parseItemArgument } from '../../../cli/item-option';
 import { resolveRelativeDateInput } from '../../../lib/dates/relative-date';
 import { AppError } from '../../../lib/errors/app-error';
 import { hasAtMostDecimals } from '../../../lib/numbers/argentine-amount';
@@ -114,7 +114,7 @@ describe('items de la E (propiedades)', () => {
     );
   });
 
-  it('parseExportItemArgument lee cualquier texto como un ítem o un error de entrada', async () => {
+  it('parseItemArgument lee cualquier texto como un ítem o un error de entrada', async () => {
     const itemLike = fc
       .array(fc.oneof(fc.string({ maxLength: 8 }), fc.constantFrom('1', '1,5', '1.000,25', 'unidad', '')), {
         maxLength: 6,
@@ -124,7 +124,7 @@ describe('items de la E (propiedades)', () => {
     await fc.assert(
       fc.property(fc.oneof(fc.string(), itemLike), (raw) => {
         try {
-          const parsed = parseExportItemArgument(raw);
+          const parsed = parseItemArgument(raw);
 
           expect(parsed.description.trim()).not.toBe('');
           expect(parsed.quantity).toBeGreaterThan(0);

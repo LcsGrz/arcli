@@ -6,7 +6,8 @@ import { formatUnreadableVouchers } from '../../modules/vouchers/voucher-history
 import { isArcaOnly, type LookedUpVoucherList, lookupVoucherList } from '../../modules/vouchers/voucher-lookup';
 import {
   parseQueriedNumber,
-  resolveQueryableVoucher,
+  resolveRequestedVoucher,
+  sourceOfIssued,
   validateVoucherQuantity,
 } from '../../modules/vouchers/voucher-query';
 import { writeTerminalNotice } from '../../ui';
@@ -46,12 +47,13 @@ export async function listRecentVouchers(
   options: RecentVouchersOptions,
   self: Command,
 ): Promise<void> {
-  const voucher = resolveQueryableVoucher(shortcut);
+  const voucher = resolveRequestedVoucher(shortcut);
 
   validateVoucherQuantity(options.cantidad);
 
   // El último número va siempre a ARCA: se abre la conexión (con el aviso del certificado) antes de todo.
-  const { runtime, source } = openVoucherQuery(self, voucher);
+  const { runtime, source: opened } = openVoucherQuery(self, voucher);
+  const source = sourceOfIssued(opened, runtime.config);
   const limit = options.cantidad ?? resolveRowsPerList(runtime.config);
   const pointOfSale = requestedPointOfSale(options, runtime);
   let spinner: Ora | null = null;
@@ -75,7 +77,7 @@ export async function listRecentVouchers(
 
   writeQueryOutput(runtime, {
     json: () => serializeLookedUpList(list),
-    text: () => formatLookedUpListAsText(list),
+    text: () => formatLookedUpListAsText(list, runtime.config.emisor.facturaA),
   });
 
   await warnUnreadableInJson(runtime, list);
@@ -88,7 +90,7 @@ export async function showVoucher(
   options: VoucherQueryOptions,
   self: Command,
 ): Promise<void> {
-  const voucher = resolveQueryableVoucher(shortcut);
+  const voucher = resolveRequestedVoucher(shortcut);
   const number = parseQueriedNumber(rawNumber);
   const { countryNames, detail: detailed, local } = await lookupDetailForCommand(self, options, { number, voucher });
 

@@ -34,8 +34,8 @@
   = Otro, por código de ARCA
 
 ? [texto] Código de ARCA del comprobante:
-  ayuda: de 1 a 999, como 51
-  rechaza "1000": El tipo de comprobante "1000" no es válido. Escribí el código de ARCA, un número de 1 a 999, como 51.
+  ayuda: de 1 a 999, como 81
+  rechaza "1000": El tipo de comprobante "1000" no es válido. Escribí el código de ARCA, un número de 1 a 999, como 81.
   = "6"
 
 ? [texto] Punto de venta y número:

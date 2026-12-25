@@ -5,7 +5,7 @@
 // Entorno: ARCLI_TEST_DIST (la carpeta dist/), ARCLI_TEST_BARRIER (si está, espera a que exista ese archivo),
 // ARCLI_TEST_WITHOUT_FLUSH (si está, las bases de ARCLI no esperan al disco).
 /* global process, setTimeout */
-import { closeSync, existsSync, openSync, rmSync, writeSync } from 'node:fs';
+import fs, { closeSync, existsSync, openSync, rmSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -102,6 +102,9 @@ function withoutFlush() {
       );
     };
   }
+
+  // Lo mismo al escribir un JSON de la config: la librería toma `fsyncSync` al cargarse, después de esto.
+  fs.fsyncSync = () => undefined;
 }
 
 const migration = (hang) => ({
@@ -115,6 +118,14 @@ const migration = (hang) => ({
     }
   },
 });
+
+/** Un JSON de la carpeta de datos (`config`, `monotributo`), como lo abre el CLI. */
+async function openConfig(configName) {
+  const url = pathToFileURL(join(process.env.ARCLI_TEST_DIST, 'services', 'files', 'conf-config-store.js'));
+  const { openConfConfigStore } = await import(url.href);
+
+  return openConfConfigStore({ configName, cwd: target, invalid: 'throw' });
+}
 
 async function openPending() {
   const { openSqlitePendingStore } = await importDist('index.js');
@@ -335,6 +346,33 @@ const modes = {
       say('tomado');
       sleep(120_000);
     });
+  },
+
+  /** config-guardar <carpeta> <nombre> <prefijo> <veces>: guarda esa cantidad de claves propias, de a una. */
+  async 'config-guardar'() {
+    const [configName, prefix, times] = args;
+    const store = await openConfig(configName);
+
+    waitForBarrier();
+
+    for (let index = 0; index < Number(times); index += 1) {
+      store.update((saved) => ({ ...saved, [`${prefix}${index}`]: index }));
+    }
+
+    say('guardado');
+  },
+
+  /** config-tener <carpeta> <nombre> <clave>: queda en medio de un cambio hasta que exista ARCLI_TEST_BARRIER. */
+  async 'config-tener'() {
+    const [configName, key] = args;
+    const store = await openConfig(configName);
+
+    store.update((saved) => {
+      waitForBarrier();
+
+      return { ...saved, [key]: true };
+    });
+    say('guardado');
   },
 
   /** sostener <archivo> <ms>: toma la base con BEGIN IMMEDIATE, avisa y la suelta a los ms. */

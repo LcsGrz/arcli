@@ -1,6 +1,7 @@
 import { onceUntilFailure } from '../../lib/concurrency/once';
 import type { FceObligationGateway } from '../fce/fce-obligation';
 import type { PadronGateway } from '../padron/padron';
+import { itemsDescriptionWarning } from '../vouchers/voucher-item';
 
 import { exchangeRateWarnings } from './billing.currency';
 import { DUE_DAY_DEPRECATION_WARNING, DUE_DAY_FILE_DEPRECATION_WARNING } from './billing.date-range';
@@ -87,6 +88,14 @@ export async function prepareBillingInput(
         : []),
       ...(resolved.billingDate === ''
         ? [emptyVoucherDateWarning(resolved.fromFile?.includes('billingDate') ? 'file' : 'flag', service.today())]
+        : []),
+      ...(resolved.items && resolved.pdfDescription
+        ? [
+            itemsDescriptionWarning({
+              description: resolved.fromFile?.includes('pdfDescription') === true,
+              items: resolved.fromFile?.includes('items') === true,
+            }),
+          ]
         : []),
       ...ignoredHabitualWarnings(resolved),
       ...exchangeRateWarnings(resolved),

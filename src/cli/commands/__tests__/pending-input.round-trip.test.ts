@@ -146,6 +146,24 @@ describe('con más datos', () => {
     await expectRoundTrip(billing(shortcut), args);
   });
 
+  it.each<[VoucherShortcut, readonly string[]]>([
+    ['fa', TO_COMPANY],
+    ['fb', ['--cfinal']],
+    ['fc', ['--cfinal']],
+  ])('los ítems de una %s, sin el monto: es su suma', async (shortcut, args) => {
+    const entrada = await expectRoundTrip(billing(shortcut), [
+      ...['--cs', ...args, '--item', 'Remera|2|15000', '--item', 'ENV-1|Envío|0,5|3500,55|servicio'],
+    ]);
+
+    expect(entrada).toMatchObject({
+      items: [
+        { cantidad: 2, descripcion: 'Remera', precioUnitario: 15_000 },
+        { cantidad: 0.5, codigo: 'ENV-1', descripcion: 'Envío', precioUnitario: 3500.55, unidad: 'servicio' },
+      ],
+    });
+    expect(entrada).not.toHaveProperty('montoTotal');
+  });
+
   it('una E de bienes en dólares, con incoterm, unidades y el número escrito', async () => {
     const entrada = await expectRoundTrip(exportation(), [
       ...['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '123 Main St', '--pais-destino', '212'],

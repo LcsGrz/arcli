@@ -1,7 +1,6 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { isArcaDown } from '../../lib/errors/connection-error';
 import type { Clock } from '../../lib/time/clock';
-import { getVoucherKindByShortcut } from '../catalog/voucher-kind-map';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { UnsentVoucher } from '../pending/unsent';
 
@@ -10,11 +9,12 @@ import type { BatchPlan } from './billing.batch-run';
 import { needsPadronLookup } from './billing.padron';
 import { unsentFromBilling } from './billing.pending';
 import type { BillingCommandInput } from './billing.schemas';
+import { billingVoucherKind, withVoucherType } from './billing.voucher-kind';
 
 export interface UnsentBillingOptions {
   readonly clock: Clock;
   readonly loteId: string | undefined;
-  readonly runtime: { readonly config: Pick<ArcliConfig, 'condicionVenta'>; readonly pointOfSale?: number };
+  readonly runtime: { readonly config: Pick<ArcliConfig, 'condicionVenta' | 'emisor'>; readonly pointOfSale?: number };
 }
 
 /** Los que se pueden guardar: a uno al que le falta algo que no depende de ARCA no hay cómo volver a usarlo. */
@@ -31,7 +31,7 @@ export function toUnsentBilling(
   const now = formatDateAsArcaDate(clock.now());
 
   return items.flatMap(({ error, index, input, today = now }) => {
-    const voucherKind = getVoucherKindByShortcut(input.shortcut);
+    const voucherKind = billingVoucherKind(withVoucherType(input, runtime.config));
 
     if (!voucherKind) {
       return [];

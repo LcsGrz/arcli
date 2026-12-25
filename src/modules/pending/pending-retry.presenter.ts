@@ -6,10 +6,9 @@ import { lowerFirst, upperFirst } from '../../lib/text/title-case';
 import { attentionPanel, batchOutcomeMark, noticePanel, sheetPanel } from '../../ui/components';
 import { bold, codeSpans, panelContentWidth, uiSymbol, wrapPlainText } from '../../ui/primitives';
 import { serializeBillingResult } from '../billing/billing.serialize';
-import { getExportVoucherKindByArcaType } from '../catalog/export-kinds';
+import { commandTypeOf } from '../billing/billing.types.internal';
 import { formatArcaMessages, formatMoneyLabel } from '../catalog/labels';
-import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
-import { isCreditNoteType } from '../catalog/voucher-types';
+import { isCreditNoteType, voucherKindOfType } from '../catalog/voucher-types';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import { serializeExportResult } from '../export/export.serialize';
 import {
@@ -19,6 +18,8 @@ import {
   type LocalSaveSubject,
   reasonText,
 } from '../local-data/local-save.presenter';
+import { issuedVoucherCommand } from '../pdf/issued-command';
+import { voucherCommandType } from '../vouchers/voucher-fetch-command';
 import { fromCents } from '../vouchers/voucher-record.values';
 
 import { discardCommand, listCommand, retryCommand, shortId } from './pending-commands';
@@ -288,12 +289,17 @@ const countOf = (reports: readonly RetryReport[], outcome: Outcome) =>
   reports.filter((report) => outcomeOf(report) === outcome).length;
 
 /** Con qué generar el PDF, que al reintentar no se genera. */
-function pdfCommand({ numero, puntoVenta, tipo }: StoredPending, environment: ArcliEnvironment): string[] {
-  const { shortcut } = getVoucherKindByArcaType(tipo) ?? getExportVoucherKindByArcaType(tipo) ?? {};
+function pdfCommand(
+  { numero, puntoVenta, tipo }: StoredPending,
+  voucher: RetriedVoucher | undefined,
+  environment: ArcliEnvironment,
+): string[] {
+  const shortcut =
+    voucher?.servicio === 'wsfe' ? commandTypeOf(voucher.result) : voucherKindOfType(tipo) && voucherCommandType(tipo);
+  const command =
+    shortcut && issuedVoucherCommand('pdf generar', { environment, number: numero, pointOfSale: puntoVenta, shortcut });
 
-  return shortcut === undefined || numero === undefined
-    ? []
-    : [`PDF: \`arcli pdf generar ${shortcut} ${numero} --pv ${puntoVenta} --${environment}\``];
+  return command ? [`PDF: \`${command}\``] : [];
 }
 
 /** El ícono con su texto al lado, alineado al partirse. */
@@ -305,13 +311,15 @@ function block(report: RetryReport, environment: ArcliEnvironment, surface: Surf
     lines.map((line, index) => (index === 0 ? `${mark} ${line}` : `${indent}${line}`)).join('\n');
 
   if (report.kind === 'reintentado' && report.result.kind !== 'sin-emitir') {
-    const { cae, kind, pending } = report.result;
+    const { cae, kind, pending, voucher } = report.result;
 
     return withMark(batchOutcomeMark('ok'), [
       ...wrap(`${voucherLabel(pending)}${kind === 'ya-emitido' ? ' (ya estaba emitido)' : ''}`).map((line) =>
         bold(line),
       ),
-      ...[...saleLines(pending), ...(cae ? [`CAE ${cae}`] : []), ...pdfCommand(pending, environment)].flatMap(wrap),
+      ...[...saleLines(pending), ...(cae ? [`CAE ${cae}`] : []), ...pdfCommand(pending, voucher, environment)].flatMap(
+        wrap,
+      ),
     ]);
   }
 

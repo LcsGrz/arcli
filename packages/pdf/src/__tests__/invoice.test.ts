@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ARCA_MARKS } from '../arca.js';
-import { amountToWords, formatMoney } from '../format.js';
+import { amountToWords, associatedTitle, formatMoney, isReceipt, voucherHeading } from '../format.js';
 import { buildArcaQrUrl, generateInvoicePdf } from '../index.js';
 import { qrMatrix } from '../qr.js';
 import type { InvoicePdfData, InvoicePdfItem, InvoicePdfOptions } from '../types.js';
@@ -127,6 +127,17 @@ describe('QR', () => {
 });
 
 describe('textos', () => {
+  it.each([
+    [51, 'FACTURA A'],
+    [52, 'NOTA DE DÉBITO A'],
+    [53, 'NOTA DE CRÉDITO A'],
+    [54, 'RECIBO A'],
+  ])('el A sujeto a retención %i se titula %s, también como asociado', (cbteTipo, title) => {
+    expect(voucherHeading({ cbteLetra: 'A', cbteTipo })).toBe(title);
+    expect(associatedTitle(cbteTipo)).toBe(title);
+    expect(isReceipt(cbteTipo)).toBe(cbteTipo === 54);
+  });
+
   it('escribe el importe en letras como los comprobantes de ARCA', () => {
     expect(amountToWords(15000)).toBe('QUINCE MIL CON 00/100');
     expect(amountToWords(1)).toBe('UN CON 00/100');
@@ -381,6 +392,17 @@ describe('datos que no pueden faltar ni pisarse', () => {
   );
 
   it(
+    'una cantidad con decimales va con coma, como los importes',
+    async () => {
+      const items = [{ ...ITEM, cantidad: 2.5, codigo: undefined, precioUnitario: 6000, unidadMedida: 'horas' }];
+      const { texts } = await generate({ ...FACTURA_C, items });
+
+      expect(squash(allText(texts))).toContain(squash('2,5 horas'));
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
     'unos Ingresos Brutos largos ocupan dos renglones sin pisar el inicio de actividades',
     async () => {
       const data = FAMILIES['factura-c'];
@@ -568,29 +590,33 @@ describe('período asociado', () => {
 
 describe('la leyenda junto a la letra', () => {
   const LEYENDA = 'PAGO EN CBU INFORMADA';
+  const RETENCION = 'OPERACIÓN SUJETA A RETENCIÓN';
   const data = FAMILIES['factura-a-cbu-informada'];
   const LARGA = 'Compañía Sudamericana de Mantenimiento Industrial y Servicios Generales del Litoral S.A.';
   // Un PNG de un punto: con el logo a la derecha y lo más ancho que se puede, llena su columna.
   const LOGO =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
-  /** El código del comprobante y los dos renglones que se dibujan después: los de la leyenda, y su texto en uno solo. */
-  function legendOf({ texts }: Awaited<ReturnType<typeof generate>>) {
+  /** El código del comprobante y los renglones que se dibujan después: los de la leyenda, y su texto en uno solo. */
+  function legendOf({ texts }: Awaited<ReturnType<typeof generate>>, legend = LEYENDA) {
     const code = texts.findIndex((entry) => entry.text.startsWith('COD.'));
-    const lines = texts.slice(code + 1, code + 3);
+    const lines = texts.slice(code + 1, code + (legend === LEYENDA ? 3 : 4));
 
     return { code: texts[code], lines, text: lines.map((entry) => entry.text.trim()).join(' ') };
   }
 
-  it.each([1, 2, 3, 4, 201, 202, 203])(
-    'en el tipo %i sale debajo del código, en la cabecera',
-    async (cbteTipo) => {
-      const pdf = await generate({ ...data, cbteTipo });
-      const { code, lines, text } = legendOf(pdf);
+  it.each([
+    ...[1, 2, 3, 4, 201, 202, 203].map((cbteTipo) => [cbteTipo, LEYENDA] as const),
+    ...[51, 52, 53, 54].map((cbteTipo) => [cbteTipo, RETENCION] as const),
+  ])(
+    'en el tipo %i sale debajo del código, en la cabecera: %s',
+    async (cbteTipo, leyendaLetra) => {
+      const pdf = await generate({ ...data, cbteTipo, leyendaLetra });
+      const { code, lines, text } = legendOf(pdf, leyendaLetra);
 
-      expect(text).toBe(LEYENDA);
+      expect(text).toBe(leyendaLetra);
       expect(code?.text).toBe(`COD.${cbteTipo}`);
-      expect(lines.every((entry) => entry.y > (code?.y ?? 0) && entry.y < (code?.y ?? 0) + 25)).toBe(true);
+      expect(lines.every((entry) => entry.y > (code?.y ?? 0) && entry.y < (code?.y ?? 0) + 33)).toBe(true);
       expect(overlaps(pdf.texts)).toEqual([]);
     },
     PDF_TIMEOUT,
@@ -613,9 +639,9 @@ describe('la leyenda junto a la letra', () => {
     PDF_TIMEOUT,
   );
 
-  it(
-    'ningún tema la saca, la achica ni la pinta, y no se encima con el logo ni con una razón social larga',
-    async () => {
+  it.each([LEYENDA, RETENCION])(
+    'ningún tema la saca, la achica ni la pinta, y no se encima con el logo ni con una razón social larga: %s',
+    async (leyendaLetra) => {
       const page = 595.28;
 
       for (const theme of [
@@ -623,11 +649,14 @@ describe('la leyenda junto a la letra', () => {
         { colors: { text: '#0000ff' }, lineHeight: 1, sizes: { issuerName: 6, small: 6, voucherTitle: 6 } },
         { lineHeight: 2, logo: { align: 'right', width: 900 }, sizes: { issuerName: 15, voucherTitle: 19.5 } },
       ] as const) {
-        const pdf = await generate({ ...data, emisor: { ...data.emisor, razonSocial: LARGA } }, { logo: LOGO, theme });
-        const { lines, text } = legendOf(pdf);
+        const pdf = await generate(
+          { ...data, emisor: { ...data.emisor, razonSocial: LARGA }, leyendaLetra },
+          { logo: LOGO, theme },
+        );
+        const { lines, text } = legendOf(pdf, leyendaLetra);
         const { column, size } = ARCA_MARKS.letterLegend;
 
-        expect(text).toBe(LEYENDA);
+        expect(text).toBe(leyendaLetra);
         expect(overlaps(pdf.texts)).toEqual([]);
 
         for (const line of lines) {

@@ -70,6 +70,8 @@ export function fileEdits(kind: VoucherKindDefinition): readonly FileEdit[] {
     {
       ask: (input) => amount.run(input, { memo, previous: input }),
       edit: amountEdit('Monto total', (input) => input.currencyCode),
+      // Con ítems, el total es su suma.
+      offered: (input) => !input.items,
     },
   ];
 }

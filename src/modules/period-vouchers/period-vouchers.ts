@@ -1,6 +1,8 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import { haveSameShortcut } from '../catalog/voucher-kind-map';
 import { isCreditNoteType } from '../catalog/voucher-types';
+import type { FacturaA } from '../catalog/voucher-values';
 import type { StoredClient } from '../clients/client-store';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { lacksClientName, withClientName } from '../vouchers/voucher-client-name';
@@ -56,6 +58,7 @@ export interface FindPeriodVouchersInput {
   readonly commandEnvironment?: ArcliEnvironment;
   /** El de lo guardado: en testing no hay archivo de Mis Comprobantes para importar. */
   readonly environment: ArcliEnvironment;
+  readonly facturaA?: FacturaA;
   readonly filtros: PeriodVouchersFilter;
   readonly now: Date;
   readonly periodo: VoucherDateRange;
@@ -66,6 +69,7 @@ export async function findPeriodVouchers({
   clients,
   commandEnvironment,
   environment,
+  facturaA,
   filtros,
   now,
   periodo,
@@ -74,10 +78,11 @@ export async function findPeriodVouchers({
   const read = await store.readPeriod(periodo.desde, periodo.hasta);
   const isAsked = ({ puntoVenta, tipo }: VoucherSeries) =>
     (filtros.puntoVenta === undefined || filtros.puntoVenta === puntoVenta) &&
-    (filtros.tipo === undefined || filtros.tipo === tipo);
+    (filtros.tipo === undefined || haveSameShortcut(filtros.tipo, tipo));
   // El cliente no filtra lo que se controla: un número que falta no se sabe de quién es, y uno de otro no falta.
   const series = {
     boundaries: read.boundaries.filter(isAsked),
+    facturaA,
     lastNumbers: read.lastNumbers.filter(isAsked),
     periodo,
     records: read.records.filter(isAsked),
@@ -98,7 +103,7 @@ export async function findPeriodVouchers({
     completo,
     faltantes: faltantes.map((missing) => {
       const last = read.lastNumbers.find((lastNumber) => bySeries(lastNumber, missing) === 0)?.numero;
-      const fixed = { ...missing, ...longRangeFix(missing, environment, last) };
+      const fixed = { ...missing, ...longRangeFix({ ...missing, facturaA }, environment, last) };
 
       return { ...fixed, comando: `${fixed.comando}${suffix}` };
     }),

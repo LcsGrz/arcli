@@ -132,8 +132,9 @@ export interface InvoicePdfData {
   readonly items: readonly InvoicePdfItem[];
   readonly iva?: readonly InvoicePdfIva[];
   /**
-   * La leyenda obligatoria junto a la letra, en la cabecera: "PAGO EN CBU INFORMADA" (RG 5762/2025, art. 21). Solo en la
-   * A, y solo si a quien emite le corresponde: el paquete no lo deduce, la dibuja si viene.
+   * La leyenda obligatoria junto a la letra, en la cabecera: "PAGO EN CBU INFORMADA" (RG 5762/2025, art. 21) u
+   * "OPERACIÓN SUJETA A RETENCIÓN" (art. 10). Solo en la A, y solo si a quien emite le corresponde: el paquete no lo
+   * deduce, la dibuja si viene.
    */
   readonly leyendaLetra?: string;
   /** Debajo del CAE, una por renglón y tal cual vienen: las leyendas que exige la normativa, como la de la Ley 27.618. */

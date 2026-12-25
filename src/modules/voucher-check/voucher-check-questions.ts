@@ -3,13 +3,12 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { findRuleFailure } from '../../lib/rules/rules';
 import { documentTypeCode } from '../catalog/arca-codes';
+import { MAX_VOUCHER_TYPE, parseVoucherTypeCode } from '../catalog/voucher-types';
 
 import {
   assertCheckableDate,
   assertTotalFormat,
-  MAX_VOUCHER_TYPE,
   parseAuthorizationCode,
-  parseVoucherTypeCode,
   resolveType,
   VOUCHER_CHECK_RECEIVER_RULES,
 } from './voucher-check';
@@ -29,7 +28,7 @@ export function parseVoucherCheckTypeCode(raw: string): string {
 
   if (code === undefined) {
     throw new InputValidationError(
-      `El tipo de comprobante "${raw}" no es válido. Escribí el código de ARCA, un número de 1 a ${MAX_VOUCHER_TYPE}, como 51.`,
+      `El tipo de comprobante "${raw}" no es válido. Escribí el código de ARCA, un número de 1 a ${MAX_VOUCHER_TYPE}, como 81.`,
     );
   }
 

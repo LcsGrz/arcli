@@ -3,7 +3,7 @@
   "codigo": "INPUT_VALIDATION_ERROR",
   "detalles": [
     {
-      "mensaje": "El valor no está entre los soportados. Valores válidos: alicuota, cert.produccion, cert.testing, concepto, condicionVenta, cuenta, cuit, cotizacion, emisor.condicionIva, emisor.domicilio, emisor.iibb, emisor.inicioActividades, emisor.logo, emisor.pagoEnCbuInformada, emisor.razonSocial, entorno, emitir, exportacion.actividad, exportacion.cert.produccion, exportacion.cert.testing, exportacion.key.produccion, exportacion.key.testing, filasPorLista, ivaReceptor, json, key.produccion, key.testing, moneda, monotributo.tope, bruto, pdf, pdfCarpeta, pdfNavegador, puntoVenta, ticketPath, verificarFce, consultarPadron, asistente.comandoEquivalente, asistente.ofrecerGuardarCliente, copias, email.servidor, email.puerto, email.usuario, email.claveArchivo, email.remitente, email.asunto, email.cuerpo, email.copia.",
+      "mensaje": "El valor no está entre los soportados. Valores válidos: alicuota, cert.produccion, cert.testing, concepto, condicionVenta, cuenta, cuit, cotizacion, emisor.condicionIva, emisor.domicilio, emisor.facturaA, emisor.iibb, emisor.inicioActividades, emisor.logo, emisor.razonSocial, entorno, emitir, exportacion.actividad, exportacion.cert.produccion, exportacion.cert.testing, exportacion.key.produccion, exportacion.key.testing, filasPorLista, ivaReceptor, json, key.produccion, key.testing, moneda, monotributo.tope, bruto, pdf, pdfCarpeta, pdfNavegador, puntoVenta, ticketPath, verificarFce, consultarPadron, asistente.comandoEquivalente, asistente.ofrecerGuardarCliente, copias, email.servidor, email.puerto, email.usuario, email.claveArchivo, email.remitente, email.asunto, email.cuerpo, email.copia.",
       "ruta": []
     }
   ],
@@ -12,10 +12,10 @@
 }
 
 # Las claves al completar establecer
-alicuota cert.produccion cert.testing concepto condicionVenta cuenta cuit cotizacion emisor.condicionIva emisor.domicilio emisor.iibb emisor.inicioActividades emisor.logo emisor.pagoEnCbuInformada emisor.razonSocial entorno emitir exportacion.actividad exportacion.cert.produccion exportacion.cert.testing exportacion.key.produccion exportacion.key.testing filasPorLista ivaReceptor json key.produccion key.testing moneda monotributo.tope bruto pdf pdfCarpeta pdfNavegador puntoVenta ticketPath verificarFce consultarPadron asistente.comandoEquivalente asistente.ofrecerGuardarCliente copias email.servidor email.puerto email.usuario email.claveArchivo email.remitente email.asunto email.cuerpo email.copia
+alicuota cert.produccion cert.testing concepto condicionVenta cuenta cuit cotizacion emisor.condicionIva emisor.domicilio emisor.facturaA emisor.iibb emisor.inicioActividades emisor.logo emisor.razonSocial entorno emitir exportacion.actividad exportacion.cert.produccion exportacion.cert.testing exportacion.key.produccion exportacion.key.testing filasPorLista ivaReceptor json key.produccion key.testing moneda monotributo.tope bruto pdf pdfCarpeta pdfNavegador puntoVenta ticketPath verificarFce consultarPadron asistente.comandoEquivalente asistente.ofrecerGuardarCliente copias email.servidor email.puerto email.usuario email.claveArchivo email.remitente email.asunto email.cuerpo email.copia
 
 # Las claves al completar eliminar
-alicuota cert.produccion cert.testing concepto condicionVenta cuenta cuit cotizacion emisor.condicionIva emisor.domicilio emisor.iibb emisor.inicioActividades emisor.logo emisor.pagoEnCbuInformada emisor.razonSocial entorno emitir exportacion.actividad exportacion.cert.produccion exportacion.cert.testing exportacion.key.produccion exportacion.key.testing filasPorLista ivaReceptor json key.produccion key.testing moneda monotributo.tope bruto pdf pdfCarpeta pdfNavegador puntoVenta ticketPath verificarFce consultarPadron asistente.comandoEquivalente asistente.ofrecerGuardarCliente copias email.servidor email.puerto email.usuario email.claveArchivo email.remitente email.asunto email.cuerpo email.copia
+alicuota cert.produccion cert.testing concepto condicionVenta cuenta cuit cotizacion emisor.condicionIva emisor.domicilio emisor.facturaA emisor.iibb emisor.inicioActividades emisor.logo emisor.razonSocial entorno emitir exportacion.actividad exportacion.cert.produccion exportacion.cert.testing exportacion.key.produccion exportacion.key.testing filasPorLista ivaReceptor json key.produccion key.testing moneda monotributo.tope bruto pdf pdfCarpeta pdfNavegador puntoVenta ticketPath verificarFce consultarPadron asistente.comandoEquivalente asistente.ofrecerGuardarCliente copias email.servidor email.puerto email.usuario email.claveArchivo email.remitente email.asunto email.cuerpo email.copia
 
 # Los valores de cada clave al completar establecer
 alicuota: 21 10.5 27 5 2.5 0
@@ -28,10 +28,10 @@ cuit: (nada)
 cotizacion: (nada)
 emisor.condicionIva: cliente-del-exterior consumidor-final iva-liberado iva-no-alcanzado monotributista-social monotributo-trabajador-independiente-promovido proveedor-del-exterior responsable-inscripto responsable-monotributo sujeto-exento sujeto-no-categorizado
 emisor.domicilio: (nada)
+emisor.facturaA: comun cbu-informada sujeta-a-retencion
 emisor.iibb: (nada)
 emisor.inicioActividades: (nada)
 emisor.logo: (nada)
-emisor.pagoEnCbuInformada: si no
 emisor.razonSocial: (nada)
 entorno: testing produccion
 emitir: si no

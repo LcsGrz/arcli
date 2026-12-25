@@ -1,7 +1,8 @@
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { upperFirst } from '../../lib/text/title-case';
+import { usedDescription } from '../../modules/billing/billing.items';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
-import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
+import { type BillingExecutionResult, commandTypeOf } from '../../modules/billing/billing.types.internal';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import {
   type EmailableResult,
@@ -150,7 +151,10 @@ function pdfOnlyFields(input: BillingCommandInput | undefined): PdfOnlyField[] {
         ? Boolean(input?.receiverName) && !fromPadron.includes('name')
         : field === 'receiverAddress'
           ? Boolean(input?.receiverAddress) && !fromPadron.includes('address')
-          : Boolean(input?.[field]);
+          : field === 'pdfDescription'
+            ? // Con ítems no va tampoco en el PDF, y ya se avisó.
+              Boolean(input && usedDescription(input))
+            : Boolean(input?.[field]);
 
     return passed ? [field] : [];
   });
@@ -298,7 +302,7 @@ const issuedRefOf = (result: BillingExecutionResult): IssuedVoucherRef => ({
   environment: result.environment,
   number: result.voucherNumber ?? result.response.arcaNumber,
   pointOfSale: result.payload.PtoVta,
-  shortcut: result.voucherKind.shortcut,
+  shortcut: commandTypeOf(result),
 });
 
 /** El borrador de un comprobante con su PDF, en el programa de correo, y qué falta hacer. Lanza si no se abre. */

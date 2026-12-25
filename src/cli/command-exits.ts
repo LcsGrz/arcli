@@ -69,7 +69,7 @@ function commandChain(command: Command): Command[] {
 }
 
 /** `config establecer`: los nombres desde el programa hasta el comando. */
-function commandNames(command: Command): string[] {
+export function commandNames(command: Command): string[] {
   return commandChain(command)
     .slice(1)
     .map((current) => current.name());
