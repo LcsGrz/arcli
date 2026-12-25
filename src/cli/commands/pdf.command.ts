@@ -1,4 +1,4 @@
-import { Command } from 'commander';
+import type { Command } from 'commander';
 
 import { formatPdfStatusAsText, serializePdfStatus } from '../../modules/pdf/pdf.presenter';
 import { readOldPdfPlugin, removeOldPdfPlugin } from '../../services/pdf/old-pdf-plugin';

@@ -33,7 +33,7 @@ Gestor de paquetes: `bun` (no mezclar lockfiles). El CLI y los tests corren con 
 - `bun run dev <comando>`: correr el CLI desde `src/`, con una carpeta de datos propia (`arcli-dev`, solo testing) y no la real; `bun run dev:prod` usa la real. `bun run dev storybook` muestra la UI sin llamar a ARCA. Detalle en [docs/development.md](docs/development.md#config-de-desarrollo).
 - `bun run open-source:check`: lo mismo que el CI. Los scripts están en `package.json` y [docs/development.md](docs/development.md#scripts).
 
-Antes de dar por terminado un cambio: `bun run typecheck`, `bun run lint` y `bun run test`. En Claude Code, un hook al terminar cada respuesta ya corre typecheck, ESLint y los tests relacionados si cambió `src/`, así que no hace falta correrlos a mano después de cada edición. Antes de abrir un PR: `bun run lint` y `bun run open-source:check` (incluye build y e2e). Detalle en [docs/development.md](docs/development.md#trabajar-con-agentes).
+Antes de dar por terminado un cambio: `bun run typecheck`, `bun run lint` y `bun run test`. En Claude Code, un hook al terminar cada respuesta ya corre typecheck, ESLint y los tests relacionados si cambió `src/` o `packages/*/src`, así que no hace falta correrlos a mano después de cada edición. Antes de abrir un PR: `bun run lint` y `bun run open-source:check` (incluye build y e2e). Detalle en [docs/development.md](docs/development.md#trabajar-con-agentes).
 
 - Editá archivos con la herramienta de edición del agente. `sed` o scripts solo para reemplazos mecánicos en muchos archivos: fallan sin aviso y no se ven en el diff hasta el final.
 - Para esperar el CI de un PR, `gh pr checks <N> --watch` en segundo plano, no `sleep` en loop.

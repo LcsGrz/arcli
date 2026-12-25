@@ -46,10 +46,10 @@ function billingRule(
 }
 
 /** Un campo de los opcionales: cada pregunta escribe solo lo suyo. */
-function own<K extends keyof AdvancedOptions & string>(key: K): Lens<AdvancedOptions, NonNullable<AdvancedOptions[K]>> {
+function own<K extends keyof AdvancedOptions>(key: K): Lens<AdvancedOptions, NonNullable<AdvancedOptions[K]>> {
   return {
     get: (current) => current[key] ?? undefined,
-    set: (value) => ({ [key]: value }) as Partial<AdvancedOptions>,
+    set: (value) => ({ [key]: value }),
   };
 }
 
@@ -86,7 +86,7 @@ const QUESTIONS: BillingOptionalQuestions = {
       // "Usar como monto total" deja la marca: el `finalize` del flujo vuelve al monto con la suma propuesta.
       proposeTotal: context.totalLocked ? undefined : (_current, mark) => ({ useRatesTotal: mark }),
       // Las reglas del total (el tope del consumidor final, entre otras) con el total nuevo.
-      totalProblem: (current, total) => {
+      totalProblem: (_current, total) => {
         const problem = billingAmountValidator(context.rules)(amountInputText(total) ?? '');
 
         return problem === true ? undefined : problem;

@@ -43,8 +43,6 @@ export class ArcaFceRegistryGateway implements FceRegistryGateway {
       );
     }
 
-    return latestFceRegistryState(
-      asArray<FceRegistryStateEntry>(result.arrayHistorialEstados?.estadoHistorico as FceRegistryStateEntry[]),
-    );
+    return latestFceRegistryState(asArray<FceRegistryStateEntry>(result.arrayHistorialEstados?.estadoHistorico));
   }
 }

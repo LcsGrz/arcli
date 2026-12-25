@@ -67,17 +67,19 @@ function formatValue(
   saved: Pick<ClientData, 'extras'> | undefined,
   bankAccounts?: readonly BankAccount[],
 ): string {
+  const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
+
   switch (difference.campo) {
     case 'condicionIva':
       return ivaConditionLabel(value as number);
     case 'cuitPais':
-      return formatCuit(String(value));
+      return formatCuit(text);
     case 'emails':
       return (value as readonly string[]).join(', ');
     case 'pais':
       return (
         formatClientCountry({ extras: saved?.extras, pais: value as number }, (code) => `${code} (código de ARCA)`) ??
-        String(value)
+        text
       );
     case 'valoresPorDefecto':
       return formatHabitual(value as ClientData['valoresPorDefecto'], bankAccounts);
@@ -89,7 +91,7 @@ function formatValue(
     case 'nombreFantasia':
     case 'notas':
     case 'telefono':
-      return String(value);
+      return text;
   }
 }
 

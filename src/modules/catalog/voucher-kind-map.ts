@@ -172,9 +172,9 @@ export const VOUCHER_KIND_MAP: Record<VoucherShortcut, VoucherKindDefinition> = 
 };
 
 export const VOUCHER_SHORTCUTS = Object.freeze(Object.keys(VOUCHER_KIND_MAP) as VoucherShortcut[]);
-export const VOUCHER_FAMILIES = Object.freeze(
+export const VOUCHER_FAMILIES: readonly VoucherFamily[] = Object.freeze(
   Array.from(new Set(VOUCHER_SHORTCUTS.map((shortcut) => VOUCHER_KIND_MAP[shortcut].family))),
-) as readonly VoucherFamily[];
+);
 export const VOUCHER_LETTERS = Object.freeze(['a', 'b', 'c'] as const);
 
 export function getVoucherKindByShortcut(shortcut: string): VoucherKindDefinition | null {

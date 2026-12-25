@@ -98,6 +98,7 @@ function asksForJson(command: Command): boolean {
  * acompaña un error de uso sigue en texto: el error ya sale en JSON por su lado. Va después de registrar los comandos.
  */
 export function enableJsonHelp(command: Command): void {
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- la firma vieja es la otra, con un callback
   const textHelp = command.outputHelp.bind(command) as (contextOptions?: HelpContext) => void;
   const outputHelp = (contextOptions?: HelpContext): void => {
     if (contextOptions?.error === true || !asksForJson(command)) {
@@ -109,7 +110,7 @@ export function enableJsonHelp(command: Command): void {
     writeTerminalJson(describeCommandHelp(command));
   };
 
-  // El callback deprecado de commander (`outputHelp(cb)`) no se usa en ARCLI.
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- el callback deprecado (`outputHelp(cb)`) no se usa
   command.outputHelp = outputHelp as Command['outputHelp'];
 
   command.commands.forEach(enableJsonHelp);

@@ -1,6 +1,7 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
+import { expected } from '../../lib/objects/expected';
 import { resolveBillingCurrencyCode } from '../catalog/currency-codes';
 import { resolveSaleCondition } from '../catalog/sale-condition';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
@@ -179,7 +180,7 @@ export function unsentFromBilling(options: {
   return {
     ...pendingData(input, config, puntoVenta),
     error: pendingErrorOf(error),
-    fecha: isoDate(parseBillingDateInput(input.billingDate!, today)),
+    fecha: isoDate(parseBillingDateInput(expected(input.billingDate, 'la fecha del pendiente'), today)),
     lote,
     moneda: resolveBillingCurrencyCode(input.currencyCode),
     origen: 'cola',

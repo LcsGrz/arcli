@@ -113,6 +113,7 @@ export function padronOptions(
     gateway: () => ({
       getTaxpayer: async (cuit) => {
         if (lookup?.error !== undefined) {
+          // eslint-disable-next-line @typescript-eslint/only-throw-error -- es el error de la consulta, como llegó
           throw lookup.error;
         }
 
