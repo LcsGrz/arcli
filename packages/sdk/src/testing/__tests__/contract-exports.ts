@@ -22,7 +22,7 @@ export function describeExports(name: string, open: () => Arca, puntoVenta: numb
   const sale = (): VentaExportacion => ({ ...base, fechaPago: addDays(today(), 5) });
 
   describe(name, () => {
-    it('emite, consulta, repite sin duplicar y anula', async () => {
+    it('emite, consulta, repite sin duplicar, suma una nota de débito y anula', async () => {
       const { exportacion } = open();
       const last = await exportacion.ultimoNumero(serie);
       const result = await exportacion.emitir(sale());
@@ -50,9 +50,13 @@ export function describeExports(name: string, open: () => Arca, puntoVenta: numb
         estado: 'dudoso',
       });
 
-      const nota = { ...base, asociado: { ...serie, numero: last + 1 }, clase: 'nota de credito' } as const;
+      const nota = { ...base, asociado: { ...serie, numero: last + 1 } } as const;
 
-      expect(await exportacion.emitir(nota)).toMatchObject({
+      expect(await exportacion.emitir({ ...nota, clase: 'nota de debito' })).toMatchObject({
+        comprobante: { tipo: 20, total: 90.25 },
+        estado: 'aprobado',
+      });
+      expect(await exportacion.emitir({ ...nota, clase: 'nota de credito' })).toMatchObject({
         comprobante: { tipo: 21, total: 90.25 },
         estado: 'aprobado',
       });
