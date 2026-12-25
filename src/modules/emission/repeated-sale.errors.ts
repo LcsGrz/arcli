@@ -5,6 +5,7 @@ import type { ArcliEnvironment } from '../config/config.schemas';
 import { describeLocalSave } from '../local-data/local-save.presenter';
 import { UNIDENTIFIED_RECEIVER_NOTICE } from '../pending/pending-verification';
 import type { RepeatedSale } from '../pending/repeated-sale';
+import { voucherCommandType } from '../vouchers/voucher-fetch-command';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
 /*
@@ -24,6 +25,7 @@ export function repeatedSaleNotices(sale: RepeatedSale, environment: ArcliEnviro
     ...(localRecord
       ? describeLocalSave({
           cae,
+          commandType: voucherCommandType(pending.tipo),
           environment,
           number: numero,
           pending: pendingRecord,

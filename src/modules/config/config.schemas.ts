@@ -9,6 +9,7 @@ import {
   billingIvaRateSchema,
   cbuAliasSchema,
   cbuSchema,
+  facturaASchema,
 } from '../catalog/voucher-values';
 import { unknownEmailVariable } from '../email/email-template';
 import { MAX_RECENT_VOUCHERS, RECENT_VOUCHERS_LIMIT } from '../vouchers/voucher-history';
@@ -123,6 +124,8 @@ export const arcliConfigSchema = z.object({
     .object({
       condicionIva: arcliDefaultIvaConditionSchema.optional(),
       domicilio: z.string().trim().min(1).optional(),
+      /** Qué A emite: el código que sale con `fa`, `nca`, `nda` y `ra`, y la leyenda del PDF. Sin definir, `comun`. */
+      facturaA: facturaASchema.optional(),
       iibb: z.string().trim().min(1).optional(),
       /** yyyymmdd */
       inicioActividades: z
@@ -130,8 +133,6 @@ export const arcliConfigSchema = z.object({
         .regex(/^\d{8}$/, 'El inicio de actividades tiene que ser una fecha AAAAMMDD.')
         .optional(),
       logo: z.string().trim().min(1).optional(),
-      /** Emite A con pago en CBU informada (RG 5762/2025): su PDF lleva la leyenda junto a la letra. Sin definir, no. */
-      pagoEnCbuInformada: z.boolean().optional(),
       razonSocial: z.string().trim().min(1).optional(),
     })
     .default({}),

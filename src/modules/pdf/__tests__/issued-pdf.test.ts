@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { storedRecord } from '../../../testing/voucher-record-stores';
 import { VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
+import type { FacturaA } from '../../catalog/voucher-values';
 import { type ArcliConfig, arcliConfigSchema } from '../../config/config.schemas';
 import type { IssuedVoucher } from '../../vouchers/voucher-history';
 import { recordFromIssuedVoucher } from '../../vouchers/voucher-record.mapping';
@@ -90,27 +91,29 @@ describe('issuedPdf: el emisor', () => {
 });
 
 describe('issuedPdf: la leyenda de pago en CBU informada', () => {
-  const legendOf = (today: boolean | undefined, atEmission?: boolean) =>
+  const legendOf = (today: FacturaA | undefined, atEmission?: FacturaA) =>
     dataOf(
       issue({
-        config: configWith({ emisor: { ...EMISOR, pagoEnCbuInformada: today } }),
-        record: recordWith({ extras: issuerExtras({ ...EMISOR, pagoEnCbuInformada: atEmission }) }),
+        config: configWith({ emisor: { ...EMISOR, facturaA: today } }),
+        record: recordWith({ extras: issuerExtras({ ...EMISOR, facturaA: atEmission }) }),
       }),
     ).leyendaLetra;
 
-  it('con un sí guardado al emitir, va aunque la config de hoy diga otra cosa', () => {
-    expect(legendOf(undefined, true)).toBe('PAGO EN CBU INFORMADA');
-    expect(legendOf(false, true)).toBe('PAGO EN CBU INFORMADA');
+  it('guardada al emitir, va aunque la config de hoy diga otra cosa', () => {
+    expect(legendOf(undefined, 'cbu-informada')).toBe('PAGO EN CBU INFORMADA');
+    expect(legendOf('comun', 'cbu-informada')).toBe('PAGO EN CBU INFORMADA');
+    expect(legendOf('sujeta-a-retencion', 'cbu-informada')).toBe('PAGO EN CBU INFORMADA');
   });
 
-  // `no` y sin configurar valen lo mismo, y los emitidos antes de que existiera la clave no la tienen: se corrige hoy.
-  it('sin un sí guardado, o sin nada guardado, vale la config de hoy', () => {
-    expect(legendOf(true, false)).toBe('PAGO EN CBU INFORMADA');
-    expect(legendOf(false, false)).toBeUndefined();
-    expect(legendOf(true)).toBe('PAGO EN CBU INFORMADA');
+  // `comun` y sin configurar valen lo mismo, y los emitidos antes de que existiera la clave no la tienen: se corrige hoy.
+  it('emitida como común, o sin nada guardado, vale la config de hoy', () => {
+    expect(legendOf('cbu-informada', 'comun')).toBe('PAGO EN CBU INFORMADA');
+    expect(legendOf('comun', 'comun')).toBeUndefined();
+    expect(legendOf('sujeta-a-retencion', 'comun')).toBeUndefined();
+    expect(legendOf('cbu-informada')).toBe('PAGO EN CBU INFORMADA');
     expect(legendOf(undefined)).toBeUndefined();
     expect(
-      dataOf(issue({ config: configWith({ emisor: { ...EMISOR, pagoEnCbuInformada: true } }) })).leyendaLetra,
+      dataOf(issue({ config: configWith({ emisor: { ...EMISOR, facturaA: 'cbu-informada' } }) })).leyendaLetra,
     ).toBe('PAGO EN CBU INFORMADA');
   });
 });

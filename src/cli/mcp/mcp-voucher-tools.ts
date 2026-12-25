@@ -16,7 +16,7 @@ import {
   ivaConditionFromCode,
   ivaRateFromId,
 } from '../../modules/catalog/arca-codes';
-import { getVoucherKindByShortcut, VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
+import { getVoucherKindByArcaType, isWithheld, VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
 import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import { billingConceptValueSchema, billingIvaConditionSchema } from '../../modules/catalog/voucher-values';
 import type { SerializedClient } from '../../modules/clients/client-changes.presenter';
@@ -253,7 +253,6 @@ export const readPendingList = async (entorno: ArcliEnvironment, read: ReadArcli
 
 /** Una venta igual que se mandó y no se sabe si salió. Una sin enviar o rechazada no está emitida. */
 async function findUnconfirmed(
-  tipoArca: number,
   solicitud: UnnumberedVoucherRequest,
   entorno: ArcliEnvironment,
   read: ReadArcli,
@@ -262,7 +261,7 @@ async function findUnconfirmed(
     ({ estado, moneda, motivo, puntoVenta, receptor, tipoArca: type, total }) =>
       estado !== 'sin-enviar' &&
       motivo !== 'rechazado' &&
-      type === tipoArca &&
+      type === solicitud.CbteTipo &&
       puntoVenta === solicitud.PtoVta &&
       isSameSale(solicitud, { document: receptor, moneda, total }),
   );
@@ -355,6 +354,7 @@ function confirmedVoucher(
   const { comprobanteAsociado: associated, mismaMoneda, periodoAsociado: period } = comprobante;
   const isForeign = isForeignCurrency({ currencyCode: solicitud.MonId });
   const [rate] = solicitud.Iva ?? [];
+  const [sent] = solicitud.CbtesAsoc ?? [];
 
   return defined<VoucherInput>({
     ...comprobante,
@@ -362,9 +362,13 @@ function confirmedVoucher(
     // Con `alicuotas`, cada una ya está escrita. La C no informa IVA.
     alicuotaIva: rate && !comprobante.alicuotas ? ivaRateFromId(rate.Id) : comprobante.alicuotaIva,
     codigoMoneda: solicitud.MonId,
-    comprobanteAsociado: associated?.fecha
-      ? { ...associated, fecha: dateText(solicitud.CbtesAsoc?.[0]?.CbteFch) ?? associated.fecha }
-      : associated,
+    comprobanteAsociado:
+      associated &&
+      defined({
+        ...associated,
+        fecha: associated.fecha && (dateText(sent?.CbteFch) ?? associated.fecha),
+        tipo: sent && isWithheld(getVoucherKindByArcaType(sent.Tipo)) ? sent.Tipo : associated.tipo,
+      }),
     concepto: conceptFromCode(solicitud.Concepto),
     // Con la misma moneda la pone ARCA, según la fecha.
     cotizacionMoneda: isForeign && !mismaMoneda ? solicitud.MonCotiz : comprobante.cotizacionMoneda,
@@ -417,8 +421,9 @@ const emitVoucher = defineConfirmedTool({
       file: comprobante,
       shown: ownJson<{ readonly avisos: readonly string[]; readonly solicitud: UnnumberedVoucherRequest }>(),
     });
-    const kind = getVoucherKindByShortcut(tipo)!;
-    const unconfirmed = await findUnconfirmed(kind.arcaType, solicitud, entorno, read);
+    // El de la solicitud: con el mismo atajo puede ser el sujeto a retención.
+    const kind = getVoucherKindByArcaType(solicitud.CbteTipo)!;
+    const unconfirmed = await findUnconfirmed(solicitud, entorno, read);
 
     if (unconfirmed) {
       return {

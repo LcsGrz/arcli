@@ -289,7 +289,7 @@ describe('las filas que no se importan', () => {
 
   it.each<readonly [string, Partial<CsvVoucher>, string]>([
     ['en otra moneda', { cotizacion: '1450,5', moneda: 'USD' }, 'moneda-extranjera'],
-    ['de un tipo que ARCLI no conoce', { tipo: 51 }, 'tipo-desconocido'],
+    ['de un tipo que ARCLI no conoce', { tipo: 55 }, 'tipo-desconocido'],
     ['con un rango', { numeroHasta: 15 }, 'rango'],
     ['con una fecha que no existe', { fecha: '2026-02-30' }, 'ilegible'],
     ['con la fecha al revés', { fecha: '05/10/2026' }, 'ilegible'],
@@ -307,7 +307,7 @@ describe('las filas que no se importan', () => {
       'moneda-extranjera',
     ],
     ['un rango con el IVA mal escrito', { numeroHasta: 15, raw: { 'Total IVA': 'x' } }, 'rango'],
-    ['de un tipo desconocido con el IVA mal escrito', { raw: { 'Total IVA': 'x' }, tipo: 51 }, 'tipo-desconocido'],
+    ['de un tipo desconocido con el IVA mal escrito', { raw: { 'Total IVA': 'x' }, tipo: 55 }, 'tipo-desconocido'],
   ])('%s: dice la línea y el motivo, y las demás siguen', async (_name, changes, motivo) => {
     const rows = await readRows(issuedCsv([good, { ...invoiceC, ...changes }, { ...good, cae: CAE, numero: 10 }]));
 

@@ -91,7 +91,7 @@ Los nombres se comparan sin distinguir mayúsculas, tildes ni espacios, y una mo
 - `--dia` (deprecado: usá `--vencimiento` o `--vto`) debe ser un entero entre `1` y `31`. Fija solo el vencimiento: este mes si el día todavía no pasó y si no, el siguiente; si ese mes no tiene ese día (`--dia 31` en abril), da error. No se combina con `--vencimiento`/`--vto`
 - `--punto-venta`, `--pv`, `--at`, `--apv`, `--ar` deben ser enteros positivos, escritos solo con dígitos (`3a` da error)
 - `--cuit`, `--cuil`, `--acuit` y `--dni` aceptan guiones, puntos y espacios (`20-33333333-4`, `20 33333333 4`), pero nada más, también en el asistente. Lo mismo el CUIT de `arcli padron`, `arcli fce-obligado`, `config establecer cuit` y `comprobanteAsociado.cuit` en el JSON
-- `--at` se valida igual que `--ac`: una NC A no puede asociar una factura B. Si en el JSON vienen `tipo` y `atajo`, tienen que coincidir
+- `--at` se valida igual que `--ac`: una NC A no puede asociar una factura B. Si en el JSON vienen `tipo` y `atajo`, tienen que coincidir (`fa` vale con 1 y con 51)
 - `--cotizacion-moneda` y `--cm` deben ser números positivos, con hasta 6 decimales; en moneda extranjera no pueden ser `1`
 - El asistente rechaza en la misma pregunta lo que rechazan los flags y `--cargar`, con el mismo motivo
 - Todo CUIT o CUIL debe tener 11 dígitos y un dígito verificador válido: un número mal tipeado da error antes de llegar a ARCA: el del receptor se controla antes del login, del padrón y de la cotización (ver [Identidad del receptor](#identidad-del-receptor))
@@ -281,6 +281,8 @@ Además:
 - en NC/ND A, B y C el asociado es una factura, un recibo u otra nota de la misma letra (NC o ND) (ARCA 10040). Ej.: una NC C sobre una ND C, `--ac ndc`, o una NC A sobre un Recibo A, `--ac ra`
 - en NC/ND FCE el asociado depende de `--anulacion`: sin anulación, solo la factura FCE (ARCA 10156, 10157); con anulación, la NC asocia la factura o una ND FCE y la ND solo una NC FCE (ARCA 10183; la 10186, la 10187 y la 10193, de A, B y C, dicen lo mismo en su segunda oración, pero la primera habla de asociar "un comprobante de crédito": el texto es ambiguo y la fuente es la 10183). Otro asociado es error, con la sugerencia de sumar o sacar `--anulacion` si con eso vale
 - con `--anulacion`, ARCA exige que el comprador haya rechazado antes el asociado en el Registro de FCE (ARCA 10154). Consulta: ARCLI consulta su estado en `wsfecred` (`consultarHistorialEstadosComprobante`) antes de la vista previa y, si no está rechazado o la consulta falla, lo avisa en `avisos` sin frenar. Solo se consulta un asociado del propio emisor
+- `--ac fa`, `nca`, `nda` o `ra` puede ser el A común o el [sujeto a retención](configuration.md#qué-factura-a-emitís), que ARCA numera aparte. ARCLI usa el que existe; con los dos, o si con `emisor.facturaA` configurada ARCA no dice cuál, es error y pide el código con `--at` (propia: no adivina). Sin esa clave configurada, el sujeto a retención se busca solo si el común no está
+- en NC/ND A, el código de la nota sigue al del asociado: sobre 1 a 4 sale 3 o 2, y sobre 51 a 54, 53 o 52, sea cual sea `emisor.facturaA`. ARCA rechaza los cruces ("Campo CbtesAsoc con tipo invalido"): la 3 y la 2 solo admiten A 1 a 5, y la 53 y la 52, solo 51 a 54 (visto en testing el 25/12/2026)
 - la letra debe coincidir (ARCA 10040)
 - la categoría electrónica debe coincidir (ARCA 10040 y 10157)
 - `--afecha` es opcional y no puede ser posterior a la fecha de la nota. En NC/ND FCE es ARCA 10159; en las notas comunes es propia: ARCA acepta un asociado posterior del mismo mes (10210) y ARCA testing aprobó una NC B anterior a su factura, pero una nota anterior a lo que ajusta es casi seguro un error. En NC/ND FCE ARCA la exige (ARCA 10158): sin `--afecha`, ARCLI la toma del asociado en ARCA antes de la vista previa; si ARCA no lo tiene o no responde, es error
@@ -456,7 +458,7 @@ Los datos de `clientes agregar` y `editar` (`src/modules/clients/client-input.ts
 
 ### Constatación (`constatar`)
 
-`arcli constatar` pide antes de ir a ARCA todo lo que WSCDC exige y se puede saber sin consultarlo, también en los tipos que ARCLI no emite pero acepta por código (las A con leyenda, la T y los que nombra el manual). Las reglas salen del [manual de WSCDC v0.4](https://www.afip.gob.ar/ws/WSCDCV1/WSCDC-manual-desarrollador-v4.pdf) (del 1/12/2025): la tabla de `CmpReq` (§2.2.2) y las validaciones (§2.2.4). En el código llevan el comentario `WSCDC v0.4`. Con `--qr` valen las mismas: si al QR le falta algo que su tipo necesita, corta antes y sugiere constatar con los datos.
+`arcli constatar` pide antes de ir a ARCA todo lo que WSCDC exige y se puede saber sin consultarlo, también en los tipos que ARCLI no emite pero acepta por código (la T y los que nombra el manual). Las reglas salen del [manual de WSCDC v0.4](https://www.afip.gob.ar/ws/WSCDCV1/WSCDC-manual-desarrollador-v4.pdf) (del 1/12/2025): la tabla de `CmpReq` (§2.2.2) y las validaciones (§2.2.4). En el código llevan el comentario `WSCDC v0.4`. Con `--qr` valen las mismas: si al QR le falta algo que su tipo necesita, corta antes y sugiere constatar con los datos.
 
 La clase de cada tipo sale de la tabla de tipos de comprobante de WSFE (`arcli parametros comprobantes`, testing, 27/11/2026). WSCDC tiene la suya (`ComprobantesTipoConsultar`), que puede no ser igual: sin verificar.
 

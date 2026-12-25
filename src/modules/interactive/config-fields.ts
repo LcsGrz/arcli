@@ -2,6 +2,7 @@ import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { ivaConditionCode, ivaConditionLabel } from '../catalog/arca-codes';
 import { SALE_CONDITION_KEYS, SALE_CONDITION_LABELS } from '../catalog/sale-condition';
+import { FACTURA_A_LABELS, facturaASchema } from '../catalog/voucher-values';
 import { formatSavedAccount } from '../config/bank-accounts';
 import {
   type ArcliConfig,
@@ -192,11 +193,11 @@ const FIELD_DEFINITIONS: ReadonlyArray<Omit<ConfigField, 'label'>> = [
     read: (c) => c.emisor.condicionIva,
   },
   {
-    choiceLabels: YES_NO_LABELS,
-    choices: ['si', 'no'],
-    hint: 'Elegí Sí solo si emitís A con esa opción ante ARCA: la leyenda sale junto a la letra en el PDF de tus A.',
-    key: 'emisor.pagoEnCbuInformada',
-    read: (c) => yesNoValue(c.emisor.pagoEnCbuInformada),
+    choiceLabels: FACTURA_A_LABELS,
+    choices: facturaASchema.options,
+    hint: 'La que te habilitó ARCA. Las sujetas a retención salen con otro código y su propia numeración.',
+    key: 'emisor.facturaA',
+    read: (c) => c.emisor.facturaA,
   },
   { key: 'emisor.logo', path: 'archivo', read: (c) => c.emisor.logo },
   {

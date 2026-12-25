@@ -23,7 +23,7 @@ import {
 import { serializeVoucherKind } from '../../modules/vouchers/voucher-history.presenter';
 import { type LookedUpVoucherDetail, savedRecordOf, type SavedRecordRead } from '../../modules/vouchers/voucher-lookup';
 import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
-import { parseQueriedNumber, resolveQueryableVoucher } from '../../modules/vouchers/voucher-query';
+import { parseQueriedNumber, resolveRequestedVoucher } from '../../modules/vouchers/voucher-query';
 import type { StoredVoucherRecord } from '../../modules/vouchers/voucher-record-store';
 import { attentionNoticesPanel } from '../../ui';
 import type { CliLocalRuntime } from '../arca-runtime';
@@ -136,7 +136,7 @@ export async function generateIssuedPdf(
   options: IssuedPdfOptions,
   self: Command,
 ): Promise<IssuedPdf> {
-  const voucher = resolveQueryableVoucher(shortcut);
+  const voucher = resolveRequestedVoucher(shortcut);
   const number = parseQueriedNumber(rawNumber);
   const saleCondition = options.condicionVenta ?? options.cv;
   const receiver = { receiverAddress: options.receptorDomicilio, receiverName: options.receptorNombre };

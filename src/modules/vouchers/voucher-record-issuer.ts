@@ -24,8 +24,8 @@ export type SavedIssuer = Omit<IssuerConfig, 'logo'>;
 
 /**
  * Para `extras` del comprobante: lo que estaba configurado del emisor, con el inicio de actividades en `YYYY-MM-DD`
- * (las fechas de la base). Una clave que falta es que no estaba configurada; sin ningún dato, `undefined`. El pago en CBU
- * informada se guarda solo si es sí: `no` y sin configurar valen lo mismo.
+ * (las fechas de la base). Una clave que falta es que no estaba configurada; sin ningún dato, `undefined`. `facturaA`
+ * no se guarda si es `comun`: vale lo mismo que sin configurar.
  */
 export function issuerExtras(emisor: IssuerConfig | undefined): Record<string, SavedIssuer> | undefined {
   if (!emisor) {
@@ -35,9 +35,9 @@ export function issuerExtras(emisor: IssuerConfig | undefined): Record<string, S
   const saved = defined<SavedIssuer>({
     condicionIva: emisor.condicionIva,
     domicilio: emisor.domicilio,
+    facturaA: emisor.facturaA === 'comun' ? undefined : emisor.facturaA,
     iibb: emisor.iibb,
     inicioActividades: emisor.inicioActividades === undefined ? undefined : arcaDateToIsoDate(emisor.inicioActividades),
-    pagoEnCbuInformada: emisor.pagoEnCbuInformada ? true : undefined,
     razonSocial: emisor.razonSocial,
   });
 

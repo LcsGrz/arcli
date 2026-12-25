@@ -159,23 +159,25 @@ export function endOf(
 
     // Sin nada guardado hasta el período, el más cercano: el anterior al primero de después.
     return known === 0
-      ? [{ ...oneMissing(series, next - 1), ...backwards }]
+      ? [{ ...oneMissing(facts, next - 1), ...backwards }]
       : [{ ...series, comando: gapCommand(facts, known + 1, next - 1), desde: known + 1, hasta: next - 1 }];
   }
 
   if (lastNumber !== undefined && lastNumber.numero > known) {
     const { numero } = lastNumber;
 
-    const comando = rangeCommand(series, known + 1, numero);
+    const comando = rangeCommand(facts, known + 1, numero);
 
     return [{ ...series, ...backwards, comando, desde: known + 1, hasta: numero }];
   }
 
   return open || (lastNumber?.numero === known && isTrusted(lastNumber))
     ? []
-    : [{ ...series, ...backwards, comando: recentCommand(series), desde: known + 1, hasta: null }];
+    : [{ ...series, ...backwards, comando: recentCommand(facts), desde: known + 1, hasta: null }];
 }
 
-function oneMissing({ puntoVenta, tipo }: VoucherSeries, numero: number): MissingVouchers {
-  return { comando: consultCommand(tipo, numero, puntoVenta), desde: numero, hasta: numero, puntoVenta, tipo };
+function oneMissing(facts: SeriesFacts, numero: number): MissingVouchers {
+  const { puntoVenta, tipo } = facts;
+
+  return { comando: consultCommand(facts, numero), desde: numero, hasta: numero, puntoVenta, tipo };
 }

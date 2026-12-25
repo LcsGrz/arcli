@@ -2,8 +2,9 @@ import { Separator } from '@inquirer/core';
 
 import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind } from '../../modules/catalog/export-kinds';
 import type { VoucherKindDefinition } from '../../modules/catalog/voucher-kind.types';
-import { VOUCHER_KIND_MAP, VOUCHER_SHORTCUTS } from '../../modules/catalog/voucher-kind-map';
+import { VOUCHER_KIND_MAP, VOUCHER_SHORTCUTS, voucherKindsOf } from '../../modules/catalog/voucher-kind-map';
 import { formatVoucherLabel } from '../../modules/catalog/voucher-names';
+import type { FacturaA } from '../../modules/catalog/voucher-values';
 import { formatExportVoucherDetailAsText } from '../../modules/export/export.history.presenter';
 import { voucherKindKeywords } from '../../modules/interactive/choices';
 import { BACK } from '../../modules/interactive/wizard';
@@ -51,6 +52,16 @@ export const HISTORY_VOUCHER_KINDS: readonly HistoryVoucherKind[] = [
   ...VOUCHER_SHORTCUTS.map((shortcut) => ({ kind: VOUCHER_KIND_MAP[shortcut], service: 'wsfe' as const })),
   ...EXPORT_VOUCHER_KINDS.map((kind) => ({ kind, service: 'wsfex' as const })),
 ];
+
+/** Con `emisor.facturaA` configurada, al lado de cada A va el sujeto a retención: es otra lista, con su numeración. */
+const historyVoucherKinds = (facturaA: FacturaA | undefined): readonly HistoryVoucherKind[] =>
+  facturaA === undefined
+    ? HISTORY_VOUCHER_KINDS
+    : HISTORY_VOUCHER_KINDS.flatMap((option): HistoryVoucherKind[] =>
+        option.service === 'wsfe'
+          ? voucherKindsOf(option.kind.shortcut).map((kind) => ({ kind, service: 'wsfe' as const }))
+          : [option],
+      );
 
 /**
  * Lista de comprobantes E: el gateway de WSFEX se crea recien al elegir uno, como en `arcli ultimos fe`. El detalle
@@ -107,16 +118,18 @@ async function browseExportVouchers(
  * bloqueados y los de baja: sirve para buscar comprobantes viejos); Esc ahi vuelve al tipo.
  */
 export async function runHistoryFlow(baseSession: InteractiveSession): Promise<void> {
-  const imports = baseSession.runtime.environment === 'produccion' ? importChoices() : [];
+  const { config, environment } = baseSession.runtime;
+  const imports = environment === 'produccion' ? importChoices() : [];
+  const kinds = historyVoucherKinds(config.emisor.facturaA);
   // Con "Importar de ARCA" arriba, lo marcado al abrir sigue siendo el primer tipo.
-  let selected: HistoryVoucherKind | undefined = imports.length > 0 ? HISTORY_VOUCHER_KINDS[0] : undefined;
+  let selected: HistoryVoucherKind | undefined = imports.length > 0 ? kinds[0] : undefined;
 
   for (;;) {
     const answer = await chooseStep<HistoryVoucherKind | typeof IMPORT>(
       '¿Qué comprobantes querés consultar?',
       [
         ...imports,
-        ...HISTORY_VOUCHER_KINDS.map((option) => ({
+        ...kinds.map((option) => ({
           keywords: voucherKindKeywords(option.kind),
           name: option.kind.displayName,
           value: option,

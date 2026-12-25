@@ -114,6 +114,15 @@ emisor.domicilio
     + 	},
   eliminar
     igual
+emisor.facturaA
+  establecer
+    línea 3
+    - 	"emisor": {},
+    + 	"emisor": {
+    + 		"facturaA": "cbu-informada"
+    + 	},
+  eliminar
+    igual
 emisor.iibb
   establecer
     línea 3
@@ -138,15 +147,6 @@ emisor.logo
     - 	"emisor": {},
     + 	"emisor": {
     + 		"logo": "<config>/logo.png"
-    + 	},
-  eliminar
-    igual
-emisor.pagoEnCbuInformada
-  establecer
-    línea 3
-    - 	"emisor": {},
-    + 	"emisor": {
-    + 		"pagoEnCbuInformada": true
     + 	},
   eliminar
     igual

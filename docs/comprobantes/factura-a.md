@@ -229,6 +229,7 @@ Ej.: `--cargar facturas.json`
 ## Para tener en cuenta
 
 - El monto es el total con IVA: ARCLI calcula el neto y el IVA.
+- Si ARCA te habilitó la A sujeta a retención o con pago en CBU informada, configuralo una vez: [qué factura A emitís](../configuration.md#qué-factura-a-emitís).
 - Si se corta al emitir, no lo cargues de nuevo sin mirar: [qué hacer](../consultas.md#si-se-cortó-al-emitir).
 
 ## No aplica

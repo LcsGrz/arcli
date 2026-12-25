@@ -31,7 +31,7 @@ import type {
   InvoicePdfIva,
   PdfVoucherExtras,
 } from './pdf.types';
-import { buildPdfLegends, EXPORT_IVA_LEGEND, INFORMED_CBU_LEGEND } from './pdf-legends';
+import { buildPdfLegends, EXPORT_IVA_LEGEND, voucherLetterLegend } from './pdf-legends';
 
 /**
  * El nombre del tipo de documento, el que usa `@arcli/pdf` para calcular el tipo del QR (`CUIT`, `CUIL`,
@@ -240,7 +240,7 @@ export function mapBillingResultToPdfData(
     importeTotal: roundToCents(payload.ImpTotal),
     items: buildItems(result, extras.descripcion?.trim() || DEFAULT_PDF_DESCRIPTION),
     iva: iva.length > 0 ? iva : undefined,
-    leyendaLetra: extras.pagoEnCbuInformada && voucherKind.letter === 'a' ? INFORMED_CBU_LEGEND : undefined,
+    leyendaLetra: voucherLetterLegend(voucherKind, extras.facturaA),
     ...currencyFields(payload.MonId),
     ...buildPdfLegends(result),
     periodoAsociado: payload.PeriodoAsoc && {

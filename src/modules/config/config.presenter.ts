@@ -19,7 +19,7 @@ import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import { DEFAULT_EXCHANGE_RATE } from '../catalog/currency-defaults';
 import { formatMoneyLabel } from '../catalog/labels';
 import { SALE_CONDITION_LABELS, type SaleConditionKey } from '../catalog/sale-condition';
-import { DEFAULT_IVA_RATE } from '../catalog/voucher-values';
+import { DEFAULT_IVA_RATE, FACTURA_A_LABELS } from '../catalog/voucher-values';
 import { DEFAULT_EMAIL_PORT } from '../email/email-provider';
 import { RECENT_VOUCHERS_LIMIT } from '../vouchers/voucher-history';
 
@@ -287,11 +287,11 @@ const SAVED_TEXTS: Record<ConfigPublicKey, SavedConfigText> = {
   'email.usuario': (c) => c.email?.usuario,
   'emisor.condicionIva': (c) => ivaCondition(c.emisor.condicionIva),
   'emisor.domicilio': (c) => c.emisor.domicilio,
+  'emisor.facturaA': (c) => c.emisor.facturaA && FACTURA_A_LABELS[c.emisor.facturaA],
   'emisor.iibb': (c) => c.emisor.iibb,
   'emisor.inicioActividades': (c) =>
     c.emisor.inicioActividades && formatArcaDateAsArgentineDate(c.emisor.inicioActividades),
   'emisor.logo': (c) => c.emisor.logo,
-  'emisor.pagoEnCbuInformada': (c) => optionalYesNo(c.emisor.pagoEnCbuInformada),
   'emisor.razonSocial': (c) => c.emisor.razonSocial,
   emitir: (c) => yesNo(c.emitir),
   entorno: (c) => formatEnvironmentLabel(c.entorno),
@@ -342,7 +342,7 @@ const DEFAULT_TEXTS: Partial<Record<ConfigPublicKey, ConfigDefault>> = {
   'email.puerto': marked(() => String(DEFAULT_EMAIL_PORT)),
   'email.remitente': unmarked('el usuario'),
   'emisor.condicionIva': unmarked('según la letra'),
-  'emisor.pagoEnCbuInformada': marked(() => yesNo(false)),
+  'emisor.facturaA': marked(() => FACTURA_A_LABELS.comun),
   entorno: marked(() => formatEnvironmentLabel('testing')),
   filasPorLista: marked(() => String(RECENT_VOUCHERS_LIMIT)),
   moneda: marked(() => ARCA_LOCAL_CURRENCY_CODE),

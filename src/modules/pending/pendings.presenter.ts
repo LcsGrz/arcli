@@ -14,6 +14,7 @@ import { clientVoucherName } from '../clients/clients.presenter';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import type { ExportVoucherPayload } from '../export/export.types';
 import { describeLocalSave, type LocalSaveSubject, reasonText } from '../local-data/local-save.presenter';
+import { voucherCommandType } from '../vouchers/voucher-fetch-command';
 import { formatReceiver } from '../vouchers/voucher-history.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
@@ -431,6 +432,7 @@ export function localSaveOfPending(
   return localRecord && cae && numero !== undefined
     ? {
         cae,
+        commandType: voucherCommandType(tipo),
         environment,
         number: numero,
         pending: pendingRecord,

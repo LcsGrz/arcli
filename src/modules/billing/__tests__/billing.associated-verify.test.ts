@@ -240,7 +240,12 @@ describe('previewBilling con un asociado guardado sin verificar (LIBRO-1 PR 3b)'
         padron: { getTaxpayer: vi.fn(async () => null) },
       },
       plan: { inputIndexes: [1], inputs: [input], invalidItems: [], isBatch: false, total: 1 },
-      runtime: { config: { verificarFce: false }, cuit: 20111111112, environment: 'produccion', pointOfSale: 3 },
+      runtime: {
+        config: { emisor: {}, verificarFce: false },
+        cuit: 20111111112,
+        environment: 'produccion',
+        pointOfSale: 3,
+      },
     });
 
     // Con lo guardado (total 10) la NC por 50 lo superaría; con lo de ARCA (121), no.

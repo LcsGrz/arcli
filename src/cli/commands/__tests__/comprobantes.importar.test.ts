@@ -59,6 +59,17 @@ beforeEach(async () => {
 });
 
 describe('uno nuevo', () => {
+  it('los A sujetos a retención se importan como los A: con el neto y el IVA', async () => {
+    const vouchers = [51, 52, 53, 54].map((tipo) => invoiceA({ cae: nextCae(), numero: 7, tipo }));
+
+    expect(await importAll([mine, ...vouchers])).toMatchObject({ noImportados: [], nuevos: 4 });
+
+    const records = [...(await saved()).values()].filter(({ tipo }) => tipo > 50);
+
+    expect(records.map(({ tipo }) => tipo).toSorted()).toEqual([51, 52, 53, 54]);
+    expect(records.every(({ ivaCentavos, netoCentavos }) => Boolean(ivaCentavos && netoCentavos))).toBe(true);
+  });
+
   it('se guarda como importado y sin el detalle completo; el neto y el IVA de una C, vacíos', async () => {
     const [a, c, note] = [invoiceA({ cae: nextCae(), numero: 7 }), invoiceC(12), invoiceC(2, { tipo: 13 })];
 
@@ -211,7 +222,7 @@ describe('lo que no se importa', () => {
     ['en otra moneda', 'moneda-extranjera', () => ({ cotizacion: '1450,5', moneda: 'USD' })],
     ['un número guardado con otro CAE', 'otro-cae', () => ({ numero: 1 })],
     ['un CAE guardado con otro número', 'cae-en-otro-numero', () => ({ cae: mine.cae })],
-    ['de un tipo que ARCLI no conoce', 'tipo-desconocido', () => ({ tipo: 51 })],
+    ['de un tipo que ARCLI no conoce', 'tipo-desconocido', () => ({ tipo: 55 })],
     ['un rango de números', 'rango', () => ({ numeroHasta: 25 })],
     ['una fila que no se puede leer', 'ilegible', () => ({ fecha: '2026-02-30' })],
   ])('%s: no toca la base, lo dice con su línea y los demás entran', async (_name, motivo, changes) => {
@@ -426,7 +437,7 @@ describe('el comando que trae de ARCA lo que no se importó', () => {
   });
 
   it('un tipo que ARCLI no conoce no tiene comando', async () => {
-    const { noImportados } = await importAll([mine, invoiceC(20, { tipo: 51 })]);
+    const { noImportados } = await importAll([mine, invoiceC(20, { tipo: 55 })]);
 
     expect(noImportados).toMatchObject([{ comando: null }]);
   });

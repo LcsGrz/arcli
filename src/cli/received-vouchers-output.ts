@@ -1,32 +1,19 @@
 import { formatArgentineDate } from '../lib/dates/argentine-date-time';
-import { lowerFirst } from '../lib/text/title-case';
 import { arcaVoucherName, isCreditNoteType } from '../modules/catalog/voucher-types';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../modules/config/config.schemas';
 import type { ListedReceived, ReceivedVouchers } from '../modules/period-vouchers/received-vouchers';
-import { voucherShortcutByArcaType } from '../modules/vouchers/voucher-fetch-command';
 import { formatReceiver } from '../modules/vouchers/voucher-history.presenter';
 import { formatVoucherTableLines } from '../modules/vouchers/voucher-list.presenter';
 import { listingPanel, noticePanel, uiSymbol, withLegend } from '../ui';
 
 import { displayPath } from './output-texts';
-import { formatRange, tableRows, totalsSheet } from './period-vouchers-output';
+import { codeNames, formatRange, tableRows, totalsSheet } from './period-vouchers-output';
 
 /* Lo que ve quien corre `arcli comprobantes --recibidos`: la tabla con el emisor y cuánto suman. */
 
 const issuerOf = ({ emisorNombre, emisorNumeroDocumento, emisorTipoDocumento }: ListedReceived) =>
   emisorNombre ??
   formatReceiver({ documentNumber: Number(emisorNumeroDocumento), documentTypeCode: emisorTipoDocumento });
-
-/** La fila de uno sin atajo lleva su código de ARCA, que solo no dice qué es. */
-function codeNames(records: readonly ListedReceived[]): string[] {
-  const codes = [...new Set(records.map(({ tipo }) => tipo))]
-    .filter((tipo) => voucherShortcutByArcaType(tipo) === undefined)
-    .toSorted((a, b) => a - b);
-
-  return codes.length === 0
-    ? []
-    : [`Códigos de ARCA: ${codes.map((tipo) => `${tipo}, ${lowerFirst(arcaVoucherName(tipo))}`).join('; ')}.`];
-}
 
 /** Siempre: sin esto, el total se lee como todo lo comprado. */
 function importedOnly(lastDate: string | undefined, environment: ArcliEnvironment): string {

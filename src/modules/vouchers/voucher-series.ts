@@ -1,10 +1,11 @@
 import { addDaysToArcaDate, formatDateAsArcaDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
 import { LONGEST_BILLING_DAYS_BEFORE } from '../billing/billing.rules';
 import { isExportVoucherType } from '../catalog/voucher-types';
+import type { FacturaA } from '../catalog/voucher-values';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { EXPORT_DATE_WINDOW_DAYS } from '../export/export.dates';
 
-import { fetchRangeCommand, voucherShortcut } from './voucher-fetch-command';
+import { fetchRangeCommand, voucherCommandType } from './voucher-fetch-command';
 import { MAX_RECENT_VOUCHERS } from './voucher-history';
 import type {
   LastNumber,
@@ -46,6 +47,11 @@ export interface VoucherSeries {
   readonly tipo: number;
 }
 
+/** Una serie con `emisor.facturaA`, que dice si a un A se lo nombra en los comandos con el atajo o con su código. */
+export interface CommandSeries extends VoucherSeries {
+  readonly facturaA?: FacturaA;
+}
+
 /**
  * Un comprobante vigente del período (lo que hace falta de `readPeriod`).
  *
@@ -66,6 +72,7 @@ export interface VoucherSeriesInput extends Omit<VoucherPeriod, 'records'> {
    * falta. Sin indicar, ninguno.
    */
   readonly buscados?: readonly VoucherNumber[];
+  readonly facturaA?: FacturaA;
   /**
    * Lo guardado fuera del período con los números que pide `exportSeriesLookups`: en la E, la cadena de los anteriores y
    * los siguientes, y en una serie cuya numeración no sigue las fechas, los que faltan en el período.
@@ -117,7 +124,7 @@ export function afterLastEmission(periodo: VoucherDateRange): (lastNumber: LastN
 type SeriesLookup = VoucherSeries & { readonly numeros: readonly number[] };
 
 /** Lo que se sabe de un tipo y punto de venta. */
-export interface SeriesFacts extends VoucherSeries {
+export interface SeriesFacts extends CommandSeries {
   readonly boundary?: PeriodBoundary;
   /** Los números del período con su fecha. */
   readonly inMonth: ReadonlyMap<number, string>;
@@ -299,6 +306,7 @@ export function crossingNeighbor({ boundary, numbers }: SeriesFacts): PeriodNeig
 /** Cada tipo y punto de venta conocido, por punto de venta y tipo, con sus números del mes ordenados y sin repetir. */
 export function collectSeries({
   boundaries,
+  facturaA,
   lastNumbers,
   outOfPeriod = [],
   periodo,
@@ -326,6 +334,7 @@ export function collectSeries({
 
   return [...known.values()].toSorted(bySeries).map((series) => ({
     ...series,
+    facturaA,
     boundary: boundaries.find((boundary) => key(boundary) === key(series)),
     lastNumber: lastNumbers.find((lastNumber) => key(lastNumber) === key(series)),
     inMonth: new Map(
@@ -424,7 +433,7 @@ export function exportEdgesOf(
 
     return latest === 0 || !asksForLast
       ? []
-      : [{ ...series, comando: recentCommand(series), desde: 1, haciaAtras: 1, hasta: null, lado: 'mes' }];
+      : [{ ...series, comando: recentCommand(facts), desde: 1, haciaAtras: 1, hasta: null, lado: 'mes' }];
   }
 
   const edges: SeriesEdge[] = [];
@@ -435,7 +444,7 @@ export function exportEdgesOf(
 
     edges.push({
       ...series,
-      comando: consultCommand(tipo, hasta, puntoVenta),
+      comando: consultCommand(facts, hasta),
       // Con un anterior guardado, faltan todos los del medio; sin uno, solo se sabe de este.
       desde: before === 0 ? hasta : before + 1,
       hasta,
@@ -452,7 +461,7 @@ export function exportEdgesOf(
     // reiniciada en testing) no confirma nada, y sin uno, hay que preguntarlo.
     if (latest === undefined || latest < forward.numero - 1) {
       if (asksForLast) {
-        edges.push({ ...series, comando: recentCommand(series), desde: forward.numero, hasta: null, lado });
+        edges.push({ ...series, comando: recentCommand(facts), desde: forward.numero, hasta: null, lado });
       }
     } else if (latest >= forward.numero) {
       // ARCA dijo un último más allá de lo guardado: hay que traer de ahí en adelante.
@@ -470,14 +479,19 @@ export function exportEdgesOf(
 }
 
 /** De un número al último que dijo ARCA, con el comando que los trae juntos. */
-export function rangeCommand({ puntoVenta, tipo }: VoucherSeries, desde: number, latest: number): string {
-  return fetchRangeCommand({ from: desde, latest, pointOfSale: puntoVenta, shortcut: voucherShortcut(tipo) });
+export function rangeCommand({ facturaA, puntoVenta, tipo }: CommandSeries, desde: number, latest: number): string {
+  return fetchRangeCommand({
+    from: desde,
+    latest,
+    pointOfSale: puntoVenta,
+    shortcut: voucherCommandType(tipo, facturaA),
+  });
 }
 
 /** Uno solo se consulta; varios seguidos, con la misma regla que después de emitir un lote. */
 export function gapCommand(facts: SeriesFacts, desde: number, hasta: number): string {
   if (desde === hasta) {
-    return consultCommand(facts.tipo, desde, facts.puntoVenta);
+    return consultCommand(facts, desde);
   }
 
   const latest = facts.lastNumber?.numero;
@@ -487,7 +501,7 @@ export function gapCommand(facts: SeriesFacts, desde: number, hasta: number): st
     // Un último anterior al hueco no sirve: `ultimos` lista desde el último de verdad, que es otro.
     ...(latest !== undefined && latest >= hasta ? { latest } : {}),
     pointOfSale: facts.puntoVenta,
-    shortcut: voucherShortcut(facts.tipo),
+    shortcut: voucherCommandType(facts.tipo, facts.facturaA),
   });
 }
 
@@ -514,7 +528,7 @@ export function importFix(desde: number, hasta: number): MissingFix & { readonly
  * (`readIssuedVouchers`): ahí, y si el comando ya los trae juntos, nada. `last`: el último que dijo ARCA.
  */
 export function longRangeFix(
-  { comando, desde, hasta, ...series }: VoucherSeries & Pick<SeriesEdge, 'comando' | 'desde' | 'hasta'>,
+  { comando, desde, hasta, ...series }: CommandSeries & Pick<SeriesEdge, 'comando' | 'desde' | 'hasta'>,
   environment: ArcliEnvironment,
   last?: number,
 ): MissingFix | undefined {
@@ -532,12 +546,12 @@ export function longRangeFix(
     : importFix(desde, hasta);
 }
 
-export function consultCommand(tipo: number, numero: number, puntoVenta: number): string {
-  return `arcli consultar ${voucherShortcut(tipo)} ${numero} --pv ${puntoVenta}`;
+export function consultCommand({ facturaA, puntoVenta, tipo }: CommandSeries, numero: number): string {
+  return `arcli consultar ${voucherCommandType(tipo, facturaA)} ${numero} --pv ${puntoVenta}`;
 }
 
-export function recentCommand({ puntoVenta, tipo }: VoucherSeries): string {
-  return `arcli ultimos ${voucherShortcut(tipo)} --pv ${puntoVenta}`;
+export function recentCommand({ facturaA, puntoVenta, tipo }: CommandSeries): string {
+  return `arcli ultimos ${voucherCommandType(tipo, facturaA)} --pv ${puntoVenta}`;
 }
 
 export function bySeries(left: VoucherSeries, right: VoucherSeries): number {

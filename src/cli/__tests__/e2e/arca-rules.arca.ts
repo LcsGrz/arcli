@@ -336,7 +336,7 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
     const config = (): Record<string, unknown> => (emitter ??= arcli('config').json);
 
     const ncaOverFa = (): string[] => {
-      const invoice = lastVoucher('fa');
+      const invoice = lastVoucher('1');
       const json = config();
 
       return [
@@ -347,8 +347,8 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
         '--cuit',
         RECEIVER_CUIT,
         '--ir-ri',
-        '--ac',
-        'fa',
+        '--at',
+        '1',
         '--ar',
         String(invoice.numero),
         '--apv',
@@ -357,6 +357,7 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
         String(json.cuit),
       ];
     };
+    const lastWithheld = (): number => lastVoucher('51').numero;
     const nceaOverFcea = (): string[] => [
       'ncea',
       '-m',
@@ -536,11 +537,31 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
       // Comprobantes y período asociados
       {
         base: () => ncaOverFa(),
-        blockedBy: () => ncaOverFa().map((arg, index, all) => (all[index - 1] === '--ac' ? 'fb' : arg)),
+        blockedBy: () => ncaOverFa().map((arg, index, all) => (all[index - 1] === '--at' ? '6' : arg)),
         codes: [10040],
         mutate: (request) => (associated(request).Tipo = 6),
         rule: 'NC A asociada a una factura B',
       },
+      // La nota sigue al código de su asociado (visto en testing el 25/12/2026): ARCLI no arma el cruce, así que no hay
+      // comando que bloquear. `lastWithheld` es la última 51.
+      ...[3, 2].map((type) => ({
+        base: () => ncaOverFa(),
+        codes: [10040],
+        mutate: (request: Request) => {
+          request.CbteTipo = type;
+          associated(request).Tipo = 51;
+          associated(request).Nro = lastWithheld();
+        },
+        rule: `nota A común (${type}) sobre una factura A sujeta a retención (51)`,
+      })),
+      ...[53, 52].map((type) => ({
+        base: () => ncaOverFa(),
+        codes: [10040],
+        mutate: (request: Request) => {
+          request.CbteTipo = type;
+        },
+        rule: `nota A sujeta a retención (${type}) sobre una factura A común (1)`,
+      })),
       {
         base: () => ncaOverFa(),
         blockedBy: () => [...ncaOverFa(), ...period],

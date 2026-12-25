@@ -1,5 +1,6 @@
 import { getExportVoucherKindByArcaType } from '../catalog/export-kinds';
-import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
+import { getVoucherKindByArcaType, isAmbiguousShortcut } from '../catalog/voucher-kind-map';
+import type { FacturaA } from '../catalog/voucher-values';
 
 import { MAX_RECENT_VOUCHERS } from './voucher-history';
 
@@ -13,12 +14,21 @@ export function voucherShortcut(tipo: number): string {
   return voucherShortcutByArcaType(tipo) ?? String(tipo);
 }
 
+/**
+ * El tipo para un comando sugerido: el atajo, o el código de ARCA si el atajo no alcanza para decir cuál es (`51`, y `1`
+ * con `emisor.facturaA` configurada).
+ */
+export function voucherCommandType(tipo: number, facturaA?: FacturaA): string {
+  return isAmbiguousShortcut(tipo, facturaA) ? String(tipo) : voucherShortcut(tipo);
+}
+
 interface FetchRange {
   /** El primero que hay que traer. */
   readonly from: number;
   /** El último emitido que se conoce: `ultimos` lista desde ahí para atrás. Sin conocerlo, de a uno. */
   readonly latest?: number;
   readonly pointOfSale: number;
+  /** El atajo o el código (`voucherCommandType`). */
   readonly shortcut: string;
 }
 

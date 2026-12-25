@@ -22,6 +22,7 @@ import {
 import type { BillingCommandInput } from './billing.schemas';
 import { BillingService } from './billing.service';
 import type { BillingExecutionResult, BillingRuntime } from './billing.types.internal';
+import { withVoucherType } from './billing.voucher-kind';
 import { isEnvironmentError } from './voucher-review';
 
 /** Lo que consulta la vista previa. Ninguna de estas llamadas emite, y no hay con que emitir. */
@@ -50,7 +51,7 @@ export interface PreviewBillingOptions {
   /** El aviso de que se pasa el tope del monotributo (`findLimitWarning`): uno por lote, en el primero. */
   readonly limitWarning?: LimitWarning;
   readonly plan: BatchPlan & { readonly inputs: readonly BillingCommandInput[] };
-  readonly runtime: BillingRuntime & { readonly config: Pick<ArcliConfig, 'verificarFce'> };
+  readonly runtime: BillingRuntime & { readonly config: Pick<ArcliConfig, 'emisor' | 'verificarFce'> };
 }
 
 /** Un comprobante listo para mostrar y, si corresponde, emitir. */
@@ -73,9 +74,11 @@ function previewItemResolver(options: PreviewBillingOptions, service: BillingSer
 
   // El asociado de una nota se consulta aca, una vez: la vista previa ya muestra su fecha y el tope de la NC, y la
   // emision usa la entrada completada sin volver a consultar.
-  return async (input: BillingCommandInput, index: number) => {
+  return async (written: BillingCommandInput, index: number) => {
+    const input = withVoucherType(written, runtime.config);
     const entry = await prepareBillingInput(service, input, gateways, runtime);
     const checked = await checkAssociatedInArca({
+      facturaA: runtime.config.emisor.facturaA,
       gateway: gateways.history,
       input: entry.input,
       read: associated,

@@ -17,6 +17,7 @@ import { MAX_RECENT_VOUCHERS } from '../vouchers/voucher-history';
 import type { LastNumber, VoucherPeriod } from '../vouchers/voucher-record-store';
 import {
   bySeries,
+  type CommandSeries,
   consultCommand,
   IMPORT_COMMAND,
   importFix,
@@ -28,7 +29,7 @@ import {
   type VoucherSeries,
 } from '../vouchers/voucher-series';
 
-import type { BilledSummaryInput, SummaryArca, SummaryGap } from './billed-summary.types';
+import type { BilledSummaryInput, SummaryGap } from './billed-summary.types';
 
 /*
  * Si están todos los comprobantes de un período: los huecos y los bordes son los de `comprobantes`
@@ -76,9 +77,8 @@ export interface AskedNumbers {
  * comando que repite este resumen.
  */
 export async function askLastNumbers(
-  arca: SummaryArca,
+  { arca, facturaA, now }: Pick<BilledSummaryInput, 'arca' | 'facturaA' | 'now'>,
   saved: VoucherPeriod,
-  now: Date,
   retry: string,
 ): Promise<AskedNumbers> {
   const savedSeries = uniqueSeries([
@@ -148,7 +148,7 @@ export async function askLastNumbers(
         return;
       }
 
-      gaps.push(failedQuery(answer.reason, { comando: recentCommand(one), ...one }));
+      gaps.push(failedQuery(answer.reason, { comando: recentCommand({ ...one, facturaA }), ...one }));
 
       if (cutsService(answer.reason)) {
         downServices.add(isExport);
@@ -184,7 +184,7 @@ function failedQuery(error: unknown, gap: Pick<SummaryGap, 'comando' | 'puntoVen
 
 /** Los números que faltan en `periodo` con lo guardado (`saved`) y lo que dijo ARCA. */
 export async function numberingGaps(
-  { environment, now, store }: Pick<BilledSummaryInput, 'environment' | 'now' | 'store'>,
+  { environment, facturaA, now, store }: Pick<BilledSummaryInput, 'environment' | 'facturaA' | 'now' | 'store'>,
   saved: VoucherPeriod,
   periodo: VoucherDateRange,
   { lastNumbers, web }: Pick<AskedNumbers, 'lastNumbers' | 'web'>,
@@ -202,6 +202,7 @@ export async function numberingGaps(
     webKeys.has(seriesKey(series)) || (isImportedSeries(saved, series) && lastOf(series) === 0);
   const input = {
     ...saved,
+    facturaA,
     // Vale el primero de cada serie.
     lastNumbers: [...lastNumbers.filter(({ numero }) => numero > 0), ...noted, ...lastNumbers],
     periodo,
@@ -232,7 +233,8 @@ export async function numberingGaps(
         return {
           ...(isFromWeb(missing)
             ? fromFile(missing, isSaved(missing))
-            : (longRangeFix(missing, environment, last) ?? fromArca(missing, last, environment))),
+            : (longRangeFix({ ...missing, facturaA }, environment, last) ??
+              fromArca({ ...missing, facturaA }, last, environment))),
           desde,
           ...(hasta === null ? {} : { hasta }),
           motivo: 'numeracion',
@@ -241,7 +243,11 @@ export async function numberingGaps(
         };
       }),
     // La E con demasiados comprobantes cerca del borde: no se terminó de revisar.
-    ...sinTerminar.map((series): SummaryGap => ({ comando: recentCommand(series), motivo: 'numeracion', ...series })),
+    ...sinTerminar.map((series): SummaryGap => ({
+      comando: recentCommand({ ...series, facturaA }),
+      motivo: 'numeracion',
+      ...series,
+    })),
   ];
 }
 
@@ -267,8 +273,8 @@ function fromFile({ desde, haciaAtras, hasta }: MissingVouchers, isSaved: boolea
  * Los comandos de `voucher-series.ts` traen `<número>` si faltan más de los que lista `ultimos`: acá se tienen que poder
  * correr tal cual. `last`: el último de ARCA, o 0.
  */
-function fromArca(missing: MissingVouchers, last: number, environment: ArcliEnvironment): MissingFix {
-  const { comando, desde, haciaAtras, hasta, puntoVenta, tipo } = missing;
+function fromArca(missing: CommandSeries & MissingVouchers, last: number, environment: ArcliEnvironment): MissingFix {
+  const { comando, desde, facturaA, haciaAtras, hasta, puntoVenta, tipo } = missing;
 
   if (hasta === null) {
     return { comando };
@@ -279,15 +285,15 @@ function fromArca(missing: MissingVouchers, last: number, environment: ArcliEnvi
   const advice = environment === 'produccion' ? importAdvice(desde, hasta, isStart && haciaAtras === 1) : {};
 
   if (isStart) {
-    return { comando: consultCommand(tipo, hasta, puntoVenta), ...advice };
+    return { comando: consultCommand({ facturaA, puntoVenta, tipo }, hasta), ...advice };
   }
 
   return {
     comando: !comando.includes('<número>')
       ? comando
       : hasta === last
-        ? `${recentCommand({ puntoVenta, tipo })} --cantidad ${MAX_RECENT_VOUCHERS}`
-        : consultCommand(tipo, desde, puntoVenta),
+        ? `${recentCommand({ facturaA, puntoVenta, tipo })} --cantidad ${MAX_RECENT_VOUCHERS}`
+        : consultCommand({ facturaA, puntoVenta, tipo }, desde),
     ...advice,
   };
 }

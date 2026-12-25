@@ -1,4 +1,5 @@
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import { haveSameShortcut } from '../catalog/voucher-kind-map';
 import type { ReceivedVoucher, ReceivedVoucherStore } from '../vouchers/received-store';
 import type { VoucherDateRange } from '../vouchers/voucher-series';
 
@@ -29,7 +30,7 @@ export async function findReceivedVouchers({
 }): Promise<ReceivedVouchers> {
   const { lastDate, records: saved } = await store.readPeriod(periodo.desde, periodo.hasta);
   const records = saved
-    .filter((record) => tipo === undefined || record.tipo === tipo)
+    .filter((record) => tipo === undefined || haveSameShortcut(record.tipo, tipo))
     .map((record) => ({ ...record, moneda: ARCA_LOCAL_CURRENCY_CODE }));
 
   return { lastDate, periodo, records, tipo, totales: totalsByCurrency(records) };
