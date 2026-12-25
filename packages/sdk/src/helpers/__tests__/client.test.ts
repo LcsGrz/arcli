@@ -72,7 +72,7 @@ it('en solo lectura consulta, y no tiene con qué emitir', async () => {
   const { facturas, servicios } = crearArca({ ...options(), soloLectura: true });
 
   expect(await facturas.ultimoNumero({ puntoVenta: 4, tipo: 11 })).toBe(7);
-  expect(Object.keys(facturas).toSorted()).toEqual(['consultar', 'ultimoNumero']);
+  expect(Object.keys(facturas).toSorted()).toEqual(['consultar', 'prepararAnulacion', 'ultimoNumero']);
 
   // Nada de esto corre: lo controla el typecheck.
   const check = () => [

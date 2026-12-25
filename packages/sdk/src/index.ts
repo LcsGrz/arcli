@@ -17,18 +17,15 @@ export type { ComprobanteQr } from './helpers/check/qr.js';
 export { armarQr, leerQr } from './helpers/check/qr.js';
 export type { Arca, ArcaSoloLectura, OpcionesArca } from './helpers/client.js';
 export { crearArca } from './helpers/client.js';
+export type { OpcionesAnulacion } from './helpers/invoices/cancel.js';
 export type { Explicacion } from './helpers/invoices/explain.js';
 export { explicar } from './helpers/invoices/explain.js';
-export type {
-  ComprobanteEmitido,
-  ConsultasFacturas,
-  Facturas,
-  IdentidadComprobante,
-} from './helpers/invoices/invoices.js';
+export type { ComprobanteEmitido, ConsultasFacturas, Facturas } from './helpers/invoices/invoices.js';
 export type {
   Asociado,
   Clase,
   CondicionIva,
+  IdentidadComprobante,
   Motivo,
   Receptor,
   Resultado,

@@ -17,10 +17,10 @@ export const CODES: Readonly<Record<Venta['letra'], Readonly<Record<Clase, numbe
   C: { factura: 11, 'nota de credito': 13, 'nota de debito': 12, recibo: 15 },
   M: { factura: 51, 'nota de credito': 53, 'nota de debito': 52, recibo: 54 },
 };
-const CONCEPTS = { productos: 1, 'productos y servicios': 3, servicios: 2 } as const;
-const DOCUMENTS = { CUIL: 86, CUIT: 80, DNI: 96 } as const;
-const UNIDENTIFIED = 99;
-const IVA_CONDITIONS: Readonly<Record<CondicionIva, number>> = {
+export const CONCEPTS = { productos: 1, 'productos y servicios': 3, servicios: 2 } as const;
+export const DOCUMENTS = { CUIL: 86, CUIT: 80, DNI: 96 } as const;
+export const UNIDENTIFIED = 99;
+export const IVA_CONDITIONS: Readonly<Record<CondicionIva, number>> = {
   'cliente del exterior': 9,
   'consumidor final': 5,
   exento: 4,
@@ -33,7 +33,7 @@ const IVA_CONDITIONS: Readonly<Record<CondicionIva, number>> = {
   'proveedor del exterior': 8,
   'responsable inscripto': 1,
 };
-const IVA_RATES: Readonly<Record<AlicuotaIva, number>> = { 0: 3, 2.5: 9, 5: 8, 10.5: 4, 21: 5, 27: 6 };
+export const IVA_RATES: Readonly<Record<AlicuotaIva, number>> = { 0: 3, 2.5: 9, 5: 8, 10.5: 4, 21: 5, 27: 6 };
 const MAX_POINT_OF_SALE = 99_998;
 
 const isPositiveInteger = (value: number): boolean => Number.isInteger(value) && value > 0;

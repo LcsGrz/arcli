@@ -200,6 +200,18 @@ Devuelve todo lo que está mal de una vez, sin hablar con ARCA. `codigo` es el e
 
 Que no encuentre nada no asegura que ARCA la apruebe: no mira el punto de venta, la cotización del día ni si el CUIT existe. Para armar un formulario están `fechasValidas(concepto)` y `tiposAsociables(letra)`.
 
+## Anular un comprobante
+
+ARCA no tiene "anular": se emite una nota de crédito. `prepararAnulacion` consulta el original y arma la nota, sin emitirla.
+
+```js
+const nota = await arca.facturas.prepararAnulacion({ tipo: 11, puntoVenta: 4, numero: 7 });
+// Se revisa, y recién después:
+const resultado = await arca.facturas.emitir(nota);
+```
+
+Con `{ importe: 500 }` anula solo una parte. Anda con A, B, C y M; todavía no con FCE ni exportación. No copia los datos opcionales. ARCA no dice si el original ya tenía una nota: eso lo tiene que saber tu sistema.
+
 ## Entender un rechazo
 
 ```js

@@ -17,6 +17,13 @@ export type CondicionIva =
   | 'proveedor del exterior'
   | 'responsable inscripto';
 
+/** Cómo se nombra un comprobante. `tipo` es el código de ARCA: 1 factura A, 6 B, 11 C. */
+export interface IdentidadComprobante {
+  readonly numero: number;
+  readonly puntoVenta: number;
+  readonly tipo: number;
+}
+
 export interface Receptor {
   readonly condicionIva: CondicionIva;
   readonly documento: {

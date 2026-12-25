@@ -4,16 +4,10 @@ import type { QueryOptions, WriteOptions } from '../../arca/services/operation.j
 import { ArcaError } from '../../arca/transport/errors.js';
 import { fromArcaDate } from '../validation/dates.js';
 
+import { type OpcionesAnulacion, prepareCancellation } from './cancel.js';
 import { assertNoErrors, issue, issueBatch, lastNumber, toMotivos } from './issue.js';
 import { prepare } from './mapping.js';
-import type { Resultado, ResultadoLote, Venta } from './types.js';
-
-/** Cómo se nombra un comprobante. `tipo` es el código de ARCA: 1 factura A, 6 B, 11 C. */
-export interface IdentidadComprobante {
-  readonly numero: number;
-  readonly puntoVenta: number;
-  readonly tipo: number;
-}
+import type { IdentidadComprobante, Resultado, ResultadoLote, Venta } from './types.js';
 
 /** Lo que tiene ARCA de un comprobante. Un dato que no mandó, falta. */
 export interface ComprobanteEmitido extends IdentidadComprobante {
@@ -34,6 +28,11 @@ export interface ConsultasFacturas {
     comprobante: IdentidadComprobante,
     opciones?: QueryOptions,
   ) => Promise<ComprobanteEmitido | undefined>;
+  /**
+   * Arma la nota que anula un comprobante, entero o en parte: de crédito, o de débito si el original es una nota de
+   * crédito. No la emite: se revisa y se le pasa a `emitir`. ARCA no dice si el original ya tenía una nota.
+   */
+  readonly prepararAnulacion: (comprobante: IdentidadComprobante, opciones?: OpcionesAnulacion) => Promise<Venta>;
   /** El último autorizado; 0 si no hay ninguno. */
   readonly ultimoNumero: (serie: Omit<IdentidadComprobante, 'numero'>) => Promise<number>;
 }
@@ -59,26 +58,32 @@ export function createInvoices(
 ): Facturas {
   const owner = `${entorno}|${cuit}`;
 
+  /** `undefined` si ARCA no lo tiene. */
+  const find = async ({ numero, puntoVenta, tipo }: IdentidadComprobante, options: QueryOptions) => {
+    const { FECompConsultarResult: answer } = await wsfe.FECompConsultar(
+      { FeCompConsReq: { CbteNro: numero, CbteTipo: tipo, PtoVta: puntoVenta } },
+      options,
+    );
+    const errors = toMotivos(answer?.Errors?.Err);
+
+    if (errors.some(({ codigo }) => codigo === NOT_FOUND)) return undefined;
+
+    assertNoErrors(errors);
+
+    // Sin el 602, que falte no quiere decir que no exista.
+    if (!answer?.ResultGet) {
+      throw new ArcaError('RESPUESTA_ILEGIBLE', 'ARCA contestó sin el comprobante ni un error.', { enviado: true });
+    }
+
+    return answer.ResultGet;
+  };
+
   return {
-    consultar: async ({ numero, puntoVenta, tipo }, opciones = {}) => {
-      const { FECompConsultarResult: answer } = await wsfe.FECompConsultar(
-        { FeCompConsReq: { CbteNro: numero, CbteTipo: tipo, PtoVta: puntoVenta } },
-        opciones,
-      );
-      const errors = toMotivos(answer?.Errors?.Err);
+    consultar: async (comprobante, opciones = {}) => {
+      const { numero, puntoVenta, tipo } = comprobante;
+      const found = await find(comprobante, opciones);
 
-      if (errors.some(({ codigo }) => codigo === NOT_FOUND)) {
-        return undefined;
-      }
-
-      assertNoErrors(errors);
-
-      const found = answer?.ResultGet;
-
-      // Sin el 602, que falte no quiere decir que no exista.
-      if (!found) {
-        throw new ArcaError('RESPUESTA_ILEGIBLE', 'ARCA contestó sin el comprobante ni un error.', { enviado: true });
-      }
+      if (!found) return undefined;
 
       const fecha = fromArcaDate(found.CbteFch);
       const vencimiento = fromArcaDate(found.FchVto);
@@ -115,6 +120,7 @@ export function createInvoices(
 
       return issueBatch(wsfe, owner, prepared, opciones);
     },
+    prepararAnulacion: async (comprobante, opciones = {}) => prepareCancellation(find, comprobante, opciones),
     ultimoNumero: async ({ puntoVenta, tipo }) => lastNumber(wsfe, puntoVenta, tipo),
   };
 }
