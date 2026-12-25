@@ -16,7 +16,7 @@ import {
 } from './voucher-match.fixtures';
 
 const outcome = (expected: VoucherMatch['outcome'], ...differences: VoucherMatch['differences']) =>
-  expect.objectContaining({ differences, notCompared: [], outcome: expected });
+  expect.objectContaining({ differences, outcome: expected });
 
 /** Una solicitud de cada familia de WSFE. */
 const WSFE_FAMILIES = ['fa', 'fb-dni-alicuota', 'fc', 'fcea', 'nca-asociado', 'ndb-periodo', 'ncea', 'ra', 'rb', 'rc'];
@@ -91,20 +91,19 @@ describe('matchVoucher en A, B, C, FCE, notas y recibos', () => {
     };
 
     it.each([
-      ['el documento', ['DocNro', 'DocTipo'], 'receiver'],
-      ['el número de documento', ['DocNro'], 'receiver'],
-      ['el total', ['ImpTotal'], 'total'],
-      ['la moneda', ['MonId'], 'currency'],
-    ] as const)('sin %s no se puede decir que es propio ni que es otro: dudoso', async (_label, keys, field) => {
+      ['el documento', ['DocNro', 'DocTipo']],
+      ['el número de documento', ['DocNro']],
+      ['el total', ['ImpTotal']],
+      ['la moneda', ['MonId']],
+    ] as const)('sin %s no se puede decir que es propio ni que es otro: dudoso', async (_label, keys) => {
       expect(await without('fa', ...keys)).toEqual({
         differences: [],
-        notCompared: [field],
         outcome: 'dudoso',
         unidentifiedReceiver: false,
       });
     });
 
-    it('sin un dato secundario es propio, y dice qué no se comparó', async () => {
+    it('sin un dato secundario es propio', async () => {
       const secondary = [
         'Concepto',
         'CondicionIVAReceptorId',
@@ -122,33 +121,16 @@ describe('matchVoucher en A, B, C, FCE, notas y recibos', () => {
 
       expect(await without('fcea', ...secondary)).toEqual({
         differences: [],
-        notCompared: [
-          'concept',
-          'netAmount',
-          'ivaAmount',
-          'exemptAmount',
-          'untaxedAmount',
-          'taxesAmount',
-          'exchangeRate',
-          'receiverIvaCondition',
-          'servicePeriod',
-          'paymentDueDate',
-          'ivaAliquots',
-          'optionals',
-        ],
         outcome: 'propio',
         unidentifiedReceiver: false,
       });
       expect(await without('nca-asociado', 'CbtesAsoc')).toMatchObject({
-        notCompared: ['associatedVouchers'],
         outcome: 'propio',
       });
       expect(await without('ndb-periodo', 'PeriodoAsoc')).toMatchObject({
-        notCompared: ['associatedPeriod'],
         outcome: 'propio',
       });
       expect(await without('fc-misma-moneda', 'CanMisMonExt')).toMatchObject({
-        notCompared: ['sameCurrency'],
         outcome: 'propio',
       });
     });
@@ -230,7 +212,6 @@ describe('matchVoucher en la E', () => {
   it.each(EXPORT_CASES)('la misma solicitud es propia: %s', async (name) => {
     expect(await matchExport(exportRequest(name))).toEqual({
       differences: [],
-      notCompared: [],
       outcome: 'propio',
       unidentifiedReceiver: false,
     });
@@ -323,7 +304,6 @@ describe('matchVoucher en la E', () => {
         it('es dudosa si ARCA no informa el Id: puede ser de otro cliente', async () => {
           expect(await matchExport(onlyLost, { ...row, Id: 0 })).toEqual({
             differences: [],
-            notCompared: ['requestId', 'client'],
             outcome: 'dudoso',
             unidentifiedReceiver: false,
           });
@@ -342,7 +322,6 @@ describe('matchVoucher en la E', () => {
     it('con el nombre alterado y sin Id informado es dudoso', async () => {
       expect(await against({ Cliente: 'ACME ?LC', Id: 0 })).toEqual({
         differences: ['client'],
-        notCompared: ['requestId'],
         outcome: 'dudoso',
         unidentifiedReceiver: false,
       });
@@ -375,13 +354,12 @@ describe('matchVoucher en la E', () => {
     });
   });
 
-  it('sin el Id de solicitud se compara por contenido, y lo dice', async () => {
+  it('sin el Id de solicitud se compara por contenido', async () => {
     const sent = exportRequest('fe');
 
     for (const Id of [undefined, 0, '']) {
       expect(await matchExport(sent, { ...exportRow(sent), Id })).toMatchObject({
         differences: [],
-        notCompared: ['requestId'],
         outcome: 'propio',
       });
     }
@@ -392,20 +370,19 @@ describe('matchVoucher en la E', () => {
   });
 
   it.each([
-    ['el cliente', 'Cliente', '', 'client'],
-    ['el país', 'Dst_cmp', 0, 'country'],
-    ['el total', 'Imp_total', undefined, 'total'],
-  ] as const)('sin %s es dudoso, nunca otro', async (_label, key, value, field) => {
+    ['el cliente', 'Cliente', ''],
+    ['el país', 'Dst_cmp', 0],
+    ['el total', 'Imp_total', undefined],
+  ] as const)('sin %s es dudoso, nunca otro', async (_label, key, value) => {
     const sent = exportRequest('fe');
 
     expect(await matchExport(sent, { ...exportRow(sent), [key]: value })).toMatchObject({
       differences: [],
-      notCompared: [field],
       outcome: 'dudoso',
     });
   });
 
-  it('sin los datos secundarios es propio, y dice qué no se comparó', async () => {
+  it('sin los datos secundarios es propio', async () => {
     const sent = exportRequest('nce');
 
     expect(
@@ -420,7 +397,6 @@ describe('matchVoucher en la E', () => {
       }),
     ).toEqual({
       differences: [],
-      notCompared: ['date', 'exchangeRate', 'clientAddress', 'activities', 'associatedVouchers', 'items'],
       outcome: 'propio',
       unidentifiedReceiver: false,
     });

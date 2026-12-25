@@ -3,8 +3,8 @@ import Big from 'big.js';
 import { AppError } from '../../lib/errors/app-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import { errorText } from '../../lib/files/file-error';
-import { BILLING_IVA_RATES, documentTypeFromCode, ivaRateFactor } from '../catalog/arca-codes';
-import type { BillingDocumentType, BillingIvaRate } from '../catalog/voucher-values';
+import { BILLING_IVA_RATES, ivaRateFactor } from '../catalog/arca-codes';
+import type { BillingIvaRate } from '../catalog/voucher-values';
 
 /** Un comprobante asociado (`CbtesAsoc`): el que ajusta una nota. */
 export interface IssuedAssociatedVoucher {
@@ -162,10 +162,6 @@ export interface VoucherHistoryGateway {
 export const RECENT_VOUCHERS_LIMIT = 15;
 export const MAX_RECENT_VOUCHERS = 50;
 
-export function resolveDocumentType(code: number): BillingDocumentType | undefined {
-  return documentTypeFromCode(code);
-}
-
 /** Medio centavo: lo más lejos que puede quedar un IVA redondeado a centavos de la cuenta exacta. */
 const HALF_CENT = new Big('0.005');
 
@@ -194,9 +190,8 @@ export function inferIvaRate(netAmount: number, ivaAmount: number): BillingIvaRa
   );
 }
 
-export interface ListVouchersOptions {
-  readonly concurrency?: number;
-}
+/** Cuántos se piden a la vez: cada consulta tarda ~0,5 s y no conviene saturar el web service. */
+const BATCH_SIZE = 4;
 
 /** Los numeros de una lista desde `fromNumber` hacia atras (incluido), sin pasar del 1. */
 export function recentVoucherNumbers(fromNumber: number, limit = RECENT_VOUCHERS_LIMIT): number[] {
@@ -210,9 +205,7 @@ export function recentVoucherNumbers(fromNumber: number, limit = RECENT_VOUCHERS
 export async function fetchVoucherNumbers<T extends { readonly unreadable?: undefined }>(
   numbers: readonly number[],
   fetch: (number: number) => Promise<T | null | undefined>,
-  options: Pick<ListVouchersOptions, 'concurrency'> = {},
 ): Promise<Array<ListedVoucher<T> | undefined>> {
-  const concurrency = options.concurrency ?? 4;
   const vouchers: Array<ListedVoucher<T> | undefined> = [];
   const orUnreadable = (error: unknown): UnreadableVoucher => {
     if (!(error instanceof VoucherQueryError && error.existing)) {
@@ -222,9 +215,8 @@ export async function fetchVoucherNumbers<T extends { readonly unreadable?: unde
     return { ...error.existing, unreadable: true };
   };
 
-  // Lotes chicos: cada consulta tarda ~0,5 s y no conviene saturar el web service.
-  for (let start = 0; start < numbers.length; start += concurrency) {
-    const batch = numbers.slice(start, start + concurrency);
+  for (let start = 0; start < numbers.length; start += BATCH_SIZE) {
+    const batch = numbers.slice(start, start + BATCH_SIZE);
 
     const fetched = await Promise.all(batch.map((number) => fetch(number).catch(orUnreadable)));
 

@@ -1,7 +1,8 @@
 import { interruptedPdfError } from '../../modules/pdf/pdf.errors';
+import { mapBillingResultToPdfData, mapExportResultToPdfData } from '../../modules/pdf/pdf-data.mapper';
 import type { PdfExporter } from '../../modules/pdf/pdf-generation';
 
-import { exportBillingPdf, exportExportacionPdf } from './pdf-exporter';
+import { writeVoucherPdf } from './pdf-exporter';
 import type { PdfRenderer } from './pdf-renderer';
 
 /** El exportador de siempre: dibuja con `renderer` y guarda en `folder`, sin pisar un archivo existente. */
@@ -27,7 +28,10 @@ export function createPdfFileExporter(options: {
   return {
     export: async (voucher, config) =>
       voucher.family === 'billing'
-        ? exportBillingPdf({ config, extras: voucher.extras, folder, renderer, result: voucher.result })
-        : exportExportacionPdf({ config, folder, renderer, result: voucher.result }),
+        ? writeVoucherPdf(
+            { config, extras: voucher.extras, folder, renderer, result: voucher.result },
+            mapBillingResultToPdfData,
+          )
+        : writeVoucherPdf({ config, folder, renderer, result: voucher.result }, mapExportResultToPdfData),
   };
 }

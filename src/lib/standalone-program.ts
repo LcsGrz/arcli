@@ -3,7 +3,9 @@
  * los archivos de ARCLI no están en el disco.
  */
 export function isStandaloneProgram(): boolean {
-  const { Bun } = globalThis as { readonly Bun?: { readonly isStandaloneExecutable?: boolean } };
+  const bun: unknown = Reflect.get(globalThis, 'Bun');
 
-  return Bun?.isStandaloneExecutable === true;
+  return (
+    typeof bun === 'object' && bun !== null && 'isStandaloneExecutable' in bun && bun.isStandaloneExecutable === true
+  );
 }

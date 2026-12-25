@@ -77,10 +77,8 @@ export type VoucherMatchInput =
   | { readonly arca: IssuedVoucher; readonly sent: VoucherRequest; readonly service: 'wsfe' };
 
 export interface VoucherMatch {
-  /** Lo que ARCA informa distinto de lo que se mandó. */
+  /** Lo que ARCA informa distinto de lo que se mandó. Lo que no informa, o de un nombre solo `¿`, no cuenta. */
   readonly differences: readonly VoucherMatchField[];
-  /** Lo que se mandó y ARCA no informa, o de un nombre solo `¿`: no cuenta como diferencia. */
-  readonly notCompared: readonly VoucherMatchField[];
   readonly outcome: VoucherMatchOutcome;
   /**
    * Consumidor final sin identificar que no es `otro`: una venta igual de otro programa con el mismo número no se
@@ -397,17 +395,16 @@ function applyRules<Sent, Arca, Field extends VoucherMatchField>(
 ): Omit<VoucherMatch, 'unidentifiedReceiver'> {
   const results = rules.map((rule) => ({ ...rule, result: rule.same(sent, arca) }));
   const different = results.filter(({ result }) => result === false);
-  const unknown = results.filter(({ result }) => result === undefined);
   const isOther =
     different.some(({ principal }) => principal === 'decide') ||
     different.filter(({ principal }) => principal === 'indicio').length > 1;
   const outcome = isOther
     ? 'otro'
-    : different.length > 0 || unknown.some(({ required }) => required)
+    : different.length > 0 || results.some(({ required, result }) => required && result === undefined)
       ? 'dudoso'
       : 'propio';
 
-  return { differences: different.map(({ field }) => field), notCompared: unknown.map(({ field }) => field), outcome };
+  return { differences: different.map(({ field }) => field), outcome };
 }
 
 /**

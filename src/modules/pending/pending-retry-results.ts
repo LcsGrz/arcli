@@ -7,6 +7,7 @@ import { PendingNotTakenError } from './pending-recorder';
 import type { NotRetriedReason, RetryResult } from './pending-retry.types';
 import type { RetriedOutcome } from './pending-retry-sales';
 import type { StoredPending } from './pending-store';
+import { isDoubtful } from './pending-transitions';
 
 /*
  * Qué se dice de cada pendiente que se reintentó, según lo que contestó ARCA y cómo quedó en la cola.
@@ -19,8 +20,6 @@ export const notEmitted = (
   pending: StoredPending,
   extra: Pick<NotEmitted, 'accepted' | 'cause' | 'failure' | 'waitsFor'> = {},
 ): RetryResult => ({ ...extra, kind: 'sin-emitir', pending, reason });
-
-export const isDoubtful = ({ estado, motivo }: StoredPending) => estado === 'a-revisar' && motivo === 'dudoso';
 
 /** Si su número puede terminar autorizado y no se sabe: se mandó, o no se pudo consultar. */
 export const isInDoubt = (result: RetryResult) =>

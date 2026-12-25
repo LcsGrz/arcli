@@ -344,11 +344,6 @@
       "count": 1
     }
   },
-  "src/lib/standalone-program.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/modules/billed-summary/billed-summary.numbering.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -671,7 +666,7 @@
   },
   "src/modules/pending/pending-retry-results.ts": {
     "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 2
+      "count": 1
     }
   },
   "src/modules/pending/pending-retry-sales.ts": {

@@ -28,7 +28,9 @@ type NextPending = StoredPending | undefined;
 type Issued = Extract<PendingEvent, { hecho: 'emitido' }>;
 type Changes = { readonly [K in keyof StoredPending]?: StoredPending[K] | undefined };
 
-const isClosed = ({ estado }: Pick<StoredPending, 'estado'>) => estado === 'emitido' || estado === 'descartado';
+/** Si ya no hay nada que hacer con él: está emitido o descartado. */
+export const isClosed = ({ estado }: Pick<StoredPending, 'estado'>): boolean =>
+  estado === 'emitido' || estado === 'descartado';
 
 const sameVoucher = (a: StoredPending, b: StoredPending) =>
   a.tipo === b.tipo && a.puntoVenta === b.puntoVenta && a.numero === b.numero;
@@ -90,12 +92,12 @@ const WITHOUT_NUMBER = {
 /** La primera vez que se manda, en la misma emisión que lo creó: nadie lo vio en la cola. */
 const isFirstEmission = ({ intento, origen }: StoredPending) => origen === 'emision' && intento === 1;
 
-function afterCut(pending: StoredPending, keep: boolean, at: string): StoredPending {
+function afterCut(pending: StoredPending, at: string): StoredPending {
   if (pending.enviadoAntes) {
     return change(pending, { estado: 'sin-confirmar' });
   }
 
-  return isFirstEmission(pending) && !keep
+  return isFirstEmission(pending)
     ? change(pending, { cerradoEl: at, enviadoEl: undefined, estado: 'descartado', motivo: 'cortado' })
     : change(pending, { ...WITHOUT_NUMBER, enviadoEl: undefined, estado: 'sin-enviar' });
 }
@@ -160,9 +162,12 @@ function isAsSeen(pending: StoredPending, seen: SeenPending, now: Date): boolean
   return key(asRead(pending, now)) === key(seen);
 }
 
+/** Si lo que se vio no alcanza para saber si está emitido: decide la persona. */
+export const isDoubtful = ({ estado, motivo }: StoredPending): boolean => estado === 'a-revisar' && motivo === 'dudoso';
+
 /** Si lo que lo hace dudoso no está en su número, sino en el de una venta igual que ya se emitió (`repetida`). */
-export const isRepeated = ({ estado, hallazgo, motivo, numero }: StoredPending) =>
-  estado === 'a-revisar' && motivo === 'dudoso' && hallazgo !== undefined && hallazgo.numero !== numero;
+export const isRepeated = (pending: StoredPending) =>
+  isDoubtful(pending) && pending.hallazgo !== undefined && pending.hallazgo.numero !== pending.numero;
 
 /** A dónde lleva cada hecho; `undefined` si no vale desde su estado. */
 function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>, now: Date): NextPending {
@@ -187,7 +192,7 @@ function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>
         ...(isFirstEmission(pending) ? { cerradoEl: at, estado: 'descartado' } : { estado: 'a-revisar' }),
       });
     case 'cortado':
-      return sending ? afterCut(pending, event.dejarPendiente, at) : undefined;
+      return sending ? afterCut(pending, at) : undefined;
     case 'sin-respuesta':
       return sending ? change(pending, { error: event.error, estado: 'sin-confirmar' }) : undefined;
     case 'numero-libre':

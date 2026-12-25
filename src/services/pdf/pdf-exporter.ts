@@ -15,7 +15,6 @@ import type {
   PdfVoucherExtras,
   SavedPdf,
 } from '../../modules/pdf/pdf.types';
-import { mapBillingResultToPdfData, mapExportResultToPdfData } from '../../modules/pdf/pdf-data.mapper';
 import { buildPdfFileName } from '../../modules/pdf/pdf-file-name';
 import { resolvePdfIssuer } from '../../modules/pdf/pdf-issuer';
 import { writeNewFile } from '../files/write-new-file';
@@ -55,19 +54,18 @@ function resolvePdfTargetFolder(
 
 interface VoucherPdfInput<Result extends BillingExecutionResult | ExportExecutionResult> {
   readonly config: Pick<ArcliConfig, 'cuit' | 'emisor'>;
+  /** La E lo lleva todo en el comprobante: no tiene. */
   readonly extras?: PdfVoucherExtras;
   readonly folder: string;
   readonly renderer: PdfRenderer;
   readonly result: Result;
 }
 
-export type ExportPdfInput = VoucherPdfInput<BillingExecutionResult>;
-
-/** La E lo lleva todo en el comprobante: no tiene extras. */
-export type ExportacionPdfInput = Omit<VoucherPdfInput<ExportExecutionResult>, 'extras'>;
-
-/** Lo de las dos familias: solo cambia como se mapean los datos del comprobante. */
-async function writeVoucherPdf<Result extends BillingExecutionResult | ExportExecutionResult>(
+/**
+ * Genera y guarda el PDF de un comprobante emitido, sin pisar uno existente. Entre las dos familias solo cambia como se
+ * mapean los datos del comprobante.
+ */
+export async function writeVoucherPdf<Result extends BillingExecutionResult | ExportExecutionResult>(
   input: VoucherPdfInput<Result>,
   mapToData: (result: Result, issuer: InvoicePdfIssuer, extras: PdfVoucherExtras | undefined) => InvoicePdfData,
 ): Promise<SavedPdf> {
@@ -86,14 +84,4 @@ async function writeVoucherPdf<Result extends BillingExecutionResult | ExportExe
   const path = writeNewFile(join(folder, buildPdfFileName(result.voucherKind, data.puntoVenta, data.cbteDesde)), bytes);
 
   return texts.length > 0 ? { missingCharacters: { itemCount: data.items.length, texts }, path } : { path };
-}
-
-/** Genera y guarda el PDF de un comprobante emitido, sin pisar uno existente. */
-export function exportBillingPdf(input: ExportPdfInput): Promise<SavedPdf> {
-  return writeVoucherPdf(input, mapBillingResultToPdfData);
-}
-
-/** Igual que `exportBillingPdf`, con el detalle real de WSFEX y el CUIT del pais del cliente. */
-export function exportExportacionPdf(input: ExportacionPdfInput): Promise<SavedPdf> {
-  return writeVoucherPdf(input, mapExportResultToPdfData);
 }

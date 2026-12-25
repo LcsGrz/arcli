@@ -64,7 +64,7 @@ const eventSchema = z.discriminatedUnion('hecho', [
     numero: voucherNumber,
   }),
   z.strictObject({ error, hecho: z.literal('rechazado') }),
-  z.strictObject({ dejarPendiente: z.boolean(), hecho: z.literal('cortado') }),
+  z.strictObject({ hecho: z.literal('cortado') }),
   z.strictObject({ error, hecho: z.literal('sin-respuesta') }),
   z.strictObject({ hecho: z.literal('numero-libre') }),
   z.strictObject({ hallazgo, hecho: z.literal('numero-de-otro') }),

@@ -48,7 +48,7 @@ const CAE = '76123456789012';
 /** Cada hecho; `emitido`, por la respuesta de ARCA y por haber consultado el número. */
 type EventName = PendingEvent['hecho'] | 'emitido (consulta)';
 const EVENTS: Readonly<Record<EventName, PendingEvent>> = {
-  cortado: { dejarPendiente: true, hecho: 'cortado' },
+  cortado: { hecho: 'cortado' },
   descartado: { hecho: 'descartado' },
   dudoso: { hallazgo: FINDING, hecho: 'dudoso' },
   emitido: { cae: CAE, fuente: 'respuesta', hecho: 'emitido', numero: 41 },
@@ -235,7 +235,7 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
       descartado: { emitido: 'emitido' },
       emitido: { emitido: 'emitido', 'emitido (consulta)': 'emitido' },
       'enviando (primera emisión)': {
-        cortado: 'sin-enviar',
+        cortado: 'descartado',
         emitido: 'emitido',
         'emitido (consulta)': 'emitido',
         rechazado: 'descartado',
@@ -361,7 +361,7 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
 
     it.each([
       ['rechazado', EVENTS.rechazado, { error: ERROR, motivo: 'rechazado' }],
-      ['cortado sin dejarlo pendiente', { dejarPendiente: false, hecho: 'cortado' }, { motivo: 'cortado' }],
+      ['cortado', EVENTS.cortado, { motivo: 'cortado' }],
     ] as const)('la primera emisión, %s: descartado con su motivo y sus datos', async (_case, event, expected) => {
       const { apply, store } = setup();
       const pending = await apply(await store.create(emissionPending()), event);
@@ -372,25 +372,19 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
   });
 
   describe('cortado antes de mandar', () => {
-    it.each([true, false])(
-      'un reintento (dejarPendiente %s): sin-confirmar con su número, porque la primera solicitud puede llegar',
-      async (dejarPendiente) => {
-        const { apply, retrying } = setup();
+    it('un reintento: sin-confirmar con su número, porque la primera solicitud puede llegar', async () => {
+      const { apply, retrying } = setup();
 
-        expect(await apply(await retrying(), { dejarPendiente, hecho: 'cortado' })).toMatchObject({
-          estado: 'sin-confirmar',
-          numero: 41,
-        });
-      },
-    );
+      expect(await apply(await retrying(), EVENTS.cortado)).toMatchObject({ estado: 'sin-confirmar', numero: 41 });
+    });
 
-    it.each([true, false])('uno de la cola que nunca se mandó (%s): sigue en la cola, sin número', async (keep) => {
+    it('uno de la cola que nunca se mandó: sigue en la cola, sin número', async () => {
       const { apply, store, take } = setup();
       let pending = await store.create(queuedPending());
 
       // Dos veces: haberlo tomado y cortado no es haberlo mandado.
       for (const round of [1, 2]) {
-        pending = await apply(await take(pending), { dejarPendiente: keep, hecho: 'cortado' });
+        pending = await apply(await take(pending), EVENTS.cortado);
         expect(pending).toMatchObject({ estado: 'sin-enviar', intento: round });
         expect(pending).not.toHaveProperty('numero');
       }
@@ -411,13 +405,6 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
 
       expect(pending).toMatchObject({ error: ERROR, estado: 'a-revisar', motivo: 'rechazado' });
       await expect(store.list()).resolves.toEqual([pending]);
-    });
-
-    it('una emisión cortada que se dejó pendiente también', async () => {
-      const { apply, store, take } = setup();
-      const kept = await apply(await store.create(emissionPending()), EVENTS.cortado);
-
-      expect(await apply(await take(kept), EVENTS.rechazado)).toMatchObject({ estado: 'a-revisar' });
     });
   });
 

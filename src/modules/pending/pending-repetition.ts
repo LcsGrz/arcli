@@ -1,8 +1,7 @@
 import { isEqualSale, type SaleRequest } from './pending-request';
-import { isDoubtful } from './pending-retry-results';
 import type { StoredPending } from './pending-store';
 import { sendingTimeLeft } from './pending-times';
-import { isRepeated, oldestFirst } from './pending-transitions';
+import { isDoubtful, isRepeated, oldestFirst } from './pending-transitions';
 
 /*
  * Qué pendientes pueden ser la misma venta cargada dos veces. `alike` son siempre los de `PendingStore.findAlike`: el

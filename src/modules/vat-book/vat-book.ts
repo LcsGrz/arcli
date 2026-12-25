@@ -6,9 +6,8 @@ import { isCreditNoteType } from '../catalog/voucher-types';
 import type { BillingIvaCondition, FacturaA } from '../catalog/voucher-values';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { withClientName } from '../vouchers/voucher-client-name';
-import { voucherCommandType } from '../vouchers/voucher-fetch-command';
 import type { StoredVoucherRecord, VoucherNumber, VoucherRecordStore } from '../vouchers/voucher-record-store';
-import { readOutOfPeriod } from '../vouchers/voucher-series';
+import { consultCommand, readOutOfPeriod } from '../vouchers/voucher-series';
 
 import {
   checkVatBookCompleteness,
@@ -315,7 +314,7 @@ function unrepresentableEntry(
   if (entry.motivo === 'sin-dato-de-cabecera') {
     return {
       ...entry,
-      comando: `arcli consultar ${voucherCommandType(entry.tipo, facturaA)} ${entry.numero} --pv ${entry.puntoVenta} --arca${suffix}`,
+      comando: `${consultCommand({ facturaA, puntoVenta: entry.puntoVenta, tipo: entry.tipo }, entry.numero)} --arca${suffix}`,
     };
   }
 

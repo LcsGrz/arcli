@@ -1,12 +1,13 @@
 import { formatShellCommand } from '../../lib/shell/shell-argument';
 import { arcaVoucherName, namedVoucherKind, voucherKindOfType } from '../catalog/voucher-types';
 
-import { voucherCommandType, voucherShortcutByArcaType } from './voucher-fetch-command';
+import { voucherShortcutByArcaType } from './voucher-fetch-command';
 import { fileAmountsAddUp } from './voucher-import.amounts';
 import type { ImportableRow, ImportedFileKind, ImportedRow, NotImportedRow } from './voucher-import.csv';
 import { type ForeignVoucher, type ImportCandidate, type ImportOutcome, repeatedCodes } from './voucher-import.plan';
 import { formatVoucherNumber } from './voucher-number';
 import type { VoucherNumber, VoucherRecord } from './voucher-record-store';
+import { consultCommand } from './voucher-series';
 
 /* Lo que se hizo, o se haría, con un archivo de emitidos o de recibidos: los números de la vista previa, del resultado y del `--json`. */
 
@@ -104,13 +105,10 @@ export const importedVoucherLabel = ({ numero, puntoVenta, tipo }: VoucherNumber
  * El comando que lo trae de ARCA: con `--arca`, porque lo guardado de ese número puede estar completo. `commandEnvironment`
  * va solo si no es el de la config. Un tipo que ARCLI no conoce no se consulta: `undefined`.
  */
-export function fetchVoucherCommand(
-  { numero, puntoVenta, tipo }: VoucherNumber,
-  commandEnvironment?: 'produccion',
-): string | undefined {
+export function fetchVoucherCommand(voucher: VoucherNumber, commandEnvironment?: 'produccion'): string | undefined {
   return (
-    voucherShortcutByArcaType(tipo) &&
-    `arcli consultar ${voucherCommandType(tipo)} ${numero} --pv ${puntoVenta} --arca${commandEnvironment ? ` --${commandEnvironment}` : ''}`
+    voucherShortcutByArcaType(voucher.tipo) &&
+    `${consultCommand(voucher, voucher.numero)} --arca${commandEnvironment ? ` --${commandEnvironment}` : ''}`
   );
 }
 

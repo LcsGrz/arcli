@@ -6,8 +6,8 @@ import { discardCommand, retryCommand } from '../../modules/pending/pending-comm
 import { discardPending, needsArca } from '../../modules/pending/pending-discard';
 import { leftForReviewNotice } from '../../modules/pending/pending-retry.presenter';
 import type { RetryResult } from '../../modules/pending/pending-retry.types';
-import { isDoubtful } from '../../modules/pending/pending-retry-results';
 import type { StoredPending } from '../../modules/pending/pending-store';
+import { isDoubtful } from '../../modules/pending/pending-transitions';
 import { formatPendingsAsText, joinParts, shortLabel, totalLabel } from '../../modules/pending/pendings.presenter';
 import { createLocalRecorder } from '../../modules/vouchers/voucher-record-saving';
 import { withCancellableQueries } from '../../services/arca/query-cancellation';

@@ -3,7 +3,7 @@ import Big from 'big.js';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { isForeignCurrency } from '../billing/billing.currency';
 import { FCE_OPTIONAL_IDS } from '../billing/billing.fce';
-import { conceptFromCode, ivaRateFromId } from '../catalog/arca-codes';
+import { conceptFromCode, documentTypeFromCode, ivaRateFromId } from '../catalog/arca-codes';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import { discriminatesIva } from '../catalog/voucher-kind-map';
@@ -14,7 +14,7 @@ import type {
   BillingIvaCondition,
   BillingIvaRate,
 } from '../catalog/voucher-values';
-import { inferIvaRate, type IssuedVoucher, resolveDocumentType } from '../vouchers/voucher-history';
+import { inferIvaRate, type IssuedVoucher } from '../vouchers/voucher-history';
 import { formatReceiver } from '../vouchers/voucher-history.presenter';
 
 import type { CopyableInvoice } from './billing-items';
@@ -107,7 +107,7 @@ const UNSUPPORTED_DOCUMENT_TYPE_NOTICE =
  * no informa o que no se reconoce queda en servicios. `undefined` si el tipo de documento no es uno que maneja ARCLI.
  */
 export function copyInvoiceReceiver(invoice: IssuedVoucher): InvoiceReceiverCopy | undefined {
-  const documentType = resolveDocumentType(invoice.documentTypeCode);
+  const documentType = documentTypeFromCode(invoice.documentTypeCode);
 
   if (!documentType) {
     return undefined;

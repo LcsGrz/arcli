@@ -55,6 +55,8 @@ describe('catálogo de códigos ARCA', () => {
   it('tipo de documento en las dos direcciones', () => {
     expect(documentTypeCode('consumidor-final')).toBe(99);
     expect(documentTypeFromCode(80)).toBe('cuit');
+    expect(documentTypeFromCode(96)).toBe('dni');
+    expect(documentTypeFromCode(99)).toBe('consumidor-final');
     expect(documentTypeFromCode(1)).toBeUndefined();
     expect(documentTypeLabel(96)).toBe('DNI');
     expect(isTaxIdDocumentType(86)).toBe(true);

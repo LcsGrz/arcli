@@ -177,9 +177,9 @@ export type PendingEvent =
   | { readonly hecho: 'rechazado'; readonly error: PendingError }
   /**
    * Se cortó antes de mandarlo. Si ya se había mandado antes, vuelve a `sin-confirmar` con su número. Si no, queda
-   * `sin-enviar`, o descartado si era la primera emisión y no se eligió dejarlo pendiente.
+   * `sin-enviar`, o descartado si era la primera emisión.
    */
-  | { readonly hecho: 'cortado'; readonly dejarPendiente: boolean }
+  | { readonly hecho: 'cortado' }
   /** Se mandó y no hubo respuesta que se entienda. */
   | { readonly hecho: 'sin-respuesta'; readonly error: PendingError }
   /**
@@ -261,7 +261,8 @@ export interface PendingStore {
   /**
    * Lo toma para mandar esa solicitud, que queda guardada: si varios lo toman a la vez, uno solo recibe `done`. Uno
    * `sin-confirmar`, o `a-revisar` por un rechazo, se toma solo si se vio su número libre en ese intento y para mandar la
-   * misma venta: el mismo número, `Id` (E), receptor, total y moneda. La fecha y lo que depende de ella pueden cambiar.
+   * misma venta: el mismo número, receptor, total y moneda. La fecha y lo que depende de ella pueden cambiar, y también el
+   * `Id` de la E, si otra ya usó el suyo: del duplicado protege el número.
    */
   take(ref: PendingRef, solicitud: PendingRequest): Promise<PendingOutcome>;
   record(ref: PendingRef, event: PendingEvent): Promise<PendingOutcome>;

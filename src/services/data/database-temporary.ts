@@ -17,8 +17,9 @@ import { STALE_TEMPORARY_MS } from '../../lib/time/times';
 /**
  * Los temporales donde se arma una base nueva antes de ponerla en su lugar (ARQ-12): `.nueva-<hex>` en la carpeta de
  * la base, con el nombre del mismo largo que el de la base (`comprobantes.db`, `clientes.db`). Así el límite de
- * Windows que vale para la base (con su `-journal`) vale también para el temporal. La carpeta los ata a su base:
- * `datos/<CUIT>/<entorno>/` es solo de comprobantes.db y `datos/<CUIT>/`, de clientes.db.
+ * Windows que vale para la base (con su `-journal`) vale también para el temporal. El nombre no dice de qué base es:
+ * `datos/<CUIT>/<entorno>/` la comparten comprobantes.db, recibidos.db y pendientes.db; `datos/<CUIT>/` es solo de
+ * clientes.db.
  */
 const TEMPORARY_PREFIX = '.nueva-';
 const TEMPORARY_NAME = /^\.nueva-[0-9a-f]+$/;

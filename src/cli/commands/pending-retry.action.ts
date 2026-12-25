@@ -17,8 +17,8 @@ import {
   serializeRetry,
 } from '../../modules/pending/pending-retry.presenter';
 import type { RetryItem, RetryResult } from '../../modules/pending/pending-retry.types';
-import { isDoubtful } from '../../modules/pending/pending-retry-results';
 import type { StoredPending } from '../../modules/pending/pending-store';
+import { isDoubtful } from '../../modules/pending/pending-transitions';
 import { repeatedIdsNotice } from '../../modules/pending/pendings.presenter';
 import { writeCommandOutput } from '../command-output';
 import { isInteractiveTerminal } from '../interactive-terminal';
