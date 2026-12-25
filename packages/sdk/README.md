@@ -117,20 +117,20 @@ En la respuesta todo es opcional, porque ARCA no siempre manda lo que dice su WS
 
 Una consulta se puede cancelar con `{ senal }`. Lo que emite, informa o acepta algo no se puede cancelar ni se reintenta solo.
 
-| Servicio                                                                       | Qué es                                               |
-| ------------------------------------------------------------------------------ | ---------------------------------------------------- |
-| `wsfe`                                                                         | Factura electrónica A, B, C, M y FCE, con CAE y CAEA |
-| `wsfex`                                                                        | Factura de exportación                               |
-| `wsmtxca`                                                                      | Factura con detalle de ítems                         |
-| `wsbfe`                                                                        | Bonos fiscales                                       |
-| `wsct`                                                                         | Comprobantes de turismo                              |
-| `wsfecred`                                                                     | Registro de Facturas de Crédito Electrónicas         |
-| `wscdc`                                                                        | Constatar comprobantes                               |
-| `ws_sr_constancia_inscripcion`                                                 | Constancia de inscripción                            |
-| `ws_sr_padron_a4`, `ws_sr_padron_a10`, `ws_sr_padron_a13`, `ws_sr_padron_a100` | Padrón                                               |
-| `wsapoc`                                                                       | Contribuyentes apócrifos                             |
-| `veconsumerws`                                                                 | Comunicaciones del Domicilio Fiscal Electrónico      |
-| `wsaa`                                                                         | Login: lo usa `ArcaAccess`                           |
+| Servicio                                                                       | Qué es                                               | Probado contra ARCA testing   |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------- | ----------------------------- |
+| `wsfe`                                                                         | Factura electrónica A, B, C, M y FCE, con CAE y CAEA | Todo, menos informar con CAEA |
+| `wsfex`                                                                        | Factura de exportación                               | Todo                          |
+| `wscdc`                                                                        | Constatar comprobantes                               | Todo                          |
+| `wsfecred`                                                                     | Registro de Facturas de Crédito Electrónicas         | Las consultas                 |
+| `ws_sr_constancia_inscripcion`                                                 | Constancia de inscripción                            | Solo el estado                |
+| `ws_sr_padron_a4`, `ws_sr_padron_a10`, `ws_sr_padron_a13`, `ws_sr_padron_a100` | Padrón                                               | Solo el estado                |
+| `wsmtxca`                                                                      | Factura con detalle de ítems                         | Solo el estado                |
+| `wsbfe`                                                                        | Bonos fiscales                                       | Solo el estado                |
+| `wsct`                                                                         | Comprobantes de turismo                              | Solo el estado                |
+| `wsapoc`                                                                       | Contribuyentes apócrifos                             | Solo el estado                |
+| `veconsumerws`                                                                 | Comunicaciones del Domicilio Fiscal Electrónico      | Solo el estado                |
+| `wsaa`                                                                         | Login: lo usa `ArcaAccess`                           | Todo                          |
 
 ### Solo lectura
 
@@ -495,6 +495,14 @@ const { arca } = simularArca({
   },
 });
 ```
+
+## Lo que no hace
+
+- **Listar por fecha.** ARCA contesta de a un comprobante: `recorrer` va número por número, desde el último.
+- **Entrar al portal de ARCA** con clave fiscal. Los puntos de venta y las autorizaciones se dan de alta ahí, a mano.
+- **Reintentar una emisión** por su cuenta. Para eso está la [cola](#emitir-sin-duplicar-y-reintentar), que consulta antes.
+- **Informar comprobantes con CAEA**: por ahora, con las operaciones de `wsfe`.
+- **Funcionar en el navegador.** Necesita Node, y ahí la clave privada quedaría a la vista.
 
 ## Errores
 
