@@ -3,7 +3,8 @@ import type { Agent } from 'node:https';
 import type { ArcaAccess, ArcaEnvironment } from '../access/access.js';
 import type { Ticket } from '../access/ticket-store.js';
 import { ArcaError } from '../transport/errors.js';
-import { callSoap } from '../transport/soap.js';
+import { type ArcaListener, withEvents } from '../transport/events.js';
+import { callSoap, type SoapRequest } from '../transport/soap.js';
 import type { XmlNode } from '../transport/xml-writer.js';
 
 import { decodeAnswer, encodeRequest } from './codec.js';
@@ -15,12 +16,33 @@ export interface ServicesOptions {
   readonly acceso?: Pick<ArcaAccess, 'entorno' | 'ticket'>;
   /** Para salir por un proxy. */
   readonly agente?: Agent;
+  /** Avisa cuándo empieza y cómo termina cada pedido, sin sus datos. Lo que haga no afecta al pedido. */
+  readonly alPedir?: ArcaListener;
   /** El CUIT que factura o consulta: el del certificado, u otro que lo haya autorizado. */
   readonly cuit?: number | string;
   /** Otras direcciones, para probar contra una ARCA simulada. */
   readonly direcciones?: Partial<Record<keyof ArcaServices, string>>;
   readonly entorno: ArcaEnvironment;
+  /** Con `true`, lo que emite, informa o acepta algo en ARCA falla antes de salir, y no figura en los tipos. */
+  readonly soloLectura?: boolean;
 }
+
+type IsQuery<Operation> = Operation extends (...parameters: infer Parameters) => unknown
+  ? 'senal' extends keyof NonNullable<Parameters[1]>
+    ? true
+    : false
+  : false;
+
+/** Los servicios sin las operaciones que cambian algo en ARCA. */
+export type ReadOnlyArcaServices = {
+  readonly [Service in keyof ArcaServices]: {
+    readonly [
+      Operation in keyof ArcaServices[Service] as IsQuery<ArcaServices[Service][Operation]> extends true
+        ? Operation
+        : never
+    ]: ArcaServices[Service][Operation];
+  };
+};
 
 /** El servidor de los servicios de facturación en producción negocia DHE con una clave débil (ver `withoutDhe`). */
 const WEAK_DHE_HOST = 'servicios1.afip.gov.ar';
@@ -118,6 +140,12 @@ export async function runOperation(
   const { entorno } = options;
   const { kind, onlyIn, output } = operation;
 
+  if (kind === 'write' && options.soloLectura) {
+    throw new ArcaError('SOLO_LECTURA', `${name} cambia datos en ARCA, y estás en modo solo lectura.`, {
+      enviado: false,
+    });
+  }
+
   if (onlyIn && onlyIn !== entorno) {
     throw invalid(`${name} de ${service.name} existe solo en ${onlyIn}, y estás en ${entorno}.`);
   }
@@ -129,7 +157,13 @@ export async function runOperation(
   const addresses: Readonly<Record<string, string | undefined>> = options.direcciones ?? {};
   const address = addresses[service.name] ?? service.url[entorno];
   const body = await buildBody(options, service, operation, request, senal);
-  const answer = await callSoap({
+  const details = {
+    clase: kind === 'write' ? 'escritura' : 'consulta',
+    entorno,
+    operacion: name,
+    servicio: service.name,
+  } as const;
+  const call: SoapRequest = {
     action: operation.action,
     ...(body ? { body } : {}),
     endpoint: {
@@ -140,7 +174,8 @@ export async function runOperation(
     ...(options.agente ? { agent: options.agente } : {}),
     ...(plazoMs === undefined ? {} : { timeoutMs: plazoMs }),
     ...(kind === 'write' ? { kind } : { kind, ...(senal ? { signal: senal } : {}) }),
-  });
+  };
+  const answer = await withEvents(options.alPedir, details, async () => callSoap(call));
 
   // Un servicio que el SDK no trae puede no declarar qué contesta: se entrega lo que vino, como texto.
   if (!output) {
@@ -158,6 +193,8 @@ export async function runOperation(
  * Los servicios de ARCA tal como son: `servicios.wsfe.FECompUltimoAutorizado({ PtoVta: 1, CbteTipo: 11 })`. La
  * credencial la agrega el SDK. Lo que ARCA rechaza viene en la respuesta (`Errors`, `Observaciones`), no como error.
  */
+export function createServices(options: ServicesOptions & { readonly soloLectura: true }): ReadOnlyArcaServices;
+export function createServices(options: ServicesOptions): ArcaServices;
 export function createServices(options: ServicesOptions): ArcaServices {
   if (options.acceso && options.acceso.entorno !== options.entorno) {
     throw invalid(`El acceso es de ${options.acceso.entorno} y los servicios, de ${options.entorno}.`);

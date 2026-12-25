@@ -3,6 +3,7 @@ import type { Agent } from 'node:https';
 import { setTimeout as wait } from 'node:timers/promises';
 
 import { ArcaError, type ArcaErrorCode } from '../transport/errors.js';
+import { type ArcaListener, withEvents } from '../transport/events.js';
 import { callSoap } from '../transport/soap.js';
 import { parseXml, type XmlElement } from '../transport/xml-reader.js';
 import { writeXml } from '../transport/xml-writer.js';
@@ -15,6 +16,8 @@ export type ArcaEnvironment = 'produccion' | 'testing';
 export interface AccessOptions {
   /** Para salir por un proxy. */
   readonly agente?: Agent;
+  /** Avisa cuándo empieza y cómo termina cada login en ARCA. Con un ticket guardado no hay login. */
+  readonly alPedir?: ArcaListener;
   /** El `.crt` que dio ARCA, en PEM. */
   readonly certificado: string;
   /** La clave privada con la que se pidió el certificado, en PEM. Solo firma: no sale de este programa. */
@@ -222,7 +225,11 @@ export class ArcaAccess {
     let request = requestsInFlight.get(key);
 
     if (!request) {
-      request = this.request(servicio).finally(() => requestsInFlight.delete(key));
+      request = withEvents(
+        this.options.alPedir,
+        { clase: 'login', entorno: this.entorno, operacion: 'loginCms', servicio },
+        async () => this.request(servicio),
+      ).finally(() => requestsInFlight.delete(key));
       requestsInFlight.set(key, request);
     }
 

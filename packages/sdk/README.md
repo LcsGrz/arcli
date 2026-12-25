@@ -61,6 +61,30 @@ Una consulta se puede cancelar con `{ senal }`. Lo que emite, informa o acepta a
 | `veconsumerws`                                                                 | Comunicaciones del Domicilio Fiscal Electrónico      |
 | `wsaa`                                                                         | Login: lo usa `ArcaAccess`                           |
 
+### Solo lectura
+
+Con `soloLectura: true`, lo que emite, informa o acepta algo en ARCA falla antes de salir, y no figura en los tipos. Sirve para conectar un tablero, un script de consulta o una IA sin riesgo de emitir.
+
+```js
+const consultas = createServices({ acceso, cuit: '20111111112', entorno: 'testing', soloLectura: true });
+```
+
+### Registrar cada pedido
+
+`alPedir` recibe un aviso cuando empieza un pedido y otro cuando termina, con el servicio, la operación, cuánto tardó y el resultado. También se le puede pasar a `ArcaAccess`, para los logins. El SDK no guarda ni manda nada.
+
+```js
+const arca = createServices({
+  acceso,
+  cuit: '20111111112',
+  entorno: 'testing',
+  alPedir: (evento) => console.log(evento),
+});
+// { clase: 'escritura', servicio: 'wsfe', operacion: 'FECAESolicitar', tipo: 'fin', resultado: 'ok', duracionMs: 840, … }
+```
+
+Los avisos no llevan la clave, el ticket ni ningún dato del pedido o de la respuesta. Si tu función falla, el pedido sigue igual.
+
 ## Usar un servicio que no está
 
 ARCA tiene otros servicios, y publica nuevos. Con `createService` se usa cualquiera a partir de su WSDL. Este ejemplo corre tal como está, sin certificado:
@@ -108,18 +132,19 @@ const { total, neto, iva, exento, noGravado, alicuotas } = calcularImportes({
 
 Ninguno muestra la clave, el ticket ni el pedido. Todos son `ArcaError`, con un `codigo` que no cambia entre versiones:
 
-| `codigo`                 | Qué pasó                                                             |
-| ------------------------ | -------------------------------------------------------------------- |
-| `ENTRADA_INVALIDA`       | Un dato del pedido no sirve. No se mandó nada                        |
-| `CERTIFICADO_INVALIDO`   | No se puede leer, o ARCA no lo reconoce en ese entorno               |
-| `CERTIFICADO_VENCIDO`    | Hay que sacar uno nuevo en ARCA                                      |
-| `CLAVE_NO_COINCIDE`      | La clave privada no es la del certificado                            |
-| `SERVICIO_NO_AUTORIZADO` | Falta autorizar el certificado a ese servicio en ARCA                |
-| `TICKET_EN_USO`          | ARCA ya entregó un ticket y no está guardado acá                     |
-| `SIN_CONEXION`           | No se pudo conectar, o la conexión se cortó                          |
-| `PLAZO_VENCIDO`          | ARCA no terminó de contestar a tiempo                                |
-| `CONSULTA_CANCELADA`     | La cancelaste con tu `AbortSignal`                                   |
-| `ERROR_SOAP`             | ARCA contestó con un error SOAP: está en `falla`                     |
-| `RESPUESTA_ILEGIBLE`     | Lo que llegó no es una respuesta de ARCA; `estadoHttp` dice cuál fue |
+| `codigo`                 | Qué pasó                                                                |
+| ------------------------ | ----------------------------------------------------------------------- |
+| `ENTRADA_INVALIDA`       | Un dato del pedido no sirve. No se mandó nada                           |
+| `CERTIFICADO_INVALIDO`   | No se puede leer, o ARCA no lo reconoce en ese entorno                  |
+| `CERTIFICADO_VENCIDO`    | Hay que sacar uno nuevo en ARCA                                         |
+| `CLAVE_NO_COINCIDE`      | La clave privada no es la del certificado                               |
+| `SERVICIO_NO_AUTORIZADO` | Falta autorizar el certificado a ese servicio en ARCA                   |
+| `TICKET_EN_USO`          | ARCA ya entregó un ticket y no está guardado acá                        |
+| `SIN_CONEXION`           | No se pudo conectar, o la conexión se cortó                             |
+| `PLAZO_VENCIDO`          | ARCA no terminó de contestar a tiempo                                   |
+| `CONSULTA_CANCELADA`     | La cancelaste con tu `AbortSignal`                                      |
+| `SOLO_LECTURA`           | La operación cambia algo en ARCA y pediste `soloLectura`. No salió nada |
+| `ERROR_SOAP`             | ARCA contestó con un error SOAP: está en `falla`                        |
+| `RESPUESTA_ILEGIBLE`     | Lo que llegó no es una respuesta de ARCA; `estadoHttp` dice cuál fue    |
 
 `enviado` dice si el pedido pudo haber llegado a ARCA. En una emisión, con `true` hay que consultar el comprobante antes de volver a emitir.

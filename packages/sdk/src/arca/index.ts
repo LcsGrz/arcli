@@ -4,12 +4,13 @@ export type { FileTicketsOptions, Ticket, TicketStore } from './access/ticket-st
 export { fileTickets, memoryTickets } from './access/ticket-store.js';
 export type { ArcaService, ServiceOptions } from './services/create-service.js';
 export { createService } from './services/create-service.js';
-export type { ServicesOptions } from './services/create-services.js';
+export type { ReadOnlyArcaServices, ServicesOptions } from './services/create-services.js';
 export { createServices } from './services/create-services.js';
 export type * from './services/index.js';
 export type { Answer, Query, QueryOptions, Write, WriteOptions } from './services/operation.js';
 export type { ArcaErrorCode, ArcaFault } from './transport/errors.js';
 export { ArcaError } from './transport/errors.js';
+export type { ArcaEvent, ArcaListener } from './transport/events.js';
 export type { SoapEndpoint, SoapQuery, SoapRequest, SoapWrite } from './transport/soap.js';
 export { callSoap } from './transport/soap.js';
 export type { XmlElement } from './transport/xml-reader.js';

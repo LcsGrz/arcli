@@ -90,6 +90,19 @@ describe('un servicio que el SDK no trae', () => {
     expect(server.received).toHaveLength(0);
   });
 
+  it('en solo lectura anda solo lo que se declaró como consulta', async () => {
+    answering('<FEDummyResponse/>');
+
+    const service = create({ consultas: ['FEDummy'], soloLectura: true });
+
+    await expect(service.llamar('FEDummy')).resolves.toEqual({});
+    await expect(service.llamar('FECompUltimoAutorizado', { CbteTipo: 11, PtoVta: 4 })).rejects.toMatchObject({
+      codigo: 'SOLO_LECTURA',
+      enviado: false,
+    });
+    expect(server.received).toHaveLength(1);
+  });
+
   it.each(['FEBorrar', 'constructor'])('una operación que no existe: %s', async (name) => {
     await expect(create().llamar(name)).rejects.toMatchObject({
       codigo: 'ENTRADA_INVALIDA',

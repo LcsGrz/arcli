@@ -10,6 +10,7 @@ export type ArcaErrorCode =
   | 'RESPUESTA_ILEGIBLE'
   | 'SERVICIO_NO_AUTORIZADO'
   | 'SIN_CONEXION'
+  | 'SOLO_LECTURA'
   | 'TICKET_EN_USO';
 
 /** El `Fault` de SOAP tal como lo mandó ARCA, por ejemplo `ns1:coe.alreadyAuthenticated`. */

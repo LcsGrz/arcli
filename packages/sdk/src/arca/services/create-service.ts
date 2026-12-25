@@ -5,8 +5,11 @@ import { runOperation, type ServicesOptions } from './create-services.js';
 import type { QueryOptions, ServiceDefinition } from './operation.js';
 import { readWsdl, toDefinition } from './wsdl.js';
 
-export interface ServiceOptions extends Pick<ServicesOptions, 'acceso' | 'agente' | 'cuit'> {
-  /** Las operaciones que solo leen: se pueden cancelar. Las demás se tratan como una emisión. */
+export interface ServiceOptions extends Pick<
+  ServicesOptions,
+  'acceso' | 'agente' | 'alPedir' | 'cuit' | 'soloLectura'
+> {
+  /** Las operaciones que solo leen: se pueden cancelar y andan con `soloLectura`. Las demás se tratan como una emisión. */
   readonly consultas?: readonly string[];
   /** Si no es la que dice el WSDL. */
   readonly direccion?: string;
@@ -55,14 +58,16 @@ function readDefinition({ consultas = [], direccion, nombre, wsdl }: ServiceOpti
 
 /** Un servicio de ARCA que el SDK no trae, a partir de su WSDL. */
 export function createService(options: ServiceOptions): ArcaService {
-  const { acceso, agente, cuit, nombre } = options;
+  const { acceso, agente, alPedir, cuit, nombre, soloLectura } = options;
   const service = readDefinition(options);
   const settings: ServicesOptions = {
     ...(acceso ? { acceso } : {}),
     ...(agente ? { agente } : {}),
+    ...(alPedir ? { alPedir } : {}),
     ...(cuit === undefined ? {} : { cuit }),
     // Las dos direcciones son la misma: el entorno es el del WSDL.
     entorno: acceso?.entorno ?? 'testing',
+    ...(soloLectura ? { soloLectura } : {}),
   };
 
   return {

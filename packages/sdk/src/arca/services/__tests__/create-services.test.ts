@@ -3,8 +3,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, expectTypeOf, it } f
 
 import { startHttpsServer } from '../../transport/__tests__/https-server.js';
 import { ArcaError } from '../../transport/errors.js';
-import { createServices, type ServicesOptions } from '../create-services.js';
-import type { ArcaServices } from '../index.js';
+import type { ArcaEvent } from '../../transport/events.js';
+import { createServices, type ReadOnlyArcaServices, type ServicesOptions } from '../create-services.js';
+import { type ArcaServices, DEFINITIONS } from '../index.js';
 
 let server: Awaited<ReturnType<typeof startHttpsServer>>;
 let answer: (response: ServerResponse) => void;
@@ -256,6 +257,121 @@ describe('la respuesta', () => {
       codigo: 'RESPUESTA_ILEGIBLE',
       enviado: true,
     });
+  });
+});
+
+describe('los avisos', () => {
+  const issue = {
+    FeCAEReq: {
+      FeCabReq: { CantReg: 1, CbteTipo: 11, PtoVta: 4 },
+      FeDetReq: {
+        FECAEDetRequest: [
+          {
+            CbteDesde: 1,
+            CbteHasta: 1,
+            Concepto: 1,
+            DocNro: 30_712_345_678,
+            DocTipo: 80,
+            ImpIVA: 0,
+            ImpNeto: 98_765.43,
+            ImpOpEx: 0,
+            ImpTotal: 98_765.43,
+            ImpTotConc: 0,
+            ImpTrib: 0,
+          },
+        ],
+      },
+    },
+  };
+
+  it('dicen qué se pidió, cuánto tardó y cómo terminó, sin un solo dato del pedido', async () => {
+    const events: ArcaEvent[] = [];
+
+    answering(
+      '<FECAESolicitarResponse><FECAESolicitarResult><FeCabResp><Cuit>20111111112</Cuit></FeCabResp></FECAESolicitarResult></FECAESolicitarResponse>',
+    );
+    await services({ alPedir: (event) => events.push(event) }).wsfe.FECAESolicitar(issue);
+
+    const base = {
+      clase: 'escritura',
+      entorno: 'testing',
+      id: events[0]?.id,
+      operacion: 'FECAESolicitar',
+      servicio: 'wsfe',
+    };
+
+    // Con `toEqual`: un campo nuevo tiene que pasar por acá.
+    expect(events).toEqual([
+      { ...base, tipo: 'inicio' },
+      { ...base, duracionMs: expect.any(Number) as number, enviado: true, resultado: 'ok', tipo: 'fin' },
+    ]);
+    expect(JSON.stringify(events)).not.toMatch(/30712345678|98765|20111111112|T&/);
+  });
+
+  it('un error también termina, con su código', async () => {
+    const events: ArcaEvent[] = [];
+
+    answer = (response) => response.end('<html></html>');
+    await failure(services({ alPedir: (event) => events.push(event) }).wsfe.FEDummy());
+
+    expect(events.map(({ tipo }) => tipo)).toEqual(['inicio', 'fin']);
+    expect(events.at(-1)).toMatchObject({ clase: 'consulta', enviado: true, resultado: 'RESPUESTA_ILEGIBLE' });
+  });
+
+  it.each([
+    [
+      'en el momento',
+      () => {
+        throw new Error('de quien escucha');
+      },
+    ],
+    ['más tarde', async () => Promise.reject(new Error('de quien escucha'))],
+  ])('si quien escucha falla %s, la emisión sigue igual', async (_case, alPedir) => {
+    answering('<FECAESolicitarResponse/>');
+    await expect(services({ alPedir }).wsfe.FECAESolicitar(issue)).resolves.toEqual({});
+  });
+});
+
+describe('en solo lectura', () => {
+  it('no sale nada que cambie algo en ARCA, ni se pide un login', async () => {
+    const readOnly = services({ soloLectura: true });
+    const writes = Object.values(DEFINITIONS).flatMap(({ name, operations }) =>
+      Object.entries(operations)
+        .filter(([, { kind }]) => kind === 'write')
+        .map(([operation]) => ({ name, operation })),
+    );
+
+    expect(writes).toHaveLength(22);
+
+    for (const { name, operation } of writes) {
+      const service = readOnly[name as keyof ArcaServices] as unknown as Record<string, () => Promise<unknown>>;
+
+      expect(await failure(service[operation]?.() ?? Promise.resolve()), `${name}.${operation}`).toMatchObject({
+        codigo: 'SOLO_LECTURA',
+        enviado: false,
+      });
+    }
+
+    expect(server.received).toHaveLength(0);
+    expect(logins).toEqual([]);
+  });
+
+  it('las consultas andan', async () => {
+    answering('<FEDummyResponse/>');
+    await expect(services({ soloLectura: true }).wsfe.FEDummy()).resolves.toEqual({});
+  });
+
+  it('lo que emite no está en los tipos', () => {
+    const check = (arca: ReadOnlyArcaServices) => [
+      arca.wsfe.FECompConsultar,
+      arca.wsfecred.dummy,
+      // @ts-expect-error Emite.
+      arca.wsfe.FECAESolicitar,
+      // @ts-expect-error Da la comunicación por leída.
+      arca.veconsumerws.consumirComunicacion,
+    ];
+
+    expect(check).toBeTypeOf('function');
   });
 });
 

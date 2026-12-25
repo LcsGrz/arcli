@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { certificateFor, type startHttpsServer as StartServer } from '../../transport/__tests__/https-server.js';
 import { startHttpsServer } from '../../transport/__tests__/https-server.js';
 import { ArcaError } from '../../transport/errors.js';
+import type { ArcaEvent } from '../../transport/events.js';
 import { parseXml } from '../../transport/xml-reader.js';
 import { type AccessOptions, ArcaAccess } from '../access.js';
 import { fileTickets, memoryTickets, type TicketStore } from '../ticket-store.js';
@@ -349,5 +350,35 @@ describe('fileTickets', () => {
     writeFileSync(path, Buffer.concat([bytes.subarray(0, -1), Buffer.from([(bytes.at(-1) ?? 0) ^ 1])]));
     expect(await store.leer('a')).toBeUndefined();
     expect(() => fileTickets({ carpeta: folder, claveDeCifrado: randomBytes(16) })).toThrow(ArcaError);
+  });
+});
+
+describe('los avisos', () => {
+  it('uno al empezar y otro al terminar cada login, sin nada de la credencial', async () => {
+    const events: ArcaEvent[] = [];
+    const watched = access({ alPedir: (event) => events.push(event) });
+
+    await Promise.all([watched.ticket('wsfe'), watched.ticket('wsfe')]);
+    await watched.ticket('wsfe');
+
+    expect(events).toEqual([
+      expect.objectContaining({ clase: 'login', servicio: 'wsfe', tipo: 'inicio' }),
+      expect.objectContaining({ enviado: true, resultado: 'ok', tipo: 'fin' }),
+    ]);
+
+    const text = JSON.stringify(events);
+
+    for (const secret of ['TOKEN', 'SIGN', 'BEGIN', 'arcli-prueba']) {
+      expect(text).not.toContain(secret);
+    }
+  });
+
+  it('un rechazo dice su código', async () => {
+    const events: ArcaEvent[] = [];
+
+    wsaa = (response) => giveFault(response, 'coe.notAuthorized');
+    await failure(access({ alPedir: (event) => events.push(event) }).ticket('wsfe'));
+
+    expect(events.at(-1)).toMatchObject({ resultado: 'SERVICIO_NO_AUTORIZADO', tipo: 'fin' });
   });
 });
