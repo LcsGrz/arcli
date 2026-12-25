@@ -78,3 +78,21 @@ export function applyRowEdits<T>(
 
   return { edit, rows: kept };
 }
+
+/**
+ * Lo que hace Enter en el editor de ítems: los ítems sin los borrados y, de esos, cuáles se vuelven a preguntar
+ * (posición en la lista nueva). Nunca deja la lista vacía: si las marcas borrarían todo, no borra nada (el editor ya no
+ * lo permite).
+ */
+export function applyItemEdits<T>(
+  items: readonly T[],
+  edits: Pick<RowEdits, 'edit' | 'remove'>,
+): { readonly edit: number[]; readonly items: T[] } {
+  const applied = applyRowEdits(items, edits);
+
+  if (applied.rows.length === 0) {
+    return { edit: [...edits.edit], items: [...items] };
+  }
+
+  return { edit: applied.edit, items: applied.rows };
+}

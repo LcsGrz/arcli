@@ -16,6 +16,7 @@ import { runInteractiveMode } from '../interactive-mode';
 
 import { DO_NOT_EMIT, EMIT, type OnePathRun, runAssistant, runCommand, useOnePathFixture } from './one-path.fixture';
 import { ctrlC, type Steps } from './one-path.prompts';
+import { editing } from './script';
 
 /*
  * Tests primero de "Cargar un archivo" en el asistente: el lote navegable de `--cargar` (la vista del lote, un
@@ -51,6 +52,8 @@ const reviewBatchResult = vi.hoisted(() => vi.fn<(options: ReviewBatchResultOpti
 const seen = vi.hoisted(() => ({
   /** Las teclas de cada "¿Emitimos?" (la c copia el comando equivalente). */
   emitKeys: [] as string[][],
+  /** La salida con Tab que ofreció cada pregunta del monto total. */
+  amountTabs: [] as Array<string | undefined>,
   /** Las filas de cada "¿Qué datos cambiamos?". */
   editRows: [] as string[][],
   inlineErrors: [] as string[],
@@ -108,8 +111,13 @@ vi.mock('../prompts', async (original) => {
   return {
     ...base,
     askPathStep: askPath,
-    askTextStep: (message: string, options?: TextOptions) =>
-      isFileQuestion(message) ? askPath(message, options) : base.askTextStep(message, options),
+    askTextStep: (message: string, options?: TextOptions) => {
+      if (/Monto total/.test(message)) {
+        seen.amountTabs.push(options?.tab);
+      }
+
+      return isFileQuestion(message) ? askPath(message, options) : base.askTextStep(message, options);
+    },
     chooseManyStep: (...args: Parameters<typeof actual.chooseManyStep>) => {
       seen.editRows.push(args[1].flatMap((choice) => ('name' in choice ? [String(choice.name)] : [])));
 
@@ -165,6 +173,7 @@ let folder = '';
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'arcli-cargar-'));
+  seen.amountTabs = [];
   seen.editRows = [];
   seen.inlineErrors = [];
   seen.menus = [];
@@ -573,7 +582,7 @@ describe('Cargar un archivo: un solo comprobante', () => {
     expect(amounts(run)).toEqual([1800]);
   });
 
-  it('con ítems no ofrece editar el monto, que es su suma', async () => {
+  it('con ítems, editar el monto abre el editor de ítems y el total es su suma', async () => {
     const path = writeJson(
       'factura.json',
       JSON.stringify({
@@ -587,18 +596,54 @@ describe('Cargar un archivo: un solo comprobante', () => {
       ...FACTURA_C_STEPS,
       [FILE, path],
       [/Emitimos/, 'No, editar datos'],
-      [WHAT_TO_EDIT, ['Concepto']],
-      [/Qué estás facturando/, 'Productos'],
+      [WHAT_TO_EDIT, ['Monto total']],
+      [/Ítems de la factura C \(1\)/, editing({ edit: ['Remera'] })],
+      [/Descripción del ítem 1/, 'Remera'],
+      [/Cantidad/, '3'],
+      [/Importe|Precio unitario/, '750'],
+      [/Importe total de la factura C: \$ 2\.250/, 'Confirmar'],
       EMIT,
       EXIT,
     ];
     const run = await assistant(steps);
 
     expectRan(run, steps);
-    expect(seen.editRows).toHaveLength(1);
-    expect(seen.editRows.join()).toContain('Concepto');
-    expect(seen.editRows.join()).not.toContain('Monto total');
-    expect(amounts(run)).toEqual([1500]);
+    expect(seen.editRows.join()).toContain('Monto total');
+    expect(amounts(run)).toEqual([2250]);
+  });
+});
+
+describe('Cargar un archivo: el monto y los ítems', () => {
+  it.each([
+    ['sin importe exento, ofrece cargar ítems con Tab', {}, 'cargar ítems (cantidad y precio)'],
+    ['con importe exento, no: con ítems va todo gravado', { importeExento: 100 }, undefined],
+  ])('%s', async (_name, extra, tab) => {
+    const path = writeJson(
+      'factura.json',
+      JSON.stringify({
+        concepto: 'productos',
+        ivaReceptor: 'responsable-inscripto',
+        montoTotal: 1500,
+        numeroDocumento: 30_709_965_812,
+        tipoDocumento: 'cuit',
+        ...extra,
+      }),
+    );
+    const steps: Steps = [
+      OPEN,
+      FAMILIA_FACTURAS,
+      [/Qué factura/, 'Factura A'],
+      [FILE, path],
+      [/Emitimos/, 'No, editar datos'],
+      [WHAT_TO_EDIT, ['Monto total']],
+      [/Monto total/, '1500'],
+      DO_NOT_EMIT,
+      EXIT,
+    ];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+    expect(seen.amountTabs).toEqual([tab]);
   });
 });
 

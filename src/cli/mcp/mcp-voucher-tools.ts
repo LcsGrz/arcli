@@ -7,6 +7,7 @@ import { defined } from '../../lib/objects/defined';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
 import { isForeignCurrency } from '../../modules/billing/billing.currency';
 import { billingPayloadRows } from '../../modules/billing/billing.display';
+import { parseBillingItems } from '../../modules/billing/billing.items';
 import { billingJsonInputSchema } from '../../modules/billing/billing.json-input';
 import { PDF_DESCRIPTION_MAX } from '../../modules/billing/pdf-description';
 import type { UnnumberedVoucherRequest } from '../../modules/billing/voucher-request';
@@ -16,15 +17,18 @@ import {
   ivaConditionFromCode,
   ivaRateFromId,
 } from '../../modules/catalog/arca-codes';
+import { toIsoCurrencyCode } from '../../modules/catalog/currency-codes';
 import { getVoucherKindByShortcut, VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
 import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import { billingConceptValueSchema, billingIvaConditionSchema } from '../../modules/catalog/voucher-values';
 import type { SerializedClient } from '../../modules/clients/client-changes.presenter';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
+import { describeBillingItem } from '../../modules/interactive/billing-items';
 import { shortId } from '../../modules/pending/pending-commands';
 import type { serializePendings } from '../../modules/pending/pendings.presenter';
 import { repeatedSalesQuestion } from '../../modules/pending/repeated-sale.presenter';
 import type { serializePeriodVouchers } from '../../modules/period-vouchers/period-vouchers.export';
+import { itemJsonSchema, itemsFromJson } from '../../modules/vouchers/voucher-item.json-input';
 import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
 import type { ScriptResult } from '../../services/process/run-node-script';
 import { formatEmissionQuestion } from '../emission-texts';
@@ -59,6 +63,9 @@ export function shortcutOf(kinds: ReadonlyArray<{ readonly displayName: string; 
 
 // --- Entrada ----------------------------------------------------------------------------------------------------------
 
+/** Un texto de un ítem: en un renglón, como los demás que salen en el PDF, y sin `|`. */
+const itemText = (max: number) => lineText(max).refine((value) => !value.includes('|'), 'no puede llevar "|"');
+
 /**
  * Las claves de `--cargar`, sin las que emiten, guardan, mandan un email o hacen un PDF, ni las de la FCE, que llevan la cuenta bancaria.
  * Los textos libres salen en el PDF: en un renglón y sin caracteres invisibles, como se ven en el cuadro.
@@ -73,7 +80,6 @@ const voucherInput = billingJsonInputSchema
     email: true,
     emitir: true,
     guardarCliente: true,
-    items: true,
     pdf: true,
     previsualizar: true,
     transferencia: true,
@@ -82,6 +88,16 @@ const voucherInput = billingJsonInputSchema
     cliente: lineText(100).optional(),
     condicionVenta: lineText(200).nullable().optional(),
     descripcion: lineText(PDF_DESCRIPTION_MAX).optional(),
+    // Como `--item`: sin `|`, que separa las partes (así los escribe el comando que se le da a la persona).
+    items: z
+      .array(
+        itemJsonSchema.extend({
+          codigo: itemText(50).optional(),
+          descripcion: itemText(PDF_DESCRIPTION_MAX),
+          unidad: z.union([itemText(50), z.number()]).optional(),
+        }),
+      )
+      .optional(),
     receptorDomicilio: lineText(200).optional(),
     receptorNombre: lineText(200).optional(),
   });
@@ -91,6 +107,7 @@ const input = {
     [
       'Los datos del comprobante. Lo que falte sale de la configuración de la persona.',
       'montoTotal: el total, con IVA incluido.',
+      'items: en lugar de montoTotal (nunca los dos), los renglones del PDF con `descripcion`, `cantidad` y `precioUnitario` (con IVA incluido); el total es su suma.',
       `concepto: ${billingConceptValueSchema.options.join(', ')}.`,
       'Para quién: cliente (uno guardado), o tipoDocumento (cuit, cuil, dni, consumidor-final) con numeroDocumento.',
       `ivaReceptor: ${billingIvaConditionSchema.options.join(', ')}.`,
@@ -382,6 +399,15 @@ function confirmedVoucher(
   });
 }
 
+/** Un renglón del cuadro por ítem: "Ítem 1: Remera, 2 x $ 15.000 = $ 30.000". */
+function itemRows({ items = [] }: VoucherInput, currency: string): ChangeRow[] {
+  return parseBillingItems(itemsFromJson(items)).flatMap((item, index) => {
+    const { detail, title, total } = describeBillingItem(item, toIsoCurrencyCode(currency));
+
+    return row(`Ítem ${index + 1}`, `${title}, ${detail} = ${total}`);
+  });
+}
+
 /** Lo que dice la casilla del sí. */
 export const EMIT_LABEL = 'Sí, emitir';
 
@@ -452,7 +478,9 @@ const emitVoucher = defineConfirmedTool({
           receiver: { ivaConditionFromPadron: false, name: receiver.receptorNombre },
         }).flatMap(([dato, ahora]) => row(dato, ahora)),
         ...row('Domicilio', receiver.receptorDomicilio),
-        ...row('Descripción', comprobante.descripcion),
+        ...itemRows(comprobante, solicitud.MonId),
+        // Con ítems la descripción no se usa: va el aviso de la vista previa.
+        ...row('Descripción', comprobante.items?.length ? undefined : comprobante.descripcion),
         ...row('Condición de venta', comprobante.condicionVenta === null ? 'ninguna' : comprobante.condicionVenta),
         ...avisos.flatMap((aviso) => row('Aviso', aviso)),
       ],

@@ -10,6 +10,7 @@ import { resolveBankAccountChoice } from '../config/bank-account-choice';
 import type { BankAccount } from '../config/bank-accounts';
 import { voucherEmailFlags } from '../email/email-request';
 import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
+import { formatItemArgument } from '../vouchers/voucher-item';
 
 import { currencyFromSavedClient } from './habitual-prefill';
 import type { SavedClientChoice } from './saved-client-choice';
@@ -61,7 +62,8 @@ function habitualPdfFlags(input: BillingCommandInput, client: SavedClientChoice)
   const { condicionVenta, descripcion } = client.habitual;
   const flags: string[] = [];
 
-  if (input.pdfDescription !== descripcion)
+  // Con ítems la descripción no se usa.
+  if (!input.items && input.pdfDescription !== descripcion)
     flags.push('--descripcion', input.pdfDescription ?? DEFAULT_PDF_DESCRIPTION);
 
   if (input.saleCondition === null) {
@@ -184,8 +186,11 @@ export function buildEquivalentCommand(input: BillingCommandInput, options: Equi
   const parts = [
     'arcli',
     input.shortcut,
-    '-m',
-    formatArgentineAmountInput(input.totalAmount),
+    // Con ítems, el total es su suma: van ellos en lugar de `-m`.
+    ...(input.items?.flatMap((item) => ['--item', formatItemArgument(item)]) ?? [
+      '-m',
+      formatArgentineAmountInput(input.totalAmount),
+    ]),
     CONCEPT_FLAGS[input.concept],
     ...(client ? savedClientFlags(input, client) : identityFlags(input)),
   ];

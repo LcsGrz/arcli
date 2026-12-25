@@ -16,7 +16,9 @@ export interface SameAmountStepDef<S> {
  * "¿Mismo monto?" al repetir un comprobante: "Sí" copia el total del original y "No" lo pide en el paso siguiente.
  * Depende del comprobante elegido (`factura`). Lo comparten "Repetir" y "Repetir" E.
  */
-export function sameAmountStep<S extends { readonly sameAmount?: boolean }>(def: SameAmountStepDef<S>): WizardStep<S> {
+export function sameAmountStep<S extends { readonly items?: readonly unknown[]; readonly sameAmount?: boolean }>(
+  def: SameAmountStepDef<S>,
+): WizardStep<S> {
   return {
     dependsOn: ['factura'],
     name: 'mismo-monto',
@@ -27,7 +29,7 @@ export function sameAmountStep<S extends { readonly sameAmount?: boolean }>(def:
         [
           actionChoice('check', `Sí, ${formatMoneyLabel(total, currency)}`, 'mismo' as const),
           // Pide el monto en el paso siguiente: el ✎.
-          actionChoice('edit', 'No, ingresar otro monto', 'otro' as const),
+          actionChoice('edit', state.items ? 'No, cambiar los ítems' : 'No, ingresar otro monto', 'otro' as const),
         ],
         previous?.sameAmount === undefined ? undefined : previous.sameAmount ? 'mismo' : 'otro',
       );

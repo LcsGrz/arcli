@@ -600,6 +600,51 @@ describe('el cuadro', () => {
   });
 });
 
+describe('con ítems', () => {
+  const ITEMS = [
+    { cantidad: 2, descripcion: 'Remera', precioUnitario: 150 },
+    { cantidad: 1, descripcion: 'Envío', precioUnitario: 100 },
+  ];
+  const WITH_ITEMS = { concepto: 'productos', items: ITEMS, tipoDocumento: 'consumidor-final' };
+
+  it('la vista previa y la emisión usan la suma, y el cuadro muestra cada ítem', async () => {
+    await connect(YES);
+
+    expect((await previewOf(WITH_ITEMS, 'fc')).file).toMatchObject({ ImpTotal: 400 });
+    expect((await emit(WITH_ITEMS)).data).toMatchObject({ emitido: 'si', solicitud: { ImpTotal: 400 } });
+    expect(shownMessages()[0]).toContain('Ítem 1: Remera, 2 x $ 150 = $ 300\nÍtem 2: Envío, 1 x $ 100 = $ 100');
+    expect(shownMessages()[0]).toContain('Importe total: $ 400');
+    expect(lastSent()).toContain('<ImpTotal>400</ImpTotal>');
+    expect(await savedVoucher(caeOf())).toMatchObject({ items: [{ descripcion: 'Remera' }, { descripcion: 'Envío' }] });
+  });
+
+  it('el sí de unos ítems no vale para otros', async () => {
+    await connect(YES);
+
+    const input = { comprobante: WITH_ITEMS, entorno: 'testing', tipo: 'fc' };
+    const { requestState } = await rawCall('emitir_comprobante', input);
+    // Los mismos importes, con otra descripción.
+    const items = [{ ...ITEMS[0]!, descripcion: 'Buzo' }, ITEMS[1]!];
+    const other = { ...input, comprobante: { ...WITH_ITEMS, items } };
+    const inputResponses = { confirmacion: YES() };
+
+    expect((await rawCall('emitir_comprobante', other, { inputResponses, requestState })).text).toContain('"cambio"');
+    expect(sentToArca()).toBe(0);
+  });
+
+  it.each([
+    ['ítems y monto juntos', { ...WITH_ITEMS, montoTotal: 400 }],
+    ['una descripción con "|"', { ...WITH_ITEMS, items: [{ ...ITEMS[0]!, descripcion: 'a|b' }] }],
+    ['una descripción con dos renglones', { ...WITH_ITEMS, items: [{ ...ITEMS[0]!, descripcion: 'a\nb' }] }],
+  ])('no acepta %s: no hay cuadro ni se le pide el CAE a ARCA', async (_what, comprobante) => {
+    await connect(YES);
+
+    expect(await emit(comprobante)).toMatchObject({ data: { codigo: 'INPUT_VALIDATION_ERROR' }, isError: true });
+    expect(shownForms()).toEqual([]);
+    expect(sentToArca()).toBe(0);
+  });
+});
+
 describe('el comando para correrlo a mano', () => {
   it.each([
     ['fc', { ...SALE, condicionVenta: 'A 30 días', descripcion: "Clases de O'Higgins", dia: 20 }],
@@ -638,6 +683,17 @@ describe('el comando para correrlo a mano', () => {
       },
     ],
     ['ncc', { ...SALE, periodoAsociado: { desde: '01/11/2026', hasta: '15/11/2026' } }],
+    [
+      'fc',
+      {
+        concepto: 'productos',
+        items: [
+          { cantidad: 2, descripcion: "Remera O'Higgins", precioUnitario: 150.5 },
+          { cantidad: 1, codigo: 'ENV', descripcion: 'Envío', precioUnitario: 99, unidad: 'servicio' },
+        ],
+        tipoDocumento: 'consumidor-final',
+      },
+    ],
     [
       'ncc',
       { ...SALE, comprobanteAsociado: { atajo: 'fc', fecha: '01/11/2026', numero: 41, puntoVenta: 3 }, montoTotal: 1 },
@@ -678,6 +734,6 @@ async function previewOf(comprobante: object, tipo: string) {
 
 /** Los argumentos de un comando con comillas simples de POSIX. */
 const splitCommand = (command: string) =>
-  [...command.matchAll(/(?:[^\s']|'[^']*'|\\')+/g)].map(([word]) =>
+  [...command.matchAll(/(?:\\'|'[^']*'|[^\s'])+/g)].map(([word]) =>
     word.replace(/'([^']*)'|\\'/g, (_match, quoted?: string) => quoted ?? "'"),
   );

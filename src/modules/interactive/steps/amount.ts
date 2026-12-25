@@ -23,7 +23,11 @@ export function amountQuestion(label: string, currencyCode: string | undefined):
  * cambiada despues en los opcionales): el numero no vale en la moneda nueva y hay que volver a escribirlo. `undefined`
  * si coinciden o si el monto no se pregunto (por ejemplo, "¿Mismo monto? Sí", con la moneda trabada).
  */
-function amountCurrencyFailure(asked: string | undefined, final: string | undefined): string | undefined {
+function amountCurrencyFailure(
+  asked: string | undefined,
+  final: string | undefined,
+  items: boolean,
+): string | undefined {
   if (asked === undefined || amountCurrencyCode(asked) === amountCurrencyCode(final)) {
     return undefined;
   }
@@ -31,7 +35,9 @@ function amountCurrencyFailure(asked: string | undefined, final: string | undefi
   const code = amountCurrencyCode(final);
   const name = code === DEFAULT_CURRENCY_CODE ? 'pesos' : code;
 
-  return `Cambiaste la moneda a ${name}: escribí el monto en ${name}.`;
+  return items
+    ? `Cambiaste la moneda a ${name}: revisá los precios de los ítems en ${name}.`
+    : `Cambiaste la moneda a ${name}: escribí el monto en ${name}.`;
 }
 
 /**
@@ -41,8 +47,9 @@ function amountCurrencyFailure(asked: string | undefined, final: string | undefi
 export function amountCurrencyFinalize(
   asked: string | undefined,
   final: string | undefined,
+  items = false,
 ): ReturnType<WizardFinalize<unknown>> {
-  const message = amountCurrencyFailure(asked, final);
+  const message = amountCurrencyFailure(asked, final, items);
 
   return message === undefined ? undefined : { field: AMOUNT_CURRENCY_FIELD, message };
 }

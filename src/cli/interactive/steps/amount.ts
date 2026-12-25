@@ -1,4 +1,6 @@
+import type { BillingItem } from '../../../modules/billing/billing.items';
 import { BILLING_RULES } from '../../../modules/billing/billing.rules';
+import type { VoucherKindDefinition } from '../../../modules/catalog/voucher-kind.types';
 import { amountInputText, parseAmountInput } from '../../../modules/interactive/amount-input';
 import type { BillingRuleScope } from '../../../modules/interactive/billing-optionals';
 import { scopedRuleValidator } from '../../../modules/interactive/rule-validator';
@@ -7,6 +9,10 @@ import { type Lens, reapplyLens } from '../../../modules/interactive/steps/lens'
 import { validateAmount } from '../../../modules/interactive/validators';
 import { BACK, type WizardDependency, type WizardFinalize, type WizardStep } from '../../../modules/interactive/wizard';
 import { askTextStep } from '../prompts';
+import { TAB_ANSWER } from '../text-hints';
+
+import { billingItemsKit, billingItemsSum } from './billing-items';
+import { editItems } from './items-editor';
 
 /**
  * La moneda nueva cuando `finalize` vuelve al monto porque los opcionales cambiaron la moneda en que se escribio
@@ -17,11 +23,14 @@ export interface AmountCurrencyRetry<S> {
   readonly finalize: (inner: WizardFinalize<S>) => WizardFinalize<S>;
   /** La moneda que nombra la pregunta si se volvio por el error de `finalize` (`error`); si no, `undefined`. */
   readonly currency: (error: string | undefined) => string | undefined;
+  /** El estado con todo lo respondido la última vez que se llegó al final, si se llegó. */
+  readonly last: () => S | undefined;
 }
 
 /** `finalCurrency` es la moneda con que sale el comprobante, con todas las respuestas. */
 export function amountCurrencyRetry<S>(finalCurrency: (state: S) => string | undefined): AmountCurrencyRetry<S> {
   let pending: string | undefined;
+  let last: S | undefined;
 
   return {
     currency: (error) => (error ? pending : undefined),
@@ -30,9 +39,11 @@ export function amountCurrencyRetry<S>(finalCurrency: (state: S) => string | und
       const fields = failed ? [failed.field].flat() : [];
 
       pending = fields.includes(AMOUNT_CURRENCY_FIELD) ? finalCurrency(state) : undefined;
+      last = state;
 
       return failed;
     },
+    last: () => last,
   };
 }
 
@@ -63,7 +74,19 @@ export interface AmountStepDef<S> {
   readonly skip?: (state: S) => boolean;
   /** Los campos de la entrada que escribe, para `finalize`. */
   readonly writes?: readonly string[];
+  /** Con esto, en lugar del monto se pueden cargar ítems (Tab): el total es su suma. */
+  readonly items?: AmountItemsDef<S>;
 }
+
+interface AmountItemsDef<S> {
+  readonly list: Lens<S, BillingItem[]>;
+  readonly voucherKind: (state: S) => VoucherKindDefinition;
+  /** Si con lo ya elegido se pueden cargar ítems (`itemsFit`). */
+  readonly offered: (state: S) => boolean;
+}
+
+/** Lo que dice la ayuda de la pregunta del monto. */
+const ITEMS_TAB_HINT = 'cargar ítems (cantidad y precio)';
 
 /**
  * Con `retry`, la moneda en que se escribio la ultima respuesta (`amountCurrency`), si sigue valiendo: al editar el
@@ -79,32 +102,80 @@ function askedCurrency<S>(def: AmountStepDef<S>, previous: Partial<S> | undefine
 
 /**
  * El monto, escrito como en los flags (`1.500,50`) y validado igual, con la moneda en la pregunta si no es pesos
- * (REV-74, #12). Al volver arranca escrito. Lo comparten "Emitir factura" y "Emitir recibo", las notas, "Repetir" y la
- * E.
+ * (REV-74, #12). Al volver arranca escrito. Lo comparten "Emitir factura" y "Emitir recibo", las notas, "Repetir" y
+ * "Cargar un archivo". Con `items`, Tab pasa a cargarlos (`editItems`) y con ellos ya cargados (o copiados) arranca ahí.
  */
 export function amountStep<S>(def: AmountStepDef<S>): WizardStep<S> {
   return {
     dependsOn: def.dependsOn,
     name: def.name ?? 'monto',
-    run: async (state, { error, previous, proposed }) => {
+    run: async (state, { error, memo, previous, proposed }) => {
       const currency = def.retry?.currency(error) ?? askedCurrency(def, previous) ?? def.currency(state);
       const label = typeof def.label === 'string' ? def.label : def.label(state);
-      const answer = await askTextStep(amountQuestion(label, currency), {
-        // Si `finalize` propone un monto (el que cierra con las alícuotas), arranca escrito con ese.
-        previousAnswer: amountInputText(
-          proposed ? def.amount.get(proposed as S) : previous ? def.amount.get(previous as S) : undefined,
-        ),
-        validate: def.validate?.(state) ?? validateAmount,
-      });
+      const latest = def.retry?.last();
+      const offered = def.items !== undefined && def.items.offered(state) && (!latest || def.items.offered(latest));
+      // Lo ya respondido manda (con monto, sin ítems); sin respuesta, los copiados.
+      const start = offered ? (def.items?.list.get(previous ? (previous as S) : state) ?? []) : [];
+      let loading = start.length > 0;
+      // Si se llegó con Tab, Esc en la primera pantalla de los ítems vuelve al monto.
+      let fromAmount = false;
+      // Los ítems que se descartaron no dejan su suma escrita.
+      let dropped = false;
+      const written = (amount: number | undefined, items?: BillingItem[]) => {
+        const patch = {
+          ...(def.write ? def.write(amount, state) : def.amount.set(amount, state)),
+          ...def.items?.list.set(items, state),
+        };
 
-      if (answer === BACK) {
-        return BACK;
+        return def.retry ? ({ ...patch, amountCurrency: amountCurrencyCode(currency) } as Partial<S>) : patch;
+      };
+
+      for (;;) {
+        if (loading && def.items) {
+          const kit = billingItemsKit({
+            currency: amountCurrencyCode(currency),
+            validateTotal: (total) => (def.validate?.(state) ?? validateAmount)(amountInputText(total) ?? ''),
+            voucherKind: def.items.voucherKind(state),
+          });
+          const items = await editItems(kit, { memo, quietCurrency: error !== undefined, start });
+
+          if (items === BACK) {
+            if (!fromAmount) {
+              return BACK;
+            }
+          } else if (items === 'monto') {
+            dropped = true;
+          } else {
+            return written(billingItemsSum(items), items);
+          }
+
+          loading = false;
+          continue;
+        }
+
+        const answer = await askTextStep(amountQuestion(label, currency), {
+          // Si `finalize` propone un monto (el que cierra con las alícuotas), arranca escrito con ese.
+          previousAnswer: dropped
+            ? undefined
+            : amountInputText(
+                proposed ? def.amount.get(proposed as S) : previous ? def.amount.get(previous as S) : undefined,
+              ),
+          tab: offered ? ITEMS_TAB_HINT : undefined,
+          validate: def.validate?.(state) ?? validateAmount,
+        });
+
+        if (answer === BACK) {
+          return BACK;
+        }
+
+        if (answer === TAB_ANSWER) {
+          loading = true;
+          fromAmount = true;
+          continue;
+        }
+
+        return written(parseAmountInput(answer));
       }
-
-      const amount = parseAmountInput(answer);
-      const written = def.write ? def.write(amount, state) : def.amount.set(amount, state);
-
-      return def.retry ? ({ ...written, amountCurrency: amountCurrencyCode(currency) } as Partial<S>) : written;
     },
     reapply: def.reapply ?? reapplyLens(def.amount),
     skip: def.skip,

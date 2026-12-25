@@ -7,6 +7,8 @@ import { describeConsumerIdentity } from '../../modules/interactive/consumer-ide
 import { describeOptionalGroup, type OptionalGroupDef } from '../../modules/interactive/optional-group';
 import type { WizardStep } from '../../modules/interactive/wizard';
 
+import { itemsCount } from './steps/items-editor';
+
 /**
  * Los datos de "¿Qué datos cambiamos?" (TUI-29) que comparten los flujos de A, B y C: el `edit` de cada paso, con su
  * etiqueta y su valor actual. Cada flujo los declara con spread sobre los pasos de `steps/` (`{ ...step, edit }`), asi
@@ -67,12 +69,16 @@ export const conceptEdit = <S extends { readonly concept?: BillingCommandInput['
  * Un monto, con su moneda (`$ 1.000`, `1.000 USD`); `label` es la etiqueta de la fila y `describe` reemplaza el valor
  * (por ejemplo, "el total de la factura" en una nota que la anula).
  */
-export const amountEdit = <S extends { readonly totalAmount?: number }>(
+export const amountEdit = <S extends { readonly items?: readonly unknown[]; readonly totalAmount?: number }>(
   label: string,
   currency: (state: S) => string | undefined,
   describe?: (state: S) => string | undefined,
 ): StepEdit<S> => ({
-  describe: (state) => describe?.(state) ?? formatMoneyLabel(state.totalAmount, currency(state)) ?? '',
+  describe: (state) => {
+    const amount = describe?.(state) ?? formatMoneyLabel(state.totalAmount, currency(state)) ?? '';
+
+    return state.items ? `${amount} (${itemsCount(state.items.length)})` : amount;
+  },
   id: 'monto',
   label,
 });

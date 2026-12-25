@@ -69,6 +69,8 @@ export interface BillingOptionalsContext {
    * olvidan lo marcado y respondido y arrancan con lo copiado del nuevo.
    */
   readonly copiedFrom?: string;
+  /** Con ítems en lugar del monto: van con una sola alícuota, sin exento ni no gravado y sin descripción. */
+  readonly itemized?: boolean;
   /**
    * De donde sale el exento ("Repetir"), como una clave: con el mismo monto se copia de la factura; con otro se vuelve a
    * preguntar, con el opcional marcado (REV-70). Si cambia, el exento olvida lo marcado y respondido.
@@ -209,7 +211,9 @@ function describePdfData(options: AdvancedOptions, context: BillingOptionalsCont
     resolveSaleCondition(options, { condicionVenta: context.savedClientPdf?.configSaleCondition }),
   );
 
-  return `${options.pdfDescription ?? DEFAULT_PDF_DESCRIPTION}, ${condition ?? 'sin condición de venta'}`;
+  const sale = condition ?? 'sin condición de venta';
+
+  return context.itemized ? sale : `${options.pdfDescription ?? DEFAULT_PDF_DESCRIPTION}, ${sale}`;
 }
 
 const copiedFrom = (context: BillingOptionalsContext): string => context.copiedFrom ?? '';
@@ -264,7 +268,7 @@ export function billingOptionals(questions: BillingOptionalQuestions): readonly 
       steps: questions.divisas,
     },
     {
-      available: withIva,
+      available: (context) => withIva(context) && !context.itemized,
       cleared: () => ({ exemptAmount: undefined, untaxedAmount: undefined }),
       describe: describeAmounts,
       key: 'exento',

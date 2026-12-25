@@ -4,7 +4,8 @@ import { AppError } from '../../../lib/errors/app-error';
 import type { ExportItemInput, ExportUnit } from '../../../modules/export/export.types';
 import { fieldLens } from '../../../modules/interactive/steps/lens';
 import { BACK, runWizard, type WizardStep } from '../../../modules/interactive/wizard';
-import { exportItemsStep, itemsCount } from '../steps/export-items';
+import { exportItemsStep } from '../steps/export-items';
+import { itemsCount } from '../steps/items-editor';
 
 import { createScript, editing, KEEP, rejecting, type ScriptedAnswer } from './script';
 

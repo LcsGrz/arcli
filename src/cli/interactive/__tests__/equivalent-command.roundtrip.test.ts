@@ -47,6 +47,7 @@ import {
   onlyChoices,
   type ScriptedAnswer,
   singleExportItem,
+  TAB,
 } from './script';
 
 /**
@@ -252,6 +253,35 @@ describe('el comando equivalente del asistente pasa por el parser real y arma la
 
   // REV-61: el asistente no guarda numero a consumidor final, pero manda `DocNro` 0 como `--cf`, y con eso la vista
   // previa dice "Receptor: Consumidor final" (billing.display.ts) y no "Número de documento: N/D".
+  it('con ítems, `--item` en lugar de `-m`: la misma solicitud que con el monto', async () => {
+    const steps = (amount: ReadonlyArray<readonly [RegExp, ScriptedAnswer]>) =>
+      invoiceFrom([
+        [/comprobante/, 'Factura C'],
+        [/A quién/, 'Consumidor final'],
+        [/Qué estás facturando/, 'Productos'],
+        ...amount,
+        [/Agregamos/, []],
+      ]);
+    const written = await steps([[/Monto total/, '450']]);
+    const itemized = await steps([
+      [/Monto total/, TAB],
+      [/Descripción del ítem 1:/, 'Remera'],
+      [/Cantidad/, '2'],
+      [/Precio unitario/, '150'],
+      [/Descripción del ítem 2/, 'Envío'],
+      [/Cantidad/, '1'],
+      [/Importe/, '150'],
+      [/Descripción del ítem 3/, ''],
+      [/Importe total de la factura C: \$ 450 \(2 ítems\)/, 'Confirmar'],
+    ]);
+
+    expect(await payloadOf(itemized)).toEqual(await payloadOf(written));
+    expect((await expectSameBillingRequest(itemized)).line).toMatch(
+      /^arcli fc --item 'Remera\|2\|150' --item 'Envío\|1\|150' --cp /,
+    );
+    expect((await expectSameBillingRequest(itemized)).parsed.items).toEqual(itemized.items);
+  });
+
   it('a consumidor final el asistente manda DocNro 0, como el comando equivalente', async () => {
     const input = await invoiceFrom([
       [/comprobante/, 'Factura C'],
