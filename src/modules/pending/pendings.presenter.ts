@@ -43,7 +43,7 @@ export const joinParts = (parts: ReadonlyArray<string | undefined>) =>
   parts.filter(Boolean).join(` ${uiSymbol('separator')} `);
 
 /** Un documento de solo dígitos, con sus guiones o puntos; un nombre, igual. */
-const documentText = (receiver: string) =>
+export const documentText = (receiver: string) =>
   /^\d{1,10}$/.test(receiver) ? formatNumericLabel(Number(receiver)) : formatCuit(receiver);
 
 /** `Factura C 00002-00000041`: con su número. */

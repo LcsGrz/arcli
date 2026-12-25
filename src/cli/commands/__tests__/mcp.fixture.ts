@@ -5,7 +5,7 @@ import { afterEach, expect } from 'vitest';
 
 import { createMcpServer } from '../../mcp/mcp-server';
 
-import { run } from './pendientes.fixture';
+import { arca, run } from './pendientes.fixture';
 
 /**
  * Un programa de IA en memoria, con el cliente de MCP de verdad, conectado al servidor de `arcli mcp`. Cada comando corre el
@@ -93,6 +93,17 @@ export async function rawCall(name: string, input: object, extra: object = {}) {
 
   return { requestState, resultType, text: content?.[0]?.text ?? '' };
 }
+
+/** Desde ahora, la cotización oficial del dólar. */
+export const dollarAt = (rate: number) =>
+  arca().respond((operation) =>
+    operation === 'FEParamGetCotizacion'
+      ? {
+          cuerpo: `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><FEParamGetCotizacionResponse xmlns="http://ar.gov.afip.dif.FEV1/"><FEParamGetCotizacionResult><ResultGet><MonId>DOL</MonId><MonCotiz>${rate}</MonCotiz><FchCotiz>20261117</FchCotiz></ResultGet></FEParamGetCotizacionResult></FEParamGetCotizacionResponse></soap:Body></soap:Envelope>`,
+          estado: 200,
+        }
+      : undefined,
+  );
 
 /** Registra el cierre de la conexión después de cada test. */
 export function useMcpClient(): void {

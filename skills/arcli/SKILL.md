@@ -17,7 +17,7 @@ ARCLI factura en ARCA desde la computadora de la persona. Ella pide en sus palab
 
 - **Nunca emitas sin que la persona haya visto la vista previa de ese comprobante y lo haya confirmado.** Un sí vale para un comprobante. Si cambia cualquier dato, mostrá la vista previa de nuevo.
 - **Decí siempre si es producción o testing.** Lo que factura de verdad es `--produccion`; `--testing` son pruebas sin validez fiscal. En producción, una factura emitida no se borra: se compensa con una nota de crédito.
-- **Una emisión en duda no se repite** (`EMISSION_UNCERTAIN`, o `emitido` con `no-se-sabe`): puede estar emitida. Seguí la receta "La emisión quedó en duda" de llms.txt.
+- **Una emisión en duda no se repite** (`EMISSION_UNCERTAIN`, o `emitido` con `no-se-sabe`): puede estar emitida. Seguila con `reintentar_pendiente` o, en la terminal, con la receta "La emisión quedó en duda" de llms.txt. Con qué fecha va y si es otra venta lo decide la persona.
 - **Nunca pidas la clave fiscal ni la escribas por la persona,** y no automatices la web de ARCA: la guiás y ella hace los clics. Tampoco le pidas contraseñas por el chat, ni abras o muestres archivos `.key`.
 - Si falta un dato de un comprobante, preguntalo: no lo inventes.
 - Si ARCLI o el cuadro de confirmación no lo hizo, no se hizo: no lo consigas por otro camino.
@@ -36,6 +36,7 @@ Para lo facturado y los comprobantes reales, producción: sumá `--produccion --
 | "Pasame el PDF"                     | `arcli pdf generar fc 12`                         | no hay                   |
 | "¿Qué categorías hay?"              | `arcli monotributo`                               | `categorias_monotributo` |
 | "¿Anda ARCA?"                       | `arcli estado`                                    | `estado_arca`            |
+| "¿Quedó algo pendiente?"            | `arcli pendientes`                                | `pendientes`             |
 
 - **Cuánto facturó:** `--periodo` acepta `hoy`, `ayer`, `semana`, `mes`, `año`, `11/2026` o `2026`. Solo cuenta lo guardado en esta computadora: preguntá si también facturó en la web de ARCA o con otro programa y, si es así, primero [importá](referencias/importar-emitidos.md). Con `completo` en `false`, decí que puede faltar y qué falta.
 - **Tope del monotributo:** con `completo` en `false` no hay resto, y no lo calcules vos. Que ya está todo importado lo afirma ella. En enero, febrero, julio y agosto cuenta el período cerrado: `--anterior`.

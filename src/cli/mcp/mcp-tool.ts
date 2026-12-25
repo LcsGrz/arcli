@@ -17,6 +17,8 @@ export type McpToolLevel = McpTool['level'];
 
 /** El comando que contesta un pedido. */
 export interface ArcliCall<Shown extends object = object> {
+  /** Contesta en stdout aunque salga con error: vale lo que dice ahí. */
+  readonly answersOnFailure?: true;
   /** Sin `arcli`, con el entorno y `--json`. */
   readonly args: readonly string[];
   /** Un archivo de la persona, ya leído: va como último argumento, en una copia que se borra. */
@@ -49,6 +51,8 @@ export interface ReviewedChange {
   readonly command: readonly string[];
   /** Lo que hay que saber antes de correr `command`. */
   readonly commandNote?: string;
+  /** Cuándo pasarle `command` a la persona, si no es para hacer lo mismo que el cuadro. */
+  readonly commandUse?: string;
   readonly notes?: readonly string[];
   readonly question: string;
   readonly rows: readonly ChangeRow[];

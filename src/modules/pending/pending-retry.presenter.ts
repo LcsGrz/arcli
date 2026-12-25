@@ -112,6 +112,13 @@ function changesText({ fecha, pending, vencimiento }: RetryItem): string[] {
   ];
 }
 
+/** Lo que falta para emitirlo con el comando. */
+export const MISSING_EMIT = 'Falta `--emitir`.';
+
+/** Lo que ARCLI no puede saber: si ya se facturó de otra forma. */
+export const invoicedElsewhereText = (isOne = true) =>
+  `Si mientras tanto ${isOne ? 'lo' : 'los'} facturaste por otro lado, como la web de ARCA u otro programa, no ${isOne ? 'lo' : 'los'} emitas de nuevo.`;
+
 const ENVIRONMENT_IN_QUESTION = { produccion: 'PRODUCCIÓN', testing: 'testing' } as const;
 
 /** Lo que se muestra arriba de la confirmación. `otherSale`: el dudoso que se va a emitir como otra venta. */
@@ -123,7 +130,7 @@ export function formatRetryConfirmationAsText(
   const isOne = items.length === 1;
 
   return attentionPanel(plural(items.length, 'Emitir un pendiente', 'Emitir los pendientes'), [
-    `Si mientras tanto ${isOne ? 'lo' : 'los'} facturaste por otro lado, como la web de ARCA u otro programa, no ${isOne ? 'lo' : 'los'} emitas de nuevo.`,
+    invoicedElsewhereText(isOne),
     '',
     bold(
       `Vamos a emitir ${voucherCount(items.length)} en ${ENVIRONMENT_IN_QUESTION[environment]}${amountText(items)}.`,
@@ -256,7 +263,7 @@ function retryMessage(report: RetryReport, environment: ArcliEnvironment, surfac
       const { item } = report;
       const rate = rateText(item);
 
-      return `${[`${voucherLabel(item.pending)}: no está emitido y se puede emitir${rate ? `, con ${rate}` : ''}.`, ...changesText(item)].join(' ')} Falta \`--emitir\`.`;
+      return `${[`${voucherLabel(item.pending)}: no está emitido y se puede emitir${rate ? `, con ${rate}` : ''}.`, ...changesText(item)].join(' ')} ${MISSING_EMIT}`;
     }
     case 'id-desconocido':
       return unknownIdText(report.requested, environment);
@@ -467,7 +474,7 @@ const serializeVoucher = (voucher: RetriedVoucher | undefined) =>
       : serializeExportResult(voucher.result);
 
 /** Los `motivo` del `--json`, que son contrato: los del motor y los del comando. */
-type RetryReason = 'ambiguo' | 'falta-emitir' | 'no-existe' | NotRetriedReason;
+export type RetryReason = 'ambiguo' | 'falta-emitir' | 'no-existe' | NotRetriedReason;
 
 function reasonOf(report: RetryReport): null | RetryReason {
   switch (report.kind) {

@@ -12,6 +12,7 @@ import { MCP_TOOLS } from '../../mcp/mcp-tools';
 import {
   ask,
   connect,
+  dollarAt,
   ERAS,
   onRun,
   ranCommands,
@@ -62,17 +63,6 @@ const tomorrow = () => void vi.setSystemTime(Date.now() + 24 * 60 * MINUTE);
 /** La última solicitud de CAE que recibió ARCA. */
 const lastSent = () => arca().requests.findLast(({ operation }) => operation === 'FECAESolicitar')?.body ?? '';
 const emissions = () => ranCommands().filter((args) => args.includes('--emitir'));
-
-/** Desde ahora, la cotización oficial del dólar. */
-const dollarAt = (rate: number) =>
-  arca().respond((operation) =>
-    operation === 'FEParamGetCotizacion'
-      ? {
-          cuerpo: `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><FEParamGetCotizacionResponse xmlns="http://ar.gov.afip.dif.FEV1/"><FEParamGetCotizacionResult><ResultGet><MonId>DOL</MonId><MonCotiz>${rate}</MonCotiz><FchCotiz>20261117</FchCotiz></ResultGet></FEParamGetCotizacionResult></FEParamGetCotizacionResponse></soap:Body></soap:Envelope>`,
-          estado: 200,
-        }
-      : undefined,
-  );
 
 /** Desde ahora, lo que contesta el padrón: `undefined`, no anda. */
 const padronAnswers = (person: string | undefined) =>
@@ -291,7 +281,8 @@ describe.each(ERAS)('emitir desde la IA (%s)', (era) => {
       data: { codigo: 'EMISSION_UNCERTAIN', comando: command, emitido: 'no-se-sabe', entorno: 'testing' },
       isError: false,
     });
-    expect(uncertain.data.mensaje).toContain('no lo pidas de nuevo');
+    expect(uncertain.data.mensaje).toMatch(/no lo pidas de nuevo.*en unos minutos.*`reintentar_pendiente`/i);
+    expect(uncertain.data.pendiente).toBe(pending!.id);
     expect(uncertain.text).not.toContain('--emitir');
 
     // Aunque la IA insista: sin cuadro que confirmar y sin mandar nada.
@@ -312,8 +303,11 @@ describe.each(ERAS)('emitir desde la IA (%s)', (era) => {
     expect(shownForms()).toEqual([]);
     expect(authorizedNumbers()).toEqual([NEXT]);
 
-    // La persona corre el comando: ya estaba emitida.
-    await run('pendientes', 'reintentar', pending.id, '--json');
+    // Se sigue con la otra herramienta: ya estaba emitida.
+    expect((await ask('reintentar_pendiente', { entorno: 'testing', id: pending.id })).data).toMatchObject({
+      cae: caeOf(),
+      emitido: 'si',
+    });
 
     expect((await emit()).data).toMatchObject({ emitido: 'si', numero: NEXT + 1 });
     expect(shownForms()).toMatchObject([

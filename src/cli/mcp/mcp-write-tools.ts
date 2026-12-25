@@ -322,6 +322,7 @@ export const EDITABLE_CONFIG_KEYS = [
   'emisor.domicilio',
   'emisor.iibb',
   'emisor.inicioActividades',
+  'emisor.pagoEnCbuInformada',
   'emisor.razonSocial',
   'exportacion.actividad',
   'filasPorLista',

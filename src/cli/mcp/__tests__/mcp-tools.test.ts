@@ -45,6 +45,7 @@ const TOOLS: ReadonlyArray<{
   { args: ['padron', '30709965812'], golden: 'padron', input: { cuit: '30-70996581-2' }, name: 'consultar_cuit' },
   { args: ['monotributo'], golden: 'monotributo', input: {}, name: 'categorias_monotributo' },
   { args: ['estado'], golden: 'estado', input: {}, name: 'estado_arca' },
+  { args: ['pendientes'], golden: 'pendientes', input: { conDatosDeClientes: true }, name: 'pendientes' },
   {
     args: ['fc', '--previsualizar'],
     file: PREVIEW,
@@ -79,6 +80,7 @@ describe('la lista', () => {
     expect(MCP_TOOLS.map(({ level, name }) => ({ level, name }))).toEqual([
       ...TOOLS.map(({ name }) => ({ level: 'directo', name })),
       { level: 'emite', name: 'emitir_comprobante' },
+      { level: 'emite', name: 'reintentar_pendiente' },
       ...['importar_comprobantes', 'agregar_cliente', 'editar_cliente', 'cambiar_configuracion'].map((name) => ({
         level: 'con-confirmacion',
         name,

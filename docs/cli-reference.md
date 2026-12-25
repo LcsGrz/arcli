@@ -1250,19 +1250,34 @@ Las que consultan contestan directo:
 | `consultar_cuit`            | `arcli padron`                 | `cuit`                                                                                                                 |
 | `categorias_monotributo`    | `arcli monotributo`            | ninguno                                                                                                                |
 | `estado_arca`               | `arcli estado`                 | ninguno                                                                                                                |
+| `pendientes`                | `arcli pendientes`             | `conDatosDeClientes`                                                                                                   |
 | `previsualizar_comprobante` | `arcli <tipo> --previsualizar` | `tipo` (A, B o C: factura, nota o recibo) y `comprobante`, con las claves de [`--cargar`](input-output.md) de A, B y C |
 
-La que emite le muestra antes a la persona la vista previa, en un cuadro del programa de IA, y emite solo si la confirma, en testing y en producción:
+Las que emiten le muestran antes a la persona el comprobante, en un cuadro del programa de IA, y emiten solo si lo confirma, en testing y en producción:
 
-| Herramienta          | Comando                 | Datos                                                                                      |
-| -------------------- | ----------------------- | ------------------------------------------------------------------------------------------ |
-| `emitir_comprobante` | `arcli <tipo> --emitir` | `entorno`, `tipo` y `comprobante`, los de `previsualizar_comprobante`. De a uno: sin lotes |
+| Herramienta            | Comando                                     | Datos                                                                                      |
+| ---------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `emitir_comprobante`   | `arcli <tipo> --emitir`                     | `entorno`, `tipo` y `comprobante`, los de `previsualizar_comprobante`. De a uno: sin lotes |
+| `reintentar_pendiente` | `arcli pendientes reintentar <id> --emitir` | `entorno` e `id`, el de `pendientes` o sus 8 primeros caracteres. De a uno                 |
 
 La respuesta dice `emitido`:
 
 - **`si`:** con `cae`, `caeVencimiento`, `numero`, `estado`, `solicitud`, `avisos` y, si se hizo, `pdf` (`guardado` o `no se pudo hacer`, sin la ruta).
 - **`no`:** ARCA lo rechazó (`estado: "rechazado"`, con `observaciones` y `errores`), hubo un error antes de mandarlo, ya hay una venta igual emitida (`codigo: "EMISSION_UNCERTAIN"`) o la persona no lo confirmó: ahí trae `motivo` y `comando`, como las que guardan. El `comando` va sin `--emitir`: en la terminal muestra la vista previa y pregunta, salvo que la config tenga `emitir true`: ahí emite sin preguntar, y el `mensaje` lo avisa. Con `motivo: "cambio"` (la fecha, la cotización, el cliente o la config, o ya se emitió uno igual) no va `comando`: hay que pedirlo de nuevo.
-- **`no-se-sabe`:** se mandó y ARCA no contestó, o ya había una venta igual sin confirmar. No se vuelve a emitir: `comando` es el `arcli pendientes reintentar` que tiene que correr la persona.
+- **`no-se-sabe`:** se mandó y ARCA no contestó, o ya había una venta igual sin confirmar. No se vuelve a emitir: se sigue con `reintentar_pendiente` y el id de `pendiente`, si viene. `comando` es lo mismo para la terminal.
+
+`reintentar_pendiente` consulta primero en ARCA, sin mandar nada, y según el [`motivo`](input-output.md#comprobantes-pendientes-pendientes):
+
+| Qué pasa                             | Qué hace                                                                                                                                                                               |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ya estaba emitido                    | `emitido: "si"` con su `cae`. No pregunta                                                                                                                                              |
+| `falta-emitir`                       | El cuadro con el comprobante                                                                                                                                                           |
+| `fecha`                              | El cuadro con la fecha que tenía y la de hoy. Si hoy no sirve, no pregunta                                                                                                             |
+| `dudoso`                             | El cuadro con el pendiente y el ya emitido: se emite, con otro número, solo si la persona marca que es otra venta. Si no, `comando` lo descarta. En otra moneda o una FCE, no pregunta |
+| `sin-confirmar` o `arca-no-contesta` | `emitido: "no-se-sabe"`: se puede pedir de nuevo en unos minutos                                                                                                                       |
+| Los demás                            | El `mensaje` de ARCLI y el `comando`. No pregunta                                                                                                                                      |
+
+Un dudoso con la fecha vencida se termina en la terminal, con el `comando`. No recibe `--fecha` ni `--es-otra-venta`: los contesta la persona en el cuadro. Las respuestas llevan `pendiente` (el id), `mensaje` y, si no se emitió, `motivo` y `comando`. `emitido` es `no` solo si nunca se mandó, si ARCA lo rechazó o si su número lo ocupó otro: uno que se mandó hace poco todavía puede llegar, y es `no-se-sabe`.
 
 Las que guardan le muestran antes a la persona, en un cuadro del programa de IA, qué cambia, y guardan solo si lo confirma:
 
@@ -1273,14 +1288,14 @@ Las que guardan le muestran antes a la persona, en un cuadro del programa de IA,
 | `editar_cliente`        | `arcli clientes editar`       | `cliente`, `entorno`, los mismos datos sin los del exterior, y `vaciar`                                                                                                                                                |
 | `cambiar_configuracion` | `arcli config establecer`     | `clave` y `valor`                                                                                                                                                                                                      |
 
-- **Claves que se pueden cambiar:** `alicuota`, `asistente.comandoEquivalente`, `asistente.ofrecerGuardarCliente`, `concepto`, `condicionVenta`, `emisor.condicionIva`, `emisor.domicilio`, `emisor.iibb`, `emisor.inicioActividades`, `emisor.razonSocial`, `exportacion.actividad`, `filasPorLista`, `ivaReceptor`, `moneda`, `monotributo.tope`, `pdf` y `puntoVenta`. Ninguna otra.
+- **Claves que se pueden cambiar:** `alicuota`, `asistente.comandoEquivalente`, `asistente.ofrecerGuardarCliente`, `concepto`, `condicionVenta`, `emisor.condicionIva`, `emisor.domicilio`, `emisor.iibb`, `emisor.inicioActividades`, `emisor.pagoEnCbuInformada`, `emisor.razonSocial`, `exportacion.actividad`, `filasPorLista`, `ivaReceptor`, `moneda`, `monotributo.tope`, `pdf` y `puntoVenta`. Ninguna otra.
 - **Si no se guardó**, la respuesta trae `guardado: false`, `mensaje`, `comando` (para que la persona lo corra en su terminal; en Windows, en PowerShell) y `motivo`: `rechazado`, `cancelado` (cerró el cuadro), `sin-cuadro` (el programa no lo muestra), `fallo` (con la revisión 2026-07-28 del protocolo el programa corta el pedido y no llega respuesta) o `cambio` (el archivo, el cliente o la config cambiaron mientras se confirmaba; sin `comando`).
 - **Los avisos de un archivo de recibidos** nombran a otros: van en el cuadro, y en la respuesta va solo cuántos son (`avisosSinMostrar`).
 
 En todas:
 
 - **`entorno` es obligatorio** (`testing` o `produccion`) y vuelve en cada respuesta, salvo en `importar_comprobantes`, que es siempre producción, y en `cambiar_configuracion`, que vale para los dos.
-- **La respuesta** es el JSON del comando, solo con los campos que cada herramienta muestra. `comprobantes` no dice de quién es cada uno, salvo con `conDatosDeClientes: true`.
+- **La respuesta** es el JSON del comando, solo con los campos que cada herramienta muestra. `comprobantes` y `pendientes` no dicen de quién es cada uno, salvo con `conDatosDeClientes: true`.
 - **Un error** trae `codigo`, `error` y `sugerencia`, como en [`--json`](input-output.md#formato-de-errores), sin rutas de archivos ni números de cuenta.
 - **`comprobante` no acepta** `emitir`, `pdf`, `guardarCliente`, `anulacion` ni los datos de la cuenta bancaria. Por eso no están la FCE ni sus notas; la Factura E tampoco.
 - **`resumen` no acepta `--todo-importado`:** eso lo afirma la persona, en su terminal.
