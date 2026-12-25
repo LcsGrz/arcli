@@ -127,9 +127,9 @@ Una consulta se puede cancelar con `{ senal }`. Lo que emite, informa o acepta a
 | `wsfecred`                                                                     | Registro de Facturas de Crédito Electrónicas         | Las consultas                 |
 | `ws_sr_constancia_inscripcion`                                                 | Constancia de inscripción                            | Solo el estado                |
 | `ws_sr_padron_a4`, `ws_sr_padron_a10`, `ws_sr_padron_a13`, `ws_sr_padron_a100` | Padrón                                               | Solo el estado                |
-| `wsmtxca`                                                                      | Factura con detalle de ítems                         | Solo el estado                |
-| `wsbfe`                                                                        | Bonos fiscales                                       | Solo el estado                |
-| `wsct`                                                                         | Comprobantes de turismo                              | Solo el estado                |
+| `wsmtxca`                                                                      | Factura con detalle de ítems                         | Todo, menos CAEA              |
+| `wsbfe`                                                                        | Bonos fiscales                                       | Todo                          |
+| `wsct`                                                                         | Comprobantes de turismo                              | Todo, menos las monedas       |
 | `wslpg`                                                                        | Liquidación de granos y certificados de depósito     | Solo el estado                |
 | `wscpe`                                                                        | Carta de porte electrónica                           | Solo el estado                |
 | `wslsp`                                                                        | Liquidaciones de hacienda, carne y aves              | Solo el estado                |
@@ -142,11 +142,15 @@ Una consulta se puede cancelar con `{ senal }`. Lo que emite, informa o acepta a
 | `sire-ws`                                                                      | Certificados de retención de IVA (SIRE)              | Solo el estado                |
 | `wsagr`                                                                        | Situación de un proveedor para retenerle (Reproweb)  | Solo el estado                |
 | `djprocessorcontribuyente`                                                     | Presentar declaraciones juradas                      | Solo el estado                |
-| `wsapoc`                                                                       | Contribuyentes apócrifos                             | Solo el estado                |
-| `veconsumerws`                                                                 | Comunicaciones del Domicilio Fiscal Electrónico      | Solo el estado                |
+| `wsapoc`                                                                       | Contribuyentes apócrifos                             | Todo                          |
+| `veconsumerws`                                                                 | Comunicaciones del Domicilio Fiscal Electrónico      | Todo, menos leer una          |
 | `wsaa`                                                                         | Login: lo usa `ArcaAccess`                           | Todo                          |
 
 "Solo el estado" quiere decir que ARCA contestó que el servicio anda. El resto no se pudo probar, porque cada servicio necesita su autorización en testing. Muchos son de un rubro, y ARCA los habilita solo a quien está inscripto en él.
+
+En `veconsumerws`, **leer una comunicación con `consumirComunicacion` equivale a notificarse** (RG 4280, art. 7) y puede hacer correr plazos legales. `consultarComunicaciones` las lista sin abrirlas, y con `soloLectura` no se puede leer ninguna. Ojo: aunque nadie la abra, queda notificada el lunes siguiente a la publicación.
+
+En `wsapoc`, `GetAll` y `GetAllByPublicacion` pueden tardar cerca de un minuto: pasales un `plazoMs` de 90 segundos o más.
 
 En `djprocessorcontribuyente`, el archivo de la declaración va en `presentacionDataHandler`, en base64. ARCA recomienda mandarlo comprimido con gzip y esperar al menos 60 segundos (`plazoMs`). Si no contesta, `consulta` dice si quedó presentada.
 

@@ -194,7 +194,7 @@ function fieldsOf({ credential, input }, types) {
     .join(', ');
 }
 
-function services({ checker, exportsOf }, { definitions, readme, titles }) {
+function services({ checker, exportsOf }, { catalog, definitions, readme }) {
   const symbols = exportsOf('arca/index.ts').toSorted(byName);
   const generated = new Set(['ArcaServices', 'DEFINITIONS']);
   const own = symbols.filter(({ flags, name }) => !(flags & ts.SymbolFlags.Module) && !generated.has(name));
@@ -208,8 +208,9 @@ function services({ checker, exportsOf }, { definitions, readme, titles }) {
 
       return [
         `## \`${name}\``,
-        `${titles[name]}. Probado contra ARCA testing: ${testedOf(readme, name)}.`,
+        `${catalog[name].title}. Probado contra ARCA testing: ${testedOf(readme, name)}.`,
         ['| Operación | Qué hace | Recibe |', '|---|---|---|', ...rows].join('\n'),
+        ...Object.entries(catalog[name].notes ?? {}).map(([operation, note]) => `**\`${operation}\`.** ${note}`),
       ].join('\n\n');
     });
 

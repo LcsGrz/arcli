@@ -66,7 +66,10 @@ export interface PublicacionAPOC {
 /** Contribuyentes apócrifos. */
 export interface Service_wsapoc {
   readonly Dummy: Query<Dummy, DummyResponse>;
+  /** Trae la lista entera y ARCA puede tardar cerca de un minuto: pasale un `plazoMs` de 90 segundos o más. */
   readonly GetAll: Query<Readonly<Record<string, never>>, GetAllResponse>;
+  /** Si el CUIT no figura, `codigo` es `0` y la lista viene vacía. Otro `codigo` es un error, no una respuesta sobre el CUIT. */
   readonly GetPublicacionAPOC: Query<Omit<GetPublicacionAPOC, 'Credencial'>, GetPublicacionAPOCResponse>;
+  /** Las fechas van como `DD/MM/AAAA`. Tarda como `GetAll`, y si recién se pidió otra lista ARCA contesta el `codigo` 300, ocupado. */
   readonly GetAllByPublicacion: Query<Omit<GetAllByPublicacion, 'Credencial'>, GetAllByPublicacionResponse>;
 }

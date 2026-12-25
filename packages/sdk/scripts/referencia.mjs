@@ -13,9 +13,8 @@ import { reference } from './reference.mjs';
 import { SERVICES } from './services.mjs';
 
 const directory = fileURLToPath(new URL('../docs', import.meta.url));
-const titles = Object.fromEntries(Object.entries(SERVICES).map(([name, { title }]) => [name, title]));
 const readme = readFileSync(join(directory, '../README.md'), 'utf8');
-const files = reference({ definitions: DEFINITIONS, readme, titles });
+const files = reference({ catalog: SERVICES, definitions: DEFINITIONS, readme });
 const options = await resolveConfig(join(directory, 'arca.md'));
 
 mkdirSync(directory, { recursive: true });

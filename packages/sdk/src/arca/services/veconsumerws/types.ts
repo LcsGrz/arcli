@@ -172,6 +172,7 @@ export interface Service_veconsumerws {
     consultarSistemasPublicadoresResponse
   >;
   readonly dummy: Query<dummy, dummyResponse>;
+  /** Leer una comunicación equivale a notificarse: ARCA la da por leída y la notificación queda perfeccionada ese día, o el hábil siguiente (RG 4280, art. 7). Puede hacer correr plazos legales. `consultarComunicaciones` las lista sin abrirlas; sin abrir, quedan notificadas el lunes siguiente a la publicación. */
   readonly consumirComunicacion: Write<Omit<RequestConsumirComunicacion, 'authRequest'>, consumirComunicacionResponse>;
   readonly consultarEstados: Query<Readonly<Record<string, never>>, consultarEstadosResponse>;
 }

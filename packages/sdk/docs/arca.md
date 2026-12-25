@@ -30,7 +30,7 @@ Certificados de retención de IVA (SIRE). Probado contra ARCA testing: solo el e
 
 ## `veconsumerws`
 
-Comunicaciones del Domicilio Fiscal Electrónico. Probado contra ARCA testing: solo el estado.
+Comunicaciones del Domicilio Fiscal Electrónico. Probado contra ARCA testing: todo, menos leer una.
 
 | Operación                       | Qué hace    | Recibe                               |
 | ------------------------------- | ----------- | ------------------------------------ |
@@ -39,6 +39,8 @@ Comunicaciones del Domicilio Fiscal Electrónico. Probado contra ARCA testing: s
 | `dummy`                         | Consulta    |                                      |
 | `consumirComunicacion`          | **Escribe** | `idComunicacion`, `incluirAdjuntos?` |
 | `consultarEstados`              | Consulta    |                                      |
+
+**`consumirComunicacion`.** Leer una comunicación equivale a notificarse: ARCA la da por leída y la notificación queda perfeccionada ese día, o el hábil siguiente (RG 4280, art. 7). Puede hacer correr plazos legales. `consultarComunicaciones` las lista sin abrirlas; sin abrir, quedan notificadas el lunes siguiente a la publicación.
 
 ## `ws_sr_constancia_inscripcion`
 
@@ -117,7 +119,7 @@ Situación de un proveedor para retenerle (Reproweb). Probado contra ARCA testin
 
 ## `wsapoc`
 
-Contribuyentes apócrifos. Probado contra ARCA testing: solo el estado.
+Contribuyentes apócrifos. Probado contra ARCA testing: todo.
 
 | Operación             | Qué hace | Recibe             |
 | --------------------- | -------- | ------------------ |
@@ -126,9 +128,15 @@ Contribuyentes apócrifos. Probado contra ARCA testing: solo el estado.
 | `GetPublicacionAPOC`  | Consulta | `cuit`             |
 | `GetAllByPublicacion` | Consulta | `desde?`, `hasta?` |
 
+**`GetAll`.** Trae la lista entera y ARCA puede tardar cerca de un minuto: pasale un `plazoMs` de 90 segundos o más.
+
+**`GetAllByPublicacion`.** Las fechas van como `DD/MM/AAAA`. Tarda como `GetAll`, y si recién se pidió otra lista ARCA contesta el `codigo` 300, ocupado.
+
+**`GetPublicacionAPOC`.** Si el CUIT no figura, `codigo` es `0` y la lista viene vacía. Otro `codigo` es un error, no una respuesta sobre el CUIT.
+
 ## `wsbfe`
 
-Bonos fiscales electrónicos. Probado contra ARCA testing: solo el estado.
+Bonos fiscales electrónicos. Probado contra ARCA testing: todo.
 
 | Operación                          | Qué hace    | Recibe                |
 | ---------------------------------- | ----------- | --------------------- |
@@ -245,7 +253,7 @@ Carta de porte electrónica. Probado contra ARCA testing: solo el estado.
 
 ## `wsct`
 
-Comprobantes de turismo. Probado contra ARCA testing: solo el estado.
+Comprobantes de turismo. Probado contra ARCA testing: todo, menos las monedas.
 
 | Operación                              | Qué hace    | Recibe                                                           |
 | -------------------------------------- | ----------- | ---------------------------------------------------------------- |
@@ -502,7 +510,7 @@ Liquidación mensual única de leche. Probado contra ARCA testing: solo el estad
 
 ## `wsmtxca`
 
-Factura electrónica con detalle de ítems. Probado contra ARCA testing: solo el estado.
+Factura electrónica con detalle de ítems. Probado contra ARCA testing: todo, menos CAEA.
 
 | Operación                              | Qué hace    | Recibe                                       |
 | -------------------------------------- | ----------- | -------------------------------------------- |

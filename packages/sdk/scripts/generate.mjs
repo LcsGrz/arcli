@@ -98,7 +98,11 @@ function writeTypes(service, { operations, types }, credentials) {
 
     used.push(kind);
 
-    const notes = [documentation, onlyIn && `Solo en ${onlyIn}.`].filter(Boolean).join(' ').replaceAll('*/', '* /');
+    const own = SERVICES[service].notes?.[name];
+    const notes = [documentation, own, onlyIn && `Solo en ${onlyIn}.`]
+      .filter(Boolean)
+      .join(' ')
+      .replaceAll('*/', '* /');
 
     return `${notes ? `  /** ${notes} */\n` : ''}  readonly ${name}: ${kind}<${request}, ${output.type}>;`;
   });
@@ -123,12 +127,16 @@ function writeDefinition(service, merged, toDefinition) {
 }
 
 function assertKnown(service, operations) {
-  const { writes = [] } = SERVICES[service];
+  const { notes = {}, writes = [] } = SERVICES[service];
   const names = Object.keys(operations);
   const missing = writes.filter((name) => !names.includes(name));
   const unknown = names.filter((name) => writes.includes(name) === READS.test(name));
 
   if (missing.length > 0) throw new Error(`${service} ya no tiene ${missing.join(', ')}.`);
+
+  const stale = Object.keys(notes).filter((name) => !names.includes(name));
+
+  if (stale.length > 0) throw new Error(`${service} tiene notas de ${stale.join(', ')}, que no existe.`);
 
   if (unknown.length > 0) {
     throw new Error(`¿${unknown.join(', ')} de ${service} consulta o escribe? Clasificala en scripts/services.mjs.`);

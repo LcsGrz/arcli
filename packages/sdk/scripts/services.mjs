@@ -1,7 +1,7 @@
 /**
  * Los servicios que trae el SDK. Lo demás sale de sus WSDL, que se bajan de `url` y quedan en
  * `src/arca/services/<servicio>/wsdl`. `writes` son las operaciones que emiten, informan o aceptan algo: no se pueden
- * cancelar. Una que no está ahí ni parece una consulta (`READS`) frena la generación.
+ * cancelar. `notes` es lo que hay que saber antes de llamar a una operación. Una que no está ahí ni parece una consulta (`READS`) frena la generación.
  */
 const NET = { produccion: 'https://servicios1.afip.gov.ar', testing: 'https://wswhomo.afip.gov.ar' };
 const PADRON = { produccion: 'https://aws.afip.gov.ar', testing: 'https://awshomo.afip.gov.ar' };
@@ -32,7 +32,10 @@ export const SERVICES = {
       produccion: 'https://infraestructura.afip.gob.ar/ve-ws/services/veconsumer',
       testing: 'https://stable-middleware-tecno-ext.afip.gob.ar/ve-ws/services/veconsumer',
     },
-    // Da la comunicación por leída, con efecto legal.
+    notes: {
+      consumirComunicacion:
+        'Leer una comunicación equivale a notificarse: ARCA la da por leída y la notificación queda perfeccionada ese día, o el hábil siguiente (RG 4280, art. 7). Puede hacer correr plazos legales. `consultarComunicaciones` las lista sin abrirlas; sin abrir, quedan notificadas el lunes siguiente a la publicación.',
+    },
     writes: ['consumirComunicacion'],
   },
   ws_sr_constancia_inscripcion: {
@@ -57,6 +60,13 @@ export const SERVICES = {
   wsagr: { title: 'Situación de un proveedor para retenerle (Reproweb)', url: at(NET, '/wsagr/wsagr.asmx') },
   wsapoc: {
     title: 'Contribuyentes apócrifos',
+    notes: {
+      GetAll: 'Trae la lista entera y ARCA puede tardar cerca de un minuto: pasale un `plazoMs` de 90 segundos o más.',
+      GetAllByPublicacion:
+        'Las fechas van como `DD/MM/AAAA`. Tarda como `GetAll`, y si recién se pidió otra lista ARCA contesta el `codigo` 300, ocupado.',
+      GetPublicacionAPOC:
+        'Si el CUIT no figura, `codigo` es `0` y la lista viene vacía. Otro `codigo` es un error, no una respuesta sobre el CUIT.',
+    },
     url: {
       produccion: 'https://eapoc-ws.afip.gob.ar/service.asmx',
       testing: 'https://eapoc-ws-qaext.afip.gob.ar/service.asmx',
