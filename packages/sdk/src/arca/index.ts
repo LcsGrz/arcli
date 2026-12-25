@@ -4,7 +4,7 @@ export type { FileTicketsOptions, Ticket, TicketStore } from './access/ticket-st
 export { fileTickets, memoryTickets } from './access/ticket-store.js';
 export type { ArcaService, ServiceOptions } from './services/create-service.js';
 export { createService } from './services/create-service.js';
-export type { ReadOnlyArcaServices, ServicesOptions } from './services/create-services.js';
+export type { ArcaSender, ReadOnlyArcaServices, ServicesOptions } from './services/create-services.js';
 export { createServices } from './services/create-services.js';
 export type * from './services/index.js';
 export type { Answer, Query, QueryOptions, Write, WriteOptions } from './services/operation.js';

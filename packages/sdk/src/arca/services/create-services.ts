@@ -5,11 +5,18 @@ import type { Ticket } from '../access/ticket-store.js';
 import { ArcaError } from '../transport/errors.js';
 import { type ArcaListener, withEvents } from '../transport/events.js';
 import { callSoap, type SoapRequest } from '../transport/soap.js';
+import type { XmlElement } from '../transport/xml-reader.js';
 import type { XmlNode } from '../transport/xml-writer.js';
 
 import { decodeAnswer, encodeRequest } from './codec.js';
 import { type ArcaServices, DEFINITIONS } from './index.js';
 import type { OperationDefinition, QueryOptions, ServiceDefinition } from './operation.js';
+
+/** Hace el pedido y devuelve el elemento de la respuesta, como `callSoap`. */
+export type ArcaSender = (
+  pedido: SoapRequest,
+  destino: { readonly operacion: string; readonly servicio: string },
+) => Promise<XmlElement>;
 
 export interface ServicesOptions {
   /** De dónde salen los tickets. Sin él solo andan las consultas de estado (`FEDummy`, `dummy`…). */
@@ -23,6 +30,8 @@ export interface ServicesOptions {
   /** Otras direcciones, para probar contra una ARCA simulada. */
   readonly direcciones?: Partial<Record<keyof ArcaServices, string>>;
   readonly entorno: ArcaEnvironment;
+  /** Reemplaza la conexión con ARCA, para las pruebas. El login no pasa por acá: es de `acceso`. */
+  readonly enviar?: ArcaSender;
   /** Con `true`, lo que emite, informa o acepta algo en ARCA falla antes de salir, y no figura en los tipos. */
   readonly soloLectura?: boolean;
 }
@@ -175,7 +184,9 @@ export async function runOperation(
     ...(plazoMs === undefined ? {} : { timeoutMs: plazoMs }),
     ...(kind === 'write' ? { kind } : { kind, ...(senal ? { signal: senal } : {}) }),
   };
-  const answer = await withEvents(options.alPedir, details, async () => callSoap(call));
+  const answer = await withEvents(options.alPedir, details, async () =>
+    options.enviar ? options.enviar(call, { operacion: name, servicio: service.name }) : callSoap(call),
+  );
 
   // Un servicio que el SDK no trae puede no declarar qué contesta: se entrega lo que vino, como texto.
   if (!output) {

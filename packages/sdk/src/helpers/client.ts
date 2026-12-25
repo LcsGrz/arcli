@@ -1,4 +1,4 @@
-import { type AccessOptions, ArcaAccess } from '../arca/access/access.js';
+import { type AccessOptions, ArcaAccess, type ArcaEnvironment } from '../arca/access/access.js';
 import {
   createServices,
   readCuit,
@@ -33,6 +33,19 @@ export interface ArcaSoloLectura {
   readonly tablas: Tablas;
 }
 
+/** Las ayudas sobre unos servicios ya armados. */
+export function assembleArca(
+  servicios: ArcaServices,
+  identity: { readonly cuit: string; readonly entorno: ArcaEnvironment },
+): Arca {
+  return {
+    facturas: createInvoices(servicios, identity),
+    padron: createRegistry(servicios),
+    servicios,
+    tablas: createTables(servicios),
+  };
+}
+
 /** Todo lo que hace falta para facturar con un certificado y un CUIT. No se conecta hasta el primer pedido. */
 export function crearArca(opciones: OpcionesArca & { readonly soloLectura: true }): ArcaSoloLectura;
 export function crearArca(opciones: OpcionesArca & { readonly soloLectura?: false }): Arca;
@@ -50,16 +63,14 @@ export function crearArca(opciones: OpcionesArca): Arca | ArcaSoloLectura {
     ...(soloLectura === undefined ? {} : { soloLectura }),
   });
 
-  const facturas = createInvoices(servicios, { cuit, entorno });
-  const padron = createRegistry(servicios);
-  const tablas = createTables(servicios);
+  const { facturas, ...rest } = assembleArca(servicios, { cuit, entorno });
 
   if (soloLectura) {
     const { consultar, prepararAnulacion, recorrer, ultimoNumero } = facturas;
 
     // Sin `emitir`, que antes de fallar pediría el número.
-    return { facturas: { consultar, prepararAnulacion, recorrer, ultimoNumero }, padron, servicios, tablas };
+    return { ...rest, facturas: { consultar, prepararAnulacion, recorrer, ultimoNumero } };
   }
 
-  return { facturas, padron, servicios, tablas };
+  return { ...rest, facturas };
 }

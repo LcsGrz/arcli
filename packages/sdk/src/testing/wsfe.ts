@@ -1,0 +1,223 @@
+import type { ArcaServices } from '../arca/services/index.js';
+import type { FECAEDetRequest, FECAERequest } from '../arca/services/wsfe/types.js';
+import { ArcaError } from '../arca/transport/errors.js';
+import { fechasValidas } from '../helpers/invoices/validate.js';
+import { addDays, fromArcaDate, toArcaDate, todayInArgentina } from '../helpers/validation/dates.js';
+
+/** Lo que le pasa a la próxima emisión. */
+export type Falla =
+  /** Llega más tarde: ARCA no la tiene hasta `entregarDemorados()`. Si no se llama, es una que no llegó nunca. */
+  | { readonly tipo: 'llega tarde' }
+  /** Otro sistema emite con ese número entre que el SDK lo pide y lo usa. */
+  | { readonly tipo: 'numero tomado' }
+  /** ARCA la procesa, y la conexión se corta antes de la respuesta. */
+  | { readonly tipo: 'respuesta perdida' }
+  /** No hay conexión: no sale. */
+  | { readonly tipo: 'sin conexion' }
+  /** ARCA rechaza todos los comprobantes del pedido. */
+  | { readonly codigo: number; readonly mensaje?: string; readonly tipo: 'rechazo' };
+
+interface Issued {
+  readonly cae: string;
+  readonly detail: FECAEDetRequest;
+  readonly dueDate: string;
+}
+
+interface Reason {
+  readonly Code: number;
+  readonly Msg: string;
+}
+
+type Handler<Operation extends keyof ArcaServices['wsfe']> = (
+  pedido: NonNullable<Parameters<ArcaServices['wsfe'][Operation]>[0]>,
+) => object;
+
+/** El valor real de ARCA. */
+const MAX_PER_REQUEST = 250;
+/** Los días que vale un CAE. */
+const CAE_DAYS = 10;
+const C_TYPES: ReadonlySet<number> = new Set([11, 12, 13, 15]);
+const PRODUCTS = 1;
+
+const cents = (amount: number): number => Math.round(amount * 100);
+const todayAsArcaDate = (): string => toArcaDate(todayInArgentina(Date.now()));
+
+const lost = (): ArcaError =>
+  new ArcaError('SIN_CONEXION', 'Simulado: la conexión se cortó después de mandar el pedido.', { enviado: true });
+
+/**
+ * El wsfe de mentira: lleva la numeración y guarda lo emitido. De las reglas de ARCA controla el número, la fecha y que
+ * los importes sumen el total. Para otro rechazo está `provocar`.
+ */
+export class SimulatedWsfe {
+  public readonly operations = {
+    FECAESolicitar: ({ FeCAEReq = {} }) => ({ FECAESolicitarResult: this.request(FeCAEReq) }),
+    FECompConsultar: ({ FeCompConsReq }) => {
+      const { CbteNro = 0, CbteTipo = 0, PtoVta = 0 } = FeCompConsReq ?? {};
+      const found = this.seriesOf(PtoVta, CbteTipo).find(
+        ({ detail }) => detail.CbteDesde <= CbteNro && CbteNro <= detail.CbteHasta,
+      );
+
+      return {
+        FECompConsultarResult: found
+          ? {
+              ResultGet: {
+                ...found.detail,
+                CbteTipo,
+                CodAutorizacion: found.cae,
+                EmisionTipo: 'CAE',
+                FchVto: found.dueDate,
+                PtoVta,
+                Resultado: 'A',
+              },
+            }
+          : {
+              Errors: {
+                Err: [{ Code: 602, Msg: 'No existen datos en nuestros registros para los parametros ingresados.' }],
+              },
+            },
+      };
+    },
+    FECompTotXRequest: () => ({ FECompTotXRequestResult: { RegXReq: MAX_PER_REQUEST } }),
+    FECompUltimoAutorizado: ({ CbteTipo, PtoVta }) => ({
+      FECompUltimoAutorizadoResult: { CbteNro: this.lastNumber(PtoVta, CbteTipo), CbteTipo, PtoVta },
+    }),
+    FEDummy: () => ({ FEDummyResult: { AppServer: 'OK', AuthServer: 'OK', DbServer: 'OK' } }),
+  } satisfies { readonly [Operation in keyof ArcaServices['wsfe']]?: Handler<Operation> };
+
+  private approved = 0;
+  private readonly failures: Falla[] = [];
+  private late: FECAERequest[] = [];
+  private readonly series = new Map<string, Issued[]>();
+
+  public provoke(failures: readonly Falla[]): void {
+    this.failures.push(...failures);
+  }
+
+  public deliverLate(): void {
+    const { late } = this;
+
+    this.late = [];
+    late.forEach((request) => this.process(request));
+  }
+
+  private request(request: FECAERequest): object {
+    const failure = this.failures.shift();
+
+    switch (failure?.tipo) {
+      case 'llega tarde':
+        this.late.push(request);
+        throw new ArcaError('PLAZO_VENCIDO', 'Simulado: ARCA no contestó a tiempo.', { enviado: true });
+      case 'numero tomado':
+        this.takeNumber(request);
+
+        return this.process(request);
+      case 'rechazo':
+        return this.process(request, { Code: failure.codigo, Msg: failure.mensaje ?? 'Rechazo simulado.' });
+      case 'respuesta perdida':
+        this.process(request);
+        throw lost();
+      case 'sin conexion':
+        throw new ArcaError('SIN_CONEXION', 'Simulado: no hay conexión con ARCA.', { enviado: false });
+      case undefined:
+        return this.process(request);
+    }
+  }
+
+  private process({ FeCabReq, FeDetReq }: FECAERequest, rejection?: Reason): object {
+    const { CbteTipo = 0, PtoVta = 0 } = FeCabReq ?? {};
+    const details = FeDetReq?.FECAEDetRequest ?? [];
+    const answers = details.map((detail) => {
+      const { CbteDesde, CbteHasta, Concepto, DocNro, DocTipo } = detail;
+      const CbteFch = detail.CbteFch ?? todayAsArcaDate();
+      const reason = rejection ?? this.reject(PtoVta, CbteTipo, { ...detail, CbteFch });
+      const base = { CbteDesde, CbteFch, CbteHasta, Concepto, DocNro, DocTipo };
+
+      if (reason) return { ...base, CAE: '', CAEFchVto: '', Observaciones: { Obs: [reason] }, Resultado: 'R' };
+
+      const { cae, dueDate } = this.approve(PtoVta, CbteTipo, { ...detail, CbteFch });
+
+      return { ...base, CAE: cae, CAEFchVto: dueDate, Resultado: 'A' };
+    });
+    const results = new Set(answers.map(({ Resultado }) => Resultado));
+
+    return {
+      FeCabResp: { CantReg: details.length, CbteTipo, PtoVta, Resultado: results.size > 1 ? 'P' : [...results][0] },
+      FeDetResp: { FECAEDetResponse: answers },
+    };
+  }
+
+  private reject(pointOfSale: number, type: number, detail: FECAEDetRequest): Reason | undefined {
+    const { CbteDesde, CbteFch = '', Concepto, ImpIVA, ImpNeto, ImpOpEx, ImpTotal, ImpTotConc, ImpTrib } = detail;
+    const last = this.seriesOf(pointOfSale, type).at(-1)?.detail.CbteFch ?? '';
+    const { desde, hasta } = fechasValidas(Concepto === PRODUCTS ? 'productos' : 'servicios');
+    const fecha = fromArcaDate(CbteFch) ?? '';
+
+    if (CbteDesde !== this.lastNumber(pointOfSale, type) + 1 || CbteFch < last || fecha < desde || fecha > hasta) {
+      return {
+        Code: 10016,
+        Msg: 'El numero o fecha del comprobante no se corresponde con el proximo a autorizar.',
+      };
+    }
+
+    if (
+      cents(ImpTotal) !== [ImpIVA, ImpNeto, ImpOpEx, ImpTotConc, ImpTrib].reduce((sum, part) => sum + cents(part), 0)
+    ) {
+      return { Code: 10048, Msg: 'El campo ImpTotal no coincide con la suma de sus partes.' };
+    }
+
+    return undefined;
+  }
+
+  private approve(pointOfSale: number, type: number, detail: FECAEDetRequest): Issued {
+    this.approved += 1;
+
+    const issued = {
+      cae: `75${String(this.approved).padStart(12, '0')}`,
+      detail,
+      dueDate: toArcaDate(addDays(todayInArgentina(Date.now()), CAE_DAYS)),
+    };
+
+    this.seriesOf(pointOfSale, type).push(issued);
+
+    return issued;
+  }
+
+  /** Otro comprobante, de otro sistema, con el número que venía en el pedido. */
+  private takeNumber({ FeCabReq, FeDetReq }: FECAERequest): void {
+    const { CbteTipo = 0, PtoVta = 0 } = FeCabReq ?? {};
+    const numero = this.lastNumber(PtoVta, CbteTipo) + 1;
+    const first = FeDetReq?.FECAEDetRequest?.[0];
+
+    this.approve(PtoVta, CbteTipo, {
+      CbteDesde: numero,
+      CbteFch: first?.CbteFch ?? todayAsArcaDate(),
+      CbteHasta: numero,
+      Concepto: PRODUCTS,
+      CondicionIVAReceptorId: 5,
+      DocNro: 0,
+      DocTipo: 99,
+      ImpIVA: 0,
+      ImpNeto: C_TYPES.has(CbteTipo) ? 1 : 0,
+      ImpOpEx: C_TYPES.has(CbteTipo) ? 0 : 1,
+      ImpTotal: 1,
+      ImpTotConc: 0,
+      ImpTrib: 0,
+      MonCotiz: 1,
+      MonId: 'PES',
+    });
+  }
+
+  private lastNumber(pointOfSale: number, type: number): number {
+    return this.seriesOf(pointOfSale, type).at(-1)?.detail.CbteHasta ?? 0;
+  }
+
+  private seriesOf(pointOfSale: number, type: number): Issued[] {
+    const key = `${pointOfSale}-${type}`;
+    const series = this.series.get(key) ?? [];
+
+    this.series.set(key, series);
+
+    return series;
+  }
+}

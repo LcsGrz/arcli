@@ -32,6 +32,13 @@ module.exports = {
       to: { path: '^src/' },
     },
     {
+      name: 'sdk-sin-pruebas',
+      severity: 'error',
+      comment: 'La ARCA simulada (@arcli/sdk/pruebas) no llega al código que usa quien instala el SDK.',
+      from: { path: '^packages/sdk/src/', pathNot: '^packages/sdk/src/testing/|/__tests__/' },
+      to: { path: '^packages/sdk/src/testing/', reachable: true },
+    },
+    {
       name: 'arca-sin-ayudas',
       severity: 'error',
       comment: 'En el SDK, arca/ es solo lo de ARCA: no llega a las ayudas de ARCLI ni a través de otro archivo.',

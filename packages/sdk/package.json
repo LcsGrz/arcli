@@ -25,6 +25,10 @@
       "types": "./dist/arca/index.d.ts",
       "default": "./dist/arca/index.js"
     },
+    "./pruebas": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
+    },
     "./package.json": "./package.json"
   },
   "main": "./dist/index.js",

@@ -4,10 +4,11 @@ SDK de TypeScript para los web services de ARCA (ex AFIP), sin dependencias. **E
 
 Habla directo con ARCA: la clave privada no sale de tu máquina. Necesita Node 22.22.1 o posterior.
 
-Tiene dos partes:
+Tiene tres entradas:
 
 - `@arcli/sdk/arca`: los servicios de ARCA tal como son, con sus nombres.
 - `@arcli/sdk`: las ayudas de ARCLI, con nombres claros, armadas sobre la otra.
+- `@arcli/sdk/pruebas`: una ARCA simulada, para probar tu programa sin conexión.
 
 Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 15 servicios con sus tipos. De las ayudas están emitir A, B, C y M, el cálculo de importes, el QR, la constatación, el padrón, las tablas y el certificado. Falta probarlo con un certificado contra ARCA testing.
 
@@ -276,6 +277,43 @@ const { estado, motivos } = await constatar(arca, enlaceDelQr);
 | `sin revisar` | ARCA no aceptó la consulta. No dice nada del comprobante                       |
 
 `leerQr(enlace)` devuelve los datos del QR sin consultar nada, y `armarQr(comprobante)` arma el enlace para imprimirlo.
+
+## Probar tu programa sin ARCA
+
+`simularArca` da una ARCA en memoria, sin red ni certificado. `arca` se usa igual que la de `crearArca`: emite, numera, consulta y anula.
+
+```js
+import { simularArca } from '@arcli/sdk/pruebas';
+
+const { arca, provocar, entregarDemorados } = simularArca();
+
+provocar({ tipo: 'respuesta perdida' });
+const resultado = await arca.facturas.emitir(venta); // estado: 'dudoso', y ARCA sí la tiene
+```
+
+`provocar` recibe una o más fallas, y cada una le toca a una emisión, en orden:
+
+| `tipo`              | Qué pasa                                                                                                   |
+| ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `rechazo`           | ARCA la rechaza con el `codigo` y el `mensaje` que le pases                                                |
+| `respuesta perdida` | ARCA la autoriza, pero la conexión se corta antes de la respuesta                                          |
+| `llega tarde`       | Queda dudosa, y ARCA no la procesa hasta `entregarDemorados()`. Si no lo llamás, es una que no llegó nunca |
+| `numero tomado`     | Otro sistema usa el número antes: ARCA la rechaza                                                          |
+| `sin conexion`      | No sale, y `emitir` lanza el error                                                                         |
+
+De las reglas de ARCA controla solo el número, la fecha y que los importes sumen el total: que la simulada apruebe no quiere decir que ARCA lo haga. Tampoco trae el padrón, las tablas ni los demás servicios. Para eso, o para cambiar lo que trae, `respuestas` recibe qué contesta cada operación, con los nombres de ARCA:
+
+```js
+const { arca } = simularArca({
+  respuestas: {
+    wsfe: {
+      FEParamGetCotizacion: ({ MonId }) => ({
+        FEParamGetCotizacionResult: { ResultGet: { MonId, MonCotiz: 1450.5, FchCotiz: '20261209' } },
+      }),
+    },
+  },
+});
+```
 
 ## Errores
 
