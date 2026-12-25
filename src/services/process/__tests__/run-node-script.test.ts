@@ -1,9 +1,13 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { runNodeScript } from '../run-node-script';
+
+const program = vi.hoisted(() => ({ isStandalone: false }));
+
+vi.mock('../../../lib/standalone-program', () => ({ isStandaloneProgram: () => program.isStandalone }));
 
 let folder = '';
 
@@ -39,6 +43,19 @@ describe('runNodeScript', () => {
     abort.abort();
 
     expect(await running).toMatchObject({ code: null });
+  });
+
+  it('en el programa armado no pasa el script: va adentro, y llegaría como un argumento de más', async () => {
+    program.isStandalone = true;
+
+    try {
+      // Acá `process.execPath` es Node: con solo los argumentos, corre el código que se le pasa.
+      const { stdout } = await runNodeScript('/$bunfs/root/arcli', ['-p', '"solo"'], new AbortController().signal);
+
+      expect(stdout).toBe('solo\n');
+    } finally {
+      program.isStandalone = false;
+    }
   });
 
   it('ya cortado, no lanza nada', async () => {

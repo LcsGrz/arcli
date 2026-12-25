@@ -140,7 +140,8 @@ function resultOfIssued(detail: IssuedDetail, cuit: string | undefined): Billing
 /**
  * El emisor como estaba al emitir. Guardado con los datos obligatorios, es ese: lo que no tiene (IIBB, condición de IVA)
  * no estaba configurado, y no se completa con lo de hoy. Si le falta alguno, o no se guardó, lo que falta sale de la
- * config. El logo, siempre de la config: no se guarda.
+ * config. El logo, siempre de la config: no se guarda. El pago en CBU informada, de la config si no se guardó un sí: así
+ * quien no lo había configurado, o tenía `no`, lo corrige y rehace el PDF.
  */
 export function issuerAtEmission(config: ArcliConfig, record: StoredVoucherRecord | undefined): ArcliConfig['emisor'] {
   const saved = record && savedIssuerOf(record);
@@ -151,7 +152,13 @@ export function issuerAtEmission(config: ArcliConfig, record: StoredVoucherRecor
 
   const complete = listMissingIssuerKeys({ cuit: config.cuit, emisor: saved }).every((key) => key === 'cuit');
 
-  return complete ? { ...saved, logo: config.emisor.logo } : { ...config.emisor, ...saved };
+  return complete
+    ? {
+        ...saved,
+        logo: config.emisor.logo,
+        pagoEnCbuInformada: saved.pagoEnCbuInformada ?? config.emisor.pagoEnCbuInformada,
+      }
+    : { ...config.emisor, ...saved };
 }
 
 /**

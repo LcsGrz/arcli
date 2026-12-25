@@ -384,6 +384,7 @@ export function parseConfigValue(
     case 'consultarPadron':
     case 'copias':
     case 'email.copia':
+    case 'emisor.pagoEnCbuInformada':
     case 'asistente.comandoEquivalente':
     case 'asistente.ofrecerGuardarCliente':
     case 'output.emitirPorDefecto':

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { ARCA_MARKS } from '../arca.js';
 import { amountToWords, formatMoney } from '../format.js';
 import { buildArcaQrUrl, generateInvoicePdf } from '../index.js';
 import { qrMatrix } from '../qr.js';
@@ -560,6 +561,87 @@ describe('período asociado', () => {
       expect(squash(allText(texts))).toContain(squash('Período asociado: 01/10/2026 al 31/10/2026'));
       expect(allText(texts)).not.toContain('Comprobantes asociados');
       expect(overlaps(texts)).toEqual([]);
+    },
+    PDF_TIMEOUT,
+  );
+});
+
+describe('la leyenda junto a la letra', () => {
+  const LEYENDA = 'PAGO EN CBU INFORMADA';
+  const data = FAMILIES['factura-a-cbu-informada'];
+  const LARGA = 'Compañía Sudamericana de Mantenimiento Industrial y Servicios Generales del Litoral S.A.';
+  // Un PNG de un punto: con el logo a la derecha y lo más ancho que se puede, llena su columna.
+  const LOGO =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+  /** El código del comprobante y los dos renglones que se dibujan después: los de la leyenda, y su texto en uno solo. */
+  function legendOf({ texts }: Awaited<ReturnType<typeof generate>>) {
+    const code = texts.findIndex((entry) => entry.text.startsWith('COD.'));
+    const lines = texts.slice(code + 1, code + 3);
+
+    return { code: texts[code], lines, text: lines.map((entry) => entry.text.trim()).join(' ') };
+  }
+
+  it.each([1, 2, 3, 4, 201, 202, 203])(
+    'en el tipo %i sale debajo del código, en la cabecera',
+    async (cbteTipo) => {
+      const pdf = await generate({ ...data, cbteTipo });
+      const { code, lines, text } = legendOf(pdf);
+
+      expect(text).toBe(LEYENDA);
+      expect(code?.text).toBe(`COD.${cbteTipo}`);
+      expect(lines.every((entry) => entry.y > (code?.y ?? 0) && entry.y < (code?.y ?? 0) + 25)).toBe(true);
+      expect(overlaps(pdf.texts)).toEqual([]);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'sin logo y con una razón social corta, la cabecera crece para que entre',
+    async () => {
+      const pdf = await generate(data);
+      const last = legendOf(pdf).lines.at(-1);
+      // La línea que cierra la columna de la letra: la única suelta con su ancho.
+      const dividers = pdf.lines.filter(
+        ({ from, to }) => from.y === to.y && Math.abs(to.x - from.x - ARCA_MARKS.letterLegend.column) < 0.01,
+      );
+
+      expect(dividers).toHaveLength(1);
+      // `y` es la línea de base: la leyenda va en mayúsculas, sin nada debajo.
+      expect(last?.y).toBeLessThan(dividers[0]?.from.y ?? 0);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'ningún tema la saca, la achica ni la pinta, y no se encima con el logo ni con una razón social larga',
+    async () => {
+      const page = 595.28;
+
+      for (const theme of [
+        undefined,
+        { colors: { text: '#0000ff' }, lineHeight: 1, sizes: { issuerName: 6, small: 6, voucherTitle: 6 } },
+        { lineHeight: 2, logo: { align: 'right', width: 900 }, sizes: { issuerName: 15, voucherTitle: 19.5 } },
+      ] as const) {
+        const pdf = await generate({ ...data, emisor: { ...data.emisor, razonSocial: LARGA } }, { logo: LOGO, theme });
+        const { lines, text } = legendOf(pdf);
+        const { column, size } = ARCA_MARKS.letterLegend;
+
+        expect(text).toBe(LEYENDA);
+        expect(overlaps(pdf.texts)).toEqual([]);
+
+        for (const line of lines) {
+          expect(line).toMatchObject({ color: '0 0 0', size });
+          // En la columna de la letra, donde no llegan el logo ni los datos del emisor.
+          expect(line.x).toBeGreaterThan((page - column) / 2);
+          expect(line.x + line.width).toBeLessThan((page + column) / 2);
+        }
+
+        // Lo que sigue a la cabecera arranca debajo.
+        const iva = pdf.texts.find((entry) => entry.text.startsWith('Condición frente al IVA'));
+
+        expect(iva?.y).toBeGreaterThan(lines.at(-1)?.y ?? Infinity);
+      }
     },
     PDF_TIMEOUT,
   );

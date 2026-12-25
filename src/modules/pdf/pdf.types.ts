@@ -15,11 +15,13 @@ export type {
   InvoicePdfOptions,
 } from '@arcli/pdf';
 
-/** Datos que no estan en ARCA y se pasan por flag o en el JSON de --cargar. Solo se usan en el PDF. */
+/** Datos que no estan en ARCA y solo se usan en el PDF: se pasan por flag o en el JSON de --cargar, o salen de la config. */
 export interface PdfVoucherExtras {
   /** Clave de `SALE_CONDITION_LABELS` o texto libre. */
   readonly condicionVenta?: string;
   readonly descripcion?: string;
+  /** `emisor.pagoEnCbuInformada`: el A lleva la leyenda junto a la letra. */
+  readonly pagoEnCbuInformada?: boolean;
   readonly receptorDomicilio?: string;
   readonly receptorNombre?: string;
 }

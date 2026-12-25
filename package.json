@@ -63,6 +63,8 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
+    "programa:armar": "bun run build && bun scripts/programa/armar.mjs",
+    "programa:probar": "bun scripts/programa/probar.mjs",
     "typecheck": "bun check --no-script -p tsconfig.typecheck.json",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "test:arca": "vitest run --config vitest.arca.config.ts",

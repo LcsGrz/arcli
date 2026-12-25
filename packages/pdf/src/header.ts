@@ -69,7 +69,7 @@ function logoBox(ctx: Ctx, logo: string | undefined, column: number) {
 export function drawHeader(ctx: Ctx, data: InvoicePdfData, logo: string | undefined, y: number): number {
   const { page, theme } = ctx;
   const { sizes, texts } = theme;
-  const center = 54 * PX;
+  const center = data.leyendaLetra ? ARCA_MARKS.letterLegend.column : 54 * PX;
   const column = (page.inner - center) / 2;
   const pad = 8 * PX;
   const inner = column - 2 * pad;
@@ -93,7 +93,8 @@ export function drawHeader(ctx: Ctx, data: InvoicePdfData, logo: string | undefi
   const image = logoBox(ctx, logo, inner);
   const issuerHeight = (image?.height ?? 0) + stackHeight(ctx, issuer);
   const voucherHeight = stackHeight(ctx, voucher);
-  const topHeight = Math.max(75 * PX, issuerHeight + 2 * pad, voucherHeight + 2 * pad);
+  const letterHeight = drawLetter({ ...ctx, dry: true }, data, 0, center, 0);
+  const topHeight = Math.max(75 * PX, issuerHeight + 2 * pad, voucherHeight + 2 * pad, letterHeight);
   let issuerTop = y + (topHeight - issuerHeight) / 2;
 
   if (image && logo && !ctx.dry) {
@@ -116,8 +117,11 @@ export function drawHeader(ctx: Ctx, data: InvoicePdfData, logo: string | undefi
   return y + topHeight + bottomHeight + 6 * PX;
 }
 
-/** La letra en su recuadro y el código del comprobante: obligatorios, con medidas fijas. */
-function drawLetter(ctx: Ctx, data: InvoicePdfData, x: number, width: number, y: number): void {
+/**
+ * La letra en su recuadro, el código del comprobante y, si la lleva, la leyenda: obligatorios, con medidas fijas y en su
+ * propia columna, donde no llegan el logo ni la razón social. Devuelve el alto que ocupan.
+ */
+function drawLetter(ctx: Ctx, data: InvoicePdfData, x: number, width: number, y: number): number {
   const { box: size, codeSize, size: letterSize } = ARCA_MARKS.letter;
   const letterX = x + (width - size) / 2;
   const top = y + 6 * PX;
@@ -133,12 +137,26 @@ function drawLetter(ctx: Ctx, data: InvoicePdfData, x: number, width: number, y:
     size: letterSize,
     width: size,
   });
-  write(ctx, `COD.${data.cbteTipo}`, x, top + size + 2 * PX, {
+  let bottom = top + size + 2 * PX;
+
+  bottom += write(ctx, `COD.${data.cbteTipo}`, x, bottom, {
     align: 'center',
     color: ARCA_MARKS.color,
     size: codeSize,
     width,
   });
+
+  if (data.leyendaLetra) {
+    bottom += write(ctx, data.leyendaLetra, x, bottom, {
+      align: 'center',
+      color: ARCA_MARKS.color,
+      font: BOLD,
+      size: ARCA_MARKS.letterLegend.size,
+      width,
+    });
+  }
+
+  return bottom + 2 * PX - y;
 }
 
 function drawFiscalRow(ctx: Ctx, data: InvoicePdfData, y: number): number {

@@ -62,6 +62,10 @@ emisor.logo
   error: La configuración guardada tiene un dato inválido. `emisor.logo`: tiene que ser un texto.
   detalles: [{"mensaje":"`emisor.logo` tiene que ser un texto.","ruta":["emisor","logo"]}]
   sugerencia: Corregilo con `arcli config establecer emisor.logo <valor>` o borralo con `arcli config eliminar emisor.logo`.
+emisor.pagoEnCbuInformada
+  error: La configuración guardada tiene un dato inválido. `emisor.pagoEnCbuInformada`: tiene que ser true o false.
+  detalles: [{"mensaje":"`emisor.pagoEnCbuInformada` tiene que ser true o false.","ruta":["emisor","pagoEnCbuInformada"]}]
+  sugerencia: Corregilo con `arcli config establecer emisor.pagoEnCbuInformada <valor>` o borralo con `arcli config eliminar emisor.pagoEnCbuInformada`.
 emisor.razonSocial
   error: La configuración guardada tiene un dato inválido. `emisor.razonSocial`: tiene que ser un texto.
   detalles: [{"mensaje":"`emisor.razonSocial` tiene que ser un texto.","ruta":["emisor","razonSocial"]}]

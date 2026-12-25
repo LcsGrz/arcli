@@ -1,20 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import {
-  chmodSync,
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { withFilePath } from '../../lib/files/file-error';
+import { isStandaloneProgram } from '../../lib/standalone-program';
 
 import {
   buildLinuxDesktopEntry,
@@ -46,7 +37,8 @@ export interface DesktopShortcutEnvironment {
   readonly commandInterpreter: string;
   readonly home: string;
   readonly iconsFolder: string;
-  readonly nodePath: string;
+  /** Sin definir en el programa armado, que no lo necesita. */
+  readonly nodePath?: string;
   readonly platform: NodeJS.Platform;
   readonly run: RunCommand;
   /** Donde quedan el lanzador y el icono en Windows y Linux; en macOS van dentro de la `.app`. */
@@ -69,7 +61,8 @@ function runCommand(command: string, args: readonly string[]): { status: number 
 
 /** @param configPath ruta del archivo de configuracion: el lanzador y el icono quedan junto a el. */
 export function currentDesktopShortcutEnvironment(configPath: string): DesktopShortcutEnvironment {
-  const cliPath = realpathSync(process.argv[1] ?? '');
+  const isProgram = isStandaloneProgram();
+  const cliPath = realpathSync((isProgram ? process.execPath : process.argv[1]) ?? '');
 
   return {
     // Desde el codigo fuente, Node corre el .ts con un cargador (tsx) que el lanzador no tiene: fallaria al abrir.
@@ -77,7 +70,7 @@ export function currentDesktopShortcutEnvironment(configPath: string): DesktopSh
     commandInterpreter: process.env.ComSpec ?? 'cmd.exe',
     home: process.env.HOME ?? process.env.USERPROFILE ?? '',
     iconsFolder: ICONS_FOLDER,
-    nodePath: process.execPath,
+    nodePath: isProgram ? undefined : process.execPath,
     platform: process.platform,
     run: runCommand,
     supportFolder: join(dirname(configPath), 'acceso-directo'),
@@ -141,6 +134,11 @@ function writeExecutable(path: string, content: string): void {
   chmodSync(path, EXECUTABLE_MODE);
 }
 
+/** Lee y escribe en lugar de copiar: en el programa armado los íconos van adentro, y `copyFileSync` no los encuentra. */
+function writeIcon(name: string, path: string, { iconsFolder }: DesktopShortcutEnvironment): void {
+  writeFileSync(path, readFileSync(join(iconsFolder, name)));
+}
+
 function createMacShortcut(
   folder: string,
   environment: DesktopShortcutEnvironment,
@@ -165,7 +163,7 @@ function createMacShortcut(
   mkdirSync(executablesFolder, { recursive: true });
   mkdirSync(resourcesFolder, { recursive: true });
   writeFileSync(infoPath, buildMacInfoPlist(SHORTCUT_NAME, 'arcli.icns'));
-  copyFileSync(join(environment.iconsFolder, 'arcli.icns'), join(resourcesFolder, 'arcli.icns'));
+  writeIcon('arcli.icns', join(resourcesFolder, 'arcli.icns'), environment);
   writeExecutable(join(executablesFolder, SHORTCUT_NAME), buildMacExecutable(LAUNCHER_NAME));
   writeExecutable(join(resourcesFolder, LAUNCHER_NAME), buildPosixLauncher(environment));
 
@@ -187,7 +185,7 @@ function createLinuxShortcut(
 
   mkdirSync(environment.supportFolder, { recursive: true });
   writeExecutable(launcherPath, buildPosixLauncher(environment));
-  copyFileSync(join(environment.iconsFolder, 'arcli.png'), iconPath);
+  writeIcon('arcli.png', iconPath, environment);
   writeExecutable(path, buildLinuxDesktopEntry(launcherPath, iconPath));
   // GNOME pide marcarlo como confiable para abrirlo con doble clic; donde no existe `gio`, no hace falta.
   environment.run('gio', ['set', path, 'metadata::trusted', 'true']);
@@ -206,7 +204,7 @@ function createWindowsShortcut(
 
   mkdirSync(environment.supportFolder, { recursive: true });
   writeFileSync(launcherPath, buildWindowsLauncher(environment));
-  copyFileSync(join(environment.iconsFolder, 'arcli.ico'), iconPath);
+  writeIcon('arcli.ico', iconPath, environment);
 
   const script = buildWindowsShortcutScript({
     commandInterpreter: environment.commandInterpreter,

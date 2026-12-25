@@ -306,6 +306,24 @@ describe('runConfigMenu', () => {
     ]);
   });
 
+  it('la leyenda de pago en CBU informada se elige con Sí o No, y dice a quién le corresponde', async () => {
+    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
+    chooseStepMock
+      .mockImplementationOnce(
+        async (_message, choices) => onlyChoices(choices).find((choice) => /^Leyenda de pago/.test(choice.name))?.value,
+      )
+      .mockResolvedValueOnce('si')
+      .mockResolvedValueOnce(BACK);
+
+    await runConfigMenu();
+
+    expect(onlyChoices(chooseStepMock.mock.calls[1]?.[1] ?? [])[0]).toMatchObject({
+      description: expect.stringContaining('solo si emitís A con esa opción ante ARCA'),
+      name: 'Sí',
+    });
+    expect(store['emisor.pagoEnCbuInformada']).toBe('si');
+  });
+
   it('preserva una condición de venta personalizada y muestra etiquetas amigables', async () => {
     store.condicionVenta = 'Billetera virtual';
     script = createScript([[/^Condición de venta/, '']]);

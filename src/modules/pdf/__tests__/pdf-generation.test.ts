@@ -70,7 +70,7 @@ describe('billingPdfVoucher', () => {
     const voucher = billingPdfVoucher(
       billing(),
       { pdfDescription: 'Clase', receiverAddress: 'Calle 1', receiverName: 'Ana', saleCondition },
-      { condicionVenta: 'contado' },
+      { condicionVenta: 'contado', emisor: {} },
     );
 
     expect(voucher).toMatchObject({

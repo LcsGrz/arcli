@@ -1001,6 +1001,7 @@ arcli config eliminar cuenta [nombre|CBU]
 | `cuenta` | CBU y alias para las FCE; se pueden guardar varias |
 | `pdf`, `pdfCarpeta`, `condicionVenta` | `siempre`, `preguntar` o `nunca`; dónde se guardan (por defecto `~/arcli/comprobantes`); condición de venta |
 | `emisor.razonSocial`, `emisor.domicilio`, `emisor.inicioActividades`, `emisor.iibb`, `emisor.condicionIva`, `emisor.logo` | Datos del emisor en el PDF (el logo, PNG o JPG) |
+| `emisor.pagoEnCbuInformada` | `true` pone "PAGO EN CBU INFORMADA" junto a la letra en el PDF de los A (RG 5762/2025); `false` por defecto. Solo si la persona los emite con esa opción ante ARCA: ARCLI no lo puede saber, preguntale |
 | `filasPorLista` | Filas de `ultimos` y de las listas (1 a 50, por defecto 15) |
 | `monotributo.tope` | Tope anual propio, en pesos |
 | `email.servidor`, `email.puerto`, `email.usuario`, `email.claveArchivo`, `email.remitente` | La casilla para mandar emails; `claveArchivo` es la ruta de un archivo con la contraseña |

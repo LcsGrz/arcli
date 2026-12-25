@@ -43,6 +43,7 @@
 │    Inicio de actividades                    sin configurar                               │
 │    Ingresos Brutos                          sin configurar                               │
 │    Condición de IVA                         según la letra                               │
+│    Leyenda de pago en CBU informada (A)     no (por defecto)                             │
 │    Logo (PNG o JPG)                         sin configurar                               │
 │                                                                                          │
 │  PDF                                                                                     │
@@ -122,6 +123,7 @@
 │    ␛[2mInicio de actividades                  ␛[22m  ␛[2msin configurar␛[22m                               │
 │    ␛[2mIngresos Brutos                        ␛[22m  ␛[2msin configurar␛[22m                               │
 │    ␛[2mCondición de IVA                       ␛[22m  según la letra                               │
+│    ␛[2mLeyenda de pago en CBU informada (A)   ␛[22m  no (por defecto)                             │
 │    ␛[2mLogo (PNG o JPG)                       ␛[22m  ␛[2msin configurar␛[22m                               │
 │                                                                                          │
 │  ␛[36mPDF␛[39m                                                                                     │
@@ -201,6 +203,7 @@
 │    Inicio de actividades                    01/03/2020                                   │
 │    Ingresos Brutos                          901-123456-7                                 │
 │    Condición de IVA                         Responsable inscripto                        │
+│    Leyenda de pago en CBU informada (A)     sí                                           │
 │    Logo (PNG o JPG)                         .../config/logo.png                          │
 │                                                                                          │
 │  PDF                                                                                     │
@@ -281,6 +284,7 @@
 │    ␛[2mInicio de actividades                  ␛[22m  01/03/2020                                   │
 │    ␛[2mIngresos Brutos                        ␛[22m  901-123456-7                                 │
 │    ␛[2mCondición de IVA                       ␛[22m  Responsable inscripto                        │
+│    ␛[2mLeyenda de pago en CBU informada (A)   ␛[22m  sí                                           │
 │    ␛[2mLogo (PNG o JPG)                       ␛[22m  ␛]8;;file://<config>/logo.png␛\.../config/logo.png␛]8;;␛\                          │
 │                                                                                          │
 │  ␛[36mPDF␛[39m                                                                                     │

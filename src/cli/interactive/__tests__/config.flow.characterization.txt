@@ -39,6 +39,7 @@ Datos del emisor (PDF)
   Inicio de actividades: sin configurar [emisor.inicioActividades]
   Ingresos Brutos: sin configurar [emisor.iibb]
   Condición de IVA: según la letra [emisor.condicionIva]
+  Leyenda de pago en CBU informada (A): no (por defecto) [emisor.pagoEnCbuInformada]
   Logo (PNG o JPG): sin configurar [emisor.logo]
 
 PDF
@@ -189,6 +190,12 @@ Preguntas
       "sujeto-no-categorizado" Sujeto no categorizado
       Symbol(mantener) Dejar el de por defecto (según la letra)
       propone nada
+  emisor.pagoEnCbuInformada
+    elige: Leyenda de pago en CBU informada (A):
+      "si" Sí
+      "no" No
+      Symbol(mantener) Dejar el de por defecto (no)
+      propone nada
   emisor.logo
     escribe: Logo (PNG o JPG) (podés arrastrar el archivo):
       propone nada
@@ -280,6 +287,7 @@ Datos del emisor (PDF)
   Inicio de actividades: 01/03/2020 [emisor.inicioActividades]
   Ingresos Brutos: 901-123456-7 [emisor.iibb]
   Condición de IVA: Responsable inscripto [emisor.condicionIva]
+  Leyenda de pago en CBU informada (A): sí [emisor.pagoEnCbuInformada]
   Logo (PNG o JPG): .../config/logo.png [emisor.logo]
 
 PDF
@@ -430,6 +438,12 @@ Preguntas
       "sujeto-no-categorizado" Sujeto no categorizado
       Symbol(borrar) Volver al de por defecto (según la letra)
       propone "responsable-inscripto"
+  emisor.pagoEnCbuInformada
+    elige: Leyenda de pago en CBU informada (A):
+      "si" Sí
+      "no" No
+      Symbol(borrar) Volver al de por defecto (no)
+      propone "si"
   emisor.logo
     escribe: Logo (PNG o JPG) (podés arrastrar el archivo, "-" para borrar):
       propone "<config>/logo.png"

@@ -291,6 +291,7 @@ const SAVED_TEXTS: Record<ConfigPublicKey, SavedConfigText> = {
   'emisor.inicioActividades': (c) =>
     c.emisor.inicioActividades && formatArcaDateAsArgentineDate(c.emisor.inicioActividades),
   'emisor.logo': (c) => c.emisor.logo,
+  'emisor.pagoEnCbuInformada': (c) => optionalYesNo(c.emisor.pagoEnCbuInformada),
   'emisor.razonSocial': (c) => c.emisor.razonSocial,
   emitir: (c) => yesNo(c.emitir),
   entorno: (c) => formatEnvironmentLabel(c.entorno),
@@ -341,6 +342,7 @@ const DEFAULT_TEXTS: Partial<Record<ConfigPublicKey, ConfigDefault>> = {
   'email.puerto': marked(() => String(DEFAULT_EMAIL_PORT)),
   'email.remitente': unmarked('el usuario'),
   'emisor.condicionIva': unmarked('según la letra'),
+  'emisor.pagoEnCbuInformada': marked(() => yesNo(false)),
   entorno: marked(() => formatEnvironmentLabel('testing')),
   filasPorLista: marked(() => String(RECENT_VOUCHERS_LIMIT)),
   moneda: marked(() => ARCA_LOCAL_CURRENCY_CODE),

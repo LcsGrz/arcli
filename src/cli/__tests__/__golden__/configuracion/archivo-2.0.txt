@@ -170,6 +170,15 @@ emisor.logo
     + 	},
   eliminar
     igual
+emisor.pagoEnCbuInformada
+  establecer
+    línea 3
+    - 	"emisor": {},
+    + 	"emisor": {
+    + 		"pagoEnCbuInformada": true
+    + 	},
+  eliminar
+    igual
 emisor.razonSocial
   establecer
     línea 3

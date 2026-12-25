@@ -37,16 +37,17 @@ export type BillingPdfInput = Pick<
   'pdfDescription' | 'receiverAddress' | 'receiverName' | 'saleCondition'
 >;
 
-/** Un comprobante A, B, C o FCE con los datos del PDF de su entrada; la condicion de venta puede salir de la config. */
+/** Un comprobante A, B, C o FCE con los datos del PDF de su entrada y los que salen de la config. */
 export function billingPdfVoucher(
   result: BillingExecutionResult,
   input: BillingPdfInput,
-  config: Pick<ArcliConfig, 'condicionVenta'>,
+  config: Pick<ArcliConfig, 'condicionVenta' | 'emisor'>,
 ): PdfVoucher {
   return {
     extras: {
       condicionVenta: resolveSaleCondition(input, config),
       descripcion: input.pdfDescription,
+      pagoEnCbuInformada: config.emisor.pagoEnCbuInformada,
       receptorDomicilio: input.receiverAddress,
       receptorNombre: input.receiverName,
     },
