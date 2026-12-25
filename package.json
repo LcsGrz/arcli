@@ -1,6 +1,6 @@
 {
   "name": "arcli",
-  "version": "2.8.1",
+  "version": "2.9.0",
   "description": "Facturá en ARCA (ex AFIP) desde tu terminal: con comandos, un asistente o tu IA.",
   "keywords": [
     "arca",
@@ -89,7 +89,7 @@
   },
   "dependencies": {
     "@arcasdk/core": "2.0.2",
-    "@arcli/pdf": "0.1.0",
+    "@arcli/pdf": "0.1.1",
     "@inquirer/core": "12.1.1",
     "big.js": "7.0.1",
     "boxen": "9.0.0",
