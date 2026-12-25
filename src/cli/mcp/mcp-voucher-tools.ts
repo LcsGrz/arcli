@@ -103,7 +103,7 @@ const input = {
 // --- Salida -----------------------------------------------------------------------------------------------------------
 
 /** Lo que se le manda a ARCA, con sus nombres. Sin `Opcionales`: en una FCE trae el CBU y el alias. */
-const request = fields(
+export const sentRequest = fields(
   ...(['CanMisMonExt', 'CbteFch', 'CbteTipo', 'Concepto', 'CondicionIVAReceptorId', 'DocNro', 'DocTipo'] as const),
   ...(['FchServDesde', 'FchServHasta', 'FchVtoPago', 'ImpIVA', 'ImpNeto', 'ImpOpEx', 'ImpTotConc'] as const),
   ...(['ImpTotal', 'ImpTrib', 'MonCotiz', 'MonId', 'PtoVta'] as const),
@@ -115,11 +115,18 @@ const request = fields(
 
 const preview = fields('atajo', 'comprobante', 'estado', 'previsualizacion', 'puntoVenta', 'tipoArca').extend({
   avisos: texts,
-  solicitud: request,
+  solicitud: sentRequest,
   sugerencias: texts,
 });
 
-const emission = fields('atajo', 'caeVencimiento', 'comprobante', 'numero', 'puntoVenta', 'tipoArca').extend({
+export const issuedVoucher = fields(
+  'atajo',
+  'caeVencimiento',
+  'comprobante',
+  'numero',
+  'puntoVenta',
+  'tipoArca',
+).extend({
   avisos: texts,
   cae: z.string().nullable(),
   errores: listOf(fields('codigo').extend({ mensaje: text })),
@@ -130,7 +137,7 @@ const emission = fields('atajo', 'caeVencimiento', 'comprobante', 'numero', 'pun
     .object({ ruta: z.string().optional() })
     .transform(({ ruta }) => (ruta === undefined ? 'no se pudo hacer' : 'guardado'))
     .optional(),
-  solicitud: request,
+  solicitud: sentRequest,
   sugerencias: texts,
 });
 
@@ -158,11 +165,16 @@ const pendingCommand = (entorno: ArcliEnvironment, id?: string) =>
     process.platform,
   );
 
-/** Puede estar emitido: lo único que sigue es buscarlo en ARCA, y lo hace la persona. */
+/** Puede estar emitido: lo único que sigue es buscarlo en ARCA. */
 const unknownOutcome = (entorno: ArcliEnvironment, reason: string, pendingId?: string, detail: object = {}) => ({
   entorno,
   emitido: 'no-se-sabe',
-  mensaje: `${reason} Puede estar emitido: no lo pidas de nuevo ni lo emitas de otra forma. Pasale \`comando\` a la persona, para que lo busque en ARCA desde ${personTerminal()}. No lo corras vos.`,
+  ...(pendingId === undefined ? {} : { pendiente: pendingId }),
+  mensaje: `${reason} Puede estar emitido: no lo pidas de nuevo ni lo emitas de otra forma. ${
+    pendingId === undefined
+      ? 'Buscalo con `pendientes`; si no está ahí, entre los `comprobantes` de hoy.'
+      : 'Seguilo con `reintentar_pendiente` y el id de `pendiente`, que primero lo busca en ARCA.'
+  } Si la persona prefiere hacerlo ella, \`comando\` es para ${personTerminal()}. No lo corras vos.`,
   comando: pendingCommand(entorno, pendingId),
   ...detail,
 });
@@ -170,7 +182,7 @@ const unknownOutcome = (entorno: ArcliEnvironment, reason: string, pendingId?: s
 /** Si se emitió, si no, o si no se sabe. Ante cualquier cosa que no se entienda, no se sabe. */
 function emissionAnswer(entorno: ArcliEnvironment, { stderr, stdout }: ScriptResult): McpAnswer {
   // Primero lo que dijo ARCA: un CAE vale aunque después haya fallado otra cosa.
-  const { data } = emission.safeParse(readJson(stdout));
+  const { data } = issuedVoucher.safeParse(readJson(stdout));
 
   if (data?.cae) {
     return answer({ entorno, emitido: 'si', ...data });
@@ -214,7 +226,7 @@ function emissionAnswer(entorno: ArcliEnvironment, { stderr, stdout }: ScriptRes
 
 // --- Emitir -----------------------------------------------------------------------------------------------------------
 
-type PendingJson = ReturnType<typeof serializePendings>['pendientes'][number];
+export type PendingJson = ReturnType<typeof serializePendings>['pendientes'][number];
 type IssuedJson = Pick<
   ReturnType<typeof serializePeriodVouchers>['comprobantes'][number],
   'cae' | 'comprobante' | 'moneda' | 'numero' | 'numeroDocumento' | 'puntoVenta' | 'total'
@@ -228,6 +240,16 @@ const isSameSale = (
   sale: { readonly document: unknown; readonly moneda: string | null; readonly total: number | null },
 ) => Number(sale.document ?? 0) === DocNro && Math.abs(sale.total ?? 0) === ImpTotal && sale.moneda === MonId;
 
+/** Los pendientes de un entorno, con todos sus datos: para mirarlos acá, no para mostrárselos a la IA. */
+export const readPendingList = async (entorno: ArcliEnvironment, read: ReadArcli): Promise<readonly PendingJson[]> =>
+  (
+    await read({
+      args: ['pendientes', `--${entorno}`, '--json'],
+      environment: entorno,
+      shown: ownJson<ReturnType<typeof serializePendings>>(),
+    })
+  ).pendientes;
+
 /** Una venta igual que se mandó y no se sabe si salió. Una sin enviar o rechazada no está emitida. */
 async function findUnconfirmed(
   tipoArca: number,
@@ -235,13 +257,7 @@ async function findUnconfirmed(
   entorno: ArcliEnvironment,
   read: ReadArcli,
 ): Promise<PendingJson | undefined> {
-  const { pendientes } = await read({
-    args: ['pendientes', `--${entorno}`, '--json'],
-    environment: entorno,
-    shown: ownJson<ReturnType<typeof serializePendings>>(),
-  });
-
-  return pendientes.find(
+  return (await readPendingList(entorno, read)).find(
     ({ estado, moneda, motivo, puntoVenta, receptor, tipoArca: type, total }) =>
       estado !== 'sin-enviar' &&
       motivo !== 'rechazado' &&
@@ -365,12 +381,16 @@ function confirmedVoucher(
   });
 }
 
-const ENVIRONMENT_TEXT: Readonly<Record<ArcliEnvironment, string>> = {
+/** Lo que dice la casilla del sí. */
+export const EMIT_LABEL = 'Sí, emitir';
+
+export const ENVIRONMENT_TEXT: Readonly<Record<ArcliEnvironment, string>> = {
   produccion: 'PRODUCCIÓN. Es un comprobante de verdad',
   testing: 'testing. Es de prueba, sin validez fiscal',
 };
 
-const row = (dato: string, ahora: string | null | undefined): ChangeRow[] => (ahora ? [{ ahora, dato }] : []);
+/** Un dato del cuadro, si se sabe. */
+export const row = (dato: string, ahora: string | null | undefined): ChangeRow[] => (ahora ? [{ ahora, dato }] : []);
 
 function issuedRow(issued: readonly IssuedJson[]): ChangeRow[] {
   const last = issued.at(-1);
@@ -385,7 +405,7 @@ function issuedRow(issued: readonly IssuedJson[]): ChangeRow[] {
 
 const emitVoucher = defineConfirmedTool({
   description:
-    'Emite en ARCA un comprobante A, B o C (factura, nota o recibo). Antes, la persona ve la vista previa y la confirma en un cuadro. Usalo solo si pidió emitir; si falta un dato, preguntáselo. De a uno: no hay lotes. La respuesta dice `emitido`: `si`, `no` o `no-se-sabe`. Con `no-se-sabe` no lo pidas de nuevo: pasale `comando` a la persona. No sirve para la Factura E ni para la Factura de Crédito Electrónica.',
+    'Emite en ARCA un comprobante A, B o C (factura, nota o recibo). Antes, la persona ve la vista previa y la confirma en un cuadro. Usalo solo si pidió emitir; si falta un dato, preguntáselo. De a uno: no hay lotes. La respuesta dice `emitido`: `si`, `no` o `no-se-sabe`. Con `no-se-sabe` no lo pidas de nuevo: seguilo con `reintentar_pendiente`. No sirve para la Factura E ni para la Factura de Crédito Electrónica.',
   input: { entorno: environment, ...input },
   level: 'emite',
   name: 'emitir_comprobante',
@@ -415,7 +435,7 @@ const emitVoucher = defineConfirmedTool({
     const another = repeatedSalesQuestion(1);
 
     return {
-      accept: issued.length > 0 ? another.yes : 'Sí, emitir',
+      accept: issued.length > 0 ? another.yes : EMIT_LABEL,
       answerOf: (result) => emissionAnswer(entorno, result),
       // Sin `--emitir`: en la terminal muestra la vista previa y pregunta, salvo con `emitir true` en la config.
       command: [tipo, ...voucherFlags(comprobante, solicitud), `--${entorno}`],
@@ -439,7 +459,7 @@ const emitVoucher = defineConfirmedTool({
         args: [tipo, '--emitir', `--${entorno}`, '--json'],
         environment: entorno,
         file: confirmedVoucher(comprobante, solicitud, fromPadron),
-        shown: emission,
+        shown: issuedVoucher,
       },
       undone: { entorno, emitido: 'no' },
     };

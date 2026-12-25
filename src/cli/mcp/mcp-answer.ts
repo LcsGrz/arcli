@@ -101,14 +101,14 @@ export class CommandFailure extends Error {
 
 /** Los datos que contestó el comando, solo con los campos de `shown`. Si falló, `CommandFailure`. */
 export function commandData<Shown extends object>(
-  { environment, shown }: ArcliCall<Shown>,
+  { answersOnFailure, environment, shown }: ArcliCall<Shown>,
   { code, stderr, stdout }: ScriptResult,
 ): Shown {
-  if (code !== 0) {
+  const { data } = shown.safeParse(readJson(stdout));
+
+  if (code !== 0 && !(answersOnFailure && data)) {
     throw new CommandFailure(errorAnswer(readJson(stderr), environment));
   }
-
-  const { data } = shown.safeParse(readJson(stdout));
 
   // Una respuesta con otra forma no sale: puede traer algo que no está en la lista.
   if (!data) {

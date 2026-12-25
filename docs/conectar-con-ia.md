@@ -58,6 +58,7 @@ Las rutas van completas porque Claude Desktop puede no encontrar `arcli` por su 
 | "¿Qué condición de IVA tiene el CUIT 30-70996581-2?"             | Los datos de ese CUIT en ARCA                           |
 | "¿Hasta cuánto puedo facturar en la categoría D?"                | La tabla de categorías del monotributo                  |
 | "¿Anda ARCA?"                                                    | Los servidores de ARCA y tu punto de venta              |
+| "¿Me quedó algún comprobante pendiente?"                         | Los que no se mandaron o no se sabe si salieron         |
 | "Mostrame cómo quedaría una Factura C de $ 15.000 por servicios" | La vista previa. No la emite                            |
 
 Dos cosas para tener en cuenta:
@@ -93,10 +94,22 @@ Revisalo: **en producción no se puede deshacer**, solo ajustar con una nota de 
 - **Se emite lo que viste.** Si mientras tanto cambió algo, como la fecha o la cotización, no se emite y lo confirmás de nuevo.
 - **Un sí vale para un comprobante.** No emite varios juntos. Si el pedido llega dos veces, sale uno solo.
 - **Si ya hiciste uno igual ese día**, a la misma persona y por el mismo total, el cuadro te dice cuál es. Emití otro solo si es otra venta.
-- **Si ARCA no llega a contestar**, puede estar emitido o no. Claude no lo vuelve a intentar: te pasa el comando `arcli pendientes reintentar`, que lo busca en ARCA. Hasta que lo resuelvas, tampoco emite otro igual.
+- **Si ARCA no llega a contestar**, puede estar emitido o no. Claude no emite otro: [sigue ese](#seguir-un-comprobante-pendiente), que primero se busca en ARCA.
 - **Si cerrás el programa mientras se emite**, el comprobante no se pierde: queda guardado en ARCLI o entre los [pendientes](cli-reference.md#comprobantes-pendientes).
 
 Si no lo confirmás, no se emite, y Claude te pasa el comando por si lo querés correr vos. En la terminal ves la vista previa y te pregunta, salvo que hayas configurado `emitir true`: ahí emite sin preguntar.
+
+## Seguir un comprobante pendiente
+
+Si ARCA no contestó, el comprobante queda entre los [pendientes](cli-reference.md#comprobantes-pendientes). Pedile a Claude "¿Qué pasó con la factura que quedó pendiente?". ARCLI la busca en ARCA:
+
+- **Ya estaba emitida:** te da su CAE. No se manda nada.
+- **No está emitida:** ves el cuadro con el comprobante y se emite solo si lo confirmás. Si mientras tanto la hiciste por otro lado, no la confirmes.
+- **ARCA ya no acepta su fecha:** el cuadro te muestra la que tenía y la de hoy. Para elegir otra, usá el comando que te pasa Claude.
+- **Ya hay una emitida que puede ser la misma:** el cuadro te muestra las dos para que las compares. Marcá **Es otra venta, emitirla** solo si lo es. Si es la misma, no confirmes: Claude te pasa el comando para sacarla de los pendientes. Si está en dólares u otra moneda, se resuelve en la terminal, donde ves la cotización.
+- **ARCA sigue sin contestar:** no se sabe. Pedíselo de nuevo en unos minutos.
+
+Con qué fecha va, y si es otra venta, lo contestás vos en el cuadro: Claude no puede decidirlo.
 
 ## Qué le podés pedir que guarde
 
@@ -124,7 +137,7 @@ Lo que ARCLI contesta queda en la conversación, así que **llega a la empresa d
 - **Nunca salen** tu certificado, tu clave, los tickets de ARCA, en qué carpetas están ni tus cuentas bancarias.
 - **En las listas y los totales** van fechas, números e importes, sin decir de quién es cada comprobante. Si querés los nombres y documentos de tus clientes, pedíselos.
 - **Si preguntás por un comprobante o un CUIT puntual**, sí van el nombre, el documento y el domicilio que tenga.
-- **Lo que muestra el cuadro para confirmar** lo ves vos. A Claude le llega el resultado: de lo que emitiste, el CAE, el número y los importes, con el documento de tu cliente; del cliente que guardaste, sus datos; de un archivo importado, cuántos comprobantes entraron y los números de los que no.
+- **Lo que muestra el cuadro para confirmar** lo ves vos. A Claude le llega el resultado: de lo que emitiste, el CAE, el número y los importes, con el documento de tu cliente; de un pendiente que seguiste, también puede ir su nombre; del cliente que guardaste, sus datos; de un archivo importado, cuántos comprobantes entraron y los números de los que no.
 - Lo que vos escribís en el chat, como el nombre de un cliente, también le llega.
 
 ARCLI no le manda nada por su cuenta: contesta solo cuando Claude le pregunta.
@@ -138,6 +151,7 @@ El límite es de esta conexión, no de tu computadora. Un asistente que además 
 - **Claude Code en macOS:** lo probamos conversando en testing: cuánto se facturó, los datos de un CUIT, el resumen y una vista previa. Las demás consultas, con un programa de prueba y un ARCA simulado.
 - **Importar, clientes y configuración:** con un programa de prueba, confirmando, rechazando y sin cuadro. Todavía no lo probamos conversando con Claude.
 - **Emitir:** con un programa de prueba y un ARCA simulado: confirmando, rechazando, sin cuadro, con pedidos repetidos y cerrando el programa a mitad. Todavía no lo probamos conversando con Claude.
+- **Seguir un pendiente:** con un programa de prueba y un ARCA simulado. Todavía no lo probamos conversando con Claude.
 - **Claude Desktop, Windows y Linux:** todavía sin probar. Los pasos salen de la [documentación de MCP](https://modelcontextprotocol.io/docs/develop/connect-local-servers).
 - **Otros programas de IA:** los que abren servidores MCP locales (`stdio`) usan el mismo comando, `arcli mcp`. Sin probar.
 

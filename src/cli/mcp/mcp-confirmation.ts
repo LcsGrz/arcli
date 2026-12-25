@@ -35,8 +35,8 @@ const ANSWER_TIMEOUT_MS = 10 * 60_000;
 /** Lo más largo que se muestra de un texto que no se guarda. Lo que se guarda se ve siempre entero. */
 const MAX_SHOWN_LENGTH = 500;
 
-const runByHand = () =>
-  `Si la persona lo quiere hacer igual, pasale \`comando\` para que lo corra en ${personTerminal()}. No lo corras vos.`;
+const runByHand = (use = 'Si la persona lo quiere hacer igual') =>
+  `${use}, pasale \`comando\` para que lo corra en ${personTerminal()}. No lo corras vos.`;
 
 const NOT_SAVED = {
   cambio: 'Algo cambió después de mostrarlo. Pedilo de nuevo, para que la persona vea cómo queda.',
@@ -52,6 +52,7 @@ type NotSavedReason = keyof typeof NOT_SAVED;
 interface Shown {
   readonly command: string;
   readonly commandNote?: string;
+  readonly commandUse?: string;
   readonly fingerprint: string;
   /** Cómo se dice que no se hizo. */
   readonly undone: object;
@@ -93,6 +94,7 @@ function shownOf(change: ReviewedChange): Shown {
   return {
     command: formatShellCommand(['arcli', ...change.command], process.platform),
     commandNote: change.commandNote,
+    commandUse: change.commandUse,
     fingerprint: createHash('sha256')
       .update(seen)
       .update(attachment ?? '')
@@ -102,12 +104,15 @@ function shownOf(change: ReviewedChange): Shown {
 }
 
 /** Si algo cambió no va el comando: haría otra cosa que la que se mostró. */
-const notSaved = (motivo: NotSavedReason, { command, commandNote, undone }: Shown): McpAnswer =>
+const notSaved = (motivo: NotSavedReason, { command, commandNote, commandUse, undone }: Shown): McpAnswer =>
   answer({
     ...undone,
     ...(motivo === 'cambio'
       ? { mensaje: NOT_SAVED[motivo] }
-      : { comando: command, mensaje: [NOT_SAVED[motivo], runByHand(), commandNote].filter(Boolean).join(' ') }),
+      : {
+          comando: command,
+          mensaje: [NOT_SAVED[motivo], runByHand(commandUse), commandNote].filter(Boolean).join(' '),
+        }),
     motivo,
   });
 
