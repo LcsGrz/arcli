@@ -265,7 +265,7 @@ arcli config establecer emisor.pagoEnCbuInformada si
 - **ARCLI no lo puede saber:** ARCA no informa qué opción tenés ni rechaza el comprobante si falta la leyenda. Si no sabés, consultalo con tu contador.
 - **Dónde sale:** en la factura, las notas y el recibo `A`, y en la FCE `A` con sus notas. En `B`, `C` y `E` no sale, aunque esté configurada.
 - **La CBU no se imprime:** la norma pide solo la leyenda. No es la cuenta de las FCE (`cuenta`).
-- **Al rehacer un PDF** con `arcli pdf generar` o desde Mis comprobantes, vale lo que tenías configurado al emitir. Si no había nada configurado, vale lo de ahora: si te olvidaste, configurala y volvé a generarlo.
+- **Al rehacer un PDF** con `arcli pdf generar` o desde Mis comprobantes, la leyenda sale si la tenías en `si` al emitir o si la tenés en `si` ahora: si te olvidaste, configurala y volvé a generarlo. Por eso, si rehacés un A de antes de estar en esa opción, también sale con la leyenda.
 
 ## Carpeta y nombre del archivo
 

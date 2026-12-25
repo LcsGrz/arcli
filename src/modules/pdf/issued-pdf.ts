@@ -140,8 +140,8 @@ function resultOfIssued(detail: IssuedDetail, cuit: string | undefined): Billing
 /**
  * El emisor como estaba al emitir. Guardado con los datos obligatorios, es ese: lo que no tiene (IIBB, condición de IVA)
  * no estaba configurado, y no se completa con lo de hoy. Si le falta alguno, o no se guardó, lo que falta sale de la
- * config. El logo, siempre de la config: no se guarda. El pago en CBU informada, de la config si no está: los guardados
- * antes de esa clave no lo tienen, y la leyenda es obligatoria.
+ * config. El logo, siempre de la config: no se guarda. El pago en CBU informada, de la config si no se guardó un sí: así
+ * quien no lo había configurado, o tenía `no`, lo corrige y rehace el PDF.
  */
 export function issuerAtEmission(config: ArcliConfig, record: StoredVoucherRecord | undefined): ArcliConfig['emisor'] {
   const saved = record && savedIssuerOf(record);

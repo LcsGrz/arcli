@@ -574,7 +574,7 @@ describe('la leyenda junto a la letra', () => {
   const LOGO =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
-  /** Los renglones de la leyenda y las cuatro posiciones que la rodean, en la página. */
+  /** El código del comprobante y los dos renglones que se dibujan después: los de la leyenda, y su texto en uno solo. */
   function legendOf({ texts }: Awaited<ReturnType<typeof generate>>) {
     const code = texts.findIndex((entry) => entry.text.startsWith('COD.'));
     const lines = texts.slice(code + 1, code + 3);
@@ -592,6 +592,23 @@ describe('la leyenda junto a la letra', () => {
       expect(code?.text).toBe(`COD.${cbteTipo}`);
       expect(lines.every((entry) => entry.y > (code?.y ?? 0) && entry.y < (code?.y ?? 0) + 25)).toBe(true);
       expect(overlaps(pdf.texts)).toEqual([]);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'sin logo y con una razón social corta, la cabecera crece para que entre',
+    async () => {
+      const pdf = await generate(data);
+      const last = legendOf(pdf).lines.at(-1);
+      // La línea que cierra la columna de la letra: la única suelta con su ancho.
+      const dividers = pdf.lines.filter(
+        ({ from, to }) => from.y === to.y && Math.abs(to.x - from.x - ARCA_MARKS.letterLegend.column) < 0.01,
+      );
+
+      expect(dividers).toHaveLength(1);
+      // `y` es la línea de base: la leyenda va en mayúsculas, sin nada debajo.
+      expect(last?.y).toBeLessThan(dividers[0]?.from.y ?? 0);
     },
     PDF_TIMEOUT,
   );

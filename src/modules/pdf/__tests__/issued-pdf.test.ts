@@ -98,14 +98,15 @@ describe('issuedPdf: la leyenda de pago en CBU informada', () => {
       }),
     ).leyendaLetra;
 
-  it('la de cuando se emitió, si quedó guardada', () => {
+  it('con un sí guardado al emitir, va aunque la config de hoy diga otra cosa', () => {
     expect(legendOf(undefined, true)).toBe('PAGO EN CBU INFORMADA');
     expect(legendOf(false, true)).toBe('PAGO EN CBU INFORMADA');
-    expect(legendOf(true, false)).toBeUndefined();
   });
 
-  // Los emitidos antes de que existiera la clave tienen el emisor completo sin ella: no es que no correspondía.
-  it('sin guardar, o sin nada guardado, la de la config', () => {
+  // `no` y sin configurar valen lo mismo, y los emitidos antes de que existiera la clave no la tienen: se corrige hoy.
+  it('sin un sí guardado, o sin nada guardado, vale la config de hoy', () => {
+    expect(legendOf(true, false)).toBe('PAGO EN CBU INFORMADA');
+    expect(legendOf(false, false)).toBeUndefined();
     expect(legendOf(true)).toBe('PAGO EN CBU INFORMADA');
     expect(legendOf(undefined)).toBeUndefined();
     expect(
