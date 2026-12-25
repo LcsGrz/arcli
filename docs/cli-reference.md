@@ -1268,16 +1268,16 @@ La respuesta dice `emitido`:
 
 `reintentar_pendiente` consulta primero en ARCA, sin mandar nada, y según el [`motivo`](input-output.md#comprobantes-pendientes-pendientes):
 
-| Qué pasa                             | Qué hace                                                                                                                                                                     |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ya estaba emitido                    | `emitido: "si"` con su `cae`. No pregunta                                                                                                                                    |
-| `falta-emitir`                       | El cuadro con el comprobante                                                                                                                                                 |
-| `fecha`                              | El cuadro con la fecha que tenía y la de hoy. Si hoy no sirve, no pregunta                                                                                                   |
-| `dudoso`                             | El cuadro con el pendiente y el ya emitido: se emite, con otro número, solo si la persona marca que es otra venta. Si no, `comando` lo descarta. En otra moneda, no pregunta |
-| `sin-confirmar` o `arca-no-contesta` | `emitido: "no-se-sabe"`: se puede pedir de nuevo en unos minutos                                                                                                             |
-| Los demás                            | El `mensaje` de ARCLI y el `comando`. No pregunta                                                                                                                            |
+| Qué pasa                             | Qué hace                                                                                                                                                                               |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ya estaba emitido                    | `emitido: "si"` con su `cae`. No pregunta                                                                                                                                              |
+| `falta-emitir`                       | El cuadro con el comprobante                                                                                                                                                           |
+| `fecha`                              | El cuadro con la fecha que tenía y la de hoy. Si hoy no sirve, no pregunta                                                                                                             |
+| `dudoso`                             | El cuadro con el pendiente y el ya emitido: se emite, con otro número, solo si la persona marca que es otra venta. Si no, `comando` lo descarta. En otra moneda o una FCE, no pregunta |
+| `sin-confirmar` o `arca-no-contesta` | `emitido: "no-se-sabe"`: se puede pedir de nuevo en unos minutos                                                                                                                       |
+| Los demás                            | El `mensaje` de ARCLI y el `comando`. No pregunta                                                                                                                                      |
 
-No recibe `--fecha` ni `--es-otra-venta`: los contesta la persona en el cuadro. Las respuestas llevan `pendiente` (el id), `mensaje` y, si no se emitió, `motivo` y `comando`.
+Un dudoso con la fecha vencida se termina en la terminal, con el `comando`. No recibe `--fecha` ni `--es-otra-venta`: los contesta la persona en el cuadro. Las respuestas llevan `pendiente` (el id), `mensaje` y, si no se emitió, `motivo` y `comando`. `emitido` es `no` solo si nunca se mandó, si ARCA lo rechazó o si su número lo ocupó otro: uno que se mandó hace poco todavía puede llegar, y es `no-se-sabe`.
 
 Las que guardan le muestran antes a la persona, en un cuadro del programa de IA, qué cambia, y guardan solo si lo confirma:
 

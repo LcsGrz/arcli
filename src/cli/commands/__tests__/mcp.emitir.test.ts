@@ -281,7 +281,7 @@ describe.each(ERAS)('emitir desde la IA (%s)', (era) => {
       data: { codigo: 'EMISSION_UNCERTAIN', comando: command, emitido: 'no-se-sabe', entorno: 'testing' },
       isError: false,
     });
-    expect(uncertain.data.mensaje).toMatch(/no lo pidas de nuevo.*`reintentar_pendiente`/);
+    expect(uncertain.data.mensaje).toMatch(/no lo pidas de nuevo.*en unos minutos.*`reintentar_pendiente`/i);
     expect(uncertain.data.pendiente).toBe(pending!.id);
     expect(uncertain.text).not.toContain('--emitir');
 

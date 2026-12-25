@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
 import type { NotRetriedReason, RetryResult } from '../../../modules/pending/pending-retry.types';
 import type { StoredPending } from '../../../modules/pending/pending-store';
 import { readTag } from '../../../testing/arca-soap';
+import { argsForKind } from '../../__tests__/voucher-args.fixture';
 import type { ConfirmedTool } from '../../mcp/mcp-tool';
 import { MCP_TOOLS } from '../../mcp/mcp-tools';
 
@@ -200,7 +202,7 @@ describe.each(ERAS)('reintentar un pendiente desde la IA (%s)', (era) => {
           'Número del ya emitido: 00003-00000042',
           'CAE del ya emitido: 76000000000002',
           'Fecha del ya emitido: 16/11/2026',
-          'Receptor del ya emitido: no se sabe',
+          'Receptor del ya emitido: Consumidor final o sin identificar',
           'Importe total del ya emitido: no se sabe',
           '',
           '- Si es la misma venta, ya está emitida: no la emitas de nuevo.',
@@ -229,6 +231,44 @@ describe.each(ERAS)('reintentar un pendiente desde la IA (%s)', (era) => {
     expect(ranCommands().flat()).not.toContain('--es-otra-venta');
   });
 
+  it('dudoso por una venta igual ya emitida: el cuadro muestra a quién y por cuánto', async () => {
+    const pending = await unconfirmed(FC);
+
+    expect((await run(...FC, '--emitir', '--json')).code).toBe(0);
+    await connect(NO, era);
+    await retry(pending);
+
+    expect(shownMessages()[0]).toContain(
+      [
+        `CAE del ya emitido: ${arcaLedger().authorizations[0]?.cae}`,
+        'Fecha del ya emitido: 18/11/2026',
+        'Receptor del ya emitido: Consumidor final o sin identificar',
+        'Importe total del ya emitido: $ 1.000',
+      ].join('\n'),
+    );
+  });
+
+  it('dudoso, dice que es otra y ARCA la rechaza: el comando sirve, porque ya no está en duda', async () => {
+    const pending = await doubtful(FC);
+
+    await connect(YES, era);
+    arcaRejects(10_048);
+
+    expect((await retry(pending)).data).toMatchObject({ comando: byHand(pending), motivo: 'rechazado' });
+    expect((await run('pendientes', 'reintentar', short(pending), '--json')).stdout).toContain('"falta-emitir"');
+  });
+
+  it('dudoso de una FCE: el vencimiento del pago puede correrse, así que va por la terminal', async () => {
+    const pending = await doubtful(argsForKind(VOUCHER_KIND_MAP.fcec, 30_709_965_812));
+    const sends = countSends();
+
+    await connect(YES, era);
+
+    expect((await retry(pending)).data).toMatchObject({ comando: byHand(pending), motivo: 'dudoso' });
+    expect(shownForms()).toEqual([]);
+    expect(sends()).toBe(0);
+  });
+
   it('dudoso en otra moneda: no se ve la cotización con la que iría, así que va por la terminal', async () => {
     const pending = await doubtful(FE);
     const sends = countSends();
@@ -250,7 +290,7 @@ describe.each(ERAS)('reintentar un pendiente desde la IA (%s)', (era) => {
 
     expect((await retry(pending)).data).toMatchObject({
       comando: byHand(pending, '--es-otra-venta'),
-      emitido: 'no',
+      emitido: 'no-se-sabe',
       motivo: 'fecha',
     });
     expect(sends()).toBe(0);
@@ -275,6 +315,7 @@ describe.each(ERAS)('reintentar un pendiente desde la IA (%s)', (era) => {
   const LEFT = {
     dudoso: () => doubtful(FC),
     'falta emitir': () => unconfirmed(FC),
+    'falta emitir, nunca mandado': () => unsent(FC),
     'fecha vencida': () => unconfirmed(FC, { ago: TOO_OLD }),
   };
   const REPLIES: ReadonlyArray<{ motivo: string; reply?: Reply; when: string }> = [
@@ -301,7 +342,8 @@ describe.each(ERAS)('reintentar un pendiente desde la IA (%s)', (era) => {
 
     expect(data).toMatchObject({
       comando: left === 'dudoso' ? discardByHand(pending) : byHand(pending),
-      emitido: left === 'dudoso' ? 'no-se-sabe' : 'no',
+      // Uno que se mandó hace poco todavía puede llegar.
+      emitido: left === 'falta emitir, nunca mandado' ? 'no' : 'no-se-sabe',
       entorno: 'testing',
       motivo,
       pendiente: pending.id,
@@ -351,7 +393,7 @@ describe.each(ERAS)('reintentar un pendiente desde la IA (%s)', (era) => {
 
       const { data } = await retry(pending);
 
-      expect(data).toMatchObject({ emitido: 'no', motivo: 'cambio' });
+      expect(data).toMatchObject({ emitido: 'no-se-sabe', motivo: 'cambio' });
       expect(data).not.toHaveProperty('comando');
       expect(sends()).toBe(0);
       expect((await retry(pending)).data).toMatchObject({ emitido: 'si' });
@@ -389,6 +431,27 @@ describe.each(ERAS)('reintentar un pendiente desde la IA (%s)', (era) => {
       expect(data).toMatchObject({ cae: arcaLedger().authorizations[0]?.cae, emitido: 'si' });
       expect(data.mensaje).toContain('ya estaba emitido');
       expect(emitting()).toEqual([]);
+      expect(authorized()).toEqual([NEXT]);
+    });
+
+    it('otro ARCLI lo emite justo antes de armar el cuadro: cambió, y no se contradice', async () => {
+      const pending = await unconfirmed(FC);
+
+      await connect(YES, era);
+      onRun(async (args) => {
+        if (args[0] === 'pendientes' && args[1] !== 'reintentar') {
+          onRun(undefined);
+          await run('pendientes', 'reintentar', pending.id, '--emitir', '--json');
+        }
+      });
+
+      const { data } = await retry(pending);
+
+      expect(data).toMatchObject({ emitido: 'no-se-sabe', motivo: 'cambio', pendiente: pending.id });
+      expect(data.mensaje).toMatch(/^Cambió mientras se consultaba.*`reintentar_pendiente`/);
+      expect(data.mensaje).not.toContain('no está emitido');
+      expect(shownForms()).toEqual([]);
+      expect((await retry(pending)).data).toMatchObject({ emitido: 'si' });
       expect(authorized()).toEqual([NEXT]);
     });
 
@@ -517,24 +580,32 @@ it('uno que ARCA ya había rechazado: el cuadro lo dice', async () => {
 });
 
 describe('los demás motivos: el mensaje de ARCLI, el comando y nada emitido', () => {
+  /** De uno que se mandó y de uno que nunca se mandó. */
   const REASONS = {
-    'arca-no-contesta': 'no-se-sabe',
-    'base-no-disponible': 'no-se-sabe',
-    cancelado: 'no-se-sabe',
-    'distinto-del-enviado': 'no',
-    dudoso: 'no-se-sabe',
-    'entrada-invalida': 'no',
-    fecha: 'no',
-    'numero-tomado': 'no',
-    'otro-arcli-lo-emite': 'no-se-sabe',
-    'otro-sin-confirmar': 'no-se-sabe',
-    rechazado: 'no',
-    'sin-confirmar': 'no-se-sabe',
-    'ya-descartado': 'no-se-sabe',
-  } satisfies Record<NotRetriedReason, string>;
+    'arca-no-contesta': ['no-se-sabe', 'no-se-sabe'],
+    'base-no-disponible': ['no-se-sabe', 'no-se-sabe'],
+    cancelado: ['no-se-sabe', 'no-se-sabe'],
+    'distinto-del-enviado': ['no-se-sabe', 'no'],
+    dudoso: ['no-se-sabe', 'no-se-sabe'],
+    'entrada-invalida': ['no-se-sabe', 'no'],
+    fecha: ['no-se-sabe', 'no'],
+    'numero-tomado': ['no', 'no'],
+    'otro-arcli-lo-emite': ['no-se-sabe', 'no-se-sabe'],
+    'otro-sin-confirmar': ['no-se-sabe', 'no-se-sabe'],
+    rechazado: ['no', 'no'],
+    'sin-confirmar': ['no-se-sabe', 'no-se-sabe'],
+    'ya-descartado': ['no-se-sabe', 'no-se-sabe'],
+  } satisfies Record<NotRetriedReason, readonly [string, string]>;
 
-  it.each(Object.entries(REASONS) as Array<[NotRetriedReason, string]>)('%s', async (reason, emitido) => {
-    const pending = await unconfirmed(FC);
+  it.each(
+    (Object.entries(REASONS) as Array<[NotRetriedReason, readonly [string, string]]>).flatMap(
+      ([reason, [wasSent, neverSent]]) => [
+        { emitido: wasSent, leave: unconfirmed, reason, state: 'mandado' },
+        { emitido: neverSent, leave: unsent, reason, state: 'sin mandar' },
+      ],
+    ),
+  )('$reason, de uno $state: $emitido', async ({ emitido, leave, reason }) => {
+    const pending = await leave(FC);
     const sends = countSends();
 
     engine.reply = (current) => ({ kind: 'sin-emitir', pending: current, reason });

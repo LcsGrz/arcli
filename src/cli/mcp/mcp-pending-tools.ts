@@ -5,6 +5,7 @@ import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../../modules/catalog/currency-codes';
 import { formatMoneyLabel } from '../../modules/catalog/labels';
+import { getVoucherKindByArcaType } from '../../modules/catalog/voucher-kind-map';
 import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import { isExportVoucherType, namedVoucherKind } from '../../modules/catalog/voucher-types';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
@@ -81,15 +82,18 @@ type Retried = z.infer<typeof retried>;
 const isOneOf = (reasons: readonly RetryReason[], reason: string | null) =>
   (reasons as ReadonlyArray<string | null>).includes(reason);
 
-/** Los que se saben sin emitir: se consultó su número, o ARCA lo rechazó. Con cualquier otro puede estar emitido. */
-const NOT_ISSUED: readonly RetryReason[] = [
-  'distinto-del-enviado',
-  'entrada-invalida',
-  'falta-emitir',
-  'fecha',
-  'numero-tomado',
-  'rechazado',
-];
+/** ARCA lo rechazó o su número es de otro: este no salió. */
+const NOT_ISSUED: readonly RetryReason[] = ['numero-tomado', 'rechazado'];
+
+/** Esta vez no se mandó. Si nunca se había mandado, no está emitido. */
+const NOT_SENT: readonly RetryReason[] = ['distinto-del-enviado', 'entrada-invalida', 'falta-emitir', 'fecha'];
+
+/**
+ * Si se sabe que no salió antes. Uno `sin-confirmar` pudo mandarse hace poco y llegar a ARCA después de consultarlo
+ * (`SENDING_EXPIRES_MS`), y el `--json` no dice cuándo se mandó.
+ */
+const isUnissued = ({ estado, motivo }: Pick<PendingJson, 'estado' | 'motivo'>) =>
+  estado === 'sin-enviar' || motivo === 'rechazado';
 
 /** Se resuelve volviendo a consultar. */
 const ASK_AGAIN: readonly RetryReason[] = ['arca-no-contesta', 'sin-confirmar'];
@@ -131,12 +135,19 @@ const retryArgs = ({ entorno, id }: Asked, ...flags: readonly string[]) => [
 
 const commandText = (args: readonly string[]) => formatShellCommand(['arcli', ...args], process.platform);
 
-/** Lo que se contesta de lo que dijo ARCLI. `command` es el que sigue en la terminal si no se emitió. */
+interface OutcomeOptions {
+  /** El que sigue en la terminal si ARCA no acepta su fecha. */
+  readonly dateCommand?: readonly string[];
+  readonly next?: string;
+  /** Cómo estaba en la cola, si se sabe. */
+  readonly pending?: PendingJson;
+}
+
+/** Lo que se contesta de lo que dijo ARCLI. */
 function outcome(
   entorno: ArcliEnvironment,
   { avisos = [], resultados: [result] }: Retried,
-  command = retryArgs({ entorno, id: result.id }),
-  next = nextStep(result.motivo),
+  { dateCommand, next = nextStep(result.motivo), pending }: OutcomeOptions = {},
 ): object {
   const { cae, comprobante, id, mensaje, motivo, resultado } = result;
 
@@ -152,9 +163,13 @@ function outcome(
     };
   }
 
+  const isNotIssued =
+    isOneOf(NOT_ISSUED, motivo) || (isOneOf(NOT_SENT, motivo) && pending !== undefined && isUnissued(pending));
+  const command = (isOneOf(['fecha'], motivo) && dateCommand) || retryArgs({ entorno, id });
+
   return {
     entorno,
-    emitido: isOneOf(NOT_ISSUED, motivo) ? 'no' : 'no-se-sabe',
+    emitido: isNotIssued ? 'no' : 'no-se-sabe',
     pendiente: id,
     motivo,
     mensaje: `${mensaje} ${next}`,
@@ -163,11 +178,11 @@ function outcome(
 }
 
 /** Lo que dejó el comando que emite. Si no se entiende, no se sabe: aunque esta vez no se haya mandado, pudo salir antes. */
-function retryAnswer(asked: Asked, command: readonly string[], { stderr, stdout }: ScriptResult): McpAnswer {
+function retryAnswer(asked: Asked, { stderr, stdout }: ScriptResult, options: OutcomeOptions): McpAnswer {
   const { data } = retried.safeParse(readJson(stdout));
 
   if (data) {
-    return answer(outcome(asked.entorno, data, [...command]));
+    return answer(outcome(asked.entorno, data, options));
   }
 
   const failure = readJson(stderr);
@@ -176,7 +191,7 @@ function retryAnswer(asked: Asked, command: readonly string[], { stderr, stdout 
     emitido: 'no-se-sabe',
     pendiente: asked.id,
     mensaje: LATER,
-    comando: commandText(command),
+    comando: commandText(retryArgs(asked)),
   };
 
   return failure ? errorAnswer(failure, asked.entorno, unknown) : answer(unknown);
@@ -196,11 +211,14 @@ const receiverText = ({ receptor, tipoArca }: PendingJson) =>
 
 /** Los dos, dato por dato, para compararlos. */
 function comparedRows(pending: PendingJson): ChangeRow[] {
-  const { hallazgo, puntoVenta } = pending;
+  const { hallazgo, puntoVenta, tipoArca } = pending;
   const unknown = 'no se sabe';
   const { cae, numero, ...found } = hallazgo ?? {
     ...{ cae: null, fecha: null, moneda: null, numero: null, receptor: null, total: null },
   };
+
+  // En A, B y C, el hallazgo sin receptor es de uno sin documento, o que ARCA no informó.
+  const noReceiver = hallazgo && !isExportVoucherType(tipoArca) ? 'Consumidor final o sin identificar' : unknown;
 
   return [
     ...row('Fecha del pendiente', dateText(pending)),
@@ -209,7 +227,7 @@ function comparedRows(pending: PendingJson): ChangeRow[] {
     ...row('Número del ya emitido', numero === null ? unknown : formatVoucherNumber(puntoVenta, numero)),
     ...row('CAE del ya emitido', cae ?? unknown),
     ...row('Fecha del ya emitido', dateText(found) ?? unknown),
-    ...row('Receptor del ya emitido', found.receptor === null ? unknown : documentText(found.receptor)),
+    ...row('Receptor del ya emitido', found.receptor === null ? noReceiver : documentText(found.receptor)),
     ...row('Importe total del ya emitido', totalText(found) ?? unknown),
   ];
 }
@@ -219,12 +237,11 @@ function emitReview(asked: Asked, pending: PendingJson, message: string, newDate
   const { entorno, id } = asked;
   const kind = namedVoucherKind(pending.tipoArca);
   const before = dateText(pending);
-  const command = retryArgs(asked);
 
   return {
     accept: EMIT_LABEL,
-    answerOf: (result) => retryAnswer(asked, command, result),
-    command,
+    answerOf: (result) => retryAnswer(asked, result, { pending }),
+    command: retryArgs(asked),
     notes: [message.replace(` ${MISSING_EMIT}`, ''), invoicedElsewhereText()],
     question: formatEmissionQuestion(formatVoucherWithArticle(kind), entorno),
     rows: [
@@ -249,7 +266,7 @@ function emitReview(asked: Asked, pending: PendingJson, message: string, newDate
       environment: entorno,
       shown: retried,
     },
-    undone: { entorno, emitido: 'no', pendiente: id },
+    undone: { entorno, emitido: isUnissued(pending) ? 'no' : 'no-se-sabe', pendiente: id },
   };
 }
 
@@ -261,7 +278,8 @@ function otherSaleReview(asked: Asked, pending: PendingJson): Review {
 
   return {
     accept: 'Es otra venta, emitirla',
-    answerOf: (result) => retryAnswer(asked, byHand, result),
+    // Con el sí deja de ser dudoso, salvo que ARCA no acepte su fecha: el flag va solo ahí.
+    answerOf: (result) => retryAnswer(asked, result, { dateCommand: byHand, pending }),
     command: ['pendientes', 'descartar', shortId({ id }), `--${entorno}`],
     commandNote: `Si es otra venta, pedilo de nuevo para que lo marque en el cuadro; en la terminal es \`${commandText(byHand)}\`.`,
     commandUse: 'Si es la misma venta, ya está emitida: para sacarla de los pendientes',
@@ -327,19 +345,32 @@ export const retryPending = defineConfirmedTool({
     const today = formatArcaDateAsArgentineDate(formatDateAsArcaDate(systemClock.now()));
     const isMisdated = isOneOf(['fecha'], first.resultados[0].motivo);
     const current = isMisdated ? await look({ entorno, id: typed }, read, `--fecha=${today}`) : first;
-    const [{ id, mensaje, motivo }] = current.resultados;
-    const canBeSent = isOneOf(['falta-emitir'], motivo);
+    const [{ id, mensaje, motivo, resultado }] = current.resultados;
 
-    if (!canBeSent && !isOneOf(['dudoso'], motivo)) {
+    if (resultado !== 'sin-emitir') {
       return { nothing: outcome(entorno, current) };
     }
 
     const asked = { entorno, id };
+    const canBeSent = isOneOf(['falta-emitir'], motivo);
     const pending = (await readPendingList(entorno, read)).find((each) => each.id === id);
+
+    if (!canBeSent && !isOneOf(['dudoso'], motivo)) {
+      return { nothing: outcome(entorno, current, { pending }) };
+    }
 
     // Otro ARCLI lo resolvió recién.
     if (!pending) {
-      return { nothing: outcome(entorno, current, undefined, LATER) };
+      return {
+        nothing: {
+          entorno,
+          emitido: 'no-se-sabe',
+          pendiente: id,
+          motivo: 'cambio',
+          mensaje:
+            'Cambió mientras se consultaba, así que no se mandó nada. Pedilo de nuevo con `reintentar_pendiente` para saber cómo quedó.',
+        },
+      };
     }
 
     if (canBeSent) {
@@ -347,10 +378,11 @@ export const retryPending = defineConfirmedTool({
     }
 
     // Consultarlo como otra venta ya puede anotar esa respuesta, que es de la persona. Sin consultarlo no se sabe con qué
-    // cotización iría: en la terminal se ve antes de confirmar.
-    return pending.moneda === ARCA_LOCAL_CURRENCY_CODE
+    // cotización iría ni, en una FCE, si se corre el vencimiento del pago: en la terminal se ve antes de confirmar.
+    return pending.moneda === ARCA_LOCAL_CURRENCY_CODE &&
+      !getVoucherKindByArcaType(pending.tipoArca)?.isElectronicCredit
       ? otherSaleReview(asked, pending)
-      : { nothing: outcome(entorno, current, undefined, BY_HAND()) };
+      : { nothing: outcome(entorno, current, { next: BY_HAND() }) };
   },
   title: 'Seguir un comprobante pendiente',
 });

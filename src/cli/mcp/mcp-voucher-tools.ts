@@ -172,8 +172,8 @@ const unknownOutcome = (entorno: ArcliEnvironment, reason: string, pendingId?: s
   ...(pendingId === undefined ? {} : { pendiente: pendingId }),
   mensaje: `${reason} Puede estar emitido: no lo pidas de nuevo ni lo emitas de otra forma. ${
     pendingId === undefined
-      ? 'Buscalo con `pendientes`; si no está ahí, entre los `comprobantes` de hoy.'
-      : 'Seguilo con `reintentar_pendiente` y el id de `pendiente`, que primero lo busca en ARCA.'
+      ? 'En unos minutos, buscalo con `pendientes`; si no está ahí, entre los `comprobantes` de hoy.'
+      : 'En unos minutos, seguilo con `reintentar_pendiente` y el id de `pendiente`, que primero lo busca en ARCA.'
   } Si la persona prefiere hacerlo ella, \`comando\` es para ${personTerminal()}. No lo corras vos.`,
   comando: pendingCommand(entorno, pendingId),
   ...detail,

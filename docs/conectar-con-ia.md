@@ -106,7 +106,7 @@ Si ARCA no contestó, el comprobante queda entre los [pendientes](cli-reference.
 - **Ya estaba emitida:** te da su CAE. No se manda nada.
 - **No está emitida:** ves el cuadro con el comprobante y se emite solo si lo confirmás. Si mientras tanto la hiciste por otro lado, no la confirmes.
 - **ARCA ya no acepta su fecha:** el cuadro te muestra la que tenía y la de hoy. Para elegir otra, usá el comando que te pasa Claude.
-- **Ya hay una emitida que puede ser la misma:** el cuadro te muestra las dos para que las compares. Marcá **Es otra venta, emitirla** solo si lo es. Si es la misma, no confirmes: Claude te pasa el comando para sacarla de los pendientes. Si está en dólares u otra moneda, se resuelve en la terminal, donde ves la cotización.
+- **Ya hay una emitida que puede ser la misma:** el cuadro te muestra las dos para que las compares. Marcá **Es otra venta, emitirla** solo si lo es. Si es la misma, no confirmes: Claude te pasa el comando para sacarla de los pendientes. Si está en dólares u otra moneda, o es una Factura de Crédito Electrónica, se resuelve en la terminal, donde ves con qué cotización o vencimiento va. Si además ARCA ya no acepta su fecha, también se termina en la terminal.
 - **ARCA sigue sin contestar:** no se sabe. Pedíselo de nuevo en unos minutos.
 
 Con qué fecha va, y si es otra venta, lo contestás vos en el cuadro: Claude no puede decidirlo.
