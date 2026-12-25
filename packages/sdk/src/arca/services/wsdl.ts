@@ -27,7 +27,7 @@ const PRIMITIVES = new Map<string, Primitive>([
 ]);
 
 /** Un campo tal como está en el WSDL: además de lo que usa un pedido, lo que hace falta para escribir su tipo. */
-export interface WsdlField extends FieldDefinition {
+interface WsdlField extends FieldDefinition {
   readonly namespace: string;
   /** Los valores de una lista cerrada. */
   readonly values?: readonly string[];
@@ -39,7 +39,7 @@ export interface WsdlMessage {
   readonly type: string;
 }
 
-export interface WsdlOperation {
+interface WsdlOperation {
   readonly action: string;
   readonly documentation?: string;
   readonly input?: WsdlMessage;
@@ -68,8 +68,7 @@ interface Declaration {
   readonly node: XmlElement;
 }
 
-/** @internal Quien llama la convierte en un error del SDK. */
-export class WsdlError extends Error {
+class WsdlError extends Error {
   public override readonly name = 'WsdlError';
 }
 
