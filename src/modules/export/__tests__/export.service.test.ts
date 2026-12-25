@@ -8,7 +8,7 @@ import { EmissionUncertainError } from '../../emission/emission.errors';
 import type { ExportGateway } from '../export.gateway';
 import { serializeExportResult } from '../export.serialize';
 import { ExportService } from '../export.service';
-import type { ExportIssuedVoucher, ExportVoucherInput } from '../export.types';
+import type { ExportIssuedVoucher, ExportQuotation, ExportVoucherInput } from '../export.types';
 
 const NOW = new Date('2026-06-01T15:00:00Z');
 
@@ -339,7 +339,7 @@ describe('ExportService.resolve', () => {
   });
 
   it('en servicios, un lunes usa la del ultimo dia habil y avisa de que dia es', async () => {
-    // WSFEX devuelve la ultima publicada hasta el dia pedido: el domingo trae la del viernes.
+    // El domingo no tiene cotizacion: WSFEX trae la del viernes.
     const gateway = createGateway({
       getQuotations: vi.fn(async () => [{ code: 'DOL', date: '20261113', rate: 1179.27 }]),
     });
@@ -352,6 +352,79 @@ describe('ExportService.resolve', () => {
     expect(resolved.warnings).toEqual([
       'En servicios ARCA exige la cotización de DOL del día hábil anterior a la fecha del comprobante (error 2053): se usa la del 13/11/2026 (1.179,27), la última que publicó hasta el 15/11/2026.',
     ]);
+  });
+
+  describe('si ARCA pedida al dia anterior da una mas vieja', () => {
+    const christmas = new ExportService({ clock: { now: () => new Date('2026-12-25T15:00:00Z') } });
+    const STALE = { code: 'DOL', date: '20261223', rate: 1192.81 };
+    const RIGHT = { code: 'DOL', date: '20261224', rate: 1193.169 };
+    /** Lo que se vio en testing el 25/12/2026: la del 24 solo sale pedida al 25. */
+    const arca = (onVoucherDate: () => Promise<ExportQuotation[]> = async () => [RIGHT]) =>
+      createGateway({ getQuotations: vi.fn(async (date) => (date === '20261225' ? onVoucherDate() : [STALE])) });
+
+    it.each<[string, Partial<ExportVoucherInput>]>([
+      ['en servicios', {}],
+      ['con --misma-moneda', { exportType: 1, sameCurrency: true }],
+      ['con fecha futura, contra hoy', { voucherDate: '27/12/2026' }],
+    ])('usa la del dia anterior que da la fecha del comprobante, %s', async (_name, input) => {
+      const gateway = arca();
+      const { payload, warnings } = await christmas.resolve({ ...INPUT, ...input }, gateway, RUNTIME);
+
+      expect(payload.Moneda_ctz).toBe(1193.169);
+      expect(warnings?.filter((warning) => warning.includes('ARCA exige'))).toEqual([]);
+      expect(vi.mocked(gateway.getQuotations).mock.calls).toEqual([['20261224'], ['20261225']]);
+    });
+
+    it.each<[string, () => Promise<ExportQuotation[]>]>([
+      ['es la del dia del comprobante', async () => [{ ...RIGHT, date: '20261225' }]],
+      ['es la misma', async () => [STALE]],
+      ['es mas vieja', async () => [{ ...RIGHT, date: '20261222' }]],
+      ['no trae la moneda', async () => [{ ...RIGHT, code: '060' }]],
+      ['no trae el dia', async () => [{ code: 'DOL', rate: 1193.169 }]],
+      ['falla', () => Promise.reject(new Error('socket hang up'))],
+    ])('si la segunda %s, vale la primera, tambien para comparar la escrita', async (_name, onVoucherDate) => {
+      const { payload, warnings } = await christmas.resolve(INPUT, arca(onVoucherDate), RUNTIME);
+
+      expect(payload.Moneda_ctz).toBe(1192.81);
+      expect(warnings).toEqual([expect.stringContaining('se usa la del 23/12/2026 (1.192,81)')]);
+
+      const written = await christmas.resolve({ ...INPUT, exchangeRate: 1192.81 }, arca(onVoucherDate), RUNTIME);
+
+      expect(written.warnings).toEqual([]);
+    });
+
+    it('si la segunda tampoco es la del dia pedido, el aviso dice la que se usa', async () => {
+      // Un lunes: el domingo da la del jueves, y el lunes la del viernes.
+      const gateway = createGateway({
+        getQuotations: vi.fn(async (date) => [{ ...STALE, date: date === '20261221' ? '20261218' : '20261217' }]),
+      });
+      const { warnings } = await christmas.resolve({ ...INPUT, voucherDate: '21/12/2026' }, gateway, RUNTIME);
+
+      expect(warnings).toEqual([
+        expect.stringContaining('se usa la del 18/12/2026 (1.192,81), la última que publicó hasta el 20/12/2026.'),
+      ]);
+    });
+
+    it('--cotizacion-moneda se compara con la que se usaria sin ella', async () => {
+      const { payload, warnings } = await christmas.resolve({ ...INPUT, exchangeRate: 1193.169 }, arca(), RUNTIME);
+
+      expect([payload.Moneda_ctz, warnings]).toEqual([1193.169, []]);
+      await expect(christmas.resolve({ ...INPUT, exchangeRate: 1192.81 }, arca(), RUNTIME)).rejects.toThrow(
+        /1\.193,169 del 24\/12\/2026/,
+      );
+    });
+
+    it('si es la del dia pedido, o en bienes, consulta una sola vez', async () => {
+      const onTime = createGateway();
+      const goods = arca(async () => [RIGHT]);
+
+      await christmas.resolve(INPUT, onTime, RUNTIME);
+      await christmas.resolve({ ...INPUT, exchangeRate: 900.5 }, onTime, RUNTIME);
+      await christmas.resolve({ ...INPUT, exportType: 1 }, goods, RUNTIME);
+
+      expect(vi.mocked(onTime.getQuotations).mock.calls).toEqual([['20261224'], ['20261224']]);
+      expect(vi.mocked(goods.getQuotations).mock.calls).toEqual([['20261225']]);
+    });
   });
 
   it('con --misma-moneda tambien pide la del dia anterior, en bienes y otros', async () => {

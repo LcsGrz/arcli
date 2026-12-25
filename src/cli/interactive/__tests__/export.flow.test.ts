@@ -536,8 +536,9 @@ describe('runExportFlow', () => {
       await runExportFlow(createSession({ exportacion: { actividad: 620100 } }));
 
       // Servicios en dólares: la vista previa usa la de aduana del día hábil anterior a la fecha elegida (EXPO-7). El
-      // aviso de la cotización, antes de elegir la fecha, mostró la del día hábil anterior a hoy (NAV-9).
-      expect(quotations.mock.calls).toEqual([['20261117'], ['20261115']]);
+      // aviso de la cotización, antes de elegir la fecha, mostró la del día hábil anterior a hoy (NAV-9). ARCA da una
+      // más vieja que la pedida, así que cada una se consulta también al día siguiente.
+      expect(quotations.mock.calls).toEqual([['20261117'], ['20261118'], ['20261115'], ['20261116']]);
       expect(printed()).toContain('--fecha 16/11/2026');
       expect(printed()).toContain('--fecha-pago 17/11/2026');
     });
@@ -1599,7 +1600,7 @@ describe('runExportFlow: el cobro y la moneda (ARQ-22)', () => {
       const errors = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
 
       vi.mocked(gateway.getQuotations)
-        .mockResolvedValueOnce([{ code: 'DOL', date: '20261029', rate: 1174.6 }])
+        .mockResolvedValueOnce([{ code: 'DOL', rate: 1174.6 }])
         .mockResolvedValueOnce([{ code: '060', date: '20261029', rate: 1350.25 }]);
       script = createScript([
         [/cliente del exterior/, 'ACME LLC'],
