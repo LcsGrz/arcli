@@ -7,6 +7,7 @@ import {
 } from '../arca/services/create-services.js';
 import type { ArcaServices } from '../arca/services/index.js';
 
+import { type CodigosCaea, type ConsultasCaea, createCaea } from './caea/caea.js';
 import { type ConsultasExportacion, createExports, type Exportacion } from './exports/exports.js';
 import { type ConsultasFce, createFce, type Fce } from './fce/fce.js';
 import { type ConsultasFacturas, createInvoices, type Facturas } from './invoices/invoices.js';
@@ -23,6 +24,8 @@ export interface OpcionesArca extends AccessOptions, Pick<ServicesOptions, 'dire
 }
 
 export interface Arca {
+  /** Pedir el CAEA de cada quincena, para facturar cuando ARCA no anda. */
+  readonly caea: CodigosCaea;
   /** Emite con una clave por venta, guarda cada una y reintenta sin emitir dos veces. */
   readonly cola: (guardado: GuardadoVentas) => Cola;
   /** Facturas y notas E. */
@@ -30,6 +33,8 @@ export interface Arca {
   readonly facturas: Facturas;
   /** Seguir las Facturas de Crédito Electrónicas, y contestar las recibidas. */
   readonly fce: Fce;
+  /** Lo mismo por otro CUIT que haya autorizado a este certificado. Comparte los tickets. */
+  readonly paraCuit: (cuit: number | string) => Arca;
   readonly padron: Padron;
   /** Los servicios de ARCA tal como son, con el mismo acceso. */
   readonly servicios: ArcaServices;
@@ -37,9 +42,11 @@ export interface Arca {
 }
 
 export interface ArcaSoloLectura {
+  readonly caea: ConsultasCaea;
   readonly exportacion: ConsultasExportacion;
   readonly facturas: ConsultasFacturas;
   readonly fce: ConsultasFce;
+  readonly paraCuit: (cuit: number | string) => ArcaSoloLectura;
   readonly padron: Padron;
   readonly servicios: ReadOnlyArcaServices;
   readonly tablas: Tablas;
@@ -49,29 +56,29 @@ export interface ArcaSoloLectura {
 export function assembleArca(
   servicios: ArcaServices,
   identity: { readonly cuit: string; readonly entorno: ArcaEnvironment },
+  paraCuit: Arca['paraCuit'],
 ): Arca {
   const key = `${identity.entorno}|${identity.cuit}`;
 
   return {
+    caea: createCaea(servicios.wsfe),
     cola: (guardado) => createQueue(servicios, { cuit: identity.cuit, key }, guardado),
     exportacion: createExports(servicios, key, identity.cuit),
     facturas: createInvoices(servicios, identity),
     fce: createFce(servicios),
+    paraCuit,
     padron: createRegistry(servicios),
     servicios,
     tablas: createTables(servicios),
   };
 }
 
-/** Todo lo que hace falta para facturar con un certificado y un CUIT. No se conecta hasta el primer pedido. */
-export function crearArca(opciones: OpcionesArca & { readonly soloLectura: true }): ArcaSoloLectura;
-export function crearArca(opciones: OpcionesArca & { readonly soloLectura?: false }): Arca;
-export function crearArca(opciones: OpcionesArca): Arca | ArcaSoloLectura;
-export function crearArca(opciones: OpcionesArca): Arca | ArcaSoloLectura {
+/** El ticket de ARCA es del certificado y no del CUIT: el mismo acceso sirve para todos los que lo autorizaron. */
+function open(opciones: OpcionesArca, acceso: ArcaAccess): Arca {
   const { agente, alPedir, direcciones, entorno, soloLectura } = opciones;
   const cuit = readCuit(opciones.cuit);
   const servicios = createServices({
-    acceso: new ArcaAccess(opciones),
+    acceso,
     ...(agente ? { agente } : {}),
     ...(alPedir ? { alPedir } : {}),
     cuit,
@@ -80,27 +87,38 @@ export function crearArca(opciones: OpcionesArca): Arca | ArcaSoloLectura {
     ...(soloLectura === undefined ? {} : { soloLectura }),
   });
 
-  const { cola, exportacion, facturas, fce, ...rest } = assembleArca(servicios, { cuit, entorno });
+  return assembleArca(servicios, { cuit, entorno }, (other) => open({ ...opciones, cuit: other }, acceso));
+}
 
-  if (soloLectura) {
-    const { comparar, consultar, prepararAnulacion, prepararPdf, recorrer, ultimoNumero } = facturas;
+/** Sin lo que emite, que antes de fallar pediría el número. */
+function openReadOnly(opciones: OpcionesArca, acceso: ArcaAccess): ArcaSoloLectura {
+  const { caea, exportacion, facturas, fce, padron, servicios, tablas } = open(opciones, acceso);
+  const { comparar, consultar, prepararAnulacion, prepararPdf, recorrer, ultimoNumero } = facturas;
+  const { corresponde, cuenta, emitidas, recibidas } = fce;
 
-    const { consultar: consultarExportacion, existePermiso } = exportacion;
-    const { corresponde, cuenta, emitidas, recibidas } = fce;
+  return {
+    caea: { consultar: caea.consultar },
+    exportacion: {
+      consultar: exportacion.consultar,
+      existePermiso: exportacion.existePermiso,
+      recorrer: exportacion.recorrer,
+      ultimoNumero: exportacion.ultimoNumero,
+    },
+    facturas: { comparar, consultar, prepararAnulacion, prepararPdf, recorrer, ultimoNumero },
+    fce: { corresponde, cuenta, emitidas, recibidas },
+    padron,
+    paraCuit: (cuit) => openReadOnly({ ...opciones, cuit }, acceso),
+    servicios,
+    tablas,
+  };
+}
 
-    // Sin `emitir`, que antes de fallar pediría el número.
-    return {
-      ...rest,
-      exportacion: {
-        consultar: consultarExportacion,
-        existePermiso,
-        recorrer: exportacion.recorrer,
-        ultimoNumero: exportacion.ultimoNumero,
-      },
-      facturas: { comparar, consultar, prepararAnulacion, prepararPdf, recorrer, ultimoNumero },
-      fce: { corresponde, cuenta, emitidas, recibidas },
-    };
-  }
+/** Todo lo que hace falta para facturar con un certificado y un CUIT. No se conecta hasta el primer pedido. */
+export function crearArca(opciones: OpcionesArca & { readonly soloLectura: true }): ArcaSoloLectura;
+export function crearArca(opciones: OpcionesArca & { readonly soloLectura?: false }): Arca;
+export function crearArca(opciones: OpcionesArca): Arca | ArcaSoloLectura;
+export function crearArca(opciones: OpcionesArca): Arca | ArcaSoloLectura {
+  const acceso = new ArcaAccess(opciones);
 
-  return { ...rest, cola, exportacion, facturas, fce };
+  return opciones.soloLectura ? openReadOnly(opciones, acceso) : open(opciones, acceso);
 }

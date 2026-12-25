@@ -1,6 +1,6 @@
 import type { ArcaServices } from '../../arca/services/index.js';
 import type { QueryOptions, WriteOptions } from '../../arca/services/operation.js';
-import { ArcaError } from '../../arca/transport/errors.js';
+import { ArcaError, isNotAuthorizedCuit } from '../../arca/transport/errors.js';
 import { fromArcaDate } from '../validation/dates.js';
 
 import type { Prepared } from './mapping.js';
@@ -23,6 +23,14 @@ export function toMotivos(
 export function assertNoErrors(motivos: readonly Motivo[]): void {
   if (motivos.length > 0) {
     const detail = motivos.map(({ codigo, mensaje }) => `${codigo} ${mensaje}`).join('; ');
+
+    if (motivos.some(({ mensaje }) => isNotAuthorizedCuit(mensaje))) {
+      throw new ArcaError(
+        'CUIT_NO_AUTORIZADO',
+        `Ese CUIT no autorizó a este certificado a usar el servicio en su nombre. ARCA contestó: ${detail}`,
+        { enviado: true },
+      );
+    }
 
     throw new ArcaError('ERROR_ARCA', `ARCA contestó con un error: ${detail}`, { enviado: true });
   }

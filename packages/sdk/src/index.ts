@@ -2,6 +2,8 @@ export type { ArcaErrorCode, ArcaFault } from './arca/transport/errors.js';
 export { ArcaError } from './arca/transport/errors.js';
 export type { AlicuotaIva, Descuento, Importe, Importes, VentaConIva, VentaSinIva } from './helpers/amounts/amounts.js';
 export { calcularImportes } from './helpers/amounts/amounts.js';
+export type { Caea, CodigosCaea, ConsultasCaea, QuincenaCaea } from './helpers/caea/caea.js';
+export { quincenaCaea } from './helpers/caea/caea.js';
 export type {
   Diagnostico,
   DiagnosticoCertificado,

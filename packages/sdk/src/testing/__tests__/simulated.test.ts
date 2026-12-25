@@ -188,3 +188,40 @@ describe('respuestas', () => {
     });
   });
 });
+
+it('cada CUIT tiene su numeración', async () => {
+  const { arca } = simularArca();
+  const otro = arca.paraCuit('30500010912');
+  const venta = { items: [{ precio: 100 }], letra: 'C', puntoVenta: 4 } as const;
+
+  await arca.facturas.emitir(venta);
+  await arca.facturas.emitir(venta);
+
+  expect(await otro.facturas.emitir(venta)).toMatchObject({ estado: 'aprobado', numero: 1 });
+  expect(await arca.facturas.ultimoNumero({ puntoVenta: 4, tipo: 11 })).toBe(2);
+  // Pedirlo otra vez no empieza de cero.
+  expect(await arca.paraCuit(30_500_010_912).facturas.ultimoNumero({ puntoVenta: 4, tipo: 11 })).toBe(1);
+});
+
+it('un CUIT que no autorizó al certificado lo dice, y no se emite nada', async () => {
+  const { arca } = simularArca({
+    respuestas: {
+      wsfe: {
+        FECompUltimoAutorizado: () => ({
+          FECompUltimoAutorizadoResult: {
+            CbteNro: 0,
+            CbteTipo: 0,
+            Errors: {
+              Err: [{ Code: 600, Msg: 'ValidacionDeToken: No aparecio CUIT en lista de relaciones: 30500010912' }],
+            },
+            PtoVta: 0,
+          },
+        }),
+      },
+    },
+  });
+
+  await expect(
+    arca.paraCuit('30500010912').facturas.emitir({ items: [{ precio: 100 }], letra: 'C', puntoVenta: 4 }),
+  ).rejects.toMatchObject({ codigo: 'CUIT_NO_AUTORIZADO', enviado: false });
+});

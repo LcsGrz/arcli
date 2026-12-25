@@ -1,6 +1,6 @@
 import type { Agent } from 'node:https';
 
-import { ArcaError, type ArcaFault } from './errors.js';
+import { ArcaError, type ArcaFault, isNotAuthorizedCuit } from './errors.js';
 import { type HttpAnswer, postXml } from './http.js';
 import { inlineAttachments } from './multipart.js';
 import { parseXml, type XmlElement } from './xml-reader.js';
@@ -89,11 +89,11 @@ function readAnswer({ attachments, body, status }: HttpAnswer): XmlElement {
   if (content?.name === 'Fault') {
     const falla = readFault(content);
 
-    throw new ArcaError('ERROR_SOAP', `ARCA contestó con un error: ${falla.mensaje || falla.codigo || 'sin detalle'}`, {
-      enviado: true,
-      estadoHttp: status,
-      falla,
-    });
+    throw new ArcaError(
+      isNotAuthorizedCuit(falla.mensaje) ? 'CUIT_NO_AUTORIZADO' : 'ERROR_SOAP',
+      `ARCA contestó con un error: ${falla.mensaje || falla.codigo || 'sin detalle'}`,
+      { enviado: true, estadoHttp: status, falla },
+    );
   }
 
   if (!content || status < 200 || status > 299) {

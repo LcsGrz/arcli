@@ -6,6 +6,7 @@ export type ArcaErrorCode =
   | 'COMPROBANTE_PARECIDO'
   | 'CONSULTA_CANCELADA'
   | 'ANTERIOR_DUDOSO'
+  | 'CUIT_NO_AUTORIZADO'
   | 'ENTRADA_INVALIDA'
   | 'ERROR_ARCA'
   | 'ERROR_INESPERADO'
@@ -33,6 +34,10 @@ interface ArcaErrorOptions {
   readonly estadoHttp?: number | undefined;
   readonly falla?: ArcaFault;
 }
+
+/** Cada servicio lo dice con otro código (600, 1000, `common_003`): el texto es lo único en común. */
+export const isNotAuthorizedCuit = (mensaje: string): boolean =>
+  /lista de relaciones|administrador de relaciones/i.test(mensaje);
 
 /** Los mensajes no llevan el pedido ni la respuesta: ahí viajan el token y la firma. */
 export class ArcaError extends Error {

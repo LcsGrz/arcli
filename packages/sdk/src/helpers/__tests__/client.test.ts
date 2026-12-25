@@ -91,3 +91,41 @@ it('en solo lectura consulta, y no tiene con qué emitir', async () => {
 
   expect(check).toBeTypeOf('function');
 });
+
+it('otro CUIT usa el mismo ticket, y cada pedido lleva el suyo', async () => {
+  let reads = 0;
+  const base = options();
+  const arca = crearArca({
+    ...base,
+    tickets: {
+      guardar: async () => Promise.resolve(),
+      leer: async () => {
+        reads += 1;
+
+        return Promise.resolve({
+          sign: 'S',
+          token: 'T',
+          vence: new Date(Date.now() + 3_600_000).toISOString(),
+        });
+      },
+    },
+  });
+
+  await arca.facturas.ultimoNumero({ puntoVenta: 4, tipo: 11 });
+  await arca.paraCuit('30-50001091-2').facturas.ultimoNumero({ puntoVenta: 4, tipo: 11 });
+  await arca.facturas.ultimoNumero({ puntoVenta: 4, tipo: 11 });
+
+  expect(server.received.map(({ body }) => /Cuit>(\d+)</.exec(body)?.[1])).toEqual([
+    '20333333334',
+    '30500010912',
+    '20333333334',
+  ]);
+  expect(reads).toBeLessThanOrEqual(3);
+});
+
+it('en solo lectura, el otro CUIT tampoco puede emitir', () => {
+  const other = crearArca({ ...options(), soloLectura: true }).paraCuit('30500010912');
+
+  expect(other.facturas).not.toHaveProperty('emitir');
+  expect(other.caea).not.toHaveProperty('pedir');
+});
