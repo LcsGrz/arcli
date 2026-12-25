@@ -1,0 +1,14 @@
+id: retorno-unknown
+valid:
+  - 'export function parse(xml: unknown): string { return String(xml); }'
+  - 'export function call<T>(name: string): Promise<T> { return run(name); }'
+  - 'export function parse(xml: string): Record<string, unknown> { return {}; }'
+  - 'function parse(xml: string): unknown { return xml; }'
+  - 'export class Client { private parse(xml: string): unknown { return xml; } }'
+  - 'export class Client { #parse(xml: string): unknown { return xml; } }'
+invalid:
+  - 'export function parse(xml: string): unknown { return xml; }'
+  - 'export async function call(name: string): Promise<unknown> { return name; }'
+  - 'export const call = async (name: string): Promise<unknown> => name;'
+  - 'export class Client { call(name: string): Promise<unknown> { return run(name); } }'
+  - 'export interface Client { call(name: string): Promise<unknown>; }'

@@ -6,7 +6,9 @@ Instrucciones para agentes que modifican el código de este repo. Para usar el C
 
 `arcli` es un CLI de TypeScript (ESM, Node.js) para previsualizar y emitir comprobantes ARCA, publicado en npm. Usa `@arcasdk/core` para hablar con ARCA. Tiene dos formas de uso: comandos con flags y un modo interactivo (`arcli` sin argumentos).
 
-Alcance de comprobantes (no ampliar sin pedido explícito): Factura, Nota de Crédito y Nota de Débito A, B y C, sus versiones de Factura de Crédito Electrónica (FCE), la Factura de exportación E (WSFEX) con sus notas de crédito y débito, y Recibo A, B y C.
+Alcance de comprobantes del CLI (no ampliar sin pedido explícito): Factura, Nota de Crédito y Nota de Débito A, B y C, sus versiones de Factura de Crédito Electrónica (FCE), la Factura de exportación E (WSFEX) con sus notas de crédito y débito, y Recibo A, B y C.
+
+Ese límite es del CLI. El SDK propio, `@arcli/sdk` (`packages/sdk`, en construcción), apunta a todos los servicios de ARCA. ARCLI todavía no lo usa: sigue con `@arcasdk/core`, que es de terceros.
 
 ## Mapa del código
 
@@ -17,6 +19,7 @@ Alcance de comprobantes (no ampliar sin pedido explícito): Factura, Nota de Cr�
 - `src/lib/`: utilidades puras.
 - Tests colocados en `src/**/__tests__/`.
 - `packages/pdf/`: `@arcli/pdf`, el PDF de los comprobantes dibujado sin navegador. Es un paquete aparte (workspace de Bun): no importa nada de `src/` y ARCLI lo usa como dependencia, con la versión exacta; va a npm antes que `arcli`. Ver su [README](packages/pdf/README.md).
+- `packages/sdk/`: `@arcli/sdk`, el SDK de ARCA propio, sin dependencias de `src/`. `arca/` es lo de ARCA, con sus nombres; `helpers/` es lo que suma ARCLI y llama a `arca/`, nunca al revés.
 - `src/testing/`: helpers compartidos de los tests (gateways falsos). No entra en el build y producción no lo importa.
 - `skills/arcli/`: la skill para que un programa de IA use ARCLI (la de quien usa el CLI; las de `.claude/skills/` son de quien programa el repo). No repite `llms.txt`, manda ahí; `examples-valid.test.ts` controla los comandos, flags y herramientas que nombra.
 - `site/`: sitio de documentación (Starlight, GitHub Pages) con su propio `package.json`. Sus páginas se generan desde `docs/`: se edita `docs/`, nunca lo generado en `site/`.
@@ -58,7 +61,7 @@ Cómo se decide (reutilizar antes de escribir, cuándo abstraer, cuánto control
 - Preferir funciones puras en `lib` y `modules`.
 - Modelar tipos de comprobante y flags con constantes tipadas o uniones discriminadas, no con números mágicos.
 - No hardcodear CUITs, certificados, rutas de tickets, puntos de venta ni defaults de comprobantes en módulos reutilizables.
-- Antes de agregar una dependencia, revisar si `@arcasdk/core` o el toolchain actual ya lo cubre.
+- Antes de agregar una dependencia, revisar si Node o lo que ya está instalado lo cubre; en `src/`, también `@arcasdk/core`. El SDK propio no usa `@arcasdk/core` ni para los tipos.
 - El CLI tiene que seguir corriendo después de cada paso.
 
 ## Contrato público

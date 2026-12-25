@@ -1,0 +1,27 @@
+id: retorno-unknown
+language: typescript
+severity: error
+message: Quien usa el SDK recibe un `unknown` y no sabe qué le llegó. Declará el tipo del resultado, o recibilo como genérico.
+files: ['packages/sdk/src/**']
+rule:
+  any:
+    - kind: predefined_type
+    - kind: generic_type
+  regex: ^(unknown|(Promise|PromiseLike|AsyncIterable|AsyncGenerator|Iterable|Generator)<\s*unknown\s*[,>])
+  inside:
+    kind: type_annotation
+    # Lo exportado: una función, una constante con una función, el método de una clase o la firma de una interfaz.
+    inside:
+      field: return_type
+      any:
+        - kind: function_declaration
+          inside: { kind: export_statement }
+        - kind: arrow_function
+          inside:
+            { kind: variable_declarator, inside: { kind: lexical_declaration, inside: { kind: export_statement } } }
+        - all:
+            - any: [{ kind: method_definition }, { kind: method_signature }]
+            - not: { has: { kind: accessibility_modifier, regex: ^private$ } }
+            - not: { has: { kind: private_property_identifier } }
+            - inside: { kind: export_statement, stopBy: end }
+ignores: ['**/__tests__/**', '**/*.test.ts']

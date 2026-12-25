@@ -1,0 +1,9 @@
+id: desactivar-sin-motivo
+valid:
+  - '// eslint-disable-next-line no-control-regex -- los caracteres de control son lo que se busca'
+  - '/* eslint-disable no-control-regex -- los caracteres de control son lo que se busca */'
+  - '// un comentario cualquiera'
+invalid:
+  - '// eslint-disable-next-line no-control-regex'
+  - '/* eslint-disable no-control-regex */'
+  - '/* eslint-disable no-control-regex -- */'

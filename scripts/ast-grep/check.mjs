@@ -3,6 +3,7 @@
 // código. Sale con error si falla un caso o aparece una coincidencia. Corre en `bun run lint` (guardarraíles).
 //
 // Uso: node scripts/ast-grep/check.mjs [carpeta …]
+import { globSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { runAstGrep } from './binary.mjs';
@@ -12,7 +13,7 @@ const CONFIG = fileURLToPath(new URL('../../sgconfig.yml', import.meta.url));
 const paths = process.argv.slice(2);
 const steps = [
   ['test', '--config', CONFIG, '--skip-snapshot-tests'],
-  ['scan', '--config', CONFIG, ...(paths.length > 0 ? paths : ['src', 'packages/pdf/src'])],
+  ['scan', '--config', CONFIG, ...(paths.length > 0 ? paths : ['src', ...globSync('packages/*/src')])],
 ];
 
 for (const args of steps) {

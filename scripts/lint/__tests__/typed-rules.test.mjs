@@ -50,6 +50,12 @@ describe('reglas que usan los tipos', () => {
     expect(JSON.parse(readFileSync(file, 'utf8')).extends).toMatch(/tsconfig\.base\.json$/);
   });
 
+  it('el SDK no arrastra deuda de lint: ahí se arregla o se desactiva con motivo', () => {
+    const files = Object.keys(JSON.parse(readFileSync('eslint-suppressions.json', 'utf8')));
+
+    expect(files.filter((file) => file.startsWith('packages/sdk/'))).toEqual([]);
+  });
+
   it('el control al terminar mira también los paquetes', () => {
     expect(readFileSync('scripts/agent/stop-check.mjs', 'utf8')).toContain("['src', ':(glob)packages/*/src/**']");
   });

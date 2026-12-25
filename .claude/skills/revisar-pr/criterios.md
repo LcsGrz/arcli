@@ -10,7 +10,7 @@ Un hallazgo es un caso concreto que se rompe o una regla concreta que no se cump
 - **Códigos de ARCA:** cada código, regla o texto que el cambio atribuye a ARCA coincide con lo que contesta ARCA según `src/cli/__tests__/e2e/arca-rules.arca.ts` y el código que ya lo resuelve, no solo con el manual. En #433, la tabla de rechazos de la E le daba a la 1604 y a la 2053 un significado del manual que no era el que devuelve ARCA, y la sugerencia llevaba a corregir otra cosa.
 - **Medida justa:** el efecto del cambio alcanza lo que el problema necesita. Si relaja una protección, afloja una validación o amplía un default, tiene que estar justificado que no alcanzaba con menos.
 - **Todos los caminos:** buscá cada lugar que comparte el comportamiento que se cambia. Los comprobantes pasan por varios servicios (`wsfe`, `wsfex`, `wsfecred`, constancia, padrón) y entornos (testing y producción): cada uno se arregla o se justifica por qué no.
-- **Alcance:** el diff no trae cambios ajenos al problema, y los comprobantes siguen dentro del alcance de `AGENTS.md`.
+- **Alcance:** el diff no trae cambios ajenos al problema, y los comprobantes del CLI siguen dentro del alcance de `AGENTS.md` (el SDK propio no tiene ese límite).
 
 ## Paridad entre superficies
 
@@ -35,6 +35,13 @@ Todo lo que el CLI hace por flags existe también en lo demás. Es lo que más v
 - Código de error estable y sugerencia que dice qué hacer. La falta de autorización a un servicio tiene su `*_SERVICE_NOT_AUTHORIZED`, no `UNEXPECTED_ERROR` (#67).
 - Si falla una llamada que emite, `EMISSION_UNCERTAIN`, nunca una invitación a reintentar que pueda duplicar.
 - Español con tildes y voseo, igual que el resto de la salida.
+
+## SDK propio (`packages/sdk`)
+
+- **Dos partes separadas:** `arca/` dice lo que dice ARCA, con sus nombres y sus códigos. Una regla, un nombre o un valor por defecto nuestro va en `helpers/`. Un dato que el SDK completa solo, dentro de `arca/`, es un hallazgo.
+- **Una emisión no se reintenta sola:** buscá cada `catch`, bucle o espera que pueda volver a mandar un pedido que emite, informa o acepta algo en ARCA. Tampoco se cancela una vez enviada. Si no se sabe qué pasó, el resultado es `dudoso`, con el número para consultarlo.
+- **Lo generado no se edita:** un cambio a mano en `generated.ts` o `types.ts` se pierde al volver a generar; se cambia el generador o el WSDL.
+- **Sin ataduras a ARCLI:** no importa `src/` ni `@arcasdk/core`, no lee la config de ARCLI y no escribe en la terminal.
 
 ## Tests
 

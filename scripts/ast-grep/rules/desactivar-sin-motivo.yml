@@ -1,0 +1,11 @@
+id: desactivar-sin-motivo
+language: typescript
+severity: error
+message: 'Desactivar una regla del lint lleva el motivo: // eslint-disable-next-line <regla> -- <motivo>.'
+files: ['packages/*/src/**']
+rule:
+  kind: comment
+  regex: eslint-disable
+  not:
+    regex: eslint-disable.*\s--\s+[^\s*]
+ignores: ['**/__tests__/**', '**/*.test.ts']
