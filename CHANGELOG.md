@@ -36,7 +36,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Monotributo:** la vista previa avisa si con lo que vas a emitir pasás el tope, según lo guardado en esta computadora. No frena (#585).
 - **Datos locales:** desde Claude, con `arcli mcp`, importás comprobantes, cargás clientes y cambiás la configuración, siempre con tu confirmación (#581).
 - **Facturas:** desde Claude, con `arcli mcp`, ves los comprobantes pendientes y resolvés uno; antes de emitirlo lo confirmás (#599).
-- **PDF:** `--item` y `items` en `--cargar` detallan cantidad y precio en facturas, notas, FCE y recibos A, B y C (#604).
+- **PDF:** `--item` y `items` en `--cargar` detallan cantidad y precio en facturas, notas, FCE y recibos A, B y C (#604, #613).
 - **Asistente:** cargá ítems con cantidad y precio en A, B y C con Tab en "Monto total:", o dictáselos a tu IA (#609).
 - **Facturas:** `emisor.facturaA` dice qué A emitís: común, con pago en CBU informada o sujeta a retención (51 a 54), con su leyenda en el PDF (#597, #608).
 - **Consultas:** `consultar`, `ultimos`, `pdf generar` y `email enviar` aceptan el código de ARCA en lugar del atajo: `arcli consultar 51 5` (#608).
@@ -70,7 +70,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 **Aviso del tope del monotributo.** Sale en pantalla, en `avisos` del `--json` y en el asistente; en un lote, una vez y con la suma de todos. Usa `monotributo.tope` o tu categoría, que queda guardada al correr `arcli resumen` o `arcli monotributo`. En testing no sale.
 
-**Ítems en el PDF de A, B y C.** `--item "Remera|2|15000"`, repetible, o la clave `items` en `--cargar` (también en lotes) reemplazan a `--monto`: el total es la suma. El precio va con IVA incluido; en la A el PDF muestra el neto de cada renglón y los centavos del redondeo van al último. ARCA recibe lo mismo que con `--monto`. Quedan guardados para `pdf generar`, `email enviar` y `pendientes reintentar`. Ítems con `--monto`, con más de una alícuota o con exento o no gravado dan `INPUT_VALIDATION_ERROR`. Sin ítems no cambia nada, y el `--json` tampoco.
+**Ítems en el PDF de A, B y C.** `--item "Remera|2|15000"`, repetible, o la clave `items` en `--cargar` (también en lotes) reemplazan a `--monto`: el total es la suma. El precio va con IVA incluido; en la A el PDF muestra el neto de cada renglón, con los decimales que hagan falta en el precio unitario (hasta 6) para que cantidad por precio dé el renglón; los centavos del redondeo van al último. Con más de 10.000 unidades puede no alcanzar: el subtotal y el total son los exactos. En los recibos, "en concepto de" lleva un renglón por ítem, con el IVA incluido. ARCA recibe lo mismo que con `--monto`. Quedan guardados para `pdf generar`, `email enviar` y `pendientes reintentar`. Ítems con `--monto`, con más de una alícuota o con exento o no gravado dan `INPUT_VALIDATION_ERROR`. Sin ítems no cambia nada, y el `--json` tampoco.
 
 **Ítems desde el asistente y la conexión con IA.** En "Monto total:", Tab pasa a cargar ítems con el editor de la E; el total es la suma. Sirve en facturas, FCE, recibos, notas, "Repetir" y "Cargar un archivo"; "Repetir" y las notas copian los guardados. `arcli mcp` recibe `items` y el cuadro muestra cada uno antes de confirmar.
 
@@ -83,6 +83,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### 🔧 Cambiado
 
 - **PDF:** en las B, la transparencia fiscal sale en un recuadro propio; la leyenda de las A a monotributistas ya no dice "Observaciones:" (#600).
+- **Monotributo:** `arcli monotributo --completa` muestra la cuota mensual con `$` en cada importe, en dos bloques: desglose y total (#612).
 - **Salida:** la ayuda, `arcli --version` y el autocompletado con Tab arrancan en menos de la mitad del tiempo (#575).
 - **Asistente:** en Consultas, un error y los resultados que el menú taparía esperan a que elijas volver (#574).
 - **Asistente:** las instrucciones de "Importar de ARCA" dicen que cada archivo abarca hasta 365 días y que repetir días no duplica (#577).
@@ -90,6 +91,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 <details><summary>Detalle</summary>
 
 **Transparencia fiscal en un recuadro.** Antes, el Régimen de Transparencia Fiscal al Consumidor (Ley 27.743) de las B y la leyenda de la Ley 27.618 de las A a monotributistas salían debajo del CAE con "Observaciones:" adelante. Ahora la primera va en un recuadro debajo de los totales, con un renglón por importe, y la segunda sale sola debajo del CAE. Los textos, los importes y los comprobantes que las llevan no cambian.
+
+**La cuota con `$`.** Antes la cuota mensual de `arcli monotributo --completa` y de "Ver todas las columnas" iba sin `$`, con "en pesos" en el título. Ahora se parte en dos bloques: el desglose (impuesto integrado, SIPA y obra social) y el total (servicios y ventas). `--json` y el resumen sin `--completa` no cambian.
 
 **Arranque más rápido.** Cada comando carga lo suyo recién al usarlo, en vez de cargar todo ARCLI. Los comandos, sus opciones y sus salidas son los mismos.
 
