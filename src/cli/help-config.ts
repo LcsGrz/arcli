@@ -25,6 +25,7 @@ const CONFIG_VALUE_OVERRIDES: Partial<Record<ConfigPublicKey, string>> = {
   'email.remitente': 'por defecto, el usuario',
   'email.asunto': 'un texto; acepta variables como {tipo}, {receptor} y {total}',
   'email.cuerpo': 'un texto, con las mismas variables',
+  'emisor.pagoEnCbuInformada': `${BOOLEAN_CONFIG_VALUES}; por defecto no`,
   'email.copia': `${BOOLEAN_CONFIG_VALUES}; por defecto no`,
   copias: `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
 };

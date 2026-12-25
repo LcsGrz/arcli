@@ -67,6 +67,13 @@ const FACTURA_A: InvoicePdfData = {
   },
 };
 
+/** La de quien emite A con pago en CBU informada: lleva la leyenda junto a la letra. */
+const FACTURA_A_CBU_INFORMADA: InvoicePdfData = {
+  ...FACTURA_A,
+  cbteDesde: 53,
+  leyendaLetra: 'PAGO EN CBU INFORMADA',
+};
+
 const FACTURA_A_DOLARES: InvoicePdfData = {
   ...FACTURA_A,
   cbteDesde: 52,
@@ -275,6 +282,7 @@ const NOTA_DEBITO_E: InvoicePdfData = {
 /** Todas, por nombre de archivo. */
 export const FAMILIES = {
   'factura-a': FACTURA_A,
+  'factura-a-cbu-informada': FACTURA_A_CBU_INFORMADA,
   'factura-a-dolares': FACTURA_A_DOLARES,
   'factura-b': FACTURA_B,
   'factura-b-euros': FACTURA_B_EUROS,

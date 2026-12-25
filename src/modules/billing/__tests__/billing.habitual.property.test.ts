@@ -281,7 +281,7 @@ describe('valores habituales del cliente guardado: ejemplos', () => {
     const { inputs } = await inputOf({
       client: { abc: { concepto: 'servicios', condicionVenta: 'Contado', descripcion: 'Abono mensual' } },
     });
-    const voucher = billingPdfVoucher(PREVIEW, inputs[0]!, { condicionVenta: 'Cuenta corriente' });
+    const voucher = billingPdfVoucher(PREVIEW, inputs[0]!, { condicionVenta: 'Cuenta corriente', emisor: {} });
 
     expect(voucher).toMatchObject({ extras: { condicionVenta: 'Contado', descripcion: 'Abono mensual' } });
   });

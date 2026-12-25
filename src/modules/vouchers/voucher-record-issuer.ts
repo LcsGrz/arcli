@@ -36,6 +36,7 @@ export function issuerExtras(emisor: IssuerConfig | undefined): Record<string, S
     domicilio: emisor.domicilio,
     iibb: emisor.iibb,
     inicioActividades: emisor.inicioActividades === undefined ? undefined : arcaDateToIsoDate(emisor.inicioActividades),
+    pagoEnCbuInformada: emisor.pagoEnCbuInformada,
     razonSocial: emisor.razonSocial,
   });
 

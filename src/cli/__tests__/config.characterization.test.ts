@@ -252,6 +252,7 @@ const VALUES: Readonly<Record<ConfigPublicKey, readonly string[]>> = {
   'emisor.iibb': TEXTS,
   'emisor.inicioActividades': ['1/03/2020', '01/03/2020', '2020-03-01', '20200301', '1/03', '31/02/2020'],
   'emisor.logo': ['@logo.png', '@no-existe.png', '@logo.gif'],
+  'emisor.pagoEnCbuInformada': BOOLEANS,
   'emisor.razonSocial': TEXTS,
   emitir: BOOLEANS,
   entorno: ['testing', ' PRODUCCION ', 'producción', 'homologacion'],

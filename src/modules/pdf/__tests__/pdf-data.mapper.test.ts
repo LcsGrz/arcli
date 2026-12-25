@@ -5,7 +5,7 @@ import { first } from '../../../testing/indices';
 import type { BillingExecutionResult } from '../../billing/billing.types.internal';
 import type { UnnumberedVoucherRequest } from '../../billing/voucher-request';
 import { EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
-import { getVoucherKindByShortcut } from '../../catalog/voucher-kind-map';
+import { getVoucherKindByShortcut, VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
 import type { ExportExecutionResult } from '../../export/export.types';
 import { mapBillingResultToPdfData, mapExportResultToPdfData } from '../pdf-data.mapper';
 import { resolvePdfIssuer } from '../pdf-issuer';
@@ -77,6 +77,26 @@ const FACTURA_A = {
   ImpTotal: 1360,
   Iva: [{ BaseImp: 1000, Id: 5, Importe: 210 }],
 } satisfies Partial<UnnumberedVoucherRequest>;
+
+describe('mapBillingResultToPdfData: la leyenda junto a la letra', () => {
+  const legendOf = (shortcut: string, pagoEnCbuInformada?: boolean) =>
+    mapBillingResultToPdfData(createResult(shortcut, FACTURA_A), ISSUER, { pagoEnCbuInformada }).leyendaLetra;
+
+  it('con pago en CBU informada va en todos los A y en ningún B ni C', () => {
+    const kinds = Object.entries(VOUCHER_KIND_MAP);
+    const withLegend = kinds.filter(([shortcut]) => legendOf(shortcut, true) !== undefined);
+
+    expect(withLegend.map(([, kind]) => kind.arcaType).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 201, 202, 203]);
+    expect(new Set(withLegend.map(([shortcut]) => legendOf(shortcut, true)))).toEqual(
+      new Set(['PAGO EN CBU INFORMADA']),
+    );
+  });
+
+  it('sin configurar, o con `no`, no va', () => {
+    expect(legendOf('fa')).toBeUndefined();
+    expect(legendOf('fa', false)).toBeUndefined();
+  });
+});
 
 describe('mapBillingResultToPdfData: importes por letra (TEST-18)', () => {
   it('en la A, el neto gravado es ImpNeto, no el total, y exento y no gravado van aparte', () => {

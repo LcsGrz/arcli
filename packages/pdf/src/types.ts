@@ -125,6 +125,11 @@ export interface InvoicePdfData {
   readonly incoterms?: string;
   readonly items: readonly InvoicePdfItem[];
   readonly iva?: readonly InvoicePdfIva[];
+  /**
+   * La leyenda obligatoria junto a la letra, en la cabecera: "PAGO EN CBU INFORMADA" (RG 5762/2025, art. 21). Solo en la
+   * A, y solo si a quien emite le corresponde: el paquete no lo deduce, la dibuja si viene.
+   */
+  readonly leyendaLetra?: string;
   /** Código de moneda de ARCA (`PES`, `DOL`, `060`); sin esto, pesos. */
   readonly moneda?: string;
   /**
