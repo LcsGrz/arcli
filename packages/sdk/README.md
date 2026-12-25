@@ -238,6 +238,28 @@ Los ítems pueden llevar `descripcion` y `unidad`, que ARCA no recibe. Las leyen
 
 Para un comprobante viejo, `arca.facturas.prepararPdf({ puntoVenta, tipo, numero }, { emisor, cliente })` usa lo que tiene ARCA. ARCA no guarda los ítems ni el nombre del cliente: sale un renglón por alícuota, y `faltan` dice qué quedó genérico. Anda con A, B, C y FCE con CAE; no con M ni exportación.
 
+## Emitir sin duplicar, y reintentar
+
+Una cola guarda cada venta con una clave tuya, como el número de pedido, y nunca emite dos veces la misma:
+
+```js
+import { crearArca, ventasEnArchivo } from '@arcli/sdk';
+
+const cola = arca.cola(ventasEnArchivo('./datos/ventas.db'));
+const resultado = await cola.emitir('pedido-1024', venta);
+```
+
+- Con la misma clave y la misma venta devuelve el mismo comprobante, aunque se llame dos veces, se corte la luz o corran dos programas. Con la misma clave y otra venta, falla.
+- Sirve para `arca.facturas` y para `arca.exportacion`. El resultado es el mismo, con un `estado` más: `pendiente`, que no salió y se puede reintentar.
+- `cola.reintentar()` resuelve las que quedaron pendientes o en duda. Una en duda se consulta primero: si salió, queda aprobada con su CAE; si no, va otra vez con el mismo número.
+- Una rechazada no se reintenta sola: corregila y emitila con la misma clave.
+- `cola.reintentarCada({ minutos: 10, alTerminar, alFallar })` lo hace solo mientras tu programa siga abierto, y devuelve cómo pararlo.
+- `cola.listar()` muestra todas, y `cola.descartar(clave)` se olvida de una para que la resuelvas a mano.
+
+Si ARCA tiene con ese número un comprobante parecido pero no igual, la venta queda en duda con `COMPROBANTE_PARECIDO`: tiene que mirarla una persona. Si otro programa factura en el mismo punto de venta **sin** esta cola, una venta idéntica suya no se distingue de la tuya. Usá un punto de venta para la cola.
+
+`ventasEnArchivo` usa el SQLite de Node, que en la versión 22 avisa que es experimental. El archivo tiene datos de tus clientes y va en un disco de esa máquina, no en una carpeta de red. Para otra base de datos, implementá `GuardadoVentas`; `ventasEnMemoria()` es para probar.
+
 ## Exportar
 
 `arca.exportacion` emite facturas y notas E:
@@ -415,6 +437,9 @@ Ninguno muestra la clave, el ticket ni el pedido. Todos son `ArcaError`, con un 
 | `SIN_CONEXION`           | No se pudo conectar, o la conexión se cortó                             |
 | `PLAZO_VENCIDO`          | ARCA no terminó de contestar a tiempo                                   |
 | `CONSULTA_CANCELADA`     | La cancelaste con tu `AbortSignal`                                      |
+| `COMPROBANTE_PARECIDO`   | En la cola: ARCA tiene con ese número uno parecido, pero no igual       |
+| `VENTA_DISTINTA`         | En la cola: esa clave ya la tiene otra venta. No se mandó nada          |
+| `VENTAS_SIN_GUARDAR`     | En la cola: falló el guardado, o lo tiene ocupado otro programa         |
 | `SOLICITUD_USADA`        | ARCA contestó con el CAE de otra venta, que ya había usado ese ID       |
 | `SOLO_LECTURA`           | La operación cambia algo en ARCA y pediste `soloLectura`. No salió nada |
 | `ERROR_ARCA`             | Una consulta que ARCA contestó con un error: el mensaje lo dice         |

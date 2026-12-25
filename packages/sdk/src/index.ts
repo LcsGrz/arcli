@@ -47,6 +47,9 @@ export { fechasValidas, tiposAsociables, validar } from './helpers/invoices/vali
 export type { OpcionesRecorrido } from './helpers/invoices/walk.js';
 export type { DatosPdf, EmisorPdf, ExtrasPdf, ResultadoPdf } from './helpers/pdf/pdf-data.js';
 export { datosPdf } from './helpers/pdf/pdf-data.js';
+export type { Cola, OpcionesReintento, ResultadoDeCola, VentaDeLaCola } from './helpers/queue/queue.js';
+export type { GuardadoVentas } from './helpers/queue/store.js';
+export { ventasEnArchivo, ventasEnMemoria } from './helpers/queue/store.js';
 export { letraPara } from './helpers/registry/letter.js';
 export type { Padron, Persona } from './helpers/registry/registry.js';
 export type {

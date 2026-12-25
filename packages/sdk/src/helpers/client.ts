@@ -9,6 +9,8 @@ import type { ArcaServices } from '../arca/services/index.js';
 
 import { type ConsultasExportacion, createExports, type Exportacion } from './exports/exports.js';
 import { type ConsultasFacturas, createInvoices, type Facturas } from './invoices/invoices.js';
+import { type Cola, createQueue } from './queue/queue.js';
+import type { GuardadoVentas } from './queue/store.js';
 import { createRegistry, type Padron } from './registry/registry.js';
 import { createTables, type Tablas } from './tables/tables.js';
 
@@ -20,6 +22,8 @@ export interface OpcionesArca extends AccessOptions, Pick<ServicesOptions, 'dire
 }
 
 export interface Arca {
+  /** Emite con una clave por venta, guarda cada una y reintenta sin emitir dos veces. */
+  readonly cola: (guardado: GuardadoVentas) => Cola;
   /** Facturas y notas E. */
   readonly exportacion: Exportacion;
   readonly facturas: Facturas;
@@ -42,8 +46,11 @@ export function assembleArca(
   servicios: ArcaServices,
   identity: { readonly cuit: string; readonly entorno: ArcaEnvironment },
 ): Arca {
+  const key = `${identity.entorno}|${identity.cuit}`;
+
   return {
-    exportacion: createExports(servicios, `${identity.entorno}|${identity.cuit}`, identity.cuit),
+    cola: (guardado) => createQueue(servicios, { cuit: identity.cuit, key }, guardado),
+    exportacion: createExports(servicios, key, identity.cuit),
     facturas: createInvoices(servicios, identity),
     padron: createRegistry(servicios),
     servicios,
@@ -68,7 +75,7 @@ export function crearArca(opciones: OpcionesArca): Arca | ArcaSoloLectura {
     ...(soloLectura === undefined ? {} : { soloLectura }),
   });
 
-  const { exportacion, facturas, ...rest } = assembleArca(servicios, { cuit, entorno });
+  const { cola, exportacion, facturas, ...rest } = assembleArca(servicios, { cuit, entorno });
 
   if (soloLectura) {
     const { comparar, consultar, prepararAnulacion, prepararPdf, recorrer, ultimoNumero } = facturas;
@@ -88,5 +95,5 @@ export function crearArca(opciones: OpcionesArca): Arca | ArcaSoloLectura {
     };
   }
 
-  return { ...rest, exportacion, facturas };
+  return { ...rest, cola, exportacion, facturas };
 }

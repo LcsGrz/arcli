@@ -1,7 +1,15 @@
 import type { ArcaServices } from '../../arca/services/index.js';
 import type { QueryOptions, WriteOptions } from '../../arca/services/operation.js';
 import { ArcaError } from '../../arca/transport/errors.js';
-import { assertNoErrors, beforeIssuing, inQueue, INTERNAL_ERRORS, markDoubt, toArcaError } from '../invoices/issue.js';
+import {
+  assertNoErrors,
+  type Attempt,
+  beforeIssuing,
+  inQueue,
+  INTERNAL_ERRORS,
+  markDoubt,
+  toArcaError,
+} from '../invoices/issue.js';
 import type { IdentidadComprobante, Motivo } from '../invoices/types.js';
 import { type OpcionesRecorrido, walk } from '../invoices/walk.js';
 import { fromArcaDate } from '../validation/dates.js';
@@ -42,7 +50,7 @@ export interface Exportacion extends ConsultasExportacion {
   readonly emitir: (venta: VentaExportacion, opciones?: OpcionesEmisionExportacion) => Promise<ResultadoExportacion>;
 }
 
-type Wsfex = Pick<
+export type Wsfex = Pick<
   ArcaServices['wsfex'],
   'FEXAuthorize' | 'FEXCheck_Permiso' | 'FEXGetCMP' | 'FEXGetLast_CMP' | 'FEXGetLast_ID'
 >;
@@ -101,6 +109,9 @@ async function find(wsfex: Wsfex, { numero, puntoVenta, tipo }: IdentidadComprob
   return result.FEXResultGet;
 }
 
+/** ARCA guarda algunas letras cambiadas por `¿`: se compara el resto. */
+const onlyAscii = (text = ''): string => text.replace(/[^!->@-~]/g, '');
+
 /**
  * Si el comprobante que ARCA tiene con ese número es el de esta venta. ARCA contesta a un ID ya usado con el CAE de la
  * otra factura, sin decir que es otra.
@@ -119,7 +130,7 @@ async function isSame(wsfex: Wsfex, { comprobante, detail }: PreparedExport, sol
     found.Fecha_cbte === detail.Fecha_cbte &&
     found.Dst_cmp === detail.Dst_cmp &&
     found.Cuit_pais_cliente === detail.Cuit_pais_cliente &&
-    found.Cliente?.trim() === detail.Cliente
+    onlyAscii(found.Cliente) === onlyAscii(detail.Cliente)
   );
 }
 
@@ -192,10 +203,58 @@ function assertRequest({ fecha, id, numero }: SolicitudExportacion): void {
   }
 }
 
-export function createExports({ wsfex }: { readonly wsfex: Wsfex }, owner: string, cuit: string): Exportacion {
+/** Con `request` repite: si aquella salió, vuelve la misma. */
+export async function issueExport(
+  wsfex: Wsfex,
+  owner: string,
+  cuit: string,
+  venta: VentaExportacion,
+  options: WriteOptions,
+  { beforeSending, request: repeated }: Attempt<SolicitudExportacion>,
+): Promise<ResultadoExportacion> {
   // El ID es del CUIT, no del punto de venta: todas van por la misma cola.
   const key = `${owner}|wsfex`;
 
+  if (repeated) assertRequest(repeated);
+
+  // La fecha es la de la primera vez: al día siguiente sería otra venta.
+  const prepared = prepareExport(repeated ? { ...venta, fecha: repeated.fecha } : venta, cuit, Date.now());
+  const { comprobante, importes } = prepared;
+
+  return inQueue(key, async () => {
+    const solicitud = repeated ?? {
+      fecha: comprobante.fecha,
+      id: (await beforeIssuing(lastId(wsfex))) + 1,
+      numero: (await beforeIssuing(lastNumber(wsfex, comprobante))) + 1,
+    };
+    const base = {
+      comprobante: { ...comprobante, numero: solicitud.numero },
+      importes,
+      numero: solicitud.numero,
+      solicitud,
+    };
+    let outcome: Outcome;
+
+    if (beforeSending) await beforeIssuing(beforeSending(solicitud));
+
+    try {
+      outcome = await authorize(wsfex, prepared, solicitud, options);
+    } catch (error) {
+      const known = toArcaError(error, true);
+
+      // Al repetir, que este pedido no haya salido no dice nada del primero.
+      if (!known.enviado && !repeated) throw known;
+
+      outcome = { error: known, estado: 'dudoso' };
+    }
+
+    if (outcome.estado === 'dudoso') markDoubt(key);
+
+    return { ...base, ...outcome };
+  });
+}
+
+export function createExports({ wsfex }: { readonly wsfex: Wsfex }, owner: string, cuit: string): Exportacion {
   const consultar: Exportacion['consultar'] = async (comprobante, opciones = {}) => {
     const found = await find(wsfex, comprobante, opciones);
 
@@ -223,43 +282,8 @@ export function createExports({ wsfex }: { readonly wsfex: Wsfex }, owner: strin
 
   return {
     consultar,
-    emitir: async (venta, { solicitud: repeated, ...options } = {}) => {
-      if (repeated) assertRequest(repeated);
-
-      // La fecha es la de la primera vez: al día siguiente sería otra venta.
-      const prepared = prepareExport(repeated ? { ...venta, fecha: repeated.fecha } : venta, cuit, Date.now());
-      const { comprobante, importes } = prepared;
-
-      return inQueue(key, async () => {
-        const solicitud = repeated ?? {
-          fecha: comprobante.fecha,
-          id: (await beforeIssuing(lastId(wsfex))) + 1,
-          numero: (await beforeIssuing(lastNumber(wsfex, comprobante))) + 1,
-        };
-        const base = {
-          comprobante: { ...comprobante, numero: solicitud.numero },
-          importes,
-          numero: solicitud.numero,
-          solicitud,
-        };
-        let outcome: Outcome;
-
-        try {
-          outcome = await authorize(wsfex, prepared, solicitud, options);
-        } catch (error) {
-          const known = toArcaError(error, true);
-
-          // Al repetir, que este pedido no haya salido no dice nada del primero.
-          if (!known.enviado && !repeated) throw known;
-
-          outcome = { error: known, estado: 'dudoso' };
-        }
-
-        if (outcome.estado === 'dudoso') markDoubt(key);
-
-        return { ...base, ...outcome };
-      });
-    },
+    emitir: async (venta, { solicitud, ...options } = {}) =>
+      issueExport(wsfex, owner, cuit, venta, options, { request: solicitud }),
     existePermiso: async (permiso, pais, opciones = {}) => {
       const { FEXCheck_PermisoResult: result } = await wsfex.FEXCheck_Permiso(
         { Dst_merc: pais, ID_Permiso: permiso },

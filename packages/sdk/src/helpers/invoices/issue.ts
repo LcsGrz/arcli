@@ -160,15 +160,25 @@ function readOutcome(
   };
 }
 
+/** Para repetir uno en duda con su número, y para guardar el número antes de mandarlo. */
+export interface Attempt<Request> {
+  readonly beforeSending?: (request: Request) => Promise<void>;
+  readonly request?: Request | undefined;
+}
+
 /** Manda juntos comprobantes del mismo punto de venta y tipo, con los números que siguen. No reintenta nada. */
 async function send(
   wsfe: Wsfe,
   key: string,
   vouchers: readonly [Prepared, ...Prepared[]],
   options: WriteOptions,
+  { beforeSending, request }: Attempt<number> = {},
 ): Promise<readonly Resultado[]> {
   const { puntoVenta, tipo } = vouchers[0].comprobante;
-  const last = await beforeIssuing(lastNumber(wsfe, puntoVenta, tipo));
+  const last = request === undefined ? await beforeIssuing(lastNumber(wsfe, puntoVenta, tipo)) : request - 1;
+
+  if (beforeSending) await beforeIssuing(beforeSending(last + 1));
+
   const numbered = vouchers.map(({ comprobante, detail, importes }, index) => {
     const numero = last + 1 + index;
 
@@ -226,9 +236,15 @@ async function send(
 const queueKey = (owner: string, { comprobante }: Prepared): string =>
   `${owner}|${comprobante.puntoVenta}|${comprobante.tipo}`;
 
-export async function issue(wsfe: Wsfe, owner: string, voucher: Prepared, options: WriteOptions): Promise<Resultado> {
+export async function issue(
+  wsfe: Wsfe,
+  owner: string,
+  voucher: Prepared,
+  options: WriteOptions,
+  attempt?: Attempt<number>,
+): Promise<Resultado> {
   const key = queueKey(owner, voucher);
-  const [result] = await inQueue(key, async () => send(wsfe, key, [voucher], options));
+  const [result] = await inQueue(key, async () => send(wsfe, key, [voucher], options, attempt));
 
   if (!result) {
     throw new Error('Falta el resultado de la emisión.');

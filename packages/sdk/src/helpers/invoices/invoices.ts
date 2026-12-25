@@ -7,7 +7,8 @@ import { fromArcaDate } from '../validation/dates.js';
 
 import { type OpcionesAnulacion, prepareCancellation } from './cancel.js';
 import { type Comparacion, compare, type ComprobantePropio, type OpcionesComparacion } from './compare.js';
-import { assertNoErrors, issue, issueBatch, lastNumber, toMotivos } from './issue.js';
+import { findInvoice } from './find.js';
+import { issue, issueBatch, lastNumber } from './issue.js';
 import { prepare } from './mapping.js';
 import type { IdentidadComprobante, Resultado, ResultadoLote, Venta } from './types.js';
 import { type OpcionesRecorrido, walk } from './walk.js';
@@ -79,33 +80,14 @@ export interface Facturas extends ConsultasFacturas {
   readonly emitirLote: (ventas: readonly Venta[], opciones?: WriteOptions) => Promise<readonly ResultadoLote[]>;
 }
 
-const NOT_FOUND = 602;
-
 export function createInvoices(
   { wsfe }: Pick<ArcaServices, 'wsfe'>,
   { cuit, entorno }: { readonly cuit: string; readonly entorno: ArcaEnvironment },
 ): Facturas {
   const owner = `${entorno}|${cuit}`;
 
-  /** `undefined` si ARCA no lo tiene. */
-  const find = async ({ numero, puntoVenta, tipo }: IdentidadComprobante, options: QueryOptions) => {
-    const { FECompConsultarResult: answer } = await wsfe.FECompConsultar(
-      { FeCompConsReq: { CbteNro: numero, CbteTipo: tipo, PtoVta: puntoVenta } },
-      options,
-    );
-    const errors = toMotivos(answer?.Errors?.Err);
-
-    if (errors.some(({ codigo }) => codigo === NOT_FOUND)) return undefined;
-
-    assertNoErrors(errors);
-
-    // Sin el 602, que falte no quiere decir que no exista.
-    if (!answer?.ResultGet) {
-      throw new ArcaError('RESPUESTA_ILEGIBLE', 'ARCA contestó sin el comprobante ni un error.', { enviado: true });
-    }
-
-    return answer.ResultGet;
-  };
+  const find = async (comprobante: IdentidadComprobante, options: QueryOptions) =>
+    findInvoice(wsfe, comprobante, options);
 
   const consultar: Facturas['consultar'] = async (comprobante, opciones = {}) => {
     const { numero, puntoVenta, tipo } = comprobante;
