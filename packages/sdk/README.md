@@ -9,7 +9,7 @@ Tiene dos partes:
 - `@arcli/sdk/arca`: los servicios de ARCA tal como son, con sus nombres.
 - `@arcli/sdk`: las ayudas de ARCLI, con nombres claros, armadas sobre la otra.
 
-Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 15 servicios con sus tipos. De las ayudas están emitir A, B, C y M, el cálculo de importes, el QR, la constatación, el padrón y el certificado. Falta probarlo con un certificado contra ARCA testing.
+Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 15 servicios con sus tipos. De las ayudas están emitir A, B, C y M, el cálculo de importes, el QR, la constatación, el padrón, las tablas y el certificado. Falta probarlo con un certificado contra ARCA testing.
 
 ## Emitir una factura
 
@@ -199,6 +199,17 @@ const letra = letraPara('responsable inscripto', cliente?.condicionIva);
 `consultarVarios` recibe una lista de CUIT, y `cuitsPorDni` da los que tiene un DNI. El certificado tiene que estar autorizado a `ws_sr_constancia_inscripcion`, y para el DNI, a `ws_sr_padron_a13`.
 
 `condicionIva` falta si los impuestos de esa persona no alcanzan para saberla, y entonces `letraPara` devuelve `undefined`: no supone que sea consumidor final. Tampoco sabe si ARCA te obliga a hacer M en vez de A.
+
+## Las tablas de ARCA y la cotización
+
+```js
+const { filas, leida, error } = await arca.tablas.monedas();
+const cotizacion = await arca.tablas.cotizacion('DOL', { fecha: '2026-12-09' });
+```
+
+Cada tabla se guarda una hora en memoria; con `{ actualizar: true }` se pide de nuevo. Si ARCA falla y hay una guardada, vuelve esa, con el `error` y la hora en que se leyó. Las de exportación están en `arca.tablas.exportacion` y las de constatación en `arca.tablas.constatacion`, porque cada servicio tiene las suyas.
+
+`cotizacion` da la oficial que ARCA pide si la factura se cobra en esa moneda: para una fecha pasada, la del día hábil anterior. Es la de las facturas A, B y C; la de exportación es otra.
 
 ## Saber si una factura es real
 

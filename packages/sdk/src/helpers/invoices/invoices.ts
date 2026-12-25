@@ -2,9 +2,10 @@ import type { ArcaEnvironment } from '../../arca/access/access.js';
 import type { ArcaServices } from '../../arca/services/index.js';
 import type { QueryOptions, WriteOptions } from '../../arca/services/operation.js';
 import { ArcaError } from '../../arca/transport/errors.js';
+import { fromArcaDate } from '../validation/dates.js';
 
 import { assertNoErrors, issue, issueBatch, lastNumber, toMotivos } from './issue.js';
-import { fromArcaDate, prepare } from './mapping.js';
+import { prepare } from './mapping.js';
 import type { Resultado, ResultadoLote, Venta } from './types.js';
 
 /** Cómo se nombra un comprobante. `tipo` es el código de ARCA: 1 factura A, 6 B, 11 C. */

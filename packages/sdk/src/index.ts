@@ -35,3 +35,12 @@ export type {
 } from './helpers/invoices/types.js';
 export { letraPara } from './helpers/registry/letter.js';
 export type { Padron, Persona } from './helpers/registry/registry.js';
+export type {
+  Cotizacion,
+  OpcionesCotizacion,
+  OpcionesTabla,
+  PuntoDeVenta,
+  Tabla,
+  Tablas,
+  Valor,
+} from './helpers/tables/tables.js';

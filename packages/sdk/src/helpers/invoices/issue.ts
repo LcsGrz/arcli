@@ -1,8 +1,9 @@
 import type { ArcaServices } from '../../arca/services/index.js';
 import type { WriteOptions } from '../../arca/services/operation.js';
 import { ArcaError } from '../../arca/transport/errors.js';
+import { fromArcaDate } from '../validation/dates.js';
 
-import { fromArcaDate, type Prepared } from './mapping.js';
+import type { Prepared } from './mapping.js';
 import type { Motivo, Resultado, ResultadoLote } from './types.js';
 
 /** ARCA falló por adentro: no dice si emitió (500 aplicación, 501 base de datos, 502 transacción activa). */

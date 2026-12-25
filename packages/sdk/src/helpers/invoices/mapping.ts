@@ -6,6 +6,7 @@ import { writeXml } from '../../arca/transport/xml-writer.js';
 import { type AlicuotaIva, calcularImportes, type Importes } from '../amounts/amounts.js';
 import { fromCents, readDecimal, toCents } from '../amounts/decimal.js';
 import type { ComprobanteQr } from '../check/qr.js';
+import { todayInArgentina } from '../validation/dates.js';
 import { isCuit, isDate } from '../validation/shape.js';
 
 import type { Asociado, Clase, CondicionIva, Receptor, Venta } from './types.js';
@@ -34,8 +35,6 @@ const IVA_CONDITIONS: Readonly<Record<CondicionIva, number>> = {
 };
 const IVA_RATES: Readonly<Record<AlicuotaIva, number>> = { 0: 3, 2.5: 9, 5: 8, 10.5: 4, 21: 5, 27: 6 };
 const MAX_POINT_OF_SALE = 99_998;
-/** Argentina no cambia la hora. */
-const ARGENTINA_OFFSET_MS = 3 * 3_600_000;
 
 const invalid = (mensaje: string): ArcaError => new ArcaError('ENTRADA_INVALIDA', mensaje, { enviado: false });
 
@@ -54,13 +53,6 @@ function toArcaDate(value: string, name: string): string {
   }
 
   return value.replaceAll('-', '');
-}
-
-/** `20261201` → `2026-12-01`. ARCA puede mandarla vacía. */
-export function fromArcaDate(value: string | undefined): string | undefined {
-  const date = value?.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3') ?? '';
-
-  return isDate(date) ? date : undefined;
 }
 
 /** Un comprobante revisado y con todo menos el número. */
@@ -165,7 +157,7 @@ export function prepare(venta: Venta, cuit: string, now: number): Prepared {
     puntoVenta,
     tributos,
   } = venta;
-  const fecha = venta.fecha ?? new Date(now - ARGENTINA_OFFSET_MS).toISOString().slice(0, 10);
+  const fecha = venta.fecha ?? todayInArgentina(now);
 
   if (!Number.isInteger(puntoVenta) || puntoVenta < 1 || puntoVenta > MAX_POINT_OF_SALE) {
     throw invalid(`El punto de venta tiene que ser un número de 1 a ${MAX_POINT_OF_SALE}.`);
