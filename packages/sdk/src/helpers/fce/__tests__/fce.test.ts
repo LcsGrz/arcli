@@ -186,6 +186,22 @@ it('sin resultados no falla, y un estado nuevo de ARCA no corta la lista', async
   });
 });
 
+it('aceptar con una nota en un estado que no se conoce no manda nada', async () => {
+  const aceptarFECred = vi.fn<NonNullable<Answers['aceptarFECred']>>(approve);
+  const strange = { ...note(3, 'Recepcionado'), estado: { estado: 'Nuevo', fechaHoraEstado: '2026-11-17T17:00:00' } };
+  const fce = open({
+    aceptarFECred,
+    consultarCtaCte: () => ({
+      consultarCtaCteReturn: {
+        ctaCte: { ...account, arrayNotasDCAsociadas: { comprobante: [strange as ReturnType<typeof note>] } },
+      },
+    }),
+  });
+
+  await expect(fce.aceptar(factura, { saldoAceptado: 10 })).rejects.toMatchObject({ enviado: false });
+  expect(aceptarFECred).not.toHaveBeenCalled();
+});
+
 it('aceptar confirma las notas como están en ARCA, y suma las retenciones', async () => {
   const aceptarFECred = vi.fn<NonNullable<Answers['aceptarFECred']>>(approve);
   const result = await open({ aceptarFECred }).aceptar(factura, {

@@ -362,6 +362,16 @@ export function createFce({ wsfecred }: Pick<ArcaServices, 'wsfecred'>): Fce {
       const { codigo, factura: invoice, moneda, notas } = await beforeIssuing(Promise.resolve(found).then(toAccount));
 
       const isPesos = moneda === 'PES';
+      const unknown = notas.find(({ estado }) => estado === 'desconocido');
+
+      // Aceptar no se deshace: no se confirma una nota sin saber cómo está.
+      if (unknown) {
+        throw new ArcaError(
+          'RESPUESTA_ILEGIBLE',
+          `La nota ${unknown.puntoVenta}-${unknown.numero} tiene un estado que este SDK no conoce. No se mandó nada.`,
+          { enviado: false },
+        );
+      }
 
       if (!isPesos && cotizacion === undefined) throw invalid(`La factura está en ${moneda}: falta \`cotizacion\`.`);
       if (isPesos && cotizacion !== undefined && cotizacion !== 1) throw invalid('En pesos la cotización es 1.');

@@ -132,7 +132,7 @@ export function createQueue(
   };
   const save = async (clave: string, entry: Entry): Promise<void> =>
     guarded(store.guardar(prefix + clave, JSON.stringify(entry)));
-  const parse = (texto: string): Entry => {
+  const parse = (clave: string, texto: string): Entry => {
     try {
       const value: unknown = JSON.parse(texto);
 
@@ -141,17 +141,18 @@ export function createQueue(
       // Se dice abajo.
     }
 
-    throw new ArcaError('VENTAS_SIN_GUARDAR', 'Hay una venta de la cola que no se puede leer.', { enviado: false });
+    throw new ArcaError('VENTAS_SIN_GUARDAR', `No se puede leer lo guardado de la venta ${clave}.`, { enviado: false });
   };
   const read = async (clave: string): Promise<Entry | undefined> => {
     const texto = await guarded(store.leer(prefix + clave));
 
-    return texto === undefined ? undefined : parse(texto);
+    return texto === undefined ? undefined : parse(clave, texto);
   };
   const list = async (): Promise<ReadonlyArray<Entry & { readonly clave: string }>> =>
     (await guarded(store.listar()))
       .filter(({ clave }) => clave.startsWith(prefix))
-      .map(({ clave, texto }) => ({ ...parse(texto), clave: clave.slice(prefix.length) }));
+      .map(({ clave, texto }) => ({ clave: clave.slice(prefix.length), texto }))
+      .map(({ clave, texto }) => ({ ...parse(clave, texto), clave }));
 
   /**
    * Si ese intento ya es de otra venta de la cola. Dos iguales no se distinguen en ARCA: sin esto, las dos tomarían el
@@ -240,7 +241,24 @@ export function createQueue(
     return result;
   }
 
-  const inTurn = async <T>(task: () => Promise<T>): Promise<T> => guarded(store.exclusivo(task));
+  const inTurn = async <T>(task: () => Promise<T>): Promise<T> => {
+    let done: { readonly value: T } | undefined;
+
+    try {
+      return await store.exclusivo(async () => {
+        const value = await task();
+
+        done = { value };
+
+        return value;
+      });
+    } catch (error) {
+      // Falló al soltar el turno, con todo hecho: un error diría que no se mandó nada.
+      if (done) return done.value;
+
+      throw unsaved(error);
+    }
+  };
 
   const emitir = async (clave: string, venta: VentaDeCola, opciones: WriteOptions = {}): Promise<ResultadoDeCola> => {
     if (!clave) throw new ArcaError('ENTRADA_INVALIDA', 'Falta la clave de la venta.', { enviado: false });

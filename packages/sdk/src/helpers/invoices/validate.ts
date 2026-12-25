@@ -101,9 +101,11 @@ const RULES: readonly Rule[] = [
     concepto !== 'productos' && servicio && areDates(servicio.desde, servicio.hasta) && servicio.desde > servicio.hasta
       ? { campo: 'servicio.desde', codigo: 10_032, mensaje: 'El servicio no puede empezar después de terminar.' }
       : undefined,
-  ({ concepto = 'productos', servicio }, { fecha }) =>
+  ({ concepto = 'productos', fce, servicio }, { fecha }) =>
     concepto !== 'productos' &&
     servicio &&
+    // Una nota FCE no manda el vencimiento.
+    !(fce && 'anula' in fce) &&
     areDates(servicio.vencimientoPago, fecha) &&
     servicio.vencimientoPago < fecha
       ? {

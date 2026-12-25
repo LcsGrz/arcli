@@ -23,7 +23,7 @@ export function describeExports(name: string, open: () => Arca, puntoVenta: numb
 
   describe(name, () => {
     it('emite, consulta, repite sin duplicar, suma una nota de débito y anula', async () => {
-      const { exportacion } = open();
+      const { exportacion, servicios } = open();
       const last = await exportacion.ultimoNumero(serie);
       const result = await exportacion.emitir(sale());
 
@@ -49,6 +49,29 @@ export function describeExports(name: string, open: () => Arca, puntoVenta: numb
         error: { codigo: 'SOLICITUD_USADA' },
         estado: 'dudoso',
       });
+
+      // Reconoce el ID antes de mirar lo demás: repetir una dudosa días después no la rechaza por la fecha.
+      const { FEXAuthorizeResult: late } = await servicios.wsfex.FEXAuthorize({
+        Cmp: {
+          Cbte_nro: last + 1,
+          Cbte_Tipo: 19,
+          Cliente: 'Otro',
+          Cuit_pais_cliente: 0,
+          Domicilio_cliente: 'Rua 1',
+          Dst_cmp: 203,
+          Fecha_cbte: '20200101',
+          Id: result.solicitud.id,
+          Idioma_cbte: 1,
+          Imp_total: 1,
+          Items: {},
+          Moneda_ctz: 1,
+          Moneda_Id: 'PES',
+          Punto_vta: puntoVenta,
+          Tipo_expo: 2,
+        },
+      });
+
+      expect(late?.FEXResultAuth).toMatchObject({ Cbte_nro: last + 1, Reproceso: 'S', Resultado: 'A' });
 
       const nota = { ...base, asociado: { ...serie, numero: last + 1 } } as const;
 

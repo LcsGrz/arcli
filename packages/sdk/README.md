@@ -68,6 +68,17 @@ ARCA da un ticket por certificado y servicio, y no da otro hasta que vence (unas
 
 `fileTickets` los guarda solo para el dueño del archivo; con `claveDeCifrado` (32 bytes), además cifrados. Para otro lugar, como una base de datos, alcanza con un objeto con `leer` y `guardar`.
 
+### Varios CUIT con un certificado
+
+Un estudio o un sistema con muchos clientes usa un solo certificado, y cada cliente le autoriza el servicio en ARCA. El ticket es del certificado, así que se comparte:
+
+```js
+const cliente = arca.paraCuit('30500010912');
+const resultado = await cliente.facturas.emitir(venta);
+```
+
+`cliente` tiene todo lo de `arca`, con su propia numeración. Si ese CUIT no autorizó al certificado, el error es `CUIT_NO_AUTORIZADO` y los demás siguen andando.
+
 ## Sacar el certificado y ver qué falta
 
 ```js
@@ -251,7 +262,7 @@ const resultado = await cola.emitir('pedido-1024', venta);
 
 - Con la misma clave y la misma venta devuelve el mismo comprobante, aunque se llame dos veces, se corte la luz o corran dos programas. Con la misma clave y otra venta, falla.
 - Sirve para `arca.facturas` y para `arca.exportacion`. El resultado es el mismo, con un `estado` más: `pendiente`, que no salió y se puede reintentar.
-- `cola.reintentar()` resuelve las que quedaron pendientes o en duda. Una en duda se consulta primero: si salió, queda aprobada con su CAE; si no, va otra vez con el mismo número.
+- `cola.reintentar()` resuelve las que quedaron pendientes o en duda. Si una en duda había salido, queda aprobada con su CAE; si no, va otra vez, con otro número si el suyo ya lo tomó otro.
 - Una rechazada no se reintenta sola: corregila y emitila con la misma clave.
 - `cola.reintentarCada({ minutos: 10, alTerminar, alFallar })` lo hace solo mientras tu programa siga abierto, y devuelve cómo pararlo.
 - `cola.listar()` muestra todas, y `cola.descartar(clave)` se olvida de una para que la resuelvas a mano.
@@ -283,6 +294,7 @@ if (resultado.estado === 'dudoso') {
 ```
 
 - El resultado es como el de `arca.facturas.emitir`, y además trae `solicitud`. Con ella y la misma venta se repite una dudosa: si aquella salió, vuelve ese comprobante; si no, se emite. Nunca salen dos.
+- El ID de la solicitud es uno solo por CUIT, aunque los puntos de venta sean distintos. Si dos programas exportan a la vez, uno puede recibir `SOLICITUD_USADA`: esa venta no salió, y se vuelve a emitir. La [cola](#emitir-sin-duplicar-y-reintentar) lo hace sola.
 - En **bienes** va `incoterm`, y `permisos` si ya los tenés. En **servicios** y **otros**, `fechaPago`.
 - Una nota lleva `clase` (`nota de credito` o `nota de debito`), sin `fechaPago` ni `seCobraEnElla`. `asociado` es la factura que corrige: en servicios es obligatorio.
 - El cliente se identifica con `cuitPais` o con `idImpositivo`.
@@ -339,6 +351,21 @@ const resultado = await arca.fce.aceptar(factura, {
 - Acepta también las notas que no rechazaste antes con `rechazarNota`.
 - En una factura `SCA`, `cbu` es la de quien compra; si no va, se le avisa a ARCA que no la informás.
 - El `estado` puede ser `aprobado`, `rechazado` o `dudoso`. Si es dudoso, mirá `cuenta` antes de repetir.
+
+## Pedir el CAEA para cuando ARCA no anda
+
+El CAEA es un código que se pide **antes**, sirve para una quincena y permite facturar sin conexión. Desde el 1/8/2026 es solo para contingencias (RG 5782/2025 y 5852/2026), va en un punto de venta propio y no sirve para exportación ni FCE.
+
+```js
+import { quincenaCaea } from '@arcli/sdk';
+
+const { pedirDesde, hasta } = quincenaCaea('2026-12-25'); // '2026-12-11' y '2026-12-31'
+const { caea, informarHasta } = await arca.caea.pedir(); // el de la quincena de hoy
+```
+
+- Hay uno solo por CUIT y quincena: `pedir` trae el que ya estaba, si lo había. `consultar` solo mira.
+- Después hay que informar lo emitido y los puntos de venta CAEA sin uso, hasta `informarHasta`. El de `pedir` es el que dice ARCA; el de `quincenaCaea` sale de la norma (ocho días corridos). En testing ARCA da menos.
+- Informar todavía no tiene ayuda: está en `arca.servicios.wsfe`, con `FECAEARegInformativo` y `FECAEASinMovimientoInformar`.
 
 ## Recorrer lo emitido
 
@@ -452,7 +479,7 @@ const resultado = await arca.facturas.emitir(venta); // estado: 'dudoso', y ARCA
 | `rechazo`           | ARCA la rechaza con el `codigo` y el `mensaje` que le pases                                                |
 | `respuesta perdida` | ARCA la autoriza, pero la conexión se corta antes de la respuesta                                          |
 | `llega tarde`       | Queda dudosa, y ARCA no la procesa hasta `entregarDemorados()`. Si no lo llamás, es una que no llegó nunca |
-| `numero tomado`     | Otro sistema usa el número antes: ARCA la rechaza (en exportación queda dudosa)                            |
+| `numero tomado`     | Otro sistema usa el número antes: ARCA la rechaza (en exportación, `SOLICITUD_USADA`)                      |
 | `sin conexion`      | No sale, y `emitir` lanza el error                                                                         |
 
 De las reglas de ARCA controla solo el número, la fecha y que los importes sumen el total: que la simulada apruebe no quiere decir que ARCA lo haga. Tampoco trae el padrón, las tablas ni los demás servicios. Para eso, o para cambiar lo que trae, `respuestas` recibe qué contesta cada operación, con los nombres de ARCA:
@@ -479,6 +506,7 @@ Ninguno muestra la clave, el ticket ni el pedido. Todos son `ArcaError`, con un 
 | `CERTIFICADO_INVALIDO`   | No se puede leer, o ARCA no lo reconoce en ese entorno                  |
 | `CERTIFICADO_VENCIDO`    | Hay que sacar uno nuevo en ARCA                                         |
 | `CLAVE_NO_COINCIDE`      | La clave privada no es la del certificado                               |
+| `CUIT_NO_AUTORIZADO`     | Ese CUIT no autorizó al certificado a usar el servicio en su nombre     |
 | `SERVICIO_NO_AUTORIZADO` | Falta autorizar el certificado a ese servicio en ARCA                   |
 | `TICKET_EN_USO`          | ARCA ya entregó un ticket y no está guardado acá                        |
 | `TICKETS_SIN_LEER`       | Falló el lugar donde guardás los tickets: el motivo está en `cause`     |
@@ -490,7 +518,7 @@ Ninguno muestra la clave, el ticket ni el pedido. Todos son `ArcaError`, con un 
 | `COMPROBANTE_PARECIDO`   | En la cola: ARCA tiene con ese número uno parecido, pero no igual       |
 | `VENTA_DISTINTA`         | En la cola: esa clave ya la tiene otra venta. No se mandó nada          |
 | `VENTAS_SIN_GUARDAR`     | En la cola: falló el guardado, o lo tiene ocupado otro programa         |
-| `SOLICITUD_USADA`        | ARCA contestó con el CAE de otra venta, que ya había usado ese ID       |
+| `SOLICITUD_USADA`        | Otra venta ya había usado ese ID. Con `enviado: false`, esta no salió   |
 | `SOLO_LECTURA`           | La operación cambia algo en ARCA y pediste `soloLectura`. No salió nada |
 | `ERROR_ARCA`             | Una consulta que ARCA contestó con un error: el mensaje lo dice         |
 | `ERROR_SOAP`             | ARCA contestó con un error SOAP: está en `falla`                        |

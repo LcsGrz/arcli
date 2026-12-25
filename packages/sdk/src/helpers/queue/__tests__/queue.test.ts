@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -261,7 +261,22 @@ describe('si falla el guardado', () => {
   it('un texto roto se dice, no se saltea', async () => {
     await store.guardar('testing|20333333334|p-1', '{');
 
-    await expect(cola.listar()).rejects.toMatchObject({ codigo: 'VENTAS_SIN_GUARDAR' });
+    await expect(cola.listar()).rejects.toMatchObject({
+      codigo: 'VENTAS_SIN_GUARDAR',
+      message: expect.stringContaining('p-1'),
+    });
+  });
+
+  it('si falla al soltar el turno, igual vuelve lo que se emitió', async () => {
+    const failing = simulada.arca.cola({
+      ...store,
+      exclusivo: async (tarea) => {
+        await tarea();
+        throw new Error('se cayó la base');
+      },
+    });
+
+    expect(await failing.emitir('p-1', sale)).toMatchObject({ estado: 'aprobado', numero: 1 });
   });
 });
 
@@ -314,6 +329,36 @@ describe('ventasEnArchivo', () => {
 
     await Promise.all([first?.emitir('p-1', sale), second?.emitir('p-1', sale)]);
     expect(await last()).toBe(1);
+  });
+
+  it('con otra venta esperando en este programa, otro programa no entra', async () => {
+    const path = join(folder, 'ventas.db');
+    const file = ventasEnArchivo(path);
+    const tryFromOther = () =>
+      spawnSync(process.execPath, [
+        '-e',
+        `const lock = new (require('node:sqlite').DatabaseSync)(process.argv[1]);
+         try { lock.exec('BEGIN EXCLUSIVE'); console.log('entró'); } catch { console.log('ocupado'); }`,
+        `${path}.turno`,
+      ])
+        .stdout.toString()
+        .trim();
+    const order: number[] = [];
+    let waiting: Promise<unknown> = Promise.resolve();
+
+    await file.exclusivo(async () => {
+      waiting = Promise.all([
+        file.exclusivo(async () => order.push(1)),
+        ventasEnArchivo(path).exclusivo(async () => order.push(2)),
+        ventasEnArchivo(join(folder, '.', 'ventas.db')).guardar('a', '1'),
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(tryFromOther()).toBe('ocupado');
+      expect(order).toEqual([]);
+    });
+    await waiting;
+    expect(order).toEqual([1, 2]);
+    expect(tryFromOther()).toBe('entró');
   });
 
   it('espera al otro programa, y si se corta toma el turno', async () => {

@@ -176,7 +176,7 @@ export function invoiceChannel({ wsfe }: Pick<ArcaServices, 'wsfe'>, { cuit, key
   };
 }
 
-/** Acá ARCA reconoce el ID repetido: no hace falta consultar antes. */
+/** Acá ARCA reconoce el ID repetido antes de mirar la fecha o cualquier otro dato: no hace falta consultar antes. */
 export function exportChannel(
   { wsfex }: Pick<ArcaServices, 'wsfex'>,
   { cuit, key }: Owner,
@@ -200,18 +200,26 @@ export function exportChannel(
     },
     prepare: (venta) => prepareExport(venta, cuit, Date.now()).comprobante,
     send: async (venta, options, intento, beforeSending) => {
-      const result = await issueExport(wsfex, key, cuit, venta, options, {
-        beforeSending,
-        request: intento && toRequest(intento),
-      });
-      // En la primera, el ID lo usó otro: de esta no hay ninguna.
-      const isTaken = !intento && result.estado === 'dudoso' && result.error.codigo === 'SOLICITUD_USADA';
+      let result: ResultadoExportacion;
+
+      try {
+        result = await issueExport(wsfex, key, cuit, venta, options, {
+          beforeSending,
+          request: intento && toRequest(intento),
+        });
+      } catch (error) {
+        // El ID lo usó otro, y de esta no hay ninguna.
+        if (error instanceof ArcaError && error.codigo === 'SOLICITUD_USADA') return 'renovar';
+
+        throw error;
+      }
+
       const isLate =
         intento !== undefined &&
         hasReason(result, EXPORT_DATE) &&
         canRedate(venta, intento, prepareExport(venta, cuit, Date.now()).comprobante.fecha);
 
-      return isTaken || isLate || hasReason(result, EXPORT_NUMBER) ? 'renovar' : result;
+      return isLate || hasReason(result, EXPORT_NUMBER) ? 'renovar' : result;
     },
   };
 }

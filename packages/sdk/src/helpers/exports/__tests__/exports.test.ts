@@ -167,7 +167,9 @@ describe('repetir una en duda', () => {
       },
     });
 
-    expect(await arca.exportacion.emitir(goods)).toMatchObject({
+    expect(
+      await arca.exportacion.emitir(goods, { solicitud: { fecha: '2026-12-25', id: 5, numero: 1 } }),
+    ).toMatchObject({
       error: { codigo: 'RESPUESTA_ILEGIBLE', enviado: true },
       estado: 'dudoso',
     });
@@ -183,10 +185,31 @@ describe('repetir una en duda', () => {
 it('el ID que usó otro sistema no pasa por propio', async () => {
   simulada.provocar({ tipo: 'numero tomado' });
 
-  expect(await simulada.arca.exportacion.emitir(goods)).toMatchObject({
-    error: { codigo: 'SOLICITUD_USADA' },
-    estado: 'dudoso',
+  await expect(simulada.arca.exportacion.emitir(goods)).rejects.toMatchObject({
+    codigo: 'SOLICITUD_USADA',
+    enviado: false,
   });
+  // No deja en duda a las que siguen.
+  expect(await simulada.arca.exportacion.emitir(goods)).toMatchObject({ estado: 'aprobado' });
+});
+
+it('en el primer envío, tampoco pasa por propio el de una venta idéntica', async () => {
+  const same = await simulada.arca.exportacion.emitir(goods);
+  const { arca } = simularArca({
+    respuestas: {
+      wsfex: {
+        FEXAuthorize: () => ({
+          FEXAuthorizeResult: {
+            FEXErr: { ErrCode: 0, ErrMsg: 'OK' },
+            FEXResultAuth: { Cae: '76000000000001', Cbte_nro: 1, Reproceso: 'S', Resultado: 'A' },
+          },
+        }),
+      },
+    },
+  });
+
+  expect(same).toMatchObject({ estado: 'aprobado', numero: 1 });
+  await expect(arca.exportacion.emitir(goods)).rejects.toMatchObject({ codigo: 'SOLICITUD_USADA', enviado: false });
 });
 
 it('un rechazo trae el motivo, y un error interno queda en duda', async () => {

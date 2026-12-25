@@ -1,5 +1,5 @@
 import { mkdir, open } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 
 import { ArcaError } from '../../arca/transport/errors.js';
@@ -54,9 +54,33 @@ const BUSY_TIMEOUT_MS = 5000;
 const isBusy = (error: unknown): boolean =>
   error instanceof Error && 'errcode' in error && error.errcode === SQLITE_BUSY;
 
+/**
+ * Solo si no existe. Uno que ya está no se puede abrir y cerrar por fuera de SQLite: en Linux y macOS eso le suelta a
+ * este programa el turno que tenga tomado, y otro entraría a la vez.
+ */
 async function createPrivate(path: string): Promise<void> {
   await mkdir(dirname(path), { mode: 0o700, recursive: true });
-  await (await open(path, 'a', 0o600)).close();
+
+  try {
+    await (await open(path, 'wx', 0o600)).close();
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
+  }
+}
+
+/** El último turno de cada archivo en este programa: entre ellos esperan en orden y sin plazo. */
+const turns = new Map<string, Promise<unknown>>();
+
+async function afterOthers<T>(path: string, task: () => Promise<T>): Promise<T> {
+  const current = (turns.get(path) ?? Promise.resolve()).then(task, task);
+
+  turns.set(path, current);
+
+  try {
+    return await current;
+  } finally {
+    if (turns.get(path) === current) turns.delete(path);
+  }
 }
 
 /**
@@ -93,32 +117,33 @@ export function ventasEnArchivo(archivo: string): GuardadoVentas {
       use((database) => {
         database.prepare('DELETE FROM ventas WHERE clave = ?').run(clave);
       }),
-    exclusivo: async (tarea) => {
-      // El turno es una transacción en otra base: si el programa se corta, el sistema operativo la suelta.
-      const lock = await connect(`${archivo}.turno`);
+    exclusivo: async (tarea) =>
+      afterOthers(resolve(archivo), async () => {
+        // El turno es una transacción en otra base: si el programa se corta, el sistema operativo la suelta.
+        const lock = await connect(`${archivo}.turno`);
 
-      try {
-        for (const start = Date.now(); ; await wait(LOCK_PAUSE_MS)) {
-          try {
-            lock.exec('BEGIN EXCLUSIVE');
-            break;
-          } catch (error) {
-            if (!isBusy(error)) throw error;
+        try {
+          for (const start = Date.now(); ; await wait(LOCK_PAUSE_MS)) {
+            try {
+              lock.exec('BEGIN EXCLUSIVE');
+              break;
+            } catch (error) {
+              if (!isBusy(error)) throw error;
 
-            if (Date.now() - start > LOCK_WAIT_MS) {
-              throw new ArcaError('VENTAS_SIN_GUARDAR', 'Otro programa está usando la cola y no la soltó.', {
-                causa: error,
-                enviado: false,
-              });
+              if (Date.now() - start > LOCK_WAIT_MS) {
+                throw new ArcaError('VENTAS_SIN_GUARDAR', 'Otro programa está usando la cola y no la soltó.', {
+                  causa: error,
+                  enviado: false,
+                });
+              }
             }
           }
-        }
 
-        return await tarea();
-      } finally {
-        lock.close();
-      }
-    },
+          return await tarea();
+        } finally {
+          lock.close();
+        }
+      }),
     guardar: async (clave, texto) =>
       use((database) => {
         database

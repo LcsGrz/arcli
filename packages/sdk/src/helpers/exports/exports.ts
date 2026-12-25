@@ -149,6 +149,7 @@ async function authorize(
   prepared: PreparedExport,
   solicitud: SolicitudExportacion,
   options: WriteOptions,
+  isFirst: boolean,
 ): Promise<Outcome> {
   const { comprobante, detail } = prepared;
   const { FEXAuthorizeResult: answer } = await wsfex.FEXAuthorize(
@@ -171,12 +172,23 @@ async function authorize(
     return { error: unreadable('ARCA contestó sin decir si emitió el comprobante.'), estado: 'dudoso' };
   }
 
+  const isRepeated = result?.Reproceso?.trim() === 'S';
+
+  // El ID recién se pidió: si ARCA ya lo tenía, lo usó otra venta, aunque sea igual. Esta no salió.
+  if (isFirst && isRepeated) {
+    throw new ArcaError(
+      'SOLICITUD_USADA',
+      'Otro programa usó ese ID de solicitud a la vez, y esta venta no se emitió. Volvé a emitirla.',
+      { enviado: false },
+    );
+  }
+
   const isOther =
     (result?.Cbte_nro ?? solicitud.numero) !== solicitud.numero ||
     (result?.Punto_vta ?? comprobante.puntoVenta) !== comprobante.puntoVenta ||
     (result?.Cbte_tipo ?? comprobante.tipo) !== comprobante.tipo;
 
-  if (isOther || (result?.Reproceso?.trim() === 'S' && !(await isSame(wsfex, prepared, solicitud)))) {
+  if (isOther || (isRepeated && !(await isSame(wsfex, prepared, solicitud)))) {
     return {
       error: new ArcaError(
         'SOLICITUD_USADA',
@@ -238,7 +250,7 @@ export async function issueExport(
     if (beforeSending) await beforeIssuing(beforeSending(solicitud));
 
     try {
-      outcome = await authorize(wsfex, prepared, solicitud, options);
+      outcome = await authorize(wsfex, prepared, solicitud, options, !repeated);
     } catch (error) {
       const known = toArcaError(error, true);
 
