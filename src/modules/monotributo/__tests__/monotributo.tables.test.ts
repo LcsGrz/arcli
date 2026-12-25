@@ -128,13 +128,13 @@ describe('la tabla de categorías ocupa todo el ancho (TUI-27)', () => {
     expect((cells.at(-1)?.end ?? 0) - CONTENT_START).toBeGreaterThan(86 - gaps.length);
   });
 
-  it('--completa en 72 columnas sigue apilando: los comandos sueltos no tienen ventana de columnas', () => {
+  it('--completa en 72 columnas apila lo que no entra: los comandos sueltos no tienen ventana de columnas', () => {
     terminal.set({ columns: 72 });
 
     const text = plainText(formatMonotributoFullAsText(report()));
 
     expect(text).toMatch(/❯ E\s*\n +ingresos +\$ 36\.028\.231,33/);
-    expect(text).toMatch(/❯ E\s*\n +imp\. serv\. +55\.857,73/);
+    expect(text).toMatch(/❯ E +\$ 55\.857,73 +\$ 44\.313,79/);
     expect(text).not.toMatch(/columnas \d+ a \d+ de \d+/);
   });
 });
@@ -333,22 +333,25 @@ describe('--completa: posición adentro, fuente una vez afuera (TUI-28)', () => 
   it.each([40, 72, 92])('en %s columnas la línea de posición va adentro de cada bloque, arriba', (columns) => {
     terminal.set({ columns });
 
-    const [limits, fee] = listingPanels(formatMonotributoFullAsText(report()));
-    const firstLine = (panel: typeof limits) =>
-      (panel?.inside ?? []).map((line) => plainText(line).trim()).find((line) => line !== '');
+    const firstLines = listingPanels(formatMonotributoFullAsText(report())).map((panel) =>
+      panel.inside.map((line) => plainText(line).trim()).find((line) => line !== ''),
+    );
 
-    expect(firstLine(limits)).toBe('1/2  sigue abajo: cuota mensual ↓');
-    expect(firstLine(fee)).toBe('2/2  ↑ arriba: límites anuales');
+    expect(firstLines).toEqual([
+      '1/3  sigue abajo: desglose ↓',
+      '2/3  sigue abajo: total ↓',
+      '3/3  ↑ arriba: desglose',
+    ]);
   });
 
   it.each([40, 72, 92])(
-    'en %s columnas, "Tabla de ARCA, consultada el …" una sola vez, centrada, debajo del segundo bloque',
+    'en %s columnas, "Tabla de ARCA, consultada el …" una sola vez, centrada, debajo del último bloque',
     (columns) => {
       terminal.set({ columns });
 
       const text = formatMonotributoFullAsText(report());
-      const [limits, fee] = listingPanels(text);
-      const legend = legendLinesOf(fee ?? { after: [], inside: [], width: 0 });
+      const panels = listingPanels(text);
+      const legend = legendLinesOf(panels.at(-1) ?? { after: [], inside: [], width: 0 });
 
       expect(
         plainText(text)
@@ -358,8 +361,8 @@ describe('--completa: posición adentro, fuente una vez afuera (TUI-28)', () => 
       expect(legend.map((line) => plainText(line).trim())).toEqual(['Tabla de ARCA, consultada el 18/11/2026.']);
       expect(offCenter(legend[0] ?? '', panelWidth(columns))).toBeLessThanOrEqual(0.5);
       expect(
-        (limits?.inside ?? [])
-          .concat(fee?.inside ?? [])
+        panels
+          .flatMap((panel) => panel.inside)
           .map(plainText)
           .join('\n'),
       ).not.toContain('Tabla de ARCA');
