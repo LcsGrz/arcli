@@ -10,7 +10,7 @@ const JAVA = { produccion: 'https://serviciosjava.afip.gob.ar', testing: 'https:
 const at = (hosts, path) => ({ produccion: `${hosts.produccion}${path}`, testing: `${hosts.testing}${path}` });
 
 export const READS =
-  /^(FEParamGet|FEComp|FEXGet|FEXCheck_|BFEGet|consultar|obtener|getPersona|getIdPersona|getParameter|GetAll|GetPublicacion|ComprobanteConstatar$)|Consultar$|dummy$/i;
+  /^(FEParamGet|FEComp|FEXGet|FEXCheck_|BFEGet|cgBuscar|cgConsultar|lsgConsultar|consultar|obtener|getPersona|getIdPersona|getParameter|GetAll|GetPublicacion|ComprobanteConstatar$)|Consultar$|dummy$/i;
 
 export const SERVICES = {
   veconsumerws: {
@@ -72,6 +72,33 @@ export const SERVICES = {
     title: 'Factura electrónica de exportación',
     url: at(NET, '/wsfexv1/service.asmx'),
     writes: ['FEXAuthorize'],
+  },
+  wslpg: {
+    title: 'Liquidación primaria y secundaria de granos, y certificados de depósito',
+    url: at(JAVA, '/wslpg/LpgService'),
+    writes: [
+      'asociarLiquidacionAContrato',
+      'cgAutorizar',
+      // Confirma la anulación que pidió otro: el certificado queda anulado.
+      'cgConfirmarAnulacion',
+      'cgInformarCalidad',
+      // Hasta el día 15 del mes siguiente anula en el momento, sin confirmación.
+      'cgSolicitarAnulacion',
+      'liquidacionAjustarContrato',
+      'liquidacionAjustarUnificado',
+      'liquidacionAnular',
+      'liquidacionAutorizar',
+      'lpgAnularContraDocumento',
+      'lpgAutorizarAnticipo',
+      // Contesta lo mismo que una consulta, pero cancela el anticipo.
+      'lpgCancelarAnticipo',
+      'lsgAjustarXCoe',
+      'lsgAjustarXContrato',
+      'lsgAnular',
+      'lsgAnularContraDocumento',
+      'lsgAsociarAContrato',
+      'lsgAutorizar',
+    ],
   },
   wsmtxca: {
     // El WSDL de testing viene sin los tipos (25/12/2026): se usan los de producción.

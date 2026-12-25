@@ -14,6 +14,7 @@ import { wsct } from './wsct/definition.js';
 import { wsfe } from './wsfe/definition.js';
 import { wsfecred } from './wsfecred/definition.js';
 import { wsfex } from './wsfex/definition.js';
+import { wslpg } from './wslpg/definition.js';
 import { wsmtxca } from './wsmtxca/definition.js';
 import type { Service_veconsumerws } from './veconsumerws/types.js';
 import type { Service_ws_sr_constancia_inscripcion } from './ws_sr_constancia_inscripcion/types.js';
@@ -29,6 +30,7 @@ import type { Service_wsct } from './wsct/types.js';
 import type { Service_wsfe } from './wsfe/types.js';
 import type { Service_wsfecred } from './wsfecred/types.js';
 import type { Service_wsfex } from './wsfex/types.js';
+import type { Service_wslpg } from './wslpg/types.js';
 import type { Service_wsmtxca } from './wsmtxca/types.js';
 
 export type * as veconsumerws from './veconsumerws/types.js';
@@ -45,6 +47,7 @@ export type * as wsct from './wsct/types.js';
 export type * as wsfe from './wsfe/types.js';
 export type * as wsfecred from './wsfecred/types.js';
 export type * as wsfex from './wsfex/types.js';
+export type * as wslpg from './wslpg/types.js';
 export type * as wsmtxca from './wsmtxca/types.js';
 
 /** Los servicios de ARCA, con sus nombres. */
@@ -77,6 +80,8 @@ export interface ArcaServices {
   readonly wsfecred: Service_wsfecred;
   /** Factura electrónica de exportación. */
   readonly wsfex: Service_wsfex;
+  /** Liquidación primaria y secundaria de granos, y certificados de depósito. */
+  readonly wslpg: Service_wslpg;
   /** Factura electrónica con detalle de ítems. */
   readonly wsmtxca: Service_wsmtxca;
 }
@@ -96,5 +101,6 @@ export const DEFINITIONS = {
   wsfe,
   wsfecred,
   wsfex,
+  wslpg,
   wsmtxca,
 } as const;

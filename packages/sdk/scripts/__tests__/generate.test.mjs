@@ -32,12 +32,12 @@ describe('los servicios generados', () => {
     }
   });
 
-  it('tienen todas las operaciones: 157, y dos que están solo en testing', () => {
+  it('tienen todas las operaciones: 205, y dos que están solo en testing', () => {
     const operations = Object.values(DEFINITIONS).flatMap((service) => Object.entries(service.operations));
     const only = operations.filter(([, { onlyIn }]) => onlyIn);
 
-    expect(Object.keys(DEFINITIONS)).toHaveLength(15);
-    expect(operations.length - only.length).toBe(157);
+    expect(Object.keys(DEFINITIONS)).toHaveLength(16);
+    expect(operations.length - only.length).toBe(205);
     expect(only.map(([name, { onlyIn }]) => `${name} ${onlyIn}`)).toEqual([
       'getPersona_v3 testing',
       'getPersonaList_v3 testing',
@@ -56,7 +56,7 @@ describe('los servicios generados', () => {
         .flatMap(([service, { writes: names = [] }]) => names.map((name) => `${service}.${name}`))
         .toSorted(),
     );
-    expect(writes).toHaveLength(22);
+    expect(writes).toHaveLength(40);
   });
 
   it('cada operación que no es de estado ni el login lleva la credencial', () => {
@@ -66,7 +66,7 @@ describe('los servicios generados', () => {
         .map(([name]) => name),
     );
 
-    expect(open).toHaveLength(15);
+    expect(open).toHaveLength(16);
     expect(open.filter((name) => !/dummy$/i.test(name))).toEqual(['loginCms']);
   });
 });

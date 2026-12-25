@@ -21,6 +21,7 @@ describe('el estado de cada servicio, con lo generado', () => {
     ['wsfe', async () => services.wsfe.FEDummy()],
     ['wsfecred', async () => services.wsfecred.dummy()],
     ['wsfex', async () => services.wsfex.FEXDummy()],
+    ['wslpg', async () => services.wslpg.dummy()],
     ['wsmtxca', async () => services.wsmtxca.dummy()],
   ])('%s', async (_name, dummy) => {
     const answer = JSON.stringify(await dummy());
@@ -30,8 +31,8 @@ describe('el estado de cada servicio, con lo generado', () => {
 });
 
 it('un servicio que el SDK no trae, desde su WSDL', async () => {
-  const response = await fetch('https://fwshomo.afip.gov.ar/wslpg/LpgService?wsdl');
-  const service = createService({ consultas: ['dummy'], nombre: 'wslpg', wsdl: await response.text() });
+  const response = await fetch('https://fwshomo.afip.gov.ar/wsltv/LtvService?wsdl');
+  const service = createService({ consultas: ['dummy'], nombre: 'wsltv', wsdl: await response.text() });
 
   expect(JSON.stringify(await service.llamar('dummy')).match(/"OK"/gi)).toHaveLength(3);
 });
