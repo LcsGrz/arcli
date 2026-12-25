@@ -33,7 +33,7 @@ interface WsdlField extends FieldDefinition {
   readonly values?: readonly string[];
 }
 
-export interface WsdlMessage {
+interface WsdlMessage {
   readonly element: string;
   readonly namespace: string;
   readonly type: string;
@@ -411,7 +411,7 @@ function credentialIn(
   return cuit !== undefined && sign !== undefined && token !== undefined ? { cuit, sign, token } : undefined;
 }
 
-/** Dónde va la credencial: suelta entre los campos del pedido o adentro de uno de ellos. */
+/** Dónde va la credencial: suelta entre los campos del pedido o adentro de uno de ellos. @internal La usa el generador. */
 export function findCredential(
   input: WsdlMessage | undefined,
   types: Wsdl['types'],

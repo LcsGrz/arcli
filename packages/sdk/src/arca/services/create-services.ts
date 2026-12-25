@@ -106,7 +106,7 @@ async function buildBody(
   return build({ sign, token });
 }
 
-/** @internal */
+/** Un pedido a una operación, de los servicios que trae el SDK o de otro. */
 export async function runOperation(
   options: ServicesOptions,
   service: ServiceDefinition,
