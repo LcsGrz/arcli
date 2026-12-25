@@ -94,7 +94,7 @@ export function readJson(output: string): unknown {
 
 /** El comando que se corrió para mirar algo falló: ya trae lo que hay que contestar. */
 export class CommandFailure extends Error {
-  public constructor(public readonly answer: McpAnswer) {
+  public constructor(public readonly failure: McpAnswer) {
     super('El comando falló.');
   }
 }
@@ -124,7 +124,7 @@ export function commandAnswer(call: ArcliCall, result: ScriptResult): McpAnswer 
     return answer({ entorno: call.environment, ...commandData(call, result) });
   } catch (error) {
     if (error instanceof CommandFailure) {
-      return error.answer;
+      return error.failure;
     }
 
     throw error;

@@ -63,7 +63,7 @@ export function formatArcaMessages(items: readonly unknown[]): string {
 
       const number = Code ?? code;
 
-      return `${prefix}${number === undefined ? '' : `${String(number)}: `}${text}`;
+      return `${prefix}${number === undefined ? '' : `${typeof number === 'string' ? number : JSON.stringify(number)}: `}${text}`;
     })
     .join('\n');
 }

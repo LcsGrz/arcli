@@ -310,7 +310,7 @@ function parseClientFields(input: ClientInput): ClientData {
     telefono: requiredText('telefono', input.telefono),
   };
 
-  return defined(data) as ClientData;
+  return defined<ClientData>(data);
 }
 
 /**

@@ -264,9 +264,9 @@ function resolveItems(
   taxed: Pick<BillingCommandInput, 'exemptAmount' | 'untaxedAmount'> & { readonly rateAmounts?: unknown },
 ) {
   const { file, flags, shortcut } = layers;
-  const written = flags.items ?? file.items;
+  const items = flags.items ?? file.items;
 
-  if (!written?.length) {
+  if (!items?.length) {
     return undefined;
   }
 
@@ -298,7 +298,7 @@ function resolveItems(
     }
   }
 
-  return parseBillingItems(itemsFromJson(written));
+  return parseBillingItems(itemsFromJson(items));
 }
 
 export function resolveAmounts(layers: BillingInputLayers) {

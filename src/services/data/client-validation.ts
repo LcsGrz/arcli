@@ -162,7 +162,7 @@ export function applyClientChanges(stored: ClientData, changes: ClientChanges): 
     }
   }
 
-  return merged as ClientData;
+  return merged;
 }
 
 /** Una lista vacía de emails es "no tiene": no va. */

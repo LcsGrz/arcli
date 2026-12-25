@@ -32,7 +32,7 @@ function awaited(login: Promise<AccessTicket>): Promise<AccessTicket> {
   }
 
   return new Promise((resolve, reject) => {
-    const leave = (): void => reject(signal.reason);
+    const leave = (): void => reject(signal.reason as unknown);
 
     signal.addEventListener('abort', leave, { once: true });
     void login.then(resolve, reject).finally(() => signal.removeEventListener('abort', leave));

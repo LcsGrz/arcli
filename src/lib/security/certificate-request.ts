@@ -49,7 +49,7 @@ export function createCertificateRequest(input: CertificateRequestInput): Certif
     subjectAttribute('commonName', input.alias),
     subjectAttribute('serialNumber', `CUIT ${input.cuit}`),
   ]);
-  csr.sign(forge.pki.privateKeyFromPem(privateKey) as forge.pki.rsa.PrivateKey, forge.md.sha256.create());
+  csr.sign(forge.pki.privateKeyFromPem(privateKey), forge.md.sha256.create());
 
   return { csrPem: forge.pki.certificationRequestToPem(csr), privateKeyPem: privateKey };
 }

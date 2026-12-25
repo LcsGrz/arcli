@@ -334,7 +334,5 @@ const NOT_INPUT_FIELDS: ReadonlySet<string> = new Set([...CONSUMER_FIELDS, 'useR
  * como el del receptor, y la marca de "Usar como monto total" (`useRatesTotal`).
  */
 export function advancedInputFields(current: AdvancedOptions): Partial<BillingCommandInput> {
-  return Object.fromEntries(
-    Object.entries(current).filter(([key]) => !NOT_INPUT_FIELDS.has(key)),
-  ) as Partial<BillingCommandInput>;
+  return Object.fromEntries(Object.entries(current).filter(([key]) => !NOT_INPUT_FIELDS.has(key)));
 }

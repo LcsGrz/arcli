@@ -116,8 +116,9 @@ export function amountStep<S>(def: AmountStepDef<S>): WizardStep<S> {
       const currency = def.retry?.currency(error) ?? askedCurrency(def, previous) ?? def.currency(state);
       const label = typeof def.label === 'string' ? def.label : def.label(state);
       const offered = def.items !== undefined && def.items.offered(state, def.retry?.last());
+      const answered = previous as S | undefined;
       // Lo ya respondido manda (con monto, sin ítems); sin respuesta, los copiados.
-      const start = offered ? (def.items?.list.get(previous ? (previous as S) : state) ?? []) : [];
+      const start = offered ? (def.items?.list.get(answered ?? state) ?? []) : [];
       let loading = start.length > 0;
       // Si se llegó con Tab, Esc en la primera pantalla de los ítems vuelve al monto.
       let fromAmount = false;
@@ -129,7 +130,7 @@ export function amountStep<S>(def: AmountStepDef<S>): WizardStep<S> {
           ...def.items?.list.set(items, state),
         };
 
-        return def.retry ? ({ ...patch, amountCurrency: amountCurrencyCode(currency) } as Partial<S>) : patch;
+        return def.retry ? { ...patch, amountCurrency: amountCurrencyCode(currency) } : patch;
       };
 
       for (;;) {
@@ -160,7 +161,7 @@ export function amountStep<S>(def: AmountStepDef<S>): WizardStep<S> {
           previousAnswer: dropped
             ? undefined
             : amountInputText(
-                proposed ? def.amount.get(proposed as S) : previous ? def.amount.get(previous as S) : undefined,
+                proposed ? def.amount.get(proposed as S) : answered ? def.amount.get(answered) : undefined,
               ),
           tab: offered ? ITEMS_TAB_HINT : undefined,
           validate: def.validate?.(state) ?? validateAmount,

@@ -12,7 +12,7 @@ type SqliteValue = bigint | number | string | Uint8Array | null;
 /** Parámetros siempre con nombre (`:cae`), nunca por posición. */
 export type SqliteParameters = Readonly<Record<string, SqliteValue>>;
 
-type SqliteRow = Readonly<Record<string, SqliteValue>>;
+export type SqliteRow = Readonly<Record<string, SqliteValue>>;
 
 /** Una conexión abierta, con `defensive` prendido. */
 export interface SqliteConnection {
@@ -111,13 +111,14 @@ export function isSqliteExperimentalWarning(warning: unknown, typeOrOptions: unk
 
 /** Oculta el aviso de Node 22 mientras se carga `node:sqlite`; lo que devuelve deja `emitWarning` como estaba. */
 function hideSqliteWarning(): () => void {
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- se llama con `process` y se repone igual
   const original = process.emitWarning;
 
   process.emitWarning = function (this: unknown, warning: unknown, ...rest: unknown[]) {
     if (!isSqliteExperimentalWarning(warning, rest[0])) {
       Reflect.apply(original, process, [warning, ...rest]);
     }
-  } as typeof process.emitWarning;
+  };
 
   return () => {
     process.emitWarning = original;
@@ -128,7 +129,7 @@ async function importQuietly(): Promise<NativeSqliteModule> {
   const restoreWarnings = hideSqliteWarning();
 
   try {
-    return (await import('node:sqlite')) as unknown as NativeSqliteModule;
+    return await import('node:sqlite');
   } finally {
     restoreWarnings();
   }
@@ -351,7 +352,7 @@ export function loadSqliteDriverSync(): SqliteDriver {
   const restoreWarnings = hideSqliteWarning();
 
   try {
-    return sqliteDriverOver(process.getBuiltinModule('node:sqlite') as unknown as NativeSqliteModule);
+    return sqliteDriverOver(process.getBuiltinModule('node:sqlite'));
   } finally {
     restoreWarnings();
   }

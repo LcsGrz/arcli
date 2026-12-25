@@ -338,9 +338,9 @@ export function createScreens(steps: ReadonlyArray<readonly [RegExp, ScriptedAns
   /** La lista que se ve mientras carga: no consume el guion (ver `createScript`). */
   async function chooseStepWhileLoading<T, L>(
     message: string,
-    choices: ReadonlyArray<Choice<T> | Separator>,
-    defaultValue: T | undefined,
-    pageSize: number,
+    _choices: ReadonlyArray<Choice<T> | Separator>,
+    _defaultValue: T | undefined,
+    _pageSize: number,
     loading: Promise<L>,
   ): Promise<{ loaded: L }> {
     events.push({

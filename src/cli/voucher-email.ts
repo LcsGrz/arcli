@@ -12,7 +12,7 @@ export const emailIsReady = (config: Pick<ArcliConfig, 'email'>): boolean =>
 /** Con qué se mandan los comprobantes: la cuenta de la config de la corrida, por SMTP. */
 export const emailDeliveryPorts = (config: Pick<ArcliConfig, 'email'>): EmailDeliveryPorts => ({
   loadAccount: () => loadEmailAccount(config, nodeLocalFiles),
-  readBytes: nodeLocalFiles.readBytes,
+  readBytes: (path) => nodeLocalFiles.readBytes(path),
   sender: smtpSender,
 });
 

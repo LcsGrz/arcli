@@ -14,6 +14,8 @@ import { type ExportType, SERVICES_EXPORT_TYPE } from '../catalog/export-values'
 import {
   describeWrittenRate,
   type ExportQuotationDate,
+  findExportQuotation,
+  readExportQuotations,
   resolveExportCurrency,
   resolveExportQuotation,
   resolveExportQuotationDate,
@@ -118,8 +120,8 @@ async function checkWrittenExchangeRate(options: {
 }): Promise<string[]> {
   const { exportType, gateway, input, quotationDate, rate, tables } = options;
   const code = options.code.trim().toUpperCase();
-  const table = await tables.read(() => gateway.getQuotations(quotationDate.date));
-  const official = table.rows.find((entry) => entry.code.trim().toUpperCase() === code);
+  const table = await tables.read(() => readExportQuotations(gateway, code, quotationDate));
+  const official = findExportQuotation(code, table.rows);
 
   const mustMatch = quotationDate.rule === 'previous-business-day';
 
@@ -176,7 +178,7 @@ export async function resolveExportMoney(options: {
   const quotation = currency.needsQuotation
     ? resolveExportQuotation(
         currency.fields.Moneda_Id,
-        await gateway.getQuotations(quotationDate.date),
+        await readExportQuotations(gateway, currency.fields.Moneda_Id, quotationDate),
         quotationDate.date,
       )
     : undefined;

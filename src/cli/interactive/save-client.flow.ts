@@ -2,7 +2,7 @@ import { normalizeClientAlias, proposeClientAlias } from '../../modules/clients/
 import type { ClientData, ClientStore } from '../../modules/clients/client-store';
 import { completeRecognizedClient, lookupClientToOffer, saveEmittedClient } from '../../modules/clients/client-to-save';
 import { describeEmittedClientSave } from '../../modules/clients/client-warnings.presenter';
-import { type ArcliConfig, isSaveClientOffered } from '../../modules/config/config.schemas';
+import { isSaveClientOffered } from '../../modules/config/config.schemas';
 import { type ClientOffer, clientOfferOffNotice, clientToSave } from '../../modules/interactive/steps/client-offer';
 import { BACK } from '../../modules/interactive/wizard';
 import type { LocalSaveNotice } from '../../modules/local-data/local-save.presenter';
@@ -80,7 +80,7 @@ export async function offerSavingClient(
   }
 
   try {
-    const data = await askClientToSave(config, offer, clients.store);
+    const data = await askClientToSave(offer, clients.store);
 
     if (data) {
       await saveAndReport(runtime, clients.store, data, emitted.cae);
@@ -106,7 +106,6 @@ export async function offerSavingClient(
  * preguntar" apaga `asistente.ofrecerGuardarCliente` y dice cómo activarla.
  */
 async function askClientToSave(
-  config: Pick<ArcliConfig, 'asistente'>,
   offer: ClientOffer,
   store: Pick<ClientStore, 'findByAlias'>,
 ): Promise<ClientData | undefined> {

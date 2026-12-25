@@ -1,6 +1,6 @@
 {
   "name": "arcli",
-  "version": "2.8.1",
+  "version": "2.9.0",
   "description": "Facturá en ARCA (ex AFIP) desde tu terminal: con comandos, un asistente o tu IA.",
   "keywords": [
     "arca",
@@ -55,7 +55,7 @@
     "lint:prettier:fix": "bun fmt --no-script 'src/**/*.{js,jsx,ts,tsx,json,md}' 'packages/*/{src,scripts}/**/*.{ts,mjs}' 'packages/*/*.{json,md}' 'docs/**/*.md' 'scripts/**/*.{ts,mts,mjs}' site/astro.config.mjs AGENTS.md README.md package.json",
     "lint:ast-grep": "node ./scripts/ast-grep/check.mjs",
     "lint:ast-grep:reporte": "node ./scripts/ast-grep/report.mjs",
-    "lint:guardrails": "knip --no-progress && knip --no-progress --production --include exports,types --tags=-internal && jscpd --silent && depcruise src --validate --output-type err && bun run lint:ast-grep && node ./scripts/lint/check-bun-lock.mjs bun.lock site/bun.lock && node ./scripts/licenses/check-licenses.mjs",
+    "lint:guardrails": "knip --no-progress && knip --no-progress --production --include exports,types --tags=-internal && jscpd --silent && depcruise src packages/*/src --validate --output-type err && bun run lint:ast-grep && node ./scripts/lint/check-bun-lock.mjs bun.lock site/bun.lock && node ./scripts/licenses/check-licenses.mjs",
     "open-source:check": "bun run typecheck && bun run test:coverage && bun run build && publint --strict --pack npm && publint packages/pdf --strict --pack npm && bun run test:e2e && bun run pack:check",
     "prepack": "bun run build",
     "pack:check": "node ./scripts/check-package.mjs",
@@ -91,7 +91,7 @@
   },
   "dependencies": {
     "@arcasdk/core": "2.0.3",
-    "@arcli/pdf": "0.1.0",
+    "@arcli/pdf": "0.1.1",
     "@inquirer/core": "12.1.1",
     "@modelcontextprotocol/server": "2.6.0",
     "big.js": "7.0.1",

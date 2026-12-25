@@ -50,41 +50,41 @@ function unitText({ description, unit }: VoucherItemInput): string | undefined {
   return text;
 }
 
-/** Los ítems validados, con el precio con dos decimales como `--monto`: es el que muestra el PDF. */
-export function parseBillingItems(inputs: readonly VoucherItemInput[]): BillingItem[] {
-  return inputs.map((item) => {
-    assertItemValues(item, AMOUNT_DECIMALS);
+/** Un ítem validado, con el precio con dos decimales como `--monto`: es el que muestra el PDF. */
+export function parseBillingItem(item: VoucherItemInput): BillingItem {
+  assertItemValues(item, AMOUNT_DECIMALS);
 
-    const code = item.code?.trim() || undefined;
-    const description = item.description.trim();
+  const code = item.code?.trim() || undefined;
+  const description = item.description.trim();
 
-    if (item.unitPrice < 0) {
-      throw new InputValidationError(
-        `El precio del ítem "${description}" no puede ser negativo. Un descuento va restado en el precio.`,
-      );
-    }
+  if (item.unitPrice < 0) {
+    throw new InputValidationError(
+      `El precio del ítem "${description}" no puede ser negativo. Un descuento va restado en el precio.`,
+    );
+  }
 
-    assertLength(description, 'La descripción de un ítem', PDF_DESCRIPTION_MAX);
-    assertLength(code, `El código del ítem "${description}"`, MAX_SHORT_TEXT_LENGTH);
+  assertLength(description, 'La descripción de un ítem', PDF_DESCRIPTION_MAX);
+  assertLength(code, `El código del ítem "${description}"`, MAX_SHORT_TEXT_LENGTH);
 
-    const unit = unitText(item);
+  const unit = unitText(item);
 
-    // De `--cargar`, el asistente o la IA puede llegar, y el comando que repite el comprobante no lo podría escribir.
-    if ([code, description, unit].some((text) => text?.includes('|'))) {
-      throw new InputValidationError(
-        `El ítem "${description}" no puede llevar "|" en la descripción, el código ni la unidad: separa las partes de \`--item\`.`,
-      );
-    }
+  // De `--cargar`, el asistente o la IA puede llegar, y el comando que repite el comprobante no lo podría escribir.
+  if ([code, description, unit].some((text) => text?.includes('|'))) {
+    throw new InputValidationError(
+      `El ítem "${description}" no puede llevar "|" en la descripción, el código ni la unidad: separa las partes de \`--item\`.`,
+    );
+  }
 
-    return {
-      ...(code ? { code } : {}),
-      description,
-      quantity: item.quantity,
-      unit,
-      unitPrice: item.unitPrice,
-    };
-  });
+  return {
+    ...(code ? { code } : {}),
+    description,
+    quantity: item.quantity,
+    unit,
+    unitPrice: item.unitPrice,
+  };
 }
+
+export const parseBillingItems = (inputs: readonly VoucherItemInput[]): BillingItem[] => inputs.map(parseBillingItem);
 
 /** La descripción que va al PDF y se guarda: con ítems no hay una, va la de cada uno. */
 export const usedDescription = ({

@@ -444,6 +444,7 @@ const emitVoucher = defineConfirmedTool({
       shown: ownJson<{ readonly avisos: readonly string[]; readonly solicitud: UnnumberedVoucherRequest }>(),
     });
     // El de la solicitud: con el mismo atajo puede ser el sujeto a retención.
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- la solicitud la armó ARCLI: su tipo existe
     const kind = getVoucherKindByArcaType(solicitud.CbteTipo)!;
     const unconfirmed = await findUnconfirmed(solicitud, entorno, read);
 

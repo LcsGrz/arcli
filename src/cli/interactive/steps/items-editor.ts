@@ -121,8 +121,8 @@ async function askItem<T>(kit: ItemsKit<T>, item: ItemRef<T>, startAt = 0): Prom
   const typed = kit.typedOf(start);
   let index = startAt;
 
-  while (index < kit.questions.length) {
-    const answer = await kit.questions[index]!({ mode, position, typed });
+  for (let ask = kit.questions[index]; ask; ask = kit.questions[index]) {
+    const answer = await ask({ mode, position, typed });
 
     if (answer === BACK) {
       if (index === 0) {
@@ -188,7 +188,7 @@ async function loadItems<T>(kit: ItemsKit<T>, items: readonly T[], options: Load
       return loaded;
     }
 
-    loaded[position] = item as T;
+    loaded[position] = item;
     options.onChange?.(loaded);
     position += 1;
   }
@@ -209,7 +209,7 @@ async function applyEdits<T>(kit: ItemsKit<T>, items: readonly T[], edits: RowEd
       return BACK;
     }
 
-    next[index] = item as T;
+    next[index] = item;
   }
 
   return edits.add ? loadItems(kit, next, { stepBack: false }) : next;

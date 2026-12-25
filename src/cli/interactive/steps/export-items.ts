@@ -182,7 +182,7 @@ export function exportItemsStep<S>(def: ExportItemsStepDef<S>): WizardStep<S> {
       });
 
       // Sin `amountChoice` no hay "monto".
-      return items === BACK ? BACK : def.items.set(items as ExportItemInput[], state);
+      return items === BACK || items === 'monto' ? BACK : def.items.set(items, state);
     },
     memoOf: def.memoOf,
     writes: ['items'],

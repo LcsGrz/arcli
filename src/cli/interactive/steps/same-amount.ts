@@ -39,7 +39,7 @@ export function sameAmountStep<S extends { readonly items?: readonly unknown[]; 
       }
 
       return scope === 'mismo'
-        ? ({ ...def.amount.set(total, state), sameAmount: true } as Partial<S>)
+        ? { ...def.amount.set(total, state), sameAmount: true }
         : ({ sameAmount: false } as Partial<S>);
     },
     skip: def.skip,

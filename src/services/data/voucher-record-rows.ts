@@ -215,6 +215,7 @@ function encode(value: unknown, kind: ColumnKind): Stored {
     case 'int':
       return value as number;
     case 'text':
+      // eslint-disable-next-line @typescript-eslint/no-base-to-string -- una columna de texto guarda un texto o un número
       return String(value);
   }
 }

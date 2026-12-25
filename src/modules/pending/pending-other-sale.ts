@@ -1,3 +1,5 @@
+import { expected } from '../../lib/objects/expected';
+
 import { retryPendings } from './pending-retry';
 import type { RetryOptions, RetryResult } from './pending-retry.types';
 import { failedBefore, notEmitted, settled } from './pending-retry-results';
@@ -61,5 +63,11 @@ export async function retryOtherSale(doubtful: StoredPending, options: RetryOpti
     await isReleased();
   }
 
-  return notReleased ?? (released ? result! : { ...result!, pending: doubtful });
+  if (notReleased) {
+    return notReleased;
+  }
+
+  const retried = expected(result, 'el resultado del pendiente');
+
+  return released ? retried : { ...retried, pending: doubtful };
 }

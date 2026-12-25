@@ -1,7 +1,7 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
 import { formatExchangeRate, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
-import { type BillingItem, billingItemsTotal, billingItemText, parseBillingItems } from '../billing/billing.items';
+import { type BillingItem, billingItemsTotal, billingItemText, parseBillingItem } from '../billing/billing.items';
 import type { BillingCommandInput } from '../billing/billing.schemas';
 import { DEFAULT_CURRENCY_CODE } from '../catalog/currency-defaults';
 import { formatMoneyLabel } from '../catalog/labels';
@@ -36,7 +36,7 @@ function ruleOf(check: () => unknown): string | true {
 
 /** Lo que no se está preguntando va con un valor que cumple. */
 function billingItemProblem(item: Partial<VoucherItemInput>): string | true {
-  return ruleOf(() => parseBillingItems([{ description: 'Ítem', quantity: 1, unitPrice: 1, ...item }]));
+  return ruleOf(() => parseBillingItem({ description: 'Ítem', quantity: 1, unitPrice: 1, ...item }));
 }
 
 export function billingItemDescriptionProblem(description: string): string | true {
@@ -69,7 +69,10 @@ export function billingItemsProblem(items: readonly BillingItem[]): string | tru
 }
 
 /** Como se ve un ítem: la descripción, cantidad y precio, y su total. "2 x $ 150", "3 kg x 1,5 USD". */
-export function describeBillingItem(item: BillingItem, currencyCode: string) {
+export function describeBillingItem(
+  item: BillingItem,
+  currencyCode: string,
+): { readonly detail: string; readonly title: string; readonly total: string } {
   const price =
     currencyCode === DEFAULT_CURRENCY_CODE
       ? `$ ${formatExchangeRate(item.unitPrice)}`
