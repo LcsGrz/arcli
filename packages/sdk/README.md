@@ -223,6 +223,20 @@ for await (const comprobante of arca.facturas.recorrer({ puntoVenta: 4, tipo: 11
 
 ARCA no lista comprobantes: va del último para atrás, con un pedido por cada uno. Se corta con `break`, `maximo` o una `senal`, y se retoma con `desdeNumero`. Si uno falla, el error dice cuál. Solo ve lo emitido por web service.
 
+## Comparar tus ventas con ARCA
+
+```js
+const { faltanEnArca, faltanEnTuLista, difieren, parecidos, sinRevisar } = await arca.facturas.comparar(
+  { puntoVenta: 4, tipo: 11 },
+  [
+    { numero: 120, total: 1500.5, fecha: '2026-12-01' },
+    { numero: 121, total: 900 },
+  ],
+);
+```
+
+Compara desde el menor número de tu lista (o `desdeNumero`) hasta el último que tiene ARCA. `parecidos` agrupa los que tienen la misma fecha, total y receptor: puede ser una venta emitida dos veces o dos ventas iguales, y eso lo tenés que mirar vos. Si algo falla en el medio, `sinRevisar` dice qué números faltaron, y esos no figuran en ninguna lista.
+
 ## Entender un rechazo
 
 ```js
@@ -267,7 +281,7 @@ Cada tabla se guarda una hora en memoria; con `{ actualizar: true }` se pide de 
 ```js
 import { constatar } from '@arcli/sdk';
 
-const { estado, motivos } = await constatar(arca, enlaceDelQr);
+const { estado, motivos } = await constatar(arca.servicios, enlaceDelQr);
 ```
 
 | `estado`      | Qué quiere decir                                                               |
@@ -277,6 +291,17 @@ const { estado, motivos } = await constatar(arca, enlaceDelQr);
 | `sin revisar` | ARCA no aceptó la consulta. No dice nada del comprobante                       |
 
 En testing, ARCA dio por `autorizado` un comprobante con una diferencia de hasta cerca del 1 % en el total, y a un consumidor final con el documento de otro. Si te importa el importe exacto, compará el del QR con el que te pasaron.
+
+`revisarFactura` junta eso con quién es el emisor y si figura en la base de facturas apócrifas:
+
+```js
+const { autorizacion, emisor, apocrifo } = await revisarFactura(arca.servicios, enlaceDelQr);
+
+if (apocrifo.revisado) console.log(apocrifo.figura);
+else console.log(apocrifo.error.message); // no se sabe: no es lo mismo que "no figura"
+```
+
+Cada parte dice de qué `servicio` salió. Si uno falla o no está autorizado (`wscdc`, `ws_sr_constancia_inscripcion` y `wsapoc`), esa queda con `revisado: false` y las demás salen igual. No dice si conviene pagarla.
 
 `leerQr(enlace)` devuelve los datos del QR sin consultar nada, y `armarQr(comprobante)` arma el enlace para imprimirlo.
 

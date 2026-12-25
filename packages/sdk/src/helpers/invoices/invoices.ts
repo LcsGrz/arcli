@@ -5,6 +5,7 @@ import { ArcaError } from '../../arca/transport/errors.js';
 import { fromArcaDate } from '../validation/dates.js';
 
 import { type OpcionesAnulacion, prepareCancellation } from './cancel.js';
+import { type Comparacion, compare, type ComprobantePropio, type OpcionesComparacion } from './compare.js';
 import { assertNoErrors, issue, issueBatch, lastNumber, toMotivos } from './issue.js';
 import { prepare } from './mapping.js';
 import type { IdentidadComprobante, Resultado, ResultadoLote, Venta } from './types.js';
@@ -24,6 +25,15 @@ export interface ComprobanteEmitido extends IdentidadComprobante {
 }
 
 export interface ConsultasFacturas {
+  /**
+   * Compara tu lista de un punto de venta y tipo con lo que tiene ARCA, hasta el último. Un pedido por comprobante. Si
+   * se corta en el medio, devuelve lo que alcanzó a revisar y dice qué números faltaron.
+   */
+  readonly comparar: (
+    serie: Omit<IdentidadComprobante, 'numero'>,
+    propios: readonly ComprobantePropio[],
+    opciones?: OpcionesComparacion,
+  ) => Promise<Comparacion>;
   /** `undefined` si ARCA no lo tiene. Solo conoce lo emitido por web service. */
   readonly consultar: (
     comprobante: IdentidadComprobante,
@@ -111,7 +121,12 @@ export function createInvoices(
     };
   };
 
+  const last = async ({ puntoVenta, tipo }: Omit<IdentidadComprobante, 'numero'>, options: QueryOptions = {}) =>
+    lastNumber(wsfe, puntoVenta, tipo, options);
+  const recorrer: Facturas['recorrer'] = (serie, opciones = {}) => walk({ consult: consultar, last }, serie, opciones);
+
   return {
+    comparar: async (serie, propios, opciones = {}) => compare({ last, walk: recorrer }, serie, propios, opciones),
     consultar,
     emitir: async (venta, opciones = {}) => issue(wsfe, owner, prepare(venta, cuit, Date.now()), opciones),
     emitirLote: async (ventas, opciones = {}) => {
@@ -132,15 +147,7 @@ export function createInvoices(
       return issueBatch(wsfe, owner, prepared, opciones);
     },
     prepararAnulacion: async (comprobante, opciones = {}) => prepareCancellation(find, comprobante, opciones),
-    recorrer: (serie, opciones = {}) =>
-      walk(
-        {
-          consult: consultar,
-          last: async ({ puntoVenta, tipo }, options) => lastNumber(wsfe, puntoVenta, tipo, options),
-        },
-        serie,
-        opciones,
-      ),
-    ultimoNumero: async ({ puntoVenta, tipo }) => lastNumber(wsfe, puntoVenta, tipo),
+    recorrer,
+    ultimoNumero: async (serie) => last(serie),
   };
 }

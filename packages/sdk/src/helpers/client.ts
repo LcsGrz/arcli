@@ -66,10 +66,10 @@ export function crearArca(opciones: OpcionesArca): Arca | ArcaSoloLectura {
   const { facturas, ...rest } = assembleArca(servicios, { cuit, entorno });
 
   if (soloLectura) {
-    const { consultar, prepararAnulacion, recorrer, ultimoNumero } = facturas;
+    const { comparar, consultar, prepararAnulacion, recorrer, ultimoNumero } = facturas;
 
     // Sin `emitir`, que antes de fallar pediría el número.
-    return { ...rest, facturas: { consultar, prepararAnulacion, recorrer, ultimoNumero } };
+    return { ...rest, facturas: { comparar, consultar, prepararAnulacion, recorrer, ultimoNumero } };
   }
 
   return { ...rest, facturas };
