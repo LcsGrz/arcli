@@ -4,7 +4,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { LOCK_WAIT_MS, RESPONSIVE_BUSY_TIMEOUT_MS } from '../../lib/time/times';
 import { LocalDataError } from '../../modules/local-data/local-data-error';
 
-import type { SqliteConnection, SqliteDriver } from './sqlite-driver';
+import { loadSqliteDriverSync, type SqliteConnection, type SqliteDriver } from './sqlite-driver';
 import { classifySqliteError, isSqliteJournalTaken } from './sqlite-errors';
 
 /**
@@ -120,4 +120,35 @@ export async function waitForTurn(driver: SqliteDriver, lock: string): Promise<b
   await withDatabaseLock(driver, lock, () => undefined);
 
   return true;
+}
+
+/**
+ * El mismo turno para un archivo que no es una base y se relee y escribe de forma síncrona (config.json): bloquea el
+ * proceso hasta tenerlo y devuelve cómo soltarlo. Con `waitMs` en 0 prueba una sola vez. Si lo sigue teniendo otro,
+ * `LocalDataError('locked')`; otro error (carpeta de solo lectura, SQLite que no carga) sale como vino.
+ */
+export function takeFileTurn(lock: string, waitMs: number): () => void {
+  const driver = loadSqliteDriverSync();
+
+  ensureLockFile(lock);
+
+  const connection = driver.open(lock, {
+    mustExist: true,
+    timeoutMs: Math.min(waitMs, RESPONSIVE_BUSY_TIMEOUT_MS),
+  });
+
+  try {
+    for (const deadline = performance.now() + waitMs; !tryTake(connection, lock);) {
+      if (performance.now() >= deadline) {
+        throw new LocalDataError('locked', `Otro proceso tiene el turno ${lock}.`);
+      }
+    }
+  } catch (error) {
+    connection.close();
+
+    throw error;
+  }
+
+  // Cerrar deshace la transacción y suelta el turno.
+  return () => connection.close();
 }
