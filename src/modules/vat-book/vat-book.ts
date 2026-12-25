@@ -3,10 +3,10 @@ import { centsInPesos, partsInPesos } from '../../lib/numbers/pesos';
 import { documentTypeFromCode, isMonotributoIvaCondition } from '../catalog/arca-codes';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import { isCreditNoteType } from '../catalog/voucher-types';
-import type { BillingIvaCondition } from '../catalog/voucher-values';
+import type { BillingIvaCondition, FacturaA } from '../catalog/voucher-values';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { withClientName } from '../vouchers/voucher-client-name';
-import { voucherShortcut } from '../vouchers/voucher-fetch-command';
+import { voucherCommandType } from '../vouchers/voucher-fetch-command';
 import type { StoredVoucherRecord, VoucherNumber, VoucherRecordStore } from '../vouchers/voucher-record-store';
 import { readOutOfPeriod } from '../vouchers/voucher-series';
 
@@ -121,6 +121,7 @@ export interface BuildVatBookInput {
    * existe sin nombre (entonces se sugiere `clientes editar` y no `agregar`).
    */
   readonly findClient: (numeroDocumento: string) => Promise<{ readonly nombre?: string } | undefined>;
+  readonly facturaA?: FacturaA;
   /** `emisor.condicionIva` de la config, si está. */
   readonly issuerIvaCondition?: BillingIvaCondition;
   readonly period: VatBookPeriod;
@@ -192,6 +193,7 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
     ...read,
     ...searched,
     environment: input.environment,
+    facturaA: input.facturaA,
     periodo: range,
   });
   const savedWithoutName = new Set<string>();
@@ -208,7 +210,9 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
       ? files.noRepresentables
           // Los que no tienen el detalle ya están en `sinDetalle`, con su comando.
           .filter(({ motivo }) => motivo !== 'sin-detalle')
-          .map((entry) => sortKeys(unrepresentableEntry(entry, named, suffix, savedWithoutName)))
+          .map((entry) =>
+            sortKeys(unrepresentableEntry(entry, named, { facturaA: input.facturaA, savedWithoutName, suffix })),
+          )
       : [];
 
   if (!completeness.completo || noRepresentables.length > 0) {
@@ -279,8 +283,15 @@ const NAME_PLACEHOLDER = '"<nombre>"';
 function unrepresentableEntry(
   entry: VoucherNumber & { readonly motivo: VatBookUnrepresentableReason },
   records: readonly StoredVoucherRecord[],
-  suffix: string,
-  savedWithoutName: ReadonlySet<string>,
+  {
+    facturaA,
+    savedWithoutName,
+    suffix,
+  }: {
+    readonly facturaA: FacturaA | undefined;
+    readonly savedWithoutName: ReadonlySet<string>;
+    readonly suffix: string;
+  },
 ): VatBookUnrepresentableEntry {
   const record = records.find(
     ({ numero, puntoVenta, tipo }) => numero === entry.numero && puntoVenta === entry.puntoVenta && tipo === entry.tipo,
@@ -304,7 +315,7 @@ function unrepresentableEntry(
   if (entry.motivo === 'sin-dato-de-cabecera') {
     return {
       ...entry,
-      comando: `arcli consultar ${voucherShortcut(entry.tipo)} ${entry.numero} --pv ${entry.puntoVenta} --arca${suffix}`,
+      comando: `arcli consultar ${voucherCommandType(entry.tipo, facturaA)} ${entry.numero} --pv ${entry.puntoVenta} --arca${suffix}`,
     };
   }
 

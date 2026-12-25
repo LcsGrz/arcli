@@ -6,7 +6,7 @@ import { createProgram } from '../program';
 // salida en texto o JSON y los errores, sin red.
 const runtime = {
   certificateNotices: [],
-  config: { filasPorLista: undefined as number | undefined },
+  config: { emisor: {}, filasPorLista: undefined as number | undefined },
   cuit: 20111111112,
   environment: 'testing' as const,
   outputJson: false,

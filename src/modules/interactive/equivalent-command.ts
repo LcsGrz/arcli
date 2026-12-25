@@ -90,10 +90,11 @@ function associatedFlags(input: BillingCommandInput, issuerCuit: number | undefi
   const associated = input.associatedVoucher;
 
   if (associated) {
-    if (associated.shortcut) {
-      flags.push('--ac', associated.shortcut);
-    } else if (associated.tipo) {
+    // El código, si está, es más preciso: `fa` puede ser el 1 o el 51.
+    if (associated.tipo) {
       flags.push('--at', String(associated.tipo));
+    } else if (associated.shortcut) {
+      flags.push('--ac', associated.shortcut);
     }
 
     if (associated.puntoVenta) flags.push('--apv', String(associated.puntoVenta));

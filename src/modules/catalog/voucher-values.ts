@@ -45,6 +45,21 @@ export const billingIvaConditionSchema = z.enum([
   'sujeto-no-categorizado',
 ]);
 
+/**
+ * Qué factura A hace quien emite (RG 5762/2025), la clave `emisor.facturaA`. Lo define ARCA para cada CUIT y no lo
+ * informa por web service. Con `sujeta-a-retencion` los A salen con otro código (`WITHHELD_KINDS`, voucher-kind-map.ts);
+ * con `cbu-informada`, con el de siempre y una leyenda en el PDF.
+ */
+export const facturaASchema = z.enum(['comun', 'cbu-informada', 'sujeta-a-retencion']);
+
+export type FacturaA = z.infer<typeof facturaASchema>;
+
+export const FACTURA_A_LABELS: Readonly<Record<FacturaA, string>> = {
+  'cbu-informada': 'Con pago en CBU informada',
+  comun: 'Común',
+  'sujeta-a-retencion': 'Sujeta a retención',
+};
+
 const IVA_RATE_VALUES = ['0', '2.5', '5', '10.5', '21', '27'] as const;
 
 /** Nombres con que ARCA llama a las alicuotas mas usadas; se aceptan igual que el numero. */

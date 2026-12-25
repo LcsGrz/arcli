@@ -50,6 +50,10 @@ emisor.domicilio
   error: La configuración guardada tiene un dato inválido. `emisor.domicilio`: tiene que ser un texto.
   detalles: [{"mensaje":"`emisor.domicilio` tiene que ser un texto.","ruta":["emisor","domicilio"]}]
   sugerencia: Corregilo con `arcli config establecer emisor.domicilio <valor>` o borralo con `arcli config eliminar emisor.domicilio`.
+emisor.facturaA
+  error: La configuración guardada tiene un dato inválido. `emisor.facturaA`: tiene un valor no soportado. Valores válidos: comun, cbu-informada, sujeta-a-retencion.
+  detalles: [{"mensaje":"`emisor.facturaA` tiene un valor no soportado. Valores válidos: comun, cbu-informada, sujeta-a-retencion.","ruta":["emisor","facturaA"]}]
+  sugerencia: Corregilo con `arcli config establecer emisor.facturaA <valor>` o borralo con `arcli config eliminar emisor.facturaA`.
 emisor.iibb
   error: La configuración guardada tiene un dato inválido. `emisor.iibb`: tiene que ser un texto.
   detalles: [{"mensaje":"`emisor.iibb` tiene que ser un texto.","ruta":["emisor","iibb"]}]
@@ -62,10 +66,6 @@ emisor.logo
   error: La configuración guardada tiene un dato inválido. `emisor.logo`: tiene que ser un texto.
   detalles: [{"mensaje":"`emisor.logo` tiene que ser un texto.","ruta":["emisor","logo"]}]
   sugerencia: Corregilo con `arcli config establecer emisor.logo <valor>` o borralo con `arcli config eliminar emisor.logo`.
-emisor.pagoEnCbuInformada
-  error: La configuración guardada tiene un dato inválido. `emisor.pagoEnCbuInformada`: tiene que ser true o false.
-  detalles: [{"mensaje":"`emisor.pagoEnCbuInformada` tiene que ser true o false.","ruta":["emisor","pagoEnCbuInformada"]}]
-  sugerencia: Corregilo con `arcli config establecer emisor.pagoEnCbuInformada <valor>` o borralo con `arcli config eliminar emisor.pagoEnCbuInformada`.
 emisor.razonSocial
   error: La configuración guardada tiene un dato inválido. `emisor.razonSocial`: tiene que ser un texto.
   detalles: [{"mensaje":"`emisor.razonSocial` tiene que ser un texto.","ruta":["emisor","razonSocial"]}]

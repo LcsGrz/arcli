@@ -506,7 +506,7 @@ describe('arcli constatar: lo que llega a WSCDC', () => {
     ['fcea', '201', 201, 'fcea'],
     ['1', '1', 1, 'fa'],
     ['201', '201', 201, 'fcea'],
-    // La A con leyenda "Operación sujeta a retención" no la emite ARCLI: se constata con el código de ARCA y sin atajo.
+    // La A sujeta a retención comparte el atajo con la común: se constata con su código y sin atajo.
     ['51', '51', 51, null],
   ])('el tipo %s es el %s de ARCA', async (kind, sent, tipoArca, atajo) => {
     expect(await checked([kind, ...FA_TO_ME.slice(1)])).toMatchObject({ atajo, tipoArca });

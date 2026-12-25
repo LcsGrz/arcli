@@ -6,7 +6,7 @@ import { createLocalRecorder } from '../vouchers/voucher-record-saving';
 import { type IssuedSave, type Look, lookUp, saveIssued } from './pending-lookup';
 import { createPendingRecorder, type PendingSending } from './pending-recorder';
 import { isUncertain, sameSalesOf } from './pending-repetition';
-import { saleKeyOf, type SaleRequest } from './pending-request';
+import { saleKeyOf, type SaleRequest, typeToSend } from './pending-request';
 import type { RetriedVoucher, RetryItem, RetryOptions, RetryResult } from './pending-retry.types';
 import {
   type Candidate,
@@ -34,9 +34,10 @@ import { MAX_RETRY_SENDS } from './pending-times';
  */
 
 /** Con lo que se supo al armarlo, para decir a quién y por cuánto, se emita o no. */
-const completed = (pending: StoredPending, { delAsociado }: Ready['prepared']): StoredPending => ({
+const completed = (pending: StoredPending, { delAsociado, request }: Ready['prepared']): StoredPending => ({
   ...delAsociado,
   ...defined(pending),
+  ...(pending.estado === 'sin-enviar' && { tipo: typeToSend(pending, request) }),
 });
 
 const toItem = ({ fecha, pending, prepared }: Ready): RetryItem => ({

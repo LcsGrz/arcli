@@ -95,7 +95,7 @@ function createSession(vouchers: IssuedVoucher[] = [], arca: unknown = {}): Inte
     billingGateway: { createVoucher: vi.fn(), getNextVoucherNumber: vi.fn(), getQuotation: vi.fn() },
     historyGateway,
     runtime: {
-      config: { cert: {}, entornoPorDefecto: 'testing', key: {}, output: {} },
+      config: { cert: {}, emisor: {}, entornoPorDefecto: 'testing', key: {}, output: {} },
       context: { cuit: 20333333334 },
       cuit: 20333333334,
       environment: 'testing',

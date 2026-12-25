@@ -16,6 +16,7 @@ Certificados
   Carpeta de tickets WSAA: .../config/tickets (por defecto) [ticketPath]
 
 Al facturar
+  Factura A que emitís: Común (por defecto) [emisor.facturaA]
   Concepto: sin configurar [concepto]
   IVA del receptor: sin configurar [ivaReceptor]
   IVA del receptor desde el padrón: sí (por defecto) [consultarPadron]
@@ -39,7 +40,6 @@ Datos del emisor (PDF)
   Inicio de actividades: sin configurar [emisor.inicioActividades]
   Ingresos Brutos: sin configurar [emisor.iibb]
   Condición de IVA: según la letra [emisor.condicionIva]
-  Leyenda de pago en CBU informada (A): no (por defecto) [emisor.pagoEnCbuInformada]
   Logo (PNG o JPG): sin configurar [emisor.logo]
 
 PDF
@@ -97,6 +97,13 @@ Preguntas
       propone nada
   ticketPath
     escribe: Carpeta de tickets WSAA (podés arrastrar la carpeta):
+      propone nada
+  emisor.facturaA
+    elige: Factura A que emitís:
+      "comun" Común
+      "cbu-informada" Con pago en CBU informada
+      "sujeta-a-retencion" Sujeta a retención
+      Symbol(mantener) Dejar el de por defecto (Común)
       propone nada
   concepto
     elige: Concepto:
@@ -190,12 +197,6 @@ Preguntas
       "sujeto-no-categorizado" Sujeto no categorizado
       Symbol(mantener) Dejar el de por defecto (según la letra)
       propone nada
-  emisor.pagoEnCbuInformada
-    elige: Leyenda de pago en CBU informada (A):
-      "si" Sí
-      "no" No
-      Symbol(mantener) Dejar el de por defecto (no)
-      propone nada
   emisor.logo
     escribe: Logo (PNG o JPG) (podés arrastrar el archivo):
       propone nada
@@ -264,6 +265,7 @@ Certificados
   Carpeta de tickets WSAA: .../config/tickets-propios [ticketPath]
 
 Al facturar
+  Factura A que emitís: Con pago en CBU informada [emisor.facturaA]
   Concepto: Productos y servicios [concepto]
   IVA del receptor: Consumidor final [ivaReceptor]
   IVA del receptor desde el padrón: no [consultarPadron]
@@ -287,7 +289,6 @@ Datos del emisor (PDF)
   Inicio de actividades: 01/03/2020 [emisor.inicioActividades]
   Ingresos Brutos: 901-123456-7 [emisor.iibb]
   Condición de IVA: Responsable inscripto [emisor.condicionIva]
-  Leyenda de pago en CBU informada (A): sí [emisor.pagoEnCbuInformada]
   Logo (PNG o JPG): .../config/logo.png [emisor.logo]
 
 PDF
@@ -346,6 +347,13 @@ Preguntas
   ticketPath
     escribe: Carpeta de tickets WSAA (podés arrastrar la carpeta, "-" para volver al de por defecto):
       propone "<config>/tickets-propios"
+  emisor.facturaA
+    elige: Factura A que emitís:
+      "comun" Común
+      "cbu-informada" Con pago en CBU informada
+      "sujeta-a-retencion" Sujeta a retención
+      Symbol(borrar) Volver al de por defecto (Común)
+      propone "cbu-informada"
   concepto
     elige: Concepto:
       "productos" Productos
@@ -438,12 +446,6 @@ Preguntas
       "sujeto-no-categorizado" Sujeto no categorizado
       Symbol(borrar) Volver al de por defecto (según la letra)
       propone "responsable-inscripto"
-  emisor.pagoEnCbuInformada
-    elige: Leyenda de pago en CBU informada (A):
-      "si" Sí
-      "no" No
-      Symbol(borrar) Volver al de por defecto (no)
-      propone "si"
   emisor.logo
     escribe: Logo (PNG o JPG) (podés arrastrar el archivo, "-" para borrar):
       propone "<config>/logo.png"

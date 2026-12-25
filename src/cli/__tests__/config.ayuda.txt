@@ -49,6 +49,7 @@ Claves
     - exportacion.key.produccion: Clave de exportación (producción) (ruta)
     - ticketPath: Carpeta de tickets WSAA (ruta)
   Al facturar
+    - emisor.facturaA: Factura A que emitís (comun, cbu-informada, sujeta-a-retencion; por defecto comun)
     - concepto: Concepto (productos, productos-servicios, servicios)
     - ivaReceptor: IVA del receptor (cliente-del-exterior, consumidor-final, iva-liberado, iva-no-alcanzado, monotributista-social, monotributo-trabajador-independiente-promovido, proveedor-del-exterior, responsable-inscripto, responsable-monotributo, sujeto-exento, sujeto-no-categorizado)
     - consultarPadron: IVA del receptor desde el padrón (true/false, si/no o 1/0; por defecto si)
@@ -68,7 +69,6 @@ Claves
     - emisor.inicioActividades: Inicio de actividades (D/MM/YYYY)
     - emisor.iibb: Ingresos Brutos (número, o "Exento" si lo estás)
     - emisor.condicionIva: Condición de IVA (cliente-del-exterior, consumidor-final, iva-liberado, iva-no-alcanzado, monotributista-social, monotributo-trabajador-independiente-promovido, proveedor-del-exterior, responsable-inscripto, responsable-monotributo, sujeto-exento, sujeto-no-categorizado)
-    - emisor.pagoEnCbuInformada: Leyenda de pago en CBU informada (A) (true/false, si/no o 1/0; por defecto no)
     - emisor.logo: Logo (PNG o JPG) (ruta)
   PDF
     - pdf: Cuándo generar el PDF (siempre, preguntar, nunca)
@@ -147,6 +147,7 @@ Claves
     - exportacion.key.produccion: Clave de exportación (producción) (ruta)
     - ticketPath: Carpeta de tickets WSAA (ruta)
   Al facturar
+    - emisor.facturaA: Factura A que emitís (comun, cbu-informada, sujeta-a-retencion; por defecto comun)
     - concepto: Concepto (productos, productos-servicios, servicios)
     - ivaReceptor: IVA del receptor (cliente-del-exterior, consumidor-final, iva-liberado, iva-no-alcanzado, monotributista-social, monotributo-trabajador-independiente-promovido, proveedor-del-exterior, responsable-inscripto, responsable-monotributo, sujeto-exento, sujeto-no-categorizado)
     - consultarPadron: IVA del receptor desde el padrón (true/false, si/no o 1/0; por defecto si)
@@ -166,7 +167,6 @@ Claves
     - emisor.inicioActividades: Inicio de actividades (D/MM/YYYY)
     - emisor.iibb: Ingresos Brutos (número, o "Exento" si lo estás)
     - emisor.condicionIva: Condición de IVA (cliente-del-exterior, consumidor-final, iva-liberado, iva-no-alcanzado, monotributista-social, monotributo-trabajador-independiente-promovido, proveedor-del-exterior, responsable-inscripto, responsable-monotributo, sujeto-exento, sujeto-no-categorizado)
-    - emisor.pagoEnCbuInformada: Leyenda de pago en CBU informada (A) (true/false, si/no o 1/0; por defecto no)
     - emisor.logo: Logo (PNG o JPG) (ruta)
   PDF
     - pdf: Cuándo generar el PDF (siempre, preguntar, nunca)

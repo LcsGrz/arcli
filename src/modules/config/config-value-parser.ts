@@ -20,7 +20,7 @@ import { looksLikePastedPem, PASTED_PEM } from '../../lib/security/pasted-pem';
 import { readPemFile } from '../../lib/security/pem';
 import { toSingleLine } from '../../lib/text/single-line';
 import { saleConditionSchema } from '../catalog/sale-condition';
-import { IVA_RATE_HINT } from '../catalog/voucher-values';
+import { facturaASchema, IVA_RATE_HINT } from '../catalog/voucher-values';
 import { parseEmailTemplate } from '../email/email-request';
 import { MAX_RECENT_VOUCHERS } from '../vouchers/voucher-history';
 
@@ -384,13 +384,14 @@ export function parseConfigValue(
     case 'consultarPadron':
     case 'copias':
     case 'email.copia':
-    case 'emisor.pagoEnCbuInformada':
     case 'asistente.comandoEquivalente':
     case 'asistente.ofrecerGuardarCliente':
     case 'output.emitirPorDefecto':
     case 'output.jsonPorDefecto':
     case 'output.brutoPorDefecto':
       return parseBoolean(value, displayKey);
+    case 'emisor.facturaA':
+      return parseChoice(facturaASchema, value, displayKey);
     case 'pdf':
       return parseChoice(arcliPdfModeSchema, value, displayKey);
     case 'pdfCarpeta':

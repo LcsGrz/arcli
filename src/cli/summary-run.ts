@@ -109,6 +109,7 @@ export async function readSummary({
       ...(config.monotributo?.tope === undefined ? {} : { configuredLimit: config.monotributo.tope }),
       confirmation,
       environment,
+      facturaA: config.emisor.facturaA,
       loadTable: () => loadCategoriesTable(now, signal),
       now,
       status: ports?.status ?? (async () => ({ kind: 'desconocida' })),

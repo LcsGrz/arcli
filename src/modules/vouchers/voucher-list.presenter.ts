@@ -142,6 +142,8 @@ function formatVoucherListLines(rows: readonly VoucherListRow[]): string[] {
 
 /** Lo que muestra `ultimos` de una lista, A, B, C o E. */
 export interface VoucherListing {
+  /** El tipo para `consultar`, si no es el atajo (`voucherCommandType`). */
+  readonly commandType?: string;
   readonly pointOfSale: number;
   readonly rows: readonly VoucherListRow[];
   readonly voucherKind: { readonly shortcut: string };
@@ -154,8 +156,9 @@ export interface VoucherListing {
  */
 export function formatVoucherListingPanel(listing: VoucherListing, legend: readonly string[] = []): string {
   const { pointOfSale, rows, title, voucherKind } = listing;
+  const type = listing.commandType ?? voucherKind.shortcut;
   const detail = rows.some((row) => !isUnreadableRow(row))
-    ? [`El detalle de uno, con su CAE: \`arcli consultar ${voucherKind.shortcut} <número> --pv ${pointOfSale}\`.`]
+    ? [`El detalle de uno, con su CAE: \`arcli consultar ${type} <número> --pv ${pointOfSale}\`.`]
     : [];
 
   return listingPanel(title, formatVoucherListLines(rows), { legend: [...legend, ...detail] });

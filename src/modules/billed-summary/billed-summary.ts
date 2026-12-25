@@ -2,6 +2,7 @@ import Big from 'big.js';
 
 import { centsInPesos } from '../../lib/numbers/pesos';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import type { FacturaA } from '../catalog/voucher-values';
 import {
   findMonotributoCategory,
   MONOTRIBUTO_CATEGORY_LETTERS,
@@ -38,7 +39,7 @@ const EXCLUSION_WARNING_TENTHS = 9;
 export const TOP_CATEGORY = MONOTRIBUTO_CATEGORY_LETTERS.at(-1) as MonotributoCategoryLetter;
 
 export async function buildBilledSummary(input: BilledSummaryInput): Promise<BilledSummary> {
-  const { anterior, arca, commandEnvironment, environment, loadTable, now, store } = input;
+  const { anterior, commandEnvironment, environment, loadTable, now, store } = input;
   const isTesting = environment === 'testing';
   const periodo = summaryPeriod(now, anterior);
   // Hasta el cierre y no hasta hoy: uno ya emitido con fecha de la semana que viene también gasta tope.
@@ -50,7 +51,7 @@ export async function buildBilledSummary(input: BilledSummaryInput): Promise<Bil
   const self = buildSummaryCommand({ anterior });
   const [asked, status] = isTesting
     ? [{ gaps: [], lastNumbers: saved.lastNumbers, web: [] }, undefined]
-    : await Promise.all([askLastNumbers(arca, saved, now, self), input.status()]);
+    : await Promise.all([askLastNumbers(input, saved, self), input.status()]);
   const main = await measure(input, saved, wholePeriod, asked);
   const suffix = commandEnvironment === undefined ? '' : ` --${commandEnvironment}`;
   const faltantes = [
@@ -147,7 +148,7 @@ async function measure(
   periodo: VoucherDateRange,
   asked: AskedNumbers,
 ): Promise<{ readonly gaps: readonly SummaryGap[]; readonly vouchers: readonly MeasuredVoucher[] }> {
-  const measured = saved.records.map((record) => ({ fecha: record.fecha, ...measureRecord(record) }));
+  const measured = saved.records.map((record) => ({ fecha: record.fecha, ...measureRecord(record, input.facturaA) }));
 
   return {
     gaps: [
@@ -184,14 +185,18 @@ export function signedPesoCents({
     : signedCents(tipo, centsInPesos(totalCentavos, cotizacion as string));
 }
 
-function measureRecord(record: StoredVoucherRecord): { readonly cents?: number; readonly gap?: SummaryGap } {
+function measureRecord(
+  record: StoredVoucherRecord,
+  facturaA: FacturaA | undefined,
+): { readonly cents?: number; readonly gap?: SummaryGap } {
   const { numero, puntoVenta, tipo, totalCentavos } = record;
   const cents = signedPesoCents(record);
+  const command = consultCommand({ facturaA, puntoVenta, tipo }, numero);
 
   return cents === undefined
     ? {
         gap: {
-          comando: `${consultCommand(tipo, numero, puntoVenta)} --arca`,
+          comando: `${command} --arca`,
           desde: numero,
           hasta: numero,
           motivo: totalCentavos === 0 ? 'sin-total' : 'sin-cotizacion',

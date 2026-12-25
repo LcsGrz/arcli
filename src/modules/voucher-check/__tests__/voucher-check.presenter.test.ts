@@ -83,7 +83,8 @@ describe('formatVoucherCheckAsText', () => {
   it.each<[string, number, string]>([
     ['el que ARCLI emite, por su nombre', 6, 'Factura B'],
     ['la E, por el suyo', 19, 'Factura de exportación E'],
-    ['el que ARCLI no emite, con su código', 51, 'Tipo 51 de ARCA'],
+    ['el A sujeto a retención, por el suyo', 51, 'Factura A sujeta a retención'],
+    ['el que ARCLI no emite, con su código', 49, 'Tipo 49 de ARCA'],
   ])('nombra el tipo: %s', (_name, voucherType, label) => {
     expect(text({ voucherType })).toMatch(row('Comprobante', `${label} 00003-00001234`));
   });

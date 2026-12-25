@@ -2,6 +2,7 @@ import Big from 'big.js';
 
 import { AppError } from '../../lib/errors/app-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
+import { errorText } from '../../lib/files/file-error';
 import { BILLING_IVA_RATES, documentTypeFromCode, ivaRateFactor } from '../catalog/arca-codes';
 import type { BillingDocumentType, BillingIvaRate } from '../catalog/voucher-values';
 
@@ -135,6 +136,15 @@ export class VoucherQueryError extends AppError {
   public get exists(): boolean {
     return this.existing !== undefined;
   }
+}
+
+/** El motivo de un fallo de ARCA, para otra frase. */
+export function reasonOf(error: unknown): string {
+  if (error instanceof VoucherQueryError) {
+    return error.reason;
+  }
+
+  return error instanceof Error ? errorText(error) : 'error desconocido';
 }
 
 /** ARCA contesto con un error. `voucher`, como va en la frase: `el comprobante 00003-00000012`. */

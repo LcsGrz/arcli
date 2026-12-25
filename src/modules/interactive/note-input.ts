@@ -6,6 +6,7 @@ import type { BillingItem } from '../billing/billing.items';
 import { BILLING_RULES, type BillingRuleContext } from '../billing/billing.rules';
 import { type BillingCommandInput, billingCommandSchema } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { isAmbiguousShortcut } from '../catalog/voucher-kind-map';
 import type { BillingConcept } from '../catalog/voucher-values';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
@@ -100,7 +101,8 @@ export interface NoteState {
 
 /** Lo que la entrada de la nota toma del emisor y de la config, como el CLI sin el flag. */
 export interface NoteInputEnv {
-  readonly config: Pick<ArcliConfig, 'alicuotaPorDefecto' | 'cotizacionPorDefecto' | 'monedaPorDefecto'>;
+  readonly config: Partial<Pick<ArcliConfig, 'emisor'>> &
+    Pick<ArcliConfig, 'alicuotaPorDefecto' | 'cotizacionPorDefecto' | 'monedaPorDefecto'>;
   /** El CUIT emisor: el del asociado, que es del mismo emisor. */
   readonly issuerCuit: number;
   /** El punto de venta del flujo: el del asociado elegido de la lista, si no se ingreso a mano en otro. */
@@ -260,6 +262,10 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
   const advanced = state.advanced ?? initialAdvancedOptions(env.config);
   const receiver = resolveReceiverIdentity(state, advanced);
   const cuit = String(env.issuerCuit);
+  // Con `--ac` solo no se sabría si es el A común o el sujeto a retención.
+  const tipo = isAmbiguousShortcut(invoiceKind.arcaType, env.config.emisor?.facturaA)
+    ? invoiceKind.arcaType
+    : undefined;
   // El cliente guardado solo en una nota por período: sobre un asociado, el receptor es el del asociado.
   const receiverFields = receiverInputFields(period ? state : { ...state, savedClient: undefined }, receiver);
   const savedClient = receiverFields.savedClient ? activeSavedClient(state) : undefined;
@@ -279,6 +285,7 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
           numero: state.otherSystemInvoice.number,
           puntoVenta: state.otherSystemInvoice.pointOfSale,
           shortcut: invoiceKind.shortcut,
+          tipo,
         }
       : !period && invoice
         ? {
@@ -287,6 +294,7 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
             numero: invoice.number,
             puntoVenta: state.invoicePointOfSale ?? env.pointOfSale,
             shortcut: invoiceKind.shortcut,
+            tipo,
           }
         : undefined,
     billingDate: advanced.billingDate,

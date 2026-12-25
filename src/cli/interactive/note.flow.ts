@@ -117,7 +117,7 @@ async function askAssociatedKind(
   const kind = state.kind ?? 'credito';
   return chooseKindInTwoSteps<AssociatedKind, Pick<NoteState, 'exported' | 'invoiceKind' | 'target'>>({
     familyQuestion: '¿Sobre qué comprobante?',
-    groups: associatedKindGroups(kind),
+    groups: associatedKindGroups(kind, session.runtime.config.emisor.facturaA),
     onPicked: async (value) => {
       if (!isExportKind(value)) {
         return { invoiceKind: value, target: 'factura' };

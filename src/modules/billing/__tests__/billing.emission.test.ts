@@ -144,7 +144,7 @@ async function emit(
   },
 ) {
   const plan = planOf(inputs, options.plan);
-  const items = await preview(plan, { runtime: { ...runtime, config: { verificarFce: false } } });
+  const items = await preview(plan, { runtime: { ...runtime, config: { emisor: {}, verificarFce: false } } });
 
   return emitBilling({
     clock,
@@ -286,7 +286,7 @@ describe('previewBilling: fecha futura (10016, ARQ-22)', () => {
     ivaCondition: 'responsable-inscripto',
   } as const;
   const note = { associatedVoucher: { numero: 12, puntoVenta: 3, tipo: 11 } } as Partial<BillingCommandInput>;
-  const noFce = { runtime: { ...runtime, config: { verificarFce: false } } };
+  const noFce = { runtime: { ...runtime, config: { emisor: {}, verificarFce: false } } };
 
   it.each<[string, Partial<BillingCommandInput>]>([
     ['las próximas facturas A', { ...receiver, shortcut: 'fa' }],

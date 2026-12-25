@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BillingService } from '../../../modules/billing/billing.service';
+import { billingVoucherKind, withVoucherType } from '../../../modules/billing/billing.voucher-kind';
 import { buildInvoiceInput } from '../../../modules/interactive/invoice-input';
 import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import {
@@ -53,7 +54,7 @@ function createSession(vouchers: IssuedVoucher[] = [], pointOfSale = 3): Interac
     billingGateway: { createVoucher: vi.fn(), getNextVoucherNumber: vi.fn(), getQuotation: vi.fn() },
     historyGateway,
     runtime: {
-      config: { cert: {}, entornoPorDefecto: 'testing', key: {}, output: {} },
+      config: { cert: {}, emisor: {}, entornoPorDefecto: 'testing', key: {}, output: {} },
       context: { cuit: 20333333334 },
       cuit: 20333333334,
       environment: 'testing',
@@ -109,6 +110,32 @@ describe('repetir un comprobante', () => {
     ]);
 
     expect(await repeat(createSession([invoice()]))).toMatchObject({ shortcut: 'fc', totalAmount: 121 });
+  });
+
+  it.each([
+    ['comun', 1],
+    ['sujeta-a-retencion', 51],
+  ] as const)('una A sujeta a retención, con `%s` hoy, sale como %i', async (facturaA, type) => {
+    const session = createSession([
+      invoice({ documentNumber: 30709965812, documentTypeCode: 80, ivaAmount: 210, netAmount: 1000, total: 1210 }),
+    ]);
+    const read = vi.spyOn(session.historyGateway, 'getVoucher');
+
+    session.runtime.config.emisor.facturaA = facturaA;
+    script = createScript([
+      [/comprobante querés repetir/, 'Factura A sujeta a retención'],
+      [/Cuál repetimos/, '00003-00000014'],
+      [/Condición frente al IVA/, 'Responsable inscripto'],
+      [/Mismo monto/, 'Sí'],
+      [/Período del servicio/, 'Un solo día'],
+      [/Agregamos/, []],
+    ]);
+
+    const input = await repeat(session);
+
+    expect(read).toHaveBeenCalledWith(14, 3, 51);
+    expect(input).toMatchObject({ shortcut: 'fa', totalAmount: 1210 });
+    expect(billingVoucherKind(withVoucherType(input!, session.runtime.config))?.arcaType).toBe(type);
   });
 
   it('si falla la primera tanda, sigue en la lista con lo respondido y se puede reintentar (ERR-1)', async () => {
