@@ -369,6 +369,85 @@ describe('textos largos en el detalle', () => {
   );
 });
 
+describe('ítems con cantidad y precio', () => {
+  const RECIBO = FAMILIES['recibo-c-items'];
+  /** Lo escrito en el renglón de `text`, de izquierda a derecha. */
+  const rowOf = (texts: readonly PdfText[], text: string) => {
+    const found = texts.find((entry) => entry.text === text);
+
+    return texts.filter(({ page, y }) => page === found?.page && y === found.y).map((entry) => entry.text);
+  };
+
+  it(
+    'en la A el precio va con sus decimales, dos como mínimo, sin partirse ni pisarse con importes grandes',
+    async () => {
+      const items = [
+        { ...ITEM, descripcion: 'Con seis', precioUnitario: 1_234_567_890.123456, subtotal: 9_876_543_210_123.45 },
+        { ...ITEM, descripcion: 'Con dos', precioUnitario: 1234.5 },
+      ];
+      const { texts } = await generate({ ...FAMILIES['factura-a-items'], items, moneda: 'DOL' });
+
+      expect(rowOf(texts, 'Con seis')).toEqual(
+        expect.arrayContaining(['US$ 1.234.567.890,123456', 'US$ 9.876.543.210.123,45']),
+      );
+      expect(rowOf(texts, 'Con dos')).toContain('US$ 1.234,50');
+      expect(overlaps(texts)).toEqual([]);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'con dos decimales, la columna del precio de la A mide lo de siempre',
+    async () => {
+      const { texts } = await generate(FAMILIES['factura-a']);
+      const header = texts.find((entry) => entry.text === 'Precio unit');
+
+      // Termina en el 48 % del ancho útil (A4 con márgenes de 10 mm), menos el aire de la celda.
+      expect((header?.x ?? 0) + (header?.width ?? 0)).toBeCloseTo(28.35 + 0.48 * 538.58 - 3, 0);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'un recibo dice cada ítem con cantidad, precio y total, uno por renglón y con los totales alineados',
+    async () => {
+      const { texts } = await generate(RECIBO);
+      const right = (text: string) => {
+        const found = texts.find((entry) => entry.text === text);
+
+        return (found?.x ?? 0) + (found?.width ?? 0);
+      };
+
+      expect(rowOf(texts, 'Cuota del taller de cerámica')).toEqual([
+        'Cuota del taller de cerámica',
+        '2 unidades × $ 12.500,00',
+        '$ 25.000,00',
+      ]);
+      expect(rowOf(texts, 'Arcilla')).toEqual(['Arcilla', '2,5 kg × $ 3.000,20', '$ 7.500,50']);
+      expect(right('$ 25.000,00')).toBeCloseTo(right('$ 7.500,50'), 1);
+      expect(overlaps(texts)).toEqual([]);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'un recibo con muchos ítems sigue en otras páginas sin perder ninguno',
+    async () => {
+      const items = Array.from({ length: 120 }, (_, index) => ({ ...ITEM, descripcion: `Ítem número ${index + 1}` }));
+      const { pages, texts } = await generate({ ...RECIBO, items });
+
+      expect(pages).toBeGreaterThan(2);
+      expect(texts.filter((entry) => entry.text.startsWith('Ítem número')).map((entry) => entry.text)).toEqual(
+        items.map((entry) => entry.descripcion),
+      );
+      expect(texts.filter((entry) => entry.text === '1 unidad × $ 4.000,00')).toHaveLength(120);
+      expect(texts.filter((entry) => entry.y > 791 && !entry.text.startsWith('Pág.'))).toEqual([]);
+      expect(overlaps(texts)).toEqual([]);
+    },
+    PDF_TIMEOUT,
+  );
+});
+
 describe('datos que no pueden faltar ni pisarse', () => {
   it(
     'el vencimiento de pago sale también sin condición de venta',

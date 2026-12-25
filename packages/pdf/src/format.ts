@@ -130,9 +130,9 @@ export function formatDocument(number: string): string {
   return number.length === 11 ? formatCuit(number) : number;
 }
 
-/** 1234567.891 -> "1.234.567,89" */
-function formatNumber(value: number): string {
-  const [integer = '0', decimals = '00'] = value.toFixed(2).split('.');
+/** 1234567.891 -> "1.234.567,89"; con `digits`, otra cantidad de decimales. */
+function formatNumber(value: number, digits = 2): string {
+  const [integer = '0', decimals = '00'] = value.toFixed(digits).split('.');
 
   return `${integer.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${decimals}`;
 }
@@ -166,6 +166,16 @@ export function currencySymbol(data: CurrencyData): string {
 /** El importe con el símbolo de su moneda; sin `data`, en pesos. */
 export function formatMoney(value: number, data: CurrencyData = {}): string {
   return `${currencySymbol(data)} ${formatNumber(value)}`;
+}
+
+/** Los decimales de un precio unitario, sin los ceros de más: de 2 a 6. */
+export function priceDecimals(value: number): number {
+  return Math.max(2, value.toFixed(6).replace(/0+$/, '').split('.')[1]?.length ?? 0);
+}
+
+/** Un precio unitario con los decimales que trae: "$ 100,00" o "$ 9,917356". */
+export function formatUnitPrice(value: number, data: CurrencyData): string {
+  return `${currencySymbol(data)} ${formatNumber(value, priceDecimals(value))}`;
 }
 
 /** "DÓLARES ESTADOUNIDENSES" (sin el código), para "Moneda:". */

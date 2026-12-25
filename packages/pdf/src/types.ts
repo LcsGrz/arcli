@@ -37,6 +37,7 @@ export interface InvoicePdfItem {
   readonly descripcion: string;
   /** Importe bonificado; sin esto se calcula con el porcentaje. */
   readonly importeBonificacion?: number;
+  /** La A lo imprime con los decimales que trae, de 2 a 6; la E, siempre con 6, y la B y la C, con 2. */
   readonly precioUnitario: number;
   readonly subtotal: number;
   readonly unidadMedida: string;
@@ -102,6 +103,11 @@ export interface InvoicePdfData {
   readonly cbtesAsociados?: readonly InvoicePdfAssociatedVoucher[];
   /** 1 productos, 2 servicios, 3 los dos. Con 2 o 3 se muestra el período facturado. */
   readonly concepto: number;
+  /**
+   * Solo en los recibos: el concepto dice cada ítem con su cantidad, su precio y su total. Sin esto, solo las
+   * descripciones.
+   */
+  readonly conceptoDetallado?: boolean;
   /** Leyenda de IVA de la E, debajo de la condición del emisor. */
   readonly condicionIvaExportacion?: string;
   /** Condición de venta impresa ("Contado", "Cuenta Corriente"). Solo A, B y C. */

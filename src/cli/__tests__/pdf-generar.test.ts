@@ -343,13 +343,17 @@ describe('pdf generar: los ítems de un A, B o C', () => {
     ['fcea', [...CLIENT, ...CBU]],
   ])('%s: el mismo PDF que al emitir, también con --arca', async (shortcut, args) => {
     const original = await emit(shortcut, [...args, ...ITEMS]);
-    const { importeNetoGravado, items } = original.data;
+    const { importeNetoGravado, importeTotal, items } = original.data;
 
     expect(items.map(({ descripcion, unidadMedida }) => [descripcion, unidadMedida])).toEqual([
       ['Remera', 'unidades'],
       ['ENV-1 - Envío', 'servicio'],
     ]);
-    expect(items.reduce((sum, { subtotal }) => sum + subtotal, 0)).toBeCloseTo(importeNetoGravado, 6);
+    // El recibo A no discrimina el IVA en el detalle: sus ítems suman el total.
+    expect(items.reduce((sum, { subtotal }) => sum + subtotal, 0)).toBeCloseTo(
+      shortcut === 'ra' ? importeTotal : importeNetoGravado,
+      6,
+    );
 
     const again = await regenerate(shortcut, '42');
 

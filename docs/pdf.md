@@ -226,11 +226,11 @@ Para detallar lo que vendiste, usá `--item` en lugar de `--monto`, uno por reng
 arcli fc --item "Remera|2|15000" --item "Envío|1|3500" --cs --cfinal --emitir --exportar-pdf
 ```
 
-En la `A`, el PDF muestra cada renglón sin IVA, y suman exacto el neto del comprobante. Las reglas, en [Ítems en A, B y C](validation-rules.md#ítems-en-a-b-y-c).
+En la `A`, el PDF muestra cada renglón sin IVA, y suman exacto el neto del comprobante; el precio unitario lleva de 2 a 6 decimales, los que hagan falta para que cantidad por precio dé el renglón. Las reglas, en [Ítems en A, B y C](validation-rules.md#ítems-en-a-b-y-c).
 
 Sin ítems, el detalle del PDF tiene un renglón por alícuota de IVA con la descripción y su importe neto, o un solo renglón en las facturas `C`. Exento y no gravado van en renglones aparte.
 
-Los recibos usan el mismo diseño que la factura de su letra con el título `RECIBO A`, `RECIBO B` o `RECIBO C`, el código (`COD.4`, `COD.9` o `COD.15`) y el QR con ese tipo. El Recibo A discrimina el IVA como la Factura A y el B lo deja incluido como la Factura B. No es el formato de recibo del portal de ARCA.
+Los recibos usan el mismo encabezado y los mismos totales que la factura de su letra, con el título `RECIBO A`, `RECIBO B` o `RECIBO C`, el código (`COD.4`, `COD.9` o `COD.15`) y el QR con ese tipo. El Recibo A discrimina el IVA como la Factura A y el B lo deja incluido como la Factura B. En vez de la tabla dicen "Recibí(mos) la suma de …", con el importe en letras, "en concepto de:" y la descripción. Con ítems, va un renglón por ítem con su cantidad, su precio y su total, con el IVA incluido también en el `A`.
 
 En moneda extranjera, los importes en dólares salen con `US$` y los demás con su código ISO (`EUR 1.500,00`), nunca con el código de ARCA. Las notas dicen qué ajustan: el comprobante asociado o, si las emitiste con `--periodo-desde` y `--periodo-hasta`, el período (`Período asociado: 01/10/2026 al 31/10/2026`). Las FCE imprimen además el CBU, el alias y la modalidad de transferencia; sus notas, si son de anulación.
 

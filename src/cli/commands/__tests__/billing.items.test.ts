@@ -77,7 +77,8 @@ describe.each(Object.values(VOUCHER_KIND_MAP).map((kind) => [kind.shortcut, kind
   it('ARCA recibe lo mismo que con `--monto`, y el PDF lleva un renglón por ítem que suma lo del comprobante', async () => {
     const withAmount = await emit(args);
     const withItems = await emit([...withoutAmount(args), ...ITEMS]);
-    const { importeNetoGravado, items } = drawn();
+    const { importeNetoGravado, importeTotal, items } = drawn();
+    const netOfIva = kind.letter === 'a' && !isReceipt(kind);
     const fromFile = await emit([...withoutAmount(args), '--cargar', writeInput({ items: ITEMS_JSON })]);
 
     expect(withItems.sent).toEqual(withAmount.sent);
@@ -92,11 +93,12 @@ describe.each(Object.values(VOUCHER_KIND_MAP).map((kind) => [kind.shortcut, kind
       { cantidad: 2, descripcion: 'Remera', unidadMedida: 'unidades' },
       { cantidad: 1, descripcion: 'ENV-1 - Envío a domicilio', unidadMedida: 'servicio' },
     ]);
-    // En la A, el neto; en las demás, el precio escrito.
+    // En la A, el neto, con los decimales para que 2 por el precio dé el renglón; en las demás y en los recibos, el
+    // precio escrito.
     expect(items.map(({ precioUnitario, subtotal }) => [precioUnitario, subtotal])).toEqual(
-      kind.letter === 'a'
+      netOfIva
         ? [
-            [12_396.69, 24_793.39],
+            [12_396.695, 24_793.39],
             [801_652.89, 801_652.89],
           ]
         : [
@@ -105,9 +107,10 @@ describe.each(Object.values(VOUCHER_KIND_MAP).map((kind) => [kind.shortcut, kind
           ],
     );
     expect(Math.round(items.reduce((sum, { subtotal }) => sum + subtotal * 100, 0))).toBe(
-      Math.round(importeNetoGravado * 100),
+      Math.round((netOfIva ? importeNetoGravado : importeTotal) * 100),
     );
     expect(isReceipt(kind) ? drawn().cbteDescripcion : 'RECIBO').toBe('RECIBO');
+    expect(drawn().conceptoDetallado).toBe(isReceipt(kind) || undefined);
   });
 });
 
