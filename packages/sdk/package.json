@@ -40,7 +40,8 @@
   "scripts": {
     "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.json",
     "test": "vitest run --root ../.. packages/sdk",
-    "generar": "tsc --project tsconfig.json --noCheck && node scripts/generar.mjs"
+    "generar": "tsc --project tsconfig.json --noCheck && node scripts/generar.mjs",
+    "vigilar": "tsc --project tsconfig.json --noCheck && node scripts/vigilar.mjs"
   },
   "devDependencies": {
     "@types/node": "22.20.7",

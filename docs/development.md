@@ -265,6 +265,7 @@ Los workflows de `.github/workflows/`:
 
 - **Docs** (`docs.yml`): construye el [sitio de documentación](#sitio-de-documentación) en los PRs que tocan docs (falla si hay links internos rotos) y lo publica en GitHub Pages al publicar una release o a mano desde `main`.
 
+- **WSDL de ARCA** (`wsdl.yml`): los martes, y a mano, compara los WSDL que publica ARCA con los del SDK (`bun run --filter @arcli/sdk vigilar`). Si algo cambió, falla y el resumen dice qué y en qué entorno. Un servicio que no contesta no cuenta como cambio; solo falla si no contestó ninguno. Para tomar un cambio: `vigilar --guardar`, `generar` y los tests. Corre desde `main`, así que empieza cuando el SDK llegue ahí.
 - **Dependabot** (`dependabot.yml`): una vez por mes, PRs agrupados para las actions y las dependencias de npm.
 
 Las actions están fijadas por SHA (con la versión en un comentario), para que un tag movido no cambie lo que corre. Para actualizarlas, reemplazá el SHA por el del tag nuevo. Los workflows tienen permisos mínimos (`contents: read`): en el release, `publish` suma `id-token: write` y `sbom` suma `contents: write` para adjuntar el archivo, sin checkout ni código del repo.

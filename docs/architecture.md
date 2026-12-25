@@ -178,6 +178,7 @@ Y del login (`src/arca/access`):
 Y de los servicios (`src/arca/services`):
 
 - **Salen de los WSDL de ARCA**, que están en el repo. `bun run --filter @arcli/sdk generar` escribe los tipos, la definición de cada operación y el índice; no se editan a mano, y un test falla si no coinciden con los WSDL. Sumar un servicio es sumar sus dos WSDL y una entrada en `packages/sdk/scripts/services.mjs`.
+- **Un servicio que no está se usa por su WSDL.** `createService` lee el WSDL al crearse, con el mismo lector que el generador (`wsdl.ts`). Como no sabe qué operación emite, las trata a todas como escritura, salvo las que se declaran como consultas.
 - **Lo que escribe en ARCA se marca a mano.** Una operación que no está marcada ni parece una consulta frena la generación: tomarla por consulta dejaría cancelarla. `consumirComunicacion` cuenta como escritura porque da por leída una notificación.
 - **Los dos entornos van juntos.** Lo que está en uno solo queda marcado, y llamarlo en el otro da un error que lo dice. Si un tipo cambia de uno a otro, la generación falla. El WSDL de WSMTXCA de testing se publica sin los tipos: se usan los de producción.
 - **Al pedido se le exige lo que dice el WSDL; a la respuesta, no.** Un campo de más en el pedido se rechaza, porque no llegaría a ARCA y nadie se enteraría. En la respuesta, uno que falta o no se entiende queda sin valor y no tapa el resto, y uno que el WSDL no nombra se entrega igual.
