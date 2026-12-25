@@ -200,6 +200,19 @@ Devuelve todo lo que está mal de una vez, sin hablar con ARCA. `codigo` es el e
 
 Que no encuentre nada no asegura que ARCA la apruebe: no mira el punto de venta, la cotización del día ni si el CUIT existe. Para armar un formulario están `fechasValidas(concepto)` y `tiposAsociables(letra)`.
 
+## Entender un rechazo
+
+```js
+import { explicar } from '@arcli/sdk';
+
+if (resultado.estado === 'rechazado') {
+  for (const motivo of resultado.motivos) console.log(explicar(motivo));
+}
+// { conocido: true, campo, quePaso, queHacer, siguiente: 'corregir' }
+```
+
+`siguiente` dice si hay que `corregir` algo, si la misma venta puede salir al `reintentar`, o `nada` si es un aviso de un comprobante ya emitido. Con `conocido: false`, `quePaso` es el texto de ARCA. Los de exportación van con `explicar(motivo, 'wsfex')`. En las `observaciones` de un aprobado también sirve, pero ahí no hay que volver a emitir, diga lo que diga `siguiente`.
+
 ## Consultar el padrón y saber qué letra va
 
 ```js

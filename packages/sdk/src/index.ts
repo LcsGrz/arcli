@@ -17,6 +17,8 @@ export type { ComprobanteQr } from './helpers/check/qr.js';
 export { armarQr, leerQr } from './helpers/check/qr.js';
 export type { Arca, ArcaSoloLectura, OpcionesArca } from './helpers/client.js';
 export { crearArca } from './helpers/client.js';
+export type { Explicacion } from './helpers/invoices/explain.js';
+export { explicar } from './helpers/invoices/explain.js';
 export type {
   ComprobanteEmitido,
   ConsultasFacturas,
