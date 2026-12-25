@@ -4,6 +4,8 @@ export interface XmlElement {
   readonly attributes: ReadonlyMap<string, string>;
   readonly children: readonly XmlElement[];
   readonly name: string;
+  /** Lo que va antes de los dos puntos, o vacío. */
+  readonly prefix: string;
   /** El texto propio, sin el de los hijos. */
   readonly text: string;
 }
@@ -106,9 +108,10 @@ export function parseXml(source: string): XmlElement {
     }
   };
 
-  const close = ({ attributes, children, name, text }: OpenElement): void => {
+  const close = ({ attributes, children, name, qualifiedName, text }: OpenElement): void => {
     const parent = open.at(-1);
-    const element: XmlElement = { attributes, children, name, text };
+    const prefix = qualifiedName.slice(0, Math.max(0, qualifiedName.indexOf(':')));
+    const element: XmlElement = { attributes, children, name, prefix, text };
 
     if (parent) {
       parent.children.push(element);

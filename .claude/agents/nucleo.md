@@ -42,8 +42,8 @@ Hay dos SDK: `@arcasdk/core`, de terceros, que es el que usa hoy `src/services/a
 
 - `arca/` usa los nombres de ARCA y nunca importa de `helpers/`. Archivos y carpetas en inglés; los métodos públicos de `helpers/`, en español.
 - Una consulta se puede cancelar y reintentar. Lo que emite, informa o acepta algo en ARCA no se cancela una vez enviado ni se reintenta solo: si no se sabe qué pasó, el resultado es `dudoso`.
-- `!DHE` va solo en las conexiones de producción de wsfe y wsfex, nunca en el valor global de Node.
-- Lo generado desde el WSDL no se edita a mano.
+- `!DHE` va solo en las conexiones a `servicios1.afip.gov.ar`, nunca en el valor global de Node.
+- Lo generado desde el WSDL (`types.ts`, `definition.ts`, `services/index.ts`) no se edita a mano: `bun run --filter @arcli/sdk generar`.
 - El alcance de comprobantes de `AGENTS.md` es del CLI: el SDK cubre ARCA entera.
 
 ## Checklist antes del informe

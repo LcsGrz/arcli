@@ -2,6 +2,7 @@ import type { Agent } from 'node:https';
 
 import { ArcaError, type ArcaFault } from './errors.js';
 import { type HttpAnswer, postXml } from './http.js';
+import { inlineAttachments } from './multipart.js';
 import { parseXml, type XmlElement } from './xml-reader.js';
 import { writeXml, type XmlNode } from './xml-writer.js';
 
@@ -9,7 +10,7 @@ export interface SoapEndpoint {
   /** `1.1` es la de los servicios en Java, como el padrón; los .NET aceptan las dos. */
   readonly soapVersion: '1.1' | '1.2';
   readonly url: string;
-  /** Solo para wsfe y wsfex de producción. */
+  /** Solo para `servicios1.afip.gov.ar`, donde viven los servicios de facturación en producción. */
   readonly withoutDhe?: boolean;
 }
 
@@ -72,13 +73,13 @@ function readFault(fault: XmlElement): ArcaFault {
   return { codigo: code?.text.trim() ?? '', mensaje: message?.text.trim() ?? '' };
 }
 
-function readAnswer({ body, status }: HttpAnswer): XmlElement {
+function readAnswer({ attachments, body, status }: HttpAnswer): XmlElement {
   const unreadable = (mensaje: string, causa?: unknown): ArcaError =>
     new ArcaError('RESPUESTA_ILEGIBLE', `${mensaje} (HTTP ${status}).`, { causa, enviado: true, estadoHttp: status });
   let envelope: XmlElement;
 
   try {
-    envelope = parseXml(body);
+    envelope = inlineAttachments(parseXml(body), attachments);
   } catch (error) {
     throw unreadable('ARCA contestó algo que no se puede leer', error);
   }

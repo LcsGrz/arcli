@@ -9,7 +9,7 @@ Tiene dos partes:
 - `@arcli/sdk/arca`: los servicios de ARCA tal como son, con sus nombres.
 - `@arcli/sdk`: las ayudas de ARCLI, con nombres claros, armadas sobre la otra.
 
-Hoy está la base: el pedido SOAP, el login, los plazos, la cancelación y los errores.
+Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 15 servicios con sus tipos. Faltan las ayudas.
 
 ## Entrar a ARCA
 
@@ -29,6 +29,37 @@ const { token, sign } = await acceso.ticket('wsfe');
 ARCA da un ticket por certificado y servicio, y no da otro hasta que vence (unas 12 horas). Por eso conviene guardarlos: sin `tickets` quedan en memoria y se pierden al terminar el programa. Los pedidos simultáneos comparten el login, y si otro programa que usa la misma carpeta lo sacó antes, se usa ese.
 
 `fileTickets` los guarda solo para el dueño del archivo; con `claveDeCifrado` (32 bytes), además cifrados. Para otro lugar, como una base de datos, alcanza con un objeto con `leer` y `guardar`.
+
+## Usar un servicio
+
+```js
+import { createServices } from '@arcli/sdk/arca';
+
+const arca = createServices({ acceso, cuit: '20111111112', entorno: 'testing' });
+
+const { FECompUltimoAutorizadoResult } = await arca.wsfe.FECompUltimoAutorizado({ PtoVta: 4, CbteTipo: 11 });
+```
+
+Las operaciones y los campos son los de ARCA, y la credencial la agrega el SDK. Un pedido con un campo que falta, sobra o es de otro tipo no compila, y desde JavaScript falla antes de mandarse.
+
+En la respuesta todo es opcional, porque ARCA no siempre manda lo que dice su WSDL; las listas están siempre, aunque vacías. Lo que ARCA rechaza viene ahí (`Errors`, `Observaciones`), no como error.
+
+Una consulta se puede cancelar con `{ senal }`. Lo que emite, informa o acepta algo no se puede cancelar ni se reintenta solo.
+
+| Servicio                                                                       | Qué es                                               |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| `wsfe`                                                                         | Factura electrónica A, B, C, M y FCE, con CAE y CAEA |
+| `wsfex`                                                                        | Factura de exportación                               |
+| `wsmtxca`                                                                      | Factura con detalle de ítems                         |
+| `wsbfe`                                                                        | Bonos fiscales                                       |
+| `wsct`                                                                         | Comprobantes de turismo                              |
+| `wsfecred`                                                                     | Registro de Facturas de Crédito Electrónicas         |
+| `wscdc`                                                                        | Constatar comprobantes                               |
+| `ws_sr_constancia_inscripcion`                                                 | Constancia de inscripción                            |
+| `ws_sr_padron_a4`, `ws_sr_padron_a10`, `ws_sr_padron_a13`, `ws_sr_padron_a100` | Padrón                                               |
+| `wsapoc`                                                                       | Contribuyentes apócrifos                             |
+| `veconsumerws`                                                                 | Comunicaciones del Domicilio Fiscal Electrónico      |
+| `wsaa`                                                                         | Login: lo usa `ArcaAccess`                           |
 
 ## Errores
 

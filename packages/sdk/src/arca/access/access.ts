@@ -135,6 +135,10 @@ export class ArcaAccess {
     return senal ? abandonable(login, senal) : login;
   }
 
+  public get entorno(): ArcaEnvironment {
+    return this.options.entorno;
+  }
+
   private now(): number {
     return Date.now() + this.clockOffsetMs;
   }

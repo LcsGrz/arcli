@@ -40,7 +40,7 @@ Todo lo que el CLI hace por flags existe también en lo demás. Es lo que más v
 
 - **Dos partes separadas:** `arca/` dice lo que dice ARCA, con sus nombres y sus códigos. Una regla, un nombre o un valor por defecto nuestro va en `helpers/`. Un dato que el SDK completa solo, dentro de `arca/`, es un hallazgo.
 - **Una emisión no se reintenta sola:** buscá cada `catch`, bucle o espera que pueda volver a mandar un pedido que emite, informa o acepta algo en ARCA. Tampoco se cancela una vez enviada. Si no se sabe qué pasó, el resultado es `dudoso`, con el número para consultarlo.
-- **Lo generado no se edita:** un cambio a mano en `generated.ts` o `types.ts` se pierde al volver a generar; se cambia el generador o el WSDL.
+- **Lo generado no se edita:** un cambio a mano en `definition.ts`, `types.ts` o `services/index.ts` se pierde al volver a generar; se cambia el generador o el WSDL.
 - **Sin ataduras a ARCLI:** no importa `src/` ni `@arcasdk/core`, no lee la config de ARCLI y no escribe en la terminal.
 
 ## Tests

@@ -1,0 +1,91 @@
+/**
+ * Los servicios que trae el SDK. Lo demás sale de sus WSDL, que se bajan de `url` y quedan en
+ * `src/arca/services/<servicio>/wsdl`. `writes` son las operaciones que emiten, informan o aceptan algo: no se pueden
+ * cancelar. Una que no está ahí ni parece una consulta (`READS`) frena la generación.
+ */
+const NET = { produccion: 'https://servicios1.afip.gov.ar', testing: 'https://wswhomo.afip.gov.ar' };
+const PADRON = { produccion: 'https://aws.afip.gov.ar', testing: 'https://awshomo.afip.gov.ar' };
+const JAVA = { produccion: 'https://serviciosjava.afip.gob.ar', testing: 'https://fwshomo.afip.gov.ar' };
+
+const at = (hosts, path) => ({ produccion: `${hosts.produccion}${path}`, testing: `${hosts.testing}${path}` });
+
+export const READS =
+  /^(FEParamGet|FEComp|FEXGet|FEXCheck_|BFEGet|consultar|obtener|getPersona|getIdPersona|getParameter|GetAll|GetPublicacion|ComprobanteConstatar$)|Consultar$|dummy$/i;
+
+export const SERVICES = {
+  veconsumerws: {
+    title: 'Comunicaciones del Domicilio Fiscal Electrónico',
+    url: {
+      produccion: 'https://infraestructura.afip.gob.ar/ve-ws/services/veconsumer',
+      testing: 'https://stable-middleware-tecno-ext.afip.gob.ar/ve-ws/services/veconsumer',
+    },
+    // Da la comunicación por leída, con efecto legal.
+    writes: ['consumirComunicacion'],
+  },
+  ws_sr_constancia_inscripcion: {
+    title: 'Constancia de inscripción',
+    url: at(PADRON, '/sr-padron/webservices/personaServiceA5'),
+  },
+  ws_sr_padron_a10: { title: 'Padrón, alcance 10', url: at(PADRON, '/sr-padron/webservices/personaServiceA10') },
+  ws_sr_padron_a100: {
+    title: 'Tablas del padrón',
+    url: at(PADRON, '/sr-parametros/webservices/parameterServiceA100'),
+  },
+  ws_sr_padron_a13: { title: 'Padrón, alcance 13', url: at(PADRON, '/sr-padron/webservices/personaServiceA13') },
+  ws_sr_padron_a4: { title: 'Padrón, alcance 4', url: at(PADRON, '/sr-padron/webservices/personaServiceA4') },
+  wsaa: {
+    title: 'Login. Para entrar, `ArcaAccess`',
+    url: {
+      produccion: 'https://wsaa.afip.gov.ar/ws/services/LoginCms',
+      testing: 'https://wsaahomo.afip.gov.ar/ws/services/LoginCms',
+    },
+    writes: ['loginCms'],
+  },
+  wsapoc: {
+    title: 'Contribuyentes apócrifos',
+    url: {
+      produccion: 'https://eapoc-ws.afip.gob.ar/service.asmx',
+      testing: 'https://eapoc-ws-qaext.afip.gob.ar/service.asmx',
+    },
+  },
+  wsbfe: { title: 'Bonos fiscales electrónicos', url: at(NET, '/wsbfev1/service.asmx'), writes: ['BFEAuthorize'] },
+  wscdc: { title: 'Constatación de comprobantes', url: at(NET, '/WSCDC/service.asmx') },
+  wsct: { title: 'Comprobantes de turismo', url: at(JAVA, '/wsct/CTService'), writes: ['autorizarComprobante'] },
+  wsfe: {
+    title: 'Factura electrónica A, B, C, M y FCE',
+    url: at(NET, '/wsfev1/service.asmx'),
+    writes: ['FECAEARegInformativo', 'FECAEASinMovimientoInformar', 'FECAEASolicitar', 'FECAESolicitar'],
+  },
+  wsfecred: {
+    title: 'Registro de Facturas de Crédito Electrónicas',
+    url: at(JAVA, '/wsfecred/FECredService'),
+    writes: [
+      'aceptarFECred',
+      'informarCancelacionTotalFECred',
+      'informarFacturaAgtDptoCltv',
+      'modificarOpcionTransferencia',
+      'rechazarFECred',
+      'rechazarNotaDC',
+    ],
+  },
+  wsfex: {
+    title: 'Factura electrónica de exportación',
+    url: at(NET, '/wsfexv1/service.asmx'),
+    writes: ['FEXAuthorize'],
+  },
+  wsmtxca: {
+    // El WSDL de testing viene sin los tipos (25/12/2026): se usan los de producción.
+    brokenTypes: 'testing',
+    title: 'Factura electrónica con detalle de ítems',
+    url: at(JAVA, '/wsmtxca/services/MTXCAService'),
+    writes: [
+      'autorizarAjusteIVA',
+      'autorizarComprobante',
+      'informarAjusteIVACAEA',
+      'informarCAEANoUtilizado',
+      'informarCAEANoUtilizadoPtoVta',
+      'informarComprobanteCAEA',
+      'solicitarCAEA',
+    ],
+  },
+};

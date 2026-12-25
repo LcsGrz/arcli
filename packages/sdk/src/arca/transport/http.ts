@@ -2,6 +2,7 @@ import type { IncomingMessage } from 'node:http';
 import { type Agent, request as httpsRequest } from 'node:https';
 
 import { ArcaError } from './errors.js';
+import { splitMultipart } from './multipart.js';
 
 export interface HttpRequest {
   /** Para salir por un proxy. Sin él, cada pedido abre su conexión. */
@@ -17,6 +18,8 @@ export interface HttpRequest {
 }
 
 export interface HttpAnswer {
+  /** Las partes que acompañan al XML, por su identificador. */
+  readonly attachments: ReadonlyMap<string, Buffer>;
   readonly body: string;
   /** La hora del servidor, si la mandó. */
   readonly date: string | undefined;
@@ -36,7 +39,7 @@ const CIPHERS_WITHOUT_DHE = 'DEFAULT:!DHE';
 /**
  * Nunca falla por el texto: un byte mal codificado en una observación no puede tapar el CAE que viene al lado.
  */
-function decodeBody(body: Buffer, contentType = ''): string {
+function decodeBody(body: Buffer, contentType: string): string {
   const declared =
     /charset="?([\w-]+)/i.exec(contentType)?.[1] ??
     /^<\?xml[^>]*encoding=["']([\w-]+)/.exec(body.toString('latin1', 0, 200))?.[1];
@@ -119,8 +122,16 @@ export async function postXml(options: HttpRequest): Promise<HttpAnswer> {
       });
       answer.on('end', () => {
         settle(() => {
+          const contentType = answer.headers['content-type'] ?? '';
+          const content = Buffer.concat(chunks);
+          const { attachments, root } = splitMultipart(content, contentType) ?? {
+            attachments: new Map<string, Buffer>(),
+            root: { body: content, contentType },
+          };
+
           resolve({
-            body: decodeBody(Buffer.concat(chunks), answer.headers['content-type']),
+            attachments,
+            body: decodeBody(root.body, root.contentType),
             date: answer.headers.date,
             status: status ?? 0,
           });

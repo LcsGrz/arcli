@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+
+import { createServices } from '../create-services.js';
+
+/** Los servicios generados contra ARCA testing, sin certificado: `bun run test:arca packages/sdk`. */
+const services = createServices({ entorno: 'testing' });
+
+describe('el estado de cada servicio, con lo generado', () => {
+  it.concurrent.each([
+    ['veconsumerws', async () => services.veconsumerws.dummy()],
+    ['ws_sr_constancia_inscripcion', async () => services.ws_sr_constancia_inscripcion.dummy()],
+    ['ws_sr_padron_a10', async () => services.ws_sr_padron_a10.dummy()],
+    ['ws_sr_padron_a100', async () => services.ws_sr_padron_a100.dummy()],
+    ['ws_sr_padron_a13', async () => services.ws_sr_padron_a13.dummy()],
+    ['ws_sr_padron_a4', async () => services.ws_sr_padron_a4.dummy()],
+    ['wsapoc', async () => services.wsapoc.Dummy()],
+    ['wsbfe', async () => services.wsbfe.BFEDummy()],
+    ['wscdc', async () => services.wscdc.ComprobanteDummy()],
+    ['wsct', async () => services.wsct.dummy()],
+    ['wsfe', async () => services.wsfe.FEDummy()],
+    ['wsfecred', async () => services.wsfecred.dummy()],
+    ['wsfex', async () => services.wsfex.FEXDummy()],
+    ['wsmtxca', async () => services.wsmtxca.dummy()],
+  ])('%s', async (_name, dummy) => {
+    const answer = JSON.stringify(await dummy());
+
+    expect(answer.match(/"OK"/gi), answer).toHaveLength(3);
+  });
+});

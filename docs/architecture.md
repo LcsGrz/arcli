@@ -175,6 +175,13 @@ Y del login (`src/arca/access`):
 - **La firma, con `node:crypto`.** El CMS se arma a mano (`der.ts`, `credential.ts`) y un test lo verifica con OpenSSL.
 - **El reloj corrido se corrige solo.** Si WSAA rechaza la hora, se toma la de su respuesta y se prueba una vez más. Es el único pedido que se repite: no emite nada.
 
+Y de los servicios (`src/arca/services`):
+
+- **Salen de los WSDL de ARCA**, que están en el repo. `bun run --filter @arcli/sdk generar` escribe los tipos, la definición de cada operación y el índice; no se editan a mano, y un test falla si no coinciden con los WSDL. Sumar un servicio es sumar sus dos WSDL y una entrada en `packages/sdk/scripts/services.mjs`.
+- **Lo que escribe en ARCA se marca a mano.** Una operación que no está marcada ni parece una consulta frena la generación: tomarla por consulta dejaría cancelarla. `consumirComunicacion` cuenta como escritura porque da por leída una notificación.
+- **Los dos entornos van juntos.** Lo que está en uno solo queda marcado, y llamarlo en el otro da un error que lo dice. Si un tipo cambia de uno a otro, la generación falla. El WSDL de WSMTXCA de testing se publica sin los tipos: se usan los de producción.
+- **Al pedido se le exige lo que dice el WSDL; a la respuesta, no.** Un campo de más en el pedido se rechaza, porque no llegaría a ARCA y nadie se enteraría. En la respuesta, uno que falta o no se entiende queda sin valor y no tapa el resto, y uno que el WSDL no nombra se entrega igual.
+
 ## Conexión con IA
 
 `arcli mcp` no suma operaciones: corre los comandos que ya existen. Es un servidor MCP por `stdio` que abre un programa de IA en la computadora de la persona. Atiende la revisión 2026-07-28 del protocolo y las anteriores.

@@ -118,6 +118,39 @@ describe('callSoap', () => {
     expect((await callSoap(query(server.url, { agent: server.agent }))).children[0]?.text).toBe('Ñandú');
   });
 
+  describe('una respuesta en partes (MTOM)', () => {
+    const FILE = Buffer.from([0, 13, 10, 45, 45, 255]);
+    const xml = OK.replace(
+      '<AppServer>OK</AppServer>',
+      '<content><xop:Include xmlns:xop="x" href="cid:uno%40afip"/></content>',
+    );
+    const parts = Buffer.concat([
+      Buffer.from('--uuid:1\r\nContent-Type: application/octet-stream\r\nContent-ID: <uno@afip>\r\n\r\n'),
+      FILE,
+      Buffer.from(
+        `\r\n--uuid:1\r\nContent-Type: application/xop+xml; charset=UTF-8\r\nContent-ID: <raiz>\r\n\r\n${xml}\r\n--uuid:1--`,
+      ),
+    ]);
+    const answering = async (body: Buffer) =>
+      arca((response) => {
+        response.setHeader('Content-Type', 'multipart/related; boundary="uuid:1"; start="<raiz>"');
+        response.end(body);
+      });
+
+    it('pone el adjunto en su campo, en base64', async () => {
+      const server = await answering(parts);
+      const answer = await callSoap(query(server.url, { agent: server.agent }));
+
+      expect(answer.children[0]).toMatchObject({ children: [], name: 'content', text: FILE.toString('base64') });
+    });
+
+    it('cortada, es ilegible', async () => {
+      const server = await answering(parts.subarray(0, -2));
+
+      expect(await failure(query(server.url, { agent: server.agent }))).toMatchObject({ codigo: 'RESPUESTA_ILEGIBLE' });
+    });
+  });
+
   it('sin DHE solo en el pedido que lo pide, sin tocar lo del proceso', async () => {
     const before = tls.DEFAULT_CIPHERS;
     const server = await arca((response) => response.end(OK));

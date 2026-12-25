@@ -222,7 +222,7 @@ const PACKAGE_IMPORTS = [
   },
 ];
 const ARCA_ON_HELPERS = {
-  regex: '^(\\.\\./)+(helpers|testing|index)(/|\\.js$|$)',
+  regex: '^(\\.\\./)+(helpers|testing)(/|$)',
   message: 'arca/ es solo lo de ARCA: las ayudas de ARCLI llaman a arca/, nunca al revés.',
 };
 
