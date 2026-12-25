@@ -9,7 +9,7 @@ Tiene dos partes:
 - `@arcli/sdk/arca`: los servicios de ARCA tal como son, con sus nombres.
 - `@arcli/sdk`: las ayudas de ARCLI, con nombres claros, armadas sobre la otra.
 
-Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 15 servicios con sus tipos. De las ayudas está el cálculo de importes.
+Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 15 servicios con sus tipos. De las ayudas están el cálculo de importes, el QR y la constatación.
 
 ## Entrar a ARCA
 
@@ -127,6 +127,24 @@ const { total, neto, iva, exento, noGravado, alicuotas } = calcularImportes({
 - Los precios y las cantidades llevan hasta 6 decimales, con punto. Un precio o un descuento negativo es un error.
 - El descuento sobre el total se reparte entre las alícuotas según lo que pesa cada una. Si los precios tienen el IVA adentro, el descuento en pesos también.
 - El IVA se calcula una vez por alícuota, no por ítem. Las partes suman siempre el total, y la mitad exacta de un centavo redondea al par, como dice el manual de ARCA.
+
+## Saber si una factura es real
+
+`constatar` le pregunta a ARCA si autorizó un comprobante. Alcanza con el enlace de su QR, que se lee sin abrirlo. El certificado tiene que estar autorizado a `wscdc`.
+
+```js
+import { constatar } from '@arcli/sdk';
+
+const { estado, motivos } = await constatar(arca, enlaceDelQr);
+```
+
+| `estado`      | Qué quiere decir                                                               |
+| ------------- | ------------------------------------------------------------------------------ |
+| `autorizado`  | ARCA lo autorizó con estos datos                                               |
+| `no coincide` | No existe, o algún dato es otro: `motivos` dice cuál, con las palabras de ARCA |
+| `sin revisar` | ARCA no aceptó la consulta. No dice nada del comprobante                       |
+
+`leerQr(enlace)` devuelve los datos del QR sin consultar nada, y `armarQr(comprobante)` arma el enlace para imprimirlo.
 
 ## Errores
 
