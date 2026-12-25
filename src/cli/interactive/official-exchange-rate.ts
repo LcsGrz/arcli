@@ -128,9 +128,9 @@ export interface ExportExchangeRateLoader {
 
 /**
  * La cotizacion de aduana que toma `arcli fe` sin `--cotizacion-moneda`: la de WSFEX (`FEXGetPARAM_MON_CON_COTIZACION`)
- * del dia que pide ARCA (`resolveExportQuotationDate` y `readExportQuotations`), una vez por moneda y dia en el flujo,
- * como sugerencia de la pregunta. Si falla o ARCA no la informa, `undefined`: la pregunta arranca vacia y la vista
- * previa vuelve a intentar.
+ * del dia que pide ARCA (`resolveExportQuotationDate` y `readExportQuotations`), una vez por moneda, dia y regla en el
+ * flujo, como sugerencia de la pregunta. Si falla o ARCA no la informa, `undefined`: la pregunta arranca vacia y la
+ * vista previa vuelve a intentar.
  */
 export function exportExchangeRateLoader(gateway: Pick<ExportGateway, 'getQuotations'>): ExportExchangeRateLoader {
   const quotationDateOf = (query: ExportExchangeRateQuery) => {
@@ -146,7 +146,12 @@ export function exportExchangeRateLoader(gateway: Pick<ExportGateway, 'getQuotat
   };
   const codeOf = (query: ExportExchangeRateQuery) => resolveBillingCurrencyCode(query.currencyCode);
 
-  const keyOf = (query: ExportExchangeRateQuery) => `${codeOf(query)}|${quotationDateOf(query).date}`;
+  // Con la regla: pedida al mismo dia, la del dia habil anterior y la de bienes pueden ser distintas.
+  const keyOf = (query: ExportExchangeRateQuery) => {
+    const { date, rule } = quotationDateOf(query);
+
+    return `${codeOf(query)}|${date}|${rule}`;
+  };
   const unpublished = new Set<string>();
 
   const load = cachedRateLoader<ExportExchangeRateQuery>(keyOf, async (query) => {

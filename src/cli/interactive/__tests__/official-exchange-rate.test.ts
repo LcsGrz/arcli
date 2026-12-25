@@ -174,11 +174,15 @@ describe('exportExchangeRateLoader (NAV-9)', () => {
         : { code: 'DOL', date: '20261116', rate: 1400 },
     ]);
 
-    expect(await exportExchangeRateLoader({ getQuotations })({ currencyCode: 'DOL', exportType: 2 })).toEqual({
-      rate: 1450,
+    const load = exportExchangeRateLoader({ getQuotations });
+
+    expect(await load({ currencyCode: 'DOL', exportType: 2 })).toEqual({ rate: 1450, source: 'arca' });
+    expect(getQuotations.mock.calls).toEqual([['20261117'], ['20261118']]);
+    // En bienes, la misma fecha pedida no busca una más nueva: no sale de lo ya consultado para servicios.
+    expect(await load({ currencyCode: 'DOL', exportType: 1, voucherDate: '17/11/2026' })).toEqual({
+      rate: 1400,
       source: 'arca',
     });
-    expect(getQuotations.mock.calls).toEqual([['20261117'], ['20261118']]);
   });
 
   it('distingue la moneda que ARCA no publica de una consulta que falló o vino vacía (ARQ-22)', async () => {
