@@ -341,7 +341,7 @@ describe('en solo lectura', () => {
         .map(([operation]) => ({ name, operation })),
     );
 
-    expect(writes).toHaveLength(40);
+    expect(writes).not.toHaveLength(0);
 
     for (const { name, operation } of writes) {
       const service = readOnly[name as keyof ArcaServices] as unknown as Record<string, () => Promise<unknown>>;

@@ -14,8 +14,10 @@ Todo va en `src/arca/`, con los nombres de ARCA. Una ayuda con nombres claros es
 En el [catálogo de ARCA](https://www.arca.gob.ar/ws/documentacion/catalogo.asp) está el manual vigente. De ahí salen:
 
 - la dirección de testing y la de producción (`pdftotext -layout manual.pdf - | grep -oiE 'https?://[^ ]+'`);
-- el nombre para pedir el ticket, en la parte de WSAA. Es la clave de la entrada en `services.mjs`, tal cual;
+- el nombre para pedir el ticket, en la parte de WSAA. Es la clave de la entrada en `services.mjs`, tal cual. Si hay certificado de testing, confirmalo pidiendo el ticket: `coe.notAuthorized` quiere decir que el nombre existe; `wsn.notFound`, que no;
 - qué hace cada operación, y quién puede usar el servicio.
+
+Fijate con `file manual.pdf` que lo que bajaste sea un PDF: a veces el enlace del catálogo está roto y baja una página de error. En ese caso buscá una copia del mismo enlace en [Internet Archive](https://web.archive.org) y anotá en el informe qué versión usaste y cuál es la vigente, para repasarlo cuando vuelva.
 
 **Listo cuando:** `curl -s '<dirección>?wsdl'` devuelve un XML `definitions` en los dos entornos. Si uno contesta 503 o no contesta, probá de nuevo más tarde: sin los dos no se genera. Si da 404, la dirección es otra; no la adivines, buscala en el manual.
 
@@ -23,9 +25,11 @@ En el [catálogo de ARCA](https://www.arca.gob.ar/ws/documentacion/catalogo.asp)
 
 En `packages/sdk/scripts/services.mjs`, por orden alfabético: `title`, `url` (con `at(JAVA, …)`, `at(NET, …)` o `at(PADRON, …)` si el servidor es uno de esos) y `writes`.
 
-En `writes` va cada operación que emite, informa, acepta, anula, confirma o modifica algo en ARCA. Se decide **leyendo el manual**, no por el nombre: `consumirComunicacion`, de `veconsumerws`, parece una lectura y da la comunicación por leída, con efecto legal. Si el manual no alcanza para saberlo, va en `writes`.
+En `writes` va cada operación que emite, informa, acepta, anula, confirma o modifica algo en ARCA. Se decide **leyendo el manual**, no por el nombre: `consumirComunicacion`, de `veconsumerws`, parece una lectura y da la comunicación por leída, con efecto legal. Mirá también las validaciones, la respuesta y el historial de cambios del manual. Que una operación conteste como una consulta no prueba que solo lea. Si el manual no alcanza para saberlo, va en `writes`.
 
-La expresión `READS` reconoce los nombres que solo leen. Si el servicio usa otro prefijo de lectura, sumalo ahí, y fijate que no abarque ninguna operación que escriba en otro servicio.
+**Ningún test detecta una mala clasificación**: solo esta lectura.
+
+La expresión `READS` reconoce los nombres que solo leen. Si el servicio usa otro prefijo de lectura, sumalo ahí. `generar` frena si abarca una operación que está en `writes`, pero no avisa si abarca una que falta en `writes`: revisá qué nombres nuevos reconoce.
 
 ## 3. Bajar y generar
 
@@ -34,7 +38,7 @@ bun run --filter @arcli/sdk vigilar --guardar <servicio>
 bun run --filter @arcli/sdk generar
 ```
 
-`generar` frena si algo no cierra. Cada mensaje tiene su arreglo:
+`vigilar --guardar` muestra el servicio nuevo como un cambio y sale con 0 si bajó todo. `generar` frena si algo no cierra. Cada mensaje tiene su arreglo:
 
 | Dice                                       | Qué hacer                                                                                                                             |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -49,12 +53,12 @@ bun run --filter @arcli/sdk generar
 
 - En `types.ts`, cada operación con `Write` está en `writes` y el resto es de verdad una consulta. Repasalas una por una con el manual abierto.
 - La credencial no aparece en lo que recibe cada operación.
-- `git diff --stat`: los servicios que ya estaban no cambiaron.
+- `git status --short` y `git diff --stat` (el segundo no muestra las carpetas nuevas): los servicios que ya estaban no cambiaron.
 
 ## 5. Probar
 
-1. En `scripts/__tests__/generate.test.mjs`, el total de operaciones y la lista de las que escriben.
-2. En `src/arca/services/__tests__/services.arca.ts`, la operación de estado (`dummy` o parecida). Corre contra testing sin certificado: `bun run test:arca packages/sdk/src/arca/services`.
+1. En `scripts/__tests__/generate.test.mjs`, las cantidades: servicios, operaciones, las que escriben y las que van sin credencial (la de estado y el login).
+2. En `src/arca/services/__tests__/services.arca.ts`, la operación de estado (`dummy` o parecida). Corre contra testing sin certificado: `bun run test:arca packages/sdk/src/arca/services`. Puede fallar por otro servicio caído: para ver solo el tuyo, `-t <servicio>`.
 3. Una consulta con certificado, si está autorizado en testing: se suma a `src/helpers/__tests__/queries.arca.ts`, con las variables de `login.arca.ts`.
 
 Las operaciones que escriben se prueban solo en testing. Nunca en producción.
@@ -68,6 +72,7 @@ Las operaciones que escriben se prueban solo en testing. Nunca en producción.
 ## 6. Documentar y verificar
 
 - En `packages/sdk/README.md`, la tabla de "Usar un servicio" (qué es y qué se probó) y la cantidad de servicios de la introducción.
+- Buscá el nombre del servicio en el README y en los tests (`grep -rn <servicio> packages/sdk`): si era el ejemplo de "un servicio que no está", cambialo por otro que siga afuera.
 - `bun run lint`, `bun run typecheck`, `bun run --filter @arcli/sdk build` y `bunx vitest run packages/sdk`.
 
 **Listo cuando:** pasa todo eso, y el informe dice qué operaciones escriben y por qué, qué se probó contra testing y qué no.

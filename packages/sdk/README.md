@@ -10,7 +10,7 @@ Tiene tres entradas:
 - `@arcli/sdk`: las ayudas de ARCLI, con nombres claros, armadas sobre la otra.
 - `@arcli/sdk/pruebas`: una ARCA simulada, para probar tu programa sin conexión.
 
-Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 16 servicios con sus tipos. De las ayudas están emitir A, B, C, M, E y FCE, el cálculo de importes, el QR, la constatación, el padrón, las tablas y el certificado. El login, todas las consultas de facturación y las emisiones andan contra ARCA testing; el padrón todavía no se pudo probar ahí.
+Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 26 servicios con sus tipos. De las ayudas están emitir A, B, C, M, E y FCE, el cálculo de importes, el QR, la constatación, el padrón, las tablas y el certificado. El login, todas las consultas de facturación y las emisiones andan contra ARCA testing; el padrón todavía no se pudo probar ahí.
 
 ## Emitir una factura
 
@@ -129,6 +129,14 @@ Una consulta se puede cancelar con `{ senal }`. Lo que emite, informa o acepta a
 | `wsbfe`                                                                        | Bonos fiscales                                       | Solo el estado                |
 | `wsct`                                                                         | Comprobantes de turismo                              | Solo el estado                |
 | `wslpg`                                                                        | Liquidación de granos y certificados de depósito     | Solo el estado                |
+| `wscpe`                                                                        | Carta de porte electrónica                           | Solo el estado                |
+| `wslsp`                                                                        | Liquidaciones de hacienda, carne y aves              | Solo el estado                |
+| `wslum`                                                                        | Liquidación mensual de leche                         | Solo el estado                |
+| `wslca`                                                                        | Liquidación de caña de azúcar                        | Solo el estado                |
+| `wsltv`                                                                        | Liquidación de tabaco verde                          | Solo el estado                |
+| `wstabaco`                                                                     | Régimen tabacalero                                   | Solo el estado                |
+| `wsremcarne`, `wsremharina`, `wsremazucar`                                     | Remitos de carne, harina y azúcar                    | Solo el estado                |
+| `wsseg`                                                                        | Seguros de caución                                   | Solo el estado                |
 | `wsapoc`                                                                       | Contribuyentes apócrifos                             | Solo el estado                |
 | `veconsumerws`                                                                 | Comunicaciones del Domicilio Fiscal Electrónico      | Solo el estado                |
 | `wsaa`                                                                         | Login: lo usa `ArcaAccess`                           | Todo                          |
@@ -164,11 +172,11 @@ ARCA tiene otros servicios, y publica nuevos. Con `createService` se usa cualqui
 ```js
 import { createService } from '@arcli/sdk/arca';
 
-const respuesta = await fetch('https://fwshomo.afip.gov.ar/wsltv/LtvService?wsdl');
-const tabaco = createService({ nombre: 'wsltv', wsdl: await respuesta.text(), consultas: ['dummy'] });
+const respuesta = await fetch('https://fwshomo.afip.gov.ar/wsicdb/IcdbService?wsdl');
+const registro = createService({ nombre: 'wsicdb', wsdl: await respuesta.text(), consultas: ['dummy'] });
 
-console.log(tabaco.operaciones);
-console.log(await tabaco.llamar('dummy'));
+console.log(registro.operaciones);
+console.log(await registro.llamar('dummy'));
 ```
 
 Para el resto de las operaciones se agregan `acceso` y `cuit`, como en `createServices`. `nombre` es el que usa ARCA para dar el ticket, y dónde va la credencial sale del WSDL.

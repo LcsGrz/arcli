@@ -17,12 +17,22 @@ describe('el estado de cada servicio, con lo generado', () => {
     ['wsapoc', async () => services.wsapoc.Dummy()],
     ['wsbfe', async () => services.wsbfe.BFEDummy()],
     ['wscdc', async () => services.wscdc.ComprobanteDummy()],
+    ['wscpe', async () => services.wscpe.dummy()],
     ['wsct', async () => services.wsct.dummy()],
     ['wsfe', async () => services.wsfe.FEDummy()],
     ['wsfecred', async () => services.wsfecred.dummy()],
     ['wsfex', async () => services.wsfex.FEXDummy()],
+    ['wslca', async () => services.wslca.dummy()],
     ['wslpg', async () => services.wslpg.dummy()],
+    ['wslsp', async () => services.wslsp.dummy()],
+    ['wsltv', async () => services.wsltv.dummy()],
+    ['wslum', async () => services.wslum.dummy()],
     ['wsmtxca', async () => services.wsmtxca.dummy()],
+    ['wsremazucar', async () => services.wsremazucar.dummy()],
+    ['wsremcarne', async () => services.wsremcarne.dummy()],
+    ['wsremharina', async () => services.wsremharina.dummy()],
+    ['wsseg', async () => services.wsseg.SEGDummy()],
+    ['wstabaco', async () => services.wstabaco.dummy()],
   ])('%s', async (_name, dummy) => {
     const answer = JSON.stringify(await dummy());
 
@@ -31,8 +41,8 @@ describe('el estado de cada servicio, con lo generado', () => {
 });
 
 it('un servicio que el SDK no trae, desde su WSDL', async () => {
-  const response = await fetch('https://fwshomo.afip.gov.ar/wsltv/LtvService?wsdl');
-  const service = createService({ consultas: ['dummy'], nombre: 'wsltv', wsdl: await response.text() });
+  const response = await fetch('https://fwshomo.afip.gov.ar/wsicdb/IcdbService?wsdl');
+  const service = createService({ consultas: ['dummy'], nombre: 'wsicdb', wsdl: await response.text() });
 
   expect(JSON.stringify(await service.llamar('dummy')).match(/"OK"/gi)).toHaveLength(3);
 });

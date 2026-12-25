@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Compara los WSDL que publica ARCA, en los dos entornos, con los guardados. Son públicos: no usa certificado.
-// Sale con 1 si algo cambió, o si no contestó ningún servicio. Que falte uno se dice, pero no es un cambio.
+// Sale con 1 si algo cambió (salvo con --guardar), o si no contestó ningún servicio. Que falte uno se dice, pero no es un cambio.
 //
 // Uso: bun run --filter @arcli/sdk vigilar [--guardar] [servicio…]
 // Con --guardar deja en el repo los que cambiaron y los que faltan; después van `generar` y los tests.
@@ -107,4 +107,5 @@ console.log(lines.join('\n'));
 
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
 
-process.exitCode = changed.length > 0 || silent.length === results.length ? 1 : 0;
+// Con --guardar, los cambios ya quedaron en el repo: falla solo si algo no se pudo bajar.
+process.exitCode = (flags.guardar ? silent.length > 0 : changed.length > 0) || silent.length === results.length ? 1 : 0;

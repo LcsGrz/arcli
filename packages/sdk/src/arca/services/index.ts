@@ -10,12 +10,22 @@ import { wsaa } from './wsaa/definition.js';
 import { wsapoc } from './wsapoc/definition.js';
 import { wsbfe } from './wsbfe/definition.js';
 import { wscdc } from './wscdc/definition.js';
+import { wscpe } from './wscpe/definition.js';
 import { wsct } from './wsct/definition.js';
 import { wsfe } from './wsfe/definition.js';
 import { wsfecred } from './wsfecred/definition.js';
 import { wsfex } from './wsfex/definition.js';
+import { wslca } from './wslca/definition.js';
 import { wslpg } from './wslpg/definition.js';
+import { wslsp } from './wslsp/definition.js';
+import { wsltv } from './wsltv/definition.js';
+import { wslum } from './wslum/definition.js';
 import { wsmtxca } from './wsmtxca/definition.js';
+import { wsremazucar } from './wsremazucar/definition.js';
+import { wsremcarne } from './wsremcarne/definition.js';
+import { wsremharina } from './wsremharina/definition.js';
+import { wsseg } from './wsseg/definition.js';
+import { wstabaco } from './wstabaco/definition.js';
 import type { Service_veconsumerws } from './veconsumerws/types.js';
 import type { Service_ws_sr_constancia_inscripcion } from './ws_sr_constancia_inscripcion/types.js';
 import type { Service_ws_sr_padron_a10 } from './ws_sr_padron_a10/types.js';
@@ -26,12 +36,22 @@ import type { Service_wsaa } from './wsaa/types.js';
 import type { Service_wsapoc } from './wsapoc/types.js';
 import type { Service_wsbfe } from './wsbfe/types.js';
 import type { Service_wscdc } from './wscdc/types.js';
+import type { Service_wscpe } from './wscpe/types.js';
 import type { Service_wsct } from './wsct/types.js';
 import type { Service_wsfe } from './wsfe/types.js';
 import type { Service_wsfecred } from './wsfecred/types.js';
 import type { Service_wsfex } from './wsfex/types.js';
+import type { Service_wslca } from './wslca/types.js';
 import type { Service_wslpg } from './wslpg/types.js';
+import type { Service_wslsp } from './wslsp/types.js';
+import type { Service_wsltv } from './wsltv/types.js';
+import type { Service_wslum } from './wslum/types.js';
 import type { Service_wsmtxca } from './wsmtxca/types.js';
+import type { Service_wsremazucar } from './wsremazucar/types.js';
+import type { Service_wsremcarne } from './wsremcarne/types.js';
+import type { Service_wsremharina } from './wsremharina/types.js';
+import type { Service_wsseg } from './wsseg/types.js';
+import type { Service_wstabaco } from './wstabaco/types.js';
 
 export type * as veconsumerws from './veconsumerws/types.js';
 export type * as ws_sr_constancia_inscripcion from './ws_sr_constancia_inscripcion/types.js';
@@ -43,12 +63,22 @@ export type * as wsaa from './wsaa/types.js';
 export type * as wsapoc from './wsapoc/types.js';
 export type * as wsbfe from './wsbfe/types.js';
 export type * as wscdc from './wscdc/types.js';
+export type * as wscpe from './wscpe/types.js';
 export type * as wsct from './wsct/types.js';
 export type * as wsfe from './wsfe/types.js';
 export type * as wsfecred from './wsfecred/types.js';
 export type * as wsfex from './wsfex/types.js';
+export type * as wslca from './wslca/types.js';
 export type * as wslpg from './wslpg/types.js';
+export type * as wslsp from './wslsp/types.js';
+export type * as wsltv from './wsltv/types.js';
+export type * as wslum from './wslum/types.js';
 export type * as wsmtxca from './wsmtxca/types.js';
+export type * as wsremazucar from './wsremazucar/types.js';
+export type * as wsremcarne from './wsremcarne/types.js';
+export type * as wsremharina from './wsremharina/types.js';
+export type * as wsseg from './wsseg/types.js';
+export type * as wstabaco from './wstabaco/types.js';
 
 /** Los servicios de ARCA, con sus nombres. */
 export interface ArcaServices {
@@ -72,6 +102,8 @@ export interface ArcaServices {
   readonly wsbfe: Service_wsbfe;
   /** Constatación de comprobantes. */
   readonly wscdc: Service_wscdc;
+  /** Carta de porte electrónica. */
+  readonly wscpe: Service_wscpe;
   /** Comprobantes de turismo. */
   readonly wsct: Service_wsct;
   /** Factura electrónica A, B, C, M y FCE. */
@@ -80,10 +112,28 @@ export interface ArcaServices {
   readonly wsfecred: Service_wsfecred;
   /** Factura electrónica de exportación. */
   readonly wsfex: Service_wsfex;
+  /** Liquidación de caña de azúcar. */
+  readonly wslca: Service_wslca;
   /** Liquidación primaria y secundaria de granos, y certificados de depósito. */
   readonly wslpg: Service_wslpg;
+  /** Liquidaciones del sector pecuario y avícola. */
+  readonly wslsp: Service_wslsp;
+  /** Liquidación de tabaco verde. */
+  readonly wsltv: Service_wsltv;
+  /** Liquidación mensual única de leche. */
+  readonly wslum: Service_wslum;
   /** Factura electrónica con detalle de ítems. */
   readonly wsmtxca: Service_wsmtxca;
+  /** Remito electrónico de azúcar. */
+  readonly wsremazucar: Service_wsremazucar;
+  /** Remito electrónico cárnico. */
+  readonly wsremcarne: Service_wsremcarne;
+  /** Remito electrónico de harinas de trigo. */
+  readonly wsremharina: Service_wsremharina;
+  /** Seguros de caución. */
+  readonly wsseg: Service_wsseg;
+  /** Régimen tabacalero. */
+  readonly wstabaco: Service_wstabaco;
 }
 
 export const DEFINITIONS = {
@@ -97,10 +147,20 @@ export const DEFINITIONS = {
   wsapoc,
   wsbfe,
   wscdc,
+  wscpe,
   wsct,
   wsfe,
   wsfecred,
   wsfex,
+  wslca,
   wslpg,
+  wslsp,
+  wsltv,
+  wslum,
   wsmtxca,
+  wsremazucar,
+  wsremcarne,
+  wsremharina,
+  wsseg,
+  wstabaco,
 } as const;
