@@ -9,7 +9,7 @@ Tiene dos partes:
 - `@arcli/sdk/arca`: los servicios de ARCA tal como son, con sus nombres.
 - `@arcli/sdk`: las ayudas de ARCLI, con nombres claros, armadas sobre la otra.
 
-Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 15 servicios con sus tipos. Faltan las ayudas.
+Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 15 servicios con sus tipos. De las ayudas está el cálculo de importes.
 
 ## Entrar a ARCA
 
@@ -80,6 +80,29 @@ Para el resto de las operaciones se agregan `acceso` y `cuit`, como en `createSe
 - Los pedidos se controlan contra el WSDL antes de mandarse, pero sin tipos de TypeScript.
 - En `consultas` van las operaciones que solo leen, que son las que se pueden cancelar. Las demás se tratan como una emisión.
 - El WSDL tiene que ser del mismo entorno que `acceso`. Conviene guardarlo con tu programa: si se baja cada vez, un cambio de ARCA llega sin aviso.
+
+## Calcular los importes
+
+`calcularImportes` pasa de los precios a los importes que pide ARCA. No habla con ARCA ni necesita certificado.
+
+```js
+import { calcularImportes } from '@arcli/sdk';
+
+const { total, neto, iva, exento, noGravado, alicuotas } = calcularImportes({
+  letra: 'B',
+  preciosConIva: true,
+  items: [
+    { precio: 12100, cantidad: 2, iva: 21 },
+    { precio: '5500.50', iva: 'exento', descuento: { porcentaje: 10 } },
+  ],
+  descuento: { importe: 1000 },
+});
+```
+
+- `iva` es la alícuota (0, 2.5, 5, 10.5, 21 o 27), `'exento'` o `'no gravado'`. Con `letra: 'C'` no va, ni tampoco `preciosConIva`.
+- Los precios y las cantidades llevan hasta 6 decimales, con punto. Un precio o un descuento negativo es un error.
+- El descuento sobre el total se reparte entre las alícuotas según lo que pesa cada una. Si los precios tienen el IVA adentro, el descuento en pesos también.
+- El IVA se calcula una vez por alícuota, no por ítem. Las partes suman siempre el total, y la mitad exacta de un centavo redondea al par, como dice el manual de ARCA.
 
 ## Errores
 
