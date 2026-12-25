@@ -36,6 +36,20 @@ const pdf = await generateInvoicePdf(data, { copies: ['ORIGINAL', 'DUPLICADO'], 
 
 El paquete no puede saber si corresponde y ARCA no lo informa: la dibuja si viene, con cualquier letra. Mandala solo en los A.
 
+## Transparencia fiscal y otras leyendas
+
+`transparenciaFiscal` dibuja el recuadro del Régimen de Transparencia Fiscal al Consumidor (RG 5614, Ley 27.743) debajo de los totales, con un renglón por importe. `leyendas` son textos que salen debajo del CAE tal cual vienen, uno por renglón; `observaciones` sale después, con "Observaciones:" adelante:
+
+```js
+{
+  transparenciaFiscal: { ivaContenido: 2100, otrosImpuestosNacionalesIndirectos: 0 },
+  leyendas: ['Una leyenda obligatoria'],
+  observaciones: 'Entregar por la tarde.',
+}
+```
+
+Los tres son opcionales. El paquete no deduce a qué comprobantes les toca cada leyenda: las dibuja si vienen.
+
 ## Moneda
 
 `moneda` es el código de ARCA. Los pesos salen con `$`, el dólar (`DOL` y `002`) con `US$` y las demás con su código ISO: `EUR 15.000,00`.

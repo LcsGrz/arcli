@@ -1,8 +1,8 @@
 import { ARCA_MARKS } from './arca.js';
-import { BOLD, type Ctx, FONT, ITALIC, PX, useFont, write, writeSegments } from './context.js';
-import { formatDate } from './format.js';
+import { BOLD, box, type Ctx, FONT, ITALIC, PX, useFont, write, writeSegments } from './context.js';
+import { formatDate, formatMoney } from './format.js';
 import { buildArcaQrUrl, qrMatrix } from './qr.js';
-import { drawTotals } from './totals.js';
+import { drawTotals, leftColumn } from './totals.js';
 import type { InvoicePdfData } from './types.js';
 
 function drawQr(ctx: Ctx, data: InvoicePdfData, x: number, y: number): void {
@@ -57,6 +57,36 @@ function drawArcaLogo(ctx: Ctx, x: number, y: number): void {
   }
 }
 
+/** La transparencia fiscal en su recuadro: el título y un renglón por importe. Devuelve dónde termina. */
+function drawTransparency(ctx: Ctx, data: InvoicePdfData, y: number): number {
+  const { transparenciaFiscal: amounts } = data;
+
+  if (!amounts) {
+    return y;
+  }
+
+  const { iva, otherTaxes, title } = ARCA_MARKS.transparency;
+  const { color, size } = ARCA_MARKS.legends;
+  const column = leftColumn(ctx);
+  const pad = 5 * PX;
+  const top = y + 4 * PX;
+  const rows = [
+    [BOLD, title],
+    [FONT, `${iva} ${formatMoney(amounts.ivaContenido, data)}`],
+    [FONT, `${otherTaxes} ${formatMoney(amounts.otrosImpuestosNacionalesIndirectos, data)}`],
+  ] as const;
+  let cursor = top + pad;
+
+  for (const [font, text] of rows) {
+    cursor += write(ctx, text, column.x + pad, cursor, { color, font, size, width: column.width - 2 * pad });
+  }
+
+  cursor += pad;
+  box(ctx, column.x, top, column.width, cursor - top);
+
+  return cursor;
+}
+
 /** QR, logo de ARCA, CAE con su vencimiento y las leyendas: lo obligatorio, con medidas fijas. */
 function drawAuthorization(ctx: Ctx, data: InvoicePdfData, y: number): number {
   const { page, theme } = ctx;
@@ -81,9 +111,14 @@ function drawAuthorization(ctx: Ctx, data: InvoicePdfData, y: number): number {
     { color: ARCA_MARKS.color, size: ARCA_MARKS.cae.size, width: page.inner },
   );
 
-  if (data.observaciones) {
+  const legends = [
+    ...(data.leyendas ?? []),
+    ...(data.observaciones ? [`${theme.texts.observations} ${data.observaciones}`] : []),
+  ];
+
+  for (const legend of legends) {
     cursor += 3 * PX;
-    cursor += write(ctx, `${theme.texts.observations} ${data.observaciones}`, page.left, cursor, {
+    cursor += write(ctx, legend, page.left, cursor, {
       color: ARCA_MARKS.legends.color,
       font: ITALIC,
       size: ARCA_MARKS.legends.size,
@@ -94,7 +129,7 @@ function drawAuthorization(ctx: Ctx, data: InvoicePdfData, y: number): number {
   return cursor;
 }
 
-/** Totales, QR, CAE y leyendas, desde `y`. Devuelve dónde termina; con `ctx.dry`, solo mide. */
+/** Totales, transparencia fiscal, QR, CAE y leyendas, desde `y`. Devuelve dónde termina; con `ctx.dry`, solo mide. */
 export function drawSummary(ctx: Ctx, data: InvoicePdfData, y: number): number {
-  return drawAuthorization(ctx, data, drawTotals(ctx, data, y));
+  return drawAuthorization(ctx, data, drawTransparency(ctx, data, drawTotals(ctx, data, y)));
 }

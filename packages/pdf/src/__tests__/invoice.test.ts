@@ -221,7 +221,7 @@ describe('moneda extranjera', () => {
 
   it.each([
     ['A', FAMILIES['factura-a']],
-    ['B', { ...FAMILIES['factura-b'], observaciones: undefined }],
+    ['B', FAMILIES['factura-b']],
     ['C', FAMILIES['factura-c']],
     ['recibo C', FAMILIES['recibo-c']],
     ['E', { ...FAMILIES['factura-e'], divisa: undefined }],
@@ -642,6 +642,94 @@ describe('la leyenda junto a la letra', () => {
 
         expect(iva?.y).toBeGreaterThan(lines.at(-1)?.y ?? Infinity);
       }
+    },
+    PDF_TIMEOUT,
+  );
+});
+
+describe('transparencia fiscal y leyendas', () => {
+  const FACTURA_B = FAMILIES['factura-b'];
+  const TITULO = 'Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)';
+  const ROWS = [TITULO, 'IVA Contenido: $ 2.100,00', 'Otros Impuestos Nacionales Indirectos: $ 0,00'];
+  const items = (count: number) => Array.from({ length: count }, () => ({ ...ITEM, codigo: undefined }));
+
+  it.each([
+    ['una B común', FACTURA_B, 1],
+    [
+      'una B con tributos y observaciones',
+      {
+        ...FACTURA_B,
+        importeTributos: 60,
+        observaciones: 'Entregar por la tarde.',
+        tributos: [
+          { alicuota: 3, descripcion: 'Per./Ret. Ingresos Brutos', detalle: 'CABA', importe: 40 },
+          { descripcion: 'Tasa municipal', importe: 20 },
+        ],
+      },
+      1,
+    ],
+    ['una B en dólares, con su conversión', { ...FACTURA_B, cotizacion: 1500, moneda: 'DOL' }, 1],
+    ['una B de varias páginas', { ...FACTURA_B, items: items(90) }, 3],
+    ['un recibo B', { ...FACTURA_B, cbteDescripcion: 'RECIBO', cbteTipo: 9 }, 1],
+  ] satisfies [string, InvoicePdfData, number][])(
+    '%s la lleva una vez, un renglón por dato, entre los totales y el QR y sin encimarse',
+    async (_, data: InvoicePdfData, pages) => {
+      const pdf = await generate(data);
+      const start = pdf.texts.findIndex((entry) => entry.text === TITULO);
+      const rows = pdf.texts.slice(start, start + ROWS.length);
+      const rest = pdf.texts.filter((entry) => entry.page === pages && !rows.includes(entry));
+      const [top = 0, bottom = 0] = [rows[0]?.y, rows.at(-1)?.y];
+
+      expect(pdf.pages).toBe(pages);
+      expect(rows.map((entry) => entry.text)).toEqual(
+        data.moneda === 'DOL' ? ROWS.map((row) => row.replace('$', 'US$')) : ROWS,
+      );
+      expect(allText(pdf.texts).split(TITULO)).toHaveLength(2);
+      expect(rows.every((entry) => entry.page === pages)).toBe(true);
+      // Ningún otro texto a la altura del recuadro: lo de antes termina arriba y el QR y el CAE empiezan abajo.
+      expect(rest.filter((entry) => entry.y > top - 10 && entry.y < bottom + 6)).toEqual([]);
+      expect(rest.find((entry) => entry.text === 'ARCA')?.y).toBeGreaterThan(bottom);
+      expect(overlaps(pdf.texts)).toEqual([]);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'si el recuadro no entra debajo del detalle, los totales pasan enteros a otra página',
+    async () => {
+      const pagesWith = async (data: InvoicePdfData) => (await generate(data)).pages;
+      const without = { ...FACTURA_B, transparenciaFiscal: undefined };
+      const counts = Array.from({ length: 40 }, (_, index) => index + 1);
+      let moved: ReturnType<typeof readPdf> | undefined;
+
+      for (const count of counts) {
+        const pdf = await generate({ ...FACTURA_B, items: items(count) });
+
+        if (pdf.pages === 2 && (await pagesWith({ ...without, items: items(count) })) === 1) {
+          moved = pdf;
+          break;
+        }
+      }
+
+      const pageOf = (start: string) => moved?.texts.find((entry) => entry.text.startsWith(start))?.page;
+
+      expect([TITULO, 'Importe Total:', 'CAE N°'].map(pageOf)).toEqual([2, 2, 2]);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    '"Observaciones:" va solo adelante de las observaciones, no de las leyendas',
+    async () => {
+      const data = FAMILIES['factura-a-monotributista'];
+      const [leyenda = ''] = data.leyendas ?? [];
+      const alone = squash(allText((await generate(data)).texts));
+      const both = squash(allText((await generate({ ...data, observaciones: 'Pedido 7' })).texts));
+
+      expect(alone).toContain(squash(leyenda));
+      expect(alone).not.toContain('Observaciones');
+      expect(both).toContain(squash(`${leyenda} Observaciones: Pedido 7`));
+      expect(allText((await generate(FACTURA_B)).texts)).not.toContain('Observaciones');
     },
     PDF_TIMEOUT,
   );
