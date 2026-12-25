@@ -95,7 +95,7 @@ Cada tipo de dato se muestra con un solo componente, igual en el comando y en el
 
 **Excepciones**, cada una con su motivo:
 
-- **Monotributo:** su tabla es propia, a todo el ancho y partida en bloques (ver [Layout](#layout)), porque tiene más columnas que cualquier otra. Va en `listingPanel` y con `$` en cada importe, salvo el bloque de cuota mensual de `--completa` y "Ver todas las columnas": va sin `$` y con "en pesos" en el título, porque con `$` pasa de 86 a 93 columnas y deja de entrar como tabla.
+- **Monotributo:** su tabla es propia, a todo el ancho y partida en bloques (ver [Layout](#layout)), porque tiene más columnas que cualquier otra. Va en `listingPanel` y con `$` en cada importe; para que entre como tabla, `--completa` y "Ver todas las columnas" parten la cuota mensual en dos bloques, el desglose y el total.
 - **`clientes`:** su lista va armada a mano, con dos líneas por cliente y sin encabezado, porque no es una tabla. Sigue en `listingPanel`.
 - **PDF:** sigue su plantilla, no la terminal: imprime siempre `$ 1.500,00` y no usa paneles ni tonos.
 - **Validaciones sin moneda:** un mensaje que compara importes sin conocer la moneda (la suma de las alícuotas contra lo gravado, el máximo de 13 enteros de ARCA, el importe de `constatar`) muestra el número solo, sin inventar un `$`.

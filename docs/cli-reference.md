@@ -1110,7 +1110,7 @@ arcli monotributo --json
 | Flag                                  | Alias   | Descripción                                                                                     |
 | ------------------------------------- | ------- | ----------------------------------------------------------------------------------------------- |
 | `--categoria <letra>`                 | ninguno | Una categoría completa: límites anuales, cuota mensual con su desglose y la categoría siguiente |
-| `--completa`                          | ninguno | Todas las columnas, en dos bloques: límites anuales y cuota mensual en pesos                    |
+| `--completa`                          | ninguno | Todas las columnas, en tres bloques: límites anuales, desglose de la cuota mensual y total      |
 | `--actualizar`                        | ninguno | Vuelve a leer la tabla en la página de ARCA y tu categoría en el padrón                         |
 | `--json`, `--testing`, `--produccion` | ninguno | Flags globales                                                                                  |
 

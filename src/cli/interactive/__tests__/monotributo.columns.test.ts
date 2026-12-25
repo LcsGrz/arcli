@@ -138,7 +138,7 @@ describe('"Todas las columnas" cuando un bloque no entra (TUI-27)', { timeout: T
     expect(ownRow(first)).toMatch(/❯ E +\$ 36\.028\.231,33/);
     expect(Math.max(...first.split('\n').map((line) => line.trimEnd().length))).toBeLessThanOrEqual(72);
     // La posición entre bloques sigue adentro, arriba.
-    expect(first).toContain('1/2  cuota mensual →');
+    expect(first).toContain('1/3  desglose →');
   });
 
   it('→ corre de a una columna, con la nueva pegada a la derecha; CAT. no se va', async () => {
@@ -194,17 +194,30 @@ describe('"Todas las columnas" cuando un bloque no entra (TUI-27)', { timeout: T
     expect(script.chooseStep).toHaveBeenCalledTimes(2);
   });
 
-  it('en la cuota, la ventana va como en la propuesta: 1 a 4, 2 a 5 y 3 a 6 de 6', async () => {
-    terminal.set({ columns: 72 });
+  it('en el desglose de la cuota, la ventana va con `$` y sigue hasta el total', async () => {
+    terminal.set({ columns: 60 });
 
-    // Se recorren los límites hasta el final y → sigue a la cuota mensual.
-    const frames = await browse(Array.from({ length: 9 }, () => 'right' as const));
-    const fee = frames.filter((frame) => frame.includes('CUOTA MENSUAL EN PESOS'));
+    // Se recorren los límites hasta el final y → sigue con el desglose y el total.
+    const frames = await browse(Array.from({ length: 12 }, () => 'right' as const));
+    const fee = frames.filter((frame) => frame.includes('CUOTA MENSUAL: DESGLOSE'));
+    // En el borde → no redibuja: la última pantalla es la última con algo.
+    const total = frames.findLast((frame) => frame.includes('CUOTA MENSUAL: TOTAL')) ?? '';
 
-    expect(fee[0]).toMatch(/columnas 1 a 4 de 6 {2}→/);
-    expect(fee[1]).toMatch(/← {2}columnas 2 a 5 de 6 {2}→/);
-    expect(fee[2]).toMatch(/← {2}columnas 3 a 6 de 6(?! *→)/);
-    expect(fee[2]).toMatch(/CAT\. +SIPA +OBRA SOCIAL +TOTAL SERV\. +TOTAL VENTAS/);
+    expect(fee[0]).toMatch(/columnas 1 a \d de 4 {2}→/);
+    expect(fee.at(-1)).toMatch(/← {2}columnas \d a 4 de 4(?! *→)/);
+    expect(ownRow(fee.at(-1) ?? '')).toMatch(/❯ E +\$ /);
+    expect(total).toMatch(/CAT\. +TOTAL SERV\. +TOTAL VENTAS/);
+    expect(ownRow(total)).toMatch(/❯ E +\$ 119\.811,45 +\$ 108\.267,51/);
+  });
+
+  it.each(['desglose', 'total'])('en 92 columnas, → llega al %s en columnas, sin ventana', async (name) => {
+    terminal.set({ columns: 92 });
+
+    const frames = await browse(['right', 'right']);
+    const frame = frames[name === 'desglose' ? 1 : 2] ?? '';
+
+    expect(ownRow(frame)).toMatch(/❯ E +\$ [\d.,]+ +\$ /);
+    expect(windowOf(frame)).toBeNull();
   });
 
   it('en 92 columnas todo entra: sin ventana ni indicador de columnas', async () => {
