@@ -158,6 +158,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### 🐛 Corregido
 
 - **Errores:** si una emisión queda sin confirmar, el error trae el `arcli pendientes reintentar <id>` que dice si salió, sin cargarla de nuevo (#568).
+- **Factura E:** en servicios y con `--misma-moneda`, si ARCA da una cotización más vieja que la del día anterior, ARCLI busca la que corresponde (#602).
 - **Factura E:** si dos programas emiten a la vez, el CAE del otro ya no se toma como propio: queda sin confirmar (#529).
 - **Datos locales:** en Windows, guardar ya no falla por "solo lectura" si otro programa tiene la base abierta un instante (#541).
 - **Datos locales:** en Windows, varios ARCLI que actualizan la base a la vez ya no fallan al hacer la copia previa (#539).
@@ -252,6 +253,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 **Esc al agregar un cliente.** En Clientes › Agregar un cliente, Esc salía al menú sin aviso. Ahora vuelve a la pregunta anterior con lo respondido escrito o marcado, también desde "¿Agregás más datos?" (antes guardaba), "¿Qué datos agregás?" y "¿Qué querés corregir?". En la primera pregunta sale, y Ctrl+C no cambia. Si al volver cambiás el documento, lo respondido después se descarta, incluido lo del padrón.
 
 **Menús de gestión.** Configuración y Certificados de ARCA vuelven con la última opción marcada. Un error dentro de Certificados, Datos locales o Cuentas bancarias se muestra y se sigue en ese menú, en vez de salir a Configuración; Ctrl+C sale como antes. Decir "No" en una pregunta que elimina o reemplaza (cliente, cuenta, certificado, Libro IVA o archivo de un período) avisa que no se hizo nada.
+
+**La cotización del día hábil anterior.** En una factura E de servicios, o con `--misma-moneda`, ARCA exige la cotización del día hábil anterior. A veces, pedida a ese día, contesta una más vieja, aunque la correcta ya esté publicada: ARCLI usaba esa y ARCA rechazaba la factura (error 2053), y `--cotizacion-moneda` con la correcta tampoco pasaba. Ahora, si la que viene es más vieja que la pedida, ARCLI consulta también la fecha del comprobante (o la de hoy, si es futura) y usa esa si es más nueva y no pasa del día anterior. Vale para el comando, `--cargar`, el asistente y el control de `--cotizacion-moneda`. En bienes y otros sin `--misma-moneda`, y en las notas, no cambia nada.
 
 </details>
 

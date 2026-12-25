@@ -167,6 +167,20 @@ describe('exportExchangeRateLoader (NAV-9)', () => {
     expect(getQuotations.mock.calls).toEqual([['20261118'], ['20261116'], ['20261117']]);
   });
 
+  it('en servicios sugiere la misma que usa `arcli fe` si ARCA pedida al día anterior da una más vieja', async () => {
+    const getQuotations = vi.fn(async (date: string) => [
+      date === '20261118'
+        ? { code: 'DOL', date: '20261117', rate: 1450 }
+        : { code: 'DOL', date: '20261116', rate: 1400 },
+    ]);
+
+    expect(await exportExchangeRateLoader({ getQuotations })({ currencyCode: 'DOL', exportType: 2 })).toEqual({
+      rate: 1450,
+      source: 'arca',
+    });
+    expect(getQuotations.mock.calls).toEqual([['20261117'], ['20261118']]);
+  });
+
   it('distingue la moneda que ARCA no publica de una consulta que falló o vino vacía (ARQ-22)', async () => {
     const query = { currencyCode: '012', exportType: 1 } as const;
     const published = exportExchangeRateLoader({
