@@ -2,7 +2,7 @@ import { InputValidationError } from '../lib/errors/app-error';
 import { describeInvalidInput } from '../lib/errors/input-issue';
 import { EXCHANGE_RATE_DECIMALS, parseArgentineAmount } from '../lib/numbers/argentine-amount';
 import { DEFAULT_EXPORT_UNIT_CODE } from '../modules/catalog/export-values';
-import type { ExportItemInput } from '../modules/export/export.types';
+import type { VoucherItemInput } from '../modules/vouchers/voucher-item';
 
 const ITEM_FORMAT_HINT =
   'Usá `--item "codigo|descripcion|cantidad|precio|unidad"` (el código y la unidad son opcionales).';
@@ -24,7 +24,7 @@ function parseItemAmount(part: string, field: string, raw: string, options: { al
  * Un item por flag. Se separa con `|` para no pelear con las comas de los importes:
  * `001|Servicio de consultoria|1|1000|unidad`. Con cuatro partes se omite el codigo y con tres la unidad.
  */
-export function parseExportItemArgument(raw: string): ExportItemInput {
+export function parseItemArgument(raw: string): VoucherItemInput {
   const parts = raw.split('|').map((part) => part.trim());
 
   if (parts.length < 3 || parts.length > 5) {
@@ -51,7 +51,7 @@ export function parseExportItemArgument(raw: string): ExportItemInput {
 
 /**
  * La unidad del item puede ser el codigo de ARCA (`7`) o el nombre de la tabla (`unidad`). Llega ya recortada
- * y no vacia: `parseExportItemArgument` usa la unidad por defecto cuando la parte falta o esta en blanco.
+ * y no vacia: `parseItemArgument` usa la unidad por defecto cuando la parte falta o esta en blanco.
  */
 function resolveExportItemUnit(unit: string): string | number {
   return /^\d+$/.test(unit) ? Number(unit) : unit;

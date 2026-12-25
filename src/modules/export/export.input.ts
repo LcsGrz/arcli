@@ -14,16 +14,15 @@ import type { StoredClient } from '../clients/client-store';
 import { resolveVoucherEmail } from '../email/email-request';
 import { resolveEmitDecision } from '../emission/emit-decision';
 import { mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
+import { itemsDescriptionWarning } from '../vouchers/voucher-item';
+import { itemsFromJson } from '../vouchers/voucher-item.json-input';
 
 import { exportAmountDeprecations } from './export.amount-deprecation';
 import { discardExportOverridden } from './export.input-overrides';
-import { type ExportFlagInput, type ExportJsonInput, mapExportJsonItems } from './export.json-input';
+import type { ExportFlagInput, ExportJsonInput } from './export.json-input';
 import { exportReceiverIdentity, resolveExportSaveClient } from './export.save-client';
 import { type ExportSavedClient, resolveExportReceiver } from './export.saved-client';
 import type { ExportAssociatedVoucherInput, ExportModeSource, ExportVoucherInput } from './export.types';
-
-const ITEMS_DESCRIPTION_WARNING =
-  '`--descripcion` se usa solo cuando no hay `--item`: el detalle del comprobante sale de los items.';
 
 /**
  * Lo escrito en los flags, con la forma del JSON de `--cargar`. Quien los lee detecta los incompatibles y los deja en
@@ -138,15 +137,7 @@ function itemsDescriptionWarnings(layers: ExportInputLayers): string[] {
     return [];
   }
 
-  if (flags.descripcion !== undefined && flags.items !== undefined) {
-    return [ITEMS_DESCRIPTION_WARNING];
-  }
-
-  const description =
-    flags.descripcion === undefined ? 'La clave "descripcion" del JSON de `--cargar`' : '`--descripcion`';
-  const items = flags.items === undefined ? '"items"' : '`--item`';
-
-  return [`${description} se usa solo cuando no hay ${items}: el detalle del comprobante sale de los ítems.`];
+  return [itemsDescriptionWarning({ description: flags.descripcion === undefined, items: flags.items === undefined })];
 }
 
 /** La fecha del comprobante escrita pero vacia, en el flag o en el JSON: va la de hoy y se avisa. */
@@ -220,6 +211,7 @@ export function resolveExportInput({
     },
   );
 
+  const items = written(layers, 'items');
   // Los ítems que se usan, con los del archivo ya descartados si hay `--item`.
   const itemsSource = layers.flags.items?.length ? 'flag' : layers.file.items?.length ? 'file' : undefined;
   // Del archivo como vino: la clave deprecada se avisa aunque `--item` la descarte.
@@ -240,7 +232,7 @@ export function resolveExportInput({
       currencyCode: habitual('codigoMoneda'),
       ...(deprecations.length > 0 ? { deprecations } : {}),
       // Con ítems la descripción no se usa: la habitual no va (lo escrito sí, con su aviso).
-      description: written(layers, 'items')?.length ? written(layers, 'descripcion') : habitual('descripcion'),
+      description: items?.length ? written(layers, 'descripcion') : habitual('descripcion'),
       destinationCountry: receiver.destinationCountry,
       emit,
       exchangeRate: written(layers, 'cotizacionMoneda'),
@@ -250,7 +242,7 @@ export function resolveExportInput({
         : {}),
       incoterm: habitual('incoterm'),
       incotermDescription: written(layers, 'descripcionIncoterm'),
-      items: mapExportJsonItems(written(layers, 'items')),
+      items: items && itemsFromJson(items),
       language: habitual('idioma'),
       modeSource,
       observations: written(layers, 'observaciones'),

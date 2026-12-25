@@ -5,7 +5,8 @@ import { DNI_LENGTH_REASON, parseDniNumber } from '../../lib/identity/dni';
 import { EXCHANGE_RATE_DECIMALS } from '../../lib/numbers/argentine-amount';
 import { discriminatesIva } from '../../modules/catalog/voucher-kind-map';
 import { registerGlobalOptions } from '../global-options';
-import { amountOption, cuitOption, documentNumberOption, integerOption } from '../option-parsers';
+import { parseItemArgument } from '../item-option';
+import { amountOption, cuitOption, documentNumberOption, integerOption, repeatable } from '../option-parsers';
 import type { VoucherScope } from '../voucher-scope';
 
 import { collectEmails, EMAIL_FLAG_DESCRIPTION, EMAIL_SUBJECT_FLAG_DESCRIPTION } from './email-flags';
@@ -40,6 +41,11 @@ export function registerBillingOptions(command: Command): void {
       '-m, --monto <numero>',
       'importe total del comprobante, por ejemplo 15000 o "1.500,50"',
       amountOption('--monto'),
+    )
+    .option(
+      '--item <partes>',
+      'ítem para el detalle del PDF, en lugar de --monto: "codigo|descripcion|cantidad|precio|unidad", con el precio con IVA incluido (código y unidad opcionales). Repetible; el total es la suma',
+      repeatable(parseItemArgument),
     )
     .option(
       '--alicuota <tasa>',

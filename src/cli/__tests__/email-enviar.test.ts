@@ -8,6 +8,7 @@ import {
   OPENSSL_WARM_UP_TIMEOUT_MS,
   removeSelfSignedCertificates,
 } from '../../lib/security/__tests__/self-signed-certificate';
+import type { InvoicePdfData } from '../../modules/pdf/pdf.types';
 import { startSmtpServer, type TestSmtpServer } from '../../services/email/__tests__/smtp-server.fixture';
 import { mailDrafter } from '../../services/email/mail-draft';
 import { smtpSender } from '../../services/email/smtp-sender';
@@ -238,6 +239,24 @@ describe.each<{
     expect(delivered()).toBe(2);
     expect(server.lines.filter((line) => line === `RCPT TO:<${OTHER}>`)).toHaveLength(2);
   });
+});
+
+it('un comprobante con ítems: el PDF del email los lleva, como al emitir', async () => {
+  const drawn: InvoicePdfData[] = [];
+
+  mockPdfRender(async (data) => {
+    drawn.push(data);
+
+    return new Uint8Array([1]);
+  });
+  await emit('fc', ...CONSUMER, '--item', 'Remera|2|15000', '--item', 'Envío|1|3500', '--email', TO);
+
+  const { code, stderr } = await sendIssued('fc', '42', '--email', TO, '--json');
+
+  expect(code, stderr).toBe(0);
+  expect(drawn).toHaveLength(2);
+  expect(drawn[0]?.items.map(({ descripcion }) => descripcion)).toEqual(['Remera', 'Envío']);
+  expect(drawn[1]?.items).toEqual(drawn[0]?.items);
 });
 
 describe('la copia propia (`email.copia`), al emitir y con `email enviar`', () => {

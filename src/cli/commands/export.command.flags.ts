@@ -4,11 +4,9 @@ import { AppError } from '../../lib/errors/app-error';
 import { type ExportVoucherKind, isExportNote } from '../../modules/catalog/export-kinds';
 import type { ExportType } from '../../modules/catalog/export-values';
 import type { ExportFlags } from '../../modules/export/export.input';
-import type { ExportJsonInput } from '../../modules/export/export.json-input';
-import type { ExportItemInput } from '../../modules/export/export.types';
 import { resolvePdfFlag } from '../../modules/pdf/pdf-decision';
 
-import { type OptionValues, pickNumber, pickString, pickSwitch, pickSwitchOrString } from './option-values';
+import { type OptionValues, pickItems, pickNumber, pickString, pickSwitch, pickSwitchOrString } from './option-values';
 
 function nonBlank(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value : undefined;
@@ -17,16 +15,6 @@ function nonBlank(value: unknown): string | undefined {
 /** Un flag repetible; sin valores no se escribió. */
 function pickList<T>(value: unknown): T[] | undefined {
   return Array.isArray(value) && value.length > 0 ? (value as T[]) : undefined;
-}
-
-function readItems(options: OptionValues): ExportJsonInput['items'] {
-  return pickList<ExportItemInput>(options.item)?.map((item) => ({
-    cantidad: item.quantity,
-    codigo: item.code,
-    descripcion: item.description,
-    precioUnitario: item.unitPrice,
-    unidad: item.unit,
-  }));
 }
 
 function readPdf(options: OptionValues): Pick<ExportFlags, 'errors' | 'pdf'> {
@@ -83,7 +71,7 @@ export function readExportFlags(command: Command, voucherKind: ExportVoucherKind
     idSolicitud: pickNumber(options.idSolicitud),
     idioma: pickNumber(options.idioma),
     incoterm: pickString(options.incoterm),
-    items: readItems(options),
+    items: pickItems(options.item),
     // En `arcli nota-credito e`, `--misma-moneda` es el de A, B y C y se saltea con un aviso.
     mismaMoneda: isExportNote(voucherKind) ? undefined : pickSwitch(options.mismaMoneda),
     montoTotal: pickNumber(options.monto),

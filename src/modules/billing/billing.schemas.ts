@@ -187,6 +187,18 @@ export const billingCommandFields = z.object({
   emit: z.boolean().default(false),
   exchangeRate: positiveAmountSchema(EXCHANGE_RATE_DECIMALS).optional(),
   exemptAmount: billingAmountSchema('El importe exento').optional(),
+  /** Los renglones del PDF (`--item`, `items`), ya validados en `billing.items`: ARCA recibe solo su suma, `totalAmount`. */
+  items: z
+    .array(
+      z.object({
+        code: z.string().optional(),
+        description: z.string(),
+        quantity: z.number(),
+        unit: z.string().optional(),
+        unitPrice: z.number(),
+      }),
+    )
+    .optional(),
   ivaRate: billingIvaRateSchema.optional(),
   ivaRateAmounts: z.array(billingIvaRateAmountSchema).min(1).optional(),
   dueDay: positiveIntegerSchema((value) =>
@@ -226,6 +238,7 @@ export const billingCommandFields = z.object({
         'billingDate',
         'dueDay',
         'exchangeRate',
+        'items',
         'pdfDescription',
         'receiverAddress',
         'receiverName',

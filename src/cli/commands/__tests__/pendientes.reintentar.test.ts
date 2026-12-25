@@ -738,6 +738,27 @@ describe('cada entorno, por su lado', () => {
 });
 
 describe('lo que no hace al reintentar', () => {
+  it.each([
+    ['lo emite', false],
+    ['ARCA ya lo tenía', true],
+  ])('los ítems de un A, B o C quedan guardados para su PDF: %s', async (_name, arrives) => {
+    await unconfirmed(['fc', '--cs', '--cfinal', '--item', 'Remera|2|15000', '--item', 'ENV-1|Envío|1|3500|servicio'], {
+      arrives,
+    });
+
+    const { json } = await retryJson(...EMIT);
+    const [{ cae } = { cae: 'ninguno' }] = arcaLedger().authorizations;
+
+    expect(outcomesOf(json)).toEqual([arrives ? 'ya-emitido' : 'emitido']);
+    expect(await savedVoucher(cae)).toMatchObject({
+      items: [
+        { cantidad: '2.000000', descripcion: 'Remera', enviadoAArca: false, total: '30000.000000' },
+        { codigo: 'ENV-1', descripcion: 'Envío', enviadoAArca: false, total: '3500.000000' },
+      ],
+      totalCentavos: 3_350_000,
+    });
+  });
+
   it('no genera el PDF, aunque la config lo pida, y dice con qué comando', async () => {
     const pdfCarpeta = join(location().dataDirectory, 'pdf');
 

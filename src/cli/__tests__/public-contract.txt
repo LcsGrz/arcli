@@ -388,6 +388,7 @@ flag arcli fa --ir-ri
 flag arcli fa --ir-rm
 flag arcli fa --ir-se
 flag arcli fa --ir-snc
+flag arcli fa --item
 flag arcli fa --iva-receptor
 flag arcli fa --json
 flag arcli fa --mda
@@ -572,6 +573,7 @@ flag arcli factura-credito-electronica --ir-ri
 flag arcli factura-credito-electronica --ir-rm
 flag arcli factura-credito-electronica --ir-se
 flag arcli factura-credito-electronica --ir-snc
+flag arcli factura-credito-electronica --item
 flag arcli factura-credito-electronica --iva-receptor
 flag arcli factura-credito-electronica --json
 flag arcli factura-credito-electronica --mda
@@ -655,6 +657,7 @@ flag arcli fb --ir-ri
 flag arcli fb --ir-rm
 flag arcli fb --ir-se
 flag arcli fb --ir-snc
+flag arcli fb --item
 flag arcli fb --iva-receptor
 flag arcli fb --json
 flag arcli fb --mda
@@ -738,6 +741,7 @@ flag arcli fc --ir-ri
 flag arcli fc --ir-rm
 flag arcli fc --ir-se
 flag arcli fc --ir-snc
+flag arcli fc --item
 flag arcli fc --iva-receptor
 flag arcli fc --json
 flag arcli fc --mda
@@ -826,6 +830,7 @@ flag arcli fcea --ir-ri
 flag arcli fcea --ir-rm
 flag arcli fcea --ir-se
 flag arcli fcea --ir-snc
+flag arcli fcea --item
 flag arcli fcea --iva-receptor
 flag arcli fcea --json
 flag arcli fcea --mda
@@ -909,6 +914,7 @@ flag arcli fceb --ir-ri
 flag arcli fceb --ir-rm
 flag arcli fceb --ir-se
 flag arcli fceb --ir-snc
+flag arcli fceb --item
 flag arcli fceb --iva-receptor
 flag arcli fceb --json
 flag arcli fceb --mda
@@ -992,6 +998,7 @@ flag arcli fcec --ir-ri
 flag arcli fcec --ir-rm
 flag arcli fcec --ir-se
 flag arcli fcec --ir-snc
+flag arcli fcec --item
 flag arcli fcec --iva-receptor
 flag arcli fcec --json
 flag arcli fcec --mda
@@ -1137,6 +1144,7 @@ flag arcli nca --ir-ri
 flag arcli nca --ir-rm
 flag arcli nca --ir-se
 flag arcli nca --ir-snc
+flag arcli nca --item
 flag arcli nca --iva-receptor
 flag arcli nca --json
 flag arcli nca --mda
@@ -1220,6 +1228,7 @@ flag arcli ncb --ir-ri
 flag arcli ncb --ir-rm
 flag arcli ncb --ir-se
 flag arcli ncb --ir-snc
+flag arcli ncb --item
 flag arcli ncb --iva-receptor
 flag arcli ncb --json
 flag arcli ncb --mda
@@ -1303,6 +1312,7 @@ flag arcli ncc --ir-ri
 flag arcli ncc --ir-rm
 flag arcli ncc --ir-se
 flag arcli ncc --ir-snc
+flag arcli ncc --item
 flag arcli ncc --iva-receptor
 flag arcli ncc --json
 flag arcli ncc --mda
@@ -1437,6 +1447,7 @@ flag arcli ncea --ir-ri
 flag arcli ncea --ir-rm
 flag arcli ncea --ir-se
 flag arcli ncea --ir-snc
+flag arcli ncea --item
 flag arcli ncea --iva-receptor
 flag arcli ncea --json
 flag arcli ncea --mda
@@ -1520,6 +1531,7 @@ flag arcli nceb --ir-ri
 flag arcli nceb --ir-rm
 flag arcli nceb --ir-se
 flag arcli nceb --ir-snc
+flag arcli nceb --item
 flag arcli nceb --iva-receptor
 flag arcli nceb --json
 flag arcli nceb --mda
@@ -1603,6 +1615,7 @@ flag arcli ncec --ir-ri
 flag arcli ncec --ir-rm
 flag arcli ncec --ir-se
 flag arcli ncec --ir-snc
+flag arcli ncec --item
 flag arcli ncec --iva-receptor
 flag arcli ncec --json
 flag arcli ncec --mda
@@ -1686,6 +1699,7 @@ flag arcli nda --ir-ri
 flag arcli nda --ir-rm
 flag arcli nda --ir-se
 flag arcli nda --ir-snc
+flag arcli nda --item
 flag arcli nda --iva-receptor
 flag arcli nda --json
 flag arcli nda --mda
@@ -1769,6 +1783,7 @@ flag arcli ndb --ir-ri
 flag arcli ndb --ir-rm
 flag arcli ndb --ir-se
 flag arcli ndb --ir-snc
+flag arcli ndb --item
 flag arcli ndb --iva-receptor
 flag arcli ndb --json
 flag arcli ndb --mda
@@ -1852,6 +1867,7 @@ flag arcli ndc --ir-ri
 flag arcli ndc --ir-rm
 flag arcli ndc --ir-se
 flag arcli ndc --ir-snc
+flag arcli ndc --item
 flag arcli ndc --iva-receptor
 flag arcli ndc --json
 flag arcli ndc --mda
@@ -1986,6 +2002,7 @@ flag arcli ndea --ir-ri
 flag arcli ndea --ir-rm
 flag arcli ndea --ir-se
 flag arcli ndea --ir-snc
+flag arcli ndea --item
 flag arcli ndea --iva-receptor
 flag arcli ndea --json
 flag arcli ndea --mda
@@ -2069,6 +2086,7 @@ flag arcli ndeb --ir-ri
 flag arcli ndeb --ir-rm
 flag arcli ndeb --ir-se
 flag arcli ndeb --ir-snc
+flag arcli ndeb --item
 flag arcli ndeb --iva-receptor
 flag arcli ndeb --json
 flag arcli ndeb --mda
@@ -2152,6 +2170,7 @@ flag arcli ndec --ir-ri
 flag arcli ndec --ir-rm
 flag arcli ndec --ir-se
 flag arcli ndec --ir-snc
+flag arcli ndec --item
 flag arcli ndec --iva-receptor
 flag arcli ndec --json
 flag arcli ndec --mda
@@ -2334,6 +2353,7 @@ flag arcli nota-credito-electronica --ir-ri
 flag arcli nota-credito-electronica --ir-rm
 flag arcli nota-credito-electronica --ir-se
 flag arcli nota-credito-electronica --ir-snc
+flag arcli nota-credito-electronica --item
 flag arcli nota-credito-electronica --iva-receptor
 flag arcli nota-credito-electronica --json
 flag arcli nota-credito-electronica --mda
@@ -2516,6 +2536,7 @@ flag arcli nota-debito-electronica --ir-ri
 flag arcli nota-debito-electronica --ir-rm
 flag arcli nota-debito-electronica --ir-se
 flag arcli nota-debito-electronica --ir-snc
+flag arcli nota-debito-electronica --item
 flag arcli nota-debito-electronica --iva-receptor
 flag arcli nota-debito-electronica --json
 flag arcli nota-debito-electronica --mda
@@ -2633,6 +2654,7 @@ flag arcli ra --ir-ri
 flag arcli ra --ir-rm
 flag arcli ra --ir-se
 flag arcli ra --ir-snc
+flag arcli ra --item
 flag arcli ra --iva-receptor
 flag arcli ra --json
 flag arcli ra --mda
@@ -2716,6 +2738,7 @@ flag arcli rb --ir-ri
 flag arcli rb --ir-rm
 flag arcli rb --ir-se
 flag arcli rb --ir-snc
+flag arcli rb --item
 flag arcli rb --iva-receptor
 flag arcli rb --json
 flag arcli rb --mda
@@ -2799,6 +2822,7 @@ flag arcli rc --ir-ri
 flag arcli rc --ir-rm
 flag arcli rc --ir-se
 flag arcli rc --ir-snc
+flag arcli rc --item
 flag arcli rc --iva-receptor
 flag arcli rc --json
 flag arcli rc --mda
@@ -2882,6 +2906,7 @@ flag arcli recibo --ir-ri
 flag arcli recibo --ir-rm
 flag arcli recibo --ir-se
 flag arcli recibo --ir-snc
+flag arcli recibo --item
 flag arcli recibo --iva-receptor
 flag arcli recibo --json
 flag arcli recibo --mda

@@ -9,6 +9,7 @@ import type { PdfOutcome } from '../pdf/pdf.types';
 import type { PendingSaveReport } from '../pending/pending-recorder';
 import type { LocalSaveReport } from '../vouchers/voucher-record-saving';
 
+import type { BillingItem } from './billing.items';
 import type { UnnumberedVoucherRequest, VoucherRequest } from './voucher-request';
 
 /** Quien emite y donde: lo que facturar necesita del perfil de ARCA. */
@@ -65,6 +66,8 @@ export interface BillingExecutionResult {
   readonly pdf?: PdfOutcome;
   /** Lo que no se pudo hacer en la cola de pendientes con uno que se mandó: solo para avisarlo. */
   readonly pendingRecord?: PendingSaveReport;
+  /** Los renglones del PDF, de la entrada: ARCA no los recibe. */
+  readonly items?: readonly BillingItem[];
   /** Solo para mostrar: ARCA no recibe el nombre del receptor. */
   readonly receiver?: {
     readonly ivaConditionFromPadron: boolean;

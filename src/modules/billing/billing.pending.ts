@@ -7,6 +7,7 @@ import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import { type ArcliConfig, MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
 import type { NewPending } from '../pending/pending-store';
 import { pendingErrorOf } from '../pending/unsent';
+import { itemsToJson } from '../vouchers/voucher-item.json-input';
 import { isoDate, toCents } from '../vouchers/voucher-record.values';
 
 import { resolveBillingDateRange } from './billing.date-range';
@@ -68,9 +69,11 @@ function billingJsonInputFrom(
     guardarCliente: saveClient && (saveClient.alias ?? true),
     importeExento: input.exemptAmount,
     importeNoGravado: input.untaxedAmount,
+    items: input.items && itemsToJson(input.items),
     ivaReceptor: input.ivaConditionSource === 'missing' ? undefined : input.ivaCondition,
     mismaMoneda: input.sameCurrency || undefined,
-    montoTotal: input.totalAmount,
+    // Con ítems es su suma: no van los dos.
+    montoTotal: input.items ? undefined : input.totalAmount,
     numeroDocumento: input.documentNumber,
     pdf: input.pdf,
     periodoAsociado: associatedPeriod && defined({ desde: associatedPeriod.desde, hasta: associatedPeriod.hasta }),

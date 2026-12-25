@@ -35,6 +35,7 @@ import {
 } from './voucher-record.values';
 import { exportExtras, exportExtrasOf } from './voucher-record-export-extras';
 import { issuerExtras } from './voucher-record-issuer';
+import { billingRecordItems, itemExtras } from './voucher-record-items';
 import type { RecordItem, VoucherRecord } from './voucher-record-store';
 
 /*
@@ -65,8 +66,6 @@ export interface RecordFromBillingEmissionOptions extends RecordFromEmissionOpti
   /** La del PDF: la de la entrada o la de la config (`resolveSaleCondition`). */
   readonly condicionVenta?: string;
   readonly descripcion?: string;
-  /** Los renglones que ARCLI no manda a ARCA (`enviadoAArca: false`), para el PDF y "Repetir". */
-  readonly items?: readonly RecordItem[];
   readonly receptorDomicilio?: string;
   /** Si no viene, el del padrón que muestra la emisión (`receiver.name`). */
   readonly receptorNombre?: string;
@@ -77,10 +76,10 @@ export interface RecordFromBillingEmissionOptions extends RecordFromEmissionOpti
  * ARCA. Sin CAE (vista previa, rechazo) no se guarda; el observado con CAE sí.
  */
 export function recordFromBillingEmission(
-  result: Pick<BillingExecutionResult, 'dryRun' | 'payload' | 'receiver' | 'response' | 'voucherNumber'>,
+  result: Pick<BillingExecutionResult, 'dryRun' | 'items' | 'payload' | 'receiver' | 'response' | 'voucherNumber'>,
   options: RecordFromBillingEmissionOptions = {},
 ): VoucherRecord | undefined {
-  const { payload, response } = result;
+  const { items, payload, response } = result;
   const numero = response.arcaNumber ?? result.voucherNumber;
   // La solicitud es lo que se envió: el número con que se mandó, aunque ARCA informe otro.
   const sentNumber = result.voucherNumber ?? numero;
@@ -88,6 +87,8 @@ export function recordFromBillingEmission(
   if (result.dryRun || !response.cae || numero === undefined) {
     return undefined;
   }
+
+  const extras = { ...issuerExtras(options.emisor), ...itemExtras(items) };
 
   return defined<VoucherRecord>({
     alicuotasIva: (payload.Iva ?? []).map((iva) => ({
@@ -117,10 +118,10 @@ export function recordFromBillingEmission(
     ),
     descripcion: text(options.descripcion),
     exentoCentavos: toCents(payload.ImpOpEx),
-    extras: issuerExtras(options.emisor),
+    extras: Object.keys(extras).length === 0 ? undefined : extras,
     fecha: arcaDateToIsoDate(payload.CbteFch),
     fuente: 'emitido',
-    items: options.items?.map((item) => ({ ...item })),
+    items: items && billingRecordItems(items),
     ivaCentavos: toCents(payload.ImpIVA),
     clienteId: options.clienteId,
     loteId: options.loteId,
