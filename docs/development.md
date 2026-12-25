@@ -69,6 +69,8 @@ Con `ARCLI_CONFIG_DIR` definida, `bun run dev` usa esa carpeta (con el mismo fre
 | `bun run contrato:actualizar`   | Regenera la lista del contrato público (`src/cli/__tests__/public-contract.txt`)                                                                        |
 | `bun run monotributo:tabla`     | Actualiza la tabla de categorías incluida desde la página de ARCA (ver abajo)                                                                           |
 | `bun run pack:check`            | Empaqueta `arcli` y `@arcli/pdf`, los instala en una carpeta temporal, dibuja un PDF y corre `arcli --version` y `--ayuda`                              |
+| `bun run programa:armar`        | Arma ARCLI como [un solo programa](#un-solo-programa-prueba), sin Node, para el sistema donde corre                                                     |
+| `bun run programa:probar`       | Los tests de punta a punta sobre ese programa, y el asistente en una terminal                                                                           |
 | `bun run open-source:check`     | `typecheck`, `test:coverage`, `build`, publint de los dos paquetes, `test:e2e` y `pack:check`                                                           |
 
 `tsconfig.json` tiene `noUncheckedIndexedAccess` (ARQ-15): leer `lista[i]` o `registro[clave]` da `T | undefined`, también en los tests. En los tests, `at`, `first` y `entry` de `src/testing/indices.ts` devuelven el elemento o fallan con un mensaje claro; no se tapa el `undefined` con `!` ni con `as`.
@@ -148,6 +150,14 @@ Los `*.property.test.ts` usan [fast-check](https://fast-check.dev) para probar i
 `src/cli/__tests__/e2e/*.e2e.ts` corre el `arcli` compilado (`dist/cli/index.js`) como un proceso aparte y compara lo que ve quien lo usa: la salida, que `--json` sea un solo documento JSON, el código de salida y lo que queda en la config. Cada test usa una carpeta de config temporal con `ARCLI_CONFIG_DIR`, sin red y sin certificados reales, así que corre en el CI en Linux y Windows, y en macOS en lo que va a `main`. Van con `bun run test:e2e` después de `bun run build`; `bun run test` no los toma (no terminan en `.test.ts`).
 
 Sirven para lo que los tests unitarios no ven: el empaquetado de ESM, los errores de uso de commander, que nada escriba texto alrededor del JSON. Lo que necesita a ARCA (emitir, consultar) sigue en los unitarios, con ARCA simulado, salvo `closed-output.e2e.ts`: prueba que cortar la salida (`| head`) o no poder escribirla (disco lleno) no corta una emisión, con un certificado autofirmado, las llamadas a ARCA reemplazadas en el proceso y la red bloqueada.
+
+### Un solo programa (prueba)
+
+`bun run programa:armar` deja en `build/programa/` ARCLI como un solo archivo, con Bun adentro: anda sin instalar Node. Es una prueba: no se publica ni se firma, y la instalación sigue siendo por npm.
+
+- **El armado** (`scripts/programa/armar.mjs`) parte de `dist/`, el mismo código que va a npm. Lo que cambia para que ande en un solo archivo (las fuentes del PDF, los íconos) está en la lista `CHANGES`; si algo de esa lista ya no aparece en el código, el armado falla.
+- **La prueba** (`bun run programa:probar`) corre los tests de punta a punta con `ARCLI_PROGRAMA`: `e2e-setup.ts` lanza el programa en lugar de `node dist/`, sin Node ni Bun en el PATH. Quedan afuera los que reemplazan módulos de `dist/`. `program.e2e.ts` compara el PDF con el que sale con Node.
+- **En el código**, `isStandaloneProgram()` (`src/lib/standalone-program.ts`) dice si corre así: no avisa de versiones nuevas y el acceso directo abre el programa.
 
 ### Datos locales
 
@@ -264,6 +274,8 @@ Los workflows de `.github/workflows/`:
   `publish` corre en el environment `npm`, que solo acepta tags `v*` y espera tu aprobación en Actions ("Review deployments"). Los tags `v*` están protegidos por un ruleset ("Tags de release"): solo un admin del repo los puede crear, mover o borrar.
 
 - **Docs** (`docs.yml`): construye el [sitio de documentación](#sitio-de-documentación) en los PRs que tocan docs (falla si hay links internos rotos) y lo publica en GitHub Pages al publicar una release o a mano desde `main`.
+
+- **Programa sin Node** (`programa.yml`): solo a mano. Arma [un solo programa](#un-solo-programa-prueba) en Mac (arm64 y x64) y Windows, lo prueba en cada sistema y lo deja para bajar 5 días. No publica nada.
 
 - **Dependabot** (`dependabot.yml`): una vez por mes, PRs agrupados para las actions y las dependencias de npm.
 

@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, expect } from 'vitest';
 
 import { writeArcaPreload } from '../../../testing/arca-preload';
 import { type ArcaServer, PROXY_VARIABLES, startArcaServer } from '../../../testing/arca-server';
+import { withProgram } from '../../../testing/arcli-program';
 import { removeFolder } from '../../../testing/remove-folder';
 
 /**
@@ -45,7 +46,15 @@ export function arcliCommand(...args: readonly string[]) {
 
   PROXY_VARIABLES.forEach((name) => delete env[name]);
 
-  return { args: ['--import', writeArcaPreload(directory, server), CLI, ...args], command: process.execPath, env };
+  const nodeArgs = ['--import', writeArcaPreload(directory, server), CLI, ...args];
+  const [command, commandArgs, options] = withProgram(process.env.ARCLI_PROGRAMA, [
+    process.execPath,
+    nodeArgs,
+    { env },
+  ]);
+
+  // El cliente de MCP lo lanza por su cuenta, sin pasar por el `spawn` de e2e-setup.ts.
+  return { args: [...commandArgs], command, env: options.env };
 }
 
 /**
