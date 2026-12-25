@@ -70,17 +70,16 @@ const NET_PRICE_DECIMALS = [2, 3, 4, 5, 6] as const;
 /**
  * El precio unitario neto con los menos decimales con los que cantidad x precio, redondeado al centavo, da el subtotal
  * del renglon. Sale de dividir el subtotal; con menos de una unidad eso agranda el redondeo, asi que antes se prueba el
- * precio escrito sin IVA. Si ni con 6 da (mas de 10.000 unidades), va el mas cercano; en el renglon que lleva los
- * centavos del redondeo (`adjusted`), con 2.
+ * precio escrito sin IVA. Hasta 10.000 unidades siempre hay uno; con mas, si ni con 6 da, va el mas cercano con 6.
  */
-function netUnitPrice(quantity: number, writtenNet: Big, subtotal: Big, adjusted: boolean): number {
+function netUnitPrice(quantity: number, writtenNet: Big, subtotal: Big): number {
   const divided = subtotal.div(quantity);
   const bases = quantity < 1 ? [writtenNet, divided] : [divided];
   const price = NET_PRICE_DECIMALS.flatMap((decimals) =>
     bases.map((base) => base.round(decimals, Big.roundHalfUp)),
   ).find((candidate) => candidate.times(quantity).round(2, Big.roundHalfUp).eq(subtotal));
 
-  return (price ?? divided.round(adjusted ? 2 : 6, Big.roundHalfUp)).toNumber();
+  return (price ?? divided.round(6, Big.roundHalfUp)).toNumber();
 }
 
 /**
@@ -92,24 +91,22 @@ function buildWrittenItems(items: readonly BillingItem[], iva: VoucherRequestIva
   const rate = iva && ivaRateFromId(iva.Id);
   const factor = new Big(rate ? ivaRateFactor(rate) : 0).plus(1);
   const subtotals = items.map((item) => itemAmount(item).div(factor).round(2, Big.roundHalfUp));
-  const last = items.findLastIndex((item) => itemAmount(item).gt(0));
-  const difference = iva
-    ? subtotals.reduce((left, subtotal) => left.minus(subtotal), new Big(iva.BaseImp))
-    : new Big(0);
 
-  subtotals[last] = difference.plus(subtotals[last] ?? 0);
+  if (iva) {
+    const last = items.findLastIndex((item) => itemAmount(item).gt(0));
+    const difference = subtotals.reduce((left, subtotal) => left.minus(subtotal), new Big(iva.BaseImp));
+
+    subtotals[last] = difference.plus(subtotals[last] ?? 0);
+  }
 
   return items.map((item, index) => {
     const subtotal = subtotals[index] ?? new Big(0);
-    const adjusted = index === last && !difference.eq(0);
 
     return {
       alicuotaIva: iva && resolveIvaRateNumber(iva.Id),
       cantidad: item.quantity,
       descripcion: billingItemText(item),
-      precioUnitario: iva
-        ? netUnitPrice(item.quantity, new Big(item.unitPrice).div(factor), subtotal, adjusted)
-        : item.unitPrice,
+      precioUnitario: iva ? netUnitPrice(item.quantity, new Big(item.unitPrice).div(factor), subtotal) : item.unitPrice,
       subtotal: subtotal.toNumber(),
       unidadMedida: item.unit ?? (item.quantity === 1 ? 'unidad' : 'unidades'),
     };

@@ -120,9 +120,25 @@ describe('los renglones del PDF (propiedades)', () => {
   const cents = (quantity: number, price: Big | number) =>
     new Big(quantity).times(price).round(2, Big.roundHalfUp).toNumber();
 
-  it('en la A, cantidad por precio unitario da el renglón, con los menos decimales posibles', async () => {
+  /** Hasta esta cantidad, 6 decimales alcanzan siempre: medio millonésimo por unidad es menos de medio centavo. */
+  const EXACT_UP_TO = 10_000;
+  const quantity = fc.oneof(
+    fc.integer({ max: EXACT_UP_TO * 1000, min: 1 }).map((units) => new Big(units).div(1000).toNumber()),
+    fc.integer({ max: 1_000_000, min: EXACT_UP_TO }),
+    fc.constant(EXACT_UP_TO),
+  );
+  const manyUnits = fc.array(
+    fc.record({
+      cantidad: quantity,
+      descripcion: fc.constant('Tornillo'),
+      precioUnitario: fc.integer({ max: 10_000_000, min: 0 }).map((price) => new Big(price).div(100).toNumber()),
+    }),
+    { maxLength: 10, minLength: 1 },
+  );
+
+  it('en la A, cantidad por precio unitario da el renglón hasta 10.000 unidades, con los menos decimales posibles; con más, a centavos', async () => {
     await fc.assert(
-      fc.property(items, rate, (written, tasa) => {
+      fc.property(fc.oneof(items, manyUnits), rate, (written, tasa) => {
         fc.pre(sum(gross(written)) > 0);
 
         const { pdf } = issue('fa', { alicuotaIva: tasa, items: written });
@@ -131,6 +147,15 @@ describe('los renglones del PDF (propiedades)', () => {
           const decimals = decimalsOf(precioUnitario);
 
           expect(decimals).toBeLessThanOrEqual(6);
+
+          if (cantidad > EXACT_UP_TO) {
+            // Medio millonésimo por unidad, más el redondeo: 51 centavos con un millón de unidades.
+            const difference = new Big(cents(cantidad, precioUnitario)).minus(subtotal).abs();
+
+            expect(difference.toNumber()).toBeLessThanOrEqual(cantidad * 0.0000005 + 0.01);
+            continue;
+          }
+
           expect(cents(cantidad, precioUnitario)).toBe(subtotal);
 
           if (decimals > 2) {
@@ -163,7 +188,7 @@ describe('los renglones del PDF (propiedades)', () => {
     expect(pdf.items).toMatchObject([{ precioUnitario, subtotal }]);
   });
 
-  it('el renglón que lleva los centavos del redondeo va con 2 decimales si con 6 no da', () => {
+  it('el renglón que lleva los centavos del redondeo también va con el precio más cercano con 6', () => {
     const { pdf } = issue('fa', {
       alicuotaIva: '21',
       items: [
@@ -173,7 +198,7 @@ describe('los renglones del PDF (propiedades)', () => {
     });
 
     // El suyo sería 495.867,77: lleva un centavo más.
-    expect(pdf.items.at(-1)).toMatchObject({ precioUnitario: 9.92, subtotal: 495_867.78 });
+    expect(pdf.items.at(-1)).toMatchObject({ precioUnitario: 9.917356, subtotal: 495_867.78 });
   });
 
   it('las notas A van como la factura', () => {
