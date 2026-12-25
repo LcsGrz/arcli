@@ -695,7 +695,7 @@ describe('transparencia fiscal y leyendas', () => {
 
       expect(pdf.pages).toBe(pages);
       expect(rows.map((entry) => entry.text)).toEqual(
-        data.moneda === 'DOL' ? ROWS.map((row) => row.replace('$', 'US$')) : ROWS,
+        data.moneda === 'DOL' ? ROWS.map((row) => row.replaceAll('$', 'US$')) : ROWS,
       );
       expect(allText(pdf.texts).split(TITULO)).toHaveLength(2);
       expect(rows.every((entry) => entry.page === pages)).toBe(true);
