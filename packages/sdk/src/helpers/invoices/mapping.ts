@@ -1,5 +1,8 @@
+import { encodeRequest } from '../../arca/services/codec.js';
+import { DEFINITIONS } from '../../arca/services/index.js';
 import type { FECAEDetRequest } from '../../arca/services/wsfe/types.js';
 import { ArcaError } from '../../arca/transport/errors.js';
+import { writeXml } from '../../arca/transport/xml-writer.js';
 import { type AlicuotaIva, calcularImportes, type Importes } from '../amounts/amounts.js';
 import { fromCents, readDecimal, toCents } from '../amounts/decimal.js';
 import type { ComprobanteQr } from '../check/qr.js';
@@ -135,6 +138,21 @@ function serviceFields({
   };
 }
 
+/** Lo arma como para mandarlo: lo que no se podría escribir falla acá, y no con medio lote emitido. */
+function assertWritable(detail: Prepared['detail'], CbteTipo: number, PtoVta: number): void {
+  const input = DEFINITIONS.wsfe.operations['FECAESolicitar']?.input;
+
+  if (input) {
+    const FECAEDetRequest = [{ ...detail, CbteDesde: 1, CbteHasta: 1 }];
+
+    writeXml(
+      encodeRequest(DEFINITIONS.wsfe, input, {
+        FeCAEReq: { FeCabReq: { CantReg: 1, CbteTipo, PtoVta }, FeDetReq: { FECAEDetRequest } },
+      }),
+    );
+  }
+}
+
 /** Revisa la venta y la pasa a los nombres de ARCA. No habla con ARCA: lo que está mal falla acá. */
 export function prepare(venta: Venta, cuit: string, now: number): Prepared {
   const {
@@ -173,6 +191,11 @@ export function prepare(venta: Venta, cuit: string, now: number): Prepared {
     throw invalid(`Una ${letra} va a un receptor con CUIT.`);
   }
 
+  // Los tipos ya la piden. Desde JavaScript, tomarla como 1 emitiría por otro valor.
+  if (moneda && !(moneda.cotizacion > 0)) {
+    throw invalid('Una moneda lleva su `cotizacion`: cuántos pesos vale una unidad.');
+  }
+
   const importes = calcularImportes(venta);
   const taxes = (tributos ?? []).map(({ alicuota, base, descripcion, id, importe }) => ({
     cents: toCents(readDecimal(importe, 'El importe de un tributo', 2)),
@@ -189,6 +212,42 @@ export function prepare(venta: Venta, cuit: string, now: number): Prepared {
   const { codigo = 'PES', cotizacion = 1 } = moneda ?? {};
   const tipo = lookUp(CODES[letra], clase, 'La clase');
 
+  const detail: Prepared['detail'] = {
+    CbteFch: toArcaDate(fecha, 'La fecha'),
+    Concepto: lookUp(CONCEPTS, concepto, 'El concepto'),
+    CondicionIVAReceptorId: condition,
+    DocNro: Number(receptor?.numero ?? 0),
+    DocTipo: receptor?.tipo ?? UNIDENTIFIED,
+    ImpIVA: importes.iva,
+    ImpNeto: importes.neto,
+    ImpOpEx: importes.exento,
+    ImpTotal: total,
+    ImpTotConc: importes.noGravado,
+    ImpTrib: fromCents(taxCents),
+    MonCotiz: cotizacion,
+    MonId: codigo,
+    ...(codigo !== 'PES' && moneda ? { CanMisMonExt: moneda.seCobraEnElla ? 'S' : 'N' } : {}),
+    ...serviceFields(venta),
+    ...(asociado ? associatedFields(asociado) : {}),
+    ...(importes.alicuotas.length > 0
+      ? {
+          Iva: {
+            AlicIva: importes.alicuotas.map(({ importe, iva, neto }) => ({
+              BaseImp: neto,
+              Id: IVA_RATES[iva],
+              Importe: importe,
+            })),
+          },
+        }
+      : {}),
+    ...(taxes.length > 0 ? { Tributos: { Tributo: taxes.map(({ row }) => row) } } : {}),
+    ...(opcionales?.length
+      ? { Opcionales: { Opcional: opcionales.map(({ id, valor }) => ({ Id: id, Valor: valor })) } }
+      : {}),
+  };
+
+  assertWritable(detail, tipo, puntoVenta);
+
   return {
     comprobante: {
       cotizacion,
@@ -200,39 +259,7 @@ export function prepare(venta: Venta, cuit: string, now: number): Prepared {
       tipo,
       total,
     },
-    detail: {
-      CbteFch: toArcaDate(fecha, 'La fecha'),
-      Concepto: lookUp(CONCEPTS, concepto, 'El concepto'),
-      CondicionIVAReceptorId: condition,
-      DocNro: Number(receptor?.numero ?? 0),
-      DocTipo: receptor?.tipo ?? UNIDENTIFIED,
-      ImpIVA: importes.iva,
-      ImpNeto: importes.neto,
-      ImpOpEx: importes.exento,
-      ImpTotal: total,
-      ImpTotConc: importes.noGravado,
-      ImpTrib: fromCents(taxCents),
-      MonCotiz: cotizacion,
-      MonId: codigo,
-      ...(moneda ? { CanMisMonExt: moneda.seCobraEnElla ? 'S' : 'N' } : {}),
-      ...serviceFields(venta),
-      ...(asociado ? associatedFields(asociado) : {}),
-      ...(importes.alicuotas.length > 0
-        ? {
-            Iva: {
-              AlicIva: importes.alicuotas.map(({ importe, iva, neto }) => ({
-                BaseImp: neto,
-                Id: IVA_RATES[iva],
-                Importe: importe,
-              })),
-            },
-          }
-        : {}),
-      ...(taxes.length > 0 ? { Tributos: { Tributo: taxes.map(({ row }) => row) } } : {}),
-      ...(opcionales?.length
-        ? { Opcionales: { Opcional: opcionales.map(({ id, valor }) => ({ Id: id, Valor: valor })) } }
-        : {}),
-    },
+    detail,
     importes,
   };
 }

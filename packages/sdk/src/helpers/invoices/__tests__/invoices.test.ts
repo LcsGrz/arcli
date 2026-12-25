@@ -248,6 +248,35 @@ describe('emitir', () => {
     expect(result).not.toHaveProperty('vencimientoCae');
   });
 
+  it('lo que ya esperaba detrás de uno dudoso no sale: tomaría su número', async () => {
+    arca.answer = () => {
+      arca.answer = undefined;
+      throw cut();
+    };
+
+    const facturas = invoices();
+    const [doubtful, waiting] = await Promise.allSettled([facturas.emitir(sale), facturas.emitir(sale)]);
+
+    expect(doubtful).toMatchObject({ value: { estado: 'dudoso', numero: 1 } });
+    expect(waiting).toMatchObject({ reason: { codigo: 'ANTERIOR_DUDOSO', enviado: false }, status: 'rejected' });
+    expect(arca.requests).toHaveLength(1);
+    // La que se pide después, sabiendo lo que pasó, sale.
+    expect(await facturas.emitir(sale)).toMatchObject({ estado: 'aprobado', numero: 1 });
+  });
+
+  it('un error que no es del SDK al mandarlo también es dudoso', async () => {
+    arca.answer = () => {
+      throw new Error('cualquiera');
+    };
+
+    expect(await invoices().emitir(sale)).toMatchObject({ error: { codigo: 'ERROR_INESPERADO' }, estado: 'dudoso' });
+  });
+
+  it('en pesos no dice si se cobra en otra moneda', async () => {
+    await invoices().emitir({ ...sale, moneda: { codigo: 'PES', cotizacion: 1 } });
+    expect(lastRequest()).not.toHaveProperty('CanMisMonExt');
+  });
+
   it('un error al pedir el número dice que no se mandó nada, y la siguiente sale igual', async () => {
     arca.wsfe.FECompUltimoAutorizado.mockRejectedValueOnce(cut());
 
@@ -294,6 +323,7 @@ describe('una venta mal armada no llega a ARCA', () => {
       { receptor: { ...customer, condicionIva: 'constructor' } },
       'tiene que ser uno de',
     ],
+    ['una moneda sin cotización', { moneda: { codigo: 'DOL' } }, 'Una moneda lleva su `cotizacion`'],
     ['una letra que no hay', { letra: 'X' }, 'La letra tiene que ser'],
   ])('%s', async (_case, changes, message) => {
     const error: unknown = await invoices()
@@ -354,6 +384,60 @@ describe('emitirLote', () => {
       'aprobado',
       'sin enviar',
     ]);
+  });
+
+  it('un error de otro lado, como la base de los tickets, no se lleva lo emitido, tampoco el de otra serie', async () => {
+    const receipt = { ...sale, clase: 'recibo' } as const;
+    const lastNumber = arca.wsfe.FECompUltimoAutorizado.getMockImplementation();
+    let queries = 0;
+
+    arca.wsfe.FECompUltimoAutorizado.mockImplementation(async (request, options) => {
+      if (request.CbteTipo === 11) queries += 1;
+      if (queries === 2 && request.CbteTipo === 11) throw new Error('la base no contesta');
+
+      return lastNumber?.(request, options) ?? {};
+    });
+
+    const results = await invoices().emitirLote([...batch(7), receipt, receipt]);
+
+    expect(results.map(({ estado }) => estado)).toEqual([
+      ...Array.from({ length: 3 }, () => 'aprobado'),
+      ...Array.from({ length: 4 }, () => 'sin enviar'),
+      'aprobado',
+      'aprobado',
+    ]);
+    expect(results[3]).toMatchObject({ error: { codigo: 'ERROR_INESPERADO', enviado: false } });
+  });
+
+  it('un rechazo arrastra a los que iban en el mismo pedido, y el lote sigue', async () => {
+    arca.answer = (details) => {
+      arca.answer = undefined;
+
+      return wrap(
+        details.map(({ CbteDesde }, index) => ({
+          CbteDesde,
+          Observaciones: { Obs: [{ Code: index === 0 ? 10015 : 10016, Msg: 'x' }] },
+          Resultado: 'R',
+        })),
+      );
+    };
+
+    const results = await invoices().emitirLote(batch(4));
+
+    expect(results.map(({ estado }) => estado)).toEqual(['rechazado', 'rechazado', 'rechazado', 'aprobado']);
+    expect(results.at(-1)).toMatchObject({ numero: 1 });
+  });
+
+  it.each([
+    ['un número que no es', { asociado: { numero: Number.NaN, puntoVenta: 1, tipo: 11 }, clase: 'nota de credito' }],
+    ['un carácter que no se puede mandar', { opcionales: [{ id: '1', valor: 'a\u0001' }] }],
+    ['un tributo sin alícuota', { tributos: [{ alicuota: Number.NaN, base: 1, descripcion: 'x', id: 1, importe: 1 }] }],
+  ])('%s en el cuarto se ve antes de mandar los tres primeros', async (_case, changes) => {
+    await expect(invoices().emitirLote([...batch(3), { ...sale, ...changes } as Venta])).rejects.toMatchObject({
+      codigo: 'ENTRADA_INVALIDA',
+      enviado: false,
+    });
+    expect(arca.requests).toHaveLength(0);
   });
 
   it('uno mal armado frena todo antes de mandar el primero, y dice cuál', async () => {

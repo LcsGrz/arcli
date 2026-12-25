@@ -27,12 +27,19 @@ export function assertNoErrors(motivos: readonly Motivo[]): void {
   }
 }
 
+const toArcaError = (error: unknown, enviado: boolean): ArcaError =>
+  error instanceof ArcaError
+    ? error
+    : new ArcaError('ERROR_INESPERADO', 'Falló algo que no es de ARCA: está en `cause`.', { causa: error, enviado });
+
 /** Antes de emitir solo hubo consultas: en su error, `enviado` diría que el comprobante pudo salir. */
 async function beforeIssuing<T>(query: Promise<T>): Promise<T> {
   try {
     return await query;
-  } catch (error) {
-    if (!(error instanceof ArcaError) || !error.enviado) {
+  } catch (reason) {
+    const error = toArcaError(reason, false);
+
+    if (!error.enviado) {
       throw error;
     }
 
@@ -48,9 +55,28 @@ async function beforeIssuing<T>(query: Promise<T>): Promise<T> {
 /** La última emisión de cada cola, en todo el programa: dos a la vez pedirían el mismo número. */
 const queues = new Map<string, Promise<unknown>>();
 
+/** Cuántas emisiones quedaron en duda en cada cola. */
+const doubts = new Map<string, number>();
+
+/**
+ * Lo que ya esperaba cuando una anterior quedó en duda no sale: tomaría el mismo número si aquella no llegó, y al
+ * consultarlo parecería que sí. La persona que la pidió todavía no tuvo cómo saberlo.
+ */
 async function inQueue<T>(key: string, task: () => Promise<T>): Promise<T> {
   const previous = queues.get(key) ?? Promise.resolve();
-  const current = previous.then(task, task);
+  const seen = doubts.get(key);
+  const guarded = async (): Promise<T> => {
+    if (doubts.get(key) !== seen) {
+      throw new ArcaError(
+        'ANTERIOR_DUDOSO',
+        'No se mandó: una emisión anterior del mismo punto de venta y tipo quedó en duda. Consultala antes de seguir.',
+        { enviado: false },
+      );
+    }
+
+    return task();
+  };
+  const current = previous.then(guarded, guarded);
 
   queues.set(key, current);
 
@@ -131,6 +157,7 @@ function readOutcome(
 /** Manda juntos comprobantes del mismo punto de venta y tipo, con los números que siguen. No reintenta nada. */
 async function send(
   wsfe: Wsfe,
+  key: string,
   vouchers: readonly [Prepared, ...Prepared[]],
   options: WriteOptions,
 ): Promise<readonly Resultado[]> {
@@ -160,22 +187,33 @@ async function send(
       options,
     ));
   } catch (error) {
-    if (!(error instanceof ArcaError) || !error.enviado) {
-      throw error;
+    // Uno que no es del SDK no dice si salió: se toma por dudoso.
+    const known = toArcaError(error, true);
+
+    if (!known.enviado) {
+      throw known;
     }
 
-    return numbered.map(({ base }) => ({ ...base, error, estado: 'dudoso' }));
+    doubts.set(key, (doubts.get(key) ?? 0) + 1);
+
+    return numbered.map(({ base }) => ({ ...base, error: known, estado: 'dudoso' }));
   }
 
   const details = answer?.FeDetResp?.FECAEDetResponse ?? [];
 
-  return numbered.map(({ base }) => ({
+  const results = numbered.map(({ base }): Resultado => ({
     ...base,
     ...readOutcome(
       details.find(({ CbteDesde }) => CbteDesde === base.numero),
       answer,
     ),
   }));
+
+  if (results.some(({ estado }) => estado === 'dudoso')) {
+    doubts.set(key, (doubts.get(key) ?? 0) + 1);
+  }
+
+  return results;
 }
 
 /** `owner` separa las colas de cada CUIT y entorno. */
@@ -183,7 +221,8 @@ const queueKey = (owner: string, { comprobante }: Prepared): string =>
   `${owner}|${comprobante.puntoVenta}|${comprobante.tipo}`;
 
 export async function issue(wsfe: Wsfe, owner: string, voucher: Prepared, options: WriteOptions): Promise<Resultado> {
-  const [result] = await inQueue(queueKey(owner, voucher), async () => send(wsfe, [voucher], options));
+  const key = queueKey(owner, voucher);
+  const [result] = await inQueue(key, async () => send(wsfe, key, [voucher], options));
 
   if (!result) {
     throw new Error('Falta el resultado de la emisión.');
@@ -221,43 +260,39 @@ export async function issueBatch(
   const results = new Map<number, ResultadoLote>();
 
   await Promise.all(
-    [...groups].map(async ([key, group]) =>
-      inQueue(key, async () => {
-        let stopped: ArcaError | undefined;
+    [...groups].map(async ([key, group]) => {
+      let stopped: ArcaError | undefined;
 
-        for (let start = 0; start < group.length; start += maximum) {
-          const [first, ...rest] = group.slice(start, start + maximum);
+      try {
+        await inQueue(key, async () => {
+          for (let start = 0; start < group.length && !stopped; start += maximum) {
+            const [first, ...rest] = group.slice(start, start + maximum);
 
-          if (!first) {
-            break;
-          }
-
-          const chunk = [first, ...rest];
-
-          if (!stopped) {
-            try {
-              const sent = await send(wsfe, [first[1], ...rest.map(([, voucher]) => voucher)], options);
-
-              chunk.forEach(([index], position) => {
-                const result = sent[position];
-
-                if (result) results.set(index, result);
-                if (result?.estado === 'dudoso') stopped = result.error;
-              });
-              continue;
-            } catch (error) {
-              if (!(error instanceof ArcaError)) throw error;
-
-              stopped = error;
+            if (!first) {
+              break;
             }
-          }
 
-          for (const [index] of chunk) {
-            results.set(index, { error: notSent(stopped), estado: 'sin enviar' });
+            const sent = await send(wsfe, key, [first[1], ...rest.map(([, voucher]) => voucher)], options);
+
+            [first, ...rest].forEach(([index], position) => {
+              const result = sent[position];
+
+              if (result) results.set(index, result);
+              if (result?.estado === 'dudoso') stopped = result.error;
+            });
           }
+        });
+      } catch (error) {
+        // Nunca sale de acá: se llevaría lo que ya se emitió, de esta serie y de las demás.
+        stopped = toArcaError(error, false);
+      }
+
+      for (const [index] of group) {
+        if (stopped && !results.has(index)) {
+          results.set(index, { error: notSent(stopped), estado: 'sin enviar' });
         }
-      }),
-    ),
+      }
+    }),
   );
 
   return vouchers.map((_voucher, index) => {

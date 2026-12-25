@@ -41,11 +41,11 @@ El número lo pide el SDK, y la fecha es la de hoy en Argentina si no la pasás.
 | `rechazado` | No se emitió                                                                   | `motivos`, con el código y texto de ARCA |
 | `dudoso`    | No se sabe si salió: se cortó después de mandarlo, o la respuesta no lo aclara | `error`                                  |
 
-Los tres traen `numero`, `importes` y `comprobante`. **Uno dudoso no se vuelve a emitir sin mirar antes** `arca.facturas.consultar({ puntoVenta, tipo, numero })`: si ARCA lo tiene, compará el total y el receptor, porque otro programa pudo usar ese número. El SDK no reintenta nunca una emisión. Si `emitir` lanza un error, no se emitió nada.
+Los tres traen `numero`, `importes` y `comprobante`. **Uno dudoso no se vuelve a emitir sin mirar antes** `arca.facturas.consultar({ puntoVenta, tipo, numero })`: si ARCA no lo tiene, no salió. Si lo tiene, fijate que el CAE no sea el de otro de tus resultados y compará el total y el receptor, porque otra emisión pudo usar ese número. El SDK no reintenta nunca una emisión. Si `emitir` lanza un error, no se emitió nada.
 
 - Una nota lleva `clase: 'nota de credito'` y el comprobante o el período que corrige en `asociado`. Un servicio lleva `concepto: 'servicios'` y sus fechas en `servicio`. Si falta algo, no compila.
-- Dos emisiones a la vez del mismo punto de venta y tipo esperan su turno dentro del programa. Entre dos programas no: usá un punto de venta para cada uno.
-- `emitirLote(ventas)` revisa todas antes de mandar la primera, las parte según el máximo de ARCA y devuelve un resultado por cada una. Si algo corta en el medio, las que no salieron quedan `sin enviar`.
+- Dos emisiones a la vez del mismo punto de venta y tipo esperan su turno dentro del programa. Si una queda dudosa, las que ya esperaban no salen (`ANTERIOR_DUDOSO`), para no tomar su número. Entre dos programas no: usá un punto de venta para cada uno.
+- `emitirLote(ventas)` revisa todas antes de mandar la primera, las parte según el máximo de ARCA y devuelve un resultado por cada una. Si algo corta en el medio, las que no salieron quedan `sin enviar`. Si ARCA rechaza una, puede rechazar también las que iban detrás en el mismo pedido, porque el número ya no es el que sigue: esas se pueden volver a emitir.
 - Todavía no emite FCE ni exportación. Para eso está `arca.servicios`, con las operaciones de ARCA.
 
 ## Entrar a ARCA
@@ -217,6 +217,9 @@ Ninguno muestra la clave, el ticket ni el pedido. Todos son `ArcaError`, con un 
 | `CLAVE_NO_COINCIDE`      | La clave privada no es la del certificado                               |
 | `SERVICIO_NO_AUTORIZADO` | Falta autorizar el certificado a ese servicio en ARCA                   |
 | `TICKET_EN_USO`          | ARCA ya entregó un ticket y no está guardado acá                        |
+| `TICKETS_SIN_LEER`       | Falló el lugar donde guardás los tickets: el motivo está en `cause`     |
+| `ANTERIOR_DUDOSO`        | Una emisión anterior de la misma serie quedó en duda. Esta no se mandó  |
+| `ERROR_INESPERADO`       | Falló algo que no es de ARCA: el motivo está en `cause`                 |
 | `SIN_CONEXION`           | No se pudo conectar, o la conexión se cortó                             |
 | `PLAZO_VENCIDO`          | ARCA no terminó de contestar a tiempo                                   |
 | `CONSULTA_CANCELADA`     | La cancelaste con tu `AbortSignal`                                      |

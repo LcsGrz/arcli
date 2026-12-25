@@ -382,3 +382,33 @@ describe('los avisos', () => {
     expect(events.at(-1)).toMatchObject({ resultado: 'SERVICIO_NO_AUTORIZADO', tipo: 'fin' });
   });
 });
+
+it('si no se pueden leer los tickets guardados, lo dice y no pide otro', async () => {
+  const cause = new Error('la base no contesta');
+  const error = await failure(
+    access({ tickets: { guardar: async () => Promise.resolve(), leer: async () => Promise.reject(cause) } }).ticket(
+      'wsfe',
+    ),
+  );
+
+  expect(error).toMatchObject({ cause, codigo: 'TICKETS_SIN_LEER', enviado: false });
+  expect(server.received).toHaveLength(0);
+});
+
+it('un ticket guardado se lee una sola vez', async () => {
+  let reads = 0;
+  const client = access({
+    tickets: {
+      guardar: async () => Promise.resolve(),
+      leer: async () => {
+        reads += 1;
+
+        return Promise.resolve({ sign: 'S', token: 'T', vence: new Date(Date.now() + HOUR).toISOString() });
+      },
+    },
+  });
+
+  await client.ticket('wsfe');
+  await client.ticket('wsfe');
+  expect(reads).toBe(1);
+});

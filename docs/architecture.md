@@ -187,7 +187,7 @@ Y de las ayudas (`src/helpers`):
 
 - **Los importes, en centavos enteros.** `calcularImportes` usa `bigint`, sin dependencias, y redondea la mitad al par. ARCLI redondea la mitad para arriba (`billing.amounts.ts`), pero solo recibe montos con el IVA adentro: con las alícuotas que hay, ahí nunca queda medio centavo exacto y los dos dan lo mismo.
 - **Se emitió si y solo si hay CAE.** Es la regla de ARCLI (`emission-response.ts`): un rechazo es un `R` o un error que no es interno de ARCA, y todo lo demás es `dudoso`. Un error antes de mandar se lanza, y siempre con `enviado: false`, aunque lo que falló haya sido la consulta del número.
-- **Una cola por CUIT, entorno, punto de venta y tipo**, de todo el programa y no de cada cliente: dos a la vez pedirían el mismo número. En un lote, un corte frena lo que falta de esa cola y no pierde lo emitido.
+- **Una cola por CUIT, entorno, punto de venta y tipo**, de todo el programa y no de cada cliente: dos a la vez pedirían el mismo número. Un dudoso frena lo que ya esperaba, que podría tomar su número. En un lote, cualquier error frena lo que falta de esa cola y nunca sale como excepción: se llevaría los CAE ya obtenidos.
 - **Lo que no se pudo revisar no figura como mal ni como bien.** `constatar` separa el comprobante que no coincide de la consulta que ARCA no aceptó, por ejemplo porque falta el receptor.
 
 ## Conexión con IA

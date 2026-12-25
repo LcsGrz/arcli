@@ -8,7 +8,9 @@ export type Importe = number | string;
 /** En por ciento. Las que admite ARCA. */
 export type AlicuotaIva = 0 | 2.5 | 5 | 10.5 | 21 | 27;
 
-export type Descuento = { readonly importe: Importe } | { readonly porcentaje: Importe };
+export type Descuento =
+  | { readonly importe: Importe; readonly porcentaje?: never }
+  | { readonly importe?: never; readonly porcentaje: Importe };
 
 interface ItemSinIva {
   /** 1 si no va. Hasta 6 decimales. */
@@ -78,7 +80,11 @@ function discountOf(discount: Descuento | undefined, cents: bigint, of: string):
     return 0n;
   }
 
-  if ('importe' in discount) {
+  if ((discount.importe === undefined) === (discount.porcentaje === undefined)) {
+    throw invalid(`El descuento ${of} lleva \`importe\` o \`porcentaje\`, uno de los dos.`);
+  }
+
+  if (discount.importe !== undefined) {
     const amount = toCents(readDecimal(discount.importe, `El descuento ${of}`, DECIMALS.amount));
 
     if (amount > cents) {
@@ -152,6 +158,11 @@ function splitIva(
 export function calcularImportes(venta: VentaConIva | VentaSinIva): Importes {
   if (venta.items.length === 0) {
     throw invalid('Falta al menos un ítem.');
+  }
+
+  // Los tipos ya lo piden. Desde JavaScript, suponerlo cambiaría el total sin que nadie lo note.
+  if (venta.letra !== 'C' && typeof venta.preciosConIva !== 'boolean') {
+    throw invalid('Falta decir si los precios tienen el IVA adentro: `preciosConIva` es true o false.');
   }
 
   const items = venta.items.map((item, index) => ({

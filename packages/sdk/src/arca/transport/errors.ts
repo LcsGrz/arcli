@@ -4,15 +4,18 @@ export type ArcaErrorCode =
   | 'CERTIFICADO_VENCIDO'
   | 'CLAVE_NO_COINCIDE'
   | 'CONSULTA_CANCELADA'
+  | 'ANTERIOR_DUDOSO'
   | 'ENTRADA_INVALIDA'
   | 'ERROR_ARCA'
+  | 'ERROR_INESPERADO'
   | 'ERROR_SOAP'
   | 'PLAZO_VENCIDO'
   | 'RESPUESTA_ILEGIBLE'
   | 'SERVICIO_NO_AUTORIZADO'
   | 'SIN_CONEXION'
   | 'SOLO_LECTURA'
-  | 'TICKET_EN_USO';
+  | 'TICKET_EN_USO'
+  | 'TICKETS_SIN_LEER';
 
 /** El `Fault` de SOAP tal como lo mandó ARCA, por ejemplo `ns1:coe.alreadyAuthenticated`. */
 export interface ArcaFault {

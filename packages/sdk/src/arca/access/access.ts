@@ -162,9 +162,26 @@ export class ArcaAccess {
       return latest;
     }
 
-    const saved = await this.store.leer(this.storeKey(servicio));
+    let saved: Ticket | undefined;
 
-    return lasts(saved) ? saved : undefined;
+    try {
+      saved = await this.store.leer(this.storeKey(servicio));
+    } catch (error) {
+      // No se pide otro: si había uno vigente, ARCA no lo daría.
+      throw new ArcaError('TICKETS_SIN_LEER', 'No se pudieron leer los tickets guardados.', {
+        causa: error,
+        enviado: false,
+      });
+    }
+
+    if (!lasts(saved)) {
+      return undefined;
+    }
+
+    // Queda a mano: una emisión larga no depende de volver a leerlo.
+    this.latest.set(servicio, saved);
+
+    return saved;
   }
 
   private async obtain(servicio: string): Promise<Ticket> {

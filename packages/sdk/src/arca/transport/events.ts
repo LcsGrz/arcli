@@ -18,7 +18,7 @@ export type ArcaEvent =
       /** Si el pedido pudo llegar a ARCA: ver `ArcaError`. */
       readonly enviado: boolean;
       /** `ok` si ARCA contestó, aunque haya rechazado el comprobante: eso viene en la respuesta. */
-      readonly resultado: 'ok' | 'ERROR_INESPERADO' | ArcaErrorCode;
+      readonly resultado: 'ok' | ArcaErrorCode;
       readonly tipo: 'fin';
     })
   | (EventBase & { readonly tipo: 'inicio' });
