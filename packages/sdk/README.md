@@ -9,7 +9,7 @@ Tiene dos partes:
 - `@arcli/sdk/arca`: los servicios de ARCA tal como son, con sus nombres.
 - `@arcli/sdk`: las ayudas de ARCLI, con nombres claros, armadas sobre la otra.
 
-Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 15 servicios con sus tipos. De las ayudas están emitir A, B, C y M, el cálculo de importes, el QR, la constatación y el certificado. Falta probarlo con un certificado contra ARCA testing.
+Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 15 servicios con sus tipos. De las ayudas están emitir A, B, C y M, el cálculo de importes, el QR, la constatación, el padrón y el certificado. Falta probarlo con un certificado contra ARCA testing.
 
 ## Emitir una factura
 
@@ -186,6 +186,19 @@ const { total, neto, iva, exento, noGravado, alicuotas } = calcularImportes({
 - Los precios y las cantidades llevan hasta 6 decimales, con punto. Un precio o un descuento negativo es un error.
 - El descuento sobre el total se reparte entre las alícuotas según lo que pesa cada una. Si los precios tienen el IVA adentro, el descuento en pesos también.
 - El IVA se calcula una vez por alícuota, no por ítem. Las partes suman siempre el total, y la mitad exacta de un centavo redondea al par, como dice el manual de ARCA.
+
+## Consultar el padrón y saber qué letra va
+
+```js
+import { letraPara } from '@arcli/sdk';
+
+const cliente = await arca.padron.consultar('30500010912'); // undefined si no está en el padrón
+const letra = letraPara('responsable inscripto', cliente?.condicionIva);
+```
+
+`consultarVarios` recibe una lista de CUIT, y `cuitsPorDni` da los que tiene un DNI. El certificado tiene que estar autorizado a `ws_sr_constancia_inscripcion`, y para el DNI, a `ws_sr_padron_a13`.
+
+`condicionIva` falta si los impuestos de esa persona no alcanzan para saberla, y entonces `letraPara` devuelve `undefined`: no supone que sea consumidor final. Tampoco sabe si ARCA te obliga a hacer M en vez de A.
 
 ## Saber si una factura es real
 

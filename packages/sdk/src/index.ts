@@ -33,3 +33,5 @@ export type {
   ResultadoLote,
   Venta,
 } from './helpers/invoices/types.js';
+export { letraPara } from './helpers/registry/letter.js';
+export type { Padron, Persona } from './helpers/registry/registry.js';

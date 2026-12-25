@@ -8,6 +8,7 @@ import {
 import type { ArcaServices } from '../arca/services/index.js';
 
 import { type ConsultasFacturas, createInvoices, type Facturas } from './invoices/invoices.js';
+import { createRegistry, type Padron } from './registry/registry.js';
 
 export interface OpcionesArca extends AccessOptions, Pick<ServicesOptions, 'direcciones'> {
   /** El CUIT que factura: el del certificado, u otro que lo haya autorizado. */
@@ -18,12 +19,14 @@ export interface OpcionesArca extends AccessOptions, Pick<ServicesOptions, 'dire
 
 export interface Arca {
   readonly facturas: Facturas;
+  readonly padron: Padron;
   /** Los servicios de ARCA tal como son, con el mismo acceso. */
   readonly servicios: ArcaServices;
 }
 
 export interface ArcaSoloLectura {
   readonly facturas: ConsultasFacturas;
+  readonly padron: Padron;
   readonly servicios: ReadOnlyArcaServices;
 }
 
@@ -45,13 +48,14 @@ export function crearArca(opciones: OpcionesArca): Arca | ArcaSoloLectura {
   });
 
   const facturas = createInvoices(servicios, { cuit, entorno });
+  const padron = createRegistry(servicios);
 
   if (soloLectura) {
     const { consultar, ultimoNumero } = facturas;
 
     // Sin `emitir`, que antes de fallar pediría el número.
-    return { facturas: { consultar, ultimoNumero }, servicios };
+    return { facturas: { consultar, ultimoNumero }, padron, servicios };
   }
 
-  return { facturas, servicios };
+  return { facturas, padron, servicios };
 }
