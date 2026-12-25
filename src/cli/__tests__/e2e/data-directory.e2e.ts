@@ -22,6 +22,9 @@ import { IS_PROGRAM } from '../../../testing/arcli-program';
  */
 const CLI = resolve('dist/cli/index.js');
 
+/** La config y el turno para cambiarla, que queda al lado. */
+const CONFIG_FILES = ['.turno-config.db', 'config.json'];
+
 let root: string;
 let home: string;
 let workingDirectory: string;
@@ -103,14 +106,14 @@ describe('la carpeta de datos', () => {
     expect(JSON.parse(readFileSync(join(usualDirectory(), 'config.json'), 'utf8'))).toMatchObject({
       puntoVentaPorDefecto: 7,
     });
-    expect(readdirSync(usualDirectory())).toEqual(['config.json']);
+    expect(readdirSync(usualDirectory()).sort()).toEqual(CONFIG_FILES);
   });
 
   it('con una ruta absoluta que no existe, la crea y no toca la de siempre', () => {
     const directory = join(root, 'no', 'existe');
 
     expect(run(` ${directory} `, 'config', 'ruta')).toBe(join(directory, 'config.json'));
-    expect(readdirSync(directory)).toEqual(['config.json']);
+    expect(readdirSync(directory).sort()).toEqual(CONFIG_FILES);
     expect(existsSync(usualDirectory())).toBe(false);
   });
 
@@ -130,7 +133,7 @@ describe('la carpeta de datos', () => {
     );
 
     expect(JSON.parse(run(undefined, 'config', '--json'))).toMatchObject({ cuit: '20409509763', filasPorLista: 20 });
-    expect(readdirSync(usualDirectory())).toEqual(['config.json']);
+    expect(readdirSync(usualDirectory()).sort()).toEqual(CONFIG_FILES);
     // Se completa con los defaults, sin perder ni renombrar lo que habia.
     expect(JSON.parse(readFileSync(join(usualDirectory(), 'config.json'), 'utf8'))).toMatchObject({
       comprobantesPorLista: 20,
@@ -162,7 +165,9 @@ describe('la carpeta de datos', () => {
     });
 
     expect(result.status, result.stderr).toBe(0);
-    expect(readdirSync(usualDirectory()).sort()).toEqual(['config.json', 'monotributo.json', 'update-cache.json']);
+    expect(readdirSync(usualDirectory()).sort()).toEqual(
+      [...CONFIG_FILES, '.turno-monotributo.db', 'monotributo.json', 'update-cache.json'].sort(),
+    );
     expect(JSON.parse(readFileSync(join(usualDirectory(), 'monotributo.json'), 'utf8'))).toHaveProperty(
       'primeraConsulta',
     );
