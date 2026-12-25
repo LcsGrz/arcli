@@ -44,7 +44,7 @@ export function registerBillingOptions(command: Command): void {
     )
     .option(
       '--item <partes>',
-      'ítem para el detalle del PDF, en lugar de --monto: "codigo|descripcion|cantidad|precio|unidad", con el precio con IVA incluido (código y unidad opcionales). Repetible; el total es la suma',
+      'ítem para el detalle del PDF, en lugar de --monto: "codigo|descripcion|cantidad|precio|unidad" (código y unidad opcionales). En A y B, el precio va con IVA incluido. Repetible; el total es la suma',
       repeatable(parseItemArgument),
     )
     .option(

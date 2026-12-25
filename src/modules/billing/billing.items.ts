@@ -28,11 +28,14 @@ function assertLength(value: string | undefined, label: string, max: number): vo
   }
 }
 
-/** La unidad es un texto para el PDF. El 7 ("unidades" en la tabla de la E) es la de `--item` si no se escribe. */
+/**
+ * La unidad es un texto para el PDF. El 7 ("unidades" en la tabla de la E) es la de `--item` si no se escribe, y
+ * "unidad" es lo mismo: el PDF dice "unidad" o "unidades" según la cantidad.
+ */
 function unitText({ description, unit }: VoucherItemInput): string | undefined {
   const text = String(unit ?? '').trim();
 
-  if (text === '' || Number(text) === DEFAULT_EXPORT_UNIT_CODE) {
+  if (text === '' || text.toLowerCase() === 'unidad' || Number(text) === DEFAULT_EXPORT_UNIT_CODE) {
     return undefined;
   }
 
@@ -73,6 +76,15 @@ export function parseBillingItems(inputs: readonly VoucherItemInput[]): BillingI
     };
   });
 }
+
+/** La descripción que va al PDF y se guarda: con ítems no hay una, va la de cada uno. */
+export const usedDescription = ({
+  items,
+  pdfDescription,
+}: {
+  readonly items?: readonly BillingItem[];
+  readonly pdfDescription?: string;
+}): string | undefined => (items ? undefined : pdfDescription);
 
 /** El total de un comprobante con ítems: su suma, con cada renglón redondeado al centavo. */
 export function billingItemsTotal(items: readonly BillingItem[]): number {

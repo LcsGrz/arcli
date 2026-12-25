@@ -349,7 +349,7 @@ export interface Completion {
 /**
  * Completa sin pisar un comprobante guardado con el mismo CAE y número (diseño de LIBRO-1, 2.2): lo que estaba NULL se
  * llena; lo que no coincide vale lo de ARCA solo si lo que llega es de ARCA y el dato lo informa ARCA; lo que solo
- * tiene ARCLI no se toca. Las hijas se escriben solo si lo guardado no tenía el detalle completo, y en una tabla sin
+ * tiene ARCLI no se toca. Las hijas se escriben solo si lo guardado no tenía el detalle completo (los ítems que ARCA no tiene, siempre), y en una tabla sin
  * filas de ese CAE (nunca se borran filas), salvo las alícuotas de un importado, donde valen las de ARCA; de la de una
  * sola fila (`exportacion`), si vino de ARCA, se llena lo que estaba NULL: una versión anterior no leía todo. Los documentos se suman si no estaban.
  */
@@ -412,9 +412,7 @@ export function completeRecord(
     let skipped = false;
 
     for (const table of CHILD_TABLES) {
-      const hasRows = connection.get(`SELECT cae FROM ${table.table} WHERE cae = :cae LIMIT 1`, { cae: record.cae });
-
-      if (hasRows) {
+      if (hasRows(connection, table, record.cae)) {
         const matches = record[table.field] === undefined || matchesStoredRows(connection, table, record);
 
         if (!matches && fromArca && stored.fuente === 'importado' && table.importable) {
@@ -436,6 +434,13 @@ export function completeRecord(
     if (record.detalleCompleto && !skipped) {
       updates.detalle_completo = 1;
       completed.push('detalle_completo');
+    }
+  } else if (record.items?.some(({ enviadoAArca }) => !enviadoAArca)) {
+    // Completo es con todo lo de ARCA, que no tiene los ítems de un A, B o C: si no estaban, se agregan.
+    for (const table of CHILD_TABLES.filter(({ field }) => field === 'items')) {
+      if (!hasRows(connection, table, record.cae) && insertChildren(connection, table, record)) {
+        completed.push(table.table);
+      }
     }
   }
 
@@ -488,6 +493,9 @@ function encodedRows(table: ChildTable, record: VoucherRecord): Array<Record<str
     Object.fromEntries(table.columns.map(([field, column, kind]) => [column, encode(row[field], kind)])),
   );
 }
+
+const hasRows = (connection: SqliteConnection, table: ChildTable, cae: string): boolean =>
+  connection.get(`SELECT cae FROM ${table.table} WHERE cae = :cae LIMIT 1`, { cae }) !== undefined;
 
 const storedRows = (connection: SqliteConnection, table: ChildTable, cae: string) =>
   connection.all(

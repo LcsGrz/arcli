@@ -3,11 +3,20 @@ import { describe, expect, it, vi } from 'vitest';
 import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { isReceipt, VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
 import type { InvoicePdfData } from '../../../modules/pdf/pdf.types';
+import { openSqliteVoucherRecordStore } from '../../../services/data';
 import { pdfRenderer } from '../../../services/pdf/pdf-renderer';
+import { findSavedByCae } from '../../../testing/voucher-record-stores';
 import { stripAnsi } from '../../../ui';
 import { argsForKind } from '../../__tests__/voucher-args.fixture';
 
-import { CLIENT_CUIT, type Run, runBilling, useEmissionSequence, writeInput } from './emission-sequence.fixture';
+import {
+  CLIENT_CUIT,
+  configDirectory,
+  type Run,
+  runBilling,
+  useEmissionSequence,
+  writeInput,
+} from './emission-sequence.fixture';
 
 /**
  * `--item` y `items` en A, B, C, FCE y recibos: los renglones del PDF. ARCA no los recibe: con ellos el total es su
@@ -34,6 +43,19 @@ function drawn(): InvoicePdfData {
 
   return data!;
 }
+
+const savedVoucher = () =>
+  findSavedByCae(
+    openSqliteVoucherRecordStore({
+      backups: { enabled: false },
+      clock: { now: () => new Date() },
+      cuit: '20111111112',
+      dataDirectory: configDirectory(),
+      environment: 'testing',
+      version: '0.0.0-test',
+    }),
+    '75123456789012',
+  );
 
 /** El JSON del error, sin las comillas escapadas. */
 const errorOf = ({ stderr }: Run) => stderr.replaceAll('\\"', '"');
@@ -225,4 +247,39 @@ it('con ítems, `--descripcion` no se usa y lo avisa, como en la E', async () =>
     avisos: [expect.stringMatching(/`--descripcion` se usa solo cuando no hay `--item`/)],
   });
   expect(drawn().items.map(({ descripcion }) => descripcion)).toEqual(['Remera', 'ENV-1 - Envío a domicilio']);
+  expect((await savedVoucher())?.descripcion).toBeUndefined();
+});
+
+it('sin PDF, el aviso de esa descripción sale una sola vez', async () => {
+  const avisos = async (...args: readonly string[]) => {
+    const run = await runBilling([...CONSUMER, ...ITEMS, ...args, '--emitir', '--sin-pdf'], { json: true });
+
+    return (JSON.parse(run.stdout) as { readonly avisos: readonly string[] }).avisos;
+  };
+
+  expect(await avisos('--descripcion', 'Ropa')).toEqual([expect.stringContaining('`--item`')]);
+  expect(await avisos('--cargar', writeInput({ descripcion: 'Ropa' }))).toEqual([expect.stringContaining('`--item`')]);
+  // Otro dato del PDF sí avisa que no se generó ninguno.
+  expect(await avisos('--condicion-venta', 'contado')).toEqual([expect.stringContaining('PDF')]);
+});
+
+it('la unidad "unidad" dice lo mismo que sin unidad; otra va como se escribió', async () => {
+  const items = ['Remera|2|100|unidad', 'Gorra|1|100|Unidad', 'Cable|2|100|metro'];
+
+  await runBilling([...CONSUMER, ...items.flatMap((item) => ['--item', item]), '--emitir', '--pdf'], { json: true });
+
+  expect(drawn().items.map(({ unidadMedida }) => unidadMedida)).toEqual(['unidades', 'unidad', 'metro']);
+});
+
+it('confirmado por consulta después de un corte: el PDF y lo guardado llevan los ítems', async () => {
+  const run = await runBilling([...CONSUMER, ...ITEMS, '--emitir', '--pdf'], {
+    arca: ['incierta'],
+    json: true,
+    looks: ['propio'],
+  });
+
+  expect(run.events.at(-1), run.stderr).toBe('fin: exit 0');
+  expect(run.sent).toHaveLength(1);
+  expect(drawn().items.map(({ descripcion }) => descripcion)).toEqual(['Remera', 'ENV-1 - Envío a domicilio']);
+  expect((await savedVoucher())?.items).toMatchObject([{ descripcion: 'Remera' }, { codigo: 'ENV-1' }]);
 });

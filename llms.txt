@@ -370,7 +370,7 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
 
 - `-m, --monto <n>`: el importe total, con IVA incluido. Obligatorio, salvo con `--item` o varias `--alicuota`.
 - `--item <partes>` (repetible), en lugar de `--monto`: los renglones del PDF, `codigo|descripcion|cantidad|precio|unidad`
-  (código y unidad opcionales), con el precio **con IVA incluido**: `--item "Remera|2|15000" --item "Envío|1|3500"`. El
+  (código y unidad opcionales), con el precio final (en A y B, **con IVA incluido**): `--item "Remera|2|15000" --item "Envío|1|3500"`. El
   total es la suma y ARCA no recibe los ítems. Precio hasta 2 decimales, cantidad hasta 6; la unidad es un texto (`kg`).
   Error con `--monto`, `--exento`, `--nogravado` o `--alicuota TASA:MONTO`. En `--cargar`:
   `"items": [{"descripcion": "Remera", "cantidad": 2, "precioUnitario": 15000}]`, sin `montoTotal`.

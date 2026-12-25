@@ -307,7 +307,7 @@ En pesos la cotización siempre es `1` y `--misma-moneda` no aplica. Detalle en 
 
 `--monto` siempre es el total del comprobante. Si informás `--exento` o `--nogravado`, ARCLI los descuenta del total y calcula neto e IVA sobre el resto. Ejemplo: `fb -m 1196 --exento 50 --nogravado 25` da neto 926,45 e IVA 194,55. El flag es `--nogravado`, sin guion, porque el CLI interpreta cualquier `--no-*` como la negación de otro flag.
 
-Para que el PDF detalle lo que vendiste, usá `--item` en lugar de `--monto`, uno por renglón. Es el mismo formato que en la `E`, `codigo|descripcion|cantidad|precio|unidad` (el código y la unidad son opcionales), con el precio **con IVA incluido**, como `--monto`:
+Para que el PDF detalle lo que vendiste, usá `--item` en lugar de `--monto`, uno por renglón. Es el mismo formato que en la `E`, `codigo|descripcion|cantidad|precio|unidad` (el código y la unidad son opcionales), con el precio final, como `--monto` (en A y B, **con IVA incluido**):
 
 ```bash
 arcli fc --item "Remera|2|15000" --item "Envío|1|3500" --cs --cfinal

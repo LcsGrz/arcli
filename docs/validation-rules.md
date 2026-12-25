@@ -417,11 +417,11 @@ arcli fa --cs --cuit 30709965812 --ir-ri --alicuota general:1210 --alicuota "red
 `--item` (o `items` en `--cargar`) detalla los renglones del PDF en facturas, notas y recibos A, B y C, también FCE. ARCA no los recibe: en estos comprobantes le llega solo el total. Son reglas de ARCLI, y se controlan antes de llamar a ARCA:
 
 - **El total es la suma**, con cada renglón (cantidad × precio) redondeado al centavo. `--monto` con `--item`, o `montoTotal` con `items`, es error. Si un flag y el archivo no coinciden, gana el flag.
-- **El precio va con IVA incluido**, como `--monto`, con hasta 2 decimales. Puede ser 0 (sin cargo) pero no negativo, y la suma tiene que ser mayor a 0. La cantidad, hasta 6 decimales.
-- **En la A, el PDF muestra cada renglón sin IVA.** Los centavos del redondeo van al último renglón, así suman exacto el neto que tiene ARCA. En B y C, los precios salen como los escribiste.
+- **El precio es el final**, como `--monto`: en A y B, con IVA incluido. Lleva hasta 2 decimales. Puede ser 0 (sin cargo) pero no negativo, y la suma tiene que ser mayor a 0. La cantidad, hasta 6 decimales.
+- **En la A, el PDF muestra cada renglón sin IVA.** Los centavos del redondeo van al último renglón, así suman exacto el neto que tiene ARCA. El precio unitario neto también se muestra redondeado, así que cantidad por precio puede no dar justo el subtotal: 5000 unidades a $ 12 con 21 % salen a $ 9,92 y el subtotal es $ 49.586,78. Los exactos son el subtotal y el total. En B y C, los precios salen como los escribiste.
 - **Una sola alícuota para todos:** la de `--alicuota TASA`, o la de siempre. Con `--alicuota TASA:MONTO`, `--exento` o `--nogravado` es error.
 - **En moneda extranjera**, el precio va en la moneda del comprobante.
-- **La unidad es un texto** (`kg`, `horas`) de hasta 50 caracteres; sin ella, `unidad` o `unidades`. Los códigos de ARCA son solo de la `E`. La descripción va hasta 200 caracteres y el código, hasta 50; en el PDF, el código sale adelante de la descripción.
+- **La unidad es un texto** (`kg`, `horas`) de hasta 50 caracteres; sin ella, o si escribís `unidad`, dice `unidad` o `unidades` según la cantidad. Los códigos de ARCA son solo de la `E`. La descripción va hasta 200 caracteres y el código, hasta 50; en el PDF, el código sale adelante de la descripción.
 - **Con ítems, `--descripcion` no se usa** (avisa).
 - **En los recibos**, el PDF nombra los ítems en "en concepto de", sin cantidad ni precio.
 

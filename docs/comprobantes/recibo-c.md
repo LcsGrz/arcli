@@ -26,7 +26,7 @@ Sin esto no se puede emitir. Lo que guardaste en la config no hace falta repetir
 
 ### Importe
 
-El total del comprobante, con IVA incluido y en formato argentino: punto para miles y coma para decimales. Con `--item`, repetible, el total es la suma.
+El total del comprobante, en formato argentino: punto para miles y coma para decimales. Con `--item`, repetible, el total es la suma.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |

@@ -220,7 +220,7 @@ La condición de venta es `contado`, `tarjeta-debito`, `tarjeta-credito`, `cuent
 
 Va en los datos del receptor, seguida del vencimiento del pago si lo hay. Sin condición de venta, el vencimiento sale solo. `--vencimiento` viaja a ARCA en la solicitud; `--condicion-venta`, no.
 
-Para detallar lo que vendiste, usá `--item` en lugar de `--monto`, uno por renglón, con el precio con IVA incluido:
+Para detallar lo que vendiste, usá `--item` en lugar de `--monto`, uno por renglón, con el precio final (en A y B, con IVA incluido):
 
 ```bash
 arcli fc --item "Remera|2|15000" --item "Envío|1|3500" --cs --cfinal --emitir --exportar-pdf

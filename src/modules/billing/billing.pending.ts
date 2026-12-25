@@ -12,6 +12,7 @@ import { isoDate, toCents } from '../vouchers/voucher-record.values';
 
 import { resolveBillingDateRange } from './billing.date-range';
 import { parseBillingDateInput } from './billing.dates';
+import { usedDescription } from './billing.items';
 import type { BillingJsonInput } from './billing.json-input';
 import type { BillingCommandInput } from './billing.schemas';
 import type { VoucherRequest } from './voucher-request';
@@ -60,7 +61,7 @@ function billingJsonInputFrom(
     condicionVenta: resolveSaleCondition(input, config) ?? null,
     cotizacionMoneda: input.sameCurrency || input.exchangeRateSource === 'arca' ? undefined : input.exchangeRate,
     cuenta: undefined,
-    descripcion: input.pdfDescription,
+    descripcion: usedDescription(input),
     dia: input.dueDay,
     email: undefined,
     emitir: undefined,
@@ -99,7 +100,7 @@ function pendingData(input: BillingCommandInput, config: PendingConfig, puntoVen
     contexto: defined({
       clienteId: input.savedClient?.id,
       condicionVenta: resolveSaleCondition(input, config),
-      descripcion: input.pdfDescription,
+      descripcion: usedDescription(input),
       receptorDomicilio: input.receiverAddress,
       receptorNombre: input.receiverName,
     }),

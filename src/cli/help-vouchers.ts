@@ -43,7 +43,6 @@ const CORE_RULES = [
   'Una sola identidad del receptor: --cuit, --cuil, --dni o --consumidor-final.',
   'Un solo IVA receptor: --iva-receptor o un flag --ir-*.',
   'Un solo concepto: --concepto o uno entre --cs, --cp y --csp.',
-  'Con --item (repetible) en lugar de --monto, el PDF detalla cada renglón: el precio va con IVA incluido y el total es la suma.',
   'Con servicios: --servicio-desde y --servicio-hasta para el período, y --vto para el vencimiento.',
   'Sin --fecha usa hoy. Lo que no pasás por flag sale del JSON de --cargar o de la config.',
   'Fechas: además de D/M/YYYY, hoy, ayer, +N y -N (días desde hoy). En desde y hasta (--sd/--sh, --pd/--ph) también mes-actual y mes-pasado: el día 1 en desde y el último día en hasta.',
@@ -51,9 +50,13 @@ const CORE_RULES = [
 
 /** Las reglas que dependen del comprobante; la lista de opciones ya muestra solo las que aplican. */
 function createRules(scope: VoucherScope): string {
-  const rules = [...CORE_RULES];
+  const withIva = scope.letters.some(discriminatesIva);
+  const rules = [
+    ...CORE_RULES,
+    `Con --item (repetible) en lugar de --monto, el PDF detalla cada renglón y el total es la suma.${withIva ? ' En A y B, el precio va con IVA incluido.' : ''}`,
+  ];
 
-  if (scope.letters.some(discriminatesIva)) {
+  if (withIva) {
     rules.push(
       'IVA (A y B): --alicuota usa 21 por defecto, o la clave alícuota de la config. Para varias, repetí --alicuota TASA:MONTO con el IVA incluido; --monto pasa a ser opcional. Con --item va una sola alícuota, sin --exento ni --nogravado.',
     );

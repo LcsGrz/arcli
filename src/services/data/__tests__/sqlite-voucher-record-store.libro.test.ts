@@ -498,3 +498,26 @@ describe('SqliteVoucherRecordStore: operaciones de LIBRO-1', () => {
     await expect(store.recordLastNumber(11, 2, 1.5)).rejects.toMatchObject({ code: 'INPUT_VALIDATION_ERROR' });
   });
 });
+
+describe('los ítems de un A, B o C, que ARCA no tiene', () => {
+  const item = { cantidad: '2.000000', descripcion: 'Remera', enviadoAArca: false, precioUnitario: '100.000000' };
+
+  it('se agregan a uno que ya tenía todo lo de ARCA', async () => {
+    const store = libroStore(temporaryDataDirectory());
+
+    await store.save(fromArca());
+    await store.save(detailedRecord({ items: [item] }));
+
+    expect(await store.findByCae(CAE)).toMatchObject({ detalleCompleto: true, items: [item] });
+  });
+
+  it('no pisan ni se suman a los que ya estaban', async () => {
+    const store = libroStore(temporaryDataDirectory());
+
+    await store.save(detailedRecord({ items: [item] }));
+    await store.save(detailedRecord({ items: [{ ...item, descripcion: 'Otra' }, item] }));
+
+    expect((await store.findByCae(CAE))?.items).toMatchObject([item]);
+    expect((await store.findByCae(CAE))?.items).toHaveLength(1);
+  });
+});
