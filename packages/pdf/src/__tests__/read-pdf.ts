@@ -37,8 +37,11 @@ interface PdfFont {
 }
 
 export interface ReadPdf {
+  /** Los recuadros: rectángulos con el borde trazado. */
+  readonly boxes: readonly Omit<PdfRect, 'color'>[];
   readonly lines: readonly PdfLine[];
   readonly pages: number;
+  /** Los rectángulos rellenos. */
   readonly rects: readonly PdfRect[];
   readonly texts: readonly PdfText[];
 }
@@ -99,7 +102,7 @@ function readFont(object: ReturnType<typeof readObjects>, id: string): PdfFont {
 }
 
 /**
- * Lee el texto, las líneas y los rectángulos rellenos de un PDF ya terminado, con su lugar. Es lo que ve quien lo
+ * Lee el texto, las líneas y los rectángulos (rellenos o con borde) de un PDF ya terminado, con su lugar. Es lo que ve quien lo
  * abre: no lo que se le pidió a PDFKit, que puede cortarlo. Solo entiende lo que escribe PDFKit (un operador por línea
  * y fuentes incrustadas): no es un lector de PDF general.
  */
@@ -107,6 +110,7 @@ export function readPdf(pdf: Buffer): ReadPdf {
   const object = readObjects(pdf);
   const pageIds = [...pdf.toString('latin1').matchAll(/\n(\d+) 0 obj\n<<\n\/Type \/Page\n/g)].map(([, id = '']) => id);
   const texts: PdfText[] = [];
+  const boxes: Omit<PdfRect, 'color'>[] = [];
   const rects: PdfRect[] = [];
   const lines: PdfLine[] = [];
 
@@ -154,6 +158,7 @@ export function readPdf(pdf: Buffer): ReadPdf {
           pending = [];
           break;
         case 'S':
+          boxes.push(...pending);
           pending = [];
           break;
         case 'BT':
@@ -194,7 +199,7 @@ export function readPdf(pdf: Buffer): ReadPdf {
     }
   });
 
-  return { lines, pages: pageIds.length, rects, texts };
+  return { boxes, lines, pages: pageIds.length, rects, texts };
 }
 
 /** Todo el texto seguido, sin espacios ni cortes de renglón: para comprobar que no se perdió nada. */

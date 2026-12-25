@@ -677,6 +677,19 @@ describe('transparencia fiscal y leyendas', () => {
       const pdf = await generate(data);
       const start = pdf.texts.findIndex((entry) => entry.text === TITULO);
       const rows = pdf.texts.slice(start, start + ROWS.length);
+      // Lo que hay adentro de cada recuadro de su página.
+      const boxes = pdf.boxes
+        .filter((box) => box.page === pages)
+        .map(({ height, width, x, y }) =>
+          pdf.texts.filter(
+            (entry) =>
+              entry.page === pages &&
+              entry.x > x &&
+              entry.x + entry.width < x + width &&
+              entry.y - entry.size * 0.7 > y &&
+              entry.y < y + height,
+          ),
+        );
       const rest = pdf.texts.filter((entry) => entry.page === pages && !rows.includes(entry));
       const [top = 0, bottom = 0] = [rows[0]?.y, rows.at(-1)?.y];
 
@@ -686,6 +699,8 @@ describe('transparencia fiscal y leyendas', () => {
       );
       expect(allText(pdf.texts).split(TITULO)).toHaveLength(2);
       expect(rows.every((entry) => entry.page === pages)).toBe(true);
+      // Un recuadro con los tres renglones y ningún otro texto.
+      expect(boxes.filter((texts) => texts.includes(rows[0] as PdfText))).toEqual([rows]);
       // Ningún otro texto a la altura del recuadro: lo de antes termina arriba y el QR y el CAE empiezan abajo.
       expect(rest.filter((entry) => entry.y > top - 10 && entry.y < bottom + 6)).toEqual([]);
       expect(rest.find((entry) => entry.text === 'ARCA')?.y).toBeGreaterThan(bottom);
