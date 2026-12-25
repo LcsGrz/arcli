@@ -32,12 +32,12 @@ describe('los servicios generados', () => {
     }
   });
 
-  it('tienen todas las operaciones: 475, y dos que están solo en testing', () => {
+  it('tienen todas las operaciones: 483, y dos que están solo en testing', () => {
     const operations = Object.values(DEFINITIONS).flatMap((service) => Object.entries(service.operations));
     const only = operations.filter(([, { onlyIn }]) => onlyIn);
 
-    expect(Object.keys(DEFINITIONS)).toHaveLength(28);
-    expect(operations.length - only.length).toBe(475);
+    expect(Object.keys(DEFINITIONS)).toHaveLength(29);
+    expect(operations.length - only.length).toBe(483);
     expect(only.map(([name, { onlyIn }]) => `${name} ${onlyIn}`)).toEqual([
       'getPersona_v3 testing',
       'getPersonaList_v3 testing',
@@ -66,7 +66,7 @@ describe('los servicios generados', () => {
         .map(([name]) => name),
     );
 
-    expect(open).toHaveLength(28);
+    expect(open).toHaveLength(29);
     expect(open.filter((name) => !/dummy$/i.test(name))).toEqual(['loginCms']);
   });
 });

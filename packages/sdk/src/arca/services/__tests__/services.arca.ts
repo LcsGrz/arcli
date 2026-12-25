@@ -16,6 +16,7 @@ describe('el estado de cada servicio, con lo generado', () => {
     ['ws_sr_padron_a100', async () => services.ws_sr_padron_a100.dummy()],
     ['ws_sr_padron_a13', async () => services.ws_sr_padron_a13.dummy()],
     ['ws_sr_padron_a4', async () => services.ws_sr_padron_a4.dummy()],
+    ['wsagr', async () => services.wsagr.dummy()],
     ['wsapoc', async () => services.wsapoc.Dummy()],
     ['wsbfe', async () => services.wsbfe.BFEDummy()],
     ['wscdc', async () => services.wscdc.ComprobanteDummy()],

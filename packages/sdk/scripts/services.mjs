@@ -10,7 +10,7 @@ const JAVA = { produccion: 'https://serviciosjava.afip.gob.ar', testing: 'https:
 const at = (hosts, path) => ({ produccion: `${hosts.produccion}${path}`, testing: `${hosts.testing}${path}` });
 
 export const READS =
-  /^(FEParamGet|FEComp|FEXGet|FEXCheck_|BFEGet|cgBuscar|cgConsultar|lsgConsultar|SEGGet|consultaCPE|consulta$|consultar|obtener|getPersona|getIdPersona|getParameter|GetAll|GetPublicacion|ComprobanteConstatar$)|Consultar$|dummy$/i;
+  /^(FEParamGet|FEComp|FEXGet|FEXCheck_|BFEGet|cgBuscar|cgConsultar|lsgConsultar|SEGGet|consultaCPE|consulta$|Consulta(CantCuit|CodResp|CondRet|Historica|Obs|Rectificada)$|consultar|obtener|getPersona|getIdPersona|getParameter|GetAll|GetPublicacion|ComprobanteConstatar$)|Consultar$|dummy$/i;
 
 export const SERVICES = {
   djprocessorcontribuyente: {
@@ -54,6 +54,7 @@ export const SERVICES = {
     },
     writes: ['loginCms'],
   },
+  wsagr: { title: 'Situación de un proveedor para retenerle (Reproweb)', url: at(NET, '/wsagr/wsagr.asmx') },
   wsapoc: {
     title: 'Contribuyentes apócrifos',
     url: {

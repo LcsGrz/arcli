@@ -9,6 +9,7 @@ import { ws_sr_padron_a100 } from './ws_sr_padron_a100/definition.js';
 import { ws_sr_padron_a13 } from './ws_sr_padron_a13/definition.js';
 import { ws_sr_padron_a4 } from './ws_sr_padron_a4/definition.js';
 import { wsaa } from './wsaa/definition.js';
+import { wsagr } from './wsagr/definition.js';
 import { wsapoc } from './wsapoc/definition.js';
 import { wsbfe } from './wsbfe/definition.js';
 import { wscdc } from './wscdc/definition.js';
@@ -37,6 +38,7 @@ import type { Service_ws_sr_padron_a100 } from './ws_sr_padron_a100/types.js';
 import type { Service_ws_sr_padron_a13 } from './ws_sr_padron_a13/types.js';
 import type { Service_ws_sr_padron_a4 } from './ws_sr_padron_a4/types.js';
 import type { Service_wsaa } from './wsaa/types.js';
+import type { Service_wsagr } from './wsagr/types.js';
 import type { Service_wsapoc } from './wsapoc/types.js';
 import type { Service_wsbfe } from './wsbfe/types.js';
 import type { Service_wscdc } from './wscdc/types.js';
@@ -66,6 +68,7 @@ export type * as ws_sr_padron_a100 from './ws_sr_padron_a100/types.js';
 export type * as ws_sr_padron_a13 from './ws_sr_padron_a13/types.js';
 export type * as ws_sr_padron_a4 from './ws_sr_padron_a4/types.js';
 export type * as wsaa from './wsaa/types.js';
+export type * as wsagr from './wsagr/types.js';
 export type * as wsapoc from './wsapoc/types.js';
 export type * as wsbfe from './wsbfe/types.js';
 export type * as wscdc from './wscdc/types.js';
@@ -106,6 +109,8 @@ export interface ArcaServices {
   readonly ws_sr_padron_a4: Service_ws_sr_padron_a4;
   /** Login. Para entrar, `ArcaAccess`. */
   readonly wsaa: Service_wsaa;
+  /** Situación de un proveedor para retenerle (Reproweb). */
+  readonly wsagr: Service_wsagr;
   /** Contribuyentes apócrifos. */
   readonly wsapoc: Service_wsapoc;
   /** Bonos fiscales electrónicos. */
@@ -156,6 +161,7 @@ export const DEFINITIONS = {
   ws_sr_padron_a13,
   ws_sr_padron_a4,
   wsaa,
+  wsagr,
   wsapoc,
   wsbfe,
   wscdc,
