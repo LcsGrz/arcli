@@ -49,8 +49,15 @@ export const OPTIONS = {
   monto: {
     ej: '-m 15000',
     name: 'Importe',
-    rows: [['-m', '--monto <número>', '15000, 15.000 o "1.500,50"']],
-    text: 'El total del comprobante, en formato argentino: punto para miles y coma para decimales.',
+    rows: [
+      ['-m', '--monto <número>', '15000, 15.000 o "1.500,50"'],
+      [
+        '',
+        '--item <partes>',
+        'En lugar de `--monto`, un renglón del PDF: "código|descripción|cantidad|precio|unidad"; el código y la unidad son opcionales',
+      ],
+    ],
+    text: 'El total del comprobante, con IVA incluido y en formato argentino: punto para miles y coma para decimales. Con `--item`, repetible, el total es la suma.',
   },
   montoE: {
     ej: '--item "Servicios de consultoría|1|1500"',
@@ -243,7 +250,7 @@ export const OPTIONS = {
     ej: '--cv transferencia',
     name: 'Datos del PDF',
     rows: [
-      ['', '--descripcion <texto>', 'Detalle; por defecto, "Según detalle"'],
+      ['', '--descripcion <texto>', 'Detalle, si no usás `--item`; por defecto, "Según detalle"'],
       [
         '--cv',
         '--condicion-venta <tipo>',

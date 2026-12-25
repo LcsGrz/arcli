@@ -368,7 +368,12 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
 
 ### Importe
 
-- `-m, --monto <n>`: el importe total, con IVA incluido. Obligatorio, salvo con varias `--alicuota`.
+- `-m, --monto <n>`: el importe total, con IVA incluido. Obligatorio, salvo con `--item` o varias `--alicuota`.
+- `--item <partes>` (repetible), en lugar de `--monto`: los renglones del PDF, `codigo|descripcion|cantidad|precio|unidad`
+  (código y unidad opcionales), con el precio **con IVA incluido**: `--item "Remera|2|15000" --item "Envío|1|3500"`. El
+  total es la suma y ARCA no recibe los ítems. Precio hasta 2 decimales, cantidad hasta 6; la unidad es un texto (`kg`).
+  Error con `--monto`, `--exento`, `--nogravado` o `--alicuota TASA:MONTO`. En `--cargar`:
+  `"items": [{"descripcion": "Remera", "cantidad": 2, "precioUnitario": 15000}]`, sin `montoTotal`.
 - Formato argentino: punto para miles, coma para decimales (`15000`, `15.000`, `1.500,50`). `1500.50` y `1500 50` dan error.
   Hasta 2 decimales (la cotización, 6) y 13 enteros.
 - **Un valor con coma va entre comillas dobles** (`-m "1500,50"`): sin ellas, PowerShell cambia la coma por un espacio.
@@ -489,7 +494,7 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
 
 - `--exportar-pdf` (`--pdf`) lo genera después de emitir; `--sin-pdf`, no. Sin flag decide la clave `pdf` (con `--json` y el
   default `preguntar`, no lo genera). No hay que instalar nada.
-- Solo para el PDF: `--descripcion <texto>`, `--condicion-venta <tipo>` (`--cv`), `--sin-condicion-venta`,
+- Solo para el PDF: `--descripcion <texto>` (sin `--item`), `--condicion-venta <tipo>` (`--cv`), `--sin-condicion-venta`,
   `--receptor-nombre`, `--receptor-domicilio`.
 - Necesita `emisor.razonSocial`, `emisor.domicilio` y `emisor.inicioActividades` en la config. Si faltan, con `--json` o
   `--emitir` se emite igual, `avisos` lo dice desde la vista previa y `pdf.error` es `PDF_ISSUER_INCOMPLETE`.
@@ -772,7 +777,7 @@ PDF. `avisos` dice qué dato falta y con qué flag pasarlo.
 
 `{atajo, comprobante, tipoArca, entorno, puntoVenta, numero, origen, guardadoEl?, pdf: {ruta}, avisos}`
 
-En la E, `--condicion-venta` es error, y `--descripcion` también si hay más de un ítem. No hace el de uno que otro sistema
+Con más de un ítem, `--descripcion` es error; en la E, `--condicion-venta` también. No hace el de uno que otro sistema
 emitió con otros tributos o con CAEA.
 
 `arcli pdf [estado|instalar|desinstalar]`: con qué versión se generan. `instalar` está deprecado y no hace nada;

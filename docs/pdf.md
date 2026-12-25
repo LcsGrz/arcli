@@ -144,7 +144,7 @@ arcli pdf generar fc 125
 
 Busca el comprobante como `arcli consultar`: en producción, primero lo guardado en esta computadora; en testing o con `--arca`, siempre en ARCA. Sirve para todos los comprobantes: A, B y C, también FCE, notas y recibos, y la `E` con sus notas ([más abajo](#la-e-y-sus-notas)).
 
-- **Emitido con ARCLI en esta computadora:** la descripción, el nombre y el domicilio del receptor y la condición de venta salen como quedaron guardados al emitir.
+- **Emitido con ARCLI en esta computadora:** los ítems o la descripción, el nombre y el domicilio del receptor y la condición de venta salen como quedaron guardados al emitir.
 - **Emitido en otro sistema o en otra computadora:** ARCA no tiene esos datos. La condición de venta sale de la config; lo demás, de las opciones. ARCLI avisa cada dato que falta, y qué condición de venta tomó de la config, y genera el PDF igual. No consulta el padrón: con el CUIT y sin nombre, lo avisa. A un consumidor final sin identificar no le faltan el nombre ni el domicilio.
 - **Tus datos de emisor:** salen como estaban al emitir si quedaron guardados con el comprobante, aunque después hayas cambiado la config; si no, los de la config de hoy. El logo es siempre el de hoy.
 
@@ -153,13 +153,13 @@ arcli pdf generar fb 14 --pv 3 --descripcion "Servicios de septiembre" \
   --receptor-nombre "Cliente SA" --receptor-domicilio "Calle 123" --condicion-venta contado
 ```
 
-| Opción                              | Para qué                                                                               |
-| ----------------------------------- | -------------------------------------------------------------------------------------- |
-| `--descripcion <texto>`             | Detalle del comprobante. Si no está guardado, "Según detalle"                          |
-| `--receptor-nombre <texto>`         | Nombre o razón social del receptor                                                     |
-| `--receptor-domicilio <texto>`      | Domicilio del receptor                                                                 |
-| `--condicion-venta <tipo>` (`--cv`) | Condición de venta, salvo en la `E`. Si no se sabe con cuál se emitió, la de la config |
-| `--pv`, `--arca`, `--json`, entorno | Como en [`arcli consultar`](cli-reference.md#consultar-comprobantes-emitidos)          |
+| Opción                              | Para qué                                                                                                             |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `--descripcion <texto>`             | Detalle del comprobante. Si no está guardado, "Según detalle". Con un ítem, cambia su descripción; con más, es error |
+| `--receptor-nombre <texto>`         | Nombre o razón social del receptor                                                                                   |
+| `--receptor-domicilio <texto>`      | Domicilio del receptor                                                                                               |
+| `--condicion-venta <tipo>` (`--cv`) | Condición de venta, salvo en la `E`. Si no se sabe con cuál se emitió, la de la config                               |
+| `--pv`, `--arca`, `--json`, entorno | Como en [`arcli consultar`](cli-reference.md#consultar-comprobantes-emitidos)                                        |
 
 Lo que pasás por opción gana y va solo a este PDF: lo guardado no cambia. El PDF se guarda en la misma carpeta y con el mismo nombre que al emitir, sin pisar el que ya esté. Si el PDF no se puede generar, el comando termina con error.
 
@@ -205,6 +205,7 @@ El CUIT es el de siempre (`cuit`). En una terminal los que falten [se piden ante
 
 | Flag                                | En el JSON de `--cargar` | Si no se pasa                                          |
 | ----------------------------------- | ------------------------ | ------------------------------------------------------ |
+| `--item <partes>`                   | `items`                  | Un renglón por alícuota, con `--descripcion`           |
 | `--descripcion <texto>`             | `descripcion`            | "Según detalle"                                        |
 | `--condicion-venta <tipo>` (`--cv`) | `condicionVenta`         | `condicionVenta` de la config; sin ella, no se muestra |
 | `--sin-condicion-venta`             | `condicionVenta: null`   | Omite también el valor de la config                    |
@@ -213,13 +214,21 @@ El CUIT es el de siempre (`cuit`). En una terminal los que falten [se piden ante
 
 Al facturar con `--cuit` y sin `--ir` (con `consultarPadron` activo, como viene por defecto), el nombre y el domicilio del receptor que no pases salen del padrón de ARCA. Con `--ir` explícito no se consulta el padrón y valen los de la tabla.
 
-Estos datos **solo van en el PDF**: ARCA no los recibe. Si los pasás y al final no se genera ningún PDF, ARCLI avisa que no quedaron en ningún lado.
+Estos datos **solo van en el PDF**: ARCA no los recibe. Si los pasás y al final no se genera ningún PDF, ARCLI avisa que no quedaron en ningún lado. Los ítems además definen el total, y quedan guardados con el comprobante.
 
 La condición de venta es `contado`, `tarjeta-debito`, `tarjeta-credito`, `cuenta-corriente`, `cheque`, `transferencia`, `otros-medios-electronicos` u `otra`, que se imprimen con su nombre, o cualquier otro texto, que se imprime tal cual: así no se limitan automatizaciones ni valores que ARCA no cataloga. Para no pasarla siempre: `arcli config establecer condicionVenta contado`. Para omitir ese default en un comprobante, usá `--sin-condicion-venta` o `"condicionVenta": null` en el JSON. En el modo interactivo se elige de una lista con la de la config marcada, o se escribe otra en la misma lista.
 
 Va en los datos del receptor, seguida del vencimiento del pago si lo hay. Sin condición de venta, el vencimiento sale solo. `--vencimiento` viaja a ARCA en la solicitud; `--condicion-venta`, no.
 
-El detalle del PDF tiene un renglón por alícuota de IVA con la descripción y su importe neto, o un solo renglón en las facturas `C`. Exento y no gravado van en renglones aparte.
+Para detallar lo que vendiste, usá `--item` en lugar de `--monto`, uno por renglón, con el precio con IVA incluido:
+
+```bash
+arcli fc --item "Remera|2|15000" --item "Envío|1|3500" --cs --cfinal --emitir --exportar-pdf
+```
+
+En la `A`, el PDF muestra cada renglón sin IVA, y suman exacto el neto del comprobante. Las reglas, en [Ítems en A, B y C](validation-rules.md#ítems-en-a-b-y-c).
+
+Sin ítems, el detalle del PDF tiene un renglón por alícuota de IVA con la descripción y su importe neto, o un solo renglón en las facturas `C`. Exento y no gravado van en renglones aparte.
 
 Los recibos usan el mismo diseño que la factura de su letra con el título `RECIBO A`, `RECIBO B` o `RECIBO C`, el código (`COD.4`, `COD.9` o `COD.15`) y el QR con ese tipo. El Recibo A discrimina el IVA como la Factura A y el B lo deja incluido como la Factura B. No es el formato de recibo del portal de ARCA.
 
@@ -312,6 +321,6 @@ Códigos posibles: `PDF_ISSUER_INCOMPLETE` y `PDF_GENERATION_ERROR`. Los código
 ## Qué no hace (todavía)
 
 - **El PDF de un comprobante con otros tributos o con CAEA**, que emitió otro sistema.
-- Ítems detallados en A, B y C (cantidad × precio unitario). La factura de exportación `E` sí los imprime porque WSFEX los recibe y los devuelve en la respuesta.
+- Ítems con distintas alícuotas, exentos o no gravados en A y B: van todos con la misma.
 - Duplicado y triplicado, diseño propio y envío por mail.
 - Completar los datos del emisor desde el padrón de ARCA (los del receptor sí se completan; ver [Del comprobante](#del-comprobante-flags-opcionales)).
