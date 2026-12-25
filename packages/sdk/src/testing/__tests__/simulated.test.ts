@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ArcaSimulada, simularArca } from '../index.js';
 
 import { describeArca } from './contract.js';
+import { describeExports } from './contract-exports.js';
 
 const serie = { puntoVenta: 4, tipo: 11 };
 const sale = { items: [{ precio: 1500.5 }], letra: 'C', puntoVenta: 4 } as const;
@@ -20,6 +21,7 @@ afterEach(() => {
 });
 
 describeArca('la simulada', () => simulada.arca, 4);
+describeExports('la simulada, exportación', () => simulada.arca, 5);
 
 describe('provocar', () => {
   it('un rechazo, y el número queda libre', async () => {

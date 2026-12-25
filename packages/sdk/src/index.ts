@@ -19,6 +19,13 @@ export type { RevisionFactura } from './helpers/check/review.js';
 export { revisarFactura } from './helpers/check/review.js';
 export type { Arca, ArcaSoloLectura, OpcionesArca } from './helpers/client.js';
 export { crearArca } from './helpers/client.js';
+export type { ConsultasExportacion, Exportacion, OpcionesEmisionExportacion } from './helpers/exports/exports.js';
+export type {
+  ExportacionEmitida,
+  ResultadoExportacion,
+  SolicitudExportacion,
+  VentaExportacion,
+} from './helpers/exports/types.js';
 export type { OpcionesAnulacion } from './helpers/invoices/cancel.js';
 export type { Comparacion, ComprobantePropio, OpcionesComparacion } from './helpers/invoices/compare.js';
 export type { Explicacion } from './helpers/invoices/explain.js';

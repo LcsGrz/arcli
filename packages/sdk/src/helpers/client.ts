@@ -7,6 +7,7 @@ import {
 } from '../arca/services/create-services.js';
 import type { ArcaServices } from '../arca/services/index.js';
 
+import { type ConsultasExportacion, createExports, type Exportacion } from './exports/exports.js';
 import { type ConsultasFacturas, createInvoices, type Facturas } from './invoices/invoices.js';
 import { createRegistry, type Padron } from './registry/registry.js';
 import { createTables, type Tablas } from './tables/tables.js';
@@ -19,6 +20,8 @@ export interface OpcionesArca extends AccessOptions, Pick<ServicesOptions, 'dire
 }
 
 export interface Arca {
+  /** Facturas y notas E. */
+  readonly exportacion: Exportacion;
   readonly facturas: Facturas;
   readonly padron: Padron;
   /** Los servicios de ARCA tal como son, con el mismo acceso. */
@@ -27,6 +30,7 @@ export interface Arca {
 }
 
 export interface ArcaSoloLectura {
+  readonly exportacion: ConsultasExportacion;
   readonly facturas: ConsultasFacturas;
   readonly padron: Padron;
   readonly servicios: ReadOnlyArcaServices;
@@ -39,6 +43,7 @@ export function assembleArca(
   identity: { readonly cuit: string; readonly entorno: ArcaEnvironment },
 ): Arca {
   return {
+    exportacion: createExports(servicios, `${identity.entorno}|${identity.cuit}`, identity.cuit),
     facturas: createInvoices(servicios, identity),
     padron: createRegistry(servicios),
     servicios,
@@ -63,14 +68,25 @@ export function crearArca(opciones: OpcionesArca): Arca | ArcaSoloLectura {
     ...(soloLectura === undefined ? {} : { soloLectura }),
   });
 
-  const { facturas, ...rest } = assembleArca(servicios, { cuit, entorno });
+  const { exportacion, facturas, ...rest } = assembleArca(servicios, { cuit, entorno });
 
   if (soloLectura) {
     const { comparar, consultar, prepararAnulacion, prepararPdf, recorrer, ultimoNumero } = facturas;
 
+    const { consultar: consultarExportacion, existePermiso } = exportacion;
+
     // Sin `emitir`, que antes de fallar pediría el número.
-    return { ...rest, facturas: { comparar, consultar, prepararAnulacion, prepararPdf, recorrer, ultimoNumero } };
+    return {
+      ...rest,
+      exportacion: {
+        consultar: consultarExportacion,
+        existePermiso,
+        recorrer: exportacion.recorrer,
+        ultimoNumero: exportacion.ultimoNumero,
+      },
+      facturas: { comparar, consultar, prepararAnulacion, prepararPdf, recorrer, ultimoNumero },
+    };
   }
 
-  return { ...rest, facturas };
+  return { ...rest, exportacion, facturas };
 }

@@ -7,7 +7,7 @@ import type { Prepared } from './mapping.js';
 import type { Motivo, Resultado, ResultadoLote } from './types.js';
 
 /** ARCA falló por adentro: no dice si emitió (500 aplicación, 501 base de datos, 502 transacción activa). */
-const INTERNAL_ERRORS: ReadonlySet<number> = new Set([500, 501, 502]);
+export const INTERNAL_ERRORS: ReadonlySet<number> = new Set([500, 501, 502]);
 
 export type Wsfe = Pick<ArcaServices['wsfe'], 'FECAESolicitar' | 'FECompTotXRequest' | 'FECompUltimoAutorizado'>;
 type Answer = NonNullable<Awaited<ReturnType<Wsfe['FECAESolicitar']>>['FECAESolicitarResult']>;
@@ -28,13 +28,13 @@ export function assertNoErrors(motivos: readonly Motivo[]): void {
   }
 }
 
-const toArcaError = (error: unknown, enviado: boolean): ArcaError =>
+export const toArcaError = (error: unknown, enviado: boolean): ArcaError =>
   error instanceof ArcaError
     ? error
     : new ArcaError('ERROR_INESPERADO', 'Falló algo que no es de ARCA: está en `cause`.', { causa: error, enviado });
 
 /** Antes de emitir solo hubo consultas: en su error, `enviado` diría que el comprobante pudo salir. */
-async function beforeIssuing<T>(query: Promise<T>): Promise<T> {
+export async function beforeIssuing<T>(query: Promise<T>): Promise<T> {
   try {
     return await query;
   } catch (reason) {
@@ -59,18 +59,22 @@ const queues = new Map<string, Promise<unknown>>();
 /** Cuántas emisiones quedaron en duda en cada cola. */
 const doubts = new Map<string, number>();
 
+export function markDoubt(key: string): void {
+  doubts.set(key, (doubts.get(key) ?? 0) + 1);
+}
+
 /**
  * Lo que ya esperaba cuando una anterior quedó en duda no sale: tomaría el mismo número si aquella no llegó, y al
  * consultarlo parecería que sí. La persona que la pidió todavía no tuvo cómo saberlo.
  */
-async function inQueue<T>(key: string, task: () => Promise<T>): Promise<T> {
+export async function inQueue<T>(key: string, task: () => Promise<T>): Promise<T> {
   const previous = queues.get(key) ?? Promise.resolve();
   const seen = doubts.get(key);
   const guarded = async (): Promise<T> => {
     if (doubts.get(key) !== seen) {
       throw new ArcaError(
         'ANTERIOR_DUDOSO',
-        'No se mandó: una emisión anterior del mismo punto de venta y tipo quedó en duda. Consultala antes de seguir.',
+        'No se mandó: una emisión anterior de la misma cola quedó en duda. Consultala antes de seguir.',
         { enviado: false },
       );
     }
@@ -196,7 +200,7 @@ async function send(
       throw known;
     }
 
-    doubts.set(key, (doubts.get(key) ?? 0) + 1);
+    markDoubt(key);
 
     return numbered.map(({ base }) => ({ ...base, error: known, estado: 'dudoso' }));
   }
@@ -212,7 +216,7 @@ async function send(
   }));
 
   if (results.some(({ estado }) => estado === 'dudoso')) {
-    doubts.set(key, (doubts.get(key) ?? 0) + 1);
+    markDoubt(key);
   }
 
   return results;

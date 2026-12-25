@@ -9,6 +9,7 @@ import { writeXml } from '../arca/transport/xml-writer.js';
 import { type Arca, assembleArca } from '../helpers/client.js';
 
 import { type Falla, SimulatedWsfe } from './wsfe.js';
+import { SimulatedWsfex } from './wsfex.js';
 
 type AnswerOf<Operation> = Operation extends (...parameters: never) => Promise<infer Answer>
   ? Partially<Answer> | Promise<Partially<Answer>>
@@ -68,16 +69,18 @@ const readRequest = (service: ServiceDefinition, operation: string, { body }: So
   body ? decodeAnswer(service, service.operations[operation]?.input?.type ?? '', parseXml(writeXml(body))) : {};
 
 /**
- * Una ARCA de mentira en memoria, sin red ni certificado. Emite, numera y consulta como wsfe, y todo lo demás del SDK es
+ * Una ARCA de mentira en memoria, sin red ni certificado. Emite, numera y consulta como wsfe y wsfex, y todo lo demás del SDK es
  * lo mismo que corre de verdad. Cada una empieza vacía.
  */
 export function simularArca({ alPedir, cuit = DEFAULT_CUIT, respuestas = {} }: OpcionesSimulada = {}): ArcaSimulada {
-  const wsfe = new SimulatedWsfe();
+  const failures: Falla[] = [];
+  const wsfe = new SimulatedWsfe(failures);
+  const wsfex = new SimulatedWsfex(failures);
   const entorno = 'testing';
   const identity = { cuit: readCuit(cuit), entorno } as const;
   const definitions: Readonly<Record<string, ServiceDefinition>> = DEFINITIONS;
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- cada una recibe el pedido de su operación
-  const own = { wsfe: wsfe.operations } as Readonly<
+  const own = { wsfe: wsfe.operations, wsfex: wsfex.operations } as Readonly<
     Record<string, Readonly<Record<string, ((pedido: object) => unknown) | undefined>>>
   >;
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- igual que arriba
@@ -113,9 +116,10 @@ export function simularArca({ alPedir, cuit = DEFAULT_CUIT, respuestas = {} }: O
     arca: assembleArca(servicios, identity),
     entregarDemorados: () => {
       wsfe.deliverLate();
+      wsfex.deliverLate();
     },
     provocar: (...fallas) => {
-      wsfe.provoke(fallas);
+      failures.push(...fallas);
     },
   };
 }

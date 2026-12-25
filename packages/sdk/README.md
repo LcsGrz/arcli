@@ -238,6 +238,36 @@ Los ítems pueden llevar `descripcion` y `unidad`, que ARCA no recibe. Las leyen
 
 Para un comprobante viejo, `arca.facturas.prepararPdf({ puntoVenta, tipo, numero }, { emisor, cliente })` usa lo que tiene ARCA. ARCA no guarda los ítems ni el nombre del cliente: sale un renglón por alícuota, y `faltan` dice qué quedó genérico. Anda con A, B, C y FCE con CAE; no con M ni exportación.
 
+## Exportar
+
+`arca.exportacion` emite facturas y notas E:
+
+```js
+const venta = {
+  puntoVenta: 5,
+  exporta: 'servicios', // o 'bienes', 'otros'
+  pais: 203, // de arca.tablas.exportacion.paises()
+  cliente: { nombre: 'Cliente Ltda', domicilio: 'Rua 1, San Pablo', idImpositivo: '12.345.678/0001-95' },
+  moneda: { codigo: 'DOL', cotizacion: 1450.5, seCobraEnElla: true },
+  items: [{ descripcion: 'Desarrollo', cantidad: 10, precio: 50 }],
+  formaPago: 'Transferencia internacional',
+  fechaPago: '2026-12-31',
+};
+let resultado = await arca.exportacion.emitir(venta);
+
+if (resultado.estado === 'dudoso') {
+  resultado = await arca.exportacion.emitir(venta, { solicitud: resultado.solicitud });
+}
+```
+
+- El resultado es como el de `arca.facturas.emitir`, y además trae `solicitud`. Con ella y la misma venta se repite una dudosa: si aquella salió, vuelve ese comprobante; si no, se emite. Nunca salen dos.
+- En **bienes** va `incoterm`, y `permisos` si ya los tenés. En **servicios** y **otros**, `fechaPago`.
+- Una nota lleva `clase` (`nota de credito` o `nota de debito`), sin `fechaPago` ni `seCobraEnElla`. `asociado` es la factura que corrige: en servicios es obligatorio.
+- El cliente se identifica con `cuitPais` o con `idImpositivo`.
+- El punto de venta tiene que ser de exportación, distinto del de las demás facturas.
+
+También están `consultar`, `ultimoNumero` y `recorrer`, y `existePermiso(permiso, pais)` para un permiso de embarque.
+
 ## Recorrer lo emitido
 
 ```js
@@ -332,7 +362,7 @@ Cada parte dice de qué `servicio` salió. Si uno falla o no está autorizado (`
 
 ## Probar tu programa sin ARCA
 
-`simularArca` da una ARCA en memoria, sin red ni certificado. `arca` se usa igual que la de `crearArca`: emite, numera, consulta y anula.
+`simularArca` da una ARCA en memoria, sin red ni certificado. `arca` se usa igual que la de `crearArca`: emite, numera, consulta y anula, también exportación.
 
 ```js
 import { simularArca } from '@arcli/sdk/pruebas';
@@ -350,7 +380,7 @@ const resultado = await arca.facturas.emitir(venta); // estado: 'dudoso', y ARCA
 | `rechazo`           | ARCA la rechaza con el `codigo` y el `mensaje` que le pases                                                |
 | `respuesta perdida` | ARCA la autoriza, pero la conexión se corta antes de la respuesta                                          |
 | `llega tarde`       | Queda dudosa, y ARCA no la procesa hasta `entregarDemorados()`. Si no lo llamás, es una que no llegó nunca |
-| `numero tomado`     | Otro sistema usa el número antes: ARCA la rechaza                                                          |
+| `numero tomado`     | Otro sistema usa el número antes: ARCA la rechaza (en exportación queda dudosa)                            |
 | `sin conexion`      | No sale, y `emitir` lanza el error                                                                         |
 
 De las reglas de ARCA controla solo el número, la fecha y que los importes sumen el total: que la simulada apruebe no quiere decir que ARCA lo haga. Tampoco trae el padrón, las tablas ni los demás servicios. Para eso, o para cambiar lo que trae, `respuestas` recibe qué contesta cada operación, con los nombres de ARCA:
@@ -385,6 +415,7 @@ Ninguno muestra la clave, el ticket ni el pedido. Todos son `ArcaError`, con un 
 | `SIN_CONEXION`           | No se pudo conectar, o la conexión se cortó                             |
 | `PLAZO_VENCIDO`          | ARCA no terminó de contestar a tiempo                                   |
 | `CONSULTA_CANCELADA`     | La cancelaste con tu `AbortSignal`                                      |
+| `SOLICITUD_USADA`        | ARCA contestó con el CAE de otra venta, que ya había usado ese ID       |
 | `SOLO_LECTURA`           | La operación cambia algo en ARCA y pediste `soloLectura`. No salió nada |
 | `ERROR_ARCA`             | Una consulta que ARCA contestó con un error: el mensaje lo dice         |
 | `ERROR_SOAP`             | ARCA contestó con un error SOAP: está en `falla`                        |

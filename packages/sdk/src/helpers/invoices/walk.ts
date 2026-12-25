@@ -20,22 +20,19 @@ export interface OpcionesRecorrido extends QueryOptions {
   readonly pausaMs?: number;
 }
 
-interface Source {
-  readonly consult: (
-    comprobante: IdentidadComprobante,
-    opciones: QueryOptions,
-  ) => Promise<ComprobanteEmitido | undefined>;
+interface Source<Voucher extends ComprobanteEmitido> {
+  readonly consult: (comprobante: IdentidadComprobante, opciones: QueryOptions) => Promise<Voucher | undefined>;
   readonly last: (serie: Omit<IdentidadComprobante, 'numero'>, opciones: QueryOptions) => Promise<number>;
 }
 
 const invalid = (mensaje: string): ArcaError => new ArcaError('ENTRADA_INVALIDA', mensaje, { enviado: false });
 
-async function consultOrName(
-  { consult }: Source,
+async function consultOrName<Voucher extends ComprobanteEmitido>(
+  { consult }: Source<Voucher>,
   comprobante: IdentidadComprobante,
   options: QueryOptions,
-): Promise<ComprobanteEmitido> {
-  let found: ComprobanteEmitido | undefined;
+): Promise<Voucher> {
+  let found: Voucher | undefined;
 
   try {
     found = await consult(comprobante, options);
@@ -61,11 +58,11 @@ async function consultOrName(
 }
 
 /** De uno en uno, del último para atrás. */
-export async function* walk(
-  source: Source,
+export async function* walk<Voucher extends ComprobanteEmitido>(
+  source: Source<Voucher>,
   serie: Omit<IdentidadComprobante, 'numero'>,
   { desdeNumero, fechaDesde, fechaHasta, maximo = Infinity, pausaMs = 200, ...options }: OpcionesRecorrido,
-): AsyncGenerator<ComprobanteEmitido, void, void> {
+): AsyncGenerator<Voucher, void, void> {
   if ([fechaDesde, fechaHasta].some((date) => date !== undefined && !isDate(date))) {
     throw invalid('`fechaDesde` y `fechaHasta` tienen que ser AAAA-MM-DD, de un día que exista.');
   }

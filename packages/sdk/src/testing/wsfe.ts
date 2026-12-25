@@ -39,7 +39,7 @@ const CAE_DAYS = 10;
 const C_TYPES: ReadonlySet<number> = new Set([11, 12, 13, 15]);
 const PRODUCTS = 1;
 
-const cents = (amount: number): number => Math.round(amount * 100);
+export const cents = (amount: number): number => Math.round(amount * 100);
 const todayAsArcaDate = (): string => toArcaDate(todayInArgentina(Date.now()));
 
 function checkTotal({ ImpIVA, ImpNeto, ImpOpEx, ImpTotal, ImpTotConc, ImpTrib }: FECAEDetRequest): Reason | undefined {
@@ -50,8 +50,13 @@ function checkTotal({ ImpIVA, ImpNeto, ImpOpEx, ImpTotal, ImpTotConc, ImpTrib }:
     : { Code: 10048, Msg: "El campo 'Importe Total' ImpTotal, debe ser igual a la suma de sus partes" };
 }
 
-const lost = (): ArcaError =>
+export const lost = (): ArcaError =>
   new ArcaError('SIN_CONEXION', 'Simulado: la conexión se cortó después de mandar el pedido.', { enviado: true });
+
+export const late = (): ArcaError =>
+  new ArcaError('PLAZO_VENCIDO', 'Simulado: ARCA no contestó a tiempo.', { enviado: true });
+export const offline = (): ArcaError =>
+  new ArcaError('SIN_CONEXION', 'Simulado: no hay conexión con ARCA.', { enviado: false });
 
 /**
  * El wsfe de mentira: lleva la numeración y guarda lo emitido. De las reglas de ARCA controla el número, la fecha y que
@@ -94,19 +99,17 @@ export class SimulatedWsfe {
   } satisfies { readonly [Operation in keyof ArcaServices['wsfe']]?: Handler<Operation> };
 
   private approved = 0;
-  private readonly failures: Falla[] = [];
   private late: FECAERequest[] = [];
   private readonly series = new Map<string, Issued[]>();
 
-  public provoke(failures: readonly Falla[]): void {
-    this.failures.push(...failures);
-  }
+  /** Las fallas son una sola lista para todos los servicios que emiten. */
+  public constructor(private readonly failures: Falla[]) {}
 
   public deliverLate(): void {
-    const { late } = this;
+    const requests = this.late;
 
     this.late = [];
-    late.forEach((request) => this.process(request));
+    requests.forEach((request) => this.process(request));
   }
 
   private request(request: FECAERequest): object {
@@ -115,7 +118,7 @@ export class SimulatedWsfe {
     switch (failure?.tipo) {
       case 'llega tarde':
         this.late.push(request);
-        throw new ArcaError('PLAZO_VENCIDO', 'Simulado: ARCA no contestó a tiempo.', { enviado: true });
+        throw late();
       case 'numero tomado':
         this.takeNumber(request);
 
@@ -126,7 +129,7 @@ export class SimulatedWsfe {
         this.process(request);
         throw lost();
       case 'sin conexion':
-        throw new ArcaError('SIN_CONEXION', 'Simulado: no hay conexión con ARCA.', { enviado: false });
+        throw offline();
       case undefined:
         return this.process(request);
     }
