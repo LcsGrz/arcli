@@ -1,13 +1,16 @@
-/** Lo mínimo de DER para firmar el pedido de WSAA y leer el emisor y el número de serie de un certificado. */
+/** Lo mínimo de DER para firmar el pedido de WSAA, leer un certificado y armar el pedido de uno. */
 export const DER = {
+  bitString: 0x03,
   context0: 0xa0,
   integer: 0x02,
   null: 0x05,
   objectId: 0x06,
   octetString: 0x04,
+  printableString: 0x13,
   sequence: 0x30,
   set: 0x31,
   utcTime: 0x17,
+  utf8String: 0x0c,
 } as const;
 
 function encodeLength(length: number): Buffer {

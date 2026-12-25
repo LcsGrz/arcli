@@ -9,7 +9,7 @@ Tiene dos partes:
 - `@arcli/sdk/arca`: los servicios de ARCA tal como son, con sus nombres.
 - `@arcli/sdk`: las ayudas de ARCLI, con nombres claros, armadas sobre la otra.
 
-Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 15 servicios con sus tipos. De las ayudas están emitir A, B, C y M, el cálculo de importes, el QR y la constatación. Falta probarlo con un certificado contra ARCA testing.
+Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 15 servicios con sus tipos. De las ayudas están emitir A, B, C y M, el cálculo de importes, el QR, la constatación y el certificado. Falta probarlo con un certificado contra ARCA testing.
 
 ## Emitir una factura
 
@@ -66,6 +66,28 @@ const { token, sign } = await acceso.ticket('wsfe');
 ARCA da un ticket por certificado y servicio, y no da otro hasta que vence (unas 12 horas). Por eso conviene guardarlos: sin `tickets` quedan en memoria y se pierden al terminar el programa. Los pedidos simultáneos comparten el login, y si otro programa que usa la misma carpeta lo sacó antes, se usa ese.
 
 `fileTickets` los guarda solo para el dueño del archivo; con `claveDeCifrado` (32 bytes), además cifrados. Para otro lugar, como una base de datos, alcanza con un objeto con `leer` y `guardar`.
+
+## Sacar el certificado y ver qué falta
+
+```js
+import { diagnosticar, guardarClave, pedirCertificado } from '@arcli/sdk';
+
+const { clave, pedido } = await pedirCertificado({
+  cuit: '20333333334',
+  nombre: 'mi-sistema',
+  organizacion: 'Mi Empresa',
+});
+
+await guardarClave(clave, './arca.clave'); // legible solo para tu usuario; no pisa un archivo que ya existe
+```
+
+El texto de `pedido` se sube en la página de ARCA, que devuelve el certificado. Autorizarlo a cada servicio también se hace ahí: el SDK no entra a la página.
+
+`diagnosticar` recibe lo mismo que `crearArca` y los servicios que vas a usar. Dice si el certificado está `vigente`, `vencido`, es `clave de otro certificado` o `no se puede leer`, si cada servicio está autorizado y si ARCA contesta. No emite nada, pero entra a cada servicio: pasale los mismos `tickets` que a tu programa.
+
+```js
+const diagnostico = await diagnosticar({ certificado, clave, cuit, entorno, tickets }, ['wsfe', 'wscdc']);
+```
 
 ## Usar un servicio
 
