@@ -89,12 +89,15 @@ const RULES: readonly Rule[] = [
       mensaje: `La fecha tiene que estar entre el ${desde} y el ${hasta}.`,
     };
   },
-  ({ servicio }) =>
-    servicio && areDates(servicio.desde, servicio.hasta) && servicio.desde > servicio.hasta
+  ({ concepto = 'productos', servicio }) =>
+    concepto !== 'productos' && servicio && areDates(servicio.desde, servicio.hasta) && servicio.desde > servicio.hasta
       ? { campo: 'servicio.desde', codigo: 10_032, mensaje: 'El servicio no puede empezar después de terminar.' }
       : undefined,
-  ({ servicio }, { fecha }) =>
-    servicio && areDates(servicio.vencimientoPago, fecha) && servicio.vencimientoPago < fecha
+  ({ concepto = 'productos', servicio }, { fecha }) =>
+    concepto !== 'productos' &&
+    servicio &&
+    areDates(servicio.vencimientoPago, fecha) &&
+    servicio.vencimientoPago < fecha
       ? {
           campo: 'servicio.vencimientoPago',
           codigo: 10_036,
@@ -102,7 +105,11 @@ const RULES: readonly Rule[] = [
         }
       : undefined,
   ({ letra, receptor }) => {
-    const condicion: CondicionIva = receptor?.condicionIva ?? 'consumidor final';
+    const condicion: CondicionIva | undefined = receptor ? receptor.condicionIva : 'consumidor final';
+
+    // Si falta, ya se informa como un dato que falta.
+    if (condicion === undefined) return undefined;
+
     const isValid = letra === 'C' || RECEIVES_A.has(condicion) === (letra !== 'B');
 
     // Una A sin receptor ya se informa como un dato que falta.

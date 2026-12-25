@@ -9,8 +9,8 @@ export type Explicacion =
       readonly quePaso: string;
       /**
        * - `corregir`: tal como está, ARCA la va a rechazar siempre.
-       * - `reintentar`: la misma venta puede salir. Antes se mira que no haya salido.
-       * - `nada`: es un aviso, el comprobante está emitido.
+       * - `reintentar`: la misma venta puede salir, después de lo que dice `queHacer`. No es para repetir en un bucle.
+       * - `nada`: es un aviso. No es la causa de un rechazo.
        */
       readonly siguiente: 'corregir' | 'nada' | 'reintentar';
     }
@@ -255,9 +255,11 @@ const WSFEX: readonly Row[] = [
  */
 export function explicar(motivo: Motivo, servicio: 'wsfe' | 'wsfex' = 'wsfe'): Explicacion {
   const table = servicio === 'wsfex' ? WSFEX : WSFE;
+  // Los textos de WSFEX se parecen entre sí: con un código que no está en la tabla, el texto llevaría a otra cosa.
+  const usesText = servicio === 'wsfe' || motivo.codigo === 0;
   const row =
     table.find(({ codes }) => codes.includes(motivo.codigo)) ??
-    table.find(({ pattern }) => pattern?.test(motivo.mensaje));
+    (usesText ? table.find(({ pattern }) => pattern?.test(motivo.mensaje)) : undefined);
 
   if (!row) return { conocido: false, quePaso: motivo.mensaje };
 

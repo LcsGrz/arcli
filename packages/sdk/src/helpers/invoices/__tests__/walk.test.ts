@@ -114,7 +114,10 @@ describe('recorrer', () => {
 
     last.mockResolvedValueOnce({ FECompUltimoAutorizadoResult: { CbteNro: 0 } });
     expect(await numbers()).toEqual([]);
-    await expect(numbers({ fechaDesde: '1/12/2026' })).rejects.toMatchObject({ codigo: 'ENTRADA_INVALIDA' });
+    for (const wrong of [{ fechaDesde: '1/12/2026' }, { maximo: Number.NaN }, { maximo: -1 }, { desdeNumero: -1 }]) {
+      await expect(numbers(wrong)).rejects.toMatchObject({ codigo: 'ENTRADA_INVALIDA' });
+    }
+
     expect(asked).toEqual([]);
   });
 });

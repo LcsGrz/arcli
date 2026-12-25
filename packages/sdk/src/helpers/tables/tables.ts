@@ -241,12 +241,19 @@ export function createTables({ wscdc, wsfe, wsfex }: Pick<ReadOnlyArcaServices, 
       { ...(date === undefined ? {} : { FchCotiz: toArcaDate(date) }), MonId: moneda },
       options,
     );
-    const { FchCotiz, MonCotiz } = readAnswer(answer) ?? {};
+    const result = readAnswer(answer);
+
+    if (!result) return undefined;
+
+    const { FchCotiz, MonCotiz } = result;
+
+    if (MonCotiz === undefined || MonCotiz <= 0) {
+      throw new ArcaError('RESPUESTA_ILEGIBLE', 'ARCA contestó sin la cotización ni un error.', { enviado: true });
+    }
+
     const fecha = fromArcaDate(FchCotiz) ?? date;
 
-    return MonCotiz !== undefined && MonCotiz > 0
-      ? { ...(fecha === undefined ? {} : { fecha }), moneda, valor: MonCotiz }
-      : undefined;
+    return { ...(fecha === undefined ? {} : { fecha }), moneda, valor: MonCotiz };
   };
 
   return {

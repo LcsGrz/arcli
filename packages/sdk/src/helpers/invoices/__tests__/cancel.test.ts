@@ -180,6 +180,17 @@ describe('lo que no se puede anular bien, no se adivina', () => {
     ],
     ['partes que no suman', { ImpTotal: 1 }, 'RESPUESTA_ILEGIBLE'],
     ['moneda sin cotización', { MonCotiz: undefined, MonId: 'DOL' }, 'RESPUESTA_ILEGIBLE'],
+    ['sin moneda', { MonId: undefined }, 'RESPUESTA_ILEGIBLE'],
+    [
+      'un tributo sin código',
+      { Tributos: { Tributo: [{ Alic: 3, BaseImp: 150.34, Importe: 4.51 }] } },
+      'RESPUESTA_ILEGIBLE',
+    ],
+    [
+      'un tributo sin alícuota',
+      { Tributos: { Tributo: [{ BaseImp: 150.34, Id: 2, Importe: 4.51 }] } },
+      'RESPUESTA_ILEGIBLE',
+    ],
     ['un servicio sin período', { Concepto: 2 }, 'RESPUESTA_ILEGIBLE'],
   ])('%s', async (_case, changes, codigo) => {
     await expect(cancel(a, {}, changes)).rejects.toMatchObject({ codigo });

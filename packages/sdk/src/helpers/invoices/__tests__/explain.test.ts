@@ -6,18 +6,62 @@ const explain = (codigo: number, mensaje = 'El texto de ARCA', servicio?: 'wsfe'
   explicar({ codigo, mensaje }, servicio);
 
 describe('explicar', () => {
-  it.each([
-    10_005, 11_002, 10_016, 10_152, 10_243, 10_174, 10_154, 10_119, 10_038, 10_017, 10_217, 10_236, 817, 10_235, 816,
-    10_069,
-  ])('conoce el %i de WSFE, el de las A, B y C', (codigo) => {
-    expect(explain(codigo).conocido).toBe(true);
+  it.each<[siguiente: string, campo: string | undefined, codigos: readonly number[]]>([
+    ['corregir', 'puntoVenta', [10_005, 11_002]],
+    ['reintentar', 'fecha', [10_016]],
+    ['corregir', 'fecha', [10_152]],
+    ['corregir', 'receptor.condicionIva', [10_243]],
+    ['corregir', 'opcionales', [10_174]],
+    ['reintentar', 'asociado', [10_154]],
+    ['corregir', 'moneda.cotizacion', [10_119, 10_038]],
+    ['corregir', 'receptor.documento', [10_017, 10_069]],
+    ['reintentar', undefined, [500, 501, 502]],
+    ['nada', undefined, [10_217, 10_236, 817, 10_235, 816]],
+  ])('WSFE, %s en %s: %j', (siguiente, campo, codigos) => {
+    for (const codigo of codigos) {
+      const explanation = explain(codigo);
+
+      expect(explanation).toMatchObject({ conocido: true, siguiente });
+      expect('campo' in explanation ? explanation.campo : undefined).toBe(campo);
+    }
   });
 
-  it.each([
-    1535, 1510, 1749, 2048, 1500, 1570, 1580, 1590, 1667, 1604, 2053, 1640, 1641, 1642, 1720, 1730, 1740, 1750, 1668,
-    2102, 2105, 2049, 2050, 2051, 2052, 15, 14, 17,
-  ])('conoce el %i de WSFEX, el de exportación', (codigo) => {
-    expect(explain(codigo, undefined, 'wsfex').conocido).toBe(true);
+  it('antes de reintentar una falla de ARCA hay que mirar si salió', () => {
+    expect(explain(501)).toMatchObject({ queHacer: expect.stringContaining('Consultar el último número') as string });
+  });
+
+  it.each<[text: string, codigos: readonly number[]]>([
+    ['El número no es', [1535]],
+    ['El punto de venta', [1510]],
+    ['comprobante asociado', [1749, 2048]],
+    ['a más de 5 días', [1500]],
+    ['El CUIT del país', [1570, 1580]],
+    ['La moneda no está', [1590, 1667]],
+    ['exactamente la oficial', [1604]],
+    ['En servicios', [2053]],
+    ['incoterm', [1640, 1641, 1642]],
+    ['permiso de embarque', [1720, 1730, 1740, 1750]],
+    ['exportador', [1668]],
+    ['La actividad', [2102, 2105]],
+    ['nota de servicios', [2049, 2050, 2051]],
+    ['fecha anterior', [2052]],
+    ['la categoría de Monotributo', [15]],
+    ['la categoría más alta', [14]],
+    ['La nota de crédito supera', [17]],
+  ])('WSFEX, "%s": %j', (text, codigos) => {
+    for (const codigo of codigos) {
+      expect(explain(codigo, undefined, 'wsfex')).toMatchObject({
+        quePaso: expect.stringContaining(text) as string,
+        siguiente: codigo < 20 ? 'nada' : 'corregir',
+      });
+    }
+  });
+
+  it('en exportación, el texto solo decide si no vino un código', () => {
+    const mensaje = 'Permiso_existente debe ir vacío';
+
+    expect(explain(1550, mensaje, 'wsfex')).toEqual({ conocido: false, quePaso: mensaje });
+    expect(explain(0, 'Falta el permiso', 'wsfex')).toMatchObject({ conocido: true });
   });
 
   it('dice qué pasó, dónde y cómo seguir', () => {

@@ -43,6 +43,8 @@ const MAX_PER_REQUEST = 250;
 
 type RawPersona = Answer<persona>;
 
+const unreadable = (mensaje: string): ArcaError => new ArcaError('RESPUESTA_ILEGIBLE', mensaje, { enviado: true });
+
 function readCuit(cuit: number | string): string {
   const digits = String(cuit).replace(/[-.\s]/g, '');
 
@@ -118,9 +120,7 @@ export function createRegistry({
         const { personaReturn } = await constancia.getPersona_v2({ idPersona: Number(digits) }, opciones);
 
         if (!personaReturn) {
-          throw new ArcaError('RESPUESTA_ILEGIBLE', 'El padrón contestó sin la persona ni un error.', {
-            enviado: true,
-          });
+          throw unreadable('El padrón contestó sin la persona ni un error.');
         }
 
         return toPersona(digits, personaReturn);
@@ -141,7 +141,9 @@ export function createRegistry({
           opciones,
         );
 
-        for (const raw of personaListReturn?.persona ?? []) {
+        if (!personaListReturn) throw unreadable('El padrón contestó sin la lista ni un error.');
+
+        for (const raw of personaListReturn.persona) {
           const cuit = String(raw.datosGenerales?.idPersona ?? raw.errorConstancia?.idPersona ?? '');
 
           found.set(cuit, toPersona(cuit, raw));
@@ -164,7 +166,9 @@ export function createRegistry({
       try {
         const { idPersonaListReturn } = await a13.getIdPersonaListByDocumento({ documento }, opciones);
 
-        return (idPersonaListReturn?.idPersona ?? []).map(String);
+        if (!idPersonaListReturn) throw unreadable('El padrón contestó sin la lista ni un error.');
+
+        return idPersonaListReturn.idPersona.map(String);
       } catch (error) {
         if (isNotFound(error)) return [];
 

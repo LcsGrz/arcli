@@ -226,6 +226,13 @@ describe('la cotización', () => {
     expect(query).toHaveBeenCalledTimes(5);
   });
 
+  it('una respuesta sin el valor no se toma como un día sin publicar', async () => {
+    const { cotizacion, query } = quoting({ '20261207': 1435, '20261208': 0 });
+
+    await expect(cotizacion('DOL', { fecha: '2026-12-09' })).rejects.toMatchObject({ codigo: 'RESPUESTA_ILEGIBLE' });
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
   it('sin ninguna publicada da error, y una fecha mal escrita no llega a ARCA', async () => {
     const { cotizacion, query } = quoting({});
 

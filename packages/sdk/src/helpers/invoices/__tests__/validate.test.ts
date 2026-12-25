@@ -127,6 +127,16 @@ describe('las reglas de ARCA', () => {
 });
 
 describe('todo junto', () => {
+  it.each([a, b, c])('un receptor sin condición de IVA no se toma como consumidor final ($letra)', (base) => {
+    expect(problems(base, { receptor: { documento: empresa.documento } })).toEqual(['receptor.condicionIva']);
+  });
+
+  it('un servicio que quedó en una venta de productos no se manda, y no es un problema', () => {
+    const old = { desde: '2026-12-31', hasta: '2026-12-01', vencimientoPago: '2026-01-01' };
+
+    expect(problems(c, { servicio: old })).toEqual([]);
+  });
+
   it('lo mal escrito y lo que ARCA rechazaría, cada uno con su campo', () => {
     expect(
       problems(c, {

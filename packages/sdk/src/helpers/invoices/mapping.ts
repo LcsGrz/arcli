@@ -74,8 +74,13 @@ function readDocument({ documento }: Receptor): NonNullable<ComprobanteQr['recep
   return { numero, tipo };
 }
 
+/** Solo sin receptor es un consumidor final: con uno sin condición no se supone. */
 const readIvaCondition = ({ receptor }: Venta): number =>
-  lookUp(IVA_CONDITIONS, receptor?.condicionIva ?? 'consumidor final', 'La condición frente al IVA del receptor');
+  lookUp(
+    IVA_CONDITIONS,
+    receptor ? receptor.condicionIva : 'consumidor final',
+    'La condición frente al IVA del receptor',
+  );
 
 function readReceiver({ letra, receptor }: Venta): ComprobanteQr['receptor'] {
   const document = receptor && readDocument(receptor);

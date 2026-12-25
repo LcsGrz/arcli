@@ -101,7 +101,11 @@ function readAmounts(original: Original, isC: boolean, importe: Importe | undefi
 
       return cents > 0n ? [{ ...(iva === undefined ? {} : { iva }), precio: fromCents(cents) }] : [];
     }),
-    tributos: taxes.flatMap(({ Alic = 0, BaseImp, Desc = '', Id = 0 }, index) => {
+    tributos: taxes.flatMap(({ Alic, BaseImp, Desc = '', Id }, index) => {
+      if (Alic === undefined || BaseImp === undefined || Id === undefined) {
+        throw incomplete('ARCA no mandó completo un tributo del original.');
+      }
+
       const cents = parts[groups.length + index] ?? 0n;
 
       return cents > 0n
@@ -157,9 +161,11 @@ export async function prepareCancellation(
   const { items, tributos } = readAmounts(original, letra === 'C', importe);
   const fecha = fromArcaDate(original.CbteFch);
   const receptor = readReceiver(original, condicionIva);
-  const { MonCotiz: cotizacion, MonId: codigo = 'PES' } = original;
+  const { MonCotiz: cotizacion, MonId: codigo } = original;
 
-  if (codigo !== 'PES' && cotizacion === undefined) throw incomplete('ARCA no mandó la cotización del original.');
+  if (!codigo || (codigo !== 'PES' && cotizacion === undefined)) {
+    throw incomplete('ARCA no mandó la moneda o la cotización del original.');
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- la letra, los ítems y el receptor salen del mismo original
   return {

@@ -210,7 +210,7 @@ const nota = await arca.facturas.prepararAnulacion({ tipo: 11, puntoVenta: 4, nu
 const resultado = await arca.facturas.emitir(nota);
 ```
 
-Con `{ importe: 500 }` anula solo una parte. Anda con A, B, C y M; todavía no con FCE ni exportación. No copia los datos opcionales. ARCA no dice si el original ya tenía una nota: eso lo tiene que saber tu sistema.
+Conviene emitirla el mismo día en que se prepara: en un servicio, el vencimiento del pago puede quedar viejo. Con `{ importe: 500 }` anula solo una parte. En un comprobante viejo ARCA puede no tener la condición de IVA del receptor, y entonces va en `{ condicionIva }`. Anda con A, B, C y M; todavía no con FCE ni exportación. No copia los datos opcionales. ARCA no dice si el original ya tenía una nota: eso lo tiene que saber tu sistema.
 
 ## Recorrer lo emitido
 
@@ -233,7 +233,7 @@ if (resultado.estado === 'rechazado') {
 // { conocido: true, campo, quePaso, queHacer, siguiente: 'corregir' }
 ```
 
-`siguiente` dice si hay que `corregir` algo, si la misma venta puede salir al `reintentar`, o `nada` si es un aviso de un comprobante ya emitido. Con `conocido: false`, `quePaso` es el texto de ARCA. Los de exportación van con `explicar(motivo, 'wsfex')`. En las `observaciones` de un aprobado también sirve, pero ahí no hay que volver a emitir, diga lo que diga `siguiente`.
+`siguiente` dice si hay que `corregir` algo, si la misma venta puede salir al `reintentar` (después de lo que dice `queHacer`, no en un bucle), o `nada` si es un aviso y no la causa. Con `conocido: false`, `quePaso` es el texto de ARCA. Los de exportación van con `explicar(motivo, 'wsfex')`. En las `observaciones` de un aprobado también sirve, pero ahí no hay que volver a emitir, diga lo que diga `siguiente`.
 
 ## Consultar el padrón y saber qué letra va
 

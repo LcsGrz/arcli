@@ -110,6 +110,36 @@ describe('el padrón', () => {
     await expect(consulting(undefined)).rejects.toMatchObject({ codigo: 'RESPUESTA_ILEGIBLE' });
   });
 
+  it('una respuesta sin la lista tampoco es "no está"', async () => {
+    const empty = registry({
+      getIdPersonaListByDocumento: async () => Promise.resolve({}),
+      getPersonaList_v2: async () => Promise.resolve({}),
+    });
+
+    await expect(empty.consultarVarios([CUIT])).rejects.toMatchObject({ codigo: 'RESPUESTA_ILEGIBLE' });
+    await expect(empty.cuitsPorDni('33333333')).rejects.toMatchObject({ codigo: 'RESPUESTA_ILEGIBLE' });
+  });
+
+  it('de a 250 por pedido', async () => {
+    const sizes: number[] = [];
+    const { consultarVarios } = registry({
+      getPersonaList_v2: async ({ idPersona }: { idPersona: readonly number[] }) => {
+        sizes.push(idPersona.length);
+
+        return Promise.resolve({ personaListReturn: { persona: [] } });
+      },
+    });
+    const weights = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+    const cuits = Array.from({ length: 300 }, (_, index) => String(2_000_000_000 + index)).flatMap((base) => {
+      const digit = (11 - (weights.reduce((sum, weight, at) => sum + weight * Number(base[at]), 0) % 11)) % 11;
+
+      return digit < 10 ? [`${base}${digit}`] : [];
+    });
+
+    await consultarVarios(cuits);
+    expect(sizes).toEqual([250, cuits.length - 250]);
+  });
+
   it('varios, en el orden pedido y sin repetir', async () => {
     const getPersonaList_v2 = vi.fn(async ({ idPersona }: { idPersona: readonly number[] }) =>
       Promise.resolve({

@@ -70,8 +70,8 @@ export async function* walk(
     throw invalid('`fechaDesde` y `fechaHasta` tienen que ser AAAA-MM-DD, de un día que exista.');
   }
 
-  if (desdeNumero !== undefined && !Number.isInteger(desdeNumero)) {
-    throw invalid('`desdeNumero` tiene que ser un número entero.');
+  if (![desdeNumero ?? 0, maximo].every((value) => value === Infinity || (Number.isInteger(value) && value >= 0))) {
+    throw invalid('`desdeNumero` y `maximo` tienen que ser enteros, de 0 para arriba.');
   }
 
   let given = 0;

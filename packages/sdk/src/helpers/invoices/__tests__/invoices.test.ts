@@ -323,6 +323,7 @@ describe('una venta mal armada no llega a ARCA', () => {
       { receptor: { ...customer, condicionIva: 'constructor' } },
       'tiene que ser uno de',
     ],
+    ['un receptor sin condición de IVA', { receptor: { documento: customer.documento } }, 'tiene que ser uno de'],
     ['una moneda sin cotización', { moneda: { codigo: 'DOL' } }, 'Una moneda lleva su `cotizacion`'],
     ['una letra que no hay', { letra: 'X' }, 'La letra tiene que ser'],
   ])('%s', async (_case, changes, message) => {
