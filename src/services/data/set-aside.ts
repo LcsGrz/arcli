@@ -217,7 +217,6 @@ export async function withSetAside<T>(
   file: string,
   reason: SetAsideReason,
   now: Date,
-  busyReason: LocalDataErrorReason,
   replace: (aside: string) => Promise<T> | T,
 ): Promise<T> {
   const reservation = reserve(file, reason, now);

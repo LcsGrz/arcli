@@ -235,7 +235,7 @@ function readClientInput(options: OptionValues): ClientInput {
     habitual: readHabitual(options),
   };
 
-  return defined(input) as ClientInput;
+  return defined<ClientInput>(input);
 }
 
 function readClientEditInput(options: OptionValues): ClientEditInput {

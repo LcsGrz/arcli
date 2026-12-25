@@ -97,7 +97,7 @@ export function waitingSpinner(runtime: Pick<CliLocalRuntime, 'outputJson'>) {
     follow(spinner: Ora | null): void {
       followed = spinner;
     },
-    onWaiting(): void {
+    onWaiting: (): void => {
       if (followed) {
         followed.text = LOCAL_RECORDS_BUSY_TEXT;
       } else if (!own && !runtime.outputJson) {

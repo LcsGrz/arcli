@@ -280,7 +280,8 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
     // emite (`unsentAfterExportPreview`).
     ...('error' in outcome ? { error: outcome.error, ...(outcome.repeated && { repeated: outcome.repeated }) } : {}),
     results: withAfterEmission(outcome.results, saved, pendingReports).map((result, position) => {
-      const countryFailure = countryFailures.get(outcome.results[position]!);
+      const original = outcome.results[position];
+      const countryFailure = original && countryFailures.get(original);
 
       return countryFailure === undefined ? result : { ...result, savedClientCountryFailed: countryFailure };
     }),

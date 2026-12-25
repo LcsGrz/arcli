@@ -455,9 +455,9 @@ async function runAssistant(
 
     try {
       if (option === 'actualizar') {
-        const chosen = updateQuery.value();
+        const newVersion = updateQuery.value();
 
-        if (chosen && (await runUpdateFlow(chosen))) {
+        if (newVersion && (await runUpdateFlow(newVersion))) {
           await watch.close();
           await watch.flush();
           await finishPageSaves();

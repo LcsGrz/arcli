@@ -37,7 +37,7 @@ export function parseZodInput<T extends ZodType>(schema: T, value: unknown): out
   const error = new ZodRealError(
     result.error.issues.map(({ input, ...issue }) =>
       input === undefined ? issue : { ...issue, received: typeof input },
-    ) as ZodError['issues'],
+    ),
   );
 
   Error.captureStackTrace(error, parseZodInput);

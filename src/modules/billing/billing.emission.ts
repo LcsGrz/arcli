@@ -119,7 +119,7 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
   const saved = new Map<BillingExecutionResult, AfterEmission>();
   const pendingReports = new Map<BillingExecutionResult, PendingSaveReport>();
   const pending = options.pending && {
-    answerOf: ({ response, voucherNumber }: BillingExecutionResult) => pendingAnswerOf(response, voucherNumber!),
+    answerOf: ({ response, voucherNumber }: BillingExecutionResult) => pendingAnswerOf(response, voucherNumber),
     onReport: (result: BillingExecutionResult, report: PendingSaveReport) => pendingReports.set(result, report),
     recorder: createPendingRecorder(options.pending, options),
     retried: options.retried,
@@ -275,7 +275,8 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
       : {}),
     results: withAfterEmission(outcome.results, saved, pendingReports).map((result, position) => {
       // Un comprobante del lote que se salteó: lo dice en sus `avisos` (también en stderr), solo si tiene CAE.
-      const skipped = skips.get(outcome.results[position]!);
+      const original = outcome.results[position];
+      const skipped = original && skips.get(original);
 
       return skipped === undefined
         ? result

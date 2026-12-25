@@ -2,6 +2,7 @@ import { AppError } from '../../lib/errors/app-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import { causeDetails } from '../../lib/errors/error-summary';
 import { errorText } from '../../lib/files/file-error';
+import { expected } from '../../lib/objects/expected';
 import { formatIndexRuns } from '../../lib/text/format-index-runs';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import type { ArcliEnvironment } from '../config/config.schemas';
@@ -149,7 +150,7 @@ export class RepeatedBatchError extends AppError {
         code: 'BATCH_EMISSION_ERROR',
         details: {
           procesados: 0,
-          fallo: sales[0]!.index,
+          fallo: expected(sales[0], 'la venta igual').index,
           sinProcesar: Array.from({ length: total }, (_, offset) => offset + 1).filter((index) => !skipped.has(index)),
           ...repeatedDetails(sales),
           total,

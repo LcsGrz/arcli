@@ -363,11 +363,11 @@ export function repeatSteps(
           return BACK;
         }
 
-        const period = servicePeriod === 'actual' || servicePeriod === 'anterior' ? periods[servicePeriod] : undefined;
+        const dates = servicePeriod === 'actual' || servicePeriod === 'anterior' ? periods[servicePeriod] : undefined;
 
         // "Otro período" se escribe en los dos pasos siguientes.
         return {
-          advanced: { ...state.advanced, serviceEndDate: period?.to, serviceStartDate: period?.from },
+          advanced: { ...state.advanced, serviceEndDate: dates?.to, serviceStartDate: dates?.from },
           servicePeriod,
         };
       },

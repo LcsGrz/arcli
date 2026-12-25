@@ -13,7 +13,7 @@ export interface Lens<S, V> {
 /** Un campo de la raiz del estado. */
 export function fieldLens<S, K extends keyof S & string>(key: K): Lens<S, NonNullable<S[K]>> {
   return {
-    get: (state) => (state[key] ?? undefined) as NonNullable<S[K]> | undefined,
+    get: (state) => state[key] ?? undefined,
     set: (value) => ({ [key]: value }) as unknown as Partial<S>,
   };
 }
@@ -28,7 +28,7 @@ export function nestedLens<S, P extends keyof S & string, K extends keyof NonNul
   parent: (state: S) => NonNullable<S[P]> = (state) => (state[key] ?? {}) as NonNullable<S[P]>,
 ): Lens<S, NonNullable<NonNullable<S[P]>[K]>> {
   return {
-    get: (state) => (state[key]?.[field] ?? undefined) as NonNullable<NonNullable<S[P]>[K]> | undefined,
+    get: (state) => state[key]?.[field] ?? undefined,
     set: (value, state) => ({ [key]: { ...parent(state), [field]: value } }) as unknown as Partial<S>,
   };
 }

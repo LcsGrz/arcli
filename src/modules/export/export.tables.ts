@@ -97,6 +97,7 @@ export function createExportTableReader(options: { readonly countsDeadlines?: bo
       } catch (error) {
         if (counts(error)) {
           if (firstConnectionError !== undefined) {
+            // eslint-disable-next-line @typescript-eslint/only-throw-error -- es el primer error de red, como llegó
             throw firstConnectionError;
           }
 

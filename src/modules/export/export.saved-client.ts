@@ -240,7 +240,7 @@ export function resolveExportReceiver(
   // con la tabla de países (`savedClientCountry`, que mira `ExportService`).
   const byCode = written.destinationCountry !== undefined && /^\s*\d+\s*$/.test(written.destinationCountry);
   const otherCountry =
-    byCode && savedCountry !== undefined && !isSameExportCountry(written.destinationCountry as string, savedCountry);
+    byCode && savedCountry !== undefined && !isSameExportCountry(written.destinationCountry, savedCountry);
   const countryCuit = written.countryCuit ?? (otherCountry ? undefined : countryCuitOf(client.cuitPais));
   const taxId = written.taxId ?? (otherCountry ? undefined : client.idImpositivo);
   const fromSaved = {
@@ -259,7 +259,7 @@ export function resolveExportReceiver(
     clientName: receiver.name ?? client.nombre ?? client.nombreFantasia,
     clientTaxId: taxId,
     destinationCountry: written.destinationCountry ?? savedCountry,
-    savedClientCountry: toCompare ? { code: client.pais as number, ...fromSaved } : undefined,
+    savedClientCountry: toCompare ? { code: client.pais, ...fromSaved } : undefined,
     savedClient: savedClientLink(client),
     warnings: receiver.warnings,
   };
