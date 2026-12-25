@@ -19,7 +19,7 @@ export interface BillingPreparationGateways {
 /**
  * Los mismos gateways, con la cotizacion oficial consultada una vez por moneda y fecha: para un lote, que si no la pide a
  * ARCA una vez por comprobante. `FEParamGetCotizacion` solo recibe `MonId` y, con `--misma-moneda`, `FchCotiz` (WSFEv1
- * v4.7, p. 119): esa es la clave. Una consulta que falla no se guarda (`onceUntilFailure`): el comprobante siguiente
+ * v4.8, p. 120): esa es la clave. Una consulta que falla no se guarda (`onceUntilFailure`): el comprobante siguiente
  * vuelve a consultar, como cuando cada uno consultaba la suya.
  */
 export function withQuotationsOncePerBatch<G extends BillingPreparationGateways>(

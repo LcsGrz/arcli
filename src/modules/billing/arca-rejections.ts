@@ -30,7 +30,7 @@ export const ARCA_REJECTIONS: readonly ArcaRejection[] = [
     what: 'El punto de venta no está habilitado para web service (los de "Factura en línea" no sirven).',
   },
   {
-    // WSFEv1 v4.7, p. 42: el numero tiene que ser el siguiente y la fecha estar en el rango (N±5 en productos, N±10
+    // WSFEv1 v4.8, p. 43: el numero tiene que ser el siguiente y la fecha estar en el rango (N±5 en productos, N±10
     // en servicios, de N-5 a N+1 en FCE) y no ser anterior a la del ultimo emitido de ese tipo y punto de venta.
     codes: [10016],
     guide: `${TROUBLESHOOTING_URL}#rechazos-de-arca-por-código`,
@@ -38,7 +38,7 @@ export const ARCA_REJECTIONS: readonly ArcaRejection[] = [
     what: 'ARCA no aceptó el número o la fecha: no es el próximo a autorizar (otro comprobante se emitió en el medio), la fecha está fuera del rango que acepta o es anterior a la del último emitido.',
   },
   {
-    // WSFEv1 v4.7, p. 61: en productos y FCE, una fecha futura tiene que ser del mes en curso.
+    // WSFEv1 v4.8, p. 61: en productos y FCE, una fecha futura tiene que ser del mes en curso.
     codes: [10152],
     guide: `${TROUBLESHOOTING_URL}#fecha-del-comprobante-fuera-de-rango`,
     todo: 'Revisá `--fecha`: en productos y FCE una fecha futura tiene que ser de este mes.',
@@ -91,7 +91,7 @@ export const ARCA_REJECTIONS: readonly ArcaRejection[] = [
     todo: 'No es un rechazo: el comprobante está emitido. Si el receptor no es monotributista, revisalo con `arcli padron <cuit>`; en testing la observación sale también con otros CUITs.',
     what: 'ARCA ve al receptor como monotributista: el crédito fiscal de la factura A solo lo puede computar por el "Procedimiento permanente de transición al Régimen General".',
   },
-  // MONO-6: observaciones de WSFEv1 v4.7 (10236 con CAE, 817 con CAEA). Por la redaccion, compara el importe del
+  // MONO-6: observaciones de WSFEv1 v4.8 (10236 con CAE, 817 con CAEA). Por la redaccion, compara el importe del
   // comprobante con el tope de la categoria, no lo facturado en el año.
   { ...MONOTRIBUTO_CATEGORY_LIMIT, codes: [10236, 817] },
   // MONO-6: 10235 con CAE, 816 con CAEA.

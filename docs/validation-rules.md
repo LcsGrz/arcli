@@ -23,14 +23,14 @@ Cuando ARCA testing acepta lo que ARCLI bloquea, la regla figura como propia y d
 
 | Servicio | Manual con el que se revisaron los códigos                                                                                                        |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| WSFEv1   | [RG 4291, Proyecto FE v4.7](https://www.afip.gob.ar/ws/documentacion/manuales/manual-desarrollador-ARCA-COMPG.pdf), revisión del 1/9/2026         |
+| WSFEv1   | [RG 4291, Proyecto FE v4.8](https://www.afip.gob.ar/ws/documentacion/manuales/manual-desarrollador-ARCA-COMPG.pdf), revisión del 1/12/2026        |
 | WSFEX    | [Factura de exportación v3.1.0](https://www.afip.gob.ar/ws/documentacion/manuales/WSFEX-Manualparaeldesarrollador_V3.1.1_ARCA.pdf), del 18/8/2025 |
 | WSFECred | Ninguna regla copiada: ARCLI solo lo consulta (régimen FCE del receptor y estado del asociado de una anulación)                                   |
 | WSCDC    | [Manual del desarrollador WSCDC v0.4](https://www.afip.gob.ar/ws/WSCDCV1/WSCDC-manual-desarrollador-v4.pdf), del 1/12/2025 (`arcli constatar`)    |
 
 Las reglas que cruzan dos datos (el orden de las fechas, el vencimiento contra la fecha del comprobante, el exento y el no gravado contra el total, el período y el asociado contra la fecha de la nota, el receptor contra el CUIT emisor, el tope de consumidor final, la fecha y la cotización de la `E`) están una sola vez, en dos listas: `BILLING_RULES` (`src/modules/billing/billing.rules.ts`) para A, B, C, FCE y recibos, y `EXPORT_RULES` (`src/modules/export/export.rules.ts`) para la `E`. Las usan los flags, `--cargar` y el [modo interactivo](modo-interactivo.md#opcionales), que las controla al preguntar cada dato: los tres rechazan lo mismo. En el asistente el mensaje nombra la pregunta en lugar del flag. La excepción es el tope de consumidor final: necesita la cotización ya resuelta, que el asistente no sabe al preguntar el monto, así que ahí no corre; el documento lo pide el asistente como paso propio cuando el total en pesos llega al tope (antes de los opcionales si ya se sabe, o después).
 
-En el código, cada regla copiada lleva un comentario con el código y el manual (`WSFEv1 v4.7` o `WSFEX v3.1.0`): cuando sale un manual nuevo, `grep -rn "WSFEv1 v4.7" src` lista lo que hay que revisar. `bun run test:arca` manda a ARCA testing el caso límite de cada regla copiada sin pasar por la validación de ARCLI y comprueba que ARCA lo rechaza con ese código (ver [Desarrollo](development.md#contra-arca-testing)).
+En el código, cada regla copiada lleva un comentario con el código y el manual (`WSFEv1 v4.8` o `WSFEX v3.1.0`): cuando sale un manual nuevo, `grep -rn "WSFEv1 v4.8" src` lista lo que hay que revisar. `bun run test:arca` manda a ARCA testing el caso límite de cada regla copiada sin pasar por la validación de ARCLI y comprueba que ARCA lo rechaza con ese código (ver [Desarrollo](development.md#contra-arca-testing)).
 
 ## 1. Validaciones del CLI
 
@@ -232,7 +232,7 @@ ARCLI exige una única fuente de IVA receptor:
 - `--consumidor-final`, que implica `consumidor-final`
 - o un default configurado
 
-Eso es propio. Además, la condición tiene que ser válida para la letra del comprobante. ARCLI aplica la tabla del manual (p. 203), la misma que devuelve `FEParamGetCondicionIvaReceptor` (ARCA 10243); `bun run test:arca` la compara con la que devuelve ARCA testing. Una diferencia conocida, de testing: su respuesta marca consumidor final solo para `C` y `49`, pero la tabla del manual lo marca en `B`, `C` y `49`, y ARCA aprueba la factura `B` a consumidor final:
+Que sea una sola es propio. Que no falte es de ARCA, en todos los comprobantes (10246, RG 5616): sin el dato, ARCLI frena antes de enviarlo. Además, la condición tiene que ser válida para la letra del comprobante. ARCLI aplica la tabla del manual (p. 203), la misma que devuelve `FEParamGetCondicionIvaReceptor` (ARCA 10243); `bun run test:arca` la compara con la que devuelve ARCA testing. Una diferencia conocida, de testing: su respuesta marca consumidor final solo para `C` y `49`, pero la tabla del manual lo marca en `B`, `C` y `49`, y ARCA aprueba la factura `B` a consumidor final:
 
 | Letra | IVA receptor admitido                                                                                                                               |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------- |

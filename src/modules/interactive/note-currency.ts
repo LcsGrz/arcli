@@ -7,7 +7,7 @@ import type { InvoiceCopy } from './invoice-copy';
 
 /**
  * En que moneda va una nota sobre un comprobante: la del asociado o pesos. Una nota sobre una factura en moneda
- * extranjera puede ir en pesos para ajustar una diferencia de cambio: ARCA lo prevé en FCE (10181, WSFEv1 v4.7) y en
+ * extranjera puede ir en pesos para ajustar una diferencia de cambio: ARCA lo prevé en FCE (10181, WSFEv1 v4.8) y en
  * las notas comunes no controla la moneda.
  */
 export type NoteCurrency = 'asociado' | 'pesos';

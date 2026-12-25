@@ -75,7 +75,7 @@ export function creditNoteOverTotalHint(associatedLabel: string, total: number, 
 }
 
 /**
- * Propia: ARCA solo observa una NC que supera al asociado (10237, WSFEv1 v4.7) y la aprueba igual; en WSFEX no hay
+ * Propia: ARCA solo observa una NC que supera al asociado (10237, WSFEv1 v4.8) y la aprueba igual; en WSFEX no hay
  * control. El tope de la NC, con el mismo criterio que las notas E: solo si van en la misma moneda, porque en otra moneda los
  * totales no se comparan.
  *
@@ -105,7 +105,7 @@ export function assertCreditNoteWithinAssociated(options: {
 }
 
 /**
- * Lo que una nota FCE tiene que compartir con su asociado, segun el manual (WSFEv1 v4.7, sin probar en testing: hace
+ * Lo que una nota FCE tiene que compartir con su asociado, segun el manual (WSFEv1 v4.8, sin probar en testing: hace
  * falta un escenario FCE con otro receptor o moneda):
  * - la moneda, o pesos para ajustar una diferencia de cambio (10181);
  * - emisor y receptor (10183; el emisor ya lo controla la 10155 en `resolveAssociatedVouchers`);
@@ -187,7 +187,7 @@ function associatedReference(payload: Pick<VoucherRequest, 'CbtesAsoc'>): Vouche
 }
 
 /**
- * Mas estricta que ARCA: en A, B y C un asociado que no existe es una observacion (10041, WSFEv1 v4.7), en FCE un
+ * Mas estricta que ARCA: en A, B y C un asociado que no existe es una observacion (10041, WSFEv1 v4.8), en FCE un
  * rechazo (10160). El asociado propio no existe en ARCA. Mismo error que en las notas E: ARCA testing llega a aprobar una nota A, B
  * o C asociada a un comprobante que no existe.
  */

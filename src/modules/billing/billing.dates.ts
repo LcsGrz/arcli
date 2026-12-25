@@ -60,7 +60,7 @@ export function resolvePaymentDateFromDueDay(dueDay: number, todayArcaDate: stri
 }
 
 /**
- * Que fechas lleva el comprobante (codigos de WSFEv1 v4.7):
+ * Que fechas lleva el comprobante (codigos de WSFEv1 v4.8):
  * - servicios: FchServDesde, FchServHasta y FchVtoPago (10049)
  * - factura FCE: FchVtoPago siempre, aunque sea de productos (10163)
  * - NC/ND FCE: sin FchVtoPago. La 10175 lo permite (opcional) en las de anulacion; no mandarlo nunca es propio
@@ -77,7 +77,7 @@ export function shouldSendPaymentDueDate(
 }
 
 /**
- * El vencimiento minimo: la fecha del comprobante y, en la factura FCE, tampoco antes de hoy (10164, WSFEv1 v4.7). Lo
+ * El vencimiento minimo: la fecha del comprobante y, en la factura FCE, tampoco antes de hoy (10164, WSFEv1 v4.8). Lo
  * usan la regla (`DUE_DATE_MINIMUM_RULE`) y el vencimiento por defecto del CLI.
  */
 export function minimumPaymentDueDate(billingDate: string, today: string, voucherKind: VoucherKindDefinition): string {
@@ -86,7 +86,7 @@ export function minimumPaymentDueDate(billingDate: string, today: string, vouche
 
 /**
  * ARCA numera en orden de fecha: con una futura, los que siguen de ese tipo y punto de venta no pueden ir con una
- * anterior. Es la 10016 en A, B y C (WSFEv1 v4.7) y la 1535 en la E (WSFEX v3.1.0). Las fechas, en yyyymmdd.
+ * anterior. Es la 10016 en A, B y C (WSFEv1 v4.8) y la 1535 en la E (WSFEX v3.1.0). Las fechas, en yyyymmdd.
  */
 export function futureDateWarnings(options: {
   readonly code: 10016 | 1535;

@@ -53,7 +53,7 @@ interface BillingDateWindow {
   readonly sameMonthWhenFuture: boolean;
 }
 
-/** Ventanas de CbteFch respecto de hoy segun ARCA: 10016 el rango y 10152 el mes (WSFEv1 v4.7). */
+/** Ventanas de CbteFch respecto de hoy segun ARCA: 10016 el rango y 10152 el mes (WSFEv1 v4.8). */
 const ELECTRONIC_CREDIT_DATE_WINDOW: BillingDateWindow = {
   maxDaysAfter: 1,
   maxDaysBefore: 5,
@@ -63,7 +63,7 @@ const PRODUCTS_DATE_WINDOW: BillingDateWindow = { maxDaysAfter: 5, maxDaysBefore
 const SERVICES_DATE_WINDOW: BillingDateWindow = { maxDaysAfter: 10, maxDaysBefore: 10, sameMonthWhenFuture: false };
 
 /**
- * Lo mas que ARCA deja fechar un comprobante de WSFEv1 antes del dia en que se emite (10016, WSFEv1 v4.7): hasta ese
+ * Lo mas que ARCA deja fechar un comprobante de WSFEv1 antes del dia en que se emite (10016, WSFEv1 v4.8): hasta ese
  * dia despues del fin de un mes todavia se pueden emitir comprobantes con fecha de ese mes.
  *
  * @internal Lo usa la completitud del Libro IVA, que todavia no tiene comando.
@@ -89,7 +89,7 @@ function resolveBillingDateWindow(
 }
 
 /**
- * La fecha mas temprana que ARCA acepta para el comprobante (10016, WSFEv1 v4.7): la otra punta de `latestBillingDate`.
+ * La fecha mas temprana que ARCA acepta para el comprobante (10016, WSFEv1 v4.8): la otra punta de `latestBillingDate`.
  */
 export function earliestBillingDate(
   concept: BillingCommandInput['concept'] | undefined,
@@ -100,7 +100,7 @@ export function earliestBillingDate(
 }
 
 /**
- * La fecha mas tardia que ARCA acepta para el comprobante (10016 y 10152, WSFEv1 v4.7), la misma ventana que
+ * La fecha mas tardia que ARCA acepta para el comprobante (10016 y 10152, WSFEv1 v4.8), la misma ventana que
  * `BILLING_DATE_WINDOW_RULE`. Sin concepto, la mas amplia (servicios).
  */
 export function latestBillingDate(
@@ -130,7 +130,7 @@ function noteDateFor(input: Partial<BillingCommandInput>, context: BillingRuleCo
  */
 const LATER_NOTE_DATE = 'o volvé y elegí una fecha posterior en "Fecha del comprobante" de los opcionales.';
 
-/** ARCA 10016 y 10152 (WSFEv1 v4.7): la fecha del comprobante, cerca de hoy y, si es futura, en el mes (FCE y productos). */
+/** ARCA 10016 y 10152 (WSFEv1 v4.8): la fecha del comprobante, cerca de hoy y, si es futura, en el mes (FCE y productos). */
 export const BILLING_DATE_WINDOW_RULE: BillingRule = {
   check: (input, { today, voucherKind }) => {
     const billingDate = resolveBillingDate(input, today);
@@ -153,7 +153,7 @@ export const BILLING_DATE_WINDOW_RULE: BillingRule = {
 };
 
 /**
- * ARCA 10032 (WSFEv1 v4.7): el inicio del servicio no es posterior al fin. Corre con las dos fechas: con una sola el CLI
+ * ARCA 10032 (WSFEv1 v4.8): el inicio del servicio no es posterior al fin. Corre con las dos fechas: con una sola el CLI
  * frena antes (10031 y 10033, `validateConceptDateInputs`), y sin ninguna las dos son la fecha del comprobante. En el
  * asistente "Servicio desde" se pregunta antes que "Servicio hasta": no se compara contra un fin que falta.
  */
@@ -173,8 +173,8 @@ export const SERVICE_DATE_ORDER_RULE: BillingRule = {
 };
 
 /**
- * El vencimiento del pago, no antes del minimo: la fecha del comprobante (10036, WSFEv1 v4.7) y, en la factura FCE,
- * tampoco antes de hoy (10164, WSFEv1 v4.7). Sin
+ * El vencimiento del pago, no antes del minimo: la fecha del comprobante (10036, WSFEv1 v4.8) y, en la factura FCE,
+ * tampoco antes de hoy (10164, WSFEv1 v4.8). Sin
  * `--vencimiento` ni `--dia` el CLI elige uno que cumple. Solo donde va el vencimiento (`shouldSendPaymentDueDate`).
  */
 export const DUE_DATE_MINIMUM_RULE: BillingRule = {
@@ -198,7 +198,7 @@ export const DUE_DATE_MINIMUM_RULE: BillingRule = {
 };
 
 /**
- * ImpTotal = ImpTotConc + ImpOpEx + ImpNeto + ImpIVA (10048, WSFEv1 v4.7): exento y no gravado no pasan del total. La
+ * ImpTotal = ImpTotConc + ImpOpEx + ImpNeto + ImpIVA (10048, WSFEv1 v4.8): exento y no gravado no pasan del total. La
  * C no los informa (10043, 10044): eso lo controla `resolveTaxAmounts`, con su propio texto.
  */
 export const EXEMPT_UNTAXED_WITHIN_TOTAL_RULE: BillingRule = {
@@ -276,7 +276,7 @@ function parsePeriod(
 }
 
 /**
- * ARCA 10206 (WSFEv1 v4.7): el periodo asociado no empieza antes del 01/01/2006.
+ * ARCA 10206 (WSFEv1 v4.8): el periodo asociado no empieza antes del 01/01/2006.
  *
  * @internal Exportado para los tests.
  */
@@ -293,7 +293,7 @@ export const ASSOCIATED_PERIOD_MINIMUM_RULE: BillingRule = {
 };
 
 /**
- * ARCA 10207 (WSFEv1 v4.7): en el periodo asociado, desde no es posterior a hasta.
+ * ARCA 10207 (WSFEv1 v4.8): en el periodo asociado, desde no es posterior a hasta.
  *
  * @internal Exportado para los tests.
  */
@@ -313,7 +313,7 @@ export const ASSOCIATED_PERIOD_ORDER_RULE: BillingRule = {
 };
 
 /**
- * ARCA 10208 (WSFEv1 v4.7): el periodo asociado no termina despues de la fecha de la nota.
+ * ARCA 10208 (WSFEv1 v4.8): el periodo asociado no termina despues de la fecha de la nota.
  *
  * @internal Exportado para los tests.
  */
@@ -349,7 +349,7 @@ export const ASSOCIATED_PERIOD_WITHIN_NOTE_RULE: BillingRule = {
 
 /**
  * La nota no es anterior al comprobante que ajusta. Propia: en FCE es la 10159, pero en las notas comunes ARCA acepta
- * un asociado posterior del mismo mes (10210, WSFEv1 v4.7) y testing aprobo una NC B anterior a su factura. Una nota
+ * un asociado posterior del mismo mes (10210, WSFEv1 v4.8) y testing aprobo una NC B anterior a su factura. Una nota
  * anterior a lo que ajusta es casi seguro un error. Es la misma regla desde los dos lados: la fecha del asociado
  * (`--afecha`) y la de la nota (`--fecha`).
  */
@@ -404,7 +404,7 @@ export function formatDocumentFlag(documentType: BillingDocumentType): string {
   }
 }
 
-/** ARCA 10069 (WSFEv1 v4.7): el documento del receptor no puede ser el del emisor. */
+/** ARCA 10069 (WSFEv1 v4.8): el documento del receptor no puede ser el del emisor. */
 export const RECEIVER_NOT_EMITTER_RULE: BillingRule = {
   check: (input, { emitterCuit }) => {
     if (
@@ -425,7 +425,7 @@ export const RECEIVER_NOT_EMITTER_RULE: BillingRule = {
 };
 
 /**
- * RG 5700/2025 (ARCA 10015, WSFEv1 v4.7): desde el tope, el consumidor final va identificado. Necesita la cotizacion
+ * RG 5700/2025 (ARCA 10015, WSFEv1 v4.8): desde el tope, el consumidor final va identificado. Necesita la cotizacion
  * ya resuelta: sin ella (en el asistente, al preguntar) no corre, y el documento lo pide el flujo cuando se sabe el
  * total en pesos (REV-66).
  */

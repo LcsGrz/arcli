@@ -125,7 +125,7 @@ describe('familias de comprobante (caracterización de ARQ8-1)', () => {
     });
 
     // Lo que recibe ARCA en Opcionales con un CBU: solo la factura FCE lo lleva (10168); en el resto es error (10169,
-    // 10172, WSFEv1 v4.7).
+    // 10172, WSFEv1 v4.8).
     it(`${expected.fceInvoice ? 'es factura FCE: lleva el CBU' : 'no es factura FCE: no lleva el CBU'}`, () => {
       for (const kind of kindsOf(family)) {
         const resolve = () =>
