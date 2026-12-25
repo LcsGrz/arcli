@@ -10,6 +10,12 @@ ARCLI está pensado para que un asistente con acceso a la terminal (Claude, Chat
 - **`llms-full.txt`:** toda la documentación junta, para el asistente que quiera leer todo. Está en el [sitio de documentación](https://arcli.com.ar/llms-full.txt).
 - **[`arcli mcp`](conectar-con-ia.md):** para un programa de IA que no usa la terminal. Consulta, arma vistas previas y, con la confirmación de la persona, emite, importa comprobantes, carga clientes y cambia la configuración.
 
+## La skill: que ya sepa usarlo
+
+[`skills/arcli`](../skills/arcli/SKILL.md) es una skill en formato Agent Skills. Con ella el asistente entiende pedidos como "¿cuánto me queda del tope?" o "haceme una factura" sin que nombres comandos, y te lleva paso a paso en dos trámites de la web de ARCA: [importar lo que facturaste ahí](../skills/arcli/referencias/importar-emitidos.md) y [sacar el certificado](../skills/arcli/referencias/certificado.md), con un [mensaje para mandarle a tu contador](../skills/arcli/referencias/para-tu-contador.md). Los clics en ARCA los hacés vos.
+
+No viene en el paquete de npm: está en el [repo](https://github.com/LcsGrz/arcli). Copiá la carpeta `skills/arcli` entera donde tu programa guarda sus skills (en Claude Code, `~/.claude/skills/arcli`).
+
 ## Las reglas que siguen los agentes
 
 - Siempre `--json` y el entorno explícito: `--testing` o `--produccion`.
