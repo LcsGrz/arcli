@@ -301,7 +301,7 @@ export function isFceInvoice(kind: VoucherKindLike): boolean {
   return kind?.family === 'factura-credito-electronica';
 }
 
-/** A y B discriminan IVA; la C no informa IVA (10071) ni exento o no gravado (10043, 10044), WSFEv1 v4.7. */
+/** A y B discriminan IVA; la C no informa IVA (10071) ni exento o no gravado (10043, 10044), WSFEv1 v4.8. */
 export function discriminatesIva(letter: VoucherLetter): boolean {
   return letter !== 'c';
 }

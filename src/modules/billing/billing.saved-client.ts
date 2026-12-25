@@ -238,7 +238,7 @@ export function ignoredHabitualWarnings(
     documentNumber === undefined || documentNumber === CONSUMER_DOCUMENT_NUMBER ? undefined : String(documentNumber);
   const client = savedClient ? `del cliente "${savedClient.alias ?? document ?? savedClient.id}"` : 'del cliente';
 
-  // La C no informa IVA (WSFEv1 v4.7, 10071).
+  // La C no informa IVA (WSFEv1 v4.8, 10071).
   return [`La alícuota habitual ${client} no se usa: ${formatVoucherWithArticle(voucherKind)} no discrimina IVA.`];
 }
 

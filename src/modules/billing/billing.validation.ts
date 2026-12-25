@@ -34,7 +34,7 @@ export function validateConceptDateInputs(input: BillingCommandInput, voucherKin
     }
   }
 
-  // Productos sin fechas de servicio ni vencimiento: ARCA 10049 (WSFEv1 v4.7; el texto solo las pide en servicios, pero
+  // Productos sin fechas de servicio ni vencimiento: ARCA 10049 (WSFEv1 v4.8; el texto solo las pide en servicios, pero
   // ARCA testing las rechaza en productos con ese codigo). En NC/ND FCE el vencimiento es la 10175, que lo prohibe
   // salvo en las de anulacion, donde es opcional: que tambien se frene ahi es propio.
   if (input.concept === 'productos') {
@@ -47,7 +47,7 @@ export function validateConceptDateInputs(input: BillingCommandInput, voucherKin
     return;
   }
 
-  // ARCA 10031 y 10033 (WSFEv1 v4.7).
+  // ARCA 10031 y 10033 (WSFEv1 v4.8).
   if (hasPartialServiceDate) {
     throw new InputValidationError(
       'Si informás fechas de servicio, tenés que enviar ambas: `--servicio-desde` y `--servicio-hasta`.',
@@ -77,9 +77,11 @@ const COMMON_FAMILY_OF_FCE: Partial<Record<VoucherKindDefinition['family'], Vouc
 };
 
 /**
- * Lo que la letra o la FCE exigen del documento del receptor (WSFEv1 v4.7):
+ * Lo que la letra o la FCE exigen del documento del receptor (WSFEv1 v4.8):
  * - clase A, solo CUIT (10013). Consumidor final en la A ya lo frena el IVA receptor (10243), con su sugerencia.
- * - FCE, solo CUIT (10015: "el documento del receptor debe ser 80 CUIT").
+ * - FCE, solo CUIT (10015: "el documento del receptor debe ser 80 CUIT"). En el PDF de la v4.8 la celda se corta al
+ *   final de la p. 42, antes de esa frase, que sí está en la v4.7; la 1487 (CAEA) la conserva y su historial no nombra la
+ *   10015.
  */
 function validateDocumentTypeForVoucher(input: BillingCommandInput, voucherKind: VoucherKindDefinition): void {
   if (input.documentType === 'cuit') {
@@ -110,7 +112,7 @@ function validateDocumentTypeForVoucher(input: BillingCommandInput, voucherKind:
 }
 
 /**
- * B a un No Categorizado con importe gravado (ARCA 10067, WSFEv1 v4.7, excluyente): si `CbteTipo` es 6, 7 u 8, el
+ * B a un No Categorizado con importe gravado (ARCA 10067, WSFEv1 v4.8, excluyente): si `CbteTipo` es 6, 7 u 8, el
  * receptor es el CUIT 23000000000 y neto + IVA es mayor a 0, ARCA exige el tributo 13 (percepcion de IVA No
  * Categorizado, RG 2126/2006). ARCLI no informa tributos, asi que lo frena antes con la salida que tiene.
  */
@@ -146,7 +148,7 @@ export function validateDocumentIdentity(
 ): number {
   validateDocumentTypeForVoucher(input, voucherKind);
 
-  // Consumidor final con documento 0 y numero obligatorio en el resto: ARCA 10015 (WSFEv1 v4.7). Que el IVA receptor
+  // Consumidor final con documento 0 y numero obligatorio en el resto: ARCA 10015 (WSFEv1 v4.8). Que el IVA receptor
   // sea consumidor final es propio (ARCA testing acepta otro); el formato del CUIT y del DNI es propio.
   if (input.documentType === 'consumidor-final') {
     if (input.ivaCondition !== 'consumidor-final') {

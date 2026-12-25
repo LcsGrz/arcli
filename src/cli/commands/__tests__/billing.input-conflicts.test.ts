@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { VOUCHER_SHORTCUTS } from '../../../modules/catalog/voucher-kind-map';
+
 import { BILLING_BASE } from './billing-fields.fixtures';
 import { billingInput, billingPlan, type Json, mergeJson } from './input-precedence.fixtures';
 
@@ -133,6 +135,13 @@ describe('datos incompatibles en A, B y C', () => {
       }
     },
   );
+
+  // ARCA 10246: sin el dato, ningún comprobante llega a armarse. Con el padrón prendido lo frena `buildVoucherPayload`.
+  it.each(VOUCHER_SHORTCUTS)('%s sin IVA receptor ni padrón que lo complete', (shortcut) => {
+    const written = { args: ['--monto', '1000', '--cs', '--cuit', '20111111112'], config: { consultarPadron: false } };
+
+    expect(() => billingInput(written, shortcut)).toThrow(/^Falta IVA receptor/);
+  });
 
   // Las demás formas de escribir lo mismo.
   it.each<[string[], string, Json?]>([

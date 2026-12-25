@@ -242,7 +242,7 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
 
   /**
    * Lo que ARCA acepta aunque su tabla no lo diga: la respuesta de testing marca consumidor final (5) como "C/49", sin
-   * la B, pero la tabla del manual (WSFEv1 v4.7, p. 203) lo marca en B, C y 49 y ARCA aprueba la factura B a
+   * la B, pero la tabla del manual (WSFEv1 v4.8, p. 203) lo marca en B, C y 49 y ARCA aprueba la factura B a
    * consumidor final (visto en testing el 18/11/2026). La diferencia es de testing, no de ARCLI.
    */
   const KNOWN_TABLE_GAPS: Readonly<Record<VoucherLetter, readonly number[]>> = {
@@ -290,7 +290,7 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
     });
   });
 
-  describe('WSFEv1 v4.7: facturas, notas y recibos A, B y C, y FCE', () => {
+  describe('WSFEv1 v4.8: facturas, notas y recibos A, B y C, y FCE', () => {
     const fcServices = ['fc', '-m', '1', '--cs', '--cfinal'];
     const fcProducts = ['fc', '-m', '1', '--cp', '--cfinal'];
     const fa = ['fa', '-m', '1210', '--cs', '--cuit', RECEIVER_CUIT, '--ir-ri'];

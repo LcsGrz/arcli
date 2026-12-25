@@ -67,7 +67,7 @@ export function resolveConfigExchangeRate(options: {
 }
 
 /**
- * Con CanMisMonExt = S, ARCA exige la cotizacion oficial exacta (error 10038, WSFEv1 v4.7), asi que el CLI la consulta en lugar de
+ * Con CanMisMonExt = S, ARCA exige la cotizacion oficial exacta (error 10038, WSFEv1 v4.8), asi que el CLI la consulta en lugar de
  * pedirsela al usuario. Sin --misma-moneda y sin --cm tambien se usa la oficial: es el default (REV-35).
  */
 export function needsOfficialExchangeRate(input: CurrencyInput): boolean {
@@ -109,7 +109,7 @@ export function exchangeRateWarnings(
 }
 
 /**
- * De que dia es la cotizacion oficial que va con `--misma-moneda`, segun la 10038 (WSFEv1 v4.7, p. 46): la del dia
+ * De que dia es la cotizacion oficial que va con `--misma-moneda`, segun la 10038 (WSFEv1 v4.8, p. 46): la del dia
  * habil anterior a la fecha del comprobante si esa fecha ya paso, y si no (hoy o futura) la del dia habil anterior a
  * hoy, que es la vigente. Devuelve el dia desde el que se busca hacia atras (`yyyymmdd`), o `undefined` para la
  * vigente.
@@ -119,7 +119,7 @@ export function resolveSameCurrencyQuotationDate(billingDate: string, today: str
 }
 
 /**
- * ARCA 10119 (WSFEv1 v4.7, p. 57): en moneda extranjera la cotizacion no puede ser "inferior al 2% ni superior en un
+ * ARCA 10119 (WSFEv1 v4.8, p. 57): en moneda extranjera la cotizacion no puede ser "inferior al 2% ni superior en un
  * 400%" de la oficial. ARCA testing lo confirma con 500 %: aprueba 4,99 veces la oficial y rechaza 5,01, y aprueba
  * el 2,1 % y rechaza el 1,9 % (18/11/2026).
  */

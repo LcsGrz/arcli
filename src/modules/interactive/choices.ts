@@ -212,7 +212,7 @@ export function noteKindChoices(kind: 'credito' | 'debito', invoice: VoucherKind
 
 /**
  * A quien puede ir el comprobante: la A solo a un CUIT (10013; consumidor final tampoco, 10243) y la FCE, en
- * cualquier letra, tambien solo a un CUIT (10015, WSFEv1 v4.7).
+ * cualquier letra, tambien solo a un CUIT (10015, ver `validateDocumentTypeForVoucher`).
  */
 export function receiverChoices(
   letter: VoucherLetter,

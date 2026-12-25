@@ -54,7 +54,7 @@ export function resolveAssociatedVouchers(
   }
 
   const associatedVoucher = input.associatedVoucher;
-  // Sin `--acuit` el asociado es del propio emisor. ARCA solo exige el CUIT en las notas FCE (10151, WSFEv1 v4.7), donde
+  // Sin `--acuit` el asociado es del propio emisor. ARCA solo exige el CUIT en las notas FCE (10151, WSFEv1 v4.8), donde
   // ademas tiene que ser el del emisor (10155); en A, B y C es opcional (p. 31).
   const associatedCuit = associatedVoucher?.cuit ?? String(emitterCuit);
   const associatedVoucherType =
