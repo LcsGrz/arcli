@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { normalizeSearchText } from '../../lib/text/search';
+import type { SavedStamps } from '../../modules/local-data/saved-changes';
 
 import type { WriteContext } from './clients-database-access';
 import type { SqliteConnection, SqliteParameters, SqliteRow } from './sqlite-driver';
@@ -23,16 +24,6 @@ interface SavedTableSpec<Data> {
   /** La columna para buscar y ordenar, y de qué dato sale: sin mayúsculas ni tildes. */
   readonly search: { readonly column: string; readonly field: keyof Data & string };
 }
-
-/** Lo que el store agrega a los datos al guardar. */
-interface SavedStamps {
-  readonly createdAt: string;
-  readonly id: string;
-  readonly lastUsedAt?: string;
-  readonly updatedAt: string;
-}
-
-const STAMP_KEYS = new Set<string>(['createdAt', 'id', 'lastUsedAt', 'updatedAt'] satisfies Array<keyof SavedStamps>);
 
 const isMissing = (value: unknown): value is null | undefined => value === null || value === undefined;
 
@@ -97,29 +88,6 @@ function nextUpdatedAt(now: string, previous: string): string {
 
 /** Las columnas de quién y con qué esquema escribió la fila. */
 const versionParameters = (context: WriteContext) => ({ esquema: context.schema, version: context.version });
-
-/**
- * Los datos de `stored` (sin lo que agrega el store) con `changes`: lo que no está no cambia y `null` lo vacía. Sin
- * validar.
- */
-export function applyChanges<Data extends object>(
-  stored: Data,
-  changes: { readonly [K in keyof Data]?: Data[K] | null },
-): Data {
-  const merged: Record<string, unknown> = Object.fromEntries(
-    Object.entries(stored).filter(([key]) => !STAMP_KEYS.has(key)),
-  );
-
-  for (const [key, value] of Object.entries(changes)) {
-    if (value === null) {
-      delete merged[key];
-    } else if (value !== undefined) {
-      merged[key] = value;
-    }
-  }
-
-  return merged as Data;
-}
 
 /** Leer y escribir las filas de una tabla, en la conexión y la transacción de quien llama. */
 interface SavedTable<Data> {

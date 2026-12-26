@@ -1,8 +1,9 @@
 import { InputValidationError } from '../../lib/errors/app-error';
+import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { isSameCurrency } from '../catalog/currency-codes';
 import { formatCurrencyLabel } from '../catalog/labels';
 import { DEFAULT_UNIT } from '../catalog/units';
-import type { VoucherItemInput } from '../vouchers/voucher-item';
+import { formatItemArgument, type VoucherItemInput } from '../vouchers/voucher-item';
 import {
   isSavedItemJson,
   itemsFromJson,
@@ -87,9 +88,23 @@ export function voucherItemsOf(
   });
 }
 
+/** `@remera|2`, o `@remera|2|18000` con otro precio: un ítem guardado como se escribe en `--item`. */
+const itemReference = (ref: string, quantity: number, price?: string): string =>
+  [`@${withoutItemMark(ref)}`, formatArgentineAmountInput(quantity), ...(price === undefined ? [] : [price])].join('|');
+
+/** Un renglón de `items` como se escribe en `--item`. */
+export const writtenItemArgument = (item: WrittenItemJson): string =>
+  isSavedItemJson(item)
+    ? itemReference(
+        item.item,
+        item.cantidad,
+        item.precioUnitario === undefined ? undefined : formatArgentineAmountInput(item.precioUnitario),
+      )
+    : itemsFromJson([item]).map(formatItemArgument).join('');
+
 /** Cómo escribir otro precio para un ítem guardado, solo en ese comprobante. */
 const writtenPriceExample = (ref: string, quantity: number): string =>
-  `\`--item "@${ref}|${String(quantity).replace('.', ',')}|<precio>"\` ("precioUnitario" en \`--cargar\`)`;
+  `\`--item "${itemReference(ref, quantity, '<precio>')}"\` ("precioUnitario" en \`--cargar\`)`;
 
 /** El precio guardado no se convierte: tiene que estar en la moneda del comprobante, ya resuelta. */
 export function assertSavedItemCurrencies(items: readonly VoucherItemInput[] | undefined, currency: string): void {

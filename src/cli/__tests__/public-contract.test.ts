@@ -31,6 +31,7 @@ const HEADER = [
  */
 const INTERNAL_COMMANDS = new Set([
   '__completar', // lo llama el script de autocompletado en cada Tab; no se usa a mano
+  '__guardar-precios', // lo corre `arcli mcp` después del cuadro de confirmación; no se usa a mano
   'storybook', // herramienta de desarrollo para ver la UI sin ARCA
 ]);
 

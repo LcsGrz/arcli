@@ -13,15 +13,16 @@ import { panelContentWidth, renderKeyValueRows, resolveKeyValueLabelWidth } from
 import { formatCurrencyLabel, formatMoneyLabel } from '../catalog/labels';
 import { DEFAULT_UNIT } from '../catalog/units';
 import { SAVED_REMOVAL_NOTE } from '../local-data/local-save.presenter';
+import type { SavedChangeText, SavedText } from '../local-data/saved-changes';
 
 import type { ItemPriceChange, ItemPricesPlan } from './item-prices';
-import { withoutItemMark } from './item-rules';
+import { itemName, withoutItemMark } from './item-rules';
 import type { ItemData, StoredItem } from './item-store';
 
 /** Cómo se ven los ítems guardados: el `Item` del `--json` y los textos de `arcli items` y sus subcomandos. */
 
 /** El `Item` del `--json`: todas las claves siempre, lo vacío en `null`. */
-interface SerializedItem {
+export interface SerializedItem {
   readonly actualizadoEl: string;
   readonly alias: string | null;
   readonly codigo: string | null;
@@ -48,6 +49,20 @@ function serializeItem(item: StoredItem): SerializedItem {
     unidad: item.unidad,
   };
 }
+
+/** Un ítem guardado desde su `--json`. Al revés de `serializeItem`. */
+export const itemFromSerialized = (item: SerializedItem): StoredItem => ({
+  createdAt: item.creadoEl,
+  descripcion: item.descripcion,
+  id: item.id,
+  moneda: item.moneda,
+  precio: item.precio,
+  unidad: item.unidad,
+  updatedAt: item.actualizadoEl,
+  ...(item.alias === null ? {} : { alias: item.alias }),
+  ...(item.codigo === null ? {} : { codigo: item.codigo }),
+  ...(item.ultimoUsoEl === null ? {} : { lastUsedAt: item.ultimoUsoEl }),
+});
 
 /** `arcli items --json`: en el orden recibido (el store ya ordena). */
 export const serializeItemList = (items: readonly StoredItem[]): { readonly items: readonly SerializedItem[] } => ({
@@ -89,9 +104,12 @@ export const serializeItemPrices = (
   redondeo: rounding ?? null,
 });
 
+/** `$ 15.000`, sin la unidad. */
+const priceOnly = ({ moneda, precio }: ItemData): string => formatMoneyLabel(precio, moneda);
+
 /** `$ 15.000`, o `$ 1.200 por kg` si no va por unidad. */
-const formatItemPrice = ({ moneda, precio, unidad }: ItemData): string =>
-  `${formatMoneyLabel(precio, moneda)}${unidad === DEFAULT_UNIT ? '' : ` por ${unidad}`}`;
+const formatItemPrice = (item: ItemData): string =>
+  `${priceOnly(item)}${item.unidad === DEFAULT_UNIT ? '' : ` por ${item.unidad}`}`;
 
 const countOf = (count: number) => (count === 1 ? '1 ítem' : `${count} ítems`);
 
@@ -124,14 +142,25 @@ export function formatItemListAsText(items: readonly StoredItem[], filter?: stri
   });
 }
 
+/** Los datos de un ítem, como se leen, sin la descripción. */
+const itemDetailTexts = (item: ItemData): readonly SavedText[] => [
+  ['Precio', priceOnly(item)],
+  ['Unidad', item.unidad],
+  ['Moneda', formatCurrencyLabel(item.moneda)],
+  ['Alias', item.alias],
+  ['Código', item.codigo],
+];
+
+/** Todos los datos de un ítem, como se leen: siempre los mismos, en el mismo orden. */
+export const itemTexts = (item: ItemData): readonly SavedText[] => [
+  ['Descripción', item.descripcion],
+  ...itemDetailTexts(item),
+];
+
 /** La ficha de `ver`, `agregar` y `editar`. `saved`: el pie verde, así se lee que quedó guardado. */
 export function formatItemAsText(item: StoredItem, { saved = false }: { readonly saved?: boolean } = {}): string {
   const rows = [
-    ['Precio', formatMoneyLabel(item.precio, item.moneda)],
-    ['Unidad', item.unidad],
-    ['Moneda', formatCurrencyLabel(item.moneda)],
-    ['Alias', item.alias],
-    ['Código', item.codigo],
+    ...itemDetailTexts(item),
     ['Último uso', item.lastUsedAt && formatArgentineDate(item.lastUsedAt)],
   ].filter((row): row is [string, string] => Boolean(row[1]));
 
@@ -153,7 +182,7 @@ export const formatItemRemovedText = ({ descripcion }: StoredItem): string =>
   noticePanel(`Se eliminó ${descripcion}.`, 'success');
 
 /** Los que quedan igual por ser de otra moneda; ninguno, nada. */
-function otherCurrenciesNote(otherCurrencies: ItemPricesPlan['otherCurrencies']): string[] {
+export function otherCurrenciesNote(otherCurrencies: ItemPricesPlan['otherCurrencies']): string[] {
   if (otherCurrencies.length === 0) {
     return [];
   }
@@ -166,16 +195,28 @@ function otherCurrenciesNote(otherCurrencies: ItemPricesPlan['otherCurrencies'])
   ];
 }
 
+/** El precio nuevo, o que no cambia. */
+const newPriceText = ({ item, newPrice }: ItemPriceChange, format: (item: ItemData) => string): string =>
+  newPrice === item.precio ? 'sin cambios' : format({ ...item, precio: newPrice });
+
+/** Cada ítem con el precio de antes y el nuevo, para mostrarlos sin la tabla. */
+export const itemPriceTexts = ({ changes }: ItemPricesPlan): ReadonlyArray<Required<SavedChangeText>> =>
+  changes.map((change) => ({
+    ahora: newPriceText(change, formatItemPrice),
+    antes: formatItemPrice(change.item),
+    dato: itemName(change.item),
+  }));
+
 /** Cada ítem con el precio de antes y el nuevo. La descripción se recorta si no entra. */
 function priceTable(changes: readonly ItemPriceChange[]): string[] {
   const hasAlias = changes.some(({ item }) => item.alias !== undefined);
   const { header, rows } = formatTableRows(
     [hasAlias ? 'Alias' : '', 'Ítem', 'Antes', 'Ahora'],
-    changes.map(({ item, newPrice }) => [
-      item.alias ?? '',
-      item.descripcion,
-      formatMoneyLabel(item.precio, item.moneda),
-      newPrice === item.precio ? 'sin cambios' : formatMoneyLabel(newPrice, item.moneda),
+    changes.map((change) => [
+      change.item.alias ?? '',
+      change.item.descripcion,
+      priceOnly(change.item),
+      newPriceText(change, priceOnly),
     ]),
     { align: ['start', 'start', 'end', 'end'], shrink: 1, width: panelContentWidth('wide') },
   );

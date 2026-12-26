@@ -19,14 +19,21 @@ import { systemClock } from '../../services/time/system-clock';
 import { formatEmissionQuestion } from '../emission-texts';
 
 import { answer, errorAnswer, type McpAnswer, personTerminal, readJson } from './mcp-answer';
-import { type ChangeRow, defineConfirmedTool, defineTool, environment, type ReadArcli, type Review } from './mcp-tool';
+import {
+  type ChangeRow,
+  defineConfirmedTool,
+  defineTool,
+  environment,
+  type ReadArcli,
+  type Review,
+  row,
+} from './mcp-tool';
 import {
   EMIT_LABEL,
   ENVIRONMENT_TEXT,
   issuedVoucher,
   type PendingJson,
   readPendingList,
-  row,
   sentRequest,
 } from './mcp-voucher-tools';
 import { fields, listOf, text, texts, withoutPrivateData } from './shown-fields';

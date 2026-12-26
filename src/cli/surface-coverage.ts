@@ -89,7 +89,7 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'listar-ultimos': { en: ['ultimos'] },
   'importar-comprobantes': { en: ['comprobantes importar'] },
   'items-agregar': { en: ['items agregar'] },
-  'items-cambiar-precios': { en: ['items aumentar', 'items reducir'] },
+  'items-cambiar-precios': { en: ['items aumentar', 'items reducir', 'items __guardar-precios'] },
   'items-editar': { en: ['items editar'] },
   'items-eliminar': { en: ['items eliminar'] },
   'items-listar': { en: ['items'] },

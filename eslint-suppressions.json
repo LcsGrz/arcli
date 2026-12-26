@@ -606,6 +606,11 @@
       "count": 2
     }
   },
+  "src/modules/local-data/saved-changes.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
   "src/modules/monotributo/monotributo.presenter.ts": {
     "@typescript-eslint/explicit-module-boundary-types": {
       "count": 1
@@ -887,7 +892,7 @@
   },
   "src/services/data/saved-table.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     }
   },
   "src/services/data/set-aside.ts": {

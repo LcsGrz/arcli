@@ -1,4 +1,5 @@
 import Big from 'big.js';
+import { createHash } from 'node:crypto';
 
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
@@ -156,3 +157,11 @@ export function planItemPrices(items: readonly StoredItem[], request: ItemPrices
 
   return { changes, direction, otherCurrencies, percentage, ...(rounding === undefined ? {} : { rounding }) };
 }
+
+/**
+ * La huella de lo que muestra un plan: qué ítems, en qué versión y a qué precio. Si después da otra, alguno cambió.
+ */
+export const itemPricesFingerprint = ({ changes }: ItemPricesPlan): string =>
+  createHash('sha256')
+    .update(JSON.stringify(changes.map(({ item, newPrice }) => [item.id, item.updatedAt, newPrice])))
+    .digest('hex');

@@ -123,7 +123,7 @@ export function searchItems(items: readonly StoredItem[], term = ''): readonly S
 const SIMILAR_ITEMS = 3;
 
 /** `Remera lisa (remera)`: cómo se llama y, si tiene, su alias. Con los dos se encuentra. */
-const itemName = ({ alias, descripcion }: Pick<StoredItem, 'alias' | 'descripcion'>): string =>
+export const itemName = ({ alias, descripcion }: Pick<StoredItem, 'alias' | 'descripcion'>): string =>
   alias === undefined ? descripcion : `${descripcion} (${alias})`;
 
 /**
