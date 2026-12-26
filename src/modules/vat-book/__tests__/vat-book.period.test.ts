@@ -20,6 +20,15 @@ describe('parseVatBookPeriod', () => {
     expect(parseVatBookPeriod(raw, NOW)).toEqual({ desde: '2024-02-01', hasta: '2024-02-29', periodo: '2024-02' });
   });
 
+  it('mes-pasado es el anterior, también en enero', () => {
+    expect(parseVatBookPeriod('mes-pasado', NOW).periodo).toBe('2026-11');
+    expect(parseVatBookPeriod('Mes-Pasado', new Date('2027-01-10T15:00:00Z')).periodo).toBe('2026-12');
+  });
+
+  it.each(['mes', 'mes-actual'])('%s es el mes en curso, que no terminó', (raw) => {
+    expect(() => parseVatBookPeriod(raw, NOW)).toThrow(/Diciembre de 2026 todavía no terminó/);
+  });
+
   it.each(['13/2026', '00/2026', '2026-1', '2026/11', '11-2026', '0999-11', ''])('%j no es un mes', (raw) => {
     expect(() => parseVatBookPeriod(raw, NOW)).toThrow(InputValidationError);
   });

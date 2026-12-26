@@ -5,7 +5,7 @@ import {
   formatArcaDateAsArgentineDate,
   formatDateAsArcaDate,
 } from '../../lib/dates/arca-date';
-import { monthArcaPeriod, type MonthPeriod, parseMonthInput } from '../../lib/dates/periods';
+import { type MonthPeriod, parseMonthInput } from '../../lib/dates/periods';
 import { parseDateInputAsArcaDate } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import type { VoucherDateRange } from '../vouchers/voucher-series';
@@ -18,7 +18,7 @@ export interface PeriodRangeInput {
 }
 
 /** Las palabras de `--periodo`: también las ofrece el autocompletado. */
-export const PERIOD_WORDS = ['hoy', 'ayer', 'semana', 'mes', 'año'] as const;
+export const PERIOD_WORDS = ['hoy', 'ayer', 'semana', 'mes', 'mes-pasado', 'año'] as const;
 
 /** El primer año de `--periodo`: uno de antes está mal escrito (`1026` por `2026`). Regla propia de ARCLI. */
 const FIRST_YEAR = '2000';
@@ -53,10 +53,6 @@ function parsePeriod(raw: string, now: Date): MonthPeriod {
     return weekPeriod(today);
   }
 
-  if (value === 'mes') {
-    return monthArcaPeriod(now, 0);
-  }
-
   if (value === 'año' || value === 'anio') {
     return yearPeriod(today.slice(0, 4));
   }
@@ -65,7 +61,7 @@ function parsePeriod(raw: string, now: Date): MonthPeriod {
     return yearPeriod(value);
   }
 
-  const month = parseMonthInput(value);
+  const month = parseMonthInput(value, now);
 
   if (month) {
     return month;

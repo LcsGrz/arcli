@@ -100,7 +100,7 @@
   = 620100  SERVICIOS DE CONSULTORES EN INFORMATICA
 
 ? [texto] Fecha de pago (Enter para la fecha del comprobante):
-  ayuda: hoy, ayer, +N o -N
+  ayuda: hoy, ayer, mañana, +N o -N
   = "30/11/2026"
 
 ? [seleccion multiple] ¿Agregamos algún opcional? (espacio para marcar, Enter para seguir)
@@ -175,7 +175,7 @@ arcli fe --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-
   = ← Volver
 
 ? [texto] Fecha de pago (Enter para la fecha del comprobante):
-  ayuda: hoy, ayer, +N o -N
+  ayuda: hoy, ayer, mañana, +N o -N
   arranca escrito: "30/11/2026"
   = "30/11/2026"
 

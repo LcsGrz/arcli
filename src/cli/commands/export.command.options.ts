@@ -6,7 +6,7 @@ import { parseStrictInteger } from '../../lib/numbers/strict-integer';
 import { type ExportVoucherKind, isExportNote } from '../../modules/catalog/export-kinds';
 import { DEFAULT_EXPORT_LANGUAGE, EXPORT_LANGUAGE_HINT, type ExportType } from '../../modules/catalog/export-values';
 import { parseItemArgument } from '../item-option';
-import { amountOption, cuitOption, integerOption, repeatable } from '../option-parsers';
+import { amountOption, countryCuitOption, cuitOption, integerOption, pathOption, repeatable } from '../option-parsers';
 
 import { collectEmails, EMAIL_FLAG_DESCRIPTION, EMAIL_SUBJECT_FLAG_DESCRIPTION } from './email-flags';
 import { LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION } from './leave-pending-flag';
@@ -68,7 +68,7 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
   {
     description: 'CUIT del país del cliente; sin este flag se resuelve desde el país de destino',
     flags: '--cuit-pais <numero>',
-    parser: integerOption('--cuit-pais'),
+    parser: countryCuitOption('--cuit-pais'),
   },
   {
     description: 'tipo de exportación: 1 bienes, 2 servicios (por defecto), 4 otros',
@@ -161,11 +161,12 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
   { description: 'alias de --punto-venta', flags: '--pv <numero>', hidden: true, parser: integerOption('--pv') },
   {
     description:
-      'fecha del comprobante; acepta D, D/M, D/M/YY o D/M/YYYY con - o /, hoy, ayer, +N o -N (días desde hoy)',
+      'fecha del comprobante; acepta D, D/M, D/M/YY o D/M/YYYY con - o /, hoy, ayer, mañana, +N o -N (días desde hoy)',
     flags: '-f, --fecha <fecha>',
   },
   {
-    description: 'fecha de pago, solo en servicios y otros; por defecto la del comprobante; también hoy, ayer, +N o -N',
+    description:
+      'fecha de pago, solo en servicios y otros; por defecto la del comprobante; también hoy, ayer, mañana, +N o -N',
     flags: '--fecha-pago <fecha>',
     only: 'factura',
   },
@@ -189,7 +190,7 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
     description: 'descripción del comprobante cuando no se informan ítems; también va al PDF',
     flags: '--descripcion <texto>',
   },
-  { description: 'cargar los datos desde un archivo JSON', flags: '--cargar <ruta>' },
+  { description: 'cargar los datos desde un archivo JSON', flags: '--cargar <ruta>', parser: pathOption },
   {
     description: 'generar el PDF del comprobante emitido, aunque la config diga otra cosa (alias: --pdf)',
     flags: '--exportar-pdf',

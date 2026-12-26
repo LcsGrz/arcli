@@ -107,6 +107,7 @@ describe('los errores de una fila', () => {
     [{ Cantidad: '', Ítem: 'remera' }, 'columna "Cantidad": está vacía'],
     [{ Cantidad: '2', Monto: '10' }, 'columna "Cantidad": va con un ítem guardado'],
     [{ Monto: '10', Vencimiento: '10-ene' }, 'La fecha "10-ene" no es válida: escribila con el año, como 15/12/2026.'],
+    [{ Monto: '10', Vencimiento: '+1000' }, 'La fecha "+1000" está demasiado lejos: `+N` y `-N` van hasta 999 días.'],
     // Lo que deja Excel de un `+10`.
     [{ Monto: '10', Vencimiento: '10' }, 'La fecha "10" no es válida: escribila con el año, como 15/12/2026.'],
     [{ Monto: '10', 'Servicio desde': '2026-11-01' }, 'columna "Servicio desde": La fecha "2026-11-01" no es válida'],

@@ -51,10 +51,33 @@ const MONTH_FORMATS: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray) =>
   [/^(\d{4})(\d{2})$/, (match) => [match[1] ?? '', match[2] ?? '']],
 ];
 
-/** Un mes escrito a mano (`MM/AAAA`, `AAAA-MM` o `AAAAMM`) de punta a punta, o `undefined` si no es un mes. */
-export function parseMonthInput(raw: string): MonthPeriod | undefined {
+/** Las palabras de mes, con cuántos meses atrás es: las mismas en un desde o hasta y en un período. */
+const MONTH_WORDS: ReadonlyMap<string, number> = new Map([
+  ['mes-actual', 0],
+  ['mes-pasado', 1],
+]);
+
+/** El mes de `mes-actual` o `mes-pasado`, sin distinguir mayúsculas, o `undefined` si no es una de las dos. */
+export function parseMonthWord(raw: string, now: Date): MonthPeriod | undefined {
+  const monthsAgo = MONTH_WORDS.get(raw.trim().toLowerCase());
+
+  return monthsAgo === undefined ? undefined : monthArcaPeriod(now, monthsAgo);
+}
+
+/**
+ * Un mes de punta a punta, escrito a mano (`MM/AAAA`, `AAAA-MM` o `AAAAMM`) o con palabras (`mes` o `mes-actual`, el de
+ * `now`, y `mes-pasado`), o `undefined` si no es un mes.
+ */
+export function parseMonthInput(raw: string, now: Date): MonthPeriod | undefined {
+  const value = raw.trim();
+  const named = parseMonthWord(value.toLowerCase() === 'mes' ? 'mes-actual' : value, now);
+
+  if (named) {
+    return named;
+  }
+
   for (const [pattern, pick] of MONTH_FORMATS) {
-    const match = pattern.exec(raw.trim());
+    const match = pattern.exec(value);
 
     if (match) {
       const [year, month] = pick(match);

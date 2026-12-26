@@ -237,6 +237,12 @@ describe('un comprobante confirmado pasada la medianoche', () => {
 });
 
 describe('un lote confirmado pasada la medianoche', () => {
+  it('una fecha `mañana` del archivo es el día siguiente al de la vista previa', async () => {
+    const args = ['fc', '--cargar', writeBatch(item({ montoTotal: 1000, vencimientoPago: 'mañana' }))];
+
+    expect(await previewedRequests(args)).toMatchObject([{ CbteFch: '20261110', FchVtoPago: '20261111' }]);
+  });
+
   it('cada comprobante sale con lo que mostró, en su orden', async () => {
     const args = [
       'fc',

@@ -148,7 +148,7 @@ export const OPTIONS = {
   fecha: {
     ej: '-f 31/10',
     name: 'Fecha',
-    rows: [['-f', '--fecha <fecha>', 'D, D/M, D/M/AA o D/M/AAAA, o hoy, ayer, +N o -N (días desde hoy)']],
+    rows: [['-f', '--fecha <fecha>', 'D, D/M, D/M/AA o D/M/AAAA, o hoy, ayer, mañana, +N o -N (días desde hoy)']],
     text: 'Si no es hoy.',
   },
   servicio: {

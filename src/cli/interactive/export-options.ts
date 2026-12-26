@@ -1,6 +1,7 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { errorText } from '../../lib/files/file-error';
-import { parseStrictInteger } from '../../lib/numbers/strict-integer';
+import { parseCountryCuit } from '../../lib/identity/country-cuit';
+import { parseStrictInteger, withoutDocumentSeparators } from '../../lib/numbers/strict-integer';
 import {
   type ExportCountry,
   exportDestinationCountryChoices,
@@ -174,14 +175,14 @@ export async function askCountryCuit(
       header,
       optional: options.optional,
       requireChoice: options.requireChoice,
-      parse: (text) => Number(parseStrictInteger(text)),
+      parse: (text) => Number(withoutDocumentSeparators(text)),
       previous: previous !== undefined && validateCountryCuit(context, previous) === true ? previous : undefined,
       validate: (text) => {
-        const cuit = parseStrictInteger(text);
+        const cuit = parseCountryCuit(text);
 
-        return cuit === undefined
-          ? `Nada de la lista coincide con "${text.trim()}": elegí un CUIT o escribí el número.`
-          : validateCountryCuit(context, cuit);
+        return cuit.ok
+          ? validateCountryCuit(context, Number(cuit.value))
+          : `Nada de la lista coincide con "${text.trim()}": elegí un CUIT o escribí el número, de 11 dígitos.`;
       },
     },
   );

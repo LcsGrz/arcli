@@ -38,7 +38,7 @@
   = "3-1234"
 
 ? [texto] Fecha del comprobante:
-  ayuda: hoy, ayer, +N o -N
+  ayuda: hoy, ayer, mañana, +N o -N
   = "10/11/2026"
 
 ? [texto] Monto total:

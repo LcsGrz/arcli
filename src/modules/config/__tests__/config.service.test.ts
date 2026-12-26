@@ -173,8 +173,9 @@ describe('config.service', () => {
     expect(service.setValue('monotributo.tope', '30.000.000').monotributo?.tope).toBe(30_000_000);
     expect(service.setValue('monotributo.tope', '1.234,50').monotributo?.tope).toBe(1234.5);
     expect(() => service.setValue('monotributo.tope', '0')).toThrow(
-      '`monotributo.tope` no acepta "0": tiene que ser un importe en pesos mayor a cero, por ejemplo 30.000.000.',
+      '`monotributo.tope` no acepta "0": tiene que ser mayor a 0.',
     );
+    expect(() => service.setValue('monotributo.tope', '1500.50')).toThrow('usá coma para los decimales');
     expect(() => service.setValue('monotributo.tope', '30000000 50')).toThrow(/En PowerShell, un monto con coma va/);
     expect(() => service.setValue('monotributo.tope', 'mucho')).toThrow('no acepta "mucho"');
     expect(service.unsetValue('monotributo.tope').monotributo?.tope).toBeUndefined();

@@ -42,7 +42,7 @@ Todas las facturas de una planilla son del tipo del comando: `fa`, `fb` o `fc`. 
 | **Email**                     | A quién mandarle el PDF al emitir; varios, separados por coma                                     |
 
 - El orden no importa y las opcionales se pueden borrar. Una columna tuya, como "Notas", no se usa, y te avisa. Una que cambia la factura, como "Moneda" o "Punto de venta", es un error: esos datos van con un flag, iguales para todas, o en un JSON.
-- Las fechas se escriben con el año: `15/12/2026`. También valen `hoy` y `ayer`.
+- Las fechas se escriben con el año: `15/12/2026`. También valen `hoy`, `ayer` y `mañana`.
 - Si el CUIT o el DNI es de un [cliente guardado](clientes.md), la factura lleva sus datos, como con el alias.
 - La condición de IVA del cliente no tiene columna: sale del padrón o de tu config, como siempre. Si falta, guardá el cliente con su condición.
 - Un flag del comando vale para toda la planilla: `--cs` hace que todas sean de servicios.

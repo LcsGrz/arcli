@@ -65,7 +65,7 @@ describe('los errores de agregar, enteros', () => {
       { cuitPais: ' 550000021261 ', paisDestino: '212' },
       {
         detalles: { campo: 'cuitPais' },
-        error: '`--cuit-pais` 550000021261 no es válido: tiene que tener 11 dígitos.',
+        error: '`--cuit-pais` "550000021261" no es válido: tiene que tener 11 dígitos, con o sin guiones.',
       },
     ],
     [

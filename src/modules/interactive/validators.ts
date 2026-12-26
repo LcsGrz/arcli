@@ -100,7 +100,7 @@ export function normalizeDocumentNumber(value: string): number {
 /**
  * Las fechas reciben `now` de quien pregunta: el núcleo no lee el reloj.
  *
- * Una fecha como en los flags: escrita a mano (`5`, `15/11`, `15/11/2026`) o relativa (`hoy`, `ayer`, `+N`, `-N`).
+ * Una fecha como en los flags: escrita a mano (`5`, `15/11`, `15/11/2026`) o relativa (`hoy`, `ayer`, `mañana`, `+N`, `-N`).
  * El error da los formatos de `dateInputHint`, sin flags (el de una palabra de mes nombra `--sd`, TUI-18), salvo un `+N`
  * demasiado lejano, que dice el tope.
  */
