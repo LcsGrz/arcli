@@ -11,7 +11,7 @@ import { queryWithSpinner } from './spinner';
 
 /**
  * Lo comun de los comandos que consultan ARCA (`parametros`, `estado`, `ultimos`, `consultar`, `padron`,
- * `fce-obligado`, `fce-estado`): runtime y cliente, spinner mientras se consulta y salida en texto o JSON. Cada comando
+ * `fce obligado`, `fce estado`): runtime y cliente, spinner mientras se consulta y salida en texto o JSON. Cada comando
  * valida lo suyo entre `createArcaQuery` y `withQuerySpinner`, asi un error de entrada no muestra el spinner.
  */
 export interface ArcaQuery<Gateway> {

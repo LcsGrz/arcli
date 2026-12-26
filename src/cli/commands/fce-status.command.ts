@@ -6,9 +6,8 @@ import { cuitOption } from '../option-parsers';
 
 import type { FceStatusOptions } from './fce-status.action';
 
-export function registerFceStatusCommand(program: Command): void {
-  const command = program
-    .command('fce-estado')
+export function registerFceStatusCommand(command: Command): void {
+  command
     .description('ver si aceptaron o rechazaron tus Facturas de Crédito Electrónicas (FCE), y hasta cuándo pueden')
     .option('--recibidas', 'las que te hicieron a vos, en lugar de las que emitiste')
     .option(

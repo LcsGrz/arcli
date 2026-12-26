@@ -176,7 +176,7 @@ async function runPadronQuery(session: InteractiveSession): Promise<QueryOutcome
   }
 }
 
-/** "Si un cliente recibe FCE", como `arcli fce-obligado` con la fecha de hoy. Devuelve si mostró la respuesta. */
+/** "Si un cliente recibe FCE", como `arcli fce obligado` con la fecha de hoy. Devuelve si mostró la respuesta. */
 async function runFceObligationQuery(session: InteractiveSession): Promise<boolean> {
   const answer = await askTextStep('CUIT del cliente:', { validate: validateCuit });
 
@@ -199,7 +199,7 @@ async function runFceObligationQuery(session: InteractiveSession): Promise<boole
   return true;
 }
 
-/** "Estado de las FCE", como `arcli fce-estado` sin filtros. Devuelve si mostró la respuesta. */
+/** "Estado de las FCE", como `arcli fce estado` sin filtros. Devuelve si mostró la respuesta. */
 async function runFceStatusQuery(session: InteractiveSession): Promise<boolean> {
   const rol = await chooseStep<FceStatusRole>('¿Cuáles querés ver?', [
     { description: 'Si el comprador las aceptó o las rechazó', name: 'Las que emitiste', value: 'emisor' },
@@ -375,7 +375,7 @@ async function runQuery(session: InteractiveSession, option: QueryOption): Promi
 
 /**
  * Submenu "Consultas": los comprobantes emitidos, el Libro IVA y lo que el CLI consulta con `padron`, `constatar`,
- * `fce-obligado`, `fce-estado`, `monotributo`, `resumen`, `parametros` y `estado`. Un error de ARCA se muestra y vuelve a este submenu; Ctrl+C vuelve al menu principal.
+ * `fce obligado`, `fce estado`, `monotributo`, `resumen`, `parametros` y `estado`. Un error de ARCA se muestra y vuelve a este submenu; Ctrl+C vuelve al menu principal.
  */
 export async function runQueriesMenu(
   session: InteractiveSession,

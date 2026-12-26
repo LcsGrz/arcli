@@ -45,7 +45,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Asistente:** menú Ítems para buscar, agregar, editar y eliminar tus ítems guardados, y aumentar o reducir sus precios (#620).
 - **Facturas:** desde Claude, con `arcli mcp`, usás tus ítems guardados y, con tu confirmación, los agregás, editás o les cambiás el precio (#621).
 - **Facturas:** el asistente pregunta la unidad de cada ítem en A, B y C, y la factura E acepta `kg`, `hora` y otras comunes (#616).
-- **FCE:** `arcli fce-estado` muestra si aceptaron o rechazaron las que emitiste y, con `--recibidas`, las que tenés para contestar (#622).
+- **FCE:** `arcli fce estado` muestra si aceptaron o rechazaron las que emitiste y, con `--recibidas`, las que tenés para contestar (#622).
 - **Facturas:** `--pasaporte <numero>` identifica a un extranjero sin CUIT ni DNI en facturas, notas y recibos B y C (#624).
 - **Facturas:** `emisor.facturaA` dice qué A emitís: común, con pago en CBU informada o sujeta a retención (51 a 54), con su leyenda en el PDF (#597, #608).
 - **Consultas:** `consultar`, `ultimos`, `pdf generar` y `email enviar` aceptan el código de ARCA en lugar del atajo: `arcli consultar 51 5` (#608).
@@ -93,7 +93,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 **La unidad de cada ítem.** Antes el asistente de A, B, C, FCE, recibos y notas no la preguntaba; ahora va después de la cantidad y con Enter queda "unidad". En el PDF y el resumen, una unidad común concuerda con la cantidad ("1 hora", "2 horas"). En la E, `--item` y `items` de `--cargar` aceptan los nombres comunes; `hora` va como 98 (otras unidades), con un aviso. Lo que ARCA recibe en A, B y C no cambia.
 
-**Estado de las FCE.** `arcli fce-estado` consulta el Registro de FCE: cada comprobante con su estado, desde cuándo y hasta qué día se puede contestar. También está en Consultas del asistente. Con `--recibidas`, las que te hicieron, primero las que vencen antes. Se filtra con `--desde`, `--hasta`, `--estado` y `--cuit`; sin fechas, los últimos 90 días. `--json` trae `comprobantes`, `filtros`, `periodo` y `recibidas`; si ARCA no puede contestar, el código es `FCE_STATUS_ERROR`. Necesita `wsfecred` autorizado y solo consulta: aceptar o rechazar sigue en la web de ARCA.
+**Estado de las FCE.** `arcli fce estado` consulta el Registro de FCE: cada comprobante con su estado, desde cuándo y hasta qué día se puede contestar. También está en Consultas del asistente. Con `--recibidas`, las que te hicieron, primero las que vencen antes. Se filtra con `--desde`, `--hasta`, `--estado` y `--cuit`; sin fechas, los últimos 90 días. `--json` trae `comprobantes`, `filtros`, `periodo` y `recibidas`; si ARCA no puede contestar, el código es `FCE_STATUS_ERROR`. Necesita `wsfecred` autorizado y solo consulta: aceptar o rechazar sigue en la web de ARCA.
 
 **Pasaporte.** Antes el receptor iba con CUIT, CUIL, DNI o como consumidor final. Ahora también con `--pasaporte 123456`, en el asistente o, en `--cargar`, con `"tipoDocumento": "pasaporte"` y `"numeroDocumento": 123456`. Son de 1 a 11 dígitos: ARCA no recibe letras, y con ellas ARCLI frena antes de llamarla y muestra cómo quedaría. En A y FCE sigue siendo solo CUIT. Una B con pasaporte y sin `--receptor-nombre` avisa antes de emitir, porque sin el nombre no se arma el Libro IVA de ese mes; el asistente lo pregunta. Un receptor con pasaporte todavía no se guarda como cliente.
 
@@ -107,11 +107,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **PDF:** en las B, la transparencia fiscal sale en un recuadro propio; la leyenda de las A a monotributistas ya no dice "Observaciones:" (#600).
 - **Monotributo:** `arcli monotributo --completa` muestra la cuota mensual con `$` en cada importe, en dos bloques: desglose y total (#612).
+- **FCE:** `arcli fce-obligado` pasa a ser `arcli fce obligado`, junto a `arcli fce estado`; el nombre anterior sigue andando (#PRNUM).
 - **Salida:** la ayuda, `arcli --version` y el autocompletado con Tab arrancan en menos de la mitad del tiempo (#575).
 - **Asistente:** en Consultas, un error y los resultados que el menú taparía esperan a que elijas volver (#574).
 - **Asistente:** las instrucciones de "Importar de ARCA" dicen que cada archivo abarca hasta 365 días y que repetir días no duplica (#577).
 
 <details><summary>Detalle</summary>
+
+**`arcli fce obligado`.** Las dos consultas de FCE van juntas bajo `arcli fce`, que no emite: las FCE se siguen emitiendo con `fcea`, `fceb` y `fcec`. `arcli fce-obligado` sigue andando igual, con los mismos flags y JSON, sin avisos; ya no sale en la ayuda general.
 
 **Transparencia fiscal en un recuadro.** Antes, el Régimen de Transparencia Fiscal al Consumidor (Ley 27.743) de las B y la leyenda de la Ley 27.618 de las A a monotributistas salían debajo del CAE con "Observaciones:" adelante. Ahora la primera va en un recuadro debajo de los totales, con un renglón por importe, y la segunda sale sola debajo del CAE. Los textos, los importes y los comprobantes que las llevan no cambian.
 

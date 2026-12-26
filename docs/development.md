@@ -169,7 +169,7 @@ bun run build && bun run vitest run --config vitest.e2e.config.ts src/services/d
 
 ### Contra ARCA testing
 
-`src/cli/__tests__/e2e/*.arca.ts` corre el `arcli` compilado contra ARCA testing, con tu config y tu certificado: `estado`, una tabla de `parametros`, `padron` y `fce-obligado` con los CUITs de prueba, `fce-estado`, una vista previa, una Factura C de prueba que después busca con `consultar` y `ejemplos/lote-con-errores.json`, que tiene que dar `BATCH_VALIDATION_ERROR` sin emitir ninguno. Todo va con `--testing`, que el helper agrega siempre, así que no puede tocar producción. Los comprobantes de testing no tienen validez fiscal.
+`src/cli/__tests__/e2e/*.arca.ts` corre el `arcli` compilado contra ARCA testing, con tu config y tu certificado: `estado`, una tabla de `parametros`, `padron` y `fce obligado` con los CUITs de prueba, `fce estado`, una vista previa, una Factura C de prueba que después busca con `consultar` y `ejemplos/lote-con-errores.json`, que tiene que dar `BATCH_VALIDATION_ERROR` sin emitir ninguno. Todo va con `--testing`, que el helper agrega siempre, así que no puede tocar producción. Los comprobantes de testing no tienen validez fiscal.
 
 ```bash
 bun run build && bun run test:arca
