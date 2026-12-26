@@ -107,7 +107,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **PDF:** en las B, la transparencia fiscal sale en un recuadro propio; la leyenda de las A a monotributistas ya no dice "Observaciones:" (#600).
 - **Monotributo:** `arcli monotributo --completa` muestra la cuota mensual con `$` en cada importe, en dos bloques: desglose y total (#612).
-- **FCE:** `arcli fce-obligado` pasa a ser `arcli fce obligado`, junto a `arcli fce estado`; el nombre anterior sigue andando (#PRNUM).
+- **FCE:** `arcli fce-obligado` pasa a ser `arcli fce obligado`, junto a `arcli fce estado`; el nombre anterior sigue andando (#626).
 - **Salida:** la ayuda, `arcli --version` y el autocompletado con Tab arrancan en menos de la mitad del tiempo (#575).
 - **Asistente:** en Consultas, un error y los resultados que el menú taparía esperan a que elijas volver (#574).
 - **Asistente:** las instrucciones de "Importar de ARCA" dicen que cada archivo abarca hasta 365 días y que repetir días no duplica (#577).
