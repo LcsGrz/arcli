@@ -85,7 +85,7 @@ export function parseRelativeDateAsArcaDate(value: string, role: DateInputRole, 
 /**
  * La fecha ARCA (yyyymmdd) de lo que escribe el usuario, en un flag, en `--cargar` o en el asistente: una relativa
  * (`hoy`, `-3`, `mes-pasado` en desde y hasta) o una escrita a mano (`5`, `15/11`, `15/11/2026`), que sin año toma
- * la mas cercana a `now`. La usan el asistente y `fce-obligado`; los flags de facturacion y de la E resuelven aca las
+ * la mas cercana a `now`. La usan el asistente y `fce obligado`; los flags de facturacion y de la E resuelven aca las
  * relativas (`resolveRelativeDateInput`) y la fecha escrita a mano la lee cada modulo con `parseArgentineDateInputAsArcaDate`.
  * Los errores de los tres caminos dicen lo mismo: `dateInputHint`.
  */

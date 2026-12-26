@@ -565,7 +565,7 @@ const SPECS: readonly VoucherSpec[] = [
     na: ['--pd', '--ph', '--ac'],
     opt: ['cobro', 'clienteGuardado', ...BASE_OPT],
     req: ['montoC', 'concepto', 'receptorCuit', 'cbu'],
-    tips: ['Para saber si el receptor está obligado: `arcli fce-obligado <CUIT>`.'],
+    tips: ['Para saber si el receptor está obligado: `arcli fce obligado <CUIT>`.'],
     title: 'FCE C',
   },
   ...notes({

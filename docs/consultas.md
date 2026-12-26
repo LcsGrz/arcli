@@ -208,7 +208,7 @@ Tablas disponibles y lo que devuelve cada una: [estado y parámetros](cli-refere
 
 ```bash
 arcli padron 20201797064          # nombre, domicilio y condición frente al IVA
-arcli fce-obligado 30546689979    # si está obligado a recibir FCE y desde qué monto
+arcli fce obligado 30546689979    # si está obligado a recibir FCE y desde qué monto
 ```
 
 Los dos necesitan autorizar servicios aparte de `wsfe` ([cuáles](certificado-testing.md#qué-servicios-autorizar)). Detalle: [padrón](cli-reference.md#consultar-el-padrón) y [régimen FCE](cli-reference.md#consultar-el-régimen-fce).
@@ -216,9 +216,9 @@ Los dos necesitan autorizar servicios aparte de `wsfe` ([cuáles](certificado-te
 ## Si aceptaron tus FCE
 
 ```bash
-arcli fce-estado                          # las que emitiste en los últimos 90 días, con su estado
-arcli fce-estado --recibidas              # las que te hicieron, primero las que vencen antes
-arcli fce-estado --estado rechazado --desde 1/12/2026
+arcli fce estado                          # las que emitiste en los últimos 90 días, con su estado
+arcli fce estado --recibidas              # las que te hicieron, primero las que vencen antes
+arcli fce estado --estado rechazado --desde 1/12/2026
 ```
 
 Dice si el comprador la recibió, la aceptó o la rechazó, y hasta cuándo se puede contestar. Necesita autorizar `wsfecred` ([cuáles](certificado-testing.md#qué-servicios-autorizar)). Detalle: [estado de las FCE](cli-reference.md#consultar-el-estado-de-las-fce).

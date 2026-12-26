@@ -60,15 +60,15 @@ describe('ARCA testing', () => {
     expect(json.condicionIva).toBeTruthy();
   });
 
-  it('fce-obligado: el CUIT de prueba está obligado desde un monto', () => {
-    const { code, json } = arcli('fce-obligado', FCE_OBLIGATED_CUIT);
+  it('fce obligado: el CUIT de prueba está obligado desde un monto', () => {
+    const { code, json } = arcli('fce', 'obligado', FCE_OBLIGATED_CUIT);
 
     expect(code).toBe(0);
     expect(json).toMatchObject({ montoDesde: expect.any(Number), obligado: true });
   });
 
-  it('fce-estado: las FCE emitidas, con su estado', () => {
-    const { code, json } = arcli('fce-estado');
+  it('fce estado: las FCE emitidas, con su estado', () => {
+    const { code, json } = arcli('fce', 'estado');
 
     expect(code).toBe(0);
     expect(json).toMatchObject({ comprobantes: expect.any(Array), entorno: 'testing', recibidas: false });

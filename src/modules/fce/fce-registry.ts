@@ -36,7 +36,7 @@ export const FCE_REGISTRY_STATE_LABELS: Readonly<Record<FceRegistryState, string
   Rechazado: 'rechazado',
 };
 
-/** Cada estado en una palabra: `--estado` y el `--json` de `arcli fce-estado`. */
+/** Cada estado en una palabra: `--estado` y el `--json` de `arcli fce estado`. */
 export const FCE_REGISTRY_STATE_WORDS: Readonly<Record<FceRegistryState, string>> = {
   Aceptado: 'aceptado',
   InformadaAgDpto: 'informado',

@@ -8,7 +8,7 @@ import type { VoucherDateRange } from '../vouchers/voucher-series';
 import { FCE_REGISTRY_STATE_WORDS, FCE_REGISTRY_STATES, type FceRegistryState } from './fce-registry';
 
 /*
- * `arcli fce-estado`: qué pasó en el Registro de FCE con las que emitiste o las que te hicieron. Solo consulta.
+ * `arcli fce estado`: qué pasó en el Registro de FCE con las que emitiste o las que te hicieron. Solo consulta.
  */
 
 /**

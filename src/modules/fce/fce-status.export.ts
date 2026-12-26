@@ -8,7 +8,7 @@ import { fromCents } from '../vouchers/voucher-record.values';
 import { FCE_REGISTRY_STATE_WORDS } from './fce-registry';
 import type { FceStatusListing } from './fce-status';
 
-/** El `--json` de `arcli fce-estado`. Sin el CBU ni el alias, que ARCA también manda. */
+/** El `--json` de `arcli fce estado`. Sin el CBU ni el alias, que ARCA también manda. */
 export function serializeFceStatus(
   { query, vouchers }: FceStatusListing,
   { cuit, environment }: { readonly cuit: number; readonly environment: ArcliEnvironment },

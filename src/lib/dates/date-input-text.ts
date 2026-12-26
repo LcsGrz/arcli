@@ -16,7 +16,7 @@ export const RELATIVE_DAY_WORDS_TEXT = 'hoy, ayer, +N o -N';
 const MONTH_WORDS_TEXT = 'mes-actual o mes-pasado';
 
 /**
- * El texto de los formatos aceptados, el mismo en los flags, `--cargar`, `fce-obligado` y el asistente (TUI-18). Sin
+ * El texto de los formatos aceptados, el mismo en los flags, `--cargar`, `fce obligado` y el asistente (TUI-18). Sin
  * nombres de flags, asi el asistente lo usa tal cual. En desde y hasta suma las palabras de mes.
  */
 export function dateInputHint(role: DateInputRole = 'day'): string {
