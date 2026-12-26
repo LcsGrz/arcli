@@ -11,6 +11,8 @@ import {
   personClient,
 } from '../../../modules/clients/__tests__/client-store.fixtures';
 import type { ClientData, ClientStore } from '../../../modules/clients/client-store';
+import { forgetIssued } from '../../../testing/local-data-seed';
+import { PROFILE_CUIT } from '../../__tests__/arca-profile.fixture';
 
 import {
   capturePdfReceivers,
@@ -552,6 +554,7 @@ describe('clienteGuardado en el JSON, cliente_id y último uso (CLIENTES-1 PR 3)
 
     const working = await run('fc', ...SERVICES, '--cliente', 'loro', ...EMIT);
 
+    await forgetIssued(fixture.profile.configDirectory, PROFILE_CUIT);
     faults.touch = true;
 
     const failing = await run('fc', ...SERVICES, '--cliente', 'loro', ...EMIT);

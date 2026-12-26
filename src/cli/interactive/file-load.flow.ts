@@ -2,11 +2,10 @@ import { statSync } from 'node:fs';
 
 import { AppError } from '../../lib/errors/app-error';
 import { describeFileError, errorText } from '../../lib/files/file-error';
-import type { LimitWarning } from '../../modules/billed-summary/limit-warning';
 import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
 import type { BillingInputPlan } from '../../modules/billing/billing.input-plan';
-import { type BillingPreviewItem, previewBilling, withLimitWarning } from '../../modules/billing/billing.preview';
+import { type BillingPreviewItem, previewBilling, withSavedWarnings } from '../../modules/billing/billing.preview';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import { unsentAfterBillingPreview } from '../../modules/billing/billing.unsent';
 import { isEnvironmentError } from '../../modules/billing/voucher-review';
@@ -18,6 +17,7 @@ import { isEquivalentCommandShown, isPadronLookupEnabled } from '../../modules/c
 import { fileVoucherKindGroups } from '../../modules/interactive/associated-kinds';
 import { buildFileEquivalentCommand } from '../../modules/interactive/equivalent-command';
 import { BACK, type Back } from '../../modules/interactive/wizard';
+import type { SavedWarnings } from '../../modules/saved-warnings/saved-warnings';
 import { readJsonFile } from '../../services/files/read-json-file';
 import { systemClock } from '../../services/time/system-clock';
 import { noticePanel, writeTerminalOutput } from '../../ui';
@@ -28,9 +28,9 @@ import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-text
 import { recordEmission } from '../emitted-vouchers';
 import { savedClientsAccess } from '../local-clients';
 import { batchIdFor, LOCAL_RECORDS_WAITING_TEXT, openLocalPendings, openLocalVoucherRecords } from '../local-records';
-import { limitWarningFor } from '../monotributo-report';
 import { emitUnlessRepeated } from '../repeated-sale';
 import { ReportedError } from '../reported-error';
+import { savedWarningsFor } from '../saved-warnings';
 import { voucherEmailWarner } from '../voucher-email';
 
 import { emitWaitingForArca, waitForArca } from './arca-wait';
@@ -127,11 +127,11 @@ function loadPlan(session: InteractiveSession, file: Pick<LoadedFile, 'kind' | '
   );
 }
 
-/** Sin `limitWarning` para uno editado de un lote: el aviso del tope es de todos (`withLimitWarning`). */
+/** Sin `savedWarnings` para uno editado de un lote: esos avisos miran todos juntos (`withSavedWarnings`). */
 function previewPlan(
   session: InteractiveSession,
   plan: BillingInputPlan,
-  limitWarning?: LimitWarning,
+  savedWarnings?: SavedWarnings,
 ): Promise<BillingPreviewItem[]> {
   const emailWarnings = voucherEmailWarner(session.runtime.config);
 
@@ -142,7 +142,7 @@ function previewPlan(
         clock: systemClock,
         gateways: assistantPreviewGateways(session),
         inputWarnings: (input) => emailWarnings(input, true),
-        limitWarning,
+        savedWarnings,
         namesOptions: false,
         plan,
         runtime: session.runtime,
@@ -159,7 +159,7 @@ async function previewOrLeave(session: InteractiveSession, plan: BillingInputPla
   const { runtime } = session;
 
   try {
-    return await previewPlan(session, plan, limitWarningFor(runtime));
+    return await previewPlan(session, plan, savedWarningsFor(runtime));
   } catch (error) {
     const left = await showErrorAndOffer(error, {
       environment: runtime.environment,
@@ -351,9 +351,9 @@ async function reviewAndEmitBatch(
       const replaced = item ? await editBatchItem(session, file, item) : undefined;
 
       if (replaced) {
-        items = await withLimitWarning(
+        items = await withSavedWarnings(
           items.map((other) => (other.index === replaced.index ? replaced : other)),
-          limitWarningFor(runtime),
+          savedWarningsFor(runtime),
         );
         edited = true;
       }

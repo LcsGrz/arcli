@@ -35,10 +35,10 @@ import {
   writeLocalSaveNotices,
   writeLocalSaveNoticesAfterJson,
 } from '../local-records';
-import { limitWarningFor } from '../monotributo-report';
 import { withPendingSpinner } from '../pending-spinner';
 import type { CorrectableRecords } from '../record-correction';
 import { emitUnlessRepeated } from '../repeated-sale';
+import { savedWarningsFor } from '../saved-warnings';
 import { startSpinner } from '../spinner';
 import { voucherEmailWarner } from '../voucher-email';
 
@@ -358,7 +358,7 @@ export async function executeBillingCommand(
       gateways,
       // `--revisar` no emite, pero revisa lo que se va a emitir.
       inputWarnings: (input: BillingCommandInput) => emailWarnings(input, reviewing || wasForEmission(input)),
-      limitWarning: limitWarningFor(runtime),
+      savedWarnings: savedWarningsFor(runtime),
       plan,
       runtime,
     };

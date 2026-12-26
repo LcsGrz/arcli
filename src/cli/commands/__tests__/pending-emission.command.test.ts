@@ -11,6 +11,7 @@ import { emissionPending } from '../../../modules/pending/__tests__/pending-stor
 import type { PendingStore } from '../../../modules/pending/pending-store';
 import type { VoucherRecordStore } from '../../../modules/vouchers/voucher-record-store';
 import { openSqliteVoucherRecordStore, type SqlitePendingStoreOptions } from '../../../services/data';
+import { forgetIssued } from '../../../testing/local-data-seed';
 import { pendingDatabaseFile, type PendingRow, readPendingRows } from '../../../testing/pending-database';
 import { observedPendingStore, type PendingStoreHooks } from '../../../testing/pending-stores';
 import { removeFolder } from '../../../testing/remove-folder';
@@ -321,6 +322,7 @@ describe('si la cola falla, la emisión sale igual y se avisa', () => {
   async function compareJson(run: (options: RunOptions) => Promise<Run>, hooks: PendingStoreHooks) {
     const working = JSON.parse((await run({ json: true })).stdout) as { avisos: string[] };
 
+    await forgetIssued(configDirectory(), CUIT);
     failingAt(hooks);
 
     const failed = await run({ json: true });

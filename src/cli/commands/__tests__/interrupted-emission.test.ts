@@ -3,16 +3,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../../../modules/catalog/export-kinds';
 import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { at } from '../../../testing/indices';
+import { forgetIssued } from '../../../testing/local-data-seed';
 import { guardEmission, REPEATED_SIGNAL_MS } from '../../interruption';
 
 import {
   batch,
   CLIENT_CUIT,
+  configDirectory,
   E_NOTE,
   emissionCalls,
   EMIT_WITH_PDF,
   FC,
   FE,
+  ISSUER_CUIT,
   type Run,
   runBilling,
   runExport,
@@ -320,6 +323,9 @@ describe.each(FAMILIES)('un comprobante (%s)', (_shortcut, method, run) => {
   // No quedó nada pendiente: la salida y el exit code de siempre (0 aprobado, 2 rechazado).
   it.each(['A', 'R'] as const)('una señal y ARCA contesta %s: su resultado de siempre', async (step) => {
     const normal = await run({ arca: [step], json: true });
+
+    await forgetIssued(configDirectory(), ISSUER_CUIT);
+
     const interrupted = await interrupt({ method, times: 1 }, (hook) => run({ ...hook, arca: [step], json: true }));
 
     expect(sent(normal)).toHaveLength(1);

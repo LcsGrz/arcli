@@ -459,6 +459,17 @@ Cada recibo usa las mismas validaciones y el mismo armado que la factura de su l
 
 Cada uno puede ser el asociado de una nota de crédito o débito de su letra (`--ac ra`, `--ac rb`, `--ac rc`, o `--at 4`, `9` o `15`). ARCA es quien acepta o rechaza el tipo según el punto de venta y la condición del emisor: el A y el B los emite un responsable inscripto, y el C un monotributista o exento.
 
+### Un comprobante igual a otro reciente
+
+Si ya hiciste uno igual hace pocos días, la vista previa lo avisa: "Ya le hiciste una factura C a ACME por $ 1.000 el 24/12/2026 (00003-00000152). Si es otra venta, seguí." Propia: ARCA acepta los dos. Solo avisa: no frena, no pregunta nada más ni cambia el código de salida.
+
+- **Igual** es el mismo tipo, receptor, moneda y total, en cualquier punto de venta, con fecha de hasta 6 días antes o después. En servicios, también el mismo período; si en los dos es el día del comprobante, que es lo que va cuando no lo escribís, cuenta como el mismo.
+- **El receptor** se compara por tipo y número de documento. En la `E`, por país e ID impositivo o, si a uno le falta el ID, por el nombre; ahí, si los dos tienen CUIT del país o domicilio, también tienen que coincidir.
+- **Dónde sale:** en la vista previa del comando y del asistente, en `avisos` del `--json` (también con `--emitir` y `--revisar`) y en el cuadro de confirmación de `arcli mcp`. Si hay varios, dice el más reciente.
+- **En un lote,** además, si dos del mismo archivo son iguales, avisa en el segundo.
+- **No avisa** con un consumidor final sin identificar, con notas de crédito o débito, si el anterior ya está anulado del todo por notas de crédito guardadas, ni al reintentar un pendiente.
+- **Usa lo guardado en esta computadora,** del mismo CUIT y entorno, sin preguntarle a ARCA. Lo que emitiste en otro lado y no importaste no aparece. De uno importado no se sabe el período, y no se compara. Si la base no se puede leer, no dice nada.
+
 ### Clientes (`arcli clientes`)
 
 Los datos de `clientes agregar` y `editar` (`src/modules/clients/client-input.ts`). Todas son propias: un cliente guardado no va a ARCA hasta que se le factura, y ahí valen las reglas del receptor de arriba. Cada error es `INPUT_VALIDATION_ERROR` con el dato en `detalles.campo`.

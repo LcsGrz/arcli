@@ -1,9 +1,10 @@
 import type { Clock } from '../../lib/time/clock';
-import { amountOfBilling, type LimitWarning } from '../billed-summary/limit-warning';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { FceObligationGateway } from '../fce/fce-obligation';
 import type { FceRegistryGateway } from '../fce/fce-registry';
 import type { ParametersGateway } from '../parameters/parameters';
+import type { SavedWarnings } from '../saved-warnings/saved-warnings';
+import { billingToIssue } from '../saved-warnings/voucher-to-issue';
 import type { VoucherHistoryGateway } from '../vouchers/voucher-history';
 
 import {
@@ -48,8 +49,8 @@ export interface PreviewBillingOptions {
   readonly gateways: BillingPreviewGateways;
   /** Los avisos de quien llama que dependen de cada entrada, como los del email. */
   readonly inputWarnings?: (input: BillingCommandInput) => readonly string[];
-  /** El aviso de que se pasa el tope del monotributo (`findLimitWarning`): uno por lote, en el primero. */
-  readonly limitWarning?: LimitWarning;
+  /** Los avisos que salen de lo guardado en esta computadora (`findSavedWarnings`). */
+  readonly savedWarnings?: SavedWarnings;
   /** Si los avisos nombran los flags o la clave del JSON que los arreglan: el asistente pasa `false`. */
   readonly namesOptions?: boolean;
   readonly plan: BatchPlan & { readonly inputs: readonly BillingCommandInput[] };
@@ -62,8 +63,8 @@ export interface BillingPreviewItem {
   readonly index: number;
   /** La entrada completada con lo que dijo ARCA: es la que se emite. */
   readonly input: BillingCommandInput;
-  /** El de `warnings` que puso `withLimitWarning`, para cambiarlo si se edita el lote. */
-  readonly limitWarning?: string;
+  /** Los de `warnings` que puso `withSavedWarnings`, para cambiarlos si se edita el lote. */
+  readonly savedWarnings?: readonly string[];
   readonly preview: BillingExecutionResult;
   readonly warnings: readonly string[];
 }
@@ -109,9 +110,9 @@ function previewItemResolver(options: PreviewBillingOptions, service: BillingSer
   };
 }
 
-type PreparedItem = Omit<BillingPreviewItem, 'limitWarning' | 'warnings'>;
+type PreparedItem = Omit<BillingPreviewItem, 'savedWarnings' | 'warnings'>;
 
-/** Con el lote ya validado, los avisos del regimen FCE de cada uno, en orden, y el del tope del monotributo. */
+/** Con el lote ya validado, los avisos del regimen FCE de cada uno, en orden, y los de lo guardado. */
 async function withBatchWarnings(
   options: PreviewBillingOptions,
   service: BillingService,
@@ -128,7 +129,7 @@ async function withBatchWarnings(
     withWarnings({ ...item, preview }, [...(preview.warnings ?? []), ...(fceWarnings[position] ?? [])]),
   );
 
-  return withLimitWarning(items, options.limitWarning);
+  return withSavedWarnings(items, options.savedWarnings);
 }
 
 const withWarnings = (item: PreparedItem, warnings: readonly string[]): BillingPreviewItem => ({
@@ -138,20 +139,21 @@ const withWarnings = (item: PreparedItem, warnings: readonly string[]): BillingP
 });
 
 /**
- * El aviso de que se pasa el tope del monotributo, con la suma de todos: uno solo, en el primero. Si se editó uno del
- * lote se llama de nuevo, y saca el que había.
+ * Los avisos que salen de lo guardado, mirando todos juntos. Si se editó uno del lote se llama de nuevo, y saca los que
+ * había.
  */
-export async function withLimitWarning(
+export async function withSavedWarnings(
   items: readonly BillingPreviewItem[],
-  limitWarning: LimitWarning | undefined,
+  savedWarnings: SavedWarnings | undefined,
 ): Promise<BillingPreviewItem[]> {
-  const found = await limitWarning?.(items.map(({ preview }) => amountOfBilling(preview.payload)));
+  const found = await savedWarnings?.(items.map(({ index, preview }) => billingToIssue(preview, index)));
 
-  return items.map(({ limitWarning: previous, ...item }, position) => {
-    const warnings = item.warnings.filter((warning) => warning !== previous);
+  return items.map(({ savedWarnings: previous = [], ...item }, position) => {
+    const warnings = item.warnings.filter((warning) => !previous.includes(warning));
+    const added = found?.[position] ?? [];
 
-    return found && position === 0
-      ? { ...withWarnings(item, [...warnings, found]), limitWarning: found }
+    return added.length > 0
+      ? { ...withWarnings(item, [...warnings, ...added]), savedWarnings: added }
       : withWarnings(item, warnings);
   });
 }
