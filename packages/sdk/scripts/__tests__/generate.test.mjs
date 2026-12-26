@@ -79,6 +79,13 @@ describe('frena si ARCA cambia algo que hay que mirar', () => {
     expect(() => generate({ ...sdk, read: both })).toThrow(/ComprobanteBorrar de wscdc consulta o escribe/);
   });
 
+  it('una operación nueva con nombre parecido al de una consulta', () => {
+    const both = (path) =>
+      path.startsWith('wsfe/') ? read(path).replaceAll('FECompTotXRequest', 'FECompAnular') : read(path);
+
+    expect(() => generate({ ...sdk, read: both })).toThrow(/FECompAnular de wsfe consulta o escribe/);
+  });
+
   it('un tipo distinto en cada entorno', () => {
     expect(() =>
       generate({
