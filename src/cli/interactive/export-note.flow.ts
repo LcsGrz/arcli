@@ -41,6 +41,7 @@ import { withFinalizeNotice } from './finalize-notice';
 import { pickExportVoucher } from './invoice-picker';
 import { type ChosenExportPointOfSale, withExportPointOfSale } from './point-of-sale';
 import { chooseStep } from './prompts';
+import { assistantItems } from './saved-items';
 import { emissionStep, type InteractiveSession } from './session';
 import { exportExchangeRateStep } from './steps/export';
 import { exportItemsStep } from './steps/export-items';
@@ -228,6 +229,7 @@ export function exportNoteSteps(
     // moneda los importes no son los suyos: se cargan, y no hay tope.
     editable(
       exportItemsStep<ExportNoteState>({
+        saved: assistantItems(session.runtime.config),
         // Como en "Repetir" E, la moneda por su ISO (REV-74, #12).
         currency: exportNoteCurrencyCode,
         dependsOn: ['factura', 'moneda'],

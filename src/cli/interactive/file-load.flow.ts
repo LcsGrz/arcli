@@ -44,6 +44,7 @@ import { chooseKindInTwoSteps } from './kind-two-steps';
 import { failOfferingPending, showErrorAndOffer } from './offer-pending';
 import { assertOutputVisible } from './output-guard';
 import { askPathStep } from './prompts';
+import { assistantItems, itemsUseStore } from './saved-items';
 import { assistantPreviewGateways, billingEmissionClosing, type InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
 
@@ -218,6 +219,19 @@ async function loadFile(
 }
 
 /**
+ * El JSON no lleva de qué ítem guardado salió cada renglón: se vuelve a poner, para anotar su último uso. `links` son
+ * los renglones editados o, sin tocar los ítems, los del comprobante de antes; con el monto escrito, ninguno.
+ */
+function withSavedLinks(item: BillingPreviewItem, links: BillingCommandInput['items']) {
+  const items = item.input.items?.map((line, position) => ({
+    ...line,
+    savedItem: links?.[position]?.savedItem ?? line.savedItem,
+  }));
+
+  return items ? { ...item, input: { ...item.input, items } } : item;
+}
+
+/**
  * Vuelve a validar solo el comprobante `index` con lo editado, como `--cargar` validaría el archivo con ese cambio, y
  * arma su vista previa. Si no pasa, muestra el error (con su lugar en el lote) y devuelve `undefined`: queda como
  * estaba.
@@ -225,9 +239,10 @@ async function loadFile(
 async function revalidate(
   session: InteractiveSession,
   file: LoadedFile,
-  index: number,
+  previous: BillingPreviewItem,
   patch: Partial<BillingCommandInput>,
 ): Promise<BillingPreviewItem | undefined> {
+  const { index } = previous;
   const source = { ...file.sources.get(index), ...toJsonKeys(patch) };
 
   try {
@@ -252,7 +267,7 @@ async function revalidate(
 
     file.sources.set(index, source);
 
-    return item;
+    return withSavedLinks(item, 'items' in patch ? patch.items : previous.input.items);
   } catch (error) {
     await showFileError(error, EDIT_REJECTED_NOTICE);
 
@@ -269,7 +284,7 @@ async function editBatchItem(
   file: LoadedFile,
   item: BillingPreviewItem,
 ): Promise<BillingPreviewItem | undefined> {
-  const edits = fileEdits(file.kind);
+  const edits = fileEdits(file.kind, assistantItems(session.runtime.config));
   let marked: readonly string[] = [];
 
   for (;;) {
@@ -282,7 +297,7 @@ async function editBatchItem(
     marked = ids;
 
     const patch = await askEdits(edits, item.input, ids);
-    const edited = patch === BACK ? undefined : await revalidate(session, file, item.index, patch);
+    const edited = patch === BACK ? undefined : await revalidate(session, file, item, patch);
 
     if (edited) {
       return edited;
@@ -418,6 +433,14 @@ async function emitBatch(
   const { isBatch, total } = file.plan;
   const pendings = openLocalPendings(runtime);
 
+  // Los ítems elegidos o guardados al editar: su base, para anotar el último uso.
+  const usedItems = file.savedClients.itemStore()
+    ? undefined
+    : itemsUseStore(
+        runtime.config,
+        decided.flatMap(({ input }) => input.items ?? []),
+      );
+
   await assertOutputVisible();
   await emitUnlessRepeated(
     {
@@ -445,7 +468,7 @@ async function emitBatch(
             pending: pendings.store,
             records: openLocalVoucherRecords(runtime, { onWaiting: () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT) }),
             runtime: { ...runtime, config },
-            savedItems: file.savedClients.itemStore(),
+            savedItems: file.savedClients.itemStore() ?? usedItems?.store,
             scope: { excluded, isBatch, total },
             seenSales,
           }),
@@ -499,7 +522,7 @@ async function emitSingle(
   file: LoadedFile,
   issuerMemo: IssuerMemo,
 ): Promise<Back | undefined> {
-  const edits = fileEdits(file.kind);
+  const edits = fileEdits(file.kind, assistantItems(session.runtime.config));
   let [item] = file.items;
   let edited = false;
 
@@ -525,7 +548,7 @@ async function emitSingle(
     }
 
     const patch = await askEdits(edits, shown.input, result.edit);
-    const replaced = patch === BACK ? undefined : await revalidate(session, file, shown.index, patch);
+    const replaced = patch === BACK ? undefined : await revalidate(session, file, shown, patch);
 
     if (replaced) {
       item = replaced;

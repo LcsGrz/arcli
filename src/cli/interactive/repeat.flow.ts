@@ -56,6 +56,7 @@ import {
   withExportPointOfSale,
 } from './point-of-sale';
 import { askTextStep, chooseStep } from './prompts';
+import { assistantItems } from './saved-items';
 import { emissionStep, type InteractiveSession, previewAndEmit } from './session';
 import { type AmountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { cbuSteps, offerSavingCbu } from './steps/cbu';
@@ -107,6 +108,7 @@ export function repeatSteps(
   retry: AmountCurrencyRetry<RepeatState> = invoiceAmountRetry(),
 ): Array<WizardStep<RepeatState>> {
   const { config } = session.runtime;
+  const savedItems = assistantItems(config);
   const rules = (state: RepeatState) => invoiceRuleScope(state, () => billingRuleEnv(session.runtime, new Date()));
   const officialExchangeRate = officialExchangeRateLoader(session);
   const exchangeRateSuggestion = exchangeRateSuggestionLoader(config, officialExchangeRate);
@@ -313,6 +315,7 @@ export function repeatSteps(
             (!latest ||
               itemsFit(latest.sameAmount ? { ivaRateAmounts: latest.advanced.ivaRateAmounts } : latest.advanced)),
           voucherKind: (state) => requireStepValue(state.voucherKind, 'voucherKind'),
+          saved: savedItems,
         },
         label: 'Monto total',
         // Al pasar sin preguntar (TUI-29), el exento y el no gravado limpios sobre el `advanced` actual: con la copia

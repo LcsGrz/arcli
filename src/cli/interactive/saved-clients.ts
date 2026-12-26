@@ -36,11 +36,11 @@ export function isUnreadableClients(error: unknown): boolean {
  */
 export function writeSavedClientUseNotices(
   results: Parameters<typeof describeSavedClientUses>[0],
-  clients: LocalClients | undefined,
+  ...opened: ReadonlyArray<Pick<LocalClients, 'takeBackupWarnings'> | undefined>
 ): void {
   writeLocalDataNotices([
     ...describeSavedClientUses(results),
-    ...(clients?.takeBackupWarnings() ?? []).map((text) => ({ text })),
+    ...opened.flatMap((saved) => saved?.takeBackupWarnings() ?? []).map((text) => ({ text })),
   ]);
 }
 

@@ -15,6 +15,8 @@ export interface RowEdits {
   readonly edit: readonly number[];
   /** Por su posicion en la lista de antes, en orden. */
   readonly remove: readonly number[];
+  /** Las filas marcadas para guardar, aparte de su marca, y sin las borradas. */
+  readonly save?: readonly number[];
   readonly add: boolean;
 }
 
@@ -47,10 +49,11 @@ export function toggleRemoveMark(marks: RowMarks, index: number, min: number): A
 }
 
 /** Las marcas como se aplican: las posiciones de cada una y si se agrega una fila. */
-export function rowEditsOf(marks: RowMarks, add: boolean): RowEdits {
+export function rowEditsOf(marks: RowMarks, add: boolean, saves: readonly number[] = []): RowEdits {
   const positions = (wanted: RowMark) => marks.flatMap((mark, index) => (mark === wanted ? [index] : []));
+  const save = saves.filter((index) => marks[index] !== 'remove').sort((a, b) => a - b);
 
-  return { add, edit: positions('edit'), remove: positions('remove') };
+  return { add, edit: positions('edit'), remove: positions('remove'), ...(save.length > 0 ? { save } : {}) };
 }
 
 /**
@@ -59,10 +62,11 @@ export function rowEditsOf(marks: RowMarks, add: boolean): RowEdits {
  */
 export function applyRowEdits<T>(
   rows: readonly T[],
-  edits: Pick<RowEdits, 'edit' | 'remove'>,
-): { readonly edit: number[]; readonly rows: T[] } {
+  edits: Pick<RowEdits, 'edit' | 'remove' | 'save'>,
+): { readonly edit: number[]; readonly rows: T[]; readonly save?: number[] } {
   const kept: T[] = [];
   const edit: number[] = [];
+  const save: number[] = [];
 
   rows.forEach((row, index) => {
     if (edits.remove.includes(index)) {
@@ -73,10 +77,14 @@ export function applyRowEdits<T>(
       edit.push(kept.length);
     }
 
+    if (edits.save?.includes(index)) {
+      save.push(kept.length);
+    }
+
     kept.push(row);
   });
 
-  return { edit, rows: kept };
+  return { edit, rows: kept, ...(save.length > 0 ? { save } : {}) };
 }
 
 /**
@@ -86,13 +94,13 @@ export function applyRowEdits<T>(
  */
 export function applyItemEdits<T>(
   items: readonly T[],
-  edits: Pick<RowEdits, 'edit' | 'remove'>,
-): { readonly edit: number[]; readonly items: T[] } {
+  edits: Pick<RowEdits, 'edit' | 'remove' | 'save'>,
+): { readonly edit: number[]; readonly items: T[]; readonly save?: readonly number[] } {
   const applied = applyRowEdits(items, edits);
 
   if (applied.rows.length === 0) {
-    return { edit: [...edits.edit], items: [...items] };
+    return { edit: [...edits.edit], items: [...items], ...(edits.save ? { save: edits.save } : {}) };
   }
 
-  return { edit: applied.edit, items: applied.rows };
+  return { edit: applied.edit, items: applied.rows, ...(applied.save ? { save: applied.save } : {}) };
 }

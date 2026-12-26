@@ -85,6 +85,38 @@ describe('filterRows', () => {
   });
 });
 
+describe('una fila fija (`pinned`)', () => {
+  const rows: ReadonlyArray<FilterListRow<string>> = [
+    { label: 'Remera lisa', value: 'remera' },
+    { label: 'Otro ítem', pinned: true, value: 'otro' },
+  ];
+
+  it('se ve aunque lo escrito no la encuentre, después de las que coinciden', () => {
+    expect(filterRows(rows, 'remera').map((row) => row.value)).toEqual(['remera', 'otro']);
+    expect(filterRows(rows, 'zzz').map((row) => row.value)).toEqual(['otro']);
+    expect(filterRows(rows, 'otro').map((row) => row.value)).toEqual(['otro']);
+  });
+
+  it('con algo que coincide queda marcada esa, no la fija', async () => {
+    expect((await run(['r', 'e', 'm', ENTER], { rows })).answer).toBe('remera');
+  });
+
+  it('no se cuenta: sin otra coincidencia lo dice, con la fila fija a la vista', async () => {
+    const { answer, screen } = await run(['z', 'z', ENTER], { rows });
+
+    expect(stripAnsi(screen)).toContain('Nada coincide con "zz".');
+    expect(stripAnsi(screen)).not.toContain('1 de 2');
+    expect(answer).toBe('otro');
+  });
+
+  it('la cuenta es de las que coinciden, sin la fija', async () => {
+    const two = [{ label: 'Gorra', value: 'gorra' }, ...rows];
+    const { screen } = await run(['r', 'e', 'm', ENTER], { rows: two });
+
+    expect(stripAnsi(screen)).toContain('1 de 2');
+  });
+});
+
 describe('filterList', () => {
   it('muestra el encabezado, la ayuda y las filas', async () => {
     const { screen } = await run([ENTER]);

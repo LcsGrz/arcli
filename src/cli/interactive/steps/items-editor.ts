@@ -1,150 +1,26 @@
 import { DEFAULT_CURRENCY_CODE } from '../../../modules/catalog/currency-defaults';
 import { formatMoneyLabel, formatNumericLabel } from '../../../modules/catalog/labels';
 import { applyItemEdits, type RowEdits } from '../../../modules/interactive/row-marks';
+import { otherCurrencyPriceProblem } from '../../../modules/interactive/saved-item-lines';
 import { amountCurrencyCode } from '../../../modules/interactive/steps/amount';
 import { BACK, type Back, type StepMemo } from '../../../modules/interactive/wizard';
-import { noticePanel, type RowActionsListRow, writeTerminalOutput } from '../../../ui';
+import type { VoucherItemInput } from '../../../modules/vouchers/voucher-item';
+import { noticePanel, writeTerminalOutput } from '../../../ui';
 import { actionChoice } from '../action-choice';
-import { askTextStep, chooseStep, editRowsStep } from '../prompts';
+import { chooseStep, editRowsStep } from '../prompts';
+
+import { askItem, itemsCount, type ItemsKit } from './items-kit';
+import { askLoadedItem, itemToSave, saveMarked } from './saved-item-steps';
+
+export { itemsCount } from './items-kit';
 
 /*
  * La carga y la edición de ítems del asistente, igual en A, B, C y E: pregunta por pregunta el primero y los siguientes
  * hasta Enter vacío, el total con sus opciones y la lista con acciones por fila. Lo propio de cada uno (las preguntas,
- * las reglas y cómo se ve una fila) lo pone su `ItemsKit`.
+ * las reglas y cómo se ve una fila) lo pone su `ItemsKit` (`items-kit`).
  */
 
-/** Lo escrito en cada pregunta de un ítem, como se tipea. */
-export interface TypedItem {
-  description?: string;
-  quantity?: string;
-  /** En la E, el código de ARCA; en A, B y C, el texto. */
-  unit?: number | string;
-  unitPrice?: string;
-}
-
-/** Como se carga un ítem: el primero (con valores por defecto), uno más (Enter vacío termina) o uno que se modifica. */
-type ItemMode = 'edit' | 'first' | 'more';
-
-export interface ItemPartQuestion {
-  readonly mode: ItemMode;
-  /** El número del ítem, desde 1. */
-  readonly position: number;
-  readonly typed: TypedItem;
-}
-
-export interface ItemsKit<T> {
-  /** La moneda de los precios, como la nombran las preguntas. */
-  readonly currency: string;
-  /** Lo que nombra el total: "la factura", "la nota de crédito". */
-  readonly voucher: string;
-  /** Las preguntas de un ítem, en orden; la primera es la descripción (`askDescription`). */
-  readonly questions: ReadonlyArray<(question: ItemPartQuestion) => Promise<Back | true>>;
-  readonly typedOf: (item: T | undefined) => TypedItem;
-  readonly build: (typed: TypedItem, start: T | undefined) => T;
-  readonly describe: (item: T) => Omit<RowActionsListRow, 'mark'>;
-  readonly total: (items: readonly T[]) => number;
-  /** Si el total se puede confirmar; si no, el motivo. */
-  readonly totalProblem: (items: readonly T[]) => string | true;
-  /** Con esto el total también ofrece escribir un monto sin ítems (A, B y C; en la E los ítems son obligatorios). */
-  readonly amountChoice?: boolean;
-  /** Lo que dice el editor al querer borrar el último. */
-  readonly minRowsNotice: string;
-}
-
-/** "1 ítem", "3 ítems", "1.200 ítems": el total del paso y la fila de "¿Qué datos cambiamos?". */
-export function itemsCount(count: number): string {
-  return count === 1 ? '1 ítem' : `${formatNumericLabel(count)} ítems`;
-}
-
-/**
- * Una pregunta de texto del ítem: arranca con lo escrito, que se puede borrar. Vacía, es el valor por defecto si hay
- * (como lo devuelve el prompt) y, si no, vacía: lo escrito antes no vuelve, y la descripción pide escribirla.
- */
-export async function askTextPart(
-  message: string,
-  key: 'description' | 'quantity' | 'unitPrice',
-  typed: TypedItem,
-  options: {
-    readonly defaultValue?: string;
-    /** Arranca vacía aunque se hubiera escrito algo: en "Enter para terminar", vacía tiene que terminar. */
-    readonly blank?: boolean;
-    readonly validate: (value: string) => string | true;
-  },
-): Promise<Back | true> {
-  const { defaultValue } = options;
-  const answer = await askTextStep(message, {
-    defaultValue,
-    previousAnswer: options.blank ? undefined : typed[key],
-    validate: (value) => (!value.trim() && defaultValue !== undefined ? true : options.validate(value)),
-  });
-
-  if (answer === BACK) {
-    return BACK;
-  }
-
-  typed[key] = answer.trim() || defaultValue || '';
-
-  return true;
-}
-
-/** "Descripción del ítem 2 (Enter para terminar):", con la regla de cada familia (`validate`). */
-export function askDescription(
-  { mode, position, typed }: ItemPartQuestion,
-  options: { readonly defaultValue: string; readonly validate: (value: string) => string | true },
-): Promise<Back | true> {
-  const more = mode === 'more';
-
-  return askTextPart(
-    more ? `Descripción del ítem ${position} (Enter para terminar):` : `Descripción del ítem ${position}:`,
-    'description',
-    typed,
-    {
-      blank: more,
-      defaultValue: mode === 'first' ? options.defaultValue : undefined,
-      validate: (value) => (more && !value.trim() ? true : options.validate(value)),
-    },
-  );
-}
-
-interface ItemRef<T> {
-  readonly mode: ItemMode;
-  readonly position: number;
-  /** Lo que tenía, si se modifica. */
-  readonly start?: T;
-}
-
-/**
- * Un ítem, pregunta por pregunta, desde `startAt`. Esc vuelve a la pregunta anterior del ítem, con lo escrito; desde la
- * descripción, devuelve BACK. En `more`, Enter vacío en la descripción termina (`done`).
- */
-async function askItem<T>(kit: ItemsKit<T>, item: ItemRef<T>, startAt = 0): Promise<Back | T | 'done'> {
-  const { mode, position, start } = item;
-  const typed = kit.typedOf(start);
-  let index = startAt;
-
-  for (let ask = kit.questions[index]; ask; ask = kit.questions[index]) {
-    const answer = await ask({ mode, position, typed });
-
-    if (answer === BACK) {
-      if (index === 0) {
-        return BACK;
-      }
-
-      index -= 1;
-      continue;
-    }
-
-    if (index === 0 && mode === 'more' && !typed.description?.trim()) {
-      return 'done';
-    }
-
-    index += 1;
-  }
-
-  return kit.build(typed, start);
-}
-
-interface LoadOptions<T> {
+interface LoadOptions<T extends VoucherItemInput> {
   /** Qué ítem se pregunta primero: por defecto, uno nuevo después de `items`. */
   readonly from?: number;
   /** Desde qué pregunta de ese ítem; al volver desde el siguiente, la última. */
@@ -163,15 +39,17 @@ interface LoadOptions<T> {
  * La carga de ítems: el primero con valores por defecto y los siguientes hasta Enter vacío en "Descripción del ítem N
  * (Enter para terminar)". Un ítem ya cargado al que se vuelve se pregunta con lo que tenía.
  */
-async function loadItems<T>(kit: ItemsKit<T>, items: readonly T[], options: LoadOptions<T>): Promise<Back | T[]> {
+async function loadItems<T extends VoucherItemInput>(
+  kit: ItemsKit<T>,
+  items: readonly T[],
+  options: LoadOptions<T>,
+): Promise<Back | T[]> {
   const loaded = [...items];
   let position = options.from ?? loaded.length;
   let startAt = options.startAt ?? 0;
 
   for (;;) {
-    const existing = loaded[position];
-    const mode: ItemMode = existing ? 'edit' : position === 0 ? 'first' : 'more';
-    const item = await askItem(kit, { mode, position: position + 1, start: existing }, startAt);
+    const item = await askLoadedItem(kit, { existing: loaded[position], position }, startAt);
 
     startAt = 0;
 
@@ -199,7 +77,11 @@ async function loadItems<T>(kit: ItemsKit<T>, items: readonly T[], options: Load
  * Lo marcado en el editor, aplicado: se borran los rojos, se vuelve a preguntar cada uno marcado para modificar
  * (arrancando con sus valores) y, si se eligió, se agregan nuevos. Esc en cualquier pregunta deja todo como estaba.
  */
-async function applyEdits<T>(kit: ItemsKit<T>, items: readonly T[], edits: RowEdits): Promise<Back | T[]> {
+async function applyEdits<T extends VoucherItemInput>(
+  kit: ItemsKit<T>,
+  items: readonly T[],
+  edits: RowEdits,
+): Promise<Back | T[]> {
   const applied = applyItemEdits(items, edits);
   const next = [...applied.items];
 
@@ -213,21 +95,24 @@ async function applyEdits<T>(kit: ItemsKit<T>, items: readonly T[], edits: RowEd
     next[index] = item;
   }
 
-  return edits.add ? loadItems(kit, next, { stepBack: false }) : next;
+  const loaded = edits.add ? await loadItems(kit, next, { stepBack: false }) : next;
+
+  // Se guarda al final: si se volvió a mitad de camino, no queda guardado nada de lo marcado.
+  return loaded === BACK ? BACK : saveMarked(kit, loaded, applied.save ?? []);
 }
 
 type TotalChoice = 'confirmar' | 'modificar' | 'monto';
 
 /** El total con sus opciones: confirmarlo, modificar los ítems o escribir un monto. Si no se puede, dice por qué. */
-function askTotal<T>(kit: ItemsKit<T>, items: readonly T[]): Promise<Back | TotalChoice> {
-  const valid = kit.totalProblem(items);
+function askTotal<T extends VoucherItemInput>(kit: ItemsKit<T>, items: readonly T[]): Promise<Back | TotalChoice> {
+  const valid = otherCurrencyPriceProblem(items, kit.currency) ?? kit.totalProblem(items);
 
   return chooseStep<TotalChoice>(
     `Importe total de ${kit.voucher}: ${formatMoneyLabel(kit.total(items), kit.currency)} (${itemsCount(items.length)})`,
     [
       actionChoice('check', 'Confirmar', 'confirmar' as const, { disabled: valid === true ? false : valid }),
       actionChoice('edit', 'Modificar los ítems', 'modificar' as const, {
-        description: 'Modificar, borrar o agregar ítems',
+        description: kit.saved ? 'Modificar, borrar, agregar o guardar ítems' : 'Modificar, borrar o agregar ítems',
       }),
       ...(kit.amountChoice
         ? [
@@ -278,7 +163,10 @@ interface EditItemsOptions<T> {
  * El memo guarda la última lista y la moneda de sus precios: si la moneda cambió, avisa que hay que revisar los
  * importes.
  */
-export async function editItems<T>(kit: ItemsKit<T>, options: EditItemsOptions<T>): Promise<Back | T[] | 'monto'> {
+export async function editItems<T extends VoucherItemInput>(
+  kit: ItemsKit<T>,
+  options: EditItemsOptions<T>,
+): Promise<Back | T[] | 'monto'> {
   const { memo } = options;
   const remembered = memo.get<ItemsMemo<T> | undefined>();
   let items: readonly T[] = remembered?.items ?? options.start;
@@ -360,7 +248,11 @@ export async function editItems<T>(kit: ItemsKit<T>, options: EditItemsOptions<T
       continue;
     }
 
-    const edits = await editRowsStep(editorTitle(kit.voucher, items.length), items.map(kit.describe), {
+    const rows = items.map((item) => ({
+      ...kit.describe(item),
+      ...(kit.saved && itemToSave(kit, item)?.input ? { canSave: true } : {}),
+    }));
+    const edits = await editRowsStep(editorTitle(kit.voucher, items.length), rows, {
       ...EDITOR_OPTIONS,
       minRowsNotice: kit.minRowsNotice,
     });

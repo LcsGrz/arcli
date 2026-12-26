@@ -186,3 +186,21 @@ describe('rowActionsList (NAV-10)', () => {
     }
   });
 });
+
+describe('marcar para guardar con G', () => {
+  const rows = ROWS.map((row, index) => ({ ...row, canSave: index === 0 }));
+
+  it('marca y desmarca solo la fila que se puede guardar, con su marca y su ayuda', async () => {
+    const marked = await run(['g', ENTER], rows);
+
+    expect(marked.answer).toEqual({ add: false, edit: [], remove: [], save: [0] });
+    expect((await run(['g', 'g', ENTER], rows)).answer).toEqual({ add: false, edit: [], remove: [] });
+    expect((await run([DOWN, 'g', ENTER], rows)).answer).toEqual({ add: false, edit: [], remove: [] });
+    expect(marked.screen).toContain('+ guardar');
+    expect(marked.screen).toContain('g guardar');
+  });
+
+  it('sin ninguna que se pueda guardar, la tecla no está en la ayuda', async () => {
+    expect((await run([ENTER])).screen).not.toContain('g guardar');
+  });
+});

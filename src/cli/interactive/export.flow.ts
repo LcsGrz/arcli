@@ -102,6 +102,7 @@ import { askTextStep, chooseOrTypeStep, chooseStep, isPromptCancellation } from 
 import { offerSavingClient } from './save-client.flow';
 import { offerConfig } from './save-to-config';
 import { type AssistantClients, assistantClients, writeSavedClientUseNotices } from './saved-clients';
+import { type AssistantItems, assistantItems, itemsUseStore } from './saved-items';
 import { emissionStep, type InteractiveSession } from './session';
 import {
   activitiesLoader,
@@ -165,6 +166,7 @@ function exportSteps(
   configuredActivity: number | undefined,
   loaders: ExportFlowLoaders,
   clients: AssistantClients,
+  savedItems: AssistantItems | undefined,
 ): Array<WizardStep<ExportFlowState>> {
   const ruleEnv = exportRuleEnv(configuredActivity);
   const exchangeRateCase = (state: ExportFlowState) => ({
@@ -383,6 +385,7 @@ function exportSteps(
     // se vuelve aca (HE3), y otro cliente con otra moneda habitual, que olvida la moneda, tampoco la pierde.
     editable(
       exportItemsStep<ExportFlowState>({
+        saved: savedItems,
         currency: currencyOf,
         dependsOn: [{ fields: ['currencyCode'], step: 'moneda' }],
         items: fieldLens('items'),
@@ -600,12 +603,14 @@ export async function emitExportVoucher(
   const input: ExportVoucherInput = { ...rawInput, pointOfSale: rawInput.pointOfSale ?? session.typedPointOfSale };
   // La base de clientes que abrió la emisión: sus avisos salen después del resultado, con el spinner parado (`notices`).
   let clients: ReturnType<typeof openLocalClients> | undefined;
+  let usedItems: ReturnType<typeof itemsUseStore>;
   const pendings = openLocalPendings(runtime);
 
   return closeWithEmission<ExportExecutionResult, ExportPreview>(
     {
       emit: async ({ resolved, warnings }, interruption, onWaiting, config, seenSales) => {
         clients = input.savedClient ? openLocalClients(runtime.config) : undefined;
+        usedItems = itemsUseStore(runtime.config, input.items);
 
         return emitExport({
           ...interruption,
@@ -621,6 +626,7 @@ export async function emitExportVoucher(
           records: openLocalVoucherRecords(runtime, { onWaiting }),
           resolved,
           runtime: { ...runtime, config },
+          savedItems: usedItems?.store,
           seenSales,
           warnings,
         });
@@ -635,7 +641,7 @@ export async function emitExportVoucher(
       format: (result, { previewShown }) =>
         formatExportResultAsText(result, { environment: runtime.environment, previewShown, raw: false }),
       localSave: localSaveOfExport,
-      notices: (results) => writeSavedClientUseNotices(results, clients),
+      notices: (results) => writeSavedClientUseNotices(results, clients, usedItems),
       leavePending: {
         pendings,
         unsentAfterPreview: (error) =>
@@ -745,6 +751,7 @@ async function runExportWizard(session: InteractiveSession, savedClient?: Stored
           units: () => gateway.asking.getUnits(),
         },
         clients,
+        assistantItems(config),
       ),
     ),
     fromMenu

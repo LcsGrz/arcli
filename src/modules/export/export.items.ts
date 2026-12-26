@@ -212,6 +212,11 @@ export function resolveUnitCode(unit: string | number | undefined, units: readon
   return code;
 }
 
+/** El código de ARCA con que va un renglón: el de su unidad y, en un ítem guardado que ARCA no tiene, "otras unidades". */
+export function exportItemUnitCode(item: ExportItemInput, units: readonly ExportUnit[]): number {
+  return isSavedUnknownUnit(item, units) ? EXPORT_OTHER_UNIT_CODE : resolveUnitCode(item.unit, units);
+}
+
 /** Suma de los items como la valida el CLI: cada renglon redondeado a dos decimales. */
 export function sumExportItems(inputs: readonly ExportItemInput[]): number {
   return roundAmount(sumItems(inputs));
@@ -361,7 +366,7 @@ export function buildExportItems(
   }
 
   const items = inputs.map((item) => {
-    const unit = isSavedUnknownUnit(item, units) ? EXPORT_OTHER_UNIT_CODE : resolveUnitCode(item.unit, units);
+    const unit = exportItemUnitCode(item, units);
 
     assertExportItemValues(item, unit);
 
