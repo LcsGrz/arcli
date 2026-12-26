@@ -285,6 +285,7 @@ export function billingEmissionClosing(
         pending: pendings.store,
         records: openLocalVoucherRecords(runtime, { onWaiting }),
         runtime: { ...runtime, config },
+        savedItems: savedClients?.itemStore(),
         scope: batch ? BATCH_OF_ONE : SINGLE,
         seenSales,
       });

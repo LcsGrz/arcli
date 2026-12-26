@@ -35,6 +35,7 @@ const common = {
       clienteId: nonEmpty.optional(),
       condicionVenta: nonEmpty.optional(),
       descripcion: nonEmpty.optional(),
+      itemsGuardados: z.array(nonEmpty.nullable()).optional(),
       paisNombre: nonEmpty.optional(),
       receptorDomicilio: nonEmpty.optional(),
       receptorNombre: nonEmpty.optional(),

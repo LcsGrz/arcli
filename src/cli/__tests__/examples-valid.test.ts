@@ -17,6 +17,7 @@ import { acceptsAlias } from '../../modules/config/config-keys';
 import { renderExamples } from '../../modules/examples/examples';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { ExportService } from '../../modules/export/export.service';
+import type { StoredItem } from '../../modules/items/item-store';
 import type { PadronGateway } from '../../modules/padron/padron';
 import { openConfigFileStore } from '../../services/files/conf-config-store';
 import { nodeLocalFiles } from '../../services/files/local-files';
@@ -110,6 +111,7 @@ const exportGateway: ExportGateway = {
     { id: 5, name: 'litros' },
     { id: 7, name: 'unidades' },
     { id: 97, name: 'seña/anticipo' },
+    { id: 98, name: 'otras unidades' },
     { id: 99, name: 'bonificación' },
   ],
   // Las notas E de los ejemplos ajustan una factura E de servicios en dolares.
@@ -178,6 +180,19 @@ async function findSavedClient(ref: string): Promise<StoredClient> {
 
   return found;
 }
+
+/** Los ítems guardados de los ejemplos con `@` (docs/items.md). */
+const savedItem = (data: Pick<StoredItem, 'alias' | 'descripcion' | 'moneda' | 'precio' | 'unidad'>): StoredItem => ({
+  ...data,
+  createdAt: '2031-01-01T00:00:00.000Z',
+  id: `ejemplo-${data.alias}`,
+  updatedAt: '2031-01-01T00:00:00.000Z',
+});
+const SAVED_ITEMS = [
+  savedItem({ alias: 'remera', descripcion: 'Remera lisa', moneda: 'PES', precio: 15_000, unidad: 'unidad' }),
+  savedItem({ alias: 'consultoria', descripcion: 'Hora de consultoría', moneda: 'DOL', precio: 60, unidad: 'hora' }),
+];
+const listSavedItems = async (): Promise<readonly StoredItem[]> => SAVED_ITEMS;
 
 const captured: Array<{ command: Command; exportKind?: ExportVoucherKind; shortcut?: VoucherShortcut }> = [];
 
@@ -537,7 +552,9 @@ async function validate(args: readonly string[], settings: Example['config'] = [
   if (!call) throw new Error('no llego a un comando de facturacion');
 
   if (call.exportKind) {
-    const exportPlan = await loadExportCommandPlan(call.command, { voucherKind: call.exportKind }, findSavedClient);
+    const exportPlan = await loadExportCommandPlan(call.command, { voucherKind: call.exportKind }, findSavedClient, {
+      items: listSavedItems,
+    });
 
     await new ExportService({ clock: { now: () => NOW } }).resolve(exportPlan.input, exportGateway, runtime);
 
@@ -548,6 +565,7 @@ async function validate(args: readonly string[], settings: Example['config'] = [
 
   const plan = await loadBillingCommandPlan(call.command, call.shortcut, billingDefaultsFromConfig(config), {
     find: findSavedClient,
+    items: listSavedItems,
     padron: false,
   });
 

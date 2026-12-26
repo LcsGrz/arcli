@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { formatItemArgument } from '../../modules/vouchers/voucher-item';
 import { parseItemArgument } from '../item-option';
 
 describe('parseItemArgument', () => {
@@ -61,5 +62,29 @@ describe('parseItemArgument', () => {
     expect(parseItemArgument('Descuento|1|-10|99')).toMatchObject({ unit: 99, unitPrice: -10 });
     expect(parseItemArgument('Anticipo|1|-1.500,50|97')).toMatchObject({ unit: 97, unitPrice: -1500.5 });
     expect(parseItemArgument('Muestra sin cargo|1|0')).toMatchObject({ unitPrice: 0 });
+  });
+});
+
+describe('parseItemArgument con un ítem guardado', () => {
+  it.each([
+    ['@remera|2', { cantidad: 2, item: 'remera' }],
+    [' @ Remera lisa | 1,5 ', { cantidad: 1.5, item: 'Remera lisa' }],
+    ['@remera|2|18.000,50', { cantidad: 2, item: 'remera', precioUnitario: 18_000.5 }],
+    ['@remera|2|0', { cantidad: 2, item: 'remera', precioUnitario: 0 }],
+  ])('%s', (raw, expected) => {
+    expect(parseItemArgument(raw)).toEqual(expected);
+  });
+
+  it.each(['@remera', '@|2', '@remera|', '@remera|2|', '@remera|2|18000|kg'])(
+    '%s no es válido y dice cómo va',
+    (raw) => {
+      expect(() => parseItemArgument(raw)).toThrow(/no es válido\. .*"@item\|cantidad"/);
+    },
+  );
+
+  it('una descripción que empieza con `@` se vuelve a leer como texto y no como un ítem guardado', () => {
+    const item = { description: '@remera', quantity: 2, unit: 7, unitPrice: 100 };
+
+    expect(parseItemArgument(formatItemArgument(item))).toEqual({ code: '', ...item });
   });
 });

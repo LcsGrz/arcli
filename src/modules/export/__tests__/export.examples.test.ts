@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { itemsFromJson } from '../../vouchers/voucher-item.json-input';
+import { voucherItemsOf } from '../../items/saved-items';
 import { sumExportItems } from '../export.items';
 import { readExportJsonInput } from '../export.json-input';
 
@@ -22,7 +22,7 @@ describe('ejemplos de factura de exportacion', () => {
 
   it.each(FILES)('%s pasa el schema de --cargar y el total sale de los items', (file) => {
     const input = readExportJsonInput(JSON.parse(readFileSync(join(EXAMPLES_DIR, file), 'utf8')));
-    const items = itemsFromJson(input.items ?? []);
+    const items = voucherItemsOf(input.items ?? [], undefined);
 
     // `montoTotal` y `monto` se sacan en la 3.0.0: la plantilla no los usa.
     expect(input.montoTotal).toBeUndefined();

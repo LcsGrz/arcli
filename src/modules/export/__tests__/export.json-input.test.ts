@@ -83,7 +83,9 @@ describe('readExportJsonInput', () => {
 
   it('acepta paisDestino como código o nombre y unidad como texto o número', () => {
     expect(readExportJsonInput({ paisDestino: 203 }).paisDestino).toBe(203);
-    expect(readExportJsonInput({ items: [{ ...ITEM, unidad: 'unidades' }] }).items?.[0]?.unidad).toBe('unidades');
+    expect(readExportJsonInput({ items: [{ ...ITEM, unidad: 'unidades' }] }).items).toEqual([
+      { ...ITEM, unidad: 'unidades' },
+    ]);
   });
 
   describe('claves desconocidas', () => {

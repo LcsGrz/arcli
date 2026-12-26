@@ -318,7 +318,7 @@ además ese número es de otro, sin ninguno de los dos. `pendientes reintentar` 
 | `FILE_REPLACE_CONFIRMATION`, `VAT_BOOK_REPLACE_CONFIRMATION`, `LOCAL_DATA_RESTORE_CONFIRMATION`, `CERTIFICATE_REPLACE_CONFIRMATION`, `CLIENT_DELETE_CONFIRMATION`, `ITEM_DELETE_CONFIRMATION`, `ITEM_PRICES_CONFIRMATION` | varios | Falta confirmar con `--reemplazar` o `--confirmar`: preguntale a la persona. |
 | `VAT_BOOK_INCOMPLETE`, `VAT_BOOK_NOT_APPLICABLE` | `libro-iva` | Falta algo (receta), o no corresponde a ese contribuyente. |
 | `CLIENT_NOT_FOUND`, `CLIENT_ALREADY_EXISTS`, `CLIENT_CHANGED` | `clientes`, `comprobantes --cliente` | No está, ya está guardado, u otro ARCLI lo cambió: releerlo y repetir. |
-| `ITEM_NOT_FOUND`, `ITEM_ALREADY_EXISTS`, `ITEM_CHANGED` | `items` | No está, otro tiene ese alias, u otro ARCLI lo cambió: releerlo y repetir. |
+| `ITEM_NOT_FOUND`, `ITEM_ALREADY_EXISTS`, `ITEM_CHANGED` | `items`; el primero, también al facturar con `@` | No está, otro tiene ese alias, u otro ARCLI lo cambió: releerlo y repetir. |
 | `LOCAL_DATA_ERROR` | los que leen lo guardado | `detalles.motivo`: `danada`, `base-tomada`, `solo-lectura`, `disco-lleno`, `no-existe`… |
 | `PDF_ISSUER_INCOMPLETE`, `PDF_GENERATION_ERROR` | `pdf generar`, `email enviar` | Faltan datos del emisor en la config, o no se pudo hacer. Al emitir van en `pdf.error` y el comprobante está emitido. |
 | `CERTIFICATE_REQUEST_PENDING`, `CERTIFICATE_INVALID`, `CERTIFICATE_CUIT_MISMATCH`, `CERTIFICATE_KEY_MISMATCH`, `CERTIFICATE_ENVIRONMENT_UNKNOWN` | `certificado` | Ver ese comando. |
@@ -380,6 +380,10 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
   `"items": [{"descripcion": "Remera", "cantidad": 2, "precioUnitario": 15000}]`, sin `montoTotal`. El asistente los
   carga con Tab en la pregunta del monto. `arcli mcp` recibe la misma clave `items` en `comprobante`, con textos de un
   solo renglón; el cuadro muestra cada ítem y el total.
+- Un ítem de `arcli items`, en cualquier comprobante (también la E): `--item "@remera|2"`, o `"@remera|2|18000"` con otro precio solo
+  ahí. En `--cargar`: `{"item": "remera", "cantidad": 2}`, con `precioUnitario` opcional y sin `descripcion`, `codigo` ni `unidad`.
+  Si no está, `ITEM_NOT_FOUND`; con el precio en otra moneda que el comprobante, error salvo que se escriba el precio. En la E,
+  una unidad que ARCA no tiene va como `98` con un aviso. `arcli mcp` no lo acepta.
 - Formato argentino: punto para miles, coma para decimales (`15000`, `15.000`, `1.500,50`). `1500.50` y `1500 50` dan error.
   Hasta 2 decimales (la cotización, 6) y 13 enteros.
 - **Un valor con coma va entre comillas dobles** (`-m "1500,50"`): sin ellas, PowerShell cambia la coma por un espacio.

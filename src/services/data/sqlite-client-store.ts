@@ -151,12 +151,7 @@ export function openSqliteClientStore(options: ClientsDatabaseOptions): ClientSt
 
       await write(
         (connection, writeContext) => {
-          const { changes } = connection.run(
-            'UPDATE clientes SET ultimo_uso_el = :ahora WHERE id = :id AND borrado_el IS NULL',
-            { ahora: writeContext.now, id },
-          );
-
-          if (changes === 0) {
+          if (!CLIENTS_TABLE.touch(connection, id, writeContext)) {
             throw clientNotFoundError(id);
           }
         },

@@ -13,6 +13,7 @@ import type { EmissionInterruption } from '../emission/emission-interruption';
 import { type EmissionOutcome, notifyEmitted, type OnEmitted } from '../emission/emission-outcome';
 import { emitBatch, type RetriedPending } from '../emission/emit-batch';
 import { shouldEmit } from '../emission/emit-decision';
+import type { ItemStore } from '../items/item-store';
 import { createPendingRecorder, pendingAnswerOf, type PendingSaveReport } from '../pending/pending-recorder';
 import type { PendingStore } from '../pending/pending-store';
 import { verifySent } from '../pending/pending-verification';
@@ -126,6 +127,8 @@ export interface EmitExportOptions extends EmissionInterruption, Pick<ExportPrev
   readonly retried?: RetriedPending;
   readonly runtime: ExportRuntime;
   /** Como en `emitBilling`. */
+  readonly savedItems?: Pick<ItemStore, 'touch'>;
+  /** Como en `emitBilling`. */
   readonly seenSales?: readonly string[];
 }
 
@@ -224,6 +227,7 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
           buildRecord: () =>
             recordFromExportEmission(result, { clienteId: savedClient?.id, emisor: runtime.config.emisor }),
           cae,
+          items: input.items,
           savedClient,
         }),
       );

@@ -140,6 +140,8 @@ interface SavedTable<Data> {
   list(connection: SqliteConnection): readonly SqliteRow[];
   /** Marca la fila como borrada y vacía sus datos. Nunca DELETE. */
   remove(connection: SqliteConnection, id: string, context: WriteContext): void;
+  /** Anota el último uso de la fila vigente con ese id; si no está, `false`. */
+  touch(connection: SqliteConnection, id: string, context: WriteContext): boolean;
   /** Cambia los datos de `stored`, la fila vigente recién leída adentro de la misma transacción. */
   update(connection: SqliteConnection, stored: SavedStamps, data: Data, context: WriteContext): void;
 }
@@ -229,6 +231,15 @@ export function savedTable<Data extends { readonly alias?: string }>({
           id: stored.id,
         },
       );
+    },
+
+    touch(connection: SqliteConnection, id: string, context: WriteContext): boolean {
+      const { changes } = connection.run(
+        `UPDATE ${name} SET ultimo_uso_el = :ahora WHERE id = :id AND borrado_el IS NULL`,
+        { ahora: context.now, id },
+      );
+
+      return Number(changes) > 0;
     },
 
     remove(connection: SqliteConnection, id: string, context: WriteContext): void {
