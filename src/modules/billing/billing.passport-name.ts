@@ -14,12 +14,20 @@ export function needsPassportName(
   return voucherKind?.letter === 'b' && documentType === 'pasaporte';
 }
 
+/** Lo mismo, de un comprobante ya leído: ahí el nombre no es un dato solo del PDF. */
+export function isPassportNameNeeded({
+  documentType,
+  shortcut,
+}: Pick<BillingCommandInput, 'documentType' | 'shortcut'>): boolean {
+  return needsPassportName(getVoucherKindByShortcut(shortcut) ?? undefined, documentType);
+}
+
 /** Propia: ARCA acepta la B sin el nombre, así que avisa y no frena. Sin `namesOptions` (el asistente), sin flags. */
 export function passportWithoutNameWarnings(
   input: Pick<BillingCommandInput, 'documentType' | 'fromFile' | 'receiverName' | 'shortcut'>,
   { namesOptions }: { readonly namesOptions: boolean },
 ): string[] {
-  if (!needsPassportName(getVoucherKindByShortcut(input.shortcut) ?? undefined, input.documentType)) {
+  if (!isPassportNameNeeded(input)) {
     return [];
   }
 
