@@ -38,6 +38,7 @@ import { withFinalizeNotice } from './finalize-notice';
 import { pickExportVoucher } from './invoice-picker';
 import { exportExchangeRateLoader } from './official-exchange-rate';
 import { offerConfig } from './save-to-config';
+import { assistantItems } from './saved-items';
 import { emissionStep, type InteractiveSession } from './session';
 import {
   activitiesLoader,
@@ -156,6 +157,7 @@ export function exportRepeatSteps(
     // Arranca en el editor con los items de la factura; el total es su suma (NAV-10). Con otra factura, los de esa.
     editable(
       exportItemsStep<ExportRepeatState>({
+        saved: assistantItems(session.runtime.config),
         currency: originalCurrency,
         dependsOn: ['factura'],
         initial: (state) => copyExportItems(requireStepValue(state.original, 'original')).items,

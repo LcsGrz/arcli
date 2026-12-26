@@ -2,14 +2,23 @@ import { parseStrictInteger } from '../../../lib/numbers/strict-integer';
 import { exportTextFieldError } from '../../../modules/catalog/export-texts';
 import { DEFAULT_EXPORT_UNIT_CODE, EXPORT_UNSUPPORTED_UNIT_CODE } from '../../../modules/catalog/export-values';
 import { COMMON_UNITS, commonUnitKeywords, EXPORT_COMMON_UNIT_CODES } from '../../../modules/catalog/units';
-import { exportItemsTotalProblem, sumExportItems } from '../../../modules/export/export.items';
+import {
+  exportItemsTotalProblem,
+  exportItemUnitCode,
+  isAmountOnlyUnit,
+  sumExportItems,
+} from '../../../modules/export/export.items';
 import type { ExportItemInput, ExportUnit } from '../../../modules/export/export.types';
 import {
   amountInputText,
   parseExchangeRateInput,
   parseExportItemPriceInput,
 } from '../../../modules/interactive/amount-input';
-import { describeExportItem, FIRST_EXPORT_ITEM_DEFAULTS } from '../../../modules/interactive/export-items';
+import {
+  describeExportItem,
+  FIRST_EXPORT_ITEM_DEFAULTS,
+  savedUnitOfExport,
+} from '../../../modules/interactive/export-items';
 import { amountQuestion } from '../../../modules/interactive/steps/amount';
 import type { Lens } from '../../../modules/interactive/steps/lens';
 import {
@@ -19,14 +28,18 @@ import {
 } from '../../../modules/interactive/validators';
 import { BACK, type Back, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
 import { chooseFromFilterList, chooseOrTypeStep } from '../prompts';
+import type { AssistantItems } from '../saved-items';
 import { tolerantTableLoader } from '../tolerant-table';
 
-import { askDescription, askTextPart, editItems, type ItemPartQuestion, type ItemsKit } from './items-editor';
+import { editItems } from './items-editor';
+import { askDescription, askTextPart, type ItemPartQuestion, type ItemsKit } from './items-kit';
 
 export interface ExportItemsStepDef<S> {
   readonly items: Lens<S, readonly ExportItemInput[]>;
   /** La moneda de los precios, como la nombran las preguntas ("Precio unitario en USD:"). */
   readonly currency: (state: S) => string;
+  /** Los ítems guardados, para elegirlos y guardarlos. */
+  readonly saved?: AssistantItems;
   /** La tabla de unidades de WSFEX: se consulta una vez por flujo. */
   readonly units: () => Promise<readonly ExportUnit[]>;
   /**
@@ -109,21 +122,40 @@ async function askUnit({ typed }: ItemPartQuestion, rows: ReturnType<typeof unit
 
 /** Lo propio de la E: descripcion, cantidad, unidad e importe (o precio unitario). */
 function exportItemsKit(
-  { currency, units }: { readonly currency: string; readonly units: readonly ExportUnit[] },
+  {
+    currency,
+    saved,
+    units,
+  }: { readonly currency: string; readonly saved?: AssistantItems; readonly units: readonly ExportUnit[] },
   voucher: string,
   validate: ((total: number) => string | true) | undefined,
 ): ItemsKit<ExportItemInput> {
   const rows = unitRows(units);
+  // El de un ítem guardado es un texto ("kg") o nada: se compara y se marca por el código con que va.
+  const codeOf = (item: ExportItemInput): number | string =>
+    item.savedItem ? exportItemUnitCode(item, units) : (item.unit ?? DEFAULT_EXPORT_UNIT_CODE);
 
   return {
     build: (typed, start) => ({
       ...(start?.code ? { code: start.code } : {}),
       description: (typed.description ?? '').trim(),
       quantity: parseExchangeRateInput(typed.quantity ?? '') ?? 0,
-      unit: exportUnitTyped(typed.unit) ?? start?.unit ?? DEFAULT_EXPORT_UNIT_CODE,
+      // Con la misma unidad queda como estaba escrita, con su aviso si ARCA no la tiene.
+      unit:
+        start && typed.unit === codeOf(start)
+          ? start.unit
+          : (exportUnitTyped(typed.unit) ?? start?.unit ?? DEFAULT_EXPORT_UNIT_CODE),
       unitPrice: parseExportItemPriceInput(typed.unitPrice ?? '') ?? 0,
     }),
     currency,
+    fromSaved: (line) => line,
+    saved,
+    unitKey: codeOf,
+    unitToSave: (item) => {
+      const code = codeOf(item);
+
+      return typeof code === 'number' && isAmountOnlyUnit(code) ? undefined : savedUnitOfExport(item.unit, units);
+    },
     minRowsNotice:
       'Queda al menos un ítem: ARCA no acepta un comprobante sin ítems. Para cambiarlo, modificalo con espacio.',
     describe: (item) => describeExportItem(item, units, currency),
@@ -165,7 +197,7 @@ function exportItemsKit(
     typedOf: (start) => ({
       description: start?.description,
       quantity: start ? amountInputText(start.quantity) : undefined,
-      unit: exportUnitTyped(start?.unit),
+      unit: start && exportUnitTyped(codeOf(start)),
       unitPrice: start ? amountInputText(start.unitPrice) : undefined,
     }),
     voucher,
@@ -188,10 +220,13 @@ export function exportItemsStep<S>(def: ExportItemsStepDef<S>): WizardStep<S> {
         units: await tolerantTableLoader('unidades', 'Consultando las unidades de WSFEX...', def.units)(),
       };
       const answered = previous ? def.items.get(previous as S) : undefined;
-      const items = await editItems(exportItemsKit(question, def.voucher, def.validateTotal?.(state)), {
-        memo,
-        start: answered ?? def.initial?.(state) ?? [],
-      });
+      const items = await editItems(
+        exportItemsKit({ ...question, saved: def.saved }, def.voucher, def.validateTotal?.(state)),
+        {
+          memo,
+          start: answered ?? def.initial?.(state) ?? [],
+        },
+      );
 
       // Sin `amountChoice` no hay "monto".
       return items === BACK || items === 'monto' ? BACK : def.items.set(items, state);

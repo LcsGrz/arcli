@@ -91,12 +91,20 @@ export function voucherItemsOf(
 const writtenPriceExample = (ref: string, quantity: number): string =>
   `\`--item "@${ref}|${String(quantity).replace('.', ',')}|<precio>"\` ("precioUnitario" en \`--cargar\`)`;
 
+/** Si el renglón lleva el precio guardado y es de otra moneda que `currency`: no se convierte. */
+export function hasOtherCurrencyPrice({ savedItem }: Pick<VoucherItemInput, 'savedItem'>, currency: string): boolean {
+  const stored = savedItem?.storedPrice;
+
+  return stored !== undefined && !isSameCurrency(stored.currency, currency);
+}
+
 /** El precio guardado no se convierte: tiene que estar en la moneda del comprobante, ya resuelta. */
 export function assertSavedItemCurrencies(items: readonly VoucherItemInput[] | undefined, currency: string): void {
-  for (const { description, quantity, savedItem } of items ?? []) {
+  for (const item of items ?? []) {
+    const { description, quantity, savedItem } = item;
     const stored = savedItem?.storedPrice;
 
-    if (stored && !isSameCurrency(stored.currency, currency)) {
+    if (stored && hasOtherCurrencyPrice(item, currency)) {
       const wanted = formatCurrencyLabel(currency);
 
       throw new InputValidationError(

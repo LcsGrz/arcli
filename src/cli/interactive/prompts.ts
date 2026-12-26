@@ -10,7 +10,6 @@ import {
   codeSpans,
   colorize,
   keysHelpSeparator,
-  type RowActionsListRow,
   uiSymbol,
   usesAsciiBorders,
   withIcon,
@@ -30,7 +29,7 @@ import { listSelect, type ListSelectKey, type ListSelectState, type LiveList, to
 import { multiSelect } from './multi-select';
 import { openPrompt } from './output-guard';
 import { pathInput } from './path-input';
-import { rowActionsList } from './row-actions-list';
+import { rowActionsList, type RowActionsListConfig } from './row-actions-list';
 import { type HelpKey, terminalRows } from './terminal';
 import { SKIP_HINT, SKIP_ROW, TAB_ANSWER } from './text-hints';
 import { textInput } from './text-input';
@@ -674,6 +673,7 @@ function describeRowEdits(edits: RowEdits): string {
   const parts = [
     edits.edit.length > 0 ? `${edits.edit.length} para modificar` : undefined,
     edits.remove.length > 0 ? `${edits.remove.length} para borrar` : undefined,
+    edits.save ? `${edits.save.length} para guardar` : undefined,
     edits.add ? 'uno nuevo' : undefined,
   ].filter((part): part is string => part !== undefined);
 
@@ -695,7 +695,7 @@ export const ROW_ACTIONS_EXTRA_LINES = 9;
  */
 export async function editRowsStep(
   message: string,
-  rows: ReadonlyArray<Omit<RowActionsListRow, 'mark'>>,
+  rows: RowActionsListConfig['rows'],
   options: EditRowsOptions,
 ): Promise<Back | RowEdits> {
   const result = await runStepPrompt(

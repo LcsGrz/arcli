@@ -85,6 +85,7 @@ import {
 import { chooseStep } from './prompts';
 import { offerSavingClient } from './save-client.flow';
 import { assistantClients } from './saved-clients';
+import { assistantItems } from './saved-items';
 import { emissionStep, type InteractiveSession, previewAndEmit } from './session';
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { consumerIdentificationSteps } from './steps/consumer';
@@ -240,6 +241,7 @@ export function noteSteps(
   const { config } = session.runtime;
   // Uno por flujo, como en la factura (CLIENTES-1 PR 4): "Cliente guardado" en las notas por período.
   const clients = assistantClients(config);
+  const savedItems = assistantItems(config);
   const exportPointOfSale: ChosenExportPointOfSale = {};
   const officialExchangeRate = officialExchangeRateLoader(session);
   const exchangeRateSuggestion = exchangeRateSuggestionLoader(config, officialExchangeRate);
@@ -551,6 +553,7 @@ export function noteSteps(
           offered: (state, latest) => noteItemsFit(state) && (!latest || noteItemsFit(latest)),
           voucherKind: (state) =>
             noteKindChoices(state.kind ?? 'credito', requireStepValue(state.invoiceKind, 'invoiceKind')),
+          saved: savedItems,
         },
         label: noteAmountLabel,
         retry,

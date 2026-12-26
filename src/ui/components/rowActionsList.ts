@@ -14,6 +14,8 @@ export interface RowActionsListRow {
   readonly total: string;
   /** Marcada para modificar (espacio) o para borrar (Backspace). */
   readonly mark?: 'edit' | 'remove';
+  /** Marcada para guardar (tecla G), además de su marca: la fila suma "(guardar)". */
+  readonly save?: boolean;
 }
 
 export interface RowActionsListView {
@@ -36,6 +38,8 @@ export interface RowActionsListView {
 /** Lo minimo que se deja para el nombre de la fila antes de pasar a mostrar solo el total. */
 const MIN_TITLE_WIDTH = 8;
 const GAP = '  ';
+/** Lo que suma la fila marcada para guardar, con texto para que se vea sin color. */
+const SAVE_TAG = '+ guardar';
 
 function markIcon(mark: RowActionsListRow['mark']): string {
   if (mark === 'edit') {
@@ -74,9 +78,11 @@ function renderRow(row: RowActionsListRow, titleWidth: number, withDetail: boole
 function summary(view: RowActionsListView): string {
   const edit = view.rows.filter((row) => row.mark === 'edit').length;
   const remove = view.rows.filter((row) => row.mark === 'remove').length;
+  const save = view.rows.filter((row) => row.save && row.mark !== 'remove').length;
   const parts = [
     edit > 0 ? `${edit} para modificar` : undefined,
     remove > 0 ? `${remove} para borrar` : undefined,
+    save > 0 ? `${save} para guardar` : undefined,
   ].filter(Boolean);
 
   return parts.join(` ${uiSymbol('separator')} `);
@@ -84,14 +90,16 @@ function summary(view: RowActionsListView): string {
 
 /**
  * La lista con acciones por fila del asistente (NAV-10): cada fila con su marca (◯ sin marca, ◉ para modificar, ● rojo
- * para borrar) y, separados de la lista, el boton para agregar y "Volver". Devuelve las lineas, sin la pregunta ni la
+ * para borrar, y "+ guardar" la que se guarda) y, separados de la lista, el boton para agregar y "Volver". Devuelve las lineas, sin la pregunta ni la
  * ayuda de teclas, que pone el prompt. Las filas son de una linea, recortadas al ancho, asi la lista se desplaza entera.
  */
 export function renderRowActionsList(view: RowActionsListView): string[] {
   const { rows } = view;
   // El cursor y la marca: "❯ ◯ " (o "> [ ] " con ARCLI_ASCII=1).
   const prefixWidth = visibleWidth(`${uiSymbol('pointer')} ${uiSymbol('unselected')} `);
-  const available = Math.max(1, view.width - prefixWidth);
+  const saving = rows.some((row) => row.save);
+  const tagWidth = saving ? visibleWidth(`${GAP}${SAVE_TAG}`) : 0;
+  const available = Math.max(1, view.width - prefixWidth - tagWidth);
   const { title, withDetail } = layout(rows, available);
   const addIndex = rows.length;
   const line = (text: string, isActive: boolean) => pointerRow(text, isActive, view.highlight);
@@ -106,7 +114,12 @@ export function renderRowActionsList(view: RowActionsListView): string[] {
       rows.slice(window.start, window.end).map((row, offset) => {
         const index = window.start + offset;
 
-        return line(`${markIcon(row.mark)} ${renderRow(row, title, withDetail, available)}`, index === view.active);
+        const tag = row.save ? `${GAP}${colorize(SAVE_TAG, 'success')}` : '';
+
+        return line(
+          `${markIcon(row.mark)} ${renderRow(row, title, withDetail, available)}${tag}`,
+          index === view.active,
+        );
       }),
     ),
     ' ',

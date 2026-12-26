@@ -78,7 +78,7 @@
 ? [lista] Importe total de la factura de exportación E: 1.500 USD (1 ítem)
   arranca en: ✓ Confirmar
   > ✓ Confirmar
-  · ✎ Modificar los ítems — Modificar, borrar o agregar ítems
+  · ✎ Modificar los ítems — Modificar, borrar, agregar o guardar ítems
   = ✓ Confirmar
 
 ? [lista o texto] Forma de pago:
