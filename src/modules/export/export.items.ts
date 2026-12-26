@@ -144,15 +144,33 @@ function commonUnitCode(unit: string | number | undefined): number | undefined {
   return typeof unit === 'string' ? findCommonUnit(unit)?.arcaCode : unit;
 }
 
-/** El aviso de las horas, que ARCA no tiene en su lista: se ve antes de emitir. */
-export function exportUnitWarnings(inputs: readonly ExportItemInput[] | undefined): string[] {
-  const hours = inputs?.some(({ unit }) => typeof unit === 'string' && commonUnitCode(unit) === EXPORT_OTHER_UNIT_CODE);
+/**
+ * La unidad de un ítem guardado es un texto libre y puede no estar en la tabla: va como "otras unidades", con su aviso.
+ * Una escrita a mano que no está sigue siendo un error (`tableUnitCode`): puede estar mal escrita.
+ */
+const isSavedUnknownUnit = ({ savedItem, unit }: ExportItemInput, units: readonly ExportUnit[]): boolean =>
+  savedItem !== undefined &&
+  typeof unit === 'string' &&
+  commonUnitCode(unit) === undefined &&
+  findUnitByName(units, unit.trim().toLowerCase()) === undefined;
 
-  return hours
-    ? [
-        `ARCA no tiene horas en sus unidades de la factura E: los ítems en horas van como "otras unidades" (${EXPORT_OTHER_UNIT_CODE}).`,
-      ]
-    : [];
+/** Los avisos de las unidades que ARCA no tiene en su lista y van como "otras unidades": se ven antes de emitir. */
+export function exportUnitWarnings(
+  inputs: readonly ExportItemInput[] | undefined,
+  units: readonly ExportUnit[],
+): string[] {
+  const hours = inputs?.some(({ unit }) => typeof unit === 'string' && commonUnitCode(unit) === EXPORT_OTHER_UNIT_CODE);
+  const asOther = `"otras unidades" (${EXPORT_OTHER_UNIT_CODE})`;
+
+  return [
+    ...(hours ? [`ARCA no tiene horas en sus unidades de la factura E: los ítems en horas van como ${asOther}.`] : []),
+    ...(inputs ?? [])
+      .filter((item) => isSavedUnknownUnit(item, units))
+      .map(
+        ({ description, unit }) =>
+          `ARCA no tiene "${unit}" en sus unidades de la factura E: el ítem "${description}" va como ${asOther}.`,
+      ),
+  ];
 }
 
 /** El nombre de una unidad que no es de las comunes, buscado en la tabla de WSFEX. */
@@ -343,7 +361,7 @@ export function buildExportItems(
   }
 
   const items = inputs.map((item) => {
-    const unit = resolveUnitCode(item.unit, units);
+    const unit = isSavedUnknownUnit(item, units) ? EXPORT_OTHER_UNIT_CODE : resolveUnitCode(item.unit, units);
 
     assertExportItemValues(item, unit);
 

@@ -316,7 +316,8 @@ export async function executeBillingCommand(
     const reviewing = readReviewFlag(command);
     const leavesPending = readLeavePendingFlag(command);
     const runtime = dependencies.resolveRuntime(globalOptions);
-    // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1).
+    // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1), o
+    // con un ítem guardado.
     const savedClients = savedClientsAccess(runtime.config, { quiet: runtime.outputJson });
     const plan = await loadBillingCommandPlan(
       command,
@@ -324,6 +325,7 @@ export async function executeBillingCommand(
       billingDefaultsFromConfig(runtime.config),
       {
         find: savedClients.find,
+        items: savedClients.items,
         list: savedClients.list,
         padron: canCompleteSavedClientFromPadron(runtime.environment, isPadronLookupEnabled(runtime.config)),
       },
@@ -475,6 +477,7 @@ export async function executeBillingCommand(
               pending: pendings.store,
               records,
               runtime: { ...runtime, config },
+              savedItems: savedClients.itemStore(),
               scope: { ...plan, excluded },
               seenSales,
             }),

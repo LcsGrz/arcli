@@ -49,6 +49,8 @@ export interface ItemStore {
   list(): Promise<readonly StoredItem[]>;
   /** Marca `borrado_el` y vacía sus datos. Uno que no está: `ITEM_NOT_FOUND`. */
   remove(id: string): Promise<void>;
+  /** Anota el último uso de uno o varios, en una sola escritura. El que ya no está se saltea: no hay qué anotarle. */
+  touch(ids: readonly string[]): Promise<void>;
   /**
    * Uno o varios, todos o ninguno: si uno no está (`ITEM_NOT_FOUND`), lo cambió otro ARCLI (`ITEM_CHANGED`) o queda
    * inválido, no se guarda nada.

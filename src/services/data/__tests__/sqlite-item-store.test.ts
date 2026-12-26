@@ -125,6 +125,22 @@ describe('SqliteItemStore', () => {
     await expect(store.create(itemData({ alias: 'remera' }))).resolves.toMatchObject({ alias: 'remera' });
   });
 
+  it('anota el último uso de varios sin cambiar lo demás, y saltea el que ya no está', async () => {
+    const store = openItems(temporaryDataDirectory());
+    const used = await store.create(itemData());
+    const other = await store.create(itemData({ alias: 'otra' }));
+    const removed = await store.create(itemData({ alias: 'borrada' }));
+
+    await store.remove(removed.id);
+    await store.touch([used.id, removed.id]);
+
+    const items = await store.list();
+
+    expect(items).toHaveLength(2);
+    expect(items.find(({ id }) => id === used.id)).toEqual({ ...used, lastUsedAt: expect.any(String) });
+    expect(items.find(({ id }) => id === other.id)).toEqual(other);
+  });
+
   it('eliminar vacía los datos de la fila, también en el archivo', async () => {
     const dataDirectory = temporaryDataDirectory();
     const store = openItems(dataDirectory);

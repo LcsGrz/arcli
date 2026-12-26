@@ -70,6 +70,15 @@ export function openSqliteItemStore(options: ClientsDatabaseOptions): ItemStore 
       );
     },
 
+    // Después del CAE, como el `touch` de clientes: con la base tomada falla enseguida (y se avisa), no espera.
+    async touch(ids) {
+      await write(
+        (connection, context) => ids.forEach((id) => ITEMS_TABLE.touch(connection, id, context)),
+        () => undefined,
+        { quick: true },
+      );
+    },
+
     async update(updates) {
       return write(
         (connection, context) =>

@@ -48,6 +48,7 @@ interface SavedClientOutcome {
   /** En un lote con `--guardar-cliente`, por qué este comprobante no guardó su receptor. */
   readonly savedClientSkipped?: SaveClientSkipReason;
   readonly savedClientUseFailed?: unknown;
+  readonly savedItemsUseFailed?: unknown;
   readonly voucherKind?: { readonly shortcut: string };
   readonly voucherNumber?: number;
 }
@@ -82,6 +83,7 @@ export function describeSavedClientUse(
   options: { readonly skipped?: boolean } = {},
 ): string[] {
   const { savedClient, savedClientCountryFailed, savedClientSave, savedClientSkipped, savedClientUseFailed } = outcome;
+  const { savedItemsUseFailed } = outcome;
   const prefix = voucherPrefix(outcome);
   const skipped =
     savedClientSkipped === undefined || options.skipped === false
@@ -91,20 +93,25 @@ export function describeSavedClientUse(
   // Sin alias, el cliente va sin nombre: su id es un UUID que nadie reconoce.
   const name = savedClient?.alias === undefined ? '' : ` ${savedClient.alias}`;
   const notice = (failure: unknown, what: string): string[] => {
-    if (failure === undefined || savedClient === undefined) {
+    if (failure === undefined) {
       return [];
     }
 
     const { reason, suggestion } = causeOf(failure);
 
-    return [`No se pudo ${what}${name} (${reason}): lo emitido no cambia.${suggestion}`];
+    return [`No se pudo ${what} (${reason}): lo emitido no cambia.${suggestion}`];
   };
 
   return [
     ...skipped,
     ...saving,
-    ...notice(savedClientUseFailed, 'anotar el último uso del cliente'),
-    ...notice(savedClientCountryFailed, 'guardar el nombre del país en el cliente'),
+    ...(savedClient
+      ? [
+          ...notice(savedClientUseFailed, `anotar el último uso del cliente${name}`),
+          ...notice(savedClientCountryFailed, `guardar el nombre del país en el cliente${name}`),
+        ]
+      : []),
+    ...notice(savedItemsUseFailed, 'anotar el último uso de los ítems guardados'),
   ];
 }
 

@@ -126,6 +126,15 @@ describe('items de la E (propiedades)', () => {
         try {
           const parsed = parseItemArgument(raw);
 
+          // Con `@` adelante es uno guardado: su descripción sale de `arcli items`.
+          if ('item' in parsed) {
+            expect(raw.trim()).toMatch(/^@/);
+            expect(parsed.item).not.toBe('');
+            expect(parsed.cantidad).toBeGreaterThan(0);
+
+            return;
+          }
+
           expect(parsed.description.trim()).not.toBe('');
           expect(parsed.quantity).toBeGreaterThan(0);
           // El precio va con signo: 0 lo acepta WSFEX (1800) y los negativos van con la unidad 99, que se

@@ -9,7 +9,8 @@ import { lookupBillingSavedClients } from '../../modules/billing/billing.saved-c
 import type { VoucherShortcut } from '../../modules/catalog/voucher-kind.types';
 import type { StoredClient } from '../../modules/clients/client-store';
 import { isSaveClientRequested } from '../../modules/clients/client-to-save';
-import type { SavedClients } from '../../modules/clients/saved-client';
+import type { StoredItem } from '../../modules/items/item-store';
+import { lookupSavedItems } from '../../modules/items/saved-items';
 import { readJsonFile } from '../../services/files/read-json-file';
 import { systemClock } from '../../services/time/system-clock';
 
@@ -30,18 +31,17 @@ function planOf(
   shortcut: VoucherShortcut,
   defaults: BillingDefaults,
   clock: Clock,
-  savedClients: SavedClients | undefined,
-  clientsForSaving?: readonly StoredClient[],
-  collectErrors = false,
+  saved: Pick<
+    Parameters<typeof resolveBillingInputPlan>[0],
+    'clientsForSaving' | 'collectErrors' | 'savedClients' | 'savedItems'
+  > = {},
 ): BillingInputPlan {
   return resolveBillingInputPlan({
-    clientsForSaving,
-    collectErrors,
+    ...saved,
     defaults,
     flags: read.flags,
     // Se lee una sola vez: "hoy" es el mismo día para todo el lote, aunque cruce la medianoche.
     now: clock.now(),
-    savedClients,
     shortcut,
     source: read.source,
   });
@@ -59,12 +59,14 @@ export function parseBillingCommandPlan(
   defaults: BillingDefaults = {},
   clock: Clock = systemClock,
 ): BillingInputPlan {
-  return planOf(readBillingCommand(command), shortcut, defaults, clock, undefined);
+  return planOf(readBillingCommand(command), shortcut, defaults, clock);
 }
 
-/** Cómo buscar los clientes guardados de un comando (`savedClientsAccess`) y si el padrón puede completarlos. */
+/** Cómo buscar los clientes y los ítems guardados de un comando (`savedClientsAccess`) y si el padrón puede completarlos. */
 export interface BillingSavedClientsLookup {
   readonly find: (ref: string) => Promise<StoredClient>;
+  /** Los ítems guardados: se leen solo si se nombra alguno. */
+  readonly items?: () => Promise<readonly StoredItem[]>;
   /**
    * Los guardados, con `--guardar-cliente` o la clave `guardarCliente` (CLIENTES-1 PR 5): el alias de otro y la base
    * que no se puede leer cortan antes de ARCA. Sin esto, el alias se mira al guardar.
@@ -111,8 +113,9 @@ export async function loadBillingSourcePlan(
     padron: lookup.padron,
     source: read.source,
   });
+  const savedItems = await lookupSavedItems({ flags: read.flags, list: lookup.items, source: read.source });
   const clientsForSaving =
     lookup.list && isSaveClientRequested(read.flags.guardarCliente, read.source) ? await lookup.list() : undefined;
 
-  return planOf(read, shortcut, defaults, clock, savedClients, clientsForSaving, options.collectErrors);
+  return planOf(read, shortcut, defaults, clock, { clientsForSaving, savedClients, savedItems, ...options });
 }

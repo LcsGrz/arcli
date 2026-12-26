@@ -85,6 +85,8 @@ export interface BillingExecutionResult {
    * llama lo avisa en stderr (`describeSavedClientUse`). Sin cliente o si se anotó, no está.
    */
   readonly savedClientUseFailed?: unknown;
+  /** Lo mismo, de los ítems guardados que se facturaron. */
+  readonly savedItemsUseFailed?: unknown;
   /**
    * Al guardar el receptor como cliente (`--guardar-cliente`, CLIENTES-1 PR 5): lo que pasó, con el vínculo y el último
    * uso. No cambia la emisión; quien llama lo avisa en stderr (`describeSavedClientUses`).

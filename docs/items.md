@@ -1,6 +1,6 @@
 # Ítems
 
-Lo que vendés siempre, guardado en esta computadora con su precio, su unidad y su moneda. Se maneja con `arcli items` y funciona sin certificado ni conexión. Lo mismo se hace [en el asistente](#en-el-asistente), sin escribir comandos.
+Lo que vendés siempre, guardado en esta computadora con su precio, su unidad y su moneda. Se maneja con `arcli items` o [en el asistente](#en-el-asistente), sin certificado ni conexión, y se usa al facturar con una `@` adelante: `--item "@remera|2"`.
 
 ```bash
 arcli items agregar "Remera lisa" --precio 15000 --alias remera
@@ -39,6 +39,32 @@ Las señas y las bonificaciones no se guardan como ítems: son de cada comproban
 `arcli items` lista todos. Con un texto, filtra por descripción, alias o código, sin importar tildes ni mayúsculas.
 
 `arcli items ver <item>` muestra la ficha. `<item>` es su alias, su descripción entera o su id; con una `@` adelante (`@remera`) es lo mismo. Si no está, `ITEM_NOT_FOUND` sugiere hasta 3 parecidos. Si dos ítems tienen la misma descripción (el mismo producto en pesos y en dólares, por ejemplo), hay que nombrarlo por su alias o su id: el error te los dice. Si `remera` es el alias de uno y la descripción de otro, gana el alias: al otro llegás por su id, que está en `arcli items --json`, y con el id le podés poner un alias (`arcli items editar <id> --alias …`).
+
+## Facturar con ítems guardados
+
+En `--item`, una `@` adelante es un ítem guardado. Va con la cantidad; la descripción, el código, el precio y la unidad salen de lo guardado:
+
+```bash
+arcli fc --item "@remera|2" --cs --cfinal
+arcli fc --item "@remera|2|18000" --item "Envío|1|3500" --cs --cfinal   # otro precio, solo en este comprobante
+arcli fa --item "@Remera lisa|2" --cuit 30-54668997-9 --cs               # por su descripción
+arcli fe --item "@consultoria|10" --receptor-nombre "ACME LLC" --receptor-domicilio "123 Main St" \
+  --pais-destino 212 --actividad 620100 --previsualizar
+```
+
+- **Dónde va:** en todos los comprobantes: facturas, FCE, recibos, notas y la `E`. Es el mismo comprobante que con el ítem escrito entero.
+- **Cómo se nombra:** como en `arcli items ver`: alias, descripción entera o id, sin importar tildes ni mayúsculas. Si no está, `ITEM_NOT_FOUND`; si la descripción es de varios, el error dice cuáles.
+- **Con otro precio:** `"@remera|2|18000"` lo usa solo en ese comprobante. El guardado no cambia.
+- **La moneda:** el precio guardado no se convierte. Si el comprobante va en otra moneda es un error, salvo que escribas el precio.
+- **La unidad en la `E`:** va el código de ARCA de la unidad guardada. Una que ARCA no tiene (`hora`, o una tuya como `bolsa`) va como "otras unidades" (98), con un aviso.
+
+Esos errores salen antes de emitir. En un archivo de `--cargar`, también en un lote, el ítem va con `item` en lugar de `descripcion`, y `precioUnitario` es opcional:
+
+```json
+{ "items": [{ "item": "remera", "cantidad": 2 }] }
+```
+
+Al emitir se anota el último uso, y ese ítem pasa a estar primero en `arcli items`. Una vista previa no lo anota, y tampoco reintentar uno que quedó [pendiente](cli-reference.md#comprobantes-pendientes). Con la [conexión con IA](cli-reference.md#conexión-con-ia) no se pueden nombrar: los ítems van enteros.
 
 ## Aumentar o reducir los precios
 

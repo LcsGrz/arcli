@@ -119,7 +119,7 @@ async function reviewExportCommand(
     command,
     { defaultEmit: runtime.config.output.emitirPorDefecto, emitterCuit: runtime.cuit, voucherKind },
     savedClients.find,
-    savedClients.list,
+    savedClients,
   );
   // El aviso del certificado no es del comprobante: va una vez arriba (en texto ya salió aparte).
   const generalWarnings = exportCertificateWarnings(runtime);
@@ -189,7 +189,8 @@ export async function executeExportCommand(
     const leavesPending = readLeavePendingFlag(command);
     const runtime = dependencies.resolveRuntime(globalOptions, { service: 'wsfex' });
     const voucherKind = options.voucherKind ?? EXPORT_VOUCHER_KIND;
-    // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1).
+    // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1), o
+    // con un ítem guardado.
     const savedClients = savedClientsAccess(runtime.config, { quiet: runtime.outputJson });
 
     if (reviewing) {
@@ -208,7 +209,7 @@ export async function executeExportCommand(
       command,
       { defaultEmit: runtime.config.output.emitirPorDefecto, emitterCuit: runtime.cuit, voucherKind },
       savedClients.find,
-      savedClients.list,
+      savedClients,
     );
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
     const interactive = !runtime.outputJson && isInteractiveTerminal();
@@ -339,6 +340,7 @@ export async function executeExportCommand(
               records,
               resolved,
               runtime: { ...runtime, config },
+              savedItems: savedClients.itemStore(),
               seenSales,
               warnings,
             }),

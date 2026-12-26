@@ -138,7 +138,7 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
   },
   {
     description:
-      'ítem del comprobante: "codigo|descripcion|cantidad|precio|unidad" (código y unidad opcionales). Repetible; el total es la suma',
+      'ítem del comprobante: "codigo|descripcion|cantidad|precio|unidad" (código y unidad opcionales), o uno guardado con arcli items: "@item|cantidad" (y "|precio" para usar otro). Repetible; el total es la suma',
     flags: '--item <partes>',
     parser: repeatable(parseItemArgument),
   },

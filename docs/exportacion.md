@@ -49,6 +49,8 @@ Hasta la 3.0, `--cliente` con un nombre que no es un cliente guardado y `--domic
 
 ARCA pide al menos un renglón (ítem). Cada `--item` es `"descripcion|cantidad|precio|unidad"` (la unidad es opcional) y el total es la suma de los renglones, cada uno redondeado a dos decimales. La unidad se puede escribir como la decís: `kg`, `litros`, `m2` o `hora` ([nombres comunes](validation-rules.md#unidades-comunes)). ARCA no tiene horas: van como "otras unidades" (98), con un aviso antes de emitir.
 
+Un [ítem guardado](items.md#facturar-con-ítems-guardados) va con `@` y la cantidad: `--item "@consultoria|10"`. Su precio tiene que estar en la moneda de la factura, que si no la decís son dólares.
+
 Un solo renglón, para un servicio:
 
 ```bash

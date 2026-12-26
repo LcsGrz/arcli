@@ -5,7 +5,7 @@ import { describeReceived, expecting, type JsonInputKeys, parseJsonInput } from 
 import type { SaveClientFlag } from '../clients/client-to-save';
 import { emailJsonSchema } from '../email/email-request';
 import { associatedVoucherJsonSchema } from '../vouchers/associated-voucher.json-input';
-import { itemJsonSchema } from '../vouchers/voucher-item.json-input';
+import { ITEM_JSON_KEYS, writtenItemJsonSchema } from '../vouchers/voucher-item.json-input';
 
 const EXPORT_TYPE_CODES: readonly unknown[] = ['1', '2', '4'];
 
@@ -40,7 +40,7 @@ export const exportJsonInputSchema = z
     idSolicitud: z.number().optional(),
     idioma: z.number().optional(),
     incoterm: z.string().optional(),
-    items: z.array(itemJsonSchema).optional(),
+    items: z.array(writtenItemJsonSchema).optional(),
     mismaMoneda: z.boolean().optional(),
     monto: z.number().optional(),
     montoTotal: z.number().optional(),
@@ -88,7 +88,7 @@ const JSON_KEYS: JsonInputKeys = {
     // `monto` esta deprecada: se acepta, pero no se sugiere.
     '': Object.keys(exportJsonInputSchema.shape).filter((key) => key !== 'monto'),
     comprobanteAsociado: Object.keys(associatedVoucherJsonSchema.shape),
-    items: Object.keys(itemJsonSchema.shape),
+    items: ITEM_JSON_KEYS,
   },
   flagHints: FLAG_NAME_HINTS,
 };
