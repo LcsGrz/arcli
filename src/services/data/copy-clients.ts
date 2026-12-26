@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import { clientsDatabaseAccess, type ClientsDatabaseOptions } from './clients-database-access';
 import type { SqliteConnection, SqliteRow } from './sqlite-driver';
 
@@ -6,30 +8,67 @@ export type ClientsCopy =
   | { readonly clients: number; readonly items: number; readonly kind: 'copiado' }
   | { readonly kind: 'sin-datos' | 'ya-tiene' };
 
-/** Lo vigente. La cuenta bancaria habitual de un cliente no va: es una de la config del otro CUIT. */
-const QUERIES = {
-  clientes: `SELECT *, json_remove(valores_por_defecto, '$.abc.cuenta') AS valores_por_defecto
-    FROM clientes WHERE borrado_el IS NULL`,
-  contactos: `SELECT cliente_id, medio, valor, valor_normalizado, orden, fuente, ultimo_uso_el, extras, creado_el,
-    actualizado_el FROM contactos WHERE borrado_el IS NULL ORDER BY id`,
-  items: 'SELECT * FROM items WHERE borrado_el IS NULL',
-} as const;
+const STAMPS = [
+  ...['ultimo_uso_el', 'extras', 'creado_el', 'actualizado_el'],
+  ...['version_arcli_guardado', 'version_arcli_actualizado', 'esquema_guardado', 'esquema_actualizado'],
+] as const;
 
-type Table = keyof typeof QUERIES;
+/**
+ * Las columnas que se copian: todas menos `borrado_el`, porque va solo lo vigente. El id de un contacto lo da la base (un
+ * test las compara con las del esquema).
+ *
+ * @internal Exportado para los tests.
+ */
+export const COPIED_COLUMNS = {
+  clientes: [
+    ...['id', 'tipo_documento', 'numero_documento', 'nombre', 'nombre_busqueda', 'nombre_fantasia', 'alias'],
+    ...['domicilio', 'condicion_iva', 'pais', 'cuit_pais', 'id_impositivo', 'contacto', 'valores_por_defecto'],
+    ...['notas', 'padron_consultado_el', ...STAMPS],
+  ],
+  contactos: [
+    ...['cliente_id', 'medio', 'valor', 'valor_normalizado', 'orden', 'fuente', 'ultimo_uso_el', 'extras'],
+    ...['creado_el', 'actualizado_el'],
+  ],
+  items: [...['id', 'alias', 'descripcion', 'descripcion_busqueda', 'precio', 'moneda', 'unidad', 'codigo', ...STAMPS]],
+} as const satisfies Record<string, readonly string[]>;
 
-const readRows = (connection: SqliteConnection): Record<Table, readonly SqliteRow[]> => ({
-  clientes: connection.all(QUERIES.clientes),
-  contactos: connection.all(QUERIES.contactos),
-  items: connection.all(QUERIES.items),
-});
+type Table = keyof typeof COPIED_COLUMNS;
 
-/** `REPLACE`: si ahí hubo una copia y se eliminó, quedan sus filas vacías con el mismo id. Con algo vigente no se llega. */
+const TABLES = ['clientes', 'contactos', 'items'] as const satisfies readonly Table[];
+
+const habitualSchema = z.looseObject({ abc: z.looseObject({}).optional() });
+
+/** La cuenta bancaria habitual de un cliente no va: es una de la config del otro CUIT. */
+function withoutAccount(client: SqliteRow): SqliteRow {
+  const saved = client.valores_por_defecto;
+
+  if (typeof saved !== 'string') {
+    return client;
+  }
+
+  const { abc, ...rest } = habitualSchema.parse(JSON.parse(saved));
+
+  // `JSON.stringify` no escribe lo que está en `undefined`.
+  return { ...client, valores_por_defecto: JSON.stringify({ abc: abc && { ...abc, cuenta: undefined }, ...rest }) };
+}
+
+const readRows = (connection: SqliteConnection): Record<Table, readonly SqliteRow[]> => {
+  const read = (table: Table) =>
+    connection.all(`SELECT ${COPIED_COLUMNS[table].join(', ')} FROM ${table} WHERE borrado_el IS NULL ORDER BY id`);
+
+  return { clientes: read('clientes').map(withoutAccount), contactos: read('contactos'), items: read('items') };
+};
+
+/** Con el id ya usado: ahí hubo una copia y se eliminó, y la fila quedó vacía. Con algo vigente no se llega. */
 function insertRows(connection: SqliteConnection, table: Table, rows: readonly SqliteRow[]): void {
-  for (const row of rows) {
-    const columns = Object.keys(row);
+  const columns: readonly string[] = COPIED_COLUMNS[table];
+  const values = columns.map((name) => `:${name}`).join(', ');
+  const assignments = columns.map((name) => `${name} = excluded.${name}`).join(', ');
 
+  for (const row of rows) {
     connection.run(
-      `INSERT OR REPLACE INTO ${table} (${columns.join(', ')}) VALUES (${columns.map((name) => `:${name}`).join(', ')})`,
+      `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${values})
+      ON CONFLICT (id) DO UPDATE SET ${assignments}, borrado_el = NULL`,
       row,
     );
   }
@@ -66,9 +105,7 @@ export async function copyClientsAndItems(
       return existing.size === own.length && own.every((id) => existing.has(id)) ? done : { kind: 'ya-tiene' };
     }
 
-    insertRows(connection, 'clientes', rows.clientes);
-    insertRows(connection, 'contactos', rows.contactos);
-    insertRows(connection, 'items', rows.items);
+    TABLES.forEach((table) => insertRows(connection, table, rows[table]));
 
     return done;
   });

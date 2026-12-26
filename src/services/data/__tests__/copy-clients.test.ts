@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 
 import { companyClient } from '../../../modules/clients/__tests__/client-store.fixtures';
 import { itemData } from '../../../modules/items/__tests__/items.fixtures';
+import { COPIED_COLUMNS } from '../copy-clients';
 import { type ClientsDatabaseOptions, copyClientsAndItems, openSqliteClientStore, openSqliteItemStore } from '../index';
 
 import {
@@ -77,4 +78,17 @@ it('después de eliminar lo copiado se puede copiar de nuevo', async () => {
 
   expect(await copyClientsAndItems(from, to)).toMatchObject({ clients: 1, items: 1, kind: 'copiado' });
   expect(await openSqliteClientStore(to).list()).toMatchObject([{ emails: client.emails, id: client.id }]);
+});
+
+it('copia todas las columnas: una nueva del esquema no se pierde sin aviso', async () => {
+  const { dataDirectory } = await setUp();
+
+  for (const [table, copied] of Object.entries(COPIED_COLUMNS)) {
+    const columns = inspect(clientsFile(dataDirectory), (database) =>
+      database.prepare(`PRAGMA table_info(${table})`).all(),
+    ).map(({ name }) => String(name));
+    const own = table === 'contactos' ? ['borrado_el', 'id'] : ['borrado_el'];
+
+    expect([...copied, ...own].sort(), table).toEqual(columns.sort());
+  }
 });
