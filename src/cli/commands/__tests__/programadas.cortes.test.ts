@@ -5,8 +5,20 @@ import { describe, expect, it, vi } from 'vitest';
 import { VERIFY_LIMIT_MS } from '../../../lib/time/times';
 import { pendingDatabaseFile } from '../../../testing/pending-database';
 
-import { arca, discard, EXPIRED, location, queue, rowOf, run, seen, writeConfig } from './pendientes.fixture';
 import {
+  arca,
+  arcaIsDown,
+  discard,
+  EXPIRED,
+  location,
+  queue,
+  rowOf,
+  run,
+  seen,
+  writeConfig,
+} from './pendientes.fixture';
+import {
+  arcaRejects,
   authorized,
   emissions,
   FC,
@@ -175,6 +187,9 @@ describe('un corte', () => {
 
     expect(taken).toBe(true);
     expect(outcomes(json)).toEqual(['sin-emitir: otro-arcli-lo-emite']);
+    // El número que tomó el otro puede terminar siendo el de otra venta: se nombra por su id.
+    expect(json.resultados[0].mensaje).toContain(id.slice(0, 8));
+    expect(json.resultados[0].mensaje).not.toContain(String(NEXT).padStart(8, '0'));
     expect(json.avisos.join(' ')).not.toContain('no se vuelve a mandar solo');
     expect(emissions()).toEqual([]);
   });
@@ -274,6 +289,92 @@ describe('otra venta igual', () => {
     expect(outcomes(json)).toEqual(['sin-emitir: dudoso']);
     expect(code).toBe(1);
     expect(authorized()).toEqual([NEXT]);
+  });
+
+  it('dos programadas iguales a consumidor final para el mismo día salen las dos', async () => {
+    await programada(FC);
+    await programada(FC);
+    on(20);
+    expect((await correr()).json).toMatchObject({ emitidos: 2, sinEmitir: 0 });
+    expect(authorized()).toEqual([NEXT, NEXT + 1]);
+  });
+
+  it('la que no salió su día: avisa al emitirla a mano, y al reintentarla la decide la persona', async () => {
+    const { id } = await programada(FC);
+    const short = id.slice(0, 8);
+
+    on(20);
+    arcaIsDown(NUMBER_QUERIES);
+    expect(outcomes((await correr()).json)).toEqual(['sin-emitir: arca-no-contesta']);
+    arca().respond(() => undefined);
+
+    const { avisos } = jsonOf(await aMano(FC));
+
+    expect(avisos.join(' ')).toMatch(/estaba programada para el 20\/11\/2026 y no se emitió/);
+    expect(avisos.join(' ')).toContain(`arcli pendientes descartar ${short} --testing`);
+    expect(avisos.join(' ')).not.toContain('programadas cancelar');
+
+    const retried = await run('pendientes', 'reintentar', short, '--emitir', '--testing', '--json');
+
+    expect(outcomes(jsonOf(retried))).toEqual(['sin-emitir: dudoso']);
+    expect(authorized()).toEqual([NEXT]);
+
+    // Sigue sin resolver: `correr` lo recuerda y no da 0.
+    const { code, json } = await correr();
+
+    expect(code).toBe(1);
+    expect(json.avisos.join(' ')).toMatch(/puede ser una venta que ya está emitida/);
+    expect(json.avisos.join(' ')).not.toContain('no se emitió');
+    expect(json.avisos.join(' ')).toContain(`arcli pendientes reintentar ${short} --testing`);
+    // Y una tercera igual avisa con lo que se sabe.
+    expect(jsonOf(await run(...FC, '--previsualizar', '--testing', '--json')).avisos.join(' ')).toMatch(
+      /puede ser una venta que ya está emitida .*pendientes reintentar/,
+    );
+  });
+
+  it('una sin confirmar de otro día avisa que puede estar emitida', async () => {
+    const { id } = await programada(FC);
+
+    on(20);
+    arca().respond((operation) =>
+      operation === 'FECAESolicitar' || (operation === 'FECompConsultar' && emissions().length > 0)
+        ? { corta: () => undefined }
+        : undefined,
+    );
+    await correr();
+    arca().respond(() => undefined);
+
+    const { avisos } = jsonOf(await run(...FC, '--previsualizar', '--testing', '--json'));
+
+    expect(avisos.join(' ')).toMatch(/no se sabe si se emitió/);
+    expect(avisos.join(' ')).toContain(`arcli pendientes reintentar ${id.slice(0, 8)} --testing`);
+  });
+
+  it('con el precio de ese día, avisa de una igual a la que no salió', async () => {
+    await run('items', 'agregar', 'Abono', '--precio', '1000', '--alias', 'abono');
+    await programada(['fc', '--cs', '--cfinal', '--item', '@abono|1']);
+    await run('items', 'editar', 'abono', '--precio', '2000');
+    on(20);
+    arcaIsDown(NUMBER_QUERIES);
+    await correr();
+    arca().respond(() => undefined);
+
+    const preview = await run('fc', '-m', '2000', '--cs', '--cfinal', '--previsualizar', '--testing', '--json');
+
+    expect(jsonOf(preview).avisos.join(' ')).toMatch(/estaba programada para el 20\/11\/2026/);
+  });
+
+  it('una que ARCA rechazó se recuerda en cada correr', async () => {
+    await programada(FC);
+    on(20);
+    arcaRejects(10_016);
+    expect(outcomes((await correr()).json)).toEqual(['sin-emitir: rechazado']);
+    arca().respond(() => undefined);
+
+    const { code, json } = await correr();
+
+    expect(code).toBe(1);
+    expect(json.avisos.join(' ')).toMatch(/estaba programado para el 20\/11\/2026 y no se emitió/);
   });
 
   it('una distinta no avisa, ni una cancelada', async () => {

@@ -24,14 +24,15 @@ export interface SavedWarningsInput extends Omit<LimitWarningInput, 'vouchers'> 
 /** Si ya hay uno igual, emitido o programado, en cada uno, y si se pasa el tope del monotributo, una vez, en el primero. */
 export async function findSavedWarnings(input: SavedWarningsInput): Promise<ReadonlyArray<readonly string[]>> {
   const repeated = await findRepeatedVouchers(input.vouchers, input.records, input.rows);
-  const scheduled = await Promise.all(
-    input.vouchers.map(({ request }) => findScheduledAlike(request, input.pendings).catch(() => [])),
-  );
+  const scheduled = await findScheduledAlike(
+    input.vouchers.map(({ request }) => request),
+    input.pendings,
+  ).catch(() => []);
   const limit = await findLimitWarning(input);
 
   return repeated.map((warnings, position) => [
     ...warnings,
-    ...(scheduled[position] ?? []).map(scheduledAlikeNotice),
+    ...(scheduled[position] ?? []).map((pending) => scheduledAlikeNotice(pending, input.environment)),
     ...(limit && position === 0 ? [limit] : []),
   ]);
 }

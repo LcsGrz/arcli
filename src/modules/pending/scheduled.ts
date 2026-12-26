@@ -18,7 +18,14 @@ import { sumItems, type VoucherItemInput } from '../vouchers/voucher-item';
 import { type ItemJson, itemsFromJson } from '../vouchers/voucher-item.json-input';
 import { toCents } from '../vouchers/voucher-record.values';
 
-import { requestData, saleFingerprint, saleKeyOf, type SaleRequest, scheduledFingerprint } from './pending-request';
+import {
+  requestData,
+  saleFingerprint,
+  saleKeyOf,
+  saleKeyText,
+  type SaleRequest,
+  scheduledFingerprint,
+} from './pending-request';
 import type { NotRetriedReason, RetryResult } from './pending-retry.types';
 import { failedBefore, notEmitted, settled } from './pending-retry-results';
 import type {
@@ -32,7 +39,7 @@ import type {
   StoredPending,
 } from './pending-store';
 import { CUT_BEFORE_SENDING } from './pending-texts';
-import { decideEvent } from './pending-transitions';
+import { decideEvent, storedKeyOf } from './pending-transitions';
 
 /*
  * Los comprobantes programados: se aprueban una vez, con la vista previa del día en que salen, y ese día los emite
@@ -266,7 +273,7 @@ export async function prepareScheduled(
 
     return outcome.kind === 'done'
       ? { notices: prices?.changes ?? [], scheduled, toSend: outcome.pending, turn }
-      : { result: takenByOther(outcome, scheduled) };
+      : { result: takenByOther(outcome, notEmitted('otro-arcli-lo-emite', scheduled)) };
   } catch (error) {
     return {
       result:
@@ -287,17 +294,26 @@ async function leave(
   store: PendingStore,
 ): Promise<RetryResult> {
   const outcome = await store.record(scheduled, { error: { codigo: reason, texto }, hecho: 'no-salio' });
+  const result = notEmitted(reason, scheduled, { cause: new InputValidationError(texto) });
 
-  return outcome.kind === 'done'
-    ? notEmitted(reason, outcome.pending, { cause: new InputValidationError(texto) })
-    : takenByOther(outcome, scheduled);
+  return outcome.kind === 'done' ? { ...result, pending: outcome.pending } : takenByOther(outcome, result);
 }
 
-const takenByOther = (outcome: PendingOutcome, pending: StoredPending): RetryResult => {
-  const now = outcome.kind === 'not-found' ? pending : outcome.pending;
+/** Otro ARCLI o la persona lo cambió mientras tanto: manda cómo quedó. Si sigue sin enviar, lo que nos pasó vale igual. */
+function takenByOther(outcome: PendingOutcome, result: RetryResult): RetryResult {
+  if (outcome.kind === 'not-found') {
+    return notEmitted('base-no-disponible', result.pending);
+  }
 
-  return settled(now) ?? notEmitted('otro-arcli-lo-emite', now);
-};
+  const { pending } = outcome;
+
+  if (pending.estado === 'sin-enviar') {
+    return { ...result, pending };
+  }
+
+  // Lo que queda es que al otro le quedó en duda, o que ARCA se la rechazó.
+  return settled(pending) ?? notEmitted(pending.estado === 'sin-confirmar' ? 'sin-confirmar' : 'rechazado', pending);
+}
 
 /** La cola para `retryPendings`, y los que todavía no soltó. */
 export interface ReleasingStore {
@@ -378,7 +394,7 @@ export async function settleNotSent(
 ): Promise<readonly RetryResult[]> {
   const settledResults: RetryResult[] = [];
 
-  for (const result of results) {
+  for (let result of results) {
     const { id } = result.pending;
 
     if (
@@ -387,9 +403,13 @@ export async function settleNotSent(
       result.reason !== 'otro-arcli-lo-emite' &&
       !(STAYS_SCHEDULED.has(result.reason) && stillScheduled(id))
     ) {
-      await store
+      const outcome = await store
         .record(result.pending, { error: { codigo: result.reason, texto: whyNot(result) }, hecho: 'no-salio' })
         .catch(() => undefined);
+
+      if (outcome && outcome.kind !== 'done') {
+        result = takenByOther(outcome, result);
+      }
     }
 
     settledResults.push({ ...result, pending: stillScheduled(id) ?? result.pending });
@@ -400,16 +420,29 @@ export async function settleNotSent(
 
 /** Los que ya pasaron su día y no se resolvieron: no salen solos, y `correr` los recuerda. */
 export const leftBefore = (scheduled: readonly StoredPending[]): readonly StoredPending[] =>
-  scheduled.filter(({ estado }) => estado === 'sin-enviar' || estado === 'sin-confirmar');
+  scheduled.filter(isUnresolved);
 
-/** Los que esperan su día y son una venta igual a `request`, con la misma regla que frena una repetida (`isEqualSale`). */
+const isUnresolved = ({ estado }: StoredPending) =>
+  estado === 'sin-enviar' || estado === 'sin-confirmar' || estado === 'a-revisar';
+
+/**
+ * De cada venta, las programadas iguales, con la misma regla que frena una repetida (`isEqualSale`): las que esperan su día
+ * y las que ya lo pasaron sin resolverse. Lee la cola una sola vez.
+ */
 export async function findScheduledAlike(
-  request: SaleRequest,
+  requests: readonly SaleRequest[],
   store: Pick<PendingStore, 'findAlike'>,
-): Promise<readonly StoredPending[]> {
-  const venta = saleFingerprint(request);
-
-  return (await store.findAlike([saleKeyOf(request)])).filter(
-    ({ contexto, estado }) => estado === 'programado' && contexto?.programada?.venta === venta,
+): Promise<ReadonlyArray<readonly StoredPending[]>> {
+  const alike = (await store.findAlike(requests.map(saleKeyOf))).filter(
+    (pending) => pending.contexto?.programada && (pending.estado === 'programado' || isUnresolved(pending)),
   );
+
+  return requests.map((request) => {
+    const key = saleKeyText(saleKeyOf(request));
+    const venta = saleFingerprint(request);
+
+    return alike.filter(
+      (pending) => storedKeyOf(pending).includes(key) && pending.contexto?.programada?.venta === venta,
+    );
+  });
 }

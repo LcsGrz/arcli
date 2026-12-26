@@ -124,6 +124,12 @@ export interface RetryOptions extends EmissionInterruption {
     readonly billing: BillingGateway;
     readonly exportation: ExportGateway;
   };
+  /**
+   * El envío automático de las programadas (`arcli programadas correr`): una igual a consumidor final sin documento no las
+   * frena, porque un precio fijo repetido es otra venta, y al emitir la otra a mano ya se avisó (`findScheduledAlike`).
+   * Después de su día no vale: las decide la persona, como cualquier pendiente.
+   */
+  readonly isScheduledRun?: boolean;
   /** Los comprobantes de esta computadora: el que tiene CAE se guarda antes de cerrar su pendiente. */
   readonly records?: VoucherRecordStore;
   readonly runtime: BillingRuntime & { readonly config: ArcliConfig };

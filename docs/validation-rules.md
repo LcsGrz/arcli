@@ -477,7 +477,8 @@ Al emitir, o al programar, una venta igual a una que espera su día, la vista pr
 
 - **Igual** es el mismo CUIT y entorno, tipo, punto de venta, receptor, total y moneda, sin importar la fecha. Si la programada lleva ítems guardados, se compara con el total del día en que la programaste.
 - **Si la emitís igual y la programada tiene el receptor identificado,** cuando le toque no sale: queda en los pendientes para que decidas si es la misma.
-- **Si es a consumidor final sin documento,** la programada sale: un precio fijo repetido es lo normal.
+- **Si es a consumidor final sin documento,** la programada sale ese día con `arcli programadas correr`: un precio fijo repetido es lo normal.
+- **Si pasó su día y no salió,** también avisa: si no se emitió, con el comando para descartarla; si puede estar emitida, con el que la revisa. Al reintentarla, una igual ya emitida la frena siempre, también a consumidor final, para que decidas si es la misma.
 
 ### Clientes (`arcli clientes`)
 

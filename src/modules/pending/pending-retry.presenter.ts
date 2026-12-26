@@ -216,7 +216,7 @@ function notEmittedText(
       }`;
     }
     case 'arca-no-contesta':
-      return `${label}: no se mandó, porque no pudimos consultar ARCA${causeText(cause)}. Sigue pendiente${pending.numero === undefined ? '' : ' y puede estar emitido'}: probá de nuevo en unos minutos. ${upperFirst(checkArcaText(surface))} ves si ARCA responde.`;
+      return `${label}: no se mandó, porque no pudimos consultar ARCA${causeText(cause)}. ${upperFirst(staysText(pending))}${pending.numero === undefined ? '' : ' y puede estar emitido'}: probá de nuevo en unos minutos. ${upperFirst(checkArcaText(surface))} ves si ARCA responde.`;
     case 'base-no-disponible':
       return `${label}: no se mandó, porque no se pudo usar la base de pendientes de esta computadora${failure ? `: ${reasonText(failure)}` : ''}. ${upperFirst(staysText(pending))}.`;
     case 'cancelado':
@@ -246,7 +246,8 @@ function notEmittedText(
     case 'numero-tomado':
       return `${label}: no se emitió, porque otro programa ocupó cada número con que lo mandamos. Sigue pendiente: probá de nuevo cuando el otro programa termine.`;
     case 'otro-arcli-lo-emite':
-      return `${label}: no se mandó, porque lo está emitiendo otro ARCLI. Mirá cómo quedó ${inAssistant ? IN_ASSISTANT_PENDINGS : `con ${listCommand(environment)}`}.`;
+      // Por su id: el número con que lo está mandando el otro todavía puede cambiar, y terminar siendo el de otra venta.
+      return `${saleLabel(pending)}: no se mandó, porque ${pending.estado === 'enviando' ? 'lo está emitiendo otro ARCLI' : 'otro ARCLI lo tomó primero'}. Mirá cómo quedó ${inAssistant ? IN_ASSISTANT_PENDINGS : `con ${listCommand(environment)}`}.`;
     case 'otro-sin-confirmar':
       return `${label}: no se mandó${
         waitsFor

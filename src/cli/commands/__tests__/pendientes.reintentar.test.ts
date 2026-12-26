@@ -789,6 +789,22 @@ describe('lo que no hace al reintentar', () => {
   });
 });
 
+describe('la config cambia mientras espera', () => {
+  it('A sin enviar, sin alícuota escrita: sale con el 21 % que se vio', async () => {
+    const pending = await unsent(['fa', '-m', '1210', '--cs', '--cuit', '20123456786', '--ir-ri']);
+
+    writeConfig({ alicuotaPorDefecto: '10.5' });
+
+    const { json } = await retryJson(...EMIT);
+
+    expect(outcomesOf(json)).toEqual(['emitido']);
+    expect(savedState(pending)[0]).toBe('emitido');
+    // 21 %: Id 5, neto 1000 e IVA 210.
+    expect(JSON.stringify(emissions().at(-1))).toMatch(/AlicIva.{0,20}Id\W+5\W/);
+    expect(JSON.stringify(emissions().at(-1))).toContain('210');
+  });
+});
+
 describe('algo falla antes de mandarlo', () => {
   it.each(SERVICES)('$name: ARCA no contesta la consulta: sigue pendiente y no se manda', async ({ args }) => {
     const pending = await unconfirmed(args);

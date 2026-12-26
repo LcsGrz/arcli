@@ -20,17 +20,15 @@ export type SaleRequest = ExportVoucherPayload | UnnumberedVoucherRequest;
 
 /** Los campos de una solicitud que dicen qué venta es, sin su número: no cambian al reintentarla. */
 function saleOf(request: SaleRequest): readonly unknown[] {
-  return 'CbteTipo' in request
-    ? [request.DocTipo, request.DocNro, toCents(request.ImpTotal), request.MonId]
-    : [
-        request.Cliente,
-        request.Dst_cmp,
-        request.Cuit_pais_cliente,
-        request.Id_impositivo,
-        toCents(request.Imp_total),
-        request.Moneda_Id,
-      ];
+  const { moneda, totalCentavos } = saleKeyOf(request);
+
+  return [...receiverOf(request), totalCentavos, moneda];
 }
+
+const receiverOf = (request: SaleRequest): readonly unknown[] =>
+  'CbteTipo' in request
+    ? [request.DocTipo, request.DocNro]
+    : [request.Cliente, request.Dst_cmp, request.Cuit_pais_cliente, request.Id_impositivo];
 
 /** A consumidor final sin documento. La E siempre lleva su receptor. */
 export const hasNoReceiver = (request: SaleRequest): boolean => 'DocNro' in request && request.DocNro === 0;
@@ -76,9 +74,11 @@ export const saleKeyText = ({ moneda, puntoVenta, tipo, totalCentavos }: SaleKey
 export const isEqualSale = (a: SaleRequest, b: SaleRequest): boolean =>
   saleKeyText(saleKeyOf(a)) === saleKeyText(saleKeyOf(b)) && hasSameContent(a, b);
 
-/** La misma regla para una programada, que no guarda su solicitud: dos ventas iguales dan la misma. */
-export const saleFingerprint = (request: SaleRequest): string =>
-  hashOf([saleKeyText(saleKeyOf(request)), saleOf(request)]);
+/**
+ * El receptor de una programada, que no guarda su solicitud: con la misma clave (`SaleKey`), dos ventas iguales dan la
+ * misma (`isEqualSale`). Sin el total, que puede cambiar el día en que sale.
+ */
+export const saleFingerprint = (request: SaleRequest): string => hashOf(receiverOf(request));
 
 /**
  * El tipo con que va uno que nunca se mandó. Una nota A cargada sin saber si su asociado es el común o el sujeto a

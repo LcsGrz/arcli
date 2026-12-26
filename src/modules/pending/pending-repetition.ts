@@ -1,4 +1,4 @@
-import { hasNoReceiver, isEqualSale, type SaleRequest } from './pending-request';
+import { isEqualSale, type SaleRequest } from './pending-request';
 import type { StoredPending } from './pending-store';
 import { sendingTimeLeft } from './pending-times';
 import { isDoubtful, isRepeated, oldestFirst } from './pending-transitions';
@@ -31,9 +31,6 @@ function mayBeSame(a: StoredPending, b: StoredPending): boolean {
 /**
  * Las que pueden ser `pending`, que va con `request`, sin las emitidas que la persona ya dijo que son otra venta.
  * `requestOf`: con qué va cada una, si se sabe.
- *
- * De una programada a consumidor final sin documento, ninguna: un precio fijo repetido es otra venta, y al emitir la otra a
- * mano ya se avisó (`findScheduledAlike`).
  */
 export const sameSalesOf = (
   pending: StoredPending,
@@ -41,18 +38,16 @@ export const sameSalesOf = (
   alike: readonly StoredPending[],
   requestOf: (other: StoredPending) => SaleRequest | undefined,
 ): readonly StoredPending[] =>
-  pending.contexto?.programada && hasNoReceiver(request)
-    ? []
-    : alike.filter((other) => {
-        const sent = requestOf(other);
+  alike.filter((other) => {
+    const sent = requestOf(other);
 
-        return (
-          mayBeSame(pending, other) &&
-          !(other.cae !== undefined && pending.hallazgo?.otras?.includes(other.cae)) &&
-          sent !== undefined &&
-          isEqualSale(sent, request)
-        );
-      });
+    return (
+      mayBeSame(pending, other) &&
+      !(other.cae !== undefined && pending.hallazgo?.otras?.includes(other.cae)) &&
+      sent !== undefined &&
+      isEqualSale(sent, request)
+    );
+  });
 
 /** Se vio su número libre cuando su solicitud ya no podía llegar: no está emitida, y solo sale si se la manda de nuevo. */
 const isKnownFree = ({ enviadoEl, estado, verificadoEl }: StoredPending): boolean =>

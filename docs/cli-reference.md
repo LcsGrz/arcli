@@ -1702,13 +1702,13 @@ Los cuatro miran todos tus CUIT, en testing y en producción. Con `--emisor`, `-
 - **Sale lo que viste,** con la fecha del día en que sale. Si con los datos o las reglas de ese día quedaría distinto, no se emite y queda dicho por qué.
 - **Con ítems guardados (`@`),** va el precio que tengan ese día, y lo avisa. Uno que se borró, o que cambió de moneda, no deja salir el comprobante.
 - **Si lo corrés tarde,** sale hasta 3 días después, con la fecha de ese día. Pasados los 3 días, o si ya es otro mes, no sale.
-- **Si mientras espera emitís o programás otra igual,** un aviso te lo dice, con su id, y no frena nada. Si es a consumidor final sin documento, la programada sale igual; con el receptor identificado queda para que decidas si es la misma. Ver [Una venta igual a una programada](validation-rules.md#una-venta-igual-a-una-programada).
+- **Si mientras espera emitís o programás otra igual,** un aviso te lo dice, con su id, y no frena nada. Si es a consumidor final sin documento, la programada sale igual ese día; con el receptor identificado queda para que decidas si es la misma. Ver [Una venta igual a una programada](validation-rules.md#una-venta-igual-a-una-programada).
 - **Lo que no sale** queda en los [pendientes](#comprobantes-pendientes) con el motivo, y `arcli pendientes reintentar` te pregunta antes de emitirlo. No se vuelve a mandar solo, y `correr` lo recuerda hasta que lo resuelvas.
 - **Si se corta mientras corre,** termina el que se estaba mandando y los demás siguen programados: salen la próxima vez que lo corras.
 - **Si el certificado está vencido** o falta algo de la config de un CUIT, los suyos siguen programados y los de los otros salen. Lo mismo si no se puede leer lo guardado de uno: se avisa y se sigue. Al programar y en la lista se avisa si el certificado vence antes.
 - **Una sola vez:** se puede correr varias veces, o en dos ventanas a la vez.
 - **No va con** `--fecha`, `--email`, `--exportar-pdf`, `--guardar-cliente`, `--numero`, `--id-solicitud` ni un lote. En moneda extranjera hace falta `--cotizacion-moneda`: la de ARCA de ese día no sería la que viste.
-- **Código de salida de `correr`:** `0` si salieron todos o no había ninguno; `2` si ARCA rechazó alguno; `1` si alguno no salió, o si queda uno de otro día sin enviar o sin confirmar. El formato está en [Entrada y salida](input-output.md#comprobantes-programados-programadas).
+- **Código de salida de `correr`:** `0` si salieron todos o no había ninguno; `2` si ARCA rechazó alguno; `1` si alguno no salió, o si queda uno de otro día sin resolver: sin enviar, sin confirmar o para revisar. El formato está en [Entrada y salida](input-output.md#comprobantes-programados-programadas).
 
 ## Configuración
 

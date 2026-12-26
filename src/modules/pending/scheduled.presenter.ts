@@ -21,10 +21,18 @@ import { type Issuer, issuerLabel } from '../config/issuers';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
 
-import { cancelScheduledCommand, listCommand, retryCommand, RUN_SCHEDULED_COMMAND, shortId } from './pending-commands';
+import {
+  cancelScheduledCommand,
+  discardCommand,
+  listCommand,
+  retryCommand,
+  RUN_SCHEDULED_COMMAND,
+  shortId,
+} from './pending-commands';
 import { hasRejection, isAllIssued, resultsOf, type RetryReport, serializeRetry } from './pending-retry.presenter';
 import type { RetryResult } from './pending-retry.types';
 import type { StoredPending } from './pending-store';
+import { isDoubtful } from './pending-transitions';
 import { orNull, saleLine, shortLabel, statusText, totalLabel, voucherLabel } from './pendings.presenter';
 import { fullItems, hasPricesOfTheDay, lastDayToRun } from './scheduled';
 
@@ -220,13 +228,20 @@ export function runFailureNotices({ failure, ...scope }: ScheduledRun): string[]
   return [`${what} de ${scopeText(scope)}: ${message}${left}${sugerencia ? ` ${sugerencia}` : ''}`];
 }
 
+/** Qué se sabe de uno que pasó su día sin resolverse. */
+function unresolvedText(pending: StoredPending): string {
+  if (isDoubtful(pending)) {
+    return 'puede ser una venta que ya está emitida';
+  }
+
+  return pending.estado === 'sin-confirmar' ? 'no se sabe si se emitió' : 'no se emitió';
+}
+
 /** Los de antes que siguen sin resolver: no salen solos, así que se dicen cada vez. */
 export const leftBeforeNotices = ({ environment, left = [] }: ScheduledRun): string[] =>
   left.map(
     (pending) =>
-      `${voucherLabel(pending)}: estaba programado para el ${formatArgentineDate(dayOf(pending))} y ${
-        pending.estado === 'sin-confirmar' ? 'no se sabe si se emitió' : 'no se emitió'
-      }. No se vuelve a mandar solo: resolvelo con ${retryCommand(environment, shortId(pending))}.`,
+      `${voucherLabel(pending)}: estaba programado para el ${formatArgentineDate(dayOf(pending))} y ${unresolvedText(pending)}. No se vuelve a mandar solo: resolvelo con ${retryCommand(environment, shortId(pending))}.`,
   );
 
 /** El que está mandando otro ARCLI no quedó: lo termina él. */
@@ -340,6 +355,20 @@ export const cancelConfirmationError = (): InputValidationError =>
     'Miralo antes con `arcli programadas ver <id>`.',
   );
 
-/** Al emitir o programar una venta igual a una que espera su día. */
-export const scheduledAlikeNotice = (pending: StoredPending): string =>
-  `Hay una venta igual programada para el ${formatArgentineDate(dayOf(pending))} (${shortId(pending)}): si es la misma, cancelala con ${cancelScheduledCommand(shortId(pending))}.`;
+/** Al emitir o programar una venta igual a una que espera su día, o que lo pasó sin resolverse: esa ya no se cancela. */
+export function scheduledAlikeNotice(pending: StoredPending, environment: ArcliEnvironment): string {
+  const id = shortId(pending);
+  const day = formatArgentineDate(dayOf(pending));
+
+  if (pending.estado === 'programado') {
+    return `Hay una venta igual programada para el ${day} (${id}): si es la misma, cancelala con ${cancelScheduledCommand(id)}.`;
+  }
+
+  const mayBeIssued = pending.estado === 'sin-confirmar' || isDoubtful(pending);
+
+  return `Hay una venta igual que estaba programada para el ${day} y ${unresolvedText(pending)} (${id}): ${
+    mayBeIssued
+      ? `revisala con ${retryCommand(environment, id)}`
+      : `si es la misma, descartala con ${discardCommand(environment, id)}`
+  }.`;
+}

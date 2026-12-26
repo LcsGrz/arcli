@@ -344,7 +344,7 @@ export type EmptyCandidate = Pick<
 >;
 
 /** La clave de su venta (`saleKeyText`), si se sabe: una nota E sin enviar pudo quedar sin su total. */
-function storedKeyOf({ moneda, puntoVenta, tipo, totalCentavos }: EmptyCandidate): readonly string[] {
+export function storedKeyOf({ moneda, puntoVenta, tipo, totalCentavos }: EmptyCandidate): readonly string[] {
   return moneda === undefined || totalCentavos === undefined
     ? []
     : [saleKeyText({ moneda, puntoVenta, tipo, totalCentavos })];

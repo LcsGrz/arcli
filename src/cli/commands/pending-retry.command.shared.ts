@@ -154,6 +154,7 @@ export function untilCancelled() {
 interface RetryRun {
   readonly chooseDate: NonNullable<RetryOptions['chooseDate']>;
   readonly confirm: RetryOptions['confirm'];
+  readonly isScheduledRun?: boolean;
   /** El dudoso que va como otra venta; es el único de `pendings`. */
   readonly otherSale?: StoredPending;
   /** Se está esperando la base de comprobantes. */
@@ -180,7 +181,7 @@ export function createRetryGateways(
 /** Corre el motor adentro de `guardEmission`. */
 export async function runRetry(
   interruption: EmissionInterruption,
-  { chooseDate, confirm, onWaiting, otherSale, pendings, runtime, store }: RetryRun,
+  { chooseDate, confirm, isScheduledRun, onWaiting, otherSale, pendings, runtime, store }: RetryRun,
 ) {
   let hasGivenUp = false;
 
@@ -192,6 +193,7 @@ export async function runRetry(
     clock: systemClock,
     confirm,
     gateways: createRetryGateways(runtime, pendings),
+    isScheduledRun,
     records: openLocalVoucherRecords(runtime, { onWaiting }),
     runtime,
     store,

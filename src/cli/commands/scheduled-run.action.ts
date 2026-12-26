@@ -144,6 +144,7 @@ async function emitGroup(
       : await runRetry(interruption, {
           chooseDate: () => Promise.resolve(undefined),
           confirm: () => Promise.resolve(true),
+          isScheduledRun: true,
           onWaiting,
           pendings: toSend.map((prepared) => prepared.toSend),
           runtime,

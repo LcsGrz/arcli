@@ -1,13 +1,15 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { type BillingPreviewItem, withSavedWarnings } from '../../billing/billing.preview';
 import { MemoryMonotributoStore } from '../../monotributo/monotributo.store';
+import type { PendingStore } from '../../pending/pending-store';
 import { billingResult } from '../../vouchers/__tests__/voucher-record.fixtures';
 import { findSavedWarnings, type SavedWarnings } from '../saved-warnings';
 
 /** Los avisos de lo guardado juntos: el del tope, en el primero; el de uno igual, en el que se repite. */
 
+const findAlike = vi.fn<PendingStore['findAlike']>(() => Promise.reject(new Error('la base está tomada')));
 const savedWarnings: SavedWarnings = (vouchers) =>
   findSavedWarnings({
     config: { monotributo: { tope: 1500 } },
@@ -15,7 +17,7 @@ const savedWarnings: SavedWarnings = (vouchers) =>
     environment: 'produccion',
     now: new Date('2026-11-26T15:00:00Z'),
     openCategories: () => new MemoryMonotributoStore({}),
-    pendings: { findAlike: () => Promise.reject(new Error('la base está tomada')) },
+    pendings: { findAlike },
     records: memoryVoucherRecordStore(),
     vouchers,
   });
@@ -47,4 +49,12 @@ it('cada uno va en su comprobante y, si se edita el lote, se vuelven a calcular'
     ['propio'],
     ['propio'],
   ]);
+});
+
+it('de un lote, busca las programadas iguales en una sola lectura', async () => {
+  findAlike.mockClear();
+  await withSavedWarnings([item(1, 100), item(2, 200), item(3, 300)], savedWarnings);
+
+  expect(findAlike).toHaveBeenCalledOnce();
+  expect(findAlike.mock.lastCall?.[0].map(({ totalCentavos }) => totalCentavos)).toEqual([10_000, 20_000, 30_000]);
 });

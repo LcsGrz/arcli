@@ -1977,7 +1977,7 @@ Un comando de comprobante con `--programar <fecha> --emitir --json` lo guarda si
 | `emitidos`, `yaEmitidos`, `sinEmitir` | Cuántos de cada uno                                                                                                                                                     |
 | `resultados[]`                        | `emisor`, `entorno` y lo mismo que en [`pendientes reintentar`](#comprobantes-pendientes-pendientes): `id`, `resultado`, `motivo`, `cae`, `comprobante` y `mensaje`     |
 | `fallas[]`                            | Un CUIT y entorno que no se pudo usar: `emisor`, `entorno`, `programadas` (cuántos siguen programados; `null` si no se pudieron leer), `codigo`, `error` y `sugerencia` |
-| `avisos`                              | Los precios que cambiaron, lo que no salió y los de otros días sin enviar o sin confirmar, con el comando para resolverlos                                              |
+| `avisos`                              | Los precios que cambiaron, lo que no salió y los de otros días sin resolver, con el comando de cada uno                                                                 |
 
 Además de los motivos de `pendientes reintentar`, `motivo` puede ser `a-destiempo` (pasaron más de 3 días o cambió el mes) o `item-guardado` (un ítem ya no está o cambió de moneda). Con `cancelado` o `base-no-disponible`, si no se llegó a mandar sigue programado y sale la próxima vez. Código de salida: `0` si salieron todos o no había ninguno; `2` si ARCA rechazó alguno; si no, `1`, también si queda uno de otro día sin enviar o sin confirmar. En `1` y `2` va `PENDING_NOT_EMITTED` en stderr.
 
