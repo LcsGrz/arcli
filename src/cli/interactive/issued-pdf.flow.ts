@@ -230,7 +230,10 @@ export async function offerIssuedPdf(
     billingPdfVoucher(issued.result, issued.input, config),
     config,
     way && {
-      client: { clientId: record?.clienteId, documentNumber: detail.voucher.documentNumber },
+      client: {
+        clientId: record?.clienteId,
+        document: { number: detail.voucher.documentNumber, typeCode: detail.voucher.documentTypeCode },
+      },
       way,
       environment: detail.environment,
       incomplete: Boolean(readFailed) || notices.length > 0,

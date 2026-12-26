@@ -106,6 +106,11 @@ export function documentTypeLabel(code: number | undefined): string | undefined 
   return labelOf(DOCUMENT_TYPES, code);
 }
 
+/** Su número puede ser igual al de otro documento (el DNI de otra persona): no se busca un cliente solo por él. */
+export function isPassportDocumentType(code: number | undefined): boolean {
+  return code === DOCUMENT_TYPES.pasaporte.code;
+}
+
 /** CUIT y CUIL se muestran con guiones; los demás, no. */
 export function isTaxIdDocumentType(code: number | undefined): boolean {
   return code === DOCUMENT_TYPES.cuit.code || code === DOCUMENT_TYPES.cuil.code;

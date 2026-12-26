@@ -111,6 +111,7 @@ describe('un pasaporte que ARCA no puede recibir es un error antes de llamarla',
     expect(`${result.stdout}${result.stderr}${String((result.error as Error | undefined)?.message)}`).toContain(
       'ARCA solo recibe los números del pasaporte, sin letras',
     );
+    expectNothingSentToArca();
   });
 
   it.each([

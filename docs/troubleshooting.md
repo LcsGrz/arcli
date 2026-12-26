@@ -492,7 +492,7 @@ Si ARCA sigue sin contestar, queda en la lista: probá más tarde. Descartarlo n
 - **Severidad:** frecuente, en testing
 - **Síntoma:** el comprobante sale `rechazado` con la observación "… DocNro 20201797064 no se encuentra registrado en los padrones de AFIP …" (código `10015`) y `errores` vacío.
 - **Causa:** ARCA no encuentra el documento del receptor. En testing, el padrón de facturación es otro que el de `arcli padron`, y muchos CUITs que este encuentra no están.
-- **Solución:** revisar `--cuit`, `--cuil` o `--dni` (o el documento del JSON de `--cargar`). En testing, usar un CUIT de prueba, como `20333333334`, o emitir a consumidor final. No se emitió nada.
+- **Solución:** revisar `--cuit`, `--cuil`, `--dni` o `--pasaporte` (o el documento del JSON de `--cargar`). En testing, usar un CUIT de prueba, como `20333333334`, o emitir a consumidor final. No se emitió nada.
 - **Documentación relacionada:** [Reglas de validación](validation-rules.md)
 
 ### ARCA rechaza por punto de venta

@@ -264,13 +264,13 @@ function exportDocumentReason(record: StoredVoucherRecord): VatBookUnrepresentab
 }
 
 const BOOK_DOCUMENT_TYPES: ReadonlySet<number> = new Set(
-  (['cuit', 'cuil', 'dni', 'consumidor-final'] as const).map(documentTypeCode),
+  (['cuit', 'cuil', 'dni', 'pasaporte', 'consumidor-final'] as const).map(documentTypeCode),
 );
 
 /**
- * Campos 6 y 7 de A y B. Los códigos 80, 86, 96 y 99 son los mismos en WSFE y en la tabla de documentos del Libro
- * (Tablas del Sistema); de los demás (también el pasaporte, 94) no se confirmó el código, así que no se escriben. Con
- * el 99, el número puede ser cero ("podrá ser cero en el supuesto de que el campo 6 sea igual a 99"); con los demás, no.
+ * Campos 6 y 7 de A y B. Los códigos 80, 86, 94, 96 y 99 son los mismos en WSFE y en la tabla de documentos del Libro
+ * (Tablas del Sistema, "2. Tipo de Documento"); los demás no se probaron, así que no se escriben. Con el 99, el número
+ * puede ser cero ("podrá ser cero en el supuesto de que el campo 6 sea igual a 99"); con los demás, no.
  */
 function documentReasonOf(record: StoredVoucherRecord): VatBookUnrepresentableReason | undefined {
   const tipoDocumento = record.receptorTipoDocumento ?? 0;

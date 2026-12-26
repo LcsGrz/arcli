@@ -537,6 +537,18 @@ describe('arcli libro-iva: los bordes del mes', () => {
   });
 });
 
+/** Una B a un pasaporte, y sus vecinos: con ellos, el mes está entero. */
+const toPassport = (overrides: Parameters<typeof voucher>[0] = {}) =>
+  voucher({
+    fecha: '2026-11-03',
+    numero: 201,
+    receptorNumeroDocumento: '123456',
+    receptorTipoDocumento: 94,
+    tipo: 6,
+    ...overrides,
+  });
+const aroundPassport = () => neighbors({ desde: 201, hasta: 201, puntoVenta: 3, tipo: 6 });
+
 describe('arcli libro-iva: sin el detalle o que no se puede escribir', () => {
   it('sin el detalle completo: el consultar --arca que lo completa', async () => {
     await seed([
@@ -558,7 +570,7 @@ describe('arcli libro-iva: sin el detalle o que no se puede escribir', () => {
     ]);
   });
 
-  it('un documento del receptor fuera de 80/86/96/99 queda afuera con su motivo, y no escribe', async () => {
+  it('un documento del receptor fuera de 80/86/94/96/99 queda afuera con su motivo, y no escribe', async () => {
     await seed([
       // CDI (87): todavía no se probó en el Portal.
       voucher({
@@ -576,6 +588,28 @@ describe('arcli libro-iva: sin el detalle o que no se puede escribir', () => {
 
     expect(detalles.noRepresentables).toEqual([
       expect.objectContaining({ motivo: 'documento-fuera-de-tabla', numero: 201, puntoVenta: 3, tipo: 6 }),
+    ]);
+  });
+
+  // Tablas del Sistema del Libro IVA Digital, "2. Tipo de Documento": 94, PASAPORTE.
+  it('una B a un pasaporte sale con 94 y su número, y el libro se arma', async () => {
+    await seed([toPassport({ receptorNombre: 'Persona Ficticia' }), ...aroundPassport()]);
+
+    expect((await libroIva('--periodo', '11/2026')).code).toBe(0);
+
+    const lines = linesOf(writtenFile(CBTE_FILE));
+
+    expect(lines).toHaveLength(1);
+    // Campos 6 a 8 (posiciones 57 a 108): tipo, número y nombre.
+    expect(lines[0]?.slice(56, 108)).toBe(`94${'123456'.padStart(20, '0')}${'Persona Ficticia'.padEnd(30)}`);
+  });
+
+  it('un pasaporte sin nombre no toma el del cliente con un DNI igual, ni sugiere tocar ese cliente', async () => {
+    await seed([without(toPassport(), 'receptorNombre'), ...aroundPassport()]);
+    await seedClient({ ...companyClient(), numeroDocumento: '123456', tipoDocumento: 96 });
+
+    expect((await incomplete()).noRepresentables).toEqual([
+      { motivo: 'sin-nombre', numero: 201, puntoVenta: 3, tipo: 6 },
     ]);
   });
 

@@ -1,6 +1,7 @@
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import { DEFAULT_PDF_DESCRIPTION } from '../../modules/billing/pdf-description';
+import { documentTypeCode } from '../../modules/catalog/arca-codes';
 import {
   resolveSaleCondition,
   SALE_CONDITION_KEYS,
@@ -184,7 +185,12 @@ export async function offerPdf(
       // Con "email" en el archivo ya salió (`attachPdfs`): no se vuelve a preguntar.
       if (!input.email) {
         await offerEmittedEmail({
-          client: { clientId: input.savedClient?.id, documentNumber: input.documentNumber },
+          client: {
+            clientId: input.savedClient?.id,
+            document: input.documentNumber
+              ? { number: input.documentNumber, typeCode: documentTypeCode(input.documentType) }
+              : undefined,
+          },
           config,
           delivery,
           environment: result.environment,

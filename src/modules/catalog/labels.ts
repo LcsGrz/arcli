@@ -9,8 +9,8 @@ import {
 
 import {
   conceptLabel,
-  documentTypeCode,
   documentTypeLabel,
+  isPassportDocumentType,
   isTaxIdDocumentType,
   ivaConditionLabel,
 } from './arca-codes';
@@ -146,7 +146,7 @@ export function formatDocumentNumber(
     return formatCuit(value);
   }
 
-  return typeCode === documentTypeCode('pasaporte') ? String(value) : formatNumericLabel(Number(value));
+  return isPassportDocumentType(typeCode) ? String(value) : formatNumericLabel(Number(value));
 }
 
 export function formatTaxIdLabel(value: string | number | undefined): string | undefined {
