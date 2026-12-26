@@ -212,6 +212,26 @@ export function createVoucherCheckHelp(): string {
   ].join('\n');
 }
 
+export function createThemesHelp(): string {
+  return [
+    '',
+    section(
+      'Cómo funciona',
+      compactList([
+        'Un tema cambia los colores de los comandos y del asistente. `arcli`, el de siempre, usa los de tu terminal.',
+        'ARCLI no pinta el fondo: un tema claro se lee mal en una terminal oscura, y al revés.',
+        'Con NO_COLOR no hay colores, y --json no cambia con el tema.',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList(['arcli temas', 'arcli temas probar dracula', 'arcli temas usar dracula', 'arcli temas usar arcli']),
+    ),
+    '',
+  ].join('\n');
+}
+
 export function createMonotributoHelp(): string {
   return [
     '',

@@ -71,6 +71,7 @@ const CONFIG_KEY_TABLE = {
   'email.asunto': { stored: 'email.asunto' },
   'email.cuerpo': { stored: 'email.cuerpo' },
   'email.copia': { stored: 'email.copia' },
+  tema: { stored: 'tema' },
 } as const satisfies Record<string, ConfigKeyRow>;
 
 export type ConfigPublicKey = keyof typeof CONFIG_KEY_TABLE;

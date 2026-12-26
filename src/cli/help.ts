@@ -23,6 +23,7 @@ export {
   createPeriodVouchersHelp,
   createStorybookHelp,
   createSummaryHelp,
+  createThemesHelp,
   createVatBookHelp,
   createVoucherCheckHelp,
   createVoucherQueryHelp,

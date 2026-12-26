@@ -3,6 +3,7 @@ Sugerencia 1: Mirá cada clave con sus valores válidos en `arcli config estable
 Sugerencia 2: no trae
 Sugerencia 3: Las guardadas: cuenta-5678 (0110599520000012345678). Agregá una con `arcli config agregar cuenta <CBU> [ALIAS]`.
 Sugerencia 4: Para que ARCLI te la pida y arme el archivo, usá `arcli email configurar`.
+Sugerencia 5: Miralos con `arcli temas`.
 
 alicuota
   "21"
@@ -1123,6 +1124,31 @@ email.copia
   "  "
     INPUT_VALIDATION_ERROR, sugerencia 1: `email.copia` no acepta "  ". Usá true/false, si/no o 1/0.
     asistente: El valor "  " no es un booleano válido. Usá true/false, si/no o 1/0.
+tema
+  "dracula"
+    guarda lo mismo
+    aviso: `dracula` es un tema oscuro: en una terminal clara se lee mal, porque ARCLI no pinta el fondo.
+  " GitHub "
+    guarda tema = "github"
+    aviso: `github` es un tema claro: en una terminal oscura se lee mal, porque ARCLI no pinta el fondo.
+  "arcli"
+    guarda tema = "arcli"
+  "nord"
+    INPUT_VALIDATION_ERROR, sugerencia 5: El tema "nord" no existe. Disponibles: arcli, arcli-oscuro, dracula, catppuccin-mocha, github-dark, gruvbox-dark-hard, arcli-claro, github, precious-light-white, dayfox, measured-light.
+    detalles: {"disponibles":["arcli","arcli-oscuro","dracula","catppuccin-mocha","github-dark","gruvbox-dark-hard","arcli-claro","github","precious-light-white","dayfox","measured-light"]}
+    asistente: lo mismo
+  "x"
+    INPUT_VALIDATION_ERROR, sugerencia 5: El tema "x" no existe. Disponibles: arcli, arcli-oscuro, dracula, catppuccin-mocha, github-dark, gruvbox-dark-hard, arcli-claro, github, precious-light-white, dayfox, measured-light.
+    detalles: {"disponibles":["arcli","arcli-oscuro","dracula","catppuccin-mocha","github-dark","gruvbox-dark-hard","arcli-claro","github","precious-light-white","dayfox","measured-light"]}
+    asistente: lo mismo
+  ""
+    INPUT_VALIDATION_ERROR, sugerencia 5: El tema "" no existe. Disponibles: arcli, arcli-oscuro, dracula, catppuccin-mocha, github-dark, gruvbox-dark-hard, arcli-claro, github, precious-light-white, dayfox, measured-light.
+    detalles: {"disponibles":["arcli","arcli-oscuro","dracula","catppuccin-mocha","github-dark","gruvbox-dark-hard","arcli-claro","github","precious-light-white","dayfox","measured-light"]}
+    asistente: lo mismo
+  "  "
+    INPUT_VALIDATION_ERROR, sugerencia 5: El tema "  " no existe. Disponibles: arcli, arcli-oscuro, dracula, catppuccin-mocha, github-dark, gruvbox-dark-hard, arcli-claro, github, precious-light-white, dayfox, measured-light.
+    detalles: {"disponibles":["arcli","arcli-oscuro","dracula","catppuccin-mocha","github-dark","gruvbox-dark-hard","arcli-claro","github","precious-light-white","dayfox","measured-light"]}
+    asistente: lo mismo
 cuenta
   "0170099220000067797370" "otro.alias"
     guarda cbu = "0170099220000067797370"; aliasCbu = "otro.alias"; cuentas.0.alias = "mi.alias.cbu"; cuentas.0.cbu = "0110599520000012345678"; cuentas.0.nombre = "cuenta-5678"; cuentas.1.alias = "otro.alias"; cuentas.1.cbu = "0170099220000067797370"; cuentas.1.nombre = "cuenta-7370"

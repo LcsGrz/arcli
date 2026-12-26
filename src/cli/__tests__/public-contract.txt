@@ -50,6 +50,7 @@ clave pdf
 clave pdfCarpeta
 clave pdfNavegador
 clave puntoVenta
+clave tema
 clave ticketPath
 clave verificarFce
 comando arcli
@@ -143,6 +144,9 @@ comando arcli rb
 comando arcli rc
 comando arcli recibo
 comando arcli resumen
+comando arcli temas
+comando arcli temas probar
+comando arcli temas usar
 comando arcli ultimos
 flag arcli --bruto
 flag arcli --debug
@@ -3024,6 +3028,8 @@ flag arcli resumen --json
 flag arcli resumen --produccion
 flag arcli resumen --testing
 flag arcli resumen --todo-importado
+flag arcli temas --json
+flag arcli temas usar --json
 flag arcli ultimos --arca
 flag arcli ultimos --cantidad
 flag arcli ultimos --json

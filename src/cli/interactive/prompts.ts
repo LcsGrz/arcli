@@ -29,6 +29,7 @@ import { listSelect, type ListSelectKey, type ListSelectState, type LiveList, to
 import { multiSelect } from './multi-select';
 import { openPrompt } from './output-guard';
 import { pathInput } from './path-input';
+import { promptColors } from './prompt-theme';
 import { rowActionsList, type RowActionsListConfig } from './row-actions-list';
 import { type HelpKey, terminalRows } from './terminal';
 import { SKIP_HINT, SKIP_ROW, TAB_ANSWER } from './text-hints';
@@ -67,10 +68,18 @@ function keysHelpTip(extra: readonly HelpKey[]): (keys: HelpKey[]) => string {
  * La pregunta activa lleva dos lineas en blanco arriba, para separarla de las ya respondidas. Al responderla
  * @inquirer la redibuja con el prefijo "done", sin esas lineas, y las respuestas quedan juntas.
  */
-const DONE_PREFIX = colorize(uiSymbol('done'), 'success');
-const PROMPT_PREFIX = { done: DONE_PREFIX, idle: `\n\n${colorize('?', 'info')}` };
+// Con `get`: se pintan al preguntar, con el tema que este elegido en ese momento.
+const promptPrefix = (top: string) => ({
+  get done() {
+    return colorize(uiSymbol('done'), 'success');
+  },
+  get idle() {
+    return `${top}${colorize('?', 'info')}`;
+  },
+});
+const PROMPT_PREFIX = promptPrefix('\n\n');
 /** Una sola linea arriba: para una pregunta que ya tiene una linea en blanco fija antes, como el menu bajo la barra. */
-const COMPACT_PROMPT_PREFIX = { done: DONE_PREFIX, idle: `\n${colorize('?', 'info')}` };
+const COMPACT_PROMPT_PREFIX = promptPrefix('\n');
 
 // Los iconos y el spinner de @inquirer son Unicode: con ARCLI_ASCII=1 se reemplazan.
 const ASCII_THEME = usesAsciiBorders()
@@ -86,6 +95,7 @@ const ASCII_THEME = usesAsciiBorders()
  */
 function listStyle(extraKeys: readonly HelpKey[]) {
   return {
+    ...promptColors(),
     // Un comando entre backticks de la descripcion (como `arcli datos`), con su color: se distingue del texto.
     description: (text: string) => `${codeSpans(colorize(text, 'info'))}\n`,
     keysHelpTip: keysHelpTip(extraKeys),
@@ -93,13 +103,14 @@ function listStyle(extraKeys: readonly HelpKey[]) {
   };
 }
 
-const MENU_THEME = { ...ASCII_THEME, prefix: PROMPT_PREFIX, style: listStyle([]) };
-const STEP_THEME = { ...ASCII_THEME, prefix: PROMPT_PREFIX, style: listStyle([['esc', 'volver']]) };
-const TEXT_THEME = {
+// Funciones: los colores son los del tema elegido al preguntar, no al cargar el modulo.
+const menuTheme = (prefix = PROMPT_PREFIX) => ({ ...ASCII_THEME, prefix, style: listStyle([]) });
+const stepTheme = () => ({ ...ASCII_THEME, prefix: PROMPT_PREFIX, style: listStyle([['esc', 'volver']]) });
+const textTheme = () => ({
   ...ASCII_THEME,
   prefix: PROMPT_PREFIX,
-  style: { defaultAnswer: (text: string) => colorize(`enter: ${text}`, 'muted') },
-};
+  style: { ...promptColors(), defaultAnswer: (text: string) => colorize(`enter: ${text}`, 'muted') },
+});
 
 /** Lo que puede cambiar en una lista con Esc (`escapeValue`) ya abierta. */
 export interface LiveChoices<T> extends LiveList<T> {
@@ -171,7 +182,7 @@ export async function chooseOne<T>(
     pageSize: options.pageSize ?? MIN_PAGE_SIZE,
     theme:
       escapeValue === undefined
-        ? { ...MENU_THEME, prefix }
+        ? menuTheme(prefix)
         : { ...ASCII_THEME, prefix, style: listStyle([['esc', escapeLabel] as HelpKey]) },
   };
 
@@ -245,7 +256,7 @@ export async function askText(
         default: options.defaultValue,
         initial: previousAnswer,
         message: withHint(message, options.hint),
-        theme: TEXT_THEME,
+        theme: textTheme(),
         validate: options.validate,
       },
       // Con aclaracion, la linea de la respuesta se escribe aparte, sin ella.
@@ -335,7 +346,7 @@ const ESCAPE_HELP = '[esc] para volver';
 
 /** La misma linea que deja @inquirer al responder; hace falta cuando el prompt se borra al cerrarse. */
 function writeAnsweredLine(message: string, answer: string): void {
-  writeTerminalRaw(`${DONE_PREFIX} ${bold(message)} ${colorize(answer, 'info')}\n`);
+  writeTerminalRaw(`${PROMPT_PREFIX.done} ${bold(message)} ${colorize(answer, 'info')}\n`);
 }
 
 type StepPromptResult<T> = { readonly aborted: true } | { readonly answer: Back | T };
@@ -442,7 +453,7 @@ async function selectStep<T>(
           default: defaultValue,
           message,
           pageSize,
-          theme: STEP_THEME,
+          theme: stepTheme(),
         },
         context,
       ),
@@ -517,7 +528,7 @@ export async function askPathStep(
           escapeLabel: 'volver',
           extensions: options.extensions,
           message,
-          theme: TEXT_THEME,
+          theme: textTheme(),
           validate: options.validate,
         },
         context,
@@ -578,7 +589,7 @@ export async function askTextStep(message: string, options: TextStepOptions = {}
           initial: previousAnswer,
           message: withHint(message, options.hint),
           placeholder: options.inputHelp,
-          theme: TEXT_THEME,
+          theme: textTheme(),
           validate: (value) => (value.trim() === BACK_TEXT ? true : (options.validate?.(value) ?? true)),
         },
         context,
@@ -613,7 +624,7 @@ export async function askSecretStep(
   { validate }: Pick<TextStepOptions, 'validate'> = {},
 ): Promise<Back | string> {
   const result = await runStepPrompt(
-    (context) => textInput({ help: ESCAPE_HELP, message, secret: true, theme: TEXT_THEME, validate }, context),
+    (context) => textInput({ help: ESCAPE_HELP, message, secret: true, theme: textTheme(), validate }, context),
     () => ({ answer: 'escrita (no se muestra)', message }),
   );
 
@@ -641,7 +652,7 @@ export async function chooseManyStep<T>(
           message,
           pageSize: 12,
           selected,
-          theme: STEP_THEME,
+          theme: stepTheme(),
         },
         context,
       ),
@@ -707,7 +718,7 @@ export async function editRowsStep(
           message,
           pageSize: fitPageSize(rows.length, { extraLines: ROW_ACTIONS_EXTRA_LINES }),
           rows,
-          theme: STEP_THEME,
+          theme: stepTheme(),
         },
         context,
       ),
@@ -771,7 +782,7 @@ export async function chooseFromFilterList<T>(
           mode: 'elegir',
           pageSize: options.pageSize ?? fitPageSize(rows.length, { extraLines: FILTER_LIST_EXTRA_LINES }),
           rows,
-          theme: STEP_THEME,
+          theme: stepTheme(),
         },
         context,
       ),
@@ -798,7 +809,7 @@ export async function browseFilterList(
           mode: 'ver',
           pageSize: options.pageSize,
           rows: rows.map((label) => ({ label, value: label })),
-          theme: STEP_THEME,
+          theme: stepTheme(),
         },
         context,
       ),
@@ -828,7 +839,7 @@ export async function browseBlocks<B extends string, V = never>(
             .join(colorize(keysHelpSeparator(), 'muted')),
           message,
           render,
-          theme: STEP_THEME,
+          theme: stepTheme(),
           views,
         },
         context,
@@ -997,7 +1008,7 @@ export async function chooseOrTypeStep<T>(
               extraLines: FILTER_LIST_EXTRA_LINES + TYPED_EXTRA_LINES + (options.help ? HELP_LINES : 0),
             }),
           rows: listed,
-          theme: STEP_THEME,
+          theme: stepTheme(),
           typed: {
             label: typedRowLabel,
             preferred: options.preferTyped,

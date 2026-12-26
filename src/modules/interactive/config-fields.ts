@@ -1,5 +1,6 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
+import { THEME_NAMES } from '../../lib/themes/themes';
 import { ivaConditionCode, ivaConditionLabel } from '../catalog/arca-codes';
 import { SALE_CONDITION_KEYS, SALE_CONDITION_LABELS } from '../catalog/sale-condition';
 import { FACTURA_A_LABELS, facturaASchema } from '../catalog/voucher-values';
@@ -211,6 +212,7 @@ const FIELD_DEFINITIONS: ReadonlyArray<Omit<ConfigField, 'label'>> = [
     read: (c) =>
       c.cotizacionPorDefecto === undefined ? undefined : formatArgentineAmountInput(c.cotizacionPorDefecto),
   },
+  { choices: THEME_NAMES, key: 'tema', read: (c) => c.tema },
   { key: 'ticketPath', path: 'carpeta', read: (c) => c.ticketPath },
   {
     hint: 'ingresos anuales en pesos, por ejemplo 30.000.000; por defecto, el de tu categoría',
