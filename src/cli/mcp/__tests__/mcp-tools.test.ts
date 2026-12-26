@@ -201,6 +201,19 @@ describe('lo que sale', () => {
     expect(answered(prepare('comprobantes', { soloTotales: true }), output)).not.toContain('"comprobantes"');
   });
 
+  it('resumen: la estimación pasa entera', () => {
+    const proyeccion = {
+      categoria: 'E',
+      mesDelTope: '2026-11',
+      mesesPromediados: 6,
+      promedioMensual: 3_000_000,
+      resultado: 'se-pasa',
+      total: 36_000_000,
+    };
+
+    expect(JSON.parse(answered(prepare('resumen', {}), { completo: true, proyeccion }))).toMatchObject({ proyeccion });
+  });
+
   it('resumen: quien afirma que está todo importado es la persona', () => {
     const missing = { comando: 'arcli resumen --todo-importado', detalle: null, motivo: 'sin-confirmar' };
     const call = prepare('resumen', {});

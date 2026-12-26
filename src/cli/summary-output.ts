@@ -1,6 +1,12 @@
 import { formatArgentineDate } from '../lib/dates/argentine-date-time';
 import { formatArgentinePercentage } from '../lib/numbers/argentine-amount';
-import { describeSummaryGap, PARTIAL_NOTICE, summaryNotices } from '../modules/billed-summary/billed-summary.presenter';
+import { upperFirst } from '../lib/text/title-case';
+import {
+  describeSummaryGap,
+  PARTIAL_NOTICE,
+  projectionOutcome,
+  summaryNotices,
+} from '../modules/billed-summary/billed-summary.presenter';
 import type { BilledSummary } from '../modules/billed-summary/billed-summary.types';
 import { formatMoneyLabel } from '../modules/catalog/labels';
 import { formatEnvironmentLabel } from '../modules/config/config.schemas';
@@ -46,12 +52,14 @@ function limitRows(summary: BilledSummary): KeyValueRow[] {
 
   const { categoria, porcentaje, restoCentavos, topeCentavos } = limite;
   const { amount, label, until } = balance(summary, restoCentavos);
+  const outcome = projectionOutcome(summary);
 
   return [
     ['Categoría', categoria],
     ['Tope', pesos(topeCentavos)],
     ['Usado', formatArgentinePercentage(porcentaje)],
     [label, `${amount}${until}`],
+    ...(outcome ? [['Estimación', upperFirst(outcome)] as const] : []),
   ];
 }
 

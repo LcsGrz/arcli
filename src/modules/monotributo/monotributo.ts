@@ -96,6 +96,11 @@ export function findMonotributoCategory(
   return table.categories.find((category) => category.letter === letter);
 }
 
+/** La primera categoria en la que entra ese monto, en pesos y con el tope incluido, o undefined si pasa la K. */
+export function categoryForGrossIncome(table: MonotributoTable, grossIncome: number): MonotributoCategory | undefined {
+  return table.categories.find(({ grossIncomeLimit }) => grossIncome <= grossIncomeLimit);
+}
+
 /** La categoria que sigue, o undefined en la K. */
 export function nextMonotributoCategory(
   table: MonotributoTable,
