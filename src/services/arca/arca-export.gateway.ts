@@ -493,7 +493,8 @@ export class ArcaExportGateway implements ExportGateway {
 
   /**
    * La cotizacion de la `E` es la de aduana, que WSFEX publica una vez por dia: `FEXGetPARAM_MON_CON_COTIZACION`
-   * devuelve por moneda la ultima publicada hasta `arcaDate`, con el dia al que corresponde. `Fecha_CTZ` va en
+   * devuelve por moneda la de `arcaDate` o una anterior, con el dia al que corresponde; no siempre es la ultima
+   * publicada hasta ese dia (`readExportQuotations`). `Fecha_CTZ` va en
    * `yyyymmdd`: con guiones ARCA contesta el error 2054.
    */
   public async getQuotations(arcaDate: string): Promise<ExportQuotation[]> {

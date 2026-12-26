@@ -2,7 +2,11 @@ import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { resolveBillingCurrencyCode } from '../../modules/catalog/currency-codes';
 import type { ExportType } from '../../modules/catalog/export-values';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
-import { resolveExportQuotation, resolveExportQuotationDate } from '../../modules/export/export.currency';
+import {
+  readExportQuotations,
+  resolveExportQuotation,
+  resolveExportQuotationDate,
+} from '../../modules/export/export.currency';
 import { resolveExportVoucherDate } from '../../modules/export/export.dates';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { configExchangeRateFor, type ExchangeRateSuggestion } from '../../modules/interactive/billing-optionals';
@@ -124,11 +128,12 @@ export interface ExportExchangeRateLoader {
 
 /**
  * La cotizacion de aduana que toma `arcli fe` sin `--cotizacion-moneda`: la de WSFEX (`FEXGetPARAM_MON_CON_COTIZACION`)
- * del dia que pide ARCA (`resolveExportQuotationDate`), una vez por moneda y dia en el flujo, como sugerencia de la
- * pregunta. Si falla o ARCA no la informa, `undefined`: la pregunta arranca vacia y la vista previa vuelve a intentar.
+ * del dia que pide ARCA (`resolveExportQuotationDate` y `readExportQuotations`), una vez por moneda, dia y regla en el
+ * flujo, como sugerencia de la pregunta. Si falla o ARCA no la informa, `undefined`: la pregunta arranca vacia y la
+ * vista previa vuelve a intentar.
  */
 export function exportExchangeRateLoader(gateway: Pick<ExportGateway, 'getQuotations'>): ExportExchangeRateLoader {
-  const dateOf = (query: ExportExchangeRateQuery) => {
+  const quotationDateOf = (query: ExportExchangeRateQuery) => {
     const now = new Date();
 
     return resolveExportQuotationDate({
@@ -137,19 +142,24 @@ export function exportExchangeRateLoader(gateway: Pick<ExportGateway, 'getQuotat
       sameCurrency: query.sameCurrency ?? false,
       today: formatDateAsArcaDate(now),
       voucherDate: resolveExportVoucherDate(query.voucherDate, now),
-    }).date;
+    });
   };
   const codeOf = (query: ExportExchangeRateQuery) => resolveBillingCurrencyCode(query.currencyCode);
 
-  const keyOf = (query: ExportExchangeRateQuery) => `${codeOf(query)}|${dateOf(query)}`;
+  // Con la regla: pedida al mismo dia, la del dia habil anterior y la de bienes pueden ser distintas.
+  const keyOf = (query: ExportExchangeRateQuery) => {
+    const { date, rule } = quotationDateOf(query);
+
+    return `${codeOf(query)}|${date}|${rule}`;
+  };
   const unpublished = new Set<string>();
 
   const load = cachedRateLoader<ExportExchangeRateQuery>(keyOf, async (query) => {
-    const date = dateOf(query);
-    const quotations = await gateway.getQuotations(date);
+    const quotationDate = quotationDateOf(query);
+    const quotations = await readExportQuotations(gateway, codeOf(query), quotationDate);
 
     try {
-      return resolveExportQuotation(codeOf(query), quotations, date).rate;
+      return resolveExportQuotation(codeOf(query), quotations, quotationDate.date).rate;
     } catch (error) {
       if (quotations.length > 0) {
         unpublished.add(keyOf(query));
