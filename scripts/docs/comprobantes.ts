@@ -53,7 +53,7 @@ const amountOption = (text: string) => ({
     [
       '',
       '--item <partes>',
-      'En lugar de `--monto`, un renglón del PDF: "código|descripción|cantidad|precio|unidad"; el código y la unidad son opcionales',
+      'En lugar de `--monto`, un renglón del PDF: "código|descripción|cantidad|precio|unidad"; el código y la unidad son opcionales. Uno guardado con `arcli items`: "@item|cantidad", o "@item|cantidad|precio" con otro precio',
     ],
   ] as readonly OptionRow[],
   text,
@@ -71,7 +71,11 @@ export const OPTIONS = {
     ej: '--item "Servicios de consultoría|1|1500"',
     name: 'Ítems',
     rows: [
-      ['', '--item <partes>', '"código|descripción|cantidad|precio|unidad"; el código y la unidad son opcionales'],
+      [
+        '',
+        '--item <partes>',
+        '"código|descripción|cantidad|precio|unidad"; el código y la unidad son opcionales. Uno guardado con `arcli items`: "@item|cantidad", o "@item|cantidad|precio" con otro precio',
+      ],
       ['-m', '--monto <número>', 'Deprecado: se saca en la 3.0.0'],
       ['', '--descripcion <texto>', 'Detalle del renglón de `--monto`'],
     ],

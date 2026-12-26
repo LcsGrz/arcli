@@ -30,7 +30,7 @@ Repetible. El total es la suma de los ítems, en formato argentino: punto para m
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
-| `--item <partes>` |  | "código\|descripción\|cantidad\|precio\|unidad"; el código y la unidad son opcionales |
+| `--item <partes>` |  | "código\|descripción\|cantidad\|precio\|unidad"; el código y la unidad son opcionales. Uno guardado con `arcli items`: "@item\|cantidad", o "@item\|cantidad\|precio" con otro precio |
 | `--monto <número>` | `-m` | Deprecado: se saca en la 3.0.0 |
 | `--descripcion <texto>` |  | Detalle del renglón de `--monto` |
 

@@ -461,4 +461,54 @@ describe('lo emitido con un ítem guardado', () => {
 
     expect(wsfexSent()).toMatchObject([{ Items: { Item: [{ Pro_ds: 'Servicio', Pro_umed: 98 }] } }]);
   });
+
+  describe('una nota E sin moneda, con ARCA caída al leer su asociado, que dice la moneda', () => {
+    const HOUR = { alias: 'hora', descripcion: 'Consultoría', moneda: 'DOL', precio: 60 };
+    const NOTE = ['nce', '--ar', '1', '--apv', '3', '--dejar-pendiente', ...EMIT];
+    const pendings = async () =>
+      json<{ pendientes: ReadonlyArray<{ id: string }> }>(await run('pendientes', '--json')).pendientes;
+
+    /** El asociado, en `currency`; la primera consulta falla. */
+    async function arcaDownOnce(currency: string) {
+      const answer = (await sdk.wsfex.getCmp()) as { FEXGetCMPResult: { FEXResultGet: Json } };
+      const { FEXResultGet: voucher } = answer.FEXGetCMPResult;
+
+      sdk.wsfex.getCmp.mockResolvedValue({
+        FEXGetCMPResult: {
+          ...answer.FEXGetCMPResult,
+          FEXResultGet: { ...voucher, Moneda_ctz: currency === 'PES' ? 1 : 1000, Moneda_Id: currency },
+        },
+      });
+      sdk.wsfex.getCmp.mockRejectedValueOnce(new Error('connect ECONNREFUSED 10.0.0.1:443'));
+    }
+
+    it.each([[[]], [['--moneda', '']]])(
+      'con el precio guardado no queda pendiente, y dice qué hacer (%j)',
+      async (currency) => {
+        await seedItems(HOUR);
+        await arcaDownOnce('PES');
+
+        const down = failure(await run(...NOTE, '--item', '@hora|1', ...currency));
+
+        expect(down.sugerencia).toMatch(/No quedó pendiente: .*"Consultoría".*USD.*`--moneda`.*"@hora\|1\|<precio>"/);
+        await expect(pendings()).resolves.toEqual([]);
+        expect(sdk.wsfex.authorize).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each<[string, readonly string[], string, Json]>([
+      ['con --moneda', ['--item', '@hora|1', '--moneda', 'USD'], 'DOL', { Imp_total: 60, Moneda_Id: 'DOL' }],
+      ['con el precio escrito', ['--item', '@hora|1|900'], 'PES', { Imp_total: 900, Moneda_Id: 'PES' }],
+    ])('%s queda, y al reintentar emite lo correcto', async (_name, args, currency, expected) => {
+      await seedItems(HOUR);
+      await arcaDownOnce(currency);
+
+      const { pendiente } = failure(await run(...NOTE, ...args)).detalles as { pendiente: string };
+
+      expect(sdk.wsfex.authorize).not.toHaveBeenCalled();
+      await run('pendientes', 'reintentar', pendiente, '--emitir', '--json');
+
+      expect(wsfexSent()).toEqual([expect.objectContaining(expected)]);
+    });
+  });
 });

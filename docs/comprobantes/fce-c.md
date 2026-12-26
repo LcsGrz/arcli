@@ -31,7 +31,7 @@ El total del comprobante, en formato argentino: punto para miles y coma para dec
 | Largo | Corto | Qué es |
 | --- | --- | --- |
 | `--monto <número>` | `-m` | 15000, 15.000 o "1.500,50" |
-| `--item <partes>` |  | En lugar de `--monto`, un renglón del PDF: "código\|descripción\|cantidad\|precio\|unidad"; el código y la unidad son opcionales |
+| `--item <partes>` |  | En lugar de `--monto`, un renglón del PDF: "código\|descripción\|cantidad\|precio\|unidad"; el código y la unidad son opcionales. Uno guardado con `arcli items`: "@item\|cantidad", o "@item\|cantidad\|precio" con otro precio |
 
 Ej.: `-m 15000`
 

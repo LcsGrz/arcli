@@ -60,7 +60,7 @@ Esos errores salen antes de emitir. En un archivo de `--cargar`, también en un 
 { "items": [{ "item": "remera", "cantidad": 2 }] }
 ```
 
-Al emitir se anota el último uso, y ese ítem pasa a estar primero en `arcli items`. Una vista previa no lo anota. Con la [conexión con IA](cli-reference.md#conexión-con-ia) no se pueden nombrar: los ítems van enteros.
+Al emitir se anota el último uso, y ese ítem pasa a estar primero en `arcli items`. Una vista previa no lo anota, y tampoco reintentar uno que quedó [pendiente](cli-reference.md#comprobantes-pendientes). Con la [conexión con IA](cli-reference.md#conexión-con-ia) no se pueden nombrar: los ítems van enteros.
 
 ## Aumentar o reducir los precios
 

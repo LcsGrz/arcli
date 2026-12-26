@@ -18,7 +18,7 @@ import { isForeignExportCurrency, writtenRateHint } from './export.currency';
 import { resolveExportVoucherDate } from './export.dates';
 import { assertExportIncoterm } from './export.incoterm';
 import { assertExportItemsTotal, assertExportItemTexts, assertExportItemValuesBeforeTables } from './export.items';
-import { applyExportAssociatedDefaults, assertExportNoteFields, exportNoteHasAssociated } from './export.notes';
+import { applyExportAssociatedDefaults, assertExportNoteFields } from './export.notes';
 import { resolveExportPointOfSale } from './export.numbering';
 import type { ResolvedAssociatedVoucher } from './export.resolve.associated';
 import { EXPORT_DATE_RULES } from './export.rules';
@@ -60,9 +60,9 @@ export function assertExportLocalFields(input: ExportVoucherInput, kind: ExportV
     assertExportNoteFields(input, kind);
   }
 
-  // Sin moneda escrita, la de la nota es la de su asociado: se mira al completarla (`resolveExportRequest`).
-  if (input.currencyCode?.trim() || !isExportNote(kind) || !exportNoteHasAssociated(input, kind)) {
-    assertSavedItemCurrencies(input.items, input.currencyCode?.trim() || DEFAULT_EXPORT_CURRENCY_CODE);
+  // Sin moneda escrita se mira después (`resolveExportRequest`): la de una nota puede salir de su asociado.
+  if (input.currencyCode?.trim()) {
+    assertSavedItemCurrencies(input.items, input.currencyCode.trim());
   }
 
   assertExportTextLengths(input);

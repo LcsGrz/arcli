@@ -87,6 +87,10 @@ export function voucherItemsOf(
   });
 }
 
+/** Cómo escribir otro precio para un ítem guardado, solo en ese comprobante. */
+const writtenPriceExample = (ref: string, quantity: number): string =>
+  `\`--item "@${ref}|${String(quantity).replace('.', ',')}|<precio>"\` ("precioUnitario" en \`--cargar\`)`;
+
 /** El precio guardado no se convierte: tiene que estar en la moneda del comprobante, ya resuelta. */
 export function assertSavedItemCurrencies(items: readonly VoucherItemInput[] | undefined, currency: string): void {
   for (const { description, quantity, savedItem } of items ?? []) {
@@ -98,8 +102,24 @@ export function assertSavedItemCurrencies(items: readonly VoucherItemInput[] | u
       throw new InputValidationError(
         `El ítem "${description}" tiene el precio en ${formatCurrencyLabel(stored.currency)} y el comprobante va en ${wanted}: ARCLI no lo convierte.`,
         { campo: 'items' },
-        `Escribí el precio en ${wanted}, solo para este comprobante: \`--item "@${stored.ref}|${String(quantity).replace('.', ',')}|<precio>"\` ("precioUnitario" en \`--cargar\`).`,
+        `Escribí el precio en ${wanted}, solo para este comprobante: ${writtenPriceExample(stored.ref, quantity)}.`,
       );
     }
   }
+}
+
+/**
+ * Por qué no se deja pendiente una nota con un precio guardado si no se sabe en qué moneda va: al reintentarla no
+ * quedaría con qué comparar la del guardado, y saldría ese número en otra. `undefined` si ninguno lleva el guardado.
+ */
+export function savedPriceNotLeft(items: readonly VoucherItemInput[] | undefined): string | undefined {
+  for (const { description, quantity, savedItem } of items ?? []) {
+    const stored = savedItem?.storedPrice;
+
+    if (stored) {
+      return `No quedó pendiente: ARCA no llegó a decir en qué moneda está el comprobante asociado, y el ítem "${description}" tiene el precio guardado en ${formatCurrencyLabel(stored.currency)}. Para dejarlo pendiente, escribí la moneda con \`--moneda\` ("codigoMoneda" en \`--cargar\`) o el precio: ${writtenPriceExample(stored.ref, quantity)}.`;
+    }
+  }
+
+  return undefined;
 }

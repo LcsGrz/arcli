@@ -5,6 +5,7 @@ import { resolveBillingCurrencyCode } from '../catalog/currency-codes';
 import { EXPORT_VOUCHER_KIND, isExportNote } from '../catalog/export-kinds';
 import { DEFAULT_EXPORT_CURRENCY_CODE } from '../catalog/export-values';
 import type { ArcliConfig } from '../config/config.schemas';
+import { savedPriceNotLeft } from '../items/saved-items';
 import type { NewPending } from '../pending/pending-store';
 import { pendingErrorOf, type UnsentVoucher } from '../pending/unsent';
 import { itemsToJson } from '../vouchers/voucher-item.json-input';
@@ -149,7 +150,8 @@ const NOTHING_UNSENT: UnsentExport = { unsent: [] };
  * le queda la llamada que emite. `read`, lo que la vista previa llegó a leer (`onRead`).
  *
  * Con el país escrito por nombre y sin resolver no se sabe si el ID impositivo y el CUIT del país del cliente guardado
- * son de ese país: no se deja pendiente, para no guardarlo sin ellos.
+ * son de ese país: no se deja pendiente, para no guardarlo sin ellos. Tampoco una nota con un precio guardado si no se
+ * leyó el asociado, que dice la moneda (`savedPriceNotLeft`).
  */
 export function unsentAfterExportPreview(options: {
   readonly config: ArcliConfig;
@@ -193,6 +195,12 @@ export function unsentAfterExportPreview(options: {
         notLeft: `No quedó pendiente: ARCA no llegó a confirmar qué país es "${given.destinationCountry}", y de eso depende si van el CUIT del país y el ID impositivo del cliente guardado. Para dejarlo pendiente, escribí el país de destino por código (el de ese cliente es ${given.savedClientCountry.code}).`,
         unsent: [],
       };
+    }
+
+    const notLeft = adjusts && !associated && !given.currencyCode?.trim() ? savedPriceNotLeft(given.items) : undefined;
+
+    if (notLeft) {
+      return { notLeft, unsent: [] };
     }
 
     const pending: UnsentVoucher['pending'] = {
