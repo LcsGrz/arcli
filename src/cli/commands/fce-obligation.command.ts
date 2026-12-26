@@ -3,9 +3,8 @@ import type { Command } from 'commander';
 import { registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createFceObligationHelp } from '../help';
 
-export function registerFceObligationCommand(program: Command): void {
-  const command = program
-    .command('fce-obligado')
+export function registerFceObligationCommand(command: Command): void {
+  command
     .argument('<cuit>', 'CUIT del receptor a consultar')
     .description('consultar si un receptor está obligado a recibir Factura de Crédito Electrónica (FCE)')
     .option(

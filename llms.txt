@@ -52,8 +52,8 @@ necesitan el certificado configurado.
 | Libro IVA Digital, ventas | `arcli libro-iva` |
 | Saber si es verdadero uno que recibiste | `arcli constatar` |
 | Datos de un CUIT | `arcli padron <cuit>` |
-| Si un cliente está obligado a recibir FCE | `arcli fce-obligado <cuit>` |
-| Si aceptaron o rechazaron una FCE, emitida o recibida | `arcli fce-estado`, `--recibidas` |
+| Si un cliente está obligado a recibir FCE | `arcli fce obligado <cuit>` |
+| Si aceptaron o rechazaron una FCE, emitida o recibida | `arcli fce estado`, `--recibidas` |
 | Agenda de clientes | `arcli clientes` |
 | Ítems guardados, con su precio | `arcli items` |
 | Si ARCA anda y el punto de venta sirve | `arcli estado` |
@@ -313,7 +313,7 @@ además ese número es de otro, sin ninguno de los dos. `pendientes reintentar` 
 | `ARCA_UNAVAILABLE` | `estado` | Cualquier falla, también de login. |
 | `ARCA_PARAMETERS_ERROR`, `ARCA_QUOTATION_ERROR` | `parametros` | No se pudo traer la tabla o la cotización. |
 | `TAXPAYER_NOT_FOUND`, `PADRON_SERVICE_NOT_AUTHORIZED` | `padron` | El CUIT no existe, o falta autorizar el servicio. |
-| `FCE_SERVICE_NOT_AUTHORIZED`, `FCE_OBLIGATION_ERROR`, `FCE_STATUS_ERROR` | `fce-obligado`, `fce-estado` | Falta autorizar `wsfecred`, o falló la consulta. |
+| `FCE_SERVICE_NOT_AUTHORIZED`, `FCE_OBLIGATION_ERROR`, `FCE_STATUS_ERROR` | `fce obligado`, `fce estado` | Falta autorizar `wsfecred`, o falló la consulta. |
 | `WSCDC_SERVICE_NOT_AUTHORIZED`, `ARCA_VOUCHER_CHECK_ERROR` | `constatar` | Falta autorizar `wscdc`, o ARCA no pudo contestar: no dice nada del comprobante. |
 | `PENDING_NOT_EMITTED`, `PENDING_NOT_DISCARDED` | `pendientes reintentar`, `descartar` | Alguno no salió: el motivo de cada uno va en stdout. |
 | `FILE_REPLACE_CONFIRMATION`, `VAT_BOOK_REPLACE_CONFIRMATION`, `LOCAL_DATA_RESTORE_CONFIRMATION`, `CERTIFICATE_REPLACE_CONFIRMATION`, `CLIENT_DELETE_CONFIRMATION`, `ITEM_DELETE_CONFIRMATION`, `ITEM_PRICES_CONFIRMATION` | varios | Falta confirmar con `--reemplazar` o `--confirmar`: preguntale a la persona. |
@@ -840,11 +840,12 @@ Nombre, domicilio fiscal, `condicionIva` (`responsable-inscripto`, `responsable-
 impuestos, actividades y, si es monotributista, `categoriaMonotributo`, `categoriaMonotributoLetra` y
 `categoriaMonotributoDesde`.
 
-### `arcli fce-obligado <cuit> [--fecha <fecha>]`
+### `arcli fce obligado <cuit> [--fecha <fecha>]`
 
-Si el receptor está obligado a recibir FCE y desde qué monto. Requiere autorizar `wsfecred`.
+Si el receptor está obligado a recibir FCE y desde qué monto. Requiere autorizar `wsfecred`. El nombre anterior,
+`arcli fce-obligado`, sigue andando igual.
 
-### `arcli fce-estado [--recibidas] [--desde <fecha>] [--hasta <fecha>] [--estado <estado>] [--cuit <cuit>]`
+### `arcli fce estado [--recibidas] [--desde <fecha>] [--hasta <fecha>] [--estado <estado>] [--cuit <cuit>]`
 
 Qué pasó en el Registro con las FCE emitidas o, con `--recibidas`, las que le hicieron. Sin `--desde`, las de los últimos 90
 días. `--estado`: `pendiente`, `recibido`, `aceptado`, `rechazado` o `informado`. `--cuit`: el de la otra parte. Requiere

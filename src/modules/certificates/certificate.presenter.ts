@@ -30,7 +30,7 @@ const ENVIRONMENT_COLORS: Record<ArcliEnvironment, UiColorToken> = { produccion:
 const SERVICES: ReadonlyArray<readonly [service: string, usage: string]> = [
   ['wsfe', 'facturas y notas A, B, C y FCE'],
   ['ws_sr_constancia_inscripcion', '`arcli padron` y el IVA del receptor'],
-  ['wsfecred', '`arcli fce-obligado`, `arcli fce-estado` y el aviso de FCE'],
+  ['wsfecred', '`arcli fce obligado`, `arcli fce estado` y el aviso de FCE'],
   ['wsfex', '`arcli fe`, la factura de exportación E'],
   ['wscdc', '`arcli constatar`, para constatar un comprobante recibido'],
 ];

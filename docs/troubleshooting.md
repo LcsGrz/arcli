@@ -348,7 +348,7 @@ arcli fc ayuda
 
 ### `wsfecred` no autorizado
 
-- **Severidad:** frecuente, si usás `fce-obligado`, `fce-estado`, `verificarFce` o notas FCE con `--anulacion`
+- **Severidad:** frecuente, si usás `fce obligado`, `fce estado`, `verificarFce` o notas FCE con `--anulacion`
 - **Síntoma:** `El certificado no está autorizado para el servicio wsfecred ...` (ARCA responde `coe.notAuthorized`). En una nota FCE con `--anulacion` sale como aviso en la vista previa y la nota se puede emitir igual.
 - **Causa:** el certificado solo tiene autorizado `wsfe`. La consulta del régimen FCE y la del Registro de FCE usan otro servicio.
 - **Solución:** crear la autorización para `wsfecred` igual que la de `wsfe`, en WSASS (testing) o en el Administrador de Relaciones (producción). Si no la necesitás, desactivá el chequeo con `arcli config eliminar verificarFce`.

@@ -304,7 +304,7 @@ describe('Consultas del modo interactivo', () => {
     expect(stripAnsi(output)).toContain('RÉGIMEN FCE MIPYMES');
   });
 
-  it('estado de las FCE: las que te hicieron, como `arcli fce-estado --recibidas`', async () => {
+  it('estado de las FCE: las que te hicieron, como `arcli fce estado --recibidas`', async () => {
     script = createScript([
       [/consultar/, 'Estado de las FCE'],
       [/Cuáles/, 'Las que te hicieron'],
