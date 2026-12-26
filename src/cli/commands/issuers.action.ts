@@ -76,6 +76,10 @@ export interface AddIssuerOptions {
   readonly copiarDe?: string;
 }
 
+export interface IssuerAliasOptions {
+  readonly sinAlias?: boolean;
+}
+
 export interface RemoveIssuerOptions {
   readonly conDatos?: boolean;
   readonly conservarDatos?: boolean;
@@ -209,10 +213,12 @@ export async function addIssuerCommand(
     copiarDe === undefined ? undefined : await copyFrom(configured, copiarDe, { alias, cuit }, context.json);
   const added = addIssuer(context.files, { alias, cuit });
   const detail = await detailOf({ ...context, configured: { inUse, issuers: [...issuers, added] } }, added);
-  // Uno que quedó a medio agregar tiene una config recién creada: eso no es recuperar nada.
+  // Uno que quedó a medio agregar tiene una config recién creada y, con `--copiar-de`, lo que se copió: eso no es
+  // recuperar nada.
+  const own = copied?.result.kind === 'copiado' ? { ...detail.data, clientes: 0, items: 0 } : detail.data;
   const recovered =
     kept.includes(added.cuit) &&
-    (hasSavedData(detail.data) || detail.issuer.name !== undefined || detail.config.puntoVentaPorDefecto !== undefined);
+    (hasSavedData(own) || detail.issuer.name !== undefined || detail.config.puntoVentaPorDefecto !== undefined);
   const current = findIssuer(issuers, inUse);
 
   writeCommandOutput(context.json, {
@@ -233,7 +239,25 @@ export function useIssuerCommand(ref: string, command: Command): void {
   });
 }
 
-export function issuerAliasCommand(ref: string, alias: string | undefined, command: Command): void {
+export function issuerAliasCommand(
+  ref: string,
+  alias: string | undefined,
+  { sinAlias = false }: IssuerAliasOptions,
+  command: Command,
+): void {
+  if (alias !== undefined && sinAlias) {
+    throw new InputValidationError('Un alias nuevo y `--sin-alias` juntos no: o se cambia o se saca.');
+  }
+
+  // Sin el dato no se saca: puede ser alguien que lo quería ver, o un script con la variable vacía.
+  if (alias === undefined && !sinAlias) {
+    throw new InputValidationError(
+      'Falta el alias nuevo: no se cambió nada.',
+      undefined,
+      'Escribilo después del CUIT, como `arcli emisores alias <CUIT> estudio`. Para sacar el que tiene, `--sin-alias`; para verlo, `arcli emisores`.',
+    );
+  }
+
   const context = createContext(command);
   const { inUse } = requireConfigured(context);
   const changed = setIssuerAlias(context.files, ref, alias);

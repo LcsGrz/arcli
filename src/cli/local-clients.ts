@@ -9,7 +9,7 @@ import { resolveCuit } from '../modules/config/arca-profile';
 import { type BankAccount, listBankAccounts } from '../modules/config/bank-accounts';
 import { type ArcliConfig, areBackupsEnabled } from '../modules/config/config.schemas';
 import type { ItemStore, StoredItem } from '../modules/items/item-store';
-import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
+import { toClientsCopyError, toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
 import type { LocalDatabaseRef } from '../modules/local-data/local-data-status';
 import {
   describeBackupFailure,
@@ -229,6 +229,7 @@ export const openLocalItems = (
 /** `arcli emisores agregar --copiar-de`: los clientes y los ítems de un CUIT a otro. */
 export async function copyLocalClients(from: string, to: string, quiet: boolean): Promise<ClientsCopy> {
   let spinner: Ora | null = null;
+  let isRead = false;
   const optionsOf = (cuit: string): ClientsDatabaseOptions => ({
     clock: systemClock,
     cuit,
@@ -240,9 +241,11 @@ export async function copyLocalClients(from: string, to: string, quiet: boolean)
   });
 
   try {
-    return await copyClientsAndItems(optionsOf(from), optionsOf(to));
+    return await copyClientsAndItems(optionsOf(from), optionsOf(to), () => {
+      isRead = true;
+    });
   } catch (error) {
-    throw toLocalDataAppError(error, 'read', CLIENTS_DATABASE);
+    throw toClientsCopyError(error, isRead ? { cuit: to, isNew: true } : { cuit: from, isNew: false });
   } finally {
     (spinner as Ora | null)?.stop();
   }

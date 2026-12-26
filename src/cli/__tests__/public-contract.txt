@@ -368,6 +368,7 @@ flag arcli emisores agregar --alias
 flag arcli emisores agregar --copiar-de
 flag arcli emisores agregar --json
 flag arcli emisores alias --json
+flag arcli emisores alias --sin-alias
 flag arcli emisores eliminar --con-datos
 flag arcli emisores eliminar --conservar-datos
 flag arcli emisores eliminar --json

@@ -45,8 +45,8 @@ export function withIssuerFlag(command: string, issuer = shownIssuer()?.cuit): s
 }
 
 /** Lo mismo con los comandos entre backticks de un texto. */
-export function withIssuerFlags(text: string): string {
-  return text.replace(/`(arcli [^`\n]*)`/g, (_span, command: string) => `\`${withIssuerFlag(command)}\``);
+export function withIssuerFlags(text: string, issuer?: string): string {
+  return text.replace(/`(arcli [^`\n]*)`/g, (_span, command: string) => `\`${withIssuerFlag(command, issuer)}\``);
 }
 
 /** Para `JSON.stringify`: los comandos de `comando` y los que nombra un texto (`sugerencia`, `avisos`). */

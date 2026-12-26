@@ -221,7 +221,7 @@ export function createIssuersHelp(): string {
         'Cada CUIT tiene su configuración, sus certificados, sus comprobantes, sus clientes y sus ítems.',
         'El que está en uso es con el que facturás. `usar` lo cambia; lo que ya está abierto sigue con el anterior.',
         'Para un solo comando, `--emisor <alias|CUIT>`; para una terminal, la variable ARCLI_EMISOR.',
-        '`alias` le pone, le cambia o, sin decir uno nuevo, le saca el nombre corto a un CUIT.',
+        '`alias` le pone o le cambia el nombre corto a un CUIT; con `--sin-alias`, se lo saca.',
         '`agregar --copiar-de` trae los clientes y los ítems de otro. Es una copia: después cada uno cambia los suyos.',
         '`eliminar` pregunta si conservar los datos. Sin terminal o con --json hay que decirlo con un flag.',
       ]),

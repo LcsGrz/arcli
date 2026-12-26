@@ -11,7 +11,7 @@ export interface ChangedAlias {
 }
 
 /**
- * Pone, cambia o saca (sin `raw`) el alias de un CUIT ya configurado. Con uno solo no hay lista donde guardarlo, y no
+ * Pone, cambia o saca (`raw` en `undefined`) el alias de un CUIT ya configurado. Con uno solo no hay lista donde guardarlo, y no
  * hace falta: el alias es para elegir entre varios.
  */
 export function setIssuerAlias(files: ConfigFiles, ref: string, raw: string | undefined): ChangedAlias {

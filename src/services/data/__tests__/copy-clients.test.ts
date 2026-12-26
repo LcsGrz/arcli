@@ -38,7 +38,12 @@ const setUp = async () => {
 it('copia todo lo del cliente menos la cuenta bancaria, que es de la config del otro', async () => {
   const { client, from, to } = await setUp();
 
-  expect(await copyClientsAndItems(from, to)).toEqual({ clients: 1, items: 1, kind: 'copiado' });
+  expect(await copyClientsAndItems(from, to)).toEqual({
+    clients: 1,
+    items: 1,
+    kind: 'copiado',
+    withoutAccount: 1,
+  });
   expect(await openSqliteClientStore(to).list()).toEqual([
     { ...client, valoresPorDefecto: { abc: { concepto: 'servicios' } } },
   ]);

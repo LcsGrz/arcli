@@ -95,7 +95,7 @@ it.each([
 
 it('sin alias va la razón social, y sin ninguna de las dos, el CUIT', async () => {
   await useEstudio();
-  await run('emisores', 'alias', 'estudio');
+  await run('emisores', 'alias', 'estudio', '--sin-alias');
 
   expect(seen(await run(...FC, '--previsualizar'))).toContain('Facturás con ESTUDIO SRL (20-33333333-4).');
   setConfig(ESTUDIO, {});
@@ -126,6 +126,16 @@ describe('un lote', () => {
 });
 
 describe('reintentar un pendiente', () => {
+  it('con --json, si se emitió va en la raíz y en el comprobante: es lo mismo que da emitirlo', async () => {
+    await run('emisores', 'agregar', ESTUDIO);
+    await cutSale(FC, { arrives: false });
+
+    expect(await json('pendientes', 'reintentar', '--emitir')).toMatchObject({
+      emisor: { cuit: ANA },
+      resultados: [{ comprobante: { emisor: { cuit: ANA } }, resultado: 'emitido' }],
+    });
+  });
+
   it('la pregunta, el resultado y el --json dicen con cuál', async () => {
     await useEstudio();
     // La cola que mira el fixture es la del otro: acá alcanza con que quede uno.

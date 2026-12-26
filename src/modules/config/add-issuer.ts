@@ -20,13 +20,14 @@ import { assertFreeAlias, type Issuer, parseIssuerAlias, readIssuers, type Saved
  * se corta antes, agregarlo de nuevo los reescribe; después, ya está completo. Corre con el turno del config.json.
  */
 export function addIssuer(files: ConfigFiles, input: Issuer): Issuer {
-  const { alias, cuit } = parseNewIssuer(input);
+  const added = parseNewIssuer(input);
+  const { cuit } = added;
 
   files.root.update((root) => {
     const saved = readIssuers(root, files.root.path);
     const { inUse, issuers } = saved ?? onlyIssuer(root);
 
-    assertNew(issuers, { alias, cuit });
+    assertNew(issuers, added);
 
     if (!saved) {
       const first = files.issuer(inUse);
@@ -42,14 +43,11 @@ export function addIssuer(files: ConfigFiles, input: Issuer): Issuer {
       ...(saved ? root : withUserSettings({}, root)),
       emisorEnUso: inUse,
       // Con lo guardado tal cual, por si una versión más nueva le sumó datos.
-      emisores: [
-        ...(Array.isArray(root.emisores) ? root.emisores : issuers),
-        { ...(alias === undefined ? {} : { alias }), cuit },
-      ],
+      emisores: [...(Array.isArray(root.emisores) ? root.emisores : issuers), added],
     };
   });
 
-  return { ...(alias === undefined ? {} : { alias }), cuit };
+  return added;
 }
 
 function parseNewIssuer(input: Issuer): Issuer {
