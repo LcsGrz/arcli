@@ -488,6 +488,15 @@ email.copia
     - 	}
     + 	},
     + 	"email": {}
+tema
+  establecer
+    línea 12
+    - 	}
+    + 	},
+    + 	"tema": "dracula"
+    aviso: AVISOS `dracula` es un tema oscuro: en una terminal clara se lee mal, porque ARCLI no pinta el fondo.
+  eliminar
+    igual
 aliasCbu
   establecer
     línea 12

@@ -89,6 +89,7 @@ Claves
     - emitir: Emitir sin `--emitir` (true/false, si/no o 1/0)
     - json: Salida JSON (true/false, si/no o 1/0)
     - bruto: Salida bruta (true/false, si/no o 1/0)
+    - tema: Tema de colores (arcli, arcli-oscuro, dracula, catppuccin-mocha, github-dark, tokyo-night-dark, arcli-claro, github, tokyo-city-light, dayfox, measured-light)
   Asistente
     - asistente.comandoEquivalente: Mostrar el comando equivalente (true/false, si/no o 1/0; por defecto si)
     - asistente.ofrecerGuardarCliente: Ofrecer guardar clientes nuevos (true/false, si/no o 1/0; por defecto si)
@@ -187,6 +188,7 @@ Claves
     - emitir: Emitir sin `--emitir` (true/false, si/no o 1/0)
     - json: Salida JSON (true/false, si/no o 1/0)
     - bruto: Salida bruta (true/false, si/no o 1/0)
+    - tema: Tema de colores (arcli, arcli-oscuro, dracula, catppuccin-mocha, github-dark, tokyo-night-dark, arcli-claro, github, tokyo-city-light, dayfox, measured-light)
   Asistente
     - asistente.comandoEquivalente: Mostrar el comando equivalente (true/false, si/no o 1/0; por defecto si)
     - asistente.ofrecerGuardarCliente: Ofrecer guardar clientes nuevos (true/false, si/no o 1/0; por defecto si)

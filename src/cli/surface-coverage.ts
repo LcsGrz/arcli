@@ -206,6 +206,8 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
 const APP_MODULES =
   'docs/architecture.md: Los módulos que son de la app (`completion`, `desktop-shortcut`, `examples`, `storybook`, `update-check`)';
 
+const APP_THEMES = 'docs/architecture.md: `arcli temas` es de la app: solo cambia los colores de lo que se muestra';
+
 /**
  * Comandos de la app que no son una operacion del nucleo, con el motivo (como en `excepcion`).
  *
@@ -221,6 +223,9 @@ export const APP_COMMANDS: Readonly<Record<string, string>> = {
   interactivo: 'docs/modo-interactivo.md: `arcli` sin argumentos abre un asistente',
   mcp: 'docs/architecture.md: `arcli mcp` no suma operaciones: corre los comandos que ya existen',
   storybook: APP_MODULES,
+  temas: APP_THEMES,
+  'temas probar': APP_THEMES,
+  'temas usar': APP_THEMES,
 };
 
 /**
@@ -232,5 +237,6 @@ export const APP_SCREENS: Readonly<Record<string, string>> = {
   'Actualizar a la versión': APP_MODULES,
   'Configuración > Acceso directo en el escritorio': APP_MODULES,
   'Configuración > Autocompletado': APP_MODULES,
+  'Configuración > Temas de colores': APP_THEMES,
   Salir: 'docs/modo-interactivo.md: elegir **Salir**, cierra el asistente',
 };

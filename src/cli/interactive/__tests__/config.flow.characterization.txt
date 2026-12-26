@@ -50,6 +50,7 @@ PDF
 
 Salida y listados
   Filas por lista: 15 (por defecto) [filasPorLista]
+  Tema de colores: arcli (por defecto) [tema]
 
 Asistente
   Mostrar el comando equivalente: sí (por defecto) [asistente.comandoEquivalente]
@@ -228,6 +229,20 @@ Preguntas
   filasPorLista
     escribe: Filas por lista (1 a 50, por defecto 15):
       propone nada
+  tema
+    elige: ¿Qué tema miramos?
+      "arcli" arcli · en uso
+      "arcli-oscuro" arcli-oscuro
+      "dracula" dracula
+      "catppuccin-mocha" catppuccin-mocha
+      "github-dark" github-dark
+      "tokyo-night-dark" tokyo-night-dark
+      "arcli-claro" arcli-claro
+      "github" github
+      "tokyo-city-light" tokyo-city-light
+      "dayfox" dayfox
+      "measured-light" measured-light
+      propone "arcli"
   asistente.comandoEquivalente
     elige: Mostrar el comando equivalente:
       "si" Sí
@@ -299,6 +314,7 @@ PDF
 
 Salida y listados
   Filas por lista: 20 [filasPorLista]
+  Tema de colores: dracula [tema]
 
 Asistente
   Mostrar el comando equivalente: no [asistente.comandoEquivalente]
@@ -477,6 +493,20 @@ Preguntas
   filasPorLista
     escribe: Filas por lista (1 a 50, por defecto 15, "-" para volver al de por defecto):
       propone "20"
+  tema
+    elige: ¿Qué tema miramos?
+      "arcli" arcli
+      "arcli-oscuro" arcli-oscuro
+      "dracula" dracula · en uso
+      "catppuccin-mocha" catppuccin-mocha
+      "github-dark" github-dark
+      "tokyo-night-dark" tokyo-night-dark
+      "arcli-claro" arcli-claro
+      "github" github
+      "tokyo-city-light" tokyo-city-light
+      "dayfox" dayfox
+      "measured-light" measured-light
+      propone "dracula"
   asistente.comandoEquivalente
     elige: Mostrar el comando equivalente:
       "si" Sí

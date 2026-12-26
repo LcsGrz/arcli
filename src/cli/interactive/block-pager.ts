@@ -1,5 +1,6 @@
 import { createPrompt, isEnterKey, makeTheme, useKeypress, usePrefix, useState } from '@inquirer/core';
 
+import { promptColors } from './prompt-theme';
 import { CURSOR_HIDE } from './terminal';
 
 export type BlockPagerDirection = 'left' | 'right';
@@ -42,7 +43,7 @@ interface Position<V> {
  */
 export const blockPager = createPrompt(
   <B extends string, V = never>(config: BlockPagerConfig<B, V>, done: (value: B) => void) => {
-    const theme = makeTheme(config.theme);
+    const theme = makeTheme(promptColors(), config.theme);
     const [status, setStatus] = useState<'done' | 'idle'>('idle');
     const [position, setPosition] = useState<Position<V>>(() => ({
       index: 0,

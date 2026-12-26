@@ -4,6 +4,7 @@ import { BACK, type Back } from '../../modules/interactive/wizard';
 import { colorize, pointerRow, scrollWindow, uiSymbol, withScrollHints } from '../../ui';
 
 import { cursorRows, isCursorKey, useListCursor } from './list-cursor';
+import { promptColors } from './prompt-theme';
 import { CURSOR_HIDE, type HelpKey } from './terminal';
 
 interface MultiSelectStyle {
@@ -39,7 +40,7 @@ export interface MultiSelectConfig<T> {
  */
 export const multiSelect = createPrompt(
   <T>(config: MultiSelectConfig<T>, done: (value: Back | T[]) => void): string => {
-    const theme = makeTheme<MultiSelectStyle>(config.theme);
+    const theme = makeTheme<MultiSelectStyle>(promptColors(), config.theme);
     const [status, setStatus] = useState<'done' | 'idle'>('idle');
     const [marked, setMarked] = useState<readonly T[]>(config.selected);
     const { active, move } = useListCursor(0);

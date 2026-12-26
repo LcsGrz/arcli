@@ -12,6 +12,7 @@ import { wasAssistantOpened } from './interactive/output-guard';
 import { isInteractiveTerminal } from './interactive-terminal';
 import { finishCut } from './interruption';
 import { createProgram } from './program';
+import { applyConfiguredTheme } from './theme';
 import { checkCliUpdate } from './update-check';
 
 const outputFailures = watchOutputs();
@@ -32,6 +33,9 @@ const shouldPrintErrorsAsJson = async (): Promise<boolean> => {
 
   return (errorsAsJson ??= shouldPrintErrorAsJson(process.argv, wasAssistantOpened() ? () => false : undefined));
 };
+// Antes de armar nada que se pinte.
+applyConfiguredTheme();
+
 const program = createProgram();
 // El autocompletado corre en cada Tab: recibe las palabras tal cual y no busca actualizaciones.
 const isCompletion = process.argv[2] === COMPLETE_COMMAND;

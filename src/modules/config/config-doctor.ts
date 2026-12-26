@@ -7,6 +7,7 @@ import { shortenPath } from '../../lib/paths/mask-path';
 import { readCertificateExpiry } from '../../lib/security/certificate';
 import { readPemFile } from '../../lib/security/pem';
 import { PRIVATE_KEY_SECRET, secretPermissionWarning } from '../../lib/security/secret-permissions';
+import { DEFAULT_THEME, THEME_NAMES } from '../../lib/themes/themes';
 import { buildEmailStatus, describeEmailGap } from '../email/email-account';
 import { BROWSER_KEY_NOTICE, describeOldPdfPlugin } from '../pdf/old-pdf-plugin';
 import { listMissingIssuerKeys } from '../pdf/pdf-issuer';
@@ -402,6 +403,15 @@ export function buildConfigDoctorReport(
   }
 
   checks.push(...buildEmailChecks(config, files));
+
+  if (config.tema !== undefined && !THEME_NAMES.includes(config.tema)) {
+    checks.push({
+      category: 'warning',
+      detail: `El tema "${config.tema}" no existe en esta versión: se usa \`${DEFAULT_THEME}\`. Elegí otro con \`arcli temas\`, o actualizá ARCLI.`,
+      label: 'Tema',
+      section: 'salida',
+    });
+  }
 
   for (const runtimeCheck of runtimeChecks) {
     const environment = formatEnvironmentLabel(runtimeCheck.environment);

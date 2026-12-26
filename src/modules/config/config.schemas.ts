@@ -118,6 +118,8 @@ export const arcliConfigSchema = z.object({
   conceptoPorDefecto: arcliDefaultConceptSchema.optional(),
   ivaReceptorPorDefecto: arcliDefaultIvaConditionSchema.optional(),
   monedaPorDefecto: arcliDefaultCurrencySchema.optional(),
+  /** El tema de colores. Cualquier texto: uno de una versión más nueva no puede romper los comandos. */
+  tema: z.string().trim().min(1).optional(),
   cotizacionPorDefecto: z.number().positive().optional(),
   /** Datos del emisor que ARCA no guarda y solo se usan en el PDF. */
   emisor: z

@@ -875,6 +875,12 @@ tabla guardada o la incluida: lo dicen `fuente` y `avisos`. `tuCategoria` es la 
 
 `{vigenteDesde, fuente: "arca"|"guardada"|"incluida", consultadaEl, url, tuCategoria, categorias: [{categoria, ingresosBrutosHasta, superficieHastaM2, energiaHastaKwh, alquileresHasta, precioUnitarioMaximo, impuestoIntegrado: {servicios, ventas}, aporteSipa, obraSocial, cuotaMensual: {servicios, ventas}}], avisos}`
 
+### `arcli temas` | `temas probar <tema>` | `temas usar <tema>`
+
+Colores de la salida para quien la mira; no cambia datos ni `--json`. `arcli temas --json`: `{enUso, temas: [{nombre, fondo,
+autor, enUso}]}` (`fondo`: `claro`, `oscuro` o `según tu terminal`). `usar` guarda la clave `tema` y da `{tema, avisos?}`;
+un nombre desconocido, `INPUT_VALIDATION_ERROR`. `probar` es solo texto.
+
 ### `arcli resumen [--anterior] [--todo-importado]`
 
 Experimental. Lo facturado en los 12 meses que ARCA mira en la recategorización y, solo si se comprobó que no falta ningún
@@ -1062,6 +1068,7 @@ arcli config eliminar cuenta [nombre|CBU]
 | `emisor.facturaA` | Qué factura A emite (RG 5762/2025): `comun` (por defecto), `cbu-informada` (leyenda "PAGO EN CBU INFORMADA" en el PDF) o `sujeta-a-retencion` (`fa` y `ra`, y `nda` y `nca` por período, salen con los códigos 51, 54, 52 y 53, que ARCA numera aparte, y su leyenda; una nota sobre un comprobante sigue a ese comprobante). La define ARCA para cada CUIT y ARCLI no la puede saber: preguntale a la persona |
 | `filasPorLista` | Filas de `ultimos` y de las listas (1 a 50, por defecto 15) |
 | `monotributo.tope` | Tope anual propio, en pesos |
+| `tema` | Colores de la terminal: `arcli` (por defecto) u otro de `arcli temas`. No cambia ningún `--json` |
 | `email.servidor`, `email.puerto`, `email.usuario`, `email.claveArchivo`, `email.remitente` | La casilla para mandar emails; `claveArchivo` es la ruta de un archivo con la contraseña |
 | `email.asunto`, `email.cuerpo`, `email.copia` | El texto de los comprobantes que se mandan, con variables como `{total}`; `copia` le manda una oculta (BCC) al remitente |
 | `copias` | Copia diaria de lo guardado (`true` por defecto) |

@@ -67,6 +67,7 @@
 │    Emitir sin `--emitir`                    no                                           │
 │    Salida JSON                              no                                           │
 │    Salida bruta                             no                                           │
+│    Tema de colores                          arcli (por defecto)                          │
 │                                                                                          │
 │  Asistente                                                                               │
 │    Mostrar el comando equivalente           sí (por defecto)                             │
@@ -147,6 +148,7 @@
 │    ␛[2mEmitir sin `--emitir`                  ␛[22m  no                                           │
 │    ␛[2mSalida JSON                            ␛[22m  no                                           │
 │    ␛[2mSalida bruta                           ␛[22m  no                                           │
+│    ␛[2mTema de colores                        ␛[22m  arcli (por defecto)                          │
 │                                                                                          │
 │  ␛[36mAsistente␛[39m                                                                               │
 │    ␛[2mMostrar el comando equivalente         ␛[22m  sí (por defecto)                             │
@@ -228,6 +230,7 @@
 │    Emitir sin `--emitir`                    sí                                           │
 │    Salida JSON                              no                                           │
 │    Salida bruta                             sí                                           │
+│    Tema de colores                          dracula                                      │
 │                                                                                          │
 │  Asistente                                                                               │
 │    Mostrar el comando equivalente           no                                           │
@@ -309,6 +312,7 @@
 │    ␛[2mEmitir sin `--emitir`                  ␛[22m  sí                                           │
 │    ␛[2mSalida JSON                            ␛[22m  no                                           │
 │    ␛[2mSalida bruta                           ␛[22m  sí                                           │
+│    ␛[2mTema de colores                        ␛[22m  dracula                                      │
 │                                                                                          │
 │  ␛[36mAsistente␛[39m                                                                               │
 │    ␛[2mMostrar el comando equivalente         ␛[22m  no                                           │

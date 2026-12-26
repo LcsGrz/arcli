@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 
 import { InputValidationError } from '../../lib/errors/app-error';
+import { THEME_NAMES } from '../../lib/themes/themes';
 import { listAssociableFamilies } from '../../modules/catalog/associable-families';
 import { ISO_CURRENCY_ALIASES } from '../../modules/catalog/currency-codes';
 import {
@@ -88,6 +89,7 @@ const ARGUMENT_VALUES: Readonly<Record<string, CompletionValues>> = {
   moneda: ISO_CURRENCY_ALIASES,
   shell: COMPLETION_SHELLS,
   tabla: [...PARAMETER_TABLE_NAMES, 'cotizacion'],
+  tema: THEME_NAMES,
   tipo: ALL_SHORTCUTS,
   valor: configValues,
 };

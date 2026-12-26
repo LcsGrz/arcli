@@ -58,6 +58,7 @@ const FULL_VALUES: Readonly<Record<ConfigPublicKey, readonly [value: string, ali
   'email.asunto': ['{tipo} {numero} de {emisor}'],
   'email.claveArchivo': ['@email.clave'],
   'email.copia': ['si'],
+  tema: ['dracula'],
   'email.cuerpo': ['Hola, {receptor}. Va el comprobante por {total}.'],
   'email.puerto': ['465'],
   'email.remitente': ['facturas@ficticia.test'],

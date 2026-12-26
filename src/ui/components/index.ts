@@ -17,3 +17,4 @@ export * from './sectionHeading';
 export * from './statusBar';
 export * from './tableRows';
 export * from './testingBanner';
+export * from './themeSwatch';

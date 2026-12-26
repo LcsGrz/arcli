@@ -99,6 +99,7 @@ export type UiSymbolName =
   | 'selected'
   | 'separator'
   | 'squared'
+  | 'swatch'
   | 'unselected';
 export type UiWidthPreset = 'compact' | 'standard' | 'ticket' | 'wide';
 interface UiWidthRange {
@@ -380,6 +381,7 @@ export const UI_THEME: UiTheme = {
     selected: { ascii: '[x]', unicode: '◉' },
     separator: { ascii: '-', unicode: '·' },
     squared: { ascii: '2', unicode: '²' },
+    swatch: { ascii: '#', unicode: '■' },
     unselected: { ascii: '[ ]', unicode: '◯' },
   },
   table: {

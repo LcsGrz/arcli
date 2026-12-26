@@ -67,10 +67,18 @@ function keysHelpTip(extra: readonly HelpKey[]): (keys: HelpKey[]) => string {
  * La pregunta activa lleva dos lineas en blanco arriba, para separarla de las ya respondidas. Al responderla
  * @inquirer la redibuja con el prefijo "done", sin esas lineas, y las respuestas quedan juntas.
  */
-const DONE_PREFIX = colorize(uiSymbol('done'), 'success');
-const PROMPT_PREFIX = { done: DONE_PREFIX, idle: `\n\n${colorize('?', 'info')}` };
+// Con `get`: se pintan al preguntar, con el tema que este elegido en ese momento.
+const promptPrefix = (top: string) => ({
+  get done() {
+    return colorize(uiSymbol('done'), 'success');
+  },
+  get idle() {
+    return `${top}${colorize('?', 'info')}`;
+  },
+});
+const PROMPT_PREFIX = promptPrefix('\n\n');
 /** Una sola linea arriba: para una pregunta que ya tiene una linea en blanco fija antes, como el menu bajo la barra. */
-const COMPACT_PROMPT_PREFIX = { done: DONE_PREFIX, idle: `\n${colorize('?', 'info')}` };
+const COMPACT_PROMPT_PREFIX = promptPrefix('\n');
 
 // Los iconos y el spinner de @inquirer son Unicode: con ARCLI_ASCII=1 se reemplazan.
 const ASCII_THEME = usesAsciiBorders()
@@ -335,7 +343,7 @@ const ESCAPE_HELP = '[esc] para volver';
 
 /** La misma linea que deja @inquirer al responder; hace falta cuando el prompt se borra al cerrarse. */
 function writeAnsweredLine(message: string, answer: string): void {
-  writeTerminalRaw(`${DONE_PREFIX} ${bold(message)} ${colorize(answer, 'info')}\n`);
+  writeTerminalRaw(`${PROMPT_PREFIX.done} ${bold(message)} ${colorize(answer, 'info')}\n`);
 }
 
 type StepPromptResult<T> = { readonly aborted: true } | { readonly answer: Back | T };

@@ -45,6 +45,7 @@ vi.mock('../../../ui/components/sectionHeading', async (original) => used.wrap(a
 vi.mock('../../../ui/components/statusBar', async (original) => used.wrap(await original()));
 vi.mock('../../../ui/components/tableRows', async (original) => used.wrap(await original()));
 vi.mock('../../../ui/components/testingBanner', async (original) => used.wrap(await original()));
+vi.mock('../../../ui/components/themeSwatch', async (original) => used.wrap(await original()));
 
 const ROOT = join(__dirname, '..', '..', '..', '..');
 const DESIGN_SYSTEM = join(ROOT, 'docs', 'design-system.md');

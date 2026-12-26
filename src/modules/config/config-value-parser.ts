@@ -35,6 +35,7 @@ import {
 } from './config.schemas';
 import { describeConfigIssues } from './config-issues';
 import type { ValueConfigKey } from './config-key-table';
+import { requireThemeName } from './theme-name';
 
 /**
  * Como se nombra el valor en un mensaje: con la clave si se sabe (\`config establecer\`) o "El valor" en el modo
@@ -401,6 +402,8 @@ export function parseConfigValue(
     case 'puntoVentaPorDefecto':
     case 'exportacion.actividad':
       return parsePositiveInteger(value, displayKey);
+    case 'tema':
+      return requireThemeName(value);
     case 'ticketPath':
       return resolve(parseNonEmptyString(value, displayKey));
     case 'cert.produccion':

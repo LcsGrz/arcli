@@ -12,6 +12,7 @@ import {
 
 import { colorize, shouldUseColor, usesAsciiBorders } from '../../ui';
 
+import { promptColors } from './prompt-theme';
 import { TAB_ANSWER } from './text-hints';
 
 export interface TextInputConfig {
@@ -68,7 +69,7 @@ function placeholderText(placeholder: string): string {
  * habria que sumarla con ese estado y con el `rl.clearLine` de las teclas que llegan mientras valida.
  */
 export const textInput = createPrompt((config: TextInputConfig, done: (value: string) => void) => {
-  const theme = makeTheme(config.theme);
+  const theme = makeTheme(promptColors(), config.theme);
   const [status, setStatus] = useState<'done' | 'idle'>('idle');
   const [defaultValue, setDefaultValue] = useState(config.default ?? '');
   const [error, setError] = useState<string | undefined>(undefined);
