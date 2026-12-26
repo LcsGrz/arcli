@@ -463,7 +463,7 @@ Cada uno puede ser el asociado de una nota de crédito o débito de su letra (`-
 
 Si ya hiciste uno igual hace pocos días, la vista previa lo avisa: "Ya le hiciste una factura C a ACME por $ 1.000 el 24/12/2026 (00003-00000152). Si es otra venta, seguí." Propia: ARCA acepta los dos. Solo avisa: no frena, no pregunta nada más ni cambia el código de salida.
 
-- **Igual** es el mismo tipo, receptor, moneda y total, en cualquier punto de venta, con fecha de hasta 7 días antes o después. En servicios, también el mismo período; si en los dos es el día del comprobante, que es lo que va cuando no lo escribís, cuenta como el mismo.
+- **Igual** es el mismo tipo, receptor, moneda y total, en cualquier punto de venta, con fecha de hasta 6 días antes o después. En servicios, también el mismo período; si en los dos es el día del comprobante, que es lo que va cuando no lo escribís, cuenta como el mismo.
 - **El receptor** se compara por tipo y número de documento. En la `E`, por país e ID impositivo o, si a uno le falta el ID, por el nombre; ahí, si los dos tienen CUIT del país o domicilio, también tienen que coincidir.
 - **Dónde sale:** en la vista previa del comando y del asistente, en `avisos` del `--json` (también con `--emitir` y `--revisar`) y en el cuadro de confirmación de `arcli mcp`. Si hay varios, dice el más reciente.
 - **En un lote,** además, si dos del mismo archivo son iguales, avisa en el segundo.

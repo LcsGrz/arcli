@@ -26,8 +26,8 @@ import type { VoucherToIssue } from './voucher-to-issue';
  * una fecha lejana ni otro período. Solo avisa: puede ser otra venta.
  */
 
-/** Hasta cuántos días antes o después se parece a uno ya hecho. */
-const WINDOW_DAYS = 7;
+/** Hasta cuántos días antes o después. Menos de 7: quien factura lo mismo cada semana vería el aviso siempre. */
+const WINDOW_DAYS = 6;
 
 /** Una nota de crédito que anula uno de la ventana puede ser de cualquier día posterior. */
 const LAST_DATE = '9999-12-31';

@@ -97,12 +97,12 @@ describe('ya hay uno igual guardado', () => {
     expect(warnings).toEqual([expect.stringContaining('00003-00000152')]);
   });
 
-  it('hasta 7 días antes o después', async () => {
+  it('hasta 6 días antes o después', async () => {
     for (const [fecha, count] of [
-      ['2026-12-18', 0],
-      ['2026-12-19', 1],
-      ['2027-01-02', 1],
-      ['2027-01-03', 0],
+      ['2026-12-19', 0],
+      ['2026-12-20', 1],
+      ['2027-01-01', 1],
+      ['2027-01-02', 0],
     ] as const) {
       expect((await warningsOf([saved({ fecha })], billing()))[0], fecha).toHaveLength(count);
     }
