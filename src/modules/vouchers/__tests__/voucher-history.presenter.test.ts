@@ -87,7 +87,8 @@ describe('voucher-history.presenter', () => {
     expect(receiver(86, 20333333334)).toBe('CUIL 20-33333333-4');
     expect(receiver(96, 12345678)).toBe('DNI 12.345.678');
     expect(receiver(99, 0)).toBe('Consumidor final');
-    expect(receiver(94, 12345678)).toBe('Doc 94 12.345.678');
+    expect(receiver(94, 12345678)).toBe('Pasaporte 12345678');
+    expect(receiver(91, 12345678)).toBe('Doc 91 12.345.678');
   });
 
   it('lista los comprobantes en texto y avisa si no hay', () => {

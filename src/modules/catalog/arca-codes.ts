@@ -22,6 +22,7 @@ const DOCUMENT_TYPES: Readonly<Record<BillingDocumentType, ArcaCode>> = {
   cuit: { code: 80, label: 'CUIT' },
   cuil: { code: 86, label: 'CUIL' },
   dni: { code: 96, label: 'DNI' },
+  pasaporte: { code: 94, label: 'Pasaporte' },
   'consumidor-final': { code: 99, label: 'Consumidor final' },
 };
 
@@ -105,7 +106,7 @@ export function documentTypeLabel(code: number | undefined): string | undefined 
   return labelOf(DOCUMENT_TYPES, code);
 }
 
-/** CUIT y CUIL se muestran con guiones; DNI no. */
+/** CUIT y CUIL se muestran con guiones; los demás, no. */
 export function isTaxIdDocumentType(code: number | undefined): boolean {
   return code === DOCUMENT_TYPES.cuit.code || code === DOCUMENT_TYPES.cuil.code;
 }

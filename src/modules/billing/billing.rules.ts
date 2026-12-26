@@ -392,16 +392,7 @@ export const ASSOCIATED_NOT_AFTER_NOTE_RULE: BillingRule = {
 
 /** El flag con el que se carga el documento del receptor, para los mensajes. */
 export function formatDocumentFlag(documentType: BillingDocumentType): string {
-  switch (documentType) {
-    case 'cuit':
-      return '--cuit';
-    case 'cuil':
-      return '--cuil';
-    case 'dni':
-      return '--dni';
-    case 'consumidor-final':
-      return '--consumidor-final';
-  }
+  return `--${documentType}`;
 }
 
 /** ARCA 10069 (WSFEv1 v4.8): el documento del receptor no puede ser el del emisor. */
@@ -443,7 +434,7 @@ export const CONSUMER_IDENTIFICATION_THRESHOLD_RULE: BillingRule = {
     const subject = `${formatVoucherSubject(voucherKind)} de ${formatMoneyLabel(CONSUMER_IDENTIFICATION_THRESHOLD)} o más`;
 
     return {
-      message: `${subject} requiere identificar al consumidor final. Usá \`--dni\`, \`--cuit\` o \`--cuil\`.`,
+      message: `${subject} requiere identificar al consumidor final. Usá \`--dni\`, \`--cuit\`, \`--cuil\` o \`--pasaporte\`.`,
       question: `${subject} requiere identificar al consumidor final.`,
     };
   },

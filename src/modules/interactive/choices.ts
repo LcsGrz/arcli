@@ -232,7 +232,11 @@ export function receiverChoices(
   choices.push({ name: 'Con CUIT', value: 'cuit' });
 
   if (letter !== 'a') {
-    choices.push({ name: 'Con DNI', value: 'dni' }, { name: 'Con CUIL', value: 'cuil' });
+    choices.push(
+      { name: 'Con DNI', value: 'dni' },
+      { name: 'Con CUIL', value: 'cuil' },
+      { name: 'Con pasaporte', value: 'pasaporte' },
+    );
   }
 
   return choices;

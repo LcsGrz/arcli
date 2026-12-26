@@ -30,7 +30,7 @@ export const billingConceptSchema = z.preprocess((value) => {
 
   return BILLING_CONCEPT_ALIASES[normalizedValue as keyof typeof BILLING_CONCEPT_ALIASES] ?? value;
 }, billingConceptValueSchema);
-export const billingDocumentTypeSchema = z.enum(['consumidor-final', 'cuil', 'cuit', 'dni']);
+export const billingDocumentTypeSchema = z.enum(['consumidor-final', 'cuil', 'cuit', 'dni', 'pasaporte']);
 export const billingIvaConditionSchema = z.enum([
   'cliente-del-exterior',
   'consumidor-final',

@@ -44,6 +44,8 @@ Formas de identificar al receptor de un comprobante:
 - **CUIL**: Clave Única de Identificación Laboral, 11 dígitos. Identifica trabajadores en relación de dependencia.
 - **DNI**: Documento Nacional de Identidad, de 6 a 8 dígitos. Se usa cuando el receptor no tiene CUIT/CUIL a mano.
 
+Un extranjero sin ninguno va con el número de su **pasaporte** (`--pasaporte`), sin letras: ARCA solo recibe números.
+
 ### Consumidor final
 
 Categoría de receptor sin documento identificable. ARCLI la representa con documento `0` e IVA receptor `consumidor-final`: `--consumidor-final` alcanza para las dos cosas.
@@ -74,7 +76,7 @@ El comprobante original que una nota de crédito o débito ajusta o anula. `Cbte
 
 ### `DocTipo` / `DocNro`
 
-Campos del payload de ARCA para la identidad del receptor: `DocTipo` indica el tipo de documento (CUIT, CUIL, DNI o consumidor final) y `DocNro` el número. Por ejemplo, consumidor final se envía como `DocTipo 99` y `DocNro 0`.
+Campos del payload de ARCA para la identidad del receptor: `DocTipo` indica el tipo de documento (CUIT, CUIL, DNI, pasaporte o consumidor final) y `DocNro` el número. Por ejemplo, consumidor final se envía como `DocTipo 99` y `DocNro 0`.
 
 ### `CbteTipo` / tipo ARCA
 

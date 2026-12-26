@@ -6,11 +6,11 @@ import { lowerFirst } from '../../lib/text/title-case';
 import { attentionPanel, listingPanel, noticePanel } from '../../ui/components';
 import { bold, colorize, panelContentWidth, uiSymbol, wrapPlainText } from '../../ui/primitives';
 import type { VoucherRequest } from '../billing/voucher-request';
-import { documentTypeFromCode } from '../catalog/arca-codes';
 import { formatMoneyLabel, formatNumericLabel } from '../catalog/labels';
 import { voucherKindOfType } from '../catalog/voucher-types';
 import { commandSafeAlias } from '../clients/client-rules';
 import { clientVoucherName } from '../clients/clients.presenter';
+import { clientDocumentType } from '../clients/saved-client';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import type { ExportVoucherPayload } from '../export/export.types';
 import { describeLocalSave, type LocalSaveSubject, reasonText } from '../local-data/local-save.presenter';
@@ -408,11 +408,11 @@ export function unsavedClientNotice(pending: StoredPending): string[] {
 
   const { Dst_cmp } = (pending.solicitud ?? {}) as Partial<ExportVoucherPayload>;
   const { DocNro, DocTipo } = (pending.solicitud ?? {}) as Partial<VoucherRequest>;
-  const document = DocTipo === undefined ? undefined : documentTypeFromCode(DocTipo);
+  const document = clientDocumentType({ tipoDocumento: DocTipo });
   const alias = typeof guardarCliente === 'string' ? commandSafeAlias(guardarCliente) : undefined;
   const command = [
     'arcli clientes agregar',
-    document && document !== 'consumidor-final' ? `--${document} ${DocNro}` : undefined,
+    document && `--${document} ${DocNro}`,
     '--nombre "<nombre>"',
     Dst_cmp === undefined ? undefined : `--pais-destino ${Dst_cmp}`,
     alias && `--alias ${alias}`,

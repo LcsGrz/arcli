@@ -1,8 +1,7 @@
-import { formatCuit } from '../../lib/identity/format-cuit';
 import { portableShellArgument } from '../../lib/shell/shell-argument';
 import { containsSearchWords, normalizeSearchText } from '../../lib/text/search';
-import { documentTypeLabel, isTaxIdDocumentType } from '../catalog/arca-codes';
-import { formatNumericLabel } from '../catalog/labels';
+import { documentTypeLabel } from '../catalog/arca-codes';
+import { formatDocumentNumber } from '../catalog/labels';
 
 import type { ClientData, StoredClient } from './client-store';
 
@@ -128,9 +127,7 @@ export function formatClientDocumentNumber(client: ClientDocument): string | und
     return undefined;
   }
 
-  return isTaxIdDocumentType(client.tipoDocumento)
-    ? formatCuit(client.numeroDocumento)
-    : formatNumericLabel(Number(client.numeroDocumento));
+  return formatDocumentNumber(client.tipoDocumento, client.numeroDocumento);
 }
 
 /**

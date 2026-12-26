@@ -7,6 +7,7 @@ import { describeInvalidCbu, parseCbu } from '../../lib/identity/cbu';
 import { describeInvalidCbuAlias, parseCbuAlias } from '../../lib/identity/cbu-alias';
 import { parseCuit } from '../../lib/identity/cuit';
 import { parseDni, parseDniNumber } from '../../lib/identity/dni';
+import { parsePassport } from '../../lib/identity/passport';
 import { EXCHANGE_RATE_DECIMALS, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import {
   isPositiveInteger,
@@ -59,6 +60,12 @@ export function validateDni(value: string): string | true {
   const result = parseDni(parseDniNumber(value) ?? '');
 
   return result.ok ? true : describeInvalidInput('El DNI', result.reason);
+}
+
+export function validatePassport(value: string): string | true {
+  const result = parsePassport(value);
+
+  return result.ok ? true : describeInvalidInput('El pasaporte', result.reason);
 }
 
 export function validateCbu(value: string): string | true {

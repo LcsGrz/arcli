@@ -79,12 +79,13 @@ A quién le facturás. Sin ninguno, consumidor final. Desde $ 10.000.000 hay que
 | `--cuit <número>` |  | Con CUIT: la condición IVA sale del padrón |
 | `--cuil <número>` |  | Con CUIL |
 | `--dni <número>` |  | Con DNI |
+| `--pasaporte <número>` |  | Con pasaporte, solo los números |
 
 Ej.: `--cuit 20168598204`
 
 ### Cliente guardado
 
-Completa documento, condición IVA, nombre y domicilio del receptor: no va con `--cuit`, `--cuil`, `--dni` ni `--cfinal`. Lo que escribas en otro flag gana a lo guardado. Para uno nuevo, `--guardar-cliente` lo guarda después de emitir (el alias va al final o como `--guardar-cliente=acme`).
+Completa documento, condición IVA, nombre y domicilio del receptor: no va con `--cuit`, `--cuil`, `--dni`, `--pasaporte` ni `--cfinal`. Lo que escribas en otro flag gana a lo guardado. Para uno nuevo, `--guardar-cliente` lo guarda después de emitir (el alias va al final o como `--guardar-cliente=acme`).
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |

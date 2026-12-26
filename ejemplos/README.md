@@ -31,7 +31,7 @@ Da `BATCH_VALIDATION_ERROR`, con cada uno en `detalles.comprobantes` como `INPUT
 | 3   | Monto negativo                                                    |
 | 4   | Monto en cero                                                     |
 | 6   | Tipo de documento CUIT sin número                                 |
-| 7   | Tipo de documento que no existe (`pasaporte`)                     |
+| 7   | Tipo de documento que no existe (`cedula`)                        |
 | 8   | Fecha fuera del rango que acepta ARCA (más de 10 días para atrás) |
 | 9   | Una clave que no existe (`importe`)                               |
 | 10  | Condición de IVA que no existe (`monotributo`)                    |

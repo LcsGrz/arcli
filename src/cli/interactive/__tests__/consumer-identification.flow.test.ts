@@ -137,6 +137,7 @@ describe('consumidor final con datos en el asistente (REV-66)', () => {
       'Con CUIT',
       'Con DNI',
       'Con CUIL',
+      'Con pasaporte',
     ]);
   });
 
@@ -582,7 +583,7 @@ describe('el tope del consumidor final', () => {
   it('identificado va con su documento y la condición consumidor final; sin identificar, con 0', async () => {
     await fc.assert(
       fc.property(
-        fc.constantFrom('dni' as const, 'cuit' as const, 'cuil' as const),
+        fc.constantFrom('dni' as const, 'cuit' as const, 'cuil' as const, 'pasaporte' as const),
         fc.integer({ max: 99_999_999_999, min: 100_000 }),
         (consumerDocumentType, consumerDocumentNumber) => {
           expect(

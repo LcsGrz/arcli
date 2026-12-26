@@ -403,6 +403,7 @@ flag arcli fa --misma-moneda
 flag arcli fa --moneda
 flag arcli fa --monto
 flag arcli fa --nogravado
+flag arcli fa --pasaporte
 flag arcli fa --pd
 flag arcli fa --pdf
 flag arcli fa --periodo-desde
@@ -501,6 +502,7 @@ flag arcli factura --numero
 flag arcli factura --obs-comerciales
 flag arcli factura --observaciones
 flag arcli factura --pais-destino
+flag arcli factura --pasaporte
 flag arcli factura --pd
 flag arcli factura --pdf
 flag arcli factura --periodo-desde
@@ -588,6 +590,7 @@ flag arcli factura-credito-electronica --misma-moneda
 flag arcli factura-credito-electronica --moneda
 flag arcli factura-credito-electronica --monto
 flag arcli factura-credito-electronica --nogravado
+flag arcli factura-credito-electronica --pasaporte
 flag arcli factura-credito-electronica --pd
 flag arcli factura-credito-electronica --pdf
 flag arcli factura-credito-electronica --periodo-desde
@@ -672,6 +675,7 @@ flag arcli fb --misma-moneda
 flag arcli fb --moneda
 flag arcli fb --monto
 flag arcli fb --nogravado
+flag arcli fb --pasaporte
 flag arcli fb --pd
 flag arcli fb --pdf
 flag arcli fb --periodo-desde
@@ -756,6 +760,7 @@ flag arcli fc --misma-moneda
 flag arcli fc --moneda
 flag arcli fc --monto
 flag arcli fc --nogravado
+flag arcli fc --pasaporte
 flag arcli fc --pd
 flag arcli fc --pdf
 flag arcli fc --periodo-desde
@@ -845,6 +850,7 @@ flag arcli fcea --misma-moneda
 flag arcli fcea --moneda
 flag arcli fcea --monto
 flag arcli fcea --nogravado
+flag arcli fcea --pasaporte
 flag arcli fcea --pd
 flag arcli fcea --pdf
 flag arcli fcea --periodo-desde
@@ -929,6 +935,7 @@ flag arcli fceb --misma-moneda
 flag arcli fceb --moneda
 flag arcli fceb --monto
 flag arcli fceb --nogravado
+flag arcli fceb --pasaporte
 flag arcli fceb --pd
 flag arcli fceb --pdf
 flag arcli fceb --periodo-desde
@@ -1013,6 +1020,7 @@ flag arcli fcec --misma-moneda
 flag arcli fcec --moneda
 flag arcli fcec --monto
 flag arcli fcec --nogravado
+flag arcli fcec --pasaporte
 flag arcli fcec --pd
 flag arcli fcec --pdf
 flag arcli fcec --periodo-desde
@@ -1186,6 +1194,7 @@ flag arcli nca --misma-moneda
 flag arcli nca --moneda
 flag arcli nca --monto
 flag arcli nca --nogravado
+flag arcli nca --pasaporte
 flag arcli nca --pd
 flag arcli nca --pdf
 flag arcli nca --periodo-desde
@@ -1270,6 +1279,7 @@ flag arcli ncb --misma-moneda
 flag arcli ncb --moneda
 flag arcli ncb --monto
 flag arcli ncb --nogravado
+flag arcli ncb --pasaporte
 flag arcli ncb --pd
 flag arcli ncb --pdf
 flag arcli ncb --periodo-desde
@@ -1354,6 +1364,7 @@ flag arcli ncc --misma-moneda
 flag arcli ncc --moneda
 flag arcli ncc --monto
 flag arcli ncc --nogravado
+flag arcli ncc --pasaporte
 flag arcli ncc --pd
 flag arcli ncc --pdf
 flag arcli ncc --periodo-desde
@@ -1489,6 +1500,7 @@ flag arcli ncea --misma-moneda
 flag arcli ncea --moneda
 flag arcli ncea --monto
 flag arcli ncea --nogravado
+flag arcli ncea --pasaporte
 flag arcli ncea --pd
 flag arcli ncea --pdf
 flag arcli ncea --periodo-desde
@@ -1573,6 +1585,7 @@ flag arcli nceb --misma-moneda
 flag arcli nceb --moneda
 flag arcli nceb --monto
 flag arcli nceb --nogravado
+flag arcli nceb --pasaporte
 flag arcli nceb --pd
 flag arcli nceb --pdf
 flag arcli nceb --periodo-desde
@@ -1657,6 +1670,7 @@ flag arcli ncec --misma-moneda
 flag arcli ncec --moneda
 flag arcli ncec --monto
 flag arcli ncec --nogravado
+flag arcli ncec --pasaporte
 flag arcli ncec --pd
 flag arcli ncec --pdf
 flag arcli ncec --periodo-desde
@@ -1741,6 +1755,7 @@ flag arcli nda --misma-moneda
 flag arcli nda --moneda
 flag arcli nda --monto
 flag arcli nda --nogravado
+flag arcli nda --pasaporte
 flag arcli nda --pd
 flag arcli nda --pdf
 flag arcli nda --periodo-desde
@@ -1825,6 +1840,7 @@ flag arcli ndb --misma-moneda
 flag arcli ndb --moneda
 flag arcli ndb --monto
 flag arcli ndb --nogravado
+flag arcli ndb --pasaporte
 flag arcli ndb --pd
 flag arcli ndb --pdf
 flag arcli ndb --periodo-desde
@@ -1909,6 +1925,7 @@ flag arcli ndc --misma-moneda
 flag arcli ndc --moneda
 flag arcli ndc --monto
 flag arcli ndc --nogravado
+flag arcli ndc --pasaporte
 flag arcli ndc --pd
 flag arcli ndc --pdf
 flag arcli ndc --periodo-desde
@@ -2044,6 +2061,7 @@ flag arcli ndea --misma-moneda
 flag arcli ndea --moneda
 flag arcli ndea --monto
 flag arcli ndea --nogravado
+flag arcli ndea --pasaporte
 flag arcli ndea --pd
 flag arcli ndea --pdf
 flag arcli ndea --periodo-desde
@@ -2128,6 +2146,7 @@ flag arcli ndeb --misma-moneda
 flag arcli ndeb --moneda
 flag arcli ndeb --monto
 flag arcli ndeb --nogravado
+flag arcli ndeb --pasaporte
 flag arcli ndeb --pd
 flag arcli ndeb --pdf
 flag arcli ndeb --periodo-desde
@@ -2212,6 +2231,7 @@ flag arcli ndec --misma-moneda
 flag arcli ndec --moneda
 flag arcli ndec --monto
 flag arcli ndec --nogravado
+flag arcli ndec --pasaporte
 flag arcli ndec --pd
 flag arcli ndec --pdf
 flag arcli ndec --periodo-desde
@@ -2309,6 +2329,7 @@ flag arcli nota-credito --numero
 flag arcli nota-credito --obs-comerciales
 flag arcli nota-credito --observaciones
 flag arcli nota-credito --pais-destino
+flag arcli nota-credito --pasaporte
 flag arcli nota-credito --pd
 flag arcli nota-credito --pdf
 flag arcli nota-credito --periodo-desde
@@ -2395,6 +2416,7 @@ flag arcli nota-credito-electronica --misma-moneda
 flag arcli nota-credito-electronica --moneda
 flag arcli nota-credito-electronica --monto
 flag arcli nota-credito-electronica --nogravado
+flag arcli nota-credito-electronica --pasaporte
 flag arcli nota-credito-electronica --pd
 flag arcli nota-credito-electronica --pdf
 flag arcli nota-credito-electronica --periodo-desde
@@ -2492,6 +2514,7 @@ flag arcli nota-debito --numero
 flag arcli nota-debito --obs-comerciales
 flag arcli nota-debito --observaciones
 flag arcli nota-debito --pais-destino
+flag arcli nota-debito --pasaporte
 flag arcli nota-debito --pd
 flag arcli nota-debito --pdf
 flag arcli nota-debito --periodo-desde
@@ -2578,6 +2601,7 @@ flag arcli nota-debito-electronica --misma-moneda
 flag arcli nota-debito-electronica --moneda
 flag arcli nota-debito-electronica --monto
 flag arcli nota-debito-electronica --nogravado
+flag arcli nota-debito-electronica --pasaporte
 flag arcli nota-debito-electronica --pd
 flag arcli nota-debito-electronica --pdf
 flag arcli nota-debito-electronica --periodo-desde
@@ -2696,6 +2720,7 @@ flag arcli ra --misma-moneda
 flag arcli ra --moneda
 flag arcli ra --monto
 flag arcli ra --nogravado
+flag arcli ra --pasaporte
 flag arcli ra --pd
 flag arcli ra --pdf
 flag arcli ra --periodo-desde
@@ -2780,6 +2805,7 @@ flag arcli rb --misma-moneda
 flag arcli rb --moneda
 flag arcli rb --monto
 flag arcli rb --nogravado
+flag arcli rb --pasaporte
 flag arcli rb --pd
 flag arcli rb --pdf
 flag arcli rb --periodo-desde
@@ -2864,6 +2890,7 @@ flag arcli rc --misma-moneda
 flag arcli rc --moneda
 flag arcli rc --monto
 flag arcli rc --nogravado
+flag arcli rc --pasaporte
 flag arcli rc --pd
 flag arcli rc --pdf
 flag arcli rc --periodo-desde
@@ -2948,6 +2975,7 @@ flag arcli recibo --misma-moneda
 flag arcli recibo --moneda
 flag arcli recibo --monto
 flag arcli recibo --nogravado
+flag arcli recibo --pasaporte
 flag arcli recibo --pd
 flag arcli recibo --pdf
 flag arcli recibo --periodo-desde

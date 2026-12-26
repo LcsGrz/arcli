@@ -53,7 +53,7 @@ arcli fc --cargar ./voucher.json
 | `servicioDesde`       | string           | no                                               | Fecha inicio de servicio                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `servicioHasta`       | string           | no                                               | Fecha fin de servicio                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `vencimientoPago`     | string           | no                                               | Fecha de vencimiento del pago                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `tipoDocumento`       | string           | no                                               | `consumidor-final`, `cuit`, `cuil` o `dni`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `tipoDocumento`       | string           | no                                               | `consumidor-final`, `cuit`, `cuil`, `dni` o `pasaporte` (solo sus números)                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `transferencia`       | string           | no                                               | `sca` o `adc` (facturas FCE)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 ### Claves desconocidas y tipos
@@ -89,52 +89,52 @@ Con un solo comprobante, en todas las familias (también la `E`), `detalles.camp
 
 Los nombres de las claves no siempre coinciden con los flags. Si pasás las dos cosas, gana el flag, que además puede descartar otros datos del archivo: ver [Datos del JSON que un flag descarta](validation-rules.md#datos-del-json-que-un-flag-descarta).
 
-| Flag                                                          | Clave del JSON                                                                 |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `--monto`, `-m`                                               | `montoTotal`                                                                   |
-| `--item` (repetido)                                           | `items: [{ "codigo", "descripcion", "cantidad", "precioUnitario", "unidad" }]` |
-| `--item "@remera\|2"`, un ítem guardado                       | `items: [{ "item", "cantidad", "precioUnitario" }]`                            |
-| `--alicuota TASA`                                             | `alicuotaIva`                                                                  |
-| `--alicuota TASA:MONTO` (repetido)                            | `alicuotas: [{ "tasa", "monto" }]`                                             |
-| `--exento`                                                    | `importeExento`                                                                |
-| `--nogravado`                                                 | `importeNoGravado`                                                             |
-| `--dia`                                                       | `dia`                                                                          |
-| `--punto-venta`, `--pv`                                       | `puntoVenta`                                                                   |
-| `--fecha`                                                     | `fechaComprobante`                                                             |
-| `--concepto`, `--cs`, `--cp`, `--csp`                         | `concepto`                                                                     |
-| `--moneda`, `--mda`                                           | `codigoMoneda`                                                                 |
-| `--cotizacion-moneda`, `--cm`                                 | `cotizacionMoneda`                                                             |
-| `--misma-moneda`                                              | `mismaMoneda`                                                                  |
-| `--cliente`                                                   | `cliente`                                                                      |
-| `--guardar-cliente`                                           | `guardarCliente`                                                               |
-| `--cuit`, `--cuil`, `--dni`, `--consumidor-final`, `--cfinal` | `tipoDocumento` y `numeroDocumento`                                            |
-| `--iva-receptor`, `--ir`, `--ir-*`                            | `ivaReceptor`                                                                  |
-| `--servicio-desde`, `--sd`                                    | `servicioDesde`                                                                |
-| `--servicio-hasta`, `--sh`                                    | `servicioHasta`                                                                |
-| `--vencimiento`, `--vto`                                      | `vencimientoPago`                                                              |
-| `--ac`                                                        | `comprobanteAsociado.atajo`                                                    |
-| `--at`                                                        | `comprobanteAsociado.tipo`                                                     |
-| `--apv`, `--asociado-punto-venta`                             | `comprobanteAsociado.puntoVenta`                                               |
-| `--ar`                                                        | `comprobanteAsociado.numero`                                                   |
-| `--acuit`                                                     | `comprobanteAsociado.cuit`                                                     |
-| `--afecha`                                                    | `comprobanteAsociado.fecha`                                                    |
-| `--periodo-desde`, `--pd`                                     | `periodoAsociado.desde`                                                        |
-| `--periodo-hasta`, `--ph`                                     | `periodoAsociado.hasta`                                                        |
-| `--cbu`                                                       | `cbu`                                                                          |
-| `--alias`                                                     | `aliasCbu`                                                                     |
-| `--cuenta`                                                    | `cuenta`                                                                       |
-| `--transferencia`                                             | `transferencia`                                                                |
-| `--anulacion`                                                 | `anulacion`                                                                    |
-| `--exportar-pdf`, `--pdf` / `--sin-pdf`                       | `pdf: true` / `pdf: false`                                                     |
-| `--email`                                                     | `email`                                                                        |
-| `--asunto`                                                    | `asunto`                                                                       |
-| `--descripcion`                                               | `descripcion`                                                                  |
-| `--condicion-venta`, `--cv`                                   | `condicionVenta`                                                               |
-| `--sin-condicion-venta`                                       | `condicionVenta: null`                                                         |
-| `--receptor-nombre`                                           | `receptorNombre`                                                               |
-| `--receptor-domicilio`                                        | `receptorDomicilio`                                                            |
-| `--emitir`                                                    | `emitir`                                                                       |
-| `--previsualizar`                                             | `previsualizar`                                                                |
+| Flag                                                                         | Clave del JSON                                                                 |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `--monto`, `-m`                                                              | `montoTotal`                                                                   |
+| `--item` (repetido)                                                          | `items: [{ "codigo", "descripcion", "cantidad", "precioUnitario", "unidad" }]` |
+| `--item "@remera\|2"`, un ítem guardado                                      | `items: [{ "item", "cantidad", "precioUnitario" }]`                            |
+| `--alicuota TASA`                                                            | `alicuotaIva`                                                                  |
+| `--alicuota TASA:MONTO` (repetido)                                           | `alicuotas: [{ "tasa", "monto" }]`                                             |
+| `--exento`                                                                   | `importeExento`                                                                |
+| `--nogravado`                                                                | `importeNoGravado`                                                             |
+| `--dia`                                                                      | `dia`                                                                          |
+| `--punto-venta`, `--pv`                                                      | `puntoVenta`                                                                   |
+| `--fecha`                                                                    | `fechaComprobante`                                                             |
+| `--concepto`, `--cs`, `--cp`, `--csp`                                        | `concepto`                                                                     |
+| `--moneda`, `--mda`                                                          | `codigoMoneda`                                                                 |
+| `--cotizacion-moneda`, `--cm`                                                | `cotizacionMoneda`                                                             |
+| `--misma-moneda`                                                             | `mismaMoneda`                                                                  |
+| `--cliente`                                                                  | `cliente`                                                                      |
+| `--guardar-cliente`                                                          | `guardarCliente`                                                               |
+| `--cuit`, `--cuil`, `--dni`, `--pasaporte`, `--consumidor-final`, `--cfinal` | `tipoDocumento` y `numeroDocumento`                                            |
+| `--iva-receptor`, `--ir`, `--ir-*`                                           | `ivaReceptor`                                                                  |
+| `--servicio-desde`, `--sd`                                                   | `servicioDesde`                                                                |
+| `--servicio-hasta`, `--sh`                                                   | `servicioHasta`                                                                |
+| `--vencimiento`, `--vto`                                                     | `vencimientoPago`                                                              |
+| `--ac`                                                                       | `comprobanteAsociado.atajo`                                                    |
+| `--at`                                                                       | `comprobanteAsociado.tipo`                                                     |
+| `--apv`, `--asociado-punto-venta`                                            | `comprobanteAsociado.puntoVenta`                                               |
+| `--ar`                                                                       | `comprobanteAsociado.numero`                                                   |
+| `--acuit`                                                                    | `comprobanteAsociado.cuit`                                                     |
+| `--afecha`                                                                   | `comprobanteAsociado.fecha`                                                    |
+| `--periodo-desde`, `--pd`                                                    | `periodoAsociado.desde`                                                        |
+| `--periodo-hasta`, `--ph`                                                    | `periodoAsociado.hasta`                                                        |
+| `--cbu`                                                                      | `cbu`                                                                          |
+| `--alias`                                                                    | `aliasCbu`                                                                     |
+| `--cuenta`                                                                   | `cuenta`                                                                       |
+| `--transferencia`                                                            | `transferencia`                                                                |
+| `--anulacion`                                                                | `anulacion`                                                                    |
+| `--exportar-pdf`, `--pdf` / `--sin-pdf`                                      | `pdf: true` / `pdf: false`                                                     |
+| `--email`                                                                    | `email`                                                                        |
+| `--asunto`                                                                   | `asunto`                                                                       |
+| `--descripcion`                                                              | `descripcion`                                                                  |
+| `--condicion-venta`, `--cv`                                                  | `condicionVenta`                                                               |
+| `--sin-condicion-venta`                                                      | `condicionVenta: null`                                                         |
+| `--receptor-nombre`                                                          | `receptorNombre`                                                               |
+| `--receptor-domicilio`                                                       | `receptorDomicilio`                                                            |
+| `--emitir`                                                                   | `emitir`                                                                       |
+| `--previsualizar`                                                            | `previsualizar`                                                                |
 
 ### Objeto `comprobanteAsociado`
 
@@ -388,7 +388,7 @@ Si el archivo contiene un array, ARCLI procesa un lote del mismo comando. **Un a
       { "codigo": "INPUT_VALIDATION_ERROR", "error": "Falta el dato: monto.", "indice": 2, "sugerencia": null },
       {
         "codigo": "INPUT_VALIDATION_ERROR",
-        "error": "La factura B de $ 10.000.000 o más requiere identificar al consumidor final. Usá `--dni`, `--cuit` o `--cuil`.",
+        "error": "La factura B de $ 10.000.000 o más requiere identificar al consumidor final. Usá `--dni`, `--cuit`, `--cuil` o `--pasaporte`.",
         "indice": 3,
         "sugerencia": null
       },
@@ -743,7 +743,7 @@ Si no hubo emisión real, `respuesta` no se serializa como `null`. En su lugar:
 | -------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `fecha`, `caeVencimiento`        | `string`          | Formato ARCA `yyyymmdd`                                                                                                                                             |
 | `concepto`                       | `number`          | `1` productos, `2` servicios, `3` productos y servicios                                                                                                             |
-| `tipoDocumento`                  | `number`          | Código de ARCA: `80` CUIT, `86` CUIL, `96` DNI, `99` consumidor final                                                                                               |
+| `tipoDocumento`                  | `number`          | Código de ARCA: `80` CUIT, `86` CUIL, `94` pasaporte, `96` DNI, `99` consumidor final                                                                               |
 | `moneda`                         | `string`          | Código de ARCA (`PES`, `DOL`…)                                                                                                                                      |
 | `importes`                       | `object`          | `total`, `neto`, `iva`, `exento`, `noGravado` y `tributos`                                                                                                          |
 | `resultado`                      | `string \| null`  | `A` aprobado, `R` rechazado                                                                                                                                         |

@@ -20,7 +20,11 @@ import {
 import { toIsoCurrencyCode } from '../../modules/catalog/currency-codes';
 import { getVoucherKindByArcaType, isWithheld, VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
 import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
-import { billingConceptValueSchema, billingIvaConditionSchema } from '../../modules/catalog/voucher-values';
+import {
+  billingConceptValueSchema,
+  billingDocumentTypeSchema,
+  billingIvaConditionSchema,
+} from '../../modules/catalog/voucher-values';
 import type { SerializedClient } from '../../modules/clients/client-changes.presenter';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { describeBillingItem } from '../../modules/interactive/billing-items';
@@ -105,7 +109,7 @@ const input = {
       'montoTotal: el total, con IVA incluido.',
       'items: en lugar de montoTotal (nunca los dos), los renglones del PDF con `descripcion`, `cantidad` y `precioUnitario` (con IVA incluido); el total es su suma.',
       `concepto: ${billingConceptValueSchema.options.join(', ')}.`,
-      'Para quién: cliente (uno guardado), o tipoDocumento (cuit, cuil, dni, consumidor-final) con numeroDocumento.',
+      `Para quién: cliente (uno guardado), o tipoDocumento (${billingDocumentTypeSchema.options.join(', ')}) con numeroDocumento. De un pasaporte con letras ARCA solo recibe los números: preguntale a la persona cuál usar.`,
       `ivaReceptor: ${billingIvaConditionSchema.options.join(', ')}.`,
       'Las fechas, DD/MM/AAAA.',
       'En una nota: `comprobanteAsociado` con `atajo`, `numero` y `puntoVenta`, o `periodoAsociado` con `desde` y `hasta`.',

@@ -15,6 +15,7 @@
   · Con CUIT
   · Con DNI
   · Con CUIL
+  · Con pasaporte
   = Consumidor final
 
 ? [lista] ¿Qué estás facturando?
@@ -104,6 +105,7 @@ arcli fb -m 50000 --cs --consumidor-final --testing --emitir
   · DNI
   · CUIT
   · CUIL
+  · Pasaporte
   = CUIL
 
 ? [texto] CUIL del consumidor final:

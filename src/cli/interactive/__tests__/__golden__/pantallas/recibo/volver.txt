@@ -11,6 +11,7 @@
   · Con CUIT
   · Con DNI
   · Con CUIL
+  · Con pasaporte
   = Consumidor final
 
 ? [lista] ¿Qué estás cobrando?
@@ -36,6 +37,7 @@
   · Con CUIT
   · Con DNI
   · Con CUIL
+  · Con pasaporte
   = ← Volver
 
 ? [lista] ¿Qué recibo querés emitir?
@@ -51,6 +53,7 @@
   · Con CUIT
   · Con DNI
   · Con CUIL
+  · Con pasaporte
   = Consumidor final
 
 ? [lista] ¿Qué estás cobrando?

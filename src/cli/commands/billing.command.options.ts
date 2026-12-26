@@ -6,7 +6,14 @@ import { EXCHANGE_RATE_DECIMALS } from '../../lib/numbers/argentine-amount';
 import { discriminatesIva } from '../../modules/catalog/voucher-kind-map';
 import { registerGlobalOptions } from '../global-options';
 import { parseItemArgument } from '../item-option';
-import { amountOption, cuitOption, documentNumberOption, integerOption, repeatable } from '../option-parsers';
+import {
+  amountOption,
+  cuitOption,
+  documentNumberOption,
+  integerOption,
+  passportOption,
+  repeatable,
+} from '../option-parsers';
 import type { VoucherScope } from '../voucher-scope';
 
 import { collectEmails, EMAIL_FLAG_DESCRIPTION, EMAIL_SUBJECT_FLAG_DESCRIPTION } from './email-flags';
@@ -94,6 +101,7 @@ export function registerBillingOptions(command: Command): void {
     .option('--cuit <numero>', 'usar CUIT del receptor', documentNumberOption('--cuit', CUIT_LENGTH_REASON))
     .option('--cuil <numero>', 'usar CUIL del receptor', documentNumberOption('--cuil', CUIT_LENGTH_REASON))
     .option('--dni <numero>', 'usar DNI del receptor', documentNumberOption('--dni', DNI_LENGTH_REASON, parseDniNumber))
+    .option('--pasaporte <numero>', 'usar pasaporte del receptor, solo los números', passportOption('--pasaporte'))
     .option('--consumidor-final', 'usar consumidor final con documento 0 (alias: --cfinal)')
     .option('--cfinal', 'alias de --consumidor-final');
   registerIvaReceptorOptions(

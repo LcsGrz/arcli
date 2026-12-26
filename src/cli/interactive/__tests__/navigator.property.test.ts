@@ -334,6 +334,7 @@ const ANSWERS: TextAnswers = [
   // El CUIT emisor de la sesion de prueba: la pregunta lo rechaza (10069) y el asistente reintenta con otro (REV-75).
   [/^CUIT del receptor/, fc.constantFrom('30-70996581-2', '20-20179706-4', '20-11111111-2')],
   [/^DNI /, fc.constant('30.123.456')],
+  [/^Pasaporte /, fc.constantFrom('123456', '12345678901')],
   [/^CUIL /, fc.constant('20-30123456-3')],
   [/^CUIT del consumidor/, fc.constant('20-20179706-4')],
   [/^CBU del emisor/, fc.constant('0170099220000067797370')],

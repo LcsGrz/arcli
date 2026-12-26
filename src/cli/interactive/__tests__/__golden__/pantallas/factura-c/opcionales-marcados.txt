@@ -15,6 +15,7 @@
   · Con CUIT
   · Con DNI
   · Con CUIL
+  · Con pasaporte
   = Consumidor final
 
 ? [lista] ¿Qué estás facturando?

@@ -1,6 +1,7 @@
 import { InputValidationError } from '../lib/errors/app-error';
 import { describeInvalidInput } from '../lib/errors/input-issue';
 import { parseCuit } from '../lib/identity/cuit';
+import { parsePassport, passportDigitsSuggestion } from '../lib/identity/passport';
 import { amountFlagReason, parseArgentineAmount } from '../lib/numbers/argentine-amount';
 import { parseDocumentNumber, parseStrictInteger, POSITIVE_INTEGER_REASON } from '../lib/numbers/strict-integer';
 
@@ -61,6 +62,23 @@ export function documentNumberOption(
     }
 
     return parsed;
+  };
+}
+
+/** Un pasaporte: con letras, el error muestra el flag con sus dígitos (no se sacan solas). */
+export function passportOption(flag: string): (value: string) => number {
+  return (value) => {
+    const result = parsePassport(value);
+
+    if (!result.ok) {
+      throw new InputValidationError(
+        describeInvalidInput(`\`${flag}\``, result.reason, value),
+        undefined,
+        result.digits && passportDigitsSuggestion(`${flag} ${result.digits}`),
+      );
+    }
+
+    return Number(result.value);
   };
 }
 

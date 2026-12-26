@@ -175,7 +175,7 @@ async function offerTypedSavedClient<S extends ReceiverStepState>(
 }
 
 /**
- * A quien va el comprobante (consumidor final, CUIT, DNI o CUIL, segun la letra) y, si no es consumidor final, el
+ * A quien va el comprobante (consumidor final o un documento, segun la letra) y, si no es consumidor final, el
  * numero. Cambiar el tipo descarta el numero anterior. Los comparten "Emitir factura" y las notas por periodo. Con
  * `savedClients`, "Cliente guardado" carga documento y condicion y saltea el numero.
  */

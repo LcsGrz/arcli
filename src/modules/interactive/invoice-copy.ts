@@ -133,6 +133,7 @@ const COPIED_DOCUMENT_LABELS: Record<BillingDocumentType, string> = {
   cuil: 'a un CUIL',
   cuit: 'a un CUIT',
   dni: 'a un DNI',
+  pasaporte: 'a un pasaporte',
 };
 
 /**

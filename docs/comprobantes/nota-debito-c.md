@@ -108,6 +108,7 @@ A quién le facturás. Sin ninguno, consumidor final. Desde $ 10.000.000 hay que
 | `--cuit <número>` |  | Con CUIT: la condición IVA sale del padrón |
 | `--cuil <número>` |  | Con CUIL |
 | `--dni <número>` |  | Con DNI |
+| `--pasaporte <número>` |  | Con pasaporte, solo los números |
 
 Ej.: `--cuit 20168598204`
 
