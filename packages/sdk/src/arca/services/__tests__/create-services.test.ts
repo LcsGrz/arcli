@@ -21,6 +21,7 @@ const received = () => /<soap:Body>(.*)<\/soap:Body>/s.exec(server.received[0]?.
 
 function services(extra: Partial<ServicesOptions> = {}): ArcaServices {
   const names = [
+    'wEnysa',
     'wsfe',
     'wsfex',
     'wsapoc',
@@ -93,6 +94,15 @@ describe('el pedido', () => {
 
     expect(received()).toBe(
       '<n1:getPersona xmlns:n1="http://a13.soap.ws.server.puc.sr/"><token>T&amp;</token><sign>S</sign><cuitRepresentada>20111111112</cuitRepresentada><idPersona>20111111112</idPersona></n1:getPersona>',
+    );
+  });
+
+  it('sin CUIT, si el servicio no lo pide, y con lo demás de la credencial (wEnysa)', async () => {
+    answering('<ConsultaDatosVehiculoResponse/>');
+    await services().wEnysa.ConsultaDatosVehiculo({ autenticacion: { tipoAgente: 'OTEN', usuRol: 'EXTE' } });
+
+    expect(received()).toMatch(
+      /<n1:autenticacion><n1:tipoAgente>OTEN<\/n1:tipoAgente><n1:usuRol>EXTE<\/n1:usuRol><n1:token>T&amp;<\/n1:token><n1:firma>S<\/n1:firma><\/n1:autenticacion>/,
     );
   });
 

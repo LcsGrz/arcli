@@ -2,10 +2,14 @@
  * Los servicios que trae el SDK. Lo demás sale de sus WSDL, que se bajan de `url` y quedan en
  * `src/arca/services/<servicio>/wsdl`. `writes` son las operaciones que emiten, informan o aceptan algo: no se pueden
  * cancelar. `notes` es lo que hay que saber antes de llamar a una operación. Una que no está ahí ni parece una consulta (`READS`) frena la generación.
+ * `reads` son las consultas con un nombre que `READS` no reconoce. `publishedIn` va si ARCA publica el WSDL en un solo entorno.
+ * `withoutCuit`, si la credencial no lo lleva.
  */
 const NET = { produccion: 'https://servicios1.afip.gov.ar', testing: 'https://wswhomo.afip.gov.ar' };
 const PADRON = { produccion: 'https://aws.afip.gov.ar', testing: 'https://awshomo.afip.gov.ar' };
 const JAVA = { produccion: 'https://serviciosjava.afip.gob.ar', testing: 'https://fwshomo.afip.gov.ar' };
+
+const ADUANA = { produccion: 'https://servicios3.arca.gob.ar', testing: 'https://testdia.afip.gov.ar' };
 
 const at = (hosts, path) => ({ produccion: `${hosts.produccion}${path}`, testing: `${hosts.testing}${path}` });
 
@@ -17,6 +21,14 @@ export const SERVICES = {
     title: 'Presentar declaraciones juradas',
     url: at(PADRON, '/setiws/webservices/uploadPresentacionService'),
     writes: ['upload'],
+  },
+  'miargentina-ws': {
+    title: 'Información laboral de un trabajador',
+    reads: ['ObtenerInformacionLaboral'],
+    url: {
+      produccion: 'https://wswss.afip.gob.ar/miargentina-ws/servicios.asmx',
+      testing: 'https://webserviceshomoext.afip.gob.ar/miargentina-ws/servicios.asmx',
+    },
   },
   'sire-ws': {
     title: 'Certificados de retención de IVA (SIRE)',
@@ -37,6 +49,85 @@ export const SERVICES = {
         'Leer una comunicación equivale a notificarse: ARCA la da por leída y la notificación queda perfeccionada ese día, o el hábil siguiente (RG 4280, art. 7). Puede hacer correr plazos legales. `consultarComunicaciones` las lista sin abrirlas; sin abrir, quedan notificadas el lunes siguiente a la publicación.',
     },
     writes: ['consumirComunicacion'],
+  },
+  wDigDepFiel: {
+    title: 'Aduana: avisos de digitalización del depositario fiel',
+    url: at(ADUANA, '/Dia/Ws/wDigDepFiel/wDigDepFiel.asmx'),
+    writes: ['AvisoDigit', 'AvisoRecepAcept'],
+  },
+  wEnysa: {
+    title: 'Aduana: vehículos que entran y salen del país',
+    reads: ['ConsultaDatosVehiculo', 'GetVersion'],
+    url: at(ADUANA, '/Dia/Ws/wEnysa/wEnysa.asmx'),
+    withoutCuit: true,
+    writes: ['CargaDatosVehiculo', 'CargaEventoEntradaSalida', 'NotificaSalidaObservada'],
+  },
+  wGesTabRef: {
+    title: 'Aduana: tablas de referencia',
+    reads: [
+      'ListaDatoComplementario',
+      'DocumentosVigentes',
+      'ListaArancel',
+      'ListaDescripcion',
+      'ListaDescripcionDecodificacion',
+      'ListaEmpresas',
+      'ListaLugaresOperativos',
+      'ListaPaisesAduanas',
+      'ListaTablasReferencia',
+      'ListaTablasReferenciaServicio',
+      'ListaVigencias',
+    ],
+    url: at(ADUANA, '/Dia/Ws/wgesTabRef/wgesTabRef.asmx'),
+  },
+  wconsdepfiel: {
+    title: 'Aduana: legajos del depositario fiel',
+    reads: ['ListaEstado', 'PndListaEndo'],
+    url: at(ADUANA, '/Dia/Ws/wConsDepFiel/wConsDepFiel.asmx'),
+  },
+  wdepMovimientos: {
+    title: 'Aduana: movimientos de depósitos',
+    reads: ['WdepListaTitulosPorContenedor', 'WdepListarRutas'],
+    url: at(ADUANA, '/Dia/Ws/wdepMovimientos/wdepMovimientos.asmx'),
+    writes: ['WdepIngresos', 'WdepSalidas', 'WdepSalidasPorMT'],
+  },
+  wdiautides: {
+    title: 'Aduana: precintos electrónicos de tránsito (PEMA)',
+    reads: ['ConsultaContenedor', 'ConsultaDatosATA', 'ConsultaDispositivo', 'ConsultaPemaPadron'],
+    url: at(ADUANA, '/Dia/Ws/WDiaUtiDES/WDiaUtiDES.asmx'),
+    writes: ['ActualizaDispositivo', 'InicioCargaSuelta', 'NovedadDispositivo'],
+  },
+  wgesinv: {
+    title: 'Aduana: despachos que aprueba el INV',
+    reads: ['ConsultaDespachosPendientes', 'ConsultaIdTransaccionDespacho', 'ConsultaVUCEAPendientes'],
+    url: at(ADUANA, '/Dia/Ws/WGesINV/WGesINV.asmx'),
+    writes: ['AprobarDespacho', 'AsignarEstadoVUCEA', 'DenegarDespacho'],
+  },
+  wgesprecintosdepfis: {
+    title: 'Aduana: precintos electrónicos de depósitos',
+    reads: ['ConsultaCemaPadron'],
+    url: at(ADUANA, '/Dia/Ws/wgesprecintosdepfis/wgesprecintosdepfis.asmx'),
+    writes: ['InformarEstadoPrecintos', 'IniciarMonitoreo', 'NovedadPrecinto', 'TerminarMonitoreo'],
+  },
+  wgestiendaslibres: {
+    title: 'Aduana: tiendas libres',
+    reads: ['GetMovimiento'],
+    url: {
+      produccion: 'https://webservicesadu.afip.gob.ar/diav2/wgestiendaslibres/wgestiendaslibres.asmx',
+      testing: 'https://wsaduhomoext.afip.gob.ar/diav2/wgestiendaslibres/wgestiendaslibres.asmx',
+    },
+    writes: [
+      'ArmarPack',
+      'CambiarCodigoProducto',
+      'DesarmarPack',
+      'DestruirMercaderia',
+      'DevolverMercaderia',
+      'IngresarMercaderia',
+      'RegistrarJustificacionDIFE',
+      'RegistrarNotaDebitoCredito',
+      'SalidaParticular',
+      'TrasladarMercaderia',
+      'VentaMercaderia',
+    ],
   },
   ws_sr_constancia_inscripcion: {
     title: 'Constancia de inscripción',
@@ -74,6 +165,12 @@ export const SERVICES = {
   },
   wsbfe: { title: 'Bonos fiscales electrónicos', url: at(NET, '/wsbfev1/service.asmx'), writes: ['BFEAuthorize'] },
   wscdc: { title: 'Constatación de comprobantes', url: at(NET, '/WSCDC/service.asmx') },
+  wscec: {
+    title: 'Exportaciones de economía del conocimiento',
+    publishedIn: 'produccion',
+    reads: ['obtenerConsultas'],
+    url: at(JAVA, '/wscec/CECService'),
+  },
   wscpe: {
     title: 'Carta de porte electrónica',
     url: {
@@ -132,6 +229,13 @@ export const SERVICES = {
       'regresoOrigenCPEFerroviariaDG',
     ],
   },
+  wscta: {
+    title: 'Certificados de transferencia de automotores',
+    publishedIn: 'produccion',
+    reads: ['getCertificadoPDF', 'getListCertificatesByDomain'],
+    url: at(JAVA, '/wscta/services/CertificadoDNRPAService'),
+    writes: ['aprobarCertificado', 'rechazarCertificado'],
+  },
   wsct: { title: 'Comprobantes de turismo', url: at(JAVA, '/wsct/CTService'), writes: ['autorizarComprobante'] },
   wsfe: {
     title: 'Factura electrónica A, B, C, M y FCE',
@@ -154,6 +258,21 @@ export const SERVICES = {
     title: 'Factura electrónica de exportación',
     url: at(NET, '/wsfexv1/service.asmx'),
     writes: ['FEXAuthorize'],
+  },
+  wsicdb: {
+    title: 'Beneficios del impuesto a los débitos y créditos',
+    url: at(JAVA, '/wsicdb/IcdbService'),
+  },
+  wsjaza: {
+    title: 'Juegos de azar',
+    url: at(JAVA, '/wsjaza/JAZAService'),
+    writes: [
+      'informarLoteME',
+      'informarResumenDiaME',
+      'informarResumenDiaOtros',
+      'removerResumenDiaME',
+      'responderSolicitudME',
+    ],
   },
   wslca: {
     title: 'Liquidación de caña de azúcar',
@@ -264,10 +383,25 @@ export const SERVICES = {
       'registrarReingreso',
     ],
   },
+  wsrgiva: {
+    title: 'Percepción de IVA en plataformas digitales',
+    publishedIn: 'produccion',
+    url: at(JAVA, '/wsrgiva/services/RegimenPercepcionIVAService'),
+  },
   wsseg: {
     title: 'Seguros de caución',
     url: at(NET, '/wsseg/service.asmx'),
     writes: ['SEGAuthorize'],
+  },
+  wssv: {
+    title: 'Aduana: seguimiento de vehículos',
+    publishedIn: 'testing',
+    reads: ['ListarAlarmas', 'ListarTraslado', 'ListarTrasladosActivos'],
+    url: {
+      produccion: 'https://wsw.arca.gob.ar/wssv/service.asmx',
+      testing: 'https://wswhomo.afip.gov.ar/wssv/service.asmx',
+    },
+    writes: ['Reporte', 'TrasladoBegin', 'TrasladoEnd'],
   },
   wstabaco: {
     title: 'Régimen tabacalero',

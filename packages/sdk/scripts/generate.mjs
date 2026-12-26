@@ -88,10 +88,13 @@ function writeTypes(service, { operations, types }, credentials) {
       const fields = types[input.type];
       const own = Object.values(names).toSorted().map(quote).join(' | ');
       const inside = fields.find((field) => field.name === container)?.reference;
-      const others = fields.length - (container ? 1 : 3);
+      const others = fields.length - (container ? 1 : Object.keys(names).length);
       // Sin otros campos, un `Omit` queda en `{}`, que acepta cualquier cosa.
       const rest = others > 0 && `Omit<${input.type}, ${container ? quote(container) : own}>`;
-      const data = inside && types[inside].length > 3 && `{ readonly ${container}: Omit<${inside}, ${own}> }`;
+      const data =
+        inside &&
+        types[inside].length > Object.keys(names).length &&
+        `{ readonly ${container}: Omit<${inside}, ${own}> }`;
 
       request = [rest, data].filter(Boolean).join(' & ') || EMPTY;
     }
@@ -127,10 +130,10 @@ function writeDefinition(service, merged, toDefinition) {
 }
 
 function assertKnown(service, operations) {
-  const { notes = {}, writes = [] } = SERVICES[service];
+  const { notes = {}, reads = [], writes = [] } = SERVICES[service];
   const names = Object.keys(operations);
-  const missing = writes.filter((name) => !names.includes(name));
-  const unknown = names.filter((name) => writes.includes(name) === READS.test(name));
+  const missing = [...reads, ...writes].filter((name) => !names.includes(name));
+  const unknown = names.filter((name) => writes.includes(name) === (reads.includes(name) || READS.test(name)));
 
   if (missing.length > 0) throw new Error(`${service} ya no tiene ${missing.join(', ')}.`);
 
@@ -152,10 +155,12 @@ export function generate({ findCredential, parseXml, read, readWsdl, toDefinitio
   const names = Object.keys(SERVICES).toSorted();
 
   for (const service of names) {
-    const [testing, produccion] = ENVIRONMENTS.map((environment) => {
+    const { brokenTypes, publishedIn, withoutCuit } = SERVICES[service];
+    const [testing, produccion] = ENVIRONMENTS.map((entry) => {
+      const environment = publishedIn ?? entry;
       const root = parseXml(read(`${service}/wsdl/${environment}.wsdl`));
 
-      return SERVICES[service].brokenTypes === environment ? { broken: true, root } : readWsdl(root);
+      return brokenTypes === environment ? { broken: true, root } : readWsdl(root);
     });
 
     if (testing.broken) assertSameOperations(service, testing.root, produccion);
@@ -164,7 +169,10 @@ export function generate({ findCredential, parseXml, read, readWsdl, toDefinitio
     const credentials = Object.fromEntries(
       Object.entries(merged.operations).map(([name, { input }]) => [name, findCredential(input, merged.types)]),
     );
-    const open = Object.keys(credentials).filter((name) => !credentials[name] && !/dummy$|^loginCms$/i.test(name));
+    const open = Object.keys(credentials).filter(
+      (name) =>
+        (withoutCuit ? !credentials[name] : !credentials[name]?.cuit) && !/dummy$|^(loginCms|GetVersion)$/i.test(name),
+    );
 
     if (open.length > 0) throw new Error(`No encuentro la credencial de ${open.join(', ')} de ${service}.`);
 

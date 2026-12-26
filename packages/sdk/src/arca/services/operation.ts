@@ -18,7 +18,8 @@ export interface OperationDefinition {
   /** Los nombres de los campos de la credencial, y el del campo que los contiene si no van sueltos. */
   readonly credential?: {
     readonly container?: string;
-    readonly cuit: string;
+    /** Falta si el servicio no lo pide. */
+    readonly cuit?: string;
     readonly sign: string;
     readonly token: string;
   };

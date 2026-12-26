@@ -1,0 +1,250 @@
+// Generado por `bun run --filter @arcli/sdk generar` a partir del WSDL de ARCA. No se edita a mano.
+import type { ServiceDefinition } from '../operation.js';
+
+export const wdiautides: ServiceDefinition = {
+  fieldNamespace: 'ar.gov.afip.dia.serviciosWeb.WDiaUtiDES',
+  name: 'wdiautides',
+  operations: {
+    ConsultaDispositivo: {
+      action: 'ar.gov.afip.dia.serviciosWeb.WDiaUtiDES/ConsultaDispositivo',
+      credential: { container: 'argAutentica', cuit: 'Cuit', sign: 'Sign', token: 'Token' },
+      input: {
+        element: 'ConsultaDispositivo',
+        namespace: 'ar.gov.afip.dia.serviciosWeb.WDiaUtiDES',
+        type: 'ConsultaDispositivo',
+      },
+      kind: 'query',
+      output: { element: 'ConsultaDispositivoResponse', type: 'ConsultaDispositivoResponse' },
+    },
+    ConsultaContenedor: {
+      action: 'ar.gov.afip.dia.serviciosWeb.WDiaUtiDES/ConsultaContenedor',
+      credential: { container: 'argAutentica', cuit: 'Cuit', sign: 'Sign', token: 'Token' },
+      input: {
+        element: 'ConsultaContenedor',
+        namespace: 'ar.gov.afip.dia.serviciosWeb.WDiaUtiDES',
+        type: 'ConsultaContenedor',
+      },
+      kind: 'query',
+      output: { element: 'ConsultaContenedorResponse', type: 'ConsultaContenedorResponse' },
+    },
+    ActualizaDispositivo: {
+      action: 'ar.gov.afip.dia.serviciosWeb.WDiaUtiDES/ActualizaDispositivo',
+      credential: { container: 'argAutentica', cuit: 'Cuit', sign: 'Sign', token: 'Token' },
+      input: {
+        element: 'ActualizaDispositivo',
+        namespace: 'ar.gov.afip.dia.serviciosWeb.WDiaUtiDES',
+        type: 'ActualizaDispositivo',
+      },
+      kind: 'write',
+      output: { element: 'ActualizaDispositivoResponse', type: 'ActualizaDispositivoResponse' },
+    },
+    InicioCargaSuelta: {
+      action: 'ar.gov.afip.dia.serviciosWeb.WDiaUtiDES/InicioCargaSuelta',
+      credential: { container: 'argAutentica', cuit: 'Cuit', sign: 'Sign', token: 'Token' },
+      input: {
+        element: 'InicioCargaSuelta',
+        namespace: 'ar.gov.afip.dia.serviciosWeb.WDiaUtiDES',
+        type: 'InicioCargaSuelta',
+      },
+      kind: 'write',
+      output: { element: 'InicioCargaSueltaResponse', type: 'InicioCargaSueltaResponse' },
+    },
+    ConsultaDatosATA: {
+      action: 'ar.gov.afip.dia.serviciosWeb.WDiaUtiDES/ConsultaDatosATA',
+      credential: { container: 'argAutentica', cuit: 'Cuit', sign: 'Sign', token: 'Token' },
+      input: {
+        element: 'ConsultaDatosATA',
+        namespace: 'ar.gov.afip.dia.serviciosWeb.WDiaUtiDES',
+        type: 'ConsultaDatosATA',
+      },
+      kind: 'query',
+      output: { element: 'ConsultaDatosATAResponse', type: 'ConsultaDatosATAResponse' },
+    },
+    NovedadDispositivo: {
+      action: 'ar.gov.afip.dia.serviciosWeb.WDiaUtiDES/NovedadDispositivo',
+      credential: { container: 'argAutentica', cuit: 'Cuit', sign: 'Sign', token: 'Token' },
+      input: {
+        element: 'NovedadDispositivo',
+        namespace: 'ar.gov.afip.dia.serviciosWeb.WDiaUtiDES',
+        type: 'NovedadDispositivo',
+      },
+      kind: 'write',
+      output: { element: 'NovedadDispositivoResponse', type: 'NovedadDispositivoResponse' },
+    },
+    ConsultaPemaPadron: {
+      action: 'ar.gov.afip.dia.serviciosWeb.WDiaUtiDES/ConsultaPemaPadron',
+      credential: { container: 'argAutentica', cuit: 'Cuit', sign: 'Sign', token: 'Token' },
+      input: {
+        element: 'ConsultaPemaPadron',
+        namespace: 'ar.gov.afip.dia.serviciosWeb.WDiaUtiDES',
+        type: 'ConsultaPemaPadron',
+      },
+      kind: 'query',
+      output: { element: 'ConsultaPemaPadronResponse', type: 'ConsultaPemaPadronResponse' },
+    },
+    Dummy: {
+      action: 'ar.gov.afip.dia.serviciosWeb.WDiaUtiDES/Dummy',
+      input: { element: 'Dummy', namespace: 'ar.gov.afip.dia.serviciosWeb.WDiaUtiDES', type: 'Dummy' },
+      kind: 'query',
+      output: { element: 'DummyResponse', type: 'DummyResponse' },
+    },
+  },
+  soapVersion: '1.2',
+  types: {
+    ConsultaDispositivo: [
+      { name: 'argAutentica', reference: 'Autenticacion', optional: true },
+      { name: 'argIdentificadorDispositivo', type: 'string', optional: true },
+    ],
+    Autenticacion: [
+      { name: 'Token', type: 'string', nillable: true },
+      { name: 'Sign', type: 'string', nillable: true },
+      { name: 'Cuit', type: 'string', optional: true },
+      { name: 'TipoAgente', type: 'string', optional: true },
+      { name: 'Rol', type: 'string', optional: true },
+    ],
+    ConsultaDispositivoResponse: [
+      { name: 'ConsultaDispositivoResult', reference: 'RtaConsultaDispositivo', optional: true },
+    ],
+    RtaConsultaDispositivo: [
+      { name: 'Recibo', reference: 'Recibo', optional: true },
+      { name: 'Dispositivos', reference: 'ArrayOfDispositivo', optional: true },
+    ],
+    Recibo: [
+      { name: 'CodErr', type: 'integer' },
+      { name: 'DesError', type: 'string', optional: true },
+      { name: 'DescAdicErr', type: 'string', optional: true },
+    ],
+    ArrayOfDispositivo: [{ name: 'Dispositivo', reference: 'Dispositivo', list: true, nillable: true, optional: true }],
+    Dispositivo: [
+      { name: 'CuitPrestador', type: 'string', optional: true },
+      { name: 'IdentificadorDispositivo', type: 'string', optional: true },
+      { name: 'EstadoOperacion', type: 'string', optional: true },
+      { name: 'FechaEstadoOperacion', type: 'string', optional: true },
+      { name: 'IdentificadorDestinacion', type: 'string', optional: true },
+      { name: 'IdentificadorContenedor', type: 'string', optional: true },
+      { name: 'IdentificadorAduana', type: 'string', optional: true },
+      { name: 'IdentificadorSalida', type: 'string', optional: true },
+    ],
+    ConsultaContenedor: [
+      { name: 'argAutentica', reference: 'Autenticacion', optional: true },
+      { name: 'argContenedor', reference: 'InContenedor', optional: true },
+    ],
+    InContenedor: [
+      { name: 'IdentificadorDestinacion', type: 'string', optional: true },
+      { name: 'IdentificadorDispositivo', type: 'string', optional: true },
+      { name: 'IdentificadorContenedor', type: 'string', optional: true },
+      { name: 'EstadoOperacion', type: 'string', optional: true },
+      { name: 'AduanaOrigen', type: 'string', optional: true },
+    ],
+    ConsultaContenedorResponse: [
+      { name: 'ConsultaContenedorResult', reference: 'RtaConsultaContenedor', optional: true },
+    ],
+    RtaConsultaContenedor: [
+      { name: 'Recibo', reference: 'Recibo', optional: true },
+      { name: 'Contenedores', reference: 'ArrayOfContenedor', optional: true },
+    ],
+    ArrayOfContenedor: [{ name: 'Contenedor', reference: 'Contenedor', list: true, nillable: true, optional: true }],
+    Contenedor: [
+      { name: 'IdentificadorDestinacion', type: 'string', optional: true },
+      { name: 'IdentificadorDispositivo', type: 'string', optional: true },
+      { name: 'IdentificadorContenedor', type: 'string', optional: true },
+      { name: 'EstadoContenedor', type: 'string', optional: true },
+      { name: 'IdentificadorSalida', type: 'string', optional: true },
+      { name: 'IdentificadorAduana', type: 'string', optional: true },
+      { name: 'IndUsaDES', type: 'string', optional: true },
+      { name: 'CUITPrestador', type: 'string', optional: true },
+      { name: 'EstadoOperacion', type: 'string', optional: true },
+      { name: 'FechaEstadoOperacion', type: 'string', optional: true },
+      { name: 'FechaEstadoContenedor', type: 'string', optional: true },
+    ],
+    ActualizaDispositivo: [
+      { name: 'argAutentica', reference: 'Autenticacion', optional: true },
+      { name: 'argDispositivo', reference: 'InActualizaDispositivo', optional: true },
+    ],
+    InActualizaDispositivo: [
+      { name: 'IdentificadorDispositivo', type: 'string', optional: true },
+      { name: 'IdentificadorDestinacion', type: 'string', optional: true },
+      { name: 'Contenedor', type: 'string', optional: true },
+      { name: 'Estado', type: 'string', optional: true },
+      { name: 'FechaEstado', type: 'string', optional: true },
+    ],
+    ActualizaDispositivoResponse: [{ name: 'ActualizaDispositivoResult', reference: 'Recibo', optional: true }],
+    InicioCargaSuelta: [
+      { name: 'argAutentica', reference: 'Autenticacion', optional: true },
+      { name: 'argInicioCargaSuelta', reference: 'InInicioCargaSuelta', optional: true },
+    ],
+    InInicioCargaSuelta: [
+      { name: 'IdentificadorDispositivo', type: 'string', optional: true },
+      { name: 'IdentificadorDestinacion', type: 'string', optional: true },
+      { name: 'PaisPatente', type: 'string', optional: true },
+      { name: 'Fecha', type: 'string', optional: true },
+    ],
+    InicioCargaSueltaResponse: [{ name: 'InicioCargaSueltaResult', reference: 'Recibo', optional: true }],
+    ConsultaDatosATA: [
+      { name: 'argAutentica', reference: 'Autenticacion', optional: true },
+      { name: 'argCuitATA', type: 'string', optional: true },
+    ],
+    ConsultaDatosATAResponse: [{ name: 'ConsultaDatosATAResult', reference: 'RtaConsultaDatosATA', optional: true }],
+    RtaConsultaDatosATA: [
+      { name: 'Recibo', reference: 'Recibo', optional: true },
+      { name: 'DatosATA', reference: 'DatosATA', optional: true },
+    ],
+    DatosATA: [
+      { name: 'CuitATA', type: 'string', optional: true },
+      { name: 'CodigoEstado', type: 'string', optional: true },
+      { name: 'RazonSocial', type: 'string', optional: true },
+    ],
+    NovedadDispositivo: [
+      { name: 'argAutentica', reference: 'Autenticacion', optional: true },
+      { name: 'argNovedadDispositivo', reference: 'InNovedadDispositivo', optional: true },
+    ],
+    InNovedadDispositivo: [
+      { name: 'IdentificadorDispositivo', type: 'string', optional: true },
+      { name: 'TipoDispositivo', type: 'string', optional: true },
+      { name: 'IdentificadorDispositivoInterno', type: 'string', optional: true },
+      { name: 'ModeloDispositivo', type: 'string', optional: true },
+      { name: 'Novedad', type: 'string', optional: true },
+      { name: 'IdentificadorDispositivoSatelital', type: 'string', optional: true },
+      { name: 'IdentificadorDispositivoNuevo', type: 'string', optional: true },
+    ],
+    NovedadDispositivoResponse: [{ name: 'NovedadDispositivoResult', reference: 'Recibo', optional: true }],
+    ConsultaPemaPadron: [
+      { name: 'argAutentica', reference: 'Autenticacion', optional: true },
+      { name: 'argConsultaPemaPadron', reference: 'InConsultaPemaPadron', optional: true },
+    ],
+    InConsultaPemaPadron: [
+      { name: 'IdentificadorDispositivo', type: 'string', optional: true },
+      { name: 'EstadoDispositivo', type: 'string', optional: true },
+      { name: 'TipoDispositivo', type: 'string', optional: true },
+    ],
+    ConsultaPemaPadronResponse: [
+      { name: 'ConsultaPemaPadronResult', reference: 'RtaConsultaPemaPadron', optional: true },
+    ],
+    RtaConsultaPemaPadron: [
+      { name: 'Recibo', reference: 'Recibo', optional: true },
+      { name: 'DispositivosPema', reference: 'ArrayOfPema', optional: true },
+    ],
+    ArrayOfPema: [{ name: 'Pema', reference: 'Pema', list: true, nillable: true, optional: true }],
+    Pema: [
+      { name: 'Identificador', type: 'string', optional: true },
+      { name: 'Tipo', type: 'string', optional: true },
+      { name: 'Estado', type: 'string', optional: true },
+      { name: 'FechaEstado', type: 'string' },
+      { name: 'IdentificadorInterno', type: 'string', optional: true },
+      { name: 'IdentificadorModelo', type: 'string', optional: true },
+      { name: 'FechaAlta', type: 'string' },
+      { name: 'Observaciones', type: 'string', optional: true },
+    ],
+    Dummy: [],
+    DummyResponse: [{ name: 'DummyResult', reference: 'WsDummyResponse', optional: true }],
+    WsDummyResponse: [
+      { name: 'appserver', type: 'string', optional: true },
+      { name: 'dbserver', type: 'string', optional: true },
+      { name: 'authserver', type: 'string', optional: true },
+    ],
+  },
+  url: {
+    produccion: 'https://servicios3.arca.gob.ar/Dia/Ws/WDiaUtiDES/WDiaUtiDES.asmx',
+    testing: 'https://testdia.afip.gov.ar/Dia/Ws/WDiaUtiDES/WDiaUtiDES.asmx',
+  },
+};

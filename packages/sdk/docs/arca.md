@@ -16,6 +16,15 @@ Presentar declaraciones juradas. Probado contra ARCA testing: solo el estado.
 | `dummy`    | Consulta    |                                                      |
 | `consulta` | Consulta    | `fileName`, `formulario`, `contribuyenteCuit`, `md5` |
 
+## `miargentina-ws`
+
+Información laboral de un trabajador. Probado contra ARCA testing: solo el estado.
+
+| Operación                   | Qué hace | Recibe |
+| --------------------------- | -------- | ------ |
+| `Dummy`                     | Consulta |        |
+| `ObtenerInformacionLaboral` | Consulta | `cuil` |
+
 ## `sire-ws`
 
 Certificados de retención de IVA (SIRE). Probado contra ARCA testing: solo el estado.
@@ -41,6 +50,140 @@ Comunicaciones del Domicilio Fiscal Electrónico. Probado contra ARCA testing: t
 | `consultarEstados`              | Consulta    |                                      |
 
 **`consumirComunicacion`.** Leer una comunicación equivale a notificarse: ARCA la da por leída y la notificación queda perfeccionada ese día, o el hábil siguiente (RG 4280, art. 7). Puede hacer correr plazos legales. `consultarComunicaciones` las lista sin abrirlas; sin abrir, quedan notificadas el lunes siguiente a la publicación.
+
+## `wDigDepFiel`
+
+Aduana: avisos de digitalización del depositario fiel. Probado contra ARCA testing: solo el estado.
+
+| Operación         | Qué hace    | Recibe                                                                                                                                                                                                                              |
+| ----------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AvisoRecepAcept` | **Escribe** | `nroLegajo?`, `cuitDeclarante?`, `cuitPSAD?`, `cuitIE?`, `codigo?`, `fechaHoraAcept`, `ticket?`, `sigea?`, `nroGuia?`, `fechaGeneracion`, `indLugarFisico?`, `idEnvio?`, `fechaDespacho`, `cantFojas`, `nroReferencia?`, `hashing?` |
+| `AvisoDigit`      | **Escribe** | `nroLegajo?`, `cuitDeclarante?`, `cuitPSAD?`, `cuitIE?`, `cuitATA?`, `codigo?`, `url?`, `familias?`, `ticket?`, `hashing?`, `cantidadTotal`, `sigea?`, `nroReferencia?`                                                             |
+| `Dummy`           | Consulta    |                                                                                                                                                                                                                                     |
+
+## `wEnysa`
+
+Aduana: vehículos que entran y salen del país. Probado contra ARCA testing: solo el estado.
+
+| Operación                  | Qué hace    | Recibe                                                                          |
+| -------------------------- | ----------- | ------------------------------------------------------------------------------- |
+| `CargaDatosVehiculo`       | **Escribe** | `datosVehiculo?`                                                                |
+| `CargaEventoEntradaSalida` | **Escribe** | `eventoEntradaSalida?`                                                          |
+| `NotificaSalidaObservada`  | **Escribe** | `salidaObservada?`                                                              |
+| `ConsultaDatosVehiculo`    | Consulta    | `anioFormulario?`, `tipoTransaccion?`, `aduanaFormulario?`, `numeroFormulario?` |
+| `GetVersion`               | Consulta    |                                                                                 |
+| `Dummy`                    | Consulta    |                                                                                 |
+
+## `wGesTabRef`
+
+Aduana: tablas de referencia. Probado contra ARCA testing: solo el estado.
+
+| Operación                        | Qué hace                  | Recibe          |
+| -------------------------------- | ------------------------- | --------------- |
+| `ListaDescripcion`               | Consulta                  | `IdReferencia?` |
+| `ListaVigencias`                 | Consulta                  | `IdReferencia?` |
+| `DocumentosVigentes`             | Consulta, solo en testing |                 |
+| `ListaPaisesAduanas`             | Consulta                  | `IdReferencia?` |
+| `ListaEmpresas`                  | Consulta                  | `IdReferencia?` |
+| `ListaArancel`                   | Consulta                  | `IdReferencia?` |
+| `ListaLugaresOperativos`         | Consulta                  | `IdReferencia?` |
+| `ListaTablasReferencia`          | Consulta                  |                 |
+| `ListaTablasReferenciaServicio`  | Consulta                  | `IdServicio?`   |
+| `ListaDescripcionDecodificacion` | Consulta                  | `IdReferencia?` |
+| `ListaDatoComplementario`        | Consulta, solo en testing | `IdReferencia?` |
+| `ConsultarFechaUltAct`           | Consulta                  | `IdReferencia?` |
+| `Dummy`                          | Consulta                  |                 |
+
+## `wconsdepfiel`
+
+Aduana: legajos del depositario fiel. Probado contra ARCA testing: solo el estado.
+
+| Operación      | Qué hace | Recibe               |
+| -------------- | -------- | -------------------- |
+| `PndListaEndo` | Consulta | `argInPndListaEndo?` |
+| `ListaEstado`  | Consulta | `argInListaEstado?`  |
+| `Dummy`        | Consulta |                      |
+
+## `wdepMovimientos`
+
+Aduana: movimientos de depósitos. Probado contra ARCA testing: solo el estado.
+
+| Operación                       | Qué hace    | Recibe                              |
+| ------------------------------- | ----------- | ----------------------------------- |
+| `WdepIngresos`                  | **Escribe** | `argwdepIngresos?`                  |
+| `WdepSalidas`                   | **Escribe** | `argwdepSalidas?`                   |
+| `WdepSalidasPorMT`              | **Escribe** | `argwdepSalidas?`                   |
+| `WdepListarRutas`               | Consulta    | `argwdepListarRutas?`               |
+| `WdepListaTitulosPorContenedor` | Consulta    | `argwdepListaTitulosPorContenedor?` |
+| `Dummy`                         | Consulta    |                                     |
+
+## `wdiautides`
+
+Aduana: precintos electrónicos de tránsito (PEMA). Probado contra ARCA testing: solo el estado.
+
+| Operación              | Qué hace    | Recibe                         |
+| ---------------------- | ----------- | ------------------------------ |
+| `ConsultaDispositivo`  | Consulta    | `argIdentificadorDispositivo?` |
+| `ConsultaContenedor`   | Consulta    | `argContenedor?`               |
+| `ActualizaDispositivo` | **Escribe** | `argDispositivo?`              |
+| `InicioCargaSuelta`    | **Escribe** | `argInicioCargaSuelta?`        |
+| `ConsultaDatosATA`     | Consulta    | `argCuitATA?`                  |
+| `NovedadDispositivo`   | **Escribe** | `argNovedadDispositivo?`       |
+| `ConsultaPemaPadron`   | Consulta    | `argConsultaPemaPadron?`       |
+| `Dummy`                | Consulta    |                                |
+
+## `wgesinv`
+
+Aduana: despachos que aprueba el INV. Probado contra ARCA testing: solo el estado.
+
+| Operación                       | Qué hace    | Recibe                   |
+| ------------------------------- | ----------- | ------------------------ |
+| `AprobarDespacho`               | **Escribe** | `argAprobarDespacho?`    |
+| `DenegarDespacho`               | **Escribe** | `argDenegarDespacho?`    |
+| `AsignarEstadoVUCEA`            | **Escribe** | `argAsignarEstadoVUCEA?` |
+| `ConsultaVUCEAPendientes`       | Consulta    | `argIdTransaccion`       |
+| `ConsultaIdTransaccionDespacho` | Consulta    | `argIdDespacho?`         |
+| `ConsultaDespachosPendientes`   | Consulta    | `argIdTransaccion`       |
+| `Dummy`                         | Consulta    |                          |
+
+## `wgesprecintosdepfis`
+
+Aduana: precintos electrónicos de depósitos. Probado contra ARCA testing: solo el estado.
+
+| Operación                      | Qué hace    | Recibe                        |
+| ------------------------------ | ----------- | ----------------------------- |
+| `ConsultarPrecintosPendientes` | Consulta    |                               |
+| `IniciarMonitoreo`             | **Escribe** | `argIniciarMonitoreo?`        |
+| `TerminarMonitoreo`            | **Escribe** | `argTerminarMonitoreo?`       |
+| `InformarEstadoPrecintos`      | **Escribe** | `argInformarEstadoPrecintos?` |
+| `ConsultarPrecintos`           | Consulta    | `argConsultaPrecintos?`       |
+| `NovedadPrecinto`              | **Escribe** | `argPrecinto?`                |
+| `ConsultaCemaPadron`           | Consulta    | `argConsulta?`                |
+| `Dummy`                        | Consulta    |                               |
+
+## `wgestiendaslibres`
+
+Aduana: tiendas libres. Probado contra ARCA testing: solo el estado.
+
+| Operación                    | Qué hace    | Recibe                                 |
+| ---------------------------- | ----------- | -------------------------------------- |
+| `IngresarMercaderia`         | **Escribe** | `argIngresarMercaderiaParams?`         |
+| `VentaMercaderia`            | **Escribe** | `argVentaMercaderiaParams?`            |
+| `TrasladarMercaderia`        | **Escribe** | `argTrasladarMercaderiaParams?`        |
+| `DestruirMercaderia`         | **Escribe** | `argDestruirMercaderiaParams?`         |
+| `DevolverMercaderia`         | **Escribe** | `argDevolverMercaderiaParams?`         |
+| `RegistrarNotaDebitoCredito` | **Escribe** | `argRegistrarNotaDebitoCreditoParams?` |
+| `ArmarPack`                  | **Escribe** | `argArmarPackParams?`                  |
+| `DesarmarPack`               | **Escribe** | `argDesarmarPackParams?`               |
+| `CambiarCodigoProducto`      | **Escribe** | `argCambiarCodigoProductoParams?`      |
+| `RegistrarJustificacionDIFE` | **Escribe** | `argRegistrarJustificacionDIFEParams?` |
+| `ConsultarStock`             | Consulta    | `argConsultarStockParams?`             |
+| `ConsultarMovimientos`       | Consulta    | `argConsultarMovimientosParams?`       |
+| `GetMovimiento`              | Consulta    | `argConsultarMovimientosParams?`       |
+| `ConsultarPack`              | Consulta    | `argConsultarPackParams?`              |
+| `ConsultarDIFE`              | Consulta    | `argConsultarDIFEParams?`              |
+| `SalidaParticular`           | **Escribe** | `argSalidaParticularParams?`           |
+| `Dummy`                      | Consulta    |                                        |
 
 ## `ws_sr_constancia_inscripcion`
 
@@ -169,6 +312,18 @@ Constatación de comprobantes. Probado contra ARCA testing: todo.
 | `ComprobanteConstatar`           | Consulta | `CmpReq?` |
 | `ComprobanteDummy`               | Consulta |           |
 
+## `wscec`
+
+Exportaciones de economía del conocimiento. Probado contra ARCA testing: nada.
+
+| Operación                                 | Qué hace | Recibe                      |
+| ----------------------------------------- | -------- | --------------------------- |
+| `dummy`                                   | Consulta |                             |
+| `obtenerConsultas`                        | Consulta | `filtro`, `pagina`          |
+| `consultarComprobantesExpoInscripcion`    | Consulta | `cuit`, `pagina`            |
+| `consultarComprobantesExpoPeriodo`        | Consulta | `cuit`, `periodo`, `pagina` |
+| `consultarComprobantesExpoCodigoConsulta` | Consulta | `codigoConsulta `, `pagina` |
+
 ## `wscpe`
 
 Carta de porte electrónica. Probado contra ARCA testing: solo el estado.
@@ -280,6 +435,19 @@ Comprobantes de turismo. Probado contra ARCA testing: todo, menos las monedas.
 | `consultarTiposCuenta`                 | Consulta    |                                                                  |
 | `consultarTiposTarjeta`                | Consulta    | `formaPago`                                                      |
 
+## `wscta`
+
+Certificados de transferencia de automotores. Probado contra ARCA testing: nada.
+
+| Operación                     | Qué hace    | Recibe                                     |
+| ----------------------------- | ----------- | ------------------------------------------ |
+| `dummy`                       | Consulta    |                                            |
+| `getCertificadoPDF`           | Consulta    | `nroCertificado`, `nroDominio`             |
+| `rechazarCertificado`         | **Escribe** | `nroCertificado`, `registroSeccionalDNRPA` |
+| `aprobarCertificado`          | **Escribe** | `nroCertificado`, `registroSeccionalDNRPA` |
+| `consultarEstadoCertificado`  | Consulta    | `nroCertificado`, `nroDominio`             |
+| `getListCertificatesByDomain` | Consulta    | `nroDominio`                               |
+
 ## `wsfe`
 
 Factura electrónica A, B, C, M y FCE. Probado contra ARCA testing: todo, menos informar con CAEA.
@@ -362,6 +530,39 @@ Factura electrónica de exportación. Probado contra ARCA testing: todo.
 | `FEXCheck_Permiso`               | Consulta    | `ID_Permiso?`, `Dst_merc` |
 | `FEXGetPARAM_Opcionales`         | Consulta    |                           |
 | `FEXGetPARAM_Actividades`        | Consulta    |                           |
+
+## `wsicdb`
+
+Beneficios del impuesto a los débitos y créditos. Probado contra ARCA testing: solo el estado.
+
+| Operación                       | Qué hace | Recibe      |
+| ------------------------------- | -------- | ----------- |
+| `dummy`                         | Consulta |             |
+| `consultarNovedadesPorFecha`    | Consulta | `solicitud` |
+| `consultarEstadoCuentaPorFecha` | Consulta | `solicitud` |
+| `consultarBeneficios`           | Consulta |             |
+| `consultarEstados`              | Consulta |             |
+| `consultarEnteExentoLey25413`   | Consulta | `solicitud` |
+| `consultarInscriptosRegistro`   | Consulta |             |
+| `consultarEntesExentosLey25413` | Consulta |             |
+
+## `wsjaza`
+
+Juegos de azar. Probado contra ARCA testing: solo el estado.
+
+| Operación                  | Qué hace    | Recibe                                                                                                                                                    |
+| -------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dummy`                    | Consulta    |                                                                                                                                                           |
+| `informarResumenDiaME`     | **Escribe** | `nroPuntoExplotacion`, `fechaPresentacion`, `nroPresentacion`, `detalleMaquinaElectronica`                                                                |
+| `informarResumenDiaOtros`  | **Escribe** | `nroPuntoExplotacion`, `fechaPresentacion`, `nroPresentacion`, `arrayDetallePartidasBingo?`, `arrayCajasConsolidadaMesasVivas?`, `cajaConsolidadaBingos?` |
+| `consultarMEInformada`     | Consulta    | `nroPuntoExplotacion`, `fechaPresentacion`, `idMaquina`                                                                                                   |
+| `consultarIdsMEInformadas` | Consulta    | `nroPuntoExplotacion`, `fechaPresentacion?`                                                                                                               |
+| `consultarIdsMEPendientes` | Consulta    | `nroPuntoExplotacion`                                                                                                                                     |
+| `removerResumenDiaME`      | **Escribe** | `nroPuntoExplotacion`, `fechaPresentacion`, `idMaquina`                                                                                                   |
+| `responderSolicitudME`     | **Escribe** | `idSolicitud`, `estado`, `detalleMaquinaElectronica?`                                                                                                     |
+| `consultarResumenDiaOtros` | Consulta    | `nroPuntoExplotacion`, `fechaPresentacion`                                                                                                                |
+| `informarLoteME`           | **Escribe** | `ptoExplotacion`, `arrayME`                                                                                                                               |
+| `consultarLoteME`          | Consulta    | `ptoExplotacion`, `nroLoteDesde?`, `nroLoteHasta?`, `fechaDesde?`, `fechaHasta?`                                                                          |
 
 ## `wslca`
 
@@ -648,6 +849,15 @@ Remito electrónico de harinas de trigo. Probado contra ARCA testing: solo el es
 | `registrarExportacion`         | **Escribe** | `codRemito`, `fecha`, `aceptado`, `arrayRecepcionMercaderia?`                                                |
 | `consultarReceptoresValidos`   | Consulta    | `arrayReceptores`                                                                                            |
 
+## `wsrgiva`
+
+Percepción de IVA en plataformas digitales. Probado contra ARCA testing: nada.
+
+| Operación                       | Qué hace | Recibe                  |
+| ------------------------------- | -------- | ----------------------- |
+| `dummy`                         | Consulta |                         |
+| `consultarConstanciaPorLote_v2` | Consulta | `datosTransaccionArray` |
+
 ## `wsseg`
 
 Seguros de caución. Probado contra ARCA testing: solo el estado.
@@ -665,6 +875,20 @@ Seguros de caución. Probado contra ARCA testing: solo el estado.
 | `SEGDummy`                   | Consulta    |                       |
 | `SEGGetLast_ID`              | Consulta    |                       |
 | `SEGGetCondicionIvaReceptor` | Consulta    | `ClaseCmp?`           |
+
+## `wssv`
+
+Aduana: seguimiento de vehículos. Probado contra ARCA testing: solo el estado.
+
+| Operación                | Qué hace    | Recibe                                                 |
+| ------------------------ | ----------- | ------------------------------------------------------ |
+| `Reporte`                | **Escribe** | `IdTras?`, `IdDES?`, `FHDES`, `Lat`, `Lng`, `Alarmas?` |
+| `ListarAlarmas`          | Consulta    |                                                        |
+| `TrasladoBegin`          | **Escribe** | `IdTras?`, `IdDES?`, `IdRuta?`, `IdCont?`, `IdSalida?` |
+| `TrasladoEnd`            | **Escribe** | `IdTras?`                                              |
+| `ListarTrasladosActivos` | Consulta    |                                                        |
+| `ListarTraslado`         | Consulta    | `IdTras?`, `IdDES?`                                    |
+| `dummy`                  | Consulta    |                                                        |
 
 ## `wstabaco`
 

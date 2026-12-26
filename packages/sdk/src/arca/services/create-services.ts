@@ -87,8 +87,8 @@ function withCredential(
   const containerType = service.types[type]?.find(({ name }) => name === container)?.reference;
   const field = service.types[containerType ?? type]?.find(({ name }) => name === names.cuit);
   const values = {
-    // wsapoc lo pide como texto; los demás, como número.
-    [names.cuit]: field?.type === 'string' ? cuit : Number(cuit),
+    // Algunos lo piden como texto; los demás, como número.
+    ...(names.cuit === undefined ? {} : { [names.cuit]: field?.type === 'string' ? cuit : Number(cuit) }),
     [names.sign]: sign,
     [names.token]: token,
   };

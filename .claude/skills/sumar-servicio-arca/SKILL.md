@@ -14,12 +14,12 @@ Todo va en `src/arca/`, con los nombres de ARCA. Una ayuda con nombres claros es
 En el [catálogo de ARCA](https://www.arca.gob.ar/ws/documentacion/catalogo.asp) está el manual vigente. De ahí salen:
 
 - la dirección de testing y la de producción (`pdftotext -layout manual.pdf - | grep -oiE 'https?://[^ ]+'`);
-- el nombre para pedir el ticket, en la parte de WSAA. Es la clave de la entrada en `services.mjs`, tal cual. Si hay certificado de testing, confirmalo pidiendo el ticket: `coe.notAuthorized` quiere decir que el nombre existe; `wsn.notFound`, que no;
+- el nombre para pedir el ticket, en la parte de WSAA. Es la clave de la entrada en `services.mjs`, tal cual, también las mayúsculas (`wEnysa`, pero `wgesinv`). Si hay certificado de testing, confirmalo pidiendo el ticket: `coe.notAuthorized` quiere decir que el nombre existe; `wsn.notFound`, que no;
 - qué hace cada operación, y quién puede usar el servicio.
 
 Fijate con `file manual.pdf` que lo que bajaste sea un PDF: a veces el enlace del catálogo está roto y baja una página de error. En ese caso buscá una copia del mismo enlace en [Internet Archive](https://web.archive.org) y anotá en el informe qué versión usaste y cuál es la vigente, para repasarlo cuando vuelva.
 
-**Listo cuando:** `curl -s '<dirección>?wsdl'` devuelve un XML `definitions` en los dos entornos. Si uno contesta 503 o no contesta, probá de nuevo más tarde: sin los dos no se genera. Si el WSDL trae los tipos o las operaciones en otro archivo, `vigilar` los pone adentro del que guarda. Si da 404, la dirección es otra; no la adivines, buscala en el manual.
+**Listo cuando:** `curl -s '<dirección>?wsdl'` devuelve un XML `definitions` en los dos entornos. Si uno contesta 503 o no contesta, probá de nuevo más tarde. Si sigue así, `publishedIn` genera con el del otro entorno, y `vigilar` avisa cuando aparezca el que falta. Si el WSDL trae los tipos o las operaciones en otro archivo, `vigilar` los pone adentro del que guarda. Si da 404, la dirección es otra; no la adivines, buscala en el manual.
 
 ## 2. Sumar la entrada
 
@@ -29,7 +29,7 @@ En `writes` va cada operación que emite, informa, acepta, anula, confirma o mod
 
 **Ningún test detecta una mala clasificación**: solo esta lectura.
 
-La expresión `READS` reconoce los nombres que solo leen. Si el servicio usa otro prefijo de lectura, sumalo ahí. `generar` frena si abarca una operación que está en `writes`, pero no avisa si abarca una que falta en `writes`: revisá qué nombres nuevos reconoce.
+La expresión `READS` reconoce los nombres que solo leen. Si una consulta tiene otro nombre, va en `reads`, en la entrada del servicio; sumá un prefijo a `READS` solo si es seguro para todos. `generar` frena si abarca una operación que está en `writes`, pero no avisa si abarca una que falta en `writes`: revisá qué nombres nuevos reconoce.
 
 ## 3. Bajar y generar
 
@@ -40,12 +40,12 @@ bun run --filter @arcli/sdk generar
 
 `vigilar --guardar` muestra el servicio nuevo como un cambio y sale con 0 si bajó todo. `generar` frena si algo no cierra. Cada mensaje tiene su arreglo:
 
-| Dice                                       | Qué hacer                                                                                                                             |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `¿X consulta o escribe?`                   | Clasificarla en `writes` o en `READS` (paso 2)                                                                                        |
-| `No encuentro la credencial de X`          | Ver cómo se llaman el token, la firma y el CUIT en el WSDL, y sumarlos en `findCredential` (`src/arca/services/wsdl.ts`), con un test |
-| `X es distinto en testing y en producción` | Comparar los dos WSDL. Si uno viene sin tipos, `brokenTypes`                                                                          |
-| `No conozco X`                             | El lector no soporta esa parte de WSDL: se agrega en `wsdl.ts`, con un test. No se edita el WSDL guardado                             |
+| Dice                                       | Qué hacer                                                                                                                                                                         |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `¿X consulta o escribe?`                   | Clasificarla en `writes`, en `READS` o en `reads` (paso 2)                                                                                                                        |
+| `No encuentro la credencial de X`          | Ver cómo se llaman el token, la firma y el CUIT en el WSDL, y sumarlos en `findCredential` (`src/arca/services/wsdl.ts`), con un test. Si el servicio no pide CUIT, `withoutCuit` |
+| `X es distinto en testing y en producción` | Comparar los dos WSDL. Si uno viene sin tipos, `brokenTypes`                                                                                                                      |
+| `No conozco X`                             | El lector no soporta esa parte de WSDL: se agrega en `wsdl.ts`, con un test. No se edita el WSDL guardado                                                                         |
 
 `types.ts`, `definition.ts` y `services/index.ts` no se tocan a mano.
 

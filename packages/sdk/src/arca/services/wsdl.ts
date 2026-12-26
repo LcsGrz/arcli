@@ -403,20 +403,22 @@ export function readWsdl(root: XmlElement): Wsdl {
 
 /** Los nombres que usa cada servicio para el token, la firma y el CUIT de su credencial. */
 const CREDENTIAL = {
-  cuit: /^(cuit(agente|delegado|representada)?|representadocuit)$/i,
-  sign: /^sign$/i,
+  cuit: /^(cuit(agente|delegado|empresaconectada|representad[ao])?|representadocuit)$/i,
+  sign: /^(sign|firma)$/i,
   token: /^token$/i,
 } as const;
 
 function credentialIn(
   fields: readonly WsdlField[] = [],
-): { readonly cuit: string; readonly sign: string; readonly token: string } | undefined {
+): { readonly cuit?: string; readonly sign: string; readonly token: string } | undefined {
   const find = (pattern: RegExp): string | undefined => fields.find(({ name }) => pattern.test(name))?.name;
   const cuit = find(CREDENTIAL.cuit);
   const sign = find(CREDENTIAL.sign);
   const token = find(CREDENTIAL.token);
 
-  return cuit !== undefined && sign !== undefined && token !== undefined ? { cuit, sign, token } : undefined;
+  return sign === undefined || token === undefined
+    ? undefined
+    : { ...(cuit === undefined ? {} : { cuit }), sign, token };
 }
 
 /** Dónde va la credencial: suelta entre los campos del pedido o adentro de uno de ellos. @internal La usa el generador. */

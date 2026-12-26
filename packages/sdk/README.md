@@ -12,7 +12,7 @@ Tiene tres entradas:
 
 Esta página tiene los ejemplos. Cada método, con lo que recibe y devuelve, está en la [referencia de las ayudas](docs/ayudas.md) y en la [de los servicios de ARCA](docs/arca.md). Para Next.js, serverless o varias máquinas, mirá [cómo usarlo en un servidor](docs/plataformas.md). Si programás con un asistente de IA, pasale [llms.txt](llms.txt).
 
-Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 29 servicios con sus tipos. De las ayudas están emitir A, B, C, M, E y FCE, anularlas, el PDF, la cola para no duplicar, el cálculo de importes, el QR, la constatación, el padrón, las tablas y el certificado. El login, todas las consultas de facturación y las emisiones andan contra ARCA testing; el padrón todavía no se pudo probar ahí.
+Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 45 servicios con sus tipos. De las ayudas están emitir A, B, C, M, E y FCE, anularlas, el PDF, la cola para no duplicar, el cálculo de importes, el QR, la constatación, el padrón, las tablas y el certificado. El login, todas las consultas de facturación y las emisiones andan contra ARCA testing; el padrón todavía no se pudo probar ahí.
 
 ## Emitir una factura
 
@@ -121,34 +121,52 @@ En la respuesta todo es opcional, porque ARCA no siempre manda lo que dice su WS
 
 Una consulta se puede cancelar con `{ senal }`. Lo que emite, informa o acepta algo no se puede cancelar ni se reintenta solo.
 
-| Servicio                                                                       | Qué es                                               | Probado contra ARCA testing   |
-| ------------------------------------------------------------------------------ | ---------------------------------------------------- | ----------------------------- |
-| `wsfe`                                                                         | Factura electrónica A, B, C, M y FCE, con CAE y CAEA | Todo, menos informar con CAEA |
-| `wsfex`                                                                        | Factura de exportación                               | Todo                          |
-| `wscdc`                                                                        | Constatar comprobantes                               | Todo                          |
-| `wsfecred`                                                                     | Registro de Facturas de Crédito Electrónicas         | Las consultas                 |
-| `ws_sr_constancia_inscripcion`                                                 | Constancia de inscripción                            | Solo el estado                |
-| `ws_sr_padron_a4`, `ws_sr_padron_a10`, `ws_sr_padron_a13`, `ws_sr_padron_a100` | Padrón                                               | Solo el estado                |
-| `wsmtxca`                                                                      | Factura con detalle de ítems                         | Todo, menos CAEA              |
-| `wsbfe`                                                                        | Bonos fiscales                                       | Todo                          |
-| `wsct`                                                                         | Comprobantes de turismo                              | Todo, menos las monedas       |
-| `wslpg`                                                                        | Liquidación de granos y certificados de depósito     | Solo el estado                |
-| `wscpe`                                                                        | Carta de porte electrónica                           | Solo el estado                |
-| `wslsp`                                                                        | Liquidaciones de hacienda, carne y aves              | Solo el estado                |
-| `wslum`                                                                        | Liquidación mensual de leche                         | Solo el estado                |
-| `wslca`                                                                        | Liquidación de caña de azúcar                        | Solo el estado                |
-| `wsltv`                                                                        | Liquidación de tabaco verde                          | Solo el estado                |
-| `wstabaco`                                                                     | Régimen tabacalero                                   | Solo el estado                |
-| `wsremcarne`, `wsremharina`, `wsremazucar`                                     | Remitos de carne, harina y azúcar                    | Solo el estado                |
-| `wsseg`                                                                        | Seguros de caución                                   | Solo el estado                |
-| `sire-ws`                                                                      | Certificados de retención de IVA (SIRE)              | Solo el estado                |
-| `wsagr`                                                                        | Situación de un proveedor para retenerle (Reproweb)  | Solo el estado                |
-| `djprocessorcontribuyente`                                                     | Presentar declaraciones juradas                      | Solo el estado                |
-| `wsapoc`                                                                       | Contribuyentes apócrifos                             | Todo                          |
-| `veconsumerws`                                                                 | Comunicaciones del Domicilio Fiscal Electrónico      | Todo, menos leer una          |
-| `wsaa`                                                                         | Login: lo usa `ArcaAccess`                           | Todo                          |
+| Servicio                                                                       | Qué es                                                    | Probado contra ARCA testing   |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------- | ----------------------------- |
+| `wsfe`                                                                         | Factura electrónica A, B, C, M y FCE, con CAE y CAEA      | Todo, menos informar con CAEA |
+| `wsfex`                                                                        | Factura de exportación                                    | Todo                          |
+| `wscdc`                                                                        | Constatar comprobantes                                    | Todo                          |
+| `wsfecred`                                                                     | Registro de Facturas de Crédito Electrónicas              | Las consultas                 |
+| `ws_sr_constancia_inscripcion`                                                 | Constancia de inscripción                                 | Solo el estado                |
+| `ws_sr_padron_a4`, `ws_sr_padron_a10`, `ws_sr_padron_a13`, `ws_sr_padron_a100` | Padrón                                                    | Solo el estado                |
+| `wsmtxca`                                                                      | Factura con detalle de ítems                              | Todo, menos CAEA              |
+| `wsbfe`                                                                        | Bonos fiscales                                            | Todo                          |
+| `wsct`                                                                         | Comprobantes de turismo                                   | Todo, menos las monedas       |
+| `wslpg`                                                                        | Liquidación de granos y certificados de depósito          | Solo el estado                |
+| `wscpe`                                                                        | Carta de porte electrónica                                | Solo el estado                |
+| `wslsp`                                                                        | Liquidaciones de hacienda, carne y aves                   | Solo el estado                |
+| `wslum`                                                                        | Liquidación mensual de leche                              | Solo el estado                |
+| `wslca`                                                                        | Liquidación de caña de azúcar                             | Solo el estado                |
+| `wsltv`                                                                        | Liquidación de tabaco verde                               | Solo el estado                |
+| `wstabaco`                                                                     | Régimen tabacalero                                        | Solo el estado                |
+| `wsremcarne`, `wsremharina`, `wsremazucar`                                     | Remitos de carne, harina y azúcar                         | Solo el estado                |
+| `wsseg`                                                                        | Seguros de caución                                        | Solo el estado                |
+| `sire-ws`                                                                      | Certificados de retención de IVA (SIRE)                   | Solo el estado                |
+| `wsagr`                                                                        | Situación de un proveedor para retenerle (Reproweb)       | Solo el estado                |
+| `djprocessorcontribuyente`                                                     | Presentar declaraciones juradas                           | Solo el estado                |
+| `wsapoc`                                                                       | Contribuyentes apócrifos                                  | Todo                          |
+| `veconsumerws`                                                                 | Comunicaciones del Domicilio Fiscal Electrónico           | Todo, menos leer una          |
+| `wsrgiva`                                                                      | Percepción de IVA en plataformas digitales                | Nada                          |
+| `wsicdb`                                                                       | Beneficios del impuesto a los débitos y créditos          | Solo el estado                |
+| `wsjaza`                                                                       | Juegos de azar                                            | Solo el estado                |
+| `miargentina-ws`                                                               | Información laboral de un trabajador                      | Solo el estado                |
+| `wscec`                                                                        | Exportaciones de economía del conocimiento                | Nada                          |
+| `wscta`                                                                        | Certificados de transferencia de automotores              | Nada                          |
+| `wgestiendaslibres`                                                            | Aduana: tiendas libres                                    | Solo el estado                |
+| `wGesTabRef`                                                                   | Aduana: tablas de referencia                              | Solo el estado                |
+| `wdepMovimientos`                                                              | Aduana: movimientos de depósitos                          | Solo el estado                |
+| `wconsdepfiel`, `wDigDepFiel`                                                  | Aduana: legajos y digitalización del depositario fiel     | Solo el estado                |
+| `wdiautides`, `wgesprecintosdepfis`                                            | Aduana: precintos electrónicos de tránsito y de depósitos | Solo el estado                |
+| `wssv`                                                                         | Aduana: seguimiento de vehículos                          | Solo el estado                |
+| `wEnysa`                                                                       | Aduana: vehículos que entran y salen del país             | Solo el estado                |
+| `wgesinv`                                                                      | Aduana: despachos que aprueba el INV                      | Solo el estado                |
+| `wsaa`                                                                         | Login: lo usa `ArcaAccess`                                | Todo                          |
 
 "Solo el estado" quiere decir que ARCA contestó que el servicio anda. El resto no se pudo probar, porque cada servicio necesita su autorización en testing. Muchos son de un rubro, y ARCA los habilita solo a quien está inscripto en él.
+
+"Nada" es que ni el estado contestó en testing (26/12/2026). Esos tres salen del WSDL de producción, y `wssv`, del de testing: ARCA no publica el otro.
+
+`wsicdb`, `wsjaza`, `miargentina-ws`, `wscec`, `wscta` y los de aduana son para organismos, bancos o agentes habilitados. En los de aduana va además el tipo de agente y el rol, junto a la credencial que agrega el SDK: `arca.wGesTabRef.ListaEmpresas({ Autentica: { TipoAgente: 'IMEX', Rol: 'EXTE' } })`.
 
 En `veconsumerws`, **leer una comunicación con `consumirComunicacion` equivale a notificarse** (RG 4280, art. 7) y puede hacer correr plazos legales. `consultarComunicaciones` las lista sin abrirlas, y con `soloLectura` no se puede leer ninguna. Ojo: aunque nadie la abra, queda notificada el lunes siguiente a la publicación.
 
@@ -182,7 +200,7 @@ Los avisos no llevan la clave, el ticket ni ningún dato del pedido o de la resp
 
 ## Usar un servicio que no está
 
-ARCA tiene otros servicios, y publica nuevos. Con `createService` se usa cualquiera a partir de su WSDL. Este ejemplo corre tal como está, sin certificado:
+ARCA tiene otros servicios, y publica nuevos. Con `createService` se usa cualquiera a partir de su WSDL. Este ejemplo corre tal como está, sin certificado, con uno que el SDK ya trae:
 
 ```js
 import { createService } from '@arcli/sdk/arca';

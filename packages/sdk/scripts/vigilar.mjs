@@ -47,7 +47,7 @@ const download = (url) =>
   });
 
 async function look(service, environment) {
-  const { brokenTypes, url } = SERVICES[service];
+  const { brokenTypes, publishedIn, url } = SERVICES[service];
   const path = fileURLToPath(new URL(`../src/arca/services/${service}/wsdl/${environment}.wsdl`, import.meta.url));
   let result;
 
@@ -71,7 +71,13 @@ async function look(service, environment) {
         // Uno nuevo: antes de guardarlo, que se pueda leer.
         const { operations } = readWsdl(parseXml(published));
 
-        result = { cambios: [`Es nuevo, con ${Object.keys(operations).length} operaciones.`] };
+        result = {
+          cambios: [
+            publishedIn && publishedIn !== environment
+              ? 'ARCA ahora lo publica también acá: guardalo y sacale `publishedIn` en scripts/services.mjs.'
+              : `Es nuevo, con ${Object.keys(operations).length} operaciones.`,
+          ],
+        };
       }
 
       if (flags.guardar && result.cambios?.length > 0) {
@@ -79,6 +85,8 @@ async function look(service, environment) {
         writeFileSync(path, published);
       }
     } catch (error) {
+      if (publishedIn && publishedIn !== environment) return { environment, esperado: true, service };
+
       result = { sinRespuesta: error.code ?? error.message };
     }
 
@@ -88,9 +96,9 @@ async function look(service, environment) {
   return { environment, service, ...result };
 }
 
-const results = await Promise.all(
-  services.flatMap((service) => ['testing', 'produccion'].map((entry) => look(service, entry))),
-);
+const results = (
+  await Promise.all(services.flatMap((service) => ['testing', 'produccion'].map((entry) => look(service, entry))))
+).filter(({ esperado }) => !esperado);
 const changed = results.filter(({ cambios }) => cambios?.length > 0);
 const silent = results.filter(({ sinRespuesta }) => sinRespuesta);
 const lines = [

@@ -32,13 +32,15 @@ describe('los servicios generados', () => {
     }
   });
 
-  it('tienen todas las operaciones: 483, y dos que están solo en testing', () => {
+  it('tienen todas las operaciones: 593, y cuatro que están solo en testing', () => {
     const operations = Object.values(DEFINITIONS).flatMap((service) => Object.entries(service.operations));
     const only = operations.filter(([, { onlyIn }]) => onlyIn);
 
-    expect(Object.keys(DEFINITIONS)).toHaveLength(29);
-    expect(operations.length - only.length).toBe(483);
+    expect(Object.keys(DEFINITIONS)).toHaveLength(45);
+    expect(operations.length - only.length).toBe(593);
     expect(only.map(([name, { onlyIn }]) => `${name} ${onlyIn}`)).toEqual([
+      'DocumentosVigentes testing',
+      'ListaDatoComplementario testing',
       'getPersona_v3 testing',
       'getPersonaList_v3 testing',
     ]);
@@ -56,7 +58,7 @@ describe('los servicios generados', () => {
         .flatMap(([service, { writes: names = [] }]) => names.map((name) => `${service}.${name}`))
         .toSorted(),
     );
-    expect(writes).toHaveLength(143);
+    expect(writes).toHaveLength(182);
   });
 
   it('cada operación que no es de estado ni el login lleva la credencial', () => {
@@ -66,8 +68,8 @@ describe('los servicios generados', () => {
         .map(([name]) => name),
     );
 
-    expect(open).toHaveLength(29);
-    expect(open.filter((name) => !/dummy$/i.test(name))).toEqual(['loginCms']);
+    expect(open).toHaveLength(46);
+    expect(open.filter((name) => !/dummy$/i.test(name))).toEqual(['GetVersion', 'loginCms']);
   });
 });
 
@@ -93,6 +95,13 @@ describe('frena si ARCA cambia algo que hay que mirar', () => {
         read: changing('wscdc/wsdl/testing.wsdl', 'name="ImpTotal" type="s:double"', 'name="ImpTotal" type="s:string"'),
       }),
     ).toThrow(/distinto en testing y en producción/);
+  });
+
+  it('una operación que ARCA sacó, aunque solo consulte', () => {
+    const both = (path) =>
+      path.startsWith('wscec/') ? read(path).replaceAll('obtenerConsultas', 'consultarTodo') : read(path);
+
+    expect(() => generate({ ...sdk, read: both })).toThrow(/wscec ya no tiene obtenerConsultas/);
   });
 
   it('una credencial que no reconoce', () => {
