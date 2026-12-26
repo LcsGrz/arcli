@@ -40,7 +40,7 @@ Para lo facturado y los comprobantes reales, producción: sumá `--produccion --
 | "¿A cuánto tengo la remera?"        | `arcli items remera`                                        | `items`                  |
 | "Aumentá los precios un 10%"        | `arcli items aumentar 10`, con `--confirmar` si dijo que sí | `cambiar_precios`        |
 
-- **Cuánto facturó:** `--periodo` acepta `hoy`, `ayer`, `semana`, `mes`, `año`, `11/2026` o `2026`. Solo cuenta lo guardado en esta computadora: preguntá si también facturó en la web de ARCA o con otro programa y, si es así, primero [importá](referencias/importar-emitidos.md). Con `completo` en `false`, decí que puede faltar y qué falta.
+- **Cuánto facturó:** `--periodo` acepta `hoy`, `ayer`, `semana`, `mes`, `mes-pasado`, `año`, `11/2026` o `2026`. Solo cuenta lo guardado en esta computadora: preguntá si también facturó en la web de ARCA o con otro programa y, si es así, primero [importá](referencias/importar-emitidos.md). Con `completo` en `false`, decí que puede faltar y qué falta.
 - **Tope del monotributo:** con `completo` en `false` no hay resto, y no lo calcules vos. Que ya está todo importado lo afirma ella. En enero, febrero, julio y agosto cuenta el período cerrado: `--anterior`.
 
 ### Armar una factura

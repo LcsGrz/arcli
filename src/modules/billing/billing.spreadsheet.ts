@@ -3,7 +3,7 @@ import { ZodError } from 'zod';
 import { addDaysToArcaDate, formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import type { DateInputRole } from '../../lib/dates/date-input-text';
 import { previousMonthPeriod } from '../../lib/dates/periods';
-import { parseDateInputAsArcaDate } from '../../lib/dates/relative-date';
+import { parseDateInputAsArcaDate, relativeDateTooFarReason } from '../../lib/dates/relative-date';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
 import { isZip } from '../../lib/files/zip';
@@ -148,9 +148,15 @@ function checkedDate(value: string, role: DateInputRole, now: Date): string {
 
     return value;
   } catch (error) {
-    throw error instanceof InputValidationError
-      ? new InputValidationError(`La fecha "${value}" no es válida: escribila con el año, como 15/12/2026.`)
-      : error;
+    if (!(error instanceof InputValidationError)) {
+      throw error;
+    }
+
+    const tooFar = relativeDateTooFarReason(value);
+
+    throw new InputValidationError(
+      `La fecha "${value}" ${tooFar ?? 'no es válida: escribila con el año, como 15/12/2026'}.`,
+    );
   }
 }
 

@@ -414,7 +414,7 @@ describe('la fecha que ARCA ya no acepta', () => {
     await choose(EMIT_ALL);
     await dateQuestion();
     await choose(/otra fecha/i);
-    await until(() => expect(shownText()).toMatch(/¿Con qué fecha\?/));
+    await until(() => expect(shownText()).toMatch(/¿Con qué fecha\?[^\n]*hoy, ayer, mañana, \+N o -N/));
     await press(...'07/11/2026', ENTER);
     await until(() => expect(shownText()).toMatch(/ARCA acepta del/));
     await press(...Array.from({ length: 10 }, () => '\u007F'), ...'16/11/2026', ENTER);

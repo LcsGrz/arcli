@@ -95,7 +95,7 @@
 └                                                                                          ┘
 
 ? [texto] Fecha de pago (Enter para la fecha del comprobante):
-  ayuda: hoy, ayer, +N o -N
+  ayuda: hoy, ayer, mañana, +N o -N
   = ""
 
 ? [seleccion multiple] ¿Agregamos algún opcional? (espacio para marcar, Enter para seguir)
@@ -170,7 +170,7 @@ arcli fe --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St, Miami, 
   = ← Volver
 
 ? [texto] Fecha de pago (Enter para la fecha del comprobante):
-  ayuda: hoy, ayer, +N o -N
+  ayuda: hoy, ayer, mañana, +N o -N
   = ""
 
 ? [seleccion multiple] ¿Agregamos algún opcional? (espacio para marcar, Enter para seguir)

@@ -302,7 +302,7 @@ emisor.inicioActividades
     INPUT_VALIDATION_ERROR, sugerencia 1: La fecha "1/03" no es válida. Usá D/MM/YYYY, por ejemplo 1/03/2020.
     asistente: lo mismo
   "31/02/2020"
-    INPUT_VALIDATION_ERROR, sugerencia 1: La fecha "31/02/2020" no es válida. Usá D, DD, D-MM, D/MM, D-MM-YY, D/MM/YY, D-MM-YYYY o D/MM/YYYY. También: hoy, ayer, +N o -N (días desde hoy, hasta 999).
+    INPUT_VALIDATION_ERROR, sugerencia 1: La fecha "31/02/2020" no es válida. Usá D/MM/YYYY, por ejemplo 1/03/2020.
     asistente: lo mismo
   "x"
     INPUT_VALIDATION_ERROR, sugerencia 1: La fecha "x" no es válida. Usá D/MM/YYYY, por ejemplo 1/03/2020.
@@ -700,23 +700,23 @@ monotributo.tope
   "30000000,50"
     guarda monotributo.tope = 30000000.5
   "30000000.5"
-    INPUT_VALIDATION_ERROR, sugerencia 1: `monotributo.tope` no acepta "30000000.5": tiene que ser un importe en pesos mayor a cero, por ejemplo 30.000.000.
-    asistente: El valor no acepta "30000000.5": tiene que ser un importe en pesos mayor a cero, por ejemplo 30.000.000.
+    INPUT_VALIDATION_ERROR, sugerencia 1: `monotributo.tope` no acepta "30000000.5": usá coma para los decimales.
+    asistente: El valor no acepta "30000000.5": usá coma para los decimales.
   "0"
-    INPUT_VALIDATION_ERROR, sugerencia 1: `monotributo.tope` no acepta "0": tiene que ser un importe en pesos mayor a cero, por ejemplo 30.000.000.
-    asistente: El valor no acepta "0": tiene que ser un importe en pesos mayor a cero, por ejemplo 30.000.000.
+    INPUT_VALIDATION_ERROR, sugerencia 1: `monotributo.tope` no acepta "0": tiene que ser mayor a 0.
+    asistente: El valor no acepta "0": tiene que ser mayor a 0.
   "1,234"
-    INPUT_VALIDATION_ERROR, sugerencia 1: `monotributo.tope` no acepta "1,234": tiene que ser un importe en pesos mayor a cero, por ejemplo 30.000.000.
-    asistente: El valor no acepta "1,234": tiene que ser un importe en pesos mayor a cero, por ejemplo 30.000.000.
+    INPUT_VALIDATION_ERROR, sugerencia 1: `monotributo.tope` no acepta "1,234": usá hasta 2 decimales.
+    asistente: El valor no acepta "1,234": usá hasta 2 decimales.
   "x"
-    INPUT_VALIDATION_ERROR, sugerencia 1: `monotributo.tope` no acepta "x": tiene que ser un importe en pesos mayor a cero, por ejemplo 30.000.000.
-    asistente: El valor no acepta "x": tiene que ser un importe en pesos mayor a cero, por ejemplo 30.000.000.
+    INPUT_VALIDATION_ERROR, sugerencia 1: `monotributo.tope` no acepta "x": usá punto para miles y coma para decimales, por ejemplo 15000, 15.000 o 1.500,50.
+    asistente: El valor no acepta "x": usá punto para miles y coma para decimales, por ejemplo 15000, 15.000 o 1.500,50.
   ""
-    INPUT_VALIDATION_ERROR, sugerencia 1: `monotributo.tope` no acepta "": tiene que ser un importe en pesos mayor a cero, por ejemplo 30.000.000.
-    asistente: El valor no acepta "": tiene que ser un importe en pesos mayor a cero, por ejemplo 30.000.000.
+    INPUT_VALIDATION_ERROR, sugerencia 1: `monotributo.tope` no acepta "": usá punto para miles y coma para decimales, por ejemplo 15000, 15.000 o 1.500,50.
+    asistente: El valor no acepta "": usá punto para miles y coma para decimales, por ejemplo 15000, 15.000 o 1.500,50.
   "  "
-    INPUT_VALIDATION_ERROR, sugerencia 1: `monotributo.tope` no acepta "  ": tiene que ser un importe en pesos mayor a cero, por ejemplo 30.000.000.
-    asistente: El valor no acepta "  ": tiene que ser un importe en pesos mayor a cero, por ejemplo 30.000.000.
+    INPUT_VALIDATION_ERROR, sugerencia 1: `monotributo.tope` no acepta "  ": usá punto para miles y coma para decimales, por ejemplo 15000, 15.000 o 1.500,50.
+    asistente: El valor no acepta "  ": usá punto para miles y coma para decimales, por ejemplo 15000, 15.000 o 1.500,50.
 bruto
   "true"
     guarda lo mismo

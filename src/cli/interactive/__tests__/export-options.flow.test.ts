@@ -298,15 +298,16 @@ describe('exportOptionalsStep', () => {
   describe('CUIT del país', () => {
     const countryCuit = { country: US, countryCuits: COUNTRY_CUITS };
 
-    it('se escribe el número, y uno de otro país o que no existe se rechaza', async () => {
+    it('se escribe el número, con o sin guiones, y uno de otro país o que no existe se rechaza', async () => {
       script = createScript([
         [OPTIONALS, ['CUIT del país']],
         [
           /CUIT del país del cliente.*ESTADOS UNIDOS/,
           rejecting(
-            '55000002118',
+            '55-00000211-8',
             ['55000000042', /corresponde a "BRASIL"/],
-            ['123', /no existe en la tabla/],
+            ['55000000999', /no existe en la tabla/],
+            ['123', /Nada de la lista coincide con "123".* de 11 dígitos/],
             ['japon', /Nada de la lista coincide con "japon"/],
           ),
         ],

@@ -160,9 +160,9 @@ function optionValues(command: Command, flag: string | undefined): CompletionVal
     return associatedValues(command);
   }
 
-  // El `--periodo` de `libro-iva` es un mes: no tiene valores fijos.
-  if (flag === '--periodo' && command.name() === 'comprobantes') {
-    return PERIOD_WORDS;
+  if (flag === '--periodo') {
+    // El de `libro-iva` es un mes cerrado: de las palabras, sirve la del mes pasado.
+    return command.name() === 'libro-iva' ? ['mes-pasado'] : PERIOD_WORDS;
   }
 
   return flag ? OPTION_VALUES[flag] : undefined;

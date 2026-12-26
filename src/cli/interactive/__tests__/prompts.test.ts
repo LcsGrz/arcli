@@ -209,21 +209,21 @@ describe('prompts', () => {
   // linea de respuesta puede mostrar lo resuelto (TUI-18).
   it('askTextStep: la ayuda va como placeholder y la linea muestra la respuesta resuelta', async () => {
     textInputMock.mockResolvedValueOnce('-1' as never);
-    await askTextStep('Fecha:', { answered: () => '17/11/2026', inputHelp: 'hoy, ayer, +N o -N' });
+    await askTextStep('Fecha:', { answered: () => '17/11/2026', inputHelp: 'hoy, ayer, mañana, +N o -N' });
 
     expect(textInputMock.mock.calls[0]?.[0]).toMatchObject({
       help: '[esc] para volver',
       message: 'Fecha:',
-      placeholder: 'hoy, ayer, +N o -N',
+      placeholder: 'hoy, ayer, mañana, +N o -N',
     });
     expect(stripAnsi(String(write.mock.calls[0]?.[0]))).toBe('✔ Fecha: 17/11/2026\n');
 
     // Con las dos: la aclaracion antes de los dos puntos y lo que se puede escribir como placeholder.
     textInputMock.mockResolvedValueOnce('' as never);
-    await askTextStep('Fecha de pago:', { hint: SKIP_HINT, inputHelp: 'hoy, ayer, +N o -N' });
+    await askTextStep('Fecha de pago:', { hint: SKIP_HINT, inputHelp: 'hoy, ayer, mañana, +N o -N' });
     expect(textInputMock.mock.calls[1]?.[0]).toMatchObject({
       message: 'Fecha de pago (Enter para omitirlo):',
-      placeholder: 'hoy, ayer, +N o -N',
+      placeholder: 'hoy, ayer, mañana, +N o -N',
     });
   });
 

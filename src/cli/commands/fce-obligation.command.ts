@@ -9,7 +9,7 @@ export function registerFceObligationCommand(command: Command): void {
     .description('consultar si un receptor está obligado a recibir Factura de Crédito Electrónica (FCE)')
     .option(
       '-f, --fecha <fecha>',
-      'fecha de emisión a consultar; por defecto hoy. Acepta hoy, ayer, +N y -N (días desde hoy)',
+      'fecha de emisión a consultar; por defecto hoy. Acepta hoy, ayer, mañana, +N y -N (días desde hoy)',
     )
     .addHelpText('after', createFceObligationHelp());
 
