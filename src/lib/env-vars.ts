@@ -6,6 +6,7 @@ export const DOCUMENTED_ENV_VARS = [
   'ARCLI_ASCII',
   // eslint-disable-next-line arcli/data-directory -- solo el nombre, para pintarlo en un texto: no se lee la variable
   'ARCLI_CONFIG_DIR',
+  'ARCLI_EMISOR',
   'FORCE_COLOR',
   'FORCE_HYPERLINK',
   'NO_COLOR',

@@ -143,10 +143,9 @@ export function savedOwnCategory({
   ResolveOwnCategoryOptions,
   'environment' | 'now'
 >): SavedOwnCategory | undefined {
-  const saved = store.readOwnCategory();
+  const saved = store.readOwnCategory(cuit);
 
-  return saved?.cuit === cuit &&
-    saved.environment === environment &&
+  return saved?.environment === environment &&
     saved.consultedOn >= lastMonotributoUpdateCutoff(formatDateAsArcaDate(now))
     ? saved
     : undefined;

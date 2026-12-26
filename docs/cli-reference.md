@@ -170,7 +170,13 @@ Si cargás de nuevo una venta que quedó sin confirmar y ya estaba emitida, no s
 
 `arcli --testing` o `arcli --produccion` sin comando hacen lo mismo que `arcli` solo, en ese entorno: en una terminal abren el [modo interactivo](modo-interactivo.md) y, sin terminal, muestran la ayuda.
 
-Si pasás una de estas opciones a un comando que no la usa (por ejemplo `arcli padron 20201797064 --bruto`), el comando corre igual y en stderr aparece una caja `AVISOS` que dice `` `--bruto` no aplica a `arcli padron`, se ignora. ``
+#### Con cuál de tus CUIT
+
+`--emisor <alias|CUIT>` elige con qué CUIT trabajar en esa ejecución, si tenés [varios](configuration.md#varios-cuit); sin él, vale `ARCLI_EMISOR` y, si no está, el que está en uso. Lo aceptan todos los comandos que usan la config de un CUIT, con sus subcomandos (`arcli config ruta --emisor estudio`), y también va antes del comando (`arcli --emisor estudio fc 1`). No lo aceptan `acceso-directo`, `completado`, `ejemplos` ni `temas`.
+
+En `constatar`, `--emisor` después del comando es el CUIT de quien emitió el comprobante: para elegir el tuyo, ponelo antes (`arcli --emisor estudio constatar …`) o usá `ARCLI_EMISOR`.
+
+Si pasás `--testing`, `--produccion`, `--json` o `--bruto` a un comando que no lo usa (por ejemplo `arcli padron 20201797064 --bruto`), el comando corre igual y en stderr aparece una caja `AVISOS` que dice `` `--bruto` no aplica a `arcli padron`, se ignora. ``
 
 Todos los comandos con `--json` lo resuelven igual: el flag o, si no está, la clave de config `json`. También los errores de uso (opción desconocida, valor faltante, comando que no existe): con `--json` o `json=true` salen como `INPUT_VALIDATION_ERROR` en el [formato de error JSON](input-output.md#errores-json-de-uso); sin JSON, en el mismo panel que el resto de los errores. La sugerencia manda a la ayuda; si la opción desconocida tiene un solo guion y el comando lleva argumentos (`arcli padron 20333333334 -j`), además muestra el comando con `--` antes de los valores, por si era un valor (ver [Errores JSON de uso](input-output.md#errores-json-de-uso)).
 

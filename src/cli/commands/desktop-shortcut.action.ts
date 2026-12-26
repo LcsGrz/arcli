@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 
+import { configFilePath } from '../../modules/config/config-store';
 import {
   formatDesktopShortcutAsText,
   serializeDesktopShortcut,
@@ -7,15 +8,12 @@ import {
 import { createDesktopShortcut, currentDesktopShortcutEnvironment } from '../../modules/desktop-shortcut/installer';
 import { writeCommandOutput } from '../command-output';
 import { withConfigService } from '../config-service';
+import { dataDirectory } from '../data-directory';
 import { resolveOutputJson } from '../output-json';
 
 export function createShortcut(folder: string | undefined, self: Command): void {
-  const { configPath, json } = withConfigService((service) => ({
-    configPath: service.getPath(),
-    json: resolveOutputJson(self, service.getConfig()),
-  }));
-
-  const result = createDesktopShortcut(folder, currentDesktopShortcutEnvironment(configPath));
+  const json = withConfigService((service) => resolveOutputJson(self, service.getConfig()));
+  const result = createDesktopShortcut(folder, currentDesktopShortcutEnvironment(configFilePath(dataDirectory())));
 
   writeCommandOutput(json, {
     json: () => serializeDesktopShortcut(result),

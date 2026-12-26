@@ -19,6 +19,8 @@ export type StoredConfig = Record<string, unknown>;
 /** Un JSON de la carpeta de datos (config.json, monotributo.json): el adaptador está en src/services/files. */
 export interface ConfigStore {
   readonly path: string;
+  /** Con varios CUIT, el archivo del elegido en la última lectura (`issuer-config-store.ts`); con uno solo no está. */
+  readonly issuerPath?: string;
   /** No espera nunca. `{}` si no existe o no es un objeto; JSON inválido: SyntaxError, salvo un caché, que lo toma como vacío. */
   read(): StoredConfig;
   /**

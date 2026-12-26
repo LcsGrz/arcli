@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { ConfigStore } from '../../modules/config/config-store';
+import type { ConfigStore, StoredConfig } from '../../modules/config/config-store';
 import { MONOTRIBUTO_CATEGORY_LETTERS } from '../../modules/monotributo/monotributo';
 import {
   deserializeMonotributoTable,
@@ -22,6 +22,13 @@ const ownCategorySchema = z.object({
   entorno: z.enum(['testing', 'produccion']),
   letra: z.enum(MONOTRIBUTO_CATEGORY_LETTERS).nullable(),
 });
+
+/** Las categorías guardadas que se pueden leer, la última primero. */
+function savedCategories({ otrasCategorias, tuCategoria }: StoredConfig): Array<z.infer<typeof ownCategorySchema>> {
+  return [tuCategoria, ...(z.array(z.unknown()).safeParse(otrasCategorias).data ?? [])].flatMap(
+    (category) => ownCategorySchema.safeParse(category).data ?? [],
+  );
+}
 
 const savedTableSchema = z.object({ consultadaEl: dateSchema, tabla: z.unknown() });
 
@@ -45,14 +52,17 @@ export class FileMonotributoStore implements MonotributoStore {
     return result.success ? result.data : undefined;
   }
 
-  public readOwnCategory(): SavedOwnCategory | undefined {
-    const result = ownCategorySchema.safeParse(this.store.read().tuCategoria);
+  public readOwnCategory(cuit?: string): SavedOwnCategory | undefined {
+    const saved = savedCategories(this.store.read()).find((category) => cuit === undefined || category.cuit === cuit);
 
-    if (!result.success) return undefined;
-
-    const { consultadaEl, cuit, entorno, letra } = result.data;
-
-    return { consultedOn: consultadaEl, cuit, environment: entorno, letter: letra };
+    return (
+      saved && {
+        consultedOn: saved.consultadaEl,
+        cuit: saved.cuit,
+        environment: saved.entorno,
+        letter: saved.letra,
+      }
+    );
   }
 
   public readTable(): SavedMonotributoTable | undefined {
@@ -66,12 +76,22 @@ export class FileMonotributoStore implements MonotributoStore {
     this.save('primeraConsulta', date);
   }
 
+  /** `tuCategoria` es la última guardada, como siempre; la de otro CUIT que estaba ahí pasa a `otrasCategorias`. */
   public saveOwnCategory(category: SavedOwnCategory): void {
-    this.save('tuCategoria', {
-      consultadaEl: category.consultedOn,
-      cuit: category.cuit,
-      entorno: category.environment,
-      letra: category.letter,
+    this.store.update((saved) => {
+      const others = savedCategories(saved).filter(({ cuit }) => cuit !== category.cuit);
+
+      return {
+        ...saved,
+        tuCategoria: {
+          consultadaEl: category.consultedOn,
+          cuit: category.cuit,
+          entorno: category.environment,
+          letra: category.letter,
+        },
+        // Sin otras, la clave no se escribe.
+        otrasCategorias: others.length === 0 ? undefined : others,
+      };
     });
   }
 

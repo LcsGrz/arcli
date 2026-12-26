@@ -34,6 +34,7 @@ import { registerVoucherQueryCommands } from './commands/vouchers.command';
 import { registerGlobalOptions } from './global-options';
 import { configureSpanishHelp, createProgramHeader, createProgramHelp } from './help';
 import { warnAboutIgnoredGlobalOptions } from './ignored-global-options';
+import { registerIssuerOption } from './issuer-option';
 import { enableJsonHelp } from './json-help';
 import { rejectConflictingAliases } from './option-aliases';
 import { CLI_VERSION } from './version';
@@ -86,6 +87,7 @@ export function createProgram(): Command {
   registerVoucherCheckCommand(program);
   registerStorybookCommand(program);
   registerThemesCommand(program);
+  registerIssuerOption(program);
   configureCommandExits(program);
   enableJsonHelp(program);
 

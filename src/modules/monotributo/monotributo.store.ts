@@ -23,7 +23,8 @@ export interface SavedOwnCategory {
 export interface MonotributoStore {
   /** Fecha (yyyymmdd) del primer intento de consultar ARCA sin `--actualizar`; undefined si nunca se intento. */
   readFirstAttempt(): string | undefined;
-  readOwnCategory(): SavedOwnCategory | undefined;
+  /** La de ese CUIT; sin decir cuál, la última que se guardó. */
+  readOwnCategory(cuit?: string): SavedOwnCategory | undefined;
   readTable(): SavedMonotributoTable | undefined;
   saveFirstAttempt(date: string): void;
   saveOwnCategory(category: SavedOwnCategory): void;
@@ -33,14 +34,14 @@ export interface MonotributoStore {
 /** Un store en memoria, para tests y para cuando no se puede escribir en la carpeta de config. */
 export class MemoryMonotributoStore implements MonotributoStore {
   private firstAttempt?: string;
-  private ownCategory?: SavedOwnCategory;
+  private ownCategories: readonly SavedOwnCategory[];
   private table?: SavedMonotributoTable;
 
   public constructor(
     initial: { firstAttempt?: string; ownCategory?: SavedOwnCategory; table?: SavedMonotributoTable } = {},
   ) {
     this.firstAttempt = initial.firstAttempt;
-    this.ownCategory = initial.ownCategory;
+    this.ownCategories = initial.ownCategory ? [initial.ownCategory] : [];
     this.table = initial.table;
   }
 
@@ -48,8 +49,8 @@ export class MemoryMonotributoStore implements MonotributoStore {
     return this.firstAttempt;
   }
 
-  public readOwnCategory(): SavedOwnCategory | undefined {
-    return this.ownCategory;
+  public readOwnCategory(cuit?: string): SavedOwnCategory | undefined {
+    return this.ownCategories.find((saved) => cuit === undefined || saved.cuit === cuit);
   }
 
   public readTable(): SavedMonotributoTable | undefined {
@@ -61,7 +62,7 @@ export class MemoryMonotributoStore implements MonotributoStore {
   }
 
   public saveOwnCategory(category: SavedOwnCategory): void {
-    this.ownCategory = category;
+    this.ownCategories = [category, ...this.ownCategories.filter(({ cuit }) => cuit !== category.cuit)];
   }
 
   public saveTable(saved: SavedMonotributoTable): void {

@@ -1,17 +1,47 @@
 import { join } from 'node:path';
 
 import { ConfigService } from '../modules/config/config.service';
-import { openConfigFileStore } from '../services/files/conf-config-store';
+import { IssuerConfigStore, type IssuerSelection } from '../modules/config/issuer-config-store';
+import { openConfigFiles } from '../services/files/config-files';
 import { nodeLocalFiles } from '../services/files/local-files';
 
 import { dataDirectory } from './data-directory';
 
-/** La config de la carpeta de datos. No queda nada abierto entre operaciones: no hay que cerrarla. */
-export function openConfigService(): ConfigService {
-  return new ConfigService({ files: nodeLocalFiles, store: openConfigFileStore(dataDirectory()) });
+/** El CUIT de esta corrida: se elige al abrir la config por primera vez y no cambia, aunque otro ARCLI use otro. */
+let selection: IssuerSelection = {};
+
+/** Al empezar cada comando: `requested` es `--emisor` o `ARCLI_EMISOR`; sin él, el CUIT en uso. */
+export function selectIssuer(requested: string | undefined): void {
+  selection = { requested };
 }
 
-/** Una operacion sobre la config de la carpeta de datos. */
+const openStore = (): IssuerConfigStore => new IssuerConfigStore(openConfigFiles(dataDirectory()), selection);
+
+/**
+ * Las variables para los comandos que corre `arcli mcp`: con varios CUIT, todos usan el de este proceso. Se llama al
+ * empezar, que lo deja elegido, y en cada comando.
+ */
+export function issuerEnvironment(): Readonly<Record<string, string>> {
+  let issuer = selection.requested;
+
+  try {
+    const store = openStore();
+
+    store.read();
+    issuer = store.issuerPath === undefined ? issuer : selection.cuit;
+  } catch {
+    // El error de la config lo dice el comando que se corra.
+  }
+
+  return issuer === undefined ? {} : { ARCLI_EMISOR: issuer };
+}
+
+/** La config del CUIT elegido (`IssuerConfigStore`). No queda nada abierto entre operaciones: no hay que cerrarla. */
+export function openConfigService(): ConfigService {
+  return new ConfigService({ files: nodeLocalFiles, store: openStore() });
+}
+
+/** Una operacion sobre esa config. */
 export function withConfigService<T>(run: (service: ConfigService) => T): T {
   return run(openConfigService());
 }

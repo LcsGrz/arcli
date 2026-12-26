@@ -200,7 +200,7 @@ export class ConfigService {
       withFilePath(this.store.path, () => this.completeDefaults());
     } catch (error) {
       if (error instanceof SyntaxError) {
-        throw invalidConfigFileError(this.store.path);
+        throw invalidConfigFileError(this.getPath());
       }
 
       throw error;
@@ -223,16 +223,17 @@ export class ConfigService {
         // Con otra clave rota, la sugerencia del CBU sola no alcanza.
         throw invalidSavedCbuError(
           cbuResult.reason,
-          error instanceof ZodError && error.issues.length > 1 ? suggestConfigFix(error, this.store.path) : undefined,
+          error instanceof ZodError && error.issues.length > 1 ? suggestConfigFix(error, this.getPath()) : undefined,
         );
       }
 
-      throw error instanceof ZodError ? invalidSavedConfigError(error, error, this.store.path) : error;
+      throw error instanceof ZodError ? invalidSavedConfigError(error, error, this.getPath()) : error;
     }
   }
 
+  /** El archivo de la config; con varios CUIT, el del elegido. */
   public getPath(): string {
-    return this.store.path;
+    return this.store.issuerPath ?? this.store.path;
   }
 
   public getDefaultTicketPath(): string {
@@ -258,9 +259,9 @@ export class ConfigService {
     return join(dirname(this.store.path), 'certificados');
   }
 
-  /** Donde `arcli email configurar` guarda la contraseña del email, junto a config.json. */
+  /** Donde `arcli email configurar` guarda la contraseña del email, junto a la config de ese CUIT. */
   public getEmailPasswordPath(): string {
-    return join(dirname(this.store.path), 'email.clave');
+    return join(dirname(this.getPath()), 'email.clave');
   }
 
   public resolvePaths(config: ArcliConfig): {
@@ -327,7 +328,7 @@ export class ConfigService {
     const nombre = options.nombre === undefined ? undefined : requireBankAccountName(options.nombre);
 
     return this.saveIfNotWorse(
-      planBankAccounts(this.store.path, (saved) =>
+      planBankAccounts(this.getPath(), (saved) =>
         addBankAccount(saved, { alias, cbu, nombre, predeterminada: options.predeterminada }),
       ),
     );
@@ -340,7 +341,7 @@ export class ConfigService {
         ? undefined
         : String(withConfigHelp(() => parseConfigValue('aliasCbu', rawAlias, this.files, 'cuenta')));
 
-    return this.saveIfNotWorse(planBankAccounts(this.store.path, (saved) => changeBankAccountAlias(saved, ref, alias)));
+    return this.saveIfNotWorse(planBankAccounts(this.getPath(), (saved) => changeBankAccountAlias(saved, ref, alias)));
   }
 
   private planSet(rawKey: string, rawValue: string, alias?: string): PlannedChange {
@@ -358,14 +359,14 @@ export class ConfigService {
     const parsedValue = withConfigHelp(() => parseConfigValue(canonicalKey, rawValue, this.files, key));
 
     if (key === 'cbu') {
-      return planBankAccounts(this.store.path, (saved) => saveDefaultCbu(saved, String(parsedValue)), [
+      return planBankAccounts(this.getPath(), (saved) => saveDefaultCbu(saved, String(parsedValue)), [
         'cbu',
         'cuentas',
       ]);
     }
 
     if (key === 'aliasCbu') {
-      return planDefaultCbuAlias(this.store.path, String(parsedValue));
+      return planDefaultCbuAlias(this.getPath(), String(parsedValue));
     }
 
     // Se guarda igual: el aviso sale junto a los demás (en `--json`, en `avisos`).
@@ -395,12 +396,12 @@ export class ConfigService {
         throw aliasWithNameError(rawValue);
       }
 
-      return planBankAccounts(this.store.path, (saved) => chooseDefaultBankAccount(saved, rawValue));
+      return planBankAccounts(this.getPath(), (saved) => chooseDefaultBankAccount(saved, rawValue));
     }
 
     const { alias, cbu } = this.parseAccount(rawValue, rawAlias);
 
-    return planBankAccounts(this.store.path, (saved) => saveBankAccount(saved, cbu, alias));
+    return planBankAccounts(this.getPath(), (saved) => saveBankAccount(saved, cbu, alias));
   }
 
   /** El CBU y su alias, validados como los de `establecer cuenta`. */
@@ -424,15 +425,15 @@ export class ConfigService {
     }
 
     if (key === 'cuenta') {
-      return planBankAccounts(this.store.path, (saved) => removeBankAccount(saved, account));
+      return planBankAccounts(this.getPath(), (saved) => removeBankAccount(saved, account));
     }
 
     if (key === 'cbu') {
-      return planBankAccounts(this.store.path, removeDefaultBankAccount);
+      return planBankAccounts(this.getPath(), removeDefaultBankAccount);
     }
 
     if (key === 'aliasCbu') {
-      return planDefaultCbuAlias(this.store.path, undefined);
+      return planDefaultCbuAlias(this.getPath(), undefined);
     }
 
     const storedKey = storedKeyOf(key);
@@ -509,7 +510,7 @@ export class ConfigService {
 
       result = {
         config: parseZodInput(arcliConfigSchema, draft),
-        pending: describePending(error, this.store.path),
+        pending: describePending(error, this.getPath()),
         ...warnings,
       };
 
@@ -539,7 +540,7 @@ export class ConfigService {
         throw error;
       }
 
-      throw invalidSavedConfigError(error, parseConfigProblems(saved) ?? error, this.store.path);
+      throw invalidSavedConfigError(error, parseConfigProblems(saved) ?? error, this.getPath());
     }
   }
 

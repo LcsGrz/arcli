@@ -13,16 +13,19 @@ export interface ScriptResult {
 /**
  * Corre un script con este mismo Node, sin shell y sin entrada. Con `signal` se corta, y la promesa termina recién cuando
  * el proceso ya no está. En el programa armado el script ya va adentro: se lanza el programa, solo con los argumentos.
+ * `environment` se suma a las variables de este proceso.
  */
 export async function runNodeScript(
   script: string,
   args: readonly string[],
   signal: AbortSignal,
+  environment: Readonly<Record<string, string>> = {},
 ): Promise<ScriptResult> {
   signal.throwIfAborted();
 
   const command = isStandaloneProgram() ? args : [...process.execArgv, script, ...args];
   const child = spawn(process.execPath, command, {
+    env: { ...process.env, ...environment },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   });
