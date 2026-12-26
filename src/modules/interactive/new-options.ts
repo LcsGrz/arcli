@@ -28,6 +28,7 @@ const NEW_OPTION_SINCE = {
   'recibos-a-b': '2.6.0',
   'repetir-e': '2.5.0',
   resumen: '2.10.0',
+  temas: '2.11.0',
   'varias-alicuotas': '2.8.0',
 } as const satisfies Record<string, `${number}.${number}.${number}`>;
 
@@ -41,6 +42,7 @@ export const CONFIG_MENU_NEW_OPTIONS: readonly NewOption[] = [
   'datos-locales',
   'cuentas-bancarias',
   'email',
+  'temas',
 ];
 
 const NEW_FOR_MINOR_VERSIONS = 2;

@@ -237,6 +237,7 @@ const VALUES: Readonly<Record<ConfigPublicKey, readonly string[]>> = {
   'email.asunto': [' {tipo} por {total} ', '{tipo}\ncon salto', '{monto}'],
   'email.claveArchivo': ['@email.clave', '@no-existe.clave', 'abcd efgh ijkl mnop'],
   'email.copia': BOOLEANS,
+  tema: ['dracula', ' GitHub ', 'arcli', 'nord'],
   'email.cuerpo': ['Hola, {receptor}.\n\nGracias.', '{monto}'],
   'email.puerto': ['587', ' 465 ', '0', '65535', '65536', '25,5'],
   'email.remitente': ['ana@ficticia.test', ' Ana@Ficticia.test ', 'ana', 'ana@ficticia.test, otra@ficticia.test'],
@@ -498,7 +499,8 @@ it('la sugerencia de cada grupo roto y de cada clave rota', async () => {
     'output',
     'asistente',
   ];
-  const keys = Object.keys(flatten(JSON.parse(storedBytes())));
+  // Sin `tema`: con cualquier valor la config se lee igual (se usa `arcli` y lo dice `config revisar`).
+  const keys = Object.keys(flatten(JSON.parse(storedBytes()))).filter((key) => key !== 'tema');
   const lines: string[] = [];
 
   for (const path of [...groups, ...keys, 'comprobantesPorLista']) {

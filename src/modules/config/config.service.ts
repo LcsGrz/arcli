@@ -59,6 +59,7 @@ import {
 import { configFilePath, type ConfigStore, type StoredConfig } from './config-store';
 import { withUnknownKeys } from './config-unknown-keys';
 import { parseConfigValue } from './config-value-parser';
+import { themeBackgroundWarning } from './theme-name';
 
 /** Las claves con la ruta de un secreto, y cuál es: al guardarlas se avisa si otros usuarios lo pueden leer. */
 const SECRET_PATH_KEYS: Readonly<Partial<Record<CanonicalConfigKey, string>>> = {
@@ -369,7 +370,10 @@ export class ConfigService {
 
     // Se guarda igual: el aviso sale junto a los demás (en `--json`, en `avisos`).
     const secret = SECRET_PATH_KEYS[canonicalKey];
-    const permissionWarning = secret && secretPermissionWarning(this.files, String(parsedValue), secret);
+    const warning =
+      key === 'tema'
+        ? themeBackgroundWarning(String(parsedValue))
+        : secret && secretPermissionWarning(this.files, String(parsedValue), secret);
 
     return {
       apply: (draft) => {
@@ -377,7 +381,7 @@ export class ConfigService {
         setAtPath(draft, canonicalKey, parsedValue);
       },
       keys: [canonicalKey],
-      ...(permissionWarning ? { warnings: () => [permissionWarning] } : {}),
+      ...(warning ? { warnings: () => [warning] } : {}),
     };
   }
 

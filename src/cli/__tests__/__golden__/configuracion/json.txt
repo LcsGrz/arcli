@@ -73,6 +73,7 @@
   "pdfNavegador": ".../config/navegador",
   "puntoVenta": 3,
   "bruto": true,
+  "tema": "dracula",
   "ticketPath": ".../config/tickets-propios",
   "verificarFce": true,
   "consultarPadron": false,

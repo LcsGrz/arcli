@@ -76,7 +76,7 @@ export const CONFIG_SECTIONS: readonly ConfigSection[] = [
     ],
     label: 'Email',
   },
-  { id: 'salida', keys: ['filasPorLista', 'emitir', 'json', 'bruto'], label: 'Salida y listados' },
+  { id: 'salida', keys: ['filasPorLista', 'emitir', 'json', 'bruto', 'tema'], label: 'Salida y listados' },
   { id: 'asistente', keys: ['asistente.comandoEquivalente', 'asistente.ofrecerGuardarCliente'], label: 'Asistente' },
   { id: 'datos', keys: ['copias'], label: 'Datos locales' },
 ];
@@ -128,6 +128,7 @@ export const CONFIG_LABELS: Record<ConfigPublicKey, string> = {
   pdfCarpeta: 'Carpeta de PDFs',
   pdfNavegador: 'Navegador para PDFs (deprecado)',
   puntoVenta: 'Punto de venta',
+  tema: 'Tema de colores',
   ticketPath: 'Carpeta de tickets WSAA',
   verificarFce: 'Verificar régimen FCE del receptor',
   consultarPadron: 'IVA del receptor desde el padrón',

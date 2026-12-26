@@ -68,6 +68,7 @@ import { runLocalDataMenu } from './local-data.flow';
 import { markIfNew } from './new-mark';
 import { askTextStep, type Choice, chooseOrTypeStep, chooseStep, confirm, fitPageSize } from './prompts';
 import { runOptionMenu } from './saved-list-menu';
+import { runThemesMenu } from './themes.flow';
 import { validateConfigKey } from './validate-config-key';
 
 /** `--produccion` o `--testing` de `arcli interactivo`: la configuracion guiada pide el certificado de ese entorno. */
@@ -427,6 +428,12 @@ async function runChangeField(flags: EnvironmentFlags): Promise<void> {
 
     lastField = field;
 
+    // El tema se mira antes de elegirlo: su pantalla, la misma que "Temas de colores" de Configuración.
+    if (field.key === 'tema') {
+      await runThemesMenu();
+      continue;
+    }
+
     // Las cuentas bancarias son una lista: su pantalla, la misma que "Cuentas bancarias" de Configuración.
     if (field.key === 'cuenta') {
       await runBankAccountsMenu();
@@ -533,6 +540,7 @@ type ConfigOption =
   | 'guiada'
   | 'pdf'
   | 'revisar'
+  | 'temas'
   | 'ver';
 
 /** Un error aca (por ejemplo, si no hay escritorio) lo muestra el menu de Configuracion, que sigue. */
@@ -609,6 +617,14 @@ export function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void> {
       ),
       markIfNew(
         {
+          description: 'Los colores de ARCLI: mirarlos antes de elegir uno',
+          name: 'Temas de colores',
+          value: 'temas',
+        },
+        'temas',
+      ),
+      markIfNew(
+        {
           description: 'Completar comandos y flags con Tab en la terminal',
           name: 'Autocompletado',
           value: 'completado',
@@ -655,6 +671,7 @@ async function runConfigOption(option: ConfigOption, flags: EnvironmentFlags): P
   if (option === 'email') await runEmailMenu();
   if (option === 'pdf') await removeOldPlugin();
   if (option === 'datos') await runLocalDataMenu(flags);
+  if (option === 'temas') await runThemesMenu();
   if (option === 'completado') await runCompletionMenu();
   if (option === 'acceso-directo') runDesktopShortcut();
 }

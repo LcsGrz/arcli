@@ -494,6 +494,18 @@ Consultan a ARCA sin emitir nada. Usan el entorno y el punto de venta de la conf
 - `estado` con `listo: false` sale con exit code `0`: es un diagnóstico, no un error. Si ARCA no responde, el error es `ARCA_UNAVAILABLE`.
 - El JSON de cada uno está en [Entrada y salida](input-output.md#estado-de-arca-estado) y [tablas de ARCA](input-output.md#tablas-de-arca-parametros).
 
+### Comando `arcli temas`
+
+Los colores de los comandos y del asistente. No consulta ARCA. Cómo se ven y qué temas hay: [configuración](configuration.md#temas-de-colores).
+
+| Comando                     | Descripción                                                                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `arcli temas`               | Lista los temas, con su muestra, si son para fondo claro u oscuro y cuál está en uso. Con `--json`, ver [Temas de colores](input-output.md#temas-de-colores-temas) |
+| `arcli temas probar <tema>` | Pantallas de ejemplo con ese tema, sin guardarlo                                                                                                                   |
+| `arcli temas usar <tema>`   | Lo guarda en la clave `tema`                                                                                                                                       |
+
+Un nombre que no existe sale con `INPUT_VALIDATION_ERROR` y los disponibles.
+
 ## Parámetros por familia de comprobantes
 
 Acá está la parte más práctica del documento: qué necesitás para emitir cada familia y qué cambia entre una y otra.

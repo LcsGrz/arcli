@@ -1,6 +1,7 @@
 import { ConfigurationError, InputValidationError } from '../../lib/errors/app-error';
 import type { LocalFiles } from '../../lib/files/local-files';
 import { CERTIFICATE_GUIDE_URL } from '../../lib/links';
+import { THEME_NAMES } from '../../lib/themes/themes';
 import {
   attentionNoticesPanel,
   attentionPanel,
@@ -24,6 +25,7 @@ import {
   sheetPanel,
   statusBar,
   testingBanner,
+  themeSwatch,
   ticketPanel,
   tipPanel,
 } from '../../ui/components';
@@ -261,6 +263,8 @@ function buildColorsScene(): string {
     `${badge('ERROR', 'danger')} ${toneText('Errores o bloqueos', 'danger')}`,
     `${badge('DEBUG', 'debug')} ${toneText('Storybook y debug visual', 'debug')}`,
     `${badge('CODE', 'code')} ${codeSpans(toneText('Comandos en un texto, como `arcli config revisar`', 'neutral'))}`,
+    sceneTitle('Temas', 'La muestra de cada tema incluido, como en `arcli temas`'),
+    THEME_NAMES.map((name) => `${themeSwatch(name)}  ${name}`).join('\n'),
   ].join('\n\n');
 }
 

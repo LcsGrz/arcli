@@ -3,6 +3,7 @@ import { formatCuit } from '../../lib/identity/format-cuit';
 import { deleteAtPath } from '../../lib/json/object-path';
 import { formatArgentinePercentage, formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { maskPath } from '../../lib/paths/mask-path';
+import { DEFAULT_THEME } from '../../lib/themes/themes';
 import { attentionNoticesPanel, checklistPanel, sheetPanel } from '../../ui/components';
 import {
   bold,
@@ -104,6 +105,8 @@ export interface PublicConfigSnapshot {
   readonly pdfCarpeta: string;
   readonly pdfNavegador?: string;
   readonly puntoVenta?: number;
+  /** Solo si hay `tema` guardado. */
+  readonly tema?: string;
   readonly bruto: boolean;
   readonly ticketPath: string;
   readonly verificarFce?: boolean;
@@ -175,6 +178,7 @@ function toPublicSnapshot(config: ArcliConfig, paths: ConfigPathSnapshot): Publi
     pdfNavegador: config.pdfNavegador ? maskPath(config.pdfNavegador) : undefined,
     puntoVenta: config.puntoVentaPorDefecto,
     bruto: config.output.brutoPorDefecto,
+    tema: config.tema,
     ticketPath: maskPath(paths.ticketPath),
     verificarFce: config.verificarFce,
     consultarPadron: isPadronLookupEnabled(config),
@@ -312,6 +316,7 @@ const SAVED_TEXTS: Record<ConfigPublicKey, SavedConfigText> = {
   pdfCarpeta: (c, raw) => (raw.pdfCarpeta ? c.pdfCarpeta : undefined),
   pdfNavegador: (c) => c.pdfNavegador,
   puntoVenta: (c) => c.puntoVenta,
+  tema: (c) => c.tema,
   ticketPath: (c, raw) => (raw.ticketPath ? c.ticketPath : undefined),
   verificarFce: (c) => optionalYesNo(c.verificarFce),
   consultarPadron: (_c, raw) => optionalYesNo(raw.consultarPadron),
@@ -350,6 +355,7 @@ const DEFAULT_TEXTS: Partial<Record<ConfigPublicKey, ConfigDefault>> = {
   pdf: marked(() => 'preguntar'),
   pdfCarpeta: marked((paths) => maskPath(paths.pdfFolder)),
   pdfNavegador: unmarked('no se usa'),
+  tema: marked(() => DEFAULT_THEME),
   ticketPath: marked((paths) => maskPath(paths.ticketPath)),
   verificarFce: marked(() => yesNo(false)),
 };

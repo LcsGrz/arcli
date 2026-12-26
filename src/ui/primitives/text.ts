@@ -1,6 +1,8 @@
 import stringWidth from 'string-width';
 
 import { DOCUMENTED_ENV_VARS } from '../../lib/env-vars';
+import { themeColor } from '../theme/active-theme';
+import type { ColorDepth } from '../theme/base16';
 import { UI_THEME, type UiColorToken } from '../theme/theme';
 
 import { usesAsciiBorders } from './symbols';
@@ -12,6 +14,10 @@ const BOLD = '\u001B[1m';
 const BOLD_OFF = '\u001B[22m';
 const COLOR_OFF = '\u001B[39m';
 const DIM = '\u001B[2m';
+const INVERSE = '\u001B[7m';
+// Los fondos de un tema (`48;…`) y su cierre.
+const BACKGROUND = '\u001B[48';
+const BACKGROUND_OFF = '\u001B[49m';
 const INVERSE_OFF = '\u001B[27m';
 
 export type OutputTarget = 'stderr' | 'stdout';
@@ -60,8 +66,41 @@ export function shouldUseColor(target: OutputTarget = defaultTarget): boolean {
   return stream.isTTY === true;
 }
 
-function resolveTextColor(color: UiTextColor): string {
-  return UI_THEME.colors[color];
+// Preguntarle a Node cuesta decenas de microsegundos y se pinta cientos de veces por pantalla. La clave: las variables
+// que pueden cambiar la respuesta.
+const depths = new WeakMap<NodeJS.WriteStream, { readonly depth: ColorDepth; readonly env: string }>();
+
+/** Cuántos colores admite la terminal de `target`; sin terminal (`FORCE_COLOR`), lo que pida la variable. */
+function colorDepth(target: OutputTarget): ColorDepth {
+  const stream = target === 'stderr' ? process.stderr : process.stdout;
+
+  if (stream.isTTY === true && typeof stream.getColorDepth === 'function') {
+    const env = [process.env.FORCE_COLOR, process.env.COLORTERM, process.env.TERM].join();
+    const known = depths.get(stream);
+
+    if (known?.env === env) {
+      return known.depth;
+    }
+
+    // Sin `NO_COLOR` (vacia, o no se pintaria): con `FORCE_COLOR`, Node avisa por stderr que la ignora.
+    const bits = stream.getColorDepth({ ...process.env, NO_COLOR: undefined });
+    const depth = bits >= 24 ? 24 : bits >= 8 ? 8 : 4;
+
+    depths.set(stream, { depth, env });
+
+    return depth;
+  }
+
+  return process.env.FORCE_COLOR === '3' ? 24 : process.env.FORCE_COLOR === '2' ? 8 : 4;
+}
+
+/** Si la salida pinta con los 16 colores de la terminal, donde un tema no cambia nada. */
+export function usesTerminalPalette(target: OutputTarget = defaultTarget): boolean {
+  return shouldUseColor(target) && colorDepth(target) === 4;
+}
+
+function resolveTextColor(color: UiTextColor, target: OutputTarget): string {
+  return themeColor(color, () => colorDepth(target));
 }
 
 // Envuelve cada linea por separado (en vez de todo el bloque de una vez) para
@@ -80,16 +119,23 @@ export function colorize(value: string, color: UiTextColor, target: OutputTarget
     return value;
   }
 
-  const open = resolveTextColor(color);
+  const open = resolveTextColor(color, target);
+  // Con un tema, lo atenuado puede ser un color: el cierre de uno de adentro lo apagaría, asi que se vuelve a abrir. El
+  // atenuado de siempre (tambien en 16 colores) no: reabrirlo en lugar de cerrar dejaria prendido el de adentro.
+  const inner = color === 'muted' && open !== DIM ? value.replaceAll(COLOR_OFF, open) : value;
 
-  return wrapLines(value, open, closingCode(color, open));
+  return wrapLines(inner, open, closingCode(open));
 }
 
-// El atenuado (muted) no se apaga con COLOR_OFF: si se cerrara asi quedaria prendido y apagaria todo lo que se
-// imprime despues. Se cierra igual que la negrita. El fondo de `mark` (video inverso) tiene su propio cierre.
-function closingCode(color: UiTextColor, open: string): string {
-  if (color === 'mark') {
+// El atenuado no se apaga con COLOR_OFF: si se cerrara asi quedaria prendido y apagaria todo lo que se imprime
+// despues. Se cierra igual que la negrita. El video inverso y los fondos (`mark`) tienen su propio cierre.
+function closingCode(open: string): string {
+  if (open === INVERSE) {
     return INVERSE_OFF;
+  }
+
+  if (open.startsWith(BACKGROUND)) {
+    return BACKGROUND_OFF;
   }
 
   return open === DIM ? BOLD_OFF : COLOR_OFF;
@@ -366,9 +412,9 @@ function trackSgr(active: Map<string, string>, text: string): void {
  * estaria); despues deja todo como estaba antes del comando, aunque el comando traiga sus propios estilos: cierra lo
  * que abrio y vuelve a abrir lo que apago.
  */
-function paintCodeSpan(code: string, active: ReadonlyMap<string, string>): string {
+function paintCodeSpan(code: string, active: ReadonlyMap<string, string>, target: OutputTarget): string {
   const lead = active.has('dim') ? BOLD_OFF : '';
-  const open = resolveTextColor('code');
+  const open = resolveTextColor('code', target);
   const after = new Map(active);
 
   trackSgr(after, `${lead}${open}${code}${COLOR_OFF}`);
@@ -422,7 +468,7 @@ export function codeSpans(value: string, target: OutputTarget = defaultTarget): 
     const before = value.slice(done, open);
 
     trackSgr(active, before);
-    result += `${before}${paintCodeSpan(span, active)}`;
+    result += `${before}${paintCodeSpan(span, active, target)}`;
     done = close + 1;
     from = done;
   }

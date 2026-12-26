@@ -27,6 +27,7 @@ import { registerPendingsCommand } from './commands/pending.command';
 import { registerPeriodVouchersCommand } from './commands/period-vouchers.command';
 import { registerStorybookCommand } from './commands/storybook.command';
 import { registerSummaryCommand } from './commands/summary.command';
+import { registerThemesCommand } from './commands/themes.command';
 import { registerVatBookCommand } from './commands/vat-book.command';
 import { registerVoucherCheckCommand } from './commands/voucher-check.command';
 import { registerVoucherQueryCommands } from './commands/vouchers.command';
@@ -84,6 +85,7 @@ export function createProgram(): Command {
   registerVatBookCommand(program);
   registerVoucherCheckCommand(program);
   registerStorybookCommand(program);
+  registerThemesCommand(program);
   configureCommandExits(program);
   enableJsonHelp(program);
 

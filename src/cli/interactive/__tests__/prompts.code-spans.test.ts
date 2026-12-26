@@ -1,7 +1,7 @@
 import { PassThrough } from 'node:stream';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { stripAnsi, UI_THEME } from '../../../ui';
+import { setActiveTheme, stripAnsi, UI_THEME } from '../../../ui';
 import { listSelect } from '../list-select';
 import { multiSelect } from '../multi-select';
 import { chooseManyStep, chooseOne } from '../prompts';
@@ -49,6 +49,20 @@ describe('descripción de una opción del asistente', () => {
     expect(description).toContain(`${UI_THEME.colors.code}arcli datos copias\u001B[39m`);
     expect(description.startsWith(UI_THEME.colors.info)).toBe(true);
     expect(stripAnsi(description)).toBe('Las copias de este entorno, como arcli datos copias\n');
+  });
+
+  it('con un tema, los colores de la pregunta son los suyos', async () => {
+    vi.stubEnv('FORCE_COLOR', '3');
+    setActiveTheme('dracula');
+    onTestFinished(() => setActiveTheme(undefined));
+
+    const description = await renderedDescription();
+    const { theme } = selectMock.mock.calls.at(-1)?.[0] as unknown as {
+      theme: { style: { highlight: (text: string) => string } };
+    };
+
+    expect(theme.style.highlight('x')).toBe('\u001B[38;2;139;233;253mx\u001B[39m');
+    expect(description).toContain('\u001B[38;2;');
   });
 
   it('sin color, como hoy', async () => {
