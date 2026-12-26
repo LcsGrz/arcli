@@ -68,8 +68,8 @@
 
 ? [lista con filtro] Unidad:
   arranca en: unidades
-  · kilogramos (busca tambien: 1)
-  > unidades (busca tambien: 7)
+  > unidades (busca tambien: 7 unidad unidades u)
+  · kilogramos (busca tambien: 1 kg kilo kilos kilogramo kilogramos)
   = unidades
 
 ? [texto] Importe en USD:
@@ -159,8 +159,8 @@ arcli nce --ar 7 --apv 3 --item 'Según detalle|1|500' --testing --emitir
 
 ? [lista con filtro] Unidad:
   arranca en: unidades
-  · kilogramos (busca tambien: 1)
-  > unidades (busca tambien: 7)
+  > unidades (busca tambien: 7 unidad unidades u)
+  · kilogramos (busca tambien: 1 kg kilo kilos kilogramo kilogramos)
   = unidades
 
 ? [texto] Importe en USD:

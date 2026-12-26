@@ -15,6 +15,7 @@ import {
   formatTaxIdLabel,
   MISSING_CAE_TEXT,
 } from '../catalog/labels';
+import { unitForQuantity } from '../catalog/units';
 import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
 import { emailPreviewRow } from '../email/email-outcome.presenter';
 import { itemAmount } from '../vouchers/voucher-item';
@@ -176,7 +177,9 @@ export function billingPayloadRows(result: ShownVoucher): Row[] {
 function itemLines({ items = [], payload }: BillingExecutionResult): ItemLine[] {
   return items.map((item) => ({
     amount: formatMoneyLabel(itemAmount(item).toNumber(), payload.MonId),
-    description: `${formatExchangeRate(item.quantity)} x ${billingItemText(item)}${item.unit ? ` (${item.unit})` : ''}`,
+    description: `${formatExchangeRate(item.quantity)} x ${billingItemText(item)}${
+      item.unit ? ` (${unitForQuantity(item.unit, item.quantity)})` : ''
+    }`,
   }));
 }
 

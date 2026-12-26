@@ -321,3 +321,24 @@ function createExportResult(): ExportExecutionResult {
     voucherKind: EXPORT_VOUCHER_KIND,
   };
 }
+
+describe('mapBillingResultToPdfData: la unidad de cada ítem', () => {
+  const unitOf = (quantity: number, unit?: string) =>
+    mapBillingResultToPdfData(
+      {
+        ...createResult('fc', { ImpNeto: 100, ImpTotal: 100 }),
+        items: [{ description: 'Clase', quantity, unit, unitPrice: 100 }],
+      },
+      ISSUER,
+    ).items?.[0]?.unidadMedida;
+
+  it('una común concuerda con la cantidad y una escrita a mano sale como se escribió', () => {
+    expect([unitOf(1, 'horas'), unitOf(2, 'hora'), unitOf(1.5, 'kg'), unitOf(1, 'sesiones')]).toEqual([
+      'hora',
+      'horas',
+      'kg',
+      'sesiones',
+    ]);
+    expect([unitOf(1), unitOf(2), unitOf(1, 'unidades')]).toEqual(['unidad', 'unidades', 'unidad']);
+  });
+});

@@ -4,6 +4,7 @@ import { AppError } from '../../../lib/errors/app-error';
 import type { ExportItemInput, ExportUnit } from '../../../modules/export/export.types';
 import { fieldLens } from '../../../modules/interactive/steps/lens';
 import { BACK, runWizard, type WizardStep } from '../../../modules/interactive/wizard';
+import { filterRows } from '../filter-list';
 import { exportItemsStep } from '../steps/export-items';
 import { itemsCount } from '../steps/items-editor';
 
@@ -166,12 +167,33 @@ describe('exportItemsStep (NAV-10)', () => {
 
     expect(message).toBe('Unidad:');
     expect(rows).toEqual([
-      { keywords: '5', label: 'litros', value: 5 },
-      { keywords: '7', label: 'unidades', value: 7 },
+      // Las comunes primero, en el orden del catálogo; las demás, como las da ARCA.
+      { keywords: '7 unidad unidades u', label: 'unidades', value: 7 },
+      { keywords: '5 litro litros l lt lts', label: 'litros', value: 5 },
       { keywords: '97', label: 'seña', value: 97 },
       { keywords: '99', label: 'bonificación', value: 99 },
     ]);
     expect(options).toMatchObject({ defaultValue: 7 });
+  });
+
+  it.each([
+    ['kg', 'kilogramos'],
+    ['m2', 'metros cuadrados'],
+    ['hora', 'otras unidades'],
+    ['7', 'unidades'],
+  ])('escribiendo «%s» en la lista de unidades queda primero «%s»', async (typed, label) => {
+    const units = [
+      { id: 98, name: 'otras unidades' },
+      { id: 3, name: 'metros cuadrados' },
+      { id: 1, name: 'kilogramos' },
+      { id: 7, name: 'unidades' },
+    ];
+
+    await run([...FIRST_DEFAULTS, [/^(?:Importe|Precio)/, '10'], [/ítem 2/, ''], [TOTAL, 'Confirmar']], { units });
+
+    const [, rows = []] = script.chooseFromFilterList.mock.calls[0] ?? [];
+
+    expect(filterRows(rows, typed)[0]?.label).toBe(label);
   });
 
   it('1: del segundo en adelante, sin valores por defecto, y Enter en la descripción termina', async () => {

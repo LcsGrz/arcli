@@ -21,8 +21,33 @@ describe('resolveUnitCode', () => {
     expect(resolveUnitCode('unidad', UNITS)).toBe(7);
   });
 
-  it('rechaza un nombre que no esta en la tabla', () => {
-    expect(() => resolveUnitCode('kg', UNITS)).toThrow(/no existe en la tabla/);
+  it('rechaza un nombre que no esta en la tabla ni entre los comunes', () => {
+    expect(() => resolveUnitCode('kgs', UNITS)).toThrow(/La unidad "kgs" no existe en la tabla de ARCA/);
+    expect(() => resolveUnitCode('sesión', UNITS)).toThrow(/no existe en la tabla/);
+    expect(() => resolveUnitCode('7', UNITS)).toThrow(/no existe en la tabla/);
+  });
+
+  it.each([
+    ['kg', 1],
+    ['Kilos', 1],
+    ['g', 14],
+    ['lt', 5],
+    ['m', 2],
+    ['m2', 3],
+    ['docena', 9],
+    ['pack', 96],
+    ['u', 7],
+    ['hora', 98],
+    ['hs', 98],
+  ])('el nombre común «%s» es la unidad %d, sin buscarlo en la tabla', (unit, code) => {
+    expect(resolveUnitCode(unit, [{ id: code, name: 'la de ARCA' }])).toBe(code);
+    expect(resolveUnitCode(unit, [])).toBe(code);
+  });
+
+  it('un nombre de la tabla que no es común se sigue buscando en ella', () => {
+    expect(resolveUnitCode('pares', [{ id: 8, name: 'pares' }])).toBe(8);
+    expect(resolveUnitCode('gramo activo', [{ id: 67, name: 'gramo activo' }])).toBe(67);
+    expect(resolveUnitCode('otras unidades', [{ id: 98, name: 'otras unidades' }])).toBe(98);
   });
 
   it('acepta el codigo numerico y lo valida contra la tabla', () => {
