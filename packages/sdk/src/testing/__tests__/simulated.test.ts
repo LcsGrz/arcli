@@ -124,6 +124,23 @@ describe('las reglas de ARCA que controla', () => {
     expect(await simulada.arca.facturas.emitir({ ...sale, fecha })).toMatchObject({ estado });
   });
 
+  it.each([
+    ['2026-12-05', 'aprobado'],
+    ['2026-12-11', 'aprobado'],
+    ['2026-12-12', 'rechazado'],
+  ])('una FCE con fecha %s: %s', async (fecha, estado) => {
+    const venta = {
+      fce: { cbu: '0110599520000012345678', transferencia: 'SCA', vencimientoPago: '2026-12-31' },
+      fecha,
+      items: [{ precio: 6_000_000 }],
+      letra: 'C',
+      puntoVenta: 4,
+      receptor: { condicionIva: 'responsable inscripto', documento: { numero: '30500010912', tipo: 'CUIT' } },
+    } as const;
+
+    expect(await simulada.arca.facturas.emitir(venta)).toMatchObject({ estado });
+  });
+
   it('una fecha anterior a la del último', async () => {
     await issue();
 

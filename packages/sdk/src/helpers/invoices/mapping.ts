@@ -340,10 +340,11 @@ export function prepare(venta: Venta, cuit: string, now: number): Prepared {
   const { asociado, concepto = 'productos', fce, moneda, puntoVenta } = venta;
   const fecha = venta.fecha ?? todayInArgentina(now);
   const receptor = readReceiver(venta);
-  const importes = calcularImportes(venta);
+  const amounts = calcularImportes(venta);
   const taxes = readTaxes(venta);
   const taxCents = taxes.reduce((sum, { cents }) => sum + cents, 0n);
-  const total = fromCents(BigInt(Math.round(importes.total * 100)) + taxCents);
+  const total = fromCents(BigInt(Math.round(amounts.total * 100)) + taxCents);
+  const importes: Importes = { ...amounts, total };
   const { codigo = 'PES', cotizacion = 1 } = moneda ?? {};
   const tipo = typeOf(venta);
   const optionals = readOptionals(venta);

@@ -775,7 +775,7 @@ function fileTickets({ carpeta, claveDeCifrado }: FileTicketsOptions): TicketSto
 
 ### `memoryTickets`
 
-Guarda los tickets mientras corre el programa. Al reiniciarlo hay que entrar de nuevo.
+Guarda los tickets en memoria. Al reiniciar el programa hay que entrar de nuevo.
 
 ```ts
 function memoryTickets(): TicketStore;

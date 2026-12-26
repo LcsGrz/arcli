@@ -134,6 +134,7 @@ export interface Motivo {
 interface Emitido {
   /** Sirve para armar el QR. */
   readonly comprobante: Omit<ComprobanteQr, 'autorizacion'>;
+  /** `total` incluye los tributos. */
   readonly importes: Importes;
   readonly numero: number;
 }

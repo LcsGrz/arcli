@@ -1,7 +1,8 @@
 import type { ArcaServices } from '../arca/services/index.js';
 import type { FECAEDetRequest, FECAERequest } from '../arca/services/wsfe/types.js';
 import { ArcaError } from '../arca/transport/errors.js';
-import { fechasValidas } from '../helpers/invoices/validate.js';
+import { FCE_CODES } from '../helpers/invoices/mapping.js';
+import { fceDates, fechasValidas } from '../helpers/invoices/validate.js';
 import { addDays, fromArcaDate, toArcaDate, todayInArgentina } from '../helpers/validation/dates.js';
 
 /** Lo que le pasa a la próxima emisión. */
@@ -184,7 +185,10 @@ export class SimulatedWsfe {
     }
 
     const last = this.seriesOf(pointOfSale, type).at(-1)?.detail.CbteFch ?? '';
-    const { desde, hasta } = fechasValidas(Concepto === PRODUCTS ? 'productos' : 'servicios');
+    const isFce = Object.values(FCE_CODES).some((codes) => Object.values(codes).includes(type));
+    const { desde, hasta } = isFce
+      ? fceDates(todayInArgentina(Date.now()))
+      : fechasValidas(Concepto === PRODUCTS ? 'productos' : 'servicios');
 
     return CbteDesde !== this.lastNumber(pointOfSale, type) + 1 || CbteFch < last || fecha < desde || fecha > hasta
       ? {

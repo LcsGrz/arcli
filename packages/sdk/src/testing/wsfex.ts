@@ -139,8 +139,8 @@ export class SimulatedWsfex {
         Math.abs(Pro_precio_uni * Pro_qty - Pro_bonificacion - Pro_total_item) > 0.0051,
     );
 
-    if (Cbte_nro !== (last?.Cbte_nro ?? 0) + 1) {
-      return { ErrCode: 1535, ErrMsg: 'El numero de comprobante no es el proximo a autorizar' };
+    if (Cbte_nro !== (last?.Cbte_nro ?? 0) + 1 || (Fecha_cbte ?? '') < (last?.Fecha_cbte ?? '')) {
+      return { ErrCode: 1535, ErrMsg: 'El numero o la fecha no se corresponden con el proximo a autorizar' };
     }
 
     if (fecha < addDays(today(), -DATE_WINDOW) || fecha > addDays(today(), DATE_WINDOW)) {

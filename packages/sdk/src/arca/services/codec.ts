@@ -150,10 +150,18 @@ function decodeValue({ text }: XmlElement, type: FieldDefinition['type']): boole
 
 /** Lo que no está en el WSDL también se entrega, como texto u objeto: ARCA agrega campos sin avisar. */
 function decodeUnknown(element: XmlElement): unknown {
-  return element.children.length === 0
-    ? element.text
-    : Object.fromEntries(element.children.map((child) => [child.name, decodeUnknown(child)]));
+  return element.children.length === 0 ? element.text : decodeUnknownFields(element.children);
 }
+
+/** Uno que se repite es una lista. */
+const decodeUnknownFields = (elements: readonly XmlElement[]): Record<string, unknown> =>
+  Object.fromEntries(
+    [...Map.groupBy(elements, ({ name }) => name)].map(([name, group]) => {
+      const values = group.map(decodeUnknown);
+
+      return [name, values.length > 1 ? values : values[0]];
+    }),
+  );
 
 const isNil = ({ attributes }: XmlElement): boolean =>
   [...attributes].some(([name, value]) => name.endsWith(':nil') && (value === 'true' || value === '1'));
@@ -181,9 +189,7 @@ export function decodeAnswer(service: ServiceDefinition, type: string, element: 
 
     return values.length > 0 ? [[field.name, values[0]]] : [];
   });
-  const extra = element.children
-    .filter(({ name }) => !fields.some((field) => field.name === name))
-    .map((child): [string, unknown] => [child.name, decodeUnknown(child)]);
+  const extra = element.children.filter(({ name }) => !fields.some((field) => field.name === name));
 
-  return Object.fromEntries([...extra, ...known]);
+  return { ...decodeUnknownFields(extra), ...Object.fromEntries(known) };
 }

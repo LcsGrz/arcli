@@ -312,3 +312,31 @@ it('si se corta después de mandar es dudoso; si no salió, lanza', async () => 
   expect(await pay(true)).toMatchObject({ error: { codigo: 'SIN_CONEXION' }, estado: 'dudoso' });
   await expect(pay(false)).rejects.toMatchObject({ enviado: false });
 });
+
+it('si ARCA no dice si lo hizo, cuenta los errores que mandó', async () => {
+  const fce = open({ rechazarFECred: () => ({ operacionFECredReturn: codes(501, 'Error interno') }) });
+
+  expect(await fce.rechazar(factura, [{ codigo: 6, justificacion: 'No llegó' }])).toMatchObject({
+    error: { codigo: 'RESPUESTA_ILEGIBLE', message: expect.stringContaining('501 Error interno') as string },
+    estado: 'dudoso',
+  });
+});
+
+it('sin la tabla de ARCA no opina del código, y no manda nada', async () => {
+  const rechazarFECred = vi.fn<NonNullable<Answers['rechazarFECred']>>(approve);
+  const fce = open({
+    consultarTiposMotivosRechazo: () => ({
+      codigoDescripcionReturn: {
+        arrayErroresFormato: { codigoDescripcionString: [{ codigo: '501', descripcion: 'Error interno' }] },
+      },
+    }),
+    rechazarFECred,
+  });
+
+  await expect(fce.rechazar(factura, [{ codigo: 6, justificacion: 'No llegó' }])).rejects.toMatchObject({
+    codigo: 'ERROR_ARCA',
+    enviado: false,
+    message: expect.stringContaining('Error interno') as string,
+  });
+  expect(rechazarFECred).not.toHaveBeenCalled();
+});

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type ArcaSimulada, simularArca } from '../../../testing/index.js';
+import { addDays, todayInArgentina } from '../../validation/dates.js';
 import type { Cola } from '../queue.js';
 import { type GuardadoVentas, ventasEnArchivo, ventasEnMemoria } from '../store.js';
 
@@ -97,6 +98,8 @@ describe('reintentar', () => {
       cae: expect.stringMatching(/^\d{14}$/),
       comprobante: { numero: 1, total: 1500.5 },
       estado: 'aprobado',
+      // Sin receptor, una igual de otro sistema no se distingue: lo dice.
+      observaciones: [{ codigo: 0, mensaje: expect.stringContaining('no está identificado') }],
     });
     expect(await last()).toBe(1);
   });
@@ -203,6 +206,18 @@ describe('exportación', () => {
     simulada.provocar({ tipo: 'numero tomado' });
 
     expect(await cola.emitir('e-1', abroad)).toMatchObject({ estado: 'aprobado', numero: 2 });
+  });
+
+  it('un 1535 por la fecha es un rechazo: insistir no lo arregla', async () => {
+    await simulada.arca.exportacion.emitir(abroad);
+
+    const fecha = addDays(todayInArgentina(Date.now()), -1);
+
+    expect(await cola.emitir('e-1', { ...abroad, fecha })).toMatchObject({
+      estado: 'rechazado',
+      motivos: [{ codigo: 1535 }],
+    });
+    expect(await lastAbroad()).toBe(1);
   });
 
   it('una sin fecha que venció va con la de hoy', async () => {

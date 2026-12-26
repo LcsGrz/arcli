@@ -265,7 +265,20 @@ async function describe(
   if (codes.length === 0) throw invalid(`Falta ${name}.`);
 
   const { codigoDescripcionReturn: answer } = await beforeIssuing(query());
-  const table = new Map(toMotivos(answer?.arrayCodigoDescripcion).map(({ codigo, mensaje }) => [codigo, mensaje]));
+
+  if (!answer?.arrayCodigoDescripcion) {
+    const reasons = answer ? errorsOf(answer).map(({ mensaje }) => ` ${mensaje}`) : [];
+
+    throw new ArcaError(
+      'ERROR_ARCA',
+      `ARCA no mandó la tabla para revisar ${name}. No se mandó nada.${reasons.join(';')}`,
+      {
+        enviado: false,
+      },
+    );
+  }
+
+  const table = new Map(toMotivos(answer.arrayCodigoDescripcion).map(({ codigo, mensaje }) => [codigo, mensaje]));
 
   return [...new Set(codes)].map((codigo) => {
     const descripcion = table.get(codigo);
@@ -281,7 +294,6 @@ async function operate(request: Promise<OperationAnswer>): Promise<ResultadoFce>
   try {
     const answer = await request;
     const errors = errorsOf(answer);
-
     const observations = toMotivos(answer.arrayObservaciones);
 
     if (answer.resultado === 'A' || answer.resultado === 'O') {
@@ -290,7 +302,9 @@ async function operate(request: Promise<OperationAnswer>): Promise<ResultadoFce>
 
     if (answer.resultado === 'R') return { estado: 'rechazado', motivos: [...errors, ...observations] };
 
-    throw unreadable('ARCA contestó sin decir si hizo la operación.');
+    const reasons = errors.map(({ codigo, mensaje }) => ` ${codigo ? `${codigo} ` : ''}${mensaje}`).join(';');
+
+    throw unreadable(`ARCA contestó sin decir si hizo la operación.${reasons ? ` Errores:${reasons}.` : ''}`);
   } catch (reason) {
     const error = toArcaError(reason, true);
 

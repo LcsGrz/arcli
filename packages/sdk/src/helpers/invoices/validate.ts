@@ -70,8 +70,8 @@ export function fechasValidas(
   return { desde: addDays(hoy, -5), hasta: latest < endOfMonth ? latest : endOfMonth };
 }
 
-/** Una FCE, hasta 5 días para atrás y 1 para adelante, sin pasar de mes. También en servicios. */
-function fceDates(hoy: string): { readonly desde: string; readonly hasta: string } {
+/** @internal Una FCE, hasta 5 días para atrás y 1 para adelante, sin pasar de mes. También en servicios. */
+export function fceDates(hoy: string): { readonly desde: string; readonly hasta: string } {
   const { desde, hasta } = fechasValidas('productos', hoy);
   const tomorrow = addDays(hoy, 1);
 
@@ -184,6 +184,28 @@ const RULES: readonly Rule[] = [
           campo: 'asociado.tipo',
           codigo: 10_156,
           mensaje: `Una nota FCE ${letra} corrige una FCE ${letra}.`,
+        }
+      : undefined,
+  ({ asociado, fce, letra }) =>
+    fce &&
+    'anula' in fce &&
+    !fce.anula &&
+    asociado &&
+    !('periodo' in asociado) &&
+    letra !== 'M' &&
+    [FCE_CODES[letra]['nota de credito'], FCE_CODES[letra]['nota de debito']].includes(asociado.tipo)
+      ? {
+          campo: 'asociado.tipo',
+          codigo: 10_157,
+          mensaje: 'Una nota FCE que no anula corrige la factura, no otra nota.',
+        }
+      : undefined,
+  ({ asociado, fce }, { fecha }) =>
+    fce && asociado && !('periodo' in asociado) && areDates(asociado.fecha, fecha) && (asociado.fecha ?? '') > fecha
+      ? {
+          campo: 'asociado.fecha',
+          codigo: 10_159,
+          mensaje: 'La nota FCE no puede ser anterior al comprobante que corrige.',
         }
       : undefined,
   ({ asociado, fce, letra }) => {

@@ -62,17 +62,18 @@ export function assembleArca(
   paraCuit: Arca['paraCuit'],
 ): Arca {
   const key = `${identity.entorno}|${identity.cuit}`;
+  const tablas = createTables(servicios);
 
   return {
     caea: createCaea(servicios.wsfe),
     cola: (guardado) => createQueue(servicios, { cuit: identity.cuit, key }, guardado),
-    exportacion: createExports(servicios, key, identity.cuit),
+    exportacion: createExports(servicios, key, identity.cuit, tablas.exportacion),
     facturas: createInvoices(servicios, identity),
     fce: createFce(servicios),
     paraCuit,
     padron: createRegistry(servicios),
     servicios,
-    tablas: createTables(servicios),
+    tablas,
   };
 }
 
@@ -104,6 +105,7 @@ function openReadOnly(opciones: OpcionesArca, acceso: ArcaAccess): ArcaSoloLectu
     exportacion: {
       consultar: exportacion.consultar,
       existePermiso: exportacion.existePermiso,
+      prepararPdf: exportacion.prepararPdf,
       recorrer: exportacion.recorrer,
       ultimoNumero: exportacion.ultimoNumero,
     },

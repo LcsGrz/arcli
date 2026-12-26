@@ -102,6 +102,17 @@ function readTicket(answer: XmlElement): Ticket {
 /** Los pedidos a WSAA en curso en todo el programa, aunque sean de dos `ArcaAccess` distintos. */
 const requestsInFlight = new Map<string, Promise<Ticket>>();
 
+/** Los tickets de quienes no pasan dónde guardarlos: los comparten todos los `ArcaAccess` que entran por la misma dirección. */
+const defaultTickets = new Map<string, TicketStore>();
+
+function sharedTickets(url: string): TicketStore {
+  const store = defaultTickets.get(url) ?? memoryTickets();
+
+  defaultTickets.set(url, store);
+
+  return store;
+}
+
 /** El login en WSAA: un ticket por certificado, servicio y entorno. */
 export class ArcaAccess {
   private readonly credential: Credential;
@@ -114,7 +125,7 @@ export class ArcaAccess {
 
   public constructor(private readonly options: AccessOptions) {
     this.credential = readCredential(options.certificado, options.clave);
-    this.store = options.tickets ?? memoryTickets();
+    this.store = options.tickets ?? sharedTickets(this.url);
   }
 
   /**

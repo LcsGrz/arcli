@@ -66,7 +66,10 @@ it('la clave se guarda para quien la creó, y no pisa otra', async () => {
     expect(statSync(path).mode & 0o777).toBe(0o600);
   }
 
-  await expect(guardarClave((await pedirCertificado(data)).clave, path)).rejects.toMatchObject({ code: 'EEXIST' });
+  await expect(guardarClave((await pedirCertificado(data)).clave, path)).rejects.toMatchObject({
+    codigo: 'ENTRADA_INVALIDA',
+    enviado: false,
+  });
   expect(createPrivateKey(readFileSync(path)).equals(clave)).toBe(true);
 });
 

@@ -2,7 +2,7 @@ import type { ArcaServices } from '../../arca/services/index.js';
 import type { WriteOptions } from '../../arca/services/operation.js';
 import type { FECAEDetRequest } from '../../arca/services/wsfe/types.js';
 import { ArcaError } from '../../arca/transport/errors.js';
-import { issueExport } from '../exports/exports.js';
+import { findExport, issueExport } from '../exports/exports.js';
 import { prepareExport } from '../exports/mapping.js';
 import type { ResultadoExportacion, VentaExportacion } from '../exports/types.js';
 import { findInvoice, type FoundInvoice } from '../invoices/find.js';
@@ -139,7 +139,16 @@ export function invoiceChannel({ wsfe }: Pick<ArcaServices, 'wsfe'>, { cuit, key
           ...baseOf(prepared, intento),
           cae: found.CodAutorizacion ?? '',
           estado: 'aprobado',
-          observaciones: [],
+          observaciones:
+            prepared.detail.DocNro === 0
+              ? [
+                  {
+                    codigo: 0,
+                    mensaje:
+                      'Estaba en duda y se reconoció por el número, la fecha y los importes. Como el receptor no está identificado, una venta igual emitida sin esta cola no se distingue.',
+                  },
+                ]
+              : [],
           ...(expiration === undefined ? {} : { vencimientoCae: expiration }),
         };
       }
@@ -219,7 +228,13 @@ export function exportChannel(
         hasReason(result, EXPORT_DATE) &&
         canRedate(venta, intento, prepareExport(venta, cuit, Date.now()).comprobante.fecha);
 
-      return isLate || hasReason(result, EXPORT_NUMBER) ? 'renovar' : result;
+      if (isLate) return 'renovar';
+      if (!hasReason(result, EXPORT_NUMBER)) return result;
+
+      // El 1535 es por el número o por una fecha anterior a la última: lo dice si el número está ocupado.
+      const { comprobante } = result;
+
+      return (await findExport(wsfex, comprobante, {})) ? 'renovar' : result;
     },
   };
 }

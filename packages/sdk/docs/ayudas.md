@@ -60,6 +60,15 @@ Si ARCA tiene ese permiso de embarque para ese país. En testing contesta que s�
 existePermiso: (permiso: string, pais: number, opciones?: QueryOptions) => Promise<boolean>;
 ```
 
+### `arca.exportacion.prepararPdf`
+
+Los datos para el PDF de una recién emitida, con la venta. Le pide a ARCA los nombres del país, la moneda y las unidades.
+
+```ts
+prepararPdf: (resultado: ResultadoExportacion, venta: VentaExportacion, extras: { readonly emisor: EmisorPdf }) =>
+  Promise<DatosPdfExportacion>;
+```
+
 ### `arca.exportacion.recorrer`
 
 Como `arca.facturas.recorrer`.
@@ -979,6 +988,15 @@ interface ConsultasExportacion {
   ) => Promise<ExportacionEmitida | undefined>;
   /** Si ARCA tiene ese permiso de embarque para ese país. En testing contesta que sí a cualquiera. */
   readonly existePermiso: (permiso: string, pais: number, opciones?: QueryOptions) => Promise<boolean>;
+  /**
+   * Los datos para el PDF de una recién emitida, con la venta. Le pide a ARCA los nombres del país, la moneda y las
+   * unidades.
+   */
+  readonly prepararPdf: (
+    resultado: ResultadoExportacion,
+    venta: VentaExportacion,
+    extras: { readonly emisor: EmisorPdf },
+  ) => Promise<DatosPdfExportacion>;
   /** Como `arca.facturas.recorrer`. */
   readonly recorrer: (serie: Serie, opciones?: OpcionesRecorrido) => AsyncIterableIterator<ExportacionEmitida>;
   /** El último autorizado; 0 si no hay ninguno. */
@@ -1196,6 +1214,8 @@ Con los nombres de `@arcli/pdf`: se le pasa tal cual a `generateInvoicePdf`. El 
 interface DatosPdf {
   readonly cae: string;
   readonly caeFechaVencimiento: string;
+  /** El título, si no es el del tipo. */
+  readonly cbteDescripcion?: string;
   readonly cbteDesde: number;
   readonly cbteFecha: string;
   readonly cbteLetra: string;
@@ -1252,6 +1272,30 @@ interface DatosPdf {
 }
 ```
 
+### `DatosPdfExportacion`
+
+Con los nombres de `@arcli/pdf`: se le pasa tal cual a `generateInvoicePdf`.
+
+```ts
+interface DatosPdfExportacion extends Omit<DatosPdf, 'importeTributos' | 'items' | 'receptor'> {
+  readonly condicionIvaExportacion: string;
+  readonly destinoComprobante: string;
+  readonly divisa: string;
+  readonly fechaPago?: string;
+  readonly formaPago: string;
+  readonly incoterms?: string;
+  readonly items: readonly {
+    readonly cantidad: number;
+    readonly codigo?: string;
+    readonly descripcion: string;
+    readonly precioUnitario: number;
+    readonly subtotal: number;
+    readonly unidadMedida: string;
+  }[];
+  readonly receptor: DatosPdf['receptor'] & { readonly cuitPais?: string; readonly idImpositivo?: string };
+}
+```
+
 ### `Descuento`
 
 ```ts
@@ -1273,6 +1317,8 @@ interface Diagnostico {
 
 ```ts
 interface DiagnosticoCertificado {
+  /** Por qué no sirve, o qué parte no se puede leer: el certificado o la clave. */
+  readonly error?: ArcaError;
   readonly estado: 'clave de otro certificado' | 'no se puede leer' | 'vencido' | 'vigente';
   /** Hasta cuándo sirve, ISO 8601. Falta si no se puede leer. */
   readonly vence?: string;
@@ -1284,7 +1330,7 @@ interface DiagnosticoCertificado {
 ```ts
 interface DiagnosticoServicio {
   /**
-   * Si el certificado puede usarlo. `sin revisar` si no se llegó a saber: el certificado no sirve, no se pudo entrar o
+   * Si el certificado puede usarlo por ese CUIT. `sin revisar` si no se llegó a saber: el certificado no sirve, no se pudo entrar o
    * otro programa tiene el ticket. `error` dice por qué.
    */
   readonly autorizado: 'no' | 'sí' | 'sin revisar';
@@ -1318,6 +1364,7 @@ interface EmisorPdf {
 interface Emitido {
   /** Sirve para armar el QR. */
   readonly comprobante: Omit<ComprobanteQr, 'autorizacion'>;
+  /** `total` incluye los tributos. */
   readonly importes: Importes;
   readonly numero: number;
 }
@@ -1417,7 +1464,12 @@ Lo que ARCA no tiene y va en el papel.
 
 ```ts
 interface ExtrasPdf {
-  readonly cliente?: { readonly domicilio?: string; readonly nombre?: string };
+  readonly cliente?: {
+    /** Solo si ARCA no la tiene: en los comprobantes viejos no se informaba. */
+    readonly condicionIva?: CondicionIva;
+    readonly domicilio?: string;
+    readonly nombre?: string;
+  };
   /** `Contado`, `Cuenta corriente`. */
   readonly condicionVenta?: string;
   readonly emisor: EmisorPdf;
@@ -1488,7 +1540,7 @@ type Falla =
 Lo que no se sabía y salió con un texto genérico.
 
 ```ts
-type Faltante = 'cliente.domicilio' | 'cliente.nombre' | 'items';
+type Faltante = 'cliente.condicionIva' | 'cliente.domicilio' | 'cliente.nombre' | 'items';
 ```
 
 ### `Fce`
@@ -1749,8 +1801,8 @@ interface ObligacionFce {
 ```ts
 interface OpcionesAnulacion extends QueryOptions {
   /**
-   * Solo para una factura FCE, y obligatorio: `true` si el comprador ya la rechazó en el Registro de FCE, `false` si la
-   * nota ajusta el saldo. Se ve con `arca.fce.cuenta`.
+   * Solo para una FCE, y obligatorio: `true` si el comprador ya rechazó ese comprobante en el Registro de FCE, `false` si
+   * la nota nueva ajusta el saldo de la factura. Se ve con `arca.fce.cuenta`.
    */
   readonly anulaFce?: boolean;
   /** La del receptor, si ARCA no la tiene: en los comprobantes viejos no se informaba. */

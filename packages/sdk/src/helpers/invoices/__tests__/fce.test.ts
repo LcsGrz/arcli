@@ -96,6 +96,8 @@ it.each<[number, string, object]>([
   [10_016, 'pasado mañana', { ...factura, fecha: addDays('2026-12-10', 2) }],
   [10_152, 'el mes que viene', { ...factura, fecha: '2027-01-01' }],
   [10_164, 'vencida', { ...factura, fce: { ...factura.fce, vencimientoPago: '2026-12-09' }, fecha: '2026-12-09' }],
+  [10_157, 'que no anula, sobre otra nota', { ...nota, asociado: { ...nota.asociado, tipo: 203 } }],
+  [10_159, 'anterior a la factura', { ...nota, asociado: { ...nota.asociado, fecha: '2026-12-11' } }],
   [10_156, 'sobre una factura común', { ...nota, asociado: { ...nota.asociado, tipo: 1 } }],
 ])('validar avisa el %i: %s', (codigo, name, venta) => {
   const day = name === 'el mes que viene' ? '2026-12-31' : '2026-12-10';
@@ -119,4 +121,45 @@ it('se emite y se anula, diciendo si el comprador la rechazó', async () => {
   expect(cancellation).toMatchObject({ asociado: { ...id, fecha: hoy }, fce: { anula: true } });
   expect(await facturas.emitir(cancellation)).toMatchObject({ comprobante: { tipo: 203 }, estado: 'aprobado' });
   await expect(facturas.prepararAnulacion(id)).rejects.toThrow('anulaFce');
+});
+
+describe('anular una nota', () => {
+  const id = { numero: 1, puntoVenta: 3, tipo: 203 };
+  const issueBoth = async () => {
+    const { facturas } = simularArca().arca;
+
+    await facturas.emitir(factura);
+    await facturas.emitir(nota);
+
+    return facturas;
+  };
+
+  it('que nadie rechazó: la nota nueva corrige la factura', async () => {
+    const facturas = await issueBoth();
+    const cancellation = await facturas.prepararAnulacion(id, { anulaFce: false });
+
+    expect(cancellation).toMatchObject({
+      asociado: { fecha: hoy, numero: 1, puntoVenta: 3, tipo: 201 },
+      clase: 'nota de debito',
+      fce: { anula: false },
+    });
+    expect(validar(cancellation)).toEqual([]);
+    expect(await facturas.emitir(cancellation)).toMatchObject({ comprobante: { tipo: 202 }, estado: 'aprobado' });
+  });
+
+  it('que el comprador rechazó: corrige esa nota', async () => {
+    const cancellation = await (await issueBoth()).prepararAnulacion(id, { anulaFce: true });
+
+    expect(cancellation).toMatchObject({ asociado: { ...id, fecha: hoy }, fce: { anula: true } });
+    expect(validar(cancellation)).toEqual([]);
+  });
+
+  it('que anulaba otra nota no tiene factura: solo si la rechazaron', async () => {
+    const facturas = await issueBoth();
+
+    await facturas.emitir(await facturas.prepararAnulacion(id, { anulaFce: true }));
+    await expect(facturas.prepararAnulacion({ ...id, tipo: 202 }, { anulaFce: false })).rejects.toThrow(
+      'no corrige una factura',
+    );
+  });
 });

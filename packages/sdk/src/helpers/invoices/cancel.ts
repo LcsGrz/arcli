@@ -10,8 +10,8 @@ import type { Clase, CondicionIva, IdentidadComprobante, Receptor, Venta } from 
 
 export interface OpcionesAnulacion extends QueryOptions {
   /**
-   * Solo para una factura FCE, y obligatorio: `true` si el comprador ya la rechazó en el Registro de FCE, `false` si la
-   * nota ajusta el saldo. Se ve con `arca.fce.cuenta`.
+   * Solo para una FCE, y obligatorio: `true` si el comprador ya rechazó ese comprobante en el Registro de FCE, `false` si
+   * la nota nueva ajusta el saldo de la factura. Se ve con `arca.fce.cuenta`.
    */
   readonly anulaFce?: boolean;
   /** La del receptor, si ARCA no la tiene: en los comprobantes viejos no se informaba. */
@@ -45,10 +45,13 @@ function readType(tipo: number): {
     const clase = nameOf(CODES[letra], tipo);
 
     if (clase) return { clase, isFce: false, letra };
-    if (letra !== 'M' && FCE_CODES[letra].factura === tipo) return { clase: 'factura', isFce: true, letra };
+
+    const claseFce = letra === 'M' ? undefined : nameOf(FCE_CODES[letra], tipo);
+
+    if (claseFce) return { clase: claseFce, isFce: true, letra };
   }
 
-  throw invalid('Por ahora se anulan comprobantes A, B, C y M, y facturas FCE: no notas FCE ni exportación.');
+  throw invalid('Se anulan comprobantes A, B, C, M y FCE: no los de exportación.');
 }
 
 function readReceiver(original: Original, condicionIva: CondicionIva | undefined): Receptor | undefined {
@@ -152,20 +155,50 @@ function readService(original: Original): Pick<Venta, 'concepto' | 'servicio'> {
   return { concepto, servicio: { desde, hasta, vencimientoPago: due > today ? due : today } };
 }
 
+type Consult = (comprobante: IdentidadComprobante, opciones: QueryOptions) => Promise<Original | undefined>;
+
+/**
+ * Lo que corrige la nota nueva. Es el mismo comprobante que se anula, salvo una nota FCE que nadie rechazó: ahí ARCA pide
+ * la factura (10156, 10157).
+ */
+async function readAssociated(
+  consult: Consult,
+  comprobante: IdentidadComprobante,
+  original: Original,
+  factura: number | undefined,
+  options: QueryOptions,
+) {
+  const of = ({ numero, puntoVenta, tipo }: IdentidadComprobante, date: string | undefined) => {
+    const fecha = fromArcaDate(date);
+
+    return { ...(fecha === undefined ? {} : { fecha }), numero, puntoVenta, tipo };
+  };
+
+  if (factura === undefined) return of(comprobante, original.CbteFch);
+
+  const { Nro: numero, PtoVta: puntoVenta } = original.CbtesAsoc?.CbteAsoc?.find(({ Tipo }) => Tipo === factura) ?? {};
+
+  if (numero === undefined || puntoVenta === undefined) {
+    throw invalid('Esa nota FCE no corrige una factura: solo se puede anular si el comprador la rechazó.');
+  }
+
+  const invoice = { numero, puntoVenta, tipo: factura };
+
+  return of(invoice, (await consult(invoice, options))?.CbteFch);
+}
+
 /** El original, con los nombres del SDK y dado vuelta. */
 export async function prepareCancellation(
-  consult: (comprobante: IdentidadComprobante, opciones: QueryOptions) => Promise<Original | undefined>,
+  consult: Consult,
   comprobante: IdentidadComprobante,
   { anulaFce, condicionIva, importe, ...options }: OpcionesAnulacion,
 ): Promise<Venta> {
-  const { numero, puntoVenta, tipo } = comprobante;
+  const { puntoVenta, tipo } = comprobante;
   const { clase, isFce, letra } = readType(tipo);
 
   if (isFce !== (anulaFce !== undefined)) {
     throw invalid(
-      isFce
-        ? 'Para una FCE falta `anulaFce`: si el comprador ya la rechazó.'
-        : '`anulaFce` va solo para una factura FCE.',
+      isFce ? 'Para una FCE falta `anulaFce`: si el comprador ya la rechazó.' : '`anulaFce` va solo para una FCE.',
     );
   }
 
@@ -178,7 +211,6 @@ export async function prepareCancellation(
   }
 
   const { items, tributos } = readAmounts(original, letra === 'C', importe);
-  const fecha = fromArcaDate(original.CbteFch);
   const receptor = readReceiver(original, condicionIva);
   const { MonCotiz: cotizacion, MonId: codigo } = original;
 
@@ -186,9 +218,18 @@ export async function prepareCancellation(
     throw incomplete('ARCA no mandó la moneda o la cotización del original.');
   }
 
+  const isOpenNote = isFce && clase !== 'factura' && !anulaFce && letra !== 'M';
+  const asociado = await readAssociated(
+    consult,
+    comprobante,
+    original,
+    isOpenNote ? FCE_CODES[letra].factura : undefined,
+    options,
+  );
+
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- la letra, los ítems y el receptor salen del mismo original
   return {
-    asociado: { ...(fecha === undefined ? {} : { fecha }), numero, puntoVenta, tipo },
+    asociado,
     clase: clase === 'nota de credito' ? 'nota de debito' : 'nota de credito',
     ...(anulaFce === undefined ? {} : { fce: { anula: anulaFce } }),
     ...readService(original),

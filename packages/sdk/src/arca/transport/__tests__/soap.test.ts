@@ -161,6 +161,22 @@ describe('callSoap', () => {
     expect(server.received).toHaveLength(1);
     expect(tls.DEFAULT_CIPHERS).toBe(before);
   });
+
+  it('con un servidor que solo ofrece DHE se nota la diferencia', async () => {
+    const server = await startHttpsServer((response) => response.end(OK), {
+      ciphers: 'DHE-RSA-AES256-GCM-SHA384',
+      dhparam: 'auto',
+      maxVersion: 'TLSv1.2',
+    });
+
+    closers.push(server.close);
+    const ask = (withoutDhe: boolean) =>
+      query(server.url, { agent: server.agent, endpoint: { soapVersion: '1.1', url: server.url, withoutDhe } });
+
+    await callSoap(ask(false));
+    expect(server.received[0]?.cipher).toBe('DHE-RSA-AES256-GCM-SHA384');
+    expect(await failure(ask(true))).toMatchObject({ codigo: 'SIN_CONEXION', enviado: false });
+  });
 });
 
 describe('cada falla tiene su código', () => {

@@ -10,7 +10,7 @@ const JAVA = { produccion: 'https://serviciosjava.afip.gob.ar', testing: 'https:
 const at = (hosts, path) => ({ produccion: `${hosts.produccion}${path}`, testing: `${hosts.testing}${path}` });
 
 export const READS =
-  /^(FEParamGet|FEComp|FEXGet|FEXCheck_|BFEGet|cgBuscar|cgConsultar|lsgConsultar|SEGGet|consultaCPE|consulta$|Consulta(CantCuit|CodResp|CondRet|Historica|Obs|Rectificada)$|consultar|obtener|getPersona|getIdPersona|getParameter|GetAll|GetPublicacion|ComprobanteConstatar$)|Consultar$|dummy$/i;
+  /^(FEParamGet|FEComp(Consultar|TotXRequest|UltimoAutorizado)$|FEXGet|FEXCheck_Permiso$|BFEGet|cgBuscar|cgConsultar|lsgConsultar|SEGGet|consultaCPEFerroviariaPorNroOperativo$|consulta$|Consulta(CantCuit|CodResp|CondRet|Historica|Obs|Rectificada)$|consultar|obtenerRemitos$|getPersona|getIdPersona|getParameter|GetAll(ByPublicacion)?$|GetPublicacion|ComprobanteConstatar$)|Consultar$|dummy$/i;
 
 export const SERVICES = {
   djprocessorcontribuyente: {

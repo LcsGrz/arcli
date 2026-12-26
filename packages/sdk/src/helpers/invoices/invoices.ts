@@ -152,6 +152,12 @@ export function createInvoices(
         });
       }
 
+      if (found.CbteHasta !== undefined && found.CbteHasta !== found.CbteDesde) {
+        throw new ArcaError('ENTRADA_INVALIDA', 'Ese número es parte de un resumen de varios comprobantes.', {
+          enviado: false,
+        });
+      }
+
       return toPdfData(
         found,
         { ...comprobante, autorizacion: found.CodAutorizacion, cuit, vencimiento: fromArcaDate(found.FchVto) },

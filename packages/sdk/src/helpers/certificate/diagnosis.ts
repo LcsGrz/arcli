@@ -1,11 +1,13 @@
 import { ArcaAccess } from '../../arca/access/access.js';
 import { readCredential } from '../../arca/access/credential.js';
-import { createServices } from '../../arca/services/create-services.js';
+import { createServices, readCuit } from '../../arca/services/create-services.js';
 import { type ArcaServices, DEFINITIONS } from '../../arca/services/index.js';
 import { ArcaError } from '../../arca/transport/errors.js';
 import type { OpcionesArca } from '../client.js';
 
 export interface DiagnosticoCertificado {
+  /** Por qué no sirve, o qué parte no se puede leer: el certificado o la clave. */
+  readonly error?: ArcaError;
   readonly estado: 'clave de otro certificado' | 'no se puede leer' | 'vencido' | 'vigente';
   /** Hasta cuándo sirve, ISO 8601. Falta si no se puede leer. */
   readonly vence?: string;
@@ -13,7 +15,7 @@ export interface DiagnosticoCertificado {
 
 export interface DiagnosticoServicio {
   /**
-   * Si el certificado puede usarlo. `sin revisar` si no se llegó a saber: el certificado no sirve, no se pudo entrar o
+   * Si el certificado puede usarlo por ese CUIT. `sin revisar` si no se llegó a saber: el certificado no sirve, no se pudo entrar o
    * otro programa tiene el ticket. `error` dice por qué.
    */
   readonly autorizado: 'no' | 'sí' | 'sin revisar';
@@ -35,11 +37,19 @@ function checkCertificate({ certificado, clave }: Pick<OpcionesArca, 'certificad
   try {
     const vence = new Date(readCredential(certificado, clave).certificate.validTo);
 
-    return { estado: vence.getTime() < Date.now() ? 'vencido' : 'vigente', vence: vence.toISOString() };
+    return vence.getTime() < Date.now()
+      ? {
+          error: new ArcaError('CERTIFICADO_VENCIDO', 'El certificado de ARCA venció: hay que sacar uno nuevo.', {
+            enviado: false,
+          }),
+          estado: 'vencido',
+          vence: vence.toISOString(),
+        }
+      : { estado: 'vigente', vence: vence.toISOString() };
   } catch (error) {
     if (!(error instanceof ArcaError)) throw error;
 
-    return { estado: error.codigo === 'CLAVE_NO_COINCIDE' ? 'clave de otro certificado' : 'no se puede leer' };
+    return { error, estado: error.codigo === 'CLAVE_NO_COINCIDE' ? 'clave de otro certificado' : 'no se puede leer' };
   }
 }
 
@@ -64,18 +74,43 @@ async function works(services: ArcaServices, servicio: ServicioDiagnosticable): 
   }
 }
 
+/**
+ * Los CUIT que autorizaron al certificado, que ARCA pone adentro del ticket. `undefined` si no se entiende: el formato
+ * no está en el manual.
+ */
+function delegatedCuits(token: string): readonly string[] | undefined {
+  const cuits = [
+    ...Buffer.from(token, 'base64')
+      .toString('utf8')
+      .matchAll(/<relation [^>]*key="(\d{11})"/g),
+  ].map(([, cuit = '']) => cuit);
+
+  return cuits.length > 0 ? cuits : undefined;
+}
+
 async function authorization(
   access: ArcaAccess | undefined,
   servicio: string,
+  cuit: string,
+  problem: ArcaError | undefined,
 ): Promise<Pick<DiagnosticoServicio, 'autorizado' | 'error'>> {
   if (!access) {
-    return { autorizado: 'sin revisar' };
+    return { autorizado: 'sin revisar', ...(problem ? { error: problem } : {}) };
   }
 
   try {
-    await access.ticket(servicio);
+    const { token } = await access.ticket(servicio);
 
-    return { autorizado: 'sí' };
+    return (delegatedCuits(token)?.includes(cuit) ?? true)
+      ? { autorizado: 'sí' }
+      : {
+          autorizado: 'no',
+          error: new ArcaError(
+            'CUIT_NO_AUTORIZADO',
+            'Ese CUIT no autorizó al certificado a usar este servicio en su nombre: se hace en ARCA.',
+            { enviado: false },
+          ),
+        };
   } catch (error) {
     if (!(error instanceof ArcaError)) throw error;
 
@@ -93,6 +128,7 @@ export async function diagnosticar(
   servicios: readonly ServicioDiagnosticable[],
 ): Promise<Diagnostico> {
   const { agente, alPedir, direcciones, entorno } = opciones;
+  const cuit = readCuit(opciones.cuit);
   const certificado = checkCertificate(opciones);
   const access = certificado.estado === 'vigente' ? new ArcaAccess(opciones) : undefined;
   const services = createServices({
@@ -106,7 +142,10 @@ export async function diagnosticar(
     certificado,
     servicios: await Promise.all(
       servicios.map(async (servicio) => {
-        const [permission, funciona] = await Promise.all([authorization(access, servicio), works(services, servicio)]);
+        const [permission, funciona] = await Promise.all([
+          authorization(access, servicio, cuit, certificado.error),
+          works(services, servicio),
+        ]);
 
         return { ...permission, funciona, servicio };
       }),

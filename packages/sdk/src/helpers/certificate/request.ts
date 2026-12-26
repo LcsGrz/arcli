@@ -96,5 +96,14 @@ export async function pedirCertificado({ cuit, nombre, organizacion }: DatosCert
  * certificado en uso no se recupera. En Windows valen los permisos de la carpeta.
  */
 export async function guardarClave(clave: KeyObject, ruta: string): Promise<void> {
-  await writeFile(ruta, clave.export({ format: 'pem', type: 'pkcs8' }), { flag: 'wx', mode: 0o600 });
+  try {
+    await writeFile(ruta, clave.export({ format: 'pem', type: 'pkcs8' }), { flag: 'wx', mode: 0o600 });
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
+
+    throw new ArcaError('ENTRADA_INVALIDA', 'Ya hay un archivo en esa ruta: no se pisó.', {
+      causa: error,
+      enviado: false,
+    });
+  }
 }

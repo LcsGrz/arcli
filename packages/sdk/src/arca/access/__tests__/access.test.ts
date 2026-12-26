@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -63,6 +63,7 @@ const access = (extra: Partial<AccessOptions> = {}) =>
     certificado: mine.cert,
     clave: mine.key,
     entorno: 'testing',
+    tickets: memoryTickets(),
     urlLogin: server.url,
     ...extra,
   });
@@ -158,6 +159,18 @@ describe('un solo ticket', () => {
   it('dos clientes del mismo certificado comparten el que está en curso', async () => {
     await Promise.all([access().ticket('wsfe'), access().ticket('wsfe')]);
     expect(server.received).toHaveLength(1);
+  });
+
+  it('sin decir dónde guardarlos, dos clientes seguidos usan el mismo; con otro certificado, no', async () => {
+    const options = { agente: server.agent, entorno: 'testing', urlLogin: `${server.url}/compartido` } as const;
+    const enter = async ({ cert, key }: typeof mine) =>
+      new ArcaAccess({ ...options, certificado: cert, clave: key }).ticket('wsfe');
+
+    await enter(mine);
+    await enter(mine);
+    expect(server.received).toHaveLength(1);
+    await enter(other);
+    expect(server.received).toHaveLength(2);
   });
 
   it('cada servicio tiene el suyo', async () => {
@@ -333,6 +346,11 @@ describe('fileTickets', () => {
   it.each(['', '{"sign":"S"', '[]', 'null', '{"sign":1}'])('roto (%j) es como no tenerlo', async (content) => {
     writeFileSync(join(folder, 'a.json'), content);
     expect(await fileTickets({ carpeta: folder }).leer('a')).toBeUndefined();
+  });
+
+  it('uno que está y no se puede abrir no es como no tenerlo', async () => {
+    mkdirSync(join(folder, 'a.json'));
+    await expect(fileTickets({ carpeta: folder }).leer('a')).rejects.toMatchObject({ code: 'EISDIR' });
   });
 
   it('cifrado: no se lee sin la clave, ni si lo tocaron', async () => {

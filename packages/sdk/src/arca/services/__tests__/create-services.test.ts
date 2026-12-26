@@ -214,6 +214,24 @@ describe('un pedido mal armado no sale ni pide un login', () => {
   });
 });
 
+it('en producción, los servicios de facturación van sin DHE', async () => {
+  const seen: unknown[] = [];
+  const { wsfe, wsfecred } = createServices({
+    entorno: 'produccion',
+    enviar: async ({ endpoint }) => {
+      seen.push([new URL(endpoint.url).hostname, endpoint.withoutDhe]);
+
+      return Promise.reject(new Error('no sale'));
+    },
+  });
+
+  await Promise.allSettled([wsfe.FEDummy(), wsfecred.dummy()]);
+  expect(seen).toEqual([
+    ['servicios1.afip.gov.ar', true],
+    ['serviciosjava.afip.gob.ar', false],
+  ]);
+});
+
 describe('la respuesta', () => {
   it('llega con sus tipos, las listas siempre, y lo que no se entiende no tapa el CAE', async () => {
     answering(`<FECAESolicitarResponse xmlns="http://ar.gov.afip.dif.FEV1/"><FECAESolicitarResult>
@@ -225,6 +243,18 @@ describe('la respuesta', () => {
 
     expect(result?.FeCabResp).toEqual({ Cuit: 20111111112, Resultado: 'A' });
     expect(result?.FeDetResp?.FECAEDetResponse).toEqual([{ CAE: '75123456789012', CbteDesde: 7, Nuevo: { x: '1' } }]);
+  });
+
+  it('un campo nuevo que se repite llega entero', async () => {
+    answering(
+      '<FEDummyResponse><FEDummyResult><AppServer>OK</AppServer><Aviso>uno</Aviso><Aviso>dos</Aviso><Otro><x>1</x><x>2</x></Otro></FEDummyResult></FEDummyResponse>',
+    );
+
+    expect((await services().wsfe.FEDummy()).FEDummyResult).toEqual({
+      AppServer: 'OK',
+      Aviso: ['uno', 'dos'],
+      Otro: { x: ['1', '2'] },
+    });
   });
 
   it('una lista que no vino está vacía', async () => {
@@ -316,6 +346,15 @@ describe('los avisos', () => {
 
     expect(events.map(({ tipo }) => tipo)).toEqual(['inicio', 'fin']);
     expect(events.at(-1)).toMatchObject({ clase: 'consulta', enviado: true, resultado: 'RESPUESTA_ILEGIBLE' });
+  });
+
+  it('la respuesta de otra operación no termina en `ok`', async () => {
+    const events: ArcaEvent[] = [];
+
+    answering('<OtraResponse/>');
+    await failure(services({ alPedir: (event) => events.push(event) }).wsfe.FEDummy());
+
+    expect(events.at(-1)).toMatchObject({ resultado: 'RESPUESTA_ILEGIBLE', tipo: 'fin' });
   });
 
   it.each([

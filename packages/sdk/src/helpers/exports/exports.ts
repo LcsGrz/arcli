@@ -1,5 +1,6 @@
 import type { ArcaServices } from '../../arca/services/index.js';
-import type { QueryOptions, WriteOptions } from '../../arca/services/operation.js';
+import type { Answer, QueryOptions, WriteOptions } from '../../arca/services/operation.js';
+import type { ClsFEXGetCMPR } from '../../arca/services/wsfex/types.js';
 import { ArcaError } from '../../arca/transport/errors.js';
 import {
   assertNoErrors,
@@ -12,6 +13,8 @@ import {
 } from '../invoices/issue.js';
 import type { IdentidadComprobante, Motivo } from '../invoices/types.js';
 import { type OpcionesRecorrido, walk } from '../invoices/walk.js';
+import { type DatosPdfExportacion, type TablasPdf, toExportPdfData } from '../pdf/export-pdf.js';
+import type { EmisorPdf } from '../pdf/pdf-data.js';
 import { fromArcaDate } from '../validation/dates.js';
 import { isDate } from '../validation/shape.js';
 
@@ -36,6 +39,15 @@ export interface ConsultasExportacion {
   ) => Promise<ExportacionEmitida | undefined>;
   /** Si ARCA tiene ese permiso de embarque para ese país. En testing contesta que sí a cualquiera. */
   readonly existePermiso: (permiso: string, pais: number, opciones?: QueryOptions) => Promise<boolean>;
+  /**
+   * Los datos para el PDF de una recién emitida, con la venta. Le pide a ARCA los nombres del país, la moneda y las
+   * unidades.
+   */
+  readonly prepararPdf: (
+    resultado: ResultadoExportacion,
+    venta: VentaExportacion,
+    extras: { readonly emisor: EmisorPdf },
+  ) => Promise<DatosPdfExportacion>;
   /** Como `arca.facturas.recorrer`. */
   readonly recorrer: (serie: Serie, opciones?: OpcionesRecorrido) => AsyncIterableIterator<ExportacionEmitida>;
   /** El último autorizado; 0 si no hay ninguno. */
@@ -92,7 +104,11 @@ async function lastId(wsfex: Wsfex): Promise<number> {
   return result.FEXResultGet.Id;
 }
 
-async function find(wsfex: Wsfex, { numero, puntoVenta, tipo }: IdentidadComprobante, options: QueryOptions) {
+export async function findExport(
+  wsfex: Wsfex,
+  { numero, puntoVenta, tipo }: IdentidadComprobante,
+  options: QueryOptions,
+): Promise<Answer<ClsFEXGetCMPR> | undefined> {
   const { FEXGetCMPResult: result } = await wsfex.FEXGetCMP(
     { Cmp: { Cbte_nro: numero, Cbte_tipo: tipo, Punto_vta: puntoVenta } },
     options,
@@ -117,7 +133,7 @@ const onlyAscii = (text = ''): string => text.replace(/[^!->@-~]/g, '');
  * otra factura, sin decir que es otra.
  */
 async function isSame(wsfex: Wsfex, { comprobante, detail }: PreparedExport, solicitud: SolicitudExportacion) {
-  const found = await find(wsfex, { ...comprobante, numero: solicitud.numero }, {}).catch((reason: unknown) => {
+  const found = await findExport(wsfex, { ...comprobante, numero: solicitud.numero }, {}).catch((reason: unknown) => {
     // Falló la consulta, pero la emisión ya había salido.
     throw unreadable('ARCA tiene un comprobante con ese ID, y no se pudo comprobar si es este.', reason);
   });
@@ -266,9 +282,14 @@ export async function issueExport(
   });
 }
 
-export function createExports({ wsfex }: { readonly wsfex: Wsfex }, owner: string, cuit: string): Exportacion {
+export function createExports(
+  { wsfex }: { readonly wsfex: Wsfex },
+  owner: string,
+  cuit: string,
+  tablas: TablasPdf,
+): Exportacion {
   const consultar: Exportacion['consultar'] = async (comprobante, opciones = {}) => {
-    const found = await find(wsfex, comprobante, opciones);
+    const found = await findExport(wsfex, comprobante, opciones);
 
     if (!found) return undefined;
 
@@ -309,6 +330,7 @@ export function createExports({ wsfex }: { readonly wsfex: Wsfex }, owner: strin
 
       return status === 'OK';
     },
+    prepararPdf: async (resultado, venta, { emisor }) => toExportPdfData(resultado, venta, emisor, tablas),
     recorrer: (serie, opciones = {}) =>
       walk(
         { consult: consultar, last: async (series, options) => lastNumber(wsfex, series, options) },

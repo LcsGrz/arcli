@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import type { Partially } from '../../arca/services/operation.js';
 import type { FECompConsResponse } from '../../arca/services/wsfe/types.js';
 import { ArcaError } from '../../arca/transport/errors.js';
@@ -29,7 +31,12 @@ export interface EmisorPdf {
 
 /** Lo que ARCA no tiene y va en el papel. */
 export interface ExtrasPdf {
-  readonly cliente?: { readonly domicilio?: string; readonly nombre?: string };
+  readonly cliente?: {
+    /** Solo si ARCA no la tiene: en los comprobantes viejos no se informaba. */
+    readonly condicionIva?: CondicionIva;
+    readonly domicilio?: string;
+    readonly nombre?: string;
+  };
   /** `Contado`, `Cuenta corriente`. */
   readonly condicionVenta?: string;
   readonly emisor: EmisorPdf;
@@ -52,6 +59,8 @@ interface ItemPdf {
 export interface DatosPdf {
   readonly cae: string;
   readonly caeFechaVencimiento: string;
+  /** El título, si no es el del tipo. */
+  readonly cbteDescripcion?: string;
   readonly cbteDesde: number;
   readonly cbteFecha: string;
   readonly cbteLetra: string;
@@ -108,7 +117,7 @@ export interface DatosPdf {
 }
 
 /** Lo que no se sabía y salió con un texto genérico. */
-type Faltante = 'cliente.domicilio' | 'cliente.nombre' | 'items';
+type Faltante = 'cliente.condicionIva' | 'cliente.domicilio' | 'cliente.nombre' | 'items';
 
 export interface ResultadoPdf {
   readonly datos: DatosPdf;
@@ -155,14 +164,25 @@ const MONOTRIBUTO_CONDITIONS: ReadonlySet<number> = new Set([
 /** Los tributos nacionales indirectos de la tabla de ARCA: impuestos nacionales e internos. */
 const INDIRECT_TAXES: ReadonlySet<number> = new Set([1, 4]);
 
+/** RG 5762: los códigos que eran de la M son de una A con esta leyenda, que va arriba y junto a la letra. */
+const WITHHOLDING_LEGEND = 'OPERACIÓN SUJETA A RETENCIÓN';
+const WITHHOLDING_TITLES: Readonly<Record<number, string>> = {
+  [CODES.M.factura]: 'FACTURA',
+  [CODES.M['nota de credito']]: 'NOTA DE CRÉDITO',
+  [CODES.M['nota de debito']]: 'NOTA DE DÉBITO',
+  [CODES.M.recibo]: 'RECIBO',
+};
+
 const isFce = (letter: Letter, tipo: number): boolean => Object.values(FCE_CODES[letter]).includes(tipo);
 
 function letterOf(tipo: number): Letter {
+  if (tipo in WITHHOLDING_TITLES) return 'A';
+
   const letter = (['A', 'B', 'C'] as const).find(
     (candidate) => Object.values(CODES[candidate]).includes(tipo) || isFce(candidate, tipo),
   );
 
-  if (!letter) throw invalid('Por ahora hay PDF de A, B y C: no de M ni de exportación.');
+  if (!letter) throw invalid('Este PDF es de facturas, notas y recibos A, B, C, M y FCE.');
 
   return letter;
 }
@@ -343,9 +363,18 @@ const relatedOf = ({ CbtesAsoc, PeriodoAsoc }: Detail) => ({
     : {}),
 });
 
+export const toIssuer = (emisor: EmisorPdf, cuit: string): DatosPdf['emisor'] => ({
+  condicionIva: IVA_CONDITION_NAMES[emisor.condicionIva],
+  cuit,
+  domicilioComercial: emisor.domicilio,
+  fechaInicioActividades: toArcaDate(emisor.inicioActividades),
+  iibb: emisor.ingresosBrutos,
+  razonSocial: emisor.razonSocial,
+});
+
 /** De lo que se le declaró a ARCA a lo que va en el papel. */
 export function toPdfData(
-  detail: Detail,
+  declared: Detail,
   {
     autorizacion,
     cuit,
@@ -362,6 +391,10 @@ export function toPdfData(
   items?: readonly ItemPdf[],
 ): ResultadoPdf {
   const letter = letterOf(tipo);
+  const own = cliente?.condicionIva === undefined ? undefined : IVA_CONDITIONS[cliente.condicionIva];
+  const detail: Detail =
+    declared.CondicionIVAReceptorId || own === undefined ? declared : { ...declared, CondicionIVAReceptorId: own };
+  const withholding = WITHHOLDING_TITLES[tipo];
   const { CbteFch, Concepto, ImpNeto, ImpOpEx, ImpTotal, ImpTotConc, ImpTrib = 0, MonCotiz = 1, MonId } = detail;
 
   if (!autorizacion || !vencimiento || !CbteFch || Concepto === undefined || ImpTotal === undefined || !MonId) {
@@ -379,6 +412,7 @@ export function toPdfData(
     datos: {
       cae: autorizacion,
       caeFechaVencimiento: toArcaDate(vencimiento),
+      ...(withholding ? { cbteDescripcion: `${WITHHOLDING_LEGEND}\n${withholding}` } : {}),
       cbteDesde: numero,
       cbteFecha: CbteFch,
       cbteLetra: letter,
@@ -386,14 +420,7 @@ export function toPdfData(
       concepto: Concepto,
       ...(condicionVenta ? { condicionVenta } : {}),
       cotizacion: MonCotiz,
-      emisor: {
-        condicionIva: IVA_CONDITION_NAMES[emisor.condicionIva],
-        cuit,
-        domicilioComercial: emisor.domicilio,
-        fechaInicioActividades: toArcaDate(emisor.inicioActividades),
-        iibb: emisor.ingresosBrutos,
-        razonSocial: emisor.razonSocial,
-      },
+      emisor: toIssuer(emisor, cuit),
       ...(isFce(letter, tipo) ? { fce: fceOf(detail) ?? {} } : {}),
       ...optionalDates(detail),
       ...(ImpOpEx ? { importeExento: ImpOpEx } : {}),
@@ -429,6 +456,7 @@ export function toPdfData(
     },
     faltan: [
       ...(items ? [] : (['items'] as const)),
+      ...(detail.CondicionIVAReceptorId ? [] : (['cliente.condicionIva'] as const)),
       ...(isIdentified && !cliente?.nombre?.trim() ? (['cliente.nombre'] as const) : []),
       ...(isIdentified && !cliente?.domicilio?.trim() ? (['cliente.domicilio'] as const) : []),
     ],
@@ -442,15 +470,14 @@ export function datosPdf(resultado: Resultado, venta: Venta, extras: ExtrasPdf):
   }
 
   const { cae, comprobante, numero, vencimientoCae } = resultado;
-  const { cuit, fecha, puntoVenta, tipo, total } = comprobante;
+  const { cuit, fecha, puntoVenta, tipo } = comprobante;
   const prepared = prepare({ ...venta, fecha }, cuit, Date.now());
 
   if (
-    prepared.comprobante.total !== total ||
-    prepared.comprobante.tipo !== tipo ||
-    prepared.comprobante.puntoVenta !== puntoVenta
+    !isDeepStrictEqual({ ...prepared.comprobante, numero }, comprobante) ||
+    !isDeepStrictEqual(prepared.importes, resultado.importes)
   ) {
-    throw invalid('La venta no es la de ese resultado: el total, el tipo o el punto de venta no coinciden.');
+    throw invalid('La venta no es la de ese resultado: el receptor, los importes, la moneda o el tipo no coinciden.');
   }
 
   return toPdfData(

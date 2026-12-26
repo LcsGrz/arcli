@@ -184,20 +184,20 @@ export async function runOperation(
     ...(plazoMs === undefined ? {} : { timeoutMs: plazoMs }),
     ...(kind === 'write' ? { kind } : { kind, ...(senal ? { signal: senal } : {}) }),
   };
-  const answer = await withEvents(options.alPedir, details, async () =>
-    options.enviar ? options.enviar(call, { operacion: name, servicio: service.name }) : callSoap(call),
-  );
+  const answer = await withEvents(options.alPedir, details, async () => {
+    const element = await (options.enviar
+      ? options.enviar(call, { operacion: name, servicio: service.name })
+      : callSoap(call));
+
+    if (output && element.name !== output.element) {
+      throw new ArcaError('RESPUESTA_ILEGIBLE', `ARCA contestó otra cosa a ${name}.`, { enviado: true });
+    }
+
+    return element;
+  });
 
   // Un servicio que el SDK no trae puede no declarar qué contesta: se entrega lo que vino, como texto.
-  if (!output) {
-    return decodeAnswer(service, '', answer);
-  }
-
-  if (answer.name !== output.element) {
-    throw new ArcaError('RESPUESTA_ILEGIBLE', `ARCA contestó otra cosa a ${name}.`, { enviado: true });
-  }
-
-  return decodeAnswer(service, output.type, answer);
+  return decodeAnswer(service, output?.type ?? '', answer);
 }
 
 /**

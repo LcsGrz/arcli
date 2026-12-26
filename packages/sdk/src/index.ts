@@ -64,6 +64,7 @@ export type {
 export type { OpcionesValidar, Problema } from './helpers/invoices/validate.js';
 export { fechasValidas, tiposAsociables, validar } from './helpers/invoices/validate.js';
 export type { OpcionesRecorrido } from './helpers/invoices/walk.js';
+export type { DatosPdfExportacion } from './helpers/pdf/export-pdf.js';
 export type { DatosPdf, EmisorPdf, ExtrasPdf, ResultadoPdf } from './helpers/pdf/pdf-data.js';
 export { datosPdf } from './helpers/pdf/pdf-data.js';
 export type { Cola, OpcionesReintento, ResultadoDeCola, VentaDeLaCola } from './helpers/queue/queue.js';

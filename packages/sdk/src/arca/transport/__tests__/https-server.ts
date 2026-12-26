@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Agent, createServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
-import type { TLSSocket } from 'node:tls';
+import type { TlsOptions, TLSSocket } from 'node:tls';
 import forge from 'node-forge';
 
 /** Un certificado autofirmado, solo para los tests. */
@@ -43,10 +43,10 @@ interface ReceivedRequest {
 type Answer = (response: ServerResponse, received: ReceivedRequest) => void;
 
 /** Una ARCA de mentira, por HTTPS de verdad: el pedido pasa por TLS y por la red de la máquina. */
-export async function startHttpsServer(answer: Answer) {
+export async function startHttpsServer(answer: Answer, tlsOptions: TlsOptions = {}) {
   const { cert, key } = certificateFor('localhost');
   const received: ReceivedRequest[] = [];
-  const server = createServer({ cert, key }, (request, response) => {
+  const server = createServer({ ...tlsOptions, cert, key }, (request, response) => {
     const chunks: Buffer[] = [];
 
     request.on('data', (chunk: Buffer) => chunks.push(chunk));

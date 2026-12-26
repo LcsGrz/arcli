@@ -22,7 +22,7 @@ export interface TicketStore {
   leer(clave: string): Promise<Ticket | undefined>;
 }
 
-/** Guarda los tickets mientras corre el programa. Al reiniciarlo hay que entrar de nuevo. */
+/** Guarda los tickets en memoria. Al reiniciar el programa hay que entrar de nuevo. */
 export function memoryTickets(): TicketStore {
   const tickets = new Map<string, Ticket>();
 
@@ -42,9 +42,9 @@ export interface FileTicketsOptions {
 
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
-/** En Windows, un antivirus u otro programa que lee el archivo traba el rename un momento. */
-const RENAME_ATTEMPTS = 10;
-const RENAME_PAUSE_MS = 50;
+/** En Windows, un antivirus u otro programa que usa el archivo lo traba un momento. */
+const LOCKED_ATTEMPTS = 10;
+const LOCKED_PAUSE_MS = 50;
 
 function isTicket(value: unknown): value is Ticket {
   const { sign, token, vence } = (typeof value === 'object' && value !== null ? value : {}) as Partial<
@@ -70,20 +70,20 @@ function decrypt(bytes: Buffer, key: Uint8Array): string {
   return Buffer.concat([decipher.update(bytes.subarray(IV_BYTES + TAG_BYTES)), decipher.final()]).toString('utf8');
 }
 
-async function renameWithRetry(from: string, to: string): Promise<void> {
+const codeOf = (error: unknown): unknown => (error instanceof Error && 'code' in error ? error.code : undefined);
+
+async function whileLocked<T>(run: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
     try {
-      await rename(from, to);
-
-      return;
+      return await run();
     } catch (error) {
-      const code = error instanceof Error && 'code' in error ? error.code : undefined;
+      const code = codeOf(error);
 
-      if (attempt >= RENAME_ATTEMPTS || (code !== 'EACCES' && code !== 'EBUSY' && code !== 'EPERM')) {
+      if (attempt >= LOCKED_ATTEMPTS || (code !== 'EACCES' && code !== 'EBUSY' && code !== 'EPERM')) {
         throw error;
       }
 
-      await wait(RENAME_PAUSE_MS);
+      await wait(LOCKED_PAUSE_MS);
     }
   }
 }
@@ -111,17 +111,27 @@ export function fileTickets({ carpeta, claveDeCifrado }: FileTicketsOptions): Ti
 
       try {
         await writeFile(temporary, claveDeCifrado ? encrypt(text, claveDeCifrado) : text, { flag: 'wx', mode: 0o600 });
-        await renameWithRetry(temporary, path);
+        await whileLocked(async () => rename(temporary, path));
       } catch (error) {
         await rm(temporary, { force: true }).catch(() => undefined);
 
         throw error;
       }
     },
-    // Uno que falta, está roto o se cifró con otra clave es como no tenerlo: se pide otro.
     leer: async (clave) => {
+      let bytes: Buffer;
+
       try {
-        const bytes = await readFile(pathOf(clave));
+        bytes = await whileLocked(async () => readFile(pathOf(clave)));
+      } catch (error) {
+        if (codeOf(error) === 'ENOENT') return undefined;
+
+        // Está y no se puede abrir, por ejemplo porque es de otro usuario: pedir otro no lo arregla.
+        throw error;
+      }
+
+      // Uno roto o cifrado con otra clave es como no tenerlo: se pide otro.
+      try {
         const ticket: unknown = JSON.parse(claveDeCifrado ? decrypt(bytes, claveDeCifrado) : bytes.toString('utf8'));
 
         return isTicket(ticket) ? ticket : undefined;
