@@ -5,6 +5,8 @@ import { isArcaDown } from '../../lib/errors/connection-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import { causeCodeOf, summarizeError } from '../../lib/errors/error-summary';
 import { errorText } from '../../lib/files/file-error';
+import { type BatchRows, placeLabel, rowOf } from '../../lib/text/batch-place';
+import { upperFirst } from '../../lib/text/title-case';
 
 import { summarizeZodError } from './billing.zod-errors';
 
@@ -47,6 +49,8 @@ type BatchValidationDetails = {
   readonly comprobantes: ReadonlyArray<{
     readonly codigo: ErrorCode;
     readonly error: string;
+    /** Solo si `--cargar` trajo una planilla. */
+    readonly fila?: number;
     readonly indice: number;
     readonly sugerencia: string | null;
     readonly codigoCausa?: ErrorCode;
@@ -60,8 +64,10 @@ export class BatchValidationError extends AppError {
   public constructor(
     public readonly errors: readonly BatchItemError[],
     total: number,
+    /** La fila de cada lugar, si vino de una planilla. */
+    rows?: BatchRows,
   ) {
-    const lines = errors.map((item) => `#${item.index}: ${item.message}`);
+    const lines = errors.map(({ index, message }) => `${upperFirst(placeLabel(index, rows))}: ${message}`);
 
     super(
       [
@@ -74,13 +80,18 @@ export class BatchValidationError extends AppError {
       {
         code: 'BATCH_VALIDATION_ERROR',
         details: {
-          comprobantes: errors.map((item) => ({
-            codigo: item.code,
-            error: item.message,
-            indice: item.index,
-            sugerencia: item.suggestion,
-            ...(item.causeCode && { codigoCausa: item.causeCode }),
-          })),
+          comprobantes: errors.map((item) => {
+            const fila = rowOf(item.index, rows);
+
+            return {
+              codigo: item.code,
+              error: item.message,
+              indice: item.index,
+              sugerencia: item.suggestion,
+              ...(item.causeCode && { codigoCausa: item.causeCode }),
+              ...(fila !== undefined && { fila }),
+            };
+          }),
         } satisfies BatchValidationDetails,
       },
     );

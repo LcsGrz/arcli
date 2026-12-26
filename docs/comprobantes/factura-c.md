@@ -220,11 +220,13 @@ Ej.: `--json`
 
 ### Desde un archivo
 
+La planilla para completar se crea con `arcli planilla` ([cómo se usa](../lotes-y-json.md#desde-una-planilla)).
+
 | Largo | Corto | Qué es |
 | --- | --- | --- |
-| `--cargar <archivo>` |  | Los datos desde un JSON, también varios comprobantes |
+| `--cargar <archivo>` |  | Los datos desde un JSON o una planilla CSV, también varios comprobantes |
 
-Ej.: `--cargar facturas.json`
+Ej.: `--cargar facturas.csv`
 
 ## Para tener en cuenta
 

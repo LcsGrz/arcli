@@ -83,6 +83,7 @@ Se usan una vez, o cada tanto.
 | `arcli datos`          | Lo guardado en esta computadora, sus copias y cómo volver a una                                           |
 | `arcli email`          | Configurar y probar el email desde el que manda ARCLI ([email](email.md))                                 |
 | `arcli pdf`            | Con qué versión se generan los PDF ([PDF](pdf-en-corto.md))                                               |
+| `arcli planilla`       | Crear una planilla para hacer varias facturas juntas ([planilla](lotes-y-json.md#desde-una-planilla))     |
 | `arcli acceso-directo` | Un ícono para abrir ARCLI con doble clic                                                                  |
 | `arcli mcp`            | Conectar ARCLI con Claude u otro programa de IA ([conectar](conectar-con-ia.md))                          |
 | `arcli completado`     | Autocompletado con Tab en bash, zsh o fish                                                                |

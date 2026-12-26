@@ -434,13 +434,25 @@ export const OPTIONS = {
     rows: [['', '--cargar <archivo>', 'Los datos desde un JSON, también varios comprobantes']],
     text: '',
   },
+  cargarPlanilla: {
+    ej: '--cargar facturas.csv',
+    name: 'Desde un archivo',
+    rows: [['', '--cargar <archivo>', 'Los datos desde un JSON o una planilla CSV, también varios comprobantes']],
+    text: 'La planilla para completar se crea con `arcli planilla` ([cómo se usa](../lotes-y-json.md#desde-una-planilla)).',
+  },
 } as const satisfies Record<string, OptionGroup>;
 
 export type OptionKey = keyof typeof OPTIONS;
 
 const BASE_OPT: readonly OptionKey[] = ['pv', 'fecha', 'servicio', 'moneda', 'pdfDatos'];
 const EXPO_OPT: readonly OptionKey[] = ['pv', 'fecha', 'numeracion'];
-export const RUN: readonly OptionKey[] = ['modo', 'entorno', 'pdf', 'email', 'salida', 'cargar'];
+const RUN: readonly OptionKey[] = ['modo', 'entorno', 'pdf', 'email', 'salida'];
+
+/** Las opciones de "Al ejecutar". La planilla de `--cargar` es solo de las facturas A, B y C. */
+export const runOptions = ({ atajo }: Pick<VoucherPage, 'atajo'>): readonly OptionKey[] => [
+  ...RUN,
+  ['fa', 'fb', 'fc'].some((shortcut) => atajo === shortcut) ? 'cargarPlanilla' : 'cargar',
+];
 
 const NC_TIP =
   'La nota de crédito no puede superar el total del comprobante que ajusta, si van en la misma moneda: ARCLI lo revisa antes de emitir.';

@@ -1,6 +1,6 @@
 import type { Command } from 'commander';
 
-import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import { InputValidationError } from '../../lib/errors/app-error';
 import { resolveCuit } from '../../modules/config/arca-profile';
 import { resolveClientFilter } from '../../modules/period-vouchers/period-vouchers.client';
 import {
@@ -23,12 +23,7 @@ import { getGlobalOptions } from '../global-options';
 import { savedClientsAccess } from '../local-clients';
 import { writeLocalDataNoticesAfterJson } from '../local-records';
 import { formatPeriodVouchersAsText } from '../period-vouchers-output';
-import {
-  leftoverNotices,
-  readPeriodVouchers,
-  readReceivedVouchers,
-  writePeriodVouchersExport,
-} from '../period-vouchers-run';
+import { leftoverNotices, readPeriodVouchers, readReceivedVouchers, writeNewExport } from '../period-vouchers-run';
 import { formatReceivedVouchersAsText } from '../received-vouchers-output';
 import { waitingSpinner } from '../voucher-query';
 
@@ -71,7 +66,7 @@ export async function showPeriodVouchers(
   const exporting = (content: (as: ExportFormat) => string) =>
     options.exportar === undefined || format === undefined
       ? undefined
-      : writeExport(options.exportar, content(format), options.reemplazar === true);
+      : writeNewExport(options.exportar, content(format), options.reemplazar === true);
 
   if (options.recibidos) {
     const received = await readReceivedVouchers(runtime, owner, { periodo, tipo }, waiting.onWaiting).finally(() =>
@@ -124,19 +119,4 @@ function rejectIssuedFilters({ cliente, puntoVenta, pv }: PeriodVouchersOptions)
       'Sacalo. A los recibidos los filtran el tipo y el período.',
     );
   }
-}
-
-/** El archivo exportado; uno que ya está no se pisa sin `--reemplazar`. */
-function writeExport(file: string, content: string, replace: boolean) {
-  const written = writePeriodVouchersExport(file, content, replace);
-
-  if (written.kind === 'exists') {
-    throw new AppError(`Ya existe ${written.path}: no se tocó.`, {
-      code: 'FILE_REPLACE_CONFIRMATION',
-      details: { path: written.path },
-      suggestion: 'Para pisarlo, sumá `--reemplazar`; para dejarlo, exportá con otro nombre.',
-    });
-  }
-
-  return written;
 }

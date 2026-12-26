@@ -70,7 +70,7 @@ export function registerBillingOptions(command: Command): void {
     )
     .option('--punto-venta <numero>', 'punto de venta (alias: --pv)', integerOption('--punto-venta'))
     .option('--pv <numero>', 'alias de --punto-venta', integerOption('--pv'))
-    .option('--cargar <ruta>', 'cargar datos base desde un archivo JSON')
+    .option('--cargar <ruta>', 'cargar datos base desde un archivo JSON o, en facturas A, B y C, una planilla CSV')
     .option(
       '-f, --fecha <fecha>',
       'fecha del comprobante; acepta D, D/M, D/M/YY o D/M/YYYY con - o /, hoy, ayer, +N o -N (días desde hoy)',

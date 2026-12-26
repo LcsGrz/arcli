@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 
 import { expected } from '../../lib/objects/expected';
+import { type BatchRows, rowOf } from '../../lib/text/batch-place';
 import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
 import { assertSchedulableBilling } from '../../modules/billing/billing.pending';
@@ -101,6 +102,8 @@ export async function writeResultsWithPdfs(
     /** Ver `PdfStepOptions.records`. */
     readonly records?: CorrectableRecords;
     readonly output: Parameters<typeof writeBillingCommandResults>[1];
+    /** La fila de cada lugar del lote, si vino de una planilla. */
+    readonly rows?: BatchRows;
   },
 ): Promise<boolean> {
   const saves = results.map(localSaveOfBilling);
@@ -134,6 +137,7 @@ export async function writeResultsWithPdfs(
         interruption: options.interruption,
         positions,
         raw: options.output.raw,
+        rows: options.rows,
         view: Boolean(options.batchViewShown) && options.interactive,
       });
     } finally {
@@ -361,17 +365,20 @@ export async function executeBillingCommand(
       isBatch: plan.total > 1,
       json: runtime.outputJson,
       pendings,
+      rows: plan.rows,
     };
     const gateways = dependencies.createGateways(runtime);
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
     const emailWarnings = voucherEmailWarner(runtime.config);
+    // El aviso de la planilla ya salió en stderr: con `--json` va también en `avisos`.
+    const fileWarnings = runtime.outputJson && plan.notice !== undefined ? [plan.notice] : [];
     const previewOptions = {
       clock,
-      extraWarnings: [...certificateWarnings(runtime), ...(options.extraWarnings ?? [])],
+      extraWarnings: [...certificateWarnings(runtime), ...fileWarnings, ...(options.extraWarnings ?? [])],
       gateways,
       // `--revisar` no emite, pero revisa lo que se va a emitir.
       inputWarnings: (input: BillingCommandInput) => emailWarnings(input, reviewing || wasForEmission(input)),
-      savedWarnings: savedWarningsFor(runtime),
+      savedWarnings: savedWarningsFor(runtime, plan.rows),
       plan,
       runtime,
     };
@@ -383,11 +390,19 @@ export async function executeBillingCommand(
         reviewBilling({ ...previewOptions, extraWarnings: options.extraWarnings ?? [] }),
       );
 
-      writeVoucherReview(buildVoucherReview({ errors, generalWarnings: certificateWarnings(runtime), valid: items }), {
-        batch: plan.isBatch,
-        environment: runtime.environment,
-        outputJson: runtime.outputJson,
-      });
+      writeVoucherReview(
+        buildVoucherReview({
+          errors,
+          generalWarnings: [...certificateWarnings(runtime), ...fileWarnings],
+          rows: plan.rows,
+          valid: items,
+        }),
+        {
+          batch: plan.isBatch,
+          environment: runtime.environment,
+          outputJson: runtime.outputJson,
+        },
+      );
 
       return;
     }
@@ -424,6 +439,7 @@ export async function executeBillingCommand(
       batch: plan.isBatch,
       items,
       modeSource: plan.modeSource,
+      rows: plan.rows,
       runtime,
       useRaw,
       voucherLabel: voucherKind ? formatVoucherWithArticle(voucherKind) : 'este comprobante',
@@ -453,13 +469,16 @@ export async function executeBillingCommand(
       inputs,
       interactive: !runtime.outputJson && isInteractiveTerminal(),
       records: () => openLocalVoucherRecords(runtime),
+      rows: plan.rows,
       output: {
         batch: plan.isBatch,
         environment: runtime.environment,
         outputJson: runtime.outputJson,
         // Cada resultado con su lugar en el archivo, tambien en un lote cortado o con sacados: `results` sigue a
         // `preview.items` uno a uno.
-        positions: plan.isBatch ? preview.items.map(({ index }) => ({ index, total: plan.total })) : undefined,
+        positions: plan.isBatch
+          ? preview.items.map(({ index }) => ({ index, row: rowOf(index, plan.rows), total: plan.total }))
+          : undefined,
         previewShown,
         raw: useRaw,
       },
@@ -481,6 +500,7 @@ export async function executeBillingCommand(
         cleanUp: pendings.cleanUp,
         environment: runtime.environment,
         isBatch: plan.isBatch,
+        rows: plan.rows,
         writeNotices: pendings.writeNotices,
       },
       async ({ seenSales, willAsk: asksIfRepeated }) => {

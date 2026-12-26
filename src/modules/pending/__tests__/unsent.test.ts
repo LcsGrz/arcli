@@ -38,6 +38,12 @@ describe('leavePending', () => {
     expect(left.notSaved.map(({ index }) => index)).toEqual([3]);
     expect(savedPendingsText(left, SCOPE)).toContain('Quedaron pendientes en esta computadora #2 y #5:');
     expect(notSavedPendingsText(left, SCOPE)).toMatch(/^No quedó pendiente el #3: /);
+
+    // De una planilla con la fila 3 en blanco.
+    const inSheet = { ...SCOPE, rows: [2, 4, 5, 6, 7] };
+
+    expect(savedPendingsText(left, inSheet)).toContain('en esta computadora las filas 4 y 7:');
+    expect(notSavedPendingsText(left, inSheet)).toMatch(/^No quedó pendiente el de la fila 5: /);
   });
 
   it('si alguno llevaba email, dice que al reintentarlo no se manda; si no, no lo nombra', async () => {

@@ -1,3 +1,4 @@
+import type { BatchRows } from '../../lib/text/batch-place';
 import { findLimitWarning, type LimitWarningInput } from '../billed-summary/limit-warning';
 import type { PendingStore } from '../pending/pending-store';
 import { findScheduledAlike } from '../pending/scheduled';
@@ -14,13 +15,15 @@ export type SavedWarnings = (vouchers: readonly VoucherToIssue[]) => Promise<Rea
 
 export interface SavedWarningsInput extends Omit<LimitWarningInput, 'vouchers'> {
   readonly pendings: Pick<PendingStore, 'findAlike'>;
+  /** La fila de cada lugar, si vino de una planilla. */
+  readonly rows?: BatchRows;
   /** Los del lote, o el único. */
   readonly vouchers: readonly VoucherToIssue[];
 }
 
 /** Si ya hay uno igual, emitido o programado, en cada uno, y si se pasa el tope del monotributo, una vez, en el primero. */
 export async function findSavedWarnings(input: SavedWarningsInput): Promise<ReadonlyArray<readonly string[]>> {
-  const repeated = await findRepeatedVouchers(input.vouchers, input.records);
+  const repeated = await findRepeatedVouchers(input.vouchers, input.records, input.rows);
   const scheduled = await Promise.all(
     input.vouchers.map(({ request }) => findScheduledAlike(request, input.pendings).catch(() => [])),
   );

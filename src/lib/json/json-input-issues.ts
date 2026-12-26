@@ -68,12 +68,18 @@ function suggestKey(unknownKey: string, parent: string, keys: JsonInputKeys): st
     return hint;
   }
 
-  const ranked = validKeys
-    .map((key) => ({ distance: editDistance(normalized, normalizeKey(key)), key }))
+  return closestName(unknownKey, validKeys);
+}
+
+/** El nombre más parecido a lo escrito, si alguno se parece: sin contar mayúsculas, espacios ni guiones. */
+export function closestName(written: string, names: readonly string[]): string | undefined {
+  const normalized = normalizeKey(written);
+  const ranked = names
+    .map((name) => ({ distance: editDistance(normalized, normalizeKey(name)), name }))
     .sort((left, right) => left.distance - right.distance);
   const best = ranked[0];
 
-  return best && best.distance <= Math.max(1, Math.floor(normalized.length / 4)) ? best.key : undefined;
+  return best && best.distance <= Math.max(1, Math.floor(normalized.length / 4)) ? best.name : undefined;
 }
 
 function formatPath(path: readonly PropertyKey[]): string {

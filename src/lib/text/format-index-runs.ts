@@ -1,5 +1,5 @@
-/** Los seguidos juntos: de tres en adelante, el rango (`#3 a #5`). Tambien la linea de la vista del lote. */
-export function formatIndexRuns(indexes: readonly number[]): string[] {
+/** Los seguidos juntos: de tres en adelante, el rango (`#3 a #5`). `mark`, lo que va antes de cada número. */
+export function formatIndexRuns(indexes: readonly number[], mark = '#'): string[] {
   const runs: number[][] = [];
 
   for (const index of indexes) {
@@ -13,6 +13,6 @@ export function formatIndexRuns(indexes: readonly number[]): string[] {
   }
 
   return runs.flatMap((run) =>
-    run.length < 3 ? run.map((index) => `#${index}`) : [`#${run[0]} a #${run[run.length - 1]}`],
+    run.length < 3 ? run.map((index) => `${mark}${index}`) : [`${mark}${run[0]} a ${mark}${run[run.length - 1]}`],
   );
 }
