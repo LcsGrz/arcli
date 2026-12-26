@@ -132,7 +132,7 @@ Si tenés [ítems guardados](items.md), no hace falta escribirlos de nuevo. Vale
 - **La moneda.** Solo se muestran los que están en la moneda del comprobante; si hay otros, lo dice al pie. Sin ninguno en esa moneda, pregunta como siempre.
 - **Cambiarlo.** En el editor, otra cantidad u otro precio valen solo para este comprobante y el ítem sigue siendo ese. Con otra descripción u otra unidad es un ítem escrito. Lo guardado no cambia.
 - **Si cambiás la moneda** después de elegirlo, no se puede confirmar el total hasta que modifiques el ítem y escribas su precio: el guardado no se convierte.
-- **Guardar uno.** En el editor, **G** marca la fila de un ítem escrito (otra vez G la desmarca) y Enter lo guarda, sin preguntar nada: sin alias, en la moneda del comprobante. No se ofrece en uno ya guardado ni en una seña o una bonificación. Si no se puede guardar, avisa y la factura sigue.
+- **Guardar uno.** En el editor, **G** marca la fila de un ítem escrito (otra vez G la desmarca) y Enter lo guarda, sin preguntar nada: sin alias, en la moneda del comprobante. No se ofrece en uno ya guardado ni en una seña o una bonificación. Si ya tenés uno con esa descripción en esa moneda, no crea otro ni cambia el guardado: lo dice. Si no se puede guardar, avisa y la factura sigue.
 - **Comando equivalente.** Un ítem guardado va como `--item "@remera|2"`, o `"@remera|2|18000"` con otro precio ([en `--item`](items.md#facturar-con-ítems-guardados)).
 
 Al emitir se anota su último uso.
