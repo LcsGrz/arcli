@@ -939,7 +939,7 @@ Lo que se vende siempre, con su precio final (IVA incluido), guardado en esta co
 
 - `arcli items [texto]`: `{items: [Item]}`. El texto busca por descripción, alias o código.
 - `arcli items ver <item>`: alias, descripción entera o id. `Item` más `avisos`.
-- `arcli items agregar <descripcion> --precio <numero>`, con `--alias`, `--unidad` (por defecto `unidad`), `--moneda` (por
+- `arcli items agregar <descripcion> --precio <numero>`, con `--alias`, `--unidad` (por defecto `unidad`; `kilos` se guarda `kg`), `--moneda` (por
   defecto pesos) y `--codigo`: `Item` más `avisos`. `arcli items editar <item>`: los mismos y `--descripcion`; para vaciar,
   `--sin-alias` y `--sin-codigo`.
 - `arcli items eliminar <item> --confirmar`: `{eliminado: {id, alias, descripcion}, avisos}`. Solo si la persona lo pide.

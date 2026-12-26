@@ -1396,18 +1396,18 @@ Lo que se vende siempre, guardado en esta computadora con su precio, en la misma
 
 `<item>` es su alias, su descripción entera o su id, sin importar tildes ni mayúsculas; una `@` adelante se ignora. Si es el alias de uno y la descripción de otro, gana el alias: al otro se llega por su id, que está en `--json`, o poniéndole un alias. Si no está, `ITEM_NOT_FOUND`, con hasta 3 parecidos en la sugerencia. Una descripción que tienen varios es `INPUT_VALIDATION_ERROR`, con cada uno en `detalles.items`.
 
-| Flag                          | En                                | Descripción                                                                                                                               |
-| ----------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `--precio <numero>`           | `agregar`, `editar`               | El precio final, con IVA incluido: `15000`, `"15.000"` o `"1.500,50"`. De 0 en adelante, con hasta 2 decimales. Al agregar es obligatorio |
-| `--descripcion <texto>`       | `editar`                          | Cómo sale en el comprobante (en `agregar` es el argumento)                                                                                |
-| `--alias <texto>`             | `agregar`, `editar`               | Un nombre corto, único. No puede ser solo números                                                                                         |
-| `--unidad <texto>`            | `agregar`, `editar`               | Por qué unidad es el precio (`kg`, `hora`); sin indicar, `unidad`                                                                         |
-| `--moneda <codigo>`           | `agregar`, `editar`               | La moneda del precio, código ISO o de ARCA; sin indicar, pesos. Cambiarla no convierte el precio                                          |
-| `--codigo <texto>`            | `agregar`, `editar`               | El código del producto                                                                                                                    |
-| `--sin-alias`, `--sin-codigo` | `editar`                          | Vacían ese dato                                                                                                                           |
-| `--moneda <codigo>`           | `aumentar`, `reducir`             | Sin nombrar ítems, los de esta moneda; sin indicar, pesos. Con ítems nombrados no va                                                      |
-| `--redondear <numero>`        | `aumentar`, `reducir`             | Al múltiplo más cercano de ese número; la mitad, para arriba. Sin indicar, al centavo                                                     |
-| `--confirmar`                 | `eliminar`, `aumentar`, `reducir` | Sin preguntar. Sin terminal o con `--json`, hace falta                                                                                    |
+| Flag                          | En                                | Descripción                                                                                                                                    |
+| ----------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--precio <numero>`           | `agregar`, `editar`               | El precio final, con IVA incluido: `15000`, `"15.000"` o `"1.500,50"`. De 0 en adelante, con hasta 2 decimales. Al agregar es obligatorio      |
+| `--descripcion <texto>`       | `editar`                          | Cómo sale en el comprobante (en `agregar` es el argumento)                                                                                     |
+| `--alias <texto>`             | `agregar`, `editar`               | Un nombre corto, único. No puede ser solo números                                                                                              |
+| `--unidad <texto>`            | `agregar`, `editar`               | Por qué unidad es el precio (`kg`, `hora`); sin indicar, `unidad`. Una [común](validation-rules.md#unidades-comunes) se guarda por su singular |
+| `--moneda <codigo>`           | `agregar`, `editar`               | La moneda del precio, código ISO o de ARCA; sin indicar, pesos. Cambiarla no convierte el precio                                               |
+| `--codigo <texto>`            | `agregar`, `editar`               | El código del producto                                                                                                                         |
+| `--sin-alias`, `--sin-codigo` | `editar`                          | Vacían ese dato                                                                                                                                |
+| `--moneda <codigo>`           | `aumentar`, `reducir`             | Sin nombrar ítems, los de esta moneda; sin indicar, pesos. Con ítems nombrados no va                                                           |
+| `--redondear <numero>`        | `aumentar`, `reducir`             | Al múltiplo más cercano de ese número; la mitad, para arriba. Sin indicar, al centavo                                                          |
+| `--confirmar`                 | `eliminar`, `aumentar`, `reducir` | Sin preguntar. Sin terminal o con `--json`, hace falta                                                                                         |
 
 ```bash
 arcli items agregar "Remera lisa" --precio 15000 --alias remera

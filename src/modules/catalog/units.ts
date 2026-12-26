@@ -12,8 +12,11 @@ export interface CommonUnit {
   readonly aliases: readonly string[];
 }
 
+/** La de un ítem que no dice otra. */
+export const DEFAULT_UNIT = 'unidad';
+
 export const COMMON_UNITS: readonly CommonUnit[] = [
-  { arcaCode: 7, singular: 'unidad', plural: 'unidades', aliases: ['u'] },
+  { arcaCode: 7, singular: DEFAULT_UNIT, plural: 'unidades', aliases: ['u'] },
   { arcaCode: EXPORT_OTHER_UNIT_CODE, singular: 'hora', plural: 'horas', aliases: ['h', 'hs'] },
   { arcaCode: 1, singular: 'kg', plural: 'kg', aliases: ['kilo', 'kilos', 'kilogramo', 'kilogramos'] },
   { arcaCode: 14, singular: 'gramo', plural: 'gramos', aliases: ['g', 'gr'] },

@@ -1,6 +1,7 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { isSameCurrency } from '../catalog/currency-codes';
 import { formatCurrencyLabel } from '../catalog/labels';
+import { DEFAULT_UNIT } from '../catalog/units';
 import type { VoucherItemInput } from '../vouchers/voucher-item';
 import {
   isSavedItemJson,
@@ -9,7 +10,7 @@ import {
   type WrittenItemJson,
 } from '../vouchers/voucher-item.json-input';
 
-import { DEFAULT_ITEM_UNIT, findItem, withoutItemMark } from './item-rules';
+import { findItem, withoutItemMark } from './item-rules';
 import type { StoredItem } from './item-store';
 
 /**
@@ -63,7 +64,7 @@ function savedVoucherItem(
       // El precio escrito es el del comprobante: la moneda del guardado no cuenta.
       ...(precioUnitario === undefined ? { storedPrice: { currency: moneda, ref: withoutItemMark(ref) } } : {}),
     },
-    unit: unidad === DEFAULT_ITEM_UNIT ? undefined : unidad,
+    unit: unidad === DEFAULT_UNIT ? undefined : unidad,
     unitPrice: precioUnitario ?? precio,
   };
 }

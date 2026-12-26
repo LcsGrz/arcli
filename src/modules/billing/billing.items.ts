@@ -1,6 +1,7 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { AMOUNT_DECIMALS } from '../../lib/numbers/argentine-amount';
 import { DEFAULT_EXPORT_UNIT_CODE } from '../catalog/export-values';
+import { DEFAULT_UNIT } from '../catalog/units';
 import { assertItemValues, sumItems, type VoucherItemInput } from '../vouchers/voucher-item';
 
 import { PDF_DESCRIPTION_MAX } from './pdf-description';
@@ -35,7 +36,7 @@ function assertLength(value: string | undefined, label: string, max: number): vo
 function unitText({ description, unit }: VoucherItemInput): string | undefined {
   const text = String(unit ?? '').trim();
 
-  if (text === '' || text.toLowerCase() === 'unidad' || Number(text) === DEFAULT_EXPORT_UNIT_CODE) {
+  if (text === '' || text.toLowerCase() === DEFAULT_UNIT || Number(text) === DEFAULT_EXPORT_UNIT_CODE) {
     return undefined;
   }
 

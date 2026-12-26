@@ -103,6 +103,18 @@ describe('arcli items: agregar, listar, buscar y ver', () => {
     });
   });
 
+  it('una unidad común se guarda y se muestra por su singular, también al editar', async () => {
+    json(await add('Consultoría', '--precio', '60', '--unidad', 'hs', '--json'));
+
+    expect(plain((await run('items')).stdout)).toContain('Consultoría $ 60 por hora');
+    expect(plain((await run('items', 'ver', 'consultoria')).stdout)).toContain('Unidad hora');
+    expect(json(await run('items', 'editar', 'consultoria', '--unidad', 'kilos', '--json'))).toMatchObject({
+      unidad: 'kg',
+    });
+    json(await run('items', 'editar', 'consultoria', '--unidad', 'unidades', '--json'));
+    expect(plain((await run('items')).stdout)).not.toContain('por');
+  });
+
   it.each([
     [['Remera'], 'INPUT_VALIDATION_ERROR'],
     [['Remera', '--precio', '-5'], 'INPUT_VALIDATION_ERROR'],

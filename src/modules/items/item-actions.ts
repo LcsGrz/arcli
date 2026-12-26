@@ -3,10 +3,11 @@ import { describeInvalidInput } from '../../lib/errors/input-issue';
 import { amountFlagReason, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { defined } from '../../lib/objects/defined';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
+import { DEFAULT_UNIT } from '../catalog/units';
 
 import { itemNotFoundError, itemPricesChangedError } from './item-errors';
 import type { ItemPricesPlan } from './item-prices';
-import { DEFAULT_ITEM_UNIT, findItem, normalizeItem } from './item-rules';
+import { findItem, normalizeItem } from './item-rules';
 import type { ItemChanges, ItemStore, StoredItem } from './item-store';
 
 /**
@@ -40,7 +41,7 @@ function parsePrice(raw: string): number {
 /** `items agregar`: sin moneda, pesos; sin unidad, `unidad`. */
 export async function addItem(
   store: ItemStore,
-  { descripcion = '', moneda = ARCA_LOCAL_CURRENCY_CODE, precio, unidad = DEFAULT_ITEM_UNIT, ...rest }: ItemInput,
+  { descripcion = '', moneda = ARCA_LOCAL_CURRENCY_CODE, precio, unidad = DEFAULT_UNIT, ...rest }: ItemInput,
 ): Promise<StoredItem> {
   if (precio === undefined) {
     throw new InputValidationError('Falta el precio del ítem: pasalo con `--precio`.');

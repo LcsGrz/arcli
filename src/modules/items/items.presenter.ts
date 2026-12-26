@@ -11,10 +11,11 @@ import {
 } from '../../ui/components';
 import { panelContentWidth, renderKeyValueRows, resolveKeyValueLabelWidth } from '../../ui/primitives';
 import { formatCurrencyLabel, formatMoneyLabel } from '../catalog/labels';
+import { DEFAULT_UNIT } from '../catalog/units';
 import { SAVED_REMOVAL_NOTE } from '../local-data/local-save.presenter';
 
 import type { ItemPriceChange, ItemPricesPlan } from './item-prices';
-import { DEFAULT_ITEM_UNIT, withoutItemMark } from './item-rules';
+import { withoutItemMark } from './item-rules';
 import type { ItemData, StoredItem } from './item-store';
 
 /** Cómo se ven los ítems guardados: el `Item` del `--json` y los textos de `arcli items` y sus subcomandos. */
@@ -90,7 +91,7 @@ export const serializeItemPrices = (
 
 /** `$ 15.000`, o `$ 1.200 por kg` si no va por unidad. */
 const formatItemPrice = ({ moneda, precio, unidad }: ItemData): string =>
-  `${formatMoneyLabel(precio, moneda)}${unidad === DEFAULT_ITEM_UNIT ? '' : ` por ${unidad}`}`;
+  `${formatMoneyLabel(precio, moneda)}${unidad === DEFAULT_UNIT ? '' : ` por ${unidad}`}`;
 
 const countOf = (count: number) => (count === 1 ? '1 ítem' : `${count} ítems`);
 

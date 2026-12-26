@@ -37,6 +37,20 @@ describe('normalizeItem', () => {
     });
   });
 
+  it.each([
+    ['kilos', 'kg'],
+    ['Kg', 'kg'],
+    ['hs', 'hora'],
+    ['Unidades', 'unidad'],
+    ['u', 'unidad'],
+    ['7', 'unidad'],
+    ['m2', 'm²'],
+    ['docenas', 'docena'],
+    ['Bolsas de 25 kg', 'Bolsas de 25 kg'],
+  ])('la unidad "%s" se guarda "%s"', (unidad, expected) => {
+    expect(normalizeItem(itemData({ unidad })).unidad).toBe(expected);
+  });
+
   it('el precio puede ser 0 y llegar al importe más grande que recibe ARCA', () => {
     expect(normalizeItem(itemData({ precio: 0 })).precio).toBe(0);
     expect(normalizeItem(itemData({ precio: 9_999_999_999_999.99 })).precio).toBe(9_999_999_999_999.99);

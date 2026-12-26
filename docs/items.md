@@ -18,7 +18,7 @@ arcli items eliminar remera
 Hacen falta la descripción, como querés que salga en el comprobante, y `--precio`. Lo demás es opcional:
 
 - `--precio`: el precio final, con IVA incluido, de una unidad. Puede ser 0. Con coma, entre comillas: `"1.500,50"`.
-- `--unidad`: por qué unidad es el precio (`kg`, `hora`, `m²`); si no la decís, `unidad`.
+- `--unidad`: por qué unidad es el precio (`kg`, `hora`, `m²`); si no la decís, `unidad`. Una de las [comunes](validation-rules.md#unidades-comunes) se guarda siempre igual, la escribas como la escribas: `kilos` queda `kg` y `hs`, `hora`. Otra queda como la escribiste.
 - `--moneda`: la moneda del precio, con el código ISO (`USD`) o el de ARCA (`DOL`); si no la decís, pesos. El precio queda en esa moneda: no se convierte.
 - `--alias`: un nombre corto para encontrarlo (`remera`). No puede ser solo números, empezar con `@` ni repetirse en otro ítem.
 - `--codigo`: el código del producto.
