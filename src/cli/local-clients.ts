@@ -8,7 +8,7 @@ import { describeSavedClientUses } from '../modules/clients/client-warnings.pres
 import { resolveCuit } from '../modules/config/arca-profile';
 import { type BankAccount, listBankAccounts } from '../modules/config/bank-accounts';
 import { type ArcliConfig, areBackupsEnabled } from '../modules/config/config.schemas';
-import type { ItemStore } from '../modules/items/item-store';
+import type { ItemStore, StoredItem } from '../modules/items/item-store';
 import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
 import type { LocalDatabaseRef } from '../modules/local-data/local-data-status';
 import {
@@ -88,12 +88,14 @@ const guardItems = (store: ItemStore, guard: Guard): ItemStore => ({
   create: guard((data) => store.create(data)),
   list: guard(() => store.list()),
   remove: guard((id) => store.remove(id)),
+  touch: guard((ids) => store.touch(ids)),
   update: guard((updates) => store.update(updates)),
 });
 
 /**
  * Facturar a un cliente guardado (`--cliente`, CLIENTES-1 PR 3): la base se abre recién en la primera búsqueda, así un
- * comando sin `--cliente` ni clave `cliente` no toca clientes.db.
+ * comando sin `--cliente` ni clave `cliente` no toca clientes.db. Los ítems guardados que se nombran al facturar están en
+ * la misma base y siguen la misma regla.
  */
 export interface SavedClientsAccess {
   /** `findClient` sobre la base: `CLIENT_NOT_FOUND` con los parecidos, o `LOCAL_DATA_ERROR` si no se puede leer. */
@@ -103,6 +105,8 @@ export interface SavedClientsAccess {
    * puede leer (`LOCAL_DATA_ERROR`). Abre la base, así después del CAE `touchStore` la tiene para guardar.
    */
   readonly list: () => Promise<readonly StoredClient[]>;
+  /** Los ítems guardados, para los que se nombran al facturar. Se leen una vez, también en un lote. */
+  readonly items: () => Promise<readonly StoredItem[]>;
   /** Los avisos de la base que no cortan (las copias que no se pudieron hacer al anotar el último uso). */
   readonly notices: () => LocalSaveNotice[];
   /**
@@ -110,6 +114,8 @@ export interface SavedClientsAccess {
    * (`--guardar-cliente`); sin ninguna búsqueda, nada.
    */
   readonly touchStore: () => ClientStore | undefined;
+  /** Para anotar el último uso de los ítems después del CAE; si no se leyeron, nada. */
+  readonly itemStore: () => ItemStore | undefined;
 }
 
 export function savedClientsAccess(
@@ -117,12 +123,17 @@ export function savedClientsAccess(
   options: OpenLocalClientsOptions = {},
 ): SavedClientsAccess {
   let opened: LocalClients | undefined;
+  let openedItems: LocalSaved<ItemStore> | undefined;
+  let items: Promise<readonly StoredItem[]> | undefined;
   const open = () => (opened ??= openLocalClients(config, options));
 
   return {
     find: (ref) => findClient(open().store, ref),
+    itemStore: () => openedItems?.store,
+    items: () => (items ??= (openedItems ??= openLocalItems(config, options)).store.list()),
     list: () => open().store.list(),
-    notices: () => (opened?.takeBackupWarnings() ?? []).map((text) => ({ text })),
+    notices: () =>
+      [opened, openedItems].flatMap((saved) => saved?.takeBackupWarnings() ?? []).map((text) => ({ text })),
     touchStore: () => opened?.store,
   };
 }

@@ -4,13 +4,15 @@ import type { DateInputRole } from '../../lib/dates/date-input-text';
 import { resolveRelativeDateInput } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { isSameCbu } from '../../lib/identity/cbu';
+import { resolveBillingCurrencyCode } from '../catalog/currency-codes';
 import type { VoucherShortcut } from '../catalog/voucher-kind.types';
 import { discriminatesIva, getVoucherKindByShortcut, isFceInvoice } from '../catalog/voucher-kind-map';
 import { formatVoucherSubject } from '../catalog/voucher-names';
 import { resolveBankAccountChoice } from '../config/bank-account-choice';
 import { type BankAccount, describeBankAccounts, requireBankAccount } from '../config/bank-accounts';
+import type { StoredItem } from '../items/item-store';
+import { assertSavedItemCurrencies, voucherItemsOf } from '../items/saved-items';
 import { isForeignAssociated, mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
-import { itemsFromJson } from '../vouchers/voucher-item.json-input';
 
 import { resolveConfigExchangeRate } from './billing.currency';
 import { type BillingDefaults, savedBankAccounts } from './billing.defaults';
@@ -39,6 +41,8 @@ export interface BillingInputLayers {
   readonly flags: BillingFlagInput;
   /** La referencia de las fechas relativas. */
   readonly now: Date;
+  /** Los ítems guardados, si se nombró alguno (`lookupSavedItems`). */
+  readonly savedItems?: readonly StoredItem[];
   readonly shortcut: VoucherShortcut;
 }
 
@@ -261,6 +265,7 @@ function defaultIvaRateFor({ defaults, shortcut }: BillingInputLayers): BillingD
 /** Los ítems escritos. Con ellos el total es su suma: no van con el monto ni, por ahora, con más de una alícuota. */
 function resolveItems(
   layers: BillingInputLayers,
+  currencyCode: string | undefined,
   taxed: Pick<BillingCommandInput, 'exemptAmount' | 'untaxedAmount'> & { readonly rateAmounts?: unknown },
 ) {
   const { file, flags, shortcut } = layers;
@@ -298,17 +303,22 @@ function resolveItems(
     }
   }
 
-  return parseBillingItems(itemsFromJson(items));
+  const voucherItems = voucherItemsOf(items, layers.savedItems);
+
+  assertSavedItemCurrencies(voucherItems, resolveBillingCurrencyCode(currencyCode));
+
+  return parseBillingItems(voucherItems);
 }
 
-export function resolveAmounts(layers: BillingInputLayers) {
+/** `currencyCode`: la del comprobante, ya resuelta (`resolveCurrency`). */
+export function resolveAmounts(layers: BillingInputLayers, currencyCode: string | undefined) {
   const { file, flags } = layers;
   // --alicuota TASA tambien pisa las "alicuotas" del archivo.
   const rateAmounts = flags.alicuotas ?? (flags.alicuotaIva ? undefined : file.alicuotas);
   // En el archivo, un 0 es "no hay" (un JSON generado suele traer los ceros); con el flag sigue siendo error.
   const exemptAmount = flags.importeExento ?? (file.importeExento || undefined);
   const untaxedAmount = flags.importeNoGravado ?? (file.importeNoGravado || undefined);
-  const items = resolveItems(layers, { exemptAmount, rateAmounts, untaxedAmount });
+  const items = resolveItems(layers, currencyCode, { exemptAmount, rateAmounts, untaxedAmount });
   // Sin redondear: un monto con mas de 2 decimales es un error del schema, no se ajusta en silencio.
   const totalAmount = items ? billingItemsTotal(items) : written(layers, 'montoTotal');
 

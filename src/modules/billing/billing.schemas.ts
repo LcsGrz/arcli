@@ -194,6 +194,8 @@ export const billingCommandFields = z.object({
         code: z.string().optional(),
         description: z.string(),
         quantity: z.number(),
+        /** El ítem guardado del que salió, para anotar su último uso. */
+        savedItem: z.object({ id: z.string() }).optional(),
         unit: z.string().optional(),
         unitPrice: z.number(),
       }),

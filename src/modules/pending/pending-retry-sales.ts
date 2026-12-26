@@ -33,6 +33,7 @@ import {
 import { emitExport, previewExport } from '../export/export.emission';
 import { resolveExportInput } from '../export/export.input';
 import { readExportJsonInput } from '../export/export.json-input';
+import { withSavedItems } from '../export/export.pending';
 import { ExportService, resolveExportNumbers } from '../export/export.service';
 import type { ExportIssuedVoucher, ExportVoucherInput, ExportVoucherPayload } from '../export/export.types';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
@@ -300,6 +301,7 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
   });
   const input: ExportVoucherInput = {
     ...resolved.input,
+    items: withSavedItems(resolved.input.items, pending.contexto?.itemsGuardados),
     requestId: request?.Id,
     savedClient: clientLink(pending),
     voucherNumber: request?.Cbte_nro,

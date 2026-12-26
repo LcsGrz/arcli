@@ -11,11 +11,21 @@ import {
 } from '../../modules/clients/client-to-save';
 import { type ExportInputOptions, type ExportInputPlan, resolveExportInput } from '../../modules/export/export.input';
 import { type ExportJsonInput, readExportJsonInput } from '../../modules/export/export.json-input';
-import { type ExportSavedClient, lookupExportSavedClient } from '../../modules/export/export.saved-client';
+import { lookupExportSavedClient } from '../../modules/export/export.saved-client';
+import type { StoredItem } from '../../modules/items/item-store';
+import { lookupSavedItems } from '../../modules/items/saved-items';
 import { readJsonFile } from '../../services/files/read-json-file';
 import { systemClock } from '../../services/time/system-clock';
 
 import { readExportFlags } from './export.command.flags';
+
+/** Lo guardado que se lee solo si hace falta (`savedClientsAccess`): los clientes, para guardar uno, y los ítems. */
+interface SavedSources {
+  readonly items?: () => Promise<readonly StoredItem[]>;
+  readonly list?: () => Promise<readonly StoredClient[]>;
+}
+
+type SavedForExport = Pick<ExportInputOptions, 'clientsForSaving' | 'savedClient' | 'savedItems'>;
 
 type ExportPlanOptions = Pick<ExportInputOptions, 'defaultEmit' | 'emitterCuit' | 'voucherKind'>;
 
@@ -37,17 +47,15 @@ function planOf(
   read: ReturnType<typeof readExportCommand>,
   { defaultEmit, emitterCuit, voucherKind = EXPORT_VOUCHER_KIND }: ExportPlanOptions,
   clock: Clock,
-  savedClient: ExportSavedClient | undefined,
-  clientsForSaving?: readonly StoredClient[],
+  saved: SavedForExport = {},
 ): ExportInputPlan {
   return resolveExportInput({
-    clientsForSaving,
+    ...saved,
     defaultEmit,
     emitterCuit,
     file: read.file,
     flags: read.flags,
     now: clock.now(),
-    savedClient,
     voucherKind,
   });
 }
@@ -63,15 +71,15 @@ export function parseExportCommandPlan(
   options: ExportPlanOptions = {},
   clock: Clock = systemClock,
 ): ExportInputPlan {
-  return planOf(readExportCommand(command, options.voucherKind), options, clock, undefined);
+  return planOf(readExportCommand(command, options.voucherKind), options, clock);
 }
 
-/** Los clientes guardados de `--cliente` y, para `--guardar-cliente`, los que ya hay. */
-async function savedClientsOf(
+/** El cliente guardado de `--cliente`, los que ya hay para `--guardar-cliente` y los ítems, si se nombra alguno. */
+async function savedOf(
   read: ReturnType<typeof readExportCommand>,
   find: (ref: string) => Promise<StoredClient>,
-  list?: () => Promise<readonly StoredClient[]>,
-): Promise<{ readonly clientsForSaving?: readonly StoredClient[]; readonly savedClient?: ExportSavedClient }> {
+  { items, list }: SavedSources,
+): Promise<SavedForExport> {
   const request = resolveSaveClientRequest({ file: read.file?.guardarCliente, flag: read.flags.guardarCliente });
 
   // Con `--cliente` (o la clave `cliente`), guardar el receptor es un error de entrada, sea o no un cliente guardado:
@@ -89,7 +97,9 @@ async function savedClientsOf(
   const clientsForSaving = list && requested ? await list() : undefined;
   const savedClient = await lookupExportSavedClient({ file: read.file, find, flags: read.flags });
 
-  return { clientsForSaving, savedClient };
+  const savedItems = await lookupSavedItems({ flags: read.flags, list: items, source: read.file });
+
+  return { clientsForSaving, savedClient, savedItems };
 }
 
 /**
@@ -101,13 +111,13 @@ export async function loadExportCommandPlan(
   command: Command,
   options: ExportPlanOptions,
   find: (ref: string) => Promise<StoredClient>,
-  list?: () => Promise<readonly StoredClient[]>,
+  sources: SavedSources = {},
   clock: Clock = systemClock,
 ): Promise<ExportInputPlan> {
   const read = readExportCommand(command, options.voucherKind);
-  const clients = await savedClientsOf(read, find, list);
+  const saved = await savedOf(read, find, sources);
 
-  return planOf(read, options, clock, clients.savedClient, clients.clientsForSaving);
+  return planOf(read, options, clock, saved);
 }
 
 /** El plan de `--revisar`, o el error del comprobante, que la revisión muestra con el índice 1. */
@@ -123,7 +133,7 @@ export async function loadExportReviewPlan(
   command: Command,
   options: ExportPlanOptions,
   find: (ref: string) => Promise<StoredClient>,
-  list?: () => Promise<readonly StoredClient[]>,
+  sources: SavedSources = {},
   clock: Clock = systemClock,
 ): Promise<ExportReviewPlan> {
   const source = readExportSource(command);
@@ -143,10 +153,10 @@ export async function loadExportReviewPlan(
 
   const read = { file, flags: readExportFlags(command, options.voucherKind ?? EXPORT_VOUCHER_KIND) };
   // Como en A, B y C, cortan con su error: "cliente" con "guardarCliente" y la base de clientes que no se puede leer.
-  const clients = await savedClientsOf(read, find, list);
+  const saved = await savedOf(read, find, sources);
 
   try {
-    return { plan: planOf(read, options, clock, clients.savedClient, clients.clientsForSaving) };
+    return { plan: planOf(read, options, clock, saved) };
   } catch (error) {
     if (isEnvironmentError(error)) {
       throw error;

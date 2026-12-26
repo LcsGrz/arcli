@@ -420,6 +420,8 @@ export interface ExportExecutionResult {
   readonly savedClientSave?: EmittedClientSave;
   /** El último uso no se pudo anotar después del CAE: como `BillingExecutionResult.savedClientUseFailed`. */
   readonly savedClientUseFailed?: unknown;
+  /** Lo mismo, de los ítems guardados que se facturaron. */
+  readonly savedItemsUseFailed?: unknown;
   readonly voucherKind: ExportVoucherKind;
   readonly warnings?: readonly string[];
   /** De `warnings`, los que aparecieron al emitir y no estaban en la vista previa. */

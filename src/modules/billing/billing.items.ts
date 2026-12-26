@@ -79,6 +79,7 @@ export function parseBillingItem(item: VoucherItemInput): BillingItem {
     ...(code ? { code } : {}),
     description,
     quantity: item.quantity,
+    ...(item.savedItem ? { savedItem: item.savedItem } : {}),
     unit,
     unitPrice: item.unitPrice,
   };

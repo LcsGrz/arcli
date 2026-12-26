@@ -3,7 +3,7 @@ import type { BillingJsonInput } from '../../modules/billing/billing.json-input'
 import type { UnnumberedVoucherRequest } from '../../modules/billing/voucher-request';
 import { documentTypeFromCode } from '../../modules/catalog/arca-codes';
 import { formatItemArgument } from '../../modules/vouchers/voucher-item';
-import { itemsFromJson } from '../../modules/vouchers/voucher-item.json-input';
+import { type ItemJson, itemsFromJson } from '../../modules/vouchers/voucher-item.json-input';
 
 /** Lo que `arcli mcp` recibe de un comprobante: `--cargar` sin las claves que emiten, guardan, mandan un email o llevan la cuenta bancaria. */
 export type VoucherInput = Omit<
@@ -16,10 +16,14 @@ export type VoucherInput = Omit<
   | 'email'
   | 'emitir'
   | 'guardarCliente'
+  | 'items'
   | 'pdf'
   | 'previsualizar'
   | 'transferencia'
->;
+> & {
+  /** Enteros: los ítems guardados todavía no se nombran desde acá. */
+  readonly items?: readonly ItemJson[];
+};
 
 type FlagValue = boolean | null | number | string | undefined;
 

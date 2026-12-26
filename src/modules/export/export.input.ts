@@ -13,9 +13,10 @@ import { exportHabitualOf } from '../clients/client-habitual';
 import type { StoredClient } from '../clients/client-store';
 import { resolveVoucherEmail } from '../email/email-request';
 import { resolveEmitDecision } from '../emission/emit-decision';
+import type { StoredItem } from '../items/item-store';
+import { voucherItemsOf } from '../items/saved-items';
 import { mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
 import { itemsDescriptionWarning } from '../vouchers/voucher-item';
-import { itemsFromJson } from '../vouchers/voucher-item.json-input';
 
 import { exportAmountDeprecations } from './export.amount-deprecation';
 import { discardExportOverridden } from './export.input-overrides';
@@ -48,6 +49,8 @@ export interface ExportInputOptions {
    * la 3.0, un nombre (CLIENTES-1 PR 3). Sin `cliente`, no hace falta.
    */
   readonly savedClient?: ExportSavedClient;
+  /** Los ítems guardados, ya leídos (`lookupSavedItems`), si lo escrito nombra alguno. */
+  readonly savedItems?: readonly StoredItem[];
   /**
    * Con `--guardar-cliente` o la clave `guardarCliente` (CLIENTES-1 PR 5): los clientes guardados, ya leídos, para
    * rechazar antes de ARCA un alias que es de otro. Sin ellos, eso se mira al guardar.
@@ -164,6 +167,7 @@ export function resolveExportInput({
   flags = {},
   now,
   savedClient,
+  savedItems,
   voucherKind = EXPORT_VOUCHER_KIND,
 }: ExportInputOptions): ExportInputPlan {
   const client = habitualLayer(savedClient);
@@ -242,7 +246,7 @@ export function resolveExportInput({
         : {}),
       incoterm: habitual('incoterm'),
       incotermDescription: written(layers, 'descripcionIncoterm'),
-      items: items && itemsFromJson(items),
+      items: items && voucherItemsOf(items, savedItems),
       language: habitual('idioma'),
       modeSource,
       observations: written(layers, 'observaciones'),

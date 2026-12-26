@@ -72,6 +72,8 @@ interface PendingContext {
   readonly clienteId?: string;
   readonly condicionVenta?: string;
   readonly descripcion?: string;
+  /** E: el id del ítem guardado del que salió cada renglón, o `null`. Sin ninguno, no está. */
+  readonly itemsGuardados?: ReadonlyArray<string | null>;
   /** E: el país como se muestra. */
   readonly paisNombre?: string;
   readonly receptorDomicilio?: string;

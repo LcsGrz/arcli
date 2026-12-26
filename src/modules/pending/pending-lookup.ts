@@ -6,8 +6,8 @@ import type { VoucherRequest } from '../billing/voucher-request';
 import type { ArcliConfig } from '../config/config.schemas';
 import { confirmedExportResponse } from '../export/export.response';
 import type { ExportIssuedVoucher, ExportVoucherPayload, ExportVoucherQuery } from '../export/export.types';
+import { voucherItemsOf } from '../items/saved-items';
 import type { IssuedVoucher, VoucherHistoryGateway } from '../vouchers/voucher-history';
-import { itemsFromJson } from '../vouchers/voucher-item.json-input';
 import { recordFromBillingEmission, recordFromExportEmission } from '../vouchers/voucher-record.mapping';
 import type { LocalRecorder, LocalSaveReport } from '../vouchers/voucher-record-saving';
 import type { VoucherRecord } from '../vouchers/voucher-record-store';
@@ -202,7 +202,7 @@ export function lookUp(pending: StoredPending, sending: PendingSending, options:
       recordFromBillingEmission(
         {
           dryRun: false,
-          items: items && parseBillingItems(itemsFromJson(items)),
+          items: items && parseBillingItems(voucherItemsOf(items, undefined)),
           payload: sent,
           response: confirmedBillingResponse(cae, voucher),
           voucherNumber: sent.CbteDesde,

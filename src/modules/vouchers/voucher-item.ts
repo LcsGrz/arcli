@@ -15,10 +15,19 @@ import { DEFAULT_EXPORT_UNIT_CODE } from '../catalog/export-values';
  * de los de la E está en `export.items`; las reglas de los de A, B y C, en `billing.items`.
  */
 
+/** De qué ítem guardado salió un renglón. */
+interface SavedItemLink {
+  readonly id: string;
+  /** Solo si va el precio guardado: su moneda, que tiene que ser la del comprobante, y cómo se nombró el ítem. */
+  readonly storedPrice?: { readonly currency: string; readonly ref: string };
+}
+
 export interface VoucherItemInput {
   readonly code?: string;
   readonly description: string;
   readonly quantity: number;
+  /** El ítem guardado del que salió (`--item "@remera|2"`). */
+  readonly savedItem?: SavedItemLink;
   /** En la E, el código de ARCA o el nombre de la tabla de unidades ("unidades", "kilogramos"); en las demás, un texto. */
   readonly unit?: number | string;
   readonly unitPrice: number;
@@ -57,19 +66,24 @@ export function assertItemValues(item: VoucherItemInput, priceDecimals: number):
   }
 }
 
-/** Un `--item` en el formato del CLI: `codigo|descripcion|cantidad|precio|unidad`, sin las partes por defecto. */
+/**
+ * Un `--item` en el formato del CLI: `codigo|descripcion|cantidad|precio|unidad`, sin las partes por defecto. Con una
+ * descripción que empieza con `@` va el código, aunque esté vacío: si no, sería un ítem guardado.
+ */
 export function formatItemArgument(item: VoucherItemInput): string {
   const unit = item.unit ?? DEFAULT_EXPORT_UNIT_CODE;
   const code = item.code?.trim();
+  const description = item.description.trim();
+  const withCode = Boolean(code) || description.startsWith('@');
   const parts = [
-    ...(code ? [code] : []),
-    item.description.trim(),
+    ...(withCode ? [code ?? ''] : []),
+    description,
     formatArgentineAmountInput(item.quantity),
     formatArgentineAmountInput(item.unitPrice),
   ];
 
   // Con codigo van las cinco partes; sin codigo, la unidad solo si no es la de por defecto.
-  if (code || unit !== DEFAULT_EXPORT_UNIT_CODE) parts.push(String(unit));
+  if (withCode || unit !== DEFAULT_EXPORT_UNIT_CODE) parts.push(String(unit));
 
   return parts.join('|');
 }

@@ -5,7 +5,7 @@ import { describeReceived, type JsonInputKeys, parseJsonInput } from '../../lib/
 import type { SaveClientFlag } from '../clients/client-to-save';
 import { emailJsonSchema } from '../email/email-request';
 import { associatedVoucherJsonSchema } from '../vouchers/associated-voucher.json-input';
-import { itemJsonSchema } from '../vouchers/voucher-item.json-input';
+import { ITEM_JSON_KEYS, writtenItemJsonSchema } from '../vouchers/voucher-item.json-input';
 
 import type { BillingCommandInput } from './billing.schemas';
 
@@ -63,7 +63,7 @@ export const billingJsonInputSchema = z
     importeExento: z.number().optional(),
     importeNoGravado: z.number().optional(),
     /** Los renglones del PDF. ARCA no los recibe: el total es su suma. */
-    items: z.array(itemJsonSchema).optional(),
+    items: z.array(writtenItemJsonSchema).optional(),
     ivaReceptor: z.string().optional(),
     mismaMoneda: z.boolean().optional(),
     montoTotal: z.number().optional(),
@@ -152,7 +152,7 @@ export const BILLING_JSON_NESTED_KEY_BY_INTERNAL_KEY: Readonly<Record<string, Re
 const KEYS_BY_PARENT: Readonly<Record<string, readonly string[]>> = {
   '': Object.keys(billingJsonInputSchema.shape),
   alicuotas: Object.keys(ivaRateAmountJsonSchema.shape),
-  items: Object.keys(itemJsonSchema.shape),
+  items: ITEM_JSON_KEYS,
   comprobanteAsociado: Object.keys(associatedVoucherJsonSchema.shape),
   periodoAsociado: Object.keys(associatedPeriodJsonSchema.shape),
 };

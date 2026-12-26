@@ -92,6 +92,21 @@ function exportJsonInputFrom(
   });
 }
 
+/** Qué ítems salieron de uno guardado, por su lugar: sin eso, al reintentarla su unidad sería un error si ARCA no la tiene. */
+const savedItemsOf = ({ items }: Pick<ExportVoucherInput, 'items'>) =>
+  items?.some(({ savedItem }) => savedItem) ? items.map(({ savedItem }) => savedItem?.id ?? null) : undefined;
+
+/** Los ítems de `entrada`, con los que salieron de uno guardado marcados otra vez (`contexto.itemsGuardados`). */
+export const withSavedItems = (
+  items: ExportVoucherInput['items'],
+  saved: ReadonlyArray<string | null> = [],
+): ExportVoucherInput['items'] =>
+  items?.map((item, position) => {
+    const id = saved[position];
+
+    return id ? { ...item, savedItem: { id } } : item;
+  });
+
 /** El pendiente de una E o una de sus notas que se está por mandar. */
 export function pendingFromExport(input: ExportVoucherInput, resolved: ResolvedExportVoucher): NewPending {
   const { display, payload, voucherKind } = resolved;
@@ -102,6 +117,7 @@ export function pendingFromExport(input: ExportVoucherInput, resolved: ResolvedE
     contexto: defined({
       asociadoFecha: isoDate(display.associatedVoucher?.date),
       clienteId: input.savedClient?.id,
+      itemsGuardados: savedItemsOf(input),
       paisNombre: display.countryName,
     }),
     entrada: exportJsonInputFrom(input, {
@@ -181,7 +197,7 @@ export function unsentAfterExportPreview(options: {
 
     const pending: UnsentVoucher['pending'] = {
       atajo: voucherKind.shortcut,
-      contexto: defined({ clienteId: given.savedClient?.id }),
+      contexto: defined({ clienteId: given.savedClient?.id, itemsGuardados: savedItemsOf(given) }),
       entrada: exportJsonInputFrom(input, {
         // La de la nota es la de su asociado: sin leerla no va, y se resuelve al emitirla.
         activity: adjusts ? associated?.activities[0] : config.exportacion?.actividad,

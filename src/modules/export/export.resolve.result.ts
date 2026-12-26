@@ -89,7 +89,7 @@ export function buildExportWarnings(
     ...exportAssociatedVoucherWarnings(rawInput.associatedVoucher),
     ...(associated ? associatedTextsWarnings(associated.voucher, { input, namesOptions, rawInput }) : []),
     ...lostLettersWarnings(payload),
-    ...exportUnitWarnings(input.items),
+    ...exportUnitWarnings(input.items, unitTable.rows),
     ...futureDateWarnings({
       code: 1535,
       next: formatNextVouchers(voucherKind),

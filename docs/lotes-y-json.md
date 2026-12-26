@@ -30,6 +30,8 @@ arcli fc --cargar ./voucher.json
   - defaults internos
 - Un flag que cambia a quién, qué comprobante o qué moneda descarta del JSON los datos que dependían del valor anterior: en un lote, solo en los comprobantes donde cambia. Por ejemplo, con `--cuit` de otro cliente no van el nombre, el domicilio ni el IVA del archivo. La lista está en [Datos del JSON que un flag descarta](validation-rules.md#datos-del-json-que-un-flag-descarta).
 
+- Un [ítem guardado](items.md#facturar-con-ítems-guardados) va en `items` por su nombre: `{ "item": "remera", "cantidad": 2 }`. En un lote, los guardados se leen una sola vez para todos.
+
 ### Errores comunes
 
 - nombres de campos incompatibles con el contrato JSON

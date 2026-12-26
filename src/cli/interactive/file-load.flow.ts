@@ -118,6 +118,7 @@ function loadPlan(session: InteractiveSession, file: Pick<LoadedFile, 'kind' | '
     billingDefaultsFromConfig(config),
     {
       find: file.savedClients.find,
+      items: file.savedClients.items,
       list: file.savedClients.list,
       padron: canCompleteSavedClientFromPadron(environment, isPadronLookupEnabled(config)),
     },
@@ -198,7 +199,7 @@ async function loadFile(
   kind: VoucherKindDefinition,
   path: string,
 ): Promise<LoadedFile | undefined> {
-  // Se abre solo si el archivo nombra un cliente guardado o pide guardar uno.
+  // Se abre solo si el archivo nombra un cliente o un ítem guardado, o pide guardar uno.
   const savedClients = savedClientsAccess(session.runtime.config);
 
   try {
@@ -444,6 +445,7 @@ async function emitBatch(
             pending: pendings.store,
             records: openLocalVoucherRecords(runtime, { onWaiting: () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT) }),
             runtime: { ...runtime, config },
+            savedItems: file.savedClients.itemStore(),
             scope: { excluded, isBatch, total },
             seenSales,
           }),
