@@ -1519,7 +1519,7 @@ Si en el archivo hay otras claves inválidas, `config establecer` y `config elim
 }
 ```
 
-En `datos`, `null` es que esa base no se pudo leer. `pendientes` cuenta los que siguen sin resolver.
+En `datos`, `null` es que esa base no se pudo leer. `pendientes` cuenta los que siguen sin resolver, con los programados.
 
 `emisores usar` devuelve `{ "alias": "estudio", "cuit": "30709965812", "enUso": true }`. `emisores eliminar`:
 
@@ -1765,7 +1765,7 @@ Las rutas van enmascaradas, como en `arcli config --json`: solo la carpeta y el 
 | `bases[].entorno`     | `string \| null` | `produccion` o `testing`; `null` en clientes, que es una para los dos                                                                                                      |
 | `bases[].existe`      | `boolean`        | Si hay base (se crea al emitir, consultar o guardar un cliente o un ítem)                                                                                                  |
 | `bases[].bytes`       | `number \| null` | Tamaño del archivo; `null` si no hay base                                                                                                                                  |
-| `bases[].registros`   | `number \| null` | Comprobantes vigentes o recibidos, clientes sin eliminar (sin los ítems) o pendientes sin resolver; `null` si la base no se pudo leer                                      |
+| `bases[].registros`   | `number \| null` | Comprobantes vigentes o recibidos, clientes sin eliminar (sin los ítems) o pendientes sin resolver, con los programados; `null` si la base no se pudo leer                 |
 | `bases[].problema`    | `string \| null` | Por qué no se pudo leer, con el vocabulario de `motivo` de [Guardado local](#guardado-local) (`danada`, `otra-base`, `version-nueva`, `base-tomada`, …); `null` si se leyó |
 | `bases[].ultimaCopia` | `object \| null` | La copia más nueva: `nombre`, `fecha`, `tipo` (`diaria` o `antes-de-migrar`) y `bytes`; `null` si no hay, y siempre en `pendientes`                                        |
 | `bases[].apartadas`   | `string[]`       | Los nombres de los archivos de las bases apartadas (`….rota-…`, `….reemplazada-…` y las `….danada-…` de antes de la 2.8), de la más vieja a la más nueva. Nunca se borran  |
@@ -1882,6 +1882,7 @@ Los errores son `LOCAL_DATA_ERROR` (con `detalles.motivo`) y `LOCAL_DATA_RESTORE
 | `arca-no-contesta`     | No se pudo consultar su número                                                          |
 | `dudoso`               | ARCA tiene un comprobante que puede ser este: quedó `a-revisar`                         |
 | `otro-arcli-lo-cambio` | Otro ARCLI lo cambió mientras tanto                                                     |
+| `programado`           | Está [programado](#comprobantes-programados-programadas) y todavía no salió             |
 | `ya-descartado`        | Ya estaba descartado                                                                    |
 | `cancelado`            | Se contestó que no (solo en una terminal, sin `--json`)                                 |
 | `no-existe`            | Ningún pendiente de ese entorno tiene ese id                                            |
@@ -1934,6 +1935,49 @@ Los errores son `LOCAL_DATA_ERROR` (con `detalles.motivo`) y `LOCAL_DATA_RESTORE
 | `base-no-disponible`   | No se pudo usar la base de pendientes: no se mandó                                                                                                                             |
 
 Con `--json` no se pregunta nunca. En `avisos` van los ids repetidos, los que quedaron afuera porque hay que revisarlos, lo del certificado y lo de un `ya-emitido` que sale sin `comprobante`. Código de salida: `0` si no quedó ninguno `sin-emitir`; `2` si ARCA rechazó alguno; si no, `1`. En `1` y `2` va `PENDING_NOT_EMITTED` en stderr. Una `--fecha` que no se entiende, o `--es-otra-venta` sin un solo id dudoso, es `INPUT_VALIDATION_ERROR` y nada en stdout.
+
+## Comprobantes programados (`programadas`)
+
+Un comando de comprobante con `--programar <fecha> --emitir --json` lo guarda sin emitir:
+
+```json
+{
+  "id": "9b2f6c1e-4a7d-4f8b-8f43-2d1f0c5a7e90",
+  "emisor": "20123456786",
+  "entorno": "testing",
+  "programadaPara": "2026-12-26",
+  "estado": "programado",
+  "tipoArca": 11,
+  "puntoVenta": 3,
+  "numero": null,
+  "cae": null,
+  "receptor": null,
+  "total": 15000,
+  "moneda": "PES",
+  "preciosDelDia": false,
+  "creadoEl": "2026-12-20T15:00:00.000Z",
+  "error": null,
+  "vistaPrevia": {},
+  "avisos": []
+}
+```
+
+`vistaPrevia` es el JSON de `--previsualizar`, como va a salir ese día. `preciosDelDia` es `true` si lleva ítems guardados: el total es el de hoy y puede cambiar.
+
+- **`arcli programadas --json`** da `{ "programadas": [], "avisos": [] }`, con los de todos los CUIT y entornos y las mismas claves, sin `vistaPrevia` ni `avisos` en cada uno. `estado` es `programado` o, si ya pasó su día y no salió, el de los [pendientes](#comprobantes-pendientes-pendientes) o `enviando`; `error` dice qué pasó.
+- **`programadas ver <id> --json`** suma `datos`, lo que se cargó, con las claves de `--cargar`.
+- **`programadas cancelar <id> --confirmar --json`** lo devuelve con `estado` en `descartado`.
+
+`arcli programadas correr --json` da un resultado por comprobante de hoy:
+
+| Campo                                 | Qué es                                                                                                                                                                  |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `emitidos`, `yaEmitidos`, `sinEmitir` | Cuántos de cada uno                                                                                                                                                     |
+| `resultados[]`                        | `emisor`, `entorno` y lo mismo que en [`pendientes reintentar`](#comprobantes-pendientes-pendientes): `id`, `resultado`, `motivo`, `cae`, `comprobante` y `mensaje`     |
+| `fallas[]`                            | Un CUIT y entorno que no se pudo usar: `emisor`, `entorno`, `programadas` (cuántos siguen programados; `null` si no se pudieron leer), `codigo`, `error` y `sugerencia` |
+| `avisos`                              | Los precios que cambiaron y lo que no salió                                                                                                                             |
+
+Además de los motivos de `pendientes reintentar`, `motivo` puede ser `a-destiempo` (pasaron más de 3 días o cambió el mes) o `item-guardado` (un ítem ya no está o cambió de moneda). Código de salida: `0` si salieron todos o no había ninguno; `2` si ARCA rechazó alguno; si no, `1`. En `1` y `2` va `PENDING_NOT_EMITTED` en stderr.
 
 ## Clientes (`clientes`)
 
@@ -2268,7 +2312,7 @@ Si no se puede escribir la salida por otro motivo, como el disco lleno, ARCLI ta
 | `PDF_PLUGIN_INSTALL_ERROR`            | ninguno                                                                                                                                                              | Ya no sale: no hay plugin que instalar. Se saca en la 3.0.0                                                                                                                                                                                                                                                                                                                                                                                                   | No hace falta                                                                                                                                                                                                                                                                                                       |
 | `PDF_PLUGIN_MISSING`                  | ninguno                                                                                                                                                              | Ya no sale: los PDF se generan sin plugin. Se saca en la 3.0.0                                                                                                                                                                                                                                                                                                                                                                                                | No hace falta                                                                                                                                                                                                                                                                                                       |
 | `PENDING_NOT_DISCARDED`               | `pendientes descartar`                                                                                                                                               | Alguno de los pedidos no se descartó                                                                                                                                                                                                                                                                                                                                                                                                                          | Mirá el `motivo` de cada uno en `resultados`, en stdout                                                                                                                                                                                                                                                             |
-| `PENDING_NOT_EMITTED`                 | `pendientes reintentar`                                                                                                                                              | Alguno de los pedidos no se emitió o no se sabe si se emitió; con exit code `2` si ARCA rechazó alguno. El resultado sale igual en stdout                                                                                                                                                                                                                                                                                                                     | Mirá el `motivo` de cada uno en `resultados`, en stdout                                                                                                                                                                                                                                                             |
+| `PENDING_NOT_EMITTED`                 | `pendientes reintentar`, `programadas correr`                                                                                                                        | Alguno de los pedidos no se emitió o no se sabe si se emitió; con exit code `2` si ARCA rechazó alguno. El resultado sale igual en stdout                                                                                                                                                                                                                                                                                                                     | Mirá el `motivo` de cada uno en `resultados`, en stdout; en `programadas correr`, también `fallas`                                                                                                                                                                                                                  |
 | `PDF_ISSUER_INCOMPLETE`               | `pdf generar`, `email enviar`                                                                                                                                        | Faltan datos del emisor                                                                                                                                                                                                                                                                                                                                                                                                                                       | Cargalos con los comandos de `sugerencia`                                                                                                                                                                                                                                                                           |
 | `PDF_GENERATION_ERROR`                | `pdf generar`, `email enviar`                                                                                                                                        | No se pudo generar o escribir el PDF, o lo emitió otro sistema con otros tributos o con CAEA, que ARCLI todavía no dibuja; el comprobante no cambia                                                                                                                                                                                                                                                                                                           | Lo que diga `error`. El de otro sistema, pedilo ahí                                                                                                                                                                                                                                                                 |
 | `EMAIL_NOT_CONFIGURED`                | `email probar`, `email enviar`; al emitir, en `email.error`                                                                                                          | Falta una clave de `email.*` (`detalles.faltan`), o el archivo de la contraseña no está, no se puede leer o está vacío. No se conectó                                                                                                                                                                                                                                                                                                                         | Completalo con `arcli email configurar`                                                                                                                                                                                                                                                                             |

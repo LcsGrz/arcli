@@ -138,7 +138,7 @@ Usalos cuando necesitás controlar el entorno, la salida o el modo de inspecció
 | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | comprobantes (`fa`, `fc`, `nca`, `factura`, ...)                                                                                  | `--testing`, `--produccion`, `--json`, `--bruto` |
 | `padron`, `fce obligado`, `fce estado`, `constatar`, `ultimos`, `consultar`, `parametros`, `estado`, `monotributo`, `resumen`     | `--testing`, `--produccion`, `--json`            |
-| `comprobantes`, `comprobantes importar`, `libro-iva`, `datos`, `pendientes` (y sus subcomandos)                                   | `--testing`, `--produccion`, `--json`            |
+| `comprobantes`, `comprobantes importar`, `libro-iva`, `datos`, `pendientes` y `programadas` (y sus subcomandos)                   | `--testing`, `--produccion`, `--json`            |
 | `pdf generar`, `email enviar`, `clientes ver`, `clientes agregar`, `clientes editar`                                              | `--testing`, `--produccion`, `--json`            |
 | `certificado generar`, `certificado importar`                                                                                     | `--testing`, `--produccion`, `--json`            |
 | `interactivo`                                                                                                                     | `--testing`, `--produccion`                      |
@@ -1660,6 +1660,42 @@ arcli pendientes reintentar
 - **`Ctrl+C`:** en una pregunta, no emite nada. Mientras se emite, el primero espera la respuesta de ARCA y no manda los que siguen; el segundo deja de esperar, y ese sigue sin confirmar con su número.
 - **Lo que no hace:** no genera el PDF (dice con qué `arcli pdf generar`), no guarda el cliente que habías pedido guardar (avisa y dice cómo agregarlo) ni anota su último uso.
 - **Código de salida:** `0` si no quedó ninguno de los pedidos; `2` si ARCA rechazó alguno; `1` si alguno sigue pendiente. Con `--json`, en `1` y `2` va `PENDING_NOT_EMITTED` en stderr y el resultado sale igual en stdout. El formato está en [Entrada y salida](input-output.md#comprobantes-pendientes-pendientes).
+
+## Comprobantes programados
+
+`--programar <fecha>`, en cualquier comando que emite, lo deja aprobado para que salga ese día. Muestra la vista previa como va a salir, pregunta una vez y lo guarda en esta computadora, sin emitir nada.
+
+> **No sale solo:** ese día, o hasta 3 días después si no cambia el mes, hay que correr `arcli programadas correr`.
+
+```bash
+arcli fc --monto 15000 --cs --cfinal --programar 26/12
+arcli fc --monto 15000 --cs --cfinal --programar 26/12/2026 --emitir --json
+arcli programadas
+arcli programadas ver 1a2b3c4d
+arcli programadas cancelar 1a2b3c4d
+arcli programadas correr
+```
+
+| Comando                                         | Qué hace                                                                          |
+| ----------------------------------------------- | --------------------------------------------------------------------------------- |
+| `arcli programadas`                             | La lista, con el CUIT y el entorno de cada uno, y los que no salieron ese día     |
+| `arcli programadas ver <id>`                    | Uno entero, con lo que se va a emitir                                             |
+| `arcli programadas cancelar <id> [--confirmar]` | Lo cancela. Pregunta antes; sin terminal o con `--json`, hace falta `--confirmar` |
+| `arcli programadas correr`                      | Emite los que tocan hoy, sin preguntar                                            |
+
+Los cuatro miran todos tus CUIT, en testing y en producción. Con `--emisor`, `--testing` o `--produccion`, solo esos.
+
+- **La fecha** es la del comprobante, y se escribe como las otras: `hoy`, `+5`, `26`, `26/12` o `26/12/2026`. Una que ya pasó se rechaza. Las demás fechas relativas, como `--vto +10`, se cuentan desde ese día.
+- **Sin terminal o con `--json`,** hace falta `--emitir` junto con `--programar`: es la aprobación, y no emite en el momento. El `emitir` de la config no alcanza.
+- **Cada uno queda atado a su CUIT y a su entorno:** sale con esos aunque después uses otros.
+- **Sale lo que viste,** con la fecha del día en que sale. Si con los datos o las reglas de ese día quedaría distinto, no se emite y queda dicho por qué.
+- **Con ítems guardados (`@`),** va el precio que tengan ese día, y lo avisa. Uno que se borró, o que cambió de moneda, no deja salir el comprobante.
+- **Si lo corrés tarde,** sale hasta 3 días después, con la fecha de ese día. Pasados los 3 días, o si ya es otro mes, no sale.
+- **Lo que no sale** queda en los [pendientes](#comprobantes-pendientes) con el motivo, y `arcli pendientes reintentar` te pregunta antes de emitirlo. No se vuelve a mandar solo.
+- **Si el certificado está vencido** o falta algo de la config de un CUIT, los suyos siguen programados y los de los otros salen. Al programar y en la lista se avisa si el certificado vence antes.
+- **Una sola vez:** se puede correr varias veces, o en dos ventanas a la vez.
+- **No va con** `--fecha`, `--email`, `--exportar-pdf`, `--guardar-cliente`, `--numero`, `--id-solicitud` ni un lote. En moneda extranjera hace falta `--cotizacion-moneda`: la de ARCA de ese día no sería la que viste.
+- **Código de salida de `correr`:** `0` si salieron todos o no había ninguno; `2` si ARCA rechazó alguno; `1` si alguno no salió. El formato está en [Entrada y salida](input-output.md#comprobantes-programados-programadas).
 
 ## Configuración
 
