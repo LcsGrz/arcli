@@ -2,8 +2,6 @@ import type { Command, Option } from 'commander';
 
 import { COMPLETE_COMMAND } from '../modules/completion/shell-scripts';
 
-import { selectIssuer } from './config-service';
-
 /** Los que no usan la config de un CUIT, solo la de quien usa ARCLI o ninguna. */
 const COMMANDS_WITHOUT_ISSUER: ReadonlySet<string> = new Set([
   COMPLETE_COMMAND,
@@ -42,10 +40,18 @@ export function registerIssuerOption(program: Command): void {
 
 /** Elige el CUIT antes de cada comando. Va antes que cualquier otro `preAction` que abra la config (`--debug`). */
 export function selectIssuerBeforeCommand(program: Command): void {
-  program.hook('preAction', (_thisCommand, actionCommand) => {
+  program.hook('preAction', async (_thisCommand, actionCommand) => {
+    // Corre en cada Tab: no abre la config.
+    if (actionCommand.name() === COMPLETE_COMMAND) {
+      return;
+    }
+
     const { emisor } = hasOwnIssuerFlag(actionCommand)
       ? {}
       : actionCommand.optsWithGlobals<{ readonly emisor?: string }>();
+
+    // Se carga recién acá: la ayuda y `--version` no la necesitan.
+    const { selectIssuer } = await import('./config-service');
 
     // Vacía, la variable es como si no estuviera; el flag vacío no encuentra a ninguno.
     selectIssuer(emisor ?? leadingIssuer ?? (process.env.ARCLI_EMISOR?.trim() || undefined));
