@@ -24,6 +24,7 @@ import {
   associatedNumberLimitProblem,
   associatedPointOfSaleLimitProblem,
   pointOfSaleLimitProblem,
+  RECEIVER_NAME_MAX,
 } from '../billing/billing.schemas';
 import type { ExportType } from '../catalog/export-values';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
@@ -66,6 +67,13 @@ export function validatePassport(value: string): string | true {
   const result = parsePassport(value);
 
   return result.ok ? true : describeInvalidInput('El pasaporte', result.reason);
+}
+
+/** Opcional: vacío vale. */
+export function validateReceiverName(value: string): string | true {
+  return value.trim().length <= RECEIVER_NAME_MAX
+    ? true
+    : describeInvalidInput('El nombre', `tiene que tener hasta ${RECEIVER_NAME_MAX} caracteres`);
 }
 
 export function validateCbu(value: string): string | true {

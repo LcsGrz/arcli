@@ -6,6 +6,7 @@ import { itemsDescriptionWarning } from '../vouchers/voucher-item';
 import { exchangeRateWarnings } from './billing.currency';
 import { DUE_DAY_DEPRECATION_WARNING, DUE_DAY_FILE_DEPRECATION_WARNING } from './billing.date-range';
 import { emptyVoucherDateWarning } from './billing.dates';
+import { passportWithoutNameWarnings } from './billing.passport-name';
 import { ignoredHabitualWarnings } from './billing.saved-client';
 import type { BillingCommandInput } from './billing.schemas';
 import type { BillingService } from './billing.service';
@@ -70,6 +71,7 @@ export async function prepareBillingInput(
   input: BillingCommandInput,
   gateways: BillingPreparationGateways,
   runtime: BillingRuntime,
+  { namesOptions = true }: { readonly namesOptions?: boolean } = {},
 ): Promise<PreparedBillingInput> {
   service.assertLocalFields(input, runtime);
 
@@ -98,6 +100,7 @@ export async function prepareBillingInput(
           ]
         : []),
       ...ignoredHabitualWarnings(resolved),
+      ...passportWithoutNameWarnings(resolved, { namesOptions }),
       ...exchangeRateWarnings(resolved),
       ...exchangeRateRange,
       ...padron.warnings,

@@ -168,6 +168,47 @@ describe('se ve "Pasaporte"', () => {
   });
 });
 
+describe('una B con pasaporte y sin nombre avisa: después no se puede armar el Libro IVA', () => {
+  const WARNING = 'Sin el nombre del receptor, después no vas a poder armar el Libro IVA de ese mes.';
+  const PASSPORT = ['--pasaporte', '123456'];
+
+  it.each([
+    ['fb', []],
+    ['rb', []],
+    ['ncb', PERIOD],
+    ['ndb', PERIOD],
+  ])('%s: en `avisos`, y se emite igual', async (shortcut, flags) => {
+    const { avisos } = json(await run(shortcut, ...SALE, ...flags, ...PASSPORT, ...EMIT));
+
+    expect(avisos).toContain(`${WARNING} Sumalo con \`--receptor-nombre\`.`);
+    expect(wsfeSent()).toHaveLength(1);
+  });
+
+  it('en la vista previa', async () => {
+    const { stderr, stdout } = await run('fb', ...SALE, ...PASSPORT, '--previsualizar');
+
+    expect(`${stdout}${stderr}`.replace(/[│┃\s]+/g, ' ')).toContain('no vas a poder armar el Libro IVA');
+  });
+
+  it('con `--cargar`, solo el del lote que no lo tiene, con la clave', async () => {
+    const path = writeInput('lote.json', [JSON_SALE, { ...JSON_SALE, receptorNombre: 'Hans Ficticio' }]);
+    const vouchers = json<Json[]>(await run('fb', '--cargar', path, ...EMIT));
+
+    expect(vouchers.map(({ avisos }) => (avisos as string[]).filter((aviso) => aviso.includes('Libro IVA')))).toEqual([
+      [`${WARNING} Sumalo con \`"receptorNombre"\` en el JSON.`],
+      [],
+    ]);
+  });
+
+  it.each([
+    ['la B con nombre', 'fb', [...PASSPORT, '--receptor-nombre', 'Hans Ficticio']],
+    ['la C', 'fc', PASSPORT],
+    ['la B a un DNI', 'fb', ['--dni', '30123456']],
+  ])('%s, no', async (_name, shortcut, flags) => {
+    expect(warningsOf(await run(shortcut, ...SALE, ...flags, ...EMIT))).not.toContain('Libro IVA');
+  });
+});
+
 /*
  * ARCLI 2.9.0 no conoce el tipo 94 en clientes.db: lee a un cliente así como si no tuviera documento, y su
  * asistente le facturaría como consumidor final sin identificar. Por eso todavía no se guarda.

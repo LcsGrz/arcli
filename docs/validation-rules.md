@@ -224,6 +224,7 @@ Si usás consumidor final:
 #### CUIT, CUIL, DNI y pasaporte
 
 - si el tipo de documento no es `consumidor-final`, ARCLI exige `numeroDocumento` (ARCA 10015)
+- una factura, nota o recibo `B` con pasaporte y sin nombre (`--receptor-nombre`, `receptorNombre` en el JSON) sale igual, con un aviso en `avisos`: ese receptor no se guarda como cliente, y sin su nombre después no se arma el Libro IVA de ese mes. En la `C` no avisa. Propia
 
 ### IVA receptor
 

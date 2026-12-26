@@ -143,6 +143,7 @@ function previewPlan(
         gateways: assistantPreviewGateways(session),
         inputWarnings: (input) => emailWarnings(input, true),
         limitWarning,
+        namesOptions: false,
         plan,
         runtime: session.runtime,
       }),

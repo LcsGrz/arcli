@@ -106,6 +106,8 @@ Primero pregunta solo lo **requerido**:
 
 Después, **una sola pregunta con todos los opcionales** (ver abajo). Enter sin marcar nada sigue con los valores por defecto.
 
+En una `B` con pasaporte (también el de los datos del consumidor final, en "Emitir recibo", las notas y "Repetir"), al final pregunta el nombre del receptor. Enter lo omite, pero sin él después no se arma el Libro IVA de ese mes, y la vista previa lo avisa.
+
 Después muestra la vista previa (la misma de `--previsualizar`), el comando equivalente (salvo con `asistente.comandoEquivalente` en no) y pregunta si emitir, con los mismos botones que los comandos con flags: **Sí, emitir ahora**, **Sí, emitir y generar el PDF** (ver [PDF](#pdf)) o **No, dejar sin emitir**, más **No, editar datos**, que cambia solo los datos que marques y vuelve a la vista previa ([Editar datos antes de emitir](#volver-cancelar-y-salir)). En **producción** pregunta una sola vez, como el CLI con flags, y la pregunta lo dice: `¿Emitimos la factura C en PRODUCCIÓN?`. Al confirmar se emite lo que mostró la vista previa, con las mismas fechas aunque ya sea otro día; si ARCA ya no acepta la fecha, la rechaza y no se emite. Esc en "¿Emitimos…?" no es "no": vuelve a la última pregunta con todo lo respondido ([Volver desde la confirmación](#volver-cancelar-y-salir)).
 
 **Si ARCA no contesta antes de mandarlo,** después del error pregunta **¿Lo dejamos pendiente?**: con "Sí" queda guardado en esta computadora con sus datos ([pendientes](cli-reference.md#dejar-pendiente-lo-que-no-se-llegó-a-mandar)) y volvés al menú. Cuando ARCA conteste lo emitís desde [Comprobantes pendientes](#comprobantes-pendientes) o con `arcli pendientes reintentar`. En "Cargar un archivo" pregunta una vez por los que faltan.
@@ -385,7 +387,7 @@ Si algún comprobante no pasa la validación, muestra los mismos errores que `--
 
 **Un lote** se recorre con la [vista del lote](lotes-y-json.md#la-vista-del-lote-en-la-terminal) de `--cargar`: `←` y `→` pasan de uno a otro, `espacio` saca o vuelve a sumar el actual, `⏎` sigue con los marcados y `esc` sale ("No se emitió nada." y vuelve al menú). En el asistente, además, `e` edita el que se ve:
 
-- Pregunta **¿Qué datos cambiamos?** con la condición frente al IVA (salvo a consumidor final), el concepto y el monto total, cada uno con su valor actual. Lo demás se cambia en el archivo. Si el archivo trae ítems, cambiar el monto abre su editor, y con Tab un monto sin ítems pasa a cargarlos.
+- Pregunta **¿Qué datos cambiamos?** con el nombre del receptor (en una `B` con pasaporte), la condición frente al IVA (salvo a consumidor final), el concepto y el monto total, cada uno con su valor actual. Lo demás se cambia en el archivo. Si el archivo trae ítems, cambiar el monto abre su editor, y con Tab un monto sin ítems pasa a cargarlos.
 - Vuelve a validar solo ese comprobante, como `--cargar` con el dato cambiado. Si no pasa, muestra el error, queda como estaba y vuelve a la lista de datos.
 - La vista se abre de nuevo con los mismos marcados, parada en el editado y con su vista previa nueva. El archivo no se modifica.
 

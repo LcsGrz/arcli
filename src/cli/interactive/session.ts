@@ -203,6 +203,7 @@ export async function previewAndEmit(
               clock: systemClock,
               gateways: assistantPreviewGateways(session),
               limitWarning: limitWarningFor(runtime),
+              namesOptions: false,
               plan: { ...SINGLE, inputs: [entry] },
               runtime,
             }),

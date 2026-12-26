@@ -12,7 +12,7 @@ import { advancedInputFields, type AdvancedOptions, type BillingRuleScope } from
 import { resolveReceiverIdentity } from './consumer-identification';
 import { habitualBankAccountOf, habitualInputFields, hasHabitualIvaRate } from './habitual-prefill';
 import { defaultIvaRate, explicitIvaRate } from './iva-rate';
-import { type ReceiverFromPadron, receiverInputFields } from './receiver-document';
+import { type PassportName, type ReceiverFromPadron, receiverInputFields } from './receiver-document';
 import { rulesFinalize } from './rule-validator';
 import { activeSavedClient, type SavedClientChoice } from './saved-client-choice';
 import { amountCurrencyFinalize } from './steps/amount';
@@ -47,6 +47,8 @@ export interface InvoiceState {
   readonly pointOfSale?: number;
   /** "Emitir recibo": el selector muestra los recibos A, B y C en lugar de las facturas. */
   readonly receipt?: boolean;
+  /** El nombre de un receptor con pasaporte, en la B (`passportNameStep`). */
+  readonly passportName?: PassportName;
   readonly receiver?: ReceiverFromPadron;
   /**
    * El receptor llego cargado desde "Datos de un CUIT": no se pregunta a quien se factura, y la condicion IVA del

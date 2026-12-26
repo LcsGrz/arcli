@@ -69,6 +69,7 @@ import { emissionStep, type InteractiveSession, previewAndEmit } from './session
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { cbuSteps, offerSavingCbu } from './steps/cbu';
 import { consumerIdentificationSteps } from './steps/consumer';
+import { passportNameStep } from './steps/passport-name';
 import {
   habitualDependency,
   habitualReceiverStep,
@@ -271,6 +272,13 @@ export function invoiceSteps(
       name: 'cf-final',
       official: officialExchangeRate,
     }).map((step) => editable(step, consumer)),
+    // El pasaporte puede ser el del receptor o el del consumidor final: va cuando ya se sabe.
+    passportNameStep<InvoiceState>({
+      answer: (passportName) => ({ passportName }),
+      dependsOn: ['receptor', 'documento'],
+      letter: (state) => state.voucherKind?.letter ?? 'c',
+      optionals: 'avanzadas',
+    }),
   ];
 
   return withFinalizeNotice([

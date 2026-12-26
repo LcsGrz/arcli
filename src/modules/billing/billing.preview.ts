@@ -50,6 +50,8 @@ export interface PreviewBillingOptions {
   readonly inputWarnings?: (input: BillingCommandInput) => readonly string[];
   /** El aviso de que se pasa el tope del monotributo (`findLimitWarning`): uno por lote, en el primero. */
   readonly limitWarning?: LimitWarning;
+  /** Si los avisos nombran los flags o la clave del JSON que los arreglan: el asistente pasa `false`. */
+  readonly namesOptions?: boolean;
   readonly plan: BatchPlan & { readonly inputs: readonly BillingCommandInput[] };
   readonly runtime: BillingRuntime & { readonly config: Pick<ArcliConfig, 'emisor' | 'verificarFce'> };
 }
@@ -76,7 +78,9 @@ function previewItemResolver(options: PreviewBillingOptions, service: BillingSer
   // emision usa la entrada completada sin volver a consultar.
   return async (written: BillingCommandInput, index: number) => {
     const input = withVoucherType(written, runtime.config);
-    const entry = await prepareBillingInput(service, input, gateways, runtime);
+    const entry = await prepareBillingInput(service, input, gateways, runtime, {
+      namesOptions: options.namesOptions,
+    });
     const checked = await checkAssociatedInArca({
       facturaA: runtime.config.emisor.facturaA,
       gateway: gateways.history,

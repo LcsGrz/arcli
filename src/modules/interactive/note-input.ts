@@ -19,7 +19,7 @@ import { habitualInputFields, hasHabitualIvaRate } from './habitual-prefill';
 import { copyInvoiceAmounts, copyInvoiceReceiver } from './invoice-copy';
 import { explicitIvaRate } from './iva-rate';
 import { type NoteCurrency, resolveNoteCurrency } from './note-currency';
-import { type ReceiverFromPadron, receiverInputFields } from './receiver-document';
+import { type PassportName, type ReceiverFromPadron, receiverInputFields } from './receiver-document';
 import { rulesFinalize, ruleValidator } from './rule-validator';
 import { activeSavedClient, type SavedClientChoice } from './saved-client-choice';
 import { amountCurrencyFinalize } from './steps/amount';
@@ -88,6 +88,8 @@ export interface NoteState {
    * linea, controlador fiscal): no hay de donde copiar sus datos, asi que se preguntan como en una de periodo.
    */
   readonly otherSystemInvoice?: OtherSystemInvoice;
+  /** El nombre de un receptor con pasaporte, en la B (`passportNameStep`). */
+  readonly passportName?: PassportName;
   readonly periodFrom?: string;
   readonly periodTo?: string;
   /** El punto de venta de la nota, elegido en el flujo porque la config no tiene uno (TUI-38). */

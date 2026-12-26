@@ -1,4 +1,5 @@
 import { BILLING_JSON_KEY_BY_INTERNAL_KEY } from '../../modules/billing/billing.json-input';
+import { needsPassportName } from '../../modules/billing/billing.passport-name';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import type { VoucherKindDefinition } from '../../modules/catalog/voucher-kind.types';
 import { isReceipt } from '../../modules/catalog/voucher-kind-map';
@@ -8,10 +9,11 @@ import { fieldLens } from '../../modules/interactive/steps/lens';
 import { BACK, type Back, stepMemo, type WizardEditable } from '../../modules/interactive/wizard';
 import { itemsToJson } from '../../modules/vouchers/voucher-item.json-input';
 
-import { amountEdit, conceptEdit, ivaConditionEdit, type StepEdit } from './editable-data';
+import { amountEdit, conceptEdit, ivaConditionEdit, receiverNameEdit, type StepEdit } from './editable-data';
 import { chooseStep } from './prompts';
 import type { AssistantItems } from './saved-items';
 import { amountStep } from './steps/amount';
+import { askPassportName } from './steps/passport-name';
 
 /*
  * Lo que se edita de un comprobante de "Cargar un archivo" (`file-load.flow.ts`): las filas de "¿Qué datos cambiamos?"
@@ -28,7 +30,7 @@ export interface FileEdit {
 
 /**
  * Lo que se edita de un comprobante del archivo, con las mismas filas y preguntas que "No, editar datos" de "Emitir
- * factura": la condición frente al IVA, el concepto y el monto. Cada respuesta se escribe en su clave del JSON y el
+ * factura": el nombre de un pasaporte en la B, la condición frente al IVA, el concepto y el monto. Cada respuesta se escribe en su clave del JSON y el
  * comprobante se vuelve a validar como `--cargar`; lo demás se cambia en el archivo.
  */
 export function fileEdits(kind: VoucherKindDefinition, saved: AssistantItems | undefined): readonly FileEdit[] {
@@ -41,6 +43,15 @@ export function fileEdits(kind: VoucherKindDefinition, saved: AssistantItems | u
   const memo = stepMemo(new Map(), amount.name);
 
   return [
+    {
+      ask: async (input) => {
+        const name = await askPassportName(input.receiverName);
+
+        return name === BACK ? BACK : { receiverName: name || undefined };
+      },
+      edit: receiverNameEdit((input) => input.receiverName),
+      offered: (input) => needsPassportName(kind, input.documentType),
+    },
     {
       ask: async (input) => {
         const answer = await chooseStep(

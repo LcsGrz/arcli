@@ -412,6 +412,7 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
   ceros de adelante: `05123456` vale, `030111222` es error.
 - El pasaporte lleva de 1 a 11 dígitos: ARCA no recibe letras. Con letras es error y la sugerencia dice con qué dígitos
   quedaría: no elijas vos, preguntale a la persona qué número va.
+- En la `B` con pasaporte, sumá `--receptor-nombre`: sin el nombre sale igual, con un aviso, y no se arma el Libro IVA de ese mes.
 - Desde $ 10.000.000 (total × cotización) no va `--consumidor-final`: identificar con `--dni`, `--cuit`, `--cuil` o `--pasaporte` y `--ir-cf`.
 - La A (`fa`, `nca`, `nda`, `ra`) y toda FCE van solo con `--cuit` (ARCA 10013 y 10015). El receptor no puede ser el emisor (10069).
 - Una B a `--cuit 23000000000` (No Categorizado) con neto gravado da error: ARCA pide el tributo 13 (10067) y ARCLI no

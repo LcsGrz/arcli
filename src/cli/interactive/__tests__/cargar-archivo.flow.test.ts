@@ -594,6 +594,37 @@ describe('Cargar un archivo: un solo comprobante', () => {
     expect(amounts(run)).toEqual([1800]);
   });
 
+  it('una B con pasaporte sin nombre avisa, y el nombre se carga con "No, editar datos"', async () => {
+    const path = writeJson(
+      'factura.json',
+      JSON.stringify({
+        concepto: 'servicios',
+        ivaReceptor: 'consumidor-final',
+        montoTotal: 1500,
+        numeroDocumento: 123456,
+        tipoDocumento: 'pasaporte',
+      }),
+    );
+    const steps: Steps = [
+      OPEN,
+      [/Qué comprobante querés emitir/, 'Facturas'],
+      [/Qué factura/, 'Factura B'],
+      [FILE, path],
+      [/Emitimos/, 'No, editar datos'],
+      [WHAT_TO_EDIT, ['Nombre del receptor']],
+      [/^Nombre o razón social del receptor/, 'Hans Ficticio'],
+      EMIT,
+      EXIT,
+    ];
+    const run = await assistant(steps);
+    const written = compact([...run.before, ...run.after].join('\n'));
+
+    expectRan(run, steps);
+    expect(written.match(/armarelLibroIVA/g)).toHaveLength(1);
+    expect(written).not.toContain('--receptor-nombre');
+    expect(written).toContain('HansFicticio');
+  });
+
   it('con ítems, editar el monto abre el editor de ítems y el total es su suma', async () => {
     const path = writeJson(
       'factura.json',
