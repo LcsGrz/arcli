@@ -1,8 +1,10 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { listSelect } from '../../interactive/list-select';
 
-import { arca, run, seen } from './pendientes.fixture';
+import { arca, location, run, seen } from './pendientes.fixture';
 import { FC, FE, inTerminal } from './pending-unsent.fixture';
 import { cutSale, FAMILIES, useRepeatedSales } from './repeated-sale.fixture';
 
@@ -24,6 +26,28 @@ useRepeatedSales();
 const addOther = () => run('emisores', 'agregar', ESTUDIO, '--alias', 'estudio');
 const emissions = () =>
   arca().requests.filter(({ operation }) => ['FECAESolicitar', 'FEXAuthorize'].includes(operation));
+
+it.each([
+  ['fc', FC],
+  ['fe', FE],
+])('%s --emisor: emite con ese y no cambia el que está en uso', async (_name, args) => {
+  await addOther();
+
+  const folder = location().dataDirectory;
+  const configOf = (cuit: string) => join(folder, 'datos', cuit, 'config.json');
+  // El mismo certificado ficticio: ARCA es falso y acá importa con qué CUIT se pide.
+  const saved = JSON.parse(readFileSync(configOf(ANA), 'utf8')) as object;
+
+  writeFileSync(configOf(ESTUDIO), JSON.stringify({ ...saved, cuit: ESTUDIO }));
+
+  const result = await run(...args, '--emisor', 'estudio', '--emitir', '--json');
+
+  expect(result.code, result.stderr).toBe(0);
+  expect(emissions()).toHaveLength(1);
+  expect(JSON.stringify(emissions())).toContain(ESTUDIO);
+  expect(JSON.stringify(emissions())).not.toContain(ANA);
+  expect(JSON.parse(readFileSync(join(folder, 'config.json'), 'utf8'))).toMatchObject({ emisorEnUso: ANA });
+});
 
 describe('si otra terminal cambia el que está en uso', () => {
   it.each([
