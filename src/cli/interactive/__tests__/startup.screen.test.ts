@@ -105,7 +105,7 @@ let update: Deferred<null | UpdateCheckResult>;
 const down = (rows: number) => Array.from({ length: rows }, () => DOWN);
 /** "Consultas" y "Configuración", contando desde "Emitir factura". */
 const QUERIES_ROW = 6;
-const CONFIG_ROW = 8;
+const CONFIG_ROW = 9;
 
 const seen = (value: string) => vi.waitFor(() => expect(screen()).toContain(value), { interval: 5, timeout: 700 });
 
@@ -421,7 +421,7 @@ describe('la versión nueva llega con el menú abierto (TUI-49)', () => {
   it('con "Salir" marcada, Enter sale', async () => {
     start();
     await seen(PENDING);
-    await press(...Array.from({ length: 9 }, () => DOWN));
+    await press(...down(10));
     expect(marked()).toEqual(['Salir']);
     await arrive();
     await seen(UPDATE_ROW);
@@ -643,7 +643,7 @@ describe('terminal angosta, baja o ASCII (TUI-49)', () => {
 
 describe('salir con consultas pendientes (TUI-49)', () => {
   it.each<[string, readonly string[]]>([
-    ['Salir', [...Array.from({ length: 9 }, () => DOWN), ENTER]],
+    ['Salir', [...down(10), ENTER]],
     ['Esc', [ESCAPE]],
     ['Ctrl+C', [CTRL_C]],
   ])('%s: termina, cancela las consultas y después no escribe', async (_name, keys) => {

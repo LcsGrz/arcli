@@ -19,6 +19,7 @@ const NEW_OPTION_SINCE = {
   'factura-e': '2.2.0',
   'fce-estado': '2.10.0',
   'importar-comprobantes': '2.9.0',
+  items: '2.10.0',
   'libro-iva': '2.8.0',
   monotributo: '2.6.0',
   'notas-e': '2.5.0',
