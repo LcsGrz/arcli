@@ -113,6 +113,39 @@ export function createFceObligationHelp(): string {
   ].join('\n');
 }
 
+export function createFceStatusHelp(): string {
+  return [
+    '',
+    section(
+      'Para qué sirve',
+      compactList([
+        'Saber si el comprador recibió, aceptó o rechazó las FCE que emitiste, y hasta cuándo puede contestar.',
+        'Con --recibidas, ver las que te hicieron a vos: primero las que vencen antes.',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList([
+        'arcli fce-estado',
+        'arcli fce-estado --recibidas',
+        'arcli fce-estado --desde 1/12/2026 --hasta 31/12/2026 --estado rechazado',
+        'arcli fce-estado --cuit 30546689979 --json',
+      ]),
+    ),
+    '',
+    section(
+      'Detalles',
+      compactList([
+        'Sin --desde, las de los últimos 90 días.',
+        'Solo consulta: aceptar o rechazar se hace en la web de ARCA.',
+        'El certificado tiene que estar autorizado para el servicio wsfecred en ARCA.',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
 export function createPadronHelp(): string {
   return [
     '',

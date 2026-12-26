@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { stripAnsi } from '../../ui';
 import { createProgram } from '../program';
 
 // Los comandos de consulta con ARCA mockeado: runtime, cliente y gateways. Verifican el armado de la consulta, la
@@ -33,6 +34,7 @@ const parameters = {
 const history = { getLastNumber: vi.fn(), getVoucher: vi.fn() };
 const padron = { getTaxpayer: vi.fn() };
 const fce = { getObligation: vi.fn() };
+const fceStatus = { listVouchers: vi.fn() };
 
 vi.mock('../../services/arca/arca-parameters.gateway', () => ({
   ArcaParametersGateway: class {
@@ -62,6 +64,13 @@ vi.mock('../../services/arca/arca-fce-obligation.gateway', () => ({
     }
   },
 }));
+vi.mock('../../services/arca/arca-fce-status.gateway', () => ({
+  ArcaFceStatusGateway: class {
+    public constructor() {
+      return fceStatus;
+    }
+  },
+}));
 
 vi.mock('../../services/arca/wsfex-status', () => ({
   fetchWsfexServerStatus: async () => ({ app: 'OK', auth: 'OK', db: 'OK' }),
@@ -81,7 +90,13 @@ beforeEach(() => {
   runtime.outputJson = false;
   runtime.pointOfSale = 3;
   runtime.config.filasPorLista = undefined;
-  for (const mock of [...Object.values(parameters), ...Object.values(history), padron.getTaxpayer, fce.getObligation]) {
+  for (const mock of [
+    ...Object.values(parameters),
+    ...Object.values(history),
+    padron.getTaxpayer,
+    fce.getObligation,
+    fceStatus.listVouchers,
+  ]) {
     mock.mockReset();
   }
   written.length = 0;
@@ -266,5 +281,99 @@ describe('arcli fce-obligado', () => {
     fce.getObligation.mockRejectedValue(new Error('socket hang up'));
 
     await expect(run('fce-obligado', '30546689979')).rejects.toThrow('socket hang up');
+  });
+});
+
+describe('arcli fce-estado', () => {
+  const DECEMBER = ['--desde', '1/12/2026', '--hasta', '31/12/2026'];
+  const PENDING = {
+    contraparte: { cuit: '30709965812', nombre: 'Empresa de Ejemplo SA' },
+    estado: 'Recepcionado',
+    estadoDesde: '2026-12-21T02:00:00.000Z',
+    fecha: '2026-12-20',
+    moneda: 'PES',
+    numero: 8,
+    puntoVenta: 3,
+    tipo: 201,
+    totalCentavos: 605000010,
+    // Siempre a tiempo, sin fijar el reloj.
+    vencimiento: '2999-01-12',
+  };
+  const EXPIRED = {
+    ...PENDING,
+    aceptacion: 'tacita',
+    estado: 'Aceptado',
+    fecha: '2026-12-02',
+    numero: 2,
+    tipo: 203,
+    vencimiento: '2026-12-20',
+  };
+
+  it('pasa los filtros a ARCA y los devuelve en el JSON', async () => {
+    runtime.outputJson = true;
+    fceStatus.listVouchers.mockResolvedValue([PENDING, EXPIRED]);
+
+    await run('fce-estado', ...DECEMBER, '--recibidas', '--estado', 'recibido', '--cuit', '30-70996581-2', '--json');
+
+    expect(fceStatus.listVouchers).toHaveBeenCalledWith({
+      cuit: '30709965812',
+      estado: 'Recepcionado',
+      periodo: { desde: '2026-12-01', hasta: '2026-12-31' },
+      rol: 'receptor',
+    });
+    expect(JSON.parse(output())).toEqual({
+      comprobantes: [
+        {
+          aceptacion: null,
+          atajo: 'fcea',
+          comprobante: 'Factura de crédito electrónica A',
+          contestarHasta: '2999-01-12',
+          emisor: { cuit: '30709965812', nombre: 'Empresa de Ejemplo SA' },
+          estado: 'recibido',
+          estadoDesde: '2026-12-21T02:00:00.000Z',
+          fecha: '2026-12-20',
+          moneda: 'PES',
+          numero: 8,
+          puntoVenta: 3,
+          tipoArca: 201,
+          total: 6050000.1,
+        },
+        expect.objectContaining({ aceptacion: 'tacita', atajo: 'ncea', contestarHasta: null, total: -6050000.1 }),
+      ],
+      cuit: '20111111112',
+      entorno: 'testing',
+      filtros: { cuit: '30709965812', estado: 'recibido' },
+      periodo: { desde: '2026-12-01', hasta: '2026-12-31' },
+      recibidas: true,
+    });
+  });
+
+  it('en texto, el estado con su día en la Argentina y hasta cuándo se puede contestar', async () => {
+    fceStatus.listVouchers.mockResolvedValue([PENDING, EXPIRED]);
+
+    await run('fce-estado', ...DECEMBER);
+
+    const text = stripAnsi(output());
+
+    expect(text).toMatch(/fcea 00003-00000008\s+20\/12\/2026\s+Empresa de Ejemplo SA\s+\$ 6\.050\.000,10/);
+    expect(text).toContain('Recibido (20/12/2026) · se puede contestar hasta el 12/01/2999');
+    expect(text).toContain('Aceptado por vencerse el plazo (20/12/2026)');
+    expect(text).toContain('2 comprobantes.');
+    expect(text.match(/Si el plazo vence sin respuesta, ARCA la da por aceptada\./g)).toHaveLength(1);
+  });
+
+  it('sin resultados lo dice, con los días que miró', async () => {
+    fceStatus.listVouchers.mockResolvedValue([]);
+
+    await run('fce-estado', ...DECEMBER, '--recibidas', '--estado', 'rechazado');
+
+    expect(stripAnsi(output()).replace(/[\s│]+/g, ' ')).toContain(
+      'No hay FCE recibidas con esos filtros: 01/12/2026 a 31/12/2026, testing.',
+    );
+  });
+
+  it('un estado que no existe es un error de entrada, sin consultar', async () => {
+    await expect(run('fce-estado', '--estado', 'pagado')).rejects.toMatchObject({ code: 'INPUT_VALIDATION_ERROR' });
+    expect(fceStatus.listVouchers).not.toHaveBeenCalled();
   });
 });

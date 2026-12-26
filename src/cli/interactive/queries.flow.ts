@@ -3,6 +3,7 @@ import { formatCuit } from '../../lib/identity/format-cuit';
 import { toIsoCurrencyCode } from '../../modules/catalog/currency-codes';
 import { resolveRowsPerList } from '../../modules/config/config.schemas';
 import { formatFceObligationAsText } from '../../modules/fce/fce-obligation.presenter';
+import { type FceStatusRole, listFceStatus, resolveFceStatusQuery } from '../../modules/fce/fce-status';
 import { normalizeDocumentNumber, validateCuit } from '../../modules/interactive/validators';
 import { BACK } from '../../modules/interactive/wizard';
 import { taxpayerNotFoundError } from '../../modules/padron/padron';
@@ -24,9 +25,11 @@ import {
   PARAMETER_TABLE_HELP,
 } from '../../modules/parameters/parameters.presenter';
 import { ArcaFceObligationGateway } from '../../services/arca/arca-fce-obligation.gateway';
+import { ArcaFceStatusGateway } from '../../services/arca/arca-fce-status.gateway';
 import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { ArcaParametersGateway } from '../../services/arca/arca-parameters.gateway';
 import { writeTerminalOutput } from '../../ui';
+import { formatFceStatusAsText } from '../fce-status-output';
 
 import { actionChoice } from './action-choice';
 import { waitForArca } from './arca-wait';
@@ -67,6 +70,7 @@ type QueryOption =
   | 'cuit'
   | 'estado'
   | 'fce'
+  | 'fce-estado'
   | 'libro-iva'
   | 'monotributo'
   | 'periodo'
@@ -195,6 +199,34 @@ async function runFceObligationQuery(session: InteractiveSession): Promise<boole
   return true;
 }
 
+/** "Estado de las FCE", como `arcli fce-estado` sin filtros. Devuelve si mostró la respuesta. */
+async function runFceStatusQuery(session: InteractiveSession): Promise<boolean> {
+  const rol = await chooseStep<FceStatusRole>('¿Cuáles querés ver?', [
+    { description: 'Si el comprador las aceptó o las rechazó', name: 'Las que emitiste', value: 'emisor' },
+    { description: 'Primero las que vencen antes', name: 'Las que te hicieron', value: 'receptor' },
+  ]);
+
+  if (rol === BACK) {
+    return false;
+  }
+
+  const now = new Date();
+  const listing = await waitForArca(
+    'Consultando ARCA...',
+    () =>
+      listFceStatus(
+        new ArcaFceStatusGateway(session.arca),
+        resolveFceStatusQuery({ recibidas: rol === 'receptor' }, now),
+        now,
+      ),
+    { query: true },
+  );
+
+  writeTerminalOutput(formatFceStatusAsText(listing, session.runtime));
+
+  return true;
+}
+
 async function loadTable(session: InteractiveSession, table: ParameterTable): Promise<ParameterEntry[]> {
   const gateway = new ArcaParametersGateway(session.arca);
 
@@ -319,6 +351,8 @@ async function runQuery(session: InteractiveSession, option: QueryOption): Promi
       return (await runVoucherCheckQuery(session)) ? 'esperar' : 'seguir';
     case 'fce':
       return (await runFceObligationQuery(session)) ? 'esperar' : 'seguir';
+    case 'fce-estado':
+      return (await runFceStatusQuery(session)) ? 'esperar' : 'seguir';
     case 'libro-iva':
       return (await runVatBookQuery(session)) ? 'esperar' : 'seguir';
     case 'cotizacion':
@@ -341,7 +375,7 @@ async function runQuery(session: InteractiveSession, option: QueryOption): Promi
 
 /**
  * Submenu "Consultas": los comprobantes emitidos, el Libro IVA y lo que el CLI consulta con `padron`, `constatar`,
- * `fce-obligado`, `monotributo`, `resumen`, `parametros` y `estado`. Un error de ARCA se muestra y vuelve a este submenu; Ctrl+C vuelve al menu principal.
+ * `fce-obligado`, `fce-estado`, `monotributo`, `resumen`, `parametros` y `estado`. Un error de ARCA se muestra y vuelve a este submenu; Ctrl+C vuelve al menu principal.
  */
 export async function runQueriesMenu(
   session: InteractiveSession,
@@ -399,6 +433,14 @@ export async function runQueriesMenu(
           value: 'fce',
         },
         'consultas',
+      ),
+      markIfNew(
+        {
+          description: 'Si aceptaron o rechazaron las que emitiste, o las que tenés para contestar',
+          name: 'Estado de las FCE',
+          value: 'fce-estado',
+        },
+        'fce-estado',
       ),
       markIfNew(
         {

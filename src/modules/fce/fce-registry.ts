@@ -1,5 +1,13 @@
-/** Estados de un comprobante en el Registro de Facturas de Credito Electronica (wsfecred). */
-export type FceRegistryState = 'Aceptado' | 'InformadaAgDpto' | 'PendienteRecepcion' | 'Recepcionado' | 'Rechazado';
+/** Estados de un comprobante en el Registro de Facturas de Credito Electronica (wsfecred, `EstadoCmpSimpleType`). */
+export const FCE_REGISTRY_STATES = [
+  'PendienteRecepcion',
+  'Recepcionado',
+  'Aceptado',
+  'Rechazado',
+  'InformadaAgDpto',
+] as const;
+
+export type FceRegistryState = (typeof FCE_REGISTRY_STATES)[number];
 
 export interface FceRegistryStateEntry {
   readonly estado: FceRegistryState;
@@ -24,6 +32,15 @@ export const FCE_REGISTRY_STATE_LABELS: Readonly<Record<FceRegistryState, string
   Aceptado: 'aceptado',
   InformadaAgDpto: 'informado al agente de depósito',
   PendienteRecepcion: 'pendiente de recepción',
+  Recepcionado: 'recibido',
+  Rechazado: 'rechazado',
+};
+
+/** Cada estado en una palabra: `--estado` y el `--json` de `arcli fce-estado`. */
+export const FCE_REGISTRY_STATE_WORDS: Readonly<Record<FceRegistryState, string>> = {
+  Aceptado: 'aceptado',
+  InformadaAgDpto: 'informado',
+  PendienteRecepcion: 'pendiente',
   Recepcionado: 'recibido',
   Rechazado: 'rechazado',
 };
