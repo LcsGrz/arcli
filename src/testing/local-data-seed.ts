@@ -1,11 +1,13 @@
 import { copyFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import type { Clock } from '../lib/time/clock';
 import type { ClientData, ClientStore } from '../modules/clients/client-store';
 import type { ArcliEnvironment } from '../modules/config/config.schemas';
 import type { SaveOutcome, VoucherRecord } from '../modules/vouchers/voucher-record-store';
 import { openSqliteClientStore, openSqliteVoucherRecordStore } from '../services/data';
+
+import { removeFolder } from './remove-folder';
 
 /**
  * Siembra de bases locales de verdad (SQLite) con un reloj fijo, para que las copias diarias salgan con nombre conocido.
@@ -41,6 +43,13 @@ export function localDataPathsFor(dataDirectory: string, cuit: string) {
     vouchersFile: (environment: ArcliEnvironment = 'testing') => join(cuitFolder, environment, 'comprobantes.db'),
   };
 }
+
+/**
+ * Borra lo emitido en testing, con sus copias y sus pendientes, para comparar dos corridas iguales: si no, la segunda avisa
+ * que ya hay un comprobante igual.
+ */
+export const forgetIssued = (dataDirectory: string, cuit: string): Promise<void> =>
+  removeFolder(dirname(localDataPathsFor(dataDirectory, cuit).vouchersFile()));
 
 interface SeedTarget {
   readonly cuit: string;

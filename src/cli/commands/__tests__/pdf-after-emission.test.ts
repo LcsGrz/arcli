@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { forgetIssued } from '../../../testing/local-data-seed';
+
 import {
   batch,
+  configDirectory,
   FC,
   FE,
+  ISSUER_CUIT,
   type Run,
   runBilling,
   runExport,
@@ -74,6 +78,9 @@ describe.each(COMMANDS)('%s', (_command, run, emission, document) => {
 
   it.each(FAILURES)('con --json, %s: el mismo resultado, con `pdf.error`, y exit 0', async (name, options) => {
     const withoutPdf = JSON.parse((await run({ json: true })).stdout) as Record<string, unknown>;
+
+    await forgetIssued(configDirectory(), ISSUER_CUIT);
+
     const result = await run({ ...options(), json: true });
 
     expect(result.events).toEqual(expect.arrayContaining([...emission, `salida: ${document}`, 'fin: exit 0']));

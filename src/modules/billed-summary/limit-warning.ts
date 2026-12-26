@@ -1,10 +1,7 @@
-import { arcaDateToIsoDate } from '../../lib/dates/arca-date';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
-import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import { isMonotributoIvaCondition } from '../catalog/arca-codes';
 import { formatMoneyLabel } from '../catalog/labels';
 import type { ArcliConfig, ArcliEnvironment } from '../config/config.schemas';
-import type { ExportVoucherPayload } from '../export/export.types';
 import { findMonotributoCategory, type MonotributoCategoryLetter } from '../monotributo/monotributo';
 import { currentKnownTable, savedOwnCategory } from '../monotributo/monotributo.service';
 import type { MonotributoStore } from '../monotributo/monotributo.store';
@@ -20,9 +17,6 @@ import { confirmationRange, lastTwelveMonths, summaryPeriod } from './billed-sum
  * suma de `arcli resumen`, pero solo con lo que hay en esta computadora: nunca consulta ARCA. Es una ayuda: lo que no
  * se sabe o no se puede leer es silencio, nunca un error.
  */
-
-/** El aviso para lo que se va a emitir, si corresponde. Lo arma quien llama a la vista previa. */
-export type LimitWarning = (vouchers: readonly VoucherAmount[]) => Promise<string | undefined>;
 
 export interface LimitWarningInput {
   readonly config: Partial<Pick<ArcliConfig, 'emisor' | 'monotributo'>>;
@@ -43,34 +37,7 @@ interface Limit {
   readonly name: string;
 }
 
-export const amountOfBilling = ({
-  CbteFch,
-  CbteTipo,
-  ImpTotal,
-  MonCotiz,
-  MonId,
-}: BillingExecutionResult['payload']): VoucherAmount => ({
-  cotizacion: String(MonCotiz),
-  fecha: arcaDateToIsoDate(CbteFch),
-  moneda: MonId,
-  tipo: CbteTipo,
-  totalCentavos: toCents(ImpTotal),
-});
-
-export const amountOfExport = ({
-  Cbte_Tipo,
-  Fecha_cbte,
-  Imp_total,
-  Moneda_ctz,
-  Moneda_Id,
-}: ExportVoucherPayload): VoucherAmount => ({
-  cotizacion: String(Moneda_ctz),
-  fecha: arcaDateToIsoDate(Fecha_cbte),
-  moneda: Moneda_Id,
-  tipo: Cbte_Tipo,
-  totalCentavos: toCents(Imp_total),
-});
-
+/** El aviso para lo que se va a emitir, si corresponde. */
 export async function findLimitWarning(input: LimitWarningInput): Promise<string | undefined> {
   try {
     return await limitWarning(input);

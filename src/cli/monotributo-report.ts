@@ -1,4 +1,3 @@
-import { findLimitWarning, type LimitWarning } from '../modules/billed-summary/limit-warning';
 import type { ArcliConfig, ArcliEnvironment } from '../modules/config/config.schemas';
 import type { MonotributoReport } from '../modules/monotributo/monotributo.presenter';
 import {
@@ -17,7 +16,6 @@ import { systemClock } from '../services/time/system-clock';
 
 import type { CliArcaRuntime } from './arca-runtime';
 import { dataDirectory } from './data-directory';
-import { openLocalVoucherRecords } from './local-records';
 import { withSpinner } from './spinner';
 import { CLI_VERSION } from './version';
 
@@ -37,29 +35,12 @@ export interface LoadMonotributoReportInput {
 }
 
 /** La carpeta de datos puede no poder escribirse (permisos, disco lleno): la tabla se muestra igual, sin guardarla. */
-function openStore(): MonotributoStore {
+export function openMonotributoStore(): MonotributoStore {
   try {
     return new FileMonotributoStore(dataDirectory());
   } catch {
     return new MemoryMonotributoStore();
   }
-}
-
-/**
- * El aviso del tope para las vistas previas, con lo guardado. Con la base tomada por otro ARCLI no se espera: queda sin
- * aviso.
- */
-export function limitWarningFor(runtime: Pick<CliArcaRuntime, 'config' | 'cuit' | 'environment'>): LimitWarning {
-  return (vouchers) =>
-    findLimitWarning({
-      config: runtime.config,
-      cuit: runtime.cuit,
-      environment: runtime.environment,
-      now: systemClock.now(),
-      openCategories: openStore,
-      records: openLocalVoucherRecords(runtime, { responsive: true, singleAttempt: true }),
-      vouchers,
-    });
 }
 
 /** La categoria que `arcli resumen` leyo del padron queda guardada, como la de `arcli monotributo`. */
@@ -72,7 +53,7 @@ export function saveCategoryOf(
     environment,
     letter: taxpayer?.monotributoCategoryLetter ?? null,
     now: systemClock.now(),
-    store: openStore(),
+    store: openMonotributoStore(),
   });
 }
 
@@ -82,7 +63,7 @@ export function loadCategoriesTable(now: Date, signal?: AbortSignal): Promise<Lo
     fetchPage: () => fetchMonotributoPage(undefined, undefined, signal),
     now,
     refresh: false,
-    store: openStore(),
+    store: openMonotributoStore(),
     version: CLI_VERSION,
   });
 }
@@ -92,7 +73,7 @@ export function loadCategoriesTable(now: Date, signal?: AbortSignal): Promise<Lo
  * de ARCA es publica; el padron usa el certificado de la config.
  */
 export async function loadMonotributoReport(input: LoadMonotributoReportInput): Promise<MonotributoReport> {
-  const store = input.store ?? openStore();
+  const store = input.store ?? openMonotributoStore();
   const now = new Date();
   const spinner = (text: string) => (input.quiet ? null : text);
   const loaded = await loadMonotributoTable({

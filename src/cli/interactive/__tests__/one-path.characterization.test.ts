@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ArcaFceRegistryGateway } from '../../../services/arca/arca-fce-registry.gateway';
+import { forgetIssued } from '../../../testing/local-data-seed';
 import { stripAnsi } from '../../../ui';
+import { PROFILE_CUIT } from '../../__tests__/arca-profile.fixture';
 import { answerAssociated, CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG, rejectWsfe, sdk } from '../../__tests__/clock.fixture';
 
 import {
@@ -310,6 +312,10 @@ const CASES: ReadonlyArray<readonly [string, Case]> = [
 async function runBoth({ after = [], args, flow, prepare, steps }: Case) {
   const full: Steps = [...steps, EMIT, ...after];
   const command = await runCommand(args, { prepare, steps: [EMIT] });
+
+  // Cada camino, sin lo que emitió el otro.
+  await forgetIssued(profile.configDirectory, PROFILE_CUIT);
+
   const assistant = await runAssistant(flow, { prepare, steps: full });
 
   expectFinished(command, [EMIT]);

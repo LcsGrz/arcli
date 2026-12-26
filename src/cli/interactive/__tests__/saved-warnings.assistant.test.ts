@@ -3,20 +3,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { arcaDateToIsoDate, formatDateAsArcaDate } from '../../../lib/dates/arca-date';
 import { billingCommandSchema } from '../../../modules/billing/billing.schemas';
 import { BillingService } from '../../../modules/billing/billing.service';
 import { EXPORT_VOUCHER_KIND } from '../../../modules/catalog/export-kinds';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
+import { detailedRecord } from '../../../modules/vouchers/__tests__/voucher-record.fixtures';
 import { systemClock } from '../../../services/time/system-clock';
 import { fakeBillingGateway, fakeExportGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
 import { removeFolder } from '../../../testing/remove-folder';
 import { stripAnsi } from '../../../ui';
 import type { CliArcaRuntime } from '../../arca-runtime';
+import { openLocalVoucherRecords } from '../../local-records';
 import { emitExportVoucher } from '../export.flow';
 import { chooseOne } from '../prompts';
 import { type InteractiveSession, previewAndEmit } from '../session';
 
-/** El aviso del tope del monotributo en la vista previa del asistente, antes de "¿Emitimos?". */
+/** Los avisos de lo guardado (el tope del monotributo y uno igual) en la vista previa del asistente, antes de "¿Emitimos?". */
 
 vi.mock('../prompts', async (original) => ({
   ...(await original<typeof import('../prompts')>()),
@@ -75,6 +78,48 @@ const createSession = (): InteractiveSession => ({
 });
 
 const shown = () => stripAnsi(output).replace(/[│┃║╏╎┊▎\s]+/g, ' ');
+
+/** La vista previa se vio antes de la única pregunta, "¿Emitimos?". */
+let shownBeforeAsking = '';
+
+it('ya hay uno igual', async () => {
+  const session = createSession();
+  const fecha = arcaDateToIsoDate(formatDateAsArcaDate(systemClock.now()));
+
+  await openLocalVoucherRecords(session.runtime).save(
+    detailedRecord({
+      concepto: 1,
+      fecha,
+      numero: 152,
+      puntoVenta: 3,
+      receptorNombre: 'ACME',
+      receptorNumeroDocumento: '30711111111',
+      servicioDesde: undefined,
+      servicioHasta: undefined,
+      tipo: 11,
+      totalCentavos: 100_000,
+    }),
+  );
+  vi.mocked(chooseOne).mockImplementation(async () => {
+    shownBeforeAsking ||= shown();
+
+    return false as never;
+  });
+  await previewAndEmit(
+    session,
+    billingCommandSchema.parse({
+      concept: 'productos',
+      documentNumber: 30711111111,
+      documentType: 'cuit',
+      ivaCondition: 'responsable-inscripto',
+      shortcut: 'fc',
+      totalAmount: 1000,
+    }),
+  );
+
+  expect(shownBeforeAsking).toContain('Ya le hiciste una factura C a ACME por $ 1.000');
+  expect(shownBeforeAsking).toContain('(00003-00000152)');
+});
 
 it('A, B y C', async () => {
   await previewAndEmit(
