@@ -1,6 +1,7 @@
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { upperFirst } from '../../lib/text/title-case';
 import { usedDescription } from '../../modules/billing/billing.items';
+import { isPassportNameNeeded } from '../../modules/billing/billing.passport-name';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import { type BillingExecutionResult, commandTypeOf } from '../../modules/billing/billing.types.internal';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
@@ -148,7 +149,8 @@ function pdfOnlyFields(input: BillingCommandInput | undefined): PdfOnlyField[] {
 
     const passed =
       field === 'receiverName'
-        ? Boolean(input?.receiverName) && !fromPadron.includes('name')
+        ? // En una B con pasaporte también va al Libro IVA.
+          Boolean(input?.receiverName && !isPassportNameNeeded(input)) && !fromPadron.includes('name')
         : field === 'receiverAddress'
           ? Boolean(input?.receiverAddress) && !fromPadron.includes('address')
           : field === 'pdfDescription'

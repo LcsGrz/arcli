@@ -1,6 +1,7 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { parseCuit } from '../../lib/identity/cuit';
 import { parseDni } from '../../lib/identity/dni';
+import { parsePassport } from '../../lib/identity/passport';
 import { assertRules } from '../../lib/rules/rules';
 import { CONSUMER_DOCUMENT_NUMBER } from '../catalog/arca-codes';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
@@ -61,7 +62,11 @@ const DOCUMENT_LABELS: Record<BillingCommandInput['documentType'], string> = {
   cuil: 'CUIL',
   cuit: 'CUIT',
   dni: 'DNI',
+  pasaporte: 'pasaporte',
 };
+
+/** Las reglas propias del número de cada documento. */
+const DOCUMENT_PARSERS = { cuil: parseCuit, cuit: parseCuit, dni: parseDni, pasaporte: parsePassport } as const;
 
 /** La nota o factura comun de la misma letra que una FCE: `fceb` → `fb`. */
 function commonVoucherFor(voucherKind: VoucherKindDefinition): VoucherKindDefinition | undefined {
@@ -136,7 +141,7 @@ export function validateUncategorizedReceiver(
   throw new InputValidationError(
     `${formatVoucherSubject(voucherKind)} a un No Categorizado (CUIT 23000000000) con importe gravado lleva la percepción de IVA No Categorizado (tributo 13), y ARCLI todavía no informa tributos: ARCA la rechaza sin ella (error 10067).`,
     undefined,
-    'Si la operación es exenta o no gravada, pasá el total con `--exento` o `--nogravado`. Si no, identificá al receptor con su CUIT, DNI o CUIL, o emitila desde Comprobantes en línea.',
+    'Si la operación es exenta o no gravada, pasá el total con `--exento` o `--nogravado`. Si no, identificá al receptor con su CUIT, DNI, CUIL o pasaporte, o emitila desde Comprobantes en línea.',
   );
 }
 
@@ -149,7 +154,7 @@ export function validateDocumentIdentity(
   validateDocumentTypeForVoucher(input, voucherKind);
 
   // Consumidor final con documento 0 y numero obligatorio en el resto: ARCA 10015 (WSFEv1 v4.8). Que el IVA receptor
-  // sea consumidor final es propio (ARCA testing acepta otro); el formato del CUIT y del DNI es propio.
+  // sea consumidor final es propio (ARCA testing acepta otro); el formato de cada documento es propio.
   if (input.documentType === 'consumidor-final') {
     if (input.ivaCondition !== 'consumidor-final') {
       throw new InputValidationError(
@@ -174,27 +179,16 @@ export function validateDocumentIdentity(
     );
   }
 
-  if (input.documentType === 'cuit' || input.documentType === 'cuil') {
-    const result = parseCuit(input.documentNumber);
+  const result = DOCUMENT_PARSERS[input.documentType](input.documentNumber);
 
-    if (!result.ok) {
-      throw new InputValidationError(
-        `El ${DOCUMENT_LABELS[input.documentType]} "${input.documentNumber}" no es válido en ${formatVoucherWithArticle(voucherKind)}: ${result.reason}.`,
-      );
-    }
-
-    // ARCA 10069: la regla es la misma que usa el asistente al preguntar el CUIT.
-    assertRules([RECEIVER_NOT_EMITTER_RULE], input, { emitterCuit, today, voucherKind });
-  }
-
-  // Propia (ver `parseDni`): de 6 a 8 dígitos.
-  const dni = input.documentType === 'dni' ? parseDni(input.documentNumber) : undefined;
-
-  if (dni && !dni.ok) {
+  if (!result.ok) {
     throw new InputValidationError(
-      `El DNI "${input.documentNumber}" no es válido en ${formatVoucherWithArticle(voucherKind)}: ${dni.reason}.`,
+      `El ${DOCUMENT_LABELS[input.documentType]} "${input.documentNumber}" no es válido en ${formatVoucherWithArticle(voucherKind)}: ${result.reason}.`,
     );
   }
+
+  // ARCA 10069: la regla es la misma que usa el asistente al preguntar el CUIT.
+  assertRules([RECEIVER_NOT_EMITTER_RULE], input, { emitterCuit, today, voucherKind });
 
   return input.documentNumber;
 }

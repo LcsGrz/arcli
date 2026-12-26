@@ -53,7 +53,8 @@ ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.m
 - No arma compras (ARCLI no guarda los comprobantes que recibís), los comprobantes anulados ni los datos que se cargan en el Portal (datos iniciales, prorrateo, ajustes).
 - Un comprobante con tributos (percepciones, impuestos internos) no se puede escribir todavía: hace falta saber en qué campo va cada tributo. ARCLI no informa tributos al emitir, así que solo pasa con lo emitido en otro sistema.
 - El libro de los sujetos exentos (con comprobantes C) va con otro diseño de registro y todavía no está. Los monotributistas no presentan el Libro IVA.
-- Un receptor con un tipo de documento distinto de CUIT, CUIL, DNI o consumidor final queda afuera hasta probarlo en el Portal.
+- Un comprobante a un receptor con un documento que no es CUIT, CUIL, DNI, pasaporte ni consumidor final (por ejemplo, un CDI, de otro sistema) no se puede escribir todavía, y sin él no se arma el libro de ese mes.
+- Un receptor con pasaporte necesita el nombre en el comprobante (`--receptor-nombre`): como todavía no se guarda como cliente, después no hay de dónde tomarlo, y sin el nombre no se arma el libro de ese mes. ARCLI avisa antes de emitir una `B` así.
 - Lo emitido con un tipo o punto de venta que nunca pasó por ARCLI no se ve hasta que lo sumás, con `arcli ultimos` (si ARCA lo informa) o importándolo. Si los importes de un importado no cierran, hace falta su detalle, que ARCA puede no tener: sin él, el libro no se arma.
 - Falta confirmar en el Portal el fin de línea (CRLF), cómo va el importe de la E y el código de las monedas numéricas (`060`).
 

@@ -145,7 +145,7 @@ Verificalos con `arcli ultimos fc --pv 3 --cantidad 5 --testing`.
 - Debajo, lo que se emitió y el comando para verificarlo: es lo que queda en la terminal al cerrar la vista del resultado.
 - En un lote que mezcla ítems con `"emitir": true` y sin él, los que no se emitieron no cuentan: van en su línea (`1 quedó sin emitir: #2.`) y su vista previa sale en su lugar.
 - **Problemas:** ARCA lo rechazó, su PDF no se generó, o el receptor no se pudo guardar o vincular como cliente (`--guardar-cliente`). Lo que se emitió con CAE sigue emitido: no lo vuelvas a cargar.
-- **Avisos:** los del comprobante (como una fecha futura), las observaciones de ARCA en uno aprobado, uno emitido que no se pudo guardar en esta computadora (el aviso con el motivo sale aparte, en stderr) y un receptor que `--guardar-cliente` saltea a propósito (un consumidor final sin documento, una nota sobre un comprobante asociado, uno con la clave `cliente`). Un rechazado es un problema, no también un aviso por sus observaciones.
+- **Avisos:** los del comprobante (como una fecha futura), las observaciones de ARCA en uno aprobado, uno emitido que no se pudo guardar en esta computadora (el aviso con el motivo sale aparte, en stderr) y un receptor que `--guardar-cliente` saltea a propósito (un consumidor final sin documento, uno con pasaporte, una nota sobre un comprobante asociado, uno con la clave `cliente`). Un rechazado es un problema, no también un aviso por sus observaciones.
 - Debajo del recuadro de cada comprobante van sus avisos, lo que pasó con su PDF y con su cliente, no todos juntos al final.
 
 Si en la terminal pasaste por la vista previa del lote, el resultado se recorre uno por vez, con la misma vista, debajo del resumen y con el paginador arriba:

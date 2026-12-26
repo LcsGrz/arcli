@@ -227,7 +227,7 @@ arcli fc ayuda
 
 - **Severidad:** frecuente
 - **Síntoma:** error pidiendo usar una sola identidad de receptor.
-- **Causa:** se combinaron `--cuit`, `--cuil`, `--dni` o `--consumidor-final`.
+- **Causa:** se combinaron `--cuit`, `--cuil`, `--dni`, `--pasaporte` o `--consumidor-final`.
 - **Solución:** dejar una sola forma de identificar al receptor.
 - **Documentación relacionada:** [Reglas de validación](validation-rules.md)
 
@@ -268,7 +268,7 @@ arcli fc ayuda
 - **Severidad:** ocasional
 - **Síntoma:** `... de $ 10.000.000 o más requiere identificar al consumidor final.`
 - **Causa:** la RG 5700/2025 obliga a identificar al consumidor final desde ese monto.
-- **Solución:** reemplazar `--consumidor-final` por `--dni`, `--cuit` o `--cuil`, manteniendo `--ir-cf`. En el modo interactivo no hace falta: desde ese monto el asistente pide el documento.
+- **Solución:** reemplazar `--consumidor-final` por `--dni`, `--cuit`, `--cuil` o, si es extranjero y no tiene, `--pasaporte`, manteniendo `--ir-cf`. En el modo interactivo no hace falta: desde ese monto el asistente pide el documento.
 - **Documentación relacionada:** [Consumidor final](validation-rules.md#consumidor-final)
 
 ### Fecha del comprobante fuera de rango
@@ -492,7 +492,7 @@ Si ARCA sigue sin contestar, queda en la lista: probá más tarde. Descartarlo n
 - **Severidad:** frecuente, en testing
 - **Síntoma:** el comprobante sale `rechazado` con la observación "… DocNro 20201797064 no se encuentra registrado en los padrones de AFIP …" (código `10015`) y `errores` vacío.
 - **Causa:** ARCA no encuentra el documento del receptor. En testing, el padrón de facturación es otro que el de `arcli padron`, y muchos CUITs que este encuentra no están.
-- **Solución:** revisar `--cuit`, `--cuil` o `--dni` (o el documento del JSON de `--cargar`). En testing, usar un CUIT de prueba, como `20333333334`, o emitir a consumidor final. No se emitió nada.
+- **Solución:** revisar `--cuit`, `--cuil`, `--dni` o `--pasaporte` (o el documento del JSON de `--cargar`). En testing, usar un CUIT de prueba, como `20333333334`, o emitir a consumidor final. No se emitió nada.
 - **Documentación relacionada:** [Reglas de validación](validation-rules.md)
 
 ### ARCA rechaza por punto de venta

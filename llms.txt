@@ -337,7 +337,7 @@ Tabla completa: https://github.com/LcsGrz/arcli/blob/main/docs/input-output.md.
 ## Comprobantes
 
 ```
-arcli <atajo> --monto <n> --cs|--cp|--csp [--ir-<tipo>|--iva-receptor <tipo>] [--cuit N|--cuil N|--dni N|--consumidor-final|--cliente ALIAS] [--emitir [--dejar-pendiente]|--previsualizar|--revisar] [--json]
+arcli <atajo> --monto <n> --cs|--cp|--csp [--ir-<tipo>|--iva-receptor <tipo>] [--cuit N|--cuil N|--dni N|--pasaporte N|--consumidor-final|--cliente ALIAS] [--emitir [--dejar-pendiente]|--previsualizar|--revisar] [--json]
 ```
 
 | atajo | `tipoArca` | comprobante | comando largo | lleva comprobante asociado |
@@ -408,10 +408,13 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
 
 ### Receptor
 
-- `--cuit <n>`, `--cuil <n>`, `--dni <n>` o `--consumidor-final` (`--cfinal`, implica `--ir-cf`): como máximo uno. Valen con
-  guiones, puntos o espacios. Todo CUIT se valida con su dígito verificador. El DNI lleva de 6 a 8 dígitos contando los
+- `--cuit <n>`, `--cuil <n>`, `--dni <n>`, `--pasaporte <n>` o `--consumidor-final` (`--cfinal`, implica `--ir-cf`): como
+  máximo uno. Valen con guiones, puntos o espacios. Todo CUIT se valida con su dígito verificador. El DNI lleva de 6 a 8 dígitos contando los
   ceros de adelante: `05123456` vale, `030111222` es error.
-- Desde $ 10.000.000 (total × cotización) no va `--consumidor-final`: identificar con `--dni`, `--cuit` o `--cuil` y `--ir-cf`.
+- El pasaporte lleva de 1 a 11 dígitos: ARCA no recibe letras. Con letras es error y la sugerencia dice con qué dígitos
+  quedaría: no elijas vos, preguntale a la persona qué número va.
+- En la `B` con pasaporte, sumá `--receptor-nombre`: sin el nombre sale igual, con un aviso, y no se arma el Libro IVA de ese mes.
+- Desde $ 10.000.000 (total × cotización) no va `--consumidor-final`: identificar con `--dni`, `--cuit`, `--cuil` o `--pasaporte` y `--ir-cf`.
 - La A (`fa`, `nca`, `nda`, `ra`) y toda FCE van solo con `--cuit` (ARCA 10013 y 10015). El receptor no puede ser el emisor (10069).
 - Una B a `--cuit 23000000000` (No Categorizado) con neto gravado da error: ARCA pide el tributo 13 (10067) y ARCLI no
   informa tributos.
@@ -482,13 +485,14 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
 
 - `--cliente <alias|documento>` completa documento, condición de IVA, nombre, domicilio y sus valores habituales (concepto,
   descripción, alícuota, moneda, condición de venta). Lo escrito gana: flags > `--cargar` > cliente > config.
-- No va con `--cuit`, `--cuil`, `--dni` ni `--consumidor-final`, ni en una nota sobre un asociado.
+- No va con `--cuit`, `--cuil`, `--dni`, `--pasaporte` ni `--consumidor-final`, ni en una nota sobre un asociado.
 - Uno del exterior va en la E, y uno sin CUIT no va en una A ni en FCE: `INPUT_VALIDATION_ERROR`.
 - Si su condición de IVA no sirve para la letra y el padrón no da otra, es error: pasá `--ir-*` o cambiá de letra.
 - `--guardar-cliente [alias]` guarda el receptor después de emitir, solo con CAE. Escribilo al final o como
   `--guardar-cliente=acme`. No va con `--cliente`, con un consumidor final sin documento ni en una nota sobre un asociado. Si
   ya estaba, no cambia sus datos y `clienteGuardado.nuevo` es `false`. Si no se pudo guardar, el comprobante está emitido
   igual. En un lote, sin alias guarda cada receptor nuevo; con alias y varios receptores, `BATCH_VALIDATION_ERROR`.
+  Uno con pasaporte no se guarda: emite igual y lo dice en `avisos`.
 
 ### Emitir, revisar o mirar
 
@@ -625,7 +629,7 @@ Un objeto, o un array del mismo tipo (el del comando). `indice` empieza en 1.
 }
 ```
 
-- `tipoDocumento`: `consumidor-final`, `cuit`, `cuil` o `dni`.
+- `tipoDocumento`: `consumidor-final`, `cuit`, `cuil`, `dni` o `pasaporte`.
 - Más claves: `emitir`, `fechaComprobante`, `servicioDesde`, `servicioHasta`, `alicuotaIva`, `alicuotas` (`[{tasa, monto}]`),
   `importeExento`, `importeNoGravado`, `mismaMoneda`, `cbu`, `aliasCbu`, `cuenta`, `transferencia`, `cliente` (en lugar de
   `tipoDocumento` y `numeroDocumento`) y `guardarCliente` (`true` o el alias). `dia` está deprecada.

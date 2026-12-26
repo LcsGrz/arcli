@@ -96,6 +96,8 @@ const ANSWERS: TextAnswers = [
   [/^Cotización de/, fc.constantFrom('1.000', '1.420,50')],
   [/^CUIT del receptor/, fc.constantFrom('30-70996581-2', '20-20179706-4')],
   [/^DNI /, fc.constant('30.123.456')],
+  [/^Pasaporte /, fc.constantFrom('123456', '12345678901')],
+  [/^Nombre o razón social del receptor/, fc.constantFrom('', 'Hans Ficticio', "D'Angelo, Eva")],
   [/^CUIL /, fc.constant('20-30123456-3')],
   [/^CUIT del consumidor/, fc.constant('20-20179706-4')],
   [/^CBU del emisor/, fc.constant('0170099220000067797370')],

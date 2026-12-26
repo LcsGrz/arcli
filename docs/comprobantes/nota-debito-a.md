@@ -260,6 +260,6 @@ Ej.: `--cargar facturas.json`
 
 ## No aplica
 
-Estos flags no van en este comprobante: `--cbu`, `--cfinal`, `--dni`.
+Estos flags no van en este comprobante: `--cbu`, `--cfinal`, `--dni`, `--pasaporte`.
 
 Todas las reglas, en [reglas de validación](../validation-rules.md); todos los flags, en la [referencia del CLI](../cli-reference.md).

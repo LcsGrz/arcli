@@ -7,7 +7,13 @@ import {
   formatExchangeRate,
 } from '../../lib/numbers/argentine-amount';
 
-import { conceptLabel, documentTypeLabel, ivaConditionLabel } from './arca-codes';
+import {
+  conceptLabel,
+  documentTypeLabel,
+  isPassportDocumentType,
+  isTaxIdDocumentType,
+  ivaConditionLabel,
+} from './arca-codes';
 import { ARCA_LOCAL_CURRENCY_CODE, findArcaCurrency } from './currency-codes';
 
 /*
@@ -120,6 +126,27 @@ export function formatNumericLabel(value: number | undefined): string | undefine
   }
 
   return formatArgentineNumber(value);
+}
+
+/** El número de un documento según su tipo: `20-11111111-2` (CUIT y CUIL), `30.123.456` (DNI), `123456` (pasaporte). */
+export function formatDocumentNumber(typeCode: number | undefined, value: number | string): string;
+export function formatDocumentNumber(
+  typeCode: number | undefined,
+  value: number | string | undefined,
+): string | undefined;
+export function formatDocumentNumber(
+  typeCode: number | undefined,
+  value: number | string | undefined,
+): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (isTaxIdDocumentType(typeCode)) {
+    return formatCuit(value);
+  }
+
+  return isPassportDocumentType(typeCode) ? String(value) : formatNumericLabel(Number(value));
 }
 
 export function formatTaxIdLabel(value: string | number | undefined): string | undefined {

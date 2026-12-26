@@ -239,7 +239,8 @@ Cada dato tiene su helper. Antes de escribir un formato, buscá si ya existe.
 | Cotización                          | `1.250,50`, hasta 6 decimales  | `formatExchangeRate`                |
 | Porcentaje                          | `21%`, `10,5%`                 | `formatArgentinePercentage`         |
 | CUIT o CUIL                         | `20-33333333-4`                | `formatCuit`                        |
-| DNI                                 | `12.345.678`                   | `formatNumericLabel`                |
+| DNI                                 | `12.345.678`                   | `formatDocumentNumber`              |
+| Pasaporte                           | `123456`                       | `formatDocumentNumber`              |
 | Comprobante                         | `00001-00001234`               | `formatVoucherNumber`               |
 | Fecha                               | `20/03/2026`                   | `formatDateLabel`                   |
 | Fecha de un instante o `AAAA-MM-DD` | `28/11/2026` (Argentina)       | `formatArgentineDate`               |

@@ -37,6 +37,7 @@
   · Con CUIT
   · Con DNI
   · Con CUIL
+  · Con pasaporte
   = Consumidor final
 
 ? [lista] ¿Qué concepto ajusta la nota?

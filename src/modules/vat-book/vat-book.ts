@@ -1,9 +1,10 @@
 import { AppError } from '../../lib/errors/app-error';
 import { centsInPesos, partsInPesos } from '../../lib/numbers/pesos';
-import { documentTypeFromCode, isMonotributoIvaCondition } from '../catalog/arca-codes';
+import { isMonotributoIvaCondition } from '../catalog/arca-codes';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import { isCreditNoteType } from '../catalog/voucher-types';
 import type { BillingIvaCondition, FacturaA } from '../catalog/voucher-values';
+import { clientDocumentType } from '../clients/saved-client';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { withClientName } from '../vouchers/voucher-client-name';
 import type { StoredVoucherRecord, VoucherNumber, VoucherRecordStore } from '../vouchers/voucher-record-store';
@@ -297,8 +298,8 @@ function unrepresentableEntry(
   );
   const document = record?.receptorNumeroDocumento;
   // El flag de `arcli clientes agregar` para el documento: `--cuit`, `--cuil` o `--dni`.
-  const documentType = documentTypeFromCode(record?.receptorTipoDocumento ?? 0);
-  const flag = documentType && documentType !== 'consumidor-final' ? `--${documentType}` : undefined;
+  const documentType = clientDocumentType({ tipoDocumento: record?.receptorTipoDocumento });
+  const flag = documentType && `--${documentType}`;
 
   // clientes.db es la misma para los dos entornos: los comandos de clientes no llevan `--testing`. Sin `--nombre`,
   // `clientes agregar` lo guardaría sin nombre (fuera de producción no lo completa del padrón) y el libro lo volvería

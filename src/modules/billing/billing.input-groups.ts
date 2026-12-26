@@ -429,6 +429,7 @@ type FileField = NonNullable<BillingCommandInput['fromFile']>[number];
 
 const FILE_FIELD_KEYS: Readonly<Record<FileField, keyof BillingJsonInput>> = {
   billingDate: 'fechaComprobante',
+  documentType: 'tipoDocumento',
   dueDay: 'dia',
   exchangeRate: 'cotizacionMoneda',
   items: 'items',
@@ -449,6 +450,11 @@ export function resolveFileFields({ file, flags }: BillingInputLayers): FileFiel
 
     // La fecha avisa solo si vino vacia.
     if (field === 'billingDate' && file.fechaComprobante?.trim()) {
+      return false;
+    }
+
+    // El documento, solo si es un pasaporte (`passportWithoutNameWarnings`).
+    if (field === 'documentType' && file.tipoDocumento !== 'pasaporte') {
       return false;
     }
 

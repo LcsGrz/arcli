@@ -20,7 +20,8 @@ interface Conflict {
 
 const IR_TWO = '`--iva-receptor` y `--ir` son el mismo dato y llegaron con valores distintos ("ri" y "cf")';
 const IR_MIXED = 'Usá `--iva-receptor`, `--ir` o un flag corto `--ir-*`, pero no varios a la vez.';
-const IDENTITY = 'Usá solo una identidad de receptor: `--cuit`, `--cuil`, `--dni`, `--consumidor-final` o `--cfinal`.';
+const IDENTITY =
+  'Usá solo una identidad de receptor: `--cuit`, `--cuil`, `--dni`, `--pasaporte`, `--consumidor-final` o `--cfinal`.';
 const CONCEPTS = 'Usá solo un flag de concepto entre `--cs`, `--cp` o `--csp`.';
 const CONCEPT_MIXED = 'Usá `--concepto` o un flag corto de concepto (`--cs`, `--cp`, `--csp`), pero no ambos.';
 const MONTH_IN_DAY = (word: string) => `\`${word}\` es un mes y esta fecha es de un día`;

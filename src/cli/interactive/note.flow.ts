@@ -91,6 +91,7 @@ import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmoun
 import { consumerIdentificationSteps } from './steps/consumer';
 import { dateStep } from './steps/date';
 import { ivaRateSteps } from './steps/iva-rates';
+import { passportNameStep } from './steps/passport-name';
 import {
   habitualDependency,
   habitualReceiverStep,
@@ -630,6 +631,13 @@ export function noteSteps(
       name: 'cf-final',
       official: officialExchangeRate,
     }).map((step) => editable(step, consumer)),
+    // El pasaporte puede ser el del receptor o el del consumidor final: va cuando ya se sabe.
+    passportNameStep<NoteState>({
+      answer: (passportName) => ({ passportName }),
+      dependsOn: ['factura', 'receptor', 'documento'],
+      letter: (state) => state.invoiceKind?.letter ?? 'c',
+      optionals: 'avanzadas',
+    }),
   ];
 
   // La nota E tiene su propio asistente: despues del selector, ningun paso de A, B y C aplica.

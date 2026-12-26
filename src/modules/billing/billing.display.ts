@@ -1,17 +1,17 @@
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { renderKeyValueRows, resolveKeyValueLabelWidth } from '../../ui/primitives';
-import { CONSUMER_DOCUMENT_TYPE_CODE, CONSUMER_IVA_CONDITION_CODE, isTaxIdDocumentType } from '../catalog/arca-codes';
+import { CONSUMER_DOCUMENT_TYPE_CODE, CONSUMER_IVA_CONDITION_CODE } from '../catalog/arca-codes';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import {
   formatConceptLabel,
   formatCurrencyLabel,
   formatDateLabel,
   formatDecimalLabel,
+  formatDocumentNumber,
   formatDocumentTypeLabel,
   formatFceOptionalRow,
   formatIvaConditionLabel,
   formatMoneyLabel,
-  formatNumericLabel,
   formatTaxIdLabel,
   MISSING_CAE_TEXT,
 } from '../catalog/labels';
@@ -72,10 +72,7 @@ function formatReceiverRows(result: ShownVoucher): Row[] {
 
   return [
     ['Tipo de documento', formatDocumentTypeLabel(payload.DocTipo)],
-    [
-      'Número de documento',
-      isTaxIdDocumentType(payload.DocTipo) ? formatTaxIdLabel(payload.DocNro) : formatNumericLabel(payload.DocNro),
-    ],
+    ['Número de documento', formatDocumentNumber(payload.DocTipo, payload.DocNro)],
     ...(result.receiver?.name ? [['Receptor', result.receiver.name] as const] : []),
     ivaRow,
   ];

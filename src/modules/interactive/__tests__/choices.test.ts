@@ -129,7 +129,13 @@ describe('interactive choices', () => {
 
   it('en la A solo permite identificar por CUIT', () => {
     expect(receiverChoices('a').map((choice) => choice.value)).toEqual(['cuit']);
-    expect(receiverChoices('b').map((choice) => choice.value)).toEqual(['consumidor-final', 'cuit', 'dni', 'cuil']);
+    expect(receiverChoices('b').map((choice) => choice.value)).toEqual([
+      'consumidor-final',
+      'cuit',
+      'dni',
+      'cuil',
+      'pasaporte',
+    ]);
     // La FCE va solo a un CUIT en cualquier letra (10015).
     expect(receiverChoices('b', true).map((choice) => choice.value)).toEqual(['cuit']);
     expect(receiverChoices('c', true).map((choice) => choice.value)).toEqual(['cuit']);

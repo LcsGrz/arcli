@@ -63,6 +63,7 @@ import { cbuSteps, offerSavingCbu } from './steps/cbu';
 import { consumerIdentificationSteps } from './steps/consumer';
 import { currencySteps } from './steps/currency';
 import { servicePeriodSteps } from './steps/date';
+import { passportNameStep } from './steps/passport-name';
 import { receiverIvaStep } from './steps/receiver';
 import { sameAmountStep } from './steps/same-amount';
 import { voucherKindStep } from './voucher-kind-step';
@@ -419,6 +420,13 @@ export function repeatSteps(
       name: 'cf-final',
       official: officialExchangeRate,
     }).map((step) => editable(step, consumer)),
+    // El pasaporte puede ser el del receptor o el del consumidor final: va cuando ya se sabe.
+    passportNameStep<RepeatState>({
+      answer: (passportName) => ({ passportName }),
+      dependsOn: ['factura'],
+      letter: letterOf,
+      optionals: 'opcionales',
+    }),
   ];
 
   return withFinalizeNotice([

@@ -1,4 +1,5 @@
 import { InputValidationError } from '../../lib/errors/app-error';
+import { isPassportDocumentType } from '../../modules/catalog/arca-codes';
 import type { ArcliConfig, ArcliEnvironment } from '../../modules/config/config.schemas';
 import { buildEmailStatus } from '../../modules/email/email-account';
 import { resolveVoucherEmail } from '../../modules/email/email-request';
@@ -21,7 +22,8 @@ import { assistantClients } from './saved-clients';
 export interface EmailRecipientRef {
   /** El cliente guardado que se eligió o con el que quedó lo emitido. */
   readonly clientId?: string;
-  readonly documentNumber?: number;
+  /** El documento del receptor, con su código de ARCA. */
+  readonly document?: { readonly number: number; readonly typeCode: number };
   /** Sin `clientId`: el cliente con que quedó guardado el comprobante del que se copia (nota E, "Repetir" E). */
   readonly savedClientId?: () => Promise<string | undefined>;
 }
@@ -55,9 +57,12 @@ export async function readyEmailAccount(): Promise<ArcliConfig['email']> {
 /** Los de la ficha: la del cliente elegido o, si no, la del que tiene ese documento. */
 async function savedEmails(
   config: ArcliConfig,
-  { clientId: chosen, documentNumber, savedClientId }: EmailRecipientRef,
+  { clientId: chosen, document, savedClientId }: EmailRecipientRef,
 ): Promise<readonly string[]> {
   const clientId = chosen ?? (await savedClientId?.());
+
+  // Con un pasaporte no se busca: el del cliente con un DNI igual sería el email de otra persona.
+  const documentNumber = document && !isPassportDocumentType(document.typeCode) ? document.number : undefined;
 
   if (clientId === undefined && !documentNumber) {
     return [];

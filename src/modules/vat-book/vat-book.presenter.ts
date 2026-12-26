@@ -216,7 +216,7 @@ const UNREPRESENTABLE_TEXTS: Readonly<Record<VatBookUnrepresentableReason, strin
   'con-tributos': 'tiene tributos (percepciones o impuestos internos): cargalo a mano en el Portal IVA',
   'cotizacion-fuera-de-rango': 'la cotización no entra en el formato del Libro IVA (es de 10.000 o más)',
   'documento-fuera-de-tabla':
-    'el tipo de documento del receptor todavía no se probó en el Portal IVA (por ahora, solo CUIT, CUIL, DNI y consumidor final)',
+    'el tipo de documento del receptor todavía no se probó en el Portal IVA (por ahora, solo CUIT, CUIL, DNI, pasaporte y consumidor final)',
   'documento-invalido': 'el número de documento del receptor no es válido',
   'fecha-invalida': 'la fecha guardada no es válida',
   'importe-fuera-de-rango': 'un importe no entra en el formato del Libro IVA (más de 13 cifras)',

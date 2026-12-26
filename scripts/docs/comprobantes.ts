@@ -111,6 +111,7 @@ export const OPTIONS = {
       ['', '--cuit <número>', 'Con CUIT: la condición IVA sale del padrón'],
       ['', '--cuil <número>', 'Con CUIL'],
       ['', '--dni <número>', 'Con DNI'],
+      ['', '--pasaporte <número>', 'Con pasaporte, solo los números'],
     ],
     text: 'A quién le facturás. Sin ninguno, consumidor final. Desde $ 10.000.000 hay que identificarlo.',
   },
@@ -121,7 +122,7 @@ export const OPTIONS = {
       ['', '--cliente <alias|documento>', 'Un cliente de `arcli clientes`, por alias, documento o id'],
       ['', '--guardar-cliente [alias]', 'Con CAE, guardar el receptor en `arcli clientes`'],
     ],
-    text: 'Completa documento, condición IVA, nombre y domicilio del receptor: no va con `--cuit`, `--cuil`, `--dni` ni `--cfinal`. Lo que escribas en otro flag gana a lo guardado. Para uno nuevo, `--guardar-cliente` lo guarda después de emitir (el alias va al final o como `--guardar-cliente=acme`).',
+    text: 'Completa documento, condición IVA, nombre y domicilio del receptor: no va con `--cuit`, `--cuil`, `--dni`, `--pasaporte` ni `--cfinal`. Lo que escribas en otro flag gana a lo guardado. Para uno nuevo, `--guardar-cliente` lo guarda después de emitir (el alias va al final o como `--guardar-cliente=acme`).',
   },
   clienteGuardadoNota: {
     ej: '--cliente acme',
@@ -587,7 +588,7 @@ const SPECS: readonly VoucherSpec[] = [
     familiaComando: 'arcli factura a',
     intro: 'Responsable inscripto a otro responsable inscripto. Discrimina IVA.',
     letter: 'a',
-    na: ['--cfinal', '--dni', '--ac'],
+    na: ['--cfinal', '--dni', '--pasaporte', '--ac'],
     opt: ['irOpt', 'clienteGuardado', 'iva', ...BASE_OPT],
     req: ['monto', 'concepto', 'receptorCuit'],
     tips: [
@@ -601,7 +602,7 @@ const SPECS: readonly VoucherSpec[] = [
     ej: 'arcli nca -m 1210 --cs --cuit 20168598204 --ac fa --apv 3 --ar 6',
     familia: 'Responsable inscripto · A',
     letter: 'a',
-    na: ['--cbu', '--cfinal', '--dni'],
+    na: ['--cbu', '--cfinal', '--dni', '--pasaporte'],
     opt: ['periodo', 'irOpt', 'clienteGuardadoNota', 'iva', ...BASE_OPT],
     req: ['monto', 'concepto', 'receptorCuit', 'asociado'],
     target: 'una Factura A, un Recibo A u otra nota A',
@@ -616,7 +617,7 @@ const SPECS: readonly VoucherSpec[] = [
     intro:
       'Para documentar un cobro a un responsable inscripto o monotributista. Se arma como una Factura A: discrimina IVA.',
     letter: 'a',
-    na: ['--cfinal', '--dni', '--ac', '--cbu'],
+    na: ['--cfinal', '--dni', '--pasaporte', '--ac', '--cbu'],
     opt: ['irOpt', 'clienteGuardado', 'iva', ...BASE_OPT],
     req: ['monto', 'concepto', 'receptorCuit'],
     tips: ['El monto es el total con IVA: ARCLI calcula el neto y el IVA.', 'El PDF sale con el título RECIBO A.'],

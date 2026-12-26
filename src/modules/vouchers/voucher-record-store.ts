@@ -351,8 +351,8 @@ export interface VoucherRecordStore {
   /**
    * Los vigentes con ese número de documento del receptor (solo dígitos), del más nuevo al más viejo por fecha del
    * comprobante y, en la misma fecha, por número; hasta `limit` (CLIENTES-1 PR 2: los últimos de `clientes ver`). No
-   * mira el tipo de documento: el número de un CUIT y el de un DNI no se cruzan (11 dígitos contra 6 a 8). Con
-   * `clienteId`, también los facturados a ese cliente guardado (`--cliente`, CLIENTES-1 PR 3), aunque no tengan su
+   * mira el tipo de documento: el número de un CUIT y el de un DNI no se cruzan (11 dígitos contra 6 a 8); el de un pasaporte
+   * podría. Con `clienteId`, también los facturados a ese cliente guardado (`--cliente`, CLIENTES-1 PR 3), aunque no tengan su
    * documento (la E); cada uno una vez. Sin documento ni cliente, `[]`.
    */
   findByReceiver(

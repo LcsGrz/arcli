@@ -159,7 +159,7 @@ function voucherPrefix({ voucherKind, voucherNumber }: SavedClientOutcome): stri
 }
 
 /**
- * Por qué un comprobante de un lote con `--guardar-cliente` no guardó su receptor (decidido el 5/12): va en sus
+ * Por qué un comprobante con `--guardar-cliente` no guardó su receptor (`SaveClientSkipReason`): va en sus
  * `avisos` y en stderr.
  */
 export function describeSaveClientSkip(reason: SaveClientSkipReason): string {
@@ -170,6 +170,8 @@ export function describeSaveClientSkip(reason: SaveClientSkipReason): string {
       return 'No se guardó el receptor como cliente: ya es un cliente guardado (la clave `cliente`).';
     case 'consumidor-final':
       return 'No se guardó el receptor como cliente: es un consumidor final sin documento.';
+    case 'pasaporte':
+      return 'No se guardó el receptor como cliente: todavía no se guardan clientes con pasaporte.';
   }
 }
 

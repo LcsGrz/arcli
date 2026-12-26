@@ -60,6 +60,7 @@ describe('clientToSave', () => {
     ['el receptor era un cliente guardado', { fromSavedClient: true }],
     ['Repetir o una nota sobre una factura (sin datos)', { data: undefined }],
     ['consumidor final sin documento', { data: { condicionIva: 5, nombre: 'Juan' } }],
+    ['un pasaporte, que no se guarda', { data: { condicionIva: 5, numeroDocumento: '123456', tipoDocumento: 94 } }],
     ['la base no se puede leer', { lookup: { kind: 'unreadable' } }],
     ['el documento ya está guardado', { lookup: { kind: 'read', saved: { ...ACME, id: 'a' } as StoredClient } }],
   ])('no se ofrece: %s', (_name, changes) => {

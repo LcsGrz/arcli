@@ -1,6 +1,5 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
-import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import {
@@ -18,16 +17,15 @@ import {
   CONSUMER_IVA_CONDITION_CODE,
   documentTypeFromCode,
   documentTypeLabel,
-  isTaxIdDocumentType,
 } from '../catalog/arca-codes';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import {
   formatConceptLabel,
   formatCurrencyLabel,
+  formatDocumentNumber,
   formatFceOptionalRow,
   formatIvaConditionLabel,
   formatMoneyLabel,
-  formatNumericLabel,
   formatTaxIdLabel,
   MISSING_CAE_TEXT,
 } from '../catalog/labels';
@@ -67,11 +65,7 @@ export function formatReceiver(voucher: Pick<IssuedVoucher, 'documentNumber' | '
     ? documentTypeLabel(voucher.documentTypeCode)
     : `Doc ${voucher.documentTypeCode}`;
 
-  const number = isTaxIdDocumentType(voucher.documentTypeCode)
-    ? formatCuit(voucher.documentNumber)
-    : formatNumericLabel(voucher.documentNumber);
-
-  return `${label} ${number}`;
+  return `${label} ${formatDocumentNumber(voucher.documentTypeCode, voucher.documentNumber)}`;
 }
 
 /**

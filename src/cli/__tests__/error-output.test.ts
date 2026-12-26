@@ -79,7 +79,7 @@ describe('formatCliError con errores de zod', () => {
 
     expect(formatCliError(error)).toContain('Tipo de documento tiene un valor no soportado.');
     expect(stripAnsi(formatCliError(error)).replace(/[│┃\s]+/g, ' ')).toContain(
-      'Valores válidos: consumidor-final, cuil, cuit, dni.',
+      'Valores válidos: consumidor-final, cuil, cuit, dni, pasaporte.',
     );
   });
 

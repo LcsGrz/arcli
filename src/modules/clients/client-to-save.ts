@@ -159,9 +159,11 @@ export function consumerWithoutDocumentError(request: SourcedSaveClientRequest):
 
 /**
  * Por qué un comprobante de un lote con `--guardar-cliente` (sin alias) no guarda su receptor (decidido el 5/12): se
- * saltea y se avisa, sin cortar el lote. Va en la entrada y en el resultado.
+ * saltea y se avisa, sin cortar el lote. Va en la entrada y en el resultado. Uno con pasaporte se saltea siempre, en
+ * un lote o no: ARCLI 2.9.0 y anteriores leen un cliente con otro documento como si no tuviera. Su asistente le
+ * facturaría como consumidor final sin identificar, y su `--cliente` da un error que no nombra el pasaporte.
  */
-export type SaveClientSkipReason = 'asociado' | 'cliente' | 'consumidor-final';
+export type SaveClientSkipReason = 'asociado' | 'cliente' | 'consumidor-final' | 'pasaporte';
 
 /**
  * Antes de ARCA: el alias pedido no puede ser de otro cliente. Si el receptor ya está guardado (`same`) no hace falta

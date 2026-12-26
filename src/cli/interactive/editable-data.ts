@@ -58,6 +58,13 @@ export const ivaConditionEdit = <
   label: 'Condición frente al IVA',
 });
 
+/** El nombre de un receptor con pasaporte, o "sin nombre". */
+export const receiverNameEdit = <S>(name: (state: S) => string | undefined): StepEdit<S> => ({
+  describe: (state) => name(state) || 'sin nombre',
+  id: 'receptor-nombre',
+  label: 'Nombre del receptor',
+});
+
 /** El concepto, con el nombre de la opcion. */
 export const conceptEdit = <S extends { readonly concept?: BillingCommandInput['concept'] }>(): StepEdit<S> => ({
   describe: (state) => choiceName(conceptChoices(), state.concept) ?? '',

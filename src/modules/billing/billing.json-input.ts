@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 import { InputValidationError } from '../../lib/errors/app-error';
+import { describeInvalidInput } from '../../lib/errors/input-issue';
+import { parsePassport, passportDigitsSuggestion } from '../../lib/identity/passport';
 import { describeReceived, type JsonInputKeys, parseJsonInput } from '../../lib/json/json-input-issues';
 import type { SaveClientFlag } from '../clients/client-to-save';
 import { emailJsonSchema } from '../email/email-request';
@@ -171,6 +173,7 @@ const FLAG_NAME_HINTS: Readonly<Record<string, string>> = {
   exento: 'importeExento',
   ir: 'ivaReceptor',
   nogravado: 'importeNoGravado',
+  pasaporte: 'tipoDocumento": "pasaporte" con "numeroDocumento',
   pd: 'periodoAsociado.desde',
   periododesde: 'periodoAsociado.desde',
   periodohasta: 'periodoAsociado.hasta',
@@ -185,7 +188,36 @@ const JSON_KEYS: JsonInputKeys = { byParent: KEYS_BY_PARENT, flagHints: FLAG_NAM
 
 /** Valida un comprobante del JSON de `--cargar` (`parseJsonInput`). */
 export function parseBillingJsonInput(value: unknown): BillingJsonInput {
+  assertPassportWithoutLetters(value);
+
   return parseJsonInput(billingJsonInputSchema, value, JSON_KEYS);
+}
+
+const writtenPassportSchema = z.object({ numeroDocumento: z.string(), tipoDocumento: z.literal('pasaporte') });
+
+/** Un pasaporte con letras no se puede escribir como número: el error dice por qué, y no solo que no es un número. */
+function assertPassportWithoutLetters(value: unknown): void {
+  const written = writtenPassportSchema.safeParse(value);
+
+  if (!written.success) {
+    return;
+  }
+
+  const { numeroDocumento } = written.data;
+  const passport = parsePassport(numeroDocumento);
+
+  // Uno de solo dígitos, entre comillas: el error de tipo de siempre.
+  if (passport.ok || /^\d*$/.test(numeroDocumento)) {
+    return;
+  }
+
+  const mensaje = describeInvalidInput('"numeroDocumento"', passport.reason, numeroDocumento);
+
+  throw new InputValidationError(
+    `En el JSON de \`--cargar\`: ${mensaje}`,
+    { campos: [{ mensaje, ruta: ['numeroDocumento'] }] },
+    passport.digits && passportDigitsSuggestion(`"numeroDocumento": ${Number(passport.digits)}`),
+  );
 }
 
 /** El JSON de `--cargar` es un comprobante (objeto) o un lote (array no vacio). Devuelve los items sin validar. */

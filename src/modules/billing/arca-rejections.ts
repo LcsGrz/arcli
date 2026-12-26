@@ -117,7 +117,7 @@ export const ARCA_REJECTIONS: readonly ArcaRejection[] = [
     guide: `${TROUBLESHOOTING_URL}#el-receptor-no-está-en-los-padrones-de-arca`,
     pattern: /no se encuentra registrado en los padrones/i,
     retry: true,
-    todo: 'Revisá el documento del receptor (`--cuit`, `--cuil` o `--dni`). En testing muchos CUITs no están en el padrón de facturación, aunque `arcli padron` los encuentre: usá uno de prueba o emití a consumidor final.',
+    todo: 'Revisá el documento del receptor (`--cuit`, `--cuil`, `--dni` o `--pasaporte`). En testing muchos CUITs no están en el padrón de facturación, aunque `arcli padron` los encuentre: usá uno de prueba o emití a consumidor final.',
     what: 'ARCA no encuentra el documento del receptor en sus padrones.',
   },
   {

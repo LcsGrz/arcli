@@ -26,7 +26,7 @@ const LEGENDS: Record<ParameterTable, readonly string[]> = {
   alicuotas: ['`--alicuota` va con la tasa (`21`, `10.5`), no con el código.'],
   comprobantes: ['ARCLI los elige por atajo (`fc`, `nca`); el código es el de `--at`, el tipo del asociado.'],
   conceptos: ['`--concepto` va con el nombre: `productos`, `servicios` o `productos-servicios`.'],
-  documentos: ['El documento del receptor: en ARCLI va con `--cuit`, `--cuil`, `--dni` o `--cfinal`.'],
+  documentos: ['El documento del receptor: en ARCLI va con `--cuit`, `--cuil`, `--dni`, `--pasaporte` o `--cfinal`.'],
   // La ayuda larga se parte en dos frases.
   'iva-receptor': [
     '`--ir` va con el nombre (`responsable-inscripto`) o un atajo (`--ir-ri`).',

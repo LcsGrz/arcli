@@ -36,7 +36,7 @@
   },
   "src/cli/commands/billing.command.shortcuts.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     }
   },
   "src/cli/commands/clients.action.ts": {

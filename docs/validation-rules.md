@@ -56,6 +56,7 @@ Todas las de esta sección son **propias**: formato de los datos y combinaciones
   - `--cuit`
   - `--cuil`
   - `--dni`
+  - `--pasaporte`
   - `--consumidor-final`
   - `--cfinal`
 
@@ -65,7 +66,7 @@ Un flag gana al mismo dato del JSON de `--cargar`. Si además cambia a quién, q
 
 | Flag                                                                                                                     | Descarta del archivo                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--cuit`, `--cuil`, `--dni`, `--cfinal` con otro tipo o número de documento                                              | `ivaReceptor`, `receptorNombre` y `receptorDomicilio`. El IVA sale del padrón o de la config, o hay que pasarlo                                                                                                                                                                                                                                                                                                                                                                     |
+| `--cuit`, `--cuil`, `--dni`, `--pasaporte`, `--cfinal` con otro tipo o número de documento                               | `ivaReceptor`, `receptorNombre` y `receptorDomicilio`. El IVA sale del padrón o de la config, o hay que pasarlo                                                                                                                                                                                                                                                                                                                                                                     |
 | `--moneda` con otra moneda (`USD` y `DOL` son la misma)                                                                  | `cotizacionMoneda`: va la oficial de ARCA, aunque la config tenga `cotizacion`. Sin `codigoMoneda`, el archivo está en la moneda extranjera de la config (en la factura `E`, `DOL`); si no hay, no se descarta. En las notas `E`, sin `codigoMoneda` se descarta siempre, y la cotización sale del asociado si es la misma moneda                                                                                                                                                   |
 | `--cbu`                                                                                                                  | `cuenta`. Con otro CBU, también `aliasCbu`. El `aliasCbu` de la config también va solo con su `cbu`                                                                                                                                                                                                                                                                                                                                                                                 |
 | `--cuenta`                                                                                                               | `cuenta`, `cbu` y `aliasCbu`: van el CBU y el alias de la cuenta guardada del flag. `--alias` solo no descarta `cuenta`: va el CBU de la cuenta del archivo con el alias del flag                                                                                                                                                                                                                                                                                                   |
@@ -90,12 +91,13 @@ Los nombres se comparan sin distinguir mayúsculas, tildes ni espacios, y una mo
 - Topes de los campos de WSFEv1 en A, B, C, FCE y recibos, también en `--cargar` y en la config: los importes (`--monto`, `--exento`, `--nogravado` y los de `--alicuotas`) tienen hasta 13 enteros, hasta `9.999.999.999.999,99` (`Double (13+2)`); `--pv` va de 1 a 99.998 (ARCA 10004), `--apv` también (10058), y `--ar` de 1 a 99.999.999 (`Long (8)`, 10059). Más es error de entrada antes de la vista previa, con el máximo. Si el último número emitido en el punto de venta ya es 99.999.999, es error de entrada al emitir y no se manda nada: usá otro punto de venta. En la `E` los topes son los de WSFEX: ver [Factura de exportación](#factura-de-exportación-e)
 - `--dia` (deprecado: usá `--vencimiento` o `--vto`) debe ser un entero entre `1` y `31`. Fija solo el vencimiento: este mes si el día todavía no pasó y si no, el siguiente; si ese mes no tiene ese día (`--dia 31` en abril), da error. No se combina con `--vencimiento`/`--vto`
 - `--punto-venta`, `--pv`, `--at`, `--apv`, `--ar` deben ser enteros positivos, escritos solo con dígitos (`3a` da error)
-- `--cuit`, `--cuil`, `--acuit` y `--dni` aceptan guiones, puntos y espacios (`20-33333333-4`, `20 33333333 4`), pero nada más, también en el asistente. Lo mismo el CUIT de `arcli padron`, `arcli fce-obligado`, `config establecer cuit` y `comprobanteAsociado.cuit` en el JSON
+- `--cuit`, `--cuil`, `--acuit`, `--dni` y `--pasaporte` aceptan guiones, puntos y espacios (`20-33333333-4`, `20 33333333 4`), pero nada más, también en el asistente. Lo mismo el CUIT de `arcli padron`, `arcli fce-obligado`, `config establecer cuit` y `comprobanteAsociado.cuit` en el JSON
 - `--at` se valida igual que `--ac`: una NC A no puede asociar una factura B. Si en el JSON vienen `tipo` y `atajo`, tienen que coincidir (`fa` vale con 1 y con 51)
 - `--cotizacion-moneda` y `--cm` deben ser números positivos, con hasta 6 decimales; en moneda extranjera no pueden ser `1`
 - El asistente rechaza en la misma pregunta lo que rechazan los flags y `--cargar`, con el mismo motivo
 - Todo CUIT o CUIL debe tener 11 dígitos y un dígito verificador válido: un número mal tipeado da error antes de llegar a ARCA: el del receptor se controla antes del login, del padrón y de la cotización (ver [Identidad del receptor](#identidad-del-receptor))
 - `--dni` debe tener de 6 a 8 dígitos, contando los ceros de adelante: `05123456` vale y viaja como `5123456`; `030111222`, con un cero de más, da error (propia). ARCA acepta un documento de hasta 11 dígitos y ARCA testing aprobó una factura B a un DNI de 6; menos de 6 es casi seguro un error de tipeo
+- `--pasaporte` debe tener de 1 a 11 dígitos, sin letras: `DocNro` es un número de hasta 11 dígitos (WSFEv1, p. 28) y no hay otro campo para las letras. Con letras (`AAB123456`), ARCLI frena antes de llamar a ARCA y muestra el flag con los dígitos que tiene (`--pasaporte 123456`): no las saca solo, el número que va a ARCA lo decide quien factura. En el JSON, lo mismo con `"tipoDocumento": "pasaporte"`. ARCA testing aprobó una factura C con pasaporte (`DocTipo` 94), también con uno de 11 dígitos
 - `--condicion-venta` / `--cv` (y `condicionVenta` en el JSON o la config) acepta hasta 100 caracteres
 - En el JSON de `--cargar`, una clave desconocida o un tipo incorrecto (`"puntoVenta": "3"`) es error: ver [claves desconocidas y tipos](input-output.md#claves-desconocidas-y-tipos)
 
@@ -199,11 +201,11 @@ El documento del receptor y el punto de venta se controlan antes de consultar a 
 
 #### Según el comprobante
 
-| Comprobante                            | Receptor                                                  | Fuente     |
-| -------------------------------------- | --------------------------------------------------------- | ---------- |
-| Clase `A` (`fa`, `nca`, `nda`, `ra`)   | solo CUIT: `--dni` y `--cuil` dan error                   | ARCA 10013 |
-| FCE de cualquier letra (`fcea`…`ndec`) | solo CUIT: `--dni`, `--cuil` y consumidor final dan error | ARCA 10015 |
-| Todos                                  | el CUIT del receptor no puede ser el del emisor           | ARCA 10069 |
+| Comprobante                            | Receptor                                                                 | Fuente     |
+| -------------------------------------- | ------------------------------------------------------------------------ | ---------- |
+| Clase `A` (`fa`, `nca`, `nda`, `ra`)   | solo CUIT: `--dni`, `--cuil` y `--pasaporte` dan error                   | ARCA 10013 |
+| FCE de cualquier letra (`fcea`…`ndec`) | solo CUIT: `--dni`, `--cuil`, `--pasaporte` y consumidor final dan error | ARCA 10015 |
+| Todos                                  | el CUIT del receptor no puede ser el del emisor                          | ARCA 10069 |
 
 En la `A`, consumidor final ya da error por el IVA receptor (10243). Con flags, con `--cargar` y en el modo interactivo es la misma regla: el asistente solo ofrece CUIT en la `A` y en FCE. El error sugiere el comprobante que sí va: la `B` de la misma familia, o el común de la misma letra en vez del FCE.
 
@@ -217,11 +219,12 @@ Si usás consumidor final:
 
 - el documento debe ser `0` (ARCA 10015)
 - el IVA receptor debe ser `consumidor-final`: con `--consumidor-final` (o `tipoDocumento: "consumidor-final"` en el JSON) ARCLI ya lo asume y no hace falta `--ir-cf`, aunque la config tenga otro `ivaReceptor`. Un IVA explícito distinto (`--ir-rm` con `--cfinal`) es error. Propia: ARCA testing aprueba una factura B a consumidor final con IVA receptor exento
-- el total en pesos tiene que ser menor a `$ 10.000.000`. Desde ese monto hay que identificarlo con `--dni`, `--cuit` o `--cuil` ([RG 5700/2025](https://www.consejosalta.org.ar/wp-content/uploads/ARCA-5700.pdf)). En moneda extranjera se compara `monto × cotización`, en decimal exacto y redondeado al centavo como en el Libro IVA (USD 7.750 a 1.290,32258 son $ 10.000.000,00); el mínimo de FCE del receptor se compara igual. ARCA 10015, que nombra el monto "según RG 4444": el valor lo fija la RG vigente, no el manual. El texto de la 10015 habla solo de la `B`, pero ARCA testing también rechaza la `C` con ese código: vale para las dos. En el modo interactivo, el asistente pide el documento (DNI, CUIT o CUIL) cuando el total llega a ese monto y antes lo ofrece en los opcionales ([Modo interactivo](modo-interactivo.md#emitir-factura))
+- el total en pesos tiene que ser menor a `$ 10.000.000`. Desde ese monto hay que identificarlo con `--dni`, `--cuit`, `--cuil` o `--pasaporte` ([RG 5700/2025](https://www.consejosalta.org.ar/wp-content/uploads/ARCA-5700.pdf)). En moneda extranjera se compara `monto × cotización`, en decimal exacto y redondeado al centavo como en el Libro IVA (USD 7.750 a 1.290,32258 son $ 10.000.000,00); el mínimo de FCE del receptor se compara igual. ARCA 10015, que nombra el monto "según RG 4444": el valor lo fija la RG vigente, no el manual. El texto de la 10015 habla solo de la `B`, pero ARCA testing también rechaza la `C` con ese código: vale para las dos. En el modo interactivo, el asistente pide el documento (DNI, CUIT, CUIL o pasaporte) cuando el total llega a ese monto y antes lo ofrece en los opcionales ([Modo interactivo](modo-interactivo.md#emitir-factura))
 
-#### CUIT, CUIL y DNI
+#### CUIT, CUIL, DNI y pasaporte
 
 - si el tipo de documento no es `consumidor-final`, ARCLI exige `numeroDocumento` (ARCA 10015)
+- una factura, nota o recibo `B` con pasaporte y sin nombre (`--receptor-nombre`, `receptorNombre` en el JSON) sale igual, con un aviso en `avisos`: ese receptor no se guarda como cliente, y sin su nombre después no se arma el Libro IVA de ese mes. En la `C` no avisa. Propia
 
 ### IVA receptor
 
@@ -448,11 +451,11 @@ El asistente las ofrece en este orden y la `E` las acepta por nombre, en cualqui
 
 Cada recibo usa las mismas validaciones y el mismo armado que la factura de su letra, sin comprobante asociado y sin FCE (las mismas fuentes que la factura):
 
-| Recibo | Atajo | Tipo ARCA | Como la     | Receptor e IVA                                                                      |
-| ------ | ----- | --------- | ----------- | ----------------------------------------------------------------------------------- |
-| A      | `ra`  | 4         | Factura `A` | Solo con CUIT y sin consumidor final; discrimina IVA (`--alicuota`, por defecto 21) |
-| B      | `rb`  | 9         | Factura `B` | Consumidor final, DNI, CUIL o CUIT, sin responsable inscripto; el IVA va incluido   |
-| C      | `rc`  | 15        | Factura `C` | Cualquier receptor; sin IVA                                                         |
+| Recibo | Atajo | Tipo ARCA | Como la     | Receptor e IVA                                                                               |
+| ------ | ----- | --------- | ----------- | -------------------------------------------------------------------------------------------- |
+| A      | `ra`  | 4         | Factura `A` | Solo con CUIT y sin consumidor final; discrimina IVA (`--alicuota`, por defecto 21)          |
+| B      | `rb`  | 9         | Factura `B` | Consumidor final, DNI, CUIL, CUIT o pasaporte, sin responsable inscripto; el IVA va incluido |
+| C      | `rc`  | 15        | Factura `C` | Cualquier receptor; sin IVA                                                                  |
 
 Cada uno puede ser el asociado de una nota de crédito o débito de su letra (`--ac ra`, `--ac rb`, `--ac rc`, o `--at 4`, `9` o `15`). ARCA es quien acepta o rechaza el tipo según el punto de venta y la condición del emisor: el A y el B los emite un responsable inscripto, y el C un monotributista o exento.
 
@@ -461,7 +464,7 @@ Cada uno puede ser el asociado de una nota de crédito o débito de su letra (`-
 Los datos de `clientes agregar` y `editar` (`src/modules/clients/client-input.ts`). Todas son propias: un cliente guardado no va a ARCA hasta que se le factura, y ahí valen las reglas del receptor de arriba. Cada error es `INPUT_VALIDATION_ERROR` con el dato en `detalles.campo`.
 
 - **Lo mínimo para guardar:** la razón social o el documento (propia, decidido el 3/12). Se mira después del padrón, que puede traer la razón social de un CUIT.
-- **Un solo documento:** `--cuit`, `--cuil` o `--dni`, no dos (propia). Uno del exterior puede no tener.
+- **Un solo documento:** `--cuit`, `--cuil` o `--dni`, no dos (propia). Uno del exterior puede no tener. Con pasaporte todavía no se guardan: ARCLI 2.9.0 y anteriores leerían un cliente así como si no tuviera documento.
 - **Documento como al facturar:** con guiones, puntos o espacios, y sin los ceros de adelante, que ARCA tampoco guarda (`DocNro` es un número): `--dni 01.234.567` se guarda como `1234567`, así `clientes ver` encuentra lo que se le facturó. Con un cero de más (`030111222`) da error, como `--dni`. El CUIT y el CUIL, con su dígito verificador; el DNI, de 6 a 8 dígitos (propias, las mismas de `--cuit` y `--dni` al facturar).
 - **Alias:** se guarda en minúsculas y sin tildes; no puede ser solo números (se confundiría con un documento) ni tener forma de id (propia).
 - **Email:** algo, una `@` y un dominio con punto, sin espacios (propia: frena un error de tipeo, no comprueba que exista), ni los caracteres que en un encabezado separan direcciones, como `<`, `>`, `;` o comillas (RFC 5322, 3.2.3). Uno repetido con otras mayúsculas va una sola vez.

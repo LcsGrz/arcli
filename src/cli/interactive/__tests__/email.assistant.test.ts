@@ -128,6 +128,7 @@ const PDF_ANSWERS: Steps = [
 ];
 const ASK = /¿Lo mandamos por email\?/;
 const ADDRESS = /^Email/;
+const FINAL_CONSUMER: Steps = [[/Condición frente al IVA/, 'Consumidor final']];
 const DRAFT = [ASK, 'Abrir un borrador en tu correo'] as const;
 const openDraft = vi.mocked(mailDrafter.open);
 
@@ -422,6 +423,34 @@ describe('sin email configurado: el borrador', () => {
       [ADDRESS, TO],
     ];
     const run = await runAssistant(flow, { steps });
+
+    expectFinished(run, steps);
+    expect(written.mock.calls.find(([message]) => ADDRESS.test(message))?.[1]).toMatchObject({
+      previousAnswer: proposed,
+    });
+    written.mockRestore();
+  });
+
+  it.each([
+    ['DNI', `${TO}, ${OTHER}`],
+    ['pasaporte', ''],
+  ])('a un %s con el número del DNI de un cliente propone "%s"', async (document, proposed) => {
+    await addClient('--dni', '123456', '--nombre', 'Ana Ficticia', '--ir-cf');
+
+    const written = vi.spyOn(prompts, 'askTextStep');
+    const steps: Steps = [
+      [/Qué comprobante/, 'Factura C'],
+      [/A quién/, `Con ${document}`],
+      [/^(DNI|Pasaporte) del receptor/, '123456'],
+      ...(document === 'DNI' ? [[/¿Usamos sus datos\?/, 'Sí'] as const] : FINAL_CONSUMER),
+      ...SERVICES,
+      NO_OPTIONALS,
+      EMIT_WITH_PDF,
+      ...PDF_ANSWERS,
+      DRAFT,
+      [ADDRESS, TO],
+    ];
+    const run = await runAssistant(productionInvoiceFlow, { steps });
 
     expectFinished(run, steps);
     expect(written.mock.calls.find(([message]) => ADDRESS.test(message))?.[1]).toMatchObject({

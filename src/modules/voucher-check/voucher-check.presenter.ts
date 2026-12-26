@@ -3,9 +3,9 @@ import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { attentionPanel, errorListPanel, sheetPanel } from '../../ui/components';
 import { renderKeyValueRows, resolveKeyValueLabelWidth } from '../../ui/primitives';
-import { documentTypeFromCode, documentTypeLabel, isTaxIdDocumentType } from '../catalog/arca-codes';
+import { documentTypeFromCode, documentTypeLabel } from '../catalog/arca-codes';
 import { getExportVoucherKindByArcaType } from '../catalog/export-kinds';
-import { formatArcaMessages, formatMoneyLabel, formatNumericLabel } from '../catalog/labels';
+import { formatArcaMessages, formatDocumentNumber, formatMoneyLabel } from '../catalog/labels';
 import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
@@ -53,12 +53,9 @@ function voucherTypeLabel(voucherType: number): string {
 
 /** `CUIT 20-11111111-2`, `DNI 11.111.111`. */
 function receiverLabel({ documentNumber, documentType }: VoucherCheckReceiver): string {
-  const number = isTaxIdDocumentType(documentType)
-    ? formatCuit(documentNumber)
-    : formatNumericLabel(Number(documentNumber));
   const label = documentTypeFromCode(documentType) ? documentTypeLabel(documentType) : `Documento ${documentType}`;
 
-  return `${label} ${number}`;
+  return `${label} ${formatDocumentNumber(documentType, documentNumber)}`;
 }
 
 /**

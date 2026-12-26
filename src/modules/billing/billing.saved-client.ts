@@ -13,6 +13,7 @@ import {
   formatVoucherWithArticle,
   formatVoucherWithIndefiniteArticle,
 } from '../catalog/voucher-names';
+import { billingDocumentTypeSchema } from '../catalog/voucher-values';
 import {
   type BillingHabitual,
   billingHabitualFor,
@@ -36,6 +37,7 @@ import {
 import type { BillingInputLayers } from './billing.input-groups';
 import { isIvaConditionAllowed, missingIvaReceiverMessage } from './billing.iva-receptor';
 import type { BillingJsonInput } from './billing.json-input';
+import { formatDocumentFlag } from './billing.rules';
 import type { BillingCommandInput } from './billing.schemas';
 
 /**
@@ -82,13 +84,6 @@ export async function lookupBillingSavedClients(options: {
     : { byRef: await lookupSavedClients(refs, options.find), padron: options.padron };
 }
 
-const DOCUMENT_FLAGS: Readonly<Record<string, string>> = {
-  'consumidor-final': '`--consumidor-final`',
-  cuil: '`--cuil`',
-  cuit: '`--cuit`',
-  dni: '`--dni`',
-};
-
 function refText({ from }: SavedClientRef): string {
   return from === 'flag' ? '`--cliente`' : 'la clave `cliente` de `--cargar`';
 }
@@ -101,7 +96,8 @@ function assertOneReceiver(layers: Pick<BillingInputLayers, 'file' | 'flags'>, r
   const { file, flags } = layers;
 
   if (flags.tipoDocumento !== undefined || flags.numeroDocumento !== undefined) {
-    const flag = DOCUMENT_FLAGS[flags.tipoDocumento?.trim().toLowerCase() ?? ''] ?? 'el documento de los flags';
+    const type = billingDocumentTypeSchema.safeParse(flags.tipoDocumento);
+    const flag = type.success ? `\`${formatDocumentFlag(type.data)}\`` : 'el documento de los flags';
 
     throw new InputValidationError(
       `${upperFirst(refText(ref))} y ${flag} son dos receptores: el cliente guardado ya trae su documento.`,

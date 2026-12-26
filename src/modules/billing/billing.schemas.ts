@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { CUIT_LENGTH_REASON, parseCuit } from '../../lib/identity/cuit';
 import { DNI_LENGTH_REASON } from '../../lib/identity/dni';
+import { PASSPORT_LENGTH_REASON } from '../../lib/identity/passport';
 import {
   AMOUNT_DECIMALS,
   amountReason,
@@ -154,9 +155,13 @@ const DOCUMENT_NUMBER_RULES: Readonly<Record<z.infer<typeof billingDocumentTypeS
   cuil: ['El CUIL', CUIT_LENGTH_REASON],
   cuit: ['El CUIT', CUIT_LENGTH_REASON],
   dni: ['El DNI', DNI_LENGTH_REASON],
+  pasaporte: ['El pasaporte', PASSPORT_LENGTH_REASON],
 };
 
 /** Los campos sin el control del documento, para elegir algunos: zod no deja `pick` en un esquema con `superRefine`. */
+/** Propio: hasta dónde va el nombre del receptor. */
+export const RECEIVER_NAME_MAX = 200;
+
 export const billingCommandFields = z.object({
   associatedPeriod: billingAssociatedPeriodSchema,
   associatedVoucher: billingAssociatedVoucherSchema,
@@ -244,6 +249,7 @@ export const billingCommandFields = z.object({
     .array(
       z.enum([
         'billingDate',
+        'documentType',
         'dueDay',
         'exchangeRate',
         'items',
@@ -275,7 +281,7 @@ export const billingCommandFields = z.object({
   savedClientIgnored: z.array(z.enum(['alicuotaIva'])).optional(),
   /** Que datos del receptor completo el padron (no los paso quien factura). */
   receiverFromPadron: z.array(z.enum(['address', 'name'])).optional(),
-  receiverName: z.string().trim().min(1).max(200).optional(),
+  receiverName: z.string().trim().min(1).max(RECEIVER_NAME_MAX).optional(),
   /** Solo para el PDF: WSFE no recibe la condicion de venta. */
   saleCondition: saleConditionSchema.nullable().optional(),
   /**
@@ -289,10 +295,10 @@ export const billingCommandFields = z.object({
    */
   saveClient: z.object({ alias: z.string().optional() }).optional(),
   /**
-   * En un lote con `--guardar-cliente` sin alias, por qué este comprobante no guarda su receptor (decidido el 5/12): se
-   * saltea, sin cortar el lote, y se avisa.
+   * Por qué este comprobante no guarda su receptor aunque se pidió: se saltea y se avisa. En un lote con
+   * `--guardar-cliente` sin alias (decidido el 5/12) o, siempre, con un pasaporte.
    */
-  saveClientSkipped: z.enum(['asociado', 'cliente', 'consumidor-final']).optional(),
+  saveClientSkipped: z.enum(['asociado', 'cliente', 'consumidor-final', 'pasaporte']).optional(),
   sameCurrency: z.boolean().default(false),
   serviceEndDate: z.string().trim().optional(),
   serviceStartDate: z.string().trim().optional(),

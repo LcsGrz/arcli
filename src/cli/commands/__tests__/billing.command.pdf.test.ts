@@ -300,6 +300,16 @@ describe('attachPdfs', () => {
     expect(pdfOnlyDataWarning(input())).toBeUndefined();
   });
 
+  it('el nombre no es solo del PDF en una B con pasaporte: va al Libro IVA', () => {
+    const passport = { documentType: 'pasaporte', receiverName: 'Ana Gomez' } as const;
+
+    expect(pdfOnlyDataWarning(input({ ...passport, shortcut: 'fb' }))).toBeUndefined();
+    expect(pdfOnlyDataWarning(input({ ...passport, shortcut: 'fc' }))).toBe(PDF_ONLY_FLAGS_WARNING);
+    expect(pdfOnlyDataWarning(input({ ...passport, documentType: 'dni', shortcut: 'fb' }))).toBe(
+      PDF_ONLY_FLAGS_WARNING,
+    );
+  });
+
   describe('con --cliente y sin PDF', () => {
     async function savedClientInput(flags: BillingFlags) {
       const store = memoryClientStore([companyClient()]);
