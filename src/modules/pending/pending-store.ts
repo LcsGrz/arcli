@@ -76,6 +76,8 @@ export interface ScheduledData {
   readonly para: string;
   /** El id del ítem guardado de cada renglón que lleva su precio, que se vuelve a leer ese día; los demás, `null`. */
   readonly preciosDelDia?: ReadonlyArray<string | null>;
+  /** Con qué se reconoce una venta igual (`saleFingerprint`), para avisar al emitir o programar otra. */
+  readonly venta: string;
 }
 
 /** Lo que ARCA no tiene y hace falta para guardar el comprobante emitido y mostrarlo. */

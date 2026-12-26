@@ -69,7 +69,7 @@ const REJECTED: StoredPending = {
 };
 const SCHEDULED: StoredPending = {
   ...UNCERTAIN,
-  contexto: { programada: { huella: '', para: '2026-11-28' }, receptorNombre: 'Juana Prueba' },
+  contexto: { programada: { huella: '', para: '2026-11-28', venta: '' }, receptorNombre: 'Juana Prueba' },
   entrada: { concepto: 'servicios', items: [{ cantidad: 1, descripcion: 'Abono mensual', precioUnitario: 1234.35 }] },
   estado: 'programado',
   fecha: '2026-11-28',

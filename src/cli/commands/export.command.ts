@@ -293,6 +293,7 @@ export async function executeExportCommand(
         preview: {
           json: () => serializeExportResult(preview, { raw: useRaw }),
           text: () => formatExportResultAsText(preview, { environment: runtime.environment, raw: useRaw }),
+          warnings: preview.warnings,
         },
         runtime,
       });

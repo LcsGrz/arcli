@@ -187,6 +187,12 @@ function waitingText(
   }.`;
 }
 
+/** Uno programado que no se llegó a soltar sale solo la próxima vez. */
+const staysText = ({ estado }: StoredPending) =>
+  estado === 'programado'
+    ? `sigue programado y sale la próxima vez que corras ${RUN_SCHEDULED_COMMAND}`
+    : 'sigue pendiente';
+
 function notEmittedText(
   { accepted, cause, failure, pending, reason, waitsFor }: NotEmitted,
   environment: ArcliEnvironment,
@@ -212,9 +218,9 @@ function notEmittedText(
     case 'arca-no-contesta':
       return `${label}: no se mandó, porque no pudimos consultar ARCA${causeText(cause)}. Sigue pendiente${pending.numero === undefined ? '' : ' y puede estar emitido'}: probá de nuevo en unos minutos. ${upperFirst(checkArcaText(surface))} ves si ARCA responde.`;
     case 'base-no-disponible':
-      return `${label}: no se mandó, porque no se pudo usar la base de pendientes de esta computadora${failure ? `: ${reasonText(failure)}` : ''}. Sigue pendiente.`;
+      return `${label}: no se mandó, porque no se pudo usar la base de pendientes de esta computadora${failure ? `: ${reasonText(failure)}` : ''}. ${upperFirst(staysText(pending))}.`;
     case 'cancelado':
-      return `${label}: no se mandó${causeText(cause)}, sigue pendiente.`;
+      return `${label}: no se mandó${causeText(cause)}, ${staysText(pending)}.`;
     case 'distinto-del-enviado':
       return `${label}: no se mandó, porque con los datos de ahora quedaría con otro receptor o total que el que ya se había enviado. Sigue pendiente: si lo querés emitir distinto, primero ${inAssistant ? `${choose} y "Descartarlo"` : `descartalo con ${discardCommand(environment, id)}`}.`;
     case 'dudoso': {
@@ -410,6 +416,10 @@ export function leftForReviewNotice(
         }`,
       ];
 }
+
+/** Los que se reintentaron, sin los ids desconocidos ni los que falta confirmar. */
+export const resultsOf = (reports: readonly RetryReport[]): readonly RetryResult[] =>
+  reports.flatMap((report) => (report.kind === 'reintentado' ? [report.result] : []));
 
 export const localSaveOfVoucher = (voucher: RetriedVoucher): LocalSaveSubject | undefined =>
   voucher.servicio === 'wsfe' ? localSaveOfBilling(voucher.result) : localSaveOfExport(voucher.result);

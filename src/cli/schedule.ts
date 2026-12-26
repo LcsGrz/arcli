@@ -46,7 +46,11 @@ export async function scheduleVoucher(options: {
   readonly asks: boolean;
   readonly pending: NewPending;
   /** La vista previa: en texto se escribe, y en el `--json` va en `vistaPrevia`. */
-  readonly preview: { readonly json: () => unknown; readonly text: () => string };
+  readonly preview: {
+    readonly json: () => unknown;
+    readonly text: () => string;
+    readonly warnings: readonly string[] | undefined;
+  };
   readonly runtime: CliArcaRuntime;
 }): Promise<void> {
   const { asks, pending, preview, runtime } = options;
@@ -74,7 +78,11 @@ export async function scheduleVoucher(options: {
   const scheduled = { environment, issuer: { cuit: String(runtime.cuit) }, pending: stored };
 
   if (outputJson) {
-    writeTerminalJson({ ...serializeScheduled(scheduled), vistaPrevia: preview.json(), avisos: notices });
+    writeTerminalJson({
+      ...serializeScheduled(scheduled),
+      vistaPrevia: preview.json(),
+      avisos: [...notices, ...(preview.warnings ?? [])],
+    });
   } else {
     writeTerminalOutput(formatScheduledAsSavedText(scheduled));
   }

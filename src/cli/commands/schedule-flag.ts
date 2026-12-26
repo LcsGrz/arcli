@@ -15,8 +15,6 @@ import { isWritten } from './written-flag';
 export interface Schedule {
   /** El de ese día: con él se lee y se muestra el comprobante, así las fechas se cuentan desde ahí. */
   readonly clock: Clock;
-  /** `yyyymmdd`. */
-  readonly para: string;
 }
 
 /** Para cuándo se pidió. Con un flag que no emite, o con una fecha que ya pasó, es un error de entrada. */
@@ -41,7 +39,7 @@ export function readScheduleFlag(command: Command): Schedule | undefined {
     );
   }
 
-  return { clock: { now: () => arcaDateToInstant(para) }, para };
+  return { clock: { now: () => arcaDateToInstant(para) } };
 }
 
 /**

@@ -471,6 +471,14 @@ Si ya hiciste uno igual hace pocos días, la vista previa lo avisa: "Ya le hicis
 - **No avisa** con un consumidor final sin identificar, con notas de crédito o débito, si el anterior ya está anulado del todo por notas de crédito guardadas, ni al reintentar un pendiente.
 - **Usa lo guardado en esta computadora,** del mismo CUIT y entorno, sin preguntarle a ARCA. Lo que emitiste en otro lado y no importaste no aparece. De uno importado no se sabe el período, y no se compara. Si la base no se puede leer, no dice nada.
 
+### Una venta igual a una programada
+
+Al emitir, o al programar, una venta igual a una que espera su día, la vista previa y `avisos` lo dicen: "Hay una venta igual programada para el 26/12/2026 (1a2b3c4d): si es la misma, cancelala con `arcli programadas cancelar 1a2b3c4d`." Propia: solo avisa, sin otra pregunta.
+
+- **Igual** es el mismo CUIT y entorno, tipo, punto de venta, receptor, total y moneda, sin importar la fecha. Si la programada lleva ítems guardados, se compara con el total del día en que la programaste.
+- **Si la emitís igual y la programada tiene el receptor identificado,** cuando le toque no sale: queda en los pendientes para que decidas si es la misma.
+- **Si es a consumidor final sin documento,** la programada sale: un precio fijo repetido es lo normal.
+
 ### Clientes (`arcli clientes`)
 
 Los datos de `clientes agregar` y `editar` (`src/modules/clients/client-input.ts`). Todas son propias: un cliente guardado no va a ARCA hasta que se le factura, y ahí valen las reglas del receptor de arriba. Cada error es `INPUT_VALIDATION_ERROR` con el dato en `detalles.campo`.

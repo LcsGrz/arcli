@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { stripAnsi } from '../../../ui';
 
-import { arca, arcaIsDown, location, queue, rows, type Run, run, seen, writeConfig } from './pendientes.fixture';
+import { arca, arcaIsDown, location, queue, rows, run, seen, writeConfig } from './pendientes.fixture';
 import {
   arcaLedger,
   arcaRejects,
@@ -18,6 +18,19 @@ import {
   SERVICES,
   useRetryCommand,
 } from './pendientes.reintentar.fixture';
+import {
+  addOtherIssuer,
+  correr,
+  jsonOf,
+  lastSent,
+  lista,
+  on,
+  OTHER_CUIT,
+  outcomes,
+  programada,
+  programar,
+  states,
+} from './programadas.fixture';
 
 /**
  * `--programar` y `arcli programadas`: el programa entero, con una base de verdad y el ARCA falso. Lo que no puede pasar:
@@ -37,49 +50,6 @@ vi.mock('../../spinner', async (original) => ({
 }));
 
 useRetryCommand();
-
-const OTHER_CUIT = '30709965812';
-
-type Json = Readonly<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
-
-const jsonOf = ({ stderr, stdout }: Run): Json => {
-  expect(stdout, stderr).toMatch(/^\s*\{/);
-
-  return JSON.parse(stripAnsi(stdout)) as Json;
-};
-/** El día `day` de noviembre, al mediodía. */
-const on = (day: number) => vi.setSystemTime(new Date(Date.UTC(2026, 10, day, 15)));
-const programar = (args: readonly string[], date = '20/11/2026', ...more: readonly string[]) =>
-  run(...args, '--programar', date, '--emitir', '--testing', ...more);
-const programada = async (args: readonly string[], date?: string, ...more: readonly string[]) => {
-  const result = await programar(args, date, '--json', ...more);
-
-  expect(result.code, result.stderr).toBe(0);
-
-  return jsonOf(result);
-};
-const correr = async (...args: readonly string[]) => {
-  const result = await run('programadas', 'correr', ...args, '--json');
-
-  return { ...result, json: jsonOf(result) };
-};
-const lista = async (...args: readonly string[]) =>
-  jsonOf(await run('programadas', ...args, '--json')).programadas as readonly Json[];
-const outcomes = ({ resultados }: Json) =>
-  (resultados as readonly Json[]).map(({ motivo, resultado }) => (motivo ? `${resultado}: ${motivo}` : resultado));
-const states = () => rows().map(({ estado }) => estado);
-const lastSent = () => JSON.stringify(emissions().at(-1));
-
-/** El segundo CUIT, con el mismo certificado ficticio. */
-async function addOtherIssuer(changes: object = {}): Promise<void> {
-  await run('emisores', 'agregar', OTHER_CUIT, '--alias', 'estudio');
-
-  const { cuit, dataDirectory } = location();
-  const configOf = (owner: string) => join(dataDirectory, 'datos', owner, 'config.json');
-  const saved = JSON.parse(readFileSync(configOf(cuit), 'utf8')) as object;
-
-  writeFileSync(configOf(OTHER_CUIT), JSON.stringify({ ...saved, cuit: OTHER_CUIT, ...changes }));
-}
 
 describe('programar', () => {
   it.each(SERVICES)('$name: no manda nada, y sale ese día una sola vez, con esa fecha', async ({ args }) => {
@@ -212,9 +182,19 @@ describe('nunca dos veces', () => {
     on(20);
     await queue().record((await queue().find(id))!, { fecha: '2026-11-20', hecho: 'toca' });
 
-    expect((await correr()).json).toMatchObject({ emitidos: 0, resultados: [] });
+    const again = await correr();
+
+    expect(again.json).toMatchObject({ emitidos: 0, resultados: [] });
+    expect(again.json.avisos.join(' ')).toContain(`arcli pendientes reintentar ${id.slice(0, 8)} --testing`);
+    expect(again.code).toBe(1);
     expect(emissions()).toEqual([]);
     expect((await lista())[0]).toMatchObject({ estado: 'sin-enviar', id });
+    for (const command of ['programadas', 'pendientes']) {
+      const text = seen(await run(command, '--testing'));
+
+      expect(text).toContain('se cortó antes de mandarlo');
+      expect(text).not.toContain('ARCA no contestó');
+    }
 
     // La persona lo manda, una vez.
     const retried = await run('pendientes', 'reintentar', id, '--emitir', '--testing', '--json');

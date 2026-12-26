@@ -1,4 +1,7 @@
 import { findLimitWarning, type LimitWarningInput } from '../billed-summary/limit-warning';
+import type { PendingStore } from '../pending/pending-store';
+import { findScheduledAlike } from '../pending/scheduled';
+import { scheduledAlikeNotice } from '../pending/scheduled.presenter';
 
 import { findRepeatedVouchers } from './repeated-voucher';
 import type { VoucherToIssue } from './voucher-to-issue';
@@ -10,14 +13,22 @@ import type { VoucherToIssue } from './voucher-to-issue';
 export type SavedWarnings = (vouchers: readonly VoucherToIssue[]) => Promise<ReadonlyArray<readonly string[]>>;
 
 export interface SavedWarningsInput extends Omit<LimitWarningInput, 'vouchers'> {
+  readonly pendings: Pick<PendingStore, 'findAlike'>;
   /** Los del lote, o el único. */
   readonly vouchers: readonly VoucherToIssue[];
 }
 
-/** Si ya hay uno igual, en cada uno, y si se pasa el tope del monotributo, una vez, en el primero. */
+/** Si ya hay uno igual, emitido o programado, en cada uno, y si se pasa el tope del monotributo, una vez, en el primero. */
 export async function findSavedWarnings(input: SavedWarningsInput): Promise<ReadonlyArray<readonly string[]>> {
   const repeated = await findRepeatedVouchers(input.vouchers, input.records);
+  const scheduled = await Promise.all(
+    input.vouchers.map(({ request }) => findScheduledAlike(request, input.pendings).catch(() => [])),
+  );
   const limit = await findLimitWarning(input);
 
-  return repeated.map((warnings, position) => (limit && position === 0 ? [...warnings, limit] : warnings));
+  return repeated.map((warnings, position) => [
+    ...warnings,
+    ...(scheduled[position] ?? []).map(scheduledAlikeNotice),
+    ...(limit && position === 0 ? [limit] : []),
+  ]);
 }

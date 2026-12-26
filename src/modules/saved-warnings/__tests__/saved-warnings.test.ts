@@ -15,6 +15,7 @@ const savedWarnings: SavedWarnings = (vouchers) =>
     environment: 'produccion',
     now: new Date('2026-11-26T15:00:00Z'),
     openCategories: () => new MemoryMonotributoStore({}),
+    pendings: { findAlike: () => Promise.reject(new Error('la base está tomada')) },
     records: memoryVoucherRecordStore(),
     vouchers,
   });

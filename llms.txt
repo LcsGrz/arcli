@@ -795,7 +795,8 @@ Consulta cada uno en ARCA. Si está emitido no lo descarta: lo guarda con su CAE
 `{entorno, descartados, yaEmitidos, sinDescartar, resultados: [{id, tipoArca, puntoVenta, numero, resultado: "descartado"|"ya-emitido"|"sin-descartar", motivo, cae, mensaje}], avisos}`
 
 `motivo`: `en-viaje` (se envió hace menos de 5 minutos), `arca-no-contesta`, `dudoso` (recién ahora se vio que puede estar
-emitido: pasó a `a-revisar`, mostráselo a la persona antes de repetirlo), `otro-arcli-lo-cambio`, `ya-descartado`, `cancelado`,
+emitido: pasó a `a-revisar`, mostráselo a la persona antes de repetirlo), `otro-arcli-lo-cambio`, `programado` (se saca con
+`arcli programadas cancelar`), `ya-descartado`, `cancelado`,
 `no-existe`, `ambiguo` o `base-no-disponible`. Si alguno quedó, exit `1` y `PENDING_NOT_DISCARDED` en stderr.
 
 ### `arcli <atajo> … --programar <fecha>` y `arcli programadas`
@@ -807,11 +808,14 @@ extranjera, con `--cotizacion-moneda`.
 
 `{id, emisor, entorno, programadaPara, estado: "programado", tipoArca, puntoVenta, numero, cae, receptor, total, moneda, preciosDelDia, creadoEl, error, vistaPrevia, avisos}`
 
-- `arcli programadas`: `{programadas: [...], avisos}`, de todos los CUIT y entornos. `ver <id>` suma `datos`.
+- `arcli programadas`: `{programadas: [...], avisos}`, de todos los CUIT y entornos. `ver <id>` suma `datos` y `avisos`.
 - `arcli programadas cancelar <id> --confirmar`: con el sí de la persona.
 - **`arcli programadas correr` emite en ARCA** los que tocan hoy, cada uno con su CUIT y en su entorno, sin preguntar.
   `{emitidos, yaEmitidos, sinEmitir, resultados: [{emisor, entorno, id, resultado, motivo, cae, comprobante, mensaje}], fallas: [{emisor, entorno, programadas, codigo, error, sugerencia}], avisos}`.
-  Suma los `motivo` `a-destiempo` e `item-guardado`. Lo que no sale queda en `arcli pendientes`; los de `fallas` siguen programados.
+  Suma los `motivo` `a-destiempo` e `item-guardado`. Lo que no sale queda en `arcli pendientes`; los de `fallas` y los que se
+  cortaron antes de mandarse siguen programados. Exit `1` también si queda uno de otro día sin enviar o sin confirmar: `avisos`
+  dice con qué comando resolverlo.
+- Al emitir o programar una venta igual a una programada, `avisos` lo dice con su id: preguntale a la persona si es la misma.
 
 ### `arcli pdf generar <atajo|código> <numero> [--pv N] [--arca]`
 

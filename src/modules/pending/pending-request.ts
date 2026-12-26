@@ -32,6 +32,9 @@ function saleOf(request: SaleRequest): readonly unknown[] {
       ];
 }
 
+/** A consumidor final sin documento. La E siempre lleva su receptor. */
+export const hasNoReceiver = (request: SaleRequest): boolean => 'DocNro' in request && request.DocNro === 0;
+
 /**
  * Si las dos mandan la misma venta con el mismo número; la fecha y lo que depende de ella pueden diferir. También el `Id`
  * de la E: si otra ya lo usó hace falta uno nuevo, y del duplicado protege el número.
@@ -73,6 +76,10 @@ export const saleKeyText = ({ moneda, puntoVenta, tipo, totalCentavos }: SaleKey
 export const isEqualSale = (a: SaleRequest, b: SaleRequest): boolean =>
   saleKeyText(saleKeyOf(a)) === saleKeyText(saleKeyOf(b)) && hasSameContent(a, b);
 
+/** La misma regla para una programada, que no guarda su solicitud: dos ventas iguales dan la misma. */
+export const saleFingerprint = (request: SaleRequest): string =>
+  hashOf([saleKeyText(saleKeyOf(request)), saleOf(request)]);
+
 /**
  * El tipo con que va uno que nunca se mandó. Una nota A cargada sin saber si su asociado es el común o el sujeto a
  * retención toma el código recién cuando ARCA lo dice.
@@ -88,8 +95,10 @@ function fingerprint(request: SaleRequest, ignored: ReadonlySet<string> = NUMBER
     .filter(([key]) => !ignored.has(key))
     .sort(([a], [b]) => (a < b ? -1 : 1));
 
-  return createHash('sha256').update(JSON.stringify(content)).digest('hex');
+  return hashOf(content);
 }
+
+const hashOf = (content: unknown): string => createHash('sha256').update(JSON.stringify(content)).digest('hex');
 
 /** Lo que puede cambiar entre que se programa y sale: el número, la fecha y el vencimiento, que no puede quedar antes. */
 const FIELDS_OF_THE_DAY = [...NUMBER_FIELDS, 'CbteFch', 'FchVtoPago', 'Fecha_cbte', 'Fecha_pago'];
@@ -99,9 +108,17 @@ const AMOUNT_FIELDS = [
   ...['Imp_total', 'Items'],
 ];
 
-/** La huella de lo que se mostró al programarlo: si ese día da otra, no es lo que se aprobó. */
+/**
+ * La huella de lo que se mostró al programarlo: si ese día da otra, no es lo que se aprobó. Con precios del día cambian los
+ * importes, pero no las alícuotas.
+ */
 export const scheduledFingerprint = (request: SaleRequest, hasPricesOfTheDay: boolean): string =>
-  fingerprint(request, new Set([...FIELDS_OF_THE_DAY, ...(hasPricesOfTheDay ? AMOUNT_FIELDS : [])]));
+  hasPricesOfTheDay
+    ? hashOf([fingerprint(request, new Set([...FIELDS_OF_THE_DAY, ...AMOUNT_FIELDS])), ivaRateIdsOf(request)])
+    : fingerprint(request, new Set(FIELDS_OF_THE_DAY));
+
+const ivaRateIdsOf = (request: SaleRequest): readonly number[] =>
+  'CbteTipo' in request ? (request.Iva ?? []).map(({ Id }) => Id).sort((a, b) => a - b) : [];
 
 /**
  * Los datos de la solicitud, sin credenciales (`withoutCredentials`: el tipo no las admite, pero un objeto de más puede

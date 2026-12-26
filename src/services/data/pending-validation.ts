@@ -42,6 +42,7 @@ const common = {
           huella: nonEmpty,
           para: z.iso.date(),
           preciosDelDia: z.array(nonEmpty.nullable()).optional(),
+          venta: nonEmpty,
         })
         .optional(),
       receptorDomicilio: nonEmpty.optional(),

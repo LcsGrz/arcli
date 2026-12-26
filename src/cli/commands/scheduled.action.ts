@@ -1,5 +1,7 @@
 import type { Command } from 'commander';
 
+import { findRequestedPendings } from '../../modules/pending/pending-discard';
+import type { StoredPending } from '../../modules/pending/pending-store';
 import {
   cancelConfirmationError,
   formatCancelledAsText,
@@ -8,6 +10,7 @@ import {
   formatScheduledAsText,
   formatScheduledDetailAsText,
   notCancellableError,
+  runFailureNotices,
   type ScheduledIn,
   serializeScheduled,
   unknownScheduledError,
@@ -21,18 +24,17 @@ import { resolveOutputJson } from '../output-json';
 import { certificateNotices } from '../schedule';
 
 import { writePendingNotices } from './pending.command.shared';
-import { type OpenScope, openScopes, readScope } from './scheduled.command.shared';
+import { type OpenScope, openScopes, readScope, readScopes } from './scheduled.command.shared';
 
 /* `arcli programadas`, `ver` y `cancelar`: lo guardado en esta computadora. No consultan ARCA. `correr`, en scheduled-run.action.ts. */
 
 export async function listScheduled(command: Command): Promise<void> {
   const json = resolveOutputJson(command);
   const all: ScheduledIn[] = [];
-  const notices: string[] = [];
+  const { failed, read } = await readScopes(openScopes(command), (store) => store.listScheduled());
+  const notices = failed.flatMap(runFailureNotices);
 
-  for (const scope of openScopes(command)) {
-    const found = await readScope(scope, (store) => store.listScheduled());
-
+  for (const { found, scope } of read) {
     if (found.length === 0) {
       continue;
     }
@@ -40,14 +42,7 @@ export async function listScheduled(command: Command): Promise<void> {
     // Los comandos de los textos llevan el CUIT de este.
     continueWithIssuer(scope.issuer.cuit);
     all.push(...found.map((pending) => ({ environment: scope.environment, issuer: scope.issuer, pending })));
-    notices.push(
-      ...new Set(
-        found
-          .filter(({ estado }) => estado === 'programado')
-          .flatMap((pending) => certificateNotices(scope.environment, pending))
-          .slice(0, 1),
-      ),
-    );
+    notices.push(...firstCertificateNotices(found, scope));
 
     if (!json) {
       writeTerminalOutput(formatScheduledAsText(found, scope));
@@ -56,48 +51,82 @@ export async function listScheduled(command: Command): Promise<void> {
 
   if (json) {
     writeTerminalJson({ programadas: all.map(serializeScheduled), avisos: notices });
-  } else if (all.length === 0) {
-    writeTerminalOutput(formatNothingScheduledAsText());
   } else {
+    if (all.length === 0) {
+      writeTerminalOutput(formatNothingScheduledAsText());
+    }
+
     writePendingNotices(notices);
   }
 }
 
+/** Una vez por certificado: el de A, B y C, y el de exportación si es otro. */
+function firstCertificateNotices(found: readonly StoredPending[], { environment }: OpenScope): readonly string[] {
+  const scheduled = found.filter(({ estado }) => estado === 'programado');
+  const services = [...new Set(scheduled.map(({ servicio }) => servicio))];
+
+  return services.flatMap((service) => {
+    const [first] = scheduled
+      .filter(({ servicio }) => servicio === service)
+      .flatMap((pending) => certificateNotices(environment, pending));
+
+    return first ?? [];
+  });
+}
+
+interface FoundScheduled {
+  /** Las bases que no se pudieron leer. */
+  readonly notices: readonly string[];
+  readonly scheduled: OpenScope & ScheduledIn;
+}
+
 /** El de ese id, en cualquiera de los CUIT y entornos. */
-async function findScheduled(command: Command, typed: string): Promise<OpenScope & ScheduledIn> {
-  const start = typed.trim().toLowerCase();
-  const found: Array<OpenScope & ScheduledIn> = [];
+async function findScheduled(command: Command, typed: string): Promise<FoundScheduled> {
+  const { failed, read } = await readScopes(openScopes(command), async (store) => {
+    const { requested } = await findRequestedPendings(
+      {
+        findByStart: async (start) =>
+          (await store.findByStart(start)).filter(({ contexto }) => contexto?.programada !== undefined),
+      },
+      [typed],
+    );
 
-  for (const scope of start === '' ? [] : openScopes(command)) {
-    const matches = await readScope(scope, (store) => store.findByStart(start));
+    return requested;
+  });
+  const found = read.flatMap(({ found: requested, scope }) =>
+    requested.filter((item) => item.reason !== 'no-existe').map((item) => ({ item, scope })),
+  );
+  const [first, another] = found;
+  const notices = failed.flatMap(runFailureNotices);
 
-    found.push(...matches.filter(({ contexto }) => contexto?.programada).map((pending) => ({ ...scope, pending })));
+  if (!first || another || !('pending' in first.item)) {
+    throw unknownScheduledError(typed, first !== undefined, notices);
   }
 
-  const [scheduled, another] = found;
-
-  if (!scheduled || another) {
-    throw unknownScheduledError(typed, another !== undefined);
-  }
+  const scheduled = { ...first.scope, pending: first.item.pending };
 
   continueWithIssuer(scheduled.issuer.cuit);
 
-  return scheduled;
+  return { notices, scheduled };
 }
 
 export async function viewScheduled(id: string, command: Command): Promise<void> {
   const json = resolveOutputJson(command);
-  const scheduled = await findScheduled(command, id);
+  const { notices, scheduled } = await findScheduled(command, id);
 
   writeCommandOutput(json, {
-    json: () => ({ ...serializeScheduled(scheduled), datos: scheduled.pending.entrada ?? null }),
+    json: () => ({ ...serializeScheduled(scheduled), datos: scheduled.pending.entrada ?? null, avisos: notices }),
     text: () => formatScheduledDetailAsText(scheduled),
   });
+
+  if (!json) {
+    writePendingNotices(notices);
+  }
 }
 
 export async function cancelScheduled(id: string, confirmed: boolean, command: Command): Promise<void> {
   const json = resolveOutputJson(command);
-  const scheduled = await findScheduled(command, id);
+  const { notices, scheduled } = await findScheduled(command, id);
   const { pending, pendings } = scheduled;
 
   if (pending.estado !== 'programado') {
@@ -128,8 +157,13 @@ export async function cancelScheduled(id: string, confirmed: boolean, command: C
   const cancelled = { ...scheduled, pending: outcome.pending };
 
   writeCommandOutput(json, {
-    json: () => serializeScheduled(cancelled),
+    json: () => ({ ...serializeScheduled(cancelled), avisos: notices }),
     text: () => formatCancelledAsText(cancelled),
   });
+
+  if (!json) {
+    writePendingNotices(notices);
+  }
+
   await pendings.writeNotices();
 }

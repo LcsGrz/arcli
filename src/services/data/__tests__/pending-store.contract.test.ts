@@ -65,7 +65,7 @@ const EVENTS: Readonly<Record<EventName, PendingEvent>> = {
 
 const scheduledPending = (): NewPending => ({
   ...queuedPending(),
-  contexto: { programada: { huella: 'h', para: '2026-11-28' } },
+  contexto: { programada: { huella: 'h', para: '2026-11-28', venta: 'v' } },
 });
 
 describe.each(STORES)('PendingStore en %s', (_name, open) => {

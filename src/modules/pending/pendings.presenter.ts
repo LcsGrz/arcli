@@ -19,10 +19,11 @@ import { formatReceiver } from '../vouchers/voucher-history.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
 
-import { discardCommand, listCommand, retryCommand, shortId } from './pending-commands';
+import { cancelScheduledCommand, discardCommand, listCommand, retryCommand, shortId } from './pending-commands';
 import type { DiscardQuestion, DiscardResult, RequestedPending } from './pending-discard';
 import type { IssuedSave, NumberSeen } from './pending-lookup';
 import type { PendingFindingInput, StoredPending } from './pending-store';
+import { CUT_BEFORE_SENDING } from './pending-texts';
 import { waitText } from './pending-times';
 import { isRepeated } from './pending-transitions';
 import { UNIDENTIFIED_RECEIVER_NOTICE } from './pending-verification';
@@ -141,8 +142,9 @@ export function statusText(pending: StoredPending): string {
     return `Para revisar: ${lowerFirst(repetition)}. No lo repitas sin compararlo.`;
   }
 
-  if (estado === 'sin-enviar' && error && contexto?.programada) {
-    return `Sin enviar: estaba programado para el ${formatArgentineDate(contexto.programada.para)} y no salió, porque ${lowerFirst(error.texto.replace(/\.$/, ''))}. No está emitido.`;
+  // Sin error ni número perdido, se cortó entre que le tocó y el envío.
+  if (estado === 'sin-enviar' && contexto?.programada && (error || !hallazgo)) {
+    return `Sin enviar: estaba programado para el ${formatArgentineDate(contexto.programada.para)} y no salió, porque ${lowerFirst((error?.texto ?? CUT_BEFORE_SENDING).replace(/\.$/, ''))}. No está emitido.`;
   }
 
   if (estado === 'sin-enviar') {
@@ -354,6 +356,8 @@ function notDiscardedText(
       return left === undefined
         ? `${label}: no se descartó, porque otro comprobante de esta computadora se está enviando con el mismo número. Probá de nuevo en unos minutos.`
         : `${label}: no se descartó, porque se envió hace poco y todavía puede llegar a ARCA. Probá de nuevo en ${waitText(left)}.`;
+    case 'programado':
+      return `${label}: está programado y no se descartó. Para que no salga, ${cancelScheduledCommand(shortId(pending))}.`;
     case 'ya-descartado':
       return `${saleLabel(pending)}: ya estaba descartado.`;
     case 'ambiguo':

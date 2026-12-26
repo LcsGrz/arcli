@@ -35,6 +35,7 @@ export function scheduleBilling(
     preview: {
       json: () => serializeBillingOutput([preview], { raw }),
       text: () => formatBillingOutputs([preview], { environment, raw }),
+      warnings: preview.warnings,
     },
     runtime,
   });

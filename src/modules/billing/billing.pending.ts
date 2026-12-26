@@ -2,6 +2,7 @@ import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
 import { expected } from '../../lib/objects/expected';
+import { ivaRateFromId } from '../catalog/arca-codes';
 import { resolveBillingCurrencyCode } from '../catalog/currency-codes';
 import { resolveSaleCondition } from '../catalog/sale-condition';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
@@ -182,7 +183,12 @@ export function scheduledFromBilling(options: {
   readonly voucherKind: VoucherKindDefinition;
 }): NewPending {
   const { config, request, today, voucherKind } = options;
-  const input = withFixedDates(options.input, voucherKind, today);
+  const [iva] = request.Iva ?? [];
+  const input = {
+    ...withFixedDates(options.input, voucherKind, today),
+    // La que se usó sin escribirla: ese día la config puede tener otra.
+    ...(iva && !options.input.ivaRateAmounts && { ivaRate: ivaRateFromId(iva.Id) }),
+  };
   // El número se pide al emitir, y el programado no lo guarda.
   const sent = pendingFromBilling({ config, input, request: { ...request, CbteDesde: 1, CbteHasta: 1 } });
 

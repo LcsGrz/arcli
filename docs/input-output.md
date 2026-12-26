@@ -1876,18 +1876,18 @@ Los errores son `LOCAL_DATA_ERROR` (con `detalles.motivo`) y `LOCAL_DATA_RESTORE
 
 `resultado` es `descartado`, `ya-emitido` (con su `cae`) o `sin-descartar`, con el `motivo`:
 
-| `motivo`               | Qué pasó                                                                                |
-| ---------------------- | --------------------------------------------------------------------------------------- |
-| `en-viaje`             | Se envió hace menos de 5 minutos, u otro pendiente se está enviando con el mismo número |
-| `arca-no-contesta`     | No se pudo consultar su número                                                          |
-| `dudoso`               | ARCA tiene un comprobante que puede ser este: quedó `a-revisar`                         |
-| `otro-arcli-lo-cambio` | Otro ARCLI lo cambió mientras tanto                                                     |
-| `programado`           | Está [programado](#comprobantes-programados-programadas) y todavía no salió             |
-| `ya-descartado`        | Ya estaba descartado                                                                    |
-| `cancelado`            | Se contestó que no (solo en una terminal, sin `--json`)                                 |
-| `no-existe`            | Ningún pendiente de ese entorno tiene ese id                                            |
-| `ambiguo`              | Más de uno empieza así                                                                  |
-| `base-no-disponible`   | No se pudo usar la base de pendientes                                                   |
+| `motivo`               | Qué pasó                                                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `en-viaje`             | Se envió hace menos de 5 minutos, u otro pendiente se está enviando con el mismo número                               |
+| `arca-no-contesta`     | No se pudo consultar su número                                                                                        |
+| `dudoso`               | ARCA tiene un comprobante que puede ser este: quedó `a-revisar`                                                       |
+| `otro-arcli-lo-cambio` | Otro ARCLI lo cambió mientras tanto                                                                                   |
+| `programado`           | Está [programado](#comprobantes-programados-programadas) y todavía no salió: se saca con `arcli programadas cancelar` |
+| `ya-descartado`        | Ya estaba descartado                                                                                                  |
+| `cancelado`            | Se contestó que no (solo en una terminal, sin `--json`)                                                               |
+| `no-existe`            | Ningún pendiente de ese entorno tiene ese id                                                                          |
+| `ambiguo`              | Más de uno empieza así                                                                                                |
+| `base-no-disponible`   | No se pudo usar la base de pendientes                                                                                 |
 
 `numero` es el que tenía al pedirlo, aunque en ARCA sea de otro comprobante. `mensaje` es para leer, no para comparar. En `avisos` van los ids repetidos y lo que pasó al guardar uno ya emitido (también si habías pedido guardar el cliente: no se guarda, y dice cómo agregarlo). Si alguno quedó `sin-descartar`, el código de salida es `1` y en stderr va `PENDING_NOT_DISCARDED`; sin `--confirmar`, `INPUT_VALIDATION_ERROR` y nada en stdout.
 
@@ -1928,6 +1928,7 @@ Los errores son `LOCAL_DATA_ERROR` (con `detalles.motivo`) y `LOCAL_DATA_RESTORE
 | `numero-tomado`        | Otro programa ocupó cada número con que se mandó                                                                                                                               |
 | `entrada-invalida`     | Lo que se había cargado ya no pasa los controles: no se mandó                                                                                                                  |
 | `distinto-del-enviado` | Con los datos de ahora quedaría con otro receptor o total que el que se había enviado: no se mandó                                                                             |
+| `programado`           | Está [programado](#comprobantes-programados-programadas) y todavía no llegó su día: no se mandó                                                                                |
 | `cancelado`            | Se cortó antes de mandarlo, se contestó que no o iría con otra cotización que la confirmada                                                                                    |
 | `ya-descartado`        | Ya estaba descartado                                                                                                                                                           |
 | `no-existe`            | Ningún pendiente de ese entorno tiene ese id                                                                                                                                   |
@@ -1962,11 +1963,11 @@ Un comando de comprobante con `--programar <fecha> --emitir --json` lo guarda si
 }
 ```
 
-`vistaPrevia` es el JSON de `--previsualizar`, como va a salir ese día. `preciosDelDia` es `true` si lleva ítems guardados: el total es el de hoy y puede cambiar.
+`vistaPrevia` es el JSON de `--previsualizar`, como va a salir ese día. En `avisos` van los de la vista previa, si ya hay [una igual programada](validation-rules.md#una-venta-igual-a-una-programada) y si el certificado vence antes. `preciosDelDia` es `true` si lleva ítems guardados: el total es el de hoy y puede cambiar.
 
-- **`arcli programadas --json`** da `{ "programadas": [], "avisos": [] }`, con los de todos los CUIT y entornos y las mismas claves, sin `vistaPrevia` ni `avisos` en cada uno. `estado` es `programado` o, si ya pasó su día y no salió, el de los [pendientes](#comprobantes-pendientes-pendientes) o `enviando`; `error` dice qué pasó.
-- **`programadas ver <id> --json`** suma `datos`, lo que se cargó, con las claves de `--cargar`.
-- **`programadas cancelar <id> --confirmar --json`** lo devuelve con `estado` en `descartado`.
+- **`arcli programadas --json`** da `{ "programadas": [], "avisos": [] }`, con los de todos los CUIT y entornos y las mismas claves, sin `vistaPrevia` ni `avisos` en cada uno. `estado` es `programado` o, si ya pasó su día y no salió, el de los [pendientes](#comprobantes-pendientes-pendientes) o `enviando`; `error` dice qué pasó, y es `null` si se cortó antes de mandarlo. En `avisos` van los certificados que vencen antes y los CUIT de los que no se pudo leer lo guardado.
+- **`programadas ver <id> --json`** suma `datos`, lo que se cargó, con las claves de `--cargar`, y `avisos`.
+- **`programadas cancelar <id> --confirmar --json`** lo devuelve con `estado` en `descartado` y `avisos`.
 
 `arcli programadas correr --json` da un resultado por comprobante de hoy:
 
@@ -1975,9 +1976,9 @@ Un comando de comprobante con `--programar <fecha> --emitir --json` lo guarda si
 | `emitidos`, `yaEmitidos`, `sinEmitir` | Cuántos de cada uno                                                                                                                                                     |
 | `resultados[]`                        | `emisor`, `entorno` y lo mismo que en [`pendientes reintentar`](#comprobantes-pendientes-pendientes): `id`, `resultado`, `motivo`, `cae`, `comprobante` y `mensaje`     |
 | `fallas[]`                            | Un CUIT y entorno que no se pudo usar: `emisor`, `entorno`, `programadas` (cuántos siguen programados; `null` si no se pudieron leer), `codigo`, `error` y `sugerencia` |
-| `avisos`                              | Los precios que cambiaron y lo que no salió                                                                                                                             |
+| `avisos`                              | Los precios que cambiaron, lo que no salió y los de otros días sin enviar o sin confirmar, con el comando para resolverlos                                              |
 
-Además de los motivos de `pendientes reintentar`, `motivo` puede ser `a-destiempo` (pasaron más de 3 días o cambió el mes) o `item-guardado` (un ítem ya no está o cambió de moneda). Código de salida: `0` si salieron todos o no había ninguno; `2` si ARCA rechazó alguno; si no, `1`. En `1` y `2` va `PENDING_NOT_EMITTED` en stderr.
+Además de los motivos de `pendientes reintentar`, `motivo` puede ser `a-destiempo` (pasaron más de 3 días o cambió el mes) o `item-guardado` (un ítem ya no está o cambió de moneda). Con `cancelado` o `base-no-disponible`, si no se llegó a mandar sigue programado y sale la próxima vez. Código de salida: `0` si salieron todos o no había ninguno; `2` si ARCA rechazó alguno; si no, `1`, también si queda uno de otro día sin enviar o sin confirmar. En `1` y `2` va `PENDING_NOT_EMITTED` en stderr.
 
 ## Clientes (`clientes`)
 

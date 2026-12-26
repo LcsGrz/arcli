@@ -2,7 +2,7 @@ import { findSavedWarnings, type SavedWarnings } from '../modules/saved-warnings
 import { systemClock } from '../services/time/system-clock';
 
 import type { CliArcaRuntime } from './arca-runtime';
-import { openLocalVoucherRecords } from './local-records';
+import { openLocalPendings, openLocalVoucherRecords } from './local-records';
 import { openMonotributoStore } from './monotributo-report';
 
 /**
@@ -17,6 +17,7 @@ export function savedWarningsFor(runtime: Pick<CliArcaRuntime, 'config' | 'cuit'
       environment: runtime.environment,
       now: systemClock.now(),
       openCategories: openMonotributoStore,
+      pendings: openLocalPendings(runtime, { singleAttempt: true }).store,
       records: openLocalVoucherRecords(runtime, { responsive: true, singleAttempt: true }),
       vouchers,
     });

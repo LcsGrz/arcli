@@ -13,6 +13,7 @@ import {
   formatRetryDatesAsText,
   localSaveOfVoucher,
   notAcceptedDateText,
+  resultsOf,
   retryClientNotices,
   retryLocalSaves,
   type RetryReport,
@@ -247,10 +248,5 @@ export function writeRetryReport(
 ): void {
   writeTerminalOutput(formatRetryAsText(reports, environment, title, surface));
   writePendingNotices([...notices, ...retryVoucherNotices(reports), ...retryClientNotices(reports)]);
-  writeLocalSaveNotices(
-    retryLocalSaves(
-      reports.flatMap((report) => (report.kind === 'reintentado' ? [report.result] : [])),
-      environment,
-    ),
-  );
+  writeLocalSaveNotices(retryLocalSaves(resultsOf(reports), environment));
 }

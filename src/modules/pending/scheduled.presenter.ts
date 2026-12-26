@@ -21,8 +21,8 @@ import { type Issuer, issuerLabel } from '../config/issuers';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
 
-import { cancelScheduledCommand, listCommand, RUN_SCHEDULED_COMMAND, shortId } from './pending-commands';
-import { hasRejection, isAllIssued, type RetryReport, serializeRetry } from './pending-retry.presenter';
+import { cancelScheduledCommand, listCommand, retryCommand, RUN_SCHEDULED_COMMAND, shortId } from './pending-commands';
+import { hasRejection, isAllIssued, resultsOf, type RetryReport, serializeRetry } from './pending-retry.presenter';
 import type { RetryResult } from './pending-retry.types';
 import type { StoredPending } from './pending-store';
 import { orNull, saleLine, shortLabel, statusText, totalLabel, voucherLabel } from './pendings.presenter';
@@ -197,6 +197,8 @@ export const serializeScheduled = ({ environment, issuer, pending }: ScheduledIn
 export interface ScheduledRun extends ScheduledScope {
   /** No se pudo ni empezar: ninguno pasó a la cola, y siguen programados. Sin `count`, no se pudieron ni leer. */
   readonly failure?: { readonly count?: number; readonly error: unknown };
+  /** Los de antes que siguen sin resolver (`leftBefore`). */
+  readonly left?: readonly StoredPending[];
   readonly notices: readonly string[];
   readonly reports: readonly RetryReport[];
 }
@@ -218,12 +220,25 @@ export function runFailureNotices({ failure, ...scope }: ScheduledRun): string[]
   return [`${what} de ${scopeText(scope)}: ${message}${left}${sugerencia ? ` ${sugerencia}` : ''}`];
 }
 
-const isLeft = ({ kind, pending: { estado } }: RetryResult) =>
-  kind === 'sin-emitir' && estado !== 'programado' && estado !== 'descartado';
+/** Los de antes que siguen sin resolver: no salen solos, así que se dicen cada vez. */
+export const leftBeforeNotices = ({ environment, left = [] }: ScheduledRun): string[] =>
+  left.map(
+    (pending) =>
+      `${voucherLabel(pending)}: estaba programado para el ${formatArgentineDate(dayOf(pending))} y ${
+        pending.estado === 'sin-confirmar' ? 'no se sabe si se emitió' : 'no se emitió'
+      }. No se vuelve a mandar solo: resolvelo con ${retryCommand(environment, shortId(pending))}.`,
+  );
+
+/** El que está mandando otro ARCLI no quedó: lo termina él. */
+const isLeft = (result: RetryResult) =>
+  result.kind === 'sin-emitir' &&
+  result.reason !== 'otro-arcli-lo-emite' &&
+  result.pending.estado !== 'programado' &&
+  result.pending.estado !== 'descartado';
 
 /** Lo que no salió quedó en la cola: ahí se decide. */
 export const leftInQueueNotices = (reports: readonly RetryReport[], environment: ArcliEnvironment): string[] =>
-  reports.some((report) => report.kind === 'reintentado' && isLeft(report.result))
+  resultsOf(reports).some(isLeft)
     ? [`Lo que no salió no se vuelve a mandar solo: quedó en ${listCommand(environment)}.`]
     : [];
 
@@ -267,28 +282,33 @@ export function serializeScheduledRuns(
   };
 }
 
-/** Si salieron todos los que tocaban. */
+/** Si salieron todos los que tocaban, y no queda ninguno de antes. */
 export const isRunComplete = (runs: readonly ScheduledRun[]): boolean =>
-  runs.every(({ failure, reports }) => !failure && isAllIssued(reports));
+  runs.every(({ failure, left = [], reports }) => !failure && left.length === 0 && isAllIssued(reports));
 
 export const runHasRejection = (runs: readonly ScheduledRun[]): boolean =>
   runs.some(({ reports }) => hasRejection(reports));
 
 export const scheduledNotEmittedError = (exitCode: number): AppError =>
-  new AppError('No salieron todos los comprobantes programados para hoy.', {
+  new AppError('Hay comprobantes programados que no salieron.', {
     code: 'PENDING_NOT_EMITTED',
     exitCode,
-    suggestion: 'El motivo de cada uno está en `resultados`, y el de los que no se pudo empezar, en `fallas`.',
+    suggestion:
+      'El motivo de cada uno está en `resultados`; el de los que no se pudo empezar, en `fallas`; y los de otros días, en `avisos`.',
   });
 
-/** Un id que no es de ninguno, o de más de uno. */
-export const unknownScheduledError = (typed: string, isAmbiguous: boolean): InputValidationError =>
+/** Un id que no es de ninguno, o de más de uno. `notices`: las bases que no se pudieron leer, donde puede estar. */
+export const unknownScheduledError = (
+  typed: string,
+  isAmbiguous: boolean,
+  notices: readonly string[] = [],
+): InputValidationError =>
   new InputValidationError(
     isAmbiguous
       ? `Hay más de un comprobante programado con un id que empieza con "${typed}": escribí más caracteres.`
       : `No hay un comprobante programado con el id "${typed}".`,
     undefined,
-    'Mirá los que hay con `arcli programadas`.',
+    [...notices, 'Mirá los que hay con `arcli programadas`.'].join(' '),
   );
 
 /** Cancelar uno que ya no espera su día. */
@@ -300,11 +320,16 @@ export function notCancellableError({ environment, pending }: ScheduledIn): Inpu
       : estado === 'descartado'
         ? 'ya estaba cancelado'
         : undefined;
+  const isSending = estado === 'enviando';
 
   return new InputValidationError(
-    `${voucherLabel(pending)}: ${closed ?? 'ya pasó su día y está en los pendientes'}. No se canceló nada.`,
+    `${voucherLabel(pending)}: ${closed ?? (isSending ? 'se está enviando a ARCA' : 'ya pasó su día y está en los pendientes')}. No se canceló nada.`,
     undefined,
-    closed ? undefined : `Mirá cómo quedó con ${listCommand(environment)}.`,
+    closed
+      ? undefined
+      : isSending
+        ? 'En unos minutos mirá cómo quedó con `arcli programadas`.'
+        : `Mirá cómo quedó con ${listCommand(environment)}.`,
   );
 }
 
@@ -314,3 +339,7 @@ export const cancelConfirmationError = (): InputValidationError =>
     undefined,
     'Miralo antes con `arcli programadas ver <id>`.',
   );
+
+/** Al emitir o programar una venta igual a una que espera su día. */
+export const scheduledAlikeNotice = (pending: StoredPending): string =>
+  `Hay una venta igual programada para el ${formatArgentineDate(dayOf(pending))} (${shortId(pending)}): si es la misma, cancelala con ${cancelScheduledCommand(shortId(pending))}.`;

@@ -33,7 +33,7 @@ const WINDOW_DAYS = 6;
 const LAST_DATE = '9999-12-31';
 
 /** Lo que se compara: lo tienen igual uno guardado y uno que se va a emitir. */
-type Comparable = Omit<VoucherToIssue, 'cotizacion' | 'index'>;
+type Comparable = Omit<VoucherToIssue, 'cotizacion' | 'index' | 'request'>;
 
 /** Los avisos de cada uno, en su orden. Si lo guardado no se puede leer, solo los del lote. */
 export async function findRepeatedVouchers(
