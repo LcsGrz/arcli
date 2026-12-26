@@ -406,7 +406,32 @@ describe('ExportService.resolve', () => {
 
       expect(payload.Moneda_ctz).toBe(1193.169);
       expect(warnings?.filter((warning) => warning.includes('ARCA exige'))).toEqual([]);
-      expect(vi.mocked(gateway.getQuotations).mock.calls).toEqual([['20261224'], ['20261225']]);
+      expect(vi.mocked(gateway.getQuotations).mock.calls).toEqual([['20261224'], ['20261225'], ['20261226']]);
+    });
+
+    it('usa la del dia anterior aunque recien salga pedida dos dias despues', async () => {
+      // Lo que se vio en testing el 26/12/2026: pedida al 25 y al 26 da la del 24, y al 27, la del 25.
+      const saturday = new ExportService({ clock: { now: () => new Date('2026-12-26T15:00:00Z') } });
+      const gateway = createGateway({
+        getQuotations: vi.fn(async (date) => [
+          date === '20261227' ? { code: 'DOL', date: '20261225', rate: 1193.529 } : RIGHT,
+        ]),
+      });
+      const { payload, warnings } = await saturday.resolve(INPUT, gateway, RUNTIME);
+
+      expect([payload.Moneda_ctz, warnings]).toEqual([1193.529, []]);
+    });
+
+    it('si la de dos dias despues ya es la del comprobante, vale la del dia siguiente', async () => {
+      const published = new Map([
+        ['20261225', RIGHT],
+        ['20261226', { ...RIGHT, date: '20261225', rate: 1193.529 }],
+      ]);
+      const gateway = createGateway({
+        getQuotations: vi.fn(async (date: string) => [published.get(date) ?? STALE]),
+      });
+
+      expect((await christmas.resolve(INPUT, gateway, RUNTIME)).payload.Moneda_ctz).toBe(1193.169);
     });
 
     it.each<[string, () => Promise<ExportQuotation[]>]>([
