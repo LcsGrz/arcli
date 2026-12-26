@@ -129,6 +129,117 @@ describe('agregar, usar y ver', () => {
   });
 });
 
+describe('alias', () => {
+  it('pone, cambia y saca el de cualquiera, también el primero, y `usar` y `ver` lo muestran', async () => {
+    await run('emisores', 'agregar', ESTUDIO, '--alias', 'estudio');
+
+    expect(await jsonOf('alias', ANA, 'Personal')).toEqual({ alias: 'personal', cuit: ANA, enUso: true });
+    expect(seen(await run('emisores', 'ver', 'personal'))).toContain('PERSONAL (20-11111111-2)');
+    expect(seen(await run('emisores', 'usar', 'personal'))).toContain('personal (20-11111111-2)');
+
+    expect(await jsonOf('alias', 'personal', 'ana')).toMatchObject({
+      alias: 'ana',
+      avisos: [expect.stringContaining('"personal"')],
+    });
+    await failsWith(/No tenés configurado/, 'usar', 'personal');
+
+    expect(await jsonOf('alias', 'ana')).toMatchObject({ alias: null, cuit: ANA });
+    expect(root()).toMatchObject({ emisores: [{ cuit: ANA }, { alias: 'estudio', cuit: ESTUDIO }] });
+    expect(seen(await run('emisores', 'alias', ANA))).toContain('no tiene alias');
+  });
+
+  it('uno repetido, uno que no sirve o un CUIT que no está son errores; el mismo de antes, no', async () => {
+    await run('emisores', 'agregar', ESTUDIO, '--alias', 'estudio');
+
+    await failsWith(/ya lo tiene otro CUIT/, 'alias', ANA, 'estudio');
+    await failsWith(/El alias/, 'alias', ANA, '123');
+    await failsWith(/No tenés configurado/, 'alias', 'otro', 'nuevo');
+    expect(await jsonOf('alias', 'estudio', 'estudio')).toEqual({ alias: 'estudio', cuit: ESTUDIO, enUso: false });
+  });
+
+  it('no pierde lo que una versión más nueva haya guardado de ese CUIT', async () => {
+    await run('emisores', 'agregar', ESTUDIO);
+    writeFileSync(
+      inFolder('config.json'),
+      JSON.stringify({ ...root(), emisores: [{ color: 'azul', cuit: ANA }, { cuit: ESTUDIO }] }),
+    );
+    await jsonOf('alias', ANA, 'ana');
+
+    expect(root()).toMatchObject({ emisores: [{ alias: 'ana', color: 'azul', cuit: ANA }, { cuit: ESTUDIO }] });
+  });
+
+  it('con un solo CUIT dice que no hace falta, sin tocar la config', async () => {
+    expect((await failsWith(/no hace falta un alias/, 'alias', ANA, 'ana')).sugerencia).toContain('emisores agregar');
+  });
+});
+
+describe('agregar --copiar-de', () => {
+  const saved = async (cuit: string) => ({
+    clientes: JSON.parse((await run('clientes', '--emisor', cuit, '--json')).stdout) as { clientes: unknown[] },
+    items: JSON.parse((await run('items', '--emisor', cuit, '--json')).stdout) as { items: unknown[] },
+  });
+  const load = async () => {
+    await run('clientes', 'agregar', '--nombre', 'Cliente Uno', '--alias', 'uno', '--email', 'uno@example.com');
+    await run('items', 'agregar', 'Hora de clase', '--precio', '1000');
+  };
+
+  it('copia clientes e ítems, y nada más; después cada uno cambia los suyos', async () => {
+    await load();
+    await sent(invoice(41));
+
+    expect(await jsonOf('agregar', ESTUDIO, '--copiar-de', ANA)).toMatchObject({
+      copia: { clientes: 1, de: ANA, items: 1, resultado: 'copiado' },
+      datos: { certificados: 0, claves: 0, clientes: 1, items: 1, pendientes: { produccion: 0, testing: 0 } },
+      datosRecuperados: false,
+    });
+    expect(await saved(ESTUDIO)).toEqual(await saved(ANA));
+    expect(JSON.stringify(await saved(ESTUDIO))).toContain('uno@example.com');
+    expect(readdirSync(inFolder('datos', ESTUDIO)).filter((name) => /^[a-z].*\.db$/.test(name))).toEqual([
+      'clientes.db',
+    ]);
+
+    await run('clientes', 'eliminar', 'uno', '--confirmar', '--emisor', ESTUDIO);
+    expect((await saved(ANA)).clientes.clientes).toHaveLength(1);
+  });
+
+  it('si el nuevo ya tenía, no lo pisa y lo dice', async () => {
+    await run('emisores', 'agregar', ESTUDIO);
+    await run('items', 'agregar', 'Propio', '--precio', '5', '--emisor', ESTUDIO);
+    await run('emisores', 'eliminar', ESTUDIO, '--conservar-datos');
+    await load();
+
+    const text = seen(await run('emisores', 'agregar', ESTUDIO, '--copiar-de', ANA));
+
+    expect(text).toContain('No se copió nada');
+    expect(JSON.stringify(await saved(ESTUDIO))).toContain('Propio');
+    expect(JSON.stringify(await saved(ESTUDIO))).not.toContain('Hora de clase');
+  });
+
+  it('sin nada para copiar lo dice, y con uno que no está no agrega nada', async () => {
+    await failsWith(/No tenés configurado/, 'agregar', ESTUDIO, '--copiar-de', 'otro');
+    await load();
+    await failsWith(/ya está configurado/, 'agregar', ANA, '--copiar-de', ANA);
+    await run('emisores', 'agregar', '20333333334');
+
+    expect(await jsonOf('agregar', ESTUDIO, '--copiar-de', '20333333334')).toMatchObject({
+      copia: { clientes: 0, items: 0, resultado: 'sin-datos' },
+    });
+  });
+
+  it('cortado después de copiar, el mismo comando lo termina', async () => {
+    await load();
+
+    const { copyLocalClients } = await import('../../local-clients');
+
+    await copyLocalClients(ANA, ESTUDIO, true);
+    expect(root()).not.toHaveProperty('emisores');
+    expect(await jsonOf('agregar', ESTUDIO, '--copiar-de', ANA)).toMatchObject({
+      copia: { clientes: 1, items: 1, resultado: 'copiado' },
+      datos: { clientes: 1, items: 1 },
+    });
+  });
+});
+
 describe('certificados de otro CUIT', () => {
   it('los pasos de `certificado generar` llevan --emisor, solo con varios CUIT', async () => {
     expect(seen(await run('certificado', 'generar', '--testing'))).toContain('Cargalo: `arcli certificado importar');

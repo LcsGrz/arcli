@@ -1,5 +1,6 @@
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import { summarizeError } from '../../lib/errors/error-summary';
+import { issuerJson } from '../../lib/identity/run-issuer';
 import { isExportTokenError } from '../export/export.tables';
 
 import type { BatchItemError } from './billing.batch';
@@ -97,6 +98,8 @@ interface SerializedVoucherReview {
     readonly estado: VoucherReviewState;
     readonly indice: number;
   }>;
+  /** Solo con más de un CUIT. */
+  readonly emisor?: ReturnType<typeof issuerJson>['emisor'];
   readonly resumen: { readonly conAvisos: number; readonly conErrores: number; readonly validos: number };
 }
 
@@ -113,6 +116,7 @@ export function serializeVoucherReview(review: VoucherReview): SerializedVoucher
       estado: item.state,
       indice: item.index,
     })),
+    ...issuerJson(),
     resumen: {
       conAvisos: review.summary['con-avisos'].length,
       conErrores: review.summary['con-errores'].length,

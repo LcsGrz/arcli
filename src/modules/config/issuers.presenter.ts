@@ -1,4 +1,5 @@
 import { formatCuit } from '../../lib/identity/format-cuit';
+import { issuerLabel } from '../../lib/identity/run-issuer';
 import { tildePath } from '../../lib/paths/mask-path';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import {
@@ -13,8 +14,9 @@ import {
 import { markRow, panelContentWidth, renderKeyValueSections, uiSymbol } from '../../ui/primitives';
 
 import { type ArcliConfig, type ArcliEnvironment, formatEnvironmentLabel } from './config.schemas';
+import type { ChangedAlias } from './issuer-alias';
 import type { IssuerSavedData, MissingSetting } from './issuer-summary';
-import { type Issuer, issuerLabel } from './issuers';
+import type { Issuer } from './issuers';
 import type { LeftFile } from './remove-issuer';
 
 /** Un CUIT configurado, para la lista. */
@@ -48,6 +50,16 @@ interface IssuerDetailJson extends IssuerJson {
   readonly entorno: ArcliEnvironment;
   readonly faltaCargar: readonly MissingSetting[];
   readonly puntoVenta: number | null;
+}
+
+interface AddedIssuerJson extends IssuerDetailJson {
+  readonly copia?: {
+    readonly clientes: number;
+    readonly de: string;
+    readonly items: number;
+    readonly resultado: CopiedClients['result']['kind'];
+  };
+  readonly datosRecuperados: boolean;
 }
 
 interface RemovedIssuerJson extends NoticesJson, Pick<IssuerJson, 'alias' | 'cuit'> {
@@ -198,12 +210,46 @@ export function serializeIssuerDetail({ config, data, issuer, missing }: IssuerD
 const RECOVERED =
   'Ese CUIT ya había estado en esta computadora: volvieron su configuración y todo lo que tenía guardado.';
 
-export function formatAddedIssuerAsText(detail: IssuerDetail, inUse: Issuer, recovered: boolean): string {
+/** Lo que pasó con `--copiar-de`. */
+export interface CopiedClients {
+  readonly from: Issuer;
+  readonly result:
+    | { readonly clients: number; readonly items: number; readonly kind: 'copiado' }
+    | { readonly kind: 'sin-datos' | 'ya-tiene' };
+}
+
+const countOf = (count: number, one: string, many: string) =>
+  count === 0 ? [] : [`${count} ${count === 1 ? one : many}`];
+
+function copiedPanel({ from, result }: CopiedClients): string {
+  if (result.kind === 'copiado') {
+    const what = joinWithAnd([
+      ...countOf(result.clients, 'cliente', 'clientes'),
+      ...countOf(result.items, 'ítem', 'ítems'),
+    ]);
+
+    return noticePanel(`Copiamos ${what} de ${issuerLabel(from)}. Desde ahora, cada CUIT cambia los suyos.`, 'success');
+  }
+
+  return attentionNoticesPanel('Avisos', [
+    result.kind === 'sin-datos'
+      ? `${issuerLabel(from)} no tiene clientes ni ítems guardados: no había nada para copiar.`
+      : `No se copió nada de ${issuerLabel(from)}: este CUIT ya tenía clientes o ítems guardados, y quedaron como estaban.`,
+  ]);
+}
+
+export function formatAddedIssuerAsText(
+  detail: IssuerDetail,
+  inUse: Issuer,
+  recovered: boolean,
+  copied?: CopiedClients,
+): string {
   const { alias, cuit } = detail.issuer;
 
   return [
     issuerSheet(detail, true),
     ...(recovered ? [noticePanel(RECOVERED, 'success')] : []),
+    ...(copied ? [copiedPanel(copied)] : []),
     ...missingPanels(detail.missing),
     noticePanel(
       `Seguís facturando con ${issuerLabel(inUse)}. Para pasar a este: \`arcli emisores usar ${alias ?? cuit}\`.`,
@@ -215,9 +261,47 @@ export function formatAddedIssuerAsText(detail: IssuerDetail, inUse: Issuer, rec
 export const serializeAddedIssuer = (
   detail: IssuerDetail,
   recovered: boolean,
-): { readonly datosRecuperados: boolean } & IssuerDetailJson => ({
+  copied?: CopiedClients,
+): AddedIssuerJson => ({
   ...serializeIssuerDetail(detail),
+  // Solo con `--copiar-de`.
+  ...(copied && {
+    copia: {
+      clientes: copied.result.kind === 'copiado' ? copied.result.clients : 0,
+      de: copied.from.cuit,
+      items: copied.result.kind === 'copiado' ? copied.result.items : 0,
+      resultado: copied.result.kind,
+    },
+  }),
   datosRecuperados: recovered,
+});
+
+/** Un comando o una variable con el alias viejo deja de andar o, si se le pone a otro CUIT, pasa a usar ese. */
+const oldAliasNotice = (previous: string): string =>
+  `Si usabas "${previous}" en \`--emisor\` o en \`ARCLI_EMISOR\`, cambialo: ya no es el alias de este CUIT.`;
+
+const aliasNotices = ({ previous }: ChangedAlias) => (previous === undefined ? [] : [oldAliasNotice(previous)]);
+
+export function formatIssuerAliasAsText(changed: ChangedAlias): string {
+  const { alias, cuit } = changed.issuer;
+  const text =
+    alias !== undefined
+      ? `El alias de ${formatCuit(cuit)} es "${alias}".`
+      : changed.previous === undefined
+        ? `${formatCuit(cuit)} no tiene alias.`
+        : `${formatCuit(cuit)} ya no tiene alias.`;
+
+  return [noticePanel(text, 'success'), ...noticesPanels(aliasNotices(changed))].join('\n\n');
+}
+
+export const serializeIssuerAlias = (
+  changed: ChangedAlias,
+  inUse: string,
+): NoticesJson & Omit<IssuerJson, 'razonSocial'> => ({
+  alias: changed.issuer.alias ?? null,
+  cuit: changed.issuer.cuit,
+  enUso: changed.issuer.cuit === inUse,
+  ...withNotices(aliasNotices(changed)),
 });
 
 export const formatUsedIssuerAsText = (issuer: Issuer, changed: boolean, notices: readonly string[]): string =>

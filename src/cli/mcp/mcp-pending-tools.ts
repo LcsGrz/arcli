@@ -32,6 +32,7 @@ import {
   EMIT_LABEL,
   ENVIRONMENT_TEXT,
   issuedVoucher,
+  issuerFields,
   type PendingJson,
   readPendingList,
   sentRequest,
@@ -64,6 +65,7 @@ function pendingList(withClients: boolean) {
 
 const retried = z.object({
   avisos: texts,
+  emisor: issuerFields,
   resultados: z.tuple([
     z.object({
       cae: z.string().nullable(),
@@ -153,7 +155,7 @@ interface OutcomeOptions {
 /** Lo que se contesta de lo que dijo ARCLI. */
 function outcome(
   entorno: ArcliEnvironment,
-  { avisos = [], resultados: [result] }: Retried,
+  { avisos = [], emisor, resultados: [result] }: Retried,
   { dateCommand, next = nextStep(result.motivo), pending }: OutcomeOptions = {},
 ): object {
   const { cae, comprobante, id, mensaje, motivo, resultado } = result;
@@ -161,6 +163,7 @@ function outcome(
   if (resultado !== 'sin-emitir') {
     return {
       ...comprobante,
+      ...(emisor && { emisor }),
       entorno,
       emitido: 'si',
       pendiente: id,
@@ -175,6 +178,7 @@ function outcome(
   const command = (isOneOf(['fecha'], motivo) && dateCommand) || retryArgs({ entorno, id });
 
   return {
+    ...(emisor && { emisor }),
     entorno,
     emitido: isNotIssued ? 'no' : 'no-se-sabe',
     pendiente: id,

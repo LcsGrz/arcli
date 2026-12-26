@@ -16,7 +16,13 @@ import {
   type LocalSaveNotice,
   restoredTablesText,
 } from '../modules/local-data/local-save.presenter';
-import { type ClientsDatabaseOptions, openSqliteClientStore, openSqliteItemStore } from '../services/data';
+import {
+  type ClientsCopy,
+  type ClientsDatabaseOptions,
+  copyClientsAndItems,
+  openSqliteClientStore,
+  openSqliteItemStore,
+} from '../services/data';
 import { systemClock } from '../services/time/system-clock';
 
 import { dataDirectory } from './data-directory';
@@ -219,6 +225,28 @@ export const openLocalItems = (
   config: Pick<ArcliConfig, 'copias' | 'cuit'>,
   options: OpenLocalClientsOptions = {},
 ): LocalSaved<ItemStore> => openLocalSaved(openSqliteItemStore, guardItems, config, options);
+
+/** `arcli emisores agregar --copiar-de`: los clientes y los ítems de un CUIT a otro. */
+export async function copyLocalClients(from: string, to: string, quiet: boolean): Promise<ClientsCopy> {
+  let spinner: Ora | null = null;
+  const optionsOf = (cuit: string): ClientsDatabaseOptions => ({
+    clock: systemClock,
+    cuit,
+    dataDirectory: dataDirectory(),
+    onWaiting: () => {
+      spinner ??= quiet ? null : startSpinner(LOCAL_RECORDS_BUSY_TEXT);
+    },
+    version: CLI_VERSION,
+  });
+
+  try {
+    return await copyClientsAndItems(optionsOf(from), optionsOf(to));
+  } catch (error) {
+    throw toLocalDataAppError(error, 'read', CLIENTS_DATABASE);
+  } finally {
+    (spinner as Ora | null)?.stop();
+  }
+}
 
 /**
  * Después de eliminar cuentas de la config: los avisos de los clientes guardados que las tenían como cuenta habitual

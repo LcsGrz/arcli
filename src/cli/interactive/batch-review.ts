@@ -1,5 +1,6 @@
 import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
-import { testingBanner, writeTerminalOutput } from '../../ui';
+import { emissionBanner } from '../../modules/emission/emission-banner';
+import { writeTerminalOutput } from '../../ui';
 import { formatBillingOutputs } from '../commands/billing.command.output';
 import { isPromptCancellation } from '../prompt-cancellation';
 
@@ -7,7 +8,7 @@ import type { BatchReviewAnswer, BatchReviewItem } from './batch-review-prompt';
 import { reviewBatchPanels, showBatchResultPanels } from './prompts';
 
 export interface ReviewBatchOptions {
-  /** En testing, el banner arriba de la vista. Por defecto sí; el asistente, al volver de editar, no lo repite. */
+  /** El banner (testing y con qué CUIT) arriba de la vista. Por defecto sí; el asistente, al volver de editar, no lo repite. */
   readonly banner?: boolean;
   /** Solo en el asistente, al volver de editar: el lugar en el archivo del que se ve al abrir. */
   readonly current?: number;
@@ -23,7 +24,7 @@ export interface ReviewBatchOptions {
 
 /**
  * La vista del lote de `--cargar` en la terminal: cada comprobante con el mismo recuadro de la vista previa ("Factura C
- * · 3 de 7"), uno por vez, para sacar los que no se emiten. En testing, el banner va una sola vez arriba de la vista,
+ * · 3 de 7"), uno por vez, para sacar los que no se emiten. El banner va una sola vez arriba de la vista,
  * no en cada recuadro. Devuelve el lugar en el archivo (`index`, desde 1) de los que se emiten, o `false` con Esc; en
  * el asistente (`editable`), también `{ edit, kept }` para editar uno. Ctrl+C la corta con `ExitPromptError`, como a
  * cualquier pregunta.
@@ -31,8 +32,10 @@ export interface ReviewBatchOptions {
 export async function reviewBatch(options: ReviewBatchOptions): Promise<BatchReviewAnswer> {
   const total = options.items.length;
 
-  if (options.environment === 'testing' && options.banner !== false) {
-    writeTerminalOutput(testingBanner());
+  const banner = options.banner === false ? [] : emissionBanner(options.environment);
+
+  if (banner.length > 0) {
+    writeTerminalOutput(banner.join('\n\n'));
   }
 
   // Cada uno con dos pies: "SE EMITIRÁ" mientras está marcado y "NO SE EMITIRÁ" si se saca, que cambian con espacio.

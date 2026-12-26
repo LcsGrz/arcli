@@ -3,8 +3,9 @@ import { existsSync } from 'node:fs';
 
 import { ConfigurationError, InputValidationError } from '../../lib/errors/app-error';
 import { parseCuit } from '../../lib/identity/cuit';
-import { addIssuer } from '../../modules/config/add-issuer';
+import { addIssuer, checkNewIssuer } from '../../modules/config/add-issuer';
 import { type ArcliConfig, MISSING_CUIT_MESSAGE } from '../../modules/config/config.schemas';
+import { setIssuerAlias } from '../../modules/config/issuer-alias';
 import { type ConfigFiles, readRootConfig } from '../../modules/config/issuer-config-store';
 import {
   hasSavedData,
@@ -21,7 +22,9 @@ import {
   UnknownIssuerError,
 } from '../../modules/config/issuers';
 import {
+  type CopiedClients,
   formatAddedIssuerAsText,
+  formatIssuerAliasAsText,
   formatIssuerAsText,
   formatIssuerRemovalAsText,
   formatIssuersAsText,
@@ -31,6 +34,7 @@ import {
   keptPendingsNotice,
   type ListedIssuer,
   serializeAddedIssuer,
+  serializeIssuerAlias,
   serializeIssuerDetail,
   serializeIssuers,
   serializeRemovedIssuer,
@@ -58,6 +62,7 @@ import { openIssuerConfig } from '../config-service';
 import { dataDirectory } from '../data-directory';
 import { askTextStep, chooseOne } from '../interactive/prompts';
 import { isInteractiveTerminal } from '../interactive-terminal';
+import { copyLocalClients } from '../local-clients';
 import { openLocalData, readLocalData, withLocalDataWaiting } from '../local-data';
 import { resolveOutputJson } from '../output-json';
 
@@ -65,6 +70,11 @@ import { resolveOutputJson } from '../output-json';
  * `arcli emisores`: los CUIT de esta instalación. No consulta ARCA. Las reglas están en src/modules/config (add-issuer,
  * use-issuer y remove-issuer) y lo que se borra, en src/services/files/issuer-folders.ts.
  */
+
+export interface AddIssuerOptions {
+  readonly alias?: string;
+  readonly copiarDe?: string;
+}
 
 export interface RemoveIssuerOptions {
   readonly conDatos?: boolean;
@@ -178,14 +188,25 @@ export async function viewIssuer(ref: string | undefined, command: Command): Pro
   });
 }
 
+/** Antes de sumarlo: si se corta, el CUIT todavía no está y el mismo comando lo termina. */
+async function copyFrom(configured: SavedIssuers, ref: string, input: Issuer, json: boolean): Promise<CopiedClients> {
+  const { cuit } = checkNewIssuer(configured, input);
+  const from = findIssuer(configured.issuers, ref, 'Revisá `--copiar-de`. ');
+
+  return { from, result: await copyLocalClients(from.cuit, cuit, json) };
+}
+
 export async function addIssuerCommand(
   cuit: string,
-  { alias }: { readonly alias?: string },
+  { alias, copiarDe }: AddIssuerOptions,
   command: Command,
 ): Promise<void> {
   const context = createContext(command);
-  const { inUse, issuers } = requireConfigured(context);
+  const configured = requireConfigured(context);
+  const { inUse, issuers } = configured;
   const kept = keptCuits(context);
+  const copied =
+    copiarDe === undefined ? undefined : await copyFrom(configured, copiarDe, { alias, cuit }, context.json);
   const added = addIssuer(context.files, { alias, cuit });
   const detail = await detailOf({ ...context, configured: { inUse, issuers: [...issuers, added] } }, added);
   // Uno que quedó a medio agregar tiene una config recién creada: eso no es recuperar nada.
@@ -195,8 +216,8 @@ export async function addIssuerCommand(
   const current = findIssuer(issuers, inUse);
 
   writeCommandOutput(context.json, {
-    json: () => serializeAddedIssuer(detail, recovered),
-    text: () => formatAddedIssuerAsText(detail, current, recovered),
+    json: () => serializeAddedIssuer(detail, recovered, copied),
+    text: () => formatAddedIssuerAsText(detail, current, recovered, copied),
   });
 }
 
@@ -209,6 +230,17 @@ export function useIssuerCommand(ref: string, command: Command): void {
   writeCommandOutput(context.json, {
     json: () => serializeUsedIssuer(issuer, notices),
     text: () => formatUsedIssuerAsText(issuer, changed, notices),
+  });
+}
+
+export function issuerAliasCommand(ref: string, alias: string | undefined, command: Command): void {
+  const context = createContext(command);
+  const { inUse } = requireConfigured(context);
+  const changed = setIssuerAlias(context.files, ref, alias);
+
+  writeCommandOutput(context.json, {
+    json: () => serializeIssuerAlias(changed, inUse),
+    text: () => formatIssuerAliasAsText(changed),
   });
 }
 

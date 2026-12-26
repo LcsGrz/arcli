@@ -3,13 +3,8 @@ import { serializeBillingOutput } from '../../modules/billing/billing.serialize'
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import type { BatchPosition } from '../../modules/billing/voucher-text';
 import { deliveryPanels } from '../../modules/email/email-outcome.presenter';
-import {
-  attentionNoticesPanel,
-  testingBanner,
-  writeTerminalError,
-  writeTerminalJson,
-  writeTerminalOutput,
-} from '../../ui';
+import { emissionBanner } from '../../modules/emission/emission-banner';
+import { attentionNoticesPanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { describeEmittedVoucherNotices, listEmittedVouchers, markEmissionsAnnounced } from '../emitted-vouchers';
 
 function batchPositionOf(
@@ -22,8 +17,8 @@ function batchPositionOf(
 }
 
 /**
- * Los recuadros de uno o varios resultados. En testing el banner va una sola vez, arriba de todos (no con la vista
- * previa ya mostrada, ni con `banner: false`, cuando lo muestra quien llama).
+ * Los recuadros de uno o varios resultados. El banner (testing y con qué CUIT) va una sola vez, arriba de todos; no
+ * con `banner: false`, cuando lo muestra quien llama.
  */
 export function formatBillingOutputs(
   results: BillingExecutionResult[],
@@ -45,9 +40,9 @@ export function formatBillingOutputs(
 ): string {
   const inBatch = results.length > 1 || options.batch === true;
   const banner =
-    options.banner !== false && options.environment === 'testing' && !options.previewShown && results.length > 0
-      ? [testingBanner()]
-      : [];
+    options.banner === false || results.length === 0
+      ? []
+      : emissionBanner(options.environment, { testing: !options.previewShown });
 
   return [
     ...banner,

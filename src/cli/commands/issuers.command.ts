@@ -3,7 +3,7 @@ import type { Command } from 'commander';
 import { registerJsonOption } from '../global-options';
 import { configureSpanishHelp, createIssuersHelp } from '../help';
 
-import type { RemoveIssuerOptions } from './issuers.action';
+import type { AddIssuerOptions, RemoveIssuerOptions } from './issuers.action';
 
 const ISSUER_ARGUMENT = 'el alias o el CUIT, como sale en `arcli emisores`';
 
@@ -21,8 +21,9 @@ export function registerIssuersCommand(program: Command): void {
       .command('agregar')
       .argument('<cuit>', 'el CUIT, con o sin guiones')
       .description('sumar un CUIT; si ya había estado, vuelve con lo que tenía guardado')
-      .option('--alias <alias>', 'un nombre corto para elegirlo, como `estudio`'),
-  ).action(async (cuit: string, options: { readonly alias?: string }, command: Command) =>
+      .option('--alias <alias>', 'un nombre corto para elegirlo, como `estudio`')
+      .option('--copiar-de <emisor>', 'copiar los clientes y los ítems de otro de tus CUIT (su alias o su CUIT)'),
+  ).action(async (cuit: string, options: AddIssuerOptions, command: Command) =>
     (await import('./issuers.action')).addIssuerCommand(cuit, options, command),
   );
 
@@ -38,6 +39,18 @@ export function registerIssuersCommand(program: Command): void {
   );
 
   configureSpanishHelp(useCommand);
+
+  const aliasCommand = registerJsonOption(
+    issuersCommand
+      .command('alias')
+      .argument('<emisor>', ISSUER_ARGUMENT)
+      .argument('[alias]', 'el nombre corto nuevo, como `estudio`; sin él, se saca el que tenga')
+      .description('ponerle, cambiarle o sacarle el alias a uno de tus CUIT'),
+  ).action(async (ref: string, alias: string | undefined, _options: unknown, command: Command) =>
+    (await import('./issuers.action')).issuerAliasCommand(ref, alias, command),
+  );
+
+  configureSpanishHelp(aliasCommand);
 
   const viewCommand = registerJsonOption(
     issuersCommand

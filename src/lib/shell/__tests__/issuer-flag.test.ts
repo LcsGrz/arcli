@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { issuerFlagReplacer, setCommandIssuer, withIssuerFlag, withIssuerFlags } from '../issuer-flag';
+import { setRunIssuer } from '../../identity/run-issuer';
+import { issuerFlagReplacer, withIssuerFlag, withIssuerFlags } from '../issuer-flag';
 
 const CUIT = '30709965812';
-const severalIssuers = () => setCommandIssuer(() => CUIT);
+const severalIssuers = () => setRunIssuer(() => ({ cuit: CUIT, hasOthers: true }));
 
-afterEach(() => setCommandIssuer(() => undefined));
+afterEach(() => setRunIssuer(() => undefined));
 
 const SAME = [
   'arcli emisores usar estudio',

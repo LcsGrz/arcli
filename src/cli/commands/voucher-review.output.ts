@@ -4,10 +4,10 @@ import {
   serializeVoucherReview,
   type VoucherReview,
 } from '../../modules/billing/voucher-review';
+import { emissionBanner } from '../../modules/emission/emission-banner';
 import {
   batchOutcomeMark,
   checklistPanel,
-  testingBanner,
   toneText,
   type UiTextColor,
   writeTerminalJson,
@@ -87,8 +87,8 @@ export function formatVoucherReviewAsText(
     tone,
   });
 
-  // En testing, el banner arriba, como en la vista previa: lo que se revisó vale para ese entorno.
-  return options.environment === 'testing' ? [testingBanner(), panel].join('\n\n') : panel;
+  // El banner arriba, como en la vista previa: lo que se revisó vale para ese entorno y ese CUIT.
+  return [...emissionBanner(options.environment), panel].join('\n\n');
 }
 
 /** Escribe la revisión (en `--json`, un solo objeto en stdout, también con errores) y, si hay errores, sale con 1. */
